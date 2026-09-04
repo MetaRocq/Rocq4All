@@ -297,6 +297,8 @@ Inductive cumulSpec0 {cf : checker_flags}
 
 | cumul_Prod : forall na na' a a' b b' s1 s2,
     eq_binder_annot na na' ->
+    (* mirrors type_Prod: pins isSortRel s1 na.(binder_relevance) *)
+    lift_typing typing Σ Γ (j_vass_s na a s1) ->
     Σ ;;; Γ ⊢ a ≤s[Conv] a' : tSort s1 ->
     Σ ;;; Γ ,, vass na a ⊢ b ≤s[pb] b' : tSort s2 ->
     Σ ;;; Γ ⊢ tProd na a b ≤s[pb] tProd na' a' b' : tSort (Sort.sort_of_product s1 s2)
@@ -379,9 +381,11 @@ Inductive cumulSpec0 {cf : checker_flags}
 
 (** Let *)
 | cumul_zeta : forall na A t a B,
-    lift_typing typing Σ Γ (j_vass na A) ->
-    typing Σ (Γ ,, vass na A) t B ->
-    typing Σ Γ a A ->
+    (* mirrors type_LetIn: the definition [a] must be in scope in the body's
+       context, so this is j_vdef/vdef, not j_vass/vass (which was a verbatim
+       copy of cumul_beta's premises). *)
+    lift_typing typing Σ Γ (j_vdef na a A) ->
+    typing Σ (Γ ,, vdef na a A) t B ->
     Σ ;;; Γ ⊢ tLetIn na a A t ≤s[pb] t {0 := a} : B {0 := a}
 
 | cumul_rel i body decl :
@@ -391,26 +395,36 @@ Inductive cumulSpec0 {cf : checker_flags}
     Σ ;;; Γ ⊢ tRel i ≤s[pb] lift0 (S i) body : lift0 (S i) decl.(decl_type)
 
 (** iota red for relevant types *)
-| cumul_iota_rel : forall ci mdecl idecl c u args p brs br indices,
+| cumul_iota_rel : forall ci mdecl idecl c u args p ps brs br indices,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     typing Σ Γ (mkApps (tConstruct ci.(ci_ind) c u) args) (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams)++indices)) ->
     is_relevant typing Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams)++indices)) ->
+    (* mirrors type_Case: the branches were otherwise never typed *)
+    typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ) typing Σ Γ ci p ps mdecl idecl indices predctx ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ) typing Σ Γ ci p ps mdecl idecl ptm brs ->
     nth_error brs c = Some br ->
     #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
     Σ ;;; Γ ⊢ tCase ci p (mkApps (tConstruct ci.(ci_ind) c u) args) brs  ≤s[pb] iota_red ci.(ci_npar) p args br 
-      : mkApps ptm (indices ++ [tConstruct ci.(ci_ind) c u])
+      (* the scrutinee is the WHOLE application: dropping [args] here made this
+         rule's left-hand side unprovable outright *)
+      : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c u) args])
 
 (** iota red for irrelevant types *)
 (** following the paper https://nantes-universite.hal.science/hal-05688985/ *)
 (** we just check that the return type of the match and the type of the (unique) branch coincide *)
-| cumul_iota_irrel : forall ci mdecl idecl cdecl indices c p brs br s,
+| cumul_iota_irrel : forall ci mdecl idecl cdecl indices c p ps brs br s,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     typing Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams)++indices)) ->
     is_irrelevant typing Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams)++indices)) -> 
+    (* mirrors type_Case, as for cumul_iota_rel *)
+    typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ) typing Σ Γ ci p ps mdecl idecl indices predctx ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ) typing Σ Γ ci p ps mdecl idecl ptm brs ->
     nth_error (idecl.(ind_ctors)) 0 = Some cdecl ->
     nth_error brs 0 = Some br ->
     let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
