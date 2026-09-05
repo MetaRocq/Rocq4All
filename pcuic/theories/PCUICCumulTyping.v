@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping.
 (** * First milestone: the typed cumulativity relation implies typing.
 
     [cumulSpec0] is the *typed* conversion/cumulativity judgement
-    [Σ ;;; Γ ⊢ t ≤s[pb] u : A].  Every one of its 28 rules is supposed to
+    [Σ ;;; Γ ⊢ t ≤s[pb] u : A].  Every one of its 29 rules is supposed to
     mirror the premises of the corresponding [type_*] rule, so that both
     sides of a derivation are typeable at [A].  This file proves as much of
     that as the metatheory available on this branch allows.
@@ -100,7 +100,14 @@ Proof.
   (* --- 3. cumul_Refl --------------------------------------- 2/2 closed -- *)
   - intros Γ pb t A ht. exact (ht, ht).
 
-  (* --- 4. cumul_Ind ---------------------------------------- 1/2 closed -- *)
+  (* --- 4. cumul_Cumul -------------------------------------- 2/2 closed -- *)
+  - intros Γ pb t u A B s _ [ht hu] hB hAB _.
+    (* the rule's premises are literally [type_Cumul]'s last two, and the IH
+       types both sides at [A]; so each half is one [type_Cumul] step. *)
+    exact (type_Cumul Σ Γ t A B s ht hB hAB,
+           type_Cumul Σ Γ u A B s hu hB hAB).
+
+  (* --- 5. cumul_Ind ---------------------------------------- 1/2 closed -- *)
   - intros Γ pb i ui ui' A args args' typs mdecl idecl wfl hdecl hcons hui hargs hty.
     split.
     + (* left: exactly the [typing] premise the rule carries *)
@@ -111,7 +118,7 @@ Proof.
          PCUICUnivSubstitutionTyp.v) and validity (was PCUICValidity.v) *)
       admit.
 
-  (* --- 5. cumul_Construct ---------------------------------- 1/2 closed -- *)
+  (* --- 6. cumul_Construct ---------------------------------- 1/2 closed -- *)
   - intros Γ pb i k ui ui' A args args' typs mdecl idecl cdecl wfl hdecl hcons hui hargs hty.
     split.
     + (* left: exactly the [typing] premise the rule carries *)
@@ -122,7 +129,7 @@ Proof.
          (was PCUICUnivSubstitutionTyp.v) and validity (was PCUICValidity.v) *)
       admit.
 
-  (* --- 6. cumul_Sort --------------------------------------- 2/2 closed -- *)
+  (* --- 7. cumul_Sort --------------------------------------- 2/2 closed -- *)
   - intros Γ pb s s' wfl ws ws' hs.
     split.
     + (* [tSort s : tSort (Sort.super s)] by [type_Sort], then [type_Cumul]
@@ -136,7 +143,7 @@ Proof.
                  (compare_sort_super Σ pb s s' hs)).
     + exact (type_Sort Σ Γ s' wfl ws').
 
-  (* --- 7. cumul_Const -------------------------------------- 1/2 closed -- *)
+  (* --- 8. cumul_Const -------------------------------------- 1/2 closed -- *)
   - intros Γ pb c decl ui ui' wfl hdecl hcons hui.
     split.
     + exact (type_Const Σ Γ c ui decl wfl hdecl hcons).
@@ -154,7 +161,7 @@ Proof.
              PCUICUnivSubstitutionConv.v). *)
       admit.
 
-  (* --- 8. cumul_App ---------------------------------------- 0/2 closed -- *)
+  (* --- 9. cumul_App ---------------------------------------- 0/2 closed -- *)
   - intros Γ pb t t' u u' na A B _ [ht ht'] _ [hu hu'].
     split.
     + (* needs: validity (was PCUICValidity.v) to produce the paranoid premise
@@ -167,23 +174,24 @@ Proof.
          [tApp t' u' : B{0:=u'}] at [B{0:=u}] *)
       admit.
 
-  (* --- 9. cumul_Lambda ------------------------------------- 1/2 closed -- *)
-  - intros Γ pb na na' ty ty' codom s t t' hna _ [hty hty'] _ [ht ht'].
+  (* --- 10. cumul_Lambda ------------------------------------- 1/2 closed -- *)
+  - intros Γ pb na na' ty ty' codom s t t' hna hj _ [hty hty'] _ [ht ht'].
     split.
-    + (* [type_Lambda] wants [lift_typing typing Σ Γ (j_vass na ty)], i.e. a
-         sort for [ty] *together with* [isSortRel _ na.(binder_relevance)].
-         The rule does not carry it, but the IH types [t] in [Γ ,, vass na ty],
-         and [typing_wf_local] on that derivation returns exactly the missing
-         judgement. *)
-      eapply type_Lambda; [| exact ht].
-      exact (snd (All_local_env_tip (typing_wf_local ht))).
-    + (* needs: context conversion for typing (was PCUICContextConversion.v)
-         to move [t' : codom] from [Γ ,, vass na ty] to [Γ ,, vass na' ty'],
-         and then congruence of conversion for [tProd] plus validity to retype
-         [tLambda na' ty' t' : tProd na' ty' codom] at [tProd na ty codom] *)
+    + (* the rule now carries [lift_typing typing Σ Γ (j_vass na ty)], which is
+         exactly [type_Lambda]'s first premise (relevance included); the body
+         IH supplies the second. *)
+      exact (type_Lambda Σ Γ na ty t codom hj ht).
+    + (* still out of reach: the new [lift_typing] premise pins the sort and
+         relevance of the LEFT binder [na], [ty] only, so [type_Lambda] on the
+         right side needs [lift_typing typing Σ Γ (j_vass na' ty')] as well,
+         and then context conversion for typing (was
+         PCUICContextConversion.v) to move [t' : codom] from [Γ ,, vass na ty]
+         to [Γ ,, vass na' ty'], plus congruence of conversion for [tProd] and
+         validity to retype [tLambda na' ty' t' : tProd na' ty' codom] at
+         [tProd na ty codom] *)
       admit.
 
-  (* --- 10. cumul_Prod -------------------------------------- 1/2 closed -- *)
+  (* --- 11. cumul_Prod -------------------------------------- 1/2 closed -- *)
   - intros Γ pb na na' a a' b b' s1 s2 hna hj _ [ha ha'] _ [hb hb'].
     split.
     + (* the rule now carries [lift_typing typing Σ Γ (j_vass_s na a s1)],
@@ -199,21 +207,20 @@ Proof.
          move [b' : tSort s2] from [Γ ,, vass na a] to [Γ ,, vass na' a'] *)
       admit.
 
-  (* --- 11. cumul_LetIn ------------------------------------- 1/2 closed -- *)
-  - intros Γ pb na na' t t' ty ty' codom s u u' hna _ [ht ht'] _ [hty hty'] _ [hu hu'].
+  (* --- 12. cumul_LetIn ------------------------------------- 1/2 closed -- *)
+  - intros Γ pb na na' t t' ty ty' codom s u u' hna hj
+      _ [ht ht'] _ [hty hty'] _ [hu hu'].
     split.
-    + (* same trick as [cumul_Lambda]: [typing_wf_local hu] on the IH for [u],
-         which lives in [Γ ,, vdef na t ty], yields the whole
-         [lift_typing typing Σ Γ (j_vdef na t ty)] premise of [type_LetIn],
-         relevance included. *)
-      eapply type_LetIn; [| exact hu].
-      exact (snd (All_local_env_tip (typing_wf_local hu))).
+    + (* the rule now carries [lift_typing typing Σ Γ (j_vdef na t ty)], which
+         is exactly [type_LetIn]'s first premise (relevance included); the body
+         IH supplies the second. *)
+      exact (type_LetIn Σ Γ na t ty u codom hj hu).
     + (* needs: context conversion for typing (was PCUICContextConversion.v)
          to move [u' : codom] from [Γ ,, vdef na t ty] to
          [Γ ,, vdef na' t' ty'], plus conversion congruence for [tLetIn] *)
       admit.
 
-  (* --- 12. cumul_Case -------------------------------------- 1/2 closed -- *)
+  (* --- 13. cumul_Case -------------------------------------- 1/2 closed -- *)
   - intros Γ pb ci p p' pty ps c c' brs brs' typs indices mdecl idecl predctx ptm
       hdecl hret hside hbrty hp _ [hc hc'] hbrs.
     split.
@@ -227,7 +234,7 @@ Proof.
          PCUICSpine.v / PCUICConversion.v) *)
       admit.
 
-  (* --- 13. cumul_Proj -------------------------------------- 1/2 closed -- *)
+  (* --- 14. cumul_Proj -------------------------------------- 1/2 closed -- *)
   - intros Γ pb p c c' ui mdecl idecl cdecl pdecl args hdecl hlen _ [hc hc'].
     split.
     + exact (type_Proj Σ Γ p c ui mdecl idecl cdecl pdecl args hdecl hc hlen).
@@ -237,7 +244,7 @@ Proof.
          PCUICConversion.v), plus validity for the [type_Cumul] step *)
       admit.
 
-  (* --- 14. cumul_Fix --------------------------------------- 2/2 closed -- *)
+  (* --- 15. cumul_Fix --------------------------------------- 2/2 closed -- *)
   - intros Γ pb mfix mfix' idx decl hnth wfl hg hg' hty hbod hty' hbod' hwf hwf' hmfix.
     split.
     + exact (type_Fix Σ Γ mfix idx decl wfl hg hnth hty hbod hwf).
@@ -254,7 +261,7 @@ Proof.
       * exact hdty.
       * exact (cumul_Sym typing Σ Γ Cumul _ _ _ hcty).
 
-  (* --- 15. cumul_CoFix ------------------------------------- 2/2 closed -- *)
+  (* --- 16. cumul_CoFix ------------------------------------- 2/2 closed -- *)
   - intros Γ pb mfix mfix' idx decl hnth wfl hg hg' hty hbod hty' hbod' hwf hwf' hmfix.
     split.
     + exact (type_CoFix Σ Γ mfix idx decl wfl hg hnth hty hbod hwf).
@@ -266,7 +273,7 @@ Proof.
       * exact hdty.
       * exact (cumul_Sym typing Σ Γ Cumul _ _ _ hcty).
 
-  (* --- 16. cumul_beta -------------------------------------- 0/2 closed -- *)
+  (* --- 17. cumul_beta -------------------------------------- 0/2 closed -- *)
   - intros Γ pb na A t a B hj hbod ha.
     split.
     + (* needs: validity (was PCUICValidity.v).  [type_App]'s paranoid premise
@@ -277,7 +284,7 @@ Proof.
     + (* needs: substitution for typing (was PCUICSubstitution.v) *)
       admit.
 
-  (* --- 17. cumul_zeta -------------------------------------- 0/2 closed -- *)
+  (* --- 18. cumul_zeta -------------------------------------- 0/2 closed -- *)
   - intros Γ pb na A t a B hj hbod.
     split.
     + (* [type_LetIn hj hbod] now applies verbatim, but it concludes at
@@ -290,7 +297,7 @@ Proof.
          [Σ ;;; Γ |- t{0:=a} : B{0:=a}] *)
       admit.
 
-  (* --- 18. cumul_rel --------------------------------------- 1/2 closed -- *)
+  (* --- 19. cumul_rel --------------------------------------- 1/2 closed -- *)
   - intros Γ pb i body decl wfl hnth hbody.
     split.
     + exact (type_Rel Σ Γ i decl wfl hnth).
@@ -300,7 +307,7 @@ Proof.
          [Σ ;;; Γ |- lift0 (S i) body : lift0 (S i) decl.(decl_type)] *)
       admit.
 
-  (* --- 19. cumul_iota_rel ---------------------------------- 1/2 closed -- *)
+  (* --- 20. cumul_iota_rel ---------------------------------- 1/2 closed -- *)
   - intros Γ pb ci mdecl idecl c ui args p ps brs br indices predctx ptm
       hdecl hty hrel hret hside hbrty hbr hlen.
     split.
@@ -314,7 +321,7 @@ Proof.
          PCUICSpine.v / PCUICSR.v) *)
       admit.
 
-  (* --- 20. cumul_iota_irrel -------------------------------- 1/2 closed -- *)
+  (* --- 21. cumul_iota_irrel -------------------------------- 1/2 closed -- *)
   - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
       hdecl hty hirr hret hside hbrty hcd hbr cbty _ [hlift hcbty]
       nargs ci_br get_proj.
@@ -329,7 +336,7 @@ Proof.
          (was PCUICSubstitution.v / PCUICSpine.v / PCUICSR.v) *)
       admit.
 
-  (* --- 21. cumul_fix --------------------------------------- 1/2 closed -- *)
+  (* --- 22. cumul_fix --------------------------------------- 1/2 closed -- *)
   - intros Γ pb mfix idx args narg fn T hty hrel hfix hctor.
     split.
     + (* left: exactly the [typing] premise the rule carries *)
@@ -338,7 +345,7 @@ Proof.
          turn needs substitution and inversion *)
       admit.
 
-  (* --- 22. cumul_cofix_case -------------------------------- 1/2 closed -- *)
+  (* --- 23. cumul_cofix_case -------------------------------- 1/2 closed -- *)
   - intros Γ pb ip p mfix idx args narg fn brs T hty hcofix.
     split.
     + exact hty.
@@ -346,7 +353,7 @@ Proof.
          (was PCUICSR.v) *)
       admit.
 
-  (* --- 23. cumul_cofix_proj -------------------------------- 1/2 closed -- *)
+  (* --- 24. cumul_cofix_proj -------------------------------- 1/2 closed -- *)
   - intros Γ pb p mfix idx args narg fn T hty hcofix.
     split.
     + exact hty.
@@ -354,7 +361,7 @@ Proof.
          (was PCUICSR.v) *)
       admit.
 
-  (* --- 24. cumul_delta ------------------------------------- 1/2 closed -- *)
+  (* --- 25. cumul_delta ------------------------------------- 1/2 closed -- *)
   - intros Γ pb c decl body isdecl ui hty hbody.
     split.
     + exact hty.
@@ -366,7 +373,7 @@ Proof.
          [wf Σ] necessary in the statement. *)
       admit.
 
-  (* --- 25. cumul_proj -------------------------------------- 1/2 closed -- *)
+  (* --- 26. cumul_proj -------------------------------------- 1/2 closed -- *)
   - intros Γ pb p args ui arg T hty hnth.
     split.
     + exact hty.
@@ -376,13 +383,13 @@ Proof.
          PCUICInversion.v / PCUICSpine.v / PCUICSR.v) *)
       admit.
 
-  (* --- 26. cumul_PI ---------------------------------------- 2/2 closed -- *)
+  (* --- 27. cumul_PI ---------------------------------------- 2/2 closed -- *)
   - intros Γ pb t u A ht hu hirr. exact (ht, hu).
 
-  (* --- 27. cumul_η_fun ------------------------------------- 2/2 closed -- *)
-  - intros Γ pb na t u A B ht hu _ _. exact (ht, hu).
+  (* --- 28. cumul_η_fun ------------------------------------- 2/2 closed -- *)
+  - intros Γ pb na t u A B hj ht hu _ _. exact (ht, hu).
 
-  (* --- 28. cumul_η_record ---------------------------------- 2/2 closed -- *)
+  (* --- 29. cumul_η_record ---------------------------------- 2/2 closed -- *)
   - intros Γ pb t u p mdecl idecl cdecl pdecl univ args hdecl ind ht hu
       nargs build_record get_proj _ _.
     exact (ht, hu).
@@ -414,38 +421,39 @@ Proof.
 Qed.
 
 (* ------------------------------------------------------------------------ *)
-(** ** Score card (28 rules x 2 halves = 56 obligations).
+(** ** Score card (29 rules x 2 halves = 58 obligations).
 
-   closed 34 / 56.
+   closed 36 / 58.
 
      #   rule                left        right
      1   cumul_Trans         closed      closed
      2   cumul_Sym           closed      closed
      3   cumul_Refl          closed      closed
-     4   cumul_Ind           closed      admit (inversion/spine + univ subst)
-     5   cumul_Construct     closed      admit (inversion/spine + univ subst)
-     6   cumul_Sort          closed      closed
-     7   cumul_Const         closed      admit (consistent_instance for u',
+     4   cumul_Cumul         closed      closed
+     5   cumul_Ind           closed      admit (inversion/spine + univ subst)
+     6   cumul_Construct     closed      admit (inversion/spine + univ subst)
+     7   cumul_Sort          closed      closed
+     8   cumul_Const         closed      admit (consistent_instance for u',
                                                 univ-subst conversion)
-     8   cumul_App           admit (validity)      admit (validity + subst conv)
-     9   cumul_Lambda        closed      admit (context conversion)
-    10   cumul_Prod          closed      admit (relevance for na' + ctx conv)
-    11   cumul_LetIn         closed      admit (context conversion)
-    12   cumul_Case          closed      admit (context conversion)
-    13   cumul_Proj          closed      admit (substitution conversion)
-    14   cumul_Fix           closed      closed
-    15   cumul_CoFix         closed      closed
-    16   cumul_beta          admit (validity)      admit (substitution)
-    17   cumul_zeta          admit (validity)      admit (substitution)
-    18   cumul_rel           closed      admit (weakening)
-    19   cumul_iota_rel      closed      admit (subject reduction)
-    20   cumul_iota_irrel    closed      admit (subject reduction)
-    21   cumul_fix           closed      admit (subject reduction)
-    22   cumul_cofix_case    closed      admit (subject reduction)
-    23   cumul_cofix_proj    closed      admit (subject reduction)
-    24   cumul_delta         closed      admit (wf Σ + univ subst + weakening)
-    25   cumul_proj          closed      admit (subject reduction)
-    26   cumul_PI            closed      closed
-    27   cumul_η_fun         closed      closed
-    28   cumul_η_record      closed      closed
+     9   cumul_App           admit (validity)      admit (validity + subst conv)
+    10   cumul_Lambda        closed      admit (j_vass for na' + ctx conv)
+    11   cumul_Prod          closed      admit (relevance for na' + ctx conv)
+    12   cumul_LetIn         closed      admit (context conversion)
+    13   cumul_Case          closed      admit (context conversion)
+    14   cumul_Proj          closed      admit (substitution conversion)
+    15   cumul_Fix           closed      closed
+    16   cumul_CoFix         closed      closed
+    17   cumul_beta          admit (validity)      admit (substitution)
+    18   cumul_zeta          admit (validity)      admit (substitution)
+    19   cumul_rel           closed      admit (weakening)
+    20   cumul_iota_rel      closed      admit (subject reduction)
+    21   cumul_iota_irrel    closed      admit (subject reduction)
+    22   cumul_fix           closed      admit (subject reduction)
+    23   cumul_cofix_case    closed      admit (subject reduction)
+    24   cumul_cofix_proj    closed      admit (subject reduction)
+    25   cumul_delta         closed      admit (wf Σ + univ subst + weakening)
+    26   cumul_proj          closed      admit (subject reduction)
+    27   cumul_PI            closed      closed
+    28   cumul_η_fun         closed      closed
+    29   cumul_η_record      closed      closed
 *)
