@@ -132,7 +132,13 @@ Fixpoint make_projections ci c pparams puinst pcontext (bctx ctx : context) ctx_
   | [] => [] 
   | T :: ctx_args => 
     let proj_list := make_projections ci c pparams puinst pcontext bctx ctx ctx_args in
-    let Tsubst := subst0 proj_list T in
+    (* The result is a term of the ambient context, but it is placed as [preturn],
+       which map_predicate_shift traverses under #|pcontext| binders, so it must
+       be lifted.  This also makes the motive constant, which is what a
+       projection encoded as a match needs: its result type must not depend on
+       the scrutinee.  Without the lift no commutation lemma for rename or inst
+       is statable at all, since proj_list then occurs at two binder depths. *)
+    let Tsubst := lift0 #|pcontext| (subst0 proj_list T) in
     tCase ci (mk_predicate pparams puinst pcontext Tsubst) c [mk_branch bctx (tRel (#|ctx| - (S #|ctx_args|)))] :: proj_list
   end.
 
