@@ -133,7 +133,7 @@ elsewhere in the repo. **Worth deciding whether the two rules should agree.**
 With these, both remaining `admit`s in `cumulSpec0_is_open` closed, and that
 lemma is now proved for all 29 rules with no admitted premise.
 
-### 8. this commit, the motive of `make_projections` was not lifted
+### 8. `1536196c`, the motive of `make_projections` was not lifted
 
 `make_projections` built each generated `tCase`'s return predicate as
 `subst0 proj_list T`. That term belongs to the ambient context, but it is
