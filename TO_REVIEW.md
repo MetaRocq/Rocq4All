@@ -109,6 +109,30 @@ the typing rule.
 (`cumul_Proj` was also considered and left alone: it already mirrors
 `type_Proj`, and its conversion premise constrains `u` and `args`.)
 
+### 7. this commit, the two defects of `cumul_iota_irrel`
+
+**`make_projections` now takes the branch context separately from the context
+it indexes into**, `… pcontext (bctx ctx : context) ctx_args`. `bctx` is stored
+in the generated branches and must be the *uninstantiated*
+`cstr_branch_context`, since `on_free_vars` and `wf_branch` require a
+`bcontext` closed under the parameters; `ctx` stays `cbty.1` and is used only
+for `#|ctx|` in the `tRel` arithmetic. Equal lengths, so indices are unchanged.
+
+**`cumul_iota_irrel` uses `iota_red 0`**, not `iota_red ci_npar`: `get_proj c`
+is the branch's arguments alone, with no parameters in front to skip, unlike
+`cumul_iota_rel` where `args` is the whole constructor application.
+
+**It also gained `context_assumptions br.(bcontext) = #|br.(bcontext)|`**,
+restricting it to a let-free branch context. See the decision below.
+
+`PCUICReduction.v`'s `red_iota_irrel` also calls `make_projections` and took
+the `bctx` fix, but **not** the `iota_red 0` change nor the let-free premise,
+since that would alter `red1`, a separate relation. It is unreferenced
+elsewhere in the repo. **Worth deciding whether the two rules should agree.**
+
+With these, both remaining `admit`s in `cumulSpec0_is_open` closed, and that
+lemma is now proved for all 29 rules with no admitted premise.
+
 ---
 
 ## Open questions and decisions
@@ -118,14 +142,20 @@ Each entry is marked **DECISION** where a choice was made and acted on, or
 above also contain decisions, flagged there as "Judgement call" and as the
 alternative offered for `cumul_Const`.
 
-### OPEN: `cumul_iota_irrel` has two independent defects
+### DECISION: both defects of `cumul_iota_irrel` fixed, with one restriction
 
-**No decision made.** Both are live `admit`s in `cumulSpec0_is_open`
-(`Conversion/PCUICOnFreeVarsSpec.v`, commit `9de1dc5b`), with the analysis
-inline. I did not attempt a fix for either: both change what the rule computes,
-and the intended reading needs the HAL paper the rule cites. This is the only
-place where work is blocked rather than merely large, and it will block the
-renaming proof for this rule too.
+**Fixed in section 7 above.** The diagnosis of each is kept below because the
+fixes should be checked against it. Defect (a) had a forced fix and I applied
+it. Defect (b) did not, and the choice is the one thing here to review.
+
+For (b) I took `iota_red 0` together with a premise restricting the rule to a
+**let-free branch context**. That is the case where the two arities provably
+agree, and it is the normal shape for the record-like types irrelevant iota
+targets. The alternative, projecting the assumptions of the *smashed* context,
+would cover let-bearing branch contexts too, but it changes the de Bruijn
+indices `make_projections` generates, and I was not willing to guess that
+arithmetic against a paper I have not read. **Lifting the restriction is a
+well-defined follow-up rather than a redesign.**
 
 *(a) `make_projections` stores an instantiated context in a `bcontext` slot.*
 It builds `mk_branch ctx (tRel _)` with `ctx := cbty.1`, but `on_free_vars`
