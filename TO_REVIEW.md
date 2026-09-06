@@ -161,11 +161,19 @@ Evidence, since this changes what the rule computes:
   the two length constraints already required.
 - The lift makes the motive **constant**, which is what a projection encoded as
   a match needs: its result type must not depend on the scrutinee.
-- `on_free_vars_make_projections` becomes *simpler*, losing the `down_closedP`
-  hypothesis and its weakening chain, since `on_free_vars (shiftnP k P)
-  (lift0 k t)` reduces to `on_free_vars P t`. The fix removes exactly the
+- `on_free_vars_make_projections` becomes *simpler*, losing its `down_closedP`
+  hypothesis, since `on_free_vars (shiftnP k P) (lift0 k t)` reduces to
+  `on_free_vars P t`. The induction now runs at a fixed predicate rather than
+  two, and the proof went from 54 lines to 42. The fix removes exactly the
   hypothesis that was painful, which is the best evidence it is the intended
-  term.
+  term. (`down_closedP` itself is not dead: `fix_context_closed`, used by the
+  `cumul_Fix` and `cumul_CoFix` cases, needs the same weakening independently,
+  so it survives next to that lemma as its only remaining client.)
+
+Nothing else downstream needed changing: the constructor's type is unchanged,
+so the three induction principles, `PCUICCumulSize.v`, `PCUICCumulTyping.v` and
+`PCUICReduction.v`'s `red_iota_irrel` all compiled untouched. The milestone
+stays at 37 of 58 and `cumulSpec0_is_open` at 29 of 29 with no admits.
 
 Two alternatives were tried and rejected. Storing `pcontext := []` in the
 generated predicates also kills the shift, but breaks `wf_predicate`, which
