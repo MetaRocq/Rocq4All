@@ -341,3 +341,38 @@ depend on the former.
    `cumul_iota_irrel` about irrelevant iota.
 4. The judgement call in section 1 and the `cumul_Const` alternative in
    section 4.
+
+### Plan for the next steps
+
+Steps 1 to 4 are supported by what is already in the tree. Step 5 is not the
+same kind of work.
+
+1. **Renaming for typing and conversion**, `typing_rename` and
+   `cumulSpec0_rename` together by `typing_cumulSpec0_ind`. The syntactic port
+   is done, openness is a theorem rather than threaded hypotheses, the
+   `*_conj_impl` helpers exist, and `weakening_env` is a worked template. Moves
+   the count by nothing on its own, but everything below depends on it.
+2. **Weakening**, `weakening_renaming` and `weakening_typing`, nearly free once
+   renaming lands. Closes `cumul_rel` right. **37 to 38.**
+3. **Instantiation then substitution**, `type_inst` and `cumulSpec0_inst`,
+   which unblocks the four deferred `well_subst_*` lemmas, then `subslet` and
+   `substitution`. Closes `cumul_beta` and `cumul_zeta` right. **38 to 40.**
+4. **Context conversion**, which needs `weakening_cumulSpec0` from step 2 and
+   so must follow it. Closes the right halves of `cumul_Lambda`, `cumul_Prod`,
+   `cumul_LetIn` and `cumul_Case`. **40 to 44.**
+5. **The remaining fourteen** need validity, spine, inversion and subject
+   reduction. Subject reduction on a *typed* conversion relation has no
+   upstream version to port, and upstream reaches validity through confluence
+   of untyped reduction, which this branch deleted. Worth agreeing the target
+   before committing to it.
+
+Not to be done without a ruling: making `red_iota_irrel` agree with
+`cumul_iota_irrel`, and lifting the let-free restriction. Both are recorded
+above and neither blocks steps 1 to 4.
+
+One measurement to take during step 1. Proving `weakening_env` cost 44 lines
+for its 44 constructor cases and 200 for the fifteen consumer helpers it wrote
+by hand, which is why the `*_conj_impl` family was added. If renaming pays
+close to nothing for that second figure, the investment was right; if it does
+not, the helpers are wrong and it is better to learn that before instantiation
+and substitution repeat it.
