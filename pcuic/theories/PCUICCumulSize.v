@@ -121,8 +121,9 @@ Section CumulSize.
                         (tsize _ _ _ _ h)))
     (*  7 *) | cumul_Sort _ _ w _ _ _ => S (All_local_env_size (tsize Σ) _ w)
     (*  8 *) | cumul_Const _ _ _ _ w _ _ _ _ => S (All_local_env_size (tsize Σ) _ w)
-    (*  9 *) | cumul_App _ _ _ _ _ _ _ c1 c2 =>
-                 S (mx (cumulSpec0_size c1) (cumulSpec0_size c2))
+    (*  9 *) | cumul_App _ _ _ _ _ _ _ _ h c1 c2 =>
+                 S (mx (tsize _ _ _ _ h)
+                    (mx (cumulSpec0_size c1) (cumulSpec0_size c2)))
     (* 10 *) | cumul_Lambda _ _ _ _ _ _ _ _ _ lt c1 c2 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (cumulSpec0_size c1) (cumulSpec0_size c2)))
@@ -794,7 +795,9 @@ Section CombinedInd.
         Pcumul Γ pb (tConst c u) (tConst c u') decl.(cst_type)@[u]) ->
 
     (* C9. cumul_App *)
-    (forall Γ pb t t' u u' na A B,
+    (forall Γ pb t t' u u' na A B s,
+        Σ ;;; Γ |- tProd na A B : tSort s ->
+        Ptyping Γ (tProd na A B) (tSort s) ->
         cumulT Γ pb t t' (tProd na A B) -> Pcumul Γ pb t t' (tProd na A B) ->
         cumulT Γ Conv u u' A -> Pcumul Γ Conv u u' A ->
         Pcumul Γ pb (tApp t u) (tApp t' u') (B {0 := u})) ->
