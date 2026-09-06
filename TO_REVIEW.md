@@ -111,13 +111,21 @@ the typing rule.
 
 ---
 
-## Decisions taken on open questions
+## Open questions and decisions
 
-**`cumul_iota_irrel` has two independent defects, neither fixed.** Both surfaced
-while proving `cumulSpec0_is_open` (`Conversion/PCUICOnFreeVarsSpec.v`, commit
-`9de1dc5b`), where they are the only two remaining `admit`s, each with the
-analysis inline. They are (a) and (b) below; the paragraph after them records a
-third, separate observation that is not a defect.
+Each entry is marked **DECISION** where a choice was made and acted on, or
+**OPEN** where none has been made and your ruling is needed. Sections 1 and 4
+above also contain decisions, flagged there as "Judgement call" and as the
+alternative offered for `cumul_Const`.
+
+### OPEN: `cumul_iota_irrel` has two independent defects
+
+**No decision made.** Both are live `admit`s in `cumulSpec0_is_open`
+(`Conversion/PCUICOnFreeVarsSpec.v`, commit `9de1dc5b`), with the analysis
+inline. I did not attempt a fix for either: both change what the rule computes,
+and the intended reading needs the HAL paper the rule cites. This is the only
+place where work is blocked rather than merely large, and it will block the
+renaming proof for this rule too.
 
 *(a) `make_projections` stores an instantiated context in a `bcontext` slot.*
 It builds `mk_branch ctx (tRel _)` with `ctx := cbty.1`, but `on_free_vars`
@@ -140,24 +148,29 @@ and `ci_npar > 0` the first `ci_npar` projections are silently dropped.
 Relaxing the length requirement from `=` to `≥` does not rescue it.
 `iota_red 0` over the smashed context looks like the intent, but that changes
 the rule's computational content, and `make_projections`'
-`tRel (#|ctx| - S #|ctx_args|)` indexing depends on both lengths. **Not
-guessing at the semantics of the rule from the HAL paper.**
+`tRel (#|ctx| - S #|ctx_args|)` indexing depends on both lengths.
 
-**A third observation about the same rule, not a defect.** `make_projections`
-pairs `p.(pcontext)`, the *predicate* context, with a return type drawn from
+### OPEN: a third observation about `cumul_iota_irrel`, not a defect
+
+**No decision needed, nothing depends on it.** `make_projections` pairs
+`p.(pcontext)`, the *predicate* context, with a return type drawn from
 `cbty.1`, the *branch* context. It passes the openness check only because the
-shift `#|pcontext|` is added, making the predicate weaker, never because the two
-contexts agree. Worth a look while fixing (a) and (b), since it concerns the
-same pairing of contexts, but nothing depends on it.
+shift `#|pcontext|` is added, making the predicate weaker, never because the
+two contexts agree. Worth a look while fixing (a) and (b), since it concerns
+the same pairing of contexts.
 
-**Primed-binder premises for `cumul_Lambda`/`cumul_LetIn`, decided against.**
-Adding `lift_typing … (j_vass_s na' ty' s)` would remove the relevance
-obligation for the primed binder, but their right halves still need context
-conversion and a `tProd`/`tLetIn` congruence regardless, so it closes nothing
-now while genuinely weakening the relation. Revisit if context conversion lands
-and it becomes the only remaining gap.
+### DECISION: no primed-binder premises for `cumul_Lambda` and `cumul_LetIn`
 
-**Premises redundant once presupposition is proved, left in place.**
-`typing Σ Γ B (tSort s)` in `cumul_Cumul`, the left-side typing premise in
-`cumul_Ind`/`cumul_Construct`, and the `consistent_instance_ext … u'` above.
-Worth a pass once `cumulSpec0_typing` is fully proved.
+**Decided against, revisit later.** Adding `lift_typing … (j_vass_s na' ty' s)`
+would remove the relevance obligation for the primed binder, but their right
+halves still need context conversion and a `tProd`/`tLetIn` congruence
+regardless, so it closes nothing now while genuinely weakening the relation.
+Revisit if context conversion lands and it becomes the only remaining gap.
+
+### DECISION: premises redundant once presupposition is proved are left in place
+
+**Left as they are, for a later pass.** `typing Σ Γ B (tSort s)` in
+`cumul_Cumul`, the left-side typing premise in `cumul_Ind`/`cumul_Construct`,
+and the `consistent_instance_ext … u'` of section 4. Each exists only because
+`cumulSpec0_typing` cannot yet be appealed to. Worth sweeping once it is fully
+proved.
