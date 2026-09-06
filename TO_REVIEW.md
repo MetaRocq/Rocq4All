@@ -109,7 +109,7 @@ the typing rule.
 (`cumul_Proj` was also considered and left alone: it already mirrors
 `type_Proj`, and its conversion premise constrains `u` and `args`.)
 
-### 7. this commit, the two defects of `cumul_iota_irrel`
+### 7. `8a990684`, the two defects of `cumul_iota_irrel`
 
 **`make_projections` now takes the branch context separately from the context
 it indexes into**, `… pcontext (bctx ctx : context) ctx_args`. `bctx` is stored
