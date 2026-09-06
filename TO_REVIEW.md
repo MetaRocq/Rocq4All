@@ -113,6 +113,31 @@ the typing rule.
 
 ## Decisions taken on open questions
 
+**`cumul_iota_irrel` — two independent defects, neither fixed.** Both surfaced
+while proving `cumulSpec0_is_open` (`Conversion/PCUICOnFreeVarsSpec.v`), where
+they are the only two remaining `admit`s, each with the analysis inline.
+
+*(a) `make_projections` stores an instantiated context in a `bcontext` slot.*
+It builds `mk_branch ctx (tRel _)` with `ctx := cbty.1`, but `on_free_vars`
+requires every `bcontext` to be `closedn_ctx #|pparams|`, and
+`cbty.1 = case_branch_context …` already has `p.(pparams)` substituted in, so
+its declarations mention `Γ`'s variables. Concretely, with `#|Γ| = 2`, one
+parameter and `p.(pparams) = [tRel 1]`, the outermost declaration of `cbty.1`
+contains `tRel 1` and is tested against `closedP 1 xpredT`, which rejects it.
+This is not a missing lemma: `closed_cstr_branch_context_npars` is about the
+*uninstantiated* `cstr_branch_context`, a different context. The fix looks like
+carrying the uninstantiated context in the `bcontext` slot.
+
+*(b) the arity, as below.* Relaxing the length requirement from `=` to `≥` does
+not rescue it: `#|br.(bcontext)| - ci_npar ≥ context_assumptions br.(bcontext)`
+fails just as often.
+
+*(c) a scoping oddity, noted but not a defect.* `make_projections` pairs
+`p.(pcontext)`, the *predicate* context, with a return type drawn from `cbty.1`,
+the *branch* context. It passes the openness check only because the shift
+`#|pcontext|` is added, making the predicate weaker — never because the two
+contexts agree.
+
 **`cumul_iota_irrel` arity — analysed, deliberately not changed.** It concludes
 with `iota_red ci_npar p (get_proj c) br`. `get_proj c` has length `#|cbty.1|`;
 `iota_red npar` substitutes `rev (skipn npar args)` into
