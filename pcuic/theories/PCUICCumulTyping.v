@@ -61,7 +61,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping.
     [cst_type@[u'] ≤s cst_type@[u]], ...) that no rule of [cumulSpec0]
     provides and that itself needs the missing metatheory to be built.
     [cumul_Cumul] would be decisive if the goals were conversions; they are
-    not.  The score is therefore unchanged at 36/58.  What did change is the
+    not.  The score was therefore unchanged at 36/58 by that rule.  What did
+    change is the
     diagnosis: several of the missing-ingredient comments below named the
     wrong obstruction, and have been corrected.  In particular case 11
     ([cumul_Prod], right) is now down to a single missing lemma.
@@ -73,6 +74,17 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping.
     there, and because the fix changed the diagnosis of cases 5, 6, 8, 10 and
     12 below (it did not close any of them: see each case).  (S4) is still
     open and is not this file to change.
+
+    ** Update: [cumul_App] gained [type_App]'s paranoid premise.
+
+    [cumul_App] now carries [Σ ;;; Γ |- tProd na A B : tSort s] as its first
+    premise, exactly [type_App]'s first hypothesis and for exactly the same
+    reason (it is what validity would otherwise have to supply).  That is the
+    one ingredient case 9-left was missing, so 9-left is now closed by a
+    direct [type_App] application and the score is 37/58 with 21 [admit]s.
+    9-right is untouched: its obstruction was never validity but the
+    substitution congruence for typed conversion needed to move from
+    [B{0:=u'}] to [B{0:=u}], plus substitution for typing.
 
     (S1) [FIXED] [cumul_Construct], right-hand side: was FALSE as stated.  Its universe
     premise is [cumul_Construct_univ Σ pb i k #|args| u u'], i.e.
@@ -290,23 +302,23 @@ Proof.
          (b) is precisely the conversion that is missing. *)
       admit.
 
-  (* --- 9. cumul_App ---------------------------------------- 0/2 closed -- *)
-  - intros Γ pb t t' u u' na A B _ [ht ht'] _ [hu hu'].
+  (* --- 9. cumul_App ---------------------------------------- 1/2 closed -- *)
+  - intros Γ pb t t' u u' na A B s hProd _ [ht ht'] _ [hu hu'].
     split.
-    + (* Confirmed: the sole gap is validity (was PCUICValidity.v), needed to
-         produce the paranoid premise [Σ ;;; Γ |- tProd na A B : tSort s] of
-         [type_App] out of [ht : Σ ;;; Γ |- t : tProd na A B].  [cumul_Cumul]
-         is irrelevant here: the goal is at the type the rule dictates, and
-         what is missing is a typing premise, not a conversion. *)
-      admit.
-    + (* Confirmed, three gaps.  [type_App] gives [tApp t' u' : B{0:=u'}], so
-         one needs (i) validity, as on the left, (ii) the substitution
-         congruence for typed conversion
+    + (* the rule now carries [type_App]'s own paranoid premise
+         [Σ ;;; Γ |- tProd na A B : tSort s], which was the sole gap here
+         (it used to need validity).  The two IHs give the remaining two
+         premises, so [type_App] applies directly. *)
+      exact (type_App Σ Γ t na A B s u hProd ht hu).
+    + (* Confirmed, two gaps.  [type_App] applied to [hProd], [ht'] and [hu']
+         gives [tApp t' u' : B{0:=u'}], but the goal is at [B{0:=u}], so one
+         still needs (i) the substitution congruence for typed conversion
          [Γ ⊢ u =s u' : A -> Γ ⊢ B{0:=u'} ≤s[Cumul] B{0:=u} : tSort s]
          -- there is no substitution-congruence rule in [cumulSpec0], and
-         [cumul_Cumul] cannot manufacture one -- and (iii) substitution for
+         [cumul_Cumul] cannot manufacture one -- and (ii) substitution for
          typing to give [Σ ;;; Γ |- B{0:=u} : tSort s] for the [type_Cumul]
-         step (was PCUICSubstitution.v / PCUICConversion.v). *)
+         step (was PCUICSubstitution.v / PCUICConversion.v).  The paranoid
+         premise [hProd] that closed the left half does not help with either. *)
       admit.
 
   (* --- 10. cumul_Lambda ------------------------------------- 1/2 closed -- *)
@@ -646,11 +658,13 @@ Qed.
 (* ------------------------------------------------------------------------ *)
 (** ** Score card (29 rules x 2 halves = 58 obligations).
 
-   closed 36 / 58.  Unchanged by the addition of [cumul_Cumul], and unchanged
+   closed 37 / 58.  Unchanged by the addition of [cumul_Cumul], and unchanged
    again by the spec fixes (S1)-(S3) and (S5): see the re-audit paragraph in
    the header for why [cumul_Cumul] closes no typing obligation, and the five
    cases below (5, 6, 8, 10, 12) for why the new premises, though each removes
    a real obstruction, leave a metatheory gap behind in every one of them.
+   The one change since is case 9-left, closed by the paranoid [typing]
+   premise now carried by [cumul_App] (36 -> 37).
    The reasons below have been corrected where the old ones were wrong or
    imprecise; the corrections are marked [!].
 
@@ -673,8 +687,10 @@ Qed.
                                          types at cst_type@[u']); remaining:
                                          typed univ-instance congruence
                                          and validity of cst_type@[u]
-     9   cumul_App           admit (validity)      admit (validity + subst
-                                                          conv + subst typing)
+     9   cumul_App           closed [!] the rule  admit (subst conv
+                             now carries              + subst typing; the
+                             [type_App]'s paranoid    paranoid premise does
+                             premise                  not help here)
     10   cumul_Lambda        closed      admit [!] SPEC (S5) now FIXED, so
                                          the uniqueness-of-sorts gap is
                                          gone; remaining: ctx conv +

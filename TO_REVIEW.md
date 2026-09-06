@@ -97,6 +97,18 @@ carrying `ty ≤s[Conv] ty' : tSort s`. Now pinned at that same `s`, as
 `j_vdef_s` exists, hence the explicit `Judge` in `cumul_LetIn`. Restricts
 nothing once presupposition holds.
 
+### 6. `cumul_App` paranoid premise — this commit
+
+`type_App` carries `Σ ;;; Γ |- tProd na A B : tSort s` — the premise it keeps
+precisely so that validity is not needed to type an application. `cumul_App`
+lacked it, so its left half was admitted on validity, which on this branch
+would mean porting `PCUICArities` + `PCUICSpine` + `PCUICValidity`, whose
+upstream proofs route through the deleted reduction theory. Added, mirroring
+the typing rule.
+
+(`cumul_Proj` was also considered and left alone: it already mirrors
+`type_Proj`, and its conversion premise constrains `u` and `args`.)
+
 ---
 
 ## Decisions taken on open questions

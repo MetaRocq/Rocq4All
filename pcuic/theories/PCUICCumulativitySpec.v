@@ -364,7 +364,10 @@ Inductive cumulSpec0 {cf : checker_flags}
 
 (* congruence rules *)
 
-| cumul_App : forall t t' u u' na A B,
+| cumul_App : forall t t' u u' na A B s,
+    (* type_App's "paranoid" premise, which it keeps for the same reason: it is
+       what validity would otherwise have to supply. *)
+    typing Σ Γ (tProd na A B) (tSort s) ->
     Σ ;;; Γ ⊢ t ≤s[pb] t' : tProd na A B  ->
     Σ ;;; Γ ⊢ u ≤s[Conv] u' : A ->
     Σ ;;; Γ ⊢ tApp t u ≤s[pb] tApp t' u' : B{0 := u}
@@ -726,7 +729,8 @@ Section CumulSpec0IndAll.
         P Γ pb (tConst c u) (tConst c u') (decl.(cst_type)@[u])) ->
 
     (* 9. cumul_App *)
-    (forall Γ pb t t' u u' na A B,
+    (forall Γ pb t t' u u' na A B s,
+        typing Σ Γ (tProd na A B) (tSort s) ->
         cumulS Γ pb t t' (tProd na A B) -> P Γ pb t t' (tProd na A B) ->
         cumulS Γ Conv u u' A -> P Γ Conv u u' A ->
         P Γ pb (tApp t u) (tApp t' u') (B {0 := u})) ->
@@ -984,7 +988,7 @@ Section CumulSpec0IndAll.
           Hwf Hdecl Hcons Hcons' Hui Hargs Hty                  (*  6 Constr  *)
       | s s' Hwf Hws Hws' Hs                                    (*  7 Sort    *)
       | kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui              (*  8 Const   *)
-      | t t' u u' na A B Ht Hu                                  (*  9 App     *)
+      | t t' u u' na A B s HProd Ht Hu                          (*  9 App     *)
       | na na' ty ty' codom s t t' Hna Hj Hty Ht                (* 10 Lambda  *)
       | na na' a a' b b' s1 s2 Hna Hj Ha Hb                     (* 11 Prod    *)
       | na na' t t' ty ty' codom s u u' Hna Hj Ht Hty Hu        (* 12 LetIn   *)
@@ -1039,7 +1043,7 @@ Section CumulSpec0IndAll.
                { exact (All3_cons (r, aux _ _ _ _ _ r) (aux' _ _ _ rs)). }
     (*  7 *) - exact (Xsort Γ pb s s' Hwf Hws Hws' Hs).
     (*  8 *) - exact (Xconst Γ pb kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui).
-    (*  9 *) - exact (Xapp Γ pb t t' u u' na A B
+    (*  9 *) - exact (Xapp Γ pb t t' u u' na A B s HProd
                         Ht (aux _ _ _ _ _ Ht) Hu (aux _ _ _ _ _ Hu)).
     (* 10 *) - exact (Xlambda Γ pb na na' ty ty' codom s t t' Hna Hj
                         Hty (aux _ _ _ _ _ Hty) Ht (aux _ _ _ _ _ Ht)).
@@ -1225,7 +1229,8 @@ Section ConvSpec0IndAll.
         P Γ (tConst c u) (tConst c u') (decl.(cst_type)@[u])) ->
 
     (* 9. cumul_App *)
-    (forall Γ t t' u u' na A B,
+    (forall Γ t t' u u' na A B s,
+        typing Σ Γ (tProd na A B) (tSort s) ->
         convS Γ t t' (tProd na A B) -> P Γ t t' (tProd na A B) ->
         convS Γ u u' A -> P Γ u u' A ->
         P Γ (tApp t u) (tApp t' u') (B {0 := u})) ->
@@ -1494,8 +1499,9 @@ Section ConvSpec0IndAll.
         exact (Xsort Γ s s' Hwf Hws Hws' Hs).
       - intros Γ pb c decl u u' Hwf Hdecl Hcons Hcons' Hui e; subst pb.
         exact (Xconst Γ c decl u u' Hwf Hdecl Hcons Hcons' Hui).
-      - intros Γ pb t t' u u' na A B Ht IHt Hu IHu e; subst pb.
-        exact (Xapp Γ t t' u u' na A B Ht (IHt eq_refl) Hu (IHu eq_refl)).
+      - intros Γ pb t t' u u' na A B s HProd Ht IHt Hu IHu e; subst pb.
+        exact (Xapp Γ t t' u u' na A B s HProd
+                 Ht (IHt eq_refl) Hu (IHu eq_refl)).
       - intros Γ pb na na' ty ty' codom s t t' Hna Hj Hty IHty Ht IHt e;
           subst pb.
         exact (Xlambda Γ na na' ty ty' codom s t t' Hna Hj
@@ -1673,11 +1679,13 @@ Section CumulSpec0Rect.
                        Hwf Hdecl Hcons Hcons' Hui)) ->
 
     (* 9. cumul_App *)
-    (forall Γ pb t t' u u' na A B
+    (forall Γ pb t t' u u' na A B s
+            (HProd : typing Σ Γ (tProd na A B) (tSort s))
             (Ht : cumulS Γ pb t t' (tProd na A B))
             (Hu : cumulS Γ Conv u u' A),
         P _ _ _ _ _ Ht -> P _ _ _ _ _ Hu ->
-        P _ _ _ _ _ (@cumul_App cf typing Σ Γ pb t t' u u' na A B Ht Hu)) ->
+        P _ _ _ _ _ (@cumul_App cf typing Σ Γ pb t t' u u' na A B s
+                       HProd Ht Hu)) ->
 
     (* 10. cumul_Lambda *)
     (forall Γ pb na na' ty ty' codom s t t'
@@ -1957,7 +1965,7 @@ Section CumulSpec0Rect.
           Hwf Hdecl Hcons Hcons' Hui Hargs Hty
       | s s' Hwf Hws Hws' Hs
       | kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui
-      | t t' u u' na A B Ht Hu
+      | t t' u u' na A B s HProd Ht Hu
       | na na' ty ty' codom s t t' Hna Hj Hty Ht
       | na na' a a' b b' s1 s2 Hna Hj Ha Hb
       | na na' t t' ty ty' codom s u u' Hna Hj Ht Hty Hu
@@ -2011,7 +2019,7 @@ Section CumulSpec0Rect.
                { exact (All3_dep_cons (aux _ _ _ _ _ r) (aux' _ _ _ rs)). }
     (*  7 *) - exact (Xsort Γ pb s s' Hwf Hws Hws' Hs).
     (*  8 *) - exact (Xconst Γ pb kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui).
-    (*  9 *) - exact (Xapp Γ pb t t' u u' na A B Ht Hu
+    (*  9 *) - exact (Xapp Γ pb t t' u u' na A B s HProd Ht Hu
                         (aux _ _ _ _ _ Ht) (aux _ _ _ _ _ Hu)).
     (* 10 *) - exact (Xlambda Γ pb na na' ty ty' codom s t t' Hna Hj Hty Ht
                         (aux _ _ _ _ _ Hty) (aux _ _ _ _ _ Ht)).
