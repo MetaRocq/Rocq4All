@@ -116,7 +116,8 @@ the typing rule.
 **`cumul_iota_irrel` has two independent defects, neither fixed.** Both surfaced
 while proving `cumulSpec0_is_open` (`Conversion/PCUICOnFreeVarsSpec.v`, commit
 `9de1dc5b`), where they are the only two remaining `admit`s, each with the
-analysis inline.
+analysis inline. They are (a) and (b) below; the paragraph after them records a
+third, separate observation that is not a defect.
 
 *(a) `make_projections` stores an instantiated context in a `bcontext` slot.*
 It builds `mk_branch ctx (tRel _)` with `ctx := cbty.1`, but `on_free_vars`
@@ -142,11 +143,12 @@ the rule's computational content, and `make_projections`'
 `tRel (#|ctx| - S #|ctx_args|)` indexing depends on both lengths. **Not
 guessing at the semantics of the rule from the HAL paper.**
 
-*(c) a scoping oddity, noted but not a defect.* `make_projections` pairs
-`p.(pcontext)`, the *predicate* context, with a return type drawn from `cbty.1`,
-the *branch* context. It passes the openness check only because the shift
-`#|pcontext|` is added, making the predicate weaker, never because the two
-contexts agree.
+**A third observation about the same rule, not a defect.** `make_projections`
+pairs `p.(pcontext)`, the *predicate* context, with a return type drawn from
+`cbty.1`, the *branch* context. It passes the openness check only because the
+shift `#|pcontext|` is added, making the predicate weaker, never because the two
+contexts agree. Worth a look while fixing (a) and (b), since it concerns the
+same pairing of contexts, but nothing depends on it.
 
 **Primed-binder premises for `cumul_Lambda`/`cumul_LetIn`, decided against.**
 Adding `lift_typing … (j_vass_s na' ty' s)` would remove the relevance
