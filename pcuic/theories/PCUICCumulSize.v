@@ -947,11 +947,13 @@ Section CombinedInd.
           (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
         Pcumul (Γ ,,, cbty.1) pb
           (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
-        let nargs := ci.(ci_npar) in
-        let ci_br := mk_case_info ci.(ci_ind) nargs Irrelevant in
+        context_assumptions br.(bcontext) = #|br.(bcontext)| ->
+        let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
         let get_proj x := make_projections ci_br x p.(pparams) p.(puinst)
-                            p.(pcontext) cbty.1 (map decl_type cbty.1) in
-        Pcumul Γ pb (tCase ci p c brs) (iota_red nargs p (get_proj c) br)
+                            p.(pcontext)
+                            (cstr_branch_context ci.(ci_ind) mdecl cdecl)
+                            cbty.1 (map decl_type cbty.1) in
+        Pcumul Γ pb (tCase ci p c brs) (iota_red 0 p (get_proj c) br)
                     (mkApps ptm (indices ++ [c]))) ->
 
     (* C22. cumul_fix *)
