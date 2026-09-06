@@ -148,6 +148,22 @@ alternative offered for `cumul_Const`.
 fixes should be checked against it. Defect (a) had a forced fix and I applied
 it. Defect (b) did not, and the choice is the one thing here to review.
 
+**The cited paper does not settle this; do not repeat the search.**
+`hal-05688985` is *Consolidating Equality in a Proof Irrelevant Universe*
+(Felicissimo, Bocquet, Maillard, Tabareau, Tanter, Winterhalter). It defines
+`TT_sEq`, MLTT with an impredicative proof-irrelevant universe whose equality
+eliminator computes by *on-motive transport conversion*:
+`transp(A, a, x.P, p, b, e)` reduces to `convert(P[x:=a], P[x:=b], p)` rather
+than to `p`. That justifies the *shape* of this rule, and the premise
+`Σ ;;; Γ ,,, cbty.1 ⊢ lift0 #|cbty.1| (mkApps ptm (indices ++ [c])) ≤s[pb] cbty.2`
+is exactly the on-motive condition transposed from `transp` to matches, as the
+source comment says. But the paper contains no occurrence of "iota",
+"projection" or "smash": it works with a primitive `transp` in MLTT, so
+`make_projections`, its arities, its de Bruijn indexing and its pairing of
+predicate and branch contexts are this repository's own encoding of the idea in
+PCUIC. The questions below are therefore about the encoding, not about
+`TT_sEq`, and only whoever wrote `make_projections` can answer them.
+
 For (b) I took `iota_red 0` together with a premise restricting the rule to a
 **let-free branch context**. That is the case where the two arities provably
 agree, and it is the normal shape for the record-like types irrelevant iota
