@@ -133,6 +133,46 @@ elsewhere in the repo. **Worth deciding whether the two rules should agree.**
 With these, both remaining `admit`s in `cumulSpec0_is_open` closed, and that
 lemma is now proved for all 29 rules with no admitted premise.
 
+### 8. this commit, the motive of `make_projections` was not lifted
+
+`make_projections` built each generated `tCase`'s return predicate as
+`subst0 proj_list T`. That term belongs to the ambient context, but it is
+placed as `preturn`, which `map_predicate_shift` (`PCUICSigmaCalculus.v:53`)
+traverses under `#|p.(pcontext)|` binders. So `proj_list` occurred at two
+different binder depths at once: unshifted as the tail of the result, and
+shifted inside the predicate, compounding by another `#|pcontext|` at every
+level of the recursion. The same held for `c`, `pparams` and the `ctx_args`
+entries.
+
+It is now `lift0 #|pcontext| (subst0 proj_list T)`.
+
+**This is a third defect in the same encoding**, after the two in section 7,
+which is itself worth weighing when reviewing whether `make_projections` is the
+right device.
+
+Evidence, since this changes what the rule computes:
+
+- No commutation lemma for `rename` or `inst` is statable without it. That is
+  machine-checked, not argued: `rename_make_projections_no_uniform_rhs` refutes
+  the existence of **any** uniform renaming of the arguments, at
+  `#|pcontext| = 1` with two projections, where the head's predicate scrutinee
+  is `tRel 0` and the tail element's is `tRel 1`.
+- With the lift, the corrected lemma is proved, with no side condition beyond
+  the two length constraints already required.
+- The lift makes the motive **constant**, which is what a projection encoded as
+  a match needs: its result type must not depend on the scrutinee.
+- `on_free_vars_make_projections` becomes *simpler*, losing the `down_closedP`
+  hypothesis and its weakening chain, since `on_free_vars (shiftnP k P)
+  (lift0 k t)` reduces to `on_free_vars P t`. The fix removes exactly the
+  hypothesis that was painful, which is the best evidence it is the intended
+  term.
+
+Two alternatives were tried and rejected. Storing `pcontext := []` in the
+generated predicates also kills the shift, but breaks `wf_predicate`, which
+pins `#|pcontext| = S #|ind_indices|`. Lifting only the substituted
+projections, `subst0 (map (lift0 #|pcontext|) proj_list) T`, leaves `T`'s own
+free variables at the wrong depth.
+
 ---
 
 ## Open questions and decisions

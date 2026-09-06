@@ -45,52 +45,20 @@ Proof.
 Qed.
 
 (** [make_projections] rebuilds, for every type [T] in [ctx_args], a [tCase]
-    whose *return predicate* is [subst0 proj_list T], checked under
-    [shiftnP #|pcontext| P] rather than under [P].  So the accumulator
-    [proj_list] has to be [on_free_vars]-good for [P] *and* for
-    [shiftnP #|pcontext| P], and (recursively) for every iterated shift.
+    whose *return predicate* is [lift0 #|pcontext| (subst0 proj_list T)].  That
+    slot is traversed under [#|pcontext|] binders, so it is checked under
+    [shiftnP #|pcontext| P]; the explicit [lift0] absorbs exactly that shift,
+    since [on_free_vars (shiftnP k P) (lift0 k t)] follows from
+    [on_free_vars P t].  The accumulator [proj_list] therefore only ever has to
+    be [on_free_vars]-good for [P] itself, and the induction runs at a fixed
+    predicate.
 
-    [on_free_vars P t -> on_free_vars (shiftnP k P) t] is NOT valid for an
-    arbitrary [P] (at [i >= k], [shiftnP k P i = P (i - k)]); it holds exactly
-    when [P] is downward closed.  Hence the [down_closedP] side condition.
-    Every predicate of the form [shiftnP n xpred0] -- i.e. every
-    [is_open_term Γ] -- is downward closed ([down_closedP_shiftnP_xpred0]
-    below), so the condition is free at the call site in [cumul_iota_irrel]. *)
-
-Definition down_closedP (P : nat -> bool) := forall i j, j <= i -> P i -> P j.
-
-Lemma down_closedP_shiftnP_xpred0 n : down_closedP (shiftnP n xpred0).
-Proof.
-  intros i j hij hi. rewrite /shiftnP /xpred0 /= !orb_false_r in hi |- *.
-  apply/Nat.ltb_lt. move/Nat.ltb_lt: hi. lia.
-Qed.
-
-Lemma down_closedP_shiftnP k P : down_closedP P -> down_closedP (shiftnP k P).
-Proof.
-  intros hP i j hij hi. rewrite /shiftnP in hi |- *.
-  destruct (Nat.ltb_spec j k) as [|hjk]; [reflexivity|].
-  destruct (Nat.ltb_spec i k) as [hik|hik]; [lia|].
-  cbn in hi |- *. eapply hP; [|exact hi]. lia.
-Qed.
-
-Lemma on_free_vars_shiftnP_down_closed P k t :
-  down_closedP P -> on_free_vars P t -> on_free_vars (shiftnP k P) t.
-Proof.
-  intros hP. apply on_free_vars_impl. intros i hi.
-  rewrite /shiftnP. destruct (Nat.ltb_spec i k) as [|hik]; [reflexivity|].
-  cbn. eapply hP; [|exact hi]. lia.
-Qed.
-
-Lemma on_free_vars_shiftnP_le P j k t :
-  down_closedP P -> j <= k -> on_free_vars (shiftnP j P) t -> on_free_vars (shiftnP k P) t.
-Proof.
-  intros hP hjk. apply on_free_vars_impl. intros i.
-  rewrite /shiftnP.
-  destruct (Nat.ltb_spec i j) as [hij|hij].
-  - intros _. destruct (Nat.ltb_spec i k); [reflexivity|lia].
-  - destruct (Nat.ltb_spec i k) as [|hik]; [reflexivity|].
-    cbn. intros hi. eapply hP; [|exact hi]. lia.
-Qed.
+    (Before the [lift0] was added the substituted term sat directly in the
+    predicate slot, so [proj_list] had to be good for [P] and for every
+    iterated [shiftnP #|pcontext|] of it.  Since
+    [on_free_vars P t -> on_free_vars (shiftnP k P) t] is not valid for an
+    arbitrary [P], that forced a [down_closedP] side condition and a chain of
+    weakening steps.  Both are gone.) *)
 
 (** the [i]-th entry of [ctx_args] is substituted by an accumulator of length
     [#|ctx_args| - S i], so it must be open [that] many binders deeper than the
@@ -108,7 +76,6 @@ Qed.
     uniformly along the recursion (it holds at the call site, where
     [ctx_args = map decl_type ctx]). *)
 Lemma on_free_vars_make_projections P ci c pparams puinst pcontext bctx ctx ctx_args :
-  down_closedP P ->
   forallb (on_free_vars P) pparams ->
   test_context_k (fun k => on_free_vars (closedP k xpredT)) #|pparams| pcontext ->
   test_context_k (fun k => on_free_vars (closedP k xpredT)) #|pparams| bctx ->
@@ -120,9 +87,8 @@ Lemma on_free_vars_make_projections P ci c pparams puinst pcontext bctx ctx ctx_
   forallb (on_free_vars P)
     (make_projections ci c pparams puinst pcontext bctx ctx ctx_args).
 Proof.
-  revert P.
   induction ctx_args as [|T ctx_args ih];
-    intros P hP hpars hpctx hbctx hc hlenb hlen hargs => //=.
+    intros hpars hpctx hbctx hc hlenb hlen hargs => //=.
   cbn in hlen.
   assert (hT : on_free_vars (shiftnP #|ctx_args| P) T).
   { pose proof (hargs 0 T eq_refl) as h. cbn in h.
@@ -133,27 +99,17 @@ Proof.
     now replace (S #|ctx_args| - S (S i)) with (#|ctx_args| - S i) in h by lia. }
   clear hargs.
   assert (hctxpos : #|ctx| <> 0) by lia.
-  apply/andP; split; cycle 1.
+  assert (hrec : forallb (on_free_vars P)
+                   (make_projections ci c pparams puinst pcontext bctx ctx ctx_args)).
   { apply ih => //. lia. }
+  apply/andP; split; cycle 1.
+  { exact hrec. }
   cbn. apply/and5P; split.
   - exact hpars.
-  - (* the return predicate [subst0 (make_projections .. ctx_args) T] *)
-    cbn. apply on_free_vars_subst.
-    + apply ih.
-      * now apply down_closedP_shiftnP.
-      * eapply forallb_impl; [|exact hpars]. intros x _.
-        now apply on_free_vars_shiftnP_down_closed.
-      * exact hpctx.
-      * exact hbctx.
-      * now apply on_free_vars_shiftnP_down_closed.
-      * exact hlenb.
-      * lia.
-      * intros i T' hi.
-        rewrite (on_free_vars_ext _ _ _ (shiftnP_add (#|ctx_args| - S i) #|pcontext| P)).
-        eapply on_free_vars_shiftnP_le; [exact hP| |exact (hargs' i T' hi)]. lia.
-    + rewrite make_projections_length.
-      rewrite (on_free_vars_ext _ _ _ (shiftnP_add #|ctx_args| #|pcontext| P)).
-      eapply on_free_vars_shiftnP_le; [exact hP| |exact hT]. lia.
+  - (* the return predicate [lift0 #|pcontext| (subst0 (make_projections .. ctx_args) T)] *)
+    cbn. eapply on_free_vars_lift0. rewrite addnP_shiftnP.
+    apply on_free_vars_subst; [exact hrec|].
+    now rewrite make_projections_length.
   - exact hpctx.
   - exact hc.
   - cbn. rewrite hbctx /= andb_true_r.
@@ -256,6 +212,30 @@ Qed.
     [Γ ,,, fix_context mfix]).  Since [fix_context] does not look at [dbody],
     the circularity is broken by replaying the lemma on a mfixpoint whose
     bodies are its types. *)
+(** [on_free_vars P t -> on_free_vars (shiftnP k P) t] is not valid for an
+    arbitrary [P] (at [i >= k], [shiftnP k P i = P (i - k)]); it holds exactly
+    when [P] is downward closed.  [fix_context_closed] below needs that
+    weakening, so it carries the side condition; every predicate of the form
+    [shiftnP n xpred0], i.e. every [is_open_term Γ], is downward closed. *)
+
+Definition down_closedP (P : nat -> bool) := forall i j, j <= i -> P i -> P j.
+
+Lemma down_closedP_shiftnP k P : down_closedP P -> down_closedP (shiftnP k P).
+Proof.
+  intros hP i j hij hi. rewrite /shiftnP in hi |- *.
+  destruct (Nat.ltb_spec j k) as [|hjk]; [reflexivity|].
+  destruct (Nat.ltb_spec i k) as [hik|hik]; [lia|].
+  cbn in hi |- *. eapply hP; [|exact hi]. lia.
+Qed.
+
+Lemma on_free_vars_shiftnP_down_closed P k t :
+  down_closedP P -> on_free_vars P t -> on_free_vars (shiftnP k P) t.
+Proof.
+  intros hP. apply on_free_vars_impl. intros i hi.
+  rewrite /shiftnP. destruct (Nat.ltb_spec i k) as [|hik]; [reflexivity|].
+  cbn. eapply hP; [|exact hi]. lia.
+Qed.
+
 Lemma down_closedP_xpred0 : down_closedP xpred0.
 Proof. now intros i j hij. Qed.
 
@@ -737,7 +717,7 @@ Proof.
         move: h. rewrite on_free_vars_ctx_app. now move/andP => []. }
       eapply on_free_vars_iota_red; [| exact hpars | exact hbctx | exact hbbody |].
       * apply on_free_vars_make_projections;
-          [apply down_closedP_shiftnP_xpred0 | exact hpars | exact hpctx
+          [exact hpars | exact hpctx
            | exact hcbctx | exact hc | exact hcbctxlen
            | rewrite length_map; lia | ].
         intros i T hi. rewrite length_map.
