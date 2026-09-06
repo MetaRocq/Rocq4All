@@ -317,6 +317,10 @@ Inductive cumulSpec0 {cf : checker_flags}
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_inductive Σ i mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    (* [u'] needs its own consistency: cumul_Ind_univ is cmp_global_instance,
+       which on Variance.Irrelevant positions relates u and u' by True, so
+       unlike cumul_Const it does not transport declaredness of the levels. *)
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cumul_Ind_univ Σ pb i #|args| u u' ->
     All3 (fun t u A => Σ ;;; Γ ⊢ t ≤s[Conv] u : A) args args' typs ->
     (* Unlike type_Ind, the head here is applied to [args], whose result type has
@@ -328,6 +332,13 @@ Inductive cumulSpec0 {cf : checker_flags}
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_constructor Σ (i, k) mdecl idecl cdecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    (* Without this the rule is unsound: for a fully applied constructor
+       global_variance_gen yields AllIrrelevant, and cmp_opt_variance on
+       AllIrrelevant is just #|u| = #|u'|, so u' may carry levels outside
+       global_ext_levels Σ.  consistent_instance's first conjunct is a
+       syntactic declaredness check, so the right-hand side would then be
+       untypeable at any type. *)
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cumul_Construct_univ Σ pb i k #|args| u u' ->
     All3 (fun t u A => Σ ;;; Γ ⊢ t ≤s[Conv] u : A ) args args' typs ->
     (* see cumul_Ind: [A] is pinned by typing the left side *)
@@ -344,6 +355,10 @@ Inductive cumulSpec0 {cf : checker_flags}
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_constant Σ c decl ->
     consistent_instance_ext Σ decl.(cst_universes) u ->
+    (* cmp_universe_instance does not syntactically give declaredness of u'.
+       It may be recoverable semantically, but only through a valuation
+       argument; type_Const carries the hypothesis, so this rule does too. *)
+    consistent_instance_ext Σ decl.(cst_universes) u' ->
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
     Σ ;;; Γ ⊢ tConst c u ≤s[pb] tConst c u' : decl.(cst_type)@[u]
 
@@ -356,8 +371,9 @@ Inductive cumulSpec0 {cf : checker_flags}
 
 | cumul_Lambda : forall na na' ty ty' codom s t t',
     eq_binder_annot na na' ->
-    (* mirrors type_Lambda; needed to build wf_local for Γ ,, vass na ty *)
-    lift_typing typing Σ Γ (j_vass na ty) ->
+    (* mirrors type_Lambda; needed to build wf_local for Γ ,, vass na ty.
+       Sort-pinned at the same [s] as the premise below, as in cumul_Prod. *)
+    lift_typing typing Σ Γ (j_vass_s na ty s) ->
     Σ ;;; Γ ⊢ ty ≤s[Conv] ty' : tSort s ->
     Σ ;;; Γ ,, vass na ty ⊢ t ≤s[Conv] t' : codom ->
     Σ ;;; Γ ⊢ tLambda na ty t ≤s[pb] tLambda na' ty' t' : tProd na ty codom
@@ -372,8 +388,10 @@ Inductive cumulSpec0 {cf : checker_flags}
 
 | cumul_LetIn : forall na na' t t' ty ty' codom s u u',
     eq_binder_annot na na' ->
-    (* mirrors type_LetIn; needed to build wf_local for Γ ,, vdef na t ty *)
-    lift_typing typing Σ Γ (j_vdef na t ty) ->
+    (* mirrors type_LetIn; needed to build wf_local for Γ ,, vdef na t ty.
+       Sort-pinned at the same [s] as the premise below (there is no j_vdef_s,
+       hence the explicit Judge). *)
+    lift_typing typing Σ Γ (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
     Σ ;;; Γ ⊢ t ≤s[Conv] t' : ty ->
     Σ ;;; Γ ⊢ ty ≤s[Conv] ty' : tSort s ->
     Σ ;;; Γ ,, vdef na t ty ⊢ u ≤s[Conv] u' : codom ->
@@ -674,6 +692,7 @@ Section CumulSpec0IndAll.
         wfl Γ ->
         declared_inductive Σ i mdecl idecl ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cumul_Ind_univ Σ pb i #|args| u u' ->
         All3 (cumulP Conv Γ) args args' typs ->
         typing Σ Γ (mkApps (tInd i u) args) A ->
@@ -684,6 +703,7 @@ Section CumulSpec0IndAll.
         wfl Γ ->
         declared_constructor Σ (i, k) mdecl idecl cdecl ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cumul_Construct_univ Σ pb i k #|args| u u' ->
         All3 (cumulP Conv Γ) args args' typs ->
         typing Σ Γ (mkApps (tConstruct i k u) args) A ->
@@ -701,6 +721,7 @@ Section CumulSpec0IndAll.
         wfl Γ ->
         declared_constant Σ c decl ->
         consistent_instance_ext Σ decl.(cst_universes) u ->
+        consistent_instance_ext Σ decl.(cst_universes) u' ->
         cmp_universe_instance (compare_universe Σ Conv) u u' ->
         P Γ pb (tConst c u) (tConst c u') (decl.(cst_type)@[u])) ->
 
@@ -713,7 +734,7 @@ Section CumulSpec0IndAll.
     (* 10. cumul_Lambda *)
     (forall Γ pb na na' ty ty' codom s t t',
         eq_binder_annot na na' ->
-        lift_typing typing Σ Γ (j_vass na ty) ->
+        lift_typing typing Σ Γ (j_vass_s na ty s) ->
         cumulS Γ Conv ty ty' (tSort s) -> P Γ Conv ty ty' (tSort s) ->
         cumulS (Γ ,, vass na ty) Conv t t' codom ->
         P (Γ ,, vass na ty) Conv t t' codom ->
@@ -732,7 +753,7 @@ Section CumulSpec0IndAll.
     (* 12. cumul_LetIn *)
     (forall Γ pb na na' t t' ty ty' codom s u u',
         eq_binder_annot na na' ->
-        lift_typing typing Σ Γ (j_vdef na t ty) ->
+        lift_typing typing Σ Γ (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
         cumulS Γ Conv t t' ty -> P Γ Conv t t' ty ->
         cumulS Γ Conv ty ty' (tSort s) -> P Γ Conv ty ty' (tSort s) ->
         cumulS (Γ ,, vdef na t ty) Conv u u' codom ->
@@ -958,11 +979,11 @@ Section CumulSpec0IndAll.
       | t A Ht                                                  (*  3 Refl    *)
       | t u A B s Htu HB HAB                                    (*  4 Cumul   *)
       | ind ui ui' A args args' typs mdecl idecl
-          Hwf Hdecl Hcons Hui Hargs Hty                         (*  5 Ind     *)
+          Hwf Hdecl Hcons Hcons' Hui Hargs Hty                  (*  5 Ind     *)
       | ind k ui ui' A args args' typs mdecl idecl cdecl
-          Hwf Hdecl Hcons Hui Hargs Hty                         (*  6 Constr  *)
+          Hwf Hdecl Hcons Hcons' Hui Hargs Hty                  (*  6 Constr  *)
       | s s' Hwf Hws Hws' Hs                                    (*  7 Sort    *)
-      | kn cbody ui ui' Hwf Hdecl Hcons Hui                     (*  8 Const   *)
+      | kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui              (*  8 Const   *)
       | t t' u u' na A B Ht Hu                                  (*  9 App     *)
       | na na' ty ty' codom s t t' Hna Hj Hty Ht                (* 10 Lambda  *)
       | na na' a a' b b' s1 s2 Hna Hj Ha Hb                     (* 11 Prod    *)
@@ -1001,7 +1022,7 @@ Section CumulSpec0IndAll.
     (*  4 *) - exact (Xcumul Γ pb t u A B s Htu (aux _ _ _ _ _ Htu) HB
                         HAB (aux _ _ _ _ _ HAB)).
     (*  5 *) - refine (Xind Γ pb ind ui ui' A args args' typs mdecl idecl
-                         Hwf Hdecl Hcons Hui _ Hty).
+                         Hwf Hdecl Hcons Hcons' Hui _ Hty).
                clear -Hargs aux.
                revert args args' typs Hargs.
                fix aux' 4. intros args args' typs Hargs.
@@ -1009,7 +1030,7 @@ Section CumulSpec0IndAll.
                { exact All3_nil. }
                { exact (All3_cons (r, aux _ _ _ _ _ r) (aux' _ _ _ rs)). }
     (*  6 *) - refine (Xconstruct Γ pb ind k ui ui' A args args' typs
-                         mdecl idecl cdecl Hwf Hdecl Hcons Hui _ Hty).
+                         mdecl idecl cdecl Hwf Hdecl Hcons Hcons' Hui _ Hty).
                clear -Hargs aux.
                revert args args' typs Hargs.
                fix aux' 4. intros args args' typs Hargs.
@@ -1017,7 +1038,7 @@ Section CumulSpec0IndAll.
                { exact All3_nil. }
                { exact (All3_cons (r, aux _ _ _ _ _ r) (aux' _ _ _ rs)). }
     (*  7 *) - exact (Xsort Γ pb s s' Hwf Hws Hws' Hs).
-    (*  8 *) - exact (Xconst Γ pb kn cbody ui ui' Hwf Hdecl Hcons Hui).
+    (*  8 *) - exact (Xconst Γ pb kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui).
     (*  9 *) - exact (Xapp Γ pb t t' u u' na A B
                         Ht (aux _ _ _ _ _ Ht) Hu (aux _ _ _ _ _ Hu)).
     (* 10 *) - exact (Xlambda Γ pb na na' ty ty' codom s t t' Hna Hj
@@ -1170,6 +1191,7 @@ Section ConvSpec0IndAll.
         wfl Γ ->
         declared_inductive Σ i mdecl idecl ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cumul_Ind_univ Σ Conv i #|args| u u' ->
         All3 (convP Γ) args args' typs ->
         typing Σ Γ (mkApps (tInd i u) args) A ->
@@ -1180,6 +1202,7 @@ Section ConvSpec0IndAll.
         wfl Γ ->
         declared_constructor Σ (i, k) mdecl idecl cdecl ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' ->
         cumul_Construct_univ Σ Conv i k #|args| u u' ->
         All3 (convP Γ) args args' typs ->
         typing Σ Γ (mkApps (tConstruct i k u) args) A ->
@@ -1197,6 +1220,7 @@ Section ConvSpec0IndAll.
         wfl Γ ->
         declared_constant Σ c decl ->
         consistent_instance_ext Σ decl.(cst_universes) u ->
+        consistent_instance_ext Σ decl.(cst_universes) u' ->
         cmp_universe_instance (compare_universe Σ Conv) u u' ->
         P Γ (tConst c u) (tConst c u') (decl.(cst_type)@[u])) ->
 
@@ -1209,7 +1233,7 @@ Section ConvSpec0IndAll.
     (* 10. cumul_Lambda *)
     (forall Γ na na' ty ty' codom s t t',
         eq_binder_annot na na' ->
-        lift_typing typing Σ Γ (j_vass na ty) ->
+        lift_typing typing Σ Γ (j_vass_s na ty s) ->
         convS Γ ty ty' (tSort s) -> P Γ ty ty' (tSort s) ->
         convS (Γ ,, vass na ty) t t' codom ->
         P (Γ ,, vass na ty) t t' codom ->
@@ -1228,7 +1252,7 @@ Section ConvSpec0IndAll.
     (* 12. cumul_LetIn *)
     (forall Γ na na' t t' ty ty' codom s u u',
         eq_binder_annot na na' ->
-        lift_typing typing Σ Γ (j_vdef na t ty) ->
+        lift_typing typing Σ Γ (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
         convS Γ t t' ty -> P Γ t t' ty ->
         convS Γ ty ty' (tSort s) -> P Γ ty ty' (tSort s) ->
         convS (Γ ,, vdef na t ty) u u' codom ->
@@ -1457,19 +1481,19 @@ Section ConvSpec0IndAll.
            derivation itself is what [Xcumul] asks for. *)
         exact (Xcumul Γ t u A B s Htu (IHtu eq_refl) HB HAB).
       - intros Γ pb i u u' A args args' typs mdecl idecl
-               Hwf Hdecl Hcons Hui Hargs Hty e; subst pb.
+               Hwf Hdecl Hcons Hcons' Hui Hargs Hty e; subst pb.
         refine (Xind Γ i u u' A args args' typs mdecl idecl
-                  Hwf Hdecl Hcons Hui _ Hty).
+                  Hwf Hdecl Hcons Hcons' Hui _ Hty).
         refine (All3_impl Hargs _). intros x y z [h ih]. exact (h, ih eq_refl).
       - intros Γ pb i k u u' A args args' typs mdecl idecl cdecl
-               Hwf Hdecl Hcons Hui Hargs Hty e; subst pb.
+               Hwf Hdecl Hcons Hcons' Hui Hargs Hty e; subst pb.
         refine (Xconstruct Γ i k u u' A args args' typs mdecl idecl cdecl
-                  Hwf Hdecl Hcons Hui _ Hty).
+                  Hwf Hdecl Hcons Hcons' Hui _ Hty).
         refine (All3_impl Hargs _). intros x y z [h ih]. exact (h, ih eq_refl).
       - intros Γ pb s s' Hwf Hws Hws' Hs e; subst pb.
         exact (Xsort Γ s s' Hwf Hws Hws' Hs).
-      - intros Γ pb c decl u u' Hwf Hdecl Hcons Hui e; subst pb.
-        exact (Xconst Γ c decl u u' Hwf Hdecl Hcons Hui).
+      - intros Γ pb c decl u u' Hwf Hdecl Hcons Hcons' Hui e; subst pb.
+        exact (Xconst Γ c decl u u' Hwf Hdecl Hcons Hcons' Hui).
       - intros Γ pb t t' u u' na A B Ht IHt Hu IHu e; subst pb.
         exact (Xapp Γ t t' u u' na A B Ht (IHt eq_refl) Hu (IHu eq_refl)).
       - intros Γ pb na na' ty ty' codom s t t' Hna Hj Hty IHty Ht IHt e;
@@ -1611,25 +1635,27 @@ Section CumulSpec0Rect.
             (Hwf : wfl Γ)
             (Hdecl : declared_inductive Σ i mdecl idecl)
             (Hcons : consistent_instance_ext Σ mdecl.(ind_universes) u)
+            (Hcons' : consistent_instance_ext Σ mdecl.(ind_universes) u')
             (Hui : cumul_Ind_univ Σ pb i #|args| u u')
             (Hargs : All3 (fun t u A => cumulS Γ Conv t u A) args args' typs)
             (Hty : typing Σ Γ (mkApps (tInd i u) args) A),
         All3_dep (fun t u A H => P Γ Conv t u A H) Hargs ->
         P _ _ _ _ _ (@cumul_Ind cf typing Σ Γ pb i u u' A args args' typs
-                       mdecl idecl Hwf Hdecl Hcons Hui Hargs Hty)) ->
+                       mdecl idecl Hwf Hdecl Hcons Hcons' Hui Hargs Hty)) ->
 
     (* 6. cumul_Construct *)
     (forall Γ pb i k u u' A args args' typs mdecl idecl cdecl
             (Hwf : wfl Γ)
             (Hdecl : declared_constructor Σ (i, k) mdecl idecl cdecl)
             (Hcons : consistent_instance_ext Σ mdecl.(ind_universes) u)
+            (Hcons' : consistent_instance_ext Σ mdecl.(ind_universes) u')
             (Hui : cumul_Construct_univ Σ pb i k #|args| u u')
             (Hargs : All3 (fun t u A => cumulS Γ Conv t u A) args args' typs)
             (Hty : typing Σ Γ (mkApps (tConstruct i k u) args) A),
         All3_dep (fun t u A H => P Γ Conv t u A H) Hargs ->
         P _ _ _ _ _ (@cumul_Construct cf typing Σ Γ pb i k u u' A args args'
                        typs mdecl idecl cdecl
-                       Hwf Hdecl Hcons Hui Hargs Hty)) ->
+                       Hwf Hdecl Hcons Hcons' Hui Hargs Hty)) ->
 
     (* 7. cumul_Sort *)
     (forall Γ pb s s' (Hwf : wfl Γ)
@@ -1641,9 +1667,10 @@ Section CumulSpec0Rect.
     (forall Γ pb c decl u u' (Hwf : wfl Γ)
             (Hdecl : declared_constant Σ c decl)
             (Hcons : consistent_instance_ext Σ decl.(cst_universes) u)
+            (Hcons' : consistent_instance_ext Σ decl.(cst_universes) u')
             (Hui : cmp_universe_instance (compare_universe Σ Conv) u u'),
         P _ _ _ _ _ (@cumul_Const cf typing Σ Γ pb c decl u u'
-                       Hwf Hdecl Hcons Hui)) ->
+                       Hwf Hdecl Hcons Hcons' Hui)) ->
 
     (* 9. cumul_App *)
     (forall Γ pb t t' u u' na A B
@@ -1655,7 +1682,7 @@ Section CumulSpec0Rect.
     (* 10. cumul_Lambda *)
     (forall Γ pb na na' ty ty' codom s t t'
             (Hna : eq_binder_annot na na')
-            (Hj : lift_typing typing Σ Γ (j_vass na ty))
+            (Hj : lift_typing typing Σ Γ (j_vass_s na ty s))
             (Hty : cumulS Γ Conv ty ty' (tSort s))
             (Ht : cumulS (Γ ,, vass na ty) Conv t t' codom),
         P _ _ _ _ _ Hty -> P _ _ _ _ _ Ht ->
@@ -1675,7 +1702,8 @@ Section CumulSpec0Rect.
     (* 12. cumul_LetIn *)
     (forall Γ pb na na' t t' ty ty' codom s u u'
             (Hna : eq_binder_annot na na')
-            (Hj : lift_typing typing Σ Γ (j_vdef na t ty))
+            (Hj : lift_typing typing Σ Γ
+                    (Judge (Some t) ty (Some s) (Some na.(binder_relevance))))
             (Ht : cumulS Γ Conv t t' ty)
             (Hty : cumulS Γ Conv ty ty' (tSort s))
             (Hu : cumulS (Γ ,, vdef na t ty) Conv u u' codom),
@@ -1924,11 +1952,11 @@ Section CumulSpec0Rect.
       | t A Ht
       | t u A B s Htu HB HAB
       | ind ui ui' A args args' typs mdecl idecl
-          Hwf Hdecl Hcons Hui Hargs Hty
+          Hwf Hdecl Hcons Hcons' Hui Hargs Hty
       | ind k ui ui' A args args' typs mdecl idecl cdecl
-          Hwf Hdecl Hcons Hui Hargs Hty
+          Hwf Hdecl Hcons Hcons' Hui Hargs Hty
       | s s' Hwf Hws Hws' Hs
-      | kn cbody ui ui' Hwf Hdecl Hcons Hui
+      | kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui
       | t t' u u' na A B Ht Hu
       | na na' ty ty' codom s t t' Hna Hj Hty Ht
       | na na' a a' b b' s1 s2 Hna Hj Ha Hb
@@ -1966,7 +1994,7 @@ Section CumulSpec0Rect.
     (*  4 *) - exact (Xcumul Γ pb t u A B s Htu HB HAB
                         (aux _ _ _ _ _ Htu) (aux _ _ _ _ _ HAB)).
     (*  5 *) - refine (Xind Γ pb ind ui ui' A args args' typs mdecl idecl
-                         Hwf Hdecl Hcons Hui Hargs Hty _).
+                         Hwf Hdecl Hcons Hcons' Hui Hargs Hty _).
                clear -Hargs aux.
                revert args args' typs Hargs.
                fix aux' 4. intros args args' typs Hargs.
@@ -1974,7 +2002,7 @@ Section CumulSpec0Rect.
                { exact All3_dep_nil. }
                { exact (All3_dep_cons (aux _ _ _ _ _ r) (aux' _ _ _ rs)). }
     (*  6 *) - refine (Xconstruct Γ pb ind k ui ui' A args args' typs
-                         mdecl idecl cdecl Hwf Hdecl Hcons Hui Hargs Hty _).
+                         mdecl idecl cdecl Hwf Hdecl Hcons Hcons' Hui Hargs Hty _).
                clear -Hargs aux.
                revert args args' typs Hargs.
                fix aux' 4. intros args args' typs Hargs.
@@ -1982,7 +2010,7 @@ Section CumulSpec0Rect.
                { exact All3_dep_nil. }
                { exact (All3_dep_cons (aux _ _ _ _ _ r) (aux' _ _ _ rs)). }
     (*  7 *) - exact (Xsort Γ pb s s' Hwf Hws Hws' Hs).
-    (*  8 *) - exact (Xconst Γ pb kn cbody ui ui' Hwf Hdecl Hcons Hui).
+    (*  8 *) - exact (Xconst Γ pb kn cbody ui ui' Hwf Hdecl Hcons Hcons' Hui).
     (*  9 *) - exact (Xapp Γ pb t t' u u' na A B Ht Hu
                         (aux _ _ _ _ _ Ht) (aux _ _ _ _ _ Hu)).
     (* 10 *) - exact (Xlambda Γ pb na na' ty ty' codom s t t' Hna Hj Hty Ht
