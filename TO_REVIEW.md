@@ -268,3 +268,76 @@ Revisit if context conversion lands and it becomes the only remaining gap.
 and the `consistent_instance_ext … u'` of section 4. Each exists only because
 `cumulSpec0_typing` cannot yet be appealed to. Worth sweeping once it is fully
 proved.
+
+---
+
+## Current state of affairs, 2026-09-06
+
+**TLDR.** The specification is sound and its 29 rules mirror their typing
+counterparts; it had none of that at the start, and both milestone lemmas were
+false. There is now an induction principle for `cumulSpec0`, where there was
+none. 37 of 58 half-obligations of the milestone are proved, and the 21 that
+remain need metatheory this branch had deleted, not cleverness. Renaming,
+instantiation, environment weakening and closedness are restored. Nothing is
+admitted anywhere except those 21 obligations, and no axiom beyond the
+pre-existing `guard_checking` is used. The build is green.
+
+### Proved
+
+| | |
+|---|---|
+| `Conversion_implies_typing`, `Cumulativity_implies_typing` | 37 of 58 half-obligations, 21 admits, each naming its missing lemma |
+| `cumulSpec0_is_open` | all 29 rules, no admits |
+| `weakening_env` for typing | complete, with the seven `on_declared_*` corollaries |
+| `typecheck_closed` and the closedness family | complete |
+
+Nine rules of the milestone are complete on both sides: `cumul_Trans`,
+`cumul_Sym`, `cumul_Refl`, `cumul_Cumul`, `cumul_Sort`, `cumul_Prod`,
+`cumul_Fix`, `cumul_CoFix`, `cumul_PI`, and both eta rules.
+
+### Infrastructure
+
+- Three induction principles for `cumulSpec0` (`cumulSpec0_ind_all`,
+  `convSpec0_ind_all`, `cumulSpec0_rect`), registered, audited 29 of 29 against
+  negative tests.
+- `typing_cumulSpec0_ind`, the simultaneous principle over `typing` and
+  `cumulSpec0`, needed because `type_Cumul` stores a conversion derivation and
+  most conversion rules store typing derivations. Upstream avoided this through
+  the untyped `ws_cumul_pb` bridge, which cannot be rebuilt for a relation
+  containing `cumul_PI`, the eta rules and `cumul_iota_irrel`.
+- The `*_conj` and `*_conj_impl` helper families for building and consuming its
+  conjoined premises.
+- `PCUICWeakeningEnv`, `PCUICClosedTyp`, `PCUICRenameConv`, `PCUICInstConv` and
+  the openness theory, all axiom-free.
+
+### What the 21 remaining obligations need
+
+Substitution and context conversion for typing, then validity, spine,
+inversion and subject reduction. The syntactic halves of renaming and
+instantiation are done, so the next steps are `typing_rename` with
+`cumulSpec0_rename`, then `type_inst` with `cumulSpec0_inst`, then
+substitution, each proved by simultaneous induction. Roughly: substitution and
+context conversion take the count to about 46 of 58; the last dozen need
+validity and subject reduction, which is the larger part of the work.
+
+### Deferred, and why
+
+`well_subst_Up`, `well_subst_Up'`, `well_subst_app_up` and `well_subst_app`
+route through weakening for typing and belong with the typed instantiation
+proof. `weakening_env`'s ergonomic `on_declared_*` forms are present, but any
+later client wanting `env_prop` packaging must rebuild it, 8 lines via
+`on_global_env_impl`. `make_projections_length` is proved twice, in
+`PCUICOnFreeVarsSpec` and in `PCUICRenameConv`, since the latter must not
+depend on the former.
+
+### What most needs your eye
+
+1. **`make_projections`.** Three defects have been found in this one encoding,
+   sections 7 and 8. Each fix is individually justified, but the question worth
+   asking is whether the device is right at all.
+2. **The let-free restriction on `cumul_iota_irrel`**, the one place a
+   provably-sound reading was chosen over a guess at intent.
+3. **`red_iota_irrel` in `PCUICReduction.v`**, which now disagrees with
+   `cumul_iota_irrel` about irrelevant iota.
+4. The judgement call in section 1 and the `cumul_Const` alternative in
+   section 4.
