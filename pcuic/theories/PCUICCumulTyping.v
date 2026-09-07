@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping
-  PCUICWeakeningTyp.
+  PCUICWeakeningTyp PCUICSubstitution.
 
 (** * First milestone: the typed cumulativity relation implies typing.
 
@@ -98,6 +98,19 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping
     that case also needs the global-environment part (a closed constant body
     typed in the empty context) together with universe substitution, so it
     stays admitted.
+
+    ** Update: substitution landed.
+
+    [Typing/PCUICInstTyp.v] proves instantiation for typing and for typed
+    conversion, and [PCUICSubstitution.v] derives substitution from it through
+    [PCUICSubslet.subslet_well_subst].  [substitution0] and [substitution_let]
+    are exactly what cases 17-right ([cumul_beta]) and 18-right
+    ([cumul_zeta]) were waiting for, and both are now closed by a one-line
+    application: the score is 40/58 with 18 [admit]s.  No other obligation is
+    unlocked.  Substitution was named as a *contributing* ingredient in cases
+    9-right, 14-right and 18-left, but each of those also needs something the
+    branch still lacks (the substitution congruence for typed conversion in
+    9-right, and validity in 18-left), so they stay admitted.
 
     (S1) [FIXED] [cumul_Construct], right-hand side: was FALSE as stated.  Its universe
     premise is [cumul_Construct_univ Σ pb i k #|args| u u'], i.e.
@@ -485,7 +498,7 @@ Proof.
       * exact hdty.
       * exact (cumul_Sym typing Σ Γ Cumul _ _ _ hcty).
 
-  (* --- 17. cumul_beta -------------------------------------- 0/2 closed -- *)
+  (* --- 17. cumul_beta -------------------------------------- 1/2 closed -- *)
   - intros Γ pb na A t a B hj hbod ha.
     split.
     + (* Confirmed: validity (was PCUICValidity.v) is the ONLY gap, and this
@@ -498,12 +511,11 @@ Proof.
          premise [Σ ;;; Γ |- tProd na A B : tSort s] is all that is missing,
          and the rule only gives [Σ ;;; Γ ,, vass na A |- t : B]. *)
       admit.
-    + (* needs: substitution for typing (was PCUICSubstitution.v), to turn
-         [hbod : Σ ;;; Γ ,, vass na A |- t : B] and [ha : Σ ;;; Γ |- a : A]
-         into [Σ ;;; Γ |- t{0:=a} : B{0:=a}].  Nothing else. *)
-      admit.
+    + (* CLOSED.  The missing ingredient was substitution for typing, which
+         [PCUICSubstitution.v] now derives from [type_inst]. *)
+      exact (substitution0 hbod ha).
 
-  (* --- 18. cumul_zeta -------------------------------------- 0/2 closed -- *)
+  (* --- 18. cumul_zeta -------------------------------------- 1/2 closed -- *)
   - intros Γ pb na A t a B hj hbod.
     split.
     + (* CORRECTED: TWO gaps, not one.  [type_LetIn hj hbod] applies verbatim
@@ -518,10 +530,8 @@ Proof.
          old comment named only (i).  The rest was machine-checked: with
          both hypotheses the half closes exactly as displayed above. *)
       admit.
-    + (* needs: substitution for typing, in its let-in form (was
-         PCUICSubstitution.v), to turn [Σ ;;; Γ ,, vdef na a A |- t : B] into
-         [Σ ;;; Γ |- t{0:=a} : B{0:=a}].  Nothing else. *)
-      admit.
+    + (* CLOSED, by the let-in form of substitution for typing. *)
+      exact (substitution_let hbod).
 
   (* --- 19. cumul_rel --------------------------------------- 1/2 closed -- *)
   - intros Γ pb i body decl wfl hnth hbody.
@@ -680,14 +690,16 @@ Qed.
 (* ------------------------------------------------------------------------ *)
 (** ** Score card (29 rules x 2 halves = 58 obligations).
 
-   closed 38 / 58.  Unchanged by the addition of [cumul_Cumul], and unchanged
+   closed 40 / 58.  Unchanged by the addition of [cumul_Cumul], and unchanged
    again by the spec fixes (S1)-(S3) and (S5): see the re-audit paragraph in
    the header for why [cumul_Cumul] closes no typing obligation, and the five
    cases below (5, 6, 8, 10, 12) for why the new premises, though each removes
    a real obstruction, leave a metatheory gap behind in every one of them.
-   The one change since is case 9-left, closed by the paranoid [typing]
-   premise now carried by [cumul_App] (36 -> 37), and case 19-right, closed by
-   local weakening now that [Typing/PCUICWeakeningTyp.v] exists (37 -> 38).
+   The changes since are case 9-left, closed by the paranoid [typing]
+   premise now carried by [cumul_App] (36 -> 37); case 19-right, closed by
+   local weakening now that [Typing/PCUICWeakeningTyp.v] exists (37 -> 38);
+   and cases 17-right and 18-right, closed by [substitution0] and
+   [substitution_let] now that [PCUICSubstitution.v] exists (38 -> 40).
    The reasons below have been corrected where the old ones were wrong or
    imprecise; the corrections are marked [!].
 
@@ -732,9 +744,13 @@ Qed.
                                                 + validity)
     15   cumul_Fix           closed      closed
     16   cumul_CoFix         closed      closed
-    17   cumul_beta          admit (validity)      admit (substitution)
-    18   cumul_zeta          admit [!] validity    admit (substitution)
-                             AND substitution
+    17   cumul_beta          admit (validity)      closed [!] substitution
+                                                    has landed
+                                                    ([substitution0])
+    18   cumul_zeta          admit [!] validity    closed [!] substitution
+                             AND substitution;                has landed
+                             substitution has now             ([substitution_let])
+                             landed, validity has not
     19   cumul_rel           closed      closed [!] weakening has landed
                                          ([All_local_env_nth_error_weaken])
     20   cumul_iota_rel      closed      admit (subject reduction)

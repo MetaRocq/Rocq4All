@@ -52,6 +52,8 @@ theories/Conversion/PCUICWeakeningConv.v
 theories/Typing/PCUICRenameTyp.v
 theories/Typing/PCUICWeakeningTyp.v
 theories/PCUICSubslet.v
+theories/Typing/PCUICInstTyp.v
+theories/PCUICSubstitution.v
 
 theories/PCUICSN.v
 theories/PCUICWfUniverses.v
