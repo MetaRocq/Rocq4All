@@ -54,6 +54,7 @@ theories/Typing/PCUICWeakeningTyp.v
 theories/PCUICSubslet.v
 theories/Typing/PCUICInstTyp.v
 theories/PCUICSubstitution.v
+theories/Typing/PCUICContextConversionTyp.v
 
 theories/PCUICSN.v
 theories/PCUICWfUniverses.v
