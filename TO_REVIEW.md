@@ -885,6 +885,56 @@ makes progress for the strategy fail at an irrelevant fixpoint, see section 21.
 
 ---
 
+### 21. `HEAD`, termination and progress for the strategy
+
+`Conversion/PCUICWhnfProgress.v`, 334 lines, admit-free, resting on the guard
+axiom and nothing else. Three theorems.
+
+**`whred1_wf`, termination.** On a well typed term the strategy is well
+founded. It is `PCUICSN.v`'s normalization assumption transported along
+`whred1_red1`, since every strategy step is a reduction step. No typing beyond
+`welltyped` is used.
+
+**`whnf_or_step`, progress.** Every term is a weak head normal form, or steps,
+or is **blocked** in one of four ways. **Proved with no typing at all**, which
+is the point: it says exactly what typing still has to rule out, namely the
+four leaves of `whblocked`.
+
+- `whb_app`: a `tSort`, `tProd` or `tPrim` in function position. Ill typed.
+- `whb_case`, `whb_proj`: an eliminee that is a normal form but not neutral.
+  This splits in two. When it is a `tLambda`, a sort, a product, an inductive
+  or a primitive the term is ill typed. When it is a **constructor
+  application** the term really is a redex, and what is missing is not
+  classification but the side conditions of `wh_iota` and `wh_proj`: a typing
+  derivation and, for `wh_iota`, relevance of the scrutinee's type.
+- `whb_fix`: the same at the recursive argument of a fixpoint waiting for it.
+
+So the residue is **one canonicity statement plus the relevance premises**, and
+the relevance premises are precisely what Nicolas is revising in `cumul_fix`
+(see the OPEN entry above). That is not a coincidence: as the premise stands,
+relevance is asked of the type of the fixpoint application, and what the
+strategy needs at that point is relevance of the structural argument's type.
+
+**`whred_whnf_or_blocked`, the two together.** Iterating the strategy from a
+well typed term reaches, in finitely many steps, a term that is a normal form
+or is blocked. The recursion is on the accessibility witness rather than on a
+typing derivation, so **no subject reduction is needed** to keep the invariant
+across a step. With `whnf_unique` that endpoint is *the* weak head normal form
+whenever it is one.
+
+**Three supporting lemmas landed in `Conversion/PCUICNormal.v`:**
+`whnf_former`, the head formers a normal form can have (`value_former` plus
+`tLambda`, which is a normal form but not a value in head position, since
+`tApp (tLambda ..) a` steps); `whnf_whne`, that a normal form whose head is not
+canonical is neutral; and `whnf_tLambda_inv`, that a normal form with a lambda
+head is a lambda.
+
+`whne_tConst_free` is also restated as "no declaration at all" rather than
+"`lookup_env` returns `None`", so that it covers a name bound to an inductive
+and so that the delta case of `whne_whred1` closes by applying it directly.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
