@@ -797,11 +797,11 @@ Lemma cumul_iota_irrel_rename :
       (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
     rename_cumul_pred (Γ ,,, cbty.1) pb
       (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
-    context_assumptions br.(bcontext) = #|br.(bcontext)| ->
     let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-    let get_proj x := make_projections ci_br x p.(pparams) p.(puinst) p.(pcontext)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+                        p.(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
-                        (map decl_type cbty.1) in
+                        cbty.1) in
     rename_cumul_pred Γ pb (tCase ci p c brs) (iota_red 0 p (get_proj c) br)
       (mkApps ptm (indices ++ [c])).
 Proof.
