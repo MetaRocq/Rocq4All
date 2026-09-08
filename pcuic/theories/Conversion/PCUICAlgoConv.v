@@ -873,6 +873,39 @@ Section OpenStatements.
       wf Σ -> Σ ;;; Γ |- t : A ->
       whnf Σ Γ t + (∑ v, whred1 Σ Γ t v).
 
+  (** (O14) Transporting a neutral comparison along a neutral comparison of
+      its inferred types.  This is what [cd_ne] of (O4) needs, and by
+      [conv_whnf_neutral_type_inv] (PCUICAlgoConvProps.v) it is the ONLY thing
+      it needs: inverting the type conversion at a neutral source type leaves
+      the target equal to the source, the two types related as neutrals, or an
+      irrelevant sort, and only the middle case is open.
+
+      It is not provable as the judgement stands, and that is a design gap
+      rather than a missing proof.  logrel-mltt's [ne-ins] demands that the
+      TYPE be neutral, and its [_~_↓_] records the type only up to conversion,
+      so the transport is built into the judgement.  [cd_ne] here omits the
+      neutrality requirement, which the design note calls the safe direction,
+      and [cnw_red] pins the type to one particular weak head normal form.
+
+      The natural repair is a rule
+
+        [cnw_conv t u A B s :
+           Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ A ->
+           Σ ;;; Γ ⊢ A ~↓[Conv] B ▹ tSort s ->
+           typing Σ Γ B (tSort s) ->
+           Σ ;;; Γ ⊢ t ~↓[pb] u ▹ B]
+
+      whose soundness (O3) case is [cumul_Cumul] over the two conversions the
+      premises supply, which is why the typing premise is there.  It is a
+      change to this file's inductive, so it is left for review rather than
+      made here. *)
+  Definition NeutralTypeTransportStatement :=
+    forall (Σ : global_env_ext) Γ t u A C s,
+      wf Σ ->
+      Σ ;;; Γ ⊢ t ~W[Conv] u ▹ A ->
+      Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort s ->
+      Σ ;;; Γ ⊢ t ~W[Conv] u ▹ C.
+
   (** (O12) Stability under context conversion, which symmetry at [cd_Prod]
       needs: the codomain premise lives in [Γ ,, vass na a] and the swapped
       rule needs it in [Γ ,, vass na' a']. *)

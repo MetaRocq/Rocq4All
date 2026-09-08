@@ -935,6 +935,80 @@ and so that the delta case of `whne_whred1` closes by applying it directly.
 
 ---
 
+### 22. `HEAD`, injectivity of Pi, proved
+
+**Injectivity of Pi is done**, and so is the same statement for applied
+inductive types. Both are in `Conversion/PCUICAlgoConvProps.v`, admit-free,
+resting on the guard axiom and nothing else.
+
+**Why it turned out to be inversion rather than a logical relation.** In the
+*declarative* relation, injectivity of the type constructors is the theorem
+logrel-mltt gets from its logical relation
+(`Definition/Typed/Consequences/Injectivity.agda`), and that is what the
+earlier notes in this repository were describing. In the *algorithmic*
+relation it is inversion, because that relation is syntax directed: at a weak
+head normal form a product can only be compared by `cd_Prod`, by `cd_Refl`, or
+under proof irrelevance. **That is the point of having an algorithmic
+relation**, and it is why the route Nicolas set out reaches injectivity without
+building a logical relation.
+
+Concretely:
+
+- `conv_whnf_tProd_inv`: a product compared to a weak head normal form at a
+  sort type is compared to a product, with the domains and the codomains
+  compared. `conv_check_tProd_inv` is the checking-layer form, which is what
+  O4 meets: **a term compared with a product reduces to a product.** Sorts do
+  not step and neither do products, so the type index does not move.
+- `conv_whnf_mkApps_tInd_inv`: the same for applied inductive types, which O4
+  needs at `cd_eta_record`, `cd_Ind` and `cd_Construct`. Its supporting lemma
+  `conv_ne_mkApps_tInd`, that an inductive spine is never neutral, is an
+  induction down the spine: walking `cn_App` reaches the bare `tInd`, which
+  matches no rule of `conv_ne`.
+
+### CORRECTION: what `cd_ne` needs, and O14
+
+An earlier note in `PCUICAlgoConvProps.v`, repeated in section 20 of this file,
+said that O4's `cd_ne` case needed "confluence of `red1` and uniqueness of weak
+head normal forms". **That is withdrawn.** Uniqueness is now available and does
+not help: `cd_ne` carries the *inferred* type of a neutral, and O4 asks for the
+comparison at a merely *convertible* type. Two convertible weak head normal
+forms need not be equal, so no uniqueness result identifies them.
+
+`conv_whnf_neutral_type_inv` says what is actually needed, and it is exactly
+one thing. Inverting the type conversion when the source type is neutral leaves
+three cases: the target is the same type, the two types are themselves related
+as neutrals, or the sort is irrelevant. Only the middle one is open, and it is
+now named **O14, `NeutralTypeTransportStatement`**, in `PCUICAlgoConv.v`:
+transporting a neutral comparison along a neutral comparison of its inferred
+types.
+
+**OPEN, and it is a design gap rather than a missing proof.** logrel-mltt's
+`ne-ins` demands that the *type* be neutral, and its `_~_↓_` records the type
+only up to conversion, so the transport is built into the judgement. `cd_ne`
+here omits the neutrality requirement, which the design note calls the safe
+direction, and `cnw_red` pins the type to one particular weak head normal form.
+The repair I would make, recorded in the file beside the statement:
+
+```
+| cnw_conv t u A B s :
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ A ->
+    Σ ;;; Γ ⊢ A ~↓[Conv] B ▹ tSort s ->
+    typing Σ Γ B (tSort s) ->
+    Σ ;;; Γ ⊢ t ~↓[pb] u ▹ B
+```
+
+Its soundness case is `cumul_Cumul` over the two conversions the premises
+supply, which is why the typing premise is there. It changes the inductive of
+`PCUICAlgoConv.v` and so the soundness proof and the inversion lemmas above,
+which is why it is put to you rather than made.
+
+**Where that leaves O4.** Three of its four ingredients are discharged, the
+fourth is O14, and beyond them O4 is one mutual induction, with `cd_eta_fun`
+additionally needing O12 to move its body premise from `Γ ,, vass na A` to
+`Γ ,, vass na' A'`.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
@@ -1076,10 +1150,11 @@ O6 and O13 are proved. O3 (soundness) is proved modulo two named lemmas. The
 two rules that refuted O4, O5 and O12 are repaired. And **uniqueness of weak
 head normal forms is proved**, which was the second of O4's two obstructions.
 
-**What O4 still needs: injectivity of Pi**, at `cd_eta_fun`. A weak head normal
-form convertible to `tProd na A B` must itself be a product with convertible
-domain and codomain. That is the one obstruction left in O4, and O5 and O8 are
-downstream of it.
+**Injectivity of Pi is proved** (section 22), and so is the same for applied
+inductive types. **What O4 still needs is O14**, transporting a neutral
+comparison along a neutral comparison of its inferred types, which is a design
+gap in `cd_ne` rather than a missing proof, plus O12 at `cd_eta_fun`. O5 and O8
+are downstream of O4.
 
 **What everything else is blocked on** is one cluster, and it is the same three
 things in every file: **inversion** (injectivity of the type constructors),
