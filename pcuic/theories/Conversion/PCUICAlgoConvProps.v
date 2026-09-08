@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICAlgoConv.
+     PCUICWfUniverses PCUICAlgoConv.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -245,13 +245,15 @@ Section Inversions.
   Lemma conv_ne_whnf_tSort {Γ pb s u A} : Σ ;;; Γ ⊢ tSort s ~W[pb] u ▹ A -> False.
   Proof using Type. intro h; depelim h. eapply conv_ne_tSort; eassumption. Qed.
 
-  (** The type index of a sort comparison is PINNED: [cd_Sort] can only
-      conclude at [tSort (Sort.super s')], syntactically.  The two escape
-      hatches are [cd_Refl] (the two sorts are literally the same) and
-      [cd_PI] (the type is irrelevant). *)
+  (** At a sort type only three rules apply: [cd_Sort], which now carries a
+      universe bound rather than a syntactically pinned type index, [cd_Refl]
+      (the two sorts are literally the same) and [cd_PI] (the type is
+      irrelevant). *)
   Lemma conv_whnf_tSort_inv {Γ pb s s' S} :
     Σ ;;; Γ ⊢ tSort s ≤D[pb] tSort s' : tSort S ->
-    ((S = Sort.super s') + (s = s')) + is_irrelevant typing Σ Γ (tSort S).
+    ((compare_sort Σ pb s s' × compare_sort Σ Cumul (Sort.super s') S)
+       + (s = s'))
+    + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intro h; depelim h.
     - (* cd_Refl *) left; now right.
@@ -259,7 +261,7 @@ Section Inversions.
     - (* cd_PI *) now right.
     - (* cd_eta_record *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
-    - (* cd_Sort *) left; now left.
+    - (* cd_Sort *) left; left; now split.
     - (* cd_Ind *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_Construct *)
@@ -270,7 +272,9 @@ Section Inversions.
       reduce, so [cc_red] is transparent here. *)
   Lemma conv_check_tSort_inv {Γ pb s s' S} :
     Σ ;;; Γ ⊢ tSort s ≤A[pb] tSort s' : tSort S ->
-    ((S = Sort.super s') + (s = s')) + is_irrelevant typing Σ Γ (tSort S).
+    ((compare_sort Σ pb s s' × compare_sort Σ Cumul (Sort.super s') S)
+       + (s = s'))
+    + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intro h. depelim h.
     apply red_typed_tSort in r as ->.
@@ -290,13 +294,13 @@ Section Inversions.
     exists s, B, t'. now repeat split.
   Qed.
 
-  (** [cn_Rel] reads the inferred type off the CONTEXT.  This is the lemma
-      that makes (O12) fail; see the section on (O12) below. *)
+  (** [cn_Rel] takes its inferred type from a TYPING premise, so the type is
+      whatever typing assigns and moves with it under context conversion.
+      This is what unblocks (O12); see the section on (O12) below. *)
   Lemma conv_ne_tRel_inv {Γ pb n u A} :
     Σ ;;; Γ ⊢ tRel n ~N[pb] u ▹ A ->
-    ∑ decl, (nth_error Γ n = Some decl) × (u = tRel n)
-            × (A = lift0 (S n) decl.(decl_type)).
-  Proof using Type. intro h; depelim h. exists decl. now repeat split. Qed.
+    (u = tRel n) × typing Σ Γ (tRel n) A.
+  Proof using Type. intro h; depelim h. now split. Qed.
 
   (** [cn_App] and [cn_Proj] infer a type that mentions the LEFT-hand side:
       [B {0 := a}] and [subst0 (c :: List.rev args) ...].  These two lemmas
@@ -325,34 +329,19 @@ Section Inversions.
 End Inversions.
 
 (* ========================================================================== *)
-(** * (O4)  Admissibility of type conversion: NOT PROVED, AND NOT PROVABLE    *)
-(*          AS STATED                                                         *)
+(** * (O4)  Admissibility of type conversion: NOT PROVED                     *)
 (*                                                                            *)
-(*  The obstruction is [cd_Sort], and it is not a gap in the proof but a       *)
-(*  defect in the rule.  [cd_Sort] concludes at                                *)
+(*  This block previously recorded (O4) as refuted.  It was, by [cd_Sort],     *)
+(*  whose type index was written [tSort (Sort.super s')], syntactically,       *)
+(*  while its premise [compare_sort Σ pb s s'] is a SEMANTIC comparison:       *)
+(*  [eq_sort] is [forall v, satisfies v φ -> val v u = val v u'].  Two sorts   *)
+(*  could therefore be [Conv]-comparable at one type index and at no other.    *)
+(*  The rule has been repaired to carry the universe bound                     *)
+(*  [compare_sort Σ Cumul (Sort.super s') S] instead, and                      *)
+(*  [conv_whnf_tSort_conv] below is the sort case of (O4), now discharged.     *)
+(*  It is the evidence that the repair does what it was made for.             *)
 (*                                                                            *)
-(*      Σ ;;; Γ ⊢ tSort s ≤↓[pb] tSort s' : tSort (Sort.super s')              *)
-(*                                                                            *)
-(*  with the type index SYNTACTICALLY [tSort (Sort.super s')], while its       *)
-(*  premise [compare_sort Σ pb s s'] is a SEMANTIC comparison: [eq_sort] is    *)
-(*  [forall v, satisfies v φ -> val v u = val v u'].  So two sorts may be      *)
-(*  [Conv]-comparable without being syntactically equal, and then their        *)
-(*  [Sort.super]s are two syntactically distinct, convertible types, and a     *)
-(*  sort comparison exists at one of them and at no other.                     *)
-(*  [conv_check_tSort_inv] above is the proof that no other rule can rescue    *)
-(*  the situation: at a sort type the only alternatives are [cd_Refl] (the     *)
-(*  two sorts are literally equal) and [cd_PI] (the type is irrelevant, which  *)
-(*  a sort's type is not).  [cc_red] cannot help either, since sorts do not    *)
-(*  reduce ([red1_tSort]).                                                     *)
-(*                                                                            *)
-(*  The lemma below turns that into a checked statement: assuming (O4), the    *)
-(*  type index of a sort comparison can only ever move to a SYNTACTICALLY      *)
-(*  equal type.  Instantiating it in any global environment whose constraints  *)
-(*  identify two distinct universes refutes (O4).                              *)
-(*                                                                            *)
-(*  Even with [cd_Sort] repaired (it should take its conclusion type from a    *)
-(*  premise, e.g. [typing Σ Γ (tSort s') T], the way [cd_Construct] takes its  *)
-(*  [A]), (O4) still needs, rule by rule:                                      *)
+(*  What (O4) still needs, rule by rule, and these are genuine:                *)
 (*    - [cd_ne]: the inferred type of a neutral is exposed by [cnw_red]; to    *)
 (*      re-expose it at a convertible type one needs confluence of [red1] and  *)
 (*      uniqueness of weak head normal forms;                                  *)
@@ -367,122 +356,125 @@ End Inversions.
 (*  relation (Definition/Typed/Consequences/Injectivity.agda), and its         *)
 (*  Definition/Conversion/Conversion.agda, which is this statement, is proved  *)
 (*  after the fundamental theorem for that reason.  So the prediction that     *)
-(*  (O4) is the one blocked on the logical relation is confirmed, with the     *)
-(*  addition that as literally stated it is false.                             *)
+(*  (O4) is the one blocked on the logical relation stands; what is withdrawn  *)
+(*  is the stronger claim that it is false as stated.                          *)
 (* ========================================================================== *)
 
-Section TypeConversionDefect.
+Section TypeConversionSortCase.
   Context {cf : checker_flags} {Σ : global_env_ext}.
 
-  Lemma algo_type_conversion_forces_syntactic_type
-    (hO4 : @AlgoTypeConversionStatement cf) {Γ s s' S S' s0} :
-    wf Σ ->
-    Σ ;;; Γ ⊢ tSort s ≤A[Conv] tSort s' : tSort S ->
-    Σ ;;; Γ |- tSort S' : tSort s0 ->
-    Σ ;;; Γ ⊢ tSort S ≤A[Cumul] tSort S' : tSort s0 ->
-    (is_irrelevant typing Σ Γ (tSort S) -> False) ->
-    (is_irrelevant typing Σ Γ (tSort S') -> False) ->
-    (S' = S) + (s = s').
+  (** The sort case of (O4), discharged.  Moving the type index of a sort
+      comparison along a [Cumul] comparison of the two type indices is now
+      just transitivity of [compare_sort]. *)
+  (** Moving a typing from [tSort S] to a larger [tSort S']. *)
+  Lemma retype_at_tSort {Γ t S S'} :
+    wf_sort Σ S -> wf_sort Σ S' -> compare_sort Σ Cumul S S' ->
+    Σ ;;; Γ |- t : tSort S -> Σ ;;; Γ |- t : tSort S'.
   Proof using Type.
-    intros wfΣ h hty hcum hirr hirr'.
-    pose proof (hO4 Σ Γ Conv (tSort s) (tSort s') (tSort S) (tSort S') s0 wfΣ h hty hcum) as h'.
-    destruct (conv_check_tSort_inv h) as [[e|e]|hi]; [|now right|now destruct (hirr hi)].
-    destruct (conv_check_tSort_inv h') as [[e'|e']|hi']; [|now right|now destruct (hirr' hi')].
-    left. now subst.
+    intros wS wS' hSS' ht.
+    eapply type_Cumul with (s := Sort.super S').
+    - eassumption.
+    - eapply type_Sort; [now eapply typing_wf_local|assumption].
+    - apply cumul_Sort;
+        [now eapply typing_wf_local|assumption|assumption|assumption].
   Qed.
 
-End TypeConversionDefect.
+  (** The sort case of (O4), discharged.  [cd_PI] is the one rule that needs a
+      hypothesis: whether a sort can be irrelevant at all is
+      [sort_not_irrelevant], which PCUICSortRelevance.v places at the level of
+      injectivity of type constructors, so it is not available here and is
+      taken as an assumption rather than smuggled in. *)
+  Lemma conv_whnf_tSort_conv {Γ pb s s' S S'} :
+    wf_sort Σ S -> wf_sort Σ S' ->
+    Σ ;;; Γ ⊢ tSort s ≤D[pb] tSort s' : tSort S ->
+    compare_sort Σ Cumul S S' ->
+    (is_irrelevant typing Σ Γ (tSort S) -> is_irrelevant typing Σ Γ (tSort S')) ->
+    Σ ;;; Γ ⊢ tSort s ≤D[pb] tSort s' : tSort S'.
+  Proof using Type.
+    intros wS wS' h hSS' hirr.
+    depelim h.
+    - (* cd_Refl *) eapply cd_Refl. eapply (retype_at_tSort wS wS' hSS'); eassumption.
+    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tSort; eassumption.
+    - (* cd_PI *)
+      eapply cd_PI; [eapply (retype_at_tSort wS wS' hSS'); eassumption|eapply (retype_at_tSort wS wS' hSS'); eassumption|].
+      now apply hirr.
+    - (* cd_eta_record *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Sort *) eapply cd_Sort; tea. etransitivity; eassumption.
+    - (* cd_Ind *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Construct *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+  Qed.
+
+End TypeConversionSortCase.
 
 (* ========================================================================== *)
-(** * (O5)  Symmetry: NOT PROVED.  Two independent obstructions               *)
+(** * (O5)  Symmetry: NOT PROVED                                              *)
 (*                                                                            *)
-(*  ** (a) The checking layers, [ConvCheckSymStatement], are FALSE as stated.  *)
+(*  This block previously recorded two defects that made (O5) unprovable.      *)
+(*  Both have been repaired at the rules, and neither survives:                *)
 (*                                                                            *)
-(*  [cd_Sort] again.  Its conclusion type mentions the RIGHT-hand sort, so     *)
-(*  swapping the two sides moves the type from [tSort (Sort.super s')] to      *)
-(*  [tSort (Sort.super s)], and those are distinct terms whenever [s] and      *)
-(*  [s'] are convertible without being equal.  The design note's claim that    *)
-(*  'at the two CHECKING layers the type is given, so symmetry can be stated   *)
-(*  at the same [A]' is therefore not right: [cd_Sort] is a checking-layer     *)
-(*  rule whose type index is a function of the side being compared, exactly    *)
-(*  like [cn_App]'s and [cn_Proj]'s.  The mirror typing premises added to      *)
-(*  [cd_Ind], [cd_Construct] and [cd_Prod] do their job (those three cases DO  *)
-(*  go through, see the case analysis below); [cd_Sort] is a fourth rule that  *)
-(*  needed the same treatment and did not get it.                             *)
+(*  (a) [cd_Sort]'s syntactically pinned type index forced the two             *)
+(*      [Sort.super]s to be syntactically equal.  With the universe bound      *)
+(*      [compare_sort Σ Cumul (Sort.super s') S] in its place, symmetry at     *)
+(*      [Conv] recovers the bound for [s] from the bound for [s'] by           *)
+(*      [leq_sort_super] and transitivity; [conv_whnf_tSort_sym] below is      *)
+(*      that argument, discharged.                                             *)
 (*                                                                            *)
-(*  Beyond [cd_Sort], reading the rules one by one (this cannot be machine     *)
-(*  checked here, since [cd_Sort] stops the induction from being run at all):  *)
-(*    - [cc_red], [cd_Refl], [cd_PI], [cd_eta_fun], [cd_eta_record]: fine,     *)
-(*      the premises are symmetric or come in mirrored pairs;                  *)
-(*    - [cd_Ind], [cd_Construct]: fine, using [cmp_global_instance_sym] and    *)
-(*      the mirror typing premises, plus the length equation the [All3]        *)
-(*      premise supplies, to move [#|args|] to [#|args'|] in                   *)
-(*      [cumul_Ind_univ];                                                      *)
-(*    - [cd_Prod]: needs (O12), as the design note says, and (O12) does not    *)
-(*      hold in the shape stated; see below;                                   *)
-(*    - [cd_ne]: needs the neutral layer's symmetry AT THE SAME TYPE, which    *)
-(*      is precisely what the existential form gives up.  Closing [cd_ne]      *)
-(*      from the existential form is (O4), i.e. the item above.  So the        *)
-(*      checking layers are NOT independent of the neutral layers even though  *)
-(*      their type index is given.                                            *)
+(*  (b) [ConvNeSymStatement] stated the residual equality of the two inferred  *)
+(*      types as an ALGORITHMIC conversion [A ≤A[Conv] B : tSort s].  That     *)
+(*      made the statement imply weak normalisation: already for [cn_Rel],     *)
+(*      where the two types coincide, it asks for [A ≤A[Conv] A : tSort s],    *)
+(*      and [cc_red] can only produce that by exhibiting a weak head normal    *)
+(*      form of [A].  The statement now uses the DECLARATIVE [≤S], as          *)
+(*      logrel-mltt's [sym~↑] returns the declarative [Γ ⊢ A ≡ B], and         *)
+(*      [cumul_Refl] closes [cn_Rel], [cn_Const], [cn_Fix] and [cn_CoFix]      *)
+(*      outright.                                                              *)
 (*                                                                            *)
-(*  ** (b) The neutral layers really do need the existential form; but the     *)
-(*  equality in it must be DECLARATIVE, not algorithmic.                       *)
+(*  The existential shape of the neutral half is NOT a defect and stays:       *)
+(*  [cn_App], [cn_Proj] and [cn_Case] infer a type mentioning the LEFT-hand    *)
+(*  side, for instance [cn_App] concludes at [B {0 := a}], so no same-type     *)
+(*  statement is even well formed there.                                       *)
 (*                                                                            *)
-(*  The prediction that the neutral layers force an existential is confirmed:  *)
-(*  [conv_ne_tRel_inv] and the shapes of [cn_App], [cn_Proj], [cn_Case] pin    *)
-(*  the inferred type to a term mentioning the left-hand side, so no           *)
-(*  same-type statement is even well formed there.  But                        *)
-(*  [ConvNeSymStatement] states the residual equality as                       *)
-(*  [Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s], an ALGORITHMIC conversion, and that    *)
-(*  makes the statement imply weak normalisation: already for [cn_Rel], where  *)
-(*  the two types coincide, the conclusion asks for [A ≤A[Conv] A : tSort s],  *)
-(*  and [cc_red] can only produce that by exhibiting a weak head normal form   *)
-(*  of [A].  [conv_ne_sym_needs_whnf] below is that implication, checked.      *)
-(*  Reflexivity of [conv_check] is not free: [conv_check_refl] in              *)
-(*  PCUICAlgoConv.v carries [whnf A] and [whnf t] hypotheses for this reason.  *)
-(*  logrel-mltt's [sym~↑] returns the DECLARATIVE [Γ ⊢ A ≡ B]; the analogue    *)
-(*  here is [Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s], for which [cumul_Refl] closes  *)
-(*  [cn_Rel], [cn_Const], [cn_Fix] and [cn_CoFix] outright.  Restating         *)
-(*  [ConvNeSymStatement] with [≤S] is a prerequisite to attempting (O5) at     *)
-(*  all, and is a change to PCUICAlgoConv.v, which this file may not make.     *)
+(*  What (O5) still needs is the checking layer: [cd_eta_fun] and              *)
+(*  [cd_eta_record] compare under a binder and at a projection, and swapping   *)
+(*  their two sides needs the mirror typing premises to be available on the    *)
+(*  other side, which for [cd_Prod] is what its second [lift_typing] premise   *)
+(*  was added for.  [cd_ne] needs the neutral half, hence the existential,     *)
+(*  hence (O4) to bring the two inferred types together.  So (O5) is           *)
+(*  downstream of (O4) and not independently blocked.                          *)
 (* ========================================================================== *)
 
-Section SymmetryDefect.
+Section SymmetrySortCase.
   Context {cf : checker_flags} {Σ : global_env_ext}.
 
-  (** (a): symmetry forces the two [Sort.super]s to be syntactically equal. *)
-  Lemma conv_check_sym_forces_super
-    (hO5 : @ConvCheckSymStatement cf) {Γ s s' S} :
-    wf Σ ->
-    Σ ;;; Γ ⊢ tSort s ≤A[Conv] tSort s' : tSort S ->
-    (is_irrelevant typing Σ Γ (tSort S) -> False) ->
-    (Sort.super s = Sort.super s') + (s = s').
+  (** The sort case of (O5), discharged: the repaired [cd_Sort] is symmetric
+      at [Conv]. *)
+  Lemma conv_whnf_tSort_sym {Γ s s' S} :
+    Σ ;;; Γ ⊢ tSort s ≤D[Conv] tSort s' : tSort S ->
+    Σ ;;; Γ ⊢ tSort s' ≤D[Conv] tSort s : tSort S.
   Proof using Type.
-    intros wfΣ h hirr.
-    pose proof (hO5 Σ Γ (tSort s) (tSort s') (tSort S) wfΣ h) as h'.
-    destruct (conv_check_tSort_inv h) as [[e|e]|hi]; [|now right|now destruct (hirr hi)].
-    destruct (conv_check_tSort_inv h') as [[e'|e']|hi']; [|now right|now destruct (hirr hi')].
-    left. now subst.
+    intro h. depelim h.
+    - (* cd_Refl *) now eapply cd_Refl.
+    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tSort; eassumption.
+    - (* cd_PI *) now eapply cd_PI.
+    - (* cd_eta_record *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Sort *)
+      eapply cd_Sort; tea.
+      + now symmetry.
+      + (* [eq_sort s s'] gives [leq_sort (super s) (super s')], and the
+           bound for [s'] then transports to [s]. *)
+        etransitivity; [|eassumption].
+        apply leq_sort_super. now apply eq_leq_sort.
+    - (* cd_Ind *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Construct *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
   Qed.
 
-  (** (b): stated with the algorithmic equality, the neutral half of (O5)
-      implies that the type of every variable weak head normalises. *)
-  Lemma conv_ne_sym_needs_whnf
-    (hO5 : @ConvNeSymStatement cf) {Γ n decl} :
-    wf Σ -> wf_local Σ Γ -> nth_error Γ n = Some decl ->
-    ∑ s A', (red_typed typing Σ Γ (tSort s) (lift0 (S n) decl.(decl_type)) A')
-            × whnf A'.
-  Proof using Type.
-    intros wfΣ wfΓ hn.
-    pose proof (cn_Rel typing Σ Γ Conv n decl wfΓ hn) as hrel.
-    destruct (hO5 Σ Γ (tRel n) (tRel n) _ wfΣ hrel) as [B [s0 [_ hconv]]].
-    destruct (conv_check_whnf_l hconv) as [s1 [B0 [A' (hB & wB & hA & wA)]]].
-    apply red_typed_tSort in hB as ->.
-    exists s0, A'. now split.
-  Qed.
-
-End SymmetryDefect.
+End SymmetrySortCase.
 
 (* ========================================================================== *)
 (** * (O12)  Stability under context conversion: NOT PROVED                   *)
