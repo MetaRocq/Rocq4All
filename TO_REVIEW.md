@@ -1113,6 +1113,46 @@ are heavy in every other structural induction on this branch.
 
 ---
 
+### 25. `HEAD`, O12 proved
+
+`Conversion/PCUICAlgoConvCtx.v`, 468 lines, admit-free, resting on the two
+guard axioms and nothing else. **O12, stability of the algorithmic conversion
+under context conversion, is proved for all four judgements**, and with it the
+last named ingredient of O4 is in place.
+
+`conv_ctx_vass` is the form O4 meets: the two contexts differ in one
+assumption. It takes the judgement for the new domain whole rather than as a
+bare typing, because the binder also stores a relevance, and `cd_Prod`, which
+is where injectivity of Pi hands the client that domain, carries exactly that
+judgement.
+
+**All three obstructions section 13 recorded are gone.** The first two were
+resolved by stating the hypotheses correctly, which sections 19 and 24 made
+possible: the decorated `cumul_ctx` for the typing premises, and
+`ctx_bodies_eq` for the strategy, which is context sensitive only at `wh_rel`.
+The third, `cn_Rel` reading its inferred type off the context, was fixed in
+section 15 by giving that rule a typing premise.
+
+**Two things were more work than the shape suggested.** The fixpoint cases need
+`wf_local Σ (Γ ,,, fix_context mfix)`, which `conv_mutrect` does not hand over;
+it is recovered from the bodies' own judgements, with `nth_error mfix idx` as
+the witness that the mfixpoint is non-empty. And the `tCase` case meets the
+same two families of contexts as the universe congruence did in section 17:
+the records state them as `case_predicate_context` and `case_branch_context`,
+`cumul_predicate` and `cumul_branches` as the `inst_case_*` forms.
+`csc_wf_inst_predctx` and `cbt_wf_inst_brctx` read the second off the first,
+through `case_predicate_context_eq` and `case_branch_context_eq`.
+
+**One incidental note for anyone reading the proof.** The induction hypothesis
+for a nested `All3`, `All2` or `Alli` premise arrives as the parametricity
+lifting `Scheme All` generates, and its constructors take FOUR arguments, the
+witness, its lifting, the payload and its lifting. Destructuring one with a
+three-name pattern silently shifts the names, which cost some time here; the
+adapters `All3_all_impl`, `All2_all_impl` and `Alli_all_impl` now live in
+`PCUICAlgoConv.v` so both clients share them.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
@@ -1254,12 +1294,11 @@ O6 and O13 are proved. O3 (soundness) is proved modulo two named lemmas. The
 two rules that refuted O4, O5 and O12 are repaired. And **uniqueness of weak
 head normal forms is proved**, which was the second of O4's two obstructions.
 
-**Injectivity of Pi is proved** (section 22), and so is the same for applied
-inductive types. **O4's neutral case is closed too** (section 23), by putting
-`cd_ne` in logrel-mltt's `ne-ins` shape. What O4 still needs is O12 at
-`cd_eta_fun`, and then it is one mutual induction. O5 and O8 are downstream of
-O4. The price of the `cd_ne` change is that O3 is now conditional on O14,
-principality of the inferred type of a neutral.
+**All of O4's named ingredients are now proved**: injectivity of Pi and of
+applied inductive types (section 22), the neutral case (section 23), and O12
+(section 25). What is left of O4 is the mutual induction that assembles them.
+O5 and O8 are downstream of it. The price of the `cd_ne` change is that O3 is
+now conditional on O14, principality of the inferred type of a neutral.
 
 **What everything else is blocked on** is one cluster, and it is the same three
 things in every file: **inversion** (injectivity of the type constructors),

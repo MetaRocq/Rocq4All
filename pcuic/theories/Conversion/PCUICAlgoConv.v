@@ -700,6 +700,39 @@ Notation " Σ ;;; Γ ⊢ t ~W[ pb ] u ▹ A " := (@conv_ne_whnf _ typing Σ Γ p
 Notation " Σ ;;; Γ ⊢ t ≤S[ pb ] u : A " := (@cumulSpec0 _ typing Σ Γ pb t u A)
   (at level 50, Γ, t, u at next level) : type_scope.
 
+(* ========================================================================== *)
+(** * Adapters for the nested premises                                        *)
+(*                                                                            *)
+(*  [conv_mutrect] hands the induction hypothesis for a nested [All3], [All2]  *)
+(*  or [Alli] premise as the parametricity lifting [Scheme All] generates for  *)
+(*  it, which is a second structure over the first rather than a hypothesis    *)
+(*  per element.  These turn one into the other.                               *)
+(* ========================================================================== *)
+
+Lemma All3_all_impl {A B C} {R : A -> B -> C -> Type}
+  {PR : forall a b c, R a b c -> Type} {Q : A -> B -> C -> Type}
+  {l l' l''} {a : All3 R l l' l''} :
+  All3_all A B C R PR l l' l'' a ->
+  (forall x y z r, PR x y z r -> Q x y z) ->
+  All3 Q l l' l''.
+Proof. intros h H. induction h; constructor; eauto. Qed.
+
+Lemma All2_all_impl {A B} {R : A -> B -> Type}
+  {PR : forall a b, R a b -> Type} {Q : A -> B -> Type}
+  {l l'} {a : All2 R l l'} :
+  All2_all A B R PR l l' a ->
+  (forall x y r, PR x y r -> Q x y) ->
+  All2 Q l l'.
+Proof. intros h H. induction h; constructor; eauto. Qed.
+
+Lemma Alli_all_impl {A} {P : nat -> A -> Type}
+  {PP : forall n a, P n a -> Type} {Q : nat -> A -> Type}
+  {n l} {a : Alli P n l} :
+  Alli_all A P PP n l a ->
+  (forall i x r, PP i x r -> Q i x) ->
+  Alli Q n l.
+Proof. intros h H. induction h; constructor; eauto. Qed.
+
 (** Reflexivity.  This is NOT a [Reflexive] instance and cannot be one: the
     relation is ternary and reflexivity holds only on well-typed terms.
     Upstream's [cumul_refl'] and [conv_refl'] are unconditional [Reflexive]

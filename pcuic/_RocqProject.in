@@ -60,6 +60,7 @@ theories/Conversion/PCUICSortRelevance.v
 theories/Conversion/PCUICNormal.v
 theories/Conversion/PCUICAlgoConv.v
 theories/Conversion/PCUICAlgoConvProps.v
+theories/Conversion/PCUICAlgoConvCtx.v
 theories/Conversion/PCUICAlgoConvSound.v
 
 theories/PCUICSN.v
