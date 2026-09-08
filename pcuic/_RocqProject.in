@@ -62,6 +62,8 @@ theories/Conversion/PCUICAlgoConvSound.v
 
 theories/PCUICSN.v
 theories/PCUICWfUniverses.v
+theories/Conversion/PCUICUnivSubstitutionConv.v
+theories/Typing/PCUICUnivSubstitutionTyp.v
 
 # milestones files #
 
