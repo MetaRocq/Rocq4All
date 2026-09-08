@@ -1153,6 +1153,54 @@ adapters `All3_all_impl`, `All2_all_impl` and `Alli_all_impl` now live in
 
 ---
 
+### 26. `HEAD`, `cd_ne_ind`: neutrals at an inductive type (reported by Nicolas)
+
+Nicolas: *I think Claude is also missing rules like `ℕ-ins` for neutrals at an
+inductive type. Again a simplification in logrel as there is only one inductive
+type `ℕ`.*
+
+He is right, and the omission was real. `cd_ne` requires the TYPE to be
+neutral, and an applied inductive is a value, not a neutral. `cd_Construct`
+covers only canonical terms. So **two neutrals of inductive type could not be
+compared at all**, which would have shown up as a completeness failure rather
+than an unsound rule.
+
+```
+| cd_ne_ind : forall t u i univ args M,
+    typing Σ Γ t (mkApps (tInd i univ) args) ->
+    typing Σ Γ u (mkApps (tInd i univ) args) ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd i univ) args
+```
+
+logrel-mltt states this once, at `ℕ`, because that development has exactly one
+inductive type; here it is a rule about an arbitrary applied inductive. This is
+the same divergence as `cd_ne_type` in section 23, in a second place: there the
+simplification was in universes, here in inductives.
+
+**One deliberate difference from `cd_ne_type`.** This rule does *not* carry
+neutrality of the two subjects. Nothing needs it, and requiring it would
+exclude two cofixpoint applications, which are weak head normal at an inductive
+type and are compared by `cn_CoFix` but are not `whne`.
+
+Cheap to absorb: the four inversion lemmas of sections 22 and 23 are untouched
+in substance, because `cd_ne_ind`'s type is an applied inductive and each of
+them is at a sort type, so the new case is discharged by
+`mkApps_tSort_inv`. O6, O12 and O3 each gain one line, O3's being the same
+appeal to O14 that `cd_ne` and `cd_ne_type` make.
+
+**A general note for the review.** Two omissions of this kind have now been
+caught by the same cause, logrel-mltt being deliberately thinner than PCUIC.
+The check worth doing systematically is to walk logrel's `[conv↓]` rules by the
+type former they dispatch on, and confirm that every former has a rule here for
+neutrals as well as for canonical terms. What is here now: a neutral type
+(`cd_ne`), a sort (`cd_ne_type`), an applied inductive (`cd_ne_ind`), a product
+(`cd_eta_fun`, which applies to any two terms including neutrals), a record
+(`cd_eta_record`, likewise). The former with no neutral rule is `tPrim`, which
+is moot while the primitive rules are commented out (section 16).
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
