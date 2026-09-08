@@ -705,6 +705,24 @@ Proof using Type.
   all: rewrite (value_head_mkApps (f := tFix _ _) eq_refl) //.
 Qed.
 
+Lemma whne_tInd_False {Γ i u args} :
+  whne Σ Γ (mkApps (tInd i u) args) -> False.
+Proof using Type.
+  exact (whne_mkApps_value (f := tInd i u) (args := args) eq_refl eq_refl).
+Qed.
+
+(** The canonical heads that are not spines: a sort, a product and a primitive
+    are not neutral either. *)
+Lemma whne_tSort_False {Γ s} : whne Σ Γ (tSort s) -> False.
+Proof using Type.
+  intro h. pose proof (e := whne_not_whnf_former h). cbn in e. discriminate e.
+Qed.
+
+Lemma whne_tProd_False {Γ na A B} : whne Σ Γ (tProd na A B) -> False.
+Proof using Type.
+  intro h. pose proof (e := whne_not_whnf_former h). cbn in e. discriminate e.
+Qed.
+
 (** The converse, and the shape the progress proof reads off a normal form:
     a normal form whose head is not canonical is neutral. *)
 Lemma whnf_whne {Γ t} : whnf Σ Γ t -> whnf_former (head t) = false -> whne Σ Γ t.

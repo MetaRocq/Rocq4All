@@ -403,9 +403,37 @@ with conv_whnf {cf : checker_flags}
 (* --- the neutral layer, injected.  logrel-mltt's [ne-ins].  That rule also
        demands [Neutral A]; omitting it enlarges the relation, which is the
        safe direction, and it costs nothing in the easy direction. ---------- *)
-| cd_ne : forall t u A,
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ A ->
+(** logrel-mltt's [ne-ins], transcribed:
+
+      [ne-ins : Γ ⊢ k ∷ N -> Γ ⊢ l ∷ N -> Neutral N -> Γ ⊢ k ~ l ↓! M ->
+                Γ ⊢ k [conv↓] l ∷ N]
+
+    Note what it does NOT say.  The inferred type [M] of the neutral
+    comparison and the type [N] the conclusion is at are related by nothing at
+    all: [N] comes from the two typing premises, and the only condition on it
+    is that it be NEUTRAL.  An earlier version of this rule here read
+    [t ~↓[Conv] u ▹ A -> t ≤↓[pb] u : A], reading the conclusion type off the
+    comparison; that is what left type conversion (O4) stuck at this rule. *)
+| cd_ne : forall t u A M,
+    typing Σ Γ t A ->
+    typing Σ Γ u A ->
+    whne Σ Γ A ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : A
+
+(** logrel-mltt keeps a separate judgement for TYPES, whose neutral rule is
+    [ne : Γ ⊢ K ~ L ↓! U -> Γ ⊢ K [conv↓] L].  Here types are compared at a
+    sort by the same judgement, so that rule appears as a second neutral case:
+    [cd_ne] above cannot cover it, since a sort is not neutral.  The
+    neutrality of the two SUBJECTS is carried rather than derived from the
+    comparison; that is the safe direction and it is what type conversion
+    needs at this rule. *)
+| cd_ne_type : forall t u s M,
+    typing Σ Γ t (tSort s) ->
+    typing Σ Γ u (tSort s) ->
+    whne Σ Γ t -> whne Σ Γ u ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
 
 (* --- proof irrelevance.  Verbatim [cumul_PI].  A checker resolves the
        overlap with every other rule by testing irrelevance of the whnf of the
@@ -873,38 +901,29 @@ Section OpenStatements.
       wf Σ -> Σ ;;; Γ |- t : A ->
       whnf Σ Γ t + (∑ v, whred1 Σ Γ t v).
 
-  (** (O14) Transporting a neutral comparison along a neutral comparison of
-      its inferred types.  This is what [cd_ne] of (O4) needs, and by
-      [conv_whnf_neutral_type_inv] (PCUICAlgoConvProps.v) it is the ONLY thing
-      it needs: inverting the type conversion at a neutral source type leaves
-      the target equal to the source, the two types related as neutrals, or an
-      irrelevant sort, and only the middle case is open.
+  (** (O14) The inferred type of a neutral is below every type the term has.
 
-      It is not provable as the judgement stands, and that is a design gap
-      rather than a missing proof.  logrel-mltt's [ne-ins] demands that the
-      TYPE be neutral, and its [_~_↓_] records the type only up to conversion,
-      so the transport is built into the judgement.  [cd_ne] here omits the
-      neutrality requirement, which the design note calls the safe direction,
-      and [cnw_red] pins the type to one particular weak head normal form.
+      This is what [cd_ne] and [cd_ne_type] now ask of SOUNDNESS (O3), and it
+      replaces the transport statement that stood here.  Following
+      logrel-mltt's [ne-ins], those rules relate the inferred type [M] of the
+      comparison to the type [A] of the conclusion by nothing at all, so
+      turning [t ≤S[Conv] u : M] into [t ≤S[pb] u : A] needs a conversion
+      between the two types, and it is available in one direction only: [M] is
+      the PRINCIPAL type of the neutral, so it sits below [A].
 
-      The natural repair is a rule
-
-        [cnw_conv t u A B s :
-           Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ A ->
-           Σ ;;; Γ ⊢ A ~↓[Conv] B ▹ tSort s ->
-           typing Σ Γ B (tSort s) ->
-           Σ ;;; Γ ⊢ t ~↓[pb] u ▹ B]
-
-      whose soundness (O3) case is [cumul_Cumul] over the two conversions the
-      premises supply, which is why the typing premise is there.  It is a
-      change to this file's inductive, so it is left for review rather than
-      made here. *)
-  Definition NeutralTypeTransportStatement :=
-    forall (Σ : global_env_ext) Γ t u A C s,
+      In logrel-mltt this is free, since types there are unique.  In PCUIC it
+      is principality, which is the same cluster as validity and inversion.
+      The trade is deliberate: the earlier shape of [cd_ne] made this side
+      free and left (O4) stuck instead, and (O4) is the statement completeness
+      is downstream of. *)
+  (* The sort is an OUTPUT, so that a client does not have to supply validity
+     of [A] separately; principality gives both at once. *)
+  Definition NeutralPrincipalTypeStatement :=
+    forall (Σ : global_env_ext) Γ t u M A,
       wf Σ ->
-      Σ ;;; Γ ⊢ t ~W[Conv] u ▹ A ->
-      Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort s ->
-      Σ ;;; Γ ⊢ t ~W[Conv] u ▹ C.
+      Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
+      Σ ;;; Γ |- t : A ->
+      ∑ s, (Σ ;;; Γ |- A : tSort s) × (Σ ;;; Γ ⊢ M ≤S[Cumul] A : tSort s).
 
   (** (O12) Stability under context conversion, which symmetry at [cd_Prod]
       needs: the codomain premise lives in [Γ ,, vass na a] and the swapped
