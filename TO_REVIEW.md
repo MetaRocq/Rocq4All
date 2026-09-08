@@ -708,6 +708,79 @@ from `cumulSpec0_is_open`.
 
 ---
 
+### 18. `HEAD`, the two `PCUICReduction.v` defects fixed
+
+Both were reported in section 14 and are now repaired, since the weak head
+strategy of section 19 has to map onto `red1`.
+
+- **`red_iota_rel`.** Its first premise was written
+  `Σ ;;; Γ |- mkApps (tConstruct ..) args ⇝ T`, a recursive reduction premise,
+  where `cumul_iota_rel` has a typing premise `... : T`. As written the rule
+  demanded that the scrutinee reduce, so iota never fired on a scrutinee
+  already in normal form, and the `T` it bound was a reduct rather than a type,
+  so the `is_relevant typing Σ Γ T` beside it constrained nothing relevant. It
+  is now `typing Σ Γ (mkApps (tConstruct ..) args) T`.
+- **`red_iota_irrel`.** Its branch premise was at `<=s`, that is at `Cumul`.
+  Its shadow `cumul_iota_irrel` carries the premise at the `pb` of its own
+  conclusion, and every client that maps `red1` into `cumulSpec0` concludes at
+  `Conv`, since `cc_red` uses reduction sequences in both directions. It is
+  now at `=s`.
+
+Neither rule had any consumer in the build beyond comments, so the change is
+confined to the two rules.
+
+---
+
+### 19. `HEAD`, a deterministic weak head reduction
+
+`Conversion/PCUICNormal.v`, 706 lines, admit-free, resting on the guard axiom
+and nothing else. **This is route B of the decision in the closing section: a
+strategy instead of confluence.**
+
+**`whred1`** is a deterministic weak head reduction. It is a *sub-relation* of
+`red1` (`whred1_red1`), it never reduces under a binder, and from any term at
+most one step is possible (`whred1_det`). Together with `whnf_whred1`, that a
+weak head normal form does not step, a term has at most one weak head normal
+form, which is what `cc_red` needs and what confluence would otherwise have to
+supply.
+
+**How determinism is arranged.** Every redex rule requires a value in head
+position and every congruence requires the head to step, so the two are
+disjoint and no rule needs a negative side condition, with one exception noted
+below. Two design points carry that:
+
+- The fixpoint rule fires at the **smallest** spine that can fire it, the one
+  whose last argument is the recursive one. Stated at a larger spine it would
+  overlap with the application congruence, since
+  `mkApps f (args ++ [a])` is `tApp (mkApps f args) a`.
+- `wh_fix_arg`, which reduces the recursive argument of a fixpoint waiting for
+  it, is the one step that is not leftmost. It is what makes the strategy
+  complete for fixpoints, since `red_fix` demands `is_constructor narg args`
+  syntactically and the argument has to be exposed first.
+
+**`whne` and `whnf` are sharpened and move here** from `PCUICAlgoConv.v`, where
+they were a deliberate over-approximation. They are now indexed by `Σ` and `Γ`,
+because whether a `tRel` or a `tConst` is blocked depends on whether it has a
+body. The one negative side condition is in `whne_tApp`, which excludes a
+fix-headed function: without it a fixpoint awaiting its last argument would be
+neutral while the application supplying a constructor for that argument
+reduces.
+
+**What `whred1` deliberately omits.** `red_iota_irrel`, the proof-irrelevance
+rule for matches at an irrelevant type, is not a strategy step. It applies to
+an arbitrary scrutinee, so it overlaps with every congruence and no
+deterministic relation can contain it. It is not an operational reduction
+either: the algorithmic conversion handles proof irrelevance at the comparison
+layer, in `cd_PI`, which is where it belongs. Omitting it keeps
+`whred1 ⊆ red1` and costs nothing.
+
+**`wf Σ` is assumed** for determinism and for `whnf_whred1`, and only for the
+delta rule: `declared_constant` is membership in the declaration list, so two
+declarations for the same name coincide only because a well formed environment
+has no duplicate names.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
