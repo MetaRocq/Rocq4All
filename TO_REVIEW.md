@@ -839,6 +839,52 @@ all admit-free; `PCUICAlgoConvSound.v` keeps its two, `whred1_cumulSpec` and
 
 ---
 
+### OPEN: `cumul_fix`'s relevance premise is about the wrong type (reported by Nicolas)
+
+`cumul_fix` reads
+
+```
+typing Σ Γ (mkApps (tFix mfix idx) args) T ->
+is_relevant typing Σ Γ T ->
+unfold_fix mfix idx = Some (narg, fn) ->
+is_constructor narg args = true ->
+Σ ;;; Γ ⊢ mkApps (tFix mfix idx) args ≤s[pb] mkApps fn args : T
+```
+
+so the relevance condition is on `T`, the type of the fixpoint application
+itself. **Nicolas reports that this is wrong**: it should be about the type of
+the fixpoint's structural argument, the `narg`-th one. He asked for it not to
+be fixed yet, so nothing has been changed.
+
+Recorded here with the two readings of the report, since it is a one-word
+difference and the two are not equivalent:
+
+- (a) the relevance is about the structural argument's type **instead of** the
+  fixpoint's own type;
+- (b) it is about the structural argument's type **as well as** the fixpoint's
+  own type.
+
+I read the report as (a), on the grounds that the comment beside the rule says
+the point is to avoid undecidability, and it is the argument's inductive type
+that decides whether iota can fire underneath. Nothing turns on the choice
+until the rule is changed.
+
+**Where the same premise is mirrored, and would have to move with it:**
+`red_fix` in `PCUICReduction.v` and `wh_fix` in `Conversion/PCUICNormal.v` both
+carry the premise in the current shape, and `cumul_iota_rel` / `red_iota_rel` /
+`wh_iota` carry the analogous one for the match scrutinee.
+
+**Why it matters beyond tidiness.** As it stands the premise is the third of
+the three obstacles left in `whred1_cumulSpec` (section 20): under induction on
+typing the ambient type index is one type of the term and the rule supplies
+relevance of another, so bridging them is uniqueness of types. If the premise
+is about the structural argument instead, that obstacle changes shape
+entirely, and may disappear: the argument's type is fixed by the fixpoint's own
+type and is not re-indexed by the induction. The same premise is also what
+makes progress for the strategy fail at an irrelevant fixpoint, see section 21.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
