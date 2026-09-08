@@ -79,8 +79,11 @@ Inductive whne (Γ : context) : term -> Type :=
 | whne_tEvar n l : whne Γ (tEvar n l)
 | whne_tConst c u decl :
     declared_constant Σ c decl -> decl.(cst_body) = None -> whne Γ (tConst c u)
+(** Stated as "no declaration at all", rather than "[lookup_env] returns
+    [None]", so that it also covers a name bound to an inductive, and so that
+    the [wh_delta] case of [whne_whred1] closes by applying it. *)
 | whne_tConst_free c u :
-    lookup_env Σ c = None -> whne Γ (tConst c u)
+    (forall decl, declared_constant Σ c decl -> False) -> whne Γ (tConst c u)
 | whne_tApp f a :
     whne Γ f -> isFixApp f = false -> whne Γ (tApp f a)
 
@@ -650,10 +653,7 @@ Proof using wfΣ.
     depelim h.
     unshelve eapply declared_constant_to_gen in d, d0; tea.
     pose proof (declared_constant_inj _ _ d d0). subst decl0. congruence.
-  - (* whne_tConst_free *)
-    depelim h.
-    unshelve eapply declared_constant_to_gen in d; tea.
-    unfold declared_constant_gen in d. congruence.
+  - (* whne_tConst_free *) depelim h. now eapply f.
 
   - (* whne_tApp: the head is neutral and not a fixpoint spine *)
     depelim h.
@@ -686,6 +686,54 @@ Proof using wfΣ.
     + exfalso. now eapply whne_tCoFix_False.
     + exfalso. now eapply whne_tConstruct_False.
     + now eapply IHhn.
+Qed.
+
+(** The head formers a weak head normal form can have, [value_former] plus
+    [tLambda].  A lambda is a normal form but it is not a value in head
+    position: [tApp (tLambda ..) a] steps, which is why [value_former], the
+    predicate behind "does not step", leaves it out. *)
+Definition whnf_former (t : term) : bool :=
+  match t with
+  | tSort _ | tProd _ _ _ | tLambda _ _ _
+  | tInd _ _ | tConstruct _ _ _ | tCoFix _ _ | tPrim _ => true
+  | _ => false
+  end.
+
+Lemma whne_not_whnf_former {Γ t} : whne Σ Γ t -> whnf_former (head t) = false.
+Proof using Type.
+  induction 1; try (rewrite ?head_tapp //=).
+  all: rewrite (value_head_mkApps (f := tFix _ _) eq_refl) //.
+Qed.
+
+(** The converse, and the shape the progress proof reads off a normal form:
+    a normal form whose head is not canonical is neutral. *)
+Lemma whnf_whne {Γ t} : whnf Σ Γ t -> whnf_former (head t) = false -> whne Σ Γ t.
+Proof using Type.
+  destruct 1 as [t hn|s|na A B|na A b|i u args|i k u args|mfix idx args|p];
+    intro hv; [assumption|..].
+  all: exfalso; revert hv.
+  1-3: cbn; congruence.
+  1: rewrite (value_head_mkApps (f := tInd _ _) eq_refl) //.
+  1: rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) //.
+  1: rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) //.
+  cbn; congruence.
+Qed.
+
+(** A normal form with a lambda head IS a lambda: an application whose head is
+    a lambda is a beta redex, hence not normal. *)
+Lemma whnf_tLambda_inv {Γ f na A b} :
+  whnf Σ Γ f -> head f = tLambda na A b -> f = tLambda na A b.
+Proof using Type.
+  intros h e. destruct h as [t hn|s|na' A' B'|na' A' b'|i u args|i k u args|mfix idx args|p].
+  - exfalso. pose proof (e' := whne_not_whnf_former hn).
+    rewrite e in e'. discriminate e'.
+  - cbn in e; discriminate e.
+  - cbn in e; discriminate e.
+  - cbn in e. congruence.
+  - rewrite (value_head_mkApps (f := tInd _ _) eq_refl) in e. discriminate e.
+  - rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e. discriminate e.
+  - rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e. discriminate e.
+  - cbn in e; discriminate e.
 Qed.
 
 (** The theorem this file is for: a weak head normal form does not step, so with
