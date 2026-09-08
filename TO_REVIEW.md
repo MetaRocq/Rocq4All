@@ -360,10 +360,15 @@ Open statements, none of them proved:
 
 `eq_term_App`, that the comparison preserves head shape, is **dropped and not
 recoverable**: it is exactly the property surrendered to absorb eta, since at
-`nat -> nat` eta relates a variable to an application. Every downstream
-consumer reasoning that both sides have the same head must be re-derived from
-typing, and counting those consumers is the best available estimate of the
-true size of this port.
+`nat -> nat` eta relates a variable to an application.
+
+This was described in earlier drafts as the most disruptive item in the port,
+on the reasoning that every downstream consumer of head-shape preservation
+would have to be re-derived from typing. **That was wrong and is withdrawn.**
+`eq_term_App` and `leq_term_App` occur exactly twice in the whole upstream
+tree, on their own `Lemma` lines: they have no consumers at all. Dropping them
+costs nothing. The observation about eta and head shape stands; the cost
+estimate attached to it did not.
 
 ### 11. `f9b1c145`, sort relevance, and a dependency that runs the other way
 
