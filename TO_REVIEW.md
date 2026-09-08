@@ -365,7 +365,7 @@ consumer reasoning that both sides have the same head must be re-derived from
 typing, and counting those consumers is the best available estimate of the
 true size of this port.
 
-### 11. this commit, sort relevance, and a dependency that runs the other way
+### 11. `f9b1c145`, sort relevance, and a dependency that runs the other way
 
 `Conversion/PCUICSortRelevance.v`. No admits, everything `Qed`. Landed for two
 results and one correction.
