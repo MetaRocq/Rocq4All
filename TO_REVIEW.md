@@ -848,8 +848,10 @@ milestone lemmas were false. **43 of 58** half-obligations are proved.
 Renaming, instantiation, substitution, context conversion, weakening,
 closedness and the universe-instance congruence are all restored, none of them
 admitting anything. The 15 that remain need validity, `wf_sort` from typing,
-spine lemmas, inversion and subject reduction. Build green, PCUIC and
-SafeChecker.
+spine lemmas, inversion and subject reduction. On the algorithmic side there is
+now a deterministic weak head reduction with uniqueness of normal forms, which
+discharges one of O4's two obstructions without confluence. Build green, PCUIC
+and SafeChecker.
 
 ### Proved
 
@@ -961,61 +963,60 @@ and `relevance_of_sort s = Irrelevant` exactly when `s = Sort.sProp`.
 
 ---
 
-## Where the algorithmic conversion stands, and the one decision we need
+## Where the algorithmic conversion stands
 
-Sections 10, 13, 14, 15 and 17 are all on the road to **O8, completeness of
-algorithmic conversion**. This is where that road now is.
+Sections 10, 13, 14, 15, 17, 18, 19 and 20 are all on the road to **O8,
+completeness of algorithmic conversion**. This is where that road now is.
 
-**Done.** The four judgements exist (`Conversion/PCUICAlgoConv.v`,
-admit-free). O6 and O13 are proved, O3 (soundness: the algorithm implies the
-specification) is proved modulo two named lemmas, and the two rules that
-refuted O4, O5 and O12 have been repaired, with the sort cases of O4 and O5
-discharged as evidence.
+**The decision has been taken: route B, a deterministic weak head reduction
+rather than confluence of `red1`.** The reason given was that upstream's
+`safechecker/PCUICSafeReduce.v` is not on this branch and will have to be built
+regardless, so the weak head machine is work the project needs anyway. Sections
+19 and 20 are that work.
 
-**What O4 still needs, and it is the whole remaining difficulty.** Two things:
+**Done.** The four judgements exist (`Conversion/PCUICAlgoConv.v`, admit-free).
+O6 and O13 are proved. O3 (soundness) is proved modulo two named lemmas. The
+two rules that refuted O4, O5 and O12 are repaired. And **uniqueness of weak
+head normal forms is proved**, which was the second of O4's two obstructions.
 
-1. **Injectivity of Pi**, at `cd_eta_fun`: a weak head normal form convertible
-   to `tProd na A B` must itself be a product with convertible domain and
-   codomain.
-2. **Uniqueness of weak head normal forms**, at `cd_ne`: the inferred type of a
-   neutral is exposed by `cnw_red`, and re-exposing it at a convertible type
-   needs that a term has at most one whnf.
+**What O4 still needs: injectivity of Pi**, at `cd_eta_fun`. A weak head normal
+form convertible to `tProd na A B` must itself be a product with convertible
+domain and codomain. That is the one obstruction left in O4, and O5 and O8 are
+downstream of it.
 
-O5 is downstream of O4 through `cd_ne`, and O8 is downstream of O4. So O4 is
-the single gate.
+**What everything else is blocked on** is one cluster, and it is the same three
+things in every file: **inversion** (injectivity of the type constructors),
+**validity**, and **uniqueness of types**. Concretely:
 
-**Two routes, and neither is small.**
-
-- **(A) Confluence of `red1`.** `PCUICSN.v` assumes normalization as
-  `Acc (cored Σ Γ)` on well typed terms, so Newman's lemma reduces confluence
-  to *local* confluence. That is a critical-pair analysis over the roughly
-  thirty rules of `red1`, plus the substitutivity and congruence lemmas it
-  needs. Upstream does not do this: it goes through parallel reduction and
-  `rho` (`PCUICConfluence.v`, not on this branch), precisely to avoid it.
-- **(B) A deterministic weak head reduction.** Fix a strategy, as
-  `logrel-mltt` does, so that uniqueness of whnf is immediate and confluence is
-  never needed. This means building a weak head machine and proving it sound
-  and complete against `red1`, which upstream has as
-  `safechecker/PCUICSafeReduce.v`, **also not on this branch**. It would also
-  shrink `red1_cumulSpec`, the first of the two lemmas soundness rests on:
-  four of its nine hard cases are congruences under a binder that a weak head
-  strategy simply does not have.
-
-Route B is the one Nicolas proposed and the one `logrel-mltt` validates, and it
-pays for itself twice. But it is a from-scratch development on this branch, so
-this is the conversation that was flagged as needed before step 5. **We would
-like a ruling on A versus B before starting either.**
-
-**Meanwhile, what is unblocked and not gated on that ruling:**
-
-- `record_eta_spine`, the second lemma O3 rests on, needs the spine machinery
+- `whred1_cumulSpec` (O2) needs inversion on `tLambda`, validity, and
+  uniqueness of types, one each for `wh_beta`, `wh_zeta` and `wh_fix`;
+- O4's `cd_eta_fun` needs injectivity of Pi;
+- 12 of the 15 remaining half-obligations of `PCUICCumulTyping.v` need
+  inversion onto a spine or validity;
+- `record_eta_spine`, the other lemma O3 rests on, needs the spine machinery
   (`PCUICSpine.v`, not on this branch).
-- The two `PCUICReduction.v` defects from section 14 (`red_iota_rel`'s first
-  premise is a reduction where it should be a typing; `red_iota_irrel` carries
-  its branch premise at `Cumul` where `Conv` is needed). Both are one-line
-  fixes, but each changes the relation, so they are left for your review.
+
+So the next question is not which route to take but **where to attack that
+cluster**, and the honest answer is that it wants the same conversation the
+route question did.
+
+**Two pieces of the machine that are still missing, and are the natural next
+steps under route B:**
+
+1. **Progress** (`WhnfProgressStatement`, O11's remaining half): a well typed
+   term is either a weak head normal form or it steps. Needed for completeness,
+   not for O4. Its hard cases are canonicity-flavoured: a well typed scrutinee
+   of inductive type is a constructor application or neutral.
+2. **Termination**: iterating `whred1` from a well typed term reaches a weak
+   head normal form. `PCUICSN.v` assumes `Acc (cored Σ Γ)` for well typed
+   terms, and `whred1_red1` puts `whred1` inside `red1`, so this should follow
+   from the assumption plus progress. This is the step that would make the
+   machine a function rather than a relation, i.e. the actual
+   `PCUICSafeReduce.v`.
+
+**Other things not gated on any of this:**
+
 - `cumul_Prim` and `type_Prim`, if the primitive rules are wanted back
   (section 16 says what that costs).
-- The remaining 15 half-obligations of `PCUICCumulTyping.v`, which need
-  validity, inversion onto a spine, or the substitution congruence for typed
-  conversion.
+- The three remaining half-obligations of `PCUICCumulTyping.v` that need only
+  the substitution congruence for typed conversion.
