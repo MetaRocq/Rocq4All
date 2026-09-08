@@ -409,6 +409,52 @@ steps, so that blocking conversions between sorts suffices. That is false, and
 puts a beta-redex in the type position, well typed at the same sort, so the
 intermediate types of the chain need not be sorts at all.
 
+### 12. this commit, the let restriction lifted, and an argument-order defect
+
+**The let-free premise on `cumul_iota_irrel` is gone.**
+`make_projections` now recurses over a **context** rather than a list of types,
+and emits **no projection for a let declaration**: a let is not a component of
+the scrutinee, its value being determined by the assumptions around it, and
+`expand_lets` has already replaced it in the branch body. So the list has one
+entry per assumption, which is what `iota_red 0` consumes.
+
+The de Bruijn index is **unchanged**, still `tRel (#|ctx| - S #|ctx_args|)`.
+Since `ctx_args` is now a suffix of `ctx` itself, that expression already is
+the position of the declaration in the unsmashed context. What was wrong was
+never the index, it was that lets were being given one at all.
+
+The return predicate now substitutes into `expand_lets ctx_args (decl_type d)`
+rather than `decl_type d`. That is the whole of the fix: the type lives in
+`ctx_args`, `expand_lets` moves it to the smashed context, and the projections
+of the tail are exactly a substitution for that. On a let-free context
+`expand_lets` is the identity, so this specialises to the previous definition.
+
+The arity is now a stated lemma, `make_projections_case_branch_length`,
+`#|get_proj x| = context_assumptions br.(bcontext)`, under the alpha premise
+`case_branch_typing` already carries.
+
+**A separate defect found while doing it: the arguments were in the wrong
+order.** `make_projections` must emit innermost-assumption-first, since that is
+the order the return predicates want, but `iota_red` reverses the list it is
+given, which is why `cumul_iota_rel` hands it `args` in constructor-application
+order. The old rule passed the list unreversed, so the branch body received its
+arguments **backwards**: `tRel 0`, the last constructor argument, was
+substituted by the projection of the first. `get_proj` is now
+`List.rev (make_projections ...)`. This was independent of let-ins, and
+invisible to the `on_free_vars` and `rename` lemmas, which are order-blind.
+Confirmed by computation on `[a2; z := b; a1]`.
+
+**`red_iota_irrel` in `PCUICReduction.v` is now in step**: same projection
+list, same `iota_red 0`, no let-free premise. The disagreement recorded in
+section 7 is resolved.
+
+Both consumers got **easier**, which is some evidence the shape is right.
+`on_free_vars_make_projections` loses its pointwise per-entry hypothesis for a
+plain `on_free_vars_ctx`, and its helper is deleted;
+`rename_make_projections` loses a `mapi_ext` argument for two rewrites, needing
+one new four-line lemma. `cumulSpec0_is_open` remains proved for all 29 rules
+with no admits.
+
 ---
 
 ## Current state of affairs, 2026-09-07

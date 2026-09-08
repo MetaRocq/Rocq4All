@@ -180,9 +180,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICCumulativitySpec PCUICTyping
     this right only because it carries the premise
     [#|args| = ci_npar + context_assumptions br.(bcontext)].
     The rule now uses [iota_red 0], since [get_proj c] is the branch's
-    arguments alone with no parameters in front to skip, and carries the
-    premise [context_assumptions br.(bcontext) = #|br.(bcontext)|], which is
-    exactly the case where the two arities agree.  A second defect was fixed
+    arguments alone with no parameters in front to skip, and
+    [make_projections] emits one projection per *assumption* of the branch
+    context, in the order [iota_red] consumes them, so the two arities agree
+    for every branch context, let-ins included.  A second defect was fixed
     at the same time: [make_projections] took a single context and stored it
     in the [bcontext] slot of the branches it generates, where the call site
     passed the already instantiated [cbty.1]; [on_free_vars] and [wf_branch]
@@ -619,7 +620,7 @@ Proof.
   (* --- 21. cumul_iota_irrel -------------------------------- 1/2 closed -- *)
   - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
       hdecl hty hirr hret hside hbrty hcd hbr cbty _ [hlift hcbty]
-      hlet ci_br get_proj.
+      ci_br get_proj.
     split.
     + (* the rule now carries the full [type_Case] premise set, and here the
          scrutinee [c] is already the whole term, so the conclusion type
@@ -629,8 +630,8 @@ Proof.
     + (* Still open, but the length half of the old diagnosis is gone: (S4)
          is now FIXED, so [iota_red 0 p (get_proj c) br] does receive exactly
          the [context_assumptions br.(bcontext)] terms [expand_lets] leaves to
-         fill ([#|get_proj c| = #|cbty.1| = #|br.(bcontext)|], and [hlet]
-         equates that with [context_assumptions br.(bcontext)]).  What remains
+         fill, for any branch context, let-ins included
+         ([make_projections_case_branch_length]).  What remains
          is typing of [make_projections] (the projection encoding of the
          branch arguments, each entry of which is a [tCase] at an irrelevant
          [case_info]) and subject reduction for the irrelevant iota rule (was
@@ -813,7 +814,8 @@ Qed.
     20   cumul_iota_rel      closed      admit (subject reduction)
     21   cumul_iota_irrel    closed      admit [!] SPEC (S4) now FIXED, so
                                          the ci_npar length mismatch is
-                                         gone; remaining: typing of
+                                         gone, for every branch context;
+                                         remaining: typing of
                                          make_projections + subject
                                          reduction
     22   cumul_fix           closed      admit (subject reduction)
