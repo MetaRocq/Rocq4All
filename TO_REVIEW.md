@@ -1201,6 +1201,48 @@ is moot while the primitive rules are commented out (section 16).
 
 ---
 
+### 27. `HEAD`, `cd_ne_type` and `cd_ne_ind` simplified to match `ne`
+
+Nicolas asked for these two to mirror `ne` in `Conversion.agda` more closely:
+the inferred type of the neutral comparison IS the conclusion type, with no
+separate typing premises and no carried neutrality.
+
+```
+| cd_ne_type : forall t u s,
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ tSort s -> Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
+| cd_ne_ind : forall t u i univ args,
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ mkApps (tInd i univ) args ->
+    Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd i univ) args
+```
+
+**This is a clear improvement on the soundness side.** Both rules now discharge
+in O3 by `spec_conv_pb` alone, because the inferred type is the conclusion
+type. **Only `cd_ne` still needs O14**, and that is exactly right: `ne-ins` is
+the rule that deliberately leaves the two types unrelated.
+
+**One thing it costs, and it is worth flagging.** The three inversion lemmas
+are back to their earlier form, discharging the `cd_ne_type` case by "no
+neutral comparison has a sort, a product, an inductive spine on the left"
+rather than by carried neutrality; that is fine. But
+`conv_whnf_neutral_type_inv` no longer yields `whne Σ Γ C` in its middle case,
+only `Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort S`. O4's `cd_ne` case needs the former,
+since `ne-ins` requires its type to be neutral.
+
+So O4's `cd_ne` case now needs one new statement:
+
+> **`conv_ne_neutral`**: if `Σ ;;; Γ ⊢ t ~N[pb] u ▹ T` then `t` and `u` are
+> both neutral.
+
+That is a smaller and more obviously true statement than the transport it
+replaces, but it is not free as the rules stand: `cn_Rel` and `cn_Const` would
+have to record that the variable has no body and the constant no body, which
+they do not today. Both are correct additions on their own terms, since
+`cc_red` only ever hands weak head normal forms to `conv_whnf`, and both mirror
+`whne_tRel` and `whne_tConst`. Left for the next round rather than folded in
+here.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
