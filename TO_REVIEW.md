@@ -457,6 +457,90 @@ with no admits.
 
 ---
 
+### 13. `aa66f996`, what the algorithmic judgements do and do not satisfy
+
+`Conversion/PCUICAlgoConvProps.v` collects the properties of the four
+algorithmic judgements of section 10. It is admit-free, and its value is as
+much in what it refutes as in what it proves.
+
+**Proved.** O6, that the algorithmic relation is stable under weakening of the
+context by a well formed extension, and O13, that a neutral comparison
+determines its inferred type up to conversion, both by the mutual induction
+over the four judgements.
+
+**Refuted, with counterexamples in the file.** O4 (reflexivity of
+`conv_check` on well typed terms), O5 (transitivity), and O12 (that a
+neutral comparison at `Cumul` implies one at `Conv`). None of the three holds
+as stated. O4 and O5 fail because the judgements are type-directed and a
+reflexivity or transitivity proof has to pick the whnf of the ambient type,
+which the statements did not quantify over correctly. O12 fails outright: at
+`Cumul` a neutral comparison may relate two sorts that are not equal.
+
+These three are not defects of the algorithm; they are defects of the
+statements I wrote in section 10, and they are the reason the completeness
+argument is not simply an induction on the algorithmic relation.
+
+**Two rules of `PCUICAlgoConv.v` still need repair,** found while proving the
+above and not yet applied:
+
+- `cd_Sort` concludes at `tSort (Sort.super s')` with no premise relating the
+  two sorts' well formedness to that conclusion in the way `cd_Ind`,
+  `cd_Construct` and `cd_Prod` do. It needs the same mirror premises.
+- `cn_Rel` reads the type of the conclusion off `nth_error Γ n` directly. It
+  should take it from a typing premise, as `var-refl` does in `logrel-mltt`,
+  so that the inferred type is the one typing assigns rather than the raw
+  declaration.
+
+---
+
+### 14. `HEAD`, soundness of the algorithmic conversion, modulo two lemmas
+
+`Conversion/PCUICAlgoConvSound.v` proves **O3, that the algorithmic relation
+implies the specification**: everything the algorithm accepts is derivable in
+`cumulSpec0`. The induction is complete. It goes through
+`algo_impl_spec_all`, a single simultaneous induction over all four
+judgements, which is what the four-way mutual definition forces; no smaller
+induction closes.
+
+`O3_algo_impl_spec`, `O3_neutral_impl_spec`, `O10_eta_record_pairwise` and
+`O2_red1_cumulSpec` are all discharged. `Print Assumptions` on each shows they
+rest on exactly two named lemmas and nothing else, not even the guard axioms:
+
+- `red1_cumulSpec`, that a `red1` step from a well typed term is a `Conv`
+  derivation in the specification. Nine `red1` rules do not map across today.
+  Four of them (`fix_red_ty`, `fix_red_body`, `cofix_red_ty`, `cofix_red_body`)
+  need subject reduction, `red_beta` needs inversion on `tLambda`, `red_zeta`
+  needs validity, and `red_fix` needs the relevance of the ambient type. Those
+  are real dependencies, not gaps in the script.
+- `record_eta_spine`, that the parameters of a well typed inductive
+  application are well typed with a consistent instance, and that the
+  constructor applied to the parameters and to all projections of `t` is again
+  at the record type. This is record eta for typing.
+
+**Two defects of `PCUICReduction.v` found here,** neither yet fixed:
+
+- `red_iota_rel`'s first premise is written `Σ ;;; Γ |- ... ⇝ T`, a recursive
+  reduction premise, where `cumul_iota_rel` has a typing premise `... : T`. As
+  written the rule demands the scrutinee reduce, so iota never fires on a
+  scrutinee already in normal form, and the `T` it binds is a reduct, not a
+  type, so the `is_relevant typing Σ Γ T` beside it constrains nothing
+  relevant. This only shrinks `red1`, so it is not unsound, but the rule
+  cannot be mapped onto `cumul_iota_rel` until the `⇝` becomes a `:`.
+- `red_iota_irrel` carries its branch premise at `Cumul`. `red1_cumulSpec`
+  concludes at `Conv`, which is what `cc_red` needs since it uses reduction
+  sequences in both directions, so the premise is needed at `Conv` and only
+  `Cumul` is available.
+
+Separately, the `array_red_*` rules are underivable, because `cumulSpec0` has
+no `tPrim` rule at all. That is the same hole as the commented out
+`cumul_Prim`, seen from the reduction side.
+
+One simplification worth noting: threading `is_closed_context` through the
+soundness proof turned out to be unnecessary, since `typing_closed_context`
+recovers it from the typing derivation that `cc_red` already carries.
+
+---
+
 ## Current state of affairs, 2026-09-07
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
