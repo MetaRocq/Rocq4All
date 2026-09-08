@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICWfUniverses PCUICAlgoConv.
+     PCUICWfUniverses PCUICNormal PCUICAlgoConv.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -147,7 +147,7 @@ Section RedAbsorption.
   (** (O2) iterated: a typed reduction sequence at a sort is a declarative
       cumulativity.  [cumul_Trans]'s [is_closed_context] side condition comes
       from the typing witness the sequence carries at each step. *)
-  Lemma red_typed_cumulSpec0 (hO2 : @Red1CumulSpecStatement cf) {Γ s A B} :
+  Lemma red_typed_cumulSpec0 (hO2 : @Whred1CumulSpecStatement cf) {Γ s A B} :
     red_typed typing Σ Γ (tSort s) A B ->
     Σ ;;; Γ ⊢ A ≤S[Cumul] B : tSort s.
   Proof using wfΣ.
@@ -159,7 +159,7 @@ Section RedAbsorption.
   Qed.
 
   (** Retyping along the type reduction of a [cc_red]. *)
-  Lemma retype_along_red (hO2 : @Red1CumulSpecStatement cf) {Γ s A B} :
+  Lemma retype_along_red (hO2 : @Whred1CumulSpecStatement cf) {Γ s A B} :
     red_typed typing Σ Γ (tSort s) A B ->
     forall w, Σ ;;; Γ |- w : A -> Σ ;;; Γ |- w : B.
   Proof using wfΣ.
@@ -169,8 +169,43 @@ Section RedAbsorption.
     - exact (red_typed_cumulSpec0 hO2 r).
   Qed.
 
-  (** (O13), on the left. *)
-  Lemma conv_check_red_l (hO2 : @Red1CumulSpecStatement cf) {Γ pb t v u A} :
+  (** ** A [red_typed] sequence to a weak head normal form is unique
+
+    This is what the strategy was for, and it is what [cd_ne] of (O4) needs.
+    [red_typed] forgets its typing witnesses onto a [whred] sequence, and
+    [whnf_unique] (Conversion/PCUICNormal.v) then pins the endpoint. *)
+
+Lemma red_typed_whred {Γ A t u} : red_typed typing Σ Γ A t u -> whred (Σ := Σ) Γ t u.
+Proof using Type.
+  induction 1 as [t _|t v u _ r _ ih]; [constructor|].
+  now econstructor.
+Qed.
+
+Lemma red_typed_whnf_unique {Γ A B t u v} :
+  red_typed typing Σ Γ A t u -> whnf Σ Γ u ->
+  red_typed typing Σ Γ B t v -> whnf Σ Γ v ->
+  u = v.
+Proof using wfΣ.
+  intros h1 hu h2 hv.
+  exact (whnf_unique (red_typed_whred h1) hu (red_typed_whred h2) hv).
+Qed.
+
+(** The two forms [cc_red] hands over: the weak head normal form of the TYPE,
+    and the weak head normal form of a TERM at it, are each determined. *)
+Lemma conv_check_whnf_type_unique {Γ pb pb' t u t' u' A} :
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t' ≤A[pb'] u' : A ->
+  ∑ B, (∑ s, red_typed typing Σ Γ (tSort s) A B) × whnf Σ Γ B
+       × (forall C, (∑ s, red_typed typing Σ Γ (tSort s) A C) -> whnf Σ Γ C -> C = B).
+Proof using wfΣ.
+  intros h _. destruct h as [t0 u0 A0 B t0' u0' s hA hAB wB _ _ _ _ _].
+  exists B. repeat split.
+  - now exists s.
+  - exact wB.
+  - intros C [s' hC] wC. eapply red_typed_whnf_unique; eassumption.
+Qed.
+
+(** (O13), on the left. *)
+  Lemma conv_check_red_l (hO2 : @Whred1CumulSpecStatement cf) {Γ pb t v u A} :
     red_typed typing Σ Γ A t v ->
     Σ ;;; Γ ⊢ v ≤A[pb] u : A ->
     Σ ;;; Γ ⊢ t ≤A[pb] u : A.
@@ -183,7 +218,7 @@ Section RedAbsorption.
   Qed.
 
   (** (O13), on the right; same proof mirrored. *)
-  Lemma conv_check_red_r (hO2 : @Red1CumulSpecStatement cf) {Γ pb t u v A} :
+  Lemma conv_check_red_r (hO2 : @Whred1CumulSpecStatement cf) {Γ pb t u v A} :
     red_typed typing Σ Γ A u v ->
     Σ ;;; Γ ⊢ t ≤A[pb] v : A ->
     Σ ;;; Γ ⊢ t ≤A[pb] u : A.
@@ -200,7 +235,7 @@ End RedAbsorption.
 (** (O13) at the statement type of [PCUICAlgoConv.ConvCheckRedLStatement],
     conditionally on (O2). *)
 Lemma conv_check_red_l_statement {cf} :
-  @Red1CumulSpecStatement cf -> @ConvCheckRedLStatement cf.
+  @Whred1CumulSpecStatement cf -> @ConvCheckRedLStatement cf.
 Proof.
   intros hO2 Σ Γ pb t v u A wfΣ hred h.
   exact (@conv_check_red_l cf Σ wfΣ hO2 Γ pb t v u A hred h).
@@ -225,16 +260,13 @@ Derive Signature for conv_ne_whnf.
 Section Inversions.
   Context {cf : checker_flags} {Σ : global_env_ext}.
 
-  (** Sorts are weak head normal and do not reduce. *)
-  Lemma red1_tSort {Γ s t} : red1 Σ Γ (tSort s) t -> False.
-  Proof using Type.
-    intro h; depelim h.
-    symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
-  Qed.
-
+  (** Sorts are weak head normal and do not step; [whred1_tSort] is
+      Conversion/PCUICNormal.v's, and replaces the ad hoc [red1] argument that
+      stood here before the strategy existed. *)
   Lemma red_typed_tSort {Γ T s t} : red_typed typing Σ Γ T (tSort s) t -> t = tSort s.
   Proof using Type.
-    intro h; depelim h; [reflexivity|now apply red1_tSort in r].
+    intro h; depelim h; [reflexivity|].
+    exfalso. eapply whred1_tSort; eassumption.
   Qed.
 
   (** No neutral comparison has a sort on the left: [conv_ne] has no rule
@@ -287,8 +319,8 @@ Section Inversions.
       type and of its left-hand term; this is just [cc_red] read off. *)
   Lemma conv_check_whnf_l {Γ pb t u A} :
     Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
-    ∑ s B t', ((red_typed typing Σ Γ (tSort s) A B) × whnf B ×
-               (red_typed typing Σ Γ B t t') × whnf t').
+    ∑ s B t', ((red_typed typing Σ Γ (tSort s) A B) × whnf Σ Γ B ×
+               (red_typed typing Σ Γ B t t') × whnf Σ Γ t').
   Proof using Type.
     intro h. destruct h as [t u A B t' u' s hA hAB wB ht wt hu wu hd].
     exists s, B, t'. now repeat split.

@@ -781,6 +781,64 @@ has no duplicate names.
 
 ---
 
+### 20. `HEAD`, the strategy wired into the algorithmic conversion, and
+uniqueness of weak head normal forms
+
+Section 19 built `whred1`; this is what it is for.
+
+**`red_typed` now carries `whred1`, not `red1`.** That is the essential
+change: with an arbitrary `red1` step a term has many weak head normal forms
+and `cc_red` determines nothing. Everything `whred1` does is a `red1` step, so
+the relation only shrinks.
+
+**`red_typed_whnf_unique` is proved** (`Conversion/PCUICAlgoConvProps.v`): two
+`red_typed` sequences out of the same term, each ending in a weak head normal
+form, end at the *same* term. It goes through `whnf_unique`
+(`Conversion/PCUICNormal.v`), which is determinism plus the fact that a normal
+form does not step. `Print Assumptions` shows it rests on the guard axiom and
+nothing else. **This is the obstruction `cd_ne` of O4 was waiting on, and it
+is now discharged without confluence.**
+
+**`whne` and `whnf` are the sharp ones everywhere.** They gained `Σ` and `Γ`
+arguments, which touched seven premise sites in `PCUICAlgoConv.v` and one in
+the properties file. The old `red1_tSort`, an ad hoc argument that sorts do not
+reduce, is replaced by `whred1_tSort`.
+
+**O11 was the placeholder for this and is now half done.** It used to read
+"sharpen `whnf`, then re-check completeness", with a note that the real
+statement could not be written before the sharp `whnf` existed. The sharpening
+and the uniqueness half are done. What remains under that number is
+**progress**, `WhnfProgressStatement`: a well typed term is either a weak head
+normal form or it steps. That is needed for completeness (O8) but *not* for
+O4. It is genuinely hard: the `tCase`, `tProj` and `tFix` cases need that a
+well typed scrutinee of inductive type is a constructor application or
+neutral.
+
+**O2 is restated at `whred1`, and six of its nine hard cases are gone.** It was
+`Red1CumulSpecStatement`, now `Whred1CumulSpecStatement`. Of the nine `red1`
+rules that did not map onto `cumulSpec0`:
+
+- `fix_red_ty`, `fix_red_body`, `cofix_red_ty`, `cofix_red_body` needed subject
+  reduction and the guard for a reduced mfixpoint. `whred1` never reduces
+  inside a fixpoint's definitions, so those four rules do not exist;
+- `array_red_val`, `array_red_def`, `array_red_type` needed a `cumul_Prim`.
+  `whred1` has no `tPrim` rule either;
+- the two `PCUICReduction.v` defects are fixed (section 18), and
+  `red_iota_irrel` is not a strategy step at all.
+
+**Three remain, and they are the cluster the whole branch is blocked on:**
+`wh_beta` needs inversion on `tLambda`, `wh_zeta` needs validity, and `wh_fix`
+needs to transport relevance between two types of one term, that is uniqueness
+of types. Nothing specific to reduction is left in it. `whred1_cumulSpec` stays
+`Admitted`, and it is still the only reason `algo_impl_spec` is not closed
+under `Print Assumptions`.
+
+`Conversion/PCUICNormal.v`, `PCUICAlgoConv.v` and `PCUICAlgoConvProps.v` are
+all admit-free; `PCUICAlgoConvSound.v` keeps its two, `whred1_cumulSpec` and
+`record_eta_spine`. Build green, PCUIC and SafeChecker.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29

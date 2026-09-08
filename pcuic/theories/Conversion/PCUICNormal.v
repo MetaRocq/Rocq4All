@@ -704,3 +704,33 @@ Proof using wfΣ.
 Qed.
 
 End NoStepWhnf.
+
+(* ========================================================================== *)
+(** * A term has at most one weak head normal form                            *)
+(*                                                                            *)
+(*  The theorem this file exists for.  It is what [cd_ne] of (O4) was waiting  *)
+(*  on, and it replaces confluence of [red1] there.                            *)
+(* ========================================================================== *)
+
+Section Unique.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Inductive whred (Γ : context) : term -> term -> Type :=
+| whred_refl t : whred Γ t t
+| whred_step t v u : Σ ;;; Γ |- t ⇝w v -> whred Γ v u -> whred Γ t u.
+
+Lemma whnf_unique {Γ t u v} :
+  whred Γ t u -> whnf Σ Γ u -> whred Γ t v -> whnf Σ Γ v -> u = v.
+Proof using wfΣ.
+  intros h. revert v. induction h as [t|t w u r _ ih]; intros v hu h' hv.
+  - (* [t] is already normal, so the other sequence is empty too *)
+    depelim h'; [reflexivity|].
+    exfalso. exact (whnf_whred1 hu w).
+  - depelim h'.
+    + exfalso. exact (whnf_whred1 hv r).
+    + (* both sequences take a step, and the step is the same one *)
+      pose proof (e := whred1_det r w0). subst.
+      exact (ih _ hu h' hv).
+Qed.
+
+End Unique.
