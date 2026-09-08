@@ -659,6 +659,55 @@ mentions `type_Prim` but is not in `_RocqProject` and was left alone.
 
 ---
 
+### 17. `HEAD`, the typed universe-instance congruence, and 43/58
+
+`Typing/PCUICUnivInstanceCongr.v` proves
+
+```
+(Σ.1, univs) ;;; Γ |- t : T ->
+cmp_universe_instance (eq_universe Σ) u u' ->
+Σ ;;; Γ@[u] |- t@[u] ≤s[Conv] t@[u'] : T@[u]
+```
+
+by one induction over typing with one congruence rule of `cumulSpec0` per
+typing rule. All fourteen cases are proved and the file is admit-free.
+`Print Assumptions` on the declaration-level corollary shows it rests on the
+two guard axioms and nothing else.
+
+This is what section 16 removed `type_Prim` for, and it closes
+**`cumul_Const`'s right half, taking `PCUICCumulTyping.v` from 42/58 to 43/58
+with 15 `admit`s.** Nothing else is unlocked: cases 5, 6, 9 and 13 need
+inversion onto a spine, the substitution congruence for typed conversion, or
+validity, none of which this supplies.
+
+**The one structural difficulty, and how it is resolved.** A congruence relates
+`t@[u]` to `t@[u']` in the context `Γ@[u]`. But `cumul_Fix`, `cumul_CoFix` and
+the branch premises of `cumul_Case` carry typing premises for the `u'` side,
+and those have to hold in the `u` context, while `typing_subst_instance` gives
+them in `Γ@[u']`. The bridge is context conversion: `ctx_conv_ui` builds
+`cumul_ctx Σ Γ@[u] Γ@[u']` by induction over the `wf_local` premise, so each
+declaration's congruence is an induction hypothesis rather than a circular
+appeal, and `context_cumulativity_typing` then moves the typings across.
+
+**Two smaller points.** `cd_Sort`'s repair in section 15 has an analogue here:
+`cumul_Sort` in the specification is pinned to `tSort (Sort.super s')`, so the
+`type_Sort` case needs `cumul_Cumul` over a second `cumul_Sort` to land at the
+type index the goal asks for. And the `tCase` case is where the two families of
+contexts meet: `type_Case` states them as `case_predicate_context` and
+`case_branch_context`, `cumul_predicate` and `cumul_branches` as
+`inst_case_predicate_context` and `inst_case_branch_context`.
+`case_predicate_context_eq` and `case_branch_context_eq`
+(`Typing/PCUICRenameTyp.v`) say the two are equal, given exactly the
+`conv_pctx` field of `case_side_conditions` and the per-branch
+`eq_context_upto_names` of `case_branch_typing`.
+
+`PCUICCumulTyping.v` also gains `weaken_ctx_cumulSpec0`, the conversion
+analogue of `weaken_ctx`: a conversion between closed terms in the empty
+context holds in any well formed context. The openness side conditions come
+from `cumulSpec0_is_open`.
+
+---
+
 ## Current state of affairs, 2026-09-07
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
