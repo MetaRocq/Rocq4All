@@ -1082,6 +1082,37 @@ that do it.
 
 ---
 
+### 24. `HEAD`, moving a normal form and a strategy step between contexts
+
+The ingredients O12 needs, and the restatement of O12 itself.
+
+**The condition a context change has to satisfy** is that it store the same
+*bodies*. Weak head reduction is context sensitive in exactly one place,
+`wh_rel`, which unfolds the body at a variable, and `whne_tRel` is blocked in
+exactly one place, when there is no such body. The types may move, which is
+what the conversion clients need. `ctx_bodies_eq` in
+`Conversion/PCUICNormal.v` is that condition, stated pointwise on
+`nth_error`, with reflexivity, a snoc rule and an append rule.
+
+**Three transport lemmas**, all proved: `whne_ctx`, `whnf_ctx` and
+`whred1_ctx`. The first two need only the bodies. The third additionally needs
+the decorated `cumul_ctx` and `wf_local Σ Δ`, because `wh_iota` and `wh_fix`
+carry typing premises and `context_cumulativity_typing` is what moves those.
+
+**O12 is restated** with the hypotheses section 13's analysis showed it needs,
+all of which are now available: the decorated `cumul_ctx` rather than a
+relation carrying only `conv_check` derivations, `wf_local Σ Δ`, and
+`ctx_bodies_eq`. The third obstruction section 13 recorded, `cn_Rel` reading
+its type off the context, is gone: that rule now takes its type from a typing
+premise (section 15). The intended client, `cd_eta_fun` under type conversion,
+extends by a `vass`, so the body condition costs it nothing.
+
+What is left of O12 is the four-judgement mutual induction itself. Its heavy
+cases are the two `tCase` records and the fixpoint premises, the same ones that
+are heavy in every other structural induction on this branch.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29

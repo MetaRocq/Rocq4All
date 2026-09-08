@@ -45,7 +45,8 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
-     PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICReduction PCUICGlobalEnv.
+     PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICReduction PCUICGlobalEnv
+     PCUICContextConversionTyp.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -800,3 +801,99 @@ Proof using wfΣ.
 Qed.
 
 End Unique.
+
+(* ========================================================================== *)
+(** * Moving a normal form, and a strategy step, to another context           *)
+(*                                                                            *)
+(*  Weak head reduction is context sensitive in exactly one place, [wh_rel],   *)
+(*  which unfolds the body stored at a variable, and [whne_tRel] is blocked    *)
+(*  in exactly one place, when there is no such body.  So the condition a      *)
+(*  context change has to satisfy is that it store the SAME BODIES; the types  *)
+(*  may move, which is what the conversion clients need.                        *)
+(* ========================================================================== *)
+
+Definition ctx_bodies_eq (Δ Γ : context) : Prop :=
+  forall i, option_map decl_body (nth_error Δ i)
+            = option_map decl_body (nth_error Γ i).
+
+Lemma ctx_bodies_eq_refl {Γ} : ctx_bodies_eq Γ Γ.
+Proof. intro i; reflexivity. Qed.
+
+Lemma ctx_bodies_eq_snoc {Δ Γ d d'} :
+  ctx_bodies_eq Δ Γ -> decl_body d = decl_body d' ->
+  ctx_bodies_eq (Δ ,, d) (Γ ,, d').
+Proof.
+  intros h e [|i]; cbn; [now rewrite e|exact (h i)].
+Qed.
+
+Lemma ctx_bodies_eq_app {Δ Γ Ξ} :
+  ctx_bodies_eq Δ Γ -> ctx_bodies_eq (Δ ,,, Ξ) (Γ ,,, Ξ).
+Proof.
+  intro h. induction Ξ as [|d Ξ ih]; [exact h|].
+  now apply ctx_bodies_eq_snoc.
+Qed.
+
+Section ContextChange.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma whne_ctx {Γ Δ t} : ctx_bodies_eq Δ Γ -> whne Σ Γ t -> whne Σ Δ t.
+Proof using Type.
+  intros hb h. induction h.
+  - apply whne_tRel. now rewrite (hb i).
+  - apply whne_tRel_free.
+    pose proof (e' := hb i). rewrite e in e'. cbn in e'.
+    now destruct (nth_error Δ i).
+  - apply whne_tVar.
+  - apply whne_tEvar.
+  - now eapply whne_tConst.
+  - now apply whne_tConst_free.
+  - now apply whne_tApp.
+  - now eapply whne_tFix_undef.
+  - now eapply whne_tFix_short.
+  - now eapply whne_tFix_stuck.
+  - now apply whne_tCase.
+  - now apply whne_tProj.
+Qed.
+
+Lemma whnf_ctx {Γ Δ t} : ctx_bodies_eq Δ Γ -> whnf Σ Γ t -> whnf Σ Δ t.
+Proof using Type.
+  intros hb h. destruct h; try now constructor.
+  apply whnf_ne. now eapply whne_ctx.
+Qed.
+
+(** The strategy itself.  Beyond the bodies this needs the decorated context
+    relation, because [wh_iota] and [wh_fix] carry typing premises and
+    [context_cumulativity_typing] is what moves those. *)
+Lemma whred1_ctx {Γ Δ t v} :
+  cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
+  Σ ;;; Γ |- t ⇝w v -> Σ ;;; Δ |- t ⇝w v.
+Proof using wfΣ.
+  intros hc hw hb h. induction h.
+  - apply wh_beta.
+  - apply wh_zeta.
+  - apply wh_rel. now rewrite (hb i).
+  - now eapply wh_delta.
+  - eapply wh_iota; tea.
+    + match goal with ht : typing Σ Γ _ _ |- _ =>
+        exact (context_cumulativity_typing hc hw ht) end.
+    + match goal with hi : is_relevant _ _ Γ _ |- _ =>
+        destruct hi as (s & hs & hr) end.
+      exists s. split; [|exact hr].
+      exact (context_cumulativity_typing hc hw hs).
+  - now eapply wh_cofix_case.
+  - now eapply wh_cofix_proj.
+  - now eapply wh_proj.
+  - eapply wh_fix; tea.
+    + match goal with ht : typing Σ Γ _ _ |- _ =>
+        exact (context_cumulativity_typing hc hw ht) end.
+    + match goal with hi : is_relevant _ _ Γ _ |- _ =>
+        destruct hi as (s & hs & hr) end.
+      exists s. split; [|exact hr].
+      exact (context_cumulativity_typing hc hw hs).
+  - now eapply wh_fix_arg.
+  - now apply wh_app.
+  - now apply wh_case.
+  - now apply wh_proj_c.
+Qed.
+
+End ContextChange.

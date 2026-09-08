@@ -303,7 +303,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
-     PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICNormal.
+     PCUICCumulativitySpec PCUICTyping PCUICReduction
+     PCUICContextConversionTyp PCUICNormal.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -928,12 +929,28 @@ Section OpenStatements.
   (** (O12) Stability under context conversion, which symmetry at [cd_Prod]
       needs: the codomain premise lives in [Γ ,, vass na a] and the swapped
       rule needs it in [Γ ,, vass na' a']. *)
+  (* Restated with the hypotheses the analysis in TO_REVIEW.md section 13
+     showed it needs, and which are now all available:
+
+     - the DECORATED context relation [cumul_ctx], because every rule carries
+       typing derivations and [context_cumulativity_typing] is what moves
+       those; a relation carrying only [conv_check] derivations, as this
+       statement used to have, is not strong enough to feed it;
+     - [wf_local Σ Δ], for the same reason;
+     - [ctx_bodies_eq Δ Γ], because the strategy is context sensitive at
+       [wh_rel], which unfolds the body stored at a variable, and [whne_tRel]
+       is blocked exactly when there is none.  The intended client, [cd_eta_fun]
+       under type conversion, extends by a [vass], so this costs it nothing.
+
+     The third obstruction section 13 recorded, [cn_Rel] reading its type off
+     the context, is gone: that rule now takes its type from a typing premise. *)
   Definition ContextConversionStatement :=
     forall (Σ : global_env_ext) Γ Δ pb t u A,
       wf Σ ->
+      cumul_ctx Σ Δ Γ ->
+      wf_local Σ Δ ->
+      ctx_bodies_eq Δ Γ ->
       Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
-      All2_fold (fun Γ' Δ' => All_decls_alpha_pb Conv
-                   (fun pb x y T => @conv_check _ typing Σ Γ' pb x y T)) Γ Δ ->
       Σ ;;; Δ ⊢ t ≤A[pb] u : A.
 
   (** (O13) Reduction absorbed into [cc_red]: a [red_typed] prefix on either
