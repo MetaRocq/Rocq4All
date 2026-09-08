@@ -303,7 +303,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
-     PCUICCumulativitySpec PCUICTyping PCUICReduction.
+     PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICNormal.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -320,32 +320,14 @@ Scheme All for Alli.
 (* ========================================================================== *)
 (** * Weak head normal forms                                                  *)
 (*                                                                            *)
-(*  PCUICNormal.v is not on this branch, so these are defined here.  They are  *)
-(*  a COARSE over-approximation on purpose; see design note, section 4.        *)
-(*  [whne] does not check that a [tConst] lacks a body, nor that a stuck       *)
-(*  [tFix] really is stuck, nor that a [tCase] scrutinee is not a [tCoFix].    *)
-(*  Every such omission enlarges the relation, which is the safe direction.    *)
+(*  [whne] and [whnf] now live in Conversion/PCUICNormal.v, together with the  *)
+(*  deterministic weak head reduction [whred1] they are the normal forms of.   *)
+(*  They used to be defined here as a coarse over-approximation, which made    *)
+(*  the weak head normal form of a term non-unique and left [cd_ne] of (O4)     *)
+(*  waiting on confluence.  The sharp versions are indexed by [Σ] and [Γ],     *)
+(*  since whether a [tRel] or a [tConst] is blocked depends on whether it has  *)
+(*  a body there.                                                              *)
 (* ========================================================================== *)
-
-Inductive whne : term -> Type :=
-| whne_tRel i : whne (tRel i)
-| whne_tVar id : whne (tVar id)
-| whne_tEvar n l : whne (tEvar n l)
-| whne_tConst c u : whne (tConst c u)
-| whne_tFix mfix idx : whne (tFix mfix idx)
-| whne_tCoFix mfix idx : whne (tCoFix mfix idx)
-| whne_tApp t a : whne t -> whne (tApp t a)
-| whne_tCase ci p c brs : whne c -> whne (tCase ci p c brs)
-| whne_tProj p c : whne c -> whne (tProj p c).
-
-Inductive whnf : term -> Type :=
-| whnf_ne t : whne t -> whnf t
-| whnf_tSort s : whnf (tSort s)
-| whnf_tProd na A B : whnf (tProd na A B)
-| whnf_tLambda na A t : whnf (tLambda na A t)
-| whnf_tInd i u args : whnf (mkApps (tInd i u) args)
-| whnf_tConstruct i k u args : whnf (mkApps (tConstruct i k u) args)
-| whnf_tPrim p : whnf (tPrim p).
 
 (* ========================================================================== *)
 (** * Typed reduction sequences                                               *)
@@ -367,7 +349,12 @@ Inductive red_typed {cf : checker_flags}
 | red_typed_refl t : typing Σ Γ t A -> red_typed typing Σ Γ A t t
 | red_typed_step t v u :
     typing Σ Γ t A ->
-    red1 Σ Γ t v ->
+    (* The DETERMINISTIC weak head step, not an arbitrary [red1].  With an
+       arbitrary step a term has many weak head normal forms and [cc_red]
+       determines nothing; with this one it has at most one, by
+       [whred1_det] and [whnf_whred1].  Everything [whred1] does is a [red1]
+       step ([whred1_red1]), so the relation only shrinks. *)
+    whred1 Σ Γ t v ->
     red_typed typing Σ Γ A v u ->
     red_typed typing Σ Γ A t u.
 
@@ -395,9 +382,9 @@ Inductive conv_check {cf : checker_flags}
 
 | cc_red : forall t u A B t' u' s,
     typing Σ Γ A (tSort s) ->
-    red_typed typing Σ Γ (tSort s) A B ->  whnf B ->
-    red_typed typing Σ Γ B t t' ->         whnf t' ->
-    red_typed typing Σ Γ B u u' ->         whnf u' ->
+    red_typed typing Σ Γ (tSort s) A B ->  whnf Σ Γ B ->
+    red_typed typing Σ Γ B t t' ->         whnf Σ Γ t' ->
+    red_typed typing Σ Γ B u u' ->         whnf Σ Γ u' ->
     Σ ;;; Γ ⊢ t' ≤↓[pb] u' : B ->
     Σ ;;; Γ ⊢ t ≤↑[pb] u : A
 
@@ -436,7 +423,7 @@ with conv_whnf {cf : checker_flags}
     lift_typing typing Σ Γ (j_vass na A) ->
     typing Σ Γ t (tProd na A B) ->
     typing Σ Γ u (tProd na A B) ->
-    whnf t -> whnf u ->
+    whnf Σ Γ t -> whnf Σ Γ u ->
     Σ ;;; Γ ,, vass na A ⊢ tApp (lift0 1 t) (tRel 0) ≤↑[Conv] tApp (lift0 1 u) (tRel 0) : B ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : tProd na A B
 
@@ -452,7 +439,7 @@ with conv_whnf {cf : checker_flags}
     #|args| = nargs ->
     typing Σ Γ t (mkApps (tInd ind univ) args) ->
     typing Σ Γ u (mkApps (tInd ind univ) args) ->
-    whnf t -> whnf u ->
+    whnf Σ Γ t -> whnf Σ Γ u ->
     Alli (fun i pd =>
             Σ ;;; Γ ⊢ tProj (mkProjection ind nargs i) t
                  ≤↑[Conv] tProj (mkProjection ind nargs i) u
@@ -611,7 +598,7 @@ with conv_ne_whnf {cf : checker_flags}
     Σ ;;; Γ ⊢ t ~↑[Conv] u ▹ A ->
     typing Σ Γ A (tSort s) ->
     red_typed typing Σ Γ (tSort s) A B ->
-    whnf B ->
+    whnf Σ Γ B ->
     Σ ;;; Γ ⊢ t ~↓[pb] u ▹ B
 
 where " Σ ;;; Γ ⊢ t ≤↑[ pb ] u : A" := (@conv_check _ _ Σ Γ pb t u A) : type_scope
@@ -693,8 +680,8 @@ Lemma conv_whnf_refl {cf} tying Σ Γ pb t A :
   tying Σ Γ t A -> @conv_whnf cf tying Σ Γ pb t t A.
 Proof. intro; constructor; assumption. Qed.
 
-Lemma conv_check_refl {cf} tying Σ Γ pb t A s :
-  tying Σ Γ t A -> tying Σ Γ A (tSort s) -> whnf A -> whnf t ->
+Lemma conv_check_refl {cf} tying (Σ : global_env_ext) (Γ : context) pb t A s :
+  tying Σ Γ t A -> tying Σ Γ A (tSort s) -> whnf Σ Γ A -> whnf Σ Γ t ->
   @conv_check cf tying Σ Γ pb t t A.
 Proof.
   intros ht hA hwA hwt.
@@ -744,14 +731,20 @@ Section OpenStatements.
     forall (Σ : global_env_ext) Γ t u A,
       wf Σ -> Σ ;;; Γ |- t : A -> red1 Σ Γ t u -> Σ ;;; Γ |- u : A.
 
-  (** (O2) One reduction step is a conversion in the declarative system: the
-      workhorse of the easy direction.  Not free: every [red1] rule has a
+  (** (O2) One STRATEGY step is a conversion in the declarative system: the
+      workhorse of the easy direction.  Not free: every [whred1] rule has a
       matching [cumulSpec0] rule, but the [cumulSpec0] one carries typing
-      premises that [red1] does not, and concludes at the natural type of the
-      redex rather than at an arbitrary [A]. *)
-  Definition Red1CumulSpecStatement :=
+      premises that [whred1] does not, and concludes at the natural type of the
+      redex rather than at an arbitrary [A].
+
+      Stated at [whred1] rather than at [red1], which is what [red_typed] now
+      carries.  That is strictly easier: [whred1] has no congruence under a
+      binder and none inside a fixpoint's definitions, so the four cases
+      ([fix_red_ty], [fix_red_body], [cofix_red_ty], [cofix_red_body]) that
+      needed subject reduction simply do not arise. *)
+  Definition Whred1CumulSpecStatement :=
     forall (Σ : global_env_ext) Γ t u A,
-      wf Σ -> Σ ;;; Γ |- t : A -> red1 Σ Γ t u ->
+      wf Σ -> Σ ;;; Γ |- t : A -> whred1 Σ Γ t u ->
       Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 
   (** (O3) The easy direction, over all four judgements simultaneously.  By
@@ -861,17 +854,24 @@ Section OpenStatements.
            0 idecl.(ind_projs) ->
       Σ ;;; Γ ⊢ t ≤S[pb] u : mkApps (tInd ind univ) args.
 
-  (** (O11) [whnf] here is a coarse over-approximation (design note, section
-      4).  A decision procedure needs the sharp one: no [tConst] with a body,
-      no [tFix] whose recursive argument is a constructor application, no
-      [tCase] or [tProj] on a [tCoFix].  Sharpening it shrinks the relation,
-      so completeness has to be re-checked, which is this statement. *)
-  Definition WhnfSharpeningStatement :=
-    forall (Σ : global_env_ext) Γ t,
-      wf Σ -> whnf t -> (∑ u, red1 Σ Γ t u) -> unit.
-      (* placeholder shape: the real statement is that the sharp whnf is
-         reached by [red_typed] from any coarse whnf, so replacing the guard
-         loses nothing.  It cannot be stated before the sharp [whnf] exists. *)
+  (** (O11) [whnf] used to be a coarse over-approximation defined in this file,
+      and this statement was a placeholder for sharpening it.  That is DONE:
+      Conversion/PCUICNormal.v has the sharp [whnf], the deterministic weak
+      head reduction [whred1] it is the normal form of, and the two facts the
+      sharpening was for, [whred1_det] and [whnf_whred1].  Together they say a
+      term has at most one weak head normal form, which is what [cd_ne] of (O4)
+      was waiting on.
+
+      What remains under this number is the other half, PROGRESS: a well typed
+      term is either a weak head normal form or it steps.  That is what makes
+      [cc_red] constructible, so it is needed for completeness (O8) but NOT for
+      (O4), which only needs uniqueness.  It is genuinely hard: the [tCase],
+      [tProj] and [tFix] cases need that a well typed scrutinee of inductive
+      type is a constructor application or neutral. *)
+  Definition WhnfProgressStatement :=
+    forall (Σ : global_env_ext) Γ t A,
+      wf Σ -> Σ ;;; Γ |- t : A ->
+      whnf Σ Γ t + (∑ v, whred1 Σ Γ t v).
 
   (** (O12) Stability under context conversion, which symmetry at [cd_Prod]
       needs: the codomain premise lives in [Γ ,, vass na a] and the swapped
