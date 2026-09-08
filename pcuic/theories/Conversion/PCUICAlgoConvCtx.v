@@ -257,14 +257,10 @@ Proof using wfΣ.
       [exact (ty_cc h ht)|exact (ty_cc h hu)|exact (whne_cc h hne)|exact (IH _ h)].
 
   (* --- cd_ne_type ----------------------------------------------------- *)
-  - intros Γ pb t u s M ht hu hnt hnu c IH Δ h.
-    eapply cd_ne_type;
-      [exact (ty_cc h ht)|exact (ty_cc h hu)
-      |exact (whne_cc h hnt)|exact (whne_cc h hnu)|exact (IH _ h)].
+  - intros Γ pb t u s c IH Δ h. eapply cd_ne_type. exact (IH _ h).
 
   (* --- cd_ne_ind ------------------------------------------------------ *)
-  - intros Γ pb t u i univ args M ht hu c IH Δ h.
-    eapply cd_ne_ind; [exact (ty_cc h ht)|exact (ty_cc h hu)|exact (IH _ h)].
+  - intros Γ pb t u i univ args c IH Δ h. eapply cd_ne_ind. exact (IH _ h).
 
   (* --- cd_PI ---------------------------------------------------------- *)
   - intros Γ pb t u A ht hu hi Δ h.

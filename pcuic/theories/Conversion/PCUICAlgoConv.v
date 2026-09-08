@@ -426,14 +426,12 @@ with conv_whnf {cf : checker_flags}
     [ne : Γ ⊢ K ~ L ↓! U -> Γ ⊢ K [conv↓] L].  Here types are compared at a
     sort by the same judgement, so that rule appears as a second neutral case:
     [cd_ne] above cannot cover it, since a sort is not neutral.  The
-    neutrality of the two SUBJECTS is carried rather than derived from the
-    comparison; that is the safe direction and it is what type conversion
-    needs at this rule. *)
-| cd_ne_type : forall t u s M,
-    typing Σ Γ t (tSort s) ->
-    typing Σ Γ u (tSort s) ->
-    whne Σ Γ t -> whne Σ Γ u ->
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    The inferred type of the comparison IS the sort, as in [ne]; there are no
+    separate typing premises and no carried neutrality.  An earlier version
+    carried both, which made type conversion easier at this rule but was not
+    the rule of the reference. *)
+| cd_ne_type : forall t u s,
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ tSort s ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
 
 (** logrel-mltt's [ℕ-ins], which compares two NEUTRALS at an inductive type.
@@ -443,14 +441,10 @@ with conv_whnf {cf : checker_flags}
     neutral, and [cd_Construct] covers only canonical terms, so without this
     rule two neutrals of inductive type could not be compared at all.
 
-    Unlike [cd_ne_type] this does NOT carry neutrality of the two subjects.
-    Nothing needs it, and requiring it would exclude two cofixpoint
-    applications, which are weak head normal at an inductive type and are
-    compared by [cn_CoFix] but are not [whne]. *)
-| cd_ne_ind : forall t u i univ args M,
-    typing Σ Γ t (mkApps (tInd i univ) args) ->
-    typing Σ Γ u (mkApps (tInd i univ) args) ->
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    As in [cd_ne_type], the inferred type of the comparison IS the inductive
+    type, so the rule has no premises beyond the comparison itself. *)
+| cd_ne_ind : forall t u i univ args,
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ mkApps (tInd i univ) args ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd i univ) args
 
 (* --- proof irrelevance.  Verbatim [cumul_PI].  A checker resolves the

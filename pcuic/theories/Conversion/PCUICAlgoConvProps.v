@@ -79,8 +79,8 @@ Section ConvImpliesCumul.
     - (* cc_red *) eapply cc_red; eauto.
     - (* cd_Refl *) now eapply cd_Refl.
     - (* cd_ne *) eapply cd_ne; eauto.
-    - (* cd_ne_type *) eapply cd_ne_type; eauto.
-    - (* cd_ne_ind *) eapply cd_ne_ind; eauto.
+    - (* cd_ne_type *) now eapply cd_ne_type.
+    - (* cd_ne_ind *) now eapply cd_ne_ind.
     - (* cd_PI *) now eapply cd_PI.
     - (* cd_eta_fun *) now eapply cd_eta_fun.
     - (* cd_eta_record *) eapply cd_eta_record; eassumption.
@@ -300,8 +300,8 @@ Section Inversions.
     - (* cd_Refl *) left; now right.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: its subjects must be neutral, and a sort is not *)
-      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: no neutral comparison has a sort on the left *)
+      exfalso. eapply conv_ne_whnf_tSort; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now right.
@@ -360,8 +360,8 @@ Section Inversions.
     - (* cd_Refl *) left; now left.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: its subjects must be neutral, and a product is not *)
-      exfalso. eapply whne_tProd_False; eassumption.
+    - (* cd_ne_type: no neutral comparison has a product on the left *)
+      exfalso. eapply conv_ne_whnf_tProd; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now right.
@@ -441,9 +441,9 @@ Section Inversions.
     - (* cd_Refl *) left; now left.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: its subjects must be neutral, and an inductive spine
-         is not *)
-      exfalso. eapply whne_tInd_False; eassumption.
+    - (* cd_ne_type: no neutral comparison has an inductive spine on the
+         left *)
+      exfalso. eapply conv_ne_whnf_mkApps_tInd; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now right.
@@ -483,7 +483,8 @@ Section Inversions.
   Lemma conv_whnf_neutral_type_inv {Γ pb A C S} :
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤D[pb] C : tSort S ->
-    (C = A) + whne Σ Γ C + is_irrelevant typing Σ Γ (tSort S).
+    (C = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort S)
+    + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intros hn h.
     (* the value cases are excluded because a neutral has no canonical head *)
@@ -492,7 +493,7 @@ Section Inversions.
     - (* cd_Refl *) left; now left.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: neutrality of the right-hand side is carried *)
+    - (* cd_ne_type: the two types are compared as neutrals *)
       left; now right.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
@@ -515,7 +516,8 @@ Section Inversions.
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤A[pb] C : tSort S ->
     ∑ C', (red_typed typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
-          × ((C' = A) + whne Σ Γ C' + is_irrelevant typing Σ Γ (tSort S)).
+          × ((C' = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C' ▹ tSort S)
+             + is_irrelevant typing Σ Γ (tSort S)).
   Proof using Type.
     intros wfΣ hn h. depelim h.
     apply red_typed_tSort in r as ->.
@@ -671,8 +673,8 @@ Section TypeConversionSortCase.
     - (* cd_Refl *) eapply cd_Refl. eapply (retype_at_tSort wS wS' hSS'); eassumption.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: its subjects must be neutral, and a sort is not *)
-      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: no neutral comparison has a sort on the left *)
+      exfalso. eapply conv_ne_whnf_tSort; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *)
@@ -739,8 +741,8 @@ Section SymmetrySortCase.
     - (* cd_Refl *) now eapply cd_Refl.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: its subjects must be neutral, and a sort is not *)
-      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: no neutral comparison has a sort on the left *)
+      exfalso. eapply conv_ne_whnf_tSort; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now eapply cd_PI.

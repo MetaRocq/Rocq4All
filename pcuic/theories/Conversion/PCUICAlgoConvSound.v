@@ -332,17 +332,11 @@ Proof.
         [now apply spec_conv_pb|exact hsA|exact hcum]. }
 
   (* --- cd_ne_type: the same, at a sort ------------------------------- *)
-  1:{ intros Γ' pb' t' u' s M ht hu hnt hnu c IH.
-      destruct (hO14 Σ Γ' t' u' M (tSort s) wfΣ c ht) as (sA & hsA & hcum).
-      eapply cumul_Cumul with (A := M) (s := sA);
-        [now apply spec_conv_pb|exact hsA|exact hcum]. }
+  (* --- cd_ne_type: the inferred type IS the sort, so no (O14) here ----- *)
+  1:{ intros Γ' pb' t' u' s c IH. now apply spec_conv_pb. }
 
   (* --- cd_ne_ind: [ℕ-ins] generalised; same shape as [cd_ne] ---------- *)
-  1:{ intros Γ' pb' t' u' i univ args M ht hu c IH.
-      destruct (hO14 Σ Γ' t' u' M (mkApps (tInd i univ) args) wfΣ c ht)
-        as (sA & hsA & hcum).
-      eapply cumul_Cumul with (A := M) (s := sA);
-        [now apply spec_conv_pb|exact hsA|exact hcum]. }
+  1:{ intros Γ' pb' t' u' i univ args c IH. now apply spec_conv_pb. }
 
   (* --- cd_PI ---------------------------------------------------------- *)
   1:{ intros Γ' pb' t' u' A' ht hu hi. now eapply cumul_PI. }
