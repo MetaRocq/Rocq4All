@@ -946,8 +946,9 @@ closedness and the universe-instance congruence are all restored, none of them
 admitting anything. The 15 that remain need validity, `wf_sort` from typing,
 spine lemmas, inversion and subject reduction. On the algorithmic side there is
 now a deterministic weak head reduction with uniqueness of normal forms, which
-discharges one of O4's two obstructions without confluence. Build green, PCUIC
-and SafeChecker.
+discharges one of O4's two obstructions without confluence, together with
+termination and progress for that strategy. Build green, PCUIC and
+SafeChecker.
 
 ### Proved
 
@@ -1096,19 +1097,21 @@ So the next question is not which route to take but **where to attack that
 cluster**, and the honest answer is that it wants the same conversation the
 route question did.
 
-**Two pieces of the machine that are still missing, and are the natural next
-steps under route B:**
+**The machine is built** (sections 19, 20, 21): determinism, uniqueness of
+normal forms, termination, progress, and the two together. What is left of it
+is one canonicity statement plus the relevance premises, see section 21.
 
-1. **Progress** (`WhnfProgressStatement`, O11's remaining half): a well typed
-   term is either a weak head normal form or it steps. Needed for completeness,
-   not for O4. Its hard cases are canonicity-flavoured: a well typed scrutinee
-   of inductive type is a constructor application or neutral.
-2. **Termination**: iterating `whred1` from a well typed term reaches a weak
-   head normal form. `PCUICSN.v` assumes `Acc (cored Σ Γ)` for well typed
-   terms, and `whred1_red1` puts `whred1` inside `red1`, so this should follow
-   from the assumption plus progress. This is the step that would make the
-   machine a function rather than a relation, i.e. the actual
-   `PCUICSafeReduce.v`.
+**What would finish the machine:**
+
+1. **Canonicity for normal forms**: a well typed weak head normal form whose
+   type is an inductive application is a constructor application or neutral.
+   That kills three of the four leaves of `whblocked`.
+2. **The relevance premises**, which Nicolas is revising in `cumul_fix` (see
+   the OPEN entry above). That is the fourth leaf, and it is the same premise
+   that makes `wh_fix` the third obstacle in `whred1_cumulSpec`. Fixing the
+   rule may close both at once.
+
+Neither is needed for O4, which is now down to injectivity of Pi alone.
 
 **Other things not gated on any of this:**
 
