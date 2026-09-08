@@ -541,6 +541,66 @@ recovers it from the typing derivation that `cc_red` already carries.
 
 ---
 
+### 15. `HEAD`, two rules of the algorithmic conversion repaired, and two
+refutations withdrawn
+
+Section 13 recorded O4, O5 and O12 as refuted. Two of the three refutations
+turned on defects in the rules, not on the statements, and both rules are now
+repaired. **The refutations of O4 and O5 are withdrawn**; O12's is too, in the
+part that section 13 called fatal.
+
+**`cd_Sort`.** Its type index was written `tSort (Sort.super s')`,
+syntactically, while its premise `compare_sort Σ pb s s'` is a semantic
+comparison (`eq_sort` is `forall v, satisfies v φ -> val v u = val v u'`). So
+two `Conv`-comparable sorts had their comparison at one type index and at no
+other. It now carries the universe bound
+`compare_sort Σ Cumul (Sort.super s') S` and concludes at `tSort S`.
+
+A typing premise, the shape `cd_Ind` and `cd_Construct` use, would **not** have
+worked: `cumul_Sort` in the specification is pinned the same way, so deriving
+the conclusion at `tSort S` from `typing Σ Γ (tSort s') (tSort S)` needs
+inversion on typing, which is the thing being built toward. The universe bound
+is the same content in a form O3 can discharge, by `cumul_Sort` followed by
+`cumul_Cumul`.
+
+Two lemmas in `PCUICAlgoConvProps.v` now demonstrate the repair, both proved:
+`conv_whnf_tSort_conv` is the sort case of O4, and `conv_whnf_tSort_sym` is the
+sort case of O5, where symmetry recovers the bound for `s` from the bound for
+`s'` by `leq_sort_super` and transitivity. `conv_whnf_tSort_conv` takes
+`is_irrelevant typing Σ Γ (tSort S) -> is_irrelevant typing Σ Γ (tSort S')` as
+a hypothesis for its `cd_PI` case, rather than smuggling in
+`sort_not_irrelevant`, which `Conversion/PCUICSortRelevance.v` places at the
+level of injectivity of type constructors.
+
+**`cn_Rel`.** It read the inferred type off the context,
+`lift0 (S n) decl.(decl_type)`. Under a context whose n-th declaration has a
+merely convertible type the inferred type changed with it, and `conv_ne` has no
+rule that converts an inferred type, which is what refuted O12. It now takes
+its type from a typing premise, `typing Σ Γ (tRel n) A`, as logrel-mltt's
+`var-refl` does. A typing premise is closed under conversion of the type by
+`type_Cumul`, so the `cn_Rel` case of O12 closes by
+`context_cumulativity_typing` alone.
+
+**`ConvNeSymStatement`** now states the residual equality of the two inferred
+types with the declarative `≤S` rather than the algorithmic `≤A`. Stated
+algorithmically it implied weak normalisation of the type of every variable,
+since `cc_red` can only produce a reflexive comparison by exhibiting a weak
+head normal form. logrel-mltt's `sym~↑` likewise returns the declarative
+`Γ ⊢ A ≡ B`.
+
+**What is not withdrawn.** O4 still needs injectivity of Pi, at `cd_eta_fun`,
+and confluence of `red1` with uniqueness of weak head normal forms, at
+`cd_ne`. O5 is downstream of O4 through `cd_ne`. The existential shape of the
+neutral half of O5 is not a defect and stays: `cn_App`, `cn_Proj` and `cn_Case`
+infer a type mentioning the left-hand side. O12's other two obstructions stand,
+namely that its context relation must be the decorated `cumul_ctx_pb` and must
+preserve `decl_body` on the nose.
+
+Both files remain admit-free and the whole build, PCUIC and SafeChecker, is
+green.
+
+---
+
 ## Current state of affairs, 2026-09-07
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29

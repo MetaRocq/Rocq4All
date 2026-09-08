@@ -73,7 +73,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
-     PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp PCUICAlgoConv.
+     PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
+     PCUICWfUniverses PCUICAlgoConv.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -386,7 +387,14 @@ Proof.
       eapply Alli_all_impl; [exact IHa|]. intros i x r H. exact H. }
 
   (* --- cd_Sort -------------------------------------------------------- *)
-  1:{ intros Γ' pb' s s' wfΓ ws ws' cs. now apply cumul_Sort. }
+  1:{ intros Γ' pb' s s' S wfΓ ws ws' wS cs cS.
+      (* [cumul_Sort] concludes at the pinned [tSort (Sort.super s')]; the
+         universe bound carried by [cd_Sort] is exactly what moves it to
+         [tSort S], by [cumul_Cumul] over a second [cumul_Sort]. *)
+      eapply cumul_Cumul with (A := tSort (Sort.super s')) (s := Sort.super S).
+      - now apply cumul_Sort.
+      - now apply type_Sort.
+      - apply cumul_Sort; tas. now apply wf_sort_super. }
 
   (* --- cd_Prod -------------------------------------------------------- *)
   1:{ intros Γ' pb' na na' a a' b b' s1 s2 hna hj hj' ca IHa cb IHb.
@@ -403,7 +411,7 @@ Proof.
       eapply All3_all_impl; [exact IHal|]. intros x y z r H. exact H. }
 
   (* --- cn_Rel --------------------------------------------------------- *)
-  1:{ intros Γ' pb' n decl wfΓ hn. apply cumul_Refl. now eapply type_Rel. }
+  1:{ intros Γ' pb' n A hn. now apply cumul_Refl. }
 
   (* --- cn_Const ------------------------------------------------------- *)
   1:{ intros Γ' pb' c decl u0 u' wfΓ hd hc hc' hu. now eapply cumul_Const. }
