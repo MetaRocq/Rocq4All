@@ -177,6 +177,21 @@ Proof.
   all: now rewrite ih.
 Qed.
 
+(** [ctx] only ever enters [make_projections] through its length, in the de
+    Bruijn index of the branch body, so a context of the same length may be put
+    in its place.  Both the renaming and the instantiation commutation lemmas
+    need this to bring the [ctx] and [ctx_args] arguments back in step. *)
+Lemma make_projections_ctx_length ci c pparams puinst pcontext bctx ctx ctx' ctx_args :
+  #|ctx| = #|ctx'| ->
+  make_projections ci c pparams puinst pcontext bctx ctx ctx_args =
+  make_projections ci c pparams puinst pcontext bctx ctx' ctx_args.
+Proof.
+  intros h. induction ctx_args as [|[na [b|] ty] ctx_args ih]; cbn.
+  - reflexivity.
+  - exact ih.
+  - rewrite ih. now rewrite h.
+Qed.
+
 Lemma eq_context_upto_names_context_assumptions (Gamma Delta : context) :
   eq_context_upto_names Gamma Delta ->
   context_assumptions Gamma = context_assumptions Delta.

@@ -1059,15 +1059,6 @@ Proof using Type.
   reflexivity.
 Qed.
 
-Lemma make_projections_ctx_length ci c pparams puinst pcontext bctx ctx ctx' ctx_args :
-  #|ctx| = #|ctx'| ->
-  make_projections ci c pparams puinst pcontext bctx ctx ctx_args =
-  make_projections ci c pparams puinst pcontext bctx ctx' ctx_args.
-Proof using Type.
-  intros h. induction ctx_args as [|[na [b|] ty] ctx_args ih] => //=.
-  now rewrite ih h.
-Qed.
-
 Lemma rename_make_projections f ci c pparams puinst pcontext bctx ctx ctx_args :
   #|bctx| = #|ctx| ->
   #|ctx_args| <= #|ctx| ->
