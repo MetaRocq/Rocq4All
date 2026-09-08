@@ -365,6 +365,45 @@ consumer reasoning that both sides have the same head must be re-derived from
 typing, and counting those consumers is the best available estimate of the
 true size of this port.
 
+### 11. this commit, sort relevance, and a dependency that runs the other way
+
+`Conversion/PCUICSortRelevance.v`. No admits, everything `Qed`. Landed for two
+results and one correction.
+
+**`cumulSpec0_sorts_inv`** is a complete inversion of a conversion between two
+sorts at a sort type index. Exactly five rules survive: `cumul_Refl` and
+`cumul_Sort`, which settle relevance outright, plus `cumul_Trans`, `cumul_Sym`,
+`cumul_Cumul`, and `cumul_PI`. Everything else is excluded syntactically, the
+congruences and reductions by the shape of their left-hand side, the eta rules
+and the three case-shaped rules by the shape of their type index.
+
+So **at a sort type index the only rule without an untyped counterpart that can
+fire is `cumul_PI`**, and it fires exactly when `sort_not_irrelevant` fails.
+That is the fact a type-directed comparison needs in order to dispatch
+deterministically on a sort.
+
+**`sort_not_irrelevant` is not proved, and it is not below injectivity of the
+type constructors, it is at the same level.** Closing it needs a
+confluence-strength analysis of chains passing through a redex that contracts
+to a sort, and no-confusion between a sort and a product, since `cumul_η_fun`
+fires as soon as `Σ ;;; Γ |- tSort a : tProd na A B` is derivable, which is
+another instance of the same statement. It should therefore be picked up
+**after** the algorithmic comparison of section 10, not before it. No
+counterexample was found and it is not believed to be false.
+
+`sort_typing_chain` reduces the whole remaining content to a single statement
+about chains at the meta level, which sidesteps the reason a direct induction
+fails: `cumulSpec0` composes only at a fixed type index, so index-sensitive
+invariants die at `cumul_Cumul` and index-insensitive ones die at
+`cumul_Trans`.
+
+**A correction worth recording.** It is tempting to argue that a derivation of
+`Σ ;;; Γ |- tSort s : tSort sProp` must be `type_Sort` followed by `type_Cumul`
+steps, so that blocking conversions between sorts suffices. That is false, and
+`type_sort_at_beta_redex` is the counterexample: `cumul_beta` read backwards
+puts a beta-redex in the type position, well typed at the same sort, so the
+intermediate types of the chain need not be sorts at all.
+
 ---
 
 ## Current state of affairs, 2026-09-07
