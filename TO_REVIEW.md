@@ -1009,6 +1009,79 @@ additionally needing O12 to move its body premise from `Γ ,, vass na A` to
 
 ---
 
+### 23. `HEAD`, `cd_ne` put in logrel-mltt's `ne-ins` shape
+
+Nicolas gave the rule from the Agda development:
+
+```
+ne-ins : Γ ⊢ k ∷ N -> Γ ⊢ l ∷ N -> Neutral N -> Γ ⊢ k ~ l ↓! M ->
+         Γ ⊢ k [conv↓] l ∷ N
+```
+
+**Note what it does not say.** The inferred type `M` of the neutral comparison
+and the type `N` the conclusion is at are related by nothing at all. `N` comes
+from the two typing premises, and the only condition on it is that it be
+neutral. My earlier proposal, `cnw_conv`, required a conversion between the
+two types; that was a reconstruction from the shape of the rule rather than
+the rule, and it is withdrawn.
+
+`cd_ne` now reads
+
+```
+| cd_ne : forall t u A M,
+    typing Σ Γ t A -> typing Σ Γ u A -> whne Σ Γ A ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤↓[pb] u : A
+```
+
+**A second rule was needed.** logrel-mltt keeps a separate judgement for types,
+whose neutral rule is `ne : Γ ⊢ K ~ L ↓! U -> Γ ⊢ K [conv↓] L`. Here types are
+compared at a sort by the same judgement, and `cd_ne` cannot cover that,
+because a sort is not neutral. So `cd_ne_type` is that rule:
+
+```
+| cd_ne_type : forall t u s M,
+    typing Σ Γ t (tSort s) -> typing Σ Γ u (tSort s) ->
+    whne Σ Γ t -> whne Σ Γ u ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
+```
+
+Neutrality of the two subjects is carried rather than derived from the
+comparison. That is the safe direction, and it is exactly what type conversion
+needs at this rule.
+
+**What it bought, and what it cost.**
+
+- **Bought: O4's neutral case.** `conv_whnf_neutral_type_inv` now returns
+  `whne Σ Γ C` directly, so moving `cd_ne` from `A` to a convertible `C` is
+  re-typing both sides by `type_Cumul` over O3, and nothing else. The inferred
+  type is untouched. Two earlier claims about this case are withdrawn: that it
+  needed confluence and uniqueness of weak head normal forms, and that it
+  needed a transport along a comparison of the inferred types. Both were
+  artefacts of the old rule.
+- **Cost: O3 is now conditional on O14.** Turning `t ≤S[Conv] u : M` into
+  `t ≤S[pb] u : A` needs a conversion between `M` and `A`, available in one
+  direction only, because `M` is the PRINCIPAL type of the neutral. **O14 is
+  now `NeutralPrincipalTypeStatement`**: the inferred type of a neutral is
+  below every type the term has, with the sort as an output so that a client
+  does not need validity separately. In logrel-mltt this is free, since types
+  there are unique; in PCUIC it is principality, which sits in the same
+  cluster as validity and inversion.
+
+The trade is deliberate and, I think, the right way round: the old rule made
+the O3 side free and left O4 stuck, and O4 is what completeness is downstream
+of. `O3_algo_impl_spec` and `O3_neutral_impl_spec` are now stated as
+`NeutralPrincipalTypeStatement -> ...`.
+
+The three inversion lemmas of section 22 got *simpler*, not harder: their
+`cd_ne` cases are now closed by "a sort is not neutral" rather than by an
+argument about `conv_ne`. `whne_tSort_False`, `whne_tProd_False` and
+`whne_tInd_False` are the new one-line lemmas in `Conversion/PCUICNormal.v`
+that do it.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
@@ -1151,10 +1224,11 @@ two rules that refuted O4, O5 and O12 are repaired. And **uniqueness of weak
 head normal forms is proved**, which was the second of O4's two obstructions.
 
 **Injectivity of Pi is proved** (section 22), and so is the same for applied
-inductive types. **What O4 still needs is O14**, transporting a neutral
-comparison along a neutral comparison of its inferred types, which is a design
-gap in `cd_ne` rather than a missing proof, plus O12 at `cd_eta_fun`. O5 and O8
-are downstream of O4.
+inductive types. **O4's neutral case is closed too** (section 23), by putting
+`cd_ne` in logrel-mltt's `ne-ins` shape. What O4 still needs is O12 at
+`cd_eta_fun`, and then it is one mutual induction. O5 and O8 are downstream of
+O4. The price of the `cd_ne` change is that O3 is now conditional on O14,
+principality of the inferred type of a neutral.
 
 **What everything else is blocked on** is one cluster, and it is the same three
 things in every file: **inversion** (injectivity of the type constructors),

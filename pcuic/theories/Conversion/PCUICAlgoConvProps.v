@@ -79,6 +79,7 @@ Section ConvImpliesCumul.
     - (* cc_red *) eapply cc_red; eauto.
     - (* cd_Refl *) now eapply cd_Refl.
     - (* cd_ne *) eapply cd_ne; eauto.
+    - (* cd_ne_type *) eapply cd_ne_type; eauto.
     - (* cd_PI *) now eapply cd_PI.
     - (* cd_eta_fun *) now eapply cd_eta_fun.
     - (* cd_eta_record *) eapply cd_eta_record; eassumption.
@@ -296,7 +297,10 @@ Section Inversions.
   Proof using Type.
     intro h; depelim h.
     - (* cd_Refl *) left; now right.
-    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tSort; eassumption.
+    - (* cd_ne: its type must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: its subjects must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
     - (* cd_PI *) now right.
     - (* cd_eta_record *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
@@ -351,7 +355,10 @@ Section Inversions.
   Proof using Type.
     intro h; depelim h.
     - (* cd_Refl *) left; now left.
-    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tProd; eassumption.
+    - (* cd_ne: its type must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: its subjects must be neutral, and a product is not *)
+      exfalso. eapply whne_tProd_False; eassumption.
     - (* cd_PI *) now right.
     (* [cd_eta_fun] and [cd_Sort] are discharged by [depelim] itself: the
        first has a product type where the goal has a sort, the second a sort
@@ -427,7 +434,11 @@ Section Inversions.
   Proof using Type.
     intro h; depelim h.
     - (* cd_Refl *) left; now left.
-    - (* cd_ne *) exfalso. eapply conv_ne_whnf_mkApps_tInd; eassumption.
+    - (* cd_ne: its type must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: its subjects must be neutral, and an inductive spine
+         is not *)
+      exfalso. eapply whne_tInd_False; eassumption.
     - (* cd_PI *) now right.
     - (* cd_eta_record: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
@@ -444,35 +455,38 @@ Section Inversions.
   Qed.
 
   (* ---------------------------------------------------------------------- *)
-  (** ** What [cd_ne] of (O4) needs                                           *)
+  (** ** A weak head normal form convertible to a neutral type is neutral     *)
   (*                                                                          *)
-  (*  A CORRECTION.  The earlier note in this file said [cd_ne] needed         *)
-  (*  "confluence of [red1] and uniqueness of weak head normal forms".  That   *)
-  (*  is wrong.  Uniqueness (Conversion/PCUICNormal.v) does not help here:     *)
-  (*  [cd_ne] carries the INFERRED type of a neutral, and (O4) asks for the    *)
-  (*  comparison at a merely CONVERTIBLE type.  Two convertible weak head      *)
-  (*  normal forms are not equal, so no uniqueness result identifies them.     *)
+  (*  This is what (O4) needs at [cd_ne], and with [cd_ne] in its [ne-ins]     *)
+  (*  shape it is all it needs: to move the conclusion of [cd_ne] from [A] to  *)
+  (*  a convertible [C] one re-types both sides at [C], which is [type_Cumul]  *)
+  (*  over (O3), and exhibits [whne Σ Γ C], which is this lemma.  The inferred *)
+  (*  type of the comparison is untouched, because [ne-ins] does not relate it *)
+  (*  to the conclusion type at all.                                           *)
   (*                                                                          *)
-  (*  The lemma below says what is actually needed, and it is exactly one      *)
-  (*  thing.  Inverting the type conversion when the source type is neutral    *)
-  (*  leaves three cases: the target is the same type, the two types are       *)
-  (*  themselves related as neutrals, or the sort is irrelevant.  Only the     *)
-  (*  middle one is open, and closing it is transporting a neutral comparison  *)
-  (*  along a neutral comparison of its inferred types.                        *)
+  (*  Two earlier notes are WITHDRAWN.  The first said this case needed        *)
+  (*  confluence of [red1] and uniqueness of weak head normal forms; the       *)
+  (*  second, that it needed a transport of a neutral comparison along a       *)
+  (*  comparison of its inferred types (the statement briefly numbered O14).   *)
+  (*  Both came from the old shape of [cd_ne], which read the conclusion type  *)
+  (*  off the comparison.  What the corrected rule needs of (O3) instead is    *)
+  (*  principality of the inferred type of a neutral, which is (O14) now.      *)
   (* ---------------------------------------------------------------------- *)
 
   Lemma conv_whnf_neutral_type_inv {Γ pb A C S} :
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤D[pb] C : tSort S ->
-    (C = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort S)
-    + is_irrelevant typing Σ Γ (tSort S).
+    (C = A) + whne Σ Γ C + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intros hn h.
     (* the value cases are excluded because a neutral has no canonical head *)
     pose proof (hv := whne_not_whnf_former hn).
     depelim h.
     - (* cd_Refl *) left; now left.
-    - (* cd_ne *) left; now right.
+    - (* cd_ne: its type must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: neutrality of the right-hand side is carried *)
+      left; now right.
     - (* cd_PI *) now right.
     - (* cd_eta_record: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
@@ -492,8 +506,7 @@ Section Inversions.
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤A[pb] C : tSort S ->
     ∑ C', (red_typed typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
-          × ((C' = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C' ▹ tSort S)
-             + is_irrelevant typing Σ Γ (tSort S)).
+          × ((C' = A) + whne Σ Γ C' + is_irrelevant typing Σ Γ (tSort S)).
   Proof using Type.
     intros wfΣ hn h. depelim h.
     apply red_typed_tSort in r as ->.
@@ -592,14 +605,17 @@ End Inversions.
 (*      directed.  That is the point of having one.                            *)
 (*    - [cd_eta_record], [cd_Ind], [cd_Construct]: the same for applied        *)
 (*      inductive types.  DONE, [conv_whnf_mkApps_tInd_inv] below.             *)
-(*    - [cd_ne]: the inferred type of a neutral has to move to a convertible   *)
-(*      one.  The earlier note here said this needed "confluence of [red1] and *)
-(*      uniqueness of weak head normal forms".  THAT IS WITHDRAWN: uniqueness  *)
-(*      is now available (Conversion/PCUICNormal.v) and does not help, since   *)
-(*      two convertible weak head normal forms need not be equal.  What it     *)
-(*      needs is exactly (O14), [NeutralTypeTransportStatement]; see           *)
-(*      [conv_whnf_neutral_type_inv] below, which is the proof that (O14) is   *)
-(*      the only remaining case.                                               *)
+(*    - [cd_ne], [cd_ne_type]: the conclusion type has to move to a           *)
+(*      convertible one.  DONE, once [cd_ne] was put in logrel-mltt's         *)
+(*      [ne-ins] shape: re-type both sides by [type_Cumul] over (O3), and     *)
+(*      exhibit neutrality of the new type, which is                          *)
+(*      [conv_whnf_neutral_type_inv] below.  The inferred type of the         *)
+(*      comparison is untouched.  TWO earlier notes here are withdrawn: that   *)
+(*      this case needed confluence and uniqueness of weak head normal forms,  *)
+(*      and that it needed a transport of a neutral comparison along a         *)
+(*      comparison of its inferred types.  Both were artefacts of the old      *)
+(*      shape of [cd_ne].  What the corrected rule asks of (O3) instead is     *)
+(*      (O14), principality of the inferred type of a neutral.                 *)
 (*    - [cd_PI], [cd_Ind], [cd_Construct], [cd_eta_*]: their typing premises   *)
 (*      have to be re-typed at the new type index by [type_Cumul], whose       *)
 (*      conversion premise is DECLARATIVE, so (O3) is needed to turn the       *)
@@ -644,7 +660,10 @@ Section TypeConversionSortCase.
     intros wS wS' h hSS' hirr.
     depelim h.
     - (* cd_Refl *) eapply cd_Refl. eapply (retype_at_tSort wS wS' hSS'); eassumption.
-    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tSort; eassumption.
+    - (* cd_ne: its type must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: its subjects must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
     - (* cd_PI *)
       eapply cd_PI; [eapply (retype_at_tSort wS wS' hSS'); eassumption|eapply (retype_at_tSort wS wS' hSS'); eassumption|].
       now apply hirr.
@@ -707,7 +726,10 @@ Section SymmetrySortCase.
   Proof using Type.
     intro h. depelim h.
     - (* cd_Refl *) now eapply cd_Refl.
-    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tSort; eassumption.
+    - (* cd_ne: its type must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
+    - (* cd_ne_type: its subjects must be neutral, and a sort is not *)
+      exfalso. eapply whne_tSort_False; eassumption.
     - (* cd_PI *) now eapply cd_PI.
     - (* cd_eta_record *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
