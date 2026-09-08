@@ -708,17 +708,17 @@ from `cumulSpec0_is_open`.
 
 ---
 
-## Current state of affairs, 2026-09-07
+## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
 rules mirror their typing counterparts, and there is an induction principle for
 `cumulSpec0` where there was none; none of that existed at the start, and both
-milestone lemmas were false. **41 of 58** half-obligations are proved.
-Renaming, instantiation, substitution, context conversion, weakening and
-closedness are all restored, none of them admitting anything. The 17 that
-remain need validity, `wf_sort` from typing, spine lemmas, inversion and
-subject reduction, which is step 5 and wants a conversation first. Build green,
-53 files.
+milestone lemmas were false. **43 of 58** half-obligations are proved.
+Renaming, instantiation, substitution, context conversion, weakening,
+closedness and the universe-instance congruence are all restored, none of them
+admitting anything. The 15 that remain need validity, `wf_sort` from typing,
+spine lemmas, inversion and subject reduction. Build green, PCUIC and
+SafeChecker.
 
 ### Proved
 
@@ -827,3 +827,64 @@ Useful facts already established for a type-directed comparison, proved in
 Rocq: `mkApps t (l ++ [u]) <> tSort s`, so `cumul_Case`, `cumul_iota_rel` and
 `cumul_iota_irrel` can never conclude at a sort; `Sort.super s <> Sort.sProp`;
 and `relevance_of_sort s = Irrelevant` exactly when `s = Sort.sProp`.
+
+---
+
+## Where the algorithmic conversion stands, and the one decision we need
+
+Sections 10, 13, 14, 15 and 17 are all on the road to **O8, completeness of
+algorithmic conversion**. This is where that road now is.
+
+**Done.** The four judgements exist (`Conversion/PCUICAlgoConv.v`,
+admit-free). O6 and O13 are proved, O3 (soundness: the algorithm implies the
+specification) is proved modulo two named lemmas, and the two rules that
+refuted O4, O5 and O12 have been repaired, with the sort cases of O4 and O5
+discharged as evidence.
+
+**What O4 still needs, and it is the whole remaining difficulty.** Two things:
+
+1. **Injectivity of Pi**, at `cd_eta_fun`: a weak head normal form convertible
+   to `tProd na A B` must itself be a product with convertible domain and
+   codomain.
+2. **Uniqueness of weak head normal forms**, at `cd_ne`: the inferred type of a
+   neutral is exposed by `cnw_red`, and re-exposing it at a convertible type
+   needs that a term has at most one whnf.
+
+O5 is downstream of O4 through `cd_ne`, and O8 is downstream of O4. So O4 is
+the single gate.
+
+**Two routes, and neither is small.**
+
+- **(A) Confluence of `red1`.** `PCUICSN.v` assumes normalization as
+  `Acc (cored Σ Γ)` on well typed terms, so Newman's lemma reduces confluence
+  to *local* confluence. That is a critical-pair analysis over the roughly
+  thirty rules of `red1`, plus the substitutivity and congruence lemmas it
+  needs. Upstream does not do this: it goes through parallel reduction and
+  `rho` (`PCUICConfluence.v`, not on this branch), precisely to avoid it.
+- **(B) A deterministic weak head reduction.** Fix a strategy, as
+  `logrel-mltt` does, so that uniqueness of whnf is immediate and confluence is
+  never needed. This means building a weak head machine and proving it sound
+  and complete against `red1`, which upstream has as
+  `safechecker/PCUICSafeReduce.v`, **also not on this branch**. It would also
+  shrink `red1_cumulSpec`, the first of the two lemmas soundness rests on:
+  four of its nine hard cases are congruences under a binder that a weak head
+  strategy simply does not have.
+
+Route B is the one Nicolas proposed and the one `logrel-mltt` validates, and it
+pays for itself twice. But it is a from-scratch development on this branch, so
+this is the conversation that was flagged as needed before step 5. **We would
+like a ruling on A versus B before starting either.**
+
+**Meanwhile, what is unblocked and not gated on that ruling:**
+
+- `record_eta_spine`, the second lemma O3 rests on, needs the spine machinery
+  (`PCUICSpine.v`, not on this branch).
+- The two `PCUICReduction.v` defects from section 14 (`red_iota_rel`'s first
+  premise is a reduction where it should be a typing; `red_iota_irrel` carries
+  its branch premise at `Cumul` where `Conv` is needed). Both are one-line
+  fixes, but each changes the relation, so they are left for your review.
+- `cumul_Prim` and `type_Prim`, if the primitive rules are wanted back
+  (section 16 says what that costs).
+- The remaining 15 half-obligations of `PCUICCumulTyping.v`, which need
+  validity, inversion onto a spine, or the substitution congruence for typed
+  conversion.
