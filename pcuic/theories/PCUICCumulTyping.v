@@ -450,18 +450,19 @@ Proof.
            [(Σ.1, univs) ;;; Γ |- t : T -> cmp_universe_instance (eq_universe Σ) ui ui' ->
             Σ ;;; Γ@[ui] ⊢ t@[ui] ≤s[Conv] t@[ui'] : T@[ui]],
          proved by induction over the typing derivation, one congruence rule
-         of [cumulSpec0] per typing rule.  Fourteen of the fifteen typing
-         rules have their congruence: [type_Rel] and any [subst_instance]-fixed
-         subject by [cumul_Refl], [type_Sort] by [cumul_Sort], [type_Prod] /
+         of [cumulSpec0] per typing rule.  All fourteen typing rules have
+         their congruence: [type_Rel] and any [subst_instance]-fixed subject
+         by [cumul_Refl], [type_Sort] by [cumul_Sort], [type_Prod] /
          [type_Lambda] / [type_LetIn] / [type_App] / [type_Case] / [type_Proj]
          / [type_Fix] / [type_CoFix] by their congruences, [type_Const] by
          [cumul_Const] itself, [type_Ind] and [type_Construct] by [cumul_Ind]
-         and [cumul_Construct] at [napp = 0].  The fifteenth, [type_Prim], has
-         none: [cumulSpec0] has no [cumul_Prim] rule, and [subst_instance] does
-         move a primitive array's universe, so [tPrim p@[ui]] and
-         [tPrim p@[ui']] are distinct terms that no rule relates.  Adding that
-         rule is a spec change, and the induction is then a development of its
-         own; neither is this file's to make. *)
+         and [cumul_Construct] at [napp = 0].
+
+         [type_Prim] used to be the one exception, since [cumulSpec0] has no
+         [cumul_Prim] rule while [subst_instance] does move a primitive
+         array's universe.  It has been commented out (PCUICTyping.v), so the
+         obstruction is gone and this is now an ordinary, if long,
+         induction. *)
       destruct (declared_constant_type_typing (wfΣ := wfΣ) wfl hdecl hcons)
         as [s hs].
       eapply (type_Cumul Σ Γ _ (decl.(cst_type)@[ui']) _ s).

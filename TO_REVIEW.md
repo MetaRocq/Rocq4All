@@ -601,6 +601,64 @@ green.
 
 ---
 
+### 16. `HEAD`, `type_Prim` commented out
+
+`type_Prim` is commented out in `PCUICTyping.v`, with the restoration notes
+kept in place of the rule. `typing` now has fourteen rules.
+
+The reason is not that primitives are hard to type. It is that `cumulSpec0`
+has no congruence for them: `cumul_Prim` was already commented out when this
+branch was made, so `type_Prim` was the one typing rule with no matching rule
+of the conversion relation. That gap blocks the universe instance congruence,
+
+```
+(Σ.1,univs) ;;; Γ |- t : T ->
+cmp_universe_instance (eq_universe Σ) ui ui' ->
+Σ ;;; Γ@[ui] |- t@[ui] ≤s[Conv] t@[ui'] : T@[ui]
+```
+
+which is proved by induction on the typing derivation with one conversion
+congruence per typing rule, and which `cumul_Const`'s right half needs.
+`subst_instance` does move a primitive array's universe, so `tPrim p@[ui]` and
+`tPrim p@[ui']` are distinct terms that no rule of `cumulSpec0` relates.
+
+**Restoring it needs more than uncommenting.** The text left in
+`PCUICCumulativitySpec.v` for `cumul_Prim` is written for the old untyped
+relation: its conclusion carries no type index, and its comparison premise is
+`onPrims` at an untyped `eq_term : term -> term -> Type`. A typed conversion
+needs each component compared at its own type, so `onPrims` needs a typed
+counterpart giving, for `primArray`, `array_type` at
+`tSort (sType a.(array_universe))` and `array_default` and `array_value` at
+`array_type`, and the rule should conclude at `prim_type p prim_ty` as
+`type_Prim` did.
+
+**Files resynced,** nine of the thirteen predicted, since four of the
+predicted occurrences were comments rather than code: `PCUICTyping.v` (the
+rule, its `typing_size` case, its clause in both hand-written induction
+principles, and its case in the proof of `typing_ind_env_app_size`),
+`PCUICCumulSize.v` (the `typing_size'` case, the `T14` hypothesis of
+`typing_cumulSpec0_ind`, and the two tactic lists), `Typing/PCUICClosedTyp.v`,
+`PCUICWfUniverses.v`, `Typing/PCUICWeakeningEnvTyp.v`,
+`Typing/PCUICRenameTyp.v`, `Typing/PCUICInstTyp.v`,
+`Typing/PCUICContextConversionTyp.v`, `Typing/PCUICUnivSubstitutionTyp.v` and
+`PCUICValidity.v`.
+
+**One incidental fix.** The proof of `typing_ind_env_app_size` used a hypothesis
+named `X14` that Rocq had named automatically, from the count of hypotheses
+introduced above it; a stale comment `(* rename X13 into X14. *)` recorded that
+this had already moved once. The `assert` now names it explicitly, so the proof
+no longer depends on that count.
+
+**One free simplification.** `head_global` in `PCUICValidity.v` loses `tPrim`
+and goes from six heads to five, so the residual obligation `validity_global`
+is correspondingly smaller. This is part of the queued validity refactor,
+obtained here at no cost.
+
+The whole build, PCUIC and SafeChecker, is green. `PCUICPrincipality.v` also
+mentions `type_Prim` but is not in `_RocqProject` and was left alone.
+
+---
+
 ## Current state of affairs, 2026-09-07
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29

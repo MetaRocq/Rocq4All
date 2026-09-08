@@ -184,11 +184,11 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
     5. [array_red_val], [array_red_def], [array_red_type].  [cumulSpec0] has
        NO rule for [tPrim]: [cumul_Prim] is commented out
-       (PCUICCumulativitySpec.v, just before the reduction rules), while
-       [typing] does have [type_Prim].  So reduction inside a primitive array
-       has no declarative counterpart at all, and these three cases are not
-       merely hard, they are underivable as the two relations stand.  This is
-       a gap in [cumulSpec0], not in the proof.
+       (PCUICCumulativitySpec.v, just before the reduction rules).  Since
+       [type_Prim] has been commented out with it, there is no well typed
+       [tPrim] to reduce inside, so these three cases are vacuous rather than
+       underivable; they become live again, and need a [cumul_Prim], only if
+       the primitive rules are restored.
 
     Two further rules of [red1] look like defects rather than difficulties,
     and both are one line fixes in PCUICReduction.v, which is why they are
