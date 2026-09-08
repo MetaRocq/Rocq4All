@@ -313,7 +313,7 @@ Proof.
       1: now apply spec_sym_pb, red_typed_spec, rA. }
 
   (* --- cnw_red -------------------------------------------------------- *)
-  18:{ intros Γ' pb' t' u' A' B s c IH hA rA hB.
+  19:{ intros Γ' pb' t' u' A' B s c IH hA rA hB.
        eapply cumul_Cumul with (A := A') (s := s).
        1: now apply spec_conv_pb.
        1: (eapply red_typed_target; eassumption).
@@ -334,6 +334,13 @@ Proof.
   (* --- cd_ne_type: the same, at a sort ------------------------------- *)
   1:{ intros Γ' pb' t' u' s M ht hu hnt hnu c IH.
       destruct (hO14 Σ Γ' t' u' M (tSort s) wfΣ c ht) as (sA & hsA & hcum).
+      eapply cumul_Cumul with (A := M) (s := sA);
+        [now apply spec_conv_pb|exact hsA|exact hcum]. }
+
+  (* --- cd_ne_ind: [ℕ-ins] generalised; same shape as [cd_ne] ---------- *)
+  1:{ intros Γ' pb' t' u' i univ args M ht hu c IH.
+      destruct (hO14 Σ Γ' t' u' M (mkApps (tInd i univ) args) wfΣ c ht)
+        as (sA & hsA & hcum).
       eapply cumul_Cumul with (A := M) (s := sA);
         [now apply spec_conv_pb|exact hsA|exact hcum]. }
 

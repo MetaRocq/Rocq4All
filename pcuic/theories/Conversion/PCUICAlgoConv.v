@@ -436,6 +436,23 @@ with conv_whnf {cf : checker_flags}
     Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
 
+(** logrel-mltt's [ℕ-ins], which compares two NEUTRALS at an inductive type.
+    It is stated there once, at [ℕ], because that development has exactly one
+    inductive type; here it is a rule about an arbitrary applied inductive.
+    [cd_ne] cannot cover it, since an applied inductive is a value and not
+    neutral, and [cd_Construct] covers only canonical terms, so without this
+    rule two neutrals of inductive type could not be compared at all.
+
+    Unlike [cd_ne_type] this does NOT carry neutrality of the two subjects.
+    Nothing needs it, and requiring it would exclude two cofixpoint
+    applications, which are weak head normal at an inductive type and are
+    compared by [cn_CoFix] but are not [whne]. *)
+| cd_ne_ind : forall t u i univ args M,
+    typing Σ Γ t (mkApps (tInd i univ) args) ->
+    typing Σ Γ u (mkApps (tInd i univ) args) ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd i univ) args
+
 (* --- proof irrelevance.  Verbatim [cumul_PI].  A checker resolves the
        overlap with every other rule by testing irrelevance of the whnf of the
        type first, before looking at the terms at all. --------------------- *)

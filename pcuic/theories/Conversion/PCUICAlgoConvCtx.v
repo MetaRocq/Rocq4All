@@ -262,6 +262,10 @@ Proof using wfΣ.
       [exact (ty_cc h ht)|exact (ty_cc h hu)
       |exact (whne_cc h hnt)|exact (whne_cc h hnu)|exact (IH _ h)].
 
+  (* --- cd_ne_ind ------------------------------------------------------ *)
+  - intros Γ pb t u i univ args M ht hu c IH Δ h.
+    eapply cd_ne_ind; [exact (ty_cc h ht)|exact (ty_cc h hu)|exact (IH _ h)].
+
   (* --- cd_PI ---------------------------------------------------------- *)
   - intros Γ pb t u A ht hu hi Δ h.
     eapply cd_PI; [exact (ty_cc h ht)|exact (ty_cc h hu)|exact (is_irrel_cc h hi)].
