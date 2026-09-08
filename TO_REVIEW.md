@@ -409,7 +409,7 @@ steps, so that blocking conversions between sorts suffices. That is false, and
 puts a beta-redex in the type position, well typed at the same sort, so the
 intermediate types of the chain need not be sorts at all.
 
-### 12. this commit, the let restriction lifted, and an argument-order defect
+### 12. `51d9ce26`, the let restriction lifted, and an argument-order defect
 
 **The let-free premise on `cumul_iota_irrel` is gone.**
 `make_projections` now recurses over a **context** rather than a list of types,
