@@ -251,6 +251,13 @@ Proof.
   rewrite mkApps_app. cbn. discriminate.
 Qed.
 
+Lemma mkApps_tProd_inv f args na A B :
+  mkApps f args = tProd na A B -> (args = []) * (f = tProd na A B).
+Proof.
+  induction args using rev_ind; [now split|].
+  rewrite mkApps_app. cbn. discriminate.
+Qed.
+
 Derive Signature for red_typed.
 Derive Signature for conv_check.
 Derive Signature for conv_whnf.
@@ -298,6 +305,206 @@ Section Inversions.
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_Construct *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+  Qed.
+
+  (* ---------------------------------------------------------------------- *)
+  (** ** Injectivity of Pi                                                    *)
+  (*                                                                          *)
+  (*  The obstruction that (O4) has left at [cd_eta_fun].  In the DECLARATIVE  *)
+  (*  relation this is the theorem [logrel-mltt] gets from the logical         *)
+  (*  relation.  In the ALGORITHMIC relation it is inversion, because that     *)
+  (*  relation is syntax directed: at a whnf a product can only be compared    *)
+  (*  by [cd_Prod], by [cd_Refl], or under proof irrelevance.  That is the     *)
+  (*  point of having an algorithmic relation at all.                          *)
+  (* ---------------------------------------------------------------------- *)
+
+  (** A product is weak head normal and does not step. *)
+  Lemma red_typed_tProd {Γ T na A B t} :
+    red_typed typing Σ Γ T (tProd na A B) t -> t = tProd na A B.
+  Proof using Type.
+    intro h; depelim h; [reflexivity|].
+    exfalso. eapply whred1_tProd; eassumption.
+  Qed.
+
+  (** No neutral comparison has a product on the left. *)
+  Lemma conv_ne_tProd {Γ pb na A B u T} :
+    Σ ;;; Γ ⊢ tProd na A B ~N[pb] u ▹ T -> False.
+  Proof using Type. intro h; depelim h. Qed.
+
+  Lemma conv_ne_whnf_tProd {Γ pb na A B u T} :
+    Σ ;;; Γ ⊢ tProd na A B ~W[pb] u ▹ T -> False.
+  Proof using Type. intro h; depelim h. eapply conv_ne_tProd; eassumption. Qed.
+
+  (** At the whnf layer: a product compared to a whnf at a sort type is
+      compared to a product, and the two domains and the two codomains are
+      compared. *)
+  Lemma conv_whnf_tProd_inv {Γ pb na A B u S} :
+    Σ ;;; Γ ⊢ tProd na A B ≤D[pb] u : tSort S ->
+    (u = tProd na A B)
+    + (∑ na' A' B' s1 s2,
+         (u = tProd na' A' B')
+         × eq_binder_annot na na'
+         × (Σ ;;; Γ ⊢ A ≤A[Conv] A' : tSort s1)
+         × (Σ ;;; Γ ,, vass na A ⊢ B ≤A[pb] B' : tSort s2)
+         × (S = Sort.sort_of_product s1 s2))
+    + is_irrelevant typing Σ Γ (tSort S).
+  Proof using Type.
+    intro h; depelim h.
+    - (* cd_Refl *) left; now left.
+    - (* cd_ne *) exfalso. eapply conv_ne_whnf_tProd; eassumption.
+    - (* cd_PI *) now right.
+    (* [cd_eta_fun] and [cd_Sort] are discharged by [depelim] itself: the
+       first has a product type where the goal has a sort, the second a sort
+       subject where the goal has a product. *)
+    - (* cd_eta_record: its type is an applied inductive *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Prod *) left; right. now do 5 eexists.
+    - (* cd_Ind: its subject is an applied inductive, not a product *)
+      exfalso. symmetry in H. now apply mkApps_tProd_inv in H as [_ [=]].
+    - (* cd_Construct: likewise *)
+      exfalso. symmetry in H. now apply mkApps_tProd_inv in H as [_ [=]].
+  Qed.
+
+  (** The same at the checking layer, which is the form (O4) needs: a term
+      compared with a product REDUCES to a product.  The type index does not
+      move, since sorts do not step, and neither does the product on the left. *)
+  Lemma conv_check_tProd_inv {Γ pb na A B u S} :
+    Σ ;;; Γ ⊢ tProd na A B ≤A[pb] u : tSort S ->
+    ∑ u', (red_typed typing Σ Γ (tSort S) u u') × whnf Σ Γ u'
+          × ((u' = tProd na A B)
+             + (∑ na' A' B' s1 s2,
+                  (u' = tProd na' A' B')
+                  × eq_binder_annot na na'
+                  × (Σ ;;; Γ ⊢ A ≤A[Conv] A' : tSort s1)
+                  × (Σ ;;; Γ ,, vass na A ⊢ B ≤A[pb] B' : tSort s2)
+                  × (S = Sort.sort_of_product s1 s2))
+             + is_irrelevant typing Σ Γ (tSort S)).
+  Proof using Type.
+    intro h. depelim h.
+    apply red_typed_tSort in r as ->.
+    apply red_typed_tProd in r0 as ->.
+    exists u'. repeat split; [exact r1|exact w1|].
+    exact (conv_whnf_tProd_inv c).
+  Qed.
+
+  (* ---------------------------------------------------------------------- *)
+  (** ** Injectivity of applied inductive types                               *)
+  (*                                                                          *)
+  (*  The same argument at [cd_Ind], which (O4) needs at [cd_eta_record],      *)
+  (*  [cd_Ind] and [cd_Construct] exactly as it needs injectivity of Pi at     *)
+  (*  [cd_eta_fun].                                                            *)
+  (* ---------------------------------------------------------------------- *)
+
+  (** An inductive spine is never neutral: walking down [cn_App] reaches the
+      bare [tInd], which matches no rule of [conv_ne]. *)
+  Lemma conv_ne_mkApps_tInd {Γ pb i univ args u T} :
+    Σ ;;; Γ ⊢ mkApps (tInd i univ) args ~N[pb] u ▹ T -> False.
+  Proof using Type.
+    revert pb u T. induction args using rev_ind; intros pb u T h.
+    - cbn in h. depelim h.
+    - rewrite mkApps_app in h. cbn in h. depelim h.
+      match goal with
+      | c : @conv_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim c
+      end.
+      now eapply IHargs.
+  Qed.
+
+  Lemma conv_ne_whnf_mkApps_tInd {Γ pb i univ args u T} :
+    Σ ;;; Γ ⊢ mkApps (tInd i univ) args ~W[pb] u ▹ T -> False.
+  Proof using Type.
+    intro h; depelim h. eapply conv_ne_mkApps_tInd; eassumption.
+  Qed.
+
+  Lemma conv_whnf_mkApps_tInd_inv {Γ pb i univ args u S} :
+    Σ ;;; Γ ⊢ mkApps (tInd i univ) args ≤D[pb] u : tSort S ->
+    (u = mkApps (tInd i univ) args)
+    + (∑ univ' args' typs mdecl idecl,
+         (u = mkApps (tInd i univ') args')
+         × declared_inductive Σ i mdecl idecl
+         × cumul_Ind_univ Σ pb i #|args| univ univ'
+         × All3 (fun t u A => Σ ;;; Γ ⊢ t ≤A[Conv] u : A) args args' typs)
+    + is_irrelevant typing Σ Γ (tSort S).
+  Proof using Type.
+    intro h; depelim h.
+    - (* cd_Refl *) left; now left.
+    - (* cd_ne *) exfalso. eapply conv_ne_whnf_mkApps_tInd; eassumption.
+    - (* cd_PI *) now right.
+    - (* cd_eta_record: its type is an applied inductive, not a sort *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Sort: its subject is a bare sort *)
+      exfalso. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Prod: its subject is a product *)
+      exfalso. now apply mkApps_tProd_inv in H as [_ [=]].
+    - (* cd_Ind *)
+      destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
+      noconf hhd. subst. left; right. now do 5 eexists.
+    - (* cd_Construct: a constructor spine, not an inductive one *)
+      exfalso. destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
+      discriminate hhd.
+  Qed.
+
+  (* ---------------------------------------------------------------------- *)
+  (** ** What [cd_ne] of (O4) needs                                           *)
+  (*                                                                          *)
+  (*  A CORRECTION.  The earlier note in this file said [cd_ne] needed         *)
+  (*  "confluence of [red1] and uniqueness of weak head normal forms".  That   *)
+  (*  is wrong.  Uniqueness (Conversion/PCUICNormal.v) does not help here:     *)
+  (*  [cd_ne] carries the INFERRED type of a neutral, and (O4) asks for the    *)
+  (*  comparison at a merely CONVERTIBLE type.  Two convertible weak head      *)
+  (*  normal forms are not equal, so no uniqueness result identifies them.     *)
+  (*                                                                          *)
+  (*  The lemma below says what is actually needed, and it is exactly one      *)
+  (*  thing.  Inverting the type conversion when the source type is neutral    *)
+  (*  leaves three cases: the target is the same type, the two types are       *)
+  (*  themselves related as neutrals, or the sort is irrelevant.  Only the     *)
+  (*  middle one is open, and closing it is transporting a neutral comparison  *)
+  (*  along a neutral comparison of its inferred types.                        *)
+  (* ---------------------------------------------------------------------- *)
+
+  Lemma conv_whnf_neutral_type_inv {Γ pb A C S} :
+    whne Σ Γ A ->
+    Σ ;;; Γ ⊢ A ≤D[pb] C : tSort S ->
+    (C = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort S)
+    + is_irrelevant typing Σ Γ (tSort S).
+  Proof using Type.
+    intros hn h.
+    (* the value cases are excluded because a neutral has no canonical head *)
+    pose proof (hv := whne_not_whnf_former hn).
+    depelim h.
+    - (* cd_Refl *) left; now left.
+    - (* cd_ne *) left; now right.
+    - (* cd_PI *) now right.
+    - (* cd_eta_record: its type is an applied inductive, not a sort *)
+      exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_Sort *) exfalso. cbn in hv. discriminate hv.
+    - (* cd_Prod *) exfalso. cbn in hv. discriminate hv.
+    - (* cd_Ind *)
+      exfalso. rewrite (value_head_mkApps (f := tInd _ _) eq_refl) in hv.
+      discriminate hv.
+    - (* cd_Construct *)
+      exfalso. rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in hv.
+      discriminate hv.
+  Qed.
+
+  (** The same at the checking layer, which is the form (O4) meets. *)
+  Lemma conv_check_neutral_type_inv {Γ pb A C S} :
+    wf Σ ->
+    whne Σ Γ A ->
+    Σ ;;; Γ ⊢ A ≤A[pb] C : tSort S ->
+    ∑ C', (red_typed typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
+          × ((C' = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C' ▹ tSort S)
+             + is_irrelevant typing Σ Γ (tSort S)).
+  Proof using Type.
+    intros wfΣ hn h. depelim h.
+    apply red_typed_tSort in r as ->.
+    assert (e : t' = A).
+    { depelim r0; [reflexivity|].
+      exfalso.
+      match goal with hw : Σ ;;; _ |- _ ⇝w _ |- _ =>
+        exact (whne_whred1 (wfΣ := wfΣ) hn hw) end. }
+    subst t'.
+    exists u'. repeat split; [exact r1|exact w1|].
+    exact (conv_whnf_neutral_type_inv hn c).
   Qed.
 
   (** The same at the checking layer: neither the type nor the two sorts
@@ -373,23 +580,34 @@ End Inversions.
 (*  [conv_whnf_tSort_conv] below is the sort case of (O4), now discharged.     *)
 (*  It is the evidence that the repair does what it was made for.             *)
 (*                                                                            *)
-(*  What (O4) still needs, rule by rule, and these are genuine:                *)
-(*    - [cd_ne]: the inferred type of a neutral is exposed by [cnw_red]; to    *)
-(*      re-expose it at a convertible type one needs confluence of [red1] and  *)
-(*      uniqueness of weak head normal forms;                                  *)
+(*  What (O4) still needs, rule by rule.  Two of the four items below are      *)
+(*  now DISCHARGED, and one earlier claim is withdrawn:                        *)
+(*                                                                            *)
 (*    - [cd_eta_fun]: a whnf convertible to [tProd na A B] must itself be a    *)
-(*      product with convertible domain and codomain, i.e. INJECTIVITY OF Pi;  *)
-(*    - [cd_eta_record], [cd_Ind]: the same for applied inductive types;       *)
+(*      product with convertible domain and codomain, i.e. INJECTIVITY OF Pi.  *)
+(*      DONE, [conv_whnf_tProd_inv] and [conv_check_tProd_inv] below.  In the  *)
+(*      declarative relation this is what logrel-mltt gets from the logical    *)
+(*      relation (Definition/Typed/Consequences/Injectivity.agda); in the      *)
+(*      ALGORITHMIC relation it is inversion, because that relation is syntax  *)
+(*      directed.  That is the point of having one.                            *)
+(*    - [cd_eta_record], [cd_Ind], [cd_Construct]: the same for applied        *)
+(*      inductive types.  DONE, [conv_whnf_mkApps_tInd_inv] below.             *)
+(*    - [cd_ne]: the inferred type of a neutral has to move to a convertible   *)
+(*      one.  The earlier note here said this needed "confluence of [red1] and *)
+(*      uniqueness of weak head normal forms".  THAT IS WITHDRAWN: uniqueness  *)
+(*      is now available (Conversion/PCUICNormal.v) and does not help, since   *)
+(*      two convertible weak head normal forms need not be equal.  What it     *)
+(*      needs is exactly (O14), [NeutralTypeTransportStatement]; see           *)
+(*      [conv_whnf_neutral_type_inv] below, which is the proof that (O14) is   *)
+(*      the only remaining case.                                               *)
 (*    - [cd_PI], [cd_Ind], [cd_Construct], [cd_eta_*]: their typing premises   *)
 (*      have to be re-typed at the new type index by [type_Cumul], whose       *)
 (*      conversion premise is DECLARATIVE, so (O3) is needed to turn the       *)
 (*      algorithmic hypothesis [A ≤A[Cumul] B] into a [cumulSpec0] one.        *)
-(*  Injectivity of Pi is exactly what logrel-mltt gets from the logical        *)
-(*  relation (Definition/Typed/Consequences/Injectivity.agda), and its         *)
-(*  Definition/Conversion/Conversion.agda, which is this statement, is proved  *)
-(*  after the fundamental theorem for that reason.  So the prediction that     *)
-(*  (O4) is the one blocked on the logical relation stands; what is withdrawn  *)
-(*  is the stronger claim that it is false as stated.                          *)
+(*                                                                            *)
+(*  Beyond those, (O4) is one mutual induction, and [cd_eta_fun] additionally  *)
+(*  needs (O12) to move its body premise from [Γ ,, vass na A] to              *)
+(*  [Γ ,, vass na' A'].                                                        *)
 (* ========================================================================== *)
 
 Section TypeConversionSortCase.
