@@ -294,3 +294,150 @@ Proof.
     refine (isdecl, (cu, _)).
     eapply typing_spine_cumul_end; [ exact ch | eassumption | eassumption ].
 Qed.
+
+(* ========================================================================== *)
+(** * 4. The spine of a declared head                                         *)
+(* ========================================================================== *)
+
+Section HeadSpine.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** Inversion of a typing whose SUBJECT is an inductive spine, onto the
+    inductive's own arity.  This is the "inversion of the left-hand typing
+    onto the inductive spine" that the comment on (G6) in
+    [PCUICCumulTyping.v] names.  Note that the declaration is an input: the
+    inversion produces one of its own and the two are identified by
+    [declared_inductive_inj], which is why [wf Σ] is needed here and nowhere
+    else in sections 1 to 3. *)
+Lemma ind_head_spine {Γ i u mdecl idecl args A} :
+  declared_inductive Σ i mdecl idecl ->
+  Σ ;;; Γ |- mkApps (tInd i u) args : A ->
+  typing_spine Σ Γ (idecl.(ind_type)@[u]) args A.
+Proof using wfΣ.
+  intros isdecl h.
+  destruct (typing_spine_inv h) as [S [hind sp]].
+  destruct (inversion_Ind hind i u eq_refl) as (mdecl' & idecl' & isdecl' & _ & ch).
+  unshelve eapply declared_inductive_to_gen in isdecl, isdecl'; tea.
+  destruct (declared_inductive_inj isdecl isdecl') as [-> ->].
+  exact (typing_spine_chain_front ch eq_refl args A sp).
+Qed.
+
+(** The same for a constructor spine, onto [type_of_constructor]. *)
+Lemma construct_head_spine {Γ i k u mdecl idecl cdecl args A} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  Σ ;;; Γ |- mkApps (tConstruct i k u) args : A ->
+  typing_spine Σ Γ (type_of_constructor mdecl cdecl (i, k) u) args A.
+Proof using wfΣ.
+  intros isdecl h.
+  destruct (typing_spine_inv h) as [S [hctor sp]].
+  destruct (inversion_Construct hctor i k u eq_refl)
+    as (mdecl' & idecl' & cdecl' & isdecl' & _ & ch).
+  unshelve eapply declared_constructor_to_gen in isdecl, isdecl'; tea.
+  destruct (declared_constructor_inj isdecl isdecl') as [-> [-> ->]].
+  exact (typing_spine_chain_front ch eq_refl args A sp).
+Qed.
+
+End HeadSpine.
+
+(* ========================================================================== *)
+(** * 5. [gaps_Ind_right] and [gaps_Construct_right]                          *)
+(* ========================================================================== *)
+
+Section SpineCongruence.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** ** What is missing, stated exactly.
+
+    The head of the right-hand side is typed by [type_Ind] at
+    [idecl.(ind_type)@[u']] and by [type_Construct] at
+    [type_of_constructor mdecl cdecl (i,k) u'], and by section 4 the left-hand
+    side gives a spine of the same type at [u].  All that is left is to move
+    the spine, and that is exactly the two hypotheses below.
+
+    They are strictly smaller than the fields they discharge: no typing
+    derivation of an application occurs in them any more, only the two
+    telescopes and the rule's own universe and argument premises.  What they
+    ask for is the two ingredients the record's comments on (G6) and (G7)
+    name, and nothing else:
+
+    - cumulativity of the head's type along [cumul_Ind_univ] /
+      [cumul_Construct_univ], which is what lets the spine change its
+      universe instance; note that for a fully applied constructor
+      [global_variance_gen] answers [AllIrrelevant], so there the whole
+      content is that the codomain does not move, and for a sufficiently
+      applied inductive it answers [Variance var], where it is the usual
+      cumulativity of a cumulative inductive;
+
+    - that [args'] are well typed at the telescope's types.  The record's
+      comment is right that the [All3] premise alone does not give this,
+      since [typs] is tied to nothing; the conversions have to be read
+      together with the spine, which is why the spine is a premise of the
+      hypothesis rather than the [All3] being used on its own.
+
+    The codomain [T] is the same on both sides.  That is what makes the
+    hypothesis usable at all: the fields conclude at the type index [A] of
+    the rule, which is read off the LEFT-hand typing, so the transported
+    spine has to land where the original one landed. *)
+
+Context (ind_spine_instance :
+  forall Γ pb i mdecl idecl u u' args args' typs T,
+    declared_inductive Σ i mdecl idecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cumul_Ind_univ Σ pb i #|args| u u' ->
+    All3 (fun x y z => cumulSpec0 typing Σ Γ Conv x y z) args args' typs ->
+    typing_spine Σ Γ (idecl.(ind_type)@[u]) args T ->
+    typing_spine Σ Γ (idecl.(ind_type)@[u']) args' T).
+
+Context (construct_spine_instance :
+  forall Γ pb i k mdecl idecl cdecl u u' args args' typs T,
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cumul_Construct_univ Σ pb i k #|args| u u' ->
+    All3 (fun x y z => cumulSpec0 typing Σ Γ Conv x y z) args args' typs ->
+    typing_spine Σ Γ (type_of_constructor mdecl cdecl (i, k) u) args T ->
+    typing_spine Σ Γ (type_of_constructor mdecl cdecl (i, k) u') args' T).
+
+(** ** (G6), verbatim. *)
+Lemma cumul_Ind_right :
+  forall Γ pb i u u' A args args' typs mdecl idecl,
+    All_local_env (lift_typing1 (typing Σ)) Γ ->
+    declared_inductive Σ i mdecl idecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cumul_Ind_univ Σ pb i #|args| u u' ->
+    All3 (fun x y z => cumulSpec0 typing Σ Γ Conv x y z) args args' typs ->
+    Σ ;;; Γ |- mkApps (tInd i u) args : A ->
+    Σ ;;; Γ |- mkApps (tInd i u') args' : A.
+Proof using wfΣ ind_spine_instance.
+  intros Γ pb i u u' A args args' typs mdecl idecl wfΓ isdecl cu cu' hvar hargs ht.
+  eapply type_mkApps.
+  - exact (type_Ind Σ Γ i u' mdecl idecl wfΓ isdecl cu').
+  - refine (ind_spine_instance Γ pb i mdecl idecl u u' args args' typs A
+              isdecl cu cu' hvar hargs _).
+    exact (ind_head_spine isdecl ht).
+Qed.
+
+(** ** (G7), verbatim. *)
+Lemma cumul_Construct_right :
+  forall Γ pb i k u u' A args args' typs mdecl idecl cdecl,
+    All_local_env (lift_typing1 (typing Σ)) Γ ->
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u ->
+    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+    cumul_Construct_univ Σ pb i k #|args| u u' ->
+    All3 (fun x y z => cumulSpec0 typing Σ Γ Conv x y z) args args' typs ->
+    Σ ;;; Γ |- mkApps (tConstruct i k u) args : A ->
+    Σ ;;; Γ |- mkApps (tConstruct i k u') args' : A.
+Proof using wfΣ construct_spine_instance.
+  intros Γ pb i k u u' A args args' typs mdecl idecl cdecl
+         wfΓ isdecl cu cu' hvar hargs ht.
+  eapply type_mkApps.
+  - exact (type_Construct Σ Γ i k u' mdecl idecl cdecl wfΓ isdecl cu').
+  - refine (construct_spine_instance Γ pb i k mdecl idecl cdecl u u' args args'
+              typs A isdecl cu cu' hvar hargs _).
+    exact (construct_head_spine isdecl ht).
+Qed.
+
+End SpineCongruence.
