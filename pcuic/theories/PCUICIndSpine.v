@@ -319,6 +319,25 @@ Definition ind_app_arity_spine {cf} (Σ : global_env_ext) : Type :=
 (*  compose at unrelated type indices, exactly as [iat_cumul] needs.           *)
 (* ========================================================================== *)
 
+(** The one thing missing, in one application step: a type reached by the
+    spine so far is chain-connected to the product [type_App] used, and the
+    argument has to be applicable to that type directly, landing chain-
+    connected to where [type_App] lands.  For a [tProd] on the nose this is
+    [arity_spine_ass] and an empty chain; for a [tLetIn] it is
+    [arity_spine_def] (zeta) followed by the same; in general it is
+    injectivity of [tProd] for the typed conversion, which is what upstream
+    gets from confluence of the untyped reduction
+    ([PCUICSpine.typing_spine_strengthen] and [ws_cumul_pb_Prod_r_inv]) and
+    what section 3 of Conversion/PCUICTypeShape.v parks as
+    [ind_arity_upto_tProd_inv].  It mentions no inductive and no spine of
+    length more than one. *)
+Definition arity_spine_chain_app {cf} (Σ : global_env_ext) : Type :=
+  forall Γ T0 na A B s a,
+    Chain Σ Γ T0 (tProd na A B) ->
+    Σ ;;; Γ |- tProd na A B : tSort s ->
+    Σ ;;; Γ |- a : A ->
+    ∑ T1, arity_spine (Σ := Σ) Γ T0 [a] T1 × Chain Σ Γ T1 (B {0 := a}).
+
 Section ArityChain.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -334,28 +353,9 @@ Proof using Type.
   - econstructor; [eassumption|eassumption|]. now apply IHsp.
 Qed.
 
-(** The one thing missing, in one application step: a type reached by the
-    spine so far is chain-connected to the product [type_App] used, and the
-    argument has to be applicable to that type directly, landing chain-
-    connected to where [type_App] lands.  For a [tProd] on the nose this is
-    [arity_spine_ass] and an empty chain; for a [tLetIn] it is
-    [arity_spine_def] (zeta) followed by the same; in general it is
-    injectivity of [tProd] for the typed conversion, which is what upstream
-    gets from confluence of the untyped reduction
-    ([PCUICSpine.typing_spine_strengthen] and [ws_cumul_pb_Prod_r_inv]) and
-    what section 3 of Conversion/PCUICTypeShape.v parks as
-    [ind_arity_upto_tProd_inv].  It mentions no inductive and no spine of
-    length more than one. *)
-Definition arity_spine_chain_app : Type :=
-  forall Γ T0 na A B s a,
-    Chain Σ Γ T0 (tProd na A B) ->
-    Σ ;;; Γ |- tProd na A B : tSort s ->
-    Σ ;;; Γ |- a : A ->
-    ∑ T1, arity_spine (Σ := Σ) Γ T0 [a] T1 × Chain Σ Γ T1 (B {0 := a}).
-
 (** With it, the hypothesis of section 4a is a three-case induction. *)
 Theorem ind_app_arity_spine_from :
-  arity_spine_chain_app -> ind_app_arity_spine Σ.
+  arity_spine_chain_app Σ -> ind_app_arity_spine Σ.
 Proof using wfΣ.
   intros h Γ ind u args T mdecl idecl decli hiat.
   (* the invariant: the spine has been replayed over the declared arity, and
