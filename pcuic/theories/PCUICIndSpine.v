@@ -25,7 +25,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
      PCUICContextSubst PCUICSubslet PCUICSubstitution
-     PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICValidity.
+     PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICValidity PCUICInduction
+     PCUICValidityCase PCUICClosed.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -158,3 +159,77 @@ Proof using wfΣ.
 Qed.
 
 End IndSpine.
+
+(* ========================================================================== *)
+(** * 3. From a spine over a telescope to a substitution for its smashing     *)
+(*                                                                            *)
+(*  Upstream this is [PCUICSpine.ctx_inst_spine_subst] followed by             *)
+(*  [PCUICSpine.spine_subst_smash].  Neither the intermediate [spine_subst]    *)
+(*  nor the [context_subst] it carries is needed for the statement wanted      *)
+(*  here, so the two are collapsed into a single induction on the telescope,   *)
+(*  from the OUTERMOST binder in (the last entry of the context list).  The    *)
+(*  three steps are:                                                          *)
+(*                                                                            *)
+(*    a definition, [smash_context_app_def]: the binder disappears from the    *)
+(*    smashing, and the spine steps over it by [arity_spine_def] (zeta);       *)
+(*                                                                            *)
+(*    an assumption, [smash_context_app_ass]: the binder survives as the       *)
+(*    outermost entry of the smashing, and [arity_spine_ass] supplies exactly  *)
+(*    the typing of the argument that [subslet] wants there;                   *)
+(*                                                                            *)
+(*    the empty telescope, where the length premise forces the spine to be     *)
+(*    exhausted as well.                                                       *)
+(*                                                                            *)
+(*  [arity_spine] is the relation of PCUICValidityCase.v.                      *)
+(* ========================================================================== *)
+
+Section Smash.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** A telescope of definitions smashes to nothing. *)
+Lemma smash_context_no_assumptions Δ :
+  context_assumptions Δ = 0 -> smash_context [] Δ = [].
+Proof using Type.
+  intros h.
+  assert (hl : #|smash_context [] Δ| = 0) by (rewrite smash_context_length /= h //).
+  destruct (smash_context [] Δ); [reflexivity|discriminate hl].
+Qed.
+
+(** The main induction.  Nothing about inductives enters here: [Δ] is an
+    arbitrary telescope and [B] an arbitrary codomain. *)
+Lemma arity_spine_subslet {Γ} Δ {B args B'} :
+  #|args| = context_assumptions Δ ->
+  arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Δ B) args B' ->
+  subslet Σ Γ (List.rev args) (smash_context [] Δ).
+Proof using Type.
+  revert B args B'.
+  induction Δ using ctx_length_rev_ind; intros B args B' hlen sp.
+  - (* the telescope is exhausted, hence so is the spine *)
+    cbn in hlen. destruct args as [|a args]; [constructor|discriminate hlen].
+  - rename Γ0 into Δ. rename X into IH.
+    rewrite it_mkProd_or_LetIn_app in sp.
+    rewrite context_assumptions_app in hlen.
+    destruct d as [na [b|] ty]; cbn in sp, hlen |- *.
+    + (* a definition: [cumul_zeta] on the spine, gone from the smashing *)
+      rewrite smash_context_app_def.
+      rewrite Nat.add_0_r in hlen.
+      depelim sp.
+      * (* the spine stops here; then the whole telescope is definitions *)
+        rewrite (smash_context_no_assumptions (subst_context [b] 0 Δ)); [len; lia|].
+        constructor.
+      * refine (IH (subst_context [b] 0 Δ) _ _ _ _ _ _); [len; lia|len; lia|].
+        rewrite /subst1 subst_it_mkProd_or_LetIn in sp. exact sp.
+    + (* an assumption: it is the outermost entry of the smashing *)
+      rewrite smash_context_app_ass.
+      destruct args as [|a args]; [cbn in hlen; lia|].
+      cbn in hlen.
+      depelim sp.
+      cbn [List.rev].
+      apply (subslet_app Σ Γ (List.rev args) [a] (smash_context [] Δ) [vass na ty]).
+      * rewrite -(smash_context_subst []) subst_context_nil.
+        refine (IH (subst_context [a] 0 Δ) _ _ _ _ _ _); [len; lia|len; lia|].
+        rewrite /subst1 subst_it_mkProd_or_LetIn in sp. exact sp.
+      * now apply subslet_ass_tip.
+Qed.
+
+End Smash.
