@@ -656,7 +656,150 @@ Lemma complete_Trans (hD : ConvWhnfTransStatement) {Γ pb t u v A} :
 Proof using wfΣ hrel. exact (conv_check_trans hD). Qed.
 
 (* ========================================================================== *)
-(** * 5. What (O8) still costs                                                *)
+(** * 5. Two neutrals, at any type                                            *)
+(*                                                                            *)
+(*  Six of the remaining cases ([cumul_Const], [cumul_App], [cumul_Case],     *)
+(*  [cumul_Proj], [cumul_Fix], [cumul_CoFix]) build a NEUTRAL comparison and  *)
+(*  then have to inject it at the type the specification rule concludes at.   *)
+(*  The algorithm has three neutral injection rules, [cd_ne] at a neutral     *)
+(*  type, [cd_ne_type] at a sort and [cd_ne_ind] at an applied inductive, and *)
+(*  a weak head normal TYPE has exactly one more shape: a PRODUCT.  There is  *)
+(*  no neutral rule there, deliberately, because at a product type the only   *)
+(*  rule is [cd_eta_fun]; two neutrals of function type are compared by eta   *)
+(*  expanding both and comparing the applications.                            *)
+(*                                                                            *)
+(*  So the whole of what those six cases share is isolated here as ONE        *)
+(*  statement, and the three shapes that already have a rule are discharged.  *)
+(* ========================================================================== *)
+
+(** The product shape, which is eta.  Not proved: eta expanding a neutral at a
+    function type produces a comparison at the codomain whose subjects are one
+    application longer, and the recursion terminates on the remaining arity of
+    the type rather than on either derivation, so it needs a measure this file
+    does not have.  Every piece of the conclusion is tied to a premise (the
+    two subjects to their typings and their neutrality, the type to both
+    typings), so the shape of refutation that caught [hProjTy] and
+    [hProjTypes], a variable quantified but occurring only in the conclusion,
+    does not apply: the only such variable is the inferred type [M], and it
+    occurs in the [~W] premise. *)
+Definition NeutralAtProdStatement : Type :=
+  forall Γ pb t u na A0 B0 M,
+    whne Σ Γ t -> whne Σ Γ u ->
+    Σ ;;; Γ |- t : tProd na A0 B0 ->
+    Σ ;;; Γ |- u : tProd na A0 B0 ->
+    Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤D[pb] u : tProd na A0 B0.
+
+(** The four shapes of a weak head normal TYPE.  [whnf] has eight rules; the
+    four this rules out ([tLambda], a constructor spine, a cofixpoint spine
+    and a primitive) are not types, so the statement is inversion of typing at
+    a sort and nothing about conversion.  It is the same species as
+    [no_type_former_at_prod] and [no_junk_at_ind], which this development
+    already parks. *)
+Definition WhnfTypeShapeStatement : Type :=
+  forall Γ A s,
+    whnf Σ Γ A -> Σ ;;; Γ |- A : tSort s ->
+    ((∑ s0, A = tSort s0) + (∑ na A0 B0, A = tProd na A0 B0))
+    + ((∑ i univ args, A = mkApps (tInd i univ) args) + whne Σ Γ A).
+
+(** Two neutrals with a neutral comparison are comparable at ANY well formed
+    type.  Three of the four shapes are one of the algorithm's own rules; the
+    fourth is eta. *)
+Theorem neutral_at_any_type
+  (hProdNe : NeutralAtProdStatement) (hShape : WhnfTypeShapeStatement)
+  {Γ pb t u A M s} :
+  whnf Σ Γ A -> Σ ;;; Γ |- A : tSort s ->
+  whne Σ Γ t -> whne Σ Γ u ->
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+  Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
+  Σ ;;; Γ ⊢ t ≤D[pb] u : A.
+Proof using Type.
+  intros wA hA wt wu ht hu hne.
+  destruct (hShape _ _ _ wA hA) as [[(s0 & ->)|(na & A0 & B0 & ->)]
+                                   |[(i & univ & args & ->)|wneA]].
+  - eapply cd_ne_type; [exact ht|exact hu|exact wt|exact wu|exact hne].
+  - exact (hProdNe Γ pb t u na A0 B0 M wt wu ht hu hne).
+  - eapply cd_ne_ind; [exact ht|exact hu|exact wt|exact wu|exact hne].
+  - eapply cd_ne; [exact ht|exact hu|exact wneA|exact wt|exact wu|exact hne].
+Qed.
+
+(** The same at the CHECKING layer, which is what the six cases actually need:
+    the type is normalised first, the two neutrals are already weak head
+    normal forms, and [neutral_at_any_type] closes at the normal form. *)
+Theorem neutral_conv_check
+  (hProdNe : NeutralAtProdStatement) (hShape : WhnfTypeShapeStatement)
+  {Γ pb t u A M} :
+  whne Σ Γ t -> whne Σ Γ u ->
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+  Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A.
+Proof using wfΣ hSR hO2 hWhnfOf hValid.
+  intros wt wu ht hu hne.
+  destruct (hValid _ _ _ ht) as (s & hA).
+  destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
+  assert (htB : Σ ;;; Γ |- t : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact ht]).
+  assert (huB : Σ ;;; Γ |- u : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact hu]).
+  eapply cc_red.
+  - exact hA.
+  - exact rA.
+  - exact wB.
+  - apply red_typed_refl. exact htB.
+  - apply whnf_ne. exact wt.
+  - apply red_typed_refl. exact huB.
+  - apply whnf_ne. exact wu.
+  - exact (neutral_at_any_type hProdNe hShape wB
+             (red_typed_target _ _ _ _ _ _ rA) wt wu htB huB hne).
+Qed.
+
+(** Packaging: a neutral comparison, whose inferred type is a type, injected
+    at whatever type the two subjects have.  This is the interface the six
+    neutral cases of (O8) use. *)
+Theorem ne_to_check
+  (hProdNe : NeutralAtProdStatement) (hShape : WhnfTypeShapeStatement)
+  {Γ pb t u M A sM} :
+  Σ ;;; Γ ⊢ t ~N[Conv] u ▹ M ->
+  Σ ;;; Γ |- M : tSort sM ->
+  whne Σ Γ t -> whne Σ Γ u ->
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A.
+Proof using wfΣ hSR hO2 hWhnfOf hValid.
+  intros hne hM wt wu ht hu.
+  destruct (hWhnfOf _ _ _ hM) as (B & rM & wB).
+  eapply (neutral_conv_check hProdNe hShape wt wu ht hu).
+  eapply cnw_red; [exact hne|exact hM|exact rM|exact wB].
+Qed.
+
+(** [cumul_Const], goal 8, at an OPAQUE constant.  A transparent one is not a
+    neutral, [wh_delta] unfolds it, so that half of the rule is a reduction
+    case and not this one; see section 6. *)
+Lemma complete_Const_opaque
+  (hProdNe : NeutralAtProdStatement) (hShape : WhnfTypeShapeStatement)
+  {Γ pb c decl u u'} :
+  wf_local Σ Γ ->
+  declared_constant Σ c decl ->
+  decl.(cst_body) = None ->
+  consistent_instance_ext Σ decl.(cst_universes) u ->
+  consistent_instance_ext Σ decl.(cst_universes) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  Σ ;;; Γ ⊢ tConst c u ≤A[pb] tConst c u' : decl.(cst_type)@[u].
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
+  intros hwf hd hb hc hc' hcmp.
+  destruct (hSpecTyped _ _ _ _ _
+              (cumul_Const typing Σ Γ pb c decl u u' hwf hd hc hc' hcmp))
+    as [ht hu].
+  destruct (hValid _ _ _ ht) as (sM & hM).
+  eapply (ne_to_check hProdNe hShape
+            (cn_Const typing Σ Γ Conv c decl u u' hwf hd hc hc' hcmp) hM).
+  - eapply whne_tConst; [exact hd|exact hb].
+  - eapply whne_tConst; [exact hd|exact hb].
+  - exact ht.
+  - exact hu.
+Qed.
+
+(* ========================================================================== *)
+(** * 6. What (O8) still costs                                                *)
 (*                                                                            *)
 (*  The thirteen cases this file does not close, and the half of a            *)
 (*  fourteenth, grouped by what each needs.                                   *)
