@@ -1,4 +1,72 @@
 (* Distributed under the terms of the MIT license. *)
+
+(** * The case predicate spine.
+
+    [PCUICValidityCase.v] proves validity for [type_Case] modulo exactly one
+    named hypothesis, [case_predicate_spine_subst].  This file discharges it:
+    the lemma of section 8 has that type on the nose, so it plugs straight in
+    and nothing is left assumed.
+
+    The hypothesis is the passage from the [ctx_inst] premise of [type_Case],
+
+      [ctx_inst (typing Σ) Γ (p.(pparams) ++ indices)
+         (List.rev (subst_instance p.(puinst)
+                      (ind_params mdecl ,,, ind_indices idecl)))]
+
+    which instantiates the parameter-and-index context of the DECLARATION, to
+    a [spine_subst] for the CASE PREDICATE context
+
+      [predctx = case_predicate_context ci.(ci_ind) mdecl idecl p].
+
+    Upstream that is [ctx_inst_spine_subst], [spine_subst_smash],
+    [spine_subst_smash_app_inv] and [arity_spine_case_predicate], spread over
+    [PCUICSpine.v] and [PCUICInductives.v], neither of which is in
+    [pcuic/_RocqProject.in] on this branch.  The route taken here is shorter
+    than upstream's, because [PCUICValidityCase.v] already turns a
+    [spine_subst] on the UNSMASHED predicate context into the arity spine it
+    needs: no [smash_context] detour is required, and the only smashed context
+    that appears is the one [ind_predicate_context] itself mentions.
+
+    The four steps, and where they live:
+
+    1. [predctx] is [inst_case_context] of [ind_predicate_context] up to
+       binder names.  [Typing/PCUICRenameTyp.case_predicate_context_eq] gives
+       the equality with [inst_case_predicate_context p], and the [conv_pctx]
+       field of [case_side_conditions] gives the alpha step from there.
+       Section 5 says that [ctx_inst], [context_subst] and [to_extended_list]
+       ignore binder names, so the alpha difference costs nothing;
+       [subslet] is already covered by [PCUICSubslet.subslet_eq_context_alpha]
+       and the two [wf_local] fields of [spine_subst] are read off the
+       [wf_pctx] field directly, so no [wf_local] alpha transport (which would
+       need [typing_alpha], i.e. a theorem downstream of renaming) is used.
+
+    2. That context is the [as] binder on top of
+       [subst_context (List.rev pparams) 0 (expand_lets_ctx params indices)@[u]]
+       (section 7).
+
+    3. The [ctx_inst] splits into a parameter half and an index half
+       ([ctx_inst_app_split], section 4).  The parameter half is used only for
+       the substitution it produces, never for its typing content, so the
+       [wf_local] of the parameter context is never needed.  Pushing that
+       substitution through [expand_lets_ctx] is
+       [PCUICSigmaCalculus.subst_context_map_subst_expand_lets] composed with
+       [PCUICContextSubst.context_subst_subst_extended_subst].  The index half
+       then yields the [spine_subst] for the index context, by the port of
+       [PCUICSpine.ctx_inst_spine_subst] in section 4.
+
+    4. The [as] binder is an assumption whose type, once the parameter and
+       index substitutions are applied, is exactly the type of the scrutinee
+       (section 6): its [to_extended_list] spine over
+       [smash_context [] params ,,, expand_lets_ctx params indices] becomes
+       [pparams ++ indices].  So the scrutinee extends the index spine to a
+       spine for the whole predicate context.
+
+    Sections 1 to 4 are generic and would belong in [PCUICSpine.v] and
+    [PCUICContexts.v]; they are repeated here because those files are not in
+    the build.  Nothing in this file is admitted, it declares no axiom, and it
+    assumes no [Context] hypothesis: the only axioms it inherits are the
+    branch's usual [guard_checking] ones. *)
+
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
@@ -288,6 +356,30 @@ Proof using Type.
       now rewrite Hsub Nat.add_0_r.
 Qed.
 
+(** The form the parameters/indices split of [type_Case] needs: the two halves
+    of the telescope are instantiated by the two halves of the argument list,
+    and only the substitution the first half produces is kept (the derivation
+    itself is not needed downstream, and keeping it would make the second half
+    depend on it). *)
+Lemma ctx_inst_app_split {Γ} {Δ Δ' : context} {args args'} :
+  context_assumptions Δ = #|args| ->
+  ctx_inst (typing Σ) Γ (args ++ args') (Δ ++ Δ') ->
+  ∑ s, (make_context_subst Δ args [] = Some s) ×
+       ctx_inst (typing Σ) Γ args' (subst_telescope s 0 Δ').
+Proof using Type.
+  intros ha c.
+  assert (e1 : firstn (context_assumptions Δ) (args ++ args') = args).
+  { rewrite ha firstn_app firstn_all Nat.sub_diag /=. now rewrite app_nil_r. }
+  assert (e2 : skipn (context_assumptions Δ) (args ++ args') = args').
+  { now rewrite ha skipn_app skipn_all Nat.sub_diag /=. }
+  destruct (ctx_inst_app_inv c) as [dom codom].
+  pose proof (ctx_inst_sub_spec dom) as hdom.
+  exists (ctx_inst_sub dom).
+  set (s := ctx_inst_sub dom) in *. clearbody s.
+  rewrite e1 in hdom. rewrite e2 in codom.
+  now split.
+Qed.
+
 Set Default Goal Selector "1".
 
 Lemma ctx_inst_sub_eq {Γ} {Δ : context} {Δ' args args'}
@@ -435,6 +527,16 @@ Lemma eq_decl_upto_names_type {d d'} :
   eq_decl_upto_names d d' -> decl_type d = decl_type d'.
 Proof. now destruct 1. Qed.
 
+(** Inversion of [eq_context_upto_names] on a cons, without [depelim] naming
+    the pieces. *)
+Lemma eq_context_upto_names_cons_r {Δ : context} {d Δ'} :
+  eq_context_upto_names Δ (d :: Δ') ->
+  ∑ d0 Δ0, ((Δ = d0 :: Δ0) × eq_decl_upto_names d0 d × eq_context_upto_names Δ0 Δ')%type.
+Proof.
+  intro h. depelim h.
+  eexists; eexists; split; [reflexivity|]. split; assumption.
+Qed.
+
 Lemma eq_context_upto_names_subst_telescope s k {Δ Δ'} :
   eq_context_upto_names Δ Δ' ->
   eq_context_upto_names (subst_telescope s k Δ) (subst_telescope s k Δ').
@@ -566,3 +668,129 @@ Proof.
     now rewrite to_extended_list_k_subst
       PCUICLiftSubst.map_subst_instance_to_extended_list_k.
 Qed.
+
+(* ========================================================================== *)
+(** * 7. The case predicate context, split in two                             *)
+(* ========================================================================== *)
+
+(** [inst_case_context] of [ind_predicate_context] is the instantiated index
+    context with the [as] binder on top; this is just unfolding, but the
+    substitution level of the [as] binder has to be computed. *)
+Lemma inst_case_ind_predicate_context (ind : inductive) mdecl idecl pars u :
+  inst_case_context pars u (ind_predicate_context ind mdecl idecl) =
+  vass {| binder_name := nNamed (ind_name idecl);
+          binder_relevance := ind_relevance idecl |}
+       (subst (List.rev pars) #|expand_lets_ctx (ind_params mdecl) (ind_indices idecl)|
+          (subst_instance u
+             (mkApps (tInd ind (abstract_instance (ind_universes mdecl)))
+                (to_extended_list
+                   (smash_context [] (ind_params mdecl)
+                    ,,, expand_lets_ctx (ind_params mdecl) (ind_indices idecl))))))
+  :: subst_context (List.rev pars) 0
+       (subst_instance u (expand_lets_ctx (ind_params mdecl) (ind_indices idecl))).
+Proof.
+  rewrite /inst_case_context /ind_predicate_context /=.
+  rewrite subst_context_snoc /snoc /subst_decl /map_decl /=.
+  now rewrite subst_instance_length Nat.add_0_r.
+Qed.
+
+(* ========================================================================== *)
+(** * 8. The hypothesis of [PCUICValidityCase.v], discharged                  *)
+(* ========================================================================== *)
+
+Section CasePredicate.
+Context {cf : checker_flags}.
+Context {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma case_predicate_spine_subst Γ (ci : case_info) p c indices ps mdecl idecl
+    (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p) :
+    wf_local Σ Γ ->
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+                         mdecl idecl indices predctx ->
+    Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
+    ∑ s, spine_subst (Σ := Σ) Γ (indices ++ [c]) s predctx.
+Proof using wfΣ.
+  intros wfΓ isdecl hside hc.
+  destruct hside as [eqnpars wfpred cu wfpctx convpctx allowelim elimrel indinst notcofin].
+  pose proof wfpctx as wfpctx0.
+  (* the declaration has as many parameters as the predicate carries *)
+  assert (hnp : context_assumptions (ind_params mdecl) = #|p.(pparams)|).
+  { rewrite (onNpars (on_declared_inductive isdecl).1). symmetry. exact (proj1 wfpred). }
+  (* [predctx] is the instantiated [ind_predicate_context] up to binder names *)
+  assert (halpha : eq_context_upto_names predctx
+    (inst_case_context p.(pparams) p.(puinst)
+       (ind_predicate_context ci.(ci_ind) mdecl idecl))).
+  { unfold predctx. rewrite (case_predicate_context_eq convpctx).
+    unfold inst_case_predicate_context.
+    now apply inst_case_context_alpha. }
+  rewrite inst_case_ind_predicate_context in halpha.
+  clearbody predctx.
+  apply eq_context_upto_names_cons_r in halpha as [D [Δidx [-> [hD hidx]]]].
+  (* [D] is the [as] binder: an assumption, at the type of the scrutinee *)
+  pose proof (eq_decl_upto_names_body hD) as hDb.
+  pose proof (eq_decl_upto_names_type hD) as hDt.
+  destruct D as [na [b|] ty]; cbn in hDb, hDt; [discriminate|]. subst ty.
+  (* the index part of the predicate context is well formed *)
+  apply All_local_env_tip in wfpctx as [wfΓΔ _].
+  (* split the [ctx_inst] premise into its parameter and index halves *)
+  rewrite subst_instance_app_ctx /app_context rev_app_distr in indinst.
+  assert (hca : context_assumptions
+                  (List.rev (subst_instance p.(puinst) (ind_params mdecl)))
+                = #|p.(pparams)|).
+  { rewrite context_assumptions_rev -hnp. len. }
+  destruct (ctx_inst_app_split hca indinst) as [sparams [hsub codom]].
+  apply make_context_subst_spec in hsub. rewrite List.rev_involutive in hsub.
+  rewrite subst_telescope_subst_context in codom.
+  (* push the parameter substitution through [expand_lets_ctx] *)
+  assert (hcapars : context_assumptions (subst_instance p.(puinst) (ind_params mdecl))
+                    = #|List.rev p.(pparams)|).
+  { rewrite List.length_rev -hnp. len. }
+  assert (heq : subst_context sparams 0 (subst_instance p.(puinst) (ind_indices idecl)) =
+    subst_context (List.rev p.(pparams)) 0
+      (subst_instance p.(puinst)
+         (expand_lets_ctx (ind_params mdecl) (ind_indices idecl)))).
+  { rewrite (context_subst_subst_extended_subst _ _ _ hsub).
+    rewrite (subst_context_map_subst_expand_lets _ _ _ hcapars).
+    now rewrite subst_instance_expand_lets_ctx. }
+  rewrite heq in codom.
+  (* transport to the binder names of [predctx] and read off the index spine *)
+  assert (hidx' : eq_context_upto_names
+    (subst_context (List.rev p.(pparams)) 0
+       (subst_instance p.(puinst)
+          (expand_lets_ctx (ind_params mdecl) (ind_indices idecl)))) Δidx)
+    by (now symmetry).
+  apply (ctx_inst_alpha (All2_rev _ _ _ _ _ hidx')) in codom.
+  destruct (ctx_inst_spine_subst wfΓΔ codom) as [sind spind].
+  destruct spind as [_ _ csind subind].
+  (* the type of the [as] binder, under the index substitution *)
+  assert (hty : subst0 sind
+    (subst (List.rev p.(pparams))
+       #|expand_lets_ctx (ind_params mdecl) (ind_indices idecl)|
+       (subst_instance p.(puinst)
+          (mkApps (tInd ci.(ci_ind) (abstract_instance (ind_universes mdecl)))
+             (to_extended_list
+                (smash_context [] (ind_params mdecl)
+                 ,,, expand_lets_ctx (ind_params mdecl) (ind_indices idecl))))))
+    = mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)).
+  { rewrite subst_instance_mkApps /to_extended_list
+      PCUICUnivSubst.map_subst_instance_to_extended_list_k.
+    cbn [subst_instance subst_instance_constr].
+    (* [subst_instance_id_mdecl] is stated with the class projection, which the
+       [cbn] above has already unfolded, so it is folded back by hand. *)
+    assert (huid : subst_instance_instance p.(puinst)
+              (Instance.of_level_instance (abstract_instance (ind_universes mdecl)))
+              = p.(puinst))
+      by exact (subst_instance_id_mdecl Σ p.(puinst) mdecl cu).
+    rewrite huid.
+    apply case_predicate_head_subst; [exact hnp|].
+    eapply context_subst_alpha; [exact hidx|exact csind]. }
+  exists (c :: sind).
+  econstructor.
+  - exact wfΓ.
+  - exact wfpctx0.
+  - now constructor.
+  - constructor; [exact subind|]. now rewrite hty.
+Qed.
+
+End CasePredicate.
