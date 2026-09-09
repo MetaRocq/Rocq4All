@@ -4120,13 +4120,13 @@ at the weak head normal form layer, `conv_whnf_trans`. `PCUICConvAssembly.v`
 assembles O1, O2, O3, O4 and O10 under six named hypotheses and its axiom
 surface is machine-checked.
 
-**(O8), completeness, is at 23 of 29 cases**, in
+**(O8), completeness, is at 24 of 29 cases**, in
 `Conversion/PCUICAlgoConvComplete.v`. Closed: transitivity, reflexivity, the
 cumulativity rule, the two type formers, `cumul_Construct`, `cumul_Const`,
 `cumul_Lambda`, `cumul_LetIn`, `cumul_Fix`, `cumul_CoFix`, `cumul_PI`, both eta
 rules and all nine reduction rules that are strategy steps. In part:
-`cumul_Ind` at a sort. Open: `cumul_Sym`, `cumul_App`, `cumul_Case`,
-`cumul_Proj` and `cumul_iota_irrel`.
+`cumul_Ind` at a sort, and `cumul_Case` reduced to its neutral branch. Open:
+`cumul_Sym`, `cumul_App` and `cumul_iota_irrel`.
 
 ### What was found, as opposed to built
 
@@ -4221,6 +4221,70 @@ branch's `valid_constraints` no longer carries that guard, being
 `destruct` is therefore correct and the resulting statement is if anything
 STRONGER here, since it holds unconditionally rather than only when universe
 checking is on.
+
+---
+
+### 83. `HEAD`, `cumul_Proj` closes; `cumul_Case` is reduced, not closed
+
+`complete_Proj` closes goal 14, bringing (O8) to twenty four of twenty nine.
+`complete_Case` does something less than that for goal 13, and the difference is
+worth being exact about, because counting them the same would overstate what is
+there.
+
+**Goal 14 went by the six-way case analysis section 81 prescribed**, and five of
+the six branches are genuinely reduced. `cd_Refl` closes outright.
+`cd_Construct` and `cd_CoFix` are the redex branches: a well typed `tProj p cn`
+cannot be a weak head normal form when `cn` is a constructor or cofixpoint
+spine, since a normal `tProj` is neutral and so has a neutral scrutinee, so
+`hWhnfOf` hands back a non-empty sequence whose first step is the redex, and
+`cc_red_prepend` absorbs it. `cd_eta_record` supplies the `Alli` entry at the
+projection's own index. `cd_PI` resisted, as expected, but reduced to something
+clean: `ProjIrrelevantStatement`, that the field type of an irrelevant record is
+irrelevant, a statement about the declaration with no conversion in it. **No
+transitivity is used anywhere in goal 14.**
+
+**One correction to the plan of section 81, and it is instructive.**
+`cd_ne_ind` does NOT hand the neutral comparison over directly. It leaves the
+inferred type `M` existential and unrelated to the conclusion type, on purpose,
+by its own design note, while `cn_Proj` reads the instance and the parameters
+off the scrutinee's comparison. So that branch costs
+`NeutralIndTypeStatement`. **And the naive form of it is REFUTABLE**, which
+makes six such statements now caught. The refutation: retargeting a neutral
+comparison at the subject's type, `t ~W[Conv] u ▹ M` with `t : mkApps (tInd i
+univ) args` giving `t ~W[Conv] u ▹ mkApps (tInd i univ) args`, fails on a record
+`R` with one parameter and a fixpoint whose `dtype` is `R (2+2)`. A bare
+fixpoint is neutral and has type `R 4` by `type_Cumul`; `cn_Fix` pins the
+inferred type to `dtype` and `cnw_red` can only weak head reduce it, and
+`R (2+2)` is already normal. What is parked instead keeps the inferred type
+existential and asks only for its shape, which that counterexample satisfies.
+
+**Goal 13 is a different matter, and is deliberately NOT counted as closed.**
+Its split is not the rule by rule one: what the algorithm does next with a
+`tCase` depends only on whether the scrutinee is neutral, since that is exactly
+when the case term is itself a weak head normal form. So there are three
+outcomes, both normal, both stepping, one of each. Two of the three are
+genuinely discharged: the stepping branch is absorbed by `cc_red_prepend`
+without transitivity, and the mixed branch is confined to proof irrelevance and
+record eta by `conv_whnf_ind_mixed`, a proved twelve-way case analysis showing
+that two weak head normal forms compared at an applied inductive which disagree
+on neutrality can only have been related by `cd_PI` or `cd_eta_record`.
+
+But the third, `CaseNeutralStatement`, has as its conclusion this goal
+restricted to that branch. **It is a placeholder for the branch, not a
+reduction of it**, in exactly the sense section 75 refused to count `hCaseTrans`
+as progress, so the count stops at twenty four and goal 13 is recorded as
+reduced to its neutral branch. Its comment enumerates honestly what `cn_Case`
+wants that `cumul_Case` does not carry: the four mirror premises at `p'`,
+recoverable in principle by inverting the typing of `tCase ci p' c' brs'`
+though that typing is at the left-hand type so a `type_Cumul` must be peeled
+first; the swapped scrutinee premise, which is (O5) and which
+`Conversion/PCUICSymAudit.v` traces to `hCaseSym`; and the forward scrutinee
+premise at the type `cn_Case` pins, which is the same obstruction
+`NeutralIndTypeStatement` isolates.
+
+**Where (O8) stands.** Twenty four of twenty nine closed. One in part, goal 5 at
+a sort. One reduced to a single branch, goal 13. Three open: goal 2
+(`cumul_Sym`), goal 9 (`cumul_App`) and goal 21 (`cumul_iota_irrel`).
 
 ---
 
