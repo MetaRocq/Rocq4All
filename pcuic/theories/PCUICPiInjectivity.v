@@ -2,9 +2,11 @@
 (** * Injectivity of [tProd] for the typed conversion: a refutation, a repair,
       and an inversion.
 
-    The branch reuses one open fact under two names.  This file settles the
-    relation between them, which is not the one the two files that state them
-    assume.
+    The branch parks what it calls one open fact under two names,
+    [PCUICIndSpine.arity_spine_chain_app] and
+    [Conversion/PCUICTypeShape.ind_arity_upto_tProd_inv], and treats them as
+    the same statement in two disguises.  They are not, and the first of them
+    is false.
 
     - [PCUICIndSpine.arity_spine_chain_app] is FALSE.  Section 2 refutes it
       outright, for EVERY global environment and with no hypothesis at all
