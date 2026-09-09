@@ -894,3 +894,217 @@ Proof using wfΣ hAbstractCons hAbstractId.
 Qed.
 
 End ProjArgCtx.
+
+(* ========================================================================== *)
+(** * 7. The three shapes a projection type can be written in                 *)
+(*                                                                            *)
+(*  Upstream's [projection_type], [projection_type'] and                       *)
+(*  [projection_decls_type].  The last is the shape the [on_proj_type]         *)
+(*  invariant stores, over a declaration of the FULLY smashed context          *)
+(*  [smash_context [] (cstr_args ++ ind_params)]; the first is the same over a *)
+(*  declaration of [smash_context [] cstr_args], with the parameter smashing   *)
+(*  written out; the second is that one with the substitutions commuted into   *)
+(*  the order the induction produces them.                                     *)
+(* ========================================================================== *)
+
+Definition projection_type (mdecl : mutual_inductive_body) (ind : inductive)
+    (k : nat) (ty : term) : term :=
+  let indsubst := inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl) in
+  let projsubst := projs ind (ind_npars mdecl) k in
+  subst indsubst (S (ind_npars mdecl))
+    (subst0 projsubst (lift 1 k
+      (subst (extended_subst (ind_params mdecl) 0) k
+        (lift (context_assumptions (ind_params mdecl)) (k + #|ind_params mdecl|)
+          ty)))).
+
+Definition projection_type' (mdecl : mutual_inductive_body) (ind : inductive)
+    (k : nat) (ty : term) : term :=
+  let indsubst := inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl) in
+  let projsubst := projs ind (ind_npars mdecl) k in
+  subst0 projsubst
+    (subst (extended_subst (ind_params mdecl) 0) (S k)
+      (lift 1 k (subst indsubst (k + #|ind_params mdecl|) ty))).
+
+Definition projection_decls_type (mdecl : mutual_inductive_body) (ind : inductive)
+    (k : nat) (ty : term) : term :=
+  let indsubst := inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl) in
+  let projsubst := projs ind (ind_npars mdecl) k in
+  subst indsubst (S (ind_npars mdecl)) (subst0 projsubst (lift 1 k ty)).
+
+(** [PCUICInductives.on_projections_decl]: every smashed constructor argument
+    has a projection. *)
+Lemma on_projections_decl {cf} {mdecl ind idecl cdecl} :
+  on_projections mdecl (inductive_mind ind) (inductive_ind ind) idecl
+    (ind_indices idecl) cdecl ->
+  Alli (fun i _ =>
+    ∑ pdecl, nth_error (ind_projs idecl)
+               (context_assumptions (cstr_args cdecl) - S i) = Some pdecl)
+    0 (smash_context [] cdecl.(cstr_args)).
+Proof.
+  intros X.
+  destruct X as [_ _ _ on_projs_all _].
+  eapply forall_nth_error_Alli.
+  intros i x hx.
+  pose proof (snd (nth_error_Some' (ind_projs idecl)
+                     (context_assumptions (cstr_args cdecl) - S i))) as h.
+  apply h. eapply nth_error_Some_length in hx.
+  autorewrite with len in hx. simpl in hx. lia.
+Qed.
+
+(** [PCUICInductives.wf_subslet]. *)
+Record wf_subslet {cf} (Σ : global_env_ext) Γ s Δ := {
+  wf_subslet_ctx : wf_local Σ (Γ ,,, Δ);
+  wf_subslet_subslet :> subslet Σ Γ s Δ }.
+
+(** Strong induction on a natural number, in [Type].  Upstream reaches the same
+    induction through the [Subterm.rec_wf_rel] tactic of Equations. *)
+Lemma nat_strong_rect (P : nat -> Type) :
+  (forall n, (forall m, m < n -> P m) -> P n) -> forall n, P n.
+Proof.
+  intros h n.
+  assert (forall m, m < S n -> P m) as h'; [|apply h'; lia].
+  induction n as [|n ih].
+  - intros m hm. assert (m = 0) as -> by lia. apply h. intros ? ?. lia.
+  - intros m hm.
+    destruct (Nat.eq_dec m (S n)) as [->|hne]; [|apply ih; lia].
+    apply h. intros p hp. apply ih. lia.
+Qed.
+
+(* ========================================================================== *)
+(** * 8. The induction                                                        *)
+(*                                                                            *)
+(*  Upstream's [PCUICInductives.declared_projections], with the substitution   *)
+(*  lemma [declared_projections_subslet_ind] it is interleaved with.  The      *)
+(*  induction is on the projection index and it is strong: typing the [k]-th   *)
+(*  projection's stored type needs the substitution [projs ind npars k], and   *)
+(*  the [j]-th entry of that substitution is [tTproj] at the [j]-th            *)
+(*  projection, which [type_Proj] types only once that projection's own stored *)
+(*  type is known to be a type.                                                *)
+(* ========================================================================== *)
+
+Section DeclaredProjections.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hAbstractCons : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  consistent_instance_ext (Σ.1, ind_universes mdecl) (ind_universes mdecl)
+    (uabs mdecl)).
+Context (hAbstractId : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  forall Γ t T, (Σ.1, ind_universes mdecl) ;;; Γ |- t : T ->
+    (t@[uabs mdecl] = t) × (T@[uabs mdecl] = T)).
+
+(** What the induction proves at one projection index: the stored type is a
+    type, and it comes from a specific smashed constructor argument, in the
+    two interchangeable shapes of section 7. *)
+Definition proj_ok (ind : inductive) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (cdecl : constructor_body)
+    (i : nat) (pdecl : projection_body) : Type :=
+  isType (Σ.1, ind_universes mdecl) (projection_context_gen ind mdecl idecl)
+    pdecl.(proj_type)
+  × ∑ decl,
+      [× nth_error (smash_context [] (cstr_args cdecl))
+           (context_assumptions (cstr_args cdecl) - S i) = Some decl,
+         isType (Σ.1, ind_universes mdecl)
+           (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,,
+            skipn (context_assumptions (cstr_args cdecl) - i)
+              (smash_context [] (cstr_args cdecl))) (decl_type decl),
+         wf_local (Σ.1, ind_universes mdecl)
+           (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,,
+            smash_context [] (cstr_args cdecl)),
+         projection_type mdecl ind i (decl_type decl) = pdecl.(proj_type) &
+         projection_type mdecl ind i (decl_type decl) =
+           projection_type' mdecl ind i (decl_type decl)].
+
+(** Upstream's [PCUICInductives.declared_projections_subslet_ind]: given the
+    conclusion for every SMALLER projection index, the first [i] projections
+    form a substitution for the last [i] smashed constructor arguments. *)
+Lemma declared_projections_subslet_ind {ind mdecl idecl} :
+  forall (decli : declared_inductive Σ ind mdecl idecl) cdecl,
+  ind_ctors idecl = [cdecl] ->
+  Alli (fun i _ => ∑ pdecl, nth_error (ind_projs idecl)
+          (context_assumptions (cstr_args cdecl) - S i) = Some pdecl)
+       0 (smash_context [] (cstr_args cdecl)) ->
+  forall i,
+  (forall i0, i0 < i -> forall x, nth_error (ind_projs idecl) i0 = Some x ->
+      proj_ok ind mdecl idecl cdecl i0 x) ->
+  on_projections mdecl (inductive_mind ind) (inductive_ind ind) idecl
+    (ind_indices idecl) cdecl ->
+  i <= context_assumptions (cstr_args cdecl) ->
+  context_assumptions (ind_params mdecl) = ind_npars mdecl ->
+  #|ind_projs idecl| = context_assumptions (cstr_args cdecl) ->
+  wf_subslet (Σ.1, ind_universes mdecl)
+    (projection_context_gen ind mdecl idecl)
+    (projs ind (ind_npars mdecl) i)
+    (projection_arg_ctx ind mdecl cdecl i).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros decli cdecl hctors alli i IH onps hile hnpars hprojslen.
+  assert (declc : declared_constructor Σ (ind, 0) mdecl idecl cdecl).
+  { split; [exact decli|]. now rewrite hctors. }
+  split.
+  { eapply (wf_projection_arg_ctx hAbstractCons hAbstractId); tea. }
+  rewrite /projection_arg_ctx.
+  revert IH hile.
+  induction i as [|i IHi]; intros IH hile.
+  - assert (hsk : skipn (context_assumptions (cstr_args cdecl) - 0)
+                    (smash_context [] (cstr_args cdecl)) = []).
+    { apply skipn_all2. len; lia. }
+    rewrite hsk /=. constructor.
+  - forward IHi. { intros i0 hi0. apply IH. lia. }
+    forward IHi by lia. simpl in IHi.
+    destruct (skipn (context_assumptions (cstr_args cdecl) - S i)
+      (smash_context [] (cstr_args cdecl))) as [|c0 rest] eqn:eqargs.
+    { exfalso. apply (f_equal (@length _)) in eqargs.
+      autorewrite with len in eqargs.
+      rewrite length_skipn in eqargs.
+      autorewrite with len in eqargs. simpl in eqargs. lia. }
+    rewrite subst_context_snoc lift_context_snoc subst_context_snoc.
+    simpl.
+    destruct c0 as [na0 [b0|] ty0].
+    * exfalso.
+      pose proof (assumption_context_smash_nil (cstr_args cdecl)) as hass.
+      eapply assumption_context_skipn in hass.
+      rewrite -> eqargs in hass. inv hass.
+    * apply skipn_eq_cons in eqargs as [Hnth eqargs].
+      constructor.
+      + replace (S (context_assumptions (cstr_args cdecl) - S i))
+          with (context_assumptions (cstr_args cdecl) - i) in eqargs by lia.
+        rewrite eqargs in IHi. cbn.
+        apply IHi.
+      + rewrite /lift_decl /=; len.
+        assert (hrest : #|rest| = i).
+        { apply (f_equal (@length _)) in eqargs.
+          rewrite length_skipn in eqargs. len in eqargs. }
+        rewrite hrest.
+        destruct (nth_error_alli Hnth alli) as [pdecl Hnth'].
+        cbn in Hnth'.
+        replace (context_assumptions (cstr_args cdecl) -
+                 S (context_assumptions (cstr_args cdecl) - S i)) with i in Hnth' by lia.
+        destruct (IH i ltac:(lia) pdecl Hnth')
+          as [isTy [decl [nthdecl _ _ eqpdecl ptyeq]]].
+        rewrite nthdecl in Hnth. noconf Hnth. cbn in eqpdecl, ptyeq.
+        rewrite Nat.add_1_r -ptyeq eqpdecl.
+        destruct isTy as (_ & sp & hsp & _). cbn in hsp.
+        eapply meta_conv.
+        { eapply (type_Proj _ _ {| proj_ind := ind; proj_npars := ind_npars mdecl;
+                                   proj_arg := i |}
+                    (tRel 0) (uabs mdecl) mdecl idecl cdecl pdecl
+                    (map (lift0 1) (to_extended_list (smash_context [] (ind_params mdecl))))).
+          - split; [exact declc|]. split; [exact Hnth'|reflexivity].
+          - eapply meta_conv.
+            + econstructor; [exact (typing_wf_local hsp)|cbn; reflexivity].
+            + cbn. rewrite lift_mkApps. cbn. reflexivity.
+          - len. }
+        { rewrite (fst (hAbstractId _ _ (proj1 decli) _ _ _ hsp)).
+          eapply (subst_id _ (projection_context_gen ind mdecl idecl)).
+          - eapply closed_upwards; [exact (subject_closed hsp)|].
+            rewrite /projection_context_gen /= List.length_rev length_map.
+            rewrite /to_extended_list to_extended_list_k_length.
+            rewrite !context_assumptions_smash_context !smash_context_length /=. lia.
+          - rewrite /projection_context_gen. constructor.
+            apply assumption_context_smash_nil.
+          - rewrite /projection_context_gen /to_extended_list /to_extended_list_k /=.
+            rewrite (reln_acc [tRel 0] 1 (smash_context [] (ind_params mdecl))).
+            rewrite reln_lift1 rev_app_distr /=. reflexivity. }
+Qed.
+
+End DeclaredProjections.
