@@ -3835,6 +3835,79 @@ nothing else.
 
 ---
 
+### 78. `HEAD`, what the cited paper says about the architecture, and it answers section 77
+
+Section 77 ended by asking whether the remaining circularities are
+architectural, and said it should be put to the reference rather than settled
+by assertion. The paper this branch ALREADY cites answers it. `cumul_iota_irrel`
+in `PCUICCumulativitySpec.v` points at
+`https://nantes-universite.hal.science/hal-05688985/`, which is Felicissimo,
+Bocquet, Maillard, Tabareau, Tanter and Winterhalter, *Consolidating Equality
+in a Proof Irrelevant Universe*. A copy is on this machine and what follows is
+quoted from it, not reconstructed.
+
+**Their architecture is a logical relation, and completeness comes out of its
+fundamental lemma.** They prove decidability of conversion "by characterizing
+it as equi-normalization: two terms are convertible iff they have the same
+normal forms, which can be computed by interleaving weak-head reduction with
+eta-expansion". And: "The heart of the proof is establishing that every well
+typed term has a normal form, a result that, as usual, follows by setting up a
+logical relation", building on "Poiret et al. [2026]'s recent improvement of
+Abel et al. [2018]'s seminal logical relation for decidability of conversion".
+Completeness of equi-normalization is then used as a lemma, and they note it
+"can only be shown after proving the fundamental lemma".
+
+Two things follow for this branch.
+
+**First, the design is right.** Their normal forms are computed "by
+interleaving weak-head reduction with eta-expansion", which is exactly what
+`whred1` plus `cd_eta_fun` do here. So the deterministic weak head strategy and
+the eta rules are the reference's own procedure, not a local invention, and the
+places where this development has found the strategy sufficient (transitivity,
+section 63; peeling, section 72) are genuine economies rather than luck.
+
+**Second, section 77's suspicion is confirmed, and they hit the same
+circularity.** They write that "the property that `Γ ⊢ C : σ` implies
+`Γ ⊢ C : τ` whenever `σ` and `τ` are convertible can usually only be shown
+AFTER proving the fundamental lemma, yet, because of the conversion hypothesis
+in TranspMotive, we now need this property DURING the proof of the fundamental
+lemma". That is the same shape as `hO8Ty`: a property that belongs after
+completeness, needed before it.
+
+**Their fix has a name and it is worth recording.** "The main insight of our
+proof technique is that, by taking inspiration from the work on observational
+type theory, we can introduce a middleman between `Γ ⊢ C : σ` and `Γ ⊢ C : τ`
+sufficient to finish the proof." Concretely they extend the theory with a
+silent operator `convert` with rules
+
+```
+Convert     Γ ⊢ σ ≅ τ : U    Γ ⊢ C : σ    =>  Γ ⊢ convert(σ, τ, C) : τ
+ConvertId   Γ ⊢ σ ≅ τ : U    Γ ⊢ C : σ    =>  Γ ⊢ convert(σ, τ, C) ≅ C : τ
+```
+
+which reduces away at universes, at neutral types and by eta-expansion at
+product types, so that "conversion can be used as a proxy for equi-normalization
+before we proved completeness"; when it does not reduce away it is "a stuck
+term witnessing the fact that we reached an impossible case, that we cannot
+refute yet".
+
+**DECISION, in the sense of a direction rather than a change made today.** The
+remaining obstacles of sections 74 and 77, the eta measure and the algorithmic
+substitution congruence, are not lemmas waiting to be proved in the present
+order. Reaching them means either building the logical relation and its
+fundamental lemma, which is what the reference does and what the (O8) note in
+`PCUICAlgoConv.v` was gesturing at when it called (O8) out of scope, or
+adopting the `convert` middleman to get past the specific ordering problem. The
+twenty one closed cases of (O8) are unaffected either way: they are the cases a
+syntactic argument does reach, and it is now clear which ones those are and
+why.
+
+This should be checked against the accompanying Agda development,
+`logrel-mltt` on the `impredicativity-cast-compute-refl` branch, which is the
+standing reference for the rules and is not on this machine.
+
+---
+
 ## Current state of affairs, 2026-09-09
 
 This supersedes the 2026-09-08 summary below, which is kept for the record.
