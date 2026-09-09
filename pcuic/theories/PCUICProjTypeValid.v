@@ -48,7 +48,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICIndu
      PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWeakeningConv PCUICWeakeningTyp
      PCUICSubslet PCUICSubstitution PCUICInstConv PCUICOnFreeVars
      PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
-     PCUICCasePredicate PCUICValidityCase PCUICValidityCtor PCUICValidityProj.
+     PCUICWfUniverses PCUICCasePredicate PCUICValidityCase PCUICValidityCtor
+     PCUICValidityProj.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -562,3 +563,240 @@ Proof.
     exact (context_subst_to_extended_list_k (wfΣ := wfΣ) Δ wfΔ).
   - now apply subslet_extended_subst_nil.
 Qed.
+
+(* ========================================================================== *)
+(** * 4. The abstract instance of a declaration: THE RESIDUE                  *)
+(*                                                                            *)
+(*  Everything below rests on two facts about the ABSTRACT INSTANCE of a       *)
+(*  mutual inductive declaration, in the environment that declaration's own    *)
+(*  universes make.  Both are upstream lemmas of                               *)
+(*  Conversion/PCUICUnivSubstitutionConv.v; neither survives on this branch,   *)
+(*  and neither can be rebuilt here.                                          *)
+(* ========================================================================== *)
+
+(** The abstract instance of a declaration, as an [Instance.t].  The invariant
+    [on_proj_type] of common/theories/EnvironmentTyping.v writes it exactly
+    this way, and so does [projection_context_gen] of PCUICValidityProj.v. *)
+Definition uabs (mdecl : mutual_inductive_body) : Instance.t :=
+  Instance.of_level_instance (abstract_instance mdecl.(ind_universes)).
+
+(** [subst_instance] on a context is a plain map, so it commutes with a snoc.
+    PCUICValidityProj.v has the [vass] instance; the induction below needs the
+    general one. *)
+Lemma subst_instance_context_snoc u (G : context) d :
+  (G ,, d)@[u] = G@[u] ,, map_decl (subst_instance u) d.
+Proof. reflexivity. Qed.
+
+(** [PCUICSubstitution.wf_arities_context]: the arities context of a declared
+    mutual inductive is well formed in the declaration's own environment. *)
+Lemma wf_arities_context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {mind mdecl} :
+  declared_minductive Σ mind mdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (arities_context mdecl.(ind_bodies)).
+Proof.
+  intros Hdecl.
+  pose proof (on_declared_minductive wfΣ Hdecl) as oi.
+  apply onInductives in oi.
+  unfold arities_context.
+  revert oi.
+  induction (ind_bodies mdecl) using rev_ind; [constructor|].
+  intros Ha.
+  rewrite rev_map_app.
+  simpl. apply Alli_app in Ha as [Hl Hx].
+  inv Hx. clear X0.
+  apply onArity in X as (_ & s & Hs & _ & Her).
+  specialize (IHl Hl).
+  econstructor; eauto.
+  fold (arities_context l) in *.
+  cbn in Her.
+  repeat (eexists; cbn; tea).
+  now eapply weaken_ctx in Hs.
+Qed.
+
+Section AbstractInstance.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** RESIDUE 1, upstream's
+    [PCUICUnivSubstitutionConv.consistent_instance_ext_abstract_instance]:
+    the abstract instance of a declaration is a consistent instance of that
+    declaration's own universe context, in the environment extended by it.
+
+    Upstream proves it from [wf_global_ext], by unfolding the abstract instance
+    into [unfold #|univs| Level.lvar] and checking the three components of
+    [consistent_instance] against [on_udecl_prop].  It is pure universe
+    manipulation and mentions no term; the branch's
+    Conversion/PCUICUnivSubstitutionConv.v keeps [subst_instance_id_mdecl] and
+    [declared_inductive_wf_global_ext] but stops before this one, and that file
+    is not mine to extend.
+
+    Refutation attempted and failed: [mdecl] is not free here, it is the
+    declaration a [declared_minductive] names, so the statement cannot be
+    instantiated at a declaration that is not in [Σ]; and for a monomorphic
+    declaration it is already provable ([abstract_instance Monomorphic_ctx] is
+    empty and [consistent_instance] then only asks for length zero), so it is
+    not vacuous either.  It is upstream's lemma verbatim, with the
+    [Instance.of_level_instance] coercion this branch's [Instance.t] needs. *)
+Context (hAbstractCons : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  consistent_instance_ext (Σ.1, ind_universes mdecl) (ind_universes mdecl)
+    (uabs mdecl)).
+
+(** RESIDUE 2, upstream's
+    [PCUICUnivSubstitutionConv.typed_subst_abstract_instance]: in that same
+    environment the abstract instance acts as the identity on anything typed.
+
+    Upstream proves it by [subst_abstract_instance_id], an [env_prop] induction
+    over the whole typing judgement whose universe steps go through
+    [subst_abs_universe] and [consistent_instance_ext_subst_abs]; the branch has
+    neither, and the induction would have to be redone for this branch's
+    conversion rules.
+
+    Refutation attempted and failed: as above, [mdecl] is pinned by a
+    [declared_minductive], and the conclusion speaks only of terms that the
+    hypothesis has already typed in [(Σ.1, ind_universes mdecl)], so no term is
+    universally quantified without occurring in a premise.  Taking [Γ], [t],
+    [T] free of the declaration does not make it false: a term typed in that
+    environment can only mention levels of [global_ext_levels], and the
+    abstract instance is by construction the identity on those. *)
+Context (hAbstractId : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  forall Γ t T, (Σ.1, ind_universes mdecl) ;;; Γ |- t : T ->
+    (t@[uabs mdecl] = t) × (T@[uabs mdecl] = T)).
+
+(** ** What the two residues give
+
+    Everything below is proved. *)
+
+(** The abstract instance is the identity on a well formed context of the
+    declaration's own environment.  [wf_local] is [All_local_env] of
+    [lift_typing], so this is one induction over the context, reading a typing
+    off each declaration. *)
+Lemma abstract_instance_id_ctx {mind mdecl} (decl : declared_minductive Σ mind mdecl) Γ :
+  wf_local (Σ.1, ind_universes mdecl) Γ ->
+  Γ@[uabs mdecl] = Γ.
+Proof using hAbstractId.
+  induction 1 as [|Γ na j wfΓ ih hj|Γ na b t wfΓ ih hj]; [reflexivity| |].
+  - rewrite subst_instance_context_snoc ih. f_equal.
+    rewrite /map_decl /=.
+    destruct hj as (_ & s & hs & _). cbn in hs.
+    now rewrite (fst (hAbstractId _ _ decl _ _ _ hs)).
+  - rewrite subst_instance_context_snoc ih. f_equal.
+    rewrite /map_decl /=.
+    destruct hj as (hb & s & hs & _). cbn in hb, hs.
+    rewrite (fst (hAbstractId _ _ decl _ _ _ hb)).
+    now rewrite (fst (hAbstractId _ _ decl _ _ _ hs)).
+Qed.
+
+(** [PCUICUnivSubstitutionTyp.subst_instance_ind_type_id]: the abstract
+    instance is the identity on a declared inductive's arity, which [onArity]
+    types in the declaration's own environment. *)
+Lemma subst_instance_ind_type_id {ind mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  idecl.(ind_type)@[uabs mdecl] = idecl.(ind_type).
+Proof using wfΣ hAbstractId.
+  intros decli.
+  destruct (on_declared_inductive decli) as [_ oib].
+  destruct (onArity oib) as (_ & s & hs & _). cbn in hs.
+  exact (fst (hAbstractId _ _ (proj1 decli) _ _ _ hs)).
+Qed.
+
+(** [PCUICArities.subslet_inds_gen] at the abstract instance: the inductive
+    definitions themselves substitute for the arities context.  The branch's
+    [PCUICValidityCtor.subslet_inds_gen] produces the instantiated arities
+    context, and the instantiation is undone by [abstract_instance_id_ctx]. *)
+Lemma subslet_inds_abs {ind mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  subslet (Σ.1, ind_universes mdecl) []
+    (inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl))
+    (arities_context (ind_bodies mdecl)).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros decli.
+  pose proof (proj1 decli) as declm.
+  assert (wfar : wf_local (Σ.1, ind_universes mdecl) (arities_context (ind_bodies mdecl)))
+    by exact (wf_arities_context declm).
+  pose proof (subslet_inds (Σ := (Σ.1, ind_universes mdecl)) (wfΣ := wfΣ)
+                (ind := ind) (u := uabs mdecl) (mdecl := mdecl) (idecl := idecl)
+                decli (hAbstractCons _ _ declm)) as hsub.
+  rewrite (abstract_instance_id_ctx declm _ wfar) in hsub.
+  exact hsub.
+Qed.
+
+End AbstractInstance.
+
+(* ========================================================================== *)
+(** * 5. The context a projection type is stored in is well formed            *)
+(*                                                                            *)
+(*  [projection_context_gen] of PCUICValidityProj.v: the smashed parameters,   *)
+(*  extended by a value of the record type at the abstract instance.  Only the *)
+(*  second entry has content, and it is [type_Ind] followed by the spine of    *)
+(*  the parameters, which [spine_subst_smash_inv] of section 3 supplies.       *)
+(* ========================================================================== *)
+
+Section ProjContext.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hAbstractCons : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  consistent_instance_ext (Σ.1, ind_universes mdecl) (ind_universes mdecl)
+    (uabs mdecl)).
+Context (hAbstractId : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  forall Γ t T, (Σ.1, ind_universes mdecl) ;;; Γ |- t : T ->
+    (t@[uabs mdecl] = t) × (T@[uabs mdecl] = T)).
+
+(** [PCUICInductives.on_inductive_sort]: the sort a declared inductive's arity
+    ends at is well formed.  Read off [onArity] through the syntactic
+    [wf_universes] of PCUICWfUniverses.v. *)
+Lemma on_inductive_sort {ind mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  wf_sort (Σ.1, ind_universes mdecl) (ind_sort idecl).
+Proof using wfΣ.
+  intros decli.
+  destruct (on_declared_inductive decli) as [_ oib].
+  pose proof (onArity oib) as ar.
+  rewrite oib.(ind_arity_eq) in ar.
+  destruct ar as (_ & s & ar & _). cbn in ar.
+  eapply typing_wf_universes in ar; auto.
+  move/andP: ar => [] har _.
+  rewrite !wf_universes_it_mkProd_or_LetIn in har.
+  move/and3P: har => [] _ _ har.
+  cbn in har. now move/wf_sort_reflect: har.
+Qed.
+
+(** [PCUICInductives.wf_projection_context_gen]. *)
+Lemma wf_projection_context_gen {ind mdecl idecl cdecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  on_projections mdecl (inductive_mind ind) (inductive_ind ind)
+    idecl (ind_indices idecl) cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (projection_context_gen ind mdecl idecl).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros decli onps.
+  destruct (on_declared_inductive decli) as [onmib oib].
+  assert (wfpars : wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl))
+    by exact (onParams onmib).
+  assert (wfsm : wf_local (Σ.1, ind_universes mdecl)
+                   (smash_context [] (ind_params mdecl)))
+    by now apply wf_local_smash_context.
+  (* the record type, at the abstract instance, applied to the smashed
+     parameters *)
+  assert (hind : (Σ.1, ind_universes mdecl) ;;;
+            smash_context [] (ind_params mdecl)
+            |- mkApps (tInd ind (uabs mdecl))
+                 (to_extended_list (smash_context [] (ind_params mdecl)))
+               : tSort (ind_sort idecl)).
+  { eapply type_arity_spine.
+    - eapply (type_Ind _ _ ind (uabs mdecl) mdecl idecl); tea.
+      exact (hAbstractCons _ _ (proj1 decli)).
+    - rewrite (subst_instance_ind_type_id hAbstractId decli).
+      rewrite oib.(ind_arity_eq).
+      (* a record has no indices *)
+      pose proof (on_projs_noidx _ _ _ _ _ _ onps) as hidx.
+      destruct (ind_indices idecl); [|discriminate hidx]. cbn.
+      eapply arity_spine_it_mkProd_or_LetIn_sort.
+      + exact (on_inductive_sort decli).
+      + exact (spine_subst_smash_inv (ind_params mdecl) wfpars). }
+  rewrite /projection_context_gen.
+  constructor; [exact wfsm|].
+  eapply has_sort_isTypeRel; [|exact hind].
+  exact (ind_relevance_compat oib).
+Qed.
+
+End ProjContext.
