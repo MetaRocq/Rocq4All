@@ -2,21 +2,55 @@
 
 (** * Inversion of a typing at an applied inductive type.
 
-    Two statements assumed elsewhere in the development are proved here, as
-    far as this branch reaches:
+    Two statements assumed elsewhere in the development are proved here:
 
     - [ind_spine_inversion], assumed as [hIndSpine] in
       Conversion/PCUICAlgoConvSound.v: the instance of a well typed
       [mkApps (tInd ind u) args] is consistent and each of its arguments is
-      well typed.
+      well typed.  It is PROVED, from validity and nothing else.
 
     - [ind_params_subslet], assumed as [hIndParams] in PCUICValidityProj.v:
       when the arguments are exactly the parameters they form, reversed, a
-      substitution for the smashed parameter context.
+      substitution for the smashed parameter context.  It is proved from
+      validity and ONE further hypothesis, [ind_app_arity_spine], stated in
+      section 4 and discussed there.
 
-    Upstream both come out of [PCUICInductives.isType_mkApps_Ind_inv], which
-    rests on [PCUICSpine.v] and [PCUICArities.v]; neither file is in
-    pcuic/_RocqProject.in on this branch. *)
+    Both are stated verbatim as their assumption sites state them, so they
+    plug straight in.  Upstream both come out of
+    [PCUICInductives.isType_mkApps_Ind_inv], which rests on [PCUICSpine.v] and
+    [PCUICArities.v]; neither file is in pcuic/_RocqProject.in on this branch.
+
+    ** The four sections
+
+    1. The types an inductive spine can have.  Only [type_Ind], [type_App] and
+       [type_Cumul] can conclude at a subject of the form
+       [mkApps (tInd ind u) args], and [typing_ind_app_type] reads that off a
+       derivation once and for all, into the family [ind_app_type].  This is
+       the device of section 2 of Conversion/PCUICTypeShape.v, for a head
+       [tInd] instead of a head [tConstruct], and keeping the spine.  Nothing
+       is assumed.
+
+    2. [ind_spine_inversion], read off that family.  Validity is what turns
+       the typing of a term into a typing of its type; it is parked behind
+       [validity_global] on this branch, so it is an explicit argument.
+
+    3. [arity_spine_subslet]: applying [args] to a telescope
+       [it_mkProd_or_LetIn Delta B], with as many arguments as [Delta] has
+       assumptions, makes [List.rev args] a substitution for
+       [smash_context [] Delta].  Upstream this is
+       [PCUICSpine.ctx_inst_spine_subst] followed by
+       [PCUICSpine.spine_subst_smash]; here it is one induction on the
+       telescope.  Nothing about inductives enters and nothing is assumed.
+       [arity_spine] is the relation of PCUICValidityCase.v.
+
+    4. [ind_params_subslet], assembled from 1, 3 and the [on_declared_inductive]
+       invariants, plus the single hypothesis [ind_app_arity_spine]: that the
+       [type_Cumul] steps of section 1 can be pushed out of the spine.  That
+       is injectivity of [tProd] for the typed conversion, the gap section 3
+       of Conversion/PCUICTypeShape.v parks as [ind_arity_upto_tProd_inv].
+
+    Nothing is admitted and this file declares no axiom; through typing it
+    inherits the branch's usual [guard_checking] axioms. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -233,3 +267,72 @@ Proof using Type.
 Qed.
 
 End Smash.
+
+(* ========================================================================== *)
+(** * 4. [ind_params_subslet]                                                 *)
+(* ========================================================================== *)
+
+(** What is NOT proved here, and the only thing that is not.
+
+    Section 1 turns the typing of an inductive application into the family
+    [ind_app_type]: a base [type_Ind], a [type_App] step per argument, and
+    [type_Cumul] steps interleaved anywhere.  Section 3 consumes an
+    [arity_spine], which is the same data with the [type_Cumul] steps GONE:
+    each argument is typed at the domain the declaration prescribes, and the
+    only conversion left is the zeta step of [arity_spine_def], which is what
+    a let-in of the telescope needs.
+
+    Moving from the first to the second is exactly the inversion of the
+    [type_Cumul] steps, upstream's [typing_spine] inversion
+    ([PCUICSpine.typing_spine_strengthen], and the [ws_cumul_pb_Prod_r_inv]
+    it calls): a conversion out of a telescope over a sort into a [tProd]
+    must expose the same binder, up to conversion on its domain.  That is
+    injectivity of [tProd] for the typed conversion, the same gap section 3
+    of Conversion/PCUICTypeShape.v parks as [ind_arity_upto_tProd_inv];
+    upstream reaches it through confluence of the untyped reduction, and none
+    of the files that establish it survives on this branch.
+
+    It is assumed here, and only here, as [ind_app_arity_spine].  Note that
+    it says nothing about parameters, lengths or smashed contexts: those are
+    section 3 and the assembly below.  It also does not mention the type the
+    spine ends at, since no use of it does. *)
+Definition ind_app_arity_spine {cf} (Σ : global_env_ext) : Type :=
+  forall Γ (ind : inductive) u args T mdecl idecl,
+    declared_inductive Σ ind mdecl idecl ->
+    ind_app_type Σ Γ ind u args T ->
+    ∑ T', arity_spine (Σ := Σ) Γ (idecl.(ind_type)@[u]) args T'.
+
+Section IndParams.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** [hIndParams] of PCUICValidityProj.v, verbatim (so this plugs straight in
+    as [ind_params_subslet gv hsp]).  Upstream calls it
+    [PCUICInductives.isType_mkApps_Ind_inv], phrased there over [isType] of
+    the inductive application rather than over a typing at it.
+
+    Beyond the hypothesis just described, the only thing used is validity,
+    to get from the typing of [c] to a typing of its type; it is parked
+    behind [validity_global] on this branch, so it is an argument here. *)
+Theorem ind_params_subslet (gv : validity_global Σ) (hsp : ind_app_arity_spine Σ) :
+  forall Γ (ind : inductive) mdecl idecl u c args,
+    declared_inductive Σ ind mdecl idecl ->
+    Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
+    #|args| = ind_npars mdecl ->
+    consistent_instance_ext Σ (ind_universes mdecl) u
+    × subslet Σ Γ (List.rev args) (smash_context [] mdecl.(ind_params)@[u]).
+Proof using wfΣ.
+  intros Γ ind mdecl idecl u c args decli hc hlen.
+  destruct (validity_mod gv hc) as (_ & s & hs & _).
+  pose proof (typing_ind_app_type hs ind u args eq_refl) as hiat.
+  split; [exact (fst (ind_app_type_args decli hiat))|].
+  destruct (hsp Γ ind u args _ mdecl idecl decli hiat) as [T' sp].
+  (* the arity of a declared inductive is a telescope of parameters over a
+     telescope of indices over a sort *)
+  pose proof (on_declared_inductive decli) as [onmind oib].
+  rewrite oib.(ind_arity_eq) subst_instance_it_mkProd_or_LetIn in sp.
+  refine (arity_spine_subslet _ _ sp).
+  (* the parameters are exactly as many as the arguments *)
+  rewrite context_assumptions_subst_instance (onNpars onmind). exact hlen.
+Qed.
+
+End IndParams.
