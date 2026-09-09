@@ -292,6 +292,52 @@ Proof.
     exact (IHtyping1 ciX pX cX brsX ecase).
 Qed.
 
+(** ** The three congruence inversions
+
+    [whred1_rename]'s induction has to hand its induction hypothesis a typing
+    of the SUBTERM the congruence steps in, and only four rules of [whred1]
+    have a subterm at all: [wh_app] and [wh_fix_arg] step in an application,
+    [wh_case] in a scrutinee, [wh_proj_c] in a projected term.  Each is one
+    more induction of the same shape, and each is stated as weakly as the use
+    demands: a typing of the subterm at SOME type, since which type it is
+    never matters. *)
+
+Lemma typing_tApp_inv {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall u v, t = tApp u v ->
+  (∑ Tu, Σ ;;; Γ |- u : Tu) × (∑ Tv, Σ ;;; Γ |- v : Tv).
+Proof.
+  induction H; intros uX vX eapp; try discriminate eapp.
+  - (* type_App *)
+    noconf eapp. split.
+    + eexists. eassumption.
+    + eexists. eassumption.
+  - (* type_Cumul *)
+    exact (IHtyping1 uX vX eapp).
+Qed.
+
+Lemma typing_tCase_scrut {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall ci p c brs, t = tCase ci p c brs -> ∑ Tc, Σ ;;; Γ |- c : Tc.
+Proof.
+  induction H; intros ciX pX cX brsX ecase; try discriminate ecase.
+  - (* type_Case *)
+    clear X. noconf ecase. eexists. eassumption.
+  - (* type_Cumul *)
+    exact (IHtyping1 ciX pX cX brsX ecase).
+Qed.
+
+Lemma typing_tProj_scrut {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall pr c, t = tProj pr c -> ∑ Tc, Σ ;;; Γ |- c : Tc.
+Proof.
+  induction H; intros prX cX eproj; try discriminate eproj.
+  - (* type_Proj *)
+    noconf eproj. eexists. eassumption.
+  - (* type_Cumul *)
+    exact (IHtyping1 prX cX eproj).
+Qed.
+
 (* ========================================================================== *)
 (** * The [wh_iota_irrel] step under a renaming                               *)
 (* ========================================================================== *)
