@@ -1624,6 +1624,62 @@ except the two standing `Admitted`s of `PCUICAlgoConvSound.v`.
 
 ---
 
+### 34. `HEAD`, two pinned type indices refute O4, and both are unpinned
+
+Walking O4's case analysis found two rules whose conclusion type is pinned
+syntactically. A pinned index gives the comparison at one type and at no other,
+which is exactly what type conversion has to move, so each is a counterexample
+to O4. `cd_Sort` had already been unpinned for this reason (section 12); these
+two were missed.
+
+**SPEC CHANGE 1: `cd_ne_type` and `cd_ne_ind` leave the inferred type
+existential.** This reverses the simplification of section 32 and adopts what
+section 32 recommended, on evidence rather than on judgement. The
+counterexample, with `Γ = [f : Nat -> Type0, n : Nat]`:
+
+    t = f n                        u = f ((fun x : Nat => x) n)
+
+Both are neutral, `cn_App` compares the arguments at the checking layer, which
+reduces the redex away, and the inferred type is `tSort s0`. The pinned rule
+gives `t ≤D[Conv] u : tSort s0`. Both terms also have type `tSort s1` for
+`s0 < s1`, so O4 demands `t ≤D[Conv] u : tSort s1`, and nothing produces it:
+`cd_Refl` needs `t = u`, `cd_PI` needs `tSort s1` irrelevant, `cd_ne` needs
+`tSort s1` neutral, and the pinned rule needs the inferred type to BE
+`tSort s1`, which it is not, the inferred type being the unique weak head
+normal form of the type `cn_App` reads off. The same construction with
+`list nat` against `list ((fun x => x) nat)` refutes the pinned `cd_ne_ind`,
+where `cd_eta_record` is an escape only at record types.
+
+Why logrel-mltt can pin `ne` and `ℕ-ins` and we cannot: `U≡A-whnf` and `ℕ≡A` of
+`Definition/Typed/Consequences/Equality.agda` say a weak head normal form equal
+to `U` IS `U`, syntactically, because there is one universe per level and one
+inductive type. PCUIC has a lattice of sorts and `cd_Sort` relates
+syntactically different ones.
+
+The three neutral rules are now uniform, all in the `ne-ins` shape with typing
+premises, carried neutrality of both subjects, and an existential inferred
+type, and the single O14 of section 33 discharges all three in O3.
+
+**SPEC CHANGE 2: `cd_Prod` concludes at `tSort S` under a universe bound**
+rather than at the pinned `tSort (Sort.sort_of_product s1 s2)`. Two new
+premises, `wf_sort Σ (Sort.sort_of_product s1 s2)` and `wf_sort Σ S`, plus
+`compare_sort Σ Cumul (Sort.sort_of_product s1 s2) S`, exactly mirroring
+`cd_Sort`. O3 closes it the way it closes `cd_Sort`: `cumul_Prod` at the pinned
+sort, then `cumul_Cumul` over a `cumul_Sort`. `cumul_Prod` in the specification
+stays pinned, and should: the specification has `cumul_Cumul` to re-index, and
+the algorithmic system deliberately does not.
+
+**Knock-on.** `conv_whnf_tProd_inv` and `conv_check_tProd_inv` in
+`PCUICAlgoConvProps.v` returned `S = Sort.sort_of_product s1 s2` and now return
+the bound. `conv_whnf_neutral_at_sort_inv` and `conv_whnf_neutral_at_ind_inv`
+were written as evidence that O4 is blocked at the pinned neutral rules; they
+now return the inferred type existentially and read as the positive case
+analysis O4 performs.
+
+**Build.** Green, PCUIC and SafeChecker, admits unchanged.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
