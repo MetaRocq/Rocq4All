@@ -2,9 +2,12 @@
 (** * The [cn_Fix] and [cn_CoFix] cases of (O5), symmetry of the algorithmic
       conversion.
 
-    Conversion/PCUICAlgoConvSym.v parks four inference rules as named
-    [Context] hypotheses.  This file discharges two of them, [hFixSym] and
-    [hCoFixSym], and exports them under exactly the types stated there.
+    Conversion/PCUICAlgoConvSym.v used to park four inference rules as named
+    [Context] hypotheses.  This file is what took [cn_Fix] and [cn_CoFix] off
+    that list: they are now closed INSIDE the induction of that file, by
+    [cn_Fix_sym] and [cn_CoFix_sym] below, and [hFixSym] and [hCoFixSym] are
+    kept here only as the verbatim statements of what used to be assumed.
+    Nothing consumes them any more.
 
     ** What the swap costs
 
@@ -60,9 +63,10 @@
     So plugging [hFixSym] straight into PCUICAlgoConvSym.v proves symmetry
     from symmetry, and buys nothing.  The use that buys something is to delete
     the two parked hypotheses, keep the [cn_Fix] and [cn_CoFix] cases inside
-    the induction, and close them with [cn_Fix_sym] and [cn_CoFix_sym]: the
-    backward halves of [fix_swap_data] are then read off [IHcm], the way
-    Conversion/PCUICAlgoConvCtx.v reads its own. *)
+    the induction, and close them with [cn_Fix_sym] and [cn_CoFix_sym], the
+    backward halves of [fix_swap_data] being read off [IHcm] the way
+    Conversion/PCUICAlgoConvCtx.v reads its own.  That is what
+    PCUICAlgoConvSym.v now does. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -430,7 +434,8 @@ Proof using hSymA.
   split; [exact (hSymA _ _ _ _ hbod)|now split].
 Qed.
 
-(** [hFixSym] of Conversion/PCUICAlgoConvSym.v, verbatim. *)
+(** [hFixSym] as Conversion/PCUICAlgoConvSym.v used to state it, verbatim.
+    Kept for the record; that file no longer assumes it. *)
 Theorem hFixSym : forall Γ pb mfix mfix' idx A,
   Σ ;;; Γ ⊢ tFix mfix idx ~N[pb] tFix mfix' idx ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ tFix mfix' idx ~N[Conv] tFix mfix idx ▹ B)
@@ -442,7 +447,8 @@ Proof using wfΣ gaps hO3A hO4 hSymA hIotaIrrelRen.
     |exact i|exact i0|exact (fix_swap_data_of_sym c)].
 Qed.
 
-(** [hCoFixSym] of Conversion/PCUICAlgoConvSym.v, verbatim. *)
+(** [hCoFixSym] as Conversion/PCUICAlgoConvSym.v used to state it, verbatim.
+    Kept for the record; that file no longer assumes it. *)
 Theorem hCoFixSym : forall Γ pb mfix mfix' idx A,
   Σ ;;; Γ ⊢ tCoFix mfix idx ~N[pb] tCoFix mfix' idx ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ tCoFix mfix' idx ~N[Conv] tCoFix mfix idx ▹ B)
