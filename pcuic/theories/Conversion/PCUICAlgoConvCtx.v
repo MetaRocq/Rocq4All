@@ -343,18 +343,25 @@ Proof using wfΣ.
       |exact (whne_cc h hne)|exact (whne_cc h hne')].
 
   (* --- cn_Case -------------------------------------------------------- *)
-  - intros Γ pb ci p p' pty ps c c' brs brs' typs indices mdecl idecl predctx ptm
-      hdecl hret hside hbrty hp IHp hc IHc hbrs IHbrs Δ h.
+  - intros Γ pb ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl
+      predctx ptm predctx' ptm'
+      hdecl hret hside hbrty hret' hside' hbrty' hp IHp hc IHc hbrs IHbrs Δ h.
     (* the predicate context, in the form [cumul_predicate] states it *)
     pose proof (csc_wf_inst_predctx hside) as wpred.
     pose proof (cbt_wf_inst_brctx hbrty) as wbrs.
     (* and in the form [cn_Case]'s own typing premise states it *)
     assert (wpctx : wf_local Σ (Γ ,,, predctx))
       by (destruct hside as [_ _ _ w _ _ _ _ _]; exact w).
+    pose proof (csc_wf_inst_predctx hside') as wpred'.
+    assert (wpctx' : wf_local Σ (Γ ,,, predctx'))
+      by (destruct hside' as [_ _ _ w _ _ _ _ _]; exact w).
     eapply cn_Case; tea.
     + exact (ty_cc (ctx_change_app h wpctx) hret).
     + exact (csc_ccx h hside).
     + exact (cbt_ccx h hbrty).
+    + exact (ty_cc (ctx_change_app h wpctx') hret').
+    + exact (csc_ccx h hside').
+    + exact (cbt_ccx h hbrty').
     + (* cumul_predicate *)
       destruct IHp as [hpars IHpars hrest IHrest].
       destruct IHrest as [huniv _ hrest2 IHrest2].
@@ -364,7 +371,7 @@ Proof using wfΣ.
     + exact (IHc _ h).
     + (* cumul_branches *)
       unfold cumul_branches, cumul_branch in *.
-      clear hbrty. revert wbrs. induction IHbrs; intro wbrs.
+      clear hbrty hbrty'. revert wbrs. induction IHbrs; intro wbrs.
       * constructor.
       * depelim wbrs. constructor; [|now apply IHIHbrs].
         destruct p0 as [eqb _ hbod IHbod].

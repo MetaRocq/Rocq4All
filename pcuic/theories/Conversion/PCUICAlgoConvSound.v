@@ -422,8 +422,9 @@ Proof.
       eapply cumul_App; [eassumption|now apply spec_conv_pb|eassumption]. }
 
   (* --- cn_Case -------------------------------------------------------- *)
-  1:{ intros Γ' pb' ci p p' pty ps c c' brs brs' typs indices mdecl idecl
-        predctx ptm hd hret hside hbrty cp IHcp hc IHc cb IHcb.
+  1:{ intros Γ' pb' ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl
+        predctx ptm predctx' ptm' hd hret hside hbrty hret' hside' hbrty'
+        cp IHcp hc IHc cb IHcb.
       eapply cumul_Case; try eassumption.
       1:{ destruct IHcp as [par IHpar rest IHrest].
           destruct IHrest as [hu _ rest2 IHrest2].
