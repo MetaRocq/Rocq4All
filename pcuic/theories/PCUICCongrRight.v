@@ -40,6 +40,11 @@
 
     ** 2. What is left for [cumul_Ind] and [cumul_Construct].
 
+    A warning first: both fields turn out to be FALSE for an environment that
+    declares a cumulative inductive, and the reduction below is faithful
+    enough that the counterexample shows up verbatim in the hypothesis it
+    reduces to.  See the analysis in section 5, after the two hypotheses.
+
     One hypothesis each, [ind_spine_instance] and [construct_spine_instance]:
     a spine of the head's type at the instance [u], on [args], transports to
     a spine of the head's type at [u'], on [args'], landing at the SAME
@@ -404,6 +409,71 @@ Context (construct_spine_instance :
     All3 (fun x y z => cumulSpec0 typing Σ Γ Conv x y z) args args' typs ->
     typing_spine Σ Γ (type_of_constructor mdecl cdecl (i, k) u) args T ->
     typing_spine Σ Γ (type_of_constructor mdecl cdecl (i, k) u') args' T).
+
+(** ** A defect in [cumul_Ind] and [cumul_Construct] that this exposes.
+
+    The two hypotheses above are FALSE for an environment declaring a
+    cumulative inductive, and so are the two fields they discharge.  The
+    reduction is faithful, in that the falsity survives it verbatim and in
+    the smallest possible instance, which is how it was noticed.  It is
+    recorded here rather than acted on because the repair is a change to
+    [PCUICCumulativitySpec.v] and not this file's to make.
+
+    Take a polymorphic inductive block with one body [I], no parameters, no
+    indices, arity [tSort Type@{a}] over its own level [a], and
+    [ind_variance = Some [Covariant]].  That is what is inferred whenever
+    nothing forces [Invariant]; note also that no field of [on_inductive]
+    constrains [ind_variance] at all on this branch, so [Irrelevant] is
+    available too and gives the same counterexample.  Let [u] and [v] be two
+    levels of the environment with [u < v] among its constraints.
+
+    - [cumul_Ind] at [pb = Cumul] with [args = args' = []].  The arity's
+      context has no assumptions, so [global_variance_gen] passes its [napp]
+      test at [napp = 0] and answers [Variance [Covariant]]; [cmp_universe_variance]
+      at [Covariant] is [compare_universe Σ Cumul], that is [leq_universe], so
+      [cumul_Ind_univ Σ Cumul I 0 [u] [v]] holds.  Both instances are
+      consistent, and the left-hand side is typed at [A := tSort Type@{u}].
+      The rule concludes
+      [Σ ;;; [] ⊢ tInd I [u] ≤s[Cumul] tInd I [v] : tSort Type@{u}].  Its
+      right-hand side is typed at [tSort Type@{v}] and at no smaller sort:
+      [tInd I [v] : tSort Type@{u}] would take a [type_Cumul] step along
+      [tSort Type@{v} ≤s[Cumul] tSort Type@{u}], which [cumul_Sort] grants
+      only at [leq_sort Σ Type@{v} Type@{u}].
+
+    - [cumul_Construct] with a nullary constructor of [I] and
+      [args = args' = []].  Here [global_variance_gen] answers [AllIrrelevant],
+      since the constructor is fully applied ([cstr_arity + ind_npars = 0 <= 0]),
+      and [cmp_opt_variance] on [AllIrrelevant] is [#|u| = #|u'|], so [v] is
+      arbitrary.  The rule concludes at [A := tInd I [u]], and
+      [tConstruct I 0 [v] : tInd I [u]] would take a [Cumul] chain from
+      [tInd I [v]] to [tInd I [u]], which [cumul_Ind] grants only at
+      [leq_universe Σ v u].
+
+    The two are one defect.  It is the one the comment on
+    [global_variance_gen] states when it says that fully applied constructors
+    "are always compared at the same supertype": that is an argument about
+    UNTYPED conversion, where the two sides are terms of a common type and
+    the instance cannot be observed.  Once the judgement carries a type index
+    read off the LEFT-hand side, as [cumul_Ind] and [cumul_Construct] both
+    do, the index can be the left side's own sort, and the right side does
+    not live there.  This is the family of (S1) and (S2) in the header of
+    [PCUICCumulTyping.v]; the premise those two added,
+    [consistent_instance_ext Σ mdecl.(ind_universes) u'], is necessary but
+    does not reach this.
+
+    Nothing above is machine checked: building a well-formed environment with
+    a cumulative inductive is a development of its own.  What is machine
+    checked is that the two fields reduce to exactly the two hypotheses, so
+    the counterexample has only to be read against them.
+
+    The repair that matches what this branch already did for [cumul_App],
+    which carries [type_App]'s paranoid premise for the same kind of reason,
+    is for the two rules to carry the typing of their RIGHT-hand side at [A]
+    alongside the typing of their left-hand side.  Both fields and both
+    hypotheses are then immediate.  A repair that instead indexed the
+    conclusion at a sort typing both sides would be closer to the intended
+    meaning of inductive cumulativity, but it changes the shape of the rule.
+    Choosing between them is a spec decision. *)
 
 (** ** (G6), verbatim. *)
 Lemma cumul_Ind_right :
