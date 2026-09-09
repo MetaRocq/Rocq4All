@@ -75,9 +75,10 @@
       Both are inversion of the TYPED conversion, which is the branch's
       standing gap (see the parked [ind_arity_upto_not_sort] and
       [ind_arity_upto_tProd_inv] of Conversion/PCUICTypeShape.v).  The first
-      says a sort and a product are not functions, the second that a sort, a
-      product, a lambda and an inductive application are not elements of an
-      inductive type.  Both are needed only through their four uses here.
+      says a sort and a product are not functions, and is used at those two
+      shapes only; the second says a sort, a product, a lambda and an
+      inductive application are not elements of an inductive type, and is
+      used at those four.
     - [case_ctor_fires], [proj_ctor_fires], [fix_fires]: the redex leaves.
       These are the canonicity-flavoured residue the header of
       Conversion/PCUICWhnfProgress.v announces.  [case_ctor_fires] and
@@ -237,7 +238,11 @@ Inductive irrel_block {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
 | ib_proj pr c T :
     Σ ;;; Γ |- c : T -> is_irrelevant typing Σ Γ T ->
     irrel_block Σ Γ (tProj pr c)
-| ib_fix mfix idx args a T :
+(** The premises of [whne_tFix_irrel] are kept, so that [ib_fix_whne] below
+    can say that this leaf, unlike the other two, IS a weak head normal
+    form. *)
+| ib_fix mfix idx args a narg fn T :
+    unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg -> whnf Σ Γ a ->
     Σ ;;; Γ |- a : T -> is_irrelevant typing Σ Γ T ->
     irrel_block Σ Γ (tApp (mkApps (tFix mfix idx) args) a)
 
@@ -246,6 +251,22 @@ Inductive irrel_block {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
 | ib_proj_c pr c : irrel_block Σ Γ c -> irrel_block Σ Γ (tProj pr c)
 | ib_fix_arg mfix idx args a :
     irrel_block Σ Γ a -> irrel_block Σ Γ (tApp (mkApps (tFix mfix idx) args) a).
+
+(** The fixpoint leaf of [irrel_block] is already covered by [whne]: it is
+    [whne_tFix_irrel], at the spine that ends with the structural argument.
+    So of the three leaves only the [tCase] and the [tProj] ones are shapes
+    Conversion/PCUICNormal.v does not classify. *)
+Lemma ib_fix_whne {cf : checker_flags} {Σ : global_env_ext}
+      {Γ mfix idx args a narg fn T} :
+  unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg -> whnf Σ Γ a ->
+  Σ ;;; Γ |- a : T -> is_irrelevant typing Σ Γ T ->
+  whne Σ Γ (tApp (mkApps (tFix mfix idx) args) a).
+Proof.
+  intros hu hlen hw ht hi.
+  rewrite mkApps_snoc.
+  eapply whne_tFix_irrel; [exact hu| |exact hw|exact ht|exact hi].
+  rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //.
+Qed.
 
 (* ========================================================================== *)
 (** * 4. The five residues                                                    *)
@@ -431,7 +452,7 @@ Proof using wfΣ hProd hInd hCase hProj hFix.
   - (* whb_fix *)
     destruct (hFix _ _ _ _ _ _ _ _ hu hlen hw hn ht) as [[v hv]|(T & haT & hirr)].
     + left. now exists v.
-    + right. now econstructor.
+    + right. now eapply ib_fix.
 
   - (* whb_app_c *)
     destruct (inversion_App ht) as (na & A' & B' & hf & _ & _).
