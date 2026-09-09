@@ -1,0 +1,564 @@
+(* Distributed under the terms of the MIT license. *)
+
+(** * The stored type of a projection is a type.
+
+    [PCUICValidityProj.v] reduces validity at [type_Proj] to two facts and
+    proves everything above them.  This file closes the first of the two,
+    [hProjType], which is upstream's [PCUICInductives.declared_projection_type]:
+
+      [isType (Σ.1, ind_universes mdecl)
+              (projection_context_gen p.(proj_ind) mdecl idecl) pdecl.(proj_type)]
+
+    Upstream proves it by [PCUICInductives.declared_projections], a strong
+    induction on the projection index that rebuilds the argument context of the
+    record's single constructor one projection at a time.  That file, and the
+    files it rests on ([PCUICSpine.v], [PCUICArities.v], [PCUICContexts.v]),
+    are not in this branch's build: they belong to the untyped conversion
+    stack this branch replaces.  Everything they contribute that this argument
+    actually needs is reproved here, from the typed system:
+
+    - sections 1 and 2, the syntax of [smash_context] and [extended_subst],
+      and the well formedness of a smashed context;
+    - section 3, the [subslet] for [extended_subst] and the [spine_subst] that
+      exhibits a smashed context as an instance of the context it smashes;
+    - section 5, the declaration invariants, read off [on_declared_projection];
+    - sections 6 to 8, the induction itself.
+
+    ** The residue
+
+    Two facts about the ABSTRACT INSTANCE of a declaration are assumed, in
+    section 4, as [hAbstractCons] and [hAbstractId].  Both are upstream lemmas
+    of [Conversion/PCUICUnivSubstitutionConv.v]
+    ([consistent_instance_ext_abstract_instance] and
+    [typed_subst_abstract_instance]); the versions on this branch stop short of
+    them, and both go through machinery about universes and about the typing
+    judgement that has nothing to do with projections.  They are stated here
+    tied to a [declared_minductive], which is the only shape this file uses
+    them in.  See section 4 for the record of what was tried against them.
+
+    Nothing is admitted and this file declares no axiom. *)
+
+From Equations Require Import Equations.
+From Equations.Prop Require Import DepElim.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICInduction
+     PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICGlobalEnv
+     PCUICContextSubst PCUICSigmaCalculus PCUICClosed PCUICClosedConv PCUICClosedTyp
+     PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWeakeningConv PCUICWeakeningTyp
+     PCUICSubslet PCUICSubstitution PCUICInstConv PCUICOnFreeVars
+     PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
+     PCUICCasePredicate PCUICValidityCase PCUICValidityCtor PCUICValidityProj.
+
+From Stdlib Require Import ssreflect ssrbool.
+
+Implicit Types (cf : checker_flags) (Σ : global_env_ext).
+
+(* ========================================================================== *)
+(** * 1. Syntax: [smash_context], [extended_subst] and [to_extended_list]     *)
+(*                                                                            *)
+(*  All of this section is upstream's, from [PCUICContexts.v],                 *)
+(*  [Conversion/PCUICWeakeningConv.v], [PCUICSpine.v] and                      *)
+(*  [PCUICInductives.v], repeated here because none of those files is in this  *)
+(*  build.  Nothing in it mentions typing.                                     *)
+(* ========================================================================== *)
+
+(** [Conversion/PCUICWeakeningConv.smash_context_lift]. *)
+Lemma smash_context_lift Δ k n Γ :
+  smash_context (lift_context n (k + #|Γ|) Δ) (lift_context n k Γ) =
+  lift_context n k (smash_context Δ Γ).
+Proof.
+  revert Δ. induction Γ as [|[na [b|] ty]]; intros Δ; simpl; auto.
+  - now rewrite Nat.add_0_r.
+  - rewrite -IHΓ.
+    rewrite lift_context_snoc /=. f_equal.
+    rewrite !subst_context_alt !lift_context_alt !mapi_compose.
+    apply mapi_ext=> n' x.
+    destruct x as [na' [b'|] ty']; simpl.
+    * rewrite !mapi_length /lift_decl /subst_decl /= /map_decl /=; f_equal.
+      + f_equal. rewrite Nat.add_0_r distr_lift_subst_rec /=.
+        lia_f_equal.
+      + rewrite Nat.add_0_r distr_lift_subst_rec; simpl. lia_f_equal.
+    * rewrite !mapi_length /lift_decl /subst_decl /= /map_decl /=; f_equal.
+      rewrite Nat.add_0_r distr_lift_subst_rec /=.
+      repeat (lia || f_equal).
+  - rewrite -IHΓ.
+    rewrite lift_context_snoc /= // /lift_decl /subst_decl /map_decl /=.
+    f_equal.
+    rewrite lift_context_app. simpl.
+    rewrite /app_context; lia_f_equal.
+    rewrite /lift_context // /fold_context_k /= /map_decl /=.
+    now lia_f_equal.
+Qed.
+
+(** [PCUICContexts.reln_app]. *)
+Lemma reln_app acc Γ Δ k : reln acc k (Γ ++ Δ) =
+  reln (reln acc k Γ) (#|Γ| + k) Δ.
+Proof.
+  induction Γ in acc, Δ, k |- *; simpl; auto.
+  destruct a as [na [b|] ty]. rewrite IHΓ. f_equal. lia.
+  simpl. rewrite IHΓ. f_equal. lia.
+Qed.
+
+(** [PCUICContexts.map_subst_app_decomp]. *)
+Lemma map_subst_app_decomp (l l' : list term) (k : nat) (ts : list term) :
+  map (subst (l ++ l') k) ts = map (fun x => subst l' k (subst (map (lift0 #|l'|) l) k x)) ts.
+Proof.
+  apply map_ext. apply subst_app_decomp.
+Qed.
+
+(** [PCUICContexts.map_reln_ext]. *)
+Lemma map_reln_ext (f g : term -> term) k Γ :
+  (forall n, n < #|Γ| -> f (tRel (k + n)) = g (tRel (k + n))) ->
+  map f (reln [] k Γ) = map g (reln [] k Γ).
+Proof.
+  intros Hf.
+  induction Γ as [|[? [] ?] ?] in k, Hf |- *; simpl; auto.
+  - rewrite reln_acc map_app. simpl.
+    rewrite map_app /=. rewrite IHΓ //.
+    intros. simpl in Hf. specialize (Hf (S n)).
+    forward Hf. lia. rewrite -Nat.add_assoc. apply Hf.
+  - rewrite reln_acc map_app. simpl.
+    rewrite map_app /= IHΓ //.
+    intros. simpl in Hf. specialize (Hf (S n)).
+    forward Hf. lia. rewrite -Nat.add_assoc. apply Hf.
+    f_equal. f_equal. specialize (Hf 0). simpl in Hf.
+    forward Hf by lia. now rewrite Nat.add_0_r in Hf.
+Qed.
+
+(** [PCUICContexts.extended_subst_to_extended_list_k]. *)
+Lemma extended_subst_to_extended_list_k Γ k :
+  (map (subst (extended_subst Γ 0) k) (to_extended_list_k Γ k)) =
+  to_extended_list_k (smash_context [] Γ) k.
+Proof.
+  unfold to_extended_list_k.
+  induction Γ in k |- *. simpl. reflexivity.
+  destruct a as [? [] ?]; simpl.
+  - rewrite smash_context_acc //.
+    rewrite reln_app. autorewrite with len. simpl.
+    rewrite -IHΓ //. rewrite Nat.add_1_r.
+    rewrite (reln_lift 1).
+    clear.
+    rewrite (map_subst_app_decomp [_]).
+    rewrite -map_map_compose. f_equal.
+    simpl.
+    generalize (lift0 #|extended_subst Γ 0|
+      (subst0 (extended_subst Γ 0) (lift (context_assumptions Γ) #|Γ| t))).
+    intros t0.
+    change 1 with #|[t0]|.
+    generalize [t0]. clear.
+    intros l. generalize (Nat.le_refl k).
+    generalize k at 1 3.
+    induction Γ as [|[? [] ?] ?] in k, l |- *; simpl. reflexivity.
+    simpl. intros k0 le0. apply IHΓ. lia.
+    intros k0 lek0. rewrite reln_acc map_app. simpl.
+    rewrite map_app. simpl.
+    elim: leb_spec_Set => Hle. f_equal. apply IHΓ. lia.
+    f_equal. elim: nth_error_spec => [x Hx Hl|Hl]. lia.
+    f_equal. lia. lia.
+  - rewrite smash_context_acc //.
+    simpl.
+    rewrite reln_acc map_app.
+    rewrite (reln_acc [_] _ (smash_context [] Γ)).
+    simpl. rewrite Nat.leb_refl Nat.sub_diag /=. f_equal.
+    rewrite -IHΓ //.
+    2:{ do 2 f_equal; lia. }
+    apply map_reln_ext => n Hn.
+    rewrite lift_extended_subst //.
+    replace (k + 1 + n) with (S (k + n)) by lia.
+    simpl.
+    elim: leb_spec_Set => Hle; [|lia].
+    elim: leb_spec_Set => Hle'; [|lia].
+    replace (S (k + n) - k) with (S n) by lia.
+    replace (S (k + n) - (k + 1)) with n by lia.
+    simpl.
+    rewrite nth_error_map.
+    elim: nth_error_spec => [x Hx Hlen|Hlen].
+    simpl. rewrite simpl_lift; try lia. f_equal. simpl.
+    autorewrite with len in Hlen. lia.
+Qed.
+
+(** [PCUICContexts.assumption_context_fold]. *)
+Lemma assumption_context_fold f Γ :
+  assumption_context Γ -> assumption_context (fold_context_k f Γ).
+Proof.
+  induction 1; simpl. constructor. rewrite fold_context_k_snoc0.
+  now constructor.
+Qed.
+
+(** [PCUICContexts.smash_context_app_expand]. *)
+Lemma smash_context_app_expand Γ Δ Δ' :
+  smash_context Γ (Δ ,,, Δ') =
+  smash_context [] Δ ,,, expand_lets_ctx Δ (smash_context Γ Δ').
+Proof.
+  rewrite smash_context_app smash_context_acc.
+  rewrite /expand_lets_k_ctx /app_context. f_equal.
+Qed.
+
+(** [PCUICContexts.expand_lets_smash_context]. *)
+Lemma expand_lets_smash_context Γ Δ Δ' :
+  expand_lets_ctx Γ (smash_context Δ Δ') =
+  smash_context (expand_lets_k_ctx Γ #|Δ'| Δ) (expand_lets_ctx Γ Δ').
+Proof.
+  rewrite /expand_lets_ctx /expand_lets_k_ctx.
+  rewrite -smash_context_lift -smash_context_subst /=; len.
+Qed.
+
+(** [PCUICInductives.subst_context_lift_context_cancel]. *)
+Lemma subst_context_lift_context_cancel s k n Γ :
+  n = #|s| ->
+  subst_context s k (lift_context n k Γ) = Γ.
+Proof.
+  intros ->.
+  induction Γ as [|[na [b|] ty] Γ']; auto;
+    rewrite !lift_context_snoc !subst_context_snoc /= /subst_decl /map_decl /snoc /=; simpl; f_equal;
+    auto; f_equal; len;
+    rewrite -(Nat.add_0_r #|s|) simpl_subst_rec /= // ?lift0_id //; lia.
+Qed.
+
+(** [PCUICSpine.subst_context_lift_context_comm]. *)
+Lemma subst_context_lift_context_comm (Γ : context) n k k' s :
+  k' = k + n ->
+  subst_context s k' (lift_context n k Γ) =
+  lift_context n k (subst_context s k Γ).
+Proof.
+  intros ->; induction Γ as [|[? [] ?] ?] in |- *; auto;
+    rewrite !lift_context_snoc !subst_context_snoc !lift_context_snoc /=
+      /subst_decl /lift_decl /map_decl /=.
+  - rewrite IHΓ //. f_equal. f_equal. f_equal; len.
+    rewrite commut_lift_subst_rec. lia. lia_f_equal.
+    len.
+    rewrite commut_lift_subst_rec. lia. lia_f_equal.
+  - f_equal. apply IHΓ => //.
+    f_equal; len. rewrite commut_lift_subst_rec //; try lia.
+    lia_f_equal.
+Qed.
+
+(** [PCUICSpine.subst_lift1] and [PCUICSpine.map_subst_lift1].  Upstream's
+    proof goes through [PCUICParallelReduction.subst_skipn'], a file this
+    branch does not have; this one is [subst_app_decomp] plus
+    [simpl_subst_k]. *)
+Lemma subst_lift1 x s t : subst0 (x :: s) (lift0 1 t) = subst0 s t.
+Proof.
+  change (x :: s) with ([x] ++ s).
+  rewrite subst_app_decomp /=.
+  now rewrite (simpl_subst_k [_] _ 0 1).
+Qed.
+
+Lemma map_subst_lift1 x s l : map (subst0 (x :: s) ∘ lift0 1) l = map (subst0 s) l.
+Proof.
+  apply map_ext => t. apply subst_lift1.
+Qed.
+
+(** [PCUICSpine.map_subst_extended_subst_lift_to_extended_list_k]. *)
+Lemma map_subst_extended_subst_lift_to_extended_list_k Γ :
+  map (subst0 (extended_subst Γ 0)) (map (lift (context_assumptions Γ) #|Γ|)
+    (to_extended_list Γ)) = to_extended_list (smash_context [] Γ).
+Proof.
+  induction Γ as [|[na [b|] ty] ?]; cbn; auto.
+  rewrite (reln_lift 1).
+  rewrite -[reln [] 0 (smash_context [] Γ)]IHΓ.
+  rewrite !map_map_compose. apply map_ext => x.
+  rewrite -Nat.add_1_r -(permute_lift _ _ _ 1). lia.
+  rewrite (subst_app_decomp [_]).
+  rewrite simpl_subst_k /= //.
+  rewrite reln_acc (reln_lift 1) map_app /=.
+  rewrite smash_context_acc /= (reln_acc [tRel 0]) (reln_lift 1) map_app /=.
+  f_equal.
+  rewrite -[reln [] 0 (smash_context [] Γ)]IHΓ.
+  rewrite !map_map_compose. apply map_ext => x.
+  rewrite -(Nat.add_1_r #|Γ|) -(permute_lift _ _ _ 1). lia.
+  rewrite (subst_app_decomp [_]).
+  rewrite simpl_subst_k /= //.
+  rewrite lift_extended_subst.
+  rewrite distr_lift_subst. f_equal.
+  autorewrite with len. rewrite simpl_lift; lia_f_equal.
+Qed.
+
+(** [PCUICInductives.subst_context_extended_subst_expand]. *)
+Lemma subst_context_extended_subst_expand Γ Δ :
+  closedn_ctx #|Γ| Δ ->
+  subst_context (extended_subst Γ 0) 0 Δ =
+  expand_lets_ctx Γ Δ.
+Proof.
+  intros.
+  rewrite /expand_lets_ctx /expand_lets_k_ctx.
+  rewrite closed_ctx_lift //.
+Qed.
+
+(** [PCUICInductives.projs_subst_above]. *)
+Lemma projs_subst_above s (n : nat) ind npars k : n > 0 ->
+  map (subst s n) (projs ind npars k) = projs ind npars k.
+Proof.
+  induction k; simpl; auto. intros.
+  f_equal; auto. elim: Nat.leb_spec => //; lia.
+Qed.
+
+(** [PCUICInductives.subst_id]: substituting the reversed de Bruijn indices of
+    an assumption context into a term closed at that length does nothing. *)
+Lemma subst_id s Γ t :
+  closedn #|s| t ->
+  assumption_context Γ ->
+  s = List.rev (to_extended_list Γ) ->
+  subst s 0 t = t.
+Proof.
+  intros cl ass eq.
+  autorewrite with sigma.
+  rewrite -{2}(subst_ids t).
+  eapply inst_ext_closed; eauto.
+  intros.
+  unfold ids, subst_consn. simpl.
+  destruct (snd (nth_error_Some' s x) H). rewrite e.
+  subst s.
+  rewrite /to_extended_list /to_extended_list_k in e.
+  rewrite List.length_rev in cl, H. autorewrite with len in *.
+  rewrite reln_alt_eq in e.
+  rewrite app_nil_r List.rev_involutive in e.
+  clear -ass e. revert e.
+  rewrite -{2}(Nat.add_0_r x).
+  generalize 0.
+  induction Γ in x, ass, x0 |- * => n.
+  - simpl in *. rewrite nth_error_nil => //.
+  - depelim ass; simpl.
+    destruct x; simpl in *; try congruence.
+    move=> e; specialize (IHΓ ass); simpl in e.
+    specialize (IHΓ _ _ _ e). subst x0. f_equal. lia.
+Qed.
+
+(** A declaration of an assumption context has no body. *)
+Lemma nth_error_assumption_context Γ n d :
+  assumption_context Γ -> nth_error Γ n = Some d -> decl_body d = None.
+Proof.
+  induction Γ in n, d |- *; destruct n; simpl; try congruence.
+  - intros ass [= <-]. now depelim ass.
+  - intros ass hn. depelim ass. now eapply IHΓ.
+Qed.
+
+(* ========================================================================== *)
+(** * 2. Smashing a context preserves well formedness                         *)
+(*                                                                            *)
+(*  Upstream's [PCUICContexts.v], section [WfEnv].  A let-in of the context is *)
+(*  substituted into what stands under it, which is [substitution] with a      *)
+(*  one-entry [subslet].                                                       *)
+(* ========================================================================== *)
+
+Section WfSmash.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma wf_local_rel_smash_context_gen {Γ Δ Δ'} :
+  wf_local Σ (Δ' ,,, Γ) ->
+  wf_local_rel Σ (Δ' ,,, Γ) Δ ->
+  wf_local_rel Σ Δ' (smash_context Δ Γ).
+Proof using wfΣ.
+  induction Γ in Δ |- *; simpl; auto.
+  intros wfΓ wfΔ. depelim wfΓ; simpl.
+  - apply IHΓ; auto. eapply All_local_env_app; auto.
+    + constructor; auto; constructor.
+    + eapply All_local_env_impl; eauto. simpl; intros.
+      now rewrite app_context_assoc.
+  - apply IHΓ; auto.
+    apply All_local_env_fold, All_local_env_impl with (1 := wfΔ).
+    intros Γ' j X.
+    apply lift_typing_f_impl with (1 := X) => // ?? HT.
+    rewrite Nat.add_0_r.
+    eapply (substitution (Γ':=[vdef na b t]) (s := [b])) in HT; eauto.
+    rewrite -{1}(subst_empty 0 b).
+    repeat constructor.
+    rewrite !subst_empty.
+    now eapply unlift_TermTyp.
+Qed.
+
+Lemma wf_local_rel_smash_context {Γ Δ} :
+  wf_local Σ (Δ ,,, Γ) ->
+  wf_local_rel Σ Δ (smash_context [] Γ).
+Proof using wfΣ.
+  intros. eapply wf_local_rel_smash_context_gen; eauto. constructor.
+Qed.
+
+Lemma wf_local_smash_end Γ Δ :
+  wf_local Σ (Γ ,,, Δ) -> wf_local Σ (Γ ,,, smash_context [] Δ).
+Proof using wfΣ.
+  intros wf.
+  apply All_local_env_app.
+  - now apply All_local_env_app_inv in wf.
+  - eapply wf_local_rel_smash_context; auto.
+Qed.
+
+Lemma wf_local_rel_empty Γ : wf_local_rel Σ [] Γ <~> wf_local Σ Γ.
+Proof using Type.
+  split.
+  - intros h. eapply (All_local_env_impl _ _ _ h). pcuicfo.
+    red in X |- *. now rewrite app_context_nil_l in X.
+  - intros h. eapply (All_local_env_impl _ _ _ h). pcuicfo.
+    red in X |- *. now rewrite app_context_nil_l.
+Qed.
+
+Lemma wf_local_smash_context {Γ} :
+  wf_local Σ Γ -> wf_local Σ (smash_context [] Γ).
+Proof using wfΣ.
+  intros; apply wf_local_rel_empty. eapply wf_local_rel_smash_context.
+  rewrite ?app_context_nil_l; eauto.
+Qed.
+
+End WfSmash.
+
+(* ========================================================================== *)
+(** * 3. The substitution a smashed context provides                          *)
+(*                                                                            *)
+(*  [extended_subst Δ 0] instantiates [Δ] in [smash_context [] Δ]: the         *)
+(*  assumptions go to their own de Bruijn indices and the definitions to their *)
+(*  bodies.  Upstream's [PCUICContexts.v] and [PCUICInductives.v].             *)
+(* ========================================================================== *)
+
+(** [PCUICContexts.subslet_lift]. *)
+Lemma subslet_lift {cf} {Σ : global_env_ext} {wfΣ : wf Σ} (Γ Δ : context) s Δ' :
+  wf_local Σ (Γ ,,, Δ) ->
+  subslet Σ Γ s Δ' ->
+  subslet Σ (Γ ,,, Δ) (map (lift0 #|Δ|) s) (lift_context #|Δ| 0 Δ').
+Proof.
+  move=> wfl.
+  induction 1; rewrite ?lift_context_snoc /=; try constructor; auto.
+  - simpl.
+    rewrite -(subslet_length X).
+    rewrite -distr_lift_subst. apply weakening; eauto.
+  - rewrite -(subslet_length X).
+    rewrite distr_lift_subst. constructor; auto.
+    rewrite - !distr_lift_subst. apply weakening; eauto.
+Qed.
+
+(** [PCUICContexts.subslet_extended_subst]. *)
+Lemma subslet_extended_subst {cf} {Σ : global_env_ext} {wfΣ : wf Σ} Γ Δ :
+  wf_local Σ (Γ ,,, Δ) ->
+  subslet Σ (Γ ,,, smash_context [] Δ)
+    (extended_subst Δ 0)
+    (lift_context (context_assumptions Δ) 0 Δ).
+Proof.
+  move=> wfΔ.
+  eapply All_local_env_app_inv in wfΔ as [wfΓ wfΔ].
+  induction Δ as [|[na [d|] ?] ?] in wfΔ |- *; simpl; try constructor.
+  * depelim wfΔ. repeat red in l, l0.
+    specialize (IHΔ wfΔ).
+    rewrite lift_context_snoc /lift_decl /= /map_decl /=.
+    len.
+    constructor => //.
+    apply unlift_TermTyp in l.
+    eapply (weakening_typing (Γ'' := smash_context [] Δ)) in l.
+    len in l. simpl in l. simpl.
+    2:{ eapply wf_local_smash_end; pcuic. }
+    eapply (substitution (Δ := [])) in l; tea.
+  * rewrite smash_context_acc. simpl.
+    rewrite /map_decl /= /map_decl /=. simpl.
+    depelim wfΔ.
+    specialize (IHΔ wfΔ).
+    rewrite lift_context_snoc /lift_decl /= /map_decl /=.
+    assert (wf_local Σ (Γ ,,, smash_context [] Δ)).
+    { eapply wf_local_smash_end. now eapply All_local_env_app. }
+    assert (wf_local Σ (Γ ,,, smash_context [] Δ ,, mkdecl na None
+        (subst0 (extended_subst Δ 0) (lift (context_assumptions Δ) #|Δ| decl_type)))).
+    { simpl. constructor; tas.
+      eapply lift_typing_f_impl with (f := fun t => _ (_ t)) (1 := l) => // ?? Hs.
+      eapply (weakening_typing (Γ'' := smash_context [] Δ)) in Hs; tas.
+      len in Hs.
+      now eapply (substitution (Δ := [])) in Hs. }
+    constructor.
+    - rewrite (lift_extended_subst _ 1).
+      rewrite -(lift_context_lift_context 1 _).
+      eapply (subslet_lift _ [_]); eauto.
+    - eapply meta_conv.
+      + econstructor; tas. reflexivity.
+      + simpl. rewrite (lift_extended_subst _ 1).
+        rewrite distr_lift_subst. f_equal. len.
+        now rewrite simpl_lift; try lia.
+Qed.
+
+(** [reln_lift] at the one instance used below, with the sum computed so that
+    ssreflect's keyed rewriting can find it. *)
+Lemma reln_lift1 (G : context) : reln [] 1 G = map (lift0 1) (reln [] 0 G).
+Proof. exact (reln_lift 1 0 G). Qed.
+
+(** [PCUICInductives.context_subst_to_extended_list_k]. *)
+Lemma context_subst_to_extended_list_k {cf} {Σ : global_env_ext} {wfΣ : wf Σ} Δ :
+  wf_local Σ Δ ->
+  context_subst Δ
+    (map (subst0 (extended_subst Δ 0)) (to_extended_list_k Δ 0))
+    (extended_subst Δ 0).
+Proof.
+  move=> wfΔ.
+  generalize 0 at 1 4.
+  induction Δ as [|[na [d|] ?] ?] in wfΔ |- *; simpl; auto;
+  depelim wfΔ.
+  * apply unlift_TermTyp in l.
+    intros n. rewrite extended_subst_length. rewrite lift_closed. 1: fvs.
+    rewrite /to_extended_list_k /= reln_lift1.
+    rewrite map_map_compose map_subst_lift1.
+    constructor. apply IHΔ; auto.
+  * intros n.
+    rewrite /to_extended_list_k /= (reln_acc [tRel 0] 1 Δ) map_app /=.
+    constructor.
+    rewrite reln_lift1 map_map_compose map_subst_lift1.
+    apply IHΔ; auto.
+Qed.
+
+(** [PCUICInductives.subslet_extended_subst], the form without the lifting:
+    the extended substitution instantiates the context itself, in its own
+    smashing.  Upstream's closedness side conditions are discharged here by
+    [subject_closed] and [closed_wf_local] rather than by the [fvs] hint
+    database, which on this branch does not see through [lift_typing]. *)
+Lemma subslet_extended_subst_nil {cf} {Σ : global_env_ext} {wfΣ : wf Σ} Δ :
+  wf_local Σ Δ ->
+  subslet Σ (smash_context [] Δ) (extended_subst Δ 0) Δ.
+Proof.
+  move=> wfΔ.
+  induction Δ as [|[na [d|] ?] ?] in wfΔ |- *; simpl; auto; depelim wfΔ.
+  - constructor.
+  - (* a definition: it goes to its own body, substituted *)
+    specialize (IHΔ wfΔ).
+    apply unlift_TermTyp in l.
+    assert (cl : closedn #|Δ| d) by exact (subject_closed l).
+    rewrite extended_subst_length (lift_closed _ _ _ cl).
+    constructor; [exact IHΔ|].
+    eapply (weaken_ctx (smash_context [] Δ)) in l;
+      [|apply wf_local_smash_context; assumption].
+    exact (substitution (Δ := []) IHΔ l).
+  - (* an assumption: it goes to its own de Bruijn index in the smashing *)
+    specialize (IHΔ wfΔ).
+    assert (cl : closedn #|Δ| decl_type).
+    { destruct l as (_ & s & hs & _). exact (subject_closed hs). }
+    assert (clΔ : closed_ctx Δ) by exact (closed_wf_local wfΣ wfΔ).
+    rewrite smash_context_acc /= /map_decl /= (lift_closed _ _ _ cl).
+    assert (wfsm : wf_local Σ (smash_context [] Δ)) by now apply wf_local_smash_context.
+    assert (hty : lift_typing typing Σ (smash_context [] Δ)
+                    (j_vass na (subst0 (extended_subst Δ 0) decl_type))).
+    { apply lift_sorting_it_impl_gen with l => // Hs.
+      eapply (weaken_ctx (smash_context [] Δ)) in Hs; [|assumption].
+      exact (substitution (Δ := []) IHΔ Hs). }
+    rewrite (lift_extended_subst Δ 1).
+    constructor.
+    + pose proof (subslet_lift (Σ := Σ) (smash_context [] Δ)
+                    [vass na (subst0 (extended_subst Δ 0) decl_type)]
+                    (extended_subst Δ 0) Δ
+                    ltac:(constructor; assumption) IHΔ) as h.
+      rewrite (closed_ctx_lift 1 0 Δ clΔ) in h. exact h.
+    + eapply refine_type.
+      * econstructor; [constructor; eassumption|reflexivity].
+      * cbn. rewrite distr_lift_subst. f_equal.
+        rewrite lift_closed //. now len.
+Qed.
+
+(** [PCUICInductives.spine_subst_smash_inv]: the smashed context is an instance
+    of the context it smashes, at [extended_subst].  [spine_subst] is the
+    record of PCUICValidityCase.v. *)
+Lemma spine_subst_smash_inv {cf} {Σ : global_env_ext} {wfΣ : wf Σ} (Δ : context) :
+  wf_local Σ Δ ->
+  spine_subst (Σ := Σ) (smash_context [] Δ)
+    (to_extended_list (smash_context [] Δ)) (extended_subst Δ 0) Δ.
+Proof.
+  move=> wfΔ.
+  split.
+  - eapply wf_local_smash_context; auto.
+  - eapply (PCUICWeakeningTyp.weaken_wf_local (Δ := Δ)); auto.
+    apply wf_local_smash_context; auto.
+  - rewrite /to_extended_list -extended_subst_to_extended_list_k.
+    exact (context_subst_to_extended_list_k (wfΣ := wfΣ) Δ wfΔ).
+  - now apply subslet_extended_subst_nil.
+Qed.
