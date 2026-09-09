@@ -90,6 +90,11 @@ Context (hSpecTyped : forall Γ pb t u A,
     whose five global-head cases are closed on this branch. *)
 Context (hValid : forall Γ t T, Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s).
 
+(** (O4), proved in Conversion/PCUICAlgoConvType.v. *)
+Context (hO4 : forall Γ pb t u A B s,
+            Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- B : tSort s ->
+            Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B).
+
 (** (O6).  A mutual induction over [conv_mutrect]; not proved yet. *)
 Context (hO6 : @ConvImpliesCumulStatement cf).
 
@@ -232,11 +237,12 @@ Qed.
 (* ========================================================================== *)
 (** * 3. The cases of (O8) that close with no new input                       *)
 (*                                                                            *)
-(*  Nine of the twenty nine, all of them reduction rules.  Each lemma is      *)
-(*  stated in exactly the shape the corresponding case of                     *)
-(*  [cumulSpec0_ind_all] presents, so that assembling the induction is        *)
-(*  mechanical once the remaining twenty are settled.  What is left, and why, *)
-(*  is listed at the end of the file.                                         *)
+(*  Fourteen of the twenty nine: the nine reduction rules that are strategy   *)
+(*  steps, the four structural rules other than transitivity and symmetry,    *)
+(*  and the two type formers.  Each lemma is stated in exactly the shape the  *)
+(*  corresponding case of [cumulSpec0_ind_all] presents, so that assembling   *)
+(*  the induction is mechanical once the remaining fifteen are settled.       *)
+(*  What is left, and why, is listed at the end of the file.                  *)
 (* ========================================================================== *)
 
 (** The workhorse for the nine reduction rules.  A rule that is a strategy
@@ -376,10 +382,137 @@ Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
 Qed.
 
 
+(** ** 3b. The four structural rules and the two type formers *)
+
+(** [cumul_Refl], goal 3.  The type is normalised first, the term retyped
+    along that reduction and normalised in turn, and [cd_Refl] closes it:
+    both sides are the same term, so they have the same weak head normal
+    form. *)
+Lemma complete_Refl {Γ pb t A} :
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ ⊢ t ≤A[pb] t : A.
+Proof using wfΣ hSR hO2 hWhnfOf hValid.
+  intro ht.
+  destruct (hValid _ _ _ ht) as (s & hA).
+  destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
+  assert (htB : Σ ;;; Γ |- t : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact ht]).
+  destruct (hWhnfOf _ _ _ htB) as (t' & rt & wt).
+  eapply cc_red; [exact hA|exact rA|exact wB|exact rt|exact wt|exact rt|exact wt|].
+  apply cd_Refl. exact (red_typed_target _ _ _ _ _ _ rt).
+Qed.
+
+(** [cumul_Cumul], goal 4.  This is (O4) verbatim, which is the whole reason
+    (O4) is stated as an admissibility rather than added to the system. *)
+Lemma complete_Cumul {Γ pb t u A B s} :
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
+  Σ ;;; Γ |- B : tSort s ->
+  Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : B.
+Proof using hO4. intros h hB hAB. exact (hO4 Γ pb t u A B s h hB hAB). Qed.
+
+(** [cumul_PI], goal 27.  [is_irrelevant] is a typing at a sort, and the sort
+    does not move when the type reduces, so the irrelevance transports along
+    the type's own reduction and [cd_PI] applies at the normal form. *)
+Lemma complete_PI {Γ pb t u A} :
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+  is_irrelevant typing Σ Γ A ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A.
+Proof using wfΣ hSR hO2 hWhnfOf.
+  intros ht hu hirr.
+  destruct hirr as (s & hA & hir).
+  destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
+  assert (htB : Σ ;;; Γ |- t : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact ht]).
+  assert (huB : Σ ;;; Γ |- u : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact hu]).
+  destruct (hWhnfOf _ _ _ htB) as (t' & rt & wt).
+  destruct (hWhnfOf _ _ _ huB) as (u' & ru & wu).
+  eapply cc_red; [exact hA|exact rA|exact wB|exact rt|exact wt|exact ru|exact wu|].
+  eapply cd_PI.
+  - exact (red_typed_target _ _ _ _ _ _ rt).
+  - exact (red_typed_target _ _ _ _ _ _ ru).
+  - exists s. exact (red_typed_target _ _ _ _ _ _ rA, hir).
+Qed.
+
+(** [cumul_Sort], goal 7.  Everything is already in weak head normal form, so
+    [cc_red] is three reflexivities, and [cd_Sort] takes the rule's premises
+    with [S] instantiated to the specification's own [Sort.super s']. *)
+Lemma complete_Sort {Γ pb s s'} :
+  wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' -> compare_sort Σ pb s s' ->
+  Σ ;;; Γ ⊢ tSort s ≤A[pb] tSort s' : tSort (Sort.super s').
+Proof using wfΣ hSpecTyped.
+  intros hwf ws ws' hc.
+  destruct (hSpecTyped _ _ _ _ _ (cumul_Sort typing Σ Γ pb s s' hwf ws ws' hc))
+    as [hts hts'].
+  assert (hS : Σ ;;; Γ |- tSort (Sort.super s')
+                        : tSort (Sort.super (Sort.super s')))
+    by (apply type_Sort; [exact hwf|now apply wf_sort_super]).
+  eapply cc_red.
+  - exact hS.
+  - apply red_typed_refl. exact hS.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact hts.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact hts'.
+  - apply whnf_tSort.
+  - eapply cd_Sort;
+      [exact hwf|exact ws|exact ws'|now apply wf_sort_super|exact hc|].
+    reflexivity.
+Qed.
+
+(** [cumul_Prod], goal 11.  [cd_Prod] takes these premises with [S]
+    instantiated to the specification's own [Sort.sort_of_product s1 s2].  The
+    one thing the specification rule does not carry is the MIRROR binder
+    judgement, and it is derivable rather than debt: the rule pins the sort
+    [s1] and its conversion premise is at [tSort s1], so the right-hand
+    domain is typed at [tSort s1] on the nose, and [eq_binder_annot]
+    transports the relevance.  This is the same derivation
+    [cumulSpec0_typing] makes at this rule. *)
+Lemma complete_Prod {Γ pb na na' a a' b b' s1 s2} :
+  eq_binder_annot na na' ->
+  lift_typing typing Σ Γ (j_vass_s na a s1) ->
+  Σ ;;; Γ ⊢ a ≤S[Conv] a' : tSort s1 ->
+  Σ ;;; Γ ⊢ a ≤A[Conv] a' : tSort s1 ->
+  Σ ;;; Γ ,, vass na a ⊢ b ≤S[pb] b' : tSort s2 ->
+  Σ ;;; Γ ,, vass na a ⊢ b ≤A[pb] b' : tSort s2 ->
+  Σ ;;; Γ ⊢ tProd na a b ≤A[pb] tProd na' a' b'
+       : tSort (Sort.sort_of_product s1 s2).
+Proof using wfΣ hSpecTyped.
+  intros hna hj hcvS hcvA hbS hbA.
+  destruct (hSpecTyped _ _ _ _ _ hcvS) as [ha ha'].
+  destruct (hSpecTyped _ _ _ _ _ hbS) as [hb _].
+  destruct (hSpecTyped _ _ _ _ _
+              (cumul_Prod typing Σ Γ pb na na' a a' b b' s1 s2 hna hj hcvS hbS))
+    as [hp hp'].
+  assert (ws1 : wf_sort Σ s1) by exact (typing_wf_sort wfΣ ha).
+  assert (ws2 : wf_sort Σ s2) by exact (typing_wf_sort wfΣ hb).
+  assert (hj' : lift_typing typing Σ Γ (j_vass_s na' a' s1)).
+  { destruct hj as (_ & s & _ & e & er). cbn in e. subst s.
+    split; [exact tt|]. exists s1. split; [exact ha'|].
+    split; [reflexivity|]. cbn in er |- *. now rewrite <- hna. }
+  assert (hprod : wf_sort Σ (Sort.sort_of_product s1 s2))
+    by (now apply wf_sort_product).
+  assert (hS : Σ ;;; Γ |- tSort (Sort.sort_of_product s1 s2)
+                        : tSort (Sort.super (Sort.sort_of_product s1 s2)))
+    by (apply type_Sort; [exact (typing_wf_local ha)|exact hprod]).
+  eapply cc_red.
+  - exact hS.
+  - apply red_typed_refl. exact hS.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact hp.
+  - apply whnf_tProd.
+  - apply red_typed_refl. exact hp'.
+  - apply whnf_tProd.
+  - eapply cd_Prod;
+      [exact hna|exact hj|exact hj'|exact hprod|exact hprod| |exact hcvA
+      |exact hbA].
+    reflexivity.
+Qed.
+
 (* ========================================================================== *)
 (** * 4. What (O8) still costs                                                *)
 (*                                                                            *)
-(*  The twenty cases this file does not close, grouped by what each needs.    *)
+(*  The fifteen cases this file does not close, grouped by what each needs.   *)
 (*  Goal numbers are the case numbers of [cumulSpec0_ind_all], in the order   *)
 (*  the constructors of [cumulSpec0] are declared.                            *)
 (*                                                                            *)
@@ -388,14 +521,8 @@ Qed.
 (*    PCUICAlgoConv.v: it needs confluence of [red1], hence local confluence  *)
 (*    plus [PCUICSN.NormalizationIn] through Newman.                          *)
 (*                                                                            *)
-(*  - Goals 2, 3, 4, [cumul_Sym], [cumul_Refl], [cumul_Cumul]: (O5), a local  *)
-(*    replay of [algo_refl_term], and (O4).  None of the three needs anything *)
-(*    new, and all three are held up only by the note below.                  *)
-(*                                                                            *)
-(*  - Goals 7, 11, [cumul_Sort] and [cumul_Prod]: [cd_Sort] and [cd_Prod]     *)
-(*    take these premises directly.  [cd_Prod] additionally wants the mirror  *)
-(*    typing of the domain, which [hSpecTyped] supplies from the rule's own   *)
-(*    domain premise, so this is bookkeeping rather than debt.                *)
+(*  - Goal 2, [cumul_Sym]: (O5), which needs nothing new but is held up by    *)
+(*    the note below.                                                         *)
 (*                                                                            *)
 (*  - Goals 5, 6, [cumul_Ind] and [cumul_Construct]: the specification rules  *)
 (*    conclude at an ARBITRARY type [A] carried by a typing premise, while    *)
@@ -424,13 +551,11 @@ Qed.
 (*    list; when it is a neutral, the case is genuinely stuck and this is the *)
 (*    content of the irrelevant iota rule not being a strategy step.          *)
 (*                                                                            *)
-(*  - Goals 27, 28, 29, [cumul_PI], [cumul_η_fun], [cumul_η_record]:          *)
-(*    [cd_PI], [cd_eta_fun] and [cd_eta_record] are the matching rules.       *)
-(*    [cd_PI] needs the irrelevance of the type transported along the type's  *)
-(*    own reduction, which is immediate since [is_irrelevant] is a typing at  *)
-(*    a sort and the sort does not move.  [cd_eta_fun] needs both sides in    *)
-(*    weak head normal form, which [cumul_η_fun] does not carry.              *)
-(*    [cd_eta_record] is (O10), which is proved.                              *)
+(*  - Goals 28, 29, [cumul_η_fun] and [cumul_η_record]: [cd_eta_fun] needs    *)
+(*    both sides in weak head normal form, which [cumul_η_fun] does not       *)
+(*    carry, so the case has to normalise first and then relate the two eta   *)
+(*    expansions, which needs transitivity.  [cd_eta_record] is (O10), which  *)
+(*    is proved, modulo the same normalisation.                               *)
 (*                                                                            *)
 (*  ** A dependency to untangle before the induction is assembled             *)
 (*                                                                            *)
