@@ -33,7 +33,14 @@
     from a non-sort to a sort, which is the vocabulary of sections 7 and 8 of
     Conversion/PCUICSortRelevance.v and of the [ind_arity_upto] argument of
     Conversion/PCUICTypeShape.v.  Reconstructing them is the same work as
-    [no_ctor_spine_type_at_sort_from], once per head. *)
+    [no_ctor_spine_type_at_sort_from], once per head, and that work is
+    started here: each of the two is SPLIT the way
+    Conversion/PCUICTypeShape.v splits the constructor one, into a TYPING
+    half and a CONVERSION half.  The typing halves, [typing_lam_type] and
+    [typing_cofix_spine_type], are proved.  What is left,
+    [no_prod_chain_to_sort] and [no_cofix_chain_to_sort], mentions no
+    typing rule at all: each says that no chain of [Cumul] steps takes the
+    head's own type to a sort. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
