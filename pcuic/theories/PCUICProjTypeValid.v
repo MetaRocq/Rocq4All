@@ -971,7 +971,89 @@ Proof.
 Qed.
 
 (* ========================================================================== *)
-(** * 8. The induction                                                        *)
+(** * 8. Two syntactic facts about the stored shape                           *)
+(* ========================================================================== *)
+
+(** [nth_error_lift_context_eq] of Syntax/PCUICLiftSubst.v is stated with the
+    lifting amount as the length of a context; this is the same with the
+    amount free. *)
+Lemma nth_error_lift_context_eq' n k (G : context) v :
+  nth_error (lift_context n k G) v =
+  option_map (lift_decl n (#|G| - S v + k)) (nth_error G v).
+Proof.
+  induction G in v |- *.
+  - simpl. unfold lift_context, fold_context_k; simpl. now rewrite nth_error_nil.
+  - simpl. destruct v; rewrite lift_context_snoc.
+    + simpl. repeat f_equal; lia.
+    + simpl. rewrite IHG; simpl in *. reflexivity.
+Qed.
+
+(** [inductive] is a record whose eta is not definitional, and the
+    [on_proj_type] invariant rebuilds the inductive from its two fields. *)
+Lemma inductive_eta (ind : inductive) :
+  {| inductive_mind := inductive_mind ind; inductive_ind := inductive_ind ind |} = ind.
+Proof. now destruct ind. Qed.
+
+(** The declaration [on_projection] looks up, in the FULLY smashed context of
+    arguments and parameters, is the corresponding declaration of the smashed
+    arguments, with the parameters smashed into it.  This is what turns the
+    stored [proj_type] into [projection_type] over a smashed argument. *)
+Lemma nth_error_smash_args_params {mdecl cdecl idx decl} :
+  idx < context_assumptions (cstr_args cdecl) ->
+  nth_error (smash_context [] (cstr_args cdecl)) idx = Some decl ->
+  nth_error (smash_context [] (cstr_args cdecl ++ ind_params mdecl)) idx =
+  Some (subst_decl (extended_subst (ind_params mdecl) 0)
+          (context_assumptions (cstr_args cdecl) - S idx)
+          (lift_decl (context_assumptions (ind_params mdecl))
+             (context_assumptions (cstr_args cdecl) - S idx + #|ind_params mdecl|)
+             decl)).
+Proof.
+  intros hidx hnth.
+  rewrite smash_context_app smash_context_acc.
+  rewrite nth_error_app_lt.
+  { len. }
+  rewrite nth_error_subst_context nth_error_lift_context_eq' hnth /=.
+  rewrite lift_context_length smash_context_length /= Nat.add_0_r.
+  reflexivity.
+Qed.
+
+(** [projection_type] and [projection_type'] are the same term: the two
+    substitutions commute past each other, the [inds] substitution having
+    nothing to do above the parameters and the extended substitution being
+    closed at the number of parameters.  This is upstream's computation inside
+    [declared_projections]. *)
+Lemma projection_type_eq {mdecl ind i ty} :
+  closed_ctx (ind_params mdecl) ->
+  context_assumptions (ind_params mdecl) = ind_npars mdecl ->
+  closedn (i + #|ind_params mdecl| + #|ind_bodies mdecl|) ty ->
+  projection_type mdecl ind i ty = projection_type' mdecl ind i ty.
+Proof.
+  intros clpars parslen clty.
+  rewrite /projection_type /projection_type' /=.
+  rewrite distr_subst.
+  rewrite projs_subst_above; [lia|].
+  rewrite projs_length.
+  f_equal.
+  replace (i + S (ind_npars mdecl)) with (i + ind_npars mdecl + 1) by lia.
+  rewrite -(commut_lift_subst_rec _ _ 1 (i + ind_npars mdecl) i); [lia|].
+  replace (S i) with (i + 1) by lia.
+  rewrite -(commut_lift_subst_rec _ _ 1 i i); [lia|].
+  f_equal.
+  rewrite distr_subst_rec.
+  rewrite map_subst_closedn.
+  { rewrite -parslen. now apply closedn_extended_subst. }
+  f_equal. len.
+  rewrite parslen.
+  rewrite -(commut_lift_subst_rec _ _ (ind_npars mdecl)
+              (i + #|ind_params mdecl|) (i + #|ind_params mdecl|)); [lia|].
+  rewrite lift_closed //.
+  rewrite -[X in closedn X _](Nat.add_0_l (i + #|ind_params mdecl|)).
+  apply closedn_subst.
+  - apply closed_inds.
+  - rewrite inds_length Nat.add_0_l. exact clty.
+Qed.
+(* ========================================================================== *)
+(** * 9. The induction                                                        *)
 (*                                                                            *)
 (*  Upstream's [PCUICInductives.declared_projections], with the substitution   *)
 (*  lemma [declared_projections_subslet_ind] it is interleaved with.  The      *)
@@ -1107,81 +1189,193 @@ Proof using wfΣ hAbstractCons hAbstractId.
             rewrite reln_lift1 rev_app_distr /=. reflexivity. }
 Qed.
 
+(** [nth_error] exposes the head of a [skipn]. *)
+Lemma skipn_nth_error_cons {A} (l : list A) k x :
+  nth_error l k = Some x -> skipn k l = x :: skipn (S k) l.
+Proof.
+  induction l in k |- *; destruct k; cbn; try discriminate.
+  - now intros [= ->].
+  - intros h. now apply IHl.
+Qed.
+
+(** Upstream's [PCUICInductives.declared_projections]. *)
+Lemma declared_projections {ind mdecl idecl cdecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  ind_ctors idecl = [cdecl] ->
+  on_projections mdecl (inductive_mind ind) (inductive_ind ind) idecl
+    (ind_indices idecl) cdecl ->
+  Alli (proj_ok ind mdecl idecl cdecl) 0 (ind_projs idecl).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros decli hctors onps.
+  assert (declc : declared_constructor Σ (ind, 0) mdecl idecl cdecl).
+  { split; [exact decli|]. now rewrite hctors. }
+  destruct (on_declared_inductive decli) as [onmib oib].
+  assert (hnpars : context_assumptions (ind_params mdecl) = ind_npars mdecl)
+    by exact (onNpars onmib).
+  assert (hprojslen : #|ind_projs idecl| = context_assumptions (cstr_args cdecl))
+    by exact (on_projs_all _ _ _ _ _ _ onps).
+  assert (clpars : closed_ctx (ind_params mdecl))
+    by exact (declared_inductive_closed_params decli).
+  (* the constructor's arguments, smashed, over the arities and parameters *)
+  assert (wfS : wf_local (Σ.1, ind_universes mdecl)
+     (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,,
+      smash_context [] (cstr_args cdecl))).
+  { epose proof (on_declared_constructor declc) as [[_ _] [cs [_ o]]].
+    eapply on_cargs in o.
+    eapply sorts_local_ctx_All_local_env in o.
+    2:{ eapply PCUICWeakeningTyp.weaken_wf_local.
+        - exact (wf_arities_context (proj1 decli)).
+        - now eapply onParams in onmib. }
+    now eapply wf_local_smash_end. }
+  eapply forall_nth_error_Alli.
+  apply (nat_strong_rect (fun i => forall x, nth_error (ind_projs idecl) i = Some x ->
+            proj_ok ind mdecl idecl cdecl (0 + i) x)).
+  intros i IH pdecl hpdecl. cbn [Nat.add].
+  assert (hilt : i < context_assumptions (cstr_args cdecl)).
+  { rewrite -hprojslen. now eapply nth_error_Some_length. }
+  destruct (nth_error (smash_context [] (cstr_args cdecl))
+              (context_assumptions (cstr_args cdecl) - S i)) as [decl|] eqn:hdecl.
+  2:{ exfalso. apply nth_error_None in hdecl.
+      rewrite smash_context_length /= in hdecl. lia. }
+  assert (hdb : decl_body decl = None).
+  { eapply nth_error_assumption_context; [|exact hdecl].
+    apply assumption_context_smash_nil. }
+  assert (hsk : skipn (context_assumptions (cstr_args cdecl) - S i)
+                  (smash_context [] (cstr_args cdecl))
+              = decl :: skipn (context_assumptions (cstr_args cdecl) - i)
+                  (smash_context [] (cstr_args cdecl))).
+  { rewrite (skipn_nth_error_cons _ _ _ hdecl). do 2 f_equal. lia. }
+  assert (hB : isType (Σ.1, ind_universes mdecl)
+       (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,,
+        skipn (context_assumptions (cstr_args cdecl) - i)
+          (smash_context [] (cstr_args cdecl))) (decl_type decl)).
+  { pose proof (All_local_env_app_skipn
+                  (context_assumptions (cstr_args cdecl) - S i) wfS) as h.
+    rewrite hsk in h.
+    apply All_local_env_tip in h as [_ hj].
+    destruct decl as [na [b|] ty]; [discriminate hdb|].
+    destruct hj as (_ & sd & hsd & _). cbn in hsd.
+    now eapply has_sort_isType. }
+  pose proof (nth_error_alli hpdecl (on_projs _ _ _ _ _ _ onps)) as onp.
+  cbn [Nat.add] in onp.
+  red in onp.
+  assert (hidxlt : context_assumptions (cstr_args cdecl) - S i
+                   < context_assumptions (cstr_args cdecl)) by lia.
+  rewrite (nth_error_smash_args_params (mdecl := mdecl) hidxlt hdecl) in onp.
+  replace (context_assumptions (cstr_args cdecl) -
+           S (context_assumptions (cstr_args cdecl) - S i)) with i in onp by lia.
+  destruct onp as [_ onpty _]. cbn in onpty.
+  rewrite /subst_decl /lift_decl /map_decl /= inductive_eta in onpty.
+  assert (hD : projection_type mdecl ind i (decl_type decl) = pdecl.(proj_type)).
+  { rewrite /projection_type /=. symmetry. exact onpty. }
+  assert (clty : closedn (i + #|ind_params mdecl| + #|ind_bodies mdecl|)
+                   (decl_type decl)).
+  { eapply closed_upwards; [exact (isType_closed hB)|].
+    rewrite !app_context_length length_skipn arities_context_length
+            smash_context_length /=. lia. }
+  assert (hE : projection_type mdecl ind i (decl_type decl)
+             = projection_type' mdecl ind i (decl_type decl))
+    by exact (projection_type_eq clpars hnpars clty).
+  pose proof hB as hBc. destruct hBc as (_ & sB & hsB & _). cbn in hsB.
+  assert (hsB' : (Σ.1, ind_universes mdecl) ;;;
+      [] ,,, arities_context (ind_bodies mdecl) ,,,
+      (ind_params mdecl ,,, skipn (context_assumptions (cstr_args cdecl) - i)
+                              (smash_context [] (cstr_args cdecl)))
+      |- decl_type decl : tSort sB).
+  { rewrite app_context_nil_l app_context_assoc. exact hsB. }
+  eapply (substitution (Γ := []) (Γ' := arities_context (ind_bodies mdecl))
+            (subslet_inds_abs hAbstractCons hAbstractId decli)) in hsB'.
+  rewrite app_context_nil_l subst_context_app (closed_ctx_subst _ 0 _ clpars) in hsB'.
+  rewrite Nat.add_0_r in hsB'.
+  assert (hlenD : #|ind_params mdecl ,,,
+                    skipn (context_assumptions (cstr_args cdecl) - i)
+                      (smash_context [] (cstr_args cdecl))|
+                  = i + #|ind_params mdecl|).
+  { rewrite app_context_length length_skipn smash_context_length /=. lia. }
+  rewrite hlenD in hsB'. cbn in hsB'.
+  assert (wfP : wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl))
+    by exact (onParams onmib).
+  eapply (weaken_ctx (smash_context [] (ind_params mdecl))) in hsB';
+    [|now apply wf_local_smash_context].
+  rewrite app_context_assoc in hsB'.
+  eapply (substitution (Γ := smash_context [] (ind_params mdecl))
+            (Γ' := ind_params mdecl)
+            (subslet_extended_subst_nil _ wfP)) in hsB'.
+  assert (hlenY : #|subst_context
+                      (inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl))
+                      #|ind_params mdecl|
+                      (skipn (context_assumptions (cstr_args cdecl) - i)
+                         (smash_context [] (cstr_args cdecl)))| = i).
+  { rewrite subst_context_length length_skipn smash_context_length /=. lia. }
+  rewrite hlenY in hsB'. cbn in hsB'.
+  eapply (weakening_typing
+            (Γ'' := [vass {| binder_name := nNamed (ind_name idecl);
+                             binder_relevance := ind_relevance idecl |}
+                       (mkApps (tInd ind (uabs mdecl))
+                          (to_extended_list (smash_context [] (ind_params mdecl))))])) in hsB'.
+  2:{ exact (wf_projection_context_gen hAbstractCons hAbstractId decli onps). }
+  assert (hlenY2 : #|subst_context (extended_subst (ind_params mdecl) 0) 0
+                      (subst_context
+                         (inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl))
+                         #|ind_params mdecl|
+                         (skipn (context_assumptions (cstr_args cdecl) - i)
+                            (smash_context [] (cstr_args cdecl))))| = i).
+  { rewrite !subst_context_length length_skipn smash_context_length /=. lia. }
+  rewrite hlenY2 in hsB'. cbn [length] in hsB'.
+  rewrite -(subst_context_lift_context_comm _ 1 0 1
+              (extended_subst (ind_params mdecl) 0) eq_refl) in hsB'.
+  rewrite (commut_lift_subst_rec _ _ 1 i i (Nat.le_refl i)) Nat.add_1_r in hsB'.
+  cbn in hsB'.
+  assert (hF : isType (Σ.1, ind_universes mdecl)
+            (projection_context_gen ind mdecl idecl) (proj_type pdecl)).
+  { rewrite -hD hE /projection_type' /=.
+    eapply (isType_subst (Δ := projection_arg_ctx ind mdecl cdecl i)).
+    - exact (declared_projections_subslet_ind decli cdecl hctors
+               (on_projections_decl onps) i IH onps ltac:(lia) hnpars hprojslen).
+    - now eapply has_sort_isType. }
+  split; [exact hF|].
+  exists decl. constructor; [exact hdecl|exact hB|exact wfS|exact hD|exact hE].
+Qed.
+
+(** Upstream's [PCUICInductives.declared_projection_type], which is
+    [hProjType] of PCUICValidityProj.v. *)
+Theorem declared_projection_type {pr mdecl idecl cdecl pdecl} :
+  declared_projection Σ pr mdecl idecl cdecl pdecl ->
+  isType (Σ.1, ind_universes mdecl)
+    (projection_context_gen pr.(proj_ind) mdecl idecl) pdecl.(proj_type).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros isdecl.
+  destruct (on_declared_projection isdecl) as [[_ hctors] [[[_ onps] _] _]].
+  pose proof (declared_projections (proj1 (proj1 isdecl)) hctors onps) as h.
+  pose proof (nth_error_alli (proj1 (proj2 isdecl)) h) as hok.
+  exact (fst hok).
+Qed.
+
 End DeclaredProjections.
 
 (* ========================================================================== *)
-(** * 9. Two syntactic facts about the stored shape                           *)
+(** * 10. The statement PCUICValidityProj.v and PCUICValidityFull.v assume    *)
+(*                                                                            *)
+(*  [hProjType] of PCUICValidityProj.v and [vg_proj_type] of                   *)
+(*  PCUICValidityFull.v, verbatim, from the two abstract-instance residues of  *)
+(*  section 4 and nothing else.                                               *)
 (* ========================================================================== *)
 
-(** [nth_error_lift_context_eq] of Syntax/PCUICLiftSubst.v is stated with the
-    lifting amount as the length of a context; this is the same with the
-    amount free. *)
-Lemma nth_error_lift_context_eq' n k (G : context) v :
-  nth_error (lift_context n k G) v =
-  option_map (lift_decl n (#|G| - S v + k)) (nth_error G v).
+Theorem projection_type_valid {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+  (hAbstractCons : forall mind mdecl,
+     declared_minductive Σ mind mdecl ->
+     consistent_instance_ext (Σ.1, ind_universes mdecl) (ind_universes mdecl)
+       (uabs mdecl))
+  (hAbstractId : forall mind mdecl,
+     declared_minductive Σ mind mdecl ->
+     forall Γ t T, (Σ.1, ind_universes mdecl) ;;; Γ |- t : T ->
+       (t@[uabs mdecl] = t) × (T@[uabs mdecl] = T)) :
+  forall (pr : projection) mdecl idecl cdecl pdecl,
+    declared_projection Σ pr mdecl idecl cdecl pdecl ->
+    isType (Σ.1, ind_universes mdecl)
+      (projection_context_gen pr.(proj_ind) mdecl idecl) pdecl.(proj_type).
 Proof.
-  induction G in v |- *.
-  - simpl. unfold lift_context, fold_context_k; simpl. now rewrite nth_error_nil.
-  - simpl. destruct v; rewrite lift_context_snoc.
-    + simpl. repeat f_equal; lia.
-    + simpl. rewrite IHG; simpl in *. reflexivity.
+  intros pr mdecl idecl cdecl pdecl isdecl.
+  exact (declared_projection_type hAbstractCons hAbstractId isdecl).
 Qed.
 
-(** The declaration [on_projection] looks up, in the FULLY smashed context of
-    arguments and parameters, is the corresponding declaration of the smashed
-    arguments, with the parameters smashed into it.  This is what turns the
-    stored [proj_type] into [projection_type] over a smashed argument. *)
-Lemma nth_error_smash_args_params {mdecl cdecl idx decl} :
-  idx < context_assumptions (cstr_args cdecl) ->
-  nth_error (smash_context [] (cstr_args cdecl)) idx = Some decl ->
-  nth_error (smash_context [] (cstr_args cdecl ++ ind_params mdecl)) idx =
-  Some (subst_decl (extended_subst (ind_params mdecl) 0)
-          (context_assumptions (cstr_args cdecl) - S idx)
-          (lift_decl (context_assumptions (ind_params mdecl))
-             (context_assumptions (cstr_args cdecl) - S idx + #|ind_params mdecl|)
-             decl)).
-Proof.
-  intros hidx hnth.
-  rewrite smash_context_app smash_context_acc.
-  rewrite nth_error_app_lt.
-  { len. }
-  rewrite nth_error_subst_context nth_error_lift_context_eq' hnth /=.
-  rewrite lift_context_length smash_context_length /= Nat.add_0_r.
-  reflexivity.
-Qed.
-
-(** [projection_type] and [projection_type'] are the same term: the two
-    substitutions commute past each other, the [inds] substitution having
-    nothing to do above the parameters and the extended substitution being
-    closed at the number of parameters.  This is upstream's computation inside
-    [declared_projections]. *)
-Lemma projection_type_eq {mdecl ind i ty} :
-  closed_ctx (ind_params mdecl) ->
-  context_assumptions (ind_params mdecl) = ind_npars mdecl ->
-  closedn (i + #|ind_params mdecl| + #|ind_bodies mdecl|) ty ->
-  projection_type mdecl ind i ty = projection_type' mdecl ind i ty.
-Proof.
-  intros clpars parslen clty.
-  rewrite /projection_type /projection_type' /=.
-  rewrite distr_subst.
-  rewrite projs_subst_above; [lia|].
-  rewrite projs_length.
-  f_equal.
-  replace (i + S (ind_npars mdecl)) with (i + ind_npars mdecl + 1) by lia.
-  rewrite -(commut_lift_subst_rec _ _ 1 (i + ind_npars mdecl) i); [lia|].
-  replace (S i) with (i + 1) by lia.
-  rewrite -(commut_lift_subst_rec _ _ 1 i i); [lia|].
-  f_equal.
-  rewrite distr_subst_rec.
-  rewrite map_subst_closedn.
-  { rewrite -parslen. now apply closedn_extended_subst. }
-  f_equal. len.
-  rewrite parslen.
-  rewrite -(commut_lift_subst_rec _ _ (ind_npars mdecl)
-              (i + #|ind_params mdecl|) (i + #|ind_params mdecl|)); [lia|].
-  rewrite lift_closed //.
-  rewrite -[X in closedn X _](Nat.add_0_l (i + #|ind_params mdecl|)).
-  apply closedn_subst.
-  - apply closed_inds.
-  - rewrite inds_length Nat.add_0_l. exact clty.
-Qed.
