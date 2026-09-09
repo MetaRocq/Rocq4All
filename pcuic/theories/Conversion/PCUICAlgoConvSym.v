@@ -34,7 +34,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICWfUniverses PCUICCumulTyping PCUICValidityFull PCUICSN PCUICNormal
      PCUICSortRelevance
      PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress
-     PCUICNoBlock PCUICAlgoConvRename PCUICAlgoConvSymFix.
+     PCUICNoBlock PCUICAlgoConvRename PCUICAlgoConvSymFix PCUICSubstAudit.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -99,17 +99,27 @@ Context (hO4 : forall Γ pb t u A B s,
             Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- B : tSort s ->
             Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B).
 
-(** The residual comparisons at the two inference rules whose inferred type is
-    a SUBSTITUTION.  Both are instances of congruence of substitution for the
-    algorithmic relation, which this branch does not have; see TO_REVIEW.md
-    section 36.  [cn_App] infers [B {0 := a}] and its swap infers
-    [B' {0 := a'}]; [cn_Proj] infers a [subst0] over the scrutinee and the
-    parameters, and its swap over the other scrutinee and the other
-    parameters. *)
-Context (hAppTy : forall Γ na A B na' A' B' a a' S,
-            Σ ;;; Γ ⊢ tProd na A B ≤A[Conv] tProd na' A' B' : tSort S ->
-            Σ ;;; Γ ⊢ a ≤A[Conv] a' : A ->
-            ∑ s', Σ ;;; Γ ⊢ B {0 := a} ≤A[Conv] B' {0 := a'} : tSort s').
+(** (O8) restricted to TYPES, [hO8Ty] of Conversion/PCUICAlgoConvSubst.v: a
+    specification-level comparison of two types, at a sort, is algorithmic.
+    It is a NEW hypothesis of (O5), and deliberately so: it is what turns the
+    parked [hAppTy] into a proved lemma, and it is the price
+    Conversion/PCUICAlgoConvSubst.v already records for every algorithmic
+    congruence. *)
+Context (hO8Ty : forall Γ pb A B s,
+            wf_local Σ Γ -> Σ ;;; Γ ⊢ A ≤S[pb] B : tSort s ->
+            Σ ;;; Γ ⊢ A ≤A[pb] B : tSort s).
+
+(** The residual comparison at [cn_App], which infers [B {0 := a}] while its
+    swap infers [B' {0 := a'}].
+
+    This is NOT an open statement, and it used to be parked here as [hAppTy]:
+    [app_ty_derivable] of Conversion/PCUICSubstAudit.v PROVES it, from the
+    validity residue, (O3), [hO8Ty] and [no_sort_at_sProp].  It is the one of
+    the four substitution residues that KEEPS the relation between the two
+    substituted terms, its product premise carrying the codomain comparison,
+    which is exactly why it goes through. *)
+Definition hAppTy : @AppTyStatement cf Σ :=
+  @app_ty_derivable cf Σ wfΣ hrel gaps hO3A hO8Ty hSort.
 
 Context (hProjTy : forall Γ (i : inductive) univ univ' args args'
             (pd : projection_body) c c' T S,
@@ -314,7 +324,7 @@ Lemma conv_sym_all Γ pb :
      ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A ->
      ∑ B s, (Σ ;;; Γ ⊢ u ~W[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)).
-Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hAppTy hProjTy
+Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
       hEtaRecordSym hConstSym hCaseSym hIotaIrrelRen.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
@@ -527,7 +537,7 @@ Qed.
 (** (O5) at the two statement types of PCUICAlgoConv.v, for this [Σ]. *)
 Theorem conv_check_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A.
-Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hAppTy hProjTy
+Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
       hEtaRecordSym hConstSym hCaseSym hIotaIrrelRen.
   intro h. exact ((conv_sym_all Γ Conv).1 t u A h eq_refl).
 Qed.
@@ -535,7 +545,7 @@ Qed.
 Theorem conv_ne_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ~N[Conv] u ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
-Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hAppTy hProjTy
+Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
       hEtaRecordSym hConstSym hCaseSym hIotaIrrelRen.
   exact ((conv_sym_all Γ Conv).2.2.1 t u A).
 Qed.
