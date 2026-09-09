@@ -23,7 +23,7 @@
       [type_it_mkProd_or_LetIn_sort]   telescopes of a sort are types
       [type_it_mkLambda_or_LetIn]      lambda-telescopes inhabit them
       [arity_spine] + [type_arity_spine]  applying a telescope
-      [arity_spine_it_mkProd_or_LetIn_Sort]  a [spine_subst] IS such a spine
+      [arity_spine_it_mkProd_or_LetIn_sort]  a [spine_subst] IS such a spine
 
     all of them proved here, none of them assumed.
 
@@ -273,9 +273,10 @@ Context (case_predicate_spine_subst :
 (** ** Validity for [type_Case].
 
     The binders and the premises are those of [type_Case] in
-    [PCUICTyping.v], verbatim, with [wf_local Σ Γ] added (it is not a premise
-    of the rule, but it is available at the induction step that uses this
-    lemma, and the spine hypothesis needs it). *)
+    [PCUICTyping.v], verbatim, with [wf_local Σ Γ] added.  That extra premise
+    is redundant ([typing_wf_local] on the scrutinee gives it); it is kept
+    because it is what the induction step that uses this lemma has to hand,
+    and because the spine hypothesis below asks for it. *)
 Lemma validity_Case Γ ci p c brs indices ps mdecl idecl
     (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p)
     (ptm := it_mkLambda_or_LetIn predctx p.(preturn)) :
