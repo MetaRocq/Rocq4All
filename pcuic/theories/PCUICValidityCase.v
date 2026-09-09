@@ -99,4 +99,117 @@ Proof using Type.
     + exact (type_Lambda Σ _ na ty t T hd ht).
 Qed.
 
+
+(** ** Applying a telescope.
+
+    [arity_spine Γ T args T'] says: [T] is a product-or-let telescope which,
+    applied to [args], lands in [T'].  This is upstream's [arity_spine] minus
+    its [arity_spine_conv] constructor (the codomain here is reached on the
+    nose, never up to cumulativity, because [type_Case]'s codomain is a sort)
+    and plus, in each binder case, the typing witness that this branch's
+    [type_App] and [type_Cumul] demand.  Upstream recovers those from validity,
+    which is exactly what is being proved; here they are carried in the
+    relation and produced by its introduction lemma below. *)
+Inductive arity_spine (Γ : context) : term -> list term -> term -> Type :=
+| arity_spine_nil T : arity_spine Γ T [] T
+| arity_spine_def na a A B B' tl s :
+    lift_typing typing Σ Γ (j_vdef na a A) ->
+    Σ ;;; Γ ,, vdef na a A |- B : tSort s ->
+    arity_spine Γ (B {0 := a}) tl B' ->
+    arity_spine Γ (tLetIn na a A B) tl B'
+| arity_spine_ass na A B B' hd tl s :
+    Σ ;;; Γ |- tProd na A B : tSort s ->
+    Σ ;;; Γ |- hd : A ->
+    arity_spine Γ (B {0 := hd}) tl B' ->
+    arity_spine Γ (tProd na A B) (hd :: tl) B'.
+
+Derive Signature for arity_spine.
+
+(** Upstream's [type_mkApps], via [typing_spine].  The [tLetIn] step is a
+    [type_Cumul] along [cumul_zeta]; the [tProd] step is [type_App], whose
+    paranoid first premise is the sort witness stored in the relation. *)
+Lemma type_arity_spine {Γ f T args T'} :
+  Σ ;;; Γ |- f : T ->
+  arity_spine Γ T args T' ->
+  Σ ;;; Γ |- mkApps f args : T'.
+Proof using wfΣ.
+  intros hf sp. induction sp in f, hf |- *; cbn.
+  - exact hf.
+  - apply IHsp.
+    eapply type_Cumul.
+    + exact hf.
+    + exact (substitution_let (T := tSort s) t).
+    + exact (cumul_zeta typing Σ Γ Cumul na A B a (tSort s) l t).
+  - apply IHsp.
+    exact (type_App Σ Γ f na A B s hd t hf t0).
+Qed.
+
+(** ** A [spine_subst] is such a spine.
+
+    Upstream's record, verbatim. *)
+Record spine_subst Γ inst s (Δ : context) := mkSpineSubst {
+  spine_dom_wf : wf_local Σ Γ;
+  spine_codom_wf : wf_local Σ (Γ ,,, Δ);
+  inst_ctx_subst : context_subst Δ inst s;
+  inst_subslet : subslet Σ Γ s Δ }.
+Arguments spine_dom_wf {Γ inst s Δ}.
+Arguments spine_codom_wf {Γ inst s Δ}.
+Arguments inst_ctx_subst {Γ inst s Δ}.
+Arguments inst_subslet {Γ inst s Δ}.
+
+(** Upstream's [arity_spine_it_mkProd_or_LetIn_Sort], specialised to the
+    codomain [tSort ps] (which is stable under the substitutions the induction
+    performs, so nothing is lost) and reproved so that the sort witnesses the
+    constructors of [arity_spine] now carry are produced along the way, by
+    [type_it_mkProd_or_LetIn_sort]. *)
+Lemma arity_spine_it_mkProd_or_LetIn_sort {Γ Δ args s ps} :
+  wf_sort Σ ps ->
+  spine_subst Γ args s Δ ->
+  arity_spine Γ (it_mkProd_or_LetIn Δ (tSort ps)) args (tSort ps).
+Proof using wfΣ.
+  intros wfps [wfΓ wfΓΔ cs subsl].
+  revert args s cs subsl wfΓΔ.
+  induction Δ using ctx_length_rev_ind; intros args sub cs subsl wfΓΔ.
+  - depelim cs. cbn. constructor.
+  - rename Γ0 into Δ. rename X into IH.
+    (* [d] is the OUTERMOST binder of the telescope, so it is well formed in
+       [Γ] and the rest of the telescope lives under it *)
+    assert (wfΓΔd : wf_local Σ (Γ ,,, [d] ,,, Δ))
+      by (rewrite -app_context_assoc; exact wfΓΔ).
+    pose proof wfΓΔd as wfΓd0.
+    apply All_local_env_app_inv in wfΓd0 as [wfΓd _].
+    apply All_local_env_tip in wfΓd as [_ hdecl].
+    (* the telescope under [d], as a type of [Γ ,, d] *)
+    destruct (type_it_mkProd_or_LetIn_sort (Γ := Γ ,,, [d]) (Δ := Δ)
+                (type_Sort Σ _ ps wfΓΔd wfps)) as [sbod hbod].
+    (* the whole telescope, as a type of [Γ] *)
+    destruct (type_it_mkProd_or_LetIn_sort (Γ := Γ) (Δ := Δ ++ [d])
+                (type_Sort Σ _ ps wfΓΔ wfps)) as [sall hall].
+    apply subslet_app_inv in subsl as [subsld subsl'].
+    apply context_subst_app in cs as [cs cs'].
+    assert (wfsub : wf_local Σ (Γ ,,, subst_context (skipn #|Δ| sub) 0 Δ))
+      by exact (substitution_wf_local subsld wfΓΔd).
+    rewrite it_mkProd_or_LetIn_app /= /mkProd_or_LetIn /= in hall |- *.
+    destruct d as [na [b|] ty]; cbn in hdecl, hbod, hall, cs, cs' |- *.
+    + (* a definition: [tLetIn], eliminated by [cumul_zeta] *)
+      depelim subsld. depelim subsld.
+      rewrite subst_empty in t0. rewrite subst_empty in H.
+      eapply (arity_spine_def _ _ _ _ _ _ _ sbod hdecl hbod).
+      rewrite /subst1 subst_it_mkProd_or_LetIn /=.
+      rewrite -H.
+      refine (IH _ _ _ _ cs subsl' wfsub); now len.
+    + (* an assumption: [tProd], eliminated by [type_App] *)
+      depelim subsld. depelim subsld.
+      rewrite subst_empty in t0.
+      destruct args as [|a args].
+      * exfalso. depelim cs'. now destruct args.
+      * cbn in cs, cs'.
+        depelim cs'. depelim cs'.
+        cbn in H. noconf H. rewrite H0 in H1. noconf H1.
+        eapply (arity_spine_ass _ _ _ _ _ _ _ sall hall t0).
+        rewrite /subst1 subst_it_mkProd_or_LetIn /=.
+        rewrite -H0.
+        refine (IH _ _ _ _ cs subsl' wfsub); now len.
+Qed.
+
 End Spine.
