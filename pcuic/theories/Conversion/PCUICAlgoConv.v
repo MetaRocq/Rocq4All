@@ -50,8 +50,9 @@
     So the structural layer itself has to be typed.  [eq_term_upto_univ_napp]
     is therefore neither extended nor wrapped.  It is SUPERSEDED as a
     comparison, and kept for two other jobs: it supplies the universe-level
-    ingredients [cmp_universe_instance], [cmp_global_instance],
-    [compare_sort], reused verbatim here; and it remains the untyped
+    ingredients [cmp_universe_instance] and [compare_sort], reused verbatim
+    here (but not [cmp_global_instance]: inductive cumulativity is ruled out,
+    see section 5 below); and it remains the untyped
     approximation, with 'the typed comparison contains the untyped one on
     well-typed terms' as a lemma, (O7) below.
 
@@ -1003,8 +1004,9 @@ Section OpenStatements.
   (** (O6) [Conv] is contained in [Cumul].  Upstream this is
       [eq_term_leq_term], a one-line [eq_term_upto_univ_impl].  Typed it is a
       mutual induction over [conv_mutrect] plus
-      [compare_sort Σ Conv ⊆ compare_sort Σ Cumul] and the same for
-      [cmp_global_instance]. *)
+      [compare_sort Σ Conv ⊆ compare_sort Σ Cumul].  [cd_Ind] and
+      [cd_Construct] cost nothing, since their universe premise is at [Conv]
+      whatever [pb] is. *)
   Definition ConvImpliesCumulStatement :=
     forall (Σ : global_env_ext) Γ t u A,
       Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ t ≤A[Cumul] u : A.

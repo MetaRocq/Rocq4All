@@ -47,6 +47,10 @@ Section ConvImpliesCumul.
     - now intros ->.
   Qed.
 
+  (* No longer used: [cd_Ind] and [cd_Construct] compare their instances at
+     [Conv] whatever [pb] is, since inductive cumulativity is ruled out.  Kept
+     because it is the generic statement for [cmp_global_instance], which
+     PCUICEquality still exports. *)
   Lemma cmp_global_instance_pb_le {pb pb' gr napp u u'} :
     pb_le pb pb' ->
     cmp_global_instance Σ (compare_universe Σ) pb gr napp u u' ->
