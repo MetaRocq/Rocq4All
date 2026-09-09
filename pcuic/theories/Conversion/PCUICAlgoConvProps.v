@@ -591,6 +591,48 @@ Section Inversions.
       discriminate hv.
   Qed.
 
+  (** The same at an applied inductive type, which is where [cd_ne_ind] sits.
+      One more rule survives here than at a sort: at a RECORD type
+      [cd_eta_record] applies to any two terms, neutral or not, so it is an
+      escape that the sort case does not have.  For a non-record inductive the
+      situation is exactly the sort one. *)
+  Lemma conv_whnf_neutral_at_ind_inv {Γ pb t u i univ args} :
+    whne Σ Γ t -> whne Σ Γ u ->
+    Σ ;;; Γ ⊢ t ≤D[pb] u : mkApps (tInd i univ) args ->
+    (t = u)
+    + (Σ ;;; Γ ⊢ t ~W[Conv] u ▹ mkApps (tInd i univ) args)
+    + is_irrelevant typing Σ Γ (mkApps (tInd i univ) args)
+    + (∑ p mdecl idecl cdecl pdecl,
+         declared_projection Σ p mdecl idecl cdecl pdecl).
+  Proof using Type.
+    intros hnt hnu h.
+    pose proof (hv := whne_not_whnf_former hnt).
+    depelim h.
+    - (* cd_Refl *) left; left; now left.
+    - (* cd_ne: its type must be neutral, and an inductive spine is not *)
+      exfalso. eapply whne_tInd_False; eassumption.
+    - (* cd_ne_type: its type is a sort, not an inductive spine *)
+      exfalso. now apply mkApps_tSort_inv in H as [_ [=]].
+    - (* cd_ne_ind: the comparison, at the very type of the conclusion *)
+      destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
+      noconf hhd. subst. left; left; now right.
+    - (* cd_PI *) left; now right.
+    - (* cd_eta_fun: its type is a product, not an inductive spine *)
+      exfalso. now apply mkApps_tProd_inv in H as [_ [=]].
+    - (* cd_eta_record: the escape, and it is only at a RECORD type *)
+      right. do 5 eexists. eassumption.
+    - (* cd_Sort: a sort is not neutral *)
+      exfalso. cbn in hv. discriminate hv.
+    - (* cd_Prod: a product is not neutral *)
+      exfalso. cbn in hv. discriminate hv.
+    - (* cd_Ind *)
+      exfalso. rewrite (value_head_mkApps (f := tInd _ _) eq_refl) in hv.
+      discriminate hv.
+    - (* cd_Construct *)
+      exfalso. rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in hv.
+      discriminate hv.
+  Qed.
+
   (** The same at the checking layer, which is the form (O4) meets. *)
   Lemma conv_check_neutral_type_inv {Γ pb A C S} :
     wf Σ -> relevance_exclusive Σ ->
