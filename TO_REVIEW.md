@@ -1417,6 +1417,52 @@ the 15 remaining half-obligations of `PCUICCumulTyping.v` wait on.
 
 ---
 
+### 31. `HEAD`, `cn_App` keeps the neutral judgement inside the neutrals
+
+Nicolas's diagnosis, and his proposal to make it a side condition of `cn_App`
+that the head is not a fixpoint about to fire. Two things came out of trying
+it, one of them a correction to the proposal.
+
+**The condition has to mention the ARGUMENT, not only the head.** A fixpoint
+waiting for exactly one more argument does not fire on a NEUTRAL argument, so
+excluding fix-headed heads outright would lose those comparisons, which are
+legitimate. And it does not fire on a lambda either, but such a term is ill
+typed and is not neutral, so no condition on the head alone separates the two
+cases. Nicolas's own remark points at the fix: when the terms are in weak head
+normal form the bad configuration cannot arise, and what is missing is that the
+rule does not record it. So the rule records it:
+
+```
+| cn_App : forall t t' a a' na A B s,
+    typing Σ Γ (tProd na A B) (tSort s) ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] t' ▹ tProd na A B ->
+    Σ ;;; Γ ⊢ a ≤↑[Conv] a' : A ->
+    whne Σ Γ (tApp t a) -> whne Σ Γ (tApp t' a') ->
+    Σ ;;; Γ ⊢ tApp t a ~↑[pb] tApp t' a' ▹ B {0 := a}
+```
+
+It costs nothing where the rule is used: `cc_red` hands `conv_whnf` weak head
+normal forms, and a normal form whose head is a fixpoint is already one of the
+four stuck cases of `whne`.
+
+**`conv_ne_neutral` is proved**, and it is a PRESERVATION statement, not
+"`conv_ne` relates neutrals". The latter is false and will stay false:
+`cn_Fix` compares two bare fixpoints, which are neutral, but `cn_CoFix`
+compares two cofixpoints, which are values. Stated as
+`t ~N u ▹ T -> whne Σ Γ t -> whne Σ Γ u`, the cofixpoint case is discharged by
+the hypothesis being impossible, and `cn_Rel` and `cn_Const` need no new
+premises, because the hypothesis already carries what they would have had to
+record.
+
+**`conv_whnf_neutral_type_inv` gives `whne Σ Γ C` again**, so **O4's `cd_ne`
+case is unblocked**: moving `cd_ne` from `A` to a convertible `C` is re-typing
+both sides by `type_Cumul` over O3, plus this. Four small `whne` inversions
+landed in `Conversion/PCUICNormal.v` to support it (`whne_tConst_instance`,
+`whne_tCase_inv`, `whne_tProj_inv`, `whne_tFix_bare`), each a `depelim` whose
+fixpoint cases are discharged by a head clash.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29

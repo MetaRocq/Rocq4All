@@ -667,6 +667,49 @@ Proof using Type.
       cbn in hnth. destruct k; cbn in hnth; discriminate.
 Qed.
 
+(** Three small inversions.  Each is a [depelim] whose fixpoint cases are
+    discharged by the head clash, which is why they are worth stating once. *)
+Ltac whne_fix_head_clash :=
+  exfalso;
+  match goal with
+  | H : mkApps (tFix _ _) _ = _ |- _ =>
+      pose proof (f_equal head H) as e';
+      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e';
+      cbn in e'; discriminate e'
+  | H : _ = mkApps (tFix _ _) _ |- _ =>
+      pose proof (f_equal head (eq_sym H)) as e';
+      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e';
+      cbn in e'; discriminate e'
+  end.
+
+Lemma whne_tConst_instance {Γ c u u'} :
+  whne Σ Γ (tConst c u) -> whne Σ Γ (tConst c u').
+Proof using Type.
+  intro h. depelim h.
+  1: eapply whne_tConst; eassumption.
+  1: now apply whne_tConst_free.
+  all: whne_fix_head_clash.
+Qed.
+
+Lemma whne_tCase_inv {Γ ci p c brs} :
+  whne Σ Γ (tCase ci p c brs) -> whne Σ Γ c.
+Proof using Type.
+  intro h. depelim h; try whne_fix_head_clash; assumption.
+Qed.
+
+Lemma whne_tProj_inv {Γ p c} : whne Σ Γ (tProj p c) -> whne Σ Γ c.
+Proof using Type.
+  intro h. depelim h; try whne_fix_head_clash; assumption.
+Qed.
+
+Lemma whne_tFix_bare {Γ mfix idx} : whne Σ Γ (tFix mfix idx).
+Proof using Type.
+  destruct (unfold_fix mfix idx) as [[narg fn]|] eqn:hu.
+  - eapply (whne_tFix_short _ _ _ _ [] narg fn); [exact hu|].
+    now rewrite nth_error_nil.
+  - eapply (whne_tFix_undef _ _ _ _ []). exact hu.
+Qed.
+
 (** A lambda is not neutral.  Only the three fixpoint constructors survive
     [depelim], and each of them puts a [tFix] in head position. *)
 Lemma whne_tLambda_False {Γ na A b} : whne Σ Γ (tLambda na A b) -> False.

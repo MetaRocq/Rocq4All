@@ -571,11 +571,29 @@ with conv_ne {cf : checker_flags}
     Σ ;;; Γ ⊢ tConst c u ~↑[pb] tConst c u' ▹ decl.(cst_type)@[u]
 
 (* logrel-mltt's [app-cong]: the head is compared at the ↓ layer, so its type
-   is already a whnf and can be read as a [tProd]. *)
+   is already a whnf and can be read as a [tProd].
+
+   The two [whne] premises keep the rule inside the NEUTRALS.  Without them it
+   compares [tApp t a] with [tApp t' a'] whenever the heads are related,
+   including when the head is a fixpoint about to fire, and then the
+   application is a redex rather than a neutral.  logrel-mltt does not meet
+   this: it has no fixpoint node, and its [natrec] takes all its arguments at
+   once, so an application there is neutral as soon as its head is.
+
+   It has to be [whne] of the whole application rather than a condition on the
+   head alone.  A fixpoint waiting for exactly one more argument does not fire
+   on a NEUTRAL argument, so excluding fix-headed heads outright would lose
+   those comparisons; and it does not fire on a lambda either, but such a term
+   is ill typed and is not neutral, so a condition mentioning only the head
+   cannot separate the two.  Both are recorded rather than derived, which
+   costs nothing where the rule is used: [cc_red] hands [conv_whnf] weak head
+   normal forms, and a weak head normal form whose head is a fixpoint is
+   already one of the stuck cases of [whne]. *)
 | cn_App : forall t t' a a' na A B s,
     typing Σ Γ (tProd na A B) (tSort s) ->
     Σ ;;; Γ ⊢ t ~↓[Conv] t' ▹ tProd na A B ->
     Σ ;;; Γ ⊢ a ≤↑[Conv] a' : A ->
+    whne Σ Γ (tApp t a) -> whne Σ Γ (tApp t' a') ->
     Σ ;;; Γ ⊢ tApp t a ~↑[pb] tApp t' a' ▹ B {0 := a}
 
 | cn_Case : forall ci p p' pty ps c c' brs brs' typs indices mdecl idecl,

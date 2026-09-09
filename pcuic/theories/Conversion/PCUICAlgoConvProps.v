@@ -484,11 +484,49 @@ Section Inversions.
   (*  principality of the inferred type of a neutral, which is (O14) now.      *)
   (* ---------------------------------------------------------------------- *)
 
+  (** [conv_ne] PRESERVES neutrality.  Not "relates neutrals": [cn_Fix]
+      compares two bare fixpoints, which are neutral, but [cn_CoFix] compares
+      two cofixpoints, which are values, so the right statement is the
+      implication and the cofixpoint case is discharged by the hypothesis
+      being impossible.
+
+      This is what O4 needs at [cd_ne], and it is what the two [whne] premises
+      of [cn_App] were added for. *)
+  Lemma conv_ne_neutral {Γ pb t u T} :
+    Σ ;;; Γ ⊢ t ~N[pb] u ▹ T -> whne Σ Γ t -> whne Σ Γ u.
+  Proof using Type.
+    revert Γ pb t u T.
+    fix aux 6. intros Γ pb t u T h hn. destruct h.
+    - (* cn_Rel: the two sides are the same variable *) exact hn.
+    - (* cn_Const: the [whne] case does not mention the instance *)
+      now eapply whne_tConst_instance.
+    - (* cn_App: recorded on the rule *) assumption.
+    - (* cn_Case *)
+      match goal with
+      | hc : @conv_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim hc
+      end.
+      apply whne_tCase. eapply aux; [eassumption|now eapply whne_tCase_inv].
+    - (* cn_Proj *)
+      match goal with
+      | hc : @conv_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim hc
+      end.
+      apply whne_tProj. eapply aux; [eassumption|now eapply whne_tProj_inv].
+    - (* cn_Fix: a bare fixpoint is always stuck *) apply whne_tFix_bare.
+    - (* cn_CoFix: a cofixpoint is a value, so the hypothesis is impossible *)
+      exfalso. eapply (whne_mkApps_value (f := tCoFix _ _) (args := []));
+        [reflexivity|reflexivity|exact hn].
+  Qed.
+
+  Lemma conv_ne_whnf_neutral {Γ pb t u T} :
+    Σ ;;; Γ ⊢ t ~W[pb] u ▹ T -> whne Σ Γ t -> whne Σ Γ u.
+  Proof using Type.
+    intros h hn. depelim h. eapply conv_ne_neutral; eassumption.
+  Qed.
+
   Lemma conv_whnf_neutral_type_inv {Γ pb A C S} :
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤D[pb] C : tSort S ->
-    (C = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort S)
-    + is_irrelevant typing Σ Γ (tSort S).
+    (C = A) + whne Σ Γ C + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intros hn h.
     (* the value cases are excluded because a neutral has no canonical head *)
@@ -497,8 +535,9 @@ Section Inversions.
     - (* cd_Refl *) left; now left.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: the two types are compared as neutrals *)
-      left; now right.
+    - (* cd_ne_type: the two types are compared as neutrals, and [conv_ne]
+         preserves neutrality *)
+      left; right. eapply conv_ne_whnf_neutral; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now right.
@@ -520,8 +559,7 @@ Section Inversions.
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤A[pb] C : tSort S ->
     ∑ C', (red_typed typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
-          × ((C' = A) + (Σ ;;; Γ ⊢ A ~W[Conv] C' ▹ tSort S)
-             + is_irrelevant typing Σ Γ (tSort S)).
+          × ((C' = A) + whne Σ Γ C' + is_irrelevant typing Σ Γ (tSort S)).
   Proof using Type.
     intros wfΣ hrel hn h. depelim h.
     apply red_typed_tSort in r as ->.

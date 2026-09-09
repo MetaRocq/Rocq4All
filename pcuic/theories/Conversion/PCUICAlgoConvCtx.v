@@ -327,8 +327,10 @@ Proof using wfΣ.
     eapply cn_Const; tea. exact h.(cch_wf).
 
   (* --- cn_App --------------------------------------------------------- *)
-  - intros Γ pb t t' a a' na A B s hprod ht IHt ha IHa Δ h.
-    eapply cn_App; [exact (ty_cc h hprod)|exact (IHt _ h)|exact (IHa _ h)].
+  - intros Γ pb t t' a a' na A B s hprod ht IHt ha IHa hne hne' Δ h.
+    eapply cn_App;
+      [exact (ty_cc h hprod)|exact (IHt _ h)|exact (IHa _ h)
+      |exact (whne_cc h hne)|exact (whne_cc h hne')].
 
   (* --- cn_Case -------------------------------------------------------- *)
   - intros Γ pb ci p p' pty ps c c' brs brs' typs indices mdecl idecl predctx ptm
