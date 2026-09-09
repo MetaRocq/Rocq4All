@@ -964,29 +964,39 @@ Section OpenStatements.
       wf Σ -> Σ ;;; Γ |- t : A ->
       whnf Σ Γ t + (∑ v, whred1 Σ Γ t v).
 
-  (** (O14) The inferred type of a neutral is below every type the term has.
+  (** (O14) A conversion may be re-indexed at any type BOTH sides have.
 
-      This is what [cd_ne] and [cd_ne_type] now ask of SOUNDNESS (O3), and it
-      replaces the transport statement that stood here.  Following
-      logrel-mltt's [ne-ins], those rules relate the inferred type [M] of the
-      comparison to the type [A] of the conclusion by nothing at all, so
-      turning [t ≤S[Conv] u : M] into [t ≤S[pb] u : A] needs a conversion
-      between the two types, and it is available in one direction only: [M] is
-      the PRINCIPAL type of the neutral, so it sits below [A].
+      This is what [cd_ne] asks of soundness (O3).  Following logrel-mltt's
+      [ne-ins], that rule relates the inferred type [M] of the comparison to
+      the type [A] of the conclusion by nothing at all, so turning
+      [t ≤S[Conv] u : M] into [t ≤S[Conv] u : A] needs some principle moving a
+      conversion between two types the terms both have.
 
-      In logrel-mltt this is free, since types there are unique.  In PCUIC it
-      is principality, which is the same cluster as validity and inversion.
-      The trade is deliberate: the earlier shape of [cd_ne] made this side
-      free and left (O4) stuck instead, and (O4) is the statement completeness
-      is downstream of. *)
-  (* The sort is an OUTPUT, so that a client does not have to supply validity
-     of [A] separately; principality gives both at once. *)
-  Definition NeutralPrincipalTypeStatement :=
+      ** A correction
+
+      This statement previously read "the inferred type of a neutral is below
+      every type the term has", i.e. principality.  **That is false here**, and
+      for a reason worth recording: [cn_Rel] takes an arbitrary typing premise,
+      [typing Σ Γ (tRel n) A -> tRel n ~↑[pb] tRel n ▹ A], so the inferred type
+      of a variable is whatever type the derivation chose, not the principal
+      one.  With [Γ = [x : Type0]] the rule infers [Type1] as readily as
+      [Type0], and [Type1 ≤ Type0] is false.  Making it principal would mean
+      reading the type off the context again, which is exactly what (O12)
+      needed removing.
+
+      In logrel-mltt the corresponding step is free, because types there are
+      unique; PCUIC has cumulativity and they are not.  What survives is the
+      statement below, which is about the DECLARATIVE relation alone and says
+      that its type index is not load bearing when both sides are typed at the
+      new index.  It is admissible rather than derivable: [cumul_Cumul] moves
+      the index only along a conversion between the two types, and there is
+      none between two arbitrary types of one term. *)
+  Definition ConvTypeIndependenceStatement :=
     forall (Σ : global_env_ext) Γ t u M A,
       wf Σ ->
-      Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
-      Σ ;;; Γ |- t : A ->
-      ∑ s, (Σ ;;; Γ |- A : tSort s) × (Σ ;;; Γ ⊢ M ≤S[Cumul] A : tSort s).
+      Σ ;;; Γ ⊢ t ≤S[Conv] u : M ->
+      Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+      Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 
   (** (O12) Stability under context conversion, which symmetry at [cd_Prod]
       needs: the codomain premise lives in [Γ ,, vass na a] and the swapped

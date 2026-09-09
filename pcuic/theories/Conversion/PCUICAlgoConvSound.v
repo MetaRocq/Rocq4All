@@ -316,7 +316,7 @@ Qed.
     script below discharges the checking layers and the neutral layers
     together, and the neutral-layer form of (O3) comes out as a projection
     rather than as a second copy of the proof. *)
-Lemma algo_impl_spec_all (hO14 : @NeutralPrincipalTypeStatement cf) Γ pb :
+Lemma algo_impl_spec_all (hO14 : @ConvTypeIndependenceStatement cf) Γ pb :
   (forall t u A, Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
   (forall t u A, Σ ;;; Γ ⊢ t ≤D[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~N[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
@@ -355,9 +355,7 @@ Proof.
          [A'], and the rule relates them by nothing, so moving between them is
          (O14), principality of the inferred type of a neutral. ------------- *)
   1:{ intros Γ' pb' t' u' A' M ht hu hne c IH.
-      destruct (hO14 Σ Γ' t' u' M A' wfΣ c ht) as (sA & hsA & hcum).
-      eapply cumul_Cumul with (A := M) (s := sA);
-        [now apply spec_conv_pb|exact hsA|exact hcum]. }
+      apply spec_conv_pb. exact (hO14 Σ Γ' t' u' M A' wfΣ IH ht hu). }
 
   (* --- cd_ne_type: the same, at a sort ------------------------------- *)
   (* --- cd_ne_type: the inferred type IS the sort, so no (O14) here ----- *)
@@ -453,12 +451,12 @@ Qed.
 (** (O3) at the checking layer, in the shape [algo_impl_spec] had.  The
     [is_closed_context Γ] hypothesis is kept so the statement is unchanged;
     it is no longer needed, see the head of this file. *)
-Lemma algo_impl_spec (hO14 : @NeutralPrincipalTypeStatement cf) Γ pb t u A :
+Lemma algo_impl_spec (hO14 : @ConvTypeIndependenceStatement cf) Γ pb t u A :
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> is_closed_context Γ -> Σ ;;; Γ ⊢ t ≤S[pb] u : A.
 Proof. intros d _. exact ((algo_impl_spec_all hO14 Γ pb).1 t u A d). Qed.
 
 (** (O3) at the neutral layer, where the type is inferred. *)
-Lemma neutral_impl_spec (hO14 : @NeutralPrincipalTypeStatement cf) Γ pb t u A :
+Lemma neutral_impl_spec (hO14 : @ConvTypeIndependenceStatement cf) Γ pb t u A :
   Σ ;;; Γ ⊢ t ~N[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A.
 Proof. exact ((algo_impl_spec_all hO14 Γ pb).2.2.1 t u A). Qed.
 
@@ -479,7 +477,7 @@ Proof. intros Σ Γ t u A wfΣ ht r. now eapply (@whred1_cumulSpec cf Σ wfΣ). 
     [ne-ins] shape of [cd_ne] relates the inferred type of the comparison to
     the type of the conclusion by nothing, so bridging them is principality. *)
 Lemma O3_algo_impl_spec {cf : checker_flags} :
-  @NeutralPrincipalTypeStatement cf -> @AlgoImpliesSpecStatement cf.
+  @ConvTypeIndependenceStatement cf -> @AlgoImpliesSpecStatement cf.
 Proof.
   intros hO14 Σ Γ pb t u A wfΣ wfΓ d.
   exact ((@algo_impl_spec_all cf Σ wfΣ hO14 Γ pb).1 t u A d).
@@ -488,7 +486,7 @@ Qed.
 (** (O3), verbatim, at the neutral layer.  PROVED, as a projection of the
     same induction. *)
 Lemma O3_neutral_impl_spec {cf : checker_flags} :
-  @NeutralPrincipalTypeStatement cf -> @NeutralImpliesSpecStatement cf.
+  @ConvTypeIndependenceStatement cf -> @NeutralImpliesSpecStatement cf.
 Proof.
   intros hO14 Σ Γ t u A wfΣ wfΓ d.
   exact ((@algo_impl_spec_all cf Σ wfΣ hO14 Γ Conv).2.2.1 t u A d).
