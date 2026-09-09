@@ -116,7 +116,7 @@ Definition branch_spine_subst_stmt {cf : checker_flags} (Σ : global_env_ext) : 
         (mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]))
         (tSort ss).
 
-Section IotaTyping.
+Section IotaRhs.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** Validity, modulo its own residue at the five global heads.  This is
@@ -186,4 +186,100 @@ Proof using wfΣ hvalidity branch_spine_subst.
   exact (X hbody).
 Qed.
 
-End IotaTyping.
+
+End IotaRhs.
+
+(* ========================================================================== *)
+(** * 2. Projection, at the projection's type                                 *)
+(* ========================================================================== *)
+
+Section ProjInversion.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** ** The half that is not about the spine: inversion of [tProj].
+
+    Only [type_Proj] and [type_Cumul] can conclude at a [tProj] subject, so
+    the declaration, the scrutinee's inductive type and the passage from the
+    projection's own type to the ambient one are read off the derivation by a
+    plain induction, exactly as [PCUICCumulTyping.inversion_Const_consistent]
+    does for [tConst].
+
+    The last component is stated as a RETYPING FUNCTION rather than as a
+    [cumulSpec0] derivation.  That is what the client needs, and it is also
+    what makes the induction go through without any reflexivity lemma for
+    typed conversion: the [type_Proj] case returns the identity, and the
+    [type_Cumul] case post-composes one [type_Cumul] step.  Nothing is
+    assumed. *)
+Lemma inversion_Proj {Γ} {pr : projection} {c T} :
+  Σ ;;; Γ |- tProj pr c : T ->
+  ∑ u mdecl idecl cdecl pdecl args,
+    declared_projection Σ pr mdecl idecl cdecl pdecl
+    × (Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) u) args)
+    × (#|args| = ind_npars mdecl)
+    × (forall t, Σ ;;; Γ |- t : subst0 (c :: List.rev args) pdecl.(proj_type)@[u] ->
+                 Σ ;;; Γ |- t : T).
+Proof using wfΣ.
+  intros H. depind H.
+  - eexists _, _, _, _, _, _.
+    refine (_, (_, (_, _))); try eassumption.
+    intros t' ht'. exact ht'.
+  - specialize (IHtyping1 wfΣ).
+    destruct IHtyping1 as (u & mdecl & idecl & cdecl & pdecl & args &
+                           hdecl & hc & hlen & hret).
+    eexists _, _, _, _, _, _.
+    refine (hdecl, (hc, (hlen, _))).
+    intros t' ht'. eapply type_Cumul; [exact (hret _ ht')|..]; eassumption.
+Qed.
+
+End ProjInversion.
+
+(** ** What is missing: the type of one argument of a constructor spine.
+
+    This is the whole content of [cumul_proj]'s right-hand side that is not
+    the inversion above.  Upstream it is the composition of
+
+      - [PCUICInductiveInversion.Construct_Ind_ind_eq], which reads off the
+        typing of [mkApps (tConstruct ind 0 u') args] at
+        [mkApps (tInd ind u) args'] that the first [ind_npars mdecl] of [args]
+        are the parameters [args'] and that the rest form a [spine_subst] over
+        the constructor's argument context;
+      - [PCUICInductiveInversion.declared_projection_type] and
+        [PCUICInductiveInversion.projection_subslet], which identify
+        [pdecl.(proj_type)], instantiated by the scrutinee and the reversed
+        parameter spine, with the type the [proj_arg]-th argument has under
+        that [spine_subst].
+
+    Neither file is on this branch.  This is a statement about a CONSTRUCTOR
+    spine; the [ind_spine_inversion] being proved in [PCUICIndSpine.v] inverts
+    a typing at an INDUCTIVE application, which is one ingredient of the first
+    item above but not the whole of it, so the two are connected elsewhere. *)
+Definition proj_arg_typing_stmt {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ (pr : projection) mdecl idecl cdecl pdecl u u' args args' arg,
+    declared_projection Σ pr mdecl idecl cdecl pdecl ->
+    Σ ;;; Γ |- mkApps (tConstruct pr.(proj_ind) 0 u') args
+           : mkApps (tInd pr.(proj_ind) u) args' ->
+    #|args'| = ind_npars mdecl ->
+    nth_error args (pr.(proj_npars) + pr.(proj_arg)) = Some arg ->
+    Σ ;;; Γ |- arg
+           : subst0 (mkApps (tConstruct pr.(proj_ind) 0 u') args :: List.rev args')
+               pdecl.(proj_type)@[u].
+
+Section ProjRhs.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (proj_arg_typing : proj_arg_typing_stmt Σ).
+
+(** The statement is [cumul_typing_gaps.gaps_proj_rhs], verbatim. *)
+Lemma proj_rhs_typing Γ (p : projection) args u arg T :
+  Σ ;;; Γ |- tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) : T ->
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+  Σ ;;; Γ |- arg : T.
+Proof using wfΣ proj_arg_typing.
+  intros hproj hnth.
+  destruct (inversion_Proj hproj)
+    as (ui & mdecl & idecl & cdecl & pdecl & args' & hdecl & hc & hlen & hret).
+  apply hret.
+  exact (proj_arg_typing Γ p mdecl idecl cdecl pdecl ui u args args' arg
+           hdecl hc hlen hnth).
+Qed.
+
+End ProjRhs.
