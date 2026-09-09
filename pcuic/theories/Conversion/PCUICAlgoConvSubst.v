@@ -72,7 +72,11 @@
 
     - (O3) [AlgoImpliesSpecStatement], the easy direction, already assumed the
       same way by Conversion/PCUICAlgoConvType.v;
-    - (O8) [SpecImpliesAlgoStatement], the hard direction.
+    - (O8) [SpecImpliesAlgoStatement], the hard direction, in two forms: the
+      restricted one, at comparisons of two TYPES, which is all the clients
+      need and all that the one-variable congruence at a sort uses, and the
+      unrestricted one, used only where the conclusion sits at an arbitrary
+      type.
 
     That (O8) appears is not an accident of this proof and cannot be traded
     away.  By (b) the algorithmic statement is FALSE at the two neutral
@@ -269,7 +273,17 @@ Context (hO3 : forall Γ pb t u A,
     this [Σ].  It is NOT discharged anywhere on this branch and is explicitly
     out of scope there; it is assumed here because, as the header argues, no
     weaker bridge can do the job.  Every algorithmic statement below rests on
-    it, and nothing above does. *)
+    it, and nothing above does.
+
+    Split in two on purpose.  [hO8Ty] is (O8) restricted to comparisons of two
+    TYPES, at a sort.  That restricted form is all the clients need, since what
+    they have to move is a type index, and it is the only form
+    [conv_check_subst0_sort] below uses; the unrestricted [hO8] is used only
+    where the conclusion sits at an arbitrary type.  Keeping them apart says
+    precisely how much of the hard direction each result costs. *)
+Context (hO8Ty : forall Γ pb A B s,
+            wf_local Σ Γ -> Σ ;;; Γ ⊢ A ≤S[pb] B : tSort s ->
+            Σ ;;; Γ ⊢ A ≤A[pb] B : tSort s).
 Context (hO8 : forall Γ pb t u A,
             wf_local Σ Γ -> Σ ;;; Γ ⊢ t ≤S[pb] u : A -> Σ ;;; Γ ⊢ t ≤A[pb] u : A).
 
@@ -309,12 +323,12 @@ Lemma conv_check_subst0_sort {Γ na A B B' a a' pb s} :
   Σ ;;; Γ ,, vass na A ⊢ B ≤A[pb] B' : tSort s ->
   Σ ;;; Γ ⊢ a ≤A[Conv] a' : A ->
   Σ ;;; Γ ⊢ B {0 := a} ≤A[pb] B' {0 := a'} : tSort s.
-Proof using wfΣ hO3 hO8.
+Proof using wfΣ hO3 hO8Ty.
   intros hB ha.
   pose proof (hBs := hO3 _ _ _ _ _ hB).
   pose proof (has := hO3 _ _ _ _ _ ha).
   destruct (cumulSpec0_typing Σ wfΣ _ _ _ _ _ has) as [haty _].
-  apply hO8; [exact (typing_wf_local haty)|].
+  apply hO8Ty; [exact (typing_wf_local haty)|].
   exact (cumulSpec0_subst0_sort hBs has).
 Qed.
 
