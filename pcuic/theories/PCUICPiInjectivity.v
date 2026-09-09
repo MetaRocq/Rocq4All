@@ -33,11 +33,12 @@
       [PCUICIndSpine.ind_params_subslet] is usable again, from a hypothesis
       that is not refutable by the redex above.
 
-    - Section 4 shows the repair did not trade the difficulty away:
-      [arity_chain_app] implies both halves of what it is supposed to,
-      [chain_sort_not_prod] (a sort does not chain-convert to a product) at
-      an empty telescope, and injectivity of [tProd] on DOMAINS at a
-      one-binder telescope.
+    - Section 4 shows the repair did not trade the difficulty away.  Its
+      EMPTY-CHAIN instance is proved outright ([arity_chain_app_refl]), so
+      what is assumed concerns chains of length at least one; and the
+      hypothesis implies both halves of what it stands for, that a sort does
+      not chain-convert to a product (at an empty telescope) and injectivity
+      of [tProd] on domains and codomains (at a one-binder telescope).
 
     - Sections 5 to 8 are the induction analysis.  [cumulSpec0_tProd_left_inv]
       (section 6) inverts a one-step conversion whose LEFT-hand side is a
@@ -300,6 +301,37 @@ Proof using Type.
   split; [assumption|reflexivity].
 Qed.
 
+(** The EMPTY-CHAIN instance of [arity_chain_app] is proved, not assumed: if
+    the arity IS the product, its outermost binder is an assumption, the
+    argument is applied to it directly, and the codomain telescope is
+    instantiated.  This is the analogue of [PCUICTypeShape.ind_arity_tProd_inv],
+    and it says the residue is entirely about chains of length at least one. *)
+Lemma arity_chain_app_refl {Γ Δ ps na A B s a} :
+  it_mkProd_or_LetIn Δ (tSort ps) = tProd na A B ->
+  Σ ;;; Γ |- tProd na A B : tSort s ->
+  Σ ;;; Γ |- a : A ->
+  ∑ Δ' ps',
+    arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Δ (tSort ps)) [a]
+                (it_mkProd_or_LetIn Δ' (tSort ps'))
+    × Chain Σ Γ (it_mkProd_or_LetIn Δ' (tSort ps')) (B {0 := a}).
+Proof using Type.
+  intros e hprod ha.
+  destruct Δ as [|d Δ0 _] using rev_ind.
+  - cbn in e. discriminate e.
+  - rewrite it_mkProd_or_LetIn_app in e. destruct d as [nd [bd|] td]; cbn in e.
+    + discriminate e.
+    + noconf e.
+      exists (subst_context [a] 0 Δ0), ps.
+      assert (esub : (it_mkProd_or_LetIn Δ0 (tSort ps)) {0 := a}
+                     = it_mkProd_or_LetIn (subst_context [a] 0 Δ0) (tSort ps)).
+      { unfold subst1. rewrite subst_it_mkProd_or_LetIn. reflexivity. }
+      split.
+      * rewrite it_mkProd_or_LetIn_app. cbn.
+        eapply arity_spine_ass; [exact hprod|exact ha|].
+        rewrite esub. constructor.
+      * rewrite esub. constructor.
+Qed.
+
 (** The empty telescope. *)
 Theorem arity_chain_app_sort_not_prod :
   arity_chain_app Σ ->
@@ -362,13 +394,15 @@ Definition tProd_not_at_ind {cf} (Σ : global_env_ext) : Type :=
 (*  The analogue, for a [tProd] left-hand side, of [cumulSpec0_sorts_inv]      *)
 (*  (section 3 of Conversion/PCUICSortRelevance.v).  Of the twenty-nine rules  *)
 (*  of [cumulSpec0], twenty-one are excluded by the shape of their left-hand   *)
-(*  side alone, with no metatheory: every congruence but [cumul_Prod], every   *)
-(*  reduction rule, [cumul_Sort], [cumul_Const], [cumul_Ind], [cumul_Construct] *)
-(*  and the two fixpoint rules.  Three more, [cumul_PI], [cumul_η_fun] and     *)
-(*  [cumul_η_record], have an unconstrained left-hand side and are excluded by *)
-(*  the three hypotheses of section 5.  What survives is [cumul_Refl],         *)
-(*  [cumul_Prod] (both of which settle the question), [cumul_Trans],           *)
-(*  [cumul_Cumul] (both of which only reshuffle) and [cumul_Sym].              *)
+(*  side alone, with no metatheory: the eleven congruence and universe rules   *)
+(*  other than [cumul_Prod] ([cumul_Ind], [cumul_Construct], [cumul_Sort],     *)
+(*  [cumul_Const], [cumul_App], [cumul_Lambda], [cumul_LetIn], [cumul_Case],   *)
+(*  [cumul_Proj], [cumul_Fix], [cumul_CoFix]) and the ten reduction rules.     *)
+(*  Three more, [cumul_PI], [cumul_η_fun] and [cumul_η_record], have an        *)
+(*  unconstrained left-hand side and are excluded by the three hypotheses of   *)
+(*  section 5.  What survives is [cumul_Refl] and [cumul_Prod] (which settle   *)
+(*  the question), [cumul_Trans] and [cumul_Cumul] (which only reshuffle) and  *)
+(*  [cumul_Sym].                                                               *)
 (* ========================================================================== *)
 
 Section ProdInversion.
