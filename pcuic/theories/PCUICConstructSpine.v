@@ -49,7 +49,13 @@
 
     Section 6 assembles [construct_ind_ind_eq], the central fact, and section 7
     discharges from it the three redex obligations of
-    Conversion/PCUICNoBlock.v, each stated VERBATIM as that file states it.
+    Conversion/PCUICNoBlock.v, each stated VERBATIM as that file states it:
+    [case_ctor_fires], [proj_ctor_fires] and (from two further hypotheses that
+    are not about the spine) [fix_fires].
+
+    Section 8 records what separates the two remaining clients of the fact,
+    [branch_spine_subst_stmt] and [proj_arg_typing_stmt] of PCUICIotaTyping.v,
+    from what is proved here.  Neither is discharged.
 
     Nothing here is admitted and this file declares no axiom. *)
 
@@ -616,3 +622,52 @@ Proof using wfΣ gv.
 Qed.
 
 End NoBlockObligations.
+
+(* ========================================================================== *)
+(** * 8. What the two obligations of PCUICIotaTyping.v still need             *)
+(*                                                                            *)
+(*  [branch_spine_subst_stmt] and [proj_arg_typing_stmt] are the other two     *)
+(*  clients of this fact, and neither is discharged here.  What separates them *)
+(*  from section 6 is recorded, since it is not the spine.                     *)
+(*                                                                            *)
+(*  [branch_spine_subst_stmt] wants a [subslet] for the BRANCH context, which  *)
+(*  is [subst_context (List.rev p.(pparams)) 0] of                             *)
+(*  [expand_lets_ctx (ind_params mdecl) (cstr_args cdecl)] up to the [inds]    *)
+(*  substitution, binder names and the universe instance.  Section 6 produces  *)
+(*  a [subslet] for [smash_context [] Δ], with [Δ] the whole telescope,        *)
+(*  parameters included.  Three steps are missing, none of them about which    *)
+(*  constructor is declared:                                                   *)
+(*                                                                            *)
+(*   - splitting the substitution at the parameters, which is upstream's       *)
+(*     [PCUICSpine.spine_subst_smash_app_inv], and identifying the parameter   *)
+(*     half with [p.(pparams)] (section 5's hypothesis gives the LENGTH of the *)
+(*     type's spine, not its entries);                                        *)
+(*   - commuting [smash_context] past that split, upstream's                   *)
+(*     [smash_context_subst] and [expand_lets_smash_context];                  *)
+(*   - UNsmashing: the statement's substitution is [mk_ctx_subst] over the     *)
+(*     branch context, so the let-ins the smashing dropped have to be put back.*)
+(*     Upstream that is the [context_subst] half of a [spine_subst], which     *)
+(*     [PCUICSpine.ctx_inst_spine_subst] builds from the [ctx_inst] premise    *)
+(*     rather than from a smashed subslet.                                     *)
+(*                                                                            *)
+(*  Its second component, that the branch's type converts to the case's own    *)
+(*  type, additionally needs the constructor's INDICES to be identified with   *)
+(*  the case's, which section 5's hypothesis does not give: it deliberately    *)
+(*  concludes only that the two spines have the same length, since that is all *)
+(*  section 6 needs.  Identifying the entries as well, and the two universe    *)
+(*  instances, is a strictly stronger injectivity statement.                   *)
+(*                                                                            *)
+(*  [proj_arg_typing_stmt] is further away still.  Reading the type of one     *)
+(*  entry off the [subslet] of section 6 is [subslet_nth_error]; what that     *)
+(*  gives is the argument's type under the PRECEDING ARGUMENTS, whereas        *)
+(*  [pdecl.(proj_type)] is, by [on_projection], that same type under the       *)
+(*  PRECEDING PROJECTIONS of the scrutinee.  Upstream bridges the two with     *)
+(*  [PCUICInductiveInversion.projection_subslet], which needs the projections  *)
+(*  of a constructor application to convert to its arguments, that is exactly  *)
+(*  rule [cumul_proj], the rule whose right-hand side [proj_arg_typing_stmt]   *)
+(*  is being asked to retype.  Upstream that is not a circle because the       *)
+(*  conversion there is untyped and subject reduction is proved after it; on   *)
+(*  this branch the two are the same statement, so the bridge has to come from *)
+(*  somewhere else, presumably the eta rule for records that                   *)
+(*  PCUICRecordEta.v already carries.                                          *)
+(* ========================================================================== *)
