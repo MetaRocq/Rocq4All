@@ -3304,6 +3304,45 @@ substitution and `subslet` lemmas that `PCUICSpine.v` would have supplied.
 
 ---
 
+### 68. `HEAD`, the whnf type-shape statement, down to two residues
+
+`WhnfTypeShapeStatement` is one of the two inputs to `neutral_at_any_type`, so
+six cases of (O8) pass through it: a weak head normal form typed at a sort is a
+sort, a product, an applied inductive, or a neutral. It says nothing about
+conversion; it is inversion of typing at a sort.
+
+`Conversion/PCUICWhnfTypeShape.v` proves it, `whnf_type_shape`. `whnf` has
+eight rules, four of which give the four shapes the conclusion offers, so all
+the content is that the other four are not types. Of those four:
+
+- the CONSTRUCTOR spine is `no_ctor_spine_type_at_sort` of
+  `Conversion/PCUICTypeShape.v`, which already exists and is already reduced
+  there to two statements about inductive arities;
+- the PRIMITIVE is **proved outright**, `no_prim_typed`, and for a reason
+  particular to this branch: `type_Prim` is commented out in `PCUICTyping.v`,
+  the comment there explaining that `cumulSpec0` has no congruence for
+  primitives so `type_Prim` would be the one typing rule with no matching
+  conversion rule. A primitive therefore has no typing rule at all, and the
+  only derivation that could give it a type is `type_Cumul`, which needs one
+  already, so the induction closes on every rule. The lemma proved is stronger
+  than the statement needed: a primitive has no type whatsoever;
+- the LAMBDA and the COFIXPOINT spine are parked, as `no_lambda_at_sort` and
+  `no_cofix_spine_at_sort`.
+
+**DECISION on how the two residues are stated.** Each names the term whose
+typing is to be refuted, so the subject is quantified in the PREMISE and never
+in the conclusion alone. That is the shape of hypothesis this development has
+been burned by four times (sections 47, 56, 58), and stating them this way is
+deliberate. Both are true for the same reason and neither is about conversion:
+a lambda's type is a product up to a conversion chain and a cofixpoint's is its
+declared `dtype` up to one, so reaching a sort means a chain from a non-sort to
+a sort, which is the vocabulary of sections 7 and 8 of
+`Conversion/PCUICSortRelevance.v` and of the `ind_arity_upto` argument of
+`Conversion/PCUICTypeShape.v`. Reconstructing them is the same work as
+`no_ctor_spine_type_at_sort_from`, once per head.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
