@@ -3343,6 +3343,46 @@ a sort, which is the vocabulary of sections 7 and 8 of
 
 ---
 
+### 69. `HEAD`, (O6) was already proved, and the lambda residue splits in two
+
+**(O6) is proved and has been for some time.** `conv_implies_cumul` of
+`Conversion/PCUICAlgoConvProps.v` line 120 is `@ConvImpliesCumulStatement cf`
+verbatim, ending in `Qed.`, under no hypothesis beyond `cf` and `Σ`. It goes
+through `conv_pb_le_all`, a mutual induction over `conv_mutrect` generalised to
+a relation `pb_le`, with `compare_sort_pb_le` (from `compare_sort_subrel` of
+`common/theories/Universes.v`) at `cd_Sort` and the codomain induction
+hypothesis at `cd_Prod`; the two neutral judgements need no side condition at
+all. `Print Assumptions` gives only `guard_checking` and three Rocq primitive
+sorts, not even `guard_checking_correct`.
+
+This was rediscovered the hard way, by dispatching work to prove it. Two
+comments are stale and caused that: the `(O6)` note in `PCUICAlgoConv.v`'s
+`OpenStatements` section describes what the proof should be but, unlike the
+`(O4)` note, never records that it exists; and
+`Conversion/PCUICAlgoConvComplete.v` says "not proved yet" at its `hO6`
+hypothesis. **DECISION: `hO6` in that file is to be discharged by
+`conv_implies_cumul`, which is already imported there, and both comments
+corrected.** Recorded here rather than done immediately because that file is
+being edited concurrently.
+
+**The lambda residue of section 68 now splits the way the constructor one
+does.** `Conversion/PCUICTypeShape.v` splits `no_ctor_spine_type_at_sort` into
+a typing part, one induction over the typing derivation collecting what the
+type of a constructor spine can be, and a conversion part, the refutation of
+the resulting chain. `Conversion/PCUICWhnfTypeShape.v` now does the same for
+the lambda: `typing_lam_type` is proved, and `no_lambda_at_sort` reduces to
+`no_prod_chain_to_sort`, which says that no chain of `Cumul` steps takes a
+PRODUCT to a SORT. Nothing about typing survives in it.
+
+A detail worth recording, since it cost time: `lam_type` and `typing_lam_type`
+are stated OUTSIDE the file's section with `Σ` explicit. The constructors of
+`typing` quantify over the environment, so an induction on a typing derivation
+generalises it, and a motive mentioning a fixed section variable cannot be
+formed. `Conversion/PCUICTypeShape.v` states `ctor_spine_type` the same way,
+for the same reason.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
