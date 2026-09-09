@@ -87,7 +87,13 @@
     So the honest summary is: congruence of substitution is NOT an
     independent structural gap.  It is a consequence of the coincidence
     theorem (O9), and the declarative half of it, which is the half the
-    clients' side conditions actually rest on, is proved here outright. *)
+    clients' side conditions actually rest on, is proved here outright.
+
+    RENAMING is a different matter, and the contrast is the point of (a): a
+    renaming sends a variable to a variable, so it preserves normal forms and
+    the four judgements are closed under it by a plain structural induction,
+    with no open statement assumed.  That is
+    Conversion/PCUICAlgoConvRename.v, and weakening is its corollary. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.

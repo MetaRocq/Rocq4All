@@ -984,3 +984,178 @@ Proof using wfΣ.
 Qed.
 
 End AlgoRename.
+
+(* ========================================================================== *)
+(** * Weakening                                                               *)
+(*                                                                            *)
+(*  A corollary of the renaming lemma and of the single syntactic fact         *)
+(*  [weakening_renaming_P], exactly as Typing/PCUICWeakeningTyp.v derives      *)
+(*  [weakening_typing] from [typing_rename_P].                                 *)
+(* ========================================================================== *)
+
+Section Weakening.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** [renaming] carries [wf_local] of its TARGET, so weakening a derivation
+    living in [Γ ,,, Δ] needs [wf_local Σ (Γ ,,, Δ)], which the statement does
+    not assume.  It does not have to: every rule of the four judgements carries
+    something in the context of its conclusion that already implies it, which
+    is the observation Typing/PCUICWeakeningTyp.v's [cumulSpec0_wf_local]
+    makes for the declarative relation. *)
+Lemma conv_wf_local_all Γ pb :
+  (forall t u A, Σ ;;; Γ ⊢ t ≤A[pb] u : A -> wf_local Σ Γ) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ≤D[pb] u : A -> wf_local Σ Γ) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ~N[pb] u ▹ A -> wf_local Σ Γ) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A -> wf_local Σ Γ).
+Proof using Type.
+  revert Γ pb.
+  apply (conv_mutrect cf typing Σ
+    (fun Γ pb t u A _ => wf_local Σ Γ)
+    (fun Γ pb t u A _ => wf_local Σ Γ)
+    (fun Γ pb t u A _ => wf_local Σ Γ)
+    (fun Γ pb t u A _ => wf_local Σ Γ)).
+  all: intros;
+    first [ assumption
+          | now eapply typing_wf_local; eassumption
+          | now eapply lift_typing_wf_local; eassumption ].
+Qed.
+
+Lemma conv_check_wf_local {Γ pb t u A} :
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> wf_local Σ Γ.
+Proof using Type. exact ((conv_wf_local_all Γ pb).1 t u A). Qed.
+
+Lemma conv_whnf_wf_local {Γ pb t u A} :
+  Σ ;;; Γ ⊢ t ≤D[pb] u : A -> wf_local Σ Γ.
+Proof using Type. exact ((conv_wf_local_all Γ pb).2.1 t u A). Qed.
+
+Lemma conv_ne_wf_local {Γ pb t u A} :
+  Σ ;;; Γ ⊢ t ~N[pb] u ▹ A -> wf_local Σ Γ.
+Proof using Type. exact ((conv_wf_local_all Γ pb).2.2.1 t u A). Qed.
+
+Lemma conv_ne_whnf_wf_local {Γ pb t u A} :
+  Σ ;;; Γ ⊢ t ~W[pb] u ▹ A -> wf_local Σ Γ.
+Proof using Type. exact ((conv_wf_local_all Γ pb).2.2.2 t u A). Qed.
+
+(** The weakening renaming preserves the body structure: it inserts a block of
+    declarations and lifts the ones above it, so nothing gains or loses a
+    body.  [lift_context] is a [rename_context], which is what makes the inner
+    part immediate. *)
+Lemma ren_bodies_eq_weakening {Γ Γ' Δ} :
+  ren_bodies_eq (Γ ,,, Δ) (Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ)
+    (lift_renaming #|Γ'| #|Δ|).
+Proof using Type.
+  intro i. unfold lift_renaming.
+  assert (hl : #|lift_context #|Γ'| 0 Δ| = #|Δ|) by apply lift_context_length.
+  destruct (Nat.leb_spec #|Δ| i) as [hi|hi].
+  - (* above the inner block: the index moves up by [#|Γ'|] *)
+    unfold body_shape.
+    rewrite nth_error_app_ge; [lia|].
+    rewrite hl.
+    rewrite nth_error_app_ge; [lia|].
+    rewrite nth_error_app_ge; [exact hi|].
+    now replace (#|Γ'| + i - #|Δ| - #|Γ'|) with (i - #|Δ|) by lia.
+  - (* inside the inner block, which is only lifted *)
+    unfold body_shape.
+    rewrite nth_error_app_lt; [lia|].
+    rewrite nth_error_app_lt; [exact hi|].
+    rewrite -rename_context_lift_context.
+    exact (body_shape_rename_context (f := lift_renaming #|Γ'| 0) (Ξ := Δ) (i := i)).
+Qed.
+
+Lemma weakening_ren_change {Γ Γ' Δ} :
+  wf_local Σ (Γ ,,, Δ) ->
+  wf_local Σ (Γ ,,, Γ') ->
+  ren_change (Σ := Σ) (Γ ,,, Δ) (Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ)
+    (lift_renaming #|Γ'| #|Δ|).
+Proof using wfΣ.
+  intros w wext. split; [|exact ren_bodies_eq_weakening].
+  split.
+  - eapply weakening_wf_local; [exact w|exact wext].
+  - apply weakening_renaming_P.
+Qed.
+
+(** ** Weakening, at the four judgements *)
+
+Lemma weakening_conv_check {Γ Γ' Δ pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ,,, Δ ⊢ M ≤A[pb] N : A ->
+  Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
+    ⊢ lift #|Γ'| #|Δ| M ≤A[pb] lift #|Γ'| #|Δ| N : lift #|Γ'| #|Δ| A.
+Proof using wfΣ.
+  intros wext h. rewrite !lift_rename.
+  exact ((conv_rename_all _ _).1 _ _ _ h _ _
+           (weakening_ren_change (conv_check_wf_local h) wext)).
+Qed.
+
+Lemma weakening_conv_whnf {Γ Γ' Δ pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ,,, Δ ⊢ M ≤D[pb] N : A ->
+  Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
+    ⊢ lift #|Γ'| #|Δ| M ≤D[pb] lift #|Γ'| #|Δ| N : lift #|Γ'| #|Δ| A.
+Proof using wfΣ.
+  intros wext h. rewrite !lift_rename.
+  exact ((conv_rename_all _ _).2.1 _ _ _ h _ _
+           (weakening_ren_change (conv_whnf_wf_local h) wext)).
+Qed.
+
+Lemma weakening_conv_ne {Γ Γ' Δ pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ,,, Δ ⊢ M ~N[pb] N ▹ A ->
+  Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
+    ⊢ lift #|Γ'| #|Δ| M ~N[pb] lift #|Γ'| #|Δ| N ▹ lift #|Γ'| #|Δ| A.
+Proof using wfΣ.
+  intros wext h. rewrite !lift_rename.
+  exact ((conv_rename_all _ _).2.2.1 _ _ _ h _ _
+           (weakening_ren_change (conv_ne_wf_local h) wext)).
+Qed.
+
+Lemma weakening_conv_ne_whnf {Γ Γ' Δ pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ,,, Δ ⊢ M ~W[pb] N ▹ A ->
+  Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
+    ⊢ lift #|Γ'| #|Δ| M ~W[pb] lift #|Γ'| #|Δ| N ▹ lift #|Γ'| #|Δ| A.
+Proof using wfΣ.
+  intros wext h. rewrite !lift_rename.
+  exact ((conv_rename_all _ _).2.2.2 _ _ _ h _ _
+           (weakening_ren_change (conv_ne_whnf_wf_local h) wext)).
+Qed.
+
+(** ** The [lift0] corollaries
+
+    The form the clients meet: [cumul_mfixpoint] compares the bodies at
+    [lift0 #|fix_context mfix| d.(dtype)], so moving a comparison of the two
+    [dtype]s into the fixpoint context is exactly this. *)
+
+Corollary weakening_conv_check_0 {Γ Γ' pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ⊢ M ≤A[pb] N : A ->
+  Σ ;;; Γ ,,, Γ' ⊢ lift0 #|Γ'| M ≤A[pb] lift0 #|Γ'| N : lift0 #|Γ'| A.
+Proof using wfΣ.
+  intros wext h. exact (weakening_conv_check (Δ := []) wext h).
+Qed.
+
+Corollary weakening_conv_whnf_0 {Γ Γ' pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ⊢ M ≤D[pb] N : A ->
+  Σ ;;; Γ ,,, Γ' ⊢ lift0 #|Γ'| M ≤D[pb] lift0 #|Γ'| N : lift0 #|Γ'| A.
+Proof using wfΣ.
+  intros wext h. exact (weakening_conv_whnf (Δ := []) wext h).
+Qed.
+
+Corollary weakening_conv_ne_0 {Γ Γ' pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ⊢ M ~N[pb] N ▹ A ->
+  Σ ;;; Γ ,,, Γ' ⊢ lift0 #|Γ'| M ~N[pb] lift0 #|Γ'| N ▹ lift0 #|Γ'| A.
+Proof using wfΣ.
+  intros wext h. exact (weakening_conv_ne (Δ := []) wext h).
+Qed.
+
+Corollary weakening_conv_ne_whnf_0 {Γ Γ' pb M N A} :
+  wf_local Σ (Γ ,,, Γ') ->
+  Σ ;;; Γ ⊢ M ~W[pb] N ▹ A ->
+  Σ ;;; Γ ,,, Γ' ⊢ lift0 #|Γ'| M ~W[pb] lift0 #|Γ'| N ▹ lift0 #|Γ'| A.
+Proof using wfΣ.
+  intros wext h. exact (weakening_conv_ne_whnf (Δ := []) wext h).
+Qed.
+
+End Weakening.
