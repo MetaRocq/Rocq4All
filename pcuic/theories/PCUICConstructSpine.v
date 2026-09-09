@@ -540,7 +540,7 @@ Qed.
     (cstr_args cdecl)].  [wh_proj] has no relevance premise, so the escape of
     the statement is not used. *)
 Theorem proj_ctor_fires_from : proj_ctor_fires Σ.
-Proof using wfΣ gv hsp hinj.
+Proof using wfΣ hsp hinj.
   intros Γ pr ind k u args A ht.
   destruct (inversion_Proj ht)
     as (ui & mdecl & idecl & cdecl & pdecl & args' & hdecl & hc & hlen & _).
