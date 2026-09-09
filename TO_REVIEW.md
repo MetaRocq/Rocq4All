@@ -1522,10 +1522,21 @@ O14 regardless, and the *same* O14 discharges the typing-premise shape of
 `cd_ne_type` and `cd_ne_ind` as well. So paying O14 once buys O3 for all three
 neutral rules, and the typing-premise shape additionally unblocks O4.
 
-On that evidence I would put all three neutral rules in the `ne-ins` shape
-(typing premises, carried neutrality) and pay O14 once. But you chose the `ne`
-shape deliberately two rounds ago, and I would rather not reverse it on my own
-reading, so it is recorded here.
+**The same blockage at `cd_ne_ind`, with one escape.**
+`conv_whnf_neutral_at_ind_inv` is also proved, and at an applied inductive type
+with two neutral subjects the rules are `cd_Refl`, `cd_ne_ind` itself, proof
+irrelevance, and, **only when the inductive is a record**, `cd_eta_record`,
+which applies to any two terms. So the record case has a way out that the sort
+case does not; for a non-record inductive the situation is exactly the sort
+one.
+
+**Scope of the proposed change.** Only `cd_ne_type` and `cd_ne_ind` are at
+issue, the neutral rules at a SORT and at an INDUCTIVE type. `cd_ne`, the
+neutral rule at a NEUTRAL type, is already in the `ne-ins` shape and would not
+move. On the evidence I would put those two back to typing premises with
+carried neutrality and pay O14 once, since `cd_ne` needs O14 regardless and the
+same O14 discharges all three. But that reverses a deliberate choice, so it is
+recorded rather than made.
 
 ---
 
