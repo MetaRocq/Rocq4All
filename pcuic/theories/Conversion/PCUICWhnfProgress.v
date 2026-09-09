@@ -43,7 +43,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICReduction PCUICGlobalEnv
-     PCUICInduction PCUICSN PCUICNormal.
+     PCUICInduction PCUICSN PCUICNormal PCUICAlgoConv.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -345,3 +345,53 @@ Proof using normΣ wfΣ.
 Qed.
 
 End Normalize.
+
+(* ========================================================================== *)
+(** * Normalizing while carrying the typing derivation                        *)
+(*                                                                            *)
+(*  [whred_whnf_or_blocked] above produces a bare [whred] sequence, which is   *)
+(*  all progress and termination can give on their own.  What the algorithmic  *)
+(*  conversion consumes is a [red_typed] sequence, since [cc_red] and          *)
+(*  [cnw_red] want a typing derivation at every term they pass through.  The   *)
+(*  only thing needed to upgrade one to the other is subject reduction for a   *)
+(*  SINGLE strategy step, which is (O1) restricted to [whred1].               *)
+(*                                                                            *)
+(*  This is what symmetry at the neutral layers (O5) needs, and what           *)
+(*  completeness (O8) needs to build a [cc_red] at all: both have to exhibit   *)
+(*  the weak head normal form of a type that is only known to be well typed.   *)
+(* ========================================================================== *)
+
+Section NormalizeTyped.
+Context {cf : checker_flags} {no : normalizing_flags}
+        {Σ : global_env_ext} {wfΣ : wf Σ} {normΣ : NormalizationIn Σ}.
+
+(** (O1) at [whred1], and at a FIXED type: the step does not change the type
+    index, so this is the shape [red_typed] wants. *)
+Definition whred1_subject_reduction : Type :=
+  forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v -> Σ ;;; Γ |- v : A.
+
+(** Recursion on the accessibility witness, exactly as [whred_normalize], with
+    the typing derivation threaded through by [hSR]. *)
+Lemma red_typed_normalize (hSR : whred1_subject_reduction) {Γ A t} :
+  Acc (whred1_flip (Σ := Σ) Γ) t ->
+  Σ ;;; Γ |- t : A ->
+  ∑ u, red_typed typing Σ Γ A t u × (whnf Σ Γ u + whblocked (Σ := Σ) Γ u).
+Proof using wfΣ.
+  intro acc. revert A. induction acc as [t _ ih]. intros A ht.
+  destruct (whnf_or_step (wfΣ := wfΣ) Γ t) as [[hw|[v hv]]|hb].
+  - exists t. split; [now constructor|now left].
+  - destruct (ih v (sq hv) A (hSR _ _ _ _ ht hv)) as (u & hu & hnu).
+    exists u. split; [|exact hnu]. econstructor; eassumption.
+  - exists t. split; [now constructor|now right].
+Qed.
+
+Theorem red_typed_to_whnf (hSR : whred1_subject_reduction) {Γ A t} :
+  Σ ;;; Γ |- t : A ->
+  ∑ u, red_typed typing Σ Γ A t u × (whnf Σ Γ u + whblocked (Σ := Σ) Γ u).
+Proof using wfΣ normΣ.
+  intro ht. eapply red_typed_normalize; [exact hSR| |exact ht].
+  apply whred1_wf. econstructor; eassumption.
+Qed.
+
+End NormalizeTyped.
+
