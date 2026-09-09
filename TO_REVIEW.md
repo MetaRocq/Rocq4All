@@ -3258,10 +3258,14 @@ algorithm under universe instance substitution.
 
 Several of the branch's parked hypotheses are, word for word, statements that
 upstream MetaRocq proves in `PCUICSpine.v` and `PCUICInductives.v`:
-`vg_case_spine`, `vg_proj_type` and `vg_ind_params` of `PCUICValidityFull.v`,
+`vg_proj_type` and `vg_ind_params` of `PCUICValidityFull.v`,
 `telescope_chain_app` and `ind_telescope_chain_ind` of `PCUICIndSpine.v`, and
 the `hProjType` and `hIndParams` of `PCUICValidityProj.v` that name their
-upstream counterparts explicitly. The obvious question is whether they could be
+upstream counterparts explicitly. (The third field of `validity_gaps`,
+`vg_case_spine`, is NOT among them: it is PROVED on this branch, by
+`case_predicate_spine_subst` of `PCUICCasePredicate.v`, whose type is
+`vg_case_spine`'s on the nose, which is why `PCUICConvAssembly.v` carries only
+the other two.) The obvious question is whether they could be
 discharged simply by adding those upstream files to the build. **They cannot,
 and the reason is structural rather than incidental.**
 
@@ -3761,6 +3765,10 @@ Four judgements in `Conversion/PCUICAlgoConv.v`, over a DETERMINISTIC weak head
 strategy `whred1` with `whred1_det` and `whnf_unique`. The determinism is not a
 convenience: sections 63 and 72 show it is what replaces confluence, both for
 transitivity and for moving derivations along reductions.
+
+Validity itself is proved down to two facts about inductive declarations,
+`vg_proj_type` and `vg_ind_params`; its third residue, the case predicate's
+spine, is proved (`case_predicate_spine_subst`).
 
 **Proved.** (O1) subject reduction at `whred1`; (O2) a strategy step is a
 declarative conversion; (O3) the easy direction, over all four judgements;
