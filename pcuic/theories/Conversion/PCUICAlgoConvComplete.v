@@ -105,8 +105,12 @@ Context (hO4 : forall Γ pb t u A B s,
             Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- B : tSort s ->
             Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B).
 
-(** (O6).  A mutual induction over [conv_mutrect]; not proved yet. *)
-Context (hO6 : @ConvImpliesCumulStatement cf).
+(** (O6), PROVED: [conv_implies_cumul] of Conversion/PCUICAlgoConvProps.v is
+    this statement verbatim, ending in [Qed.] under no hypothesis beyond [cf]
+    and [Σ].  It was parked here as an assumption for a while because the
+    (O6) note in PCUICAlgoConv.v's [OpenStatements] section describes what the
+    proof should be without recording that it exists, unlike the (O4) note. *)
+Definition hO6 : @ConvImpliesCumulStatement cf := @conv_implies_cumul cf.
 
 (* ========================================================================== *)
 (** * 1. A strategy step is an algorithmic conversion                         *)
@@ -247,16 +251,17 @@ Qed.
 (* ========================================================================== *)
 (** * 3. The cases of (O8) that close with no new input                       *)
 (*                                                                            *)
-(*  Sixteen of the twenty nine here, and transitivity in section 4 makes      *)
-(*  seventeen: the nine reduction rules that are strategy steps, the three    *)
+(*  Seventeen of the twenty nine here, and transitivity in section 4 makes    *)
+(*  eighteen: the nine reduction rules that are strategy steps, the three     *)
 (*  structural rules other than symmetry, the two type formers,               *)
-(*  [cumul_Construct] and [cumul_Lambda].  [cumul_Ind] is closed at a sort,   *)
-(*  which is the only type its algorithmic rule concludes at, and             *)
-(*  [cumul_LetIn] is closed down to one substitution hypothesis, stated and   *)
-(*  argued for in section 3d.  Each lemma is stated in exactly                *)
-(*  the shape the corresponding case of [cumulSpec0_ind_all] presents, so     *)
-(*  that assembling the induction is mechanical once the rest are settled.    *)
-(*  What is left, and why, is listed at the end of the file.                  *)
+(*  [cumul_Construct], [cumul_Lambda] and [cumul_LetIn].  Two more are closed *)
+(*  in PART: [cumul_Ind] at a sort, which is the only type its algorithmic    *)
+(*  rule concludes at, and [cumul_Const] at an OPAQUE constant, a transparent *)
+(*  one not being neutral.  [cumul_LetIn] rests on one substitution           *)
+(*  hypothesis, stated and argued for in section 3d.  Each lemma is stated in *)
+(*  exactly the shape the corresponding case of [cumulSpec0_ind_all]          *)
+(*  presents, so that assembling the induction is mechanical once the rest    *)
+(*  are settled.  What is left, and why, is listed at the end of the file.    *)
 (* ========================================================================== *)
 
 (** The workhorse for the nine reduction rules.  A rule that is a strategy
@@ -266,7 +271,7 @@ Lemma complete_step {Γ pb t v A} :
   Σ ;;; Γ ⊢ t ≤S[pb] v : A ->
   Σ ;;; Γ |- t ⇝w v ->
   Σ ;;; Γ ⊢ t ≤A[pb] v : A.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hs st.
   destruct (hSpecTyped _ _ _ _ _ hs) as [ht _].
   destruct (hValid _ _ _ ht) as (s & hA).
@@ -282,7 +287,7 @@ Lemma complete_beta {Γ pb na A t a B} :
   Σ ;;; Γ ,, vass na A |- t : B ->
   Σ ;;; Γ |- a : A ->
   Σ ;;; Γ ⊢ tApp (tLambda na A t) a ≤A[pb] t {0 := a} : B {0 := a}.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hj ht ha.
   apply complete_step; [now eapply cumul_beta|apply wh_beta].
 Qed.
@@ -292,7 +297,7 @@ Lemma complete_zeta {Γ pb na A t a B} :
   lift_typing typing Σ Γ (j_vdef na a A) ->
   Σ ;;; Γ ,, vdef na a A |- t : B ->
   Σ ;;; Γ ⊢ tLetIn na a A t ≤A[pb] t {0 := a} : B {0 := a}.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hj ht.
   apply complete_step; [now eapply cumul_zeta|apply wh_zeta].
 Qed.
@@ -303,7 +308,7 @@ Lemma complete_rel {Γ pb i body decl} :
   nth_error Γ i = Some decl ->
   decl_body decl = Some body ->
   Σ ;;; Γ ⊢ tRel i ≤A[pb] lift0 (S i) body : lift0 (S i) (decl_type decl).
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hwf he hb.
   apply complete_step; [now eapply cumul_rel|exact (rel_whred1 he hb)].
 Qed.
@@ -328,7 +333,7 @@ Lemma complete_iota_rel {Γ pb ci mdecl idecl c u args p ps brs br indices} :
   Σ ;;; Γ ⊢ tCase ci p (mkApps (tConstruct ci.(ci_ind) c u) args) brs
        ≤A[pb] iota_red ci.(ci_npar) p args br
        : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c u) args]).
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   cbn zeta. intros hdecl hty hirrel hret hside hbr hnth hlen.
   apply complete_step.
   - now eapply cumul_iota_rel.
@@ -345,7 +350,7 @@ Lemma complete_fix {Γ pb mfix idx args narg fn arg Targ T} :
   Σ ;;; Γ |- arg : Targ ->
   is_relevant typing Σ Γ Targ ->
   Σ ;;; Γ ⊢ mkApps (tFix mfix idx) args ≤A[pb] mkApps fn args : T.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hty hu hc he ha hr.
   apply complete_step.
   - now eapply cumul_fix.
@@ -358,7 +363,7 @@ Lemma complete_cofix_case {Γ pb ip p mfix idx args narg fn brs T} :
   unfold_cofix mfix idx = Some (narg, fn) ->
   Σ ;;; Γ ⊢ tCase ip p (mkApps (tCoFix mfix idx) args) brs
        ≤A[pb] tCase ip p (mkApps fn args) brs : T.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hty hu.
   apply complete_step; [now eapply cumul_cofix_case|now eapply wh_cofix_case].
 Qed.
@@ -369,7 +374,7 @@ Lemma complete_cofix_proj {Γ pb p mfix idx args narg fn T} :
   unfold_cofix mfix idx = Some (narg, fn) ->
   Σ ;;; Γ ⊢ tProj p (mkApps (tCoFix mfix idx) args)
        ≤A[pb] tProj p (mkApps fn args) : T.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hty hu.
   apply complete_step; [now eapply cumul_cofix_proj|now eapply wh_cofix_proj].
 Qed.
@@ -380,7 +385,7 @@ Lemma complete_delta {Γ pb c decl body u} :
   Σ ;;; Γ |- tConst c u : decl.(cst_type)@[u] ->
   decl.(cst_body) = Some body ->
   Σ ;;; Γ ⊢ tConst c u ≤A[pb] body@[u] : decl.(cst_type)@[u].
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hd hty hb.
   apply complete_step; [now eapply cumul_delta|now eapply wh_delta].
 Qed.
@@ -390,7 +395,7 @@ Lemma complete_proj {Γ pb p args u arg T} :
   Σ ;;; Γ |- tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) : T ->
   nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
   Σ ;;; Γ ⊢ tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) ≤A[pb] arg : T.
-Proof using wfΣ hSR hO2 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   intros hty he.
   apply complete_step; [now eapply cumul_proj|now eapply wh_proj].
 Qed.
@@ -762,7 +767,7 @@ Lemma cc_red_type_prepend {Γ pb t u A A1 s} :
   Σ ;;; Γ |- A ⇝w A1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A.
-Proof using wfΣ hSR hO2 hO4 hO6 hWhnfOf.
+Proof using wfΣ hSR hO2 hO4 hWhnfOf.
   intros hA st h.
   assert (hS : Σ ;;; Γ |- tSort s : tSort (Sort.super s))
     by (apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort wfΣ hA)]).
@@ -829,7 +834,7 @@ Lemma complete_LetIn (hLetSubst : ConvCheckSubstLetStatement)
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤S[Conv] u' : codom ->
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤A[Conv] u' : codom ->
   Σ ;;; Γ ⊢ tLetIn na t ty u ≤A[pb] tLetIn na' t' ty' u' : tLetIn na t ty codom.
-Proof using wfΣ hSR hO2 hO4 hO6 hWhnfOf hSpecTyped hValid.
+Proof using wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped hValid.
   intros hna hj htS htA htyS htyA huS huA.
   destruct (hSpecTyped _ _ _ _ _ htS) as [htt htt'].
   destruct (hSpecTyped _ _ _ _ _ huS) as [huu huu'].
