@@ -1,5 +1,11 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Record eta as a TYPING fact.
+(** * Record eta as a TYPING fact, and the shape of a constructor spine.
+
+    Two independent items.  Sections 1 to 3 are about (O10) of
+    Conversion/PCUICAlgoConv.v, section 4 about (O4); they share nothing but
+    this file.
+
+    ** (O10)'s [record_eta_typing]
 
     [Conversion/PCUICAlgoConvSound.v] proves the open statement (O10),
     [cumul_eta_record_pairwise], modulo two hypotheses.  This file closes as
@@ -91,13 +97,60 @@
     every step the head of the type decides which constructor applies, and
     [T] is determined by the constructor type and [args].
 
+    ** (O4)'s [hConstr], separately
+
+    Section 4 has nothing to do with the above; it is the other half of this
+    file.  Conversion/PCUICTypeShape.v reduces [hConstr] of
+    Conversion/PCUICAlgoConvType.v ("a constructor spine is not a type") to
+    [no_ctor_spine_type_at_sort], and that to the PAIR
+    [ind_arity_upto_not_sort] and [ind_arity_upto_tProd_inv].  Section 4
+    replaces the pair by ONE hypothesis, [arity_reach_not_sort], and proves
+    that the pair implies it, so nothing is strengthened.
+
+    The observation is that the second of the two is only needed because
+    [ind_arity_upto] closes a telescope over an inductive spine under
+    conversion CHAINS and nothing else, so the [type_App] move of a
+    constructor spine has to be performed from outside, by taking apart a
+    [tProd] a chain happened to end at: that is an injectivity statement, and
+    it is where the difficulty of [ind_arity_upto_tProd_inv] comes from.
+    Putting that move inside the closure instead removes it.
+    [arity_reach Γ T] is the closure of the telescopes over an inductive spine
+    under exactly the two moves the rules make, conversion and instantiation
+    of a head product, and the three constructors of [ctor_spine_type] map one
+    to one onto its three constructors, so
+    [ctor_spine_type_arity_reach] is a three-line induction.
+
+    Two further points, both of which only weaken the assumption:
+
+    - the conversion step of [arity_reach] keeps the SORT type index that
+      [ct_conv] carries, where [cstep] of Conversion/PCUICSortRelevance.v
+      allows an arbitrary one.  Both sides of a step are therefore types;
+
+    - the base case is the bare SHAPE [it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l)],
+      with no declaration attached, exactly as [ind_arity] has it.  This is
+      the one place where the family is larger than [ctor_spine_type] itself,
+      and it is what makes the residue a statement about syntax and
+      conversion rather than about typing.
+
+    What is NOT done: [arity_reach_not_sort] is not proved, and this file does
+    not claim it is within reach.  Reading the last step of a derivation of
+    [arity_reach Γ (tSort S)] backwards needs an inversion of [cumulSpec0] at
+    a right-hand side [tSort S], and the rules that can fire there include
+    [cumul_Sym], [cumul_Trans] and every reduction rule whose contractum may
+    be a sort.  That is the confluence and no-confusion layer that section 8
+    of Conversion/PCUICSortRelevance.v already identifies as this branch's
+    missing one, and [arity_reach_not_sort] belongs to it.  What section 4
+    does is make the assumption smaller: one statement instead of two, without
+    the injectivity of [tProd].
+
     Nothing here is admitted and this file declares no axiom. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICCumulativitySpec PCUICGlobalEnv
-     PCUICSubslet PCUICSubstitution PCUICValidity PCUICAlgoConvSound.
+     PCUICSubslet PCUICSubstitution PCUICValidity PCUICSortRelevance
+     PCUICTypeShape PCUICAlgoConvSound.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -291,3 +344,99 @@ Proof using wfΣ gv hIndSpine hCtorParamTelescope hRecordProjTelescope.
 Qed.
 
 End RecordEta.
+
+(* ========================================================================== *)
+(** * 4. (O4)'s [hConstr]: the two residual hypotheses of                     *)
+(*       Conversion/PCUICTypeShape.v replaced by one                          *)
+(*                                                                            *)
+(*  See the block comment at the head of this file, section "(O4)".           *)
+(* ========================================================================== *)
+
+Section CtorSpineShape.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** One [Cumul] conversion step BETWEEN TYPES.  [cstep] of
+    Conversion/PCUICSortRelevance.v allows an arbitrary type index; [ct_conv],
+    the only rule of [ctor_spine_type] that converts, always carries a SORT
+    index, since the two sides of it are types.  Keeping that index is free
+    and makes every hypothesis below weaker. *)
+Definition sort_cstep (Γ : context) (X Y : term) : Type :=
+  ∑ s, @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s).
+
+Lemma sort_cstep_cstep {Γ X Y} : sort_cstep Γ X Y -> cstep Σ Γ X Y.
+Proof using Type. intros [s h]. exists (tSort s). exact h. Qed.
+
+(** The terms reachable from a telescope over an inductive spine by the two
+    moves the typing rules make on a constructor spine: converting at a sort,
+    and instantiating a head product.
+
+    This is [ind_arity_upto] of Conversion/PCUICTypeShape.v with the product
+    instantiation moved INSIDE the closure instead of being demanded of it
+    from outside.  That is the whole point: [ind_arity_upto] has to reach into
+    a chain that ended at a [tProd] and take that product apart, which is what
+    [ind_arity_upto_tProd_inv] assumes; here the instantiation is one more
+    constructor and there is nothing to invert. *)
+Inductive arity_reach (Γ : context) : term -> Type :=
+| ar_arity Δ ind u l :
+    arity_reach Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+| ar_step X Y :
+    arity_reach Γ X -> sort_cstep Γ X Y -> arity_reach Γ Y
+| ar_app na A B a :
+    arity_reach Γ (tProd na A B) -> arity_reach Γ (B {0 := a}).
+
+(** The single residue. *)
+Definition arity_reach_not_sort : Type :=
+  forall (Γ : context) (S : sort), arity_reach Γ (tSort S) -> False.
+
+(** The three constructors of [ctor_spine_type] map one to one onto the three
+    of [arity_reach]; [ct_decl] goes through [ind_arity_type_of_constructor],
+    which Conversion/PCUICTypeShape.v proves outright. *)
+Lemma ctor_spine_type_arity_reach {Γ T} :
+  ctor_spine_type Σ Γ T -> arity_reach Γ T.
+Proof using wfΣ.
+  induction 1 as [ind i u mdecl idecl cdecl declc|na A B a c IH|A B s c IH hc].
+  - destruct (ind_arity_type_of_constructor (u := u) declc) as [Δ [ind' [u' [l e]]]].
+    rewrite e. apply ar_arity.
+  - eapply ar_app. exact IH.
+  - eapply ar_step; [exact IH|]. exists s. exact hc.
+Qed.
+
+Theorem no_ctor_spine_type_at_sort_from_reach :
+  arity_reach_not_sort -> no_ctor_spine_type_at_sort Σ.
+Proof using wfΣ.
+  intros h Γ S c. exact (h Γ S (ctor_spine_type_arity_reach c)).
+Qed.
+
+(** (O4)'s [hConstr], from the one hypothesis. *)
+Theorem no_constructor_at_sort_from_reach :
+  arity_reach_not_sort ->
+  forall (Γ : context) i k u args S,
+    Σ ;;; Γ |- mkApps (tConstruct i k u) args : tSort S -> False.
+Proof using wfΣ.
+  intros h.
+  exact (no_constructor_at_sort_from (no_ctor_spine_type_at_sort_from_reach h)).
+Qed.
+
+(** The replacement is not a strengthening: [arity_reach] lands inside
+    [ind_arity_upto] as soon as [ind_arity_upto_tProd_inv] is available, so
+    the pair of hypotheses of Conversion/PCUICTypeShape.v implies the single
+    one above. *)
+Lemma arity_reach_ind_arity_upto (hprod : @ind_arity_upto_tProd_inv cf Σ) {Γ T} :
+  arity_reach Γ T -> @ind_arity_upto cf Σ Γ T.
+Proof using Type.
+  induction 1 as [Δ ind u l|X Y c IH st|na A B a c IH].
+  - exists Δ, ind, u, l. apply chain_nil.
+  - destruct IH as [Δ [ind [u [l ch]]]]. exists Δ, ind, u, l.
+    eapply chain_snoc; [exact ch|]. exact (sort_cstep_cstep st).
+  - exact (hprod Γ na A B a IH).
+Qed.
+
+Theorem arity_reach_not_sort_of :
+  @ind_arity_upto_not_sort cf Σ -> @ind_arity_upto_tProd_inv cf Σ ->
+  arity_reach_not_sort.
+Proof using Type.
+  intros hns hprod Γ S c.
+  exact (hns Γ S (arity_reach_ind_arity_upto hprod c)).
+Qed.
+
+End CtorSpineShape.
