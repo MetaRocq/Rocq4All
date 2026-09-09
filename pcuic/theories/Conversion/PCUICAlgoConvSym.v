@@ -31,7 +31,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICWfUniverses PCUICCumulTyping PCUICValidityFull PCUICSN PCUICNormal
+     PCUICWfUniverses PCUICCumulTyping PCUICValidityProj PCUICValidityFull
+     PCUICSN PCUICNormal
      PCUICSortRelevance
      PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress
      PCUICNoBlock PCUICAlgoConvRename PCUICAlgoConvSymFix PCUICSubstAudit.
@@ -121,26 +122,72 @@ Context (hO8Ty : forall Γ pb A B s,
 Definition hAppTy : @AppTyStatement cf Σ :=
   @app_ty_derivable cf Σ wfΣ hrel gaps hO3A hO8Ty hSort.
 
-Context (hProjTy : forall Γ (i : inductive) univ univ' args args'
-            (pd : projection_body) c c' T S,
+(** The residual at [cn_Proj], which infers a [subst0] over the scrutinee and
+    the parameters while its swap infers one over the other scrutinee and the
+    other parameters.
+
+    This slot used to hold a statement whose PROJECTION BODY was universally
+    quantified and occurred in the conclusion alone.  That statement is
+    REFUTED, by [proj_ty_refutes] of Conversion/PCUICSubstAudit.v: choosing
+    [pd.(proj_type)] to be a de Bruijn index past the head of the substitution
+    makes the conclusion compare a term that is not closed in its own context,
+    which [cc_red]'s typing premise contradicts through [subject_closed].  Its
+    two premises are jointly satisfiable at [cn_Proj]
+    ([proj_ty_refutes_from_data]), so the refutation is not vacuous.  See
+    TO_REVIEW.md sections 51 and 58.
+
+    The call site was never the problem: [IHc] supplies the type comparison
+    and nothing is dropped.  The defect is in the statement, and the repair is
+    to TIE the projection body to the environment, which is the only piece the
+    old statement left free.  With [declared_projection] as a premise the
+    projection type is no longer the auditor's to choose: [on_projection]
+    places it in the projection context, so it is closed there, and the
+    de Bruijn index the refutation needs does not exist.
+
+    What is left is [ProjTySafeStatement] of Conversion/PCUICSubstAudit.v, and
+    [proj_ty_safe_of_O15] shows THAT is (O15) of
+    Conversion/PCUICAlgoConvSubst.v followed by [hO8Ty] and nothing else.  Two
+    things separate the two statements, and both are already recorded rather
+    than new: the passage from the two spine comparisons to the two
+    [subslet]s, which is [projection_subslet] of PCUICValidityProj.v over
+    [vg_ind_params]; and the two universe instances, which
+    [ProjTySafeStatement] deliberately keeps equal and whose general case is
+    Typing/PCUICUnivInstanceCongr.v, the second of the two gaps the (O15) note
+    lists. *)
+Context (hProjTy : forall Γ (i : inductive) mdecl idecl cdecl pdecl
+            (pr : projection) univ univ' args args' c c' T S,
+            declared_projection Σ pr mdecl idecl cdecl pdecl ->
+            pr.(proj_ind) = i ->
+            #|args| = mdecl.(ind_npars) ->
+            #|args'| = mdecl.(ind_npars) ->
             Σ ;;; Γ ⊢ c ~W[Conv] c' ▹ T ->
             Σ ;;; Γ ⊢ mkApps (tInd i univ) args
                  ≤A[Conv] mkApps (tInd i univ') args' : tSort S ->
-            ∑ s', Σ ;;; Γ ⊢ subst0 (c :: List.rev args) pd.(proj_type)@[univ]
-                       ≤A[Conv] subst0 (c' :: List.rev args') pd.(proj_type)@[univ']
+            ∑ s', Σ ;;; Γ ⊢ subst0 (c :: List.rev args) pdecl.(proj_type)@[univ]
+                       ≤A[Conv] subst0 (c' :: List.rev args') pdecl.(proj_type)@[univ']
                        : tSort s').
 
 (** The residual at [cd_eta_record]: its projection comparisons are indexed by
     a type mentioning the LEFT term, so the swap has to move each of them from
-    [subst0 (t :: ...)] to [subst0 (u :: ...)].  Same missing lemma again. *)
-Context (hEtaRecordSym : forall Γ (i : inductive) univ args (nargs k : nat)
-            (pd : projection_body) t u,
-            Σ ;;; Γ ⊢ tProj (mkProjection i nargs k) u
-                 ≤A[Conv] tProj (mkProjection i nargs k) t
-                 : subst0 (t :: List.rev args) pd.(proj_type)@[univ] ->
-            Σ ;;; Γ ⊢ tProj (mkProjection i nargs k) u
-                 ≤A[Conv] tProj (mkProjection i nargs k) t
-                 : subst0 (u :: List.rev args) pd.(proj_type)@[univ]).
+    [subst0 (t :: ...)] to [subst0 (u :: ...)].
+
+    [hEtaRecordSym] used to be parked here.  It is not refuted, but it is not
+    usable as stated either: its two type indices differ by the head of a
+    substitution, [t] against [u], and nothing in its premises relates the two;
+    the missing link is smuggled in semantically rather than carried.
+    [eta_record_sym_usable] of Conversion/PCUICSubstAudit.v is the form that
+    carries it, as a comparison of [t] with [u] at the record type, and it is
+    PROVED, from (O3), [hO8Ty] and (O4).  So nothing is parked here any more.
+
+    Both of its premises are free at the call site:
+
+    - the comparison of [t] with [u] is [cd_eta_record] itself, rebuilt from
+      the case's own hypotheses and lifted to the checking layer by
+      [eta_record_conv_check], the record type being a type by validity;
+    - the typing of the projection type under the record binder is
+      [proj_type_under_record_binder] of PCUICValidityProj.v, which is
+      [validity_Proj] stopped one substitution short and rests on the two
+      fields of [validity_gaps] this section already assumes as [vg]. *)
 
 (** Two inference rules whose swap is parked whole, each stated as exactly the
     motive at that head former.  What each is waiting for, precisely:
@@ -325,7 +372,7 @@ Lemma conv_sym_all Γ pb :
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A ->
      ∑ B s, (Σ ;;; Γ ⊢ u ~W[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)).
 Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
-      hEtaRecordSym hConstSym hCaseSym hIotaIrrelRen.
+      hConstSym hCaseSym hIotaIrrelRen.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
     (fun Γ pb t u A _ => pb = Conv -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A)
@@ -373,10 +420,30 @@ Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg 
          indexed by [t] to the one indexed by [u] ------------------------- *)
   - intros Γ pb t u p mdecl idecl cdecl pdecl univ args hd ind nargs hlen
       ht hu wt wu a IHa e. subst pb.
+    (* the record type is a type, by validity *)
+    destruct (hValid ht) as [srec hrec].
+    (* the premise [eta_record_sym_usable] adds is FREE here: it is
+       [cd_eta_record] rebuilt from this case's own hypotheses *)
+    assert (htu : Σ ;;; Γ ⊢ t ≤A[Conv] u : mkApps (tInd ind univ) args)
+      by exact (eta_record_conv_check hd hlen hrec ht hu wt wu a).
+    (* each projection body sits at its own index of [ind_projs], which is
+       what identifies it with the declared one *)
+    assert (hnth : Alli (fun i pd => nth_error idecl.(ind_projs) i = Some pd)
+                     0 idecl.(ind_projs))
+      by (apply forall_nth_error_Alli; intros i x e'; exact e').
     eapply cd_eta_record;
       [exact hd|exact hlen|exact hu|exact ht|exact wu|exact wt|].
-    eapply Alli_all_impl; [exact IHa|]. intros i x r X.
-    eapply hEtaRecordSym. exact (X eq_refl).
+    eapply Alli_impl_Alli;
+      [exact (Alli_all_impl IHa (fun i x r X => X eq_refl))|].
+    eapply Alli_impl; [exact hnth|]. intros i x hx hpr.
+    (* the projection at index [i] is declared, so its type is a type under
+       the record binder *)
+    assert (hdi : declared_projection Σ (mkProjection ind nargs i)
+                    mdecl idecl cdecl x)
+      by (split; [exact (proj1 hd)|split; [exact hx|reflexivity]]).
+    destruct (proj_type_under_record_binder (vg_proj_type vg) (vg_ind_params vg)
+                hdi ht hlen) as [sx hX].
+    exact (eta_record_sym_usable gaps hO3A hO8Ty hO4 hX htu hpr).
 
   (* --- cd_Sort: the universe bound recomposes through [compare_sort_super] *)
   - intros Γ pb s s' S wfΓ ws ws' wS cs cS e. subst pb.
@@ -469,16 +536,19 @@ Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg 
     subst C'.
     destruct disj as [[eq|(u1 & args1 & typs1 & mdecl1 & idecl1 & eq & _ & _ & al)]|hirr].
     + subst C.
-      destruct (hProjTy _ _ u u args args pdecl c c' _ _ hc hAC)
+      destruct (hProjTy _ _ mdecl idecl cdecl pdecl p u u args args c c' _ _
+                  hdecl eq_refl hlen hlen hc hAC)
         as [s' hres].
       eexists _, s'. split; [|exact hres].
       eapply cn_Proj; [exact hdecl|exact hlen|exact hheadsym].
     + subst C.
-      destruct (hProjTy _ _ u u1 args args1 pdecl c c' _ _ hc hAC)
+      assert (hlen1 : #|args1| = ind_npars mdecl)
+        by (rewrite <- (All3_len al); exact hlen).
+      destruct (hProjTy _ _ mdecl idecl cdecl pdecl p u u1 args args1 c c' _ _
+                  hdecl eq_refl hlen hlen1 hc hAC)
         as [s' hres].
       eexists _, s'. split; [|exact hres].
-      eapply cn_Proj; [exact hdecl| |exact hheadsym].
-      rewrite <- (All3_len al). exact hlen.
+      eapply cn_Proj; [exact hdecl|exact hlen1|exact hheadsym].
     + exfalso. eapply sort_not_irrelevant_of_no_sort_at_sProp; eassumption.
 
   (* --- cn_Fix: closed inside the induction, so that [IHcm] is what
@@ -538,7 +608,7 @@ Qed.
 Theorem conv_check_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A.
 Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
-      hEtaRecordSym hConstSym hCaseSym hIotaIrrelRen.
+      hConstSym hCaseSym hIotaIrrelRen.
   intro h. exact ((conv_sym_all Γ Conv).1 t u A h eq_refl).
 Qed.
 
@@ -546,7 +616,7 @@ Theorem conv_ne_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ~N[Conv] u ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
 Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
-      hEtaRecordSym hConstSym hCaseSym hIotaIrrelRen.
+      hConstSym hCaseSym hIotaIrrelRen.
   exact ((conv_sym_all Γ Conv).2.2.1 t u A).
 Qed.
 
