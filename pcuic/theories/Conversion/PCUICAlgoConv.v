@@ -922,7 +922,14 @@ Section OpenStatements.
       Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 
   (** (O4) Admissibility of type conversion.  Deliberately not a rule; see
-      design note, section 6. *)
+      design note, section 6.
+
+      PROVED, in Conversion/PCUICAlgoConvType.v as [algo_type_conversion],
+      under seven named hypotheses and nothing else.  Stating it over the
+      ALGORITHMIC comparison of the two types rather than the declarative one
+      is what makes it tractable: casing on that comparison hands over the
+      shape of both types AND the comparisons of their components, so neither
+      logrel-mltt's Consequences/Equality.agda nor Pi injectivity is needed. *)
   Definition AlgoTypeConversionStatement :=
     forall (Σ : global_env_ext) Γ pb t u A B s,
       wf Σ ->
