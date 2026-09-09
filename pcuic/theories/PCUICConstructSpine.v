@@ -297,3 +297,322 @@ Proof using Type.
 Qed.
 
 End SpineCount.
+
+(* ========================================================================== *)
+(** * 5. The one thing that is missing                                        *)
+(*                                                                            *)
+(*  [type_Cumul] can change the type index, so the derivation of section 1     *)
+(*  reaches the ambient type [mkApps (tInd ind' u') args'] only up to the      *)
+(*  typed conversion.  What sections 3 and 4 produce is the constructor's own  *)
+(*  conclusion, [mkApps (tInd ind u) l] under whatever is left of the          *)
+(*  telescope, and the two are related only by a conversion CHAIN (the [Chain] *)
+(*  of Conversion/PCUICSortRelevance.v, which composes at unrelated type       *)
+(*  indices, exactly as [cat_cumul] needs).  Identifying them is injectivity   *)
+(*  of applied inductive types for the typed conversion.                       *)
+(*                                                                            *)
+(*  It is stated here as a hypothesis, and not proved: it is the inductive     *)
+(*  analogue of the injectivity of [tProd] that Conversion/PCUICTypeShape.v    *)
+(*  parks as [ind_arity_upto_tProd_inv] and PCUICIndSpine.v parks as           *)
+(*  [arity_spine_chain_app].  Upstream both come out of confluence of the      *)
+(*  untyped reduction, and none of the files that establish it survives on     *)
+(*  this branch.                                                               *)
+(*                                                                            *)
+(*  Three things are asked of the chain, and none of them is an equality of    *)
+(*  universe instances, which the rule [cumul_Ind] does NOT give: that the     *)
+(*  telescope left over is exhausted of assumptions (its let-ins may zeta      *)
+(*  away), that the two inductives are the same, and that the two spines have  *)
+(*  the same length.                                                           *)
+(* ========================================================================== *)
+
+Definition ind_telescope_chain_ind {cf} (Σ : global_env_ext) : Type :=
+  forall (Γ Δ : context) (ind : inductive) (u : Instance.t) (l : list term)
+         (ind' : inductive) (u' : Instance.t) (l' : list term),
+    Chain Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+              (mkApps (tInd ind' u') l') ->
+    (context_assumptions Δ = 0) × (ind = ind') × (#|l| = #|l'|).
+
+(** A telescope with a binder is a [tProd] or a [tLetIn], hence never an
+    inductive application. *)
+Lemma it_mkProd_or_LetIn_eq_mkApps_tInd {Δ ind u l ind' u' l'} :
+  it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l) = mkApps (tInd ind' u') l' ->
+  Δ = [].
+Proof.
+  destruct Δ as [|d Δ _] using rev_ind; [reflexivity|].
+  rewrite it_mkProd_or_LetIn_app. destruct d as [na [b|] ty]; cbn; intros e;
+    exfalso; destruct (mkApps_nisApp (eq_sym e) eq_refl) as [e' _];
+    discriminate e'.
+Qed.
+
+(** The empty-chain instance of the hypothesis, proved: it is pure
+    no-confusion for the syntax, and it is here so that the statement above is
+    known not to be malformed. *)
+Lemma ind_telescope_chain_ind_nil {Δ ind u l ind' u' l'} :
+  it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l) = mkApps (tInd ind' u') l' ->
+  (context_assumptions Δ = 0) × (ind = ind') × (#|l| = #|l'|).
+Proof.
+  intros e. pose proof (it_mkProd_or_LetIn_eq_mkApps_tInd e) as ->.
+  cbn in e. destruct (mkApps_eq_inj e eq_refl eq_refl) as [e' ->].
+  noconf e'. exact (eq_refl, (eq_refl, eq_refl)).
+Qed.
+
+(* ========================================================================== *)
+(** * 6. The constructor spine                                                *)
+(* ========================================================================== *)
+
+(** Everything upstream's [Construct_Ind_ind_eq] reads off the typing of a
+    constructor application at an applied inductive type, except the
+    identification of the INDICES, which needs the [ctx_inst] premise of
+    whatever consumes it and is not part of this statement.
+
+    [nindices] is the length of the spine of the TYPE; [args] is the spine of
+    the TERM.  The two are counted separately because they count different
+    things: the type carries the parameters and the constructor's indices, the
+    term carries the parameters and the constructor's arguments. *)
+Record constructor_spine {cf} (Σ : global_env_ext) (Γ : context)
+    (ind : inductive) (k : nat) (u : Instance.t) (args : list term)
+    (nindices : nat) : Type := {
+  cs_mdecl : mutual_inductive_body ;
+  cs_idecl : one_inductive_body ;
+  cs_cdecl : constructor_body ;
+  cs_telescope : context ;
+  cs_concl_args : list term ;
+
+  (** the constructor is one of [ind]'s, at a consistent instance *)
+  cs_declared : declared_constructor Σ (ind, k) cs_mdecl cs_idecl cs_cdecl ;
+  cs_consistent : consistent_instance_ext Σ (ind_universes cs_mdecl) u ;
+
+  (** its type is a telescope of the parameters and its own arguments over
+      [ind] itself applied to the parameters and its own indices *)
+  cs_type_eq :
+    type_of_constructor cs_mdecl cs_cdecl (ind, k) u
+      = it_mkProd_or_LetIn cs_telescope (mkApps (tInd ind u) cs_concl_args) ;
+  cs_telescope_assumptions :
+    context_assumptions cs_telescope
+      = (ind_npars cs_mdecl + context_assumptions (cstr_args cs_cdecl))%nat ;
+  cs_concl_length :
+    #|cs_concl_args| = (ind_npars cs_mdecl + #|cstr_indices cs_cdecl|)%nat ;
+
+  (** the spine of the term is exhausted against that telescope *)
+  cs_args_length :
+    #|args| = (ind_npars cs_mdecl + context_assumptions (cstr_args cs_cdecl))%nat ;
+  (** and the spine of the type against the conclusion *)
+  cs_indices_length :
+    nindices = (ind_npars cs_mdecl + #|cstr_indices cs_cdecl|)%nat ;
+
+  (** reversed, the spine substitutes for the smashed telescope *)
+  cs_subslet : subslet Σ Γ (List.rev args) (smash_context [] cs_telescope) }.
+Arguments cs_mdecl {cf Σ Γ ind k u args nindices}.
+Arguments cs_idecl {cf Σ Γ ind k u args nindices}.
+Arguments cs_cdecl {cf Σ Γ ind k u args nindices}.
+Arguments cs_telescope {cf Σ Γ ind k u args nindices}.
+Arguments cs_concl_args {cf Σ Γ ind k u args nindices}.
+Arguments cs_declared {cf Σ Γ ind k u args nindices}.
+Arguments cs_consistent {cf Σ Γ ind k u args nindices}.
+Arguments cs_args_length {cf Σ Γ ind k u args nindices}.
+Arguments cs_indices_length {cf Σ Γ ind k u args nindices}.
+Arguments cs_subslet {cf Σ Γ ind k u args nindices}.
+
+Section ConstructSpine.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** ** The central fact.
+
+    Upstream's [PCUICInductiveInversion.Construct_Ind_ind_eq].  The two
+    hypotheses are the two injectivity statements of the typed conversion,
+    neither of them about constructors: [arity_spine_chain_app] of
+    PCUICIndSpine.v (one application step, injectivity of [tProd]) and
+    [ind_telescope_chain_ind] of section 5 (injectivity of applied inductive
+    types).  Nothing else is assumed; in particular validity is not needed,
+    the subject being typed at the inductive application already. *)
+Theorem construct_ind_ind_eq
+    (hsp : arity_spine_chain_app Σ) (hinj : ind_telescope_chain_ind Σ)
+    {Γ ind k u args ind' u' args'} :
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
+  (ind = ind') × constructor_spine Σ Γ ind k u args #|args'|.
+Proof using wfΣ.
+  intros ht.
+  pose proof (typing_construct_app_type ht ind k u args eq_refl) as hcat.
+  destruct (construct_app_arity_spine hsp hcat)
+    as (mdecl & idecl & cdecl & T0 & declc & cu & sp & ch).
+  destruct (type_of_constructor_shape (u := u) declc)
+    as (Δ & l & heq & hass & hlenl).
+  rewrite heq in sp.
+  destruct (arity_spine_ind_concl Δ sp) as (Δ' & l' & e0 & hl' & hcount).
+  rewrite e0 in ch.
+  destruct (hinj Γ Δ' ind u l' ind' u' args' ch) as (hΔ' & hindeq & hargs').
+  split; [exact hindeq|].
+  assert (hlenargs : #|args| = context_assumptions Δ) by lia.
+  refine {| cs_mdecl := mdecl ; cs_idecl := idecl ; cs_cdecl := cdecl ;
+            cs_telescope := Δ ; cs_concl_args := l ;
+            cs_declared := declc ; cs_consistent := cu ;
+            cs_type_eq := heq ; cs_telescope_assumptions := hass ;
+            cs_concl_length := hlenl |}.
+  - rewrite hlenargs. exact hass.
+  - rewrite -hargs' hl'. exact hlenl.
+  - exact (arity_spine_subslet Δ hlenargs sp).
+Qed.
+
+End ConstructSpine.
+
+(* ========================================================================== *)
+(** * 7. The three redex obligations of Conversion/PCUICNoBlock.v             *)
+(*                                                                            *)
+(*  [case_ctor_fires], [proj_ctor_fires] and [fix_fires] are stated there as   *)
+(*  [Definition]s; what is proved below has those types VERBATIM, so each      *)
+(*  plugs straight into the corresponding [Context] of that file.              *)
+(* ========================================================================== *)
+
+Section NoBlockObligations.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** Validity, modulo its own residue at the five global heads; the same
+    hypothesis PCUICIotaTyping.v and PCUICIndSpine.v carry. *)
+Context (gv : validity_global Σ).
+Context (hsp : arity_spine_chain_app Σ).
+Context (hinj : ind_telescope_chain_ind Σ).
+
+(** The dichotomy the relevance premises of [wh_iota] and [wh_fix] need: the
+    type of a well typed term is a type, and a sort is relevant or
+    irrelevant.  Nothing else is behind the "irrelevant escape" of the three
+    statements. *)
+Lemma relevance_dichotomy {Γ t T} :
+  Σ ;;; Γ |- t : T ->
+  is_relevant typing Σ Γ T + is_irrelevant typing Σ Γ T.
+Proof using wfΣ gv.
+  intros ht.
+  destruct (validity_mod gv ht) as (_ & s & hs & _). cbn in hs.
+  destruct (relevance_of_sort s) eqn:e.
+  - left. exists s. exact (hs, e).
+  - right. exists s. exact (hs, e).
+Qed.
+
+(** ** Iota.
+
+    Of the four premises of [wh_iota], the typing of the scrutinee and the
+    branch are read off [inversion_Case]; the constructor's inductive and the
+    arity of its spine are section 6; the relevance is the dichotomy above. *)
+Theorem case_ctor_fires_from : case_ctor_fires Σ.
+Proof using wfΣ gv hsp hinj.
+  intros Γ ci p ind k u args brs A ht.
+  destruct (inversion_Case ht)
+    as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
+  cbn zeta in hbrs.
+  (* the escape: an irrelevant scrutinee does not step *)
+  destruct (relevance_dichotomy hc) as [hrel|hirr];
+    [|right; exists (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices));
+      exact (hc, hirr)].
+  left.
+  (* the spine *)
+  destruct (construct_ind_ind_eq hsp hinj hc) as [-> cs].
+  (* the declaration the derivation used is the one [type_Case] used *)
+  pose proof (cs.(cs_declared)) as declc.
+  unshelve epose proof (isdeclg := declared_inductive_to_gen isdecl); eauto.
+  unshelve epose proof (declcg := declared_constructor_to_gen declc); eauto.
+  destruct (declared_inductive_inj (proj1 declcg) isdeclg) as [emd eid].
+  (* the branch at index [k] *)
+  destruct hbrs as [wfbrs brs_ty].
+  assert (hnthc : nth_error idecl.(ind_ctors) k = Some cs.(cs_cdecl)).
+  { rewrite eid. exact (proj2 declc). }
+  destruct (All2i_nth_error_l _ _ _ _ _ _ brs_ty hnthc)
+    as [br [hbr [halpha _]]].
+  (* the arity *)
+  destruct hside as [enpars _ _ _ _ _ _ _ _].
+  assert (hargs : #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat).
+  { rewrite (cs.(cs_args_length)) -emd -enpars.
+    rewrite (eq_context_upto_names_context_assumptions _ _ halpha).
+    rewrite cstr_branch_context_assumptions. reflexivity. }
+  eexists. eapply wh_iota; eassumption.
+Qed.
+
+(** ** Projection.
+
+    Here the spine fact is used twice: to know that the constructor is one of
+    the record's, hence (the record having a single constructor) the zeroth,
+    and to know that its spine is long enough for the projected argument to be
+    there.  [on_declared_projection] supplies both record invariants,
+    [ind_ctors idecl = [cdecl]] and [proj_arg < context_assumptions
+    (cstr_args cdecl)].  [wh_proj] has no relevance premise, so the escape of
+    the statement is not used. *)
+Theorem proj_ctor_fires_from : proj_ctor_fires Σ.
+Proof using wfΣ gv hsp hinj.
+  intros Γ pr ind k u args A ht.
+  destruct (inversion_Proj ht)
+    as (ui & mdecl & idecl & cdecl & pdecl & args' & hdecl & hc & hlen & _).
+  left.
+  destruct (construct_ind_ind_eq hsp hinj hc) as [-> cs].
+  pose proof (cs.(cs_declared)) as declc.
+  destruct (on_declared_projection hdecl) as [[_ hctors] [[[_ _] hlt] _]].
+  (* the declarations agree *)
+  destruct hdecl as [hdc [hnthp enpars]].
+  unshelve epose proof (hdcg := declared_constructor_to_gen hdc); eauto.
+  unshelve epose proof (declcg := declared_constructor_to_gen declc); eauto.
+  destruct (declared_inductive_inj (proj1 declcg) (proj1 hdcg)) as [emd eid].
+  (* a record has one constructor, so [k] is the zeroth *)
+  assert (hk : k = 0 /\ cs.(cs_cdecl) = cdecl).
+  { pose proof (proj2 declc) as hnthc. rewrite -eid hctors in hnthc.
+    destruct k as [|k']; cbn in hnthc; [|now destruct k'].
+    noconf hnthc. split; reflexivity. }
+  destruct hk as [-> ecd].
+  (* the projected argument is in the spine *)
+  assert (hlt' : (pr.(proj_npars) + pr.(proj_arg))%nat < #|args|).
+  { rewrite (cs.(cs_args_length)) ecd -emd enpars. lia. }
+  destruct (nth_error args (pr.(proj_npars) + pr.(proj_arg))) as [arg|] eqn:enth.
+  - eexists. eapply wh_proj. exact enth.
+  - exfalso. apply nth_error_None in enth. lia.
+Qed.
+
+(** ** The fixpoint.
+
+    This one is NOT the constructor spine fact and is not derived from it: by
+    the time the structural argument is known to be a constructor application,
+    [isConstruct_app] is immediate and nothing about the spine is asked.  What
+    it needs is that the structural argument of a well typed fixpoint spine
+    has an INDUCTIVE type, and that a value of an inductive type which is not
+    neutral is a constructor application.  Both are stated as hypotheses.
+
+    The first is [wf_fixpoint] read through the spine, and needs injectivity
+    of [tProd]; note that it does not mention [whnf], so it says nothing about
+    reduction. *)
+Definition fix_arg_ind_type : Type :=
+  forall Γ mfix idx args a narg fn A,
+    unfold_fix mfix idx = Some (narg, fn) ->
+    #|args| = narg ->
+    Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a : A ->
+    ∑ ind u sp, Σ ;;; Γ |- a : mkApps (tInd ind u) sp.
+
+(** The second is [no_junk_at_ind] of Conversion/PCUICNoBlock.v (a sort, a
+    product, a lambda and an inductive application do not inhabit an inductive
+    type) together with the one shape that file's [elim_scrutinee] leaves
+    open here, a COFIXPOINT at an inductive type: [wh_cofix_case] and
+    [wh_cofix_proj] consume it at a [tCase] and a [tProj], but the fixpoint
+    rule has no such escape, so it has to be excluded outright.  Upstream that
+    is [PCUICClassification]'s "a cofixpoint's type is coinductive" plus
+    [not_isCoFinite]; neither file is on this branch. *)
+Definition no_cofix_at_ind : Type :=
+  forall Γ mfix idx sp ind u l,
+    Σ ;;; Γ |- mkApps (tCoFix mfix idx) sp : mkApps (tInd ind u) l -> False.
+
+Theorem fix_fires_from (hfixarg : fix_arg_ind_type)
+    (hjunk : no_junk_at_ind Σ) (hcofix : no_cofix_at_ind) : fix_fires Σ.
+Proof using wfΣ gv.
+  intros Γ mfix idx args a narg fn A hu hlen hw hn ht.
+  destruct (hfixarg Γ mfix idx args a narg fn A hu hlen ht) as (ind & ui & sp & ha).
+  (* the escape: an irrelevant structural argument does not step *)
+  destruct (relevance_dichotomy ha) as [hrel|hirr];
+    [|right; exists (mkApps (tInd ind ui) sp); exact (ha, hirr)].
+  left.
+  (* a value of an inductive type is a constructor application *)
+  destruct (whnf_value_shape hw hn) as
+    [s|na A' B|na A' b|ind' u' l|ind' c u' l|mf i l|pr].
+  - exfalso. eapply hjunk; [apply ind_junk_tSort|exact ha].
+  - exfalso. eapply hjunk; [apply ind_junk_tProd|exact ha].
+  - exfalso. eapply hjunk; [apply ind_junk_tLambda|exact ha].
+  - exfalso. eapply hjunk; [apply ind_junk_tInd|exact ha].
+  - eexists. eapply wh_fix; try eassumption.
+    unfold isConstruct_app.
+    rewrite (decompose_app_mkApps (tConstruct ind' c u') l eq_refl). reflexivity.
+  - exfalso. exact (hcofix _ _ _ _ _ _ _ ha).
+  - exfalso. exact (no_typing_tPrim ha).
+Qed.
+
+End NoBlockObligations.
