@@ -800,3 +800,97 @@ Proof using wfΣ hAbstractCons hAbstractId.
 Qed.
 
 End ProjContext.
+
+(* ========================================================================== *)
+(** * 6. The argument context of the first [k] projections                    *)
+(*                                                                            *)
+(*  [PCUICInductives.projection_arg_ctx]: the last [k] arguments of the        *)
+(*  record's constructor, with the inductive definitions substituted for the   *)
+(*  arities, weakened past the record value, and with the parameters smashed.  *)
+(*  It is the context the substitution [projs ind npars k] fills.              *)
+(* ========================================================================== *)
+
+Section ProjArgCtx.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hAbstractCons : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  consistent_instance_ext (Σ.1, ind_universes mdecl) (ind_universes mdecl)
+    (uabs mdecl)).
+Context (hAbstractId : forall mind mdecl,
+  declared_minductive Σ mind mdecl ->
+  forall Γ t T, (Σ.1, ind_universes mdecl) ;;; Γ |- t : T ->
+    (t@[uabs mdecl] = t) × (T@[uabs mdecl] = T)).
+
+(** [PCUICInductives.declared_constructor_wf_pars_args]: the parameters
+    followed by the constructor's arguments, with the inductive definitions
+    substituted for the arities, are well formed. *)
+Lemma declared_constructor_wf_pars_args {ind i mdecl idecl cdecl} :
+  declared_constructor Σ (ind, i) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl)
+    (ind_params mdecl ,,,
+     subst_context (inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl))
+       #|ind_params mdecl| (cstr_args cdecl)).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros onc.
+  epose proof (on_declared_constructor onc) as [[onmib oib] [cs [_ o]]].
+  eapply on_cargs in o.
+  eapply sorts_local_ctx_All_local_env in o.
+  2:{ eapply PCUICWeakeningTyp.weaken_wf_local.
+      - exact (wf_arities_context (proj1 (proj1 onc))).
+      - now eapply onParams in onmib. }
+  rewrite -app_context_assoc -[_ ,,, _]app_context_nil_l app_context_assoc in o.
+  eapply (substitution_wf_local (Γ := [])) in o.
+  2:exact (subslet_inds_abs hAbstractCons hAbstractId (proj1 onc)).
+  rewrite app_context_nil_l in o.
+  rewrite subst_context_app in o.
+  rewrite closed_ctx_subst in o.
+  1: exact (declared_inductive_closed_params (proj1 onc)).
+  now rewrite Nat.add_0_r in o.
+Qed.
+
+(** [PCUICInductives.projection_arg_ctx]. *)
+Definition projection_arg_ctx (ind : inductive) (mdecl : mutual_inductive_body)
+    (cdecl : constructor_body) (k : nat) : context :=
+  let indsubst := inds (inductive_mind ind) (uabs mdecl) mdecl.(ind_bodies) in
+  subst_context (extended_subst (ind_params mdecl) 0) 1
+    (lift_context 1 0
+       (subst_context indsubst #|ind_params mdecl|
+          (skipn (context_assumptions (cstr_args cdecl) - k)
+             (smash_context [] (cstr_args cdecl))))).
+
+(** [PCUICInductives.wf_projection_arg_ctx]. *)
+Lemma wf_projection_arg_ctx {ind mdecl idecl cdecl} :
+  declared_constructor Σ (ind, 0) mdecl idecl cdecl ->
+  on_projections mdecl (inductive_mind ind) (inductive_ind ind)
+    idecl (ind_indices idecl) cdecl ->
+  forall k,
+  wf_local (Σ.1, ind_universes mdecl)
+    (projection_context_gen ind mdecl idecl ,,, projection_arg_ctx ind mdecl cdecl k).
+Proof using wfΣ hAbstractCons hAbstractId.
+  intros declc onps k.
+  assert (clargs : closedn_ctx #|ind_params mdecl|
+     (subst_context (inds (inductive_mind ind) (uabs mdecl) (ind_bodies mdecl))
+        #|ind_params mdecl| (cstr_args cdecl))).
+  { pose proof (declared_constructor_wf_pars_args declc) as wfpa.
+    eapply (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ) in wfpa.
+    rewrite closedn_ctx_app in wfpa.
+    now move/andP: wfpa => [] _. }
+  rewrite /projection_arg_ctx.
+  rewrite subst_context_lift_context_comm //.
+  rewrite /projection_context_gen.
+  eapply (weakening_wf_local (Γ'' := [_])).
+  2:{ eapply (wf_projection_context_gen hAbstractCons hAbstractId);
+      [exact (proj1 declc)|exact onps]. }
+  rewrite - !skipn_subst_context.
+  eapply All_local_env_app_skipn.
+  rewrite -(smash_context_subst []) /=.
+  rewrite -(smash_context_subst []) /=.
+  rewrite subst_context_nil.
+  rewrite subst_context_extended_subst_expand //.
+  rewrite -(expand_lets_smash_context _ []).
+  rewrite -smash_context_app_expand.
+  eapply wf_local_smash_context.
+  exact (declared_constructor_wf_pars_args declc).
+Qed.
+
+End ProjArgCtx.
