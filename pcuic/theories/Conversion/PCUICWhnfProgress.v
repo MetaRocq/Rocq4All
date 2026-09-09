@@ -127,7 +127,10 @@ Lemma whne_tFix_inv {Γ mfix idx args} :
   + (∑ narg fn, (unfold_fix mfix idx = Some (narg, fn))
                 × (nth_error args narg = None))
   + (∑ narg fn a, (unfold_fix mfix idx = Some (narg, fn))
-                  × (nth_error args narg = Some a) × whne Σ Γ a).
+                  × (nth_error args narg = Some a) × whne Σ Γ a)
+  + (∑ narg fn a Targ, (unfold_fix mfix idx = Some (narg, fn))
+                       × (nth_error args narg = Some a) × whnf Σ Γ a
+                       × typing Σ Γ a Targ × is_irrelevant typing Σ Γ Targ).
 Proof using Type.
   intro h.
   (* the head of the subject is a [tFix], which every non-fixpoint case of
@@ -135,16 +138,18 @@ Proof using Type.
   assert (hd : forall u, mkApps (tFix mfix idx) args = u -> head u = tFix mfix idx).
   { intros u <-. exact (value_head_mkApps (f := tFix mfix idx) eq_refl). }
   depelim h.
-  1-6,11,12: exfalso; specialize (hd _ H); cbn in hd; discriminate hd.
+  1-6,12,13: exfalso; specialize (hd _ H); cbn in hd; discriminate hd.
   - (* whne_tApp: [isFixApp] excludes exactly this *)
     exfalso. specialize (hd _ H). rewrite head_tapp in hd.
     unfold isFixApp in e. rewrite hd in e. discriminate e.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
-    noconf hhd. subst. now left; left.
+    noconf hhd. subst. now left; left; left.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
-    noconf hhd. subst. left; right. now do 2 eexists.
+    noconf hhd. subst. left; left; right. now do 2 eexists.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
-    noconf hhd. subst. right. now do 3 eexists.
+    noconf hhd. subst. left; right. now do 3 eexists.
+  - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
+    noconf hhd. subst. right. now do 4 eexists.
 Qed.
 
 (** ** Progress
@@ -173,7 +178,9 @@ Proof using Type.
                 [exact hne|unfold isFixApp; rewrite hh; reflexivity]).
       (* the head is a [tFix]: read off which of the three stuck shapes *)
       rewrite -(head_arguments f) hh in hne |- *.
-      destruct (whne_tFix_inv hne) as [[hu|(narg & fn & hu & hn)]|(narg & fn & b & hu & hn & hb)].
+      destruct (whne_tFix_inv hne)
+        as [[[hu|(narg & fn & hu & hn)]|(narg & fn & b & hu & hn & hb)]
+           |(narg & fn & b & Targ & hu & hn & hwb & htb & hib)].
       - left; left; left. rewrite mkApps_snoc.
         apply whnf_ne. now eapply whne_tFix_undef.
       - (* not enough arguments yet: either this one completes the spine, or
@@ -186,6 +193,12 @@ Proof using Type.
           rewrite length_app /=. lia.
       - left; left; left. rewrite mkApps_snoc.
         apply whnf_ne. eapply whne_tFix_stuck; [exact hu| |exact hb].
+        rewrite nth_error_app1 //. now eapply nth_error_Some_length.
+      - (* the argument is normal and of irrelevant type; the extra argument
+           at the end does not disturb it *)
+        left; left; left. rewrite mkApps_snoc.
+        apply whnf_ne. eapply whne_tFix_irrel;
+          [exact hu| |exact hwb|exact htb|exact hib].
         rewrite nth_error_app1 //. now eapply nth_error_Some_length. }
   (* the function is a value in head position *)
   destruct (head f) eqn:hh; cbn in hv; try discriminate hv.
