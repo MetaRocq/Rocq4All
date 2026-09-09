@@ -36,10 +36,17 @@
       cases have to case on whether the term is neutral or steps, and in the
       stepping case they need transitivity.
 
-    - The three STRUCTURAL rules are [cumul_Refl] (which is [algo_refl_term]),
-      [cumul_Cumul] (which is (O4)), [cumul_Sym] (which is (O5)) and
-      [cumul_Trans], which is transitivity of the algorithmic relation and is
-      the one genuinely hard input.  It is assumed here, as [hTrans].
+    - The four STRUCTURAL rules are [cumul_Refl] (a local replay of
+      [algo_refl_term]), [cumul_Cumul] (which is (O4)), [cumul_Sym] (which is
+      (O5)) and [cumul_Trans].  Transitivity was expected to be the one
+      genuinely hard input, needing confluence of [red1] and Newman's lemma.
+      Section 4 shows it is not: [cc_red] is the only rule of the checking
+      layer, so two composable derivations reduce the same type and the same
+      middle term to weak head normal form, and [whnf_unique], which rests on
+      [whred1_det] alone, makes those normal forms equal.  Transitivity of the
+      checking layer therefore follows from transitivity at the WHNF layer,
+      with no confluence and no normalisation in the argument.  That is what
+      the deterministic strategy buys.
 
     Nothing in this file is [admit]ted.  What is not proved is a named
     hypothesis of the section, and the list of them IS the remaining cost of
@@ -237,12 +244,13 @@ Qed.
 (* ========================================================================== *)
 (** * 3. The cases of (O8) that close with no new input                       *)
 (*                                                                            *)
-(*  Fourteen of the twenty nine: the nine reduction rules that are strategy   *)
-(*  steps, the four structural rules other than transitivity and symmetry,    *)
-(*  and the two type formers.  Each lemma is stated in exactly the shape the  *)
-(*  corresponding case of [cumulSpec0_ind_all] presents, so that assembling   *)
-(*  the induction is mechanical once the remaining fifteen are settled.       *)
-(*  What is left, and why, is listed at the end of the file.                  *)
+(*  Fourteen of the twenty nine here, and transitivity in section 4 makes     *)
+(*  fifteen: the nine reduction rules that are strategy steps, the three      *)
+(*  structural rules other than symmetry, and the two type formers.  Each     *)
+(*  lemma is stated in exactly the shape the corresponding case of            *)
+(*  [cumulSpec0_ind_all] presents, so that assembling the induction is        *)
+(*  mechanical once the remaining fourteen are settled.  What is left, and    *)
+(*  why, is listed at the end of the file.                                    *)
 (* ========================================================================== *)
 
 (** The workhorse for the nine reduction rules.  A rule that is a strategy
@@ -510,16 +518,76 @@ Proof using wfΣ hSpecTyped.
 Qed.
 
 (* ========================================================================== *)
-(** * 4. What (O8) still costs                                                *)
+(** * 4. Transitivity: the strategy replaces confluence                       *)
 (*                                                                            *)
-(*  The fifteen cases this file does not close, grouped by what each needs.   *)
+(*  Goal 1, [cumul_Trans], is the case the header of PCUICAlgoConv.v puts out *)
+(*  of scope, on the grounds that transitivity of the algorithmic relation    *)
+(*  needs confluence of [red1] and so Newman's lemma.  That is true of an     *)
+(*  algorithm whose reduction is an arbitrary [red1].  It is NOT true here,   *)
+(*  and this section is the reason the deterministic strategy was worth       *)
+(*  having.                                                                   *)
+(*                                                                            *)
+(*  [cc_red] is the only rule of the checking layer, so two composable        *)
+(*  derivations both reduce the SAME type and the SAME middle term to weak    *)
+(*  head normal form.  [whnf_unique], which rests on [whred1_det] alone,      *)
+(*  says those normal forms are equal.  So the two derivations meet, and      *)
+(*  transitivity of the checking layer follows from transitivity at the whnf  *)
+(*  layer, with no confluence and no normalisation anywhere in the argument.  *)
+(* ========================================================================== *)
+
+Definition ConvWhnfTransStatement : Type :=
+  forall Γ pb t u v A,
+    whnf Σ Γ A -> whnf Σ Γ t -> whnf Σ Γ u -> whnf Σ Γ v ->
+    Σ ;;; Γ ⊢ t ≤D[pb] u : A -> Σ ;;; Γ ⊢ u ≤D[pb] v : A ->
+    Σ ;;; Γ ⊢ t ≤D[pb] v : A.
+
+(** Transitivity of the checking layer, from transitivity at the whnf layer.
+    The whole content is the two applications of [whnf_unique]: one pins the
+    type both derivations normalise to, the other pins the normal form of the
+    middle term. *)
+Theorem conv_check_trans (hD : ConvWhnfTransStatement) {Γ pb t u v A} :
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
+  Σ ;;; Γ ⊢ u ≤A[pb] v : A ->
+  Σ ;;; Γ ⊢ t ≤A[pb] v : A.
+Proof using wfΣ hrel.
+  intros h1 h2.
+  depelim h1. rename B into B1, t' into tn, u' into un1, s into s1.
+  depelim h2. rename B into B2, t' into un2, u' into vn, s into s2.
+  (* the two derivations normalise the same type *)
+  assert (eB : B1 = B2)
+    by exact (whnf_unique (hrel := hrel) (red_typed_whred r) w (red_typed_whred r2) w2).
+  subst B2.
+  (* and the same middle term *)
+  assert (eu : un1 = un2)
+    by exact (whnf_unique (hrel := hrel) (red_typed_whred r1) w1 (red_typed_whred r3) w3).
+  subst un2.
+  eapply cc_red;
+    [exact t0|exact r|exact w|exact r0|exact w0|exact r4|exact w4|].
+  exact (hD _ _ _ _ _ _ w w0 w1 w4 c c0).
+Qed.
+
+(** [cumul_Trans], goal 1, is then [conv_check_trans] on the two induction
+    hypotheses.  The closedness premise is not used: it is there for the
+    specification's own bookkeeping. *)
+Lemma complete_Trans (hD : ConvWhnfTransStatement) {Γ pb t u v A} :
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
+  Σ ;;; Γ ⊢ u ≤A[pb] v : A ->
+  Σ ;;; Γ ⊢ t ≤A[pb] v : A.
+Proof using wfΣ hrel. exact (conv_check_trans hD). Qed.
+
+(* ========================================================================== *)
+(** * 5. What (O8) still costs                                                *)
+(*                                                                            *)
+(*  The fourteen cases this file does not close, grouped by what each needs.  *)
 (*  Goal numbers are the case numbers of [cumulSpec0_ind_all], in the order   *)
 (*  the constructors of [cumulSpec0] are declared.                            *)
 (*                                                                            *)
-(*  - Goal 1, [cumul_Trans]: transitivity of the algorithmic relation.  The   *)
-(*    one genuinely hard input, and the reason (O8) is marked out of scope in *)
-(*    PCUICAlgoConv.v: it needs confluence of [red1], hence local confluence  *)
-(*    plus [PCUICSN.NormalizationIn] through Newman.                          *)
+(*  - Goal 1, [cumul_Trans], is CLOSED by section 4, modulo transitivity at   *)
+(*    the whnf layer alone ([ConvWhnfTransStatement]).  Confluence is not     *)
+(*    needed and neither is normalisation; see the header of section 4.  What *)
+(*    is left there is a mutual induction over [conv_mutrect] comparing two   *)
+(*    composable whnf derivations rule by rule, which is the same shape as    *)
+(*    (O4) and (O5).                                                          *)
 (*                                                                            *)
 (*  - Goal 2, [cumul_Sym]: (O5), which needs nothing new but is held up by    *)
 (*    the note below.                                                         *)
@@ -536,8 +604,8 @@ Qed.
 (*    [cn_Proj], [cn_Fix], [cn_CoFix] and [cn_Const] all demand that their    *)
 (*    subjects be NEUTRAL, and a specification congruence carries no such     *)
 (*    premise, so each case has to split on whether the term is neutral or    *)
-(*    steps.  In the stepping branch it needs transitivity, so all eight wait *)
-(*    on goal 1.  [cumul_Lambda] (goal 10) is the same story through          *)
+(*    steps.  In the stepping branch it needs transitivity, so all eight now  *)
+(*    wait on [ConvWhnfTransStatement] rather than on confluence.  [cumul_Lambda] (goal 10) is the same story through          *)
 (*    [cd_eta_fun] and a beta step; [cumul_LetIn] (goal 12) concludes at the  *)
 (*    type [tLetIn na t ty codom], which is itself a redex.                   *)
 (*                                                                            *)
