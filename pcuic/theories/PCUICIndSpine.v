@@ -46,8 +46,12 @@
     4. [ind_params_subslet], assembled from 1, 3 and the [on_declared_inductive]
        invariants, plus the single hypothesis [ind_app_arity_spine]: that the
        [type_Cumul] steps of section 1 can be pushed out of the spine.  That
-       is injectivity of [tProd] for the typed conversion, the gap section 3
-       of Conversion/PCUICTypeShape.v parks as [ind_arity_upto_tProd_inv].
+       hypothesis is not the residue either: section 4b proves it from
+       [arity_spine_chain_app], which speaks of ONE application step and of no
+       inductive, by carrying the [type_Cumul] steps in a conversion chain.
+       So the residue of the whole file is [arity_spine_chain_app], and it is
+       injectivity of [tProd] for the typed conversion, the gap section 3 of
+       Conversion/PCUICTypeShape.v parks as [ind_arity_upto_tProd_inv].
 
     Nothing is admitted and this file declares no axiom; through typing it
     inherits the branch's usual [guard_checking] axioms. *)
@@ -60,7 +64,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
      PCUICContextSubst PCUICSubslet PCUICSubstitution
      PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICValidity PCUICInduction
-     PCUICValidityCase PCUICClosed.
+     PCUICValidityCase PCUICClosed PCUICSortRelevance.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -292,15 +296,88 @@ End Smash.
     upstream reaches it through confluence of the untyped reduction, and none
     of the files that establish it survives on this branch.
 
-    It is assumed here, and only here, as [ind_app_arity_spine].  Note that
-    it says nothing about parameters, lengths or smashed contexts: those are
-    section 3 and the assembly below.  It also does not mention the type the
-    spine ends at, since no use of it does. *)
+    It is taken as a hypothesis here, as [ind_app_arity_spine], and section 4b
+    reduces it further, to one application step.  Note that it says nothing
+    about parameters, lengths or smashed contexts: those are section 3 and the
+    assembly below.  It also does not mention the type the spine ends at,
+    since no use of it does. *)
 Definition ind_app_arity_spine {cf} (Σ : global_env_ext) : Type :=
   forall Γ (ind : inductive) u args T mdecl idecl,
     declared_inductive Σ ind mdecl idecl ->
     ind_app_type Σ Γ ind u args T ->
     ∑ T', arity_spine (Σ := Σ) Γ (idecl.(ind_type)@[u]) args T'.
+
+(* ========================================================================== *)
+(** * 4b. What that hypothesis reduces to                                     *)
+(*                                                                            *)
+(*  [ind_app_arity_spine] is not left as the residue: all of it except one     *)
+(*  local statement about the conversion relation is proved below.  The        *)
+(*  invariant that carries the [type_Cumul] steps of section 1 is the same     *)
+(*  device as [ind_arity_upto] in Conversion/PCUICTypeShape.v: not a syntactic *)
+(*  shape, which [cumul_beta] read backwards would destroy, but that shape up  *)
+(*  to the conversion chains [Chain] of Conversion/PCUICSortRelevance.v, which *)
+(*  compose at unrelated type indices, exactly as [iat_cumul] needs.           *)
+(* ========================================================================== *)
+
+Section ArityChain.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** A spine grows at its end, which is the end [ind_app_type] grows at. *)
+Lemma arity_spine_snoc {Γ T args T0 a T1} :
+  arity_spine (Σ := Σ) Γ T args T0 ->
+  arity_spine (Σ := Σ) Γ T0 [a] T1 ->
+  arity_spine (Σ := Σ) Γ T (args ++ [a]) T1.
+Proof using Type.
+  intros sp. induction sp; intros sp1; cbn.
+  - exact sp1.
+  - econstructor; [eassumption|eassumption|]. now apply IHsp.
+  - econstructor; [eassumption|eassumption|]. now apply IHsp.
+Qed.
+
+(** The one thing missing, in one application step: a type reached by the
+    spine so far is chain-connected to the product [type_App] used, and the
+    argument has to be applicable to that type directly, landing chain-
+    connected to where [type_App] lands.  For a [tProd] on the nose this is
+    [arity_spine_ass] and an empty chain; for a [tLetIn] it is
+    [arity_spine_def] (zeta) followed by the same; in general it is
+    injectivity of [tProd] for the typed conversion, which is what upstream
+    gets from confluence of the untyped reduction
+    ([PCUICSpine.typing_spine_strengthen] and [ws_cumul_pb_Prod_r_inv]) and
+    what section 3 of Conversion/PCUICTypeShape.v parks as
+    [ind_arity_upto_tProd_inv].  It mentions no inductive and no spine of
+    length more than one. *)
+Definition arity_spine_chain_app : Type :=
+  forall Γ T0 na A B s a,
+    Chain Σ Γ T0 (tProd na A B) ->
+    Σ ;;; Γ |- tProd na A B : tSort s ->
+    Σ ;;; Γ |- a : A ->
+    ∑ T1, arity_spine (Σ := Σ) Γ T0 [a] T1 × Chain Σ Γ T1 (B {0 := a}).
+
+(** With it, the hypothesis of section 4a is a three-case induction. *)
+Theorem ind_app_arity_spine_from :
+  arity_spine_chain_app -> ind_app_arity_spine Σ.
+Proof using wfΣ.
+  intros h Γ ind u args T mdecl idecl decli hiat.
+  (* the invariant: the spine has been replayed over the declared arity, and
+     the type the derivation is at is chain-connected to where it lands *)
+  assert (inv : ∑ T0, arity_spine (Σ := Σ) Γ (idecl.(ind_type)@[u]) args T0
+                      × Chain Σ Γ T0 T).
+  { induction hiat as [mdecl' idecl' wfΓ decli' cu
+                                |args na A B s a hiat ih hprod ha
+                                |args A B s hiat ih hB hc].
+    - pose proof (declared_inductive_to_gen (wfΣ := wfΣ) decli) as decli_.
+      pose proof (declared_inductive_to_gen (wfΣ := wfΣ) decli') as decli'_.
+      destruct (declared_inductive_inj decli_ decli'_) as [_ e]. subst.
+      eexists. split; [constructor|constructor].
+    - destruct ih as [T0 [sp ch]].
+      destruct (h Γ T0 na A B s a ch hprod ha) as [T1 [sp1 ch1]].
+      exists T1. split; [exact (arity_spine_snoc sp sp1)|exact ch1].
+    - destruct ih as [T0 [sp ch]]. exists T0. split; [exact sp|].
+      eapply chain_snoc; [exact ch|]. exists (tSort s). exact hc. }
+  destruct inv as [T0 [sp _]]. now exists T0.
+Qed.
+
+End ArityChain.
 
 Section IndParams.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
