@@ -3727,6 +3727,47 @@ it is confined to one rule.
 
 ---
 
+### 76. `HEAD`, `gaps_conv_subst0` is redundant, and the record can lose a field
+
+`cumul_typing_gaps` has twelve fields. One of them, `gaps_conv_subst0`, is not
+independent of the others.
+
+`cumulSpec0_subst0_sort` of `Conversion/PCUICAlgoConvSubst.v` proves
+
+```coq
+Σ ;;; Γ ,, vass na A ⊢ B ≤S[pb] B' : tSort s ->
+Σ ;;; Γ ⊢ a ≤S[Conv] a' : A ->
+Σ ;;; Γ ⊢ B {0 := a} ≤S[pb] B' {0 := a'} : tSort s
+```
+
+and instantiating it at `pb := Conv`, `B' := B` and `hB := cumul_Refl` gives
+`gaps_conv_subst0` exactly. So the field follows from the substitution
+machinery plus the rest of the record.
+
+**It cannot simply be deleted, and the reason is a build-order cycle rather
+than a mathematical one.** `cumulSpec0_subst0_sort` is proved `Proof using wfΣ
+gaps`, taking the WHOLE record in order to type both sides of its premises
+through `cumulSpec0_typing`. So discharging `gaps_conv_subst0` from it would
+use the record that field belongs to. `PCUICAlgoConvSubst.v` also sits well
+after `PCUICCumulTyping.v` in the build, so the field cannot be filled where it
+is declared.
+
+**DECISION, recorded as a cleanup rather than done now.** Removing the field
+means stratifying: proving `cumulSpec0_subst0_sort` from only the fields it
+actually needs, which are the ones `cumulSpec0_typing` uses on its two premises
+and not the substitution field itself, and then filling `gaps_conv_subst0` in a
+file after `PCUICAlgoConvSubst.v`, the way `PCUICConvAssembly.v` already fills
+`vg_case_spine` for `validity_gaps`. It is worth doing because a redundant
+field overstates the debt: a reader counting the record's fields counts one
+obligation that is not really open.
+
+The other substitution field, `gaps_conv_subst_proj`, is NOT in this position.
+It is a multi-substitution over the projection context, and
+`Conversion/PCUICAlgoConvSubst.v` has nothing general enough: its declarative
+lemmas are all at a single `vass` binder.
+
+---
+
 ## Current state of affairs, 2026-09-09
 
 This supersedes the 2026-09-08 summary below, which is kept for the record.
