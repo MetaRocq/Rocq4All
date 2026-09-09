@@ -1540,6 +1540,90 @@ recorded rather than made.
 
 ---
 
+### 33. `HEAD`, O14 is `neTypeEq`, `cn_Rel` keeps its typing premise
+
+**The question.** Nicolas proposed inlining `type_Rel`'s premises into
+`cn_Rel`, so that it concludes at `lift0 (S n) decl.(decl_type)` rather than at
+a type an arbitrary typing premise supplies, on the ground that "if we want the
+neutral infer principal type lemma, we need all `cn_XXX` rules to not rely on
+typing premises".
+
+**DECISION: keep `cn_Rel` as it is.** The premise of that reasoning does not
+hold, and the reference settles it directly.
+
+**What the reference does.** logrel-mltt's `var-refl`, in
+`Definition/Conversion.agda`, is
+
+    var-refl : Γ ⊢ var x ∷ A → x ≡ y → Γ ⊢ var x ~ var y ↑ A
+
+a typing premise, exactly as here. Principality is recovered downstream, and
+not from the conversion rules at all: `Definition/Typed/Consequences/NeTypeEq.agda`
+proves
+
+    neTypeEq : Neutral t → Γ ⊢ t ∷ A → Γ ⊢ t ∷ B → Γ ⊢ A ≡ B
+
+by induction on the neutral with inversion of TYPING, its variable case being
+`varTypeEq`, which reads `nth_error` off the two typing derivations. So
+principality of a neutral's type is a property of typing, and the shape of the
+`cn_XXX` rules does not have to secure it.
+
+**This is exactly O14.** `Definition/Conversion/Soundness.agda` discharges
+`ne-ins` with
+
+    let whnfM , neA , neB = ne~↓! x₁
+        X = soundness~↓! x₁
+        _ , t∷M , _ = syntacticEqTerm X
+        _ , M≡A' = neTypeEq neA t∷M t
+    in conv X M≡A'
+
+which is the `cd_ne` case of O3 line for line. Three things follow, all now in
+the code:
+
+- O14 splits into `NeTypeEqStatement`, the PCUIC analogue of `neTypeEq`, and
+  `ConvTypeIndependenceStatement`, its consequence.
+  `ne_type_eq_implies_type_independence` in `PCUICAlgoConvProps.v` derives the
+  second from the first in four lines, via `cumulSpec0_typing` and
+  `cumul_Cumul`. **Proved.**
+- The re-indexing is restricted to a NEUTRAL subject. The unrestricted version
+  recorded in section 32 was more than is needed and more than is true of the
+  reference.
+- Only the LEFT term's two typings are used, so O14's old `u : A` premise is
+  gone.
+
+**A correction to what section 32 recorded.** The note at O14 claimed
+logrel-mltt gets this step for free because types are unique there. That is
+wrong: `neTypeEq` is a real theorem, and its application case needs Pi
+injectivity and substitution in a type equality. PCUIC needs the same two,
+which are the standing hard lemmas of this branch. O14 is not free there
+either, but it is no worse here.
+
+**SPEC CHANGE: `cd_ne` gains `whne Σ Γ t` and `whne Σ Γ u`.** `neTypeEq` needs
+neutrality of the subject, and logrel-mltt derives it by `ne~↑!` of
+`Definition/Conversion/Whnf.agda`. That extraction fails here at three rules
+whose subjects PCUIC does not consider neutral and logrel-mltt does not have:
+`cn_Rel` at a let bound variable, which `wh_rel` unfolds; `cn_Const` at a
+transparent constant, which `wh_delta` unfolds; and `cn_CoFix`, whose subject
+is a value, a cofixpoint being unfolded only when a `tCase` or a `tProj`
+demands it. So the neutrality is carried, exactly as `cn_App` already carries
+its own for the analogous reason. Recovering the extraction instead would mean
+constraining `cn_Rel` and `cn_Const` and moving `cn_CoFix` to the whnf layer;
+recorded as an option, not taken.
+
+**Consequences for the section 32 fork: it is closed, in favour of the
+simplification.** Reading the type off the context would have made the inferred
+type move under context conversion, so O12 could only have been stated
+existentially at the two neutral layers, and `cd_ne_type` and `cd_ne_ind`,
+which pin the inferred type to the conclusion type, would have stopped being
+provable from it. Keeping `cn_Rel`'s typing premise keeps O12 as proved in
+`PCUICAlgoConvCtx.v` and keeps those two rules in the `ne` / `ℕ-ins` shape the
+reference uses. What section 32 called blocked is O4's neutral case, and that
+is now the same obligation as everything else here: inversion.
+
+**Build.** Green, PCUIC and SafeChecker. Every conversion file admit free
+except the two standing `Admitted`s of `PCUICAlgoConvSound.v`.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29

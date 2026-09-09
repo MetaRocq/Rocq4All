@@ -252,9 +252,10 @@ Proof using wfΣ.
   - intros Γ pb t A ht Δ h. apply cd_Refl. exact (ty_cc h ht).
 
   (* --- cd_ne ---------------------------------------------------------- *)
-  - intros Γ pb t u A M ht hu hne c IH Δ h.
+  - intros Γ pb t u A M ht hu hne hnt hnu c IH Δ h.
     eapply cd_ne;
-      [exact (ty_cc h ht)|exact (ty_cc h hu)|exact (whne_cc h hne)|exact (IH _ h)].
+      [exact (ty_cc h ht)|exact (ty_cc h hu)|exact (whne_cc h hne)
+      |exact (whne_cc h hnt)|exact (whne_cc h hnu)|exact (IH _ h)].
 
   (* --- cd_ne_type ----------------------------------------------------- *)
   - intros Γ pb t u s c IH Δ h. eapply cd_ne_type. exact (IH _ h).
