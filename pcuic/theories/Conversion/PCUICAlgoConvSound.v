@@ -354,8 +354,8 @@ Proof.
   (* --- cd_ne: [ne-ins].  The comparison is at [M] and the conclusion at
          [A'], and the rule relates them by nothing, so moving between them is
          (O14), principality of the inferred type of a neutral. ------------- *)
-  1:{ intros Γ' pb' t' u' A' M ht hu hne c IH.
-      apply spec_conv_pb. exact (hO14 Σ Γ' t' u' M A' wfΣ IH ht hu). }
+  1:{ intros Γ' pb' t' u' A' M ht hu hne hnt hnu c IH.
+      apply spec_conv_pb. exact (hO14 Σ Γ' t' u' M A' wfΣ hnt IH ht). }
 
   (* --- cd_ne_type: the same, at a sort ------------------------------- *)
   (* --- cd_ne_type: the inferred type IS the sort, so no (O14) here ----- *)

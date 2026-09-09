@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICWfUniverses PCUICNormal PCUICAlgoConv.
+     PCUICWfUniverses PCUICCumulTyping PCUICNormal PCUICAlgoConv.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -934,3 +934,28 @@ End SymmetrySortCase.
 (*  premise does convert.  What is refuted is that the four-judgement mutual   *)
 (*  induction can be carried out, which is the only route to it.               *)
 (* ========================================================================== *)
+
+(* ========================================================================== *)
+(** * (O14) from the neutral type uniqueness principle                        *)
+(*                                                                            *)
+(*  The section 3 note just above was written before [cn_Rel] was repaired.    *)
+(*  The repair it prescribes was carried out, (O12) is proved in              *)
+(*  PCUICAlgoConvCtx.v, and the OPPOSITE change, reading the type off the      *)
+(*  context so that the inferred type is principal, is now recorded as         *)
+(*  rejected; the reasons are at (O14) in PCUICAlgoConv.v.                    *)
+(*                                                                            *)
+(*  What that costs is the obligation below, and it is the same obligation     *)
+(*  logrel-mltt pays: its [ne-ins] case of soundness converts the type of the  *)
+(*  neutral comparison to the type of the conclusion by [neTypeEq], a lemma    *)
+(*  about TYPING rather than about the algorithmic conversion.                *)
+(* ========================================================================== *)
+
+Lemma ne_type_eq_implies_type_independence {cf : checker_flags} :
+  @NeTypeEqStatement cf -> @ConvTypeIndependenceStatement cf.
+Proof.
+  intros hne Σ Γ t u M A wfΣ wt hconv hA.
+  destruct (cumulSpec0_typing Σ wfΣ Γ Conv t u M hconv) as [htM _].
+  destruct (hne Σ Γ t M A wfΣ wt htM hA) as [s hs].
+  destruct (cumulSpec0_typing Σ wfΣ Γ Cumul M A (tSort s) hs) as [_ hAs].
+  eapply cumul_Cumul; eassumption.
+Qed.
