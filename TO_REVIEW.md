@@ -1463,6 +1463,72 @@ fixpoint cases are discharged by a head clash.
 
 ---
 
+### 32. `HEAD`, O14 was false as stated, and O4 is blocked at `cd_ne_type`
+
+I went to prove O14 and it does not hold. The corrected statement is in place
+and it does discharge what it was for, but the investigation turned up a
+tension that is yours to resolve, so both findings are here rather than acted
+on.
+
+**O14 as stated was false.** It read "the inferred type of a neutral is below
+every type the term has", i.e. principality. But `cn_Rel` takes an arbitrary
+typing premise,
+
+```
+| cn_Rel : forall n A, typing Σ Γ (tRel n) A -> Σ ;;; Γ ⊢ tRel n ~↑[pb] tRel n ▹ A
+```
+
+so the inferred type of a variable is whatever type the derivation chose, not
+the principal one. With `Γ = [x : Type0]` the rule infers `Type1` as readily as
+`Type0`, and `Type1 ≤ Type0` is false. Making it principal would mean reading
+the type off the context again, which is exactly what O12 needed removing. In
+logrel-mltt the step is free because types there are unique; PCUIC has
+cumulativity and they are not.
+
+**O14 is now `ConvTypeIndependenceStatement`**: a conversion may be re-indexed
+at any type both sides have,
+
+```
+Σ ;;; Γ ⊢ t ≤S[Conv] u : M -> Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+Σ ;;; Γ ⊢ t ≤S[Conv] u : A
+```
+
+This is a statement about the declarative relation alone, it is admissible
+rather than derivable (`cumul_Cumul` moves the index only along a conversion
+between the two types, and there is none between two arbitrary types of one
+term), and **it closes O3's `cd_ne` case in one line**.
+
+**O4 is blocked at `cd_ne_type`, and this is machine-checked.** After section
+27 that rule reads `t ~↓[Conv] u ▹ tSort s -> t ≤↓[pb] u : tSort s`, so its
+inferred type IS its conclusion type. O4 has to move the conclusion from
+`tSort s` to a convertible `tSort s'` with `s ≤ s'`, and
+`conv_whnf_neutral_at_sort_inv` (proved) says what is available at a sort type
+with two neutral subjects: `cd_Refl`, `cd_ne_type` itself, or proof
+irrelevance. `cd_Refl` needs the two terms equal; `cd_ne_type` would need the
+comparison at `tSort s'` already, which determinism of the strategy forbids.
+So under strict cumulativity of sorts the case cannot be closed.
+
+**The fork, and my reading of it.** The two shapes trade the difficulty between
+O3 and O4:
+
+| `cd_ne_type` shape | O3 | O4 |
+|---|---|---|
+| `ne`, inferred = conclusion (section 27, current) | free | blocked, above |
+| typing premises + carried `whne` (section 23) | needs O14 | free |
+
+The argument I gave for the `ne` shape was that it made O3 free for these
+rules. **That argument is now weaker than it looked**, because `cd_ne` needs
+O14 regardless, and the *same* O14 discharges the typing-premise shape of
+`cd_ne_type` and `cd_ne_ind` as well. So paying O14 once buys O3 for all three
+neutral rules, and the typing-premise shape additionally unblocks O4.
+
+On that evidence I would put all three neutral rules in the `ne-ins` shape
+(typing premises, carried neutrality) and pay O14 once. But you chose the `ne`
+shape deliberately two rounds ago, and I would rather not reverse it on my own
+reading, so it is recorded here.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
