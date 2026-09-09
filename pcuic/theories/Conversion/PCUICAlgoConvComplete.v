@@ -62,7 +62,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICWfUniverses PCUICSN PCUICNormal
-     PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress
+     PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape PCUICWhnfTypeShape
      PCUICSigmaCalculus PCUICWeakeningTyp.
 
 Set Default Goal Selector "!".
@@ -964,6 +964,22 @@ Definition WhnfTypeShapeStatement : Type :=
     whnf Σ Γ A -> Σ ;;; Γ |- A : tSort s ->
     ((∑ s0, A = tSort s0) + (∑ na A0 B0, A = tProd na A0 B0))
     + ((∑ i univ args, A = mkApps (tInd i univ) args) + whne Σ Γ A).
+
+(** [WhnfTypeShapeStatement] is NOT a new species of debt.
+    Conversion/PCUICWhnfTypeShape.v proves it, [whnf_type_shape], from three
+    narrower statements: [no_ctor_spine_type_at_sort], which (O4) already
+    assumes as [hConstr] and which Conversion/PCUICTypeShape.v reduces to two
+    statements about inductive arities; [no_lambda_at_sort]; and
+    [no_cofix_spine_at_sort].  The last two are split there into a typing half,
+    proved, and a conversion half, [no_prod_chain_to_sort] and
+    [no_cofix_chain_to_sort], each saying only that no chain of [Cumul] steps
+    takes the head's own type to a sort.  The primitive case needs nothing at
+    all, [type_Prim] being commented out on this branch. *)
+Definition whnf_type_shape_of
+  (hCtor : @no_ctor_spine_type_at_sort cf Σ)
+  (hLam : @no_lambda_at_sort cf Σ)
+  (hCoFix : @no_cofix_spine_at_sort cf Σ) : WhnfTypeShapeStatement
+  := @whnf_type_shape cf Σ wfΣ hCtor hLam hCoFix.
 
 (** Two neutrals with a neutral comparison are comparable at ANY well formed
     type.  Three of the four shapes are one of the algorithm's own rules; the
