@@ -1108,3 +1108,80 @@ Proof using wfΣ hAbstractCons hAbstractId.
 Qed.
 
 End DeclaredProjections.
+
+(* ========================================================================== *)
+(** * 9. Two syntactic facts about the stored shape                           *)
+(* ========================================================================== *)
+
+(** [nth_error_lift_context_eq] of Syntax/PCUICLiftSubst.v is stated with the
+    lifting amount as the length of a context; this is the same with the
+    amount free. *)
+Lemma nth_error_lift_context_eq' n k (G : context) v :
+  nth_error (lift_context n k G) v =
+  option_map (lift_decl n (#|G| - S v + k)) (nth_error G v).
+Proof.
+  induction G in v |- *.
+  - simpl. unfold lift_context, fold_context_k; simpl. now rewrite nth_error_nil.
+  - simpl. destruct v; rewrite lift_context_snoc.
+    + simpl. repeat f_equal; lia.
+    + simpl. rewrite IHG; simpl in *. reflexivity.
+Qed.
+
+(** The declaration [on_projection] looks up, in the FULLY smashed context of
+    arguments and parameters, is the corresponding declaration of the smashed
+    arguments, with the parameters smashed into it.  This is what turns the
+    stored [proj_type] into [projection_type] over a smashed argument. *)
+Lemma nth_error_smash_args_params {mdecl cdecl idx decl} :
+  idx < context_assumptions (cstr_args cdecl) ->
+  nth_error (smash_context [] (cstr_args cdecl)) idx = Some decl ->
+  nth_error (smash_context [] (cstr_args cdecl ++ ind_params mdecl)) idx =
+  Some (subst_decl (extended_subst (ind_params mdecl) 0)
+          (context_assumptions (cstr_args cdecl) - S idx)
+          (lift_decl (context_assumptions (ind_params mdecl))
+             (context_assumptions (cstr_args cdecl) - S idx + #|ind_params mdecl|)
+             decl)).
+Proof.
+  intros hidx hnth.
+  rewrite smash_context_app smash_context_acc.
+  rewrite nth_error_app_lt.
+  { len. }
+  rewrite nth_error_subst_context nth_error_lift_context_eq' hnth /=.
+  rewrite lift_context_length smash_context_length /= Nat.add_0_r.
+  reflexivity.
+Qed.
+
+(** [projection_type] and [projection_type'] are the same term: the two
+    substitutions commute past each other, the [inds] substitution having
+    nothing to do above the parameters and the extended substitution being
+    closed at the number of parameters.  This is upstream's computation inside
+    [declared_projections]. *)
+Lemma projection_type_eq {mdecl ind i ty} :
+  closed_ctx (ind_params mdecl) ->
+  context_assumptions (ind_params mdecl) = ind_npars mdecl ->
+  closedn (i + #|ind_params mdecl| + #|ind_bodies mdecl|) ty ->
+  projection_type mdecl ind i ty = projection_type' mdecl ind i ty.
+Proof.
+  intros clpars parslen clty.
+  rewrite /projection_type /projection_type' /=.
+  rewrite distr_subst.
+  rewrite projs_subst_above; [lia|].
+  rewrite projs_length.
+  f_equal.
+  replace (i + S (ind_npars mdecl)) with (i + ind_npars mdecl + 1) by lia.
+  rewrite -(commut_lift_subst_rec _ _ 1 (i + ind_npars mdecl) i); [lia|].
+  replace (S i) with (i + 1) by lia.
+  rewrite -(commut_lift_subst_rec _ _ 1 i i); [lia|].
+  f_equal.
+  rewrite distr_subst_rec.
+  rewrite map_subst_closedn.
+  { rewrite -parslen. now apply closedn_extended_subst. }
+  f_equal. len.
+  rewrite parslen.
+  rewrite -(commut_lift_subst_rec _ _ (ind_npars mdecl)
+              (i + #|ind_params mdecl|) (i + #|ind_params mdecl|)); [lia|].
+  rewrite lift_closed //.
+  rewrite -[X in closedn X _](Nat.add_0_l (i + #|ind_params mdecl|)).
+  apply closedn_subst.
+  - apply closed_inds.
+  - rewrite inds_length Nat.add_0_l. exact clty.
+Qed.
