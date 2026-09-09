@@ -47,6 +47,38 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
+(** ** The typing half of the lambda residue
+
+    Conversion/PCUICTypeShape.v splits [no_ctor_spine_type_at_sort] into a
+    TYPING part, one induction over the typing derivation collecting what the
+    type of a constructor spine can be, and a CONVERSION part, the refutation
+    of the resulting chain.  The same split applies to the lambda, and the
+    typing part is proved here.  What is left is then purely about conversion
+    chains, which is where it belongs.
+
+    Stated outside the section, with [Σ] explicit, because the constructors of
+    [typing] quantify over the environment, so an induction on a typing
+    derivation generalises it and a motive mentioning a FIXED section variable
+    cannot be formed.  This is why Conversion/PCUICTypeShape.v states
+    [ctor_spine_type] the same way. *)
+
+(** The type of a lambda: a product, followed by any number of [type_Cumul]
+    steps.  Only two of the typing rules survive the equation. *)
+Inductive lam_type {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
+  : term -> Type :=
+| lt_prod na A B : lam_type Σ Γ (tProd na A B)
+| lt_conv A B s :
+    lam_type Σ Γ A -> Σ ;;; Γ ⊢ A ≤S[Cumul] B : tSort s -> lam_type Σ Γ B.
+
+Lemma typing_lam_type {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall na A b, t = tLambda na A b -> lam_type Σ Γ T.
+Proof.
+  induction H; intros na0 A0 b0 elam; try discriminate elam.
+  - apply lt_prod.
+  - exact (lt_conv _ _ _ _ _ (IHtyping1 na0 A0 b0 elam) c).
+Qed.
+
 Section Shape.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -88,6 +120,19 @@ Qed.
 
 Lemma no_prim_at_sort_proved : no_prim_at_sort.
 Proof using wfΣ. intros Γ p S h. exact (no_prim_typed h). Qed.
+
+(** So the lambda residue is this, and nothing else: no chain of [Cumul] steps
+    takes a PRODUCT to a SORT.  Stated over [lam_type] rather than over a bare
+    conversion, so that the product it starts from is the one the typing
+    derivation produced and not an arbitrary one. *)
+Definition no_prod_chain_to_sort : Type :=
+  forall Γ S, lam_type Σ Γ (tSort S) -> False.
+
+Theorem no_lambda_at_sort_from : no_prod_chain_to_sort -> no_lambda_at_sort.
+Proof using Type.
+  intros h Γ na A t S hty.
+  exact (h Γ S (typing_lam_type hty na A t eq_refl)).
+Qed.
 
 Theorem whnf_type_shape
   (hCtor : @no_ctor_spine_type_at_sort cf Σ)
