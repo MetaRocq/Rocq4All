@@ -48,9 +48,14 @@
       concerns chains of length at least one; and the hypothesis implies both
       halves of what it stands for, that a sort does not chain-convert to a
       product (at an empty telescope) and injectivity of [tProd] on domains
-      and codomains (at a one-binder telescope).  The shared statement has one
-      further half, [telescope_chain_app_ind_not_prod]: an applied inductive
-      does not chain-convert to a product either.
+      and codomains (at a one-binder telescope).  The shared statement has the
+      same two halves at the other codomain, [telescope_chain_app_ind_not_prod]
+      (an applied inductive does not chain-convert to a product either) and
+      [telescope_chain_app_ind_tProd_inv].  And the refutation of section 2 is
+      run against it and does not go through
+      ([telescope_source_not_beta_redex]): a source of the shared statement is
+      never a beta redex, since with binders it is not an application and
+      without them its function part has a [tInd] under it, not a [tLambda].
 
     - Sections 5 to 8 are the induction analysis.  [cumulSpec0_tProd_left_inv]
       (section 6) inverts a one-step conversion whose LEFT-hand side is a
@@ -464,6 +469,69 @@ Proof using Type.
                  rigid_concl_not_tProd (rigid_concl_ind ind u l) n0 A0 B0 e))
     as [e _].
   discriminate e.
+Qed.
+
+(** [arity_spine] at a product whose codomain is an APPLIED INDUCTIVE: as for
+    a sort, the argument is typed at the domain and the spine stops there, the
+    codomain being rigid under the substitution the step performs. *)
+Lemma arity_spine_tProd_ind_inv {Γ n A0 ind u l a T1} :
+  arity_spine (Σ := Σ) Γ (tProd n A0 (mkApps (tInd ind u) l)) [a] T1 ->
+  (Σ ;;; Γ |- a : A0) × ((mkApps (tInd ind u) l) {0 := a} = T1).
+Proof using Type.
+  intros sp. depelim sp. cbn in sp.
+  destruct (arity_spine_nonbinder sp
+              (fun n0 b0 A1 B1 e =>
+                 rigid_concl_not_tLetIn
+                   (rigid_concl_subst (rigid_concl_ind ind u l) [a] 0)
+                   n0 b0 A1 B1 e)
+              (fun n0 A1 B1 e =>
+                 rigid_concl_not_tProd
+                   (rigid_concl_subst (rigid_concl_ind ind u l) [a] 0)
+                   n0 A1 B1 e)) as [_ ->].
+  split; [assumption|reflexivity].
+Qed.
+
+(** The one-binder telescope at an applied inductive: injectivity of [tProd] on
+    both components again, in the form PCUICConstructSpine.v needs it, where
+    what survives instantiation is the constructor's own conclusion rather
+    than a sort.  With [telescope_chain_app_ind_not_prod] this is the whole of
+    what the inductive codomain adds to section 4's analysis. *)
+Theorem telescope_chain_app_ind_tProd_inv :
+  telescope_chain_app Σ ->
+  forall Γ n A0 ind u l na A B s a,
+    Chain Σ Γ (tProd n A0 (mkApps (tInd ind u) l)) (tProd na A B) ->
+    Σ ;;; Γ |- tProd na A B : tSort s ->
+    Σ ;;; Γ |- a : A ->
+    (Σ ;;; Γ |- a : A0)
+    × Chain Σ Γ ((mkApps (tInd ind u) l) {0 := a}) (B {0 := a}).
+Proof using Type.
+  intros h Γ n A0 ind u l na A B s a ch hprod ha.
+  destruct (h Γ [vass n A0] (mkApps (tInd ind u) l) na A B s a
+              (rigid_concl_ind ind u l) ch hprod ha) as [T1 [sp ch']].
+  cbn in sp.
+  destruct (arity_spine_tProd_ind_inv sp) as [ha0 e].
+  split; [exact ha0|]. rewrite e. exact ch'.
+Qed.
+
+(** Section 2's refutation, run against the shared statement, and it does not
+    go through.  The counterexample there feeds the chain a BETA REDEX,
+    [tApp (tLambda na A t) a], which is what [cumul_beta] needs on its left.
+    A source of [telescope_chain_app] that is an application at all has a
+    [tInd] under its function part, never a [tLambda]; and with a non-empty
+    telescope it is not an application in the first place.  So no instance of
+    the shared statement is refutable that way. *)
+Lemma telescope_source_not_beta_redex {Δ C f b} :
+  rigid_concl C -> it_mkProd_or_LetIn Δ C = tApp f b ->
+  ∑ ind u l, f = mkApps (tInd ind u) l.
+Proof using Type.
+  intros rc e.
+  destruct Δ as [|d Δ0 _] using rev_ind.
+  - cbn in e. destruct rc as [[ps ->]|[ind [u [l ->]]]]; [discriminate e|].
+    destruct l as [|x l _] using rev_ind; [discriminate e|].
+    rewrite mkApps_app in e. cbn in e. noconf e.
+    exists ind, u, l. reflexivity.
+  - rewrite it_mkProd_or_LetIn_app in e.
+    destruct d as [na [bd|] ty]; cbn in e; discriminate e.
 Qed.
 
 End SharedResidueContent.
