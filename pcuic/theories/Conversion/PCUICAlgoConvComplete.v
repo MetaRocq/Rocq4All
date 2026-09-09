@@ -244,13 +244,14 @@ Qed.
 (* ========================================================================== *)
 (** * 3. The cases of (O8) that close with no new input                       *)
 (*                                                                            *)
-(*  Fourteen of the twenty nine here, and transitivity in section 4 makes     *)
-(*  fifteen: the nine reduction rules that are strategy steps, the three      *)
-(*  structural rules other than symmetry, and the two type formers.  Each     *)
-(*  lemma is stated in exactly the shape the corresponding case of            *)
-(*  [cumulSpec0_ind_all] presents, so that assembling the induction is        *)
-(*  mechanical once the remaining fourteen are settled.  What is left, and    *)
-(*  why, is listed at the end of the file.                                    *)
+(*  Fifteen of the twenty nine here, and transitivity in section 4 makes      *)
+(*  sixteen: the nine reduction rules that are strategy steps, the three      *)
+(*  structural rules other than symmetry, the two type formers and            *)
+(*  [cumul_Construct].  [cumul_Ind] is closed at a sort, which is the only    *)
+(*  type its algorithmic rule concludes at.  Each lemma is stated in exactly  *)
+(*  the shape the corresponding case of [cumulSpec0_ind_all] presents, so     *)
+(*  that assembling the induction is mechanical once the rest are settled.    *)
+(*  What is left, and why, is listed at the end of the file.                  *)
 (* ========================================================================== *)
 
 (** The workhorse for the nine reduction rules.  A rule that is a strategy
@@ -517,6 +518,85 @@ Proof using wfΣ hSpecTyped.
     reflexivity.
 Qed.
 
+(** ** 3c. The two head congruences *)
+
+(** [cumul_Construct], goal 6.  [cd_Construct] concludes at an ARBITRARY type
+    read off its two typing premises, exactly as the specification rule does,
+    so this case needs no analysis of the type at all: normalise it, retype
+    both spines along that reduction, and apply the rule.  The two spines are
+    already weak head normal forms, being constructor applications, so the two
+    term reductions of [cc_red] are reflexivities. *)
+Lemma complete_Construct {Γ pb i k u u' A args args' typs mdecl idecl cdecl} :
+  wf_local Σ Γ ->
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  All3 (fun t v B => Σ ;;; Γ ⊢ t ≤S[Conv] v : B) args args' typs ->
+  All3 (fun t v B => Σ ;;; Γ ⊢ t ≤A[Conv] v : B) args args' typs ->
+  Σ ;;; Γ |- mkApps (tConstruct i k u) args : A ->
+  Σ ;;; Γ ⊢ mkApps (tConstruct i k u) args
+       ≤A[pb] mkApps (tConstruct i k u') args' : A.
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
+  intros hwf hdecl hc hc' hcmp hallS hallA hty.
+  destruct (hSpecTyped _ _ _ _ _
+              (cumul_Construct typing Σ Γ pb i k u u' A args args' typs
+                 mdecl idecl cdecl hwf hdecl hc hc' hcmp hallS hty))
+    as [_ hty'].
+  destruct (hValid _ _ _ hty) as (s & hA).
+  destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
+  assert (htB : Σ ;;; Γ |- mkApps (tConstruct i k u) args : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact hty]).
+  assert (htB' : Σ ;;; Γ |- mkApps (tConstruct i k u') args' : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact hty']).
+  eapply cc_red.
+  - exact hA.
+  - exact rA.
+  - exact wB.
+  - apply red_typed_refl. exact htB.
+  - apply whnf_tConstruct.
+  - apply red_typed_refl. exact htB'.
+  - apply whnf_tConstruct.
+  - eapply cd_Construct;
+      [exact hwf|exact hdecl|exact hc|exact hc'|exact hcmp|exact hallA
+      |exact htB|exact htB'].
+Qed.
+
+(** [cumul_Ind], goal 5, at a type whose weak head normal form is a SORT.
+    [cd_Ind] pins its conclusion to a sort, unlike [cd_Construct], so this is
+    the case that rule covers; section 5 records what the other case costs and
+    why it is not a defect of the rule. *)
+Lemma complete_Ind_at_sort {Γ pb i u u' s args args' typs mdecl idecl} :
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  All3 (fun t v B => Σ ;;; Γ ⊢ t ≤S[Conv] v : B) args args' typs ->
+  All3 (fun t v B => Σ ;;; Γ ⊢ t ≤A[Conv] v : B) args args' typs ->
+  Σ ;;; Γ |- mkApps (tInd i u) args : tSort s ->
+  Σ ;;; Γ ⊢ mkApps (tInd i u) args ≤A[pb] mkApps (tInd i u') args' : tSort s.
+Proof using wfΣ hSpecTyped.
+  intros hwf hdecl hc hc' hcmp hallS hallA hty.
+  destruct (hSpecTyped _ _ _ _ _
+              (cumul_Ind typing Σ Γ pb i u u' (tSort s) args args' typs
+                 mdecl idecl hwf hdecl hc hc' hcmp hallS hty))
+    as [_ hty'].
+  assert (hS : Σ ;;; Γ |- tSort s : tSort (Sort.super s))
+    by (apply type_Sort; [exact hwf|exact (typing_wf_sort wfΣ hty)]).
+  eapply cc_red.
+  - exact hS.
+  - apply red_typed_refl. exact hS.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact hty.
+  - apply whnf_tInd.
+  - apply red_typed_refl. exact hty'.
+  - apply whnf_tInd.
+  - eapply cd_Ind;
+      [exact hwf|exact hdecl|exact hc|exact hc'|exact hcmp|exact hallA
+      |exact hty|exact hty'].
+Qed.
+
 (* ========================================================================== *)
 (** * 4. Transitivity: the strategy replaces confluence                       *)
 (*                                                                            *)
@@ -578,7 +658,8 @@ Proof using wfΣ hrel. exact (conv_check_trans hD). Qed.
 (* ========================================================================== *)
 (** * 5. What (O8) still costs                                                *)
 (*                                                                            *)
-(*  The fourteen cases this file does not close, grouped by what each needs.  *)
+(*  The thirteen cases this file does not close, and the half of a            *)
+(*  fourteenth, grouped by what each needs.                                   *)
 (*  Goal numbers are the case numbers of [cumulSpec0_ind_all], in the order   *)
 (*  the constructors of [cumulSpec0] are declared.                            *)
 (*                                                                            *)
@@ -592,12 +673,20 @@ Proof using wfΣ hrel. exact (conv_check_trans hD). Qed.
 (*  - Goal 2, [cumul_Sym]: (O5), which needs nothing new but is held up by    *)
 (*    the note below.                                                         *)
 (*                                                                            *)
-(*  - Goals 5, 6, [cumul_Ind] and [cumul_Construct]: the specification rules  *)
-(*    conclude at an ARBITRARY type [A] carried by a typing premise, while    *)
-(*    [cd_Ind] concludes at a sort and [cd_Construct] at the type of the      *)
-(*    left-hand spine.  Bridging that is (O4) plus the right-hand typing,     *)
-(*    which is [gaps_Ind_right] and [gaps_Construct_right] of                 *)
-(*    PCUICCumulTyping.v.  Nothing about reduction is involved.               *)
+(*  - Goal 6, [cumul_Construct], is CLOSED: [cd_Construct] concludes at an    *)
+(*    arbitrary type read off its typing premises, exactly as the             *)
+(*    specification rule does, so no analysis of the type is needed.          *)
+(*                                                                            *)
+(*  - Goal 5, [cumul_Ind], is closed AT A SORT, which is the only type        *)
+(*    [cd_Ind] concludes at.  The other case is a type whose weak head normal *)
+(*    form is a PRODUCT, that is, a partially applied inductive such as       *)
+(*    [list] at [Type -> Type].  That is not a defect of [cd_Ind]: the escape *)
+(*    at a product type is [cd_eta_fun], whose two subjects are required to   *)
+(*    be weak head normal forms and NOT to be lambdas, precisely so that eta  *)
+(*    expansion can add one argument at a time until the spine is complete    *)
+(*    and [cd_Ind] applies at the sort.  What the case needs is that          *)
+(*    recursion together with a termination measure for it, the remaining     *)
+(*    arity of the inductive; the weakening lemma it also needs is proved.    *)
 (*                                                                            *)
 (*  - Goals 8, 9, 10, 12, 13, 14, 15, 16: the congruence rules with no        *)
 (*    algorithmic counterpart at the whnf layer.  [cn_App], [cn_Case],        *)
