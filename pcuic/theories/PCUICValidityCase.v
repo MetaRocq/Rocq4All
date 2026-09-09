@@ -41,7 +41,7 @@ From MetaRocq.Common Require Import config BasicAst.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICInduction PCUICLiftSubst PCUICUnivSubst PCUICTyping
      PCUICCumulativitySpec PCUICContextSubst PCUICSubslet
-     PCUICSubstitution PCUICValidity.
+     PCUICSubstitution PCUICWfUniverses PCUICValidity.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -213,3 +213,93 @@ Proof using wfΣ.
 Qed.
 
 End Spine.
+
+(** * Validity for [type_Case] *)
+
+Section ValidityCase.
+Context {cf : checker_flags}.
+Context {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** ** What is missing, stated exactly.
+
+    Everything above is proved.  The one step that is not is the passage from
+    the [ctx_inst] premise of [type_Case] to a [spine_subst] for the case
+    PREDICATE context, and it is assumed here and nowhere else.
+
+    [case_side_conditions] supplies
+
+      [ctx_inst (typing Σ) Γ (p.(pparams) ++ indices)
+         (List.rev (subst_instance p.(puinst)
+                      (ind_params mdecl ,,, ind_indices idecl)))]
+
+    that is: the parameters and the indices instantiate the parameter and
+    index context of the DECLARATION.  What the conclusion type of
+    [type_Case] is a telescope over is instead
+
+      [predctx = case_predicate_context ci.(ci_ind) mdecl idecl p]
+              = [inddecl :: inst_case_context p.(pparams) p.(puinst)
+                              (expand_lets_ctx (ind_params mdecl)
+                                               (ind_indices idecl))]
+
+    up to binder names, where [inddecl] is the [as] binder, typed at
+    [mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)] once the
+    index substitution is applied.  Getting from the first to the second means
+    splitting the [ctx_inst] into its parameter and index halves, pushing the
+    parameter substitution through [expand_lets_ctx], and recognising the
+    [to_extended_list] spine in [ind_predicate_context] as exactly
+    [p.(pparams) ++ indices].  That is [ctx_inst_spine_subst],
+    [spine_subst_smash], [spine_subst_smash_app_inv] and
+    [arity_spine_case_predicate] upstream, spread over [PCUICSpine.v] and
+    [PCUICInductives.v], and it rests on the [on_declared_inductive]
+    invariants; none of those files is in [pcuic/_RocqProject.in] on this
+    branch.
+
+    The hypothesis is strictly weaker than the goal it is used for: it says
+    nothing about [p.(preturn)], about the branches, or about the sort [ps],
+    and it produces a substitution, not a typing of the case expression's
+    type.  It is not the [ind_spine_inversion] of
+    [Conversion/PCUICAlgoConvSound.v]: that one goes the other way, inverting
+    a typing at an inductive application, and is not implied by this. *)
+Context (case_predicate_spine_subst :
+  forall Γ (ci : case_info) p c indices ps mdecl idecl
+    (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p),
+    wf_local Σ Γ ->
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+                         mdecl idecl indices predctx ->
+    Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
+    ∑ s, spine_subst (Σ := Σ) Γ (indices ++ [c]) s predctx).
+
+(** ** Validity for [type_Case].
+
+    The binders and the premises are those of [type_Case] in
+    [PCUICTyping.v], verbatim, with [wf_local Σ Γ] added (it is not a premise
+    of the rule, but it is available at the induction step that uses this
+    lemma, and the spine hypothesis needs it). *)
+Lemma validity_Case Γ ci p c brs indices ps mdecl idecl
+    (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p)
+    (ptm := it_mkLambda_or_LetIn predctx p.(preturn)) :
+  wf_local Σ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+  Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+                       mdecl idecl indices predctx ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+                     mdecl idecl ptm brs ->
+  isType Σ Γ (mkApps ptm (indices ++ [c])).
+Proof using wfΣ case_predicate_spine_subst.
+  intros wfΓ isdecl hret hc hside _.
+  (* the predicate, as a lambda telescope over [predctx] *)
+  pose proof (type_it_mkLambda_or_LetIn hret) as hptm.
+  (* its type is the corresponding product telescope, whose codomain is a sort *)
+  pose proof (typing_wf_sort wfΣ hret) as wfps.
+  (* the arguments instantiate that telescope *)
+  destruct (case_predicate_spine_subst Γ ci p c indices ps mdecl idecl
+              wfΓ isdecl hside hc) as [subst sp].
+  eapply has_sort_isType with (s := ps).
+  eapply type_arity_spine; [ exact hptm |].
+  now eapply arity_spine_it_mkProd_or_LetIn_sort.
+Qed.
+
+End ValidityCase.
