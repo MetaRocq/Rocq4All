@@ -4018,6 +4018,54 @@ a logical relation.
 
 ---
 
+### 81. `HEAD`, a fifth refutable hypothesis, caught before it was parked
+
+Section 71 recorded that `cumul_App`, `cumul_Case` and `cumul_Proj` each want
+their head or scrutinee compared at the NEUTRAL layer while the induction
+hypothesis supplies only a CHECKING comparison, and that recovering one from
+the other is not mere inversion. The obvious thing to park is
+
+```coq
+forall Γ t u A,
+  whne Σ Γ t -> whne Σ Γ u ->
+  Σ ;;; Γ ⊢ t ≤A[Conv] u : A ->
+  ∑ M, Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M
+```
+
+**That statement is FALSE, and it is worth recording before someone parks it.**
+Take two distinct variables of an IRRELEVANT inductive type. Both are neutral,
+and `cd_PI` relates them at that type with no neutral comparison anywhere in
+the derivation. There need be no `~W` between them at all: `cn_Rel` compares a
+variable only with itself, and nothing else applies. So the hypothesis asserts
+the existence of a derivation that does not exist.
+
+This is the fifth statement of this shape the project has met, after the four
+refuted in sections 47, 56 and 58, and the first one caught BEFORE being
+written down rather than after. The pattern that catches them all is the same:
+a conclusion asserting something exists, with the premises not constraining
+enough to build it.
+
+**What the three cases must do instead** is case on the scrutinee's own
+derivation rather than convert it. A comparison at an applied inductive type is
+a `cc_red` ending in one of six `conv_whnf` rules, and each is a different
+branch: `cd_ne_ind` hands the neutral comparison over directly, which is the
+branch `cn_Proj` and `cn_Case` were written for; `cd_Refl` makes the two
+projections or cases equal; `cd_Construct` makes both of them REDEXES, so
+`wh_proj` or `wh_iota` fires and the case reduces to the comparison of the
+fields, which `cd_Construct`'s own `All3` premise carries; `cd_eta_record`
+supplies an `Alli` of projection comparisons, which is what the projection case
+wants; `cd_CoFix` makes both step by `wh_cofix_proj` or `wh_cofix_case`; and
+`cd_PI` is the branch with no neutral comparison, where whether the two
+projections are still related depends on whether the PROJECTION's type is
+irrelevant too, which does not follow from the scrutinee's type being
+irrelevant.
+
+So the honest shape of these cases is a six-way case analysis, five branches of
+which should close outright, and the debt if any is confined to the irrelevant
+one. That is being done now.
+
+---
+
 ## Current state of affairs, 2026-09-09
 
 This supersedes the 2026-09-08 summary below, which is kept for the record.
