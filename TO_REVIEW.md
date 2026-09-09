@@ -3383,6 +3383,73 @@ for the same reason.
 
 ---
 
+### 70. `HEAD`, (O8) at eighteen of twenty nine, and `hO6` discharged
+
+**`cumul_Lambda` (goal 10) is closed.** The conclusion is at a product type, so
+the rule is `cd_eta_fun`, whose two subjects are the two lambdas and are
+already weak head normal forms. Its premise compares the two eta expansions,
+which are BETA REDEXES, so prepending one strategy step to each side of the
+induction hypothesis closes it. That move, `cc_red_prepend`, is proved and
+needs no transitivity: `cc_red` is the only rule of the checking layer, so
+`depelim` exposes its reductions and one step goes in front of each.
+
+The syntactic identity this needs, `subst [tRel 0] 0 (lift 1 1 t) = t`, is not
+in the built subset under that name, and none of `simpl_subst_rec`,
+`simpl_subst_k` or `subst_app_simpl` composes, since they all match a lift at
+the SAME cut as the substitution while here the lift is at cut 1 and the
+substitution at 0. What does serve is `subst_reli_lift_id` of
+`pcuic/theories/PCUICSigmaCalculus.v`, which is in the build; at `i = n = 0`
+with `lift0_id` it is exactly the identity. **DECISION: this is the right way
+to get such identities here**, consistent with the standing preference against
+building any further substitution abstraction, the sigma calculus already being
+there.
+
+**`cumul_LetIn` (goal 12) is closed down to one hypothesis.** Both subjects and
+the conclusion type `tLetIn na t ty codom` are zeta redexes, so
+`cc_red_prepend` and a new `cc_red_type_prepend` absorb all three steps, and
+the residue is exactly the missing substitution, `ConvCheckSubstLetStatement`:
+substituting a `vdef` binder's definition into a conversion under it.
+
+`Conversion/PCUICAlgoConvSubst.v` cannot supply it. Its declarative lemmas
+(`cumulSpec0_subst0_sort`, `cumulSpec0_subst0`) are unconditional but at a
+`vass` binder; its algorithmic ones all live in a section assuming `hO8` and
+`hO8Ty`, that is (O8) itself, so using them inside (O8)'s own induction would
+be circular. Its header also argues no structural proof exists, weak head
+normal forms not being stable under substitution.
+
+The parked statement was checked rather than trusted. Every one of its
+variables occurs in a premise, so the refutation shape that caught `hProjTy`
+and `hProjTypes` has nothing to attack. At `t' := t, u' := u` it degenerates to
+reflexivity, which `complete_Refl` proves; at `u := u' := tRel 0` and
+`codom := lift0 1 ty` it gives back its own premise. Its right-hand side is
+well typed for the usual reason, `u'` being typed at `codom` in
+`Γ ,, vdef na t' ty` by context conversion. And its declarative counterpart is
+derivable, so it is a consequence of (O9) rather than an independent
+assumption.
+
+**`hO6` is no longer assumed.** See section 69: `conv_implies_cumul` is (O6)
+verbatim. The `Context` is now a `Definition` discharging it, and the (O6) note
+in `PCUICAlgoConv.v` records the proof the way the (O4) note does.
+
+**`WhnfTypeShapeStatement` is no longer a new species of debt.**
+`whnf_type_shape_of` bridges section 5 of the (O8) file to
+`Conversion/PCUICWhnfTypeShape.v`, so that statement now rests on
+`no_ctor_spine_type_at_sort` (which O4 already assumes as `hConstr`) plus the
+two chain residues of section 68.
+
+**Where (O8) stands.** Eighteen of twenty nine closed: goals 1, 3, 4, 6, 7, 10,
+11, 12, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27. Two closed in part: goal 5
+(`cumul_Ind`) at a sort, goal 8 (`cumul_Const`) at an opaque constant. Nine
+open: goal 2 (`cumul_Sym`, waiting on the `hO8Ty` stratification of section
+62), goals 9, 13, 14, 15 (`cumul_App`, `cumul_Case`, `cumul_Proj`,
+`cumul_Fix`, each splitting into a neutral half that `ne_to_check` closes and a
+stepping half waiting on `ConvWhnfTransStatement`), goal 16 (`cumul_CoFix`,
+blocked by the rule gap of section 65), goal 21 (`cumul_iota_irrel`, the one
+reduction rule that is not a strategy step), and goals 28 and 29 (the two eta
+rules).
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
