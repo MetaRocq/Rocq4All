@@ -4075,9 +4075,9 @@ an earlier note.
 **TLDR.** The specification is finished and sound: 29 rules mirroring their
 typing counterparts, an induction principle for `cumulSpec0`, and
 `cumulSpec0_typing` closing 58 of 58 half-obligations and ending in `Qed.`
-under one record of named gaps. On the algorithmic side, seven of the fifteen
+under one record of named gaps. On the algorithmic side, nine of the fifteen
 open statements are proved, transitivity turns out not to need confluence, and
-completeness (O8) stands at 21 of its 29 cases. One genuine defect in the rules
+completeness (O8) stands at 24 of its 29 cases. One genuine defect in the rules
 was found and is being repaired. `make pcuic` and `make safechecker` both exit
 0; there is no `admit` and no `Admitted` anywhere in `pcuic/theories` outside
 three pre-existing upstream files, and no axiom beyond the two guard axioms and
@@ -4115,8 +4115,9 @@ declarative conversion; (O3) the easy direction, over all four judgements;
 (O4) admissibility of type conversion, `algo_type_conversion`; (O5) symmetry,
 `conv_check_sym` and `conv_ne_sym`; (O6) `Conv` inside `Cumul`,
 `conv_implies_cumul`, under no hypothesis at all; (O10) pairwise record eta;
-(O12) stability under context conversion, `conv_ctx_change`; and transitivity
-at the weak head normal form layer, `conv_whnf_trans`. `PCUICConvAssembly.v`
+(O12) stability under context conversion, `conv_ctx_change`; (O13) absorbing a
+reduction prefix into a derivation, on both sides; and transitivity at the weak
+head normal form layer, `conv_whnf_trans`. `PCUICConvAssembly.v`
 assembles O1, O2, O3, O4 and O10 under six named hypotheses and its axiom
 surface is machine-checked.
 
