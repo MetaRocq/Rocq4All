@@ -197,4 +197,119 @@ Proof using wfΣ.
     cbn in X. rewrite -elen. exact X.
 Qed.
 
+(* ========================================================================== *)
+(** * Moving a body comparison to the other fixpoint context                  *)
+(* ========================================================================== *)
+
+(** The hypotheses borrowed from the section of Conversion/PCUICAlgoConvSym.v.
+    Named there exactly as here. *)
+
+(** The validity residue bundled in PCUICCumulTyping.v, which every client of
+    [cumulSpec0_typing] has to supply.  [gaps] of PCUICAlgoConvSym.v. *)
+Context (gaps : cumul_typing_gaps Σ).
+
+(** (O3) at the two checking layers.  [hO3A] of PCUICAlgoConvSym.v. *)
+Context (hO3A : forall Γ pb t u A,
+            Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A).
+
+(** (O4), proved in Conversion/PCUICAlgoConvType.v.  [hO4] of
+    PCUICAlgoConvSym.v. *)
+Context (hO4 : forall Γ pb t u A B s,
+            Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- B : tSort s ->
+            Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B).
+
+(** Both sides of a type comparison are types at the index; [conv_check_typed]
+    of PCUICAlgoConvSym.v, repeated here so that this file does not depend on
+    that one. *)
+Lemma conv_check_typed {Γ pb A B S} :
+  Σ ;;; Γ ⊢ A ≤A[pb] B : tSort S ->
+  (Σ ;;; Γ |- A : tSort S) × (Σ ;;; Γ |- B : tSort S).
+Proof using wfΣ gaps hO3A.
+  intro h.
+  exact (cumulSpec0_typing Σ wfΣ gaps Γ pb A B (tSort S) (hO3A _ _ _ _ _ h)).
+Qed.
+
+(** The transport the swap needs, in one step.  The comparison arrives in
+    [Γ ,,, fix_context mfix] at [lift0 #|fix_context mfix| d.(dtype)] and has
+    to leave in [Γ ,,, fix_context mfix'] at
+    [lift0 #|fix_context mfix'| d'.(dtype)].
+
+    The context move is (O12).  The type move is (O4) at the WEAKENED [dtype]
+    comparison: the two fixpoint contexts have the same length, so both types
+    are [lift0 #|mfix'|] of something, and weakening the comparison of the two
+    [dtype]s over [fix_context mfix'] is exactly the [≤A[Cumul]] that (O4)
+    consumes. *)
+Lemma conv_check_move_body {Γ mfix mfix' d d' s} :
+  wf_local Σ (Γ ,,, fix_context mfix') ->
+  cumul_ctx Σ (Γ ,,, fix_context mfix') (Γ ,,, fix_context mfix) ->
+  #|mfix| = #|mfix'| ->
+  Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s ->
+  Σ ;;; Γ ,,, fix_context mfix ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
+    : lift0 #|fix_context mfix| d.(dtype) ->
+  Σ ;;; Γ ,,, fix_context mfix' ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
+    : lift0 #|fix_context mfix'| d'.(dtype).
+Proof using wfΣ gaps hO3A hO4.
+  intros wfx' hc elen hty hbod.
+  (* (O12): the same comparison, at the same type, in the other context *)
+  assert (hbod' : Σ ;;; Γ ,,, fix_context mfix' ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
+                    : lift0 #|fix_context mfix| d.(dtype)).
+  { eapply conv_ctx_change;
+      [exact hc|exact wfx'
+      |exact (ctx_bodies_eq_fix_context (Γ := Γ) (eq_sym elen))|exact hbod]. }
+  clear hbod hc.
+  rewrite !fix_context_length in hbod' |- *.
+  rewrite elen in hbod'.
+  (* (O4): the index moves from [lift0 n d.(dtype)] to [lift0 n d'.(dtype)] *)
+  eapply hO4; [exact hbod'| |].
+  - assert (X := weakening Σ Γ (fix_context mfix') d'.(dtype) (tSort s)
+                   wfΣ wfx' (conv_check_typed hty).2).
+    rewrite fix_context_length in X. exact X.
+  - assert (X := weakening_conv_check_0 (Γ' := fix_context mfix') wfx' hty).
+    rewrite fix_context_length in X.
+    exact (conv_check_conv_cumul _ _ _ _ X).
+Qed.
+
+(* ========================================================================== *)
+(** * Swapping a [cumul_mfixpoint]                                            *)
+(* ========================================================================== *)
+
+Lemma All2_swap {A B} {R : A -> B -> Type} {l l'} :
+  All2 (fun x y => R y x) l' l -> All2 R l l'.
+Proof using Type. induction 1; now constructor. Qed.
+
+(** The whole content of the two cases, with the symmetric sub-comparisons
+    taken as DATA rather than assumed: this is exactly the shape the induction
+    hypothesis of PCUICAlgoConvSym.v hands over at [cn_Fix].  Nothing here
+    assumes symmetry. *)
+Lemma cumul_mfixpoint_swap {Γ mfix mfix'} :
+  wf_local Σ Γ ->
+  wf_local Σ (Γ ,,, fix_context mfix') ->
+  All2 (fun d d' =>
+      ∑ s, (Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s)
+         × (Σ ;;; Γ ⊢ d'.(dtype) ≤A[Conv] d.(dtype) : tSort s)
+         × (Σ ;;; Γ ,,, fix_context mfix ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
+              : lift0 #|fix_context mfix| d.(dtype))
+         × (d.(rarg) = d'.(rarg))
+         × eq_binder_annot d.(dname) d'.(dname)) mfix mfix' ->
+  cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix' mfix.
+Proof using wfΣ gaps hO3A hO4.
+  intros wfΓ wfx' hall.
+  assert (elen : #|mfix| = #|mfix'|) by exact (All2_length hall).
+  (* the context relation, out of the FORWARD [dtype] comparisons *)
+  assert (hc : cumul_ctx Σ (Γ ,,, fix_context mfix') (Γ ,,, fix_context mfix)).
+  { eapply cumul_ctx_fix_context; [exact wfΓ|exact wfx'|].
+    apply All2_swap. eapply All2_impl; [exact hall|].
+    intros d d' (s & hfw & _ & _ & _ & hna).
+    split; [|now symmetry].
+    exists s. split.
+    - apply cumul_Sym. exact (hO3A _ _ _ _ _ hfw).
+    - exact (conv_check_typed hfw).1. }
+  apply All2_swap. eapply All2_impl; [exact hall|].
+  intros d d' (s & hfw & hsym & hbod & hrarg & hna).
+  exists s. split; [exact hsym|].
+  split; [|split; [now symmetry|now symmetry]].
+  eapply conv_check_move_body;
+    [exact wfx'|exact hc|now symmetry|exact hfw|exact hbod].
+Qed.
+
 End FixSymmetry.
