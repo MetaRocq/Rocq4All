@@ -3117,6 +3117,67 @@ nothing new beyond the dependency above.
 
 ---
 
+### 63. `HEAD`, transitivity of the algorithm needs no confluence
+
+The header of `PCUICAlgoConv.v` puts (O8) out of scope on the grounds that it
+needs transitivity of the algorithmic relation, hence confluence of `red1`,
+hence local confluence plus `PCUICSN.NormalizationIn` through Newman's lemma.
+**That is true of an algorithm whose reduction is an arbitrary `red1`. It is
+not true of this one, and the difference is the whole reason the deterministic
+strategy was worth having.**
+
+`cc_red` is the ONLY rule of the checking layer. So two composable derivations
+`t ≤A[pb] u : A` and `u ≤A[pb] v : A` both reduce the same type `A` and the
+same middle term `u` to weak head normal form. `whnf_unique` of
+`Conversion/PCUICNormal.v`, which rests on `whred1_det` and nothing else, makes
+those two normal forms equal. The two derivations therefore meet, and
+transitivity of the checking layer follows from transitivity at the whnf layer
+alone. This is `conv_check_trans` of `Conversion/PCUICAlgoConvComplete.v`,
+proved, with `wfΣ` and `relevance_exclusive` its only inputs: no confluence, no
+normalisation, no `NormalizationIn` anywhere in the argument.
+
+**DECISION.** What is left is stated as `ConvWhnfTransStatement`: two
+composable comparisons between weak head normal forms, at a weak head normal
+type, compose. That is a mutual induction over `conv_mutrect` comparing two
+derivations rule by rule, the same shape as O4 and O5, and it is a much
+smaller thing to owe than confluence. The eight congruence cases of (O8) that
+were waiting on transitivity now wait on this instead.
+
+The claim in `PCUICAlgoConv.v`'s (O8) comment is therefore too pessimistic and
+should be read as superseded. It is left in place for now, since rewording it
+touches the file every other conversion file depends on.
+
+### 64. `HEAD`, (O8) stands at fifteen of twenty nine cases
+
+`complete_Refl`, `complete_Cumul`, `complete_PI`, `complete_Sort`,
+`complete_Prod` and `complete_Trans` join the nine reduction rules of section
+62. None of them needs anything the branch does not already have.
+
+`cumul_PI` transports the irrelevance along the type's own reduction, which is
+immediate because `is_irrelevant` is a typing at a sort and the sort does not
+move. `cumul_Prod` derives the mirror binder judgement `cd_Prod` asks for from
+the rule's own domain premise, exactly the derivation `cumulSpec0_typing` makes
+at that rule, so the missing mirror premise is bookkeeping there rather than
+debt.
+
+**A question decided along the way.** `cd_Ind` concludes at `tSort s` while
+`cd_Construct` concludes at an arbitrary type read off its typing premises, and
+`cumul_Ind` concludes at an arbitrary type too. The asymmetry looks like a
+defect: a PARTIALLY applied inductive, `list` at `Type -> Type` say, is not
+typed at a sort, so `cd_Ind` cannot relate two of them with different universe
+instances, and no other whnf rule obviously can either, `tInd` not being
+neutral. **DECISION: this is not a defect and `cd_Ind` is not changed.** At a
+product type the escape is `cd_eta_fun`, whose two subjects are required to be
+weak head normal forms and NOT to be lambdas; eta expansion adds one argument
+at a time until the spine is complete, and `cd_Ind` then applies at the sort.
+This is why `cd_eta_fun` is stated with `whnf` guards rather than at two
+lambdas. The `cumul_Ind` and `cumul_Construct` cases of (O8) accordingly need a
+case analysis on the weak head normal form of the conclusion type, sort against
+product, and an induction on the arguments still to come in the product case.
+They are open for that reason, not because a rule is missing.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
