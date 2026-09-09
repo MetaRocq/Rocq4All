@@ -46,19 +46,23 @@
     The file is therefore organised so that the circularity is confined to the
     last two lemmas:
 
-    - [cumul_mfixpoint_swap] is the real content.  It takes the symmetric
-      sub-comparisons as data, in precisely the shape the induction hypothesis
-      hands them over, and produces the swapped [cumul_mfixpoint].  It assumes
-      no symmetry.
+    - [fix_swap_data] names what the swap consumes, and
+      [cumul_mfixpoint_swap], [cn_Fix_sym] and [cn_CoFix_sym] take it as DATA.
+      They assume no symmetry.  [cn_Fix_sym] and [cn_CoFix_sym] take the
+      premises of their rule one by one and conclude the motive, so they are
+      exactly the two cases of the induction, callable from inside it with
+      [IHcm] supplying the backward halves of [fix_swap_data].
     - [hFixSym] and [hCoFixSym] have the exact types stated in
-      PCUICAlgoConvSym.v and get the symmetric sub-comparisons out of the
-      section hypothesis [hSymA], which IS (O5) at the checking layer.
+      PCUICAlgoConvSym.v.  They invert the derivation, build [fix_swap_data]
+      out of the section hypothesis [hSymA], which IS (O5) at the checking
+      layer, and call [cn_Fix_sym] and [cn_CoFix_sym].
 
     So plugging [hFixSym] straight into PCUICAlgoConvSym.v proves symmetry
-    from symmetry.  The non-circular use is to feed [cumul_mfixpoint_swap] the
-    [IHcm] of the [cn_Fix] case, which requires the case to stay inside the
-    induction rather than being parked; see the report accompanying this
-    file. *)
+    from symmetry, and buys nothing.  The use that buys something is to delete
+    the two parked hypotheses, keep the [cn_Fix] and [cn_CoFix] cases inside
+    the induction, and close them with [cn_Fix_sym] and [cn_CoFix_sym]: the
+    backward halves of [fix_swap_data] are then read off [IHcm], the way
+    Conversion/PCUICAlgoConvCtx.v reads its own. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -277,20 +281,29 @@ Lemma All2_swap {A B} {R : A -> B -> Type} {l l'} :
   All2 (fun x y => R y x) l' l -> All2 R l l'.
 Proof using Type. induction 1; now constructor. Qed.
 
-(** The whole content of the two cases, with the symmetric sub-comparisons
-    taken as DATA rather than assumed: this is exactly the shape the induction
-    hypothesis of PCUICAlgoConvSym.v hands over at [cn_Fix].  Nothing here
-    assumes symmetry. *)
-Lemma cumul_mfixpoint_swap {Γ mfix mfix'} :
-  wf_local Σ Γ ->
-  wf_local Σ (Γ ,,, fix_context mfix') ->
+(** What the swap consumes: for each paired declaration, the comparison of the
+    two [dtype]s BOTH WAYS, the comparison of the two [dbody]s the other way
+    round in the LEFT fixpoint context at the LEFT type, and the two equations.
+
+    This is exactly what the [cn_Fix] case of the mutual induction of
+    PCUICAlgoConvSym.v has in hand: the forward halves are the rule's
+    [cumul_mfixpoint] premise, the backward halves are [IHcm].  Taking it as
+    data is what keeps everything below [cn_Fix_sym] free of any symmetry
+    assumption. *)
+Definition fix_swap_data Γ mfix mfix' :=
   All2 (fun d d' =>
       ∑ s, (Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s)
          × (Σ ;;; Γ ⊢ d'.(dtype) ≤A[Conv] d.(dtype) : tSort s)
          × (Σ ;;; Γ ,,, fix_context mfix ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
               : lift0 #|fix_context mfix| d.(dtype))
          × (d.(rarg) = d'.(rarg))
-         × eq_binder_annot d.(dname) d'.(dname)) mfix mfix' ->
+         × eq_binder_annot d.(dname) d'.(dname)) mfix mfix'.
+
+(** The whole content of the two cases.  Nothing here assumes symmetry. *)
+Lemma cumul_mfixpoint_swap {Γ mfix mfix'} :
+  wf_local Σ Γ ->
+  wf_local Σ (Γ ,,, fix_context mfix') ->
+  fix_swap_data Γ mfix mfix' ->
   cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix' mfix.
 Proof using wfΣ gaps hO3A hO4.
   intros wfΓ wfx' hall.
@@ -313,20 +326,8 @@ Proof using wfΣ gaps hO3A hO4.
 Qed.
 
 (* ========================================================================== *)
-(** * (O5) at [cn_Fix] and [cn_CoFix]                                         *)
+(** * The two cases, with the induction hypothesis taken as data              *)
 (* ========================================================================== *)
-
-(** The one hypothesis that is NOT a section hypothesis of
-    Conversion/PCUICAlgoConvSym.v: symmetry at the checking layer, which is
-    that file's own conclusion [conv_check_sym].
-
-    It is here only because the two motives below are stated on the bare
-    derivation, with the induction hypothesis of the mutual induction
-    discarded.  That induction hypothesis is precisely the [All2] that
-    [cumul_mfixpoint_swap] consumes, so a [cn_Fix] case kept inside the
-    induction of PCUICAlgoConvSym.v needs no such assumption; see the header. *)
-Context (hSymA : forall Γ t u A,
-            Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A).
 
 (** The fixpoint context of the right-hand mfixpoint is well formed: the rule
     carries the body judgements at [mfix'], and [nth_error] makes [mfix']
@@ -342,17 +343,83 @@ Proof using Type.
   exact (typing_wf_local hs).
 Qed.
 
-(** Feeding [cumul_mfixpoint_swap]: the rule's premise supplies the forward
-    comparisons, [hSymA] the backward ones. *)
-Lemma cumul_mfixpoint_sym {Γ mfix mfix'} :
+(** The [cn_Fix] case of (O5), NON-CIRCULARLY: the premises are those of the
+    rule and the symmetric sub-comparisons arrive as [fix_swap_data].  This is
+    the form to call from inside the mutual induction of
+    PCUICAlgoConvSym.v. *)
+Lemma cn_Fix_sym {Γ mfix mfix' idx decl} :
+  nth_error mfix idx = Some decl ->
   wf_local Σ Γ ->
-  wf_local Σ (Γ ,,, fix_context mfix') ->
+  fix_guard Σ Γ mfix -> fix_guard Σ Γ mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
+  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+  fix_swap_data Γ mfix mfix' ->
+  ∑ B s, (Σ ;;; Γ ⊢ tFix mfix' idx ~N[Conv] tFix mfix idx ▹ B)
+         × (Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] B : tSort s).
+Proof using wfΣ gaps hO3A hO4.
+  intros hnth wfΓ hg hg' hty hbod hty' hbod' hwf hwf' hdata.
+  destruct (All2_nth_error_Some _ _ hdata hnth) as (d' & hnth' & (s & hfw & _)).
+  assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
+    by exact (wf_local_fix_context_of_body hnth' hbod').
+  exists d'.(dtype), s. split; [|exact hfw].
+  eapply cn_Fix;
+    [exact hnth'|exact wfΓ|exact hg'|exact hg|exact hty'|exact hbod'
+    |exact hty|exact hbod|exact hwf'|exact hwf|].
+  eapply cumul_mfixpoint_swap; [exact wfΓ|exact wfx'|exact hdata].
+Qed.
+
+(** The [cn_CoFix] case, same shape with [cofix_guard] and [wf_cofixpoint].
+    [fix_swap_data] is reused verbatim: [cumul_mfixpoint] does not know which
+    of the two rules it came from. *)
+Lemma cn_CoFix_sym {Γ mfix mfix' idx decl} :
+  nth_error mfix idx = Some decl ->
+  wf_local Σ Γ ->
+  cofix_guard Σ Γ mfix -> cofix_guard Σ Γ mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
+  wf_cofixpoint Σ mfix -> wf_cofixpoint Σ mfix' ->
+  fix_swap_data Γ mfix mfix' ->
+  ∑ B s, (Σ ;;; Γ ⊢ tCoFix mfix' idx ~N[Conv] tCoFix mfix idx ▹ B)
+         × (Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] B : tSort s).
+Proof using wfΣ gaps hO3A hO4.
+  intros hnth wfΓ hg hg' hty hbod hty' hbod' hwf hwf' hdata.
+  destruct (All2_nth_error_Some _ _ hdata hnth) as (d' & hnth' & (s & hfw & _)).
+  assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
+    by exact (wf_local_fix_context_of_body hnth' hbod').
+  exists d'.(dtype), s. split; [|exact hfw].
+  eapply cn_CoFix;
+    [exact hnth'|exact wfΓ|exact hg'|exact hg|exact hty'|exact hbod'
+    |exact hty|exact hbod|exact hwf'|exact hwf|].
+  eapply cumul_mfixpoint_swap; [exact wfΓ|exact wfx'|exact hdata].
+Qed.
+
+(* ========================================================================== *)
+(** * (O5) at [cn_Fix] and [cn_CoFix]                                         *)
+(* ========================================================================== *)
+
+(** The one hypothesis that is NOT a section hypothesis of
+    Conversion/PCUICAlgoConvSym.v: symmetry at the checking layer, which is
+    that file's own conclusion [conv_check_sym].
+
+    It is here only because the two motives below are stated on the bare
+    derivation, with the induction hypothesis of the mutual induction
+    discarded.  That induction hypothesis is precisely the [All2] that
+    [cumul_mfixpoint_swap] consumes, so a [cn_Fix] case kept inside the
+    induction of PCUICAlgoConvSym.v needs no such assumption; see the header. *)
+Context (hSymA : forall Γ t u A,
+            Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A).
+
+(** [fix_swap_data] out of the rule's premise alone, by assuming symmetry. *)
+Lemma fix_swap_data_of_sym {Γ mfix mfix'} :
   cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix mfix' ->
-  cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix' mfix.
-Proof using wfΣ gaps hO3A hO4 hSymA.
-  intros wfΓ wfx' hcm.
-  eapply cumul_mfixpoint_swap; [exact wfΓ|exact wfx'|].
-  eapply All2_impl; [exact hcm|].
+  fix_swap_data Γ mfix mfix'.
+Proof using hSymA.
+  intro hcm. eapply All2_impl; [exact hcm|].
   intros d d' (s & hty & hbod & hrarg & hna).
   exists s. split; [exact hty|].
   split; [exact (hSymA _ _ _ _ hty)|].
@@ -366,32 +433,21 @@ Theorem hFixSym : forall Γ pb mfix mfix' idx A,
          × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
 Proof using wfΣ gaps hO3A hO4 hSymA.
   intros Γ pb mfix mfix' idx A h. depelim h.
-  destruct (All2_nth_error_Some _ _ c e) as (d' & hnth' & (s & hty & _)).
-  assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
-    by exact (wf_local_fix_context_of_body hnth' a3).
-  exists d'.(dtype), s. split; [|exact hty].
-  eapply cn_Fix;
-    [exact hnth'|exact a|exact f0|exact f|exact a2|exact a3|exact a0|exact a1
-    |exact i0|exact i|].
-  eapply cumul_mfixpoint_sym; [exact a|exact wfx'|exact c].
+  eapply cn_Fix_sym;
+    [exact e|exact a|exact f|exact f0|exact a0|exact a1|exact a2|exact a3
+    |exact i|exact i0|exact (fix_swap_data_of_sym c)].
 Qed.
 
-(** [hCoFixSym] of Conversion/PCUICAlgoConvSym.v, verbatim.  Same shape, with
-    [cofix_guard] and [wf_cofixpoint] in place of their fixpoint companions. *)
+(** [hCoFixSym] of Conversion/PCUICAlgoConvSym.v, verbatim. *)
 Theorem hCoFixSym : forall Γ pb mfix mfix' idx A,
   Σ ;;; Γ ⊢ tCoFix mfix idx ~N[pb] tCoFix mfix' idx ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ tCoFix mfix' idx ~N[Conv] tCoFix mfix idx ▹ B)
          × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
 Proof using wfΣ gaps hO3A hO4 hSymA.
   intros Γ pb mfix mfix' idx A h. depelim h.
-  destruct (All2_nth_error_Some _ _ c1 e) as (d' & hnth' & (s & hty & _)).
-  assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
-    by exact (wf_local_fix_context_of_body hnth' a3).
-  exists d'.(dtype), s. split; [|exact hty].
-  eapply cn_CoFix;
-    [exact hnth'|exact a|exact c0|exact c|exact a2|exact a3|exact a0|exact a1
-    |exact i0|exact i|].
-  eapply cumul_mfixpoint_sym; [exact a|exact wfx'|exact c1].
+  eapply cn_CoFix_sym;
+    [exact e|exact a|exact c|exact c0|exact a0|exact a1|exact a2|exact a3
+    |exact i|exact i0|exact (fix_swap_data_of_sym c1)].
 Qed.
 
 End FixSymmetry.
