@@ -409,7 +409,7 @@ Proof.
   1:{ intros Γ' pb' c decl u0 u' wfΓ hd hc hc' hu. now eapply cumul_Const. }
 
   (* --- cn_App --------------------------------------------------------- *)
-  1:{ intros Γ' pb' t0 t' a a' na A0 B s hprod ht IHt ha IHa.
+  1:{ intros Γ' pb' t0 t' a a' na A0 B s hprod ht IHt ha IHa hne hne'.
       eapply cumul_App; [eassumption|now apply spec_conv_pb|eassumption]. }
 
   (* --- cn_Case -------------------------------------------------------- *)
