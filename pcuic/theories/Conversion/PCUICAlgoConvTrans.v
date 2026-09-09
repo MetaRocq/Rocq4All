@@ -285,42 +285,62 @@ Context (hAppArg : forall Γ t t' t'' a' a'' na A B na1 A1 B1,
     ** Why this one is NOT replaceable by alignments, unlike [hMfixSortAlign]
        and [hMfixBodyAlign]
 
-    The attempt was made and it fails at ONE premise.  Of the eleven premises
-    the composite [cn_Case] needs, all but that one are either the left
-    derivation's own ([declared_inductive], and the three typing premises at
-    [p]), or reachable from an induction hypothesis after an ALIGNMENT of
-    exactly the species this section already parks: the [cumul_predicate]
-    parameters need the [hArgsAlign] move between the two lists of parameter
-    types, its return comparison needs the move from
-    [Γ ,,, inst_case_predicate_context p'] at [tSort ps'] to
-    [Γ ,,, inst_case_predicate_context p] at [tSort ps], and each branch body
-    needs the move between the two branch contexts, all three of them then
-    composed by [IHp] and [IHbrs].  The FORWARD scrutinee premise needs no
-    alignment at all: the motive at the [~W] layer accepts an arbitrary [pb']
-    and an arbitrary inferred type on the right, so [IHc], whose type is
-    [forall v pb' B, Σ ;;; Γ ⊢ c' ~W[pb'] v ▹ B ->
-     Σ ;;; Γ ⊢ c ~W[Conv] v ▹ mkApps (tInd ci p.(puinst)) (p.(pparams) ++ indices)],
-    consumes the right derivation's forward premise verbatim.
+    The attempt was made and it fails.  The rule has eleven premises, and the
+    composite needs all eleven, with the third predicate [p''] and the third
+    branch list [brs''] read off the right derivation.  Seven of them cost
+    nothing new:
 
-    The premise that resists is the MIRROR scrutinee premise, the one
-    TO_REVIEW.md section 58 added.  The composite must supply
-    [Σ ;;; Γ ⊢ c'' ~↓[Conv] c ▹ mkApps (tInd ci p''.(puinst))
-      (p''.(pparams) ++ indices'')], and the two things in hand are the RIGHT
-    derivation's mirror premise, which relates [c''] to [c'] at exactly that
-    type, and the LEFT derivation's mirror premise, which relates [c'] to [c].
-    Composing them means composing on the left of [c'], and the induction runs
-    the other way: [IHc2] has type
+    - [declared_inductive] is the left derivation's, the right one's being the
+      same declaration by [decl_ind_inj];
+    - the three typing premises at [p] and [brs] are the left derivation's,
+      taken verbatim, which is why the composite is built at the LEFT sort
+      [ps];
+    - [cumul_predicate] and [cumul_branches] are composed by [IHp] and
+      [IHbrs], which do carry the right hypotheses per element, after three
+      ALIGNMENTS of exactly the species this section already parks: the
+      [hArgsAlign] move between the two lists of parameter types, the move of
+      the return comparison from [Γ ,,, inst_case_predicate_context p'] at
+      [tSort ps'] to [Γ ,,, inst_case_predicate_context p] at [tSort ps], and
+      the move of each branch body between the two branch contexts;
+    - the FORWARD scrutinee premise needs no alignment at all, the motive at
+      the [~W] layer accepting an arbitrary [pb'] and an arbitrary inferred
+      type on the right: [IHc], of type
+      [forall v pb' B, Σ ;;; Γ ⊢ c' ~W[pb'] v ▹ B ->
+       Σ ;;; Γ ⊢ c ~W[Conv] v ▹ mkApps (tInd ci p.(puinst)) (p.(pparams) ++ indices)],
+      consumes the right derivation's forward premise verbatim.
+
+    Four do not, and the last of them is what makes this hypothesis different
+    in kind from [hMfixSortAlign] and [hMfixBodyAlign].
+
+    The three typing premises at [p''] and [brs''] are the right derivation's,
+    and the right derivation states them at ITS sort [ps'], while the
+    composite, built at [ps], wants them at [ps].  Nothing forces [ps = ps']:
+    the conclusion [mkApps ptm (indices ++ [c])] does not mention the sort, so
+    the two derivations pick it independently, and building at [ps'] instead
+    only moves the same problem to the LEFT triple.  Re-indexing a TYPING at
+    another sort of the same term is not a re-indexing of a comparison; it is
+    uniqueness of types, which this branch does not have.
+
+    The fourth is the MIRROR scrutinee premise, the one TO_REVIEW.md section
+    58 added, and it is not an alignment of anything.  The composite must
+    supply [Σ ;;; Γ ⊢ c'' ~↓[Conv] c ▹ mkApps (tInd ci p''.(puinst))
+      (p''.(pparams) ++ indices'')].  In hand are the RIGHT derivation's
+    mirror premise, which relates [c''] to [c'] at exactly that type, and the
+    LEFT derivation's mirror premise, which relates [c'] to [c].  Composing
+    them means composing on the LEFT of [c'], and the induction runs the other
+    way: [IHc2] has type
     [forall v pb' B, Σ ;;; Γ ⊢ c ~W[pb'] v ▹ B ->
      Σ ;;; Γ ⊢ c' ~W[Conv] v ▹ mkApps (tInd ci p'.(puinst)) (p'.(pparams) ++ indices')],
-    so it extends [c'] past [c] on the RIGHT and says nothing about [c''];
-    and no induction hypothesis is attached to the right derivation's
-    premises, [conv_mutrect] running on the left derivation alone.
+    so it extends [c'] past [c] on the RIGHT and says nothing about [c''], and
+    no induction hypothesis is attached to the right derivation's premises at
+    all, [conv_mutrect] running on the left derivation alone.
 
     So closing that premise is composing two [~↓] derivations neither of which
     is a subderivation of the left one, which is the theorem itself and not a
     re-indexing.  Stating it would be transitivity at the [~↓] layer under
-    another name, so it is not stated: the honest residue is this hypothesis,
-    with the account above of which single premise it is really carrying. *)
+    another name, and trading this one hypothesis for that plus five others
+    would be a worse bargain, not a better one.  It is therefore left as it
+    is, with the account above of which premises it is really carrying. *)
 Context (hCaseTrans : forall Γ pb pb' ci p p' c c' brs brs' v T T',
             Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs' ▹ T ->
             Σ ;;; Γ ⊢ tCase ci p' c' brs' ~N[pb'] v ▹ T' ->
@@ -956,8 +976,12 @@ Qed.
 (*     [cumul_mfixpoint_compose].                                              *)
 (*                                                                            *)
 (*  [hCaseTrans] is now the ONLY hypothesis of this file that discards the     *)
-(*  induction hypotheses its rule carries, and the comment on it says which    *)
-(*  of its premises resists and why the other six are not the obstruction.     *)
+(*  induction hypotheses its rule carries.  The comment on it records the      *)
+(*  attempt to demote it the same way and says exactly which of the eleven     *)
+(*  premises of [cn_Case] resist: the three typing premises at the third       *)
+(*  predicate, which sit at the RIGHT derivation's sort, and the mirror        *)
+(*  scrutinee premise, which is transitivity at the [~down] layer and not a    *)
+(*  re-indexing of anything.                                                   *)
 (*  None of the nine entails the theorem, and none of them is assumed by      *)
 (*  (O4) or (O5) in the other direction: (O4) takes [hProjIndices], (O5)       *)
 (*  takes [hProjTy], [hConstSym], [hCaseTy] and [hCaseCtx], and none of those  *)
