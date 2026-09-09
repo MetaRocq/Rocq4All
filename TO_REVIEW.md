@@ -4350,7 +4350,14 @@ tried against it:
   (section 70);
 - `ConstBodyInstanceStatement`, congruence under universe instance
   substitution (section 74);
-- `EtaRecordConverseStatement`, the converse of (O10) (section 80).
+- `EtaRecordConverseStatement`, the converse of (O10) (section 80);
+- from `cumul_Proj` (section 83): `NeutralIndTypeStatement`, whose naive form
+  is refutable; `ProjIrrelevantStatement`, about the declaration only;
+  `ProjTypeRedStatement`; and `ProjStepStatement`;
+- from `cumul_Case` (section 83): `CaseStepStatement` and `CaseMixedStatement`,
+  the latter confined to proof irrelevance and record eta, plus
+  `CaseNeutralStatement`, which is a PLACEHOLDER for that goal's neutral
+  branch rather than a reduction of it, and is counted as such.
 
 ### How to read this
 
