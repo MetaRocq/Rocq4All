@@ -1873,6 +1873,39 @@ those two plus the universe instance congruence.
 
 ---
 
+### 38. `HEAD`, the true axiom surface, by `Print Assumptions`
+
+Measured rather than asserted. Beyond Rocq's own primitive axioms (`Int63`,
+`Float`, `PrimString`) and the two standing guard axioms
+(`PCUICCumulativitySpec.guard_checking`,
+`PCUICGuardCondition.guard_checking_correct`), here is what each result of the
+conversion development actually rests on:
+
+| result | project axioms |
+| --- | --- |
+| O12 `conv_ctx_change` | none |
+| O6 `conv_implies_cumul` | none |
+| O11 `whnf_or_step` | none |
+| O2 `O2_whred1_cumulSpec` | `whred1_cumulSpec` |
+| O10 `O10_eta_record_pairwise` | `record_eta_spine` |
+| O14 `ne_type_eq_implies_type_independence` | `cumulSpec0_typing` |
+| O4 `algo_type_conversion` | `cumulSpec0_typing` |
+| O5 `conv_check_sym` | `cumulSpec0_typing` |
+
+**So the entire conversion development turns on exactly three `Admitted`s**,
+and nothing else: `cumulSpec0_typing` in `PCUICCumulTyping.v`, and
+`whred1_cumulSpec` and `record_eta_spine` in `Conversion/PCUICAlgoConvSound.v`.
+Every other obligation is an explicit `Context` hypothesis, visible in the type
+of the theorem that uses it, rather than an axiom hiding behind a `Qed`.
+
+Two things worth noting. O12, O6 and O11 are closed outright, which is stronger
+than the score card elsewhere in this file suggests. And the parked obligations
+of TO_REVIEW.md section 7, `PCUICRenameTyp.cumul_iota_irrel_rename` and
+`PCUICInstTyp.cumul_iota_irrel_inst`, are NOT reached by any of these, so they
+do not currently cost the conversion development anything.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
