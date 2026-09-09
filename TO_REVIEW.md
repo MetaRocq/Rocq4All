@@ -1793,6 +1793,29 @@ algorithmic relation**, which the branch does not have. It is also exactly
 O4's parked `hProjTypes`. Worth proving once, as its own lemma, rather than
 assumed four times.
 
+**A second finding, and it is a SPEC gap: `cn_Case` cannot be symmetrized as
+it stands.** Rebuilding that rule with the two sides swapped needs its typing
+premises for the RIGHT predicate `p'`, namely
+`typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps)`, `case_side_conditions` at
+`p'` and `case_branch_typing` at `p'`, and the rule carries them only for `p`.
+This is exactly the situation design note section 7 records for `cd_Prod`,
+which carries the mirror premise `lift_typing typing Σ Γ (j_vass_s na' a' s1)`
+precisely so that symmetry can rebuild it, and which `cd_Ind` and
+`cd_Construct` also carry. `cn_Case` was left without one.
+
+**PROPOSED, not yet made:** give `cn_Case` the mirror premises, quantifying a
+second `indices'` and `predctx'` for `p'`. O3 discharges them by not using
+them, as it already does for `cd_Prod`, `cd_Ind` and `cd_Construct`; O12
+transports them with the `csc_ccx` and `cbt_ccx` it already has. The one part
+that needs care is that symmetry's head comparison arrives via the inversion of
+`mkApps (tInd ci p.(puinst)) (p.(pparams) ++ indices) ≤A[Conv] C`, and that
+`C`'s spine has to be identified with `p'.(pparams) ++ indices'`, which is a
+constraint between the inversion's output and `cumul_predicate`'s components
+rather than something the mirror premises give on their own.
+
+Everything else in O5 is mechanical. O5 is therefore blocked on exactly two
+things, one lemma and one spec change, both named above.
+
 ---
 
 ## Current state of affairs, 2026-09-08
