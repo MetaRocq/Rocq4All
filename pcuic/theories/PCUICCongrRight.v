@@ -58,13 +58,19 @@
     application, so none of the spine machinery applies to it, and the
     reduction here is only the DECOMPOSITION of the goal along the shape of
     its own proof: [type_Case] at [p'], [c'], [brs'], then one [type_Cumul]
-    step onto the type built from [p].  The five hypotheses of section 6 are
-    the five premises that decomposition leaves, one per premise of
-    [type_Case] plus the type comparison.  Each of them is a transport of one
-    premise of [cumul_predicate] / [cumul_branches], and none of them is
-    implied by anything on this branch.  The value of the section is that it
-    names them separately and shows the assembly is otherwise complete; it is
-    not a reduction to known metatheory.
+    step onto the type built from [p].  The hypotheses of section 6 are the
+    premises that decomposition leaves: four transports, one per premise of
+    [type_Case], each of them a premise of [cumul_predicate] /
+    [cumul_branches] read as a typing statement; the type-level congruence
+    for [tCase]; and the typing of the LEFT-hand scrutinee, which the field
+    does not carry but the case of [cumulSpec0_typing] that uses it does.
+    Validity enters through [PCUICValidity.validity_global], already a field
+    of [cumul_typing_gaps], and supplies the sort of the [type_Cumul] step,
+    which is why the congruence hypothesis takes that sort as an argument
+    instead of producing one.  None of the transports is implied by anything
+    on this branch.  The value of the section is that it names them
+    separately and shows the assembly is otherwise complete; it is not a
+    reduction to known metatheory.
 
     Nothing here is admitted and this file declares no [Axiom], [Parameter]
     or [Hypothesis]: every residue is a [Context] of a section, so it shows
@@ -74,7 +80,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICCumulativitySpec
-     PCUICTyping PCUICGlobalEnv.
+     PCUICTyping PCUICGlobalEnv PCUICValidity.
 
 From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
@@ -441,3 +447,181 @@ Proof using wfΣ construct_spine_instance.
 Qed.
 
 End SpineCongruence.
+
+(* ========================================================================== *)
+(** * 6. [gaps_Case_right]                                                    *)
+(* ========================================================================== *)
+
+Section CaseCongruence.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** The seven premises of [cumul_Case], packaged so that the five hypotheses
+    below can each be stated with exactly them and no more. *)
+Definition case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices
+  mdecl idecl : Type :=
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+  (Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps) ×
+  case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl indices predctx ×
+  case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl ptm brs ×
+  cumul_predicate (fun Δ x y z => cumulSpec0 typing Σ Δ Conv x y z)
+    (compare_universe Σ Conv) Γ p p' pty ps ×
+  cumulSpec0 typing Σ Γ Conv c c'
+    (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ×
+  cumul_branches (fun Δ x y z => cumulSpec0 typing Σ Δ Conv x y z)
+    Γ p brs brs' typs.
+
+(** ** What is missing, stated exactly.
+
+    Unlike sections 4 and 5 this is NOT a reduction to a smaller piece of
+    metatheory.  [tCase] is not an application, so nothing above applies to
+    it, and the only structure available is the shape of the proof the field
+    would have: [type_Case] at [p'], [c'], [brs'], concluding at the type
+    built from [p'], followed by one [type_Cumul] step onto the type built
+    from [p].  The hypotheses below are the premises that decomposition
+    leaves, one per premise of [type_Case] plus the conversion of the two
+    case types.  Splitting the field this way says which premise needs what,
+    and guarantees the assembly itself is complete; it does not make any of
+    them follow from anything on this branch.
+
+    Two of the hypotheses deserve a note.
+
+    [case_right_scrut_left] asks for the typing of the LEFT-hand scrutinee.
+    That is not a premise of [cumul_Case] and so not a premise of the field
+    either, which is why it appears here; but it is the left half of the
+    induction hypothesis for the rule's own scrutinee premise, so the case of
+    [cumulSpec0_typing] that consumes the field does have it.  The field is
+    in that respect stated more strongly than its only client needs.  With it
+    the LEFT-hand [tCase] can be typed by [type_Case], and then
+
+    [gaps_validity] (that is [PCUICValidity.validity_global], already a field
+    of [cumul_typing_gaps], so no new debt) gives the sort at which the
+    [type_Cumul] step happens.  This is the appeal to validity that the
+    record's comment on (G8) predicts, and isolating it is the point of
+    splitting [case_right_cumul] off: that hypothesis is now the type-level
+    congruence for [tCase] and nothing else.
+
+    The four transports are each a premise of [cumul_predicate] or
+    [cumul_branches] read as a typing statement, and each needs the same two
+    things case 13 of [PCUICCumulTyping.v] is described as needing: the
+    typing of the right-hand side of a conversion, and the relation between
+    the two instantiated case contexts [case_predicate_context ... p] and
+    [case_predicate_context ... p'], which differ by the parameter
+    substitution and the universe instance and which
+    [context_cumulativity_typing] would consume once they are related
+    declaration by declaration.
+
+    [case_right_scrut] is stated with the SAME [indices] as the left-hand
+    side.  That is deliberate: [cumul_Case] carries no conversion for the
+    indices, and the conclusion type of the field is built over [indices], so
+    a transport that changed them could not feed [type_Case] here.  What
+    moves in the scrutinee's type is the instance and the parameters, both of
+    which [cumul_predicate] relates. *)
+
+Context (hvalidity : validity_global Σ).
+
+Context (case_right_scrut_left :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl ->
+    Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
+                          (p.(pparams) ++ indices)).
+
+Context (case_right_preturn :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl ->
+    Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p'
+      |- p'.(preturn) : tSort ps).
+
+Context (case_right_scrut :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl ->
+    Σ ;;; Γ |- c' : mkApps (tInd ci.(ci_ind) p'.(puinst))
+                           (p'.(pparams) ++ indices)).
+
+Context (case_right_side :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p' ps mdecl idecl indices
+      (case_predicate_context ci.(ci_ind) mdecl idecl p')).
+
+Context (case_right_branches :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p' ps mdecl idecl
+      (it_mkLambda_or_LetIn (case_predicate_context ci.(ci_ind) mdecl idecl p')
+                            p'.(preturn))
+      brs').
+
+(** The type-level congruence for [tCase]: the two case types are related at
+    whatever sort the left one lives in.  The sort is an argument rather than
+    an existential precisely so that this hypothesis says nothing about
+    validity: the sort is the one validity has already produced. *)
+Context (case_right_cumul :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl ->
+    forall s,
+      (Σ ;;; Γ |- mkApps (it_mkLambda_or_LetIn
+                            (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                            p.(preturn))
+                         (indices ++ [c]) : tSort s) ->
+      cumulSpec0 typing Σ Γ Cumul
+        (mkApps (it_mkLambda_or_LetIn
+                   (case_predicate_context ci.(ci_ind) mdecl idecl p')
+                   p'.(preturn))
+                (indices ++ [c']))
+        (mkApps (it_mkLambda_or_LetIn
+                   (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                   p.(preturn))
+                (indices ++ [c]))
+        (tSort s)).
+
+(** ** (G8), verbatim. *)
+Lemma cumul_Case_right :
+  forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+    let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+    let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p ps mdecl idecl indices predctx ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p ps mdecl idecl ptm brs ->
+    cumul_predicate (fun Δ x y z => cumulSpec0 typing Σ Δ Conv x y z)
+      (compare_universe Σ Conv) Γ p p' pty ps ->
+    cumulSpec0 typing Σ Γ Conv c c'
+      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    cumul_branches (fun Δ x y z => cumulSpec0 typing Σ Δ Conv x y z)
+      Γ p brs brs' typs ->
+    Σ ;;; Γ |- tCase ci p' c' brs' : mkApps ptm (indices ++ [c]).
+Proof using wfΣ hvalidity case_right_scrut_left case_right_preturn
+            case_right_scrut case_right_side case_right_branches
+            case_right_cumul.
+  intros Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl predctx ptm.
+  intros isdecl hret hside hbrs hpred hc hbrs'.
+  pose (prem := (isdecl, (hret, (hside, (hbrs, (hpred, (hc, hbrs'))))))
+        : case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices
+            mdecl idecl).
+  (* the LEFT-hand case expression, typed by [type_Case] from the rule's own
+     premises together with the typing of its scrutinee *)
+  pose proof (type_Case Σ Γ ci p c brs indices ps mdecl idecl isdecl hret
+                (case_right_scrut_left _ _ _ _ _ _ _ _ _ _ _ _ _ _ prem)
+                hside hbrs) as hleft.
+  (* validity turns it into the sort the [type_Cumul] step needs *)
+  destruct (validity_mod hvalidity hleft) as (_ & s & hsort & _). cbn in hsort.
+  eapply (type_Cumul Σ Γ _ _ _ s);
+    [ | exact hsort
+      | exact (case_right_cumul _ _ _ _ _ _ _ _ _ _ _ _ _ _ prem s hsort) ].
+  exact (type_Case Σ Γ ci p' c' brs' indices ps mdecl idecl
+           isdecl
+           (case_right_preturn _ _ _ _ _ _ _ _ _ _ _ _ _ _ prem)
+           (case_right_scrut _ _ _ _ _ _ _ _ _ _ _ _ _ _ prem)
+           (case_right_side _ _ _ _ _ _ _ _ _ _ _ _ _ _ prem)
+           (case_right_branches _ _ _ _ _ _ _ _ _ _ _ _ _ _ prem)).
+Qed.
+
+End CaseCongruence.
