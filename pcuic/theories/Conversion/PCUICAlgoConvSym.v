@@ -107,13 +107,30 @@ Context (hEtaRecordSym : forall Γ (i : inductive) univ args (nargs k : nat)
                  : subst0 (u :: List.rev args) pd.(proj_type)@[univ]).
 
 (** Four inference rules whose swap is parked whole, each stated as exactly the
-    motive at that head former.  [cn_Const] needs a universe instance
-    congruence for the ALGORITHMIC relation, which exists only for the
-    specification (Typing/PCUICUnivInstanceCongr.v).  [cn_Fix] and [cn_CoFix]
-    need the swapped fixpoint's own declaration and the comparison of the two
-    [dtype]s read off [cumul_mfixpoint].  [cn_Case] needs its scrutinee's
-    inferred spine identified with the right-hand predicate's parameters and
-    indices, which is the point flagged in TO_REVIEW.md section 36. *)
+    motive at that head former.  What each is waiting for, precisely:
+
+    - [cn_Const] infers [decl.(cst_type)@[u]] and its swap infers
+      [decl.(cst_type)@[u']], so the residual is a UNIVERSE INSTANCE congruence
+      for the ALGORITHMIC relation.  Typing/PCUICUnivInstanceCongr.v has it for
+      the specification only, and lifting it means building a [cc_red], hence
+      normalising [cst_type@[u]].
+
+    - [cn_Fix] and [cn_CoFix] have their mirror premises already, and
+      [All2_nth_error] gives the swapped declaration and the residual
+      [dtype] comparison straight off [cumul_mfixpoint].  What is missing is
+      the BODY comparison: [cumul_mfixpoint] states it in [Γ ,,, fix_context mfix]
+      at type [lift0 #|fix_context mfix| d.(dtype)], and the swap needs it in
+      [Γ ,,, fix_context mfix'] at [lift0 #|fix_context mfix'| d'.(dtype)].
+      That is WEAKENING for the algorithmic relation, plus context conversion
+      between the two fixpoint contexts.  Weakening is a second structural
+      lemma the branch does not have, in the same family as the substitution
+      congruence below.
+
+    - [cn_Case] needs its scrutinee's inferred spine identified with the
+      RIGHT-hand predicate's parameters and indices.  The mirror premises added
+      to that rule supply everything else; this last constraint is between the
+      inversion's output and [cumul_predicate]'s components, and is the point
+      flagged in TO_REVIEW.md section 36. *)
 Context (hConstSym : forall Γ pb c u u' A,
             Σ ;;; Γ ⊢ tConst c u ~N[pb] tConst c u' ▹ A ->
             ∑ B s, (Σ ;;; Γ ⊢ tConst c u' ~N[Conv] tConst c u ▹ B)
