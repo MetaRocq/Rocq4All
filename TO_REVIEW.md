@@ -1272,7 +1272,7 @@ obstacles left in `whred1_cumulSpec`, and that obstacle is now a different
 shape: the argument's type is fixed by the redex rather than re-indexed by the
 induction. Whether it closes is the next thing to try.
 
-### OPEN: the matching `whne` case needs a decision, not just an edit
+### RESOLVED (see section 29): the matching `whne` case
 
 Nicolas also asked for `whne` to be fixed. It does need a new case, and the
 reason is exactly the change above: with the relevance on the argument, a
@@ -1304,11 +1304,62 @@ still steps by `wh_fix_arg`. Requiring `whnf Σ Γ a` makes `whne` and `whnf`
 mutually inductive, which is a restructuring of both and of every proof that
 inverts them.
 
-My recommendation is (1) plus the mutual restructuring, on the grounds that
-`relevance_exclusive` is a smaller and more clearly true statement than
-anything else currently open, and that (2) trades away a theorem that is
-already proved. But it is a real fork and the cost falls in a different place
-each way.
+My recommendation was (1) plus the mutual restructuring, and that is what was
+chosen; section 29 records what it cost.
+
+---
+
+### 29. `HEAD`, the matching `whne` case, option (1)
+
+Option (1) of the OPEN entry above, as instructed. `whne` gains a fourth
+stuck-fixpoint case, and `whne` and `whnf` become **mutually inductive**.
+
+```
+| whne_tFix_irrel mfix idx args narg fn a Targ :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    nth_error args narg = Some a ->
+    whnf Γ a ->
+    typing Σ Γ a Targ -> is_irrelevant typing Σ Γ Targ ->
+    whne Γ (mkApps (tFix mfix idx) args)
+```
+
+The `whnf Γ a` premise is what makes it mutual, and it is not decoration: a
+*reducible* argument of irrelevant type still steps, by `wh_fix_arg`. Both
+premises are needed to rule out both fixpoint rules.
+
+**The assumption this buys, and where it is confined.**
+`relevance_exclusive Σ` says a term cannot have both a relevant and an
+irrelevant type. It is stated in `Conversion/PCUICNormal.v` and taken as a
+hypothesis by exactly the results that must rule out a fixpoint being at once
+fireable and stuck: `whne_whred1`, `whnf_whred1`, `whnf_unique`, and their two
+clients `red_typed_whnf_unique` and `conv_check_neutral_type_inv`. Nothing else
+sees it. It is uniqueness of the relevance of a term, which
+`Conversion/PCUICSortRelevance.v` isolates.
+
+**What had to be restructured.**
+
+- `whne_whred1` and `whnf_whred1` are now one mutual induction,
+  `whne_whnf_whred1`, over `whne_whnf_mutrect`. The new case needs exactly the
+  other half's conclusion for its argument, which is why they cannot be
+  separated.
+- `whne_ctx` and `whnf_ctx` likewise become one mutual lemma, and they now need
+  the **decorated** `cumul_ctx` and `wf_local Σ Δ`, not only `ctx_bodies_eq`,
+  because the new case carries a typing derivation. O12's `whne_cc` and
+  `whnf_cc` pass the bundle they already had, so O12 itself is unchanged.
+- `whred1_tFix_stuck`, the helper behind all the stuck cases, had its third
+  hypothesis generalised from `isConstruct_app a = false` to "`wh_fix` cannot
+  fire at this argument". A neutral argument discharges that because it is not
+  constructor headed; an argument of irrelevant type discharges it by
+  `relevance_exclusive`. One helper now serves both.
+- `whne_tFix_inv` gains a fourth disjunct, and the fixpoint branch of
+  `whnf_app_progress` a fourth case.
+
+**Everything else survives**: determinism, uniqueness of weak head normal
+forms, progress, termination and O12 are all still proved, admit-free, on the
+two guard axioms. Note that `whnf_or_step` cannot itself produce the new case,
+since irrelevance is not decidable from the syntax; such a term is still
+reported as blocked there, which is correct, since progress is a statement
+about what the strategy does rather than about which terms are normal.
 
 ---
 

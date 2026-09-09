@@ -113,10 +113,10 @@ Proof using wfΣ.
 Qed.
 
 Lemma whnf_cc {Δ Γ t} : ctx_change Δ Γ -> whnf Σ Γ t -> whnf Σ Δ t.
-Proof using Type. intros [_ _ hb] h. exact (whnf_ctx hb h). Qed.
+Proof using wfΣ. intros [hc hw hb] h. exact (whnf_ctx hc hw hb h). Qed.
 
 Lemma whne_cc {Δ Γ t} : ctx_change Δ Γ -> whne Σ Γ t -> whne Σ Δ t.
-Proof using Type. intros [_ _ hb] h. exact (whne_ctx hb h). Qed.
+Proof using wfΣ. intros [hc hw hb] h. exact (whne_ctx hc hw hb h). Qed.
 
 Lemma red_typed_cc {Δ Γ A t u} :
   ctx_change Δ Γ ->
