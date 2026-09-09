@@ -3977,6 +3977,47 @@ one.
 
 ---
 
+### 80. `HEAD`, record eta closes, and (O8) is at twenty three of twenty nine
+
+`complete_eta_record` closes goal 29, down to one named statement,
+`EtaRecordConverseStatement`. That statement is not new debt discovered here:
+it is the CONVERSE of (O10), and (O10)'s own comment in `PCUICAlgoConv.v`
+already says "Stated in the direction the easy direction needs; the converse is
+what the hard direction will need." This is the hard direction, so the converse
+is exactly what it needs, and it is now stated rather than left implicit.
+
+**Why the residue carries the normalisation.** `cd_eta_record` demands both
+subjects be weak head normal forms and `cumul_η_record` carries no such
+premise, so the case has to normalise, and here the peeling of section 5b does
+NOT help. The two terms being compared in the specification's premise are
+REBUILT RECORDS, `mkApps (tConstruct ind 0 univ) (args ++ projections)`, which
+are constructor spines: already weak head normal, and they never step. So no
+strategy step relates the record built over a subject to the one built over its
+normal form. That passage is a congruence, not a reduction, and it is inside
+the residue rather than outside it. This is the first case where peeling was
+tried and did not apply, which is worth recording alongside the four cases
+where it did (sections 70 and 72).
+
+The residue also RETURNS `#|args| = ind_npars mdecl` rather than assuming it,
+because that equation is not available at this rule: `cumul_η_record` does not
+carry it while `cd_eta_record` needs it, and it is a fact about the inductive's
+arity rather than about conversion.
+
+**Where (O8) stands.** Twenty three of twenty nine closed: goals 1, 3, 4, 6, 7,
+8, 10, 11, 12, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29. One in
+part: goal 5, `cumul_Ind`, at a sort. Five open: goal 2 (`cumul_Sym`, the
+architectural obstacle of sections 77 and 78), goals 9, 13 and 14
+(`cumul_App`, `cumul_Case`, `cumul_Proj`, each needing the neutral completeness
+of section 71), and goal 21 (`cumul_iota_irrel`, the one reduction rule that is
+not a strategy step).
+
+Of the five, four are of the same character: they need a comparison read back
+at a layer the induction hypothesis does not supply it at. Only goal 2 is
+blocked by the ordering problem that section 78 shows the reference solves with
+a logical relation.
+
+---
+
 ## Current state of affairs, 2026-09-09
 
 This supersedes the 2026-09-08 summary below, which is kept for the record.
@@ -4030,13 +4071,13 @@ at the weak head normal form layer, `conv_whnf_trans`. `PCUICConvAssembly.v`
 assembles O1, O2, O3, O4 and O10 under six named hypotheses and its axiom
 surface is machine-checked.
 
-**(O8), completeness, is at 21 of 29 cases**, in
+**(O8), completeness, is at 23 of 29 cases**, in
 `Conversion/PCUICAlgoConvComplete.v`. Closed: transitivity, reflexivity, the
 cumulativity rule, the two type formers, `cumul_Construct`, `cumul_Const`,
-`cumul_Lambda`, `cumul_LetIn`, `cumul_Fix`, `cumul_PI`, `cumul_η_fun` and all
-nine reduction rules that are strategy steps. In part: `cumul_Ind` at a sort.
-Open: `cumul_Sym`, `cumul_App`, `cumul_Case`, `cumul_Proj`, `cumul_CoFix`,
-`cumul_iota_irrel` and `cumul_η_record`.
+`cumul_Lambda`, `cumul_LetIn`, `cumul_Fix`, `cumul_CoFix`, `cumul_PI`, both eta
+rules and all nine reduction rules that are strategy steps. In part:
+`cumul_Ind` at a sort. Open: `cumul_Sym`, `cumul_App`, `cumul_Case`,
+`cumul_Proj` and `cumul_iota_irrel`.
 
 ### What was found, as opposed to built
 
