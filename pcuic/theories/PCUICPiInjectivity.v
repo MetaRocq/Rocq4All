@@ -67,7 +67,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
      PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWfUniverses
-     PCUICValidityCase PCUICIndSpine PCUICSortRelevance PCUICTypeShape.
+     PCUICSubslet PCUICValidity PCUICValidityCase PCUICIndSpine
+     PCUICSortRelevance PCUICTypeShape.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -255,6 +256,21 @@ Proof using wfΣ.
     - destruct ih as [Δ0 [ps0 [sp ch]]]. exists Δ0, ps0. split; [exact sp|].
       eapply chain_snoc; [exact ch|]. exists (tSort s). exact hc. }
   destruct inv as [Δ0 [ps0 [sp _]]]. now eexists.
+Qed.
+
+(** And so [PCUICIndSpine.ind_params_subslet], which is [hIndParams] of
+    PCUICValidityProj.v, is available again: this has exactly the type that
+    theorem has, with the false hypothesis replaced. *)
+Theorem ind_params_subslet_from_arity
+  (gv : validity_global Σ) (h : arity_chain_app Σ) :
+  forall Γ (ind : inductive) mdecl idecl u c args,
+    declared_inductive Σ ind mdecl idecl ->
+    Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
+    #|args| = ind_npars mdecl ->
+    consistent_instance_ext Σ (ind_universes mdecl) u
+    × subslet Σ Γ (List.rev args) (smash_context [] mdecl.(ind_params)@[u]).
+Proof using wfΣ.
+  exact (ind_params_subslet gv (ind_app_arity_spine_from_arity h)).
 Qed.
 
 End Repair.
