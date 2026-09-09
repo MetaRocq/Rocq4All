@@ -1680,6 +1680,64 @@ analysis O4 performs.
 
 ---
 
+### 35. `HEAD`, O4 is proved, in `Conversion/PCUICAlgoConvType.v`
+
+**O4 holds**, as `algo_type_conversion`, at the type of
+`AlgoTypeConversionStatement`, admit free, under seven named hypotheses and
+nothing else. The file is 300 lines.
+
+**Why it is much smaller than logrel-mltt's.** The reference proves the same
+thing in `Definition/Conversion/Conversion.agda` from a DECLARATIVE type
+equality `Γ ⊢ A ≡ B`, so every case has to recover the shape of `B` from that
+equality. That is what `Definition/Typed/Consequences/Equality.agda` is for
+(`ℕ≡A`, `U≡A-whnf`, `ne≡A`, `Π≡A`), and the `η-eq` case additionally needs
+`injectivity` to split `Π F ▹ G ≡ Π F′ ▹ G′`.
+
+O4 here is stated over the ALGORITHMIC comparison `A ≤A[Cumul] B : tSort S`,
+which is already syntax directed: casing on it hands over the shape of both
+sides and the comparisons of their components in one step. So none of
+`Consequences/Equality.agda` is needed, and **Pi injectivity is not needed
+either**: what `injectivity` extracts there, `cd_Prod` simply carries here.
+That is the payoff of not stating O4 over the declarative relation, and it is
+worth keeping in mind for O5 and O8.
+
+**Shape of the proof.** One lemma, `conv_whnf_type_shape`, does the eleven-way
+case analysis once and returns the five ways two types can be related: equal,
+both neutral, two sorts under a bound, two products with their components
+compared, or two applied inductives. Six rules of `conv_whnf` cannot explain a
+comparison whose type index is a sort; four fall to a syntactic clash, one to
+`no_sort_at_sProp` and one to `hConstr`. The main result is then the four
+judgement mutual induction, with the trivial motive on the two neutral layers,
+since those INFER their type and there is nothing for type conversion to move.
+
+**The seven hypotheses.**
+
+1. `relevance_exclusive Σ`, already isolated in `Conversion/PCUICNormal.v`.
+2. `no_sort_at_sProp`, already isolated in `Conversion/PCUICSortRelevance.v`: a
+   sort is never itself of an irrelevant sort. Without it `cd_PI` could be why
+   two TYPES are related, and then the relation between them carries nothing.
+3. `hConstr`: a constructor spine is not a type. Same role, for `cd_Construct`
+   read as a comparison of two types. OPEN, and it is typing inversion.
+4. `hRelUniq`: the relevance of the sort a term inhabits does not depend on
+   which typing derivation is used. This moves `cd_PI`'s `is_irrelevant` from
+   the old type index to the new one. OPEN.
+5. and 6. O3 at its two checking layers, which is where the `cumulSpec0`
+   derivations `type_Cumul` consumes come from.
+7. `hProjTypes`, the `cd_eta_record` case: moving that rule to a convertible
+   inductive type means moving each projection comparison from
+   `subst0 (t :: rev args) pd.(proj_type)@[univ]` to the same with `args'` and
+   `univ'`, and `cd_Ind` relates `args` to `args'` but says nothing about the
+   two substituted projection types. This is congruence of substitution for the
+   algorithmic relation, which this branch does not have. OPEN.
+
+`cumul_Sym`'s conclusion is at an arbitrary `pb`, so no separate `Conv` implies
+`Cumul` for the specification was needed at `cd_eta_fun`; O3 followed by
+`cumul_Sym` gives the context conversion O12 wants directly.
+
+**Build.** Green, PCUIC and SafeChecker. The new file is admit free.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
