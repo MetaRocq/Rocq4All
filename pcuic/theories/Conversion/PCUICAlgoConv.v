@@ -954,13 +954,29 @@ Section OpenStatements.
     forall (Σ : global_env_ext) Γ t u A,
       wf Σ ->
       Σ ;;; Γ ⊢ t ~N[Conv] u ▹ A ->
-      ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s).
-  (* The residual equality on the inferred types is the DECLARATIVE [≤S] and
-     not the algorithmic [≤A].  Stated algorithmically it implied weak
-     normalisation of the type of every variable, since [cc_red] can only
-     produce a reflexive comparison by exhibiting a weak head normal form; see
-     PCUICAlgoConvProps.v, [conv_ne_sym_needs_whnf].  logrel-mltt's [sym~↑]
-     likewise returns the declarative [Γ ⊢ A ≡ B]. *)
+      ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
+  (* The residual comparison of the two inferred types is the ALGORITHMIC [≤A]
+     and not the declarative [≤S], which is where this statement differs from
+     logrel-mltt's [sym~↑], and deliberately.
+
+     Its [sym~↑] returns the declarative [Γ ⊢ A ≡ B], and pays for that in the
+     [app-cong] case: the head's symmetric comparison then infers a type only
+     DECLARATIVELY equal to [Π F ▹ G], so recovering a product out of it needs
+     [Π≡A] of Definition/Typed/Consequences/Equality.agda and then
+     [injectivity].  Symmetry.agda imports both.
+
+     With the algorithmic residual, [cn_App] instead cases on
+     [tProd na A B ≤A[Conv] C : tSort s] with [conv_check_tProd_inv], which
+     hands over the shape of [C] AND the comparisons of its domain and
+     codomain in one step.  This is exactly the move that made (O4) free of Pi
+     injectivity, and it works here for the same reason.
+
+     What it costs is weak head normalisation of the type of a variable, since
+     [cc_red] can only produce a reflexive comparison by exhibiting a weak head
+     normal form.  That was the reason recorded for preferring [≤S] here, and
+     it no longer bites: Conversion/PCUICWhnfProgress.v, [red_typed_to_whnf],
+     produces the [red_typed] sequence from termination, progress and (O1) at
+     [whred1], and (O8) has to build [cc_red] derivations anyway. *)
 
   (** (O6) [Conv] is contained in [Cumul].  Upstream this is
       [eq_term_leq_term], a one-line [eq_term_upto_univ_impl].  Typed it is a

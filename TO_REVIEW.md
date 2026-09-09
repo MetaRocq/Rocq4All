@@ -1738,6 +1738,63 @@ since those INFER their type and there is nothing for type conversion to move.
 
 ---
 
+### 36. `HEAD`, O5's residual becomes algorithmic, and `red_typed_to_whnf`
+
+**DECISION: `ConvNeSymStatement` returns the ALGORITHMIC comparison of the two
+inferred types, not the declarative one.** It read
+
+    ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s)
+
+and now reads `≤A` in place of `≤S`.
+
+**Why.** logrel-mltt's `sym~↑` returns the declarative `Γ ⊢ A ≡ B`, and pays
+for it in `app-cong`: the head's symmetric comparison then infers a type only
+declaratively equal to `Π F ▹ G`, so recovering a product needs `Π≡A` of
+`Consequences/Equality.agda` and then `injectivity`. `Symmetry.agda` imports
+both. With the algorithmic residual, `cn_App` cases on
+`tProd na A B ≤A[Conv] C : tSort s` with `conv_check_tProd_inv`, which is
+already proved and hands over the shape of `C` and the comparisons of its
+domain and codomain in one step. **This is the same move that made O4 free of
+Pi injectivity, and it works here for the same reason.**
+
+**What it costs, and why that is now affordable.** The `cn_Rel` and `cn_Const`
+cases have to produce a reflexive `A ≤A[Conv] A : tSort s`, and `cc_red` can
+only do that by exhibiting the weak head normal form of `A`. That cost is the
+reason the statement previously said `≤S`; the note recorded it as pointing at
+a lemma `conv_ne_sym_needs_whnf` in `PCUICAlgoConvProps.v`, which does not
+exist and never did, so it was an observation rather than a machine-checked
+obstruction. It is now paid for outright.
+
+**New: `red_typed_to_whnf`** in `Conversion/PCUICWhnfProgress.v`.
+`whred_whnf_or_blocked` there produces a bare `whred` sequence, which is all
+progress and termination give on their own; what the algorithmic conversion
+consumes is a `red_typed` sequence, since `cc_red` and `cnw_red` want a typing
+derivation at every term. The only thing needed to upgrade one to the other is
+subject reduction for a SINGLE strategy step, isolated as
+`whred1_subject_reduction`, which is O1 restricted to `whred1` and at a fixed
+type index. Proved by recursion on the accessibility witness, admit free. O8
+has to build `cc_red` derivations anyway, so this is not work spent only on O5.
+
+**Where O5 stands.** The four cases have been walked. `cc_red`, `cd_Refl`, the
+three neutral rules, `cd_PI`, `cd_eta_fun`, `cd_Sort`, `cd_Prod`, `cd_Ind`,
+`cd_Construct`, `cn_Rel`, `cn_Const`, `cn_Fix`, `cn_CoFix` and `cnw_red` are
+mechanical given O3, O4, O6, O12 and `red_typed_to_whnf`. The three neutral
+rules are trivial precisely because section 34 made their inferred type
+existential; logrel-mltt needs `U≡A-whnf` and `ℕ≡A` at the corresponding `ne`
+and `ℕ-ins` cases.
+
+**One structural lemma is missing, and it is the same one three times over.**
+`cn_App` must relate `B {0 := a}` to `B' {0 := a'}` from
+`Γ ,, vass na A ⊢ B ≤A[Conv] B' : tSort s` and `a ≤A[Conv] a' : A`; `cn_Proj`
+and `cn_Case` need the same on their substituted types; and `cd_eta_record`
+needs the projection comparison moved from `subst0 (t :: rev args) ...` to
+`subst0 (u :: rev args) ...`. This is **congruence of substitution for the
+algorithmic relation**, which the branch does not have. It is also exactly
+O4's parked `hProjTypes`. Worth proving once, as its own lemma, rather than
+assumed four times.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
