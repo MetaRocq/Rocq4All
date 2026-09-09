@@ -3574,18 +3574,33 @@ result rather than dressing them up, which is the right call, but the
 conclusion follows: **`cn_Case`, `cn_Fix` and `cn_CoFix` are not proved
 transitive, they are assumed transitive.**
 
-**And they are fixable, not fundamental.** The note at `conv_mutrect` in
-`PCUICAlgoConv.v` says that Rocq's `Scheme Induction` DOES thread induction
-hypotheses through the nested premises, via `All3_all`, `All2_all`, `Alli_all`,
-`prod_all` and `sigT_all`, so `cumul_predicate`, `cumul_branches` and
-`cumul_mfixpoint` all get theirs. The caveat it records is that they arrive in
-the unary parametricity shape rather than the `All3_dep` shape that
-`cumul_predicate_impl`, `cumul_branches_impl` and `cumul_mfixpoint_impl`
-consume, so a small adapter is needed first. **DECISION: writing that adapter
-and discharging `hCaseTrans` and `hMfixTrans` from the induction hypotheses is
-the next thing to do on transitivity**, before any of the six re-indexing
-hypotheses is attacked, because those two are the only ones that assume what is
-being proved.
+**They can be demoted, though not simply discharged, and the difference
+matters.** The induction hypotheses ARE available: printing the type of the one
+the `cn_Fix` case receives shows, for each pair of definitions `d`, `d'`, an
+`All2_all` carrying exactly
+
+```
+forall v, dtype d' ≤A[Conv] v : tSort s -> dtype d ≤A[Conv] v : tSort s
+```
+
+and the matching clause for the bodies, wrapped in `sigT_all` and `prod_all`,
+which is the parametricity shape the `conv_mutrect` note in `PCUICAlgoConv.v`
+warns about. So the transitivity content is there for the taking.
+
+What is NOT free is the alignment. The two hypotheses compose only after two
+re-indexings: the left comparison of the `dtype`s is at a sort `s` and the
+right one at some other sort `s'`, and the left comparison of the `dbody`s is
+in `Γ ,,, fix_context mfix` at `lift0 #|fix_context mfix| (dtype d)` while the
+right one is in `Γ ,,, fix_context mfix'` at the primed type. So the induction
+hypothesis applies only once the second comparison has been moved to the first
+one's sort, context and type.
+
+**DECISION: `hMfixTrans` and `hCaseTrans` are to be REPLACED by those alignment
+statements, not assumed as transitivity.** That demotes them to the species of
+the other six, which are alignment statements stated over two derivations, and
+it is a genuine improvement rather than bookkeeping: after it, no hypothesis of
+this file assumes what the file is proving. This is the next thing to do on
+transitivity, before any of the six is attacked.
 
 ---
 
