@@ -3768,6 +3768,73 @@ lemmas are all at a single `vass` binder.
 
 ---
 
+### 77. `HEAD`, what the `hO8Ty` cycle actually is, and why reordering will not remove it
+
+Section 62 recorded that (O5) assumes `hO8Ty`, which is (O8) restricted to two
+types compared at a sort, while (O8)'s `cumul_Sym` case needs (O5), and left
+the question of whether the two can be stratified. Tracing the actual use
+answers it, and the answer is more interesting than a reordering.
+
+**Where `hO8Ty` enters (O5), exactly.** Through `app_ty_derivable` of
+`Conversion/PCUICSubstAudit.v`, which discharges the `cn_App` residue. It uses
+`hO8Ty` twice, and BOTH uses have the same shape: it takes an algorithmic
+codomain comparison (from `cd_Prod`, or reflexivity when the two products
+coincide) and an algorithmic argument comparison, maps both DOWN to the
+specification by (O3), substitutes there with `cumulSpec0_subst0_sort`, and
+maps the result back UP with `hO8Ty`. The general power of (O8) is not used:
+the specification derivation handed to `hO8Ty` is never arbitrary, it is always
+one substitution step applied to derivations that were already algorithmic.
+
+**So what (O5) actually needs is not (O8) at types.** It is
+
+```coq
+Σ ;;; Γ ,, vass na A ⊢ B ≤A[pb] B' : tSort s ->
+Σ ;;; Γ ⊢ a ≤A[Conv] a' : A ->
+Σ ;;; Γ ⊢ B {0 := a} ≤A[pb] B' {0 := a'} : tSort s
+```
+
+which is `conv_check_subst0_sort` of `Conversion/PCUICAlgoConvSubst.v`:
+congruence of the ALGORITHMIC relation under substitution at a sort. That is
+neither implied by nor implying (O8). **DECISION: `app_ty_derivable` should
+take that statement instead of `hO8Ty`.** It states the dependency accurately,
+it makes (O5)'s hypothesis list say what (O5) is really waiting for, and it
+removes (O8) from (O5)'s stated dependencies.
+
+**But it does not remove the difficulty, and this is the part worth being
+clear about.** `conv_check_subst0_sort` is itself proved in that file by the
+same detour, down by (O3), substitute declaratively, back up by `hO8Ty`; and
+the header of `Conversion/PCUICAlgoConvSubst.v` argues that no structural proof
+is available, because weak head normal forms are not stable under substitution,
+so every `conv_whnf` rule with a normal form premise is unreplayable and the
+two neutral judgements are not even stable as statements. So the only known
+route to the algorithmic substitution congruence runs through completeness.
+Renaming the hypothesis relocates the cycle; it does not break it.
+
+**The shape of the remaining difficulty.** Two things now resist, and they
+resist in the same way:
+
+- congruence of the algorithmic relation under substitution, which section 70
+  also met at `cumul_LetIn` as `ConvCheckSubstLetStatement`, and which
+  `Conversion/PCUICAlgoConvSubst.v` argues has no structural proof;
+- the eta recursion of section 74, whose measure needs a canonical normal form
+  this branch deliberately does not have.
+
+Both are places where a purely syntactic argument runs out. In the reference
+development the corresponding facts are consequences of the logical relation
+and its fundamental theorem, not of an induction on derivations, so they come
+out together with completeness rather than before it. **That suggests the
+remaining gap is architectural rather than a matter of proving more lemmas in
+this order**, and it is recorded here as the question to put to the reference
+rather than as a settled conclusion: whether logrel-mltt derives substitution
+congruence and the eta recursion from its logical relation, and if so what the
+corresponding construction would be here.
+
+Nothing about the twenty one closed cases of (O8) depends on this. It bears on
+`cumul_Sym`, on `cumul_LetIn`'s residue and on the eta recursion, and on
+nothing else.
+
+---
+
 ## Current state of affairs, 2026-09-09
 
 This supersedes the 2026-09-08 summary below, which is kept for the record.
