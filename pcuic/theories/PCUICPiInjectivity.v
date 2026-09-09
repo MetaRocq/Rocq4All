@@ -39,17 +39,22 @@
       an empty telescope, and injectivity of [tProd] on DOMAINS at a
       one-binder telescope.
 
-    - Sections 5 and 6 are the induction analysis.  [cumulSpec0_tProd_left_inv]
-      inverts a one-step conversion whose LEFT-hand side is a [tProd]: exactly
-      eight of the twenty-nine rules survive, and three of the eight
-      ([cumul_PI], [cumul_η_fun], [cumul_η_record]) are refuted by three
-      no-confusion facts about what a product may inhabit, two of which
-      section 6 reduces further, to "no chain from a sort to a product" and
-      "no chain from a sort to an inductive spine", by the [prod_typing_chain]
-      analogue of [PCUICSortRelevance.sort_typing_chain].  What is left after
-      that is [cumul_Trans], [cumul_Cumul], [cumul_Refl], [cumul_Prod] (all
-      harmless) and [cumul_Sym] (not).  Section 7 says why [cumul_Sym] is the
-      whole remaining difficulty.
+    - Sections 5 to 8 are the induction analysis.  [cumulSpec0_tProd_left_inv]
+      (section 6) inverts a one-step conversion whose LEFT-hand side is a
+      [tProd]: exactly eight of the twenty-nine rules survive, and three of
+      the eight ([cumul_PI], [cumul_η_fun], [cumul_η_record]) are refuted by
+      three no-confusion facts about what a product may inhabit (section 5),
+      each of which section 7 reduces to a statement about a conversion chain
+      out of a SORT, by the [prod_typing_chain] analogue of
+      [PCUICSortRelevance.sort_typing_chain]; the third of the three is a
+      strengthening of [sort_not_irrelevant], not an independent statement.
+      What is left is [cumul_Refl] and [cumul_Prod] (which settle the
+      question), [cumul_Cumul] and [cumul_Trans] (which only reshuffle, the
+      first for free thanks to [Chain] and the second under a size-indexed
+      induction) and [cumul_Sym].  Section 8 shows [cumul_Sym] is not
+      bookkeeping: the invariant "is syntactically a [tProd]" is FALSE on
+      both sides of a single step, and the two orientations imply each other
+      through [cumul_Sym], so no choice of direction avoids it.
 
     Nothing is admitted and this file declares no axiom.  Everything not
     proved is an explicit [Definition] of a statement, used as a hypothesis
@@ -98,31 +103,10 @@ End SpineHead.
 Section Refutation.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
-(** The general shape of the counterexample: any beta redex whose contractum
-    is a product refutes the hypothesis.  [cumul_beta] gives a one-step chain
-    from the redex to the product, at the type index [B {0 := e}], and the
-    hypothesis then demands an [arity_spine] starting at the redex. *)
-Lemma arity_spine_chain_app_beta_false {Γ na X e t B na' A' B' s a} :
-  lift_typing typing Σ Γ (j_vass na X) ->
-  Σ ;;; Γ ,, vass na X |- t : B ->
-  Σ ;;; Γ |- e : X ->
-  t {0 := e} = tProd na' A' B' ->
-  Σ ;;; Γ |- tProd na' A' B' : tSort s ->
-  Σ ;;; Γ |- a : A' ->
-  @arity_spine_chain_app cf Σ -> False.
-Proof using Type.
-  intros hj ht he hteq hprod ha H.
-  assert (ch : Chain Σ Γ (tApp (tLambda na X t) e) (tProd na' A' B')).
-  { eapply chain_cons; [|apply chain_nil]. exists (B {0 := e}).
-    rewrite <- hteq. exact (cumul_beta typing Σ Γ Cumul na X t e B hj ht he). }
-  destruct (H Γ _ na' A' B' s a ch hprod ha) as [T1 [sp _]].
-  exact (no_arity_spine_tApp sp).
-Qed.
-
 Definition anonR := {| binder_name := nAnon; binder_relevance := Relevant |}.
 
-(** A closed product between two copies of the same sort, which is all the
-    counterexample needs to instantiate the redex with. *)
+(** A closed product between two copies of the same sort.  It is all the
+    counterexample needs to fill a lambda's body with. *)
 Lemma type_prod_sorts {Γ s} :
   wf_local Σ Γ -> wf_sort Σ s ->
   Σ ;;; Γ |- tProd anonR (tSort s) (tSort s)
@@ -142,38 +126,56 @@ Proof using Type.
            (type_Sort Σ _ s wfΓ' wfs)).
 Qed.
 
-(** The counterexample, in any context and over any sort.  The redex is
-    [(fun _ : Type(s+2) => Prod _ : Type(s+1), Type(s+1)) Type(s+1)], whose
-    body is closed, so its contractum is the product itself; the argument
-    applied to that product is [Type(s)]. *)
+(** The device of the whole file: a well typed beta redex whose contractum is
+    a product.  The lambda's body is the closed product above, so it does not
+    mention the bound variable and the substitution does nothing.  This is
+    section 4 of Conversion/PCUICSortRelevance.v with a product in place of the
+    sort, and it says that the LEFT-hand side of a one-step conversion into a
+    [tProd] need not be a [tProd], nor have any head former in particular. *)
+Lemma cumul_beta_to_tProd {Γ s} (pb : conv_pb) :
+  wf_local Σ Γ -> wf_sort Σ s ->
+  ∑ f b T, @cumulSpec0 cf typing Σ Γ pb (tApp f b)
+             (tProd anonR (tSort s) (tSort s)) T.
+Proof using Type.
+  intros wfΓ wfs.
+  assert (wfs' : wf_sort Σ (Sort.super s)) by now apply wf_sort_super.
+  assert (wfs'' : wf_sort Σ (Sort.super (Sort.super s))) by now apply wf_sort_super.
+  assert (hj : lift_typing typing Σ Γ (j_vass anonR (tSort (Sort.super s)))).
+  { exact (tt, existT _ (Sort.super (Sort.super s))
+             (type_Sort Σ Γ (Sort.super s) wfΓ wfs',
+              conj I (relevance_super_Relevant _))). }
+  assert (wfΓ' : wf_local Σ (Γ ,, vass anonR (tSort (Sort.super s)))).
+  { constructor; [exact wfΓ|].
+    exact (tt, existT _ (Sort.super (Sort.super s))
+             (type_Sort Σ Γ (Sort.super s) wfΓ wfs',
+              conj I (relevance_super_Relevant _))). }
+  eexists _, _, _.
+  exact (cumul_beta typing Σ Γ pb anonR (tSort (Sort.super s))
+           (tProd anonR (tSort s) (tSort s)) (tSort s)
+           (tSort (Sort.sort_of_product (Sort.super s) (Sort.super s)))
+           hj (type_prod_sorts wfΓ' wfs) (type_Sort Σ Γ s wfΓ wfs)).
+Qed.
+
+(** The counterexample, in any context and over any sort: the redex above
+    reaches a product in one chain step, and [arity_spine] cannot start there.
+    The argument applied to the product is one universe lower. *)
 Theorem arity_spine_chain_app_false {Γ} (s : sort) :
   wf_local Σ Γ -> wf_sort Σ s -> @arity_spine_chain_app cf Σ -> False.
 Proof using Type.
   intros wfΓ wfs H.
-  set (s0 := Sort.super s).
-  assert (wf0 : wf_sort Σ s0) by now apply wf_sort_super.
-  assert (wfu : wf_sort Σ (Sort.super s0)) by now apply wf_sort_super.
-  assert (wfΓ' : wf_local Σ (Γ ,, vass anonR (tSort (Sort.super s0)))).
-  { constructor; [exact wfΓ|].
-    exact (tt, existT _ (Sort.super (Sort.super s0))
-             (type_Sort Σ Γ (Sort.super s0) wfΓ wfu,
-              conj I (relevance_super_Relevant _))). }
-  refine (arity_spine_chain_app_beta_false
-            (na := anonR) (X := tSort (Sort.super s0)) (e := tSort s0)
-            (t := tProd anonR (tSort s0) (tSort s0))
-            (B := tSort (Sort.sort_of_product (Sort.super s0) (Sort.super s0)))
-            (na' := anonR) (A' := tSort s0) (B' := tSort s0)
-            (s := Sort.sort_of_product (Sort.super s0) (Sort.super s0))
-            (a := tSort s)
-            _ _ _ _ _ _ H).
-  - exact (tt, existT _ (Sort.super (Sort.super s0))
-             (type_Sort Σ Γ (Sort.super s0) wfΓ wfu,
-              conj I (relevance_super_Relevant _))).
-  - exact (type_prod_sorts wfΓ' wf0).
-  - exact (type_Sort Σ Γ s0 wfΓ wf0).
-  - reflexivity.
-  - exact (type_prod_sorts wfΓ wf0).
-  - exact (type_Sort Σ Γ s wfΓ wfs).
+  assert (wf0 : wf_sort Σ (Sort.super s)) by now apply wf_sort_super.
+  destruct (cumul_beta_to_tProd (Γ := Γ) (s := Sort.super s) Cumul wfΓ wf0)
+    as [f [b [T st]]].
+  assert (ch : Chain Σ Γ (tApp f b)
+                 (tProd anonR (tSort (Sort.super s)) (tSort (Sort.super s)))).
+  { eapply chain_cons; [|apply chain_nil]. exists T. exact st. }
+  destruct (H Γ (tApp f b) anonR (tSort (Sort.super s)) (tSort (Sort.super s))
+              (Sort.sort_of_product (Sort.super (Sort.super s))
+                                    (Sort.super (Sort.super s)))
+              (tSort s) ch (type_prod_sorts wfΓ wf0)
+              (type_Sort Σ Γ s wfΓ wfs))
+    as [T1 [sp _]].
+  exact (no_arity_spine_tApp sp).
 Qed.
 
 (** No hypothesis at all: [Sort.type0] is well formed in every environment and
@@ -314,3 +316,252 @@ Proof using Type.
 Qed.
 
 End ResidueContent.
+
+(* ========================================================================== *)
+(** * 5. What a product may inhabit: three no-confusion statements            *)
+(*                                                                            *)
+(*  These are the three premises that exclude [cumul_PI], [cumul_η_fun] and    *)
+(*  [cumul_η_record] from the inversion of section 6.  All three say the same  *)
+(*  thing in three shapes: the type of a product is a sort.  Section 7         *)
+(*  reduces each of them to a statement about conversion CHAINS out of a sort, *)
+(*  which is the vocabulary of sections 7 and 8 of                            *)
+(*  Conversion/PCUICSortRelevance.v.                                          *)
+(* ========================================================================== *)
+
+Definition tProd_not_irrelevant {cf} (Σ : global_env_ext) : Type :=
+  forall Γ na A B T,
+    Σ ;;; Γ |- tProd na A B : T -> is_irrelevant typing Σ Γ T -> False.
+
+Definition tProd_not_at_prod {cf} (Σ : global_env_ext) : Type :=
+  forall Γ na A B na' A' B',
+    Σ ;;; Γ |- tProd na A B : tProd na' A' B' -> False.
+
+Definition tProd_not_at_ind {cf} (Σ : global_env_ext) : Type :=
+  forall Γ na A B ind u args,
+    Σ ;;; Γ |- tProd na A B : mkApps (tInd ind u) args -> False.
+
+(* ========================================================================== *)
+(** * 6. One conversion step OUT OF a product                                 *)
+(*                                                                            *)
+(*  The analogue, for a [tProd] left-hand side, of [cumulSpec0_sorts_inv]      *)
+(*  (section 3 of Conversion/PCUICSortRelevance.v).  Of the twenty-nine rules  *)
+(*  of [cumulSpec0], twenty-one are excluded by the shape of their left-hand   *)
+(*  side alone, with no metatheory: every congruence but [cumul_Prod], every   *)
+(*  reduction rule, [cumul_Sort], [cumul_Const], [cumul_Ind], [cumul_Construct] *)
+(*  and the two fixpoint rules.  Three more, [cumul_PI], [cumul_η_fun] and     *)
+(*  [cumul_η_record], have an unconstrained left-hand side and are excluded by *)
+(*  the three hypotheses of section 5.  What survives is [cumul_Refl],         *)
+(*  [cumul_Prod] (both of which settle the question), [cumul_Trans],           *)
+(*  [cumul_Cumul] (both of which only reshuffle) and [cumul_Sym].              *)
+(* ========================================================================== *)
+
+Section ProdInversion.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Lemma mkApps_snoc_not_tProd t l x na A B : mkApps t (l ++ [x]) <> tProd na A B.
+Proof using Type.
+  revert t. induction l as [|y l IH]; intros t; cbn; [discriminate|]. apply IH.
+Qed.
+
+Lemma mkApps_eq_tProd f l na A B :
+  mkApps f l = tProd na A B -> (l = []) * (f = tProd na A B).
+Proof using Type.
+  destruct l as [|x l] using rev_ind.
+  - cbn. intros ->. split; reflexivity.
+  - intros h. exfalso. exact (mkApps_snoc_not_tProd f l x na A B h).
+Qed.
+
+Ltac not_a_prod :=
+  match goal with
+  | hm : mkApps _ _ = tProd _ _ _ |- _ =>
+      exfalso; apply mkApps_eq_tProd in hm as [_ hm]; discriminate
+  end.
+
+Lemma cumulSpec0_tProd_left_inv
+  (hPI : tProd_not_irrelevant Σ)
+  (hFun : tProd_not_at_prod Σ)
+  (hRec : tProd_not_at_ind Σ)
+  {Γ pb t u T} (H : @cumulSpec0 cf typing Σ Γ pb t u T) :
+  forall na A B, t = tProd na A B ->
+      (* Refl *) (u = tProd na A B)
+    + ((* Trans *) (∑ v, (@cumulSpec0 cf typing Σ Γ pb (tProd na A B) v T)
+                       * (@cumulSpec0 cf typing Σ Γ pb v u T))
+    + ((* Sym *)   (@cumulSpec0 cf typing Σ Γ Conv u (tProd na A B) T)
+    + ((* Cumul *) (∑ A0, @cumulSpec0 cf typing Σ Γ pb (tProd na A B) u A0)
+    +  (* Prod *)  (∑ na' A' B' s1 s2,
+                      (u = tProd na' A' B')
+                    * (T = tSort (Sort.sort_of_product s1 s2))
+                    * (@cumulSpec0 cf typing Σ Γ Conv A A' (tSort s1))
+                    * (@cumulSpec0 cf typing Σ (Γ ,, vass na A) pb B B'
+                         (tSort s2)))))).
+Proof using Type.
+  destruct H; intros na0 A0 B0 E; try discriminate; try not_a_prod.
+  - (* Trans *) subst. right; left. exists u. exact (H, H0).
+  - (* Sym *) subst. right; right; left. exact H.
+  - (* Refl *) left. exact E.
+  - (* Cumul *) subst. right; right; right; left. exists A. exact H.
+  - (* Prod *) noconf E. right; right; right; right.
+    exists na', a', b', s1, s2. repeat split; assumption.
+  - (* PI *) subst. exfalso. eapply hPI; eassumption.
+  - (* eta for functions *) subst. exfalso. eapply hFun; eassumption.
+  - (* eta for records *) subst. exfalso. eapply hRec; eassumption.
+Qed.
+
+End ProdInversion.
+
+(* ========================================================================== *)
+(** * 7. The three no-confusion facts, reduced to chains out of a sort        *)
+(*                                                                            *)
+(*  [prod_typing_chain] is [PCUICSortRelevance.sort_typing_chain] for a        *)
+(*  product subject: the same three-line induction over the typing derivation, *)
+(*  where [type_Prod] is the base case and [type_Cumul] is one [chain_snoc].   *)
+(*  With it, each of the three hypotheses of section 5 becomes a statement     *)
+(*  about a conversion chain whose SOURCE is a sort, which is exactly the      *)
+(*  no-confusion layer section 8 of Conversion/PCUICSortRelevance.v names, and *)
+(*  the third of them is a strengthening of [sort_not_irrelevant] itself, not  *)
+(*  an independent statement: [sort_not_irrelevant_of_chain] derives it.      *)
+(* ========================================================================== *)
+
+Definition chain_sort_not_prod {cf} (Σ : global_env_ext) : Type :=
+  forall Γ s na A B, Chain Σ Γ (tSort s) (tProd na A B) -> False.
+
+Definition chain_sort_not_ind {cf} (Σ : global_env_ext) : Type :=
+  forall Γ s ind u args, Chain Σ Γ (tSort s) (mkApps (tInd ind u) args) -> False.
+
+Definition chain_from_sort_not_irrelevant {cf} (Σ : global_env_ext) : Type :=
+  forall Γ s T, Chain Σ Γ (tSort s) T -> is_irrelevant typing Σ Γ T -> False.
+
+Section ProdTypingChain.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Lemma prod_typing_chain {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall na A B, t = tProd na A B -> ∑ s, Chain Σ Γ (tSort s) T.
+Proof using Type.
+  induction H; intros na0 A0 B0 Ea; try discriminate.
+  - (* type_Prod *) eexists. apply chain_nil.
+  - (* type_Cumul *)
+    destruct (IHtyping1 na0 A0 B0 Ea) as [s0 ch].
+    exists s0. eapply chain_snoc; [exact ch|]. exists (tSort s). exact c.
+Qed.
+
+Theorem tProd_not_at_prod_of :
+  chain_sort_not_prod Σ -> tProd_not_at_prod Σ.
+Proof using Type.
+  intros h Γ na A B na' A' B' hty.
+  destruct (prod_typing_chain hty na A B eq_refl) as [s ch].
+  exact (h Γ s na' A' B' ch).
+Qed.
+
+Theorem tProd_not_at_ind_of :
+  chain_sort_not_ind Σ -> tProd_not_at_ind Σ.
+Proof using Type.
+  intros h Γ na A B ind u args hty.
+  destruct (prod_typing_chain hty na A B eq_refl) as [s ch].
+  exact (h Γ s ind u args ch).
+Qed.
+
+Theorem tProd_not_irrelevant_of :
+  chain_from_sort_not_irrelevant Σ -> tProd_not_irrelevant Σ.
+Proof using Type.
+  intros h Γ na A B T hty hirr.
+  destruct (prod_typing_chain hty na A B eq_refl) as [s ch].
+  exact (h Γ s T ch hirr).
+Qed.
+
+(** And the third is a strengthening of an already isolated hypothesis, not a
+    new one: its empty-chain instance is [sort_not_irrelevant]. *)
+Lemma sort_not_irrelevant_of_chain :
+  chain_from_sort_not_irrelevant Σ ->
+  forall Γ s, is_irrelevant typing Σ Γ (tSort s) -> False.
+Proof using Type.
+  intros h Γ s hirr. exact (h Γ s (tSort s) (chain_nil Σ Γ (tSort s)) hirr).
+Qed.
+
+End ProdTypingChain.
+
+(* ========================================================================== *)
+(** * 8. Where the induction breaks                                           *)
+(*                                                                            *)
+(*  Section 6 leaves five rules.  [cumul_Refl] and [cumul_Prod] settle the     *)
+(*  question outright; [cumul_Cumul] only changes the type index, and the      *)
+(*  [Chain] of Conversion/PCUICSortRelevance.v was introduced precisely so     *)
+(*  that this is free; [cumul_Trans] splits into two sub-derivations at the    *)
+(*  same index, both smaller, so a size-indexed induction                      *)
+(*  (PCUICCumulSize.v) handles it as long as the invariant is preserved.       *)
+(*                                                                            *)
+(*  That leaves [cumul_Sym], and the two theorems below say it is not a        *)
+(*  bookkeeping problem: the invariant "is syntactically a [tProd]" is FALSE   *)
+(*  on both sides of a single conversion step.                                 *)
+(*                                                                            *)
+(*  - [step_into_tProd_absurd]: the left-hand side of a step INTO a product    *)
+(*    need not be a product.  The witness is the beta redex of section 2, at   *)
+(*    [Conv].                                                                  *)
+(*  - [step_out_of_tProd_absurd]: nor need the right-hand side of a step OUT   *)
+(*    OF a product be one.  The witness is the same redex, reached backwards   *)
+(*    through [cumul_Sym].                                                     *)
+(*                                                                            *)
+(*  So no orientation of the statement escapes: [cumulSpec0] is symmetric at   *)
+(*  [Conv] by [cumul_Sym], and every reduction rule read backwards through it  *)
+(*  puts a redex where a product was.  The invariant that could work is not    *)
+(*  "is a [tProd]" but "weak-head reduces to a [tProd]", which is stable under *)
+(*  the reduction rules in both directions.  Carrying THAT through             *)
+(*  [cumul_App], [cumul_Case] and [cumul_Proj] needs the same statement for    *)
+(*  every other head former at the same time, since the head of an eliminator  *)
+(*  is decided by its scrutinee: that simultaneous statement is the branch's   *)
+(*  (O8), and it is what upstream obtains from confluence of the untyped       *)
+(*  reduction and logrel-mltt from its logical relation.  This is the same     *)
+(*  conclusion section 8 of Conversion/PCUICSortRelevance.v reaches for sorts. *)
+(* ========================================================================== *)
+
+Definition step_into_tProd {cf} (Σ : global_env_ext) : Type :=
+  forall Γ t na A B T,
+    @cumulSpec0 cf typing Σ Γ Conv t (tProd na A B) T ->
+    ∑ na' A' B', t = tProd na' A' B'.
+
+Definition step_out_of_tProd {cf} (Σ : global_env_ext) : Type :=
+  forall Γ na A B u T,
+    @cumulSpec0 cf typing Σ Γ Conv (tProd na A B) u T ->
+    ∑ na' A' B', u = tProd na' A' B'.
+
+Section Breakage.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Theorem step_into_tProd_absurd : step_into_tProd Σ -> False.
+Proof using Type.
+  intros H.
+  destruct (cumul_beta_to_tProd (Γ := []) (s := Sort.type0) Conv
+              localenv_nil (wf_sort_type0 Σ)) as [f [b [T st]]].
+  destruct (H [] (tApp f b) anonR (tSort Sort.type0) (tSort Sort.type0) T st)
+    as [na' [A' [B' e]]].
+  discriminate e.
+Qed.
+
+Theorem step_out_of_tProd_absurd : step_out_of_tProd Σ -> False.
+Proof using Type.
+  intros H.
+  destruct (cumul_beta_to_tProd (Γ := []) (s := Sort.type0) Conv
+              localenv_nil (wf_sort_type0 Σ)) as [f [b [T st]]].
+  destruct (H [] anonR (tSort Sort.type0) (tSort Sort.type0) (tApp f b) T
+              (cumul_Sym typing Σ [] Conv (tApp f b)
+                 (tProd anonR (tSort Sort.type0) (tSort Sort.type0)) T st))
+    as [na' [A' [B' e]]].
+  discriminate e.
+Qed.
+
+(** The two are not independent: at [Conv] each gives the other, through
+    [cumul_Sym].  So flipping the orientation of the statement cannot help,
+    and this is why the [cumul_Sym] case of [cumulSpec0_tProd_left_inv] is not
+    dischargeable by an inversion on the other side. *)
+Theorem step_into_tProd_of_out : step_out_of_tProd Σ -> step_into_tProd Σ.
+Proof using Type.
+  intros h Γ t na A B T st.
+  exact (h Γ na A B t T (cumul_Sym typing Σ Γ Conv t (tProd na A B) T st)).
+Qed.
+
+Theorem step_out_of_tProd_of_into : step_into_tProd Σ -> step_out_of_tProd Σ.
+Proof using Type.
+  intros h Γ na A B u T st.
+  exact (h Γ u na A B T (cumul_Sym typing Σ Γ Conv (tProd na A B) u T st)).
+Qed.
+
+End Breakage.
