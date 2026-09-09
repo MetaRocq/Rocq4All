@@ -251,17 +251,18 @@ Qed.
 (* ========================================================================== *)
 (** * 3. The cases of (O8) that close with no new input                       *)
 (*                                                                            *)
-(*  Seventeen of the twenty nine here, and transitivity in section 4 makes    *)
-(*  eighteen: the nine reduction rules that are strategy steps, the three     *)
+(*  Eighteen of the twenty nine here, and transitivity in section 4 makes     *)
+(*  nineteen: the nine reduction rules that are strategy steps, the three     *)
 (*  structural rules other than symmetry, the two type formers,               *)
-(*  [cumul_Construct], [cumul_Lambda] and [cumul_LetIn].  Two more are closed *)
-(*  in PART: [cumul_Ind] at a sort, which is the only type its algorithmic    *)
-(*  rule concludes at, and [cumul_Const] at an OPAQUE constant, a transparent *)
-(*  one not being neutral.  [cumul_LetIn] rests on one substitution           *)
-(*  hypothesis, stated and argued for in section 3d.  Each lemma is stated in *)
-(*  exactly the shape the corresponding case of [cumulSpec0_ind_all]          *)
-(*  presents, so that assembling the induction is mechanical once the rest    *)
-(*  are settled.  What is left, and why, is listed at the end of the file.    *)
+(*  [cumul_Construct], [cumul_Lambda], [cumul_LetIn] and [cumul_Fix].  Two    *)
+(*  more are closed in PART: [cumul_Ind] at a sort, which is the only type    *)
+(*  its algorithmic rule concludes at, and [cumul_Const] at an OPAQUE         *)
+(*  constant, a transparent one not being neutral.  [cumul_LetIn] rests on    *)
+(*  one substitution hypothesis, stated and argued for in section 3d.  Each   *)
+(*  lemma is stated in exactly the shape the corresponding case of            *)
+(*  [cumulSpec0_ind_all] presents, so that assembling the induction is        *)
+(*  mechanical once the rest are settled.  What is left, and why, is listed   *)
+(*  at the end of the file.                                                   *)
 (* ========================================================================== *)
 
 (** The workhorse for the nine reduction rules.  A rule that is a strategy
@@ -1077,6 +1078,49 @@ Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   - exact hu.
 Qed.
 
+(** A bare fixpoint is ALWAYS neutral: with no arguments the recursive one is
+    never reached, so [whne_tFix_short] applies whenever the fixpoint unfolds
+    and [whne_tFix_undef] when it does not.  This is what makes [cumul_Fix]
+    close outright rather than splitting into a neutral half and a stepping
+    half the way [cumul_App], [cumul_Case] and [cumul_Proj] do: those three
+    have a subject that can be a redex, and a bare [tFix] cannot. *)
+Lemma whne_tFix_bare {Γ mfix idx} : whne Σ Γ (tFix mfix idx).
+Proof using Type.
+  destruct (unfold_fix mfix idx) as [[narg fn]|] eqn:e.
+  - eapply (whne_tFix_short _ _ _ _ [] narg fn e). now destruct narg.
+  - eapply (whne_tFix_undef _ _ _ _ [] e).
+Qed.
+
+(** [cumul_Fix], goal 15, CLOSED. *)
+Lemma complete_Fix
+  (hProdNe : NeutralAtProdStatement) (hShape : WhnfTypeShapeStatement)
+  {Γ pb mfix mfix' idx decl} :
+  nth_error mfix idx = Some decl ->
+  wf_local Σ Γ ->
+  fix_guard Σ Γ mfix -> fix_guard Σ Γ mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
+  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+  cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤S[Conv] u : A) Γ mfix mfix' ->
+  cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix mfix' ->
+  Σ ;;; Γ ⊢ tFix mfix idx ≤A[pb] tFix mfix' idx : decl.(dtype).
+Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
+  intros hnth hwf hg hg' ht hb ht' hb' hwfx hwfx' hcvS hcvA.
+  destruct (hSpecTyped _ _ _ _ _
+              (cumul_Fix typing Σ Γ pb mfix mfix' idx decl hnth hwf hg hg'
+                 ht hb ht' hb' hwfx hwfx' hcvS)) as [hty hty'].
+  destruct (hValid _ _ _ hty) as (sM & hM).
+  eapply (ne_to_check hProdNe hShape
+            (cn_Fix typing Σ Γ Conv mfix mfix' idx decl hnth hwf hg hg'
+               ht hb ht' hb' hwfx hwfx' hcvA) hM).
+  - exact whne_tFix_bare.
+  - exact whne_tFix_bare.
+  - exact hty.
+  - exact hty'.
+Qed.
+
 (* ========================================================================== *)
 (** * 6. What (O8) still costs                                                *)
 (*                                                                            *)
@@ -1110,13 +1154,30 @@ Qed.
 (*    recursion together with a termination measure for it, the remaining     *)
 (*    arity of the inductive; the weakening lemma it also needs is proved.    *)
 (*                                                                            *)
-(*  - Goals 8, 9, 13, 14, 15, 16: the congruence rules with no algorithmic    *)
-(*    counterpart at the whnf layer.  [cn_App], [cn_Case], [cn_Proj],         *)
-(*    [cn_Fix], [cn_CoFix] and [cn_Const] all demand that their subjects be   *)
-(*    NEUTRAL, and a specification congruence carries no such premise: each   *)
-(*    case has to split on whether the term is neutral or steps.  In the      *)
-(*    stepping branch it needs transitivity, so all six now wait on           *)
-(*    [ConvWhnfTransStatement] rather than on confluence.                     *)
+(*  - Goal 15, [cumul_Fix], is CLOSED.  It is the one congruence of this      *)
+(*    group whose subject cannot be a redex: a BARE fixpoint has no           *)
+(*    arguments, so the recursive one is never reached and                    *)
+(*    [whne_tFix_short] or [whne_tFix_undef] always applies.  Its comparison  *)
+(*    premise is a [cumul_mfixpoint] and not a comparison of a scrutinee, so  *)
+(*    nothing has to be recovered at the neutral layer either.                *)
+(*                                                                            *)
+(*  - Goal 8, [cumul_Const], is closed at an OPAQUE constant, as above.       *)
+(*                                                                            *)
+(*  - Goals 9, 13, 14, [cumul_App], [cumul_Case] and [cumul_Proj]: each has   *)
+(*    a subject that CAN be a redex (an application whose head is a lambda, a *)
+(*    case or a projection on a constructor spine), so each splits on whether *)
+(*    the term is neutral or steps, and the stepping branch needs             *)
+(*    transitivity, hence [ConvWhnfTransStatement].  The neutral branch is    *)
+(*    not free either, and this is worth stating: [cn_App], [cn_Case] and     *)
+(*    [cn_Proj] each want their head or scrutinee compared at the NEUTRAL     *)
+(*    layer, while the induction hypothesis supplies only a CHECKING          *)
+(*    comparison.  Recovering one from the other is not mere inversion:       *)
+(*    a checking comparison between two neutrals can also come from           *)
+(*    [cd_Refl], [cd_PI], [cd_eta_fun] or [cd_eta_record], and only the three *)
+(*    [cd_ne] rules hand back a [~W].  So these three need the neutral        *)
+(*    completeness of the algorithm and not just a case split.                *)
+(*                                                                            *)
+(*  - Goal 16, [cumul_CoFix], is blocked by the rule gap described below.     *)
 (*                                                                            *)
 (*  - Goal 10, [cumul_Lambda], is CLOSED by section 3d, and it is NOT one of  *)
 (*    the six above.  Its conclusion is at a product type, where the only     *)
