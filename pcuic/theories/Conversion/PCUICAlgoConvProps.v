@@ -357,7 +357,7 @@ Section Inversions.
          × eq_binder_annot na na'
          × (Σ ;;; Γ ⊢ A ≤A[Conv] A' : tSort s1)
          × (Σ ;;; Γ ,, vass na A ⊢ B ≤A[pb] B' : tSort s2)
-         × (S = Sort.sort_of_product s1 s2))
+         × compare_sort Σ Cumul (Sort.sort_of_product s1 s2) S)
     + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intro h; depelim h.
@@ -374,7 +374,10 @@ Section Inversions.
        subject where the goal has a product. *)
     - (* cd_eta_record: its type is an applied inductive *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
-    - (* cd_Prod *) left; right. now do 5 eexists.
+    - (* cd_Prod *)
+      left; right. eexists _, _, _, _, _.
+      split; [reflexivity|]. split; [eassumption|]. split; [eassumption|].
+      split; eassumption.
     - (* cd_Ind: its subject is an applied inductive, not a product *)
       exfalso. symmetry in H. now apply mkApps_tProd_inv in H as [_ [=]].
     - (* cd_Construct: likewise *)
@@ -393,7 +396,7 @@ Section Inversions.
                   × eq_binder_annot na na'
                   × (Σ ;;; Γ ⊢ A ≤A[Conv] A' : tSort s1)
                   × (Σ ;;; Γ ,, vass na A ⊢ B ≤A[pb] B' : tSort s2)
-                  × (S = Sort.sort_of_product s1 s2))
+                  × compare_sort Σ Cumul (Sort.sort_of_product s1 s2) S)
              + is_irrelevant typing Σ Γ (tSort S)).
   Proof using Type.
     intro h. depelim h.
@@ -535,9 +538,8 @@ Section Inversions.
     - (* cd_Refl *) left; now left.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: the two types are compared as neutrals, and [conv_ne]
-         preserves neutrality *)
-      left; right. eapply conv_ne_whnf_neutral; eassumption.
+    - (* cd_ne_type: the rule carries neutrality of both subjects *)
+      left; right; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now right.
@@ -554,16 +556,20 @@ Section Inversions.
   Qed.
 
   (** At a SORT type, a comparison of two neutral terms can only come from
-      [cd_Refl], from [cd_ne_type], or from proof irrelevance.  This is the
-      evidence that (O4) is blocked at [cd_ne_type]: to move that rule's
-      conclusion from [tSort s] to a strictly larger [tSort s'] one would have
-      to reapply it, and its inferred type is pinned to the conclusion type, so
-      the comparison would have to be at [tSort s'] already.  Nothing else at a
-      sort type takes two neutral subjects. *)
+      [cd_Refl], from [cd_ne_type], or from proof irrelevance.  Nothing else at
+      a sort type takes two neutral subjects.
+
+      This lemma was written as the evidence that (O4) is blocked at
+      [cd_ne_type], back when that rule pinned its inferred type to the
+      conclusion type: moving the conclusion from [tSort s] to a strictly
+      larger [tSort s'] meant reapplying the rule, which then wanted the
+      comparison to be at [tSort s'] already.  The rule now leaves the inferred
+      type existential, which is exactly the [M] below, and this reads instead
+      as the POSITIVE case analysis (O4) performs at a sort. *)
   Lemma conv_whnf_neutral_at_sort_inv {Γ pb t u S} :
     whne Σ Γ t -> whne Σ Γ u ->
     Σ ;;; Γ ⊢ t ≤D[pb] u : tSort S ->
-    (t = u) + (Σ ;;; Γ ⊢ t ~W[Conv] u ▹ tSort S)
+    (t = u) + (∑ M, Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M)
     + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intros hnt hnu h.
@@ -572,8 +578,8 @@ Section Inversions.
     - (* cd_Refl *) left; now left.
     - (* cd_ne: its type must be neutral, and a sort is not *)
       exfalso. eapply whne_tSort_False; eassumption.
-    - (* cd_ne_type: the comparison, at the very sort of the conclusion *)
-      left; now right.
+    - (* cd_ne_type: the comparison, at its own inferred type *)
+      left; right. eexists; eassumption.
     - (* cd_ne_ind: its type is an applied inductive, not a sort *)
       exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
     - (* cd_PI *) now right.
@@ -600,7 +606,7 @@ Section Inversions.
     whne Σ Γ t -> whne Σ Γ u ->
     Σ ;;; Γ ⊢ t ≤D[pb] u : mkApps (tInd i univ) args ->
     (t = u)
-    + (Σ ;;; Γ ⊢ t ~W[Conv] u ▹ mkApps (tInd i univ) args)
+    + (∑ M, Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M)
     + is_irrelevant typing Σ Γ (mkApps (tInd i univ) args)
     + (∑ p mdecl idecl cdecl pdecl,
          declared_projection Σ p mdecl idecl cdecl pdecl).
@@ -613,9 +619,8 @@ Section Inversions.
       exfalso. eapply whne_tInd_False; eassumption.
     - (* cd_ne_type: its type is a sort, not an inductive spine *)
       exfalso. now apply mkApps_tSort_inv in H as [_ [=]].
-    - (* cd_ne_ind: the comparison, at the very type of the conclusion *)
-      destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
-      noconf hhd. subst. left; left; now right.
+    - (* cd_ne_ind: the comparison, at its own inferred type *)
+      left; left; right. eexists; eassumption.
     - (* cd_PI *) left; now right.
     - (* cd_eta_fun: its type is a product, not an inductive spine *)
       exfalso. now apply mkApps_tProd_inv in H as [_ [=]].

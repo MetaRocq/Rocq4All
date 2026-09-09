@@ -357,12 +357,15 @@ Proof.
   1:{ intros Γ' pb' t' u' A' M ht hu hne hnt hnu c IH.
       apply spec_conv_pb. exact (hO14 Σ Γ' t' u' M A' wfΣ hnt IH ht). }
 
-  (* --- cd_ne_type: the same, at a sort ------------------------------- *)
-  (* --- cd_ne_type: the inferred type IS the sort, so no (O14) here ----- *)
-  1:{ intros Γ' pb' t' u' s c IH. now apply spec_conv_pb. }
+  (* --- cd_ne_type: [ne-ins] at a sort.  Same shape as [cd_ne], so the
+         same (O14) moves the comparison from [M] to the sort. ----------- *)
+  1:{ intros Γ' pb' t' u' s M ht hu hnt hnu c IH.
+      apply spec_conv_pb. exact (hO14 Σ Γ' t' u' M (tSort s) wfΣ hnt IH ht). }
 
-  (* --- cd_ne_ind: [ℕ-ins] generalised; same shape as [cd_ne] ---------- *)
-  1:{ intros Γ' pb' t' u' i univ args c IH. now apply spec_conv_pb. }
+  (* --- cd_ne_ind: [ℕ-ins] generalised; same shape again -------------- *)
+  1:{ intros Γ' pb' t' u' i univ args M ht hu hnt hnu c IH.
+      apply spec_conv_pb.
+      exact (hO14 Σ Γ' t' u' M (mkApps (tInd i univ) args) wfΣ hnt IH ht). }
 
   (* --- cd_PI ---------------------------------------------------------- *)
   1:{ intros Γ' pb' t' u' A' ht hu hi. now eapply cumul_PI. }
@@ -387,8 +390,16 @@ Proof.
       - apply cumul_Sort; tas. now apply wf_sort_super. }
 
   (* --- cd_Prod -------------------------------------------------------- *)
-  1:{ intros Γ' pb' na na' a a' b b' s1 s2 hna hj hj' ca IHa cb IHb.
-      now eapply cumul_Prod. }
+  1:{ intros Γ' pb' na na' a a' b b' s1 s2 S hna hj hj' wP wS cS ca IHa cb IHb.
+      (* Same move as [cd_Sort]: [cumul_Prod] concludes at the pinned
+         [tSort (Sort.sort_of_product s1 s2)], and the universe bound carried
+         by the rule takes it to [tSort S]. *)
+      assert (wfΓ' : wf_local Σ Γ') by exact (typing_wf_local ((hj.2).π2).1).
+      eapply cumul_Cumul with (A := tSort (Sort.sort_of_product s1 s2))
+                              (s := Sort.super S).
+      - now eapply cumul_Prod.
+      - now apply type_Sort.
+      - apply cumul_Sort; tas. }
 
   (* --- cd_Ind --------------------------------------------------------- *)
   1:{ intros Γ' pb' i u0 u' s args args' typs mdecl idecl wfΓ hd hc hc' hu al IHal ht ht'.

@@ -445,13 +445,38 @@ with conv_whnf {cf : checker_flags}
 (** logrel-mltt keeps a separate judgement for TYPES, whose neutral rule is
     [ne : Γ ⊢ K ~ L ↓! U -> Γ ⊢ K [conv↓] L].  Here types are compared at a
     sort by the same judgement, so that rule appears as a second neutral case:
-    [cd_ne] above cannot cover it, since a sort is not neutral.  The
-    The inferred type of the comparison IS the sort, as in [ne]; there are no
-    separate typing premises and no carried neutrality.  An earlier version
-    carried both, which made type conversion easier at this rule but was not
-    the rule of the reference. *)
-| cd_ne_type : forall t u s,
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ tSort s ->
+    [cd_ne] above cannot cover it, since a sort is not neutral.
+
+    ** Why the inferred type is EXISTENTIAL here and pinned in [ne]
+
+    [ne] pins it: the comparison is at [Univ r lU] and so is the conclusion.
+    That is sound there because logrel-mltt has one universe per level and
+    [U≡A-whnf] of Definition/Typed/Consequences/Equality.agda says a weak head
+    normal form equal to [Univ r lU] IS [Univ r lU], syntactically.  PCUIC has
+    a lattice of sorts instead, and [cd_Sort] relates [tSort s] to a
+    syntactically different [tSort s'], so the pinned form is REFUTED by (O4).
+
+    The counterexample, with [Γ = [f : Nat -> Type0, n : Nat]]: take
+    [t = tApp (tRel 1) (tRel 0)] and [u = tApp (tRel 1) (tApp (tLambda _ Nat (tRel 0)) (tRel 0))].
+    Both are neutral, [cn_App] compares their arguments at the checking layer,
+    which reduces the redex away, and the inferred type is [tSort s0].  So the
+    pinned rule gives [t ≤↓[Conv] u : tSort s0].  Both terms also have type
+    [tSort s1] for [s0 < s1], so (O4) demands [t ≤↓[Conv] u : tSort s1], and no
+    rule produces it: [cd_Refl] needs [t = u], [cd_PI] needs [tSort s1]
+    irrelevant, [cd_ne] needs [tSort s1] neutral, and the pinned rule needs the
+    inferred type to be [tSort s1], which it is not, the inferred type being the
+    unique weak head normal form of the type [cn_App] reads off.
+
+    So this rule takes the shape of [ne-ins] instead, with [Neutral N] replaced
+    by "N is a sort", which is the SPLIT the reference forces on any port that
+    has a single judgement indexed by a type.  The three neutral rules
+    ([cd_ne], [cd_ne_type], [cd_ne_ind]) are then uniform, and one (O14)
+    discharges all three. *)
+| cd_ne_type : forall t u s M,
+    typing Σ Γ t (tSort s) ->
+    typing Σ Γ u (tSort s) ->
+    whne Σ Γ t -> whne Σ Γ u ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
 
 (** logrel-mltt's [ℕ-ins], which compares two NEUTRALS at an inductive type.
@@ -461,10 +486,16 @@ with conv_whnf {cf : checker_flags}
     neutral, and [cd_Construct] covers only canonical terms, so without this
     rule two neutrals of inductive type could not be compared at all.
 
-    As in [cd_ne_type], the inferred type of the comparison IS the inductive
-    type, so the rule has no premises beyond the comparison itself. *)
-| cd_ne_ind : forall t u i univ args,
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ mkApps (tInd i univ) args ->
+    The inferred type is existential for the same reason as in [cd_ne_type],
+    and the counterexample is the same one with [list nat] in place of
+    [tSort s0]: [cd_Ind] relates [mkApps (tInd i u) args] to a syntactically
+    different [mkApps (tInd i u') args'], where [ℕ≡A] leaves logrel-mltt no
+    room to differ.  [cd_eta_record] is an escape only at RECORD types. *)
+| cd_ne_ind : forall t u i univ args M,
+    typing Σ Γ t (mkApps (tInd i univ) args) ->
+    typing Σ Γ u (mkApps (tInd i univ) args) ->
+    whne Σ Γ t -> whne Σ Γ u ->
+    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
     Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd i univ) args
 
 (* --- proof irrelevance.  Verbatim [cumul_PI].  A checker resolves the
@@ -527,14 +558,25 @@ with conv_whnf {cf : checker_flags}
     Σ ;;; Γ ⊢ tSort s ≤↓[pb] tSort s' : tSort S
 
 (* The mirror premise [lift_typing ... na' a' s1] is what symmetry needs and
-   what [cumul_Prod] does not carry; see design note, section 7. *)
-| cd_Prod : forall na na' a a' b b' s1 s2,
+   what [cumul_Prod] does not carry; see design note, section 7.
+
+   The conclusion type is [tSort S] under a universe bound, and NOT the pinned
+   [tSort (Sort.sort_of_product s1 s2)], for the reason spelled out at
+   [cd_Sort] just above: a syntactically pinned sort index gives the comparison
+   at one index and at no other, which refutes (O4).  [cd_Sort] was unpinned
+   when that was found; this rule was overlooked, and (O4)'s case analysis on a
+   type comparison at a sort walks straight into it.  [cumul_Prod] in the
+   specification stays pinned, since the specification has [cumul_Cumul] to
+   re-index and the algorithmic system deliberately does not. *)
+| cd_Prod : forall na na' a a' b b' s1 s2 S,
     eq_binder_annot na na' ->
     lift_typing typing Σ Γ (j_vass_s na a s1) ->
     lift_typing typing Σ Γ (j_vass_s na' a' s1) ->
+    wf_sort Σ (Sort.sort_of_product s1 s2) -> wf_sort Σ S ->
+    compare_sort Σ Cumul (Sort.sort_of_product s1 s2) S ->
     Σ ;;; Γ ⊢ a ≤↑[Conv] a' : tSort s1 ->
     Σ ;;; Γ ,, vass na a ⊢ b ≤↑[pb] b' : tSort s2 ->
-    Σ ;;; Γ ⊢ tProd na a b ≤↓[pb] tProd na' a' b' : tSort (Sort.sort_of_product s1 s2)
+    Σ ;;; Γ ⊢ tProd na a b ≤↓[pb] tProd na' a' b' : tSort S
 
 (* Cumulativity of inductives.  Stated on the collected spine; this is where
    [napp] used to live, and the stratification guarantees this rule and not an

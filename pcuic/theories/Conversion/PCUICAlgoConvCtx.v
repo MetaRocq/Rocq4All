@@ -258,10 +258,16 @@ Proof using wfΣ.
       |exact (whne_cc h hnt)|exact (whne_cc h hnu)|exact (IH _ h)].
 
   (* --- cd_ne_type ----------------------------------------------------- *)
-  - intros Γ pb t u s c IH Δ h. eapply cd_ne_type. exact (IH _ h).
+  - intros Γ pb t u s M ht hu hnt hnu c IH Δ h.
+    eapply cd_ne_type;
+      [exact (ty_cc h ht)|exact (ty_cc h hu)
+      |exact (whne_cc h hnt)|exact (whne_cc h hnu)|exact (IH _ h)].
 
   (* --- cd_ne_ind ------------------------------------------------------ *)
-  - intros Γ pb t u i univ args c IH Δ h. eapply cd_ne_ind. exact (IH _ h).
+  - intros Γ pb t u i univ args M ht hu hnt hnu c IH Δ h.
+    eapply cd_ne_ind;
+      [exact (ty_cc h ht)|exact (ty_cc h hu)
+      |exact (whne_cc h hnt)|exact (whne_cc h hnu)|exact (IH _ h)].
 
   (* --- cd_PI ---------------------------------------------------------- *)
   - intros Γ pb t u A ht hu hi Δ h.
@@ -292,11 +298,14 @@ Proof using wfΣ.
     eapply cd_Sort; tea. exact h.(cch_wf).
 
   (* --- cd_Prod -------------------------------------------------------- *)
-  - intros Γ pb na na' a a' b b' s1 s2 hna hj hj' ca IHa cb IHb Δ h.
+  - intros Γ pb na na' a a' b b' s1 s2 S hna hj hj' wP wS cS ca IHa cb IHb Δ h.
     eapply cd_Prod.
     + exact hna.
     + exact (lt_ccx h hj).
     + exact (lt_ccx h hj').
+    + exact wP.
+    + exact wS.
+    + exact cS.
     + exact (IHa _ h).
     + apply IHb.
       exact (ctx_change_snoc (decl := vass na a) h
