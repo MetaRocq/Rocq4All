@@ -4170,6 +4170,80 @@ Four things this work turned up that were not part of the plan:
   in a conclusion alone, and carries the refutation that was tried against it.
   That convention is the reason the later ones have held.
 
+## Appendix: inventory of open hypotheses, 2026-09-09
+
+A raw count of `Context` lines across `pcuic/theories` overstates the debt
+badly, because the same hypothesis is threaded through many files and because
+several files restate, as a `Context`, something that is PROVED elsewhere and
+merely inconvenient to import. What follows is the curated list, grouped by
+what depends on it. It was read off the tree, not carried forward.
+
+### Restated but proved, so not debt
+
+These appear as `Context` in some file and are proved in another:
+`hO2` (O2), `hO3A` and `hO3D` (O3), `hO4` (O4), `hSR` (O1), `hWhnfOf`
+(`whnf_of`), `hSpecTyped` (`cumulSpec0_typing`), `hValid` (validity),
+`case_predicate_spine_subst` (`PCUICCasePredicate.v`). `hO6` used to be on this
+list and is now discharged in place. Counting these as open was what made an
+earlier estimate of the remaining work too pessimistic.
+
+### A. The root set, which O1, O2, O3, O4 and O10 rest on
+
+`Conversion/PCUICConvAssembly.v` is written to expose exactly this, and it has
+seven entries:
+
+- `vgp`, validity's two residues, `vg_proj_type` and `vg_ind_params`, both
+  facts about inductive declarations (section 67 says why they must be
+  reconstructed rather than imported);
+- `hbeta` and `hCtorParams`, (O2)'s two non-validity gaps;
+- `gaps`, the `cumul_typing_gaps` record, twelve fields of which one is
+  redundant (section 76);
+- `hNeTypeEq`, which is (O14);
+- `hCoFixReindex`, new with the cofixpoint repair (section 79);
+- `hRelExcl`, relevance exclusivity.
+
+### B. What (O5) adds
+
+Beyond the root set: the five progress residues `hProd`, `hInd`, `hCase`,
+`hProj`, `hFix` of `Conversion/PCUICNoBlock.v`; `hSort`
+(`no_sort_at_sProp`); `hIotaIrrelRen`, the single case renaming parks;
+`hO8Ty`, whose real content section 77 traces to the algorithmic substitution
+congruence; `hProjTy`, `hConstSym`, `hCaseTy`, `hCaseCtx`; and
+`hCoFixSymReindex`.
+
+### C. What transitivity at the whnf layer adds
+
+Eight alignment statements, `hProdTrans`, `hArgsAlign`, `hConstructMid`,
+`hCoFixMid`, `hEtaProjsMove`, `hNeEtaRecord`, `hAppArg`, `hMfixSortAlign` and
+`hMfixBodyAlign`, plus `hCaseTrans`, which is the only hypothesis in the
+development that still assumes what is being proved (section 75).
+
+### D. What (O8) adds
+
+Five statements, each stated where it is used and each carrying the refutation
+tried against it:
+
+- `ConvWhnfTransStatement`, discharged by `conv_whnf_trans`;
+- `WhnfTypeShapeStatement`, discharged by `whnf_type_shape` down to one residue
+  of its own, the lambda one (sections 68 and 79);
+- `NeutralAtProdStatement`, the eta recursion, blocked on a measure (section
+  74);
+- `ConvCheckSubstLetStatement`, the substitution congruence at a `vdef` binder
+  (section 70);
+- `ConstBodyInstanceStatement`, congruence under universe instance
+  substitution (section 74);
+- `EtaRecordConverseStatement`, the converse of (O10) (section 80).
+
+### How to read this
+
+The list is longer than it was, and that is the point of the exercise rather
+than a regress: every entry is a statement someone can read, argue with and
+attack, and every one added since section 58 is stated over the derivations it
+serves so that no variable is quantified in a conclusion alone. Five statements
+of the other kind have been refuted (sections 47, 56, 58, 81), which is what
+the convention exists to prevent.
+
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
