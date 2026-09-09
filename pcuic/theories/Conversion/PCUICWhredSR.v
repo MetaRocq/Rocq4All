@@ -55,6 +55,9 @@
       [PCUICIotaTyping.proj_rhs_typing] prove, modulo the constructor spine.
       Under induction on typing the scrutinee's typing is [type_Case]'s own,
       so [wh_iota]'s own typing and relevance premises are not used at all.
+      [wsr_iota_of_spine] and [wsr_proj_of_spine] at the end build those two
+      fields from the spine facts alone, which is as far down as this branch
+      takes them.
     - the three congruences that change the type index ([wh_fix_arg],
       [wh_case], [wh_proj_c]) need the step to be a CONVERSION (that is (O2),
       the field [wsr_step_conv]) and then a congruence for the type index in
@@ -69,7 +72,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICCumulativitySpec
      PCUICGlobalEnv PCUICSubstitution PCUICWeakeningTyp PCUICValidity
-     PCUICCumulTyping PCUICRenameTyp PCUICNormal PCUICAlgoConv
+     PCUICIotaTyping PCUICCumulTyping PCUICRenameTyp PCUICNormal PCUICAlgoConv
      PCUICAlgoConvSound PCUICSN PCUICWhnfProgress.
 
 From Equations Require Import Equations.
@@ -433,6 +436,42 @@ Definition whred_sr_gaps_of_gaps
      wsr_conv_subst0 := gaps_conv_subst0 gaps ;
      wsr_conv_subst_proj := gaps_conv_subst_proj gaps ;
      wsr_case_index := gaps_Case_right gaps |}.
+
+(** The two constructor-facing fields go further down than
+    [cumul_typing_gaps] does.  PCUICIotaTyping.v proves both of them from the
+    facts that are genuinely about a CONSTRUCTOR SPINE, and nothing else, so a
+    client that has those rather than the gaps record can build the two fields
+    from them.  [wsr_validity] is [iota_rhs_typing]'s other hypothesis; it is
+    the same [validity_global] the record already carries. *)
+Lemma wsr_iota_of_spine (hv : validity_global Σ)
+  (bss : branch_spine_subst_stmt Σ) :
+  forall Γ ci mdecl idecl c ui args p ps brs br indices,
+    let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+    let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    Σ ;;; Γ |- mkApps (tConstruct ci.(ci_ind) c ui) args
+           : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
+    Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p ps mdecl idecl indices predctx ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p ps mdecl idecl ptm brs ->
+    nth_error brs c = Some br ->
+    #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+    Σ ;;; Γ |- iota_red ci.(ci_npar) p args br
+           : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]).
+Proof using wfΣ.
+  exact (iota_rhs_typing (wfΣ := wfΣ) hv bss).
+Qed.
+
+Lemma wsr_proj_of_spine (pat : proj_arg_typing_stmt Σ) :
+  forall Γ p args u arg T,
+    Σ ;;; Γ |- tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) : T ->
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    Σ ;;; Γ |- arg : T.
+Proof using wfΣ.
+  exact (proj_rhs_typing (wfΣ := wfΣ) pat).
+Qed.
 
 (** (O1) at [whred1] from the three bundles the branch already carries.  It is
     also, directly, [cumulSpec0_typing] applied to (O2); the point of the
