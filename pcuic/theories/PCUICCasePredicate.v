@@ -415,3 +415,154 @@ Proof using wfΣ.
 Qed.
 
 End CtxInst.
+
+(* ========================================================================== *)
+(** * 5. Binder names are irrelevant to [ctx_inst] and [context_subst]        *)
+(* ========================================================================== *)
+
+(** [case_predicate_context] takes its binder names from [p.(pcontext)] and its
+    types from the declaration, so it is only alpha-equal to the context the
+    [ctx_inst] premise of [type_Case] speaks about.  Neither [ctx_inst] nor
+    [context_subst] nor [to_extended_list] looks at a binder name, so the two
+    can be exchanged freely; this section says so.  ([subslet] already has
+    [PCUICSubslet.subslet_eq_context_alpha].) *)
+
+Lemma eq_decl_upto_names_body {d d'} :
+  eq_decl_upto_names d d' -> decl_body d = decl_body d'.
+Proof. now destruct 1. Qed.
+
+Lemma eq_decl_upto_names_type {d d'} :
+  eq_decl_upto_names d d' -> decl_type d = decl_type d'.
+Proof. now destruct 1. Qed.
+
+Lemma eq_context_upto_names_subst_telescope s k {Δ Δ'} :
+  eq_context_upto_names Δ Δ' ->
+  eq_context_upto_names (subst_telescope s k Δ) (subst_telescope s k Δ').
+Proof.
+  induction 1 as [|d d' Δ0 Δ0' r h ih] in k |- *; [constructor|].
+  rewrite !subst_telescope_cons.
+  constructor; [|apply ih].
+  destruct r; cbn; now constructor.
+Qed.
+
+Lemma eq_context_upto_names_to_extended_list_k {Δ Δ'} k :
+  eq_context_upto_names Δ Δ' ->
+  to_extended_list_k Δ k = to_extended_list_k Δ' k.
+Proof.
+  intro h. rewrite /to_extended_list_k !reln_alt_eq.
+  f_equal. f_equal.
+  induction h as [|d d' Δ0 Δ0' r hr ih] in k |- *; [reflexivity|].
+  destruct r; cbn.
+  - f_equal. apply ih.
+  - apply ih.
+Qed.
+
+Section Alpha.
+Context {cf : checker_flags}.
+Context {Σ : global_env_ext}.
+
+Lemma ctx_inst_alpha {Γ args Δ Δ'} :
+  eq_context_upto_names Δ Δ' ->
+  ctx_inst (typing Σ) Γ args Δ ->
+  ctx_inst (typing Σ) Γ args Δ'.
+Proof using Type.
+  intros e c. induction c in Δ', e |- *; depelim e;
+    try match goal with H : eq_decl_upto_names _ _ |- _ => depelim H end.
+  - constructor.
+  - constructor; [assumption|].
+    apply IHc. now apply eq_context_upto_names_subst_telescope.
+  - constructor.
+    apply IHc. now apply eq_context_upto_names_subst_telescope.
+Qed.
+
+Lemma context_subst_alpha {Δ Δ' args s} :
+  eq_context_upto_names Δ Δ' ->
+  context_subst Δ args s ->
+  context_subst Δ' args s.
+Proof using Type.
+  intros e c. induction c in Δ', e |- *; depelim e;
+    try match goal with H : eq_decl_upto_names _ _ |- _ => depelim H end.
+  - constructor.
+  - constructor. now apply IHc.
+  - constructor. now apply IHc.
+Qed.
+
+End Alpha.
+
+(* ========================================================================== *)
+(** * 6. The type of the [as] binder of the case predicate                    *)
+(* ========================================================================== *)
+
+(** A smashed context is an assumption context. *)
+Lemma assumption_context_subst_ctx s k G :
+  assumption_context G -> assumption_context (subst_context s k G).
+Proof.
+  induction 1 as [|na t G ass ih].
+  - constructor.
+  - rewrite subst_context_snoc. cbn. now constructor.
+Qed.
+
+Lemma assumption_context_app_vass G na t :
+  assumption_context G -> assumption_context (G ++ [vass na t]).
+Proof. induction 1; cbn; now repeat constructor. Qed.
+
+Lemma assumption_context_smash_gen G D :
+  assumption_context G -> assumption_context (smash_context G D).
+Proof.
+  induction D as [|[na [b|] ty] D ih] in G |- *; cbn; auto.
+  - intro ass. apply ih. now apply assumption_context_subst_ctx.
+  - intro ass. apply ih. now apply assumption_context_app_vass.
+Qed.
+
+Lemma assumption_context_smash_nil D : assumption_context (smash_context [] D).
+Proof. apply assumption_context_smash_gen. constructor. Qed.
+
+(** De Bruijn indices below the cut are untouched by a substitution. *)
+Lemma map_subst_to_extended_list_k_lt s (Δ : context) k k' :
+  #|Δ| + k <= k' ->
+  map (subst s k') (to_extended_list_k Δ k) = to_extended_list_k Δ k.
+Proof.
+  intro hk.
+  pose proof (to_extended_list_k_spec Δ k) as h.
+  revert h. generalize (to_extended_list_k Δ k) as l.
+  induction l as [|x l ih]; cbn; [reflexivity|].
+  intro h. depelim h. destruct H as [n [-> [h1 h2]]].
+  rewrite subst_rel_lt; [lia|]. f_equal. now apply ih.
+Qed.
+
+(** The type of the [as] binder of [ind_predicate_context] is the inductive
+    applied to the [to_extended_list] of the smashed parameters and of the
+    expanded index context.  Substituting the parameter instance for the first
+    half and the index instance for the second returns the type of the
+    scrutinee.  Upstream this computation is buried inside
+    [PCUICInductives.arity_spine_case_predicate]. *)
+Lemma case_predicate_head_subst {ind u pars indices sind} {Δpar Δidx : context} :
+  context_assumptions Δpar = #|pars| ->
+  context_subst (subst_context (List.rev pars) 0 (subst_instance u Δidx)) indices sind ->
+  subst0 sind
+    (subst (List.rev pars) #|Δidx|
+       (mkApps (tInd ind u) (to_extended_list (smash_context [] Δpar ,,, Δidx))))
+  = mkApps (tInd ind u) (pars ++ indices).
+Proof.
+  intros hpars csidx.
+  pose proof (context_subst_length csidx) as hlen.
+  rewrite subst_context_length subst_instance_length in hlen.
+  rewrite subst_mkApps /= subst_mkApps /=.
+  f_equal.
+  rewrite /to_extended_list to_extended_list_k_app_ctx.
+  rewrite to_extended_list_k_lift !map_app. f_equal.
+  - (* the parameters *)
+    transitivity (map (subst0 (List.rev pars)) (to_extended_list_k (smash_context [] Δpar) 0)).
+    + rewrite !map_map_compose. apply map_ext => x.
+      rewrite -(commut_lift_subst_rec _ _ _ 0 0) //=.
+      exact (simpl_subst_k sind _ 0 #|Δidx| hlen).
+    + exact (context_subst_subst_to_extended_list_k
+               (context_subst_assumption_context (smash_context [] Δpar) pars
+                  (assumption_context_smash_nil Δpar)
+                  (eq_trans (smash_context_length [] Δpar) hpars))).
+  - (* the indices *)
+    rewrite (map_subst_to_extended_list_k_lt _ _ 0 #|Δidx|); [lia|].
+    rewrite -(context_subst_subst_to_extended_list_k csidx).
+    now rewrite to_extended_list_k_subst
+      PCUICLiftSubst.map_subst_instance_to_extended_list_k.
+Qed.
