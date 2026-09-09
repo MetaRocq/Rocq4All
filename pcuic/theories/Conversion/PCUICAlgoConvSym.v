@@ -33,7 +33,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICWfUniverses PCUICCumulTyping PCUICValidityFull PCUICSN PCUICNormal
      PCUICSortRelevance
-     PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress.
+     PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress
+     PCUICNoBlock.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -46,12 +47,22 @@ Context {cf : checker_flags} {no : normalizing_flags}
 (** (O1) at [whred1], which is what [red_typed_to_whnf] consumes. *)
 Context (hSR : whred1_subject_reduction (Σ := Σ)).
 
-(** A well typed term is never BLOCKED.  [whnf_or_step] leaves that third
+(** What a well typed BLOCKED term is.  [whnf_or_step] leaves that third
     outcome open because it is typing free; the blocked shapes are either ill
     typed or genuine redexes whose side conditions the syntax cannot check.
-    See the header of Conversion/PCUICWhnfProgress.v. *)
-Context (hNoBlock : forall Γ t A,
-            Σ ;;; Γ |- t : A -> whblocked (Σ := Σ) Γ t -> False).
+
+    This used to be assumed as [hNoBlock], "a well typed term is never
+    blocked".  That statement is REFUTABLE, and the refutation is machine
+    checked in Conversion/PCUICNoBlock.v: [whblocked] is purely syntactic and
+    carries no premise saying the term does not step, so it holds at genuine
+    iota, projection and cofix redexes, and [hNoBlock] would say that no well
+    typed such redex exists.  What is assumed instead is the five named
+    residues that file parks, from which it PROVES [whnf_of] below. *)
+Context (hProd : no_type_former_at_prod Σ)
+        (hInd : no_junk_at_ind Σ)
+        (hCase : case_ctor_fires Σ)
+        (hProj : proj_ctor_fires Σ)
+        (hFix : fix_fires Σ).
 
 (** The validity lemma's own residue, bundled in PCUICCumulTyping.v.  Every
     client of [cumulSpec0_typing] has to supply it. *)
@@ -176,12 +187,8 @@ Qed.
     sequence [cc_red] and [cnw_red] consume. *)
 Lemma whnf_of {Γ A t} :
   Σ ;;; Γ |- t : A -> ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u.
-Proof using wfΣ normΣ hSR hNoBlock.
-  intro ht.
-  destruct (red_typed_to_whnf hSR ht) as (u & r & [w|hb]).
-  - exists u. now split.
-  - exfalso. eapply hNoBlock; [|exact hb].
-    exact (red_typed_target _ _ _ _ _ _ r).
+Proof using wfΣ normΣ hSR hProd hInd hCase hProj hFix.
+  exact (red_typed_to_whnf_whnf hProd hInd hCase hProj hFix hSR).
 Qed.
 
 (** Reflexivity of the checking layer at a TYPE.  This is what [cn_Rel] and
@@ -189,7 +196,7 @@ Qed.
     is the whole cost of making the residual comparison algorithmic. *)
 Lemma algo_refl {Γ A s} :
   Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ ⊢ A ≤A[Conv] A : tSort s.
-Proof using wfΣ normΣ hSR hNoBlock.
+Proof using wfΣ normΣ hSR hProd hInd hCase hProj hFix.
   intro h.
   destruct (whnf_of h) as (B & r & wB).
   eapply cc_red.
@@ -213,7 +220,7 @@ Qed.
 Lemma algo_refl_term (hO2 : @Whred1CumulSpecStatement cf) {Γ t A s} :
   Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ |- t : A ->
   Σ ;;; Γ ⊢ t ≤A[Conv] t : A.
-Proof using wfΣ normΣ hSR hNoBlock.
+Proof using wfΣ normΣ hSR hProd hInd hCase hProj hFix.
   intros hA ht.
   destruct (whnf_of hA) as (B & rA & wB).
   assert (htB : Σ ;;; Γ |- t : B)
@@ -314,7 +321,7 @@ Lemma conv_sym_all Γ pb :
      ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A ->
      ∑ B s, (Σ ;;; Γ ⊢ u ~W[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)).
-Proof using wfΣ normΣ hrel hSR hNoBlock gaps hO3A hSort vg hO4 hAppTy hProjTy
+Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hAppTy hProjTy
       hEtaRecordSym hConstSym hFixSym hCoFixSym hCaseSym.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
@@ -505,7 +512,7 @@ Qed.
 (** (O5) at the two statement types of PCUICAlgoConv.v, for this [Σ]. *)
 Theorem conv_check_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A.
-Proof using wfΣ normΣ hrel hSR hNoBlock gaps hO3A hSort vg hO4 hAppTy hProjTy
+Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hAppTy hProjTy
       hEtaRecordSym hConstSym hFixSym hCoFixSym hCaseSym.
   intro h. exact ((conv_sym_all Γ Conv).1 t u A h eq_refl).
 Qed.
@@ -513,7 +520,7 @@ Qed.
 Theorem conv_ne_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ~N[Conv] u ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
-Proof using wfΣ normΣ hrel hSR hNoBlock gaps hO3A hSort vg hO4 hAppTy hProjTy
+Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hAppTy hProjTy
       hEtaRecordSym hConstSym hFixSym hCoFixSym hCaseSym.
   exact ((conv_sym_all Γ Conv).2.2.1 t u A).
 Qed.

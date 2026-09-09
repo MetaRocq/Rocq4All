@@ -7,13 +7,15 @@
     eliminator sitting on a value it cannot consume.  This file is the typing
     side of that theorem.
 
-    ** The statement assumed as [hNoBlock] is FALSE
+    ** The statement that used to be assumed as [hNoBlock] is FALSE
 
-    Conversion/PCUICAlgoConvSym.v assumes
+    Conversion/PCUICAlgoConvSym.v used to assume
 
       [forall Γ t A, Σ ;;; Γ |- t : A -> whblocked Γ t -> False].
 
-    That cannot be proved, because it is not true: [whblocked] is a purely
+    It no longer does: it takes the five residues of this file instead and
+    gets [whnf_of] proved.  The assumption cannot be proved, because it is not
+    true: [whblocked] is a purely
     syntactic classification with no premise saying that the term does not
     step, and its [whb_case], [whb_proj] and [whb_fix] leaves therefore hold
     at GENUINE REDEXES.  [tCase ci p (mkApps (tConstruct ind k u) args) brs] is
