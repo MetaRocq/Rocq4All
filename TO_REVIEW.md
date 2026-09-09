@@ -3483,6 +3483,52 @@ comparison of a scrutinee that has to be re-read at another layer.
 
 ---
 
+### 72. `HEAD`, eta for functions closes, and the strategy is peelable both ways
+
+`complete_eta_fun` closes goal 28 of (O8), bringing the count to twenty of
+twenty nine. It needed a lemma that turns out to be generally useful and is the
+mirror of `cc_red_prepend`.
+
+`cd_eta_fun` demands that both subjects be weak head normal forms and
+`cumul_η_fun` carries no such premise, so the case has to normalise both sides
+and carry the rule's eta premise along with them. The premise compares two
+APPLICATIONS of the lifted subjects, so a step of a subject becomes a step of
+the application by `wh_app`, and the premise for the normal forms is the given
+premise with those steps **peeled off**.
+
+**Peeling is sound, and this is where determinism pays a second time.**
+`cc_red_strip_l` and `cc_red_strip_r`: `cc_red` is the only rule of the
+checking layer, so a derivation reduces its subject to a weak head normal form;
+if that subject takes a step it is not one already, so the reduction is not
+empty; and its first step is the given one by `whred1_det`. Removing it leaves
+the rest of the same sequence. No transitivity and no normalisation are used,
+exactly as in `conv_check_trans` of section 63. So the strategy can be extended
+in front of a derivation (`cc_red_prepend`, section 70) and shortened from in
+front of one (`cc_red_strip_*`), which between them handle every case where the
+specification and the algorithm disagree about how far a term has been reduced.
+
+The one new hypothesis this case brings in is `whred1_rename_iota_irrel`, the
+single case `Conversion/PCUICAlgoConvRename.v` parks, reached through
+`whred1_lift1`: weakening a strategy step by one assumption, which is
+`whred1_rename` at the one renaming that matters. It is already assumed
+elsewhere in the development, so it is not a new species of debt.
+
+**Goal 29, `cumul_η_record`, is the same shape and is not done.** (O10) already
+supplies the passage between the specification's single comparison of two
+rebuilt records and `cd_eta_record`'s `Alli` of projection comparisons; what is
+missing is the normalisation and stripping, which needs the projections of the
+two subjects walked in step rather than one application peeled at a time.
+
+**Where (O8) stands.** Twenty of twenty nine closed: goals 1, 3, 4, 6, 7, 10,
+11, 12, 15, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28. Two in part: goal 5 at
+a sort, goal 8 at an opaque constant. Seven open: goal 2 (`cumul_Sym`, the
+`hO8Ty` stratification of section 62), goals 9, 13, 14 (`cumul_App`,
+`cumul_Case`, `cumul_Proj`, each needing both `ConvWhnfTransStatement` and the
+neutral completeness described in section 71), goal 16 (`cumul_CoFix`, blocked
+by the rule gap of section 65), goal 21 (`cumul_iota_irrel`), and goal 29.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
