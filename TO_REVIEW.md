@@ -3450,6 +3450,39 @@ rules).
 
 ---
 
+### 71. `HEAD`, `cumul_Fix` closes outright, and why the other three do not
+
+`complete_Fix` closes goal 15 of (O8) with no residue, which brings the count
+to nineteen of twenty nine. The reason it closes while `cumul_App`,
+`cumul_Case` and `cumul_Proj` do not is worth recording, because it is not
+obvious from the rules.
+
+A BARE fixpoint is always neutral. `whne_tFix_short` fires whenever the
+fixpoint unfolds, since with no arguments the recursive one is never reached
+(`nth_error [] narg = None` for every `narg`), and `whne_tFix_undef` fires when
+it does not unfold. So `tFix mfix idx` can never be a redex, and there is no
+stepping branch to split off. That is `whne_tFix_bare`.
+
+The other three each have a subject that CAN be a redex: an application whose
+head is a lambda, a case on a constructor spine, a projection on one. Those
+split, and the stepping branch waits on `ConvWhnfTransStatement`.
+
+**But the neutral branch of those three is not free either, and this is the
+part worth writing down.** `cn_App`, `cn_Case` and `cn_Proj` each want their
+head or scrutinee compared at the NEUTRAL layer, `~W`, while the induction
+hypothesis supplies only a CHECKING comparison, `≤A`. Recovering one from the
+other is not mere inversion. A checking comparison between two neutrals can
+come from `cd_Refl` (the two terms equal), from `cd_PI` (the type irrelevant),
+from `cd_eta_fun` or from `cd_eta_record`, as well as from the three `cd_ne`
+rules, and only the last three hand back a `~W`. So those three cases need the
+neutral completeness of the algorithm and not just a case split.
+
+`cumul_Fix` avoids all of this because its comparison premise is a
+`cumul_mfixpoint`, a comparison of the two definition blocks, and not a
+comparison of a scrutinee that has to be re-read at another layer.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
