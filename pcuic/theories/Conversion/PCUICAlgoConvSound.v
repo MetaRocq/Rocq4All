@@ -158,22 +158,50 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
        [validity_global Σ]).  This is the same re-indexing that
        PCUICValidity.v records as the client of [validity_sort].
 
-    3. [wh_fix].  [cumul_fix] needs [is_relevant typing Σ Γ T] for the T it
-       concludes at, which under induction on typing is the ambient type
-       index; [wh_fix] supplies relevance of ITS OWN [T], a possibly
-       different type of the same term.  Transporting relevance between two
-       types of one term is uniqueness of types plus
-       Conversion/PCUICSortRelevance.v's [compare_sort_relevance], and
-       uniqueness of types is not available here.
+    3. [wh_fix].  GONE.  [cumul_fix]'s relevance premise used to be about the
+       type of the fixpoint application, which under induction on typing is
+       the ambient type index, while [wh_fix] supplied relevance of a possibly
+       different type of the same term; bridging them was uniqueness of types.
+       Both rules now speak of the type of the STRUCTURAL ARGUMENT, the same
+       type, and the case is discharged: see [whred1_cumulSpec_fix] above.
 
-    So what is left is exactly inversion, validity and uniqueness of types,
-    the cluster the whole branch is blocked on, with nothing specific to
-    reduction in it any more.
+    So what is left is exactly inversion at [tLambda] and validity, and the
+    fixpoint case is no longer among them.
 
     In the shape below the hypothesis [Σ ;;; Γ |- t : A] is what the two
     call sites in [red_typed_spec] supply; [red_typed] also has the target
     typed at [A], via [red_typed_source] of its tail, and that extra
     hypothesis was checked not to unblock any of the three cases above. *)
+(** The [wh_fix] case of (O2), DISCHARGED, and the point of moving
+    [cumul_fix]'s relevance premise onto the structural argument.  Before that
+    move the rule asked for relevance of the type of the fixpoint application,
+    which under induction on typing is the ambient type index, while the
+    reduction supplied relevance of a possibly different type of the same
+    term; bridging them was uniqueness of types.  Now both rules speak of the
+    SAME type, the argument's, and the case is six lines. *)
+Lemma whred1_cumulSpec_fix Γ mfix idx args a narg fn Targ A :
+  Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a : A ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  #|args| = narg ->
+  isConstruct_app a = true ->
+  Σ ;;; Γ |- a : Targ ->
+  is_relevant typing Σ Γ Targ ->
+  Σ ;;; Γ ⊢ tApp (mkApps (tFix mfix idx) args) a ≤S[Conv]
+            mkApps fn (args ++ [a]) : A.
+Proof.
+  intros hty hu hlen hc harg hrel.
+  assert (hle : #|args| <= narg) by lia.
+  assert (hnth : nth_error (args ++ [a]) narg = Some a).
+  { rewrite nth_error_app2; [|exact hle].
+    rewrite hlen. rewrite Nat.sub_diag. reflexivity. }
+  assert (e : tApp (mkApps (tFix mfix idx) args) a
+              = mkApps (tFix mfix idx) (args ++ [a])).
+  { rewrite mkApps_app. reflexivity. }
+  rewrite e. rewrite e in hty.
+  eapply cumul_fix; try eassumption.
+  unfold is_constructor. rewrite hnth. exact hc.
+Qed.
+
 Lemma whred1_cumulSpec Γ t u A :
   Σ ;;; Γ |- t : A -> whred1 Σ Γ t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 Proof.

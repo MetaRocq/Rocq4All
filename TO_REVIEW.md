@@ -1363,6 +1363,60 @@ about what the strategy does rather than about which terms are normal.
 
 ---
 
+### 30. `HEAD`, the fixpoint case of O2 closes, and what is left
+
+**`whred1_cumulSpec_fix` is proved**, six lines. It is the `wh_fix` case of O2
+and the payoff of section 28: both `cumul_fix` and `wh_fix` now speak of the
+type of the **structural argument**, the same type, so there is nothing to
+bridge. Before the move, one asked for relevance of the ambient type index and
+the other supplied relevance of a possibly different type of the same term, and
+bridging them was uniqueness of types.
+
+**O2's list of hard cases is now two, and neither is about reduction**:
+`wh_beta` needs inversion at `tLambda`, `wh_zeta` needs validity. Everything
+else in that induction is a congruence or a rule whose `cumulSpec0` counterpart
+concludes at a type supplied by a typing premise.
+
+## What is next, in order
+
+**1. O4's neutral case needs a decision, and it is the same shape as the last
+two.** With `cd_ne_type` simplified (section 27),
+`conv_whnf_neutral_type_inv` gives `Σ ;;; Γ ⊢ A ~W[Conv] C ▹ tSort S` and O4
+needs `whne Σ Γ C`, because `ne-ins` requires its type to be neutral. I
+investigated the obvious route, "a `conv_ne` relates neutrals", and **it is
+false as the rules stand**:
+
+- `cn_Rel` does not record that the variable has no body, and `cn_Const` does
+  not record that the constant has none. Both are correct additions and mirror
+  `whne_tRel` and `whne_tConst`.
+- `cn_App` is the real obstruction. It compares `tApp t a` with `tApp t' a'`
+  whenever the heads are related, including when the head is a fixpoint about
+  to fire, in which case the application is not neutral at all. The weaker
+  statement "`conv_ne` PRESERVES neutrality" fails at the same place, because
+  the arguments are compared by the CHECKING judgement, which carries no
+  neutrality.
+
+  This is not unsoundness; it is `conv_ne` being larger than the neutrals, the
+  safe direction for completeness. But it means O4 cannot read neutrality of
+  the right-hand side off the comparison without a side condition on `cn_App`.
+
+In logrel-mltt the corresponding step of `convConv` gets "a whnf convertible to
+a neutral type is neutral" from the logical relation. **The cheapest analogue
+here is to give `cn_App` the condition that keeps it inside the neutrals**, but
+that is a rule change and belongs to you.
+
+**2. O14**, principality of the inferred type of a neutral, which O3 has needed
+since `cd_ne` took its `ne-ins` shape, and which O4 needs through O3.
+
+**3. O4 itself**, once 1 and 2 are settled. Every other ingredient is proved:
+injectivity of Pi and of applied inductives (section 22), O12 (section 25).
+
+**4. The two remaining cases of O2**, inversion at `tLambda` and validity, and
+`record_eta_spine`, which wants the spine machinery. These are the same cluster
+the 15 remaining half-obligations of `PCUICCumulTyping.v` wait on.
+
+---
+
 ## Current state of affairs, 2026-09-08
 
 **TLDR.** Steps 1 to 4 of the plan are done. The specification is sound, its 29
