@@ -176,10 +176,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     the argument context of the single constructor one projection at a time;
     every step there goes through [PCUICSpine.v].
 
-    It is no longer a gap: PCUICProjTypeValid.v PROVES it, as
-    [projection_type_valid], from two facts about the ABSTRACT INSTANCE of a
-    declaration and nothing else.  It cannot be discharged here, since that
-    file reuses [projection_context_gen] and so has to sit after this one; the
+    It is no longer a gap: PCUICProjTypeValid.v PROVES it, unconditionally, as
+    [projection_type_valid].  It cannot be discharged here, since that file
+    reuses [projection_context_gen] and so has to sit after this one; the
     discharge is [validity_gaps_of_ind_params] of PCUICValidityFull.v. *)
 Context (hProjType :
   forall (p : projection) mdecl idecl cdecl pdecl,

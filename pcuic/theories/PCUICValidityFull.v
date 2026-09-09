@@ -260,28 +260,16 @@ Definition validity_gaps_of_proj {cf : checker_flags} {Σ : global_env_ext}
 (*  PCUICProjTypeValid.v closes [hProjType]: the stored type of a projection   *)
 (*  is a type in [projection_context_gen].  It is upstream's                   *)
 (*  [PCUICInductives.declared_projection_type], reproved from the typed        *)
-(*  system, and what it rests on is not a fact about projections at all but    *)
-(*  two facts about the ABSTRACT INSTANCE of a declaration: that it is a       *)
-(*  consistent instance of the declaration's own universe context, and that it *)
-(*  acts as the identity on anything typed in the environment that context     *)
-(*  makes.  Both are upstream lemmas of                                        *)
-(*  Conversion/PCUICUnivSubstitutionConv.v, and PCUICProjTypeValid.v section 4 *)
-(*  records why they are not rebuilt there.                                    *)
+(*  system, and it is unconditional: what it needs beyond this branch, two     *)
+(*  facts about the ABSTRACT INSTANCE of a declaration, is proved in           *)
+(*  PCUICAbstractInstance.v.                                                   *)
 (*                                                                            *)
-(*  So a client of validity now has to supply, besides those two, only         *)
-(*  [vg_ind_params], which PCUICIndSpine.v reduces further.                    *)
+(*  So a client of validity has to supply only [vg_ind_params], which          *)
+(*  PCUICIndSpine.v reduces further.                                           *)
 (* ========================================================================== *)
 
 Definition validity_gaps_of_ind_params {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ}
-  (hAbstractCons : forall mind mdecl,
-     declared_minductive Σ mind mdecl ->
-     consistent_instance_ext (Σ.1, ind_universes mdecl) (ind_universes mdecl)
-       (uabs mdecl))
-  (hAbstractId : forall mind mdecl,
-     declared_minductive Σ mind mdecl ->
-     forall Γ t T, (Σ.1, ind_universes mdecl) ;;; Γ |- t : T ->
-       (t@[uabs mdecl] = t) × (T@[uabs mdecl] = T))
   (hIndParams : forall Γ (ind : inductive) mdecl idecl u c args,
       declared_inductive Σ ind mdecl idecl ->
       Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
@@ -290,5 +278,5 @@ Definition validity_gaps_of_ind_params {cf : checker_flags} {Σ : global_env_ext
       × subslet Σ Γ (List.rev args) (smash_context [] mdecl.(ind_params)@[u]))
   : validity_gaps Σ :=
   {| vg_case_spine := @PCUICCasePredicate.case_predicate_spine_subst cf Σ wfΣ ;
-     vg_proj_type := projection_type_valid hAbstractCons hAbstractId ;
+     vg_proj_type := @projection_type_valid cf Σ wfΣ ;
      vg_ind_params := hIndParams |}.
