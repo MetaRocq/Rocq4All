@@ -79,6 +79,64 @@ Proof.
   - exact (lt_conv _ _ _ _ _ (IHtyping1 na0 A0 b0 elam) c).
 Qed.
 
+(** ** The typing half of the cofixpoint residue
+
+    The same split, at the other head.  A cofixpoint spine is either the
+    cofixpoint itself or an application, so every typing rule whose subject is
+    neither is excluded outright, and three survive: [type_CoFix],
+    [type_App] and [type_Cumul].  This mirrors [ctor_spine_type] of
+    Conversion/PCUICTypeShape.v rule for rule. *)
+
+Lemma mkApps_tCoFix_eq_tApp {mfix idx args t a} :
+  mkApps (tCoFix mfix idx) args = tApp t a ->
+  ∑ args', (args = args' ++ [a]) × (t = mkApps (tCoFix mfix idx) args').
+Proof.
+  induction args using rev_ind.
+  - cbn. intros e. discriminate e.
+  - intros e. rewrite mkApps_app in e. cbn in e. noconf e.
+    exists args. split; reflexivity.
+Qed.
+
+Ltac cofix_clash :=
+  match goal with
+  | e : _ = mkApps (tCoFix _ _) _ |- _ =>
+      exfalso;
+      let e' := fresh in
+      destruct (mkApps_nisApp (eq_sym e) eq_refl) as [e' _]; discriminate e'
+  end.
+
+(** As with [ctor_spine_type], [cs_app] does not ask for the argument to be
+    typed and [cs_conv] does not ask for the target to be typed: dropping
+    those premises only makes the family larger, hence the hypothesis about it
+    stronger, and neither is of any use in refuting [tSort]. *)
+Inductive cofix_spine_type {cf : checker_flags} (Σ : global_env_ext)
+  (Γ : context) : term -> Type :=
+| cs_decl mfix idx decl :
+    nth_error mfix idx = Some decl -> cofix_spine_type Σ Γ decl.(dtype)
+| cs_app na A B a :
+    cofix_spine_type Σ Γ (tProd na A B) -> cofix_spine_type Σ Γ (B {0 := a})
+| cs_conv A B s :
+    cofix_spine_type Σ Γ A ->
+    Σ ;;; Γ ⊢ A ≤S[Cumul] B : tSort s ->
+    cofix_spine_type Σ Γ B.
+
+Lemma typing_cofix_spine_type {cf : checker_flags} {Σ : global_env_ext}
+  {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall mfix idx args, t = mkApps (tCoFix mfix idx) args ->
+  cofix_spine_type Σ Γ T.
+Proof.
+  induction H; intros mfix0 idx0 sp ecofix; try cofix_clash.
+  - (* type_App: the spine loses its last argument, and [cs_app] puts it back *)
+    destruct (mkApps_tCoFix_eq_tApp (eq_sym ecofix)) as [sp' [_ e]].
+    exact (cs_app _ _ _ _ _ u (IHtyping2 mfix0 idx0 sp' e)).
+  - (* type_CoFix: the base case *)
+    destruct sp as [|x sp _] using rev_ind;
+      [cbn in ecofix; noconf ecofix; eapply cs_decl; eassumption|].
+    rewrite mkApps_app in ecofix. cbn in ecofix. discriminate ecofix.
+  - (* type_Cumul *)
+    exact (cs_conv _ _ _ _ _ (IHtyping1 mfix0 idx0 sp ecofix) c).
+Qed.
+
 Section Shape.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -132,6 +190,17 @@ Theorem no_lambda_at_sort_from : no_prod_chain_to_sort -> no_lambda_at_sort.
 Proof using Type.
   intros h Γ na A t S hty.
   exact (h Γ S (typing_lam_type hty na A t eq_refl)).
+Qed.
+
+(** And the cofixpoint residue is likewise purely about chains. *)
+Definition no_cofix_chain_to_sort : Type :=
+  forall Γ S, cofix_spine_type Σ Γ (tSort S) -> False.
+
+Theorem no_cofix_spine_at_sort_from :
+  no_cofix_chain_to_sort -> no_cofix_spine_at_sort.
+Proof using Type.
+  intros h Γ mfix idx args S hty.
+  exact (h Γ S (typing_cofix_spine_type hty mfix idx args eq_refl)).
 Qed.
 
 Theorem whnf_type_shape
