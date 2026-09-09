@@ -663,15 +663,30 @@ with conv_ne {cf : checker_flags}
     whne Σ Γ (tApp t a) -> whne Σ Γ (tApp t' a') ->
     Σ ;;; Γ ⊢ tApp t a ~↑[pb] tApp t' a' ▹ B {0 := a}
 
-| cn_Case : forall ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
+(* The three MIRROR premises, at the right-hand predicate [p'], are what
+   symmetry (O5) needs and what [cumul_Case] does not carry; the reasoning is
+   design note section 7, where [cd_Prod] carries
+   [lift_typing typing Σ Γ (j_vass_s na' a' s1)] for exactly this reason, and
+   [cd_Ind] and [cd_Construct] carry theirs.  Without them, swapping the two
+   sides leaves the rule's typing premises stranded on the wrong predicate and
+   [cn_Case] cannot be rebuilt at all.  (O3) discharges them by not using
+   them, as it already does for the other three. *)
+| cn_Case : forall ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+    let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+    let ptm' := it_mkLambda_or_LetIn predctx' p'.(preturn) in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                        typing Σ Γ ci p ps mdecl idecl ptm brs ->
+    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps) ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+                         typing Σ Γ ci p' ps mdecl idecl indices' predctx' ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+                       typing Σ Γ ci p' ps mdecl idecl ptm' brs' ->
     cumul_predicate (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) (compare_universe Σ Conv) Γ p p' pty ps ->
     Σ ;;; Γ ⊢ c ~↓[Conv] c' ▹ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
     cumul_branches (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) Γ p brs brs' typs ->
