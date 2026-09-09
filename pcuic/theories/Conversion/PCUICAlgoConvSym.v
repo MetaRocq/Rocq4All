@@ -194,6 +194,25 @@ Proof using wfΣ normΣ hSR hNoBlock.
   - apply cd_Refl. exact (red_typed_target _ _ _ _ _ _ r).
 Qed.
 
+(** Reflexivity of the checking layer at an arbitrary well typed term, which
+    (O8) needs wherever the specification uses [cumul_Refl].  The type is
+    normalised first, then the term is retyped along that reduction and
+    normalised in turn, and [cd_Refl] closes it: both sides are the same term,
+    so they have the same weak head normal form. *)
+Lemma algo_refl_term (hO2 : @Whred1CumulSpecStatement cf) {Γ t A s} :
+  Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ |- t : A ->
+  Σ ;;; Γ ⊢ t ≤A[Conv] t : A.
+Proof using wfΣ normΣ hSR hNoBlock.
+  intros hA ht.
+  destruct (whnf_of hA) as (B & rA & wB).
+  assert (htB : Σ ;;; Γ |- t : B)
+    by (eapply (retype_along_red hO2); [exact rA|exact ht]).
+  destruct (whnf_of htB) as (t' & rt & wt).
+  eapply cc_red;
+    [exact hA|exact rA|exact wB|exact rt|exact wt|exact rt|exact wt|].
+  apply cd_Refl. exact (red_typed_target _ _ _ _ _ _ rt).
+Qed.
+
 (** Both sides of a type comparison are types at the index. *)
 Lemma conv_check_typed {Γ pb A B S} :
   Σ ;;; Γ ⊢ A ≤A[pb] B : tSort S ->
