@@ -48,11 +48,23 @@
       induction.  That is the half of the rule that is not about the spine,
       and it is proved here as [inversion_Proj].
 
-    What is left over is stated at the point of use.  In one sentence each:
-    which substitution the constructor's arguments form for the branch
-    context (and that the branch type, so substituted, converts to the case's
-    own type), and which type the projected argument of a constructor
-    application has. *)
+    - the inversion of [tCase], for [gaps_iota_irrel_rhs], in the same shape;
+      and the arity of the projection list [make_projections] emits, which is
+      [context_assumptions] of the branch context and so is exactly what
+      [expand_lets] of that context leaves to be filled.
+
+    What is left over is stated at the point of use, one named [Definition]
+    per field so that a client can refer to it:
+
+    - [branch_spine_subst_stmt]: which subslet the constructor's arguments
+      form for the branch context, and that the branch type, so substituted,
+      converts to the case's own type;
+    - [proj_arg_typing_stmt]: which type the projected argument of a
+      constructor application has;
+    - [iota_irrel_rhs_stmt]: that the generated projections are well typed,
+      plus two components that are artefacts of how [gaps_iota_irrel_rhs] was
+      extracted from [cumul_iota_irrel] rather than of the rule (see the
+      comment on that definition).  *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
