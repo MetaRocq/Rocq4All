@@ -499,8 +499,8 @@ End SubstIdentity.
 (* ========================================================================== *)
 (** * The two shapes a declaration's clients want                             *)
 (*                                                                            *)
-(*  Both keyed on a [declared_minductive], since that is the only way this     *)
-(*  development ever reaches the environment [(Σ.1, ind_universes mdecl)].     *)
+(*  Both keyed on a [declared_minductive], since that is the only way this    *)
+(*  development ever reaches the environment [(Σ.1, ind_universes mdecl)].    *)
 (* ========================================================================== *)
 
 (** The abstract instance of a declaration, as an [Instance.t].  The invariant
