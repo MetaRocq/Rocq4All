@@ -35,7 +35,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICSN PCUICNormal
      PCUICSortRelevance
      PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress
-     PCUICNoBlock PCUICAlgoConvRename PCUICAlgoConvSymFix PCUICSubstAudit.
+     PCUICNoBlock PCUICAlgoConvRename PCUICAlgoConvSymFix PCUICSubstAudit
+     PCUICSymAudit.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -189,36 +190,86 @@ Context (hProjTy : forall Γ (i : inductive) mdecl idecl cdecl pdecl
       [validity_Proj] stopped one substitution short and rests on the two
       fields of [validity_gaps] this section already assumes as [vg]. *)
 
-(** Two inference rules whose swap is parked whole, each stated as exactly the
-    motive at that head former.  What each is waiting for, precisely:
+(** One inference rule whose swap is parked whole, stated as exactly the motive
+    at that head former.  [cn_Const] infers [decl.(cst_type)@[u]] and its swap
+    infers [decl.(cst_type)@[u']], so the residual is a UNIVERSE INSTANCE
+    congruence for the ALGORITHMIC relation.  Typing/PCUICUnivInstanceCongr.v
+    has it for the specification only, and lifting it means building a
+    [cc_red], hence normalising [cst_type@[u]].
 
-    - [cn_Const] infers [decl.(cst_type)@[u]] and its swap infers
-      [decl.(cst_type)@[u']], so the residual is a UNIVERSE INSTANCE congruence
-      for the ALGORITHMIC relation.  Typing/PCUICUnivInstanceCongr.v has it for
-      the specification only, and lifting it means building a [cc_red], hence
-      normalising [cst_type@[u]].
+    Parking it at the motive is sound HERE and nowhere else on this list:
+    [cn_Const] has no conversion premise, so its case binds no induction
+    hypothesis and none is discarded.  [cn_Const_swap] of
+    Conversion/PCUICSymAudit.v proves the [~N] half unconditionally, and
+    [hConstSym] is proved EQUIVALENT there to [const_univ_congr], a statement
+    mentioning no symmetry; so the real debt at this rule is completeness of
+    the checking layer, not symmetry.  See TO_REVIEW.md section 56.
 
-    - [cn_Case] needs its scrutinee's inferred spine identified with the
-      RIGHT-hand predicate's parameters and indices.  The mirror premises added
-      to that rule supply everything else; this last constraint is between the
-      inversion's output and [cumul_predicate]'s components, and is the point
-      flagged in TO_REVIEW.md section 36.
-
-    [cn_Fix] and [cn_CoFix] used to be parked here in the same way, and that
-    was a mistake: stating them at the motive on the bare derivation discards
-    the induction hypothesis, so discharging them at that type proves symmetry
-    from symmetry.  They are now closed inside the induction, by [cn_Fix_sym]
-    and [cn_CoFix_sym] of Conversion/PCUICAlgoConvSymFix.v, which take the
-    rule's premises plus a [fix_swap_data] built from the rule's own
-    [cumul_mfixpoint] and from [IHcm], and assume no symmetry. *)
+    [cn_Fix], [cn_CoFix] and [cn_Case] used to be parked here in the same way,
+    and that was a mistake: stating them at the motive on the bare derivation
+    discards the induction hypothesis, so discharging them at that type proves
+    symmetry from symmetry.  They are now closed inside the induction, by
+    [cn_Fix_sym] and [cn_CoFix_sym] of Conversion/PCUICAlgoConvSymFix.v and by
+    [cn_Case_sym] of Conversion/PCUICSymAudit.v, none of which assumes any
+    symmetry. *)
 Context (hConstSym : forall Γ pb c u u' A,
             Σ ;;; Γ ⊢ tConst c u ~N[pb] tConst c u' ▹ A ->
             ∑ B s, (Σ ;;; Γ ⊢ tConst c u' ~N[Conv] tConst c u ▹ B)
-                   × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s))
-        (hCaseSym : forall Γ pb ci p p' c c' brs brs' A,
-            Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs' ▹ A ->
-            ∑ B s, (Σ ;;; Γ ⊢ tCase ci p' c' brs' ~N[Conv] tCase ci p c brs ▹ B)
                    × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)).
+
+(** The two residues of the [cn_Case] case, both stated over a [cn_Case]
+    DERIVATION so that every piece of the conclusion is tied to the rule's own
+    data, and neither mentioning symmetry.
+
+    [hCaseSym] used to be parked here, at the motive, and that is circular:
+    [hCaseSym_entails_predicate_swap], [hCaseSym_entails_branches_swap] and
+    [hCaseSym_entails_scrutinee_swap] of Conversion/PCUICSymAudit.v derive the
+    three swapped sub-comparisons from it and a [cn_Case] derivation alone,
+    while the call site bound [IHp], [IHc] and [IHbrs] and dropped all three.
+    See TO_REVIEW.md sections 56 and 58.
+
+    What is left once the case is closed from those three induction hypotheses
+    by [cn_Case_sym] is:
+
+    - [hCaseTy], the comparison of the two INFERRED types, which is the same
+      kind of residual as at [cn_App] and [cn_Proj]: the inferred type mentions
+      the left predicate, the indices and the scrutinee, and the swap infers
+      the primed one;
+    - [hCaseCtx], the two context moves, which are congruence of
+      [inst_case_context] under the predicate's own parameter and instance
+      comparisons, transported to the relation (O12) consumes.  Both are
+      structural and neither is about symmetry. *)
+Context (hCaseTy : forall Γ pb ci p p' c c' brs brs' (indices indices' : list term)
+            mdecl idecl,
+            Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs'
+                 ▹ mkApps (it_mkLambda_or_LetIn
+                             (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                             p.(preturn))
+                          (indices ++ [c]) ->
+            ∑ s, Σ ;;; Γ
+                   ⊢ mkApps (it_mkLambda_or_LetIn
+                               (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                               p.(preturn))
+                            (indices ++ [c])
+                   ≤A[Conv] mkApps (it_mkLambda_or_LetIn
+                               (case_predicate_context ci.(ci_ind) mdecl idecl p')
+                               p'.(preturn))
+                            (indices' ++ [c'])
+                   : tSort s).
+
+Context (hCaseCtx : forall Γ pb ci p p' c c' brs brs' (typs indices : list term)
+            mdecl idecl,
+            Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs'
+                 ▹ mkApps (it_mkLambda_or_LetIn
+                             (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                             p.(preturn))
+                          (indices ++ [c]) ->
+            @ctx_change cf Σ (Γ ,,, inst_case_predicate_context p')
+                             (Γ ,,, inst_case_predicate_context p)
+            × All3 (fun br br' (_ : term) =>
+                      @ctx_change cf Σ (Γ ,,, inst_case_branch_context p' br')
+                                       (Γ ,,, inst_case_branch_context p br))
+                   brs brs' typs).
 
 (* ========================================================================== *)
 (** * Normalisation, and reflexivity of the checking layer                    *)
@@ -372,7 +423,7 @@ Lemma conv_sym_all Γ pb :
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A ->
      ∑ B s, (Σ ;;; Γ ⊢ u ~W[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s)).
 Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
-      hConstSym hCaseSym hIotaIrrelRen.
+      hConstSym hCaseTy hCaseCtx hIotaIrrelRen.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
     (fun Γ pb t u A _ => pb = Conv -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A)
@@ -521,11 +572,37 @@ Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg 
       * exact hne.
     + exfalso. eapply sort_not_irrelevant_of_no_sort_at_sProp; eassumption.
 
-  (* --- cn_Case, parked ------------------------------------------------ *)
+  (* --- cn_Case: closed inside the induction, so that [IHp] and [IHbrs] are
+         what supply the backward halves of [case_swap_data].  The scrutinee
+         half is the rule's own MIRROR premise [hc2], which is why that premise
+         had to be added; see the head of Conversion/PCUICAlgoConv.v at
+         [cn_Case]. --------------------------------------------------------- *)
   - intros Γ pb ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl
       predctx ptm predctx' ptm' hdecl hret hside hbrty hret' hside' hbrty'
-      hp IHp hc IHc hbrs IHbrs.
-    eapply (hCaseSym _ pb). eapply cn_Case; eassumption.
+      hp IHp hc IHc hc2 IHc2 hbrs IHbrs.
+    (* the derivation itself, for the two residues to be read off *)
+    assert (hder : Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs'
+                        ▹ mkApps ptm (indices ++ [c]))
+      by (eapply cn_Case; eassumption).
+    destruct (hCaseCtx Γ pb ci p p' c c' brs brs' typs indices
+                mdecl idecl hder) as [hpctxsw hbrctxsw].
+    (* [case_swap_data], field by field *)
+    assert (hdata : @case_swap_data cf Σ Γ ci p p' c c' brs brs' pty typs ps indices').
+    { destruct IHp as [hpars IHpars hrest IHrest].
+      destruct IHrest as [huniv _ hrest2 IHrest2].
+      destruct IHrest2 as [hpctxeq _ hret2 IHret2].
+      refine (_, (IHret2 eq_refl, (_, (hpctxsw, hc2)))).
+      - (* the parameters, the other way round *)
+        apply All3_swap. eapply All3_all_impl; [exact IHpars|].
+        intros x y z r X. exact (X eq_refl).
+      - (* the branch bodies, the other way round, with the context moves *)
+        apply All3_mix; [|exact hbrctxsw].
+        eapply All3_all_impl; [exact IHbrs|].
+        intros br br' ty r X. destruct X as [_ _ hbod IHbod].
+        exact (IHbod eq_refl). }
+    exact (cn_Case_sym hdecl hret hside hbrty hret' hside' hbrty' hp hbrs hc
+             hdata (hCaseTy Γ pb ci p p' c c' brs brs' indices indices'
+                      mdecl idecl hder)).
 
   (* --- cn_Proj -------------------------------------------------------- *)
   - intros Γ pb p c c' u mdecl idecl cdecl pdecl args hdecl hlen hc IHc.
@@ -608,7 +685,7 @@ Qed.
 Theorem conv_check_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A.
 Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
-      hConstSym hCaseSym hIotaIrrelRen.
+      hConstSym hCaseTy hCaseCtx hIotaIrrelRen.
   intro h. exact ((conv_sym_all Γ Conv).1 t u A h eq_refl).
 Qed.
 
@@ -616,7 +693,7 @@ Theorem conv_ne_sym {Γ t u A} :
   Σ ;;; Γ ⊢ t ~N[Conv] u ▹ A ->
   ∑ B s, (Σ ;;; Γ ⊢ u ~N[Conv] t ▹ B) × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
 Proof using wfΣ normΣ hrel hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hO8Ty hProjTy
-      hConstSym hCaseSym hIotaIrrelRen.
+      hConstSym hCaseTy hCaseCtx hIotaIrrelRen.
   exact ((conv_sym_all Γ Conv).2.2.1 t u A).
 Qed.
 
