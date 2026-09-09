@@ -62,7 +62,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICWfUniverses PCUICSN PCUICNormal
-     PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape PCUICWhnfTypeShape
+     PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape PCUICWhnfTypeShape PCUICAlgoConvRename
      PCUICSigmaCalculus PCUICWeakeningTyp.
 
 Set Default Goal Selector "!".
@@ -99,6 +99,10 @@ Context (hSpecTyped : forall Γ pb t u A,
 (** Validity.  Proved modulo [validity_gaps] of PCUICValidityFull.v, three of
     whose five global-head cases are closed on this branch. *)
 Context (hValid : forall Γ t T, Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s).
+
+(** The one case Conversion/PCUICAlgoConvRename.v parks, reached here through
+    the weakening of a strategy step that the eta case of section 5b needs. *)
+Context (hIotaIrrelRen : whred1_rename_iota_irrel Σ).
 
 (** (O4), proved in Conversion/PCUICAlgoConvType.v. *)
 Context (hO4 : forall Γ pb t u A B s,
@@ -251,18 +255,18 @@ Qed.
 (* ========================================================================== *)
 (** * 3. The cases of (O8) that close with no new input                       *)
 (*                                                                            *)
-(*  Eighteen of the twenty nine here, and transitivity in section 4 makes     *)
-(*  nineteen: the nine reduction rules that are strategy steps, the three     *)
-(*  structural rules other than symmetry, the two type formers,               *)
-(*  [cumul_Construct], [cumul_Lambda], [cumul_LetIn] and [cumul_Fix].  Two    *)
-(*  more are closed in PART: [cumul_Ind] at a sort, which is the only type    *)
-(*  its algorithmic rule concludes at, and [cumul_Const] at an OPAQUE         *)
-(*  constant, a transparent one not being neutral.  [cumul_LetIn] rests on    *)
-(*  one substitution hypothesis, stated and argued for in section 3d.  Each   *)
-(*  lemma is stated in exactly the shape the corresponding case of            *)
-(*  [cumulSpec0_ind_all] presents, so that assembling the induction is        *)
-(*  mechanical once the rest are settled.  What is left, and why, is listed   *)
-(*  at the end of the file.                                                   *)
+(*  Eighteen of the twenty nine here; transitivity in section 4 and eta in    *)
+(*  section 5b make twenty: the nine reduction rules that are strategy        *)
+(*  steps, the three structural rules other than symmetry, the two type       *)
+(*  formers, [cumul_Construct], [cumul_Lambda], [cumul_LetIn],                *)
+(*  [cumul_Fix] and [cumul_η_fun].  Two more are closed in PART:              *)
+(*  [cumul_Ind] at a sort, which is the only type its algorithmic rule        *)
+(*  concludes at, and [cumul_Const] at an OPAQUE constant, a transparent one  *)
+(*  not being neutral.  [cumul_LetIn] rests on one substitution hypothesis,   *)
+(*  stated and argued for in section 3d.  Each lemma is stated in exactly     *)
+(*  the shape the corresponding case of [cumulSpec0_ind_all] presents, so     *)
+(*  that assembling the induction is mechanical once the rest are settled.    *)
+(*  What is left, and why, is listed at the end of the file.                  *)
 (* ========================================================================== *)
 
 (** The workhorse for the nine reduction rules.  A rule that is a strategy
@@ -1121,6 +1125,164 @@ Proof using wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
   - exact hty'.
 Qed.
 
+(** The dual of [cc_red_prepend]: a strategy step in front of BOTH sides can
+    also be removed.  This is where determinism does the work.  [cc_red] is the
+    only rule of the checking layer, so the derivation reduces [t] to a weak
+    head normal form; [t] takes a step, so it is not one already, so that
+    reduction is not empty; and its first step is [t ⇝w t1] by [whred1_det].
+    Removing it leaves the rest of the same sequence. *)
+Lemma cc_red_strip {Γ pb t t1 u u1 A} :
+  Σ ;;; Γ |- t ⇝w t1 -> Σ ;;; Γ |- u ⇝w u1 ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
+  Σ ;;; Γ ⊢ t1 ≤A[pb] u1 : A.
+Proof using wfΣ hrel.
+  intros st su h. depelim h.
+  rename r0 into rt, r1 into ru, w0 into wt, w1 into wu.
+  assert (rt1 : red_typed typing Σ Γ B t1 t').
+  { depelim rt.
+    - exfalso. exact (whnf_whred1 (hrel := hrel) wt st).
+    - rewrite (whred1_det (hrel := hrel) st w0). exact rt. }
+  assert (ru1 : red_typed typing Σ Γ B u1 u').
+  { depelim ru.
+    - exfalso. exact (whnf_whred1 (hrel := hrel) wu su).
+    - rewrite (whred1_det (hrel := hrel) su w0). exact ru. }
+  eapply cc_red; [exact t0|exact r|exact w|exact rt1|exact wt|exact ru1|exact wu|].
+  exact c.
+Qed.
+
+(** One-sided strips.  [cc_red_strip] above needs both sides to step, and the
+    eta case needs to walk two reduction sequences of DIFFERENT lengths, so
+    each side is peeled on its own. *)
+Lemma cc_red_strip_l {Γ pb t t1 u A} :
+  Σ ;;; Γ |- t ⇝w t1 ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t1 ≤A[pb] u : A.
+Proof using wfΣ hrel.
+  intros st h. depelim h.
+  rename r0 into rt, r1 into ru, w0 into wt, w1 into wu.
+  assert (rt1 : red_typed typing Σ Γ B t1 t').
+  { depelim rt.
+    - exfalso. exact (whnf_whred1 (hrel := hrel) wt st).
+    - rewrite (whred1_det (hrel := hrel) st w0). exact rt. }
+  eapply cc_red; [exact t0|exact r|exact w|exact rt1|exact wt|exact ru|exact wu|].
+  exact c.
+Qed.
+
+Lemma cc_red_strip_r {Γ pb t u u1 A} :
+  Σ ;;; Γ |- u ⇝w u1 ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤A[pb] u1 : A.
+Proof using wfΣ hrel.
+  intros su h. depelim h.
+  rename r0 into rt, r1 into ru, w0 into wt, w1 into wu.
+  assert (ru1 : red_typed typing Σ Γ B u1 u').
+  { depelim ru.
+    - exfalso. exact (whnf_whred1 (hrel := hrel) wu su).
+    - rewrite (whred1_det (hrel := hrel) su w0). exact ru. }
+  eapply cc_red; [exact t0|exact r|exact w|exact rt|exact wt|exact ru1|exact wu|].
+  exact c.
+Qed.
+
+Lemma cc_red_strip_whred_l {Γ pb t t1 u A} :
+  whred (Σ := Σ) Γ t t1 ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t1 ≤A[pb] u : A.
+Proof using wfΣ hrel.
+  induction 1 as [t0|t0 w0 v0 s0 _ ih]; [exact (fun h => h)|].
+  intro h. exact (ih (cc_red_strip_l s0 h)).
+Qed.
+
+Lemma cc_red_strip_whred_r {Γ pb t u u1 A} :
+  whred (Σ := Σ) Γ u u1 ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤A[pb] u1 : A.
+Proof using wfΣ hrel.
+  induction 1 as [u0|u0 w0 v0 s0 _ ih]; [exact (fun h => h)|].
+  intro h. exact (ih (cc_red_strip_r s0 h)).
+Qed.
+
+(** ** 5b. Eta, goal 28
+
+    [cd_eta_fun] demands that both subjects be weak head normal forms, and
+    [cumul_η_fun] carries no such premise, so the case has to normalise both
+    sides and move the rule's eta premise along with them.  Moving it is what
+    the one-sided strips above are for: the eta premise compares two
+    APPLICATIONS of the lifted subjects, and a step of a subject becomes a
+    step of the application by [wh_app], so the premise for the normal forms
+    is the given premise with those steps peeled off. *)
+
+(** One step, weakened by one assumption.  This is [whred1_rename] of
+    Conversion/PCUICAlgoConvRename.v at the one renaming that matters here.
+    It is the only place this file needs that file's parked hypothesis. *)
+Lemma whred1_lift1 {Γ na A t v} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,, vass na A) ->
+  closedn #|Γ| t ->
+  Σ ;;; Γ |- t ⇝w v ->
+  Σ ;;; Γ ,, vass na A |- lift0 1 t ⇝w lift0 1 v.
+Proof using wfΣ hIotaIrrelRen.
+  intros wf wext hcl st.
+  assert (rc : ren_change (Σ := Σ) Γ (Γ ,, vass na A) (lift_renaming 1 0)).
+  { exact (weakening_ren_change (Γ := Γ) (Γ' := [vass na A]) (Δ := []) wf wext). }
+  rewrite !lift_rename.
+  exact (whred1_rename hIotaIrrelRen rc st hcl).
+Qed.
+
+(** A whole sequence, weakened the same way.  The typing is threaded only to
+    keep the closedness premise supplied at each step. *)
+Lemma whred_lift1 {Γ na A T t v} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,, vass na A) ->
+  Σ ;;; Γ |- t : T ->
+  whred (Σ := Σ) Γ t v ->
+  whred (Σ := Σ) (Γ ,, vass na A) (lift0 1 t) (lift0 1 v).
+Proof using wfΣ hSR hIotaIrrelRen.
+  intros wf wext hty h.
+  induction h as [t0|t0 w0 v0 s0 _ ih] in T, hty |- *; [constructor|].
+  econstructor.
+  - exact (whred1_lift1 wf wext (subject_closed hty) s0).
+  - exact (ih _ (hSR _ _ _ _ hty s0)).
+Qed.
+
+(** A sequence under an application, by [wh_app]. *)
+Lemma whred_app_l {Γ f f' a} :
+  whred (Σ := Σ) Γ f f' -> whred (Σ := Σ) Γ (tApp f a) (tApp f' a).
+Proof using Type.
+  induction 1 as [f0|f0 g0 h0 s0 _ ih]; [constructor|].
+  econstructor; [exact (wh_app _ _ _ _ _ s0)|exact ih].
+Qed.
+
+(** [cumul_η_fun], goal 28, CLOSED. *)
+Lemma complete_eta_fun {Γ pb na t u A B} :
+  lift_typing typing Σ Γ (j_vass na A) ->
+  Σ ;;; Γ |- t : tProd na A B ->
+  Σ ;;; Γ |- u : tProd na A B ->
+  Σ ;;; Γ ,, vass na A ⊢ tApp (lift0 1 t) (tRel 0)
+       ≤A[Conv] tApp (lift0 1 u) (tRel 0) : B ->
+  Σ ;;; Γ ⊢ t ≤A[pb] u : tProd na A B.
+Proof using wfΣ hrel hSR hO2 hWhnfOf hValid hIotaIrrelRen.
+  intros hj ht hu heta.
+  assert (wf : wf_local Σ Γ) by exact (typing_wf_local ht).
+  assert (wext : wf_local Σ (Γ ,, vass na A))
+    by exact (All_local_env_snoc (decl := vass na A) wf hj).
+  destruct (hWhnfOf _ _ _ ht) as (t' & rt & wt).
+  destruct (hWhnfOf _ _ _ hu) as (u' & ru & wu).
+  destruct (hValid _ _ _ ht) as (s & hP).
+  eapply cc_red.
+  - exact hP.
+  - apply red_typed_refl. exact hP.
+  - apply whnf_tProd.
+  - exact rt.
+  - exact wt.
+  - exact ru.
+  - exact wu.
+  - eapply cd_eta_fun.
+    + exact hj.
+    + exact (red_typed_target _ _ _ _ _ _ rt).
+    + exact (red_typed_target _ _ _ _ _ _ ru).
+    + exact wt.
+    + exact wu.
+    + eapply cc_red_strip_whred_r;
+        [exact (whred_app_l (whred_lift1 wf wext hu (red_typed_whred ru)))|].
+      eapply cc_red_strip_whred_l;
+        [exact (whred_app_l (whred_lift1 wf wext ht (red_typed_whred rt)))|].
+      exact heta.
+Qed.
+
 (* ========================================================================== *)
 (** * 6. What (O8) still costs                                                *)
 (*                                                                            *)
@@ -1212,7 +1374,22 @@ Qed.
 (*    list; when it is a neutral, the case is genuinely stuck and this is the *)
 (*    content of the irrelevant iota rule not being a strategy step.          *)
 (*                                                                            *)
-(*  - Goals 28, 29, [cumul_η_fun] and [cumul_η_record]: [cd_eta_fun] needs    *)
+(*  - Goal 28, [cumul_η_fun], is CLOSED by section 5b.  [cd_eta_fun] demands  *)
+(*    both subjects be weak head normal forms and the specification rule      *)
+(*    carries no such premise, so the case normalises both sides and moves    *)
+(*    the rule's eta premise along with them.  Moving it is what the          *)
+(*    one-sided strips are for: the premise compares two APPLICATIONS of the  *)
+(*    lifted subjects, a step of a subject becomes a step of the application  *)
+(*    by [wh_app], and the premise for the normal forms is the given premise  *)
+(*    with those steps peeled off.  No transitivity is used.                  *)
+(*                                                                            *)
+(*  - Goal 29, [cumul_η_record]: the same shape, and (O10) supplies the       *)
+(*    passage between the specification's single comparison of two rebuilt    *)
+(*    records and [cd_eta_record]'s [Alli] of projection comparisons.  What   *)
+(*    is not yet done is the normalisation and stripping, which needs the     *)
+(*    projections of the two subjects to be walked in step.                   *)
+(*                                                                            *)
+(*  - The superseded note, kept for the record: [cd_eta_fun] needs            *)
 (*    both sides in weak head normal form, which [cumul_η_fun] does not       *)
 (*    carry, so the case has to normalise first and then relate the two eta   *)
 (*    expansions, which needs transitivity.  [cd_eta_record] is (O10), which  *)
