@@ -4653,9 +4653,13 @@ what this map is for.
 
 ### 3. The assumption graph today, and it is ACYCLIC
 
-Build order, from `_RocqProject.in`: `PCUICAlgoConvType` (O4) at 65,
-`PCUICAlgoConvSym` (O5) at 76, `PCUICAlgoConvComplete` (O8) at 78,
-`PCUICAlgoConvTrans` at 79. Edges, read off the `Context` declarations:
+The order that matters is the `Require` graph, not the order of
+`_RocqProject.in`, which is only a file list. Read off the import blocks:
+`PCUICAlgoConvType` (O4) requires `AlgoConv`, `Ctx`, `Props`, `Subst` and
+`SubstAudit`; `PCUICAlgoConvSym` (O5) requires those plus `Rename`, `SymFix`
+and `SymAudit`; **`PCUICAlgoConvComplete` (O8) requires `Sym`**; and
+`PCUICAlgoConvTrans` requires `Complete`, `Sym` and `Type`. Edges, read off the
+`Context` declarations:
 
 ```
   assembly (O1, O2, O3, O4, O10)  <-  vgp, hbeta, hCtorParams, gaps,
@@ -4669,9 +4673,19 @@ Build order, from `_RocqProject.in`: `PCUICAlgoConvType` (O4) at 65,
 ```
 
 **O8 does not assume O5.** Checked: `PCUICAlgoConvComplete.v`'s `Context` list
-is `hSR hO2 hWhnfOf hSpecTyped hValid hO4 hRefl`, with no symmetry in it, and
-the build order forbids `PCUICAlgoConvSym.v` from mentioning `PCUICAlgoConvComplete`
-at all. So the graph has no cycle.
+is `hSR hO2 hWhnfOf hSpecTyped hValid hO4 hRefl`, with no symmetry in it. And
+the reverse edge is impossible for a reason Rocq enforces rather than a
+convention: `Complete` REQUIRES `Sym`, so `Sym` cannot require `Complete`. So
+the graph has no cycle.
+
+Worth noticing while reading that: `Complete` requires `Sym` and yet still
+assumes `hWhnfOf`, which `Sym` PROVES as `whnf_of`. It does so because
+`whnf_of` sits inside `Sym`'s section behind fourteen hypotheses, so using it
+directly would mean supplying all fourteen. That is the concrete cost of
+stating assumptions locally, and the cleaning phase of section 89 is what
+removes it: with one shared record threaded through both files, `Complete` can
+apply `Sym`'s theorem instead of re-assuming it, and a RESTATEMENT becomes a
+real dependency.
 
 ### 4. The ONE latent cycle, and where it would appear
 
