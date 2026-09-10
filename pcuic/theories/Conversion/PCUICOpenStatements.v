@@ -85,9 +85,10 @@
 (*                                              AlgoConvSubst (hO3)          *)
 (*  AlgoImpliesSpecWhnfStatement   RESTATEMENT  AlgoConvTrans (hO3D),        *)
 (*                                              AlgoConvType (hO3D)          *)
-(*  AlgoTypeConversionAtStatement  RESTATEMENT  AlgoConvComplete (hO4),      *)
-(*                                              AlgoConvSym (hO4),           *)
-(*                                              AlgoConvSymFix (hO4)         *)
+(*  AlgoTypeConversionAtStatement  DISCHARGED   none; AlgoConvComplete,      *)
+(*                                              AlgoConvSym, AlgoConvSymFix  *)
+(*                                              and AlgoConvEta each apply   *)
+(*                                              [conv_type_conv]             *)
 (*  WhnfOfStatement                DISCHARGED   none; AlgoConvComplete       *)
 (*                                              derives it from the five     *)
 (*                                              progress residues           *)
@@ -224,9 +225,14 @@ Definition AlgoImpliesSpecWhnfStatement {cf : checker_flags}
     Σ ;;; Γ ⊢ t ≤D[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A.
 
 (** (O4), proved in Conversion/PCUICAlgoConvType.v. *)
-(** [RESTATEMENT]. Consumed by AlgoConvComplete (hO4), AlgoConvSym (hO4),
-    AlgoConvSymFix (hO4). *)
-(** Proved as [algo_type_conversion] of Conversion/PCUICAlgoConvType.v (O4). *)
+(** [DISCHARGED]. Assumed by nothing.  Conversion/PCUICAlgoConvType.v comes
+    before all four files that used to assume it, and none of them is in its
+    [Require] closure, so each applies [conv_type_conv] and takes that
+    theorem's eleven hypotheses instead.  Conversion/PCUICAlgoConvEta.v was
+    assuming the statement too, in unfolded form, which the table did not
+    record. *)
+(** Proved as [conv_type_conv] of Conversion/PCUICAlgoConvType.v at a fixed
+    environment, and as [algo_type_conversion] uniformly in it (O4). *)
 Definition AlgoTypeConversionAtStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u A B s,
