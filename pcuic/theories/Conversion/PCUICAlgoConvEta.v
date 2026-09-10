@@ -214,11 +214,8 @@ Defined.
     branch of [conv_check_tProd_inv], exactly as it does at [cn_App] of (O5). *)
 Context (hSort : @no_sort_at_sProp cf Σ).
 
-(** The four shapes of a weak head normal TYPE,
-    [WhnfTypeShapeStatement] of Conversion/PCUICOpenStatements.v, proved as
-    [whnf_type_shape] of Conversion/PCUICWhnfTypeShape.v from three narrower
-    statements. *)
-Context (hShape : @WhnfTypeShapeStatement cf Σ).
+(** [WhnfTypeShapeStatement] is no longer assumed here; it is derived below,
+    once [hArityReach] is in scope.  See the note there. *)
 
 (** (O14) at the ALGORITHMIC layer: two types of the same neutral term are
     comparable, algorithmically.  [NeTypeEqStatement] of PCUICAlgoConv.v is
@@ -269,6 +266,25 @@ Let hConstr : NoCtorAtSortStatement Σ :=
 (** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
+
+(** The four shapes of a weak head normal TYPE, and it is no longer a
+    hypothesis.  [whnf_type_shape] of Conversion/PCUICWhnfTypeShape.v proves it
+    from three narrower statements, and after the cofixpoint induction of that
+    file two of the three reduce to [arity_reach_not_sort], which this section
+    already assumes.  So the only thing that has to be assumed for it is the
+    LAMBDA residue, [no_prod_chain_to_sort]: no chain of [Cumul] steps takes a
+    product to a sort.
+
+    That is the whole reason this discharge is worth making.  Before that
+    induction it traded one assumption for three, since the cofixpoint half went
+    through [ind_arity_upto_not_sort] and [ind_arity_upto_tProd_inv], which
+    nothing else assumed; now it trades one for one, and the one is genuinely
+    open and genuinely smaller than what it serves. *)
+Context (hProdChain : @no_prod_chain_to_sort cf Σ).
+
+Let hShape : @WhnfTypeShapeStatement cf Σ :=
+  @whnf_type_shape_of_reach cf Σ wfΣ hArityReach
+    (@no_lambda_at_sort_from cf Σ hProdChain).
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
     and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read

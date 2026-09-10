@@ -252,10 +252,24 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
 (*  not grow.                                                                  *)
 (* ========================================================================== *)
 
-(** The four shapes of a weak head normal TYPE.  It used to be a hypothesis of
-    the same eight lemmas of section 5; it is a section hypothesis now because
-    [neutral_at_prod] needs it before any of them is stated. *)
-Context (hShape : WhnfTypeShapeStatement Σ).
+(** The four shapes of a weak head normal TYPE, and it is no longer a
+    hypothesis.  [whnf_type_shape] of Conversion/PCUICWhnfTypeShape.v proves it
+    from three narrower statements, and after the cofixpoint induction of that
+    file two of the three reduce to [arity_reach_not_sort], which this section
+    already assumes.  So the only thing that has to be assumed for it is the
+    LAMBDA residue, [no_prod_chain_to_sort]: no chain of [Cumul] steps takes a
+    product to a sort.
+
+    That is the whole reason this discharge is worth making.  Before that
+    induction it traded one assumption for three, since the cofixpoint half went
+    through [ind_arity_upto_not_sort] and [ind_arity_upto_tProd_inv], which
+    nothing else assumed; now it trades one for one, and the one is genuinely
+    open and genuinely smaller than what it serves. *)
+Context (hProdChain : @no_prod_chain_to_sort cf Σ).
+
+Let hShape : @WhnfTypeShapeStatement cf Σ :=
+  @whnf_type_shape_of_reach cf Σ wfΣ hArityReach
+    (@no_lambda_at_sort_from cf Σ hProdChain).
 
 (** (O14) at the ALGORITHMIC layer, the statement
     Conversion/PCUICAlgoConvEta.v names and derives from (O14) and [hO8Ty]. *)
@@ -267,7 +281,7 @@ Context (hNeTypeEqA : @NeTypeEqAlgoStatement cf Σ).
     makes the eta recursion terminate. *)
 Let hProdNe : NeutralAtProdStatement Σ :=
   @neutral_at_prod cf no Σ wfΣ normΣ hrel hO2 hSR hProd hInd hCase hProj hFix
-    vg hSort hShape hNeTypeEqA gaps hRelUniq hArityReach
+    vg hSort hNeTypeEqA gaps hRelUniq hArityReach hProdChain
     hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
     hConstructReindex hCoFixReindex hProjIndices.
 
