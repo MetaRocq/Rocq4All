@@ -117,6 +117,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICWfUniverses PCUICSN PCUICNormal
      PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape
      PCUICWhnfTypeShape PCUICAlgoConvRename PCUICCumulTyping PCUICAlgoConvType
+     PCUICNoBlock
      PCUICSigmaCalculus PCUICWeakeningTyp PCUICSortRelevance
      PCUICOpenStatements.
 
@@ -168,15 +169,35 @@ Context {cf : checker_flags} {no : normalizing_flags}
 (** (O2). *)
 Context (hO2 : @Whred1CumulSpecStatement cf).
 
-(** Weak head normalisation, as [cc_red] consumes it.  It is
-    [red_typed_to_whnf_whnf] of Conversion/PCUICNoBlock.v, over that file's
-    five progress residues; taken as one hypothesis here so that this file
-    does not require that one. *)
-Context (hWhnfOf : forall Γ A t,
-            Σ ;;; Γ |- t : A -> ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u).
+(** (O1) at [whred1], as Conversion/PCUICWhnfProgress.v states it. *)
+Context (hSR : whred1_subject_reduction (Σ := Σ)).
 
-(** Validity. *)
-Context (hValid : forall Γ t T, Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s).
+(** The five progress residues of Conversion/PCUICNoBlock.v, which is what
+    weak head normalisation costs.  [WhnfOfStatement] is not assumed: it is
+    the conclusion of [red_typed_to_whnf_whnf] there. *)
+Context (hProd : no_type_former_at_prod Σ)
+        (hInd : no_junk_at_ind Σ)
+        (hCase : case_ctor_fires Σ)
+        (hProj : proj_ctor_fires Σ)
+        (hFix : fix_fires Σ).
+
+(** Weak head normalisation, as [cc_red] consumes it: [WhnfOfStatement] of
+    Conversion/PCUICOpenStatements.v, PROVED. *)
+Let hWhnfOf : WhnfOfStatement Σ :=
+  fun Γ A t => @red_typed_to_whnf_whnf cf no Σ wfΣ normΣ
+                 hProd hInd hCase hProj hFix hSR Γ A t.
+
+(** Validity's global-head residue, from which [validity_sort] of
+    PCUICValidity.v gives a sorting of any type that types something. *)
+Context (gv : validity_global Σ).
+
+(** [ValidSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+Let hValid : ValidSortStatement Σ.
+Proof.
+  intros Γ t T ht.
+  destruct (validity_sort (wfΣ := wfΣ) gv ht) as (s & hs & _).
+  exact (s; hs).
+Defined.
 
 (** (O3) at the checking layer, [AlgoImpliesSpecStatement] of PCUICAlgoConv.v,
     proved in Conversion/PCUICAlgoConvSound.v modulo (O14).  Taken here in the
