@@ -9,11 +9,12 @@
 
     Every algorithmic derivation is a [cc_red], so every case of the induction
     has to produce weak head normal forms of the TYPE and of BOTH terms before
-    it can say anything.  That is why this file takes weak head normalisation
-    as an input ([hWhnfOf]) rather than deriving it: it is proved, as
-    [whnf_of] of Conversion/PCUICAlgoConvSym.v, from [NormalizationIn] plus
-    the five progress residues, and restating it here keeps this file
-    independent of that one's context.
+    it can say anything.  Weak head normalisation is therefore the first thing
+    this file needs, and it DERIVES it rather than assuming it: [hWhnfOf]
+    below is [red_typed_to_whnf_whnf] of Conversion/PCUICNoBlock.v applied to
+    [NormalizationIn] and to the five progress residues that file names, which
+    are what the section takes instead.  Conversion/PCUICAlgoConvSym.v's
+    [whnf_of] is the same one line over the same five.
 
     ** The three groups of rules
 
@@ -79,7 +80,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp PCUICGlobalEnv
-     PCUICWfUniverses PCUICSN PCUICNormal PCUICCumulTyping
+     PCUICWfUniverses PCUICSN PCUICNormal PCUICCumulTyping PCUICNoBlock
      PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape PCUICWhnfTypeShape PCUICAlgoConvRename
      PCUICSigmaCalculus PCUICWeakeningTyp PCUICValidity
      PCUICOpenStatements.
@@ -117,7 +118,24 @@ Context (hSR : whred1_subject_reduction (Σ := Σ)).
     reduction. *)
 Context (hO2 : @Whred1CumulSpecStatement cf).
 
-Context (hWhnfOf : WhnfOfStatement Σ).
+(** The five progress residues of Conversion/PCUICNoBlock.v, which is what
+    weak head normalisation actually costs.  They replace [WhnfOfStatement],
+    which this file used to assume: that statement IS the conclusion of
+    [red_typed_to_whnf_whnf] there, and that theorem rests on these five and
+    on (O1) at [whred1], which this section already has as [hSR]. *)
+Context (hProd : no_type_former_at_prod Σ)
+        (hInd : no_junk_at_ind Σ)
+        (hCase : case_ctor_fires Σ)
+        (hProj : proj_ctor_fires Σ)
+        (hFix : fix_fires Σ).
+
+(** [WhnfOfStatement] of Conversion/PCUICOpenStatements.v, PROVED here rather
+    than assumed.  Conversion/PCUICAlgoConvSym.v's [whnf_of] is the same one
+    line; the two files now derive it from the same theorem instead of one of
+    them restating the other's conclusion. *)
+Let hWhnfOf : WhnfOfStatement Σ :=
+  fun Γ A t => @red_typed_to_whnf_whnf cf no Σ wfΣ normΣ
+                 hProd hInd hCase hProj hFix hSR Γ A t.
 
 (** The twelve obligations [cumulSpec0_typing] of PCUICCumulTyping.v rests on.
     They replace [SpecTypedStatement], which this file used to assume: that
