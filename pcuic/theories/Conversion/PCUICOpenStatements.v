@@ -121,7 +121,10 @@
 (*                                              AlgoConvSym (hCoFixTy),      *)
 (*                                              AlgoConvSymFix (hCoFixTy),   *)
 (*                                              AlgoConvType (hCoFixTy)      *)
-(*  ReflTyStatement                RESTATEMENT  PCUICSymAudit (hReflTy)      *)
+(*  ReflTyStatement                DISCHARGED   none; the audit lemmas that  *)
+(*                                              assumed it moved into        *)
+(*                                              AlgoConvSym, after           *)
+(*                                              [algo_refl]                  *)
 (*  NoCtorAtSortStatement          RESTATEMENT  AlgoConvComplete (hConstr),  *)
 (*                                              AlgoConvEta (hConstr),       *)
 (*                                              AlgoConvSym (hConstr),       *)
@@ -199,8 +202,8 @@
 (*  NoBlockStatement               REFUTED      PCUICNoBlock (hNoBlock)      *)
 (*                                                                           *)
 (*  Counts, which is the number that matters when a restatement is           *)
-(*  discharged: 6 RESTATEMENT, 40 REDUCTION, 2 PLACEHOLDER, 1 REFUTED, and    *)
-(*  7 DISCHARGED, which are assumed by nothing and count for nothing.  Nine   *)
+(*  discharged: 5 RESTATEMENT, 40 REDUCTION, 2 PLACEHOLDER, 1 REFUTED, and    *)
+(*  8 DISCHARGED, which are assumed by nothing and count for nothing.  Nine   *)
 (*  more are stated in the file that assumes them and are listed just below.  *)
 (*                                                                           *)
 (*  Stated in the file that assumes them, for the reason given above:        *)
@@ -392,7 +395,13 @@ Definition CoFixTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     Conversion/PCUICAlgoConvSym.v, taken as data here so that this file does
     not inherit that file's [hNoBlock], which TO_REVIEW.md section 51 refutes.
     It is not symmetry. *)
-(** [RESTATEMENT]. Consumed by PCUICSymAudit (hReflTy). *)
+(** [DISCHARGED]. Assumed by nothing.  Conversion/PCUICAlgoConvSym.v proves
+    it as [algo_refl] and requires Conversion/PCUICSymAudit.v, so the edge
+    cannot be reversed; it did not have to be.  The audit lemmas that assumed
+    it, [constants_monomorphic], [const_univ_congr_of_monomorphic] and
+    [hConstSym_of_monomorphic], were used by NOTHING outside that file, so
+    they moved into Sym after [algo_refl].  What the audit rests on is now
+    visible: [hRefl] and [vg], and nothing else. *)
 (** Proved as [algo_refl] of Conversion/PCUICAlgoConvSym.v, at a type. *)
 Definition ReflTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ A s,
