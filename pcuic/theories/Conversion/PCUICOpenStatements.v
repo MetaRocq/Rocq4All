@@ -116,20 +116,18 @@
 (*                                              [conv_whnf_trans]            *)
 (*  WhnfTypeShapeStatement         RESTATEMENT  AlgoConvComplete (hShape),   *)
 (*                                              AlgoConvEta (hShape)         *)
-(*  CoFixTyStatement               RESTATEMENT  AlgoConvComplete (hCoFixTy), *)
-(*                                              AlgoConvEta (hCoFixTy),      *)
-(*                                              AlgoConvSym (hCoFixTy),      *)
-(*                                              AlgoConvSymFix (hCoFixTy),   *)
-(*                                              AlgoConvType (hCoFixTy)      *)
+(*  CoFixTyStatement               DISCHARGED   none; the five files that     *)
+(*                                              assumed it take              *)
+(*                                              [arity_reach_not_sort]       *)
+(*                                              instead                      *)
 (*  ReflTyStatement                DISCHARGED   none; the audit lemmas that  *)
 (*                                              assumed it moved into        *)
 (*                                              AlgoConvSym, after           *)
 (*                                              [algo_refl]                  *)
-(*  NoCtorAtSortStatement          RESTATEMENT  AlgoConvComplete (hConstr),  *)
-(*                                              AlgoConvEta (hConstr),       *)
-(*                                              AlgoConvSym (hConstr),       *)
-(*                                              AlgoConvSymFix (hConstr),    *)
-(*                                              AlgoConvType (hConstr)       *)
+(*  NoCtorAtSortStatement          DISCHARGED   none; the five files that     *)
+(*                                              assumed it take              *)
+(*                                              [arity_reach_not_sort]       *)
+(*                                              instead                      *)
 (*                                                                           *)
 (*  AlgoReflStatement              REDUCTION    AlgoConvComplete (hRefl),    *)
 (*                                              AlgoConvSym (hRefl)          *)
@@ -202,8 +200,8 @@
 (*  NoBlockStatement               REFUTED      PCUICNoBlock (hNoBlock)      *)
 (*                                                                           *)
 (*  Counts, which is the number that matters when a restatement is           *)
-(*  discharged: 5 RESTATEMENT, 40 REDUCTION, 2 PLACEHOLDER, 1 REFUTED, and    *)
-(*  8 DISCHARGED, which are assumed by nothing and count for nothing.  Nine   *)
+(*  discharged: 3 RESTATEMENT, 40 REDUCTION, 2 PLACEHOLDER, 1 REFUTED, and    *)
+(*  10 DISCHARGED, which are assumed by nothing and count for nothing.  Nine  *)
 (*  more are stated in the file that assumes them and are listed just below.  *)
 (*                                                                           *)
 (*  Stated in the file that assumes them, for the reason given above:        *)
@@ -382,8 +380,12 @@ Definition WhnfTypeShapeStatement {cf : checker_flags}
     Refutation attempted and failed, as it must: a witness would be a
     cofixpoint whose type is a sort, and [wf_cofixpoint] pins that type's
     conclusion to a coinductive spine. *)
-(** [RESTATEMENT]. Consumed by AlgoConvType (hCoFixTy). *)
-(** Derived in PCUICRecordEta.v from [arity_reach_not_sort]; assembled in
+(** [DISCHARGED]. Assumed by nothing.  PCUICRecordEta.v proves it as
+    [no_cofix_at_sort_from_reach] and depends on none of the five files that
+    used to assume it, so each of them requires that file and takes
+    [arity_reach_not_sort], the ONE residue, in place of this statement and
+    of [NoCtorAtSortStatement] together. *)
+(** Derived in PCUICRecordEta.v from [arity_reach_not_sort]; also assembled in
     Conversion/PCUICConvAssembly.v. *)
 Definition CoFixTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ mfix idx S,
@@ -454,9 +456,11 @@ Definition NeutralAtProdStatement {cf : checker_flags}
 (** The two facts that say a SORT and a CONSTRUCTOR SPINE cannot both be the
     type index of a comparison of two types.  Each rules out one rule of
     [conv_whnf] as an explanation of [A ≤D[Cumul] B : tSort S]. *)
-(** [RESTATEMENT]. Consumed by AlgoConvType (hConstr). *)
-(** Obtained in Conversion/PCUICConvAssembly.v from [arity_reach_not_sort]
-    of PCUICRecordEta.v. *)
+(** [DISCHARGED]. Assumed by nothing.  PCUICRecordEta.v proves it as
+    [no_constructor_at_sort_from_reach] from [arity_reach_not_sort], which is
+    what the five files that used to assume it take instead. *)
+(** Obtained in PCUICRecordEta.v from [arity_reach_not_sort], and also
+    assembled in Conversion/PCUICConvAssembly.v. *)
 Definition NoCtorAtSortStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ i k u args S,
