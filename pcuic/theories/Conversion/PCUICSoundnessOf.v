@@ -12,11 +12,17 @@
     That file already proves both, as [assembled_O3A] and [assembled_O3D].
     It cannot serve them, though: it requires Conversion/PCUICAlgoConvType.v,
     which requires Conversion/PCUICAlgoConvSubst.v, and those two are among
-    the files that assume the statements.  So the discharge has to sit BEFORE
-    Conversion/PCUICAlgoConvSubst.v, and no existing file both sits there and
-    requires all four of PCUICValidityFull.v, PCUICIndSpine.v,
-    PCUICRecordEta.v and Conversion/PCUICAlgoConvSound.v.  Hence a file of its
-    own, with nothing in it but the application.
+    the seven files that assumed the statements.  So the discharge has to sit
+    BEFORE Conversion/PCUICAlgoConvSubst.v, and when this file was written no
+    file at all both sat there and required all four of PCUICValidityFull.v,
+    PCUICIndSpine.v, PCUICRecordEta.v and
+    Conversion/PCUICAlgoConvSound.v.  Hence a file of its own, with nothing in
+    it but the application.
+
+    The placement is checked against [rocq dep], not against the order of
+    pcuic/_RocqProject.in, which is grouped by topic and is not topological:
+    none of those four depends on any of the seven consumers, and this file
+    depends on no consumer either.
 
     ** What it costs
 
