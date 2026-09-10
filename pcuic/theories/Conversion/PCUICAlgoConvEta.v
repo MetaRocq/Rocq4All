@@ -48,33 +48,56 @@
     lexicographic pair, with the first component represented by the term [T]
     it is the height of.
 
+    ** Why the recursion is generalised over a RENAMING
+
+    The eta step compares the two applications at the codomain, and [cn_App]
+    asks for the argument [tRel 0] to be compared with itself at the DOMAIN of
+    the head's inferred product, IN THE CONTEXT EXTENDED BY THE NEW BINDER.
+    That is reflexivity at a variable, [refl_at_tRel] of
+    PCUICAlgoConvComplete.v, and that lemma cannot be used here: it is proved
+    there FROM [NeutralAtProdStatement], which is the statement being proved.
+
+    So the domain has to be one of the recursion's own states, and as a state
+    it is the domain of the type's weak head normal form, a strict subterm, in
+    the BASE context, where the measure lives; what is wanted is that type
+    LIFTED over the new binder.  The two are the same state along a renaming,
+    and that is why every state of the recursion carries one: a base context
+    with the type and the measure, and a renaming into the context the
+    comparison is asked in.  Two renamings are built as the recursion
+    descends, [ren_change_vass] of Conversion/PCUICAlgoConvRename.v for the
+    codomain and [ren_change_shift1] below for the domain, and the recursion
+    is started at [ren_id].
+
+    Two further consequences.  The whole shape analysis happens in the BASE
+    context and is transported ([red_typed_rename], [whnf_rename],
+    [whne_rename]), which costs nothing since those exist.  And the domain of
+    the head's INFERRED product need not be the domain of the type's own
+    normal form, so the comparison the recursion returns is moved from one to
+    the other by (O4), which is what [conv_check_tProd_inv] hands over.
+
     ** What it costs
 
-    Nothing that is not already a named statement of this development:
+    Nothing that is not already a named statement of this development, and in
+    particular NOT reflexivity:
 
       - [hShape], [WhnfTypeShapeStatement], which section 5 already takes;
       - [hSort], [no_sort_at_sProp] of Conversion/PCUICSortRelevance.v, to
         kill the irrelevance branch of [conv_check_tProd_inv];
       - [hO3A], (O3) at the checking layer, which Conversion/PCUICAlgoConvSym.v
-        already takes;
+        already takes, to read a typing off the domain comparison;
+      - [hO4], (O4), proved in Conversion/PCUICAlgoConvType.v;
       - (O14) at the ALGORITHMIC layer, [NeTypeEqAlgoStatement] below.  (O14)
         as stated in PCUICAlgoConv.v lands in the DECLARATIVE [≤S], and
         [conv_check_tProd_inv] reads the ALGORITHMIC [≤A]; the two do not
         compose without (O8), which is the theorem this is a case of.  The
         algorithmic form is derived from the declarative one plus [hO8Ty],
         (O8) restricted to types, in [ne_type_eq_algo_of] below, so it is not
-        a new species of debt;
-      - reflexivity of the checking layer at a VARIABLE,
-        [ReflAtVarStatement] below.  This is the statement of [refl_at_tRel]
-        of PCUICAlgoConvComplete.v, which that file PROVES, but proves from
-        [NeutralAtProdStatement] itself, so it cannot be used here; it is also
-        an immediate consequence of [AlgoReflStatement], that file's
-        reflexivity hypothesis, and [refl_at_var_of_algo_refl] below records
-        that.  It is what [cn_App] needs of the argument [tRel 0], and it is
-        the ONE input of this proof that the measure above cannot supply: the
-        type it is wanted at is the DOMAIN of the head's inferred product,
-        lifted over the new binder, and a lifted domain in an extended context
-        is not a state of this recursion.  See the note at [hReflVar].
+        a new species of debt.
+
+    In particular [AlgoReflStatement] is NOT among them, which is what makes
+    [refl_at_prod_neutral] a genuine discharge of the branch of reflexivity
+    that section 0 of PCUICAlgoConvComplete.v lists at a product type with a
+    neutral subject, and not a circle.
 
     Nothing here is [admit]ted and no new axiom is declared. *)
 
@@ -186,46 +209,91 @@ Defined.
 
 Context (hNeTypeEqA : NeTypeEqAlgoStatement).
 
-(** Reflexivity of the checking layer at a VARIABLE.
+(** (O4), type conversion for the checking layer, proved in
+    Conversion/PCUICAlgoConvType.v.  Taken in the shape
+    Conversion/PCUICAlgoConvComplete.v and Conversion/PCUICAlgoConvSym.v take
+    it.  It is what moves the reflexivity of the argument [tRel 0] from the
+    domain of the type's own weak head normal form, where the recursion
+    produces it, to the domain of the HEAD'S INFERRED product, where [cn_App]
+    wants it. *)
+Context (hO4 : forall Γ pb t u A B s,
+            Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- B : tSort s ->
+            Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B).
 
-    This is the statement of [refl_at_tRel] of PCUICAlgoConvComplete.v.  That
-    file PROVES it, but under [NeutralAtProdStatement], which is the statement
-    proved here, so the lemma itself is not available: the circle is real and
-    not an artefact of how the file is arranged.  [AlgoReflStatement], that
-    file's reflexivity hypothesis, gives it in one step
-    ([refl_at_var_of_algo_refl] below), so taking it here adds no debt that
-    the section of PCUICAlgoConvComplete.v does not already carry.
+(* ========================================================================== *)
+(** * 0. Two renamings the recursion builds                                   *)
+(*                                                                            *)
+(*  The recursion is generalised over a RENAMING of its base context, and     *)
+(*  that is what lets reflexivity at the argument [tRel 0] be one of its own   *)
+(*  states rather than a hypothesis.  The state is the type in the base       *)
+(*  context, where the measure lives; the comparison is asked in a renamed    *)
+(*  context.  Two renamings are built as the recursion descends:              *)
+(*                                                                            *)
+(*    - under a binder on BOTH sides, [ren_change_vass] of                    *)
+(*      Conversion/PCUICAlgoConvRename.v, for the CODOMAIN;                   *)
+(*    - one binder further on the TARGET only, [ren_change_shift1] below, for *)
+(*      the DOMAIN, whose type stays in the base context while the comparison *)
+(*      is wanted under the new binder.                                       *)
+(* ========================================================================== *)
 
-    Why the recursion cannot supply it.  [cn_App] compares the argument
-    [tRel 0] at the DOMAIN of the head's inferred product type, in the context
-    extended by the new binder, so what is wanted is the statement at the type
-    [lift0 1 A'] in [Δ ,, vass na A1].  The measure descends from a type to
-    the strict subterms of its weak head normal form IN THE CONTEXT THOSE
-    SUBTERMS LIVE IN, and [lift0 1 A'] is not such a subterm: it is a LIFTED
-    domain, in the extended context.  Supplying it from the recursion would
-    mean generalising every state of the recursion over an arbitrary renaming
-    ([ren_change] of Conversion/PCUICAlgoConvRename.v), so that the state
-    [(Δ, A1)] could be used at [(Δ ,, vass na A1, lift0 1 A1)]; that is a
-    strictly larger construction and it is not attempted here.
+(** Composing a type equation of [urenaming] with the one step weakening. *)
+Lemma rename_shift_step {ρ : nat -> nat} {i k : nat} {x y : term} :
+  rename (ρ ∘ rshiftk (S i)) x = rename (rshiftk (S k)) y ->
+  rename ((fun j => S (ρ j)) ∘ rshiftk (S i)) x = rename (rshiftk (S (S k))) y.
+Proof using Type.
+  intro e.
+  transitivity (rename S (rename (ρ ∘ rshiftk (S i)) x)).
+  - rewrite rename_compose. apply rename_ext. intro j. reflexivity.
+  - rewrite e, rename_compose. apply rename_ext. intro j. reflexivity.
+Qed.
 
-    Refutation attempted: [Γ], [n] and [A] all occur in the premise
-    [Σ ;;; Γ |- tRel n : A], so the shape that refuted the seven statements of
-    TO_REVIEW.md sections 47, 56, 58, 81, 83 and 84, a variable universally
-    quantified occurring in the conclusion alone, does not apply.  Nor is the
-    conclusion this file's goal restricted to a case: it is at the CHECKING
-    layer, at an ARBITRARY type, with no [~W] premise, and its subject is a
-    variable. *)
-Definition ReflAtVarStatement : Type :=
-  forall Γ n A,
-    whne Σ Γ (tRel n) -> Σ ;;; Γ |- tRel n : A ->
-    Σ ;;; Γ ⊢ tRel n ≤A[Conv] tRel n : A.
+Lemma ren_change_shift1 {Δ Ξ ρ na T} :
+  ren_change (Σ := Σ) Δ Ξ ρ ->
+  wf_local Σ (Ξ ,, vass na T) ->
+  ren_change (Σ := Σ) Δ (Ξ ,, vass na T) (fun i => S (ρ i)).
+Proof using Type.
+  intros h w. destruct h as [hr hb]. split.
+  - split; [exact w|].
+    intros i decl hP e.
+    destruct (hr.2 i decl hP e) as (decl' & e' & ean & hty & hbod).
+    exists decl'. split; [exact e'|]. split; [exact ean|]. split.
+    + exact (rename_shift_step hty).
+    + destruct (decl_body decl) as [b|]; [|exact I].
+      cbn in hbod |- *.
+      destruct (decl_body decl') as [b'|]; cbn in hbod |- *; [|discriminate].
+      f_equal. injection hbod as hbod. exact (rename_shift_step hbod).
+  - intro i. exact (hb i).
+Qed.
 
-Definition refl_at_var_of_algo_refl
-  (hRefl : forall Γ t A, Σ ;;; Γ |- t : A -> Σ ;;; Γ ⊢ t ≤A[Conv] t : A)
-  : ReflAtVarStatement
-  := fun Γ n A _ h => hRefl Γ (tRel n) A h.
+(** The identity renaming, which starts the recursion. *)
+Lemma ren_change_id {Δ} : wf_local Σ Δ -> ren_change (Σ := Σ) Δ Δ ren_id.
+Proof using Type.
+  intro w. split.
+  - split; [exact w|].
+    intros i decl hP e. exists decl. split; [exact e|].
+    split; [reflexivity|]. split.
+    + apply rename_ext. intro j. reflexivity.
+    + destruct (decl_body decl) as [b|]; [|exact I]. cbn.
+      f_equal; try (apply rename_ext; intro j; reflexivity).
+  - intro i. reflexivity.
+Qed.
 
-Context (hReflVar : ReflAtVarStatement).
+(** A renaming commutes with an application spine. *)
+Lemma rename_mkApps_spine (f : nat -> nat) (t : term) (l : list term) :
+  rename f (mkApps t l) = mkApps (rename f t) (map (rename f) l).
+Proof using Type.
+  revert t. induction l as [|a l ih]; intro t; [reflexivity|].
+  cbn. exact (ih (tApp t a)).
+Qed.
+
+(** The renaming the DOMAIN recursion uses, read as a lift. *)
+Lemma rename_shift1 {ρ : nat -> nat} {x : term} :
+  rename (fun i => S (ρ i)) x = lift0 1 (rename ρ x).
+Proof using Type.
+  rewrite lift_rename. rewrite rename_compose.
+  apply rename_ext. intro j. unfold lift_renaming. reflexivity.
+Qed.
+
 
 (* ========================================================================== *)
 (** * 1. The two components of the measure                                    *)
@@ -434,133 +502,210 @@ Qed.
 
     [Γ], [T] and [g] are the measure: [T] stands for the first component of
     the pair, [size A] for the second, and [g] is what makes "the first
-    component did not grow" the equation [g A = T]. *)
+    component did not grow" the equation [g A = T].  [Δ] is the context the
+    measure lives in and [A] the type it is taken on; [Ξ] and [ρ] are the
+    context the comparison is actually asked in and the renaming that takes
+    the first to the second, which is what puts reflexivity at the argument
+    [tRel 0] inside the recursion rather than beside it.  The recursion is
+    entered at [Ξ = Δ] and [ρ = ren_id]. *)
 Theorem neutral_conv_check_rec :
   forall (Γ : context) (T : term), Acc (cored Σ Γ) T ->
   forall (n : nat) (Δ : context) (g : term -> term),
     (forall x y, red1 Σ Δ x y -> red1 Σ Γ (g x) (g y)) ->
-    forall A : term, g A = T -> size A <= n ->
+    forall (A : term) sA, Σ ;;; Δ |- A : tSort sA ->
+    g A = T -> size A <= n ->
+    forall (Ξ : context) (ρ : nat -> nat), ren_change (Σ := Σ) Δ Ξ ρ ->
     forall pb t u M,
-      whne Σ Δ t -> whne Σ Δ u ->
-      Σ ;;; Δ |- t : A -> Σ ;;; Δ |- u : A ->
-      Σ ;;; Δ ⊢ t ~W[Conv] u ▹ M ->
-      Σ ;;; Δ ⊢ t ≤A[pb] u : A.
-Proof using wfΣ hrel hO2 hWhnfOf hValid hO3A hSort hShape hNeTypeEqA hReflVar.
+      whne Σ Ξ t -> whne Σ Ξ u ->
+      Σ ;;; Ξ |- t : rename ρ A -> Σ ;;; Ξ |- u : rename ρ A ->
+      Σ ;;; Ξ ⊢ t ~W[Conv] u ▹ M ->
+      Σ ;;; Ξ ⊢ t ≤A[pb] u : rename ρ A.
+Proof using wfΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA.
   intros Γ T hacc.
   induction hacc as [T _ IHacc].
   intro n. induction n as [n IHn] using nat_strong_rect.
-  intros Δ g hg A hgA hsize pb t u M wt wu ht hu hne.
-  (* the type, normalised *)
-  destruct (hValid _ _ _ ht) as (s & hA).
+  intros Δ g hg A sA hA hgA hsize Ξ ρ hren pb t u M wt wu ht hu hne.
+  (* the type, normalised in the BASE context and transported *)
+  assert (hAr : Σ ;;; Ξ |- rename ρ A : tSort sA) by exact (ty_ren hren hA).
   destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
-  assert (htB : Σ ;;; Δ |- t : B) by exact (retype_along_red hO2 rA _ ht).
-  assert (huB : Σ ;;; Δ |- u : B) by exact (retype_along_red hO2 rA _ hu).
-  assert (hB : Σ ;;; Δ |- B : tSort s) by exact (red_typed_target _ _ _ _ _ _ rA).
-  assert (hgoal : Σ ;;; Δ ⊢ t ≤D[pb] u : B).
+  assert (hB : Σ ;;; Δ |- B : tSort sA) by exact (red_typed_target _ _ _ _ _ _ rA).
+  pose proof (rAr := red_typed_rename hren rA).
+  assert (wBr : whnf Σ Ξ (rename ρ B)) by exact (whnf_rename hren wB).
+  assert (htB : Σ ;;; Ξ |- t : rename ρ B)
+    by exact (retype_along_red hO2 rAr _ ht).
+  assert (huB : Σ ;;; Ξ |- u : rename ρ B)
+    by exact (retype_along_red hO2 rAr _ hu).
+  assert (hBr : Σ ;;; Ξ |- rename ρ B : tSort sA) by exact (ty_ren hren hB).
+  assert (wfΞ : wf_local Σ Ξ) by exact (typing_wf_local ht).
+  assert (hgoal : Σ ;;; Ξ ⊢ t ≤D[pb] u : rename ρ B).
   { destruct (hShape _ _ _ wB hB) as [[(s0 & ->)|(na & A1 & B1 & ->)]
                                      |[(i & univ & args & ->)|wneB]].
     - (* a SORT: [cd_ne_type] *)
       eapply cd_ne_type; [exact htB|exact huB|exact wt|exact wu|exact hne].
     - (* a PRODUCT: ETA, the case this file is for *)
-      pose proof (hj := inversion_Prod_binder hB na A1 B1 eq_refl).
-      assert (wfΔ : wf_local Σ Δ) by exact (typing_wf_local ht).
-      assert (wfΔ' : wf_local Σ (Δ ,, vass na A1))
-        by exact (localenv_cons_abs wfΔ hj).
+      assert (eP : rename ρ (tProd na A1 B1)
+                   = tProd na (rename ρ A1) (rename (shiftn 1 ρ) B1))
+        by reflexivity.
+      rewrite eP in htB, huB, hBr |- *.
+      pose proof (hj := inversion_Prod_binder hBr na (rename ρ A1)
+                          (rename (shiftn 1 ρ) B1) eq_refl).
+      assert (wfΞ' : wf_local Σ (Ξ ,, vass na (rename ρ A1)))
+        by exact (localenv_cons_abs wfΞ hj).
+      (* the two components of the product, sorted in the BASE context *)
+      destruct (inversion_Prod_binder hB na A1 B1 eq_refl) as (_ & s1 & hA1 & _).
       destruct (inversion_Prod_codom hB) as (s2 & hB1).
-      (* the eta expansions, and their typings at the codomain *)
-      assert (hPw : Σ ;;; Δ ,, vass na A1
-                      |- tProd na (lift0 1 A1) (lift 1 1 B1) : tSort s)
-        by exact (weakening Σ Δ [vass na A1] _ _ wfΣ wfΔ' hB).
-      assert (hrel0 : Σ ;;; Δ ,, vass na A1 |- tRel 0 : lift0 1 A1)
-        by exact (type_Rel Σ _ 0 (vass na A1) wfΔ' eq_refl).
-      assert (happt : Σ ;;; Δ ,, vass na A1 |- tApp (lift0 1 t) (tRel 0) : B1).
-      { pose proof (h := type_App Σ (Δ ,, vass na A1) (lift0 1 t) na
-                           (lift0 1 A1) (lift 1 1 B1) s (tRel 0) hPw
-                           (weakening Σ Δ [vass na A1] _ _ wfΣ wfΔ' htB) hrel0).
+      (* the two congruence maps, and the two size drops *)
+      assert (hga : forall x y, red1 Σ Δ x y ->
+                                red1 Σ Γ (g (tProd na x B1)) (g (tProd na y B1)))
+        by (intros x y r; apply hg; now apply prod_red_l).
+      assert (hgb : forall x y, red1 Σ (Δ ,, vass na A1) x y ->
+                                red1 Σ Γ (g (tProd na A1 x)) (g (tProd na A1 y)))
+        by (intros x y r; apply hg; now apply prod_red_r).
+      assert (hszA1 : size A1 < size (tProd na A1 B1)) by (cbn; lia).
+      assert (hszB1 : size B1 < size (tProd na A1 B1)) by (cbn; lia).
+      (* the eta expansions and their typings *)
+      assert (hPw : Σ ;;; Ξ ,, vass na (rename ρ A1)
+                      |- tProd na (lift0 1 (rename ρ A1))
+                           (lift 1 1 (rename (shiftn 1 ρ) B1)) : tSort sA)
+        by exact (weakening Σ Ξ [vass na (rename ρ A1)] _ _ wfΣ wfΞ' hBr).
+      assert (hrel0 : Σ ;;; Ξ ,, vass na (rename ρ A1)
+                        |- tRel 0 : lift0 1 (rename ρ A1))
+        by exact (type_Rel Σ _ 0 (vass na (rename ρ A1)) wfΞ' eq_refl).
+      assert (wrel0 : whne Σ (Ξ ,, vass na (rename ρ A1)) (tRel 0))
+        by (apply whne_tRel; reflexivity).
+      assert (happt : Σ ;;; Ξ ,, vass na (rename ρ A1)
+                        |- tApp (lift0 1 t) (tRel 0) : rename (shiftn 1 ρ) B1).
+      { pose proof (h := type_App Σ (Ξ ,, vass na (rename ρ A1)) (lift0 1 t) na
+                           (lift0 1 (rename ρ A1))
+                           (lift 1 1 (rename (shiftn 1 ρ) B1)) sA (tRel 0) hPw
+                           (weakening Σ Ξ [vass na (rename ρ A1)] _ _ wfΣ wfΞ' htB)
+                           hrel0).
         rewrite subst_rel0_lift_id in h. exact h. }
-      assert (happu : Σ ;;; Δ ,, vass na A1 |- tApp (lift0 1 u) (tRel 0) : B1).
-      { pose proof (h := type_App Σ (Δ ,, vass na A1) (lift0 1 u) na
-                           (lift0 1 A1) (lift 1 1 B1) s (tRel 0) hPw
-                           (weakening Σ Δ [vass na A1] _ _ wfΣ wfΔ' huB) hrel0).
+      assert (happu : Σ ;;; Ξ ,, vass na (rename ρ A1)
+                        |- tApp (lift0 1 u) (tRel 0) : rename (shiftn 1 ρ) B1).
+      { pose proof (h := type_App Σ (Ξ ,, vass na (rename ρ A1)) (lift0 1 u) na
+                           (lift0 1 (rename ρ A1))
+                           (lift 1 1 (rename (shiftn 1 ρ) B1)) sA (tRel 0) hPw
+                           (weakening Σ Ξ [vass na (rename ρ A1)] _ _ wfΣ wfΞ' huB)
+                           hrel0).
         rewrite subst_rel0_lift_id in h. exact h. }
+      (* REFLEXIVITY AT THE VARIABLE, by the recursion at the DOMAIN.  The
+         renaming is what makes this a state of the recursion: the state's type
+         is [A1] in the BASE context, and the comparison is wanted at
+         [lift0 1 (rename ρ A1)] under the new binder, which is that type
+         along the renaming [S ∘ ρ]. *)
+      destruct (hValid _ _ _ hrel0) as (sV & hV).
+      destruct (hWhnfOf _ _ _ hV) as (V & rV & wV).
+      pose proof (hneV := cnw_red typing Σ (Ξ ,, vass na (rename ρ A1)) Conv
+                            (tRel 0) (tRel 0) _ V sV
+                            (cn_Rel typing Σ (Ξ ,, vass na (rename ρ A1)) Conv 0
+                               (lift0 1 (rename ρ A1)) hrel0) hV rV wV).
+      assert (e1 : rename (fun i => S (ρ i)) A1 = lift0 1 (rename ρ A1))
+        by apply rename_shift1.
+      assert (hdomrefl : Σ ;;; Ξ ,, vass na (rename ρ A1)
+                           ⊢ tRel 0 ≤A[Conv] tRel 0 : lift0 1 (rename ρ A1)).
+      { rewrite <- e1. rewrite <- e1 in hrel0.
+        destruct (red_typed_cored rA) as [eAB|hcored].
+        - refine (IHn (size A1) _ Δ (fun x => g (tProd na x B1)) hga A1 s1 hA1
+                    _ (Nat.le_refl _)
+                    _ (fun i => S (ρ i)) (ren_change_shift1 hren wfΞ')
+                    Conv (tRel 0) (tRel 0) V wrel0 wrel0 hrel0 hrel0 hneV).
+          + rewrite eAB in hszA1. lia.
+          + cbn. rewrite <- hgA. now rewrite eAB.
+        - refine (IHacc (g (tProd na A1 B1)) _ (size A1) Δ
+                    (fun x => g (tProd na x B1)) hga A1 s1 hA1
+                    eq_refl (Nat.le_refl _)
+                    _ (fun i => S (ρ i)) (ren_change_shift1 hren wfΞ')
+                    Conv (tRel 0) (tRel 0) V wrel0 wrel0 hrel0 hrel0 hneV).
+          rewrite <- hgA. exact (cored_map hg _ _ hcored). }
       (* the head's inferred type is a PRODUCT, and its domain takes [tRel 0] *)
-      assert (htM : Σ ;;; Δ |- t : M) by exact (conv_ne_whnf_subject_typed hne).
-      assert (wM : whnf Σ Δ M) by (depelim hne; assumption).
+      assert (htM : Σ ;;; Ξ |- t : M) by exact (conv_ne_whnf_subject_typed hne).
+      assert (wM : whnf Σ Ξ M) by (depelim hne; assumption).
       destruct (hNeTypeEqA _ _ _ _ wt htB htM) as (sBM & hBM).
       destruct (conv_check_tProd_inv hBM) as (M' & rM & wM' & disj).
       assert (eM : M' = M) by exact (red_typed_at_whnf (hrel := hrel) wM rM).
       subst M'.
       assert (hMprod : ∑ na' A' B',
                  (M = tProd na' A' B')
-                 × (Σ ;;; Δ ,, vass na A1 |- tRel 0 : lift0 1 A')).
-      { destruct disj as [[eq|(na' & A' & B' & s1 & s2' & eq & ean & cA & cB & _)]
+                 × (Σ ;;; Ξ ,, vass na (rename ρ A1) |- tRel 0 : lift0 1 A')
+                 × (Σ ;;; Ξ ,, vass na (rename ρ A1)
+                      ⊢ tRel 0 ≤A[Conv] tRel 0 : lift0 1 A')).
+      { destruct disj as [[eq|(na' & A' & B' & s1' & s2' & eq & ean & cA & cB & _)]
                          |hirr].
-        - exists na, A1, B1. split; [exact eq|exact hrel0].
+        - exists na, (rename ρ A1), (rename (shiftn 1 ρ) B1).
+          split; [exact eq|split; [exact hrel0|exact hdomrefl]].
         - exists na', A', B'. split; [exact eq|].
-          destruct (conv_check_sort_sides cA) as (hA1s & hA's).
-          eapply type_Cumul.
-          + exact hrel0.
-          + exact (weakening Σ Δ [vass na A1] A' (tSort s1) wfΣ wfΔ' hA's).
-          + eapply cumul_Sym, cumul_Sym, hO3A.
-            exact (weakening_conv_check_0 (Γ' := [vass na A1]) wfΔ' cA).
+          pose proof (cAw := weakening_conv_check_0
+                               (Γ' := [vass na (rename ρ A1)]) wfΞ' cA).
+          destruct (conv_check_sort_sides cAw) as (hA1w & hA'w).
+          split.
+          + eapply type_Cumul; [exact hrel0|exact hA'w|].
+            eapply cumul_Sym, cumul_Sym, hO3A. exact cAw.
+          + eapply hO4; [exact hdomrefl|exact hA'w|].
+            exact (conv_implies_cumul _ _ _ _ _ cAw).
         - exfalso. eapply sort_not_irrelevant_of_no_sort_at_sProp;
             [exact hSort|exact hirr]. }
-      destruct hMprod as (na' & A' & B' & -> & hrel0').
+      destruct hMprod as (na' & A' & B' & -> & hrel0' & harg).
       (* the neutral comparison, weakened, at that product *)
-      pose proof (hnew := weakening_conv_ne_whnf_0 (Γ' := [vass na A1]) wfΔ' hne).
+      pose proof (hnew := weakening_conv_ne_whnf_0
+                            (Γ' := [vass na (rename ρ A1)]) wfΞ' hne).
       destruct (conv_ne_whnf_type_typed hne) as (sM & hMs).
-      assert (hMw : Σ ;;; Δ ,, vass na A1
+      assert (hMw : Σ ;;; Ξ ,, vass na (rename ρ A1)
                       |- tProd na' (lift0 1 A') (lift 1 1 B') : tSort sM)
-        by exact (weakening Σ Δ [vass na A1] _ _ wfΣ wfΔ' hMs).
+        by exact (weakening Σ Ξ [vass na (rename ρ A1)] _ _ wfΣ wfΞ' hMs).
       (* the two applications are neutral *)
-      assert (wrel0 : whne Σ (Δ ,, vass na A1) (tRel 0))
-        by (apply whne_tRel; reflexivity).
-      assert (wappt : whne Σ (Δ ,, vass na A1) (tApp (lift0 1 t) (tRel 0)))
+      assert (wappt : whne Σ (Ξ ,, vass na (rename ρ A1))
+                        (tApp (lift0 1 t) (tRel 0)))
         by (apply whne_tApp_ne; [now apply whne_lift1|exact wrel0]).
-      assert (wappu : whne Σ (Δ ,, vass na A1) (tApp (lift0 1 u) (tRel 0)))
+      assert (wappu : whne Σ (Ξ ,, vass na (rename ρ A1))
+                        (tApp (lift0 1 u) (tRel 0)))
         by (apply whne_tApp_ne; [now apply whne_lift1|exact wrel0]).
-      (* [cn_App], with the argument compared at the head's own domain *)
-      pose proof (hnapp := cn_App typing Σ (Δ ,, vass na A1) Conv
+      (* [cn_App] *)
+      pose proof (hnapp := cn_App typing Σ (Ξ ,, vass na (rename ρ A1)) Conv
                              (lift0 1 t) (lift0 1 u) (tRel 0) (tRel 0)
                              na' (lift0 1 A') (lift 1 1 B') sM hMw hnew
-                             (hReflVar _ 0 _ wrel0 hrel0') wappt wappu).
-      assert (happM : Σ ;;; Δ ,, vass na A1
+                             harg wappt wappu).
+      assert (happM : Σ ;;; Ξ ,, vass na (rename ρ A1)
                         |- tApp (lift0 1 t) (tRel 0) : (lift 1 1 B') {0 := tRel 0})
-        by exact (type_App Σ (Δ ,, vass na A1) (lift0 1 t) na' (lift0 1 A')
-                    (lift 1 1 B') sM (tRel 0) hMw
-                    (weakening Σ Δ [vass na A1] _ _ wfΣ wfΔ' htM) hrel0').
+        by exact (type_App Σ (Ξ ,, vass na (rename ρ A1)) (lift0 1 t) na'
+                    (lift0 1 A') (lift 1 1 B') sM (tRel 0) hMw
+                    (weakening Σ Ξ [vass na (rename ρ A1)] _ _ wfΣ wfΞ' htM)
+                    hrel0').
       destruct (hValid _ _ _ happM) as (sR & hR).
       destruct (hWhnfOf _ _ _ hR) as (R & rR & wR).
-      pose proof (hnwapp := cnw_red typing Σ (Δ ,, vass na A1) Conv
+      pose proof (hnwapp := cnw_red typing Σ (Ξ ,, vass na (rename ρ A1)) Conv
                               _ _ _ _ _ hnapp hR rR wR).
       (* RECURSE at the codomain, in the extended context *)
-      assert (heta : Σ ;;; Δ ,, vass na A1
+      assert (heta : Σ ;;; Ξ ,, vass na (rename ρ A1)
                        ⊢ tApp (lift0 1 t) (tRel 0)
-                       ≤A[Conv] tApp (lift0 1 u) (tRel 0) : B1).
-      { assert (hg' : forall x y, red1 Σ (Δ ,, vass na A1) x y ->
-                                  red1 Σ Γ (g (tProd na A1 x)) (g (tProd na A1 y)))
-          by (intros x y r; apply hg; now apply prod_red_r).
-        assert (hszB1 : size B1 < size (tProd na A1 B1)) by (cbn; lia).
-        destruct (red_typed_cored rA) as [eAB|hcored].
-        - (* the type was already normal: the SIZE drops, [T] stands still *)
-          refine (IHn (size B1) _ (Δ ,, vass na A1) _ hg' B1 _ (Nat.le_refl _)
+                       ≤A[Conv] tApp (lift0 1 u) (tRel 0)
+                       : rename (shiftn 1 ρ) B1).
+      { destruct (red_typed_cored rA) as [eAB|hcored].
+        - refine (IHn (size B1) _ (Δ ,, vass na A1) _ hgb B1 s2 hB1 _
+                    (Nat.le_refl _) _ (shiftn 1 ρ) (ren_change_vass hren wfΞ')
                     Conv _ _ R wappt wappu happt happu hnwapp).
           + rewrite eAB in hszB1. lia.
           + rewrite <- hgA. now rewrite eAB.
-        - (* the type reduced: [T] drops, the size may do anything *)
-          refine (IHacc (g (tProd na A1 B1)) _ (size B1) (Δ ,, vass na A1) _ hg'
-                    B1 eq_refl (Nat.le_refl _)
+        - refine (IHacc (g (tProd na A1 B1)) _ (size B1) (Δ ,, vass na A1) _ hgb
+                    B1 s2 hB1 eq_refl (Nat.le_refl _)
+                    _ (shiftn 1 ρ) (ren_change_vass hren wfΞ')
                     Conv _ _ R wappt wappu happt happu hnwapp).
           rewrite <- hgA. exact (cored_map hg _ _ hcored). }
       eapply cd_eta_fun;
         [exact hj|exact htB|exact huB|now apply whnf_ne|now apply whnf_ne
         |exact heta].
     - (* an applied INDUCTIVE: [cd_ne_ind] *)
+      assert (eI : rename ρ (mkApps (tInd i univ) args)
+                   = mkApps (tInd i univ) (map (rename ρ) args))
+        by (rewrite rename_mkApps_spine; reflexivity).
+      rewrite eI in htB, huB |- *.
       eapply cd_ne_ind; [exact htB|exact huB|exact wt|exact wu|exact hne].
     - (* a NEUTRAL type: [cd_ne] *)
-      eapply cd_ne; [exact htB|exact huB|exact wneB|exact wt|exact wu|exact hne]. }
+      eapply cd_ne;
+        [exact htB|exact huB|exact (whne_rename hren wneB)|exact wt|exact wu
+        |exact hne]. }
   eapply cc_red;
-    [exact hA|exact rA|exact wB
+    [exact hAr|exact rAr|exact wBr
     |apply red_typed_refl; exact htB|now apply whnf_ne
     |apply red_typed_refl; exact huB|now apply whnf_ne|exact hgoal].
 Qed.
@@ -575,14 +720,16 @@ Theorem neutral_conv_check_proved {Γ pb t u A M} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
   Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A.
-Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hSort hShape hNeTypeEqA
-  hReflVar.
+Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA.
   intros wt wu ht hu hne.
   destruct (hValid _ _ _ ht) as (s & hA).
-  refine (neutral_conv_check_rec Γ A (normΣ Γ A (iswelltyped hA))
-            (size A) Γ (fun x => x) _ A eq_refl (Nat.le_refl _)
-            pb t u M wt wu ht hu hne).
-  intros x y r. exact r.
+  assert (hid : ren_change (Σ := Σ) Γ Γ ren_id)
+    by exact (ren_change_id (typing_wf_local ht)).
+  assert (e : rename ren_id A = A) by apply rename_ren_id.
+  pose proof (X := neutral_conv_check_rec Γ A (normΣ Γ A (iswelltyped hA))
+                     (size A) Γ (fun x => x) (fun x y r => r) A s hA eq_refl
+                     (Nat.le_refl _) Γ ren_id hid pb t u M wt wu).
+  rewrite e in X. exact (X ht hu hne).
 Qed.
 
 (** A weak head normal form does not step, so a CHECKING comparison whose type
@@ -602,8 +749,7 @@ Qed.
 
 (** [NeutralAtProdStatement] of PCUICAlgoConvComplete.v, section 5, PROVED. *)
 Theorem neutral_at_prod : @NeutralAtProdStatement cf Σ.
-Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hSort hShape hNeTypeEqA
-  hReflVar.
+Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA.
   intros Γ pb t u na A0 B0 M wt wu ht hu hne.
   apply conv_check_whnf_layer;
     [apply whnf_tProd|now apply whnf_ne|now apply whnf_ne|].
@@ -612,15 +758,19 @@ Qed.
 
 (** The reflexivity corollary: [refl_at_prod_neutral] of
     PCUICAlgoConvComplete.v, which that file derives from
-    [NeutralAtProdStatement], now with nothing parked behind it.  This is the
-    branch of [AlgoReflStatement] that section 0 of that file lists as the
-    residue at a product type with a neutral subject. *)
+    [NeutralAtProdStatement].  This is the branch of [AlgoReflStatement] that
+    section 0 of that file lists as the residue at a product type with a
+    NEUTRAL subject, and since nothing above assumes reflexivity, in any form,
+    the discharge is not a circle.  It is not the whole of that branch: a weak
+    head normal form of function type can also be an applied inductive, an
+    applied constructor or an applied cofixpoint with a spine short of its
+    declared arity, and the note at [refl_at_prod_neutral] in
+    PCUICAlgoConvComplete.v says why those belong to goal 5 instead. *)
 Corollary refl_at_prod_neutral_proved {Γ t na A0 B0 M} :
   whne Σ Γ t -> Σ ;;; Γ |- t : tProd na A0 B0 ->
   Σ ;;; Γ ⊢ t ~W[Conv] t ▹ M ->
   Σ ;;; Γ ⊢ t ≤D[Conv] t : tProd na A0 B0.
-Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hSort hShape hNeTypeEqA
-  hReflVar.
+Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA.
   intros w ht h. exact (neutral_at_prod Γ Conv t t na A0 B0 M w w ht ht h).
 Qed.
 
