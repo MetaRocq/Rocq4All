@@ -227,10 +227,13 @@ Definition hO6 : @ConvImpliesCumulStatement cf := @conv_implies_cumul cf.
         NEUTRAL judgement, a second mutual induction structural on the [whne]
         derivation ([cn_Rel], [cn_Const], [cn_App], [cn_Case], [cn_Proj],
         [cn_Fix], [cn_CoFix]); [cn_App] alone wants the head's inferred type
-        exposed as a [tProd], which is inversion at [tApp].
+        exposed as a [tProd], which is inversion at [tApp].  Its BASE CASE is
+        an exception and is discharged: [refl_at_tRel].
 
-    Two branches are NOT of that species and they are settled below.
+    Three branches are NOT of that species and they are settled below.
 
+      - [t'] a VARIABLE, at ANY type: [refl_at_tRel], free, [cn_Rel] taking
+        its inferred type from a typing premise.
       - [B] a product, [t'] a LAMBDA is FREE: [refl_eta_lambda].
       - [B] a product, [t'] NOT a lambda is the residue, and it is NOT
         [NeutralAtProdStatement] alone; see [refl_at_prod_neutral] and the
@@ -245,8 +248,8 @@ Definition hO6 : @ConvImpliesCumulStatement cf := @conv_implies_cumul cf.
     there is no such variable.  Nor is the statement vacuous or too strong: it
     is [cumul_Refl] of [cumulSpec0] read algorithmically, it is provable in
     logrel-mltt (Properties.agda's [refl~], [reflConv↑] and [reflConv↓], by
-    exactly the recursion described above), and the two branch lemmas below
-    exhibit two of its cases discharged. *)
+    exactly the recursion described above), and the three branch lemmas below
+    exhibit three of its cases discharged. *)
 Definition AlgoReflStatement : Type :=
   forall Γ t A, Σ ;;; Γ |- t : A -> Σ ;;; Γ ⊢ t ≤A[Conv] t : A.
 
@@ -1228,10 +1231,14 @@ Qed.
     type need be neither a lambda nor a neutral: [whnf] also admits an applied
     inductive, an applied constructor and an applied cofixpoint, and each of
     those has a PRODUCT type whenever its spine is SHORT of the declared arity,
-    [list] at [Type -> Type] being the standard example.  [cd_eta_fun] is the
-    only rule at a product type that can take them, so they too have to be eta
-    expanded, one argument at a time, until the spine is complete and [cd_Ind],
-    [cd_Construct] or [cd_CoFix] applies.  That is NOT a new residue: it is
+    [list] at [Type -> Type] being the standard example.  (The remaining three
+    shapes of [whnf], [tSort], [tProd] and [tPrim], are not left over: the two
+    type formers at a product type are [no_type_former_at_prod], which this
+    development already parks, and [type_Prim] is commented out on this
+    branch.)  [cd_eta_fun] is the only rule at a product type that can take a
+    short spine, so those too have to be eta expanded, one argument at a time,
+    until the spine is complete and [cd_Ind], [cd_Construct] or [cd_CoFix]
+    applies.  That is NOT a new residue: it is
     goal 5's, recorded in section 6 as [cumul_Ind] at a type whose weak head
     normal form is a product, and the measure there is available (the remaining
     arity, read off the declaration) where [NeutralAtProdStatement]'s is not. *)
@@ -1339,6 +1346,35 @@ Proof using wfΣ hSR hO2 hWhnfOf hValid.
   destruct (hWhnfOf _ _ _ hM) as (B & rM & wB).
   eapply (neutral_conv_check hProdNe hShape wt wu ht hu).
   eapply cnw_red; [exact hne|exact hM|exact rM|exact wB].
+Qed.
+
+(** The BASE CASE of the neutral half of reflexivity, and it CLOSES.
+
+    Section 0's account of [AlgoReflStatement] says that the branch where the
+    subject is neutral wants reflexivity of the NEUTRAL judgement, by an
+    induction structural on the [whne] derivation with a case per rule of
+    [conv_ne].  This is [cn_Rel], its base case, and it is free: [cn_Rel]
+    takes the inferred type from a TYPING premise rather than from
+    [nth_error Γ n] (see the note at the rule, and (O14)), so the very
+    derivation that says [tRel n] is well typed is the neutral comparison of
+    [tRel n] with itself, and [ne_to_check] then injects it at whatever type
+    the variable has.
+
+    So reflexivity at a VARIABLE is discharged, at ANY type, under the two
+    hypotheses this section already takes for the six neutral cases of (O8)
+    and nothing else.  The [whne] premise is not a restriction that can be
+    dropped: a [tRel] bound to a BODY is not neutral, [wh_rel] unfolds it, and
+    at such a variable reflexivity is the reduction case rather than this
+    one. *)
+Lemma refl_at_tRel
+  (hProdNe : NeutralAtProdStatement) (hShape : WhnfTypeShapeStatement)
+  {Γ n A} :
+  whne Σ Γ (tRel n) -> Σ ;;; Γ |- tRel n : A ->
+  Σ ;;; Γ ⊢ tRel n ≤A[Conv] tRel n : A.
+Proof using wfΣ hSR hO2 hWhnfOf hValid.
+  intros w h.
+  destruct (hValid _ _ _ h) as (s & hA).
+  exact (ne_to_check hProdNe hShape (cn_Rel typing Σ Γ Conv n A h) hA w w h h).
 Qed.
 
 (** [cumul_Const], goal 8, at an OPAQUE constant.  A transparent one is not a
@@ -2587,9 +2623,9 @@ Qed.
 (*    the rule [cd_Refl] at the two normal forms.  That rule is gone and the  *)
 (*    case is now [AlgoReflStatement] of section 0 verbatim (at [Cumul], that *)
 (*    followed by (O6)).  Section 0 records the recursion it stands for, its  *)
-(*    measure and, branch by branch, what the branches cost; two of them,     *)
-(*    both at a PRODUCT type, are discharged there and at                     *)
-(*    [refl_eta_lambda] / [refl_at_prod_neutral] of section 5.                *)
+(*    measure and, branch by branch, what the branches cost; three of them    *)
+(*    are discharged, at [refl_at_tRel], [refl_eta_lambda] and                *)
+(*    [refl_at_prod_neutral] of section 5.                                    *)
 (*                                                                            *)
 (*  - Goal 1, [cumul_Trans], is CLOSED by section 4, modulo transitivity at   *)
 (*    the whnf layer alone ([ConvWhnfTransStatement]).  Confluence is not     *)
