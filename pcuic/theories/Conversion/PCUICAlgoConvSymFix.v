@@ -306,7 +306,8 @@ Context (hProjIndices : ProjIndicesStatement Σ).
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq hArityReach
-      hO3A hO3D hConstructReindex hCoFixReindex hProjIndices
+      vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+      hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
 (** Both sides of a type comparison are types at the index; [conv_check_typed]
