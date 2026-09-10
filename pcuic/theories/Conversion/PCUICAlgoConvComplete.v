@@ -219,8 +219,8 @@ Context (hNeTypeEqA : @NeTypeEqAlgoStatement cf Σ).
     Conversion/PCUICAlgoConvEta.v, whose header explains the measure that
     makes the eta recursion terminate. *)
 Let hProdNe : NeutralAtProdStatement Σ :=
-  @neutral_at_prod cf no Σ wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hSort
-    hShape hNeTypeEqA gaps hConstr hRelUniq hCoFixTy hO3D
+  @neutral_at_prod cf no Σ wfΣ normΣ hrel hO2 hSR hProd hInd hCase hProj hFix
+    gv hO3A hSort hShape hNeTypeEqA gaps hConstr hRelUniq hCoFixTy hO3D
     hConstructReindex hCoFixReindex hProjIndices.
 
 (** (O6), PROVED: [conv_implies_cumul] of Conversion/PCUICAlgoConvProps.v is
