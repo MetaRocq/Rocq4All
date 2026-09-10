@@ -4101,6 +4101,65 @@ answer from no to yes without touching either statement.
 
 ---
 
+### 93. `HEAD`, (O3) is discharged, and the census was incomplete
+
+**The two (O3) statements are discharged.** `Conversion/PCUICSoundnessOf.v`
+proves them before `AlgoConvSubst`, applying `algo_impl_spec_all` of
+`PCUICAlgoConvSound.v` directly, since that file and the three others it needs
+depend on none of the consumers, checked against `rocq dep` rather than by
+grepping file heads. `PCUICConvAssembly.v` really is out of reach, as suspected.
+No `Context` on either statement survives anywhere.
+
+Individual hypotheses were used, as chosen, and no record was needed: the
+cross-file cascade measured eleven application sites, which is manageable. The
+per-file cost is five to seven new hypotheses in each of seven files, and
+`algo_type_conversion` went from nine parameters to fifteen. None of them is
+new to the development.
+
+**Two corrections to my own brief.** The statements were assumed in SEVEN files,
+not the five I listed: I missed `AlgoConvComplete` and `AlgoConvEta`. And
+`AlgoConvEta` was assuming the checking-layer form **INLINE**, unfolded, rather
+than by name, so the table's consumer column said five where the truth was six.
+That is the THIRD instance of this error class, after `hO3A` being formally
+stronger than the (O3) meant to discharge it and `Eta` assuming three other
+statements inline. The lesson is now unambiguous: a hand-maintained consumer
+column cannot be trusted, and the table must be regenerated from every binder
+in the tree.
+
+**And the census itself was incomplete, which matters more.** The point of the
+cleaning phase was one place that answers "what does this development assume".
+The table answered a narrower question: what does this FILE hold. A mechanical
+count of every name bound by a `Context` anywhere in `pcuic/theories` gives
+sixty two distinct entries, against the table's forty four, and the twenty one
+missing ones are not small: they include `cumul_typing_gaps` (ten fields),
+`validity_gaps`, `validity_global`, `relevance_exclusive`, (O1), (O2), (O14),
+the progress residues, and every spine hypothesis.
+
+They were omitted for an understandable reason and it is not a good one. Each is
+already a named `Definition` or `Record` in the file that introduces it, so
+there was nothing to CONSOLIDATE, and the phase was scoped to consolidation. But
+they are assumed, and a census that omits them understates the assumption set by
+a third. **A second table has been added** listing all twenty one with where
+each is defined, so the file now answers the whole question. The header records
+how the list was produced, by collecting every `Context` binder mechanically,
+so it can be reproduced rather than trusted.
+
+**The count, stated the way it should have been from the start.** Distinct
+things assumed anywhere: 62. Of those, two are placeholders, one is refuted, and
+the rest divide into the honest debt and the handful of remaining restatements
+(`WhnfTypeShapeStatement`, now worth discharging after section 92, and
+`ProjTypeStatement`). The earlier figures of 65, 55 and 44 were all counting the
+statements file's own rows at different moments, which is a smaller denominator
+than the question deserves.
+
+**One strengthening to note.** `AlgoConvComplete` and `AlgoConvEta` assumed
+`validity_global` and now assume `validity_gaps` instead, not as well, because
+(O3) needs the stronger one and carrying both would be assuming one thing twice.
+Neither is a table row of the first kind, so no count moved, but two files'
+hypotheses are genuinely stronger than before.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
