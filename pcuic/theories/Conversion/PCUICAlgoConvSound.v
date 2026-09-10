@@ -901,17 +901,30 @@ Proof.
          head at the declared arity, and the spine is unfolded into a chain
          of [cumul_App]s by [cumul_spine_App].  This is the whole point of
          removing the spine from the specification. -------------------------- *)
-  1:{ intros Γ' pb' i u0 u' s args args' mdecl idecl wfΓ hd hc hc' hu sp IHsp ht ht'.
-      eapply cumul_spine_App.
-      - refine (conv_spine_all_impl IHsp _). intros ? ? ? ? r H. exact H.
-      - eapply cumul_Ind; eassumption. }
+  1:{ intros Γ' pb' i u0 u' s S args args' mdecl idecl wfΓ hd hc hc' hu sp IHsp
+        ws wS cS ht ht'.
+      (* the chain lands at the arity's own sort; the rule's universe bound
+         moves it to [tSort S], by [cumul_Cumul] over [cumul_Sort], which is
+         the move [cd_Sort]'s case makes for the same reason *)
+      assert (wfΓ' : wf_local Σ Γ') by exact wfΓ.
+      eapply cumul_Cumul with (A := tSort s) (s := Sort.super S).
+      - eapply cumul_spine_App.
+        + refine (conv_spine_all_impl IHsp _). intros ? ? ? ? r H. exact H.
+        + eapply cumul_Ind; eassumption.
+      - now apply type_Sort.
+      - now apply cumul_Sort. }
 
-  (* --- cd_Construct --------------------------------------------------- *)
-  1:{ intros Γ' pb' i k u0 u' A0 args args' mdecl idecl cdecl wfΓ hd hc hc' hu
-        sp IHsp ht ht'.
-      eapply cumul_spine_App.
-      - refine (conv_spine_all_impl IHsp _). intros ? ? ? ? r H. exact H.
-      - eapply cumul_Construct; eassumption. }
+  (* --- cd_Construct.  Same chain, and the rule's own re-indexing premise
+         takes it from the spine's end type to the conclusion, exactly the way
+         [cd_CoFix]'s does. --------------------------------------------------- *)
+  1:{ intros Γ' pb' i k u0 u' A0 T s args args' mdecl idecl cdecl wfΓ hd hc hc' hu
+        sp IHsp hA hre IHre ht ht'.
+      eapply cumul_Cumul with (A := T) (s := s).
+      - eapply cumul_spine_App.
+        + refine (conv_spine_all_impl IHsp _). intros ? ? ? ? r H. exact H.
+        + eapply cumul_Construct; eassumption.
+      - exact hA.
+      - exact IHre. }
 
   (* --- cd_CoFix.  This is what the rule's last two premises are for:
          [cumul_CoFix] concludes at [dtype decl] and the re-indexing premise,

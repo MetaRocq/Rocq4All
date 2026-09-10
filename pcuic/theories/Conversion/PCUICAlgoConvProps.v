@@ -473,12 +473,12 @@ Section Inversions.
   Lemma conv_whnf_mkApps_tInd_inv {Γ pb i univ args u S} :
     Σ ;;; Γ ⊢ mkApps (tInd i univ) args ≤D[pb] u : tSort S ->
     (u = mkApps (tInd i univ) args)
-    + (∑ univ' args' mdecl idecl,
+    + (∑ univ' args' mdecl idecl s,
          (u = mkApps (tInd i univ') args')
          × declared_inductive Σ i mdecl idecl
          × cmp_universe_instance (compare_universe Σ Conv) univ univ'
          × conv_spine (fun Δ t v A => Σ ;;; Δ ⊢ t ≤A[Conv] v : A) (typing Σ) Γ
-             (idecl.(ind_type)@[univ]) args args' (tSort S))
+             (idecl.(ind_type)@[univ]) args args' (tSort s))
     + is_irrelevant typing Σ Γ (tSort S).
   Proof using Type.
     intro h; depelim h.
@@ -498,7 +498,7 @@ Section Inversions.
       exfalso. now apply mkApps_tProd_inv in H as [_ [=]].
     - (* cd_Ind *)
       destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
-      noconf hhd. subst. left; right. now do 4 eexists.
+      noconf hhd. subst. left; right. now do 5 eexists.
     - (* cd_Construct: a constructor spine, not an inductive one *)
       exfalso. destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       discriminate hhd.
