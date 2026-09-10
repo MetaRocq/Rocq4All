@@ -480,6 +480,20 @@ Proof.
   intros hall hR. induction hall; econstructor; eauto.
 Defined.
 
+(** Mapping the dependent lifting itself, without collapsing it: what a proof
+    needs when it has to hand the per-argument induction hypotheses on to
+    something else, as (O5) hands them to the spine swap. *)
+Lemma conv_spine_all_dep_impl {R S Γ T args args' T'}
+  {PR PR' : forall Δ t u A, R Δ t u A -> Type}
+  {PS : forall Δ t u, S Δ t u -> Type}
+  {h : conv_spine R S Γ T args args' T'} :
+  conv_spine_all R PR S PS Γ T args args' T' h ->
+  (forall Δ t u A (r : R Δ t u A), PR Δ t u A r -> PR' Δ t u A r) ->
+  conv_spine_all R PR' S PS Γ T args args' T' h.
+Proof.
+  intros hall hR. induction hall; econstructor; eauto.
+Defined.
+
 (** The same, moving the ambient context as well: what (O12) needs, where the
     spine has to be rebuilt in a converted context. *)
 Lemma conv_spine_all_move {R S R' S' Γ Δ T args args' T'}
@@ -728,8 +742,20 @@ with conv_whnf {cf : checker_flags}
    [idecl.(ind_type)@[u]], NOT by an [All3] at a free list of types.  The old
    premise left the types unconstrained, which is why (O3) could only close
    this case by handing the same list to the specification's rule; now the
-   types are computed from the arity and (O3) is an induction. *)
-| cd_Ind : forall i u u' s args args' mdecl idecl,
+   types are computed from the arity and (O3) is an induction.
+
+   ** Why the conclusion sort is NOT the sort the spine ends at
+
+   The spine ends at [tSort s], the arity's own conclusion, and the rule
+   concludes at [tSort S] under [compare_sort Σ Cumul s S].  Pinning [S] to
+   [s] would make the rule INCOMPLETE, not merely awkward to reason about:
+   the type index of the checking layer is a weak head normal form of the
+   subject's type, and [type_Cumul] can have raised that sort, so [list nat]
+   is legitimately compared at [Type@{1}] while its arity ends at [Type@{0}].
+   Carrying the bound is the move [cd_Sort] already makes for exactly this
+   reason, and (O3) closes the gap between the two by [cumul_Cumul] over
+   [cumul_Sort], the same way it closes [cd_Sort]. *)
+| cd_Ind : forall i u u' s S args args' mdecl idecl,
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_inductive Σ i mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
@@ -737,23 +763,30 @@ with conv_whnf {cf : checker_flags}
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
     conv_spine (fun Δ t v A => Σ ;;; Δ ⊢ t ≤↑[Conv] v : A) (typing Σ) Γ
       (idecl.(ind_type)@[u]) args args' (tSort s) ->
-    typing Σ Γ (mkApps (tInd i u) args) (tSort s) ->
-    typing Σ Γ (mkApps (tInd i u') args') (tSort s) ->
-    Σ ;;; Γ ⊢ mkApps (tInd i u) args ≤↓[pb] mkApps (tInd i u') args' : tSort s
+    wf_sort Σ s -> wf_sort Σ S ->
+    compare_sort Σ Cumul s S ->
+    typing Σ Γ (mkApps (tInd i u) args) (tSort S) ->
+    typing Σ Γ (mkApps (tInd i u') args') (tSort S) ->
+    Σ ;;; Γ ⊢ mkApps (tInd i u) args ≤↓[pb] mkApps (tInd i u') args' : tSort S
 
 (* --- constructors, at an inductive type -----------------------------------
-   The conclusion type [A] is now DETERMINED: it is where [conv_spine] ends
-   after walking [type_of_constructor mdecl cdecl (i, k) u].  The two typing
-   premises are kept anyway, for symmetry and because deriving them is spine
-   inversion. -------------------------------------------------------------- *)
-| cd_Construct : forall i k u u' A args args' mdecl idecl cdecl,
+   The spine is walked against [type_of_constructor mdecl cdecl (i, k) u] and
+   ends at [T].  The conclusion is still at an arbitrary [A], and the rule
+   carries the RE-INDEXING from [T] to [A] itself, which is exactly what
+   [cd_CoFix] does with [dtype decl]; read the design note there.  Pinning
+   [A := T] would break (O4) and would make the rule incomplete for the same
+   reason spelled out at [cd_Ind] just above.  The two typing premises are
+   kept, for symmetry and because deriving them is spine inversion. ------- *)
+| cd_Construct : forall i k u u' A T s args args' mdecl idecl cdecl,
     All_local_env (lift_typing1 (typing Σ)) Γ ->
     declared_constructor Σ (i, k) mdecl idecl cdecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
-    conv_spine (fun Δ t v A => Σ ;;; Δ ⊢ t ≤↑[Conv] v : A) (typing Σ) Γ
-      (type_of_constructor mdecl cdecl (i, k) u) args args' A ->
+    conv_spine (fun Δ t v A0 => Σ ;;; Δ ⊢ t ≤↑[Conv] v : A0) (typing Σ) Γ
+      (type_of_constructor mdecl cdecl (i, k) u) args args' T ->
+    typing Σ Γ A (tSort s) ->
+    Σ ;;; Γ ⊢ T ≤↑[Cumul] A : tSort s ->
     typing Σ Γ (mkApps (tConstruct i k u) args) A ->
     typing Σ Γ (mkApps (tConstruct i k u') args') A ->
     Σ ;;; Γ ⊢ mkApps (tConstruct i k u) args ≤↓[pb] mkApps (tConstruct i k u') args' : A

@@ -890,12 +890,13 @@ Proof using wfΣ.
 
   (* --- cd_Ind.  The spine moves by [conv_spine_all_rename]; the declared
          arity it is read against is CLOSED, so renaming leaves it fixed. --- *)
-  - intros Γ pb i u u' s args args' mdecl idecl wfΓ hdecl hc hc' hu sp IHsp
-      ht ht' Δ f h.
+  - intros Γ pb i u u' s S args args' mdecl idecl wfΓ hdecl hc hc' hu sp IHsp
+      ws wS cS ht ht' Δ f h.
     assert (e : rename f (ind_type idecl)@[u] = (ind_type idecl)@[u]).
     { rewrite rename_subst_instance. f_equal. apply rename_closed.
       eapply declared_inductive_closed_type; eassumption. }
-    rewrite !rename_mkApps. cbn [rename]. eapply cd_Ind.
+    rewrite !rename_mkApps. cbn [rename].
+    eapply cd_Ind with (s := s) (S := S).
     + exact (rch_wf h).
     + exact hdecl.
     + exact hc.
@@ -905,26 +906,32 @@ Proof using wfΣ.
                          (Q := fun Δ0 t v A => Σ ;;; Δ0 ⊢ t ≤A[Conv] v : A) IHsp
                          (fun x y z r X => X _ _ h) (fun t u => ty_ren h)).
       cbn [rename] in X. now rewrite e in X.
+    + exact ws.
+    + exact wS.
+    + exact cS.
     + pose proof (X := ty_ren h ht). rewrite rename_mkApps in X. exact X.
     + pose proof (X := ty_ren h ht'). rewrite rename_mkApps in X. exact X.
 
   (* --- cd_Construct --------------------------------------------------- *)
-  - intros Γ pb i k u u' A args args' mdecl idecl cdecl wfΓ hdecl hc hc' hu
-      sp IHsp ht ht' Δ f h.
+  - intros Γ pb i k u u' A T s args args' mdecl idecl cdecl wfΓ hdecl hc hc' hu
+      sp IHsp hA hre IHre ht ht' Δ f h.
     assert (e : rename f (type_of_constructor mdecl cdecl (i, k) u)
                 = type_of_constructor mdecl cdecl (i, k) u).
     { apply rename_closed.
       eapply declared_constructor_closed_type; eassumption. }
-    rewrite !rename_mkApps. cbn [rename]. eapply cd_Construct.
+    rewrite !rename_mkApps. cbn [rename].
+    eapply cd_Construct with (T := rename f T) (s := s).
     + exact (rch_wf h).
     + exact hdecl.
     + exact hc.
     + exact hc'.
     + exact hu.
     + pose proof (X := conv_spine_all_rename (f := f) (Δ := Δ)
-                         (Q := fun Δ0 t v A => Σ ;;; Δ0 ⊢ t ≤A[Conv] v : A) IHsp
+                         (Q := fun Δ0 t v A0 => Σ ;;; Δ0 ⊢ t ≤A[Conv] v : A0) IHsp
                          (fun x y z r X => X _ _ h) (fun t u => ty_ren h)).
       now rewrite e in X.
+    + pose proof (X := ty_ren h hA). cbn [rename] in X. exact X.
+    + pose proof (X := IHre _ _ h). cbn [rename] in X. exact X.
     + pose proof (X := ty_ren h ht). rewrite rename_mkApps in X. exact X.
     + pose proof (X := ty_ren h ht'). rewrite rename_mkApps in X. exact X.
 
