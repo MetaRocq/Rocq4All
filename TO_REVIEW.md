@@ -4425,15 +4425,24 @@ and that is exactly `NeutralAtProdStatement` of section 74 instantiated at
 already identified as needing the type's arity as a measure, which is to say
 the one case sections 77 and 78 trace to the logical relation.
 
-**Note the contrast with `cd_PI`, which stays.** Proof irrelevance is also a
-rule that relates arbitrary terms, so the same objection looks like it should
-apply, and it does not. `cd_PI` is GUARDED by a condition on the type, that the
-type is irrelevant, and a checker resolves the overlap by testing that guard on
-the weak head normal form of the type before looking at the terms at all, which
-is what the rule's own comment already says. It is type-directed, which is the
-form of syntax-directedness this system has. `cd_Refl` is guarded by nothing.
-That is the line: a rule may overlap others if a decidable condition on the TYPE
-says when it applies.
+**`cd_PI` stays, and the owner has confirmed it: it corresponds to
+`_⊢_~_↑%_^_` of `Conversion.agda`.** So the contrast is not a judgement call
+made here, it is the reference's own shape. Proof irrelevance is also a rule
+that relates arbitrary terms, so the objection raised against `cd_Refl` looks
+like it should apply to it as well, and it does not. `cd_PI` is GUARDED by a
+condition on the type, that the type is irrelevant, and a checker resolves the
+overlap by testing that guard on the weak head normal form of the type before
+looking at the terms at all, which is what the rule's own comment already says.
+It is type-directed, which is the form of syntax-directedness this system has.
+`cd_Refl` is guarded by nothing. That is the line: a rule may overlap others if
+a decidable condition on the TYPE says when it applies.
+
+One shape difference is worth noting for later, since it is not an objection
+but it is a divergence. In the reference the irrelevant comparison lives in the
+NEUTRAL family, `~↑%`, while `cd_PI` here is a rule of `conv_whnf`. That is the
+safe direction, since it relates at least as much, and non-neutral terms of an
+irrelevant type are related trivially either way. It is recorded only so that
+nobody later reads the two as identical in placement.
 
 **Expected consequence, stated in advance.** `whred1_algo`, `whred_algo` and
 `complete_Refl` of `Conversion/PCUICAlgoConvComplete.v` all end by sending both
