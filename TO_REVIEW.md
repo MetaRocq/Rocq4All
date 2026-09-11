@@ -4397,6 +4397,61 @@ it was not reading it as the comment terminator. The comment boxes in
 `PCUICOpenStatements.v` are also realigned: its rules were 80 columns and its
 content lines 79 or 81.
 
+### 98. `HEAD`, `validity_gaps` too, and two "verbatim" claims that were discharges
+
+The owner pointed out the same defect in `validity_gaps`, and the lesson is the
+scope rather than the record: there are exactly three records of this shape in
+`pcuic/theories`, a grep for top-level `Record` finds all of them, and section 97
+should have swept rather than fixing the one that was named.
+
+**`validity_gaps` now names its three fields**, and all three already had names,
+which is what makes this the clearest case of the defect: `CaseSpineStatement`
+(PCUICValidityCase.v), `ProjTypeStatement` and `IndParamsStatement`
+(PCUICValidityProj.v). `PCUICValidityFull.v` was already using those names in its
+own two sections, at lines 46 to 52 and 95 to 97, while the record twenty lines
+below restated all three inline.
+
+**Two of the three are not debt at all, and the files that discharge them were
+also restating them.** `projection_type_valid` of PCUICProjTypeValid.v and
+`case_predicate_spine_subst` of PCUICCasePredicate.v each proved one of these
+unconditionally and each wrote the statement out again, under a banner saying it
+was the record field "verbatim". Both now conclude at `@ProjTypeStatement cf Σ`
+and `@CaseSpineStatement cf Σ`, so the two are DISCHARGED in the census with the
+discharge type checked. That settles the open question left over from section 95
+about whether `ProjTypeStatement`'s RESTATEMENT label could be trusted: it could
+not, and the right label is DISCHARGED.
+
+**Validity's debt is therefore exactly one fact**, `IndParamsStatement`: the
+parameter spine of an inductive application is a substitution for the smashed
+parameter context. `IndParamsEnvStatement` of Conversion/PCUICOpenStatements.v is
+now written as `forall Σ, wf Σ -> @IndParamsStatement cf Σ` rather than as a copy
+under a comment claiming that equality.
+
+**`whred_sr_gaps`' last inline field is named too.** `wsr_step_conv` was (O2) at
+a fixed environment, written out because the only name for it,
+`Whred1CumulSpecStatement`, is quantified over Σ with `wf Σ` after the whole
+binder list. PCUICAlgoConv.v now defines `Whred1CumulSpecAtStatement Σ` and keeps
+the environment-quantified form beside it, documented the way the five
+`*EnvStatement`s of the statements file already are.
+
+**The sweep, so this does not need a third message.** All three obligation
+records now state nothing of their own. Every `Context` declaration in
+`pcuic/theories` whose type is a bare `forall` was collected by script: sixteen,
+of which eleven are `forall Σ, wf Σ -> <named statement> Σ` lifts and five are
+genuine parameters of a construction (`typing`, `P`, `tsize`, `f`) rather than
+open assumptions. So no open assumption in the library is stated anonymously any
+more.
+
+The seven headline theorems print byte-identically to the baseline, 213 lines,
+for the third time. Both builds exit 0.
+
+What is NOT single-sourced, deliberately: the five `*EnvStatement`s other than
+`IndParamsEnvStatement`, and `Whred1CumulSpecStatement`, duplicate their
+at-one-environment bodies because they put `wf Σ` after the binder list instead of
+before it. Rewriting them as lifts would change their types and so would change
+the types of the theorems that take them, including the seven above. That is a
+separate change and wants its own decision.
+
 ---
 
 ## Current state of affairs, 2026-09-10

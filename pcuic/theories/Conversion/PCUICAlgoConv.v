@@ -1136,6 +1136,15 @@ Section OpenStatements.
       binder and none inside a fixpoint's definitions, so the four cases
       ([fix_red_ty], [fix_red_body], [cofix_red_ty], [cofix_red_body]) that
       needed subject reduction simply do not arise. *)
+  Definition Whred1CumulSpecAtStatement (Σ : global_env_ext) : Type :=
+    forall Γ t u A,
+      Σ ;;; Γ |- t : A -> whred1 Σ Γ t u ->
+      Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
+
+  (** The environment-quantified form, which is what (O2)'s consumers take.
+      NOT literally [forall Σ, wf Σ -> Whred1CumulSpecAtStatement Σ]: [wf Σ]
+      sits after the whole binder list, as it does in the five
+      [*EnvStatement]s of Conversion/PCUICOpenStatements.v. *)
   Definition Whred1CumulSpecStatement :=
     forall (Σ : global_env_ext) Γ t u A,
       wf Σ -> Σ ;;; Γ |- t : A -> whred1 Σ Γ t u ->

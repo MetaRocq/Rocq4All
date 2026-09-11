@@ -212,12 +212,17 @@
 (*                                                                            *)
 (*  Stated in the file that assumes them, for the reason given above:         *)
 (*                                                                            *)
-(*  CaseSpineStatement             REDUCTION    PCUICValidityCase,            *)
-(*                                              PCUICValidityFull             *)
-(*  ProjTypeStatement              RESTATEMENT  PCUICValidityProj,            *)
-(*                                              PCUICValidityFull             *)
+(*  CaseSpineStatement             DISCHARGED   PCUICValidityCase,            *)
+(*                                              PCUICValidityFull; PROVED as  *)
+(*                                              [case_predicate_spine_subst]  *)
+(*                                              of PCUICCasePredicate.v       *)
+(*  ProjTypeStatement              DISCHARGED   PCUICValidityProj,            *)
+(*                                              PCUICValidityFull; PROVED as  *)
+(*                                              [projection_type_valid] of    *)
+(*                                              PCUICProjTypeValid.v          *)
 (*  IndParamsStatement             REDUCTION    PCUICValidityProj,            *)
-(*                                              PCUICValidityFull             *)
+(*                                              PCUICValidityFull; the ONE    *)
+(*                                              residue of validity           *)
 (*  CaseRightScrutLeftStatement    REDUCTION    PCUICCongrRight               *)
 (*  CaseRightPreturnStatement      REDUCTION    PCUICCongrRight               *)
 (*  CaseRightScrutStatement        REDUCTION    PCUICCongrRight               *)
@@ -234,6 +239,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICSubslet PCUICWfUniverses PCUICCumulTyping PCUICValidity
+     PCUICValidityProj
      PCUICNormal PCUICSortRelevance PCUICGlobalEnv
      PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress.
 
@@ -257,7 +263,11 @@ Local Open Scope type_scope.
 (*  requiring THIS one: it sits in the Conversion/ layer and mentions the four*)
 (*  judgements, so it is far downstream of the typing files.  The two records *)
 (*  [cumul_typing_gaps] (ten fields) and [whred_sr_gaps] (thirteen) are now   *)
-(*  bundles of those named statements and state nothing of their own.         *)
+(*  bundles of those named statements and state nothing of their own, and so  *)
+(*  is [validity_gaps], over the three statements of PCUICValidityCase.v and  *)
+(*  PCUICValidityProj.v.  No record in pcuic/theories states an obligation of *)
+(*  its own any more; there are exactly three such records and a grep for     *)
+(*  top-level [Record] finds them all.                                        *)
 (*                                                                            *)
 (*  statement                      defined in                                 *)
 (*  ------------------------------ ------------------------------------------ *)
@@ -271,7 +281,9 @@ Local Open Scope type_scope.
 (*  ConvSubstProjStatement         PCUICOpenStatementsCore.v       (G5)       *)
 (*  CaseRightStatement             PCUICOpenStatementsCore.v       (G8)       *)
 (*  BetaRhsStatement               PCUICOpenStatementsCore.v       (G9)       *)
-(*  validity_gaps                  PCUICValidityFull.v (a record, 1 field)    *)
+(*  validity_gaps                  PCUICValidityFull.v (a record, 3 fields,   *)
+(*                                 two of them DISCHARGED)                    *)
+(*  Whred1CumulSpecAtStatement     Conversion/PCUICAlgoConv.v   (O2 at one Σ) *)
 (*  validity_global                PCUICValidity.v                 (G1)       *)
 (*  relevance_exclusive            Conversion/PCUICNormal.v                   *)
 (*  whred1_subject_reduction       Conversion/PCUICWhnfProgress.v  (= O1)     *)
@@ -1751,17 +1763,11 @@ Definition IrrelFiresStatement {cf : checker_flags}
     (PCUICProjTypeValid.v), which needs nothing beyond [wf Σ].  So only this
     one travels. *)
 (** [REDUCTION]. Consumed by PCUICConvAssembly (vgp). *)
-(** Validity's one remaining residue. Equal to [forall Sigma, wf Sigma ->
-    IndParamsStatement Sigma] of PCUICValidityProj.v. *)
+(** Validity's one remaining residue, environment-quantified.  It IS literally
+    the lift of [IndParamsStatement] of PCUICValidityProj.v, so it is written
+    as that lift and the equality is type checked rather than claimed. *)
 Definition IndParamsEnvStatement {cf : checker_flags} : Type :=
-    forall Σ : global_env_ext, wf Σ ->
-    forall Γ (ind : inductive) mdecl idecl u c args,
-        declared_inductive Σ ind mdecl idecl ->
-        Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
-        #|args| = ind_npars mdecl ->
-        consistent_instance_ext Σ (ind_universes mdecl) u
-        × subslet Σ Γ (List.rev args)
-            (smash_context [] mdecl.(ind_params)@[u]).
+    forall Σ : global_env_ext, wf Σ -> @IndParamsStatement cf Σ.
 
 (** The [cd_Construct] residue of (O4), [hConstructReindex] of
     Conversion/PCUICAlgoConvType.v.  Same content and same reason as
