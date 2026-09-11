@@ -4334,6 +4334,69 @@ date", which would have made the comparison vacuous; the lesson is that a probe
 has to be forced to rebuild, since `make` has no way to know its content is
 meant to be a question.
 
+### 97. `HEAD`, the gap records stop stating anything, and the census gets an upstream half
+
+The owner asked why `cumul_typing_gaps` was still being used in
+`PCUICCumulTyping.v` when those assumptions should come from
+`PCUICOpenStatements.v`. The answer to the "why" is build order, and the answer
+to the instruction is a second statements file, not the status quo.
+
+**Why it could not already be done.** `coqdep` puts
+`Conversion/PCUICOpenStatements.vo` downstream of `theories/PCUICCumulTyping.vo`,
+which is forced: the statements file mentions the four algorithmic judgements,
+`whnf` and `whred1`, so it cannot sit before the typing layer. Importing it from
+`PCUICCumulTyping.v` is a cycle. That is a reason to add a file, not a licence to
+keep the statements inline, and the original instruction already allowed "several
+if needed for dependencies".
+
+**`pcuic/theories/PCUICOpenStatementsCore.v` is that file**, ten statements,
+placed between `PCUICValidity.v` and `PCUICIotaTyping.v`: `IotaRhsStatement`,
+`IotaIrrelRhsStatement`, `FixRhsStatement`, `CoFixCaseRhsStatement`,
+`CoFixProjRhsStatement`, `ProjRhsStatement`, `ConvSubst0Statement`,
+`ConvSubstProjStatement`, `CaseRightStatement`, `BetaRhsStatement`. It requires
+only `PCUICAst`, `PCUICAstUtils`, `PCUICEquality`, `PCUICCumulativitySpec`,
+`PCUICTyping`, `PCUICLiftSubst`, `PCUICCases` and `PCUICValidity`, which is a
+subset of what every consumer already has. (G1) needs nothing new: validity
+already has a name, `validity_global`.
+
+**Two records now state nothing of their own.** `cumul_typing_gaps` (ten fields)
+and `whred_sr_gaps` (thirteen) are bundles of those named statements. Nothing
+about the theory changed, and that is checkable rather than assertable: the seven
+headline theorems, `cumulSpec0_typing`, `conv_type_conv`, `conv_check_sym`,
+`neutral_at_prod`, `conv_whnf_trans`, `complete_Proj` and
+`assembled_algo_impl_spec`, print byte-identically to the baseline taken before
+the change, 213 lines. Both builds exit 0.
+
+**What the duplication actually was, and it was worse than the owner's question
+implied.** `PCUICWhredSR.v` carried NINE of the ten statements as hand copies,
+each annotated "verbatim", and `wsr_iota_of_spine` and `wsr_proj_of_spine` each
+carried a tenth and eleventh. A script checked every one of them against the
+record field it claimed to copy before substituting the name: all were
+byte-for-byte identical, so the comments were true. They were also unverifiable,
+which is the point. `PCUICIotaTyping.v`'s three lemmas, which PROVE (G2a),
+(G2a') and (G2e), were stated with explicit binders and a comment saying "the
+statement is `cumul_typing_gaps.gaps_iota_rhs`, verbatim"; they now conclude at
+`IotaRhsStatement Σ`, `IotaIrrelRhsStatement Σ` and `ProjRhsStatement Σ`, so that
+claim is type checked.
+
+**The lesson, and it is not about this record.** The rule "state every
+assumption once" had been read as applying to `Context` lines in the
+`Conversion/` layer. A record of open obligations is a local restatement of
+assumptions just as much as a list of `Context` lines is, and it is worse in one
+way: its fields are not named statements, so a second file that needs the same
+obligation cannot refer to it and writes it out again instead. That is precisely
+what happened, twice. Apply the rule to every shape an assumption takes.
+
+Two incidental fixes found on the way. `pcuic/_RocqProject` is GENERATED from
+`_RocqProject.in` plus `metarocq-config`, so editing the generated file does
+nothing that survives the next `make`; section 96's probe removal happened to be
+harmless only because the probe had never reached `.in`. And
+`PCUICAlgoConvType.v` had a comment with a quoted phrase split across the box
+border, which put the `*)` inside an unterminated string and made Rocq warn that
+it was not reading it as the comment terminator. The comment boxes in
+`PCUICOpenStatements.v` are also realigned: its rules were 80 columns and its
+content lines 79 or 81.
+
 ---
 
 ## Current state of affairs, 2026-09-10
