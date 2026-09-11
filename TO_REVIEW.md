@@ -4218,6 +4218,75 @@ open set, where it would have made everything downstream of it vacuous.
 
 ---
 
+### 95. `HEAD`, the comments are cleaned, and fourteen of them were FALSE
+
+At the owner's request the comments in `pcuic/theories` were cut back to what
+describes the code as it is. The history stays here and in git, so nothing is
+lost by removing it from the source. 48 files, about 570 comment lines net,
+concentrated in `PCUICCumulTyping.v`, whose running "Update: X landed"
+chronology with scores from 36/58 to 43/58 accounted for 204 of them.
+
+**The edit is verified to be comment-only, not asserted to be.** A stripper
+removes every comment and normalises whitespace; the hash of each of the 112
+files in `pcuic/theories` is byte-identical before and after. Both builds exit
+0.
+
+**What was deliberately kept**, because it reads like history and is not: every
+refutation, rephrased from "this slot used to hold X, which was refuted" into
+"the looser shape X is REFUTABLE, by this lemma; this statement escapes it
+because of this premise". Those notes are the evidence a parked statement is
+not false, and without them someone re-introduces one that already was. Also
+kept: the measures and termination arguments in full, the reasons a tempting
+simplification is wrong, the build facts about which upstream files are
+unusable here, and the census tables. One sentence about a generic reflexivity
+rule destroying syntax-directedness survives in `PCUICAlgoConv.v` alone, cut
+from eight other files.
+
+**Fourteen classes of comment were FALSE about the current code.** This is the
+part worth having done the pass for, and several of them were understating what
+is proved:
+
+- `PCUICAlgoConvProps.v` headed three boxes "NOT PROVED" for (O4), (O6) and
+  (O12). All three are proved.
+- `PCUICCumulTyping.v` case 8, `cumul_Const` on the right, was labelled "Still
+  open" while the code below it closes it, and named four gap fields that do
+  not exist.
+- `PCUICConvAssembly.v`'s "true surface" table was stale in EVERY row, omitting
+  `hiotaidx` from four entries, `hCtorSpine` from three and
+  `hConstructReindex` from the (O4) entry. Rebuilt from the `Proof using`
+  clauses.
+- `PCUICOpenStatements.v` contradicted itself about `WhnfTypeShapeStatement`,
+  the table saying DISCHARGED and the annotation saying RESTATEMENT. The table
+  was right: both consumers bind it as a `Let`. The kind counts are corrected
+  to 40 reduction, 2 placeholder, 1 refuted, 13 discharged, and no restatement
+  held in that file.
+- Five comments said `cn_Case` does NOT carry its scrutinee mirror premise and
+  concluded that nothing ties `indices'` to `c'`. It does carry it, and
+  symmetry passes it. The circularity claim is narrowed to the predicate and
+  branch swaps, which genuinely do not follow.
+- `PCUICValidity.v` and `PCUICValidityProj.v` claimed to inherit parked
+  obligations from two `Typing/` files that have none.
+- `PCUICWhnfProgress.v` said the relevance premises still needed revising; that
+  revision landed, and `cumul_fix` asks relevance of the structural argument's
+  type.
+- Plus stale record sizes, hypotheses referenced by names that no longer exist,
+  two inductions described as having 44 cases when they have 43, and a handful
+  of orphaned or misplaced comment blocks.
+
+The lesson for this record is not about comments. **A stale comment is worse
+than a historical one**: three separate places were telling a reader that
+results already proved were open, which is the opposite of the error this
+project has been guarding against. The census tables are hand-maintained and
+have now been found stale three times, so they should be regenerated
+mechanically rather than edited.
+
+Two items were left for a code pass, since they are code and not comments:
+`All3_chain` of `PCUICAlgoConvTrans.v` appears dead now that the comment
+mentioning it is gone, and `PCUICAlgoConvComplete.v` binds four derived
+statements it never uses.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
