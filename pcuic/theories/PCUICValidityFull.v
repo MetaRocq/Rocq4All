@@ -188,16 +188,8 @@ End FromGaps.
     has to supply only the two PROJECTION facts. *)
 Definition validity_gaps_of_proj {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ}
-  (hProjType : forall (pr : projection) mdecl idecl cdecl pdecl,
-      declared_projection Σ pr mdecl idecl cdecl pdecl ->
-      isType (Σ.1, ind_universes mdecl)
-        (projection_context_gen pr.(proj_ind) mdecl idecl) pdecl.(proj_type))
-  (hIndParams : forall Γ (ind : inductive) mdecl idecl u c args,
-      declared_inductive Σ ind mdecl idecl ->
-      Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
-      #|args| = ind_npars mdecl ->
-      consistent_instance_ext Σ (ind_universes mdecl) u
-      × subslet Σ Γ (List.rev args) (smash_context [] mdecl.(ind_params)@[u]))
+  (hProjType : @ProjTypeStatement cf Σ)
+  (hIndParams : @IndParamsStatement cf Σ)
   : validity_gaps Σ :=
   {| vg_case_spine := @PCUICCasePredicate.case_predicate_spine_subst cf Σ wfΣ ;
      vg_proj_type := hProjType ;
@@ -221,12 +213,7 @@ Definition validity_gaps_of_proj {cf : checker_flags} {Σ : global_env_ext}
 
 Definition validity_gaps_of_ind_params {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ}
-  (hIndParams : forall Γ (ind : inductive) mdecl idecl u c args,
-      declared_inductive Σ ind mdecl idecl ->
-      Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
-      #|args| = ind_npars mdecl ->
-      consistent_instance_ext Σ (ind_universes mdecl) u
-      × subslet Σ Γ (List.rev args) (smash_context [] mdecl.(ind_params)@[u]))
+  (hIndParams : @IndParamsStatement cf Σ)
   : validity_gaps Σ :=
   {| vg_case_spine := @PCUICCasePredicate.case_predicate_spine_subst cf Σ wfΣ ;
      vg_proj_type := @projection_type_valid cf Σ wfΣ ;

@@ -258,16 +258,16 @@ Local Open Scope type_scope.
 (*  this file answers the question "what does the development assume"         *)
 (*  completely.                                                               *)
 (*                                                                            *)
-(*  The nine statements of PCUICOpenStatementsCore.v dominate the list.  That *)
+(*  The ten statements of PCUICOpenStatementsCore.v dominate the list.  That  *)
 (*  file exists only because build order forbids PCUICCumulTyping.v from      *)
-(*  requiring THIS one: it sits in the Conversion/ layer and mentions the four*)
-(*  judgements, so it is far downstream of the typing files.  The two records *)
-(*  [cumul_typing_gaps] (ten fields) and [whred_sr_gaps] (thirteen) are now   *)
-(*  bundles of those named statements and state nothing of their own, and so  *)
-(*  is [validity_gaps], over the three statements of PCUICValidityCase.v and  *)
-(*  PCUICValidityProj.v.  No record in pcuic/theories states an obligation of *)
-(*  its own any more; there are exactly three such records and a grep for     *)
-(*  top-level [Record] finds them all.                                        *)
+(*  requiring THIS one: it sits in the Conversion/ layer and mentions the     *)
+(*  four judgements, so it is far downstream of the typing files.  The three  *)
+(*  records [cumul_typing_gaps] (ten fields), [whred_sr_gaps] (thirteen) and  *)
+(*  [validity_gaps] (three) are bundles of named statements and state nothing *)
+(*  of their own; there are exactly three such records and a grep for top-    *)
+(*  level [Record] finds them all.  Nor does any theorem state one: every     *)
+(*  [*EnvStatement] below is the LIFT of its at-one-environment counterpart,  *)
+(*  and the theorems that prove or consume one take it by NAME.               *)
 (*                                                                            *)
 (*  statement                      defined in                                 *)
 (*  ------------------------------ ------------------------------------------ *)
@@ -1763,9 +1763,7 @@ Definition IrrelFiresStatement {cf : checker_flags}
     (PCUICProjTypeValid.v), which needs nothing beyond [wf Σ].  So only this
     one travels. *)
 (** [REDUCTION]. Consumed by PCUICConvAssembly (vgp). *)
-(** Validity's one remaining residue, environment-quantified.  It IS literally
-    the lift of [IndParamsStatement] of PCUICValidityProj.v, so it is written
-    as that lift and the equality is type checked rather than claimed. *)
+(** Validity's one remaining residue, environment-quantified. *)
 Definition IndParamsEnvStatement {cf : checker_flags} : Type :=
     forall Σ : global_env_ext, wf Σ -> @IndParamsStatement cf Σ.
 
@@ -1776,15 +1774,9 @@ Definition IndParamsEnvStatement {cf : checker_flags} : Type :=
     ends at to its conclusion type, so (O4) has to compose that premise with
     the type comparison it is handed. *)
 (** [REDUCTION]. Consumed by PCUICConvAssembly (hConstructReindex). *)
-(** The environment-quantified [ConstructReindexStatement]. NOT literally
-    [forall Sigma, wf Sigma -> ConstructReindexStatement Sigma]: [wf Sigma]
-    sits after the whole binder list. *)
+(** The environment-quantified [ConstructReindexStatement]. *)
 Definition ConstructReindexEnvStatement {cf : checker_flags} : Type :=
-    forall (Σ : global_env_ext) Γ T A B s S, wf Σ ->
-    Σ ;;; Γ |- A : tSort s ->
-    Σ ;;; Γ ⊢ T ≤A[Cumul] A : tSort s ->
-    Σ ;;; Γ ⊢ A ≤D[Cumul] B : tSort S ->
-    Σ ;;; Γ ⊢ T ≤A[Cumul] B : tSort S.
+    forall Σ : global_env_ext, wf Σ -> @ConstructReindexStatement cf Σ.
 
 (** The [cd_CoFix] residue of (O4), [hCoFixReindex] of
     Conversion/PCUICAlgoConvType.v.  It is transitivity of the algorithmic
@@ -1793,17 +1785,9 @@ Definition ConstructReindexEnvStatement {cf : checker_flags} : Type :=
     transitivity, Conversion/PCUICAlgoConvTrans.v, goes through (O4) itself.
     See the comment at the hypothesis. *)
 (** [REDUCTION]. Consumed by PCUICConvAssembly (hCoFixReindex). *)
-(** The environment-quantified [CoFixReindexStatement], with [wf Sigma]
-    after the binder list. *)
+(** The environment-quantified [CoFixReindexStatement]. *)
 Definition CoFixReindexEnvStatement {cf : checker_flags} : Type :=
-    forall (Σ : global_env_ext) Γ mfix idx decl A B s S,
-    wf Σ ->
-    nth_error mfix idx = Some decl ->
-    wf_cofixpoint Σ mfix ->
-    Σ ;;; Γ |- A : tSort s ->
-    Σ ;;; Γ ⊢ decl.(dtype) ≤A[Cumul] A : tSort s ->
-    Σ ;;; Γ ⊢ A ≤D[Cumul] B : tSort S ->
-    Σ ;;; Γ ⊢ decl.(dtype) ≤A[Cumul] B : tSort S.
+    forall Σ : global_env_ext, wf Σ -> @CoFixReindexStatement cf Σ.
 
 (** (O4)'s side conditions other than (O3) and the retyping bundle.
 
@@ -1823,33 +1807,14 @@ Definition CoFixReindexEnvStatement {cf : checker_flags} : Type :=
       projection comparison with nothing relating the two spines is refutable,
       in Conversion/PCUICSubstAudit.v. *)
 (** [REDUCTION]. Consumed by PCUICConvAssembly (hRelUniq). *)
-(** The environment-quantified [RelSortUniqueStatement], with [wf Sigma]
-    after the binder list. *)
+(** The environment-quantified [RelSortUniqueStatement]. *)
 Definition RelSortUniqueEnvStatement {cf : checker_flags} : Type :=
-    forall (Σ : global_env_ext) Γ A s s', wf Σ ->
-    Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ |- A : tSort s' ->
-    isSortRel s Irrelevant -> isSortRel s' Irrelevant.
+    forall Σ : global_env_ext, wf Σ -> @RelSortUniqueStatement cf Σ.
 
 (** [REDUCTION]. Consumed by PCUICConvAssembly (hProjIndices). *)
-(** The environment-quantified [ProjIndicesStatement], with [wf Sigma]
-    after the binder list. *)
+(** The environment-quantified [ProjIndicesStatement]. *)
 Definition ProjIndicesEnvStatement {cf : checker_flags} : Type :=
-    forall (Σ : global_env_ext) Γ (i : inductive) mdecl
-    idecl univ univ' args args' s S t, wf Σ ->
-    declared_inductive Σ i mdecl idecl ->
-    consistent_instance_ext Σ mdecl.(ind_universes) univ ->
-    consistent_instance_ext Σ mdecl.(ind_universes) univ' ->
-    cmp_universe_instance (compare_universe Σ Conv) univ univ' ->
-    conv_spine (fun Δ x y C => Σ ;;; Δ ⊢ x ≤A[Conv] y : C) (typing Σ)
-      Γ (idecl.(ind_type)@[univ]) args args' (tSort s) ->
-    Σ ;;; Γ |- mkApps (tInd i univ) args : tSort S ->
-    Σ ;;; Γ |- mkApps (tInd i univ') args' : tSort S ->
-    Σ ;;; Γ |- t : mkApps (tInd i univ) args ->
-    Alli (fun _ pd => ∑ S',
-            Σ ;;; Γ ⊢ subst0 (t :: List.rev args) pd.(proj_type)@[univ]
-                 ≤A[Cumul] subst0 (t :: List.rev args') pd.(proj_type)@[univ']
-                 : tSort S')
-         0 idecl.(ind_projs).
+    forall Σ : global_env_ext, wf Σ -> @ProjIndicesStatement cf Σ.
 
 (* ========================================================================== *)
 (** * PLACEHOLDER: its conclusion IS the served goal restricted to a case *)
