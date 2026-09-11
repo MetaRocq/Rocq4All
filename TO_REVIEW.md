@@ -4160,6 +4160,64 @@ hypotheses are genuinely stronger than before.
 
 ---
 
+### 94. `HEAD`, reflexivity at a sort, and an eighth refutation
+
+Work on `AlgoReflStatement`'s remaining branches, with the MCP server usable
+for the first time, which made the exploration cheap enough to find the
+refutation below instead of parking it.
+
+**The typing half is proved.** `sort_type` of
+`Conversion/PCUICWhnfTypeShape.v` is the family of types a SORT can have,
+`tSort (Sort.super s0)` followed by any number of `type_Cumul` steps, and
+`typing_sort_type` reads it off any derivation. Same shape as `typing_lam_type`
+and `typing_cofix_spine_type`: only `type_Sort` and `type_Cumul` can conclude at
+a sort. It took two attempts through the MCP server rather than two full
+rebuilds.
+
+**The obvious conversion half is FALSE, and so is its two-sided version.** This
+is the eighth statement of the refutable kind this project has met, and the
+second caught before being written down. The counterexample is one instance of
+`cumul_beta` with its body instantiated to a sort, so that the contractum IS
+the sort:
+
+```
+tApp (tLambda na A (tSort s0)) a  ≤s[pb]  tSort s0
+```
+
+All three premises of the rule are satisfiable, so this is not vacuous. It
+refutes "the right side is a sort implies the left side is", the left being an
+application. And `cumul_Sym`, whose conclusion is at `pb` while its premise is
+at `Conv`, turns it round and refutes the other direction. **A sort is related
+to every redex that contracts to it, in both directions.** I had started from
+the one-sided version, found through the induction that `cumul_Sym`'s premise
+being at `Conv` made the induction hypothesis point the wrong way, generalised
+to the two-sided version to fix that, and only then saw that beta refutes both.
+Worth recording in that order, because the first symptom looked like a proof
+engineering problem and was in fact the statement being wrong.
+
+**What is actually needed** is stated at the END of the chain rather than step
+by step: `sort_chain_leq`, that WHEN a chain out of `tSort (Sort.super s0)`
+ends at a sort, the universes are ordered. The detour through a redex does not
+disturb it, because returning to a sort requires a genuine `cumul_Sort` step and
+that step carries the order. It is the same species as
+`ind_arity_upto_not_sort` and `no_prod_chain_to_sort`: a no-confusion fact about
+`Cumul` chains, which is the cluster everything else in this development is
+blocked on too.
+
+**So the `cd_Sort` branch of reflexivity costs one named chain statement**, not
+"inversion of typing at a weak head normal form" in the vague sense section 87
+recorded. The remaining branches (`cd_Prod`, `cd_Ind`, `cd_Construct`,
+`cd_CoFix`, and the `cd_ne` family beyond its `cn_Rel` base case) should each
+reduce the same way, to a chain statement at their own head, and the cofixpoint
+one already has its family (`cofix_spine_type`) and its typing half.
+
+A note on method, since it paid for itself immediately: a statement that looks
+obvious should be attacked rather than parked, because the attack is what finds
+the counterexample. Parking this one would have put a false statement in the
+open set, where it would have made everything downstream of it vacuous.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
