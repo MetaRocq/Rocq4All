@@ -636,10 +636,9 @@ Context (vg : validity_gaps Σ)
 
 Definition gv : validity_global Σ := validity_global_of_gaps vg.
 
-Lemma whred1_cumulSpec Γ t u A :
-  Σ ;;; Γ |- t : A -> whred1 Σ Γ t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
+Lemma whred1_cumulSpec : Whred1CumulSpecAtStatement Σ.
 Proof.
-  intros ht r.
+  intros Γ t u A ht r.
   exact (whred1_cumulSpec_gen Σ Γ t A ht wfΣ gv hbeta hrel hirrel u r).
 Qed.
 
@@ -996,7 +995,7 @@ Lemma O2_whred1_cumulSpec {cf : checker_flags}
   (hirrel : forall Σ : global_env_ext, wf Σ -> iota_irrel_indices_independent Σ) :
   @Whred1CumulSpecStatement cf.
 Proof.
-  intros Σ Γ t u A wfΣ ht r.
+  intros Σ wfΣ Γ t u A ht r.
   now eapply (@whred1_cumulSpec cf Σ wfΣ (vg Σ wfΣ) (hbeta Σ wfΣ) (hrel Σ wfΣ) (hirrel Σ wfΣ)).
 Qed.
 

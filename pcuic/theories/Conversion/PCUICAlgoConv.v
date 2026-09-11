@@ -1141,14 +1141,9 @@ Section OpenStatements.
       Σ ;;; Γ |- t : A -> whred1 Σ Γ t u ->
       Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 
-  (** The environment-quantified form, which is what (O2)'s consumers take.
-      NOT literally [forall Σ, wf Σ -> Whred1CumulSpecAtStatement Σ]: [wf Σ]
-      sits after the whole binder list, as it does in the five
-      [*EnvStatement]s of Conversion/PCUICOpenStatements.v. *)
+  (** The environment-quantified form, which is what (O2)'s consumers take. *)
   Definition Whred1CumulSpecStatement :=
-    forall (Σ : global_env_ext) Γ t u A,
-      wf Σ -> Σ ;;; Γ |- t : A -> whred1 Σ Γ t u ->
-      Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
+    forall Σ : global_env_ext, wf Σ -> Whred1CumulSpecAtStatement Σ.
 
   (** (O3) The easy direction, over all four judgements simultaneously.  By
       [conv_mutrect], using (O2) and [cumul_Trans] for [cc_red] and [cnw_red],

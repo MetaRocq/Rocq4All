@@ -4452,6 +4452,65 @@ before it. Rewriting them as lifts would change their types and so would change
 the types of the theorems that take them, including the seven above. That is a
 separate change and wants its own decision.
 
+### 99. `HEAD`, the environment-quantified statements become lifts, and 99 lines go
+
+The owner asked for the duplication section 98 left on purpose to be removed, so
+every environment-quantified statement is now written as the lift of its
+at-one-environment counterpart. Two corrections to what section 98 said about
+this. There were FOUR such statements left, not five: `IndParamsEnvStatement`,
+`ConstructReindexEnvStatement`, `CoFixReindexEnvStatement`,
+`RelSortUniqueEnvStatement` and `ProjIndicesEnvStatement` are five in total and
+the first was already a lift. And the change does NOT move the seven headline
+theorems' printed types, contrary to the warning: they take these statements BY
+NAME, so the printed signature is the name and is unaffected. The bodies did
+change, so anything consuming one now asks for the reordered form, and what
+certifies that every consumer was updated is that both builds exit 0, not the
+printed diff.
+
+**What the duplication was costing.** `algo_type_conversion` of
+Conversion/PCUICAlgoConvType.v restated all four of those statements inline in
+its own signature, which is where the binder order came from, and then paid for
+it in its body with four eta-expansions whose only job was to move `wf Σ` from
+the end of the binder list to the front:
+
+    (fun Γ' T' A' B' s1 S' => hConstructReindex Σ Γ' T' A' B' s1 S' wfΣ)
+
+Those are now `hConstructReindex Σ wfΣ`. The file is 46 lines shorter and the
+theorem takes its hypotheses by name.
+
+**(O2) as well.** `Whred1CumulSpecStatement` of Conversion/PCUICAlgoConv.v is
+now `forall Σ, wf Σ -> Whred1CumulSpecAtStatement Σ`. Most of its two dozen uses
+pass it wholesale to `retype_along_red` or `conv_check_red_l` and were
+unaffected; three applied it directly and needed `wf Σ` moved.
+
+**The sweep found five more restatements of the at-one-environment forms**, none
+of them in a record, which is why section 98's sweep over records did not see
+them:
+
+- `ind_params_subslet` (PCUICIndSpine.v) and `ind_params_subslet_from_arity`
+  (PCUICPiInjectivity.v) each concluded at a hand copy of `IndParamsStatement`;
+- `validity_gaps_of` and `validity_gaps_of_ind_params` (PCUICValidityFull.v)
+  took it, and `ProjTypeStatement`, as inline hypotheses;
+- `whred1_cumulSpec` (Conversion/PCUICAlgoConvSound.v) concluded at a copy of
+  `Whred1CumulSpecAtStatement`, and `sort_relevance_unique_from`
+  (Conversion/PCUICTypeShape.v) at a copy of `RelSortUniqueStatement`.
+
+All six now conclude at or take the named statement. Three files gained a
+require to see the name, `PCUICValidityProj` in PCUICIndSpine.v and
+PCUICPiInjectivity.v and `PCUICOpenStatements` in PCUICTypeShape.v, and all
+three additions were checked for acyclicity against the TRANSITIVE closure of
+`coqdep`'s output rather than its direct edges, which is the only check that
+answers the question.
+
+Net effect across eleven files: 43 lines added, 142 removed. Both builds exit 0.
+
+**The general lesson, which is the one worth keeping.** A statement needed at two
+quantifications should be written once and lifted, even when the lift forces
+`wf Σ` to a different position than the hand-written version had. The position
+was never load bearing; it was an artefact of whoever wrote the second copy, and
+keeping it cost four eta-expansions, five more copies elsewhere, and a comment
+asserting an equality no reader could check.
+
 ---
 
 ## Current state of affairs, 2026-09-10
