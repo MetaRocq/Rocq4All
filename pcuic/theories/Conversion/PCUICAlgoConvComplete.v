@@ -1243,15 +1243,40 @@ Proof using wfΣ hSortChain.
   - exact ws0.
   - exact (typing_wf_sort wfΣ h).
   - apply compare_sort_refl.
-  - exact (hSortChain Γ s0 S (typing_sort_type h s0 eq_refl)).
+  - exact (hSortChain Γ (Sort.super s0) S (typing_sort_type h s0 eq_refl)).
 Qed.
 
-(** The same branch at the CHECKING layer, which is where [AlgoReflStatement]
-    is stated: [cc_red] reduces the type to its weak head normal form and both
-    sides not at all, a sort being already normal.  The reduction of the type
-    is an input, since it is the case analysis of the eventual reflexivity
-    theorem that produces it; what this adds is that nothing else is needed,
-    [retype_along_red] moving the subject's typing along it. *)
+(** Both sort-indexed branches at the CHECKING layer, which is where
+    [AlgoReflStatement] is stated, through one [cc_red] wrapper.
+
+    The reduction of the type is an INPUT, since it is the case analysis of the
+    eventual reflexivity theorem that produces it; the subject does not reduce
+    at all, being a weak head normal form already.  What the wrapper adds is
+    that nothing else is needed: [retype_along_red] moves the subject's typing
+    along the type's reduction, and the branch lemma then applies at the
+    reduced type. *)
+Lemma refl_check_of_whnf {Γ t A S s} :
+  whnf Σ Γ t ->
+  Σ ;;; Γ |- A : tSort s ->
+  red_typed typing Σ Γ (tSort s) A (tSort S) ->
+  Σ ;;; Γ |- t : A ->
+  (Σ ;;; Γ |- t : tSort S -> Σ ;;; Γ ⊢ t ≤D[Conv] t : tSort S) ->
+  Σ ;;; Γ ⊢ t ≤A[Conv] t : A.
+Proof using wfΣ hO2.
+  intros w hA rA h k.
+  pose proof (h' := retype_along_red hO2 rA _ h).
+  eapply cc_red.
+  - exact hA.
+  - exact rA.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact h'.
+  - exact w.
+  - apply red_typed_refl. exact h'.
+  - exact w.
+  - exact (k h').
+Qed.
+
+(** [cd_Sort] at the checking layer. *)
 Lemma refl_at_sort_check {Γ s0 A S s} :
   Σ ;;; Γ |- A : tSort s ->
   red_typed typing Σ Γ (tSort s) A (tSort S) ->
@@ -1259,16 +1284,56 @@ Lemma refl_at_sort_check {Γ s0 A S s} :
   Σ ;;; Γ ⊢ tSort s0 ≤A[Conv] tSort s0 : A.
 Proof using wfΣ hSortChain hO2.
   intros hA rA h.
-  pose proof (h' := retype_along_red hO2 rA _ h).
-  eapply cc_red.
-  - exact hA.
-  - exact rA.
-  - apply whnf_tSort.
-  - apply red_typed_refl. exact h'.
-  - apply whnf_tSort.
-  - apply red_typed_refl. exact h'.
-  - apply whnf_tSort.
-  - exact (refl_at_sort h').
+  eapply refl_check_of_whnf; [apply whnf_tSort|exact hA|exact rA|exact h|].
+  intro h'. exact (refl_at_sort h').
+Qed.
+
+(** The [cd_Prod] branch, and it costs NOTHING the [cd_Sort] branch did not
+    already cost.
+
+    [cd_Prod] mirrors [type_Prod] premise for premise, so [prod_type] of
+    Conversion/PCUICWhnfTypeShape.v carries what the rule wants at the base of
+    its chain and [prod_type_chain] hands it back: the two sorts, the
+    [lift_typing] of the domain, the typing of the codomain in the extended
+    context, and a [sort_chain] from [Sort.sort_of_product s1 s2] for the rest.
+    So the universe bound is [hSortChain] again, at a different base sort,
+    which is why that statement was generalised away from [Sort.super].
+
+    The two comparison premises are reflexivity at the domain and at the
+    codomain, both STRICT SUBTERMS of the subject, the second under the
+    product's own binder, so they are the recursion and not a new assumption;
+    the measure note above [AlgoReflStatement] covers passing under a binder. *)
+Lemma refl_at_prod {Γ na a b S} :
+  Σ ;;; Γ |- tProd na a b : tSort S ->
+  Σ ;;; Γ ⊢ tProd na a b ≤D[Conv] tProd na a b : tSort S.
+Proof using wfΣ hSortChain hRefl.
+  intro h.
+  destruct (prod_type_chain (typing_prod_type h na a b eq_refl))
+    as [s1 [s2 [ha [hb ch]]]].
+  pose proof (hacopy := ha).
+  destruct hacopy as (_ & s1' & hA & es1 & hrel1).
+  cbn in hA, es1. subst s1'.
+  apply (cd_Prod typing Σ Γ Conv na na a a b b s1 s2 S).
+  - reflexivity.
+  - exact ha.
+  - exact ha.
+  - exact (wf_sort_product (typing_wf_sort wfΣ hA) (typing_wf_sort wfΣ hb)).
+  - exact (typing_wf_sort wfΣ h).
+  - exact (hSortChain Γ (Sort.sort_of_product s1 s2) S ch).
+  - exact (hRefl Γ a (tSort s1) hA).
+  - exact (hRefl (Γ ,, vass na a) b (tSort s2) hb).
+Qed.
+
+(** [cd_Prod] at the checking layer, through the same wrapper. *)
+Lemma refl_at_prod_check {Γ na a b A S s} :
+  Σ ;;; Γ |- A : tSort s ->
+  red_typed typing Σ Γ (tSort s) A (tSort S) ->
+  Σ ;;; Γ |- tProd na a b : A ->
+  Σ ;;; Γ ⊢ tProd na a b ≤A[Conv] tProd na a b : A.
+Proof using wfΣ hSortChain hRefl hO2.
+  intros hA rA h.
+  eapply refl_check_of_whnf; [apply whnf_tProd|exact hA|exact rA|exact h|].
+  intro h'. exact (refl_at_prod h').
 Qed.
 
 

@@ -4559,6 +4559,66 @@ The seven headline theorems print byte-identically to the baseline. Both builds
 exit 0. `sort_chain_leq` is now listed in the census's second part with its
 consumer named.
 
+### 101. `HEAD`, the `cd_Prod` branch, and one residue now serves two branches
+
+`cd_Prod` is discharged, and it costs NOTHING that `cd_Sort` did not already
+cost. That is the useful finding, and it came from generalising a statement
+rather than from adding one.
+
+**What had to change first.** `sort_chain_leq` was stated over the chain from
+`tSort (Sort.super s0)`, which is the type `type_Sort` gives a sort. `cd_Prod`
+needs the same fact about the chain from `tSort (Sort.sort_of_product s1 s2)`,
+which is the type `type_Prod` gives a product. The base sort was incidental, so
+the chain inductive is now `sort_chain Σ Γ s0` over an ARBITRARY base and
+`sort_chain_leq` reads
+
+    forall Γ s0 S, sort_chain Σ Γ s0 (tSort S) -> compare_sort Σ Cumul s0 S
+
+with `typing_sort_type` concluding at `sort_chain Σ Γ (Sort.super s0) T`. One
+residue, two branches. The refutation recorded at the original statement is
+untouched by the generalisation: what makes the phrasing survive is that it
+speaks only about the END of the chain, and that is unchanged.
+
+**The branch itself is short because the two systems mirror each other.**
+`cd_Prod`'s premise block IS `type_Prod`'s, so `prod_type` carries exactly those
+premises at the base of its chain and `prod_type_chain` hands them back, paired
+with a `sort_chain` from `Sort.sort_of_product s1 s2` for everything after the
+base. Nothing is reconstructed, only carried. The remaining premises:
+`eq_binder_annot na na` is `reflexivity`; the two `wf_sort`s are
+`wf_sort_product` of the domain's and codomain's, each by `typing_wf_sort`, and
+`typing_wf_sort` again for the type index; the bound is `sort_chain_leq`; and the
+two comparison premises are the recursion at the domain and at the codomain, the
+second under the product's own binder, which the measure allows.
+
+This is the first branch where the mirroring rule paid off as a proof technique
+rather than as a statement hygiene rule, and it is worth saying why: because
+`cd_Prod` asks for `lift_typing typing Σ Γ (j_vass_s na a s1)` and not for some
+repackaging of it, the chain can carry the hypothesis untouched and hand it
+straight to the rule.
+
+**The two checking-layer corollaries now share a wrapper.** `refl_check_of_whnf`
+does the `cc_red` step once, for any subject that is already a weak head normal
+form and any type whose reduction to a sort is supplied: the type's reduction is
+an input, because it is the eventual reflexivity theorem's case analysis that
+produces it, and `retype_along_red` moves the subject's typing along it.
+`refl_at_sort_check` and `refl_at_prod_check` are four lines each on top of it.
+
+Closed costs, from `Check`: `refl_at_prod` asks for `wf Σ`, `sort_chain_leq` and
+`AlgoReflStatement` itself, the last being the recursion at strict subterms;
+`refl_at_prod_check` adds (O2) for the retyping. So five of reflexivity's
+branches are discharged and the count of its residues is still ONE.
+
+What is left is `cd_Ind`, `cd_Construct`, `cd_CoFix` and the `cn_*` family past
+`cn_Rel`. The first three are a different species from the two just done: their
+rules ask for a type for every argument of a spine, which is a `typing_spine`
+this build does not have, so the chain trick will hand back the declaration's
+own type and the spine will still have to be walked. The `cn_*` family is a
+second mutual induction and is probably the right next target, since `cn_App` is
+the only one of those that wants anything beyond its own premises.
+
+The seven headline theorems print byte-identically to the baseline. Both builds
+exit 0.
+
 ---
 
 ## Current state of affairs, 2026-09-10

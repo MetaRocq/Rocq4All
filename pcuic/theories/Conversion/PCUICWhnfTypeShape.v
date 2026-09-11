@@ -191,26 +191,31 @@ Qed.
     [ind_arity_upto_not_sort] of Conversion/PCUICTypeShape.v and as
     [no_prod_chain_to_sort] above: a no-confusion fact about [Cumul] chains. *)
 
-Inductive sort_type {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
+(** The chain from an arbitrary sort, not from [Sort.super s0].  Stated that
+    way because TWO branches of reflexivity need it and they start at different
+    sorts: [cd_Sort] at [Sort.super s0], the type [type_Sort] gives a sort, and
+    [cd_Prod] at [Sort.sort_of_product s1 s2], the type [type_Prod] gives a
+    product.  One residue therefore serves both. *)
+Inductive sort_chain {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
   (s0 : sort) : term -> Type :=
-| sot_sort : sort_type Σ Γ s0 (tSort (Sort.super s0))
-| sot_conv A B s :
-    sort_type Σ Γ s0 A -> Σ ;;; Γ ⊢ A ≤S[Cumul] B : tSort s ->
-    sort_type Σ Γ s0 B.
+| sc_base : sort_chain Σ Γ s0 (tSort s0)
+| sc_conv A B s :
+    sort_chain Σ Γ s0 A -> Σ ;;; Γ ⊢ A ≤S[Cumul] B : tSort s ->
+    sort_chain Σ Γ s0 B.
 
 Lemma typing_sort_type {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
   (H : Σ ;;; Γ |- t : T) :
-  forall s0, t = tSort s0 -> sort_type Σ Γ s0 T.
+  forall s0, t = tSort s0 -> sort_chain Σ Γ (Sort.super s0) T.
 Proof.
   induction H; intros ssub esort; try discriminate esort.
-  - noconf esort. apply sot_sort.
-  - eapply sot_conv; [exact (IHtyping1 ssub esort)|eassumption].
+  - noconf esort. apply sc_base.
+  - eapply sc_conv; [exact (IHtyping1 ssub esort)|eassumption].
 Qed.
 
 (** [cd_Sort] also asks for [wf_sort] of the subject's own sort, and the same
     induction yields it: [type_Sort] carries it as a premise and [type_Cumul]
     passes it through.  Stated separately rather than bundled into
-    [sort_type] so that the chain carries only what the chain is about. *)
+    [sort_chain] so that the chain carries only what the chain is about. *)
 Lemma typing_sort_wf {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
   (H : Σ ;;; Γ |- t : T) :
   forall s0, t = tSort s0 -> wf_sort Σ s0.
@@ -218,6 +223,53 @@ Proof.
   induction H; intros ssub esort; try discriminate esort.
   - noconf esort. assumption.
   - exact (IHtyping1 ssub esort).
+Qed.
+
+(** ** The typing half at a PRODUCT
+
+    Reflexivity's [cd_Prod] branch needs, from [Σ ;;; Γ |- tProd na A B : tSort S],
+    the two sorts of the domain and the codomain WITH their typing premises, and
+    the bound [compare_sort Σ Cumul (Sort.sort_of_product s1 s2) S].  Only
+    [type_Prod] can introduce a product and only [type_Cumul] can re-index it,
+    so the same two case induction applies, and the base of the chain carries
+    exactly [type_Prod]'s premises, which are exactly [cd_Prod]'s.  That is the
+    mirroring between the two systems paying off: nothing has to be
+    reconstructed, only carried. *)
+Inductive prod_type {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
+  (na : aname) (A B : term) : term -> Type :=
+| pt_prod s1 s2 :
+    lift_typing typing Σ Γ (j_vass_s na A s1) ->
+    Σ ;;; Γ ,, vass na A |- B : tSort s2 ->
+    prod_type Σ Γ na A B (tSort (Sort.sort_of_product s1 s2))
+| pt_conv T U s :
+    prod_type Σ Γ na A B T -> Σ ;;; Γ ⊢ T ≤S[Cumul] U : tSort s ->
+    prod_type Σ Γ na A B U.
+
+Lemma typing_prod_type {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall na A B, t = tProd na A B -> prod_type Σ Γ na A B T.
+Proof.
+  induction H; intros na0 A0 B0 eprod; try discriminate eprod.
+  - noconf eprod. eapply pt_prod; eassumption.
+  - eapply pt_conv; [exact (IHtyping1 na0 A0 B0 eprod)|eassumption].
+Qed.
+
+(** The chain, split into the part that is DATA and the part that is a residue:
+    the two sorts and their premises come out of the base, and everything after
+    the base is a [sort_chain] from [Sort.sort_of_product s1 s2].  So [cd_Prod]
+    needs no residue of its own; it needs [sort_chain_leq], which [cd_Sort]
+    already needs. *)
+Lemma prod_type_chain {cf : checker_flags} {Σ : global_env_ext}
+  {Γ na A B T} (H : prod_type Σ Γ na A B T) :
+  ∑ s1 s2, lift_typing typing Σ Γ (j_vass_s na A s1)
+         × (Σ ;;; Γ ,, vass na A |- B : tSort s2)
+         × sort_chain Σ Γ (Sort.sort_of_product s1 s2) T.
+Proof.
+  induction H as [s1 s2 hA hB|T0 U s h IH hc].
+  - exists s1, s2. split; [exact hA|]. split; [exact hB|]. apply sc_base.
+  - destruct IH as [s1 [s2 [hA [hB ch]]]].
+    exists s1, s2. split; [exact hA|]. split; [exact hB|].
+    eapply sc_conv; [exact ch|exact hc].
 Qed.
 
 Section Shape.
@@ -365,11 +417,12 @@ Qed.
     stated at the chain's endpoint instead.
 
     Consumed by Conversion/PCUICAlgoConvComplete.v as [hSortChain], where
-    [refl_at_sort] discharges reflexivity's [cd_Sort] branch from it and from
-    nothing else. *)
+    [refl_at_sort] and [refl_at_prod] discharge reflexivity's [cd_Sort] and
+    [cd_Prod] branches from it and from nothing else.  Two branches for one
+    residue is the reason it is stated over an arbitrary base sort. *)
 Definition sort_chain_leq : Type :=
   forall Γ s0 S,
-    sort_type Σ Γ s0 (tSort S) -> compare_sort Σ Cumul (Sort.super s0) S.
+    sort_chain Σ Γ s0 (tSort S) -> compare_sort Σ Cumul s0 S.
 
 Theorem whnf_type_shape_of_reach
   (hReach : @arity_reach_not_sort cf Σ)
