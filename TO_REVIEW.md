@@ -5013,6 +5013,49 @@ the end rather than piecemeal.
 
 Both builds exit 0 and `make checkclosure` reports nothing actionable.
 
+### 109. The twelve files take `telescope_chain_app`, and `IndParamsStatement` is assumed nowhere
+
+Section 108 left the consumers untouched, so the headline types still said
+`IndParamsStatement`. They say `telescope_chain_app_env` now.
+
+**What changed.** Nine `Context (vg : @IndParamsStatement cf Σ)` and four
+environment-quantified parameters of the same type became
+`@telescope_chain_app_env cf`, the lift of `telescope_chain_app` added beside it
+in PCUICIndSpine.v. Each file's `Let gv` now goes through
+`validity_global_of_telescope_chain` instead of `validity_global_of_ind_params`,
+and PCUICValidityFull.v gained `validity_of_telescope_chain`,
+`validity_sort_of_telescope_chain` and `ind_params_of_telescope_chain` so that
+the shapes the consumers used are all still available from the new hypothesis.
+PCUICConvAssembly.v's `vgp` is the telescope fact directly, and
+`assembled_ind_params` is gone: there is nothing left to assemble.
+
+**The headline types.** `conv_check_sym` and `assembled_algo_impl_spec` now show
+
+    PCUICIndSpine.telescope_chain_app_env ->
+
+where they showed `IndParamsStatement` or, two commits ago, a three field
+`validity_gaps` record. `make checkclosure` drops from 55 conditional pairs to
+46, the nine being the `IndParamsStatement` assumptions that no longer exist.
+
+**One hypothesis did get stronger, and it is worth being explicit.** The old
+`IndParamsStatement` was taken at ONE environment; `telescope_chain_app_env` is
+`forall Σ, wf Σ -> telescope_chain_app Σ`. That is forced: `validity_env_of` is
+an `env_prop`, so it quantifies over environments and so must what feeds it. It
+costs nothing in practice, since PCUICConvAssembly.v already supplied the
+environment-quantified form and most of these sections' other hypotheses, (O2),
+(O14) and the sort facts among them, are environment-quantified already.
+
+**Three snags, all mechanical, recorded because they are the shape this kind of
+pass takes.** Eight files needed `PCUICIndSpine` added to their requires, which
+`coqdep` confirmed acyclic. Three theorems in PCUICAlgoConvSound.v and one in
+PCUICAlgoConvType.v passed `(vg Σ wfΣ)` where the section variable had become
+environment-quantified and wanted plain `vg`. And PCUICAlgoConvSym.v has the one
+place that genuinely wants the parameter substitution rather than validity,
+inside the record eta case; it takes `ind_params_of_telescope_chain vg`, which
+is why that corollary exists.
+
+Both builds exit 0.
+
 ---
 
 ## Current state of affairs, 2026-09-10

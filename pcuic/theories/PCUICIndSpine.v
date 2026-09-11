@@ -409,6 +409,13 @@ Definition telescope_chain_app {cf} (Σ : global_env_ext) : Type :=
     ∑ T1, arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Δ C) [a] T1
           × Chain Σ Γ T1 (B {0 := a}).
 
+(** The environment-quantified form, written as the LIFT.  It is what validity
+    costs once PCUICValidityFull.v runs its induction without threading
+    [validity_global], and therefore what every client of validity in the
+    development takes. *)
+Definition telescope_chain_app_env {cf : checker_flags} : Type :=
+  forall Σ : global_env_ext, wf Σ -> telescope_chain_app Σ.
+
 Section ArityChain.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
