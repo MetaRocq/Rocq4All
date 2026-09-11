@@ -607,11 +607,27 @@ Definition ind_app_isType : Type :=
     Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
     ∑ s, Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s.
 
-Theorem ind_params_subslet_of (h : ind_app_isType) (hsp : ind_app_arity_spine Σ) :
-  @IndParamsStatement cf Σ.
+(** The primitive form, at ONE instance.  Not a restatement of
+    [IndParamsStatement]: it carries a premise that statement does not, the
+    sort of [c]'s type, and it is stated at an instance because that is how the
+    [type_Proj] case of [typing_ind_env] can supply it.  That case hands over
+
+      [P Σ Γ c (mkApps (tInd p.(proj_ind) u) args)]
+
+    for the very [Γ], [u], [c] and [args] of its conclusion, so with [P] taken
+    to be [isType] the induction hypothesis IS this premise, at exactly this
+    instance and no other. *)
+Theorem ind_params_subslet_at (hsp : ind_app_arity_spine Σ)
+  {Γ} {ind : inductive} {mdecl idecl u c args} :
+  declared_inductive Σ ind mdecl idecl ->
+  Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
+  (∑ s, Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s) ->
+  #|args| = ind_npars mdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u
+  × subslet Σ Γ (List.rev args) (smash_context [] mdecl.(ind_params)@[u]).
 Proof using wfΣ.
-  intros Γ ind mdecl idecl u c args decli hc hlen.
-  destruct (h Γ ind u args c hc) as (s & hs).
+  intros decli hc hsort hlen.
+  destruct hsort as (s & hs).
   pose proof (typing_ind_app_type hs ind u args eq_refl) as hiat.
   split; [exact (fst (ind_app_type_args decli hiat))|].
   destruct (hsp Γ ind u args _ mdecl idecl decli hiat) as [T' sp].
@@ -622,6 +638,14 @@ Proof using wfΣ.
   refine (arity_spine_subslet _ _ sp).
   (* the parameters are exactly as many as the arguments *)
   rewrite context_assumptions_subst_instance (onNpars onmind). exact hlen.
+Qed.
+
+(** Its universal closure, under the sorting fact at every instance. *)
+Theorem ind_params_subslet_of (h : ind_app_isType) (hsp : ind_app_arity_spine Σ) :
+  @IndParamsStatement cf Σ.
+Proof using wfΣ.
+  intros Γ ind mdecl idecl u c args decli hc hlen.
+  exact (ind_params_subslet_at hsp decli hc (h Γ ind u args c hc) hlen).
 Qed.
 
 (** The form the development has been using.  Validity supplies

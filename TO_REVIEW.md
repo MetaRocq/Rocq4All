@@ -4890,6 +4890,65 @@ the `type_Proj` case its hypothesis at `hc` in usable form, as opposed to only
 for sub-derivations the predicate is stated over. That is the next thing to look
 at if this route is taken.
 
+### 107. `env_prop` does hand `type_Proj` its hypothesis, and the chain is now instance-level
+
+The one thing section 106 left unchecked is checked: `typing_ind_env`'s `tProj`
+case hands the induction hypothesis over directly. `PCUICTyping.v`, line 1138:
+
+    (forall Σ (wfΣ : wf Σ.1) Γ (wfΓ : wf_local Σ Γ) p c u
+           mdecl idecl cdecl pdecl (isdecl : declared_projection ...) args,
+        on_global_env Pj Σ.1 -> PΓ Σ Γ ->
+        Σ ;;; Γ |- c : mkApps (tInd p.(proj_ind) u) args ->
+        P Σ Γ c (mkApps (tInd p.(proj_ind) u) args) ->      (* <- the IH at hc *)
+        #|args| = ind_npars mdecl ->
+        P Σ Γ (tProj p c) (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]))
+
+With `P Σ Γ t T := isType Σ Γ T` that hypothesis IS a sort for the type of `c`,
+at exactly the `Γ`, `u`, `c` and `args` of the conclusion. There is no
+generalisation to arrange and no side condition to discharge.
+
+**The other half was whether one instance is enough**, since what the induction
+gives is the fact at that instance and what the proofs took was a universally
+quantified statement. It is enough, and both files now say so in their types
+rather than in their proof scripts:
+
+- `ind_params_subslet_at` of PCUICIndSpine.v takes
+  `∑ s, Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s` at ONE instance, plus
+  `ind_app_arity_spine`, and yields the parameter subslet there. No
+  `validity_global`. `ind_params_subslet_of` is its universal closure under
+  `ind_app_isType`, and `ind_params_subslet` is that composed with
+  `validity_mod`, so the old interface is unchanged.
+- `validity_Proj_at` of PCUICValidityProj.v takes the subslet at one instance,
+  plus `ProjTypeStatement`, which is proved. `validity_Proj` is it applied to
+  `hIndParams`.
+
+So the route is verified end to end, and each link is a `Check` rather than a
+reading of a proof script:
+
+    typing_ind_env's tProj case  ->  isType of c's type, at the instance
+      ->  ind_params_subslet_at  ->  the parameter subslet, at the instance
+      ->  validity_Proj_at       ->  the case's conclusion
+
+The only hypothesis left along it is `ind_app_arity_spine`, which PCUICIndSpine.v
+reduces to `telescope_chain_app`, injectivity of `tProd` for the typed
+conversion.
+
+**What remains to do, and it is now bookkeeping rather than a question.**
+`PCUICValidity.v`'s `validity_env` has to be restated with `isType Σ Γ T` as its
+predicate instead of `validity_global Σ -> isType Σ Γ T`, with the five global
+head cases filled in: four from PCUICValidityDecl.v, PCUICValidityCtor.v and
+PCUICValidityCase.v, which need nothing, and `type_Proj` by the chain above.
+`validity_global` and `validity_mod` then have no clients and can go, and every
+consumer that takes `IndParamsStatement` today takes `ind_app_arity_spine`, or
+`telescope_chain_app`, instead.
+
+One caution for whoever does it: `isType` is
+`∑ s, Σ ;;; Γ |- T : tSort s × wf_sort Σ s`, so feeding the induction hypothesis
+to `ind_params_subslet_at` is a projection and not an identity. Trivial, but it
+is the kind of step that is easy to assume away when sketching.
+
+Both builds exit 0, and `make checkclosure` still reports nothing actionable.
+
 ---
 
 ## Current state of affairs, 2026-09-10
