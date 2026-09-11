@@ -308,6 +308,10 @@ Local Open Scope type_scope.
 (*   than asserted in a comment.)                                             *)
 (*  no_prod_chain_to_sort          Conversion/PCUICWhnfTypeShape.v (the one   *)
 (*                                 residue [whnf_type_shape] still rests on)  *)
+(*  AlgoReflNeStatement            HELD HERE, assumed by nothing; taken as an *)
+(*                                 explicit parameter by the [cn_App],        *)
+(*                                 [cn_Case] and [cn_Proj] branch lemmas of   *)
+(*                                 AlgoConvComplete                           *)
 (*  sort_chain_leq                 Conversion/PCUICWhnfTypeShape.v (the whole *)
 (*                                 cost of reflexivity's [cd_Sort] AND        *)
 (*                                 [cd_Prod] branches, consumed by            *)
@@ -621,11 +625,22 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
       - [t'] a cofixpoint: [cd_CoFix] wants the guard, the two [All]s and
         [wf_cofixpoint], which is inversion at [tCoFix];
       - [t'] NEUTRAL: the [cd_ne] family, which wants reflexivity of the
-        NEUTRAL judgement, a second mutual induction structural on the [whne]
-        derivation ([cn_Rel], [cn_Const], [cn_App], [cn_Case], [cn_Proj],
-        [cn_Fix], [cn_CoFix]); [cn_App] alone wants the head's inferred type
-        exposed as a [tProd], which is inversion at [tApp].  Its BASE CASE is
-        an exception and is discharged: [refl_at_tRel].
+        NEUTRAL judgement, [AlgoReflNeStatement] below, a second mutual
+        induction structural on the [whne] derivation.  FIVE of its seven
+        cases are discharged in Conversion/PCUICAlgoConvComplete.v:
+        [refl_at_tRel] ([cn_Rel]), [refl_ne_const], [refl_ne_fix],
+        [refl_ne_cofix] and [refl_ne_proj].  Two are not, and each wants one
+        specific thing beyond the recursion:
+
+          - [cn_App] wants the head's inferred type exposed as a [tProd] and
+            then the argument's reflexivity moved from the type inversion at
+            [tApp] gives to the one that product carries, which is injectivity
+            of [tProd] for the algorithmic comparison, the same fact (O4) is
+            down to;
+          - [cn_Case] wants the scrutinee's [~W] premise in BOTH directions
+            and reflexivity of [cumul_predicate] and [cumul_branches], so it
+            is the largest of the seven and not blocked on anything the others
+            are not.
 
     Five branches are NOT of that species and they are settled below.
 
@@ -670,6 +685,22 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
 Definition AlgoReflStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ t A, Σ ;;; Γ |- t : A -> Σ ;;; Γ ⊢ t ≤A[Conv] t : A.
+
+(** The NEUTRAL half of the same mutual induction.  The inferred type is
+    EXISTENTIAL, because the neutral judgement computes it rather than
+    receiving it, and the caller relates it to whatever type it has in hand
+    by (O14).
+
+    Not assumed anywhere.  It is taken as an explicit parameter by the
+    [cn_App], [cn_Case] and [cn_Proj] branch lemmas of
+    Conversion/PCUICAlgoConvComplete.v, which is what makes those branches
+    exhibitable before the mutual induction that discharges both halves at
+    once is written.  It is named here rather than written out at each of
+    those lemmas so that the three cannot drift apart. *)
+Definition AlgoReflNeStatement {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+    forall Γ t A, whne Σ Γ t -> Σ ;;; Γ |- t : A ->
+    ∑ B, Σ ;;; Γ ⊢ t ~N[Conv] t ▹ B.
 
 (** The substitution congruence at a LET binding, and the ONE thing goal 12 is
     missing.  Everything else about [cumul_LetIn] is discharged below: both

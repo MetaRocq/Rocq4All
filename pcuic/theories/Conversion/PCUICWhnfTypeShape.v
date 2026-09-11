@@ -272,6 +272,59 @@ Proof.
     eapply sc_conv; [exact ch|exact hc].
 Qed.
 
+(** ** The three heads whose rule concludes at the DECLARATION's own type
+
+    [cn_Const], [cn_Fix] and [cn_CoFix] conclude at [cst_type@[u]] and at
+    [decl.(dtype)], which is exactly where [type_Const], [type_Fix] and
+    [type_CoFix] conclude.  So reflexivity at these heads needs the BASE of the
+    chain and nothing about its endpoint: no residue, unlike [cd_Sort] and
+    [cd_Prod], whose rules conclude at an arbitrary [tSort S] under a bound.
+
+    Each is the same two case induction as [typing_prod_type]: only the
+    head's own rule can introduce it and only [type_Cumul] can re-index it,
+    and here the [type_Cumul] case simply passes the base through. *)
+
+Lemma typing_const_base {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall c u, t = tConst c u ->
+  ∑ decl, wf_local Σ Γ × declared_constant Σ c decl
+        × consistent_instance_ext Σ decl.(cst_universes) u.
+Proof.
+  induction H; intros cst0 ui0 econst; try discriminate econst.
+  - noconf econst. exists decl. split; [assumption|]. split; assumption.
+  - exact (IHtyping1 cst0 ui0 econst).
+Qed.
+
+Lemma typing_fix_base {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall mfix n, t = tFix mfix n ->
+  ∑ decl, wf_local Σ Γ × fix_guard Σ Γ mfix × (nth_error mfix n = Some decl)
+        × All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
+        × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix
+        × wf_fixpoint Σ mfix.
+Proof.
+  induction H; intros mfix0 n0 efix; try discriminate efix.
+  - noconf efix. exists decl.
+    split; [assumption|]. split; [assumption|]. split; [assumption|].
+    split; [assumption|]. split; assumption.
+  - exact (IHtyping1 mfix0 n0 efix).
+Qed.
+
+Lemma typing_cofix_base {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall mfix n, t = tCoFix mfix n ->
+  ∑ decl, wf_local Σ Γ × cofix_guard Σ Γ mfix × (nth_error mfix n = Some decl)
+        × All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
+        × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix
+        × wf_cofixpoint Σ mfix.
+Proof.
+  induction H; intros mfix0 n0 ecofix; try discriminate ecofix.
+  - noconf ecofix. exists decl.
+    split; [assumption|]. split; [assumption|]. split; [assumption|].
+    split; [assumption|]. split; assumption.
+  - exact (IHtyping1 mfix0 n0 ecofix).
+Qed.
+
 Section Shape.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 

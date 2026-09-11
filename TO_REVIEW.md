@@ -4619,6 +4619,57 @@ the only one of those that wants anything beyond its own premises.
 The seven headline theorems print byte-identically to the baseline. Both builds
 exit 0.
 
+### 102. `HEAD`, five of the seven `cn_*` branches, and one of them is free
+
+Reflexivity's neutral half is a second mutual induction, seven cases. Five are
+discharged now. The split between them is sharp and worth recording, because it
+is the same split that made `cd_Sort` and `cd_Prod` cheap.
+
+**Three rules conclude at the DECLARATION's own type**, exactly where their
+`type_*` counterpart concludes: `cn_Const` at `cst_type@[u]`, `cn_Fix` and
+`cn_CoFix` at `decl.(dtype)`. So they need the BASE of the typing chain and
+nothing whatever about its endpoint, unlike `cd_Sort` and `cd_Prod`, whose rules
+conclude at an arbitrary sort under a bound and therefore needed a residue about
+the chain. `typing_const_base`, `typing_fix_base` and `typing_cofix_base` of
+Conversion/PCUICWhnfTypeShape.v are that extraction, each the same two case
+induction as `typing_prod_type`.
+
+The closed costs say it plainly. `refl_ne_const` asks for NOTHING: not the
+recursion, not even `wf Σ`. `refl_ne_fix` and `refl_ne_cofix` ask for
+`AlgoReflStatement` alone, through `refl_mfixpoint`, which builds
+`cumul_mfixpoint`'s reflexivity out of the two `All`s that `type_Fix` already
+carries. `cn_CoFix` is proved although the rule is UNREACHABLE, a bare `tCoFix`
+not being `whne`, so that the case analysis is total without a separate
+unreachability argument.
+
+**`cn_Proj` needed one new piece of plumbing and no new assumption.**
+`ne_to_ne_whnf` turns a `~N` derivation into a `~W` one:
+`conv_ne_subject_typed` types the subject at the inferred type, `hValid` gives
+that type a sort, `hWhnfOf` reduces it, and `cnw_red` is the rule. Then
+`NeutralIndTypeStatement`, which `complete_Proj` already takes for (O8)'s own
+projection case, turns the inferred type into the inductive application the rule
+wants. So the branch costs the recursion and nothing that was not already on the
+bill.
+
+**The recursion is named rather than written out.** `AlgoReflNeStatement` is the
+neutral half of the statement, with the inferred type EXISTENTIAL because the
+neutral judgement computes it rather than receiving it. It is assumed nowhere;
+the branch lemmas that need it take it as an explicit parameter, so it adds no
+global debt, and naming it keeps the three consumers from drifting apart.
+
+**The two that are left, and what each actually wants.** `cn_App` wants the
+head's inferred type exposed as a `tProd` and then the argument's reflexivity
+moved from the type inversion at `tApp` gives to the one that product carries.
+That second step is injectivity of `tProd` for the algorithmic comparison, which
+is the same fact (O4) is down to, so `cn_App` is not independent work. `cn_Case`
+wants the scrutinee's `~W` premise in BOTH directions and reflexivity of
+`cumul_predicate` and `cumul_branches`; it is the largest of the seven and is
+blocked on nothing the others are not.
+
+Counting both halves, reflexivity now has ten of its thirteen cases exhibited.
+The seven headline theorems print byte-identically to the baseline. Both builds
+exit 0.
+
 ---
 
 ## Current state of affairs, 2026-09-10

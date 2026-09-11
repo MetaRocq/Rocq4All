@@ -70,7 +70,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp PCUICGlobalEnv
-     PCUICWfUniverses PCUICSN PCUICNormal PCUICCumulTyping PCUICNoBlock
+     PCUICWfUniverses PCUICSN PCUICNormal PCUICCumulTyping PCUICIotaTyping
+     PCUICNoBlock
      PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape PCUICWhnfTypeShape PCUICAlgoConvRename
      PCUICSortRelevance PCUICAlgoConvType PCUICRecordEta PCUICAlgoConvEta
      PCUICSigmaCalculus PCUICWeakeningTyp PCUICValidity
@@ -1334,6 +1335,122 @@ Proof using wfΣ hSortChain hRefl hO2.
   intros hA rA h.
   eapply refl_check_of_whnf; [apply whnf_tProd|exact hA|exact rA|exact h|].
   intro h'. exact (refl_at_prod h').
+Qed.
+
+(* ========================================================================== *)
+(** * Reflexivity at the NEUTRAL judgement                                    *)
+(*                                                                            *)
+(*  Three of the seven [cn_*] rules conclude at the DECLARATION's own type,    *)
+(*  exactly where their [type_*] counterpart concludes, so they need the base  *)
+(*  of the typing chain and nothing about its endpoint: no residue at all,     *)
+(*  unlike [cd_Sort] and [cd_Prod], whose rules conclude at an arbitrary sort  *)
+(*  under a bound.  [cn_Rel] is the fourth and is already discharged, by       *)
+(*  [refl_at_tRel] below.                                                     *)
+(*                                                                            *)
+(*  The other three, [cn_App], [cn_Case] and [cn_Proj], are a different        *)
+(*  species: each compares a SUBTERM at the [~W] layer, so each needs the      *)
+(*  neutral recursion to return an inferred type and then needs that type      *)
+(*  related to the one inversion gives, which is (O14).  See the note at the   *)
+(*  end of this block.                                                        *)
+(* ========================================================================== *)
+
+(** Reflexivity of the mfixpoint comparison, from the two [All]s that
+    [type_Fix] and [type_CoFix] already carry.  Both components are the
+    recursion at a strict subterm, the body under the fixpoint's own context
+    extension. *)
+Lemma refl_mfixpoint {Γ mfix} :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix mfix.
+Proof using hRefl.
+  intros hty hbody.
+  eapply All_All2; [exact (All_prod _ _ _ _ hty hbody)|].
+  intros d [ht hb].
+  destruct ht as (_ & s & hdty & _). cbn in hdty.
+  destruct hb as (hdbody & _). cbn in hdbody.
+  exists s.
+  split; [exact (hRefl Γ d.(dtype) (tSort s) hdty)|].
+  split; [exact (hRefl (Γ ,,, fix_context mfix) d.(dbody) _ hdbody)|].
+  split; reflexivity.
+Qed.
+
+(** [cn_Const].  The rule concludes at [cst_type@[u]], which is [type_Const]'s
+    own conclusion, so the chain's endpoint plays no part. *)
+Lemma refl_ne_const {Γ c u T} :
+  Σ ;;; Γ |- tConst c u : T ->
+  ∑ decl, Σ ;;; Γ ⊢ tConst c u ~N[Conv] tConst c u ▹ decl.(cst_type)@[u].
+Proof using Type.
+  intro h.
+  destruct (typing_const_base h c u eq_refl) as [decl [wfΓ [hdecl hcu]]].
+  exists decl.
+  apply (cn_Const typing Σ Γ Conv c decl u u wfΓ hdecl hcu hcu).
+  reflexivity.
+Qed.
+
+(** [cn_Fix].  Same shape: [decl.(dtype)] is [type_Fix]'s conclusion. *)
+Lemma refl_ne_fix {Γ mfix idx T} :
+  Σ ;;; Γ |- tFix mfix idx : T ->
+  ∑ decl, Σ ;;; Γ ⊢ tFix mfix idx ~N[Conv] tFix mfix idx ▹ decl.(dtype).
+Proof using hRefl.
+  intro h.
+  destruct (typing_fix_base h mfix idx eq_refl)
+    as [decl [wfΓ [hguard [hnth [hty [hbody hwf]]]]]].
+  exists decl.
+  exact (cn_Fix typing Σ Γ Conv mfix mfix idx decl hnth wfΓ hguard hguard
+           hty hbody hty hbody hwf hwf (refl_mfixpoint hty hbody)).
+Qed.
+
+(** [cn_CoFix].  The rule is UNREACHABLE, a bare [tCoFix] not being [whne];
+    the branch is proved anyway so that the case analysis is total without a
+    separate unreachability argument. *)
+Lemma refl_ne_cofix {Γ mfix idx T} :
+  Σ ;;; Γ |- tCoFix mfix idx : T ->
+  ∑ decl, Σ ;;; Γ ⊢ tCoFix mfix idx ~N[Conv] tCoFix mfix idx ▹ decl.(dtype).
+Proof using hRefl.
+  intro h.
+  destruct (typing_cofix_base h mfix idx eq_refl)
+    as [decl [wfΓ [hguard [hnth [hty [hbody hwf]]]]]].
+  exists decl.
+  exact (cn_CoFix typing Σ Γ Conv mfix mfix idx decl hnth wfΓ hguard hguard
+           hty hbody hty hbody hwf hwf (refl_mfixpoint hty hbody)).
+Qed.
+
+(** The step the other three [cn_*] rules all need: a [~N] derivation exposes
+    its inferred type at the [~W] layer.  [conv_ne_subject_typed] of
+    Conversion/PCUICAlgoConvEta.v types the SUBJECT at the inferred type,
+    [hValid] gives that type a sort, and [hWhnfOf] reduces it; [cnw_red] is
+    then the rule.  Nothing here is about reflexivity. *)
+Lemma ne_to_ne_whnf {Γ pb t u B} :
+  Σ ;;; Γ ⊢ t ~N[Conv] u ▹ B -> ∑ M, Σ ;;; Γ ⊢ t ~W[pb] u ▹ M.
+Proof using wfΣ hO2 hValid hWhnfOf.
+  intro h.
+  assert (ht : Σ ;;; Γ |- t : B) by (eapply conv_ne_subject_typed; eassumption).
+  destruct (hValid _ _ _ ht) as (s & hB).
+  destruct (hWhnfOf Γ (tSort s) B hB) as (M & rB & wM).
+  exists M. exact (cnw_red typing Σ Γ pb t u B M s h hB rB wM).
+Qed.
+
+(** [cn_Proj], given the neutral recursion.  The scrutinee's inferred type is
+    whatever the recursion returns; [NeutralIndTypeStatement] is what turns it
+    into the inductive application the rule wants, and [complete_Proj] below
+    already takes that statement for (O8)'s own projection case.  So this
+    branch costs the recursion and NOTHING that was not already on the bill. *)
+Lemma refl_ne_proj (hReflNe : AlgoReflNeStatement Σ)
+  (hNeInd : NeutralIndTypeStatement Σ) {Γ p c T} :
+  whne Σ Γ c -> Σ ;;; Γ |- tProj p c : T ->
+  ∑ B, Σ ;;; Γ ⊢ tProj p c ~N[Conv] tProj p c ▹ B.
+Proof using wfΣ hO2 hValid hWhnfOf.
+  intros w h.
+  destruct (inversion_Proj h)
+    as (ui & mdecl & idecl & cdecl & pdecl & args & hdecl & hc & hlen & _).
+  destruct (hReflNe Γ c _ w hc) as [B hne].
+  destruct (ne_to_ne_whnf (pb := Conv) hne) as [M hW].
+  destruct (hNeInd Γ c c p.(proj_ind) ui args M w w hc hW)
+    as (univ' & args' & eM & elen & hcM).
+  subst M.
+  eexists.
+  exact (cn_Proj typing Σ Γ Conv p c c univ' mdecl idecl cdecl pdecl args'
+           hdecl (eq_trans elen hlen) hW).
 Qed.
 
 
