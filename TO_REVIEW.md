@@ -4784,6 +4784,54 @@ the last two. Seven pairs survive and every one is legitimate:
 
 Both builds exit 0.
 
+### 105. `checkclosure.py`, so a discharged statement cannot stay assumed unnoticed
+
+Section 104 fixed the pattern by hand and swept for it with a throwaway script.
+The sweep is now `checkclosure.py` at the repo root, beside `checktodos.sh` and
+with a `make checkclosure` target, so it can be rerun instead of remembered.
+
+**What it does.** It parses `pcuic/theories` and `safechecker/theories` into
+Rocq sentences, bracket-depth aware so that a `.` inside `p.(pparams)` or a
+qualified name does not end one, and collects three things: every statement
+(`Definition X ... : Type`, and also `Definition X := forall ...`, which several
+of them are), every place one is CONCLUDED by a theorem, and every place one is
+taken by a `Context`. Comments are stripped first, so a name discussed in prose
+is not mistaken for a use.
+
+**It classifies rather than just listing**, which is what makes the output
+actionable. A pair is ACTIONABLE only when the proof could really be used:
+
+- STRUCTURAL, if the proving file is DOWNSTREAM of the assuming file, computed
+  from the transitive closure of `coqdep`'s output in `pcuic/.Makefile.rocq.d`.
+  The assumption cannot be avoided where it stands. Two pairs are of this kind,
+  `CaseSpineStatement` in PCUICValidityCase.v and `ProjTypeStatement` in
+  PCUICValidityProj.v.
+- CONDITIONAL, if the prover takes anything at all. Note that the test is
+  "takes nothing", not "takes no named statement": `validity_global_no_decls`
+  proves `validity_global` under an ordinary side condition about the
+  environment having no declarations, and an earlier version of the test, which
+  only looked for named statements among the antecedents, reported it as a
+  defect. 54 pairs are of this kind, and the `--all` listing doubles as a map of
+  what each would close.
+- ACTIONABLE otherwise, and the script exits 1.
+
+**It was validated against the defect it exists for**, not just against a clean
+tree. Run on the commit before section 104, in a detached worktree, it reports
+exactly `CaseSpineStatement` and `ProjTypeStatement` in PCUICValidityFull.v and
+nothing else. On HEAD it reports nothing. That check is worth repeating whenever
+the classification is changed, since a checker that cannot fail is worse than no
+checker.
+
+It knows 212 statements and runs in about two seconds. `--all` lists the
+explained pairs, `--names` lists every statement it knows. It is deliberately
+NOT wired into CI, matching `checktodos`, which is not either; a `make
+checkclosure` after a session is the intended use.
+
+**One limitation worth recording.** The script reads sources, not the compiled
+types, so it can only see hypotheses that are written down. The authority on
+what a theorem really rests on is still `Check` on its closed type, and that is
+what should settle any disagreement with this script.
+
 ---
 
 ## Current state of affairs, 2026-09-10
