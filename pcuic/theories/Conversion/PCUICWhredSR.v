@@ -111,9 +111,7 @@ Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
       three congruences that move the type index need in order to move it.
       Note that it is NOT enough on its own: it gives a conversion of the
       SUBTERM, and the type index is a function of that subterm. *)
-  wsr_step_conv : forall Γ t v A,
-      Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
-      cumulSpec0 typing Σ Γ Conv t v A ;
+  wsr_step_conv : Whred1CumulSpecAtStatement Σ ;
 
   (** [wh_beta].  (G9). *)
   wsr_beta : BetaRhsStatement Σ ;
