@@ -162,14 +162,6 @@ Context (hRelUniq : RelSortUniqueStatement Σ).
     PCUICRecordEta.v, section 4. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
-Let hConstr : NoCtorAtSortStatement Σ :=
-  @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
-
-(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
-Let hCoFixTy : CoFixTyStatement Σ :=
-  @no_cofix_at_sort_from_reach cf Σ hArityReach.
-
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
     and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
@@ -196,16 +188,6 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
-
-(** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
-Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
-
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
-Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
-  @algo_impl_spec_whnf_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
 
 (** The [cd_Construct] re-indexing of (O4). *)
 Context (hConstructReindex : ConstructReindexStatement Σ).

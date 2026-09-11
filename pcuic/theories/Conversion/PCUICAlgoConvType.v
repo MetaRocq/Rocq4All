@@ -77,10 +77,6 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-Lemma All3_length {A B C} {P : A -> B -> C -> Type} {l l' l''} :
-  All3 P l l' l'' -> #|l| = #|l'|.
-Proof. induction 1; cbn; congruence. Qed.
-
 Section TypeConversion.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
         {hrel : relevance_exclusive Σ}.

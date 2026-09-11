@@ -4285,6 +4285,55 @@ Two items were left for a code pass, since they are code and not comments:
 mentioning it is gone, and `PCUICAlgoConvComplete.v` binds four derived
 statements it never uses.
 
+### 96. `HEAD`, the code pass, and what "dead" has to mean before deleting
+
+Section 95 left two items for a code pass because they are code. Both are done,
+and the pass was widened to look for the same thing everywhere rather than only
+where a comment had pointed at it.
+
+**Five helper lemmas are deleted, all of them genuinely unreferenced**:
+`All3_chain` (`PCUICAlgoConvTrans.v`), `All3_length`
+(`PCUICAlgoConvType.v`), `All3_app` (`PCUICAlgoConvSound.v`), `All3_len`
+(`PCUICAlgoConvSym.v`), `All3_forallb_mid` (`PCUICOnFreeVarsSpec.v`). Four of
+the five were about `All3` and three of those were the same statement written
+three times, which is what happens when each file grows its own list
+combinators. `PCUICAlgoConvComplete.v` also bound four derived statements it
+never used, `hConstr`, `hCoFixTy`, `hO3A` and `hO3D`; each was a `Let` with one
+definition and no occurrence.
+
+**Evidence, not grep.** Deadness was decided from the `.glob` files, which
+record every reference Rocq resolved, so they answer "is this name used" without
+the false positives of a text search. This matters here because the previous
+pass was burnt by exactly that: a claim about the dependency graph had been made
+by grepping a file head, which matched a comment.
+
+**What was deliberately NOT deleted.** `Alli_mapi_rec_All3`
+(`PCUICAlgoConvSound.v`) has no references either, but a comment names it as the
+mechanism for the still-parked `record_eta_ctor_spine` bridge. It is
+anticipated, not dead, and an unreferenced lemma that a parked obligation is
+waiting on is worth the line.
+
+**The safety check that actually says something.** Deleting a lemma cannot
+change a theorem's statement, but it can change which section variables a
+`Proof using` clause generalises, and that does move types. So the seven
+headline theorems, `cumulSpec0_typing`, `conv_type_conv`, `conv_check_sym`,
+`neutral_at_prod`, `conv_whnf_trans`, `complete_Proj` and
+`assembled_algo_impl_spec`, were printed in full before and after and compared:
+215 lines, byte-identical. Both builds exit 0.
+
+One methodological note worth keeping, since it cost a wasted build. The first
+attempt deleted each lemma with a regex ending at `^Qed\.`, which is
+line-anchored, and four of the five proofs are one-liners of the form
+`Proof. ... Qed.`, so the match ran past the lemma to the next standalone `Qed.`
+and swallowed 100 to 300 lines, including `beta_obligation`. **Print and measure
+every match before deleting it.** After the fix each match was 8 lines or fewer.
+
+The probe file used for the type comparison, `pcuic/theories/ZZTypes.v`, is
+removed along with its `_RocqProject` entry. Its first run reported "up to
+date", which would have made the comparison vacuous; the lesson is that a probe
+has to be forced to rebuild, since `make` has no way to know its content is
+meant to be a question.
+
 ---
 
 ## Current state of affairs, 2026-09-10

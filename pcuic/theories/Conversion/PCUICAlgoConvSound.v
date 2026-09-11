@@ -111,11 +111,6 @@ Local Open Scope type_scope.
 (** * Adapters for the nested premises                                        *)
 (* ========================================================================== *)
 
-Lemma All3_app {A B C} {R : A -> B -> C -> Type} {l1 l2 l1' l2' l1'' l2''} :
-  All3 R l1 l1' l1'' -> All3 R l2 l2' l2'' ->
-  All3 R (l1 ++ l2) (l1' ++ l2') (l1'' ++ l2'').
-Proof. induction 1; cbn; [trivial|]. intro h. constructor; auto. Qed.
-
 Lemma Alli_mapi_rec_All3 {A} {f g h : nat -> A -> term} {Q : term -> term -> term -> Type}
   {n} {l : list A} :
   Alli (fun i x => Q (f i x) (g i x) (h i x)) n l ->
