@@ -308,6 +308,10 @@ Local Open Scope type_scope.
 (*   than asserted in a comment.)                                             *)
 (*  no_prod_chain_to_sort          Conversion/PCUICWhnfTypeShape.v (the one   *)
 (*                                 residue [whnf_type_shape] still rests on)  *)
+(*  sort_chain_leq                 Conversion/PCUICWhnfTypeShape.v (the whole *)
+(*                                 cost of reflexivity's [cd_Sort] branch,    *)
+(*                                 consumed by AlgoConvComplete as            *)
+(*                                 [hSortChain])                              *)
 (*                                                                            *)
 (*  How this list was produced, so it can be reproduced rather than trusted:  *)
 (*  every name bound by a [Context] anywhere in pcuic/theories was collected  *)
@@ -607,9 +611,6 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
     branch has no inversion principles beyond [inversion_Sort_wf] and
     [inversion_Prod_codom] of PCUICValidity.v.  Concretely:
 
-      - [B] a sort, [t'] a sort: [cd_Sort] wants
-        [compare_sort Σ Cumul (Sort.super s0) S] from [tSort s0 : tSort S],
-        which is inversion at a sort through [type_Cumul];
       - [B] a sort, [t'] a product: [cd_Prod] wants the two sorts of the
         domain and codomain AND the bound on [Sort.sort_of_product], which is
         inversion at a product through [type_Cumul];
@@ -629,8 +630,14 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
         exposed as a [tProd], which is inversion at [tApp].  Its BASE CASE is
         an exception and is discharged: [refl_at_tRel].
 
-    Three branches are NOT of that species and they are settled below.
+    Four branches are NOT of that species and they are settled below.
 
+      - [B] a sort, [t'] a SORT: [refl_at_sort], whose whole cost is
+        [sort_chain_leq] of Conversion/PCUICWhnfTypeShape.v.  The four side
+        conditions of [cd_Sort] come from the typing derivation
+        ([typing_wf_local], [typing_sort_wf] twice and [typing_wf_sort]), the
+        [Conv] comparison is [compare_sort_refl], and the universe bound is
+        the chain statement applied to [typing_sort_type].
       - [t'] a VARIABLE, at ANY type: [refl_at_tRel], free, [cn_Rel] taking
         its inferred type from a typing premise.
       - [B] a product, [t'] a LAMBDA is FREE: [refl_eta_lambda].
@@ -651,8 +658,8 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
     variable.  Nor is the statement vacuous or too strong: it
     is [cumul_Refl] of [cumulSpec0] read algorithmically, it is provable in
     logrel-mltt (Properties.agda's [refl~], [reflConv↑] and [reflConv↓], by
-    exactly the recursion described above), and the three branch lemmas below
-    exhibit three of its cases discharged. *)
+    exactly the recursion described above), and the four branch lemmas below
+    exhibit four of its cases discharged. *)
 (** [REDUCTION]. Consumed by AlgoConvComplete (hRefl), AlgoConvSym (hRefl).   *)
 (** Reflexivity of the checking layer; eleven cases of (O8) go through it. *)
 Definition AlgoReflStatement {cf : checker_flags}

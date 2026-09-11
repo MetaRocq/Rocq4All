@@ -230,6 +230,12 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
     genuinely open and genuinely smaller than what it serves. *)
 Context (hProdChain : @no_prod_chain_to_sort cf Σ).
 
+(** [sort_chain_leq] of Conversion/PCUICWhnfTypeShape.v, the ONE thing the
+    [cd_Sort] branch of reflexivity still costs.  See the note there for the
+    two phrasings of it that are REFUTABLE and why this one is stated at the
+    end of the [Cumul] chain instead of step by step. *)
+Context (hSortChain : @sort_chain_leq cf Σ).
+
 Let hShape : @WhnfTypeShapeStatement cf Σ :=
   @whnf_type_shape_of_reach cf Σ wfΣ hArityReach
     (@no_lambda_at_sort_from cf Σ hProdChain).
@@ -1213,6 +1219,56 @@ Lemma refl_at_prod_neutral {Γ t na A0 B0 M} :
   Σ ;;; Γ ⊢ t ≤D[Conv] t : tProd na A0 B0.
 Proof using hProdNe.
   intros w ht h. exact (hProdNe Γ Conv t t na A0 B0 M w w ht ht h).
+Qed.
+
+(** The [cd_Sort] branch of reflexivity.  The type index is a sort because the
+    case analysis on the type's weak head normal form put us here, so what is
+    left is the four side conditions of [cd_Sort] and its two universe
+    comparisons.
+
+    [compare_sort Σ Conv s0 s0] is reflexivity of the sort comparison and free.
+    The bound [compare_sort Σ Cumul (Sort.super s0) S] is exactly [hSortChain],
+    applied to the chain [typing_sort_type] reads off the typing derivation.
+    The three [wf_sort]s come from [typing_wf_universes], which gives them for
+    both the subject and its type at once. *)
+Lemma refl_at_sort {Γ s0 S} :
+  Σ ;;; Γ |- tSort s0 : tSort S ->
+  Σ ;;; Γ ⊢ tSort s0 ≤D[Conv] tSort s0 : tSort S.
+Proof using wfΣ hSortChain.
+  intro h.
+  pose proof (ws0 := typing_sort_wf h s0 eq_refl).
+  apply cd_Sort.
+  - exact (typing_wf_local h).
+  - exact ws0.
+  - exact ws0.
+  - exact (typing_wf_sort wfΣ h).
+  - apply compare_sort_refl.
+  - exact (hSortChain Γ s0 S (typing_sort_type h s0 eq_refl)).
+Qed.
+
+(** The same branch at the CHECKING layer, which is where [AlgoReflStatement]
+    is stated: [cc_red] reduces the type to its weak head normal form and both
+    sides not at all, a sort being already normal.  The reduction of the type
+    is an input, since it is the case analysis of the eventual reflexivity
+    theorem that produces it; what this adds is that nothing else is needed,
+    [retype_along_red] moving the subject's typing along it. *)
+Lemma refl_at_sort_check {Γ s0 A S s} :
+  Σ ;;; Γ |- A : tSort s ->
+  red_typed typing Σ Γ (tSort s) A (tSort S) ->
+  Σ ;;; Γ |- tSort s0 : A ->
+  Σ ;;; Γ ⊢ tSort s0 ≤A[Conv] tSort s0 : A.
+Proof using wfΣ hSortChain hO2.
+  intros hA rA h.
+  pose proof (h' := retype_along_red hO2 rA _ h).
+  eapply cc_red.
+  - exact hA.
+  - exact rA.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact h'.
+  - apply whnf_tSort.
+  - apply red_typed_refl. exact h'.
+  - apply whnf_tSort.
+  - exact (refl_at_sort h').
 Qed.
 
 

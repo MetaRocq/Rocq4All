@@ -207,6 +207,19 @@ Proof.
   - eapply sot_conv; [exact (IHtyping1 ssub esort)|eassumption].
 Qed.
 
+(** [cd_Sort] also asks for [wf_sort] of the subject's own sort, and the same
+    induction yields it: [type_Sort] carries it as a premise and [type_Cumul]
+    passes it through.  Stated separately rather than bundled into
+    [sort_type] so that the chain carries only what the chain is about. *)
+Lemma typing_sort_wf {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall s0, t = tSort s0 -> wf_sort Σ s0.
+Proof.
+  induction H; intros ssub esort; try discriminate esort.
+  - noconf esort. assumption.
+  - exact (IHtyping1 ssub esort).
+Qed.
+
 Section Shape.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -349,7 +362,11 @@ Qed.
     thing that is not already assumed: the LAMBDA residue. *)
 (** The conversion half, and the only thing [cd_Sort] still costs.  See the
     note above for the two phrasings that are refutable and why this one is
-    stated at the chain's endpoint instead. *)
+    stated at the chain's endpoint instead.
+
+    Consumed by Conversion/PCUICAlgoConvComplete.v as [hSortChain], where
+    [refl_at_sort] discharges reflexivity's [cd_Sort] branch from it and from
+    nothing else. *)
 Definition sort_chain_leq : Type :=
   forall Γ s0 S,
     sort_type Σ Γ s0 (tSort S) -> compare_sort Σ Cumul (Sort.super s0) S.
