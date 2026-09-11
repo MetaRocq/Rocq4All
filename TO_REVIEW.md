@@ -5056,6 +5056,65 @@ is why that corollary exists.
 
 Both builds exit 0.
 
+### 110. Two of the four names are one fact; the other two are a second fact
+
+I said last time that `telescope_chain_app`, `ind_arity_upto_tProd_inv`,
+`ind_telescope_chain_ind` and (G2a)'s need were "one fact wearing four names".
+**That was wrong**, and reading the four statements says so:
+
+- `telescope_chain_app` and `ind_arity_upto_tProd_inv` both say that a
+  conversion chain out of a telescope over a rigid codomain survives ONE
+  application step. Same fact.
+- `ind_telescope_chain_ind` says something else: that a chain from such a
+  telescope to an applied inductive forces the telescope to be exhausted, the
+  two inductives to agree and the two spines to have the same LENGTH. It is an
+  identification, not a step, and (G2a) wants it strengthened from lengths to
+  ENTRIES.
+
+So it is two facts, and only the first pair unifies. That pair is unified now.
+
+**What stood in the way was three inductive families dropping a premise.**
+`ctor_spine_type`'s `ct_app`, `arity_reach`'s `ar_app` and `cofix_spine_type`'s
+`cs_app` each stepped from `tProd na A B` to `B {0 := a}` with `a` ARBITRARY,
+carrying no typing. That is why `ind_arity_upto_tProd_inv` quantified over an
+arbitrary `a` and so was strictly stronger than `telescope_chain_app`, which
+asks for `Σ ;;; Γ |- a : A` and a sort for the product.
+
+All three now carry both. It costs nothing: every construction of these families
+goes through `type_App`, which has both premises in scope, and the three
+construction lemmas needed only `eapply ...; [eassumption|eassumption|]` where
+they had a direct application. And it is a strict improvement independent of the
+unification: a family with more premises on its constructors is SMALLER, so every
+residue stated over it, `arity_reach_not_sort` and
+`no_ctor_spine_type_at_sort` among them, is WEAKER than it was.
+
+**The derivation is then four lines.** `ind_arity_upto_tProd_inv_of_telescope`
+of PCUICRecordEta.v: apply `telescope_chain_app` to get a spine step and a chain
+to `B {0 := a}`, then `arity_spine_ind_concl` to see that running a spine down a
+telescope over an inductive application lands at a telescope over the same
+inductive application, which is what `ind_arity_upto` asks for.
+`arity_reach_not_sort_of_telescope` follows, so of the two no-confusion facts
+that family was reduced to, only `ind_arity_upto_not_sort` is genuinely its own,
+and that one is about SORTS rather than products.
+
+Three incidental things. `arity_spine_ind_concl` and the two syntax lemmas it
+uses moved from PCUICConstructSpine.v to PCUICIndSpine.v, beside
+`arity_spine_nonbinder` that they use, so that files upstream of ConstructSpine
+can reach them. Adding `PCUICIndSpine` to PCUICRecordEta.v's requires exposed a
+NAME CLASH: `ind_spine_inversion` is a `Theorem` in PCUICIndSpine.v and a
+`Definition` in Conversion/PCUICAlgoConvSound.v, and RecordEta wanted the second,
+so its `Context` now qualifies the name. And the audit is unchanged at 46
+conditional pairs, since the newly derived statement was already conditional.
+
+**What is NOT unified, and why it cannot be here.** `ind_telescope_chain_ind`
+concludes an identification and `telescope_chain_app` concludes a step; neither
+implies the other by rewriting. Section 103 showed (G2a) needs the
+identification strengthened to entries, which is strictly more than
+`ind_telescope_chain_ind` says. So the branch has two inversion facts, not one,
+and the second is the one (G2a) and the constructor spine are waiting on.
+
+Both builds exit 0.
+
 ---
 
 ## Current state of affairs, 2026-09-10
