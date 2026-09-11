@@ -77,7 +77,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICSigmaCalculus PCUICWeakeningTyp PCUICValidity
      PCUICValidityFull PCUICAlgoConvSound
      PCUICOpenStatements PCUICSoundnessOf
-     PCUICValidityProj PCUICWhredSR.
+     PCUICValidityProj PCUICWhredSR
+     PCUICIndSpine.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -134,17 +135,20 @@ Let hWhnfOf : WhnfOfStatement Σ :=
 Let hSpecTyped : SpecTypedStatement Σ :=
   fun Γ pb t u A h => cumulSpec0_typing Σ wfΣ gaps Γ pb t u A h.
 
-(** Validity's residue, [IndParamsStatement] of PCUICValidityFull.v: three
-    statements about INDUCTIVE DECLARATIONS, and nothing about conversion or
-    reduction.  (O3) below needs this stronger form, and [validity_global] is
-    derived from it in one line just after, so there is no reason to assume
-    both. *)
-Context (vg : @IndParamsStatement cf Σ).
+(** What VALIDITY costs, and the only validity hypothesis of this section.
+    PCUICValidityFull.v runs the validity induction with [isType] as its
+    predicate, filling all five global head cases, so validity is no longer a
+    source of debt: what is left is [telescope_chain_app], one application step
+    down a telescope over a rigid codomain, which is injectivity of [tProd] for
+    the typed conversion.  Conversion/PCUICTypeShape.v and PCUICConstructSpine.v
+    park the same fact at other codomains.  [validity_global] follows in the
+    line just after. *)
+Context (vg : @telescope_chain_app_env cf).
 
 (** Validity, in the form PCUICValidity.v takes it: the global-head residue
     [validity_global], from which [validity_sort] gives a sorting of any type
     that types something. *)
-Let gv : validity_global Σ := @validity_global_of_ind_params cf Σ wfΣ vg.
+Let gv : validity_global Σ := @validity_global_of_telescope_chain cf Σ wfΣ vg.
 
 (** [ValidSortStatement] of Conversion/PCUICOpenStatements.v, PROVED here
     rather than assumed.  [validity_sort] gives one field more than the
