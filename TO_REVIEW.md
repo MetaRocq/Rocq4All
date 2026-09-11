@@ -4511,6 +4511,54 @@ was never load bearing; it was an artefact of whoever wrote the second copy, and
 keeping it cost four eta-expansions, five more copies elsewhere, and a comment
 asserting an equality no reader could check.
 
+### 100. `HEAD`, the `cd_Sort` branch of reflexivity is discharged, and it costs one hypothesis
+
+`sort_chain_leq` had been stated in Conversion/PCUICWhnfTypeShape.v with no
+consumer, so the branch was prepared and not wired. It is wired now, and the
+branch is the cheapest of the six: ONE hypothesis and nothing else.
+
+**`refl_at_sort`** (Conversion/PCUICAlgoConvComplete.v) gives
+`Σ ;;; Γ ⊢ tSort s0 ≤D[Conv] tSort s0 : tSort S` from
+`Σ ;;; Γ |- tSort s0 : tSort S`. Its closed type asks for `wf Σ` and
+`sort_chain_leq` and for nothing else. The six premises of `cd_Sort` come out
+as follows, and it is worth recording that none of them needed inversion:
+
+- `All_local_env (lift_typing1 (typing Σ)) Γ` is `typing_wf_local`;
+- the two `wf_sort Σ s0` are a new `typing_sort_wf`, the same two case
+  induction as `typing_sort_type` beside it, since only `type_Sort` and
+  `type_Cumul` can conclude at a sort and the first carries `wf_sort` as a
+  premise;
+- `wf_sort Σ S` is `typing_wf_sort` of PCUICWfUniverses.v;
+- `compare_sort Σ Conv s0 s0` is `compare_sort_refl`;
+- `compare_sort Σ Cumul (Sort.super s0) S` is `sort_chain_leq` applied to the
+  chain `typing_sort_type` reads off the derivation.
+
+**`refl_at_sort_check`** lifts it to the checking layer, which is where
+`AlgoReflStatement` lives, through `cc_red`: the type reduces to its weak head
+normal form and neither side reduces at all, a sort being normal already. The
+reduction of the type is an INPUT, because it is the eventual reflexivity
+theorem's case analysis that produces it; what the lemma adds is that nothing
+else is needed, `retype_along_red` moving the subject's typing along that
+reduction. Its cost is `wf Σ`, (O2) and `sort_chain_leq`.
+
+So four of reflexivity's branches are now discharged, not three:
+`refl_at_sort`, `refl_at_tRel`, `refl_eta_lambda` and `refl_at_prod_neutral`.
+The note above `AlgoReflStatement` is corrected: the `cd_Sort` line is removed
+from the list of branches waiting on inversion of typing at a weak head normal
+form, since it no longer waits on it.
+
+What is left of reflexivity is `cd_Prod`, `cd_Ind`, `cd_Construct`, `cd_CoFix`
+and the `cn_*` family past `cn_Rel`, and all five want the same thing: the
+premises of their rule read off the typing derivation of a weak head normal
+form. The pattern `refl_at_sort` sets is the one to repeat: find the no
+confusion fact about `Cumul` chains that the branch actually needs, state it at
+the END of the chain so that the detour through a redex cannot refute it, and
+take the rest off the typing derivation directly.
+
+The seven headline theorems print byte-identically to the baseline. Both builds
+exit 0. `sort_chain_leq` is now listed in the census's second part with its
+consumer named.
+
 ---
 
 ## Current state of affairs, 2026-09-10
