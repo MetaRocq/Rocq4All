@@ -309,9 +309,9 @@ Local Open Scope type_scope.
 (*  no_prod_chain_to_sort          Conversion/PCUICWhnfTypeShape.v (the one   *)
 (*                                 residue [whnf_type_shape] still rests on)  *)
 (*  sort_chain_leq                 Conversion/PCUICWhnfTypeShape.v (the whole *)
-(*                                 cost of reflexivity's [cd_Sort] branch,    *)
-(*                                 consumed by AlgoConvComplete as            *)
-(*                                 [hSortChain])                              *)
+(*                                 cost of reflexivity's [cd_Sort] AND        *)
+(*                                 [cd_Prod] branches, consumed by            *)
+(*                                 AlgoConvComplete as [hSortChain])          *)
 (*                                                                            *)
 (*  How this list was produced, so it can be reproduced rather than trusted:  *)
 (*  every name bound by a [Context] anywhere in pcuic/theories was collected  *)
@@ -611,9 +611,6 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
     branch has no inversion principles beyond [inversion_Sort_wf] and
     [inversion_Prod_codom] of PCUICValidity.v.  Concretely:
 
-      - [B] a sort, [t'] a product: [cd_Prod] wants the two sorts of the
-        domain and codomain AND the bound on [Sort.sort_of_product], which is
-        inversion at a product through [type_Cumul];
       - [B] a sort, [t'] an applied inductive: [cd_Ind] wants
         [declared_inductive], [consistent_instance_ext] and a TYPE FOR EVERY
         ARGUMENT, which is inversion at an inductive spine, i.e. a
@@ -630,7 +627,7 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
         exposed as a [tProd], which is inversion at [tApp].  Its BASE CASE is
         an exception and is discharged: [refl_at_tRel].
 
-    Four branches are NOT of that species and they are settled below.
+    Five branches are NOT of that species and they are settled below.
 
       - [B] a sort, [t'] a SORT: [refl_at_sort], whose whole cost is
         [sort_chain_leq] of Conversion/PCUICWhnfTypeShape.v.  The four side
@@ -638,6 +635,14 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
         ([typing_wf_local], [typing_sort_wf] twice and [typing_wf_sort]), the
         [Conv] comparison is [compare_sort_refl], and the universe bound is
         the chain statement applied to [typing_sort_type].
+      - [B] a sort, [t'] a PRODUCT: [refl_at_prod], and it costs NOTHING the
+        sort branch did not.  [cd_Prod] mirrors [type_Prod] premise for
+        premise, so [prod_type] carries them at the base of its chain and
+        [prod_type_chain] hands them back together with a [sort_chain] from
+        [Sort.sort_of_product s1 s2]; the bound is [sort_chain_leq] again, at a
+        different base sort, which is why that statement is stated over an
+        arbitrary sort rather than over [Sort.super].  The two comparison
+        premises are the recursion at the domain and at the codomain.
       - [t'] a VARIABLE, at ANY type: [refl_at_tRel], free, [cn_Rel] taking
         its inferred type from a typing premise.
       - [B] a product, [t'] a LAMBDA is FREE: [refl_eta_lambda].
@@ -658,8 +663,8 @@ Definition NoCtorAtSortStatement {cf : checker_flags}
     variable.  Nor is the statement vacuous or too strong: it
     is [cumul_Refl] of [cumulSpec0] read algorithmically, it is provable in
     logrel-mltt (Properties.agda's [refl~], [reflConv↑] and [reflConv↓], by
-    exactly the recursion described above), and the four branch lemmas below
-    exhibit four of its cases discharged. *)
+    exactly the recursion described above), and the branch lemmas below
+    exhibit five of its cases discharged. *)
 (** [REDUCTION]. Consumed by AlgoConvComplete (hRefl), AlgoConvSym (hRefl).   *)
 (** Reflexivity of the checking layer; eleven cases of (O8) go through it. *)
 Definition AlgoReflStatement {cf : checker_flags}
