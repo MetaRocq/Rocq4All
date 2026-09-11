@@ -4949,6 +4949,70 @@ is the kind of step that is easy to assume away when sketching.
 
 Both builds exit 0, and `make checkclosure` still reports nothing actionable.
 
+### 108. Validity has no residue of its own any more
+
+`validity_env` threaded `validity_global Σ` through its own predicate because
+the five global head cases could not be done inside PCUICValidity.v. Sections
+106 and 107 established that four of them need nothing and the fifth needs only
+the induction hypothesis, so the threading is unnecessary. It is gone.
+
+**PCUICValidity.v gains five named statements and a second induction.**
+`ValidityConstStatement`, `ValidityIndStatement`, `ValidityConstructStatement`,
+`ValidityCaseStatement` and `ValidityProjStatement` say what each case needs;
+the last carries the induction hypothesis, `isType Σ Γ (mkApps (tInd ...) args)`,
+as its fourth premise, which is exactly what `typing_ind_env`'s `tProj` case
+hands over. `validity_env_of` takes the five and runs the same induction with
+
+    env_prop (fun Σ Γ t T => isType Σ Γ T) ...
+
+as its statement: no hypothesis threaded, no `validity_global` anywhere in it.
+The old `validity_env` is untouched, so nothing that depends on it moved.
+
+One thing worth recording about the transcription, since it cost a build. Each
+case of the old proof ended its `intros` with a token for the threaded
+hypothesis, sometimes named `gv` and sometimes an anonymous `_`. Dropping the
+named ones is obvious; the anonymous ones are not, and `Rel`, `Sort` and `Prod`
+each had one hiding at the end of a run of underscores. The error is
+"No product even after head-reduction" at the `intros` line, which names the
+symptom and not the cause.
+
+**PCUICValidityFull.v instantiates it**, and the chain closes:
+
+    validity_env_of_arity_spine   : (forall Σ, wf Σ -> ind_app_arity_spine Σ)
+                                      -> env_prop (fun _ _ _ T => isType _ _ T) ...
+    validity_of_arity_spine       : ... -> Σ ;;; Γ |- t : T -> isType Σ Γ T
+    validity_global_of_arity_spine: ... -> validity_global Σ
+    validity_global_of_telescope_chain
+                                  : (forall Σ, wf Σ -> telescope_chain_app Σ)
+                                      -> validity_global Σ
+
+The `type_Proj` case is `validity_proj_of_arity_spine`: project the sort out of
+the induction hypothesis, feed it to `ind_params_subslet_at`, feed that to
+`validity_Proj_at`. Four lines, and every piece was put in place by sections 106
+and 107 precisely so that this step would be a composition rather than an
+argument.
+
+**So validity now costs `telescope_chain_app` and nothing else**, one
+application step down a telescope over a rigid codomain, which is injectivity of
+`tProd` for the typed conversion. Conversion/PCUICTypeShape.v parks the same
+fact as `ind_arity_upto_tProd_inv`, PCUICConstructSpine.v as
+`ind_telescope_chain_ind`, and section 103 found (G2a) waiting on it as well.
+Validity has stopped being a source of debt and become a third consumer of the
+one inversion statement.
+
+**What is NOT done, and its cost.** The twelve files that take
+`@IndParamsStatement cf Σ` today still take it; swapping them to
+`telescope_chain_app` is what would make the headline types show the change.
+Two things to know before doing it. The new hypothesis is
+environment-quantified, `forall Σ, wf Σ -> ...`, because `env_prop` quantifies
+over Σ, where `IndParamsStatement` was taken at one environment; that is not a
+problem in practice, since PCUICConvAssembly.v already supplies the
+environment-quantified form as `vgp`. And it is twelve files of mechanical
+renaming, so it wants to be done in one pass with the headline types checked at
+the end rather than piecemeal.
+
+Both builds exit 0 and `make checkclosure` reports nothing actionable.
+
 ---
 
 ## Current state of affairs, 2026-09-10
