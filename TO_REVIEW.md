@@ -4670,6 +4670,61 @@ Counting both halves, reflexivity now has ten of its thirteen cases exhibited.
 The seven headline theorems print byte-identically to the baseline. Both builds
 exit 0.
 
+### 103. `IotaRhsStatement` is already PROVED, and its residue is one injectivity fact
+
+The owner asked whether `IotaRhsStatement`, being a statement about typing and
+not about conversion, is provable directly. It is already proved, and the
+machine-checked answer to what it rests on is this, from `Check`:
+
+    @iota_rhs_typing : forall cf Σ, wf Σ ->
+      PCUICValidity.validity_global Σ ->
+      branch_spine_subst_stmt Σ ->
+      IotaRhsStatement Σ
+
+`Print Assumptions` on it lists only Rocq's primitive-integer, float and string
+axioms plus MetaRocq's own two guard-checking parameters. Nothing is admitted.
+So the question is not whether (G2a) is proved but whether its second hypothesis
+can go, and `validity_global` is not at issue, being a gap the whole development
+already carries and itself down to `IndParamsStatement` alone.
+
+**`branch_spine_subst_stmt` is not directly provable, and the reason is not the
+spine machinery.** I checked each step the note at the end of PCUICConstructSpine.v
+lists, against what is actually in this build:
+
+| step | needs | in the build? |
+|---|---|---|
+| commute `smash_context` past the split | `smash_context_subst` | yes, Syntax/PCUICClosed.v |
+| | `expand_lets_smash_context`, `smash_context_app` | yes, PCUICProjTypeValid.v |
+| split the substitution at the parameters | `subslet_app_inv`, `subslet_app` | yes, PCUICSubslet.v |
+| | `spine_subst_smash_app_inv` | only in the DEAD PCUICSpine.v |
+| unsmash | `ctx_inst_spine_subst` | yes, ported in PCUICCasePredicate.v |
+
+PCUICCasePredicate.v even records how it avoided needing
+`spine_subst_smash_app_inv`. So the bookkeeping is mechanical here rather than
+missing.
+
+**What is genuinely absent is one fact**: the strengthening of
+`ind_telescope_chain_ind` from the LENGTHS of the two spines to their ENTRIES.
+Section 5 of PCUICConstructSpine.v states it at lengths deliberately, because
+that is all section 6 needed. `branch_spine_subst_stmt` needs more: it has to
+identify the constructor application's own parameters with `p.(pparams)`, and
+its universe instance with `p.(puinst)`, and neither follows from a count.
+
+**It cannot be routed around by staying inside typing.** A well typed
+constructor application reaches its ambient type through `type_Cumul` steps, so
+the conclusion type is only CONVERTIBLE to the one the declaration computes,
+never equal to it. And since `cumul_Ind` is now stated at a BARE head, following
+section 5 of the design notes, the relation between the two spines has to be
+recovered by inverting a chain of `cumul_App` congruences. That is exactly the
+inversion this branch parks, and it is the same fact `telescope_chain_app` and
+`ind_arity_upto_tProd_inv` are instances of. So (G2a) is not an isolated
+obligation that was overlooked; it is another consumer of the one inversion
+statement, and it will close when that does.
+
+The note at the end of PCUICConstructSpine.v is sharpened to say this, since it
+previously listed three missing steps without distinguishing the two that are
+mechanical from the one that is open.
+
 ---
 
 ## Current state of affairs, 2026-09-10
