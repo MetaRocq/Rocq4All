@@ -593,11 +593,25 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     Beyond the hypothesis just described, the only thing used is validity,
     to get from the typing of [c] to a typing of its type; it is parked
     behind [validity_global] on this branch, so it is an argument here. *)
-Theorem ind_params_subslet (gv : validity_global Σ) (hsp : ind_app_arity_spine Σ) :
+(** Everything [validity_global] is used for below, and no more: the type of
+    the subject has a sort.  It is separated out because the packaging matters
+    for circularity.  [validity_global] is what PCUICValidityFull.v is PROVING
+    when it reaches the [type_Proj] case, so a proof of [IndParamsStatement]
+    that asks for validity outright cannot be used there.  This one asks only
+    for the sort of [c]'s type, and [c] is a STRICT SUBTERM of the [tProj]
+    whose case needs it, so an induction proving validity has it from its own
+    induction hypothesis.  The circularity is in the packaging, not in the
+    argument. *)
+Definition ind_app_isType : Type :=
+  forall Γ (ind : inductive) u args c,
+    Σ ;;; Γ |- c : mkApps (tInd ind u) args ->
+    ∑ s, Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s.
+
+Theorem ind_params_subslet_of (h : ind_app_isType) (hsp : ind_app_arity_spine Σ) :
   @IndParamsStatement cf Σ.
 Proof using wfΣ.
   intros Γ ind mdecl idecl u c args decli hc hlen.
-  destruct (validity_mod gv hc) as (_ & s & hs & _).
+  destruct (h Γ ind u args c hc) as (s & hs).
   pose proof (typing_ind_app_type hs ind u args eq_refl) as hiat.
   split; [exact (fst (ind_app_type_args decli hiat))|].
   destruct (hsp Γ ind u args _ mdecl idecl decli hiat) as [T' sp].
@@ -608,6 +622,18 @@ Proof using wfΣ.
   refine (arity_spine_subslet _ _ sp).
   (* the parameters are exactly as many as the arguments *)
   rewrite context_assumptions_subst_instance (onNpars onmind). exact hlen.
+Qed.
+
+(** The form the development has been using.  Validity supplies
+    [ind_app_isType], so this is the composite; the point of the split above is
+    that the composite is NOT what the [type_Proj] case of validity can use. *)
+Theorem ind_params_subslet (gv : validity_global Σ) (hsp : ind_app_arity_spine Σ) :
+  @IndParamsStatement cf Σ.
+Proof using wfΣ.
+  refine (ind_params_subslet_of _ hsp).
+  intros Γ ind u args c hc.
+  destruct (validity_mod gv hc) as (_ & s & hs & _).
+  exists s. exact hs.
 Qed.
 
 End IndParams.

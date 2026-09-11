@@ -4832,6 +4832,64 @@ types, so it can only see hypotheses that are written down. The authority on
 what a theorem really rests on is still `Check` on its closed type, and that is
 what should settle any disagreement with this script.
 
+### 106. Four of the five global-head cases of validity need no validity at all
+
+The question was whether all five cases have the subterm property that would let
+the `type_Proj` circularity be broken by restructuring the induction. The answer
+is better than that: four of the five do not need validity in any form, and the
+fifth needs it only at a strict subterm.
+
+| case | proved in | what it needs |
+|---|---|---|
+| `type_Const` | `PCUICValidityDecl.v` | nothing; `on_declared_constant` |
+| `type_Ind` | `PCUICValidityDecl.v` | nothing; `onArity` of the declaration |
+| `type_Construct` | `PCUICValidityCtor.v` | nothing; `on_ctype` of the declaration |
+| `type_Case` | `PCUICValidityCase.v` | `CaseSpineStatement`, which is PROVED |
+| `type_Proj` | `PCUICValidityProj.v` | `ProjTypeStatement`, PROVED, and `IndParamsStatement` |
+
+Neither `PCUICValidityDecl.v` nor `PCUICValidityCtor.v` has a single `Context`,
+and none of the four files mentions `validity_mod`, `validity_global` or
+`validity_full` anywhere outside its header comment. So the whole of validity's
+dependence on itself is in one case.
+
+**And in that case it is one line.** `ind_params_subslet` of PCUICIndSpine.v
+takes `gv : validity_global Σ` and uses it EXACTLY once,
+
+    destruct (validity_mod gv hc) as (_ & s & hs & _).
+
+where `hc : Σ ;;; Γ |- c : mkApps (tInd ind u) args`. What it extracts is a sort
+for the type of `c`, and `c` is the scrutinee of the `tProj` whose case is being
+closed, so it is a strict subterm and an induction proving validity has that from
+its own induction hypothesis at `hc`. The circularity is in the packaging, not in
+the argument.
+
+**That is now checkable rather than asserted.** PCUICIndSpine.v gains
+`ind_app_isType`, which is that one use written out, and
+`ind_params_subslet_of`, which proves `IndParamsStatement` from it and
+`ind_app_arity_spine`. Its closed type is
+
+    forall cf Σ, wf Σ -> ind_app_isType -> ind_app_arity_spine Σ
+      -> IndParamsStatement Σ
+
+with no `validity_global` in it. The old `ind_params_subslet` is kept, defined as
+that composed with `validity_mod`, so nothing downstream moves.
+
+**What the restructuring would now be.** `PCUICValidity.v` proves
+`fun Σ Γ t T => validity_global Σ -> isType Σ Γ T` by `env_prop`, threading the
+hypothesis because the five cases could not be done. Four of them can be done
+outright, and the fifth can be done from the induction hypothesis, so the
+predicate can lose its premise. Validity would then rest on
+`ind_app_arity_spine`, which PCUICIndSpine.v reduces to `telescope_chain_app`,
+injectivity of `tProd` for the typed conversion. That is not new debt: it is the
+same fact `ind_arity_upto_tProd_inv` and `ind_telescope_chain_ind` already park
+at other codomains. So validity would stop having a residue of its own and join
+the inversion debt, which is where section 103 found (G2a) already sitting.
+
+The one thing not checked here is whether `env_prop`'s induction principle hands
+the `type_Proj` case its hypothesis at `hc` in usable form, as opposed to only
+for sub-derivations the predicate is stated over. That is the next thing to look
+at if this route is taken.
+
 ---
 
 ## Current state of affairs, 2026-09-10
