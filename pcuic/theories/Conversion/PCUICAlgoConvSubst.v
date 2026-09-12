@@ -151,13 +151,16 @@ Qed.
     instance is the application of the corresponding lambda, in the
     declarative relation, which is the move that replaces the missing
     induction. *)
-Lemma cumulSpec0_beta_app {Γ na A T B c pb} :
+Lemma cumulSpec0_beta_app {Γ na A T sT B c pb} :
   lift_typing typing Σ Γ (j_vass na A) ->
   Σ ;;; Γ ,, vass na A |- B : T ->
+  (* [cumul_beta] now carries the sort of the body's type; section 116 of
+     TO_REVIEW.md. *)
+  Σ ;;; Γ ,, vass na A |- T : tSort sT ->
   Σ ;;; Γ |- c : A ->
   Σ ;;; Γ ⊢ tApp (tLambda na A B) c ≤S[pb] B {0 := c} : T {0 := c}.
 Proof using Type.
-  intros hj hB hc. exact (cumul_beta _ _ _ _ _ _ _ _ _ hj hB hc).
+  intros hj hB hT hc. exact (cumul_beta _ _ _ _ _ _ _ _ _ _ hj hB hT hc).
 Qed.
 
 (** ** The one-variable congruence at a SORT index
@@ -194,17 +197,19 @@ Proof using wfΣ gaps.
   { eexists. eapply type_Prod; [exact (lift_sorting_extract hjA)|].
     exact (type_Sort _ _ _ wfΓA (typing_wf_sort wfΣ hB'ty)). }
   destruct hprodty as [sprod hprodty].
+  assert (hTs : Σ ;;; Γ ,, vass na A |- tSort s : tSort (Sort.super s))
+    by exact (type_Sort _ _ _ wfΓA (typing_wf_sort wfΣ hB'ty)).
   (* Moving the substituted term alone. *)
   assert (h2 : Σ ;;; Γ ⊢ B' {0 := a} ≤S[Conv] B' {0 := a'} : tSort s).
   { eapply cumul_Trans; [exact hcl| |].
     - apply cumul_Sym.
-      exact (cumulSpec0_beta_app (T := tSort s) hjA hB'ty haty).
+      exact (cumulSpec0_beta_app (T := tSort s) hjA hB'ty hTs haty).
     - eapply cumul_Trans; [exact hcl| |].
       + eapply (cumul_App _ _ _ _ _ _ _ _ _ _ (tSort s) _).
         * exact hprodty.
         * apply cumul_Refl. exact hlam.
         * exact ha.
-      + exact (cumulSpec0_beta_app (T := tSort s) hjA hB'ty ha'ty). }
+      + exact (cumulSpec0_beta_app (T := tSort s) hjA hB'ty hTs ha'ty). }
   (* [h2] is at [Conv] and the goal at [pb]; two symmetries turn one into the
      other, which is what [cumul_Sym]'s asymmetric statement is for. *)
   eapply cumul_Trans; [exact hcl|exact h1|].
@@ -246,14 +251,14 @@ Proof using wfΣ gaps.
   destruct hprodty as [sprod hprodty].
   assert (h2 : Σ ;;; Γ ⊢ B' {0 := a} ≤S[Conv] B' {0 := a'} : T {0 := a}).
   { eapply cumul_Trans; [exact hcl| |].
-    - apply cumul_Sym. exact (cumulSpec0_beta_app hjA hB'ty haty).
+    - apply cumul_Sym. exact (cumulSpec0_beta_app hjA hB'ty hT haty).
     - eapply cumul_Trans; [exact hcl| |].
       + eapply (cumul_App _ _ _ _ _ _ _ _ _ _ T _).
         * exact hprodty.
         * apply cumul_Refl. exact hlam.
         * exact ha.
       + (* this one concludes at [T{0:=a'}], so it has to be re-indexed *)
-        eapply cumul_Cumul; [exact (cumulSpec0_beta_app hjA hB'ty ha'ty)
+        eapply cumul_Cumul; [exact (cumulSpec0_beta_app hjA hB'ty hT ha'ty)
                             |exact hTa|].
         apply cumul_Sym. exact hTT. }
   eapply cumul_Trans; [exact hcl|exact h1|].

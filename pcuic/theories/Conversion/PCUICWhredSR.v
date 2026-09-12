@@ -79,6 +79,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICIotaTyping PCUICOpenStatementsCore PCUICCumulTyping PCUICRenameTyp
      PCUICNormal PCUICAlgoConv
      PCUICAlgoConvSound PCUICSN PCUICWhnfProgress.
+From MetaRocq.PCUIC Require Import PCUICWfUniverses.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -221,7 +222,9 @@ Proof.
     + exact (substitution_let (wfΣ := wfΣ) hbody).
     + exact (type_LetIn_sort (wfΣ := wfΣ) hj hA0).
     + exact (cumul_Sym typing Σ Γ Cumul (tLetIn na b B A) (A {0 := b}) (tSort s)
-               (cumul_zeta typing Σ Γ Conv na B A b (tSort s) hj hA0)).
+               (cumul_zeta typing Σ Γ Conv na B A b (tSort s) _ hj hA0
+                  (type_Sort Σ (Γ ,, vdef na b B) s (typing_wf_local hA0)
+                     (typing_wf_sort wfΣ hA0)))).
 
   (* --- type_App: [wh_beta], [wh_fix], [wh_fix_arg], [wh_app] ------------- *)
   - intros Σ Γ f na A B s a hprod IHprod hf IHf ha IHa wfΣ g v r.

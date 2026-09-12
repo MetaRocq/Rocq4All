@@ -171,8 +171,12 @@ Proof using Type.
   eexists _, _, _.
   exact (cumul_beta typing Σ Γ pb anonR (tSort (Sort.super s))
            (tProd anonR (tSort s) (tSort s)) (tSort s)
-           (tSort (Sort.sort_of_product (Sort.super s) (Sort.super s)))
-           hj (type_prod_sorts wfΓ' wfs) (type_Sort Σ Γ s wfΓ wfs)).
+           (tSort (Sort.sort_of_product (Sort.super s) (Sort.super s))) _
+           hj (type_prod_sorts wfΓ' wfs)
+           (type_Sort Σ (Γ ,, vass anonR (tSort (Sort.super s)))
+              (Sort.sort_of_product (Sort.super s) (Sort.super s)) wfΓ'
+              (wf_sort_product wfs' wfs'))
+           (type_Sort Σ Γ s wfΓ wfs)).
 Qed.
 
 (** The counterexample, in any context and over any sort: the redex above

@@ -1462,7 +1462,7 @@ Proof.
       * exact hname.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B X ht iht ha iha P Δ f hf hΓ.
+  - intros Γ pb na A t a B sB X ht iht hB ihB ha iha P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass na (rename f A)))
       by exact (lt_rename (j := j_vass na A) X hf).
     cbn. rewrite !rename_subst10. eapply cumul_beta; tea.
@@ -1470,17 +1470,25 @@ Proof.
       eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
       eapply renaming_vass. 2: exact hf.
       constructor; [apply hf|assumption].
+    + eapply ihB.
+      eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
+      eapply renaming_vass. 2: exact hf.
+      constructor; [apply hf|assumption].
     + exact (iha _ _ _ hf).
 
   (* C18. cumul_zeta *)
-  - intros Γ pb na A t a B X ht iht P Δ f hf hΓ.
+  - intros Γ pb na A t a B sB X ht iht hB ihB P Δ f hf hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vdef na (rename f a) (rename f A)))
       by exact (lt_rename (j := j_vdef na a A) X hf).
     cbn. rewrite !rename_subst10. eapply cumul_zeta; tea.
-    eapply iht.
-    eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
-    eapply renaming_vdef. 2: exact hf.
-    constructor; [apply hf|assumption].
+    + eapply iht.
+      eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
+      eapply renaming_vdef. 2: exact hf.
+      constructor; [apply hf|assumption].
+    + eapply ihB.
+      eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
+      eapply renaming_vdef. 2: exact hf.
+      constructor; [apply hf|assumption].
 
   (* C19. cumul_rel *)
   - intros Γ pb i body decl wfΓ hnth hbody P Δ f hf hΓ.

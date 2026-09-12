@@ -3,7 +3,7 @@ From Stdlib Require Import ssreflect.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICCumulativitySpec PCUICTyping
-  PCUICOpenStatementsCore
+  PCUICOpenStatementsCore PCUICWfUniverses
   PCUICUnivSubst
   PCUICWeakeningEnvTyp PCUICWeakeningTyp PCUICSubstitution
   PCUICContextConversionTyp PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
@@ -321,10 +321,17 @@ Qed.
 Record cumul_typing_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
 
   (** (G1) Validity, itself modulo its own residue at the five global heads.
-      Closes the left halves of cases 17 ([cumul_beta]) and 18 ([cumul_zeta])
-      and the right halves of cases 10 ([cumul_Lambda]) and 12
+      Closes the right halves of cases 10 ([cumul_Lambda]) and 12
       ([cumul_LetIn]), and supplies the sort that case 14 ([cumul_Proj])
-      compares its two projection types at. *)
+      compares its two projection types at.  It used to close the left halves
+      of cases 17 ([cumul_beta]) and 18 ([cumul_zeta]) as well; those two
+      rules now carry the sort of the body's type themselves, which costs
+      nothing at any construction site, and section 116 of TO_REVIEW.md
+      records both the change and why the three remaining cases cannot be
+      treated the same way: their rules are CONGRUENCES, and
+      Typing/PCUICUnivInstanceCongr.v has to rebuild a congruence out of the
+      corresponding [type_*] rule's premises, which do not include the
+      sort. *)
   gaps_validity : validity_global Σ ;
 
   (** (G2a) to (G2e).  The five right halves whose right-hand side is a reduct
@@ -740,50 +747,47 @@ Proof.
       * exact (cumul_Sym typing Σ Γ Cumul _ _ _ hcty).
 
   (* --- 17. cumul_beta ---------------------------------------------------- *)
-  - intros Γ pb na A t a B hj hbod ha.
+  - intros Γ pb na A t a B sB hj hbod hB ha.
     split.
-    + (* Validity is the only gap: given [Σ ;;; Γ ,, vass na A |- B : tSort s2]
-         the half closes by
+    + (* NO GAP.  [type_App]-s paranoid premise
+         [Σ ;;; Γ |- tProd na A B : tSort s] is what this half needs, and the
+         rule now carries the codomain's sort [hB], so [type_Prod] builds it
+         and the half closes by
            [type_App _ _ _ na A B (sort_of_product s1 s2) a
               (type_Prod ...) (type_Lambda ...) ha],
          the [j_vass_s na A s1] needed by [type_Prod] being read straight off
-         [hj : lift_typing typing Σ Γ (j_vass na A)].  [type_App]-s paranoid
-         premise [Σ ;;; Γ |- tProd na A B : tSort s] is all that is missing,
-         and the rule only gives [Σ ;;; Γ ,, vass na A |- t : B].  It is
-         (G1). *)
-      destruct (validity_mod (gaps_validity gaps) hbod) as (_ & s2 & hB & _).
-      cbn in hB.
+         [hj : lift_typing typing Σ Γ (j_vass na A)].  This used to be (G1),
+         and section 116 of TO_REVIEW.md records why carrying the sort here is
+         free while carrying it in the CONGRUENCES is not. *)
       assert (hjs : ∑ s1, lift_typing typing Σ Γ (j_vass_s na A s1)).
       { destruct hj as (_ & s1 & hA & _ & er). cbn in hA, er.
         exists s1. split; [exact tt|]. exists s1.
         split; [exact hA|]. split; [reflexivity|]. exact er. }
       destruct hjs as [s1 hj1].
-      exact (type_App Σ Γ (tLambda na A t) na A B (Sort.sort_of_product s1 s2) a
-               (type_Prod Σ Γ na A B s1 s2 hj1 hB)
+      exact (type_App Σ Γ (tLambda na A t) na A B (Sort.sort_of_product s1 sB) a
+               (type_Prod Σ Γ na A B s1 sB hj1 hB)
                (type_Lambda Σ Γ na A t B hj hbod) ha).
     + (* Substitution for typing, which [PCUICSubstitution.v] derives from
          [type_inst]. *)
       exact (substitution0 hbod ha).
 
   (* --- 18. cumul_zeta ---------------------------------------------------- *)
-  - intros Γ pb na A t a B hj hbod.
+  - intros Γ pb na A t a B sB hj hbod hB.
     split.
-    + (* TWO gaps.  [type_LetIn hj hbod] applies verbatim
-         but concludes at [tLetIn na a A B], not at [B{0:=a}], so one closes
-         with [type_Cumul _ _ _ (tLetIn na a A B) (B{0:=a}) s _ _
-                (cumul_zeta typing Σ Γ Cumul na A B a (tSort s) hj hB)]
-         -- note [(tSort s){0:=a}] is [tSort s] by computation.  That needs
-         (i) [hB : Σ ;;; Γ ,, vdef na a A |- B : tSort s], i.e. validity, for
-         [cumul_zeta]-s second premise, AND (ii)
-         [Σ ;;; Γ |- B{0:=a} : tSort s], i.e. substitution for typing, for
-         [type_Cumul]-s second premise.  (i) is (G1) and (ii) is
-         [substitution_let], so the half is closed modulo validity alone. *)
-      destruct (validity_mod (gaps_validity gaps) hbod) as (_ & s & hB & _).
-      cbn in hB.
-      eapply type_Cumul with (A := tLetIn na a A B) (s := s).
+    + (* NO GAP.  [type_LetIn hj hbod] applies verbatim but concludes at
+         [tLetIn na a A B], not at [B{0:=a}], so this closes with
+           [type_Cumul _ _ _ (tLetIn na a A B) (B{0:=a}) sB _ _
+              (cumul_zeta typing Σ Γ Cumul na A B a (tSort sB) _ hj hB _)]
+         -- note [(tSort sB){0:=a}] is [tSort sB] by computation.  The two
+         things it needs are [hB], the codomain's sort, which the rule now
+         carries and which used to be (G1), and
+         [Σ ;;; Γ |- B{0:=a} : tSort sB], which is [substitution_let] of it. *)
+      eapply type_Cumul with (A := tLetIn na a A B) (s := sB).
       * exact (type_LetIn Σ Γ na a A t B hj hbod).
       * exact (substitution_let hB).
-      * exact (cumul_zeta typing Σ Γ Cumul na A B a (tSort s) hj hB).
+      * exact (cumul_zeta typing Σ Γ Cumul na A B a (tSort sB) _ hj hB
+                 (type_Sort Σ (Γ ,, vdef na a A) sB (typing_wf_local hB)
+                    (typing_wf_sort wfΣ hB))).
     + (* By the let-in form of substitution for typing. *)
       exact (substitution_let hbod).
 
@@ -961,7 +965,9 @@ Qed.
    the lemma; every other half is proved from the branch's own metatheory
    alone:
 
-     (G1) validity ([PCUICValidity.validity_global])
+     (G1) validity ([PCUICValidity.validity_global]), now only at the three
+          CONGRUENCE cases 10, 12 and 14: cases 17 and 18 carry the sort of
+          the body's type in the rule instead (section 116 of TO_REVIEW.md)
      (G2a)  iota: the substituted branch body has the case's type
      (G2a') the same at an irrelevant type
      (G2b)  fix unfolding
@@ -1017,8 +1023,8 @@ Qed.
                                          projection types are compared at
     15   cumul_Fix           closed      closed
     16   cumul_CoFix         closed      closed
-    17   cumul_beta          (G1)        closed (substitution0)
-    18   cumul_zeta          (G1)        closed (substitution_let)
+    17   cumul_beta          closed      closed (substitution0)
+    18   cumul_zeta          closed      closed (substitution_let)
     19   cumul_rel           closed      closed (local weakening)
     20   cumul_iota_rel      closed      (G2a)  the substituted branch body,
                                          at the case's own type

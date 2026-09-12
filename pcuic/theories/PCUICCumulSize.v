@@ -169,11 +169,13 @@ Section CumulSize.
                         (all2_size _ (fun _ _ h =>
                            mx (cumulSpec0_size (h.π2).1)
                               (cumulSpec0_size ((h.π2).2).1)) hm))))))
-    (* 17 *) | cumul_beta _ _ _ _ _ lt h1 h2 =>
+    (* 17 *) | cumul_beta _ _ _ _ _ _ lt h1 hB h2 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
-                    (mx (tsize _ _ _ _ h1) (tsize _ _ _ _ h2)))
-    (* 18 *) | cumul_zeta _ _ _ _ _ lt h =>
-                 S (mx (lift_typing_size (tsize Σ Γ) _ lt) (tsize _ _ _ _ h))
+                    (mx (tsize _ _ _ _ h1)
+                     (mx (tsize _ _ _ _ hB) (tsize _ _ _ _ h2))))
+    (* 18 *) | cumul_zeta _ _ _ _ _ _ lt h hB =>
+                 S (mx (lift_typing_size (tsize Σ Γ) _ lt)
+                    (mx (tsize _ _ _ _ h) (tsize _ _ _ _ hB)))
     (* 19 *) | cumul_rel _ _ _ w _ _ => S (All_local_env_size (tsize Σ) _ w)
     (* 20 *) | cumul_iota_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ Ht Hrel Hret Hside Hbrty _ _ =>
                  S (mx (tsize _ _ _ _ Ht)
@@ -1360,16 +1362,20 @@ Section CombinedInd.
         Pcumul Γ pb (tCoFix mfix idx) (tCoFix mfix' idx) decl.(dtype)) ->
 
     (* C17. cumul_beta *)
-    (forall Γ pb na A t a B,
+    (forall Γ pb na A t a B sB,
         lift_typing1 TP Γ (j_vass na A) ->
         Σ ;;; Γ ,, vass na A |- t : B -> Ptyping (Γ ,, vass na A) t B ->
+        Σ ;;; Γ ,, vass na A |- B : tSort sB ->
+        Ptyping (Γ ,, vass na A) B (tSort sB) ->
         Σ ;;; Γ |- a : A -> Ptyping Γ a A ->
         Pcumul Γ pb (tApp (tLambda na A t) a) (t {0 := a}) (B {0 := a})) ->
 
     (* C18. cumul_zeta *)
-    (forall Γ pb na A t a B,
+    (forall Γ pb na A t a B sB,
         lift_typing1 TP Γ (j_vdef na a A) ->
         Σ ;;; Γ ,, vdef na a A |- t : B -> Ptyping (Γ ,, vdef na a A) t B ->
+        Σ ;;; Γ ,, vdef na a A |- B : tSort sB ->
+        Ptyping (Γ ,, vdef na a A) B (tSort sB) ->
         Pcumul Γ pb (tLetIn na a A t) (t {0 := a}) (B {0 := a})) ->
 
     (* C19. cumul_rel *)

@@ -106,7 +106,9 @@ Proof.
   - exact (type_LetIn Σ Γ na b b_ty T (tSort s) hj hT).
   - exact (type_Sort Σ Γ s wfΓ wfs).
   - exact (cumul_zeta typing Σ Γ Cumul na b_ty (tSort s) b (tSort (Sort.super s))
-             hj (type_Sort Σ (Γ ,, vdef na b b_ty) s wfΓ' wfs)).
+             _ hj (type_Sort Σ (Γ ,, vdef na b b_ty) s wfΓ' wfs)
+             (type_Sort Σ (Γ ,, vdef na b b_ty) (Sort.super s) wfΓ'
+                (wf_sort_super wfs))).
 Qed.
 
 (** ** The obligation this branch cannot discharge.
@@ -544,8 +546,10 @@ Proof.
                (cumul_Refl typing Σ (Γ ,, vdef na' t' ty') Conv codom (tSort s2) hcod')).
     + exact (type_Sort Σ Γ s2 wfΓ wfs2).
     + exact (cumul_zeta typing Σ Γ Cumul na' ty' (tSort s2) t' (tSort (Sort.super s2))
-               (lift_sorting_forget_univ hj')
-               (type_Sort Σ (Γ ,, vdef na' t' ty') s2 wfΓ' wfs2)).
+               _ (lift_sorting_forget_univ hj')
+               (type_Sort Σ (Γ ,, vdef na' t' ty') s2 wfΓ' wfs2)
+               (type_Sort Σ (Γ ,, vdef na' t' ty') (Sort.super s2) wfΓ'
+                  (wf_sort_super wfs2))).
 Qed.
 
 (** And the same two, with the codomain typing supplied by validity. *)

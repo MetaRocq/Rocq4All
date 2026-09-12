@@ -415,10 +415,12 @@ Proof.
        is what lets [cumul_Cumul] move between them, in both directions. *)
     destruct (validity_mod gv hbody) as (_ & s & hA0 & _). cbn in hA0.
     eapply cumul_Cumul with (A := A {0 := b}) (s := s).
-    + exact (cumul_zeta typing Σ Γ Conv na B t0 b A hj hbody).
+    + exact (cumul_zeta typing Σ Γ Conv na B t0 b A _ hj hbody hA0).
     + exact (type_LetIn_sort hj hA0).
     + exact (cumul_Sym typing Σ Γ Cumul (tLetIn na b B A) (A {0 := b}) (tSort s)
-               (cumul_zeta typing Σ Γ Conv na B A b (tSort s) hj hA0)).
+               (cumul_zeta typing Σ Γ Conv na B A b (tSort s) _ hj hA0
+                  (type_Sort Σ (Γ ,, vdef na b B) s (typing_wf_local hA0)
+                     (typing_wf_sort wfΣ hA0)))).
 
   (* --- type_App: [wh_beta], [wh_fix], [wh_fix_arg], [wh_app] ------------- *)
   - intros Σ Γ f na A B s a hprod IHprod hf IHf ha IHa wfΣ gv hbeta hrel hirrel v r.

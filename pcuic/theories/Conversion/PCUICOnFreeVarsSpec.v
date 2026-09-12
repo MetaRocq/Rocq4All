@@ -573,7 +573,7 @@ Proof.
     + exact (nth_error_all hnth (hdtype _ hty1)).
 
   (* --- 17. cumul_beta ------------------------------------------ proved -- *)
-  - intros Γ pb na A t a B hj hty hta hΓ.
+  - intros Γ pb na A t a B sB hj hty hBs hta hΓ.
     destruct hj as [_ (s & hAs & _)].
     destruct (Hty _ _ _ hΓ hAs) as [hA _].
     assert (hΓ' : is_closed_context (Γ ,, vass na A))
@@ -587,7 +587,7 @@ Proof.
     + now apply on_free_vars_subst1.
 
   (* --- 18. cumul_zeta ------------------------------------------ proved -- *)
-  - intros Γ pb na A t a B hj hty hΓ.
+  - intros Γ pb na A t a B sB hj hty hBs hΓ.
     destruct hj as [ha (s & hAs & _)]. cbn in ha.
     destruct (Hty _ _ _ hΓ hAs) as [hA _].
     destruct (Hty _ _ _ hΓ ha) as [hao _].

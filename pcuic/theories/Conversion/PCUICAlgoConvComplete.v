@@ -520,23 +520,27 @@ Qed.
 (** ** 3a. The nine reduction rules *)
 
 (** [cumul_beta], goal 17. *)
-Lemma complete_beta {Γ pb na A t a B} :
+Lemma complete_beta {Γ pb na A t a B sB} :
   lift_typing typing Σ Γ (j_vass na A) ->
   Σ ;;; Γ ,, vass na A |- t : B ->
+  (* the rule's new premise, mirrored here so that the (O8) induction can pass
+     it straight through: section 116 of TO_REVIEW.md *)
+  Σ ;;; Γ ,, vass na A |- B : tSort sB ->
   Σ ;;; Γ |- a : A ->
   Σ ;;; Γ ⊢ tApp (tLambda na A t) a ≤A[pb] t {0 := a} : B {0 := a}.
 Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
-  intros hj ht ha.
+  intros hj ht hB ha.
   apply complete_step; [now eapply cumul_beta|apply wh_beta].
 Qed.
 
 (** [cumul_zeta], goal 18. *)
-Lemma complete_zeta {Γ pb na A t a B} :
+Lemma complete_zeta {Γ pb na A t a B sB} :
   lift_typing typing Σ Γ (j_vdef na a A) ->
   Σ ;;; Γ ,, vdef na a A |- t : B ->
+  Σ ;;; Γ ,, vdef na a A |- B : tSort sB ->
   Σ ;;; Γ ⊢ tLetIn na a A t ≤A[pb] t {0 := a} : B {0 := a}.
 Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
-  intros hj ht.
+  intros hj ht hB.
   apply complete_step; [now eapply cumul_zeta|apply wh_zeta].
 Qed.
 
