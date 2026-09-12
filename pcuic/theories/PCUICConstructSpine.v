@@ -56,10 +56,13 @@
     can change the type, so the derivation lands at
     [mkApps (tInd ind' u') args'] only CHAIN-connected to the constructor's own
     conclusion.  Injectivity of applied inductive types for the typed
-    conversion is what identifies the two, and it is stated as the named
-    hypothesis [ind_telescope_chain_ind] with the comment there.  Its
-    empty-chain instance is proved, as [ind_telescope_chain_ind_nil], so that
-    the statement is known not to be malformed.
+    conversion is what identifies the two, and it is named there as
+    [ind_telescope_chain_ind].  It is no longer ASSUMED anywhere:
+    [ind_telescope_chain_ind_of_inj] proves it from Property 1 and its
+    reduction half, and section 123 of TO_REVIEW.md records the wiring.  Its
+    empty-chain instance is proved separately, as
+    [ind_telescope_chain_ind_nil], so that the statement is known not to be
+    malformed.
 
     Section 6 assembles [construct_ind_ind_eq], the central fact, and section 7
     discharges from it the three redex obligations of
@@ -301,12 +304,14 @@ Qed.
 (*  indices, exactly as [cat_cumul] needs).  Identifying them is injectivity  *)
 (*  of applied inductive types for the typed conversion.                      *)
 (*                                                                            *)
-(*  It is stated here as a hypothesis, and not proved: it is the inductive    *)
-(*  analogue of the injectivity of [tProd] that Conversion/PCUICTypeShape.v   *)
-(*  parks as [ind_arity_upto_tProd_inv] and PCUICIndSpine.v parks as          *)
-(*  [telescope_chain_app].  Upstream both come out of confluence of the       *)
-(*  untyped reduction, and none of the files that establish it survives on    *)
-(*  this branch.                                                              *)
+(*  It is the inductive analogue of the injectivity of [tProd] that           *)
+(*  Conversion/PCUICTypeShape.v names [ind_arity_upto_tProd_inv] and          *)
+(*  PCUICIndSpine.v [telescope_chain_app], and like both of those it is now    *)
+(*  DERIVED rather than assumed, by [ind_telescope_chain_ind_of_inj] just     *)
+(*  below, from Property 1 and its reduction half.  Upstream all three come   *)
+(*  out of confluence of the untyped reduction, and none of the files that    *)
+(*  establish that survives on this branch, which is why Property 1 is what   *)
+(*  is assumed in its place.                                                  *)
 (*                                                                            *)
 (*  Three things are asked of the chain, and none of them is an equality of   *)
 (*  universe instances, which the rule [cumul_Ind] does NOT give: that the    *)
@@ -469,20 +474,28 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** ** The central fact.
 
-    Upstream's [PCUICInductiveInversion.Construct_Ind_ind_eq].  The two
-    hypotheses are the two injectivity statements of the typed conversion,
-    neither of them about constructors: [telescope_chain_app] of
-    PCUICIndSpine.v (one application step down a telescope over a rigid
-    codomain, injectivity of [tProd]) and [ind_telescope_chain_ind] of
-    section 5 (injectivity of applied inductive types).  Nothing else is assumed; in particular validity is not needed,
-    the subject being typed at the inductive application already. *)
+    Upstream's [PCUICInductiveInversion.Construct_Ind_ind_eq].  It used to take
+    the two injectivity statements of the typed conversion by name,
+    [telescope_chain_app] of PCUICIndSpine.v (one application step down a
+    telescope over a rigid codomain, injectivity of [tProd]) and
+    [ind_telescope_chain_ind] of section 5 (injectivity of applied inductive
+    types).  Neither is assumed any more: the first is
+    [PCUICIndSpine.telescope_chain_app_of_inj] from Property 1 alone and the
+    second [ind_telescope_chain_ind_of_inj] above from Property 1 and its
+    reduction half, so what this fact costs is those two classes and relevance
+    exclusivity, which [whred] is indexed by.  Section 123 of TO_REVIEW.md
+    records the wiring.  Validity is still not needed, the subject being typed
+    at the inductive application already. *)
 Theorem construct_ind_ind_eq
-    (hsp : telescope_chain_app Σ) (hinj : ind_telescope_chain_ind Σ)
+    (hRelExcl : relevance_exclusive Σ)
+    (hInj : ChainTypeConstructorsInj Σ) (hRed : ChainReductionComplete Σ)
     {Γ ind k u args ind' u' args'} :
   Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
   (ind = ind') × constructor_spine Σ Γ ind k u args #|args'|.
 Proof using wfΣ.
   intros ht.
+  pose proof (@telescope_chain_app_of_inj cf Σ wfΣ hInj) as hsp.
+  pose proof (@ind_telescope_chain_ind_of_inj cf Σ wfΣ hRelExcl hInj hRed) as hinj.
   pose proof (typing_construct_app_type ht ind k u args eq_refl) as hcat.
   destruct (construct_app_arity_spine hsp hcat)
     as (mdecl & idecl & cdecl & T0 & declc & cu & sp & ch & _).
@@ -520,8 +533,13 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (** Validity, modulo its own residue at the five global heads; the same
     hypothesis PCUICIotaTyping.v and PCUICIndSpine.v carry. *)
 Context (gv : validity_global Σ).
-Context (hsp : telescope_chain_app Σ).
-Context (hinj : ind_telescope_chain_ind Σ).
+
+(** What the central fact of section 6 costs, now that neither injectivity
+    statement is assumed: Property 1, its reduction half, and relevance
+    exclusivity. *)
+Context (hRelExcl : relevance_exclusive Σ).
+Context (hInj : ChainTypeConstructorsInj Σ).
+Context (hRed : ChainReductionComplete Σ).
 
 (** The dichotomy the relevance premises of [wh_iota] and [wh_fix] need: the
     type of a well typed term is a type, and a sort is relevant or
@@ -546,7 +564,7 @@ Qed.
 Context (hIrrelFires : IrrelFiresStatement Σ).
 
 Theorem case_ctor_fires_from : case_ctor_fires Σ.
-Proof using wfΣ gv hsp hinj hIrrelFires.
+Proof using wfΣ gv hRelExcl hInj hRed hIrrelFires.
   intros Γ ci p ind k u args brs A ht.
   destruct (inversion_Case ht)
     as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
@@ -558,7 +576,7 @@ Proof using wfΣ gv hsp hinj hIrrelFires.
   destruct (relevance_dichotomy hc) as [hrel|hirr];
     [|eapply hIrrelFires; [exact isdecl|exact hc|exact hirr]].
   (* the spine *)
-  destruct (construct_ind_ind_eq hsp hinj hc) as [-> cs].
+  destruct (construct_ind_ind_eq hRelExcl hInj hRed hc) as [-> cs].
   (* the declaration the derivation used is the one [type_Case] used *)
   pose proof (cs.(cs_declared)) as declc.
   unshelve epose proof (isdeclg := declared_inductive_to_gen isdecl); eauto.
@@ -589,11 +607,11 @@ Qed.
     (cstr_args cdecl)].  [wh_proj] has no relevance premise, so the escape of
     the statement is not used. *)
 Theorem proj_ctor_fires_from : proj_ctor_fires Σ.
-Proof using wfΣ hsp hinj.
+Proof using wfΣ hRelExcl hInj hRed.
   intros Γ pr ind k u args A ht.
   destruct (inversion_Proj ht)
     as (ui & mdecl & idecl & cdecl & pdecl & args' & hdecl & hc & hlen & _).
-  destruct (construct_ind_ind_eq hsp hinj hc) as [-> cs].
+  destruct (construct_ind_ind_eq hRelExcl hInj hRed hc) as [-> cs].
   pose proof (cs.(cs_declared)) as declc.
   destruct (on_declared_projection hdecl) as [[_ hctors] [[[_ _] hlt] _]].
   (* the declarations agree *)

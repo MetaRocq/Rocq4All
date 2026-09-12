@@ -5990,6 +5990,74 @@ proved it, so it never contributed a pair, and removing it changes no count.
 Section 121 said the pair count measures wiring not yet done rather than how
 much is open, and this is the same lesson from the other side.
 
+### 123. Wiring `ind_telescope_chain_ind` in, which was the last of the four
+
+The smallest of the four wirings, because the derivation had been written in
+section 116 and never used: `ind_telescope_chain_ind_of_inj` proves injectivity
+of applied inductive types from Property 1 and its reduction half, and sat in
+PCUICConstructSpine.v beside the statement while both consumers, a few hundred
+lines further down the same file, went on assuming it.
+
+**No move was needed.** Both sites are in PCUICConstructSpine.v itself, after
+the derivation, so unlike sections 120 and 121 nothing had to travel. What the
+sites are:
+
+- `construct_ind_ind_eq`, the central fact, took `telescope_chain_app Σ` and
+  `ind_telescope_chain_ind Σ` as explicit binders;
+- section 7's `Section NoBlockObligations`, which discharges the three redex
+  obligations of Conversion/PCUICNoBlock.v, took the same two as `Context`.
+
+Both now take `relevance_exclusive Σ`, `ChainTypeConstructorsInj Σ` and
+`ChainReductionComplete Σ` instead, and `construct_ind_ind_eq` opens with two
+`pose proof`s of the derivations under the old names, so its body is unchanged.
+Relevance exclusivity is there because `whred` is indexed by it, and it is what
+the reduction half of Property 1 is stated over.
+
+    construct_ind_ind_eq
+      : wf Σ -> relevance_exclusive Σ -> ChainTypeConstructorsInj Σ
+        -> ChainReductionComplete Σ
+        -> Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+                     : mkApps (tInd ind' u') args'
+        -> (ind = ind') × constructor_spine Σ Γ ind k u args #|args'|
+
+One name collision, worth a line because it will happen again: `hrel` is used
+as a LOCAL name inside `case_ctor_fires_from` and `fix_fires_from`, from
+`destruct (relevance_dichotomy ...) as [hrel|hirr]`, so the new section
+variable had to be `hRelExcl`. A `Context` name that shadows a tactic-introduced
+one fails at the `destruct`, not at the `Context`, which is why the error
+pointed at the wrong line.
+
+**The four statements, and what is left.** Sections 119 to 123 have taken the
+whole injectivity group off the assumption list:
+
+    telescope_chain_app         PCUICIndSpine.v          Property 1
+    ind_arity_upto_tProd_inv    Conversion/PCUICTypeShape.v
+                                                         Property 1 + reduction
+    ind_arity_upto_not_sort     Conversion/PCUICTypeShape.v
+                                                         Property 1 + reduction
+    ind_telescope_chain_ind     PCUICConstructSpine.v    Property 1 + reduction
+
+and with them validity's entire cost, `arity_reach_not_sort`,
+`NoCtorAtSortStatement`, `CoFixTyStatement`, `WhnfTypeShapeStatement` and the
+central fact about constructor spines. What the group costs is
+`ChainTypeConstructorsInj` and `ChainReductionComplete`, which are the two
+classes of Lennon-Bertrand's Property 1 and its companion
+`TypeReductionComplete`, ported in section 116 from the `fscd25` branch of
+CoqHott/logrel-coq.
+
+`checkclosure` is clean at 2 structural and 44 conditional pairs, down from 46:
+the two `ind_telescope_chain_ind` sites are gone and nothing replaced them,
+since both new hypotheses were already assumed in that file's other sections.
+
+**What has NOT been wired, deliberately.** Four theorems in PCUICValidityFull.v
+and one in PCUICConstructSpine.v still take `telescope_chain_app` by name, and
+`whnf_type_shape_of_reach` takes `arity_reach_not_sort` by name. Those are
+derivations whose statement IS what the fact costs, the way
+`ind_telescope_chain_ind_of_inj` is, and wiring them would turn a measurement
+into a tautology. The rule the last five sections have followed is: a `Context`
+that assumes a derivable fact gets wired; a theorem whose type records the
+price does not.
+
 ---
 
 ## Current state of affairs, 2026-09-10
