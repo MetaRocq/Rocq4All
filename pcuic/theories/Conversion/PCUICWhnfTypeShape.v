@@ -372,12 +372,20 @@ Definition type_hd_view {cf : checker_flags} (Σ : global_env_ext)
   (Γ : context) (pb : conv_pb) (T T' : term) : Type :=
   (* both sorts: the universes are ordered *)
   (∑ s s', (T = tSort s) × (T' = tSort s') × compare_sort Σ pb s s')
-  (* both products: injectivity, contravariant in the domain *)
+  (* both products: injectivity, contravariant in the domain.  The last
+     component is [cumul_Prod]'s OWN premise, [lift_typing typing Σ Γ
+     (j_vass_s na A s1)], so that this case is exactly the inversion of that
+     rule: the domain typed at the sort the comparison is indexed by, with the
+     binder's relevance pinned.  Without it the sort of the domain and the
+     index of the domain comparison need not agree, and [type_Cumul], which
+     asks for both at one sort, cannot retype an argument across the
+     comparison.  See section 119 of TO_REVIEW.md. *)
   + (∑ na na' A A' B B' s1 s2,
        (T = tProd na A B) × (T' = tProd na' A' B')
        × eq_binder_annot na na'
        × (Σ ;;; Γ ⊢ A' ≤S[Conv] A : tSort s1)
-       × (Σ ;;; Γ ,, vass na A ⊢ B ≤S[pb] B' : tSort s2))
+       × (Σ ;;; Γ ,, vass na A ⊢ B ≤S[pb] B' : tSort s2)
+       × lift_typing typing Σ Γ (j_vass_s na A s1))
   (* both applied inductives: the SAME inductive, instances and spines
      related.  Positionwise at [Conv] and not through the declaration's
      variance, exactly as [cumul_Ind] compares its instances. *)
@@ -650,8 +658,10 @@ Definition ChainReductionComplete : Type :=
     declaration, to its codomain under a substitution.  Nothing here needs
     typing: [wh_zeta] is purely syntactic. *)
 Lemma telescope_whred_shape {Γ} Δ {ind u l} :
-  (∑ na ty D, @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
-                     (tProd na ty D))
+  (∑ na ty Δ' l',
+     @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+            (tProd na ty (it_mkProd_or_LetIn Δ' (mkApps (tInd ind u) l')))
+     × (#|l'| = #|l|))
   + (∑ l', @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
                   (mkApps (tInd ind u) l')
            × (#|l'| = #|l|) × (context_assumptions Δ = 0)).
@@ -663,11 +673,13 @@ Proof using Type.
     destruct d as [na [b|] ty].
     + cbn.
       destruct (IH (subst_context [b] 0 Δ) ltac:(len; lia)
-                   (map (subst [b] #|Δ|) l)) as [(na' & ty' & D & r)|(l' & r & hl & hass)].
-      * left. exists na', ty', D.
-        eapply whred_step; [apply wh_zeta|].
-        unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
-        rewrite Nat.add_0_r. exact r.
+                   (map (subst [b] #|Δ|) l))
+        as [(na' & ty' & Δ' & l' & r & hl)|(l' & r & hl & hass)].
+      * left. exists na', ty', Δ', l'. split.
+        { eapply whred_step; [apply wh_zeta|].
+          unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
+          rewrite Nat.add_0_r. exact r. }
+        now rewrite hl, length_map.
       * right. exists l'. split.
         { eapply whred_step; [apply wh_zeta|].
           unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
@@ -675,7 +687,7 @@ Proof using Type.
         split; [now rewrite hl, length_map|].
         rewrite context_assumptions_app. cbn. rewrite Nat.add_0_r.
         now rewrite context_assumptions_subst_context in hass.
-    + cbn. left. eexists _, _, _. apply whred_refl.
+    + cbn. left. exists na, ty, Δ, l. split; [apply whred_refl|reflexivity].
 Qed.
 
 End ShapeRed.

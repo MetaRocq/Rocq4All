@@ -185,3 +185,36 @@ Definition BetaRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ na A b a T,
   Σ ;;; Γ |- tApp (tLambda na A b) a : T ->
   Σ ;;; Γ |- b {0 := a} : T.
+
+(* ========================================================================== *)
+(** * (G10) Inversion of a let-in typed at a sort                             *)
+(*                                                                            *)
+(*  The one thing a TELESCOPE with a let-in costs.  Running an [arity_spine]   *)
+(*  down [it_mkProd_or_LetIn Delta C] has to step through each declaration of  *)
+(*  the telescope, and [arity_spine_def] asks for the body of the let typed    *)
+(*  at a SORT in the extended context.  What a derivation of the telescope at  *)
+(*  a sort gives is [type_LetIn]'s premise, the body typed at an ARBITRARY     *)
+(*  type, plus a chain from [tLetIn na b A that_type] to the sort; closing the *)
+(*  gap means reading that chain backwards, and the zeta step it starts with   *)
+(*  needs the body's type to have a type, which is validity.                  *)
+(*                                                                            *)
+(*  Upstream has it as the let-in case of                                     *)
+(*  [PCUICSpine.type_it_mkProd_or_LetIn_inv], proved through                   *)
+(*  [ws_cumul_pb_LetIn_l_inv] and [ws_cumul_pb_Sort_r_inv], both of which come *)
+(*  from confluence of the untyped reduction.  PCUICSpine.v is not on this     *)
+(*  branch and neither is confluence, so it is parked here.                    *)
+(*                                                                            *)
+(*  It is the LAST thing between Property 1 and                                *)
+(*  [PCUICIndSpine.telescope_chain_app]: section 119 of TO_REVIEW.md records    *)
+(*  that [PCUICConstructSpine.telescope_chain_app_of_inj] proves that          *)
+(*  statement from Property 1 and this one alone, and that the SHAPE reading    *)
+(*  of the same fact, [ind_arity_upto_tProd_inv], needs Property 1 and its     *)
+(*  reduction half only.  The [tProd] half of the same inversion is PROVED,    *)
+(*  as [PCUICValidity.inversion_Prod_codom]: there [type_Prod] already types   *)
+(*  the codomain at a sort, so nothing has to be read backwards.               *)
+(* ========================================================================== *)
+
+Definition LetInSortInvStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ na b A D s,
+    Σ ;;; Γ |- tLetIn na b A D : tSort s ->
+    ∑ s', Σ ;;; Γ ,, vdef na b A |- D : tSort s'.

@@ -73,7 +73,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
      PCUICContextSubst PCUICSubslet PCUICSubstitution
      PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICValidity PCUICInduction
-     PCUICValidityCase PCUICValidityProj PCUICClosed PCUICSortRelevance.
+     PCUICValidityCase PCUICValidityProj PCUICValidityDecl
+     PCUICClosed PCUICSortRelevance.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -400,9 +401,32 @@ Definition rigid_concl_ind ind u l : rigid_concl (mkApps (tInd ind u) l) :=
     that the restriction is known not to be a sideways trade, and
     [telescope_source_not_beta_redex] there checks that the refutation of
     [arity_spine_chain_app] does not reach this statement. *)
+(** The TELESCOPE'S OWN TYPING is a premise, and it has to be: the conclusion
+    BUILDS an [arity_spine], whose two stepping constructors each carry a
+    typing at the binder they step through ([arity_spine_ass] the product's
+    sort and the argument's type, [arity_spine_def] the definition's
+    judgement), and those are binders of the telescope, not of the product
+    the chain reaches.  Without this premise the ingredients the conclusion is
+    made of are not among the inputs, and no strengthening of the injectivity
+    it stands for supplies them; this is the same statement-shape defect
+    sections 110 and 111 of TO_REVIEW.md record at [ct_app], [ar_app],
+    [cs_app] and [cstep], and section 118 at this statement.
+
+    Every consumer has it.  Both build the telescope from a DECLARATION,
+    [ind_app_arity_spine_from_telescope] below from [ind_type_arity] and
+    [PCUICConstructSpine.construct_app_arity_spine] from
+    [type_of_constructor_shape], and [validity_Ind] and [validity_Construct]
+    type those unconditionally.  The consumers that need only the SHAPE of
+    where the step lands, and have no typing to hand, use the shape-only
+    reading instead: [PCUICConstructSpine.ind_arity_upto_tProd_inv_of_inj].
+
+    With it, the statement is no longer assumed anywhere:
+    [PCUICConstructSpine.telescope_chain_app_of_inj] derives it from Property
+    1 of Conversion/PCUICWhnfTypeShape.v and its reduction half. *)
 Definition telescope_chain_app {cf} (Σ : global_env_ext) : Type :=
   forall Γ Δ C na A B s a,
     rigid_concl C ->
+    isType Σ Γ (it_mkProd_or_LetIn Δ C) ->
     Chain Σ Γ (it_mkProd_or_LetIn Δ C) (tProd na A B) ->
     Σ ;;; Γ |- tProd na A B : tSort s ->
     Σ ;;; Γ |- a : A ->
@@ -550,6 +574,24 @@ Proof using Type.
   - destruct r as (Δ' & C' & -> & ->). now exists Δ'.
 Qed.
 
+(** A spine that starts at a TYPE ends at one.  Each stepping constructor
+    already carries the typing of the binder it steps through, so only the
+    empty spine needs the hypothesis; the two steps substitute, by
+    [substitution_let] and [substitution0] of PCUICSubstitution.v.  This is
+    what lets the induction below thread the premise [telescope_chain_app]
+    now asks for: the type the spine has ARRIVED at is typed because the
+    declared arity it started from is. *)
+Lemma arity_spine_isType {Γ T args T0} :
+  arity_spine (Σ := Σ) Γ T args T0 -> isType Σ Γ T -> isType Σ Γ T0.
+Proof using wfΣ.
+  induction 1 as [T|na a A B B' tl s hj hB sp ih
+                   |na A B B' hd tl s hprod hhd sp ih]; intros hT.
+  - exact hT.
+  - apply ih. exact (has_sort_isType s (substitution_let (T := tSort s) hB)).
+  - apply ih. destruct (inversion_Prod_codom hprod) as [s2 hB].
+    exact (has_sort_isType s2 (substitution0 (T := tSort s2) hB hhd)).
+Qed.
+
 (** The declared arity of an inductive, instantiated, is a telescope over a
     sort: the base case of the induction below already has the shape the
     hypothesis wants.  Only [ind_arity_eq] of [on_declared_inductive] is
@@ -578,23 +620,29 @@ Proof using wfΣ.
   pose proof (ind_type_arity (u := u) decli) as harity.
   (* the invariant: the spine has been replayed over the declared arity, and
      the type the derivation is at is chain-connected to where it lands *)
+  (* the invariant also carries the typing of that type, which is what the
+     hypothesis now asks for: the base case has it from [validity_Ind], and
+     each step keeps it by [arity_spine_isType] *)
   assert (inv : ∑ T0, arity_spine (Σ := Σ) Γ (idecl.(ind_type)@[u]) args T0
-                      × Chain Σ Γ T0 T).
+                      × Chain Σ Γ T0 T × isType Σ Γ T0).
   { induction hiat as [mdecl' idecl' wfΓ decli' cu
                                 |args na A B s a hiat ih hprod ha
                                 |args A B s hiat ih hB hc].
     - pose proof (declared_inductive_to_gen (wfΣ := wfΣ) decli) as decli_.
       pose proof (declared_inductive_to_gen (wfΣ := wfΣ) decli') as decli'_.
       destruct (declared_inductive_inj decli_ decli'_) as [_ e]. subst.
-      eexists. split; [constructor|constructor].
-    - destruct ih as [T0 [sp ch]].
+      eexists. split; [constructor|].
+      split; [constructor|exact (validity_Ind wfΓ decli' cu)].
+    - destruct ih as [T0 [sp [ch hT0]]].
       pose proof sp as sp'. rewrite harity in sp'.
       destruct (arity_spine_rigid _ (rigid_concl_sort _) sp')
         as (Δ' & C' & rc & e0).
       subst T0.
-      destruct (h Γ Δ' C' na A B s a rc ch hprod ha) as [T1 [sp1 ch1]].
-      exists T1. split; [exact (arity_spine_snoc sp sp1)|exact ch1].
-    - destruct ih as [T0 [sp ch]]. exists T0. split; [exact sp|].
+      destruct (h Γ Δ' C' na A B s a rc hT0 ch hprod ha) as [T1 [sp1 ch1]].
+      exists T1. split; [exact (arity_spine_snoc sp sp1)|].
+      split; [exact ch1|exact (arity_spine_isType sp1 hT0)].
+    - destruct ih as [T0 [sp [ch hT0]]]. exists T0. split; [exact sp|].
+      split; [|exact hT0].
       eapply chain_snoc; [exact ch|]. exists (tSort s). exact hc. }
   destruct inv as [T0 [sp _]]. now exists T0.
 Qed.

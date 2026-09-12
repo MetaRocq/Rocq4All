@@ -465,26 +465,23 @@ Qed.
     [ind_arity_upto] as soon as [ind_arity_upto_tProd_inv] is available, so
     the pair of hypotheses of Conversion/PCUICTypeShape.v implies the single
     one above. *)
-(** [ind_arity_upto_tProd_inv] is PCUICIndSpine's [telescope_chain_app] at an
-    inductive codomain, and now that [ct_app], [ar_app] and [cs_app] carry the
-    argument's typing the two really are the same statement: the [a] is no
-    longer arbitrary, which is the only thing that separated them.
+(** [ind_arity_upto_tProd_inv] was derived HERE, from PCUICIndSpine's
+    [telescope_chain_app] at an inductive codomain.  It no longer can be, and
+    the reason is instructive rather than a loss: that statement now carries
+    the telescope's own typing, because its conclusion BUILDS an [arity_spine]
+    and the spine's steps need typing at the telescope's binders (section 118
+    of TO_REVIEW.md).  [ind_arity_upto] has no typing to give: its telescope
+    comes from [ar_arity], whose telescope is arbitrary, and [ar_step] moves
+    along a [cstep], which carries no typing of its endpoints.
 
-    [telescope_chain_app] gives a spine step and a chain to [B {0 := a}];
-    [arity_spine_ind_concl] says that running a spine down a telescope over an
-    inductive application lands at a telescope over the SAME inductive
-    application, which is exactly what [ind_arity_upto] asks for.  So this
-    assumption is not one: it is a consequence of one the development already
-    makes. *)
-Theorem ind_arity_upto_tProd_inv_of_telescope (h : telescope_chain_app Σ) :
-  @ind_arity_upto_tProd_inv cf Σ.
-Proof using wfΣ.
-  intros Γ na A B a s hprodty ha [Δ [ind [u [l ch]]]].
-  destruct (h Γ Δ (mkApps (tInd ind u) l) na A B s a
-              (rigid_concl_ind ind u l) ch hprodty ha) as [T1 [sp ch1]].
-  destruct (arity_spine_ind_concl Δ sp) as [Δ' [l' [-> _]]].
-  exists Δ', ind, u, l'. exact ch1.
-Qed.
+    So the two readings of injectivity of [tProd] down a telescope part
+    company: the SPINE reading, which needs the typing and whose consumers
+    have it, and the SHAPE reading, which needs none and is all
+    [ind_arity_upto_tProd_inv] asks for.  Both are now derived from Property 1
+    rather than assumed, in PCUICConstructSpine.v, as
+    [telescope_chain_app_of_inj] and [ind_arity_upto_tProd_inv_of_inj]; the
+    second gives [arity_reach_not_sort_of_inj] there, which is what
+    [arity_reach_not_sort_of_telescope] used to give here. *)
 
 Lemma arity_reach_ind_arity_upto (hprod : @ind_arity_upto_tProd_inv cf Σ) {Γ T} :
   arity_reach Γ T -> @ind_arity_upto cf Σ Γ T.
@@ -504,16 +501,9 @@ Proof using Type.
   exact (hns Γ S (arity_reach_ind_arity_upto hprod c)).
 Qed.
 
-(** The same, at the fact the development already assumes.  Of the two inputs
-    to [arity_reach_not_sort_of], one is now a consequence: only
-    [ind_arity_upto_not_sort] is left, and it is about SORTS, not about
-    products.  So the two no-confusion facts this family was reduced to are
-    one fact plus an instance of [telescope_chain_app]. *)
-Theorem arity_reach_not_sort_of_telescope :
-  @ind_arity_upto_not_sort cf Σ -> telescope_chain_app Σ -> arity_reach_not_sort.
-Proof using wfΣ.
-  intros hns h.
-  exact (arity_reach_not_sort_of hns (ind_arity_upto_tProd_inv_of_telescope h)).
-Qed.
+(** Of the two inputs to [arity_reach_not_sort_of], one is a consequence of
+    Property 1: [PCUICConstructSpine.arity_reach_not_sort_of_inj] discharges
+    [ind_arity_upto_tProd_inv] there, leaving only
+    [ind_arity_upto_not_sort], which is about SORTS and not about products. *)
 
 End CtorSpineShape.

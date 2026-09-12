@@ -5575,6 +5575,133 @@ I have not made that change. It touches an assumed statement that 21 sites
 depend on, and doing it at the end of a long session is how the positional
 argument breakages of sections 97 and 109 happened.
 
+### 119. The arity spine construction, done, and what it cost
+
+Section 118 said the construction was blocked by a dropped typing and that
+adding it would let the construction through. That is what happened, with one
+surprise: the assumption case and the empty telescope needed injectivity and
+nothing else, while the LET-IN case needed one further fact, and that fact is
+now the only thing between Property 1 and the statement.
+
+**What changed in the statements.**
+
+`type_hd_view`'s product case gained `lift_typing typing Σ Γ (j_vass_s na A s1)`,
+which is `cumul_Prod`'s OWN premise, so the case is now exactly the inversion
+of that rule. It is not decoration. `type_Cumul` asks for the target type at a
+sort and the conversion indexed by the SAME sort, so retyping the argument
+across the view's contravariant component is impossible while the domain's
+sort and the comparison's index are unrelated. Everything else in the view is
+unchanged, and the three derivations already reading it were unaffected, their
+patterns absorbing the new component in a trailing wildcard.
+
+`PCUICIndSpine.telescope_chain_app` gained `isType Σ Γ (it_mkProd_or_LetIn Δ C)`,
+and `PCUICPiInjectivity.arity_chain_app` the same at its sort codomain. The
+four analysis lemmas of that file that measure what the two statements contain,
+`arity_chain_app_sort_not_prod`, `arity_chain_app_tProd_inv`,
+`telescope_chain_app_ind_not_prod` and `telescope_chain_app_ind_tProd_inv`,
+each gained the premise at their own telescope, so the measurement is still of
+the statement as it now stands.
+
+**What the consumers had to do.** Both thread the typing through their
+inductions, which needs two new lemmas and no new assumption.
+`PCUICIndSpine.arity_spine_isType` says a spine that starts at a type ends at
+one: only the empty spine needs the hypothesis, since each stepping
+constructor already carries the typing of the binder it steps through, and the
+two steps substitute by `substitution_let` and `substitution0`. And the base
+cases are `validity_Ind` and `validity_Construct`, which section 106 showed
+need nothing at all. `construct_app_arity_spine` now also RETURNS the typing
+of where the spine arrived, since that is what the next application of the
+statement needs.
+
+**The split nobody had noticed.** `ind_arity_upto_tProd_inv` of
+Conversion/PCUICTypeShape.v was derived from `telescope_chain_app` in
+PCUICRecordEta.v. It cannot be any more, and the reason is worth keeping: that
+consumer has NO typing to give. Its telescope comes from `ar_arity`, whose
+telescope is arbitrary, and `ar_step` moves along a `cstep`, which carries no
+typing of its endpoints, so threading is not available at any price. What
+saves it is that it does not need the spine either: it asks only WHERE the
+step lands.
+
+So the two statements that looked like one fact are two readings of it, and
+they part company on exactly this. The SHAPE reading needs no typing; the
+SPINE reading needs it at every binder. Both are now proved from Property 1 in
+PCUICConstructSpine.v, and PCUICRecordEta.v keeps only the two hypothesis-taking
+theorems that were always there.
+
+**The three new theorems and their closed types.**
+
+    telescope_chain_app_of_inj
+      : wf Σ -> ChainTypeConstructorsInj -> LetInSortInvStatement Σ
+        -> telescope_chain_app Σ
+
+    ind_arity_upto_tProd_inv_of_inj
+      : wf Σ -> ChainTypeConstructorsInj -> relevance_exclusive Σ
+        -> ChainReductionComplete -> ind_arity_upto_tProd_inv
+
+    arity_reach_not_sort_of_inj
+      : wf Σ -> ChainTypeConstructorsInj -> relevance_exclusive Σ
+        -> ChainReductionComplete -> ind_arity_upto_not_sort
+        -> arity_reach_not_sort
+
+The spine reading does not use the reduction half at all, which is not an
+accident: its induction peels the telescope declaration by declaration, so the
+source is a product or a let-in on the nose at every step and never has to be
+reduced. The shape reading uses it, because there the telescope is handed over
+whole. The three steps of the spine reading are the ones section 118 predicted:
+the head view forces the shape, `type_Cumul` retypes the argument at the
+telescope's own domain along the contravariant component, and
+`substitution_cumulSpec0_0`, which is PROVED, substitutes the argument into the
+codomain comparison.
+
+**The one new assumption, and why it is not avoidable here.**
+`LetInSortInvStatement` of PCUICOpenStatementsCore.v:
+
+    forall Γ na b A D s,
+      Σ ;;; Γ |- tLetIn na b A D : tSort s ->
+      ∑ s', Σ ;;; Γ ,, vdef na b A |- D : tSort s'
+
+`arity_spine_def` asks for the let's body typed at a SORT in the extended
+context, and `type_LetIn` types it at an arbitrary type instead, concluding at
+`tLetIn na b A that_type`. Recovering the sort means reading a chain from that
+let-in to `tSort s` backwards, and the zeta step such a chain starts with needs
+the body's type to itself have a type, which is validity. The companion
+`tProd` case is PROVED, as `PCUICValidity.inversion_Prod_codom`, precisely
+because `type_Prod` already types the codomain at a sort and nothing has to be
+read backwards. Upstream has the let-in case as part of
+`PCUICSpine.type_it_mkProd_or_LetIn_inv`, through `ws_cumul_pb_LetIn_l_inv` and
+`ws_cumul_pb_Sort_r_inv`, both from confluence of the untyped reduction;
+PCUICSpine.v is not on this branch and neither is confluence.
+
+Three routes to it were tried and recorded here so they are not tried again.
+Reducing the let-in with the reduction half and reading the head view gives
+that the body's type, SUBSTITUTED, reduces to a sort, which does not type the
+body at a sort in the extended context. Lifting the chain from the outer
+context loses the let-bound variable. And decomposing the telescope
+declaration by declaration at the consumers instead, so that the premise is
+`wf_local Σ (Γ ,,, Δ)` with `isType Σ (Γ ,,, Δ) C`, moves the same obstruction
+to the base cases: `on_ind_body` has `onArity` and `ind_arity_eq` but no field
+giving `wf_local Σ (ind_params ,,, ind_indices)`, and getting it from the
+arity's typing is this same inversion, let-ins in the parameters included.
+
+Also added, and PROVED: `PCUICValidity.inversion_LetIn_judge`, the binder
+judgement of a well typed let-in, by the same plain induction as
+`inversion_Prod_codom`. Only the body's sorting is open.
+
+**Where this leaves the census.** `checkclosure` is clean at 51 conditional
+pairs, one more than before, and the new one is `LetInSortInvStatement`. The
+trade is one statement about a single let-in against a statement quantified
+over telescopes, codomains, products and arguments that 21 sites depend on,
+and the 21 now have a derivation to point at. Wiring it in at those sites is
+the obvious next move and was NOT done: it would replace
+`telescope_chain_app_env` by an environment-quantified Property 1, which lives
+in Conversion/PCUICWhnfTypeShape.v, and the build order has to be checked
+against PCUICValidityFull.v first, possibly needing the second statements file
+upstream that the convention allows.
+
+`arity_reach_not_sort`, which was the other half of the ask, now follows from
+Property 1 and its reduction half together with `ind_arity_upto_not_sort`, and
+that last one is about SORTS and not about products.
+
 ---
 
 ## Current state of affairs, 2026-09-10
