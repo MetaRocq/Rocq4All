@@ -5324,6 +5324,59 @@ argument of a spine, which is a `typing_spine` this build does not have.
 
 Both builds exit 0 and `make checkclosure` reports nothing actionable.
 
+### 115. The `cn_Case` check: one statement does NOT serve both branches
+
+The question was whether the reflexivity branch of `cn_Case` can be built from
+`CaseSymStatement`, which symmetry already parks, so that one statement serves
+two branches the way `sort_chain_leq` came to serve `cd_Sort` and `cd_Prod`. It
+cannot, and the reason is a difference in kind rather than in strength.
+
+`CaseSymStatement` **consumes** a `cn_Case` derivation and returns the swapped
+one together with a comparison of the two inferred types. Reflexivity has no
+`cn_Case` derivation to consume: it has to build the first one. So the symmetry
+statement is unusable there whatever its strength.
+
+**What reflexivity actually needs**, spelled out, is the scrutinee premise at the
+type the predicate PINS:
+
+    Σ ;;; Γ ⊢ c ~W[Conv] c ▹ mkApps (tInd ci.(ci_ind) p.(puinst))
+                                    (p.(pparams) ++ indices)
+
+while the recursion delivers `c ~N[Conv] c ▹ C` for the type IT infers, and
+`cnw_red` can only reduce `C` to its weak head normal form. So the missing fact
+is that the whnf of a neutral's inferred type EQUALS any whnf type it has. That
+is uniqueness of types for neutrals up to weak head normal form, which is
+principality together with no confusion, strictly stronger than (O14), which
+only compares two types of a neutral.
+
+It is also strictly stronger than `NeutralIndTypeStatement`, which `cn_Proj`
+uses: that one gives the head and the ARITY of the inferred type and a typing of
+the subject at it, and `cn_Proj` survives on that because its own conclusion type
+is existential in the instance and the arguments. `cn_Case`'s is not.
+
+**Two lemmas checked along the way, neither of which helps.**
+`conv_check_whnf_type_unique` determines the whnf of ONE given type, not the
+whnfs of two types of the same term. `NeutralIndTypeStatement` stops at head and
+arity by design, because that is all `cn_Proj` needed.
+
+**So the real choice is the one the owner's instinct pointed at.** `cn_Case` is
+the only `cn_*` rule whose type is pinned rather than inferred: `cn_Rel` reads it
+off a typing premise, `cn_App` computes `B {0 := a}`, `cn_Proj` quantifies over
+the instance and the arguments. Making `cn_Case` uniform with them, by
+quantifying the scrutinee premise over the instance and parameters it infers and
+relating those to `p`'s, is what would let the recursion's own output be used.
+
+The conclusion type does not obstruct this: `mkApps ptm (indices ++ [c])` mentions
+`p` and `indices` and NOT the scrutinee's instance or parameters, so loosening the
+premise costs nothing there. What it does cost is (O3): `cumul_Case` in the
+specification pins the scrutinee's type to `p`'s spine, so rebuilding it from a
+loosened `cn_Case` needs the scrutinee comparison re-indexed, which is (O4) and
+(O10) work.
+
+That is the trade to weigh: loosen the algorithmic rule and pay at (O3), or park a
+new statement, uniqueness of neutral types up to whnf, which is not the one
+symmetry already pays for.
+
 ---
 
 ## Current state of affairs, 2026-09-10
