@@ -6058,6 +6058,80 @@ into a tautology. The rule the last five sections have followed is: a `Context`
 that assumes a derivable fact gets wired; a theorem whose type records the
 price does not.
 
+### 124. What `ChainReductionComplete` was actually doing, and one of its three uses removed
+
+`ChainReductionComplete` is the reference's `TypeReductionComplete` at this
+system's chains: a chain between two types can be taken between their weak
+head normal forms. It has three consumers, all three of them telescopes, and
+looking at what they do with it shows it is being used for much less than it
+says.
+
+**What the three uses need.** In every one the TARGET is already weak head
+normal, a `tProd`, a `tSort` or an applied inductive, and the SOURCE is
+`it_mkProd_or_LetIn Δ C`. So the only work the statement does is move the
+source to its own weak head normal form. And that form is computed
+separately and CONSTRUCTIVELY, by `telescope_whred_shape`, which is proved
+outright: the reduction it performs is `wh_zeta` at each definition of the
+telescope and nothing else, since a telescope is a weak head normal form as
+soon as its outermost declaration is an assumption.
+
+So at these three call sites `ChainReductionComplete` is doing one thing: it
+says the CHAIN survives those zeta steps. And a zeta step is `cumul_zeta`,
+whose premises are the let's own judgement and ANY typing of its body. In
+other words, where the telescope is typed, `inversion_LetIn_judge` and
+`inversion_LetIn_body` do the same work, and the reduction half is not needed.
+That is the same observation section 122 used to delete
+`LetInSortInvStatement`, applied to the other half of Property 1.
+
+**One of the three, removed.** `ind_telescope_chain_ind` gained the
+telescope's typing as a premise, which its only consumer
+`construct_ind_ind_eq` already has: `construct_app_arity_spine` has returned
+it since section 122, as the fifth component nobody was reading. Its
+derivation is now an induction peeling the telescope's outermost declaration,
+with three cases and no reduction anywhere:
+
+- an ASSUMPTION makes the telescope a product against an applied inductive,
+  which is off the head view's diagonal (`no_chain_tProd_ind`);
+- the EMPTY telescope is the diagonal, and `chain_ind_ind` reads the inductive
+  off `noconf` and the two arities off `All2_length`;
+- a DEFINITION zeta-steps the chain forward and recurses, the contractum's
+  typing coming from `substitution_let`.
+
+The two facts that used to take three hypotheses now take one:
+
+    ind_telescope_chain_ind_of_inj
+      : wf Σ -> ChainTypeConstructorsInj Σ -> ind_telescope_chain_ind Σ
+    construct_ind_ind_eq
+      : wf Σ -> ChainTypeConstructorsInj Σ
+        -> Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+                     : mkApps (tInd ind' u') args'
+        -> (ind = ind') × constructor_spine Σ Γ ind k u args #|args'|
+
+`relevance_exclusive` went with the reduction half, `whred` being what it
+indexes, so section 7's `NoBlockObligations` lost two `Context` lines and kept
+one.
+
+**The other two, and what they cost.** `ind_arity_upto_tProd_inv_of_inj` and
+`ind_arity_upto_not_sort_of_inj` of PCUICRecordEta.v still use the reduction
+half, and for the reason section 119 first recorded: their telescope comes from
+`ind_arity_upto`, which carries no typing, so the zeta step cannot be built.
+Removing it there means carrying the telescope's typing in that family, and
+that is a cascade of four inductive families, each of whose base cases HAS the
+typing at the point of construction:
+
+- `ct_decl` of `ctor_spine_type` comes from `type_Construct`, which has
+  `wf_local` and the instance's consistency, so `validity_Construct` applies;
+- `cft_decl` of `cofix_type` and the base of `cofix_spine_type` come from
+  `type_CoFix`, whose `All (on_def_type ...) mfix` with `nth_error` gives the
+  definition's type an `isTypeRel`;
+- `ar_arity` of `arity_reach` and the telescope inside `ind_arity_upto` are
+  then just passing it along, `ar_step` not touching the telescope at all.
+
+This is the same "carry what every construction has" move the file already
+made at `ar_app` and `ct_app`, and the comment at `ar_app` says so in as many
+words. It is not done here: it touches four families and six producers, and
+section 123's rule applies, one change at a time with the build as the oracle.
+
 ---
 
 ## Current state of affairs, 2026-09-10
