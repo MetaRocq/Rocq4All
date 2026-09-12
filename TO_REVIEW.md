@@ -5860,6 +5860,48 @@ principality without confluence, or `telescope_chain_app` attacked head on by
 induction over the `Chain`, which is what section 119 of the reverted Property
 1 route tried and got wrong.
 
+### 122. Three fields of `cumul_typing_gaps` were already proved, and were being paid for twice
+
+`PCUICIotaTyping.v` proves the three constructor-facing gaps of
+`cumulSpec0_typing`: `IotaRhsStatement` (G2a) as `iota_rhs_typing`,
+`IotaIrrelRhsStatement` (G2a') as `iota_irrel_rhs_typing`, and
+`ProjRhsStatement` (G2e) as `proj_rhs_typing`. Each is proved from one fact
+about a CONSTRUCTOR SPINE, taken as a section hypothesis there:
+`branch_spine_subst_stmt`, `iota_irrel_rhs_stmt` and `proj_arg_typing_stmt`.
+
+`cumul_typing_gaps` nevertheless asked for the three CONCLUSIONS. So the
+development assumed each of those facts twice over, once as the Core statement
+in the record and once as the spine hypothesis in `PCUICIotaTyping.v`, and the
+three proofs joining them were reachable from nothing: `iota_rhs_typing` and
+`proj_rhs_typing` were used only by two wrappers in
+`Conversion/PCUICWhredSR.v` that nothing used, and `iota_irrel_rhs_typing` was
+used nowhere at all.
+
+**The change.** The record now carries the three spine facts, as
+`gaps_branch_spine`, `gaps_iota_irrel_spine` and `gaps_proj_arg`, and cases
+20, 21 and 26 of `cumulSpec0_typing` apply `PCUICIotaTyping.v`'s three proofs.
+`whred_sr_gaps_of_gaps` does the same for the matching three fields of
+`whred_sr_gaps`, and the two dead wrappers are gone. The record still has nine
+fields; what changed is that three of them are now statements nothing in the
+tree proves.
+
+**What it removes.** `IotaRhsStatement`, `IotaIrrelRhsStatement` and
+`ProjRhsStatement` are assumed NOWHERE now. They survive only as the result
+types of the three proofs and as field types of `whred_sr_gaps`, which is
+itself assumed nowhere, being built only by `whred_sr_gaps_of_gaps`.
+
+This is not a weakening of the record: the spine facts imply the statements
+they replace, so a client now has to supply something stronger. It is a
+removal of DOUBLE COUNTING. The spine facts were already on the bill, the
+conclusions were the only route to discharging them, and `checkclosure` could
+not see the redundancy because it reads assumptions per statement and cannot
+look inside a record. That blind spot is worth remembering: a record of named
+gaps hides exactly this kind of duplication, and the other two records,
+`whred_sr_gaps` and the algorithmic bundles, should be read the same way.
+
+The remaining six fields, (G2b), (G2c), (G2d), (G4), (G5) and (G8), were
+checked the same way: nothing in the tree concludes at any of them.
+
 ---
 
 ## Current state of affairs, 2026-09-10
