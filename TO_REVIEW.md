@@ -5115,6 +5115,79 @@ and the second is the one (G2a) and the constructor spine are waiting on.
 
 Both builds exit 0.
 
+### 111. The chain-construction check: every site has the typing, five families drop it
+
+The question was whether all sixteen places that build a `Chain` have the typing
+of the endpoints to hand, since that decides whether `cstep` can be strengthened
+to carry it and so whether the whnf route to `chain_sort_not_prod` is open
+without going through validity. **They all do**, and where they seem not to, the
+fact is present one or two constructors up the road.
+
+| site | new endpoint | where its typing is |
+|---|---|---|
+| `PCUICConstructSpine.v:264` | `type_of_constructor` | `validity_Construct`, which needs nothing |
+| `PCUICConstructSpine.v:280` | `B` | `cat_cumul`'s own premise, ALREADY carried |
+| `PCUICRecordEta.v:493` | the arity | dropped by `ar_arity`; present at both roots |
+| `PCUICRecordEta.v:495` | `Y` | dropped by `sort_cstep` and `ar_step`; present at `type_Cumul` |
+| `PCUICIndSpine.v:598` | `B` | dropped by `ct_conv`; present at `type_Cumul` |
+| `PCUICPiInjectivity.v:190` | the redex | built explicitly by `cumul_beta_to_tProd` |
+| `PCUICPiInjectivity.v:287` | `B` | dropped by `ct_conv`; present at `type_Cumul` |
+| `PCUICPiInjectivity.v:655` | `tSort (sort_of_product s1 s2)` | `type_Sort`, from `wf_sort` |
+| `PCUICPiInjectivity.v:658` | `B` | `type_Cumul`'s second premise |
+| `PCUICPiInjectivity.v:691` | `tSort s` | inside `is_irrelevant`, which IS a typing at a sort |
+| `Conversion/PCUICWhnfTypeShape.v:444` | `B` | dropped by `cs_conv`; present at `type_Cumul` |
+| `Conversion/PCUICTypeShape.v:291` | the arity | dropped by `ind_arity_upto_intro` |
+| `Conversion/PCUICTypeShape.v:329` | `B` | dropped by `ct_conv`; present at `type_Cumul` |
+| `Conversion/PCUICTypeShape.v:352` | `tSort a` | the OTHER chain argument carries it |
+| `Conversion/PCUICTypeShape.v:386` | `lift0 (S n) decl.(decl_type)` | the context's `wf_local` |
+| `Conversion/PCUICTypeShape.v:388` | `B` | `type_Cumul`'s second premise |
+
+**The pattern is the one section 110 fixed, and it repeats.** Every chain is
+built, ultimately, out of a typing derivation, and at the two places a chain can
+grow, `type_Cumul` and `type_App`, the typing of the new endpoint is a PREMISE of
+the rule: `type_Cumul` carries `Σ ;;; Γ |- B : tSort s` outright. What loses it is
+the intermediate families:
+
+- `cstep` itself, `∑ T, cumulSpec0 typing Σ Γ Cumul X Y T`, keeps the type index
+  and drops both typings;
+- `ctor_spine_type`'s `ct_conv` and `cofix_spine_type`'s `cs_conv`;
+- `arity_reach`'s `ar_arity` and `ar_step`, and `sort_cstep` under it;
+- `ind_arity_upto_intro`.
+
+**And one family already does it right**, which is worth noting because it shows
+the convention exists: `construct_app_type` of PCUICConstructSpine.v carries
+`Σ ;;; Γ |- tProd na A B : tSort s`, `Σ ;;; Γ |- a : A` and
+`Σ ;;; Γ |- B : tSort s` on `cat_app` and `cat_cumul`. That is the model, and the
+site at line 280 is the only one of the sixteen that needs nothing done to it.
+
+**Two sites that looked like counterexamples are not.** `PCUICPiInjectivity.v:691`
+builds `chain_nil` at `tSort s` with no typing in scope, but its hypothesis is
+`is_irrelevant typing Σ Γ (tSort s)`, which unfolds to
+`∑ s', Σ ;;; Γ |- tSort s : tSort s' × isSortRel s' Irrelevant`, so the typing is
+inside it. `Conversion/PCUICTypeShape.v:352` builds `chain_nil` at `tSort a` and
+passes a second chain from the same point, so a strengthened `Chain` would supply
+the endpoint typing through that argument, provided the strengthening exposes
+endpoint typings as projections. That is a constraint on HOW to strengthen, not
+an obstruction.
+
+**So the route is open**, and the cost is five families plus `cstep`, each
+gaining premises its constructions already have, in the style of section 110.
+What that buys is that `Chain` supports normalization without
+`cumulSpec0_typing`, hence without `cumul_typing_gaps`, hence without validity,
+which is what breaks the circle: validity is now `telescope_chain_app`, and
+`telescope_chain_app` implies `chain_sort_not_prod`.
+
+**What it does NOT buy.** Breaking the circle only makes the whnf argument
+ADMISSIBLE. The argument itself, that a conversion preserves the head kind of the
+weak head normal form, still has to be proved, by the `(Acc cored, size)` measure,
+and its hard case is `cumul_App` with lambda heads, which needs the substitution
+congruence. That is the same measure `NeutralAtProdStatement` was proved by, so it
+is not new territory, but it is a theorem and not a rearrangement. And the owner's
+recorded position is that inversion here is reached by extending `compare_term`
+with eta and proof irrelevance and reproving that `cumulAlgo_gen` coincides with
+`cumulSpec`; the head-kind invariant is essentially that coincidence at the head
+layer, so proving these three facts one at a time may duplicate that work.
+
 ---
 
 ## Current state of affairs, 2026-09-10
