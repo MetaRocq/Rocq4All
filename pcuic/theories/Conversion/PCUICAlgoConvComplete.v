@@ -79,6 +79,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICOpenStatements PCUICSoundnessOf
      PCUICValidityProj PCUICWhredSR
      PCUICIndSpine.
+From MetaRocq.PCUIC Require Import PCUICOpenStatementsCore.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -143,7 +144,15 @@ Let hSpecTyped : SpecTypedStatement Σ :=
     the typed conversion.  Conversion/PCUICTypeShape.v and PCUICConstructSpine.v
     park the same fact at other codomains.  [validity_global] follows in the
     line just after. *)
-Context (vg : @telescope_chain_app_env cf).
+Context (hinj : @ChainTypeConstructorsInj_env cf)
+        (hlet : @LetInSortInv_env cf).
+
+(** What validity costs, [PCUICIndSpine.telescope_chain_app_env], is now
+    DERIVED from the two above rather than assumed: section 120 of
+    TO_REVIEW.md.  It is kept under its old name so that everything below
+    reads as it did. *)
+Let vg : @telescope_chain_app_env cf :=
+  @telescope_chain_app_env_of_inj cf hinj hlet.
 
 (** Validity, in the form PCUICValidity.v takes it: the global-head residue
     [validity_global], from which [validity_sort] gives a sorting of any type
@@ -215,7 +224,7 @@ Context (hProjIndices : ProjIndicesStatement Σ).
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq hArityReach
-      vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+      hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
@@ -261,7 +270,7 @@ Context (hNeTypeEqA : @NeTypeEqAlgoStatement cf Σ).
     makes the eta recursion terminate. *)
 Let hProdNe : NeutralAtProdStatement Σ :=
   @neutral_at_prod cf no Σ wfΣ normΣ hrel hO2 gaps hBeta hRelIdx hIotaIdx
-    hProd hInd hCase hProj hFix vg hSort hNeTypeEqA hRelUniq hArityReach
+    hProd hInd hCase hProj hFix hinj hlet hSort hNeTypeEqA hRelUniq hArityReach
     hProdChain hCtorParams hRecordProj hCtorSpine hO14
     hConstructReindex hCoFixReindex hProjIndices.
 
@@ -1506,7 +1515,7 @@ Proof using wfΣ hO2 hValid hWhnfOf hSort hNeTypeEqA hO4 hRefl vg hBeta hRelIdx
     + exact wta.
   - (* another product, with the two domains compared *)
     subst C'.
-    pose proof (@algo_impl_spec_check_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx
+    pose proof (@algo_impl_spec_check_of cf Σ wfΣ hinj hlet hBeta hRelIdx hIotaIdx
                   hCtorParams hRecordProj hCtorSpine hO14) as hO3A.
     assert (hA' : Σ ;;; Γ |- A' : tSort s1)
       by exact (snd (hSpecTyped Γ Conv A A' (tSort s1)

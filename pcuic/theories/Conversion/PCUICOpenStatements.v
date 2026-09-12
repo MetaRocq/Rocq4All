@@ -190,7 +190,9 @@
 (*                                              (hIrrelFires)                 *)
 (*  (IndParamsEnvStatement is defined in PCUICValidityProj.v, beside the      *)
 (*   statement it lifts, since PCUICValidityFull.v needs it upstream of this  *)
-(*   file; PCUICConvAssembly takes it as [vgp].)                              *)
+(*   file.  PCUICConvAssembly no longer takes it: validity comes there from    *)
+(*   [hinj] and [hlet], the two names Property 1 and the let-in inversion      *)
+(*   occupy in that file.)                                                    *)
 (*  ConstructReindexEnvStatement   REDUCTION    PCUICConvAssembly             *)
 (*                                              (hConstructReindex)           *)
 (*  CoFixReindexEnvStatement       REDUCTION    PCUICConvAssembly             *)
@@ -268,7 +270,8 @@ Local Open Scope type_scope.
 (*  this file answers the question "what does the development assume"         *)
 (*  completely.                                                               *)
 (*                                                                            *)
-(*  The ten statements of PCUICOpenStatementsCore.v dominate the list.  That  *)
+(*  The thirteen statements of PCUICOpenStatementsCore.v dominate the list.   *)
+(*  That                                                                      *)
 (*  file exists only because build order forbids PCUICCumulTyping.v from      *)
 (*  requiring THIS one: it sits in the Conversion/ layer and mentions the     *)
 (*  four judgements, so it is far downstream of the typing files.  The three  *)
@@ -316,7 +319,19 @@ Local Open Scope type_scope.
 (*  beta_obligation                Conversion/PCUICAlgoConvSound.v            *)
 (*  ind_spine_inversion            Conversion/PCUICAlgoConvSound.v            *)
 (*  record_eta_ctor_spine          Conversion/PCUICAlgoConvSound.v            *)
-(*  telescope_chain_app            PCUICIndSpine.v                            *)
+(*  telescope_chain_app            PCUICIndSpine.v; DERIVED, not assumed,     *)
+(*                                 anywhere, by                               *)
+(*                                 [telescope_chain_app_of_inj] there, from    *)
+(*                                 the two rows below.  Section 120 of         *)
+(*                                 TO_REVIEW.md records the wiring.            *)
+(*  ChainTypeConstructorsInj       PCUICOpenStatementsCore.v; Property 1 of    *)
+(*                                 Lennon-Bertrand, FSCD 2025.  What validity  *)
+(*                                 now costs, together with the next row.      *)
+(*  LetInSortInvStatement          PCUICOpenStatementsCore.v       (G10)       *)
+(*  ChainReductionComplete         PCUICOpenStatementsCore.v; the reference's  *)
+(*                                 other class, used by the SHAPE reading of   *)
+(*                                 injectivity down a telescope in             *)
+(*                                 PCUICConstructSpine.v                       *)
 (*  ind_telescope_chain_ind        PCUICConstructSpine.v                      *)
 (*  branch_spine_subst_stmt        PCUICIotaTyping.v                          *)
 (*  iota_irrel_rhs_stmt            PCUICIotaTyping.v                          *)
@@ -519,7 +534,7 @@ Definition CoFixTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     it as [algo_refl] and requires Conversion/PCUICSymAudit.v, so the edge
     cannot be reversed and does not have to be: the monomorphic audit lemmas
     live in Sym, after [algo_refl].  What that audit rests on is [hRefl] and
-    [vg], and nothing else. *)
+    validity, which that file now gets from [hinj] and [hlet]. *)
 (** Proved as [algo_refl] of Conversion/PCUICAlgoConvSym.v, at a type. *)
 Definition ReflTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ A s,
@@ -1818,7 +1833,8 @@ Definition IrrelFiresStatement {cf : checker_flags}
     and the projection's stored type by [projection_type_valid]
     (PCUICProjTypeValid.v), which needs nothing beyond [wf Σ].  So only this
     one travels. *)
-(** [REDUCTION]. Consumed by PCUICConvAssembly (vgp). *)
+(** [REDUCTION]. No longer consumed by PCUICConvAssembly: validity reaches it
+    there through [hinj] and [hlet] instead. *)
 (** The [cd_Construct] residue of (O4), [hConstructReindex] of
     Conversion/PCUICAlgoConvType.v.  Same content and same reason as
     [hCoFixReindex] just below: [cd_Construct] now walks its spine against
