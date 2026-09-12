@@ -279,10 +279,17 @@ Context (hNeTypeEqA : NeTypeEqAlgoStatement).
     sorting derivation is used. *)
 Context (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4. *)
-Context (hArityReach : @arity_reach_not_sort cf Σ).
+(** Both "a constructor spine is not a type" and "a bare cofixpoint is not a
+    type" reduce to [arity_reach_not_sort] of PCUICRecordEta.v, section 4, and
+    that is DERIVED in section 5 there from Property 1 and its reduction half
+    alone: BOTH inputs to [arity_reach_not_sort_of] come out of the head view,
+    the product one by [ind_arity_upto_tProd_inv_of_inj] and the sort one by
+    [ind_arity_upto_not_sort_of_inj].  Section 121 of TO_REVIEW.md records the
+    wiring; [hArityReach] keeps the old name for the derived fact. *)
+Context (hRed : ChainReductionComplete Σ).
+
+Let hArityReach : @arity_reach_not_sort cf Σ :=
+  @arity_reach_not_sort_of_inj cf Σ wfΣ hrel (hinj Σ wfΣ) hRed.
 
 (** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
@@ -350,8 +357,9 @@ Context (hProjIndices : ProjIndicesStatement Σ).
     this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq hArityReach
-      hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+    @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq
+      hinj hlet hRed
+      hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 

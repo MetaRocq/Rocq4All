@@ -396,69 +396,15 @@ Proof.
 Qed.
 
 (* ========================================================================== *)
-(** * 5b. The SHAPE reading of injectivity of [tProd] down a telescope       *)
+(** * 5b. Both readings of injectivity down a telescope live upstream        *)
 (*                                                                            *)
-(*  The SPINE reading is [PCUICIndSpine.telescope_chain_app_of_inj], upstream, *)
-(*  where it has to be: its first consumer is PCUICValidityFull.v.  What is    *)
-(*  left here is the reading that asks only WHERE the application step lands,  *)
-(*  which is all [Conversion/PCUICTypeShape.ind_arity_upto_tProd_inv] wants,   *)
-(*  and which needs no typing of the telescope at all: its consumer has none   *)
-(*  to give, the telescope coming from [ar_arity] and the steps from [cstep].  *)
-(*  That is why the two part company, and section 119 of TO_REVIEW.md says so  *)
-(*  at length.  This half uses the reduction half of Property 1, because here  *)
-(*  the telescope is handed over whole and has to be reduced; the spine        *)
-(*  reading peels it declaration by declaration and never does.                *)
+(*  The SPINE reading is [PCUICIndSpine.telescope_chain_app_of_inj] and the    *)
+(*  SHAPE reading [PCUICRecordEta.ind_arity_upto_tProd_inv_of_inj], each as    *)
+(*  far upstream as its first consumer forced it: PCUICValidityFull.v for the  *)
+(*  first, Conversion/PCUICAlgoConvType.v for the second.  Sections 119 to 121 *)
+(*  of TO_REVIEW.md record why the two readings are different statements and   *)
+(*  where each ended up.                                                      *)
 (* ========================================================================== *)
-
-Section ShapeOfInj.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hinj : ChainTypeConstructorsInj Σ).
-
-(** The SHAPE reading, which needs no typing of the telescope: reduce both ends
-    with the reduction half, ask [telescope_whred_shape] what the telescope
-    became, and let the head view rule out the inductive application. *)
-Theorem ind_arity_upto_tProd_inv_of_inj {hrel : relevance_exclusive Σ}
-  (hred : @ChainReductionComplete cf Σ) :
-  @ind_arity_upto_tProd_inv cf Σ.
-Proof using wfΣ hinj.
-  intros Γ na A B a s hprodty ha [Δ [ind [u [l ch]]]].
-  destruct (hred Γ _ _ ch) as (W & W' & rW & wW & rW' & wW' & chW).
-  assert (eW' : W' = tProd na A B)
-    by (eapply whnf_unique;
-        [exact rW'|exact wW'|apply whred_refl|apply whnf_tProd]).
-  subst W'.
-  destruct (telescope_whred_shape (Σ := Σ) (Γ := Γ) Δ
-              (ind := ind) (u := u) (l := l))
-    as [(na1 & ty1 & Δ1 & l1 & rP & _)|(l'' & rI & _ & _)].
-  - assert (eW : W = tProd na1 ty1 (it_mkProd_or_LetIn Δ1 (mkApps (tInd ind u) l1)))
-      by (eapply whnf_unique; [exact rW|exact wW|exact rP|apply whnf_tProd]).
-    subst W.
-    destruct (chain_tProd_step (wfΣ := wfΣ) hinj chW ha) as [_ ch1].
-    exists (subst_context [a] 0 Δ1), ind, u, (map (subst [a] #|Δ1|) l1).
-    unfold subst1 in ch1.
-    rewrite subst_it_mkProd_or_LetIn subst_mkApps /= Nat.add_0_r in ch1.
-    exact ch1.
-  - assert (eW : W = mkApps (tInd ind u) l'')
-      by (eapply whnf_unique; [exact rW|exact wW|exact rI|apply whnf_tInd]).
-    subst W.
-    exact (False_rect _ (rigid_concl_no_chain_tProd (wfΣ := wfΣ) hinj
-                           (rigid_concl_ind ind u l'') chW)).
-  Unshelve. all: assumption.
-Qed.
-
-(** And so the single residue of the constructor-spine family, which
-    PCUICRecordEta.v reduced to [ind_arity_upto_not_sort] plus this, is down to
-    the first alone. *)
-Theorem arity_reach_not_sort_of_inj {hrel : relevance_exclusive Σ}
-  (hred : @ChainReductionComplete cf Σ)
-  (hns : @ind_arity_upto_not_sort cf Σ) :
-  @arity_reach_not_sort cf Σ.
-Proof using wfΣ hinj.
-  exact (arity_reach_not_sort_of hns
-           (ind_arity_upto_tProd_inv_of_inj (hrel := hrel) hred)).
-Qed.
-
-End ShapeOfInj.
 
 (* ========================================================================== *)
 (** * 6. The constructor spine                                                *)

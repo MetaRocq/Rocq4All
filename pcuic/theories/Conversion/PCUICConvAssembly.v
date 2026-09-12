@@ -108,10 +108,12 @@ Context (hNeTypeEq : @NeTypeEqStatement cf).
       relevant and irrelevant;
     - [no_sort_at_sProp] (Conversion/PCUICSortRelevance.v): a sort is never
       typed at [sProp];
-    - [arity_reach_not_sort] (PCUICRecordEta.v, section 4): the one residue
-      that "a constructor spine is not a type" reduces to.  (O4)'s [hConstr]
-      is obtained from it by [no_constructor_at_sort_from_reach], so [hConstr]
-      is not assumed;
+    - [ChainReductionComplete], the reduction half of Property 1, which is all
+      "a constructor spine is not a type" now costs: section 5 of
+      PCUICRecordEta.v derives [arity_reach_not_sort] from the head view and
+      this, and (O4)'s [hConstr] comes from it by
+      [no_constructor_at_sort_from_reach], so neither [hConstr] nor
+      [arity_reach_not_sort] is assumed;
     - [hRelUniq]: the relevance of the sort a type is typed at does not depend
       on which sorting derivation is used;
     - [hProjIndices]: the [cd_eta_record] residue of (O4), a comparison of the
@@ -128,10 +130,18 @@ Context (hCoFixReindex : @CoFixReindexEnvStatement cf).
 
 Context (hRelExcl : forall Σ : global_env_ext, wf Σ -> relevance_exclusive Σ)
         (hNoSortSProp : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)
-        (hArityReach : forall Σ : global_env_ext, wf Σ ->
-            @arity_reach_not_sort cf Σ)
+        (hRed : @ChainReductionComplete_env cf)
         (hRelUniq : @RelSortUniqueEnvStatement cf)
         (hProjIndices : @ProjIndicesEnvStatement cf).
+
+(** What both "a constructor spine is not a type" and "a bare cofixpoint is not
+    a type" reduce to, DERIVED rather than assumed: section 5 of
+    PCUICRecordEta.v proves [arity_reach_not_sort] from Property 1, its
+    reduction half, both inputs to [arity_reach_not_sort_of] coming out of the
+    head view.  Section 121 of TO_REVIEW.md records the wiring; the old name is
+    kept. *)
+Let hArityReach : forall Σ : global_env_ext, wf Σ -> @arity_reach_not_sort cf Σ :=
+  @arity_reach_not_sort_env_of_inj cf hRelExcl hinj hRed.
 
 (* ========================================================================== *)
 (** * Validity, and the two halves of (O10)                                   *)
@@ -295,7 +305,7 @@ Theorem assembled_algo_type_conversion : @AlgoTypeConversionStatement cf.
 Proof using vgp hbeta hrelidx hiotaidx hCtorParams hRecordProj gaps hNeTypeEq
             hRelExcl hNoSortSProp hArityReach hRelUniq hCoFixReindex
             hConstructReindex hProjIndices hCtorSpine.
-  exact (algo_type_conversion hRelExcl gaps hNoSortSProp hArityReach
+  exact (algo_type_conversion hRelExcl gaps hNoSortSProp hRed
            hCoFixReindex hRelUniq
            hinj hlet hbeta hrelidx hiotaidx
            hCtorParams hRecordProj hCtorSpine

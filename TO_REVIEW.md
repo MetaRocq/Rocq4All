@@ -5804,6 +5804,103 @@ hypothesis for two, `ChainReductionComplete_env` and `ind_arity_upto_not_sort`,
 so it is a gain in kind rather than in count: the second of those is about
 SORTS and not about products, and neither is derivable from anything here.
 
+### 121. Wiring `arity_reach_not_sort` in, and finding that its other half is free too
+
+The third move of the kind sections 119 and 120 describe. It was meant to be
+the cheapest, the derivation being already written, and it turned into the
+largest result of the three: the constructor-spine family costs Property 1 and
+its reduction half, and nothing else at all.
+
+**Where it had to go.** The earliest consumer of `arity_reach_not_sort` is
+`Conversion/PCUICAlgoConvType.v`, at position 76 in build order, while the
+derivation sat in PCUICConstructSpine.v at 91 and the `telescope_whred_shape`
+it needs in `Conversion/PCUICWhnfTypeShape.v` at 79. Both moved to
+PCUICRecordEta.v at 72, where `arity_reach_not_sort` and
+`arity_reach_not_sort_of` already lived, so the derivation now sits next to the
+statement it discharges, as section 5 of that file. Its requires gained
+`Conversion/PCUICNormal.v`, `PCUICInduction.v` and PCUICOpenStatementsCore.v,
+none of which closes a cycle.
+
+One detail worth recording because it cost a compile: PCUICRecordEta.v does NOT
+import ssreflect, and neither did PCUICWhnfTypeShape.v, so
+`telescope_whred_shape` moved verbatim; but `ind_arity_upto_tProd_inv_of_inj`
+came from PCUICConstructSpine.v, which DOES, and its one ssreflect rewrite,
+`rewrite subst_it_mkProd_or_LetIn subst_mkApps /= Nat.add_0_r in ch1`, had to
+be respelled in the stdlib dialect, with commas and a `cbn`.
+
+**The other half was free, and I nearly logged the opposite.** Section 120
+predicted this wiring would trade one hypothesis for two, `arity_reach_not_sort`
+going out and `ChainReductionComplete` with `ind_arity_upto_not_sort` coming in,
+a gain in kind and not in count. I wrote that down, then checked it against
+`checkclosure`, which disagreed, and looking for the reason showed the
+prediction was wrong at the source: `ind_arity_upto_not_sort` is ALSO an
+instance of the head view's off diagonal.
+
+It says that a telescope over an applied inductive does not chain-convert to a
+SORT. Its target is already weak head normal, so reduce the source with
+`ChainReductionComplete`, ask `telescope_whred_shape` what it became, and both
+answers are refuted by the head view: a product against a sort and an applied
+inductive against a sort are each off the diagonal. No typing enters anywhere,
+which is exactly why this one goes through where section 119's spine reading
+did not: `ind_arity_upto` carries no typing and does not need to.
+
+So both inputs to `arity_reach_not_sort_of` are now theorems,
+`ind_arity_upto_not_sort_of_inj` and `ind_arity_upto_tProd_inv_of_inj`, and
+
+    arity_reach_not_sort_of_inj
+      : wf Σ -> relevance_exclusive Σ -> ChainTypeConstructorsInj Σ
+        -> ChainReductionComplete Σ -> arity_reach_not_sort
+
+with `ind_arity_upto_not_sort` gone from the census as an assumption and its
+lift never needed.
+
+**The sites.** Five files took `Context (hArityReach : @arity_reach_not_sort cf
+Σ)` per environment and two took the lift. Each became
+
+    Context (hRed : ChainReductionComplete Σ).
+    Let hArityReach : @arity_reach_not_sort cf Σ :=
+      @arity_reach_not_sort_of_inj cf Σ wfΣ hrel (hinj Σ wfΣ) hRed.
+
+the same `Let` device as section 120, so nothing below changes. Two of the five,
+`Conversion/PCUICAlgoConvType.v` and `Conversion/PCUICAlgoConvSymFix.v`,
+declared `hArityReach` BEFORE the injectivity hypotheses the derivation needs,
+so the `hinj`/`hlet` block moved up in those two files. That is a section
+variable reordering, and it broke eleven POSITIONAL applications:
+`conv_type_conv` in four files, `neutral_at_prod`, `cumul_mfixpoint_swap`,
+`cn_Fix_sym` twice, `cn_CoFix_sym` twice, `algo_type_conversion` and the
+explicit-binder theorem itself. Sections 97, 109 and 120 all record the same
+hazard and the same remedy: let the build enumerate them.
+
+**What the headline types say now.** `assembled_algo_type_conversion` takes
+`ChainTypeConstructorsInj_env`, `LetInSortInv_env` and
+`ChainReductionComplete_env`, and mentions neither `arity_reach_not_sort` nor
+`ind_arity_upto_not_sort`. No `Context` anywhere assumes either. The only
+remaining mention of the first is `whnf_type_shape_of_reach`'s explicit
+hypothesis in `Conversion/PCUICWhnfTypeShape.v`, a derivation taking the fact
+by name, exactly like PCUICValidityFull.v's four.
+
+**The census, and what its number does and does not mean.** `checkclosure`
+reports 2 structural and 46 conditional pairs, down from 51. The arithmetic is
+worth spelling out, because the number is easy to misread. A pair is
+(statement, assuming file), and only statements that are BOTH proved somewhere
+and assumed somewhere produce pairs. `arity_reach_not_sort` was proved by
+`arity_reach_not_sort_of` (conditionally) and assumed in five files, hence five
+pairs; it is now assumed in none, so those five are gone.
+`ChainReductionComplete`, which replaces it, is assumed in five files and
+proved nowhere, so it produces no pairs at all. The count therefore fell by
+five while the number of open FACTS went from one to one. The pair count
+measures wiring that has not been done, not how much is open; section 113's
+list of names is what measures the latter.
+
+**Where that leaves the family.** Nothing. Both statements
+Conversion/PCUICTypeShape.v parked, `ind_arity_upto_not_sort` and
+`ind_arity_upto_tProd_inv`, are proved, and with them
+`NoCtorAtSortStatement`, `CoFixTyStatement`, `WhnfTypeShapeStatement` and
+`arity_reach_not_sort`. What Property 1 has now discharged, across sections 119
+to 121, is the whole of injectivity of `tProd` down a telescope in both its
+readings, validity's cost, and the constructor-spine family. What it has not
+discharged is `LetInSortInvStatement`, which is not about conversion at all.
+
 ---
 
 ## Current state of affairs, 2026-09-10

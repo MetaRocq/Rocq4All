@@ -567,46 +567,10 @@ Section ShapeRed.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
         {hrel : relevance_exclusive Σ}.
 
-(** The shape of a TELESCOPE's weak head normal form, and the reason the three
-    remaining statements of section 113 could not use Property 1 directly.
-
-    [it_mkProd_or_LetIn Δ C] is a weak head normal form when the outermost
-    declaration of [Δ] is an assumption, being then a [tProd], and is NOT one
-    when it is a definition, being then a [tLetIn], which zeta-steps.  So a
-    telescope either already exposes a product or reduces, declaration by
-    declaration, to its codomain under a substitution.  Nothing here needs
-    typing: [wh_zeta] is purely syntactic. *)
-Lemma telescope_whred_shape {Γ} Δ {ind u l} :
-  (∑ na ty Δ' l',
-     @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
-            (tProd na ty (it_mkProd_or_LetIn Δ' (mkApps (tInd ind u) l')))
-     × (#|l'| = #|l|))
-  + (∑ l', @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
-                  (mkApps (tInd ind u) l')
-           × (#|l'| = #|l|) × (context_assumptions Δ = 0)).
-Proof using Type.
-  revert l. induction Δ using ctx_length_rev_ind; intros l.
-  - right. exists l. cbn. split; [apply whred_refl|]. split; reflexivity.
-  - rename Γ0 into Δ. rename X into IH.
-    rewrite it_mkProd_or_LetIn_app.
-    destruct d as [na [b|] ty].
-    + cbn.
-      destruct (IH (subst_context [b] 0 Δ) ltac:(len; lia)
-                   (map (subst [b] #|Δ|) l))
-        as [(na' & ty' & Δ' & l' & r & hl)|(l' & r & hl & hass)].
-      * left. exists na', ty', Δ', l'. split.
-        { eapply whred_step; [apply wh_zeta|].
-          unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
-          rewrite Nat.add_0_r. exact r. }
-        now rewrite hl, length_map.
-      * right. exists l'. split.
-        { eapply whred_step; [apply wh_zeta|].
-          unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
-          rewrite Nat.add_0_r. exact r. }
-        split; [now rewrite hl, length_map|].
-        rewrite context_assumptions_app. cbn. rewrite Nat.add_0_r.
-        now rewrite context_assumptions_subst_context in hass.
-    + cbn. left. exists na, ty, Δ, l. split; [apply whred_refl|reflexivity].
-Qed.
+(** [telescope_whred_shape] moved to PCUICRecordEta.v, where the SHAPE reading
+    of injectivity down a telescope now lives: the earliest consumer of
+    [arity_reach_not_sort] is Conversion/PCUICAlgoConvType.v, upstream of this
+    file, so the derivation had to go upstream with it.  Section 121 of
+    TO_REVIEW.md records the move. *)
 
 End ShapeRed.

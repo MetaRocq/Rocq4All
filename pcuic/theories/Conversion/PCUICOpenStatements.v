@@ -314,7 +314,17 @@ Local Open Scope type_scope.
 (*  NeTypeEqAlgoStatement          Conversion/PCUICAlgoConvEta.v              *)
 (*  no_type_former_at_prod         Conversion/PCUICNoBlock.v                  *)
 (*  no_sort_at_sProp               Conversion/PCUICSortRelevance.v            *)
-(*  arity_reach_not_sort           PCUICRecordEta.v                           *)
+(*  arity_reach_not_sort           PCUICRecordEta.v; DERIVED, not assumed,     *)
+(*                                 anywhere, by                               *)
+(*                                 [arity_reach_not_sort_of_inj] in section 5  *)
+(*                                 there, from Property 1 and its reduction    *)
+(*                                 half alone.  Section 121 of TO_REVIEW.md    *)
+(*                                 records the wiring.                         *)
+(*  ind_arity_upto_not_sort        Conversion/PCUICTypeShape.v; DERIVED too,   *)
+(*                                 by [ind_arity_upto_not_sort_of_inj] in       *)
+(*                                 section 5 of PCUICRecordEta.v, so the whole  *)
+(*                                 constructor-spine family costs Property 1    *)
+(*                                 and its reduction half and nothing else      *)
 (*  ctor_param_telescope           PCUICRecordEta.v                           *)
 (*  beta_obligation                Conversion/PCUICAlgoConvSound.v            *)
 (*  ind_spine_inversion            Conversion/PCUICAlgoConvSound.v            *)
@@ -1863,10 +1873,12 @@ Definition CoFixReindexEnvStatement {cf : checker_flags} : Type :=
       relevant and irrelevant;
     - [no_sort_at_sProp] (Conversion/PCUICSortRelevance.v): a sort is never
       typed at [sProp];
-    - [arity_reach_not_sort] (PCUICRecordEta.v, section 4): the one residue
-      that "a constructor spine is not a type" reduces to.  (O4)'s [hConstr]
-      is obtained from it by [no_constructor_at_sort_from_reach], so [hConstr]
-      is not assumed;
+    - [ChainReductionComplete], the reduction half of Property 1, which is all
+      "a constructor spine is not a type" now costs: section 5 of
+      PCUICRecordEta.v derives [arity_reach_not_sort] from the head view and
+      this, and (O4)'s [hConstr] comes from it by
+      [no_constructor_at_sort_from_reach], so neither [hConstr] nor
+      [arity_reach_not_sort] is assumed;
     - [hRelUniq]: the relevance of the sort a type is typed at does not depend
       on which sorting derivation is used;
     - [hProjIndices]: the [cd_eta_record] residue of (O4), a comparison of the
