@@ -124,7 +124,6 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICOpenStatements PCUICSoundnessOf
      PCUICValidityProj PCUICWhredSR
      PCUICIndSpine.
-From MetaRocq.PCUIC Require Import PCUICOpenStatementsCore.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -212,14 +211,7 @@ Let hWhnfOf : WhnfOfStatement Σ :=
     the typed conversion.  Conversion/PCUICTypeShape.v and PCUICConstructSpine.v
     park the same fact at other codomains.  [validity_global] follows in the
     line just after. *)
-Context (hinj : @ChainTypeConstructorsInj_env cf).
-
-(** What validity costs, [PCUICIndSpine.telescope_chain_app_env], is now
-    DERIVED from the two above rather than assumed: section 120 of
-    TO_REVIEW.md.  It is kept under its old name so that everything below
-    reads as it did. *)
-Let vg : @telescope_chain_app_env cf :=
-  @telescope_chain_app_env_of_inj cf hinj.
+Context (vg : @telescope_chain_app_env cf).
 
 (** Validity's global-head residue, from which [validity_sort] of
     PCUICValidity.v gives a sorting of any type that types something. *)
@@ -278,15 +270,10 @@ Context (hNeTypeEqA : NeTypeEqAlgoStatement).
     sorting derivation is used. *)
 Context (hRelUniq : RelSortUniqueStatement Σ).
 
-(** Both "a constructor spine is not a type" and "a bare cofixpoint is not a
-    type" reduce to [arity_reach_not_sort] of PCUICRecordEta.v, section 4, and
-    that is DERIVED in section 5 there from Property 1 and its reduction half
-    alone: BOTH inputs to [arity_reach_not_sort_of] come out of the head view,
-    the product one by [ind_arity_upto_tProd_inv_of_inj] and the sort one by
-    [ind_arity_upto_not_sort_of_inj].  Section 121 of TO_REVIEW.md records the
-    wiring; [hArityReach] keeps the old name for the derived fact. *)
-Let hArityReach : @arity_reach_not_sort cf Σ :=
-  @arity_reach_not_sort_of_inj cf Σ wfΣ (hinj Σ wfΣ).
+(** The ONE residue that both "a constructor spine is not a type" and "a bare
+    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
+    PCUICRecordEta.v, section 4. *)
+Context (hArityReach : @arity_reach_not_sort cf Σ).
 
 (** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
@@ -334,12 +321,12 @@ Context (hO14 : @ConvTypeIndependenceStatement cf).
 (** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ hinj hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
+  @algo_impl_spec_check_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
 
 (** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
-  @algo_impl_spec_whnf_of cf Σ wfΣ hinj hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
+  @algo_impl_spec_whnf_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
 
 (** The [cd_Construct] re-indexing of (O4). *)
 Context (hConstructReindex : ConstructReindexStatement Σ).
@@ -354,9 +341,8 @@ Context (hProjIndices : ProjIndicesStatement Σ).
     this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq
-      hinj
-      hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+    @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq hArityReach
+      vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
