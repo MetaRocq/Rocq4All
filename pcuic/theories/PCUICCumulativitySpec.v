@@ -562,9 +562,19 @@ Inductive cumulSpec0 {cf : checker_flags}
     cumul_branches (fun Γ t u A => Σ ;;; Γ ⊢ t ≤s[Conv] u : A) Γ p brs brs' typs ->
     Σ ;;; Γ ⊢ tCase ci p c brs ≤s[pb] tCase ci p' c' brs' : mkApps ptm (indices ++ [c])
 
-| cumul_Proj : forall p c c' u mdecl idecl cdecl pdecl args,
+| cumul_Proj : forall p c c' u mdecl idecl cdecl pdecl args s,
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     #|args| = ind_npars mdecl ->
+    (* The CONCLUSION TYPE is sorted.  Like [cumul_Lambda]'s and
+       [cumul_LetIn]'s codomain premises this goes beyond mirroring
+       [type_Proj], which does not sort the projection's instantiated type,
+       and for the same reason: the right half of this case in
+       [PCUICCumulTyping.cumulSpec0_typing] retypes [tProj p c'] along a
+       substitution congruence, and both [type_Cumul]'s second premise and
+       the congruence (G5) want that sort.  Section 119 of TO_REVIEW.md
+       records the trade; the premise is free at every construction site
+       except the ones that already carry validity, where it is free too. *)
+    typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) (tSort s) ->
     Σ ;;; Γ ⊢ c ≤s[Conv] c' : mkApps (tInd p.(proj_ind) u) args ->
     Σ ;;; Γ ⊢ tProj p c ≤s[pb] tProj p c' : subst0 (c :: List.rev args) pdecl.(proj_type)@[u]
 
@@ -972,9 +982,11 @@ Section CumulSpec0IndAll.
                (mkApps ptm (indices ++ [c]))) ->
 
     (* 14. cumul_Proj *)
-    (forall Γ pb p c c' u mdecl idecl cdecl pdecl args,
+    (forall Γ pb p c c' u mdecl idecl cdecl pdecl args s,
         declared_projection Σ p mdecl idecl cdecl pdecl ->
         #|args| = ind_npars mdecl ->
+        typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u])
+          (tSort s) ->
         cumulS Γ Conv c c' (mkApps (tInd p.(proj_ind) u) args) ->
         P Γ Conv c c' (mkApps (tInd p.(proj_ind) u) args) ->
         P Γ pb (tProj p c) (tProj p c')
@@ -1184,8 +1196,8 @@ Section CumulSpec0IndAll.
       | na na' t t' ty ty' codom s s2 u u' Hna Hj Ht Hty Hcod Hu (* 12 LetIn  *)
       | ci p p' pty ps c c' brs brs' typs indices mdecl idecl
           predctx ptm Hdecl Hret Hside Hbrty Hp Hc Hbrs         (* 13 Case    *)
-      | pr c c' ui mdecl idecl cdecl pdecl args
-          Hdecl Hnpars Hc                                       (* 14 Proj    *)
+      | pr c c' ui mdecl idecl cdecl pdecl args s
+          Hdecl Hnpars Hs Hc                                    (* 14 Proj    *)
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
           Hwff Hwff' Hmfix                                      (* 15 Fix     *)
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
@@ -1258,8 +1270,8 @@ Section CumulSpec0IndAll.
                  { refine (All3_cons _ (aux' _ _ _ rs)).
                    destruct r as [Heqctx Hbody].
                    exact (Heqctx , (Hbody , aux _ _ _ _ _ Hbody)). } }
-    (* 14 *) - exact (Xproj Γ pb pr c c' ui mdecl idecl cdecl pdecl args
-                        Hdecl Hnpars Hc (aux _ _ _ _ _ Hc)).
+    (* 14 *) - exact (Xproj Γ pb pr c c' ui mdecl idecl cdecl pdecl args s
+                        Hdecl Hnpars Hs Hc (aux _ _ _ _ _ Hc)).
     (* 15 *) - refine (Xfix Γ pb mfix mfix' idx d Hnth Hwf Hg Hg'
                          Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' _).
                clear -Hmfix aux.
@@ -1464,9 +1476,11 @@ Section ConvSpec0IndAll.
                (mkApps ptm (indices ++ [c]))) ->
 
     (* 14. cumul_Proj *)
-    (forall Γ p c c' u mdecl idecl cdecl pdecl args,
+    (forall Γ p c c' u mdecl idecl cdecl pdecl args s,
         declared_projection Σ p mdecl idecl cdecl pdecl ->
         #|args| = ind_npars mdecl ->
+        typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u])
+          (tSort s) ->
         convS Γ c c' (mkApps (tInd p.(proj_ind) u) args) ->
         P Γ c c' (mkApps (tInd p.(proj_ind) u) args) ->
         P Γ (tProj p c) (tProj p c')
@@ -1701,10 +1715,10 @@ Section ConvSpec0IndAll.
           intros Δ x y B [h ih]. exact (h, ih eq_refl). }
         { refine (cumul_branches_impl Hbrs _).
           intros Δ x y B [h ih]. exact (h, ih eq_refl). }
-      - intros Γ pb p c c' u mdecl idecl cdecl pdecl args
-               Hdecl Hnpars Hc IHc e; subst pb.
-        exact (Xproj Γ p c c' u mdecl idecl cdecl pdecl args
-                 Hdecl Hnpars Hc (IHc eq_refl)).
+      - intros Γ pb p c c' u mdecl idecl cdecl pdecl args s
+               Hdecl Hnpars Hs Hc IHc e; subst pb.
+        exact (Xproj Γ p c c' u mdecl idecl cdecl pdecl args s
+                 Hdecl Hnpars Hs Hc (IHc eq_refl)).
       - intros Γ pb mfix mfix' idx decl Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
                Hwff Hwff' Hmfix e; subst pb.
         refine (Xfix Γ mfix mfix' idx decl Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
@@ -1923,13 +1937,15 @@ Section CumulSpec0Rect.
                        Hdecl Hret Hside Hbrty Hp Hc Hbrs)) ->
 
     (* 14. cumul_Proj *)
-    (forall Γ pb p c c' u mdecl idecl cdecl pdecl args
+    (forall Γ pb p c c' u mdecl idecl cdecl pdecl args s
             (Hdecl : declared_projection Σ p mdecl idecl cdecl pdecl)
             (Hnpars : #|args| = ind_npars mdecl)
+            (Hs : typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u])
+                    (tSort s))
             (Hc : cumulS Γ Conv c c' (mkApps (tInd p.(proj_ind) u) args)),
         P _ _ _ _ _ Hc ->
         P _ _ _ _ _ (@cumul_Proj cf typing Σ Γ pb p c c' u mdecl idecl cdecl
-                       pdecl args Hdecl Hnpars Hc)) ->
+                       pdecl args s Hdecl Hnpars Hs Hc)) ->
 
     (* 15. cumul_Fix *)
     (forall Γ pb mfix mfix' idx decl
@@ -2151,7 +2167,7 @@ Section CumulSpec0Rect.
       | na na' t t' ty ty' codom s s2 u u' Hna Hj Ht Hty Hcod Hu
       | ci p p' pty ps c c' brs brs' typs indices mdecl idecl
           predctx ptm Hdecl Hret Hside Hbrty Hp Hc Hbrs
-      | pr c c' ui mdecl idecl cdecl pdecl args Hdecl Hnpars Hc
+      | pr c c' ui mdecl idecl cdecl pdecl args s Hdecl Hnpars Hs Hc
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
           Hwff Hwff' Hmfix
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
@@ -2226,8 +2242,8 @@ Section CumulSpec0Rect.
                    unfold cumul_branch_dep.
                    destruct r as [Heqctx Hbody]. cbn.
                    exact (aux _ _ _ _ _ Hbody). } }
-    (* 14 *) - exact (Xproj Γ pb pr c c' ui mdecl idecl cdecl pdecl args
-                        Hdecl Hnpars Hc (aux _ _ _ _ _ Hc)).
+    (* 14 *) - exact (Xproj Γ pb pr c c' ui mdecl idecl cdecl pdecl args s
+                        Hdecl Hnpars Hs Hc (aux _ _ _ _ _ Hc)).
     (* 15 *) - refine (Xfix Γ pb mfix mfix' idx d Hnth Hwf Hg Hg'
                          Hty1 Hbod1 Hty2 Hbod2 Hwff Hwff' Hmfix _).
                clear -Hmfix aux.

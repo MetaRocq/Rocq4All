@@ -152,7 +152,8 @@ Section CumulSize.
                          + cumulSpec0_size ((Hp.2).2).2)
                     (mx (cumulSpec0_size Hc)
                         (all3_size _ (fun _ _ _ b => cumulSpec0_size b.2) Hbrs))))))
-    (* 14 *) | cumul_Proj _ _ _ _ _ _ _ _ _ _ _ c => S (cumulSpec0_size c)
+    (* 14 *) | cumul_Proj _ _ _ _ _ _ _ _ _ _ _ _ hs c =>
+                 S (mx (tsize _ _ _ _ hs) (cumulSpec0_size c))
     (* 15 *) | cumul_Fix _ _ _ _ _ w _ _ a1 a2 a3 a4 _ _ hm =>
                  S (mx (All_local_env_size (tsize Σ) _ w)
                     (mx (all_size _ (fun x p => on_def_type_size (tsize Σ) _ _ p) a1)
@@ -1329,9 +1330,12 @@ Section CombinedInd.
                     (mkApps ptm (indices ++ [c]))) ->
 
     (* C14. cumul_Proj *)
-    (forall Γ pb p c c' u mdecl idecl cdecl pdecl args,
+    (forall Γ pb p c c' u mdecl idecl cdecl pdecl args s,
         declared_projection Σ p mdecl idecl cdecl pdecl ->
         #|args| = ind_npars mdecl ->
+        Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s ->
+        Ptyping Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u])
+          (tSort s) ->
         cumulT Γ Conv c c' (mkApps (tInd p.(proj_ind) u) args) ->
         Pcumul Γ Conv c c' (mkApps (tInd p.(proj_ind) u) args) ->
         Pcumul Γ pb (tProj p c) (tProj p c')

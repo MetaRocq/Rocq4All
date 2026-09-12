@@ -5609,6 +5609,78 @@ way `cumul_App`'s typing premise was), the five stability files
 `PCUICUnivSubstitutionTyp.v` and `Conversion/PCUICOnFreeVarsSpec.v`, and the
 `cumul_LetIn` application inside `cumul_LetIn_right`'s own proof.
 
+### 119. `cumul_Proj` carries its conclusion type's sort: presupposition reads validity nowhere directly
+
+This is the last of the five. `cumul_Proj` gains
+`typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) (tSort s)`,
+the sort of the type the rule concludes at, which is exactly what case 14 of
+`PCUICCumulTyping.cumulSpec0_typing` used to read off validity for the second
+premise of its `type_Cumul` step and for `(G5)`, the substitution congruence
+on the projection's type.
+
+**What it buys.** No case of `cumulSpec0_typing` reads validity directly any
+more. `(G1)` is consumed only by the three rules that read a global
+declaration, cases 5, 6 and 8, and only through
+`Typing/PCUICUnivInstanceCongr.typing_univ_instance_congr_decl`. Case 14 is
+now `(G5)` alone, and the per-case table says so.
+
+**What it cost, site by site.** Four kinds of construction site, as with the
+previous two sections:
+
+- the stability files transport the premise the way they transport the
+  conclusion type, since it IS the conclusion type: `Typing/PCUICRenameTyp.v`
+  and `PCUICInstTyp.v` rewrite it by the same `e` they prove for the
+  conclusion, `PCUICUnivSubstitutionTyp.v` by the same two
+  `subst_instance_subst` / `subst_instance_two` steps, and
+  `PCUICContextConversionTyp.v` by the typing induction hypothesis. In
+  `Conversion/PCUICOnFreeVarsSpec.v` the premise is simply skipped;
+- `Typing/PCUICUnivInstanceCongr.v` was already given validity in section 118,
+  so its `type_Proj` case builds `type_Proj` and destructs `validity_mod`
+  exactly as the `type_Lambda` and `type_LetIn` cases do. Free;
+- `Conversion/PCUICAlgoConvComplete.complete_Proj`, the (O8) case for the
+  rule, takes the premise as a hypothesis and passes it on: the
+  specification hands it over, so the completeness direction only forwards it;
+- the two places that build `cumul_Proj` from an ALGORITHMIC derivation are
+  the real cost, and both are in `Conversion/PCUICAlgoConvSound.v`.
+
+**The two soundness sites, and the one refactor they forced.** In
+`whred1_cumulSpec_gen`'s `wh_proj_c` case validity is already a hypothesis and
+the scrutinee's typing is a premise of `type_Proj`, so the sort is three lines.
+In `algo_impl_spec_all`'s `cn_Proj` case, which is (O3), neither is at hand:
+the algorithmic rule `cn_Proj` carries `declared_projection` and the parameter
+count and nothing else. What was needed is the scrutinee's typing, and that is
+`conv_ne_whnf_subject_typed`, which was already PROVED, but in
+`Conversion/PCUICAlgoConvEta.v`, downstream of the soundness file.
+
+Rather than restate it, it was MOVED, together with `conv_ne_subject_typed`,
+`conv_check_subject_typed` and `red_typed_cumulSpec0_conv`, into
+`Conversion/PCUICAlgoConvProps.v`, where the rest of the basic properties of
+the four judgements live and where `retype_along_red` (which their proofs use)
+already is. They are now stated at the AT-form of (O2),
+`Whred1CumulSpecAtStatement Σ`, which is all their proofs ever used;
+`retype_along_red` and `red_typed_cumulSpec0` gained `_at` variants and are
+one-liners over them. That matters because soundness PROVES (O2) for its own
+environment, as `whred1_cumulSpec`, from validity's residue and the three
+reduction obligations, so it can supply the AT-form and does not have to
+assume the environment-quantified one. The four call sites in
+`PCUICAlgoConvEta.v` and `PCUICAlgoConvComplete.v` now pass `(hO2 Σ wfΣ)`.
+
+So (O3) does not gain an assumption: it gains a dependence on its own already
+proved (O2), plus validity, which its section already carries as `gv`.
+
+**What the five sections together have done.** `cumulSpec0` now carries the
+sort of the relevant type at `cumul_beta`, `cumul_zeta`, `cumul_Lambda`,
+`cumul_LetIn` and `cumul_Proj`, which are exactly the rules where the
+corresponding `type_*` rule does not sort it. Presupposition needs validity
+only at the three declaration rules, through the universe instance congruence.
+The specification is bigger by five premises and the presupposition proof is
+smaller by five appeals to validity, which is the trade the owner proposed and
+which is worth taking because it is the SPECIFICATION that the algorithmic
+direction has to reconstruct.
+
+`checkclosure` is unchanged at 2 structural and 46 conditional pairs. Both
+builds exit 0; no `admit`, no `Admitted`, no new axiom.
+
 ---
 
 ## Current state of affairs, 2026-09-10

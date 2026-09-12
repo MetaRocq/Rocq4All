@@ -515,7 +515,7 @@ Proof.
       rewrite forallb_app hindices /=. now rewrite hco.
 
   (* --- 14. cumul_Proj ------------------------------------------ proved -- *)
-  - intros Γ pb pr c c' ui mdecl idecl cdecl pdecl args hdecl hlen _ ih hΓ.
+  - intros Γ pb pr c c' ui mdecl idecl cdecl pdecl args s hdecl hlen _ _ ih hΓ.
     destruct (ih hΓ) as [hc [hc' hind]].
     rewrite on_free_vars_mkApps in hind. move/andP: hind => [] _ hind.
     repeat split => //=.

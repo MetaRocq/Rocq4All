@@ -1059,7 +1059,8 @@ Proof.
       exact (cumul_branches_inst Allbr hbrs hΔ hσ).
 
   (* C14. cumul_Proj *)
-  - intros Γ pb pr c c' u mdecl idecl cdecl pdecl args isdecl hlen cc icc Δ σ hΔ hσ hΓ.
+  - intros Γ pb pr c c' u mdecl idecl cdecl pdecl args sp isdecl hlen hps ihps
+      cc icc Δ σ hΔ hσ hΓ.
     cbn.
     assert (e : (subst0 (c :: List.rev args) (proj_type pdecl)@[u]).[σ]
               = subst0 (c.[σ] :: List.rev (map (inst σ) args)) (proj_type pdecl)@[u]).
@@ -1070,6 +1071,9 @@ Proof.
       rewrite List.length_rev. rewrite hlen. assumption. }
     rewrite e. eapply cumul_Proj; tea.
     + rewrite length_map. assumption.
+    + (* the conclusion type's sort, transported exactly as the conclusion
+         type itself is *)
+      specialize (ihps _ _ hΔ hσ). rewrite e in ihps. exact ihps.
     + specialize (icc _ _ hΔ hσ hΓ). now rewrite inst_mkApps in icc.
 
   (* C15. cumul_Fix *)

@@ -636,11 +636,18 @@ Proof using All.
     + exact hbtys.
 
   (* T11. type_Proj.  [cumul_Proj]; the projection type moves by
-     [subst_instance_subst] and [subst_instance_two]. *)
+     [subst_instance_subst] and [subst_instance_two].  [cumul_Proj] is
+     sort-pinned where [type_Proj] is not, so the sort of the instantiated
+     projection type comes from validity, as at T4 and T5. *)
   - intros Γ p c ui mdecl idecl cdecl pdecl args isdecl hc ihc hlen u u' univs cu cu' hcmp.
-    cbn. rewrite subst_instance_subst subst_instance_two.
     assert (e : (c :: List.rev args)@[u] = c@[u] :: List.rev (args@[u]))
       by (cbn; f_equal; apply map_rev).
+    pose proof (hproj := type_Proj Σ Γ p c ui mdecl idecl cdecl pdecl args
+                           isdecl hc hlen).
+    destruct (validity_mod gv hproj) as (_ & sp & hsp & _). cbn in hsp.
+    pose proof (hspu := typing_subst_instance (wfΣ := wfΣ) cu hsp).
+    cbn in hspu. rewrite subst_instance_subst subst_instance_two e in hspu.
+    cbn. rewrite subst_instance_subst subst_instance_two.
     rewrite e.
     eapply cumul_Proj; tea.
     + rewrite map_length //.

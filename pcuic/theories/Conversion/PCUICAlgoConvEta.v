@@ -461,19 +461,12 @@ Qed.
 (** * 2. Typing read off the judgements                                       *)
 (* ========================================================================== *)
 
-(** A typed reduction sequence at a sort is a [Conv] comparison.  The same
-    induction as [red_typed_cumulSpec0] of Conversion/PCUICAlgoConvProps.v,
-    which states it at [Cumul]; the [Conv] orientation is what [cumul_Sym]
-    consumes to run the retyping BACKWARDS along the reduction. *)
-Lemma red_typed_cumulSpec0_conv {Γ s A B} :
-  red_typed typing Σ Γ (tSort s) A B -> Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s.
-Proof using wfΣ hO2.
-  induction 1 as [t ht|t v u ht r _ ih].
-  - now apply cumul_Refl.
-  - eapply cumul_Trans; [| |exact ih].
-    + exact (wf_local_closed_context (typing_wf_local ht)).
-    + eapply cumul_Sym, cumul_Sym. exact (hO2 Σ wfΣ Γ t v (tSort s) ht r).
-Qed.
+(** [red_typed_cumulSpec0_conv], [conv_check_subject_typed],
+    [conv_ne_subject_typed] and [conv_ne_whnf_subject_typed] used to be proved
+    here.  They are now in Conversion/PCUICAlgoConvProps.v, stated at the
+    AT-form of (O2), because Conversion/PCUICAlgoConvSound.v needs the last of
+    them at [cn_Proj] and is upstream of this file.  They are applied below as
+    [... (hO2 Σ wfΣ) ...]. *)
 
 (** Both sides of a comparison AT A SORT are types at that sort.  Free: the
     type index of a [cc_red] does not reduce when it is a sort, and the two
@@ -488,75 +481,6 @@ Proof using Type.
          |exact (red_typed_source _ _ _ _ _ _ r1)].
 Qed.
 
-(** The left subject of a CHECKING comparison is typed at the index.  One
-    [cc_red], then the retyping backwards along the type's reduction. *)
-Lemma conv_check_subject_typed {Γ pb t u A} :
-  Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- t : A.
-Proof using wfΣ hO2.
-  intro h. depelim h.
-  eapply type_Cumul.
-  - exact (red_typed_source _ _ _ _ _ _ r0).
-  - exact t0.
-  - apply cumul_Sym. exact (red_typed_cumulSpec0_conv r).
-Qed.
-
-(** The left subject of a NEUTRAL comparison is typed at the type the
-    comparison infers.  This is what (O14) has to be applied to, and it is not
-    available anywhere on this branch; the seven rules of [conv_ne] each carry
-    exactly the premises of the matching rule of [typing], which is what makes
-    the induction go through with nothing new.  [cn_App], [cn_Case] and
-    [cn_Proj] read their head's typing off the [~W] premise, and the
-    [red_typed] sequence inside that premise is what the retyping moves it
-    along. *)
-Lemma conv_ne_subject_typed :
-  forall Γ pb t u M, Σ ;;; Γ ⊢ t ~N[pb] u ▹ M -> Σ ;;; Γ |- t : M.
-Proof using wfΣ hO2.
-  fix aux 6. intros Γ pb t u M h. destruct h as
-    [ n A ht
-    | c decl ui ui' wfΓ hd hci hci' hcmp
-    | f f' a a' na A B s hprod hhead harg hnef hnef'
-    | ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl
-      predctx ptm predctx' ptm'
-      hdecl hret hside hbrty hret' hside' hbrty' hp hc1 hc2 hbrs
-    | p c c' ui mdecl idecl cdecl pdecl args hdecl hlen hc
-    | mfix mfix' idx decl hnth wfΓ hg hg' hty hbod hty' hbod' hwfx hwfx' hcv
-    | mfix mfix' idx decl hnth wfΓ hg hg' hty hbod hty' hbod' hwfx hwfx' hcv ].
-  - (* cn_Rel: the rule's own typing premise *) exact ht.
-  - (* cn_Const *) now eapply type_Const.
-  - (* cn_App *)
-    depelim hhead.
-    eapply type_App; [exact hprod| |exact (conv_check_subject_typed harg)].
-    eapply (retype_along_red hO2); [eassumption|].
-    match goal with
-    | hc : @conv_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
-    end.
-  - (* cn_Case *)
-    depelim hc1.
-    eapply type_Case; [exact hdecl|exact hret| |exact hside|exact hbrty].
-    eapply (retype_along_red hO2); [eassumption|].
-    match goal with
-    | hc : @conv_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
-    end.
-  - (* cn_Proj *)
-    depelim hc.
-    eapply type_Proj; [exact hdecl| |exact hlen].
-    eapply (retype_along_red hO2); [eassumption|].
-    match goal with
-    | hc : @conv_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
-    end.
-  - (* cn_Fix *)
-    eapply type_Fix; [exact wfΓ|exact hg|exact hnth|exact hty|exact hbod|exact hwfx].
-  - (* cn_CoFix *)
-    eapply type_CoFix; [exact wfΓ|exact hg|exact hnth|exact hty|exact hbod|exact hwfx].
-Qed.
-
-Lemma conv_ne_whnf_subject_typed {Γ pb t u M} :
-  Σ ;;; Γ ⊢ t ~W[pb] u ▹ M -> Σ ;;; Γ |- t : M.
-Proof using wfΣ hO2.
-  intro h. depelim h.
-  eapply (retype_along_red hO2); [eassumption|].
-  eapply conv_ne_subject_typed; eassumption.
-Qed.
 
 (* ========================================================================== *)
 (** * 3. Neutrality of an application whose argument is neutral               *)
@@ -745,7 +669,7 @@ Proof using wfΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA.
                     Conv (tRel 0) (tRel 0) V wrel0 wrel0 hrel0 hrel0 hneV).
           rewrite <- hgA. exact (cored_map hg _ _ hcored). }
       (* the head's inferred type is a PRODUCT, and its domain takes [tRel 0] *)
-      assert (htM : Σ ;;; Ξ |- t : M) by exact (conv_ne_whnf_subject_typed hne).
+      assert (htM : Σ ;;; Ξ |- t : M) by exact (conv_ne_whnf_subject_typed (hO2 Σ wfΣ) hne).
       assert (wM : whnf Σ Ξ M) by (depelim hne; assumption).
       destruct (hNeTypeEqA _ _ _ _ wt htB htM) as (sBM & hBM).
       destruct (conv_check_tProd_inv hBM) as (M' & rM & wM' & disj).

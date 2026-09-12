@@ -1324,7 +1324,8 @@ Proof.
       exact (cumul_branches_rename Allbr hbrs hf).
 
   (* C14. cumul_Proj *)
-  - intros Γ pb pr c c' u mdecl idecl cdecl pdecl args isdecl hlen cc icc P Δ f hf hΓ.
+  - intros Γ pb pr c c' u mdecl idecl cdecl pdecl args sp isdecl hlen hps ihps
+      cc icc P Δ f hf hΓ.
     cbn.
     assert (e : rename f (subst0 (c :: List.rev args) (proj_type pdecl)@[u])
               = subst0 (rename f c :: List.rev (map (rename f) args)) (proj_type pdecl)@[u]).
@@ -1335,6 +1336,9 @@ Proof.
       rewrite List.length_rev. rewrite hlen. assumption. }
     rewrite e. eapply cumul_Proj; tea.
     + rewrite length_map. assumption.
+    + (* the conclusion type's sort, transported by the typing induction
+         hypothesis the same way the conclusion type itself is *)
+      specialize (ihps _ _ _ hf). rewrite e in ihps. exact ihps.
     + specialize (icc _ _ _ hf hΓ). now rewrite rename_mkApps in icc.
 
   (* C15. cumul_Fix *)

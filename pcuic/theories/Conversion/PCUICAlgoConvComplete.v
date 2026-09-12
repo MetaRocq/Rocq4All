@@ -1446,7 +1446,7 @@ Lemma ne_to_ne_whnf {Γ pb t u B} :
   Σ ;;; Γ ⊢ t ~N[Conv] u ▹ B -> ∑ M, Σ ;;; Γ ⊢ t ~W[pb] u ▹ M.
 Proof using wfΣ hO2 hValid hWhnfOf.
   intro h.
-  assert (ht : Σ ;;; Γ |- t : B) by (eapply conv_ne_subject_typed; eassumption).
+  assert (ht : Σ ;;; Γ |- t : B) by (eapply (conv_ne_subject_typed (hO2 Σ wfΣ)); eassumption).
   destruct (hValid _ _ _ ht) as (s & hB).
   destruct (hWhnfOf Γ (tSort s) B hB) as (M & rB & wM).
   exists M. exact (cnw_red typing Σ Γ pb t u B M s h hB rB wM).
@@ -1503,7 +1503,7 @@ Proof using wfΣ hO2 hValid hWhnfOf hSort hNeTypeEqA hO4 hRefl vg hBeta hRelIdx
   intros wt wta h.
   destruct (inversion_App h) as (na & A & B0 & ht & ha & hret).
   destruct (hReflNe Γ t _ wt ht) as [C hne].
-  assert (hC : Σ ;;; Γ |- t : C) by (eapply conv_ne_subject_typed; eassumption).
+  assert (hC : Σ ;;; Γ |- t : C) by (eapply (conv_ne_subject_typed (hO2 Σ wfΣ)); eassumption).
   destruct (hNeTypeEqA Γ t (tProd na A B0) C wt ht hC) as [s' hcmp].
   destruct (conv_check_tProd_inv hcmp)
     as (C' & rC & wC' & [[eq1 | (na' & A' & B' & s1 & s2 & eq2 & eba & hdom
@@ -2134,19 +2134,22 @@ Lemma complete_Proj
   (hProjIrrel : ProjIrrelevantStatement Σ)
   (hProjTyRed : ProjTypeRedStatement Σ)
   (hProjStep : ProjStepStatement Σ)
-  {Γ pb p c c' u mdecl idecl cdecl pdecl args} :
+  {Γ pb p c c' u mdecl idecl cdecl pdecl args s} :
   declared_projection Σ p mdecl idecl cdecl pdecl ->
   #|args| = ind_npars mdecl ->
+  (* the sort [cumul_Proj] now carries; the specification hands it over, so
+     this direction only has to pass it on *)
+  Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s ->
   Σ ;;; Γ ⊢ c ≤S[Conv] c' : mkApps (tInd p.(proj_ind) u) args ->
   Σ ;;; Γ ⊢ c ≤A[Conv] c' : mkApps (tInd p.(proj_ind) u) args ->
   Σ ;;; Γ ⊢ tProj p c ≤A[pb] tProj p c'
        : subst0 (c :: List.rev args) pdecl.(proj_type)@[u].
 Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hO4 hProdNe hShape.
-  intros hd hlen hcS hcA.
+  intros hd hlen hs hcS hcA.
   destruct (hSpecTyped _ _ _ _ _ hcS) as [hc hc'].
   destruct (hSpecTyped _ _ _ _ _
-              (cumul_Proj typing Σ Γ pb p c c' u mdecl idecl cdecl pdecl args
-                 hd hlen hcS)) as [hpc hpc'].
+              (cumul_Proj typing Σ Γ pb p c c' u mdecl idecl cdecl pdecl args s
+                 hd hlen hs hcS)) as [hpc hpc'].
   depelim hcA.
   rewrite (red_typed_at_whnf (hrel := hrel) (whnf_tInd _ _ _ _ _) r) in r0, r1, w, c0.
   clear r.
