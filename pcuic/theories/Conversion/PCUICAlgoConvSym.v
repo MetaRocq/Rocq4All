@@ -117,10 +117,17 @@ Definition hValid {Γ t T} : Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort
     sorting derivation is used. *)
 Context (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4. *)
-Context (hArityReach : @arity_reach_not_sort cf Σ).
+(** Both "a constructor spine is not a type" and "a bare cofixpoint is not a
+    type" reduce to [arity_reach_not_sort] of PCUICRecordEta.v, section 4, and
+    that is DERIVED in section 5 there from Property 1 and its reduction half
+    alone: BOTH inputs to [arity_reach_not_sort_of] come out of the head view,
+    the product one by [ind_arity_upto_tProd_inv_of_inj] and the sort one by
+    [ind_arity_upto_not_sort_of_inj].  Section 121 of TO_REVIEW.md records the
+    wiring; [hArityReach] keeps the old name for the derived fact. *)
+Context (hRed : ChainReductionComplete Σ).
+
+Let hArityReach : @arity_reach_not_sort cf Σ :=
+  @arity_reach_not_sort_of_inj cf Σ wfΣ hrel (hinj Σ wfΣ) hRed.
 
 (** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
@@ -175,8 +182,9 @@ Context (hProjIndices : ProjIndicesStatement Σ).
     Conversion/PCUICAlgoConvType.v at this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq hArityReach
-      hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+    @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq
+      hinj hlet hRed
+      hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
@@ -527,8 +535,8 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
     eapply cd_CoFix;
       [exact hnth'|exact wfΓ|exact hg'|exact hg|exact hty'|exact hbod'
       |exact hty|exact hbod|exact hwf'|exact hwf| | |].
-    + eapply (cumul_mfixpoint_swap gaps hrel hSort hRelUniq hArityReach
-         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+    + eapply (cumul_mfixpoint_swap gaps hrel hSort hRelUniq hinj hlet hRed
+         hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
         [exact wfΓ|exact wfx'|exact hdata].
     + exact hAs.
@@ -633,8 +641,8 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
          supplies the backward halves of [fix_swap_data] ------------------ *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ hg hg' hty hbod hty' hbod'
       hwf hwf' hcm IHcm.
-    eapply (cn_Fix_sym gaps hrel hSort hRelUniq hArityReach
-         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+    eapply (cn_Fix_sym gaps hrel hSort hRelUniq hinj hlet hRed
+         hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
       [exact hnth|exact wfΓ|exact hg|exact hg'|exact hty|exact hbod
       |exact hty'|exact hbod'|exact hwf|exact hwf'|].
@@ -652,8 +660,8 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
   (* --- cn_CoFix: the same, [fix_swap_data] being shared ----------------- *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ hg hg' hty hbod hty' hbod'
       hwf hwf' hcm IHcm.
-    eapply (cn_CoFix_sym gaps hrel hSort hRelUniq hArityReach
-         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+    eapply (cn_CoFix_sym gaps hrel hSort hRelUniq hinj hlet hRed
+         hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
       [exact hnth|exact wfΓ|exact hg|exact hg'|exact hty|exact hbod
       |exact hty'|exact hbod'|exact hwf|exact hwf'|].
@@ -733,8 +741,8 @@ Theorem hFixSym : forall Γ pb mfix mfix' idx A,
 Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hCoFixSymReindex
       hO8Ty hProjTy hConstSym hCaseTy hCaseCtx hIndSpineSwap hCtorSpineSwap.
   intros Γ pb mfix mfix' idx A h. depelim h.
-  eapply (cn_Fix_sym gaps hrel hSort hRelUniq hArityReach
-         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+  eapply (cn_Fix_sym gaps hrel hSort hRelUniq hinj hlet hRed
+         hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
     [exact e|exact a|exact f|exact f0|exact a0|exact a1|exact a2|exact a3
     |exact i|exact i0|exact (fix_swap_data_of_sym c)].
@@ -749,8 +757,8 @@ Theorem hCoFixSym : forall Γ pb mfix mfix' idx A,
 Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSort vg hO4 hCoFixSymReindex
       hO8Ty hProjTy hConstSym hCaseTy hCaseCtx hIndSpineSwap hCtorSpineSwap.
   intros Γ pb mfix mfix' idx A h. depelim h.
-  eapply (cn_CoFix_sym gaps hrel hSort hRelUniq hArityReach
-         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+  eapply (cn_CoFix_sym gaps hrel hSort hRelUniq hinj hlet hRed
+         hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
     [exact e|exact a|exact c|exact c0|exact a0|exact a1|exact a2|exact a3
     |exact i|exact i0|exact (fix_swap_data_of_sym c1)].

@@ -35,11 +35,13 @@
     - [no_sort_at_sProp] of Conversion/PCUICSortRelevance.v: a sort is never
       itself of an irrelevant sort.  Without it [cd_PI] could be the reason two
       TYPES are related, and then the relation between them carries nothing.
-    - [arity_reach_not_sort] of PCUICRecordEta.v: the ONE residue that both "a
+    - [ChainReductionComplete], the reduction half of Property 1: both "a
       constructor spine is not a type" and "a bare cofixpoint is not a type"
-      reduce to, so [NoCtorAtSortStatement] and [CoFixTyStatement] are proved
-      here rather than assumed.  Same role as the previous item, for
-      [cd_Construct] and [cd_CoFix] read as comparisons of two types.
+      reduce to [arity_reach_not_sort] of PCUICRecordEta.v, and section 5
+      there derives THAT from the head view and this, so it is not assumed
+      either, and neither are [NoCtorAtSortStatement] and [CoFixTyStatement].
+      Same role as the previous item, for [cd_Construct] and [cd_CoFix] read
+      as comparisons of two types.
     - [RelSortUniqueStatement]: the relevance of the sort a term inhabits does
       not depend on which typing derivation is used.  This is what moves
       [cd_PI]'s [is_irrelevant] from the old type index to the new one.
@@ -96,30 +98,6 @@ Context (gaps : cumul_typing_gaps Σ).
 Context (hSort : @no_sort_at_sProp cf Σ)
         (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4.  [NoCtorAtSortStatement] and
-    [CoFixTyStatement] are derived from it just below, so neither is
-    assumed. *)
-Context (hArityReach : @arity_reach_not_sort cf Σ).
-
-(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
-Let hConstr : NoCtorAtSortStatement Σ :=
-  @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
-
-(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
-Let hCoFixTy : CoFixTyStatement Σ :=
-  @no_cofix_at_sort_from_reach cf Σ hArityReach.
-
-(** (O3) is where the [cumulSpec0] derivations come from.  At the two
-    checking layers it is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
 (** What VALIDITY costs, and the only validity hypothesis of this section.
     PCUICValidityFull.v runs the validity induction with [isType] as its
     predicate, filling all five global head cases, so validity is no longer a
@@ -138,6 +116,35 @@ Context (hinj : @ChainTypeConstructorsInj_env cf)
     reads as it did. *)
 Let vg : @telescope_chain_app_env cf :=
   @telescope_chain_app_env_of_inj cf hinj hlet.
+
+(** Both "a constructor spine is not a type" and "a bare cofixpoint is not a
+    type" reduce to [arity_reach_not_sort] of PCUICRecordEta.v, section 4, and
+    that is DERIVED in section 5 there from Property 1 and its reduction half
+    alone: BOTH inputs to [arity_reach_not_sort_of] come out of the head view,
+    the product one by [ind_arity_upto_tProd_inv_of_inj] and the sort one by
+    [ind_arity_upto_not_sort_of_inj].  Section 121 of TO_REVIEW.md records the
+    wiring; [hArityReach] keeps the old name for the derived fact. *)
+Context (hRed : ChainReductionComplete Σ).
+
+Let hArityReach : @arity_reach_not_sort cf Σ :=
+  @arity_reach_not_sort_of_inj cf Σ wfΣ hrel (hinj Σ wfΣ) hRed.
+
+(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+Let hConstr : NoCtorAtSortStatement Σ :=
+  @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
+
+(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+Let hCoFixTy : CoFixTyStatement Σ :=
+  @no_cofix_at_sort_from_reach cf Σ hArityReach.
+
+(** (O3) is where the [cumulSpec0] derivations come from.  At the two
+    checking layers it is PROVED, as [algo_impl_spec_check_of]
+    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    the first two projections off [algo_impl_spec_all] of
+    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    own hypotheses, so that this file can apply them instead of restating
+    their conclusions.  Every one of them is a statement the development
+    already assumes somewhere else. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/PCUICAlgoConvSound.v. *)
@@ -583,7 +590,7 @@ Theorem algo_type_conversion {cf : checker_flags}
   (hrel : forall Σ : global_env_ext, wf Σ -> relevance_exclusive Σ)
   (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ)
   (hSort : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)
-  (hArityReach : forall Σ : global_env_ext, wf Σ -> @arity_reach_not_sort cf Σ)
+  (hRed : @ChainReductionComplete_env cf)
   (hCoFixReindex : @CoFixReindexEnvStatement cf)
   (hRelUniq : @RelSortUniqueEnvStatement cf)
   (hinj : @ChainTypeConstructorsInj_env cf)
@@ -601,11 +608,11 @@ Theorem algo_type_conversion {cf : checker_flags}
   (hProjIndices : @ProjIndicesEnvStatement cf) :
   @AlgoTypeConversionStatement cf.
 Proof.
-  pose proof (@telescope_chain_app_env_of_inj cf hinj hlet) as vg.
   intros Σ Γ pb t u A B s wfΣ d hB hT.
   exact (@conv_type_conv cf Σ wfΣ (hrel Σ wfΣ) (gaps Σ wfΣ) (hSort Σ wfΣ)
-           (hRelUniq Σ wfΣ) (hArityReach Σ wfΣ)
-           hinj hlet (hBeta Σ wfΣ) (hRelIdx Σ wfΣ) (hIotaIdx Σ wfΣ)
+           (hRelUniq Σ wfΣ)
+           hinj hlet (hRed Σ wfΣ)
+           (hBeta Σ wfΣ) (hRelIdx Σ wfΣ) (hIotaIdx Σ wfΣ)
            (hCtorParams Σ wfΣ) (hRecordProj Σ wfΣ) (hCtorSpine Σ wfΣ) hO14
            (hConstructReindex Σ wfΣ) (hCoFixReindex Σ wfΣ)
            (hProjIndices Σ wfΣ)
