@@ -159,19 +159,23 @@ Derive Signature for typing.
       [lift_sorting_forget_univ] for the pinning.
 
     - [cumul_Lambda] and [cumul_LetIn] also carry the CODOMAIN's sort,
-      [typing Σ (Γ ,, vass na ty) codom (tSort s2)] and its [vdef] analogue,
-      and [cumul_beta] and [cumul_zeta] carry the sort of the body's type.
-      These four premises are the only ones in [cumulSpec0] that do NOT
+      [typing Σ (Γ ,, vass na ty) codom (tSort s2)] and its [vdef] analogue;
+      [cumul_Proj] carries the sort of its own conclusion type; and
+      [cumul_beta] and [cumul_zeta] carry the sort of the body's type.
+      These five premises are the only ones in [cumulSpec0] that do NOT
       mirror the corresponding [type_*] rule: [type_Lambda], [type_LetIn],
-      and the two reduction rules do not sort those types.  They are there so
-      that this file does not have to read them off validity, and sections
-      116 to 118 of TO_REVIEW.md weigh what each one costs at the rule's
-      construction sites.  For [cumul_beta] and [cumul_zeta] the cost is
-      nil.  For the two congruences the cost is real and falls entirely on
+      [type_Proj] and the two reduction rules do not sort those types.  They
+      are there so that this file does not have to read them off validity,
+      and sections 116 to 119 of TO_REVIEW.md weigh what each one costs at
+      the rule's construction sites.  For [cumul_beta] and [cumul_zeta] the
+      cost is nil.  For the three congruences the cost falls on
       Typing/PCUICUnivInstanceCongr.v, which rebuilds every rule of
       [cumulSpec0] from the corresponding typing derivation and so has only
-      [type_Lambda]'s and [type_LetIn]'s premises to work from; that file now
-      takes validity's residue as a hypothesis for exactly these two cases. *)
+      the typing rule's premises to work from; that file takes validity's
+      residue as a hypothesis for exactly those three cases.  [cumul_Proj]
+      costs one more thing: the two places that build it from an ALGORITHMIC
+      derivation, both in Conversion/PCUICAlgoConvSound.v, have to produce
+      the sort, which they do from validity and the scrutinee's typing. *)
 
 (* ------------------------------------------------------------------------ *)
 (** ** Two small universe lemmas, used only by the [cumul_Sort] case.        *)
@@ -350,18 +354,19 @@ Record cumul_typing_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
       every client of typed conversion carries, so this is not a new
       assumption in the development.
 
-      Validity is now used at exactly two places in this file: the sort that
-      case 14 ([cumul_Proj]) compares its two projection types at, and the
-      universe instance congruence just named.  It used to close the left
-      halves of cases 17 ([cumul_beta]) and 18 ([cumul_zeta]) and the right
-      halves of cases 10 ([cumul_Lambda]) and 12 ([cumul_LetIn]) as well;
-      those four rules now carry the sort of the relevant type themselves.
-      Sections 116 to 118 of TO_REVIEW.md record the change and the trade:
-      for [cumul_beta] and [cumul_zeta] the extra premise is free, while for
-      [cumul_Lambda] and [cumul_LetIn] it is paid for in
-      Typing/PCUICUnivInstanceCongr.v, which is a CONGRUENCE proof and so has
-      to rebuild each rule out of the corresponding [type_*] rule's premises,
-      which do not include the sort. *)
+      Validity is now used at exactly ONE place in this file, and only
+      indirectly: the universe instance congruence just named, at cases 5, 6
+      and 8.  No case reads it directly any more.  It used to close the left
+      halves of cases 17 ([cumul_beta]) and 18 ([cumul_zeta]), the right
+      halves of cases 10 ([cumul_Lambda]) and 12 ([cumul_LetIn]), and the
+      sort of case 14 ([cumul_Proj]); those five rules now carry the sort of
+      the relevant type themselves.  Sections 116 to 119 of TO_REVIEW.md
+      record the change and the trade: for [cumul_beta] and [cumul_zeta] the
+      extra premise is free, while for the three congruences it is paid for
+      in Typing/PCUICUnivInstanceCongr.v, which has to rebuild each rule out
+      of the corresponding [type_*] rule's premises, which do not include the
+      sort, and in the two places that build [cumul_Proj] from an algorithmic
+      derivation. *)
   gaps_validity : @telescope_chain_app_env cf ;
 
   (** (G2a) to (G2e).  The five right halves whose right-hand side is a reduct
@@ -732,21 +737,19 @@ Proof.
                (cumul_branches_impl hbrs (fun Δ x y z h => fst h))).
 
   (* --- 14. cumul_Proj ---------------------------------------------------- *)
-  - intros Γ pb p c c' ui mdecl idecl cdecl pdecl args hdecl hlen hcvc [hc hc'].
+  - intros Γ pb p c c' ui mdecl idecl cdecl pdecl args s hdecl hlen hs hcvc
+      [hc hc'].
     split.
     + exact (type_Proj Σ Γ p c ui mdecl idecl cdecl pdecl args hdecl hc hlen).
     + (* [type_Proj] gives
          [tProj p c' : subst0 (c' :: List.rev args) pdecl.(proj_type)@[u]];
          reaching [subst0 (c :: List.rev args) ...] needs a substitution
          congruence for typed conversion, of which [cumulSpec0] has no rule,
-         and validity for the second premise of [type_Cumul].  The former is
-         (G5) and the latter is (G1); with both, the half is one [type_Cumul]
-         step. *)
-      pose proof (hleft := type_Proj Σ Γ p c ui mdecl idecl cdecl pdecl args
-                             hdecl hc hlen).
-      destruct (validity_mod (gaps_validity_at (wfΣ := wfΣ) gaps) hleft)
-        as (_ & s & hs & _).
-      cbn in hs.
+         and the SORT of the conclusion type for the second premise of
+         [type_Cumul].  The former is (G5).  The latter used to be the last
+         direct use of validity in this file; the rule now carries it as [hs],
+         and section 119 of TO_REVIEW.md records the trade.  With both, the
+         half is one [type_Cumul] step. *)
       eapply type_Cumul
         with (A := subst0 (c' :: List.rev args) pdecl.(proj_type)@[ui]) (s := s).
       * exact (type_Proj Σ Γ p c' ui mdecl idecl cdecl pdecl args hdecl hc' hlen).
@@ -1003,14 +1006,15 @@ Qed.
    the lemma; every other half is proved from the branch's own metatheory
    alone:
 
-     (G1) validity, now only at case 14 and, through
-          Typing/PCUICUnivInstanceCongr.v, at the three declaration cases 5, 6
-          and 8.  Cases 10, 12, 17 and 18 carry the sort of the relevant type
-          in the rule instead (sections 116 and 118 of TO_REVIEW.md).  The
-          field is [PCUICIndSpine.telescope_chain_app_env] rather than
+     (G1) validity, now only through Typing/PCUICUnivInstanceCongr.v, at the
+          three declaration cases 5, 6 and 8.  Cases 10, 12, 14, 17 and 18
+          carry the sort of the relevant type in the rule instead (sections
+          116 to 119 of TO_REVIEW.md), so no case reads validity directly.
+          The field is [PCUICIndSpine.telescope_chain_app_env] rather than
           [PCUICValidity.validity_global], since the declaration cases need
           validity at the declaration's own universes; [gaps_validity_at]
-          reads it at the ambient environment
+          reads it at the ambient environment, for the clients that want it
+          in that shape
      (G2a)  iota: the substituted branch body has the case's type
      (G2a') the same at an irrelevant type
      (G2b)  fix unfolding
@@ -1063,12 +1067,14 @@ Qed.
                                          a substitution/spine lemma, and the
                                          conclusion type is built from p, so
                                          validity is wanted too
-    14   cumul_Proj          closed      (G5)   plus (G1) for the sort the two
-                                         projection types are compared at.
-                                         This is the only case that reads
-                                         validity in this file directly; cases
-                                         5, 6 and 8 read it through the typed
-                                         universe-instance congruence
+    14   cumul_Proj          closed      (G5)   the sort the two projection
+                                         types are compared at is a premise of
+                                         the rule, so (G5) is now the whole of
+                                         what is missing.  Cases 5, 6 and 8
+                                         are the only ones left that touch
+                                         validity, and they touch it through
+                                         the typed universe-instance
+                                         congruence
     15   cumul_Fix           closed      closed
     16   cumul_CoFix         closed      closed
     17   cumul_beta          closed      closed (substitution0)

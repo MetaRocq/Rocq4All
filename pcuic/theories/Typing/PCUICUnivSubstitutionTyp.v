@@ -657,12 +657,18 @@ Proof using All.
       exact h.
 
   (* C14. cumul_Proj *)
-  - intros Γ pb pr c c' ui mdecl idecl cdecl pdecl args isdecl hlen cc icc u univs cu.
+  - intros Γ pb pr c c' ui mdecl idecl cdecl pdecl args sp isdecl hlen hps ihps
+      cc icc u univs cu.
+    specialize (ihps _ _ cu). cbn in ihps.
+    rewrite subst_instance_subst in ihps. cbn in ihps.
+    rewrite subst_instance_rev subst_instance_two in ihps.
     cbn. rewrite subst_instance_subst. cbn.
     rewrite subst_instance_rev subst_instance_two.
     eapply cumul_Proj; tea.
     + rewrite length_map. assumption.
-    + specialize (icc _ _ cu). now rewrite subst_instance_mkApps in icc.
+    + (* the conclusion type's sort is [ihps], which [tea] has already used:
+         it was moved by the same two rewrites the conclusion type is *)
+      specialize (icc _ _ cu). now rewrite subst_instance_mkApps in icc.
 
   (* C15. cumul_Fix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2

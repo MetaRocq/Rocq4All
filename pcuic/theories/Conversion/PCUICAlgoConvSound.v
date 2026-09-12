@@ -102,7 +102,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquali
      PCUICValidityFull
      PCUICRenameTyp
      PCUICValidityProj
-     PCUICIndSpine.
+     PCUICIndSpine PCUICAlgoConvProps.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
@@ -533,8 +533,14 @@ Proof.
     + (* wh_proj *)
       eapply cumul_proj; [|eassumption].
       exact (type_Proj Σ Γ p _ u mdecl idecl cdecl pdecl args hd hc hlen).
-    + (* wh_proj_c *)
-      eapply cumul_Proj; [exact hd|exact hlen|].
+    + (* wh_proj_c.  [cumul_Proj] carries the sort of the projection's
+         instantiated type where [type_Proj] does not, and validity is already
+         a hypothesis of this lemma, so the premise is free here. *)
+      pose proof (hproj := type_Proj Σ Γ p c u mdecl idecl cdecl pdecl args
+                             hd hc hlen).
+      destruct (validity_mod (wfΣ := wfΣ) gv hproj) as (_ & sp & hsp & _).
+      cbn in hsp.
+      eapply cumul_Proj; [exact hd|exact hlen|exact hsp|].
       exact (IHc wfΣ gv hbeta hrel hirrel _ r).
 
   (* --- type_Fix: does not step (the redex is [tApp], see [wh_fix]) ------- *)
@@ -947,6 +953,14 @@ Proof.
 
   (* --- cn_Proj -------------------------------------------------------- *)
   1:{ intros Γ' pb' p c c' u0 mdecl idecl cdecl pdecl args hd hlen hc IHc.
+      (* [cumul_Proj] carries the sort of the projection's instantiated type
+         and [cn_Proj] does not, so it is rebuilt here: the scrutinee's typing
+         is [conv_ne_whnf_subject_typed] at this section's own (O2), and the
+         sort is validity applied to [type_Proj]. *)
+      pose proof (hcty := conv_ne_whnf_subject_typed whred1_cumulSpec hc).
+      pose proof (hproj := type_Proj Σ Γ' p c u0 mdecl idecl cdecl pdecl args
+                             hd hcty hlen).
+      destruct (validity_mod gv hproj) as (_ & sp & hsp & _). cbn in hsp.
       now eapply cumul_Proj. }
 
   (* --- cn_Fix --------------------------------------------------------- *)

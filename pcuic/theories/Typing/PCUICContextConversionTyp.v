@@ -668,8 +668,10 @@ Proof using wfΣ.
     + exact (cumul_branches_cc Allbr hbrs h w).
 
   (* C14. cumul_Proj *)
-  - intros Γ pb pr c c' u mdecl idecl cdecl pdecl args isdecl hlen cc icc Γ' h w.
-    eapply cumul_Proj; [exact isdecl|exact hlen|exact (icc _ h w)].
+  - intros Γ pb pr c c' u mdecl idecl cdecl pdecl args sp isdecl hlen hps ihps
+      cc icc Γ' h w.
+    eapply cumul_Proj;
+      [exact isdecl|exact hlen|exact (ihps _ h w)|exact (icc _ h w)].
 
   (* C15. cumul_Fix *)
   - intros Γ pb mfix mfix' idx decl hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 wfc1 wfc2
