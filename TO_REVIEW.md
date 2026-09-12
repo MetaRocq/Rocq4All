@@ -5278,6 +5278,52 @@ half, no confusion. Confluence gives both at once, which is exactly why it is th
 route worth trying and why adding rules was not: a constructor can only supply the
 positive half.
 
+### 114. `cn_App` is discharged, and it never needed injectivity of the SPECIFICATION
+
+Section 102 recorded `cn_App` as waiting on "injectivity of `tProd` for the
+algorithmic comparison, the same fact (O4) is down to". That reading was too
+pessimistic, and the correction is worth having because it is the same
+distinction section 112 turned on.
+
+**Injectivity of `tProd` for the ALGORITHMIC relation is free.** The algorithmic
+system is syntax-directed, so `conv_check_tProd_inv` of
+Conversion/PCUICAlgoConvProps.v proves it outright, `Proof using Type`, under no
+hypothesis at all. What is open is injectivity for the SPECIFICATION, which is
+what `telescope_chain_app` carries. `cn_App` needs only the first.
+
+`refl_ne_app` therefore assembles from pieces the section already had. The
+recursion gives the head's inferred type `C`; `conv_ne_subject_typed` types the
+head at it; (O14) relates `C` to the product that inversion of `tApp` supplies;
+`conv_check_tProd_inv` turns that into "`C` reduces to a product, and the two
+domains are compared"; `cnw_red` lifts the `~N` to the `~W` the rule wants.
+
+**Two disjuncts, and they differ only in where the argument's reflexivity
+lands.** If the inferred type is the very product inversion gave, `hRefl` applies
+at the right domain and there is nothing to do. If it is another product, (O4)
+moves the reflexivity along the domain comparison, whose target is typed by (O3)
+composed with `cumulSpec0_typing`. The third disjunct is `cd_PI`'s escape, and it
+dies for the reason section 112 identified: the type index is a SORT, so
+`no_sort_at_sProp` closes it.
+
+Its closed type carries nothing new. Every hypothesis is already on (O8)'s bill:
+`cumul_typing_gaps`, the three (O2) gaps, (O2) itself, the five progress
+residues, `telescope_chain_app_env`, `no_sort_at_sProp`,
+`RelSortUniqueStatement`, `arity_reach_not_sort`, the two telescopes,
+`record_eta_ctor_spine`, (O14), the three re-indexings, `NeTypeEqAlgoStatement`,
+and the two halves of reflexivity itself.
+
+So the neutral half of reflexivity is SIX of seven. `cn_Case` alone is left, and
+it is blocked on nothing the others were: it wants the scrutinee's `~W` premise
+in both directions and reflexivity of `cumul_predicate` and `cumul_branches`. It
+is the largest of the seven, not the hardest.
+
+Counting both halves, reflexivity now has eleven of its thirteen cases exhibited,
+`cd_Ind`, `cd_Construct`, `cd_CoFix` and `cn_Case` being what remain. The first
+three are the spine species that section 101 flagged: they want a type for every
+argument of a spine, which is a `typing_spine` this build does not have.
+
+Both builds exit 0 and `make checkclosure` reports nothing actionable.
+
 ---
 
 ## Current state of affairs, 2026-09-10
