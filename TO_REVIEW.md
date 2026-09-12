@@ -5512,6 +5512,69 @@ written without it would change `rewrite` under every existing proof. And
 `eapply`, so a proof using it three times ends with six side goals and wants
 `Unshelve. all: assumption.`
 
+### 118. The arity spine construction is blocked by a DROPPED TYPING, not by injectivity
+
+I set out to build the arity spine `telescope_chain_app` asks for and did not.
+The obstruction is not the injectivity assumption, however stated: it is that
+the statement does not give the telescope's typing, and the construction cannot
+be done without it.
+
+**What the constructors demand.** The live `arity_spine`, the one of
+PCUICValidityCase.v, requires typing at every binder it steps through:
+
+    | arity_spine_ass na A B B' hd tl s :
+        Σ ;;; Γ |- tProd na A B : tSort s ->
+        Σ ;;; Γ |- hd : A ->
+        arity_spine Γ (B {0 := hd}) tl B' ->
+        arity_spine Γ (tProd na A B) (hd :: tl) B'
+
+and `arity_spine_def` likewise, through `lift_typing ... (j_vdef na a A)`.
+
+**What the statement gives.** `telescope_chain_app` hands over
+`rigid_concl C`, the chain, `Σ ;;; Γ |- tProd na A B : tSort s` for the TARGET
+product, and `Σ ;;; Γ |- a : A`. It says nothing about
+`it_mkProd_or_LetIn Δ C`, whose binders are exactly the ones the spine has to
+step through. So no amount of injectivity closes the gap: the ingredients are
+not among the inputs.
+
+**And the consumers have the typing.** This is the section 111 pattern for the
+fourth time, after `ct_app`, `ar_app`, `cs_app` in section 110 and `cstep` in
+section 111. Both consumers build the telescope from a DECLARATION:
+`ind_app_arity_spine_from_telescope` from `ind_type_arity decli`, an inductive's
+own arity, and `construct_app_arity_spine` from `type_of_constructor_shape
+declc`. Those are typed by `validity_Ind` and `validity_Construct`, which
+section 106 showed need nothing at all. The typing is in hand at both sites and
+the statement throws it away.
+
+**So the fix is a statement shape, and then the construction goes through.** Add
+`Σ ;;; Γ |- it_mkProd_or_LetIn Δ C : tSort s'` to `telescope_chain_app`'s
+hypotheses. Then, with the head view and its reduction half:
+
+1. the chain's target is a product, so the telescope's own weak head normal form
+   cannot be the rigid codomain: `telescope_whred_shape` generalised to a rigid
+   `C` gives a product, and the head view kills the other case;
+2. the head view's product case relates the two domains contravariantly, so
+   `type_Cumul` retypes `a` at the telescope's domain, which is what
+   `arity_spine_ass` wants;
+3. its codomain component is a conversion under the binder, and
+   `substitution_cumulSpec0` of PCUICSubstitution.v, which is PROVED, substitutes
+   `a` into both sides to give the `Chain Σ Γ T1 (B {0 := a})` the conclusion
+   asks for.
+
+Step 2 additionally wants the two domains typed at a common sort. The reference
+gets that free from its `isType` premises; here the head view's product case
+should carry `Σ ;;; Γ |- A : tSort s1` and `Σ ;;; Γ |- A' : tSort s1`, which is
+faithful to it and is the same kind of strengthening as section 110's.
+
+None of that is speculative about the hard part: the injectivity content is
+supplied by the assumption already ported, and `substitution_cumulSpec0` is
+proved. What is left is the statement change, two consumer sites, and the
+assembly. `arity_reach_not_sort` then follows by section 110's derivation.
+
+I have not made that change. It touches an assumed statement that 21 sites
+depend on, and doing it at the end of a long session is how the positional
+argument breakages of sections 97 and 109 happened.
+
 ---
 
 ## Current state of affairs, 2026-09-10
