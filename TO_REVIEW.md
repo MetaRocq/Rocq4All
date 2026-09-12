@@ -5902,6 +5902,48 @@ gaps hides exactly this kind of duplication, and the other two records,
 The remaining six fields, (G2b), (G2c), (G2d), (G4), (G5) and (G8), were
 checked the same way: nothing in the tree concludes at any of them.
 
+### 123. The same audit on `whred_sr_gaps`, and what the census cannot see
+
+Section 122's finding was that `checkclosure` reads assumptions per statement
+and cannot look inside a record, so a bundle of named gaps can carry a
+statement the tree proves and nobody notices. The obvious next question is
+what else the bundles carry. The audit was run mechanically, over every
+`*Statement` and `*_stmt` in the tree, looking for names that have both a
+proof and either a `Context` or a record field.
+
+**Result for `whred_sr_gaps`: one field, `wsr_validity : validity_global Σ`.**
+It is gone. Validity is a theorem, so the `wh_zeta` case of `whred1_sr_gen`
+applies `validity_full` and the record has TWELVE fields. That was the last
+field of any bundle in the development typed at a statement the tree proves
+outright.
+
+The other eleven were checked and are clean. Three of them,
+`wsr_iota`, `wsr_iota_irrel` and `wsr_proj`, are typed at statements
+PCUICIotaTyping.v proves, but they are not assumed: `whred_sr_gaps_of_gaps`
+computes them from the constructor spine facts, as of section 122, and
+`whred_sr_gaps` itself is assumed NOWHERE, being built only by that function.
+`wsr_step_conv` and `wsr_beta` are the same shape, computed from
+`beta_obligation` and the two relevance facts.
+
+**What the audit turned up elsewhere.** Four other names have both a proof and
+an assumption, and all four are the legitimate pattern rather than a
+duplication:
+
+- `CaseSpineStatement`, proved unconditionally as
+  `PCUICCasePredicate.case_predicate_spine_subst` and taken as a `Context` in
+  `PCUICValidityCase.v`, which is UPSTREAM of the proof. Its consumer,
+  `PCUICValidityFull.validity_global_of`, applies the proof. That is the
+  build-order pattern, not a debt.
+- `ConstSymStatement`, `ValidityProjStatement` and `Whred1CumulSpecStatement`
+  are each proved only MODULO something else, so assuming them elsewhere is a
+  real choice about where to cut, not a redundancy. `checkclosure` reports all
+  three as conditional pairs, which is what it is for.
+
+So the bundles are now clean, and the rule to remember is the one section 122
+recorded: the census sees `Context` and not record fields, so any new field of
+`cumul_typing_gaps`, `whred_sr_gaps` or the algorithmic bundles has to be
+audited by hand against what the tree proves.
+
 ---
 
 ## Current state of affairs, 2026-09-10
