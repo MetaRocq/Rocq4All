@@ -960,22 +960,26 @@ Qed.
     so [cc_red_prepend] closes it with one step on each side.  The
     specification rule's binder judgement is pinned at the sort [s], which
     [cd_eta_fun] does not ask for, so [lift_sorting_forget_univ] drops it. *)
-Lemma complete_Lambda {Γ pb na na' ty ty' codom s t t'} :
+Lemma complete_Lambda {Γ pb na na' ty ty' codom s s2 t t'} :
   eq_binder_annot na na' ->
   lift_typing typing Σ Γ (j_vass_s na ty s) ->
   Σ ;;; Γ ⊢ ty ≤S[Conv] ty' : tSort s ->
   Σ ;;; Γ ⊢ ty ≤A[Conv] ty' : tSort s ->
+  Σ ;;; Γ ,, vass na ty |- codom : tSort s2 ->
   Σ ;;; Γ ,, vass na ty ⊢ t ≤S[Conv] t' : codom ->
   Σ ;;; Γ ,, vass na ty ⊢ t ≤A[Conv] t' : codom ->
   Σ ;;; Γ ⊢ tLambda na ty t ≤A[pb] tLambda na' ty' t' : tProd na ty codom.
-Proof using wfΣ hO2 hSpecTyped hValid.
-  intros hna hj htyS htyA htS htA.
+Proof using wfΣ hO2 hSpecTyped.
+  intros hna hj htyS htyA hcod htS htA.
   destruct (hSpecTyped _ _ _ _ _ htS) as [htt htt'].
   pose proof (wfΓ' := typing_wf_local htt).
   destruct (hSpecTyped _ _ _ _ _
-              (cumul_Lambda typing Σ Γ pb na na' ty ty' codom s t t'
-                 hna hj htyS htS)) as [hL hL'].
-  destruct (hValid _ _ _ hL) as (sp & hP).
+              (cumul_Lambda typing Σ Γ pb na na' ty ty' codom s s2 t t'
+                 hna hj htyS hcod htS)) as [hL hL'].
+  (* The product's sort is [hcod]'s and [hj]'s, which the rule now carries, so
+     this is [type_Prod] rather than validity. *)
+  pose (sp := Sort.sort_of_product s s2).
+  pose proof (hP := type_Prod Σ Γ na ty codom s s2 hj hcod).
   (* The two eta expansions, typed at the codomain.  Both go through the SAME
      weakened product, since both lambdas are typed at [tProd na ty codom]. *)
   assert (hrel0 : Σ ;;; Γ ,, vass na ty |- tRel 0 : lift0 1 ty)
@@ -1067,7 +1071,7 @@ Qed.
     [complete_step], the induction hypothesis is at [Conv] and the conclusion
     at [pb], and (O6) covers the difference. *)
 Lemma complete_LetIn (hLetSubst : ConvCheckSubstLetStatement Σ)
-  {Γ pb na na' t t' ty ty' codom s u u'} :
+  {Γ pb na na' t t' ty ty' codom s s2 u u'} :
   eq_binder_annot na na' ->
   lift_typing typing Σ Γ
     (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
@@ -1075,17 +1079,21 @@ Lemma complete_LetIn (hLetSubst : ConvCheckSubstLetStatement Σ)
   Σ ;;; Γ ⊢ t ≤A[Conv] t' : ty ->
   Σ ;;; Γ ⊢ ty ≤S[Conv] ty' : tSort s ->
   Σ ;;; Γ ⊢ ty ≤A[Conv] ty' : tSort s ->
+  Σ ;;; Γ ,, vdef na t ty |- codom : tSort s2 ->
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤S[Conv] u' : codom ->
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤A[Conv] u' : codom ->
   Σ ;;; Γ ⊢ tLetIn na t ty u ≤A[pb] tLetIn na' t' ty' u' : tLetIn na t ty codom.
-Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped hValid.
-  intros hna hj htS htA htyS htyA huS huA.
+Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped.
+  intros hna hj htS htA htyS htyA hcod huS huA.
   destruct (hSpecTyped _ _ _ _ _ htS) as [htt htt'].
   destruct (hSpecTyped _ _ _ _ _ huS) as [huu huu'].
   destruct (hSpecTyped _ _ _ _ _
-              (cumul_LetIn typing Σ Γ pb na na' t t' ty ty' codom s u u'
-                 hna hj htS htyS huS)) as [hLet hLet'].
-  destruct (hValid _ _ _ hLet) as (sl & hT).
+              (cumul_LetIn typing Σ Γ pb na na' t t' ty ty' codom s s2 u u'
+                 hna hj htS htyS hcod huS)) as [hLet hLet'].
+  (* The [tLetIn] type's sort is [hcod]'s, which the rule now carries, so this
+     is [type_LetIn_sort] rather than validity. *)
+  pose (sl := s2).
+  pose proof (hT := type_LetIn_sort (lift_sorting_forget_univ hj) hcod).
   pose proof (hzeta := wh_zeta Σ Γ na t ty codom).
   assert (rr : red_typed typing Σ Γ (tSort sl)
                  (tLetIn na t ty codom) (codom {0 := t}))
