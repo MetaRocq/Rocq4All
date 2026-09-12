@@ -221,18 +221,24 @@ Lemma inversion_Proj {Γ} {pr : projection} {c T} :
     declared_projection Σ pr mdecl idecl cdecl pdecl
     × (Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) u) args)
     × (#|args| = ind_npars mdecl)
+    (* The SORT of the projection's instantiated type, which [type_Proj]
+       carries (section 120 of TO_REVIEW.md) and which inversion can therefore
+       return.  Before the rule was saturated this was not recoverable here:
+       it was the residue [ValidityProjStatement], and so the parameter
+       subslet and [telescope_chain_app]. *)
+    × (∑ s, Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s)
     × (forall t, Σ ;;; Γ |- t : subst0 (c :: List.rev args) pdecl.(proj_type)@[u] ->
                  Σ ;;; Γ |- t : T).
 Proof using wfΣ.
   intros H. depind H.
   - eexists _, _, _, _, _, _.
-    refine (_, (_, (_, _))); try eassumption.
+    refine (_, (_, (_, ((_; _), _)))); try eassumption.
     intros t' ht'. exact ht'.
   - specialize (IHtyping1 wfΣ).
     destruct IHtyping1 as (u & mdecl & idecl & cdecl & pdecl & args &
-                           hdecl & hc & hlen & hret).
+                           hdecl & hc & hlen & hsort & hret).
     eexists _, _, _, _, _, _.
-    refine (hdecl, (hc, (hlen, _))).
+    refine (hdecl, (hc, (hlen, (hsort, _)))).
     intros t' ht'. eapply type_Cumul; [exact (hret _ ht')|..]; eassumption.
 Qed.
 
