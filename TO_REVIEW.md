@@ -5377,6 +5377,81 @@ That is the trade to weigh: loosen the algorithmic rule and pay at (O3), or park
 new statement, uniqueness of neutral types up to whnf, which is not the one
 symmetry already pays for.
 
+### 116. Property 1 ported: injectivity and no confusion as ONE statement
+
+The owner pointed at Property 1 of Meven Lennon-Bertrand's *What Does It Take to
+Certify a Conversion Checker?* (FSCD 2025), and at its formal counterpart on
+CoqHott/logrel-coq's `fscd25` branch, as a stronger form of the injectivity this
+development assumes. It is stronger, and the way it is stronger is the point.
+
+**What the reference has.** One class with one field:
+
+    Class TypeConstructorsInj := {
+      ty_conv_inj Γ T T' (nfT : isType T) (nfT' : isType T') :
+        [Γ |- T ≅ T'] -> type_hd_view Γ nfT nfT' }
+
+where `type_hd_view` matches on the two head constructors, gives the arguments
+related on the diagonal, and gives `False` off it. So one statement carries
+injectivity AND no confusion, for every type constructor at once. Its companion
+`TypeReductionComplete` bridges arbitrary types to weak head normal ones, and
+this branch already has that in a stronger form: normalisation gives
+`WhnfOfStatement` for any well typed term, with no conversion needed.
+
+That also settles, from the other side, why section 112's rule-addition route
+was the wrong shape. The content is the off-diagonal as much as the diagonal,
+and a constructor of `cumulSpec0` can supply the diagonal and never the
+off-diagonal. The paper's abstract puts the same judgement positively:
+injectivity properties are "crucial and sufficient to certify most desirable
+properties of conversion checkers".
+
+**What is ported.** `type_hd_view` and `ChainTypeConstructorsInj` in
+Conversion/PCUICWhnfTypeShape.v. Four differences from the reference, each
+forced by this system rather than chosen:
+
+- the conversion carries a TYPE INDEX here, so the product case's
+  contravariance shows as the domain compared at `Conv` with the sides swapped
+  rather than as `[Γ |- A' ≅ A]`;
+- there are INDUCTIVE TYPES here and none there, so the head view has an
+  applied-inductive case, comparing the instances positionwise at `Conv` and the
+  spines pointwise, exactly as `cumul_Ind` does. That case is where inductive
+  cumulativity would have entered had it not been ruled out for Lean, and
+  `ind_telescope_chain_ind` is a weak shadow of it;
+- the four shapes are sort, product, applied inductive and neutral, which is
+  precisely what `WhnfTypeShapeStatement` classifies, so there is no case for a
+  lambda, a constructor spine, a bare cofixpoint or a primitive: none of those
+  is a type, and that is the content of that statement;
+- it is stated over a CHAIN, not a single conversion step. That is not
+  gold-plating: all five statements of section 113 are chain statements, and
+  re-deriving the endpoints' typing at each step in order to reduce it would
+  need `cumulSpec0_typing`, hence validity, hence the very facts being derived.
+  Section 111 found that circularity and it applies here unchanged.
+
+**Two of the five are derived from it**, which is the evidence that it does the
+work rather than merely restating it: `no_prod_chain_to_sort_of_inj` and
+`sort_chain_leq_of_inj`. Both are four lines. The sort case of the head view
+hands back the universe comparison `sort_chain_leq` wanted; the product-versus-
+sort pair lands in the off-diagonal, which is what `no_prod_chain_to_sort`
+wanted. `lam_type_chain` is the small bridge, turning the `lam_type` family into
+the chain it always was.
+
+**The other three want more work, and it is worth saying what.**
+`telescope_chain_app` and `ind_telescope_chain_ind` both have a TELESCOPE as
+their source, and `it_mkProd_or_LetIn Δ C` is a weak head normal form only when
+`Δ` has no let: with a let it zeta-steps. So those two need the source
+zeta-reduced first, which is why `ind_telescope_chain_ind` concludes
+`context_assumptions Δ = 0` among its outputs. `arity_reach_not_sort` then
+follows from `ind_arity_upto_not_sort` and `telescope_chain_app` by section 110's
+derivation.
+
+Both builds exit 0. `make checkclosure` reports nothing actionable, at 49
+conditional pairs rather than 46, the three new ones being the two derivations
+and the statement they rest on.
+
+One recurrence worth noting since it is now twice: the comment block for this
+section split a quoted title across the box border, which puts the `*)` inside an
+unterminated string, exactly the defect section 96 recorded and section 97 fixed
+in PCUICAlgoConvType.v. Do not put double quotes in these boxes.
+
 ---
 
 ## Current state of affairs, 2026-09-10

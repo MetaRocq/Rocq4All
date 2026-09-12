@@ -330,6 +330,65 @@ Proof.
   - exact (IHtyping1 mfix0 n0 ecofix).
 Qed.
 
+(* ========================================================================== *)
+(** * Injectivity and no confusion for type constructors, in ONE statement    *)
+(*                                                                            *)
+(*  The shape Meven Lennon-Bertrand isolates as Property 1 of What Does It    *)
+(*  Take to Certify a Conversion Checker, FSCD 2025, and which                *)
+(*  CoqHott/logrel-coq states on the [fscd25] branch as                       *)
+(*                                                                            *)
+(*    Class TypeConstructorsInj := { ty_conv_inj Γ T T' (nfT : isType T)      *)
+(*                                     (nfT' : isType T') :                   *)
+(*                                   [Γ |- T ≅ T'] -> type_hd_view Γ nfT nfT' }*)
+(*                                                                            *)
+(*  with [type_hd_view] a match on the two head constructors whose off        *)
+(*  diagonal is [False].  One statement carries BOTH halves: the diagonal is  *)
+(*  injectivity, the off diagonal is no confusion.  That is why it cannot be  *)
+(*  added to [cumulSpec0] as a rule, as section 112 of TO_REVIEW.md records:  *)
+(*  a constructor can supply the diagonal and never the off diagonal.         *)
+(*                                                                            *)
+(*  Two differences from the reference, both forced.  Its conversion carries  *)
+(*  no type index, so its product case reads [Γ |- A' ≅ A]; here the index is *)
+(*  explicit and the contravariance shows as the domain being compared at     *)
+(*  [Conv] with the sides swapped.  And it has no inductive types, so the     *)
+(*  applied inductive case below has no counterpart there; its spine          *)
+(*  comparison is where inductive cumulativity would have entered had it not  *)
+(*  been ruled out for Lean.                                                  *)
+(*                                                                            *)
+(*  Stated over a CHAIN rather than a single step, because that is what every *)
+(*  consumer in this development has: the five statements listed in section   *)
+(*  113 of TO_REVIEW.md are all about chains, and re-deriving the endpoints'  *)
+(*  typing at each step in order to reduce it would need [cumulSpec0_typing], *)
+(*  hence validity, hence the very facts being derived.                       *)
+(* ========================================================================== *)
+
+(** The four weak head normal TYPE shapes of this system, which is what
+    [WhnfTypeShapeStatement] classifies: a sort, a product, an applied
+    inductive, or a neutral.  There is no case for a lambda, a constructor
+    spine, a bare cofixpoint or a primitive, because none of those is a type,
+    which is the content of that statement. *)
+Definition type_hd_view {cf : checker_flags} (Σ : global_env_ext)
+  (Γ : context) (pb : conv_pb) (T T' : term) : Type :=
+  (* both sorts: the universes are ordered *)
+  (∑ s s', (T = tSort s) × (T' = tSort s') × compare_sort Σ pb s s')
+  (* both products: injectivity, contravariant in the domain *)
+  + (∑ na na' A A' B B' s1 s2,
+       (T = tProd na A B) × (T' = tProd na' A' B')
+       × eq_binder_annot na na'
+       × (Σ ;;; Γ ⊢ A' ≤S[Conv] A : tSort s1)
+       × (Σ ;;; Γ ,, vass na A ⊢ B ≤S[pb] B' : tSort s2))
+  (* both applied inductives: the SAME inductive, instances and spines
+     related.  Positionwise at [Conv] and not through the declaration's
+     variance, exactly as [cumul_Ind] compares its instances. *)
+  + (∑ i u u' args args',
+       (T = mkApps (tInd i u) args) × (T' = mkApps (tInd i u') args')
+       × cmp_universe_instance (compare_universe Σ Conv) u u'
+       × All2 (fun x y => ∑ C, Σ ;;; Γ ⊢ x ≤S[Conv] y : C) args args')
+  (* both neutral: nothing is read off the shape, the conversion IS the
+     information.  logrel-coq's corresponding case returns the comparison at
+     the universe. *)
+  + (whne Σ Γ T × whne Σ Γ T').
+
 Section Shape.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -371,6 +430,13 @@ Proof using wfΣ. intros Γ p S h. exact (no_prim_typed h). Qed.
     takes a PRODUCT to a SORT.  Stated over [lam_type] rather than over a bare
     conversion, so that the product it starts from is the one the typing
     derivation produced and not an arbitrary one. *)
+(** Property 1, at this system's chains.  Everything the five parked
+    no-confusion statements ask for is an instance of it. *)
+Definition ChainTypeConstructorsInj : Type :=
+  forall Γ T T',
+    whnf Σ Γ T -> whnf Σ Γ T' ->
+    Chain Σ Γ T T' -> type_hd_view Σ Γ Cumul T T'.
+
 Definition no_prod_chain_to_sort : Type :=
   forall Γ S, lam_type Σ Γ (tSort S) -> False.
 
@@ -483,6 +549,53 @@ Qed.
 Definition sort_chain_leq : Type :=
   forall Γ s0 S,
     sort_chain Σ Γ s0 (tSort S) -> compare_sort Σ Cumul s0 S.
+
+(** A [lam_type] family IS a chain out of some product; the family exists only
+    because the product is not known in advance. *)
+Lemma lam_type_chain {Γ T} : lam_type Σ Γ T -> ∑ na A B, Chain Σ Γ (tProd na A B) T.
+Proof using Type.
+  induction 1 as [na A B|A B s c IH hc].
+  - exists na, A, B. apply chain_nil.
+  - destruct IH as [na [A0 [B0 ch]]]. exists na, A0, B0.
+    eapply chain_snoc; [exact ch|]. exists (tSort s). exact hc.
+Qed.
+
+(** [no_prod_chain_to_sort] from Property 1: the two endpoints are weak head
+    normal, a product and a sort, so the head view lands in its OFF DIAGONAL
+    and there is nothing there. *)
+Theorem no_prod_chain_to_sort_of_inj :
+  ChainTypeConstructorsInj -> no_prod_chain_to_sort.
+Proof using wfΣ.
+  intros h Γ S lt.
+  destruct (lam_type_chain lt) as [na [A [B ch]]].
+  destruct (h Γ (tProd na A B) (tSort S) (whnf_tProd _ _ _ _ _) (whnf_tSort _ _ _) ch)
+    as [[[(s0 & s0' & e1 & _) | (na' & na'' & A' & A'' & B' & B'' & s1 & s2 & _ & e2 & _)]
+        | (i & u & u' & args & args' & e1 & _)] | [_ w']].
+  - discriminate e1.
+  - discriminate e2.
+  - destruct (mkApps_nisApp (eq_sym e1) eq_refl) as [e' _]. discriminate e'.
+  - exact (whne_tSort_False w').
+Qed.
+
+(** [sort_chain_leq] from the same: both endpoints are sorts, so the head view
+    lands in its sort case and hands back the universe comparison. *)
+Theorem sort_chain_leq_of_inj :
+  ChainTypeConstructorsInj -> sort_chain_leq.
+Proof using wfΣ.
+  intros h Γ s0 S ch.
+  assert (chain : Chain Σ Γ (tSort s0) (tSort S)).
+  { clear h. induction ch as [|A B s c IH hc].
+    - apply chain_nil.
+    - eapply chain_snoc; [exact IH|]. exists (tSort s). exact hc. }
+  destruct (h Γ (tSort s0) (tSort S) (whnf_tSort _ _ _) (whnf_tSort _ _ _) chain)
+    as [[[(sa & sb & ea & eb & hcmp) | (na & na' & A & A' & B & B' & s1 & s2 & ea & _)]
+        | (i & u & u' & args & args' & ea & _)] | [w _]].
+  - noconf ea. noconf eb. exact hcmp.
+  - discriminate ea.
+  - exfalso. destruct (mkApps_nisApp (eq_sym ea) eq_refl) as [e' _]. discriminate e'.
+  - exfalso. exact (whne_tSort_False w).
+Qed.
+
 
 Theorem whnf_type_shape_of_reach
   (hReach : @arity_reach_not_sort cf Σ)
