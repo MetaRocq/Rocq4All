@@ -5377,6 +5377,88 @@ That is the trade to weigh: loosen the algorithmic rule and pay at (O3), or park
 new statement, uniqueness of neutral types up to whnf, which is not the one
 symmetry already pays for.
 
+### 116. Can typing premises in `cumulSpec0` make presupposition validity-free? Partly, and the limit is a principle
+
+Your suggestion, checked by implementing it. The answer is that it works for
+two of the five places validity enters, is BLOCKED for the other three, and
+the thing that blocks it turns out to be the reason the mirror convention
+exists in the first place.
+
+**Where validity enters presupposition.** `cumulSpec0_typing` of
+PCUICCumulTyping.v is proved modulo `cumul_typing_gaps`, whose first field is
+`validity_global`, and that field is consumed in exactly five places:
+
+- the LEFT halves of `cumul_beta` and `cumul_zeta`, which need the codomain
+  sorted in order to apply `type_App` and `type_LetIn` plus one `type_Cumul`;
+- the RIGHT halves of `cumul_Lambda` and `cumul_LetIn`, which need the sort of
+  the product the conclusion is at, to retype the primed side;
+- `cumul_Proj`, which needs the sort the two projection types are compared at.
+
+**The pilot, on `cumul_Lambda`, your own example.** Adding
+`typing Σ (Γ ,, vass na ty) codom (tSort s2)` to the rule does exactly what you
+predicted: `PCUICValidity.cumul_Lambda_right` already takes that premise and is
+already proved, so the presupposition case closes by calling it instead of
+`cumul_Lambda_right_validity`, and validity is gone from that case. The change
+carried cleanly through `cumulSpec0_ind_all`, `convSpec0_ind_all`,
+`cumulSpec0_rect`, the combined `typing_cumulSpec0_ind` of PCUICCumulSize.v,
+the derivation-size function, and the stability files for renaming,
+instantiation, context conversion and free variables. In each of those the new
+premise is the old one transported by the same operation, which is what those
+files are for.
+
+**Where it stops.** `Typing/PCUICUnivInstanceCongr.v` rebuilds EVERY rule of
+`cumulSpec0` from the corresponding TYPING derivation: it is the typed
+universe-instance congruence, and it is what `cumul_Const`'s right half needs
+in the presupposition proof. At its `type_Lambda` case the available data is
+`lift_typing typing Σ Γ (j_vass na A)` and `Σ ;;; Γ ,, vass na A |- t : B`, and
+that is all `type_Lambda` has. There is no sort for `B`, and no induction
+hypothesis gives one, `B` not being a subterm that the induction types.
+Getting it there means validity at a strict subterm, hence validity proved
+simultaneously with the congruence, hence validity's own residue. So the
+change RELOCATES the dependency instead of removing it, and the file it
+relocates it into is upstream of the one it was removed from.
+
+**The principle, which is the useful part.** The enrichment is free exactly
+when the corresponding `type_*` rule ALREADY carries the same data, because
+the universe-instance congruence has to rebuild each conversion rule out of
+that typing rule's premises and nothing else. `cumul_App` is the positive
+case: it carries `Σ ;;; Γ |- tProd na A B : tSort s` and so does `type_App`,
+which is why that premise costs nothing anywhere. `cumul_Lambda`,
+`cumul_LetIn` and `cumul_Proj` are the negative cases: `type_Lambda` and
+`type_LetIn` do not sort their codomains and `type_Proj` does not sort the
+substituted projection type.
+
+So the standing convention, repair `cumulSpec0` by mirroring the corresponding
+`type_*` rule, is not a matter of taste. It is forced: going beyond the mirror
+makes the universe-instance congruence unprovable without validity, and going
+below it makes presupposition unprovable without validity. The mirror is the
+fixed point.
+
+**What is still worth doing, and what it buys.** Two of the five uses are not
+blocked. No typing rule produces a redex, so
+`Typing/PCUICUnivInstanceCongr.v` never builds `cumul_beta` or `cumul_zeta`, a
+grep confirms it contains neither; their other construction sites are the
+stability files, which transport, and PCUICValidity.v, PCUICRecordEta.v,
+PCUICValidityCase.v, PCUICFirstorder.v and PCUICPiInjectivity.v, where the
+body in question is a sort already or is typed on the spot. Enriching those
+two rules with the codomain's sort removes two of the five validity uses at no
+cost, and it is a faithful move by the criterion above, since there is no
+`type_*` rule to be below.
+
+It does not break the cycle. With `cumul_Lambda`, `cumul_LetIn` and
+`cumul_Proj` still needing it, presupposition still needs validity, validity
+still needs `IndParamsStatement` at its projection case, and that still needs
+the parameter subslet, hence one application step down a telescope over a
+rigid codomain. Everything continues to funnel into that one statement, and
+this investigation is a second, independent confirmation that it is the right
+place to spend effort: it is not merely one of five parked facts, it is the
+only thing between this branch and a validity-free presupposition, which is
+what the reference's architecture needs.
+
+Nothing was committed to the code. The pilot was reverted, the tree is
+unchanged, and the decision recorded here is: mirror the typing rules, enrich
+`cumul_beta` and `cumul_zeta` only, and do not enrich the congruences.
+
 ---
 
 ## Current state of affairs, 2026-09-10
