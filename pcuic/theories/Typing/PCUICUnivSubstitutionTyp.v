@@ -757,17 +757,19 @@ Proof using All.
       * exact hname.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B X ht iht ha iha u univs cu.
+  - intros Γ pb na A t a B sB X ht iht hB ihB ha iha u univs cu.
     cbn. rewrite !subst_instance_subst. cbn. eapply cumul_beta.
     + exact (lt_su (j := j_vass na A) X cu).
     + specialize (iht _ _ cu). now rewrite subst_instance_cons in iht.
+    + specialize (ihB _ _ cu). now rewrite subst_instance_cons in ihB.
     + exact (iha _ _ cu).
 
   (* C18. cumul_zeta *)
-  - intros Γ pb na A t a B X ht iht u univs cu.
+  - intros Γ pb na A t a B sB X ht iht hB ihB u univs cu.
     cbn. rewrite !subst_instance_subst. cbn. eapply cumul_zeta.
     + exact (lt_su (j := j_vdef na a A) X cu).
     + specialize (iht _ _ cu). now rewrite subst_instance_cons in iht.
+    + specialize (ihB _ _ cu). now rewrite subst_instance_cons in ihB.
 
   (* C19. cumul_rel *)
   - intros Γ pb i body decl wfΓ hnth hbody u univs cu.

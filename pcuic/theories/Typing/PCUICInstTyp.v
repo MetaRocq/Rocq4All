@@ -1193,23 +1193,25 @@ Proof.
       * exact hname.
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B X ht iht ha iha Δ σ hΔ hσ hΓ.
+  - intros Γ pb na A t a B sB X ht iht hB ihB ha iha Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass na A.[σ]))
       by exact (lt_inst (j := j_vass na A) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     cbn. rewrite !subst10_inst !inst_up_Up. eapply cumul_beta; tea.
     + eapply iht; [exact wfext|now eapply well_subst_Up].
+    + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + exact (iha _ _ hΔ hσ).
 
   (* C18. cumul_zeta *)
-  - intros Γ pb na A t a B X ht iht Δ σ hΔ hσ hΓ.
+  - intros Γ pb na A t a B sB X ht iht hB ihB Δ σ hΔ hσ hΓ.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vdef na a.[σ] A.[σ]))
       by exact (lt_inst (j := j_vdef na a A) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vdef na a.[σ] A.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     cbn. rewrite !subst10_inst !inst_up_Up. eapply cumul_zeta; tea.
-    eapply iht; [exact wfext|now eapply well_subst_Up'].
+    + eapply iht; [exact wfext|now eapply well_subst_Up'].
+    + eapply ihB; [exact wfext|now eapply well_subst_Up'].
 
   (* C19. cumul_rel *)
   - intros Γ pb i body decl wfΓ hnth hbody Δ σ hΔ hσ hΓ.

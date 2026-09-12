@@ -704,21 +704,23 @@ Proof using wfΣ.
     + exact (cumul_mfixpoint_cc wfc1 hmf h w).
 
   (* C17. cumul_beta *)
-  - intros Γ pb na A t a B X ht iht ha iha Γ' h w.
+  - intros Γ pb na A t a B sB X ht iht hB ihB ha iha Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass na A)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na A) h w HA) as [wext hext].
     eapply cumul_beta.
     + exact HA.
     + exact (iht _ hext wext).
+    + exact (ihB _ hext wext).
     + exact (iha _ h w).
 
   (* C18. cumul_zeta *)
-  - intros Γ pb na A t a B X ht iht Γ' h w.
+  - intros Γ pb na A t a B sB X ht iht hB ihB Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vdef na a A)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vdef na a A) h w HA) as [wext hext].
     eapply cumul_zeta.
     + exact HA.
     + exact (iht _ hext wext).
+    + exact (ihB _ hext wext).
 
   (* C19. cumul_rel *)
   - intros Γ pb i body decl wfΓ hnth hbody Γ' h w.

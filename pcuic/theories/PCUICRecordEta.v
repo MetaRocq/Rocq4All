@@ -151,6 +151,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICSubslet PCUICSubstitution PCUICValidity PCUICSortRelevance
      PCUICTypeShape PCUICAlgoConvSound
      PCUICIndSpine.
+From MetaRocq.PCUIC Require Import PCUICWfUniverses.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -279,7 +280,8 @@ Proof using wfΣ gv.
   - intros hall. apply IH; [|assumption].
     eapply type_Cumul; [exact hf| |].
     + exact (substitution_let (Γ := Γ) ht).
-    + exact (@cumul_zeta cf typing Σ Γ Cumul _ _ _ _ (tSort s) hj ht).
+    + exact (@cumul_zeta cf typing Σ Γ Cumul _ _ _ _ (tSort s) _ hj ht
+               (type_Sort Σ _ s (typing_wf_local ht) (typing_wf_sort wfΣ ht))).
 Qed.
 
 (* ========================================================================== *)

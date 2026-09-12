@@ -593,19 +593,31 @@ Inductive cumulSpec0 {cf : checker_flags}
 (** Reductions *)
 
 (** Beta red *)
-| cumul_beta : forall na A t a B,
+| cumul_beta : forall na A t a B sB,
     lift_typing typing Σ Γ (j_vass na A) ->
     typing Σ (Γ ,, vass na A) t B ->
+    (* The CODOMAIN is sorted.  This is what [type_App] needs to retype the
+       redex, in the shape [Σ ;;; Γ |- tProd na A B : tSort _], and it is the
+       only thing the presupposition proof of PCUICCumulTyping.v was using
+       validity for on this side.  There is no [type_*] rule that produces a
+       redex, so nothing has to rebuild this rule out of a typing derivation
+       and the premise is free at every construction site; section 116 of
+       TO_REVIEW.md states the criterion and why the CONGRUENCES cannot be
+       enriched the same way. *)
+    typing Σ (Γ ,, vass na A) B (tSort sB) ->
     typing Σ Γ a A ->
     Σ ;;; Γ ⊢ tApp (tLambda na A t) a ≤s[pb] t {0 := a} : B {0 := a}
 
 (** Let *)
-| cumul_zeta : forall na A t a B,
+| cumul_zeta : forall na A t a B sB,
     (* mirrors type_LetIn: the definition [a] must be in scope in the body's
        context, so this is j_vdef/vdef, not j_vass/vass (which was a verbatim
        copy of cumul_beta's premises). *)
     lift_typing typing Σ Γ (j_vdef na a A) ->
     typing Σ (Γ ,, vdef na a A) t B ->
+    (* As at [cumul_beta]: the sort of the body's type, which is what
+       [type_LetIn] plus one [type_Cumul] needs to retype the redex. *)
+    typing Σ (Γ ,, vdef na a A) B (tSort sB) ->
     Σ ;;; Γ ⊢ tLetIn na a A t ≤s[pb] t {0 := a} : B {0 := a}
 
 | cumul_rel i body decl :
@@ -977,16 +989,18 @@ Section CumulSpec0IndAll.
         P Γ pb (tCoFix mfix idx) (tCoFix mfix' idx) decl.(dtype)) ->
 
     (* 17. cumul_beta *)
-    (forall Γ pb na A t a B,
+    (forall Γ pb na A t a B sB,
         lift_typing typing Σ Γ (j_vass na A) ->
         typing Σ (Γ ,, vass na A) t B ->
+        typing Σ (Γ ,, vass na A) B (tSort sB) ->
         typing Σ Γ a A ->
         P Γ pb (tApp (tLambda na A t) a) (t {0 := a}) (B {0 := a})) ->
 
     (* 18. cumul_zeta *)
-    (forall Γ pb na A t a B,
+    (forall Γ pb na A t a B sB,
         lift_typing typing Σ Γ (j_vdef na a A) ->
         typing Σ (Γ ,, vdef na a A) t B ->
+        typing Σ (Γ ,, vdef na a A) B (tSort sB) ->
         P Γ pb (tLetIn na a A t) (t {0 := a}) (B {0 := a})) ->
 
     (* 19. cumul_rel *)
@@ -1158,8 +1172,8 @@ Section CumulSpec0IndAll.
           Hwff Hwff' Hmfix                                      (* 15 Fix     *)
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
           Hwff Hwff' Hmfix                                      (* 16 CoFix   *)
-      | na A t a B Hj Hbod Ha                                   (* 17 beta    *)
-      | na A t a B Hj Hbod                                      (* 18 zeta    *)
+      | na A t a B sB Hj Hbod HB Ha                             (* 17 beta    *)
+      | na A t a B sB Hj Hbod HB                                (* 18 zeta    *)
       | n body d Hwf Hnth Hbody                                 (* 19 rel     *)
       | ci mdecl idecl n ui args p ps brs br indices
           predctx ptm Hdecl Ht Hrel Hret Hside Hbrty Hbr Hlen   (* 20 iota_rel*)
@@ -1256,8 +1270,8 @@ Section CumulSpec0IndAll.
                  exact (existT _ s ((Hty , aux _ _ _ _ _ Hty) ,
                                     ((Hbody , aux _ _ _ _ _ Hbody) ,
                                      (Hrarg , Hname)))). }
-    (* 17 *) - exact (Xbeta Γ pb na A t a B Hj Hbod Ha).
-    (* 18 *) - exact (Xzeta Γ pb na A t a B Hj Hbod).
+    (* 17 *) - exact (Xbeta Γ pb na A t a B sB Hj Hbod HB Ha).
+    (* 18 *) - exact (Xzeta Γ pb na A t a B sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).
     (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl n ui args p ps brs br
                         indices Hdecl Ht Hrel Hret Hside Hbrty Hbr Hlen).
@@ -1465,16 +1479,18 @@ Section ConvSpec0IndAll.
         P Γ (tCoFix mfix idx) (tCoFix mfix' idx) decl.(dtype)) ->
 
     (* 17. cumul_beta *)
-    (forall Γ na A t a B,
+    (forall Γ na A t a B sB,
         lift_typing typing Σ Γ (j_vass na A) ->
         typing Σ (Γ ,, vass na A) t B ->
+        typing Σ (Γ ,, vass na A) B (tSort sB) ->
         typing Σ Γ a A ->
         P Γ (tApp (tLambda na A t) a) (t {0 := a}) (B {0 := a})) ->
 
     (* 18. cumul_zeta *)
-    (forall Γ na A t a B,
+    (forall Γ na A t a B sB,
         lift_typing typing Σ Γ (j_vdef na a A) ->
         typing Σ (Γ ,, vdef na a A) t B ->
+        typing Σ (Γ ,, vdef na a A) B (tSort sB) ->
         P Γ (tLetIn na a A t) (t {0 := a}) (B {0 := a})) ->
 
     (* 19. cumul_rel *)
@@ -1681,10 +1697,10 @@ Section ConvSpec0IndAll.
                   Hbod2 Hwff Hwff' _).
         refine (cumul_mfixpoint_impl Hmfix _).
         intros Δ x y B [h ih]. exact (h, ih eq_refl).
-      - intros Γ pb na A t a B Hj Hbod Ha e; subst pb.
-        exact (Xbeta Γ na A t a B Hj Hbod Ha).
-      - intros Γ pb na A t a B Hj Hbod e; subst pb.
-        exact (Xzeta Γ na A t a B Hj Hbod).
+      - intros Γ pb na A t a B sB Hj Hbod HB Ha e; subst pb.
+        exact (Xbeta Γ na A t a B sB Hj Hbod HB Ha).
+      - intros Γ pb na A t a B sB Hj Hbod HB e; subst pb.
+        exact (Xzeta Γ na A t a B sB Hj Hbod HB).
       - intros Γ pb i body decl Hwf Hnth Hbody e; subst pb.
         exact (Xrel Γ i body decl Hwf Hnth Hbody).
       - intros Γ pb ci mdecl idecl c u args p ps brs br indices predctx ptm
@@ -1932,17 +1948,19 @@ Section CumulSpec0Rect.
                        Hmfix)) ->
 
     (* 17. cumul_beta *)
-    (forall Γ pb na A t a B
+    (forall Γ pb na A t a B sB
             (Hj : lift_typing typing Σ Γ (j_vass na A))
             (Hbod : typing Σ (Γ ,, vass na A) t B)
+            (HB : typing Σ (Γ ,, vass na A) B (tSort sB))
             (Ha : typing Σ Γ a A),
-        P _ _ _ _ _ (@cumul_beta cf typing Σ Γ pb na A t a B Hj Hbod Ha)) ->
+        P _ _ _ _ _ (@cumul_beta cf typing Σ Γ pb na A t a B sB Hj Hbod HB Ha)) ->
 
     (* 18. cumul_zeta *)
-    (forall Γ pb na A t a B
+    (forall Γ pb na A t a B sB
             (Hj : lift_typing typing Σ Γ (j_vdef na a A))
-            (Hbod : typing Σ (Γ ,, vdef na a A) t B),
-        P _ _ _ _ _ (@cumul_zeta cf typing Σ Γ pb na A t a B Hj Hbod)) ->
+            (Hbod : typing Σ (Γ ,, vdef na a A) t B)
+            (HB : typing Σ (Γ ,, vdef na a A) B (tSort sB)),
+        P _ _ _ _ _ (@cumul_zeta cf typing Σ Γ pb na A t a B sB Hj Hbod HB)) ->
 
     (* 19. cumul_rel *)
     (forall Γ pb i body decl (Hwf : wfl Γ)
@@ -2116,8 +2134,8 @@ Section CumulSpec0Rect.
           Hwff Hwff' Hmfix
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
           Hwff Hwff' Hmfix
-      | na A t a B Hj Hbod Ha
-      | na A t a B Hj Hbod
+      | na A t a B sB Hj Hbod HB Ha
+      | na A t a B sB Hj Hbod HB
       | n body d Hwf Hnth Hbody
       | ci mdecl idecl n ui args p ps brs br indices
           predctx ptm Hdecl Ht Hrel Hret Hside Hbrty Hbr Hlen
@@ -2212,8 +2230,8 @@ Section CumulSpec0Rect.
                { refine (All2_dep_cons _ (aux' _ _ rs)).
                  destruct r as [s [Hty [Hbody [Hrarg Hname]]]]. cbn.
                  exact (aux _ _ _ _ _ Hty , aux _ _ _ _ _ Hbody). }
-    (* 17 *) - exact (Xbeta Γ pb na A t a B Hj Hbod Ha).
-    (* 18 *) - exact (Xzeta Γ pb na A t a B Hj Hbod).
+    (* 17 *) - exact (Xbeta Γ pb na A t a B sB Hj Hbod HB Ha).
+    (* 18 *) - exact (Xzeta Γ pb na A t a B sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).
     (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl n ui args p ps brs br
                         indices Hdecl Ht Hrel Hret Hside Hbrty Hbr Hlen).

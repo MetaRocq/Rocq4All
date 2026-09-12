@@ -5459,6 +5459,73 @@ Nothing was committed to the code. The pilot was reverted, the tree is
 unchanged, and the decision recorded here is: mirror the typing rules, enrich
 `cumul_beta` and `cumul_zeta` only, and do not enrich the congruences.
 
+### 117. `cumul_beta` and `cumul_zeta` carry the body's type sort: two of the five validity uses are gone
+
+Section 116's criterion says the enrichment is free for a rule that no
+`type_*` rule has to be rebuilt into. The two redex rules are exactly those,
+and this is the change.
+
+**What the rules say now.** `cumul_beta` gains `typing Σ (Γ ,, vass na A) B
+(tSort sB)` and `cumul_zeta` gains `typing Σ (Γ ,, vdef na a A) B (tSort sB)`,
+in each case the sort of the type the body is typed at.
+
+**What it buys.** The left halves of cases 17 and 18 of
+`PCUICCumulTyping.cumulSpec0_typing` no longer touch validity. At `cumul_beta`
+the half is `type_App`'s paranoid premise `Σ ;;; Γ |- tProd na A B : tSort s`,
+which `type_Prod` now builds from the rule's own two premises; at `cumul_zeta`
+it is `type_LetIn` followed by one `type_Cumul` along a nested zeta step, and
+both the step's second premise and `type_Cumul`'s sort come from the new
+premise and `substitution_let`. So `(G1)` is consumed in three places rather
+than five, and the per-case table in that file now reads `closed closed` for
+both rules.
+
+**What it cost.** Nothing that needed a new hypothesis. The construction sites
+divide into three kinds, and each was already carrying what the premise wants:
+
+- the stability files transport it, as they transport every other premise:
+  `Typing/PCUICRenameTyp.v`, `PCUICInstTyp.v`, `PCUICContextConversionTyp.v`,
+  `PCUICUnivSubstitutionTyp.v` and `Conversion/PCUICOnFreeVarsSpec.v` each
+  needed one more induction-hypothesis application, built the same way as the
+  body's;
+- the sites where the body's type is literally a sort supply `type_Sort`:
+  `PCUICValidity.v` twice, `PCUICValidityCase.v`, `PCUICRecordEta.v`,
+  `Conversion/PCUICSortRelevance.v` and `PCUICPiInjectivity.v`, the last being
+  the beta-redex counterexample of section 111, whose product is closed and
+  sorted on the spot;
+- the sites that already had validity in hand pass what they already
+  destructed: `Conversion/PCUICAlgoConvSound.v` and
+  `Conversion/PCUICWhredSR.v` both obtain the body's type at a sort from
+  `validity_mod` two lines above the rule they build, so the premise is free
+  there and their validity use is unchanged.
+
+Two further places needed the premise mirrored rather than supplied.
+`Conversion/PCUICAlgoConvSubst.cumulSpec0_beta_app`, the beta detour used at
+three arguments, gained it as a hypothesis and its four call sites pass either
+the sort typing they already build or the `hT` already in scope. And
+`complete_beta` and `complete_zeta` of Conversion/PCUICAlgoConvComplete.v,
+which are the (O8) cases for these two rules, gained it too: the
+specification's rule is now smaller, so the completeness direction gets the
+premise handed to it and only has to pass it on.
+
+Also touched, mechanically: the three induction principles of
+PCUICCumulativitySpec.v, the combined `typing_cumulSpec0_ind` of
+PCUICCumulSize.v, and the derivation-size function, where both new premises
+are counted in the measure exactly as `cumul_App`'s typing premise already
+was.
+
+**What it does not buy.** The cycle stands. `cumulSpec0_typing` still consumes
+validity at `cumul_Lambda`, `cumul_LetIn` and `cumul_Proj`, and section 116
+explains why those three cannot be treated this way: they are congruences, and
+`Typing/PCUICUnivInstanceCongr.v` must rebuild each one out of the
+corresponding `type_*` rule's premises, which do not include the sort. So
+presupposition still needs validity, validity still needs
+`IndParamsStatement` at its projection case, and that still needs one
+application step down a telescope over a rigid codomain.
+
+`checkclosure` is unchanged at 2 structural and 46 conditional pairs, which is
+right: no statement left or entered the census, only the number of places one
+field of a record is read.
+
 ---
 
 ## Current state of affairs, 2026-09-10
