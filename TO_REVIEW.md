@@ -5452,6 +5452,66 @@ section split a quoted title across the box border, which puts the `*)` inside a
 unterminated string, exactly the defect section 96 recorded and section 97 fixed
 in PCUICAlgoConvType.v. Do not put double quotes in these boxes.
 
+### 117. Three of the five, and what `telescope_chain_app` still wants
+
+Section 116 ported Property 1 and derived two of the five. This adds the
+reduction half and a third derivation, and says exactly what the remaining two
+need, which is not more assumption but more construction.
+
+**The reduction half.** `ChainReductionComplete` in a new `ShapeRed` section of
+Conversion/PCUICWhnfTypeShape.v: a chain between two types can be taken between
+their weak head normal forms. It is the reference's other class,
+`TypeReductionComplete`, and it lives in its own section because `whred` is
+indexed by `relevance_exclusive`, which `Shape` does not carry; putting it there
+would have widened the closed types of everything proved in that section.
+
+It has no typing hypothesis, and that is where it is stronger than the
+reference's, whose `isType` premises supply one. The consumers have none, by
+section 111.
+
+**The telescope lemma, which is why the remaining three were different.**
+`telescope_whred_shape` says the weak head normal form of
+`it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l)` is either a product or that same
+inductive application with a spine of the same length, and in the second case
+`context_assumptions Δ = 0`. It needs no typing: `wh_zeta` is purely syntactic,
+so the induction is `ctx_length_rev_ind` on Δ, zeta-stepping past each
+definition and stopping at the first assumption.
+
+One thing had to be corrected in the statement. The first disjunct cannot say
+the telescope IS a product: with a definition outermost it is a `tLetIn`, which
+only REDUCES to one. Stating it over the weak head normal form rather than over
+the term is what makes the induction go through, and it is the same distinction
+the whole port turns on.
+
+**`ind_telescope_chain_ind` follows**, as `ind_telescope_chain_ind_of_inj` in
+PCUICConstructSpine.v. Reduce both ends, note the target was already normal, ask
+`telescope_whred_shape` what the source reduced to, and let the head view rule
+out the product; the inductive case then gives the inductive by `noconf` and both
+arities by `All2_length`.
+
+**What the last two want is construction, not assumption.**
+`telescope_chain_app`'s conclusion is not a fact about shapes but a
+`∑ T1, arity_spine Γ (it_mkProd_or_LetIn Δ C) [a] T1 × Chain Σ Γ T1 (B {0 := a})`:
+it has to BUILD an arity spine. The head view supplies the product the spine
+steps through, and `arity_spine_ass` and `arity_spine_def` are the steps, but
+assembling them is the work, and it is of a different kind from anything in this
+section. `arity_reach_not_sort` then follows from it by section 110's
+`arity_reach_not_sort_of_telescope`, so the two stand or fall together.
+
+So the count is three of five derived from one statement and its reduction half,
+with the remaining two blocked on a construction rather than on an assumption.
+
+Both builds exit 0, no `Admitted` in either file, and `make checkclosure` reports
+nothing actionable at 50 conditional pairs.
+
+Two notes on the tooling, since both cost time. `Conversion/PCUICWhnfTypeShape.v`
+does NOT import ssreflect, so `rewrite /X` and space-separated rewrites are
+unavailable there and `rewrite A, B` is needed; importing ssreflect into a file
+written without it would change `rewrite` under every existing proof. And
+`whnf_unique` leaves `wf Σ` and `relevance_exclusive Σ` shelved when applied by
+`eapply`, so a proof using it three times ends with six side goals and wants
+`Unshelve. all: assumption.`
+
 ---
 
 ## Current state of affairs, 2026-09-10

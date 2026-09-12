@@ -58,7 +58,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICSN PCUICNormal
      PCUICAlgoConv PCUICSortRelevance PCUICTypeShape PCUICRecordEta
-     PCUICOpenStatements.
+     PCUICOpenStatements
+     PCUICInduction.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -607,3 +608,74 @@ Proof using wfΣ.
 Qed.
 
 End Shape.
+
+(* ========================================================================== *)
+(** * The reduction half, which needs relevance exclusivity                   *)
+(*                                                                            *)
+(*  [whred] is indexed by [relevance_exclusive], so this half lives in its own *)
+(*  section rather than widening [Shape]'s hypotheses and with them the closed *)
+(*  types of everything proved there.                                         *)
+(* ========================================================================== *)
+
+Section ShapeRed.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+        {hrel : relevance_exclusive Σ}.
+
+(** The reference's OTHER class, [TypeReductionComplete], at this system's
+    chains: a chain between two types can be taken between their weak head
+    normal forms.  Stated separately for the same reason it is a separate class
+    there, and needed here for the three statements whose source is a
+    TELESCOPE, since [it_mkProd_or_LetIn Δ C] is a weak head normal form only
+    when [Δ] has no let: with a let it zeta-steps.
+
+    It carries no typing hypothesis, and that is where it is stronger than the
+    reference's, whose [isType] premises supply one.  The consumers have no
+    typing to hand, by section 111 of TO_REVIEW.md: recovering it would need
+    [cumulSpec0_typing], hence validity, hence the facts being derived. *)
+Definition ChainReductionComplete : Type :=
+  forall Γ T T',
+    Chain Σ Γ T T' ->
+    ∑ W W', @whred _ Σ Γ T W × whnf Σ Γ W
+            × @whred _ Σ Γ T' W' × whnf Σ Γ W'
+            × Chain Σ Γ W W'.
+
+
+(** The shape of a TELESCOPE's weak head normal form, and the reason the three
+    remaining statements of section 113 could not use Property 1 directly.
+
+    [it_mkProd_or_LetIn Δ C] is a weak head normal form when the outermost
+    declaration of [Δ] is an assumption, being then a [tProd], and is NOT one
+    when it is a definition, being then a [tLetIn], which zeta-steps.  So a
+    telescope either already exposes a product or reduces, declaration by
+    declaration, to its codomain under a substitution.  Nothing here needs
+    typing: [wh_zeta] is purely syntactic. *)
+Lemma telescope_whred_shape {Γ} Δ {ind u l} :
+  (∑ na ty D, @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+                     (tProd na ty D))
+  + (∑ l', @whred _ Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+                  (mkApps (tInd ind u) l')
+           × (#|l'| = #|l|) × (context_assumptions Δ = 0)).
+Proof using Type.
+  revert l. induction Δ using ctx_length_rev_ind; intros l.
+  - right. exists l. cbn. split; [apply whred_refl|]. split; reflexivity.
+  - rename Γ0 into Δ. rename X into IH.
+    rewrite it_mkProd_or_LetIn_app.
+    destruct d as [na [b|] ty].
+    + cbn.
+      destruct (IH (subst_context [b] 0 Δ) ltac:(len; lia)
+                   (map (subst [b] #|Δ|) l)) as [(na' & ty' & D & r)|(l' & r & hl & hass)].
+      * left. exists na', ty', D.
+        eapply whred_step; [apply wh_zeta|].
+        unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
+        rewrite Nat.add_0_r. exact r.
+      * right. exists l'. split.
+        { eapply whred_step; [apply wh_zeta|].
+          unfold subst1. rewrite subst_it_mkProd_or_LetIn, subst_mkApps. cbn.
+          rewrite Nat.add_0_r. exact r. }
+        split; [now rewrite hl, length_map|].
+        rewrite context_assumptions_app. cbn. rewrite Nat.add_0_r.
+        now rewrite context_assumptions_subst_context in hass.
+    + cbn. left. eexists _, _, _. apply whred_refl.
+Qed.
+
+End ShapeRed.
