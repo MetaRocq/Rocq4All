@@ -591,9 +591,11 @@ Proof using All.
     + exact (ic2 _ _ cu).
 
   (* C10. cumul_Lambda *)
-  - intros Γ pb na na' ty ty' codom s t t' eqna X c1 ic1 c2 ic2 u univs cu.
-    cbn. eapply cumul_Lambda; [exact eqna| |exact (ic1 _ _ cu)|].
+  - intros Γ pb na na' ty ty' codom s s2 t t' eqna X c1 ic1 hcod ihcod c2 ic2
+           u univs cu.
+    cbn. eapply cumul_Lambda; [exact eqna| |exact (ic1 _ _ cu)| |].
     + exact (lt_su (j := j_vass_s na ty s) X cu).
+    + specialize (ihcod _ _ cu). now rewrite subst_instance_cons in ihcod.
     + specialize (ic2 _ _ cu). now rewrite subst_instance_cons in ic2.
 
   (* C11. cumul_Prod *)
@@ -603,10 +605,12 @@ Proof using All.
     + specialize (ic2 _ _ cu). now rewrite subst_instance_cons in ic2.
 
   (* C12. cumul_LetIn *)
-  - intros Γ pb na na' t t' ty ty' codom s v v' eqna X c1 ic1 c2 ic2 c3 ic3 u univs cu.
+  - intros Γ pb na na' t t' ty ty' codom s s2 v v' eqna X c1 ic1 c2 ic2
+           hcod ihcod c3 ic3 u univs cu.
     cbn. eapply cumul_LetIn;
-      [exact eqna| |exact (ic1 _ _ cu)|exact (ic2 _ _ cu)|].
+      [exact eqna| |exact (ic1 _ _ cu)|exact (ic2 _ _ cu)| |].
     + exact (lt_su (j := Judge (Some t) ty (Some s) (Some na.(binder_relevance))) X cu).
+    + specialize (ihcod _ _ cu). now rewrite subst_instance_cons in ihcod.
     + specialize (ic3 _ _ cu). now rewrite subst_instance_cons in ic3.
 
   (* C13. cumul_Case *)

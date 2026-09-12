@@ -540,9 +540,11 @@ Proof.
   - exact (type_LetIn_sort (lift_sorting_forget_univ hj) hcod).
   - eapply (cumul_Cumul typing Σ Γ Cumul _ _ (tLetIn na' t' ty' (tSort s2)) (tSort s2)
               (Sort.super s2)).
-    + exact (cumul_LetIn typing Σ Γ Cumul na' na t' t ty' ty (tSort s2) s codom codom
+    + exact (cumul_LetIn typing Σ Γ Cumul na' na t' t ty' ty (tSort s2) s _
+               codom codom
                (eq_sym hna) hj' hcvt'
                (cumul_Sym typing Σ Γ Conv ty ty' (tSort s) hcvty)
+               (type_Sort Σ (Γ ,, vdef na' t' ty') s2 wfΓ' wfs2)
                (cumul_Refl typing Σ (Γ ,, vdef na' t' ty') Conv codom (tSort s2) hcod')).
     + exact (type_Sort Σ Γ s2 wfΓ wfs2).
     + exact (cumul_zeta typing Σ Γ Cumul na' ty' (tSort s2) t' (tSort (Sort.super s2))

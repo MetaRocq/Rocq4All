@@ -417,7 +417,7 @@ Proof.
     + now apply on_free_vars_subst1.
 
   (* --- 10. cumul_Lambda ---------------------------------------- proved -- *)
-  - intros Γ pb na na' ty ty' codom s t t' _ _ _ ih1 _ ih2 hΓ.
+  - intros Γ pb na na' ty ty' codom s s2 t t' _ _ _ ih1 _ _ ih2 hΓ.
     destruct (ih1 hΓ) as [hty [hty' _]].
     assert (hΓ' : is_closed_context (Γ ,, vass na ty))
       by now apply on_free_vars_ctx_snoc_ass.
@@ -441,7 +441,7 @@ Proof.
     + now rewrite ha' hb'.
 
   (* --- 12. cumul_LetIn ----------------------------------------- proved -- *)
-  - intros Γ pb na na' t t' ty ty' codom s u u' _ _ _ ih1 _ ih2 _ ih3 hΓ.
+  - intros Γ pb na na' t t' ty ty' codom s s2 u u' _ _ _ ih1 _ ih2 _ _ ih3 hΓ.
     destruct (ih1 hΓ) as [ht [ht' hty]].
     destruct (ih2 hΓ) as [_ [hty' _]].
     assert (hΓ' : is_closed_context (Γ ,, vdef na t ty))

@@ -1179,7 +1179,8 @@ Proof.
     + exact (ic2 _ _ _ hf hΓ).
 
   (* C10. cumul_Lambda *)
-  - intros Γ pb na na' ty ty' codom s t t' eqna X c1 ic1 c2 ic2 P Δ f hf hΓ.
+  - intros Γ pb na na' ty ty' codom s s2 t t' eqna X c1 ic1 hcod ihcod c2 ic2
+           P Δ f hf hΓ.
     destruct (cumulSpec0_is_open hΓ c1) as [hty [hty' _]].
     assert (hΓ' : is_closed_context (Γ ,, vass na ty))
       by now apply on_free_vars_ctx_snoc_ass.
@@ -1187,6 +1188,10 @@ Proof.
       by exact (lt_rename (j := j_vass_s na ty s) X hf).
     cbn. eapply cumul_Lambda; tea.
     + exact (ic1 _ _ _ hf hΓ).
+    + eapply ihcod.
+      eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
+      eapply renaming_vass. 2: exact hf.
+      constructor; [apply hf|eapply lift_sorting_forget_univ, HA].
     + eapply ic2; [|exact hΓ'].
       eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
       eapply renaming_vass. 2: exact hf.
@@ -1207,7 +1212,8 @@ Proof.
       constructor; [apply hf|eapply lift_sorting_forget_univ, HA].
 
   (* C12. cumul_LetIn *)
-  - intros Γ pb na na' t t' ty ty' codom s u u' eqna X c1 ic1 c2 ic2 c3 ic3 P Δ f hf hΓ.
+  - intros Γ pb na na' t t' ty ty' codom s s2 u u' eqna X c1 ic1 c2 ic2
+           hcod ihcod c3 ic3 P Δ f hf hΓ.
     destruct (cumulSpec0_is_open hΓ c1) as [ht [ht' hty]].
     assert (hΓ' : is_closed_context (Γ ,, vdef na t ty))
       by now apply on_free_vars_ctx_snoc_def.
@@ -1217,6 +1223,10 @@ Proof.
     cbn. eapply cumul_LetIn; tea.
     + exact (ic1 _ _ _ hf hΓ).
     + exact (ic2 _ _ _ hf hΓ).
+    + eapply ihcod.
+      eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
+      eapply renaming_vdef. 2: exact hf.
+      constructor; [apply hf|eapply lift_sorting_forget_univ, HA].
     + eapply ic3; [|exact hΓ'].
       eapply renaming_extP. { now rewrite -(shiftnP_add 1). }
       eapply renaming_vdef. 2: exact hf.

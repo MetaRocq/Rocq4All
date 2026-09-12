@@ -132,16 +132,18 @@ Section CumulSize.
     (*  9 *) | cumul_App _ _ _ _ _ _ _ _ h c1 c2 =>
                  S (mx (tsize _ _ _ _ h)
                     (mx (cumulSpec0_size c1) (cumulSpec0_size c2)))
-    (* 10 *) | cumul_Lambda _ _ _ _ _ _ _ _ _ lt c1 c2 =>
+    (* 10 *) | cumul_Lambda _ _ _ _ _ _ _ _ _ _ lt c1 hcod c2 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
-                    (mx (cumulSpec0_size c1) (cumulSpec0_size c2)))
+                    (mx (tsize _ _ _ _ hcod)
+                     (mx (cumulSpec0_size c1) (cumulSpec0_size c2))))
     (* 11 *) | cumul_Prod _ _ _ _ _ _ _ _ _ lt c1 c2 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (cumulSpec0_size c1) (cumulSpec0_size c2)))
-    (* 12 *) | cumul_LetIn _ _ _ _ _ _ _ _ _ _ _ lt c1 c2 c3 =>
+    (* 12 *) | cumul_LetIn _ _ _ _ _ _ _ _ _ _ _ _ lt c1 c2 hcod c3 =>
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
+                    (mx (tsize _ _ _ _ hcod)
                     (mx (cumulSpec0_size c1)
-                    (mx (cumulSpec0_size c2) (cumulSpec0_size c3))))
+                    (mx (cumulSpec0_size c2) (cumulSpec0_size c3)))))
     (* 13 *) | cumul_Case _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hret Hside Hbrty Hp Hc Hbrs =>
                  S (mx (tsize _ _ _ _ Hret)
                     (mx (csc_size tsize Hside)
@@ -1275,10 +1277,12 @@ Section CombinedInd.
         Pcumul Γ pb (tApp t u) (tApp t' u') (B {0 := u})) ->
 
     (* C10. cumul_Lambda *)
-    (forall Γ pb na na' ty ty' codom s t t',
+    (forall Γ pb na na' ty ty' codom s s2 t t',
         eq_binder_annot na na' ->
         lift_typing1 TP Γ (j_vass_s na ty s) ->
         cumulT Γ Conv ty ty' (tSort s) -> Pcumul Γ Conv ty ty' (tSort s) ->
+        Σ ;;; Γ ,, vass na ty |- codom : tSort s2 ->
+        Ptyping (Γ ,, vass na ty) codom (tSort s2) ->
         cumulT (Γ ,, vass na ty) Conv t t' codom ->
         Pcumul (Γ ,, vass na ty) Conv t t' codom ->
         Pcumul Γ pb (tLambda na ty t) (tLambda na' ty' t') (tProd na ty codom)) ->
@@ -1294,11 +1298,13 @@ Section CombinedInd.
                     (tSort (Sort.sort_of_product s1 s2))) ->
 
     (* C12. cumul_LetIn *)
-    (forall Γ pb na na' t t' ty ty' codom s u u',
+    (forall Γ pb na na' t t' ty ty' codom s s2 u u',
         eq_binder_annot na na' ->
         lift_typing1 TP Γ (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
         cumulT Γ Conv t t' ty -> Pcumul Γ Conv t t' ty ->
         cumulT Γ Conv ty ty' (tSort s) -> Pcumul Γ Conv ty ty' (tSort s) ->
+        Σ ;;; Γ ,, vdef na t ty |- codom : tSort s2 ->
+        Ptyping (Γ ,, vdef na t ty) codom (tSort s2) ->
         cumulT (Γ ,, vdef na t ty) Conv u u' codom ->
         Pcumul (Γ ,, vdef na t ty) Conv u u' codom ->
         Pcumul Γ pb (tLetIn na t ty u) (tLetIn na' t' ty' u')

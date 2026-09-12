@@ -5526,6 +5526,89 @@ application step down a telescope over a rigid codomain.
 right: no statement left or entered the census, only the number of places one
 field of a record is read.
 
+### 118. `cumul_Lambda` and `cumul_LetIn` carry the codomain's sort: the two congruence uses of validity move, and the specification shrinks
+
+Section 116 classified these two rules as the NEGATIVE cases of the mirror
+principle: `type_Lambda` and `type_LetIn` do not sort their codomain, so
+`Typing/PCUICUnivInstanceCongr.v`, which has to rebuild every rule of
+`cumulSpec0` out of the corresponding typing derivation, cannot produce the
+premise for free. The owner asked for the change anyway. It is done, the tree
+builds, and this is the accounting.
+
+**What the rules say now.** `cumul_Lambda` gains `typing Σ (Γ ,, vass na ty)
+codom (tSort s2)` and `cumul_LetIn` gains `typing Σ (Γ ,, vdef na t ty) codom
+(tSort s2)`. In both cases that is the sort of the type the two bodies are
+compared at, and it is exactly the premise `cumul_Lambda_right` and
+`cumul_LetIn_right` of `PCUICValidity.v` already took.
+
+**What it buys, and it is more than the case count.** Cases 10 and 12 of
+`PCUICCumulTyping.cumulSpec0_typing` are now validity-free: the right halves
+call `cumul_Lambda_right` and `cumul_LetIn_right` directly instead of their
+`_validity` wrappers. Only case 14 (`cumul_Proj`) still reads validity in that
+file directly. Downstream, the two (O8) cases `complete_Lambda` and
+`complete_LetIn` of `Conversion/PCUICAlgoConvComplete.v` lost their `hValid`
+use as well: the product's sort is now `type_Prod` applied to the rule's own
+two premises, and the let-in type's sort is `type_LetIn_sort` applied to the
+new one, where both used to destruct validity at the term the rule concludes
+about. Taken with section 117, four of the original five direct validity uses
+in presupposition are gone, and the specification is smaller in the sense that
+matters for the specification-implies-algorithm direction: fewer premises that
+the algorithmic side has to reconstruct.
+
+**What it cost, stated plainly.** `Typing/PCUICUnivInstanceCongr.v` now takes
+validity. Its `type_Lambda` and `type_LetIn` cases destruct
+`validity_mod gv ht` at the rule's body premise and feed the resulting sorting
+to the new premise, after `typing_subst_instance` and `subst_instance_cons`.
+Both destructs have to happen BEFORE the `eapply`, since the sort is otherwise
+an existential out of scope of the variable that instantiates it.
+
+**The cost is bigger than expected, and this is the part worth reviewing.**
+The hypothesis that file needs is NOT `validity_global Σ`. Three rules read a
+global declaration (`cumul_Ind`, `cumul_Construct`, `cumul_Const`) and they
+close their right halves through `typing_univ_instance_congr_decl`, which
+instantiates that file's section at the DECLARATION's own universe context,
+not at the ambient one. Validity at one universe declaration says nothing
+about validity at another. So the hypothesis has to be the
+environment-quantified one, and the development already has it: the lift
+`telescope_chain_app_env := forall Σ, wf Σ -> telescope_chain_app Σ` of
+`PCUICIndSpine.v`, which is what every file in `Conversion/` already carries
+and from which `PCUICValidityFull.validity_global_of_telescope_chain` proves
+`validity_global` at any well formed environment. Consequences:
+
+- `Typing/PCUICUnivInstanceCongr.v` takes `Context (vg :
+  @telescope_chain_app_env cf)` and defines `gv : validity_global Σ` from it
+  locally, so nothing in the body changed shape. It requires `PCUICValidityFull`
+  now; there is no cycle, since that file's transitive dependencies contain
+  neither `PCUICUnivInstanceCongr` nor `PCUICCumulTyping`.
+- `typing_univ_instance_congr_decl` takes the same hypothesis and passes it
+  down. Its four call sites (three in `PCUICCumulTyping.v`, one in
+  `Conversion/PCUICSymAudit.const_univ_congr_of_completeness`) pass it.
+- The field `cumul_typing_gaps.gaps_validity` changed type, from
+  `validity_global Σ` to `@telescope_chain_app_env cf`, and a derived
+  accessor `gaps_validity_at` reads `validity_global Σ` off it. This is not a
+  new assumption in the development: nothing constructs a
+  `cumul_typing_gaps` anywhere, every client assumes it, and every one of
+  those clients already had `telescope_chain_app_env` in scope as a separate
+  hypothesis. But it IS a strictly stronger field, and someone who eventually
+  discharges the record for a concrete environment will have to discharge the
+  quantified form. `checkclosure` still reports 2 structural and 46
+  conditional pairs, because no statement entered or left the census.
+
+**Decision recorded.** The trade was taken on the owner's instruction, and the
+reason to keep it is the one above: the total number of validity uses in
+presupposition does not drop, it moves, but `cumulSpec0` gets smaller, and a
+smaller specification is the thing (O8) has to reconstruct. The reason someone
+might want to reverse it is also above: `gaps_validity` is now quantified over
+universe declarations.
+
+Also touched, mechanically: the three induction principles of
+`PCUICCumulativitySpec.v`, `typing_cumulSpec0_ind` and the derivation-size
+function of `PCUICCumulSize.v` (both new premises counted in the measure the
+way `cumul_App`'s typing premise was), the five stability files
+`Typing/PCUICRenameTyp.v`, `PCUICInstTyp.v`, `PCUICContextConversionTyp.v`,
+`PCUICUnivSubstitutionTyp.v` and `Conversion/PCUICOnFreeVarsSpec.v`, and the
+`cumul_LetIn` application inside `cumul_LetIn_right`'s own proof.
+
 ---
 
 ## Current state of affairs, 2026-09-10

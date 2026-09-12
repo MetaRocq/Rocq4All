@@ -600,7 +600,8 @@ Proof using wfΣ.
     + exact (ic2 _ h w).
 
   (* C10. cumul_Lambda *)
-  - intros Γ pb na na' ty ty' codom s t t' eqna X c1 ic1 c2 ic2 Γ' h w.
+  - intros Γ pb na na' ty ty' codom s s2 t t' eqna X c1 ic1 hcod ihcod c2 ic2
+           Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ') (j_vass_s na ty s)) by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vass na ty) h w (lift_sorting_forget_univ HA))
       as [wext hext].
@@ -608,6 +609,7 @@ Proof using wfΣ.
     + exact eqna.
     + exact HA.
     + exact (ic1 _ h w).
+    + exact (ihcod _ hext wext).
     + exact (ic2 _ hext wext).
 
   (* C11. cumul_Prod *)
@@ -622,7 +624,8 @@ Proof using wfΣ.
     + exact (ic2 _ hext wext).
 
   (* C12. cumul_LetIn *)
-  - intros Γ pb na na' t t' ty ty' codom s u u' eqna X c1 ic1 c2 ic2 c3 ic3 Γ' h w.
+  - intros Γ pb na na' t t' ty ty' codom s s2 u u' eqna X c1 ic1 c2 ic2
+           hcod ihcod c3 ic3 Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ')
                    (Judge (Some t) ty (Some s) (Some na.(binder_relevance))))
       by exact (lt_cc X h w).
@@ -633,6 +636,7 @@ Proof using wfΣ.
     + exact HA.
     + exact (ic1 _ h w).
     + exact (ic2 _ h w).
+    + exact (ihcod _ hext wext).
     + exact (ic3 _ hext wext).
 
   (* C13. cumul_Case *)

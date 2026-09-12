@@ -383,7 +383,9 @@ Qed.
 
 (** Every field of [whred_sr_gaps] is a statement that is already assumed
     elsewhere on this branch, so (O1) at [whred1] adds no debt of its own.
-    Ten fields are the fields of [cumul_typing_gaps] verbatim; [wsr_step_conv]
+    Ten fields are the fields of [cumul_typing_gaps] verbatim (validity
+    through [gaps_validity_at], which reads that record's environment
+    quantified field at this environment); [wsr_step_conv]
     is (O2), which [whred1_cumulSpec_gen] proves from validity,
     [beta_obligation], [relevance_indices_independent] and
     [iota_irrel_indices_independent]; [wsr_iota_irrel_indices] is the last of
@@ -395,10 +397,10 @@ Definition whred_sr_gaps_of_gaps
   (hbeta : beta_obligation Σ)
   (hrel : relevance_indices_independent Σ)
   (hirrel : iota_irrel_indices_independent Σ) : whred_sr_gaps Σ :=
-  {| wsr_validity := gaps_validity gaps ;
+  {| wsr_validity := gaps_validity_at (wfΣ := wfΣ) gaps ;
      wsr_step_conv := fun Γ t v A ht r =>
-       whred1_cumulSpec_gen Σ Γ t A ht wfΣ (gaps_validity gaps) hbeta hrel
-         hirrel v r ;
+       whred1_cumulSpec_gen Σ Γ t A ht wfΣ (gaps_validity_at (wfΣ := wfΣ) gaps)
+         hbeta hrel hirrel v r ;
      wsr_beta := fun Γ na A b a T ht =>
        snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv (tApp (tLambda na A b) a)
               (b {0 := a}) T (hbeta Γ na A b a T ht)) ;
