@@ -40,6 +40,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICAlgoConvSound PCUICWhredSR
      PCUICOpenStatements PCUICSoundnessOf
      PCUICIndSpine.
+From MetaRocq.PCUIC Require Import PCUICOpenStatementsCore.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -93,7 +94,15 @@ Context (hSort : @no_sort_at_sProp cf Σ).
     assumed is only what validity costs, [telescope_chain_app] of
     PCUICValidityFull.v, which is three statements about INDUCTIVE
     DECLARATIONS and nothing about conversion or reduction. *)
-Context (vg : @telescope_chain_app_env cf).
+Context (hinj : @ChainTypeConstructorsInj_env cf)
+        (hlet : @LetInSortInv_env cf).
+
+(** What validity costs, [PCUICIndSpine.telescope_chain_app_env], is now
+    DERIVED from the two above rather than assumed: section 120 of
+    TO_REVIEW.md.  It is kept under its old name so that everything below
+    reads as it did. *)
+Let vg : @telescope_chain_app_env cf :=
+  @telescope_chain_app_env_of_inj cf hinj hlet.
 
 Definition hValid {Γ t T} : Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s
   := validity_sort_of_telescope_chain vg.
@@ -145,12 +154,12 @@ Context (hO14 : @ConvTypeIndependenceStatement cf).
 (** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
+  @algo_impl_spec_check_of cf Σ wfΣ hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
 
 (** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
-  @algo_impl_spec_whnf_of cf Σ wfΣ vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
+  @algo_impl_spec_whnf_of cf Σ wfΣ hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14.
 
 (** The [cd_Construct] re-indexing of (O4). *)
 Context (hConstructReindex : ConstructReindexStatement Σ).
@@ -167,7 +176,7 @@ Context (hProjIndices : ProjIndicesStatement Σ).
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hrel gaps hSort hRelUniq hArityReach
-      vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+      hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
@@ -216,7 +225,7 @@ Context (hProjTy : SymProjTyStatement Σ).
     - the typing of the projection type under the record binder is
       [proj_type_under_record_binder] of PCUICValidityProj.v, which is
       [validity_Proj] stopped one substitution short and rests on the two
-      validity, which this section already has from [vg]. *)
+      validity, which this section already has from [hinj] and [hlet]. *)
 
 Context (hConstSym : ConstSymStatement Σ).
 
@@ -519,7 +528,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
       [exact hnth'|exact wfΓ|exact hg'|exact hg|exact hty'|exact hbod'
       |exact hty|exact hbod|exact hwf'|exact hwf| | |].
     + eapply (cumul_mfixpoint_swap gaps hrel hSort hRelUniq hArityReach
-         vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
         [exact wfΓ|exact wfx'|exact hdata].
     + exact hAs.
@@ -625,7 +634,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
   - intros Γ pb mfix mfix' idx decl hnth wfΓ hg hg' hty hbod hty' hbod'
       hwf hwf' hcm IHcm.
     eapply (cn_Fix_sym gaps hrel hSort hRelUniq hArityReach
-         vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
       [exact hnth|exact wfΓ|exact hg|exact hg'|exact hty|exact hbod
       |exact hty'|exact hbod'|exact hwf|exact hwf'|].
@@ -644,7 +653,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
   - intros Γ pb mfix mfix' idx decl hnth wfΓ hg hg' hty hbod hty' hbod'
       hwf hwf' hcm IHcm.
     eapply (cn_CoFix_sym gaps hrel hSort hRelUniq hArityReach
-         vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
       [exact hnth|exact wfΓ|exact hg|exact hg'|exact hty|exact hbod
       |exact hty'|exact hbod'|exact hwf|exact hwf'|].
@@ -725,7 +734,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
       hO8Ty hProjTy hConstSym hCaseTy hCaseCtx hIndSpineSwap hCtorSpineSwap.
   intros Γ pb mfix mfix' idx A h. depelim h.
   eapply (cn_Fix_sym gaps hrel hSort hRelUniq hArityReach
-         vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
     [exact e|exact a|exact f|exact f0|exact a0|exact a1|exact a2|exact a3
     |exact i|exact i0|exact (fix_swap_data_of_sym c)].
@@ -741,7 +750,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
       hO8Ty hProjTy hConstSym hCaseTy hCaseCtx hIndSpineSwap hCtorSpineSwap.
   intros Γ pb mfix mfix' idx A h. depelim h.
   eapply (cn_CoFix_sym gaps hrel hSort hRelUniq hArityReach
-         vg hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
+         hinj hlet hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hO14
          hConstructReindex hCoFixReindex hProjIndices);
     [exact e|exact a|exact c|exact c0|exact a0|exact a1|exact a2|exact a3
     |exact i|exact i0|exact (fix_swap_data_of_sym c1)].
@@ -751,7 +760,8 @@ Qed.
 (** * A nonempty class of environments where [hConstSym] holds outright       *)
 (*                                                                            *)
 (*  Reflexivity at a type is [algo_refl] above, hence [hRefl], so this class   *)
-(*  rests on reflexivity and on validity's residue [vg], and on nothing else.  *)
+(*  rests on reflexivity and on what validity costs, [hinj] and [hlet], and    *)
+(*  on nothing else.                                                          *)
 (* ========================================================================== *)
 
 Definition constants_monomorphic :=

@@ -5702,6 +5702,108 @@ upstream that the convention allows.
 Property 1 and its reduction half together with `ind_arity_upto_not_sort`, and
 that last one is about SORTS and not about products.
 
+### 120. Wiring the derivation in, and what the headline types say now
+
+Section 119 left `telescope_chain_app` derived from Property 1 but still
+assumed at 21 sites, because the derivation sat in PCUICConstructSpine.v and
+the first consumer, PCUICValidityFull.v, is upstream of it. That is now fixed,
+and the fix was mostly a question of where things live.
+
+**Build order, and where each piece had to go.** Topologically sorting
+`pcuic/.Makefile.rocq.d` puts the relevant files at
+
+    39 Conversion/PCUICNormal.v          (whnf, whne, whred)
+    48 PCUICSubstitution.v
+    49 PCUICValidity.v
+    50 PCUICOpenStatementsCore.v
+    59 Conversion/PCUICSortRelevance.v   (Chain, cstep)
+    60 PCUICValidityCase.v               (arity_spine)
+    62 PCUICIndSpine.v                   (telescope_chain_app)
+    65 PCUICValidityFull.v               (the first consumer)
+    79 Conversion/PCUICWhnfTypeShape.v   (where Property 1 was stated)
+    91 PCUICConstructSpine.v             (where the derivation was)
+
+so the STATEMENT had to reach a file before 62 and the DERIVATION a file
+between 62 and 65. Both moves were available, and neither needed a new file:
+
+- `type_hd_view`, `ChainTypeConstructorsInj` and `ChainReductionComplete` moved
+  to PCUICOpenStatementsCore.v, which is where open assumptions belong anyway
+  and which they had never been in. Its position at 50 is not a constraint on
+  them: `Conversion/PCUICNormal.v`, `Conversion/PCUICAlgoConv.v` and
+  `Conversion/PCUICSortRelevance.v` all have light requires and none of them
+  depends, even transitively, on PCUICValidity.v, PCUICSubstitution.v,
+  PCUICCumulTyping.v or on the statements file itself, so adding all three as
+  requires closes no cycle. Their positions at 59 and below were an artifact
+  of the topological tie-break, not of a real dependency.
+- The derivation moved to the end of PCUICIndSpine.v, next to the statement it
+  proves, as section 6 there. `Conversion/PCUICNormal.v` and
+  PCUICOpenStatementsCore.v joined that file's requires; everything else it
+  needs was already there.
+
+`Conversion/PCUICWhnfTypeShape.v` keeps everything PROVED from Property 1, and
+PCUICConstructSpine.v keeps the SHAPE reading, which is the one that uses the
+reduction half.
+
+**The 21 sites.** Each `Context (vg : @telescope_chain_app_env cf)` became
+
+    Context (hinj : @ChainTypeConstructorsInj_env cf)
+            (hlet : @LetInSortInv_env cf).
+    Let vg : @telescope_chain_app_env cf :=
+      @telescope_chain_app_env_of_inj cf hinj hlet.
+
+which is the device already used for `hSR` in AlgoConvComplete: keeping the old
+name as a `Let` means nothing below it changes, and `Proof using` clauses that
+listed `vg` still work, Rocq pulling the let's own dependencies in. The four
+theorems that took the fact as an explicit BINDER, `algo_type_conversion` and
+the three `O2`/`O3` restatements, took two binders instead and open with a
+`pose proof` of the derivation under the old name.
+
+What did have to change is every PLACE where the old section variable was
+passed POSITIONALLY: eighteen applications of `algo_impl_spec_check_of`,
+`algo_impl_spec_whnf_of`, `algo_impl_spec_all`, `whred1_cumulSpec`,
+`neutral_at_prod`, `algo_type_conversion` and the three `O2`/`O3` lemmas, where
+one argument became two. This is the hazard sections 97 and 109 record, and
+the only way to find them all is to let the build do it.
+
+PCUICValidityFull.v's four theorems still take
+`@telescope_chain_app_env cf` by name. That is deliberate: they say what
+validity COSTS, one application step down a telescope over a rigid codomain,
+and their callers now hand them the derived fact. No `Context` anywhere assumes
+that statement any more.
+
+**What the headline types say now.** For instance
+
+    assembled_algo_type_conversion
+      : forall cf,
+        ChainTypeConstructorsInj_env -> LetInSortInv_env ->
+        ... -> AlgoTypeConversionStatement
+
+in place of the single `telescope_chain_app_env` that stood there before, and
+the same for `algo_impl_spec_check_of` and its relatives. Validity's cost is
+now stated as Property 1 plus one let-in inversion, which is the point of the
+exercise: the printed type of a result is how one reads off what is left.
+
+**One change to `checkclosure.py`.** The script read hypotheses off `Context`
+sentences only, so a fact that has been wired in, where a `Context` becomes a
+`Let` applying a derivation, looked to it like an unconditional proof, and it
+reported `validity_global` as ACTIONABLE in four files. It now also reads
+`Let x : T := body` and `Definition x : T := body` as carrying whatever their
+bodies lean on, iterated to a fixpoint, so a local abbreviation for a derived
+fact inherits the conditionality of what it was derived from. The census is
+clean again at the same 2 structural and 51 conditional pairs as before the
+wiring, which is the check that the move changed no classification other than
+the one it was meant to.
+
+**Still assumed, and worth noting together.** `arity_reach_not_sort` is also
+derivable now, by `PCUICConstructSpine.arity_reach_not_sort_of_inj`, and is
+still assumed at the sites that take `hArityReach`. Wiring that one in is a
+third move of the same kind: `telescope_whred_shape` would have to leave
+Conversion/PCUICWhnfTypeShape.v at 79 for PCUICRecordEta.v at 72, since the
+earliest consumer is Conversion/PCUICAlgoConvType.v at 76. It also trades one
+hypothesis for two, `ChainReductionComplete_env` and `ind_arity_upto_not_sort`,
+so it is a gain in kind rather than in count: the second of those is about
+SORTS and not about products, and neither is derivable from anything here.
+
 ---
 
 ## Current state of affairs, 2026-09-10
