@@ -7142,6 +7142,70 @@ and `inversion_LetIn_decl` of PCUICValidity.v.
 
 ---
 
+## 142. Transport of a `conv_subslet` along a conversion of its context
+
+The second step of section 140 is the substance of what the chain still needs,
+and it is now proved, in its general form: a `conv_subslet` moves from one
+context to any context its own converts to.
+
+    conv_ctx_rel Γ Ξ0 Ξ1 :=
+      All2_fold (fun Ξ0r _ => All_decls_alpha_pb Conv (conv_typed2 (Γ ,,, Ξ0r))) Ξ0 Ξ1
+
+    conv_subslet_conv_ctx :
+      wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ0) -> assumption_context Ξ0 ->
+      conv_ctx_rel Γ Ξ0 Ξ1 -> conv_subslet Γ s s' Ξ1 -> conv_subslet Γ s s' Ξ0
+
+`conv_typed2` is the per-declaration relation: the conversion plus the typing
+of BOTH sides, where `PCUICContextConversionTyp.cumul_typed` carries only the
+right one. Both are needed because the transport retypes the entries in both
+directions and `type_Cumul` wants the conversion and the typing at one sort.
+The entries themselves move by substituting the declaration's conversion with
+the substitution built so far, which is `conv_subslet_subst_conv`, proved
+beside it from `cumulSpec0_inst` and `subslet_well_subst`.
+
+**Why assumption contexts.** At a `vdef` the substitution's entry IS the let's
+body, so two contexts whose bodies merely CONVERT do not share a substitution
+at all, and no transport at a fixed `s` can exist. The restriction is not
+felt where this is used: `conv_spine` has no let step either (section 141), so
+a spine that exhausts a telescope's assumptions has already stopped at the
+first let.
+
+**How the chain now composes.** Given a chain step 0 with
+`conv_subslet Γ s0 s1 (Ξ@[u0])` and step 1 with `conv_subslet Γ s1 s2 (Ξ@[u1])`,
+`conv_subslet_conv_ctx` moves the second to `Ξ@[u0]` and `conv_subslet_trans`
+(section 140) composes them. Both halves are theorems.
+
+**What is left is producing the hypothesis.** Nothing about universes is in
+the transport; what a caller has to supply for the chain is
+`conv_ctx_rel Γ (Ξ@[u0]) (Ξ@[u1])` for the declared parameter-and-indices
+telescope. Per declaration that is
+`Typing/PCUICUnivInstanceCongr.typing_univ_instance_congr_decl` for the
+conversion and `typing_subst_instance` for the two typings, and it needs three
+things the tree does not have yet:
+
+  1. the telescope's well-formedness at the declaration's own universes, which
+     means inverting `it_mkProd_or_LetIn Ξ (tSort _)` into `wf_local`.  For an
+     ASSUMPTION telescope that is an induction on `inversion_Prod_dom` of
+     PCUICValidity.v plus a codomain twin of it, which is not there and is the
+     same three-line `depind`.  For a telescope with lets it is NOT
+     straightforward: `type_LetIn` types its body at an arbitrary type, so
+     concluding that the body is a type again needs the conversion
+     `tLetIn na b B A ≃ tSort s` inverted, which is injectivity territory.
+     The assumption-context restriction of the transport makes this moot.
+  2. weakening the conversion by `Γ`, which is
+     `Typing/PCUICWeakeningTyp.weakening_cumulSpec0` at `Γ := []` together with
+     the closedness of the declared telescope
+     (`declared_inductive_closed_pars_indices`) to see that the lifts are the
+     identity;
+  3. the right-hand typing at the LEFT context, `Σ ;;; Γ ,,, Ξr@[u0] |- T@[u1] : _`,
+     which `typing_subst_instance` gives at `Ξr@[u1]` and
+     `context_cumulativity_typing` moves across, the context conversion being
+     the prefix of the `conv_ctx_rel` under construction.  So it is one
+     induction, with the relation built so far as its invariant, in the same
+     shape as everything else in this cluster.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything

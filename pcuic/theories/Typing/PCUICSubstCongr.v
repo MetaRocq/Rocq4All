@@ -1014,6 +1014,102 @@ Proof using wfΣ.
       rewrite e. apply cumul_Refl. exact (fst hL x decl hnth).
 Qed.
 
+(** Substituting a conversion by a related substitution list, the form the
+    transport below wants. *)
+Lemma conv_subslet_subst_conv {Γ Ξ s pb t u A} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ) -> subslet Σ Γ s Ξ ->
+  @cumulSpec0 cf typing Σ (Γ ,,, Ξ) pb t u A ->
+  @cumulSpec0 cf typing Σ Γ pb (subst0 s t) (subst0 s u) (subst0 s A).
+Proof using wfΣ.
+  intros wfΓ wfΞ hs h.
+  assert (hw : well_subst Σ (Γ ,,, Ξ) (s ⋅n ids) Γ).
+  { pose proof (hw := subslet_well_subst (Δ := []) hs wfΓ).
+    cbn in hw. eapply well_subst_ext; [exact hw|]. exact (Upn_0 _). }
+  pose proof (hi := cumulSpec0_inst (wfΣ := wfΣ) wfΓ hw
+                      (wf_local_closed_context wfΞ) h).
+  rewrite !subst0_inst. exact hi.
+Qed.
+
+(* ------------------------------------------------------------------------ *)
+(** ** Transport along a conversion of the CONTEXT                            *)
+(*                                                                            *)
+(*  The chain composes steps that walk the SAME declared telescope at         *)
+(*  different universe instances, so the two [conv_subslet]s it wants to      *)
+(*  compose sit over two different, but convertible, contexts.  This moves    *)
+(*  one to the other.                                                         *)
+(*                                                                            *)
+(*  It is restricted to ASSUMPTION contexts, and that is not a defect of the  *)
+(*  proof: at a [vdef] the substitution's entry IS the let's body, so two     *)
+(*  contexts whose bodies merely convert do not share a substitution at all   *)
+(*  and no transport at a fixed [s] can exist.  The restriction costs nothing *)
+(*  where this is used: [conv_spine] has no let step either, so a spine that  *)
+(*  exhausts a telescope's assumptions has already stopped at the first let.  *)
+(* ------------------------------------------------------------------------ *)
+
+(** The per-declaration relation.  Unlike [PCUICContextConversionTyp.cumul_typed]
+    it carries the typing of BOTH sides, because the transport retypes the
+    entries in both directions and [type_Cumul] wants the two at one sort. *)
+Definition conv_typed2 (Γ' : context) (pb : conv_pb) (t u A : term) : Type :=
+  ((@cumulSpec0 cf typing Σ Γ' pb t u A) × (Σ ;;; Γ' |- t : A))
+  × (Σ ;;; Γ' |- u : A).
+
+Definition conv_ctx_rel (Γ : context) (Ξ0 Ξ1 : context) : Type :=
+  All2_fold (fun Ξ0r _ => All_decls_alpha_pb Conv (conv_typed2 (Γ ,,, Ξ0r))) Ξ0 Ξ1.
+
+(** Inversion at an assumption, with names of our own: [depelim] renames the
+    substitution lists and the proof below has to refer to them. *)
+Lemma conv_subslet_ass_inv {Γ ss ss' Ξ} {na : aname} {T} :
+  conv_subslet Γ ss ss' (Ξ ,, vass na T) ->
+  ∑ a a' s0 s0', (ss = a :: s0) × (ss' = a' :: s0')
+    × conv_subslet Γ s0 s0' Ξ
+    × (Σ ;;; Γ |- a : subst0 s0 T) × (Σ ;;; Γ |- a' : subst0 s0' T)
+    × (@cumulSpec0 cf typing Σ Γ Conv a a' (subst0 s0 T)).
+Proof using Type.
+  intro h. depelim h. eexists _, _, _, _.
+  split; [reflexivity|]. split; [reflexivity|].
+  split; [eassumption|]. split; [eassumption|]. split; eassumption.
+Qed.
+
+Lemma conv_subslet_conv_ctx {Γ} (Ξ0 Ξ1 : context) {ss ss'} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ0) -> assumption_context Ξ0 ->
+  conv_ctx_rel Γ Ξ0 Ξ1 ->
+  conv_subslet Γ ss ss' Ξ1 -> conv_subslet Γ ss ss' Ξ0.
+Proof using wfΣ.
+  intros wfΓ wfΞ hass hrel. revert ss ss' wfΞ hass.
+  induction hrel as [|d0 d1 Ξ0 Ξ1 hrel ih hd];
+    intros ss ss' wfΞ hass h.
+  - depelim h. constructor.
+  - depelim hd.
+    2:{ exfalso. depelim hass. }
+    destruct (conv_subslet_ass_inv h)
+      as (a & a' & ss0 & ss0' & -> & -> & hrest & hty0 & hty1 & hconv).
+    destruct eqt as [[hTconv hTl0] hTr0].
+    destruct (All_local_env_tip wfΞ) as [wfΞ0 _].
+    assert (hass0 : assumption_context Ξ0) by (now depelim hass).
+    pose proof (ih' := ih _ _ wfΞ0 hass0 hrest).
+    assert (hsl : subslet Σ Γ ss0 Ξ0) by exact (conv_subslet_left ih').
+    assert (hsr : subslet Σ Γ ss0' Ξ0) by exact (conv_subslet_right ih').
+    assert (hc : @cumulSpec0 cf typing Σ Γ Conv (subst0 ss0 t) (subst0 ss0 t')
+                   (tSort s))
+      by exact (conv_subslet_subst_conv wfΓ wfΞ0 hsl hTconv).
+    assert (hc' : @cumulSpec0 cf typing Σ Γ Conv (subst0 ss0' t) (subst0 ss0' t')
+                    (tSort s))
+      by exact (conv_subslet_subst_conv wfΓ wfΞ0 hsr hTconv).
+    assert (hTl : Σ ;;; Γ |- subst0 ss0 t : tSort s)
+      by exact (substitution (Δ := []) hsl hTl0).
+    assert (hTr : Σ ;;; Γ |- subst0 ss0' t : tSort s)
+      by exact (substitution (Δ := []) hsr hTl0).
+    assert (ecl : @cumulSpec0 cf typing Σ Γ Cumul (subst0 ss0 t') (subst0 ss0 t)
+                    (tSort s)) by (eapply cumul_Sym; exact hc).
+    assert (ecr : @cumulSpec0 cf typing Σ Γ Cumul (subst0 ss0' t') (subst0 ss0' t)
+                    (tSort s)) by (eapply cumul_Sym; exact hc').
+    refine (conv_subslet_ass Γ Ξ0 ss0 ss0' na t a a' ih' _ _ _).
+    + exact (type_Cumul Σ Γ _ (subst0 ss0 t') (subst0 ss0 t) s hty0 hTl ecl).
+    + exact (type_Cumul Σ Γ _ (subst0 ss0' t') (subst0 ss0' t) s hty1 hTr ecr).
+    + eapply cumul_Cumul; [exact hconv|exact hTl|exact ecl].
+Qed.
+
+
 (** The congruence in the form every consumer has it: two related substitution
     LISTS, and the conclusion in terms of [subst0].  This is the shape
     [branch_spine_subst_stmt], the projection telescope and the case's
