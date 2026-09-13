@@ -7583,6 +7583,62 @@ repair section 141 proposes. Option 1 costs nothing that is not already lost.
 
 ---
 
+## 150. Option 2 taken: the congruence at two SOURCE contexts
+
+`conv_subst` now carries two source contexts as well as two targets:
+
+    Record conv_subst (Γ Γ' : context) (σ σ' : nat -> term) (Δ Δ' : context) := {
+      cs_wf : wf_local Σ Δ ; cs_wf' : wf_local Σ Δ' ; cs_srcwf : wf_local Σ Γ' ;
+      cs_left : Σ ;;; Δ ⊢ σ : Γ ; cs_right : Σ ;;; Δ' ⊢ σ' : Γ' ;
+      cs_cc : cumul_ctx Σ Δ Δ' ; cs_src : cumul_ctx Σ Γ' Γ ;
+      cs_conv : forall x decl, nth_error Γ x = Some decl ->
+                  Σ ;;; Δ ⊢ σ x ≤s[Conv] σ' x : ((lift0 (S x)) (decl_type decl)).[σ] }
+
+and `typing_subst_congr_all` is reproved with it. `Print Assumptions` still
+reports the guard condition and nothing else.
+
+**The symmetry is exact.** Two TARGETS were needed because under a binder the
+two sides want different extensions and `usubst` cannot be asked of one
+substitution in the other's extension (the design note at the head of the file,
+sections 125 and 126). Two SOURCES are needed for the same reason read the
+other way: a consumer that substitutes into one declared context at two
+different parameter lists or universe instances, which is what the BRANCH
+context of a case is, has two contexts whose let-bound bodies merely CONVERT,
+and `usubst`'s let-preservation clause demands an EQUALITY. So each
+substitution keeps its own source, `cs_src` relates the two exactly as `cs_cc`
+relates the targets, and every premise stated at the unprimed source moves to
+the primed one by `context_cumulativity_typing`.
+
+**What the redo cost.** Almost nothing conceptual. A binder adds the SAME
+declaration to both sources, since the term is the same on both sides, so
+`conv_subst_Up`, `conv_subst_Up'` and `conv_subst_app` just build the extra
+`cs_src` field by one `all_decls_alpha_*` at reflexivity. Of the fourteen
+typing cases only three needed anything: `type_Case`, whose two side-condition
+records and return-type judgement move to the primed source by
+`csc_cumul_ctx`, `cbt_cumul_ctx` and `context_cumulativity_wf_local` before
+being instantiated (which needed `csc_of_plain` and `cbt_of_plain`, the
+transports from a PLAIN record, since a record that has crossed a context
+conversion is plain), and `type_Fix` and `type_CoFix`, whose guard conditions
+move by `guard_context_cumulativity` and whose bodies move by the same context
+cumulativity. Everything else only had to thread the extra index.
+
+**The payoff.** `conv_subslet2`, the list form at two contexts, and
+
+    typing_subst_congr_list2 :
+      wf_local Σ Γ -> wf_local Σ (Γ ,,, Δ') -> cumul_ctx Σ (Γ ,,, Δ') (Γ ,,, Δ) ->
+      conv_subslet2 Γ s s' Δ Δ' -> Σ ;;; Γ ,,, Δ |- u : A ->
+      Σ ;;; Γ ⊢ subst0 s u ≤s[Conv] subst0 s' u : subst0 s A
+
+which is what step 4 of section 145 needs and what the `assumption_context`
+restriction of `conv_subslet_conv_ctx` was standing in for. That restriction
+stays on the single-context transport, where it is correct; step 4 no longer has
+to obey it.
+
+The restriction section 141 records, on `ind_params ,,, ind_indices`, is
+untouched: it lives in `conv_spine` having no let step, not here.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
