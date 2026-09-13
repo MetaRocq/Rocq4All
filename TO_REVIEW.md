@@ -7010,6 +7010,77 @@ tree.
 
 ---
 
+## 140. The congruence in list form, and its transitivity
+
+Strengthening `chain_ind_gen` to produce a `conv_subst` needs the congruence in
+a shape the chain can compose. Two pieces of that are now in
+`Typing/PCUICSubstCongr.v`, both at no open assumption beyond the guard
+condition.
+
+**The list form.** Every consumer has a `subslet`, not a sigma substitution:
+the constructor spine, the case's parameters and the projection's telescope all
+arrive as lists. `conv_subslet` is the pair of related `subslet`s, mirroring
+`PCUICSubslet.subslet` constructor for constructor:
+
+    Inductive conv_subslet (Γ : context) : list term -> list term -> context -> Type :=
+    | conv_subslet_nil : conv_subslet Γ [] [] []
+    | conv_subslet_ass Δ s s' na T a a' :
+        conv_subslet Γ s s' Δ ->
+        Σ ;;; Γ |- a : subst0 s T -> Σ ;;; Γ |- a' : subst0 s' T ->
+        Σ ;;; Γ ⊢ a ≤s[Conv] a' : subst0 s T ->
+        conv_subslet Γ (a :: s) (a' :: s') (Δ ,, vass na T)
+    | conv_subslet_def Δ s s' na T b : …
+
+Each side is a `subslet` (`conv_subslet_left`, `conv_subslet_right`), and the
+pair turns into a `conv_subst` by `subslet_well_subst`, the index arithmetic
+being `conv_subslet_nth`: at a variable below the substitution the clause is
+the constructor's own conversion, above it both substitutions are `ids` and
+`cumul_Refl` closes it. That gives
+
+    typing_subst_congr_list :
+      wf_local Σ Γ -> conv_subslet Γ s s' Δ ->
+      Σ ;;; Γ ,,, Δ |- u : A ->
+      Σ ;;; Γ ⊢ subst0 s u ≤s[Conv] subst0 s' u : subst0 s A
+
+which is the shape `branch_spine_subst_stmt` and the projection telescope want.
+
+**Transitivity.** `conv_subslet_trans` composes two of these at the same
+context. It is the reason the list form was built: a conversion chain relates
+its ends through intermediate spines, each consecutive pair a `conv_subslet`,
+so collapsing the chain is exactly this composition. The content is that the
+two conversions to be composed sit at DIFFERENT types, `subst0 s0 T` and
+`subst0 s1 T`, and what moves the second to the first is
+`typing_subst_congr_list` applied to `T` itself, followed by one `cumul_Cumul`
+and one `cumul_Trans`. So the congruence is spent on the declaration's TYPES,
+not on the entries, which is the shape section 139 predicted.
+
+**What is still missing for the chain.** Two steps, in this order:
+
+  1. `conv_spine` to `conv_subslet`. A single step of the chain gives a
+     `conv_spine` over the inductive's declared type, whose entries are
+     compared at exactly the types a `conv_subslet` prescribes. Turning one
+     into the other is the induction of `arity_spine_ctx_inst` (section 139)
+     with one addition: the spine types the PRIMED entries at the UNPRIMED
+     types, `a' : A.[s]` rather than `A.[s']`, so each has to be retyped by
+     `type_Cumul` along `typing_subst_congr_list` on the declaration's type.
+     That is the same move `conv_subst_Up'` makes under a binder.
+  2. Changing the universe instance. The two consecutive spines are over the
+     same declared telescope at DIFFERENT instances, `Ξ@[u_k]` and
+     `Ξ@[u_(k+1)]`, and `conv_subslet_trans` wants one context. Transporting a
+     `conv_subslet` from one to the other is `typing_univ_instance_congr_decl`
+     per declaration, instantiated by the substitution built so far, so it is
+     again an induction whose invariant is the transported prefix. Stated
+     generally it is transport along a `cumul_ctx` between the two telescopes,
+     which is how it should be proved, since nothing in it is about universes.
+
+With those two, `chain_ind_gen` composes its steps with `conv_subslet_trans`
+and returns a `conv_subslet` over the declared parameter-and-indices telescope
+instead of an `All2 (TChain Γ)`. `Typing/PCUICSubstCongr.v` is now imported by
+`Conversion/PCUICChainProdInj.v`, which the build confirms introduces no cycle,
+so the strengthening can be written where `chain_ind_gen` lives.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything

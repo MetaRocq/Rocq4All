@@ -929,4 +929,147 @@ Proof using All.
   intro ht. exact (fst typing_subst_congr_all _ _ _ ht).
 Qed.
 
+(* ------------------------------------------------------------------------ *)
+(** ** The list form                                                          *)
+(*                                                                            *)
+(*  Every consumer of the congruence has a [subslet], not a sigma             *)
+(*  substitution: the constructor spine, the case's parameters and the        *)
+(*  projection's telescope all arrive as LISTS.  [conv_subslet] is the pair   *)
+(*  of related [subslet]s, mirroring [PCUICSubslet.subslet] constructor for   *)
+(*  constructor, and it turns into a [conv_subst] by [subslet_well_subst].    *)
+(* ------------------------------------------------------------------------ *)
+
+Inductive conv_subslet (Γ : context) : list term -> list term -> context -> Type :=
+| conv_subslet_nil : conv_subslet Γ [] [] []
+| conv_subslet_ass Δ s s' (na : aname) T a a' :
+    conv_subslet Γ s s' Δ ->
+    Σ ;;; Γ |- a : subst0 s T ->
+    Σ ;;; Γ |- a' : subst0 s' T ->
+    @cumulSpec0 cf typing Σ Γ Conv a a' (subst0 s T) ->
+    conv_subslet Γ (a :: s) (a' :: s') (Δ ,, vass na T)
+| conv_subslet_def Δ s s' (na : aname) T b :
+    conv_subslet Γ s s' Δ ->
+    Σ ;;; Γ |- subst0 s b : subst0 s T ->
+    Σ ;;; Γ |- subst0 s' b : subst0 s' T ->
+    @cumulSpec0 cf typing Σ Γ Conv (subst0 s b) (subst0 s' b) (subst0 s T) ->
+    conv_subslet Γ (subst0 s b :: s) (subst0 s' b :: s') (Δ ,, vdef na b T).
+
+(** Shifting past the head of a substitution list; definitional, and stated
+    because [sigma] leaves the composition in this form. *)
+Lemma shift_subst_consn_cons (a : term) (l : list term) :
+  ↑^1 ∘s ((a :: l) ⋅n ids) ≐1 l ⋅n ids.
+Proof using Type. intro i. reflexivity. Qed.
+
+Lemma conv_subslet_left {Γ s s' Δ} : conv_subslet Γ s s' Δ -> subslet Σ Γ s Δ.
+Proof using Type. induction 1; constructor; assumption. Qed.
+
+Lemma conv_subslet_right {Γ s s' Δ} : conv_subslet Γ s s' Δ -> subslet Σ Γ s' Δ.
+Proof using Type. induction 1; constructor; assumption. Qed.
+
+(** The pointwise clause, at the type [well_subst] prescribes. *)
+Lemma conv_subslet_nth {Γ s s' Δ} (h : conv_subslet Γ s s' Δ) :
+  forall x decl, nth_error Δ x = Some decl ->
+    @cumulSpec0 cf typing Σ Γ Conv ((s ⋅n ids) x) ((s' ⋅n ids) x)
+      (((lift0 (S x)) (decl_type decl)).[s ⋅n ids]).
+Proof using Type.
+  induction h as [|Δ s s' na T a a' h ih hty hty' hconv
+                  |Δ s s' na T b h ih hty hty' hconv];
+    intros x decl hnth.
+  - destruct x; discriminate hnth.
+  - destruct x as [|x]; cbn in hnth.
+    + noconf hnth. cbn. sigma.
+      rewrite subst0_inst in hconv. exact hconv.
+    + cbn. sigma.
+      pose proof (hx := ih x decl hnth). sigma in hx. exact hx.
+  - destruct x as [|x]; cbn in hnth.
+    + noconf hnth. cbn. rewrite !subst0_inst. sigma.
+      rewrite !subst0_inst in hconv. sigma in hconv. exact hconv.
+    + cbn. sigma.
+      pose proof (hx := ih x decl hnth). sigma in hx. exact hx.
+Qed.
+
+Lemma conv_subslet_conv_subst {Γ Δ s s'} :
+  wf_local Σ Γ -> conv_subslet Γ s s' Δ ->
+  conv_subst (Γ ,,, Δ) (s ⋅n ids) (s' ⋅n ids) Γ Γ.
+Proof using wfΣ.
+  intros wfΓ h.
+  assert (hlen : #|s| = #|Δ|) by exact (subslet_length (conv_subslet_left h)).
+  assert (hlen' : #|s'| = #|Δ|) by exact (subslet_length (conv_subslet_right h)).
+  assert (hL : well_subst Σ (Γ ,,, Δ) (s ⋅n ids) Γ).
+  { pose proof (hw := subslet_well_subst (Δ := []) (conv_subslet_left h) wfΓ).
+    cbn in hw. eapply well_subst_ext; [exact hw|]. now rewrite Upn_0. }
+  assert (hR : well_subst Σ (Γ ,,, Δ) (s' ⋅n ids) Γ).
+  { pose proof (hw := subslet_well_subst (Δ := []) (conv_subslet_right h) wfΓ).
+    cbn in hw. eapply well_subst_ext; [exact hw|]. now rewrite Upn_0. }
+  refine {| cs_wf := wfΓ ; cs_wf' := wfΓ ; cs_left := hL ; cs_right := hR |}.
+  - exact (cumul_ctx_pb_refl wfΓ).
+  - intros x decl hnth.
+    destruct (le_lt_dec #|Δ| x) as [hge|hlt]; cycle 1.
+    + rewrite nth_error_app_context_lt in hnth; [exact hlt|].
+      exact (conv_subslet_nth h x decl hnth).
+    + assert (e : (s' ⋅n ids) x = (s ⋅n ids) x).
+      { rewrite (subst_consn_ge (l := s')); [lia|].
+        rewrite (subst_consn_ge (l := s)); [lia|].
+        now rewrite hlen hlen'. }
+      rewrite e. apply cumul_Refl. exact (fst hL x decl hnth).
+Qed.
+
+(** The congruence in the form every consumer has it: two related substitution
+    LISTS, and the conclusion in terms of [subst0].  This is the shape
+    [branch_spine_subst_stmt], the projection telescope and the case's
+    parameters all want. *)
+Theorem typing_subst_congr_list {Γ Δ s s' u A} :
+  wf_local Σ Γ -> conv_subslet Γ s s' Δ ->
+  Σ ;;; Γ ,,, Δ |- u : A ->
+  @cumulSpec0 cf typing Σ Γ Conv (subst0 s u) (subst0 s' u) (subst0 s A).
+Proof using All.
+  intros wfΓ h hu.
+  pose proof (hc := typing_subst_congr hu _ _ _ _ (conv_subslet_conv_subst wfΓ h)).
+  rewrite !subst0_inst. exact hc.
+Qed.
+
+(** Transitivity.  This is the composition the conversion CHAIN needs: a chain
+    relates its two ends through intermediate spines, and each consecutive
+    pair is a [conv_subslet], so what is missing to collapse the chain into a
+    single relation is exactly this.  The two conversions to be composed sit
+    at DIFFERENT types, [subst0 s0 T] and [subst0 s1 T], and what moves the
+    second to the first is [typing_subst_congr_list] on [T] itself: the
+    congruence is spent here, not on the entries. *)
+Lemma conv_subslet_trans {Γ s0 s1 s2 Ξ} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ) ->
+  conv_subslet Γ s0 s1 Ξ -> conv_subslet Γ s1 s2 Ξ -> conv_subslet Γ s0 s2 Ξ.
+Proof using All.
+  intros wfΓ wfΞ h1. revert wfΞ s2.
+  induction h1 as [|Ξ s0 s1 na T a a' h1 ih hty0 hty1 hconv
+                   |Ξ s0 s1 na T b h1 ih hty0 hty1 hconv];
+    intros wfΞ s2 h2; depelim h2.
+  - constructor.
+  - (* an assumption *)
+    destruct (All_local_env_tip wfΞ) as [wfΞ0 hj].
+    destruct hj as (_ & sT & hT & _). cbn in hT.
+    assert (hcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
+    assert (hT0 : Σ ;;; Γ |- subst0 s0 T : tSort sT)
+      by exact (substitution (Δ := []) (conv_subslet_left h1) hT).
+    assert (hmove : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 T) (subst0 s1 T) (tSort sT)).
+    { pose proof (hh := typing_subst_congr_list wfΓ h1 hT). cbn in hh. exact hh. }
+    refine (conv_subslet_ass Γ Ξ s0 _ na T a _ (ih wfΞ0 _ h2) hty0 _ _).
+    + exact t0.
+    + eapply cumul_Trans; [exact hcl|exact hconv|].
+      eapply cumul_Cumul; [exact c|exact hT0|].
+      exact (cumul_Sym typing Σ Γ Cumul (subst0 s0 T) (subst0 s1 T) (tSort sT) hmove).
+  - (* a definition *)
+    destruct (All_local_env_tip wfΞ) as [wfΞ0 hj].
+    destruct hj as (_ & sT & hT & _). cbn in hT.
+    assert (hcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
+    assert (hT0 : Σ ;;; Γ |- subst0 s0 T : tSort sT)
+      by exact (substitution (Δ := []) (conv_subslet_left h1) hT).
+    assert (hmove : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 T) (subst0 s1 T) (tSort sT)).
+    { pose proof (hh := typing_subst_congr_list wfΓ h1 hT). cbn in hh. exact hh. }
+    refine (conv_subslet_def Γ Ξ s0 _ na T b (ih wfΞ0 _ h2) hty0 _ _).
+    + exact t0.
+    + eapply cumul_Trans; [exact hcl|exact hconv|].
+      eapply cumul_Cumul; [exact c|exact hT0|].
+      exact (cumul_Sym typing Σ Γ Cumul (subst0 s0 T) (subst0 s1 T) (tSort sT) hmove).
+Qed.
+
 End SubstCongrGen.
