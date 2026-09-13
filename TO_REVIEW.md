@@ -6699,6 +6699,63 @@ a `tLetIn` typed at a sort has its body sorted, and `type_LetIn` concludes at
 `tLetIn na b B A`, so a sorting of the `tLetIn` only chain-connects to the
 body's type. The argument of this file does not reach it.
 
+### 135. The same at an applied inductive, and `ind_telescope_chain_ind` falls
+
+Two more theorems in `Conversion/PCUICChainProdInj.v`, both by the argument of
+sections 133 and 134 read at the third head, and both with only the guard
+axioms under them.
+
+**`chain_tInd_inj_of`**: a chain between two applied inductives preserves the
+HEAD and the SPINE LENGTH. It needed no new ingredient at all:
+`conv_whnf_mkApps_tInd_inv` already quantifies its right-hand side, so unlike
+the sort case of section 134 nothing had to be generalised first. What it does
+NOT give is the universe instances or the arguments pointwise, and that is not
+an omission: `cumul_Ind` compares instances positionwise rather than fixing
+them, and the spines relate at the inductive's type AT THAT STEP's instance, so
+they do not compose without moving the type.
+
+**`ind_telescope_chain_ind_of`**: the hypothesis `PCUICConstructSpine.v` takes
+as `hinj`, PROVED, and on the same hypotheses MINUS (O3), which the shape
+propagation does not need. Its three conclusions come out as three different
+things:
+
+- `context_assumptions Δ = 0`, because a telescope with an assumption left
+  reduces to a PRODUCT and no chain carries a product to an applied inductive:
+  that is `chain_prod_shape`, the shape half of section 133's step lemma,
+  against `whnf_unique` at the far end;
+- `ind = ind'` and `#|l| = #|l'|`, because with no assumptions left the
+  telescope reduces to its own codomain, and the chain preserves the head and
+  the length of that.
+
+**The one new piece of work was the weak head reduction of a telescope.**
+`it_mkProd_or_LetIn Δ C` zeta-reduces its OUTER lets and then either hits an
+assumption, and is a `tProd`, or runs out of binders, and is `C` with those
+lets substituted. Which of the two happens is decided by
+`context_assumptions Δ`, which `subst_context` preserves, so the two cases are
+two inductions on the length of `Δ` rather than one case analysis:
+`telescope_ind_whred_nil` and `telescope_ind_whred_prod`. Neither needs any
+hypothesis at all.
+
+**What this closes.** `ind_telescope_chain_ind` was assumed in exactly one
+place, `PCUICConstructSpine.v`, and it is what (G2a) waits on: section 103
+recorded that the genuinely absent fact there was the strengthening of this
+statement from the LENGTHS of the two spines to their ENTRIES, and that (G2a)
+"will close when that does". The lengths half is now closed. The entries half
+is the universe instances and the pointwise arguments, which is exactly what
+the paragraph above says does not compose, so it is the next thing to look at
+rather than a consequence of this.
+
+Three of the branch's four injectivity-of-type-constructor facts are now
+proved, all by the same argument and all resting on (O8) at a sort index:
+`tProd` (section 133), the two no-confusion instances (section 134), and the
+applied inductive here. The fourth, sort injectivity proper
+(`chain_sorts_statement`), is NOT reachable this way: its per-step inversion
+leaves `cd_PI`, guarded by `is_irrelevant (tSort s)`, which unfolds to another
+instance of the very statement built from a different derivation, with no
+decreasing measure. That is the same wall section 8 of
+`Conversion/PCUICSortRelevance.v` records, and it is why `no_sort_at_sProp`
+stays a hypothesis of every theorem in this file.
+
 ---
 
 ## Current state of affairs, 2026-09-10
