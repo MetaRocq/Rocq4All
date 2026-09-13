@@ -6651,6 +6651,54 @@ odd one out.
 The census reads 2 structural and 45 conditional, up from 43 for the same
 reason as in section 130: more recognised conditional routes, not more debt.
 
+### 134. `chain_rigid_not_tProd` too, and validity's residue is one fact away
+
+The owner's reading was that this one could not be proved. It can, by the same
+argument as section 133 read at the other two heads, and on strictly FEWER
+hypotheses: no relations are accumulated, only the shape, so (O3) is not used
+at all. `chain_rigid_not_tProd_of` is in the same file and its assumptions are
+the two guard axioms.
+
+**Why it looked harder than it is, which is worth recording.** The ingredient
+for the product case, `conv_whnf_tProd_inv`, quantifies its right-hand side, so
+it TELLS you the other side is a product. The ingredient for the sort case,
+`conv_whnf_tSort_inv`, pins a sort on BOTH sides, so it PRESUPPOSES what the
+propagation needs and is of no use for it. That is an artefact of what its
+client wanted, not of the relation: the same `depelim`, with the right-hand
+side left open, closes every case, and `conv_whnf_tSort_right` is that lemma.
+The applied-inductive case needed no work at all, `conv_whnf_mkApps_tInd_inv`
+already quantifying its right-hand side.
+
+Two smaller things. `wf_local` is not a premise of the statement and does not
+need to be: the chain is either empty, and then the rigid codomain IS the
+product, which `rigid_concl_not_tProd` refutes, or its first step types its own
+left-hand side at a sort. And `rigid_concl` is preserved by a step exactly
+because the two inversions return a sort and an applied inductive
+respectively, which is what makes the invariant the right one.
+
+**Where this leaves validity's residue.** Two of the three facts section 130
+reduced `telescope_chain_app` to are proved, so `ind_params_of_letin` states
+the whole of it in one type:
+
+    wf -> cumul_typing_gaps -> SpecImpliesAlgoTypeStatement
+       -> AlgoImpliesSpecCheckStatement -> AlgoImpliesSpecWhnfStatement
+       -> no_sort_at_sProp -> relevance_exclusive
+       -> letin_sort_inv -> IndParamsStatement
+
+Everything on that list except `letin_sort_inv` is either in the root set or
+discharged: (O3) at the two layers is proved in
+`Conversion/PCUICSoundnessOf.v`, and `SpecImpliesAlgoTypeStatement` is (O8) at
+a sort index, which `AlgoConvSubst` and `AlgoConvSym` already assume. So
+`IndParamsStatement`, and with it (G5), `cd_eta_record`'s parameter subslet and
+(G2a), is ONE open fact plus (O8) away.
+
+**And `letin_sort_inv` is the odd one out**, as section 130 already suspected.
+It is not an inversion of the conversion relation at a head, which is what the
+other two were and what the algorithmic layer answers; it is the statement that
+a `tLetIn` typed at a sort has its body sorted, and `type_LetIn` concludes at
+`tLetIn na b B A`, so a sorting of the `tLetIn` only chain-connects to the
+body's type. The argument of this file does not reach it.
+
 ---
 
 ## Current state of affairs, 2026-09-10
