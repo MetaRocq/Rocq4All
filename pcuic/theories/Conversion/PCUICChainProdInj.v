@@ -73,7 +73,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICContextSubst
      PCUICCasePredicate PCUICIotaTyping PCUICAbstractInstance PCUICSigmaCalculus
      PCUICRenameTyp PCUICWfUniverses PCUICValidityCase PCUICValidityCtor
-     PCUICCongrRight
+     PCUICCongrRight PCUICProjTypeValid PCUICWeakeningTyp
      PCUICClosed
      PCUICConstructSpine.
 
@@ -2292,6 +2292,87 @@ Proof using All.
   assert (wfmix : wf_local Σ (Γ ,,, Pu ,,, Iu'))
     by exact (fst (context_cumulativity_wf_local hccp' wfPu wfIu')).
   exact (conv_ctx_rel_subst Iu Iu' wfΓ wfPu wfPu' wfIu wfmix hccp hcs2p hrelb).
+Qed.
+
+(** ** The [ctx_inst] bridge
+
+    [on_cindices] presents the declared indices as a [ctx_inst] over the
+    REVERSED index telescope, and that walk substitutes the preceding entries one
+    at a time, by [subst_telescope].  What a consumer of an index's TYPE needs is
+    the other presentation: the telescope's own declaration with the whole
+    accumulated substitution applied, which is what [subslet_nth_error] reads off
+    a [subslet].  [PCUICCasePredicate.ctx_inst_context_subst] and
+    [ctx_inst_subslet] are the bridge between the two, and the one thing they ask
+    for that this branch did not have is the [wf_local] of the index telescope
+    LIFTED over the constructor's arguments, which is [weakening_wf_local] of the
+    standing hypothesis past [cstr_args]. *)
+Lemma ind_indices_wf_local_lift {ind k mdecl idecl cdecl} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local (Σ.1, ind_universes mdecl)
+    (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,, cstr_args cdecl
+       ,,, lift_context #|cstr_args cdecl| 0 (ind_indices idecl)).
+Proof using wfΣ.
+  intros declc wfΞ.
+  assert (wfi : wf_local (Σ.1, ind_universes mdecl)
+                  (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                     ,,, ind_indices idecl)).
+  { pose proof (h := weaken_wf_local (Σ := (Σ.1, ind_universes mdecl))
+                       (arities_context (ind_bodies mdecl))
+                       (wf_arities_context declc.p1.p1) wfΞ).
+    now rewrite app_context_assoc in h. }
+  exact (weakening_wf_local (Σ := (Σ.1, ind_universes mdecl))
+           (Γ := arities_context (ind_bodies mdecl) ,,, ind_params mdecl)
+           (Γ' := ind_indices idecl) (Γ'' := cstr_args cdecl)
+           wfi (ctor_decl_wf_local declc)).
+Qed.
+
+(** The declared indices, as a substitution for the inductive's index telescope
+    lifted over the constructor's arguments.  Every index's TYPE is then the
+    telescope's own, by [PCUICSubslet.subslet_nth_error], which is the
+    presentation [cumul_App] and the [conv_subslet]s want. *)
+Theorem cstr_indices_spine {ind k mdecl idecl cdecl} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  ∑ σ,
+    context_subst (lift_context #|cstr_args cdecl| 0 (ind_indices idecl))
+      (cstr_indices cdecl) σ
+    × subslet (Σ.1, ind_universes mdecl)
+        (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+           ,,, cstr_args cdecl)
+        σ (lift_context #|cstr_args cdecl| 0 (ind_indices idecl)).
+Proof using wfΣ.
+  intros declc wfΞ.
+  destruct (on_declared_constructor declc) as [[oni oib] [cunivs [_ onc]]].
+  assert (ci1 : ctx_inst (typing (Σ.1, ind_universes mdecl))
+                  (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                     ,,, cstr_args cdecl)
+                  (cstr_indices cdecl)
+                  (List.rev (lift_context #|cstr_args cdecl| 0
+                               (ind_indices idecl)))).
+  { eapply ctx_inst_impl; [exact onc.(on_cindices)|].
+    intros t T h. exact (unlift_TermTyp h). }
+  exists (ctx_inst_sub ci1).
+  split; [exact (ctx_inst_context_subst ci1)|].
+  exact (ctx_inst_subslet (ind_indices_wf_local_lift declc wfΞ) ci1).
+Qed.
+
+(** A [context_subst] survives a substitution.  This is the half of upstream's
+    [PCUICSpine.spine_subst_subst] that needs no typing: the relation reads only
+    the DEFINITIONS, and at one of them the two sides agree by [distr_subst],
+    the accumulated list having the length of the context. *)
+Lemma context_subst_subst_image (ss : list term) (Δ : context) {args σ} :
+  context_subst Δ args σ ->
+  context_subst (subst_context ss 0 Δ) (map (subst0 ss) args) (map (subst0 ss) σ).
+Proof using Type.
+  induction 1 as [|Δ args σ na t a h ih|Δ args σ na b t h ih].
+  - constructor.
+  - rewrite subst_context_snoc0 map_app. cbn [map].
+    exact (context_subst_ass _ _ _ na (subst ss #|Δ| t) (subst0 ss a) ih).
+  - pose proof (elen := context_subst_length h).
+    rewrite subst_context_snoc0. cbn [map].
+    rewrite (distr_subst ss σ b 0) Nat.add_0_r -elen.
+    exact (context_subst_def _ _ _ na (subst ss #|Δ| b) (subst ss #|Δ| t) ih).
 Qed.
 
 End ChainProdInj.

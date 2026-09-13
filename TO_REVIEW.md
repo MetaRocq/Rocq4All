@@ -8367,6 +8367,59 @@ it is the whole of what is left.
 
 ---
 
+## 164. The `ctx_inst` bridge
+
+The bridge of section 163 is crossed.
+
+  * `ind_indices_wf_local_lift`: the inductive's index telescope, LIFTED over the
+    constructor's arguments, is well formed in the declaration's own environment.
+    This is `weakening_wf_local` of the standing hypothesis past `cstr_args`,
+    with `wf_arities_context` and `weaken_wf_local` putting the arities
+    underneath and `ctor_decl_wf_local` (section 160) supplying the other half.
+    It is the one thing the bridge needed and this branch did not have.
+  * `cstr_indices_spine`: the declared indices ARE a substitution for that
+    telescope, both as a `context_subst` and as a `subslet`.
+    `PCUICCasePredicate.ctx_inst_context_subst` and `ctx_inst_subslet` do the
+    work; `ctx_inst_impl` maps `on_cindices`'s bundled predicate to plain typing
+    through `unlift_TermTyp`.
+
+**Why this is the bridge.** `on_cindices` presents the indices as a `ctx_inst`
+over the REVERSED telescope, and that walk substitutes the preceding entries one
+at a time, by `subst_telescope`; so the type it gives the j-th index is a
+`subst_telescope` iterate, which matches nothing else in the development. Read as
+a `subslet`, the SAME data gives each index's type as the telescope's own
+declaration under the whole accumulated substitution, by
+`PCUICSubslet.subslet_nth_error` — `subst0 (skipn (S n) σ) (decl_type decl)`,
+which is the presentation `cumul_App` and every `conv_subslet` in sections 152 to
+163 use. The two presentations are the same data read two ways, and that is all
+the bridge is.
+
+  * `context_subst_subst_image`: and the reading survives a substitution. This is
+    the half of upstream's `PCUICSpine.spine_subst_subst` that needs no typing at
+    all: `context_subst` reads only the DEFINITIONS, and at one of them the two
+    sides agree by `distr_subst`, the accumulated list having the length of the
+    context.
+
+**What is left, and it is arithmetic.** To identify route A's index types (the
+inductive's telescope at the constructor's instance, from
+`construct_ind_spine_conv` split by `conv_subslet_app_inv`) with route B's (the
+declaration's, now the telescope's own by `cstr_indices_spine`), the
+substitution `(ss0 ++ List.rev pars0) ++ inds` has to be pushed through, and its
+two outer blocks cancel for two different reasons:
+
+  * the ARGUMENT block `ss0` cancels against the `lift_context #|cstr_args|`, by
+    `simpl_subst_rec` at the telescope's own level: the lift is exactly what the
+    argument block jumps over, which is why `on_cindices` lifts at all;
+  * the `inds` block acts trivially because `ind_indices` mentions no inductive
+    body, being typed under `ind_params` alone, which is what the standing
+    hypothesis says; so it goes by closedness, as it did for the parameters in
+    `ctor_telescope_split` (section 154).
+
+What then remains of the parameters is `List.rev pars0`, which is route A's
+substitution exactly. Nothing here touches conversion or the specification.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
