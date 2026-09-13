@@ -5944,82 +5944,72 @@ recorded: the census sees `Context` and not record fields, so any new field of
 `cumul_typing_gaps`, `whred_sr_gaps` or the algorithmic bundles has to be
 audited by hand against what the tree proves.
 
-### 124. Premises for the nine gaps: eight are relocations, and (G8) is blocked on a missing context lemma
+### 124. Premises for the nine gaps: eight are relocations, and (G8) is DONE
 
 The question was whether adding premises to `cumulSpec0` could make the nine
-fields of `cumul_typing_gaps` provable, the way sections 116 to 120 did for
-five rules. Each of the nine was checked against the sites that would have to
-supply the new premise. The answer is no for eight of them, and the ninth got
-as far as a parked branch.
+fields of `cumul_typing_gaps` provable, as sections 116 to 120 did for five
+rules. Each of the nine was checked against the sites that would have to
+supply the new premise.
 
 **Why the trick worked five times.** The missing datum was the SORT of a type
-the rule already names, and every construction site could produce it: the
-stability files transport it, and the one hard site,
-`Typing/PCUICUnivInstanceCongr.v`, which rebuilds each congruence out of the
-matching `type_*` rule, got it from validity.
+the rule already names, and every construction site could produce it.
 
 **(G2a), (G2a'), (G2b), (G2c), (G2d), (G2e), the six reduction rules: no.**
 The missing fact is that the right-hand side has the left-hand side's type,
 which is subject reduction of that redex. Each rule has seven construction
 sites: five stability files (transport, free),
 `Conversion/PCUICAlgoConvComplete.v` (free, the completeness direction
-DESTRUCTS the rule, so `complete_fix` and its siblings receive the premise and
-pass it on), and `Conversion/PCUICAlgoConvSound.v`.
-`Typing/PCUICUnivInstanceCongr.v` does not build them at all, producing one
-congruence per typing rule and these not being congruences. The remaining site
-is `whred1_cumulSpec_gen`, which is (O2), and (O2) does NOT need these facts
-today: its hypotheses are `wf`, validity, `beta_obligation` and the two
-relevance facts. Adding the premises would make (O2) need all six. The fact is
-assumed once before and once after, by a different file, while `cumulSpec0`
-grows by six premises and (O2) gets strictly weaker.
+DESTRUCTS the rule) and `Conversion/PCUICAlgoConvSound.v`.
+`Typing/PCUICUnivInstanceCongr.v` does not build them at all. The remaining
+site is `whred1_cumulSpec_gen`, which is (O2), and (O2) does NOT need those
+facts today. Adding the premises would make it need all six, while
+`cumulSpec0` grows by six. Relocation, not removal.
 
 **(G4) and (G5), the two substitution congruences: no, and worse.** The
-premise would be a CONVERSION, `B{0:=u} ≤s[Conv] B{0:=u'} : tSort s` on
-`cumul_App`. The stability files transport it, but
-`Typing/PCUICUnivInstanceCongr.v`'s `type_App` and `type_Proj` cases build
-those rules out of a typing derivation and would have to produce the
-congruence themselves, which is (G4) and (G5) again at the instantiated
-arguments. That moves the fact into a file that needs nothing of the kind
-today.
+premise would be a CONVERSION, and `Typing/PCUICUnivInstanceCongr.v`'s
+`type_App` and `type_Proj` cases would have to build it, which is those same
+gaps at the instantiated arguments.
 
-**(G8), `cumul_Case`'s right half: the one where the pattern still applies,
-and it is PARKED.** `cn_Case` already carries four MIRROR premises at the
-primed predicate that `cumul_Case` does not, and the design note in
-`Conversion/PCUICAlgoConv.v` records why: without them, swapping the sides
-leaves the typing premises stranded on the wrong predicate. All four are
-`type_Case`'s own premises at `p'`: the return type judgement, the scrutinee's
-typing at the `p'` spine (which is what ties `indices'` to `c'`, and which
-`cumul_Sym` of the comparison premise does not give, that one being at the `p`
-spine), `case_side_conditions` and `case_branch_typing`.
+**(G8), `cumul_Case`'s right half: DONE.** `cumul_Case` now carries `indices'`,
+`ps'` and THREE of the four mirror premises `cn_Case` has: the return type
+judgement, `case_side_conditions` and `case_branch_typing`, all at `p'`.
 
-Carrying them would make the right half `type_Case` at `p'` followed by one
-`type_Cumul`, leaving the type-level congruence for `tCase` as the whole of
-(G8); and goal 13 of (O8), currently not closed, would be handed the mirror
-data it needs to build `cn_Case`.
+The fourth, the scrutinee's typing at the `p'` spine, was tried and REMOVED
+again. It is not free: (O2)'s `wh_case` case builds `cumul_Case` with
+`p' = p` after stepping the SCRUTINEE, so that premise is exactly subject
+reduction at a case scrutinee, a fact (O2) does not need. Carrying it would
+have repeated the mistake the six reduction rules make.
 
-The change was made and it compiles through `PCUICCumulativitySpec.v` (rule,
-three induction principles, destructuring patterns, three `Xcase`
-applications), `PCUICCumulSize.v` (measure and combined principle) and all
-five files that transport the rule. It is BLOCKED at
-`Typing/PCUICUnivInstanceCongr.v`'s `type_Case` case, which builds
-`cumul_Case` at `p := p@[u]` and `p' := p@[u']` in context `Γ@[u]`. The
-mirrors then have to be derivations about `p@[u']` in `Γ@[u]`, while
-`typing_subst_instance` at `u'` gives them in `Γ@[u']` and at the sort
-`ps@[u']`. The compiler says it exactly:
+What (G8) asks for now: the scrutinee retyped from `p`'s parameter spine to
+`p'`'s, the sort of the conclusion type, and the type level congruence for
+`tCase`. What it no longer asks for, because the rule carries it: the
+transport of `case_side_conditions` and `case_branch_typing` from `p` to `p'`
+along the predicate conversion, which was most of it. Case 13's right half is
+now `type_Case` at `p'` followed by one `type_Cumul`.
 
-    while it is expected to have type
-     "(Σ.1, univs);;; Γ@[u],,, case_predicate_context ci mdecl idecl p@[u']
-      |- preturn p@[u'] : tSort (subst_instance_sort u ps)"
+**The context lemma the branch was parked on already existed.** The mirrors
+arrive at `Γ@[u']` in `Typing/PCUICUnivInstanceCongr.v` while the rule states
+them at `Γ@[u]`, and moving them needs `cumul_ctx` extended by a common
+suffix. That is `context_cumulativity_wf_local`, in
+`Typing/PCUICContextConversionTyp.v`, two lemmas above the ones I had read.
+What was genuinely missing was smaller: `ctx_inst_cc`, `csc_cc` and `cbt_cc`
+take the CONJOINED predicate the induction hands over, so they serve that
+induction and nothing else. Three plain versions were added next to them,
+`ctx_inst_cumul_ctx`, `csc_cumul_ctx` and `cbt_cumul_ctx`, which go through
+`context_cumulativity_typing` and `context_cumulativity_wf_local`. The sort
+half of the mismatch is handled by the rule quantifying `ps'` separately.
 
-The sort mismatch is removable by giving the mirrors their own sort variable
-`ps'`. The CONTEXT mismatch is not: it needs
-`context_cumulativity_typing` across `cumul_ctx Σ Γ@[u] Γ@[u']` EXTENDED BY A
-COMMON SUFFIX, and the tree has no `All2_fold` app lemma for `cumul_ctx`.
-Proving one means showing the suffix well typed in the new prefix, which is
-the same transport again, so it is a simultaneous induction of its own.
+Touched: `PCUICCumulativitySpec.v` (rule, three induction principles,
+destructuring patterns, three `Xcase` applications), `PCUICCumulSize.v`,
+`PCUICOpenStatementsCore.v` ((G8) restated), `PCUICCumulTyping.v` (case 13),
+the five files that transport the rule, `Typing/PCUICContextConversionTyp.v`
+(three new lemmas), `Typing/PCUICUnivInstanceCongr.v`,
+`Conversion/PCUICAlgoConvSound.v`, `Conversion/PCUICWhredSR.v` and
+`Conversion/PCUICAlgoConvComplete.v` (goal 13 receives the mirrors and passes
+them on, which is also part of what that goal was missing to build `cn_Case`).
 
-The work is parked on the branch `Rocq4Lean-G8-wip`, commit `045482ad`, which
-does not build. Reviving it means writing that lemma first.
+`checkclosure` is unchanged at 2 structural and 50 conditional: (G8) did not
+leave the census, it got smaller.
 
 ---
 
