@@ -127,9 +127,18 @@ Definition ProjRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     cannot manufacture; it is the whole of what case 9 ([cumul_App], right)
     is missing, the rest of that half being [type_App], [substitution0] and
     [PCUICValidity.inversion_Prod_codom]. *)
+(** PROVED, in Typing/PCUICSubstCongr.v: [conv_subst0_statement].  The hole
+    is the LAST variable, so the substitution is a beta redex, and the
+    statement follows from [cumul_beta] at [u] and at [u'], [cumul_App] on
+    the common head [tLambda na A B], and [cumul_Trans].  The two TYPING
+    premises are what [cumul_beta] asks for, mirroring [type_App]; both call
+    sites sit inside an induction that has just produced them.  It is kept
+    here, named, because the census reads this file. *)
 Definition ConvSubst0Statement {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ na A B s u u',
   Σ ;;; Γ ,, vass na A |- B : tSort s ->
+  Σ ;;; Γ |- u : A ->
+  Σ ;;; Γ |- u' : A ->
   cumulSpec0 typing Σ Γ Conv u u' A ->
   cumulSpec0 typing Σ Γ Conv (B {0 := u}) (B {0 := u'}) (tSort s).
 
