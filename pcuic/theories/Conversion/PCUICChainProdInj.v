@@ -67,6 +67,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICContextConversionTyp PCUICTelescopeChain PCUICSubstCongr.
 From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj
+     PCUICInduction PCUICSubslet PCUICSubstitution PCUICLiftSubst
      PCUICConstructSpine.
 
 From Stdlib Require Import ssreflect ssrbool.
@@ -694,6 +695,134 @@ Theorem ind_params_of_letin (hLet : @letin_sort_inv cf Σ) :
 Proof using All.
   exact (ind_params_of_conversion_facts gaps chain_rigid_not_tProd_of
            chain_tProd_inj_of hLet).
+Qed.
+
+(* ========================================================================== *)
+(** * From a [conv_spine] to a [conv_subslet]                                 *)
+(*                                                                            *)
+(*  One step of a chain hands back a [conv_spine] over the inductive's         *)
+(*  declared type, and a [conv_spine]'s entries are compared at exactly the    *)
+(*  types a [conv_subslet] prescribes: the successive domains of the           *)
+(*  telescope, under the entries already consumed.  So the two are the same    *)
+(*  data, and this section converts one into the other.                        *)
+(*                                                                            *)
+(*  There is ONE thing to repair.  A [conv_spine] types its PRIMED entries at  *)
+(*  the UNPRIMED types: its recursion substitutes the LEFT entry, so the       *)
+(*  primed side never gets a type of its own, while [conv_subslet] asks for    *)
+(*  [a' : subst0 s' T].  Each primed entry is therefore retyped by             *)
+(*  [type_Cumul] along [typing_subst_congr_list] on the declaration's type,    *)
+(*  with the [conv_subslet] built so far as the induction's invariant.  That   *)
+(*  is the same move [conv_subst_Up'] makes under a binder, and it is why the  *)
+(*  accumulator is carried rather than the telescope being peeled from the     *)
+(*  inside.                                                                    *)
+(*                                                                            *)
+(*  [conv_spine] has no let-in step, so a telescope with a let can only be     *)
+(*  walked by the EMPTY spine.  That case is not degenerate here: the lets     *)
+(*  still have to be added to the [conv_subslet], and their entries are        *)
+(*  related by the congruence on the let's BODY.                               *)
+(* ========================================================================== *)
+
+(** Splitting a substitution of a context, the context analogue of
+    [subst_app_simpl].  Upstream it is [PCUICSpine.subst_app_context_gen],
+    and that file is not on this branch. *)
+Lemma subst_app_context_gen s s' k Ξ :
+  subst_context (s ++ s') k Ξ = subst_context s k (subst_context s' (k + #|s|) Ξ).
+Proof using Type.
+  induction Ξ as [|d Ξ ih] in k |- *; [reflexivity|].
+  rewrite !subst_context_snoc ih /=.
+  f_equal. rewrite /subst_decl /map_decl /=. len.
+  f_equal.
+  - destruct (decl_body d) => //=. f_equal.
+    rewrite subst_app_simpl. lia_f_equal.
+  - rewrite subst_app_simpl. lia_f_equal.
+Qed.
+
+Lemma conv_spine_conv_subslet_gen {Γ} (Ξ : context) :
+  wf_local Σ Γ ->
+  forall Δ0 s2 s2', conv_subslet (Σ := Σ) Γ s2 s2' Δ0 ->
+  wf_local Σ (Γ ,,, Δ0 ,,, Ξ) ->
+  forall C args args' T,
+    #|args| = context_assumptions Ξ ->
+    conv_spine (fun Δ t v A => @cumulSpec0 cf typing Σ Δ Conv t v A) (typing Σ) Γ
+      (it_mkProd_or_LetIn (subst_context s2 0 Ξ) C) args args' T ->
+    ∑ s1 s1', conv_subslet (Σ := Σ) Γ (s1 ++ s2) (s1' ++ s2') (Δ0 ,,, Ξ).
+Proof using wfΣ gaps.
+  induction Ξ using ctx_length_rev_ind;
+    intros wfΓ Δ0 s2 s2' acc wfΞ C args args' T hlen sp.
+  - exists [], []. exact acc.
+  - rename Γ0 into Ξ. rename X into IH.
+    assert (ewf : Γ ,,, Δ0 ,,, (Ξ ++ [d]) = Γ ,,, (Δ0 ,, d) ,,, Ξ)
+      by (rewrite /app_context -!app_assoc //).
+    assert (ectx : Δ0 ,,, (Ξ ++ [d]) = (Δ0 ,, d) ,,, Ξ)
+      by (rewrite /app_context -app_assoc //).
+    rewrite ewf in wfΞ. rewrite ectx.
+    destruct (All_local_env_app_inv wfΞ) as [wfd _].
+    destruct (All_local_env_tip wfd) as [wfΔ0 hjd].
+    assert (hsub : subslet Σ Γ s2 Δ0) by exact (conv_subslet_left acc).
+    assert (hsub' : subslet Σ Γ s2' Δ0) by exact (conv_subslet_right acc).
+    rewrite (subst_context_app' s2 0 [d] Ξ) in sp.
+    rewrite it_mkProd_or_LetIn_app in sp.
+    rewrite context_assumptions_app in hlen.
+    destruct d as [na [b|] A]; cbn in sp, hlen, hjd |- *.
+    + (* a definition: [conv_spine] has no let step, so the spine is empty *)
+      rewrite Nat.add_0_r in hlen.
+      destruct hjd as (hb & sA & hA & _). cbn in hb, hA.
+      depelim sp.
+      assert (hbl : Σ ;;; Γ |- subst0 s2 b : subst0 s2 A)
+        by exact (substitution (Δ := []) hsub hb).
+      assert (hbr : Σ ;;; Γ |- subst0 s2' b : subst0 s2' A)
+        by exact (substitution (Δ := []) hsub' hb).
+      assert (hcb : @cumulSpec0 cf typing Σ Γ Conv (subst0 s2 b) (subst0 s2' b)
+                      (subst0 s2 A))
+        by exact (typing_subst_congr_list wfΓ acc hb).
+      pose proof (acc' := conv_subslet_def Γ Δ0 s2 s2' na A b acc hbl hbr hcb).
+      destruct (IH Ξ ltac:(len; lia) wfΓ (Δ0 ,, vdef na b A) _ _ acc' wfΞ
+                  C [] [] _ hlen (cs_nil _ _ _ _)) as (s1 & s1' & hres).
+      exists (s1 ++ [subst0 s2 b]), (s1' ++ [subst0 s2' b]).
+      rewrite -!app_assoc. exact hres.
+    + (* an assumption: one entry of the spine *)
+      destruct hjd as (_ & sA & hA & _). cbn in hA.
+      destruct args as [|a args]; [cbn in hlen; lia|].
+      cbn in hlen. depelim sp.
+      rename c into hconv.
+      destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv a a' (subst0 s2 A) hconv)
+        as [hal har0].
+      assert (hAl : Σ ;;; Γ |- subst0 s2 A : tSort sA)
+        by exact (substitution (Δ := []) hsub hA).
+      assert (hAr : Σ ;;; Γ |- subst0 s2' A : tSort sA)
+        by exact (substitution (Δ := []) hsub' hA).
+      assert (hcA : @cumulSpec0 cf typing Σ Γ Conv (subst0 s2 A) (subst0 s2' A)
+                      (tSort sA))
+        by exact (typing_subst_congr_list wfΓ acc hA).
+      assert (hcA' : @cumulSpec0 cf typing Σ Γ Cumul (subst0 s2 A) (subst0 s2' A)
+                       (tSort sA)).
+      { eapply cumul_Sym. eapply cumul_Sym. exact hcA. }
+      assert (har : Σ ;;; Γ |- a' : subst0 s2' A)
+        by exact (type_Cumul Σ Γ a' (subst0 s2 A) (subst0 s2' A) sA har0 hAr hcA').
+      pose proof (acc' := conv_subslet_ass Γ Δ0 s2 s2' na A a a' acc hal har hconv).
+      (* the rest of the spine, at the telescope with one more entry substituted *)
+      rewrite /subst1 subst_it_mkProd_or_LetIn in sp.
+      rewrite -(subst_app_context_gen [a] s2 0 Ξ) in sp.
+      cbn [List.app] in sp.
+      destruct (IH Ξ ltac:(len; lia) wfΓ (Δ0 ,, vass na A) _ _ acc' wfΞ
+                  _ args _ _ ltac:(cbn; lia) sp) as (s1 & s1' & hres).
+      exists (s1 ++ [a]), (s1' ++ [a']). rewrite -!app_assoc. exact hres.
+Qed.
+
+(** The form a consumer uses: a spine walked against a closed telescope. *)
+Corollary conv_spine_conv_subslet {Γ} (Ξ : context) {C args args' T} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ) ->
+  #|args| = context_assumptions Ξ ->
+  conv_spine (fun Δ t v A => @cumulSpec0 cf typing Σ Δ Conv t v A) (typing Σ) Γ
+    (it_mkProd_or_LetIn Ξ C) args args' T ->
+  ∑ s s', conv_subslet (Σ := Σ) Γ s s' Ξ.
+Proof using wfΣ gaps.
+  intros wfΓ wfΞ hlen sp.
+  destruct (conv_spine_conv_subslet_gen Ξ wfΓ [] [] [] (conv_subslet_nil Γ) wfΞ
+              C args args' T hlen
+              ltac:(now rewrite subst0_context)) as (s1 & s1' & h).
+  exists s1, s1'. rewrite !app_nil_r in h.
+  rewrite /app_context app_nil_r in h. exact h.
 Qed.
 
 End ChainProdInj.

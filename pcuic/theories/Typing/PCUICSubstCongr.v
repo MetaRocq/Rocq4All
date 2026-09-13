@@ -1028,6 +1028,17 @@ Proof using All.
   rewrite !subst0_inst. exact hc.
 Qed.
 
+(** Reflexivity: a substitution is related to itself. *)
+Lemma conv_subslet_refl {Γ s Ξ} : subslet Σ Γ s Ξ -> conv_subslet Γ s s Ξ.
+Proof using Type.
+  induction 1 as [|Ξ s0 na t T h ih hty|Ξ s0 na t T h ih hty].
+  - constructor.
+  - exact (conv_subslet_ass Γ Ξ s0 s0 na T t t ih hty hty
+             (cumul_Refl typing Σ Γ Conv t (subst0 s0 T) hty)).
+  - exact (conv_subslet_def Γ Ξ s0 s0 na T t ih hty hty
+             (cumul_Refl typing Σ Γ Conv (subst0 s0 t) (subst0 s0 T) hty)).
+Qed.
+
 (** Transitivity.  This is the composition the conversion CHAIN needs: a chain
     relates its two ends through intermediate spines, and each consecutive
     pair is a [conv_subslet], so what is missing to collapse the chain into a
