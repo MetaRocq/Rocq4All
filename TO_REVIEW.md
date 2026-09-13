@@ -6531,6 +6531,67 @@ What is NOT in doubt: nothing in the development currently rests on (iii) being
 true, since it is assumed and never proved, and the LEFT half of case 21 and
 (O2)'s `wh_iota_irrel` are unaffected.
 
+### 132. `cumul_iota_irrel` carries its elimination premise, and what (iii) then needs
+
+Section 131's doubt is settled by making the rule right rather than by
+constructing the counterexample. `cumul_iota_irrel` now carries
+
+    (forall s', is_allowed_elimination idecl.(ind_kelim) s')
+
+and so does `whred1`'s `wh_iota_irrel`, `IotaIrrelRhsStatement` (G2a') and
+`PCUICIotaTyping.iota_irrel_rhs_stmt`. Both builds pass and the census is
+unchanged at 2 structural and 43 conditional.
+
+**Why that form.** Stated as "every sort is allowed" rather than as
+`ind_kelim = IntoAny`, because that is the form the proof needs, one motive
+sort at a time. For an inductive in `sProp` the two are the same condition:
+`check_ind_sorts` asks
+`allowed_eliminations_subset ind_kelim (elim_sort_prop_ind ind_finite cdecls)`,
+and `elim_sort_prop_ind` is `IntoAny` exactly when the inductive is empty or is
+a SINGLETON whose constructor's arguments are all propositional. That is also
+exactly when projecting a proof's fields is sound, so the premise is the
+singleton-elimination condition made explicit rather than a patch.
+
+**Why `whred1` too, and why not `red1`.** (O3)'s soundness case builds
+`cumul_iota_irrel` out of a `whred1` step, so the premise has to be there to be
+passed on. It is a fact about the DECLARATION, so it transports for free: the
+only two construction sites, the context transport in `PCUICNormal.v` and the
+renaming in `AlgoConvRenameIota.v`, rebuild the rule from an instance of it, and
+nothing in the development builds one from scratch. `red1`'s `red_iota_irrel` is
+left alone: subject reduction is claimed at `whred1` on this branch and not at
+`red1`, and shrinking `whred1` keeps it inside `red1`.
+
+**Then the proof was attempted again, and it does not go through.** What stops
+it is not the elimination condition. `type_Case` on a generated projection asks
+for three things beyond the premises:
+
+- `is_allowed_elimination idecl.(ind_kelim) ps'` at the motive's sort. This is
+  the new premise. Done.
+- `case_branch_typing`'s `All2i ... 0 idecl.(ind_ctors) brs` forces
+  `#|idecl.(ind_ctors)| = 1`, the generated case having exactly one branch. The
+  premises give only `nth_error idecl.(ind_ctors) 0 = Some cdecl`.
+- `case_side_conditions`'s `elim_relevance : isSortRel ps' ci_br.(ci_relevance)`
+  with `ci_br.(ci_relevance) = Irrelevant` forces `ps' = sProp`: the PROJECTED
+  FIELD's type must itself be propositional.
+
+The last two do follow from `ind_kelim = IntoAny`, through the declaration
+invariants above. But that branch of `check_ind_sorts` is guarded by
+`Sort.to_family idecl.(ind_sort) = fProp`, and getting THAT from the rule's
+`is_irrelevant` premise is the obstruction: `is_irrelevant` says the sort of
+`mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)` is irrelevant,
+and reading `idecl.(ind_sort)` off it is inversion of a typing at an applied
+inductive, which is `telescope_chain_app`, the fact sections 128 to 130 are
+about.
+
+So (iii) is now the declaration invariants plus the same inversion the rest of
+the projection cluster waits on. Two things changed, and both are worth having:
+it is no longer a statement one should suspect of being FALSE, which is what
+section 131 said, and it is no longer independent of the branch's other debt.
+
+**One repo fix on the way.** `Typing/PCUICSubstCongr.v` was listed only in the
+GENERATED `_RocqProject` and not in `_RocqProject.in`, so a `configure.sh` run
+dropped it from the build. It is in `_RocqProject.in` now.
+
 ---
 
 ## Current state of affairs, 2026-09-10
