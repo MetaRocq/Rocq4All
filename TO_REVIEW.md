@@ -7324,6 +7324,60 @@ what the two possible repairs are.
 
 ---
 
+## 145. Injectivity with the entries, and what `branch_spine_subst_stmt` still
+## needs
+
+Two short additions put the chain machinery in the form the constructor spine
+will call it at.
+
+`Conversion/PCUICChainProdInj.chain_tInd_inj_subslet` is `chain_tInd_inj_of`
+with the entries as a `conv_subslet` rather than an `All2 (TChain Γ)`: given a
+chain between two applied inductives, the heads are equal, the instances are
+comparable, and either the chain did not move the weak head normal form or the
+two spines are related as substitution lists over the declared
+parameter-and-indices telescope.
+
+`Typing/PCUICSubstCongr.conv_subslet_skipn` splits off the OUTER half of such a
+relation. The parameters of an inductive sit outside its indices, so this is
+how the relation between two full spines yields the relation between their
+PARAMETER halves, which is the half `branch_spine_subst_stmt` wants. Only this
+direction exists: the inner half's primed entries are typed against the
+unprimed outer substitution, which is not what a `conv_subslet` over the inner
+context alone would say.
+
+**The remaining distance for `branch_spine_subst_stmt`, in four steps.**
+
+  1. A variant of `PCUICConstructSpine.construct_ind_ind_eq` that KEEPS the
+     conversion chain from the constructor's residual conclusion to the ambient
+     type. Its proof already has that chain; it consumes it with the injectivity
+     hypothesis and throws it away. With the chain in hand,
+     `telescope_ind_whred_nil` turns the residual telescope into a weak head
+     normal form and `chain_tInd_inj_subslet` relates the two spines. The one
+     arithmetic fact it needs is
+     `#|l0| = context_assumptions (ind_params ,,, ind_indices)`, which is
+     `cs_concl_length` together with `onNpars` and
+     `#|cstr_indices cdecl| = context_assumptions (ind_indices idecl)`, the
+     latter read off the `ctx_inst` of `on_cindices`.
+  2. `conv_subslet_skipn`, giving the parameter halves.
+  3. Identifying the constructor's own conclusion parameters with
+     `firstn (ind_npars mdecl) args`. This is the part of upstream's
+     `Construct_Ind_ind_eq` that has no counterpart here yet: it reads
+     `type_of_constructor`'s conclusion, whose parameter spine is
+     `to_extended_list (ind_params mdecl)`, through the arity spine that
+     consumed `args`. Nothing about conversion enters, it is the arity spine's
+     own bookkeeping.
+  4. Transporting the branch context's subslet from the constructor's
+     parameters and instance to the case's, which is
+     `typing_subst_congr_list` and `conv_subslet_conv_ctx` on the relation step
+     2 produces, and then the second component, that the branch's type converts
+     to the case's own type, by the same congruence on
+     `case_branch_type`'s second projection.
+
+Steps 1 and 2 are short. Step 3 is the arity bookkeeping and step 4 is the
+substantive use of the congruence; neither is blocked on anything open.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
