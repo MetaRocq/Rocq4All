@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICCumulativitySpec 
   PCUICLiftSubst PCUICOnFreeVars PCUICOnFreeVarsSpec PCUICClosed PCUICClosedTyp
   PCUICUnivInstanceCongr PCUICReduction PCUICValidity
   PCUICAbstractInstance PCUICValidityCtor PCUICValidityDecl
-  PCUICIndSpine PCUICValidityFull PCUICIotaTyping.
+  PCUICIndSpine PCUICValidityFull PCUICIotaTyping PCUICSubstCongr.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -367,10 +367,12 @@ Record cumul_typing_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
   gaps_cofix_proj_rhs : CoFixProjRhsStatement Σ ;
   gaps_proj_arg : proj_arg_typing_stmt Σ ;
 
-  (** (G4) and (G5), the substitution congruence for typed conversion at one
-      hole, in the two shapes case 9 ([cumul_App], right) and case 14
-      ([cumul_Proj], right) need it. *)
-  gaps_conv_subst0 : ConvSubst0Statement Σ ;
+  (** (G5), the substitution congruence for typed conversion under the
+      parameter spine, which is what case 14 ([cumul_Proj], right) needs.
+      (G4), the same congruence at ONE hole for case 9 ([cumul_App], right),
+      used to sit next to it and is gone: it is a theorem,
+      [conv_subst0_statement] of Typing/PCUICSubstCongr.v, applied directly
+      in case 9 below. *)
   gaps_conv_subst_proj : ConvSubstProjStatement Σ ;
 
   (** (G8) Case 13 ([cumul_Case], right). *)
@@ -383,7 +385,6 @@ Arguments gaps_fix_rhs {cf Σ} _.
 Arguments gaps_cofix_case_rhs {cf Σ} _.
 Arguments gaps_cofix_proj_rhs {cf Σ} _.
 Arguments gaps_proj_arg {cf Σ} _.
-Arguments gaps_conv_subst0 {cf Σ} _.
 Arguments gaps_conv_subst_proj {cf Σ} _.
 Arguments gaps_Case_right {cf Σ} _.
 
@@ -569,17 +570,19 @@ Proof.
          manufacture, and (ii) substitution for typing to give
          [Σ ;;; Γ |- B{0:=u} : tSort s] for the [type_Cumul] step.  The
          paranoid premise [hProd] that closes the left half helps with
-         neither.  (i) is (G4) of [cumul_typing_gaps] and (ii) is on the
-         branch, so this half is closed modulo (G4) alone:
-         [inversion_Prod_codom] (PCUICValidity.v) sorts [B] in the extended
-         context without any appeal to validity, and [substitution0] brings
-         that sort down to [B{0:=u}]. *)
+         neither.  BOTH are on the branch now, so this half is CLOSED: (i) is
+         [conv_subst0_statement] of Typing/PCUICSubstCongr.v, which reads the
+         substitution as a beta redex and takes the two typings [hu] and
+         [hu'] the argument's induction hypothesis has just produced, and for
+         (ii) [inversion_Prod_codom] (PCUICValidity.v) sorts [B] in the
+         extended context without any appeal to validity while
+         [substitution0] brings that sort down to [B{0:=u}]. *)
       destruct (inversion_Prod_codom hProd) as [s2 hB].
       eapply type_Cumul with (A := B {0 := u'}) (s := s2).
       * exact (type_App Σ Γ t' na A B s u' hProd ht' hu').
       * exact (substitution0 hB hu).
       * exact (cumul_Sym typing Σ Γ Cumul (B {0 := u}) (B {0 := u'}) (tSort s2)
-                 (gaps_conv_subst0 gaps Γ na A B s2 u u' hB hcvu)).
+                 (conv_subst0_statement Σ wfΣ Γ na A B s2 u u' hB hu hu' hcvu)).
 
   (* --- 10. cumul_Lambda --------------------------------------------------- *)
   - intros Γ pb na na' ty ty' codom s s2 t t' hna hj hcvty [hty hty'] hcod _

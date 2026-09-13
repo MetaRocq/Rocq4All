@@ -78,6 +78,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICGlobalEnv PCUICSubstitution PCUICWeakeningTyp PCUICValidity
      PCUICValidityFull
      PCUICIotaTyping PCUICOpenStatementsCore PCUICCumulTyping PCUICRenameTyp
+     PCUICSubstCongr
      PCUICNormal PCUICAlgoConv
      PCUICAlgoConvSound PCUICSN PCUICWhnfProgress.
 From MetaRocq.PCUIC Require Import PCUICWfUniverses.
@@ -154,10 +155,11 @@ Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
       proves modulo the constructor spine. *)
   wsr_proj : ProjRhsStatement Σ ;
 
-  (** [wh_fix_arg], the congruence at the recursive argument of a fixpoint:
-      [type_App] concludes at [B {0 := a}] and the step is inside [a].
-      (G4). *)
-  wsr_conv_subst0 : ConvSubst0Statement Σ ;
+  (** [wh_fix_arg] used to ask for (G4) here, the congruence at the recursive
+      argument of a fixpoint: [type_App] concludes at [B {0 := a}] and the
+      step is inside [a].  (G4) is a theorem,
+      [conv_subst0_statement] of Typing/PCUICSubstCongr.v, so the field is
+      gone and the case applies it directly. *)
 
   (** [wh_proj_c], the congruence at the eliminee of a projection.  (G5). *)
   wsr_conv_subst_proj : ConvSubstProjStatement Σ ;
@@ -178,7 +180,6 @@ Arguments wsr_iota {cf Σ} _.
 Arguments wsr_iota_irrel {cf Σ} _.
 Arguments wsr_iota_irrel_indices {cf Σ} _.
 Arguments wsr_proj {cf Σ} _.
-Arguments wsr_conv_subst0 {cf Σ} _.
 Arguments wsr_conv_subst_proj {cf Σ} _.
 Arguments wsr_case_index {cf Σ} _.
 
@@ -255,8 +256,8 @@ Proof.
       * exact (type_App Σ Γ _ na A B s a' hprod hf (IHa wfΣ g a' r)).
       * exact (substitution0 (wfΣ := wfΣ) hB ha).
       * refine (cumul_Sym typing Σ Γ Cumul (B {0 := a}) (B {0 := a'}) (tSort s2) _).
-        exact (wsr_conv_subst0 g Γ na A B s2 a a' hB
-                 (wsr_step_conv g Γ a a' A ha r)).
+        exact (conv_subst0_statement Σ wfΣ Γ na A B s2 a a' hB ha
+                 (IHa wfΣ g a' r) (wsr_step_conv g Γ a a' A ha r)).
     + (* wh_app: the step is in the head, and the type index does not move *)
       exact (type_App Σ Γ f' na A B s a hprod (IHf wfΣ g f' r) ha).
 
@@ -423,7 +424,6 @@ Definition whred_sr_gaps_of_gaps
      wsr_iota_irrel := iota_irrel_rhs_typing (gaps_iota_irrel_spine gaps) ;
      wsr_iota_irrel_indices := hirrel ;
      wsr_proj := proj_rhs_typing (gaps_proj_arg gaps) ;
-     wsr_conv_subst0 := gaps_conv_subst0 gaps ;
      wsr_conv_subst_proj := gaps_conv_subst_proj gaps ;
      wsr_case_index := gaps_Case_right gaps |}.
 

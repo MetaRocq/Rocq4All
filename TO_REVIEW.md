@@ -6013,6 +6013,14 @@ leave the census, it got smaller.
 
 ### 125. (G4) as a substitution congruence: the design settles, on a CONJOINED motive
 
+**Retracted as a plan by section 126, and kept for the record.** (G4) is
+proved, and not by any of the three designs below: at one hole the
+substitution is a beta redex, so the statement follows from `cumul_beta`,
+`cumul_App` and `cumul_Trans` with no induction. What follows is the note as
+written, and it remains the account of what a substitution congruence for an
+ARBITRARY substitution would cost, which is a statement nothing in the
+development asks for.
+
 The observation was that `ConvSubst0Statement` (G4) looks like
 `substitution0`, which is easy, so it should be provable. It is the right
 instinct. `substitution0` and `substitution_cumulSpec0` are STABILITY, one
@@ -6101,6 +6109,70 @@ travels under a binder. The honest summary of three attempts: each obstruction
 was real, each was found only by running the cases, and none of them is
 visible from the statement of (G4).
 
+### 126. (G4) is PROVED, and the induction of section 125 was never needed
+
+Section 125 is retracted as a plan, though not as a record of what was tried.
+`ConvSubst0Statement` (G4) is now a theorem, `conv_subst0_statement` of
+`Typing/PCUICSubstCongr.v`, and the proof is fifteen lines with no induction
+in it at all.
+
+**The observation.** At ONE hole the substitution is a BETA REDEX. If
+`Γ ,, vass na A ⊢ B : tSort s` then `B{0 := u}` is the contractum of
+`tApp (tLambda na A B) u`, and `cumulSpec0` has the rule that says so,
+`cumul_beta`. Its type index is `(tSort s){0 := u}`, which is `tSort s` on the
+nose, a sort having no variable to substitute. So:
+
+- `cumul_beta` at `u` and at `u'` gives
+  `Γ ⊢ tApp (tLambda na A B) a ≤s[Conv] B{0 := a} : tSort s` for `a` either of
+  the two;
+- `cumul_App`, applied to `cumul_Refl` on the COMMON head `tLambda na A B` and
+  to the hypothesis `Γ ⊢ u ≤s[Conv] u' : A`, relates the two redexes at that
+  same `tSort s`, its conclusion type `B0{0 := u}` being `tSort s` again;
+- three `cumul_Trans` steps, through the two redexes, join `B{0 := u}` to
+  `B{0 := u'}`.
+
+The remaining premises are what `type_Lambda`, `type_Prod` and `type_Sort`
+need, and they come from the sort of `B` and from the `wf_local` its typing
+carries. Nothing here is special to the type being a sort; what is special is
+that the hole is the LAST variable, which is what makes the substitution a
+redex.
+
+**Why the three designs of section 125 did not see this.** Because (G4) was
+read as the congruence matching `Typing/PCUICInstTyp.v`'s stability, and a
+congruence for an arbitrary substitution does want an induction. (G4) is not
+that statement: it has ONE hole, and one hole is a redex. The general
+congruence is still unproved and still wants the induction; nothing in the
+development asks for it.
+
+**The statement changed: two typing premises.** `cumul_beta` mirrors
+`type_App` and so asks for its argument to be typed, which (G4) now asks for
+too, once at `u` and once at `u'`. They are free at both call sites, and this
+is not luck: both sites sit inside an induction that has just produced them.
+`PCUICCumulTyping.cumulSpec0_typing` at case 9 (`cumul_App`, right) has them
+as the two halves of the argument's induction hypothesis, and
+`PCUICWhredSR.whred1_sr` at `wh_fix_arg` has the subject's typing and the
+induction hypothesis at the reduct, which it was already using two lines
+above. A reading of (G4) as a pure congruence would not have predicted these
+premises, and their being available is the evidence that the beta reading is
+the right one.
+
+**What fell out.** `gaps_conv_subst0` is gone from `cumul_typing_gaps`, which
+is down to EIGHT fields, and `wsr_conv_subst0` from `whred_sr_gaps`, down to
+ELEVEN. Case 9 of `cumulSpec0_typing` is CLOSED, both halves; `wh_fix_arg` of
+(O1) is closed. `Typing/PCUICSubstCongr.v` no longer holds scaffolding for an
+induction that will not be run: `conv_subst`, the two `Up` lemmas and
+`ext_pair` are deleted, since they served that induction and nothing else.
+The census is unchanged at 2 structural and 50 conditional, gap record fields
+not being counted individually.
+
+**(G5) is NOT a corollary,** and the reason is worth keeping. It substitutes
+`c :: List.rev args` into the projection's type, so the hole is under the
+parameter spine rather than at the end. `subst_app_simpl` does peel the spine
+off and leave (G4) at `subst (List.rev args) 1 pdecl.(proj_type)@[u]`, but
+typing THAT in the extended context is the spine machinery this branch does
+not have, and (G5) also demands the primed substituted type at the same sort.
+So (G5) stays where section 125 left it, behind `IndParamsStatement`.
+
 ---
 
 ## Current state of affairs, 2026-09-10
@@ -6111,7 +6183,7 @@ here was checked against the tree rather than carried forward.
 **TLDR.** The specification is finished and sound: 29 rules mirroring their
 typing counterparts, an induction principle for `cumulSpec0`, and
 `cumulSpec0_typing` closing 58 of 58 half-obligations under one record of named
-gaps, now down to TEN fields. Validity is down to ONE open fact. On the
+gaps, now down to EIGHT fields. Validity is down to ONE open fact. On the
 algorithmic side ten of the fifteen open statements are proved, transitivity
 needs no confluence, the eta recursion turned out not to need a logical
 relation either, and completeness (O8) stands at 23 of its 29 cases. Every open
