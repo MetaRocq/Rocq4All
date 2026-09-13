@@ -8031,6 +8031,54 @@ telescope this section now covers.
 
 ---
 
+## 158. The arity-spine inverse
+
+The first of the three facts section 156 named is proved:
+`conv_arity_spine_of_conv_subslet_gen` and its corollary
+`conv_arity_spine_of_conv_subslet` in `Conversion/PCUICChainProdInj.v`, the
+inverse of `conv_spine_conv_subslet_gen` at the arity-spine level.
+
+    assumption_context Ξ ->
+    #|args| = context_assumptions Ξ -> #|args| = #|args'| ->
+    conv_subslet Γ (List.rev args) (List.rev args') Ξ ->
+    arity_spine Γ (it_mkProd_or_LetIn Ξ C) (args ++ aa) T ->
+    conv_arity_spine Γ (it_mkProd_or_LetIn Ξ C) (args ++ aa) (args' ++ aa) T
+
+**The two hypotheses divide the work exactly, and that is the point.** The
+`arity_spine` supplies every sort premise, so nothing about validity or about
+the telescope's well-formedness is assumed here; the `conv_subslet` supplies
+every argument conversion, at the type the telescope prescribes. The
+accumulator is the one `conv_spine_conv_subslet_gen` uses, the already-consumed
+OUTER part of the telescope, and the two lemmas are mirror images: that one
+walks the spine and builds the relation, this one walks the relation and builds
+the spine. At each step the conversion is read off the accumulator by
+`conv_subslet_skipn`, whose cut lands exactly at the outermost binder because
+the telescope is let-free.
+
+**The trailing block `aa` matters.** The consumer is a constructor application
+whose PARAMETERS move and whose ARGUMENTS do not, and there is no lemma in this
+branch that splits an `arity_spine` at a concatenation. Carrying the untouched
+suffix through the induction costs nothing: the base case is
+`conv_arity_spine_refl`, which maps an `arity_spine` to the congruence with both
+argument lists equal, every conversion being `cumul_Refl` of a typing the spine
+already carries. `conv_arity_spine_app` composes two blocks when a consumer does
+have both.
+
+`construct_ind_spine_conv` now also returns the constructor application's own
+`arity_spine`, which is what this lemma's second hypothesis wants and which its
+proof had until now discarded.
+
+**What is left of the second component.** One fact: that the `inds`
+substitution at two RELATED instances is a `conv_subslet2` over
+`arities_context`. It is needed only for the INDICES; the constructor
+application mentions no inductive body, so with this section and section 157 its
+own entry is assemblable from `cumul_Construct` at the head and
+`cumul_mkApps_conv_arity_spine` down the telescope. Even the plain `subslet` for
+`inds` (upstream's `subslet_inds`) is absent from this branch, so that is where
+the next piece of work is.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
