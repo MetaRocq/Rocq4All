@@ -1856,4 +1856,58 @@ Proof using wfΣ.
     exact (type_Cumul Σ Γ a' (subst0 ss0' t) (subst0 ss0' t') s hty1 hTr' hc).
 Qed.
 
+(** The relation is SYMMETRIC.  Its conversions are stated at the UNPRIMED
+    context and, at a let, at the UNPRIMED declaration's type, so reversing it
+    moves both: the conversion travels along the relation the induction
+    hypothesis has already built ([context_cumulativity_cumulSpec0]), and the
+    body's conversion changes its type index by [cumul_Cumul].  This is what a
+    consumer feeding [conv_subslet2_of_ctx_rel] needs, that lemma asking for the
+    [cumul_ctx] in the direction [conv_ctx_rel_to_cumul_ctx] does not give. *)
+Lemma conv_ctx_rel_sym {Γ Ξ0 Ξ1} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ1) ->
+  conv_ctx_rel Γ Ξ0 Ξ1 -> conv_ctx_rel Γ Ξ1 Ξ0.
+Proof using wfΣ.
+  intros wfΓ wf1 h.
+  induction h as [|d0 d1 Ξ0 Ξ1 h ih hd] in wf1 |- *; [constructor|].
+  destruct (All_local_env_tip wf1) as [wf1' _].
+  pose proof (ih' := ih wf1').
+  pose proof (hcc := conv_ctx_rel_to_cumul_ctx wfΓ ih').
+  constructor; [exact ih'|].
+  depelim hd.
+  - destruct eqt as [[hconv hTl] hTr].
+    eapply all_decls_alpha_vass; [now symmetry|].
+    split; [split|].
+    + eapply cumul_Sym. exact (context_cumulativity_cumulSpec0 hcc wf1' hconv).
+    + exact (context_cumulativity_typing hcc wf1' hTr).
+    + exact (context_cumulativity_typing hcc wf1' hTl).
+  - destruct eqt as [[hTconv hTl] hTr].
+    destruct eqb as [[hbconv hbl] hbr].
+    pose proof (hTconv1 := context_cumulativity_cumulSpec0 hcc wf1' hTconv).
+    pose proof (hTl1 := context_cumulativity_typing hcc wf1' hTl).
+    pose proof (hTr1 := context_cumulativity_typing hcc wf1' hTr).
+    pose proof (hbconv1 := context_cumulativity_cumulSpec0 hcc wf1' hbconv).
+    pose proof (hbl1 := context_cumulativity_typing hcc wf1' hbl).
+    pose proof (hbr1 := context_cumulativity_typing hcc wf1' hbr).
+    assert (hTcum : @cumulSpec0 cf typing Σ (Γ ,,, Ξ1) Cumul t t' (tSort s))
+      by (eapply cumul_Sym; eapply cumul_Sym; exact hTconv1).
+    eapply all_decls_alpha_vdef; [now symmetry| |].
+    + split; [split|].
+      * eapply cumul_Cumul; [|exact hTr1|exact hTcum].
+        eapply cumul_Sym. exact hbconv1.
+      * exact (type_Cumul Σ (Γ ,,, Ξ1) b' t t' s hbr1 hTr1 hTcum).
+      * exact (type_Cumul Σ (Γ ,,, Ξ1) b t t' s hbl1 hTr1 hTcum).
+    + split; [split|].
+      * eapply cumul_Sym. exact hTconv1.
+      * exact hTr1.
+      * exact hTl1.
+Qed.
+
+Corollary conv_ctx_rel_to_cumul_ctx_rev {Γ Ξ0 Ξ1} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ1) ->
+  conv_ctx_rel Γ Ξ0 Ξ1 -> cumul_ctx Σ (Γ ,,, Ξ1) (Γ ,,, Ξ0).
+Proof using wfΣ.
+  intros wfΓ wf1 h.
+  exact (conv_ctx_rel_to_cumul_ctx wfΓ (conv_ctx_rel_sym wfΓ wf1 h)).
+Qed.
+
 End SubstCongrGen.

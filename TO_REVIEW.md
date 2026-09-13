@@ -7785,6 +7785,89 @@ of `case_branch_type`'s second projection to the case's own type.
 
 ---
 
+## 154. The branch context's substitution, proved
+
+Item 2 of section 152, the assembly, is half done: the FIRST component of
+`branch_spine_subst_stmt`, the `subslet` for the branch context, is proved, at
+no open assumption beyond the standing let-free restriction on the declared
+telescope (section 141) and the two injectivity hypotheses
+`Conversion/PCUICChainProdInj.v` already carries. The theorem is
+`branch_ctx_conv_subslet2` of that file, and `branch_ctx_subslet` reads the
+plain `subslet` off it.
+
+**What had to be built to get there.**
+
+  * `it_mkProd_or_LetIn_wf_local`: a telescope over a well typed body is a well
+    formed context. Upstream this is
+    `PCUICArities.isType_it_mkProd_or_LetIn_wf_local`, and neither
+    PCUICArities.v nor PCUICSpine.v is built on this branch. The induction is
+    from the OUTERMOST binder in, and the inversions of `tProd` and `tLetIn`
+    carry exactly the declaration `wf_local` wants. The codomain's TYPE is left
+    open, which is what lets the `tLetIn` case go through: `type_LetIn`
+    concludes at a `tLetIn`, so the body's type is not a sort and a statement
+    demanding one would not recurse. It and `ctor_telescope_wf_local` sit
+    OUTSIDE the file's section and at an arbitrary environment, because the
+    constructor's telescope has to be reached at the declaration's own
+    environment `(Σ.1, ind_universes mdecl)` as well as at `Σ`.
+  * `construct_ind_spine_conv` now also returns the constructor's instance
+    (consistent), the spine's `subslet` for the telescope, and the telescope
+    SPELLED OUT rather than existential. Without the last one the branch
+    context cannot be recognised in it.
+  * `cstr_args_subst_instance`: the constructor's argument telescope at `u`,
+    once the `inds` substitution is performed, IS the declared branch context
+    at `u`. This is the inner half of `cstr_args_branch_context`, before the
+    parameters are substituted. `ctor_telescope_split` then splits the whole
+    telescope at the parameters, the parameters being CLOSED so that the `inds`
+    substitution is the identity on them.
+  * `ctor_telescope_subst_instance`: the telescope at `u` is the telescope at
+    the declaration's own instance, instantiated. Both the `inds` substitution
+    and the context carry the instance and `subst_instance_id_mdecl` composes
+    the two, so `conv_ctx_rel_subst_instance` (section 143) applies to the whole
+    telescope. `branch_ctx_rel_halves` cuts the resulting relation at the
+    parameters.
+  * `conv_ctx_rel_sym` in `Typing/PCUICSubstCongr.v`: the context relation is
+    SYMMETRIC. This was the one genuine gap. `conv_subslet2_of_ctx_rel` wants
+    the `cumul_ctx` with the PRIMED context on the left, and
+    `conv_ctx_rel_to_cumul_ctx` gives only the other direction, the relation's
+    conversions being stated at the unprimed context and, at a let, at the
+    unprimed declaration's TYPE. Reversing moves both: the conversion travels
+    along the relation the induction hypothesis has already built, and the
+    body's conversion changes its type index by `cumul_Cumul`. The induction is
+    not circular, because at each step the context conversion it needs is the
+    one the induction hypothesis produces.
+
+**The assembly itself.** The spine splits at the parameters
+(`context_subst_app`, `subslet_app_inv`); the parameter half of the
+substitution is the reversed parameter spine, the parameters being an
+assumption context; what is left is a `subslet` for the branch context at the
+CONSTRUCTOR's parameters and instance. `conv_subslet2_of_conv_subslet` widens
+the parameter relation to the two-context form, `conv_ctx_rel_subst` (section
+153) substitutes it into the branch-context relation, and
+`conv_subslet2_of_ctx_rel` produces the two substitutions, the second of which
+is `mk_ctx_subst` of the case's branch context by uniqueness
+(`context_subst_fun`, through `mk_ctx_subst_spec`). The degenerate branch of
+`construct_ind_spine_conv`, where the two spines are equal, is closed by
+`conv_subslet_refl` after identifying the case's parameters with the first
+`ind_npars` arguments.
+
+**What is left, and it is now precisely two things.**
+
+  1. The binder NAMES. `case_branch_type ... .1` is
+     `map2 set_binder_name (forget_types br.(bcontext))` of the context proved
+     about here. `context_subst` and `make_context_subst` look only at the
+     bodies, so the substitution is the same one; what is needed is that
+     `context_subst` transports along `eq_context_upto_names`, and then
+     `PCUICSubslet.subslet_eq_context_alpha` moves the `subslet`.
+  2. The SECOND component, the conversion of `case_branch_type`'s second
+     projection to the case's own type. This is `typing_subst_congr_list2` on
+     that projection, plus the computation of `lift0 #|cstr_args| ptm`, of the
+     constructor application `case_branch_type` writes at the CASE's instance
+     against the one the goal writes at the CONSTRUCTOR's, and of the indices.
+     The instance mismatch is the reason the statement is a conversion and not
+     an equation, and it is the part that still has no proof.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
