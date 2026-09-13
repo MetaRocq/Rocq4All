@@ -6232,6 +6232,96 @@ case, the eight Conversion files that take `ValidityProjStatement`, and (G5).
 Proving it would close all three at once, which was not visible before this
 section.
 
+### 128. `IndParamsStatement`: NOT proved, and the route the notes point at is CIRCULAR
+
+This is the honest report of an attempt that did not close. `IndParamsStatement`
+is validity's residue and, through `ind_params_of_telescope_chain`, it is
+`telescope_chain_app`, which is injectivity of `tProd` for the SPECIFICATION
+conversion restricted to a telescope source. Section 8 of
+`PCUICPiInjectivity.v` analyses where the induction breaks and ends by naming
+the resolution: the invariant that could work is "weak-head reduces to a
+`tProd`", carrying it through `cumul_App`, `cumul_Case` and `cumul_Proj` needs
+the same statement for every head former at once, and "that simultaneous
+statement is the branch's (O8)".
+
+**That resolution cannot be used, and this is the finding.** (O8) is proved in
+`Conversion/PCUICAlgoConvComplete.v` from, among others,
+`hProjSort : ValidityProjStatement`, and `ValidityProjStatement` is discharged
+from `IndParamsStatement` by `PCUICValidityFull.validity_proj_of_ind_params`.
+So discharging `telescope_chain_app` from (O8) closes a loop:
+
+    telescope_chain_app  ->  IndParamsStatement  ->  ValidityProjStatement
+                         ->  (O8)  ->  telescope_chain_app
+
+Eight files of `Conversion/` take `hProjSort`, (O8)'s file among them, and so
+do `PCUICAlgoConvTrans.v` and `PCUICAlgoConvSubst.v`, which is where `hO8Ty`
+lives. This is a SECOND latent cycle, of the kind section 4 of the dependency
+appendix exists to catch, and unlike the first one it is not avoided by leaving
+a case open: it is in the shape of the plan.
+
+**The two uses cannot be routed around by reading the sort off the rule.** Both
+sites in `PCUICAlgoConvComplete.v` (`refl_ne_proj` and the `cd_ne_ind` case of
+the completeness goal) need the sort of the projection's instantiated type at
+the instance `NeutralIndTypeStatement` returns for the neutral's inferred type,
+not at the instance the `type_Proj` derivation carries. The file says so itself
+at the second site. Transporting the sort from the one instance to the other
+would need injectivity of applied inductive types for the specification, which
+is the same parked fact.
+
+**What is cycle-free.** `Conversion/PCUICAlgoConvSound.v`, which is (O3), does
+NOT take `hProjSort`; nor does `Conversion/PCUICAlgoConvProps.v`, which has no
+hypotheses at all and where injectivity of `tProd` for the ALGORITHMIC relation
+is proved outright as `conv_check_tProd_inv`. So the soundness direction and
+the algorithmic inversion are both available. What is missing, and what the
+whole thing turns on, is the passage from the specification to the algorithmic
+relation at a sort index, which is `SpecImpliesAlgoTypeStatement` (`hO8Ty`).
+Reducing `telescope_chain_app` to `hO8Ty` plus (O3) plus (O2) plus
+`no_sort_at_sProp` is not circular TODAY, since nothing proves `hO8Ty`; it
+would become circular the moment `hO8Ty` is proved through
+`PCUICAlgoConvComplete.v`. That is the thing to decide before anyone builds
+that bridge, and it is why the bridge was not built here.
+
+**What was landed instead, and it is small.** Two things, both checked.
+
+*`cstep` now carries a SORT index.* It was `∑ T, Σ ;;; Γ ⊢ X ≤s[Cumul] Y : T`
+at an arbitrary index. Every construction site in the tree already supplied a
+sort, because each comes from a `type_Cumul` or a `cumul_Cumul` whose
+conversion premise is stated at `tSort s`, its two sides being types; the
+refutation in section 2 of `PCUICPiInjectivity.v` supplies one too, its
+`cumul_beta` concluding at a substituted sort. `PCUICRecordEta.v` had already
+made the restriction locally, as `sort_cstep`, with the note that "keeping that
+index is free and makes every hypothesis below weaker". So every statement
+phrased over `Chain` is now a statement about conversions BETWEEN TYPES:
+`telescope_chain_app`, `ind_telescope_chain_ind`, `chain_sorts_statement`,
+`arity_chain_app`, `ind_arity_upto` and the three no-confusion statements of
+section 7 of `PCUICPiInjectivity.v`.
+
+*`cumulSpec0_tProd_left_inv_sort`.* The inversion of one step out of a product
+AT A SORT INDEX. Two of the three hypotheses of section 5 disappear:
+`cumul_η_fun` concludes at a `tProd` index and `cumul_η_record` at an applied
+inductive, so at a sort neither can fire, and nothing has to be said about what
+a product may inhabit in order to say so. Only `cumul_PI` survives, and what it
+asks for is `sort_not_irrelevant`, which is already named and already needed.
+
+**Why that does not close anything, stated so it is not mistaken for progress.**
+The gain is confined to the OUTERMOST step. `cumul_Cumul` concludes at a sort
+from a sub-derivation at an arbitrary index, tied to the sort only by a further
+conversion, so one level down the index is merely chain-connected to a sort and
+both eta rules are back. This is exactly why section 7 of
+`PCUICPiInjectivity.v` states its no-confusion facts over CHAINS out of a sort
+rather than over sorts: the tree was already right, and the sort index buys
+nothing there. Section 8 of `Conversion/PCUICSortRelevance.v` said the eta
+rules were not excluded "because their type index is no longer required to be a
+sort"; that reason is now wrong and has been corrected to the real one, which
+is `cumul_Cumul`.
+
+**So the debt is unchanged**, 2 structural and 50 conditional, and
+`IndParamsStatement` is where it was. What is new is that the route to it is
+known to be blocked rather than merely long, and that the block is removable:
+get `ValidityProjStatement` out of `Conversion/`, and the (O8) route becomes
+legitimate. That is a smaller and much more concrete target than the inversion
+itself.
+
 ---
 
 ## Current state of affairs, 2026-09-10
@@ -6409,6 +6499,16 @@ the statements, which is the argument for keeping this map at all.
   where they stand: `hCaseTrans` (section 75) and `CaseNeutralStatement`
   (section 83). They are the reason `cumul_Case` is recorded as reduced rather
   than closed and the reason transitivity's account says what it says.
+
+**A SECOND latent cycle, found in section 128 and not yet closed.** Eight files
+of `Conversion/` take `hProjSort : ValidityProjStatement`, which is discharged
+from `IndParamsStatement`, which is `telescope_chain_app`. So any discharge of
+`telescope_chain_app` that goes through (O8), (O5), transitivity or the
+algorithmic substitution congruence closes a loop, and section 8 of
+`PCUICPiInjectivity.v` names (O8) as the resolution. Unlike the cycle above,
+this one is not avoided by leaving a case open: it is in the shape of the plan.
+What is cycle-free is (O3), `Conversion/PCUICAlgoConvSound.v`, which does not
+take `hProjSort`, and `Conversion/PCUICAlgoConvProps.v`, which takes nothing.
 
 `hRefl` deserves a note. Its statement coincides with (O8)'s goal 3, so by the
 letter of the rule above it looks like a placeholder. It is classified as a

@@ -386,16 +386,18 @@ End RecordEta.
 Section CtorSpineShape.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** One [Cumul] conversion step BETWEEN TYPES.  [cstep] of
-    Conversion/PCUICSortRelevance.v allows an arbitrary type index; [ct_conv],
-    the only rule of [ctor_spine_type] that converts, always carries a SORT
-    index, since the two sides of it are types.  Keeping that index is free
-    and makes every hypothesis below weaker. *)
+(** One [Cumul] conversion step BETWEEN TYPES.  This file made that
+    restriction locally first, on the observation that [ct_conv], the only rule
+    of [ctor_spine_type] that converts, always carries a SORT index, its two
+    sides being types.  [cstep] of Conversion/PCUICSortRelevance.v now carries
+    the same index for the same reason, so the two coincide and the conversion
+    below is the identity; the name is kept because the statements of this file
+    read better with it. *)
 Definition sort_cstep (Γ : context) (X Y : term) : Type :=
   ∑ s, @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s).
 
 Lemma sort_cstep_cstep {Γ X Y} : sort_cstep Γ X Y -> cstep Σ Γ X Y.
-Proof using Type. intros [s h]. exists (tSort s). exact h. Qed.
+Proof using Type. intros [s h]. exists s. exact h. Qed.
 
 (** The terms reachable from a telescope over an inductive spine by the two
     moves the typing rules make on a constructor spine: converting at a sort,
