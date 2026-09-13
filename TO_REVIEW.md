@@ -7868,6 +7868,43 @@ is `mk_ctx_subst` of the case's branch context by uniqueness
 
 ---
 
+## 155. The binder names, and the first component verbatim
+
+Item 1 of section 154 is done. `branch_spine_subst_stmt` names the branch
+context as `(case_branch_type ...).1`, which is `case_branch_context`, which is
+the context section 154 proves about with the BRANCH's own binder names put on
+by `map2 set_binder_name`. Names are all that separates the two, and nothing in
+the substitution looks at them.
+
+  * `eq_context_upto_names_sym`, since `eq_decl_upto_names` only carries
+    `eq_binder_annot` and an equality on the types and bodies, both symmetric.
+  * `context_subst_eq_context_alpha`: `context_subst` transports along alpha.
+    The induction is over the `context_subst` and inverts the `All2` at each
+    step: at an assumption nothing but the name differs, and at a definition
+    the BODY is equal, which is the only thing `context_subst_def` reads.
+  * `branch_ctx_subslet_alpha`, which has the type of
+    `branch_spine_subst_stmt`'s first component verbatim, modulo writing
+    `ind_npars mdecl` where the statement writes `ci.(ci_npar)`. The proof is
+    `case_branch_context_eq` (of `Typing/PCUICRenameTyp.v`, which already
+    identifies the two contexts up to alpha), then
+    `PCUICSubslet.subslet_eq_context_alpha` to move the `subslet` and
+    `context_subst_fun` to identify the two `mk_ctx_subst`s, the second
+    identification being why `branch_ctx_conv_subslet2` now also returns the
+    arity equation rather than leaving it inside its own proof.
+
+**What the caller still has to supply**, none of it new: `ci.(ci_npar) =
+ind_npars mdecl` and `#|p.(pparams)| = ind_npars mdecl`, both of which are
+`wf_predicate`, which `type_Case` carries and which `iota_rhs_typing` of
+PCUICIotaTyping.v already has in hand; `#|indices| = #|ind_indices idecl|`,
+which is the same premise read off the predicate's context; and the standing
+let-free restriction on the declared telescope (section 141).
+
+**So the only thing left in `branch_spine_subst_stmt` is its SECOND
+component**, the conversion of `case_branch_type`'s second projection to the
+case's own type, item 2 of section 154.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything

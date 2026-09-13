@@ -72,6 +72,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
      PCUICContextSubst
      PCUICCasePredicate PCUICIotaTyping PCUICAbstractInstance PCUICSigmaCalculus
+     PCUICRenameTyp
      PCUICClosed
      PCUICConstructSpine.
 
@@ -1416,7 +1417,10 @@ Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app Σ)
   #|pars1| = ind_npars mdecl ->
   #|indices| = #|ind_indices idecl| ->
   ∑ ss0,
-    conv_subslet2 (Σ := Σ) Γ ss0
+    (context_assumptions
+       (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+     = #|skipn (ind_npars mdecl) args|)
+    × conv_subslet2 (Σ := Σ) Γ ss0
       (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
          (skipn (ind_npars mdecl) args))
       (inst_case_context (firstn (ind_npars mdecl) args) u
@@ -1520,7 +1524,7 @@ Proof using All.
     revert hlenargs. rewrite /Ξu.
     rewrite context_assumptions_subst_instance cstr_branch_context_assumptions.
     lia. }
-  exists (firstn #|Ξu| ss).
+  exists (firstn #|Ξu| ss). split; [exact harity|].
   exact (conv_subslet2_of_ctx_rel Ξ0 Ξ1 wfΓ hrel01 wfΞ0 wfΞ1 hcc01
            (skipn (ind_npars mdecl) args) (firstn #|Ξu| ss) _
            hcsa (mk_ctx_subst_spec harity) hsuba).
@@ -1539,15 +1543,74 @@ Corollary branch_ctx_subslet (hsp : telescope_chain_app Σ)
            : mkApps (tInd ind u') (pars1 ++ indices) ->
   #|pars1| = ind_npars mdecl ->
   #|indices| = #|ind_indices idecl| ->
-  subslet Σ Γ
-    (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
-       (skipn (ind_npars mdecl) args))
-    (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
+  (context_assumptions
+     (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+   = #|skipn (ind_npars mdecl) args|)
+  × subslet Σ Γ
+      (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+         (skipn (ind_npars mdecl) args))
+      (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
 Proof using All.
   intros declc wfΞ hass wfΓ ht hlenp hleni.
   destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
-    as [ss0 h].
-  exact (conv_subslet2_right h).
+    as (ss0 & harity & h).
+  split; [exact harity|exact (conv_subslet2_right h)].
+Qed.
+
+(** [context_subst] does not look at binder names, and neither does
+    [make_context_subst]: both recurse on the DEFINITIONS. *)
+Lemma eq_context_upto_names_sym {Ξ Ξ' : context} :
+  eq_context_upto_names Ξ Ξ' -> eq_context_upto_names Ξ' Ξ.
+Proof using Type.
+  induction 1 as [|d d' Ξ0 Ξ1 hd h ih]; constructor; [|exact ih].
+  depelim hd; constructor; now symmetry.
+Qed.
+
+Lemma context_subst_eq_context_alpha {Ξ Ξ' args ss} :
+  eq_context_upto_names Ξ Ξ' -> context_subst Ξ args ss -> context_subst Ξ' args ss.
+Proof using Type.
+  intros e h. induction h in Ξ', e |- *.
+  - depelim e. constructor.
+  - depelim e. depelim e. constructor. now apply IHh.
+  - depelim e. depelim e. constructor. now apply IHh.
+Qed.
+
+(** The first component of [branch_spine_subst_stmt] VERBATIM: the branch
+    context the statement names is [case_branch_context], which is the context
+    proved about above with the branch's own binder names put on by
+    [map2 set_binder_name].  Names are all that separates the two, so
+    [PCUICSubslet.subslet_eq_context_alpha] moves the [subslet] and
+    [context_subst_fun] identifies the two [mk_ctx_subst]s. *)
+Corollary branch_ctx_subslet_alpha (hsp : telescope_chain_app Σ)
+    {Γ ci mdecl idecl cdecl c ui args p indices br} :
+  declared_constructor Σ (ci.(ci_ind), c) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ci.(ci_ind) c ui) args
+           : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
+  #|p.(pparams)| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  let brctx := case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl in
+  subslet Σ Γ (mk_ctx_subst brctx (skipn (ind_npars mdecl) args)) brctx.
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni halpha brctx.
+  set (Ξ1 := inst_case_context p.(pparams) p.(puinst)
+               (cstr_branch_context ci.(ci_ind) mdecl cdecl)) in *.
+  assert (ealpha : eq_context_upto_names Ξ1 brctx).
+  { subst brctx. rewrite (case_branch_context_eq halpha).
+    apply eq_context_upto_names_sym.
+    exact (inst_case_context_alpha _ _ _ _ halpha). }
+  destruct (branch_ctx_subslet hsp declc wfΞ hass wfΓ ht hlenp hleni)
+    as [harity hsub].
+  assert (harity' : context_assumptions brctx = #|skipn (ind_npars mdecl) args|)
+    by (rewrite -(eq_context_upto_names_context_assumptions _ _ ealpha); exact harity).
+  assert (e : mk_ctx_subst brctx (skipn (ind_npars mdecl) args)
+              = mk_ctx_subst Ξ1 (skipn (ind_npars mdecl) args)).
+  { exact (context_subst_fun (mk_ctx_subst_spec harity')
+             (context_subst_eq_context_alpha ealpha (mk_ctx_subst_spec harity))). }
+  rewrite e. exact (subslet_eq_context_alpha ealpha hsub).
 Qed.
 
 End ChainProdInj.
