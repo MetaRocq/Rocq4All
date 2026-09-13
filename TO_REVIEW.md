@@ -8420,6 +8420,60 @@ substitution exactly. Nothing here touches conversion or the specification.
 
 ---
 
+## 165. The arithmetic
+
+Section 164's two cancellations are proved, and with them the identity that was
+the whole of what the branch type's index entries were waiting on. Everything
+here is pure syntax: `Print Assumptions` on the last of them reports NO axioms at
+all, not even the guard condition.
+
+  * `subst_app_lift_cancel`: `subst (ss ++ rest) k (lift #|ss| k t) = subst rest k t`.
+    The lift moves every free variable past the first block, so that block is
+    never reached. `subst_app_decomp` peels it off and `simpl_subst_rec` is
+    exactly the statement that a lift of the substitution's own length is undone,
+    leaving `lift 0`.
+  * `subst_context_lift_cancel`: the same at a context, by
+    `fold_context_k_compose` and `fold_context_k_ext`, the two folds being at the
+    same index.
+  * `subst_app_closed_cancel`: `closedn (k + #|l|) t -> subst (l ++ l') k t = subst l k t`.
+    `subst_app_simpl` splits the list and `subst_closedn` kills the outer block.
+  * `subst_context_app_closed`: the same at a context, by induction, the
+    per-declaration closedness being what `closedn_ctx` states at exactly the
+    level `subst_context` substitutes at.
+  * `subst_instance_lift_context`, since the consumer meets the telescope with the
+    lift INSIDE the instance: `cstr_indices_spine` lifts in the declaration's
+    environment and the instance is applied afterwards.
+
+**The identity.** `ind_indices_presentations`:
+
+    closed_ctx (ind_params mdecl ,,, ind_indices idecl) ->
+    #|pars| = #|ind_params mdecl| ->
+    subst_context ((ss ++ pars) ++ inds0) 0
+      (subst_instance u (lift_context #|ss| 0 (ind_indices idecl)))
+    = subst_context pars 0 ((ind_indices idecl)@[u])
+
+The left is the DECLARATION's presentation of the index telescope, the one
+`on_cindices` lifts over the constructor's arguments, instantiated and
+substituted by the whole of `(ss0 ++ List.rev pars0) ++ inds`. The right is the
+INDUCTIVE's telescope at the case's parameters, which is what
+`construct_ind_spine_conv` and the predicate context speak in. The argument block
+goes by the lift, the `inds` block by closedness, and what is left of the
+substitution is the parameters alone.
+
+**What is left is gluing, and no new fact.** The conversions of section 160 have
+to be restated with `cstr_indices_spine`'s typings, which give each index's type
+as the telescope's own declaration rather than as a `subst_telescope` iterate;
+then pushing the substitution through is `distr_subst`, and identifying the
+accumulated prefix with the one `construct_ind_spine_conv` carries is uniqueness
+of `context_subst` (`context_subst_fun`) applied to `context_subst_subst_image`.
+Both sides are then literally the same `conv_subslet` over
+`inst_case_context pars0 u (ind_indices idecl)`, `cumul_Trans` composes at that
+index, and `pred_ctx_indices_rel` (section 163) carries the result to the
+predicate context, where `conv_arity_spine_of_conv_subslet` and
+`arity_spine_it_mkProd_or_LetIn_sort` close the assembly at `tSort ps`.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything

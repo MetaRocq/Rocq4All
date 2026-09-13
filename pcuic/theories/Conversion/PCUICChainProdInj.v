@@ -2375,4 +2375,110 @@ Proof using Type.
     exact (context_subst_def _ _ _ na (subst ss #|Δ| b) (subst ss #|Δ| t) ih).
 Qed.
 
+(** ** The arithmetic
+
+    Two cancellations identify the two presentations of the index telescope's
+    types, and they cancel for two different reasons.  The ARGUMENT block of the
+    substitution cancels against the [lift_context #|cstr_args|] that
+    [on_cindices] carries: the lift is exactly what that block jumps over, which
+    is why the invariant lifts at all.  The [inds] block cancels by CLOSEDNESS:
+    [ind_indices] is typed under [ind_params] alone, so it mentions no inductive
+    body and the block sits above every variable it has. *)
+Lemma subst_app_lift_cancel (ss rest : list term) k t :
+  subst (ss ++ rest) k (lift #|ss| k t) = subst rest k t.
+Proof using Type.
+  assert (e : #|ss| = (#|map (lift0 #|rest|) ss| + 0)%nat)
+    by (rewrite length_map; lia).
+  rewrite subst_app_decomp {}e.
+  rewrite (simpl_subst_rec t (map (lift0 #|rest|) ss) 0 k k ltac:(lia) ltac:(lia)).
+  now rewrite lift0_id.
+Qed.
+
+Lemma subst_context_lift_cancel (ss rest : list term) (Ξ : context) :
+  subst_context (ss ++ rest) 0 (lift_context #|ss| 0 Ξ) = subst_context rest 0 Ξ.
+Proof using Type.
+  rewrite /subst_context /lift_context fold_context_k_compose.
+  apply fold_context_k_ext. intros k t. cbn.
+  apply subst_app_lift_cancel.
+Qed.
+
+Lemma subst_app_closed_cancel (l l' : list term) k t :
+  closedn (k + #|l|) t -> subst (l ++ l') k t = subst l k t.
+Proof using Type.
+  intro hcl. rewrite subst_app_simpl. now rewrite (subst_closedn l' _ t hcl).
+Qed.
+
+Lemma subst_context_app_closed (l l' : list term) (Ξ : context) :
+  closedn_ctx #|l| Ξ ->
+  subst_context (l ++ l') 0 Ξ = subst_context l 0 Ξ.
+Proof using Type.
+  induction Ξ as [|d Ξ ih]; [reflexivity|].
+  rewrite closedn_ctx_cons => /andb_and [hΞ hd].
+  rewrite !subst_context_snoc0 (ih hΞ). f_equal.
+  destruct d as [na [b|] T]; cbn in hd |- *; rewrite /subst_decl /map_decl /=.
+  - move: hd => /andb_and [hb hT]. f_equal; [f_equal|].
+    + apply subst_app_closed_cancel. rewrite Nat.add_comm. exact hb.
+    + apply subst_app_closed_cancel. rewrite Nat.add_comm. exact hT.
+  - f_equal. apply subst_app_closed_cancel. rewrite Nat.add_comm. exact hd.
+Qed.
+
+(** An instance commutes with a lift of the context, which is how the consumer
+    meets the telescope: [cstr_indices_spine] lifts in the DECLARATION's
+    environment and the instance is applied afterwards. *)
+Lemma subst_instance_lift_context u n k (Ξ : context) :
+  subst_instance u (lift_context n k Ξ) = lift_context n k (subst_instance u Ξ).
+Proof using Type.
+  rewrite /lift_context !fold_context_k_alt /subst_instance
+          /subst_instance_context /map_context map_mapi mapi_map.
+  apply mapi_ext. intros i d. len.
+  destruct d as [na [b|] T]; rewrite /lift_decl /map_decl /=; f_equal; cbn;
+    now rewrite subst_instance_lift.
+Qed.
+
+(** The two cancellations at once, which is the identity section 164 left. *)
+Corollary subst_context_lift_app_closed (ss pars inds0 : list term) (Ξ : context) :
+  closedn_ctx #|pars| Ξ ->
+  subst_context ((ss ++ pars) ++ inds0) 0 (lift_context #|ss| 0 Ξ)
+  = subst_context pars 0 Ξ.
+Proof using Type.
+  intro hcl.
+  rewrite -app_assoc subst_context_lift_cancel.
+  exact (subst_context_app_closed pars inds0 Ξ hcl).
+Qed.
+
+(** And at the inductive's index telescope, where the closedness is the standing
+    hypothesis read through [closedn_ctx_app]. *)
+Corollary ind_indices_subst_presentations {mdecl idecl} (u : Instance.t)
+    (ss pars inds0 : list term) :
+  closed_ctx (ind_params mdecl ,,, ind_indices idecl) ->
+  #|pars| = #|ind_params mdecl| ->
+  subst_context ((ss ++ pars) ++ inds0) 0
+    (lift_context #|ss| 0 ((ind_indices idecl)@[u]))
+  = subst_context pars 0 ((ind_indices idecl)@[u]).
+Proof using Type.
+  intros hcl hlen.
+  apply subst_context_lift_app_closed.
+  rewrite closedn_subst_instance_context hlen.
+  move: hcl. rewrite closedn_ctx_app => /andb_and [_ h].
+  now rewrite Nat.add_0_l in h.
+Qed.
+
+(** The identity in the shape the consumer meets it: the DECLARATION's
+    presentation of the index telescope, instantiated and substituted, IS the
+    inductive's telescope at the case's parameters.  This is the whole of what
+    section 164 left, and it holds with no hypothesis about conversion and no
+    axiom. *)
+Corollary ind_indices_presentations {mdecl idecl} (u : Instance.t)
+    (ss pars inds0 : list term) :
+  closed_ctx (ind_params mdecl ,,, ind_indices idecl) ->
+  #|pars| = #|ind_params mdecl| ->
+  subst_context ((ss ++ pars) ++ inds0) 0
+    (subst_instance u (lift_context #|ss| 0 (ind_indices idecl)))
+  = subst_context pars 0 ((ind_indices idecl)@[u]).
+Proof using Type.
+  intros hcl hlen.
+  rewrite subst_instance_lift_context.
+  exact (ind_indices_subst_presentations u ss pars inds0 hcl hlen).
+Qed.
+
 End ChainProdInj.
