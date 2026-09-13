@@ -6936,6 +6936,80 @@ by section 137; it is now also moot.
 
 ---
 
+## 139. `branch_spine_subst_stmt`: one of its three steps is done, and the
+## remaining blocker is not the one section 137 named
+
+Attempting `branch_spine_subst_stmt` with the congruence of section 138 in hand
+produced one theorem and one correction to the plan.
+
+**Done: the unsmashing.** Section 8 of PCUICConstructSpine.v listed three
+missing steps, the third being that the statement's substitution is
+`mk_ctx_subst` over a branch context that still has its let-ins, while section
+6 produces a `subslet` for `smash_context [] Δ`, which has dropped them. That
+step is now closed. Section 5b of the same file proves
+
+    arity_spine_ctx_inst : #|args| = context_assumptions Δ ->
+      arity_spine Σ Γ (it_mkProd_or_LetIn Δ B) args B' ->
+      ctx_inst (typing Σ) Γ args (List.rev Δ)
+
+by the induction of `arity_spine_subslet`, from the outermost binder in: an
+assumption is a `ctx_inst_ass` and carries the argument's typing, a definition
+is a `ctx_inst_def` and carries none, which is exactly the asymmetry between
+`arity_spine_ass` and `arity_spine_def`. The degenerate case, a spine that
+stops at a let-in, is `ctx_inst_no_assumptions`, proved beside it. The record
+`constructor_spine` now carries the result as a field, `cs_ctx_inst`, next to
+`cs_subslet`, and PCUICCasePredicate's `ctx_inst_context_subst` and
+`ctx_inst_subslet` read the `context_subst` and the `subslet` off it. Nothing
+new is assumed.
+
+**The correction.** Section 137 said that what (G2a) waits on is the
+substitution congruence at many holes. That congruence is now a theorem
+(section 138), and it is still not enough, for a reason of SHAPE rather than of
+strength.
+
+`ind_telescope_chain_ind_entries` returns `All2 (TChain Γ)` on the entries: per
+entry a CHAIN of conversions, each step at its own type index, because `Chain`
+composes what `cumul_Trans` cannot, its index being fixed.
+`typing_subst_congr` wants the opposite: its `conv_subst` record asks, per
+variable, for ONE conversion at the type the telescope prescribes,
+`((lift0 (S x)) (decl_type decl)).[σ]`. Collapsing a chain into a single
+conversion at a prescribed type is uniqueness of types, which this branch does
+not have; `PCUICPrincipality.v` is not in the build and nothing replaces it.
+
+**What removes it, and it is not uniqueness of types.** A SINGLE step of the
+chain already gives more than a `TChain` step. `step_ind` obtains a
+`conv_spine`, whose entries are compared at the successive domains of
+`idecl.(ind_type)@[u]` under the preceding entries, and that is exactly the
+type `conv_subst` prescribes. So one step builds a `conv_subst` outright, from
+the declared telescope at that step's instance. What the chain loses is only
+the COMPOSITION, and the composition can be performed at the DECLARED
+telescope rather than at an abstract pair of types: at step k the comparison
+happens at `ind_type@[u_k]` under `args_k`, and that type converts to
+`ind_type@[u_0]` under `args_0` by `typing_univ_instance_congr` (the instances
+are related, and `cmp_universe_instance` at `Conv` is transitive) followed by
+`typing_subst_congr` on the induction hypothesis. One `cumul_Cumul` then moves
+the step to the reference type and one `cumul_Trans` composes it. No
+injectivity of `tProd` is needed for this, because both heads are the SAME
+declared telescope and their products are exposed syntactically, which is the
+whole reason to phrase the composition over the telescope and not over two
+arbitrary convertible types.
+
+So the next thing to build is a strengthening of `chain_ind_gen` in
+Conversion/PCUICChainProdInj.v whose output is a `conv_subst` over the declared
+parameter-and-indices telescope rather than an `All2 (TChain Γ)`, carrying that
+record as the induction's invariant. That is what section 138 bought, one step
+removed from where section 137 expected to spend it: the congruence is not
+applied to the parameters at the end, it is applied inside the injectivity
+proof, to keep the entries at a single type as the chain is composed.
+
+The first two of section 8's three steps, splitting at the parameters and
+commuting `smash_context` past the split, are untouched and remain pure
+syntax, with `smash_context_subst`, `expand_lets_smash_context`,
+`smash_context_app`, `subslet_app_inv` and `subslet_app` all already in the
+tree.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
