@@ -6592,6 +6592,65 @@ section 131 said, and it is no longer independent of the branch's other debt.
 GENERATED `_RocqProject` and not in `_RocqProject.in`, so a `configure.sh` run
 dropped it from the build. It is in `_RocqProject.in` now.
 
+### 133. `chain_tProd_inj` is PROVED, at no new open statement
+
+The first of the three facts section 130 reduced `telescope_chain_app` to is
+closed. `Conversion/PCUICChainProdInj.v` is the file, `chain_tProd_inj_of` the
+theorem, and the only assumptions under it are the two guard axioms.
+
+**What it runs on**, and none of it is new debt: `wf`, `cumul_typing_gaps`,
+`no_sort_at_sProp` and `relevance_exclusive`, all in the root set; (O3) at the
+two layers, which is DISCHARGED by `algo_impl_spec_check_of` and
+`algo_impl_spec_whnf_of` of `Conversion/PCUICSoundnessOf.v` and is taken here by
+name only because this file sits beside that one rather than under it; and
+`SpecImpliesAlgoTypeStatement`, which is (O8) restricted to two TYPES compared
+at a sort and which `AlgoConvSubst` and `AlgoConvSym` already assume.
+
+**The route is the one sections 129 and 130 opened.** Every `cstep` carries a
+sort index, which section 126's narrowing established, so `hO8Ty` applies to a
+chain step; the algorithmic relation is syntax-directed, so its own injectivity
+of `tProd` is free, and `Conversion/PCUICAlgoConvProps.v` proves it under no
+hypothesis at all; and (O3) brings the two comparisons back to the
+specification. Until section 129 broke the loop this composition was circular.
+
+**The invariant is "reduces to a product", not "is one", and that is the whole
+trick.** Carrying "the current term IS a `tProd`" does not work: a step relates
+`X` to `Y`, the inversion says Y's weak head NORMAL FORM is a product, and the
+next step starts at `Y`. Moving the chain to the normal form would prepend a
+step and the chain would grow rather than shrink. With "weak head reduces to a
+product" nothing has to move: `cc_red`, the only rule of the checking layer,
+reduces both sides to normal form itself, and `whnf_unique` identifies the left
+one it chose with the one the invariant carries. The chain is traversed exactly
+as it stands.
+
+**Two smaller things the proof turned up.**
+
+- The conclusions had to become CHAINS. Each step relates its domains at a sort
+  of its own and `cumul_Trans` composes only at a fixed index, which is why
+  `Chain` exists at all. `telescope_chain_app_of` was adjusted: it now retypes
+  the argument by iterating `type_Cumul` along the domain chain (`type_chain`,
+  using `gaps` for each step's right-hand typing) and substitutes the codomain
+  chain step by step (`chain_subst0`). Both are three-line inductions.
+- `red_typed` carries the typing of each step's SOURCE, so the typing of the
+  normal form the inversion produces cannot come from the reduction. It comes
+  from the COMPARISON instead, through (O3) at the whnf layer and
+  `cumulSpec0_typing`; that is the only use of `hO3D`, and it is what
+  `inversion_Prod_decl`, a third sibling of `inversion_Prod_dom` and
+  `inversion_LetIn_decl`, then turns into the `wf_local` extension.
+
+**Where validity's residue now stands.** `IndParamsStatement` is
+`telescope_chain_app`, which is `chain_tProd_inj` (done),
+`chain_rigid_not_tProd` and `letin_sort_inv`. So what is left of it is (O8) at a
+sort index, which the algorithmic line needs anyway, plus two no-confusion
+facts: that a sort or an applied inductive does not chain-convert to a product,
+and that a `tLetIn` typed at a sort has its body sorted. The first of those two
+should now be within reach by the same argument as this file, since it is the
+same inversion read at a different head; `letin_sort_inv` is not, and is the
+odd one out.
+
+The census reads 2 structural and 45 conditional, up from 43 for the same
+reason as in section 130: more recognised conditional routes, not more debt.
+
 ---
 
 ## Current state of affairs, 2026-09-10
