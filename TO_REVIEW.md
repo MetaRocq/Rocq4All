@@ -7972,9 +7972,9 @@ which the standing restriction makes let-free, with two kinds of entry:
     over the whole of `arities_context ,,, ind_params ,,, cstr_args` at the two
     instances, and what is in hand is the three blocks separately.
   * For 1 again: that the `inds` substitution at two RELATED instances is such
-    a relation over `arities_context`. Even the plain `subslet` for `inds` is
-    not in this branch (upstream's `subslet_inds`), so this is the one piece
-    with nothing to build on.
+    a relation over `arities_context`. (CORRECTED in section 159: the plain
+    `subslet` for `inds` IS in this branch, `PCUICValidityCtor.subslet_inds`.
+    The claim here that it is absent was a bad grep.)
 
 With those three, item 1 is `typing_univ_instance_congr_decl` (moving the
 declared index from the constructor's instance to the case's) composed with
@@ -8073,9 +8073,60 @@ substitution at two RELATED instances is a `conv_subslet2` over
 `arities_context`. It is needed only for the INDICES; the constructor
 application mentions no inductive body, so with this section and section 157 its
 own entry is assemblable from `cumul_Construct` at the head and
-`cumul_mkApps_conv_arity_spine` down the telescope. Even the plain `subslet` for
-`inds` (upstream's `subslet_inds`) is absent from this branch, so that is where
-the next piece of work is.
+`cumul_mkApps_conv_arity_spine` down the telescope. (The remark here that the
+plain `subslet` for `inds` is absent from this branch is WRONG, and corrected in
+section 159: it is `PCUICValidityCtor.subslet_inds`.)
+
+---
+
+## 159. The [inds] substitution at two instances, and the declaration-level relation
+
+**First, a correction.** Sections 156 and 158 say that the plain `subslet` for
+`inds` is absent from this branch. That is wrong: it is
+`PCUICValidityCtor.subslet_inds`, proved there from `subslet_inds_gen`, and
+`validity_Construct` in the same file already uses it. The claim came from a
+mistaken search, and the two sections are annotated in place.
+
+**What is added.** `conv_subslet2_inds_gen` and `conv_subslet2_inds`: the same
+substitution at two RELATED instances, as a two-context relation over
+`arities_context`. It is the cheapest of the three facts section 156 named,
+because nothing has to be retyped across the two sides: every entry is a `tInd`,
+so the conversion is `cumul_Ind`, which compares the instances positionwise at
+`Conv` and needs nothing but the two consistencies; and every type is a closed
+ARITY, so the accumulated substitution does nothing to it and the left and right
+types stay `(ind_type x)@[u]` and `(ind_type x)@[u']` with no `type_Cumul`
+anywhere. The closedness is read off the arity's typing in the EMPTY context,
+which is where `type_closed` gives `closedn 0`; the judgements themselves are
+taken at `Γ`, straight from `type_Ind`.
+
+**The three facts of section 156 are now all proved**, and the declaration-level
+relation follows: `branch_decl_conv_subslet2` returns
+
+    conv_subslet2 Γ ((ss0 ++ List.rev pars0) ++ inds ... u ...)
+                    ((ss1 ++ List.rev p.(pparams)) ++ inds ... u' ...)
+                    ((arities_context ,,, ind_params ,,, cstr_args)@[u])
+                    ((arities_context ,,, ind_params ,,, cstr_args)@[u'])
+
+one relation over the context the declaration types `cstr_indices` in, at the
+constructor's parameters and instance against the case's.
+`conv_subslet2_app` glues the `inds` block under the telescope relation of
+section 157 and `subst_instance_app_ctx` puts the instance back outside; the
+telescope block is `subst_context (inds ...) 0` of the parameters and arguments
+BY DEFINITION of `ctor_telescope`, which is why the gluing lemma's hypothesis
+shape fits without any massaging. `branch_ctx_conv_subslet2` also returns the
+three universe facts now, since the gluing needs them.
+
+**What is left of the second component.** Only the composition, no new
+infrastructure. For each declared index: `typing_univ_instance_congr_decl` moves
+it from the constructor's instance to the case's, `typing_subst_congr_list2`
+moves the substitution along the relation above, and the resulting entry is
+compared with the case's own `indices` through the index block of the
+`conv_subslet` that `construct_ind_spine_conv` returns. The one piece of
+bookkeeping still to do is reading the individual typings of `cstr_indices` off
+`on_cindices`, which is a `ctx_inst` and so has to be walked. The constructor
+application's entry needs nothing further: `cumul_Construct` at the head and
+`conv_arity_spine_of_conv_subslet` down the telescope, both in place since
+section 158.
 
 ---
 
