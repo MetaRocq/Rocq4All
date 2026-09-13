@@ -1046,6 +1046,29 @@ Qed.
 (*  exhausts a telescope's assumptions has already stopped at the first let.  *)
 (* ------------------------------------------------------------------------ *)
 
+(** Weakening a conversion by a context on the LEFT.  The one in
+    Typing/PCUICWeakeningTyp.v inserts the new context in the middle and lifts
+    what is under it; here everything under it is closed, so both lifts are the
+    identity and the statement is the plain one. *)
+Lemma cumulSpec0_weaken_ctx {Γ Ξ pb M N A} :
+  wf_local Σ Γ -> wf_local Σ Ξ ->
+  closedn #|Ξ| M -> closedn #|Ξ| N -> closedn #|Ξ| A ->
+  @cumulSpec0 cf typing Σ Ξ pb M N A ->
+  @cumulSpec0 cf typing Σ (Γ ,,, Ξ) pb M N A.
+Proof using wfΣ.
+  intros wfΓ wfΞ hM hN hA h.
+  assert (hclΞ : closedn_ctx 0 Ξ) by exact (closed_wf_local wfΣ wfΞ).
+  pose proof (X := weakening_cumulSpec0 (Σ := Σ) (Γ := []) (Γ' := Ξ) (Γ'' := Γ)
+                     (pb := pb) (M := M) (N := N) (A := A)).
+  rewrite !app_context_nil_l in X.
+  forward X by exact wfΓ.
+  forward X by exact (wf_local_closed_context wfΞ).
+  specialize (X h).
+  rewrite (closed_ctx_lift #|Γ| 0 Ξ hclΞ) in X.
+  rewrite !(lift_closed #|Γ| #|Ξ|) in X; [exact hM|exact hN|exact hA|].
+  exact X.
+Qed.
+
 (** The per-declaration relation.  Unlike [PCUICContextConversionTyp.cumul_typed]
     it carries the typing of BOTH sides, because the transport retypes the
     entries in both directions and [type_Cumul] wants the two at one sort. *)
