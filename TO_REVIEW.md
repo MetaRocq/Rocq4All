@@ -7378,6 +7378,68 @@ substantive use of the congruence; neither is blocked on anything open.
 
 ---
 
+## 146. Steps 1 and 2: the constructor's conclusion spine, related to the
+## ambient one
+
+`Conversion/PCUICChainProdInj.construct_ind_spine_conv` does the first two of
+the four steps section 145 listed:
+
+    telescope_chain_app Σ ->
+    declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+    wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+    assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+    wf_local Σ Γ ->
+    Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
+    (ind = ind')
+    × ∑ l0, #|l0| = context_assumptions (ind_params mdecl ,,, ind_indices idecl)
+        × cmp_universe_instance (compare_universe Σ Conv) u u'
+        × (((u' = u) × (args' = l0))
+           + (… consistencies …
+              × conv_subslet Γ (List.rev l0) (List.rev args')
+                  ((ind_params mdecl ,,, ind_indices idecl)@[u])
+              × conv_subslet Γ (skipn #|ind_indices idecl| (List.rev l0))
+                               (skipn #|ind_indices idecl| (List.rev args'))
+                               ((ind_params mdecl)@[u])))
+
+The last component is the PARAMETER half, which is what
+`branch_spine_subst_stmt` needs. `Print Assumptions` reports the guard
+condition and nothing else; `telescope_chain_app` and the section's algorithmic
+hypotheses are explicit arguments.
+
+**What it took.** `construct_ind_ind_eq` already builds the conversion chain
+from the constructor's residual conclusion to the type the derivation ends at
+and then discards it; here the same three steps are replayed
+(`construct_app_arity_spine`, `type_of_constructor_shape`,
+`arity_spine_ind_concl`) and the chain is kept. The residual telescope has no
+assumptions, so `telescope_ind_whred_nil` zeta-reduces it to an applied
+inductive, `chain_ind_subslet` (section 144) turns the chain into the relation
+between the two spines, and `conv_subslet_skipn` (section 145) splits off the
+parameters.
+
+The one arithmetic fact, that the constructor's conclusion spine is as long as
+the declared telescope has assumptions, is `cs_concl_length` together with
+`onNpars` and a new `cstr_indices_length`: a constructor has as many indices as
+its inductive, read off the `ctx_inst` of `on_cindices` by a local
+`ctx_inst_length` (upstream's lives in `PCUICSpine.v`, which is not on this
+branch).
+
+**Two hypotheses are worth noting.** The `assumption_context` restriction is the
+specification limitation of section 141 and is not removable here. The
+`wf_local` of the declared telescope at the declaration's own universes is a
+declaration invariant: its parameter half is `onParams`, and its index half
+wants `ind_arity_eq` and `onArity` inverted through `it_mkProd_or_LetIn`, which
+is the lemma section 142 identified as missing and which nothing yet needs
+enough to justify writing.
+
+**What is left for `branch_spine_subst_stmt`** is steps 3 and 4 of section 145:
+identifying the constructor's own conclusion parameters with
+`firstn (ind_npars mdecl) args`, which is arity-spine bookkeeping with no
+conversion in it, and then transporting the branch context's subslet and the
+branch type across the relation above with `typing_subst_congr_list` and
+`conv_subslet_conv_ctx`.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
