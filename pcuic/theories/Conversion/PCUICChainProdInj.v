@@ -68,6 +68,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
 From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj
      PCUICInduction PCUICSubslet PCUICSubstitution PCUICLiftSubst
+     PCUICUnivSubstitutionTyp PCUICUnivInstanceCongr PCUICClosedTyp
      PCUICConstructSpine.
 
 From Stdlib Require Import ssreflect ssrbool.
@@ -823,6 +824,108 @@ Proof using wfΣ gaps.
               ltac:(now rewrite subst0_context)) as (s1 & s1' & h).
   exists s1, s1'. rewrite !app_nil_r in h.
   rewrite /app_context app_nil_r in h. exact h.
+Qed.
+
+(* ========================================================================== *)
+(** * The declared telescope at two universe instances                        *)
+(*                                                                            *)
+(*  What [Typing/PCUICSubstCongr.conv_subslet_conv_ctx] takes is a            *)
+(*  [conv_ctx_rel]: per declaration, the two types converted AND both typed.  *)
+(*  For the case the chain needs, the two contexts are ONE declared telescope  *)
+(*  at two related universe instances, and the conversion is                   *)
+(*  [typing_univ_instance_congr_decl].  Two adjustments are needed and that    *)
+(*  is all: the congruence lands in the telescope alone, so it is weakened by  *)
+(*  the ambient context, and it gives a conversion but no typings, which       *)
+(*  [cumulSpec0_typing] reads off it.                                          *)
+(* ========================================================================== *)
+
+Lemma cumulSpec0_weaken_ctx_gaps {Γ Ξ pb M N A} :
+  wf_local Σ Γ -> wf_local Σ Ξ ->
+  @cumulSpec0 cf typing Σ Ξ pb M N A ->
+  @cumulSpec0 cf typing Σ (Γ ,,, Ξ) pb M N A.
+Proof using wfΣ gaps.
+  intros wfΓ wfΞ h.
+  destruct (cumulSpec0_typing Σ wfΣ gaps Ξ pb M N A h) as [hM hN].
+  exact (cumulSpec0_weaken_ctx wfΓ wfΞ (subject_closed hM) (subject_closed hN)
+           (type_closed hM) h).
+Qed.
+
+(** The conversion, its two typings, and the weakening, for one term of the
+    declared telescope. *)
+Lemma conv_typed2_ui {Γ Ξ0 t A c decl u0 u1} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Ξ0 |- t : A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u0 ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u1 ->
+  cmp_universe_instance (compare_universe (global_ext_constraints Σ) Conv) u0 u1 ->
+  wf_local Σ Γ -> wf_local Σ (Ξ0@[u0]) ->
+  conv_typed2 (Σ := Σ) (Γ ,,, Ξ0@[u0]) Conv t@[u0] t@[u1] A@[u0].
+Proof using wfΣ gaps.
+  intros look ht cu0 cu1 hcmp wfΓ wfΞ.
+  pose proof (hc := typing_univ_instance_congr_decl Σ Ξ0 t A c decl u0 u1
+                      wfΣ look ht cu0 cu1 hcmp).
+  pose proof (hw := cumulSpec0_weaken_ctx_gaps wfΓ wfΞ hc).
+  destruct (cumulSpec0_typing Σ wfΣ gaps _ Conv _ _ _ hw) as [h0 h1].
+  exact ((hw, h0), h1).
+Qed.
+
+Theorem conv_ctx_rel_subst_instance {Γ} (Ξ : context) {c decl u0 u1} :
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) Ξ ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u0 ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u1 ->
+  cmp_universe_instance (compare_universe (global_ext_constraints Σ) Conv) u0 u1 ->
+  wf_local Σ Γ ->
+  conv_ctx_rel (Σ := Σ) Γ (Ξ@[u0]) (Ξ@[u1]).
+Proof using wfΣ gaps.
+  intros look wfΞ cu0 cu1 hcmp wfΓ.
+  induction wfΞ as [|Ξ0 na T wfΞ ih hj|Ξ0 na b T wfΞ ih hj]; [constructor| |].
+  - assert (wf0 : wf_local Σ (Ξ0@[u0]))
+      by exact (wf_local_subst_instance_decl Σ Ξ0 c decl u0 wfΣ look wfΞ cu0).
+    destruct hj as (_ & sT & hT & _). cbn in hT.
+    cbn [subst_instance subst_instance_context map_context map map_decl] in *.
+    constructor; [exact ih|].
+    eapply all_decls_alpha_vass; [reflexivity|].
+    exact (conv_typed2_ui (A := tSort sT) look hT cu0 cu1 hcmp wfΓ wf0).
+  - assert (wf0 : wf_local Σ (Ξ0@[u0]))
+      by exact (wf_local_subst_instance_decl Σ Ξ0 c decl u0 wfΣ look wfΞ cu0).
+    destruct hj as (hb & sT & hT & _). cbn in hb, hT.
+    cbn [subst_instance subst_instance_context map_context map map_decl] in *.
+    constructor; [exact ih|].
+    eapply all_decls_alpha_vdef; [reflexivity| |].
+    + exact (conv_typed2_ui (A := T) look hb cu0 cu1 hcmp wfΓ wf0).
+    + exact (conv_typed2_ui (A := tSort sT) look hT cu0 cu1 hcmp wfΓ wf0).
+Qed.
+
+(** Instances preserve assumption contexts; [subst_instance] on a context is a
+    [map] and [map_decl] keeps the body's shape. *)
+Lemma assumption_context_subst_instance u (Ξ : context) :
+  assumption_context Ξ -> assumption_context Ξ@[u].
+Proof using Type.
+  induction 1 as [|na t Ξ0 h ih]; [constructor|]. cbn. now constructor.
+Qed.
+
+(** The composition the chain performs, in one statement: two consecutive
+    steps, over the SAME declared telescope at two related instances, compose
+    into one relation over the first. *)
+Theorem conv_subslet_trans_ui {Γ} (Ξ : context) {c decl u0 u1 s0 s1 s2} :
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) Ξ ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u0 ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u1 ->
+  cmp_universe_instance (compare_universe (global_ext_constraints Σ) Conv) u0 u1 ->
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ@[u0]) ->
+  assumption_context Ξ ->
+  conv_subslet (Σ := Σ) Γ s0 s1 (Ξ@[u0]) ->
+  conv_subslet (Σ := Σ) Γ s1 s2 (Ξ@[u1]) ->
+  conv_subslet (Σ := Σ) Γ s0 s2 (Ξ@[u0]).
+Proof using wfΣ gaps.
+  intros look wfΞ cu0 cu1 hcmp wfΓ wf0 hass h01 h12.
+  eapply conv_subslet_trans; [exact wfΓ|exact wf0|exact h01|].
+  eapply conv_subslet_conv_ctx;
+    [exact wfΓ|exact wf0|exact (assumption_context_subst_instance u0 Ξ hass)
+    |exact (conv_ctx_rel_subst_instance Ξ look wfΞ cu0 cu1 hcmp wfΓ)
+    |exact h12].
 Qed.
 
 End ChainProdInj.

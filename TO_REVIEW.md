@@ -7206,6 +7206,65 @@ things the tree does not have yet:
 
 ---
 
+## 143. The declared telescope at two instances, and the chain's composition
+
+The hypothesis section 142 left to be produced is produced, and with it the
+composition the chain performs is a single theorem.
+`Conversion/PCUICChainProdInj.v` now carries
+
+    conv_ctx_rel_subst_instance :
+      lookup_env Σ.1 c = Some decl ->
+      wf_local (Σ.1, universes_decl_of_decl decl) Ξ ->
+      consistent_instance_ext Σ (universes_decl_of_decl decl) u0 ->
+      consistent_instance_ext Σ (universes_decl_of_decl decl) u1 ->
+      cmp_universe_instance (compare_universe Σ Conv) u0 u1 ->
+      wf_local Σ Γ ->
+      conv_ctx_rel Γ Ξ@[u0] Ξ@[u1]
+
+and, putting it together with sections 140 and 142,
+
+    conv_subslet_trans_ui :
+      … the same declaration hypotheses … ->
+      wf_local Σ (Γ ,,, Ξ@[u0]) -> assumption_context Ξ ->
+      conv_subslet Γ s0 s1 Ξ@[u0] -> conv_subslet Γ s1 s2 Ξ@[u1] ->
+      conv_subslet Γ s0 s2 Ξ@[u0]
+
+which is exactly what a chain does at each of its steps. `Print Assumptions`
+reports the guard condition and nothing else; the gaps record and `wf Σ` are
+explicit arguments.
+
+**What the production needed, and it was only two adjustments.** The
+congruence itself is `Typing/PCUICUnivInstanceCongr.typing_univ_instance_congr_decl`
+applied to each declaration of the telescope, which is available at the
+declaration's own universes through `weaken_lookup_on_global_env'`. It lands in
+the telescope ALONE, so it is weakened by the ambient context
+(`cumulSpec0_weaken_ctx`, proved in `Typing/PCUICSubstCongr.v`: the weakening
+of Typing/PCUICWeakeningTyp.v inserts the new context in the middle and lifts
+what is under it, but everything under it here is closed, so both lifts are the
+identity and the statement is the plain one), and it gives a conversion but no
+typings, which `cumulSpec0_typing` reads off it. That second adjustment is why
+the lemma lives in Conversion/PCUICChainProdInj.v rather than beside the
+congruence: it is the only place in this cluster that spends the gaps record.
+
+The section 142 worry about needing the telescope's `wf_local` by inverting
+`it_mkProd_or_LetIn` did not materialise. The lemma takes that `wf_local` at
+the declaration's universes as a hypothesis, where a caller reads it off
+`on_declared_inductive` rather than off the arity, and the instantiated
+`wf_local Σ Ξ@[u]` it needs internally is `wf_local_subst_instance_decl`.
+
+**So the strengthening of `chain_ind_gen` is now assembly.** Each step gives a
+`conv_spine` (`step_ind`), a `conv_spine` gives a `conv_subslet`
+(`conv_spine_conv_subslet`, section 141), and two consecutive `conv_subslet`s
+compose (`conv_subslet_trans_ui`). What is left is the bookkeeping of the
+induction over the chain: carrying the declaration facts for the inductive, the
+`wf_local` of `Γ ,,, (ind_params ,,, ind_indices)@[u]`, and the
+`assumption_context` restriction that both `conv_spine` and the transport
+impose. That restriction is the one recorded in section 141: `cd_Ind` cannot
+walk past a let in the declared telescope either, so it costs nothing that is
+not already lost.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
