@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Typed conversion is a congruence for substitution at one hole
+(** * Typed conversion is a congruence for substitution
 
     (G4) of [PCUICCumulTyping.cumul_typing_gaps], [ConvSubst0Statement] of
     PCUICOpenStatementsCore.v: substituting two CONVERTIBLE terms into the
@@ -41,16 +41,17 @@
     induction hypothesis, and [PCUICWhredSR.whred1_sr] at [wh_fix_arg] has the
     subject's typing and the induction hypothesis at the reduct.
 
-    ** What this does NOT give
+    ** (G5) is here too
 
-    (G5), [ConvSubstProjStatement], is not a corollary.  It substitutes
-    [c :: List.rev args] against [c' :: List.rev args] into the projection's
-    type, so the hole is under the parameter spine rather than at the end, and
-    exhibiting the whole list as one substitution is the spine machinery this
-    branch does not have.  Peeling the spine off with [subst_app_simpl] leaves
-    (G4) at [subst (List.rev args) 1 pdecl.(proj_type)@[u]], but typing THAT
-    in the extended context is the same spine machinery again, and (G5) also
-    demands the primed substituted type at the same sort. *)
+    [ConvSubstProjStatement] (G5) is the same congruence with the hole under
+    the parameter spine rather than at the end.  It is not a corollary of (G4)
+    as it stands, but it is one substitution later: [subst_app_simpl] peels
+    the scrutinee off the front of the list and leaves (G4) at
+    [subst (List.rev args) 1 pdecl.(proj_type)@[u]].  The second half of this
+    file does that, and takes the one thing (G4) cannot supply itself, the
+    typing of that term under the record binder, from
+    [PCUICValidityProj.proj_type_under_record_binder].  The result rests on
+    [IndParamsStatement] and nothing else. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -62,7 +63,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICCumulativitySpec PCUICCumulSize
   PCUICWeakeningEnv PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
-  PCUICWfUniverses PCUICValidity PCUICOpenStatementsCore.
+  PCUICWfUniverses PCUICValidity PCUICOpenStatementsCore
+  PCUICSubslet PCUICSubstitution PCUICValidityProj PCUICProjTypeValid.
 
 From Equations Require Import Equations.
 
@@ -129,4 +131,54 @@ Lemma conv_subst0_statement {cf : checker_flags} (Σ : global_env_ext) :
 Proof.
   intros wfΣ Γ na A B s u u' hB hu hu' hc.
   exact (conv_subst0 (wfΣ := wfΣ) hB hu hu' hc).
+Qed.
+
+(* ========================================================================== *)
+(** * (G5), the same congruence under the parameter spine                     *)
+(* ========================================================================== *)
+
+(** [ConvSubstProjStatement] substitutes [c :: List.rev args] against
+    [c' :: List.rev args] into the projection's stored type, so the hole is
+    under the parameter spine rather than at the end and (G4) does not apply
+    to it as it stands.  It applies one step later.  [subst_app_simpl] peels
+    the scrutinee off the front of the list:
+
+      subst0 (a :: List.rev args) pty = (subst (List.rev args) 1 pty){0 := a}
+
+    for either [a], so what is left is (G4) at
+    [B := subst (List.rev args) 1 pty], the projection's type with the
+    parameters in and the record value still to come.  Typing THAT in the
+    context extended by the record binder is the one thing (G4) cannot supply
+    itself, and it is already proved:
+    [PCUICValidityProj.proj_type_under_record_binder], which is
+    [validity_Proj] stopped one substitution short.  It rests on
+    [ProjTypeStatement], PROVED as [PCUICProjTypeValid.projection_type_valid]
+    and applied here, and on [IndParamsStatement], the parameter subslet,
+    which is the hypothesis below and the same residue
+    [PCUICValidityFull.validity_proj_of_ind_params] rests on.  So (G5) costs
+    the development no NEW open statement.
+
+    The statement returns its own sort rather than taking one.  The sort comes
+    from [proj_type_under_record_binder] and is the same for both sides by
+    construction, which is what a consumer's [type_Cumul] step wants; taking
+    the sort of a given typing of the LEFT substituted type instead would ask
+    for uniqueness of types to reconcile the two, which this branch does not
+    have. *)
+Theorem conv_subst_proj_of_ind_params {cf : checker_flags}
+  {Σ : global_env_ext} {wfΣ : wf Σ} (h : @IndParamsStatement cf Σ) :
+  ConvSubstProjStatement Σ.
+Proof.
+  intros Γ p mdecl idecl cdecl pdecl u args c c' isdecl hlen hc hc' hconv.
+  destruct (@proj_type_under_record_binder cf Σ wfΣ
+              (@projection_type_valid cf Σ wfΣ) h Γ p c u mdecl idecl cdecl
+              pdecl args isdecl hc hlen) as [s0 hB].
+  assert (e : forall a : term,
+            subst0 (a :: List.rev args) pdecl.(proj_type)@[u]
+            = (subst (List.rev args) 1 pdecl.(proj_type)@[u]) {0 := a})
+    by (intro a; exact (subst_app_simpl [a] (List.rev args) 0
+                          pdecl.(proj_type)@[u])).
+  exists s0. rewrite (e c) (e c'). split; [|split].
+  - exact (substitution0 (wfΣ := wfΣ) hB hc).
+  - exact (substitution0 (wfΣ := wfΣ) hB hc').
+  - exact (conv_subst0 (wfΣ := wfΣ) hB hc hc' hconv).
 Qed.

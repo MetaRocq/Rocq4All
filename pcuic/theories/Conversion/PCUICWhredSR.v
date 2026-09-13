@@ -161,7 +161,9 @@ Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
       [conv_subst0_statement] of Typing/PCUICSubstCongr.v, so the field is
       gone and the case applies it directly. *)
 
-  (** [wh_proj_c], the congruence at the eliminee of a projection.  (G5). *)
+  (** [wh_proj_c], the congruence at the eliminee of a projection.  (G5),
+      which [Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params] proves from
+      [IndParamsStatement] alone. *)
   wsr_conv_subst_proj : ConvSubstProjStatement Σ ;
 
   (** [wh_case], the congruence at the scrutinee: [type_Case] concludes at
@@ -363,15 +365,15 @@ Proof.
     + (* wh_proj_c: the step is in the eliminee, which the type index
          mentions.  The rule carries the sort of the LEFT type; (G5) carries
          the RIGHT one, which [type_Proj] at [c'] now asks for. *)
-      destruct (wsr_conv_subst_proj g Γ p.(proj_ind) u args c c'
-                  pdecl.(proj_type)@[u] sp hc
-                  (wsr_step_conv g Γ c c' _ hc r) hsort) as [hsort' hsub].
+      destruct (wsr_conv_subst_proj g Γ p mdecl idecl cdecl pdecl u args c c'
+                  hd hlen hc (IHc wfΣ g c' r)
+                  (wsr_step_conv g Γ c c' _ hc r)) as (s0 & hs0 & hs0' & hsub).
       eapply type_Cumul with (A := subst0 (c' :: List.rev args) pdecl.(proj_type)@[u])
-                             (s := sp).
-      * exact (type_Proj Σ Γ p c' u mdecl idecl cdecl pdecl args sp hd
-                 (IHc wfΣ g c' r) hlen hsort').
-      * exact hsort.
-      * exact (cumul_Sym typing Σ Γ Cumul _ _ (tSort sp) hsub).
+                             (s := s0).
+      * exact (type_Proj Σ Γ p c' u mdecl idecl cdecl pdecl args s0 hd
+                 (IHc wfΣ g c' r) hlen hs0').
+      * exact hs0.
+      * exact (cumul_Sym typing Σ Γ Cumul _ _ (tSort s0) hsub).
 
   (* --- type_Fix: does not step (the redex is a [tApp], see [wh_fix]) ----- *)
   - intros Σ Γ mfix n decl wfΓ _ hg hnth hty _ hbod _ hwf wfΣ g v r. depelim r.

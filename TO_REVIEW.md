@@ -6173,6 +6173,65 @@ typing THAT in the extended context is the spine machinery this branch does
 not have, and (G5) also demands the primed substituted type at the same sort.
 So (G5) stays where section 125 left it, behind `IndParamsStatement`.
 
+### 127. (G5) costs no open statement: it is (G4) one substitution later
+
+`ConvSubstProjStatement` (G5) is the same congruence as (G4) in the shape case
+14 (`cumul_Proj`, right) needs it, and section 126 said it was not a corollary
+because its hole is under the parameter spine rather than at the end. That was
+right about the obstruction and wrong about the cost. (G5) is now proved,
+`conv_subst_proj_of_ind_params` of `Typing/PCUICSubstCongr.v`, from
+`IndParamsStatement` and nothing else, which is the parameter subslet that
+validity's projection case already rests on. So (G5) is no longer a statement
+anyone has to attack.
+
+**The two steps.** `subst_app_simpl` peels the scrutinee off the front of the
+list:
+
+    subst0 (a :: List.rev args) pty = (subst (List.rev args) 1 pty){0 := a}
+
+for either scrutinee, which turns (G5) into (G4) at
+`B := subst (List.rev args) 1 pty`, the projection's type with the parameters
+substituted and the record value still to come. What (G4) then wants is `B`
+typed in the context extended by the record binder, and that was already in the
+tree: `proj_type_under_record_binder` of `PCUICValidityProj.v`, which is
+`validity_Proj` stopped one substitution short and was written for the symmetry
+of the record eta rule. It rests on `ProjTypeStatement`, which is PROVED as
+`PCUICProjTypeValid.projection_type_valid` and is applied rather than assumed,
+and on `IndParamsStatement`.
+
+**The statement changed in three ways, all forced and all free at the two call
+sites.** The type is the DECLARATION's `proj_type` rather than an arbitrary
+`pty`, since only the declaration's own type is typed under the record binder.
+The RIGHT scrutinee is typed, which is what (G4) asks for. And the SORT is
+returned rather than taken: `proj_type_under_record_binder` produces its own
+sort, the same for both sides by construction, whereas the old statement took
+the sort of a given typing of the left substituted type, and reconciling the
+two would need uniqueness of types, which this branch does not have. The
+consumers just use the returned sort; the `type_Cumul` step at case 14 and at
+`wh_proj_c` is no longer than it was, and the rule's own sort premise is simply
+not what those halves run on any more.
+
+**What this does and does not close.** The `gaps_conv_subst_proj` field stays
+in `cumul_typing_gaps`, and `wsr_conv_subst_proj` in `whred_sr_gaps`, because
+the record is what `cumulSpec0_typing` takes and a client may want to supply
+the statement by other means. What changed is that no client has to: the bridge
+gives the field from the subslet. This follows the treatment
+`ValidityProjStatement` already gets from
+`PCUICValidityFull.validity_proj_of_ind_params`, and `checkclosure` classifies
+both the same way, as CONDITIONAL. One consequence worth noting:
+`Conversion/PCUICAlgoConvSym.v` takes `hIndParams` AND `gaps`, so in that file
+the (G5) field is now redundant with a hypothesis it already has.
+
+The census is unchanged at 2 structural and 50 conditional, for the same reason
+it did not move in section 126: `checkclosure` counts statements taken by a
+`Context`, and these two are record FIELDS.
+
+**What is left of the projection cluster** is `IndParamsStatement`, and behind
+it `telescope_chain_app`. That single fact now carries validity's projection
+case, the eight Conversion files that take `ValidityProjStatement`, and (G5).
+Proving it would close all three at once, which was not visible before this
+section.
+
 ---
 
 ## Current state of affairs, 2026-09-10
@@ -6183,7 +6242,8 @@ here was checked against the tree rather than carried forward.
 **TLDR.** The specification is finished and sound: 29 rules mirroring their
 typing counterparts, an induction principle for `cumulSpec0`, and
 `cumulSpec0_typing` closing 58 of 58 half-obligations under one record of named
-gaps, now down to EIGHT fields. Validity is down to ONE open fact. On the
+gaps, now down to EIGHT fields, of which (G5) rests on the parameter subslet
+alone. Validity is down to ONE open fact. On the
 algorithmic side ten of the fifteen open statements are proved, transitivity
 needs no confluence, the eta recursion turned out not to need a logical
 relation either, and completeness (O8) stands at 23 of its 29 cases. Every open

@@ -369,10 +369,18 @@ Record cumul_typing_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
 
   (** (G5), the substitution congruence for typed conversion under the
       parameter spine, which is what case 14 ([cumul_Proj], right) needs.
+      It is NOT an independent gap any more:
+      [Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params] proves it from
+      [IndParamsStatement] alone, the parameter subslet that validity's
+      projection case rests on too, so a client that has that subslet has this
+      field for free and no client has to prove (G5) on its own.  The field
+      stays because the record is what [cumulSpec0_typing] takes, and taking
+      the statement lets a client supply it by other means.
+
       (G4), the same congruence at ONE hole for case 9 ([cumul_App], right),
       used to sit next to it and is gone: it is a theorem,
       [conv_subst0_statement] of Typing/PCUICSubstCongr.v, applied directly
-      in case 9 below. *)
+      in case 9 below, and it is also what the (G5) proof runs on. *)
   gaps_conv_subst_proj : ConvSubstProjStatement Σ ;
 
   (** (G8) Case 13 ([cumul_Case], right). *)
@@ -726,8 +734,8 @@ Proof.
   (* --- 14. cumul_Proj ---------------------------------------------------- *)
   - intros Γ pb p c c' ui mdecl idecl cdecl pdecl args s hdecl hlen hs hcvc
       [hc hc'].
-    destruct (gaps_conv_subst_proj gaps Γ p.(proj_ind) ui args c c'
-                pdecl.(proj_type)@[ui] s hc hcvc hs) as [hs' hsub].
+    destruct (gaps_conv_subst_proj gaps Γ p mdecl idecl cdecl pdecl ui args c c'
+                hdecl hlen hc hc' hcvc) as (s0 & hs0 & hs0' & hsub).
     split.
     + exact (type_Proj Σ Γ p c ui mdecl idecl cdecl pdecl args s hdecl hc hlen
                hs).
@@ -736,15 +744,15 @@ Proof.
          reaching [subst0 (c :: List.rev args) ...] needs a substitution
          congruence for typed conversion, of which [cumulSpec0] has no rule,
          and the SORT of the conclusion type for the second premise of
-         [type_Cumul].  The former is (G5).  The latter used to be the last
-         direct use of validity in this file; the rule now carries it as [hs],
-         and section 119 of TO_REVIEW.md records the trade.  With both, the
-         half is one [type_Cumul] step. *)
+         [type_Cumul].  Both come from (G5), which produces its own sort
+         together with the two typings at it, so the rule's own [hs] is not
+         what this half runs on; [s0] is.  The half is one [type_Cumul]
+         step. *)
       eapply type_Cumul
-        with (A := subst0 (c' :: List.rev args) pdecl.(proj_type)@[ui]) (s := s).
-      * exact (type_Proj Σ Γ p c' ui mdecl idecl cdecl pdecl args s hdecl hc'
-                 hlen hs').
-      * exact hs.
+        with (A := subst0 (c' :: List.rev args) pdecl.(proj_type)@[ui]) (s := s0).
+      * exact (type_Proj Σ Γ p c' ui mdecl idecl cdecl pdecl args s0 hdecl hc'
+                 hlen hs0').
+      * exact hs0.
       * exact (cumul_Sym typing Σ Γ Cumul _ _ _ hsub).
 
   (* --- 15. cumul_Fix ----------------------------------------------------- *)
