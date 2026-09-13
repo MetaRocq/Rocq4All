@@ -8130,6 +8130,60 @@ section 158.
 
 ---
 
+## 160. The composition, and both entries of the branch type's spine
+
+The composition section 159 left is done, and with it BOTH entries of section
+156's `conv_spine`.
+
+**The composition itself**, `decl_term_conv_subst`: a term the DECLARATION types
+in a context of its own travels to `Γ` in two steps. The universe instance moves
+first, at the declaration's context instantiated (`conv_typed2_ui`, section 143),
+and the substitution moves second, along a relation between the two
+instantiations (`typing_subst_congr_list2`). The first step is then pushed
+through the substitution by `conv_subslet_subst_conv` and `cumul_Trans`
+composes. Both steps keep the type the UNPRIMED side prescribes, which is
+exactly what makes the composition legal at all: `cumul_Trans`'s index is fixed,
+and this is the same obstruction that section 141 met at the chain and answered
+the same way, by never leaving the unprimed type.
+
+Two small facts feed it:
+
+  * `ctor_decl_wf_local`: the context the declaration types `cstr_indices` in,
+    `arities_context ,,, ind_params ,,, cstr_args`, is well formed. This is
+    `it_mkProd_or_LetIn_wf_local` (section 154) at the DECLARATION's own
+    environment, applied to `on_ctype`, which types the constructor's type in
+    `arities_context` alone, and `cstr_eq` exhibits that type as a telescope over
+    the parameters and the arguments. The lemma of section 154 was stated outside
+    the file's section and at an arbitrary environment for precisely this reuse.
+  * `ctx_inst_all_typed`: walking a `ctx_inst` for the typings of its
+    instantiating spine. The telescope's shape is irrelevant, so it is three
+    lines, and it is what turns `on_cindices` into a per-index judgement.
+
+**The index entries**, `cstr_indices_conv`: one `All` over `cstr_indices cdecl`
+saying each declared index, at the constructor's parameters and instance,
+converts to itself at the case's. It is `decl_term_conv_subst` at the typing
+`on_cindices` carries, with the relation of section 159.
+
+**The constructor application's entry**, `construct_app_conv_pars`: the
+scrutinee converts to the constructor application `case_branch_type` writes,
+which is the same constructor at the case's parameters and instance.
+`cumul_Construct` compares the two heads, and
+`conv_arity_spine_of_conv_subslet` (section 158) walks the parameters down the
+constructor's own telescope, the argument block being untouched and so carried by
+that lemma's trailing block. `branch_ctx_conv_subslet2` now also returns the
+parameter `conv_subslet`, which is what the walk consumes.
+
+**What is left of `branch_spine_subst_stmt`.** One step, and it is the OUTER
+one: assembling the two kinds of entry into the `conv_spine` over `ptm`'s own
+type and applying `cumul_mkApps_conv_spine`. That needs `ptm`'s type as a
+telescope, which is the predicate context, let-free by the standing restriction,
+and it needs the case's own `indices` to be matched with the declared ones, which
+is the index block of the `conv_subslet` that `construct_ind_spine_conv` returns
+and which `conv_subslet_skipn` discards when it keeps the parameters. Nothing
+there is a new kind of fact.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
