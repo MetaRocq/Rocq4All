@@ -72,7 +72,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
      PCUICContextSubst
      PCUICCasePredicate PCUICIotaTyping PCUICAbstractInstance PCUICSigmaCalculus
-     PCUICRenameTyp
+     PCUICRenameTyp PCUICWfUniverses
      PCUICClosed
      PCUICConstructSpine.
 
@@ -1611,6 +1611,134 @@ Proof using All.
   { exact (context_subst_fun (mk_ctx_subst_spec harity')
              (context_subst_eq_context_alpha ealpha (mk_ctx_subst_spec harity))). }
   rewrite e. exact (subslet_eq_context_alpha ealpha hsub).
+Qed.
+
+(* ========================================================================== *)
+(** * The branch TYPE                                                         *)
+(*                                                                            *)
+(*  The second component of [branch_spine_subst_stmt]: the branch type, with  *)
+(*  the branch's own arguments substituted in, converts to the case's type.    *)
+(*  Two steps separate them, and this section builds the first, which is       *)
+(*  purely syntactic, plus the congruence that will assemble the second.       *)
+(* ========================================================================== *)
+
+(** A [conv_spine] IS an application conversion.  This is the exact inverse of
+    [conv_spine_conv_subslet], and it is one [cumul_App] per entry: that rule's
+    premises are the inductive's constructor verbatim. *)
+Lemma cumul_mkApps_conv_spine {Γ pb T args args' T'} :
+  conv_spine (fun Δ t v A => @cumulSpec0 cf typing Σ Δ Conv t v A) (typing Σ) Γ
+    T args args' T' ->
+  forall f f', @cumulSpec0 cf typing Σ Γ pb f f' T ->
+  @cumulSpec0 cf typing Σ Γ pb (mkApps f args) (mkApps f' args') T'.
+Proof using Type.
+  induction 1 as [T|na A B a a' l l' T sA hprod hconv hsp ih];
+    intros f f' hf; [exact hf|].
+  cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
+Qed.
+
+(** The branch type's second projection, once the branch's own arguments are
+    substituted in.  Purely syntactic: [ptm] loses its lift, the parameters
+    lose theirs, and the constructor's argument variables become the spine the
+    branch context was instantiated by.  The [expand_lets_k] over the
+    parameters disappears by the standing let-free restriction. *)
+Lemma case_branch_type_snd_subst {ind mdecl idecl cdecl c p br ptm aa ss} :
+  assumption_context (ind_params mdecl) ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ind mdecl cdecl) ->
+  context_subst (case_branch_context ind mdecl p (forget_types br.(bcontext)) cdecl)
+    aa ss ->
+  subst0 ss (case_branch_type ind mdecl idecl p br ptm c cdecl).2
+  = mkApps ptm
+      (map (fun t =>
+              subst0 ss (subst (List.rev p.(pparams)) #|cstr_args cdecl|
+                (subst (inds (inductive_mind ind) p.(puinst) (ind_bodies mdecl))
+                   (#|ind_params mdecl| + #|cstr_args cdecl|)
+                   (subst_instance p.(puinst) t))))
+           (cstr_indices cdecl)
+       ++ [mkApps (tConstruct ind c p.(puinst)) (p.(pparams) ++ aa)]).
+Proof using Type.
+  intros hass halpha hcs.
+  (* the substitution has the length of the constructor's arguments *)
+  pose proof (ebr := case_branch_context_eq (p := p) halpha).
+  rewrite ebr in hcs.
+  pose proof (elen := context_subst_length hcs).
+  rewrite /inst_case_branch_context inst_case_context_length in elen.
+  assert (ecs : #|br.(bcontext)| = #|cstr_args cdecl|).
+  { rewrite (All2_length halpha). now len. }
+  assert (ess : #|ss| = #|cstr_args cdecl|) by (rewrite -elen; exact ecs).
+  (* the extended list of the branch context is that of the arguments *)
+  assert (etel : to_extended_list (cstr_args cdecl)
+                 = to_extended_list (inst_case_branch_context p br)).
+  { rewrite /to_extended_list /inst_case_branch_context /inst_case_context
+            to_extended_list_k_subst to_extended_list_k_subst_instance.
+    rewrite (eq_context_upto_names_to_extended_list_k 0 halpha).
+    rewrite /cstr_branch_context (expand_lets_ctx_assumption_context _ _ hass).
+    now rewrite to_extended_list_k_subst. }
+  assert (e1 : map (subst0 ss) (map (lift0 #|cstr_args cdecl|) p.(pparams))
+               = p.(pparams)).
+  { rewrite map_map_compose -{2}(map_id p.(pparams)). apply map_ext. intro t.
+    exact (simpl_subst_k ss t 0 #|cstr_args cdecl| (eq_sym ess)). }
+  assert (e2 : map (subst0 ss) (to_extended_list (cstr_args cdecl)) = aa).
+  { rewrite etel. exact (context_subst_subst_to_extended_list_k hcs). }
+  rewrite /case_branch_type /case_branch_type_gen. cbn [snd].
+  rewrite subst_mkApps (simpl_subst_k ss ptm 0 #|cstr_args cdecl| (eq_sym ess)).
+  rewrite map_app. cbn [map List.app]. f_equal. f_equal.
+  - rewrite !map_map_compose. apply map_ext. intro t.
+    now rewrite (expand_lets_k_assumption_context _ _ _
+                   (assumption_context_subst_instance _ _ hass)).
+  - rewrite subst_mkApps. cbn [subst]. f_equal.
+    rewrite map_app e1 e2. reflexivity.
+Qed.
+
+(** The three substitutions the branch type's indices carry, flattened into
+    one.  What the right-hand side exhibits is the DECLARED index, at the
+    case's instance, under a single substitution for the declaration's own
+    context [arities_context ,,, ind_params ,,, cstr_args]. *)
+Lemma subst_flatten3 (ss pars inds0 : list term) (t : term) :
+  subst0 ss (subst pars #|ss| (subst inds0 (#|pars| + #|ss|) t))
+  = subst (ss ++ pars ++ inds0) 0 t.
+Proof using Type.
+  rewrite subst_app_simpl subst_app_simpl.
+  now rewrite Nat.add_0_l (Nat.add_comm #|ss| #|pars|).
+Qed.
+
+(** ** The congruence with the let-ins kept
+
+    [conv_spine] has no let step (section 141 of TO_REVIEW.md), and the
+    constructor's ARGUMENTS may have them: the standing restriction is on
+    [ind_params ,,, ind_indices], not on [cstr_args].  So the congruence that
+    walks a constructor application down its own telescope needs the
+    conversion analogue of [PCUICValidityCase.arity_spine], in which a let
+    consumes no argument and only moves the type index, by [cumul_zeta]. *)
+Inductive conv_arity_spine (Γ : context)
+  : term -> list term -> list term -> term -> Type :=
+| cas_nil T : conv_arity_spine Γ T [] [] T
+| cas_def na a A B B' tl tl' s :
+    lift_typing typing Σ Γ (j_vdef na a A) ->
+    Σ ;;; Γ ,, vdef na a A |- B : tSort s ->
+    conv_arity_spine Γ (B {0 := a}) tl tl' B' ->
+    conv_arity_spine Γ (tLetIn na a A B) tl tl' B'
+| cas_ass na A B B' hd hd' tl tl' s :
+    Σ ;;; Γ |- tProd na A B : tSort s ->
+    @cumulSpec0 cf typing Σ Γ Conv hd hd' A ->
+    conv_arity_spine Γ (B {0 := hd}) tl tl' B' ->
+    conv_arity_spine Γ (tProd na A B) (hd :: tl) (hd' :: tl') B'.
+
+Lemma cumul_mkApps_conv_arity_spine {Γ pb T args args' T'} :
+  conv_arity_spine Γ T args args' T' ->
+  forall f f', @cumulSpec0 cf typing Σ Γ pb f f' T ->
+  @cumulSpec0 cf typing Σ Γ pb (mkApps f args) (mkApps f' args') T'.
+Proof using wfΣ.
+  induction 1 as [T|na a A B B' tl tl' s hj hB hsp ih
+                 |na A B B' hd hd' tl tl' s hprod hconv hsp ih];
+    intros f f' hf; [exact hf| |].
+  - apply ih.
+    assert (ha : Σ ;;; Γ |- a : A) by (destruct hj as (ha & _); exact ha).
+    assert (hBa : Σ ;;; Γ |- B {0 := a} : tSort s)
+      by exact (substitution (Δ := []) (subslet_def_tip ha) hB).
+    eapply cumul_Cumul; [exact hf|exact hBa|].
+    exact (cumul_zeta typing Σ Γ Cumul na A B a (tSort s) (Sort.super s) hj hB
+             (type_Sort Σ _ s (typing_wf_local hB) (typing_wf_sort wfΣ hB))).
+  - cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
 Qed.
 
 End ChainProdInj.

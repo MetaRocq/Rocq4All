@@ -7905,6 +7905,87 @@ case's own type, item 2 of section 154.
 
 ---
 
+## 156. The branch type: the shape, and the two congruences
+
+Work on the second component of `branch_spine_subst_stmt`, item 2 of section
+154. It is not closed; what is proved is the SHAPE of the goal and the two
+congruences that will discharge it, so that what remains is three named facts
+rather than an open-ended computation.
+
+**The shape.** `case_branch_type_snd_subst` computes the branch type's second
+projection under the branch's own substitution, outright and with no typing
+hypothesis:
+
+    subst0 ss (case_branch_type ind mdecl idecl p br ptm c cdecl).2
+    = mkApps ptm (IDX ++ [mkApps (tConstruct ind c p.(puinst)) (p.(pparams) ++ aa)])
+
+where `aa` is the spine the branch context was instantiated by and `IDX` is the
+declared indices under three substitutions. `ptm` loses its lift and the
+parameters lose theirs by `simpl_subst_k`; the constructor's argument variables
+become `aa` because `to_extended_list` of the branch context is that of
+`cstr_args` (`eq_context_upto_names_to_extended_list_k` for the branch's own
+names, `to_extended_list_k_subst` and `to_extended_list_k_subst_instance` for
+the rest) and `context_subst_subst_to_extended_list_k` reads them off the
+`context_subst`. The `expand_lets_k` over the parameters disappears by the
+standing let-free restriction. `subst_flatten3` then collapses the three
+substitutions into one, exhibiting each entry of `IDX` as the DECLARED index,
+at the case's instance, under a single substitution for the declaration's own
+context `arities_context ,,, ind_params ,,, cstr_args`.
+
+**The two congruences.**
+
+  * `cumul_mkApps_conv_spine`: a `conv_spine` IS an application conversion. The
+    exact inverse of `conv_spine_conv_subslet`, one `cumul_App` per entry, that
+    rule's premises being the inductive's constructor verbatim.
+  * `conv_arity_spine` and `cumul_mkApps_conv_arity_spine`: the same with the
+    LET-INS kept. `conv_spine` has no let step (section 141) and the
+    constructor's ARGUMENTS may have them, the standing restriction being on
+    `ind_params ,,, ind_indices` and not on `cstr_args`. So the walk down a
+    constructor's own telescope needs the conversion analogue of
+    `PCUICValidityCase.arity_spine`, in which a let consumes no argument and
+    only moves the type index. That move is `cumul_zeta` read at the TYPE
+    rather than at the subject: with the body instantiated at a sort it says
+    `tLetIn na a A B` converts to `B{0 := a}` at `tSort s`, and `cumul_Cumul`
+    carries the judgement across.
+
+**What the goal has become.** After the shape lemma, and with `f := ptm` on
+both sides and `cumul_Refl` as the head conversion, the second component is
+`cumul_mkApps_conv_spine` applied to a `conv_spine` over `ptm`'s own type,
+which the standing restriction makes let-free, with two kinds of entry:
+
+  1. each declared index at the CASE's parameters and instance against the
+     corresponding entry of `indices`;
+  2. the constructor application at the case's parameters and instance against
+     the scrutinee.
+
+**The three facts still missing.**
+
+  * For 2: the inverse of `conv_spine_conv_subslet_gen` at the arity-spine
+    level, turning the parameter `conv_subslet` that `construct_ind_spine_conv`
+    returns back into a `conv_arity_spine`, with reflexivity on the argument
+    block. Its sort premises are not new: they are the ones the LEFT
+    application's own `arity_spine` already carries
+    (`construct_app_arity_spine`). The head conversion is `cumul_Construct`,
+    which exists and compares the two instances directly.
+  * For 1, `conv_subslet2_app`: appending two-context substitution relations,
+    the analogue of `PCUICSubslet.subslet_app`. The index needs one relation
+    over the whole of `arities_context ,,, ind_params ,,, cstr_args` at the two
+    instances, and what is in hand is the three blocks separately.
+  * For 1 again: that the `inds` substitution at two RELATED instances is such
+    a relation over `arities_context`. Even the plain `subslet` for `inds` is
+    not in this branch (upstream's `subslet_inds`), so this is the one piece
+    with nothing to build on.
+
+With those three, item 1 is `typing_univ_instance_congr_decl` (moving the
+declared index from the constructor's instance to the case's) composed with
+`typing_subst_congr_list2` (moving the substitution), and the remaining half of
+item 1, that `indices` is convertible to the constructor's OWN indices, is
+already available: it is the index block of the `conv_subslet` that
+`construct_ind_spine_conv` returns, the block `conv_subslet_skipn` discards when
+it keeps the parameters.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
