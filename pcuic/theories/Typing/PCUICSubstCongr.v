@@ -1743,4 +1743,117 @@ Proof using All.
         -- exact (typing_subst_congr hbr _ _ _ _ _ ih').
 Qed.
 
+(** [inst_context] of the substitution a list induces is [subst_context]; both
+    are the same [fold_context_k] and [subst_inst] identifies the bodies. *)
+Lemma inst_context_subst_context (ss : list term) (Ξ : context) :
+  inst_context (ss ⋅n ids) Ξ = subst_context ss 0 Ξ.
+Proof using Type.
+  rewrite /inst_context /subst_context.
+  apply fold_context_k_ext. intros k t. rewrite subst_inst.
+  now rewrite Nat.add_0_r.
+Qed.
+
+(** A context relation instantiates.  This is [conv_subst_app2] read as a
+    statement about the two extensions rather than about the record. *)
+Lemma conv_ctx_rel_inst {Γ Γ' Δ Δ' σ σ'} (Θ0 Θ1 : context) :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Θ0) -> wf_local Σ (Γ ,,, Θ1) ->
+  conv_ctx_rel Γ Θ0 Θ1 ->
+  conv_subst Γ Γ' σ σ' Δ Δ' ->
+  conv_ctx_rel Δ (inst_context σ Θ0) (inst_context σ' Θ1).
+Proof using All.
+  intros wfΓ wf0 wf1 hrel h.
+  induction hrel as [|d0 d1 Θ0 Θ1 hrel ih hd] in wf0, wf1 |- *; [constructor|].
+  pose proof (elen := All2_fold_length hrel).
+  destruct (All_local_env_tip wf0) as [wf0' hd0].
+  destruct (All_local_env_tip wf1) as [wf1' hd1].
+  pose proof (happ := conv_subst_app2 Θ0 Θ1 wfΓ wf0' wf1' hrel h).
+  assert (hclT : is_closed_context (Δ ,,, inst_context σ Θ0))
+    by exact (wf_local_closed_context (cs_wf happ)).
+  assert (hcl0 : is_closed_context (Γ ,,, Θ0))
+    by exact (wf_local_closed_context wf0').
+  rewrite !inst_context_snoc -elen.
+  constructor; [exact (ih wf0' wf1')|].
+  depelim hd.
+  - destruct eqt as [[hTconv hTl] hTr].
+    eapply all_decls_alpha_vass; [exact eqna|].
+    split; [split|].
+    + eapply cumul_Trans; [exact hclT| |].
+      * exact (cumulSpec0_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hcl0 hTconv).
+      * exact (typing_subst_congr hTr _ _ _ _ _ happ).
+    + exact (type_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hTl).
+    + exact (cs_prime happ hTr).
+  - destruct eqt as [[hTconv hTl] hTr].
+    destruct eqb as [[hbconv hbl] hbr].
+    eapply all_decls_alpha_vdef; [exact eqna| |].
+    + split; [split|].
+      * eapply cumul_Trans; [exact hclT| |].
+        -- exact (cumulSpec0_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hcl0
+                    hbconv).
+        -- exact (typing_subst_congr hbr _ _ _ _ _ happ).
+      * exact (type_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hbl).
+      * eapply type_Cumul;
+          [exact (cs_prime happ hbr)
+          |exact (type_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hTl)|].
+        eapply cumul_Sym. exact (typing_subst_congr hTl _ _ _ _ _ happ).
+    + split; [split|].
+      * eapply cumul_Trans; [exact hclT| |].
+        -- exact (cumulSpec0_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hcl0
+                    hTconv).
+        -- exact (typing_subst_congr hTr _ _ _ _ _ happ).
+      * exact (type_inst (wfΣ := wfΣ) (cs_wf happ) (cs_left happ) hTl).
+      * exact (cs_prime happ hTr).
+Qed.
+
+(** The same with substitution LISTS, which is how the branch contexts are
+    written. *)
+Corollary conv_ctx_rel_subst {Γ Δ Δ' ss ss'} (Θ0 Θ1 : context) :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Δ) -> wf_local Σ (Γ ,,, Δ') ->
+  wf_local Σ (Γ ,,, Δ ,,, Θ0) -> wf_local Σ (Γ ,,, Δ ,,, Θ1) ->
+  cumul_ctx Σ (Γ ,,, Δ') (Γ ,,, Δ) ->
+  conv_subslet2 Γ ss ss' Δ Δ' ->
+  conv_ctx_rel (Γ ,,, Δ) Θ0 Θ1 ->
+  conv_ctx_rel Γ (subst_context ss 0 Θ0) (subst_context ss' 0 Θ1).
+Proof using All.
+  intros wfΓ wfΔ wfΔ' wf0 wf1 hcc h hrel.
+  rewrite -!inst_context_subst_context.
+  exact (conv_ctx_rel_inst Θ0 Θ1 wfΔ wf0 wf1 hrel
+           (conv_subslet2_conv_subst wfΓ wfΔ wfΔ' hcc h)).
+Qed.
+
+(** Widening a [conv_subslet] to the two-context form along a context
+    relation.  The two lists are DIFFERENT here, so this is not
+    [conv_subslet2_of_ctx_rel]: what moves is the primed entries' TYPE, from
+    the unprimed declaration's to the primed one's.  At a let the primed entry
+    would have to be the primed BODY substituted and the unprimed one is what a
+    [conv_subslet] carries, so the assumption context is needed, and it is
+    available where this is used: the parameters of an inductive. *)
+Lemma conv_subslet2_of_conv_subslet {Γ} (Ξ0 Ξ1 : context) {ss ss'} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ0) -> assumption_context Ξ0 ->
+  conv_ctx_rel Γ Ξ0 Ξ1 ->
+  conv_subslet Γ ss ss' Ξ0 ->
+  conv_subslet2 Γ ss ss' Ξ0 Ξ1.
+Proof using wfΣ.
+  intros wfΓ wf0 hass hrel. revert ss ss' wf0 hass.
+  induction hrel as [|d0 d1 Ξ0 Ξ1 hrel ih hd];
+    intros ss ss' wf0 hass h.
+  - depelim h. constructor.
+  - depelim hd.
+    2:{ exfalso. depelim hass. }
+    destruct (conv_subslet_ass_inv h)
+      as (a & a' & ss0 & ss0' & -> & -> & hrest & hty0 & hty1 & hconv).
+    destruct eqt as [[hTconv hTl] hTr].
+    destruct (All_local_env_tip wf0) as [wf0' _].
+    assert (hass0 : assumption_context Ξ0) by (now depelim hass).
+    pose proof (ih' := ih _ _ wf0' hass0 hrest).
+    assert (hsr : subslet Σ Γ ss0' Ξ0) by exact (conv_subslet_right hrest).
+    assert (hTr' : Σ ;;; Γ |- subst0 ss0' t' : tSort s)
+      by exact (substitution (Δ := []) hsr hTr).
+    assert (hc : @cumulSpec0 cf typing Σ Γ Cumul (subst0 ss0' t) (subst0 ss0' t')
+                   (tSort s)).
+    { eapply cumul_Sym. eapply cumul_Sym.
+      exact (conv_subslet_subst_conv wfΓ wf0' hsr hTconv). }
+    refine (conv_subslet2_ass Γ Ξ0 Ξ1 ss0 ss0' na na' t t' a a' ih' hty0 _ hconv).
+    exact (type_Cumul Σ Γ a' (subst0 ss0' t) (subst0 ss0' t') s hty1 hTr' hc).
+Qed.
+
 End SubstCongrGen.

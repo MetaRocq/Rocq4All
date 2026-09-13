@@ -7734,6 +7734,57 @@ Nothing in either is blocked on anything open.
 
 ---
 
+## 153. The context relation instantiates, and the last brick before assembly
+
+Item 1 of section 152 is done, and one more brick with it.
+
+  * `inst_context_subst_context`: `inst_context (ss ⋅n ids) Ξ = subst_context ss 0 Ξ`.
+    Both are the same `fold_context_k` and `subst_inst` identifies the bodies;
+    this is the notational friction section 152 predicted, and it is one line.
+  * `conv_ctx_rel_inst`: a context relation INSTANTIATES.  Given
+    `conv_ctx_rel Γ Θ0 Θ1` and a `conv_subst` out of `Γ`, the two instantiated
+    contexts are related at the target.  The induction is `conv_subst_app2`
+    read as a statement about the extensions rather than about the record: at
+    each declaration the conversion is `cumulSpec0_inst` of the declaration's
+    own composed with `typing_subst_congr` on the primed side, and the two
+    typings are `type_inst` and `cs_prime`.  The one place it is not symmetric
+    is the let's BODY on the primed side, which has to be retyped at the
+    UNPRIMED type by `type_Cumul`, since that is the index
+    `All_decls_alpha_pb` prescribes.
+  * `conv_ctx_rel_subst`, the same with substitution LISTS, which is how the
+    branch contexts are written.
+  * `conv_subslet2_of_conv_subslet`: widening a `conv_subslet` to the
+    two-context form along a context relation.  This is NOT
+    `conv_subslet2_of_ctx_rel`: there the two lists are equal at the
+    assumptions and this one has two genuinely different lists, so what moves
+    is the primed entries' TYPE, from the unprimed declaration's to the primed
+    one's.  At a let the primed entry would have to be the primed BODY
+    substituted while a `conv_subslet` carries the unprimed one, so the
+    assumption context is needed, and it is available where this is used: the
+    PARAMETERS of an inductive, which the standing restriction already assumes
+    let-free.
+
+**With those, the chain to the branch contexts closes.**
+`conv_ctx_rel_subst_instance` (section 143) gives
+`conv_ctx_rel Γ ((Δp ,,, Ξbr)@[u]) ((Δp ,,, Ξbr)@[u'])` for the declared
+parameters and branch context; `All2_fold`'s append inversion cuts it at the
+parameters, leaving `conv_ctx_rel (Γ ,,, Δp@[u]) (Ξbr@[u]) (Ξbr@[u'])`;
+`conv_subslet2_of_conv_subslet` turns the parameter relation
+`construct_ind_spine_conv` returns into the two-context form; and
+`conv_ctx_rel_subst` substitutes it, giving exactly
+
+    conv_ctx_rel Γ (inst_case_context pars u Ξbr) (inst_case_context pars' u' Ξbr)
+
+which is `conv_subslet2_of_ctx_rel`'s hypothesis and hence the branch context's
+subslet.
+
+**What is left is item 2 of section 152 alone**, the assembly: `context_subst_fun`
+for the `mk_ctx_subst` identification, `subslet_eq_context_alpha` for the binder
+names `map2 set_binder_name` puts on, and the second component, the conversion
+of `case_branch_type`'s second projection to the case's own type.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
