@@ -1425,7 +1425,12 @@ Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app Σ)
          (skipn (ind_npars mdecl) args))
       (inst_case_context (firstn (ind_npars mdecl) args) u
          (cstr_branch_context ind mdecl cdecl))
-      (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
+      (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+    × conv_subslet2 (Σ := Σ) Γ
+      (ss0 ++ List.rev (firstn (ind_npars mdecl) args))
+      (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+         (skipn (ind_npars mdecl) args) ++ List.rev pars1)
+      (ctor_telescope ind mdecl cdecl u) (ctor_telescope ind mdecl cdecl u').
 Proof using All.
   intros declc wfΞ hass wfΓ ht hlenp hleni.
   destruct (assumption_context_app _ _ hass) as [hassi hassp].
@@ -1524,10 +1529,14 @@ Proof using All.
     revert hlenargs. rewrite /Ξu.
     rewrite context_assumptions_subst_instance cstr_branch_context_assumptions.
     lia. }
-  exists (firstn #|Ξu| ss). split; [exact harity|].
-  exact (conv_subslet2_of_ctx_rel Ξ0 Ξ1 wfΓ hrel01 wfΞ0 wfΞ1 hcc01
-           (skipn (ind_npars mdecl) args) (firstn #|Ξu| ss) _
-           hcsa (mk_ctx_subst_spec harity) hsuba).
+  pose proof (hfin := conv_subslet2_of_ctx_rel Ξ0 Ξ1 wfΓ hrel01 wfΞ0 wfΞ1 hcc01
+                        (skipn (ind_npars mdecl) args) (firstn #|Ξu| ss) _
+                        hcsa (mk_ctx_subst_spec harity) hsuba).
+  exists (firstn #|Ξu| ss). split; [exact harity|]. split; [exact hfin|].
+  (* the two blocks, glued into one relation over the whole telescope *)
+  rewrite (ctor_telescope_split (cdecl := cdecl) hclp hassp cu)
+          (ctor_telescope_split (cdecl := cdecl) hclp hassp cu').
+  exact (conv_subslet2_app Ξu Ξu' Pu Pu' hfin hcs2p).
 Qed.
 
 (** The [subslet] itself, which is what [branch_spine_subst_stmt] asks for,
@@ -1553,7 +1562,7 @@ Corollary branch_ctx_subslet (hsp : telescope_chain_app Σ)
 Proof using All.
   intros declc wfΞ hass wfΓ ht hlenp hleni.
   destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
-    as (ss0 & harity & h).
+    as (ss0 & harity & h & _).
   split; [exact harity|exact (conv_subslet2_right h)].
 Qed.
 
