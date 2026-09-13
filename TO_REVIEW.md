@@ -8310,6 +8310,63 @@ then `conv_arity_spine_of_conv_subslet` and
 
 ---
 
+## 163. The predicate context
+
+Sections 152 to 159 replay for the predicate context, and more cheaply than for
+the branch context. The predicate context is `ind_predicate_context`
+instantiated at the case's parameters and instance, exactly as the branch context
+is `cstr_branch_context` instantiated at them, and none of the machinery cares
+which declared context it is handed. What makes it cheaper is that the
+INDUCTIVE's telescope is typed in the declaration's environment with NO arities
+context and no `inds` substitution, which is exactly what the hypothesis every
+consumer already carries says. So there is no `ctor_telescope_split` and no
+closedness of the parameters to establish: the split at the parameters is
+`subst_instance_app_ctx`.
+
+  * `pred_ctx_indices_rel`: the INDEX part of the predicate context, at the
+    constructor's parameters and instance against the case's, is a
+    `conv_ctx_rel`. `conv_ctx_rel_subst_instance` (section 143) gives the whole
+    telescope at the two instances, `All2_fold_app_inv` cuts it at the
+    parameters, `conv_subslet2_of_conv_subslet` widens the parameter relation
+    that `branch_ctx_conv_subslet2` now returns, and `conv_ctx_rel_subst`
+    (section 153) substitutes it.
+  * `conv_subslet_app_inv` in `Typing/PCUICSubstCongr.v`: splitting a
+    ONE-context relation at a block, the inverse of `conv_subslet2_app` and the
+    analogue of `PCUICSubslet.subslet_app_inv`. The outer block CANNOT come back
+    as a one-context relation, and that is the content of the lemma: the two
+    sides' entries are typed at the same declaration, but once the inner block is
+    substituted the left uses the left substitution and the right the right, so
+    the two types part company and what is left is a `conv_subslet2`. The
+    conversion stays at the LEFT type, which is the index that relation
+    prescribes. This is what makes the INDEX block of the relation
+    `construct_ind_spine_conv` returns reachable at all: `conv_subslet_skipn`
+    keeps the parameters and throws that block away.
+
+**The one fact still missing, stated exactly.** Write `I0` for the constructor's
+own indices, `I1` for the branch type's (the same declared indices at the case's
+parameters and instance) and `I2` for the case's `indices`. Section 160 relates
+`I0` to `I1` at the DECLARATION's types, the ones `on_cindices` prescribes;
+`construct_ind_spine_conv` relates `I0` to `I2` at the INDUCTIVE's telescope
+types. Composing them needs the two presentations of the type of `I0` identified,
+and `cumul_App` then needs the result at a THIRD, the predicate context's. All
+three are the inductive's index telescope with the parameters and the preceding
+indices substituted, reached by different routes, so what is needed is a
+SYNTACTIC IDENTITY and not a conversion:
+
+    the type at which [on_cindices] types the j-th declared index, instantiated
+    and substituted, IS the type the inductive's index telescope prescribes for
+    the j-th entry under the accumulated substitution.
+
+It is the `ctx_inst`-versus-`context_subst` bridge, upstream's
+`ctx_inst_spine_subst` and the `cstr_indices` half of `wf_case_branch_type`: one
+side counts with `subst_telescope` and a `lift_context #|cstr_args|`, the other
+with `subst_context` and the accumulated list, and the lift is exactly what the
+argument block of the substitution jumps over. Nothing about conversion or about
+the specification enters, and no new assumption is needed; it is bookkeeping, and
+it is the whole of what is left.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything

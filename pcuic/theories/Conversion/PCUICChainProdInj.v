@@ -2204,4 +2204,94 @@ Proof using Type.
   - exact (cts_cons Γ na A B sT hd hd' _ _ U hprod hconv (ih h)).
 Qed.
 
+(* ========================================================================== *)
+(** * The PREDICATE context                                                    *)
+(*                                                                            *)
+(*  The predicate context is [ind_predicate_context] instantiated at the        *)
+(*  case's parameters and instance, exactly as the branch context is            *)
+(*  [cstr_branch_context] instantiated at them, so sections 152 to 159 replay    *)
+(*  for it.  They replay MORE CHEAPLY: the inductive's telescope is typed in    *)
+(*  the declaration's environment with NO arities context and no [inds]         *)
+(*  substitution, which is precisely what the hypothesis every consumer here    *)
+(*  already carries says, so the split at the parameters is                     *)
+(*  [subst_instance_app_ctx] and needs neither closedness nor                   *)
+(*  [ctor_telescope_split].                                                     *)
+(* ========================================================================== *)
+
+(** The INDEX part of the predicate context, at the constructor's parameters and
+    instance against the case's.  This is section 154's chain for the inductive's
+    telescope instead of the constructor's. *)
+Theorem pred_ctx_indices_rel (hsp : telescope_chain_app Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  conv_ctx_rel (Σ := Σ) Γ
+    (inst_case_context (firstn (ind_npars mdecl) args) u (ind_indices idecl))
+    (inst_case_context pars1 u' (ind_indices idecl)).
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
+    as (cu & cu' & hui & hconvp & _).
+  assert (look : lookup_env Σ.1 (inductive_mind ind)
+                 = Some (InductiveDecl mdecl)).
+  { pose proof (hd := declc.p1.p1).
+    unshelve eapply declared_minductive_to_gen in hd; tea. }
+  (* the whole telescope, at the two instances, cut at the parameters *)
+  pose proof (hrel := conv_ctx_rel_subst_instance
+                        (ind_params mdecl ,,, ind_indices idecl) look wfΞ cu cu'
+                        hui wfΓ).
+  rewrite !PCUICUnivSubstitutionConv.subst_instance_app_ctx in hrel.
+  set (Pu := (ind_params mdecl)@[u]) in *.
+  set (Pu' := (ind_params mdecl)@[u']) in *.
+  set (Iu := (ind_indices idecl)@[u]) in *.
+  set (Iu' := (ind_indices idecl)@[u']) in *.
+  assert (elen : #|Iu| = #|Iu'|) by (subst Iu Iu'; now len).
+  destruct (All2_fold_app_inv Pu Pu' Iu Iu' elen hrel) as [hrelp hrelb0].
+  assert (hrelb : conv_ctx_rel (Σ := Σ) (Γ ,,, Pu) Iu Iu').
+  { eapply All2_fold_impl; [exact hrelb0|].
+    intros Ξ0r Ξ1r d0 d1 hd. rewrite -app_context_assoc. exact hd. }
+  (* well formedness at the two instances *)
+  assert (wfIu : wf_local Σ (Γ ,,, Pu ,,, Iu)).
+  { pose proof (h := wf_local_subst_instance_decl Σ
+                       (ind_params mdecl ,,, ind_indices idecl)
+                       (inductive_mind ind) (InductiveDecl mdecl) u wfΣ look
+                       wfΞ cu).
+    rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx in h.
+    pose proof (h2 := wf_local_weaken wfΓ h).
+    now rewrite app_context_assoc in h2. }
+  assert (wfIu' : wf_local Σ (Γ ,,, Pu' ,,, Iu')).
+  { pose proof (h := wf_local_subst_instance_decl Σ
+                       (ind_params mdecl ,,, ind_indices idecl)
+                       (inductive_mind ind) (InductiveDecl mdecl) u' wfΣ look
+                       wfΞ cu').
+    rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx in h.
+    pose proof (h2 := wf_local_weaken wfΓ h).
+    now rewrite app_context_assoc in h2. }
+  assert (wfPu : wf_local Σ (Γ ,,, Pu)).
+  { apply All_local_env_app_inv in wfIu as [w wrel]. exact w. }
+  assert (wfPu' : wf_local Σ (Γ ,,, Pu')).
+  { apply All_local_env_app_inv in wfIu' as [w wrel]. exact w. }
+  (* the parameters, widened to the two-context form *)
+  assert (hassPu : assumption_context Pu)
+    by (subst Pu; exact (assumption_context_subst_instance u _ hassp)).
+  assert (hcs2p : conv_subslet2 (Σ := Σ) Γ
+                    (List.rev (firstn (ind_npars mdecl) args))
+                    (List.rev pars1) Pu Pu')
+    by exact (conv_subslet2_of_conv_subslet Pu Pu' wfΓ wfPu hassPu hrelp hconvp).
+  assert (hccp : cumul_ctx Σ (Γ ,,, Pu') (Γ ,,, Pu))
+    by exact (conv_ctx_rel_to_cumul_ctx_rev wfΓ wfPu' hrelp).
+  assert (hccp' : cumul_ctx Σ (Γ ,,, Pu) (Γ ,,, Pu'))
+    by exact (conv_ctx_rel_to_cumul_ctx wfΓ hrelp).
+  assert (wfmix : wf_local Σ (Γ ,,, Pu ,,, Iu'))
+    by exact (fst (context_cumulativity_wf_local hccp' wfPu wfIu')).
+  exact (conv_ctx_rel_subst Iu Iu' wfΓ wfPu wfPu' wfIu wfmix hccp hcs2p hrelb).
+Qed.
+
 End ChainProdInj.
