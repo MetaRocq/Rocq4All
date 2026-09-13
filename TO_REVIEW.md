@@ -6859,6 +6859,83 @@ build for (G2a), and it is a different kind of work from the last four sections.
 
 ---
 
+## 138. The substitution congruence at many holes is proved
+
+`Typing/PCUICSubstCongr.v` now carries `typing_subst_congr`, the fact section
+125 designed and sections 126 and 137 kept deferring:
+
+    Theorem typing_subst_congr {Γ t A} :
+      Σ ;;; Γ |- t : A ->
+      forall Δ Δ' σ σ', conv_subst Γ σ σ' Δ Δ' ->
+        Σ ;;; Δ ⊢ t.[σ] ≤s[Conv] t.[σ'] : A.[σ]
+
+`Print Assumptions` on it reports the guard condition and the primitive integer
+and float axioms, and nothing else. No open statement of this development is
+involved, so the congruence is available to every consumer unconditionally.
+
+**The design that worked is not the one section 125 wrote down.** Section 125
+proposed a triple motive over a single target context, with stability re-proved
+as its first two components so that no substitution had to be a `usubst`. What
+is proved here is simpler: the record
+
+    Record conv_subst (Γ : context) (σ σ' : nat -> term) (Δ Δ' : context) := {
+      cs_wf : wf_local Σ Δ ; cs_wf' : wf_local Σ Δ' ;
+      cs_left : Σ ;;; Δ ⊢ σ : Γ ; cs_right : Σ ;;; Δ' ⊢ σ' : Γ ;
+      cs_cc : cumul_ctx Σ Δ Δ' ;
+      cs_conv : forall x decl, nth_error Γ x = Some decl ->
+                  Σ ;;; Δ ⊢ σ x ≤s[Conv] σ' x : ((lift0 (S x)) (decl_type decl)).[σ] }
+
+gives each substitution its OWN target context, so each is a `well_subst` into
+its own extension and `well_subst_Up'` builds the `vdef` binder case outright.
+That is the clause that refuted every single-target design: `usubst` demands
+that a let-bound variable's body be preserved, and with one target context the
+primed substitution cannot satisfy it. With two targets the obstruction is
+gone, and `cs_cc` is what carries a premise established at `Δ'` back to `Δ`,
+by `context_cumulativity_typing`, whenever a rule states all its premises at a
+single context. The motive is therefore a plain
+
+    sc_pred Γ t A := forall Δ Δ' σ σ', conv_subst Γ σ σ' Δ Δ' ->
+                      Σ ;;; Δ ⊢ t.[σ] ≤s[Conv] t.[σ'] : A.[σ]
+
+and the conversion half of the mutual induction is `unit`: the nested
+conversion derivation of `type_Cumul` moves by `cumulSpec0_inst`, not by an
+induction hypothesis. All 29 conversion cases are one line each.
+
+**What the fourteen typing cases cost.** `type_Rel` is the record's own field.
+`type_Sort`, `type_Const`, `type_Ind` and `type_Construct` are reflexivity at
+the instantiated type, since their subjects are closed. `type_Prod`,
+`type_Lambda`, `type_LetIn` and `type_App` are the corresponding congruence
+rule plus one binder lemma. `type_Proj` is the closedness of the declaration's
+projection type. `type_Case`, `type_Fix` and `type_CoFix` are the long ones,
+and they needed two pieces of scaffolding:
+
+  * `conv_subst_app`, the record under a whole context extension, proved by
+    iterating `conv_subst_Up` and `conv_subst_Up'` over the extension. It is
+    what supplies the induction hypotheses for the predicate context, the
+    branch contexts and the fix context, and it is the lemma section 125 did
+    not anticipate.
+  * `csc_to_inst` and `cbt_to_inst`, which rebuild PCUICInstTyp's conjoined
+    premises from ours. Its `csc_inst` and `cbt_inst` carry `typing` paired
+    with the instantiation predicate, ours carries `typing` paired with
+    `sc_pred`, and `type_inst` turns the first component into the second, so
+    the two `tCase` side-condition records map across field by field.
+
+The primed halves of those three rules are then PCUICInstTyp's own transports
+run at `σ'` into `Δ'`, followed by `csc_cumul_ctx`, `cbt_cumul_ctx`,
+`context_cumulativity_wf_local` and `context_cumulativity_typing` over
+`cs_cc`. That is exactly the move `Typing/PCUICUnivInstanceCongr.v` makes with
+`ctx_conv_ui`, and this section is that file with a term substitution in place
+of a universe one.
+
+**What this unblocks.** `branch_spine_subst_stmt`, and through it (G2a): the
+constructor spine's parameters are only CONVERTIBLE to the predicate's, so
+moving a `subslet` across means substituting two pointwise convertible lists
+into the same context, which is this congruence and nothing else. The sentence
+in section 126 that "nothing in the development asks for it" was already wrong
+by section 137; it is now also moot.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
