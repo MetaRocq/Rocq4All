@@ -7440,6 +7440,50 @@ branch type across the relation above with `typing_subst_congr_list` and
 
 ---
 
+## 147. Step 3, the substitution half: the residual conclusion is the declared
+## one substituted
+
+`arity_spine_ind_concl` records only the LENGTH of the residual conclusion
+spine. What the parameters need is its CONTENT, and
+`PCUICConstructSpine.arity_spine_whred_concl` now gives it:
+
+    #|args| = context_assumptions Δ ->
+    arity_spine Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind uu) l)) args T0 ->
+    ∑ s, context_subst Δ args s
+         × whred Γ T0 (mkApps (tInd ind uu) (map (subst0 s) l))
+
+so the type the spine arrives at weak head reduces to the DECLARED conclusion
+with the telescope substituted, and the substitution is the one `context_subst`
+names. It does the two halves at once, the spine's own steps and the zeta of
+the trailing lets that `telescope_ind_whred_nil` did separately, because the
+substitution has to be threaded through both.
+
+The induction consumes the telescope from the OUTSIDE while `context_subst`
+recurses from the inside, so the two `context_subst_snoc_ass` and
+`context_subst_snoc_def` beside it build the relation at the outermost
+declaration. They are where the `subst_app_simpl` bookkeeping lives.
+
+`construct_ind_spine_conv` now uses it, and exposes what it produces: the
+telescope `Δ`, the declared conclusion spine `l`, the substitution `s`, the
+shape equation for `type_of_constructor`, the `context_subst`, and the two
+spines related as `map (subst0 s) l` against `args'`.
+
+**What is left of step 3** is pure syntax on the declaration, with no
+conversion in it. `type_of_constructor_shape` has to expose `Δ` and `l` in
+their SPLIT form, `Δ = Δa ,,, Δp` with `Δp` the parameters and `l`'s parameter
+segment `to_extended_list_k (ind_params mdecl) #|cstr_args cdecl|` (the
+instance and the `inds` substitution act as the identity on it, both being
+substitutions of `tRel`s below their threshold). Then `context_subst_app`
+splits the substitution at the parameters and
+`context_subst_subst_to_extended_list_k` reads
+`map (subst0 (skipn #|Δa| s)) (to_extended_list_k Δp 0) = firstn (ind_npars mdecl) args`,
+which is the identification wanted: the constructor's own conclusion parameters
+ARE the first `ind_npars` entries of its argument spine.
+
+Step 4 is then the substantive use of the congruence and is unchanged.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
