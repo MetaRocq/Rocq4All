@@ -6069,6 +6069,10 @@ premise records the way `csc_ui` and `cbt_ui` do for the universe congruence.
 Until it is written the file exports nothing the development uses and (G4)
 stays a field of `cumul_typing_gaps`. Nothing in it is blocked.
 
+**Section 137 corrects the retraction below in one respect**: the general
+congruence this section designs is now ASKED FOR, by (G2a), so the induction
+below is work the development needs after all.
+
 **What it would and would not buy.** (G4) would fall. (G5) would NOT: it
 substitutes `c :: List.rev args` against `c' :: List.rev args` into the
 projection's type, and the `well_subst` for that substitution is the
@@ -6142,7 +6146,8 @@ read as the congruence matching `Typing/PCUICInstTyp.v`'s stability, and a
 congruence for an arbitrary substitution does want an induction. (G4) is not
 that statement: it has ONE hole, and one hole is a redex. The general
 congruence is still unproved and still wants the induction; nothing in the
-development asks for it.
+development asked for it when this was written, and section 137 records that
+(G2a) does.
 
 **The statement changed: two typing premises.** `cumul_beta` mirrors
 `type_App` and so asks for its argument to be typed, which (G4) now asks for
@@ -6801,6 +6806,56 @@ assembly, which is a different kind of work.
 else comes to need it, it belongs next to `Chain` in
 `Conversion/PCUICSortRelevance.v`, and the two should be introduced together
 there, since they are the same device at the two levels.
+
+### 137. (G2a) is NOT closable, and what blocks it is the congruence of section 125
+
+`branch_spine_subst_stmt` was attempted and is not proved. The fact section 8
+of `PCUICConstructSpine.v` named as the one genuinely absent thing IS supplied
+now, by section 136, so that part of its account is discharged; what blocks the
+assembly is something that account did not anticipate, and it is worth being
+precise because it changes what should be built next.
+
+**The trace.** `construct_ind_ind_eq` produces
+`subslet Σ Γ (List.rev args) (smash_context [] cs_telescope)`, where
+`cs_telescope` is the constructor's own type telescope at the CONSTRUCTOR's
+universe instance `ui`, parameters included.
+`branch_spine_subst_stmt` asks for a subslet over
+`case_branch_context ci.(ci_ind) mdecl p br cdecl`, which unfolds to
+`subst_context (List.rev p.(pparams)) 0` of `cstr_branch_context` at
+`p.(puinst)`, binder names reset. Three steps separate them, and section 8
+listed them: split at the parameters, commute `smash_context` past the split,
+unsmash. Every lemma those need is in the tree.
+
+**But the two contexts are built from DIFFERENT parameters and a DIFFERENT
+instance**, and only convertibly so. A well typed constructor application
+reaches its ambient type through `type_Cumul` steps, so its own parameters are
+CONVERTIBLE to `p.(pparams)` and its instance comparable to `p.(puinst)`, never
+equal; that is not a defect of the injectivity statement, it is what injectivity
+can possibly give. Moving the subslet across therefore means substituting two
+pointwise CONVERTIBLE lists into the same context and relating the results.
+
+That is **the substitution congruence at MANY holes**: the induction section 125
+designed, and section 126 parked with the sentence "The general congruence is
+still unproved and still wants the induction; nothing in the development asks
+for it." **That sentence is now wrong.** (G2a) asks for it. The instance half is
+free, `typing_univ_instance_congr` applied pointwise.
+
+**Why the one-hole congruence does not do.** (G4) substitutes at the LAST
+variable, which is why it is a beta redex and why it is three rules. The
+parameters sit in the middle of a spine, which is (G5)'s situation, and (G5)
+needed the residual typed under the binder, which is the spine machinery. At
+many holes at once neither dodge applies.
+
+**So the order of work has changed.** Before this, the projection cluster and
+the constructor cluster both waited on the inversion, and the inversion is now
+three quarters done (sections 133 to 136). What (G2a) waits on is not the
+inversion at all but the congruence, and the design for it is already written
+down in section 125: a triple motive, two target contexts, stability re-proved
+as the first two components so that no substitution has to be a `usubst`.
+Fourteen cases, five of them one-liners, with `type_Case`, `type_Fix` and
+`type_CoFix` needing the primed side of their own premise records the way
+`csc_ui` and `cbt_ui` do for the universe congruence. That is the next thing to
+build for (G2a), and it is a different kind of work from the last four sections.
 
 ---
 
