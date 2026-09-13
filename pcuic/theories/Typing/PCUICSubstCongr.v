@@ -1069,6 +1069,17 @@ Proof using wfΣ.
   exact X.
 Qed.
 
+(** Weakening a [wf_local] by a context on the left, the same way. *)
+Lemma wf_local_weaken {Γ Ξ} :
+  wf_local Σ Γ -> wf_local Σ Ξ -> wf_local Σ (Γ ,,, Ξ).
+Proof using wfΣ.
+  intros wfΓ wfΞ.
+  pose proof (X := weakening_wf_local (Σ := Σ) (Γ := []) (Γ' := Ξ) (Γ'' := Γ)).
+  rewrite !app_context_nil_l in X.
+  specialize (X wfΞ wfΓ).
+  rewrite (closed_ctx_lift #|Γ| 0 Ξ (closed_wf_local wfΣ wfΞ)) in X. exact X.
+Qed.
+
 (** The per-declaration relation.  Unlike [PCUICContextConversionTyp.cumul_typed]
     it carries the typing of BOTH sides, because the transport retypes the
     entries in both directions and [type_Cumul] wants the two at one sort. *)

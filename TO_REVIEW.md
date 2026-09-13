@@ -7265,6 +7265,65 @@ not already lost.
 
 ---
 
+## 144. `chain_ind_gen` strengthened: the entries as a `conv_subslet`
+
+The assembly is done. `Conversion/PCUICChainProdInj.v` now carries
+
+    chain_ind_subslet :
+      Chain Σ Γ X Z -> declared_inductive Σ i mdecl idecl ->
+      wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+      assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+      wf_local Σ Γ ->
+      #|args| = context_assumptions (ind_params mdecl ,,, ind_indices idecl) ->
+      whred Γ X (mkApps (tInd i univ) args) ->
+      ∑ univ' args',
+        whred Γ Z (mkApps (tInd i univ') args')
+        × cmp_universe_instance (compare_universe Σ Conv) univ univ'
+        × (((univ' = univ) × (args' = args))
+           + (consistent_instance_ext Σ (ind_universes mdecl) univ
+              × consistent_instance_ext Σ (ind_universes mdecl) univ'
+              × conv_subslet Γ (List.rev args) (List.rev args')
+                  ((ind_params mdecl ,,, ind_indices idecl)@[univ])))
+
+where the old `chain_ind_gen` returned `All2 (TChain Γ) args args'`. `Print
+Assumptions` reports the guard condition and nothing else; the gaps record and
+the four algorithmic hypotheses of the section are explicit arguments, as
+before.
+
+**The pieces, and what each contributed.** `step_ind_spine` is `step_ind` with
+the `conv_spine` KEPT instead of collapsed into a `TChain`, which is the whole
+point: a single step never lost anything, the chain did.
+`conv_spine_conv_subslet` (section 141) turns that spine into the pair of
+related substitutions, and `conv_subslet_trans_ui` (section 143) composes two
+consecutive ones over the telescope at two instances. The induction over the
+chain is then bookkeeping: the declaration is identified across steps by
+`declared_inductive_inj`, the spine lengths propagate by `conv_spine_length`,
+and the `wf_local` of `Γ ,,, (ind_params ,,, ind_indices)@[u]` is
+`wf_local_subst_instance_decl` followed by `wf_local_weaken`, a plain weakening
+by a closed context added to `Typing/PCUICSubstCongr.v` beside
+`cumulSpec0_weaken_ctx`.
+
+**Two statements upstream were strengthened.**
+`Conversion/PCUICAlgoConvProps.conv_whnf_mkApps_tInd_inv` and its checking-layer
+companion `Conversion/PCUICAlgoConvSym.conv_check_mkApps_tInd_inv` now also
+return the two `consistent_instance_ext`s, which `cd_Ind` carries and they were
+dropping. Nothing is assumed for that; the four call sites were adjusted.
+
+**Why the conclusion is a disjunction.** A chain of length zero relates a spine
+to itself, and nothing in the hypotheses types that spine, so the reflexive
+`conv_subslet` is not available at the base case. A caller that has the
+spine's own subslet collapses the disjunction at once; one that does not gets
+the honest statement, which is still enough to see that the two spines agree
+when the chain does not move the weak head normal form.
+
+**The `assumption_context` restriction** is the one section 141 recorded:
+`conv_spine` has no let step, so `cd_Ind` cannot walk past a let in the declared
+telescope either, and the transport of section 142 cannot cross one. It is a
+restriction of the SPECIFICATION, not of these proofs, and the note there says
+what the two possible repairs are.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
