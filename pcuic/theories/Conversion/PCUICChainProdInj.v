@@ -70,6 +70,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICInduction PCUICSubslet PCUICSubstitution PCUICLiftSubst
      PCUICUnivSubstitutionTyp PCUICUnivInstanceCongr PCUICClosedTyp
      PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
+     PCUICContextSubst
      PCUICCasePredicate
      PCUICConstructSpine.
 
@@ -1111,16 +1112,19 @@ Theorem construct_ind_spine_conv (hsp : telescope_chain_app Σ)
   wf_local Σ Γ ->
   Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
   (ind = ind')
-  × ∑ l0,
-      (#|l0| = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
+  × ∑ Δ l s,
+      (type_of_constructor mdecl cdecl (ind, k) u
+         = it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+      × context_subst Δ args s
+      × (#|l| = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
       × cmp_universe_instance (compare_universe Σ Conv) u u'
-      × (((u' = u) × (args' = l0))
+      × (((u' = u) × (args' = map (subst0 s) l))
          + (consistent_instance_ext Σ (ind_universes mdecl) u
             × consistent_instance_ext Σ (ind_universes mdecl) u'
-            × conv_subslet (Σ := Σ) Γ (List.rev l0) (List.rev args')
+            × conv_subslet (Σ := Σ) Γ (List.rev (map (subst0 s) l)) (List.rev args')
                 ((ind_params mdecl ,,, ind_indices idecl)@[u])
             × conv_subslet (Σ := Σ) Γ
-                (skipn #|ind_indices idecl| (List.rev l0))
+                (skipn #|ind_indices idecl| (List.rev (map (subst0 s) l)))
                 (skipn #|ind_indices idecl| (List.rev args'))
                 ((ind_params mdecl)@[u]))).
 Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
@@ -1134,20 +1138,26 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   subst mdecl0 idecl0 cdecl0.
   destruct (type_of_constructor_shape (u := u) declc) as (Δ & l & heq & hassΔ & hlenl).
   rewrite heq in sp.
+  (* the residual telescope is exhausted of assumptions *)
+  pose proof (ch0 := ch).
   destruct (arity_spine_ind_concl Δ sp) as (Δ' & l' & e0 & hl' & hcount).
   rewrite e0 in ch.
   destruct (ind_telescope_chain_ind_of Γ Δ' ind u l' ind' u' args' ch)
     as (hΔ' & hindeq & _).
-  destruct (telescope_ind_whred_nil (Γ := Γ) Δ' (ind := ind) (u := u) (l := l') hΔ')
-    as [l0 [hred0 elen0]].
-  (* the length of the constructor's own conclusion spine *)
+  assert (hlenargs : #|args| = context_assumptions Δ) by lia.
+  (* the conclusion the spine arrives at, with the substitution it built *)
+  destruct (arity_spine_whred_concl Δ hlenargs sp) as (s & hcs & hred0).
   destruct (on_declared_inductive declc.p1) as [oni _].
-  assert (hlen0 : #|l0| = context_assumptions (ind_params mdecl ,,, ind_indices idecl)).
-  { rewrite elen0 hl' hlenl context_assumptions_app.
+  assert (hlenl0 : #|l| = context_assumptions (ind_params mdecl ,,, ind_indices idecl)).
+  { rewrite hlenl context_assumptions_app.
     rewrite -(onNpars oni) -(cstr_indices_length declc). lia. }
   split; [exact hindeq|].
-  exists l0. split; [exact hlen0|].
-  destruct (chain_ind_subslet ch declc.p1 wfΞ hass wfΓ u l0 hlen0 hred0)
+  exists Δ, l, s. split; [exact heq|]. split; [exact hcs|]. split; [exact hlenl0|].
+  assert (hlen0 : #|map (subst0 s) l|
+                  = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
+    by (rewrite length_map; exact hlenl0).
+  destruct (chain_ind_subslet ch0 declc.p1 wfΞ hass wfΓ u (map (subst0 s) l)
+              hlen0 hred0)
     as (univ2 & args2 & hredZ & hui & hres).
   assert (e : mkApps (tInd ind univ2) args2 = mkApps (tInd ind' u') args').
   { eapply whnf_unique;
