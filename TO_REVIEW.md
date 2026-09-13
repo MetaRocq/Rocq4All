@@ -7639,6 +7639,51 @@ untouched: it lives in `conv_spine` having no let step, not here.
 
 ---
 
+## 151. The transport at two contexts, and the one step left in it
+
+With the two-source congruence of section 150 in hand,
+`Typing/PCUICSubstCongr.conv_subslet2_of_ctx_rel` is the transport the branch
+context needs, without the `assumption_context` restriction:
+
+    wf_local Σ Γ -> conv_ctx_rel Γ Ξ0 Ξ1 ->
+    wf_local Σ (Γ ,,, Ξ0) -> wf_local Σ (Γ ,,, Ξ1) ->
+    cumul_ctx Σ (Γ ,,, Ξ1) (Γ ,,, Ξ0) ->
+    context_subst Ξ0 args s0 -> context_subst Ξ1 args s1 ->
+    subslet Σ Γ s0 Ξ0 ->
+    conv_subslet2 Γ s0 s1 Ξ0 Ξ1
+
+Two convertible contexts instantiated by the SAME arguments give two related
+substitution lists. At an assumption the two entries are the same argument,
+retyped at the primed declaration's type by `type_Cumul` along the
+declaration's own conversion substituted (`conv_subslet_subst_conv`) composed
+with the congruence on that type (`typing_subst_congr_list2`). At a LET the two
+entries are the two BODIES substituted, which differ, and that is exactly what
+`conv_subslet2` allows and `conv_subslet` does not: this is where the
+restriction went. Four small inversion lemmas for `context_subst` and `subslet`
+sit beside it, for the same reason `conv_subslet_ass_inv` does, so the proof can
+name what `depelim` would rename.
+
+**What is left for step 4.** The transport takes `conv_ctx_rel Γ Ξ0 Ξ1`, and for
+the branch contexts the two sides are one declared context at two parameter
+lists and two instances: `subst_context (List.rev pars) 0 Ξ@[u]` against
+`subst_context (List.rev pars') 0 Ξ@[u']`. Building the relation between them is
+
+  * `conv_ctx_rel_subst_instance` (section 143) for the instance half, already
+    proved; and
+  * substituting two RELATED substitutions into two RELATED contexts, which
+    wants `conv_subst` extended by two DIFFERENT contexts rather than by one
+    shared one. Concretely `conv_subst_Up`, `conv_subst_Up'`,
+    `conv_subst_Up_gen` and `conv_subst_app` all currently add the SAME
+    declaration to both sources, which is all the induction over a term needs;
+    the two-declaration versions want, at an assumption, the two domains
+    related by a conversion and both typed, and give the same records. At index
+    zero nothing changes: both substitutions send the variable to `tRel 0` and
+    the type is read off the unprimed declaration, so `cumul_Refl` still
+    closes it. It is the last piece of machinery, and after it step 4 is
+    assembly.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
