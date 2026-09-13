@@ -6011,6 +6011,74 @@ them on, which is also part of what that goal was missing to build `cn_Case`).
 `checkclosure` is unchanged at 2 structural and 50 conditional: (G8) did not
 leave the census, it got smaller.
 
+### 125. (G4) as a substitution congruence: the design, and the one thing that is not like the universe case
+
+The observation was that `ConvSubst0Statement` (G4) looks like `substitution0`,
+which is easy, so it should be provable too. It is the right instinct, and the
+proof is the one `Typing/PCUICUnivInstanceCongr.v` already runs for the
+universe instance congruence, with a term substitution in place of a universe
+substitution: induction over the typing derivation of the subject, one
+`cumulSpec0` congruence per typing rule. This section records the design and
+where the work stands, which is: designed, not written.
+
+**Why `substitution0` does not give it.** `substitution0` and
+`substitution_cumulSpec0` are STABILITY: they push ONE substitution through a
+derivation. (G4) is a CONGRUENCE: two different substitutions into the same
+term, with the conversion built rule by rule. The base case is `type_Rel` at
+the hole, where the hypothesis relating the two substitutions is consumed;
+`tRel` elsewhere and every rule with a CLOSED subject (`tSort`, `tConst`,
+`tInd`, `tConstruct`) close by `cumul_Refl`, which makes this induction
+shorter than the universe one, where those four cases were the hard ones.
+
+**The general statement**, of which (G4) is the instance at
+`σ := u ⋅ ids`, `σ' := u' ⋅ ids`:
+
+    forall Δ σ σ', wf_local Σ Δ -> conv_subst Γ σ σ' Δ ->
+      Σ ;;; Δ ⊢ t.[σ] ≤s[Conv] t.[σ'] : A.[σ]
+
+with `conv_subst` carrying both substitutions as genuine `well_subst`s plus
+the pointwise conversions `σ x ≤s[Conv] σ' x` at `σ`'s types.
+
+**The thing that is not like the universe case.** Under a binder the two
+sides want DIFFERENT context extensions, `Δ ,, vass na A.[σ]` for the left and
+`Δ ,, vass na A.[σ']` for the right, and the rule states its premises in one
+context. A first design avoided this by typing `σ'` at `σ`'s types, which is
+stable under `Up` with no re-indexing. It does NOT work, and the reason is
+worth writing down: `usubst` carries a type-preservation clause,
+
+    rename (rshiftk (S x')) decl'.(decl_type)
+      = decl.(decl_type).[↑^(S x) ∘s σ]
+
+which pins the target declaration's type to the substituted one. The clause is
+GUARDED by `decl.(decl_body) = Some b`, so it is vacuous at a `vass` and the
+first design survives `type_Prod`, `type_Lambda` and the rest; it fails at
+exactly one binder, `type_LetIn`'s `vdef`, where it would demand
+`A.[σ] = A.[σ']`.
+
+So the workable design keeps both `well_subst`s and, at each binder, rebuilds
+the right-hand one in the left-hand extension by context conversion: the
+induction hypothesis at the binder's type gives
+`A.[σ] ≤s[Conv] A.[σ'] : tSort s`, hence
+`cumul_ctx Σ (Δ ,, vass na A.[σ]) (Δ ,, vass na A.[σ'])`, and
+`context_cumulativity_typing` with `context_cumulativity_wf_local` moves the
+right-hand facts across. `type_Case`'s mirror premises, which live on the
+primed side, use the three plain transports added in section 124,
+`csc_cumul_ctx`, `cbt_cumul_ctx` and `ctx_inst_cumul_ctx`; that they are
+reusable here was not foreseen when they were written.
+
+**What it would and would not buy.** (G4) would fall. (G5) would NOT: it
+substitutes `c :: List.rev args` against `c' :: List.rev args` into the
+projection's type, and the `well_subst` for that substitution is the
+projection context subslet, which is `IndParamsStatement` and so
+`telescope_chain_app`. (G5)'s own premise gives only the sort of the
+substituted type, not the subslet.
+
+**Status: not written.** The file is roughly the size of
+`Typing/PCUICUnivInstanceCongr.v`: fourteen typing cases, of which five are
+one-liners, five are the binder cases above, and `type_Case`, `type_Fix` and
+`type_CoFix` carry their own premise machinery, plus the `Up` lemmas for
+`vass` and for `vdef`. Nothing in it is blocked; it is a matter of doing it.
+
 ---
 
 ## Current state of affairs, 2026-09-10
