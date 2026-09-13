@@ -8253,6 +8253,63 @@ already at the right type once the telescope is the predicate's.
 
 ---
 
+## 162. SPEC CHANGE: `branch_spine_subst_stmt` takes the predicate, not a sort
+
+The decision of section 161 is carried out. `branch_spine_subst_stmt` of
+PCUICIotaTyping.v changes as follows.
+
+**Out.** The parameters `ptm` and `ss`, and the premise
+
+    Σ ;;; Γ |- mkApps ptm (indices ++ [scrutinee]) : tSort ss
+
+**In.** A sort `ps`, with `predctx` and `ptm` pinned to the case's own
+
+    let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+    let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+
+and the two premises `type_Case` carries about the predicate,
+
+    Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps
+    case_side_conditions ... Σ Γ ci p ps mdecl idecl indices predctx
+
+**And the sorting becomes an OUTPUT**, alongside the two components the
+statement already had:
+
+    Σ ;;; Γ |- mkApps ptm (indices ++ [scrutinee]) : tSort ps
+
+**Why.** Section 161: only `cumul_Cumul` moves a `cumulSpec0`'s type index, and
+it demands a `Cumul` conversion between the two indices. A conversion built at
+the predicate's own sort therefore cannot be moved to an arbitrary sort at which
+the case's type happens to be typed, and the old statement quantified over every
+such sort. It was not provable. With the predicate's premises in hand the
+statement is about one sort, the predicate's, and a prover that has the predicate
+context as a TELESCOPE, which is what the assembly needs anyway, produces the
+sorting for free: `PCUICValidityCase.validity_Case` already builds exactly it,
+from exactly these premises.
+
+**What it costs the consumer: nothing, and it removes an appeal to validity.**
+`iota_rhs_typing` proves (G2a) from the premises of `type_Case`, so it has `ps`,
+the predicate's sorting and the side conditions in hand and passes them straight
+through. It used to build the case expression's own typing and run validity on it
+only to reach a sort; both are gone, and with them the file's use of
+`validity_global_of`. The header's account of what (G2a) assumes is corrected in
+place.
+
+**Everything still builds**, `make pcuic` and `make safechecker`, and nothing
+else moved: `IotaRhsStatement` is unchanged, so `cumul_typing_gaps`'s
+`gaps_branch_spine` field and its two consumers, `PCUICCumulTyping` and
+`Conversion/PCUICWhredSR`, are untouched.
+
+**What is left.** Exactly what section 161 named, and now with nothing in the
+statement's way: the index conversions at the predicate context's types,
+`conv_subslet Γ (List.rev (indices ++ [scrutinee])) (List.rev (IDX ++ [C1]))
+predctx`, which is sections 152 to 159 replayed for the inductive's telescope;
+then `conv_arity_spine_of_conv_subslet` and
+`PCUICValidityCase.arity_spine_it_mkProd_or_LetIn_sort` close the assembly at
+`tSort ps`, which is now the sort the statement asks for.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
