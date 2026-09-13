@@ -7682,6 +7682,56 @@ lists and two instances: `subst_context (List.rev pars) 0 Ξ@[u]` against
     closes it. It is the last piece of machinery, and after it step 4 is
     assembly.
 
+## 152. The record under two related context extensions
+
+The machinery section 151 named is in place. `Typing/PCUICSubstCongr.v` now has
+
+  * `conv_subst_Up2` and `conv_subst_Up2'`, the binder lemmas at TWO
+    declarations: the two domains related by a conversion at the unprimed
+    source AND at the unprimed target, the two judgements, and the sorts.
+    Nothing changes at index zero, exactly as predicted: both substitutions
+    send the variable to `tRel 0` and the type is read off the unprimed
+    declaration, so `conv_subst_Up_gen` applies verbatim. What the two-decl
+    versions have to build that the one-decl ones did not is the `cs_src`
+    field, and that is where `context_cumulativity_cumulSpec0` earns its keep:
+    the source conversion is given at the unprimed source and has to be moved
+    to the primed one.
+  * `conv_subst_app2`, the record under two related context extensions, by the
+    induction of `conv_subst_app` over a `conv_ctx_rel` instead of over a
+    `wf_local`. At each step the TARGET-level conversion the binder lemma wants
+    is built on the spot, as `cumulSpec0_inst` of the declaration's own
+    conversion composed with `typing_subst_congr` on the primed type: the
+    congruence is spent inside the lemma that extends the record, which is why
+    this one has to sit after the induction and the one-declaration versions
+    do not.
+  * `conv_ctx_rel_to_cumul_ctx` and `lt_cumul_ctx`, the two small readings the
+    above needs: a `conv_ctx_rel` is a `cumul_ctx` in the direction its
+    conversions are stated (the unprimed context on the left), and a judgement
+    moves along one.
+
+`Print Assumptions` on all of them reports the guard condition and nothing else.
+
+**What is left of step 4, exactly two things.**
+
+  1. `conv_ctx_rel_subst`: substituting two related substitutions into two
+     related contexts. The induction is over the `conv_ctx_rel`, and at each
+     declaration the conversion is `cumulSpec0_inst` of the declaration's own
+     conversion composed with `typing_subst_congr` through `conv_subst_app2` of
+     the base record. The only friction is notational: `conv_subst_app2` speaks
+     of `inst_context (s ⋅n ids)` where the branch contexts speak of
+     `subst_context s 0`, so the two have to be identified, which is
+     `subst_inst` at the level of contexts.
+  2. The assembly of `branch_spine_subst_stmt` itself, which beyond the
+     transport wants three bookkeeping facts: that the substitution
+     `conv_subslet2_of_ctx_rel` produces is `mk_ctx_subst` of the branch
+     context (`context_subst_fun`, uniqueness), that `map2 set_binder_name`
+     changes only names (`PCUICSubslet.subslet_eq_context_alpha`), and the
+     second component, the conversion of `case_branch_type`'s second
+     projection to the case's own type, which is `typing_subst_congr_list2` on
+     that projection followed by the `ptm` and indices computation.
+
+Nothing in either is blocked on anything open.
+
 ---
 
 ## Current state of affairs, 2026-09-10
