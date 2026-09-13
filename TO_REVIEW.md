@@ -6322,6 +6322,80 @@ get `ValidityProjStatement` out of `Conversion/`, and the (O8) route becomes
 legitimate. That is a smaller and much more concrete target than the inversion
 itself.
 
+**That target was then hit, in section 129**, so the paragraph above is the
+state of affairs before it: `ValidityProjStatement` is a theorem now, the
+conditional census is 42 rather than 50, and the loop this section reports is
+gone.
+
+### 129. `ValidityProjStatement` is PROVED, and the loop of section 128 is gone
+
+Section 128 ended by naming the target: get `ValidityProjStatement` out of
+`Conversion/`, and the route from (O8) to `IndParamsStatement` stops being
+circular. That is done. `ValidityProjStatement` is a theorem,
+`validity_proj_of_telescopes` of `PCUICRecordEta.v`, assumed by nothing, and
+the conditional census drops from 50 entries to 42, one for each file that used
+to take it.
+
+**The argument, and it is short.** What the statement asks for is the sort of a
+projection's instantiated type, `subst0 (c :: List.rev args) proj_type@[u]`,
+from the scrutinee's typing, because `type_Proj` carries the typing of its
+conclusion type and a file that BUILDS a projection typing has to produce it.
+That sort is already in the record constructor's own type. `record_proj_telescope`,
+which (O10) assumes anyway, says that what is left of the constructor's type
+after the parameters is exactly the telescope of the stored projection types
+instantiated at the record value; so a projection's instantiated type is the
+DOMAIN of a product that telescope presents. Walking the telescope, the head is
+typed at that product, validity sorts it, and the domain's sort is read off by
+`inversion_Prod_dom`, a two-case induction added next to
+`PCUICValidity.inversion_Prod_codom` and proved the same way, out of the
+sort-pinned judgement `type_Prod` carries.
+
+So the walk PRODUCES the sorts it needs as it goes, and `type_Proj` applies with
+nothing assumed. Concretely: `type_mkApps_telescope` now takes its argument
+hypothesis in CONDITIONAL form, each argument typable at its telescope entry
+once that entry is known to be sorted, and returns the sorts along with the
+application. `type_projections` supplies the conditional form by `type_Proj`
+with the sort the walk hands it. `record_eta_walk` is the walk, and the two
+clients read off its two halves: `record_eta_typing_of` takes the application,
+`validity_proj_of_telescopes` takes the sort at the index the projection points
+at.
+
+**What it cost.** Nothing. The proof runs on `ctor_param_telescope` and
+`record_proj_telescope`, which every file that took `hProjSort` already took
+alongside it, on `ind_spine_inversion`, proved from validity, and on validity,
+a theorem. No statement was made bigger to absorb another: the two telescope
+facts are untouched.
+
+**What it bought.** Eight files of `Conversion/` stop assuming it:
+`AlgoConvEta`, `AlgoConvSubst`, `AlgoConvType`, `AlgoConvSym`, `AlgoConvComplete`,
+`AlgoConvSymFix`, `AlgoConvTrans` and `SoundnessOf`, plus `ConvAssembly`, whose
+surface loses an entry from every one of its five lists. Validity now costs
+NOTHING at the assembly: all three of its own cases are theorems, the case
+predicate's spine by `case_predicate_spine_subst`, the projection's stored type
+by `projection_type_valid`, and the projection's instantiated type by this.
+`AlgoConvSym` keeps `hIndParams`, but for `cd_eta_record` alone, which is what
+that hypothesis was for.
+
+`AlgoConvComplete` is the only file with a direct use left, at `refl_ne_proj`
+and at the `cd_ne_ind` case, where the universe instance and the parameter
+spine are the NEW ones `NeutralIndTypeStatement` returns and the sort cannot be
+read off the `type_Proj` derivation. It now derives the statement instead of
+assuming it, as a `Let`.
+
+**And so the loop of section 128 is broken.** (O8) no longer rests on
+`ValidityProjStatement`, hence no longer on `IndParamsStatement`, hence no
+longer on `telescope_chain_app`. Discharging `telescope_chain_app` from (O8) is
+therefore no longer circular, which makes the plan that section 8 of
+`PCUICPiInjectivity.v` names a plan again rather than a loop.
+
+**One honest caveat, so nobody is surprised later.** The loop is gone from the
+DISCHARGE GRAPH as it stands, and that is what matters for using (O8). It could
+return at one remove: `ctor_param_telescope` and `record_proj_telescope` are
+leaves today, and a proof of either that goes through the parameter subslet,
+which is the natural way to prove them, would put `IndParamsStatement` back
+under (O8). The check to run when either is attacked is the one section 6 of the
+dependency appendix prescribes, and this is now the place it bites.
+
 ---
 
 ## Current state of affairs, 2026-09-10
@@ -6333,7 +6407,7 @@ here was checked against the tree rather than carried forward.
 typing counterparts, an induction principle for `cumulSpec0`, and
 `cumulSpec0_typing` closing 58 of 58 half-obligations under one record of named
 gaps, now down to EIGHT fields, of which (G5) rests on the parameter subslet
-alone. Validity is down to ONE open fact. On the
+alone. Validity costs nothing at all: all three of its own cases are theorems. Validity is down to ONE open fact. On the
 algorithmic side ten of the fifteen open statements are proved, transitivity
 needs no confluence, the eta recursion turned out not to need a logical
 relation either, and completeness (O8) stands at 23 of its 29 cases. Every open
@@ -6500,15 +6574,16 @@ the statements, which is the argument for keeping this map at all.
   (section 83). They are the reason `cumul_Case` is recorded as reduced rather
   than closed and the reason transitivity's account says what it says.
 
-**A SECOND latent cycle, found in section 128 and not yet closed.** Eight files
-of `Conversion/` take `hProjSort : ValidityProjStatement`, which is discharged
-from `IndParamsStatement`, which is `telescope_chain_app`. So any discharge of
-`telescope_chain_app` that goes through (O8), (O5), transitivity or the
-algorithmic substitution congruence closes a loop, and section 8 of
-`PCUICPiInjectivity.v` names (O8) as the resolution. Unlike the cycle above,
-this one is not avoided by leaving a case open: it is in the shape of the plan.
-What is cycle-free is (O3), `Conversion/PCUICAlgoConvSound.v`, which does not
-take `hProjSort`, and `Conversion/PCUICAlgoConvProps.v`, which takes nothing.
+**A SECOND latent cycle, found in section 128 and CLOSED in section 129.**
+Eight files of `Conversion/` took `hProjSort : ValidityProjStatement`, which was
+discharged only from `IndParamsStatement`, which is `telescope_chain_app`, so
+any discharge of `telescope_chain_app` through (O8), (O5), transitivity or the
+algorithmic substitution congruence closed a loop, and section 8 of
+`PCUICPiInjectivity.v` names (O8) as the resolution. `ValidityProjStatement` is
+a theorem now, `PCUICRecordEta.validity_proj_of_telescopes`, so no file assumes
+it and the loop is gone. What to watch: it returns at one remove if
+`ctor_param_telescope` or `record_proj_telescope`, which that theorem runs on
+and which are leaves today, is ever proved through the parameter subslet.
 
 `hRefl` deserves a note. Its statement coincides with (O8)'s goal 3, so by the
 letter of the rule above it looks like a placeholder. It is classified as a
