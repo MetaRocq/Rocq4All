@@ -72,7 +72,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
      PCUICContextSubst
      PCUICCasePredicate PCUICIotaTyping PCUICAbstractInstance PCUICSigmaCalculus
-     PCUICRenameTyp PCUICWfUniverses PCUICValidityCase
+     PCUICRenameTyp PCUICWfUniverses PCUICValidityCase PCUICValidityCtor
      PCUICClosed
      PCUICConstructSpine.
 
@@ -1419,7 +1419,10 @@ Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app Σ)
            : mkApps (tInd ind u') (pars1 ++ indices) ->
   #|pars1| = ind_npars mdecl ->
   #|indices| = #|ind_indices idecl| ->
-  ∑ ss0,
+  consistent_instance_ext Σ (ind_universes mdecl) u
+  × consistent_instance_ext Σ (ind_universes mdecl) u'
+  × cmp_universe_instance (compare_universe Σ Conv) u u'
+  × ∑ ss0,
     (context_assumptions
        (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
      = #|skipn (ind_npars mdecl) args|)
@@ -1533,6 +1536,7 @@ Proof using All.
     revert hlenargs. rewrite /Ξu.
     rewrite context_assumptions_subst_instance cstr_branch_context_assumptions.
     lia. }
+  split; [exact cu|]. split; [exact cu'|]. split; [exact hui|].
   pose proof (hfin := conv_subslet2_of_ctx_rel Ξ0 Ξ1 wfΓ hrel01 wfΞ0 wfΞ1 hcc01
                         (skipn (ind_npars mdecl) args) (firstn #|Ξu| ss) _
                         hcsa (mk_ctx_subst_spec harity) hsuba).
@@ -1566,7 +1570,7 @@ Corollary branch_ctx_subslet (hsp : telescope_chain_app Σ)
 Proof using All.
   intros declc wfΞ hass wfΓ ht hlenp hleni.
   destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
-    as (ss0 & harity & h & _).
+    as (_ & _ & _ & ss0 & harity & h & _).
   split; [exact harity|exact (conv_subslet2_right h)].
 Qed.
 
@@ -1858,6 +1862,115 @@ Proof using Type.
                      ltac:(rewrite !app_nil_r /app_context app_nil_r; exact hcs)
                      ltac:(now rewrite subst0_context)).
   rewrite subst0_context in h. exact h.
+Qed.
+
+(** ** The [inds] substitution at two related instances
+
+    [PCUICValidityCtor.subslet_inds] is this branch's plain [subslet] for
+    [inds]; what the branch type's INDICES need is the two-context relation, the
+    same substitution at two instances.  Nothing but [cumul_Ind] and the
+    closedness of an arity enters: every entry is a [tInd] and every type is a
+    closed arity, so the accumulated substitution does nothing to it, and the
+    two sides never have to be retyped against each other. *)
+Lemma conv_subslet2_inds_gen {Γ mind u u'} (l : list one_inductive_body) :
+  (forall n x, nth_error l n = Some x ->
+     closedn 0 (ind_type x)
+     × (Σ ;;; Γ |- tInd (mkInd mind n) u : (ind_type x)@[u])
+     × (Σ ;;; Γ |- tInd (mkInd mind n) u' : (ind_type x)@[u'])
+     × @cumulSpec0 cf typing Σ Γ Conv (tInd (mkInd mind n) u)
+         (tInd (mkInd mind n) u') ((ind_type x)@[u])) ->
+  conv_subslet2 (Σ := Σ) Γ (inds_gen mind u #|l|) (inds_gen mind u' #|l|)
+    ((arities_context l)@[u]) ((arities_context l)@[u']).
+Proof using Type.
+  induction l as [|x l IH] using rev_ind; intro hl.
+  - constructor.
+  - rewrite length_app Nat.add_1_r !inds_gen_S !arities_context_app_one.
+    cbn [subst_instance subst_instance_context map_context map List.map snoc].
+    assert (hx : nth_error (l ++ [x]) #|l| = Some x).
+    { rewrite nth_error_app_ge // Nat.sub_diag //. }
+    destruct (hl _ _ hx) as (hcl & htl & htr & hconv).
+    assert (ecl : forall v (s0 : list term),
+                    subst0 s0 ((ind_type x)@[v]) = (ind_type x)@[v]).
+    { intros v s0. apply subst_closedn. now rewrite closedn_subst_instance. }
+    constructor;
+      [apply IH; intros n y hn; apply hl; now apply nth_error_app_left
+      |rewrite ecl; exact htl|rewrite ecl; exact htr|rewrite ecl; exact hconv].
+Qed.
+
+Lemma conv_subslet2_inds {Γ ind u u' mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  wf_local Σ Γ ->
+  conv_subslet2 (Σ := Σ) Γ
+    (inds (inductive_mind ind) u (ind_bodies mdecl))
+    (inds (inductive_mind ind) u' (ind_bodies mdecl))
+    ((arities_context (ind_bodies mdecl))@[u])
+    ((arities_context (ind_bodies mdecl))@[u']).
+Proof using wfΣ.
+  intros isdecl cu cu' hui wfΓ.
+  rewrite !inds_inds_gen.
+  apply conv_subslet2_inds_gen.
+  intros n x hn.
+  assert (hdecl : declared_inductive Σ (mkInd (inductive_mind ind) n) mdecl x)
+    by (split; [apply isdecl|exact hn]).
+  split.
+  { pose proof (h := type_Ind Σ [] (mkInd (inductive_mind ind) n) u mdecl x
+                       localenv_nil hdecl cu).
+    pose proof (hc := @type_closed cf Σ wfΣ [] _ _ h). cbn in hc.
+    now rewrite closedn_subst_instance in hc. }
+  split; [exact (type_Ind Σ Γ _ u mdecl x wfΓ hdecl cu)|].
+  split; [exact (type_Ind Σ Γ _ u' mdecl x wfΓ hdecl cu')|].
+  exact (cumul_Ind typing Σ Γ Conv (mkInd (inductive_mind ind) n) u u' mdecl x
+           wfΓ hdecl cu cu' hui).
+Qed.
+
+(** The relation over the DECLARATION's own context.  Section 156's index
+    entries are the declared [cstr_indices], which live over
+    [arities_context ,,, ind_params ,,, cstr_args]; [conv_subslet2_app] glues the
+    [inds] block under the telescope relation, and
+    [PCUICUnivSubstitutionConv.subst_instance_app_ctx] puts the instance back
+    outside.  With this, [typing_subst_congr_list2] applies to anything the
+    declaration types in its own context. *)
+Corollary branch_decl_conv_subslet2 (hsp : telescope_chain_app Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  ∑ ss0 ss1,
+    conv_subslet2 (Σ := Σ) Γ
+      ((ss0 ++ List.rev (firstn (ind_npars mdecl) args))
+       ++ inds (inductive_mind ind) u (ind_bodies mdecl))
+      ((ss1 ++ List.rev pars1)
+       ++ inds (inductive_mind ind) u' (ind_bodies mdecl))
+      ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, cstr_args cdecl)@[u])
+      ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, cstr_args cdecl)@[u'])
+    × (ss1 = mk_ctx_subst
+               (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+               (skipn (ind_npars mdecl) args)).
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
+    as (cu & cu' & hui & ss0 & _ & _ & htel).
+  eexists ss0, _. split; [|reflexivity].
+  pose proof (hinds := conv_subslet2_inds (Γ := Γ) declc.p1 cu cu' hui wfΓ).
+  pose proof (h := conv_subslet2_app
+                     ((ind_params mdecl ,,, cstr_args cdecl)@[u])
+                     ((ind_params mdecl ,,, cstr_args cdecl)@[u'])
+                     ((arities_context (ind_bodies mdecl))@[u])
+                     ((arities_context (ind_bodies mdecl))@[u'])
+                     htel hinds).
+  rewrite !PCUICUnivSubstitutionConv.subst_instance_app_ctx in h.
+  rewrite !PCUICUnivSubstitutionConv.subst_instance_app_ctx -!app_context_assoc.
+  exact h.
 Qed.
 
 End ChainProdInj.
