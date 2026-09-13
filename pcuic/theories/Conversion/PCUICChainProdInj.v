@@ -72,7 +72,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
      PCUICContextSubst
      PCUICCasePredicate PCUICIotaTyping PCUICAbstractInstance PCUICSigmaCalculus
-     PCUICRenameTyp PCUICWfUniverses
+     PCUICRenameTyp PCUICWfUniverses PCUICValidityCase
      PCUICClosed
      PCUICConstructSpine.
 
@@ -1190,6 +1190,8 @@ Theorem construct_ind_spine_conv (hsp : telescope_chain_app Σ)
   × ∑ Δ l s,
       (type_of_constructor mdecl cdecl (ind, k) u
          = it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+      × (∑ T0, arity_spine (Σ := Σ) Γ
+                 (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l)) args T0)
       × context_subst Δ args s
       × subslet Σ Γ s Δ
       × (Δ = subst_context (inds (inductive_mind ind) u (ind_bodies mdecl)) 0
@@ -1240,7 +1242,8 @@ Proof using All.
   assert (hsub : subslet Σ Γ s Δ).
   { rewrite -(context_subst_fun (ctx_inst_context_subst ci0) hcs).
     exact (ctx_inst_subslet wfΔ ci0). }
-  exists Δ, l, s. split; [exact heq|]. split; [exact hcs|].
+  exists Δ, l, s. split; [exact heq|]. split; [exists T0; exact sp|].
+  split; [exact hcs|].
   split; [exact hsub|]. split; [exact heqΔ|]. split; [exact hlenl0|].
   split; [exact (hpars args s hcs)|].
   assert (hlen0 : #|map (subst0 s) l|
@@ -1439,7 +1442,8 @@ Proof using All.
   assert (hclp : closed_ctx (ind_params mdecl))
     by exact (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ (onParams oni)).
   destruct (construct_ind_spine_conv hsp declc wfΞ hass wfΓ ht)
-    as (_ & cu & Δ & l & ss & heq & hcs & hsub & heqΔ & hlenl & hpars & hui & hres).
+    as (_ & cu & Δ & l & ss & heq & _ & hcs & hsub & heqΔ & hlenl & hpars & hui
+        & hres).
   (* the telescope, split at the parameters *)
   assert (heqΔ' : Δ = (ind_params mdecl)@[u]
                       ,,, (cstr_branch_context ind mdecl cdecl)@[u]).
@@ -1748,6 +1752,112 @@ Proof using wfΣ.
     exact (cumul_zeta typing Σ Γ Cumul na A B a (tSort s) (Sort.super s) hj hB
              (type_Sort Σ _ s (typing_wf_local hB) (typing_wf_sort wfΣ hB))).
   - cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
+Qed.
+
+(** ** Building the let-aware congruence
+
+    A spine whose two argument lists are EQUAL, which is every block a
+    consumer does not move.  The conversions are [cumul_Refl] of the typings
+    the [arity_spine] already carries, so nothing is assumed. *)
+Lemma conv_arity_spine_refl {Γ T args T'} :
+  arity_spine (Σ := Σ) Γ T args T' -> conv_arity_spine Γ T args args T'.
+Proof using Type.
+  induction 1; [constructor| |].
+  - econstructor; eassumption.
+  - econstructor; [eassumption| |eassumption]. apply cumul_Refl. eassumption.
+Qed.
+
+Lemma conv_arity_spine_app {Γ T args1 args1' T2 args2 args2' T'} :
+  conv_arity_spine Γ T args1 args1' T2 ->
+  conv_arity_spine Γ T2 args2 args2' T' ->
+  conv_arity_spine Γ T (args1 ++ args2) (args1' ++ args2') T'.
+Proof using Type.
+  induction 1; cbn; intro h; [exact h|econstructor; eauto|econstructor; eauto].
+Qed.
+
+(** The inverse of [conv_spine_conv_subslet_gen]: a [conv_subslet] over a
+    let-free telescope, plus the LEFT side's own [arity_spine], is the
+    congruence.  The two hypotheses divide the work exactly: the [arity_spine]
+    supplies every sort premise, so nothing about validity is needed here, and
+    the [conv_subslet] supplies every argument conversion, at the type the
+    telescope prescribes.  The accumulator is the one that lemma uses, the
+    already-consumed OUTER part of the telescope. *)
+Lemma conv_arity_spine_of_conv_subslet_gen {Γ} (Ξ : context) :
+  forall Δ0 s2 s2' C args args' aa T,
+    assumption_context Ξ ->
+    #|args| = context_assumptions Ξ ->
+    #|args| = #|args'| ->
+    conv_subslet (Σ := Σ) Γ (List.rev args ++ s2) (List.rev args' ++ s2')
+      (Δ0 ,,, Ξ) ->
+    arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn (subst_context s2 0 Ξ) C)
+      (args ++ aa) T ->
+    conv_arity_spine Γ (it_mkProd_or_LetIn (subst_context s2 0 Ξ) C)
+      (args ++ aa) (args' ++ aa) T.
+Proof using Type.
+  induction Ξ using ctx_length_rev_ind;
+    intros Δ0 s2 s2' C args args' aa T hass hlen hlen' hcs sp.
+  - cbn in hlen. destruct args as [|a args]; [|discriminate hlen].
+    destruct args' as [|a' args']; [|discriminate hlen'].
+    cbn [List.app] in sp |- *. exact (conv_arity_spine_refl sp).
+  - rename Γ0 into Ξ. rename X into IH.
+    assert (ectx : Δ0 ,,, (Ξ ++ [d]) = (Δ0 ,, d) ,,, Ξ)
+      by (rewrite /app_context -app_assoc //).
+    rewrite ectx in hcs.
+    rewrite context_assumptions_app in hlen.
+    destruct d as [na [b|] A];
+      [exfalso; exact (assumption_context_snoc_def hass)|].
+    cbn in hlen.
+    destruct args as [|a args0]; [cbn in hlen; lia|].
+    destruct args' as [|a' args0']; [discriminate hlen'|].
+    assert (hassΞ : assumption_context Ξ)
+      by exact (assumption_context_snoc_ass hass).
+    assert (elenΞ : #|Ξ| = #|args0|)
+      by (rewrite -(assumption_context_len hassΞ); cbn in hlen; lia).
+    (* the conversion at this step, read off the accumulator *)
+    cbn [List.rev] in hcs. rewrite -!app_assoc in hcs. cbn [List.app] in hcs.
+    assert (hhead : conv_subslet (Σ := Σ) Γ (a :: s2) (a' :: s2')
+                      (Δ0 ,, vass na A)).
+    { pose proof (h := conv_subslet_skipn (Δ0 ,, vass na A) Ξ hcs).
+      assert (e2 : skipn #|Ξ| (List.rev args0 ++ (a :: s2)) = a :: s2).
+      { relativize #|Ξ|; [apply skipn_all_app|]. len. }
+      assert (e3 : skipn #|Ξ| (List.rev args0' ++ (a' :: s2')) = a' :: s2').
+      { relativize #|Ξ|; [apply skipn_all_app|]. len. cbn in hlen'. lia. }
+      rewrite e2 e3 in h. exact h. }
+    destruct (conv_subslet_ass_inv hhead)
+      as (a0 & a0' & s00 & s00' & e0 & e1 & _ & _ & _ & hconv).
+    noconf e0. noconf e1.
+    (* the spine, peeled at the outermost binder, which supplies the sort *)
+    cbn [List.app] in sp |- *.
+    rewrite (subst_context_app' s2 0 [vass na A] Ξ) it_mkProd_or_LetIn_app
+      in sp |- *.
+    cbn in sp |- *.
+    assert (eit : forall X, it_mkProd_or_LetIn (subst_context s2 0 [vass na A]) X
+                            = tProd na (subst0 s2 A) X) by reflexivity.
+    rewrite !eit in sp |- *.
+    depelim sp.
+    econstructor; [exact t|exact hconv|].
+    rewrite /subst1 subst_it_mkProd_or_LetIn in sp |- *.
+    rewrite -(subst_app_context_gen [a] s2 0 Ξ) in sp |- *.
+    cbn [List.app] in sp |- *.
+    exact (IH Ξ ltac:(len; lia) (Δ0 ,, vass na A) (a :: s2) (a' :: s2') _
+             args0 args0' aa T hassΞ ltac:(cbn in hlen; lia)
+             ltac:(cbn in hlen'; lia) hcs sp).
+Qed.
+
+Corollary conv_arity_spine_of_conv_subslet {Γ} (Ξ : context) {C args args' aa T} :
+  assumption_context Ξ ->
+  #|args| = context_assumptions Ξ ->
+  #|args| = #|args'| ->
+  conv_subslet (Σ := Σ) Γ (List.rev args) (List.rev args') Ξ ->
+  arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Ξ C) (args ++ aa) T ->
+  conv_arity_spine Γ (it_mkProd_or_LetIn Ξ C) (args ++ aa) (args' ++ aa) T.
+Proof using Type.
+  intros hass hlen hlen' hcs sp.
+  pose proof (h := conv_arity_spine_of_conv_subslet_gen Ξ [] [] [] C args args'
+                     aa T hass hlen hlen'
+                     ltac:(rewrite !app_nil_r /app_context app_nil_r; exact hcs)
+                     ltac:(now rewrite subst0_context)).
+  rewrite subst0_context in h. exact h.
 Qed.
 
 End ChainProdInj.
