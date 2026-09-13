@@ -7986,6 +7986,51 @@ it keeps the parameters.
 
 ---
 
+## 157. Appending two-context substitution relations
+
+The second of the three facts section 156 named is proved:
+`conv_subslet2_app` of `Typing/PCUICSubstCongr.v`, the analogue of
+`PCUICSubslet.subslet_app`.
+
+    conv_subslet2 Γ s s' (subst_context t 0 Δ0) (subst_context t' 0 Δ1) ->
+    conv_subslet2 Γ t t' Ξ0 Ξ1 ->
+    conv_subslet2 Γ (s ++ t) (s' ++ t') (Ξ0 ,,, Δ0) (Ξ1 ,,, Δ1)
+
+The rewriting is `subslet_app`'s verbatim, `subst_app_simpl'` splitting the
+composed substitution at the inner block's length. What is added is that the
+same split moves the TYPE INDEX of each conversion, and that is why the two
+blocks cannot be glued by a lemma about `subslet` alone. The two contexts do not
+have to be given the same shape by hand: the relation forces it, and the four
+declaration pairings reduce to two because `depelim` closes the mismatched ones.
+
+**Used immediately.** The hypothesis' shape, a relation between two SUBSTITUTED
+contexts, is exactly the shape the branch context has, so
+`branch_ctx_conv_subslet2` now also returns
+
+    conv_subslet2 Γ (ss0 ++ List.rev (firstn (ind_npars mdecl) args))
+                    (mk_ctx_subst Ξ1 (skipn (ind_npars mdecl) args)
+                     ++ List.rev p.(pparams))
+                    (ctor_telescope ind mdecl cdecl u)
+                    (ctor_telescope ind mdecl cdecl u')
+
+one relation over the WHOLE constructor telescope, parameters and arguments
+together, at the constructor's instance against the case's.
+`ctor_telescope_split` is what turns the appended blocks back into the
+telescope. That is what `typing_subst_congr_list2` needs to move a term over the
+constructor's telescope from the constructor's parameters and instance to the
+case's, which is how both entries of section 156's `conv_spine` will be built.
+
+**What is left of the second component** is therefore section 156's first and
+third facts alone: the inverse of `conv_spine_conv_subslet_gen` at the
+arity-spine level, and the `inds` substitution at two related instances as a
+relation over `arities_context`. The second of those is still the piece with
+nothing to build on, the plain `subslet` for `inds` being absent from this
+branch; note though that it is needed only for the INDICES, since the
+constructor application mentions no inductive body and so lives over the
+telescope this section now covers.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
