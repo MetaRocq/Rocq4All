@@ -63,7 +63,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
-     PCUICValidity PCUICValidityFull PCUICCumulTyping
+     PCUICEquality PCUICValidity PCUICValidityFull PCUICCumulTyping
      PCUICContextConversionTyp PCUICTelescopeChain.
 From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj
@@ -362,6 +362,37 @@ Qed.
 (*  moving the type.                                                          *)
 (* ========================================================================== *)
 
+(* ========================================================================== *)
+(** * The ENTRIES of two related spines                                       *)
+(*                                                                            *)
+(*  What a step gives is a [conv_spine], whose entries are compared at the     *)
+(*  successive domains of the inductive's type AT THAT STEP's instance.  Two   *)
+(*  consecutive steps therefore compare their entries at DIFFERENT types, and  *)
+(*  [cumul_Trans] composes only at a fixed index.  The answer is the one       *)
+(*  [Chain] gives for types: a chain, here at arbitrary indices, since the     *)
+(*  entries are TERMS and their types are not sorts.                          *)
+(* ========================================================================== *)
+
+Inductive TChain (Γ : context) : term -> term -> Type :=
+| tchain_nil t : TChain Γ t t
+| tchain_cons t v u :
+    (∑ A, @cumulSpec0 cf typing Σ Γ Conv t v A) -> TChain Γ v u -> TChain Γ t u.
+
+Lemma tchain_app {Γ t v w} : TChain Γ t v -> TChain Γ v w -> TChain Γ t w.
+Proof using Type.
+  intro h1. induction h1 as [t|t v0 u0 st ch ih]; intro h2; [exact h2|].
+  exact (tchain_cons Γ t v0 _ st (ih h2)).
+Qed.
+
+(** The entries of a [conv_spine], forgetting at which domain each was
+    compared. *)
+Lemma conv_spine_All2 {R S Γ T args args' T'} :
+  conv_spine R S Γ T args args' T' ->
+  All2 (fun a a' => ∑ A, R Γ a a' A) args args'.
+Proof using Type.
+  induction 1; constructor; [now eexists|assumption].
+Qed.
+
 Lemma conv_spine_length {R S Γ T args args' T'} :
   conv_spine R S Γ T args args' T' -> #|args| = #|args'|.
 Proof using Type.
@@ -373,8 +404,10 @@ Lemma step_ind {Γ X Y i univ args s1} :
   whred (Σ := Σ) Γ X (mkApps (tInd i univ) args) ->
   @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
   ∑ univ' args',
-    whred (Σ := Σ) Γ Y (mkApps (tInd i univ') args') × #|args| = #|args'|.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+    whred (Σ := Σ) Γ Y (mkApps (tInd i univ') args')
+    × cmp_universe_instance (compare_universe Σ Conv) univ univ'
+    × All2 (TChain Γ) args args'.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   intros wfG hred hst.
   pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
@@ -383,10 +416,16 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl.
       [exact (red_typed_whred r0)|exact w0|exact hred|apply whnf_tInd]. }
   subst t'.
   destruct (conv_whnf_mkApps_tInd_inv c)
-    as [[e|(univ' & args' & mdecl & idecl & sp & e & _ & _ & hsp)]|hirr].
-  - subst u'. exists univ, args. split; [exact (red_typed_whred r1)|reflexivity].
-  - subst u'. exists univ', args'. split;
-      [exact (red_typed_whred r1)|exact (conv_spine_length hsp)].
+    as [[e|(univ' & args' & mdecl & idecl & sp & e & _ & hui & hsp)]|hirr].
+  - subst u'. exists univ, args. split; [exact (red_typed_whred r1)|].
+    split; [reflexivity|].
+    apply All2_refl. intro. apply tchain_nil.
+  - subst u'. exists univ', args'. split; [exact (red_typed_whred r1)|].
+    split; [exact hui|].
+    (* the entries, brought back to the specification one at a time *)
+    eapply All2_impl; [exact (conv_spine_All2 hsp)|].
+    intros a a' [A ha]. eapply tchain_cons; [|apply tchain_nil].
+    exists A. exact (hO3 Γ Conv a a' A ha).
   - exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
   Unshelve. all: try exact hRelExcl; try exact wfΣ.
 Qed.
@@ -395,34 +434,46 @@ Lemma chain_ind_gen {Γ X Z} (ch : Chain Σ Γ X Z) :
   wf_local Σ Γ ->
   forall i univ args, whred (Σ := Σ) Γ X (mkApps (tInd i univ) args) ->
   ∑ univ' args',
-    whred (Σ := Σ) Γ Z (mkApps (tInd i univ') args') × #|args| = #|args'|.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+    whred (Σ := Σ) Γ Z (mkApps (tInd i univ') args')
+    × cmp_universe_instance (compare_universe Σ Conv) univ univ'
+    × All2 (TChain Γ) args args'.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   induction ch as [X|X Y Z [s1 stc] ch ih]; intros wfG i univ args hred.
-  - exists univ, args. split; [exact hred|reflexivity].
-  - destruct (step_ind wfG hred stc) as (univ1 & args1 & hred1 & elen1).
-    destruct (ih wfG i univ1 args1 hred1) as (univ2 & args2 & hredZ & elen2).
-    exists univ2, args2. split; [exact hredZ|now rewrite elen1].
+  - exists univ, args. split; [exact hred|]. split; [reflexivity|].
+    apply All2_refl. intro. apply tchain_nil.
+  - destruct (step_ind wfG hred stc) as (univ1 & args1 & hred1 & hui1 & hent1).
+    destruct (ih wfG i univ1 args1 hred1)
+      as (univ2 & args2 & hredZ & hui2 & hent2).
+    exists univ2, args2. split; [exact hredZ|]. split.
+    + etransitivity; [exact hui1|exact hui2].
+    + eapply All2_trans; [|exact hent1|exact hent2].
+      intros x y z. apply tchain_app.
 Qed.
 
-(** Injectivity of an applied inductive along a chain, in the shape the
-    telescope client wants: the HEAD and the LENGTH. *)
+(** Injectivity of an applied inductive along a chain: the HEAD, the universe
+    instances, and the entries pointwise.  The length follows by
+    [All2_length]. *)
 Theorem chain_tInd_inj_of {Γ i univ args i' univ' args'} :
   Chain Σ Γ (mkApps (tInd i univ) args) (mkApps (tInd i' univ') args') ->
-  (i = i') × (#|args| = #|args'|).
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+  (i = i')
+  × cmp_universe_instance (compare_universe Σ Conv) univ univ'
+  × All2 (TChain Γ) args args'.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   intros ch. depelim ch.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
-    noconf hhd. split; [reflexivity|now rewrite htl].
+    noconf hhd. split; [reflexivity|]. split; [reflexivity|].
+    subst args'. apply All2_refl. intro. apply tchain_nil.
   - destruct c as [s1 stc].
     pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y (tSort s1) stc)).
     pose proof (wfG := typing_wf_local hX).
     destruct (chain_ind_gen (chain_cons (s1; stc) ch) wfG i univ args
-                (whred_refl Γ _)) as (univ2 & args2 & hredZ & elen).
+                (whred_refl Γ _)) as (univ2 & args2 & hredZ & hui & hent).
     assert (e : mkApps (tInd i univ2) args2 = mkApps (tInd i' univ') args').
     { eapply whnf_unique;
         [exact hredZ|apply whnf_tInd|apply whred_refl|apply whnf_tInd]. }
     destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
-    noconf hhd. split; [reflexivity|now rewrite elen htl].
+    noconf hhd. subst args2.
+    split; [reflexivity|]. split; [exact hui|exact hent].
   Unshelve. all: try exact hRelExcl; try exact wfΣ.
 Qed.
 
@@ -526,7 +577,7 @@ Qed.
     applied inductive, so the assumptions are exhausted; and with none left it
     reduces to the codomain, whose head and spine length the chain preserves. *)
 Theorem ind_telescope_chain_ind_of : @ind_telescope_chain_ind cf Σ.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   intros Γ Δ ind u l ind' u' l' ch.
   assert (hass : context_assumptions Δ = 0).
   { destruct (Nat.eq_dec (context_assumptions Δ) 0) as [e|ne]; [exact e|].
@@ -557,8 +608,9 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl.
     - destruct c as [s1 stc].
       pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y
                                (tSort s1) stc)).
-      exact (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
-               ind u l0 hred0). }
+      destruct (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
+                  ind u l0 hred0) as (univ2 & args2 & hredZ & _ & hent).
+      exists univ2, args2. split; [exact hredZ|exact (All2_length hent)]. }
   destruct hI as (univ2 & args2 & hredI & elen).
   assert (e : mkApps (tInd ind univ2) args2 = mkApps (tInd ind' u') l').
   { eapply whnf_unique;
@@ -567,6 +619,52 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl.
   noconf hhd.
   split; [exact hass|]. split; [reflexivity|].
   now rewrite -elen0 elen htl.
+  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+Qed.
+
+(** The same at the telescope, with the ENTRIES.  The spine the chain relates
+    to [l'] is not [l] but [l] with the telescope's lets substituted into it,
+    which is what the zeta reduction produces and what a consumer that has
+    replayed the telescope has in hand; [l0] is exposed for that reason. *)
+Theorem ind_telescope_chain_ind_entries :
+  forall (Γ Δ : context) (ind : inductive) (u : Instance.t) (l : list term)
+         (ind' : inductive) (u' : Instance.t) (l' : list term),
+    Chain Σ Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+              (mkApps (tInd ind' u') l') ->
+    (context_assumptions Δ = 0) × (ind = ind')
+    × ∑ l0,
+        whred (Σ := Σ) Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l))
+          (mkApps (tInd ind u) l0)
+        × (#|l0| = #|l|)
+        × cmp_universe_instance (compare_universe Σ Conv) u u'
+        × All2 (TChain Γ) l0 l'.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+  intros Γ Δ ind u l ind' u' l' ch.
+  destruct (ind_telescope_chain_ind_of Γ Δ ind u l ind' u' l' ch)
+    as (hass & eind & _).
+  destruct (telescope_ind_whred_nil (Γ := Γ) Δ (ind := ind) (u := u) (l := l) hass)
+    as [l0 [hred0 elen0]].
+  split; [exact hass|]. split; [exact eind|].
+  exists l0. split; [exact hred0|]. split; [exact elen0|].
+  depelim ch.
+  - (* the empty chain: the telescope IS the applied inductive *)
+    rewrite <- H in hred0.
+    assert (e : mkApps (tInd ind u) l0 = mkApps (tInd ind' u') l').
+    { eapply whnf_unique;
+        [exact hred0|apply whnf_tInd|apply whred_refl|apply whnf_tInd]. }
+    destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
+    noconf hhd. subst l'.
+    split; [reflexivity|]. apply All2_refl. intro. apply tchain_nil.
+  - destruct c as [s1 stc].
+    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y (tSort s1) stc)).
+    destruct (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
+                ind u l0 hred0) as (univ2 & args2 & hredZ & hui & hent).
+    assert (e : mkApps (tInd ind univ2) args2 = mkApps (tInd ind' u') l').
+    { eapply whnf_unique;
+        [exact hredZ|apply whnf_tInd|apply whred_refl|apply whnf_tInd]. }
+    destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
+    noconf hhd. subst args2.
+    split; [exact hui|exact hent].
   Unshelve. all: try exact hRelExcl; try exact wfΣ.
 Qed.
 

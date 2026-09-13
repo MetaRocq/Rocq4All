@@ -6756,6 +6756,52 @@ decreasing measure. That is the same wall section 8 of
 `Conversion/PCUICSortRelevance.v` records, and it is why `no_sort_at_sProp`
 stays a hypothesis of every theorem in this file.
 
+### 136. The entries half, and what it takes to compose two spines
+
+Section 135 left the strengthening of `ind_telescope_chain_ind` from the
+LENGTHS of the two spines to their ENTRIES as the next thing to look at, and
+said it was not a consequence of the lengths. It is proved now, in the same
+file, and the reason it needed its own device is worth the entry.
+
+**What a step gives.** `conv_whnf_mkApps_tInd_inv` returns, per step, the
+universe instances compared at `Conv` and a `conv_spine` whose entries are
+compared at the SUCCESSIVE DOMAINS of the inductive's type at THAT STEP's
+instance. So two consecutive steps compare their entries at different types,
+and `cumul_Trans` composes only at a fixed index.
+
+**What composes.** The instances do, by `cmp_universe_instance_trans`, which
+was already there. The entries do not, and the answer is the one `Chain` gives
+for types, one level down: a chain of `Conv` conversions at ARBITRARY indices,
+`TChain`, since the entries are TERMS and their types are not sorts, so the
+sort-indexed `Chain` of section 126 does not apply to them. `conv_spine_All2`
+forgets at which domain each entry was compared, (O3) brings each back to the
+specification, and `All2_trans` with `tchain_app` composes them pointwise.
+
+So `chain_tInd_inj_of` now concludes the head, the instances at `Conv`, and
+`All2 (TChain Γ) args args'`; the length is `All2_length` of the third.
+
+**At the telescope**, `ind_telescope_chain_ind_entries` says the same, with one
+thing exposed that the lengths version could leave implicit: the spine the
+chain relates to `l'` is not `l` but `l` with the telescope's lets substituted
+into it, which is what the zeta reduction produces and what a consumer that has
+replayed the telescope holds. That spine is returned as `l0`, together with the
+reduction that reaches it and `#|l0| = #|l|`.
+
+**What this does and does not settle for (G2a).** Section 103 said the
+genuinely absent fact was that `branch_spine_subst_stmt` "has to identify the
+constructor application's own parameters with `p.(pparams)`, and its universe
+instance with `p.(puinst)`, and neither follows from a count". Both
+identifications are now available: the instance as a `cmp_universe_instance` at
+`Conv`, the parameters as a pointwise `TChain`. What is NOT done is (G2a)
+itself: it still has to build a SUBSLET out of them, and a chain of conversions
+is not a substitution. So this closes the fact section 103 named and leaves the
+assembly, which is a different kind of work.
+
+`TChain` is defined locally in `Conversion/PCUICChainProdInj.v`. If anything
+else comes to need it, it belongs next to `Chain` in
+`Conversion/PCUICSortRelevance.v`, and the two should be introduced together
+there, since they are the same device at the two levels.
+
 ---
 
 ## Current state of affairs, 2026-09-10
