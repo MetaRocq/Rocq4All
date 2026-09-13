@@ -7081,6 +7081,67 @@ so the strengthening can be written where `chain_ind_gen` lives.
 
 ---
 
+## 141. A `conv_spine` is a `conv_subslet`, and one spec observation
+
+The first of the two steps section 140 left is done.
+`Conversion/PCUICChainProdInj.v` now proves
+
+    conv_spine_conv_subslet :
+      wf Σ -> cumul_typing_gaps Σ ->
+      wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ) ->
+      #|args| = context_assumptions Ξ ->
+      conv_spine (cumulSpec0 … Conv) (typing Σ) Γ (it_mkProd_or_LetIn Ξ C) args args' T ->
+      ∑ s s', conv_subslet Γ s s' Ξ
+
+and the general form it is proved from, `conv_spine_conv_subslet_gen`, which
+carries the `conv_subslet` built so far as an ACCUMULATOR over the part of the
+telescope already consumed. Only `wf Σ` and the gaps record are needed, and the
+gaps only for `cumulSpec0_typing`; none of the five algorithmic hypotheses of
+that section is used, which the theorem's type now shows.
+
+**Why an accumulator and not a peeled telescope.** A `conv_spine` types its
+PRIMED entries at the UNPRIMED types: its recursion substitutes the LEFT entry,
+so the primed side never receives a type of its own, while `conv_subslet` asks
+for `a' : subst0 s' T`. Each primed entry therefore has to be retyped by
+`type_Cumul` along `typing_subst_congr_list` applied to the DECLARATION's type,
+and that congruence needs the relation already established for the outer part.
+Carrying it as the induction's invariant makes it available exactly when it is
+needed; peeling the telescope from the inside would ask for the relation before
+it exists. The same shape as `conv_subst_Up'`, one level up.
+
+The only syntax the induction needs beyond what was in the tree is
+`subst_app_context_gen`, the context analogue of `subst_app_simpl`; upstream it
+is in `PCUICSpine.v`, which is not on this branch, so it is proved locally.
+
+**The spec observation.** `conv_spine` has NO let-in step: its only cons rule
+requires the head to be a `tProd`. `cd_Ind` walks `idecl.(ind_type)@[u]`, which
+by `ind_arity_eq` is `it_mkProd_or_LetIn (ind_params ,,, ind_indices) (tSort _)`,
+and in PCUIC those telescopes may contain `vdef` entries. So `cd_Ind` can relate
+two applied inductives only when the spine stops before the first let, and in
+particular an inductive whose PARAMETERS begin with a let-in can be compared
+only at the empty spine. Either the rule should zeta-reduce the declared type
+before walking it, or `conv_spine` should gain a let step mirroring
+`arity_spine_def`. The second is the smaller change and matches what
+`arity_spine` already does. Nothing in the present development trips on this,
+since the lemma above handles the let case (the entries are then related by the
+congruence on the let's BODY), but the rule as written is weaker than intended.
+Flagged rather than changed, since it is a change to the specification.
+
+**What is still missing** is only the second step of section 140: the two
+consecutive spines of a chain are over the same declared telescope at DIFFERENT
+universe instances, `Ξ@[u_k]` and `Ξ@[u_(k+1)]`, while `conv_subslet_trans`
+wants one context. Transport is `typing_univ_instance_congr_decl` per
+declaration, instantiated by the substitution built so far, so it is again an
+induction whose invariant is the transported prefix; stated generally it is
+transport of a `conv_subslet` along a `cumul_ctx` between the two telescopes.
+Packaging the result for `step_ind` also wants
+`wf_local Σ (Γ ,,, (ind_params ,,, ind_indices)@[u])`, which the tree does not
+yet have: there is no lemma turning `isType Σ Γ (it_mkProd_or_LetIn Δ T)` into
+`wf_local Σ (Γ ,,, Δ)`, and that is the iterated form of `inversion_Prod_dom`
+and `inversion_LetIn_decl` of PCUICValidity.v.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
