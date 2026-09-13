@@ -14,7 +14,10 @@
     - [chain_rigid_not_tProd]: a sort, or an applied inductive, does not
       chain-convert to a product.  This is [chain_sort_not_prod] and
       [chain_sort_not_ind] of section 7 of PCUICPiInjectivity.v read at the
-      two [rigid_concl] shapes at once.
+      two [rigid_concl] shapes at once.  PROVED, in
+      Conversion/PCUICChainProdInj.v, by the same argument as
+      [chain_tProd_inj] and on strictly fewer hypotheses: no relations are
+      accumulated, only the shape, so (O3) is not used.
     - [chain_tProd_inj]: injectivity of [tProd] along a conversion chain, on
       the domain and on the codomain.  This is what section 6 of
       PCUICPiInjectivity.v inverts one step of, and section 8 of that file

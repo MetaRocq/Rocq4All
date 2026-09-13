@@ -66,7 +66,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICValidity PCUICValidityFull PCUICCumulTyping
      PCUICContextConversionTyp PCUICTelescopeChain.
 From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
-     PCUICAlgoConvProps PCUICOpenStatements.
+     PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -226,6 +226,109 @@ Proof using All.
     + exact (chain_app chD (chain_ctx hcc wfext chD')).
 Qed.
 
+(* ========================================================================== *)
+(** * The second fact: no rigid codomain chain-converts to a product          *)
+(*                                                                            *)
+(*  The same argument as [chain_tProd_inj], read at the other two heads, and   *)
+(*  simpler: no relations are accumulated, only the SHAPE is propagated, so    *)
+(*  (O3) is not used at all.                                                   *)
+(*                                                                            *)
+(*  One ingredient had to be generalised first, and it is why this looked      *)
+(*  harder than it is: [conv_whnf_tSort_inv] of                                *)
+(*  Conversion/PCUICAlgoConvProps.v pins a sort on BOTH sides, so it           *)
+(*  PRESUPPOSES what the propagation needs.  Its right-hand side is left open  *)
+(*  below, by the same [depelim], and then a sort behaves exactly as a product *)
+(*  does.  The applied-inductive case needed nothing:                          *)
+(*  [conv_whnf_mkApps_tInd_inv] already quantifies its right-hand side.        *)
+(* ========================================================================== *)
+
+(** [conv_whnf_tSort_inv] of Conversion/PCUICAlgoConvProps.v pins a sort on
+    BOTH sides, so it presupposes what the propagation below needs.  This is
+    the same case analysis with the right-hand side left open. *)
+Lemma conv_whnf_tSort_right {Γ pb s u S} :
+  Σ ;;; Γ ⊢ tSort s ≤D[pb] u : tSort S ->
+  (∑ s', u = tSort s') + is_irrelevant typing Σ Γ (tSort S).
+Proof using Type.
+  intro h. depelim h.
+  - exfalso. eapply whne_tSort_False; eassumption.
+  - exfalso. eapply conv_ne_whnf_tSort; eassumption.
+  - exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+  - now right.
+  - exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+  - left. now eexists.
+  - exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+  - exfalso. symmetry in H. now apply mkApps_tSort_inv in H as [_ [=]].
+Qed.
+
+(** A rigid codomain is weak head normal. *)
+Lemma rigid_whnf {Γ R} : rigid_concl R -> whnf Σ Γ R.
+Proof using Type.
+  intros [[ps ->]|[ind [u [l ->]]]]; [apply whnf_tSort|apply whnf_tInd].
+Qed.
+
+(** One step: a rigid weak head normal form stays rigid.  The same argument as
+    [step_prod], at the other two heads. *)
+Lemma step_rigid {Γ X Y R s1} :
+  wf_local Σ Γ ->
+  whred (Σ := Σ) Γ X R -> rigid_concl R ->
+  @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
+  ∑ R', whred (Σ := Σ) Γ Y R' × rigid_concl R'.
+Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+  intros wfG hred hrig hst.
+  pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
+  apply red_typed_tSort in r as ->.
+  assert (et' : t' = R).
+  { eapply whnf_unique;
+      [exact (red_typed_whred r0)|exact w0|exact hred|exact (rigid_whnf hrig)]. }
+  subst t'.
+  destruct hrig as [[ps ->]|[ind [u0 [l ->]]]].
+  - destruct (conv_whnf_tSort_right c) as [[s' ->]|hirr].
+    + exists (tSort s'). split;
+        [exact (red_typed_whred r1)|exact (rigid_concl_sort s')].
+    + exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
+  - destruct (conv_whnf_mkApps_tInd_inv c)
+      as [[e|(univ' & args' & mdecl & idecl & sp & e & _)]|hirr].
+    + subst u'. exists (mkApps (tInd ind u0) l). split;
+        [exact (red_typed_whred r1)|exact (rigid_concl_ind _ _ _)].
+    + subst u'. exists (mkApps (tInd ind univ') args'). split;
+        [exact (red_typed_whred r1)|exact (rigid_concl_ind _ _ _)].
+    + exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
+  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+Qed.
+
+Lemma chain_rigid_gen {Γ X Z} (ch : Chain Σ Γ X Z) :
+  wf_local Σ Γ ->
+  forall R, whred (Σ := Σ) Γ X R -> rigid_concl R ->
+  ∑ R', whred (Σ := Σ) Γ Z R' × rigid_concl R'.
+Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+  induction ch as [X|X Y Z [s1 stc] ch ih]; intros wfG R hred hrig.
+  - exists R. split; [exact hred|exact hrig].
+  - destruct (step_rigid wfG hred hrig stc) as (R1 & hred1 & hrig1).
+    exact (ih wfG R1 hred1 hrig1).
+Qed.
+
+(** [chain_rigid_not_tProd] of PCUICTelescopeChain.v. *)
+Theorem chain_rigid_not_tProd_of : @chain_rigid_not_tProd cf Σ.
+Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+  intros Γ C na A B rc ch.
+  depelim ch.
+  - (* the empty chain: the rigid codomain IS the product *)
+    exact (rigid_concl_not_tProd rc na A B eq_refl).
+  - (* [wf_local] is not a premise of the statement and does not have to be:
+       the first step types its left side at a sort. *)
+    destruct c as [s1 stc].
+    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul C Y (tSort s1) stc)).
+    pose proof (wfG := typing_wf_local hX).
+    destruct (step_rigid wfG (whred_refl Γ C) rc stc) as (R1 & hred1 & hrig1).
+    destruct (chain_rigid_gen ch wfG R1 hred1 hrig1) as (R' & hredZ & hrigZ).
+    assert (e : R' = tProd na A B).
+    { eapply whnf_unique;
+        [exact hredZ|exact (rigid_whnf hrigZ)|apply whred_refl|apply whnf_tProd]. }
+    subst R'.
+    exact (rigid_concl_not_tProd hrigZ na A B eq_refl).
+  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+Qed.
+
 (** [chain_tProd_inj] of PCUICTelescopeChain.v. *)
 Theorem chain_tProd_inj_of : @chain_tProd_inj cf Σ.
 Proof using All.
@@ -243,6 +346,34 @@ Proof using All.
   noconf e.
   split; [exact chA|exact chD].
   Unshelve. all: try exact hRelExcl; try exact wfΣ.
+Qed.
+
+(* ========================================================================== *)
+(** * What is left                                                            *)
+(*                                                                            *)
+(*  Two of the three facts PCUICTelescopeChain.v reduces [telescope_chain_app] *)
+(*  to are proved above, so the whole of validity's residue now sits behind    *)
+(*  [letin_sort_inv] and the hypotheses of this section.  The two theorems     *)
+(*  below say exactly that, so that the remaining debt is visible in one type. *)
+(* ========================================================================== *)
+
+Theorem telescope_chain_app_of_letin (hLet : @letin_sort_inv cf Σ) :
+  telescope_chain_app Σ.
+Proof using All.
+  exact (telescope_chain_app_of gaps chain_rigid_not_tProd_of
+           chain_tProd_inj_of hLet).
+Qed.
+
+(** [PCUICValidityProj.IndParamsStatement], validity's residue, from
+    [letin_sort_inv] and this section's hypotheses.  Through
+    [PCUICValidityFull.validity_proj_of_ind_params] this is also (G5), through
+    Conversion/PCUICAlgoConvSym.v it is [cd_eta_record]'s parameter subslet,
+    and through PCUICConstructSpine.v it is (G2a). *)
+Theorem ind_params_of_letin (hLet : @letin_sort_inv cf Σ) :
+  @IndParamsStatement cf Σ.
+Proof using All.
+  exact (ind_params_of_conversion_facts gaps chain_rigid_not_tProd_of
+           chain_tProd_inj_of hLet).
 Qed.
 
 End ChainProdInj.
