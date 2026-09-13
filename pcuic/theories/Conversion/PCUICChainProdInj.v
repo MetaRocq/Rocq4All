@@ -1038,4 +1038,35 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
                  (wf_local_weaken wfΓ wf0) hass hstep hrest).
 Qed.
 
+(** Injectivity of an applied inductive along a chain, with the entries as a
+    [conv_subslet] instead of an [All2 (TChain Γ)].  This is
+    [chain_tInd_inj_of] at the strength its consumers want. *)
+Theorem chain_tInd_inj_subslet {Γ i univ args i' univ' args' mdecl idecl} :
+  declared_inductive Σ i mdecl idecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  #|args| = context_assumptions (ind_params mdecl ,,, ind_indices idecl) ->
+  Chain Σ Γ (mkApps (tInd i univ) args) (mkApps (tInd i' univ') args') ->
+  (i = i')
+  × cmp_universe_instance (compare_universe Σ Conv) univ univ'
+  × (((univ' = univ) × (args' = args))
+     + (consistent_instance_ext Σ (ind_universes mdecl) univ
+        × consistent_instance_ext Σ (ind_universes mdecl) univ'
+        × conv_subslet (Σ := Σ) Γ (List.rev args) (List.rev args')
+            ((ind_params mdecl ,,, ind_indices idecl)@[univ]))).
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+  intros isdecl wfΞ hass wfΓ hlen ch.
+  destruct (chain_ind_subslet ch isdecl wfΞ hass wfΓ univ args hlen
+              (whred_refl Γ _))
+    as (univ2 & args2 & hredZ & hui & hres).
+  assert (e : mkApps (tInd i univ2) args2 = mkApps (tInd i' univ') args').
+  { eapply whnf_unique;
+      [exact hredZ|apply whnf_tInd|apply whred_refl|apply whnf_tInd]. }
+  destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
+  noconf hhd. subst args2.
+  split; [reflexivity|]. split; [exact hui|exact hres].
+  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+Qed.
+
 End ChainProdInj.

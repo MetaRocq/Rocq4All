@@ -1169,6 +1169,21 @@ Proof using Type.
              (cumul_Refl typing Σ Γ Conv (subst0 s0 t) (subst0 s0 T) hty)).
 Qed.
 
+(** Splitting off the OUTER half.  The parameters of an inductive sit outside
+    its indices, so this is how the relation between two full spines gives the
+    relation between their parameter halves.  Only this direction is
+    available: the inner half's primed entries are typed against the UNPRIMED
+    outer substitution, which is not what a [conv_subslet] over the inner
+    context alone would say. *)
+Lemma conv_subslet_skipn {Γ ss ss'} (Ξ Ξ' : context) :
+  conv_subslet Γ ss ss' (Ξ ,,, Ξ') ->
+  conv_subslet Γ (skipn #|Ξ'| ss) (skipn #|Ξ'| ss') Ξ.
+Proof using Type.
+  induction Ξ' as [|d Ξ' ih] in ss, ss' |- *; cbn; intro h.
+  - exact h.
+  - depelim h; cbn; now apply ih.
+Qed.
+
 (** Transitivity.  This is the composition the conversion CHAIN needs: a chain
     relates its two ends through intermediate spines, and each consecutive
     pair is a [conv_subslet], so what is missing to collapse the chain into a
