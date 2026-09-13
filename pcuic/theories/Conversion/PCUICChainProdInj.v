@@ -69,6 +69,8 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormal PCUICAlgoConv
      PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj
      PCUICInduction PCUICSubslet PCUICSubstitution PCUICLiftSubst
      PCUICUnivSubstitutionTyp PCUICUnivInstanceCongr PCUICClosedTyp
+     PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
+     PCUICCasePredicate
      PCUICConstructSpine.
 
 From Stdlib Require Import ssreflect ssrbool.
@@ -1066,6 +1068,100 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
   noconf hhd. subst args2.
   split; [reflexivity|]. split; [exact hui|exact hres].
+  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+Qed.
+
+(* ========================================================================== *)
+(** * The constructor spine, with its conclusion related to the ambient one   *)
+(*                                                                            *)
+(*  [PCUICConstructSpine.construct_ind_ind_eq] builds the conversion CHAIN     *)
+(*  from the constructor's residual conclusion to the type the derivation      *)
+(*  ends at, and then throws it away on the injectivity hypothesis.  Here it   *)
+(*  is kept: the residual telescope has no assumptions, so it zeta-reduces to  *)
+(*  an applied inductive ([telescope_ind_whred_nil]), and [chain_ind_subslet]  *)
+(*  turns the chain into a relation between that spine and the ambient one.    *)
+(*  [conv_subslet_skipn] then splits off the PARAMETER half, which is the      *)
+(*  half [branch_spine_subst_stmt] wants.                                      *)
+(* ========================================================================== *)
+
+Lemma ctx_inst_length {P Γ args Δ} :
+  ctx_inst P Γ args Δ -> #|args| = context_assumptions Δ.
+Proof using Type.
+  induction 1; cbn; [reflexivity| |];
+    rewrite IHX context_assumptions_subst_telescope //.
+Qed.
+
+(** A constructor has as many indices as its inductive, read off [on_cindices]. *)
+Lemma cstr_indices_length {ind k mdecl idecl cdecl} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  #|cstr_indices cdecl| = context_assumptions (ind_indices idecl).
+Proof using wfΣ.
+  intro declc.
+  destruct (on_declared_constructor declc) as [[oni oib] [cunivs [_ onc]]].
+  pose proof (h := ctx_inst_length onc.(on_cindices)).
+  rewrite context_assumptions_rev context_assumptions_lift_context in h.
+  exact h.
+Qed.
+
+Theorem construct_ind_spine_conv (hsp : telescope_chain_app Σ)
+    {Γ ind k u args ind' u' args' mdecl idecl cdecl} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
+  (ind = ind')
+  × ∑ l0,
+      (#|l0| = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
+      × cmp_universe_instance (compare_universe Σ Conv) u u'
+      × (((u' = u) × (args' = l0))
+         + (consistent_instance_ext Σ (ind_universes mdecl) u
+            × consistent_instance_ext Σ (ind_universes mdecl) u'
+            × conv_subslet (Σ := Σ) Γ (List.rev l0) (List.rev args')
+                ((ind_params mdecl ,,, ind_indices idecl)@[u])
+            × conv_subslet (Σ := Σ) Γ
+                (skipn #|ind_indices idecl| (List.rev l0))
+                (skipn #|ind_indices idecl| (List.rev args'))
+                ((ind_params mdecl)@[u]))).
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+  intros declc wfΞ hass wfΓ ht.
+  pose proof (typing_construct_app_type ht ind k u args eq_refl) as hcat.
+  destruct (construct_app_arity_spine hsp hcat)
+    as (mdecl0 & idecl0 & cdecl0 & T0 & declc0 & cu & sp & ch).
+  unshelve epose proof (dg := declared_constructor_to_gen declc); eauto.
+  unshelve epose proof (dg0 := declared_constructor_to_gen declc0); eauto.
+  destruct (declared_constructor_inj dg dg0) as (emd & eid & ecd).
+  subst mdecl0 idecl0 cdecl0.
+  destruct (type_of_constructor_shape (u := u) declc) as (Δ & l & heq & hassΔ & hlenl).
+  rewrite heq in sp.
+  destruct (arity_spine_ind_concl Δ sp) as (Δ' & l' & e0 & hl' & hcount).
+  rewrite e0 in ch.
+  destruct (ind_telescope_chain_ind_of Γ Δ' ind u l' ind' u' args' ch)
+    as (hΔ' & hindeq & _).
+  destruct (telescope_ind_whred_nil (Γ := Γ) Δ' (ind := ind) (u := u) (l := l') hΔ')
+    as [l0 [hred0 elen0]].
+  (* the length of the constructor's own conclusion spine *)
+  destruct (on_declared_inductive declc.p1) as [oni _].
+  assert (hlen0 : #|l0| = context_assumptions (ind_params mdecl ,,, ind_indices idecl)).
+  { rewrite elen0 hl' hlenl context_assumptions_app.
+    rewrite -(onNpars oni) -(cstr_indices_length declc). lia. }
+  split; [exact hindeq|].
+  exists l0. split; [exact hlen0|].
+  destruct (chain_ind_subslet ch declc.p1 wfΞ hass wfΓ u l0 hlen0 hred0)
+    as (univ2 & args2 & hredZ & hui & hres).
+  assert (e : mkApps (tInd ind univ2) args2 = mkApps (tInd ind' u') args').
+  { eapply whnf_unique;
+      [exact hredZ|apply whnf_tInd|apply whred_refl|apply whnf_tInd]. }
+  destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
+  noconf hhd. subst args2.
+  split; [exact hui|].
+  destruct hres as [[-> ->]|(hcu & hcu' & hrel)].
+  - left. now split.
+  - right. split; [exact hcu|]. split; [exact hcu'|]. split; [exact hrel|].
+    rewrite subst_instance_app_ctx in hrel.
+    relativize #|ind_indices idecl|;
+      [exact (conv_subslet_skipn (ind_params mdecl)@[u] (ind_indices idecl)@[u] hrel)
+      |now rewrite length_map].
   Unshelve. all: try exact hRelExcl; try exact wfΣ.
 Qed.
 
