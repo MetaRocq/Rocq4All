@@ -6067,6 +6067,40 @@ projection's type, and the `well_subst` for that substitution is the
 projection context subslet, which is `IndParamsStatement` and so
 `telescope_chain_app`.
 
+**A third design, forced by `type_App`, and the reason the estimates keep
+moving.** Running the induction interactively closes `type_Rel` and
+`type_Sort` at once and then stops at `type_App`. The CONVERSION component is
+fine there: `cumul_App` concludes at `B.[⇑σ]{0:=u.[σ]}`, which is
+`(B{0:=u}).[σ]` on the nose. The TYPING component is not. With the conjoined
+motive above it reads `Σ ;;; Δ |- t.[σ'] : A.[σ]`, so at an application it
+must produce `tApp t.[σ'] u.[σ'] : B.[⇑σ]{0:=u.[σ]}`, while `type_App` gives
+it at `B.[⇑σ]{0:=u.[σ']}`. Closing that gap is (G4) at `B.[⇑σ]` for `u.[σ]`
+against `u.[σ']`, which is the theorem itself at a term that is a subterm of
+no derivation in sight. The case does not close.
+
+The fix is to type the right-hand side at its OWN types,
+`Σ ;;; Δ |- t.[σ'] : A.[σ']`, and then `type_App` lands at
+`(B{0:=u}).[σ']` with nothing to reconcile. But that conclusion lives in the
+`σ'` extension under a binder while the conversion lives in the `σ` one, so
+the induction has to be invoked at both, and then BOTH substitutions have to
+be usable in both extensions, which is where `usubst` came in.
+
+So the motive is a TRIPLE: the left typing `t.[σ] : A.[σ]`, the right typing
+`t.[σ'] : A.[σ']`, and the conversion `t.[σ] ≤s[Conv] t.[σ'] : A.[σ]`. With
+all three, neither substitution has to be a `well_subst` at all: stability is
+re-proved as the first two components instead of imported from
+`type_inst`, so `usubst` is never needed, in either extension, and the
+`vdef` obstruction disappears for good. Every case then produces three
+components and the binder cases invoke the induction hypothesis twice, once
+per extension. No context conversion anywhere.
+
+That is the design to build. The file in the tree still has the conjoined
+version; its `conv_subst`, its two `Up` lemmas and `ext_pair` survive almost
+unchanged, since what changes is which typings the record carries, not how it
+travels under a binder. The honest summary of three attempts: each obstruction
+was real, each was found only by running the cases, and none of them is
+visible from the statement of (G4).
+
 ---
 
 ## Current state of affairs, 2026-09-10
