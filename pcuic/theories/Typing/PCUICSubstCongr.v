@@ -65,6 +65,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
   PCUICWfUniverses PCUICValidity PCUICOpenStatementsCore
   PCUICSubslet PCUICSubstitution PCUICValidityProj PCUICProjTypeValid
+  PCUICContextSubst
   PCUICValidityFull PCUICInstTyp PCUICContextConversionTyp PCUICWeakeningTyp
   PCUICUnivInstanceCongr PCUICCases PCUICSigmaCalculus PCUICInstDef
   PCUICOnFreeVars PCUICOnFreeVarsSpec PCUICClosedTyp PCUICInstConv PCUICRenameConv
@@ -1454,6 +1455,108 @@ Proof using All.
                       (conv_subslet2_conv_subst wfΓ (typing_wf_local hu) wfΔ'
                          hcc h)).
   rewrite !subst0_inst. exact hc.
+Qed.
+
+(** Inversions with names of our own, as for [conv_subslet_ass_inv]. *)
+Lemma context_subst_ass_inv {Ξ args ss} {na : aname} {T} :
+  context_subst (Ξ ,, vass na T) args ss ->
+  ∑ a args0 s0, (args = args0 ++ [a]) × (ss = a :: s0)
+                × context_subst Ξ args0 s0.
+Proof using Type.
+  intro h. depelim h. eexists _, _, _.
+  split; [reflexivity|]. split; [reflexivity|]. assumption.
+Qed.
+
+Lemma context_subst_def_inv {Ξ args ss} {na : aname} {b T} :
+  context_subst (Ξ ,, vdef na b T) args ss ->
+  ∑ s0, (ss = subst0 s0 b :: s0) × context_subst Ξ args s0.
+Proof using Type.
+  intro h. depelim h. eexists _. split; [reflexivity|]. assumption.
+Qed.
+
+Lemma subslet_ass_inv {Γ ss Ξ} {na : aname} {T a} :
+  subslet Σ Γ (a :: ss) (Ξ ,, vass na T) ->
+  subslet Σ Γ ss Ξ × (Σ ;;; Γ |- a : subst0 ss T).
+Proof using Type. intro h. depelim h. now split. Qed.
+
+Lemma subslet_def_inv {Γ ss Ξ} {na : aname} {b T x} :
+  subslet Σ Γ (x :: ss) (Ξ ,, vdef na b T) ->
+  subslet Σ Γ ss Ξ × (Σ ;;; Γ |- subst0 ss b : subst0 ss T).
+Proof using Type. intro h. depelim h. now split. Qed.
+
+(** Two convertible contexts instantiated by the SAME arguments give two
+    related substitution lists.  This is what [conv_subslet_conv_ctx] does for
+    assumption contexts, without the restriction: at a let the two entries are
+    the two BODIES substituted, which differ, and that is exactly what
+    [conv_subslet2] allows and [conv_subslet] does not. *)
+Lemma conv_subslet2_of_ctx_rel {Γ} (Ξ0 Ξ1 : context) :
+  wf_local Σ Γ ->
+  conv_ctx_rel Γ Ξ0 Ξ1 ->
+  wf_local Σ (Γ ,,, Ξ0) -> wf_local Σ (Γ ,,, Ξ1) ->
+  cumul_ctx Σ (Γ ,,, Ξ1) (Γ ,,, Ξ0) ->
+  forall args ss0 ss1,
+    context_subst Ξ0 args ss0 -> context_subst Ξ1 args ss1 ->
+    subslet Σ Γ ss0 Ξ0 ->
+    conv_subslet2 Γ ss0 ss1 Ξ0 Ξ1.
+Proof using All.
+  intros wfΓ hrel.
+  assert (hcl : is_closed_context Γ) by exact (wf_local_closed_context wfΓ).
+  induction hrel as [|d0 d1 Ξ0 Ξ1 hrel ih hd];
+    intros wf0 wf1 hcc args ss0 ss1 hcs0 hcs1 hsub.
+  - depelim hcs0. depelim hcs1. constructor.
+  - destruct (All_local_env_tip wf0) as [wf0' _].
+    destruct (All_local_env_tip wf1) as [wf1' _].
+    pose proof (hcc' := hcc). depelim hcc'.
+    depelim hd.
+    + (* an assumption *)
+      destruct (context_subst_ass_inv hcs0) as (a & args0 & s00 & e0 & -> & hcs0').
+      destruct (context_subst_ass_inv hcs1) as (a1 & args1 & s10 & e1 & -> & hcs1').
+      destruct (app_inj_tail _ _ _ _ (eq_trans (eq_sym e0) e1)) as [ea eb].
+      subst args1 a1.
+      destruct (subslet_ass_inv hsub) as [hsub0 hty0].
+      destruct eqt as [[hTconv hTl] hTr].
+      pose proof (ih' := ih wf0' wf1' hcc' _ _ _ hcs0' hcs1' hsub0).
+      assert (hsub1 : subslet Σ Γ s10 Ξ1) by exact (conv_subslet2_right ih').
+      assert (hc0 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s00 t) (subst0 s00 t')
+                      (tSort s))
+        by exact (conv_subslet_subst_conv wfΓ wf0' hsub0 hTconv).
+      assert (hc1 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s00 t') (subst0 s10 t')
+                      (tSort s))
+        by exact (typing_subst_congr_list2 wfΓ wf1' hcc' ih' hTr).
+      assert (hTr1 : Σ ;;; Γ |- subst0 s10 t' : tSort s)
+        by exact (substitution (Δ := []) hsub1
+                    (context_cumulativity_typing hcc' wf1' hTr)).
+      assert (hc : @cumulSpec0 cf typing Σ Γ Cumul (subst0 s00 t) (subst0 s10 t')
+                     (tSort s)).
+      { eapply cumul_Trans; [exact hcl| |].
+        - eapply cumul_Sym. eapply cumul_Sym. exact hc0.
+        - eapply cumul_Sym. eapply cumul_Sym. exact hc1. }
+      refine (conv_subslet2_ass Γ Ξ0 Ξ1 s00 s10 na na' t t' a a ih' hty0 _ _).
+      * exact (type_Cumul Σ Γ a (subst0 s00 t) (subst0 s10 t') s hty0 hTr1 hc).
+      * exact (cumul_Refl typing Σ Γ Conv a (subst0 s00 t) hty0).
+    + (* a definition *)
+      destruct (context_subst_def_inv hcs0) as (s00 & -> & hcs0').
+      destruct (context_subst_def_inv hcs1) as (s10 & -> & hcs1').
+      destruct (subslet_def_inv hsub) as [hsub0 hty0].
+      destruct eqt as [[hTconv hTl] hTr].
+      destruct eqb as [[hbconv hbl] hbr].
+      pose proof (ih' := ih wf0' wf1' hcc' _ _ _ hcs0' hcs1' hsub0).
+      assert (hsub1 : subslet Σ Γ s10 Ξ1) by exact (conv_subslet2_right ih').
+      assert (hbr1 : Σ ;;; Γ |- subst0 s10 b' : subst0 s10 t')
+        by exact (substitution (Δ := []) hsub1
+                    (context_cumulativity_typing hcc' wf1'
+                       (type_Cumul Σ (Γ ,,, Ξ0) b' t t' s hbr hTr
+                          (cumul_Sym typing Σ (Γ ,,, Ξ0) Cumul t' t (tSort s)
+                             (cumul_Sym typing Σ (Γ ,,, Ξ0) Conv t t' (tSort s)
+                                hTconv))))).
+      assert (hc0 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s00 b) (subst0 s00 b')
+                      (subst0 s00 t))
+        by exact (conv_subslet_subst_conv wfΓ wf0' hsub0 hbconv).
+      assert (hc1 : @cumulSpec0 cf typing Σ Γ Conv (subst0 s00 b') (subst0 s10 b')
+                      (subst0 s00 t))
+        by exact (typing_subst_congr_list2 wfΓ wf1' hcc' ih' hbr).
+      refine (conv_subslet2_def Γ Ξ0 Ξ1 s00 s10 na na' t t' b b' ih' hty0 hbr1 _).
+      eapply cumul_Trans; [exact hcl|exact hc0|exact hc1].
 Qed.
 
 End SubstCongrGen.
