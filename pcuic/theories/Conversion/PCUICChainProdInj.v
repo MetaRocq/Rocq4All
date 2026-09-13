@@ -1384,4 +1384,170 @@ Proof using wfΣ gaps.
   intros Ξ0r Ξ1r d0 d1 hd. rewrite -app_context_assoc. exact hd.
 Qed.
 
+(** Two small readings of [assumption_context]: a context with no definitions
+    has as many assumptions as declarations, and a [context_subst] over one is
+    just the reversed spine. *)
+Lemma assumption_context_len {Ξ : context} :
+  assumption_context Ξ -> context_assumptions Ξ = #|Ξ|.
+Proof using Type. induction 1; cbn; [reflexivity|congruence]. Qed.
+
+Lemma context_subst_assumption_rev {Ξ args ss} :
+  assumption_context Ξ -> context_subst Ξ args ss -> ss = List.rev args.
+Proof using Type.
+  intros hass h. induction h.
+  - reflexivity.
+  - rewrite List.rev_app_distr. cbn. f_equal. apply IHh. now depelim hass.
+  - exfalso. now depelim hass.
+Qed.
+
+(** The spine of a constructor application substitutes into the branch context
+    at the CASE's parameters and instance, and the two substitutions, the
+    constructor's and the case's, are related.  This is the first component of
+    [branch_spine_subst_stmt], with the standing let-free restriction on the
+    declared telescope (section 141 of TO_REVIEW.md) taken as a hypothesis. *)
+Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  ∑ ss0,
+    conv_subslet2 (Σ := Σ) Γ ss0
+      (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+         (skipn (ind_npars mdecl) args))
+      (inst_case_context (firstn (ind_npars mdecl) args) u
+         (cstr_branch_context ind mdecl cdecl))
+      (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  destruct (on_declared_inductive declc.p1) as [oni oib].
+  pose proof (hnp := onNpars oni).
+  assert (hclp : closed_ctx (ind_params mdecl))
+    by exact (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ (onParams oni)).
+  destruct (construct_ind_spine_conv hsp declc wfΞ hass wfΓ ht)
+    as (_ & cu & Δ & l & ss & heq & hcs & hsub & heqΔ & hlenl & hpars & hui & hres).
+  (* the telescope, split at the parameters *)
+  assert (heqΔ' : Δ = (ind_params mdecl)@[u]
+                      ,,, (cstr_branch_context ind mdecl cdecl)@[u]).
+  { rewrite heqΔ. exact (ctor_telescope_split hclp hassp cu). }
+  clear heqΔ. subst Δ.
+  set (Pu := (ind_params mdecl)@[u]) in *.
+  set (Ξu := (cstr_branch_context ind mdecl cdecl)@[u]) in *.
+  assert (hassPu : assumption_context Pu)
+    by exact (assumption_context_subst_instance u _ hassp).
+  assert (hcap : context_assumptions Pu = ind_npars mdecl)
+    by (subst Pu; rewrite context_assumptions_subst_instance; lia).
+  (* the spine splits with it, and the parameter half is the reversed spine *)
+  destruct (context_subst_app hcs) as [hcsa hcsp].
+  rewrite hcap in hcsa, hcsp.
+  pose proof (hrevp := context_subst_assumption_rev hassPu hcsp).
+  destruct (subslet_app_inv hsub) as [hsubp hsuba].
+  rewrite hrevp in hcsa, hsuba, hsubp.
+  set (pars0 := firstn (ind_npars mdecl) args) in *.
+  set (Ξ0 := inst_case_context pars0 u (cstr_branch_context ind mdecl cdecl)) in *.
+  set (Ξ1 := inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)) in *.
+  assert (wfΔu : wf_local Σ (Γ ,,, Pu ,,, Ξu)).
+  { pose proof (h := ctor_telescope_wf_local declc cu wfΓ).
+    rewrite (ctor_telescope_split (cdecl := cdecl) hclp hassp cu) in h.
+    rewrite -app_context_assoc. exact h. }
+  assert (wfPu : wf_local Σ (Γ ,,, Pu)).
+  { apply All_local_env_app_inv in wfΔu as [w wrel]. exact w. }
+  assert (wfΞ0 : wf_local Σ (Γ ,,, Ξ0))
+    by exact (substitution_wf_local hsubp wfΔu).
+  (* the parameters at the case's instance: either the degenerate case, where
+     the two spines are equal, or the relation injectivity returned *)
+  assert (hpar : consistent_instance_ext Σ (ind_universes mdecl) u'
+                 × conv_subslet (Σ := Σ) Γ (List.rev pars0) (List.rev pars1) Pu).
+  { destruct hres as [[eu eargs]|(hcu & hcu' & _ & hrelp)].
+    - subst u'. split; [exact cu|].
+      assert (epars : pars1 = pars0).
+      { rewrite -hpars -eargs firstn_app hlenp Nat.sub_diag
+          firstn_O app_nil_r firstn_all2; [lia|reflexivity]. }
+      rewrite epars. exact (conv_subslet_refl hsubp).
+    - split; [exact hcu'|].
+      assert (e1 : skipn #|ind_indices idecl| (List.rev (pars1 ++ indices))
+                   = List.rev pars1).
+      { rewrite List.rev_app_distr.
+        relativize #|ind_indices idecl|; [apply skipn_all_app|]. now len. }
+      assert (elenl : #|map (subst0 ss) l|
+                      = (ind_npars mdecl + #|ind_indices idecl|)%nat).
+      { rewrite length_map hlenl context_assumptions_app.
+        rewrite (assumption_context_len hassi). lia. }
+      assert (e0 : skipn #|ind_indices idecl| (List.rev (map (subst0 ss) l))
+                   = List.rev pars0).
+      { rewrite -{1}(firstn_skipn (ind_npars mdecl) (map (subst0 ss) l)).
+        rewrite List.rev_app_distr hpars.
+        relativize #|ind_indices idecl|; [apply skipn_all_app|].
+        rewrite List.length_rev length_skipn elenl. lia. }
+      rewrite e0 e1 in hrelp. exact hrelp. }
+  destruct hpar as [cu' hconvp].
+  set (Pu' := (ind_params mdecl)@[u']) in *.
+  set (Ξu' := (cstr_branch_context ind mdecl cdecl)@[u']) in *.
+  destruct (branch_ctx_rel_halves declc hclp hassp cu cu' hui wfΓ) as [hrelp hrelb].
+  assert (hcs2p : conv_subslet2 (Σ := Σ) Γ (List.rev pars0) (List.rev pars1) Pu Pu')
+    by exact (conv_subslet2_of_conv_subslet Pu Pu' wfΓ wfPu hassPu hrelp hconvp).
+  assert (wfΔu' : wf_local Σ (Γ ,,, Pu' ,,, Ξu')).
+  { pose proof (h := ctor_telescope_wf_local declc cu' wfΓ).
+    rewrite (ctor_telescope_split (cdecl := cdecl) hclp hassp cu') in h.
+    rewrite -app_context_assoc. exact h. }
+  assert (wfPu' : wf_local Σ (Γ ,,, Pu')).
+  { apply All_local_env_app_inv in wfΔu' as [w wrel]. exact w. }
+  assert (hccp : cumul_ctx Σ (Γ ,,, Pu') (Γ ,,, Pu))
+    by exact (conv_ctx_rel_to_cumul_ctx_rev wfΓ wfPu' hrelp).
+  assert (hccp' : cumul_ctx Σ (Γ ,,, Pu) (Γ ,,, Pu'))
+    by exact (conv_ctx_rel_to_cumul_ctx wfΓ hrelp).
+  assert (wfmix : wf_local Σ (Γ ,,, Pu ,,, Ξu'))
+    by exact (fst (context_cumulativity_wf_local hccp' wfPu wfΔu')).
+  (* the two branch contexts are related, and the case's is well formed *)
+  assert (hrel01 : conv_ctx_rel (Σ := Σ) Γ Ξ0 Ξ1)
+    by exact (conv_ctx_rel_subst Ξu Ξu' wfΓ wfPu wfPu' wfΔu wfmix hccp hcs2p hrelb).
+  assert (wfΞ1 : wf_local Σ (Γ ,,, Ξ1))
+    by exact (substitution_wf_local (conv_subslet2_right hcs2p) wfΔu').
+  assert (hcc01 : cumul_ctx Σ (Γ ,,, Ξ1) (Γ ,,, Ξ0))
+    by exact (conv_ctx_rel_to_cumul_ctx_rev wfΓ wfΞ1 hrel01).
+  (* the arity equation, so that [mk_ctx_subst] is a [context_subst] *)
+  pose proof (hlenargs := context_subst_assumptions_length hcs).
+  rewrite context_assumptions_app hcap in hlenargs.
+  assert (harity : context_assumptions Ξ1 = #|skipn (ind_npars mdecl) args|).
+  { rewrite length_skipn /Ξ1 /inst_case_context.
+    rewrite context_assumptions_subst_context context_assumptions_subst_instance
+            cstr_branch_context_assumptions.
+    revert hlenargs. rewrite /Ξu.
+    rewrite context_assumptions_subst_instance cstr_branch_context_assumptions.
+    lia. }
+  exists (firstn #|Ξu| ss).
+  exact (conv_subslet2_of_ctx_rel Ξ0 Ξ1 wfΓ hrel01 wfΞ0 wfΞ1 hcc01
+           (skipn (ind_npars mdecl) args) (firstn #|Ξu| ss) _
+           hcsa (mk_ctx_subst_spec harity) hsuba).
+Qed.
+
+(** The [subslet] itself, which is what [branch_spine_subst_stmt] asks for,
+    modulo the binder names [case_branch_context] puts on with
+    [map2 set_binder_name]. *)
+Corollary branch_ctx_subslet (hsp : telescope_chain_app Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  subslet Σ Γ
+    (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+       (skipn (ind_npars mdecl) args))
+    (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
+    as [ss0 h].
+  exact (conv_subslet2_right h).
+Qed.
+
 End ChainProdInj.
