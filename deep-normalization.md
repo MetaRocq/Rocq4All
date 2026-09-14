@@ -4,8 +4,9 @@
 section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
-The first conditional soundness and completeness lemmas are proved; the full
-metatheory and a certified total checker remain unfinished.
+The structural soundness proof, raw-step proof under explicit lower-level
+obligations, and initial completeness clauses are proved. General deep
+comparison soundness and a certified total checker remain unfinished.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:
@@ -130,7 +131,7 @@ reuse the legacy module's generic spine/list machinery, but contain no legacy
 reduction or algorithmic conversion derivations. They are a relational
 specification of an algorithm, not yet an executable total conversion checker.
 
-## First correctness and completeness proofs
+## Soundness and initial completeness proofs
 
 [`PCUICAlgoConvHybridSound.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridSound.v)
 proves `hybrid_impl_spec_all` by mutual induction over all four judgments,
@@ -140,12 +141,66 @@ The hypotheses are explicit:
 - `wf Σ`;
 - `HybridHeadSound Σ`: each well-typed **raw** hybrid head step is a
   declarative conversion at the same type;
-- the existing `ind_spine_inversion`, `record_eta_typing` and
-  `record_eta_ctor_spine` obligations used to justify record eta.
+- `ctor_param_telescope` and `record_proj_telescope`, the two declaration
+  facts needed to walk the record constructor's parameters and fields.
 
-This is conditional soundness. `HybridHeadSound` is still open; no legacy
-normalization, soundness, completeness or type-independence theorem is assumed
-for the new algorithm. Spec-only record/spine proof helpers are reused.
+[`PCUICAlgoConvHybridRecord.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridRecord.v)
+proves record-eta congruence from those two telescope facts. It derives
+inductive-spine inversion from the existing validity theorem and proves
+`cumulSpec_mkApps_telescope`, including the let case. The former separate
+`record_eta_ctor_spine` hypothesis is eliminated. This does not change the
+algorithm's generic `conv_spine` relation or its limitation for let entries.
+
+[`PCUICAlgoConvHybridReduction.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridReduction.v)
+proves `hybrid_head_sound_gen` by induction on **typing**, including
+`type_Cumul`. In the irrelevant-case clause it converts the actual deep
+guard to the declarative guard and transports the case indices between the
+reduction data and the typing derivation. This establishes raw-step soundness
+at the assigned type, including types reached through cumulativity.
+
+The assembled `hybrid_sound_from_residues` theorem no longer takes
+`HybridHeadSound`. Besides `wf Σ`, its remaining premises are exactly:
+
+| Premise | What remains to prove |
+|---|---|
+| `DeepTypeComparisonSound Σ` | Equal deep type normal forms imply declarative conversion, for all forms and dependent subderivations. |
+| `beta_obligation Σ` | Beta conversion at any assigned application type, requiring lambda/product generation and type transport. |
+| `relevance_indices_independent Σ` | Transport relevance between two typings of the same inductive scrutinee. |
+| `iota_irrel_indices_independent Σ` | Transport both irrelevance and the return/branch guard between the index lists in those typings. |
+| `ctor_param_telescope` | Constructor parameters are typed along the declared parameter telescope. |
+| `record_proj_telescope` | The remaining constructor telescope has the instantiated projection types and ends at the record type. |
+
+Thus **general soundness is still conditional**. These are theorem
+parameters, not newly postulated axioms. They have not been reduced to just
+the intended normalization and type-constructor injectivity assumptions.
+No legacy algorithmic soundness, completeness or type-independence theorem
+is assumed for the new algorithm; declarative typing/conversion helpers are
+reused.
+
+[`PCUICNormalSound.v`](pcuic/theories/Conversion/PCUICNormalSound.v) proves
+actual fragments of the deep-comparison obligation by structural induction
+on `normal_derivation`:
+
+- `deep_type_typing` recovers the source sorting of every type normalization.
+- `deep_type_atom_sound` and `deep_normal_atom_sound` give typed readbacks
+  and declarative conversion for sort and variable outputs. Their sources
+  may reduce first; term conversion is transported back to the original
+  expected type.
+- `deep_type_atomic_comparison_sound` and
+  `deep_normal_atomic_comparison_sound` justify the actual boolean comparison
+  on these outputs. Sorts are compared modulo universe constraints. Term
+  derivations may choose different sorting levels and expected type normal
+  forms, provided their assigned type is the same.
+- `deep_normal_proof_comparison_sound` proves conversion of terms erased to
+  proof markers at the same proposition, without evaluating either proof.
+
+These results do not assume general deep-comparison soundness or a
+normalization instance. The atomic comparison results use `wf Σ`; proof
+erasure and source sorting are structural. Extending them to products,
+dependent spines, eta, branches and fixpoints requires comparing derivations
+in convertible contexts and aligning their expected types and sorting
+levels. In particular, equality of the outer `nfLambda` constructor alone
+does not discharge the dependent eta-body comparison.
 
 [`PCUICAlgoConvHybridCase.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridCase.v)
 isolates two unproved properties of **deep type** normalization:
@@ -158,6 +213,12 @@ They are definitions used as local hypotheses, not global axioms.
   declarative rule, including the branch-context lift and projection order.
   The auxiliary `irrelevant_case_spec_data` carries predicate/branch typing
   premises; deriving those from case typing is not silently assumed.
+- `hybrid_iota_irrel_atomic_spec` proves this clause when both guard types
+  normalize to sorts or variables, using the proved atomic comparison
+  theorem. It needs no general deep-comparison or head-step soundness
+  hypothesis. The raw-step theorem above obtains the predicate/branch typing
+  premises from its induction on typing, rather than assuming this auxiliary
+  record for every case.
 - `hybrid_irrel_step_of_spec` derives the raw step from a declarative guard
   under the completeness property.
 - `hybrid_irrel_guard_false` rules out that declarative guard when the test
@@ -177,9 +238,11 @@ are completeness **clauses**, not a full `cumulSpec0 -> hybrid_conv_check`
 theorem. General reflexivity, symmetry, transitivity, type transport and
 congruence completeness still need proofs.
 
-No new axiom or admitted proof is introduced. `Print Assumptions` for these
-lemmas reports inherited Rocq primitive assumptions and `guard_checking`;
-the open mathematical obligations above remain visible theorem parameters.
+No new axiom or admitted proof is introduced. `Print Assumptions` reports
+inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
+global validity, the existing `guard_checking_correct` axiom. The six open
+mathematical obligations above remain visible theorem parameters; they are
+not discharged by this axiom audit.
 
 ## Metatheory migration
 
@@ -191,9 +254,10 @@ proofs are not proofs about these new judgments.
 
 In particular, the next metatheory step must address:
 
-1. Discharge the deep-comparison and raw-step soundness obligations above,
-   including subject reduction and transport from natural to arbitrary
-   assigned types.
+1. Discharge the six explicit soundness premises listed above. The raw-step
+   proof and transport through `type_Cumul` are now in place; their beta,
+   case-index and deep-comparison premises are not yet discharged. Subject
+   reduction also remains needed for completeness and total checking.
 2. Mutual determinism, uniqueness of deep normal forms, and the fact that a
    weak-head normal form does not step.
 3. Stability under **injective** renamings: identifying variables may turn
@@ -226,6 +290,14 @@ deep normalization, proof comparison before beta reduction, positive testing
 on a proof variable, a blocked beta-redex proof, and neutral comparison of two
 blocked matches without comparing their proof scrutinees as neutrals. These
 also use explicit typing data and recursive comparison premises.
+
+`PCUICAlgoConvHybridSoundTests.v` adds five semantic regressions: comparison
+of universe-equal atomic type outputs, function eta from deeply normalized
+variable bodies at a dependent codomain, erasure of a beta-redex proof,
+irrelevant iota on a proof variable with a variable guard normal form, and
+application congruence through a let-containing telescope. None takes
+`HybridHeadSound`, `DeepTypeComparisonSound`, or a record-telescope hypothesis.
+The match example supplies the explicit predicate and branch typing data.
 
 The full repository build, including these examples, passes with:
 

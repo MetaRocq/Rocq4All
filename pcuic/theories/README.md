@@ -249,9 +249,12 @@
 |--------------------|---------------------------------------------------------|
 | [PCUICNormal]      | Mutual weak-head reduction and type/term normalization, with normalized-type boundaries and local irrelevant-match decision |
 | [PCUICNormalForms] | Deep comparison syntax and universe-aware equality |
+| [PCUICNormalSound] | Soundness of atomic deep comparisons and proof erasure; source sorting |
 | [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
 | [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
 | [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
+| [PCUICAlgoConvHybridRecord] | Declarative telescope congruence, including lets, and record eta from two declaration facts |
+| [PCUICAlgoConvHybridReduction] | Raw-step soundness from explicit residues and assembled hybrid checking soundness |
 | [PCUICAlgoConvHybridCase] | Conditional connection between deep type tests and declarative irrelevant iota |
 | [PCUICAlgoConvHybridComplete] | Initial completeness clauses and closure under expansion |
 | [PCUICSafelemmas] | Lemma-base for the safe checker                         |
@@ -260,9 +263,12 @@
 
 [PCUICNormal]: ./Conversion/PCUICNormal.v
 [PCUICNormalForms]: ./Conversion/PCUICNormalForms.v
+[PCUICNormalSound]: ./Conversion/PCUICNormalSound.v
 [PCUICNormalLegacy]: ./Conversion/PCUICNormalLegacy.v
 [PCUICAlgoConvHybrid]: ./Conversion/PCUICAlgoConvHybrid.v
 [PCUICAlgoConvHybridSound]: ./Conversion/PCUICAlgoConvHybridSound.v
+[PCUICAlgoConvHybridRecord]: ./Conversion/PCUICAlgoConvHybridRecord.v
+[PCUICAlgoConvHybridReduction]: ./Conversion/PCUICAlgoConvHybridReduction.v
 [PCUICAlgoConvHybridCase]: ./Conversion/PCUICAlgoConvHybridCase.v
 [PCUICAlgoConvHybridComplete]: ./Conversion/PCUICAlgoConvHybridComplete.v
 [PCUICSafelemmas]: ./PCUICSafelemmas.v

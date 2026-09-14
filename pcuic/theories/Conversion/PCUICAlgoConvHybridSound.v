@@ -3,18 +3,18 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst PCUICUnivSubst
   PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICClosedTyp PCUICWfUniverses
-  PCUICAlgoConv PCUICAlgoConvSound PCUICAlgoConvHybrid PCUICNormal.
+  PCUICAlgoConv PCUICAlgoConvSound PCUICRecordEta PCUICAlgoConvHybridRecord
+  PCUICAlgoConvHybrid PCUICNormal.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
-(** Soundness of the RAW hybrid weak-head step. This is a lower-level open
-    obligation, not an assumption of algorithmic soundness or completeness.
-    In particular it must justify the new irrelevant-iota rule from deep
-    type comparison. [PCUICAlgoConvHybridCase] proves the local case at its
-    natural result type, given the predicate/branch typing premises. *)
+(** Soundness of the RAW hybrid weak-head step. [PCUICAlgoConvHybridReduction]
+    derives this interface from the beta/case-index residues and deep type
+    comparison soundness, by induction on typing. It remains an argument here
+    to separate that proof from the mutual algorithmic-conversion proof. *)
 Definition HybridHeadSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t u A, typing Σ Γ t A -> PCUICNormal.whred1 Σ Γ t u ->
     cumulSpec0 typing Σ Γ Conv t u A.
@@ -22,9 +22,8 @@ Definition HybridHeadSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
 Section Soundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hHead : HybridHeadSound Σ).
-Context (hIndSpine : ind_spine_inversion Σ)
-        (hRecordEta : record_eta_typing Σ)
-        (hCtorSpine : record_eta_ctor_spine Σ).
+Context (hCtorParams : @ctor_param_telescope cf Σ)
+        (hRecordProjs : @record_proj_telescope cf Σ).
 
 Lemma hybrid_red_spec Γ A t u :
   hybrid_red_typed Σ Γ A t u -> cumulSpec0 typing Σ Γ Conv t u A.
@@ -36,7 +35,7 @@ Proof.
 Qed.
 
 (** All four algorithmic judgments map to cumulSpec. Apart from raw head
-    reduction, only the existing record-spine obligations are used. There
+    reduction, only the two record-telescope obligations are used. There
     is no principality hypothesis, nor an assumed algorithm/spec equivalence. *)
 Lemma hybrid_impl_spec_all Γ pb :
   (forall t u A, Σ ;;; Γ ⊢ t ≤H↑[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
@@ -90,7 +89,7 @@ Proof.
   (* --- cd_eta_record -------------------------------------------------- *)
   1:{ intros Γ' pb' t' u' p mdecl idecl cdecl pdecl univ args hd ind nargs
         hlen ht hu wt wu a IHa.
-      eapply cumul_eta_record_pairwise; try eassumption.
+      eapply hybrid_cumul_eta_record_pairwise; try eassumption.
       eapply Alli_all_impl; [exact IHa|]. intros i x r H. exact H. }
 
   (* --- cd_Sort -------------------------------------------------------- *)
