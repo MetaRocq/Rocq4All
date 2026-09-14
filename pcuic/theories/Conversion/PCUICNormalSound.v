@@ -164,6 +164,74 @@ Lemma deep_type_typing {cf : checker_flags} Σ Γ A n s :
   deep_type Σ Γ A n s -> typing Σ Γ A (tSort s).
 Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A n s)). Qed.
 
+(** Source typing of the term judgments, simultaneously with the type
+    reduction decoration needed to move [dn_normal_red] back to its original
+    expected type. Neutral typing is inferred at its displayed type; its
+    displayed sorting level is not asserted here. *)
+Definition normalization_source_typing {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_red_type Γ A A' s =>
+      typing Σ Γ A (tSort s) * cumulSpec0 typing Σ Γ Conv A A' (tSort s)
+  | nj_red_term Γ t _ A _ | nj_normal Γ t _ A _ _
+  | nj_normal_whnf Γ t _ A _ _ | nj_neutral Γ t _ A _ => typing Σ Γ t A
+  | _ => unit
+  end.
+
+Section TypingBoundary.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma normal_derivation_source_typing j (h : normal_derivation Σ j) :
+  normalization_source_typing Σ j.
+Proof.
+  induction h; cbn [normalization_source_typing] in *; try exact tt; try assumption.
+  - split; assumption.
+  - eapply type_Cumul; [exact IHh2|exact IHh1.1|]. now apply spec_sym_pb.
+  - destruct (validity_sort_full IHh2) as [s hPi].
+    eapply type_App; [exact hPi|exact IHh2|exact IHh5].
+  - eapply type_Proj; [exact d|exact IHh4|eassumption|].
+    exact (deep_type_typing _ _ _ _ _ h3).
+  - exact (ic_case_typing d).
+  - eapply type_Cumul; [exact IHh|eassumption|now apply spec_conv_pb].
+Qed.
+
+Lemma deep_normal_typing Γ t n A nA s :
+  deep_normal Σ Γ t n A nA s ->
+  typing Σ Γ A (tSort s) * typing Σ Γ t A.
+Proof.
+  intro h. split.
+  - exact (deep_type_typing _ _ _ _ _ (deep_normal_boundary _ _ _ _ _ _ _ h)).
+  - exact (normal_derivation_source_typing _ h).
+Qed.
+
+Lemma deep_normal_whnf_typing Γ t n A nA s :
+  deep_normal_whnf Σ Γ t n A nA s ->
+  typing Σ Γ A (tSort s) * typing Σ Γ t A.
+Proof.
+  intro h. split.
+  - exact (normal_derivation_type_sorting _ _ (deep_normal_whnf_boundary _ _ _ _ _ _ _ h)).
+  - exact (normal_derivation_source_typing _ h).
+Qed.
+
+Lemma deep_neutral_typing Γ t n A s :
+  normal_derivation Σ (nj_neutral Γ t n A s) -> typing Σ Γ t A.
+Proof. exact (normal_derivation_source_typing (nj_neutral Γ t n A s)). Qed.
+
+(** Lift a comparison of the reduced types back to their sources. This is
+    the outer [dn_type_red] step of a deep comparison soundness proof. *)
+Lemma deep_red_type_comparison_sound Γ A A' B B' s :
+  normal_derivation Σ (nj_red_type Γ A A' s) ->
+  normal_derivation Σ (nj_red_type Γ B B' s) ->
+  cumulSpec0 typing Σ Γ Conv A' B' (tSort s) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort s).
+Proof.
+  intros hA hB hc.
+  destruct (normal_derivation_atom_sound _ hA) as [tA cA].
+  destruct (normal_derivation_atom_sound _ hB) as [tB cB].
+  eapply cumul_Trans; [exact (typing_closed_context tA)|exact cA|].
+  eapply cumul_Trans; [exact (typing_closed_context tA)|exact hc|now apply cumul_Sym].
+Qed.
+End TypingBoundary.
+
 Definition normalization_proof_sound {cf : checker_flags} Σ j : Type :=
   match j with
   | nj_normal Γ t n A _ _ => forall p, n = nfProof p ->

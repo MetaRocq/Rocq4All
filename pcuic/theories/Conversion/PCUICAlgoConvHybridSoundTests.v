@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst
   PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICRecordEta
   PCUICAlgoConvHybridRecord PCUICAlgoConvHybridReduction
-  PCUICAlgoConvHybridCase PCUICNormal PCUICNormalSound.
+  PCUICAlgoConvHybridCase PCUICNormal PCUICNormalSound PCUICNormalHeadSound.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -91,3 +91,119 @@ Proof.
   - constructor; [exact haa'|constructor].
 Qed.
 End SoundnessExamples.
+
+Section FurtherSoundnessExamples.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {Γ : context}.
+
+(** Sources may reduce before reaching the opaque constant, and instances
+    are compared semantically rather than by equality of their encodings. *)
+Example deep_opaque_constant_comparison_is_sound A B c u v s :
+  deep_type Σ Γ A (nfConst c (normal_instance u)) s ->
+  deep_type Σ Γ B (nfConst c (normal_instance v)) s ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort s).
+Proof.
+  intros hA hB huv.
+  eapply deep_type_head_comparison_sound; [exact hA|exact hB| | |].
+  - cbn [normal_head_atom]. now rewrite read_normal_instance_encode.
+  - cbn [normal_head_atom]. now rewrite read_normal_instance_encode.
+  - cbn [normal_form_eqb]. rewrite eqb_refl. cbn.
+    now apply normal_instance_eqb_spec.
+Qed.
+
+(** A singleton match on a proof variable can compare guard types that
+    normalize to an unapplied inductive such as Nat. No general deep
+    soundness or head-reduction soundness hypothesis is needed. *)
+Example irrelevant_case_inductive_guard_is_sound ci p brs
+    (d : irrelevant_case_data Σ Γ ci p (tRel 0) brs) ps i u v
+    (hcase : irrelevant_case_spec_data d ps)
+    (hl : deep_type Σ (ic_context d) (ic_left d)
+      (nfInd i (normal_instance u) nfNil) d.(ic_sort))
+    (hr : deep_type Σ (ic_context d) (ic_right d)
+      (nfInd i (normal_instance v) nfNil) d.(ic_sort))
+    (huv : cmp_universe_instance (compare_universe Σ Conv) u v) :
+  cumulSpec0 typing Σ Γ Conv (tCase ci p (tRel 0) brs) (ic_reduct d)
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) (tRel 0)).
+Proof.
+  eapply hybrid_iota_irrel_head_spec with (wfΣ := wfΣ);
+    [exact hcase|exact hl|exact hr| | |].
+  - cbn [normal_head_atom]. now rewrite read_normal_instance_encode.
+  - cbn [normal_head_atom]. now rewrite read_normal_instance_encode.
+  - cbn [normal_form_eqb]. rewrite eqb_refl, andb_true_r. cbn.
+    now apply normal_instance_eqb_spec.
+Qed.
+
+(** The guard may reduce to dependent products with different raw domains.
+    Both codomains normalize to the bound type variable, each in its own
+    context. The proof must transport between those contexts. *)
+Example irrelevant_case_dependent_product_guard_is_sound ci p c brs
+    (d : irrelevant_case_data Σ Γ ci p c brs) ps na na' A A' B B' s1 s2 q
+    (hcase : irrelevant_case_spec_data d ps)
+    (hs : d.(ic_sort) = Sort.sort_of_product s1 s2)
+    (hrel : isSortRel s1 na.(binder_relevance)) (hnames : eq_binder_annot na na')
+    (hl : normal_derivation Σ
+      (nj_red_type (ic_context d) (ic_left d) (tProd na A B) d.(ic_sort)))
+    (hr : normal_derivation Σ
+      (nj_red_type (ic_context d) (ic_right d) (tProd na' A' B') d.(ic_sort)))
+    (hA : deep_type Σ (ic_context d) A (nfSort q) s1)
+    (hA' : deep_type Σ (ic_context d) A' (nfSort q) s1)
+    (hB : deep_type Σ (ic_context d ,, vass na A) B (nfRel 0) s2)
+    (hB' : deep_type Σ (ic_context d ,, vass na' A') B' (nfRel 0) s2) :
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
+Proof.
+  apply (hybrid_iota_irrel_spec_guard d ps hcase).
+  eapply deep_red_type_comparison_sound; [exact hl|exact hr|]. rewrite hs.
+  eapply deep_product_head_components_sound;
+    [exact hrel|exact hA|exact hA'|exact hB|exact hB'|
+     reflexivity|reflexivity|reflexivity|reflexivity|].
+  unfold eq_binder_annot in hnames. rewrite hnames. apply normal_form_eqb_refl.
+Qed.
+
+(** The new projection side condition matches the typing rule exactly.
+    The projection's source typing is reconstructed from its deep neutral
+    derivation, not supplied as a premise. *)
+Example deep_neutral_projection_has_source_typing p c u args md id cd pd sr sf nr ns nc :
+  declared_projection Σ p md id cd pd -> #|args| = md.(ind_npars) ->
+  PCUICNormal.whne Σ Γ (tProj p c) ->
+  deep_type Σ Γ (mkApps (tInd p.(proj_ind) u) args) nr sr ->
+  deep_type Σ Γ (subst0 (c :: List.rev args) pd.(proj_type)@[u]) ns sf ->
+  normal_derivation Σ (nj_neutral Γ c nc (mkApps (tInd p.(proj_ind) u) args) sr) ->
+  typing Σ Γ (tProj p c) (subst0 (c :: List.rev args) pd.(proj_type)@[u]).
+Proof.
+  intros hd hn hw ht hf hc. eapply deep_neutral_typing.
+  exact (dn_neutral_proj Σ Γ p c u args md id cd pd sr sf nr ns nc hd hn hw ht hf hc).
+Qed.
+
+(** Source typing is recovered for any normal-form output, after reducing
+    the expected type to a potentially different term. *)
+Example deep_normal_source_typing_survives_type_reduction t t' A A' n nA s
+    (hA : normal_derivation Σ (nj_red_type Γ A A' s))
+    (ht : normal_derivation Σ (nj_red_term Γ t t' A' s))
+    (hn : deep_normal_whnf Σ Γ t' n A' nA s) (hs : Sort.is_prop s = false) :
+  typing Σ Γ t A.
+Proof.
+  exact (snd (deep_normal_typing _ _ _ _ _ _
+    (dn_normal_red Σ Γ t A t' A' s n nA hA ht hn hs))).
+Qed.
+
+(** Unlike the earlier eta example, the two functions are supplied at
+    different product types. Both their binder contexts and their body types
+    must be converted before comparing the fresh-variable applications. *)
+Example eta_converts_domains_and_body_types na na' f g A A' B B' s1 s2 q
+    (hrel : isSortRel s1 na.(binder_relevance)) (hnames : eq_binder_annot na na')
+    (tf : typing Σ Γ f (tProd na A B)) (tg : typing Σ Γ g (tProd na' A' B'))
+    (hA : deep_type Σ Γ A (nfSort q) s1)
+    (hA' : deep_type Σ Γ A' (nfSort q) s1)
+    (hB : deep_type Σ (Γ ,, vass na A) B (nfSort q) s2)
+    (hB' : deep_type Σ (Γ ,, vass na' A') B' (nfSort q) s2)
+    (hf : deep_normal Σ (Γ ,, vass na A)
+      (tApp (lift0 1 f) (tRel 0)) (nfRel 0) B (nfSort q) s2)
+    (hg : deep_normal Σ (Γ ,, vass na' A')
+      (tApp (lift0 1 g) (tRel 0)) (nfRel 0) B' (nfSort q) s2) :
+  cumulSpec0 typing Σ Γ Conv f g (tProd na A B).
+Proof.
+  eapply deep_eta_head_components_sound; try eassumption; try reflexivity.
+  unfold eq_binder_annot in hnames. rewrite hnames. apply normal_form_eqb_refl.
+Qed.
+End FurtherSoundnessExamples.

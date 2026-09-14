@@ -88,6 +88,17 @@ Some rules carry explicit sorting premises, including the sorting of the
 expected universe in the term rules for types. These keep universe levels
 explicit and avoid depending on the deferred validity theorem.
 
+`normal_derivation_source_typing` in `PCUICNormalSound.v` now also proves
+the source-typing boundary for **all** term and neutral normalization rules.
+`deep_normal_typing` and `deep_normal_whnf_typing` return both the term's
+typing and the expected type's sorting at the displayed level;
+`deep_neutral_typing` returns the neutral's typing at its displayed type.
+The proof needs `wf Σ`, but no deep-comparison or normalization hypothesis.
+The projection rule now includes `#|args| = ind_npars mdecl`, the same check
+as `type_Proj`; its earlier omission prevented reconstructing that rule's
+typing premise. The neutral theorem does not assert that every neutral's
+displayed sorting annotation is the sorting level of its inferred type.
+
 ## Local match decision
 
 `decide_irrelevant_case` takes two **type** normalization witnesses and
@@ -196,11 +207,46 @@ on `normal_derivation`:
 
 These results do not assume general deep-comparison soundness or a
 normalization instance. The atomic comparison results use `wf Σ`; proof
-erasure and source sorting are structural. Extending them to products,
-dependent spines, eta, branches and fixpoints requires comparing derivations
-in convertible contexts and aligning their expected types and sorting
-levels. In particular, equality of the outer `nfLambda` constructor alone
-does not discharge the dependent eta-body comparison.
+erasure and source sorting are structural.
+
+[`PCUICNormalHeadSound.v`](pcuic/theories/Conversion/PCUICNormalHeadSound.v)
+extends the proved fragment to **opaque constants and unapplied inductive
+heads**, besides sorts and variables. `normal_head_atom` reads these forms
+back as terms; an inductive with a nonempty argument normal form is excluded.
+The mutual proof establishes that an empty normalized spine has no source
+arguments, including when its telescope goes through lets or reduction.
+`normal_instance_eqb_spec` identifies instance comparison with the existing
+universe-instance equality relation. The global-head congruences hold at
+any assigned source type, including types reached through `type_Cumul`, and
+use the target's typing to recover the consistency of its universe instance.
+
+The two comparison theorems `deep_type_head_comparison_sound` and
+`deep_normal_head_comparison_sound` cover this fragment. Their context
+variants compare normalizations in **convertible contexts** by transporting
+the declarative readbacks. The term variant additionally accepts conversion
+between the expected types; `deep_normal_proof_comparison_context` handles
+erased proofs in the same heterogeneous setting. These are not claims that
+raw normalization is invariant under every context conversion.
+
+Two compound clauses are now proved from those results:
+
+- `deep_product_head_components_sound` compares products whose domain and
+  codomain outputs are head-atomic. Each codomain is normalized in its own
+  binder context. The conclusion is at the product sort of the supplied
+  component derivations; their sorts must be aligned, and the domain sort
+  must have the binder's relevance.
+- `deep_eta_head_components_sound` compares functions at potentially
+  different convertible product types, when the domain, codomain and body
+  outputs are head-atomic. It derives the domain and codomain conversions,
+  converts the second function to the first product type, and compares the
+  fresh-variable applications after transporting both context and expected
+  type. It then applies declarative function eta.
+
+Neither clause assumes general deep-comparison soundness. They do **not**
+cover arbitrary nested normal forms or arbitrary choices of component
+sorting levels. General dependent spines, nested eta, branches, fixpoints,
+and sorting-level alignment remain open. Equality of the outer `nfLambda`
+constructor alone does not discharge these obligations.
 
 [`PCUICAlgoConvHybridCase.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridCase.v)
 isolates two unproved properties of **deep type** normalization:
@@ -219,6 +265,11 @@ They are definitions used as local hypotheses, not global axioms.
   hypothesis. The raw-step theorem above obtains the predicate/branch typing
   premises from its induction on typing, rather than assuming this auxiliary
   record for every case.
+- `hybrid_iota_irrel_head_spec` extends that local result to opaque constants
+  and unapplied inductive heads. `deep_red_type_comparison_sound` also lifts
+  a comparison of reduced types back to their sources; the semantic
+  regressions use it with the product clause to justify an irrelevant match
+  whose guard types reduce to dependent products.
 - `hybrid_irrel_step_of_spec` derives the raw step from a declarative guard
   under the completeness property.
 - `hybrid_irrel_guard_false` rules out that declarative guard when the test
@@ -240,9 +291,9 @@ congruence completeness still need proofs.
 
 No new axiom or admitted proof is introduced. `Print Assumptions` reports
 inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
-global validity, the existing `guard_checking_correct` axiom. The six open
-mathematical obligations above remain visible theorem parameters; they are
-not discharged by this axiom audit.
+global validity or context conversion, the existing `guard_checking_correct`
+axiom. The six open mathematical obligations above remain visible theorem
+parameters; they are not discharged by this axiom audit.
 
 ## Metatheory migration
 
@@ -298,6 +349,15 @@ irrelevant iota on a proof variable with a variable guard normal form, and
 application congruence through a let-containing telescope. None takes
 `HybridHeadSound`, `DeepTypeComparisonSound`, or a record-telescope hypothesis.
 The match example supplies the explicit predicate and branch typing data.
+
+Six further semantic regressions cover opaque constants, an inductive guard
+on a proof-variable match, a guard reducing to dependent products in
+different binder contexts, the corrected deep projection typing boundary,
+source typing after a change of expected type, and eta comparison at
+different product types. These also use explicit finite derivations and
+typing data, without general soundness assumptions or a normalization
+instance. The product and eta examples exercise the sorting constraints of
+the proved clauses explicitly.
 
 The full repository build, including these examples, passes with:
 

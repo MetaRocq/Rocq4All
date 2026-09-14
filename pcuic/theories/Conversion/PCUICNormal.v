@@ -415,6 +415,8 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_neutral Γ (tApp f a) (nfApp nf nA nB na') (B {0 := a}) s2)
 | dn_neutral_proj Γ p c u args mdecl idecl cdecl pdecl sr sf nr ns nc :
     declared_projection Σ p mdecl idecl cdecl pdecl ->
+    (* The same parameter-count check as [type_Proj]. *)
+    #|args| = mdecl.(ind_npars) ->
     normal_derivation (nj_whne Γ (tProj p c)) ->
     normal_derivation (nj_type Γ (mkApps (tInd p.(proj_ind) u) args) nr sr) ->
     normal_derivation (nj_type Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) ns sf) ->
