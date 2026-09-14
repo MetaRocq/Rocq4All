@@ -9882,6 +9882,51 @@ subjects. The header now says so.
 
 ---
 
+## 193. The chain propagation, made once
+
+Five arguments in `PCUICInjectivity.v` were the same induction: walk a `Chain`
+of `Cumul` steps, and at each step read Property 1 at the two weak head normal
+forms and move an invariant across the agreement. The induction is now made
+once, beside `conv_agree_of`, in the two directions the clients use.
+
+* `chain_propagate` carries an invariant that refers to the chain's SOURCE
+  forward to its target.
+* `chain_propagate_back` carries one that refers to its TARGET back to the
+  source.
+
+Each client now proves one closure lemma, "Property 1 moves this invariant
+across an agreement", and that lemma is the whole of what it has to say. The
+five:
+
+| instance | direction | what the invariant carries |
+| --- | --- | --- |
+| `chain_shape` (186) | forward | the shape alone, as a `shape_of` value |
+| `Chain_sort_leq` (186) | forward | the shape plus a `compare_sort` bound |
+| `Chain_ind_inj` (189) | forward | the inductive's name and its spine's length |
+| `Chain_prod_inj_aux` (190) | forward | a domain chain, a codomain chain, and a context move |
+| `chain_prod_inst` (183) | backward | the argument's typing and an instantiated codomain chain |
+
+The closure lemmas are `agree_shape`, `sort_bound_agree`, `ind_spine_agree`,
+`prod_chain_agree` and `prod_inst_agree`. Each is a four-way case analysis on
+`type_ctor_agree_inv` with three branches refuted by no-confusion and one doing
+the work, which is exactly the shape the argument always had; what has gone is
+the `conv_agree_of` and `whnf_unique` boilerplate that preceded it five times.
+
+**One direction is not an accident.** `chain_prod_inst` is the only backward
+instance, and it has to be: its invariant mentions `B`, the product the chain
+ENDS at, so it is carried from the target to the source.
+`Chain_prod_inj_aux` mentions `A0` and `D0`, the product the chain STARTS at,
+and runs the other way. That the same statement family needs both directions
+is why the propagation is stated twice rather than once with a symmetry
+argument: `Chain` is not symmetric, `cumul_Sym` notwithstanding, because a
+`cstep` is at `Cumul`.
+
+Two invariants got names of their own for this, `prod_chain_inv` and
+`prod_inst_inv`, since they appear in both the closure lemma and the
+instantiation. The other three are small enough to inline.
+
+---
+
 ## Current state of affairs, 2026-09-14
 
 The entry below, dated 2026-09-10, says that everything is blocked on one
