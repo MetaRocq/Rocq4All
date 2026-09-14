@@ -8474,6 +8474,59 @@ predicate context, where `conv_arity_spine_of_conv_subslet` and
 
 ---
 
+## 166. The gluing: the two-context relation is symmetric and transitive
+
+The gluing of section 165 needs the three lists composed, and the two facts that
+do it are now proved, in `Typing/PCUICSubstCongr.v`.
+
+  * `conv_subslet2_sym`: the two-context relation is SYMMETRIC. As for
+    `conv_ctx_rel_sym` (section 154) what has to move is the TYPE: the
+    conversion is stated at the unprimed context's declaration substituted by the
+    unprimed list, and the reverse relation wants it at the primed one's
+    substituted by the primed list. The two are convertible in the same two
+    steps `conv_subslet2_of_ctx_rel` takes, the declaration's own conversion
+    substituted (`conv_subslet_subst_conv`) and then the substitution moved
+    (`typing_subst_congr_list2`).
+  * `conv_subslet2_trans`: and TRANSITIVE, at the middle context. The composition
+    is legal only because the two conversions can be brought to one index: the
+    second is stated at the MIDDLE context's declaration, and the conversion to
+    the first's is the same pair of steps, taken at `Conv` so that `cumul_Sym`
+    flips it.
+
+Both take the context relation and its `cumul_ctx` as hypotheses, which is what
+distinguishes them from `conv_subslet_trans`: there the two lists live over ONE
+context, so the two indices differ only in the substitution and
+`typing_subst_congr_list` suffices; here the declarations differ too.
+
+**Why these are exactly what the gluing wanted.** Write `I0` for the
+constructor's own indices, `I1` for the branch type's, `I2` for the case's, and
+`Ξ_A`, `Ξ_A'`, `Ξ_P` for the inductive's index telescope at the constructor's
+parameters and instance, at the case's parameters and the constructor's instance,
+and at the case's parameters and instance. Then
+
+  * `construct_ind_spine_conv`, split by `conv_subslet_app_inv` (section 163),
+    gives `conv_subslet2 Γ (rev I0) (rev I2) Ξ_A Ξ_A'`;
+  * section 160, restated through `cstr_indices_spine` and section 165's
+    identity, gives `conv_subslet2 Γ (rev I0) (rev I1) Ξ_A Ξ_P`;
+  * `conv_subslet2_sym` on the first and `conv_subslet2_trans` compose them into
+    `conv_subslet2 Γ (rev I2) (rev I1) Ξ_A' Ξ_P`,
+
+the case's spine on the LEFT, which is the side the predicate's own
+`arity_spine` is for. `cumul_Sym` at the end puts the branch type back on the
+left of the goal, which is where `branch_spine_subst_stmt` wants it.
+
+**What is left.** Two narrowings, both along a context relation between
+ASSUMPTION contexts, which the standing restriction gives for the indices:
+`Ξ_A'` to `Ξ_P` is a pure instance change, and turning the resulting
+`conv_subslet2` into the one-context `conv_subslet` over `Ξ_P` that
+`conv_arity_spine_of_conv_subslet` consumes is `conv_subslet_conv_ctx` at the
+two-context relation, which is the one shape of that lemma the file does not yet
+have. Then the restatement of section 160 through `cstr_indices_spine`, which is
+`distr_subst` and `context_subst_fun` as section 165 says, and the assembly
+closes.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
