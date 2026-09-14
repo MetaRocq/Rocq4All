@@ -8705,6 +8705,52 @@ away, and everything else for it is proved.
 
 ---
 
+## 170. The strengthening of `arity_spine_ind_concl`
+
+Section 169's strengthening is proved, in the form the scrutinee's entry wants.
+
+  * `arity_spine_ind_concl_sorted`: the residual conclusion is sorted at THE SAME
+    SORT the original was. `PCUICIndSpine.arity_spine_ind_concl` records the
+    residual telescope and the LENGTH of the residual spine; the sort costs
+    nothing more, because each step of the walk substitutes the telescope's
+    outermost declaration away and the substitution theorem carries a sorting
+    through unchanged, `tSort s` being closed. The `subslet` each step needs is
+    the singleton the `arity_spine` constructor already carries, `subslet_def_tip`
+    at a let and `subslet_ass_tip` at an assumption.
+  * `it_mkProd_or_LetIn_sort_letonly`: a telescope with NO ASSUMPTIONS is sorted
+    at its body's sort. A product would raise the sort and a let does not, which
+    is `PCUICValidity.type_LetIn_sort`; and the residual telescope has no
+    assumptions exactly when the spine is exhausted, which is what
+    `arity_spine_ind_concl` counts.
+
+Together: given the constructor's conclusion sorted at `s` under its own
+telescope, the type `T0` the spine ends at is sorted at `s`, and section 169's
+two conversions then compose at `s`.
+
+**One input remains, and it is the last one.** The two must meet at the
+INDUCTIVE's sort, because that is where `cumul_Ind` and the spine congruence run,
+so what is needed is
+
+    Σ ;;; Γ ,,, Δ |- mkApps (tInd ind u) l : tSort (ind_sort idecl)@[u]
+
+with `Δ` the constructor's telescope and `l` its conclusion's spine. Inverting
+`on_ctype`'s sorting of `cstr_type` does NOT give it: it gives some sort of its
+own, and it would need `letin_sort_inv` to get past the argument context's lets.
+The right route is the direct one, `type_arity_spine` at `type_Ind` and
+`arity_spine_it_mkProd_or_LetIn_sort`, which asks for a `spine_subst` of `l` over
+the inductive's telescope in `Γ ,,, Δ`. Under the standing restriction that
+telescope is let-free, so the `context_subst` half is `mk_ctx_subst_spec` at the
+length `construct_ind_spine_conv` already carries; the `subslet` half is the
+constructor's conclusion applying its own inductive correctly, whose index block
+is `cstr_indices_spine` (section 164) and whose parameter block is the statement
+that `to_extended_list_k` is a substitution for the context it enumerates,
+upstream's `spine_subst_to_extended_list_k`, which this branch does not have and
+which for an assumption context is `type_Rel` and `nth_error` bookkeeping.
+
+That is the whole of what `branch_spine_subst_stmt` is still waiting on.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything

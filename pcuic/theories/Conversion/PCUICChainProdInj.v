@@ -2720,4 +2720,91 @@ Proof using wfΣ.
     + exact (ih A (hSR Γ t v A ht st)).
 Qed.
 
+(** [PCUICIndSpine.arity_spine_ind_concl] records the residual telescope and the
+    LENGTH of the residual conclusion's spine.  What the scrutinee's entry needs
+    (section 169) is its SORT, and the sort does not move along the walk: each
+    step substitutes the telescope's outermost declaration away, and the
+    substitution theorem carries a sorting through unchanged, [tSort s] being
+    closed.  So the conclusion is sorted at the SAME sort it started at, which is
+    what makes the two conversions composable. *)
+Lemma arity_spine_ind_concl_sorted {Γ} (Δ : context) {ind u l args T0 sC} :
+  wf_local Σ (Γ ,,, Δ) ->
+  Σ ;;; Γ ,,, Δ |- mkApps (tInd ind u) l : tSort sC ->
+  arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Δ (mkApps (tInd ind u) l)) args T0 ->
+  ∑ Δ' l',
+    (T0 = it_mkProd_or_LetIn Δ' (mkApps (tInd ind u) l'))
+    × wf_local Σ (Γ ,,, Δ')
+    × (Σ ;;; Γ ,,, Δ' |- mkApps (tInd ind u) l' : tSort sC).
+Proof using wfΣ.
+  revert l args T0.
+  induction Δ using ctx_length_rev_ind; intros l args T0 wfΔ hC sp.
+  - cbn in sp.
+    destruct (arity_spine_nonbinder sp
+                (fun na a A B e => mkApps_tInd_not_tLetIn e)
+                (fun na A B e => mkApps_tInd_not_tProd e)) as [-> ->].
+    exists [], l. split; [reflexivity|]. split; [exact wfΔ|exact hC].
+  - rename Γ0 into Δ. rename X into IH.
+    assert (ectx : Γ ,,, (Δ ++ [d]) = (Γ ,, d) ,,, Δ)
+      by (rewrite /app_context -app_assoc //).
+    rewrite ectx in wfΔ, hC.
+    rewrite it_mkProd_or_LetIn_app in sp.
+    destruct d as [na [b|] ty]; cbn in sp |- *.
+    + (* a definition *)
+      depelim sp.
+      * exists (Δ ++ [vdef na b ty]), l.
+        rewrite it_mkProd_or_LetIn_app /=. split; [reflexivity|].
+        rewrite ectx. split; [exact wfΔ|exact hC].
+      * assert (hsub : subslet Σ Γ [b] [vdef na b ty]).
+        { apply subslet_def_tip. now destruct l0 as (hb & _). }
+        rewrite /subst1 subst_it_mkProd_or_LetIn subst_mkApps /= in sp.
+        rewrite Nat.add_0_r in sp.
+        refine (IH (subst_context [b] 0 Δ) ltac:(len; lia) _ _ _ _ _ sp).
+        -- exact (substitution_wf_local hsub wfΔ).
+        -- pose proof (h := substitution (Γ := Γ) (Γ' := [vdef na b ty])
+                              (Δ := Δ) hsub hC).
+           rewrite subst_mkApps /= in h. exact h.
+    + (* an assumption *)
+      depelim sp.
+      * exists (Δ ++ [vass na ty]), l.
+        rewrite it_mkProd_or_LetIn_app /=. split; [reflexivity|].
+        rewrite ectx. split; [exact wfΔ|exact hC].
+      * assert (hsub : subslet Σ Γ [hd] [vass na ty])
+          by exact (subslet_ass_tip t0).
+        rewrite /subst1 subst_it_mkProd_or_LetIn subst_mkApps /= in sp.
+        rewrite Nat.add_0_r in sp.
+        refine (IH (subst_context [hd] 0 Δ) ltac:(len; lia) _ _ _ _ _ sp).
+        -- exact (substitution_wf_local hsub wfΔ).
+        -- pose proof (h := substitution (Γ := Γ) (Γ' := [vass na ty])
+                              (Δ := Δ) hsub hC).
+           rewrite subst_mkApps /= in h. exact h.
+Qed.
+
+(** A telescope with no assumptions is sorted at its body's sort: a product
+    would raise the sort, a let does not, and [PCUICValidity.type_LetIn_sort] is
+    exactly that.  With the lemma above this turns a sorting of the
+    CONSTRUCTOR's conclusion into a sorting of the type its spine ends at, which
+    is what section 169 needs to compose the two conversions. *)
+Lemma it_mkProd_or_LetIn_sort_letonly {Γ} (Δ : context) {C sC} :
+  context_assumptions Δ = 0 ->
+  wf_local Σ (Γ ,,, Δ) ->
+  Σ ;;; Γ ,,, Δ |- C : tSort sC ->
+  Σ ;;; Γ |- it_mkProd_or_LetIn Δ C : tSort sC.
+Proof using wfΣ.
+  revert Γ C.
+  induction Δ using ctx_length_rev_ind; intros Γ0 C hass wfΔ hC.
+  - exact hC.
+  - rename Γ into Δ. rename X into IH.
+    rewrite context_assumptions_app in hass.
+    destruct d as [na [b|] ty]; cbn in hass; [|lia].
+    assert (ectx : Γ0 ,,, (Δ ++ [vdef na b ty]) = (Γ0 ,, vdef na b ty) ,,, Δ)
+      by (rewrite /app_context -app_assoc //).
+    rewrite ectx in wfΔ, hC.
+    rewrite it_mkProd_or_LetIn_app /=.
+    pose proof (h := IH Δ ltac:(len; lia) (Γ0 ,, vdef na b ty) C
+                       ltac:(lia) wfΔ hC).
+    apply All_local_env_app_inv in wfΔ as [wfd _].
+    destruct (All_local_env_tip wfd) as [_ hj].
+    exact (type_LetIn_sort hj h).
+Qed.
+
 End ChainProdInj.
