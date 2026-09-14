@@ -8751,6 +8751,47 @@ That is the whole of what `branch_spine_subst_stmt` is still waiting on.
 
 ---
 
+## 171. A context's own variables instantiate it
+
+The parameter half of section 170's missing input is proved, and cheaply, by
+noticing that this branch already has the fact in a disguised form.
+
+  * `smash_context_assumption_context`: smashing does NOTHING to a let-free
+    context. The accumulator has to be generalised, and then it is six lines.
+  * `subslet_weaken_ctx`: a substitution list survives an ambient context
+    underneath, by `weaken_ctx` at each entry.
+  * `subslet_to_extended_list_k`: a let-free CLOSED context is instantiated by
+    its own de Bruijn indices, at any depth.
+    `PCUICProjTypeValid.spine_subst_smash_inv` already says a context is
+    instantiated by the extended list of its SMASHING, which for a let-free
+    context is itself; `context_subst_assumption_rev` (section 154) identifies
+    the substitution it produces with the reversed extended list, since a
+    `context_subst` over a let-free context is the reversed spine; and
+    `subslet_lift` puts it past an extension, the lift being the identity on the
+    context because the context is closed (`closed_ctx_lift`) and on the list
+    because it is `to_extended_list_k_lift`.
+
+Upstream this is `PCUICSpine.spine_subst_to_extended_list_k`, which this branch
+does not have; going through the smashing avoids the `all_rels` development that
+proof rests on, and avoids proving that the identity substitution is the identity,
+which has no lemma here and would be a term induction over every constructor.
+
+**What is left of the input**, and it is the index half glued to this one. The
+`spine_subst` of the constructor's conclusion over the inductive's telescope
+splits by `subslet_app` into the parameter block, which is the lemma above at
+`Δ := (ind_params mdecl)@[u]` and `Ξ := ` the argument block, and the index
+block, which is `cstr_indices_spine` (section 164) moved from the DECLARATION's
+environment to `Γ ,,, Δ`. That move is the one remaining computation: it
+instantiates at `u` and substitutes by the substitution that is the CONTEXT'S OWN
+VARIABLES on the parameters and arguments and `inds` on the arities, which
+`subslet_to_extended_list_k` and `PCUICValidityCtor.subslet_inds` now both supply,
+glued by `subslet_app`; what it then needs is that substituting a context's own
+variables acts as a lift, so that the index telescope comes back as
+`subst_context (List.rev (parameter block of the spine)) 0 ((ind_indices idecl)@[u])`,
+which is the shape `subslet_app` asks for.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
