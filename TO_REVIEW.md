@@ -8575,6 +8575,85 @@ itself, `cumul_mkApps_conv_arity_spine` at `ptm` with
 
 ---
 
+## 168. Finishing the second component: what closed, and the one thing that did not
+
+An attempt to carry `branch_spine_subst_stmt` to the end. The INDEX entries are
+now complete, and the attempt located the last obstruction, which is NOT where
+sections 165 to 167 expected it.
+
+**What closed.**
+
+  * `type_of_constructor_shape` now also identifies what is left of the
+    conclusion's spine after the parameters: the DECLARED indices, with the
+    `inds` substitution merged into the spine's own by `subst_app_simpl`.
+    `construct_ind_spine_conv` passes it on. This is the one place in the
+    development where the conclusion's spine is still concrete, so it is the
+    only place that identification can be made.
+  * `decl_term_typed_subst` and `conv_subslet2_of_subslet_decl`: a substitution
+    the DECLARATION carries, instantiated at two related instances and
+    substituted on both sides, IS a two-context relation. The induction is over
+    the `subslet`; at each entry the conversion is `decl_term_conv_subst` and the
+    two typings are `decl_term_typed_subst`, and the only arithmetic is
+    `distr_subst`, which splits the entry's type exactly as the target relation
+    prescribes. At a definition the entry is itself the body substituted, so it
+    splits the same way. This is what turns section 160's ENTRY-BY-ENTRY
+    conversions into a relation, which is what the assembly consumes.
+  * `cstr_indices_conv_rel`: the branch type's index entries as a
+    `conv_subslet2` over the inductive's index telescope at the constructor's
+    parameters and instance against the case's. `cstr_indices_spine` supplies the
+    substitution, section 165's identity
+    (`ind_indices_presentations_len`, the lift amount taken as a separate
+    argument so that two substitutions of the same length do not clash under
+    rewriting) turns the declaration's presentation of the telescope into the
+    inductive's, and `context_subst_assumption_rev` turns the substitution into
+    the reversed spine, the index telescope being let-free.
+    `assumption_context_lift_context` is the small fact a lift keeps a context
+    let-free.
+
+With those, the index half of the predicate spine is entirely in place: route A
+(`construct_ind_spine_conv` split by `conv_subslet_app_inv`), route B
+(`cstr_indices_conv_rel`), and sections 166 and 167's symmetry, transitivity and
+narrowing compose them into the relation over the predicate context's own types.
+
+**The one thing that did not, and why it is not more plumbing.** The predicate
+context's LAST declaration is the scrutinee's, and its entry asks for
+
+    Σ ;;; Γ ⊢ scrutinee ≤s[Conv] (the branch type's constructor application)
+              : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)
+
+the AMBIENT type, because that is what the predicate context prescribes there.
+`construct_app_conv_pars` (section 160) proves that conversion, but at the type
+the constructor's own arity spine ENDS at, and those two types are related in
+`construct_ind_spine_conv` by a `whred` and a `Chain`, never by a single
+conversion at a sort. Moving the conversion across is therefore the
+chain-collapse that section 141 ruled out, and no amount of further bookkeeping
+reaches it.
+
+**What WOULD reach it, and it is not chain collapse in general.** The chain in
+question is not arbitrary. Its source is a let-only telescope over an applied
+inductive (`arity_spine_ind_concl` leaves no assumptions) and its target is the
+ambient applied inductive, and the two are separated by exactly two things:
+
+  * ZETA. A let-only telescope over a SORTED body converts to its zeta-normal
+    form at that sort: each step is `cumul_zeta` read at the type, with the
+    body's type instantiated at a sort, so every step's index is the same sort
+    and `cumul_Trans` composes them. This is the typing-side content of
+    `arity_spine_whred_concl` and is the one shape of chain that does collapse.
+  * the INDUCTIVE head. The zeta-normal form and the ambient type are two
+    applications of `tInd` at comparable instances whose spines
+    `construct_ind_spine_conv` already relates, so `cumul_Ind` and
+    `conv_arity_spine_of_conv_subslet` compare them exactly as
+    `construct_app_conv_pars` compares the two constructor applications, the
+    inductive's telescope being let-free by the standing restriction. What it
+    needs beyond that is an `arity_spine` for the zeta-normal form over
+    `idecl.(ind_type)@[u]`, which is `PCUICCongrRight.ind_head_spine` at a typing
+    of it.
+
+So the second component is one lemma away, and that lemma is about the SHAPE of
+this particular chain, not about chains.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
