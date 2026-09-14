@@ -2692,4 +2692,32 @@ Proof using All.
   rewrite e0 e1. exact hrel.
 Qed.
 
+(** ** Collapsing a weak-head reduction
+
+    A [whred] between TYPED terms IS a conversion, at the type the subject has.
+    Each step is (O2), [Whred1CumulSpecAtStatement], and subject reduction (O1)
+    carries the type to the next, so the index never moves and [cumul_Trans]
+    composes.  This is the ONE shape of chain that collapses, and it is why:
+    a chain's steps carry sorts of their own, a reduction's do not.
+
+    Both statements are named open statements of this development, and both are
+    taken here as explicit hypotheses of the lemma rather than of the section, so
+    that the file's own debt is unchanged; (O1) is moreover DERIVED, not assumed,
+    from the hypotheses this file already carries
+    ([Conversion/PCUICWhnfProgress.whred1_sr_from_named_debt]). *)
+Lemma cumul_of_whred (hO2 : Whred1CumulSpecAtStatement Σ)
+    (hSR : forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
+             Σ ;;; Γ |- v : A)
+    {Γ t u A} :
+  Σ ;;; Γ |- t : A -> whred (Σ := Σ) Γ t u ->
+  @cumulSpec0 cf typing Σ Γ Conv t u A.
+Proof using wfΣ.
+  intros ht h. induction h as [t|t v u st h ih] in A, ht |- *.
+  - exact (cumul_Refl typing Σ Γ Conv t A ht).
+  - eapply cumul_Trans;
+      [exact (wf_local_closed_context (typing_wf_local ht))| |].
+    + exact (hO2 Γ t v A ht st).
+    + exact (ih A (hSR Γ t v A ht st)).
+Qed.
+
 End ChainProdInj.

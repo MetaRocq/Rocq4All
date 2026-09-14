@@ -8654,6 +8654,57 @@ this particular chain, not about chains.
 
 ---
 
+## 169. The finish line, located exactly
+
+Continuing section 168. The chain that stands between the scrutinee's entry and
+the end is a REDUCTION, and reductions collapse:
+
+  * `cumul_of_whred`: a `whred` between typed terms IS a conversion, at the type
+    the subject has. Each step is (O2), `Whred1CumulSpecAtStatement`, and subject
+    reduction (O1) carries the type to the next, so the index NEVER MOVES and
+    `cumul_Trans` composes. That is exactly why a reduction collapses and a chain
+    does not: a chain's steps carry sorts of their own, a reduction's steps are
+    all at the subject's one type. Both statements are named open statements of
+    this development and both are taken as explicit hypotheses OF THE LEMMA, not
+    of the file's section, so the file's debt is unchanged; (O1) is moreover
+    derived, not assumed, from the hypotheses this file already carries
+    (`whred1_sr_from_named_debt`).
+
+**What the scrutinee's entry now reduces to, and it is one sort.** Write `T0` for
+the type the constructor's arity spine ends at, `T0'` for its weak head normal
+form, which `arity_spine_whred_concl` exhibits as `mkApps (tInd ind u) (map
+(subst0 s) l)`, and `A` for the ambient type `mkApps (tInd ind u') args'`. Then:
+
+  * `T0'` and `A` are two applications of `tInd` at comparable instances whose
+    SPINES `construct_ind_spine_conv` already relates. `cumul_Ind` compares the
+    heads, `conv_arity_spine_of_conv_subslet` (section 158) walks the spines down
+    the inductive's telescope, which the standing restriction makes let-free, and
+    the `arity_spine` it needs is `arity_spine_it_mkProd_or_LetIn_sort` at the
+    `spine_subst` the relation's own `subslet` gives, `ind_type_arity` putting
+    the arity in telescope form. So `T0' ≤ A : tSort sI` is reachable with what is
+    already proved, and `A : tSort sI` comes for free from it by
+    `cumulSpec0_typing`. The sort at which the two are compared does not have to
+    be prescribed: `cumul_Cumul` quantifies over it.
+  * `T0 ≤ T0'` is `cumul_of_whred`, at any type of `T0`.
+
+**The one thing missing is that those two are at the SAME sort**, that is
+`Σ ;;; Γ |- T0 : tSort sI`. Validity gives `T0` some sort, and the congruence
+gives `T0' ≤ A` at the inductive's; the typed conversion has no principality to
+reconcile them, and `T0` reduces TO `T0'`, so subject reduction is the wrong way
+round. What would settle it is a sorting of `T0` at the inductive's own sort,
+which is available in principle where `T0` is built: `T0` is a let-only telescope
+over `mkApps (tInd ind u) l'` (`arity_spine_ind_concl`), and `type_LetIn_sort`
+carries a sort through a let unchanged, so it suffices to sort that applied
+inductive under the telescope. `arity_spine_ind_concl` records only the LENGTH of
+`l'`; strengthening it to carry a `typing_spine` for `l'` over
+`idecl.(ind_type)@[u]` would give the sort, and it is the same strengthening that
+`arity_spine_whred_concl` already performs for the SUBSTITUTION.
+
+So the second component is one strengthening of `PCUICIndSpine.arity_spine_ind_concl`
+away, and everything else for it is proved.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
