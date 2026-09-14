@@ -1,5 +1,13 @@
 # Spec changes awaiting review
 
+**2026-09-14: deep normalization.** The correction for irrelevant matches now
+has a mutual presentation in `Conversion/PCUICNormal.v`; see
+[`deep-normalization.md`](deep-normalization.md). Its local decision is proved
+over deep-normalization witnesses. As requested, the full metatheory is left
+to a subsequent step. The previous presentation and its existing consumers
+now explicitly use `PCUICNormalLegacy.v`. The inventory below describes that
+legacy development; its proofs have not been transferred to the new relation.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,
