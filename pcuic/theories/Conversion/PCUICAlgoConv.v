@@ -1,8 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
 
-(** This algorithmic metatheory still uses PCUICNormalLegacy. The corrected
-    mutual reduction/deep-normalization presentation is PCUICNormal; migration
-    of these judgments and proofs is separate work. See deep-normalization.md. *)
+(** This algorithmic metatheory still uses PCUICNormalLegacy. The new hybrid
+    judgments using PCUICNormal are in PCUICAlgoConvHybrid, with their first
+    soundness and completeness proofs in separate Hybrid* modules.
+    See deep-normalization.md for their assumptions and migration status. *)
 
 (** * Type-directed algorithmic conversion for PCUIC
 

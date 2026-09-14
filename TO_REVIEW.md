@@ -3,10 +3,20 @@
 **2026-09-14: deep normalization.** The correction for irrelevant matches now
 has a mutual presentation in `Conversion/PCUICNormal.v`; see
 [`deep-normalization.md`](deep-normalization.md). Its local decision is proved
-over deep-normalization witnesses. As requested, the full metatheory is left
-to a subsequent step. The previous presentation and its existing consumers
+over deep-normalization witnesses. `PCUICAlgoConvHybrid*` now starts the
+algorithmic-conversion migration: weak-head comparison with deep tests only
+for irrelevant matches, conditional soundness, and initial completeness
+clauses. The previous presentation and its existing consumers
 now explicitly use `PCUICNormalLegacy.v`. The inventory below describes that
 legacy development; its proofs have not been transferred to the new relation.
+
+The normalization interface now separates types from terms, with both a term
+normal form and a type normal form in term judgments, following the artifact.
+The structural boundary lemmas for these judgments are proved. Hybrid
+soundness still needs raw-step soundness and the three existing record-spine
+obligations; deep comparison soundness/completeness and general hybrid
+completeness remain open. The linked note records the precise theorem
+parameters. No new global axiom or admission is introduced.
 
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`

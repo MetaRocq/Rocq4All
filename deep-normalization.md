@@ -2,8 +2,10 @@
 
 `pcuic/theories/Conversion/PCUICNormal.v` is the new presentation, following
 section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
-Universe](https://inria.hal.science/hal-05688985v1/document). The full metatheory
-is deliberately a subsequent step.
+Universe](https://inria.hal.science/hal-05688985v1/document).
+`PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
+The first conditional soundness and completeness lemmas are proved; the full
+metatheory and a certified total checker remain unfinished.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:
@@ -16,8 +18,8 @@ projection list and reduct use the existing `make_projections` and
 `iota_red 0` conventions, including the reversal of the projection list.
 
 `normal_derivation` defines weak-head reduction, neutral and normal forms,
-deep normalization, and the normalization of spines, contexts, branches and
-fixpoint definitions mutually. In particular:
+deep normalization of types and terms, and the normalization of spines,
+contexts, branches and fixpoint definitions mutually. In particular:
 
 - `dn_iota_irrel` reduces on equal deep normal forms of the two types.
 - `dn_whne_case_irrel` is stuck on unequal deep normal forms.
@@ -39,26 +41,159 @@ Binder names are omitted but relevance is retained. Its recursive comparator
 uses the existing universe decision procedure, so universe expressions are
 compared modulo the ambient constraints rather than by their spelling.
 
-`decide_irrelevant_case` takes the two deep-normalization witnesses and
+## Normalized types in term judgments
+
+The interface follows the separation in the artifact's
+[`DecideConv/theories/UnaryNormalization.v`](https://anonymous.4open.science/api/repo/artifact-popl-27-artificial-rainbow-2030/file/DecideConv/theories/UnaryNormalization.v):
+
+| Artifact | Judgment here | Public alias |
+|---|---|---|
+| `rty Γ A A' s` | `nj_red_type Γ A A' s` | |
+| `rtm Γ t t' A s` | `nj_red_term Γ t t' A s` | |
+| `nty Γ A nA s` | `nj_type Γ A nA s` | `deep_type` |
+| `nfty Γ A nA s` | `nj_type_whnf Γ A nA s` | `deep_type_whnf` |
+| `ntm Γ t n A nA s` | `nj_normal Γ t n A nA s` | `deep_normal` |
+| `nftm Γ t n A nA s` | `nj_normal_whnf Γ t n A nA s` | `deep_normal_whnf` |
+| `ne Γ t n A s` | `nj_neutral Γ t n A s` | |
+
+Thus a term judgment records both `n`, its term normal form, and `nA`, its
+expected type normal form, together with the sort `s` of that type. Type
+normalization itself has separate constructors for sorts, products,
+inductive applications and neutrals. A proposition is normalized as a type;
+its inhabitants are erased as terms.
+
+`normal_derivation_boundary` proves the analogue of the artifact's
+`Deep.Boundary`, by structural induction on the mutual derivation:
+
+```text
+deep_normal      Σ Γ t n A nA s  -> deep_type      Σ Γ A nA s
+deep_normal_whnf Σ Γ t n A nA s  -> deep_type_whnf Σ Γ A nA s
+```
+
+The public lemmas are `deep_normal_boundary` and
+`deep_normal_whnf_boundary`. They need no normalization instance and no
+soundness, completeness or determinism assumption. In particular:
+
+- Neutral embedding requires `nj_type_whnf Γ A nA s`, not just `whnf A`.
+- Eta expansion uses the same `nB` for the body's expected type and for
+  the codomain of the resulting normalized product.
+- Proof erasure uses the same `nA` in `nfProof nA` and in the type output.
+- Application arguments, local definitions and branch bodies share the
+  normalized types already recorded for their domains or declarations.
+- Constructors, record eta and cofixpoints carry a normalization derivation
+  for their expected inductive type.
+
+Some rules carry explicit sorting premises, including the sorting of the
+expected universe in the term rules for types. These keep universe levels
+explicit and avoid depending on the deferred validity theorem.
+
+## Local match decision
+
+`decide_irrelevant_case` takes two **type** normalization witnesses and
 computes a reducing or stuck outcome, with a derivation of that outcome.
-`normalize_irrelevant_case` obtains those witnesses from `DeepNormalizationIn`.
-This assumption asserts existence of finite normalization derivations only;
-it does not assert their uniqueness or characterize declarative conversion.
+`normalize_irrelevant_case` obtains those witnesses using
+`DeepNormalizationIn.deep_type_normalization_in`. The class also supplies
+`deep_normalization_in` for a term with its typing and explicit type sorting;
+that operation returns both its normalized type and its normalized term.
+The class asserts existence of finite normalization derivations only; it
+does not assert their uniqueness or characterize declarative conversion.
 These functions decide the **new operational test**. Identifying it with
 the conversion premise of `cumul_iota_irrel` still requires soundness and
 completeness of equi-normalization.
+
+## Hybrid algorithmic conversion
+
+[`PCUICAlgoConvHybrid.v`](pcuic/theories/Conversion/PCUICAlgoConvHybrid.v)
+defines four judgments: checking (`≤H↑`), comparison at weak-head normal
+forms (`≤H↓`), neutral inference (`~H↑`), and neutral inference with a
+weak-head-normal type (`~H↓`). Its main checking rule reduces the expected
+type and the two subjects only to **weak-head** normal forms. Deep
+normalization enters only through the tests for irrelevant matches encountered
+by that reduction or neutral comparison.
+
+The relevant-case comparison keeps the ordinary neutral-scrutinee comparison.
+The new irrelevant-case comparison requires blocked tests on both matches,
+compares their predicates and branches recursively, and uses proof
+irrelevance for the scrutinees. An irrelevant scrutinee need not itself be
+neutral: it may be a beta redex. Empty irrelevant elimination is also handled.
+
+Proof irrelevance is available directly at the checking layer, before
+normalizing proofs. Function eta still compares applications to a fresh
+variable; record eta still compares projections. Neither asks for deep normal
+forms of ordinary function or record terms. Neutral embedding checks the
+inferred type against the expected type with an explicit recursive
+algorithmic cumulativity premise, avoiding the legacy principality premise.
+
+`hybrid_red_typed` stores typed sequences of the new raw weak-head steps.
+It does not store declarative conversion witnesses. The hybrid judgments
+reuse the legacy module's generic spine/list machinery, but contain no legacy
+reduction or algorithmic conversion derivations. They are a relational
+specification of an algorithm, not yet an executable total conversion checker.
+
+## First correctness and completeness proofs
+
+[`PCUICAlgoConvHybridSound.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridSound.v)
+proves `hybrid_impl_spec_all` by mutual induction over all four judgments,
+for both `Conv` and `Cumul`. Its checking corollary is `hybrid_impl_spec`.
+The hypotheses are explicit:
+
+- `wf Σ`;
+- `HybridHeadSound Σ`: each well-typed **raw** hybrid head step is a
+  declarative conversion at the same type;
+- the existing `ind_spine_inversion`, `record_eta_typing` and
+  `record_eta_ctor_spine` obligations used to justify record eta.
+
+This is conditional soundness. `HybridHeadSound` is still open; no legacy
+normalization, soundness, completeness or type-independence theorem is assumed
+for the new algorithm. Spec-only record/spine proof helpers are reused.
+
+[`PCUICAlgoConvHybridCase.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridCase.v)
+isolates two unproved properties of **deep type** normalization:
+`DeepTypeComparisonSound` (equal forms imply declarative conversion) and
+`DeepTypeComparisonComplete` (declarative conversion implies equal forms).
+They are definitions used as local hypotheses, not global axioms.
+
+- `hybrid_iota_irrel_spec` proves the new irrelevant-iota clause at its
+  natural result type under the soundness property. It applies the actual
+  declarative rule, including the branch-context lift and projection order.
+  The auxiliary `irrelevant_case_spec_data` carries predicate/branch typing
+  premises; deriving those from case typing is not silently assumed.
+- `hybrid_irrel_step_of_spec` derives the raw step from a declarative guard
+  under the completeness property.
+- `hybrid_irrel_guard_false` rules out that declarative guard when the test
+  fails, under completeness. It does not yet establish impossibility of every
+  other step: that additionally needs determinism/relevance results.
+- `decide_irrelevant_case_guard` decides the declarative guard from supplied
+  finite normalization witnesses, conditionally on both properties.
+
+[`PCUICAlgoConvHybridComplete.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridComplete.v)
+starts the other direction with proof irrelevance, function eta at weak-head
+normal forms, re-indexing typed reductions, and expansion on either side.
+`hybrid_complete_iota_irrel` extends an algorithmic comparison of the reduct
+to the original match when the declarative guard holds. It uses deep comparison
+completeness and the expansion lemma's raw-step soundness hypothesis; typing
+of the reduct remains an explicit premise pending subject reduction. These
+are completeness **clauses**, not a full `cumulSpec0 -> hybrid_conv_check`
+theorem. General reflexivity, symmetry, transitivity, type transport and
+congruence completeness still need proofs.
+
+No new axiom or admitted proof is introduced. `Print Assumptions` for these
+lemmas reports inherited Rocq primitive assumptions and `guard_checking`;
+the open mathematical obligations above remain visible theorem parameters.
 
 ## Metatheory migration
 
 The previous weak-head presentation and its proofs have moved unchanged
 (apart from a status comment) to `PCUICNormalLegacy.v`. Existing algorithmic
-conversion and injectivity developments import that module explicitly. They
-are not proofs about the new relation. This keeps existing proofs available
-without claiming that the corrected definition satisfies their old statements.
+conversion and injectivity developments import that module explicitly. The
+new `PCUICAlgoConvHybrid*` modules are the active migration path; the old
+proofs are not proofs about these new judgments.
 
 In particular, the next metatheory step must address:
 
-1. Soundness of equi-normalization and of the new reduction rules.
+1. Discharge the deep-comparison and raw-step soundness obligations above,
+   including subject reduction and transport from natural to arbitrary
+   assigned types.
 2. Mutual determinism, uniqueness of deep normal forms, and the fact that a
    weak-head normal form does not step.
 3. Stability under **injective** renamings: identifying variables may turn
@@ -66,20 +201,31 @@ In particular, the next metatheory step must address:
    false for the stuck-match test.
 4. Completeness relative to declarative conversion and the intended
    normalization/injectivity assumptions.
-5. Migration of algorithmic conversion, its case-neutral rules, progress,
-   and the existing injectivity consequences off the legacy presentation.
+5. Migration of progress, total checking, and the existing injectivity
+   consequences off the legacy presentation. The generic algorithmic spine
+   machinery still has its existing limitation for telescopes containing
+   let-ins, recorded in `TO_REVIEW.md` section 1a.
 
 The old accessibility-based `NormalizationIn` remains attached to the legacy
 development. No implication between it and `DeepNormalizationIn` is asserted.
 
 ## Validation
 
-`PCUICNormalTests.v` contains twelve checked examples covering the two local
+`PCUICNormalTests.v` contains seventeen checked examples covering the two local
 decision outcomes, computation on a proof variable, differences below a
-product head, relevance, universe constraints, and proof erasure. The match
-examples take typed singleton-case data and deep-normalization witnesses;
-they do not construct a closed global environment or assume the deferred
-conversion theorem.
+product head, relevance, universe constraints, proof erasure, and the
+normalized-type boundary through reduction, eta and neutral embedding.
+A sort-normalization example distinguishes the term normal form from the
+normal form of its expected universe. The match examples take typed
+singleton-case data and deep type-normalization witnesses; they do not
+construct a closed global environment or assume the deferred conversion
+theorem.
+
+`PCUICAlgoConvHybridTests.v` adds five checked examples: ordinary beta without
+deep normalization, proof comparison before beta reduction, positive testing
+on a proof variable, a blocked beta-redex proof, and neutral comparison of two
+blocked matches without comparing their proof scrutinees as neutrals. These
+also use explicit typing data and recursive comparison premises.
 
 The full repository build, including these examples, passes with:
 
