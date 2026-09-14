@@ -2218,30 +2218,29 @@ Qed.
 (*  [ctor_telescope_split].                                                     *)
 (* ========================================================================== *)
 
-(** The INDEX part of the predicate context, at the constructor's parameters and
-    instance against the case's.  This is section 154's chain for the inductive's
-    telescope instead of the constructor's. *)
-Theorem pred_ctx_indices_rel (hsp : telescope_chain_app Σ)
-    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
-  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+(** The INDEX part of the predicate context, at two parameter lists and two
+    instances, is a [conv_ctx_rel].  This is section 154's chain for the
+    inductive's telescope instead of the constructor's, and the parameter
+    relation is an argument so that the two instantiations a consumer needs, the
+    one that moves both and the one that moves only the instance, are the same
+    lemma. *)
+Lemma ind_indices_rel_gen {Γ ind mdecl idecl u u'} (pars pars' : list term) :
+  declared_inductive Σ ind mdecl idecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
-  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl) ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
   wf_local Σ Γ ->
-  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
-           : mkApps (tInd ind u') (pars1 ++ indices) ->
-  #|pars1| = ind_npars mdecl ->
-  #|indices| = #|ind_indices idecl| ->
-  conv_ctx_rel (Σ := Σ) Γ
-    (inst_case_context (firstn (ind_npars mdecl) args) u (ind_indices idecl))
-    (inst_case_context pars1 u' (ind_indices idecl)).
+  conv_subslet (Σ := Σ) Γ (List.rev pars) (List.rev pars')
+    ((ind_params mdecl)@[u]) ->
+  conv_ctx_rel (Σ := Σ) Γ (inst_case_context pars u (ind_indices idecl))
+                          (inst_case_context pars' u' (ind_indices idecl)).
 Proof using All.
-  intros declc wfΞ hass wfΓ ht hlenp hleni.
-  destruct (assumption_context_app _ _ hass) as [hassi hassp].
-  destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
-    as (cu & cu' & hui & hconvp & _).
+  intros isdecl wfΞ hassp cu cu' hui wfΓ hconvp.
   assert (look : lookup_env Σ.1 (inductive_mind ind)
                  = Some (InductiveDecl mdecl)).
-  { pose proof (hd := declc.p1.p1).
+  { pose proof (hd := isdecl.p1).
     unshelve eapply declared_minductive_to_gen in hd; tea. }
   (* the whole telescope, at the two instances, cut at the parameters *)
   pose proof (hrel := conv_ctx_rel_subst_instance
@@ -2281,9 +2280,8 @@ Proof using All.
   (* the parameters, widened to the two-context form *)
   assert (hassPu : assumption_context Pu)
     by (subst Pu; exact (assumption_context_subst_instance u _ hassp)).
-  assert (hcs2p : conv_subslet2 (Σ := Σ) Γ
-                    (List.rev (firstn (ind_npars mdecl) args))
-                    (List.rev pars1) Pu Pu')
+  assert (hcs2p : conv_subslet2 (Σ := Σ) Γ (List.rev pars) (List.rev pars')
+                    Pu Pu')
     by exact (conv_subslet2_of_conv_subslet Pu Pu' wfΓ wfPu hassPu hrelp hconvp).
   assert (hccp : cumul_ctx Σ (Γ ,,, Pu') (Γ ,,, Pu))
     by exact (conv_ctx_rel_to_cumul_ctx_rev wfΓ wfPu' hrelp).
@@ -2292,6 +2290,53 @@ Proof using All.
   assert (wfmix : wf_local Σ (Γ ,,, Pu ,,, Iu'))
     by exact (fst (context_cumulativity_wf_local hccp' wfPu wfIu')).
   exact (conv_ctx_rel_subst Iu Iu' wfΓ wfPu wfPu' wfIu wfmix hccp hcs2p hrelb).
+Qed.
+
+(** The instantiation the assembly needs first: BOTH the parameters and the
+    instance move, from the constructor's to the case's. *)
+Theorem pred_ctx_indices_rel (hsp : telescope_chain_app Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  conv_ctx_rel (Σ := Σ) Γ
+    (inst_case_context (firstn (ind_npars mdecl) args) u (ind_indices idecl))
+    (inst_case_context pars1 u' (ind_indices idecl)).
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
+    as (cu & cu' & hui & hconvp & _).
+  exact (ind_indices_rel_gen _ _ declc.p1 wfΞ hassp cu cu' hui wfΓ hconvp).
+Qed.
+
+(** And the one it needs second, where only the INSTANCE moves: the case's own
+    parameters on both sides, the relation being reflexivity there. *)
+Corollary pred_ctx_indices_rel_ui (hsp : telescope_chain_app Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  conv_ctx_rel (Σ := Σ) Γ
+    (inst_case_context pars1 u (ind_indices idecl))
+    (inst_case_context pars1 u' (ind_indices idecl)).
+Proof using All.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  destruct (branch_ctx_conv_subslet2 hsp declc wfΞ hass wfΓ ht hlenp hleni)
+    as (cu & cu' & hui & hconvp & _).
+  exact (ind_indices_rel_gen _ _ declc.p1 wfΞ hassp cu cu' hui wfΓ
+           (conv_subslet_refl (conv_subslet_right hconvp))).
 Qed.
 
 (** ** The [ctx_inst] bridge
