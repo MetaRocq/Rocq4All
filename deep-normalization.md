@@ -175,7 +175,7 @@ The assembled `hybrid_sound_from_residues` theorem no longer takes
 | Premise | What remains to prove |
 |---|---|
 | `DeepTypeComparisonSound Σ` | Equal deep type normal forms imply declarative conversion, for all forms and dependent subderivations. |
-| `beta_obligation Σ` | Beta conversion at any assigned application type, requiring lambda/product generation and type transport. |
+| `beta_obligation Σ` | Now derived from `TypedProductPathInjectivity Σ`; deriving that path property from the intended weak-head injectivity assumption remains open. |
 | `relevance_indices_independent Σ` | Transport relevance between two typings of the same inductive scrutinee. |
 | `iota_irrel_indices_independent Σ` | Transport both irrelevance and the return/branch guard between the index lists in those typings. |
 | `ctor_param_telescope` | Constructor parameters are typed along the declared parameter telescope. |
@@ -187,6 +187,51 @@ the intended normalization and type-constructor injectivity assumptions.
 No legacy algorithmic soundness, completeness or type-independence theorem
 is assumed for the new algorithm; declarative typing/conversion helpers are
 reused.
+
+[`PCUICAlgoConvHybridBeta.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridBeta.v)
+now proves the beta transport argument in full. `typed_cumul_path` retains
+each `type_Cumul` edge together with its target sorting at that edge's sort.
+`typing_lambda_cumul_path` recovers the lambda's original body typing and
+the entire path from its original product to its assigned type. Typing,
+conversion, and substitution transport along these paths without collapsing
+their possibly different universe indices.
+
+`beta_typing_and_conversion_of_product_paths` proves both typing of the
+contractum and declarative beta conversion at **any assigned application
+type**, including cumulative changes above both the lambda and application.
+Its one mathematical premise besides `wf Σ` is
+`TypedProductPathInjectivity Σ`: product paths give a contravariant domain
+path and a codomain path in the original binder context. The helper
+`beta_of_component_paths` proves the transport from explicit component
+paths without an injectivity hypothesis.
+
+The new assemblies `hybrid_head_sound_from_product_paths` and
+`hybrid_sound_from_product_paths` use that proof instead of assuming
+`beta_obligation`. Their remaining premises are product-path injectivity and
+the other five entries above. `hybrid_red_typed_beta` also produces the
+typed hybrid beta step from redex typing alone, under product-path
+injectivity; reduct typing is no longer an extra input to this clause.
+
+This is **not** a proof of product-path injectivity or full soundness.
+`typed_product_path_injectivity_of_chain` connects it to the existing
+`chain_tProd_inj`, with `cumul_typing_gaps` needed to decorate that older
+chain's endpoints. The existing `PCUICInjectivity.chain_tProd_inj_of_inj`
+additionally takes `Whred1CumulSpecAtStatement`, whose beta instance is the
+very obligation being discharged here. Using that route to claim soundness
+from just normalization and weak-head injectivity would therefore be circular.
+
+The new `deep_type_whnf_certificate` in `PCUICNormalSound.v` extracts a
+typed weak-head reduct and its declarative conversion directly from a deep
+type derivation. `normalize_type_with_certificate` obtains one from
+`DeepNormalizationIn`, without raw-step soundness or deep-comparison
+soundness. [`PCUICNormalInjectivity.v`](pcuic/theories/Conversion/PCUICNormalInjectivity.v)
+uses these certificates to prove `certified_product_injectivity` and
+`certified_sort_injectivity` under the existing `TypeCtorInjStatement`.
+The sources may reduce using the new strategy; only the resulting canonical
+product/sort heads use the shared part of the two normal-form presentations.
+These single-comparison results avoid the legacy raw-soundness premise.
+Extending them across whole paths, handling new case neutrals, and aligning
+the successive sorting indices remain necessary to close the loop.
 
 [`PCUICNormalSound.v`](pcuic/theories/Conversion/PCUICNormalSound.v) proves
 actual fragments of the deep-comparison obligation by structural induction
@@ -358,6 +403,14 @@ different product types. These also use explicit finite derivations and
 typing data, without general soundness assumptions or a normalization
 instance. The product and eta examples exercise the sorting constraints of
 the proved clauses explicitly.
+
+`PCUICAlgoConvHybridBetaTests.v` adds three regressions. An identity redex
+changes both the argument's assigned domain and the result type; a beta
+result crosses two cumulative edges with independent sorting indices; and
+an arbitrary assigned redex produces a typed hybrid step and its declarative
+conversion. The first two supply finite component conversions and need no
+injectivity assumption. The last explicitly assumes product-path
+injectivity, but does not assume typing of the contractum.
 
 The full repository build, including these examples, passes with:
 
