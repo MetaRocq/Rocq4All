@@ -2111,6 +2111,43 @@ Proof using All.
       eapply cumul_Sym. exact hcConv.
 Qed.
 
+(** Narrowing the LEFT context of the two-context relation along a context
+    relation, which is [conv_subslet_conv_ctx] at the two-context form.  It is
+    CHEAPER than that one: the right-hand entries are typed at the RIGHT context,
+    which does not move, so only the left entry's typing and the conversion's
+    index have to travel, and the [assumption_context] is needed for the same
+    reason, a let's entry being the body substituted and so tied to the
+    declaration that moves. *)
+Lemma conv_subslet2_conv_ctx {Γ} (Ξ0 Ξ1 : context) :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, Ξ0) -> assumption_context Ξ0 ->
+  conv_ctx_rel Γ Ξ0 Ξ1 ->
+  forall (Θ : context) ss ss',
+    conv_subslet2 Γ ss ss' Ξ1 Θ -> conv_subslet2 Γ ss ss' Ξ0 Θ.
+Proof using wfΣ.
+  intros wfΓ wfΞ hass hrel. revert wfΞ hass.
+  induction hrel as [|d0 d1 Ξ0 Ξ1 hrel ih hd];
+    intros wfΞ hass Θ ss ss' h.
+  - depelim h. constructor.
+  - depelim hd.
+    2:{ exfalso. depelim hass. }
+    depelim h.
+    destruct eqt as [[hTconv hTl0] hTr0].
+    destruct (All_local_env_tip wfΞ) as [wfΞ0 _].
+    assert (hass0 : assumption_context Ξ0) by (now depelim hass).
+    pose proof (ih' := ih wfΞ0 hass0 _ _ _ h).
+    assert (hsl : subslet Σ Γ s0 Ξ0) by exact (conv_subslet2_left ih').
+    assert (hc : @cumulSpec0 cf typing Σ Γ Conv (subst0 s0 t) (subst0 s0 t')
+                   (tSort s))
+      by exact (conv_subslet_subst_conv wfΓ wfΞ0 hsl hTconv).
+    assert (hTl : Σ ;;; Γ |- subst0 s0 t : tSort s)
+      by exact (substitution (Δ := []) hsl hTl0).
+    assert (ecl : @cumulSpec0 cf typing Σ Γ Cumul (subst0 s0 t') (subst0 s0 t)
+                    (tSort s)) by (eapply cumul_Sym; exact hc).
+    refine (conv_subslet2_ass Γ Ξ0 Δ' s0 s' na na'0 t T' a a' ih' _ t1 _).
+    + exact (type_Cumul Σ Γ a (subst0 s0 t') (subst0 s0 t) s t0 hTl ecl).
+    + eapply cumul_Cumul; [exact c|exact hTl|exact ecl].
+Qed.
+
 (** The relation is SYMMETRIC.  Its conversions are stated at the UNPRIMED
     context and, at a let, at the UNPRIMED declaration's type, so reversing it
     moves both: the conversion travels along the relation the induction

@@ -8527,6 +8527,54 @@ closes.
 
 ---
 
+## 167. The narrowings
+
+Both narrowings section 166 named are proved.
+
+  * `conv_subslet2_conv_ctx` in `Typing/PCUICSubstCongr.v`: the LEFT context of
+    the two-context relation travels along a context relation. It is
+    `conv_subslet_conv_ctx` at the two-context form and CHEAPER than it, because
+    the right-hand entries are typed at the RIGHT context, which does not move;
+    only the left entry's typing and the conversion's index have to travel. The
+    `assumption_context` is needed for the same reason as there, a let's entry
+    being the body substituted and so tied to the declaration that moves.
+  * `ind_indices_rel_gen` in `Conversion/PCUICChainProdInj.v`: section 163's
+    `pred_ctx_indices_rel` generalised so that the PARAMETER relation is an
+    argument. That was the right move: the assembly needs two instantiations of
+    the same chain, one where both the parameters and the instance travel (from
+    the constructor's to the case's, which is `pred_ctx_indices_rel`) and one
+    where only the INSTANCE does (the case's parameters on both sides, which is
+    `pred_ctx_indices_rel_ui`, the parameter relation there being
+    `conv_subslet_refl` of the subslet the first one already carries). Written out
+    twice it would have been sixty lines twice; as one lemma with the relation as
+    a parameter it is one.
+
+**Why this finishes the shape.** The composed relation of section 166 is
+`conv_subslet2 Γ (rev I2) (rev I1) Ξ_A' Ξ_P`, whose conversions sit at `Ξ_A'`'s
+types, the inductive's index telescope at the case's parameters but the
+CONSTRUCTOR's instance. `pred_ctx_indices_rel_ui` relates `Ξ_P` to `Ξ_A'`, and
+`conv_subslet2_conv_ctx` moves the left context along it, giving
+
+    conv_subslet2 Γ (rev I2) (rev I1) Ξ_P Ξ_P
+
+with the conversions at the PREDICATE context's own types. That is the index
+half of what `conv_arity_spine_of_conv_subslet` consumes, and it needs no
+narrowing to a one-context relation after all: that lemma reads only the
+CONVERSIONS out of the relation it is given, never the right-hand entries'
+typings, so a two-context version of it is the same proof with
+`conv_subslet2`'s inversion in place of `conv_subslet`'s.
+
+**What is left.** Three mechanical steps, no new fact: the two-context reading of
+`conv_arity_spine_of_conv_subslet` just described, with the [conv_subslet2] forms
+of `conv_subslet_skipn` and `conv_subslet_ass_inv` it needs; the restatement of
+section 160's conversions through `cstr_indices_spine` and section 165's
+identity, which is `distr_subst` and `context_subst_fun`; and then the assembly
+itself, `cumul_mkApps_conv_arity_spine` at `ptm` with
+`arity_spine_it_mkProd_or_LetIn_sort` for the spine and
+`construct_app_conv_pars` for the scrutinee's entry.
+
+---
+
 ## Current state of affairs, 2026-09-10
 
 This supersedes both summaries below, which are kept for the record. Everything
