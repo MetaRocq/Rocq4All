@@ -247,9 +247,13 @@
 
 | File               | Description                                             |
 |--------------------|---------------------------------------------------------|
-| [PCUICNormal]      | Mutual weak-head reduction and deep normalization; local irrelevant-match decision |
+| [PCUICNormal]      | Mutual weak-head reduction and type/term normalization, with normalized-type boundaries and local irrelevant-match decision |
 | [PCUICNormalForms] | Deep comparison syntax and universe-aware equality |
 | [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
+| [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
+| [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
+| [PCUICAlgoConvHybridCase] | Conditional connection between deep type tests and declarative irrelevant iota |
+| [PCUICAlgoConvHybridComplete] | Initial completeness clauses and closure under expansion |
 | [PCUICSafelemmas] | Lemma-base for the safe checker                         |
 | [PCUICConvCumInversion] | Definition of the relation used as specification by the safe conversion function
 | [PCUICSN]          | Axiom of normalization                                  |
@@ -257,12 +261,16 @@
 [PCUICNormal]: ./Conversion/PCUICNormal.v
 [PCUICNormalForms]: ./Conversion/PCUICNormalForms.v
 [PCUICNormalLegacy]: ./Conversion/PCUICNormalLegacy.v
+[PCUICAlgoConvHybrid]: ./Conversion/PCUICAlgoConvHybrid.v
+[PCUICAlgoConvHybridSound]: ./Conversion/PCUICAlgoConvHybridSound.v
+[PCUICAlgoConvHybridCase]: ./Conversion/PCUICAlgoConvHybridCase.v
+[PCUICAlgoConvHybridComplete]: ./Conversion/PCUICAlgoConvHybridComplete.v
 [PCUICSafelemmas]: ./PCUICSafelemmas.v
 [PCUICSN]: ./PCUICSN.v
 [PCUICConvCumInversion]: ./PCUICConvCumInversion.v
 
 See [deep normalization](../../deep-normalization.md) for the new rules and
-the boundary between their local decision procedure and the deferred metatheory.
+the proved lemmas, their assumptions, and the remaining metatheory.
 
 
 ## Preliminaries for Erasure
