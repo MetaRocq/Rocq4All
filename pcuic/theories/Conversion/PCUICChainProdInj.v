@@ -2807,4 +2807,47 @@ Proof using wfΣ.
     exact (type_LetIn_sort hj h).
 Qed.
 
+(** ** A context's own variables instantiate it
+
+    The parameter half of section 170's missing input.  Smashing does nothing to
+    a let-free context, so [PCUICProjTypeValid.spine_subst_smash_inv] already
+    says that such a context is instantiated by its OWN de Bruijn indices, and
+    [context_subst_assumption_rev] identifies the substitution it produces with
+    the reversed extended list.  Weakening underneath and lifting past an
+    extension then put it where a consumer meets it, the lift being the identity
+    on the context itself because the context is closed. *)
+Lemma smash_context_assumption_context (Δ : context) :
+  assumption_context Δ -> forall acc, smash_context acc Δ = acc ++ Δ.
+Proof using Type.
+  induction 1 as [|na t Δ0 h ih]; intro acc; cbn.
+  - now rewrite app_nil_r.
+  - rewrite ih. now rewrite -app_assoc.
+Qed.
+
+Lemma subslet_weaken_ctx {Γ Δ s Ξ} :
+  wf_local Σ Γ -> subslet Σ Δ s Ξ -> subslet Σ (Γ ,,, Δ) s Ξ.
+Proof using wfΣ.
+  intros wfΓ h. induction h; constructor; auto;
+    exact (weaken_ctx Γ wfΓ t0).
+Qed.
+
+Lemma subslet_to_extended_list_k {Γ} (Δ Ξ : context) :
+  assumption_context Δ -> closed_ctx Δ ->
+  wf_local Σ Δ -> wf_local Σ Γ -> wf_local Σ (Γ ,,, Δ ,,, Ξ) ->
+  subslet Σ (Γ ,,, Δ ,,, Ξ) (List.rev (to_extended_list_k Δ #|Ξ|)) Δ.
+Proof using wfΣ.
+  intros hass hcl wfΔ wfΓ wfΞ.
+  pose proof (sp := spine_subst_smash_inv Δ wfΔ).
+  rewrite (smash_context_assumption_context Δ hass []) in sp. cbn in sp.
+  destruct sp as [_ _ hcs0 h0].
+  assert (eext : extended_subst Δ 0 = List.rev (to_extended_list Δ))
+    by exact (context_subst_assumption_rev hass hcs0).
+  rewrite eext in h0.
+  pose proof (h1 := subslet_weaken_ctx wfΓ h0).
+  pose proof (h2 := subslet_lift (Γ ,,, Δ) Ξ _ Δ wfΞ h1).
+  rewrite (closed_ctx_lift #|Ξ| 0 Δ hcl) map_rev in h2.
+  rewrite -(Nat.add_0_r #|Ξ|) to_extended_list_k_lift.
+  exact h2.
+Qed.
+
 End ChainProdInj.
