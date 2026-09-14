@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst
-  PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICAlgoConvHybrid.
+  PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICNormalSound PCUICAlgoConvHybrid.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -50,18 +50,15 @@ Definition irrelevant_case_guard : Type :=
   cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
     (tSort d.(ic_sort)).
 
-(** Positive local soundness: the actual projection-based reduct and result
-    type agree with the declarative rule, including the branch-context lift. *)
-Lemma hybrid_iota_irrel_spec
-    (hDeep : DeepTypeComparisonSound Σ) ps
-    (hcase : irrelevant_case_spec_data d ps) nl nr :
-  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
-  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
-  normal_form_eqb Σ nl nr = true ->
+(** The projection-based reduct and result type agree with the declarative
+    rule, including the branch-context lift. *)
+Lemma hybrid_iota_irrel_spec_guard ps
+    (hcase : irrelevant_case_spec_data d ps) :
+  irrelevant_case_guard ->
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
 Proof.
-  intros hl hr he. destruct hcase as [hp hs hb].
+  intro hg. destruct hcase as [hp hs hb].
   eapply cumul_iota_irrel with (ps := ps) (s := d.(ic_sort)).
   - exact d.(ic_declared).
   - exact d.(ic_elimination).
@@ -72,7 +69,36 @@ Proof.
   - exact hb.
   - rewrite d.(ic_one_constructor). reflexivity.
   - exact (f_equal (fun bs => nth_error bs 0) d.(ic_one_branch)).
-  - exact (hDeep _ _ _ _ _ _ hl hr he).
+  - exact hg.
+Qed.
+
+(** General positive local soundness, conditional on deep comparison. *)
+Lemma hybrid_iota_irrel_spec
+    (hDeep : DeepTypeComparisonSound Σ) ps
+    (hcase : irrelevant_case_spec_data d ps) nl nr :
+  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+  normal_form_eqb Σ nl nr = true ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
+Proof.
+  intros hl hr he. apply (hybrid_iota_irrel_spec_guard ps hcase).
+  exact (hDeep _ _ _ _ _ _ hl hr he).
+Qed.
+
+(** For sort/variable normal forms, the bridge is proved. Neither general
+    deep-comparison soundness nor head-step soundness is a premise here. *)
+Lemma hybrid_iota_irrel_atomic_spec {wfΣ : wf Σ} ps
+    (hcase : irrelevant_case_spec_data d ps) nl nr a b :
+  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+  normal_atom nl = Some a -> normal_atom nr = Some b ->
+  normal_form_eqb Σ nl nr = true ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
+Proof.
+  intros hl hr ea eb he. apply (hybrid_iota_irrel_spec_guard ps hcase).
+  exact (deep_type_atomic_comparison_sound _ _ _ _ _ _ _ _ hl hr ea eb he).
 Qed.
 
 (** Negative local soundness uses COMPLETENESS of deep comparison. It does
