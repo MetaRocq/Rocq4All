@@ -2027,6 +2027,88 @@ Proof using All.
     [exact (wf_local_closed_context wfΓ)|exact hstep1|exact hstep2].
 Qed.
 
+(** One entry of a declared substitution, instantiated and substituted. *)
+Lemma decl_term_typed_subst {Γ mind mdecl v σ} (Θ : context) {t A} :
+  lookup_env Σ.1 mind = Some (InductiveDecl mdecl) ->
+  consistent_instance_ext Σ (ind_universes mdecl) v ->
+  wf_local Σ Γ ->
+  (Σ.1, ind_universes mdecl) ;;; Θ |- t : A ->
+  subslet Σ Γ σ (Θ@[v]) ->
+  Σ ;;; Γ |- subst0 σ (t@[v]) : subst0 σ (A@[v]).
+Proof using wfΣ.
+  intros look cv wfΓ ht hsub.
+  pose proof (h1 := typing_subst_instance_decl Σ Θ t A mind (InductiveDecl mdecl)
+                      v wfΣ look ht cv).
+  exact (substitution (Δ := []) hsub (weaken_ctx Γ wfΓ h1)).
+Qed.
+
+(** A substitution the DECLARATION carries, read at the two instances and
+    substituted on both sides, IS a two-context relation.  This is the shape the
+    branch type's indices need, and the induction is over the [subslet]: at each
+    entry the conversion is [decl_term_conv_subst] and the two typings are
+    [decl_term_typed_subst], the only arithmetic being [distr_subst], which
+    splits the entry's type exactly as the target relation prescribes. *)
+Lemma conv_subslet2_of_subslet_decl {Γ mind mdecl u u' σ0 σ1} (Θ : context) :
+  lookup_env Σ.1 mind = Some (InductiveDecl mdecl) ->
+  wf_local (Σ.1, ind_universes mdecl) Θ ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  wf_local Σ Γ ->
+  conv_subslet2 (Σ := Σ) Γ σ0 σ1 (Θ@[u]) (Θ@[u']) ->
+  forall (Δ : context) s,
+    subslet (Σ.1, ind_universes mdecl) Θ s Δ ->
+    conv_subslet2 (Σ := Σ) Γ
+      (map (subst0 σ0) (subst_instance u s))
+      (map (subst0 σ1) (subst_instance u' s))
+      (subst_context σ0 0 (Δ@[u])) (subst_context σ1 0 (Δ@[u'])).
+Proof using All.
+  intros look wfΘ cu cu' hcmp wfΓ h Δ s hs.
+  assert (hsl : subslet Σ Γ σ0 (Θ@[u])) by exact (conv_subslet2_left h).
+  assert (hsr : subslet Σ Γ σ1 (Θ@[u'])) by exact (conv_subslet2_right h).
+  induction hs as [|Δ s na t T hs ih hty|Δ s na b T hs ih hty].
+  - constructor.
+  - (* an assumption: only the TYPE is split *)
+    pose proof (elen := subslet_length hs).
+    cbn [subst_instance subst_instance_context subst_instance_list map_context
+         map List.map].
+    rewrite !subst_context_snoc0. rewrite !length_map.
+    assert (eb : forall (σ : list term) (v : Instance.t) x,
+                   subst0 σ ((subst0 s x)@[v])
+                   = subst0 (map (subst0 σ) (subst_instance v s))
+                       (subst σ #|Δ| (x@[v]))).
+    { intros σ v x.
+      rewrite subst_instance_subst (distr_subst σ (subst_instance v s)).
+      rewrite Nat.add_0_r. now rewrite length_map elen. }
+    cbn [subst_decl map_decl].
+    refine (conv_subslet2_ass Γ _ _ _ _ na na _ _ _ _ ih _ _ _);
+      [rewrite -(eb σ0 u T); exact (decl_term_typed_subst Θ look cu wfΓ hty hsl)
+      |rewrite -(eb σ1 u' T); exact (decl_term_typed_subst Θ look cu' wfΓ hty hsr)
+      |rewrite -(eb σ0 u T);
+       exact (decl_term_conv_subst Θ look wfΘ hty cu cu' hcmp wfΓ h)].
+  - (* a definition: the ENTRY is the body substituted, so it is split too *)
+    pose proof (elen := subslet_length hs).
+    cbn [subst_instance subst_instance_context map_context map List.map].
+    rewrite !subst_context_snoc0. rewrite !length_map.
+    assert (eb : forall (σ : list term) (v : Instance.t) x,
+                   subst0 σ ((subst0 s x)@[v])
+                   = subst0 (map (subst0 σ) (subst_instance v s))
+                       (subst σ #|Δ| (x@[v]))).
+    { intros σ v x.
+      rewrite subst_instance_subst (distr_subst σ (subst_instance v s)).
+      rewrite Nat.add_0_r. now rewrite length_map elen. }
+    cbn [subst_instance subst_instance_list List.map map].
+    rewrite (eb σ0 u b) (eb σ1 u' b).
+    cbn [subst_decl map_decl].
+    refine (conv_subslet2_def Γ _ _ _ _ na na _ _ _ _ ih _ _ _);
+      [rewrite -(eb σ0 u b) -(eb σ0 u T);
+       exact (decl_term_typed_subst Θ look cu wfΓ hty hsl)
+      |rewrite -(eb σ1 u' b) -(eb σ1 u' T);
+       exact (decl_term_typed_subst Θ look cu' wfΓ hty hsr)
+      |rewrite -(eb σ0 u b) -(eb σ1 u' b) -(eb σ0 u T);
+       exact (decl_term_conv_subst Θ look wfΘ hty cu cu' hcmp wfΓ h)].
+Qed.
+
 (** The context the declaration types [cstr_indices] in is well formed.  This is
     [it_mkProd_or_LetIn_wf_local] at the declaration's own environment, applied
     to the constructor's own type, which [cstr_eq] exhibits as a telescope over
