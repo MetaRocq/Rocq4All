@@ -59,7 +59,10 @@ theories/Typing/PCUICSubstCongr.v
 theories/PCUICValidity.v
 theories/Conversion/PCUICSortRelevance.v
 theories/Conversion/PCUICTypeShape.v
+theories/Conversion/PCUICNormalForms.v
 theories/Conversion/PCUICNormal.v
+theories/Conversion/PCUICNormalTests.v
+theories/Conversion/PCUICNormalLegacy.v
 theories/Conversion/PCUICAlgoConv.v
 theories/Conversion/PCUICAlgoConvProps.v
 theories/Conversion/PCUICChainProdInj.v

@@ -247,15 +247,22 @@
 
 | File               | Description                                             |
 |--------------------|---------------------------------------------------------|
-| [PCUICNormal]      | (Weak-head) neutral and normal forms                    |
+| [PCUICNormal]      | Mutual weak-head reduction and deep normalization; local irrelevant-match decision |
+| [PCUICNormalForms] | Deep comparison syntax and universe-aware equality |
+| [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
 | [PCUICSafelemmas] | Lemma-base for the safe checker                         |
 | [PCUICConvCumInversion] | Definition of the relation used as specification by the safe conversion function
 | [PCUICSN]          | Axiom of normalization                                  |
 
-[PCUICNormal]: ./PCUICNormal.v
+[PCUICNormal]: ./Conversion/PCUICNormal.v
+[PCUICNormalForms]: ./Conversion/PCUICNormalForms.v
+[PCUICNormalLegacy]: ./Conversion/PCUICNormalLegacy.v
 [PCUICSafelemmas]: ./PCUICSafelemmas.v
 [PCUICSN]: ./PCUICSN.v
 [PCUICConvCumInversion]: ./PCUICConvCumInversion.v
+
+See [deep normalization](../../deep-normalization.md) for the new rules and
+the boundary between their local decision procedure and the deferred metatheory.
 
 
 ## Preliminaries for Erasure
