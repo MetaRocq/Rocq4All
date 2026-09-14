@@ -2612,4 +2612,84 @@ Proof using Type.
   exact (ind_indices_subst_presentations u ss pars inds0 hcl hlen).
 Qed.
 
+(** With the lift amount as a separate argument, which is how a consumer that
+    has two substitutions of the same length meets it: rewriting the length in
+    place would clash between the two sides. *)
+Corollary ind_indices_presentations_len {mdecl idecl} (u : Instance.t) n
+    (ss pars inds0 : list term) :
+  closed_ctx (ind_params mdecl ,,, ind_indices idecl) ->
+  #|pars| = #|ind_params mdecl| -> n = #|ss| ->
+  subst_context ((ss ++ pars) ++ inds0) 0
+    (subst_instance u (lift_context n 0 (ind_indices idecl)))
+  = subst_context pars 0 ((ind_indices idecl)@[u]).
+Proof using Type.
+  intros hcl hlen ->.
+  exact (ind_indices_presentations u ss pars inds0 hcl hlen).
+Qed.
+
+
+Lemma assumption_context_lift_context n k (Ξ : context) :
+  assumption_context Ξ -> assumption_context (lift_context n k Ξ).
+Proof using Type.
+  induction 1 as [|na t Ξ0 h ih]; [constructor|].
+  rewrite lift_context_snoc0. now constructor.
+Qed.
+
+(** The branch type's index entries, as a RELATION: the declared indices at the
+    constructor's parameters and instance against the same at the case's.  This
+    is [conv_subslet2_of_subslet_decl] at the substitution [cstr_indices_spine]
+    reads off [on_cindices], with section 165's identity turning the
+    declaration's presentation of the index telescope into the inductive's. *)
+Lemma cstr_indices_conv_rel {Γ ind k mdecl idecl cdecl u u' σ0 σ1}
+    (pars pars' ss ss' : list term) :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  conv_subslet2 (Σ := Σ) Γ σ0 σ1
+    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                      ,,, cstr_args cdecl)@[u])
+    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                      ,,, cstr_args cdecl)@[u']) ->
+  #|ss| = #|cstr_args cdecl| -> #|ss'| = #|cstr_args cdecl| ->
+  #|pars| = #|ind_params mdecl| -> #|pars'| = #|ind_params mdecl| ->
+  σ0 = (ss ++ List.rev pars) ++ inds (inductive_mind ind) u (ind_bodies mdecl) ->
+  σ1 = (ss' ++ List.rev pars') ++ inds (inductive_mind ind) u' (ind_bodies mdecl) ->
+  conv_subslet2 (Σ := Σ) Γ
+    (List.rev (map (subst0 σ0) (subst_instance u (cstr_indices cdecl))))
+    (List.rev (map (subst0 σ1) (subst_instance u' (cstr_indices cdecl))))
+    (inst_case_context pars u (ind_indices idecl))
+    (inst_case_context pars' u' (ind_indices idecl)).
+Proof using All.
+  intros declc wfΞ hass wfΓ cu cu' hcmp h hl hl' hp hp' e0 e1.
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  assert (look : lookup_env Σ.1 (inductive_mind ind)
+                 = Some (InductiveDecl mdecl)).
+  { pose proof (hd := declc.p1.p1).
+    unshelve eapply declared_minductive_to_gen in hd; tea. }
+  assert (hclp : closed_ctx (ind_params mdecl ,,, ind_indices idecl))
+    by exact (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ wfΞ).
+  destruct (cstr_indices_spine declc wfΞ) as (σ & hcs & hsub).
+  pose proof (hrel := conv_subslet2_of_subslet_decl _ look
+                        (ctor_decl_wf_local declc) cu cu' hcmp wfΓ h _ _ hsub).
+  (* the lists: the index telescope is let-free, so the substitution is the
+     reversed spine *)
+  rewrite (context_subst_assumption_rev
+             (assumption_context_lift_context _ _ _ hassi) hcs) in hrel.
+  rewrite /subst_instance /subst_instance_list in hrel.
+  rewrite !map_rev in hrel.
+  (* the contexts: section 165's identity *)
+  rewrite e0 e1 in hrel.
+  rewrite (ind_indices_presentations_len u #|cstr_args cdecl| ss (List.rev pars)
+             (inds (inductive_mind ind) u (ind_bodies mdecl)) hclp
+             ltac:(len; lia) (eq_sym hl)) in hrel.
+  rewrite (ind_indices_presentations_len u' #|cstr_args cdecl| ss' (List.rev pars')
+             (inds (inductive_mind ind) u' (ind_bodies mdecl)) hclp
+             ltac:(len; lia) (eq_sym hl')) in hrel.
+  rewrite e0 e1. exact hrel.
+Qed.
+
 End ChainProdInj.
