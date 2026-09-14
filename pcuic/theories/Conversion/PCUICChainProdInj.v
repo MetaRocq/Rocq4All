@@ -146,7 +146,7 @@ Lemma ctor_telescope_wf_local {Γ ind k u mdecl idecl cdecl} :
 Proof using All.
   intros declc cu wfΓ.
   destruct (type_of_constructor_shape (u := u) declc)
-    as (Δ & l & heq & _ & _ & _ & ->).
+    as (Δ & l & heq & _ & _ & _ & -> & _).
   destruct (validity_full
               (type_Construct Σ Γ ind k u mdecl idecl cdecl wfΓ declc cu))
     as (_ & sT & hsT & _). cbn in hsT.
@@ -1200,6 +1200,10 @@ Theorem construct_ind_spine_conv (hsp : telescope_chain_app Σ)
       × (#|l| = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
       × (firstn (ind_npars mdecl) (map (subst0 s) l)
          = firstn (ind_npars mdecl) args)
+      × (skipn (ind_npars mdecl) (map (subst0 s) l)
+         = map (fun t => subst0 (s ++ inds (inductive_mind ind) u
+                                      (ind_bodies mdecl)) (subst_instance u t))
+               (cstr_indices cdecl))
       × cmp_universe_instance (compare_universe Σ Conv) u u'
       × (((u' = u) × (args' = map (subst0 s) l))
          + (consistent_instance_ext Σ (ind_universes mdecl) u
@@ -1220,7 +1224,7 @@ Proof using All.
   destruct (declared_constructor_inj dg dg0) as (emd & eid & ecd).
   subst mdecl0 idecl0 cdecl0.
   destruct (type_of_constructor_shape (u := u) declc)
-    as (Δ & l & heq & hassΔ & hlenl & hpars & heqΔ).
+    as (Δ & l & heq & hassΔ & hlenl & hpars & heqΔ & hidx).
   rewrite heq in sp.
   (* the residual telescope is exhausted of assumptions *)
   pose proof (ch0 := ch).
@@ -1246,7 +1250,7 @@ Proof using All.
   exists Δ, l, s. split; [exact heq|]. split; [exists T0; exact sp|].
   split; [exact hcs|].
   split; [exact hsub|]. split; [exact heqΔ|]. split; [exact hlenl0|].
-  split; [exact (hpars args s hcs)|].
+  split; [exact (hpars args s hcs)|]. split; [exact (hidx args s hcs)|].
   assert (hlen0 : #|map (subst0 s) l|
                   = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
     by (rewrite length_map; exact hlenl0).
@@ -1448,8 +1452,8 @@ Proof using All.
   assert (hclp : closed_ctx (ind_params mdecl))
     by exact (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ (onParams oni)).
   destruct (construct_ind_spine_conv hsp declc wfΞ hass wfΓ ht)
-    as (_ & cu & Δ & l & ss & heq & _ & hcs & hsub & heqΔ & hlenl & hpars & hui
-        & hres).
+    as (_ & cu & Δ & l & ss & heq & _ & hcs & hsub & heqΔ & hlenl & hpars & hidx
+        & hui & hres).
   (* the telescope, split at the parameters *)
   assert (heqΔ' : Δ = (ind_params mdecl)@[u]
                       ,,, (cstr_branch_context ind mdecl cdecl)@[u]).
