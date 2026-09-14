@@ -62,6 +62,7 @@ theories/Conversion/PCUICTypeShape.v
 theories/Conversion/PCUICNormalForms.v
 theories/Conversion/PCUICNormal.v
 theories/Conversion/PCUICNormalSound.v
+theories/Conversion/PCUICNormalHeadSound.v
 theories/Conversion/PCUICNormalTests.v
 theories/Conversion/PCUICNormalLegacy.v
 theories/Conversion/PCUICAlgoConv.v

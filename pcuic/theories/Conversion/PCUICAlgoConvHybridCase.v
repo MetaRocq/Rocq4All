@@ -2,7 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst
-  PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICNormalSound PCUICAlgoConvHybrid.
+  PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICNormalSound PCUICNormalHeadSound
+  PCUICAlgoConvHybrid.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -99,6 +100,21 @@ Lemma hybrid_iota_irrel_atomic_spec {wfΣ : wf Σ} ps
 Proof.
   intros hl hr ea eb he. apply (hybrid_iota_irrel_spec_guard ps hcase).
   exact (deep_type_atomic_comparison_sound _ _ _ _ _ _ _ _ hl hr ea eb he).
+Qed.
+
+(** The proved guard fragment now includes opaque constants and unapplied
+    inductive heads, with universe-equivalent instances. *)
+Lemma hybrid_iota_irrel_head_spec {wfΣ : wf Σ} ps
+    (hcase : irrelevant_case_spec_data d ps) nl nr a b :
+  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+  normal_head_atom nl = Some a -> normal_head_atom nr = Some b ->
+  normal_form_eqb Σ nl nr = true ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
+Proof.
+  intros hl hr ea eb he. apply (hybrid_iota_irrel_spec_guard ps hcase).
+  exact (deep_type_head_comparison_sound _ _ _ _ _ _ _ _ hl hr ea eb he).
 Qed.
 
 (** Negative local soundness uses COMPLETENESS of deep comparison. It does

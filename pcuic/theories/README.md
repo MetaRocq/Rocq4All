@@ -249,7 +249,8 @@
 |--------------------|---------------------------------------------------------|
 | [PCUICNormal]      | Mutual weak-head reduction and type/term normalization, with normalized-type boundaries and local irrelevant-match decision |
 | [PCUICNormalForms] | Deep comparison syntax and universe-aware equality |
-| [PCUICNormalSound] | Soundness of atomic deep comparisons and proof erasure; source sorting |
+| [PCUICNormalSound] | Deep source typing, atomic comparison, proof erasure and transport through type reduction |
+| [PCUICNormalHeadSound] | Global-head comparison in convertible contexts; product and eta clauses with head-atomic components |
 | [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
 | [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
 | [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
@@ -264,6 +265,7 @@
 [PCUICNormal]: ./Conversion/PCUICNormal.v
 [PCUICNormalForms]: ./Conversion/PCUICNormalForms.v
 [PCUICNormalSound]: ./Conversion/PCUICNormalSound.v
+[PCUICNormalHeadSound]: ./Conversion/PCUICNormalHeadSound.v
 [PCUICNormalLegacy]: ./Conversion/PCUICNormalLegacy.v
 [PCUICAlgoConvHybrid]: ./Conversion/PCUICAlgoConvHybrid.v
 [PCUICAlgoConvHybridSound]: ./Conversion/PCUICAlgoConvHybridSound.v

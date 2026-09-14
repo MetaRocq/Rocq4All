@@ -16,9 +16,13 @@ The structural boundary lemmas for these judgments are proved. Hybrid
 raw-step soundness is now proved from the explicit beta, case-index and deep
 comparison obligations; its record-eta proof needs only the two declaration
 telescopes and eliminates the separate constructor-spine assumption.
-Deep comparison is proved for sort/variable outputs, and proof erasure is
-sound. General soundness still has six explicit premises, listed in the
-linked note; general deep comparison and hybrid completeness remain open.
+Deep comparison is proved for sort/variable outputs, opaque constants and
+unapplied inductive heads. Context and expected-type transport also justify
+product and function-eta clauses with head-atomic components and aligned
+sorting levels. Source typing is proved for all deep term and neutral rules,
+after adding the missing parameter-count premise to `dn_neutral_proj`.
+General soundness still has six explicit premises, listed in the linked note;
+general deep comparison and hybrid completeness remain open.
 No new global axiom or admission is introduced.
 
 Changes to the specification of this branch made without the type theory
