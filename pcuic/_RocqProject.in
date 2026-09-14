@@ -63,6 +63,7 @@ theories/Conversion/PCUICNormalForms.v
 theories/Conversion/PCUICNormal.v
 theories/Conversion/PCUICNormalSound.v
 theories/Conversion/PCUICNormalHeadSound.v
+theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICNormalTests.v
 theories/Conversion/PCUICNormalLegacy.v
 theories/Conversion/PCUICAlgoConv.v
@@ -79,10 +80,12 @@ theories/Conversion/PCUICAlgoConvHybrid.v
 theories/Conversion/PCUICAlgoConvHybridRecord.v
 theories/Conversion/PCUICAlgoConvHybridSound.v
 theories/Conversion/PCUICAlgoConvHybridCase.v
+theories/Conversion/PCUICAlgoConvHybridBeta.v
 theories/Conversion/PCUICAlgoConvHybridReduction.v
 theories/Conversion/PCUICAlgoConvHybridComplete.v
 theories/Conversion/PCUICAlgoConvHybridTests.v
 theories/Conversion/PCUICAlgoConvHybridSoundTests.v
+theories/Conversion/PCUICAlgoConvHybridBetaTests.v
 theories/Conversion/PCUICSoundnessOf.v
 theories/Conversion/PCUICConvAssembly.v
 theories/Conversion/PCUICAlgoConvSymFix.v

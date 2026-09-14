@@ -164,6 +164,60 @@ Lemma deep_type_typing {cf : checker_flags} Σ Γ A n s :
   deep_type Σ Γ A n s -> typing Σ Γ A (tSort s).
 Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A n s)). Qed.
 
+(** A type normalization supplies a typed, declaratively justified weak-head
+    reduct already. Extracting this certificate uses its [dn_red_type]
+    decoration, not a theorem about the soundness of arbitrary raw steps.
+    This is the normalization interface needed to avoid the legacy loop
+    from chain injectivity back to head-reduction soundness. *)
+Definition type_whnf_certificate {cf : checker_flags} Σ Γ A s : Type :=
+  ∑ B, PCUICNormal.whred Σ Γ A B * PCUICNormal.whnf Σ Γ B *
+    typing Σ Γ B (tSort s) * cumulSpec0 typing Σ Γ Conv A B (tSort s).
+
+Definition normalization_type_head {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_red_type Γ A B s =>
+      PCUICNormal.whred Σ Γ A B * PCUICNormal.whnf Σ Γ B *
+      cumulSpec0 typing Σ Γ Conv A B (tSort s)
+  | nj_type Γ A _ s => type_whnf_certificate Σ Γ A s
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_head {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_type_head Σ j.
+Proof.
+  induction h; cbn [normalization_type_head] in *; try exact tt.
+  - exact ((h1, h2), c).
+  - destruct IHh1 as [[hr hw] hc]. exists A'. split; [split|exact hc].
+    + exact (hr, hw).
+    + exact (normal_derivation_type_sorting Σ _ h2).
+Qed.
+
+Lemma deep_type_whnf_certificate {cf : checker_flags} Σ Γ A n s :
+  deep_type Σ Γ A n s -> type_whnf_certificate Σ Γ A s.
+Proof. exact (normal_derivation_type_head Σ (nj_type Γ A n s)). Qed.
+
+Definition normalize_type_with_certificate {cf : checker_flags} {Σ : global_env_ext}
+    {norm : DeepNormalizationIn Σ} Γ A s (hA : typing Σ Γ A (tSort s)) :
+    type_whnf_certificate Σ Γ A s.
+Proof.
+  destruct (deep_type_normalization_in Γ A s hA) as [n hn].
+  exact (deep_type_whnf_certificate Σ Γ A n s hn).
+Defined.
+
+Lemma type_whnf_certificate_comparison {cf : checker_flags} (Σ : global_env_ext)
+    {wfΣ : wf Σ} Γ pb A B s
+    (hA : type_whnf_certificate Σ Γ A s) (hB : type_whnf_certificate Σ Γ B s) :
+  cumulSpec0 typing Σ Γ pb A B (tSort s) ->
+  cumulSpec0 typing Σ Γ pb hA.π1 hB.π1 (tSort s).
+Proof.
+  destruct hA as [A' [[[rA wA] tA] cA]], hB as [B' [[[rB wB] tB] cB]].
+  cbn. intro hc.
+  eapply cumul_Trans; [exact (typing_closed_context tA)| |].
+  - now apply cumul_Sym.
+  - eapply cumul_Trans; [exact (typing_closed_context tA)|exact hc|].
+    apply cumul_Sym. now apply cumul_Sym.
+Qed.
+
 (** Source typing of the term judgments, simultaneously with the type
     reduction decoration needed to move [dn_normal_red] back to its original
     expected type. Neutral typing is inferred at its displayed type; its

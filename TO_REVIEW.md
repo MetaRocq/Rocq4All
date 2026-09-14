@@ -21,8 +21,14 @@ unapplied inductive heads. Context and expected-type transport also justify
 product and function-eta clauses with head-atomic components and aligned
 sorting levels. Source typing is proved for all deep term and neutral rules,
 after adding the missing parameter-count premise to `dn_neutral_proj`.
-General soundness still has six explicit premises, listed in the linked note;
-general deep comparison and hybrid completeness remain open.
+Beta conversion and subject reduction at arbitrary assigned types are now
+proved from typed product-path injectivity. The new soundness assembly has
+that premise and the other five residues; deriving path injectivity from the
+intended weak-head injectivity assumption is still open. Deep normalization
+now supplies certified typed weak-head reducts, with product/sort injectivity
+proved for single comparisons between them without raw-step soundness.
+General deep comparison and hybrid completeness remain open. The linked note
+records the dependency loop that prevents claiming full soundness yet.
 No new global axiom or admission is introduced.
 
 Changes to the specification of this branch made without the type theory
