@@ -31,8 +31,7 @@ Inductive blocked_irrelevant_case {cf : checker_flags} (Σ : global_env_ext)
 | blocked_empty mdecl idecl indices :
     declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_ctors) = [] ->
     typing Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-    is_irrelevant typing Σ Γ
-      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
     blocked_irrelevant_case Σ Γ ci p c [].
 
 Lemma blocked_irrelevant_case_whne {cf : checker_flags} Σ Γ ci p c brs :

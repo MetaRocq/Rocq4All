@@ -15,7 +15,7 @@ Set Default Goal Selector "!".
 (** The uniqueness consequence needed to synchronize consecutive path edges.
     Only certified, typed weak-head results are compared, at possibly
     different sorting indices. The producer below reduces this obligation
-    to relevance exclusivity and consistency of local deep tests. None is
+    to consistency of local deep tests. Neither is
     an axiom or an extra field of the normalization assumption. *)
 Definition TypeWhnfCertificateUnique {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ A s s' (c : type_whnf_certificate Σ Γ A s)
@@ -25,11 +25,10 @@ Definition TypeWhnfCertificateUnique {cf : checker_flags} (Σ : global_env_ext) 
     declarative conversion decorations of these certificates. *)
 Theorem type_whnf_certificate_unique_of_test_consistency {cf : checker_flags}
     {Σ : global_env_ext} {wfΣ : wf Σ}
-    (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
     (hTest : IrrelevantCaseTestConsistent Σ) : TypeWhnfCertificateUnique Σ.
 Proof.
   intros Γ A s s' c c'.
-  exact (deep_whnf_unique hrel hTest c.π2.1.1.1 c.π2.1.1.2
+  exact (deep_whnf_unique hTest c.π2.1.1.1 c.π2.1.1.2
     c'.π2.1.1.1 c'.π2.1.1.2).
 Qed.
 
@@ -116,7 +115,7 @@ Theorem hybrid_sound_from_deep_injectivity {cf : checker_flags}
     {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}
     (hInj : DeepTypeCtorInjStatement Σ) (hUnique : TypeWhnfCertificateUnique Σ)
     (gaps : cumul_typing_gaps Σ)
-    (hrel : relevance_indices_independent Σ) (hirrel : iota_irrel_indices_independent Σ)
+    (hirrel : iota_irrel_indices_independent Σ)
     (hdeep : DeepTypeComparisonSound Σ)
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
     Γ pb t u A :
@@ -125,5 +124,5 @@ Theorem hybrid_sound_from_deep_injectivity {cf : checker_flags}
 Proof.
   exact (hybrid_sound_from_product_paths
     (deep_typed_product_path_injectivity hInj hUnique gaps)
-    hrel hirrel hdeep hParams hProjs Γ pb t u A).
+    hirrel hdeep hParams hProjs Γ pb t u A).
 Qed.

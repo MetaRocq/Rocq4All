@@ -77,7 +77,7 @@ Proof. exact (irrelevant_case_different d hl hr eq_refl). Qed.
 (** Ordinary neutral matches keep their rule with an explicit relevance
     premise, so this rule cannot be used just from a neutral proof. *)
 Example relevant_neutral_case c T :
-  typing Σ Γ c T -> is_relevant typing Σ Γ T -> whne Σ Γ c ->
+  typing Σ Γ c T -> inductive_relevance Σ ci.(ci_ind) = Some Relevant -> whne Σ Γ c ->
   whnf Σ Γ (tCase ci p c brs).
 Proof.
   intros hc hT hn. apply dn_whnf_ne.
@@ -247,23 +247,21 @@ Qed.
     application is stuck even though its argument steps. No consistency
     assumption for deep tests is used here. *)
 Example fix_on_beta_proof_cannot_step
-    (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
-    mfix idx args narg fn na A b a P :
+    mfix idx args narg fn na A b a :
   unfold_fix mfix idx = Some (narg, fn) ->
   nth_error args narg = Some (tApp (tLambda na A b) a) ->
-  typing Σ Γ (tApp (tLambda na A b) a) P -> is_irrelevant typing Σ Γ P ->
+  fix_relevance Σ mfix idx = Some Irrelevant ->
   (whred1 Σ Γ (tApp (tLambda na A b) a) (b {0 := a}) *
     (forall v, whred1 Σ Γ (mkApps (tFix mfix idx) args) v -> False))%type.
 Proof.
-  intros hu hn ht hi. split.
+  intros hu hn hi. split.
   - apply dn_beta.
-  - intros v r. exact (deep_whred1_tFix_irrel hrel hu hn ht hi r).
+  - intros v r. exact (deep_whred1_tFix_irrel hu hn hi r).
 Qed.
 
 (** The new no-step theorem covers blocked matches whose proof scrutinee
     reduces. This is precisely a case the legacy theorem cannot justify. *)
 Example blocked_beta_proof_cannot_step
-    (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
     (hTest : IrrelevantCaseTestConsistent Σ) ci p brs na A b a
     (d : irrelevant_case_data Σ Γ ci p (tApp (tLambda na A b) a) brs)
     (hl : deep_type Σ (ic_context d) (ic_left d) example_left (ic_sort d))
@@ -272,7 +270,43 @@ Example blocked_beta_proof_cannot_step
     (forall v, whred1 Σ Γ (tCase ci p (tApp (tLambda na A b) a) brs) v -> False))%type.
 Proof.
   split; [apply dn_beta|].
-  intros v r. exact (deep_whnf_nostep hrel hTest
+  intros v r. exact (deep_whnf_nostep hTest
     (irrelevant_case_different d hl hr eq_refl) r).
 Qed.
 End ReductionProperties.
+
+Section DeclarationRelevance.
+(** The recursive argument is the second assumption, after a let-bound
+    type alias. [rarg] counts arguments, not context entries. Its inductive
+    can differ from the first argument's, and the function's own relevance
+    is deliberately arbitrary. *)
+Definition fix_with_type_alias (first recursive : inductive) (r : relevance) : mfixpoint term :=
+  let na := {| binder_name := nAnon; binder_relevance := Relevant |} in
+  [{| dname := {| binder_name := nAnon; binder_relevance := r |};
+      dtype := tProd na (tInd first [])
+        (tLetIn na (tInd recursive []) (tSort sProp)
+          (tProd na (tRel 0) (tSort sProp)));
+      dbody := tRel 0;
+      rarg := 1 |}].
+
+Example recursive_inductive_expands_let_alias first recursive r :
+  fix_recursive_inductive (fix_with_type_alias first recursive r) 0 = Some recursive.
+Proof. reflexivity. Qed.
+
+Example recursive_relevance_uses_argument_declaration Σ first recursive r :
+  fix_relevance Σ (fix_with_type_alias first recursive r) 0 =
+    inductive_relevance Σ recursive.
+Proof. reflexivity. Qed.
+
+Example missing_fixpoint_has_no_relevance Σ first recursive r :
+  fix_relevance Σ (fix_with_type_alias first recursive r) 1 = None.
+Proof. reflexivity. Qed.
+
+(** Both successful irrelevant iota and blocked irrelevant matches use the
+    same lookup, even when their result is relevant. No assumption about
+    relevance uniqueness of scrutinee typings is involved. *)
+Example irrelevant_match_excludes_relevant_guard {cf : checker_flags}
+    Σ Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) :
+  inductive_relevance Σ ci.(ci_ind) <> Some Relevant.
+Proof. rewrite (ic_relevance d). discriminate. Qed.
+End DeclarationRelevance.

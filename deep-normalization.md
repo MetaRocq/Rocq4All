@@ -25,9 +25,10 @@ contexts, branches and fixpoint definitions mutually. In particular:
 - `dn_iota_irrel` reduces on equal deep normal forms of the two types.
 - `dn_whne_case_irrel` is stuck on unequal deep normal forms.
 - Neither rule reduces the proof scrutinee or requires it to be neutral.
-- The ordinary case congruence and cofix-case rules require a relevant
-  scrutinee. They cannot overlap the irrelevant test once relevance
-  exclusivity has been established.
+- Ordinary iota, case congruence and cofix-case unfolding require
+  `inductive_relevance Σ ci.ci_ind = Some Relevant`; the irrelevant test
+  requires the same lookup to return `Some Irrelevant`. They are disjoint
+  without a relevance-exclusivity theorem.
 - Irrelevant terms normalize to a proof marker carrying their normalized
   proposition. Their proof bodies are not evaluated. The irrelevant stuck
   fixpoint rule likewise does not demand normalization of its proof argument.
@@ -121,7 +122,7 @@ proves properties of the active mutual judgments:
 | Result | Metatheory premises |
 | --- | --- |
 | `irrelevant_case_reduct_unique` | `wf Σ` |
-| `deep_whred1_det` | `wf Σ`, `relevance_exclusive Σ` |
+| `deep_whred1_det` | `wf Σ` |
 | `deep_whne_nostep`, `deep_whnf_nostep` | The above, plus `IrrelevantCaseTestConsistent Σ` |
 | `deep_whnf_unique` | The same premises as no-step |
 
@@ -129,9 +130,9 @@ Two successful tests for the same irrelevant match produce the same reduct
 even if their typing data and normal forms differ: the environment fixes
 the declaration, and the singleton branch list fixes the branch. Thus raw
 step determinism needs neither deep-test correctness nor a normalization
-instance. Relevance exclusivity separates irrelevant iota from ordinary
-case reduction. The proof uses only syntax helpers and the statement of
-relevance exclusivity from `PCUICNormalLegacy`, not its reduction theorems.
+instance. The fixed declaration lookup separates irrelevant iota from
+ordinary case reduction. The proof reuses only syntax helpers from
+`PCUICNormalLegacy`, not its reduction theorems or relevance assumption.
 
 The additional **pending** lemma `IrrelevantCaseTestConsistent` says that two
 deep tests of the same match give the same boolean result. It allows
@@ -148,6 +149,60 @@ positive and negative decisions when either operand is replaced by an
 equivalent form, including equivalent universe expressions. These are
 unconditional syntax results. They do not yet prove that the deep
 derivations in repeated match tests produce equivalent operands.
+
+### Universe separation without relevance exclusivity
+
+[`PCUICNormalRelevance.v`](pcuic/theories/Conversion/PCUICNormalRelevance.v)
+proves `deep_no_sort_at_sProp` and `deep_sort_not_irrelevant` from `wf Σ`
+and `DeepTypeCtorInjStatement Σ` alone. Suppose `Sort s : Prop`. Extend the
+context by `X : Sort s`; then both the neutral type `X` and the product
+`X -> X` inhabit `Sort s`. Proof irrelevance at that universe equates them,
+contradicting constructor injectivity. The identity
+`sort_of_product s s = s` handles every universe, including `Prop`.
+
+This avoids the legacy chain argument, whose proof of universe separation
+already assumes relevance exclusivity. The new proof requires neither
+normalization, raw-step soundness, deep-test consistency, certificate
+uniqueness, nor specification boundary gaps.
+
+**Full relevance exclusivity remains open.** Its hypotheses are two typings
+`a : T` and `a : T'`, together with relevant and irrelevant sortings of
+`T` and `T'`. Those assigned types can be arbitrary terms. Universe
+separation alone does not compare them, and it also does not prove
+`RelSortUniqueStatement` for arbitrary types. Neither statement is needed
+by the active reduction or certificate-uniqueness proofs after the
+operational relevance change below.
+
+### Declaration relevance selects eliminations
+
+`inductive_relevance` looks up the full inductive reference and reads its
+`ind_relevance`. Every active case reduction and case neutrality rule uses
+this same selector. `ci_relevance` continues to describe the result of the
+match. Lookup failure enables neither side.
+
+`fix_recursive_inductive` locates the recursive argument in the declared
+fixpoint type, expanding lets with `smash_context` before indexing its
+assumptions. `fix_relevance` reads that inductive's relevance. Relevant fix
+unfolding and argument reduction are disjoint from irrelevant fix
+neutrality even when the recursive argument can itself reduce. The
+function's own relevance annotation does not determine this choice.
+
+[`PCUICNormalCaseRelevance.v`](pcuic/theories/Conversion/PCUICNormalCaseRelevance.v)
+proves `inductive_spine_sorting` from a declared inductive and a typed
+parameter/index spine. `case_inductive_relevance` combines it with
+`ind_relevance_compat` and preservation under universe substitution. This
+supplies semantic relevance at the index list of the current `type_Case`
+derivation and removes `relevance_indices_independent` from active raw-step
+soundness and its assembled clients.
+
+The judgments still carry typing certificates for the unchanged declarative
+rules: `ic_irrelevant` in singleton-case data and the relevance witness of
+`dn_fix`'s typed recursive argument. These certificates support soundness;
+operational disjointness uses the declaration lookup alone. No equivalence
+with the earlier operational relations or normalization assumptions is
+asserted. The optional legacy embedding now has an explicit relevant-iota
+bridge, since a raw step need not supply a typed parameter/index spine;
+active soundness proves its bridge from `type_Case` instead.
 
 ## Hybrid algorithmic conversion
 
@@ -222,7 +277,6 @@ The assembled `hybrid_sound_from_residues` theorem no longer takes
 |---|---|
 | `DeepTypeComparisonSound Σ` | Equal deep type normal forms imply declarative conversion, for all forms and dependent subderivations. |
 | `beta_obligation Σ` | Derived from `TypedProductPathInjectivity Σ`; the certificate-based derivation below still needs uniqueness and specification boundary lemmas. |
-| `relevance_indices_independent Σ` | Transport relevance between two typings of the same inductive scrutinee. |
 | `iota_irrel_indices_independent Σ` | Transport both irrelevance and the return/branch guard between the index lists in those typings. |
 | `ctor_param_telescope` | Constructor parameters are typed along the declared parameter telescope. |
 | `record_proj_telescope` | The remaining constructor telescope has the instantiated projection types and ends at the record type. |
@@ -308,7 +362,7 @@ interface, this proof has two explicit remaining premises:
 - `TypeWhnfCertificateUnique Σ`: two certificates for the same type have
   the same weak-head result, even when their sorting indices differ.
   `type_whnf_certificate_unique_of_test_consistency` now derives this from
-  `wf Σ`, relevance exclusivity and the local test-consistency premise above.
+  `wf Σ` and the local test-consistency premise above.
   Its use does not require arbitrary raw-step soundness or sort alignment.
 - `cumul_typing_gaps Σ`: the existing premise of `cumulSpec0_typing`, used
   to obtain each edge's endpoint typings and the component sortings needed
@@ -317,7 +371,7 @@ interface, this proof has two explicit remaining premises:
 
 `hybrid_sound_from_deep_injectivity` assembles the result with beta and
 structural soundness. It additionally retains `DeepTypeComparisonSound`,
-the two case-index obligations and the two record-telescope obligations.
+the irrelevant case-index obligation and the two record-telescope obligations.
 This removes the legacy raw-reduction dependency from the product-path
 route; it does **not** establish soundness from the two intended assumptions
 alone. In particular, general deep comparison still needs a heterogeneous
@@ -412,8 +466,8 @@ They are definitions used as local hypotheses, not global axioms.
   under the completeness property.
 - `hybrid_irrel_guard_false` rules out that declarative guard when the test
   fails, under completeness. The operational no-step result is now proved
-  separately by `deep_whnf_nostep`, under relevance exclusivity and local
-  deep-test consistency.
+  separately by `deep_whnf_nostep`, under `wf Σ` and local deep-test
+  consistency.
 - `decide_irrelevant_case_guard` decides the declarative guard from supplied
   finite normalization witnesses, conditionally on both properties.
 
@@ -444,14 +498,15 @@ proofs are not proofs about these new judgments.
 
 In particular, the next metatheory step must address:
 
-1. Discharge the six explicit soundness premises listed above. The raw-step
+1. Discharge the five explicit soundness premises listed above. The raw-step
    proof and transport through `type_Cumul` are now in place; their beta,
    case-index and deep-comparison premises are not yet discharged. Subject
    reduction also remains needed for completeness and total checking.
 2. Uniqueness of deep comparison forms modulo universe constraints and
    consistency of repeated deep tests with different typing data. Raw-step
-   determinism is proved under relevance exclusivity; no-step and weak-head
-   uniqueness still require this local test-consistency lemma.
+   determinism now needs only `wf Σ`; no-step and weak-head uniqueness
+   additionally require this local test-consistency lemma. Full relevance
+   exclusivity remains open but is no longer on this dependency path.
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
@@ -481,7 +536,9 @@ Further regressions check that equivalent universe expressions preserve a
 failed test, two successful match tests compute the same reduct, and a
 fixpoint with a reducible irrelevant argument cannot step. The blocked
 beta-proof match regression uses the new no-step theorem with its explicit
-relevance and test-consistency premises.
+environment well-formedness and test-consistency premises. Further tests
+check recursive argument lookup through a let-bound type alias, independent
+of the function's own relevance, and missing-fixpoint lookup failure.
 
 `PCUICAlgoConvHybridTests.v` adds five checked examples: ordinary beta without
 deep normalization, proof comparison before beta reduction, positive testing
@@ -515,8 +572,8 @@ injectivity assumption. The third explicitly assumes product-path
 injectivity, but does not assume typing of the contractum. The fourth uses
 the new certificate-based path theorem across two changes of the lambda's
 assigned product type, through an arbitrary intermediate type. Its
-certificate uniqueness is derived from relevance exclusivity and local
-test consistency; those premises and the specification-boundary premise
+certificate uniqueness is derived from local test consistency and `wf Σ`;
+those premises and the specification-boundary premise
 remain explicit.
 
 `PCUICAlgoConvSpineTests.v` checks leading, intermediate and trailing lets.
