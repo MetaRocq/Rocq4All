@@ -123,57 +123,6 @@ Lemma deep_type_whnf_fix_form {cf : checker_flags} Σ Γ mfix idx args n s :
   ∑ nds ns, n = nfFix idx nds ns.
 Proof. intro h. exact (normal_derivation_fix_form Σ _ h _ _ _ eq_refl). Qed.
 
-Section CaseData.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-
-(** The declaration and the unique branch are fixed by the case syntax.
-    Only the indices, sorting and typing witnesses can vary. *)
-Lemma irrelevant_case_shape_unique {Γ ci p c brs}
-    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
-  (ic_mdecl d = ic_mdecl d') * (ic_idecl d = ic_idecl d') *
-  (ic_cdecl d = ic_cdecl d') * (ic_branch d = ic_branch d').
-Proof.
-  pose proof (ic_declared d) as hd. pose proof (ic_declared d') as hd'.
-  unshelve eapply declared_inductive_to_gen in hd, hd'; tea.
-  destruct (declared_inductive_inj hd hd') as [em ei].
-  assert (ec : ic_cdecl d = ic_cdecl d').
-  { pose proof (ic_one_constructor d) as h. rewrite -ei (ic_one_constructor d') in h.
-    congruence. }
-  assert (eb : ic_branch d = ic_branch d').
-  { pose proof (ic_one_branch d) as h. pose proof (ic_one_branch d') as h'. congruence. }
-  exact (((eq_sym em, eq_sym ei), ec), eb).
-Qed.
-
-Lemma irrelevant_case_context_unique {Γ ci p c brs}
-    (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_context d = ic_context d'.
-Proof.
-  destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_context. now rewrite em ei ec eb.
-Qed.
-
-Lemma irrelevant_case_right_unique {Γ ci p c brs}
-    (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_right d = ic_right d'.
-Proof.
-  destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_right. now rewrite em ei ec eb.
-Qed.
-
-Lemma irrelevant_case_left_unique {Γ ci p c brs}
-    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
-  ic_indices d = ic_indices d' -> ic_left d = ic_left d'.
-Proof.
-  intro es. destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_left. now rewrite em ei ec eb es.
-Qed.
-
-(** The reduct also ignores the indices and sorting witnesses. *)
-Lemma irrelevant_case_reduct_unique {Γ ci p c brs}
-    (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_reduct d = ic_reduct d'.
-Proof.
-  destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_reduct. now rewrite em ei ec eb.
-Qed.
-End CaseData.
 
 Local Ltac solve_case_relevance :=
   match goal with
@@ -450,24 +399,6 @@ Proof.
   - intros hr. congruence.
   - intros hr. congruence.
 Qed.
-
-(** The local obligation at an irrelevant singleton match: changing its
-    typing data and normalization witnesses must not change the boolean
-    decision. In particular the sorting universes and scrutinee indices may
-    differ. This is an explicit premise, not an axiom or normalization field.
-    The former cumulativity counterexample is excluded by conversion-only
-    typing and universe equality. [PCUICNormalCaseConversionTests] checks the
-    corresponding successful case. The fixpoint/application overlap is also
-    excluded: [dn_neutral_app] rejects fixpoint heads, and
-    [PCUICNormalFixTests] checks the retained spine normalization and case
-    reduction. General consistency remains to be proved. *)
-Definition IrrelevantCaseTestConsistent {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ ci p c brs (d d' : irrelevant_case_data Σ Γ ci p c brs) nl nr nl' nr',
-    deep_type Σ (ic_context d) (ic_left d) nl (ic_sort d) ->
-    deep_type Σ (ic_context d) (ic_right d) nr (ic_sort d) ->
-    deep_type Σ (ic_context d') (ic_left d') nl' (ic_sort d') ->
-    deep_type Σ (ic_context d') (ic_right d') nr' (ic_sort d') ->
-    normal_form_eqb Σ nl nr = normal_form_eqb Σ nl' nr'.
 
 Definition normal_nostep_property {cf : checker_flags} (Σ : global_env_ext) j : Type :=
   match j with

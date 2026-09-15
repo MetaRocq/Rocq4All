@@ -90,7 +90,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICCumulativitySpec PCUICTyping PCUICReduction
      PCUICClosed PCUICClosedTyp PCUICWfUniverses PCUICCumulTyping
      PCUICValidity PCUICSubslet PCUICSubstitution
-     PCUICSortRelevance PCUICNormalLegacy PCUICAlgoConv PCUICAlgoConvProps
+     PCUICSortRelevance.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
+From MetaRocq.PCUIC Require Import
+     PCUICNormalLegacy PCUICAlgoConv PCUICAlgoConvProps
      PCUICAlgoConvSubst
      PCUICValidityProj.
 
@@ -102,7 +105,8 @@ Local Open Scope type_scope.
 
 Section SubstAudit.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-        {hrel : relevance_exclusive Σ}.
+        {hrel : relevance_exclusive Σ}
+        {hTest : IrrelevantCaseTestConsistent Σ}.
 
 (* ========================================================================== *)
 (** * 0.  What a [conv_check] derivation carries                              *)
@@ -143,9 +147,9 @@ Proof using Type. cbn. intro h. apply Nat.ltb_lt in h. lia. Qed.
     here so that this file does not depend on the file it audits. *)
 Lemma red_typed_whnf_eq {Γ T t u} :
   whnf Σ Γ t -> red_typed typing Σ Γ T t u -> t = u.
-Proof using wfΣ hrel.
+Proof using wfΣ hrel hTest.
   intros w h. depelim h; [reflexivity|].
-  exfalso. eapply (whnf_whred1 (hrel := hrel)); eassumption.
+  exfalso. eapply (whnf_whred1 (hrel := hrel) (hTest := hTest)); eassumption.
 Qed.
 
 (** Two weak head normal forms compared at a weak head normal type are compared
@@ -478,7 +482,7 @@ Lemma app_ty_derivable
       Σ ;;; Γ ⊢ A ≤A[pb] B : tSort s)
   (hSort : @no_sort_at_sProp cf Σ) :
   AppTyStatement.
-Proof using wfΣ hrel.
+Proof using wfΣ hrel hTest.
   intros Γ na A B na' A' B' a a' S hP ha.
   destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ ha))
     as [haty _].
