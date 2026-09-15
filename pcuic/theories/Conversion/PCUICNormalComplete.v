@@ -13,11 +13,18 @@
       right-hand codomain's normalization derivation under that binder is
       [PCUICNormal.deep_type_ctx].
 
-    The other two shapes travel as named hypotheses. The applied-inductive
-    one is a mutual induction between [conv_spine] and [nj_spine]; the
-    neutral one needs an inversion principle for a conversion between two
-    neutrals, which is [SpecImpliesAlgoTypeStatement] (O8) in deep clothing
-    and has no shortcut. Nothing here is admitted.
+    The applied-inductive shape is the head, the universe instance and the
+    argument spine, the last by an induction on the ARGUMENT LIST that leaves
+    the three telescopes involved unrelated. The neutral shape needs no
+    comparison principle of its own: a neutral TYPE is a neutral TERM at a
+    sort, and the two eta side conditions of [dn_normal_neutral] are vacuous
+    there.
+
+    So all four shapes are discharged, and what is left is one statement, at
+    the TERM layer: [DeepNormalComplete]. Both the argument spine and the
+    neutral shape need it, which is the same obstruction seen twice, and it
+    is where the neutral inversion that is (O8) in deep clothing actually
+    lives. Nothing here is admitted.
 
     ** Why the statement is proved at three independent sorts
 
@@ -32,6 +39,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv PCUICContextConversionTyp
   PCUICCumulTyping PCUICOpenStatements PCUICAlgoConv
+  PCUICValidity PCUICValidityFull
   PCUICNormalLegacy
   PCUICNormal PCUICNormalSound PCUICNormalHeadSound PCUICNormalReduction
   PCUICNormalInjectivity PCUICNormalFormEquality.
@@ -265,6 +273,70 @@ Proof using wfΣ hInj.
 Qed.
 End IndShape.
 
+(* ========================================================================== *)
+(** * The neutral shape                                                       *)
+(*                                                                            *)
+(*  A neutral TYPE is a neutral TERM, inhabiting a sort.  So this shape does   *)
+(*  not need a comparison principle of its own: it reduces to completeness at  *)
+(*  the term layer, the same statement the argument spine already needs.  The  *)
+(*  two side conditions of [dn_normal_neutral], which exclude function eta     *)
+(*  and record eta, are vacuous here because the type in question is a SORT.   *)
+(* ========================================================================== *)
+
+Section NeShape.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hInj : DeepTypeCtorInjStatement Σ).
+
+(** A neutral type, read as a normalized term at its own sort.  Both
+    reductions are reflexive: the subject is already weak head normal and so
+    is the sort it inhabits. *)
+Lemma deep_type_neutral_normal {Γ A nA s} :
+  typing Σ Γ A (tSort s) -> whnf Σ Γ A ->
+  normal_derivation Σ (nj_neutral Γ A nA (tSort s) (Sort.super s)) ->
+  deep_normal Σ Γ A nA (tSort s) (nfSort s) (Sort.super s).
+Proof using wfΣ.
+  intros hAS wA hne.
+  assert (hws : wf_sort Σ s).
+  { destruct (validity_sort_full hAS) as [S0 hS0]. exact (inversion_Sort_wf hS0). }
+  assert (hsort : typing Σ Γ (tSort s) (tSort (Sort.super s)))
+    by (apply type_Sort; [exact (typing_wf_local hAS)|exact hws]).
+  eapply dn_normal_red.
+  - eapply dn_red_type;
+      [exact hsort|apply dn_red_refl|apply dn_whnf_sort|now apply cumul_Refl].
+  - eapply dn_red_term;
+      [exact hsort|exact hAS|apply dn_red_refl|exact wA|now apply cumul_Refl].
+  - eapply dn_normal_neutral; [now apply dn_type_sort|exact I| |exact hne].
+    intros i u args mdecl idecl e _.
+    destruct (mkApps_nisApp (eq_sym e) eq_refl) as [eh _]. discriminate eh.
+  - (* the sort of a sort is never [sProp] by construction *)
+    now destruct s.
+Qed.
+
+Theorem deep_type_complete_ne_of_normal (hNorm : DeepNormalComplete Σ) :
+  DeepTypeCompleteNe Σ.
+Proof using wfΣ hInj.
+  Local Ltac bad' :=
+    solve [ exfalso;
+            first [ solve [now eapply deep_whne_not_sort]
+                  | solve [now eapply deep_whne_not_product]
+                  | solve [now eapply deep_whne_not_ind] ] ].
+  intros Γ A B nA nB s s' S hA hB wA wB hconv.
+  pose proof (hAS := normal_derivation_type_sorting Σ _ hA). cbn in hAS.
+  pose proof (hBS := normal_derivation_type_sorting Σ _ hB). cbn in hBS.
+  pose proof (ag := hInj Γ Conv A B s s' S (dn_whnf_ne Σ Γ A wA) wB
+                      hAS hBS hconv).
+  (* the left side is neutral, so the agreement can only be [dtca_ne], which
+     reports the right side neutral too *)
+  assert (wneB : whne Σ Γ B) by (depelim ag; try bad'; assumption).
+  unfold deep_type_whnf in hA, hB.
+  depelim hA; try bad'. depelim hB; try bad'.
+  exact (hNorm Γ A B nA nB (tSort s) (nfSort s) (tSort s') (nfSort s')
+           (Sort.super s) (Sort.super s') (tSort S)
+           (deep_type_neutral_normal t (dn_whnf_ne Σ Γ A wA) hA2)
+           (deep_type_neutral_normal t0 wB hB2) hconv).
+Qed.
+End NeShape.
+
 Section Complete.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (gaps : cumul_typing_gaps Σ).
@@ -275,7 +347,9 @@ Context (hAlign : DeepTypeSortAlign Σ).
     for the arguments. *)
 Context (hNorm : DeepNormalComplete Σ).
 Let hInd : DeepTypeCompleteInd Σ := deep_type_complete_ind_of_normal hInj hNorm.
-Context (hNe : DeepTypeCompleteNe Σ).
+(** Nor is the neutral shape assumed: a neutral TYPE is a neutral TERM at a
+    sort, so it reduces to the same term-layer statement. *)
+Let hNe : DeepTypeCompleteNe Σ := deep_type_complete_ne_of_normal hInj hNorm.
 
 (** The comparator's sort test is [eq_sort] modulo the ambient constraints,
     which is what [compare_sort] at [Conv] is. *)
@@ -322,7 +396,7 @@ Definition complete_property (j : normalization_judgment) : Type :=
 
 Lemma normal_derivation_complete {j} (h : normal_derivation Σ j) :
   complete_property j.
-Proof using wfΣ gaps hInj hAlign hNorm hNe.
+Proof using wfΣ gaps hInj hAlign hNorm.
   (* The shapes that cannot meet: a sort is not a product, neither is an
      applied inductive, and none of the three is neutral. *)
   Local Ltac bad :=
@@ -401,14 +475,14 @@ Qed.
     [PCUICNormal.deep_type_comparison_complete_of_whnf] remains the standalone
     account of why that phase is free. *)
 Theorem deep_type_comparison_complete_of_shapes : DeepTypeComparisonComplete Σ.
-Proof using wfΣ gaps hInj hAlign hNorm hNe.
+Proof using wfΣ gaps hInj hAlign hNorm.
   intros Γ A B nA nB s hA hB hconv.
   exact (normal_derivation_complete hA B nB s s hB hconv).
 Qed.
 
 Theorem deep_type_comparison_complete_whnf_of_shapes :
   DeepTypeComparisonCompleteWhnf Σ.
-Proof using wfΣ gaps hInj hAlign hNorm hNe.
+Proof using wfΣ gaps hInj hAlign hNorm.
   intros Γ A B nA nB s hA hB wA wB hconv.
   exact (normal_derivation_complete hA B nB s s hB wA wB hconv).
 Qed.
