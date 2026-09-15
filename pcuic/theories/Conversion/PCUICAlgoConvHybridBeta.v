@@ -11,17 +11,23 @@ From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
-(** The closure of the type changes made by [type_Cumul]. Each edge retains
-    the target sorting at precisely the index of its conversion. Different
-    edges may use different sorts. Thus transport does not need to compose
-    conversions at incompatible indices or invoke specification validity. *)
-Inductive typed_cumul_path {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
-    : term -> term -> Type :=
-| tcp_refl A : typed_cumul_path Σ Γ A A
-| tcp_cons A B C s :
-    typing Σ Γ B (tSort s) ->
-    cumulSpec0 typing Σ Γ Cumul A B (tSort s) ->
-    typed_cumul_path Σ Γ B C -> typed_cumul_path Σ Γ A C.
+(** A [Chain] from [PCUICSortRelevance], decorated with the target sortings
+    supplied by [type_Cumul]. This is not a second closure relation: the
+    underlying chain, its composition, substitution and transport lemmas are
+    shared with the existing metatheory. Keeping the decoration avoids
+    assuming specification endpoint typing in the beta proof. *)
+Definition typed_cumul_path {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
+    (A B : term) : Type :=
+  ∑ ch : Chain Σ Γ A B, chain_target_sortings ch.
+
+Definition tcp_refl {cf : checker_flags} {Σ Γ} A : typed_cumul_path Σ Γ A A :=
+  existT _ (chain_nil Σ Γ A) tt.
+
+Definition tcp_cons {cf : checker_flags} {Σ Γ A B C s}
+    (hB : typing Σ Γ B (tSort s))
+    (hc : cumulSpec0 typing Σ Γ Cumul A B (tSort s))
+    (tail : typed_cumul_path Σ Γ B C) : typed_cumul_path Σ Γ A C :=
+  existT _ (chain_cons (existT _ s hc) tail.π1) (hB, tail.π2).
 
 Arguments tcp_refl {cf Σ Γ} A.
 Arguments tcp_cons {cf Σ Γ A B C s} _ _ _.
@@ -32,21 +38,22 @@ Context {cf : checker_flags} {Σ : global_env_ext}.
 Lemma typed_cumul_path_trans Γ A B C :
   typed_cumul_path Σ Γ A B -> typed_cumul_path Σ Γ B C ->
   typed_cumul_path Σ Γ A C.
-Proof. induction 1; intro h; [exact h|eapply tcp_cons; eauto]. Qed.
+Proof.
+  intros [ch hch] [tail htail]. exists (chain_trans ch tail).
+  exact (chain_target_sortings_trans ch tail hch htail).
+Qed.
 
 Lemma typing_along_cumul_path Γ t A B :
   typed_cumul_path Σ Γ A B -> typing Σ Γ t A -> typing Σ Γ t B.
 Proof.
-  induction 1 as [A|A B C s hB hc hp IH]; intro ht; [exact ht|].
-  apply IH. now eapply type_Cumul.
+  intros [ch hch] ht. exact (type_chain_with_sortings ch hch t ht).
 Qed.
 
 Lemma conversion_along_cumul_path Γ pb t u A B :
   typed_cumul_path Σ Γ A B ->
   cumulSpec0 typing Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u B.
 Proof.
-  induction 1 as [A|A B C s hB hc hp IH]; intro htu; [exact htu|].
-  apply IH. now eapply cumul_Cumul.
+  intros [ch hch] htu. exact (cumul_chain_with_sortings ch hch pb t u htu).
 Qed.
 
 Lemma typed_cumul_path_subst0 {wfΣ : wf Σ} Γ na A a B C :
@@ -54,10 +61,8 @@ Lemma typed_cumul_path_subst0 {wfΣ : wf Σ} Γ na A a B C :
   typed_cumul_path Σ (Γ ,, vass na A) B C ->
   typed_cumul_path Σ Γ (B {0 := a}) (C {0 := a}).
 Proof.
-  intros ha wfΓ h. induction h as [B|B C D s hC hc hp IH].
-  - apply tcp_refl.
-  - eapply tcp_cons; [exact (substitution0 hC ha)| |exact IH].
-    exact (substitution_cumulSpec0_0 (subslet_ass_tip ha) wfΓ hc).
+  intros ha wfΓ [ch hch]. exists (chain_subst0 ha wfΓ ch).
+  exact (chain_target_sortings_subst0 ha wfΓ ch hch).
 Qed.
 
 End Paths.
@@ -100,9 +105,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}.
 Lemma typed_cumul_path_to_chain Γ A B :
   typed_cumul_path Σ Γ A B -> Chain Σ Γ A B.
 Proof.
-  induction 1 as [A|A B C s hB hc hp IH].
-  - apply chain_nil.
-  - eapply chain_cons; [now exists s|exact IH].
+  exact (fun hp => hp.π1).
 Qed.
 
 (** The bridge to the pre-existing, undecorated chain notion is explicit
@@ -112,10 +115,7 @@ Qed.
 Lemma chain_to_typed_cumul_path {wfΣ : wf Σ} (gaps : cumul_typing_gaps Σ) Γ A B :
   Chain Σ Γ A B -> typed_cumul_path Σ Γ A B.
 Proof.
-  induction 1 as [A|A B C [s hc] hp IH].
-  - apply tcp_refl.
-  - eapply tcp_cons; [|exact hc|exact IH].
-    exact (snd (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hc)).
+  intro ch. exists ch. exact (chain_target_sortings_of gaps ch).
 Qed.
 
 Lemma typed_product_path_injectivity_of_chain {wfΣ : wf Σ}
@@ -126,6 +126,18 @@ Proof.
   destruct (hPi _ _ _ _ _ _ _ _ _ hP0 hP (typed_cumul_path_to_chain _ _ _ hp))
     as [hA hB].
   split; now apply (chain_to_typed_cumul_path gaps).
+Qed.
+
+(** With specification endpoint typing, the two injectivity interfaces are
+    interderivable. Thus a proof for either interface can serve both clients. *)
+Lemma chain_product_injectivity_of_typed_paths {wfΣ : wf Σ}
+    (gaps : cumul_typing_gaps Σ) (hPi : TypedProductPathInjectivity Σ) :
+  chain_tProd_inj Σ.
+Proof.
+  intros Γ na0 A0 B0 na A B s0 s hP0 hP ch.
+  destruct (hPi _ _ _ _ _ _ _ _ _ hP0 hP
+    (chain_to_typed_cumul_path gaps _ _ _ ch)) as [hA hB].
+  exact (hA.π1, hB.π1).
 Qed.
 End ExistingChains.
 
