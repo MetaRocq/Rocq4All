@@ -313,7 +313,6 @@ Context (gaps : cumul_typing_gaps Σ).
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
-        (hRelIdx : relevance_indices_independent Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
@@ -337,7 +336,7 @@ Context (hO14 : @ConvTypeIndependenceStatement cf).
     first projection of [algo_impl_spec_all].  PROVED here rather than
     assumed. *)
 Let hO3 : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ hBeta hRelIdx hIotaIdx hDeepSound
+  @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound
     hCtorParams hRecordProj hCtorSpine hO14.
 
 Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).

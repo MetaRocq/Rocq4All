@@ -257,6 +257,86 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-15: the legacy rules read relevance the way the active ones do.**
+Wherever PCUICNormalLegacy.v decided relevance SEMANTICALLY, from a sorting of
+some type the rule chose, it now decides it OPERATIONALLY, off the
+declaration, exactly as `Conversion/PCUICNormal.v` does. Four rules change:
+
+- `wh_iota` drops the `is_relevant` certificate and keeps only
+  `inductive_relevance ci_ind = Some Relevant`, which is what `dn_iota` has;
+- `wh_fix` and `wh_fix_arg` gain `fix_relevance mfix idx = Some Relevant`,
+  the relevance of the inductive of the recursive argument in the fixpoint's
+  DECLARED telescope, which is what `dn_fix` and `dn_fix_arg` have;
+- `whne_tFix_irrel` replaces its normal form premise and its two typing
+  premises by `fix_relevance mfix idx = Some Irrelevant`, which is all
+  `dn_whne_fix_irrel` has. It needs no normal form premise because `wh_fix`
+  and `wh_fix_arg` now select on the same selector at `Some Relevant`, so
+  neither fires there whatever the argument does.
+
+*What this buys.* The embedding of the active relation into the legacy one is
+now UNCONDITIONAL: `PCUICNormalBridge.normal_derivation_legacy` had two
+residues, `legacy_iota_rel` and `legacy_whne_fix_irrel`, and both are gone,
+each rule being matched by a legacy constructor. The file also exports the
+three projections `whred1_legacy`, `whne_legacy` and `whnf_legacy`. The
+converse inclusion is still not claimed, and neither is equivalence of the two
+notions of weak head NORMAL FORM: legacy `whne` also admits free variables,
+`tVar`, `tEvar` and undeclared constants, and legacy `whnf` also admits
+`tPrim`.
+
+`relevance_exclusive` leaves determinism, the no step theorem and weak head
+uniqueness, and everything downstream of them, because the rules that could
+overlap are now separated syntactically. It survives in exactly one place,
+completeness, which has to read the selector off the semantic certificate the
+declarative rules carry; that is the direction relevance uniqueness is
+genuinely needed in.
+
+`relevance_indices_independent` leaves (O2) outright. It existed because
+`wh_iota` pinned its certificate to the indices the RULE chose while
+`cumul_iota_rel` wants it at the ones `type_Case` chose. With the certificate
+out of the rule, soundness rebuilds it at `type_Case`'s own indices from its
+typed parameter and index spine, by
+`PCUICNormalCaseRelevance.case_inductive_relevance`. The definition is kept
+where it was, with a note, since it is the record of what the correction
+bought; nothing uses it.
+
+*What it costs, and the cost is the honest one.* Three new named statements,
+all about relevance rather than about reduction:
+
+- `ind_relevance_certificate`: an applied inductive whose declaration
+  announces `Relevant` is a relevant type. Needed in exactly one place,
+  `whred1_red1`, because `red1`'s `red_iota_rel` still asks for the semantic
+  certificate and a raw strategy step has nothing but its own premises to
+  hand. Every other consumer of `wh_iota` is inside a typing derivation and
+  gets it from `type_Case`.
+- `fix_relevance_defined`: the selector is not `None` on a well typed
+  fixpoint application, which is `wf_fixpoint` read through the spine. It
+  refutes `whb_fix_norel`, a new leaf of `whblocked`: progress classifies an
+  arbitrary term, and a fixpoint whose recursive argument's declared type is
+  not an applied inductive is now neither a step nor neutral. It is PROVED,
+  as `fix_relevance_defined_from`, from `fix_arg_ind_type`.
+- `fix_relevance_certificate`: the converse reading at the fixpoint, from the
+  semantic certificate `cumul_fix` carries to the operational selector
+  `wh_fix` now asks for. This is the one that genuinely costs something: the
+  rule's `Targ` is any type the argument was assigned and the selector reads
+  the telescope's, so the two agree only once the relevance of a type is
+  known to be independent of which type the argument was given.
+
+`fix_arg_ind_type` is strengthened to report the DECLARED inductive and its
+declaration, not just some inductive type the argument has; that is what makes
+the selector agree with the argument's type, and it comes from the same
+`wf_fixpoint` the old statement did. `fix_fires`'s irrelevant escape becomes
+the selector rather than an `is_irrelevant` certificate, and `irrel_block`'s
+fixpoint leaf with it.
+
+One syntactic lemma had to be proved rather than parked:
+`rename_fix_recursive_inductive`, that a renaming does not change the
+inductive the selector reads, since it preserves the telescope's shape and
+cannot turn a `tInd` head into anything else. It is
+`PCUICRenameTyp.rename_check_one_fix` read at the inductive rather than at its
+mutual block, and the proof is the same one.
+
+The whole tree builds and nothing is admitted.
+
 **2026-09-15: the two layers of deep comparison completeness are proved
 together.** A normal form determines its subject up to conversion. That
 statement splits in two, `DeepTypeComparisonComplete` for types and

@@ -85,7 +85,6 @@ Local Open Scope type_scope.
 
 Section TypeConversion.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-        {hrel : relevance_exclusive Σ}
         {hTest : IrrelevantCaseTestConsistent Σ}.
 
 (** The obligations [PCUICCumulTyping.cumulSpec0_typing] rests on: it is what
@@ -146,7 +145,6 @@ Let hCoFixTy : CoFixTyStatement Σ :=
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
-        (hRelIdx : relevance_indices_independent Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
@@ -169,12 +167,12 @@ Context (hO14 : @ConvTypeIndependenceStatement cf).
 (** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ hBeta hRelIdx hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
+  @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
 (** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
-  @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hRelIdx hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
+  @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
 (** The re-indexing premise of [cd_Construct] and of [cd_CoFix], composed with
     the type comparison the case is given.  Composing two conversions at a sort
@@ -313,7 +311,7 @@ Lemma conv_type_conv_all Γ pb :
      forall B S, Σ ;;; Γ ⊢ A ≤D[Conv] B : tSort S -> Σ ;;; Γ ⊢ t ≤D[pb] u : B) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~N[pb] u ▹ A -> unit) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A -> unit).
-Proof using wfΣ gaps hrel hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
+Proof using wfΣ gaps hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
             hO3A hO3D hProjIndices.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
@@ -331,7 +329,7 @@ Proof using wfΣ gaps hrel hTest hSort hArityReach hCoFixReindex hConstructReind
       apply red_typed_tSort in r as -> end.
     match goal with
       r2 : red_typed _ _ _ (tSort S) A ?A2, w2 : whnf _ _ ?A2 |- _ =>
-      assert (eA : A1 = A2) by exact (red_typed_whnf_unique hrel hTest rA wA1 r2 w2)
+      assert (eA : A1 = A2) by exact (red_typed_whnf_unique hTest rA wA1 r2 w2)
     end.
     subst A1.
     eapply cc_red.
@@ -564,7 +562,7 @@ Theorem conv_type_conv {Γ pb t u A B s} :
   Σ ;;; Γ |- B : tSort s ->
   Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : B.
-Proof using wfΣ gaps hrel hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
+Proof using wfΣ gaps hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
             hO3A hO3D hProjIndices.
   intros d _ hT. exact ((conv_type_conv_all Γ pb).1 t u A d B s hT).
 Qed.
@@ -588,7 +586,6 @@ End TypeConversion.
 (* ========================================================================== *)
 
 Theorem algo_type_conversion {cf : checker_flags}
-  (hrel : forall Σ : global_env_ext, wf Σ -> relevance_exclusive Σ)
   (hTest : forall Σ : global_env_ext, wf Σ -> IrrelevantCaseTestConsistent Σ)
   (hDeepSound : forall Σ : global_env_ext, wf Σ -> DeepTypeComparisonSound Σ)
   (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ)
@@ -597,8 +594,6 @@ Theorem algo_type_conversion {cf : checker_flags}
   (hCoFixReindex : @CoFixReindexEnvStatement cf)
   (hRelUniq : @RelSortUniqueEnvStatement cf)
   (hBeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
-  (hRelIdx : forall Σ : global_env_ext, wf Σ ->
-      relevance_indices_independent Σ)
   (hIotaIdx : forall Σ : global_env_ext, wf Σ ->
       iota_irrel_indices_independent Σ)
   (hCtorParams : forall Σ : global_env_ext, wf Σ -> @ctor_param_telescope cf Σ)
@@ -610,9 +605,9 @@ Theorem algo_type_conversion {cf : checker_flags}
   @AlgoTypeConversionStatement cf.
 Proof.
   intros Σ Γ pb t u A B s wfΣ d hB hT.
-  exact (@conv_type_conv cf Σ wfΣ (hrel Σ wfΣ) (hTest Σ wfΣ) (gaps Σ wfΣ) (hSort Σ wfΣ)
+  exact (@conv_type_conv cf Σ wfΣ (hTest Σ wfΣ) (gaps Σ wfΣ) (hSort Σ wfΣ)
            (hRelUniq Σ wfΣ) (hArityReach Σ wfΣ)
-           (hBeta Σ wfΣ) (hRelIdx Σ wfΣ) (hIotaIdx Σ wfΣ)
+           (hBeta Σ wfΣ) (hIotaIdx Σ wfΣ)
            (hCtorParams Σ wfΣ) (hRecordProj Σ wfΣ) (hCtorSpine Σ wfΣ)
            (hDeepSound Σ wfΣ) hO14
            (hConstructReindex Σ wfΣ) (hCoFixReindex Σ wfΣ)

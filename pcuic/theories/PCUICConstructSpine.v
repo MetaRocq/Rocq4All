@@ -920,12 +920,20 @@ Qed.
     The first is [wf_fixpoint] read through the spine, and needs injectivity
     of [tProd]; note that it does not mention [whnf], so it says nothing about
     reduction. *)
+(** Strengthened to report the DECLARED inductive as well, since the rules now
+    select relevance operationally: [fix_relevance] reads the inductive of the
+    recursive argument off the fixpoint's telescope, and what makes the
+    selector agree with the argument's type is that the two inductives are the
+    same one.  Both come out of [wf_fixpoint] read through the spine. *)
 Definition fix_arg_ind_type : Type :=
   forall Γ mfix idx args a narg fn A,
     unfold_fix mfix idx = Some (narg, fn) ->
     #|args| = narg ->
     Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a : A ->
-    ∑ ind u sp, Σ ;;; Γ |- a : mkApps (tInd ind u) sp.
+    ∑ ind u sp mdecl idecl,
+      declared_inductive Σ ind mdecl idecl
+      × (fix_recursive_inductive mfix idx = Some ind)
+      × (Σ ;;; Γ |- a : mkApps (tInd ind u) sp).
 
 (** The second is [no_junk_at_ind] of Conversion/PCUICNoBlock.v (a sort, a
     product, a lambda and an inductive application do not inhabit an inductive
@@ -939,15 +947,38 @@ Definition no_cofix_at_ind : Type :=
   forall Γ mfix idx sp ind u l,
     Σ ;;; Γ |- mkApps (tCoFix mfix idx) sp : mkApps (tInd ind u) l -> False.
 
+(** The selector is defined on a well typed fixpoint application, which is
+    what refutes the [whb_fix_norel] leaf of progress. *)
+Theorem fix_relevance_defined_from (hfixarg : fix_arg_ind_type) :
+  fix_relevance_defined Σ.
+Proof using wfΣ.
+  intros Γ mfix idx args a narg fn A hu hlen ht.
+  destruct (hfixarg Γ mfix idx args a narg fn A hu hlen ht)
+    as (ind & ui & sp & mdecl & idecl & hdecl & hrec & ha).
+  unfold fix_relevance. rewrite hrec.
+  rewrite (inductive_relevance_declared (wfΣ := wfΣ) hdecl). discriminate.
+Qed.
+
 Theorem fix_fires_from (hfixarg : fix_arg_ind_type)
+    (hIndRel : ind_relevance_certificate Σ)
     (hjunk : no_junk_at_ind Σ) (hcofix : no_cofix_at_ind) : fix_fires Σ.
 Proof using wfΣ.
   intros Γ mfix idx args a narg fn A hu hlen hw hn ht.
-  destruct (hfixarg Γ mfix idx args a narg fn A hu hlen ht) as (ind & ui & sp & ha).
-  (* the escape: an irrelevant structural argument does not step *)
-  destruct (relevance_dichotomy ha) as [hrel|hirr];
-    [|right; exists (mkApps (tInd ind ui) sp); exact (ha, hirr)].
+  destruct (hfixarg Γ mfix idx args a narg fn A hu hlen ht)
+    as (ind & ui & sp & mdecl & idecl & hdecl & hrec & ha).
+  (* the split is the OPERATIONAL one the rules select on *)
+  pose proof (hlook := inductive_relevance_declared (wfΣ := wfΣ) hdecl).
+  assert (hfr : fix_relevance Σ mfix idx = Some idecl.(ind_relevance))
+    by (unfold fix_relevance; now rewrite hrec hlook).
+  destruct idecl.(ind_relevance) eqn:eir.
+  2:{ right. rewrite hfr; congruence. }
   left.
+  assert (hlookR : inductive_relevance Σ ind = Some Relevant)
+    by (rewrite hlook; congruence).
+  assert (hfrR : fix_relevance Σ mfix idx = Some Relevant)
+    by (rewrite hfr; congruence).
+  assert (hrel : is_relevant typing Σ Γ (mkApps (tInd ind ui) sp))
+    by (eapply hIndRel; [exact ha|exact hlookR]).
   (* a value of an inductive type is a constructor application *)
   destruct (whnf_value_shape hw hn) as
     [s|na A' B|na A' b|ind' u' l|ind' c u' l|mf i l|pr].

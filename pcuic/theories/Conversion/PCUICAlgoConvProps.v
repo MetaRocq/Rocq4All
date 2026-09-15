@@ -319,30 +319,30 @@ Proof using Type.
 Qed.
 
 Lemma red_typed_whnf_unique {Γ A B t u v} :
-  relevance_exclusive Σ -> IrrelevantCaseTestConsistent Σ ->
+  IrrelevantCaseTestConsistent Σ ->
   red_typed typing Σ Γ A t u -> whnf Σ Γ u ->
   red_typed typing Σ Γ B t v -> whnf Σ Γ v ->
   u = v.
 Proof using wfΣ.
-  intros hrel hTest h1 hu h2 hv.
-  exact (whnf_unique (hrel := hrel) (hTest := hTest) (red_typed_whred h1) hu
+  intros hTest h1 hu h2 hv.
+  exact (whnf_unique (hTest := hTest) (red_typed_whred h1) hu
            (red_typed_whred h2) hv).
 Qed.
 
 (** The two forms [cc_red] hands over: the weak head normal form of the TYPE,
     and the weak head normal form of a TERM at it, are each determined. *)
 Lemma conv_check_whnf_type_unique {Γ pb pb' t u t' u' A} :
-  relevance_exclusive Σ -> IrrelevantCaseTestConsistent Σ ->
+  IrrelevantCaseTestConsistent Σ ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t' ≤A[pb'] u' : A ->
   ∑ B, (∑ s, red_typed typing Σ Γ (tSort s) A B) × whnf Σ Γ B
        × (forall C, (∑ s, red_typed typing Σ Γ (tSort s) A C) -> whnf Σ Γ C -> C = B).
 Proof using wfΣ.
-  intros hrel hTest h _. destruct h as [t0 u0 A0 B t0' u0' s hA hAB wB _ _ _ _ _].
+  intros hTest h _. destruct h as [t0 u0 A0 B t0' u0' s hA hAB wB _ _ _ _ _].
   exists B. repeat split.
   - now exists s.
   - exact wB.
   - intros C [s' hC] wC.
-    eapply (red_typed_whnf_unique hrel hTest); eassumption.
+    eapply (red_typed_whnf_unique hTest); eassumption.
 Qed.
 
 (** (O13), on the left. *)
@@ -382,12 +382,12 @@ End RedAbsorption.
     it and neither may require the other: Eta proves the [hProdNe] that
     Complete consumes, so the [Require] edge runs from Complete to Eta. *)
 Lemma red_typed_at_whnf {cf : checker_flags} {Σ : global_env_ext}
-  {wfΣ : wf Σ} {hrel : relevance_exclusive Σ}
+  {wfΣ : wf Σ}
   {hTest : IrrelevantCaseTestConsistent Σ} {Γ A t v} :
   whnf Σ Γ t -> red_typed typing Σ Γ A t v -> v = t.
 Proof.
   intros wt r. depelim r; [reflexivity|].
-  exfalso. exact (whnf_whred1 (hrel := hrel) (hTest := hTest) wt w).
+  exfalso. exact (whnf_whred1 (hTest := hTest) wt w).
 Qed.
 
 (** The syntactic identity eta expansion turns on: applying a term lifted over
@@ -841,19 +841,19 @@ Section Inversions.
 
   (** The same at the checking layer, which is the form (O4) meets. *)
   Lemma conv_check_neutral_type_inv {Γ pb A C S} :
-    wf Σ -> relevance_exclusive Σ -> IrrelevantCaseTestConsistent Σ ->
+    wf Σ -> IrrelevantCaseTestConsistent Σ ->
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤A[pb] C : tSort S ->
     ∑ C', (red_typed typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
           × ((C' = A) + whne Σ Γ C' + is_irrelevant typing Σ Γ (tSort S)).
   Proof using Type.
-    intros wfΣ hrel hTest hn h. depelim h.
+    intros wfΣ hTest hn h. depelim h.
     apply red_typed_tSort in r as ->.
     assert (e : t' = A).
     { depelim r0; [reflexivity|].
       exfalso.
       match goal with hw : PCUICNormalLegacy.whred1 Σ _ _ _ |- _ =>
-        exact (whne_whred1 (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest) hn hw)
+        exact (whne_whred1 (wfΣ := wfΣ) (hTest := hTest) hn hw)
       end. }
     subst t'.
     exists u'. repeat split; [exact r1|exact w1|].
