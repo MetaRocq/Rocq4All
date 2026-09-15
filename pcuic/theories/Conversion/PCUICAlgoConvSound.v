@@ -417,7 +417,7 @@ Proof.
     eapply cumul_Cumul with (A := A {0 := b}) (s := s).
     + exact (cumul_zeta typing Σ Γ Conv na B t0 b A _ hj hbody hA0).
     + exact (type_LetIn_sort hj hA0).
-    + exact (cumul_Sym typing Σ Γ Cumul (tLetIn na b B A) (A {0 := b}) (tSort s)
+    + exact (cumul_Sym typing Σ Γ _ (tLetIn na b B A) (A {0 := b}) (tSort s)
                (cumul_zeta typing Σ Γ Conv na B A b (tSort s) _ hj hA0
                   (type_Sort Σ (Γ ,, vdef na b B) s (typing_wf_local hA0)
                      (typing_wf_sort wfΣ hA0)))).

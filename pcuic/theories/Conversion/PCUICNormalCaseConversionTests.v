@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
   PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICCumulativitySpec PCUICEquality
   PCUICWeakeningTyp PCUICWfUniverses PCUICAlgoConvSound
-  PCUICNormalCaseRelevance PCUICNormalCumulCounterexample PCUICNormalSound
+  PCUICNormalCaseRelevance PCUICNormalConversionTests PCUICNormalSound
   PCUICNormalReduction PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
@@ -175,17 +175,21 @@ Qed.
 
 (** In a context containing [P : Prop] and [F : Prop -> Type lo], use the
     constant motive [forall _ : F P, Prop] and branch [fun _ : F P => P].
-    Cumulativity of [F] changes the internal annotation in its deep form,
-    even though the motive, case data and outer sorting are all fixed. *)
-Theorem irrelevant_case_test_consistency_counterexample_in (lo hi : Universe.t) f p :
+    Conversion of [F] preserves the compared annotations, so the test
+    accepts even when their universe expressions differ syntactically. *)
+Theorem irrelevant_case_conversion_regression_in (lo hi : Universe.t) f p :
   wf_sort Σ (sType lo) -> wf_sort Σ (sType hi) ->
-  leq_sort Σ (sType lo) (sType hi) -> ~ eq_sort Σ (sType lo) (sType hi) ->
+  eq_sort Σ (sType lo) (sType hi) ->
   typing Σ Γ (tRel f) (ambiguity_family_type (sType lo)) ->
   typing Σ Γ (tRel p) (tSort sProp) ->
   whne Σ Γ (tRel f) -> whne Σ Γ (tRel p) ->
-  IrrelevantCaseTestConsistent Σ -> False.
+  let PS := Sort.sort_of_product (sType lo) (Sort.super sProp) in
+  let T := ambiguity_type f p in
+  let b := tLambda ambiguity_binder (tApp (tRel f) (tRel p)) (tRel (S p)) in
+  whred1 Σ Γ (tCase (consistency_unit_case kn PS) (consistency_unit_pred kn T)
+    (tConstruct (consistency_unit_ind kn) 0 []) [mk_branch [] b]) b.
 Proof.
-  intros wl wh le ne hf hp wf wp.
+  intros wl wh le hf hp wf wp.
   pose (PS := Sort.sort_of_product (sType lo) (Sort.super sProp)).
   destruct (ambiguity_product_normal_forms wfΓ lo hi f p wl wh le hf hp wf wp)
     as [nl nh].
@@ -207,25 +211,40 @@ Proof.
     (nj_red_type Γ (consistency_unit_guard kn (ambiguity_type f p))
       (ambiguity_type f p) PS)).
   { apply consistency_unit_guard_reduction; [exact hT|apply dn_whnf_prod]. }
-  eapply (irrelevant_case_inconsistent_of_ambiguous_product d lo hi f p);
-    [exact wl|exact wh|exact le|exact ne|exact hf|exact hp|exact wf|exact wp|reflexivity| |].
-  - rewrite /d consistency_unit_data_left. exact r.
-  - rewrite /d consistency_unit_data_right. exact r.
+  assert (hl : deep_type Σ (ic_context d) (ic_left d)
+    (ambiguity_form f p (sType lo)) PS).
+  { rewrite /d consistency_unit_data_left. eapply dn_type_red; [exact r|exact nl]. }
+  assert (hr : deep_type Σ (ic_context d) (ic_right d)
+    (ambiguity_form f p (sType hi)) PS).
+  { rewrite /d consistency_unit_data_right. eapply dn_type_red; [exact r|exact nh]. }
+  pose proof (dn_iota_irrel Σ Γ _ _ _ _ d _ _ hl hr
+    (ambiguity_forms_equal Σ f p _ _ le)) as step.
+  change (whred1 Σ Γ (tCase (consistency_unit_case kn PS)
+    (consistency_unit_pred kn (ambiguity_type f p))
+    (tConstruct (consistency_unit_ind kn) 0 []) [mk_branch [] b])
+    (subst0 [] (subst0 [] b))) in step.
+  rewrite !subst_empty in step. exact step.
 Qed.
 End Singleton.
 
 (** Close the local typing and neutrality premises with the ordinary
     two-variable context [P : Prop, F : Prop -> Type lo]. Only the global
-    singleton declaration and two strictly ordered universes remain. *)
-Theorem irrelevant_case_test_consistency_counterexample
+    singleton declaration and equal universe expressions remain. *)
+Theorem irrelevant_case_conversion_regression
     {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {kn : kername}
     (hd : declared_inductive Σ (consistency_unit_ind kn)
       consistency_unit_decl consistency_unit_body) (lo hi : Universe.t) :
   wf_sort Σ (sType lo) -> wf_sort Σ (sType hi) ->
-  leq_sort Σ (sType lo) (sType hi) -> ~ eq_sort Σ (sType lo) (sType hi) ->
-  IrrelevantCaseTestConsistent Σ -> False.
+  eq_sort Σ (sType lo) (sType hi) ->
+  let Γ := [vass ambiguity_binder (ambiguity_family_type (sType lo));
+    vass ambiguity_binder (tSort sProp)] in
+  let PS := Sort.sort_of_product (sType lo) (Sort.super sProp) in
+  let T := ambiguity_type 0 1 in
+  let b := tLambda ambiguity_binder (tApp (tRel 0) (tRel 1)) (tRel 2) in
+  whred1 Σ Γ (tCase (consistency_unit_case kn PS) (consistency_unit_pred kn T)
+    (tConstruct (consistency_unit_ind kn) 0 []) [mk_branch [] b]) b.
 Proof.
-  intros wl wh le ne.
+  intros wl wh le.
   pose (ΓP := [vass ambiguity_binder (tSort sProp)]).
   assert (wfP : wf_local Σ ΓP).
   { constructor; [constructor|].
@@ -241,7 +260,7 @@ Proof.
       wfF eq_refl). }
   assert (hp : typing Σ ΓF (tRel 1) (tSort sProp)).
   { exact (type_Rel Σ ΓF 1 (vass ambiguity_binder (tSort sProp)) wfF eq_refl). }
-  eapply (irrelevant_case_test_consistency_counterexample_in hd wfF lo hi 0 1);
-    [exact wl|exact wh|exact le|exact ne|exact hf|exact hp| |];
+  eapply (irrelevant_case_conversion_regression_in hd wfF lo hi 0 1);
+    [exact wl|exact wh|exact le|exact hf|exact hp| |];
     apply dn_whne_rel; reflexivity.
 Qed.

@@ -22,8 +22,8 @@ Example identity_beta_changes_domain_and_result na A A' C a sA sC :
   lift_typing typing Σ Γ (j_vass na A) ->
   typing Σ Γ A (tSort sA) -> typing Σ Γ C (tSort sC) ->
   typing Σ Γ a A' ->
-  cumulSpec0 typing Σ Γ Cumul A' A (tSort sA) ->
-  cumulSpec0 typing Σ Γ Cumul A C (tSort sC) ->
+  cumulSpec0 typing Σ Γ Conv A' A (tSort sA) ->
+  cumulSpec0 typing Σ Γ Conv A C (tSort sC) ->
   typing Σ Γ a C *
   cumulSpec0 typing Σ Γ Conv (tApp (tLambda na A (tRel 0)) a) a C.
 Proof.
@@ -33,7 +33,7 @@ Proof.
   { exact (type_Rel Σ _ 0 (vass na A) wfext eq_refl). }
   assert (hLC : typing Σ (Γ ,, vass na A) (lift0 1 C) (tSort sC)).
   { exact (weakening Σ Γ [vass na A] C (tSort sC) wfΣ wfext hC). }
-  assert (cLC : cumulSpec0 typing Σ (Γ ,, vass na A) Cumul
+  assert (cLC : cumulSpec0 typing Σ (Γ ,, vass na A) Conv
     (lift0 1 A) (lift0 1 C) (tSort sC)).
   { exact (weakening_cumulSpec0_0 (Γ' := [vass na A]) wfext
       (typing_closed_context hA) cC). }
@@ -50,8 +50,8 @@ Example beta_result_crosses_two_sort_indices na A b B a C D sC sD :
   lift_typing typing Σ Γ (j_vass na A) ->
   typing Σ (Γ ,, vass na A) b B -> typing Σ Γ a A ->
   typing Σ Γ C (tSort sC) -> typing Σ Γ D (tSort sD) ->
-  cumulSpec0 typing Σ Γ Cumul (B {0 := a}) C (tSort sC) ->
-  cumulSpec0 typing Σ Γ Cumul C D (tSort sD) ->
+  cumulSpec0 typing Σ Γ Conv (B {0 := a}) C (tSort sC) ->
+  cumulSpec0 typing Σ Γ Conv C D (tSort sD) ->
   typing Σ Γ (b {0 := a}) D *
   cumulSpec0 typing Σ Γ Conv (tApp (tLambda na A b) a) (b {0 := a}) D.
 Proof.
@@ -97,8 +97,8 @@ Let hUnique : TypeWhnfCertificateUnique Σ :=
 Example beta_through_two_certified_product_edges na0 A0 b B0 na A B Q a sQ sP :
   typing Σ Γ (tLambda na0 A0 b) (tProd na0 A0 B0) ->
   typing Σ Γ Q (tSort sQ) -> typing Σ Γ (tProd na A B) (tSort sP) ->
-  cumulSpec0 typing Σ Γ Cumul (tProd na0 A0 B0) Q (tSort sQ) ->
-  cumulSpec0 typing Σ Γ Cumul Q (tProd na A B) (tSort sP) ->
+  cumulSpec0 typing Σ Γ Conv (tProd na0 A0 B0) Q (tSort sQ) ->
+  cumulSpec0 typing Σ Γ Conv Q (tProd na A B) (tSort sP) ->
   typing Σ Γ a A ->
   typing Σ Γ (b {0 := a}) (B {0 := a}) *
   cumulSpec0 typing Σ Γ Conv (tApp (tLambda na0 A0 b) a) (b {0 := a}) (B {0 := a}).

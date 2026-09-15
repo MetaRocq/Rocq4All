@@ -470,7 +470,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
   (* --- cd_Sort: the universe bound recomposes through [compare_sort_super] *)
   - intros Γ pb s s' S wfΓ ws ws' wS cs cS e. subst pb.
     eapply cd_Sort; [exact wfΓ|exact ws'|exact ws|exact wS|now symmetry|].
-    etransitivity; [exact (compare_sort_super Σ Conv s s' cs)|exact cS].
+    etransitivity; [exact (compare_sort_super Σ s s' cs)|exact cS].
 
   (* --- cd_Prod: the mirror premise supplies the swapped domain judgement,
          and (O12) moves the codomain to the other binder ----------------- *)
@@ -575,7 +575,7 @@ Proof using wfΣ normΣ hrel hRefl hSR hProd hInd hCase hProj hFix gaps hO3A hSo
       * exact hheadsym.
       * eapply hO4; [exact (IHa eq_refl)| |].
         -- exact (conv_check_typed cA).2.
-        -- now apply conv_check_conv_cumul.
+        -- assumption.
       * exact hne'.
       * exact hne.
     + exfalso. eapply sort_not_irrelevant_of_no_sort_at_sProp; eassumption.

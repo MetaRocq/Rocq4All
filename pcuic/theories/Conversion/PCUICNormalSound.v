@@ -91,7 +91,7 @@ Proof.
     + now apply cumul_Sort.
     + apply type_Sort; [assumption|now apply wf_sort_super].
     + apply cumul_Sort; [assumption|now apply wf_sort_super|now apply wf_sort_super|].
-      apply (cmp_sort_super (pb := Conv)). now symmetry.
+      apply (cmp_sort_super). now symmetry.
   - eapply cumul_Cumul; [exact (IHht1 wfΣ _ _ eAtom wAtom eqAtom)|exact ht2|exact c].
 Qed.
 

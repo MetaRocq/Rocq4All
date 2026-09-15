@@ -227,7 +227,7 @@ Proof.
     eapply type_Cumul with (A := A {0 := b}) (s := s).
     + exact (substitution_let (wfΣ := wfΣ) hbody).
     + exact (type_LetIn_sort (wfΣ := wfΣ) hj hA0).
-    + exact (cumul_Sym typing Σ Γ Cumul (tLetIn na b B A) (A {0 := b}) (tSort s)
+    + exact (cumul_Sym typing Σ Γ _ (tLetIn na b B A) (A {0 := b}) (tSort s)
                (cumul_zeta typing Σ Γ Conv na B A b (tSort s) _ hj hA0
                   (type_Sort Σ (Γ ,, vdef na b B) s (typing_wf_local hA0)
                      (typing_wf_sort wfΣ hA0)))).
@@ -257,7 +257,7 @@ Proof.
       eapply type_Cumul with (A := B {0 := a'}) (s := s2).
       * exact (type_App Σ Γ _ na A B s a' hprod hf (IHa wfΣ g a' r)).
       * exact (substitution0 (wfΣ := wfΣ) hB ha).
-      * refine (cumul_Sym typing Σ Γ Cumul (B {0 := a}) (B {0 := a'}) (tSort s2) _).
+      * refine (cumul_Sym typing Σ Γ _ (B {0 := a}) (B {0 := a'}) (tSort s2) _).
         exact (conv_subst0_statement Σ wfΣ Γ na A B s2 a a' hB ha
                  (IHa wfΣ g a' r) (wsr_step_conv g Γ a a' A ha r)).
     + (* wh_app: the step is in the head, and the type index does not move *)
@@ -373,7 +373,7 @@ Proof.
       * exact (type_Proj Σ Γ p c' u mdecl idecl cdecl pdecl args s0 hd
                  (IHc wfΣ g c' r) hlen hs0').
       * exact hs0.
-      * exact (cumul_Sym typing Σ Γ Cumul _ _ (tSort s0) hsub).
+      * exact (cumul_Sym typing Σ Γ _ _ _ (tSort s0) hsub).
 
   (* --- type_Fix: does not step (the redex is a [tApp], see [wh_fix]) ----- *)
   - intros Σ Γ mfix n decl wfΓ _ hg hnth hty _ hbod _ hwf wfΣ g v r. depelim r.

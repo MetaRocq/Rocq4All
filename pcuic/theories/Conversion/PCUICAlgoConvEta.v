@@ -248,7 +248,7 @@ Context (hSort : @no_sort_at_sProp cf Σ).
 Definition NeTypeEqAlgoStatement : Type :=
   forall Γ t A B,
     whne Σ Γ t -> Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t : B ->
-    ∑ s, Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s.
+    ∑ s, Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s.
 
 Definition ne_type_eq_algo_of
   (hNeTypeEq : @NeTypeEqStatement cf)
@@ -258,7 +258,7 @@ Definition ne_type_eq_algo_of
 Proof.
   intros Γ t A B w hA hB.
   destruct (hNeTypeEq Σ Γ t A B wfΣ w hA hB) as (s & h).
-  exists s. exact (hO8Ty Γ Cumul A B s (typing_wf_local hA) h).
+  exists s. exact (hO8Ty Γ Conv A B s (typing_wf_local hA) h).
 Defined.
 
 Context (hNeTypeEqA : NeTypeEqAlgoStatement).
@@ -296,7 +296,7 @@ Let hCoFixTy : CoFixTyStatement Σ :=
     from three narrower statements, two of which reduce to
     [arity_reach_not_sort], which this section already assumes.  So the only
     thing left to assume for it is the LAMBDA residue,
-    [no_prod_chain_to_sort]: no chain of [Cumul] steps takes a product to a
+    [no_prod_chain_to_sort]: no chain of [Conv] steps takes a product to a
     sort.  That residue is genuinely open and genuinely smaller than the
     statement it serves. *)
 Context (hProdChain : @no_prod_chain_to_sort cf Σ).
@@ -700,7 +700,7 @@ Proof using wfΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA.
           + eapply type_Cumul; [exact hrel0|exact hA'w|].
             eapply cumul_Sym, cumul_Sym, hO3A. exact cAw.
           + eapply hO4; [exact hdomrefl|exact hA'w|].
-            exact (conv_implies_cumul _ _ _ _ _ cAw).
+            exact cAw.
         - exfalso. eapply sort_not_irrelevant_of_no_sort_at_sProp;
             [exact hSort|exact hirr]. }
       destruct hMprod as (na' & A' & B' & -> & hrel0' & harg).

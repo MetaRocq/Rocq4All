@@ -698,7 +698,7 @@ Qed.
 Lemma complete_Cumul {Γ pb t u A B s} :
   Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
   Σ ;;; Γ |- B : tSort s ->
-  Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s ->
+  Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : B.
 Proof using hO4. intros h hB hAB. exact (hO4 Γ pb t u A B s h hB hAB). Qed.
 
@@ -730,7 +730,7 @@ Qed.
     [cc_red] is three reflexivities, and [cd_Sort] takes the rule's premises
     with [S] instantiated to the specification's own [Sort.super s']. *)
 Lemma complete_Sort {Γ pb s s'} :
-  wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' -> compare_sort Σ pb s s' ->
+  wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' -> compare_sort Σ Conv s s' ->
   Σ ;;; Γ ⊢ tSort s ≤A[pb] tSort s' : tSort (Sort.super s').
 Proof using wfΣ hSpecTyped.
   intros hwf ws ws' hc.
@@ -873,7 +873,7 @@ Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hSpecTyped hValid.
     + exact hcmp.
     + constructor.
     + exact (red_typed_target _ _ _ _ _ _ rA).
-    + exact (hO6 Σ Γ _ _ _ (red_typed_to_whnf_algo hA rA wB)).
+    + exact (red_typed_to_whnf_algo hA rA wB).
     + exact htB.
     + exact htB'.
 Qed.
@@ -1085,8 +1085,8 @@ Qed.
     reduction: that reduction is indexed at the sort the reduct is typed at,
     and the sort the source is typed at is a different variable.  So the step
     is absorbed the other way, by (O4): the type before the step and the type
-    after it are convertible, by the mirrored strategy step above, and (O6)
-    turns that conversion into the cumulativity (O4) consumes. *)
+    after it are convertible, by the mirrored strategy step above. This is
+    exactly the conversion premise that (O4) consumes. *)
 Lemma cc_red_type_prepend {Γ pb t u A A1 s} :
   Σ ;;; Γ |- A : tSort s ->
   Σ ;;; Γ |- A ⇝w A1 ->
@@ -1097,7 +1097,7 @@ Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf.
   assert (hS : Σ ;;; Γ |- tSort s : tSort (Sort.super s))
     by (apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort wfΣ hA)]).
   eapply hO4; [exact h|exact hA|].
-  exact (hO6 Σ Γ A1 A (tSort s) (whred1_algo_sym hS hA st)).
+  exact (whred1_algo_sym hS hA st).
 Qed.
 
 
@@ -1288,7 +1288,7 @@ Qed.
     comparisons.
 
     [compare_sort Σ Conv s0 s0] is reflexivity of the sort comparison and free.
-    The bound [compare_sort Σ Cumul (Sort.super s0) S] is exactly [hSortChain],
+    The bound [compare_sort Σ Conv (Sort.super s0) S] is exactly [hSortChain],
     applied to the chain [typing_sort_type] reads off the typing derivation.
     The three [wf_sort]s come from [typing_wf_universes], which gives them for
     both the subject and its type at once. *)
@@ -1569,7 +1569,7 @@ Proof using wfΣ hO2 hValid hWhnfOf hSort hNeTypeEqA hO4 hRefl hBeta hRelIdx
     + eapply cnw_red; [exact hne| |exact rC|exact wC'].
       exact (red_typed_source _ _ _ _ _ _ rC).
     + eapply hO4; [exact (hRefl Γ a A ha)|exact hA'|].
-      exact (hO6 Σ Γ A A' (tSort s1) hdom).
+      exact hdom.
     + exact wta.
     + exact wta.
   - (* the [cd_PI] escape: the index is a sort, and a sort is not irrelevant *)
@@ -1814,7 +1814,7 @@ Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid.
       [exact hnth|exact hwf|exact hg|exact hg'|exact ht|exact hb|exact ht'
       |exact hb'|exact hwfx|exact hwfx'|exact hcvA
       |exact (red_typed_target _ _ _ _ _ _ rA)|].
-    exact (hO6 Σ Γ _ _ _ (whred_algo hS hA (red_typed_whred rA))).
+    exact (whred_algo hS hA (red_typed_whred rA)).
 Qed.
 
 (** The dual of [cc_red_prepend]: a strategy step in front of BOTH sides can
