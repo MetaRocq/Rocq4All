@@ -365,11 +365,7 @@ Proof using wfΣ hDCR.
   apply (whne_whnf_mutrect Σ Γ
     (fun t _ => whne Σ Δ (rename f t)) (fun t _ => whnf Σ Δ (rename f t))); cbn.
   - intros i e. apply whne_tRel. exact (ren_bodies_assumption h.(rch_bodies) e).
-  - intros i e. apply whne_tRel_free. exact (ren_bodies_free h.(rch_bodies) e).
-  - intros id. apply whne_tVar.
-  - intros n l. apply whne_tEvar.
   - intros c u decl d e. now eapply whne_tConst.
-  - intros c u nf. now apply whne_tConst_free.
   - intros f0 a _ IH e. apply whne_tApp; [exact IH|].
     now rewrite isFixApp_rename.
   - intros mfix idx args hu. rewrite rename_mkApps /=.
@@ -387,7 +383,9 @@ Proof using wfΣ hDCR.
     eapply whne_tFix_irrel; [exact (rename_unfold_fix _ _ _ _ f hu)| |].
     + rewrite nth_error_map hn //.
     + exact (rename_fix_relevance f mfix idx Irrelevant hfr).
-  - intros ci p c brs hrel _ IH. now eapply whne_tCase.
+  - (* only the scrutinee's typing has to move *)
+    intros ci p c brs T ht hrel _ IH.
+    eapply whne_tCase; [exact (ty_ren h ht)|exact hrel|exact IH].
   - (* whne_tCase_irrel: the data and the two witnesses are moved by
        [DeepCaseDataRename], which reports the SAME boolean *)
     intros ci p c brs d nl nr hl hr hne.
@@ -407,7 +405,6 @@ Proof using wfΣ hDCR.
   - intros i u args. rewrite rename_mkApps /=. apply whnf_tInd.
   - intros i k u args. rewrite rename_mkApps /=. apply whnf_tConstruct.
   - intros mfix idx args. rewrite rename_mkApps /=. apply whnf_tCoFix.
-  - intros p. apply whnf_tPrim.
 Qed.
 
 Lemma whne_rename {Γ Δ f t} :
@@ -456,13 +453,13 @@ Proof using wfΣ hDCR.
     | cst decl body u hdecl hbody
     | ci cnum u args p brs br iargs hty hlook hnth hlen
     | ci p c brs d nl nr hl hr heq
-    | ci p mfix idx args narg fn brs hlook hu
+    | ci p mfix idx args narg fn brs Tc htc hlook hu
     | pr mfix idx args narg fn hu
     | pr args u arg hnth
     | mfix idx args a narg fn Targ hu hlen hfr hcon hty hrel
-    | mfix idx args a a' narg fn hu hlen hfr rstep ih
+    | mfix idx args a a' narg fn Targ' hu hlen hta hfr rstep ih
     | g g' a rstep ih
-    | ci p c c' brs hlook rstep ih
+    | ci p c c' brs Tc' htc' hlook rstep ih
     | pr c c' rstep ih ]; intros [T' hT].
 
   (* --- wh_beta ------------------------------------------------------- *)
@@ -525,7 +522,10 @@ Proof using wfΣ hDCR.
 
   (* --- the two cofix unfoldings -------------------------------------- *)
   - cbn. rewrite !rename_mkApps /=.
-    eapply wh_cofix_case; [exact hlook|exact (rename_unfold_cofix _ _ _ _ f hu)].
+    eapply wh_cofix_case;
+      [|exact hlook|exact (rename_unfold_cofix _ _ _ _ f hu)].
+    pose proof (htc' := ty_ren h htc).
+    rewrite ?rename_mkApps /= in htc'. exact htc'.
   - cbn. rewrite !rename_mkApps /=.
     eapply wh_cofix_proj. exact (rename_unfold_cofix _ _ _ _ f hu).
 
@@ -547,12 +547,13 @@ Proof using wfΣ hDCR.
          SUBTERM the rule steps in, which the three inversions of
          Conversion/PCUICAlgoConvRenameIota.v supply --------------------- *)
   - cbn. rewrite !rename_mkApps /=.
-    eapply wh_fix_arg; [exact (rename_unfold_fix _ _ _ _ f hu)| | |].
+    eapply wh_fix_arg; [exact (rename_unfold_fix _ _ _ _ f hu)| | | |].
     + rewrite length_map //.
+    + exact (ty_ren h hta).
     + exact (rename_fix_relevance f mfix idx Relevant hfr).
     + apply ih. exact (typing_tApp_inv hT _ _ eq_refl).2.
   - cbn. apply wh_app. apply ih. exact (typing_tApp_inv hT _ _ eq_refl).1.
-  - cbn. eapply wh_case; [exact hlook|]. apply ih.
+  - cbn. eapply wh_case; [exact (ty_ren h htc')|exact hlook|]. apply ih.
     exact (typing_tCase_scrut hT _ _ _ _ eq_refl).
   - cbn. apply wh_proj_c. apply ih.
     exact (typing_tProj_scrut hT _ _ eq_refl).

@@ -41,7 +41,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICReduction PCUICGlobalEnv
-     PCUICInduction PCUICSN.
+     PCUICInduction PCUICSN PCUICIotaTyping.
 (** [PCUICNormal] first and [PCUICNormalLegacy] second: both define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
@@ -180,7 +180,7 @@ Proof using Type.
   assert (hd : forall u, mkApps (tFix mfix idx) args = u -> head u = tFix mfix idx).
   { intros u <-. exact (value_head_mkApps (f := tFix mfix idx) eq_refl). }
   depelim h.
-  1-6,12-15: exfalso; specialize (hd _ H); cbn in hd; discriminate hd.
+  1-2,8-11: exfalso; specialize (hd _ H); cbn in hd; discriminate hd.
   - (* whne_tApp: [isFixApp] excludes exactly this *)
     exfalso. specialize (hd _ H). rewrite head_tapp in hd.
     unfold isFixApp in e. rewrite hd in e. discriminate e.
@@ -244,7 +244,7 @@ Proof using Type.
         rewrite nth_error_app1; [now eapply nth_error_Some_length|exact hn]. }
   (* the function is a value in head position *)
   destruct (head f) eqn:hh; cbn in hv; try discriminate hv.
-  - (* tSort, tProd, tPrim: nothing can be applied to them *)
+  - (* a sort and a product: nothing can be applied to them *)
     left; right. apply whb_app. unfold app_stuck. rewrite hh //.
   - left; right. apply whb_app. unfold app_stuck. rewrite hh //.
   - (* a lambda: beta *)
@@ -254,7 +254,6 @@ Proof using Type.
     left; left; left. rewrite -(head_arguments f) hh mkApps_snoc. apply whnf_tInd.
   - left; left; left. rewrite -(head_arguments f) hh mkApps_snoc. apply whnf_tConstruct.
   - left; left; left. rewrite -(head_arguments f) hh mkApps_snoc. apply whnf_tCoFix.
-  - left; right. apply whb_app. unfold app_stuck. rewrite hh //.
 Qed.
 
 (** The eliminee of a [tCase] or a [tProj] is either neutral, in which case the
@@ -269,36 +268,86 @@ Proof using Type.
   - left. now eapply whnf_whne.
 Qed.
 
+(** ** The five shapes only an ill typed term has
+
+    [whne] and [whnf] used to classify them; PCUICNormal.v does not, so they
+    are ruled out here instead.  Each is a one line inversion of typing, in
+    the retyping-function style of PCUICIotaTyping.v: only the rule itself and
+    [type_Cumul] conclude at the subject. *)
+Lemma no_typing_tPrim {Γ p T} : Σ ;;; Γ |- tPrim p : T -> False.
+Proof using wfΣ. intro H. depind H. now apply (IHtyping1 wfΣ). Qed.
+
+Lemma no_typing_tVar {Γ i T} : Σ ;;; Γ |- tVar i : T -> False.
+Proof using wfΣ. intro H. depind H. now apply (IHtyping1 wfΣ). Qed.
+
+Lemma no_typing_tEvar {Γ n l T} : Σ ;;; Γ |- tEvar n l : T -> False.
+Proof using wfΣ. intro H. depind H. now apply (IHtyping1 wfΣ). Qed.
+
+Lemma progress_inversion_Rel {Γ n T} :
+  Σ ;;; Γ |- tRel n : T -> ∑ decl, nth_error Γ n = Some decl.
+Proof using wfΣ.
+  intro H. depind H.
+  - now eexists.
+  - now apply (IHtyping1 wfΣ).
+Qed.
+
+Lemma progress_inversion_Const {Γ c u T} :
+  Σ ;;; Γ |- tConst c u : T -> ∑ decl, declared_constant Σ c decl.
+Proof using wfΣ.
+  intro H. depind H.
+  - now eexists.
+  - now apply (IHtyping1 wfΣ).
+Qed.
+
+Lemma progress_inversion_App {Γ f a T} :
+  Σ ;;; Γ |- tApp f a : T ->
+  ∑ na A B, (Σ ;;; Γ |- f : tProd na A B) × (Σ ;;; Γ |- a : A).
+Proof using wfΣ.
+  intro H. depind H.
+  - eexists _, _, _. split; eassumption.
+  - now apply (IHtyping1 wfΣ).
+Qed.
+
+(** Progress, on a WELL TYPED term.  It used to be stated for an arbitrary
+    one, and could be, because [whne] and [whnf] also classified the shapes
+    that only an ill typed term has: a free variable, a [tVar], a [tEvar], an
+    undeclared constant and a [tPrim].  Those five rules are gone, since
+    PCUICNormal.v has none of them and the two presentations are meant to
+    coincide, so the typing derivation is what rules the five shapes out here.
+    It is no loss: the theorem's clients all hold one, and the three
+    congruences of [whred1] now carry a typing certificate for the subterm
+    they step in, which only a typed progress can supply. *)
 Theorem whnf_or_step Γ t :
+  forall A, Σ ;;; Γ |- t : A ->
   whnf Σ Γ t + (∑ v, Σ ;;; Γ |- t ⇝w v) + whblocked Γ t.
 Proof using wfΣ.
-  induction t using term_forall_list_ind.
+  induction t using term_forall_list_ind; intros A ht.
 
-  - (* tRel *)
-    destruct (nth_error Γ n) as [d|] eqn:hn.
-    + destruct (decl_body d) as [b|] eqn:hb.
-      * left; right. eexists. eapply wh_rel. rewrite hn /= hb //.
-      * left; left. apply whnf_ne, whne_tRel. rewrite hn /= hb //.
-    + left; left. apply whnf_ne. apply whne_tRel_free. rewrite hn //.
-  - (* tVar *) left; left. apply whnf_ne. apply whne_tVar.
-  - (* tEvar *) left; left. apply whnf_ne. apply whne_tEvar.
+  - (* tRel: the variable IS in the context, by [inversion_Rel] *)
+    destruct (progress_inversion_Rel ht) as [decl hn].
+    destruct (decl_body decl) as [b|] eqn:hb.
+    + left; right. eexists. eapply wh_rel. rewrite hn /= hb //.
+    + left; left. apply whnf_ne, whne_tRel. rewrite hn /= hb //.
+  - (* tVar *) exfalso. exact (no_typing_tVar ht).
+  - (* tEvar *) exfalso. exact (no_typing_tEvar ht).
   - (* tSort *) left; left. apply whnf_tSort.
   - (* tProd *) left; left. apply whnf_tProd.
   - (* tLambda *) left; left. apply whnf_tLambda.
   - (* tLetIn: zeta always fires *) left; right. eexists. apply wh_zeta.
 
   - (* tApp *)
-    destruct IHt1 as [[hf|[f' hf]]|hf].
+    destruct (progress_inversion_App ht) as (na & A' & B' & hf & ha).
+    destruct (IHt1 _ hf) as [[hfn|[f' hs]]|hb].
     2:{ left; right. eexists. now apply wh_app. }
     2:{ right. now apply whb_app_c. }
-    destruct (whnf_app_progress Γ t1 t2 hf)
+    destruct (whnf_app_progress Γ t1 t2 hfn)
       as [[[hw|hs]|hb]|(mfix & idx & args & narg & fn & -> & hu & hlen)].
     + left; left. exact hw.
     + left; right. exact hs.
     + right. exact hb.
     + (* the fixpoint is waiting for exactly this argument *)
-      destruct IHt2 as [[ha|[a' ha]]|ha].
-      * destruct (whnf_elim_progress Γ t2 ha) as [hane|[hanot _]].
+      destruct (IHt2 _ ha) as [[haw|[a' has]]|hab].
+      * destruct (whnf_elim_progress Γ t2 haw) as [hane|[hanot _]].
         { left; left. rewrite mkApps_snoc. apply whnf_ne.
           eapply whne_tFix_stuck; [exact hu| |exact hane].
           rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //. }
@@ -307,51 +356,47 @@ Proof using wfΣ.
            selector: [wh_fix_arg] at [Some Relevant], and at [Some Irrelevant]
            the whole spine is neutral however the argument behaves *)
         destruct (fix_relevance Σ mfix idx) as [[]|] eqn:hfr.
-        { left; right. eexists. now eapply wh_fix_arg. }
+        { left; right. eexists. eapply wh_fix_arg; tea. }
         { left; left. rewrite mkApps_snoc. apply whnf_ne.
           eapply whne_tFix_irrel; [exact hu| |exact hfr].
           rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //. }
         { right. now eapply whb_fix_norel. }
       * right. now eapply whb_fix_arg.
 
-  - (* tConst *)
-    destruct (lookup_env Σ s) as [[decl|mdecl]|] eqn:hl.
-    + destruct (cst_body decl) as [b|] eqn:hb.
-      * left; right. eexists. eapply wh_delta; [|exact hb].
-        eapply declared_constant_from_gen. red. rewrite hl //.
-      * left; left. apply whnf_ne. eapply whne_tConst; [|exact hb].
-        eapply declared_constant_from_gen. red. rewrite hl //.
-    + left; left. apply whnf_ne. apply whne_tConst_free.
-      intros decl hd. unshelve eapply declared_constant_to_gen in hd; tea.
-      red in hd. rewrite hl in hd. discriminate hd.
-    + left; left. apply whnf_ne. apply whne_tConst_free.
-      intros decl hd. unshelve eapply declared_constant_to_gen in hd; tea.
-      red in hd. rewrite hl in hd. discriminate hd.
+  - (* tConst: the constant IS declared, by [inversion_Const] *)
+    destruct (progress_inversion_Const ht) as [decl hd].
+    destruct (cst_body decl) as [b|] eqn:hb.
+    + left; right. eexists. eapply wh_delta; [exact hd|exact hb].
+    + left; left. apply whnf_ne. eapply whne_tConst; [exact hd|exact hb].
 
   - (* tInd *) left; left. eapply (whnf_tInd _ _ _ _ []).
   - (* tConstruct *) left; left. eapply (whnf_tConstruct _ _ _ _ _ []).
 
   - (* tCase.  At an irrelevant match none of the congruences apply, and
        deciding whether [wh_iota_irrel] fires needs the typing derivation. *)
+    destruct (inversion_Case ht)
+      as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
     match goal with |- context [tCase ?c _ _ _] =>
       destruct (inductive_relevance Σ c.(ci_ind)) as [[]|] eqn:hr end.
     2,3: right; apply whb_case_irrel; rewrite hr; discriminate.
-    destruct IHt as [[hc|[c' hc]]|hc].
-    2:{ left; right. eexists. now eapply wh_case. }
+    destruct (IHt _ hc) as [[hcw|[c' hcs]]|hcb].
+    2:{ left; right. eexists. eapply wh_case; [exact hc|exact hr|exact hcs]. }
     2:{ right. now eapply whb_case_c. }
-    destruct (whnf_elim_progress Γ t hc) as [hne|[hnot _]].
-    + left; left. apply whnf_ne. now eapply whne_tCase.
+    destruct (whnf_elim_progress Γ t hcw) as [hne|[hnot _]].
+    + left; left. apply whnf_ne. eapply whne_tCase; [exact hc|exact hr|exact hne].
     + right. now eapply whb_case.
 
   - (* tProj *)
-    destruct IHt as [[hc|[c' hc]]|hc].
+    destruct (inversion_Proj ht)
+      as (u & mdecl & idecl & cdecl & pdecl & args & hdecl & hc & _).
+    destruct (IHt _ hc) as [[hcw|[c' hcs]]|hcb].
     2:{ left; right. eexists. now apply wh_proj_c. }
     2:{ right. now apply whb_proj_c. }
-    destruct (whnf_elim_progress Γ t hc) as [hne|[hnot _]].
+    destruct (whnf_elim_progress Γ t hcw) as [hne|[hnot _]].
     + left; left. apply whnf_ne. now apply whne_tProj.
     + right. now apply whb_proj.
 
-  - (* tFix: a bare fixpoint is stuck at any of the three shapes *)
+  - (* tFix: a bare fixpoint is stuck at either of the two spine shapes *)
     left; left. apply whnf_ne.
     match goal with |- whne _ _ (tFix ?m ?i) =>
       destruct (unfold_fix m i) as [[narg fn]|] eqn:hu end.
@@ -359,7 +404,7 @@ Proof using wfΣ.
       now rewrite nth_error_nil.
     + eapply (whne_tFix_undef _ _ _ _ []). exact hu.
   - (* tCoFix *) left; left. eapply (whnf_tCoFix _ _ _ _ []).
-  - (* tPrim *) left; left. apply whnf_tPrim.
+  - (* tPrim *) exfalso. exact (no_typing_tPrim ht).
 Qed.
 
 End Progress.
@@ -373,33 +418,11 @@ End Progress.
 (*  unique weak head normal form whenever it is one.                           *)
 (* ========================================================================== *)
 
-Section Normalize.
-Context {cf : checker_flags} {no : normalizing_flags}
-        {Σ : global_env_ext} {wfΣ : wf Σ} {normΣ : NormalizationIn Σ}.
-
-(** Recursion on the accessibility witness rather than on a typing derivation,
-    so no subject reduction is needed to keep the invariant across a step. *)
-Lemma whred_normalize {Γ t} :
-  Acc (whred1_flip (Σ := Σ) Γ) t ->
-  ∑ u, whred (Σ := Σ) Γ t u × (whnf Σ Γ u + whblocked (Σ := Σ) Γ u).
-Proof using wfΣ.
-  induction 1 as [t _ ih].
-  destruct (whnf_or_step (wfΣ := wfΣ) Γ t) as [[hw|[v hv]]|hb].
-  - exists t. split; [constructor|now left].
-  - destruct (ih v (sq hv)) as (u & hu & hnu).
-    exists u. split; [|exact hnu]. now econstructor.
-  - exists t. split; [constructor|now right].
-Qed.
-
-Theorem whred_whnf_or_blocked {Γ t} :
-  DeepTypeComparisonSound Σ -> ind_relevance_certificate Σ ->
-  welltyped Σ Γ t ->
-  ∑ u, whred (Σ := Σ) Γ t u × (whnf Σ Γ u + whblocked (Σ := Σ) Γ u).
-Proof using normΣ wfΣ.
-  intros hs hr hw. apply whred_normalize. now apply (whred1_wf hs hr).
-Qed.
-
-End Normalize.
+(** The untyped normalizer is gone with untyped progress: [whred_normalize]
+    recursed on the accessibility witness alone, and progress now wants a
+    typing derivation at every term the recursion passes through.  Nothing
+    consumed it; what the algorithmic conversion consumes is the TYPED
+    sequence below, which threads the derivation by subject reduction. *)
 
 (* ========================================================================== *)
 (** * Normalizing while carrying the typing derivation                        *)
@@ -433,7 +456,7 @@ Lemma red_typed_normalize (hSR : whred1_subject_reduction) {Γ A t} :
   ∑ u, red_typed typing Σ Γ A t u × (whnf Σ Γ u + whblocked (Σ := Σ) Γ u).
 Proof using wfΣ.
   intro acc. revert A. induction acc as [t _ ih]. intros A ht.
-  destruct (whnf_or_step (wfΣ := wfΣ) Γ t) as [[hw|[v hv]]|hb].
+  destruct (whnf_or_step (wfΣ := wfΣ) Γ t A ht) as [[hw|[v hv]]|hb].
   - exists t. split; [now constructor|now left].
   - destruct (ih v (sq hv) A (hSR _ _ _ _ ht hv)) as (u & hu & hnu).
     exists u. split; [|exact hnu]. econstructor; eassumption.

@@ -116,17 +116,8 @@ Context {cf : checker_flags} (Σ : global_env_ext).
 Inductive whne (Γ : context) : term -> Type :=
 | whne_tRel i :
     option_map decl_body (nth_error Γ i) = Some None -> whne Γ (tRel i)
-| whne_tRel_free i :
-    nth_error Γ i = None -> whne Γ (tRel i)
-| whne_tVar id : whne Γ (tVar id)
-| whne_tEvar n l : whne Γ (tEvar n l)
 | whne_tConst c u decl :
     declared_constant Σ c decl -> decl.(cst_body) = None -> whne Γ (tConst c u)
-(** Stated as "no declaration at all", rather than "[lookup_env] returns
-    [None]", so that it also covers a name bound to an inductive, and so that
-    the [wh_delta] case of [whne_whred1] closes by applying it. *)
-| whne_tConst_free c u :
-    (forall decl, declared_constant Σ c decl -> False) -> whne Γ (tConst c u)
 | whne_tApp f a :
     whne Γ f -> isFixApp f = false -> whne Γ (tApp f a)
 
@@ -157,7 +148,8 @@ Inductive whne (Γ : context) : term -> Type :=
 (** A match is blocked on its scrutinee only when it is RELEVANT; the
     irrelevant ones are covered by the two rules below, which mirror
     [PCUICNormal.dn_whne_case_irrel] and [dn_whne_case_empty]. *)
-| whne_tCase ci p c brs :
+| whne_tCase ci p c brs T :
+    typing Σ Γ c T ->
     inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     whne Γ c -> whne Γ (tCase ci p c brs)
 
@@ -193,8 +185,7 @@ with whnf (Γ : context) : term -> Type :=
 | whnf_tLambda na A t : whnf Γ (tLambda na A t)
 | whnf_tInd i u args : whnf Γ (mkApps (tInd i u) args)
 | whnf_tConstruct i k u args : whnf Γ (mkApps (tConstruct i k u) args)
-| whnf_tCoFix mfix idx args : whnf Γ (mkApps (tCoFix mfix idx) args)
-| whnf_tPrim p : whnf Γ (tPrim p).
+| whnf_tCoFix mfix idx args : whnf Γ (mkApps (tCoFix mfix idx) args).
 
 Derive Signature for whne.
 Derive Signature for whnf.
@@ -335,7 +326,8 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
     normal_form_eqb Σ nl nr = true ->
     Σ ;;; Γ |- tCase ci p c brs ⇝w ic_reduct d
 
-| wh_cofix_case ci p mfix idx args narg fn brs :
+| wh_cofix_case ci p mfix idx args narg fn brs T :
+    typing Σ Γ (mkApps (tCoFix mfix idx) args) T ->
     inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     unfold_cofix mfix idx = Some (narg, fn) ->
     Σ ;;; Γ |- tCase ci p (mkApps (tCoFix mfix idx) args) brs
@@ -375,9 +367,10 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
     is the one step that is not leftmost, and it is what makes the strategy
     complete for fixpoints: [red_fix] demands [is_constructor narg args]
     syntactically, so the recursive argument has to be exposed first. *)
-| wh_fix_arg mfix idx args a a' narg fn :
+| wh_fix_arg mfix idx args a a' narg fn Targ :
     unfold_fix mfix idx = Some (narg, fn) ->
     #|args| = narg ->
+    typing Σ Γ a Targ ->
     fix_relevance Σ mfix idx = Some Relevant ->
     Σ ;;; Γ |- a ⇝w a' ->
     Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a
@@ -390,7 +383,8 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
     an irrelevant one the match itself either fires by [wh_iota_irrel] or is
     neutral by [whne_tCase_irrel], whatever the scrutinee does; walking into
     the scrutinee there would reintroduce the overlap. *)
-| wh_case ci p c c' brs :
+| wh_case ci p c c' brs T :
+    typing Σ Γ c T ->
     inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     Σ ;;; Γ |- c ⇝w c' -> Σ ;;; Γ |- tCase ci p c brs ⇝w tCase ci p c' brs
 
@@ -499,7 +493,7 @@ Qed.
 Definition value_former (t : term) : bool :=
   match t with
   | tConstruct _ _ _ | tCoFix _ _ | tInd _ _
-  | tSort _ | tProd _ _ _ | tPrim _ => true
+  | tSort _ | tProd _ _ _ => true
   | _ => false
   end.
 
@@ -555,10 +549,10 @@ Proof using Type.
   exact (whred1_mkApps_nostep (f := tProd na A B) (args := []) eq_refl eq_refl).
 Qed.
 
+(** [tPrim] is no longer a value in head position, since it is no longer a
+    weak head normal form at all; it simply matches no rule. *)
 Lemma whred1_tPrim {Γ p v} : Σ ;;; Γ |- tPrim p ⇝w v -> False.
-Proof using Type.
-  exact (whred1_mkApps_nostep (f := tPrim p) (args := []) eq_refl eq_refl).
-Qed.
+Proof using Type. intro h. depelim h. Qed.
 
 (** A bare lambda and a bare fixpoint do not step either; unlike the above they
     are not values in head position, they simply match no rule. *)
@@ -926,7 +920,6 @@ Lemma whne_tConst_instance {Γ c u u'} :
 Proof using Type.
   intro h. depelim h.
   1: eapply whne_tConst; eassumption.
-  1: now apply whne_tConst_free.
   all: whne_fix_head_clash.
 Qed.
 
@@ -973,7 +966,7 @@ Qed.
 Definition whnf_former (t : term) : bool :=
   match t with
   | tSort _ | tProd _ _ _ | tLambda _ _ _
-  | tInd _ _ | tConstruct _ _ _ | tCoFix _ _ | tPrim _ => true
+  | tInd _ _ | tConstruct _ _ _ | tCoFix _ _ => true
   | _ => false
   end.
 
@@ -1005,14 +998,13 @@ Qed.
     a normal form whose head is not canonical is neutral. *)
 Lemma whnf_whne {Γ t} : whnf Σ Γ t -> whnf_former (head t) = false -> whne Σ Γ t.
 Proof using Type.
-  destruct 1 as [t hn|s|na A B|na A b|i u args|i k u args|mfix idx args|p];
+  destruct 1 as [t hn|s|na A B|na A b|i u args|i k u args|mfix idx args];
     intro hv; [assumption|..].
   all: exfalso; revert hv.
   1-3: cbn; congruence.
   1: rewrite (value_head_mkApps (f := tInd _ _) eq_refl) //.
   1: rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) //.
-  1: rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) //.
-  cbn; congruence.
+  rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) //.
 Qed.
 
 (** A normal form with a lambda head IS a lambda: an application whose head is
@@ -1020,7 +1012,7 @@ Qed.
 Lemma whnf_tLambda_inv {Γ f na A b} :
   whnf Σ Γ f -> head f = tLambda na A b -> f = tLambda na A b.
 Proof using Type.
-  intros h e. destruct h as [t hn|s|na' A' B'|na' A' b'|i u args|i k u args|mfix idx args|p].
+  intros h e. destruct h as [t hn|s|na' A' B'|na' A' b'|i u args|i k u args|mfix idx args].
   - exfalso. pose proof (e' := whne_not_whnf_former hn).
     rewrite e in e'. discriminate e'.
   - cbn in e; discriminate e.
@@ -1029,7 +1021,6 @@ Proof using Type.
   - rewrite (value_head_mkApps (f := tInd _ _) eq_refl) in e. discriminate e.
   - rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e. discriminate e.
   - rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e. discriminate e.
-  - cbn in e; discriminate e.
 Qed.
 
 (** The two halves are one mutual induction: the fourth stuck-fixpoint case
@@ -1045,15 +1036,10 @@ Proof using wfΣ hTest.
 
   - (* whne_tRel: the variable has no body *)
     intros i e v h. depelim h. rewrite e in e0. discriminate e0.
-  - (* whne_tRel_free *)
-    intros i e v h. depelim h. rewrite e in e0. cbn in e0. discriminate e0.
-  - (* whne_tVar *) intros id v h. depelim h.
-  - (* whne_tEvar *) intros n l v h. depelim h.
   - (* whne_tConst: the constant has no body *)
     intros c u decl d e v h. depelim h.
     unshelve eapply declared_constant_to_gen in d, d0; tea.
     pose proof (declared_constant_inj _ _ d d0). subst decl0. congruence.
-  - (* whne_tConst_free *) intros c u f v h. depelim h. now eapply f.
 
   - (* whne_tApp: the head is neutral and not a fixpoint spine *)
     intros f a hn IH e v h. depelim h.
@@ -1081,7 +1067,7 @@ Proof using wfΣ hTest.
   - (* whne_tCase, at a RELEVANT match.  The scrutinee is neutral, so neither
        iota nor cofix unfolding fires, and [wh_iota_irrel] is excluded by the
        relevance selector rather than by the shape of the scrutinee. *)
-    intros ci p c brs hr hn IH v h. depelim h.
+    intros ci p c brs T ht hr hn IH v h. depelim h.
     + exfalso. now eapply whne_tConstruct_False.
     + exfalso. pose proof (ic_relevance d). congruence.
     + exfalso. now eapply whne_tCoFix_False.
@@ -1119,7 +1105,6 @@ Proof using wfΣ hTest.
   - intros i u args v h. exact (whred1_tInd h).
   - intros i k u args v h. exact (whred1_tConstruct h).
   - intros mfix idx args v h. exact (whred1_tCoFix h).
-  - intros p v h. exact (whred1_tPrim h).
 Qed.
 
 Lemma whne_whred1 {Γ t v} : whne Σ Γ t -> Σ ;;; Γ |- t ⇝w v -> False.
@@ -1197,13 +1182,7 @@ Proof using wfΣ.
   apply (whne_whnf_mutrect Σ Γ (fun t _ => whne Σ Δ t) (fun t _ => whnf Σ Δ t));
     cbn.
   - intros i e. apply whne_tRel. now rewrite (hb i).
-  - intros i e. apply whne_tRel_free.
-    pose proof (e' := hb i). rewrite e in e'. cbn in e'.
-    now destruct (nth_error Δ i).
-  - intros id. apply whne_tVar.
-  - intros n l. apply whne_tEvar.
   - intros c u decl d e. now eapply whne_tConst.
-  - intros c u f. now apply whne_tConst_free.
   - intros f a _ IH e. now apply whne_tApp.
   - intros mfix idx args hu. now eapply whne_tFix_undef.
   - intros mfix idx args narg fn hu hn. now eapply whne_tFix_short.
@@ -1211,7 +1190,10 @@ Proof using wfΣ.
   - (* the selector is a function of the fixpoint's declaration alone, so the
        context move does not touch it *)
     intros mfix idx args narg fn a hu hn hfr. now eapply whne_tFix_irrel.
-  - intros ci p c brs hr _ IH. now eapply whne_tCase.
+  - (* only the scrutinee's typing moves *)
+    intros ci p c brs T ht hr _ IH.
+    eapply whne_tCase; [|exact hr|exact IH].
+    exact (context_cumulativity_typing hc hw ht).
   - (* whne_tCase_irrel: move the case data, then the two deep witnesses.
        Every projection the rule reads is unchanged by the move, so the
        boolean compared is literally the same one, by computation. *)
@@ -1233,7 +1215,6 @@ Proof using wfΣ.
   - intros i u args. apply whnf_tInd.
   - intros i k u args. apply whnf_tConstruct.
   - intros mfix idx args. apply whnf_tCoFix.
-  - intros p. apply whnf_tPrim.
 Qed.
 
 Lemma whne_ctx {Γ Δ t} :
@@ -1271,7 +1252,9 @@ Proof using wfΣ.
     + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) d0).
     + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) d1).
     + eassumption.
-  - now eapply wh_cofix_case.
+  - eapply wh_cofix_case; tea.
+    match goal with ht : typing Σ Γ _ _ |- _ =>
+      exact (context_cumulativity_typing hc hw ht) end.
   - now eapply wh_cofix_proj.
   - now eapply wh_proj.
   - eapply wh_fix; tea.
@@ -1281,9 +1264,13 @@ Proof using wfΣ.
         destruct hi as (s & hs & hr) end.
       exists s. split; [|exact hr].
       exact (context_cumulativity_typing hc hw hs).
-  - now eapply wh_fix_arg.
+  - eapply wh_fix_arg; tea.
+    match goal with ht : typing Σ Γ ?x _, hs : whred1 _ Γ ?x _ |- _ =>
+      exact (context_cumulativity_typing hc hw ht) end.
   - now apply wh_app.
-  - now eapply wh_case.
+  - eapply wh_case; tea.
+    match goal with ht : typing Σ Γ _ _ |- _ =>
+      exact (context_cumulativity_typing hc hw ht) end.
   - now apply wh_proj_c.
 Qed.
 
