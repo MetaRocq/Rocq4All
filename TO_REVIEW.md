@@ -27,18 +27,32 @@ now traverses lets, and `DeepTypeCtorInjStatement` uses the active weak-head
 predicates. Product-path injectivity is proved from deep normalization and
 this interface, conditional on uniqueness of certified weak-head results
 and the existing `cumul_typing_gaps` boundary debt. The assembled theorem is
-`hybrid_sound_from_deep_injectivity`; it also retains the five deep-comparison,
+`hybrid_sound_from_deep_injectivity`; it also retains the four deep-comparison,
 case-index and record-telescope residues. It does not use legacy raw-step
 soundness. Deep normalization supplies the typed conversion certificates
 used to normalize each path edge at its own sort.
 Active raw-step determinism is now proved in `PCUICNormalReduction.v` under
-`wf Σ` and relevance exclusivity. No-step and weak-head uniqueness are
+`wf Σ` alone. No-step and weak-head uniqueness are
 proved with the additional local `IrrelevantCaseTestConsistent` premise;
 the latter supplies certificate uniqueness even across different sorts.
 The finite comparator is an equivalence modulo universe constraints and
 preserves negative tests under equivalent operands. Consistency of the
 deep witnesses in repeated tests remains to be proved; it is not added to
 the normalization assumption.
+`PCUICNormalRelevance` now proves that no universe is proof-irrelevant using
+only well-formedness and the active constructor-injectivity assumption. It
+compares a fresh neutral type with its function type under proof irrelevance,
+avoiding the legacy chain proof's relevance-exclusivity premise. This proves
+universe separation; relevance exclusivity for arbitrary assigned types and
+uniqueness of their sorting relevance remain open.
+Case selection now reads `ind_relevance` from `ci_ind`; fixpoint selection
+reads the recursive argument's inductive in the declared telescope, including
+let-bound aliases. All active no-step and uniqueness proofs drop
+`relevance_exclusive`. `PCUICNormalCaseRelevance` reconstructs the declared
+sort from the typed parameter/index spine and proves the local relevance
+bridge, removing `relevance_indices_independent` from active soundness.
+The unchanged declarative rules still consume the typing certificates in
+`ic_irrelevant` and `dn_fix`; selection disjointness uses only metadata.
 General deep comparison and hybrid completeness remain open. The linked note
 records the remaining premises and the circular legacy route avoided here.
 No new global axiom or admission is introduced.

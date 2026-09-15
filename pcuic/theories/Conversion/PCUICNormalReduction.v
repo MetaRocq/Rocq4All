@@ -12,7 +12,7 @@ Set Default Goal Selector "!".
 
 (** All reduction and normal-form judgments in this file are the active
     judgments from PCUICNormal. Only the pure syntax predicates [value_head],
-    [value_former], [whnf_former], [value_head_mkApps] and [relevance_exclusive]
+    [value_former], [whnf_former] and [value_head_mkApps]
     are shared with the legacy module; no legacy reduction proof is used. *)
 Definition normal_step_property (P : context -> term -> term -> Type) j : Type :=
   match j with nj_step Γ t u => P Γ t u | _ => unit end.
@@ -108,20 +108,18 @@ Proof.
 Qed.
 End CaseData.
 
-Local Ltac solve_irrelevant_relevant hrel :=
+Local Ltac solve_case_relevance :=
   match goal with
-  | d : irrelevant_case_data ?Σ ?Γ ?ci ?p ?c ?brs,
-    ht : typing ?Σ ?Γ ?c ?T, hr : is_relevant typing ?Σ ?Γ ?T |- _ =>
-      exact (hrel Γ c T _ ht (ic_scrutinee d) hr (ic_irrelevant d))
+  | d : irrelevant_case_data _ _ _ _ _ _ |- _ =>
+    pose proof (ic_relevance d); congruence
   end.
 
 Section Determinism.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  (hrel : relevance_exclusive Σ).
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** Determinism of raw steps needs no normalization, constructor injectivity,
-    or correctness of the deep test. Relevance exclusivity separates ordinary
-    case reduction from irrelevant iota. *)
+    relevance exclusivity, or correctness of the deep test. The declaration
+    lookup separates ordinary case reduction from irrelevant iota. *)
 Lemma normal_derivation_step_deterministic j (h : normal_derivation Σ j) :
   normal_step_property (fun Γ t v => forall v', whred1 Σ Γ t v' -> v = v') j.
 Proof.
@@ -151,7 +149,7 @@ Proof.
     depelim h'.
     + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       noconf hhd. subst args0. congruence.
-    + exfalso. solve_irrelevant_relevant hrel.
+    + exfalso. solve_case_relevance.
     + exfalso. pose proof (f_equal head H) as e'.
       rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
       rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
@@ -159,17 +157,17 @@ Proof.
 
   - (* Irrelevant iota: the deep tests determine availability, not the reduct. *)
     depelim h'.
-    + exfalso. solve_irrelevant_relevant hrel.
+    + exfalso. solve_case_relevance.
     + apply irrelevant_case_reduct_unique.
-    + exfalso. solve_irrelevant_relevant hrel.
-    + exfalso. solve_irrelevant_relevant hrel.
+    + exfalso. solve_case_relevance.
+    + exfalso. solve_case_relevance.
 
   - (* Cofix under a relevant match. *)
     depelim h'.
     + exfalso. pose proof (f_equal head H) as e'.
       rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
       rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
-    + exfalso. solve_irrelevant_relevant hrel.
+    + exfalso. solve_case_relevance.
     + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       noconf hhd. subst. congruence.
     + exfalso. eapply deep_whred1_tCoFix; eassumption.
@@ -244,7 +242,7 @@ Proof.
   - (* wh_case *)
     depelim h'.
     + exfalso. eapply deep_whred1_tConstruct; eassumption.
-    + exfalso. solve_irrelevant_relevant hrel.
+    + exfalso. solve_case_relevance.
     + exfalso. eapply deep_whred1_tCoFix; eassumption.
     + f_equal. now apply IHh.
 
@@ -319,12 +317,11 @@ Qed.
     the induction below supplies from its own induction hypothesis. *)
 Lemma deep_whred1_tFix_stuck {Γ mfix idx narg fn a} :
   unfold_fix mfix idx = Some (narg, fn) ->
-  (forall Targ, typing Σ Γ a Targ -> is_relevant typing Σ Γ Targ ->
+  (fix_relevance Σ mfix idx = Some Relevant ->
     forall w, whred1 Σ Γ a w -> False) ->
-  (* [wh_fix] cannot fire at this argument.  A NEUTRAL argument closes this
-     because it is not constructor headed; an argument of IRRELEVANT type
-     closes it because relevance and irrelevance are exclusive. *)
-  (forall Targ, typing Σ Γ a Targ -> is_relevant typing Σ Γ Targ ->
+  (* A neutral argument is not constructor headed. For an irrelevant
+     recursive declaration, the operational relevance guards conflict. *)
+  (fix_relevance Σ mfix idx = Some Relevant ->
      isConstruct_app a = true -> False) ->
   forall args v, nth_error args narg = Some a ->
   whred1 Σ Γ (mkApps (tFix mfix idx) args) v -> False.
@@ -359,8 +356,8 @@ Proof.
       * destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
         noconf hhd. subst args0.
         match goal with
-        | ht : typing Σ Γ ?y _, hr : is_relevant _ _ Γ _,
-          hc : isConstruct_app ?y = true |- _ => exact (hnc _ ht hr hc)
+        | hr : fix_relevance Σ mfix idx = Some Relevant,
+          hc : isConstruct_app ?y = true |- _ => exact (hnc hr hc)
         end.
       * destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
         noconf hhd. subst args0. eapply hns; eassumption.
@@ -377,14 +374,14 @@ End NeutralShape.
 (** An irrelevant recursive argument can itself reduce; the fixpoint still
     cannot inspect it. This result does not need deep-test consistency. *)
 Lemma deep_whred1_tFix_irrel {cf : checker_flags} {Σ : global_env_ext}
-    (hrel : relevance_exclusive Σ) {Γ mfix idx args narg fn a Targ v} :
+    {Γ mfix idx args narg fn a v} :
   unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some a ->
-  typing Σ Γ a Targ -> is_irrelevant typing Σ Γ Targ ->
+  fix_relevance Σ mfix idx = Some Irrelevant ->
   whred1 Σ Γ (mkApps (tFix mfix idx) args) v -> False.
 Proof.
-  intros hu hn ht hi r. eapply deep_whred1_tFix_stuck; [exact hu| | |exact hn|exact r].
-  - intros Targ' ht' hr w step. exact (hrel _ _ _ _ ht' ht hr hi).
-  - intros Targ' ht' hr hc. exact (hrel _ _ _ _ ht' ht hr hi).
+  intros hu hn hi r. eapply deep_whred1_tFix_stuck; [exact hu| | |exact hn|exact r].
+  - intros hr. congruence.
+  - intros hr. congruence.
 Qed.
 
 (** The local obligation at an irrelevant singleton match: changing its
@@ -407,7 +404,7 @@ Definition normal_nostep_property {cf : checker_flags} (Σ : global_env_ext) j :
 
 Section NoStep.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  (hrel : relevance_exclusive Σ) (hTest : IrrelevantCaseTestConsistent Σ).
+  (hTest : IrrelevantCaseTestConsistent Σ).
 
 Lemma normal_derivation_nostep j (h : normal_derivation Σ j) : normal_nostep_property Σ j.
 Proof.
@@ -427,26 +424,25 @@ Proof.
   - now eapply deep_whred1_tFix_undef.
   - eapply deep_whred1_tFix_short; [exact e| |exact step]. now apply nth_error_None.
   - eapply deep_whred1_tFix_stuck; [exact e| | |exact e0|exact step].
-    + intros Targ ht hr w r. exact (IHh w r).
-    + intros Targ ht hr hc. pose proof (deep_whne_not_isConstruct_app h) as hn. congruence.
-  - eapply deep_whred1_tFix_stuck; [exact e| | |exact e0|exact step].
-    + intros Targ' ht hr w r. exact (hrel _ _ _ _ ht t hr i).
-    + intros Targ' ht hr hc. exact (hrel _ _ _ _ ht t hr i).
+    + intros hr w r. exact (IHh w r).
+    + intros hr hc. pose proof (deep_whne_not_isConstruct_app h) as hn. congruence.
+  - eapply deep_whred1_tFix_irrel; eassumption.
   - depelim step.
     + now eapply deep_whne_tConstruct_False.
-    + solve_irrelevant_relevant hrel.
+    + solve_case_relevance.
     + now eapply deep_whne_tCoFix_False.
     + now eapply IHh.
   - depelim step.
-    + solve_irrelevant_relevant hrel.
+    + solve_case_relevance.
     + pose proof (hTest _ _ _ _ _ d d0 _ _ _ _ h1 h2 step1 step2) as etest. congruence.
-    + solve_irrelevant_relevant hrel.
-    + solve_irrelevant_relevant hrel.
+    + solve_case_relevance.
+    + solve_case_relevance.
   - depelim step.
-    + rewrite nth_error_nil in e0. discriminate e0.
+    + match goal with h : nth_error [] _ = Some _ |- _ =>
+        rewrite nth_error_nil in h; discriminate h end.
     + pose proof (ic_one_branch d0) as ebr. discriminate ebr.
-    + exact (hrel _ _ _ _ t0 t i0 i).
-    + exact (hrel _ _ _ _ t0 t i0 i).
+    + congruence.
+    + congruence.
   - depelim step.
     + now eapply deep_whne_tCoFix_False.
     + now eapply deep_whne_tConstruct_False.
@@ -471,7 +467,7 @@ Definition normal_red_property (P : context -> term -> term -> Type) j : Type :=
 
 Section Unique.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  (hrel : relevance_exclusive Σ) (hTest : IrrelevantCaseTestConsistent Σ).
+  (hTest : IrrelevantCaseTestConsistent Σ).
 
 Lemma normal_derivation_red_unique j (h : normal_derivation Σ j) :
   normal_red_property (fun Γ t u => forall v,
@@ -480,10 +476,10 @@ Proof.
   induction h; cbn [normal_red_property] in *; try exact tt;
     intros w hu r hw; unfold whred in r.
   - depelim r; [reflexivity|].
-    exfalso. exact (deep_whnf_nostep hrel hTest hu r1).
+    exfalso. exact (deep_whnf_nostep hTest hu r1).
   - depelim r.
-    + exfalso. exact (deep_whnf_nostep hrel hTest hw h1).
-    + pose proof (deep_whred1_det hrel h1 r1) as e. subst.
+    + exfalso. exact (deep_whnf_nostep hTest hw h1).
+    + pose proof (deep_whred1_det h1 r1) as e. subst.
       exact (IHh2 _ hu r2 hw).
 Qed.
 

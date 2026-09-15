@@ -3,13 +3,20 @@
     Target:
       [sort_not_irrelevant : is_irrelevant typing Sigma Gamma (tSort s) -> False]
 
-    Not proved here.  It is PROVED, in PCUICInjectivity.v as
+    Not proved here. The active presentation now proves it directly in
+    [PCUICNormalRelevance.deep_sort_not_irrelevant], from [wf Σ] and
+    [DeepTypeCtorInjStatement Σ] alone. In a context [X : Sort s], an
+    irrelevant [Sort s] would identify the neutral type [X] with [X -> X],
+    contradicting constructor injectivity. This route needs no normalization
+    or relevance-exclusivity hypothesis.
+
+    The earlier legacy proof is in PCUICInjectivity.v as
     [sort_not_irrelevant_of_inj] over [no_sort_at_sProp_of_inj], from the
     injectivity of the type constructors, which is Property 1 of Meven
     Lennon-Bertrand's "What Does It Take to Certify a Conversion Checker?"
     (FSCD 2025): a chain out of a sort stays at a sort and accumulates a
     [compare_sort Sigma Cumul], and no [Sort.super] is below [Sort.sProp].
-    That is the INJECTIVITY half of the assumption at work, where most of its
+    That legacy route uses the INJECTIVITY half of the assumption, where most of its
     other consequences use only the no-confusion half.
 
     What is proved here:

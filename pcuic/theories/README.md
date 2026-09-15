@@ -254,13 +254,15 @@
 | [PCUICNormalSound] | Deep source typing, atomic comparison, proof erasure and certified typed weak-head reducts |
 | [PCUICNormalHeadSound] | Global-head comparison in convertible contexts; product and eta clauses with head-atomic components |
 | [PCUICNormalInjectivity] | Type-constructor injectivity over the active normal forms, and agreement at certified reducts |
+| [PCUICNormalCaseRelevance] | Declared sort and relevance from a typed parameter/index spine; removes relevance-index transport from active soundness |
+| [PCUICNormalRelevance] | Universes cannot be proof-irrelevant, from active constructor injectivity without normalization or relevance exclusivity |
 | [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
 | [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
 | [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
 | [PCUICAlgoConvHybridRecord] | Declared telescopes mapped to the shared let-aware spine; record eta from two declaration facts |
 | [PCUICAlgoConvHybridBeta] | Lambda generation using decorated `Chain` witnesses, and beta soundness and subject reduction from product-path injectivity |
 | [PCUICAlgoConvHybridReduction] | Raw-step soundness from explicit residues and assembled hybrid checking soundness |
-| [PCUICAlgoConvHybridInjectivity] | Product-path injectivity from deep certificates; certificate uniqueness from local test consistency and relevance exclusivity; explicit specification-boundary debt |
+| [PCUICAlgoConvHybridInjectivity] | Product-path injectivity from deep certificates; certificate uniqueness from local test consistency; explicit specification-boundary debt |
 | [PCUICAlgoConvHybridCase] | Conditional connection between deep type tests and declarative irrelevant iota |
 | [PCUICAlgoConvHybridComplete] | Initial completeness clauses, expansion and algorithmic let traversal |
 | [PCUICAlgoConvSpineTests] | Leading, intermediate and trailing let regressions, including hybrid traversal |
@@ -275,6 +277,8 @@
 [PCUICNormalSound]: ./Conversion/PCUICNormalSound.v
 [PCUICNormalHeadSound]: ./Conversion/PCUICNormalHeadSound.v
 [PCUICNormalInjectivity]: ./Conversion/PCUICNormalInjectivity.v
+[PCUICNormalCaseRelevance]: ./Conversion/PCUICNormalCaseRelevance.v
+[PCUICNormalRelevance]: ./Conversion/PCUICNormalRelevance.v
 [PCUICNormalLegacy]: ./Conversion/PCUICNormalLegacy.v
 [PCUICAlgoConvHybrid]: ./Conversion/PCUICAlgoConvHybrid.v
 [PCUICAlgoConvHybridSound]: ./Conversion/PCUICAlgoConvHybridSound.v

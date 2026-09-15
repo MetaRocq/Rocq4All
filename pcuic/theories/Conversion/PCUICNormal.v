@@ -33,13 +33,43 @@ From Stdlib Require Import ssreflect ssrbool.
     PCUICAlgoConvHybrid uses it for algorithmic conversion; the Hybrid*
     modules begin its conditional soundness and completeness proofs. The
     previous metatheory is explicitly over PCUICNormalLegacy.
-    PCUICNormalReduction proves active raw-step determinism under relevance
-    exclusivity, and weak-head uniqueness under local deep-test consistency.
+    PCUICNormalReduction proves active raw-step determinism from environment
+    well-formedness, and weak-head uniqueness under local deep-test consistency.
     General deep soundness/completeness, uniqueness of deep comparison
     forms and injective-renaming stability remain open. Disequality of deep
     forms is NOT preserved by an arbitrary variable-identifying renaming. *)
 
 Local Open Scope type_scope.
+
+(** Operational relevance is read from a fixed declaration, independently of
+    the type chosen for a scrutinee. [ci_relevance] instead describes the
+    motive's result. Failed lookups enable neither relevant nor irrelevant
+    elimination. *)
+Definition inductive_relevance (Σ : global_env_ext) (ind : inductive) : option relevance :=
+  option_map (fun decl => decl.2.(ind_relevance))
+    (lookup_inductive_gen (lookup_env Σ.1) ind).
+
+(** As in [check_one_fix], let entries are smashed before indexing the
+    recursive argument. Retain the full inductive reference, not just its
+    mutual block. Neither the fixpoint's result relevance nor the argument's
+    possibly noncanonical assigned type is used here. *)
+Definition fix_recursive_inductive (mfix : mfixpoint term) (idx : nat) : option inductive :=
+  match nth_error mfix idx with
+  | Some decl =>
+    let '(ctx, _) := decompose_prod_assum [] decl.(dtype) in
+    match nth_error (List.rev (smash_context [] ctx)) decl.(rarg) with
+    | Some arg => option_map fst (destInd (decompose_app arg.(decl_type)).1)
+    | None => None
+    end
+  | None => None
+  end.
+
+Definition fix_relevance (Σ : global_env_ext) (mfix : mfixpoint term) (idx : nat)
+    : option relevance :=
+  match fix_recursive_inductive mfix idx with
+  | Some ind => inductive_relevance Σ ind
+  | None => None
+  end.
 
 Definition case_predicate_term ci mdecl idecl (p : predicate term) :=
   it_mkLambda_or_LetIn (case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn).
@@ -60,7 +90,9 @@ Definition case_comparison_left ci mdecl idecl p br cdecl indices c :=
     a conversion proof between the two types nor its negation. Both lists
     are explicitly singletons; merely finding their zeroth element does not
     express uniqueness. The sortings are the preconditions for normalization.
-    [case_comparison_left] lives under the BRANCH context, as in cumul_iota_irrel. *)
+    [case_comparison_left] lives under the BRANCH context, as in cumul_iota_irrel.
+    [ic_relevance] is the operational selector; [ic_irrelevant] remains a
+    typing certificate for the unchanged declarative iota rule. *)
 Record irrelevant_case_data {cf : checker_flags} (Σ : global_env_ext)
     (Γ : context) (ci : case_info) (p : predicate term) (c : term)
     (brs : list (branch term)) : Type := {
@@ -71,6 +103,7 @@ Record irrelevant_case_data {cf : checker_flags} (Σ : global_env_ext)
   ic_branch : branch term;
   ic_sort : sort;
   ic_declared : declared_inductive Σ ci.(ci_ind) ic_mdecl ic_idecl;
+  ic_relevance : inductive_relevance Σ ci.(ci_ind) = Some Irrelevant;
   ic_elimination : forall s, is_allowed_elimination ic_idecl.(ind_kelim) s;
   ic_scrutinee : typing Σ Γ c
     (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ ic_indices));
@@ -99,6 +132,7 @@ Arguments ic_indices {cf Σ Γ ci p c brs} _.
 Arguments ic_branch {cf Σ Γ ci p c brs} _.
 Arguments ic_sort {cf Σ Γ ci p c brs} _.
 Arguments ic_declared {cf Σ Γ ci p c brs} _.
+Arguments ic_relevance {cf Σ Γ ci p c brs} _.
 Arguments ic_elimination {cf Σ Γ ci p c brs} _ _.
 Arguments ic_scrutinee {cf Σ Γ ci p c brs} _.
 Arguments ic_irrelevant {cf Σ Γ ci p c brs} _.
@@ -177,8 +211,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_iota Γ ci k u args p brs br indices :
     typing Σ Γ (mkApps (tConstruct ci.(ci_ind) k u) args)
       (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-    is_relevant typing Σ Γ
-      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     nth_error brs k = Some br ->
     #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
     normal_derivation (nj_step Γ (tCase ci p (mkApps (tConstruct ci.(ci_ind) k u) args) brs)
@@ -190,7 +223,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ (tCase ci p c brs) (ic_reduct d))
 | dn_cofix_case Γ ci p mfix idx args narg fn brs T :
     typing Σ Γ (mkApps (tCoFix mfix idx) args) T ->
-    is_relevant typing Σ Γ T -> unfold_cofix mfix idx = Some (narg, fn) ->
+    inductive_relevance Σ ci.(ci_ind) = Some Relevant -> unfold_cofix mfix idx = Some (narg, fn) ->
     normal_derivation (nj_step Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs)
       (tCase ci p (mkApps fn args) brs))
 | dn_cofix_proj Γ p mfix idx args narg fn :
@@ -202,19 +235,21 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ (tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args)) arg)
 | dn_fix Γ mfix idx args a narg fn Targ :
     unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg ->
+    fix_relevance Σ mfix idx = Some Relevant ->
+    (* Typing certificate consumed by the declarative [cumul_fix] rule. *)
     isConstruct_app a = true -> typing Σ Γ a Targ -> is_relevant typing Σ Γ Targ ->
     normal_derivation (nj_step Γ (tApp (mkApps (tFix mfix idx) args) a)
       (mkApps fn (args ++ [a])))
 | dn_fix_arg Γ mfix idx args a a' narg fn Targ :
     unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg ->
-    typing Σ Γ a Targ -> is_relevant typing Σ Γ Targ ->
+    typing Σ Γ a Targ -> fix_relevance Σ mfix idx = Some Relevant ->
     normal_derivation (nj_step Γ a a') ->
     normal_derivation (nj_step Γ (tApp (mkApps (tFix mfix idx) args) a)
       (tApp (mkApps (tFix mfix idx) args) a'))
 | dn_app Γ f f' a : normal_derivation (nj_step Γ f f') ->
     normal_derivation (nj_step Γ (tApp f a) (tApp f' a))
 | dn_case Γ ci p c c' brs T :
-    typing Σ Γ c T -> is_relevant typing Σ Γ T ->
+    typing Σ Γ c T -> inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     normal_derivation (nj_step Γ c c') ->
     normal_derivation (nj_step Γ (tCase ci p c brs) (tCase ci p c' brs))
 | dn_proj_c Γ p c c' : normal_derivation (nj_step Γ c c') ->
@@ -243,12 +278,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some a ->
     normal_derivation (nj_whne Γ a) ->
     normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args))
-| dn_whne_fix_irrel Γ mfix idx args narg fn a Targ :
+| dn_whne_fix_irrel Γ mfix idx args narg fn a :
     unfold_fix mfix idx = Some (narg, fn) -> nth_error args narg = Some a ->
-    typing Σ Γ a Targ -> is_irrelevant typing Σ Γ Targ ->
+    fix_relevance Σ mfix idx = Some Irrelevant ->
     normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args))
 | dn_whne_case Γ ci p c brs T :
-    typing Σ Γ c T -> is_relevant typing Σ Γ T ->
+    typing Σ Γ c T -> inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     normal_derivation (nj_whne Γ c) ->
     normal_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_case_irrel Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
@@ -259,8 +294,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_whne_case_empty Γ ci p c mdecl idecl indices :
     declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_ctors) = [] ->
     typing Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-    is_irrelevant typing Σ Γ
-      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
     normal_derivation (nj_whne Γ (tCase ci p c []))
 | dn_whne_proj Γ p c : normal_derivation (nj_whne Γ c) ->
     normal_derivation (nj_whne Γ (tProj p c))
@@ -430,8 +464,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_neutral_case Γ ci p c brs mdecl idecl indices ps si np nctx nret nbs nc T :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
     typing Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c) ->
-    is_relevant typing Σ Γ
-      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     normal_derivation (nj_whne Γ (tCase ci p c brs)) ->
     normal_derivation (nj_spine Γ (idecl.(ind_type)@[p.(puinst)]) p.(pparams) np T) ->
     normal_derivation (nj_context Γ (case_predicate_context ci.(ci_ind) mdecl idecl p) nctx) ->
@@ -465,8 +498,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_neutral_case_empty Γ ci p c mdecl idecl indices ps np nctx nret nc nI T :
     declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_ctors) = [] ->
     typing Σ Γ (tCase ci p c []) (case_result_type ci mdecl idecl p indices c) ->
-    is_irrelevant typing Σ Γ
-      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
     normal_derivation (nj_spine Γ (idecl.(ind_type)@[p.(puinst)]) p.(pparams) np T) ->
     normal_derivation (nj_context Γ (case_predicate_context ci.(ci_ind) mdecl idecl p) nctx) ->
     normal_derivation (nj_type (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
