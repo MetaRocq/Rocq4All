@@ -92,27 +92,53 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     [dtca_Prod] relates them at a third, which is why
     [DeepTypeCtorInjStatement] itself already sorts its two subjects
     independently.  Composing the reduction decorations then needs a
-    conversion between two types to be re-indexed to any sort the left side
-    inhabits.  This is uniqueness of the sort a type lives at, read as a
-    re-indexing principle; it is a statement about the SPECIFICATION, not
-    about normalization, which is why it travels separately. *)
+    conversion to be re-indexed to a type the left side inhabits.
+
+    What supplies that is UNIQUENESS OF TYPES: two convertible terms have
+    convertible types.  It is a statement about the SPECIFICATION, not about
+    normalization, which is why it travels separately; and it is the standard
+    principality theorem rather than anything specific to this development.
+    The term layer needs it in a second place as well, to compare two PROOFS,
+    whose normal forms record their propositions. *)
+Definition DeepTypeAgree {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ t u A B C,
+    typing Σ Γ t A -> typing Σ Γ u B ->
+    cumulSpec0 typing Σ Γ Conv t u C ->
+    ∑ S, cumulSpec0 typing Σ Γ Conv A B (tSort S).
+
+(** The re-indexing the reduction phases consume, read off it. *)
 Definition DeepTypeSortAlign {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t u s s',
     typing Σ Γ t (tSort s) ->
     cumulSpec0 typing Σ Γ Conv t u (tSort s') ->
     cumulSpec0 typing Σ Γ Conv t u (tSort s).
 
-(* ========================================================================== *)
-(** * The argument spine                                                      *)
-(*                                                                            *)
-(*  [conv_spine] walks its own telescope with both argument lists, and        *)
-(*  [nj_spine] walks each side's, stripping lets and weak head steps without  *)
-(*  consuming an argument.  The three telescopes are therefore left           *)
-(*  UNRELATED below: the induction is on the ARGUMENT LIST, and all the       *)
-(*  comparison contributes is, for each pair of arguments, a conversion       *)
-(*  between them.  That is what makes the universe instances of the two       *)
-(*  inductive arities a non-issue, and it is why nothing here has to align    *)
-(*  the two sides' telescopes.                                                *)
+Section Align.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (gaps : cumul_typing_gaps Σ).
+
+(** Uniqueness of types, read as a re-indexing principle: a conversion holds
+    at any type its LEFT side inhabits. *)
+Lemma deep_conv_align (hAg : DeepTypeAgree Σ) {Γ t u A C} :
+  typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t u C ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof using wfΣ gaps.
+  intros hA hconv.
+  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv t u C hconv) as [htC _].
+  destruct (hAg Γ t t A C C hA htC (cumul_Refl typing Σ Γ Conv t C htC))
+    as [S hS].
+  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv A C (tSort S) hS) as [hAS _].
+  exact (cumul_Cumul typing Σ Γ Conv t u C A S hconv hAS
+           (cumul_Sym typing Σ Γ Conv A C (tSort S) hS)).
+Qed.
+
+Lemma deep_type_sort_align_of_agree (hAg : DeepTypeAgree Σ) :
+  DeepTypeSortAlign Σ.
+Proof using wfΣ gaps.
+  intros Γ t u s s' hts hconv. exact (deep_conv_align hAg hts hconv).
+Qed.
+End Align.
+
 (* ========================================================================== *)
 
 Section Spine.
@@ -337,11 +363,160 @@ Proof using wfΣ hInj.
 Qed.
 End NeShape.
 
+(* ========================================================================== *)
+(** * The term layer: its reduction phase                                     *)
+(* ========================================================================== *)
+
+(** Completeness at the term layer, restricted to WEAK HEAD NORMAL subjects
+    at RELEVANT types.  The proofs are peeled off first, and the reduction
+    phases after that, so what is left is a comparison of two canonical or
+    neutral terms. *)
+Definition DeepNormalCompleteWhnf {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ t u n m A nA B nB s s' C,
+    deep_normal_whnf Σ Γ t n A nA s -> deep_normal_whnf Σ Γ u m B nB s' ->
+    cumulSpec0 typing Σ Γ Conv t u C ->
+    normal_form_eqb Σ n m = true.
+
+(** Whether a term is a PROOF is a property of its type, and the normal form
+    records the proposition rather than the proof.  So peeling the proof case
+    off needs irrelevance to be stable under conversion, which the sorting of
+    the two types does not say by itself. *)
+Definition DeepProofAgree {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ A B S,
+    cumulSpec0 typing Σ Γ Conv A B (tSort S) ->
+    typing Σ Γ A (tSort sProp) ->
+    forall s', typing Σ Γ B (tSort s') -> Sort.is_prop s' = true.
+
+(** Two structural facts about the relation that the weak head layer's case
+    analysis runs on: which rule each side used is decided by the shape of
+    its TYPE, and for that the type has to be known weak head normal and the
+    neutral subjects known neutral. *)
+Section NormalShape.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** Every neutral derivation carries neutrality of its subject.  Two of the
+    nine rules do not have it as a premise, and for those it is rebuilt from
+    the data they do carry. *)
+Definition neutral_whne_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral Γ t _ _ _ => normal_derivation Σ (nj_whne Γ t)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_whne {j} (h : normal_derivation Σ j) :
+  neutral_whne_property j.
+Proof using wfΣ.
+  induction h; cbn [neutral_whne_property] in *; try exact tt; try assumption.
+  2:{ eapply dn_whne_case_empty; try eassumption.
+      exact (normal_derivation_source_typing _ h4). }
+  eapply dn_whne_case_irrel; eassumption.
+Qed.
+
+(** A type in weak head normal form really is one. *)
+Definition type_whnf_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_type_whnf Γ A _ _ => whnf Σ Γ A
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_whnf {j} (h : normal_derivation Σ j) :
+  type_whnf_property j.
+Proof using wfΣ.
+  induction h; cbn [type_whnf_property] in *; try exact tt.
+  - apply dn_whnf_sort.
+  - apply dn_whnf_prod.
+  - apply dn_whnf_ind.
+  - now apply dn_whnf_ne.
+Qed.
+End NormalShape.
+
+Section NormalRed.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (gaps : cumul_typing_gaps Σ).
+Context (hAg : DeepTypeAgree Σ).
+Context (hProof : DeepProofAgree Σ).
+Context (hType : DeepTypeComparisonComplete Σ).
+
+(** NOTE ON MUTUALITY.  [hType] is a hypothesis here and
+    [DeepNormalComplete] is a hypothesis of the type layer, and the two are
+    genuinely mutual: the type layer needs the term layer for the arguments
+    of an applied inductive and for neutral types, and the term layer needs
+    the type layer to compare two PROOFS, whose normal forms record their
+    propositions, and to compare two terms at a SORT, which are types.  So
+    the two cannot be composed by a client as they stand; closing the circle
+    means merging them into the single induction over [normal_derivation]
+    that [normal_derivation_complete] already runs, with its motive extended
+    to [nj_normal], [nj_normal_whnf], [nj_neutral] and [nj_spine].  What is
+    below is that induction's [dn_normal_irrel] and [dn_normal_red] cases,
+    proved in isolation first.
+
+    The reduction phase of the term layer, exactly as
+    [PCUICNormal.deep_type_comparison_complete_of_whnf] is for types:
+    [dn_red_term] carries the conversion between a term and its weak head
+    reduct as a decoration, and [dn_red_type] does the same for its type, so
+    the two reducts are convertible as soon as the two subjects are.  The
+    re-indexing is [DeepTypeAgree], and the proof case is peeled off first
+    because it takes no reduction at all. *)
+Theorem deep_normal_complete_of_whnf (hW : DeepNormalCompleteWhnf Σ) :
+  DeepNormalComplete Σ.
+Proof using wfΣ gaps hAg hProof hType.
+  intros Γ t u n m A nA B nB s s' C hL hR hconv.
+  unfold deep_normal in hL, hR.
+  depelim hL; depelim hR.
+
+  (* both sides are PROOFS: the normal forms are the two propositions, and
+     uniqueness of types is what relates them *)
+  1:{ destruct (hAg Γ t u A B C t1 t2 hconv) as [S hAB].
+      pose proof (hAp := deep_type_typing Σ Γ A nA0 sProp hL).
+      cbn. exact (hType Γ A B nA0 nA sProp hL hR
+                    (deep_conv_align gaps hAg hAp hAB)). }
+
+  (* one side is a proof and the other is not: impossible, because
+     irrelevance is stable under conversion *)
+  1:{ exfalso.
+      pose proof (huA' := normal_derivation_source_typing _ hR2). cbn in huA'.
+      destruct (normal_derivation_source_typing _ hR1) as [hBs hBA'].
+      cbn in hBs, hBA'.
+      destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv B A' (tSort s') hBA')
+        as [_ hA's].
+      destruct (hAg Γ t u A A' C t1 huA' hconv) as [S hAB].
+      pose proof (hAp := deep_type_typing Σ Γ A nA0 sProp hL).
+      pose proof (hp := hProof Γ A A' S hAB hAp s' hA's).
+      congruence. }
+  1:{ exfalso.
+      pose proof (htA' := normal_derivation_source_typing _ hL2). cbn in htA'.
+      destruct (normal_derivation_source_typing _ hL1) as [hAs hAA'].
+      cbn in hAs, hAA'.
+      destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv A A' (tSort s) hAA')
+        as [_ hA's].
+      destruct (hAg Γ t u A' B C htA' t1 hconv) as [S hAB].
+      pose proof (hBp := deep_type_typing Σ Γ B nA0 sProp hR).
+      pose proof (hp := hProof Γ B A' S
+                          (cumul_Sym typing Σ Γ Conv A' B (tSort S) hAB) hBp s hA's).
+      congruence. }
+
+  (* both sides reduce: the four decorations compose, once they are all
+     re-indexed at the left reduct's type *)
+  depelim hL2. depelim hR2.
+  pose proof (hcl := PCUICClosedTyp.typing_closed_context t1).
+  pose proof (hconvA' := deep_conv_align gaps hAg t2 hconv).
+  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv t u A' hconvA') as [_ huA'].
+  pose proof (cu := deep_conv_align gaps hAg huA' c0).
+  eapply hW; [exact hL3|exact hR3|].
+  eapply cumul_Trans; [exact hcl| |].
+  - exact (cumul_Sym typing Σ Γ Conv t t' A' c).
+  - eapply cumul_Trans; [exact hcl|exact hconvA'|exact cu].
+Qed.
+End NormalRed.
+
 Section Complete.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (gaps : cumul_typing_gaps Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
-Context (hAlign : DeepTypeSortAlign Σ).
+(** Uniqueness of types.  The re-indexing the reduction phases consume is
+    read off it. *)
+Context (hAg : DeepTypeAgree Σ).
+Let hAlign : DeepTypeSortAlign Σ := deep_type_sort_align_of_agree gaps hAg.
 (** The applied-inductive shape is no longer assumed: it is
     [deep_type_complete_ind_of_normal], from completeness at the term layer
     for the arguments. *)
@@ -396,7 +571,7 @@ Definition complete_property (j : normalization_judgment) : Type :=
 
 Lemma normal_derivation_complete {j} (h : normal_derivation Σ j) :
   complete_property j.
-Proof using wfΣ gaps hInj hAlign hNorm.
+Proof using wfΣ gaps hInj hAg hNorm.
   (* The shapes that cannot meet: a sort is not a product, neither is an
      applied inductive, and none of the three is neutral. *)
   Local Ltac bad :=
@@ -475,14 +650,14 @@ Qed.
     [PCUICNormal.deep_type_comparison_complete_of_whnf] remains the standalone
     account of why that phase is free. *)
 Theorem deep_type_comparison_complete_of_shapes : DeepTypeComparisonComplete Σ.
-Proof using wfΣ gaps hInj hAlign hNorm.
+Proof using wfΣ gaps hInj hAg hNorm.
   intros Γ A B nA nB s hA hB hconv.
   exact (normal_derivation_complete hA B nB s s hB hconv).
 Qed.
 
 Theorem deep_type_comparison_complete_whnf_of_shapes :
   DeepTypeComparisonCompleteWhnf Σ.
-Proof using wfΣ gaps hInj hAlign hNorm.
+Proof using wfΣ gaps hInj hAg hNorm.
   intros Γ A B nA nB s hA hB wA wB hconv.
   exact (normal_derivation_complete hA B nB s s hB wA wB hconv).
 Qed.
