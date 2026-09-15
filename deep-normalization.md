@@ -189,8 +189,14 @@ is assumed for the new algorithm; declarative typing/conversion helpers are
 reused.
 
 [`PCUICAlgoConvHybridBeta.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridBeta.v)
-now proves the beta transport argument in full. `typed_cumul_path` retains
-each `type_Cumul` edge together with its target sorting at that edge's sort.
+now proves the beta transport argument in full. `typed_cumul_path` is a
+dependent pair of an existing `PCUICSortRelevance.Chain` and
+`chain_target_sortings`, which supplies each edge's target typing at that
+edge's sort. There is one inductive chain relation. Composition, typing and
+conversion transport use the shared chain lemmas in `PCUICSortRelevance`;
+substitution uses `PCUICTelescopeChain.chain_subst0` and its decoration lemma.
+The existing `type_chain` also uses this shared transport proof, recovering
+the decoration through its existing `cumul_typing_gaps` premise.
 `typing_lambda_cumul_path` recovers the lambda's original body typing and
 the entire path from its original product to its assigned type. Typing,
 conversion, and substitution transport along these paths without collapsing
@@ -214,8 +220,13 @@ injectivity; reduct typing is no longer an extra input to this clause.
 
 This is **not** a proof of product-path injectivity or full soundness.
 `typed_product_path_injectivity_of_chain` connects it to the existing
-`chain_tProd_inj`, with `cumul_typing_gaps` needed to decorate that older
-chain's endpoints. The existing `PCUICInjectivity.chain_tProd_inj_of_inj`
+`chain_tProd_inj`, with `cumul_typing_gaps` needed to recover the target
+sortings along its resulting component chains. Simply dropping this
+decoration would add those typing gaps to the beta proof's assumptions.
+`chain_product_injectivity_of_typed_paths` proves the converse bridge under
+the same hypotheses, so these interfaces are interderivable once
+specification endpoint typing is available.
+The existing `PCUICInjectivity.chain_tProd_inj_of_inj`
 additionally takes `Whred1CumulSpecAtStatement`, whose beta instance is the
 very obligation being discharged here. Using that route to claim soundness
 from just normalization and weak-head injectivity would therefore be circular.

@@ -256,7 +256,7 @@
 | [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
 | [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
 | [PCUICAlgoConvHybridRecord] | Declarative telescope congruence, including lets, and record eta from two declaration facts |
-| [PCUICAlgoConvHybridBeta] | Lambda generation, typed cumulative paths, and beta soundness and subject reduction from product-path injectivity |
+| [PCUICAlgoConvHybridBeta] | Lambda generation using decorated `Chain` witnesses, and beta soundness and subject reduction from product-path injectivity |
 | [PCUICAlgoConvHybridReduction] | Raw-step soundness from explicit residues and assembled hybrid checking soundness |
 | [PCUICAlgoConvHybridCase] | Conditional connection between deep type tests and declarative irrelevant iota |
 | [PCUICAlgoConvHybridComplete] | Initial completeness clauses and closure under expansion |
