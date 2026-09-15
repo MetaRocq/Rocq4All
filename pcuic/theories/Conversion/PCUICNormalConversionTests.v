@@ -2,7 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICTyping
-  PCUICCumulativitySpec PCUICWfUniverses PCUICNormalReduction PCUICNormalSound PCUICNormal.
+  PCUICCumulativitySpec PCUICWfUniverses PCUICNormalReduction PCUICNormalSound
+  PCUICNormalInjectivity PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -17,7 +18,7 @@ Definition ambiguity_form (f p : nat) (s : sort) :=
   nfProd Relevant
     (nfApp (nfRel f) (nfSort sProp) (nfSort s) (nfRel p)) (nfSort sProp).
 
-Section Cumulativity.
+Section Conversion.
 Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}.
 Context (wfΓ : wf_local Σ Γ).
 
@@ -45,10 +46,9 @@ Proof.
   apply type_Sort; [exact prop_context|exact ws].
 Qed.
 
-(** A neutral family can be assigned either product type by ordinary
-    cumulativity. This changes the codomain recorded by [nfApp]. *)
-Lemma ambiguity_family_cumul lo hi f :
-  wf_sort Σ lo -> wf_sort Σ hi -> leq_sort Σ lo hi ->
+(** Reassigning a neutral family requires equal universe levels. *)
+Lemma ambiguity_family_conversion lo hi f :
+  wf_sort Σ lo -> wf_sort Σ hi -> eq_sort Σ lo hi ->
   typing Σ Γ f (ambiguity_family_type lo) ->
   typing Σ Γ f (ambiguity_family_type hi).
 Proof.
@@ -110,6 +110,7 @@ Proof.
     eapply dn_neutral_app with (na := ambiguity_binder)
       (A := tSort sProp) (B := tSort s) (s1 := Sort.super sProp).
     + exact wt.
+    + reflexivity.
     + now apply dn_neutral_rel with
         (s := Sort.sort_of_product (Sort.super sProp) (Sort.super s)).
     + exact (sort_deep sProp I).
@@ -120,15 +121,15 @@ Proof.
       * apply dn_type_sort, type_Sort; [exact prop_context|exact ws].
     + exact (proposition_variable_normal p hp wp).
 Qed.
-End Cumulativity.
+End Conversion.
 
-(** The outer type and its sorting are fixed. Only the sorting chosen when
-    normalizing its domain changes. Both choices are admitted by
-    [dn_type_prod]. *)
+(** The former cumulativity counterexample, with the legal conversion
+    premise. Both derivations have equal normal forms, including their
+    application annotations. *)
 Theorem ambiguity_product_normal_forms {cf : checker_flags} {Σ : global_env_ext}
     {Γ : context} (wfΓ : wf_local Σ Γ) (lo hi : Universe.t) f p :
   wf_sort Σ (sType lo) -> wf_sort Σ (sType hi) ->
-  leq_sort Σ (sType lo) (sType hi) ->
+  eq_sort Σ (sType lo) (sType hi) ->
   typing Σ Γ (tRel f) (ambiguity_family_type (sType lo)) ->
   typing Σ Γ (tRel p) (tSort sProp) ->
   whne Σ Γ (tRel f) -> whne Σ Γ (tRel p) ->
@@ -138,7 +139,7 @@ Theorem ambiguity_product_normal_forms {cf : checker_flags} {Σ : global_env_ext
 Proof.
   intros wl wh le hf hp wf wp S.
   pose proof (ambiguity_application_normal wfΓ f p (sType lo) wl hf hp wf wp) as nl.
-  pose proof (ambiguity_family_cumul wfΓ _ _ _ wl wh le hf) as hf'.
+  pose proof (ambiguity_family_conversion wfΓ _ _ _ wl wh le hf) as hf'.
   pose proof (ambiguity_application_normal wfΓ f p (sType hi) wh hf' hp wf wp) as nh.
   pose proof (deep_type_typing _ _ _ _ _ nl) as hApp.
   assert (hj : lift_typing typing Σ Γ
@@ -153,44 +154,33 @@ Proof.
   split; eapply dn_type_prod; [exact hP|exact nl|exact nProp|exact hP|exact nh|exact nProp].
 Qed.
 
-Lemma ambiguity_forms_unequal phi f p lo hi :
-  ~ eq_sort phi lo hi ->
-  normal_form_eqb phi (ambiguity_form f p lo) (ambiguity_form f p hi) = false.
+Lemma ambiguity_forms_equal phi f p lo hi :
+  eq_sort phi lo hi ->
+  normal_form_eqb phi (ambiguity_form f p lo) (ambiguity_form f p hi) = true.
 Proof.
-  intro ne. unfold ambiguity_form. cbn [normal_form_eqb].
+  intro e. unfold ambiguity_form. cbn [normal_form_eqb].
   assert (es : normal_sort_eqb phi sProp sProp = true)
     by (apply normal_sort_eqb_spec; reflexivity).
-  assert (ed : normal_sort_eqb phi lo hi = false).
-  { destruct (normal_sort_eqb phi lo hi) eqn:e; [|reflexivity].
-    exfalso. apply ne. now apply normal_sort_eqb_spec. }
+  assert (ed : normal_sort_eqb phi lo hi = true)
+    by (now apply normal_sort_eqb_spec).
   rewrite !eqb_refl es ed. reflexivity.
 Qed.
 
-(** The same case data, indices and outer sort can select both outcomes.
-    The hypotheses only ask that its two guard types have certified
-    reductions to the product above. Constant motives supply precisely
-    this situation. *)
-Theorem irrelevant_case_inconsistent_of_ambiguous_product
-    {cf : checker_flags} {Σ : global_env_ext} {Γ ci pred c brs}
-    (d : irrelevant_case_data Σ Γ ci pred c brs) lo hi f p :
-  wf_sort Σ (sType lo) -> wf_sort Σ (sType hi) ->
-  leq_sort Σ (sType lo) (sType hi) -> ~ eq_sort Σ (sType lo) (sType hi) ->
-  typing Σ (ic_context d) (tRel f) (ambiguity_family_type (sType lo)) ->
-  typing Σ (ic_context d) (tRel p) (tSort sProp) ->
-  whne Σ (ic_context d) (tRel f) -> whne Σ (ic_context d) (tRel p) ->
-  ic_sort d = Sort.sort_of_product (sType lo) (Sort.super sProp) ->
-  normal_derivation Σ (nj_red_type (ic_context d) (ic_left d) (ambiguity_type f p) (ic_sort d)) ->
-  normal_derivation Σ (nj_red_type (ic_context d) (ic_right d) (ambiguity_type f p) (ic_sort d)) ->
-  IrrelevantCaseTestConsistent Σ -> False.
+(** The legacy [Cumul] tag cannot reintroduce a universe increase through
+    transitivity or a change of assigned type. This uses exactly the intended
+    type-constructor injectivity assumption, with no normalization premise. *)
+Theorem strict_universe_conversion_impossible {cf : checker_flags}
+    {Σ : global_env_ext} (hInj : DeepTypeCtorInjStatement Σ)
+    {Γ : context} (wfΓ : wf_local Σ Γ) pb lo hi S :
+  wf_sort Σ lo -> wf_sort Σ hi -> ~ eq_sort Σ lo hi ->
+  cumulSpec0 typing Σ Γ pb (tSort lo) (tSort hi) (tSort S) -> False.
 Proof.
-  intros wl wh le ne hf hp wf wp es rl rr consistent.
-  destruct (ambiguity_product_normal_forms (ic_context_wf d) lo hi f p
-    wl wh le hf hp wf wp) as [nl nh].
-  rewrite -es in nl, nh.
-  pose (ll := dn_type_red Σ _ _ _ _ _ rl nl).
-  pose (rlow := dn_type_red Σ _ _ _ _ _ rr nl).
-  pose (rhigh := dn_type_red Σ _ _ _ _ _ rr nh).
-  pose proof (consistent _ _ _ _ _ d d _ _ _ _ ll rlow ll rhigh) as e.
-  rewrite normal_form_eqb_refl (ambiguity_forms_unequal Σ f p _ _ ne) in e.
-  discriminate e.
+  intros wl wh ne h. apply ne.
+  apply (deep_sort_agreement (Γ := Γ) (pb := Conv)).
+  apply (hInj Γ Conv _ _ (Sort.super lo) (Sort.super hi) S).
+  - apply dn_whnf_sort.
+  - apply dn_whnf_sort.
+  - now apply type_Sort.
+  - now apply type_Sort.
+  - eapply cumulSpec0_change_pb. exact h.
 Qed.

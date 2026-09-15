@@ -446,6 +446,8 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_neutral Γ (tConst c u) (nfConst c (normal_instance u)) A s)
 | dn_neutral_app Γ f a na A B s1 s2 S nf nA nB na' :
     normal_derivation (nj_whne Γ (tApp f a)) ->
+    (* Fixpoint applications use [dn_neutral_fix] with the complete spine. *)
+    isFixApp f = false ->
     normal_derivation (nj_neutral Γ f nf (tProd na A B) S) ->
     normal_derivation (nj_type Γ A nA s1) ->
     normal_derivation (nj_type (Γ ,, vass na A) B nB s2) ->

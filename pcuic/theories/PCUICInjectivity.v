@@ -774,7 +774,7 @@ End NotRefutable.
 (*                                                                            *)
 (*  [no_prod_chain_to_sort] of Conversion/PCUICWhnfTypeShape.v is the LAMBDA   *)
 (*  residue of [WhnfTypeShapeStatement]: a lambda's type is a product up to a  *)
-(*  chain of [Cumul] steps ([lam_type]), and what has to be refuted is that    *)
+(*  chain of [Conv] steps ([lam_type]), and what has to be refuted is that    *)
 (*  such a chain reaches a SORT.  That file calls it the one thing the shape   *)
 (*  statement costs which is not already assumed.                              *)
 (*                                                                            *)
@@ -859,7 +859,7 @@ Proof using wfΣ hrel hInj hO2 hWhnf hTyped.
   induction 1 as [na A B|A B s h ih hc].
   - exists na, A, B. exact (whred_refl Γ (tProd na A B)).
   - destruct ih as [na0 [A0 [B0 rA]]].
-    destruct (hTyped Γ Cumul A B (tSort s) hc) as [hA hB].
+    destruct (hTyped Γ Conv A B (tSort s) hc) as [hA hB].
     destruct (hWhnf Γ (tSort s) A hA) as [A' [rA' wA']].
     destruct (hWhnf Γ (tSort s) B hB) as [B' [rB' wB']].
     (* the normal form of [A] is the product the induction hypothesis names *)
@@ -1004,7 +1004,7 @@ End ConvAgree.
 (** ** Propagating an invariant along a chain
 
     Five arguments in this file are the same induction: walk a [Chain] of
-    [Cumul] steps, and at each step read Property 1 at the two weak head
+    [Conv] steps, and at each step read Property 1 at the two weak head
     normal forms and move an invariant across the agreement.  What differs
     between them is only what the invariant CARRIES, and that is where the
     content is: the shape alone (section 11), the shape plus a [compare_sort]
@@ -1028,7 +1028,7 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 
 Lemma chain_propagate {Γ} (I : term -> Type)
-  (hI : forall X Y, type_ctor_agree Σ Γ Cumul X Y -> I X -> I Y)
+  (hI : forall X Y, type_ctor_agree Σ Γ Conv X Y -> I X -> I Y)
   {X T} (ch : Chain Σ Γ X T) :
   forall X', whred (Σ := Σ) Γ X X' -> whnf Σ Γ X' -> I X' ->
   ∑ T', (whred (Σ := Σ) Γ T T') × whnf Σ Γ T' × I T'.
@@ -1044,7 +1044,7 @@ Proof using wfΣ hrel hInj hO2 hWhnf gaps.
 Qed.
 
 Lemma chain_propagate_back {Γ} (I : term -> Type)
-  (hI : forall X Y, type_ctor_agree Σ Γ Cumul X Y -> I Y -> I X)
+  (hI : forall X Y, type_ctor_agree Σ Γ Conv X Y -> I Y -> I X)
   {X T} (ch : Chain Σ Γ X T) :
   forall T', whred (Σ := Σ) Γ T T' -> whnf Σ Γ T' -> I T' ->
   ∑ X', (whred (Σ := Σ) Γ X X') × whnf Σ Γ X' × I X'.
@@ -1261,7 +1261,7 @@ Proof using wfΣ hrel gaps hInj hO2 hWhnf.
   - exact (tele_norm_telescope ind_concl_subst (ind_concl_intro ind u l)).
   - destruct st as [ss st].
     exact (tele_norm_conv (wfΣ := wfΣ) hrel hInj hO2 hWhnf gaps
-             ind_concl_whnf ind_concl_agree IH Cumul Y ss st).
+             ind_concl_whnf ind_concl_agree IH Conv Y ss st).
   - destruct (tele_norm_inv IH)
       as [[C [r [i [uu [ll e]]]]]|[n1 [A1 [B1 [r f]]]]].
     + exfalso. subst C.
@@ -1349,7 +1349,7 @@ Inductive ind_spine_type {cf : checker_flags} (Σ : global_env_ext)
     ind_spine_type Σ Γ (tProd na A B) -> ind_spine_type Σ Γ (B {0 := a})
 | ist_conv A B s :
     ind_spine_type Σ Γ A ->
-    @cumulSpec0 _ typing Σ Γ Cumul A B (tSort s) ->
+    @cumulSpec0 _ typing Σ Γ Conv A B (tSort s) ->
     ind_spine_type Σ Γ B.
 
 Lemma typing_ind_spine_type {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
@@ -1395,7 +1395,7 @@ Proof using wfΣ hrel gaps hInj hO2 hWhnf.
                          r (whnf_tProd Σ Γ n1 A1 B1)).
       noconf e. exact (f a ha).
   - exact (tele_norm_conv (wfΣ := wfΣ) hrel hInj hO2 hWhnf gaps
-             sort_concl_whnf sort_concl_agree IH Cumul B s hc).
+             sort_concl_whnf sort_concl_agree IH Conv B s hc).
 Qed.
 
 Lemma sort_norm_not_ind {Γ i u args} :
@@ -1535,7 +1535,7 @@ Proof using wfΣ.
         eapply type_Cumul.
         -- exact (type_LetIn _ _ _ _ _ _ _ jd hB).
         -- exact (type_Sort _ _ _ wfG wsb).
-        -- exact (cumul_zeta typing Σ Γ' Cumul dna dty (tSort sb) db
+        -- exact (cumul_zeta typing Σ Γ' Conv dna dty (tSort sb) db
                     (tSort (Sort.super sb)) (Sort.super (Sort.super sb)) jd
                     (type_Sort _ _ _ wfGd wsb)
                     (type_Sort _ _ _ wfGd (wf_sort_super wsb))).
@@ -1641,7 +1641,7 @@ Definition prod_inst_inv (Γ : context) (a B W : term) : Type :=
     codomain relation is substituted at it in the very context it was produced
     in, which is why no context ever moves. *)
 Lemma prod_inst_agree {Γ a B P Q} :
-  type_ctor_agree Σ Γ Cumul P Q ->
+  type_ctor_agree Σ Γ Conv P Q ->
   prod_inst_inv Γ a B Q -> prod_inst_inv Γ a B P.
 Proof using wfΣ gaps.
   intros ag [ny [Ay [By [eQ [hay chy]]]]].
@@ -1759,7 +1759,7 @@ End TelescopeChainEnv.
 (*  each named as its own property in the reference.                           *)
 (*                                                                            *)
 (*  - [tca_Sort], the [cd_Sort] branch, is CLOSED here.  Beyond the shape it   *)
-(*    needs only the re-indexing bound [compare_sort Σ Cumul (Sort.super s') S]*)
+(*    needs only the re-indexing bound [compare_sort Σ Conv (Sort.super s') S]*)
 (*    and that is [sort_chain_leq] of Conversion/PCUICWhnfTypeShape.v, which   *)
 (*    that file calls the whole of what [cd_Sort] costs.  Section 10a proves   *)
 (*    it from Property 1, by the same chain propagation as sections 7 and 9,   *)
@@ -1824,7 +1824,7 @@ Context (gaps : cumul_typing_gaps Σ).
     each step, and here the INJECTIVITY half carries the order relation along
     with it, which is why the conclusion is a bound and not merely a shape. *)
 Lemma sort_chain_whnf {Γ s0 T} (ch : sort_chain Σ Γ s0 T) :
-  ∑ sx, whred (Σ := Σ) Γ T (tSort sx) × compare_sort Σ Cumul s0 sx.
+  ∑ sx, whred (Σ := Σ) Γ T (tSort sx) × compare_sort Σ Conv s0 sx.
 Proof using wfΣ hrel hInj hO2 hWhnf gaps.
   induction ch as [|A B s ch IH hc].
   - exists s0. split; [exact (whred_refl Γ _)|reflexivity].
@@ -1872,7 +1872,7 @@ Proof using wfΣ hrel hInj hO2 hWhnf gaps.
   - exact (typing_sort_wf h0 s0 eq_refl).
   - exact (typing_sort_wf h1 s1 eq_refl).
   - exact (typing_wf_sort wfΣ h0).
-  - exact (inj_tSort hInj h0 h1 hc).
+  - apply (inj_tSort hInj h0 h1 (S := S)). eapply cumulSpec0_change_pb. exact hc.
   - exact (sort_chain_leq_of_inj Γ (Sort.super s1) S
              (typing_sort_type h1 s1 eq_refl)).
 Qed.
@@ -2038,14 +2038,14 @@ Qed.
     INJECTIVITY half of Property 1 is what does the work, as in section 10a:
     the chain from [tSort (Sort.super s)] to [tSort Sort.sProp] that
     [sort_typing_chain] reads off the derivation accumulates a
-    [compare_sort Σ Cumul], and [Sort.super s] is a [sType], which is below no
+    [compare_sort Σ Conv], and [Sort.super s] is a [sType], which is below no
     [sProp]. *)
 (** The closure lemma: a sort stays a sort and the bound composes.  This is
     all this instance has to say; the walk itself is [chain_propagate]. *)
 Lemma sort_bound_agree {Γ s0 A B} :
-  type_ctor_agree Σ Γ Cumul A B ->
-  (∑ sa, (A = tSort sa) × compare_sort Σ Cumul s0 sa) ->
-  (∑ sb, (B = tSort sb) × compare_sort Σ Cumul s0 sb).
+  type_ctor_agree Σ Γ Conv A B ->
+  (∑ sa, (A = tSort sa) × compare_sort Σ Conv s0 sa) ->
+  (∑ sb, (B = tSort sb) × compare_sort Σ Conv s0 sb).
 Proof using Type.
   intros ag [sa [ea cs]]. subst A.
   destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
@@ -2059,13 +2059,13 @@ Qed.
 
 Lemma Chain_sort_leq {Γ X T} (ch : Chain Σ Γ X T) :
   forall sx, whred (Σ := Σ) Γ X (tSort sx) ->
-  ∑ sy, whred (Σ := Σ) Γ T (tSort sy) × compare_sort Σ Cumul sx sy.
+  ∑ sy, whred (Σ := Σ) Γ T (tSort sy) × compare_sort Σ Conv sx sy.
 Proof using wfΣ hrel hInj hO2 hWhnf gaps.
   intros sx rX.
-  assert (i0 : ∑ sw, (tSort sx = tSort sw) × compare_sort Σ Cumul sx sw).
+  assert (i0 : ∑ sw, (tSort sx = tSort sw) × compare_sort Σ Conv sx sw).
   { exists sx. split; [reflexivity|reflexivity]. }
   destruct (chain_propagate (wfΣ := wfΣ) hrel hInj hO2 hWhnf gaps
-              (fun W => ∑ sw, (W = tSort sw) × compare_sort Σ Cumul sx sw)
+              (fun W => ∑ sw, (W = tSort sw) × compare_sort Σ Conv sx sw)
               (fun A B ag i => sort_bound_agree ag i) ch
               (tSort sx) rX (whnf_tSort Σ Γ sx) i0)
     as [T' [rT [wT [sy [eT cs]]]]].
@@ -2288,7 +2288,7 @@ Qed.
     the same number of arguments.  The name is [tca_Ind]'s by construction and
     the length is [conv_spine_length]; this is all this instance has to say. *)
 Lemma ind_spine_agree {Γ i n A B} :
-  type_ctor_agree Σ Γ Cumul A B ->
+  type_ctor_agree Σ Γ Conv A B ->
   (∑ v ll, (A = mkApps (tInd i v) ll) × (#|ll| = n)) ->
   (∑ v' ll', (B = mkApps (tInd i v') ll') × (#|ll'| = n)).
 Proof using Type.
@@ -2398,12 +2398,13 @@ Qed.
 Lemma cumul_ctx_vass {Γ na na' A A' s} :
   wf_local Σ Γ ->
   eq_binder_annot na na' ->
-  Σ ;;; Γ ⊢ A ≤S[Cumul] A' : tSort s ->
+  Σ ;;; Γ ⊢ A ≤S[Conv] A' : tSort s ->
   Σ ;;; Γ |- A' : tSort s ->
   cumul_ctx Σ (Γ ,, vass na A) (Γ ,, vass na' A').
 Proof using Type.
   intros w e h ht. constructor; [exact (cumul_ctx_pb_refl w)|].
-  exact (all_decls_alpha_vass e (h, ht)).
+  eapply all_decls_alpha_vass; [exact e|].
+  split; [eapply cumulSpec0_change_pb; exact h|exact ht].
 Qed.
 
 (** The invariant.  Its three components are the weak head normal product the
@@ -2426,7 +2427,7 @@ Definition prod_chain_inv (Γ : context) (na0 : aname) (A0 D0 W : term) : Type :
     extended by ONE context conversion, which is all [tca_Prod]'s own domain
     comparison affords. *)
 Lemma prod_chain_agree {Γ na0 A0 D0 A B} :
-  type_ctor_agree Σ Γ Cumul A B ->
+  type_ctor_agree Σ Γ Conv A B ->
   prod_chain_inv Γ na0 A0 D0 A -> prod_chain_inv Γ na0 A0 D0 B.
 Proof using wfΣ gaps.
   intros ag [nx [Ax [Bx [eA [chA [move chB]]]]]]. subst A.
@@ -2441,7 +2442,7 @@ Proof using wfΣ gaps.
     pose proof (wfΓ := typing_wf_local ha2).
     pose proof (wfx := typing_wf_local
                   (fst (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hcod))).
-    assert (hcum : Σ ;;; Γ ⊢ Ax ≤S[Cumul] a2 : tSort sd)
+    assert (hcum : Σ ;;; Γ ⊢ Ax ≤S[Conv] a2 : tSort sd)
       by (apply cumul_Sym; apply cumul_Sym; exact hd).
     exists n2, a2, b2. split; [exact e2|]. split.
     + eapply chain_cons; [|exact chA]. exists sd. apply cumul_Sym. exact hd.

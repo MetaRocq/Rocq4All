@@ -420,7 +420,7 @@ Lemma step_prod {Γ X Y} {na0 : aname} {A0 D0 s1} :
   wf_local Σ Γ ->
   wf_local Σ (Γ ,, vass na0 A0) ->
   reduces_to_prod Γ X na0 A0 D0 ->
-  @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
+  @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ (na1 : aname) A1 D1,
     reduces_to_prod Γ Y na1 A1 D1
     × Chain Σ Γ A1 A0
@@ -429,7 +429,7 @@ Lemma step_prod {Γ X Y} {na0 : aname} {A0 D0 s1} :
     × cumul_ctx Σ (Γ ,, vass na0 A0) (Γ ,, vass na1 A1).
 Proof using All.
   intros wfG wfext hred hst.
-  pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
+  pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
   assert (et' : t' = tProd na0 A0 D0).
   { eapply whnf_unique;
@@ -448,27 +448,27 @@ Proof using All.
        specification, where they are single chain steps *)
     subst u'. exists na1, A1, D1.
     pose proof (hdomS := hO3 Γ Conv A0 A1 (tSort t1) hdom).
-    pose proof (hcodS := hO3 (Γ ,, vass na0 A0) Cumul D0 D1 (tSort t2) hcod).
+    pose proof (hcodS := hO3 (Γ ,, vass na0 A0) Conv D0 D1 (tSort t2) hcod).
     destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv A0 A1 (tSort t1) hdomS)
       as [hA0t hA1t].
     (* [red_typed] carries the typing of each step's SOURCE, so the normal
        form is typed from the COMPARISON, not from the reduction *)
-    pose proof (hprodS := hO3D Γ Cumul (tProd na0 A0 D0) (tProd na1 A1 D1)
+    pose proof (hprodS := hO3D Γ Conv (tProd na0 A0 D0) (tProd na1 A1 D1)
                             (tSort s1) c).
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ _ (tSort s1) hprodS)
+    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ _ (tSort s1) hprodS)
       as [_ hP1].
     assert (wf1 : wf_local Σ (Γ ,, vass na1 A1))
       by (constructor; [exact wfG|exact (inversion_Prod_decl hP1)]).
     repeat split.
     + exact (red_typed_whred r1).
     + eapply chain_cons; [|apply chain_nil]. exists t1.
-      exact (cumul_Sym typing Σ Γ Cumul A0 A1 (tSort t1) hdomS).
+      exact (cumul_Sym typing Σ Γ Conv A0 A1 (tSort t1) hdomS).
     + eapply chain_cons; [|apply chain_nil]. exists t2. exact hcodS.
     + exact wf1.
     + constructor; [exact (cumul_ctx_pb_refl wfG)|].
       eapply all_decls_alpha_vass; [exact eann|].
       split; [|exact hA1t].
-      exact (cumul_Sym typing Σ Γ Cumul A1 A0 (tSort t1)
+      exact (cumul_Sym typing Σ Γ _ A1 A0 (tSort t1)
                (cumul_Sym typing Σ Γ Conv A0 A1 (tSort t1) hdomS)).
   - (* [cd_PI], at a sort index *)
     exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
@@ -542,11 +542,11 @@ Qed.
 Lemma step_rigid {Γ X Y R s1} :
   wf_local Σ Γ ->
   whred (Σ := Σ) Γ X R -> rigid_concl R ->
-  @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
+  @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ R', whred (Σ := Σ) Γ Y R' × rigid_concl R'.
 Proof using wfΣ gaps hO8Ty hSort hRelExcl.
   intros wfG hred hrig hst.
-  pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
+  pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
   assert (et' : t' = R).
   { eapply whnf_unique;
@@ -588,7 +588,7 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl.
   - (* [wf_local] is not a premise of the statement and does not have to be:
        the first step types its left side at a sort. *)
     destruct c as [s1 stc].
-    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul C Y (tSort s1) stc)).
+    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv C Y (tSort s1) stc)).
     pose proof (wfG := typing_wf_local hX).
     destruct (step_rigid wfG (whred_refl Γ C) rc stc) as (R1 & hred1 & hrig1).
     destruct (chain_rigid_gen ch wfG R1 hred1 hrig1) as (R' & hredZ & hrigZ).
@@ -672,14 +672,14 @@ Qed.
 Lemma step_ind {Γ X Y i univ args s1} :
   wf_local Σ Γ ->
   whred (Σ := Σ) Γ X (mkApps (tInd i univ) args) ->
-  @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
+  @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ univ' args',
     whred (Σ := Σ) Γ Y (mkApps (tInd i univ') args')
     × cmp_universe_instance (compare_universe Σ Conv) univ univ'
     × All2 (TChain Γ) args args'.
 Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   intros wfG hred hst.
-  pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
+  pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
   assert (et' : t' = mkApps (tInd i univ) args).
   { eapply whnf_unique;
@@ -734,7 +734,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     noconf hhd. split; [reflexivity|]. split; [reflexivity|].
     subst args'. apply All2_refl. intro. apply tchain_nil.
   - destruct c as [s1 stc].
-    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y (tSort s1) stc)).
+    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y (tSort s1) stc)).
     pose proof (wfG := typing_wf_local hX).
     destruct (chain_ind_gen (chain_cons (s1; stc) ch) wfG i univ args
                 (whred_refl Γ _)) as (univ2 & args2 & hredZ & hui & hent).
@@ -752,11 +752,11 @@ Qed.
 Lemma step_prod_shape {Γ X Y} {na0 : aname} {A0 D0 s1} :
   wf_local Σ Γ ->
   whred (Σ := Σ) Γ X (tProd na0 A0 D0) ->
-  @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
+  @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ (na1 : aname) A1 D1, whred (Σ := Σ) Γ Y (tProd na1 A1 D1).
 Proof using wfΣ hO8Ty hSort hRelExcl.
   intros wfG hred hst.
-  pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
+  pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
   assert (et' : t' = tProd na0 A0 D0).
   { eapply whnf_unique;
@@ -859,7 +859,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     { depelim ch.
       - rewrite H. exists na0, A0, D0. exact hredP.
       - destruct c as [s1 stc].
-        pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y
+        pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y
                                  (tSort s1) stc)).
         exact (chain_prod_shape (chain_cons (s1; stc) ch) (typing_wf_local hX)
                  na0 A0 D0 hredP). }
@@ -876,7 +876,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   { depelim ch.
     - rewrite H. exists u, l0. split; [exact hred0|reflexivity].
     - destruct c as [s1 stc].
-      pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y
+      pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y
                                (tSort s1) stc)).
       destruct (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
                   ind u l0 hred0) as (univ2 & args2 & hredZ & _ & hent).
@@ -926,7 +926,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     noconf hhd. subst l'.
     split; [reflexivity|]. apply All2_refl. intro. apply tchain_nil.
   - destruct c as [s1 stc].
-    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ Y (tSort s1) stc)).
+    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y (tSort s1) stc)).
     destruct (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
                 ind u l0 hred0) as (univ2 & args2 & hredZ & hui & hent).
     assert (e : mkApps (tInd ind univ2) args2 = mkApps (tInd ind' u') l').
@@ -1072,7 +1072,7 @@ Proof using wfΣ gaps.
       assert (hcA : @cumulSpec0 cf typing Σ Γ Conv (subst0 s2 A) (subst0 s2' A)
                       (tSort sA))
         by exact (typing_subst_congr_list wfΓ acc hA).
-      assert (hcA' : @cumulSpec0 cf typing Σ Γ Cumul (subst0 s2 A) (subst0 s2' A)
+      assert (hcA' : @cumulSpec0 cf typing Σ Γ Conv (subst0 s2 A) (subst0 s2' A)
                        (tSort sA)).
       { eapply cumul_Sym. eapply cumul_Sym. exact hcA. }
       assert (har : Σ ;;; Γ |- a' : subst0 s2' A)
@@ -1223,7 +1223,7 @@ Qed.
 Lemma step_ind_spine {Γ X Y i univ args s1} :
   wf_local Σ Γ ->
   whred (Σ := Σ) Γ X (mkApps (tInd i univ) args) ->
-  @cumulSpec0 cf typing Σ Γ Cumul X Y (tSort s1) ->
+  @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ univ' args',
     whred (Σ := Σ) Γ Y (mkApps (tInd i univ') args')
     × cmp_universe_instance (compare_universe Σ Conv) univ univ'
@@ -1236,7 +1236,7 @@ Lemma step_ind_spine {Γ X Y i univ args s1} :
                 (typing Σ) Γ (idecl.(ind_type)@[univ]) args args' (tSort s))).
 Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   intros wfG hred hst.
-  pose proof (halgo := hO8Ty Γ Cumul X Y s1 wfG hst). depelim halgo.
+  pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
   assert (et' : t' = mkApps (tInd i univ) args).
   { eapply whnf_unique;
@@ -1962,7 +1962,7 @@ Proof using wfΣ.
     assert (hBa : Σ ;;; Γ |- B {0 := a} : tSort s)
       by exact (substitution (Δ := []) (subslet_def_tip ha) hB).
     eapply cumul_Cumul; [exact hf|exact hBa|].
-    exact (cumul_zeta typing Σ Γ Cumul na A B a (tSort s) (Sort.super s) hj hB
+    exact (cumul_zeta typing Σ Γ Conv na A B a (tSort s) (Sort.super s) hj hB
              (type_Sort Σ _ s (typing_wf_local hB) (typing_wf_sort wfΣ hB))).
   - cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
 Qed.
@@ -2385,7 +2385,7 @@ Inductive conv_typing_spine (Γ : context)
 | cts_nil T : conv_typing_spine Γ T [] [] T
 | cts_cumul T T' s args args' U :
     Σ ;;; Γ |- T' : tSort s ->
-    @cumulSpec0 cf typing Σ Γ Cumul T T' (tSort s) ->
+    @cumulSpec0 cf typing Σ Γ Conv T T' (tSort s) ->
     conv_typing_spine Γ T' args args' U ->
     conv_typing_spine Γ T args args' U
 | cts_cons na A B s hd hd' tl tl' U :
@@ -3398,11 +3398,11 @@ Proof using All.
     as (T & vals & hcv & hT & hred & hlenvals & cu & cu' & hui & hdisj).
   (* the reduction collapses, at the sort the conclusion is sorted at *)
   pose proof (hcw := cumul_of_whred hO2 hSR hT hred).
-  assert (hTT' : @cumulSpec0 cf typing Σ Γ Cumul T
+  assert (hTT' : @cumulSpec0 cf typing Σ Γ Conv T
                    (mkApps (tInd ind u) vals) (tSort ((ind_sort idecl)@[u])))
-    by exact (cumul_Sym typing Σ Γ Cumul _ _ _
+    by exact (cumul_Sym typing Σ Γ Conv _ _ _
                 (cumul_Sym typing Σ Γ Conv _ _ _ hcw)).
-  assert (hTA : @cumulSpec0 cf typing Σ Γ Cumul T
+  assert (hTA : @cumulSpec0 cf typing Σ Γ Conv T
                   (mkApps (tInd ind u') (pars1 ++ indices))
                   (tSort ((ind_sort idecl)@[u]))).
   { destruct hdisj as [[-> ->]|hconv]; [exact hTT'|].
@@ -3421,15 +3421,15 @@ Proof using All.
                           (assumption_context_subst_instance u _ hass)
                           hlenΞ hlen2 hconv harsp).
     rewrite !app_nil_r in hcas.
-    refine (cumul_Trans typing Σ Γ Cumul _ _ _ _
+    refine (cumul_Trans typing Σ Γ Conv _ _ _ _
               (wf_local_closed_context wfΓ) hTT' _).
     refine (cumul_mkApps_conv_arity_spine hcas _ _ _).
     rewrite -(ind_type_arity declc.p1).
-    exact (cumul_Ind typing Σ Γ Cumul ind u u' mdecl idecl wfΓ declc.p1
+    exact (cumul_Ind typing Σ Γ Conv ind u u' mdecl idecl wfΓ declc.p1
              cu cu' hui). }
   assert (hA : Σ ;;; Γ |- mkApps (tInd ind u') (pars1 ++ indices)
                  : tSort ((ind_sort idecl)@[u]))
-    by exact (snd (cumulSpec0_typing Σ wfΣ gaps Γ Cumul _ _ _ hTA)).
+    by exact (snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ _ _ hTA)).
   exact (cumul_Cumul typing Σ Γ Conv _ _ T _ _ hcv hA hTA).
 Qed.
 
@@ -4025,7 +4025,7 @@ Proof using All.
     { intro x. rewrite -app_assoc -subst_flatten3 hlens hlenrevp. reflexivity. }
     rewrite (map_ext _ _ _ emap) in hfin.
     rewrite (case_branch_type_snd_subst hassp halpha hcs).
-    exact (cumul_Sym typing Σ Γ Cumul _ _ _ hfin).
+    exact (cumul_Sym typing Σ Γ Conv _ _ _ hfin).
 Qed.
 
 End ChainProdInj.

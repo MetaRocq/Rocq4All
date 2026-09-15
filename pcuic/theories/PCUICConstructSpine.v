@@ -119,7 +119,7 @@ Inductive construct_app_type {cf} (Σ : global_env_ext) (Γ : context)
 | cat_cumul args A B s :
     construct_app_type Σ Γ ind k u args A ->
     Σ ;;; Γ |- B : tSort s ->
-    @cumulSpec0 _ typing Σ Γ Cumul A B (tSort s) ->
+    @cumulSpec0 _ typing Σ Γ Conv A B (tSort s) ->
     construct_app_type Σ Γ ind k u args B.
 Arguments cat_decl {cf Σ Γ ind k u} [mdecl idecl cdecl].
 Arguments cat_app {cf Σ Γ ind k u} [args na A B s a].

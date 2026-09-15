@@ -275,13 +275,13 @@ Lemma alli_proj_types_move {Γ pb t u ind nargs args args' univ univ' projs n} :
   Alli (fun i pd =>
           forall B S,
             Σ ;;; Γ ⊢ subst0 (t :: List.rev args) pd.(proj_type)@[univ]
-                 ≤A[Cumul] B : tSort S ->
+                 ≤A[Conv] B : tSort S ->
             Σ ;;; Γ ⊢ tProj (mkProjection ind nargs i) t
                  ≤A[pb] tProj (mkProjection ind nargs i) u : B)
        n projs ->
   Alli (fun i pd =>
           ∑ S, Σ ;;; Γ ⊢ subst0 (t :: List.rev args) pd.(proj_type)@[univ]
-                    ≤A[Cumul] subst0 (t :: List.rev args') pd.(proj_type)@[univ']
+                    ≤A[Conv] subst0 (t :: List.rev args') pd.(proj_type)@[univ']
                     : tSort S)
        n projs ->
   Alli (fun i pd =>
@@ -563,7 +563,7 @@ Lemma eta_record_sym_usable
       Σ ;;; Γ ⊢ A ≤A[pb] B : tSort s)
   (hO4 : forall Γ pb t u A B s,
       Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- B : tSort s ->
-      Σ ;;; Γ ⊢ A ≤A[Cumul] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B)
+      Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B)
   {Γ ind univ args nargs k pd t u na s} :
   Σ ;;; Γ ,, vass na (mkApps (tInd ind univ) args)
      |- subst (List.rev args) 1 pd.(proj_type)@[univ] : tSort s ->
@@ -589,8 +589,7 @@ Proof using wfΣ.
   eapply hO4.
   - exact hpr.
   - exact (substitution0 (Σ := Σ) hX huty).
-  - apply conv_check_conv_cumul.
-    apply hO8Ty; [exact wfΓ|].
+  - apply hO8Ty; [exact wfΓ|].
     exact (cumulSpec0_subst0_sort gaps (cumul_Refl _ _ _ _ _ _ hX)
              (hO3A _ _ _ _ _ htu)).
 Qed.

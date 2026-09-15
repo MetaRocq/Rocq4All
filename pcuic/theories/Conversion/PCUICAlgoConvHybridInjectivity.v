@@ -44,7 +44,7 @@ Let hTyped : SpecTypedStatement Σ := cumulSpec0_typing Σ wfΣ gaps.
     The normalization witnesses themselves supply declarative conversion;
     arbitrary raw-step soundness is never used. *)
 Lemma deep_chain_propagate Γ (I : term -> Type)
-    (hI : forall X Y, deep_type_ctor_agree Σ Γ Cumul X Y -> I X -> I Y)
+    (hI : forall X Y, deep_type_ctor_agree Σ Γ Conv X Y -> I X -> I Y)
     X Y (ch : Chain Σ Γ X Y) :
   forall sX (c : type_whnf_certificate Σ Γ X sX), I c.π1 ->
   ∑ sY, ∑ cY : type_whnf_certificate Σ Γ Y sY, I cY.π1.
@@ -54,7 +54,7 @@ Proof.
   - destruct (hTyped _ _ _ _ _ hc) as [tX tZ].
     pose (cX := normalize_type_with_certificate Γ X s tX).
     pose (cZ := normalize_type_with_certificate Γ Z s tZ).
-    pose proof (certified_type_agreement hInj Γ Cumul X Z s cX cZ hc) as ag.
+    pose proof (certified_type_agreement hInj Γ Conv X Z s cX cZ hc) as ag.
     pose proof (hUnique Γ X s sX cX c) as ex.
     rewrite ex in ag.
     exact (IH s cZ (hI _ _ ag iX)).
@@ -70,7 +70,7 @@ Definition deep_product_path_inv Γ na0 A0 B0 W : Type :=
     typed_cumul_path Σ (Γ ,, vass na0 A0) B0 B.
 
 Lemma deep_product_path_agree Γ na0 A0 B0 X Y :
-  deep_type_ctor_agree Σ Γ Cumul X Y ->
+  deep_type_ctor_agree Σ Γ Conv X Y ->
   deep_product_path_inv Γ na0 A0 B0 X -> deep_product_path_inv Γ na0 A0 B0 Y.
 Proof.
   intros ag [na [A [B [[[ex hpA] move] hpB]]]]. subst X.
@@ -84,7 +84,7 @@ Proof.
   pose proof (move _ _ _ _ hb) as hb0.
   exists na', A', B'. split; [split; [split|]|].
   - exact ey.
-  - exact (tcp_cons hA (cumul_Sym typing Σ Γ Cumul _ _ _ hd) hpA).
+  - exact (tcp_cons hA (cumul_Sym typing Σ Γ Conv _ _ _ hd) hpA).
   - intros pb t u T h. apply move.
     exact (context_conversion_cumulSpec0 hctx wfBinder h).
   - eapply typed_cumul_path_trans; [exact hpB|].

@@ -6,12 +6,12 @@ Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
 The structural soundness proof and a reduction-soundness route through deep
 normalization certificates are proved. The current soundness assembly still
-requires local test consistency and two record-telescope facts. **Local test
-consistency is false for the current normalization rules in ordinary
-singleton environments with strictly ordered universes**; the checked
-counterexample below identifies the annotation ambiguity. The conditional
-soundness assembly therefore cannot yet be instantiated in these environments.
-General deep comparison correctness and a certified total checker remain unfinished.
+requires local test consistency and two record-telescope facts. Typing and
+conversion now use universe equality: the cumulativity counterexample that
+previously refuted local test consistency no longer applies. The separate
+fixpoint-application overlap is repaired by a guard on `dn_neutral_app`.
+General local test consistency, deep comparison correctness, and a certified
+total checker remain unfinished.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:
@@ -147,72 +147,141 @@ It is an explicit theorem premise, not an axiom or a field added to
 negative one in the no-step proof. The proof also handles irrelevant
 recursive arguments that are themselves reducible; they need not be normal.
 
-### Checked obstruction to test consistency (2026-09-15)
+### Consistency for identical indices (2026-09-15)
 
-[`PCUICNormalCumulCounterexample.v`](pcuic/theories/Conversion/PCUICNormalCumulCounterexample.v)
-constructs two deep forms of the **same type at the same outer sort** that
-`normal_form_eqb` rejects as unequal. In the context
+[`PCUICNormalCaseConsistency.v`](pcuic/theories/Conversion/PCUICNormalCaseConsistency.v)
+proves `deep_type_unique_with_unit`: two deep normalizations of the same
+type compare equal, even at different sorting levels. Its premises are
+`wf Σ`, a well-formed local context, `DeepTypeCtorInjStatement Σ`, and the
+ordinary `ProofUnit` declaration from `PCUICNormalCaseConversionTests.v`.
+It assumes neither `DeepNormalizationIn` nor test consistency.
+
+For an inhabited type `A`, unequal normal forms would make a constant-motive
+singleton match with result type `A -> Type₁` neutral. Choose its branch to
+be `fun _ => Prop` and apply the match to an inhabitant of `A`. Declarative
+iota and beta identify this neutral type with `Prop`, contradicting
+constructor injectivity. For arbitrary `A`, use the inhabited type
+`A -> Prop`, whose inhabitant returns `ProofUnit`. The compared product
+forms retain the original normal forms of `A` as their domains.
+
+`irrelevant_case_shape_unique`, `irrelevant_case_context_unique`, and
+`irrelevant_case_right_unique` in `PCUICNormalReduction.v` show that changing
+a case's typing witnesses preserves its declaration, branch, comparison
+context, and right-hand type. These facts require only `wf Σ`.
+Together with the new uniqueness theorem they give
+`irrelevant_case_test_consistent_same_left` and
+`irrelevant_case_test_consistent_same_indices`. Both allow arbitrary
+normalization witnesses and different sorting levels.
+
+**The general `IrrelevantCaseTestConsistent` theorem remains open.** The
+new results do not transport the test between different `ic_indices`, and
+they retain the distinguished `ProofUnit` declaration premise. Neither
+restriction has been added to the original definition or hidden in the
+normalization assumption. The soundness assembly still takes the original
+general test-consistency premise.
+
+### Non-cumulative typing and conversion (2026-09-15)
+
+The metatheory now follows the non-cumulative choice used by Lean:
+
+- `type_Cumul` requires `cumulSpec0 typing Σ Γ Conv A B (tSort s)`.
+- `cumul_Cumul` also changes its assigned type through `Conv`.
+- `cumul_Sort` compares universes by equality for either legacy problem tag.
+- The ordinary and hybrid algorithmic rules use equality for sort comparison,
+  assigned sorting levels, and the conversion from an inferred type to an
+  expected type.
+
+The names `type_Cumul`, `cumulSpec0`, and the `Cumul` problem tag remain for
+compatibility. `cumulSpec0_change_pb` proves that either tag can be changed to
+the other: the specification contains no cumulative universe rule. The
+`cumulSpec` abbreviation now denotes `Conv`. Generic syntax and universe-order
+utilities remain available separately; their universe inequalities do not
+justify a typing conversion.
+
+The counterexample in commit `12b5b84b` relied on reassigning
+`F : Prop -> Type lo` the type `Prop -> Type hi` for strictly ordered universes.
+That reassignment cannot be obtained from the revised conversion rule.
+The former counterexample files have been replaced by
+[`PCUICNormalConversionTests.v`](pcuic/theories/Conversion/PCUICNormalConversionTests.v)
+and
+[`PCUICNormalCaseConversionTests.v`](pcuic/theories/Conversion/PCUICNormalCaseConversionTests.v).
+They retain the same two-variable context and constant-motive singleton case:
 
 ```text
 P : Prop
 F : Prop -> Type lo
-```
+T := forall (_ : F P), Prop
 
-take `T := forall (_ : F P), Prop`, with outer sort
-`sort_of_product (Type lo) (super Prop)`. For strictly ordered universes
-`lo < hi`, ordinary cumulativity also gives `F : Prop -> Type hi`.
-`dn_neutral_app` records either chosen codomain in `nfApp`:
-
-```text
-nfApp (nfRel F) (nfSort Prop) (nfSort (Type lo)) (nfRel P)
-nfApp (nfRel F) (nfSort Prop) (nfSort (Type hi)) (nfRel P)
-```
-
-`dn_type_prod` allows either normalization of the domain `F P`, while keeping
-the typing of the whole product and its outer sort fixed. Thus `T` has two
-unequal product forms. This is not a difference in universe spelling:
-the counterexample explicitly requires `~ eq_sort Σ (Type lo) (Type hi)`.
-
-[`PCUICNormalCaseCounterexample.v`](pcuic/theories/Conversion/PCUICNormalCaseCounterexample.v)
-supplies the actual case data. It uses a nullary irrelevant singleton
-`ProofUnit : Prop`, its constructor `proof_tt`, and the well-typed case
-
-```text
 match proof_tt return T with
 | proof_tt => fun (_ : F P) => P
 end
 ```
 
-Both guard types beta-reduce to `T`. Choosing the lower annotation on both
-sides returns `true`; choosing the lower annotation on the left and the
-higher one on the right returns `false`. The case data, scrutinee indices,
-context, and outer sort are identical in both tests (`d = d'`).
+The alternative assignment of `F` now requires equal universe levels. The
+resulting deep forms compare equal, including the annotations inside `nfApp`.
+The case regression constructs the typings, both deep guard forms, and the
+successful irrelevant reduction to the branch. It needs no general
+normalization, injectivity, comparison-soundness, or test-consistency premise.
+The negative regression `strict_universe_conversion_impossible` uses the
+intended constructor-injectivity assumption to exclude a specification
+conversion between unequal universes, for either legacy problem tag.
 
-The theorem `irrelevant_case_test_consistency_counterexample` proves
-`IrrelevantCaseTestConsistent Σ -> False`, assuming `wf Σ`, the displayed
-singleton declaration, and well-formed, cumulative but unequal universes.
-It constructs the local context, typings, case data and normalization
-derivations; none is assumed. No deep-normalization, constructor-injectivity,
-comparison-soundness, or new global axiom is used. The theorem is parameterized
-by the global declaration and universe conditions; it does not construct an
-entire well-formed global environment.
+This removes the exhibited cumulativity obstruction. The separate fixpoint
+application overlap described below is also repaired. General
+`IrrelevantCaseTestConsistent` remains an explicit, unproved premise of the
+no-step and soundness assemblies.
 
-Both counterexample files are registered in `pcuic/_RocqProject.in`, and the
-full `make -j4 all` build passes. The signature and `Print Assumptions` audit
-checks the finite ambiguity, singleton typing certificate and final refutation.
-The global dependencies are the existing primitive-library and guard-checker
-assumptions; there are no new axioms or admissions.
+### Fixpoint spine normalization (2026-09-15)
 
-The next repair belongs in the normalization/inference interface: application
-annotations must be determined canonically, instead of being chosen from
-arbitrary cumulative typings. The companion artifact's application syntax
-already contains its domain and codomain annotations, which fixes these
-inputs for its determinism proof. Adapting that approach, or proving a suitable
-canonical inference judgment for the unannotated syntax, needs a separate
-design change. The current counterexample leaves `cumulSpec`, the comparator,
-and all normalization rules unchanged. Merely adding the proposed consistency
-premise to the normalization assumption would make that assumption inconsistent
-in the environments covered by the counterexample.
+`dn_neutral_app` now requires `isFixApp f = false`, matching `dn_whne_app`.
+Fixpoint applications use `dn_neutral_fix`, which normalizes the complete
+argument spine. This removes an overlap that previously allowed the same
+stuck application to produce both of these unequal comparison forms:
+
+```text
+nfFix idx definitions [argument]
+nfApp (nfFix idx definitions []) domain codomain argument
+```
+
+`normal_derivation_fix_form` proves a structural invariant: deep-neutral and
+weak-head type normalization of a fixpoint spine always produce `nfFix`,
+with the same fixpoint index. The proof covers arbitrary spine lengths and
+neutral type conversion. It requires no environment well-formedness,
+normalization, injectivity, or test-consistency assumption.
+
+[`PCUICNormalFixTests.v`](pcuic/theories/Conversion/PCUICNormalFixTests.v)
+replaces the counterexample with positive and negative regressions.
+`fix_application_normal_form` retains normalization of the collected spine;
+`fix_neutral_application_form_impossible` and
+`fix_type_application_form_impossible` exclude an `nfApp` output, including
+through neutral type conversion. `overlap_type_app_form_impossible` excludes
+the original example's `nfApp` output for full type normalization as well:
+the irrelevant fixpoint cannot reduce to another head first. The ordinary variable application
+regressions in `PCUICNormalConversionTests.v` also satisfy the new guard.
+
+The closed example still uses a well-formed environment declaring
+`ProofUnit : Prop` and the nonrecursive definition
+`f := fix f (p : ProofUnit) : Prop := ProofUnit`. The recursive argument is
+irrelevant, so `A := f proof_tt` is neutral under the active reduction rules.
+For `T := forall (_ : A), Prop`, the regression proves reduction to the branch:
+
+```text
+match proof_tt return T with
+| proof_tt => fun (_ : A) => ProofUnit
+end
+```
+
+Both guard operands reduce to `T` and are normalized using the collected
+fixpoint form. `irrelevant_case_fix_regression` constructs the successful
+reduction explicitly. Its premises are environment well-formedness and the
+two declarations; it assumes no normalization, constructor injectivity,
+comparison correctness, or test consistency. Global well-formedness supplies
+the fixpoint typing from its declared body, including the guard-checker
+premise.
+
+This repair excludes the exhibited alternative normalization. It does not
+claim general uniqueness of deep normal forms or discharge
+`IrrelevantCaseTestConsistent` for all cases.
 
 [`PCUICNormalFormEquality.v`](pcuic/theories/Conversion/PCUICNormalFormEquality.v)
 proves symmetry and transitivity of the finite comparator, making
@@ -297,7 +366,7 @@ normalizing proofs. Function eta still compares applications to a fresh
 variable; record eta still compares projections. Neither asks for deep normal
 forms of ordinary function or record terms. Neutral embedding checks the
 inferred type against the expected type with an explicit recursive
-algorithmic cumulativity premise, avoiding the legacy principality premise.
+algorithmic conversion premise, avoiding the legacy principality premise.
 
 `hybrid_red_typed` stores typed sequences of the new raw weak-head steps.
 It does not store declarative conversion witnesses. The hybrid judgments
@@ -317,7 +386,7 @@ It handles both `Conv` and `Cumul`, with these explicit premises:
 | --- | --- |
 | `wf Σ` | Ambient well-formedness. |
 | `DeepNormalizationIn Σ` | Intended normalization assumption, unchanged. |
-| `IrrelevantCaseTestConsistent Σ` | Open: repeated tests of one match must agree, including different typing data. |
+| `IrrelevantCaseTestConsistent Σ` | Open: repeated tests of one match must agree, including different typing data. The exhibited cumulativity and fixpoint-spine obstructions are repaired. |
 | `ctor_param_telescope` | Open: construct the typed parameter walk through the constructor declaration. |
 | `record_proj_telescope` | Open: identify the remaining constructor telescope with the instantiated projection types. |
 
@@ -340,7 +409,7 @@ uniqueness argument.
 `hybrid_reduction_sound_from_normalization` discharges the reduction premise
 of the outer mutual proof. That proof now has the weaker interface
 `HybridReductionSound`; the original `HybridHeadSound` entry points remain
-available as wrappers. The algorithm and `cumulSpec0` are unchanged.
+available as wrappers over the same algorithmic judgments and specification.
 
 This assembly does not require `beta_obligation`, product-path injectivity,
 `cumul_typing_gaps`, `iota_irrel_indices_independent`, or
@@ -405,7 +474,7 @@ proves `hybrid_head_sound_gen` by induction on **typing**, including
 `type_Cumul`. In the irrelevant-case clause it converts the actual deep
 guard to the declarative guard and transports the case indices between the
 reduction data and the typing derivation. This establishes raw-step soundness
-at the assigned type, including types reached through cumulativity.
+at the assigned type, including types reached through conversion.
 
 The assembled `hybrid_sound_from_residues` theorem no longer takes
 `HybridHeadSound`. Besides `wf Σ`, its remaining premises are exactly:
@@ -441,7 +510,7 @@ their possibly different universe indices.
 
 `beta_typing_and_conversion_of_product_paths` proves both typing of the
 contractum and declarative beta conversion at **any assigned application
-type**, including cumulative changes above both the lambda and application.
+type**, including conversions above both the lambda and application.
 Its one mathematical premise besides `wf Σ` is
 `TypedProductPathInjectivity Σ`: product paths give a contravariant domain
 path and a codomain path in the original binder context. The helper
@@ -703,7 +772,7 @@ the proved clauses explicitly.
 
 `PCUICAlgoConvHybridBetaTests.v` contains four regressions. An identity redex
 changes both the argument's assigned domain and the result type; a beta
-result crosses two cumulative edges with independent sorting indices; and
+result crosses two conversion steps with independent sorting indices; and
 an arbitrary assigned redex produces a typed hybrid step and its declarative
 conversion. The first two supply finite component conversions and need no
 injectivity assumption. The third explicitly assumes product-path
@@ -750,3 +819,20 @@ The term-certificate soundness audit also checked the full signatures and
 assembly has exactly the five premises in the current table above, including
 ambient well-formedness and normalization. The global-axiom audit reports
 only the existing primitive-library and guard-checker assumptions.
+
+After removing cumulativity, the full repository build passes with
+`opam exec --switch=rocq-dev -- make -k -j8 all`. A compiler audit checks the
+revised `type_Cumul`, `cumul_Cumul`, and `cumul_Sort` signatures, the
+`cumulSpec0_change_pb` proof, both conversion regressions, and
+`hybrid_sound_from_normalization`. The signature and global-assumption checks
+confirm that no new axiom or admission was introduced; the general
+`IrrelevantCaseTestConsistent` premise remains explicit.
+
+The fixpoint-spine repair is checked by the full repository build and a
+compiler signature/assumption audit of `dn_neutral_app`,
+`normal_derivation_fix_form`, the two application-form exclusion lemmas,
+`overlap_type_app_form_impossible`, `overlap_type_normal_form`, and
+`irrelevant_case_fix_regression`.
+The structural invariant and exclusions need no metatheory premise. The
+closed case regression retains only well-formedness and the two declaration
+premises. No new axiom or admission is introduced.

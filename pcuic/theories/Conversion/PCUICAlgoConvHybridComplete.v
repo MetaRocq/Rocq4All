@@ -56,7 +56,7 @@ Qed.
     cumulativity. The raw steps themselves do not inspect this annotation. *)
 Lemma hybrid_red_change_type Γ A B t u s :
   hybrid_red_typed Σ Γ A t u -> typing Σ Γ B (tSort s) ->
-  cumulSpec0 typing Σ Γ Cumul A B (tSort s) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
   hybrid_red_typed Σ Γ B t u.
 Proof.
   intros r hB hAB. induction r.

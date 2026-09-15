@@ -510,14 +510,15 @@ Corollary conv_ctx_vass {Γ na na' A A' s pb t u B} :
   eq_binder_annot na na' ->
   lift_typing0 (typing Σ Γ) (j_vass na' A') ->
   Σ ;;; Γ |- A : tSort s ->
-  Σ ;;; Γ ⊢ A' ≤S[Cumul] A : tSort s ->
+  Σ ;;; Γ ⊢ A' ≤S[Conv] A : tSort s ->
   Σ ;;; Γ ,, vass na A ⊢ t ≤A[pb] u : B ->
   Σ ;;; Γ ,, vass na' A' ⊢ t ≤A[pb] u : B.
 Proof using wfΣ.
   intros w hna hj hA hcum d.
   eapply conv_ctx_change; [| | |exact d].
   - constructor; [now apply cumul_ctx_pb_refl|].
-    eapply all_decls_alpha_vass; [now symmetry|]. split; [exact hcum|exact hA].
+    eapply all_decls_alpha_vass; [now symmetry|].
+    split; [eapply cumulSpec0_change_pb; exact hcum|exact hA].
   - now apply All_local_env_snoc.
   - apply ctx_bodies_eq_snoc; [apply ctx_bodies_eq_refl|reflexivity].
 Qed.

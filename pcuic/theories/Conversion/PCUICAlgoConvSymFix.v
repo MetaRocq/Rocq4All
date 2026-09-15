@@ -358,7 +358,7 @@ Proof using wfΣ gaps hO3A hO4.
     rewrite fix_context_length in X. exact X.
   - assert (X := weakening_conv_check_0 (Γ' := fix_context mfix') wfx' hty).
     rewrite fix_context_length in X.
-    exact (conv_check_conv_cumul _ _ _ _ X).
+    exact X.
 Qed.
 
 (* ========================================================================== *)
