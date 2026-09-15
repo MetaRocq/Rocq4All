@@ -836,3 +836,51 @@ compiler signature/assumption audit of `dn_neutral_app`,
 The structural invariant and exclusions need no metatheory premise. The
 closed case regression retains only well-formedness and the two declaration
 premises. No new axiom or admission is introduced.
+
+## What the artifact does differently (2026-09-15)
+
+Read against
+[`DecideConv/theories/UnaryNormalization.v`](https://anonymous.4open.science/api/repo/artifact-popl-27-artificial-rainbow-2030/file/DecideConv/theories/UnaryNormalization.v).
+Its deep-normalization-guarded former is the explicit cast `tConvert s A B x`
+rather than a singleton match, so the rules are not in one-to-one
+correspondence with `dn_iota_irrel`; three differences are worth recording
+before any of them is adopted.
+
+**The guard is propositional equality, because the syntax is annotated.** The
+artifact writes `nty Γ A nfA s ⇓`, `nty Γ B nfB s ⇓` and `nfA = nfB`, with no
+comparator anywhere, and its neutral rules `WhConvert`, `WhCast` and
+`WhTransp` write `nfA <> nfB`. It can do that because its terms carry their
+annotations (`tApp sDom Dom Cod f a`, `tPi sDom Dom Cod`, `tConvert s A B x`),
+so a normal form is a function of the term. PCUIC's syntax is unannotated and
+a deep normal form is synthesized from a typing derivation, which is why
+`normal_form_eqb` compares universes modulo the ambient constraints instead.
+That difference is not incidental and the comparator should stay.
+
+**The shape rules at coinciding rigid types carry NO normalization premise.**
+`ConvertRedEmpty`, `ConvertRedNat` and `ConvertRedU` are
+
+```text
+Γ ⊢ tConvert s tEmpty tEmpty x ↝ x
+Γ ⊢ tConvert s tNat   tNat   x ↝ x
+Γ ⊢ tConvert sType (tU s) (tU s) x ↝ x
+```
+
+with no `nty` hypotheses at all. Only the formers whose annotations may differ,
+`ConvertRedPi`, `ConvertRedIdType` and `ConvertRedId`, carry the two witnesses
+and the shared normal form. `ConvertRedNe` likewise fires on two guard types
+that are the SAME neutral, with `ne` derivations rather than `nty` ones.
+
+So in the artifact the reduction can fire without any normalization instance
+in the cases where the two guard types coincide cheaply, and needs the
+instance only where they do not. `dn_iota_irrel` asks for two full `deep_type`
+derivations unconditionally, so in PCUIC every irrelevant match needs
+`DeepNormalizationIn` even when its two guard types are literally the same
+term. A witness-free rule for that case would be a strict extension of the
+step relation, not a reformulation, so it is recorded here rather than taken.
+
+**The congruences are guarded by the same equality.** `ConvertCong1` and
+`ConvertCong2` reduce `A`, then `B`, each under `nfA = nfB`, and
+`ConvertCong2` additionally requires `whnf Γ A`, which fixes the order and so
+keeps the relation deterministic. PCUIC needs no counterpart: the two guard
+types are reduced inside the `deep_type` derivations that `dn_iota_irrel`
+already carries, since a `deep_type` begins with `dn_red_type`.
