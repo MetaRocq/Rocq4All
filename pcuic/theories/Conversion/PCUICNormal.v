@@ -2,7 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
-  PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICGlobalEnv PCUICContextConversionTyp.
+  PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICGlobalEnv
+  PCUICOnFreeVars PCUICClosedTyp PCUICContextConversionTyp.
 From MetaRocq.PCUIC Require Export PCUICNormalForms.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
@@ -597,6 +598,22 @@ Lemma deep_normal_whnf_boundary {cf : checker_flags} Σ Γ t n A nA s :
   deep_normal_whnf Σ Γ t n A nA s -> deep_type_whnf Σ Γ A nA s.
 Proof. exact (normal_derivation_boundary Σ (nj_normal_whnf Γ t n A nA s)). Qed.
 
+(** Source sorting is a structural property of type normalization. *)
+Definition normalization_type_sorting {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_red_type Γ A _ s | nj_type Γ A _ s | nj_type_whnf Γ A _ s =>
+      typing Σ Γ A (tSort s)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_sorting {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_type_sorting Σ j.
+Proof. induction h; cbn [normalization_type_sorting] in *; try exact tt; assumption. Qed.
+
+Lemma deep_type_typing {cf : checker_flags} Σ Γ A n s :
+  deep_type Σ Γ A n s -> typing Σ Γ A (tSort s).
+Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A n s)). Qed.
+
 (** This is the new normalization assumption, stated independently of
     accessibility of the old reduction. It gives finite deep derivations,
     including the recursive normalization calls needed by irrelevant iota.
@@ -723,16 +740,207 @@ End CaseDataCtxShape.
 
 End CaseDataContext.
 
-(** Moving a deep type normalization witness to a context below it.  The
-    legacy weak-head development needs this for [wh_iota_irrel], whose guard
-    is two [deep_type] derivations under the branch context, exactly as
-    [context_cumulativity_typing] is needed for the typing premises of the
-    other rules.  It is stated and not proved: the corresponding induction
-    over [normal_derivation] does not exist yet, and it is a theorem about
-    the deep relation rather than about weak-head reduction. *)
-Definition DeepTypeContextChange {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ Δ A nA s, cumul_ctx Σ Δ Γ -> wf_local Σ Δ ->
-    deep_type Σ Γ A nA s -> deep_type Σ Δ A nA s.
+(* ========================================================================== *)
+(** * Contexts that store the same bodies                                     *)
+(*                                                                            *)
+(*  Weak head reduction is context sensitive in exactly one place, [dn_rel],   *)
+(*  which unfolds the body stored at a variable, and [dn_whne_rel] is blocked  *)
+(*  in exactly one place, when there is no such body.  So the condition a      *)
+(*  context change has to satisfy is that it store the SAME BODIES; the types  *)
+(*  may move, which is what the conversion clients need.                       *)
+(* ========================================================================== *)
+
+Definition ctx_bodies_eq (Δ Γ : context) : Prop :=
+  forall i, option_map decl_body (nth_error Δ i)
+            = option_map decl_body (nth_error Γ i).
+
+Lemma ctx_bodies_eq_refl {Γ} : ctx_bodies_eq Γ Γ.
+Proof. intro i; reflexivity. Qed.
+
+Lemma ctx_bodies_eq_snoc {Δ Γ d d'} :
+  ctx_bodies_eq Δ Γ -> decl_body d = decl_body d' ->
+  ctx_bodies_eq (Δ ,, d) (Γ ,, d').
+Proof.
+  intros h e [|i]; cbn; [now rewrite e|exact (h i)].
+Qed.
+
+Lemma ctx_bodies_eq_app {Δ Γ Ξ} :
+  ctx_bodies_eq Δ Γ -> ctx_bodies_eq (Δ ,,, Ξ) (Γ ,,, Ξ).
+Proof.
+  intro h. induction Ξ as [|d Ξ ih]; [exact h|].
+  now apply ctx_bodies_eq_snoc.
+Qed.
+
+
+(* ========================================================================== *)
+(** * Moving a normalization derivation to a context below it                 *)
+(*                                                                            *)
+(*  Every judgment carries its ambient context first, so one projection and    *)
+(*  one substitution suffice to state the move uniformly over all fifteen.     *)
+(* ========================================================================== *)
+
+Definition nj_ctx (j : normalization_judgment) : context :=
+  match j with
+  | nj_step Γ _ _ | nj_red Γ _ _ | nj_red_type Γ _ _ _ | nj_red_term Γ _ _ _ _
+  | nj_whne Γ _ | nj_whnf Γ _ | nj_type Γ _ _ _ | nj_type_whnf Γ _ _ _
+  | nj_normal Γ _ _ _ _ _ | nj_normal_whnf Γ _ _ _ _ _ | nj_neutral Γ _ _ _ _
+  | nj_spine Γ _ _ _ _ | nj_context Γ _ _ | nj_branches Γ _ _ _ _ _ _ _ _
+  | nj_mfix Γ _ _ _ => Γ
+  end.
+
+Definition nj_move (Δ : context) (j : normalization_judgment)
+    : normalization_judgment :=
+  match j with
+  | nj_step _ t u => nj_step Δ t u
+  | nj_red _ t u => nj_red Δ t u
+  | nj_red_type _ A A' s => nj_red_type Δ A A' s
+  | nj_red_term _ t t' A s => nj_red_term Δ t t' A s
+  | nj_whne _ t => nj_whne Δ t
+  | nj_whnf _ t => nj_whnf Δ t
+  | nj_type _ A nA s => nj_type Δ A nA s
+  | nj_type_whnf _ A nA s => nj_type_whnf Δ A nA s
+  | nj_normal _ t n A nA s => nj_normal Δ t n A nA s
+  | nj_normal_whnf _ t n A nA s => nj_normal_whnf Δ t n A nA s
+  | nj_neutral _ t n A s => nj_neutral Δ t n A s
+  | nj_spine _ T args n T' => nj_spine Δ T args n T'
+  | nj_context _ Ξ n => nj_context Δ Ξ n
+  | nj_branches _ ci mdecl idecl p k ctors brs n =>
+      nj_branches Δ ci mdecl idecl p k ctors brs n
+  | nj_mfix _ Ξ defs n => nj_mfix Δ Ξ defs n
+  end.
+
+Section NormalContextChange.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** The context change a normalization derivation admits: the DECORATED
+    relation, because every rule carries typing premises and
+    [context_cumulativity_typing] consumes nothing weaker; a [wf_local] for
+    the target, for the same reason; and equality of the stored BODIES,
+    because [dn_rel] unfolds the body at a variable and [dn_whne_rel] is
+    blocked exactly when there is none.  This is the same triple the legacy
+    weak-head development asks for, and for the same three reasons. *)
+Lemma normal_derivation_ctx {j} (h : normal_derivation Σ j) :
+  forall Δ, cumul_ctx Σ Δ (nj_ctx j) -> wf_local Σ Δ -> ctx_bodies_eq Δ (nj_ctx j) ->
+  normal_derivation Σ (nj_move Δ j).
+Proof.
+  induction h; intros D hc hw hb; cbn [nj_ctx nj_move] in *.
+  (* Every rule whose premises stay in the ambient context and carry no
+     typing, no conversion and no variable lookup. *)
+  all: try solve [econstructor; eauto].
+  (* The two rules that read the BODY stored at a variable. *)
+  all: try solve [ first [apply dn_rel | apply dn_whne_rel];
+         match goal with |- option_map decl_body (nth_error _ ?i) = _ =>
+           now rewrite (hb i) end ].
+  (* Typing premises and conversion decorations move by
+     [context_cumulativity_typing] and [context_cumulativity_cumulSpec0]. *)
+  all: try solve [
+    repeat match goal with H : typing Σ ?G _ _ |- _ =>
+      apply (context_cumulativity_typing hc hw) in H end;
+    repeat match goal with H : cumulSpec0 typing Σ ?G _ _ _ _ |- _ =>
+      apply (context_cumulativity_cumulSpec0 hc hw) in H end;
+    econstructor; eauto ].
+  (* The rules with a premise under an extension [Γ ,,, Ξ] need the relation
+     and the body equality extended to it, which is what
+     [context_cumulativity_wf_local] and [ctx_bodies_eq_app] give; the
+     [wf_local Σ (Γ ,,, Ξ)] they consume is read off the premise's own
+     sorting. *)
+  all: assert (ext : forall Ξ, wf_local Σ (Γ ,,, Ξ) ->
+         (wf_local Σ (D ,,, Ξ) × cumul_ctx Σ (D ,,, Ξ) (Γ ,,, Ξ))
+         × ctx_bodies_eq (D ,,, Ξ) (Γ ,,, Ξ))
+       by (intros Ξ0 wΞ; split;
+           [exact (context_cumulativity_wf_local hc hw wΞ)
+           |now apply ctx_bodies_eq_app]).
+  all: try solve [
+    match goal with
+    | hs : normal_derivation Σ (nj_type (?G ,,, ?X) _ _ _) |- _ =>
+        destruct (ext X (typing_wf_local (normal_derivation_type_sorting Σ _ hs)))
+          as [[w' c'] b']
+    | hs : normal_derivation Σ (nj_type (?dd :: ?G) _ _ _) |- _ =>
+        destruct (ext [dd] (typing_wf_local (normal_derivation_type_sorting Σ _ hs)))
+          as [[w' c'] b']
+    | hs : normal_derivation Σ (nj_normal (?G ,,, ?X) _ _ _ _ _) |- _ =>
+        destruct (ext X (typing_wf_local (normal_derivation_type_sorting Σ _
+                    (normal_derivation_boundary Σ _ hs)))) as [[w' c'] b']
+    end;
+    repeat match goal with H : typing Σ ?G _ _ |- _ =>
+      apply (context_cumulativity_typing hc hw) in H end;
+    econstructor; eauto ].
+
+  (* --- the eight rules the passes above do not reach ------------------- *)
+
+  (* dn_iota_irrel: the case data moves by [irrelevant_case_data_ctx], and
+     its projections are unchanged by the move, so the two guard derivations
+     move by the extension at the branch context. *)
+  - destruct (ext (case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                     d.(ic_branch) d.(ic_cdecl)).1 d.(ic_context_wf))
+      as [[w' c'] b'].
+    exact (dn_iota_irrel Σ D ci p c brs (irrelevant_case_data_ctx hc hw d) nl nr
+             (IHh1 _ c' w' b') (IHh2 _ c' w' b') e).
+
+  (* dn_fix: the relevance of the structural argument's type. *)
+  - destruct i as [s0 [hs hr]].
+    exact (dn_fix Σ D mfix idx args a narg fn Targ e e0 e1 e2
+             (context_cumulativity_typing hc hw t)
+             (s0; (context_cumulativity_typing hc hw hs, hr))).
+
+  (* dn_whne_case_irrel: as dn_iota_irrel. *)
+  - destruct (ext (case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                     d.(ic_branch) d.(ic_cdecl)).1 d.(ic_context_wf))
+      as [[w' c'] b'].
+    exact (dn_whne_case_irrel Σ D ci p c brs (irrelevant_case_data_ctx hc hw d)
+             nl nr (IHh1 _ c' w' b') (IHh2 _ c' w' b') e).
+
+  (* dn_type_prod, dn_normal_prod, dn_normal_fun, dn_neutral_app: one
+     extension by a [vass], the domain's own sorting supplying its
+     well formedness. *)
+  - destruct (ext [vass na A] (typing_wf_local (normal_derivation_type_sorting Σ _ h2)))
+      as [[w' c'] b'].
+    exact (dn_type_prod Σ D na A B s1 s2 S nA nB
+             (context_cumulativity_typing hc hw t)
+             (IHh1 D hc hw hb) (IHh2 (D ,, vass na A) c' w' b')).
+  - destruct (ext [vass na A] (typing_wf_local (normal_derivation_type_sorting Σ _ h2)))
+      as [[w' c'] b'].
+    exact (dn_normal_prod Σ D na A B s1 s2 S U nA nB
+             (context_cumulativity_typing hc hw t)
+             (context_cumulativity_typing hc hw t0)
+             (IHh1 D hc hw hb) (IHh2 (D ,, vass na A) c' w' b')).
+  - destruct (ext [vass na A] (typing_wf_local (normal_derivation_type_sorting Σ _ h2)))
+      as [[w' c'] b'].
+    exact (dn_normal_fun Σ D na f A B s1 s2 S nA nB nf
+             (context_cumulativity_typing hc hw t)
+             (context_cumulativity_typing hc hw t0)
+             (IHh1 D hc hw hb) (IHh2 (D ,, vass na A) c' w' b')
+             (IHh3 (D ,, vass na A) c' w' b')).
+  - destruct (ext [vass na A] (typing_wf_local (normal_derivation_type_sorting Σ _ h4)))
+      as [[w' c'] b'].
+    exact (dn_neutral_app Σ D f a na A B s1 s2 S nf nA nB na'
+             (IHh1 D hc hw hb) e (IHh2 D hc hw hb) (IHh3 D hc hw hb)
+             (IHh4 (D ,, vass na A) c' w' b') (IHh5 D hc hw hb)).
+
+  (* dn_neutral_case_irrel: two extensions, the branch context for the guard
+     and the predicate context for the return type. *)
+  - destruct (ext (case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                     d.(ic_branch) d.(ic_cdecl)).1 d.(ic_context_wf))
+      as [[w1 c1] b1].
+    destruct (ext (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p)
+                  (typing_wf_local (normal_derivation_type_sorting Σ _ h5)))
+      as [[w2 c2] b2].
+    exact (dn_neutral_case_irrel Σ D ci p c brs (irrelevant_case_data_ctx hc hw d)
+             nl nr np nctx nret nbs nc nI ps T
+             (IHh1 _ c1 w1 b1) (IHh2 _ c1 w1 b1) e
+             (IHh3 D hc hw hb) (IHh4 D hc hw hb) (IHh5 _ c2 w2 b2)
+             (IHh6 D hc hw hb) (IHh7 D hc hw hb)).
+Qed.
+
+(** The instance the clients use.  This used to be the open statement
+    [DeepTypeContextChange]; it is a theorem now. *)
+Theorem deep_type_ctx {Γ Δ A nA s} :
+  cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
+  deep_type Σ Γ A nA s -> deep_type Σ Δ A nA s.
+Proof.
+  intros hc hw hb h. exact (normal_derivation_ctx h Δ hc hw hb).
+Qed.
+End NormalContextChange.
 
 (** The two open bridges between deep type normalization and declarative
     conversion. They concern only the type comparison used by irrelevant
@@ -749,6 +957,40 @@ Definition DeepTypeComparisonComplete {cf : checker_flags} (Σ : global_env_ext)
     deep_type Σ Γ A nA s -> deep_type Σ Γ B nB s ->
     cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
     normal_form_eqb Σ nA nB = true.
+
+(** [DeepTypeComparisonComplete] restricted to WEAK HEAD NORMAL types.  The
+    reduction phase of [deep_type] is free for this direction: [dn_red_type]
+    carries the conversion between a type and its weak head reduct as a
+    decoration, so the two reducts are convertible whenever the two sources
+    are, and neither reduction sequence has to be inspected.  In particular
+    the irrelevant iota steps inside those sequences are never looked at,
+    which is what would otherwise make the statement circular: firing
+    [dn_iota_irrel] needs the deep test to ACCEPT, while [cumul_iota_irrel]
+    only supplies the declarative guard. *)
+Definition DeepTypeComparisonCompleteWhnf {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ A B nA nB s,
+    deep_type_whnf Σ Γ A nA s -> deep_type_whnf Σ Γ B nB s ->
+    whnf Σ Γ A -> whnf Σ Γ B ->
+    cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+    normal_form_eqb Σ nA nB = true.
+
+Theorem deep_type_comparison_complete_of_whnf {cf : checker_flags}
+    {Σ : global_env_ext} {wfΣ : wf Σ} :
+  DeepTypeComparisonCompleteWhnf Σ -> DeepTypeComparisonComplete Σ.
+Proof.
+  intros hw Γ A B nA nB s hA hB hconv.
+  unfold deep_type in hA, hB.
+  depelim hA. depelim hB.
+  rename A' into A2, A'0 into B2.
+  (* the two reduction phases, with their conversion decorations *)
+  depelim hA1. depelim hB1.
+  eapply hw; [exact hA2|exact hB2|assumption|assumption|].
+  (* A2 = A = B = B2 *)
+  eapply cumul_Trans; [exact (typing_closed_context t)| |].
+  - exact (cumul_Sym typing Σ Γ Conv A A2 (tSort s) c).
+  - eapply cumul_Trans; [exact (typing_closed_context t)|exact hconv|exact c0].
+Qed.
 
 (** The local obligation at an irrelevant singleton match: changing its
     typing data and normalization witnesses must not change the boolean

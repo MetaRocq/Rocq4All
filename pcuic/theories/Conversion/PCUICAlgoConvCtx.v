@@ -38,13 +38,6 @@ Implicit Types (cf : checker_flags).
 Section ContextConversion.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** The weak-head predicates carry [wh_iota_irrel] and [whne_tCase_irrel],
-    whose guard is two [deep_type] derivations under the branch context.
-    Moving those across a context change is what [DeepTypeContextChange] is
-    for; it is an open statement about the deep relation, so it is a
-    hypothesis of this whole development, exactly as [ctx_change] carries
-    what moves the typing premises. *)
-Context (hDeepCtx : DeepTypeContextChange Σ).
 
 (** The three hypotheses, bundled: they always travel together and always
     extend together. *)
@@ -114,22 +107,22 @@ Qed.
 
 Lemma whred1_cc {Δ Γ t v} :
   ctx_change Δ Γ -> Σ ;;; Γ |- t ⇝w v -> Σ ;;; Δ |- t ⇝w v.
-Proof using wfΣ hDeepCtx.
-  intros [hc hw hb] h. exact (whred1_ctx hDeepCtx hc hw hb h).
+Proof using wfΣ.
+  intros [hc hw hb] h. exact (whred1_ctx hc hw hb h).
 Qed.
 
 Lemma whnf_cc {Δ Γ t} : ctx_change Δ Γ -> whnf Σ Γ t -> whnf Σ Δ t.
-Proof using wfΣ hDeepCtx.
-  intros [hc hw hb] h. exact (whnf_ctx hDeepCtx hc hw hb h). Qed.
+Proof using wfΣ.
+  intros [hc hw hb] h. exact (whnf_ctx hc hw hb h). Qed.
 
 Lemma whne_cc {Δ Γ t} : ctx_change Δ Γ -> whne Σ Γ t -> whne Σ Δ t.
-Proof using wfΣ hDeepCtx.
-  intros [hc hw hb] h. exact (whne_ctx hDeepCtx hc hw hb h). Qed.
+Proof using wfΣ.
+  intros [hc hw hb] h. exact (whne_ctx hc hw hb h). Qed.
 
 Lemma red_typed_cc {Δ Γ A t u} :
   ctx_change Δ Γ ->
   red_typed typing Σ Γ A t u -> red_typed typing Σ Δ A t u.
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intro h. induction 1 as [t ht|t v u ht r _ ih].
   - apply red_typed_refl. exact (ty_cc h ht).
   - eapply red_typed_step; [exact (ty_cc h ht)|exact (whred1_cc h r)|exact ih].
@@ -236,7 +229,7 @@ Lemma conv_ctx_change_all Γ pb :
      forall Δ, ctx_change Δ Γ -> Σ ;;; Δ ⊢ t ~N[pb] u ▹ A) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A ->
      forall Δ, ctx_change Δ Γ -> Σ ;;; Δ ⊢ t ~W[pb] u ▹ A).
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
     (fun Γ pb t u A _ => forall Δ, ctx_change Δ Γ -> Σ ;;; Δ ⊢ t ≤A[pb] u : A)
@@ -508,7 +501,7 @@ Qed.
 Theorem conv_ctx_change {Γ Δ pb t u A} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Δ ⊢ t ≤A[pb] u : A.
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intros hc hw hb d.
   exact ((conv_ctx_change_all Γ pb).1 t u A d Δ (mk_ctx_change _ _ hc hw hb)).
 Qed.
@@ -525,7 +518,7 @@ Corollary conv_ctx_vass {Γ na na' A A' s pb t u B} :
   Σ ;;; Γ ⊢ A' ≤S[Conv] A : tSort s ->
   Σ ;;; Γ ,, vass na A ⊢ t ≤A[pb] u : B ->
   Σ ;;; Γ ,, vass na' A' ⊢ t ≤A[pb] u : B.
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intros w hna hj hA hcum d.
   eapply conv_ctx_change; [| | |exact d].
   - constructor; [now apply cumul_ctx_pb_refl|].

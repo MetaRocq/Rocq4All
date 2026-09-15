@@ -194,7 +194,6 @@ Context (hBeta : beta_obligation Σ)
     along a context change and along a renaming. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ)
         (hDeepSound : DeepTypeComparisonSound Σ)
-        (hDeepCtx : DeepTypeContextChange Σ)
         (hDCR : DeepCaseDataRename Σ).
 
 (** (O1) at [whred1] is NOT assumed: Conversion/PCUICWhredSR.v proves it
@@ -365,7 +364,7 @@ Context (hProjIndices : ProjIndicesStatement Σ).
     this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hrel hTest hDeepCtx gaps hSort hRelUniq hArityReach
+    @conv_type_conv cf Σ wfΣ hrel hTest gaps hSort hRelUniq hArityReach
       hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hDeepSound hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
@@ -603,7 +602,7 @@ Theorem neutral_conv_check_rec :
       Σ ;;; Ξ |- t : rename ρ A -> Σ ;;; Ξ |- u : rename ρ A ->
       Σ ;;; Ξ ⊢ t ~W[Conv] u ▹ M ->
       Σ ;;; Ξ ⊢ t ≤A[pb] u : rename ρ A.
-Proof using wfΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hDeepCtx hTest hDeepSound.
+Proof using wfΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hTest hDeepSound.
   intros Γ T hacc.
   induction hacc as [T _ IHacc].
   intro n. induction n as [n IHn] using nat_strong_rect.
@@ -804,7 +803,7 @@ Theorem neutral_conv_check_proved {Γ pb t u A M} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
   Σ ;;; Γ ⊢ t ~W[Conv] u ▹ M ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A.
-Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hDeepCtx hTest hDeepSound.
+Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hTest hDeepSound.
   intros wt wu ht hu hne.
   destruct (hValid _ _ _ ht) as (s & hA).
   assert (hid : ren_change (Σ := Σ) Γ Γ ren_id)
@@ -834,7 +833,7 @@ Qed.
 (** [NeutralAtProdStatement] of Conversion/PCUICOpenStatements.v, PROVED.
     Conversion/PCUICAlgoConvComplete.v takes this theorem as its [hProdNe]. *)
 Theorem neutral_at_prod : @NeutralAtProdStatement cf Σ.
-Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hDeepCtx hTest hDeepSound.
+Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hTest hDeepSound.
   intros Γ pb t u na A0 B0 M wt wu ht hu hne.
   apply conv_check_whnf_layer;
     [apply whnf_tProd|now apply whnf_ne|now apply whnf_ne|].
@@ -856,7 +855,7 @@ Corollary refl_at_prod_neutral_proved {Γ t na A0 B0 M} :
   whne Σ Γ t -> Σ ;;; Γ |- t : tProd na A0 B0 ->
   Σ ;;; Γ ⊢ t ~W[Conv] t ▹ M ->
   Σ ;;; Γ ⊢ t ≤D[Conv] t : tProd na A0 B0.
-Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hDeepCtx hTest hDeepSound.
+Proof using wfΣ normΣ hrel hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hTest hDeepSound.
   intros w ht h. exact (neutral_at_prod Γ Conv t t na A0 B0 M w w ht ht h).
 Qed.
 

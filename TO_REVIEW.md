@@ -122,6 +122,51 @@ specification proper.
 
 Nothing is admitted and no axiom is added; the whole `pcuic` tree builds.
 
+**2026-09-15: two of the deep-layer residues discharged.**
+
+*Context change is now a theorem.* `DeepTypeContextChange`, parked the same
+day for the legacy weak-head development, is proved:
+`PCUICNormal.normal_derivation_ctx` moves any normalization derivation to a
+context below it, and `deep_type_ctx` is the instance the clients use. The
+hypothesis is gone from all ten files that carried it.
+
+The statement as parked was WRONG and the proof exposed it. `cumul_ctx` plus
+`wf_local` is not enough: `dn_rel` unfolds the body stored at a variable and
+`dn_whne_rel` is blocked exactly when there is none, so the move also needs
+the two contexts to store the same bodies. The corrected statement takes
+`ctx_bodies_eq` as well, which is precisely what the legacy `whred1_ctx`
+already asked for and for the same two reasons. `ctx_bodies_eq` and its three
+lemmas moved from `PCUICNormalLegacy` down into `PCUICNormal`, and
+`normal_derivation_type_sorting` moved down from `PCUICNormalSound`, since the
+induction reads the well formedness of each extended context off the sorting
+of the premise living there.
+
+*Completeness of the deep type comparison reduces to weak head normal forms.*
+`deep_type_comparison_complete_of_whnf` derives `DeepTypeComparisonComplete`
+from `DeepTypeComparisonCompleteWhnf`, its restriction to types that are
+already weak head normal. The reduction phase is free in this direction:
+`dn_red_type` carries the conversion between a type and its reduct as a
+decoration, so the two reducts are convertible whenever the two sources are,
+and neither reduction sequence is inspected.
+
+That last point is worth the expert's eye, because it removes an apparent
+circularity rather than working around one. Firing `dn_iota_irrel` inside a
+reduction sequence needs the deep test to ACCEPT, while `cumul_iota_irrel`
+supplies only the declarative guard, so an induction that looked at the
+reduction phase would need completeness at the guard types to prove
+completeness. It does not have to look.
+
+What is left of `DeepTypeComparisonComplete`, in order: the sort case, one
+lemma relating `compare_sort Sigma Conv` to `normal_sort_eqb`; the product
+case, which is now unblocked since it needed exactly the context change
+above; the applied-inductive case, a mutual induction between `conv_spine`
+and `nj_spine`; and the neutral case, where `DeepTypeCtorInjStatement` gives
+only "both neutral and convertible" and descending into the spine needs the
+neutral inversion principle that is `SpecImpliesAlgoTypeStatement` (O8) in
+deep clothing. Uniqueness of a deep normal form at a fixed type is already
+proved, as `PCUICNormalCaseConsistency.deep_type_unique_with_unit`, so
+`cumul_Cumul` and the differing sort annotations cost nothing.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,

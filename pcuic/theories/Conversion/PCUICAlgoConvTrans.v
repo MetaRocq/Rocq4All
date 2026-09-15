@@ -160,8 +160,7 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
 
 (** The deep-layer hypotheses the irrelevant match brings. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ)
-        (hDeepSound : DeepTypeComparisonSound Σ)
-        (hDeepCtx : DeepTypeContextChange Σ).
+        (hDeepSound : DeepTypeComparisonSound Σ).
 
 (** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
@@ -232,7 +231,7 @@ Context (hMfixBodyAlign : MfixBodyAlignStatement Σ).
     [conv_whnf_type_typed] of (O4), unrestricted in [pb] and in the index. *)
 Lemma conv_whnf_typed {Γ pb t u A} :
   Σ ;;; Γ ⊢ t ≤D[pb] u : A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
-Proof using wfΣ gaps hO3D hTest hDeepCtx hDeepSound.
+Proof using wfΣ gaps hO3D hTest hDeepSound.
   intro h.
   exact (cumulSpec0_typing Σ wfΣ gaps Γ pb t u A (hO3D _ _ _ _ _ h)).
 Qed.
@@ -460,7 +459,7 @@ Lemma conv_trans_all Γ pb :
      forall v pb' B, Σ ;;; Γ ⊢ u ~W[pb'] v ▹ B -> Σ ;;; Γ ⊢ t ~W[Conv] v ▹ A).
 Proof using wfΣ hrel gaps hO3D hProdTrans hIndSpineTrans hCtorSpineTrans hConstructMid hCoFixMid
       hEtaProjsMove hNeEtaRecord hAppArg hCaseTrans hMfixSortAlign
-      hTest hDeepCtx hDeepSound
+      hTest hDeepSound
       hMfixBodyAlign.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
@@ -764,7 +763,7 @@ Qed.
 Theorem conv_whnf_trans : @ConvWhnfTransStatement cf Σ.
 Proof using wfΣ hrel gaps hO3D hProdTrans hIndSpineTrans hCtorSpineTrans hConstructMid hCoFixMid
       hEtaProjsMove hNeEtaRecord hAppArg hCaseTrans hMfixSortAlign
-      hTest hDeepCtx hDeepSound
+      hTest hDeepSound
       hMfixBodyAlign.
   intros Γ pb t u v A wA wt wu wv h1 h2.
   exact ((conv_trans_all Γ pb).2.1 t u A h1 v wv h2).
@@ -778,7 +777,7 @@ Theorem conv_check_trans_direct {Γ pb t u v A} :
   Σ ;;; Γ ⊢ t ≤A[pb] v : A.
 Proof using wfΣ hrel gaps hO3D hProdTrans hIndSpineTrans hCtorSpineTrans hConstructMid hCoFixMid
       hEtaProjsMove hNeEtaRecord hAppArg hCaseTrans hMfixSortAlign
-      hTest hDeepCtx hDeepSound
+      hTest hDeepSound
       hMfixBodyAlign.
   intros h1 h2. exact ((conv_trans_all Γ pb).1 t u A h1 v h2).
 Qed.
@@ -876,7 +875,7 @@ Theorem conv_check_trans {Γ pb t u v A} :
   Σ ;;; Γ ⊢ t ≤A[pb] v : A.
 Proof using wfΣ hrel gaps hO3D hProdTrans hIndSpineTrans hCtorSpineTrans hConstructMid hCoFixMid
       hEtaProjsMove hNeEtaRecord hAppArg hCaseTrans hMfixSortAlign
-      hTest hDeepCtx hDeepSound
+      hTest hDeepSound
       hMfixBodyAlign.
   intros h1 h2.
   depelim h1. rename B into B1, t' into tn, u' into un1, s into s1.
@@ -903,7 +902,7 @@ Lemma complete_Trans {Γ pb t u v A} :
   Σ ;;; Γ ⊢ t ≤A[pb] v : A.
 Proof using wfΣ hrel gaps hO3D hProdTrans hIndSpineTrans hCtorSpineTrans hConstructMid hCoFixMid
       hEtaProjsMove hNeEtaRecord hAppArg hCaseTrans hMfixSortAlign
-      hTest hDeepCtx hDeepSound
+      hTest hDeepSound
       hMfixBodyAlign. exact conv_check_trans. Qed.
 
 End Transitivity.
