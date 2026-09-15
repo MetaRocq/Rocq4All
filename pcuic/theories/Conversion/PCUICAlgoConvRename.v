@@ -673,12 +673,19 @@ Lemma conv_spine_all_rename {R Q : context -> term -> term -> term -> Type}
   conv_spine Q (typing Σ) Δ (rename f T)
     (map (rename f) args) (map (rename f) args') (rename f T').
 Proof using Type.
-  intros hall hR hS. induction hall as [T|na A B a a' args args' T s hs _ r pr c _ ih].
+  intros hall hR hS. induction hall as [T|na A B a a' args args' T s hs _ r pr c _ ih|
+    na b B U args args' T s hz pz hs _ c _ ih].
   - cbn. constructor.
   - cbn [map]. cbn [rename].
     refine (cs_cons _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
     + pose proof (X := hS _ _ hs). cbn [rename] in X. exact X.
     + exact (hR _ _ _ r pr).
+    + rewrite <- rename_subst10. exact ih.
+  - cbn [rename]. eapply cs_let.
+    + pose proof (hR _ _ _ hz pz) as h.
+      cbn [rename] in h. rewrite rename_subst10 in h. exact h.
+    + pose proof (hS _ _ hs) as h.
+      cbn [rename] in h. rewrite rename_subst10 in h. exact h.
     + rewrite <- rename_subst10. exact ih.
 Qed.
 

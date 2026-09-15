@@ -660,13 +660,13 @@ Lemma conv_spine_All2 {R S Γ T args args' T'} :
   conv_spine R S Γ T args args' T' ->
   All2 (fun a a' => ∑ A, R Γ a a' A) args args'.
 Proof using Type.
-  induction 1; constructor; [now eexists|assumption].
+  induction 1; [constructor|constructor; [now eexists|assumption]|assumption].
 Qed.
 
 Lemma conv_spine_length {R S Γ T args args' T'} :
   conv_spine R S Γ T args args' T' -> #|args| = #|args'|.
 Proof using Type.
-  induction 1; cbn; [reflexivity|now f_equal].
+  induction 1; cbn; [reflexivity|now f_equal|assumption].
 Qed.
 
 Lemma step_ind {Γ X Y i univ args s1} :
@@ -993,10 +993,10 @@ Qed.
 (*  accumulator is carried rather than the telescope being peeled from the     *)
 (*  inside.                                                                    *)
 (*                                                                            *)
-(*  [conv_spine] has no let-in step, so a telescope with a let can only be     *)
-(*  walked by the EMPTY spine.  That case is not degenerate here: the lets     *)
-(*  still have to be added to the [conv_subslet], and their entries are        *)
-(*  related by the congruence on the let's BODY.                               *)
+(*  The theorem below remains restricted to assumption contexts: its result  *)
+(*  substitution consists only of the supplied arguments. The generic spine *)
+(*  now traverses lets, but a generalization of this theorem would also have  *)
+(*  to insert their bodies into both resulting substitutions.                *)
 (* ========================================================================== *)
 
 (** Splitting a substitution of a context, the context analogue of
@@ -1042,7 +1042,8 @@ Proof using wfΣ gaps.
   induction Ξ using ctx_length_rev_ind;
     intros wfΓ Δ0 s2 s2' acc wfΞ hass C args args' T hlen sp.
   - cbn in hlen. destruct args as [|a args]; [|discriminate hlen].
-    depelim sp. cbn. exact acc.
+    pose proof (conv_spine_length sp) as elen.
+    destruct args'; [cbn; exact acc|discriminate elen].
   - rename Γ0 into Ξ. rename X into IH.
     assert (ewf : Γ ,,, Δ0 ,,, (Ξ ++ [d]) = Γ ,,, (Δ0 ,, d) ,,, Ξ)
       by (rewrite /app_context -!app_assoc //).
@@ -1854,9 +1855,12 @@ Lemma cumul_mkApps_conv_spine {Γ pb T args args' T'} :
   forall f f', @cumulSpec0 cf typing Σ Γ pb f f' T ->
   @cumulSpec0 cf typing Σ Γ pb (mkApps f args) (mkApps f' args') T'.
 Proof using Type.
-  induction 1 as [T|na A B a a' l l' T sA hprod hconv hsp ih];
-    intros f f' hf; [exact hf|].
-  cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
+  induction 1 as [T|na A B a a' l l' T sA hprod hconv hsp ih|
+    na b B U args args' T s hz hs sp ih]; intros f f' hf.
+  - exact hf.
+  - cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
+  - apply ih. eapply cumul_Cumul; [exact hf|exact hs|].
+    now apply cumul_Sym, cumul_Sym.
 Qed.
 
 (** The branch type's second projection, once the branch's own arguments are
@@ -1926,12 +1930,11 @@ Qed.
 
 (** ** The congruence with the let-ins kept
 
-    [conv_spine] has no let step (section 141 of TO_REVIEW.md), and the
-    constructor's ARGUMENTS may have them: the standing restriction is on
-    [ind_params ,,, ind_indices], not on [cstr_args].  So the congruence that
-    walks a constructor application down its own telescope needs the
-    conversion analogue of [PCUICValidityCase.arity_spine], in which a let
-    consumes no argument and only moves the type index, by [cumul_zeta]. *)
+    This older, specialized traversal retains the typing data of each let
+    explicitly. The generic [conv_spine] now also traverses lets, carrying
+    their zeta comparison and target sorting instead. Both consume no
+    argument at a let. The standing assumption-context restriction is on
+    [ind_params ,,, ind_indices], not on [cstr_args]. *)
 Inductive conv_arity_spine (Γ : context)
   : term -> list term -> list term -> term -> Type :=
 | cas_nil T : conv_arity_spine Γ T [] [] T

@@ -152,6 +152,8 @@ Inductive normalization_judgment : Type :=
     (ctors : list constructor_body) (brs : list (branch term)) (n : normal_form)
 | nj_mfix (Γ Ξ : context) (defs : mfixpoint term) (n : normal_form).
 
+Derive NoConfusion for normalization_judgment.
+
 Definition isFixApp (t : term) : bool :=
   match head t with tFix _ _ => true | _ => false end.
 

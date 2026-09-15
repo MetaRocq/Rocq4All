@@ -1158,9 +1158,10 @@ Qed.
 (*  It is restricted to ASSUMPTION contexts, and that is not a defect of the  *)
 (*  proof: at a [vdef] the substitution's entry IS the let's body, so two     *)
 (*  contexts whose bodies merely convert do not share a substitution at all   *)
-(*  and no transport at a fixed [s] can exist.  The restriction costs nothing *)
-(*  where this is used: [conv_spine] has no let step either, so a spine that  *)
-(*  exhausts a telescope's assumptions has already stopped at the first let.  *)
+(*  and no transport at a fixed [s] can exist. Consumers retain an explicit   *)
+(*  assumption-context premise. The generic [conv_spine] now traverses lets; *)
+(*  extending this transport to them requires changing the substitution's   *)
+(*  definition entries as well.                                             *)
 (* ------------------------------------------------------------------------ *)
 
 (** Weakening a conversion by a context on the LEFT.  The one in

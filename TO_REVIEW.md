@@ -22,13 +22,17 @@ product and function-eta clauses with head-atomic components and aligned
 sorting levels. Source typing is proved for all deep term and neutral rules,
 after adding the missing parameter-count premise to `dn_neutral_proj`.
 Beta conversion and subject reduction at arbitrary assigned types are now
-proved from typed product-path injectivity. The new soundness assembly has
-that premise and the other five residues; deriving path injectivity from the
-intended weak-head injectivity assumption is still open. Deep normalization
-now supplies certified typed weak-head reducts, with product/sort injectivity
-proved for single comparisons between them without raw-step soundness.
+proved from typed product-path injectivity. **2026-09-15:** the shared spine
+now traverses lets, and `DeepTypeCtorInjStatement` uses the active weak-head
+predicates. Product-path injectivity is proved from deep normalization and
+this interface, conditional on uniqueness of certified weak-head results
+and the existing `cumul_typing_gaps` boundary debt. The assembled theorem is
+`hybrid_sound_from_deep_injectivity`; it also retains the five deep-comparison,
+case-index and record-telescope residues. It does not use legacy raw-step
+soundness. Deep normalization supplies the typed conversion certificates
+used to normalize each path edge at its own sort.
 General deep comparison and hybrid completeness remain open. The linked note
-records the dependency loop that prevents claiming full soundness yet.
+records the remaining premises and the circular legacy route avoided here.
 No new global axiom or admission is introduced.
 
 Changes to the specification of this branch made without the type theory
@@ -59,21 +63,21 @@ keeps.
 
 ## 1. What needs your ruling
 
-### 1a. `cd_Ind` walks a telescope that may contain let-ins (141)
+### 1a. Let traversal in `conv_spine` — repaired 2026-09-15 (141)
 
-`conv_spine` has NO let step: its only cons rule requires the head to be a
-`tProd`. `cd_Ind` walks `idecl.(ind_type)@[u]`, which by `ind_arity_eq` is
-`it_mkProd_or_LetIn (ind_params ,,, ind_indices) (tSort _)`, and in PCUIC those
-telescopes may contain `vdef` entries. So `cd_Ind` relates two applied
-inductives only when the spine stops before the first let, and an inductive
-whose PARAMETERS begin with a let can be compared only at the empty spine.
+`cd_Ind` and `hcd_Ind` walk declared telescopes that may contain `vdef`
+entries. The shared `conv_spine` now has `cs_let`: it substitutes the body,
+consumes no argument, compares the exact zeta redex using the parameter
+relation `R`, and carries the target sorting needed for type transport.
+For hybrid spines that comparison is a recursive algorithmic check.
+`hybrid_spine_let` constructs it from typing and reflexivity of the
+substituted type, without general raw-step soundness.
 
-Either the rule should zeta-reduce the declared type before walking it, or
-`conv_spine` should gain a let step mirroring `arity_spine_def`. The second is
-the smaller change and matches what `arity_spine` already does. Nothing in the
-development trips on this today, but the rule as written is weaker than
-intended. **Flagged rather than changed, since it is a change to the
-specification.**
+Generic mapping, renaming, length and application-congruence proofs are
+updated. `prod_telescope_conv_spine` also makes the record-eta proof use this
+shared relation. Regressions cover leading, intermediate and trailing lets.
+This repairs traversal; it does not remove the assumption-context
+restrictions in older substitution lemmas, which have separate reasons.
 
 ### 1b. The `cumul_typing_gaps` circularity (179)
 
@@ -123,14 +127,13 @@ becomes the only remaining gap.**
 
 `PCUICSN.v` says no implication has been established between
 `NormalizationIn` and `DeepNormalizationIn`.
-`Conversion/PCUICNormalBridge.v` locates why. Of the thirty two rules of the
-new presentation's weak head fragment, **twenty eight map onto their legacy
-counterpart by `econstructor`**; four do not, and all four make the NEW
-relation derive strictly more:
+`Conversion/PCUICNormalBridge.v` gives a conditional rule-by-rule translation.
+Four clauses require extra hypotheses; these are not proved embeddings:
 
 - `dn_iota_irrel` fires when two deep type normal forms are EQUAL, where the
-  legacy `wh_iota_irrel` fires on a constructor spine. Identifying the two is
-  the equi-normalization theorem `deep-normalization.md` defers.
+  legacy `wh_iota_irrel` fires on a constructor spine. Even proving that the
+  deep test matches declarative conversion would not supply that constructor
+  shape: the new rule can fire on a proof variable.
 - `dn_whne_fix_irrel` drops the legacy premise that the recursive argument be
   a weak head normal form.
 - `dn_whne_case_irrel` makes a case neutral when the same test answers
@@ -138,18 +141,17 @@ relation derive strictly more:
 - `dn_whne_case_empty` has no legacy counterpart at all.
 
 **So a weak head normal form produced by `DeepNormalizationIn` need not be a
-legacy `whnf`**, and migrating the legacy consumers is not a renaming: the
-predicate they are stated over has changed. The converse embedding fails more
-mildly, because the new rules carry typing premises the legacy ones do not.
+legacy `whnf`**, and migrating the legacy consumers is not a renaming. The
+new presentation also restricts ordinary case reduction to relevant
+scrutinees; the two reduction relations are not related by simple inclusion.
 
-**What is worth having and is not done.** `dn_red_type` packages the weak head
-reduction, the `whnf` AND the conversion `A ≤S[Conv] A' : tSort s`. So
-`DeepNormalizationIn` delivers in one assumption what the legacy side gets
-from `NormalizationIn`, the five progress residues of
-`Conversion/PCUICNoBlock.v` and (O2) together. Stating `WhnfOfStatement` over
-the NEW `whnf` and proving it from the class is a short step, and it is the
-one that would move the twelve statements of `PCUICInjectivity.v` off the
-legacy presentation.
+**Migration now in place.** `normalize_type_with_certificate` extracts
+typed weak-head results and their declarative conversions from
+`DeepNormalizationIn`. `DeepTypeCtorInjStatement` and
+`certified_type_agreement` use the new predicates, including their neutral
+cases. `deep_typed_product_path_injectivity` propagates these agreements
+along whole paths. Its uniqueness and boundary premises are explicit;
+the remaining legacy injectivity consequences have not all been migrated.
 
 ### 1g. A third observation on `cumul_iota_irrel`, not a defect
 

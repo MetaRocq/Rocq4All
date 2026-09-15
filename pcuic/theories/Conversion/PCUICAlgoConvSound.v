@@ -687,10 +687,13 @@ Lemma cumul_spine_App {Γ pb T args args' T'} :
   forall h h', Σ ;;; Γ ⊢ h ≤S[pb] h' : T ->
   Σ ;;; Γ ⊢ mkApps h args ≤S[pb] mkApps h' args' : T'.
 Proof using Type.
-  intro sp. induction sp as [T|na A B a a' args args' T s hs r sp ih];
+  intro sp. induction sp as [T|na A B a a' args args' T s hs r sp ih|
+    na b B U args args' T s hz hs sp ih];
     intros h h' hhd.
   - exact hhd.
   - cbn [mkApps]. apply ih. eapply cumul_App; eassumption.
+  - apply ih. eapply cumul_Cumul; [exact hhd|exact hs|].
+    now apply spec_conv_pb.
 Qed.
 
 Context (hIndSpine : ind_spine_inversion Σ)

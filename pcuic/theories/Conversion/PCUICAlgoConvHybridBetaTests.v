@@ -3,7 +3,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICCumulativitySpec PCUICClosedTyp PCUICWeakeningTyp
-  PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybrid.
+  PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybrid
+  PCUICAlgoConvHybridInjectivity PCUICNormalInjectivity PCUICCumulTyping PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -76,3 +77,33 @@ Proof.
   - exact (beta_obligation_of_product_paths hPi _ _ _ _ _ _ ht).
 Qed.
 End BetaExamples.
+
+Section CertifiedProductPaths.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {Γ : context}
+  {norm : DeepNormalizationIn Σ}.
+Context (hInj : DeepTypeCtorInjStatement Σ) (hUnique : TypeWhnfCertificateUnique Σ)
+  (gaps : cumul_typing_gaps Σ).
+
+(** Two changes of the lambda's assigned type, through a type that need not
+    be a syntactic product. Each edge has its own sorting universe. The new
+    certificate proof supplies product injectivity; raw-step soundness and
+    contractum typing are not inputs. Uniqueness and boundary debt stay
+    explicit, so this regression cannot be mistaken for two-assumption
+    soundness. *)
+Example beta_through_two_certified_product_edges na0 A0 b B0 na A B Q a sQ sP :
+  typing Σ Γ (tLambda na0 A0 b) (tProd na0 A0 B0) ->
+  typing Σ Γ Q (tSort sQ) -> typing Σ Γ (tProd na A B) (tSort sP) ->
+  cumulSpec0 typing Σ Γ Cumul (tProd na0 A0 B0) Q (tSort sQ) ->
+  cumulSpec0 typing Σ Γ Cumul Q (tProd na A B) (tSort sP) ->
+  typing Σ Γ a A ->
+  typing Σ Γ (b {0 := a}) (B {0 := a}) *
+  cumulSpec0 typing Σ Γ Conv (tApp (tLambda na0 A0 b) a) (b {0 := a}) (B {0 := a}).
+Proof.
+  intros hf hQ hP cQ cP ha.
+  eapply (beta_at_assigned_product_typed
+    (deep_typed_product_path_injectivity hInj hUnique gaps));
+    [exact hP| |exact ha].
+  eapply type_Cumul; [|exact hP|exact cP].
+  eapply type_Cumul; [exact hf|exact hQ|exact cQ].
+Qed.
+End CertifiedProductPaths.

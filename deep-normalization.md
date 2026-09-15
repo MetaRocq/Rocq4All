@@ -158,9 +158,19 @@ The hypotheses are explicit:
 [`PCUICAlgoConvHybridRecord.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridRecord.v)
 proves record-eta congruence from those two telescope facts. It derives
 inductive-spine inversion from the existing validity theorem and proves
-`cumulSpec_mkApps_telescope`, including the let case. The former separate
-`record_eta_ctor_spine` hypothesis is eliminated. This does not change the
-algorithm's generic `conv_spine` relation or its limitation for let entries.
+`prod_telescope_conv_spine`, including the let case. Application congruence
+then uses the shared `cumul_spine_App` lemma. The former separate
+`record_eta_ctor_spine` hypothesis is eliminated.
+
+The shared `conv_spine` now has a `cs_let` constructor. It substitutes the
+let body without consuming an argument, carrying a comparison of that exact
+zeta redex and a sorting of the substituted type. The comparison uses the
+spine's parameter `R`, so hybrid spines check it recursively with the hybrid
+algorithm. It is not a declarative-conversion oracle. `hybrid_spine_let`
+constructs this check from typing and a recursive reflexivity check of the
+substituted type. Its proof uses expansion at a literal sort, which needs no
+raw-step soundness. Spines may also stop at a let using `cs_nil`; their result
+type records whether the let was traversed.
 
 [`PCUICAlgoConvHybridReduction.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridReduction.v)
 proves `hybrid_head_sound_gen` by induction on **typing**, including
@@ -175,7 +185,7 @@ The assembled `hybrid_sound_from_residues` theorem no longer takes
 | Premise | What remains to prove |
 |---|---|
 | `DeepTypeComparisonSound Σ` | Equal deep type normal forms imply declarative conversion, for all forms and dependent subderivations. |
-| `beta_obligation Σ` | Now derived from `TypedProductPathInjectivity Σ`; deriving that path property from the intended weak-head injectivity assumption remains open. |
+| `beta_obligation Σ` | Derived from `TypedProductPathInjectivity Σ`; the certificate-based derivation below still needs uniqueness and specification boundary lemmas. |
 | `relevance_indices_independent Σ` | Transport relevance between two typings of the same inductive scrutinee. |
 | `iota_irrel_indices_independent Σ` | Transport both irrelevance and the return/branch guard between the index lists in those typings. |
 | `ctor_param_telescope` | Constructor parameters are typed along the declared parameter telescope. |
@@ -218,7 +228,7 @@ the other five entries above. `hybrid_red_typed_beta` also produces the
 typed hybrid beta step from redex typing alone, under product-path
 injectivity; reduct typing is no longer an extra input to this clause.
 
-This is **not** a proof of product-path injectivity or full soundness.
+The beta argument alone does not establish product-path injectivity.
 `typed_product_path_injectivity_of_chain` connects it to the existing
 `chain_tProd_inj`, with `cumul_typing_gaps` needed to recover the target
 sortings along its resulting component chains. Simply dropping this
@@ -236,13 +246,47 @@ typed weak-head reduct and its declarative conversion directly from a deep
 type derivation. `normalize_type_with_certificate` obtains one from
 `DeepNormalizationIn`, without raw-step soundness or deep-comparison
 soundness. [`PCUICNormalInjectivity.v`](pcuic/theories/Conversion/PCUICNormalInjectivity.v)
-uses these certificates to prove `certified_product_injectivity` and
-`certified_sort_injectivity` under the existing `TypeCtorInjStatement`.
-The sources may reduce using the new strategy; only the resulting canonical
-product/sort heads use the shared part of the two normal-form presentations.
-These single-comparison results avoid the legacy raw-soundness premise.
-Extending them across whole paths, handling new case neutrals, and aligning
-the successive sorting indices remain necessary to close the loop.
+now defines `DeepTypeCtorInjStatement` over the active weak-head predicates.
+Its four-way `deep_type_ctor_agree` retains the legacy interface's sort,
+product, inductive and neutral conclusions. In particular, the product
+conclusion is not strengthened with component typing premises. Inductives
+use the let-aware spine, and the neutral clause accepts the new blocked
+irrelevant matches. Legacy consumers retain `TypeCtorInjStatement`.
+`certified_type_agreement`, `certified_product_injectivity` and
+`certified_sort_injectivity` use the new interface and these certificates,
+without the legacy raw-soundness premise.
+
+### Product paths from certified normalization (2026-09-15)
+
+[`PCUICAlgoConvHybridInjectivity.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridInjectivity.v)
+proves `deep_typed_product_path_injectivity`. Each conversion edge is
+normalized at its own sort. `deep_chain_propagate` transports an invariant
+between the resulting type-constructor agreements, retaining a typed
+certificate at each intermediate vertex. The product invariant builds the
+contravariant domain path and transports each codomain comparison into the
+original binder context. No path is collapsed to a comparison at one sort.
+
+Besides `wf Σ`, deep normalization and the new constructor-injectivity
+interface, this proof has two explicit remaining premises:
+
+- `TypeWhnfCertificateUnique Σ`: two certificates for the same type have
+  the same weak-head result, even when their sorting indices differ. This
+  is a pending uniqueness lemma, not an extra normalization field or axiom.
+- `cumul_typing_gaps Σ`: the existing premise of `cumulSpec0_typing`, used
+  to obtain each edge's endpoint typings and the component sortings needed
+  for context transport. The circular discharge recorded in `TO_REVIEW.md`
+  section 1b remains unresolved.
+
+`hybrid_sound_from_deep_injectivity` assembles the result with beta and
+structural soundness. It additionally retains `DeepTypeComparisonSound`,
+the two case-index obligations and the two record-telescope obligations.
+This removes the legacy raw-reduction dependency from the product-path
+route; it does **not** establish soundness from the two intended assumptions
+alone. In particular, general deep comparison still needs a heterogeneous
+mutual argument that handles independently chosen sorting universes, as
+well as dependent applications, matches, projections and recursive blocks.
+
+### Deep-comparison fragments
 
 [`PCUICNormalSound.v`](pcuic/theories/Conversion/PCUICNormalSound.v) proves
 actual fragments of the deep-comparison obligation by structural induction
@@ -372,17 +416,17 @@ In particular, the next metatheory step must address:
    false for the stuck-match test.
 4. Completeness relative to declarative conversion and the intended
    normalization/injectivity assumptions.
-5. Migration of progress, total checking, and the existing injectivity
-   consequences off the legacy presentation. The generic algorithmic spine
-   machinery still has its existing limitation for telescopes containing
-   let-ins, recorded in `TO_REVIEW.md` section 1a.
+5. Migration of progress, total checking, and the remaining injectivity
+   consequences off the legacy presentation. The generic spine traverses
+   lets now; older substitution lemmas restricted to assumption contexts
+   still need separate treatment of definition entries.
 
 The old accessibility-based `NormalizationIn` remains attached to the legacy
 development. No implication between it and `DeepNormalizationIn` is asserted.
 
 ## Validation
 
-`PCUICNormalTests.v` contains seventeen checked examples covering the two local
+`PCUICNormalTests.v` contains checked examples covering the two local
 decision outcomes, computation on a proof variable, differences below a
 product head, relevance, universe constraints, proof erasure, and the
 normalized-type boundary through reduction, eta and neutral embedding.
@@ -390,7 +434,8 @@ A sort-normalization example distinguishes the term normal form from the
 normal form of its expected universe. The match examples take typed
 singleton-case data and deep type-normalization witnesses; they do not
 construct a closed global environment or assume the deferred conversion
-theorem.
+theorem. The injectivity regressions exercise the new neutral agreement on
+a blocked beta-redex proof and rule out product/sort agreement.
 
 `PCUICAlgoConvHybridTests.v` adds five checked examples: ordinary beta without
 deep normalization, proof comparison before beta reduction, positive testing
@@ -415,16 +460,35 @@ typing data, without general soundness assumptions or a normalization
 instance. The product and eta examples exercise the sorting constraints of
 the proved clauses explicitly.
 
-`PCUICAlgoConvHybridBetaTests.v` adds three regressions. An identity redex
+`PCUICAlgoConvHybridBetaTests.v` contains four regressions. An identity redex
 changes both the argument's assigned domain and the result type; a beta
 result crosses two cumulative edges with independent sorting indices; and
 an arbitrary assigned redex produces a typed hybrid step and its declarative
 conversion. The first two supply finite component conversions and need no
-injectivity assumption. The last explicitly assumes product-path
-injectivity, but does not assume typing of the contractum.
+injectivity assumption. The third explicitly assumes product-path
+injectivity, but does not assume typing of the contractum. The fourth uses
+the new certificate-based path theorem across two changes of the lambda's
+assigned product type, through an arbitrary intermediate type. Its
+uniqueness and specification-boundary premises remain explicit.
+
+`PCUICAlgoConvSpineTests.v` checks leading, intermediate and trailing lets.
+The leading alias is consumed by declarative application congruence; the
+intermediate alias follows an argument substitution; the trailing alias is
+traversed by the actual hybrid comparison relation with no arguments left.
+These tests construct zeta comparisons from typing, without normalization,
+injectivity or general soundness assumptions.
 
 The full repository build, including these examples, passes with:
 
 ```sh
 opam exec --switch=rocq-dev -- make -j4 all
 ```
+
+The 2026-09-15 compiler audit also checked the full types and
+`Print Assumptions` of the telescope helpers, certified agreement,
+product-path theorem, soundness assembly and new regressions. The path and
+soundness theorem parameters are exactly the ones listed above. Their
+global assumptions are the existing primitive-library facts and guard
+checker assumptions; no new global axiom or admission was introduced.
+`Print Assumptions` alone does not report universally quantified theorem
+premises, which is why both checks are needed.

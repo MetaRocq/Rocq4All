@@ -439,7 +439,16 @@ Inductive conv_spine (R : context -> term -> term -> term -> Type)
     S Γ (tProd na A B) (tSort s) ->
     R Γ a a' A ->
     conv_spine R S Γ (B {0 := a}) args args' T ->
-    conv_spine R S Γ (tProd na A B) (a :: args) (a' :: args') T.
+    conv_spine R S Γ (tProd na A B) (a :: args) (a' :: args') T
+(** A let in the telescope consumes no argument. The comparison is at the
+    type's universe, and the target sorting permits re-indexing a head at
+    the unfolded telescope. Both premises participate in the generic
+    induction/mapping machinery; no conversion oracle is introduced. *)
+| cs_let na b B U args args' T s :
+    R Γ (tLetIn na b B U) (U {0 := b}) (tSort s) ->
+    S Γ (U {0 := b}) (tSort s) ->
+    conv_spine R S Γ (U {0 := b}) args args' T ->
+    conv_spine R S Γ (tLetIn na b B U) args args' T.
 Scheme All for conv_spine.
 
 Lemma conv_spine_impl {R R' S Γ T args args' T'} :

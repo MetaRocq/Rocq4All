@@ -82,10 +82,12 @@ theories/Conversion/PCUICAlgoConvHybridSound.v
 theories/Conversion/PCUICAlgoConvHybridCase.v
 theories/Conversion/PCUICAlgoConvHybridBeta.v
 theories/Conversion/PCUICAlgoConvHybridReduction.v
+theories/Conversion/PCUICAlgoConvHybridInjectivity.v
 theories/Conversion/PCUICAlgoConvHybridComplete.v
 theories/Conversion/PCUICAlgoConvHybridTests.v
 theories/Conversion/PCUICAlgoConvHybridSoundTests.v
 theories/Conversion/PCUICAlgoConvHybridBetaTests.v
+theories/Conversion/PCUICAlgoConvSpineTests.v
 theories/Conversion/PCUICSoundnessOf.v
 theories/Conversion/PCUICConvAssembly.v
 theories/Conversion/PCUICAlgoConvSymFix.v
