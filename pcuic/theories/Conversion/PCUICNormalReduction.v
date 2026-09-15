@@ -387,7 +387,12 @@ Qed.
 (** The local obligation at an irrelevant singleton match: changing its
     typing data and normalization witnesses must not change the boolean
     decision. In particular the sorting universes and scrutinee indices may
-    differ. This is a pending lemma, not an axiom or normalization field. *)
+    differ. This is an explicit premise, not an axiom or normalization field.
+    WARNING: [PCUICNormalCaseCounterexample] refutes this property in an
+    ordinary singleton environment with strictly ordered universes. The
+    current normalization rules admit noncanonical application annotations,
+    even with the same case data and sorting. Those rules need repair before
+    the conditional no-step and soundness theorems can be instantiated. *)
 Definition IrrelevantCaseTestConsistent {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ci p c brs (d d' : irrelevant_case_data Σ Γ ci p c brs) nl nr nl' nr',
     deep_type Σ (ic_context d) (ic_left d) nl (ic_sort d) ->

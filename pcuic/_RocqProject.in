@@ -70,6 +70,8 @@ theories/Conversion/PCUICNormalHeadSound.v
 theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICNormalRelevance.v
 theories/Conversion/PCUICNormalCaseRelevance.v
+theories/Conversion/PCUICNormalCumulCounterexample.v
+theories/Conversion/PCUICNormalCaseCounterexample.v
 theories/Conversion/PCUICNormalTests.v
 theories/Conversion/PCUICNormalLegacy.v
 theories/Conversion/PCUICAlgoConv.v
