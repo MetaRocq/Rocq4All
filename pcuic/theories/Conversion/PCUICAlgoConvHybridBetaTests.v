@@ -4,7 +4,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICCumulativitySpec PCUICClosedTyp PCUICWeakeningTyp
   PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybrid
-  PCUICAlgoConvHybridInjectivity PCUICNormalInjectivity PCUICCumulTyping PCUICNormal.
+  PCUICAlgoConvHybridInjectivity PCUICNormalInjectivity PCUICCumulTyping
+  PCUICNormalReduction PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -81,15 +82,19 @@ End BetaExamples.
 Section CertifiedProductPaths.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {Γ : context}
   {norm : DeepNormalizationIn Σ}.
-Context (hInj : DeepTypeCtorInjStatement Σ) (hUnique : TypeWhnfCertificateUnique Σ)
+Context (hInj : DeepTypeCtorInjStatement Σ)
+  (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
+  (hTest : IrrelevantCaseTestConsistent Σ)
   (gaps : cumul_typing_gaps Σ).
+Let hUnique : TypeWhnfCertificateUnique Σ :=
+  type_whnf_certificate_unique_of_test_consistency hrel hTest.
 
 (** Two changes of the lambda's assigned type, through a type that need not
     be a syntactic product. Each edge has its own sorting universe. The new
     certificate proof supplies product injectivity; raw-step soundness and
-    contractum typing are not inputs. Uniqueness and boundary debt stay
-    explicit, so this regression cannot be mistaken for two-assumption
-    soundness. *)
+    contractum typing are not inputs. Certificate uniqueness is now derived
+    from relevance exclusivity and local test consistency. Those premises
+    and the boundary debt remain explicit. *)
 Example beta_through_two_certified_product_edges na0 A0 b B0 na A B Q a sQ sP :
   typing Σ Γ (tLambda na0 A0 b) (tProd na0 A0 B0) ->
   typing Σ Γ Q (tSort sQ) -> typing Σ Γ (tProd na A B) (tSort sP) ->

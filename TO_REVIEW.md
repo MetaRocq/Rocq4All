@@ -31,6 +31,14 @@ and the existing `cumul_typing_gaps` boundary debt. The assembled theorem is
 case-index and record-telescope residues. It does not use legacy raw-step
 soundness. Deep normalization supplies the typed conversion certificates
 used to normalize each path edge at its own sort.
+Active raw-step determinism is now proved in `PCUICNormalReduction.v` under
+`wf Σ` and relevance exclusivity. No-step and weak-head uniqueness are
+proved with the additional local `IrrelevantCaseTestConsistent` premise;
+the latter supplies certificate uniqueness even across different sorts.
+The finite comparator is an equivalence modulo universe constraints and
+preserves negative tests under equivalent operands. Consistency of the
+deep witnesses in repeated tests remains to be proved; it is not added to
+the normalization assumption.
 General deep comparison and hybrid completeness remain open. The linked note
 records the remaining premises and the circular legacy route avoided here.
 No new global axiom or admission is introduced.
@@ -150,7 +158,9 @@ typed weak-head results and their declarative conversions from
 `DeepNormalizationIn`. `DeepTypeCtorInjStatement` and
 `certified_type_agreement` use the new predicates, including their neutral
 cases. `deep_typed_product_path_injectivity` propagates these agreements
-along whole paths. Its uniqueness and boundary premises are explicit;
+along whole paths. Its uniqueness premise now has a producer from relevance
+exclusivity and local deep-test consistency; these and the boundary debt
+remain explicit. In particular, deep-test consistency is still open, and
 the remaining legacy injectivity consequences have not all been migrated.
 
 ### 1g. A third observation on `cumul_iota_irrel`, not a defect

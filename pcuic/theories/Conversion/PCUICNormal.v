@@ -32,10 +32,12 @@ From Stdlib Require Import ssreflect ssrbool.
     This file supplies the new presentation and local decision machinery.
     PCUICAlgoConvHybrid uses it for algorithmic conversion; the Hybrid*
     modules begin its conditional soundness and completeness proofs. The
-    previous metatheory is explicitly over PCUICNormalLegacy. General deep
-    soundness/completeness, determinism and injective-renaming stability
-    remain open. Disequality of deep forms is NOT preserved by an arbitrary
-    variable-identifying renaming. *)
+    previous metatheory is explicitly over PCUICNormalLegacy.
+    PCUICNormalReduction proves active raw-step determinism under relevance
+    exclusivity, and weak-head uniqueness under local deep-test consistency.
+    General deep soundness/completeness, uniqueness of deep comparison
+    forms and injective-renaming stability remain open. Disequality of deep
+    forms is NOT preserved by an arbitrary variable-identifying renaming. *)
 
 Local Open Scope type_scope.
 

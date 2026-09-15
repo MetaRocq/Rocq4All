@@ -113,6 +113,42 @@ These functions decide the **new operational test**. Identifying it with
 the conversion premise of `cumul_iota_irrel` still requires soundness and
 completeness of equi-normalization.
 
+## Determinism and weak-head uniqueness (2026-09-15)
+
+[`PCUICNormalReduction.v`](pcuic/theories/Conversion/PCUICNormalReduction.v)
+proves properties of the active mutual judgments:
+
+| Result | Metatheory premises |
+| --- | --- |
+| `irrelevant_case_reduct_unique` | `wf Σ` |
+| `deep_whred1_det` | `wf Σ`, `relevance_exclusive Σ` |
+| `deep_whne_nostep`, `deep_whnf_nostep` | The above, plus `IrrelevantCaseTestConsistent Σ` |
+| `deep_whnf_unique` | The same premises as no-step |
+
+Two successful tests for the same irrelevant match produce the same reduct
+even if their typing data and normal forms differ: the environment fixes
+the declaration, and the singleton branch list fixes the branch. Thus raw
+step determinism needs neither deep-test correctness nor a normalization
+instance. Relevance exclusivity separates irrelevant iota from ordinary
+case reduction. The proof uses only syntax helpers and the statement of
+relevance exclusivity from `PCUICNormalLegacy`, not its reduction theorems.
+
+The additional **pending** lemma `IrrelevantCaseTestConsistent` says that two
+deep tests of the same match give the same boolean result. It allows
+different scrutinee indices and sorting universes in their typing data.
+It is an explicit theorem premise, not an axiom or a field added to
+`DeepNormalizationIn`. It rules out a positive test competing with a
+negative one in the no-step proof. The proof also handles irrelevant
+recursive arguments that are themselves reducible; they need not be normal.
+
+[`PCUICNormalFormEquality.v`](pcuic/theories/Conversion/PCUICNormalFormEquality.v)
+proves symmetry and transitivity of the finite comparator, making
+`normal_form_eq` an equivalence. `normal_form_eqb_compat` preserves both
+positive and negative decisions when either operand is replaced by an
+equivalent form, including equivalent universe expressions. These are
+unconditional syntax results. They do not yet prove that the deep
+derivations in repeated match tests produce equivalent operands.
+
 ## Hybrid algorithmic conversion
 
 [`PCUICAlgoConvHybrid.v`](pcuic/theories/Conversion/PCUICAlgoConvHybrid.v)
@@ -270,8 +306,10 @@ Besides `wf Σ`, deep normalization and the new constructor-injectivity
 interface, this proof has two explicit remaining premises:
 
 - `TypeWhnfCertificateUnique Σ`: two certificates for the same type have
-  the same weak-head result, even when their sorting indices differ. This
-  is a pending uniqueness lemma, not an extra normalization field or axiom.
+  the same weak-head result, even when their sorting indices differ.
+  `type_whnf_certificate_unique_of_test_consistency` now derives this from
+  `wf Σ`, relevance exclusivity and the local test-consistency premise above.
+  Its use does not require arbitrary raw-step soundness or sort alignment.
 - `cumul_typing_gaps Σ`: the existing premise of `cumulSpec0_typing`, used
   to obtain each edge's endpoint typings and the component sortings needed
   for context transport. The circular discharge recorded in `TO_REVIEW.md`
@@ -373,8 +411,9 @@ They are definitions used as local hypotheses, not global axioms.
 - `hybrid_irrel_step_of_spec` derives the raw step from a declarative guard
   under the completeness property.
 - `hybrid_irrel_guard_false` rules out that declarative guard when the test
-  fails, under completeness. It does not yet establish impossibility of every
-  other step: that additionally needs determinism/relevance results.
+  fails, under completeness. The operational no-step result is now proved
+  separately by `deep_whnf_nostep`, under relevance exclusivity and local
+  deep-test consistency.
 - `decide_irrelevant_case_guard` decides the declarative guard from supplied
   finite normalization witnesses, conditionally on both properties.
 
@@ -409,8 +448,10 @@ In particular, the next metatheory step must address:
    proof and transport through `type_Cumul` are now in place; their beta,
    case-index and deep-comparison premises are not yet discharged. Subject
    reduction also remains needed for completeness and total checking.
-2. Mutual determinism, uniqueness of deep normal forms, and the fact that a
-   weak-head normal form does not step.
+2. Uniqueness of deep comparison forms modulo universe constraints and
+   consistency of repeated deep tests with different typing data. Raw-step
+   determinism is proved under relevance exclusivity; no-step and weak-head
+   uniqueness still require this local test-consistency lemma.
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
@@ -436,6 +477,11 @@ singleton-case data and deep type-normalization witnesses; they do not
 construct a closed global environment or assume the deferred conversion
 theorem. The injectivity regressions exercise the new neutral agreement on
 a blocked beta-redex proof and rule out product/sort agreement.
+Further regressions check that equivalent universe expressions preserve a
+failed test, two successful match tests compute the same reduct, and a
+fixpoint with a reducible irrelevant argument cannot step. The blocked
+beta-proof match regression uses the new no-step theorem with its explicit
+relevance and test-consistency premises.
 
 `PCUICAlgoConvHybridTests.v` adds five checked examples: ordinary beta without
 deep normalization, proof comparison before beta reduction, positive testing
@@ -469,7 +515,9 @@ injectivity assumption. The third explicitly assumes product-path
 injectivity, but does not assume typing of the contractum. The fourth uses
 the new certificate-based path theorem across two changes of the lambda's
 assigned product type, through an arbitrary intermediate type. Its
-uniqueness and specification-boundary premises remain explicit.
+certificate uniqueness is derived from relevance exclusivity and local
+test consistency; those premises and the specification-boundary premise
+remain explicit.
 
 `PCUICAlgoConvSpineTests.v` checks leading, intermediate and trailing lets.
 The leading alias is consumed by declarative application congruence; the

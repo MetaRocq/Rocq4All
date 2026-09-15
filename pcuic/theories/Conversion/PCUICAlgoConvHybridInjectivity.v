@@ -4,7 +4,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICEquality PCUICContextConversionTyp PCUICOpenStatements PCUICSortRelevance PCUICCumulTyping
   PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybridCase
-  PCUICAlgoConvSound PCUICRecordEta PCUICNormalInjectivity PCUICNormalSound PCUICNormal.
+  PCUICAlgoConvSound PCUICRecordEta PCUICNormalInjectivity PCUICNormalSound
+  PCUICNormalReduction PCUICNormal.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
@@ -13,11 +14,24 @@ Set Default Goal Selector "!".
 
 (** The uniqueness consequence needed to synchronize consecutive path edges.
     Only certified, typed weak-head results are compared, at possibly
-    different sorting indices. This is an explicit remaining obligation,
-    not an axiom or an extra field of the normalization assumption. *)
+    different sorting indices. The producer below reduces this obligation
+    to relevance exclusivity and consistency of local deep tests. None is
+    an axiom or an extra field of the normalization assumption. *)
 Definition TypeWhnfCertificateUnique {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ A s s' (c : type_whnf_certificate Σ Γ A s)
     (c' : type_whnf_certificate Σ Γ A s'), c.π1 = c'.π1.
+
+(** Raw weak-head uniqueness is independent of the sort annotations and
+    declarative conversion decorations of these certificates. *)
+Theorem type_whnf_certificate_unique_of_test_consistency {cf : checker_flags}
+    {Σ : global_env_ext} {wfΣ : wf Σ}
+    (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
+    (hTest : IrrelevantCaseTestConsistent Σ) : TypeWhnfCertificateUnique Σ.
+Proof.
+  intros Γ A s s' c c'.
+  exact (deep_whnf_unique hrel hTest c.π2.1.1.1 c.π2.1.1.2
+    c'.π2.1.1.1 c'.π2.1.1.2).
+Qed.
 
 Section ProductPaths.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
