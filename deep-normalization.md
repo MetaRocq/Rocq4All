@@ -6,8 +6,12 @@ Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
 The structural soundness proof and a reduction-soundness route through deep
 normalization certificates are proved. The current soundness assembly still
-requires local test consistency and two record-telescope facts. General deep
-comparison correctness and a certified total checker remain unfinished.
+requires local test consistency and two record-telescope facts. **Local test
+consistency is false for the current normalization rules in ordinary
+singleton environments with strictly ordered universes**; the checked
+counterexample below identifies the annotation ambiguity. The conditional
+soundness assembly therefore cannot yet be instantiated in these environments.
+General deep comparison correctness and a certified total checker remain unfinished.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:
@@ -135,13 +139,80 @@ instance. The fixed declaration lookup separates irrelevant iota from
 ordinary case reduction. The proof reuses only syntax helpers from
 `PCUICNormalLegacy`, not its reduction theorems or relevance assumption.
 
-The additional **pending** lemma `IrrelevantCaseTestConsistent` says that two
+The additional premise `IrrelevantCaseTestConsistent` says that two
 deep tests of the same match give the same boolean result. It allows
 different scrutinee indices and sorting universes in their typing data.
 It is an explicit theorem premise, not an axiom or a field added to
 `DeepNormalizationIn`. It rules out a positive test competing with a
 negative one in the no-step proof. The proof also handles irrelevant
 recursive arguments that are themselves reducible; they need not be normal.
+
+### Checked obstruction to test consistency (2026-09-15)
+
+[`PCUICNormalCumulCounterexample.v`](pcuic/theories/Conversion/PCUICNormalCumulCounterexample.v)
+constructs two deep forms of the **same type at the same outer sort** that
+`normal_form_eqb` rejects as unequal. In the context
+
+```text
+P : Prop
+F : Prop -> Type lo
+```
+
+take `T := forall (_ : F P), Prop`, with outer sort
+`sort_of_product (Type lo) (super Prop)`. For strictly ordered universes
+`lo < hi`, ordinary cumulativity also gives `F : Prop -> Type hi`.
+`dn_neutral_app` records either chosen codomain in `nfApp`:
+
+```text
+nfApp (nfRel F) (nfSort Prop) (nfSort (Type lo)) (nfRel P)
+nfApp (nfRel F) (nfSort Prop) (nfSort (Type hi)) (nfRel P)
+```
+
+`dn_type_prod` allows either normalization of the domain `F P`, while keeping
+the typing of the whole product and its outer sort fixed. Thus `T` has two
+unequal product forms. This is not a difference in universe spelling:
+the counterexample explicitly requires `~ eq_sort Σ (Type lo) (Type hi)`.
+
+[`PCUICNormalCaseCounterexample.v`](pcuic/theories/Conversion/PCUICNormalCaseCounterexample.v)
+supplies the actual case data. It uses a nullary irrelevant singleton
+`ProofUnit : Prop`, its constructor `proof_tt`, and the well-typed case
+
+```text
+match proof_tt return T with
+| proof_tt => fun (_ : F P) => P
+end
+```
+
+Both guard types beta-reduce to `T`. Choosing the lower annotation on both
+sides returns `true`; choosing the lower annotation on the left and the
+higher one on the right returns `false`. The case data, scrutinee indices,
+context, and outer sort are identical in both tests (`d = d'`).
+
+The theorem `irrelevant_case_test_consistency_counterexample` proves
+`IrrelevantCaseTestConsistent Σ -> False`, assuming `wf Σ`, the displayed
+singleton declaration, and well-formed, cumulative but unequal universes.
+It constructs the local context, typings, case data and normalization
+derivations; none is assumed. No deep-normalization, constructor-injectivity,
+comparison-soundness, or new global axiom is used. The theorem is parameterized
+by the global declaration and universe conditions; it does not construct an
+entire well-formed global environment.
+
+Both counterexample files are registered in `pcuic/_RocqProject.in`, and the
+full `make -j4 all` build passes. The signature and `Print Assumptions` audit
+checks the finite ambiguity, singleton typing certificate and final refutation.
+The global dependencies are the existing primitive-library and guard-checker
+assumptions; there are no new axioms or admissions.
+
+The next repair belongs in the normalization/inference interface: application
+annotations must be determined canonically, instead of being chosen from
+arbitrary cumulative typings. The companion artifact's application syntax
+already contains its domain and codomain annotations, which fixes these
+inputs for its determinism proof. Adapting that approach, or proving a suitable
+canonical inference judgment for the unannotated syntax, needs a separate
+design change. The current counterexample leaves `cumulSpec`, the comparator,
+and all normalization rules unchanged. Merely adding the proposed consistency
+premise to the normalization assumption would make that assumption inconsistent
+in the environments covered by the counterexample.
 
 [`PCUICNormalFormEquality.v`](pcuic/theories/Conversion/PCUICNormalFormEquality.v)
 proves symmetry and transitivity of the finite comparator, making
