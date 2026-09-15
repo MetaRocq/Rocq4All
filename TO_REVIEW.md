@@ -264,6 +264,51 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-15: DeepNormalComplete, the term layer.** Three things, and an
+honest statement of what is left.
+
+*Uniqueness of types replaces the ad-hoc alignment.* `DeepTypeSortAlign` was
+the wrong shape for a residue. What actually supplies it is `DeepTypeAgree`,
+two convertible terms have convertible types, which is the standard
+principality theorem; `deep_conv_align` derives from it the general
+re-indexing of a conversion to any type its left side inhabits, and the sort
+version is its instance. So the residue is now one recognisable statement
+instead of one invented for this file, and the term layer needs the same one
+in a second place.
+
+*The term layer's reduction phase and proof case are proved.*
+`deep_normal_complete_of_whnf` peels the proofs off and then strips both
+reduction phases, exactly as the type layer does, leaving
+`DeepNormalCompleteWhnf`. Peeling the proofs off needs `DeepProofAgree`,
+irrelevance is stable under conversion: whether a term is a proof is a
+property of its type, and the normal form records the proposition rather than
+the proof, so the two cases where one side is a proof and the other is not
+have to be refuted rather than compared.
+
+*What is left is one restructure, not one more case.* The type layer and the
+term layer are genuinely MUTUAL. The type layer needs the term layer for the
+arguments of an applied inductive and for neutral types; the term layer needs
+the type layer to compare two proofs, and to compare two terms at a sort,
+which are types. So they cannot be composed as two theorems, and closing the
+circle means extending the motive of the single induction over
+`normal_derivation` that `normal_derivation_complete` already runs, to
+`nj_normal`, `nj_normal_whnf`, `nj_neutral` and `nj_spine`. The file says so
+where the two meet.
+
+The weak head layer's case analysis is then decided by the shape of the TYPE,
+and the two structural facts it runs on are proved here: a type in weak head
+normal form really is one, and every neutral derivation carries neutrality of
+its subject, including the two rules that do not have it as a premise. At a
+product type both sides are function eta; at a neutral type both are neutral;
+at a sort both sides are types and the type layer settles it; at an inductive
+type both are record eta, or else constructor, cofix or neutral, and only
+that last group needs a no-confusion principle that does not exist yet.
+
+So after the restructure the residues would be `cumul_typing_gaps`,
+`DeepTypeCtorInjStatement`, `DeepTypeAgree`, `DeepProofAgree`, a
+no-confusion principle at a non-record inductive type, and the neutral
+agreement that is (O8) in deep clothing. Nothing is admitted.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,
