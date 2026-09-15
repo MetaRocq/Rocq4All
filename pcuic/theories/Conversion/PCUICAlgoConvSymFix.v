@@ -220,7 +220,6 @@ Context (hrel : relevance_exclusive Σ).
 (** What separates [wh_iota_irrel] from [whne_tCase_irrel], and what moves
     their guard along a context change. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hDeepCtx : DeepTypeContextChange Σ).
 
 (** And what moves them along a renaming, which weakening is an instance
     of. *)
@@ -321,7 +320,7 @@ Context (hProjIndices : ProjIndicesStatement Σ).
     Conversion/PCUICAlgoConvType.v at this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hrel hTest hDeepCtx gaps hSort hRelUniq hArityReach
+    @conv_type_conv cf Σ wfΣ hrel hTest gaps hSort hRelUniq hArityReach
       hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hDeepSound hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
@@ -356,12 +355,12 @@ Lemma conv_check_move_body {Γ mfix mfix' d d' s} :
     : lift0 #|fix_context mfix| d.(dtype) ->
   Σ ;;; Γ ,,, fix_context mfix' ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
     : lift0 #|fix_context mfix'| d'.(dtype).
-Proof using wfΣ gaps hO3A hO4 hDCR hDeepCtx.
+Proof using wfΣ gaps hO3A hO4 hDCR.
   intros wfx' hc elen hty hbod.
   (* (O12): the same comparison, at the same type, in the other context *)
   assert (hbod' : Σ ;;; Γ ,,, fix_context mfix' ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
                     : lift0 #|fix_context mfix| d.(dtype)).
-  { eapply (conv_ctx_change hDeepCtx);
+  { eapply (conv_ctx_change);
       [exact hc|exact wfx'
       |exact (ctx_bodies_eq_fix_context (Γ := Γ) (eq_sym elen))|exact hbod]. }
   clear hbod hc.
@@ -409,7 +408,7 @@ Lemma cumul_mfixpoint_swap {Γ mfix mfix'} :
   wf_local Σ (Γ ,,, fix_context mfix') ->
   fix_swap_data Γ mfix mfix' ->
   cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix' mfix.
-Proof using wfΣ gaps hO3A hO4 hDCR hDeepCtx.
+Proof using wfΣ gaps hO3A hO4 hDCR.
   intros wfΓ wfx' hall.
   assert (elen : #|mfix| = #|mfix'|) by exact (All2_length hall).
   (* the context relation, out of the FORWARD [dtype] comparisons *)
@@ -463,7 +462,7 @@ Lemma cn_Fix_sym {Γ mfix mfix' idx decl} :
   fix_swap_data Γ mfix mfix' ->
   ∑ B s, (Σ ;;; Γ ⊢ tFix mfix' idx ~N[Conv] tFix mfix idx ▹ B)
          × (Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] B : tSort s).
-Proof using wfΣ gaps hO3A hO4 hDCR hDeepCtx.
+Proof using wfΣ gaps hO3A hO4 hDCR.
   intros hnth wfΓ hg hg' hty hbod hty' hbod' hwf hwf' hdata.
   destruct (All2_nth_error_Some _ _ hdata hnth) as (d' & hnth' & (s & hfw & _)).
   assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
@@ -490,7 +489,7 @@ Lemma cn_CoFix_sym {Γ mfix mfix' idx decl} :
   fix_swap_data Γ mfix mfix' ->
   ∑ B s, (Σ ;;; Γ ⊢ tCoFix mfix' idx ~N[Conv] tCoFix mfix idx ▹ B)
          × (Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] B : tSort s).
-Proof using wfΣ gaps hO3A hO4 hDCR hDeepCtx.
+Proof using wfΣ gaps hO3A hO4 hDCR.
   intros hnth wfΓ hg hg' hty hbod hty' hbod' hwf hwf' hdata.
   destruct (All2_nth_error_Some _ _ hdata hnth) as (d' & hnth' & (s & hfw & _)).
   assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))

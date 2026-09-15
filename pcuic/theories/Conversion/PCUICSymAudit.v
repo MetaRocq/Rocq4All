@@ -186,15 +186,13 @@ Qed.
 Context (hCompleteA : CompleteAStatement Σ).
 
 (** Weakening of the algorithmic judgement now also needs the case data and
-    the deep normalization witnesses moved along a renaming, and stability
-    under context conversion needs them moved along a context change; see
-    [PCUICAlgoConvRename.DeepCaseDataRename] and
-    [PCUICNormal.DeepTypeContextChange]. *)
+    the deep normalization witnesses moved along a renaming; see
+    [PCUICAlgoConvRename.DeepCaseDataRename].  The corresponding move along a
+    CONTEXT change is proved, [PCUICNormal.deep_type_ctx]. *)
 Context (hDCR : DeepCaseDataRename Σ).
-Context (hDeepCtx : DeepTypeContextChange Σ).
 
 Lemma const_univ_congr_of_completeness : const_univ_congr.
-Proof using wfΣ hCompleteA hDCR hDeepCtx.
+Proof using wfΣ hCompleteA hDCR.
   intros Γ c decl u u' wfΓ hd hu hu' hcmp.
   pose proof (ond := on_declared_constant wfΣ hd).
   destruct ond as (_ & s & hs & _). cbn in hs.
@@ -220,7 +218,7 @@ Proof using wfΣ hCompleteA hDCR hDeepCtx.
 Qed.
 
 Lemma hConstSym_of_completeness : ConstSymStatement Σ.
-Proof using wfΣ hCompleteA hDCR hDeepCtx.
+Proof using wfΣ hCompleteA hDCR.
   exact (hConstSym_of_const_univ_congr const_univ_congr_of_completeness).
 Qed.
 
@@ -397,13 +395,13 @@ Lemma cumul_predicate_swap {Γ ci p p' c c' brs brs' pty typs ps indices'} :
   case_swap_data Γ ci p p' c c' brs brs' pty typs ps indices' ->
   cumul_predicate (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A)
     (compare_universe Σ Conv) Γ p' p pty ps.
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intros (hpars & huniv & hctx & hret) (spars & sret & _ & sctx & _).
   destruct sctx as [scum swf sbod].
   refine (spars, (_, (_, _))).
   - now symmetry.
   - now symmetry.
-  - eapply (conv_ctx_change hDeepCtx); [exact scum|exact swf|exact sbod|exact sret].
+  - eapply (conv_ctx_change); [exact scum|exact swf|exact sbod|exact sret].
 Qed.
 
 (** The branches, the other way round.  Same story branch by branch. *)
@@ -411,7 +409,7 @@ Lemma cumul_branches_swap {Γ ci p p' c c' brs brs' pty typs ps indices'} :
   cumul_branches (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ p brs brs' typs ->
   case_swap_data Γ ci p p' c c' brs brs' pty typs ps indices' ->
   cumul_branches (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ p' brs' brs typs.
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intros hbrs (_ & _ & sbrs & _ & _).
   unfold cumul_branches, cumul_branch in *.
   pose proof (hmix := All3_mix hbrs sbrs).
@@ -420,7 +418,7 @@ Proof using wfΣ hDeepCtx.
   destruct hd as ((eqb & hbod) & (sbod & sctx)).
   destruct sctx as [scum swf sbodies].
   constructor; [|exact ih]. split; [now symmetry|].
-  eapply (conv_ctx_change hDeepCtx); [exact scum|exact swf|exact sbodies|exact sbod].
+  eapply (conv_ctx_change); [exact scum|exact swf|exact sbodies|exact sbod].
 Qed.
 
 (** The [cn_Case] case of (O5), NON-CIRCULARLY: the premises are those of the
@@ -466,7 +464,7 @@ Lemma cn_Case_sym {Γ ci p p' pty ps c c' brs brs' typs indices indices'
           ≤A[Conv] mkApps ptm' (indices' ++ [c']) : tSort s) ->
   ∑ B s, (Σ ;;; Γ ⊢ tCase ci p' c' brs' ~N[Conv] tCase ci p c brs ▹ B)
          × (Σ ;;; Γ ⊢ mkApps ptm (indices ++ [c]) ≤A[Conv] B : tSort s).
-Proof using wfΣ hDCR hDeepCtx.
+Proof using wfΣ hDCR.
   intros predctx ptm predctx' ptm' hdecl hret hside hbrty hret' hside' hbrty'
     hrelci hp hbrs hscr hdata hty.
   destruct hty as [s hty].

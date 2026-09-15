@@ -1095,26 +1095,9 @@ End Unique.
 (*  may move, which is what the conversion clients need.                        *)
 (* ========================================================================== *)
 
-Definition ctx_bodies_eq (Δ Γ : context) : Prop :=
-  forall i, option_map decl_body (nth_error Δ i)
-            = option_map decl_body (nth_error Γ i).
-
-Lemma ctx_bodies_eq_refl {Γ} : ctx_bodies_eq Γ Γ.
-Proof. intro i; reflexivity. Qed.
-
-Lemma ctx_bodies_eq_snoc {Δ Γ d d'} :
-  ctx_bodies_eq Δ Γ -> decl_body d = decl_body d' ->
-  ctx_bodies_eq (Δ ,, d) (Γ ,, d').
-Proof.
-  intros h e [|i]; cbn; [now rewrite e|exact (h i)].
-Qed.
-
-Lemma ctx_bodies_eq_app {Δ Γ Ξ} :
-  ctx_bodies_eq Δ Γ -> ctx_bodies_eq (Δ ,,, Ξ) (Γ ,,, Ξ).
-Proof.
-  intro h. induction Ξ as [|d Ξ ih]; [exact h|].
-  now apply ctx_bodies_eq_snoc.
-Qed.
+(** [ctx_bodies_eq] and its three lemmas live in Conversion/PCUICNormal.v,
+    since the deep relation reads bodies at [dn_rel] and [dn_whne_rel] for
+    exactly the same reason and its own context-change theorem needs them. *)
 
 Section ContextChange.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -1122,9 +1105,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (** [wh_iota_irrel] and [whne_tCase_irrel] guard on two [deep_type]
     derivations under the branch context, so moving them is exactly what
     [context_cumulativity_typing] is for the typing premises of the other
-    rules.  The deep relation has no context-change theorem yet, so it is a
-    hypothesis; [PCUICNormal.DeepTypeContextChange] states it. *)
-Context (hDeepCtx : DeepTypeContextChange Σ).
+    rules.  [PCUICNormal.deep_type_ctx] is that move, and it is PROVED, so
+    nothing is assumed here. *)
 
 (** The two go together, because the fourth stuck-fixpoint case of [whne]
     carries a [whnf] premise.  They need the decorated relation, because that
@@ -1132,7 +1114,7 @@ Context (hDeepCtx : DeepTypeContextChange Σ).
 Lemma whne_whnf_ctx {Γ Δ} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   (forall t, whne Σ Γ t -> whne Σ Δ t) × (forall t, whnf Σ Γ t -> whnf Σ Δ t).
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intros hc hw hb.
   apply (whne_whnf_mutrect Σ Γ (fun t _ => whne Σ Δ t) (fun t _ => whnf Σ Δ t));
     cbn.
@@ -1160,8 +1142,8 @@ Proof using wfΣ hDeepCtx.
     intros ci p c brs d nl nr hl hr he.
     pose proof (context_cumulativity_wf_local hc hw d.(ic_context_wf)) as W.
     eapply (whne_tCase_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl nr).
-    + exact (hDeepCtx _ _ _ _ _ (snd W) (fst W) hl).
-    + exact (hDeepCtx _ _ _ _ _ (snd W) (fst W) hr).
+    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) hl).
+    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) hr).
     + exact he.
   - (* whne_tCase_empty: only the scrutinee's typing has to move *)
     intros ci p c mdecl idecl indices hd hce ht hirr.
@@ -1181,12 +1163,12 @@ Qed.
 Lemma whne_ctx {Γ Δ t} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   whne Σ Γ t -> whne Σ Δ t.
-Proof using wfΣ hDeepCtx. intros hc hw hb. exact (fst (whne_whnf_ctx hc hw hb) t). Qed.
+Proof using wfΣ. intros hc hw hb. exact (fst (whne_whnf_ctx hc hw hb) t). Qed.
 
 Lemma whnf_ctx {Γ Δ t} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   whnf Σ Γ t -> whnf Σ Δ t.
-Proof using wfΣ hDeepCtx. intros hc hw hb. exact (snd (whne_whnf_ctx hc hw hb) t). Qed.
+Proof using wfΣ. intros hc hw hb. exact (snd (whne_whnf_ctx hc hw hb) t). Qed.
 
 (** The strategy itself.  Beyond the bodies this needs the decorated context
     relation, because [wh_iota] and [wh_fix] carry typing premises and
@@ -1194,7 +1176,7 @@ Proof using wfΣ hDeepCtx. intros hc hw hb. exact (snd (whne_whnf_ctx hc hw hb) 
 Lemma whred1_ctx {Γ Δ t v} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   Σ ;;; Γ |- t ⇝w v -> Σ ;;; Δ |- t ⇝w v.
-Proof using wfΣ hDeepCtx.
+Proof using wfΣ.
   intros hc hw hb h. induction h.
   - apply wh_beta.
   - apply wh_zeta.
@@ -1212,8 +1194,8 @@ Proof using wfΣ hDeepCtx.
        it is unchanged by the move, by computation. *)
     pose proof (context_cumulativity_wf_local hc hw d.(ic_context_wf)) as W.
     eapply (wh_iota_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl nr).
-    + exact (hDeepCtx _ _ _ _ _ (snd W) (fst W) d0).
-    + exact (hDeepCtx _ _ _ _ _ (snd W) (fst W) d1).
+    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) d0).
+    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) d1).
     + eassumption.
   - now eapply wh_cofix_case.
   - now eapply wh_cofix_proj.

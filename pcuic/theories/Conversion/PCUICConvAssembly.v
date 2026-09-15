@@ -134,7 +134,6 @@ Context (hRelExcl : forall Σ : global_env_ext, wf Σ -> relevance_exclusive Σ)
            guards.  See Conversion/PCUICNormalLegacy.v. *)
         (hTestConsistent : forall Σ : global_env_ext, wf Σ ->
             IrrelevantCaseTestConsistent Σ)
-        (hDeepCtx : forall Σ : global_env_ext, wf Σ -> DeepTypeContextChange Σ)
         (hNoSortSProp : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)
         (hArityReach : forall Σ : global_env_ext, wf Σ ->
             @arity_reach_not_sort cf Σ)
@@ -300,9 +299,9 @@ Definition assembled_no_cofix_at_sort
 (** Admissibility of type conversion for the algorithmic judgement. *)
 Theorem assembled_algo_type_conversion : @AlgoTypeConversionStatement cf.
 Proof using hbeta hrelidx hiotaidx hdeepsound hCtorParams hRecordProj gaps hNeTypeEq
-            hRelExcl hTestConsistent hDeepCtx hNoSortSProp hArityReach hRelUniq
+            hRelExcl hTestConsistent hNoSortSProp hArityReach hRelUniq
             hCoFixReindex hConstructReindex hProjIndices hCtorSpine.
-  exact (algo_type_conversion hRelExcl hTestConsistent hDeepCtx hdeepsound
+  exact (algo_type_conversion hRelExcl hTestConsistent hdeepsound
            gaps hNoSortSProp hArityReach
            hCoFixReindex hRelUniq
            hbeta hrelidx hiotaidx

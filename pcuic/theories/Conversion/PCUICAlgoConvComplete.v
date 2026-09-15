@@ -111,7 +111,6 @@ Context (hBeta : beta_obligation Σ)
     Conversion/PCUICNormalLegacy.v. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ)
         (hDeepSound : DeepTypeComparisonSound Σ)
-        (hDeepCtx : DeepTypeContextChange Σ)
         (hDCR : DeepCaseDataRename Σ).
 
 (** (O1) at [whred1] is NOT assumed: Conversion/PCUICWhredSR.v proves it from
@@ -260,7 +259,7 @@ Context (hProjIndices : ProjIndicesStatement Σ).
     Conversion/PCUICAlgoConvType.v at this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hrel hTest hDeepCtx gaps hSort hRelUniq hArityReach
+    @conv_type_conv cf Σ wfΣ hrel hTest gaps hSort hRelUniq hArityReach
       hBeta hRelIdx hIotaIdx hCtorParams hRecordProj hCtorSpine hDeepSound hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
@@ -314,7 +313,7 @@ Context (hNeTypeEqA : @NeTypeEqAlgoStatement cf Σ).
     makes the eta recursion terminate. *)
 Let hProdNe : NeutralAtProdStatement Σ :=
   @neutral_at_prod cf no Σ wfΣ normΣ hrel hO2 gaps hBeta hRelIdx hIotaIdx
-    hTest hDeepSound hDeepCtx hDCR
+    hTest hDeepSound hDCR
     hProd hInd hCase hCaseIrrel hProj hFix hSort hNeTypeEqA hRelUniq hArityReach
     hProdChain hCtorParams hRecordProj hCtorSpine hO14
     hConstructReindex hCoFixReindex hProjIndices.
@@ -353,7 +352,7 @@ Context (hRefl : AlgoReflStatement Σ).
 Lemma algo_refl_whnf {Γ t A} :
   whnf Σ Γ A -> whnf Σ Γ t -> Σ ;;; Γ |- t : A ->
   Σ ;;; Γ ⊢ t ≤D[Conv] t : A.
-Proof using wfΣ hrel hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hTest hDeepSound hDCR hCaseIrrel.
   intros wA wt ht.
   pose proof (h := hRefl _ _ _ ht). depelim h.
   rewrite (red_typed_at_whnf (hrel := hrel) (hTest := hTest) wA r) in r0, r1, c.
@@ -379,7 +378,7 @@ Lemma whred1_algo {Γ t v A s} :
   Σ ;;; Γ |- t : A ->
   Σ ;;; Γ |- t ⇝w v ->
   Σ ;;; Γ ⊢ t ≤A[Conv] v : A.
-Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
   intros hA ht st.
   destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
   assert (htB : Σ ;;; Γ |- t : B)
@@ -423,7 +422,7 @@ Lemma whred_algo {Γ t v A s} :
   Σ ;;; Γ |- t : A ->
   whred (Σ := Σ) Γ t v ->
   Σ ;;; Γ ⊢ t ≤A[Conv] v : A.
-Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
   intros hA ht st.
   destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
   assert (htB : Σ ;;; Γ |- t : B)
@@ -563,7 +562,7 @@ Lemma complete_step {Γ pb t v A} :
   Σ ;;; Γ ⊢ t ≤S[pb] v : A ->
   Σ ;;; Γ |- t ⇝w v ->
   Σ ;;; Γ ⊢ t ≤A[pb] v : A.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hs st.
   destruct (hSpecTyped _ _ _ _ _ hs) as [ht _].
   destruct (hValid _ _ _ ht) as (s & hA).
@@ -582,7 +581,7 @@ Lemma complete_beta {Γ pb na A t a B sB} :
   Σ ;;; Γ ,, vass na A |- B : tSort sB ->
   Σ ;;; Γ |- a : A ->
   Σ ;;; Γ ⊢ tApp (tLambda na A t) a ≤A[pb] t {0 := a} : B {0 := a}.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hj ht hB ha.
   apply complete_step; [now eapply cumul_beta|apply wh_beta].
 Qed.
@@ -593,7 +592,7 @@ Lemma complete_zeta {Γ pb na A t a B sB} :
   Σ ;;; Γ ,, vdef na a A |- t : B ->
   Σ ;;; Γ ,, vdef na a A |- B : tSort sB ->
   Σ ;;; Γ ⊢ tLetIn na a A t ≤A[pb] t {0 := a} : B {0 := a}.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hj ht hB.
   apply complete_step; [now eapply cumul_zeta|apply wh_zeta].
 Qed.
@@ -604,7 +603,7 @@ Lemma complete_rel {Γ pb i body decl} :
   nth_error Γ i = Some decl ->
   decl_body decl = Some body ->
   Σ ;;; Γ ⊢ tRel i ≤A[pb] lift0 (S i) body : lift0 (S i) (decl_type decl).
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hwf he hb.
   apply complete_step; [now eapply cumul_rel|exact (rel_whred1 he hb)].
 Qed.
@@ -652,7 +651,7 @@ Lemma complete_iota_rel {Γ pb ci mdecl idecl c u args p ps brs br indices} :
   Σ ;;; Γ ⊢ tCase ci p (mkApps (tConstruct ci.(ci_ind) c u) args) brs
        ≤A[pb] iota_red ci.(ci_npar) p args br
        : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c u) args]).
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   cbn zeta. intros hdecl hty hirrel hret hside hbr hnth hlen.
   apply complete_step.
   - now eapply cumul_iota_rel.
@@ -670,7 +669,7 @@ Lemma complete_fix {Γ pb mfix idx args narg fn arg Targ T} :
   Σ ;;; Γ |- arg : Targ ->
   is_relevant typing Σ Γ Targ ->
   Σ ;;; Γ ⊢ mkApps (tFix mfix idx) args ≤A[pb] mkApps fn args : T.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hty hu hc he ha hr.
   apply complete_step.
   - now eapply cumul_fix.
@@ -686,7 +685,7 @@ Lemma complete_cofix_case {Γ pb ip p mfix idx args narg fn brs T} :
   unfold_cofix mfix idx = Some (narg, fn) ->
   Σ ;;; Γ ⊢ tCase ip p (mkApps (tCoFix mfix idx) args) brs
        ≤A[pb] tCase ip p (mkApps fn args) brs : T.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hlook hty hu.
   apply complete_step; [now eapply cumul_cofix_case|now eapply wh_cofix_case].
 Qed.
@@ -697,7 +696,7 @@ Lemma complete_cofix_proj {Γ pb p mfix idx args narg fn T} :
   unfold_cofix mfix idx = Some (narg, fn) ->
   Σ ;;; Γ ⊢ tProj p (mkApps (tCoFix mfix idx) args)
        ≤A[pb] tProj p (mkApps fn args) : T.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hty hu.
   apply complete_step; [now eapply cumul_cofix_proj|now eapply wh_cofix_proj].
 Qed.
@@ -708,7 +707,7 @@ Lemma complete_delta {Γ pb c decl body u} :
   Σ ;;; Γ |- tConst c u : decl.(cst_type)@[u] ->
   decl.(cst_body) = Some body ->
   Σ ;;; Γ ⊢ tConst c u ≤A[pb] body@[u] : decl.(cst_type)@[u].
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hd hty hb.
   apply complete_step; [now eapply cumul_delta|now eapply wh_delta].
 Qed.
@@ -718,7 +717,7 @@ Lemma complete_proj {Γ pb p args u arg T} :
   Σ ;;; Γ |- tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) : T ->
   nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
   Σ ;;; Γ ⊢ tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) ≤A[pb] arg : T.
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hty he.
   apply complete_step; [now eapply cumul_proj|now eapply wh_proj].
 Qed.
@@ -731,7 +730,7 @@ Qed.
     closes: it is the hypothesis itself, and section 6 says what that costs. *)
 Lemma complete_Refl {Γ pb t A} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ ⊢ t ≤A[pb] t : A.
-Proof using hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hRefl hTest hDeepSound hDCR hCaseIrrel.
   intro ht. destruct pb; [exact (hRefl _ _ _ ht)|].
   exact (hO6 Σ Γ t t A (hRefl _ _ _ ht)).
 Qed.
@@ -855,7 +854,7 @@ Lemma red_typed_to_whnf_algo {Γ A B s} :
   Σ ;;; Γ |- A : tSort s ->
   red_typed typing Σ Γ (tSort s) A B -> whnf Σ Γ B ->
   Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s.
-Proof using wfΣ hrel hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hTest hDeepSound hDCR hCaseIrrel.
   intros hA rA wB.
   assert (hS : Σ ;;; Γ |- tSort s : tSort (Sort.super s))
     by (apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort wfΣ hA)]).
@@ -887,7 +886,7 @@ Lemma complete_Construct {Γ pb i k u u' mdecl idecl cdecl} :
   cmp_universe_instance (compare_universe Σ Conv) u u' ->
   Σ ;;; Γ ⊢ tConstruct i k u ≤A[pb] tConstruct i k u'
        : type_of_constructor mdecl cdecl (i, k) u.
-Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hwf hdecl hc hc' hcmp.
   destruct (hSpecTyped _ _ _ _ _
               (cumul_Construct typing Σ Γ pb i k u u' mdecl idecl cdecl
@@ -1105,7 +1104,7 @@ Lemma whred1_algo_sym {Γ t v A s} :
   Σ ;;; Γ |- t : A ->
   Σ ;;; Γ |- t ⇝w v ->
   Σ ;;; Γ ⊢ v ≤A[Conv] t : A.
-Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hSR hO2 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
   intros hA ht st.
   destruct (hWhnfOf _ _ _ hA) as (B & rA & wB).
   assert (htB : Σ ;;; Γ |- t : B)
@@ -1135,7 +1134,7 @@ Lemma cc_red_type_prepend {Γ pb t u A A1 s} :
   Σ ;;; Γ |- A ⇝w A1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A.
-Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
   intros hA st h.
   assert (hS : Σ ;;; Γ |- tSort s : tSort (Sort.super s))
     by (apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort wfΣ hA)]).
@@ -1164,7 +1163,7 @@ Lemma complete_LetIn (hLetSubst : ConvCheckSubstLetStatement Σ)
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤S[Conv] u' : codom ->
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤A[Conv] u' : codom ->
   Σ ;;; Γ ⊢ tLetIn na t ty u ≤A[pb] tLetIn na' t' ty' u' : tLetIn na t ty codom.
-Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped hTest hDeepSound hDCR hCaseIrrel.
   intros hna hj htS htA htyS htyA hcod huS huA.
   destruct (hSpecTyped _ _ _ _ _ htS) as [htt htt'].
   destruct (hSpecTyped _ _ _ _ _ huS) as [huu huu'].
@@ -1261,7 +1260,7 @@ Qed.
 Lemma refl_eta_lambda {Γ na A0 B0 na' ty b} :
   Σ ;;; Γ |- tLambda na' ty b : tProd na A0 B0 ->
   Σ ;;; Γ ⊢ tLambda na' ty b ≤D[Conv] tLambda na' ty b : tProd na A0 B0.
-Proof using wfΣ hrel hRefl hSR hO2 hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hRefl hSR hO2 hValid hTest hDeepSound hDCR hCaseIrrel.
   intro hL.
   destruct (hValid _ _ _ hL) as (sp & hP).
   pose proof (hj := inversion_Prod_binder hP na A0 B0 eq_refl).
@@ -1410,7 +1409,7 @@ Qed.
 Lemma refl_at_prod {Γ na a b S} :
   Σ ;;; Γ |- tProd na a b : tSort S ->
   Σ ;;; Γ ⊢ tProd na a b ≤D[Conv] tProd na a b : tSort S.
-Proof using wfΣ hSortChain hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hSortChain hRefl hTest hDeepSound hDCR hCaseIrrel.
   intro h.
   destruct (prod_type_chain (typing_prod_type h na a b eq_refl))
     as [s1 [s2 [ha [hb ch]]]].
@@ -1434,7 +1433,7 @@ Lemma refl_at_prod_check {Γ na a b A S s} :
   red_typed typing Σ Γ (tSort s) A (tSort S) ->
   Σ ;;; Γ |- tProd na a b : A ->
   Σ ;;; Γ ⊢ tProd na a b ≤A[Conv] tProd na a b : A.
-Proof using wfΣ hSortChain hRefl hO2 hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hSortChain hRefl hO2 hTest hDeepSound hDCR hCaseIrrel.
   intros hA rA h.
   eapply refl_check_of_whnf; [apply whnf_tProd|exact hA|exact rA|exact h|].
   intro h'. exact (refl_at_prod h').
@@ -1465,7 +1464,7 @@ Lemma refl_mfixpoint {Γ mfix} :
   All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
   cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix mfix.
-Proof using hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hRefl hTest hDeepSound hDCR hCaseIrrel.
   intros hty hbody.
   eapply All_All2; [exact (All_prod _ _ _ _ hty hbody)|].
   intros d [ht hb].
@@ -1494,7 +1493,7 @@ Qed.
 Lemma refl_ne_fix {Γ mfix idx T} :
   Σ ;;; Γ |- tFix mfix idx : T ->
   ∑ decl, Σ ;;; Γ ⊢ tFix mfix idx ~N[Conv] tFix mfix idx ▹ decl.(dtype).
-Proof using hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hRefl hTest hDeepSound hDCR hCaseIrrel.
   intro h.
   destruct (typing_fix_base h mfix idx eq_refl)
     as [decl [wfΓ [hguard [hnth [hty [hbody hwf]]]]]].
@@ -1509,7 +1508,7 @@ Qed.
 Lemma refl_ne_cofix {Γ mfix idx T} :
   Σ ;;; Γ |- tCoFix mfix idx : T ->
   ∑ decl, Σ ;;; Γ ⊢ tCoFix mfix idx ~N[Conv] tCoFix mfix idx ▹ decl.(dtype).
-Proof using hRefl hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hRefl hTest hDeepSound hDCR hCaseIrrel.
   intro h.
   destruct (typing_cofix_base h mfix idx eq_refl)
     as [decl [wfΓ [hguard [hnth [hty [hbody hwf]]]]]].
@@ -1584,7 +1583,7 @@ Lemma refl_ne_app (hReflNe : AlgoReflNeStatement Σ) {Γ t a T} :
   ∑ B, Σ ;;; Γ ⊢ tApp t a ~N[Conv] tApp t a ▹ B.
 Proof using wfΣ hO2 hValid hWhnfOf hSort hNeTypeEqA hO4 hRefl hBeta hRelIdx
       hIotaIdx hCtorParams hRecordProj hCtorSpine hO14 gaps
-      hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+      hTest hDeepSound hDCR hCaseIrrel.
   intros wt wta h.
   destruct (inversion_App h) as (na & A & B0 & ht & ha & hret).
   destruct (hReflNe Γ t _ wt ht) as [C hne].
@@ -1833,7 +1832,7 @@ Lemma complete_CoFix {Γ pb mfix mfix' idx decl} :
   cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤S[Conv] u : A) Γ mfix mfix' ->
   cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix mfix' ->
   Σ ;;; Γ ⊢ tCoFix mfix idx ≤A[pb] tCoFix mfix' idx : decl.(dtype).
-Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hnth hwf hg hg' ht hb ht' hb' hwfx hwfx' hcvS hcvA.
   destruct (hSpecTyped _ _ _ _ _
               (cumul_CoFix typing Σ Γ pb mfix mfix' idx decl hnth hwf hg hg'
@@ -1871,7 +1870,7 @@ Lemma cc_red_strip {Γ pb t t1 u u1 A} :
   Σ ;;; Γ |- t ⇝w t1 -> Σ ;;; Γ |- u ⇝w u1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
   Σ ;;; Γ ⊢ t1 ≤A[pb] u1 : A.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   intros st su h. depelim h.
   rename r0 into rt, r1 into ru, w0 into wt, w1 into wu.
   assert (rt1 : red_typed typing Σ Γ B t1 t').
@@ -1892,7 +1891,7 @@ Qed.
 Lemma cc_red_strip_l {Γ pb t t1 u A} :
   Σ ;;; Γ |- t ⇝w t1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t1 ≤A[pb] u : A.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   intros st h. depelim h.
   rename r0 into rt, r1 into ru, w0 into wt, w1 into wu.
   assert (rt1 : red_typed typing Σ Γ B t1 t').
@@ -1906,7 +1905,7 @@ Qed.
 Lemma cc_red_strip_r {Γ pb t u u1 A} :
   Σ ;;; Γ |- u ⇝w u1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤A[pb] u1 : A.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   intros su h. depelim h.
   rename r0 into rt, r1 into ru, w0 into wt, w1 into wu.
   assert (ru1 : red_typed typing Σ Γ B u1 u').
@@ -1920,7 +1919,7 @@ Qed.
 Lemma cc_red_strip_whred_l {Γ pb t t1 u A} :
   whred (Σ := Σ) Γ t t1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t1 ≤A[pb] u : A.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   induction 1 as [t0|t0 w0 v0 s0 _ ih]; [exact (fun h => h)|].
   intro h. exact (ih (cc_red_strip_l s0 h)).
 Qed.
@@ -1928,7 +1927,7 @@ Qed.
 Lemma cc_red_strip_whred_r {Γ pb t u u1 A} :
   whred (Σ := Σ) Γ u u1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤A[pb] u1 : A.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   induction 1 as [u0|u0 w0 v0 s0 _ ih]; [exact (fun h => h)|].
   intro h. exact (ih (cc_red_strip_r s0 h)).
 Qed.
@@ -1966,7 +1965,7 @@ Lemma whred_lift1 {Γ na A T t v} :
   Σ ;;; Γ |- t : T ->
   whred (Σ := Σ) Γ t v ->
   whred (Σ := Σ) (Γ ,, vass na A) (lift0 1 t) (lift0 1 v).
-Proof using wfΣ hSR hDCR hTest hDeepSound hDeepCtx hCaseIrrel.
+Proof using wfΣ hSR hDCR hTest hDeepSound hCaseIrrel.
   intros wf wext hty h.
   induction h as [t0|t0 w0 v0 s0 _ ih] in T, hty |- *; [constructor|].
   econstructor.
@@ -1977,7 +1976,7 @@ Qed.
 (** A sequence under an application, by [wh_app]. *)
 Lemma whred_app_l {Γ f f' a} :
   whred (Σ := Σ) Γ f f' -> whred (Σ := Σ) Γ (tApp f a) (tApp f' a).
-Proof using Type hDCR hTest hDeepSound hDeepCtx hCaseIrrel.
+Proof using Type hDCR hTest hDeepSound hCaseIrrel.
   induction 1 as [f0|f0 g0 h0 s0 _ ih]; [constructor|].
   econstructor; [exact (wh_app _ _ _ _ _ s0)|exact ih].
 Qed.
@@ -1990,7 +1989,7 @@ Lemma complete_eta_fun {Γ pb na t u A B} :
   Σ ;;; Γ ,, vass na A ⊢ tApp (lift0 1 t) (tRel 0)
        ≤A[Conv] tApp (lift0 1 u) (tRel 0) : B ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : tProd na A B.
-Proof using wfΣ hrel hSR hO2 hWhnfOf hValid hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hSR hO2 hWhnfOf hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hj ht hu heta.
   assert (wf : wf_local Σ Γ) by exact (typing_wf_local ht).
   assert (wext : wf_local Σ (Γ ,, vass na A))
@@ -2033,7 +2032,7 @@ Lemma complete_Const
   consistent_instance_ext Σ decl.(cst_universes) u' ->
   cmp_universe_instance (compare_universe Σ Conv) u u' ->
   Σ ;;; Γ ⊢ tConst c u ≤A[pb] tConst c u' : decl.(cst_type)@[u].
-Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hProdNe hShape hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hProdNe hShape hTest hDeepSound hDCR hCaseIrrel.
   intros hwf hd hc hc' hcmp.
   destruct (decl.(cst_body)) as [body|] eqn:hb.
   - destruct (hSpecTyped _ _ _ _ _
@@ -2139,7 +2138,7 @@ Qed.
     the only [whnf] rule that could take it is [whnf_ne], the value rules all
     having a canonical head. *)
 Lemma whnf_tProj_whne {Γ p t} : whnf Σ Γ (tProj p t) -> whne Σ Γ t.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   intro h. eapply whne_tProj_inv. eapply whnf_whne; [exact h|reflexivity].
 Qed.
 
@@ -2194,7 +2193,7 @@ Lemma complete_Proj_step
   Σ ;;; Γ |- tProj p cn' : subst0 (c :: List.rev args) pdecl.(proj_type)@[u] ->
   Σ ;;; Γ ⊢ tProj p cn ≤A[pb] tProj p cn'
        : subst0 (c :: List.rev args) pdecl.(proj_type)@[u].
-Proof using wfΣ hrel hO2 hWhnfOf hValid hO4 hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hO2 hWhnfOf hValid hO4 hTest hDeepSound hDCR hCaseIrrel.
   intros hd hlen hc rc wcn wcn' hne hne' hcn hcn' hcd hpcn hpcn'.
   destruct (whnf_or_step hpcn (fun h => hne (whnf_tProj_whne h))) as (v & sv).
   destruct (whnf_or_step hpcn' (fun h => hne' (whnf_tProj_whne h))) as (v' & sv').
@@ -2229,7 +2228,7 @@ Lemma complete_Proj
   Σ ;;; Γ ⊢ c ≤A[Conv] c' : mkApps (tInd p.(proj_ind) u) args ->
   Σ ;;; Γ ⊢ tProj p c ≤A[pb] tProj p c'
        : subst0 (c :: List.rev args) pdecl.(proj_type)@[u].
-Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hO4 hProdNe hShape hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hO4 hProdNe hShape hTest hDeepSound hDCR hCaseIrrel.
   intros hd hlen hs hcS hcA.
   destruct (hSpecTyped _ _ _ _ _ hcS) as [hc hc'].
   destruct (hSpecTyped _ _ _ _ _
@@ -2376,7 +2375,7 @@ Qed.
 Lemma whnf_tCase_whne {Γ ci pr t brs} :
   inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
   whnf Σ Γ (tCase ci pr t brs) -> whne Σ Γ t.
-Proof using wfΣ hrel hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hTest hDeepSound hDCR hCaseIrrel.
   intros hlook h. eapply (whne_tCase_inv hlook).
   eapply whnf_whne; [exact h|reflexivity].
 Qed.
@@ -2475,7 +2474,7 @@ Lemma complete_Case_at_whnf
   Σ ;;; Γ |- tCase ci p' cn' brs' : mkApps ptm (indices ++ [c]) ->
   Σ ;;; Γ ⊢ tCase ci p cn brs ≤A[pb] tCase ci p' cn' brs'
        : mkApps ptm (indices ++ [c]).
-Proof using wfΣ hrel hO2 hWhnfOf hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hO2 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
   cbn zeta. intros hdecl hlook hret hside hbrty hpred hbrs wcn wcn' hcn hcn' hcd
     htcn htcn'.
   destruct (hWhnfOf _ _ _ htcn) as (v & rv & wv).
@@ -2555,7 +2554,7 @@ Lemma complete_Case
     Γ p brs brs' typs ->
   Σ ;;; Γ ⊢ tCase ci p c brs ≤A[pb] tCase ci p' c' brs'
        : mkApps ptm (indices ++ [c]).
-Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hTest hDeepSound hDeepCtx hDCR hCaseIrrel.
+Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hTest hDeepSound hDCR hCaseIrrel.
   cbn zeta. intros hdecl hlook hret hside hbrty hret' hside' hbrty' hpred hcS hcA hbrs.
   assert (hpredS : cumul_predicate (fun Δ t u A => Σ ;;; Δ ⊢ t ≤S[Conv] u : A)
                      (compare_universe Σ Conv) Γ p p' pty ps)
