@@ -230,6 +230,40 @@ takes `DeepNormalComplete` in its place.
 neutral inversion that is (O8) in deep clothing; everything structural is
 now discharged. Nothing is admitted.
 
+**2026-09-15: the neutral case, and all four shapes of deep comparison
+completeness.** The neutral shape needs no comparison principle of its own.
+A neutral TYPE is a neutral TERM inhabiting a sort, so it reduces to the same
+term-layer statement the argument spine already needs. The two side
+conditions of `dn_normal_neutral`, which exclude function eta and record eta,
+are vacuous there because the type in question is a sort; both reductions are
+reflexive because the subject is already weak head normal and so is the sort
+it inhabits.
+
+That closes the fourth shape, and with it the whole structural part:
+
+```
+DeepTypeComparisonComplete Sigma
+  <- cumul_typing_gaps Sigma
+     DeepTypeCtorInjStatement Sigma
+     DeepTypeSortAlign Sigma
+     DeepNormalComplete Sigma
+```
+
+`DeepTypeCompleteInd` and `DeepTypeCompleteNe` are no longer hypotheses; both
+are theorems, and the main section takes `DeepNormalComplete` in their place.
+
+So completeness of the deep TYPE comparison is now exactly completeness at
+the TERM layer, plus injectivity and the sort re-indexing. That is the honest
+statement of where the work stands: the type layer contributes nothing more,
+and the neutral inversion that is (O8) in deep clothing lives entirely inside
+`DeepNormalComplete`, where its eta and proof-irrelevance cases live too.
+
+Two things for the expert. `DeepTypeSortAlign`, flagged above, is still the
+one statement here that is about the specification rather than the deep
+layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
+`deep_whne_not_product`, could not be proved their way, since the subject is
+an application; it goes through the head former instead.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,
