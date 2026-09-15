@@ -57,6 +57,71 @@ General deep comparison and hybrid completeness remain open. The linked note
 records the remaining premises and the circular legacy route avoided here.
 No new global axiom or admission is introduced.
 
+**2026-09-15: the legacy weak-head reduction adopts the deep guard.**
+`PCUICNormalLegacy.wh_iota_irrel` was rebuilt on
+`PCUICNormal.irrelevant_case_data` and the deep normal form test, in the shape
+`dn_iota_irrel` gives it. Two things change with it. The scrutinee is no
+longer required to be a constructor spine: the rule projects out of whatever
+`c` is, which is what makes it the operational test of the POPL 27 artifact
+rather than an iota step. And the guard is the decidable comparison of two
+normal forms, where the conversion premise it replaces was not decidable.
+
+That change forces a matching discipline on the other case rules, because a
+rule that fires at an arbitrary scrutinee overlaps with every congruence that
+walks into one. So, exactly as `PCUICNormal` already does:
+
+- `wh_iota`, `wh_cofix_case`, `wh_case`, `whne_tCase`, `whb_case`,
+  `whb_case_c`, `irrel_block`'s case congruence and the algorithmic `cn_Case`
+  now carry `inductive_relevance Sigma ci.(ci_ind) = Some Relevant`, the
+  operational selector, read off the declaration and so a function of the case
+  info alone;
+- `whne` gains `whne_tCase_irrel` and `whne_tCase_empty`, mirroring
+  `dn_whne_case_irrel` and `dn_whne_case_empty`, so that irrelevant matches
+  are still classified;
+- `whblocked` gains `whb_case_irrel`: progress is typing-free and cannot
+  decide an irrelevant match, so it reports it as blocked, and
+  `PCUICNoBlock` decides it from the typing through the new
+  `case_irrel_fires` residue.
+
+Determinism (`whred1_det`) is now proved under `wf Sigma` alone: the selector
+replaces the `relevance_exclusive` argument that used to separate `wh_iota`
+from `wh_iota_irrel`. The no-step theorem and weak-head uniqueness instead
+gain `IrrelevantCaseTestConsistent`, which is what separates `wh_iota_irrel`
+from `whne_tCase_irrel`; this is the same premise
+`PCUICNormalReduction.normal_derivation_nostep` takes, for the same reason.
+
+Four deep-layer statements now travel as named hypotheses. Two existed:
+`DeepTypeComparisonSound` and `IrrelevantCaseTestConsistent`, both moved down
+into `Conversion/PCUICNormal.v` so the legacy development can reach them. Two
+are new and stated there and in `Conversion/PCUICAlgoConvRename.v`:
+`DeepTypeContextChange`, transporting a `deep_type` witness to a context
+below it, and `DeepCaseDataRename`, transporting the case data and the two
+witnesses along a renaming. The deep relation has no context-change or
+renaming theorem yet, and renaming would need one more thing besides: the
+comparator compares normal forms, an independent syntax with its own de Bruijn
+indices, so a renaming moves those too and the boolean has to be shown stable
+under that move.
+
+`Conversion/PCUICNormalBridge.v`, which measures the gap between the two
+presentations, shrinks from five explicit embeddings to two: irrelevant iota
+at an arbitrary proof scrutinee, failed deep tests and empty irrelevant
+matches are now matched by legacy constructors. What remains is the relevant
+iota rule, whose legacy form carries a semantic relevance certificate the raw
+active rule cannot reconstruct, and neutral fixpoints with an irrelevant
+recursive declaration.
+
+Two things are worth the expert's eye. First, `whred1_red1` is now
+conditional: one strategy step is a `red1` step only through
+`DeepTypeComparisonSound`, so termination, subject reduction and (O2) inherit
+that hypothesis. Second, `PCUICAlgoConvComplete.complete_Case` and
+`complete_Case_at_whnf` now carry the operational selector as a premise, which
+`cumul_Case` does not supply; completeness at an irrelevant match is a
+separate obligation and is not claimed. `cumul_Case` was deliberately left
+alone rather than given the selector, since that is a change to the
+specification proper.
+
+Nothing is admitted and no axiom is added; the whole `pcuic` tree builds.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,
@@ -85,7 +150,7 @@ keeps.
 
 ## 1. What needs your ruling
 
-### 1a. Let traversal in `conv_spine` — repaired 2026-09-15 (141)
+### 1a. Let traversal in `conv_spine`, repaired 2026-09-15 (141)
 
 `cd_Ind` and `hcd_Ind` walk declared telescopes that may contain `vdef`
 entries. The shared `conv_spine` now has `cs_let`: it substitutes the body,

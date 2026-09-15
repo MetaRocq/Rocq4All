@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICTyping
   PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICUnivSubst PCUICUnivSubstitutionTyp PCUICWeakeningTyp PCUICValidity
-  PCUICValidityCase PCUICCasePredicate PCUICIndSpine PCUICChainProdInj
+  PCUICValidityCase PCUICCasePredicate PCUICIndSpine PCUICTelescopeWf
   PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.

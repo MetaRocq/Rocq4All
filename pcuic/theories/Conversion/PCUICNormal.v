@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
-  PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping PCUICEquality.
+  PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICGlobalEnv PCUICContextConversionTyp.
 From MetaRocq.PCUIC Require Export PCUICNormalForms.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
@@ -611,6 +611,162 @@ Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
     typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
     { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } }
 }.
+
+Section CaseData.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** The declaration and the unique branch are fixed by the case syntax.
+    Only the indices, sorting and typing witnesses can vary. *)
+Lemma irrelevant_case_shape_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  (ic_mdecl d = ic_mdecl d') * (ic_idecl d = ic_idecl d') *
+  (ic_cdecl d = ic_cdecl d') * (ic_branch d = ic_branch d').
+Proof.
+  pose proof (ic_declared d) as hd. pose proof (ic_declared d') as hd'.
+  unshelve eapply declared_inductive_to_gen in hd, hd'; tea.
+  destruct (declared_inductive_inj hd hd') as [em ei].
+  assert (ec : ic_cdecl d = ic_cdecl d').
+  { pose proof (ic_one_constructor d) as h. rewrite -ei (ic_one_constructor d') in h.
+    congruence. }
+  assert (eb : ic_branch d = ic_branch d').
+  { pose proof (ic_one_branch d) as h. pose proof (ic_one_branch d') as h'. congruence. }
+  exact (((eq_sym em, eq_sym ei), ec), eb).
+Qed.
+
+Lemma irrelevant_case_context_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_context d = ic_context d'.
+Proof.
+  destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
+  unfold ic_context. now rewrite em ei ec eb.
+Qed.
+
+Lemma irrelevant_case_right_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_right d = ic_right d'.
+Proof.
+  destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
+  unfold ic_right. now rewrite em ei ec eb.
+Qed.
+
+Lemma irrelevant_case_left_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_indices d = ic_indices d' -> ic_left d = ic_left d'.
+Proof.
+  intro es. destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
+  unfold ic_left. now rewrite em ei ec eb es.
+Qed.
+
+(** The reduct also ignores the indices and sorting witnesses. *)
+Lemma irrelevant_case_reduct_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_reduct d = ic_reduct d'.
+Proof.
+  destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
+  unfold ic_reduct. now rewrite em ei ec eb.
+Qed.
+End CaseData.
+
+(** Moving an irrelevant singleton match to a context below it.  Every field
+    of [irrelevant_case_data] is a typing or a [wf_local] judgement, so each
+    moves by [context_cumulativity_typing]; the two comparison types live
+    under the branch context, which [context_cumulativity_wf_local] extends
+    the relation to.  The declarations, the branch and the indices are
+    unchanged, so the reduct is unchanged too. *)
+Section CaseDataContext.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Definition irrelevant_case_data_ctx {Γ Δ ci p c brs}
+    (hc : cumul_ctx Σ Δ Γ) (hw : wf_local Σ Δ)
+    (d : irrelevant_case_data Σ Γ ci p c brs)
+    : irrelevant_case_data Σ Δ ci p c brs :=
+  {| ic_mdecl := d.(ic_mdecl); ic_idecl := d.(ic_idecl);
+     ic_cdecl := d.(ic_cdecl); ic_indices := d.(ic_indices);
+     ic_branch := d.(ic_branch); ic_sort := d.(ic_sort);
+     ic_declared := d.(ic_declared);
+     ic_relevance := d.(ic_relevance);
+     ic_elimination := d.(ic_elimination);
+     ic_scrutinee := context_cumulativity_typing hc hw d.(ic_scrutinee);
+     ic_irrelevant :=
+       (d.(ic_irrelevant).π1;
+        (context_cumulativity_typing hc hw (fst d.(ic_irrelevant).π2),
+         snd d.(ic_irrelevant).π2));
+     ic_one_constructor := d.(ic_one_constructor);
+     ic_one_branch := d.(ic_one_branch);
+     ic_case_typing := context_cumulativity_typing hc hw d.(ic_case_typing);
+     ic_context_wf := fst (context_cumulativity_wf_local hc hw d.(ic_context_wf));
+     ic_left_typing := context_cumulativity_typing
+       (snd (context_cumulativity_wf_local hc hw d.(ic_context_wf)))
+       (fst (context_cumulativity_wf_local hc hw d.(ic_context_wf)))
+       d.(ic_left_typing);
+     ic_right_typing := context_cumulativity_typing
+       (snd (context_cumulativity_wf_local hc hw d.(ic_context_wf)))
+       (fst (context_cumulativity_wf_local hc hw d.(ic_context_wf)))
+       d.(ic_right_typing) |}.
+
+(** The projections the reduction rules read off the data are unchanged by
+    the move: none of them mentions the ambient context except through the
+    branch context, which is the same list on both sides.  Each holds by
+    computation, which is why the transport above is a record literal rather
+    than a tactic proof. *)
+Section CaseDataCtxShape.
+Context {Γ Δ ci p c brs} (hc : cumul_ctx Σ Δ Γ) (hw : wf_local Σ Δ)
+  (d : irrelevant_case_data Σ Γ ci p c brs).
+Let d' := irrelevant_case_data_ctx hc hw d.
+
+Lemma ic_ctx_sort : ic_sort d' = ic_sort d.
+Proof using Type. reflexivity. Qed.
+Lemma ic_ctx_left : ic_left d' = ic_left d.
+Proof using Type. reflexivity. Qed.
+Lemma ic_ctx_right : ic_right d' = ic_right d.
+Proof using Type. reflexivity. Qed.
+Lemma ic_ctx_reduct : ic_reduct d' = ic_reduct d.
+Proof using Type. reflexivity. Qed.
+End CaseDataCtxShape.
+
+End CaseDataContext.
+
+(** Moving a deep type normalization witness to a context below it.  The
+    legacy weak-head development needs this for [wh_iota_irrel], whose guard
+    is two [deep_type] derivations under the branch context, exactly as
+    [context_cumulativity_typing] is needed for the typing premises of the
+    other rules.  It is stated and not proved: the corresponding induction
+    over [normal_derivation] does not exist yet, and it is a theorem about
+    the deep relation rather than about weak-head reduction. *)
+Definition DeepTypeContextChange {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ Δ A nA s, cumul_ctx Σ Δ Γ -> wf_local Σ Δ ->
+    deep_type Σ Γ A nA s -> deep_type Σ Δ A nA s.
+
+(** The two open bridges between deep type normalization and declarative
+    conversion. They concern only the type comparison used by irrelevant
+    iota, not hybrid algorithmic conversion. Neither is postulated globally.
+    Existence of normalization witnesses alone does not establish them. *)
+Definition DeepTypeComparisonSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ A B nA nB s,
+    deep_type Σ Γ A nA s -> deep_type Σ Γ B nB s ->
+    normal_form_eqb Σ nA nB = true ->
+    cumulSpec0 typing Σ Γ Conv A B (tSort s).
+
+Definition DeepTypeComparisonComplete {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ A B nA nB s,
+    deep_type Σ Γ A nA s -> deep_type Σ Γ B nB s ->
+    cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+    normal_form_eqb Σ nA nB = true.
+
+(** The local obligation at an irrelevant singleton match: changing its
+    typing data and normalization witnesses must not change the boolean
+    decision. In particular the sorting universes and scrutinee indices may
+    differ. This is an explicit premise, not an axiom or normalization field.
+    The former cumulativity counterexample is excluded by conversion-only
+    typing and universe equality. [PCUICNormalCaseConversionTests] checks the
+    corresponding successful case. The fixpoint/application overlap is also
+    excluded: [dn_neutral_app] rejects fixpoint heads, and
+    [PCUICNormalFixTests] checks the retained spine normalization and case
+    reduction. General consistency remains to be proved. *)
+Definition IrrelevantCaseTestConsistent {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ ci p c brs (d d' : irrelevant_case_data Σ Γ ci p c brs) nl nr nl' nr',
+    deep_type Σ (ic_context d) (ic_left d) nl (ic_sort d) ->
+    deep_type Σ (ic_context d) (ic_right d) nr (ic_sort d) ->
+    deep_type Σ (ic_context d') (ic_left d') nl' (ic_sort d') ->
+    deep_type Σ (ic_context d') (ic_right d') nr' (ic_sort d') ->
+    normal_form_eqb Σ nl nr = normal_form_eqb Σ nl' nr'.
 
 Section MatchDecision.
 Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}

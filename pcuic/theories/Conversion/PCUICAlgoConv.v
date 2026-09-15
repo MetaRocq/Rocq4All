@@ -339,7 +339,11 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction
-     PCUICContextConversionTyp PCUICNormalLegacy.
+     PCUICContextConversionTyp.
+(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+    [whne] and [whred1], and this file is about the LEGACY ones. *)
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
+From MetaRocq.PCUIC Require Import PCUICNormalLegacy.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -919,6 +923,13 @@ with conv_ne {cf : checker_flags}
     let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
     let ptm' := it_mkLambda_or_LetIn predctx' p'.(preturn) in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    (* A match is BLOCKED ON ITS SCRUTINEE only when the inductive is
+       relevant: at an irrelevant one the weak-head machine either fires
+       [wh_iota_irrel] or stops by [whne_tCase_irrel], neither of which looks
+       at the scrutinee, so such a match never reaches this layer through a
+       neutral scrutinee.  The premise mirrors [PCUICNormal.dn_whne_case] and
+       is what [whne_tCase] asks for. *)
+    inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->

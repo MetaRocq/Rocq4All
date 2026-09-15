@@ -64,7 +64,11 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
      PCUICEquality PCUICValidity PCUICValidityFull PCUICCumulTyping
-     PCUICContextConversionTyp PCUICTelescopeChain PCUICSubstCongr.
+     PCUICContextConversionTyp PCUICTelescopeChain PCUICSubstCongr
+     PCUICTelescopeWf.
+(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+    [whne] and [whred1], and this file is about the LEGACY ones. *)
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormalLegacy PCUICAlgoConv
      PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj
      PCUICInduction PCUICSubslet PCUICSubstitution PCUICLiftSubst
@@ -96,60 +100,6 @@ Implicit Types (cf : checker_flags) (Σ : global_env_ext).
 
 Section TelescopeWfLocal.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-
-(** The BODY of a well typed [tLetIn], in the extended context; the companion
-    of [PCUICValidity.inversion_LetIn_decl], which gives the declaration.  The
-    body's type is left open, since [type_LetIn] concludes at a [tLetIn] and a
-    sorting of the whole is only chain-connected to it. *)
-Lemma inversion_LetIn_body {Γ} {na : aname} {b B t T} :
-  Σ ;;; Γ |- tLetIn na b B t : T -> ∑ A, Σ ;;; Γ ,, vdef na b B |- t : A.
-Proof using All.
-  intros H. depind H.
-  - eexists. eassumption.
-  - eauto.
-Qed.
-
-(** A telescope over a well typed body is a well formed context.  Upstream this
-    is [PCUICArities.isType_it_mkProd_or_LetIn_wf_local], which this branch does
-    not have (PCUICSpine.v and PCUICArities.v are not built here).  The
-    induction is from the OUTERMOST binder in, and the inversions of [tProd]
-    and [tLetIn] carry exactly the declaration [wf_local] wants; the CODOMAIN's
-    type is left open, which is what lets the [tLetIn] case go through, its
-    inversion producing a type that is not a sort. *)
-Lemma it_mkProd_or_LetIn_wf_local (Δ : context) :
-  forall Γ B T, Σ ;;; Γ |- it_mkProd_or_LetIn Δ B : T -> wf_local Σ (Γ ,,, Δ).
-Proof using All.
-  induction Δ using ctx_length_rev_ind; intros Γ0 B T h.
-  - exact (typing_wf_local h).
-  - rename Γ into Δ0. rename X into IH.
-    rewrite it_mkProd_or_LetIn_app in h.
-    rewrite /app_context -app_assoc.
-    destruct d as [na [b|] ty]; cbn in h.
-    + destruct (inversion_LetIn_body h) as (A & hbody).
-      exact (IH Δ0 ltac:(len; lia) _ _ _ hbody).
-    + destruct (inversion_Prod_codom h) as (s2 & hbody).
-      exact (IH Δ0 ltac:(len; lia) _ _ _ hbody).
-Qed.
-
-(** The same induction, reading off the BODY's typing rather than the context's
-    well formedness.  The body's type is again left open, and that is enough
-    for a body that is a sort: [PCUICValidity.inversion_Sort_wf] then says the
-    sort is well formed, which is what an [arity_spine] into a sort asks for. *)
-Lemma it_mkProd_or_LetIn_body (Δ : context) :
-  forall Γ B T, Σ ;;; Γ |- it_mkProd_or_LetIn Δ B : T ->
-    ∑ T', Σ ;;; Γ ,,, Δ |- B : T'.
-Proof using All.
-  induction Δ using ctx_length_rev_ind; intros Γ0 B T h.
-  - exists T. exact h.
-  - rename Γ into Δ0. rename X into IH.
-    rewrite it_mkProd_or_LetIn_app in h.
-    rewrite /app_context -app_assoc.
-    destruct d as [na [b|] ty]; cbn in h.
-    + destruct (inversion_LetIn_body h) as (A & hbody).
-      exact (IH Δ0 ltac:(len; lia) _ _ _ hbody).
-    + destruct (inversion_Prod_codom h) as (s2 & hbody).
-      exact (IH Δ0 ltac:(len; lia) _ _ _ hbody).
-Qed.
 
 (** The constructor's declared telescope, spelled out.  [type_of_constructor]
     is a telescope over an applied inductive (section 2 of
@@ -375,6 +325,12 @@ Context (hSort : @no_sort_at_sProp cf Σ).
 (** [whnf_unique] asks for it. *)
 Context (hRelExcl : relevance_exclusive Σ).
 
+(** [whnf_unique] now also needs consistency of the deep test that
+    [wh_iota_irrel] and [whne_tCase_irrel] guard on: with the operational
+    presentation of the irrelevant match, those two are the pair that has to
+    stay disjoint.  See Conversion/PCUICNormalLegacy.v. *)
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+
 (** The binder judgement of a well typed product, in SUBJECT position: the same
     two-case induction as [PCUICValidity.inversion_Prod_dom] and
     [inversion_LetIn_decl], reading off what [wf_local] asks for. *)
@@ -472,7 +428,7 @@ Proof using All.
                (cumul_Sym typing Σ Γ Conv A0 A1 (tSort t1) hdomS)).
   - (* [cd_PI], at a sort index *)
     exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (** The chain, traversed as it stands. *)
@@ -544,7 +500,7 @@ Lemma step_rigid {Γ X Y R s1} :
   whred (Σ := Σ) Γ X R -> rigid_concl R ->
   @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ R', whred (Σ := Σ) Γ Y R' × rigid_concl R'.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hSort hRelExcl hTest.
   intros wfG hred hrig hst.
   pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
@@ -564,14 +520,14 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl.
     + subst u'. exists (mkApps (tInd ind univ') args'). split;
         [exact (red_typed_whred r1)|exact (rigid_concl_ind _ _ _)].
     + exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 Lemma chain_rigid_gen {Γ X Z} (ch : Chain Σ Γ X Z) :
   wf_local Σ Γ ->
   forall R, whred (Σ := Σ) Γ X R -> rigid_concl R ->
   ∑ R', whred (Σ := Σ) Γ Z R' × rigid_concl R'.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hSort hRelExcl hTest.
   induction ch as [X|X Y Z [s1 stc] ch ih]; intros wfG R hred hrig.
   - exists R. split; [exact hred|exact hrig].
   - destruct (step_rigid wfG hred hrig stc) as (R1 & hred1 & hrig1).
@@ -580,7 +536,7 @@ Qed.
 
 (** [chain_rigid_not_tProd] of PCUICTelescopeChain.v. *)
 Theorem chain_rigid_not_tProd_of : @chain_rigid_not_tProd cf Σ.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hSort hRelExcl hTest.
   intros Γ C na A B rc ch.
   depelim ch.
   - (* the empty chain: the rigid codomain IS the product *)
@@ -597,7 +553,7 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl.
         [exact hredZ|exact (rigid_whnf hrigZ)|apply whred_refl|apply whnf_tProd]. }
     subst R'.
     exact (rigid_concl_not_tProd hrigZ na A B eq_refl).
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (** [chain_tProd_inj] of PCUICTelescopeChain.v. *)
@@ -616,7 +572,7 @@ Proof using All.
       [exact hredZ|apply whnf_tProd|apply whred_refl|apply whnf_tProd]. }
   noconf e.
   split; [exact chA|exact chD].
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (* ========================================================================== *)
@@ -677,7 +633,7 @@ Lemma step_ind {Γ X Y i univ args s1} :
     whred (Σ := Σ) Γ Y (mkApps (tInd i univ') args')
     × cmp_universe_instance (compare_universe Σ Conv) univ univ'
     × All2 (TChain Γ) args args'.
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros wfG hred hst.
   pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
@@ -697,7 +653,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     intros a a' [A ha]. eapply tchain_cons; [|apply tchain_nil].
     exists A. exact (hO3 Γ Conv a a' A ha).
   - exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 Lemma chain_ind_gen {Γ X Z} (ch : Chain Σ Γ X Z) :
@@ -707,7 +663,7 @@ Lemma chain_ind_gen {Γ X Z} (ch : Chain Σ Γ X Z) :
     whred (Σ := Σ) Γ Z (mkApps (tInd i univ') args')
     × cmp_universe_instance (compare_universe Σ Conv) univ univ'
     × All2 (TChain Γ) args args'.
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   induction ch as [X|X Y Z [s1 stc] ch ih]; intros wfG i univ args hred.
   - exists univ, args. split; [exact hred|]. split; [reflexivity|].
     apply All2_refl. intro. apply tchain_nil.
@@ -728,7 +684,7 @@ Theorem chain_tInd_inj_of {Γ i univ args i' univ' args'} :
   (i = i')
   × cmp_universe_instance (compare_universe Σ Conv) univ univ'
   × All2 (TChain Γ) args args'.
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros ch. depelim ch.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
     noconf hhd. split; [reflexivity|]. split; [reflexivity|].
@@ -744,7 +700,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
     noconf hhd. subst args2.
     split; [reflexivity|]. split; [exact hui|exact hent].
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (** The shape half of [step_prod], without the relations and so without the
@@ -754,7 +710,7 @@ Lemma step_prod_shape {Γ X Y} {na0 : aname} {A0 D0 s1} :
   whred (Σ := Σ) Γ X (tProd na0 A0 D0) ->
   @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ (na1 : aname) A1 D1, whred (Σ := Σ) Γ Y (tProd na1 A1 D1).
-Proof using wfΣ hO8Ty hSort hRelExcl.
+Proof using wfΣ hO8Ty hSort hRelExcl hTest.
   intros wfG hred hst.
   pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
@@ -767,14 +723,14 @@ Proof using wfΣ hO8Ty hSort hRelExcl.
   - subst u'. exists na0, A0, D0. exact (red_typed_whred r1).
   - subst u'. exists na1, A1, D1. exact (red_typed_whred r1).
   - exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 Lemma chain_prod_shape {Γ X Z} (ch : Chain Σ Γ X Z) :
   wf_local Σ Γ ->
   forall (na0 : aname) A0 D0, whred (Σ := Σ) Γ X (tProd na0 A0 D0) ->
   ∑ (na1 : aname) A1 D1, whred (Σ := Σ) Γ Z (tProd na1 A1 D1).
-Proof using wfΣ hO8Ty hSort hRelExcl.
+Proof using wfΣ hO8Ty hSort hRelExcl hTest.
   induction ch as [X|X Y Z [s1 stc] ch ih]; intros wfG na0 A0 D0 hred.
   - exists na0, A0, D0. exact hred.
   - destruct (step_prod_shape wfG hred stc) as (na1 & A1 & D1 & hred1).
@@ -847,7 +803,7 @@ Qed.
     applied inductive, so the assumptions are exhausted; and with none left it
     reduces to the codomain, whose head and spine length the chain preserves. *)
 Theorem ind_telescope_chain_ind_of : @ind_telescope_chain_ind cf Σ.
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros Γ Δ ind u l ind' u' l' ch.
   assert (hass : context_assumptions Δ = 0).
   { destruct (Nat.eq_dec (context_assumptions Δ) 0) as [e|ne]; [exact e|].
@@ -889,7 +845,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   noconf hhd.
   split; [exact hass|]. split; [reflexivity|].
   now rewrite -elen0 elen htl.
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (** The same at the telescope, with the ENTRIES.  The spine the chain relates
@@ -908,7 +864,7 @@ Theorem ind_telescope_chain_ind_entries :
         × (#|l0| = #|l|)
         × cmp_universe_instance (compare_universe Σ Conv) u u'
         × All2 (TChain Γ) l0 l'.
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros Γ Δ ind u l ind' u' l' ch.
   destruct (ind_telescope_chain_ind_of Γ Δ ind u l ind' u' l' ch)
     as (hass & eind & _).
@@ -935,7 +891,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
     noconf hhd. subst args2.
     split; [exact hui|exact hent].
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (* ========================================================================== *)
@@ -1234,7 +1190,7 @@ Lemma step_ind_spine {Γ X Y i univ args s1} :
             × consistent_instance_ext Σ (ind_universes mdecl) univ'
             × conv_spine (fun Δ t v A => @cumulSpec0 cf typing Σ Δ Conv t v A)
                 (typing Σ) Γ (idecl.(ind_type)@[univ]) args args' (tSort s))).
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros wfG hred hst.
   pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
@@ -1252,7 +1208,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
     split; [exact hdecl|]. split; [exact hcu|]. split; [exact hcu'|].
     exact (conv_spine_impl hsp (fun Δ t v A h => hO3 Δ Conv t v A h)).
   - exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 Theorem chain_ind_subslet {Γ X Z} (ch : Chain Σ Γ X Z) {i mdecl idecl} :
@@ -1271,7 +1227,7 @@ Theorem chain_ind_subslet {Γ X Z} (ch : Chain Σ Γ X Z) {i mdecl idecl} :
           × consistent_instance_ext Σ (ind_universes mdecl) univ'
           × conv_subslet (Σ := Σ) Γ (List.rev args) (List.rev args')
               ((ind_params mdecl ,,, ind_indices idecl)@[univ]))).
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros isdecl wfΞ hass wfΓ.
   set (Ξ := ind_params mdecl ,,, ind_indices idecl) in *.
   assert (look : lookup_env Σ.1 (inductive_mind i)
@@ -1332,7 +1288,7 @@ Theorem chain_tInd_inj_subslet {Γ i univ args i' univ' args' mdecl idecl} :
         × consistent_instance_ext Σ (ind_universes mdecl) univ'
         × conv_subslet (Σ := Σ) Γ (List.rev args) (List.rev args')
             ((ind_params mdecl ,,, ind_indices idecl)@[univ]))).
-Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
+Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   intros isdecl wfΞ hass wfΓ hlen ch.
   destruct (chain_ind_subslet ch isdecl wfΞ hass wfΓ univ args hlen
               (whred_refl Γ _))
@@ -1343,7 +1299,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl.
   destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
   noconf hhd. subst args2.
   split; [reflexivity|]. split; [exact hui|exact hres].
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (* ========================================================================== *)
@@ -1469,7 +1425,7 @@ Proof using All.
     relativize #|ind_indices idecl|;
       [exact (conv_subslet_skipn (ind_params mdecl)@[u] (ind_indices idecl)@[u] hrel)
       |now rewrite length_map].
-  Unshelve. all: try exact hRelExcl; try exact wfΣ.
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
 Qed.
 
 (* ========================================================================== *)

@@ -14,11 +14,16 @@
     the spine, from [type_Case], and proves the bridge in
     PCUICNormalCaseRelevance without any such premise.
 
-    Four further embeddings remain explicit: successful deep-test iota at
-    an arbitrary proof scrutinee, neutral fixpoints with irrelevant recursive
-    declarations, failed deep-test matches, and empty irrelevant matches.
-    The legacy relation requires constructor or neutral scrutinees in cases
-    where the active relation need not inspect the proof at all.
+    One further embedding remains explicit: neutral fixpoints with an
+    irrelevant recursive declaration, where the legacy rule asks for a normal
+    form and a typing certificate for the recursive argument and the active
+    rule reads the relevance off the declared telescope alone.
+
+    The three case embeddings that used to be explicit here, successful
+    deep-test iota at an arbitrary proof scrutinee, failed deep-test matches
+    and empty irrelevant matches, are now matched by legacy constructors:
+    [wh_iota_irrel], [whne_tCase_irrel] and [whne_tCase_empty] were rebuilt
+    on [irrelevant_case_data] and the deep test.
 
     Consequently neither an embedding of the normalization assumptions nor
     equivalence of the two notions of weak-head normal form is claimed.
@@ -49,7 +54,7 @@ Definition legacy_of {cf : checker_flags} (Σ : global_env_ext)
 Section Bridge.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
-(** The five embeddings not supplied by matching constructors. *)
+(** The two embeddings not supplied by matching constructors. *)
 
 Definition legacy_iota_rel : Type :=
   forall Γ ci k u args p brs br indices,
@@ -63,13 +68,6 @@ Definition legacy_iota_rel : Type :=
       (iota_red ci.(ci_npar) p args br).
 
 
-Definition legacy_iota_irrel : Type :=
-  forall Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr,
-    normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
-    normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
-    normal_form_eqb Σ nl nr = true ->
-    PCUICNormalLegacy.whred1 Σ Γ (tCase ci p c brs) (ic_reduct d).
-
 Definition legacy_whne_fix_irrel : Type :=
   forall Γ mfix idx args narg fn a,
     unfold_fix mfix idx = Some (narg, fn) ->
@@ -77,39 +75,19 @@ Definition legacy_whne_fix_irrel : Type :=
     fix_relevance Σ mfix idx = Some Irrelevant ->
     PCUICNormalLegacy.whne Σ Γ (mkApps (tFix mfix idx) args).
 
-Definition legacy_whne_case_irrel : Type :=
-  forall Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr,
-    normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
-    normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
-    normal_form_eqb Σ nl nr = false ->
-    PCUICNormalLegacy.whne Σ Γ (tCase ci p c brs).
-
-Definition legacy_whne_case_empty : Type :=
-  forall Γ ci p c mdecl idecl indices,
-    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-    idecl.(ind_ctors) = [] ->
-    Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
-    inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
-    PCUICNormalLegacy.whne Σ Γ (tCase ci p c []).
-
 (** ** The remaining rules embed directly
 
     One induction over the whole of [normal_derivation], with the motive above
     returning [unit] outside the weak head fragment, so the sixty odd rules of
     the deep layers cost one [exact tt] each. *)
 Theorem normal_derivation_legacy
-  (h0 : legacy_iota_rel)
-  (h1 : legacy_iota_irrel) (h2 : legacy_whne_fix_irrel)
-  (h3 : legacy_whne_case_irrel) (h4 : legacy_whne_case_empty) {j} :
+  (h0 : legacy_iota_rel) (h2 : legacy_whne_fix_irrel) {j} :
   normal_derivation Σ j -> legacy_of Σ j.
 Proof using Type.
   induction 1; cbn in *; try exact tt.
   all: try solve [econstructor; eauto].
   - eapply h0; eassumption.
-  - eapply h1; eassumption.
   - eapply h2; eassumption.
-  - eapply h3; eassumption.
-  - eapply h4; eassumption.
 Qed.
 
 End Bridge.
