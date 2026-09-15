@@ -167,6 +167,38 @@ deep clothing. Uniqueness of a deep normal form at a fixed type is already
 proved, as `PCUICNormalCaseConsistency.deep_type_unique_with_unit`, so
 `cumul_Cumul` and the differing sort annotations cost nothing.
 
+**2026-09-15: the sort and product cases of deep comparison completeness.**
+`Conversion/PCUICNormalComplete.v` proves two of the four shapes
+`DeepTypeComparisonCompleteWhnf` splits into, and assembles
+`DeepTypeComparisonComplete` from them and two named residues. The induction
+is over `normal_derivation`, with the reduction phase discharged by the
+`dn_red_type` decorations as recorded above, so `dn_iota_irrel` is never
+inspected.
+
+- **Sort.** `DeepTypeCtorInjStatement` hands over `compare_sort Sigma Conv`,
+  which at `Conv` is `eq_sort`, which is what the comparator's sort test
+  decides. One lemma.
+- **Product.** The agreement hands over a conversion of the domains and one
+  of the codomains under the LEFT binder, so the right codomain's
+  normalization derivation has to be moved under that binder. That is
+  `deep_type_ctx`, proved earlier today, and the two contexts are cumulative
+  because the domains are convertible and the binder annotations agree. This
+  is the case that needed the context change, and it is why that came first.
+
+*One new open statement, and it is not about normalization.* `DeepTypeSortAlign`
+says a conversion between two types can be re-indexed to any sort the left
+side inhabits. Three sorting levels meet in the product shape, the two
+domains being normalized at sorts the agreement knows nothing about, which is
+why `DeepTypeCtorInjStatement` itself already sorts its two subjects
+independently. This is uniqueness of the sort a type lives at, read as a
+re-indexing principle; it is a statement about the SPECIFICATION and is worth
+a ruling on whether it should instead be derived from the retyping bundle.
+
+The two residues left are `DeepTypeCompleteInd`, a mutual induction between
+`conv_spine` and `nj_spine` on the argument spine, and `DeepTypeCompleteNe`,
+which needs the neutral inversion principle that is (O8) in deep clothing.
+Nothing is admitted.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,
