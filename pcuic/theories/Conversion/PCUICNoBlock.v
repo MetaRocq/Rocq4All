@@ -231,7 +231,7 @@ Lemma whnf_value_shape {cf : checker_flags} {Σ : global_env_ext} {Γ t} :
   whnf Σ Γ t -> (whne Σ Γ t -> False) -> value_shape t.
 Proof.
   intros h hn.
-  destruct h as [t hne|s|na A B|na A b|i u args|i k u args|mfix idx args|p].
+  destruct h as [t hne|s|na A B|na A b|i u args|i k u args|mfix idx args].
   - exfalso. exact (hn hne).
   - apply vs_sort.
   - apply vs_prod.
@@ -239,7 +239,6 @@ Proof.
   - apply vs_ind.
   - apply vs_construct.
   - apply vs_cofix.
-  - apply vs_prim.
 Qed.
 
 (* ========================================================================== *)
@@ -272,7 +271,8 @@ Inductive irrel_block {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
 (** As in [whb_case_c], the congruence walks into the scrutinee only at a
     RELEVANT match: at an irrelevant one the match itself is what is stuck,
     and the scrutinee is not looked at. *)
-| ib_case_c ci p c brs :
+| ib_case_c ci p c brs T :
+    typing Σ Γ c T ->
     inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     irrel_block Σ Γ c -> irrel_block Σ Γ (tCase ci p c brs)
 | ib_proj_c pr c : irrel_block Σ Γ c -> irrel_block Σ Γ (tProj pr c)
@@ -352,7 +352,7 @@ Proof using Type. reflexivity. Qed.
 Lemma irrel_block_whne {Γ t} : irrel_block Σ Γ t -> forall l, whne Σ Γ (mkApps t l).
 Proof using Type.
   induction 1 as [mfix idx args a narg fn hu hlen hfr
-                 |f a _ ih|ci p c brs hrel _ ih|pr c _ ih
+                 |f a _ ih|ci p c brs T ht hrel _ ih|pr c _ ih
                  |ci p c brs d nl nr hl hr hne
                  |mfix idx args a narg fn hu hlen _ ih]; intro l.
   - rewrite mkApps_snoc_app.
@@ -360,7 +360,7 @@ Proof using Type.
     now apply nth_error_snoc_app.
   - exact (ih (a :: l)).
   - apply whne_mkApps_nonfix; [|apply isFixApp_tCase].
-    apply (whne_tCase _ _ _ _ _ _ hrel). exact (ih []).
+    eapply whne_tCase; [exact ht|exact hrel|exact (ih [])].
   - apply whne_mkApps_nonfix; [|apply isFixApp_tProj].
     apply whne_tProj. exact (ih []).
   - apply whne_mkApps_nonfix; [|apply isFixApp_tCase].
@@ -616,8 +616,8 @@ Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix hFixRel.
     destruct (inversion_Case ht)
       as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
     destruct (ih _ hc) as [[v hv]|hi].
-    + left. eexists. now eapply wh_case.
-    + right. now eapply ib_case_c.
+    + left. eexists. eapply wh_case; [exact hc|eassumption|exact hv].
+    + right. eapply ib_case_c; [exact hc|eassumption|exact hi].
 
   - (* whb_proj_c *)
     destruct (inversion_Proj ht)
@@ -678,7 +678,7 @@ Lemma red_typed_normalize_whnf {Γ A t} :
   ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u.
 Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR.
   intro acc. revert A. induction acc as [t _ ih]. intros A ht.
-  destruct (whnf_or_step (wfΣ := wfΣ) Γ t) as [[hw|[v hv]]|hb].
+  destruct (whnf_or_step (wfΣ := wfΣ) Γ t A ht) as [[hw|[v hv]]|hb].
   - exists t. now split; [constructor|].
   - destruct (ih v (sq hv) A (hSR _ _ _ _ ht hv)) as (u & hu & hnu).
     exists u. split; [|exact hnu]. econstructor; eassumption.

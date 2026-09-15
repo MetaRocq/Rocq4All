@@ -526,20 +526,16 @@ Proof using Type.
              tApp (mkApps (tFix mfix idx) args) a
              = mkApps (tFix mfix idx) (args ++ [a])).
   { intros mfix idx args. now rewrite mkApps_app. }
-  destruct hf as [ i e | i e | id | nn l | c ui decl hd hb | c ui hno
+  destruct hf as [ i e | c ui decl hd hb
                  | f' a' hf' e | mfix idx args e | mfix idx args narg fn e1 e2
                  | mfix idx args narg fn a0 e1 e2 hne0
                  | mfix idx args narg fn a0 e1 e2 hfr0
-                 | ci p c brs hrelci hc
+                 | ci p c brs Tc htc hrelci hc
                  | ci p c brs d nl nr hl hr hne
                  | ci p c mdecl idecl indices hdi hnoc hty hirrci
                  | p c hc ].
   - apply whne_tApp; [now apply whne_tRel|reflexivity].
-  - apply whne_tApp; [now apply whne_tRel_free|reflexivity].
-  - apply whne_tApp; [apply whne_tVar|reflexivity].
-  - apply whne_tApp; [apply whne_tEvar|reflexivity].
   - apply whne_tApp; [now eapply whne_tConst|reflexivity].
-  - apply whne_tApp; [now eapply whne_tConst_free|reflexivity].
   - apply whne_tApp; [now apply whne_tApp|].
     unfold isFixApp. rewrite head_tapp. exact e.
   - rewrite spine. now eapply whne_tFix_undef.
@@ -555,7 +551,7 @@ Proof using Type.
   - rewrite spine.
     eapply whne_tFix_irrel;
       [exact e1|now apply nth_error_snoc_lt|exact hfr0].
-  - apply whne_tApp; [now eapply whne_tCase|reflexivity].
+  - apply whne_tApp; [|reflexivity]. eapply whne_tCase; eassumption.
   - (* whne_tCase_irrel *)
     apply whne_tApp; [|reflexivity].
     exact (whne_tCase_irrel Σ Γ ci p c brs d nl nr hl hr hne).

@@ -700,7 +700,12 @@ Lemma complete_cofix_case {Γ pb ip p mfix idx args narg fn brs T} :
        ≤A[pb] tCase ip p (mkApps fn args) brs : T.
 Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound hDCR hCaseIrrel.
   intros hlook hty hu.
-  apply complete_step; [now eapply cumul_cofix_case|now eapply wh_cofix_case].
+  (* [wh_cofix_case] now records a typing of the scrutinee, as
+     [PCUICNormal.dn_cofix_case] does; [type_Case] has it. *)
+  destruct (inversion_Case hty)
+    as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
+  apply complete_step;
+    [now eapply cumul_cofix_case|eapply wh_cofix_case; [exact hc|exact hlook|exact hu]].
 Qed.
 
 (** [cumul_cofix_proj], goal 24. *)
@@ -2401,9 +2406,13 @@ Lemma red_typed_case {Γ T ci pr t v brs} :
 Proof using hSR.
   intros hlook ht h. induction h as [t0|t0 w0 v0 s0 _ ih] in T, ht |- *.
   - apply red_typed_refl. exact ht.
-  - eapply red_typed_step;
-      [exact ht|exact (wh_case _ _ _ _ _ _ _ hlook s0)|].
-    exact (ih _ (hSR _ _ _ _ ht (wh_case _ _ _ _ _ _ _ hlook s0))).
+  - (* [wh_case] now records a typing of the scrutinee, which [type_Case]
+       supplies at every term of the sequence *)
+    destruct (inversion_Case ht)
+      as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
+    pose proof (hstep := wh_case Σ Γ ci pr t0 w0 brs _ hc hlook s0).
+    eapply red_typed_step; [exact ht|exact hstep|].
+    exact (ih _ (hSR _ _ _ _ ht hstep)).
 Qed.
 
 (** Two weak head normal forms compared at an applied inductive type that
@@ -2501,7 +2510,9 @@ Proof using wfΣ hrel hO2 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
     assert (hmix : (whne Σ Γ cn × (whne Σ Γ cn' -> False))
                    + ((whne Σ Γ cn -> False) × whne Σ Γ cn')).
     { left. split; [exact (whnf_tCase_whne hlook wv)|].
-      intro hn. exact (whne_whred1 (hTest := hTest) (whne_tCase _ _ _ _ _ _ hlook hn) w). }
+      intro hn.
+      exact (whne_whred1 (hTest := hTest)
+               (whne_tCase _ _ _ _ _ _ _ hcn' hlook hn) w). }
     exact (hCaseMix Γ pb ci p p' pty ps c cn cn' brs brs' typs indices mdecl
              idecl hdecl hret hside hbrty hpred hbrs wcn wcn' hcn hcn' hcd hmix
              (conv_whnf_ind_mixed hcd hmix) htcn htcn').
@@ -2509,7 +2520,9 @@ Proof using wfΣ hrel hO2 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
     assert (hmix : (whne Σ Γ cn × (whne Σ Γ cn' -> False))
                    + ((whne Σ Γ cn -> False) × whne Σ Γ cn')).
     { right. split; [|exact (whnf_tCase_whne hlook wv')].
-      intro hn. exact (whne_whred1 (hTest := hTest) (whne_tCase _ _ _ _ _ _ hlook hn) w). }
+      intro hn.
+      exact (whne_whred1 (hTest := hTest)
+               (whne_tCase _ _ _ _ _ _ _ hcn hlook hn) w). }
     exact (hCaseMix Γ pb ci p p' pty ps c cn cn' brs brs' typs indices mdecl
              idecl hdecl hret hside hbrty hpred hbrs wcn wcn' hcn hcn' hcd hmix
              (conv_whnf_ind_mixed hcd hmix) htcn htcn').

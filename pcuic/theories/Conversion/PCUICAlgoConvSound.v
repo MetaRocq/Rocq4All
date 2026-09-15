@@ -541,7 +541,7 @@ Proof.
                                p.(pparams) p.(pparams) typs).
       { apply All_sigma_All3.
         eapply All_impl; [exact (fst (All_app (ctx_inst_typed ind_inst)))|].
-        intros a [T hT]. exists T. now apply cumul_Refl. }
+        intros a [Ta hTa]. exists Ta. now apply cumul_Refl. }
       destruct hpar as [pty hpty].
       assert (hbr : ∑ typs,
                  cumul_branches (fun Δ x y B => Σ ;;; Δ ⊢ x ≤S[Conv] y : B) Γ p brs brs typs).

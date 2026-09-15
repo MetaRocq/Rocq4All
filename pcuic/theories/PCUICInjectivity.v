@@ -2159,7 +2159,7 @@ Lemma whnf_ind_junk_shape {Γ t} :
   + ((∑ na A b, t = tLambda na A b) + (∑ i u l, t = mkApps (tInd i u) l)).
 Proof using Type.
   intros w hj. unfold ind_junk in hj.
-  destruct w as [t hn|s|na A B|na A b|i u args|i k u args|mfix idx args|p].
+  destruct w as [t hn|s|na A B|na A b|i u args|i k u args|mfix idx args].
   - exfalso. pose proof (e := whne_not_whnf_former hn).
     destruct (head t); cbn in hj, e; solve [discriminate hj|discriminate e].
   - left. left. exists s. reflexivity.
@@ -2172,7 +2172,6 @@ Proof using Type.
   - exfalso.
     rewrite (value_head_mkApps (f := tCoFix mfix idx) (args := args) eq_refl)
       in hj. discriminate hj.
-  - exfalso. cbn in hj. discriminate hj.
 Qed.
 
 (** [no_junk_at_ind] of Conversion/PCUICNoBlock.v with the one premise that

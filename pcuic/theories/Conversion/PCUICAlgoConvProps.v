@@ -689,7 +689,13 @@ Section Inversions.
 
       This is what O4 needs at [cd_ne], and it is what the two [whne] premises
       of [cn_App] were added for. *)
-  Lemma conv_ne_neutral {Γ pb t u T} :
+  (** [whne_tCase] now records a typing of the scrutinee, as
+      [PCUICNormal.dn_whne_case] does, so the RIGHT scrutinee has to be typed
+      here; [cn_Case]'s mirrored premise [c' ~W c] infers a type for it, and
+      turning that into a typing is [conv_ne_whnf_subject_typed], which is
+      where (O2) enters.  Nothing else in this proof needs it. *)
+  Lemma conv_ne_neutral {wfΣ : wf Σ} (hO2 : Whred1CumulSpecAtStatement Σ)
+    {Γ pb t u T} :
     Σ ;;; Γ ⊢ t ~N[pb] u ▹ T -> whne Σ Γ t -> whne Σ Γ u.
   Proof using Type.
     revert Γ pb t u T.
@@ -703,12 +709,16 @@ Section Inversions.
          goal asks about rather than by [match goal]'s search order.  Both
          sides carry the same [ci], so the rule's relevance selector serves
          the conclusion and the inversion alike. *)
-      match goal with hr : inductive_relevance _ _ = Some Relevant |- _ =>
-        apply (whne_tCase _ _ _ _ _ _ hr);
-        match goal with
-        | hc : @conv_ne_whnf _ _ _ _ _ _ ?y _ |- whne _ _ ?y => depelim hc
-        end;
-        eapply aux; [eassumption|now eapply (whne_tCase_inv hr)]
+      match goal with
+      | hr : inductive_relevance _ _ = Some Relevant,
+        hcl : @conv_ne_whnf _ _ _ _ _ ?y _ _,
+        hcr : @conv_ne_whnf _ _ _ _ _ _ ?y _
+        |- whne _ _ (tCase _ _ ?y _) =>
+          eapply whne_tCase;
+          [exact (conv_ne_whnf_subject_typed (wfΣ := wfΣ) hO2 hcl)
+          |exact hr
+          |depelim hcr;
+           eapply aux; [eassumption|now eapply (whne_tCase_inv hr)]]
       end.
     - (* cn_Proj *)
       match goal with
@@ -721,7 +731,8 @@ Section Inversions.
         [reflexivity|reflexivity|exact hn].
   Qed.
 
-  Lemma conv_ne_whnf_neutral {Γ pb t u T} :
+  Lemma conv_ne_whnf_neutral {wfΣ : wf Σ} (hO2 : Whred1CumulSpecAtStatement Σ)
+    {Γ pb t u T} :
     Σ ;;; Γ ⊢ t ~W[pb] u ▹ T -> whne Σ Γ t -> whne Σ Γ u.
   Proof using Type.
     intros h hn. depelim h. eapply conv_ne_neutral; eassumption.

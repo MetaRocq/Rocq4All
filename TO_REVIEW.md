@@ -257,6 +257,61 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-15: the two weak head presentations now COINCIDE.** On the weak
+head fragment PCUICNormalLegacy.v and `Conversion/PCUICNormal.v` are the same
+relation, rule for rule and premise for premise, and both inclusions hold with
+NO hypothesis on either side. `whred1` has fourteen rules on each side, `whne`
+eleven and `whnf` seven, in the same order, so `PCUICNormalBridge.v` proves
+`whred1_iff`, `whne_iff` and `whnf_iff` by inductions whose every case is
+`econstructor; eauto`.
+
+Three corrections were needed, each a place where the legacy presentation said
+something the active one does not. The first, RELEVANCE, is the entry above.
+The other two are these.
+
+*Typing certificates.* `dn_cofix_case`, `dn_fix_arg`, `dn_case` and
+`dn_whne_case` record a typing of the subterm they walk into. `wh_cofix_case`,
+`wh_fix_arg`, `wh_case` and `whne_tCase` now do too. That is exactly what made
+the LEGACY TO ACTIVE direction need a typing hypothesis on the subject before,
+and it is now unconditional.
+
+*The five ill typed shapes.* Legacy `whne` also classified a free variable, a
+`tVar`, a `tEvar` and an undeclared constant, and legacy `whnf` also
+classified a `tPrim`. The active relation has none of them, and none of them
+is well typed, so `whne_tRel_free`, `whne_tVar`, `whne_tEvar`,
+`whne_tConst_free` and `whnf_tPrim` are gone. `value_former` and `whnf_former`
+lose `tPrim` with them.
+
+*What this costs: progress becomes typed.* `PCUICWhnfProgress.whnf_or_step`
+was stated for an arbitrary term, and could be, precisely because `whne` and
+`whnf` classified those five shapes; it now takes a typing derivation, which
+rules them out by inversion and, at the same time, supplies the three
+congruences with the typing certificate they now carry. Six small inversions
+are proved locally for it, in the retyping-function style of
+PCUICIotaTyping.v. The untyped normalizer `whred_normalize` and
+`whred_whnf_or_blocked` are deleted with it: nothing consumed them, and what
+the algorithmic conversion consumes is the TYPED sequence, which threads its
+derivation by subject reduction.
+
+Two further consequences. `PCUICNoBlock.ib_case_c` gains the same typing
+certificate as `whb_case_c`'s neutral counterpart needs. And
+`PCUICAlgoConvProps.conv_ne_neutral` gains (O2): `whne_tCase` now wants the
+RIGHT scrutinee typed, `cn_Case`'s mirrored premise infers a type for it, and
+turning that into a typing is `conv_ne_whnf_subject_typed`. That is the only
+place in the file that needs it.
+
+*What remains semantic.* Inside the two coinciding definitions the only
+semantic relevance left is `wh_fix`'s `is_relevant` certificate, which
+`dn_fix` carries as well, and the `ic_irrelevant` field of the shared
+`irrelevant_case_data`. Everything else that translates between semantic and
+operational relevance now sits at the boundary with the SPECIFICATION rather
+than between the two presentations: `ind_relevance_certificate` is what
+`red1`'s `red_iota_rel` still asks for, and `fix_relevance_certificate` is
+what `cumul_fix` gives and `wh_fix` wants. Neither is a difference between
+legacy and active.
+
+The whole tree builds and nothing is admitted.
+
 **2026-09-15: the legacy rules read relevance the way the active ones do.**
 Wherever PCUICNormalLegacy.v decided relevance SEMANTICALLY, from a sorting of
 some type the rule chose, it now decides it OPERATIONALLY, off the
