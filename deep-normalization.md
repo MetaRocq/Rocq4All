@@ -4,9 +4,10 @@
 section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
-The structural soundness proof, raw-step proof under explicit lower-level
-obligations, and initial completeness clauses are proved. General deep
-comparison soundness and a certified total checker remain unfinished.
+The structural soundness proof and a reduction-soundness route through deep
+normalization certificates are proved. The current soundness assembly still
+requires local test consistency and two record-telescope facts. General deep
+comparison correctness and a certified total checker remain unfinished.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:
@@ -235,10 +236,75 @@ specification of an algorithm, not yet an executable total conversion checker.
 
 ## Soundness and initial completeness proofs
 
+### Soundness through term normalization certificates (2026-09-15)
+
+The shortest current assembly is
+[`hybrid_sound_from_normalization`](pcuic/theories/Conversion/PCUICAlgoConvHybridNormalization.v).
+It handles both `Conv` and `Cumul`, with these explicit premises:
+
+| Premise | Status |
+| --- | --- |
+| `wf Σ` | Ambient well-formedness. |
+| `DeepNormalizationIn Σ` | Intended normalization assumption, unchanged. |
+| `IrrelevantCaseTestConsistent Σ` | Open: repeated tests of one match must agree, including different typing data. |
+| `ctor_param_telescope` | Open: construct the typed parameter walk through the constructor declaration. |
+| `record_proj_telescope` | Open: identify the remaining constructor telescope with the instantiated projection types. |
+
+[`PCUICNormalReductionSound.v`](pcuic/theories/Conversion/PCUICNormalReductionSound.v)
+proves `deep_normal_term_certificate`: an inhabitant's deep normalization
+either establishes that its expected type is irrelevant, or provides a
+weak-head reduct and declarative conversion at the **original** expected
+type. In the latter case the proof transports the term-reduction certificate
+back across the expected type's normalization certificate.
+
+`deep_whred_typed_sound` then justifies a raw reduction sequence when both
+endpoints are typed at the same type. Normalize both endpoints. If either
+certificate establishes irrelevance, use proof irrelevance. Otherwise,
+concatenate the raw sequence with the target's normalization and use
+`deep_whnf_unique` to identify the two certified results. Compose their
+declarative conversions. Local test consistency is used precisely by this
+uniqueness argument.
+
+`hybrid_red_typed` already carries the two endpoint typings, so
+`hybrid_reduction_sound_from_normalization` discharges the reduction premise
+of the outer mutual proof. That proof now has the weaker interface
+`HybridReductionSound`; the original `HybridHeadSound` entry points remain
+available as wrappers. The algorithm and `cumulSpec0` are unchanged.
+
+This assembly does not require `beta_obligation`, product-path injectivity,
+`cumul_typing_gaps`, `iota_irrel_indices_independent`, or
+`DeepTypeComparisonSound`. It does **not** prove those statements. In
+particular, it assumes the target typing already present in the algorithm
+and does not establish subject reduction for arbitrary raw steps.
+Constructor injectivity is not an explicit input to this route; it is still
+expected to be needed to prove the remaining consistency theorem. Thus this
+is **not yet** soundness from the two intended assumptions alone.
+
+### Canonical inductive parameters from normalization
+
+[`PCUICNormalSpine.v`](pcuic/theories/Conversion/PCUICNormalSpine.v)
+proves `deep_type_ind_spine`: an applied inductive cannot take a raw head
+step or be a neutral, so its type normalization exposes a spine through
+its declared arity. `deep_spine_subslet` reads the argument typings off a
+known prefix of that telescope. It handles both the explicit deep let rule
+and an operational zeta step, without requiring an assumption-only context.
+
+`deep_ind_params_subslet_at` applies this extraction to a sorted inductive
+application. With the existing validity theorem,
+`deep_ind_params_subslet` proves the full `IndParamsStatement` from `wf Σ`
+and `DeepNormalizationIn Σ` alone. No test consistency, constructor
+injectivity, conversion-chain lemma, or specification-boundary premise is
+used. This supplies the parameter-typing part of the record work; it does
+not yet construct `ctor_param_telescope`, whose let cases also require
+sortings of the remaining constructor body.
+
+### Local head-step soundness route
+
 [`PCUICAlgoConvHybridSound.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridSound.v)
-proves `hybrid_impl_spec_all` by mutual induction over all four judgments,
-for both `Conv` and `Cumul`. Its checking corollary is `hybrid_impl_spec`.
-The hypotheses are explicit:
+proves `hybrid_impl_spec_all_of_red_sound` by mutual induction over all four
+judgments, for both `Conv` and `Cumul`. The original `hybrid_impl_spec_all`
+and `hybrid_impl_spec` entry points specialize it to local head-step
+soundness. Their hypotheses remain explicit:
 
 - `wf Σ`;
 - `HybridHeadSound Σ`: each well-typed **raw** hybrid head step is a
@@ -485,8 +551,8 @@ congruence completeness still need proofs.
 No new axiom or admitted proof is introduced. `Print Assumptions` reports
 inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
 global validity or context conversion, the existing `guard_checking_correct`
-axiom. The six open mathematical obligations above remain visible theorem
-parameters; they are not discharged by this axiom audit.
+axiom. Open mathematical obligations remain visible theorem parameters;
+they are not discharged by this axiom audit.
 
 ## Metatheory migration
 
@@ -498,10 +564,11 @@ proofs are not proofs about these new judgments.
 
 In particular, the next metatheory step must address:
 
-1. Discharge the five explicit soundness premises listed above. The raw-step
-   proof and transport through `type_Cumul` are now in place; their beta,
-   case-index and deep-comparison premises are not yet discharged. Subject
-   reduction also remains needed for completeness and total checking.
+1. Discharge test consistency and the two record-telescope premises of
+   `hybrid_sound_from_normalization`. The original local head-step route
+   remains available with its separate beta, case-index and deep-comparison
+   obligations. Subject reduction remains needed for completeness and total
+   checking; typed-sequence soundness does not prove it.
 2. Uniqueness of deep comparison forms modulo universe constraints and
    consistency of repeated deep tests with different typing data. Raw-step
    determinism now needs only `wf Σ`; no-step and weak-head uniqueness
@@ -583,6 +650,13 @@ traversed by the actual hybrid comparison relation with no arguments left.
 These tests construct zeta comparisons from typing, without normalization,
 injectivity or general soundness assumptions.
 
+`PCUICAlgoConvHybridNormalizationTests.v` checks typed beta reduction at an
+arbitrary assigned type, irrelevant-case reduction without the index-transport
+or comparator-soundness premises, the exact remaining premises of the `Cumul`
+assembly, and parameter extraction through a let-bound type alias. The first
+three use normalization and local test consistency explicitly; the alias
+example uses a finite argument normalization only.
+
 The full repository build, including these examples, passes with:
 
 ```sh
@@ -597,3 +671,11 @@ global assumptions are the existing primitive-library facts and guard
 checker assumptions; no new global axiom or admission was introduced.
 `Print Assumptions` alone does not report universally quantified theorem
 premises, which is why both checks are needed.
+
+The term-certificate soundness audit also checked the full signatures and
+`Print Assumptions` of `deep_normal_term_certificate`,
+`deep_whred_typed_sound`, `deep_ind_params_subslet`, and
+`hybrid_sound_from_normalization`, together with the new regressions. The
+assembly has exactly the five premises in the current table above, including
+ambient well-formedness and normalization. The global-axiom audit reports
+only the existing primitive-library and guard-checker assumptions.
