@@ -199,6 +199,37 @@ The two residues left are `DeepTypeCompleteInd`, a mutual induction between
 which needs the neutral inversion principle that is (O8) in deep clothing.
 Nothing is admitted.
 
+**2026-09-15: the applied-inductive case of deep comparison completeness.**
+The third of the four shapes is proved, in three parts. The head is settled
+by the agreement; the universe instance by `normal_instance_eqb_spec`, the
+comparator reading universes modulo the ambient constraints exactly as
+`compare_universe` at `Conv` does; and the argument spine by a new
+`spine_complete`.
+
+The spine is the part worth reading. `conv_spine` walks its own telescope
+with both argument lists, and `nj_spine` walks each side's, stripping lets
+and weak head steps without consuming an argument. The induction is on the
+ARGUMENT LIST and leaves all three telescopes unrelated, so the two inductive
+arities never have to be aligned at their two universe instances, which was
+the thing I expected to cost work and does not. Two inversions do the
+stripping: an empty spine has the empty normal form, and a non-empty one
+consumes its head argument, in both cases whatever lets and steps the
+derivation took first.
+
+What the spine does need is completeness at the TERM layer, since the
+arguments are arbitrary terms and comparing their normal forms is not a
+statement about types at all. That is the new `DeepNormalComplete`, stated
+with both subjects normalized at their own types and the conversion at a
+third, for the same reason the type-level statement leaves its three sorts
+free. `DeepTypeCompleteInd` is now a theorem from it, and the main section
+takes `DeepNormalComplete` in its place.
+
+`DeepTypeComparisonComplete` therefore rests on `cumul_typing_gaps`,
+`DeepTypeCtorInjStatement`, `DeepTypeSortAlign`, `DeepNormalComplete` and
+`DeepTypeCompleteNe`. The last two are the same obstruction seen twice, the
+neutral inversion that is (O8) in deep clothing; everything structural is
+now discharged. Nothing is admitted.
+
 Changes to the specification of this branch made without the type theory
 expert, and the questions still open. Principle throughout: a `cumulSpec0`
 rule carries the premises of the corresponding `type_*` rule of `typing`,
