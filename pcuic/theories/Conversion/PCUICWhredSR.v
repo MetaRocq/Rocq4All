@@ -260,7 +260,7 @@ Proof.
       eapply (wsr_fix g Γ mfix idx (args ++ [a]) narg fn a Targ (B {0 := a})).
       * rewrite <- eapp. exact (type_App Σ Γ _ na A B s a hprod hf ha).
       * exact e.
-      * unfold is_constructor. rewrite hnth. exact e1.
+      * unfold is_constructor. rewrite hnth. exact e2.
       * exact hnth.
       * exact t.
       * exact i.
@@ -435,12 +435,11 @@ Qed.
 Definition whred_sr_gaps_of_gaps
   (gaps : cumul_typing_gaps Σ)
   (hbeta : beta_obligation Σ)
-  (hrel : relevance_indices_independent Σ)
   (hirrel : iota_irrel_indices_independent Σ)
   (hDeep : DeepTypeComparisonSound Σ) : whred_sr_gaps Σ :=
   {| wsr_step_conv := fun Γ t v A ht r =>
        whred1_cumulSpec_gen Σ Γ t A ht wfΣ (gaps_validity_at (wfΣ := wfΣ) gaps)
-         hbeta hrel hirrel hDeep v r ;
+         hbeta hirrel hDeep v r ;
      wsr_beta := fun Γ na A b a T ht =>
        snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv (tApp (tLambda na A b) a)
               (b {0 := a}) T (hbeta Γ na A b a T ht)) ;
@@ -468,11 +467,10 @@ Definition whred_sr_gaps_of_gaps
 Corollary whred1_sr_from_named_debt
   (gaps : cumul_typing_gaps Σ)
   (hbeta : beta_obligation Σ)
-  (hrel : relevance_indices_independent Σ)
   (hirrel : iota_irrel_indices_independent Σ)
   (hDeep : DeepTypeComparisonSound Σ) : whred1_subject_reduction (Σ := Σ).
 Proof using wfΣ.
-  exact (whred1_sr (whred_sr_gaps_of_gaps gaps hbeta hrel hirrel hDeep)).
+  exact (whred1_sr (whred_sr_gaps_of_gaps gaps hbeta hirrel hDeep)).
 Qed.
 
 End WhredSR.

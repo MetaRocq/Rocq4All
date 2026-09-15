@@ -805,7 +805,6 @@ End NotRefutable.
 
 Section ProdNotSort.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -860,7 +859,7 @@ Definition whred_prod (Γ : context) (T : term) : Type :=
   ∑ na A B, whred (Σ := Σ) Γ T (tProd na A B).
 
 Lemma lam_type_whred_prod {Γ T} : lam_type Σ Γ T -> whred_prod Γ T.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf hTyped.
+Proof using wfΣ hTest hInj hO2 hWhnf hTyped.
   induction 1 as [na A B|A B s h ih hc].
   - exists na, A, B. exact (whred_refl Γ (tProd na A B)).
   - destruct ih as [na0 [A0 [B0 rA]]].
@@ -868,7 +867,7 @@ Proof using wfΣ hrel hTest hInj hO2 hWhnf hTyped.
     destruct (hWhnf Γ (tSort s) A hA) as [A' [rA' wA']].
     destruct (hWhnf Γ (tSort s) B hB) as [B' [rB' wB']].
     (* the normal form of [A] is the product the induction hypothesis names *)
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                        (red_typed_whred rA') wA' rA (whnf_tProd Σ Γ na0 A0 B0)).
     subst A'.
     (* and no-confusion moves that shape across the step *)
@@ -885,10 +884,10 @@ Qed.
 (** So the endpoint cannot be a sort: a sort is already normal, and weak head
     normal forms are unique. *)
 Theorem no_prod_chain_to_sort_of_inj : no_prod_chain_to_sort (Σ := Σ).
-Proof using wfΣ hrel hTest hInj hO2 hWhnf hTyped.
+Proof using wfΣ hTest hInj hO2 hWhnf hTyped.
   intros Γ S h.
   destruct (lam_type_whred_prod h) as [na [A [B r]]].
-  pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+  pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                      (whred_refl Γ (tSort S)) (whnf_tSort Σ Γ S)
                      r (whnf_tProd Σ Γ na A B)).
   discriminate e.
@@ -896,7 +895,7 @@ Qed.
 
 (** And with it the statement it was the residue of. *)
 Corollary no_lambda_at_sort_of_inj : no_lambda_at_sort (Σ := Σ).
-Proof using wfΣ hrel hTest hInj hO2 hWhnf hTyped.
+Proof using wfΣ hTest hInj hO2 hWhnf hTyped.
   exact (no_lambda_at_sort_from no_prod_chain_to_sort_of_inj).
 Qed.
 
@@ -1026,7 +1025,6 @@ End ConvAgree.
 
 Section ChainPropagate.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1038,13 +1036,13 @@ Lemma chain_propagate {Γ} (I : term -> Type)
   {X T} (ch : Chain Σ Γ X T) :
   forall X', whred (Σ := Σ) Γ X X' -> whnf Σ Γ X' -> I X' ->
   ∑ T', (whred (Σ := Σ) Γ T T') × whnf Σ Γ T' × I T'.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   induction ch as [X|X Z T st ch IH]; intros X' rX wX iX.
   - exists X'. split; [exact rX|]. split; [exact wX|exact iX].
   - destruct st as [ss hc].
     destruct (conv_agree_of hInj hO2 hWhnf gaps hc)
       as [X'' [Z' [rX'' [wX'' [rZ [wZ ag]]]]]].
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest) rX'' wX'' rX wX).
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest) rX'' wX'' rX wX).
     subst X''.
     exact (IH Z' rZ wZ (hI X' Z' ag iX)).
 Qed.
@@ -1054,14 +1052,14 @@ Lemma chain_propagate_back {Γ} (I : term -> Type)
   {X T} (ch : Chain Σ Γ X T) :
   forall T', whred (Σ := Σ) Γ T T' -> whnf Σ Γ T' -> I T' ->
   ∑ X', (whred (Σ := Σ) Γ X X') × whnf Σ Γ X' × I X'.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   induction ch as [X|X Z T st ch IH]; intros T' rT wT iT.
   - exists T'. split; [exact rT|]. split; [exact wT|exact iT].
   - destruct (IH T' rT wT iT) as [Z' [rZ [wZ iZ]]].
     destruct st as [ss hc].
     destruct (conv_agree_of hInj hO2 hWhnf gaps hc)
       as [X' [Z'' [rX [wX [rZ' [wZ' ag]]]]]].
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest) rZ' wZ' rZ wZ).
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest) rZ' wZ' rZ wZ).
     subst Z''.
     exists X'. split; [exact rX|]. split; [exact wX|].
     exact (hI X' Z' ag iZ).
@@ -1127,7 +1125,6 @@ End Concl.
 (** ** The generic argument, once *)
 Section TeleNorm.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1193,12 +1190,12 @@ Qed.
 (** A subject that is ALREADY normal is one of the two shapes on the nose. *)
 Lemma tele_norm_whnf {Γ T} :
   tele_norm P Σ Γ T -> whnf Σ Γ T -> P T + (∑ na A B, T = tProd na A B).
-Proof using wfΣ hrel hTest hPwhnf.
+Proof using wfΣ hTest hPwhnf.
   intros h w. destruct (tele_norm_inv h) as [[C [r hP]]|[na [A [B [r _]]]]].
-  - left. rewrite (whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+  - left. rewrite (whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                      (whred_refl Γ T) w r (hPwhnf Γ C hP)). exact hP.
   - right. exists na, A, B.
-    exact (whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    exact (whnf_unique (wfΣ := wfΣ) (hTest := hTest)
              (whred_refl Γ T) w r (whnf_tProd Σ Γ na A B)).
 Qed.
 
@@ -1207,17 +1204,17 @@ Qed.
     codomain comparison under the instantiation. *)
 Lemma tele_norm_conv {Γ X} (h : tele_norm P Σ Γ X) :
   forall pb Y s, Σ ;;; Γ ⊢ X ≤S[pb] Y : tSort s -> tele_norm P Σ Γ Y.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hPwhnf hPagree hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hPwhnf hPagree hTest.
   induction h as [X C r hP|X na A B r f IHf]; intros pb Y s hc;
     destruct (conv_agree_of hInj hO2 hWhnf gaps hc)
       as [X' [Y' [rX [wX [rY [wY ag]]]]]].
   - (* the normal form of [X] is the codomain, so [Y]'s is one too *)
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                        rX wX r (hPwhnf Γ C hP)).
     subst X'. eapply tn_base; [exact rY|exact (hPagree Γ pb C Y' ag hP)].
   - (* the normal form of [X] is a product, so [Y]'s is one too, and its
        codomain is the old one substituted *)
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                        rX wX r (whnf_tProd Σ Γ na A B)).
     subst X'.
     destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
@@ -1244,7 +1241,6 @@ End TeleNorm.
 (** ** 8a. The instance at an inductive codomain: [arity_reach_not_sort] *)
 Section CtorSpineNotSort.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1253,9 +1249,9 @@ Context (gaps : cumul_typing_gaps Σ).
 
 (** A sort is already normal and is neither of the two shapes. *)
 Lemma arity_norm_not_sort {Γ S} : tele_norm ind_concl Σ Γ (tSort S) -> False.
-Proof using wfΣ hrel hTest.
+Proof using wfΣ hTest.
   intro h.
-  destruct (tele_norm_whnf (wfΣ := wfΣ) hrel hTest ind_concl_whnf h
+  destruct (tele_norm_whnf (wfΣ := wfΣ) hTest ind_concl_whnf h
               (whnf_tSort Σ Γ S)) as [[i [u [l e]]]|[na [A [B e]]]].
   - exact (tSort_not_mkApps_tInd e).
   - discriminate e.
@@ -1264,46 +1260,46 @@ Qed.
 (** The three constructors of [arity_reach], one by one. *)
 Lemma arity_reach_tele_norm {Γ T} :
   @arity_reach cf Σ Γ T -> tele_norm ind_concl Σ Γ T.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   induction 1 as [Δ ind u l|X Y c IH st|na A B a s hprodty ha c IH].
   - exact (tele_norm_telescope ind_concl_subst (ind_concl_intro ind u l)).
   - destruct st as [ss st].
-    exact (tele_norm_conv (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+    exact (tele_norm_conv (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
              ind_concl_whnf ind_concl_agree IH Conv Y ss st).
   - destruct (tele_norm_inv IH)
       as [[C [r [i [uu [ll e]]]]]|[n1 [A1 [B1 [r f]]]]].
     + exfalso. subst C.
       exact (tProd_not_mkApps_tInd
-               (whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+               (whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                   (whred_refl Γ (tProd na A B)) (whnf_tProd Σ Γ na A B)
                   r (whnf_tInd Σ Γ i uu ll))).
-    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                          (whred_refl Γ (tProd na A B)) (whnf_tProd Σ Γ na A B)
                          r (whnf_tProd Σ Γ n1 A1 B1)).
       noconf e. exact (f a ha).
 Qed.
 
 Theorem arity_reach_not_sort_of_inj : @arity_reach_not_sort cf Σ.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   intros Γ S c. exact (arity_norm_not_sort (arity_reach_tele_norm c)).
 Qed.
 
 (** The three consumers the tree already derives from it. *)
 Corollary no_ctor_spine_type_at_sort_of_inj : @no_ctor_spine_type_at_sort cf Σ.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   exact (no_ctor_spine_type_at_sort_from_reach arity_reach_not_sort_of_inj).
 Qed.
 
 Corollary no_constructor_at_sort_of_inj :
   forall Γ i k u args S,
     Σ ;;; Γ |- mkApps (tConstruct i k u) args : tSort S -> False.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   exact (no_constructor_at_sort_from_reach arity_reach_not_sort_of_inj).
 Qed.
 
 Corollary no_cofix_at_sort_of_inj :
   forall Γ mfix idx S, Σ ;;; Γ |- tCoFix mfix idx : tSort S -> False.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   exact (no_cofix_at_sort_from_reach arity_reach_not_sort_of_inj).
 Qed.
 
@@ -1377,7 +1373,6 @@ Qed.
 
 Section IndSpineNotInd.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1388,30 +1383,30 @@ Context (gaps : cumul_typing_gaps Σ).
     [arity_reach_tele_norm] does for [arity_reach]. *)
 Lemma ind_spine_type_tele_norm {Γ T} :
   ind_spine_type Σ Γ T -> tele_norm sort_concl Σ Γ T.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   induction 1 as [ind u mdecl idecl decli|na A B a s hprodty ha c IH
                  |A B s c IH hc].
   - rewrite (ind_type_arity (wfΣ := wfΣ) (u := u) decli).
     exact (tele_norm_telescope sort_concl_subst (sort_concl_intro _)).
   - destruct (tele_norm_inv IH) as [[C [r [ss e]]]|[n1 [A1 [B1 [r f]]]]].
     + exfalso. subst C.
-      pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+      pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                          (whred_refl Γ (tProd na A B)) (whnf_tProd Σ Γ na A B)
                          r (whnf_tSort Σ Γ ss)).
       discriminate e.
-    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                          (whred_refl Γ (tProd na A B)) (whnf_tProd Σ Γ na A B)
                          r (whnf_tProd Σ Γ n1 A1 B1)).
       noconf e. exact (f a ha).
-  - exact (tele_norm_conv (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+  - exact (tele_norm_conv (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
              sort_concl_whnf sort_concl_agree IH Conv B s hc).
 Qed.
 
 Lemma sort_norm_not_ind {Γ i u args} :
   tele_norm sort_concl Σ Γ (mkApps (tInd i u) args) -> False.
-Proof using wfΣ hrel hTest.
+Proof using wfΣ hTest.
   intro h.
-  destruct (tele_norm_whnf (wfΣ := wfΣ) hrel hTest sort_concl_whnf h
+  destruct (tele_norm_whnf (wfΣ := wfΣ) hTest sort_concl_whnf h
               (whnf_tInd Σ Γ i u args)) as [[ss e]|[na [A [B e]]]].
   - exact (tSort_not_mkApps_tInd (eq_sym e)).
   - exact (tProd_not_mkApps_tInd (eq_sym e)).
@@ -1419,7 +1414,7 @@ Qed.
 
 Theorem no_tInd_at_ind {Γ i u args ind' u' args'} :
   Σ ;;; Γ |- mkApps (tInd i u) args : mkApps (tInd ind' u') args' -> False.
-Proof using wfΣ hrel gaps hInj hO2 hWhnf hTest.
+Proof using wfΣ gaps hInj hO2 hWhnf hTest.
   intro h.
   exact (sort_norm_not_ind
            (ind_spine_type_tele_norm
@@ -1561,7 +1556,6 @@ End TelescopeSorted.
 
 Section TelescopeChain.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1681,12 +1675,12 @@ Lemma chain_prod_inst {Γ na A B s a}
     whred (Σ := Σ) Γ X (tProd nx Ax Bx)
     × (Σ ;;; Γ |- a : Ax)
     × Chain Σ Γ (Bx {0 := a}) (B {0 := a}).
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros X ch.
   assert (i0 : prod_inst_inv Γ a B (tProd na A B)).
   { exists na, A, B. split; [reflexivity|]. split; [exact ha|].
     exact (chain_nil _ _ _). }
-  destruct (chain_propagate_back (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+  destruct (chain_propagate_back (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
               (prod_inst_inv Γ a B) (fun P Q ag i => prod_inst_agree ag i) ch
               (tProd na A B) (whred_refl Γ _) (whnf_tProd Σ Γ na A B) i0)
     as [X' [rX [wX [nx [Ax [Bx [eX [hax chx]]]]]]]].
@@ -1696,7 +1690,7 @@ Qed.
 
 (** The two halves meet at the product the telescope stops at. *)
 Theorem telescope_chain_app_of_inj : telescope_chain_app Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ Δ C na A B s a hrig ch hprod ha.
   destruct (chain_left_typed (Σ := Σ) gaps hprod ch) as [s0 hT].
   destruct (chain_prod_inst hprod ha _ ch) as [nx [Ax [Bx [rX [hax chx]]]]].
@@ -1704,13 +1698,13 @@ Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
     as [[C' [rC hC']]|[nb [Ab [Bb [_ [rB hsp]]]]]].
   - (* the telescope stops at its rigid codomain, which is not a product *)
     exfalso. destruct hC' as [[ps eC]|[ind [u [l eC]]]]; subst C'.
-    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                          rC (whnf_tSort Σ Γ ps) rX (whnf_tProd Σ Γ nx Ax Bx)).
       discriminate e.
-    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    + pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                          rC (whnf_tInd Σ Γ ind u l) rX (whnf_tProd Σ Γ nx Ax Bx)).
       exact (tProd_not_mkApps_tInd (eq_sym e)).
-  - pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+  - pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                        rB (whnf_tProd Σ Γ nb Ab Bb)
                        rX (whnf_tProd Σ Γ nx Ax Bx)).
     noconf e.
@@ -1729,7 +1723,6 @@ End TelescopeChain.
 
 Section TelescopeChainEnv.
 Context {cf : checker_flags}.
-Context (hrel : forall Σ : global_env_ext, wf Σ -> relevance_exclusive Σ).
 Context (hTest : forall Σ : global_env_ext, wf Σ -> IrrelevantCaseTestConsistent Σ).
 Context (hInj : forall Σ : global_env_ext, wf Σ -> TypeCtorInjStatement Σ).
 Context (hO2 : forall Σ : global_env_ext, wf Σ -> Whred1CumulSpecAtStatement Σ).
@@ -1737,15 +1730,15 @@ Context (hWhnf : forall Σ : global_env_ext, wf Σ -> WhnfOfStatement Σ).
 Context (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ).
 
 Theorem telescope_chain_app_env_of_inj : @telescope_chain_app_env cf.
-Proof using hrel hTest hInj hO2 hWhnf gaps.
+Proof using hTest hInj hO2 hWhnf gaps.
   intros Σ wfΣ.
-  exact (telescope_chain_app_of_inj (wfΣ := wfΣ) (hrel Σ wfΣ) (hTest Σ wfΣ) (hInj Σ wfΣ)
+  exact (telescope_chain_app_of_inj (wfΣ := wfΣ) (hTest Σ wfΣ) (hInj Σ wfΣ)
            (hO2 Σ wfΣ) (hWhnf Σ wfΣ) (gaps Σ wfΣ)).
 Qed.
 
 Corollary ind_params_of_inj {Σ : global_env_ext} {wfΣ : wf Σ} :
   @IndParamsStatement cf Σ.
-Proof using hrel hTest hInj hO2 hWhnf gaps.
+Proof using hTest hInj hO2 hWhnf gaps.
   exact (ind_params_of_telescope_chain (wfΣ := wfΣ)
            telescope_chain_app_env_of_inj).
 Qed.
@@ -1821,7 +1814,6 @@ End TelescopeChainEnv.
 
 Section SortChain.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1837,13 +1829,13 @@ Context (gaps : cumul_typing_gaps Σ).
     with it, which is why the conclusion is a bound and not merely a shape. *)
 Lemma sort_chain_whnf {Γ s0 T} (ch : sort_chain Σ Γ s0 T) :
   ∑ sx, whred (Σ := Σ) Γ T (tSort sx) × compare_sort Σ Conv s0 sx.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   induction ch as [|A B s ch IH hc].
   - exists s0. split; [exact (whred_refl Γ _)|reflexivity].
   - destruct IH as [sa [rA cs]].
     destruct (conv_agree_of hInj hO2 hWhnf gaps hc)
       as [A' [B' [rA' [wA [rB [wB ag]]]]]].
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                        rA' wA rA (whnf_tSort Σ Γ sa)).
     subst A'.
     destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
@@ -1856,10 +1848,10 @@ Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
 Qed.
 
 Theorem sort_chain_leq_of_inj : @sort_chain_leq cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ s0 S ch.
   destruct (sort_chain_whnf ch) as [sx [r cs]].
-  pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+  pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                      r (whnf_tSort Σ Γ sx)
                      (whred_refl Γ (tSort S)) (whnf_tSort Σ Γ S)).
   noconf e. exact cs.
@@ -1877,7 +1869,7 @@ Theorem cd_Sort_of_inj {Γ pb s0 s1 S} :
   Σ ;;; Γ |- tSort s1 : tSort S ->
   Σ ;;; Γ ⊢ tSort s0 ≤S[pb] tSort s1 : tSort S ->
   Σ ;;; Γ ⊢ tSort s0 ≤D[pb] tSort s1 : tSort S.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros h0 h1 hc.
   apply cd_Sort.
   - exact (typing_wf_local h0).
@@ -1918,7 +1910,6 @@ Definition shape_of (t : term) : tyshape :=
 
 Section Cleanup.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -1956,13 +1947,13 @@ Lemma chain_shape {Γ X Y} (ch : Chain Σ Γ X Y) :
   forall X' Y', whred (Σ := Σ) Γ X X' -> whnf Σ Γ X' ->
                 whred (Σ := Σ) Γ Y Y' -> whnf Σ Γ Y' ->
   shape_of X' = shape_of Y'.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros X' Y' rX wX rY wY.
-  destruct (chain_propagate (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+  destruct (chain_propagate (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
               (fun W => shape_of X' = shape_of W)
               (fun A B ag e => eq_trans e (agree_shape ag)) ch X' rX wX eq_refl)
     as [Y'' [rY'' [wY'' e]]].
-  rewrite (whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest) rY'' wY'' rY wY) in e.
+  rewrite (whnf_unique (wfΣ := wfΣ) (hTest := hTest) rY'' wY'' rY wY) in e.
   exact e.
 Qed.
 
@@ -1979,7 +1970,7 @@ Proof using Type.
 Qed.
 
 Theorem no_type_former_at_prod_of_inj : @no_type_former_at_prod cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ t na A B htf h. destruct t; try discriminate htf.
   - pose proof (e := chain_shape (sort_typing_chain h _ eq_refl) _ _
                        (whred_refl Γ _) (whnf_tSort Σ Γ _)
@@ -2023,23 +2014,23 @@ Proof using Type.
 Qed.
 
 Theorem ind_arity_upto_not_sort_of_inj : @ind_arity_upto_not_sort cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ S [Δ [ind [u [l ch]]]].
-  exact (arity_reach_not_sort_of_inj hrel hTest hInj hO2 hWhnf gaps Γ S
+  exact (arity_reach_not_sort_of_inj hTest hInj hO2 hWhnf gaps Γ S
            (arity_reach_chain (ar_arity Γ Δ ind u l) ch)).
 Qed.
 
 Theorem ind_arity_upto_tProd_inv_of_inj : @ind_arity_upto_tProd_inv cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   exact (ind_arity_upto_tProd_inv_of_telescope (wfΣ := wfΣ)
-           (telescope_chain_app_of_inj (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps)).
+           (telescope_chain_app_of_inj (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps)).
 Qed.
 
 (** With the pair, the route Conversion/PCUICTypeShape.v takes to (O4)'s
     [hConstr] is closed as well, and not only the [arity_reach] route section
     8a takes.  The two agree, as they must. *)
 Corollary no_ctor_spine_type_at_sort_of_pair : @no_ctor_spine_type_at_sort cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   exact (no_ctor_spine_type_at_sort_from ind_arity_upto_not_sort_of_inj
            ind_arity_upto_tProd_inv_of_inj).
 Qed.
@@ -2073,11 +2064,11 @@ Qed.
 Lemma Chain_sort_leq {Γ X T} (ch : Chain Σ Γ X T) :
   forall sx, whred (Σ := Σ) Γ X (tSort sx) ->
   ∑ sy, whred (Σ := Σ) Γ T (tSort sy) × compare_sort Σ Conv sx sy.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros sx rX.
   assert (i0 : ∑ sw, (tSort sx = tSort sw) × compare_sort Σ Conv sx sw).
   { exists sx. split; [reflexivity|reflexivity]. }
-  destruct (chain_propagate (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+  destruct (chain_propagate (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
               (fun W => ∑ sw, (W = tSort sw) × compare_sort Σ Conv sx sw)
               (fun A B ag i => sort_bound_agree ag i) ch
               (tSort sx) rX (whnf_tSort Σ Γ sx) i0)
@@ -2086,11 +2077,11 @@ Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
 Qed.
 
 Theorem no_sort_at_sProp_of_inj : @no_sort_at_sProp cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ s h.
   destruct (Chain_sort_leq (sort_typing_chain h s eq_refl)
               (Sort.super s) (whred_refl Γ _)) as [sy [r cs]].
-  pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+  pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                      r (whnf_tSort Σ Γ sy)
                      (whred_refl Γ (tSort Sort.sProp))
                      (whnf_tSort Σ Γ Sort.sProp)).
@@ -2123,7 +2114,7 @@ Qed.
 
 Lemma no_tSort_at_ind {Γ s ind u args} :
   Σ ;;; Γ |- tSort s : mkApps (tInd ind u) args -> False.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intro h.
   pose proof (e := chain_shape (sort_typing_chain h _ eq_refl) _ _
                      (whred_refl Γ _) (whnf_tSort Σ Γ _)
@@ -2133,7 +2124,7 @@ Qed.
 
 Lemma no_tProd_at_ind {Γ na A B ind u args} :
   Σ ;;; Γ |- tProd na A B : mkApps (tInd ind u) args -> False.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intro h.
   destruct (prod_type_chain (typing_prod_type h _ _ _ eq_refl))
     as [s1 [s2 [_ [_ sc]]]].
@@ -2145,14 +2136,14 @@ Qed.
 
 Lemma no_tLambda_at_ind {Γ na A b ind u args} :
   Σ ;;; Γ |- tLambda na A b : mkApps (tInd ind u) args -> False.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intro h.
-  destruct (lam_type_whred_prod hrel hTest hInj hO2 hWhnf
+  destruct (lam_type_whred_prod hTest hInj hO2 hWhnf
               (cumulSpec0_typing Σ wfΣ gaps)
               (typing_lam_type h na A b eq_refl))
     as [n1 [A1 [B1 r]]].
   exact (tProd_not_mkApps_tInd
-           (whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+           (whnf_unique (wfΣ := wfΣ) (hTest := hTest)
               r (whnf_tProd Σ Γ n1 A1 B1)
               (whred_refl Γ _) (whnf_tInd Σ Γ ind u args))).
 Qed.
@@ -2192,20 +2183,20 @@ Definition no_junk_at_whnf_ind : Type :=
     Σ ;;; Γ |- t : mkApps (tInd ind u) args -> False.
 
 Theorem no_junk_at_whnf_ind_of_inj : no_junk_at_whnf_ind.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ t ind u args w hj h.
   destruct (whnf_ind_junk_shape w hj)
     as [[[s e]|[na [A [B e]]]]|[[na [A [b e]]]|[i [v [l e]]]]]; subst t.
   - exact (no_tSort_at_ind h).
   - exact (no_tProd_at_ind h).
   - exact (no_tLambda_at_ind h).
-  - exact (no_tInd_at_ind (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps h).
+  - exact (no_tInd_at_ind (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps h).
 Qed.
 
 (** And the form the five consumers actually take. *)
 Corollary sort_not_irrelevant_of_inj :
   forall (Γ : context) s, is_irrelevant typing Σ Γ (tSort s) -> False.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   exact (sort_not_irrelevant_of_no_sort_at_sProp no_sort_at_sProp_of_inj).
 Qed.
 
@@ -2242,7 +2233,6 @@ End Cleanup.
 
 Section IndChainInj.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -2323,12 +2313,12 @@ Qed.
 Lemma Chain_ind_inj {Γ X T} (ch : Chain Σ Γ X T) :
   forall i v ll, whred (Σ := Σ) Γ X (mkApps (tInd i v) ll) ->
   ∑ v' ll', whred (Σ := Σ) Γ T (mkApps (tInd i v') ll') × (#|ll'| = #|ll|).
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros i v ll rX.
   assert (i0 : ∑ w ww,
              (mkApps (tInd i v) ll = mkApps (tInd i w) ww) × (#|ww| = #|ll|)).
   { exists v, ll. split; [reflexivity|reflexivity]. }
-  destruct (chain_propagate (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+  destruct (chain_propagate (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
               (fun W => ∑ w ww, (W = mkApps (tInd i w) ww) × (#|ww| = #|ll|))
               (fun A B ag j => ind_spine_agree ag j) ch
               (mkApps (tInd i v) ll) rX (whnf_tInd Σ Γ i v ll) i0)
@@ -2337,12 +2327,12 @@ Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
 Qed.
 
 Theorem ind_telescope_chain_ind_of_inj : @ind_telescope_chain_ind cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ Δ ind u l ind' u' l' ch.
   destruct (ind_telescope_whnf (Γ := Γ) #|Δ| Δ ind u l (le_n _))
     as [[hass [ll [r hlen]]]|[hass [na [A [B r]]]]].
   - destruct (Chain_ind_inj ch ind u ll r) as [v' [ll' [rT hlen']]].
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                        rT (whnf_tInd Σ Γ ind v' ll')
                        (whred_refl Γ _) (whnf_tInd Σ Γ ind' u' l')).
     destruct (mkApps_eq_inj e eq_refl eq_refl) as [ej ell].
@@ -2352,7 +2342,7 @@ Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
   - (* a telescope with an assumption is a product, and the chain says it is
        an inductive application *)
     exfalso.
-    pose proof (e := chain_shape hrel hTest hInj hO2 hWhnf gaps ch _ _
+    pose proof (e := chain_shape hTest hInj hO2 hWhnf gaps ch _ _
                        r (whnf_tProd Σ Γ na A B)
                        (whred_refl Γ _) (whnf_tInd Σ Γ ind' u' l')).
     rewrite shape_of_mkApps_tInd in e. discriminate e.
@@ -2388,7 +2378,6 @@ End IndChainInj.
 
 Section ChainProdInj.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hrel : relevance_exclusive Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -2396,14 +2385,14 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 
 Theorem chain_rigid_not_tProd_of_inj : @chain_rigid_not_tProd cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ C na A B hrig ch.
   destruct hrig as [[ps eC]|[ind [u [l eC]]]]; subst C.
-  - pose proof (e := chain_shape hrel hTest hInj hO2 hWhnf gaps ch _ _
+  - pose proof (e := chain_shape hTest hInj hO2 hWhnf gaps ch _ _
                        (whred_refl Γ _) (whnf_tSort Σ Γ ps)
                        (whred_refl Γ _) (whnf_tProd Σ Γ na A B)).
     discriminate e.
-  - pose proof (e := chain_shape hrel hTest hInj hO2 hWhnf gaps ch _ _
+  - pose proof (e := chain_shape hTest hInj hO2 hWhnf gaps ch _ _
                        (whred_refl Γ _) (whnf_tInd Σ Γ ind u l)
                        (whred_refl Γ _) (whnf_tProd Σ Γ na A B)).
     rewrite shape_of_mkApps_tInd in e. discriminate e.
@@ -2473,21 +2462,21 @@ Proof using wfΣ gaps.
 Qed.
 
 Theorem chain_tProd_inj_of_inj : @chain_tProd_inj cf Σ.
-Proof using wfΣ hrel hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ na0 A0 D0 na A B s0 s h0 h ch.
   assert (i0 : prod_chain_inv Γ na0 A0 D0 (tProd na0 A0 D0)).
   { exists na0, A0, D0. split; [reflexivity|].
     split; [exact (chain_nil Σ Γ A0)|].
     split; [exact (fun _ _ _ _ x => x)
            |exact (chain_nil Σ (Γ ,, vass na0 A0) D0)]. }
-  destruct (chain_propagate (wfΣ := wfΣ) hrel hTest hInj hO2 hWhnf gaps
+  destruct (chain_propagate (wfΣ := wfΣ) hTest hInj hO2 hWhnf gaps
               (prod_chain_inv Γ na0 A0 D0)
               (fun P Q ag i => prod_chain_agree ag i) ch
               (tProd na0 A0 D0) (whred_refl Γ _)
               (whnf_tProd Σ Γ na0 A0 D0) i0)
     as [T' [rT [wT [ny [Ay [By [eT [chA [_ chB]]]]]]]]].
   subst T'.
-  pose proof (e := whnf_unique (wfΣ := wfΣ) (hrel := hrel) (hTest := hTest)
+  pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest)
                      rT (whnf_tProd Σ Γ ny Ay By)
                      (whred_refl Γ _) (whnf_tProd Σ Γ na A B)).
   noconf e. exact (chA, chB).

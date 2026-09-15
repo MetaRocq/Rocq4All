@@ -246,11 +246,12 @@ Qed.
 (** * 3. The blocked shapes that carry no step                                *)
 (* ========================================================================== *)
 
-(** The ONE leaf that a well typed blocked term can still be: a fixpoint
-    waiting for a structural argument that is a normal form of IRRELEVANT
-    type.  [wh_fix] asks for a RELEVANT argument type, so the fixpoint does
-    not fire; and unlike the [tCase] and the [tProj] leaves this one is
-    already classified, by [whne_tFix_irrel].
+(** The ONE leaf that a well typed blocked term can still be: a fixpoint whose
+    recursive DECLARATION is irrelevant.  [wh_fix] and [wh_fix_arg] both
+    select at [Some Relevant], so neither fires; and unlike the [tCase] and
+    the [tProj] leaves this one is already classified, by [whne_tFix_irrel],
+    which selects at [Some Irrelevant].  Nothing about the argument enters:
+    the selector reads the fixpoint's declared telescope.
 
     There is no [tCase] or [tProj] leaf: a well typed [tCase] on a constructor
     spine steps whatever the relevance of the scrutinee's type, by [wh_iota]
@@ -262,9 +263,9 @@ Qed.
     be proved by a plain induction on [whblocked]. *)
 Inductive irrel_block {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
   : term -> Type :=
-| ib_fix mfix idx args a narg fn T :
-    unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg -> whnf Σ Γ a ->
-    Σ ;;; Γ |- a : T -> is_irrelevant typing Σ Γ T ->
+| ib_fix mfix idx args a narg fn :
+    unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg ->
+    fix_relevance Σ mfix idx = Some Irrelevant ->
     irrel_block Σ Γ (tApp (mkApps (tFix mfix idx) args) a)
 
 | ib_app f a : irrel_block Σ Γ f -> irrel_block Σ Γ (tApp f a)
@@ -295,14 +296,14 @@ Inductive irrel_block {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
 (** The fixpoint leaf of [irrel_block] is covered by [whne]: it is
     [whne_tFix_irrel], at the spine that ends with the structural argument. *)
 Lemma ib_fix_whne {cf : checker_flags} {Σ : global_env_ext}
-      {Γ mfix idx args a narg fn T} :
-  unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg -> whnf Σ Γ a ->
-  Σ ;;; Γ |- a : T -> is_irrelevant typing Σ Γ T ->
+      {Γ mfix idx args a narg fn} :
+  unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg ->
+  fix_relevance Σ mfix idx = Some Irrelevant ->
   whne Σ Γ (tApp (mkApps (tFix mfix idx) args) a).
 Proof.
-  intros hu hlen hw ht hi.
+  intros hu hlen hfr.
   rewrite mkApps_snoc.
-  eapply whne_tFix_irrel; [exact hu| |exact hw|exact ht|exact hi].
+  eapply whne_tFix_irrel; [exact hu| |exact hfr].
   rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //.
 Qed.
 
@@ -350,12 +351,12 @@ Proof using Type. reflexivity. Qed.
 
 Lemma irrel_block_whne {Γ t} : irrel_block Σ Γ t -> forall l, whne Σ Γ (mkApps t l).
 Proof using Type.
-  induction 1 as [mfix idx args a narg fn T hu hlen hw ht hi
+  induction 1 as [mfix idx args a narg fn hu hlen hfr
                  |f a _ ih|ci p c brs hrel _ ih|pr c _ ih
                  |ci p c brs d nl nr hl hr hne
                  |mfix idx args a narg fn hu hlen _ ih]; intro l.
   - rewrite mkApps_snoc_app.
-    eapply whne_tFix_irrel; [exact hu| |exact hw|exact ht|exact hi].
+    eapply whne_tFix_irrel; [exact hu| |exact hfr].
     now apply nth_error_snoc_app.
   - exact (ih (a :: l)).
   - apply whne_mkApps_nonfix; [|apply isFixApp_tCase].
@@ -456,7 +457,19 @@ Definition fix_fires {cf} (Σ : global_env_ext) : Type :=
     whnf Σ Γ a -> (whne Σ Γ a -> False) ->
     Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a : A ->
     (∑ v, Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a ⇝w v)
-    + (∑ T, (Σ ;;; Γ |- a : T) × is_irrelevant typing Σ Γ T).
+    + (fix_relevance Σ mfix idx = Some Irrelevant).
+
+(** The selector is DEFINED on a well typed fixpoint application: the
+    recursive argument's declared type is an applied inductive, which is
+    [wf_fixpoint] read through the spine, so [fix_relevance] is not [None].
+    This is what refutes [whb_fix_norel], the leaf progress reports when it
+    cannot tell.  It is the same content as [fix_arg_ind_type], read at the
+    DECLARED inductive rather than at a type the argument happens to have. *)
+Definition fix_relevance_defined {cf} (Σ : global_env_ext) : Type :=
+  forall Γ mfix idx args a narg fn A,
+    unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg ->
+    Σ ;;; Γ |- tApp (mkApps (tFix mfix idx) args) a : A ->
+    fix_relevance Σ mfix idx <> None.
 
 (** The irrelevant match.  Missing: that a well typed match on an IRRELEVANT
     inductive is a singleton elimination, so that its typing derivation
@@ -488,7 +501,7 @@ Context (hProd : no_type_former_at_prod Σ)
         (hCase : case_ctor_fires Σ)
         (hCaseIrrel : case_irrel_fires Σ)
         (hProj : proj_ctor_fires Σ)
-        (hFix : fix_fires Σ).
+        (hFix : fix_fires Σ) (hFixRel : fix_relevance_defined Σ).
 
 (** The four shapes [no_junk_at_ind] is applied to. *)
 Lemma ind_junk_tSort s : ind_junk (tSort s) = true.
@@ -549,9 +562,10 @@ Qed.
 Theorem whblocked_typed {Γ t} (hb : whblocked (Σ := Σ) Γ t) :
   forall A, Σ ;;; Γ |- t : A ->
   (∑ v, Σ ;;; Γ |- t ⇝w v) + irrel_block Σ Γ t.
-Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix.
+Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix hFixRel.
   induction hb as [f a hs|ci p c brs hrel hw hn|ci p c brs hirr|pr c hw hn
                   |mfix idx args a narg fn hu hlen hw hn
+                  |mfix idx args a narg fn hu hlen hnone
                   |f a hb ih|ci p c brs hrel hb ih|pr c hb ih
                   |mfix idx args a narg fn hu hlen hb ih];
     intros A ht.
@@ -584,9 +598,13 @@ Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix.
     + left. eexists. now eapply wh_cofix_proj.
 
   - (* whb_fix *)
-    destruct (hFix _ _ _ _ _ _ _ _ hu hlen hw hn ht) as [[v hv]|(T & haT & hirr)].
+    destruct (hFix _ _ _ _ _ _ _ _ hu hlen hw hn ht) as [[v hv]|hfr].
     + left. now exists v.
     + right. now eapply ib_fix.
+
+  - (* whb_fix_norel: the selector is defined on a well typed fixpoint
+       application, so this leaf of progress does not occur *)
+    exfalso. exact (hFixRel _ _ _ _ _ _ _ _ hu hlen ht hnone).
 
   - (* whb_app_c *)
     destruct (inversion_App ht) as (na & A' & B' & hf & _ & _).
@@ -608,11 +626,16 @@ Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix.
     + left. eexists. now apply wh_proj_c.
     + right. now apply ib_proj_c.
 
-  - (* whb_fix_arg *)
-    destruct (inversion_App ht) as (na & A' & B' & _ & ha & _).
-    destruct (ih _ ha) as [[v hv]|hi].
-    + left. eexists. eapply wh_fix_arg; eassumption.
-    + right. now eapply ib_fix_arg.
+  - (* whb_fix_arg: which of the three applies is decided by the selector,
+       exactly as in [whnf_or_step].  At [Some Irrelevant] the whole spine is
+       already classified, whatever the argument does. *)
+    destruct (fix_relevance Σ mfix idx) as [[]|] eqn:hfr.
+    + destruct (inversion_App ht) as (na & A' & B' & _ & ha & _).
+      destruct (ih _ ha) as [[v hv]|hi].
+      * left. eexists. eapply wh_fix_arg; eassumption.
+      * right. now eapply ib_fix_arg.
+    + right. now eapply ib_fix.
+    + exfalso. exact (hFixRel _ _ _ _ _ _ _ _ hu hlen ht hfr).
 Qed.
 
 End NoBlock.
@@ -637,7 +660,7 @@ Context (hProd : no_type_former_at_prod Σ)
         (hCase : case_ctor_fires Σ)
         (hCaseIrrel : case_irrel_fires Σ)
         (hProj : proj_ctor_fires Σ)
-        (hFix : fix_fires Σ).
+        (hFix : fix_fires Σ) (hFixRel : fix_relevance_defined Σ).
 
 (** (O1) at [whred1], as Conversion/PCUICWhnfProgress.v states it. *)
 Context (hSR : whred1_subject_reduction (Σ := Σ)).
@@ -645,18 +668,21 @@ Context (hSR : whred1_subject_reduction (Σ := Σ)).
 (** Termination reads the strategy through [red1], and [wh_iota_irrel] maps
     onto [red_iota_irrel] only through the deep comparison bridge. *)
 Context (hDeepSound : DeepTypeComparisonSound Σ).
+(** [wh_iota] reads relevance off the declaration, so mapping a strategy step
+    into [red1] rebuilds the certificate [red_iota_rel] wants. *)
+Context (hIndRel : ind_relevance_certificate Σ).
 
 Lemma red_typed_normalize_whnf {Γ A t} :
   Acc (whred1_flip (Σ := Σ) Γ) t ->
   Σ ;;; Γ |- t : A ->
   ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u.
-Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix hSR.
+Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR.
   intro acc. revert A. induction acc as [t _ ih]. intros A ht.
   destruct (whnf_or_step (wfΣ := wfΣ) Γ t) as [[hw|[v hv]]|hb].
   - exists t. now split; [constructor|].
   - destruct (ih v (sq hv) A (hSR _ _ _ _ ht hv)) as (u & hu & hnu).
     exists u. split; [|exact hnu]. econstructor; eassumption.
-  - destruct (whblocked_typed hProd hInd hCase hCaseIrrel hProj hFix hb _ ht)
+  - destruct (whblocked_typed hProd hInd hCase hCaseIrrel hProj hFix hFixRel hb _ ht)
       as [[v hv]|hi].
     + destruct (ih v (sq hv) A (hSR _ _ _ _ ht hv)) as (u & hu & hnu).
       exists u. split; [|exact hnu]. econstructor; eassumption.
@@ -669,9 +695,10 @@ Qed.
 Theorem red_typed_to_whnf_whnf {Γ A t} :
   Σ ;;; Γ |- t : A ->
   ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u.
-Proof using wfΣ normΣ hProd hInd hCase hCaseIrrel hProj hFix hSR hDeepSound.
+Proof using wfΣ normΣ hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR
+  hDeepSound hIndRel.
   intro ht. eapply red_typed_normalize_whnf; [|exact ht].
-  apply (whred1_wf hDeepSound). econstructor; eassumption.
+  apply (whred1_wf hDeepSound hIndRel). econstructor; eassumption.
 Qed.
 
 End Normalize.

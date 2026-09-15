@@ -308,10 +308,54 @@ Proof using wfΣ.
   intros h (s & hs & hr). exists s. split; [exact (ty_ren h hs)|exact hr].
 Qed.
 
+(** The selector [fix_relevance] reads the inductive of the recursive argument
+    off the fixpoint's DECLARED telescope, so renaming cannot change it: it
+    preserves the telescope's shape and cannot turn a [tInd] head into
+    anything else.  This is [PCUICRenameTyp.rename_check_one_fix] read at the
+    inductive rather than at its mutual block, and the proof is the same
+    one. *)
+Lemma rename_fix_recursive_inductive f (mfix : mfixpoint term) idx ind :
+  fix_recursive_inductive mfix idx = Some ind ->
+  fix_recursive_inductive
+    (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix) idx = Some ind.
+Proof using Type.
+  unfold fix_recursive_inductive. rewrite nth_error_map.
+  destruct (nth_error mfix idx) as [d|] eqn:hd; cbn; [|discriminate].
+  destruct d as [na ty bo rarg]; cbn.
+  pose proof (hdp := rename_decompose_prod_assum f [] ty).
+  rewrite shiftn0 in hdp. cbn in hdp. rewrite hdp.
+  destruct (decompose_prod_assum [] ty) as [ctx concl].
+  rewrite -(rename_smash_context f []).
+  destruct (nth_error (List.rev (smash_context [] ctx)) rarg) eqn:hnth;
+    [|discriminate].
+  pose proof (hlen := nth_error_Some_length hnth). len in hlen. simpl in hlen.
+  destruct (nth_error (List.rev (rename_context f (smash_context [] ctx))) rarg)
+    eqn:hnth'.
+  2:{ eapply nth_error_None in hnth'. len in hnth'. cbn in hnth'. lia. }
+  rewrite nth_error_rev_inv in hnth; len; auto.
+  len in hnth. simpl in hnth.
+  rewrite nth_error_rev_inv in hnth'; len; auto.
+  len in hnth'. simpl in hnth'.
+  rewrite nth_error_rename_context /= hnth /= in hnth'. noconf hnth'. simpl.
+  destruct (decompose_app (decl_type c)) as [hd0 argl] eqn:da. cbn.
+  destruct hd0 => /= //.
+  eapply decompose_app_inv in da. rewrite da.
+  rewrite rename_mkApps. simpl. rewrite decompose_app_mkApps //.
+Qed.
+
+Lemma rename_fix_relevance f (mfix : mfixpoint term) idx r :
+  fix_relevance Σ mfix idx = Some r ->
+  fix_relevance Σ (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix) idx
+  = Some r.
+Proof using Type.
+  unfold fix_relevance.
+  destruct (fix_recursive_inductive mfix idx) as [ind|] eqn:hi; [|discriminate].
+  now rewrite (rename_fix_recursive_inductive f mfix idx ind hi).
+Qed.
+
 (** ** Weak head normal forms
 
-    The two go together because [whne_tFix_irrel] carries a [whnf] premise,
-    and that case is also the only one that carries typing derivations. *)
+    The two go together because [whnf_ne] embeds [whne] into [whnf]. *)
 Lemma whne_whnf_rename {Γ Δ f} :
   ren_change Γ Δ f ->
   (forall t, whne Σ Γ t -> whne Σ Δ (rename f t)) ×
@@ -338,12 +382,11 @@ Proof using wfΣ hDCR.
   - intros mfix idx args narg fn a hu hn _ IH. rewrite rename_mkApps /=.
     eapply whne_tFix_stuck; [exact (rename_unfold_fix _ _ _ _ f hu)| |exact IH].
     rewrite nth_error_map hn //.
-  - intros mfix idx args narg fn a Targ hu hn _ IH ht hirr.
+  - intros mfix idx args narg fn a hu hn hfr.
     rewrite rename_mkApps /=.
-    eapply whne_tFix_irrel; [exact (rename_unfold_fix _ _ _ _ f hu)| |exact IH| |].
+    eapply whne_tFix_irrel; [exact (rename_unfold_fix _ _ _ _ f hu)| |].
     + rewrite nth_error_map hn //.
-    + exact (ty_ren h ht).
-    + exact (is_irrel_ren h hirr).
+    + exact (rename_fix_relevance f mfix idx Irrelevant hfr).
   - intros ci p c brs hrel _ IH. now eapply whne_tCase.
   - (* whne_tCase_irrel: the data and the two witnesses are moved by
        [DeepCaseDataRename], which reports the SAME boolean *)
@@ -411,13 +454,13 @@ Proof using wfΣ hDCR.
     [na A b a | na b B t
     | i body e
     | cst decl body u hdecl hbody
-    | ci cnum u args p brs br iargs hty hrel hlook hnth hlen
+    | ci cnum u args p brs br iargs hty hlook hnth hlen
     | ci p c brs d nl nr hl hr heq
     | ci p mfix idx args narg fn brs hlook hu
     | pr mfix idx args narg fn hu
     | pr args u arg hnth
-    | mfix idx args a narg fn Targ hu hlen hcon hty hrel
-    | mfix idx args a a' narg fn hu hlen rstep ih
+    | mfix idx args a narg fn Targ hu hlen hfr hcon hty hrel
+    | mfix idx args a a' narg fn hu hlen hfr rstep ih
     | g g' a rstep ih
     | ci p c c' brs hlook rstep ih
     | pr c c' rstep ih ]; intros [T' hT].
@@ -466,8 +509,6 @@ Proof using wfΣ hDCR.
        [pparams], which is what [cbn] exposes. *)
     + pose proof (hty' := ty_ren h hty).
       rewrite ?rename_mkApps ?map_app /= in hty'. cbn. exact hty'.
-    + pose proof (hrel' := is_rel_ren h hrel).
-      rewrite ?rename_mkApps ?map_app /= in hrel'. cbn. exact hrel'.
     + (* the operational selector reads the DECLARATION, which a renaming
          does not touch *)
       exact hlook.
@@ -497,6 +538,7 @@ Proof using wfΣ hDCR.
     eapply wh_fix.
     + exact (rename_unfold_fix _ _ _ _ f hu).
     + rewrite length_map //.
+    + exact (rename_fix_relevance f mfix idx Relevant hfr).
     + now rewrite isConstruct_app_rename.
     + exact (ty_ren h hty).
     + exact (is_rel_ren h hrel).
@@ -505,8 +547,9 @@ Proof using wfΣ hDCR.
          SUBTERM the rule steps in, which the three inversions of
          Conversion/PCUICAlgoConvRenameIota.v supply --------------------- *)
   - cbn. rewrite !rename_mkApps /=.
-    eapply wh_fix_arg; [exact (rename_unfold_fix _ _ _ _ f hu)| |].
+    eapply wh_fix_arg; [exact (rename_unfold_fix _ _ _ _ f hu)| | |].
     + rewrite length_map //.
+    + exact (rename_fix_relevance f mfix idx Relevant hfr).
     + apply ih. exact (typing_tApp_inv hT _ _ eq_refl).2.
   - cbn. apply wh_app. apply ih. exact (typing_tApp_inv hT _ _ eq_refl).1.
   - cbn. eapply wh_case; [exact hlook|]. apply ih.
