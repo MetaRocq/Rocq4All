@@ -249,6 +249,8 @@
 |--------------------|---------------------------------------------------------|
 | [PCUICNormal]      | Mutual weak-head reduction and type/term normalization, with normalized-type boundaries and local irrelevant-match decision |
 | [PCUICNormalForms] | Deep comparison syntax and universe-aware equality |
+| [PCUICNormalFormEquality] | Equivalence of finite comparison forms and preservation of both test outcomes under equivalent operands |
+| [PCUICNormalReduction] | Active raw-step determinism; no-step and weak-head uniqueness conditional on local deep-test consistency |
 | [PCUICNormalSound] | Deep source typing, atomic comparison, proof erasure and certified typed weak-head reducts |
 | [PCUICNormalHeadSound] | Global-head comparison in convertible contexts; product and eta clauses with head-atomic components |
 | [PCUICNormalInjectivity] | Type-constructor injectivity over the active normal forms, and agreement at certified reducts |
@@ -258,7 +260,7 @@
 | [PCUICAlgoConvHybridRecord] | Declared telescopes mapped to the shared let-aware spine; record eta from two declaration facts |
 | [PCUICAlgoConvHybridBeta] | Lambda generation using decorated `Chain` witnesses, and beta soundness and subject reduction from product-path injectivity |
 | [PCUICAlgoConvHybridReduction] | Raw-step soundness from explicit residues and assembled hybrid checking soundness |
-| [PCUICAlgoConvHybridInjectivity] | Product-path injectivity from deep certificates, with explicit uniqueness and specification-boundary debt; assembled hybrid soundness |
+| [PCUICAlgoConvHybridInjectivity] | Product-path injectivity from deep certificates; certificate uniqueness from local test consistency and relevance exclusivity; explicit specification-boundary debt |
 | [PCUICAlgoConvHybridCase] | Conditional connection between deep type tests and declarative irrelevant iota |
 | [PCUICAlgoConvHybridComplete] | Initial completeness clauses, expansion and algorithmic let traversal |
 | [PCUICAlgoConvSpineTests] | Leading, intermediate and trailing let regressions, including hybrid traversal |
@@ -268,6 +270,8 @@
 
 [PCUICNormal]: ./Conversion/PCUICNormal.v
 [PCUICNormalForms]: ./Conversion/PCUICNormalForms.v
+[PCUICNormalFormEquality]: ./Conversion/PCUICNormalFormEquality.v
+[PCUICNormalReduction]: ./Conversion/PCUICNormalReduction.v
 [PCUICNormalSound]: ./Conversion/PCUICNormalSound.v
 [PCUICNormalHeadSound]: ./Conversion/PCUICNormalHeadSound.v
 [PCUICNormalInjectivity]: ./Conversion/PCUICNormalInjectivity.v

@@ -60,7 +60,9 @@ theories/PCUICValidity.v
 theories/Conversion/PCUICSortRelevance.v
 theories/Conversion/PCUICTypeShape.v
 theories/Conversion/PCUICNormalForms.v
+theories/Conversion/PCUICNormalFormEquality.v
 theories/Conversion/PCUICNormal.v
+theories/Conversion/PCUICNormalReduction.v
 theories/Conversion/PCUICNormalSound.v
 theories/Conversion/PCUICNormalHeadSound.v
 theories/Conversion/PCUICNormalInjectivity.v

@@ -2,7 +2,8 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst
-  PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICNormalInjectivity.
+  PCUICCumulativitySpec PCUICTyping PCUICNormalInjectivity
+  PCUICNormalFormEquality PCUICNormalReduction PCUICNormal.
 
 (** Regression examples for the new presentation. The match examples are
     parameterized by typed singleton-case data and deep type derivations: they
@@ -202,3 +203,76 @@ Proof.
     as [na' [A' [B' [[[e _] _] _]]]]. discriminate e.
 Qed.
 End ActiveInjectivityInterface.
+
+(** A changed universe expression below a binder preserves a negative
+    comparison, provided the constraints identify the two expressions. *)
+Example equivalent_universe_preserves_failed_test phi u v other :
+  eq_universe phi u v ->
+  normal_form_eqb phi (nfProd Relevant (nfUniverse u) (nfRel 0)) other = false ->
+  normal_form_eqb phi (nfProd Relevant (nfUniverse v) (nfRel 0)) other = false.
+Proof.
+  intros huv hf.
+  assert (he : normal_form_eqb phi
+    (nfProd Relevant (nfUniverse u) (nfRel 0))
+    (nfProd Relevant (nfUniverse v) (nfRel 0)) = true).
+  { cbn. now rewrite (proj2 (normal_universe_eqb_spec phi u v) huv). }
+  pose proof (normal_form_eqb_compat phi _ _ other other he
+    (normal_form_eqb_refl phi other)) as e.
+  congruence.
+Qed.
+
+Section ReductionProperties.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {Γ : context}.
+
+(** Different deep witnesses and sorting data can enable the same match.
+    The resulting term is independent of those choices, without assuming
+    that the two pairs of normal forms are equivalent. *)
+Example repeated_successful_match_has_same_reduct ci p c brs
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) n n'
+    (hl : deep_type Σ (ic_context d) (ic_left d) n (ic_sort d))
+    (hr : deep_type Σ (ic_context d) (ic_right d) n (ic_sort d))
+    (hl' : deep_type Σ (ic_context d') (ic_left d') n' (ic_sort d'))
+    (hr' : deep_type Σ (ic_context d') (ic_right d') n' (ic_sort d')) :
+  (whred1 Σ Γ (tCase ci p c brs) (ic_reduct d) *
+   whred1 Σ Γ (tCase ci p c brs) (ic_reduct d') *
+   (ic_reduct d = ic_reduct d'))%type.
+Proof.
+  split; [split|].
+  - exact (irrelevant_case_equal d hl hr).
+  - exact (irrelevant_case_equal d' hl' hr').
+  - exact (irrelevant_case_reduct_unique d d').
+Qed.
+
+(** An irrelevant recursive argument can be a beta redex. The whole fix
+    application is stuck even though its argument steps. No consistency
+    assumption for deep tests is used here. *)
+Example fix_on_beta_proof_cannot_step
+    (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
+    mfix idx args narg fn na A b a P :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  nth_error args narg = Some (tApp (tLambda na A b) a) ->
+  typing Σ Γ (tApp (tLambda na A b) a) P -> is_irrelevant typing Σ Γ P ->
+  (whred1 Σ Γ (tApp (tLambda na A b) a) (b {0 := a}) *
+    (forall v, whred1 Σ Γ (mkApps (tFix mfix idx) args) v -> False))%type.
+Proof.
+  intros hu hn ht hi. split.
+  - apply dn_beta.
+  - intros v r. exact (deep_whred1_tFix_irrel hrel hu hn ht hi r).
+Qed.
+
+(** The new no-step theorem covers blocked matches whose proof scrutinee
+    reduces. This is precisely a case the legacy theorem cannot justify. *)
+Example blocked_beta_proof_cannot_step
+    (hrel : PCUICNormalLegacy.relevance_exclusive Σ)
+    (hTest : IrrelevantCaseTestConsistent Σ) ci p brs na A b a
+    (d : irrelevant_case_data Σ Γ ci p (tApp (tLambda na A b) a) brs)
+    (hl : deep_type Σ (ic_context d) (ic_left d) example_left (ic_sort d))
+    (hr : deep_type Σ (ic_context d) (ic_right d) example_right (ic_sort d)) :
+  (whred1 Σ Γ (tApp (tLambda na A b) a) (b {0 := a}) *
+    (forall v, whred1 Σ Γ (tCase ci p (tApp (tLambda na A b) a) brs) v -> False))%type.
+Proof.
+  split; [apply dn_beta|].
+  intros v r. exact (deep_whnf_nostep hrel hTest
+    (irrelevant_case_different d hl hr eq_refl) r).
+Qed.
+End ReductionProperties.
