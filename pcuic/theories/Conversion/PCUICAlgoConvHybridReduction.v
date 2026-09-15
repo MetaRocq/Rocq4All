@@ -12,7 +12,6 @@ From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
-Derive NoConfusion for normalization_judgment.
 Derive Signature for normal_derivation.
 
 (** Raw-step soundness by induction on typing. Unlike the legacy proof,

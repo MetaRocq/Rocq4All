@@ -251,15 +251,17 @@
 | [PCUICNormalForms] | Deep comparison syntax and universe-aware equality |
 | [PCUICNormalSound] | Deep source typing, atomic comparison, proof erasure and certified typed weak-head reducts |
 | [PCUICNormalHeadSound] | Global-head comparison in convertible contexts; product and eta clauses with head-atomic components |
-| [PCUICNormalInjectivity] | Product and sort injectivity at certified reducts, without raw-step soundness |
+| [PCUICNormalInjectivity] | Type-constructor injectivity over the active normal forms, and agreement at certified reducts |
 | [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
 | [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
 | [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
-| [PCUICAlgoConvHybridRecord] | Declarative telescope congruence, including lets, and record eta from two declaration facts |
+| [PCUICAlgoConvHybridRecord] | Declared telescopes mapped to the shared let-aware spine; record eta from two declaration facts |
 | [PCUICAlgoConvHybridBeta] | Lambda generation using decorated `Chain` witnesses, and beta soundness and subject reduction from product-path injectivity |
 | [PCUICAlgoConvHybridReduction] | Raw-step soundness from explicit residues and assembled hybrid checking soundness |
+| [PCUICAlgoConvHybridInjectivity] | Product-path injectivity from deep certificates, with explicit uniqueness and specification-boundary debt; assembled hybrid soundness |
 | [PCUICAlgoConvHybridCase] | Conditional connection between deep type tests and declarative irrelevant iota |
-| [PCUICAlgoConvHybridComplete] | Initial completeness clauses and closure under expansion |
+| [PCUICAlgoConvHybridComplete] | Initial completeness clauses, expansion and algorithmic let traversal |
+| [PCUICAlgoConvSpineTests] | Leading, intermediate and trailing let regressions, including hybrid traversal |
 | [PCUICSafelemmas] | Lemma-base for the safe checker                         |
 | [PCUICConvCumInversion] | Definition of the relation used as specification by the safe conversion function
 | [PCUICSN]          | Axiom of normalization                                  |
@@ -275,8 +277,10 @@
 [PCUICAlgoConvHybridRecord]: ./Conversion/PCUICAlgoConvHybridRecord.v
 [PCUICAlgoConvHybridBeta]: ./Conversion/PCUICAlgoConvHybridBeta.v
 [PCUICAlgoConvHybridReduction]: ./Conversion/PCUICAlgoConvHybridReduction.v
+[PCUICAlgoConvHybridInjectivity]: ./Conversion/PCUICAlgoConvHybridInjectivity.v
 [PCUICAlgoConvHybridCase]: ./Conversion/PCUICAlgoConvHybridCase.v
 [PCUICAlgoConvHybridComplete]: ./Conversion/PCUICAlgoConvHybridComplete.v
+[PCUICAlgoConvSpineTests]: ./Conversion/PCUICAlgoConvSpineTests.v
 [PCUICSafelemmas]: ./PCUICSafelemmas.v
 [PCUICSN]: ./PCUICSN.v
 [PCUICConvCumInversion]: ./PCUICConvCumInversion.v

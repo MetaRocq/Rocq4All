@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst
-  PCUICCumulativitySpec PCUICTyping PCUICNormal.
+  PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICNormalInjectivity.
 
 (** Regression examples for the new presentation. The match examples are
     parameterized by typed singleton-case data and deep type derivations: they
@@ -174,3 +174,31 @@ Proof.
   - destruct s; reflexivity.
 Qed.
 End NormalizedTypeBoundary.
+
+Section ActiveInjectivityInterface.
+Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}.
+
+(** The neutral agreement includes the new blocked proof matches, even
+    with a reducible proof scrutinee. No legacy neutrality proof is needed. *)
+Example agreement_accepts_blocked_beta_proof ci p brs na A b a s
+    (d : irrelevant_case_data Σ Γ ci p (tApp (tLambda na A b) a) brs)
+    (hl : deep_type Σ (ic_context d) (ic_left d) example_left d.(ic_sort))
+    (hr : deep_type Σ (ic_context d) (ic_right d) example_right d.(ic_sort)) :
+  typing Σ Γ (tCase ci p (tApp (tLambda na A b) a) brs) (tSort s) ->
+  deep_type_ctor_agree Σ Γ Conv
+    (tCase ci p (tApp (tLambda na A b) a) brs)
+    (tCase ci p (tApp (tLambda na A b) a) brs).
+Proof.
+  intro ht. eapply dtca_ne with (s := s).
+  - eapply dn_whne_case_irrel; [exact hl|exact hr|reflexivity].
+  - eapply dn_whne_case_irrel; [exact hl|exact hr|reflexivity].
+  - now apply cumul_Refl.
+Qed.
+
+Example active_agreement_separates_product_and_sort pb na A B s :
+  deep_type_ctor_agree Σ Γ pb (tProd na A B) (tSort s) -> False.
+Proof.
+  intro h. destruct (deep_product_agreement_left h)
+    as [na' [A' [B' [[[e _] _] _]]]]. discriminate e.
+Qed.
+End ActiveInjectivityInterface.
