@@ -379,6 +379,35 @@ REPAIR of `no_junk_at_ind`, which is false as stated.
 
 `letin_sort_inv` is needed by none of this.
 
+### Completeness of the hybrid conversion, 2026-09-15
+
+`Conversion/PCUICAlgoConvHybridComplete.v` lists five open items: general
+reflexivity, symmetry, transitivity, type transport and congruence.
+`Conversion/PCUICAlgoConvHybridTrans.v` reduces two of them to the WHNF layer,
+which is where the content is:
+
+- **Transitivity** of the checking layer follows from `HybridWhnfTrans`,
+  transitivity at the whnf layer. It needs no confluence and no
+  normalisation. The legacy version of this argument worked because `cc_red`
+  is the only rule of that layer; the hybrid layer has two, so the three cases
+  involving `hcc_irrel` are new. They are not free: `hcc_irrel` concludes at
+  `A` and needs both subjects typed AT `A`, while `hcc_red` exhibits them
+  typed only at the whnf `B` of `A`. `hybrid_check_typed` closes that, by
+  retyping along the conversion `HybridReductionSound` reads off the type's
+  own reduction. So proof irrelevance costs one use of reduction soundness and
+  nothing else, and `IrrelevantCaseTestConsistent` is used for exactly one
+  thing: that the type and the middle term have at most one weak head normal
+  form.
+- **Symmetry** of the checking layer follows from `HybridWhnfSym` and costs
+  none of the three: `hcc_irrel` is symmetric on the nose and `hcc_red` is
+  symmetric as soon as the whnf layer is, the two reductions changing places.
+  Unlike transitivity it has nothing to identify.
+
+Reflexivity is not reduced this way, and the reason is worth recording: the
+`hcc_red` it would have to build needs a typed reduction to a weak head normal
+form, so it needs subject reduction, which the note beside
+`hybrid_complete_iota_irrel` already flags as the pending premise there.
+
 ### Where the frontier is now
 
 **(O8), and it is not reachable from Property 1.** Log 185 says why, and
