@@ -259,6 +259,89 @@ Proof using Type.
   exists t, a, na, A, B, s. repeat split; assumption.
 Qed.
 
+(** The premises of a comparison of two bare fixpoints. *)
+Definition fix_pair_data Γ mfix mfix' idx decl : Type :=
+  (nth_error mfix idx = Some decl) ×
+  All_local_env (lift_typing1 (typing Σ)) Γ ×
+  fix_guard Σ Γ mfix × fix_guard Σ Γ mfix' ×
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ×
+  wf_fixpoint Σ mfix × wf_fixpoint Σ mfix' ×
+  cumul_mfixpoint (fun Δ t u A => spec Δ t u A) Γ mfix mfix'.
+
+Lemma decl_ne_fix_r {Γ mfix idx t A} : decl_ne Σ Γ t (tFix mfix idx) A ->
+  ∑ mfix' decl', (t = tFix mfix' idx) × fix_pair_data Γ mfix' mfix idx decl'.
+Proof using Type.
+  intro h. dependent induction h; eauto.
+  exists mfix, decl. split; [reflexivity|].
+  repeat split; assumption.
+Qed.
+
+Lemma decl_ne_fix_l {Γ mfix idx t A} : decl_ne Σ Γ (tFix mfix idx) t A ->
+  ∑ mfix' decl, (t = tFix mfix' idx) × fix_pair_data Γ mfix mfix' idx decl.
+Proof using Type.
+  intro h. dependent induction h; eauto.
+  exists mfix', decl. split; [reflexivity|].
+  repeat split; assumption.
+Qed.
+
+Lemma whne_firstn_snoc {Γ h xs a} :
+  (forall n, n < #|xs| -> whne Σ Γ (mkApps h (firstn (S n) xs))) ->
+  whne Σ Γ (tApp (mkApps h xs) a) ->
+  forall n, n < #|xs ++ [a]| -> whne Σ Γ (mkApps h (firstn (S n) (xs ++ [a]))).
+Proof using Type.
+  intros hw w n hn. rewrite length_app /= in hn.
+  rewrite firstn_app.
+  destruct (Nat.eq_dec n #|xs|) as [->|ne].
+  - rewrite firstn_all2; [lia|].
+    replace (S #|xs| - #|xs|) with 1 by lia. cbn.
+    rewrite mkApps_app. exact w.
+  - replace (S n - #|xs|) with 0 by lia. rewrite /= app_nil_r.
+    apply hw. lia.
+Qed.
+
+Lemma decl_ne_mkApps_fix_r {Γ mfix idx args t A} :
+  decl_ne Σ Γ t (mkApps (tFix mfix idx) args) A ->
+  ∑ mfix' decl' xs, (t = mkApps (tFix mfix' idx) xs) ×
+    fix_pair_data Γ mfix' mfix idx decl' ×
+    All2 (fun xa a => ∑ C, spec Γ xa a C) xs args ×
+    (forall n, n < #|xs| -> whne Σ Γ (mkApps (tFix mfix' idx) (firstn (S n) xs))).
+Proof using Type.
+  revert t A; induction args as [|a args IH] using rev_ind; intros t A h.
+  - destruct (decl_ne_fix_r h) as [mfix' [decl' [-> d]]].
+    exists mfix', decl', []. split; [reflexivity|split; [exact d|split; [constructor|]]].
+    intros n hn. cbn in hn. lia.
+  - rewrite mkApps_app in h. cbn in h.
+    destruct (decl_ne_app_r h) as [f' [a' [na [B [C [s [-> [_ [df [ca [w _]]]]]]]]]]].
+    destruct (IH _ _ df) as [mfix' [decl' [xs [-> [d [ha hw]]]]]].
+    exists mfix', decl', (xs ++ [a']). split; [now rewrite mkApps_app|].
+    split; [exact d|split].
+    + apply All2_app; [exact ha|]. constructor; [exists B; exact ca|constructor].
+    + exact (whne_firstn_snoc hw w).
+Qed.
+
+Lemma decl_ne_mkApps_fix_l {Γ mfix idx args t A} :
+  decl_ne Σ Γ (mkApps (tFix mfix idx) args) t A ->
+  ∑ mfix' decl ys, (t = mkApps (tFix mfix' idx) ys) ×
+    fix_pair_data Γ mfix mfix' idx decl ×
+    All2 (fun a ya => ∑ C, spec Γ a ya C) args ys ×
+    (forall n, n < #|ys| -> whne Σ Γ (mkApps (tFix mfix' idx) (firstn (S n) ys))).
+Proof using Type.
+  revert t A; induction args as [|a args IH] using rev_ind; intros t A h.
+  - destruct (decl_ne_fix_l h) as [mfix' [decl [-> d]]].
+    exists mfix', decl, []. split; [reflexivity|split; [exact d|split; [constructor|]]].
+    intros n hn. cbn in hn. lia.
+  - rewrite mkApps_app in h. cbn in h.
+    destruct (decl_ne_app_l h) as [f' [a' [na [B [C [s [-> [_ [df [ca [_ w]]]]]]]]]]].
+    destruct (IH _ _ df) as [mfix' [decl [ys [-> [d [ha hw]]]]]].
+    exists mfix', decl, (ys ++ [a']). split; [now rewrite mkApps_app|].
+    split; [exact d|split].
+    + apply All2_app; [exact ha|]. constructor; [exists B; exact ca|constructor].
+    + exact (whne_firstn_snoc hw w).
+Qed.
+
 End DeclNeutralInv.
 
 (* ========================================================================== *)
@@ -2296,6 +2379,99 @@ Proof using wfΣ gaps hInj hAg hProof hCoI hCoFixPi.
   - exact wT2.
   - exact wT.
   - exact (IHI Δ hm Conv T2 _ sT wT2 wT hT2' hT cT2I (spec_sym hTI)).
+Qed.
+
+(** ** Application chains along the subject's spine *)
+
+Lemma app_chain {Γ T args} (so : spine_oracles Σ Γ T args) :
+  forall Δ, ctx_move Σ Δ Γ ->
+  forall hx hy M sM xs ys,
+    hybrid_conv_ne Σ Δ Conv hx hy M -> typing Σ Δ M (tSort sM) ->
+    spec Δ M T (tSort sM) ->
+    All2 (fun xa a => ∑ C, spec Δ xa a C) xs args ->
+    All2 (fun a ya => ∑ C, spec Δ a ya C) args ys ->
+    (forall n, n < #|xs| -> whne Σ Δ (mkApps hx (firstn (S n) xs))) ->
+    (forall n, n < #|ys| -> whne Σ Δ (mkApps hy (firstn (S n) ys))) ->
+    ∑ M' sM', hybrid_conv_ne Σ Δ Conv (mkApps hx xs) (mkApps hy ys) M' ×
+      typing Σ Δ M' (tSort sM').
+Proof using wfΣ norm gaps hTest hHead hInj hAg.
+  induction so as [T|na A B a args s ha hA orc so IH|na b B T args so IH|T U args r so IH];
+    intros Δ hm hx hy M sM xs ys hne hM cMT XA AY wxs wys.
+  - depelim XA. depelim AY. exists M, sM. split; assumption.
+  - depelim XA. depelim AY.
+    destruct s0 as [C1 cx0]. destruct s1 as [C2 cy0].
+    rename x into x0, y into y0, l into xs', l' into ys'.
+    destruct (type_view gaps hHead hM) as [M' [nM [rM [wM [dM cM]]]]].
+    pose proof (hM' := (spec_typed gaps cM).2).
+    pose proof (cM'P := spec_trans gaps (spec_sym cM) cMT).
+    pose proof (hPΔ := (spec_typed gaps cMT).2).
+    destruct (agree_prod_right (p1 wM (dn_whnf_prod Σ Δ na A B) (sM; hM') (sM; hPΔ) cM'P))
+      as [nam [Am [Bm [-> [em [[sA cAm] [sB cBm]]]]]]].
+    destruct (prod_inv hM') as [s1 [s2 [hjm hBm]]].
+    pose proof (hAm := lift_vass_s_typing hjm).
+    pose proof (cAmA := spec_align gaps hAg hAm cAm).
+    pose proof (haAm := typing_retype (move_typing hm ha) hAm (spec_sym cAmA)).
+    pose proof (cx0' := spec_sym (spec_align gaps hAg haAm (spec_sym cx0))).
+    pose proof (cy0' := spec_align gaps hAg haAm cy0).
+    pose proof (hx0 := (spec_typed gaps cx0').1).
+    pose proof (hy0 := (spec_typed gaps cy0').2).
+    pose proof (hnw := hcnw_red Σ Δ Conv hx hy M _ sM hne hM rM wM).
+    pose proof (wx0 := wxs 0 ltac:(cbn; lia)). cbn in wx0.
+    pose proof (wy0 := wys 0 ltac:(cbn; lia)). cbn in wy0.
+    pose proof (step := hcn_App Σ Δ Conv hx hy x0 y0 nam Am Bm sM hM' hnw
+                          (orc Δ hm Conv x0 y0 Am s1 hAm cAmA hx0 hy0 cx0' cy0') wx0 wy0).
+    pose proof (hhx := typing_retype (hybrid_ne_typed_left hne) hM' cM).
+    pose proof (happ := type_App Σ Δ hx nam Am Bm sM x0 hM' hhx hx0).
+    destruct (validity_sort_full (wfΣ := wfΣ) happ) as [sR hR].
+    pose proof (cBmB := spec_align gaps hAg hBm cBm).
+    pose proof (cBB := spec_align gaps hAg hR
+                         (cumulSpec0_subst0_sort gaps (pb := Conv) cBmB cx0')).
+    exact (IH Δ hm (tApp hx x0) (tApp hy y0) _ sR xs' ys' step hR cBB XA AY
+             (fun n hn => wxs (S n) ltac:(cbn; lia))
+             (fun n hn => wys (S n) ltac:(cbn; lia))).
+  - (* a let in the subject's type: zeta *)
+    pose proof (hL := (spec_typed gaps cMT).2).
+    pose proof (cz := hHead Δ _ _ _ hL (dn_zeta Σ Δ na b B T)).
+    exact (IH Δ hm hx hy M sM xs ys hne hM (spec_trans gaps cMT cz) XA AY wxs wys).
+  - (* a step in the subject's type *)
+    pose proof (hL := (spec_typed gaps cMT).2).
+    pose proof (rΔ := move_deriv (j := nj_step Γ T U) hm eq_refl r). cbn in rΔ.
+    pose proof (cr := hHead Δ _ _ _ hL rΔ).
+    exact (IH Δ hm hx hy M sM xs ys hne hM (spec_trans gaps cMT cr) XA AY wxs wys).
+Qed.
+
+(** ** Neutrals: fixpoint applications *)
+
+Lemma case_neutral_fix {Γ mfix idx decl args A} :
+  nth_error mfix idx = Some decl ->
+  typing Σ Γ (mkApps (tFix mfix idx) args) A ->
+  All (fun d => type_oracle Σ Γ d.(dtype) ×
+         term_oracle Σ (Γ ,,, fix_context mfix) d.(dbody)
+           (lift0 #|fix_context mfix| d.(dtype))) mfix ->
+  spine_oracles Σ Γ decl.(dtype) args ->
+  neutral_oracle Σ Γ (mkApps (tFix mfix idx) args) A.
+Proof using wfΣ norm gaps hTest hHead hInj hAg.
+  intros hnth ht orcs so Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
+  destruct (decl_ne_mkApps_fix_r hx1) as [mfix_x [decl_x [xs [-> [dx [XA wxs]]]]]].
+  destruct (decl_ne_mkApps_fix_l hy1) as [mfix_y [decl' [ys [-> [dy [AY wys]]]]]].
+  destruct dx as [hnx [wfΔ [gx [gd [tyx [bx [tyd [bd [wfx [wfd XDm]]]]]]]]]].
+  destruct dy as [hnd [_ [_ [gy [_ [_ [tyy [by_ [_ [wfy DYm]]]]]]]]]].
+  rewrite hnth in hnd. noconf hnd.
+  pose proof (hmfix := mfix_hybrid hm orcs XDm DYm (wf_local_fix_context_of_body (Σ := Σ) hnx bx)).
+  pose proof (base := hcn_Fix Σ Δ Conv mfix_x mfix_y idx decl_x hnx wfΔ gx gy tyx bx tyy by_
+                        wfx wfy hmfix).
+  pose proof (hfx := type_Fix Σ Δ mfix_x idx decl_x wfΔ gx hnx tyx bx wfx).
+  destruct (validity_sort_full (wfΣ := wfΣ) hfx) as [s0 hM0].
+  destruct (All2_nth_error_Some _ _ XDm hnx) as [decl'' [hn' [sT0 [cT0 _]]]].
+  rewrite hnth in hn'. noconf hn'.
+  pose proof (cM0 := spec_align gaps hAg hM0 cT0).
+  destruct (app_chain so Δ hm _ _ _ s0 xs ys base hM0 cM0 XA AY wxs wys)
+    as [M' [sM' [chain hM']]].
+  exists M', sM'. split; [exact chain|split; [exact hM'|]].
+  (* the inferred type against the subject's, by uniqueness of types *)
+  destruct (hAg Δ _ _ _ _ _ (hybrid_ne_typed_left chain) (move_typing hm ht)
+              (decl_ne_sound hx1)) as [SS cMA].
+  exact (spec_align gaps hAg hM' cMA).
 Qed.
 
 End Cases.
