@@ -61,7 +61,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
     [whnf] and [whne] into scope: this file is about the active ones. *)
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses
-     PCUICRecordEta PCUICIndSpine PCUICGuardCondition.
+     PCUICRecordEta PCUICIndSpine PCUICGuardCondition PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConvSymFix.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvSound
      PCUICAlgoConvHybrid PCUICAlgoConvHybridSound PCUICAlgoConvHybridNormalization
@@ -341,6 +341,61 @@ Proof using Type.
     + apply All2_app; [exact ha|]. constructor; [exists B; exact ca|constructor].
     + exact (whne_firstn_snoc hw w).
 Qed.
+
+(** The premises shared by the two match rules of the relation, and the one
+    each adds. *)
+Definition case_pair_data Γ ci p p' pty ps ps' brs brs' typs indices indices'
+    mdecl idecl : Type :=
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  let ptm' := it_mkLambda_or_LetIn predctx' p'.(preturn) in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+  typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ×
+  case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+                       typing Σ Γ ci p ps mdecl idecl indices predctx ×
+  case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+                     typing Σ Γ ci p ps mdecl idecl ptm brs ×
+  typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ×
+  case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+                       typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ×
+  case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+                     typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ×
+  cumul_predicate (fun Δ t u A => spec Δ t u A) (compare_universe Σ Conv) Γ p p' pty ps ×
+  cumul_branches (fun Δ t u A => spec Δ t u A) Γ p brs brs' typs.
+
+Lemma decl_ne_case_r {Γ ci p c brs t A} :
+  inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
+  decl_ne Σ Γ t (tCase ci p c brs) A ->
+  ∑ p' c' brs' pty ps ps' typs indices indices' mdecl idecl,
+    (t = tCase ci p' c' brs') ×
+    case_pair_data Γ ci p' p pty ps ps' brs' brs typs indices indices' mdecl idecl ×
+    decl_ne Σ Γ c' c (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices)).
+Proof using Type.
+  intros hrel h. dependent induction h; eauto.
+  - do 11 eexists. split; [reflexivity|split; [|exact h]].
+    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, c5)))))))).
+  - exfalso. destruct b0 as [? dd ? ? ? ? ?|].
+    + rewrite dd.(ic_relevance) in hrel. discriminate.
+    + rewrite e0 in hrel. discriminate.
+Qed.
+
+Lemma decl_ne_case_l {Γ ci p c brs t A} :
+  inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
+  decl_ne Σ Γ (tCase ci p c brs) t A ->
+  ∑ p' c' brs' pty ps ps' typs indices indices' mdecl idecl,
+    (t = tCase ci p' c' brs') ×
+    case_pair_data Γ ci p p' pty ps ps' brs brs' typs indices indices' mdecl idecl ×
+    decl_ne Σ Γ c c' (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)).
+Proof using Type.
+  intros hrel h. dependent induction h; eauto.
+  - do 11 eexists. split; [reflexivity|split; [|exact h]].
+    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, c5)))))))).
+  - exfalso. destruct b as [? dd ? ? ? ? ?|].
+    + rewrite dd.(ic_relevance) in hrel. discriminate.
+    + rewrite e0 in hrel. discriminate.
+Qed.
+
 
 End DeclNeutralInv.
 
@@ -792,6 +847,7 @@ Definition hc_prop (j : normalization_judgment) : Type :=
       All2i (fun k' cdecl br =>
         let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br
           (case_predicate_term ci mdecl idecl p) k' cdecl in
+        typing Σ (Γ ,,, cbty.1) br.(bbody) cbty.2 ×
         term_oracle (Γ ,,, cbty.1) br.(bbody) cbty.2) k ctors brs
   | nj_mfix Γ Ξ defs _ =>
       All (fun d => type_oracle Γ d.(dtype) ×
@@ -800,6 +856,29 @@ Definition hc_prop (j : normalization_judgment) : Type :=
   end.
 
 End Motives.
+
+(** The contexts a match compares its return types and its branches in move
+    along a conversion of the predicates: substituting convertible parameters
+    at related universe instances into the same declared context gives
+    convertible contexts, which store the same (absent) bodies under the
+    standing let-free restrictions. *)
+Definition CaseContextsConvStatement {cf} (Σ : global_env_ext) : Type :=
+  forall Δ Γ ci p p' pty ps ps' indices indices' mdecl idecl,
+    ctx_move Σ Δ Γ ->
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps mdecl idecl
+      indices (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p' ps' mdecl idecl
+      indices' (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+    cumul_predicate (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+      (compare_universe Σ Conv) Δ p p' pty ps ->
+    ctx_move Σ (Δ ,,, inst_case_predicate_context p) (Γ ,,, inst_case_predicate_context p') ×
+    (forall k cdecl br br',
+       nth_error idecl.(ind_ctors) k = Some cdecl ->
+       eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+       eq_context_upto_names br'.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+       wf_local Σ (Δ ,,, inst_case_branch_context p br) ->
+       ctx_move Σ (Δ ,,, inst_case_branch_context p br) (Γ ,,, inst_case_branch_context p' br')).
 
 (* ========================================================================== *)
 (** * 7. The cases                                                            *)
@@ -823,6 +902,7 @@ Context (hCoFixPi : CoFixTypesPiStatement Σ).
 (** The two declaration facts record eta rests on, shared with soundness. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProjs : @record_proj_telescope cf Σ).
+Context (hCaseCtx : CaseContextsConvStatement Σ).
 
 Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
@@ -2472,6 +2552,205 @@ Proof using wfΣ norm gaps hTest hHead hInj hAg.
   destruct (hAg Δ _ _ _ _ _ (hybrid_ne_typed_left chain) (move_typing hm ht)
               (decl_ne_sound hx1)) as [SS cMA].
   exact (spec_align gaps hAg hM' cMA).
+Qed.
+
+(** ** Matches: parameters, return types and branches *)
+
+Lemma spine_oracles_all2 {Γ T l} (so : spine_oracles Σ Γ T l) :
+  ∑ tys, All2 (fun a A => term_oracle Σ Γ a A × typing Σ Γ a A ×
+                 ∑ s, typing Σ Γ A (tSort s)) l tys.
+Proof using Type.
+  induction so as [T|na A B a args s ha hA orc so IH|na b B T args so IH|T U args r so IH].
+  - exists []. constructor.
+  - destruct IH as [tys h]. exists (A :: tys). constructor; [|exact h].
+    exact (orc, (ha, (s; hA))).
+  - exact IH.
+  - exact IH.
+Qed.
+
+(** Three-way combination of pointwise oracles. *)
+Lemma params_hybrid {Γ Δ ds tys xs ys ptys1 ptys2} :
+  ctx_move Σ Δ Γ ->
+  All2 (fun a A => term_oracle Σ Γ a A × typing Σ Γ a A × ∑ s, typing Σ Γ A (tSort s)) ds tys ->
+  All3 (fun t u A => spec Δ t u A) xs ds ptys1 ->
+  All3 (fun t u A => spec Δ t u A) ds ys ptys2 ->
+  All3 (fun t u A => hybrid_conv_check Σ Δ Conv t u A) xs ys tys.
+Proof using wfΣ gaps hAg.
+  intros hm h. induction h as [|d A ds tys [orc [hd [s hA]]] h IH] in xs, ys, ptys1, ptys2 |- *;
+    intros hx hy.
+  - depelim hx. depelim hy. constructor.
+  - depelim hx. depelim hy.
+    pose proof (hdΔ := move_typing hm hd).
+    pose proof (hAΔ := move_typing hm hA).
+    pose proof (cx := spec_sym (spec_align gaps hAg hdΔ (spec_sym c))).
+    pose proof (cy := spec_align gaps hAg hdΔ c0).
+    constructor.
+    + exact (orc Δ hm Conv _ _ A s hAΔ (spec_refl hAΔ) (spec_typed gaps cx).1
+               (spec_typed gaps cy).2 cx cy).
+    + exact (IH _ _ _ _ hx hy).
+Qed.
+
+Lemma ctx_move_refl {Δ} : wf_local Σ Δ -> ctx_move Σ Δ Δ.
+Proof using Type.
+  intro w. split; [exact (cumul_ctx_pb_refl w)|split; [exact w|exact ctx_bodies_eq_refl]].
+Qed.
+
+Lemma predicate_hybrid {Γ Δ ci mdecl idecl pD px py pty1 pty2 psx psD psD' indx indD} :
+  ctx_move Σ Δ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  spine_oracles Σ Γ (idecl.(ind_type)@[pD.(puinst)]) pD.(pparams) ->
+  type_oracle Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl pD) pD.(preturn) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+    indx (case_predicate_context ci.(ci_ind) mdecl idecl px) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci pD psD mdecl idecl
+    indD (case_predicate_context ci.(ci_ind) mdecl idecl pD) ->
+  typing Σ (Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl px) px.(preturn) (tSort psx) ->
+  cumul_predicate specR (compare_universe Σ Conv) Δ px pD pty1 psx ->
+  cumul_predicate specR (compare_universe Σ Conv) Δ pD py pty2 psD' ->
+  ∑ pty, cumul_predicate hybR (compare_universe Σ Conv) Δ px py pty psx.
+Proof using wfΣ gaps hAg hCaseCtx.
+  intros hm hd so orc sx sD hret cxD cDy.
+  destruct (spine_oracles_all2 so) as [tys hall].
+  exists tys.
+  pose proof (cxD' := cxD).
+  destruct cxD as [pars1 [inst1 [ctx1 ret1]]].
+  destruct cDy as [pars2 [inst2 [ctx2 ret2]]].
+  split; [|split; [|split]].
+  - exact (params_hybrid hm hall pars1 pars2).
+  - etransitivity; eassumption.
+  - exact (alpha_eq_trans _ _ _ ctx1 ctx2).
+  - pose proof sx as [? ? ? ? epx ? ? ? ? ?].
+    pose proof sD as [? ? ? ? epD ? ? ? ? ?].
+    pose proof (e1 := case_predicate_context_eq epx).
+    pose proof (e2 := case_predicate_context_eq epD).
+    pose proof (hm1 := (hCaseCtx Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD').1).
+    pose proof (hmR := (hCaseCtx Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
+                          (ctx_move_refl hm.2.1) hd sx sD cxD').1).
+    pose proof (ret2' := move_spec hmR ret2).
+    rewrite e1 in hret.
+    pose proof (ret2a := spec_align gaps hAg (spec_typed gaps ret1).2 ret2').
+    rewrite e2 in orc.
+    exact (orc _ hm1 Conv _ _ psx hret (spec_typed gaps ret2a).2 ret1 ret2a).
+Qed.
+
+Lemma branch_hybrid {Γ Δ ci mdecl idecl pD px k cdecl brD brx bry pty1 psx psD indx indD t1 t2} :
+  ctx_move Σ Δ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+    indx (case_predicate_context ci.(ci_ind) mdecl idecl px) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci pD psD mdecl idecl
+    indD (case_predicate_context ci.(ci_ind) mdecl idecl pD) ->
+  cumul_predicate specR (compare_universe Σ Conv) Δ px pD pty1 psx ->
+  (let cb := case_branch_type ci.(ci_ind) mdecl idecl pD brD
+               (case_predicate_term ci mdecl idecl pD) k cdecl in
+   typing Σ (Γ ,,, cb.1) brD.(bbody) cb.2 × term_oracle Σ (Γ ,,, cb.1) brD.(bbody) cb.2) ->
+  eq_context_upto_names brD.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  eq_context_upto_names brx.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  (let cb := case_branch_type ci.(ci_ind) mdecl idecl px brx
+               (case_predicate_term ci mdecl idecl px) k cdecl in
+   wf_local Σ (Δ ,,, cb.1) × typing Σ (Δ ,,, cb.1) brx.(bbody) cb.2) ->
+  cumul_branch specR Δ px brx brD t1 ->
+  cumul_branch specR Δ pD brD bry t2 ->
+  cumul_branch hybR Δ px brx bry
+    (case_branch_type ci.(ci_ind) mdecl idecl px brx (case_predicate_term ci mdecl idecl px) k cdecl).2.
+Proof using wfΣ gaps hAg hCaseCtx.
+  intros hm hd hk sx sD cxD [hbD orc] eD ex [wfx hbx] [ctx1 b1] [ctx2 b2].
+  assert (eqD : (case_branch_type ci mdecl idecl pD brD (case_predicate_term ci mdecl idecl pD)
+                   k cdecl).1 = inst_case_branch_context pD brD)
+    by exact (case_branch_context_eq eD).
+  assert (eqx : (case_branch_type ci mdecl idecl px brx (case_predicate_term ci mdecl idecl px)
+                   k cdecl).1 = inst_case_branch_context px brx)
+    by exact (case_branch_context_eq ex).
+  set (TD := (case_branch_type ci mdecl idecl pD brD
+                (case_predicate_term ci mdecl idecl pD) k cdecl).2) in *.
+  set (TX := (case_branch_type ci mdecl idecl px brx
+                (case_predicate_term ci mdecl idecl px) k cdecl).2) in *.
+  rewrite eqD in hbD, orc. rewrite eqx in wfx, hbx.
+  clearbody TD TX.
+  pose proof (hmv := (hCaseCtx Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD).2
+                       k cdecl brx brD hk ex eD wfx).
+  pose proof (hmR := (hCaseCtx Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
+                        (ctx_move_refl hm.2.1) hd sx sD cxD).2 k cdecl brx brD hk ex eD wfx).
+  pose proof (s1 := spec_align gaps hAg hbx b1).
+  pose proof (s2 := spec_align gaps hAg (spec_typed gaps s1).2 (move_spec hmR b2)).
+  pose proof (hbD' := move_typing hmv hbD).
+  destruct (hAg _ _ _ _ _ _ (spec_typed gaps s1).2 hbD' (spec_refl hbD')) as [S hS].
+  split; [exact (alpha_eq_trans _ _ _ ctx1 ctx2)|].
+  exact (orc _ hmv Conv _ _ TX S (spec_typed gaps hS).1 hS hbx (spec_typed gaps s2).2 s1 s2).
+Qed.
+
+Lemma branches_hybrid_gen {Γ Δ ci mdecl idecl pD px pty1 psx psD indx indD} k ctors
+    brsD brsx brsy typs1 typs2 :
+  ctx_move Σ Δ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  (forall j c, nth_error ctors j = Some c -> nth_error idecl.(ind_ctors) (k + j) = Some c) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+    indx (case_predicate_context ci.(ci_ind) mdecl idecl px) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci pD psD mdecl idecl
+    indD (case_predicate_context ci.(ci_ind) mdecl idecl pD) ->
+  cumul_predicate specR (compare_universe Σ Conv) Δ px pD pty1 psx ->
+  All2i (fun k' cdecl br =>
+    let cb := case_branch_type ci.(ci_ind) mdecl idecl pD br
+                (case_predicate_term ci mdecl idecl pD) k' cdecl in
+    typing Σ (Γ ,,, cb.1) br.(bbody) cb.2 × term_oracle Σ (Γ ,,, cb.1) br.(bbody) cb.2)
+    k ctors brsD ->
+  All2i (fun _ cdecl br =>
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl))
+    k ctors brsD ->
+  All2i (fun k' cdecl br =>
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ×
+    let cb := case_branch_type ci.(ci_ind) mdecl idecl px br
+                (case_predicate_term ci mdecl idecl px) k' cdecl in
+    wf_local Σ (Δ ,,, cb.1) × typing Σ (Δ ,,, cb.1) br.(bbody) cb.2 ×
+    typing Σ (Δ ,,, cb.1) cb.2 (tSort psx))
+    k ctors brsx ->
+  cumul_branches specR Δ px brsx brsD typs1 ->
+  cumul_branches specR Δ pD brsD brsy typs2 ->
+  ∑ typs, cumul_branches hybR Δ px brsx brsy typs.
+Proof using wfΣ gaps hAg hCaseCtx.
+  intros hm hd hn sx sD cxD orcs eDs txs.
+  induction orcs as [k|k cdecl ctors brD brsD orc orcs IH]
+    in brsx, brsy, typs1, typs2, hn, eDs, txs |- *; intros h1 h2.
+  - depelim h1. depelim h2. exists []. constructor.
+  - depelim eDs. depelim txs. depelim h1. depelim h2.
+    destruct p as [ex [wfx [hbx _]]].
+    assert (hn' : forall j c', nth_error brD j = Some c' ->
+                    nth_error (ind_ctors idecl) (S k + j)%nat = Some c').
+    { intros j c' e. replace (S k + j)%nat with (k + S j)%nat by lia.
+      exact (hn (S j) c' e). }
+    destruct (IH _ _ _ _ hn' eDs txs h1 h2) as [typs h].
+    eexists (_ :: typs). constructor; [|exact h].
+    pose proof (hk := hn 0 cdecl eq_refl). rewrite Nat.add_0_r in hk.
+    exact (branch_hybrid hm hd hk sx sD cxD orc a ex (wfx, hbx) c c0).
+Qed.
+
+Lemma branches_hybrid {Γ Δ ci mdecl idecl pD px pty1 psx psD indx indD brsD brsx brsy typs1 typs2} :
+  ctx_move Σ Δ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+    indx (case_predicate_context ci.(ci_ind) mdecl idecl px) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci pD psD mdecl idecl
+    indD (case_predicate_context ci.(ci_ind) mdecl idecl pD) ->
+  cumul_predicate specR (compare_universe Σ Conv) Δ px pD pty1 psx ->
+  All2i (fun k' cdecl br =>
+    let cb := case_branch_type ci.(ci_ind) mdecl idecl pD br
+                (case_predicate_term ci mdecl idecl pD) k' cdecl in
+    typing Σ (Γ ,,, cb.1) br.(bbody) cb.2 × term_oracle Σ (Γ ,,, cb.1) br.(bbody) cb.2)
+    0 idecl.(ind_ctors) brsD ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci pD psD mdecl idecl
+    (case_predicate_term ci mdecl idecl pD) brsD ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+    (case_predicate_term ci mdecl idecl px) brsx ->
+  cumul_branches specR Δ px brsx brsD typs1 ->
+  cumul_branches specR Δ pD brsD brsy typs2 ->
+  ∑ typs, cumul_branches hybR Δ px brsx brsy typs.
+Proof using wfΣ gaps hAg hCaseCtx.
+  intros hm hd sx sD cxD orcs [_ tDs] [_ txs].
+  intros h1 h2.
+  refine (branches_hybrid_gen 0 idecl.(ind_ctors) _ _ _ _ _ hm hd _ sx sD cxD orcs _ txs h1 h2).
+  - intros j c e. exact e.
+  - eapply All2i_impl; [exact tDs|]. cbn. now intros ? ? ? [? _].
 Qed.
 
 End Cases.
