@@ -660,4 +660,21 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hCase hProj.
   exact (deep_type_agree_of_join hTest hInj hO2 hWhnf gaps type_join_of).
 Qed.
 
+(** And what it carries: [relevance_exclusive] of
+    Conversion/PCUICNormalLegacy.v, which PCUICRelevanceUnique.v reduced to
+    uniqueness of types, now costs the two spine statements and the global
+    residues, and nothing else. *)
+Theorem relevance_exclusive_of_spines : relevance_exclusive Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hCase hProj.
+  exact (relevance_exclusive_of_agree hTest hInj hO2 hWhnf gaps
+           deep_type_agree_of).
+Qed.
+
+(** [RelSortUniqueStatement], the [hRelUniq] of
+    Conversion/PCUICAlgoConvType.v, on the same footing. *)
+Theorem rel_sort_unique_of_spines : RelSortUniqueStatement Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hCase hProj.
+  exact (rel_sort_unique_of_agree hTest hInj hO2 hWhnf gaps deep_type_agree_of).
+Qed.
+
 End Assemble.
