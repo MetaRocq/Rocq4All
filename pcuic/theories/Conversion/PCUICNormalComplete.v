@@ -126,7 +126,14 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     normalization, which is why it travels separately; and it is the standard
     principality theorem rather than anything specific to this development.
     The term layer needs it in a second place as well, to compare two PROOFS,
-    whose normal forms record their propositions. *)
+    whose normal forms record their propositions.
+
+    It also carries the whole of the RELEVANCE layer's last assumption.
+    PCUICRelevanceUnique.v proves [relevance_exclusive] of
+    Conversion/PCUICNormalLegacy.v and [RelSortUniqueStatement] of
+    Conversion/PCUICOpenStatements.v from this statement together with the
+    injectivity of the type constructors, so neither of those is independent
+    of it. *)
 Definition DeepTypeAgree {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t u A B C,
     typing Σ Γ t A -> typing Σ Γ u B ->

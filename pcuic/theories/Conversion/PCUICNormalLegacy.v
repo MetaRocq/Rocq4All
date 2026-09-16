@@ -197,9 +197,16 @@ Combined Scheme whne_whnf_mutrect from whne_rect', whnf_rect'.
 End Normal.
 
 (** Uniqueness of the relevance of a term: it cannot have both a relevant and
-    an irrelevant type.  [Conversion/PCUICSortRelevance.v] isolates it and it
-    is not available on this branch, so it is a hypothesis wherever it is
-    needed.
+    an irrelevant type.  It is a hypothesis wherever it is needed, since the
+    files that need it are upstream of the one that proves it.
+
+    PROVED, in PCUICRelevanceUnique.v as [relevance_exclusive_of_agree], from
+    UNIQUENESS OF TYPES ([PCUICNormalComplete.DeepTypeAgree], which the deep
+    layer already assumes for comparison completeness) and from the
+    injectivity of the type constructors.  Uniqueness of types puts the two
+    types at one sort, and injectivity says the relevance of the sort a type
+    inhabits does not depend on the derivation.  So this is not an
+    independent assumption.
 
     Determinism, the no step theorem and weak head uniqueness do NOT use it:
     the rules select on [inductive_relevance] and [fix_relevance], which

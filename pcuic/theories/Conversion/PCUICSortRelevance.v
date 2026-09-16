@@ -466,4 +466,8 @@ Qed.
     [Chain Sigma Gamma (tSort (Sort.super a)) (tProd na A B)].
 
     That places [sort_not_irrelevant] at the same level as injectivity of type
-    constructors rather than below it. *)
+    constructors rather than below it, and that is where it is settled:
+    [chain_sorts_statement] is PROVED in PCUICRelevanceUnique.v as
+    [chain_sorts_of_inj], from [PCUICInjectivity.TypeCtorInjStatement] and
+    nothing else, through [sort_chain_leq_of_inj].  The analysis above says
+    why nothing weaker will do. *)
