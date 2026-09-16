@@ -416,7 +416,7 @@ at a general subject, which that file could prove only at a `tSort` and a
 
 `fix_relevance_certificate_of_agree` is section 18 of `PCUICInjectivity.v`'s
 fixpoint certificate with `relevance_exclusive` discharged. Its remaining cost
-is the file's global residues, `telescope_chain_app`, and `DeepTypeAgree`.
+is the file's global residues and `DeepTypeAgree`.
 
 **2026-09-16: `fix_arg_ind_type` is proved, and the relevance correction is
 closed.** The recursive argument of a well typed fixpoint application has the
@@ -449,10 +449,10 @@ very inductive `check_one_fix` named.
 
 Section 18 restates the certificates with everything derivable discharged:
 validity, which PCUICValidityFull.v proves on this branch, and
-`fix_arg_ind_type` itself. So `ind_relevance_certificate_closed` and
-`fix_relevance_defined_closed` cost the file's global residues and
-`telescope_chain_app`, and `fix_relevance_certificate_closed` costs
-`relevance_exclusive` on top. The relevance correction introduces nothing that
+`fix_arg_ind_type` itself, whose `telescope_chain_app` premise is section 9's
+`telescope_chain_app_of_inj`. So `ind_relevance_certificate_closed` and
+`fix_relevance_defined_closed` cost the file's global residues, and
+`fix_relevance_certificate_closed` costs `relevance_exclusive` on top. The relevance correction introduces nothing that
 the branch was not already carrying.
 
 **2026-09-16: `fix_relevance_certificate` is proved, from

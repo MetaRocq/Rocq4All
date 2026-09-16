@@ -397,9 +397,9 @@
 
     Section 18 then restates the two certificates with everything derivable
     discharged: validity, which PCUICValidityFull.v proves on this branch, and
-    [fix_arg_ind_type] itself.  What is left in their types is the four global
-    residues, [telescope_chain_app], and [relevance_exclusive] for the
-    fixpoint certificate alone. *)
+    [fix_arg_ind_type] itself, whose [telescope_chain_app] premise is section
+    9's theorem.  What is left in their types is the global residues, and
+    [relevance_exclusive] for the fixpoint certificate alone. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -3179,14 +3179,12 @@ End FixArg.
 (*                                                                            *)
 (*  Sections 15 and 16 were stated against [validity_global] and, for the      *)
 (*  fixpoint one, against [fix_arg_ind_type], because that is how the files    *)
-(*  downstream carry them.  Both are theorems on this branch now, validity by  *)
-(*  PCUICValidityFull.v and [fix_arg_ind_type] by section 17, so the versions  *)
-(*  below show what is really left open: the four global residues of the       *)
-(*  enclosing section, [telescope_chain_app], and, for the fixpoint            *)
-(*  certificate alone, [relevance_exclusive].  That last one is itself proved  *)
-(*  in PCUICRelevanceUnique.v, from uniqueness of types and Property 1, and    *)
-(*  [fix_relevance_certificate_of_agree] there is this section's fixpoint      *)
-(*  theorem with it discharged.                                               *)
+(*  downstream carry them.  Both are theorems, validity by                     *)
+(*  PCUICValidityFull.v and [fix_arg_ind_type] by section 17, whose own        *)
+(*  [telescope_chain_app] premise is section 9's theorem.  So the versions     *)
+(*  below cost the global residues of the enclosing section and, for the       *)
+(*  fixpoint certificate alone, [relevance_exclusive], which PCUICTypeJoin.v   *)
+(*  proves as [relevance_exclusive_closed].                                    *)
 (* ========================================================================== *)
 
 Section RelevanceCertificates.
@@ -3199,6 +3197,14 @@ Context (gaps : cumul_typing_gaps Σ).
 
 Local Definition gvΣ : validity_global Σ := validity_global_of (wfΣ := wfΣ).
 
+(** [fix_arg_ind_type] of PCUICConstructSpine.v, with [telescope_chain_app]
+    discharged by section 9's [telescope_chain_app_of_inj]. *)
+Theorem fix_arg_ind_type_closed : fix_arg_ind_type (Σ := Σ).
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  exact (fix_arg_ind_type_of_inj
+           (telescope_chain_app_of_inj hTest hInj hO2 hWhnf gaps) gvΣ).
+Qed.
+
 (** [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v. *)
 Theorem ind_relevance_certificate_closed : ind_relevance_certificate Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
@@ -3209,20 +3215,19 @@ Qed.
     intrinsic to it: the statement reads a semantic relevance and answers with
     an operational one, and only the exclusivity of the two relevances ties
     the two readings together. *)
-Theorem fix_relevance_certificate_closed (h : telescope_chain_app Σ)
-  (hrel : relevance_exclusive Σ) : fix_relevance_certificate Σ.
+Theorem fix_relevance_certificate_closed (hrel : relevance_exclusive Σ) :
+  fix_relevance_certificate Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   exact (fix_relevance_certificate_of hTest hInj hO2 hWhnf gaps gvΣ hrel
-           (fix_arg_ind_type_of_inj h gvΣ)).
+           (fix_arg_ind_type_closed)).
 Qed.
 
 (** [fix_relevance_defined] of Conversion/PCUICNoBlock.v, the leaf of typed
     progress that says the selector is defined on a well typed fixpoint
-    application.  It needs neither residue. *)
-Theorem fix_relevance_defined_closed (h : telescope_chain_app Σ) :
-  fix_relevance_defined Σ.
-Proof using wfΣ.
-  exact (fix_relevance_defined_from (fix_arg_ind_type_of_inj h gvΣ)).
+    application.  It does not need [relevance_exclusive]. *)
+Theorem fix_relevance_defined_closed : fix_relevance_defined Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  exact (fix_relevance_defined_from fix_arg_ind_type_closed).
 Qed.
 
 End RelevanceCertificates.
