@@ -229,7 +229,11 @@ Definition relevance_exclusive `{checker_flags} (Σ : global_env_ext) : Type :=
     the rule instead was what forced [relevance_indices_independent] on (O2).
 
     This says nothing about reduction: it says that the sort of an applied
-    inductive has the relevance its declaration announces. *)
+    inductive has the relevance its declaration announces.
+
+    PROVED, in PCUICInjectivity.v as [ind_relevance_certificate_of_inj], from
+    the injectivity of the type constructors and validity, and from nothing
+    else; section 11 of that file's header explains the route. *)
 Definition ind_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ind u args w,
     typing Σ Γ w (mkApps (tInd ind u) args) ->

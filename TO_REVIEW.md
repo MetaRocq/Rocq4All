@@ -257,6 +257,36 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: `ind_relevance_certificate` is proved.** An applied inductive
+whose declaration announces `Relevant` is a relevant type. It is
+`ind_relevance_certificate_of_inj` in PCUICInjectivity.v, from the injectivity
+of the type constructors and validity, and from nothing else; it was the
+residue the relevance correction left behind, since `red1`'s `red_iota_rel`
+still asks for the semantic certificate that `wh_iota` no longer carries.
+
+The difficulty is that `is_relevant` wants a SORTING, and the sort a
+derivation happens to end at is not syntactically the one the declaration
+announces. What relates the two is a CHAIN that PCUICIndSpine.v's arity walk
+already computed and then discarded: replaying the spine over the declared
+arity lands at a telescope over the DECLARED sort, chain-connected to the type
+the derivation is at. `ind_app_arity_spine_chain_from_telescope` now keeps
+that chain, and `ind_app_arity_spine` is its projection.
+
+The rest is two small walks and one shape argument. A telescope with an
+assumption left weak head reduces to a PRODUCT, and `chain_shape` says a chain
+preserves the head shape, so a telescope chain-connected to a SORT has no
+assumption left. With only lets left it reduces to the declared sort itself, a
+sort being closed and so untouched by the substitutions. Validity supplies the
+one sorting the walk starts from.
+
+So the relevance correction now costs two residues rather than three, and the
+two that remain are of different kinds. `fix_relevance_defined` is PROVED, as
+`fix_relevance_defined_from`, from `fix_arg_ind_type`. What is genuinely open
+is `fix_relevance_certificate`, the converse reading at the fixpoint: the
+rule's `Targ` is any type the recursive argument was assigned and the selector
+reads the telescope's, so the two agree only once the relevance of a type is
+known to be independent of which type the argument was given.
+
 **2026-09-15: the two weak head presentations now COINCIDE.** On the weak
 head fragment PCUICNormalLegacy.v and `Conversion/PCUICNormal.v` are the same
 relation, rule for rule and premise for premise, and both inclusions hold with
