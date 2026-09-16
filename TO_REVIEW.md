@@ -742,6 +742,23 @@ keeps.
 
 ## 1. What needs your ruling
 
+### 1-. The legacy algorithmic conversion cannot be complete, 2026-09-16
+
+`PCUICNormalLegacy.whne` counts two kinds of match on an IRRELEVANT inductive
+as neutral, `whne_tCase_irrel` (a singleton match whose deep type test fails)
+and `whne_tCase_empty`, but the legacy neutral comparison `conv_ne` has no rule
+for them: `cn_Case` demands a relevant inductive. So such a match is not
+related to itself at a relevant weak head normal type that is neither a
+product nor an applied inductive, although `cumul_Refl` relates it.
+`Conversion/PCUICAlgoConvLegacyIncomplete.legacy_spec_implies_algo_refuted`
+is the machine checked form: `SpecImpliesAlgoStatement` fails at any well
+typed instance. `False_rect B h : B`, with `h` a variable proof of an empty
+irrelevant inductive and `B` a type variable, is one.
+
+The hybrid relation adds exactly the missing rule, `hcn_Case_irrel`.
+**Completeness is therefore pursued for the hybrid relation, not the legacy
+one**; the legacy (O8) inventory below is kept as history.
+
 ### 1a. Let traversal in `conv_spine`, repaired 2026-09-15 (141)
 
 `cd_Ind` and `hcd_Ind` walk declared telescopes that may contain `vdef`
