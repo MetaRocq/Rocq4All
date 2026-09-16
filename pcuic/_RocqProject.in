@@ -148,6 +148,7 @@ theories/PCUICCumulTyping.v
 theories/PCUICTelescopeWf.v
 theories/PCUICTelescopeChain.v
 theories/Conversion/PCUICAlgoConvHybridCompleteness.v
+theories/Conversion/PCUICAlgoConvHybridInversion.v
 theories/PCUICCanonicity.v
 theories/PCUICConsistency.v
 theories/PCUICProgram.v

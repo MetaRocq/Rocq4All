@@ -52,9 +52,8 @@
 
     ** Status
 
-    [hybrid_complete] proves [HybridCompleteStatement] and
-    [hybrid_coincidence] states both directions, with no admitted step.
-    Their hypotheses are the section contexts of [Cases]: the normalization
+    [hybrid_complete] proves [HybridCompleteStatement] with no admitted step.
+    Its hypotheses are the section contexts of [Cases]: the normalization
     assumption, the typing gaps, the three inversion properties and the
     uniqueness of types ([DeepTypeAgree], [DeepProofAgree]) above, the
     let-free restrictions and the two record telescope facts shared with
@@ -62,7 +61,9 @@
     and branch contexts of a match along a predicate conversion, is proved
     in section [Cases] as [case_contexts_conv], from the substitution and
     universe instance congruences of Typing/PCUICSubstCongr.v and
-    Conversion/PCUICChainProdInj.v. *)
+    Conversion/PCUICChainProdInj.v.  The inversion properties 4 and 7 are
+    proved from binary deep normalization in PCUICAlgoConvHybridInversion.v,
+    which states [hybrid_coincidence], both directions, without them. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -2960,15 +2961,31 @@ Proof using wfΣ.
                 (PCUICChainProdInj.eq_context_upto_names_sym ey) hY)).
 Qed.
 
-Theorem case_contexts_conv : CaseContextsConvStatement Σ.
+(** The same, from the comparison of the parameters and of the universe
+    instances alone: the return types play no part. *)
+Theorem case_contexts_conv_gen {Δ Γ ci p p' pty ps ps' indices indices' mdecl idecl} :
+  ctx_move Σ Δ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps mdecl idecl
+    indices (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p' ps' mdecl idecl
+    indices' (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+  All3 (fun t u A => spec Δ t u A) p.(pparams) p'.(pparams) pty ->
+  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+  ctx_move Σ (Δ ,,, inst_case_predicate_context p) (Γ ,,, inst_case_predicate_context p') ×
+  (forall k cdecl br br',
+     nth_error idecl.(ind_ctors) k = Some cdecl ->
+     eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+     eq_context_upto_names br'.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+     wf_local Σ (Δ ,,, inst_case_branch_context p br) ->
+     ctx_move Σ (Δ ,,, inst_case_branch_context p br) (Γ ,,, inst_case_branch_context p' br')).
 Proof using wfΣ gaps hInj hAg hIndLF hCtorLF.
-  intros Δ Γ ci p p' pty ps ps' indices indices' mdecl idecl [hc [wfΔ hb]] hd sx sy cp.
+  intros [hc [wfΔ hb]] hd sx sy hpars hui.
   pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _ hd).
   destruct (csc_params_subslet hd wfΔ sx) as [hlen hsub].
   destruct (csc_params_subslet hd wfΔ sy) as [hlen' _].
   pose proof sx as [_ _ cu wfpctx epctx _ _ _ _ _].
   pose proof sy as [_ _ cu' _ epctx' _ _ _ _ _].
-  destruct cp as [hpars [hui [hctx _]]].
   pose proof (hall := all3_spec_all2 hpars).
   assert (hassPu : assumption_context ((ind_params mdecl)@[p.(puinst)]))
     by exact (PCUICChainProdInj.assumption_context_subst_instance _ _ hassp).
@@ -3026,6 +3043,13 @@ Proof using wfΣ gaps hInj hAg hIndLF hCtorLF.
     exact (ctx_move_of_rel hc hb wfbr (hCB _ _) (hCB _ _)
              (inst_case_context_alpha _ _ _ _ ebr) (inst_case_context_alpha _ _ _ _ ebr')
              (branch_ctx_rel_gen _ _ hdc cu cu' hui wfΔ hconvp)).
+Qed.
+
+Theorem case_contexts_conv : CaseContextsConvStatement Σ.
+Proof using wfΣ gaps hInj hAg hIndLF hCtorLF.
+  intros Δ Γ ci p p' pty ps ps' indices indices' mdecl idecl hm hd sx sy cp.
+  destruct cp as [hpars [hui _]].
+  exact (case_contexts_conv_gen hm hd sx sy hpars hui).
 Qed.
 
 Lemma ctx_move_refl {Δ} : wf_local Σ Δ -> ctx_move Σ Δ Δ.
@@ -3462,17 +3486,6 @@ Qed.
 Lemma spec_retype_of_agree : SpecRetypeStatement Σ.
 Proof using wfΣ gaps hAg.
   intros Γ t u A C ht c. exact (spec_align gaps hAg ht c).
-Qed.
-
-(** Coincidence of the hybrid algorithm with the declarative conversion. *)
-Theorem hybrid_coincidence Γ pb t u A :
-  (cumulSpec0 typing Σ Γ pb t u A -> hybrid_conv_check Σ Γ pb t u A) ×
-  (hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
-Proof.
-  split.
-  - exact (hybrid_complete Γ pb t u A).
-  - exact (hybrid_impl_spec (wfΣ := wfΣ) hHead hCtorParams hRecordProjs spec_retype_of_agree
-             Γ pb t u A).
 Qed.
 
 End Cases.
