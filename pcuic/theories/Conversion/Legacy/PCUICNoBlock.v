@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * What typing contributes to progress: the blocked shapes.
 
-    Conversion/PCUICWhnfProgress.v proves progress for the deterministic weak
+    Conversion/Legacy/PCUICWhnfProgress.v proves progress for the deterministic weak
     head strategy with NO typing, so its conclusion has a third outcome
     besides "is a weak head normal form" and "steps": [whblocked], an
     eliminator sitting on a value it cannot consume.  This file is the typing
@@ -23,14 +23,14 @@
     no well typed iota redex exists, which is what
     [no_block_refutes_iota] (and [no_block_refutes_proj],
     [no_block_refutes_cofix]) exhibits: the refutation needs no counter-model,
-    only the two classification lemmas of Conversion/PCUICNormalLegacy.v.
+    only the two classification lemmas of Conversion/Legacy/PCUICNormalLegacy.v.
 
     What is true, and what a use of that statement actually needs, is that a
     well typed blocked term STEPS, or is a normal form after all.  That is
     [whblocked_typed] below, and [red_typed_to_whnf_whnf] is [whnf_of] itself:
     iterating the strategy from a well typed term reaches a weak head normal
     form, the blocked outcome having been consumed by the extra step rather
-    than contradicted.  Conversion/PCUICAlgoConvSym.v takes the five residues
+    than contradicted.  Conversion/Legacy/PCUICAlgoConvSym.v takes the five residues
     of this file and gets [whnf_of] proved.
 
     ** An irrelevant scrutinee
@@ -45,7 +45,7 @@
     [cd_PI]: [cd_PI] asks the type of the COMPARISON to be
     irrelevant and [cumul_iota_irrel] asks the type of the SCRUTINEE to be,
     and the match itself may well be relevant.  See the header of
-    Conversion/PCUICNormalLegacy.v.
+    Conversion/Legacy/PCUICNormalLegacy.v.
 
     At the [tProj] the question does not arise: [wh_proj] carries no relevance
     premise, so a well typed projection on a constructor spine fires whatever
@@ -77,7 +77,7 @@
       PCUICIotaTyping.v.
 
     Parked, as named [Context] hypotheses of the main section, in the style of
-    Conversion/PCUICAlgoConvType.v:
+    Conversion/Legacy/PCUICAlgoConvType.v:
 
     - [no_type_former_at_prod] and [no_junk_at_ind]: the ill typed shapes.
       Both are inversion of the TYPED conversion, which is the branch's
@@ -99,7 +99,7 @@
       applies the statement at are all weak head normal forms.
     - [case_ctor_fires], [proj_ctor_fires], [fix_fires]: the redex leaves.
       These are the canonicity-flavoured residue the header of
-      Conversion/PCUICWhnfProgress.v announces.  [case_ctor_fires] and
+      Conversion/Legacy/PCUICWhnfProgress.v announces.  [case_ctor_fires] and
       [proj_ctor_fires] carry the side conditions of [wh_iota], of
       [wh_iota_irrel] and of [wh_proj], which upstream come out of
       [PCUICInductiveInversion.Construct_Ind_ind_eq] (the constructor's
@@ -256,7 +256,7 @@ Qed.
     spine steps whatever the relevance of the scrutinee's type, by [wh_iota]
     or by [wh_iota_irrel], and at a [tProj] the question does not arise,
     [wh_proj] carrying no relevance premise at all.  See the header of
-    Conversion/PCUICNormalLegacy.v.
+    Conversion/Legacy/PCUICNormalLegacy.v.
 
     Closed under the four congruences of [whblocked], so that the theorem can
     be proved by a plain induction on [whblocked]. *)
@@ -310,7 +310,7 @@ Qed.
 (** ** [irrel_block] collapses into [whne]
 
     Every leaf and every congruence of [irrel_block] is now a shape
-    Conversion/PCUICNormalLegacy.v classifies, so the third outcome of
+    Conversion/Legacy/PCUICNormalLegacy.v classifies, so the third outcome of
     [whblocked_typed] below is not a third outcome at all.  The induction is
     strengthened over a SPINE of further arguments, because the [ib_app] case
     hands back a neutral term that may be a fixpoint spine, and
@@ -666,7 +666,7 @@ Context (hProd : no_type_former_at_prod Σ)
         (hProj : proj_ctor_fires Σ)
         (hFix : fix_fires Σ) (hFixRel : fix_relevance_defined Σ).
 
-(** (O1) at [whred1], as Conversion/PCUICWhnfProgress.v states it. *)
+(** (O1) at [whred1], as Conversion/Legacy/PCUICWhnfProgress.v states it. *)
 Context (hSR : whred1_subject_reduction (Σ := Σ)).
 
 (** Termination reads the strategy through [red1], and [wh_iota_irrel] maps
@@ -693,7 +693,7 @@ Proof using wfΣ hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR.
     + exists t. split; [now constructor|exact (irrel_block_whnf hi)].
 Qed.
 
-(** The statement Conversion/PCUICAlgoConvSym.v calls [whnf_of], verbatim.
+(** The statement Conversion/Legacy/PCUICAlgoConvSym.v calls [whnf_of], verbatim.
     Deriving it from [NoBlockStatement] instead is not an option: that
     statement is refutable, see section 7. *)
 Theorem red_typed_to_whnf_whnf {Γ A t} :

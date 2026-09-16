@@ -343,7 +343,7 @@ Qed.
     under the record binder.
 
     This is what symmetry of the record eta rule needs.  [eta_record_sym_usable]
-    of Conversion/PCUICSubstAudit.v has to move a projection comparison from the
+    of Conversion/Legacy/PCUICSubstAudit.v has to move a projection comparison from the
     index [subst0 (t :: List.rev args) pdecl.(proj_type)@[u]] to the same with
     [u] in the head slot, and it does so by exhibiting both as instances of ONE
     term under a binder, which is exactly the term below.  [validity_Proj] is
@@ -394,7 +394,7 @@ End ValidityProj.
 
 (** The environment-quantified form, written as the LIFT so that the two never
     drift apart.  It lives beside the statement it lifts rather than in
-    Conversion/PCUICOpenStatements.v, because PCUICValidityFull.v needs it and
+    Conversion/Legacy/PCUICOpenStatements.v, because PCUICValidityFull.v needs it and
     sits upstream of that file. *)
 Definition IndParamsEnvStatement {cf : checker_flags} : Type :=
   forall Σ : global_env_ext, wf Σ -> @IndParamsStatement cf Σ.

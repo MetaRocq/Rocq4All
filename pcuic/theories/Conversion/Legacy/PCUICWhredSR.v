@@ -1,14 +1,14 @@
 (* Distributed under the terms of the MIT license. *)
 (** * (O1) for the deterministic weak head reduction.
 
-    [Conversion/PCUICWhnfProgress.v] states
+    [Conversion/Legacy/PCUICWhnfProgress.v] states
 
       [whred1_subject_reduction :=
          forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
                          Σ ;;; Γ |- v : A]
 
     and assumes it in [red_typed_to_whnf], hence in symmetry (O5) of
-    Conversion/PCUICAlgoConvSym.v.  This file proves it.
+    Conversion/Legacy/PCUICAlgoConvSym.v.  This file proves it.
 
     ** What is proved, and what is left
 
@@ -18,7 +18,7 @@
     and [whred_sr_gaps_of_gaps] builds the record from four bundles that are
     assumed elsewhere already: [PCUICCumulTyping.cumul_typing_gaps] (nine
     fields verbatim), [beta_obligation], [relevance_indices_independent] and
-    [iota_irrel_indices_independent] of Conversion/PCUICAlgoConvSound.v.  So
+    [iota_irrel_indices_independent] of Conversion/Legacy/PCUICAlgoConvSound.v.  So
     (O1) at [whred1] is not new debt; [whred1_sr_from_named_debt] states
     that.
 
@@ -36,7 +36,7 @@
     [type_Cumul] case is then [type_Cumul] applied to the induction
     hypothesis, which is the re-indexing that inversion of typing at a redex
     cannot perform.  This is the structure the note on [whred1_cumulSpec] in
-    Conversion/PCUICAlgoConvSound.v records as the one that works for the
+    Conversion/Legacy/PCUICAlgoConvSound.v records as the one that works for the
     conversion analogue.
 
     What each group of cases costs:
@@ -144,7 +144,7 @@ Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
   (** [wh_iota_irrel].  (G2a').  The rule was added to [whred1] because a
       well typed match on a constructor spine of IRRELEVANT scrutinee type
       otherwise neither steps nor is a normal form; see the header of
-      Conversion/PCUICNormalLegacy.v. *)
+      Conversion/Legacy/PCUICNormalLegacy.v. *)
   wsr_iota_irrel : IotaIrrelRhsStatement Σ ;
 
   (** What moves [wh_iota_irrel]'s own two premises onto [type_Case]'s index

@@ -3,7 +3,7 @@
       conversion.
 
     The two cases are closed INSIDE the mutual induction of
-    Conversion/PCUICAlgoConvSym.v, by [cn_Fix_sym] and [cn_CoFix_sym] below,
+    Conversion/Legacy/PCUICAlgoConvSym.v, by [cn_Fix_sym] and [cn_CoFix_sym] below,
     so neither rule is parked as a hypothesis there.
 
     ** What the swap costs
@@ -28,11 +28,11 @@
       in [Γ ,,, fix_context mfix'] at [lift0 #|fix_context mfix'| d'.(dtype)].
 
     The two transports are what this file actually proves.  The context move
-    is (O12), [conv_ctx_change] of Conversion/PCUICAlgoConvCtx.v, fed with the
+    is (O12), [conv_ctx_change] of Conversion/Legacy/PCUICAlgoConvCtx.v, fed with the
     [cumul_ctx] between the two fixpoint contexts built here in
     [cumul_ctx_fix_context].  The type move is (O4) applied to the WEAKENED
     [dtype] comparison, [weakening_conv_check_0] of
-    Conversion/PCUICAlgoConvRename.v.  Both fixpoint contexts consist only of
+    Conversion/Legacy/PCUICAlgoConvRename.v.  Both fixpoint contexts consist only of
     [vass], so the [ctx_bodies_eq] that (O12) also wants is immediate.
 
     ** Why neither case is parked as a hypothesis
@@ -51,7 +51,7 @@
     premises of their rule one by one and conclude the motive, so they are
     exactly the two cases of the induction, callable from inside it with
     [IHcm] supplying the backward halves of [fix_swap_data], the way
-    Conversion/PCUICAlgoConvCtx.v reads its own. *)
+    Conversion/Legacy/PCUICAlgoConvCtx.v reads its own. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -201,20 +201,20 @@ Qed.
 (** * Moving a body comparison to the other fixpoint context                  *)
 (* ========================================================================== *)
 
-(** The hypotheses borrowed from the section of Conversion/PCUICAlgoConvSym.v.
+(** The hypotheses borrowed from the section of Conversion/Legacy/PCUICAlgoConvSym.v.
     Named there exactly as here. *)
 
 (** The validity residue bundled in PCUICCumulTyping.v, which every client of
     [cumulSpec0_typing] has to supply.  [gaps] of PCUICAlgoConvSym.v. *)
 Context (gaps : cumul_typing_gaps Σ).
 
-(** (O4) is PROVED, as [conv_type_conv] of Conversion/PCUICAlgoConvType.v.
+(** (O4) is PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v.
     What follows is that theorem's own hypotheses, so that this file can apply
     it instead of restating its conclusion.  Every one of them is a statement
     the development already assumes somewhere else. *)
 
 (** A term is not both relevant and irrelevant;
-    [relevance_exclusive] of Conversion/PCUICNormalLegacy.v. *)
+    [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v. *)
 
 (** What separates [wh_iota_irrel] from [whne_tCase_irrel], and what moves
     their guard along a context change. *)
@@ -237,18 +237,18 @@ Context (hRelUniq : RelSortUniqueStatement Σ).
     PCUICRecordEta.v, section 4. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
@@ -266,13 +266,13 @@ Let hCoFixTy : CoFixTyStatement Σ :=
     below and validity. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
@@ -281,18 +281,18 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     declarative conversion; this maps one onto the other. *)
 Context (hDeepSound : DeepTypeComparisonSound Σ).
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
@@ -306,9 +306,9 @@ Context (hCoFixReindex : CoFixReindexStatement Σ).
 (** The [cd_eta_record] residue of (O4). *)
 Context (hProjIndices : ProjIndicesStatement Σ).
 
-(** [AlgoTypeConversionAtStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoTypeConversionAtStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed: it is [conv_type_conv] of
-    Conversion/PCUICAlgoConvType.v at this [Σ]. *)
+    Conversion/Legacy/PCUICAlgoConvType.v at this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hTest gaps hSort hRelUniq hArityReach
@@ -425,7 +425,7 @@ Qed.
 
 (** The fixpoint context of the right-hand mfixpoint is well formed: the rule
     carries the body judgements at [mfix'], and [nth_error] makes [mfix']
-    non-empty.  Same argument as in Conversion/PCUICAlgoConvCtx.v. *)
+    non-empty.  Same argument as in Conversion/Legacy/PCUICAlgoConvCtx.v. *)
 Lemma wf_local_fix_context_of_body {Γ mfix idx d} :
   nth_error mfix idx = Some d ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->

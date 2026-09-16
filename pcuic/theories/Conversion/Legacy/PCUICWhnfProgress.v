@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Termination and progress for the weak head strategy.
 
-    Conversion/PCUICNormalLegacy.v gives the deterministic weak head reduction
+    Conversion/Legacy/PCUICNormalLegacy.v gives the deterministic weak head reduction
     [whred1] and shows that a term has at most ONE weak head normal form.  This
     file is the other half of what a reduction machine needs: that the strategy
     TERMINATES, and that it stops only where it should.

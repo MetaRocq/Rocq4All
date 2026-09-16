@@ -1,18 +1,18 @@
 (* Distributed under the terms of the MIT license. *)
 (** * [NeutralAtProdStatement], PROVED: two neutrals at a PRODUCT type.
 
-    [NeutralAtProdStatement] of Conversion/PCUICOpenStatements.v is the
+    [NeutralAtProdStatement] of Conversion/Legacy/PCUICOpenStatements.v is the
     fourth shape of the neutral injection: at a product type the algorithm has
     no neutral rule, only [cd_eta_fun], so two neutrals of function type have
     to be eta expanded and the two applications compared at the codomain.
 
-    This file comes BEFORE Conversion/PCUICAlgoConvComplete.v, which applies
+    This file comes BEFORE Conversion/Legacy/PCUICAlgoConvComplete.v, which applies
     [neutral_at_prod] below.  Nothing here depends on that file.
 
     The obvious measure, "the number of products in a normal form of the
     type", is not expressible on this branch: there is no confluence here, so
     no canonical normal form to count in.  The measure used instead is the one
-    section 0 of Conversion/PCUICAlgoConvComplete.v writes down for
+    section 0 of Conversion/Legacy/PCUICAlgoConvComplete.v writes down for
     [AlgoReflStatement], taken on the TYPE rather than on the term: the
     lexicographic pair
 
@@ -57,7 +57,7 @@
     asks for the argument [tRel 0] to be compared with itself at the DOMAIN of
     the head's inferred product, IN THE CONTEXT EXTENDED BY THE NEW BINDER.
     That is reflexivity at a variable, [refl_at_tRel] of
-    Conversion/PCUICAlgoConvComplete.v, and that lemma could not be used here
+    Conversion/Legacy/PCUICAlgoConvComplete.v, and that lemma could not be used here
     even if this file came later: it is proved there FROM
     [NeutralAtProdStatement], which is the statement being proved.
 
@@ -68,7 +68,7 @@
     and that is why every state of the recursion carries one: a base context
     with the type and the measure, and a renaming into the context the
     comparison is asked in.  Two renamings are built as the recursion
-    descends, [ren_change_vass] of Conversion/PCUICAlgoConvRename.v for the
+    descends, [ren_change_vass] of Conversion/Legacy/PCUICAlgoConvRename.v for the
     codomain and [ren_change_shift1] below for the domain, and the recursion
     is started at [ren_id].
 
@@ -90,7 +90,7 @@
         kill the irrelevance branch of [conv_check_tProd_inv];
       - [hO3A], (O3) at the checking layer, to read a typing off the domain
         comparison; it too is derived below rather than assumed;
-      - [hO4], (O4), proved in Conversion/PCUICAlgoConvType.v;
+      - [hO4], (O4), proved in Conversion/Legacy/PCUICAlgoConvType.v;
       - (O14) at the ALGORITHMIC layer, [NeTypeEqAlgoStatement] below.  (O14)
         as stated in PCUICAlgoConv.v lands in the DECLARATIVE [≤S], and
         [conv_check_tProd_inv] reads the ALGORITHMIC [≤A]; the two do not
@@ -181,7 +181,7 @@ Context (hO2 : @Whred1CumulSpecStatement cf).
 Context (gaps : cumul_typing_gaps Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -198,12 +198,12 @@ Context (hTest : IrrelevantCaseTestConsistent Σ)
     into [red1] has to rebuild the certificate [red_iota_rel] asks for. *)
 Context (hIndRel : ind_relevance_certificate Σ).
 
-(** (O1) at [whred1] is NOT assumed: Conversion/PCUICWhredSR.v proves it
+(** (O1) at [whred1] is NOT assumed: Conversion/Legacy/PCUICWhredSR.v proves it
     from exactly the four hypotheses just above, so it is derived. *)
 Let hSR : whred1_subject_reduction (Σ := Σ) :=
   @whred1_sr_from_named_debt cf Σ wfΣ gaps hBeta hIotaIdx hDeepSound.
 
-(** The five progress residues of Conversion/PCUICNoBlock.v, which is what
+(** The five progress residues of Conversion/Legacy/PCUICNoBlock.v, which is what
     weak head normalisation costs.  [WhnfOfStatement] is not assumed: it is
     the conclusion of [red_typed_to_whnf_whnf] there. *)
 Context (hProd : no_type_former_at_prod Σ)
@@ -215,7 +215,7 @@ Context (hProd : no_type_former_at_prod Σ)
         (hFixRel : fix_relevance_defined Σ).
 
 (** Weak head normalisation, as [cc_red] consumes it: [WhnfOfStatement] of
-    Conversion/PCUICOpenStatements.v, PROVED. *)
+    Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hWhnfOf : WhnfOfStatement Σ :=
   fun Γ A t => @red_typed_to_whnf_whnf cf no Σ wfΣ normΣ
                  hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR hDeepSound
@@ -235,7 +235,7 @@ Let hWhnfOf : WhnfOfStatement Σ :=
     PCUICValidity.v gives a sorting of any type that types something. *)
 Let gv : validity_global Σ := @validity_global_of cf Σ wfΣ.
 
-(** [ValidSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [ValidSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hValid : ValidSortStatement Σ.
 Proof.
   intros Γ t T ht.
@@ -278,7 +278,7 @@ Context (hNeTypeEqA : NeTypeEqAlgoStatement).
     weak head normal form, where the recursion produces it, to the domain of
     the HEAD'S INFERRED product, where [cn_App] wants it.
 
-    PROVED, as [conv_type_conv] of Conversion/PCUICAlgoConvType.v, so what
+    PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v, so what
     this section takes is that theorem's own hypotheses.  Three of them it
     already has, [wfΣ], [hrel] and [hSort], and [gaps] is declared above with
     the four that (O1) is derived from; the rest are below, and every one of
@@ -293,16 +293,16 @@ Context (hRelUniq : RelSortUniqueStatement Σ).
     PCUICRecordEta.v, section 4. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
 (** The four shapes of a weak head normal TYPE, derived here rather than
-    assumed.  [whnf_type_shape] of Conversion/PCUICWhnfTypeShape.v proves it
+    assumed.  [whnf_type_shape] of Conversion/Legacy/PCUICWhnfTypeShape.v proves it
     from three narrower statements, two of which reduce to
     [arity_reach_not_sort], which this section already assumes.  So the only
     thing left to assume for it is the LAMBDA residue,
@@ -316,33 +316,33 @@ Let hShape : @WhnfTypeShapeStatement cf Σ :=
     (@no_lambda_at_sort_from cf Σ hProdChain).
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
 
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
@@ -356,7 +356,7 @@ Context (hCoFixReindex : CoFixReindexStatement Σ).
 (** The [cd_eta_record] residue of (O4). *)
 Context (hProjIndices : ProjIndicesStatement Σ).
 
-(** [AlgoTypeConversionAtStatement] of Conversion/PCUICOpenStatements.v, at
+(** [AlgoTypeConversionAtStatement] of Conversion/Legacy/PCUICOpenStatements.v, at
     this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
@@ -375,7 +375,7 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
 (*  context.  Two renamings are built as the recursion descends:              *)
 (*                                                                            *)
 (*    - under a binder on BOTH sides, [ren_change_vass] of                    *)
-(*      Conversion/PCUICAlgoConvRename.v, for the CODOMAIN;                   *)
+(*      Conversion/Legacy/PCUICAlgoConvRename.v, for the CODOMAIN;            *)
 (*    - one binder further on the TARGET only, [ren_change_shift1] below, for *)
 (*      the DOMAIN, whose type stays in the base context while the comparison *)
 (*      is wanted under the new binder.                                       *)
@@ -482,8 +482,8 @@ Qed.
 
 (** [red_typed_cumulSpec0_conv], [conv_check_subject_typed],
     [conv_ne_subject_typed] and [conv_ne_whnf_subject_typed] live in
-    Conversion/PCUICAlgoConvProps.v, stated at the AT-form of (O2), because
-    Conversion/PCUICAlgoConvSound.v needs the last of them at [cn_Proj] and is
+    Conversion/Legacy/PCUICAlgoConvProps.v, stated at the AT-form of (O2), because
+    Conversion/Legacy/PCUICAlgoConvSound.v needs the last of them at [cn_Proj] and is
     upstream of this file.  They are applied below as
     [... (hO2 Σ wfΣ) ...]. *)
 
@@ -789,7 +789,7 @@ Qed.
 (* ========================================================================== *)
 
 (** The statement of [neutral_conv_check] of
-    Conversion/PCUICAlgoConvComplete.v, proved here without [hProdNe]. *)
+    Conversion/Legacy/PCUICAlgoConvComplete.v, proved here without [hProdNe]. *)
 Theorem neutral_conv_check_proved {Γ pb t u A M} :
   whne Σ Γ t -> whne Σ Γ u ->
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
@@ -822,8 +822,8 @@ Proof using wfΣ hTest.
   exact c.
 Qed.
 
-(** [NeutralAtProdStatement] of Conversion/PCUICOpenStatements.v, PROVED.
-    Conversion/PCUICAlgoConvComplete.v takes this theorem as its [hProdNe]. *)
+(** [NeutralAtProdStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED.
+    Conversion/Legacy/PCUICAlgoConvComplete.v takes this theorem as its [hProdNe]. *)
 Theorem neutral_at_prod : @NeutralAtProdStatement cf Σ.
 Proof using wfΣ normΣ hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hTest hDeepSound.
   intros Γ pb t u na A0 B0 M wt wu ht hu hne.

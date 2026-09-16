@@ -182,7 +182,7 @@ Qed.
 
 End FromAritySpine.
 
-(** [IndParamsStatement] itself, which is what Conversion/PCUICAlgoConvSym.v
+(** [IndParamsStatement] itself, which is what Conversion/Legacy/PCUICAlgoConvSym.v
     takes, at the fact the development parks. *)
 Theorem ind_params_of_telescope_chain {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ} (h : @telescope_chain_app_env cf) : @IndParamsStatement cf Σ.

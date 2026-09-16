@@ -2,19 +2,19 @@
 (** * An audit of four shapes a SUBSTITUTION residue could take.
 
     An open hypothesis can be wrong in two ways that the build never notices:
-    it can be FALSE ([NoBlockStatement], refuted in Conversion/PCUICNoBlock.v
+    it can be FALSE ([NoBlockStatement], refuted in Conversion/Legacy/PCUICNoBlock.v
     from the hypothesis alone), and it can be stated in a form that DISCARDS
     the induction hypothesis its case needs, so that discharging it proves the
     theorem from itself (the defect repaired for the [cn_Fix] and [cn_CoFix]
-    cases in Conversion/PCUICAlgoConvSymFix.v).
+    cases in Conversion/Legacy/PCUICAlgoConvSymFix.v).
 
     This file runs both tests against the four shapes that the substitution
     congruence residues of (O4) and (O5) could have taken: one at
     [cd_eta_record] for (O4), and three at [cn_App], [cn_Proj] and
     [cd_eta_record] for (O5).  None of the four is assumed anywhere: the
     statements below are the record of what is REFUTABLE, and the repaired
-    forms proved here are what Conversion/PCUICAlgoConvType.v and
-    Conversion/PCUICAlgoConvSym.v use, both importing this file for them.
+    forms proved here are what Conversion/Legacy/PCUICAlgoConvType.v and
+    Conversion/Legacy/PCUICAlgoConvSym.v use, both importing this file for them.
 
     ** Summary of the findings
 
@@ -55,7 +55,7 @@
       (O3) at the checking layer, (O8) restricted to types, and
       [no_sort_at_sProp].  It is therefore not an open statement at all, only
       an unstated appeal to [conv_check_subst0_sort] of
-      Conversion/PCUICAlgoConvSubst.v.  Its call site discards no induction
+      Conversion/Legacy/PCUICAlgoConvSubst.v.  Its call site discards no induction
       hypothesis: both [IHt] and [IHa] are used.
 
     - [EtaRecordSymStatement] is NOT refutable, and its call site does NOT
@@ -79,7 +79,7 @@
     [eta_record_sym_usable] rest on (O3), (O8) restricted to types and (O4);
     [alli_proj_types_move] closes the [cd_eta_record] case from its own
     induction hypothesis plus a comparison of the two type indices, which is
-    (O15) of Conversion/PCUICAlgoConvSubst.v; and [proj_ty_safe_of_O15] shows
+    (O15) of Conversion/Legacy/PCUICAlgoConvSubst.v; and [proj_ty_safe_of_O15] shows
     the repaired projection statement is (O15) followed by (O8) at a sort.  No
     new open statement is introduced by this file. *)
 
@@ -142,7 +142,7 @@ Lemma tRel_len_not_closed {Γ : context} : closedn #|Γ| (tRel #|Γ|) -> False.
 Proof using Type. cbn. intro h. apply Nat.ltb_lt in h. lia. Qed.
 
 (** A weak head normal form does not step, so a typed reduction out of one is
-    reflexive.  [red_typed_whnf_refl] of Conversion/PCUICAlgoConvSym.v, repeated
+    reflexive.  [red_typed_whnf_refl] of Conversion/Legacy/PCUICAlgoConvSym.v, repeated
     here so that this file does not depend on the file it audits. *)
 Lemma red_typed_whnf_eq {Γ T t u} :
   whnf Σ Γ t -> red_typed typing Σ Γ T t u -> t = u.
@@ -300,7 +300,7 @@ Proof using Type.
 Qed.
 
 (** The premise [alli_proj_types_move] asks for is an instance of (O15),
-    [SubstListCongruenceStatement] of Conversion/PCUICAlgoConvSubst.v: the two
+    [SubstListCongruenceStatement] of Conversion/Legacy/PCUICAlgoConvSubst.v: the two
     indices are the same projection type under two substitutions whose heads
     agree and whose tails are the two argument spines, which [cd_Ind] relates.
     It is a comparison of TYPES, so (O8) is needed only in its [hO8Ty] form.
@@ -375,7 +375,7 @@ Qed.
 
     Reflexivity of the checking layer is a theorem and not a rule, so the two
     lemmas below take it as an argument: it is [AlgoReflStatement] of
-    Conversion/PCUICAlgoConvComplete.v, restated here because that file comes
+    Conversion/Legacy/PCUICAlgoConvComplete.v, restated here because that file comes
     later in the build.  The refutation is thereby conditional on reflexivity
     of the algorithm, which is not a weakening of substance: reflexivity holds
     of the system and of the reference, and the refutation would be worth
@@ -468,7 +468,7 @@ Definition AppTyStatement :=
     for.
 
     So [AppTyStatement] costs exactly [hO8Ty], the same price
-    Conversion/PCUICAlgoConvSubst.v records for every algorithmic congruence.
+    Conversion/Legacy/PCUICAlgoConvSubst.v records for every algorithmic congruence.
     It is NOT a new gap, and its call site in [conv_sym_all] discards nothing:
     [IHt] supplies the type comparison it is applied to and [IHa] rebuilds the
     argument premise of [cn_App]. *)

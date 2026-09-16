@@ -10,7 +10,7 @@
     Every [cstep] carries a SORT index, so (O8) restricted to two TYPES
     compared at a sort, [SpecImpliesAlgoTypeStatement], applies to a chain
     step; the algorithmic relation is syntax directed, so its own injectivity
-    of [tProd] is free, and Conversion/PCUICAlgoConvProps.v proves it under no
+    of [tProd] is free, and Conversion/Legacy/PCUICAlgoConvProps.v proves it under no
     hypothesis at all; and (O3) brings the result back to the specification.
     The route is available only because [ValidityProjStatement] is a theorem:
     while it was a hypothesis, (O8) rested on it and so on
@@ -21,10 +21,10 @@
     Nothing new.  [gaps], [no_sort_at_sProp] and [relevance_exclusive] are in
     the root set; (O3) at the two layers is DISCHARGED, by
     [algo_impl_spec_check_of] and [algo_impl_spec_whnf_of] of
-    Conversion/PCUICSoundnessOf.v, and is taken here by name only because this
+    Conversion/Legacy/PCUICSoundnessOf.v, and is taken here by name only because this
     file sits beside that one rather than under it; and
     [SpecImpliesAlgoTypeStatement] is already assumed by
-    Conversion/PCUICAlgoConvSubst.v and Conversion/PCUICAlgoConvSym.v.  So the
+    Conversion/Legacy/PCUICAlgoConvSubst.v and Conversion/Legacy/PCUICAlgoConvSym.v.  So the
     first of the three facts [telescope_chain_app] reduces to is closed; the
     other two, [chain_rigid_not_tProd] below and [letin_sort_inv] in
     PCUICTelescopeChain.v, are proved as well.
@@ -307,7 +307,7 @@ Context (gaps : cumul_typing_gaps Σ).
 Context (hO8Ty : @SpecImpliesAlgoTypeStatement cf Σ).
 
 (** (O3) at the checking layer, PROVED as
-    [Conversion/PCUICSoundnessOf.algo_impl_spec_check_of]; taken by name here
+    [Conversion/Legacy/PCUICSoundnessOf.algo_impl_spec_check_of]; taken by name here
     because that file is downstream of the (O2) gaps and this one needs only
     the statement. *)
 Context (hO3 : @AlgoImpliesSpecCheckStatement cf Σ).
@@ -328,7 +328,7 @@ Context (hRelExcl : relevance_exclusive Σ).
 (** [whnf_unique] now also needs consistency of the deep test that
     [wh_iota_irrel] and [whne_tCase_irrel] guard on: with the operational
     presentation of the irrelevant match, those two are the pair that has to
-    stay disjoint.  See Conversion/PCUICNormalLegacy.v. *)
+    stay disjoint.  See Conversion/Legacy/PCUICNormalLegacy.v. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 
 (** The binder judgement of a well typed product, in SUBJECT position: the same
@@ -462,14 +462,14 @@ Qed.
 (*                                                                            *)
 (*  One ingredient had to be generalised first, and it is why this looked      *)
 (*  harder than it is: [conv_whnf_tSort_inv] of                                *)
-(*  Conversion/PCUICAlgoConvProps.v pins a sort on BOTH sides, so it           *)
+(*  Conversion/Legacy/PCUICAlgoConvProps.v pins a sort on BOTH sides, so it    *)
 (*  PRESUPPOSES what the propagation needs.  Its right-hand side is left open  *)
 (*  below, by the same [depelim], and then a sort behaves exactly as a product *)
 (*  does.  The applied-inductive case needed nothing:                          *)
 (*  [conv_whnf_mkApps_tInd_inv] already quantifies its right-hand side.        *)
 (* ========================================================================== *)
 
-(** [conv_whnf_tSort_inv] of Conversion/PCUICAlgoConvProps.v pins a sort on
+(** [conv_whnf_tSort_inv] of Conversion/Legacy/PCUICAlgoConvProps.v pins a sort on
     BOTH sides, so it presupposes what the propagation below needs.  This is
     the same case analysis with the right-hand side left open. *)
 Lemma conv_whnf_tSort_right {Γ pb s u S} :
@@ -920,7 +920,7 @@ Qed.
 (** [PCUICValidityProj.IndParamsStatement], validity's residue, from
     this section's hypotheses.  Through
     [PCUICValidityFull.validity_proj_of_ind_params] this is also (G5), through
-    Conversion/PCUICAlgoConvSym.v it is [cd_eta_record]'s parameter subslet,
+    Conversion/Legacy/PCUICAlgoConvSym.v it is [cd_eta_record]'s parameter subslet,
     and through PCUICConstructSpine.v it is (G2a). *)
 Theorem ind_params_of_letin : @IndParamsStatement cf Σ.
 Proof using All.
@@ -2796,7 +2796,7 @@ Qed.
     taken here as explicit hypotheses of the lemma rather than of the section, so
     that the file's own debt is unchanged; (O1) is moreover DERIVED, not assumed,
     from the hypotheses this file already carries
-    ([Conversion/PCUICWhnfProgress.whred1_sr_from_named_debt]). *)
+    ([Conversion/Legacy/PCUICWhnfProgress.whred1_sr_from_named_debt]). *)
 Lemma cumul_of_whred (hO2 : Whred1CumulSpecAtStatement Σ)
     (hSR : forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
              Σ ;;; Γ |- v : A)

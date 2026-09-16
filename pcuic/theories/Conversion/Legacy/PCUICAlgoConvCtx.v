@@ -79,7 +79,7 @@ Qed.
 
 (** The per-premise transports.  Typings and judgements go by
     [context_cumulativity_typing]; normal forms and strategy steps by the
-    lemmas of Conversion/PCUICNormalLegacy.v. *)
+    lemmas of Conversion/Legacy/PCUICNormalLegacy.v. *)
 
 Lemma ty_cc {Δ Γ t T} : ctx_change Δ Γ -> Σ ;;; Γ |- t : T -> Σ ;;; Δ |- t : T.
 Proof using wfΣ.

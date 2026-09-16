@@ -22,7 +22,7 @@
     hands over the shape of [C] and the comparisons of its domain and codomain
     in one step.  This is the same move that made (O4) free of Pi injectivity.
     Its price is weak head normalisation of the type of a variable, paid by
-    [red_typed_to_whnf] of Conversion/PCUICWhnfProgress.v. *)
+    [red_typed_to_whnf] of Conversion/Legacy/PCUICWhnfProgress.v. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -57,7 +57,7 @@ Context {cf : checker_flags} {no : normalizing_flags}
 Context (gaps : cumul_typing_gaps Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -65,13 +65,13 @@ Context (hBeta : beta_obligation Σ)
     test (which separates [wh_iota_irrel] from [whne_tCase_irrel]), its
     soundness for the declarative conversion, and its transport along a
     context change and along a renaming.  See
-    Conversion/PCUICNormalLegacy.v. *)
+    Conversion/Legacy/PCUICNormalLegacy.v. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ)
         (hDeepSound : DeepTypeComparisonSound Σ)
         (hDCR : DeepCaseDataRename Σ).
 
 (** (O1) at [whred1], which is what [red_typed_to_whnf] consumes.  It is NOT
-    assumed: Conversion/PCUICWhredSR.v proves it from exactly the four
+    assumed: Conversion/Legacy/PCUICWhredSR.v proves it from exactly the four
     hypotheses just above, so it is derived. *)
 Let hSR : whred1_subject_reduction (Σ := Σ) :=
   @whred1_sr_from_named_debt cf Σ wfΣ gaps hBeta hIotaIdx hDeepSound.
@@ -81,7 +81,7 @@ Let hSR : whred1_subject_reduction (Σ := Σ) :=
     typed or genuine redexes whose side conditions the syntax cannot check.
 
     The blunt statement "a well typed term is never blocked" is REFUTABLE, and
-    the refutation is machine checked in Conversion/PCUICNoBlock.v:
+    the refutation is machine checked in Conversion/Legacy/PCUICNoBlock.v:
     [whblocked] is purely syntactic and carries no premise saying the term
     does not step, so it holds at genuine iota, projection and cofix redexes,
     and that statement would say no well typed such redex exists.  What is
@@ -120,7 +120,7 @@ Definition hValid {Γ t T} : Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort
   := validity_sort_full.
 
 
-(** (O4) is PROVED, as [conv_type_conv] of Conversion/PCUICAlgoConvType.v.
+(** (O4) is PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v.
     What follows is that theorem's own hypotheses, so that this file can apply
     it instead of restating its conclusion.  Every one of them is a statement
     the development already assumes somewhere else. *)
@@ -134,41 +134,41 @@ Context (hRelUniq : RelSortUniqueStatement Σ).
     PCUICRecordEta.v, section 4. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
@@ -182,9 +182,9 @@ Context (hCoFixReindex : CoFixReindexStatement Σ).
 (** The [cd_eta_record] residue of (O4). *)
 Context (hProjIndices : ProjIndicesStatement Σ).
 
-(** [AlgoTypeConversionAtStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoTypeConversionAtStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed: it is [conv_type_conv] of
-    Conversion/PCUICAlgoConvType.v at this [Σ]. *)
+    Conversion/Legacy/PCUICAlgoConvType.v at this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hTest gaps hSort hRelUniq hArityReach
@@ -194,11 +194,11 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
 
 Context (hCoFixSymReindex : CoFixSymReindexStatement Σ).
 
-(** (O8) restricted to TYPES, [hO8Ty] of Conversion/PCUICAlgoConvSubst.v: a
+(** (O8) restricted to TYPES, [hO8Ty] of Conversion/Legacy/PCUICAlgoConvSubst.v: a
     specification-level comparison of two types, at a sort, is algorithmic.
     (O5) takes it deliberately: it is what turns the parked [hAppTy] into a
     proved lemma, and it is the price
-    Conversion/PCUICAlgoConvSubst.v already records for every algorithmic
+    Conversion/Legacy/PCUICAlgoConvSubst.v already records for every algorithmic
     congruence. *)
 Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).
 
@@ -206,7 +206,7 @@ Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).
     swap infers [B' {0 := a'}].
 
     This is NOT an open statement: [app_ty_derivable] of
-    Conversion/PCUICSubstAudit.v PROVES it, from the validity residue, (O3),
+    Conversion/Legacy/PCUICSubstAudit.v PROVES it, from the validity residue, (O3),
     [hO8Ty] and [no_sort_at_sProp].  It is the one of
     the four substitution residues that KEEPS the relation between the two
     substituted terms, its product premise carrying the codomain comparison,
@@ -225,7 +225,7 @@ Context (hProjTy : SymProjTyStatement Σ).
     head of a substitution, [t] against [u], and nothing in its premises
     relates the two, so the missing link would have to be smuggled in
     semantically rather than carried.  [eta_record_sym_usable] of
-    Conversion/PCUICSubstAudit.v is the form that carries it, as a comparison
+    Conversion/Legacy/PCUICSubstAudit.v is the form that carries it, as a comparison
     of [t] with [u] at the record type, and it is PROVED, from (O3), [hO8Ty]
     and (O4).  So nothing is parked at this rule.
 
@@ -250,13 +250,13 @@ Context (hIndSpineSwap : IndSpineSwapStatement Σ).
 Context (hCtorSpineSwap : CtorSpineSwapStatement Σ).
 
 (** Reflexivity of the checking layer, [AlgoReflStatement] of
-    Conversion/PCUICOpenStatements.v.
+    Conversion/Legacy/PCUICOpenStatements.v.
 
     It is a hypothesis and not a lemma because [conv_whnf] has no reflexivity
     RULE: reflexivity rests on normalisation, and is a theorem.  The recursion
     it stands for, its measure and the per-branch account of what that
     recursion costs are at [AlgoReflStatement] in
-    Conversion/PCUICOpenStatements.v; this file does not repeat them.
+    Conversion/Legacy/PCUICOpenStatements.v; this file does not repeat them.
 
     It is not refutable by the pattern that refutes the loose shape of the
     [cn_Proj] residue, a variable universally quantified that occurs only in
@@ -593,7 +593,7 @@ Proof using wfΣ normΣ hRefl hSR hProd hInd hCase hProj hFix hFixRel hIndRel ga
   (* --- cn_Case: closed inside the induction, so that [IHp] and [IHbrs] are
          what supply the backward halves of [case_swap_data].  The scrutinee
          half is the rule's own MIRROR premise [hc2]; see the head of
-         Conversion/PCUICAlgoConv.v at [cn_Case]. ------------------------- *)
+         Conversion/Legacy/PCUICAlgoConv.v at [cn_Case]. ------------------------- *)
   - intros Γ pb ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl
       predctx ptm predctx' ptm' hdecl hrelci hret hside hbrty hret' hside' hbrty'
       hp IHp hc IHc hc2 IHc2 hbrs IHbrs.
@@ -725,7 +725,7 @@ Qed.
 (*                                                                            *)
 (*  The symmetry these three consume is [conv_check_sym] just proved, so no    *)
 (*  restatement of symmetry is involved.  The content of the two cases is in   *)
-(*  Conversion/PCUICAlgoConvSymFix.v, which assumes no symmetry at all.        *)
+(*  Conversion/Legacy/PCUICAlgoConvSymFix.v, which assumes no symmetry at all. *)
 (* ========================================================================== *)
 
 (** [fix_swap_data] out of the rule's premise alone, by symmetry. *)

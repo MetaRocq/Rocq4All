@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Two statements about PCUIC TYPING that Conversion/PCUICAlgoConvType.v assumes.
+(** * Two statements about PCUIC TYPING that Conversion/Legacy/PCUICAlgoConvType.v assumes.
 
-    Both are hypotheses of the section of Conversion/PCUICAlgoConvType.v that
+    Both are hypotheses of the section of Conversion/Legacy/PCUICAlgoConvType.v that
     proves (O4), and neither mentions the algorithmic conversion relation:
 
       [hConstr : forall Γ i k u args S,
@@ -443,7 +443,7 @@ Qed.
 (*  [ind_arity] shape of the cofixpoint's own type, which [wf_cofixpoint]      *)
 (*  pins syntactically.                                                       *)
 (*                                                                            *)
-(*  This is what discharges [hCoFixTy] of Conversion/PCUICAlgoConvType.v,      *)
+(*  This is what discharges [hCoFixTy] of Conversion/Legacy/PCUICAlgoConvType.v,      *)
 (*  which [cd_CoFix] creates; PCUICRecordEta.v does the last step, since the   *)
 (*  closure the two typing rules generate is its [arity_reach].               *)
 (* ========================================================================== *)
@@ -539,7 +539,7 @@ End CoFixShape.
 (*                                                                            *)
 (*  [no_constructor_at_sort_from] and [sort_relevance_unique_from] have        *)
 (*  exactly the types of [hConstr] and [hRelUniq] of                          *)
-(*  Conversion/PCUICAlgoConvType.v, so plugging them in replaces those two     *)
+(*  Conversion/Legacy/PCUICAlgoConvType.v, so plugging them in replaces those two     *)
 (*  hypotheses by, respectively,                                              *)
 (*                                                                            *)
 (*   - [no_ctor_spine_type_at_sort], or the pair                              *)

@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * The four shapes of a weak head normal TYPE
 
-    [WhnfTypeShapeStatement] of Conversion/PCUICAlgoConvComplete.v: a weak head
+    [WhnfTypeShapeStatement] of Conversion/Legacy/PCUICAlgoConvComplete.v: a weak head
     normal form that is typed at a sort is a sort, a product, an applied
     inductive, or a neutral.  It is one of the two inputs to
     [neutral_at_any_type], through which six cases of (O8) pass, and it says
@@ -359,7 +359,7 @@ Definition no_prim_at_sort : Type :=
   forall Γ p S, Σ ;;; Γ |- tPrim p : tSort S -> False.
 
 (** The statement is [WhnfTypeShapeStatement] of
-    Conversion/PCUICOpenStatements.v. *)
+    Conversion/Legacy/PCUICOpenStatements.v. *)
 
 (** [no_prim_at_sort] is PROVED, and for a reason worth stating: [type_Prim]
     is commented out on this branch (see PCUICTyping.v, where the comment
@@ -487,7 +487,7 @@ Qed.
     note above for the two phrasings that are refutable and why this one is
     stated at the chain's endpoint instead.
 
-    Consumed by Conversion/PCUICAlgoConvComplete.v as [hSortChain], where
+    Consumed by Conversion/Legacy/PCUICAlgoConvComplete.v as [hSortChain], where
     [refl_at_sort] and [refl_at_prod] discharge reflexivity's [cd_Sort] and
     [cd_Prod] branches from it and from nothing else.  Two branches for one
     residue is the reason it is stated over an arbitrary base sort. *)

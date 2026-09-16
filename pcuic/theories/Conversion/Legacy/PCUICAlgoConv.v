@@ -121,7 +121,7 @@
     algorithm, syntax-directedness.  Reflexivity is a THEOREM here, resting on
     the normalization assumption (normalise the type and the term, then recurse
     on the shape of the weak head normal form); it is [AlgoReflStatement] of
-    Conversion/PCUICOpenStatements.v, whose hard branch is reflexivity at a
+    Conversion/Legacy/PCUICOpenStatements.v, whose hard branch is reflexivity at a
     NEUTRAL of function type and needs the measure of
     [NeutralAtProdStatement].
 
@@ -169,7 +169,7 @@
     been reduced yet and the system is again nondeterministic.  [cd_eta_fun]
     and [cd_eta_record] below carry [whnf t] and [whnf u].
 
-    [whnf] and [whne] come from Conversion/PCUICNormalLegacy.v, where they are the
+    [whnf] and [whne] come from Conversion/Legacy/PCUICNormalLegacy.v, where they are the
     normal forms of the deterministic weak head reduction [whred1] and are
     indexed by [Σ] and [Γ], since whether a [tRel] or a [tConst] is blocked
     depends on whether it has a body there.  What a decision procedure still
@@ -360,7 +360,7 @@ Scheme All for Alli.
 (* ========================================================================== *)
 (** * Weak head normal forms                                                  *)
 (*                                                                            *)
-(*  [whne] and [whnf] live in Conversion/PCUICNormalLegacy.v, together with the      *)
+(*  [whne] and [whnf] live in Conversion/Legacy/PCUICNormalLegacy.v, together with the      *)
 (*  deterministic weak head reduction [whred1] they are the normal forms of.   *)
 (*  They are indexed by [Σ] and [Γ], since whether a [tRel] or a [tConst] is   *)
 (*  blocked depends on whether it has a body there.  A term therefore has at   *)
@@ -790,7 +790,7 @@ with conv_whnf {cf : checker_flags}
 
 (* --- cofixpoints, at an arbitrary type ------------------------------------ *)
 (** A bare cofixpoint is a VALUE, not a neutral.  [whnf_tCoFix] of
-    Conversion/PCUICNormalLegacy.v makes it a weak head normal form, [whred1_tCoFix]
+    Conversion/Legacy/PCUICNormalLegacy.v makes it a weak head normal form, [whred1_tCoFix]
     says it never steps, and [whne] has no [tCoFix] rule, deliberately: a
     cofixpoint is unfolded only when a [tCase] or a [tProj] demands it, which
     is [wh_cofix_case] and [wh_cofix_proj] and not a step of the cofixpoint
@@ -909,7 +909,7 @@ with conv_ne {cf : checker_flags}
    induction hypotheses in hand, the induction hypothesis at the scrutinee
    delivering the swapped comparison at whatever type IT infers rather than at
    the [p'] spine.  [hCaseSym_entails_scrutinee_swap] of
-   Conversion/PCUICSymAudit.v derives this premise from a symmetry hypothesis
+   Conversion/Legacy/PCUICSymAudit.v derives this premise from a symmetry hypothesis
    stated at the motive of [cn_Case], [CaseSymStatement] of that file, and a
    [cn_Case] derivation alone, which is the machine checked form of what such
    a hypothesis would really be assuming.  It is stated in the SWAPPED
@@ -1118,7 +1118,7 @@ Proof. intros h H. induction h; constructor; eauto. Qed.
     weak head normal form, and producing one needs normalisation of the
     concrete [typing].
 
-    It is [AlgoReflStatement] of Conversion/PCUICOpenStatements.v, at the
+    It is [AlgoReflStatement] of Conversion/Legacy/PCUICOpenStatements.v, at the
     concrete [typing] and under [NormalizationIn Σ]. *)
 
 (** Both endpoints of a typed reduction sequence are typed, with no appeal to
@@ -1196,7 +1196,7 @@ Section OpenStatements.
   (** (O4) Admissibility of type conversion.  Deliberately not a rule; see
       design note, section 6.
 
-      PROVED, in Conversion/PCUICAlgoConvType.v as [algo_type_conversion],
+      PROVED, in Conversion/Legacy/PCUICAlgoConvType.v as [algo_type_conversion],
       under seven named hypotheses and nothing else.  Stating it over the
       ALGORITHMIC comparison of the two types rather than the declarative one
       is what makes it tractable: casing on that comparison hands over the
@@ -1245,14 +1245,14 @@ Section OpenStatements.
 
      What it costs is weak head normalisation of the type of a variable, since
      [cc_red] can only produce a reflexive comparison by exhibiting a weak head
-     normal form.  That is affordable: Conversion/PCUICWhnfProgress.v,
+     normal form.  That is affordable: Conversion/Legacy/PCUICWhnfProgress.v,
      [red_typed_to_whnf], produces the [red_typed] sequence from termination,
      progress and (O1) at [whred1], and (O8) has to build [cc_red] derivations
      anyway. *)
 
   (** (O6) Compatibility between the legacy [Conv] and [Cumul] tags.
 
-      PROVED, in Conversion/PCUICAlgoConvProps.v as [conv_implies_cumul],
+      PROVED, in Conversion/Legacy/PCUICAlgoConvProps.v as [conv_implies_cumul],
       under no hypothesis beyond [cf] and [Σ].  The paragraph below says what
       the proof is, not what is outstanding.  Upstream this is
       [eq_term_leq_term], a one-line [eq_term_upto_univ_impl].  Typed it is a
@@ -1316,7 +1316,7 @@ Section OpenStatements.
       it steps.  It is what makes [cc_red] constructible, so it is needed for
       completeness (O8) but NOT for (O4), which needs only UNIQUENESS of weak
       head normal forms, and that half is available from [whred1_det] and
-      [whnf_whred1] of Conversion/PCUICNormalLegacy.v.  Progress is genuinely hard:
+      [whnf_whred1] of Conversion/Legacy/PCUICNormalLegacy.v.  Progress is genuinely hard:
       the [tCase], [tProj] and [tFix] cases need that a well typed scrutinee of
       inductive type is a constructor application or neutral. *)
   Definition WhnfProgressStatement :=
@@ -1436,7 +1436,7 @@ Section OpenStatements.
      [cn_Rel] takes its inferred type from a typing premise and not off the
      context, so that type does not move when the context does and the neutral
      layers need no existential here.  PROVED, in
-     Conversion/PCUICAlgoConvCtx.v. *)
+     Conversion/Legacy/PCUICAlgoConvCtx.v. *)
   Definition ContextConversionStatement :=
     forall (Σ : global_env_ext) Γ Δ pb t u A,
       wf Σ ->
@@ -1452,7 +1452,7 @@ Section OpenStatements.
       prefix reduces at [A], the derivation at the whnf [B] of [A]), which is
       (O2) iterated along the type reduction and NOT subject reduction, what
       moves being the type of a fixed term.  PROVED, conditionally on (O2), in
-      Conversion/PCUICAlgoConvProps.v as [conv_check_red_l]. *)
+      Conversion/Legacy/PCUICAlgoConvProps.v as [conv_check_red_l]. *)
   Definition ConvCheckRedLStatement :=
     forall (Σ : global_env_ext) Γ pb t v u A,
       wf Σ ->
@@ -1486,7 +1486,7 @@ End OpenStatements.
 (*     [wf_local] ones become plain lemmas conditional on [wf_local].  The     *)
 (*     reflexivity ones are not lemmas of this file: reflexivity is not a      *)
 (*     rule, so it is [AlgoReflStatement] of                                   *)
-(*     Conversion/PCUICOpenStatements.v and rests on normalisation.  The       *)
+(*     Conversion/Legacy/PCUICOpenStatements.v and rests on normalisation.  The       *)
 (*     [All2_fold] / [cumul_pb_decls] combinators themselves need no change:  *)
 (*     [PCUICConversion] in Common/EnvironmentTyping.v is already typed on    *)
 (*     this branch.  Downstream cost: every [reflexivity] on a conversion     *)

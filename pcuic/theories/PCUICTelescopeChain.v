@@ -25,7 +25,7 @@
       Conversion/PCUICChainProdInj.v, by the route the next paragraph
       describes, and at no new open statement: what it costs beyond the root
       set is (O8) restricted to two TYPES compared at a sort, which
-      Conversion/PCUICAlgoConvSubst.v and Conversion/PCUICAlgoConvSym.v
+      Conversion/Legacy/PCUICAlgoConvSubst.v and Conversion/Legacy/PCUICAlgoConvSym.v
       already assume.
     - [letin_sort_inv]: a [tLetIn] typed at a SORT has its body typed at a
       sort in the extended context.  This is the one fact the [tLetIn] binder
@@ -406,7 +406,7 @@ Qed.
     facts about the conversion relation and nothing else.  Through
     [PCUICValidityFull.validity_proj_of_ind_params] this is also (G5) of
     [PCUICCumulTyping.cumul_typing_gaps], through
-    [Conversion/PCUICAlgoConvSym.v] it is [cd_eta_record]'s parameter subslet,
+    [Conversion/Legacy/PCUICAlgoConvSym.v] it is [cd_eta_record]'s parameter subslet,
     and through PCUICConstructSpine.v it is (G2a). *)
 Theorem ind_params_of_conversion_facts
   (gaps : cumul_typing_gaps Σ)

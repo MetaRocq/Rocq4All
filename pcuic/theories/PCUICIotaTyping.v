@@ -15,7 +15,7 @@
     [pcuic/_RocqProject.in] on this branch, both being written against the
     untyped conversion this branch deletes.  Each such residue is a [Context]
     hypothesis of the section below, in the style of
-    [Conversion/PCUICAlgoConvType.v]; nothing is [admit]ted and no [Axiom],
+    [Conversion/Legacy/PCUICAlgoConvType.v]; nothing is [admit]ted and no [Axiom],
     [Parameter] or [Hypothesis] is declared.  Those three spine hypotheses
     are what [PCUICCumulTyping.cumul_typing_gaps] carries, as
     [gaps_branch_spine], [gaps_iota_irrel_spine] and [gaps_proj_arg]: the

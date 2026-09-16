@@ -8,7 +8,7 @@
     a build failure: a statement on the bare derivation has none of the
     induction hypotheses, so discharging it at its stated type proves symmetry
     from symmetry.  [cn_Fix] and [cn_CoFix] have it, and
-    Conversion/PCUICAlgoConvSymFix.v is how it is avoided there.
+    Conversion/Legacy/PCUICAlgoConvSymFix.v is how it is avoided there.
 
     ** What the audit establishes
 
@@ -20,13 +20,13 @@
     the [cn_Const] case of [conv_sym_all] binds NO induction hypothesis, the
     rule having no conversion premise, so nothing is discarded there.  It is
     also satisfiable.  [hConstSym_of_monomorphic] of
-    Conversion/PCUICAlgoConvSym.v proves it outright, with no circular
+    Conversion/Legacy/PCUICAlgoConvSym.v proves it outright, with no circular
     assumption, for every [Σ] whose declared constants are universe
     monomorphic; and [hConstSym_of_completeness] here proves it in general
     from COMPLETENESS of the checking layer at a type comparison, the converse
     of (O3), by way of the specification-level congruence
     [typing_univ_instance_congr_decl] of Typing/PCUICUnivInstanceCongr.v and
-    [weakening_conv_check_0] of Conversion/PCUICAlgoConvRename.v.  So the debt
+    [weakening_conv_check_0] of Conversion/Legacy/PCUICAlgoConvRename.v.  So the debt
     [hConstSym] carries is completeness, and completeness is not symmetry.
 
     At [cn_Case], parking a single hypothesis at the motive would be CIRCULAR.
@@ -59,8 +59,8 @@
       in the LEFT-hand contexts, together with the two context moves and the
       rule's scrutinee mirror, which are structural residuals and not
       symmetry.  This is the [cn_Fix_sym] arrangement of
-      Conversion/PCUICAlgoConvSymFix.v, transposed, and it is what the
-      [cn_Case] case of Conversion/PCUICAlgoConvSym.v calls.
+      Conversion/Legacy/PCUICAlgoConvSymFix.v, transposed, and it is what the
+      [cn_Case] case of Conversion/Legacy/PCUICAlgoConvSym.v calls.
 
     ** What is NOT settled here
 
@@ -102,10 +102,10 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (* ========================================================================== *)
 
 (** The parked hypothesis is [ConstSymStatement] of
-    Conversion/PCUICOpenStatements.v, stated there once and assumed by
-    Conversion/PCUICAlgoConvSym.v as [hConstSym]. *)
+    Conversion/Legacy/PCUICOpenStatements.v, stated there once and assumed by
+    Conversion/Legacy/PCUICAlgoConvSym.v as [hConstSym]. *)
 
-(** The residual the header of Conversion/PCUICAlgoConvSym.v names: a universe
+(** The residual the header of Conversion/Legacy/PCUICAlgoConvSym.v names: a universe
     instance congruence for the ALGORITHMIC relation, at the type of a
     declared constant.  It mentions no symmetry and no comparison of any
     subterm of [tConst c u], there being none. *)
@@ -178,7 +178,7 @@ Qed.
 (** ** A nonempty class of environments where [hConstSym] holds outright
 
     [constants_monomorphic], [const_univ_congr_of_monomorphic] and
-    [hConstSym_of_monomorphic] are in Conversion/PCUICAlgoConvSym.v, after
+    [hConstSym_of_monomorphic] are in Conversion/Legacy/PCUICAlgoConvSym.v, after
     [algo_refl], which is the reflexivity of the checking layer at a type that
     they consume: so the monomorphic class rests on reflexivity and on
     validity's residue, and on nothing else. *)
@@ -228,7 +228,7 @@ Qed.
 
 (** The shape a single parked hypothesis at [cn_Case] would have: exactly the
     motive at that head former.  It is assumed nowhere.  What
-    Conversion/PCUICAlgoConvSym.v assumes at this rule is [hCaseTy] and
+    Conversion/Legacy/PCUICAlgoConvSym.v assumes at this rule is [hCaseTy] and
     [hCaseCtx], the two residues [cn_Case_sym] below leaves open. *)
 Definition CaseSymStatement :=
   forall Γ pb ci p p' c c' brs brs' A,
@@ -424,7 +424,7 @@ Qed.
 (** The [cn_Case] case of (O5), NON-CIRCULARLY: the premises are those of the
     rule, the symmetric sub-comparisons arrive as [case_swap_data], and the
     residual comparison of the two inferred types arrives as its own argument,
-    the way [hAppTy] and [hProjTy] do in Conversion/PCUICAlgoConvSym.v.  This
+    the way [hAppTy] and [hProjTy] do in Conversion/Legacy/PCUICAlgoConvSym.v.  This
     is the form to call from inside the mutual induction of that file, with
     [IHp], [IHc] and [IHbrs] supplying the first three fields of
     [case_swap_data].

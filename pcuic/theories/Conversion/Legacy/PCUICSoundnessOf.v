@@ -2,20 +2,20 @@
 (** * (O3) at the two checking layers, at a fixed environment.
 
     [AlgoImpliesSpecCheckStatement] and [AlgoImpliesSpecWhnfStatement] of
-    Conversion/PCUICOpenStatements.v are the first and the second projection
-    of [algo_impl_spec_all] of Conversion/PCUICAlgoConvSound.v.  This file is
+    Conversion/Legacy/PCUICOpenStatements.v are the first and the second projection
+    of [algo_impl_spec_all] of Conversion/Legacy/PCUICAlgoConvSound.v.  This file is
     where that application is written down, once, so that no file has to
     assume either statement.
 
-    ** Why this is not done in Conversion/PCUICConvAssembly.v
+    ** Why this is not done in Conversion/Legacy/PCUICConvAssembly.v
 
     That file already proves both, as [assembled_O3A] and [assembled_O3D].
-    It cannot serve them, though: it requires Conversion/PCUICAlgoConvType.v,
-    which requires Conversion/PCUICAlgoConvSubst.v, and those two are
+    It cannot serve them, though: it requires Conversion/Legacy/PCUICAlgoConvType.v,
+    which requires Conversion/Legacy/PCUICAlgoConvSubst.v, and those two are
     themselves consumers of the statements.  So the discharge has to sit
-    BEFORE Conversion/PCUICAlgoConvSubst.v, and no other file both sits there
+    BEFORE Conversion/Legacy/PCUICAlgoConvSubst.v, and no other file both sits there
     and requires all four of PCUICValidityFull.v, PCUICIndSpine.v,
-    PCUICRecordEta.v and Conversion/PCUICAlgoConvSound.v.  Hence a file of its
+    PCUICRecordEta.v and Conversion/Legacy/PCUICAlgoConvSound.v.  Hence a file of its
     own, with nothing in it but the application.
 
     The placement is checked against [rocq dep], not against the order of
@@ -35,16 +35,16 @@
         [ind_spine_inversion] and [record_eta_typing] are reconstructed from
         below, so neither of those is assumed here;
       - [beta_obligation], [relevance_indices_independent] and
-        [iota_irrel_indices_independent] (Conversion/PCUICAlgoConvSound.v),
+        [iota_irrel_indices_independent] (Conversion/Legacy/PCUICAlgoConvSound.v),
         which are (O2)'s three gaps other than validity;
       - [ctor_param_telescope] and [record_proj_telescope] (PCUICRecordEta.v),
         (O10)'s two telescope facts;
-      - [record_eta_ctor_spine] (Conversion/PCUICAlgoConvSound.v), (O10)'s
+      - [record_eta_ctor_spine] (Conversion/Legacy/PCUICAlgoConvSound.v), (O10)'s
         third half;
-      - [ConvTypeIndependenceStatement], (O14) of Conversion/PCUICAlgoConv.v,
+      - [ConvTypeIndependenceStatement], (O14) of Conversion/Legacy/PCUICAlgoConv.v,
         in the consequence form [cd_ne] consumes.
 
-    This is exactly the list Conversion/PCUICConvAssembly.v feeds to
+    This is exactly the list Conversion/Legacy/PCUICConvAssembly.v feeds to
     [assembled_O3A], with [vgp] the environment-quantified telescope fact
     and with (O14) taken directly instead of being rebuilt from a uniform
     [cumul_typing_gaps] and [NeTypeEqStatement].  Taking it directly is what
@@ -75,7 +75,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     [validity_proj_of] for the one file that needs it directly. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ)
         (** [wh_iota_irrel] guards on the deep test and [cumul_iota_irrel] on
@@ -114,20 +114,20 @@ Let hRecordEta : record_eta_typing Σ :=
     hCtorParams hRecordProj.
 
 (** [ValidityProjStatement] itself, from the same two facts.  Exported so that
-    Conversion/PCUICAlgoConvComplete.v, which is the only file left with a
+    Conversion/Legacy/PCUICAlgoConvComplete.v, which is the only file left with a
     DIRECT use of it, does not have to rebuild [hIndSpine]. *)
 Definition validity_proj_of : @ValidityProjStatement cf Σ :=
   @PCUICRecordEta.validity_proj_of_telescopes cf Σ wfΣ hIndSpine
     hCtorParams hRecordProj.
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v: the
+(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v: the
     first projection of the mutual induction, verbatim. *)
 Definition algo_impl_spec_check_of : AlgoImpliesSpecCheckStatement Σ :=
   fun Γ pb t u A =>
     (@algo_impl_spec_all cf Σ wfΣ hBeta hIotaIdx hDeepSound
        hIndSpine hRecordEta hCtorSpine hO14 Γ pb).1 t u A.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v: the
+(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v: the
     second projection of the same induction.  Nothing separates the two but
     which component is read off, which is why they are discharged together. *)
 Definition algo_impl_spec_whnf_of : AlgoImpliesSpecWhnfStatement Σ :=
