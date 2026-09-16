@@ -399,7 +399,7 @@ Proof.
     destruct (arity_spine_ind_concl Δ sp') as (Δ' & l' & e0 & _ & _).
     subst T0.
     destruct (h Γ Δ' (mkApps (tInd ind u) l') na A B s a
-                (rigid_concl_ind ind u l') ch hprod ha) as [T1 [sp1 ch1]].
+                (inl (rigid_concl_ind ind u l')) ch hprod ha) as [T1 [sp1 ch1]].
     eexists _, _, _, _.
     refine (declc, (cu, (arity_spine_snoc sp sp1, ch1))).
   - destruct ih as (mdecl & idecl & cdecl & T0 & declc & cu & sp & ch).
@@ -924,7 +924,15 @@ Qed.
     select relevance operationally: [fix_relevance] reads the inductive of the
     recursive argument off the fixpoint's telescope, and what makes the
     selector agree with the argument's type is that the two inductives are the
-    same one.  Both come out of [wf_fixpoint] read through the spine. *)
+    same one.  Both come out of [wf_fixpoint] read through the spine.
+
+    It is a THEOREM of this branch now, [fix_arg_ind_type_of_inj] in section
+    17 of PCUICInjectivity.v, from [telescope_chain_app] and validity: the
+    spine is replayed over the declared telescope, cut at the recursive
+    argument's position, and read off as a substitution for the SMASHED outer
+    segment, which is where [check_one_fix] looked.  It stays a hypothesis
+    here because PCUICInjectivity.v depends on this file; section 18 there
+    gives the versions with it discharged. *)
 Definition fix_arg_ind_type : Type :=
   forall Γ mfix idx args a narg fn A,
     unfold_fix mfix idx = Some (narg, fn) ->

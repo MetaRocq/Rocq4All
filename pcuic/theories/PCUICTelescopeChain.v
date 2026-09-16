@@ -198,9 +198,12 @@ Proof using wfΣ.
   intros Γ Δ C na A B s a rc ch hprod ha.
   revert C rc ch.
   induction Δ using PCUICInduction.ctx_length_rev_ind; intros C rc ch.
-  - (* the telescope is the codomain itself, and a rigid codomain does not
-       chain-convert to a product *)
-    cbn in ch. exfalso. exact (hRigid Γ C na A B rc ch).
+  - (* the telescope is the codomain itself, so the second disjunct is
+       impossible, and a rigid codomain does not chain-convert to a product *)
+    cbn in ch. exfalso.
+    destruct rc as [rc|hass].
+    2:{ cbn in hass. exact (hass eq_refl). }
+    exact (hRigid Γ C na A B rc ch).
   - rename Γ0 into Δ0. rename X into IH.
     rewrite it_mkProd_or_LetIn_app /= /mkProd_or_LetIn /= in ch |- *.
     (* the telescope is a type: the chain's first step is at a sort *)
@@ -227,9 +230,15 @@ Proof using wfΣ.
                            (X := (it_mkProd_or_LetIn Δ0 C) {0 := b0})
                            (sB; hz') ch).
       rewrite /subst1 subst_it_mkProd_or_LetIn in ch'.
+      assert (rc' : rigid_concl (subst [b0] (#|Δ0| + 0) C)
+                    + (context_assumptions (subst_context [b0] 0 Δ0) <> 0)).
+      { destruct rc as [rcc|hass];
+          [left; exact (rigid_concl_subst rcc)|right].
+        rewrite context_assumptions_subst_context.
+        rewrite context_assumptions_app in hass. cbn in hass. lia. }
       destruct (IH (subst_context [b0] 0 Δ0)
                   ltac:(now rewrite subst_context_length) _
-                  (rigid_concl_subst rc) ch') as [T1 [sp1 ch1]].
+                  rc' ch') as [T1 [sp1 ch1]].
       exists T1. split; [|exact ch1].
       eapply arity_spine_def; [exact hj|exact hB|].
       rewrite /subst1 subst_it_mkProd_or_LetIn. exact sp1.

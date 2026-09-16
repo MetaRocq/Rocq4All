@@ -419,9 +419,15 @@ Definition rigid_concl_ind ind u l : rigid_concl (mkApps (tInd ind u) l) :=
     that the restriction is known not to be a sideways trade, and
     [telescope_source_not_beta_redex] there checks that the refutation of
     [arity_spine_chain_app] does not reach this statement. *)
+(** The codomain premise is a DISJUNCTION, because the fixpoint client of
+    section 16 of PCUICInjectivity.v walks a telescope whose conclusion it
+    knows nothing about: what it knows instead is that the walk stops strictly
+    inside the telescope, the recursive argument being one of its assumptions.
+    Only the base case of the walk, where the telescope is exhausted, looks at
+    the codomain at all, and there the second disjunct is impossible. *)
 Definition telescope_chain_app {cf} (Σ : global_env_ext) : Type :=
   forall Γ Δ C na A B s a,
-    rigid_concl C ->
+    (rigid_concl C + (context_assumptions Δ <> 0)) ->
     Chain Σ Γ (it_mkProd_or_LetIn Δ C) (tProd na A B) ->
     Σ ;;; Γ |- tProd na A B : tSort s ->
     Σ ;;; Γ |- a : A ->
@@ -629,7 +635,7 @@ Proof using wfΣ.
     destruct (arity_spine_rigid _ (rigid_concl_sort _) sp')
       as (Δ' & C' & rc & e0).
     subst T0.
-    destruct (h Γ Δ' C' na A B s a rc ch hprod ha) as [T1 [sp1 ch1]].
+    destruct (h Γ Δ' C' na A B s a (inl rc) ch hprod ha) as [T1 [sp1 ch1]].
     exists T1. split; [exact (arity_spine_snoc sp sp1)|exact ch1].
   - destruct ih as [T0 [sp ch]]. exists T0. split; [exact sp|].
     eapply chain_snoc; [exact ch|]. exists s. exact hc.

@@ -464,7 +464,10 @@ Definition fix_fires {cf} (Σ : global_env_ext) : Type :=
     [wf_fixpoint] read through the spine, so [fix_relevance] is not [None].
     This is what refutes [whb_fix_norel], the leaf progress reports when it
     cannot tell.  It is the same content as [fix_arg_ind_type], read at the
-    DECLARED inductive rather than at a type the argument happens to have. *)
+    DECLARED inductive rather than at a type the argument happens to have.
+
+    PROVED, as [fix_relevance_defined_closed] in section 18 of
+    PCUICInjectivity.v, from [telescope_chain_app] and nothing else. *)
 Definition fix_relevance_defined {cf} (Σ : global_env_ext) : Type :=
   forall Γ mfix idx args a narg fn A,
     unfold_fix mfix idx = Some (narg, fn) -> #|args| = narg ->

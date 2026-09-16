@@ -256,7 +256,11 @@ Definition ind_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Ty
     its declaration announces, so an irrelevant declaration would make the
     argument inhabit an irrelevant type as well as the relevant one the rule
     gave it.  The dependence on [relevance_exclusive] is not an artefact: it
-    is what the statement says. *)
+    is what the statement says.
+
+    [fix_arg_ind_type] is itself proved there, in section 17, so section 18's
+    [fix_relevance_certificate_closed] shows the whole cost: the file's global
+    residues, [telescope_chain_app], and [relevance_exclusive]. *)
 Definition fix_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ mfix idx args narg fn arg Targ T,
     typing Σ Γ (mkApps (tFix mfix idx) args) T ->

@@ -282,7 +282,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Theorem arity_chain_app_from_telescope : telescope_chain_app Σ -> arity_chain_app Σ.
 Proof using Type.
   intros h Γ Δ ps na A B s a ch hprod ha.
-  destruct (h Γ Δ (tSort ps) na A B s a (rigid_concl_sort ps) ch hprod ha)
+  destruct (h Γ Δ (tSort ps) na A B s a (inl (rigid_concl_sort ps)) ch hprod ha)
     as [T1 [sp1 ch1]].
   destruct (arity_spine_sort Δ sp1) as [Δ' e]. subst T1.
   exists Δ', ps. exact (sp1, ch1).
@@ -488,7 +488,7 @@ Theorem telescope_chain_app_ind_not_prod :
 Proof using Type.
   intros h Γ ind u l na A B s a ch hprod ha.
   destruct (h Γ [] (mkApps (tInd ind u) l) na A B s a
-              (rigid_concl_ind ind u l) ch hprod ha) as [T1 [sp _]].
+              (inl (rigid_concl_ind ind u l)) ch hprod ha) as [T1 [sp _]].
   cbn in sp.
   destruct (arity_spine_nonbinder sp
               (fun n0 b0 A0 B0 e =>
@@ -535,7 +535,7 @@ Theorem telescope_chain_app_ind_tProd_inv :
 Proof using Type.
   intros h Γ n A0 ind u l na A B s a ch hprod ha.
   destruct (h Γ [vass n A0] (mkApps (tInd ind u) l) na A B s a
-              (rigid_concl_ind ind u l) ch hprod ha) as [T1 [sp ch']].
+              (inl (rigid_concl_ind ind u l)) ch hprod ha) as [T1 [sp ch']].
   cbn in sp.
   destruct (arity_spine_tProd_ind_inv sp) as [ha0 e].
   split; [exact ha0|]. rewrite e. exact ch'.
