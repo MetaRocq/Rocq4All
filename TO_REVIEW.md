@@ -842,6 +842,33 @@ because the shift `#|pcontext|` is added, making the predicate weaker, never
 because the two contexts agree. **No decision needed and nothing depends on
 it**, but it concerns the same pairing of contexts as 3a's iota repairs.
 
+### 1h. Free sort variables in `normal_derivation`
+
+Several rules of `Conversion/PCUICNormal.normal_derivation` bind a sort that
+could be computed from the others: `S` in `dn_type_prod` and
+`dn_normal_prod` could be `Sort.sort_of_product s1 s2`, and `S` in
+`dn_normal_sort` or `U` elsewhere could be a `Sort.super`. Each is pinned by a
+typing premise instead. **Kept as is for now**, for three reasons.
+
+- The index is an INPUT. `DeepNormalizationIn` normalizes `A` at whatever
+  sort `Γ ⊢ A : tSort s` names, and `type_Cumul` is at `Conv`, so that sort
+  agrees with the computed one only up to universe equivalence
+  (`max u v` against `max v u`), not syntactically. Computing it would need
+  a conversion rule on the index, or a weaker normalization statement
+  returning some equivalent sort, and a transport at every consumer.
+- Where `S` or `U` is the TYPE itself, as in `dn_normal_sort`, where the
+  type is `tSort S` with normal form `nfSort S`, substituting `Sort.super s`
+  changes which judgement is derived, and an equivalent `tSort S` has no
+  reduction to reach it by.
+- The index is not determined syntactically anyway: `dn_type_neutral`, the
+  `dn_neutral_*` rules and `dn_neutral_conv` take it from a typing premise.
+  What consumers read off it is its relevance, which
+  `PCUICTypeJoin.rel_sort_unique_closed` now makes independent of the
+  derivation.
+
+No such variable is left unconstrained; one bound only in a conclusion would
+be a genuine defect.
+
 ---
 
 ## 2. Decisions taken without you
