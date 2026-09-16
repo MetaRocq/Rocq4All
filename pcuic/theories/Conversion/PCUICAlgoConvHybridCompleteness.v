@@ -420,6 +420,47 @@ Proof.
   depelim ha. cbn. apply IH; [exact ha|]. cbn. exact h.
 Qed.
 
+(** The number of products a rigid telescope presents. *)
+Fixpoint pi_count (T : term) : nat :=
+  match T with
+  | tProd _ _ B => S (pi_count B)
+  | _ => 0
+  end.
+
+Lemma pi_count_subst s k T :
+  rigid_pi_telescope T = true -> pi_count (subst s k T) = pi_count T.
+Proof.
+  induction T in k |- * using term_forall_list_ind; intro h.
+  all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
+  all: try discriminate ex.
+  all: try (noconf ex; cbn; f_equal; eauto; fail).
+  all: rewrite ex subst_mkApps /=; destruct argsx using rev_ind; try reflexivity;
+    rewrite ?map_app ?mkApps_app /=; reflexivity.
+Qed.
+
+Lemma pi_count_subst_instance u T :
+  rigid_pi_telescope T = true -> pi_count (subst_instance u T) = pi_count T.
+Proof.
+  induction T using term_forall_list_ind; intro h.
+  all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
+  all: try discriminate ex.
+  all: try (noconf ex; cbn; f_equal; eauto; fail).
+  all: rewrite ex subst_instance_mkApps /=; destruct argsx using rev_ind; try reflexivity;
+    rewrite ?map_app ?mkApps_app /=; reflexivity.
+Qed.
+
+Lemma pi_count_subst_it_mkProd s k Γ T :
+  assumption_context Γ ->
+  pi_count (subst s k (it_mkProd_or_LetIn Γ T)) = (#|Γ| + pi_count (subst s (#|Γ| + k) T))%nat.
+Proof.
+  induction Γ as [|d Γ IH] in k, T |- *; intro ha; [reflexivity|].
+  depelim ha. cbn. rewrite IH //.
+Qed.
+
+Lemma assumption_context_assumptions_length Γ :
+  assumption_context Γ -> context_assumptions Γ = #|Γ|.
+Proof. induction 1; cbn; congruence. Qed.
+
 (* ========================================================================== *)
 (** * 4. The statement                                                        *)
 (* ========================================================================== *)
@@ -1899,6 +1940,175 @@ Proof using wfΣ norm gaps hTest hHead hInj hAg hCtorParams hRecordProjs.
                          hd (eq_trans hlenM hlen) hP ccx).
     destruct (hAg Δ _ _ _ _ _ hpx hpc cpx) as [SS cPA].
     exact (spec_align gaps hAg hP cPA).
+Qed.
+
+(** ** Records: the parameter count and the projection oracles *)
+
+Lemma pi_count_mkApps_ind i u args : pi_count (mkApps (tInd i u) args) = 0.
+Proof using Type.
+  destruct args using rev_ind; [reflexivity|]. rewrite mkApps_app. reflexivity.
+Qed.
+
+Lemma ctor_pi_count {i k mdecl idecl cdecl u} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  pi_count (type_of_constructor mdecl cdecl (i, k) u) =
+  (#|ind_params mdecl| + #|cstr_args cdecl|)%nat.
+Proof using wfΣ hIndLF hCtorLF.
+  intro hd.
+  destruct (on_declared_constructor hd) as [[_ _] [cs [_ onc]]].
+  pose proof (hpar := snd (assumption_context_app _ _ (hIndLF _ _ _ (proj1 hd)))).
+  pose proof (harg := hCtorLF _ _ _ _ _ hd).
+  unfold type_of_constructor. rewrite onc.(cstr_eq).
+  rewrite !subst_instance_it_mkProd_or_LetIn.
+  rewrite pi_count_subst_it_mkProd;
+    [now apply PCUICChainProdInj.assumption_context_subst_instance|].
+  rewrite pi_count_subst_it_mkProd;
+    [now apply PCUICChainProdInj.assumption_context_subst_instance|].
+  unfold cstr_concl, cstr_concl_head.
+  rewrite subst_instance_mkApps subst_mkApps. cbn.
+  rewrite !subst_instance_length.
+  destruct hd as [[hm hi] hc].
+  pose proof (hlt := nth_error_Some_length hi).
+  rewrite (proj2 (Nat.leb_le _ _)); [lia|].
+  replace (#|ind_bodies mdecl| - S (inductive_ind i) + #|ind_params mdecl|
+             + #|cstr_args cdecl| - (#|cstr_args cdecl| + (#|ind_params mdecl| + 0)))
+    with (#|ind_bodies mdecl| - S (inductive_ind i)) by lia.
+  rewrite PCUICTypeShape.nth_error_inds; [cbn in hlt; lia|]. cbn.
+  rewrite pi_count_mkApps_ind. lia.
+Qed.
+
+Definition spine_count_prop (j : normalization_judgment) : Type :=
+  match j with
+  | nj_spine _ T l _ E =>
+      rigid_pi_telescope T = true -> (forall na A B, E <> tProd na A B) ->
+      #|l| = pi_count T
+  | _ => unit
+  end.
+
+Lemma normal_derivation_spine_count {j} (h : normal_derivation Σ j) : spine_count_prop j.
+Proof using Type.
+  induction h; cbn [spine_count_prop] in *; try exact tt.
+  - intros hr hnp.
+    destruct (rigid_pi_view hr) as [[na [A [B [-> _]]]]|[[s0 ->]|[i [u [args ->]]]]].
+    + exfalso. exact (hnp _ _ _ eq_refl).
+    + reflexivity.
+    + now rewrite pi_count_mkApps_ind.
+  - intros hr hnp. cbn in hr. cbn. f_equal.
+    rewrite (IHh2 (rigid_pi_subst _ _ _ hr) hnp). exact (pi_count_subst _ _ _ hr).
+  - intros hr. exfalso. exact (rigid_not_let hr).
+  - intros hr. exfalso. exact (rigid_no_step hr h1).
+Qed.
+
+Lemma record_npars {Γ p mdecl idecl cdecl pdecl u args ps ns E} :
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  #|ps| = #|idecl.(ind_projs)| ->
+  normal_derivation Σ (nj_spine Γ (type_of_constructor mdecl cdecl (p.(proj_ind), 0) u)
+    (args ++ ps) ns E) ->
+  (forall na A B, E <> tProd na A B) ->
+  #|args| = ind_npars mdecl.
+Proof using wfΣ hIndLF hCtorLF.
+  intros hd hps h hnp.
+  pose proof (hc := proj1 hd).
+  pose proof (cnt := normal_derivation_spine_count h (ctor_type_rigid hc) hnp).
+  rewrite (ctor_pi_count hc) length_app in cnt.
+  destruct (on_declared_projection hd) as [[onind _] [[[_ onps] _] _]].
+  pose proof (hnpars := onind.(onNpars)).
+  pose proof (hall := on_projs_all _ _ _ _ _ _ onps).
+  rewrite assumption_context_assumptions_length in hnpars.
+  { exact (snd (assumption_context_app _ _ (hIndLF _ _ _ (proj1 hc)))). }
+  rewrite assumption_context_assumptions_length in hall.
+  { exact (hCtorLF _ _ _ _ _ hc). }
+  lia.
+Qed.
+
+Lemma whred1_letin_inv {Δ na b B t U} :
+  whred1 Σ Δ (tLetIn na b B t) U -> U = t {0 := b}.
+Proof using Type.
+  unfold whred1. intro h. depelim h; try bad_mkApps; reflexivity.
+Qed.
+
+Lemma prod_telescope_length {Γ T l tys U} :
+  prod_telescope (Σ := Σ) Γ T l tys U -> #|l| = #|tys|.
+Proof using Type. induction 1; cbn; congruence. Qed.
+
+(** Along a telescope the spine oracles are indexed by the domains the
+    telescope presents. *)
+Lemma spine_oracles_telescope {Γ T l} (so : spine_oracles Σ Γ T l) :
+  forall tys U, prod_telescope (Σ := Σ) Γ T l tys U ->
+  All2 (fun a A => term_oracle Σ Γ a A) l tys.
+Proof using Type.
+  induction so as [T|na A B a args s ha hA orc so IH|na b B T args so IH|T U args r so IH];
+    intros tys U0 pt.
+  - pose proof (prod_telescope_length pt) as e. destruct tys; [constructor|discriminate e].
+  - depelim pt. constructor; [exact orc|exact (IH _ _ pt)].
+  - depelim pt.
+    + constructor.
+    + exact (IH _ _ pt).
+  - depelim pt.
+    + constructor.
+    + exfalso. exact (deep_whred1_tProd r).
+    + rewrite (whred1_letin_inv r) in IH. exact (IH _ _ pt).
+Qed.
+
+(** ** The term layer: record eta *)
+
+Lemma case_normal_record {Γ t p mdecl idecl cdecl pdecl u args ns} :
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  typing Σ Γ t (mkApps (tInd p.(proj_ind) u) args) ->
+  normal_derivation Σ (nj_spine Γ (type_of_constructor mdecl cdecl (p.(proj_ind), 0) u)
+    (args ++ mapi (fun k (_ : projection_body) =>
+                     tProj (mkProjection p.(proj_ind) mdecl.(ind_npars) k) t)
+       idecl.(ind_projs)) ns (mkApps (tInd p.(proj_ind) u) args)) ->
+  spine_oracles Σ Γ (type_of_constructor mdecl cdecl (p.(proj_ind), 0) u)
+    (args ++ mapi (fun k (_ : projection_body) =>
+                     tProj (mkProjection p.(proj_ind) mdecl.(ind_npars) k) t)
+       idecl.(ind_projs)) ->
+  term_whnf_oracle Σ Γ t (mkApps (tInd p.(proj_ind) u) args).
+Proof using wfΣ gaps hInj hAg hIndLF hCtorLF hCtorParams hRecordProjs.
+  intros hd ht hsp so Δ hm pb x y T sT nx nTx ny nTy wT hT hTI hrel wx wy hx hy hxt hty dx dy.
+  pose proof (hlen := record_npars hd (mapi_length _ _) hsp
+                        (fun _ _ _ e => ltac:(bad_mkApps))).
+  pose proof (hIΔ := (spec_typed gaps hTI).2).
+  pose proof (hwΔ := typing_wf_local hT).
+  destruct (agree_ind_right (p1 wT (dn_whnf_ind Σ Δ _ u args) (sT; hT) (sT; hIΔ) hTI))
+    as [vT [argsT [md [id [s0 [-> [? [? [? [? XD]]]]]]]]]].
+  pose proof (hlenT := eq_trans (conv_spine_length XD) hlen).
+  (* the oracles at the projections of the subject, read off the telescope of
+     the record constructor *)
+  destruct (hCtorParams Γ p mdecl idecl cdecl pdecl u args t hd hlen ht)
+    as [ptys [T' [pt1 hall]]].
+  pose proof (pt2 := hRecordProjs Γ p mdecl idecl cdecl pdecl u args t ptys T' hd hlen ht pt1).
+  pose proof (orcs := spine_oracles_telescope so _ _ (prod_telescope_app pt1 pt2)).
+  destruct (All2_app_inv _ _ _ _ _ _ _ (All2_length hall) orcs) as [_ porcs].
+  pose proof (htΔ := move_typing hm ht).
+  eapply hcd_eta_record; [exact hd|exact hlenT|exact hx|exact hy|exact wx|exact wy|].
+  apply forall_nth_error_Alli. intros i pd hi. cbn.
+  assert (dpi : declared_projection Σ (mkProjection p.(proj_ind) mdecl.(ind_npars) i)
+                  mdecl idecl cdecl pd).
+  { exact (conj (proj1 hd) (conj hi eq_refl)). }
+  assert (ho : term_oracle Σ Γ (tProj (mkProjection p.(proj_ind) mdecl.(ind_npars) i) t)
+                 (subst0 (t :: List.rev args) pd.(proj_type)@[u])).
+  { eapply (All2_nth_error i _ _ porcs); rewrite nth_error_mapi hi; reflexivity. }
+  (* sorts and typings of the projections involved *)
+  destruct (hProjSort Δ _ x vT mdecl idecl cdecl pd argsT hwΔ dpi hx
+              (has_sort_isType _ hT) hlenT) as (_ & sP & hP & _).
+  destruct (hProjSort Δ _ t vT mdecl idecl cdecl pd argsT hwΔ dpi (spec_typed gaps hxt).2
+              (has_sort_isType _ hT) hlenT) as (_ & sP' & hP' & _).
+  destruct (hProjSort Δ _ t u mdecl idecl cdecl pd args hwΔ dpi htΔ
+              (has_sort_isType _ hIΔ) hlen) as (_ & sA & hA & _).
+  cbn in hP, hP', hA.
+  pose proof (hpx := type_Proj Σ Δ _ x vT mdecl idecl cdecl pd argsT sP dpi hx hlenT hP).
+  pose proof (hpt := type_Proj Σ Δ _ t u mdecl idecl cdecl pd args sA dpi htΔ hlen hA).
+  pose proof (cxt := cumul_Proj typing Σ Δ Conv _ x t vT mdecl idecl cdecl pd argsT sP
+                       dpi hlenT hP hxt).
+  pose proof (cty := cumul_Proj typing Σ Δ Conv _ t y vT mdecl idecl cdecl pd argsT sP'
+                       dpi hlenT hP' hty).
+  (* the expected type against the oracle's, by uniqueness of types *)
+  destruct (hAg Δ _ _ _ _ _ hpx hpt cxt) as [SS cPA].
+  pose proof (cPA' := spec_align gaps hAg hP cPA).
+  pose proof (hptx := typing_retype hpt hP (spec_sym cPA')).
+  pose proof (cty' := spec_align gaps hAg hptx cty).
+  exact (ho Δ hm Conv _ _ _ sP hP cPA' hpx (spec_typed gaps cty').2 cxt cty').
 Qed.
 
 End Cases.
