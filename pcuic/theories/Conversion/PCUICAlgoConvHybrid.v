@@ -201,7 +201,12 @@ with hybrid_conv_ne {cf : checker_flags}
     Σ ;;; Γ ⊢ a ≤H↑[Conv] a' : A ->
     whne Σ Γ (tApp t a) -> whne Σ Γ (tApp t' a') ->
     Σ ;;; Γ ⊢ tApp t a ~H↑[pb] tApp t' a' ▹ B {0 := a}
-| hcn_Case_rel : forall ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl,
+(* The scrutinees are compared at whatever types the neutral comparison
+   INFERS for them.  Those need not be the predicate's inductive type
+   syntactically: a scrutinee of type [vec (id nat) n] matched with parameter
+   [nat] infers [vec (id nat) n].  The predicate's type is recorded as a
+   typing premise instead, and soundness moves the comparison to it. *)
+| hcn_Case_rel : forall ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl C C',
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
@@ -222,8 +227,10 @@ with hybrid_conv_ne {cf : checker_flags}
     is_relevant typing Σ Γ
       (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices')) ->
     cumul_predicate (fun Γ t u A => Σ ;;; Γ ⊢ t ≤H↑[Conv] u : A) (compare_universe Σ Conv) Γ p p' pty ps ->
-    Σ ;;; Γ ⊢ c ~H↓[Conv] c' ▹ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-    Σ ;;; Γ ⊢ c' ~H↓[Conv] c ▹ (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices')) ->
+    typing Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    typing Σ Γ c' (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices')) ->
+    Σ ;;; Γ ⊢ c ~H↓[Conv] c' ▹ C ->
+    Σ ;;; Γ ⊢ c' ~H↓[Conv] c ▹ C' ->
     cumul_branches (fun Γ t u A => Σ ;;; Γ ⊢ t ≤H↑[Conv] u : A) Γ p brs brs' typs ->
     Σ ;;; Γ ⊢ tCase ci p c brs ~H↑[pb] tCase ci p' c' brs' ▹ mkApps ptm (indices ++ [c])
 | hcn_Case_irrel : forall ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl,

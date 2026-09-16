@@ -43,12 +43,16 @@ Proof.
 Qed.
 
 (** This checks the complete parameter list of the new Cumul assembly:
-    normalization, test consistency, and the two record declarations. *)
+    normalization, test consistency, the two record declarations, and the
+    retyping of a match's scrutinee comparison. *)
 Example algorithmic_cumul_sound_from_normalization
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
+    (hRetype : PCUICAlgoConvHybridSound.SpecRetypeStatement Σ)
     Γ t u A :
   hybrid_conv_check Σ Γ Cumul t u A -> cumulSpec0 typing Σ Γ Cumul t u A.
-Proof. exact (hybrid_sound_from_normalization hTest hParams hProjs Γ Cumul t u A). Qed.
+Proof.
+  exact (hybrid_sound_from_normalization hTest hParams hProjs hRetype Γ Cumul t u A).
+Qed.
 End ReductionExamples.
 
 Section TelescopeExamples.

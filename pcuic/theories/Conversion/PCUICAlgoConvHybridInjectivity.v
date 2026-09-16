@@ -118,11 +118,12 @@ Theorem hybrid_sound_from_deep_injectivity {cf : checker_flags}
     (hirrel : iota_irrel_indices_independent Σ)
     (hdeep : DeepTypeComparisonSound Σ)
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
+    (hRetype : PCUICAlgoConvHybridSound.SpecRetypeStatement Σ)
     Γ pb t u A :
   PCUICAlgoConvHybrid.hybrid_conv_check Σ Γ pb t u A ->
   cumulSpec0 typing Σ Γ pb t u A.
 Proof.
   exact (hybrid_sound_from_product_paths
     (deep_typed_product_path_injectivity hInj hUnique gaps)
-    hirrel hdeep hParams hProjs Γ pb t u A).
+    hirrel hdeep hParams hProjs hRetype Γ pb t u A).
 Qed.

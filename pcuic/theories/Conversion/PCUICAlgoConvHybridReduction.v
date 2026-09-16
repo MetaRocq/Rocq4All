@@ -234,11 +234,12 @@ Theorem hybrid_sound_from_residues {cf : checker_flags} {Σ : global_env_ext} {w
     (hirrel : iota_irrel_indices_independent Σ)
     (hdeep : DeepTypeComparisonSound Σ)
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
+    (hRetype : SpecRetypeStatement Σ)
     Γ pb t u A :
   hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof.
   exact (hybrid_impl_spec (hybrid_head_sound hbeta hirrel hdeep)
-    hParams hProjs Γ pb t u A).
+    hParams hProjs hRetype Γ pb t u A).
 Qed.
 
 (** Beta is now supplied by product-path injectivity. This assembly states
@@ -260,11 +261,12 @@ Theorem hybrid_sound_from_product_paths {cf : checker_flags}
     (hirrel : iota_irrel_indices_independent Σ)
     (hdeep : DeepTypeComparisonSound Σ)
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
+    (hRetype : SpecRetypeStatement Σ)
     Γ pb t u A :
   hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof.
   exact (hybrid_impl_spec (hybrid_head_sound_from_product_paths hPi hirrel hdeep)
-    hParams hProjs Γ pb t u A).
+    hParams hProjs hRetype Γ pb t u A).
 Qed.
 
 (** Unlike a generic raw-step expansion, beta now supplies the reduct's
