@@ -257,6 +257,34 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: uniqueness of types is proved.** `case_type_join` is
+`case_type_join_of` in `PCUICTypeJoin.v`, and with it `DeepTypeAgree` is
+`deep_type_agree_closed`: the development's global residues, Property 1, and
+the standing let-free restriction on a declared arity, now stated once as
+`ind_telescope_let_free` (parameters and indices), which is the form
+`PCUICChainProdInj.v` already carries. `relevance_exclusive_closed` and
+`rel_sort_unique_closed` follow on the same footing, so the relevance layer's
+last assumption and `hRelUniq` are gone as independent statements.
+
+The match is the projection's argument one step further. A match reads its
+conclusion type off the scrutinee's type, so two derivations read an INDEX
+spine each; the parameters and the instance are the predicate's own and are
+shared. Property 1 relates the two spines by `tca_Ind`'s `conv_spine` over the
+whole declared arity; `conv_spine_conv_subslet` makes that a `conv_subslet`
+over parameters and indices together, and `conv_subslet_index_split` cuts off
+the index block under the parameter substitution. What remains is carrying an
+index relation under the predicate, which `branch_spine_subst_of` already does
+for the constructor's indices: `case_predicate_spine_subst_split` cuts the
+predicate context at the scrutinee's binder, `conv_arity_spine_of_conv_subslet`
+walks the index block, the scrutinee is related to itself, and
+`cumul_mkApps_conv_arity_spine` applies the predicate to both. So the proof is
+a new FRONT END, the index relation read off Property 1, on an existing back
+end, and the chain again has length one.
+
+`case_type_join` gained two premises for this, the predicate's
+`case_side_conditions` and the typing of its return type, both read off the
+same `type_Case` derivation the induction already inverts.
+
 **2026-09-16: the projection half of uniqueness of types is proved.**
 `proj_type_join` is `proj_type_join_of` in `PCUICTypeJoin.v`, from Property 1,
 `cumul_typing_gaps`, and the standing let-free restriction on a declared
