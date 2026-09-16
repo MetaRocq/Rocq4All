@@ -47,10 +47,10 @@
     *** [isTy] becomes [whnf] plus a sorting
 
     There is no [isTy] predicate on this branch.  Its role is played by [whnf]
-    of Conversion/PCUICNormalLegacy.v together with a typing at a sort, and the fact
+    of Conversion/Legacy/PCUICNormalLegacy.v together with a typing at a sort, and the fact
     that those two together leave exactly the four shapes below is
-    [WhnfTypeShapeStatement] of Conversion/PCUICOpenStatements.v, proved in
-    Conversion/PCUICWhnfTypeShape.v from [arity_reach_not_sort] and
+    [WhnfTypeShapeStatement] of Conversion/Legacy/PCUICOpenStatements.v, proved in
+    Conversion/Legacy/PCUICWhnfTypeShape.v from [arity_reach_not_sort] and
     [no_prod_chain_to_sort].  Section 5 below shows that this file's
     assumption SUBSUMES it: [whnf_type_shape_of_inj] derives it, by reading the
     assumption at [T' := T] with [cumul_Refl] for the conversion.  So the four
@@ -72,7 +72,7 @@
       declaration's variance.  Inductive cumulativity is deliberately absent
       from [cumul_Ind], Lean's type theory (which this development targets)
       having no cumulative inductives, so [pb] is inert in this case;
-    - the argument spines, by [conv_spine] of Conversion/PCUICAlgoConv.v walked
+    - the argument spines, by [conv_spine] of Conversion/Legacy/PCUICAlgoConv.v walked
       against the DECLARED ARITY [idecl.(ind_type)@[u]].  A bare [All2] at a
       free list of types would leave each argument's type unconstrained, which
       is the defect the note at [cd_Ind] records: computed from the arity, the
@@ -92,7 +92,7 @@
     Slack is created by [cumul_Sort] and propagated by [cumul_Prod]'s codomain
     and by [cumul_Cumul]; a neutral is neither a sort nor a product, so
     subtyping between neutral types degenerates to conversion.  This mirrors
-    [cd_ne_type] of Conversion/PCUICAlgoConv.v, whose premise is at [Conv]
+    [cd_ne_type] of Conversion/Legacy/PCUICAlgoConv.v, whose premise is at [Conv]
     while its conclusion is at [pb].
 
     *** Why the index is a SORT, and not an arbitrary type
@@ -159,7 +159,7 @@
 
     Section 7 does cross it, for one named statement:
     [no_prod_chain_to_sort_of_inj] PROVES [no_prod_chain_to_sort] of
-    Conversion/PCUICWhnfTypeShape.v, the LAMBDA residue of
+    Conversion/Legacy/PCUICWhnfTypeShape.v, the LAMBDA residue of
     [WhnfTypeShapeStatement] and the one thing that file says the shape
     statement costs beyond what is already assumed.  With it comes
     [no_lambda_at_sort].
@@ -170,7 +170,7 @@
     alone, all three being at the SAME sort index, so no [Chain] appears), and
     read Property 1 at the two normal forms.  The inputs beyond Property 1 are
     [WhnfOfStatement] (not a gap: [red_typed_to_whnf_whnf] of
-    Conversion/PCUICNoBlock.v proves it), (O2)
+    Conversion/Legacy/PCUICNoBlock.v proves it), (O2)
     [Whred1CumulSpecAtStatement], [SpecTypedStatement] (which is
     [cumulSpec0_typing] of PCUICCumulTyping.v) and [relevance_exclusive],
     which is what makes [whred1] deterministic and the normal form unique.
@@ -202,7 +202,7 @@
 
     It costs one input beyond section 7's: the substitution congruence for the
     specification conversion at a sort index, [cumulSpec0_subst0_sort] of
-    Conversion/PCUICAlgoConvSubst.v, which moves [tca_Prod]'s codomain
+    Conversion/Legacy/PCUICAlgoConvSubst.v, which moves [tca_Prod]'s codomain
     comparison under the instantiation.  That is why section 8 takes
     [cumul_typing_gaps] where section 7 takes the weaker
     [SpecTypedStatement]: the same record discharges both, through
@@ -247,7 +247,7 @@
     does NOT prove it.  What it proves is that Property 1 is exactly the head
     DISPATCH of the [conv_whnf] step that statement reduces to, and it closes
     the one branch that needs nothing else: [sort_chain_leq_of_inj] proves
-    [sort_chain_leq], which Conversion/PCUICWhnfTypeShape.v calls the whole of
+    [sort_chain_leq], which Conversion/Legacy/PCUICWhnfTypeShape.v calls the whole of
     what [cd_Sort] costs, and [cd_Sort_of_inj] closes that branch outright.
 
     The other three branches each need one further thing, and they are the
@@ -272,7 +272,7 @@
     transitivity of equality; [chain_shape] is then three lines, and four
     further statements fall out of it and of section 8:
 
-    - [no_type_former_at_prod] of Conversion/PCUICNoBlock.v, one of that
+    - [no_type_former_at_prod] of Conversion/Legacy/PCUICNoBlock.v, one of that
       file's five progress residues;
     - the PAIR [ind_arity_upto_not_sort] and [ind_arity_upto_tProd_inv] of
       Conversion/PCUICTypeShape.v, so the route that file takes to (O4)'s
@@ -285,7 +285,7 @@
       five files, where again it is the INJECTIVITY half that does the work:
       the chain accumulates a [compare_sort Σ Cumul] out of [Sort.super s],
       and no [sType] is below [Sort.sProp];
-    - [no_junk_at_ind] of Conversion/PCUICNoBlock.v, once REPAIRED.  That
+    - [no_junk_at_ind] of Conversion/Legacy/PCUICNoBlock.v, once REPAIRED.  That
       statement as written is FALSE, its guard reading the HEAD of the subject
       and so holding of a beta redex; section 11d says why, and proves the
       repair, [no_junk_at_whnf_ind], from the four shapes, three of them there
@@ -328,7 +328,7 @@
 
     ** 11. The relevance certificate of an applied inductive, section 15
 
-    [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v: an applied
+    [ind_relevance_certificate] of Conversion/Legacy/PCUICNormalLegacy.v: an applied
     inductive whose DECLARATION announces [Relevant] is a relevant type.  It
     is what is left over by the weak head rules reading relevance off the
     declaration, as Conversion/PCUICNormal.v does, while [red1]'s
@@ -349,7 +349,7 @@
 
     ** 12. The relevance certificate of a fixpoint, section 16
 
-    [fix_relevance_certificate] of Conversion/PCUICNormalLegacy.v is the
+    [fix_relevance_certificate] of Conversion/Legacy/PCUICNormalLegacy.v is the
     converse reading, from the semantic certificate [cumul_fix] carries to the
     operational selector [wh_fix] asks for, and it does NOT come out of
     Property 1 alone.  The rule's [Targ] is any type the recursive argument
@@ -366,7 +366,7 @@
     so an [Irrelevant] declaration would make the argument inhabit an
     irrelevant type as well as the relevant one the rule gave it, and
     [relevance_exclusive] closes the case.  At the certificate's only
-    consumer, Conversion/PCUICAlgoConvComplete.v, [relevance_exclusive] is
+    consumer, Conversion/Legacy/PCUICAlgoConvComplete.v, [relevance_exclusive] is
     already assumed, so this costs that layer nothing new.
 
     ** 13. The recursive argument of a fixpoint, sections 17 and 18
@@ -803,8 +803,8 @@ Qed.
 
 (** ** What the assumption subsumes
 
-    [WhnfTypeShapeStatement] of Conversion/PCUICOpenStatements.v, which
-    Conversion/PCUICWhnfTypeShape.v derives from [arity_reach_not_sort] and
+    [WhnfTypeShapeStatement] of Conversion/Legacy/PCUICOpenStatements.v, which
+    Conversion/Legacy/PCUICWhnfTypeShape.v derives from [arity_reach_not_sort] and
     [no_prod_chain_to_sort], is the REFLEXIVE instance of this assumption: read
     it at [T' := T] with [cumul_Refl] supplying the conversion, and the four
     constructors of [type_ctor_agree] give the four shapes directly.
@@ -851,7 +851,7 @@ End NotRefutable.
 (* ========================================================================== *)
 (** * 7. Discharging [no_prod_chain_to_sort]                                  *)
 (*                                                                            *)
-(*  [no_prod_chain_to_sort] of Conversion/PCUICWhnfTypeShape.v is the LAMBDA   *)
+(*  [no_prod_chain_to_sort] of Conversion/Legacy/PCUICWhnfTypeShape.v is the LAMBDA   *)
 (*  residue of [WhnfTypeShapeStatement]: a lambda's type is a product up to a  *)
 (*  chain of [Conv] steps ([lam_type]), and what has to be refuted is that    *)
 (*  such a chain reaches a SORT.  That file calls it the one thing the shape   *)
@@ -864,7 +864,7 @@ End NotRefutable.
 (*  (O2), and nothing else:                                                    *)
 (*                                                                            *)
 (*  - [WhnfOfStatement], which is NOT a gap of this development: it is         *)
-(*    [red_typed_to_whnf_whnf] of Conversion/PCUICNoBlock.v;                   *)
+(*    [red_typed_to_whnf_whnf] of Conversion/Legacy/PCUICNoBlock.v;            *)
 (*  - [Whred1CumulSpecAtStatement], (O2), that a strategy step is a            *)
 (*    conversion;                                                             *)
 (*  - [SpecTypedStatement], that the two sides of a conversion are typed at    *)
@@ -887,7 +887,7 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (hTyped : SpecTypedStatement Σ).
 
 (** (O2) iterated along a whole [red_typed] sequence.  The same three lines as
-    [red_typed_spec] of Conversion/PCUICAlgoConvSound.v, over (O2) taken as a
+    [red_typed_spec] of Conversion/Legacy/PCUICAlgoConvSound.v, over (O2) taken as a
     hypothesis rather than over the four hypotheses that file proves it from. *)
 Lemma red_typed_conv {Γ A t u} :
   red_typed typing Σ Γ A t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
@@ -1024,7 +1024,7 @@ End ProdNotSort.
 (*  Beyond Property 1, section 7's inputs plus ONE more: the substitution      *)
 (*  congruence for the specification conversion at a sort index, which moves   *)
 (*  the codomain comparison of [tca_Prod] under the instantiation.  That is    *)
-(*  [cumulSpec0_subst0_sort] of Conversion/PCUICAlgoConvSubst.v, PROVED there, *)
+(*  [cumulSpec0_subst0_sort] of Conversion/Legacy/PCUICAlgoConvSubst.v, PROVED there, *)
 (*  and it is why this section takes [cumul_typing_gaps] where section 7 takes *)
 (*  the weaker [SpecTypedStatement]: the same record discharges both, through  *)
 (*  [cumulSpec0_typing].                                                       *)
@@ -1383,7 +1383,7 @@ End CtorSpineNotSort.
 (** ** 8b. The instance at a SORT codomain
 
     The same argument at the other [rigid_concl] shape, and what it buys is the
-    fourth and last shape [Conversion/PCUICNoBlock.v] applies [no_junk_at_ind]
+    fourth and last shape [Conversion/Legacy/PCUICNoBlock.v] applies [no_junk_at_ind]
     to: an applied INDUCTIVE does not inhabit an inductive type.  (See section
     11d for the other three, and for why that statement as written is false.)
 
@@ -1830,7 +1830,7 @@ End TelescopeChainEnv.
 (* ========================================================================== *)
 (** * 10. Towards (O8) at types: what Property 1 closes, and what it does not *)
 (*                                                                            *)
-(*  [SpecImpliesAlgoTypeStatement] of Conversion/PCUICOpenStatements.v is (O8) *)
+(*  [SpecImpliesAlgoTypeStatement] of Conversion/Legacy/PCUICOpenStatements.v is (O8) *)
 (*  restricted to two TYPES compared at a sort:                                *)
 (*                                                                            *)
 (*    forall Γ pb A B s, wf_local Σ Γ ->                                       *)
@@ -1846,7 +1846,7 @@ End TelescopeChainEnv.
 (*                                                                            *)
 (*  - [tca_Sort], the [cd_Sort] branch, is CLOSED here.  Beyond the shape it   *)
 (*    needs only the re-indexing bound [compare_sort Σ Conv (Sort.super s') S]*)
-(*    and that is [sort_chain_leq] of Conversion/PCUICWhnfTypeShape.v, which   *)
+(*    and that is [sort_chain_leq] of Conversion/Legacy/PCUICWhnfTypeShape.v, which   *)
 (*    that file calls the whole of what [cd_Sort] costs.  Section 10a proves   *)
 (*    it from Property 1, by the same chain propagation as sections 7 and 9,   *)
 (*    and section 10b closes the branch.                                       *)
@@ -1855,7 +1855,7 @@ End TelescopeChainEnv.
 (*    and the recursion is not structural: the domains and the codomain are    *)
 (*    subterms of the NORMAL FORMS, not of the subjects.  The MEASURE for it   *)
 (*    is not missing.  The note on [AlgoReflStatement] in                      *)
-(*    Conversion/PCUICOpenStatements.v already gives it, for the same          *)
+(*    Conversion/Legacy/PCUICOpenStatements.v already gives it, for the same   *)
 (*    recursion: the lexicographic pair                                        *)
 (*                                                                            *)
 (*        (the ordinal height of [Acc (cored Σ Γ) t],  size t)                 *)
@@ -1945,7 +1945,7 @@ Qed.
     algorithmic rule outright: the comparison of the two sorts is Property 1's
     injectivity half, and the re-indexing bound the rule carries is
     [sort_chain_leq_of_inj] read at the sorting of each side, through
-    [typing_sort_type] of Conversion/PCUICWhnfTypeShape.v. *)
+    [typing_sort_type] of Conversion/Legacy/PCUICWhnfTypeShape.v. *)
 Theorem cd_Sort_of_inj {Γ pb s0 s1 S} :
   Σ ;;; Γ |- tSort s0 : tSort S ->
   Σ ;;; Γ |- tSort s1 : tSort S ->
@@ -2041,7 +2041,7 @@ Qed.
 
 (** ** 11a. A sort and a product are not functions
 
-    [no_type_former_at_prod] of Conversion/PCUICNoBlock.v, one of that file's
+    [no_type_former_at_prod] of Conversion/Legacy/PCUICNoBlock.v, one of that file's
     five progress residues.  Both shapes have a SORT for a type up to a chain,
     [sort_typing_chain] for the first and [prod_type_chain] for the second, and
     a chain out of a sort does not reach a product. *)
@@ -2172,7 +2172,7 @@ Qed.
 
 (** ** 11d. [no_junk_at_ind], and a caution about how it is stated
 
-    [no_junk_at_ind] of Conversion/PCUICNoBlock.v is the other ill typed shape
+    [no_junk_at_ind] of Conversion/Legacy/PCUICNoBlock.v is the other ill typed shape
     residue, and AS STATED IT IS FALSE.  Its guard is [ind_junk t], which reads
     the HEAD of [t], so it holds of [tApp (tLambda na A b) a]; and a beta redex
     at an inductive type is perfectly well typed in any environment that
@@ -2182,7 +2182,7 @@ Qed.
 
     The REPAIR is one premise, [whnf Σ Γ t], and section 6's
     [beta_redex_not_whnf] is exactly why it is the right one.  Nothing is lost:
-    Conversion/PCUICNoBlock.v applies the statement at four shapes only, and it
+    Conversion/Legacy/PCUICNoBlock.v applies the statement at four shapes only, and it
     proves a lemma for each ([ind_junk_tSort], [ind_junk_tProd],
     [ind_junk_tLambda] at a BARE lambda, [ind_junk_tInd]); all four are weak
     head normal forms.
@@ -2256,7 +2256,7 @@ Proof using Type.
       in hj. discriminate hj.
 Qed.
 
-(** [no_junk_at_ind] of Conversion/PCUICNoBlock.v with the one premise that
+(** [no_junk_at_ind] of Conversion/Legacy/PCUICNoBlock.v with the one premise that
     repairs it. *)
 Definition no_junk_at_whnf_ind : Type :=
   forall Γ t ind u args,
@@ -2568,7 +2568,7 @@ End ChainProdInj.
 (* ========================================================================== *)
 (** * 15. The relevance certificate of an applied inductive                   *)
 (*                                                                            *)
-(*  [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v: an applied  *)
+(*  [ind_relevance_certificate] of Conversion/Legacy/PCUICNormalLegacy.v: an applied  *)
 (*  inductive whose DECLARATION announces [Relevant] is a relevant type.       *)
 (*                                                                            *)
 (*  The weak-head rules read relevance off the declaration, as                 *)
@@ -2728,7 +2728,7 @@ End IndRelevance.
 (* ========================================================================== *)
 (** * 16. The relevance certificate of a fixpoint                             *)
 (*                                                                            *)
-(*  [fix_relevance_certificate] of Conversion/PCUICNormalLegacy.v: from the    *)
+(*  [fix_relevance_certificate] of Conversion/Legacy/PCUICNormalLegacy.v: from the    *)
 (*  SEMANTIC certificate the declarative [cumul_fix] carries to the            *)
 (*  OPERATIONAL selector [wh_fix] asks for.  It is the converse of section 15, *)
 (*  and unlike it, it does not come out of Property 1 alone.                   *)
@@ -3212,7 +3212,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   exact (ind_relevance_compat (on_declared_inductive decli).2).
 Qed.
 
-(** [fix_relevance_defined] of Conversion/PCUICNoBlock.v, the leaf of typed
+(** [fix_relevance_defined] of Conversion/Legacy/PCUICNoBlock.v, the leaf of typed
     progress that says the selector is defined on a well typed fixpoint
     application.  It does not need [relevance_exclusive]. *)
 Theorem fix_relevance_defined_closed : fix_relevance_defined Σ.

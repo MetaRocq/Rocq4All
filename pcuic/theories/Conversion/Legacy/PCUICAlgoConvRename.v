@@ -10,7 +10,7 @@
 
     ** Why renaming works where substitution does not
 
-    Conversion/PCUICAlgoConvSubst.v records that the algorithmic relation is
+    Conversion/Legacy/PCUICAlgoConvSubst.v records that the algorithmic relation is
     NOT closed under substitution by any structural argument, because weak
     head normal forms are not: substituting a lambda for the head variable of
     a neutral application turns it into a beta redex.  A renaming cannot do
@@ -227,7 +227,7 @@ Context (hDCR : DeepCaseDataRename Σ).
 
 (** The two hypotheses always travel together, and always extend together, so
     they are bundled exactly as [ctx_change] bundles the three hypotheses of
-    (O12) in Conversion/PCUICAlgoConvCtx.v.  The predicate is [xpredT]: no use
+    (O12) in Conversion/Legacy/PCUICAlgoConvCtx.v.  The predicate is [xpredT]: no use
     site here needs to restrict which variables the renaming is asked about,
     since the algorithmic judgements never carry an [on_free_vars] side
     condition. *)
@@ -427,7 +427,7 @@ Proof using wfΣ hDCR. intro h. exact (snd (whne_whnf_rename h) t). Qed.
     That much comes from [subject_closed] and nothing else changes.
 
     What the typing buys is the [wh_iota_irrel] case.  The four numbers
-    Conversion/PCUICAlgoConvRenameIota.v's [case_shape] asks for are not
+    Conversion/Legacy/PCUICAlgoConvRenameIota.v's [case_shape] asks for are not
     pinned by the rule, and pinning them in the RULE would put the whole of
     [type_Case]'s side conditions on a reduction rule;
     [typing_tCase_shape] reads all four off [type_Case] instead.  With the
@@ -545,7 +545,7 @@ Proof using wfΣ hDCR.
 
   (* --- the congruences: the induction hypothesis wants a typing of the
          SUBTERM the rule steps in, which the three inversions of
-         Conversion/PCUICAlgoConvRenameIota.v supply --------------------- *)
+         Conversion/Legacy/PCUICAlgoConvRenameIota.v supply --------------------- *)
   - cbn. rewrite !rename_mkApps /=.
     eapply wh_fix_arg; [exact (rename_unfold_fix _ _ _ _ f hu)| | | |].
     + rewrite length_map //.

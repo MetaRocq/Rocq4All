@@ -179,7 +179,7 @@ Definition relevance_indices_independent {cf : checker_flags} (Σ : global_env_e
     [PCUICReduction.red_iota_irrel], added to [whred1] because a well typed
     match on a constructor spine of IRRELEVANT scrutinee type otherwise
     neither steps nor is a normal form; see the header of
-    Conversion/PCUICNormalLegacy.v.  Its premises are pinned to the shape the
+    Conversion/Legacy/PCUICNormalLegacy.v.  Its premises are pinned to the shape the
     predicate determines, exactly as [wh_iota]'s are, so what is left over is
     again the INDEX ARGUMENTS: the rule carries its own list, [type_Case] has
     its own, and the two are index arguments of one inductive application,
@@ -618,7 +618,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     ** Stated at [whred1], not at [red1]
 
     [red_typed] carries the DETERMINISTIC weak head step of
-    Conversion/PCUICNormalLegacy.v, not an arbitrary [red1], so this is the
+    Conversion/Legacy/PCUICNormalLegacy.v, not an arbitrary [red1], so this is the
     statement the two call sites need, and it is strictly easier.  Several
     rules of [red1] have no [whred1] counterpart and so raise no obligation:
 

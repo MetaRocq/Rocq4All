@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * The [wh_iota_irrel] case of [whred1_rename]
 
-    Conversion/PCUICAlgoConvRename.v proves every case of [whred1_rename] but
+    Conversion/Legacy/PCUICAlgoConvRename.v proves every case of [whred1_rename] but
     one, the [wh_iota_irrel] step, whose reduct is the projection list
     [make_projections] builds.  This file proves that case, from the rule's own
     premises and from four SHAPE equations relating the predicate and the
@@ -23,7 +23,7 @@
     satisfies all seven premises while [wf_predicate] fails, since
     [wf_predicate] asks for one binder per index plus one for the scrutinee.
     So "the shape equations follow from the rule's premises" is refutable and
-    is not what is assumed anywhere; what Conversion/PCUICAlgoConvRename.v
+    is not what is assumed anywhere; what Conversion/Legacy/PCUICAlgoConvRename.v
     keeps instead is the complementary CASE of the very statement it wants,
     which is a sub-statement of it and hence neither false nor vacuous.
 
@@ -251,7 +251,7 @@ Qed.
     Stated OUTSIDE the section below, with [Σ] explicit, because the
     constructors of [typing] quantify over the environment: an induction on a
     typing derivation generalises it, and a motive mentioning a FIXED section
-    variable cannot be formed.  Conversion/PCUICWhnfTypeShape.v states
+    variable cannot be formed.  Conversion/Legacy/PCUICWhnfTypeShape.v states
     [typing_lam_type] the same way and says so.
 
     The branch half is an [All2i] over the constructors, since that is the
@@ -368,7 +368,7 @@ Qed.
     Since [wh_iota_irrel] was rebuilt on [PCUICNormal.irrelevant_case_data]
     and the deep test, the rule's other premises do not appear here: they
     are fields of the data, and moving THEM along a renaming is
-    [DeepCaseDataRename] (Conversion/PCUICAlgoConvRename.v), which also has to
+    [DeepCaseDataRename] (Conversion/Legacy/PCUICAlgoConvRename.v), which also has to
     move the two deep normalization witnesses and is therefore a statement
     about the deep layer rather than about weak-head reduction. *)
 Lemma whred1_rename_iota_irrel_reduct

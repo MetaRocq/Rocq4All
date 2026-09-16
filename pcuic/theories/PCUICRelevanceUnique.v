@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * [relevance_exclusive], from uniqueness of types and Property 1
 
-    [Conversion/PCUICNormalLegacy.relevance_exclusive] says that a term does
+    [Conversion/Legacy/PCUICNormalLegacy.relevance_exclusive] says that a term does
     not have both a relevant and an irrelevant type.  It is the last statement
     of the relevance layer that the branch assumes outright, and the header of
     the file that states it calls it half of relevance uniqueness.
@@ -23,13 +23,13 @@
     into one sort [S] at which both [T] and [T'] are typed, by
     [cumulSpec0_typing].  What is then needed is that the relevance of the
     sort a TYPE inhabits does not depend on the derivation, which is
-    [RelSortUniqueStatement] of Conversion/PCUICOpenStatements.v, and that is
+    [RelSortUniqueStatement] of Conversion/Legacy/PCUICOpenStatements.v, and that is
     the same two inputs again: uniqueness of types joins the two sortings of
     one type into a chain between the two sorts, and Property 1 reads the
     relevance off that chain.
 
     So this file also closes [RelSortUniqueStatement] itself, which
-    Conversion/PCUICAlgoConvType.v assumes as [hRelUniq], and
+    Conversion/Legacy/PCUICAlgoConvType.v assumes as [hRelUniq], and
     [Conversion/PCUICSortRelevance.chain_sorts_statement] together with
     [Conversion/PCUICTypeShape.chain_sorts_unique], neither of which needs
     uniqueness of types: they are Property 1 alone. *)
@@ -57,7 +57,7 @@ Implicit Types (cf : checker_flags).
 (*  [Chain] is the reflexive transitive closure of [cstep], one [cumulSpec0]  *)
 (*  step at a sort index.  [cumul_Sym] makes each step reversible, so the     *)
 (*  closure is symmetric; and a chain whose source is a sort is the           *)
-(*  [sort_chain] of Conversion/PCUICWhnfTypeShape.v, which is the form        *)
+(*  [sort_chain] of Conversion/Legacy/PCUICWhnfTypeShape.v, which is the form *)
 (*  Property 1 is already stated against.                                     *)
 (* ========================================================================== *)
 
@@ -166,15 +166,15 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   exact (chain_sorts_unique_of_inj hTest hInj hO2 hWhnf gaps Γ T0 s s' ch ch').
 Qed.
 
-(** [RelSortUniqueStatement] of Conversion/PCUICOpenStatements.v, which
-    Conversion/PCUICAlgoConvType.v assumes as [hRelUniq]. *)
+(** [RelSortUniqueStatement] of Conversion/Legacy/PCUICOpenStatements.v, which
+    Conversion/Legacy/PCUICAlgoConvType.v assumes as [hRelUniq]. *)
 Theorem rel_sort_unique_of_agree : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   intros Γ A s s' h h' hr.
   rewrite -(sort_relevance_of_type h h'). exact hr.
 Qed.
 
-(** [relevance_exclusive] of Conversion/PCUICNormalLegacy.v.
+(** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v.
 
     Uniqueness of types, read at the reflexive conversion of [a] with itself,
     puts the two types at ONE sort [S]; [cumulSpec0_typing] hands back the two

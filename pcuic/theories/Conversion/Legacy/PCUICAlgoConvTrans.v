@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Transitivity of the algorithmic conversion at the whnf layer.
 
-    [ConvWhnfTransStatement] of Conversion/PCUICOpenStatements.v.
+    [ConvWhnfTransStatement] of Conversion/Legacy/PCUICOpenStatements.v.
     Transitivity of the whole CHECKING layer reduces to this one statement:
     [cc_red] is the only rule of the checking layer, so two composable
     derivations reduce the SAME type and the SAME middle term to weak head
@@ -15,7 +15,7 @@
 
     One mutual induction over [conv_mutrect], on the LEFT derivation, casing
     on the right one.  The same shape as (O4) in
-    Conversion/PCUICAlgoConvType.v and (O5) in Conversion/PCUICAlgoConvSym.v,
+    Conversion/Legacy/PCUICAlgoConvType.v and (O5) in Conversion/Legacy/PCUICAlgoConvSym.v,
     and it has to run over all four judgements at once because [cd_ne],
     [cd_ne_type] and [cd_ne_ind] bottom out in the neutral layer.
 
@@ -118,9 +118,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (gaps : cumul_typing_gaps Σ).
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
@@ -138,13 +138,13 @@ Context (gaps : cumul_typing_gaps Σ).
     below and validity. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
@@ -153,13 +153,13 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
 Context (hTest : IrrelevantCaseTestConsistent Σ)
         (hDeepSound : DeepTypeComparisonSound Σ).
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
@@ -172,7 +172,7 @@ Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
 (*  its premises.  A variable universally quantified but occurring in the     *)
 (*  conclusion alone makes a statement refutable, and none of these has one.  *)
 (*  Each is defined, with its kind and the refutation tried against it, in    *)
-(*  Conversion/PCUICOpenStatements.v.                                         *)
+(*  Conversion/Legacy/PCUICOpenStatements.v.                                  *)
 (* ========================================================================== *)
 
 Context (hProdTrans : ProdTransStatement Σ).
@@ -378,7 +378,7 @@ Qed.
     composition power a bare transitivity assumption throws away.  Taking it
     as data is what keeps [cumul_mfixpoint_compose] free of any transitivity
     assumption; the shape is the one [fix_swap_data] of
-    Conversion/PCUICAlgoConvSymFix.v takes for the symmetric problem. *)
+    Conversion/Legacy/PCUICAlgoConvSymFix.v takes for the symmetric problem. *)
 Definition mfix_trans_data Γ mfix mfix' :=
   All2 (fun d d' =>
       ∑ s, (Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s)
@@ -398,11 +398,11 @@ Definition mfix_trans_data Γ mfix mfix' :=
     PARAMETRICITY shape, [All2_all] over the premise with the per-element
     payload lifted through [sigT_all] and [prod_all], and not the [All2_dep]
     shape [cumul_mfixpoint_impl] consumes; the NOTE at [conv_mutrect] in
-    Conversion/PCUICAlgoConv.v records that mismatch.  [All2_all_impl] of that
+    Conversion/Legacy/PCUICAlgoConv.v records that mismatch.  [All2_all_impl] of that
     file is the adapter that fits, and one destructuring of the nesting then
     exposes, per definition, the rule's own two comparisons together with the
     two induction hypotheses attached to them.  The [cn_Fix] case of
-    Conversion/PCUICAlgoConvSound.v reads the same hypothesis the same way. *)
+    Conversion/Legacy/PCUICAlgoConvSound.v reads the same hypothesis the same way. *)
 Ltac mfix_data IH :=
   unfold mfix_trans_data;
   (eapply All2_all_impl; [exact IH|]);
@@ -748,7 +748,7 @@ Qed.
 (** * The statement (O8) consumes                                             *)
 (* ========================================================================== *)
 
-(** [ConvWhnfTransStatement] of Conversion/PCUICOpenStatements.v, which
+(** [ConvWhnfTransStatement] of Conversion/Legacy/PCUICOpenStatements.v, which
     [conv_check_trans] and [complete_Trans] at the end of this file take as
     their input. *)
 Theorem conv_whnf_trans : @ConvWhnfTransStatement cf Σ.
@@ -807,7 +807,7 @@ Qed.
 (*     re-reading the second spine against the first's telescope.  Stating    *)
 (*     that residue over a FREE list of argument types to align does not      *)
 (*     become provable; the comment on the two statements in                  *)
-(*     Conversion/PCUICOpenStatements.v says why.                             *)
+(*     Conversion/Legacy/PCUICOpenStatements.v says why.                      *)
 (*   - [cn_App], modulo [hAppArg]: likewise, the head is composed by its own   *)
 (*     induction hypothesis and the only residue is the argument's type index. *)
 (*                                                                            *)

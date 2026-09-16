@@ -11,9 +11,9 @@
     has to produce weak head normal forms of the TYPE and of BOTH terms before
     it can say anything.  Weak head normalisation is therefore the first thing
     this file needs, and it DERIVES it rather than assuming it: [hWhnfOf]
-    below is [red_typed_to_whnf_whnf] of Conversion/PCUICNoBlock.v applied to
+    below is [red_typed_to_whnf_whnf] of Conversion/Legacy/PCUICNoBlock.v applied to
     [NormalizationIn] and to the five progress residues that file names, which
-    are what the section takes instead.  Conversion/PCUICAlgoConvSym.v's
+    are what the section takes instead.  Conversion/Legacy/PCUICAlgoConvSym.v's
     [whnf_of] is the same one line over the same five.
 
     ** The three groups of rules
@@ -99,7 +99,7 @@ Context {cf : checker_flags} {no : normalizing_flags}
 Context (gaps : cumul_typing_gaps Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -107,12 +107,12 @@ Context (hBeta : beta_obligation Σ)
     test (which separates [wh_iota_irrel] from [whne_tCase_irrel]), its
     soundness for the declarative conversion, and its transport along a
     context change and along a renaming.  See
-    Conversion/PCUICNormalLegacy.v. *)
+    Conversion/Legacy/PCUICNormalLegacy.v. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ)
         (hDeepSound : DeepTypeComparisonSound Σ)
         (hDCR : DeepCaseDataRename Σ).
 
-(** (O1) at [whred1] is NOT assumed: Conversion/PCUICWhredSR.v proves it from
+(** (O1) at [whred1] is NOT assumed: Conversion/Legacy/PCUICWhredSR.v proves it from
     exactly the four hypotheses just above, so it is derived.  Assuming it
     instead would make every result below look as though it rested on subject
     reduction in its own right, when it rests on [gaps], [hBeta], [hRelIdx]
@@ -124,7 +124,7 @@ Let hSR : whred1_subject_reduction (Σ := Σ) :=
     reduction. *)
 Context (hO2 : @Whred1CumulSpecStatement cf).
 
-(** The five progress residues of Conversion/PCUICNoBlock.v, which is what
+(** The five progress residues of Conversion/Legacy/PCUICNoBlock.v, which is what
     weak head normalisation actually costs.  They are what the section takes
     instead of [WhnfOfStatement]: that statement IS the conclusion of
     [red_typed_to_whnf_whnf] there, and that theorem rests on these five and
@@ -145,15 +145,15 @@ Context (hProd : no_type_former_at_prod Σ)
 Context (hIndRel : ind_relevance_certificate Σ)
         (hFixRelOf : fix_relevance_certificate Σ).
 
-(** [WhnfOfStatement] of Conversion/PCUICOpenStatements.v, PROVED here rather
-    than assumed.  Conversion/PCUICAlgoConvSym.v's [whnf_of] is the same one
+(** [WhnfOfStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED here rather
+    than assumed.  Conversion/Legacy/PCUICAlgoConvSym.v's [whnf_of] is the same one
     line, so the two files derive it from the same theorem. *)
 Let hWhnfOf : WhnfOfStatement Σ :=
   fun Γ A t => @red_typed_to_whnf_whnf cf no Σ wfΣ normΣ
                  hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR hDeepSound
                  hIndRel Γ A t.
 
-(** [SpecTypedStatement] of Conversion/PCUICOpenStatements.v, PROVED here
+(** [SpecTypedStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED here
     rather than assumed. *)
 Let hSpecTyped : SpecTypedStatement Σ :=
   fun Γ pb t u A h => cumulSpec0_typing Σ wfΣ gaps Γ pb t u A h.
@@ -175,7 +175,7 @@ Let hSpecTyped : SpecTypedStatement Σ :=
     that types something. *)
 Let gv : validity_global Σ := @validity_global_of cf Σ wfΣ.
 
-(** [ValidSortStatement] of Conversion/PCUICOpenStatements.v, PROVED here
+(** [ValidSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED here
     rather than assumed.  [validity_sort] gives one field more than the
     statement asks for, the well-formedness of the sort, which is dropped. *)
 Let hValid : ValidSortStatement Σ.
@@ -192,7 +192,7 @@ Defined.
     injectivity of the type constructors. *)
 Context (hSort : @no_sort_at_sProp cf Σ).
 
-(** (O4) is PROVED, as [conv_type_conv] of Conversion/PCUICAlgoConvType.v.
+(** (O4) is PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v.
     What follows is that theorem's own hypotheses, so that this file can apply
     it instead of restating its conclusion.  Every one of them is a statement
     the development already assumes somewhere else. *)
@@ -211,16 +211,16 @@ Context (hRelUniq : RelSortUniqueStatement Σ).
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
@@ -240,7 +240,7 @@ Let hProjSort : @ValidityProjStatement cf Σ :=
     (@PCUICIndSpine.ind_spine_inversion cf Σ wfΣ gv)
     hCtorParams hRecordProj.
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
@@ -255,9 +255,9 @@ Context (hCoFixReindex : CoFixReindexStatement Σ).
 (** The [cd_eta_record] residue of (O4). *)
 Context (hProjIndices : ProjIndicesStatement Σ).
 
-(** [AlgoTypeConversionAtStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoTypeConversionAtStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed: it is [conv_type_conv] of
-    Conversion/PCUICAlgoConvType.v at this [Σ]. *)
+    Conversion/Legacy/PCUICAlgoConvType.v at this [Σ]. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hTest gaps hSort hRelUniq hArityReach
@@ -269,7 +269,7 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
 (** * What [NeutralAtProdStatement] costs                                     *)
 (*                                                                            *)
 (*  [hProdNe] below is PROVED and not assumed: it is [neutral_at_prod] of     *)
-(*  Conversion/PCUICAlgoConvEta.v, which comes before this file, so what this *)
+(*  Conversion/Legacy/PCUICAlgoConvEta.v, which comes before this file, so what this *)
 (*  section takes is that theorem's own hypotheses.  Six of them the section  *)
 (*  already has above: (O2), weak head normalisation, validity, (O4), (O3) at *)
 (*  the checking layer and [no_sort_at_sProp].  The two below are the rest,   *)
@@ -278,7 +278,7 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
 (* ========================================================================== *)
 
 (** The four shapes of a weak head normal TYPE are NOT a hypothesis here.
-    [whnf_type_shape] of Conversion/PCUICWhnfTypeShape.v proves them from three
+    [whnf_type_shape] of Conversion/Legacy/PCUICWhnfTypeShape.v proves them from three
     narrower statements, and two of the three reduce to
     [arity_reach_not_sort], which this section already assumes.  So the only
     thing that has to be assumed for them is the LAMBDA residue,
@@ -289,7 +289,7 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
     of the type constructors. *)
 Context (hProdChain : @no_prod_chain_to_sort cf Σ).
 
-(** [sort_chain_leq] of Conversion/PCUICWhnfTypeShape.v, the ONE thing the
+(** [sort_chain_leq] of Conversion/Legacy/PCUICWhnfTypeShape.v, the ONE thing the
     [cd_Sort] branch of reflexivity still costs.  See the note there for the
     two phrasings of it that are REFUTABLE and why this one is stated at the
     end of the [Cumul] chain instead of step by step.
@@ -305,12 +305,12 @@ Let hShape : @WhnfTypeShapeStatement cf Σ :=
     (@no_lambda_at_sort_from cf Σ hProdChain).
 
 (** (O14) at the ALGORITHMIC layer, the statement
-    Conversion/PCUICAlgoConvEta.v names and derives from (O14) and [hO8Ty]. *)
+    Conversion/Legacy/PCUICAlgoConvEta.v names and derives from (O14) and [hO8Ty]. *)
 Context (hNeTypeEqA : @NeTypeEqAlgoStatement cf Σ).
 
-(** [NeutralAtProdStatement] of Conversion/PCUICOpenStatements.v, PROVED
+(** [NeutralAtProdStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED
     rather than assumed: it is [neutral_at_prod] of
-    Conversion/PCUICAlgoConvEta.v, whose header explains the measure that
+    Conversion/Legacy/PCUICAlgoConvEta.v, whose header explains the measure that
     makes the eta recursion terminate. *)
 Let hProdNe : NeutralAtProdStatement Σ :=
   @neutral_at_prod cf no Σ wfΣ normΣ hO2 gaps hBeta hIotaIdx
@@ -320,7 +320,7 @@ Let hProdNe : NeutralAtProdStatement Σ :=
     hProdChain hCtorParams hRecordProj hCtorSpine hO14
     hConstructReindex hCoFixReindex hProjIndices.
 
-(** (O6), PROVED: [conv_implies_cumul] of Conversion/PCUICAlgoConvProps.v is
+(** (O6), PROVED: [conv_implies_cumul] of Conversion/Legacy/PCUICAlgoConvProps.v is
     this statement verbatim, ending in [Qed.] under no hypothesis beyond [cf]
     and [Σ]. *)
 Definition hO6 : @ConvImpliesCumulStatement cf := @conv_implies_cumul cf.
@@ -332,7 +332,7 @@ Definition hO6 : @ConvImpliesCumulStatement cf := @conv_implies_cumul cf.
 (*  is a hypothesis here, [AlgoReflStatement], and it is where the            *)
 (*  NORMALIZATION assumption is spent.  The recursion it stands for, its      *)
 (*  measure and the per-branch account of what the branches cost are at its   *)
-(*  definition in Conversion/PCUICOpenStatements.v; three of those branches   *)
+(*  definition in Conversion/Legacy/PCUICOpenStatements.v; three of those branches   *)
 (*  are discharged in this file, at [refl_at_tRel], [refl_eta_lambda] and     *)
 (*  [refl_at_prod_neutral] of section 5.                                      *)
 (* ========================================================================== *)
@@ -342,8 +342,8 @@ Context (hRefl : AlgoReflStatement Σ).
 
 (** [red_typed_at_whnf], which says a weak head normal form is the endpoint
     of its own [red_typed] sequence, and [subst_rel0_lift_id], used in
-    section 5, are both in Conversion/PCUICAlgoConvProps.v, which comes before
-    this file and before Conversion/PCUICAlgoConvEta.v; both files use them. *)
+    section 5, are both in Conversion/Legacy/PCUICAlgoConvProps.v, which comes before
+    this file and before Conversion/Legacy/PCUICAlgoConvEta.v; both files use them. *)
 
 (** Reflexivity at the WHNF layer, which is what the constructions of this
     file actually consume.  It is not a second hypothesis:
@@ -1008,7 +1008,7 @@ Qed.
     reduction and [red_typed_step] puts the extra step in front of each term
     reduction.
 
-    Conversion/PCUICAlgoConvProps.v proves (O13), the same absorption for a
+    Conversion/Legacy/PCUICAlgoConvProps.v proves (O13), the same absorption for a
     whole [red_typed] sequence, on one side at a time.  This is the two sided
     one step form, and it is cheaper: a [red_typed] sequence carries a typing
     witness at every term it passes through, so (O13) has to be handed one,
@@ -1220,7 +1220,7 @@ Qed.
 (* ========================================================================== *)
 
 
-(** Goal 1 is CLOSED, in Conversion/PCUICAlgoConvTrans.v: [conv_whnf_trans]
+(** Goal 1 is CLOSED, in Conversion/Legacy/PCUICAlgoConvTrans.v: [conv_whnf_trans]
     there PROVES transitivity at the whnf layer, and [conv_check_trans] and
     [complete_Trans] follow it, by the argument the banner above describes.
     Nothing in this file uses either of them, so they live where the whnf
@@ -1249,7 +1249,7 @@ Qed.
 (** ** The two branches of reflexivity at a PRODUCT type                      *)
 (*                                                                            *)
 (*  The branches of the recursion [AlgoReflStatement] stands for are listed   *)
-(*  at its definition in Conversion/PCUICOpenStatements.v, which says which   *)
+(*  at its definition in Conversion/Legacy/PCUICOpenStatements.v, which says which   *)
 (*  of them are inversion of typing.  These two are not, and they are settled *)
 (*  here because they need [cc_red_prepend] and [eta_beta_step] of section 3d *)
 (*  and [hProdNe] above.                                                      *)
@@ -1261,7 +1261,7 @@ Qed.
     both its typing premises are the one derivation, and its eta premise
     compares [tApp (lift0 1 (tLambda na' ty b)) (tRel 0)] with ITSELF.  That
     term is a BETA REDEX contracting to [b], by [subst_rel0_lift_id] of
-    Conversion/PCUICAlgoConvProps.v, so [cc_red_prepend] takes one step on
+    Conversion/Legacy/PCUICAlgoConvProps.v, so [cc_red_prepend] takes one step on
     each side and what is left is
     reflexivity at [b], a STRICT SUBTERM of the subject, in the context
     extended by the PRODUCT's binder.  Nothing beyond the recursion itself is
@@ -1323,7 +1323,7 @@ Qed.
     arity, read off the declaration).
 
     This lemma is UNCONDITIONAL: [hProdNe] above is [neutral_at_prod] of
-    Conversion/PCUICAlgoConvEta.v, whose header explains the measure that
+    Conversion/Legacy/PCUICAlgoConvEta.v, whose header explains the measure that
     makes the eta recursion terminate.  That file carries the same corollary,
     [refl_at_prod_neutral_proved]. *)
 Lemma refl_at_prod_neutral {Γ t na A0 B0 M} :
@@ -1405,7 +1405,7 @@ Qed.
     already cost.
 
     [cd_Prod] mirrors [type_Prod] premise for premise, so [prod_type] of
-    Conversion/PCUICWhnfTypeShape.v carries what the rule wants at the base of
+    Conversion/Legacy/PCUICWhnfTypeShape.v carries what the rule wants at the base of
     its chain and [prod_type_chain] hands it back: the two sorts, the
     [lift_typing] of the domain, the typing of the codomain in the extended
     context, and a [sort_chain] from [Sort.sort_of_product s1 s2] for the rest.
@@ -1529,7 +1529,7 @@ Qed.
 
 (** The step the other three [cn_*] rules all need: a [~N] derivation exposes
     its inferred type at the [~W] layer.  [conv_ne_subject_typed] of
-    Conversion/PCUICAlgoConvEta.v types the SUBJECT at the inferred type,
+    Conversion/Legacy/PCUICAlgoConvEta.v types the SUBJECT at the inferred type,
     [hValid] gives that type a sort, and [hWhnfOf] reduces it; [cnw_red] is
     then the rule.  Nothing here is about reflexivity. *)
 Lemma ne_to_ne_whnf {Γ pb t u B} :
@@ -1571,7 +1571,7 @@ Qed.
 (** [cn_App], given the neutral recursion.  The rule wants the head's inferred
     type exposed as a PRODUCT, and the argument compared at THAT product's
     domain rather than at the one inversion of [tApp] supplies.  Both come from
-    [conv_check_tProd_inv] of Conversion/PCUICAlgoConvProps.v, which is
+    [conv_check_tProd_inv] of Conversion/Legacy/PCUICAlgoConvProps.v, which is
     injectivity of [tProd] for the algorithmic comparison and is proved there
     outright, under no hypothesis at all.
 
@@ -1631,7 +1631,7 @@ Qed.
 
 
 (** [WhnfTypeShapeStatement] is NOT a new species of debt.
-    Conversion/PCUICWhnfTypeShape.v proves it, [whnf_type_shape], from three
+    Conversion/Legacy/PCUICWhnfTypeShape.v proves it, [whnf_type_shape], from three
     narrower statements: [no_ctor_spine_type_at_sort], which
     Conversion/PCUICTypeShape.v reduces to two statements about inductive
     arities and which [no_ctor_spine_type_at_sort_from_reach] of
@@ -1719,7 +1719,7 @@ Qed.
 (** The BASE CASE of the neutral half of reflexivity, and it CLOSES.
 
     The account of [AlgoReflStatement] at its definition in
-    Conversion/PCUICOpenStatements.v says that the branch where the subject is
+    Conversion/Legacy/PCUICOpenStatements.v says that the branch where the subject is
     neutral wants reflexivity of the NEUTRAL judgement, by an induction
     structural on the [whne] derivation with a case per rule of [conv_ne].
     This is [cn_Rel], its base case, and it is free: [cn_Rel]
@@ -1953,7 +1953,7 @@ Qed.
     is the given premise with those steps peeled off. *)
 
 (** One step, weakened by one assumption.  This is [whred1_rename] of
-    Conversion/PCUICAlgoConvRename.v at the one renaming that matters here,
+    Conversion/Legacy/PCUICAlgoConvRename.v at the one renaming that matters here,
     and it carries that lemma's premise, a TYPING of the subject. *)
 Lemma whred1_lift1 {Γ na A T t v} :
   wf_local Σ Γ -> wf_local Σ (Γ ,, vass na A) ->
@@ -2121,7 +2121,7 @@ Qed.
 (*  - [cd_ne_ind], the branch [cn_Proj] was written for.  It does NOT hand    *)
 (*    the comparison at the type wanted: the rule leaves the inferred type    *)
 (*    [M] existential and unrelated to the conclusion type, deliberately (see *)
-(*    its design note in Conversion/PCUICAlgoConv.v), while [cn_Proj] reads   *)
+(*    its design note in Conversion/Legacy/PCUICAlgoConv.v), while [cn_Proj] reads   *)
 (*    the instance and the parameters off the scrutinee's comparison.  This   *)
 (*    is [NeutralIndTypeStatement] below.                                     *)
 (*  - [cd_PI], the inductive type is irrelevant.  Whether the two             *)
@@ -2670,7 +2670,7 @@ Qed.
 (*    [AlgoReflStatement] of section 0 verbatim (at [Cumul], that followed    *)
 (*    by (O6)).  The recursion it stands for, its measure and, branch by      *)
 (*    branch, what the branches cost are recorded at its definition in        *)
-(*    Conversion/PCUICOpenStatements.v; three of the branches are             *)
+(*    Conversion/Legacy/PCUICOpenStatements.v; three of the branches are      *)
 (*    discharged, at [refl_at_tRel], [refl_eta_lambda] and                    *)
 (*    [refl_at_prod_neutral] of section 5.                                    *)
 (*                                                                            *)
@@ -2678,7 +2678,7 @@ Qed.
 (*    transitivity at the whnf layer alone; confluence is not needed and      *)
 (*    neither is normalisation, see the header of section 4.  That whnf-layer *)
 (*    statement is PROVED, as [conv_whnf_trans] of                            *)
-(*    Conversion/PCUICAlgoConvTrans.v, by a mutual induction over             *)
+(*    Conversion/Legacy/PCUICAlgoConvTrans.v, by a mutual induction over      *)
 (*    [conv_mutrect] comparing two composable whnf derivations rule by rule,  *)
 (*    which is the same shape as (O4) and (O5); the reduction itself,         *)
 (*    [conv_check_trans], and goal 1, [complete_Trans], live at the end of    *)
@@ -2759,7 +2759,7 @@ Qed.
 (*    and record eta.  The first of the three is the largest: [cn_Case] wants *)
 (*    its four MIRROR premises at [p'], which [cumul_Case] does not carry,    *)
 (*    the SWAPPED scrutinee premise, which is (O5) and which                  *)
-(*    Conversion/PCUICSymAudit.v audits as [CaseSymStatement], and the        *)
+(*    Conversion/Legacy/PCUICSymAudit.v audits as [CaseSymStatement], and the *)
 (*    forward scrutinee premise at the type [cn_Case] pins, which is the      *)
 (*    obstruction [NeutralIndTypeStatement] isolates in section 5d.  Since    *)
 (*    [CaseNeutralStatement]'s conclusion IS this goal restricted to that     *)
@@ -2788,7 +2788,7 @@ Qed.
 (*    cofixpoint is a VALUE and not a neutral, [whne] having no [tCoFix]      *)
 (*    rule, so none of the three [cd_ne] rules accepts it; the case is the    *)
 (*    shape of [cumul_Construct] instead, at the rule [cd_CoFix] of           *)
-(*    Conversion/PCUICAlgoConv.v.  Without that rule NO rule of the algorithm *)
+(*    Conversion/Legacy/PCUICAlgoConv.v.  Without that rule NO rule of the algorithm *)
 (*    would relate two distinct cofixpoints with convertible bodies and the   *)
 (*    case would be blocked outright; the design note at [cd_CoFix] says why  *)
 (*    the rule has the shape it has.  The rule's two                          *)
@@ -2812,7 +2812,7 @@ Qed.
 (*    transitivity.  What is left is exactly the substitution congruence at a *)
 (*    let binding: the induction hypothesis compares [u] and [u'] in          *)
 (*    [Γ ,, vdef na t ty] and the goal compares [u {0 := t}] with             *)
-(*    [u' {0 := t'}].  Conversion/PCUICAlgoConvSubst.v is why that is parked  *)
+(*    [u' {0 := t'}].  Conversion/Legacy/PCUICAlgoConvSubst.v is why that is parked  *)
 (*    rather than proved: the algorithmic relation admits no structural       *)
 (*    substitution lemma, since weak head normal forms are not stable under   *)
 (*    substitution, and the route that file takes goes through the            *)

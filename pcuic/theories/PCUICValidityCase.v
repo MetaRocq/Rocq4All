@@ -260,12 +260,12 @@ Context {Σ : global_env_ext} {wfΣ : wf Σ}.
     nothing about [p.(preturn)], about the branches, or about the sort [ps],
     and it produces a substitution, not a typing of the case expression's
     type.  It is not the [ind_spine_inversion] of
-    [Conversion/PCUICAlgoConvSound.v]: that one goes the other way, inverting
+    [Conversion/Legacy/PCUICAlgoConvSound.v]: that one goes the other way, inverting
     a typing at an inductive application, and is not implied by this. *)
 (** [REDUCTION].  The statement, named so that PCUICValidityFull.v can take
     the same one rather than restate it.  It stays in this file because it
     is phrased over this file's local [spine_subst], which is why it is not
-    in Conversion/PCUICOpenStatements.v.  Consumed by PCUICValidityCase
+    in Conversion/Legacy/PCUICOpenStatements.v.  Consumed by PCUICValidityCase
     (case_predicate_spine_subst) and PCUICValidityFull (hCaseSpine). *)
 Definition CaseSpineStatement : Type :=
   forall Γ (ci : case_info) p c indices ps mdecl idecl

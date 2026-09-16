@@ -5,7 +5,7 @@
     Two statements assumed elsewhere in the development are proved here:
 
     - [ind_spine_inversion], assumed as [hIndSpine] in
-      Conversion/PCUICAlgoConvSound.v: the instance of a well typed
+      Conversion/Legacy/PCUICAlgoConvSound.v: the instance of a well typed
       [mkApps (tInd ind u) args] is consistent and each of its arguments is
       well typed.  It is PROVED, from validity and nothing else.
 
@@ -204,7 +204,7 @@ Proof using Type.
   - exact ih.
 Qed.
 
-(** [ind_spine_inversion] of Conversion/PCUICAlgoConvSound.v, verbatim (the
+(** [ind_spine_inversion] of Conversion/Legacy/PCUICAlgoConvSound.v, verbatim (the
     definition there is exactly this [forall], so this plugs straight into
     [hIndSpine] as [ind_spine_inversion gv]).
 
@@ -608,7 +608,7 @@ Qed.
 (** The walk, with the CHAIN to the actual type kept.  [ind_app_arity_spine]
     below forgets it, which is all [ind_params_subslet_at] needs; what needs
     it is the relevance certificate [ind_relevance_certificate] of
-    Conversion/PCUICNormalLegacy.v, which has to tell the sort the derivation
+    Conversion/Legacy/PCUICNormalLegacy.v, which has to tell the sort the derivation
     ended at from the one the DECLARATION announces, and the chain is the only
     thing that relates the two. *)
 Theorem ind_app_arity_spine_chain_from_telescope (h : telescope_chain_app Σ) :

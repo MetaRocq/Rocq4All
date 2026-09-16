@@ -3,7 +3,7 @@
 
     Several places want the same thing: a comparison whose type index is a
     substitution instance has to move when the substituted terms move.
-    Conversion/PCUICAlgoConvType.v needs it for [hProjIndices].  This file is
+    Conversion/Legacy/PCUICAlgoConvType.v needs it for [hProjIndices].  This file is
     that lemma, and the first thing it has to say is where it can and cannot
     be proved.
 
@@ -14,7 +14,7 @@
     The obvious plan is to mirror [substitution_cumulSpec0] of
     PCUICSubstitution.v: one induction over the derivation, replaying each
     rule with every term instantiated.  That plan does not survive contact
-    with the four judgements of [Conversion/PCUICAlgoConv.v], and not for a
+    with the four judgements of [Conversion/Legacy/PCUICAlgoConv.v], and not for a
     fixable reason.
 
     (a) WEAK HEAD NORMAL FORMS ARE NOT STABLE UNDER SUBSTITUTION.  With
@@ -72,7 +72,7 @@
 
     - (O3) [AlgoImpliesSpecStatement], the easy direction.  This one is not
       assumed: it is [algo_impl_spec_check_of] of
-      Conversion/PCUICSoundnessOf.v, so what the section takes is that
+      Conversion/Legacy/PCUICSoundnessOf.v, so what the section takes is that
       definition's own eight hypotheses instead;
     - (O8) [SpecImpliesAlgoStatement], the hard direction, in two forms: the
       restricted one, at comparisons of two TYPES, which is all the clients
@@ -99,7 +99,7 @@
     renaming sends a variable to a variable, so it preserves normal forms and
     the four judgements are closed under it by a plain structural induction,
     with no open statement assumed.  That is
-    Conversion/PCUICAlgoConvRename.v, and weakening is its corollary. *)
+    Conversion/Legacy/PCUICAlgoConvRename.v, and weakening is its corollary. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -283,9 +283,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (gaps : cumul_typing_gaps Σ).
 
 (** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
@@ -303,13 +303,13 @@ Context (gaps : cumul_typing_gaps Σ).
     below and validity. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ)
@@ -317,14 +317,14 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
             a declarative conversion; this maps one onto the other. *)
         (hDeepSound : DeepTypeComparisonSound Σ).
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
 (** (O3), the easy direction, at the checking layer.  This is the same
-    statement Conversion/PCUICAlgoConvType.v carries as [hO3A], and it is the
+    statement Conversion/Legacy/PCUICAlgoConvType.v carries as [hO3A], and it is the
     first projection of [algo_impl_spec_all].  PROVED here rather than
     assumed. *)
 Let hO3 : AlgoImpliesSpecCheckStatement Σ :=
@@ -405,7 +405,7 @@ Section OpenStatements.
   Context {cf : checker_flags}.
 
   (** (O15) The ITERATED congruence: a whole substitution LIST moves.  This is
-      the shape [hProjIndices] of Conversion/PCUICAlgoConvType.v needs, where
+      the shape [hProjIndices] of Conversion/Legacy/PCUICAlgoConvType.v needs, where
       the two indices are [subst0 (t :: List.rev args) pd.(proj_type)@[univ]]
       and the same with [args'] and [univ'].
 

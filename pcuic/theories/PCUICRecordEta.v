@@ -2,12 +2,12 @@
 (** * Record eta as a TYPING fact, and the shape of a constructor spine.
 
     Two independent items.  Sections 1 to 3 are about (O10) of
-    Conversion/PCUICAlgoConv.v, section 4 about (O4); they share nothing but
+    Conversion/Legacy/PCUICAlgoConv.v, section 4 about (O4); they share nothing but
     this file.
 
     ** (O10)'s [record_eta_typing]
 
-    [Conversion/PCUICAlgoConvSound.v] proves the open statement (O10),
+    [Conversion/Legacy/PCUICAlgoConvSound.v] proves the open statement (O10),
     [EtaRecordPairwiseStatement], modulo two hypotheses.  This file closes as
     much of the second of them,
 
@@ -22,7 +22,7 @@
            : mkApps (tInd p.(proj_ind) univ) args],
 
     as this branch allows, and states the rest as two [Context] hypotheses.
-    The statement is imported verbatim from [Conversion/PCUICAlgoConvSound.v]
+    The statement is imported verbatim from [Conversion/Legacy/PCUICAlgoConvSound.v]
     and discharged as [record_eta_typing_of], so it plugs straight into
     [record_eta_spine].
 
@@ -51,7 +51,7 @@
     [type_App], the sorting of the product being eliminated, which comes from
     validity; validity is conditional on this branch, so [validity_global] is
     a section hypothesis exactly as it is in (O2) of
-    [Conversion/PCUICAlgoConvSound.v].
+    [Conversion/Legacy/PCUICAlgoConvSound.v].
 
     Section 2 proves the projection half of the argument list outright: the
     [i]th argument after the parameters is [tProj (mkProjection ind npars i) w],
@@ -100,7 +100,7 @@
 
     Section 4 has nothing to do with the above; it is the other half of this
     file.  Conversion/PCUICTypeShape.v reduces [hConstr] of
-    Conversion/PCUICAlgoConvType.v ("a constructor spine is not a type") to
+    Conversion/Legacy/PCUICAlgoConvType.v ("a constructor spine is not a type") to
     [no_ctor_spine_type_at_sort], and that to the PAIR
     [ind_arity_upto_not_sort] and [ind_arity_upto_tProd_inv].  Section 4
     replaces the pair by ONE hypothesis, [arity_reach_not_sort], and proves
@@ -217,7 +217,7 @@ Qed.
 (** The two facts about the shape of the record constructor's type that this
     file does NOT prove, each as a NAMED statement so that a client can refer
     to it, in the style of [record_eta_typing] of
-    Conversion/PCUICAlgoConvSound.v.  They are taken as section hypotheses
+    Conversion/Legacy/PCUICAlgoConvSound.v.  They are taken as section hypotheses
     below under the names [hCtorParamTelescope] and [hRecordProjTelescope],
     which is how the header comment refers to them.  They cannot be stated
     before the section because [prod_telescope] is a section-local inductive
@@ -334,7 +334,7 @@ Qed.
 
 (** [mapi] over one list on both sides: an [Alli] transposes to an [All2].
     The [All3] counterpart is [Alli_mapi_rec_All3] of
-    Conversion/PCUICAlgoConvSound.v. *)
+    Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Lemma Alli_mapi_rec_All2 {A} {f g : nat -> A -> term} {R : term -> term -> Type}
   {n} {l : list A} :
   Alli (fun i x => R (f i x) (g i x)) n l ->
@@ -377,8 +377,8 @@ Qed.
 (* ========================================================================== *)
 
 (** Spine inversion at an inductive application.  This is the OTHER hypothesis
-    (O10) is parked on in Conversion/PCUICAlgoConvSound.v; PCUICIndSpine.v
-    proves it from validity, and Conversion/PCUICConvAssembly.v supplies it
+    (O10) is parked on in Conversion/Legacy/PCUICAlgoConvSound.v; PCUICIndSpine.v
+    proves it from validity, and Conversion/Legacy/PCUICConvAssembly.v supplies it
     here.  Only its [consistent_instance_ext] half is used, for the
     [type_Construct] premise of the same name. *)
 Context (hIndSpine : PCUICAlgoConvSound.ind_spine_inversion Σ).
@@ -424,7 +424,7 @@ Proof using wfΣ hIndSpine hCtorParamTelescope hRecordProjTelescope.
 Qed.
 
 (** (O10)'s second hypothesis, [record_eta_typing] of
-    Conversion/PCUICAlgoConvSound.v, verbatim. *)
+    Conversion/Legacy/PCUICAlgoConvSound.v, verbatim. *)
 Theorem record_eta_typing_of : record_eta_typing Σ.
 Proof using wfΣ hIndSpine hCtorParamTelescope hRecordProjTelescope.
   intros Γ p mdecl idecl cdecl pdecl univ args w hd hlen hw.

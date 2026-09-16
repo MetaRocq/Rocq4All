@@ -10,7 +10,7 @@
     construction, exactly what the development still assumes.  Anything not
     listed here is proved.
 
-    Five obligations of Conversion/PCUICAlgoConv.v are assembled below, in
+    Five obligations of Conversion/Legacy/PCUICAlgoConv.v are assembled below, in
     dependency order: (O10), (O2), (O3), (O1) at the strategy, and (O4).  The
     reader who wants only the bottom line should skip to the block comment at
     the end of the file, which lists, per statement, the named hypotheses it
@@ -51,7 +51,7 @@ Context {cf : checker_flags}.
     below and on nothing else. *)
 
 (** (O2)'s one gap other than validity, [beta_obligation] of
-    Conversion/PCUICAlgoConvSound.v.  It is documented where it is defined.
+    Conversion/Legacy/PCUICAlgoConvSound.v.  It is documented where it is defined.
     [wh_iota] needs no second one: that rule reads relevance off the
     declaration. *)
 Context (hbeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
@@ -76,7 +76,7 @@ Context (hCtorParams : forall Σ : global_env_ext, wf Σ ->
             @record_proj_telescope cf Σ).
 
 (** (O10)'s third half, [record_eta_ctor_spine] of
-    Conversion/PCUICAlgoConvSound.v.  [cumul_Construct] does not compare a
+    Conversion/Legacy/PCUICAlgoConvSound.v.  [cumul_Construct] does not compare a
     spine, so the rebuilt record constructor has to be reached from the bare
     head by a chain of [cumul_App]s, and this is that chain. *)
 Context (hCtorSpine : forall Σ : global_env_ext, wf Σ ->
@@ -94,7 +94,7 @@ Context (hCtorSpine : forall Σ : global_env_ext, wf Σ ->
     is a separate piece of assembly and is not done here. *)
 Context (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ).
 
-(** (O14), [NeTypeEqStatement] of Conversion/PCUICAlgoConv.v: two types of the
+(** (O14), [NeTypeEqStatement] of Conversion/Legacy/PCUICAlgoConv.v: two types of the
     same NEUTRAL term are comparable.  This is logrel-mltt's [neTypeEq], and
     it is the only thing (O3) still needs beyond (O2) and (O10).  The
     consequence (O3) actually consumes, [ConvTypeIndependenceStatement], is
@@ -115,7 +115,7 @@ Context (hNeTypeEq : @NeTypeEqStatement cf).
       two TYPE INDICES, for the two parameter spines and the two universe
       instances that [cd_Ind] relates.  The looser shape that compares the two
       full PROJECTION TYPES, with the two parameter spines unrelated, is
-      REFUTABLE: by [proj_types_refutes] of Conversion/PCUICSubstAudit.v it
+      REFUTABLE: by [proj_types_refutes] of Conversion/Legacy/PCUICSubstAudit.v it
       makes every comparison of two projections of the same name vacuous.
       This statement avoids it because the spines it relates are tied to each
       other by [cd_Ind]. *)
@@ -126,7 +126,7 @@ Context (hCoFixReindex : @CoFixReindexEnvStatement cf).
 (* Consistency of the deep test the irrelevant match guards on, and its
    transport along a context change: what separates [wh_iota_irrel] from
    [whne_tCase_irrel], and what moves their guards.  See
-   Conversion/PCUICNormalLegacy.v. *)
+   Conversion/Legacy/PCUICNormalLegacy.v. *)
 Context (hTestConsistent : forall Σ : global_env_ext, wf Σ ->
             IrrelevantCaseTestConsistent Σ)
         (hNoSortSProp : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)
@@ -153,7 +153,7 @@ Definition assembled_ind_spine (Σ : global_env_ext) (wfΣ : wf Σ)
   @PCUICIndSpine.ind_spine_inversion cf Σ wfΣ (assembled_validity_global Σ wfΣ).
 
 (** (O10)'s second half, [record_eta_typing] of
-    Conversion/PCUICAlgoConvSound.v.  PCUICRecordEta.v proves it from
+    Conversion/Legacy/PCUICAlgoConvSound.v.  PCUICRecordEta.v proves it from
     validity, [ind_spine_inversion] and the two telescope facts; the first two
     are supplied above, so what is left of it is exactly [hCtorParams] and
     [hRecordProj]. *)
@@ -189,7 +189,7 @@ Qed.
 (* ========================================================================== *)
 
 (** [ne_type_eq_implies_type_independence] of
-    Conversion/PCUICAlgoConvProps.v: the retyping bundle turns the neutral
+    Conversion/Legacy/PCUICAlgoConvProps.v: the retyping bundle turns the neutral
     type uniqueness principle into the form [cd_ne] wants. *)
 Definition assembled_conv_type_independence : @ConvTypeIndependenceStatement cf :=
   ne_type_eq_implies_type_independence gaps hNeTypeEq.
@@ -214,9 +214,9 @@ Qed.
     a typing of the type, and typing carries its own well formed context).
 
     The consuming files apply [algo_impl_spec_check_of] of
-    Conversion/PCUICSoundnessOf.v rather than this lemma, which cannot serve
-    them because it requires Conversion/PCUICAlgoConvType.v and hence
-    Conversion/PCUICAlgoConvSubst.v. *)
+    Conversion/Legacy/PCUICSoundnessOf.v rather than this lemma, which cannot serve
+    them because it requires Conversion/Legacy/PCUICAlgoConvType.v and hence
+    Conversion/Legacy/PCUICAlgoConvSubst.v. *)
 Theorem assembled_algo_impl_spec_check (Σ : global_env_ext) (wfΣ : wf Σ) :
   AlgoImpliesSpecCheckStatement Σ.
 Proof using hbeta hiotaidx hdeepsound hCtorParams hRecordProj hCtorSpine gaps
@@ -235,8 +235,8 @@ Qed.
 
 (** The two projections of the same mutual induction, which is what
     [AlgoImpliesSpecCheckStatement] and [AlgoImpliesSpecWhnfStatement] of
-    Conversion/PCUICOpenStatements.v are.  Written here as applications of
-    Conversion/PCUICSoundnessOf.v rather than as a second copy of the wiring,
+    Conversion/Legacy/PCUICOpenStatements.v are.  Written here as applications of
+    Conversion/Legacy/PCUICSoundnessOf.v rather than as a second copy of the wiring,
     so that the two files cannot drift: that file is the one the consuming
     files use, since this one is out of their reach. *)
 Definition assembled_O3A (Σ : global_env_ext) (wfΣ : wf Σ) :
@@ -258,7 +258,7 @@ Definition assembled_O3D (Σ : global_env_ext) (wfΣ : wf Σ) :
 (* ========================================================================== *)
 
 (** Subject reduction for ONE [whred1] step, which is the form
-    Conversion/PCUICWhnfProgress.v asks for.  Conversion/PCUICWhredSR.v proves
+    Conversion/Legacy/PCUICWhnfProgress.v asks for.  Conversion/Legacy/PCUICWhredSR.v proves
     it from the retyping bundle and (O2)'s two other gaps, and adds no debt of
     its own: every field of its [whred_sr_gaps] is one of those. *)
 Theorem assembled_whred1_sr (Σ : global_env_ext) (wfΣ : wf Σ) :
@@ -308,7 +308,7 @@ Qed.
 (* ========================================================================== *)
 (** * (O5), deliberately not wired                                            *)
 (*                                                                            *)
-(*  (O5), symmetry at [Conv], would fit here: Conversion/PCUICAlgoConvSym.v    *)
+(*  (O5), symmetry at [Conv], would fit here: Conversion/Legacy/PCUICAlgoConvSym.v    *)
 (*  proves it under [relevance_exclusive], [no_sort_at_sProp],                 *)
 (*  [cumul_typing_gaps] and (O1) at [whred1], and every one of those is        *)
 (*  already a hypothesis of this section or assembled above.  Wiring it is     *)

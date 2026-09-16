@@ -31,7 +31,7 @@
       comparison into the [cumulSpec0] derivation [type_Cumul] consumes.
       Retyping the typing premises of a rule is most of the work in most
       cases.  (O3) itself is PROVED here; what the section takes is the eight
-      hypotheses it is proved from in Conversion/PCUICSoundnessOf.v.
+      hypotheses it is proved from in Conversion/Legacy/PCUICSoundnessOf.v.
     - [no_sort_at_sProp] of Conversion/PCUICSortRelevance.v: a sort is never
       itself of an irrelevant sort.  Without it [cd_PI] could be the reason two
       TYPES are related, and then the relation between them carries nothing.
@@ -49,12 +49,12 @@
     - [hProjIndices], the [cd_eta_record] residue: for the two spines and the
       two universe instances that [cd_Ind] actually relates, the projection
       types substituted over them compare.  This is (O15) of
-      Conversion/PCUICAlgoConvSubst.v followed by (O8) at a sort, and it
+      Conversion/Legacy/PCUICAlgoConvSubst.v followed by (O8) at a sort, and it
       mentions no projection comparison.
 
       The looser shape, which moves a projection comparison with NOTHING
       relating the two spines or the two universe instances, is REFUTABLE, by
-      [proj_types_refutes] of Conversion/PCUICSubstAudit.v; [hProjIndices]
+      [proj_types_refutes] of Conversion/Legacy/PCUICSubstAudit.v; [hProjIndices]
       avoids it by quantifying over the data [cd_Ind] carries.  The
       [cd_eta_record] case is closed inside the induction, from [IHa] and
       [alli_proj_types_move].
@@ -106,19 +106,19 @@ Context (hSort : @no_sort_at_sProp cf Σ)
     assumed. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/PCUICOpenStatements.v, PROVED. *)
+(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
 (** (O3) is where the [cumulSpec0] derivations come from.  At the two
     checking layers it is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/PCUICSoundnessOf.v, which read
+    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
     the first two projections off [algo_impl_spec_all] of
-    Conversion/PCUICAlgoConvSound.v.  What follows is those two definitions'
+    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
     own hypotheses, so that this file can apply them instead of restating
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
@@ -136,13 +136,13 @@ Let hCoFixTy : CoFixTyStatement Σ :=
     below and validity. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/PCUICAlgoConvSound.v. *)
+    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
@@ -151,18 +151,18 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     declarative conversion; this maps one onto the other. *)
 Context (hDeepSound : DeepTypeComparisonSound Σ).
 
-(** (O14) of Conversion/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/PCUICOpenStatements.v,
+(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
     PROVED here rather than assumed. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
@@ -170,11 +170,11 @@ Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
 (** The re-indexing premise of [cd_Construct] and of [cd_CoFix], composed with
     the type comparison the case is given.  Composing two conversions at a sort
     index IS transitivity of the algorithmic relation, which is proved at the
-    whnf layer as [conv_whnf_trans] of Conversion/PCUICAlgoConvTrans.v; that
+    whnf layer as [conv_whnf_trans] of Conversion/Legacy/PCUICAlgoConvTrans.v; that
     file cannot be imported here, since it goes through
-    Conversion/PCUICAlgoConvComplete.v, which needs (O4), so the import would
+    Conversion/Legacy/PCUICAlgoConvComplete.v, which needs (O4), so the import would
     close a cycle.  Hence both are parked, in the shape the case meets.  Their
-    comments in Conversion/PCUICOpenStatements.v record the refutation tried
+    comments in Conversion/Legacy/PCUICOpenStatements.v record the refutation tried
     against each. *)
 Context (hConstructReindex : ConstructReindexStatement Σ).
 
@@ -440,7 +440,7 @@ Proof using wfΣ gaps hTest hSort hArityReach hCoFixReindex hConstructReindex hR
       * exact wt.
       * exact wu.
       (* The case closed from ITS OWN induction hypothesis, by
-         [alli_proj_types_move] of Conversion/PCUICSubstAudit.v: [IHa] moves
+         [alli_proj_types_move] of Conversion/Legacy/PCUICSubstAudit.v: [IHa] moves
          each projection comparison along a comparison of the two type
          indices, and [hProjIndices] supplies that comparison from the data
          [cd_Ind] carries. *)
@@ -567,12 +567,12 @@ End TypeConversion.
 (*                                                                            *)
 (*  The section's hypotheses, taken uniformly in [Σ], which is the whole of   *)
 (*  what [conv_type_conv] costs: relevance exclusivity, already isolated by   *)
-(*  Conversion/PCUICNormalLegacy.v; [gaps], the obligations                         *)
+(*  Conversion/Legacy/PCUICNormalLegacy.v; [gaps], the obligations                  *)
 (*  [PCUICCumulTyping.cumulSpec0_typing] rests on; [hSort]; [hArityReach],    *)
 (*  the ONE residue that both of the facts, a constructor spine is not a type *)
 (*  and a bare cofixpoint is not a type, reduce to; uniqueness of the         *)
 (*  relevance of a term's sort; the eight hypotheses (O3) is PROVED from in   *)
-(*  Conversion/PCUICSoundnessOf.v; the two re-indexings [hConstructReindex]   *)
+(*  Conversion/Legacy/PCUICSoundnessOf.v; the two re-indexings [hConstructReindex]   *)
 (*  and [hCoFixReindex]; and last the index comparison [hProjIndices] that    *)
 (*  the [cd_eta_record] case is left with once it is closed from its own      *)
 (*  induction hypothesis.  Nothing here is new.                               *)

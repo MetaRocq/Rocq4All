@@ -230,7 +230,7 @@ Section RedAbsorption.
 
     The left subject of a comparison is typed at the type the comparison
     carries or infers.  They live here rather than in
-    Conversion/PCUICAlgoConvEta.v because Conversion/PCUICAlgoConvSound.v needs
+    Conversion/Legacy/PCUICAlgoConvEta.v because Conversion/Legacy/PCUICAlgoConvSound.v needs
     them too, at [cn_Proj], and that file is upstream of the eta one.  They are
     stated at the AT-form of (O2), which is all their proofs use and which a
     file that has proved (O2) for its own environment can supply. *)
@@ -310,7 +310,7 @@ Section RedAbsorption.
 
     This is what the strategy was for, and it is what [cd_ne] of (O4) needs.
     [red_typed] forgets its typing witnesses onto a [whred] sequence, and
-    [whnf_unique] (Conversion/PCUICNormalLegacy.v) then pins the endpoint. *)
+    [whnf_unique] (Conversion/Legacy/PCUICNormalLegacy.v) then pins the endpoint. *)
 
 Lemma red_typed_whred {Γ A t u} : red_typed typing Σ Γ A t u -> whred (Σ := Σ) Γ t u.
 Proof using Type.
@@ -378,7 +378,7 @@ End RedAbsorption.
     normal forms.
 
     It sits here, rather than in one of the files that use it, because BOTH
-    Conversion/PCUICAlgoConvComplete.v and Conversion/PCUICAlgoConvEta.v need
+    Conversion/Legacy/PCUICAlgoConvComplete.v and Conversion/Legacy/PCUICAlgoConvEta.v need
     it and neither may require the other: Eta proves the [hProdNe] that
     Complete consumes, so the [Require] edge runs from Complete to Eta. *)
 Lemma red_typed_at_whnf {cf : checker_flags} {Σ : global_env_ext}
@@ -397,8 +397,8 @@ Qed.
     PCUICSigmaCalculus.v at [i = n = 0], followed by [lift0_id].
 
     Here for the same reason as [red_typed_at_whnf] just above:
-    Conversion/PCUICAlgoConvEta.v needs it and comes before
-    Conversion/PCUICAlgoConvComplete.v. *)
+    Conversion/Legacy/PCUICAlgoConvEta.v needs it and comes before
+    Conversion/Legacy/PCUICAlgoConvComplete.v. *)
 Lemma subst_rel0_lift_id (M : term) : (lift 1 1 M) {0 := tRel 0} = M.
 Proof.
   unfold subst1.
@@ -417,8 +417,8 @@ Qed.
     generalises [Σ], and a section hypothesis that mentions [Σ] would be
     dragged into the proof term by the tactic.
 
-    Here rather than in Conversion/PCUICAlgoConvComplete.v for the same reason
-    as the two lemmas above: Conversion/PCUICAlgoConvEta.v needs it and comes
+    Here rather than in Conversion/Legacy/PCUICAlgoConvComplete.v for the same reason
+    as the two lemmas above: Conversion/Legacy/PCUICAlgoConvEta.v needs it and comes
     before that file. *)
 Lemma inversion_Prod_binder {cf : checker_flags} {Σ : global_env_ext} {Γ x T}
   (H : Σ ;;; Γ |- x : T) :
@@ -472,7 +472,7 @@ Section Inversions.
   Context {cf : checker_flags} {Σ : global_env_ext}.
 
   (** Sorts are weak head normal and do not step; [whred1_tSort] is
-      Conversion/PCUICNormalLegacy.v's, and replaces the ad hoc [red1] argument that
+      Conversion/Legacy/PCUICNormalLegacy.v's, and replaces the ad hoc [red1] argument that
       stood here before the strategy existed. *)
   Lemma red_typed_tSort {Γ T s t} : red_typed typing Σ Γ T (tSort s) t -> t = tSort s.
   Proof using Type.
@@ -934,7 +934,7 @@ End Inversions.
 (* ========================================================================== *)
 (** * (O4)  Admissibility of type conversion: the ingredients                 *)
 (*                                                                            *)
-(*  (O4) itself is PROVED in Conversion/PCUICAlgoConvType.v, as                *)
+(*  (O4) itself is PROVED in Conversion/Legacy/PCUICAlgoConvType.v, as         *)
 (*  [algo_type_conversion].  What this file contributes are the inversion      *)
 (*  lemmas that proof consumes, rule by rule.                                  *)
 (*                                                                            *)
@@ -1026,7 +1026,7 @@ End TypeConversionSortCase.
 (* ========================================================================== *)
 (** * (O5)  Symmetry: the sort case, and two shapes that do not work          *)
 (*                                                                            *)
-(*  (O5) proper is Conversion/PCUICAlgoConvSym.v.  Two shapes of the           *)
+(*  (O5) proper is Conversion/Legacy/PCUICAlgoConvSym.v.  Two shapes of the    *)
 (*  statement are ruled out, and both are worth keeping on record.             *)
 (*                                                                            *)
 (*  (a) A [cd_Sort] whose type index is syntactically pinned forces the two    *)
@@ -1092,7 +1092,7 @@ End SymmetrySortCase.
 (* ========================================================================== *)
 (** * (O12)  Stability under context conversion: what it costs                *)
 (*                                                                            *)
-(*  PROVED in Conversion/PCUICAlgoConvCtx.v.  Two of the three hypotheses      *)
+(*  PROVED in Conversion/Legacy/PCUICAlgoConvCtx.v.  Two of the three hypotheses      *)
 (*  [ContextConversionStatement] carries are forced, and a third shape of the  *)
 (*  neutral layers is RULED OUT.                                               *)
 (*                                                                            *)

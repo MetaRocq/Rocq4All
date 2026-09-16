@@ -581,7 +581,7 @@ Inductive cumulSpec0 {cf : checker_flags}
                        typing Σ Γ ci p ps mdecl idecl ptm brs ->
     (* The FOUR MIRROR premises, at the RIGHT-hand predicate [p'].  They go
        beyond mirroring [type_Case], and they are exactly the four
-       [cn_Case] of Conversion/PCUICAlgoConv.v already carries, for the
+       [cn_Case] of Conversion/Legacy/PCUICAlgoConv.v already carries, for the
        reason its design note gives: without them the primed side is never
        typed, so the right half of case 13 in
        [PCUICCumulTyping.cumulSpec0_typing] has to transport

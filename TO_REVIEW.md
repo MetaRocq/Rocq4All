@@ -93,7 +93,7 @@ from `whne_tCase_irrel`; this is the same premise
 Four deep-layer statements now travel as named hypotheses. Two existed:
 `DeepTypeComparisonSound` and `IrrelevantCaseTestConsistent`, both moved down
 into `Conversion/PCUICNormal.v` so the legacy development can reach them. Two
-are new and stated there and in `Conversion/PCUICAlgoConvRename.v`:
+are new and stated there and in `Conversion/Legacy/PCUICAlgoConvRename.v`:
 `DeepTypeContextChange`, transporting a `deep_type` witness to a context
 below it, and `DeepCaseDataRename`, transporting the case data and the two
 witnesses along a renaming. The deep relation has no context-change or
@@ -102,7 +102,7 @@ comparator compares normal forms, an independent syntax with its own de Bruijn
 indices, so a renaming moves those too and the boolean has to be shown stable
 under that move.
 
-`Conversion/PCUICNormalBridge.v`, which measures the gap between the two
+`Conversion/Legacy/PCUICNormalBridge.v`, which measures the gap between the two
 presentations, shrinks from five explicit embeddings to two: irrelevant iota
 at an arbitrary proof scrutinee, failed deep tests and empty irrelevant
 matches are now matched by legacy constructors. What remains is the relevant
@@ -750,7 +750,7 @@ and `whne_tCase_empty`, but the legacy neutral comparison `conv_ne` has no rule
 for them: `cn_Case` demands a relevant inductive. So such a match is not
 related to itself at a relevant weak head normal type that is neither a
 product nor an applied inductive, although `cumul_Refl` relates it.
-`Conversion/PCUICAlgoConvLegacyIncomplete.legacy_spec_implies_algo_refuted`
+`Conversion/Legacy/PCUICAlgoConvLegacyIncomplete.legacy_spec_implies_algo_refuted`
 is the machine checked form: `SpecImpliesAlgoStatement` fails at any well
 typed instance. `False_rect B h : B`, with `h` a variable proof of an empty
 irrelevant inductive and `B` a type variable, is one.
@@ -873,7 +873,7 @@ from the record altogether.
 
 ### 1c. `no_junk_at_ind` is false as stated (186, 187)
 
-`Conversion/PCUICNoBlock.no_junk_at_ind` is guarded by `ind_junk t`, which
+`Conversion/Legacy/PCUICNoBlock.no_junk_at_ind` is guarded by `ind_junk t`, which
 reads the HEAD of `t`. So it holds of `tApp (tLambda na A b) a`, and a beta
 redex is well typed at an inductive type in any environment that declares one.
 
@@ -903,7 +903,7 @@ becomes the only remaining gap.**
 
 `PCUICSN.v` says no implication has been established between
 `NormalizationIn` and `DeepNormalizationIn`.
-`Conversion/PCUICNormalBridge.v` gives a conditional rule-by-rule translation.
+`Conversion/Legacy/PCUICNormalBridge.v` gives a conditional rule-by-rule translation.
 Four clauses require extra hypotheses; these are not proved embeddings:
 
 - `dn_iota_irrel` fires when two deep type normal forms are EQUAL, where the
@@ -1070,7 +1070,7 @@ Each was acted on; the log number is where the reasoning is.
 
 ### 3d. The algorithmic conversion (new)
 
-`Conversion/PCUICAlgoConv.v`, four judgements on the shape of `logrel-mltt`'s
+`Conversion/Legacy/PCUICAlgoConv.v`, four judgements on the shape of `logrel-mltt`'s
 `Definition/Conversion.agda` (10). Recorded here for review because the route
 to injectivity rests on it. The rules that changed after first landing:
 
@@ -1148,7 +1148,7 @@ where it was.
 
 Twelve named statements, all in `PCUICInjectivity.v`, over Property 1 together
 with (O2), `WhnfOfStatement` (not a gap: it is `red_typed_to_whnf_whnf` of
-`Conversion/PCUICNoBlock.v`), `relevance_exclusive` and `cumul_typing_gaps`:
+`Conversion/Legacy/PCUICNoBlock.v`), `relevance_exclusive` and `cumul_typing_gaps`:
 
 `WhnfTypeShapeStatement`; `no_prod_chain_to_sort` and `no_lambda_at_sort`;
 `arity_reach_not_sort`, hence `no_ctor_spine_type_at_sort`, (O4)'s `hConstr`
@@ -1239,7 +1239,7 @@ Seven entries, now six.
 - `hInd` (`no_junk_at_ind`): **FALSE AS STATED**. Its guard reads the HEAD of
   its subject, so it holds of a beta redex, which is well typed at an
   inductive type. The repair is one premise, `whnf Σ Γ t`, and the repaired
-  statement is proved. The four shapes `Conversion/PCUICNoBlock.v` applies it
+  statement is proved. The four shapes `Conversion/Legacy/PCUICNoBlock.v` applies it
   at are all weak head normal forms, so nothing downstream is lost, but the
   statement itself should be amended where it stands.
 - `hSort` (`no_sort_at_sProp`): **CLOSED**.

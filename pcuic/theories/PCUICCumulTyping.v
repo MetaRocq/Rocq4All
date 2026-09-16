@@ -172,7 +172,7 @@ Derive Signature for typing.
       the typing rule's premises to work from; that file takes validity's
       residue as a hypothesis for exactly those three cases.  [cumul_Proj]
       costs one more thing: the two places that build it from an ALGORITHMIC
-      derivation, both in Conversion/PCUICAlgoConvSound.v, have to produce
+      derivation, both in Conversion/Legacy/PCUICAlgoConvSound.v, have to produce
       the sort, which they do from validity and the scrutinee's typing. *)
 
 (* ------------------------------------------------------------------------ *)

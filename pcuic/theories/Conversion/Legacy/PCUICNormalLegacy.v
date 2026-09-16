@@ -13,7 +13,7 @@
 
     ** Why a strategy rather than confluence
 
-    The algorithmic conversion of [Conversion/PCUICAlgoConv.v] reduces the type
+    The algorithmic conversion of [Conversion/Legacy/PCUICAlgoConv.v] reduces the type
     and both terms to weak head normal form before comparing them ([cc_red]).
     For that to determine anything, a term must have at most ONE weak head
     normal form.  There are two ways to get that:
@@ -340,7 +340,7 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
    whatever [c] is, which is what makes the rule the operational test of the
    POPL 27 artifact rather than an iota step.  And the guard is decidable,
    where the conversion premise it replaces was not.  See deep-normalization.md
-   and Conversion/PCUICNormalBridge.v, which measured this as the difference
+   and Conversion/Legacy/PCUICNormalBridge.v, which measured this as the difference
    between the two presentations. *)
 | wh_iota_irrel ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
     deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->

@@ -1112,14 +1112,14 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 Context (htel : ind_telescope_let_free Σ).
 
-(** [relevance_exclusive] of Conversion/PCUICNormalLegacy.v. *)
+(** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v. *)
 Theorem relevance_exclusive_closed : relevance_exclusive Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
   exact (relevance_exclusive_of_agree hTest hInj hO2 hWhnf gaps
            (deep_type_agree_closed hTest hInj hO2 hWhnf gaps htel)).
 Qed.
 
-(** [RelSortUniqueStatement], the [hRelUniq] of Conversion/PCUICAlgoConvType.v. *)
+(** [RelSortUniqueStatement], the [hRelUniq] of Conversion/Legacy/PCUICAlgoConvType.v. *)
 Theorem rel_sort_unique_closed : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
   exact (rel_sort_unique_of_agree hTest hInj hO2 hWhnf gaps

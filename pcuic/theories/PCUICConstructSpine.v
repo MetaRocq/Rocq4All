@@ -63,7 +63,7 @@
 
     Section 6 assembles [construct_ind_ind_eq], the central fact, and section 7
     discharges from it the three redex obligations of
-    Conversion/PCUICNoBlock.v, each stated VERBATIM as that file states it:
+    Conversion/Legacy/PCUICNoBlock.v, each stated VERBATIM as that file states it:
     [case_ctor_fires], [proj_ctor_fires] and (from two further hypotheses that
     are not about the spine) [fix_fires].
 
@@ -787,7 +787,7 @@ Qed.
 End ConstructSpine.
 
 (* ========================================================================== *)
-(** * 7. The three redex obligations of Conversion/PCUICNoBlock.v             *)
+(** * 7. The three redex obligations of Conversion/Legacy/PCUICNoBlock.v      *)
 (*                                                                            *)
 (*  [case_ctor_fires], [proj_ctor_fires] and [fix_fires] are stated there as  *)
 (*  [Definition]s; what is proved below has those types VERBATIM, so each     *)
@@ -939,7 +939,7 @@ Definition fix_arg_ind_type : Type :=
       × (fix_recursive_inductive mfix idx = Some ind)
       × (Σ ;;; Γ |- a : mkApps (tInd ind u) sp).
 
-(** The second is [no_junk_at_ind] of Conversion/PCUICNoBlock.v (a sort, a
+(** The second is [no_junk_at_ind] of Conversion/Legacy/PCUICNoBlock.v (a sort, a
     product, a lambda and an inductive application do not inhabit an inductive
     type) together with the one shape that file's [elim_scrutinee] leaves
     open here, a COFIXPOINT at an inductive type: [wh_cofix_case] and
