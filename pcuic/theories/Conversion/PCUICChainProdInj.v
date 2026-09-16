@@ -2159,7 +2159,7 @@ Lemma decl_term_conv_subst {Γ mind mdecl u u' σ0 σ1} (Θ : context) {t A} :
   conv_subslet2 (Σ := Σ) Γ σ0 σ1 (Θ@[u]) (Θ@[u']) ->
   @cumulSpec0 cf typing Σ Γ Conv (subst0 σ0 (t@[u])) (subst0 σ1 (t@[u']))
     (subst0 σ0 (A@[u])).
-Proof using All.
+Proof using wfΣ gaps.
   intros look wfΘ ht cu cu' hcmp wfΓ h.
   assert (wf0 : wf_local Σ (Θ@[u]))
     by exact (wf_local_subst_instance_decl Σ Θ mind (InductiveDecl mdecl) u wfΣ

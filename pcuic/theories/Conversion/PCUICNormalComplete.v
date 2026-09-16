@@ -138,7 +138,9 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     [proj_type_join] are exactly the passage from a relation between those two
     types to one between the conclusion types.  Both are stated at ONE
     conversion at a sort, which is the form Property 1 consumes, so no chain
-    reasoning is left in either.
+    reasoning is left in either, and [proj_type_join] is PROVED there from
+    Property 1 and the let-free restriction on declared parameters.  What is
+    left is the MATCH.
 
     It also carries the whole of the RELEVANCE layer's last assumption.
     PCUICRelevanceUnique.v proves [relevance_exclusive] of

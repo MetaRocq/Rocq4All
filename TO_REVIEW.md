@@ -257,6 +257,36 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: the projection half of uniqueness of types is proved.**
+`proj_type_join` is `proj_type_join_of` in `PCUICTypeJoin.v`, from Property 1,
+`cumul_typing_gaps`, and the standing let-free restriction on a declared
+parameter telescope, which the branch already carries wherever `conv_spine`
+walks one.
+
+A projection reads its conclusion type off the scrutinee's type, so two
+derivations read a universe instance and a parameter spine each. Property 1
+relates both at once: `tca_Ind` carries the instance comparison and a
+`conv_spine` between the two spines, walked against the declared arity. A
+record has no indices, which is `on_projs_noidx`, so that arity IS the
+parameter telescope, and `conv_spine_conv_subslet` turns the spine into a
+`conv_subslet` over it. `conv_subslet2_of_conv_subslet`, over the two
+instances related by `conv_ctx_rel_subst_instance`, makes it a two-context
+relation; the scrutinee completes it for the whole projection context exactly
+as `projection_subslet` completes the plain one; and `decl_term_conv_subst`
+moves the declared projection type along both substitutions and both instances
+in one step. The result is a single conversion at a sort, so the chain the
+statement asks for has length one.
+
+*One `Proof using All` was tightened.* `decl_term_conv_subst` was declared in
+the section of `PCUICChainProdInj.v` that carries `relevance_exclusive`, which
+now rests on uniqueness of types, so reading it here would have been circular.
+Its proof uses only `wf` and `cumul_typing_gaps`, and it is now declared that
+way.
+
+What is left of uniqueness of types is `case_type_join`, the same passage at
+the MATCH, where the spine to be carried is the index spine and it has to
+travel under the predicate's telescope rather than under a substitution.
+
 **2026-09-16: the chain comes out of the two elimination residues.** A chain
 does not collapse into a single conversion in general: its steps are at
 different sorts and re-indexing them is uniqueness of types again. At an
