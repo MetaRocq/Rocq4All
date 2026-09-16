@@ -2412,7 +2412,7 @@ Lemma ind_indices_rel_gen {Γ ind mdecl idecl u u'} (pars pars' : list term) :
     ((ind_params mdecl)@[u]) ->
   conv_ctx_rel (Σ := Σ) Γ (inst_case_context pars u (ind_indices idecl))
                           (inst_case_context pars' u' (ind_indices idecl)).
-Proof using All.
+Proof using wfΣ gaps.
   intros isdecl wfΞ hassp cu cu' hui wfΓ hconvp.
   assert (look : lookup_env Σ.1 (inductive_mind ind)
                  = Some (InductiveDecl mdecl)).
