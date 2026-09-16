@@ -25,9 +25,9 @@
     file sits beside that one rather than under it; and
     [SpecImpliesAlgoTypeStatement] is already assumed by
     Conversion/PCUICAlgoConvSubst.v and Conversion/PCUICAlgoConvSym.v.  So the
-    first of the three facts [telescope_chain_app] reduces to is closed, and
-    the account of validity's residue is: (O8) at a sort index, plus
-    [chain_rigid_not_tProd] and [letin_sort_inv].
+    first of the three facts [telescope_chain_app] reduces to is closed; the
+    other two, [chain_rigid_not_tProd] below and [letin_sort_inv] in
+    PCUICTelescopeChain.v, are proved as well.
 
     ** The invariant, and why it is "reduces to a product" and not "is one"
 
@@ -898,9 +898,9 @@ Qed.
 (** * What is left                                                            *)
 (*                                                                            *)
 (*  Two of the three facts PCUICTelescopeChain.v reduces [telescope_chain_app] *)
-(*  to are proved above, so the whole of validity's residue now sits behind    *)
-(*  [letin_sort_inv] and the hypotheses of this section.  The two theorems     *)
-(*  below say exactly that, so that the remaining debt is visible in one type. *)
+(*  to are proved above, and the third, [letin_sort_inv], is proved there, so  *)
+(*  the whole of validity's residue sits behind the hypotheses of this         *)
+(*  section.  The two theorems below make that debt visible in one type.       *)
 (*                                                                            *)
 (*  PCUICInjectivity.v now proves [telescope_chain_app] outright, over the     *)
 (*  injectivity of the type constructors (Property 1 of Meven                  *)
@@ -911,23 +911,21 @@ Qed.
 (*  visible is no longer the whole of it.                                      *)
 (* ========================================================================== *)
 
-Theorem telescope_chain_app_of_letin (hLet : @letin_sort_inv cf Σ) :
-  telescope_chain_app Σ.
+Theorem telescope_chain_app_of_letin : telescope_chain_app Σ.
 Proof using All.
   exact (telescope_chain_app_of gaps chain_rigid_not_tProd_of
-           chain_tProd_inj_of hLet).
+           chain_tProd_inj_of).
 Qed.
 
 (** [PCUICValidityProj.IndParamsStatement], validity's residue, from
-    [letin_sort_inv] and this section's hypotheses.  Through
+    this section's hypotheses.  Through
     [PCUICValidityFull.validity_proj_of_ind_params] this is also (G5), through
     Conversion/PCUICAlgoConvSym.v it is [cd_eta_record]'s parameter subslet,
     and through PCUICConstructSpine.v it is (G2a). *)
-Theorem ind_params_of_letin (hLet : @letin_sort_inv cf Σ) :
-  @IndParamsStatement cf Σ.
+Theorem ind_params_of_letin : @IndParamsStatement cf Σ.
 Proof using All.
   exact (ind_params_of_conversion_facts gaps chain_rigid_not_tProd_of
-           chain_tProd_inj_of hLet).
+           chain_tProd_inj_of).
 Qed.
 
 (* ========================================================================== *)

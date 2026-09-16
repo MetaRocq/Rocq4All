@@ -1554,11 +1554,9 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
     [arity_spine_def] carries the let's body typed at a SORT in the extended
     context, and [type_LetIn] only gives it typed at SOMETHING.  Closing that
-    gap for an arbitrary body is [letin_sort_inv], and it is not reachable from
-    Property 1: it asks a conversion that holds in [Γ] after the let has been
-    substituted to hold in [Γ ,, vdef na b A] before, which is a substitution
-    simulation for weak head reduction, a statement about the reduction
-    relation and not about conversion at all.
+    gap for an arbitrary body is [letin_sort_inv], which
+    PCUICTelescopeChain.v proves as [letin_sort_inv_of] by substitution
+    congruence, a file this one does not import.
 
     For a TELESCOPE the gap does not have to be closed, because the body's
     sort can be read off its own SHAPE instead of off its type.  A telescope

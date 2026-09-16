@@ -1034,7 +1034,12 @@ and `no_cofix_at_sort`; `telescope_chain_app` and `IndParamsStatement`;
 `sort_chain_leq`; `no_sort_at_sProp`; `no_type_former_at_prod`; and the
 REPAIR of `no_junk_at_ind`, which is false as stated.
 
-`letin_sort_inv` is needed by none of this.
+`letin_sort_inv` is needed by none of this. It is proved anyway, as
+`PCUICTelescopeChain.letin_sort_inv_of`, from `wf Σ` and `cumul_typing_gaps`
+only: the zeta step moves the sort chain to `A0 {0 := b}`, weakening puts it
+under the let, and `let_unfold_conv` (an instance of `typing_subst_congr` at
+the substitution `lift0 1 b ⋅ ↑`) converts `A0` to its let-expansion. So
+`telescope_chain_app_of` and `ind_params_of_letin` no longer take it.
 
 ### Completeness of the hybrid conversion, 2026-09-15
 
