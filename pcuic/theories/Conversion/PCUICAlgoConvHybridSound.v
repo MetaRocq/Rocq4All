@@ -194,7 +194,7 @@ Proof.
       eapply cumul_App; [eassumption|now apply spec_conv_pb|eassumption]. }
 
   (* --- cn_Case -------------------------------------------------------- *)
-  1:{ intros Γ' pb' ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl C C'
+  1:{ intros Γ' pb' ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl C C'
         predctx ptm predctx' ptm' hd hret hside hbrty hret' hside' hbrty'
         hrel hrel' cp IHcp htc htc' hc IHc hc2 IHc2 cb IHcb.
       (* the scrutinee mirror premise is dropped, as the other three mirrors
@@ -214,7 +214,7 @@ Proof.
           intros br br' ty r X. destruct X as [h1 _ h2 IH2]. exact (h1, IH2). } }
 
   (* The new blocked irrelevant case uses proof irrelevance for the scrutinee. *)
-  1:{ intros Γ' pb' ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl
+  1:{ intros Γ' pb' ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl
         predctx ptm predctx' ptm' hd hret hside hbrty hret' hside' hbrty'
         hb hb' hi hc hc' cp IHcp cb IHcb.
       eapply cumul_Case; try eassumption.

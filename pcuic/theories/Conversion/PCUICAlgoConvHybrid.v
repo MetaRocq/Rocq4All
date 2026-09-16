@@ -206,7 +206,7 @@ with hybrid_conv_ne {cf : checker_flags}
    syntactically: a scrutinee of type [vec (id nat) n] matched with parameter
    [nat] infers [vec (id nat) n].  The predicate's type is recorded as a
    typing premise instead, and soundness moves the comparison to it. *)
-| hcn_Case_rel : forall ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl C C',
+| hcn_Case_rel : forall ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl C C',
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
@@ -217,11 +217,11 @@ with hybrid_conv_ne {cf : checker_flags}
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                        typing Σ Γ ci p ps mdecl idecl ptm brs ->
-    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps) ->
+    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                         typing Σ Γ ci p' ps mdecl idecl indices' predctx' ->
+                         typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                       typing Σ Γ ci p' ps mdecl idecl ptm' brs' ->
+                       typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ->
     is_relevant typing Σ Γ
       (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
     is_relevant typing Σ Γ
@@ -233,7 +233,7 @@ with hybrid_conv_ne {cf : checker_flags}
     Σ ;;; Γ ⊢ c' ~H↓[Conv] c ▹ C' ->
     cumul_branches (fun Γ t u A => Σ ;;; Γ ⊢ t ≤H↑[Conv] u : A) Γ p brs brs' typs ->
     Σ ;;; Γ ⊢ tCase ci p c brs ~H↑[pb] tCase ci p' c' brs' ▹ mkApps ptm (indices ++ [c])
-| hcn_Case_irrel : forall ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl,
+| hcn_Case_irrel : forall ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
@@ -244,11 +244,11 @@ with hybrid_conv_ne {cf : checker_flags}
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                        typing Σ Γ ci p ps mdecl idecl ptm brs ->
-    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps) ->
+    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                         typing Σ Γ ci p' ps mdecl idecl indices' predctx' ->
+                         typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                       typing Σ Γ ci p' ps mdecl idecl ptm' brs' ->
+                       typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ->
     blocked_irrelevant_case Σ Γ ci p c brs ->
     blocked_irrelevant_case Σ Γ ci p' c' brs' ->
     is_irrelevant typing Σ Γ
