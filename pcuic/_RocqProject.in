@@ -114,6 +114,7 @@ theories/Conversion/PCUICWhnfTypeShape.v
 theories/Conversion/PCUICAlgoConvEta.v
 theories/Conversion/PCUICAlgoConvComplete.v
 theories/Conversion/PCUICAlgoConvTrans.v
+theories/Conversion/PCUICAlgoConvLegacyIncomplete.v
 theories/Conversion/PCUICSymAudit.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
