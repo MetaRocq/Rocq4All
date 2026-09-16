@@ -123,7 +123,7 @@ Inductive decl_ne (Γ : context) : term -> term -> term -> Type :=
     spec Γ a a' A ->
     whne Σ Γ (tApp t a) -> whne Σ Γ (tApp t' a') ->
     decl_ne Γ (tApp t a) (tApp t' a') (B {0 := a})
-| dne_Case_rel ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl :
+| dne_Case_rel ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl :
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
@@ -134,11 +134,11 @@ Inductive decl_ne (Γ : context) : term -> term -> term -> Type :=
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                        typing Σ Γ ci p ps mdecl idecl ptm brs ->
-    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps) ->
+    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                         typing Σ Γ ci p' ps mdecl idecl indices' predctx' ->
+                         typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                       typing Σ Γ ci p' ps mdecl idecl ptm' brs' ->
+                       typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ->
     is_relevant typing Σ Γ
       (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
     is_relevant typing Σ Γ
@@ -148,7 +148,7 @@ Inductive decl_ne (Γ : context) : term -> term -> term -> Type :=
     decl_ne Γ c c' (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
     cumul_branches (fun Δ t u A => spec Δ t u A) Γ p brs brs' typs ->
     decl_ne Γ (tCase ci p c brs) (tCase ci p' c' brs') (mkApps ptm (indices ++ [c]))
-| dne_Case_irrel ci p p' pty ps c c' brs brs' typs indices indices' mdecl idecl :
+| dne_Case_irrel ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl :
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
@@ -159,11 +159,11 @@ Inductive decl_ne (Γ : context) : term -> term -> term -> Type :=
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                        typing Σ Γ ci p ps mdecl idecl ptm brs ->
-    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps) ->
+    typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                         typing Σ Γ ci p' ps mdecl idecl indices' predctx' ->
+                         typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
-                       typing Σ Γ ci p' ps mdecl idecl ptm' brs' ->
+                       typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ->
     blocked_irrelevant_case Σ Γ ci p c brs ->
     blocked_irrelevant_case Σ Γ ci p' c' brs' ->
     is_irrelevant typing Σ Γ
