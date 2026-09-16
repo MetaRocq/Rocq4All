@@ -759,6 +759,14 @@ The hybrid relation adds exactly the missing rule, `hcn_Case_irrel`.
 **Completeness is therefore pursued for the hybrid relation, not the legacy
 one**; the legacy (O8) inventory below is kept as history.
 
+The hybrid relation had a gap of its own, now repaired: `hcd_CoFix` related
+only BARE cofixpoints, while an applied cofixpoint `mkApps (tCoFix mfix idx)
+args` is a weak head normal form that `dn_normal_cofix` normalizes with a
+spine. At a non-record coinductive type no other whnf rule reaches it, so
+`F 0` was not related to itself. The rule now carries a `conv_spine` along
+`decl.(dtype)` and the re-indexing of the spine's end type, exactly as
+`hcd_Construct` does, and soundness closes the same way.
+
 ### 1a. Let traversal in `conv_spine`, repaired 2026-09-15 (141)
 
 `cd_Ind` and `hcd_Ind` walk declared telescopes that may contain `vdef`
