@@ -257,6 +257,39 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: `relevance_exclusive` is proved, from uniqueness of types.** A
+term does not have both a relevant and an irrelevant type. It is
+`relevance_exclusive_of_agree` in the new `PCUICRelevanceUnique.v`, from
+`DeepTypeAgree`, the uniqueness of types the deep layer already assumes for
+comparison completeness, together with the injectivity of the type
+constructors. So the last assumption of the relevance layer is not
+independent: it is principality plus Property 1.
+
+The argument is two steps. Uniqueness of types, read at the REFLEXIVE
+conversion of the term with itself, says the two types are convertible at one
+sort `S`, and `cumulSpec0_typing` hands back a sorting of each at `S`. What is
+then needed is that the relevance of the sort a TYPE inhabits does not depend
+on the derivation. That is `RelSortUniqueStatement`, the `hRelUniq` of
+`PCUICAlgoConvType.v`, and it is the same two inputs again: uniqueness of types
+joins the two sortings of one type into a chain between the two sorts, and
+Property 1 reads the relevance off that chain. Both certificates therefore come
+out together, and `hRelUniq` leaves the census as well.
+
+*The chain half needs no uniqueness of types.* `chain_sorts_statement` of
+`PCUICSortRelevance.v`, which section 8 of that file left open and placed "at
+the same level as injectivity of type constructors", is proved from
+`sort_chain_leq_of_inj` alone: a chain out of a sort ends at a sort and
+accumulates a `compare_sort`, and `compare_sort` preserves relevance.
+`chain_sorts_unique` of `PCUICTypeShape.v`, the strengthening with an arbitrary
+source, follows by reversing one chain and composing, `cstep` being symmetric
+through `cumul_Sym`. What uniqueness of types adds is exactly `sort_types_join`
+at a general subject, which that file could prove only at a `tSort` and a
+`tRel`.
+
+`fix_relevance_certificate_of_agree` is section 18 of `PCUICInjectivity.v`'s
+fixpoint certificate with `relevance_exclusive` discharged. Its remaining cost
+is the file's global residues, `telescope_chain_app`, and `DeepTypeAgree`.
+
 **2026-09-16: `fix_arg_ind_type` is proved, and the relevance correction is
 closed.** The recursive argument of a well typed fixpoint application has the
 inductive type the guard condition named. It is `fix_arg_ind_type_of_inj` in

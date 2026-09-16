@@ -3183,7 +3183,10 @@ End FixArg.
 (*  PCUICValidityFull.v and [fix_arg_ind_type] by section 17, so the versions  *)
 (*  below show what is really left open: the four global residues of the       *)
 (*  enclosing section, [telescope_chain_app], and, for the fixpoint            *)
-(*  certificate alone, [relevance_exclusive].                                  *)
+(*  certificate alone, [relevance_exclusive].  That last one is itself proved  *)
+(*  in PCUICRelevanceUnique.v, from uniqueness of types and Property 1, and    *)
+(*  [fix_relevance_certificate_of_agree] there is this section's fixpoint      *)
+(*  theorem with it discharged.                                               *)
 (* ========================================================================== *)
 
 Section RelevanceCertificates.

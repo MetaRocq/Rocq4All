@@ -87,6 +87,14 @@
     [chain_rigid_not_tProd] and [chain_tProd_inj] of PCUICTelescopeChain.v,
     which Conversion/PCUICChainProdInj.v proves from (O8), (O3) at both
     checking layers and [no_sort_at_sProp], and which cost none of those here.
+    PCUICRelevanceUnique.v adds two more, [chain_sorts_statement] of
+    Conversion/PCUICSortRelevance.v and [chain_sorts_unique] of
+    Conversion/PCUICTypeShape.v, both from [sort_chain_leq_of_inj] and
+    nothing else; with UNIQUENESS OF TYPES on top, which the deep layer
+    already assumes as [PCUICNormalComplete.DeepTypeAgree], the same file
+    PROVES [RelSortUniqueStatement] below and [relevance_exclusive] of
+    Conversion/PCUICNormalLegacy.v, so neither of those is an independent
+    assumption any more.
 
     Section 11 of that file adds four more: [no_type_former_at_prod] and
     [no_sort_at_sProp] (the [hSort] of five files) are PROVED,
@@ -420,7 +428,12 @@ Local Open Scope type_scope.
 (*  IndParamsStatement             PCUICValidityProj.v; the parameter subslet, *)
 (*                                 for [cd_eta_record] alone                  *)
 (*  Whred1CumulSpecAtStatement     Conversion/PCUICAlgoConv.v   (O2 at one Σ) *)
-(*  relevance_exclusive            Conversion/PCUICNormalLegacy.v                   *)
+(*  relevance_exclusive            Conversion/PCUICNormalLegacy.v; PROVED in  *)
+(*                                 PCUICRelevanceUnique.v as                  *)
+(*                                 [relevance_exclusive_of_agree], from       *)
+(*                                 uniqueness of types                        *)
+(*                                 ([PCUICNormalComplete.DeepTypeAgree])      *)
+(*                                 and [TypeCtorInjStatement]                 *)
 (*  whred1_subject_reduction       Conversion/PCUICWhnfProgress.v  (= O1);    *)
 (*                                 DERIVED, not assumed, in AlgoConvComplete, *)
 (*                                 AlgoConvEta and AlgoConvSym, by            *)
@@ -1820,7 +1833,9 @@ Definition MfixBodyAlignStatement {cf : checker_flags}
 
 (** [REDUCTION]. Consumed by AlgoConvType (hRelUniq). *)
 (** The relevance of the sort a type inhabits does not depend on the
-    derivation. *)
+    derivation.  PROVED in PCUICRelevanceUnique.v as
+    [rel_sort_unique_of_agree], from uniqueness of types
+    ([PCUICNormalComplete.DeepTypeAgree]) and [TypeCtorInjStatement]. *)
 Definition RelSortUniqueStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ A s s',
@@ -1997,7 +2012,8 @@ Definition CoFixReindexEnvStatement {cf : checker_flags} : Type :=
 (** (O4)'s side conditions other than (O3) and the retyping bundle.
 
     - [relevance_exclusive] (Conversion/PCUICNormalLegacy.v): a term is not both
-      relevant and irrelevant;
+      relevant and irrelevant.  PROVED in PCUICRelevanceUnique.v, from
+      uniqueness of types and injectivity of the type constructors;
     - [no_sort_at_sProp] (Conversion/PCUICSortRelevance.v): a sort is never
       typed at [sProp];
     - [arity_reach_not_sort] (PCUICRecordEta.v, section 4): the one residue
