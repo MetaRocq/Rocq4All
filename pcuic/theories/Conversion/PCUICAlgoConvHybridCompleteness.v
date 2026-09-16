@@ -60,7 +60,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
 (** [PCUICNormal] after [PCUICTypeJoin], whose imports bring the legacy
     [whnf] and [whne] into scope: this file is about the active ones. *)
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
-     PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses.
+     PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses
+     PCUICRecordEta PCUICIndSpine.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvSound
      PCUICAlgoConvHybrid PCUICAlgoConvHybridSound PCUICAlgoConvHybridNormalization
      PCUICAlgoConvHybridComplete
@@ -411,6 +412,14 @@ Proof.
   depelim ha. cbn. apply IH; [exact ha|exact h].
 Qed.
 
+Lemma rigid_pi_subst_it_mkProd s k Γ T :
+  assumption_context Γ -> rigid_pi_telescope (subst s (#|Γ| + k) T) = true ->
+  rigid_pi_telescope (subst s k (it_mkProd_or_LetIn Γ T)) = true.
+Proof.
+  induction Γ as [|d Γ IH] in k, T |- *; intros ha h; [exact h|].
+  depelim ha. cbn. apply IH; [exact ha|]. cbn. exact h.
+Qed.
+
 (* ========================================================================== *)
 (** * 4. The statement                                                        *)
 (* ========================================================================== *)
@@ -686,8 +695,17 @@ Context (hCoI : CoFixInjStatement Σ).
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 Context (hCoFixPi : CoFixTypesPiStatement Σ).
+(** The two declaration facts record eta rests on, shared with soundness. *)
+Context (hCtorParams : @ctor_param_telescope cf Σ)
+        (hRecordProjs : @record_proj_telescope cf Σ).
 
 Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+
+(** The sort of a projection's instantiated type. *)
+Let hProjSort : ValidityProjStatement Σ :=
+  @PCUICRecordEta.validity_proj_of_telescopes cf Σ wfΣ
+    (@PCUICIndSpine.ind_spine_inversion cf Σ wfΣ (@validity_global_of cf Σ wfΣ))
+    hCtorParams hRecordProjs.
 
 (** ** Moving along a context change *)
 
@@ -1675,6 +1693,212 @@ Proof using wfΣ gaps hInj hAg hIndLF.
   intros hd so Δ hm pb x y T sT nx nTx ny nTy wT hT hTS hrel wx wy hx hy hxt hty dx dy.
   destruct (whnf_sort_type wT hT hTS) as [ST ->].
   exact (case_type_ind hd so Δ hm pb x y ST wx wy hx hy hxt hty).
+Qed.
+
+Lemma ctor_type_rigid {i k mdecl idecl cdecl u} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  rigid_pi_telescope (type_of_constructor mdecl cdecl (i, k) u) = true.
+Proof using wfΣ hIndLF hCtorLF.
+  intro hd.
+  destruct (on_declared_constructor hd) as [[_ _] [cs [_ onc]]].
+  pose proof (hpar := snd (assumption_context_app _ _ (hIndLF _ _ _ (proj1 hd)))).
+  pose proof (harg := hCtorLF _ _ _ _ _ hd).
+  unfold type_of_constructor. rewrite onc.(cstr_eq).
+  rewrite !subst_instance_it_mkProd_or_LetIn.
+  apply (rigid_pi_subst_it_mkProd _ 0).
+  { now apply PCUICChainProdInj.assumption_context_subst_instance. }
+  apply rigid_pi_subst_it_mkProd.
+  { now apply PCUICChainProdInj.assumption_context_subst_instance. }
+  (* the conclusion head is the inductive being declared *)
+  unfold cstr_concl, cstr_concl_head.
+  rewrite subst_instance_mkApps subst_mkApps. cbn.
+  rewrite !subst_instance_length.
+  destruct hd as [[hm hi] hc].
+  pose proof (hlt := nth_error_Some_length hi).
+  rewrite (proj2 (Nat.leb_le _ _)); [lia|].
+  replace (#|ind_bodies mdecl| - S (inductive_ind i) + #|ind_params mdecl|
+             + #|cstr_args cdecl| - (#|cstr_args cdecl| + (#|ind_params mdecl| + 0)))
+    with (#|ind_bodies mdecl| - S (inductive_ind i)) by lia.
+  rewrite PCUICTypeShape.nth_error_inds; [cbn in hlt; lia|]. cbn.
+  apply rigid_pi_mkApps_ind.
+Qed.
+
+Lemma spine_end_rigid {R S0 Δ T xs ys E} :
+  conv_spine R S0 Δ T xs ys E -> rigid_pi_telescope T = true ->
+  rigid_pi_telescope E = true.
+Proof using Type.
+  induction 1; intro h; [exact h| |].
+  - apply IHX. cbn in h. exact (rigid_pi_subst _ _ _ h).
+  - exfalso. exact (rigid_not_let h).
+Qed.
+
+Lemma declared_constructor_uniq {c mdecl idecl cdecl mdecl' idecl' cdecl'} :
+  declared_constructor Σ c mdecl idecl cdecl ->
+  declared_constructor Σ c mdecl' idecl' cdecl' ->
+  (mdecl = mdecl') × (idecl = idecl') × (cdecl = cdecl').
+Proof using wfΣ.
+  intros h h'.
+  unshelve epose proof (g := declared_constructor_to_gen h); eauto.
+  unshelve epose proof (g' := declared_constructor_to_gen h'); eauto.
+  destruct (declared_constructor_inj g' g) as [e1 [e2 e3]]. now repeat split.
+Qed.
+
+(** An applied inductive type, typed at a sort, whose inductive has no
+    projections, and which is relevant, is rigid. *)
+Lemma ind_rigid {Δ i v params mdecl idecl sT} :
+  declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = [] ->
+  typing Σ Δ (mkApps (tInd i v) params) (tSort sT) -> Sort.is_prop sT = false ->
+  rigid_relevant_type Σ Δ (mkApps (tInd i v) params).
+Proof using wfΣ gaps hProof.
+  intros hd hnp hT hrel. split; [apply dn_whnf_ind|split; [|split]].
+  - intros ? ? ? e. bad_mkApps.
+  - intros i' v' ps' mdecl' idecl' e hd'.
+    destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 _]. noconf e1.
+    destruct (declared_inductive_uniq hd hd') as [<- <-]. exact hnp.
+  - exact (relevant_not_irrelevant hT hrel).
+Qed.
+
+(** ** The term layer: constructor applications *)
+
+Lemma case_normal_construct {Γ i k u args mdecl idecl cdecl v params} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl -> idecl.(ind_projs) = [] ->
+  typing Σ Γ (mkApps (tConstruct i k u) args) (mkApps (tInd i v) params) ->
+  type_whnf_oracle Σ Γ (mkApps (tInd i v) params) ->
+  spine_oracles Σ Γ (type_of_constructor mdecl cdecl (i, k) u) args ->
+  term_whnf_oracle Σ Γ (mkApps (tConstruct i k u) args) (mkApps (tInd i v) params).
+Proof using wfΣ gaps hInj hAg hProof hCI hIndLF hCtorLF.
+  intros hd hnp ht IHI so Δ hm pb x y T sT nx nTx ny nTy wT hT hTI hrel wx wy hx hy hxt hty dx dy.
+  pose proof (hwΔ := typing_wf_local hT).
+  pose proof (hIΔ := (spec_typed gaps hTI).2).
+  destruct (agree_ind_right (p1 wT (dn_whnf_ind Σ Δ i v params) (sT; hT) (sT; hIΔ) hTI))
+    as [vT [psT [mdT [idT [sI [-> [hdT _]]]]]]].
+  destruct (declared_inductive_uniq (proj1 hd) hdT) as [<- <-].
+  pose proof (hrig := ind_rigid (proj1 hd) hnp hT hrel).
+  pose proof (htΔ := (spec_typed gaps hty).1).
+  (* the left side is a constructor application too, and its spine against
+     the subject's is read along ITS telescope *)
+  destruct (hCI Δ i vT psT sT i k u args x hT hrig wx (spec_sym hxt))
+    as [ux [argsx [md1 [id1 [cd1 [T1 [s1 [-> _]]]]]]]].
+  destruct (hCI Δ i vT psT sT i k ux argsx _ hT hrig (dn_whnf_construct Σ Δ i k u args) hxt)
+    as [u' [args' [md2 [id2 [cd2 [T2 [s2 [e2 [hd2 [hcx [hcu [cxu [XD cT2]]]]]]]]]]]]].
+  destruct (mkApps_eq_inj e2 eq_refl eq_refl) as [e21 e22]. noconf e21. subst args'.
+  destruct (declared_constructor_uniq hd hd2) as [<- [<- <-]].
+  destruct (hCI Δ i vT psT sT i k u args y hT hrig wy hty)
+    as [uy [argsy [md3 [id3 [cd3 [T3 [s3 [-> [hd3 [_ [hcy [cuy [DY _]]]]]]]]]]]]].
+  destruct (declared_constructor_uniq hd hd3) as [<- [<- <-]].
+  (* the two telescopes *)
+  pose proof (htx := type_Construct Σ Δ i k ux mdecl idecl cdecl hwΔ hd hcx).
+  pose proof (htu := type_Construct Σ Δ i k u mdecl idecl cdecl hwΔ hd hcu).
+  pose proof (cxu' := cumul_Construct typing Σ Δ Conv i k ux u mdecl idecl cdecl hwΔ hd hcx hcu cxu).
+  destruct (hAg Δ _ _ _ _ _ htx htu cxu') as [SS cT].
+  pose proof (hT0 := (spec_typed gaps cT).1).
+  destruct (spine_transport DY (ctor_type_rigid hd) _ SS (ctor_type_rigid hd) hT0 cT)
+    as [E2 [DY' _]].
+  pose proof (hsp := spine_walk so (ctor_type_rigid hd) Δ hm _ SS argsx argsy T2 E2
+                       (ctor_type_rigid hd) hT0 cT XD DY').
+  (* the spine's end type against the expected one *)
+  pose proof (hT2 := (spec_typed gaps cT2).1).
+  pose proof (wT2 := rigid_whnf (Δ := Δ) (spine_end_rigid XD (ctor_type_rigid hd))).
+  pose proof (hT2' := retype_sort (spec_typed gaps cT2).1 hT (spec_align gaps hAg hT2 cT2)).
+  pose proof (cT2I := spec_trans_align gaps hAg hT2' cT2 hTI).
+  eapply hcd_Construct with (T := T2) (s := sT).
+  - exact hwΔ.
+  - exact hd.
+  - exact hcx.
+  - exact hcy.
+  - etransitivity; eassumption.
+  - exact hsp.
+  - exact hT.
+  - eapply (hybrid_whnf_check Δ Conv T2 _ (tSort sT) (Sort.super sT)).
+    + exact (sort_typed hwΔ (typing_wf_sort wfΣ hT)).
+    + exact hT2'.
+    + exact hT.
+    + apply dn_whnf_sort.
+    + exact wT2.
+    + exact wT.
+    + exact (IHI Δ hm Conv T2 _ sT wT2 wT hT2' hT cT2I (spec_sym hTI)).
+  - exact hx.
+  - exact hy.
+Qed.
+
+(** ** The declarative neutral relation is sound *)
+
+Lemma decl_ne_sound {Δ t u A} : decl_ne Σ Δ t u A -> spec Δ t u A.
+Proof using Type.
+  induction 1.
+  - now apply cumul_Refl.
+  - now eapply cumul_Const.
+  - eapply cumul_App; eassumption.
+  - eapply cumul_Case; eassumption.
+  - eapply cumul_Case; try eassumption. now apply cumul_PI.
+  - eapply cumul_Proj; eassumption.
+  - eapply cumul_Fix; eassumption.
+  - eapply cumul_Cumul; eassumption.
+Qed.
+
+Lemma decl_ne_proj_r {Δ p c t A} : decl_ne Σ Δ t (tProj p c) A ->
+  ∑ c' u args mdecl idecl cdecl pdecl s, (t = tProj p c') ×
+    declared_projection Σ p mdecl idecl cdecl pdecl × (#|args| = ind_npars mdecl) ×
+    typing Σ Δ (subst0 (c' :: List.rev args) pdecl.(proj_type)@[u]) (tSort s) ×
+    decl_ne Σ Δ c' c (mkApps (tInd p.(proj_ind) u) args).
+Proof using Type.
+  intro h. dependent induction h; eauto.
+  do 8 eexists. exact (eq_refl, (d, (e, (t, h)))).
+Qed.
+
+Lemma decl_ne_proj_l {Δ p c t A} : decl_ne Σ Δ (tProj p c) t A ->
+  ∑ c' u args mdecl idecl cdecl pdecl s, (t = tProj p c') ×
+    declared_projection Σ p mdecl idecl cdecl pdecl × (#|args| = ind_npars mdecl) ×
+    typing Σ Δ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) (tSort s) ×
+    decl_ne Σ Δ c c' (mkApps (tInd p.(proj_ind) u) args).
+Proof using Type.
+  intro h. dependent induction h; eauto.
+  do 8 eexists. exact (eq_refl, (d, (e, (t, h)))).
+Qed.
+
+(** ** Neutrals: projections *)
+
+Lemma case_neutral_proj {Γ p c u args mdecl idecl cdecl pdecl sf} :
+  declared_projection Σ p mdecl idecl cdecl pdecl -> #|args| = ind_npars mdecl ->
+  typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) (tSort sf) ->
+  typing Σ Γ c (mkApps (tInd p.(proj_ind) u) args) ->
+  neutral_oracle Σ Γ c (mkApps (tInd p.(proj_ind) u) args) ->
+  neutral_oracle Σ Γ (tProj p c) (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]).
+Proof using wfΣ norm gaps hTest hHead hInj hAg hCtorParams hRecordProjs.
+  intros hd hlen hsf hc IH Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
+  destruct (decl_ne_proj_r hx1) as [cx [? [? [? [? [? [? [? [-> [? [? [? dcx1]]]]]]]]]]]].
+  destruct (decl_ne_proj_l hx2) as [cx' [? [? [? [? [? [? [? [ex [? [? [? dcx2]]]]]]]]]]]].
+  noconf ex.
+  destruct (decl_ne_proj_l hy1) as [cy [? [? [? [? [? [? [? [-> [? [? [? dcy1]]]]]]]]]]]].
+  destruct (decl_ne_proj_r hy2) as [cy' [? [? [? [? [? [? [? [ey [? [? [? dcy2]]]]]]]]]]]].
+  noconf ey.
+  destruct (IH Δ hm cx cy _ _ _ _ dcx1 dcx2 dcy1 dcy2) as [M [sM [hne [hM cMI]]]].
+  destruct (type_view gaps hHead hM) as [M' [nM [rM [wM [dM cM]]]]].
+  pose proof (hM' := (spec_typed gaps cM).2).
+  pose proof (hIΔ := (spec_typed gaps cMI).2).
+  pose proof (cM'I := spec_trans gaps (spec_sym cM) cMI).
+  destruct (agree_ind_right (p1 wM (dn_whnf_ind Σ Δ _ u args) (sM; hM') (sM; hIΔ) cM'I))
+    as [uM [argsM [md [id [s0 [-> [? [? [? [? XD]]]]]]]]]].
+  pose proof (hlenM := conv_spine_length XD).
+  pose proof (hnw := hcnw_red Σ Δ Conv cx cy M _ sM hne hM rM wM).
+  pose proof (hcxM := typing_retype (hybrid_ne_typed_left hne) hM' cM).
+  pose proof (hwΔ := typing_wf_local hM).
+  destruct (hProjSort Δ p cx uM mdecl idecl cdecl pdecl argsM hwΔ hd hcxM
+              (has_sort_isType _ hM') (eq_trans hlenM hlen)) as (_ & sP & hP & _).
+  cbn in hP.
+  exists (subst0 (cx :: List.rev argsM) pdecl.(proj_type)@[uM]), sP. split; [|split].
+  - eapply hcn_Proj; [exact hd|exact (eq_trans hlenM hlen)|exact hP|exact hnw].
+  - exact hP.
+  - (* the two projections are convertible, so are their types *)
+    pose proof (hpx := type_Proj Σ Δ p cx uM mdecl idecl cdecl pdecl argsM sP hd hcxM
+                         (eq_trans hlenM hlen) hP).
+    pose proof (hpc := type_Proj Σ Δ p c u mdecl idecl cdecl pdecl args sf hd
+                         (move_typing hm hc) hlen (move_typing hm hsf)).
+    pose proof (ccx := spec_align gaps hAg hcxM (decl_ne_sound dcx1)).
+    pose proof (cpx := cumul_Proj typing Σ Δ Conv p cx c uM mdecl idecl cdecl pdecl argsM sP
+                         hd (eq_trans hlenM hlen) hP ccx).
+    destruct (hAg Δ _ _ _ _ _ hpx hpc cpx) as [SS cPA].
+    exact (spec_align gaps hAg hP cPA).
 Qed.
 
 End Cases.
