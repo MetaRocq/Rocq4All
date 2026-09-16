@@ -803,6 +803,42 @@ The first is much smaller. The second is closer to Lean, and would replace
 the restriction if a translation from Lean should keep `casesOn` on
 structures as a match.
 
+**With these repairs, completeness and coincidence are proved.**
+`Conversion/PCUICAlgoConvHybridCompleteness.v` proves `hybrid_complete :
+HybridCompleteStatement Σ` (every `cumulSpec0` derivation, at either `pb`, is a
+`hybrid_conv_check` one) and `hybrid_coincidence`, both directions, with no
+admitted step; `Print Assumptions` shows only the existing guard checker
+axioms. The proof follows Lennon-Bertrand (FSCD 2025): induction over a deep
+normalization derivation of the left side, with an oracle at every judgment
+that is general over a context move, a retyping of the target, and a three
+way comparison `x ≡ t ≡ y`. Soundness's `SpecRetypeStatement` is discharged
+there from uniqueness of types, so coincidence does not take it.
+
+What coincidence still rests on, as named hypotheses of the `Cases` section:
+
+- the normalization assumption `DeepNormalizationIn`, the `cumul_typing_gaps`
+  boundary (1b), `IrrelevantCaseTestConsistent` and `HybridHeadSound`;
+- uniqueness of types, `DeepTypeAgree` and `DeepProofAgree`
+  (`PCUICNormalComplete.v`), and Property 1, `DeepTypeCtorInjStatement`;
+- Property 7, `NeutralInversionStatement`, over the declarative neutral
+  relation `decl_ne`, and Property 4, `CanonicalNeutralStatement`,
+  `ConstructorInjStatement` and `CoFixInjStatement`, each stated only at a
+  relevant whnf type that is neither a product nor a record, where they hold;
+- the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
+  `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
+  cofixpoints), and the record telescopes `ctor_param_telescope` and
+  `record_proj_telescope` shared with soundness;
+- `CaseContextsConvStatement`, new: along a declarative conversion of two
+  match predicates, the instantiated predicate context and every branch
+  context of the left one move to those of the right one (`cumul_ctx`, well
+  formedness, equal let bodies). It is the context conversion that
+  substituting convertible parameters at related instances into one
+  declared context gives, and is the first residue to discharge.
+
+The four new statements live beside the proof in that file, which is their
+only consumer. To state the match cases the declarative neutral relation's
+match inversion now also returns the relevance premises of `dne_Case_rel`.
+
 ### 1a. Let traversal in `conv_spine`, repaired 2026-09-15 (141)
 
 `cd_Ind` and `hcd_Ind` walk declared telescopes that may contain `vdef`
@@ -1160,39 +1196,15 @@ form, so it needs subject reduction, which the note beside
 
 ### Where the frontier is now
 
-**(O8), and it is not reachable from Property 1.** Log 185 says why, and
-the shape of what is missing matches the reference exactly: Property 1 is the
-head DISPATCH of the `conv_whnf` step, and the three branches it dispatches to
-need three further things, each of which that paper lists separately from
-Property 1.
+(O8) is proved for the hybrid relation, conditionally: see the end of 1- for
+the theorem and the hypotheses it rests on. The legacy relation cannot satisfy
+it (1-), so the inventory below that concerns legacy (O8) is history.
 
-1. The **recursion** at `cd_Prod`, which is not structural: the components
-   are subterms of the NORMAL FORMS, not of the subjects. **A correction to
-   log 185 here.** That entry says the measure for it cannot be built
-   from `Acc (cored Σ Γ)` and that upstream's position order is needed. That
-   is wrong, and this tree already had the right measure written down: the
-   note on `AlgoReflStatement` in `Conversion/PCUICOpenStatements.v` gives it,
-   for the same recursion, as the lexicographic pair
-
-       (the ordinal height of `Acc (cored Σ Γ) t`,  size t)
-
-   which works because normalising takes at least one `whred1` step, hence a
-   `red1` step, hence strictly decreases the first component, while passing to
-   a strict subterm leaves it no larger (`red1` is a congruence, so a
-   reduction out of the subterm lifts to one out of the whole of the same
-   length) and strictly decreases the second. So this branch does not want a
-   measure. It wants the recursion built over that measure, which is the same
-   recursion `AlgoReflStatement` stands for, and which that note says is
-   blocked on INVERSION OF TYPING at a weak head normal form rather than on
-   termination.
-2. **(O8) for TERMS** at `cd_Ind`'s argument spine, so the restriction to
-   types is not self-contained.
-3. **Completeness of neutral comparison** at `cd_ne_type`, the reference's
-   Property 7.
-
-**And the `gaps` circularity of 1b above**, which is unchanged: every
-result above takes `cumul_typing_gaps`, and `cumulSpec0_typing` is what all of
-them use it for.
+The remaining work is to discharge those hypotheses, most direct first:
+`CaseContextsConvStatement` (context conversion under substitution), then the
+inversion properties 4 and 7, and uniqueness of types. **The
+`gaps` circularity of 1b is unchanged**: completeness uses
+`cumulSpec0_typing` throughout, as every result above does.
 
 ---
 

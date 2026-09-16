@@ -685,8 +685,18 @@ to the original match when the declarative guard holds. It uses deep comparison
 completeness and the expansion lemma's raw-step soundness hypothesis; typing
 of the reduct remains an explicit premise pending subject reduction. These
 are completeness **clauses**, not a full `cumulSpec0 -> hybrid_conv_check`
-theorem. General reflexivity, symmetry, transitivity, type transport and
-congruence completeness still need proofs.
+theorem.
+
+The full theorem is in
+[`PCUICAlgoConvHybridCompleteness.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridCompleteness.v):
+`hybrid_complete` proves `cumulSpec0 -> hybrid_conv_check` by induction over
+the deep normalization derivation of the left side, following Lennon-Bertrand
+(FSCD 2025), and `hybrid_coincidence` pairs it with soundness. It needs no
+separate reflexivity, symmetry or transitivity of the algorithm. Its
+hypotheses are named in `TO_REVIEW.md` (section 1-): normalization, uniqueness
+of types, the inversion properties 1, 4 and 7 of that paper, let-free and
+record telescopes, and the movement of match contexts along a predicate
+conversion.
 
 No new axiom or admitted proof is introduced. `Print Assumptions` reports
 inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
@@ -717,8 +727,8 @@ In particular, the next metatheory step must address:
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
-4. Completeness relative to declarative conversion and the intended
-   normalization/injectivity assumptions.
+4. Discharge the hypotheses of `hybrid_coincidence`, starting with
+   `CaseContextsConvStatement`.
 5. Migration of progress, total checking, and the remaining injectivity
    consequences off the legacy presentation. The generic spine traverses
    lets now; older substitution lemmas restricted to assumption contexts
