@@ -257,6 +257,43 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: `fix_arg_ind_type` is proved, and the relevance correction is
+closed.** The recursive argument of a well typed fixpoint application has the
+inductive type the guard condition named. It is `fix_arg_ind_type_of_inj` in
+section 17 of PCUICInjectivity.v, from `telescope_chain_app` and validity, and
+from nothing else.
+
+The point is that the guard condition never looks at the application.
+`check_one_fix` walks the fixpoint's DECLARED type, smashes the telescope, and
+reads the inductive off position `rarg` of that smashed context; what has to
+be shown is that the argument the application supplies sits at the same place.
+
+The walk is the arity walk of the previous two entries, at a `tFix` head
+instead of a `tInd` one, so `fix_app_type` repeats PCUICIndSpine.v's
+`ind_app_type`: only `type_Fix`, `type_App` and `type_Cumul` conclude at a
+subject of that shape. A fixpoint's conclusion is a body type and is not
+rigid, so `telescope_chain_app`'s codomain premise is weakened to a
+DISJUNCTION, a rigid conclusion or a telescope with an assumption left. The
+fixpoint side supplies the second disjunct, since it is still walking, and the
+inductive side is unaffected. *This is a weakening of a residue, so it costs
+its other consumers nothing.*
+
+The spine is then cut where the guard condition cut the telescope. Counting
+says the outer segment holds exactly `rarg + 1` assumptions,
+`arity_spine_subslet` turns the walk over it into a substitution, and
+`smash_context_acc` identifies that substitution's head with the declaration
+at position `rarg` of the smashed whole. The declaration is an assumption, so
+the head of the substitution is the typing of the supplied argument, at the
+very inductive `check_one_fix` named.
+
+Section 18 restates the certificates with everything derivable discharged:
+validity, which PCUICValidityFull.v proves on this branch, and
+`fix_arg_ind_type` itself. So `ind_relevance_certificate_closed` and
+`fix_relevance_defined_closed` cost the file's global residues and
+`telescope_chain_app`, and `fix_relevance_certificate_closed` costs
+`relevance_exclusive` on top. The relevance correction introduces nothing that
+the branch was not already carrying.
+
 **2026-09-16: `fix_relevance_certificate` is proved, from
 `relevance_exclusive`.** It is `fix_relevance_certificate_of` in
 PCUICInjectivity.v, from `relevance_exclusive` and `fix_arg_ind_type` and

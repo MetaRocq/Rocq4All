@@ -367,7 +367,39 @@
     irrelevant type as well as the relevant one the rule gave it, and
     [relevance_exclusive] closes the case.  At the certificate's only
     consumer, Conversion/PCUICAlgoConvComplete.v, [relevance_exclusive] is
-    already assumed, so this costs that layer nothing new. *)
+    already assumed, so this costs that layer nothing new.
+
+    ** 13. The recursive argument of a fixpoint, sections 17 and 18
+
+    [fix_arg_ind_type] of PCUICConstructSpine.v, which the previous section
+    took as a hypothesis, is [wf_fixpoint] read through the spine.  The guard
+    condition does not look at the application at all: [check_one_fix] walks
+    the fixpoint's DECLARED type, smashes the telescope it finds, and reads
+    the recursive argument's inductive off position [rarg] of that smashed
+    context.  What has to be shown is that the argument the application
+    actually supplies sits at the same place.
+
+    The walk is the same arity walk as section 11, at a [tFix] head instead of
+    a [tInd] one, so section 17 first repeats PCUICIndSpine.v's [ind_app_type]
+    as [fix_app_type]: only [type_Fix], [type_App] and [type_Cumul] conclude
+    at a subject of that shape.  Its conclusion is a fixpoint's body type,
+    which is not rigid, so [telescope_chain_app] had to be weakened to ask for
+    a rigid conclusion OR a telescope with an assumption left; the fixpoint
+    side supplies the second disjunct, since it is still walking.
+
+    The spine is then cut where the guard condition cut the telescope.
+    Counting says the outer segment holds exactly [rarg + 1] assumptions, so
+    [arity_spine_subslet] turns the walk over it into a substitution, and
+    [smash_context_acc] identifies its head with the declaration at position
+    [rarg] of the smashed whole.  That declaration is an assumption, so the
+    substitution's head is the typing of the supplied argument, at the very
+    inductive [check_one_fix] named.
+
+    Section 18 then restates the two certificates with everything derivable
+    discharged: validity, which PCUICValidityFull.v proves on this branch, and
+    [fix_arg_ind_type] itself.  What is left in their types is the four global
+    residues, [telescope_chain_app], and [relevance_exclusive] for the
+    fixpoint certificate alone. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -385,7 +417,7 @@ From MetaRocq.PCUIC Require Import
      PCUICRecordEta PCUICAlgoConvSubst PCUICValidity PCUICValidityCase
      PCUICIndSpine PCUICSortRelevance PCUICValidityProj PCUICValidityFull
      PCUICWfUniverses PCUICNoBlock PCUICConstructSpine PCUICTelescopeChain
-     PCUICWeakeningEnvTyp.
+     PCUICWeakeningEnvTyp PCUICSigmaCalculus.
 
 From Stdlib Require Import ssreflect ssrbool Lia.
 
@@ -1613,7 +1645,8 @@ Context (gaps : cumul_typing_gaps Σ).
     [arity_norm_telescope_n]: a let binder zeta-reduces into a telescope that
     is substituted and so is not a sub-list of the original. *)
 Lemma telescope_walk {Γ} (n : nat) :
-  forall Δ C s0, #|Δ| <= n -> rigid_concl C ->
+  forall Δ C s0, #|Δ| <= n ->
+  (rigid_concl C + (context_assumptions Δ <> 0)) ->
   Σ ;;; Γ |- it_mkProd_or_LetIn Δ C : tSort s0 ->
   (∑ C', whred (Σ := Σ) Γ (it_mkProd_or_LetIn Δ C) C' × rigid_concl C')
   + (∑ nb Ab Bb,
@@ -1624,9 +1657,12 @@ Lemma telescope_walk {Γ} (n : nat) :
 Proof using wfΣ hO2 gaps.
   induction n as [|n IH]; intros Δ C s0 hn hrig hty.
   - destruct Δ as [|d Δ']; [|cbn in hn; lia].
+    destruct hrig as [hrig|hass]; [|cbn in hass; exact (match hass eq_refl with end)].
     left. exists C. split; [exact (whred_refl Γ C)|exact hrig].
   - destruct Δ as [|d Δ' _] using rev_ind.
-    + left. exists C. split; [exact (whred_refl Γ C)|exact hrig].
+    + destruct hrig as [hrig|hass];
+        [|cbn in hass; exact (match hass eq_refl with end)].
+      left. exists C. split; [exact (whred_refl Γ C)|exact hrig].
     + rewrite it_mkProd_or_LetIn_app in hty |- *.
       rewrite length_app in hn. cbn in hn.
       destruct d as [dna [db|] dty]; cbn in hty |- *.
@@ -1642,9 +1678,15 @@ Proof using wfΣ hO2 gaps.
                        (subst [db] (#|Δ'| + 0) C)).
         { rewrite /B /subst1 subst_it_mkProd_or_LetIn. reflexivity. }
         rewrite er in hty'.
+        assert (hrig' : rigid_concl (subst [db] (#|Δ'| + 0) C)
+                        + (context_assumptions (subst_context [db] 0 Δ') <> 0)).
+        { destruct hrig as [hr|hass];
+            [left; exact (rigid_concl_subst hr)|right].
+          rewrite context_assumptions_subst_context.
+          rewrite context_assumptions_app in hass. cbn in hass. lia. }
         destruct (IH (subst_context [db] 0 Δ') (subst [db] (#|Δ'| + 0) C) s0
                     ltac:(rewrite subst_context_length; lia)
-                    (rigid_concl_subst hrig) hty')
+                    hrig' hty')
           as [[C' [rC hC']]|[nb [Ab [Bb [hass [rB hsp]]]]]].
         -- left. exists C'. split; [|exact hC'].
            econstructor; [exact st|]. rewrite er. exact rC.
@@ -2764,3 +2806,421 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
 Qed.
 
 End FixRelevance.
+
+(* ========================================================================== *)
+(** * 17. The recursive argument of a fixpoint has an inductive type          *)
+(*                                                                            *)
+(*  [fix_arg_ind_type] of PCUICConstructSpine.v, which sections 15 and 16 both *)
+(*  rest on.  It is [wf_fixpoint] read through the spine: the guard condition  *)
+(*  computes the recursive argument's inductive from the DECLARED telescope,   *)
+(*  by [check_one_fix], and the spine has to be walked down that telescope to  *)
+(*  the same position to see that the argument the application supplies is     *)
+(*  typed there.                                                              *)
+(* ========================================================================== *)
+
+(** ** d. The typings a fixpoint spine can have
+
+    The analogue of [PCUICIndSpine.ind_app_type] at a [tFix] head: only
+    [type_Fix] (with an empty spine), [type_App] (peeling the last argument
+    off) and [type_Cumul] conclude at a subject of that shape. *)
+Lemma mkApps_tFix_eq_tApp {mfix idx args t a} :
+  mkApps (tFix mfix idx) args = tApp t a ->
+  ∑ args', (args = args' ++ [a]) × (t = mkApps (tFix mfix idx) args').
+Proof.
+  induction args using rev_ind.
+  - cbn. intros e. discriminate e.
+  - intros e. rewrite mkApps_app in e. cbn in e. noconf e.
+    exists args. split; reflexivity.
+Qed.
+
+Ltac fix_clash :=
+  match goal with
+  | e : _ = mkApps (tFix _ _) _ |- _ =>
+      exfalso;
+      let e' := fresh in
+      destruct (mkApps_nisApp (eq_sym e) eq_refl) as [e' _]; discriminate e'
+  end.
+
+Inductive fix_app_type {cf : checker_flags} (Σ : global_env_ext)
+    (mfix : mfixpoint term) (idx : nat) (Γ : context)
+  : list term -> term -> Type :=
+| fxt_decl decl :
+    nth_error mfix idx = Some decl ->
+    wf_fixpoint Σ mfix ->
+    fix_app_type Σ mfix idx Γ [] decl.(dtype)
+| fxt_app args na A B s a :
+    fix_app_type Σ mfix idx Γ args (tProd na A B) ->
+    Σ ;;; Γ |- tProd na A B : tSort s ->
+    Σ ;;; Γ |- a : A ->
+    fix_app_type Σ mfix idx Γ (args ++ [a]) (B {0 := a})
+| fxt_cumul args A B s :
+    fix_app_type Σ mfix idx Γ args A ->
+    Σ ;;; Γ |- B : tSort s ->
+    @cumulSpec0 _ typing Σ Γ Conv A B (tSort s) ->
+    fix_app_type Σ mfix idx Γ args B.
+
+Lemma typing_fix_app_type {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall mfix idx args, t = mkApps (tFix mfix idx) args ->
+  fix_app_type Σ mfix idx Γ args T.
+Proof.
+  induction H; intros mfix0 idx0 sp Heq; try fix_clash.
+  - (* type_App *)
+    destruct (mkApps_tFix_eq_tApp (eq_sym Heq)) as [sp' [-> e]].
+    exact (fxt_app Σ mfix0 idx0 Γ sp' na A B s u
+             (IHtyping2 mfix0 idx0 sp' e) H H1).
+  - (* type_Fix *)
+    cbn in Heq.
+    destruct (mkApps_nisApp (eq_sym Heq) eq_refl) as [e' ->].
+    noconf e'. eapply fxt_decl; eassumption.
+  - (* type_Cumul *)
+    eapply fxt_cumul;
+      [exact (IHtyping1 mfix0 idx0 sp Heq)|eassumption|eassumption].
+Qed.
+
+Section FixArg.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** ** a. Smashing a telescope, split at an outer segment
+
+    [smash_context] folds from the INNERMOST entry outwards, so splitting the
+    telescope splits the fold, and [PCUICSigmaCalculus.smash_context_acc] says
+    the accumulator survives as a PREFIX.  Together they say that the outer
+    segment's own smashing is a SUFFIX of the whole one, which is what lets a
+    position counted from the outside be read off the segment alone. *)
+Lemma smash_context_app_ctx G Δ1 Δ2 :
+  smash_context G (Δ1 ++ Δ2) = smash_context (smash_context G Δ1) Δ2.
+Proof using Type.
+  induction Δ1 as [|d Δ1 ih] in G |- *; cbn; [reflexivity|].
+  destruct d as [na [b|] ty]; cbn; now rewrite ih.
+Qed.
+
+Lemma smash_context_outer_suffix G Δ :
+  ∑ X, smash_context G Δ = X ++ smash_context [] Δ.
+Proof using Type.
+  rewrite (smash_context_acc Δ G). now eexists.
+Qed.
+
+(** A telescope splits at any position counted in ASSUMPTIONS from the
+    outside, the outer segment holding exactly that many plus one. *)
+Lemma context_split_assumptions (Δ : context) n :
+  n < context_assumptions Δ ->
+  ∑ Δin Δout, (Δ = Δin ++ Δout) × (context_assumptions Δout = S n).
+Proof using Type.
+  revert n. induction Δ as [|d Δ ih] using rev_ind; intros n hn.
+  - cbn in hn. lia.
+  - rewrite context_assumptions_app in hn. cbn in hn.
+    destruct d as [na [b|] ty]; cbn in hn.
+    + (* a let: it holds no assumption, so the position is inside [Δ] *)
+      rewrite Nat.add_0_r in hn.
+      destruct (ih n hn) as (Δin & Δout & -> & hass).
+      exists Δin, (Δout ++ [vdef na b ty]).
+      rewrite app_assoc. split; [reflexivity|].
+      rewrite context_assumptions_app /=. lia.
+    + destruct n as [|n].
+      * exists Δ, [vass na ty]. split; [reflexivity|reflexivity].
+      * assert (hn' : n < context_assumptions Δ) by lia.
+        destruct (ih n hn') as (Δin & Δout & -> & hass).
+        exists Δin, (Δout ++ [vass na ty]).
+        rewrite app_assoc. split; [reflexivity|].
+        rewrite context_assumptions_app /=. lia.
+Qed.
+
+(** ** b. A spine that stops strictly inside the telescope
+
+    No hypothesis on the codomain is needed, unlike [arity_spine_concl_pred]
+    and [arity_spine_ind_concl]: a spine shorter than the telescope's
+    assumptions never reaches the codomain at all, so the codomain cannot
+    turn into a binder and let the spine continue past it. *)
+Lemma arity_spine_count_lt {Γ} Δ {C args T0} :
+  #|args| < context_assumptions Δ ->
+  arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Δ C) args T0 ->
+  ∑ Δ' C', (T0 = it_mkProd_or_LetIn Δ' C')
+           × (context_assumptions Δ' + #|args| = context_assumptions Δ)%nat.
+Proof using Type.
+  revert C args T0.
+  induction Δ using PCUICInduction.ctx_length_rev_ind;
+    intros C args T0 hlt sp.
+  - cbn in hlt. lia.
+  - rename Γ0 into Δ. rename X into IH.
+    rewrite it_mkProd_or_LetIn_app in sp.
+    rewrite context_assumptions_app in hlt.
+    destruct d as [na [b|] ty]; cbn in sp, hlt |- *.
+    + depelim sp.
+      1:{ exists (Δ ++ [vdef na b ty]), C.
+          rewrite it_mkProd_or_LetIn_app /=. split; [reflexivity|].
+          rewrite context_assumptions_app /=. lia. }
+      rewrite /subst1 subst_it_mkProd_or_LetIn in sp.
+      assert (h1 : #|subst_context [b] 0 Δ| <= #|Δ|)
+        by (rewrite subst_context_length; lia).
+      assert (h2 : #|args| < context_assumptions (subst_context [b] 0 Δ))
+        by (rewrite context_assumptions_subst_context; lia).
+      destruct (IH (subst_context [b] 0 Δ) h1 _ _ _ h2 sp)
+        as (Δ' & C' & -> & hass).
+      exists Δ', C'. split; [reflexivity|].
+      rewrite context_assumptions_app /=.
+      rewrite context_assumptions_subst_context in hass. lia.
+    + depelim sp.
+      1:{ exists (Δ ++ [vass na ty]), C.
+          rewrite it_mkProd_or_LetIn_app /=. split; [reflexivity|].
+          rewrite context_assumptions_app /=. lia. }
+      rewrite /subst1 subst_it_mkProd_or_LetIn in sp.
+      assert (h1 : #|subst_context [hd] 0 Δ| <= #|Δ|)
+        by (rewrite subst_context_length; lia).
+      assert (h2 : #|tl| < context_assumptions (subst_context [hd] 0 Δ))
+        by (rewrite context_assumptions_subst_context; cbn in hlt; lia).
+      destruct (IH (subst_context [hd] 0 Δ) h1 _ _ _ h2 sp)
+        as (Δ' & C' & -> & hass).
+      exists Δ', C'. split; [reflexivity|].
+      rewrite context_assumptions_app /=.
+      rewrite context_assumptions_subst_context in hass. cbn. lia.
+Qed.
+
+(** ** c. The declared telescope of a fixpoint
+
+    [decompose_prod_assum] strips binders into an accumulator, so what it
+    returns rebuilds the type it was given. *)
+Lemma decompose_prod_assum_mk G t :
+  it_mkProd_or_LetIn (decompose_prod_assum G t).1 (decompose_prod_assum G t).2
+  = it_mkProd_or_LetIn G t.
+Proof using Type.
+  induction t in G |- *; cbn; try reflexivity.
+  - exact (IHt2 (G ,, vass na t1)).
+  - exact (IHt3 (G ,, vdef na t1 t2)).
+Qed.
+
+(** The declaration and the guard condition, read off the family. *)
+Lemma fix_app_type_decl {Γ mfix idx args T} :
+  fix_app_type Σ mfix idx Γ args T ->
+  ∑ decl, (nth_error mfix idx = Some decl) × wf_fixpoint Σ mfix.
+Proof using Type.
+  induction 1 as [decl hnth hwf|args na A B s a h ih _ _|args A B s h ih _ _].
+  - exists decl. split; assumption.
+  - exact ih.
+  - exact ih.
+Qed.
+
+(** ** e. The spine, replayed over the declared telescope
+
+    The same walk as [PCUICIndSpine.ind_app_arity_spine_chain_from_telescope],
+    with the codomain premise of [telescope_chain_app] taken in its second
+    form: the fixpoint's declared type ends at nothing in particular, but the
+    walk stops strictly inside its telescope, so the telescope always still
+    has an assumption to consume. *)
+Lemma fix_app_arity_spine (h : telescope_chain_app Σ)
+  {Γ mfix idx args T decl} :
+  nth_error mfix idx = Some decl ->
+  #|args| <= context_assumptions (decompose_prod_assum [] decl.(dtype)).1 ->
+  fix_app_type Σ mfix idx Γ args T ->
+  ∑ T0, arity_spine (Σ := Σ) Γ decl.(dtype) args T0 × Chain Σ Γ T0 T.
+Proof using wfΣ.
+  intros hnth hlen hfx.
+  pose proof (harity := decompose_prod_assum_mk [] decl.(dtype)).
+  cbn in harity.
+  set (ctx := (decompose_prod_assum [] decl.(dtype)).1) in *.
+  set (concl := (decompose_prod_assum [] decl.(dtype)).2) in *.
+  revert hlen.
+  induction hfx as [decl' hnth' hwf|args na A B s a hfx ih hprod ha
+                   |args A B s hfx ih hB hc]; intro hlen.
+  2:{ (* one more argument: the telescope still has an assumption to consume,
+         which is the second form of [telescope_chain_app]'s premise *)
+      rewrite length_app in hlen. cbn in hlen.
+      destruct (ih ltac:(lia)) as [T0 [sp ch]].
+      pose proof sp as sp'. rewrite <- harity in sp'.
+      assert (hlt : #|args| < context_assumptions ctx) by lia.
+      destruct (arity_spine_count_lt ctx hlt sp') as (Δ' & C' & e0 & hass).
+      subst T0.
+      assert (hne : context_assumptions Δ' <> 0) by lia.
+      destruct (h Γ Δ' C' na A B s a (inr hne) ch hprod ha) as [T1 [sp1 ch1]].
+      exists T1. split; [exact (arity_spine_snoc sp sp1)|exact ch1]. }
+  1:{ rewrite hnth in hnth'. noconf hnth'.
+      exists (dtype decl). split; [constructor|constructor]. }
+  destruct (ih hlen) as [T0 [sp ch]].
+  exists T0. split; [exact sp|].
+  eapply chain_snoc; [exact ch|]. exists s. exact hc.
+Qed.
+
+(** ** f. What the guard condition computed
+
+    [wf_fixpoint] asks [check_one_fix] to succeed on every definition of the
+    block, and [check_one_fix] and [fix_recursive_inductive] read the SAME
+    binder of the same telescope, the first reporting the mutual block's name
+    and the second the inductive itself. *)
+Lemma map_option_out_all {A} {l : list (option A)} {l'} :
+  map_option_out l = Some l' ->
+  forall i x, nth_error l i = Some x -> ∑ y, x = Some y.
+Proof using Type.
+  induction l as [|o l ih] in l' |- *; cbn; intros e i x hi.
+  - now destruct i.
+  - destruct o as [y0|]; [|discriminate e].
+    destruct (map_option_out l) as [l0|] eqn:e0; [|discriminate e].
+    destruct i as [|i]; cbn in hi.
+    + noconf hi. now exists y0.
+    + exact (ih l0 eq_refl i x hi).
+Qed.
+
+Lemma wf_fixpoint_check_one {mfix idx decl} :
+  wf_fixpoint Σ mfix -> nth_error mfix idx = Some decl ->
+  ∑ mind, check_one_fix decl = Some mind.
+Proof using cf Σ wfΣ.
+  unfold wf_fixpoint, wf_fixpoint_gen.
+  move/andP => [] _ hw. intro hnth.
+  destruct (map_option_out (map check_one_fix mfix)) as [l|] eqn:e;
+    [|discriminate hw].
+  refine (map_option_out_all e idx (check_one_fix decl) _).
+  rewrite nth_error_map hnth //.
+Qed.
+
+Lemma fix_recursive_inductive_of_check {mfix idx decl mind} :
+  nth_error mfix idx = Some decl -> check_one_fix decl = Some mind ->
+  ∑ ind u l argd,
+    (fix_recursive_inductive mfix idx = Some ind)
+    × (nth_error
+         (List.rev (smash_context [] (decompose_prod_assum [] decl.(dtype)).1))
+         decl.(rarg) = Some argd)
+    × (decl_type argd = mkApps (tInd ind u) l).
+Proof using Type.
+  intros hnth hchk.
+  unfold fix_recursive_inductive. rewrite hnth.
+  unfold check_one_fix in hchk.
+  destruct decl as [dna ty bo rarg]; cbn in hchk |- *.
+  destruct (decompose_prod_assum [] ty) as [ctx concl] eqn:edp; cbn.
+  destruct (nth_error (List.rev (smash_context [] ctx)) rarg) as [argd|] eqn:enth;
+    [|discriminate hchk].
+  destruct (decompose_app (decl_type argd)) as [hd l] eqn:eda.
+  destruct hd; cbn in hchk |- *; try discriminate hchk.
+  exists ind, ui, l, argd. split; [reflexivity|]. split; [reflexivity|].
+  rewrite (decompose_app_inv eda) //.
+Qed.
+
+(** ** g. The statement
+
+    The spine is replayed over the declared telescope, cut at the recursive
+    argument's position, and read off as a substitution for the SMASHED outer
+    segment, which is where [check_one_fix] looked. *)
+Theorem fix_arg_ind_type_of_inj (h : telescope_chain_app Σ)
+  (gv : validity_global Σ) : fix_arg_ind_type (Σ := Σ).
+Proof using wfΣ.
+  intros Γ mfix idx args a narg fn A hu hlen ht.
+  assert (eapp : tApp (mkApps (tFix mfix idx) args) a
+                 = mkApps (tFix mfix idx) (args ++ [a]))
+    by (rewrite mkApps_app; reflexivity).
+  rewrite eapp in ht.
+  pose proof (hfx := typing_fix_app_type ht mfix idx (args ++ [a]) eq_refl).
+  destruct (fix_app_type_decl hfx) as (decl & hnth & hwf).
+  (* [narg] is the declared recursive argument *)
+  assert (enarg : narg = decl.(rarg)).
+  { unfold unfold_fix in hu. rewrite hnth in hu. now noconf hu. }
+  (* the guard condition's inductive, at the binder it looked at *)
+  destruct (wf_fixpoint_check_one hwf hnth) as [mind hchk].
+  destruct (fix_recursive_inductive_of_check hnth hchk)
+    as (ind & u0 & l0 & argd & hrec & enth & etyp).
+  set (ctx := (decompose_prod_assum [] decl.(dtype)).1) in *.
+  assert (hrargcnt : decl.(rarg) < context_assumptions ctx).
+  { pose proof (hl := nth_error_Some_length enth). len in hl. cbn in hl. lia. }
+  assert (hlen' : #|args ++ [a]| <= context_assumptions ctx)
+    by (rewrite length_app /=; lia).
+  destruct (fix_app_arity_spine h hnth hlen' hfx) as [T0 [sp _]].
+  (* cut the telescope at that position: the outer segment holds exactly the
+     arguments the spine supplies *)
+  destruct (context_split_assumptions ctx decl.(rarg) hrargcnt)
+    as (Δin & Δout & ectx & hassout).
+  pose proof (harity := decompose_prod_assum_mk [] decl.(dtype)). cbn in harity.
+  rewrite <- harity in sp.
+  assert (ectx' : (decompose_prod_assum [] (dtype decl)).1 = Δin ++ Δout)
+    by exact ectx.
+  rewrite ectx' it_mkProd_or_LetIn_app in sp.
+  assert (hlenout : #|args ++ [a]| = context_assumptions Δout)
+    by (rewrite length_app /=; lia).
+  pose proof (hsub := arity_spine_subslet Δout hlenout sp).
+  rewrite List.rev_app_distr /= in hsub.
+  destruct (smash_context [] Δout) as [|d0 rest] eqn:esm.
+  1:{ exfalso. pose proof (hl := smash_context_length [] Δout).
+      rewrite esm in hl. cbn in hl. lia. }
+  assert (hlrest : #|rest| = decl.(rarg)).
+  { pose proof (hl := smash_context_length [] Δout). rewrite esm in hl.
+    cbn in hl. lia. }
+  (* the binder the spine consumed last IS the one the guard condition read *)
+  assert (ed0 : d0 = argd).
+  { destruct (smash_context_outer_suffix (smash_context [] Δin) Δout) as [Y eY].
+    rewrite esm in eY.
+    assert (esmctx : smash_context [] ctx = Y ++ (d0 :: rest)).
+    { unfold ctx. rewrite ectx' smash_context_app_ctx. exact eY. }
+    rewrite esmctx List.rev_app_distr in enth.
+    assert (hlt2 : decl.(rarg) < #|List.rev (d0 :: rest)|)
+      by (len; cbn; lia).
+    rewrite (nth_error_app1 _ _ hlt2) in enth.
+    assert (e : nth_error (List.rev (d0 :: rest)) decl.(rarg) = Some d0).
+    { cbn. rewrite nth_error_app2; [len; lia|].
+      replace (decl.(rarg) - #|List.rev rest|) with 0 by (len; lia).
+      reflexivity. }
+    rewrite enth in e. now noconf e. }
+  subst d0.
+  (* that binder is an assumption, so the substitution's head types [a] *)
+  assert (hb : decl_body argd = None).
+  { refine (nth_error_smash_context Δout [] _ 0 argd _).
+    - intros n d hn. now destruct n.
+    - rewrite esm //. }
+  depelim hsub.
+  2:{ discriminate hb. }
+  cbn in etyp. rewrite etyp in t0. rewrite subst_mkApps /= in t0.
+  (* the declaration, from the type the argument was found at *)
+  destruct (validity_mod gv t0) as (_ & sI & hI & _). cbn in hI.
+  destruct (ind_app_type_declared (Σ := Σ)
+              (typing_ind_app_type hI ind u0 _ eq_refl))
+    as (mdecl & idecl & decli).
+  exists ind, u0, (map (subst0 (List.rev args)) l0), mdecl, idecl.
+  split; [exact decli|]. split; [exact hrec|exact t0].
+Qed.
+
+End FixArg.
+
+(* ========================================================================== *)
+(** * 18. The certificates, with their derivable hypotheses discharged        *)
+(*                                                                            *)
+(*  Sections 15 and 16 were stated against [validity_global] and, for the      *)
+(*  fixpoint one, against [fix_arg_ind_type], because that is how the files    *)
+(*  downstream carry them.  Both are theorems on this branch now, validity by  *)
+(*  PCUICValidityFull.v and [fix_arg_ind_type] by section 17, so the versions  *)
+(*  below show what is really left open: the four global residues of the       *)
+(*  enclosing section, [telescope_chain_app], and, for the fixpoint            *)
+(*  certificate alone, [relevance_exclusive].                                  *)
+(* ========================================================================== *)
+
+Section RelevanceCertificates.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+Local Definition gvΣ : validity_global Σ := validity_global_of (wfΣ := wfΣ).
+
+(** [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v. *)
+Theorem ind_relevance_certificate_closed : ind_relevance_certificate Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  exact (ind_relevance_certificate_of_inj hTest hInj hO2 hWhnf gaps gvΣ).
+Qed.
+
+(** [fix_relevance_certificate] of the same file.  [relevance_exclusive] is
+    intrinsic to it: the statement reads a semantic relevance and answers with
+    an operational one, and only the exclusivity of the two relevances ties
+    the two readings together. *)
+Theorem fix_relevance_certificate_closed (h : telescope_chain_app Σ)
+  (hrel : relevance_exclusive Σ) : fix_relevance_certificate Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  exact (fix_relevance_certificate_of hTest hInj hO2 hWhnf gaps gvΣ hrel
+           (fix_arg_ind_type_of_inj h gvΣ)).
+Qed.
+
+(** [fix_relevance_defined] of Conversion/PCUICNoBlock.v, the leaf of typed
+    progress that says the selector is defined on a well typed fixpoint
+    application.  It needs neither residue. *)
+Theorem fix_relevance_defined_closed (h : telescope_chain_app Σ) :
+  fix_relevance_defined Σ.
+Proof using wfΣ.
+  exact (fix_relevance_defined_from (fix_arg_ind_type_of_inj h gvΣ)).
+Qed.
+
+End RelevanceCertificates.

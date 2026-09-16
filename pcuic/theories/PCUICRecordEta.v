@@ -587,7 +587,7 @@ Theorem ind_arity_upto_tProd_inv_of_telescope (h : telescope_chain_app Σ) :
 Proof using wfΣ.
   intros Γ na A B a s hprodty ha [Δ [ind [u [l ch]]]].
   destruct (h Γ Δ (mkApps (tInd ind u) l) na A B s a
-              (rigid_concl_ind ind u l) ch hprodty ha) as [T1 [sp ch1]].
+              (inl (rigid_concl_ind ind u l)) ch hprodty ha) as [T1 [sp ch1]].
   destruct (arity_spine_ind_concl Δ sp) as [Δ' [l' [-> _]]].
   exists Δ', ind, u, l'. exact ch1.
 Qed.
