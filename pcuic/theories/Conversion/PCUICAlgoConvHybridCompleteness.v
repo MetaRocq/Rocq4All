@@ -57,9 +57,12 @@
     Their hypotheses are the section contexts of [Cases]: the normalization
     assumption, the typing gaps, the three inversion properties and the
     uniqueness of types ([DeepTypeAgree], [DeepProofAgree]) above, the
-    let-free restrictions, the two record telescope facts shared with
-    soundness, and [CaseContextsConvStatement], the movement of the
-    predicate and branch contexts of a match along a predicate conversion. *)
+    let-free restrictions and the two record telescope facts shared with
+    soundness.  [CaseContextsConvStatement], the movement of the predicate
+    and branch contexts of a match along a predicate conversion, is proved
+    in section [Cases] as [case_contexts_conv], from the substitution and
+    universe instance congruences of Typing/PCUICSubstCongr.v and
+    Conversion/PCUICChainProdInj.v. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -72,7 +75,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
     [whnf] and [whne] into scope: this file is about the active ones. *)
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses
-     PCUICRecordEta PCUICIndSpine PCUICGuardCondition PCUICRenameTyp.
+     PCUICRecordEta PCUICIndSpine PCUICGuardCondition PCUICRenameTyp
+     PCUICSubslet PCUICSubstitution PCUICContextSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConvSymFix.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvSound
      PCUICAlgoConvHybrid PCUICAlgoConvHybridSound PCUICAlgoConvHybridNormalization
@@ -80,6 +84,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps P
      PCUICNormalSound
      PCUICNormalReduction PCUICNormalComplete PCUICNormalRelevance PCUICAlgoConvSubst
      PCUICNormal PCUICNormalInjectivity PCUICNormalCaseRelevance.
+From MetaRocq.PCUIC Require PCUICSubstCongr PCUICChainProdInj PCUICCongrRight
+     PCUICCasePredicate PCUICValidityProj PCUICUnivSubstitutionConv.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -897,6 +903,30 @@ Definition CaseContextsConvStatement {cf} (Σ : global_env_ext) : Type :=
 (** * 7. The cases                                                            *)
 (* ========================================================================== *)
 
+(** The head of the last binder of a predicate context, at given parameters. *)
+Lemma pred_head_args {ind u pars} {Δpar Δidx : context} :
+  context_assumptions Δpar = #|pars| ->
+  subst (List.rev pars) #|Δidx|
+    (mkApps (tInd ind u) (to_extended_list (smash_context [] Δpar ,,, Δidx)))
+  = mkApps (tInd ind u) (map (lift0 #|Δidx|) pars ++ to_extended_list Δidx).
+Proof.
+  intros hpars.
+  rewrite subst_mkApps /=. f_equal.
+  rewrite /to_extended_list PCUICCasePredicate.to_extended_list_k_app_ctx.
+  rewrite PCUICCasePredicate.to_extended_list_k_lift !map_app. f_equal.
+  - transitivity (map (lift0 #|Δidx|)
+                    (map (subst0 (List.rev pars)) (to_extended_list_k (smash_context [] Δpar) 0))).
+    + rewrite !map_map_compose. apply map_ext => x.
+      rewrite -(commut_lift_subst_rec _ _ _ 0 0) //.
+    + assert (hlen : #|smash_context [] Δpar| = #|pars|)
+        by (rewrite smash_context_length; cbn; lia).
+      rewrite (PCUICCasePredicate.context_subst_subst_to_extended_list_k
+                 (PCUICCasePredicate.context_subst_assumption_context _ _
+                    (PCUICCasePredicate.assumption_context_smash_nil _) hlen)).
+      reflexivity.
+  - apply PCUICCasePredicate.map_subst_to_extended_list_k_lt. lia.
+Qed.
+
 Section Cases.
 Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
 Context (gaps : cumul_typing_gaps Σ).
@@ -915,7 +945,6 @@ Context (hCoFixPi : CoFixTypesPiStatement Σ).
 (** The two declaration facts record eta rests on, shared with soundness. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProjs : @record_proj_telescope cf Σ).
-Context (hCaseCtx : CaseContextsConvStatement Σ).
 
 Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
@@ -2603,6 +2632,402 @@ Proof using wfΣ gaps hAg.
     + exact (IH _ _ _ _ hx hy).
 Qed.
 
+(** ** The contexts of a match move along a predicate conversion *)
+
+Local Notation conv_ctx_rel := (PCUICSubstCongr.conv_ctx_rel (Σ := Σ)).
+Local Notation conv_subslet := (PCUICSubstCongr.conv_subslet (Σ := Σ)).
+
+(** Two contexts that differ only in binder names are related. *)
+Lemma cumul_ctx_alpha {Γ A B} :
+  wf_local Σ (Γ ,,, A) -> eq_context_upto_names A B ->
+  cumul_ctx Σ (Γ ,,, A) (Γ ,,, B).
+Proof using Type.
+  intros w e. induction e as [|da db A B hd e IH] in w |- *.
+  - exact (cumul_ctx_pb_refl w).
+  - destruct (All_local_env_tip w) as [w' hj].
+    constructor; [exact (IH w')|].
+    pose proof (r := cumul_pb_decls_refl (pb := Cumul) hj).
+    depelim hd; subst; depelim r; econstructor; eassumption.
+Qed.
+
+(** Convertible lists substituting an assumption telescope. *)
+Lemma conv_subslet_of_spec {Γ Ξ s s'} :
+  wf_local Σ (Γ ,,, Ξ) -> assumption_context Ξ -> subslet Σ Γ s Ξ ->
+  All2 (fun a a' => ∑ C, spec Γ a a' C) s s' ->
+  conv_subslet Γ s s' Ξ.
+Proof using wfΣ gaps hAg.
+  intros w hass hs.
+  induction hs as [|Ξ s na t T hs IH ht|Ξ s na t T hs IH ht] in s', w, hass |- *;
+    intro hall.
+  - depelim hall. constructor.
+  - depelim hall. destruct s0 as [C c].
+    destruct (All_local_env_tip w) as [w' [_ [sT [hT _]]]]. cbn in hT.
+    assert (wfΓ : wf_local Σ Γ) by exact (All_local_env_app_inv w').1.
+    pose proof (IH' := IH _ w' (PCUICCasePredicate.assumption_context_tl _ _ hass) hall).
+    pose proof (c' := deep_conv_align gaps hAg ht c).
+    pose proof (cT := PCUICSubstCongr.typing_subst_congr_list wfΓ IH' hT).
+    pose proof (hT' := substitution (Δ := []) (PCUICSubstCongr.conv_subslet_right IH') hT).
+    pose proof (hy := type_Cumul Σ Γ _ _ _ _ (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ c').2 hT' cT).
+    exact (PCUICSubstCongr.conv_subslet_ass Γ Ξ s l' na T t y IH' ht hy c').
+  - exfalso. depelim hass.
+Qed.
+
+(** A relation of two assumption telescopes, read up to binder names and over
+    a moved base. *)
+Lemma conv_ctx_rel_move {Δ Γ X0 Y0 X Y} :
+  cumul_ctx Σ Δ Γ -> wf_local Σ (Δ ,,, X) -> assumption_context X0 ->
+  eq_context_upto_names X X0 -> eq_context_upto_names Y Y0 ->
+  conv_ctx_rel Δ X0 Y0 ->
+  cumul_ctx Σ (Δ ,,, X) (Γ ,,, Y).
+Proof using wfΣ.
+  intros hc w hass ex ey h.
+  induction h as [|d0 d1 X0 Y0 h IH hd] in X, Y, w, hass, ex, ey |- *.
+  - depelim ex. depelim ey. exact hc.
+  - depelim ex. depelim ey.
+    destruct (All_local_env_tip w) as [w' _].
+    constructor; [exact (IH _ _ w' (PCUICCasePredicate.assumption_context_tl _ _ hass) ex ey)|].
+    pose proof (hA := cumul_ctx_alpha w' ex).
+    depelim hd; [|exfalso; depelim hass].
+    destruct eqt as [[ct hl] hr].
+    depelim e; depelim e0.
+    eapply all_decls_alpha_vass.
+    + unfold eq_binder_annot in *. congruence.
+    + split.
+      * exact (cumulSpec0_change_pb _ _ _ _ _ _ _
+                 (context_cumulativity_cumulSpec0 hA w' ct) Cumul).
+      * exact (context_cumulativity_typing hA w' hr).
+Qed.
+
+(** The branch context of a constructor, at two related parameter lists and
+    instances. *)
+Lemma branch_ctx_rel_gen {Γ ind k mdecl idecl cdecl u u'} (pars pars' : list term) :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  wf_local Σ Γ ->
+  conv_subslet Γ (List.rev pars) (List.rev pars') ((ind_params mdecl)@[u]) ->
+  conv_ctx_rel Γ (inst_case_context pars u (cstr_branch_context ind mdecl cdecl))
+    (inst_case_context pars' u' (cstr_branch_context ind mdecl cdecl)).
+Proof using wfΣ gaps hIndLF.
+  intros declc cu cu' hui wfΓ hconvp.
+  pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _ declc.p1).
+  destruct (on_declared_inductive declc.p1) as [oni _].
+  assert (hclp : closed_ctx (ind_params mdecl))
+    by exact (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ (onParams oni)).
+  set (Pu := (ind_params mdecl)@[u]) in *.
+  set (Pu' := (ind_params mdecl)@[u']) in *.
+  set (Ξu := (cstr_branch_context ind mdecl cdecl)@[u]) in *.
+  set (Ξu' := (cstr_branch_context ind mdecl cdecl)@[u']) in *.
+  assert (hassPu : assumption_context Pu)
+    by exact (PCUICChainProdInj.assumption_context_subst_instance u _ hassp).
+  destruct (PCUICChainProdInj.branch_ctx_rel_halves gaps declc hclp hassp cu cu' hui wfΓ)
+    as [hrelp hrelb].
+  assert (wfΔu : wf_local Σ (Γ ,,, Pu ,,, Ξu)).
+  { pose proof (h := PCUICChainProdInj.ctor_telescope_wf_local declc cu wfΓ).
+    rewrite (PCUICChainProdInj.ctor_telescope_split (cdecl := cdecl) hclp hassp cu) in h.
+    rewrite -app_context_assoc. exact h. }
+  assert (wfPu : wf_local Σ (Γ ,,, Pu)).
+  { apply All_local_env_app_inv in wfΔu as [w _]. exact w. }
+  assert (hcs2p : PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ (List.rev pars) (List.rev pars') Pu Pu')
+    by exact (PCUICSubstCongr.conv_subslet2_of_conv_subslet Pu Pu' wfΓ wfPu hassPu hrelp hconvp).
+  assert (wfΔu' : wf_local Σ (Γ ,,, Pu' ,,, Ξu')).
+  { pose proof (h := PCUICChainProdInj.ctor_telescope_wf_local declc cu' wfΓ).
+    rewrite (PCUICChainProdInj.ctor_telescope_split (cdecl := cdecl) hclp hassp cu') in h.
+    rewrite -app_context_assoc. exact h. }
+  assert (wfPu' : wf_local Σ (Γ ,,, Pu')).
+  { apply All_local_env_app_inv in wfΔu' as [w _]. exact w. }
+  assert (hccp : cumul_ctx Σ (Γ ,,, Pu') (Γ ,,, Pu))
+    by exact (PCUICSubstCongr.conv_ctx_rel_to_cumul_ctx_rev wfΓ wfPu' hrelp).
+  assert (hccp' : cumul_ctx Σ (Γ ,,, Pu) (Γ ,,, Pu'))
+    by exact (PCUICSubstCongr.conv_ctx_rel_to_cumul_ctx wfΓ hrelp).
+  assert (wfmix : wf_local Σ (Γ ,,, Pu ,,, Ξu'))
+    by exact (fst (context_cumulativity_wf_local hccp' wfPu wfΔu')).
+  exact (PCUICSubstCongr.conv_ctx_rel_subst Ξu Ξu' wfΓ wfPu wfPu' wfΔu wfmix hccp hcs2p hrelb).
+Qed.
+
+
+(** A typing spine over a rigid telescope, read as a declarative spine
+    relating its argument list to a convertible one. *)
+Lemma typing_spine_conv_spine {Δ T args U} :
+  PCUICCongrRight.typing_spine Σ Δ T args U ->
+  forall args', All2 (fun a a' => ∑ C, spec Δ a a' C) args args' ->
+  forall R sR, rigid_pi_telescope R = true -> typing Σ Δ R (tSort sR) ->
+  spec Δ R T (tSort sR) ->
+  ∑ E, conv_spine specR (typing Σ) Δ R args args' E × ∑ sE, spec Δ E U (tSort sE).
+Proof using wfΣ gaps hInj hAg.
+  induction 1 as [T|T T' s args U hT' cT sp IH|na A B s hd tl U hP hhd sp IH];
+    intros args' hall R sR hR hRt cR.
+  - depelim hall. exists R. split; [constructor|exists sR; exact cR].
+  - exact (IH args' hall R sR hR hRt (spec_trans_align gaps hAg hRt cR cT)).
+  - depelim hall. destruct s0 as [C c].
+    destruct (rigid_prod_right hR hRt cR)
+      as [na0 [A0 [B0 [-> [e [[sA cA] [sB cB]]]]]]].
+    destruct (prod_inv hRt) as [t1 [t2 [hj0 hB0]]].
+    pose proof (hA0 := lift_vass_s_typing hj0).
+    pose proof (cA' := spec_align gaps hAg hA0 cA).
+    pose proof (hd0 := typing_retype hhd hA0 (spec_sym cA')).
+    pose proof (c0 := spec_align gaps hAg hd0 c).
+    pose proof (cB' := spec_align gaps hAg hB0 cB).
+    pose proof (cBa := cumulSpec0_subst0_sort gaps (pb := Conv) cB' (spec_refl hd0)).
+    cbn in hR.
+    destruct (IH _ hall (B0 {0 := hd}) t2 (rigid_pi_subst _ _ _ hR)
+                (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cBa).1 cBa) as [E [sp' cE]].
+    exists E. split; [|exact cE].
+    econstructor; [exact hRt|exact c0|exact sp'].
+Qed.
+
+(** Two applications of an inductive whose parameters convert and whose
+    remaining arguments are variables. *)
+Lemma ind_app_conv {Γ ind mdecl idecl u u' args args'} (Ξ : context) {s} :
+  declared_inductive Σ ind mdecl idecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  #|Ξ| <= #|Γ| ->
+  typing Σ Γ (mkApps (tInd ind u) (args ++ to_extended_list Ξ)) (tSort s) ->
+  All2 (fun a a' => ∑ C, spec Γ a a' C) args args' ->
+  spec Γ (mkApps (tInd ind u) (args ++ to_extended_list Ξ))
+    (mkApps (tInd ind u') (args' ++ to_extended_list Ξ)) (tSort s).
+Proof using wfΣ gaps hInj hAg hIndLF.
+  intros hd cu cu' hui hlen hT hall.
+  pose proof (wfΓ := typing_wf_local hT).
+  pose proof (sp := PCUICCongrRight.ind_head_spine hd hT).
+  assert (hR : All2 (fun a a' => ∑ C, spec Γ a a' C)
+                 (to_extended_list Ξ) (to_extended_list Ξ)).
+  { pose proof (h := to_extended_list_k_spec Ξ 0).
+    unfold to_extended_list. revert h. generalize (to_extended_list_k Ξ 0) as l.
+    induction l as [|x l IH]; intro h; constructor.
+    2:{ apply IH. now inversion h. }
+    apply Forall_inv in h.
+    destruct x; try (exfalso; destruct h as [? [e _]]; discriminate e).
+    destruct (nth_error Γ n) as [decl|] eqn:e.
+    - exact (_; spec_refl (type_Rel Σ Γ n decl wfΓ e)).
+    - exfalso. apply nth_error_None in e. destruct h as [m [em hm]]. noconf em. lia. }
+  pose proof (hInd := type_Ind Σ Γ ind u mdecl idecl wfΓ hd cu).
+  destruct (validity_sort_full hInd) as [sI hI].
+  destruct (typing_spine_conv_spine sp _ (All2_app _ _ _ _ _ _ _ hall hR) _ sI
+              (ind_type_rigid hd) hI (spec_refl hI)) as [E [sp' [sE cE]]].
+  assert (hhead : cumulSpec0 typing Σ Γ Conv (tInd ind u) (tInd ind u') (ind_type idecl)@[u])
+    by (eapply cumul_Ind; eassumption).
+  pose proof (h := PCUICChainProdInj.cumul_mkApps_conv_spine sp' _ _ hhead).
+  exact (spec_retype h (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cE).2 cE).
+Qed.
+
+(** The instantiated predicate context, as its last binder over the
+    instantiated indices. *)
+Lemma inst_pred_ctx_shape {ind mdecl idecl u pars} :
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  assumption_context (ind_params mdecl) ->
+  context_assumptions (ind_params mdecl) = #|pars| ->
+  inst_case_context pars u (ind_predicate_context ind mdecl idecl) =
+  vass {| binder_name := nNamed (ind_name idecl); binder_relevance := ind_relevance idecl |}
+    (mkApps (tInd ind u) (map (lift0 #|ind_indices idecl|) pars
+                          ++ to_extended_list (ind_indices idecl)))
+  :: inst_case_context pars u (ind_indices idecl).
+Proof using Type.
+  intros cu hassp hlen.
+  rewrite PCUICCasePredicate.inst_case_ind_predicate_context
+    (expand_lets_ctx_assumption_context _ _ hassp).
+  f_equal. f_equal.
+  rewrite subst_instance_mkApps /to_extended_list
+    PCUICUnivSubst.map_subst_instance_to_extended_list_k.
+  cbn [subst_instance subst_instance_constr].
+  assert (huid : subst_instance_instance u
+            (Instance.of_level_instance (abstract_instance (ind_universes mdecl))) = u)
+    by exact (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u mdecl cu).
+  rewrite huid.
+  exact (pred_head_args hlen).
+Qed.
+
+(** The parameters of a well formed match substitute the declared parameters. *)
+Lemma csc_params_subslet {Δ ci p ps mdecl idecl indices predctx} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> wf_local Σ Δ ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps mdecl idecl
+    indices predctx ->
+  (#|p.(pparams)| = #|ind_params mdecl|)
+  × subslet Σ Δ (List.rev p.(pparams)) ((ind_params mdecl)@[p.(puinst)]).
+Proof using wfΣ hIndLF.
+  intros hd wfΔ [_ wfpred cu _ _ _ _ indinst _ _].
+  pose proof (hass := hIndLF _ _ _ hd).
+  pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _ hd).
+  pose proof (wfΞ := PCUICChainProdInj.ind_params_indices_wf_local hd).
+  pose proof (wfT := PCUICChainProdInj.ind_telescope_wf_local hd cu wfΞ wfΔ).
+  destruct (PCUICCasePredicate.ctx_inst_spine_subst wfT indinst) as [sb sp].
+  destruct sp as [_ _ cs sub].
+  pose proof (hassu := PCUICChainProdInj.assumption_context_subst_instance p.(puinst) _ hass).
+  pose proof (e := PCUICChainProdInj.context_subst_assumption_rev hassu cs). subst sb.
+  assert (hnp : #|p.(pparams)| = #|ind_params mdecl|).
+  { rewrite (proj1 wfpred) -(onNpars (on_declared_inductive hd).1).
+    exact (PCUICChainProdInj.assumption_context_len hassp). }
+  split; [exact hnp|].
+  pose proof (hl := context_subst_length cs).
+  rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx in sub.
+  destruct (subslet_app_inv sub) as [hs _].
+  rewrite List.rev_app_distr in hs.
+  assert (hli : #|(ind_indices idecl)@[p.(puinst)]| = #|List.rev indices|).
+  { move: hl. rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx.
+    rewrite !length_app !List.length_rev !length_app !subst_instance_length. lia. }
+  rewrite hli skipn_all_app in hs. exact hs.
+Qed.
+
+Lemma all3_spec_all2 {Γ l l' tys} :
+  All3 (fun t u A => spec Γ t u A) l l' tys ->
+  All2 (fun a a' => ∑ C, spec Γ a a' C) l l'.
+Proof using Type.
+  induction 1; constructor; [exact (_; r)|exact IHX].
+Qed.
+
+Lemma all2_spec_lift {Γ Ξ l l'} :
+  wf_local Σ (Γ ,,, Ξ) ->
+  All2 (fun a a' => ∑ C, spec Γ a a' C) l l' ->
+  All2 (fun a a' => ∑ C, spec (Γ ,,, Ξ) a a' C)
+    (map (lift0 #|Ξ|) l) (map (lift0 #|Ξ|) l').
+Proof using wfΣ.
+  intros w h. pose proof (hcl := wf_local_closed_context (All_local_env_app_inv w).1).
+  induction h as [|a a' l l' [C c] h IH]; constructor; [|exact IH].
+  exact (_; weakening_cumulSpec0_0 w hcl c).
+Qed.
+
+Lemma assumption_context_bodies {Ξ : context} :
+  assumption_context Ξ -> All (fun d => decl_body d = None) Ξ.
+Proof using Type.
+  induction Ξ as [|d Ξ IH]; intro h; constructor.
+  - exact (PCUICCasePredicate.assumption_context_hd _ _ h).
+  - exact (IH (PCUICCasePredicate.assumption_context_tl _ _ h)).
+Qed.
+
+(** The predicate contexts at two related parameter lists and instances. *)
+Lemma pred_ctx_rel {Δ ind mdecl idecl u u'} (pars pars' : list term) :
+  declared_inductive Σ ind mdecl idecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  wf_local Σ Δ ->
+  #|pars| = #|ind_params mdecl| ->
+  subslet Σ Δ (List.rev pars) ((ind_params mdecl)@[u]) ->
+  All2 (fun a a' => ∑ C, spec Δ a a' C) pars pars' ->
+  conv_subslet Δ (List.rev pars) (List.rev pars') ((ind_params mdecl)@[u]) ->
+  forall s, typing Σ (Δ ,,, inst_case_context pars u (ind_indices idecl))
+    (mkApps (tInd ind u) (map (lift0 #|ind_indices idecl|) pars
+                          ++ to_extended_list (ind_indices idecl))) (tSort s) ->
+  conv_ctx_rel Δ (inst_case_context pars u (ind_predicate_context ind mdecl idecl))
+    (inst_case_context pars' u' (ind_predicate_context ind mdecl idecl)).
+Proof using wfΣ gaps hInj hAg hIndLF.
+  intros hd cu cu' hui wfΔ hlen hsub hall hconvp s hT.
+  pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _ hd).
+  pose proof (hlen' := All2_length hall).
+  assert (hca : forall l : list term, #|l| = #|ind_params mdecl| ->
+                 context_assumptions (ind_params mdecl) = #|l|)
+    by (intros l e; rewrite e; exact (PCUICChainProdInj.assumption_context_len hassp)).
+  rewrite (inst_pred_ctx_shape cu hassp (hca pars hlen))
+          (inst_pred_ctx_shape cu' hassp (hca pars' ltac:(lia))).
+  constructor.
+  - exact (PCUICChainProdInj.ind_indices_rel_gen gaps _ _ hd
+             (PCUICChainProdInj.ind_params_indices_wf_local hd) hassp cu cu' hui wfΔ hconvp).
+  - assert (hlenI : #|ind_indices idecl| = #|inst_case_context pars u (ind_indices idecl)|)
+      by (rewrite /inst_case_context; now len).
+    pose proof (wfI := typing_wf_local hT).
+    assert (hall' := all2_spec_lift (Ξ := inst_case_context pars u (ind_indices idecl)) wfI hall).
+    rewrite -hlenI in hall'.
+    assert (hle : #|ind_indices idecl|
+                  <= #|Δ ,,, inst_case_context pars u (ind_indices idecl)|)
+      by (rewrite hlenI /app_context length_app; lia).
+    pose proof (c := ind_app_conv (ind_indices idecl) hd cu cu' hui hle hT hall').
+    eapply all_decls_alpha_vass; [reflexivity|].
+    split; [split; [exact c|exact hT]|].
+    exact (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ c).2.
+Qed.
+
+(** A relation of two assumption telescopes, read up to names over a moved
+    base, is a context move. *)
+Lemma ctx_move_of_rel {Δ Γ X0 Y0 X Y} :
+  cumul_ctx Σ Δ Γ -> ctx_bodies_eq Δ Γ -> wf_local Σ (Δ ,,, X) ->
+  assumption_context X0 -> assumption_context Y0 ->
+  eq_context_upto_names X X0 -> eq_context_upto_names Y Y0 ->
+  conv_ctx_rel Δ X0 Y0 ->
+  ctx_move Σ (Δ ,,, X) (Γ ,,, Y).
+Proof using wfΣ.
+  intros hc hb w hX hY ex ey h.
+  split; [exact (conv_ctx_rel_move hc w hX ex ey h)|split; [exact w|]].
+  apply ctx_bodies_eq_app_assumptions; [exact hb| | |].
+  - rewrite (All2_length ex) (All2_length ey). exact (All2_fold_length h).
+  - exact (assumption_context_bodies
+             (PCUICChainProdInj.assumption_context_alpha
+                (PCUICChainProdInj.eq_context_upto_names_sym ex) hX)).
+  - exact (assumption_context_bodies
+             (PCUICChainProdInj.assumption_context_alpha
+                (PCUICChainProdInj.eq_context_upto_names_sym ey) hY)).
+Qed.
+
+Theorem case_contexts_conv : CaseContextsConvStatement Σ.
+Proof using wfΣ gaps hInj hAg hIndLF hCtorLF.
+  intros Δ Γ ci p p' pty ps ps' indices indices' mdecl idecl [hc [wfΔ hb]] hd sx sy cp.
+  pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _ hd).
+  destruct (csc_params_subslet hd wfΔ sx) as [hlen hsub].
+  destruct (csc_params_subslet hd wfΔ sy) as [hlen' _].
+  pose proof sx as [_ _ cu wfpctx epctx _ _ _ _ _].
+  pose proof sy as [_ _ cu' _ epctx' _ _ _ _ _].
+  destruct cp as [hpars [hui [hctx _]]].
+  pose proof (hall := all3_spec_all2 hpars).
+  assert (hassPu : assumption_context ((ind_params mdecl)@[p.(puinst)]))
+    by exact (PCUICChainProdInj.assumption_context_subst_instance _ _ hassp).
+  assert (wfPu : wf_local Σ (Δ ,,, (ind_params mdecl)@[p.(puinst)])).
+  { pose proof (h := PCUICChainProdInj.ind_telescope_wf_local hd cu
+                       (PCUICChainProdInj.ind_params_indices_wf_local hd) wfΔ).
+    rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx app_context_assoc in h.
+    exact (All_local_env_app_inv h).1. }
+  pose proof (hconvp := conv_subslet_of_spec wfPu hassPu hsub
+                          (All2_rev _ _ _ _ _ hall)).
+  pose proof (hass := hIndLF _ _ _ hd).
+  destruct (assumption_context_app _ _ hass) as [hassi _].
+  split.
+  - rewrite (case_predicate_context_eq epctx) in wfpctx.
+    pose proof (ex := inst_case_context_alpha p.(pparams) p.(puinst) _ _ epctx).
+    pose proof (ey := inst_case_context_alpha p'.(pparams) p'.(puinst) _ _ epctx').
+    assert (hca : context_assumptions (ind_params mdecl) = #|p.(pparams)|)
+      by (rewrite hlen; exact (PCUICChainProdInj.assumption_context_len hassp)).
+    assert (hca' : context_assumptions (ind_params mdecl) = #|p'.(pparams)|)
+      by (rewrite hlen'; exact (PCUICChainProdInj.assumption_context_len hassp)).
+    assert (hX0 : forall pars u, context_assumptions (ind_params mdecl) = #|pars| ->
+              consistent_instance_ext Σ (ind_universes mdecl) u ->
+              assumption_context (inst_case_context pars u
+                                    (ind_predicate_context ci mdecl idecl))).
+    { intros pars u e cu0. rewrite (inst_pred_ctx_shape cu0 hassp e).
+      constructor. apply PCUICValidityProj.assumption_context_subst_context.
+      exact (PCUICChainProdInj.assumption_context_subst_instance _ _ hassi). }
+    (* the last binder's type, at the instantiated indices *)
+    pose proof (ex0 := ex). rewrite (inst_pred_ctx_shape cu hassp hca) in ex0.
+    destruct (PCUICCasePredicate.eq_context_upto_names_cons_r ex0)
+      as [D [Xr [eX [hD hXr]]]].
+    pose proof (wfX := wfpctx). unfold inst_case_predicate_context in wfX.
+    rewrite eX in wfX.
+    destruct (All_local_env_tip wfX) as [wfXr hjD].
+    pose proof (hDb := PCUICCasePredicate.eq_decl_upto_names_body hD).
+    pose proof (hDt := PCUICCasePredicate.eq_decl_upto_names_type hD).
+    destruct D as [na [b|] ty]; cbn in hDb, hDt; [discriminate|]. subst ty.
+    destruct hjD as [_ [sT [hT _]]]. cbn in hT.
+    pose proof (wfI0 := PCUICChainProdInj.inst_case_indices_wf_local hd cu
+                          (PCUICChainProdInj.ind_params_indices_wf_local hd) wfΔ hsub).
+    pose proof (hT0 := context_cumulativity_typing
+                         (cumul_ctx_alpha wfI0 (PCUICChainProdInj.eq_context_upto_names_sym hXr))
+                         wfI0 hT).
+    exact (ctx_move_of_rel hc hb wfpctx (hX0 _ _ hca cu) (hX0 _ _ hca' cu') ex ey
+             (pred_ctx_rel _ _ hd cu cu' hui wfΔ hlen hsub hall hconvp sT hT0)).
+  - intros k cdecl br br' hk ebr ebr' wfbr.
+    pose proof (hdc := (conj hd hk : declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl)).
+    assert (hCB : forall pars u, assumption_context
+              (inst_case_context pars u (cstr_branch_context ci mdecl cdecl))).
+    { intros pars u. apply PCUICValidityProj.assumption_context_subst_context.
+      apply PCUICChainProdInj.assumption_context_subst_instance.
+      rewrite /cstr_branch_context (expand_lets_ctx_assumption_context _ _ hassp).
+      apply PCUICValidityProj.assumption_context_subst_context.
+      exact (hCtorLF _ _ _ _ _ hdc). }
+    exact (ctx_move_of_rel hc hb wfbr (hCB _ _) (hCB _ _)
+             (inst_case_context_alpha _ _ _ _ ebr) (inst_case_context_alpha _ _ _ _ ebr')
+             (branch_ctx_rel_gen _ _ hdc cu cu' hui wfΔ hconvp)).
+Qed.
+
 Lemma ctx_move_refl {Δ} : wf_local Σ Δ -> ctx_move Σ Δ Δ.
 Proof using Type.
   intro w. split; [exact (cumul_ctx_pb_refl w)|split; [exact w|exact ctx_bodies_eq_refl]].
@@ -2621,7 +3046,7 @@ Lemma predicate_hybrid {Γ Δ ci mdecl idecl pD px py pty1 pty2 psx psD psD' ind
   cumul_predicate specR (compare_universe Σ Conv) Δ px pD pty1 psx ->
   cumul_predicate specR (compare_universe Σ Conv) Δ pD py pty2 psD' ->
   ∑ pty, cumul_predicate hybR (compare_universe Σ Conv) Δ px py pty psx.
-Proof using wfΣ gaps hAg hCaseCtx.
+Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
   intros hm hd so orc sx sD hret cxD cDy.
   destruct (spine_oracles_all2 so) as [tys hall].
   exists tys.
@@ -2636,8 +3061,8 @@ Proof using wfΣ gaps hAg hCaseCtx.
     pose proof sD as [? ? ? ? epD ? ? ? ? ?].
     pose proof (e1 := case_predicate_context_eq epx).
     pose proof (e2 := case_predicate_context_eq epD).
-    pose proof (hm1 := (hCaseCtx Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD').1).
-    pose proof (hmR := (hCaseCtx Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
+    pose proof (hm1 := (case_contexts_conv Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD').1).
+    pose proof (hmR := (case_contexts_conv Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
                           (ctx_move_refl hm.2.1) hd sx sD cxD').1).
     pose proof (ret2' := move_spec hmR ret2).
     rewrite e1 in hret.
@@ -2667,7 +3092,7 @@ Lemma branch_hybrid {Γ Δ ci mdecl idecl pD px k cdecl brD brx bry pty1 psx psD
   cumul_branch specR Δ pD brD bry t2 ->
   cumul_branch hybR Δ px brx bry
     (case_branch_type ci.(ci_ind) mdecl idecl px brx (case_predicate_term ci mdecl idecl px) k cdecl).2.
-Proof using wfΣ gaps hAg hCaseCtx.
+Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
   intros hm hd hk sx sD cxD [hbD orc] eD ex [wfx hbx] [ctx1 b1] [ctx2 b2].
   assert (eqD : (case_branch_type ci mdecl idecl pD brD (case_predicate_term ci mdecl idecl pD)
                    k cdecl).1 = inst_case_branch_context pD brD)
@@ -2681,9 +3106,9 @@ Proof using wfΣ gaps hAg hCaseCtx.
                 (case_predicate_term ci mdecl idecl px) k cdecl).2) in *.
   rewrite eqD in hbD, orc. rewrite eqx in wfx, hbx.
   clearbody TD TX.
-  pose proof (hmv := (hCaseCtx Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD).2
+  pose proof (hmv := (case_contexts_conv Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD).2
                        k cdecl brx brD hk ex eD wfx).
-  pose proof (hmR := (hCaseCtx Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
+  pose proof (hmR := (case_contexts_conv Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
                         (ctx_move_refl hm.2.1) hd sx sD cxD).2 k cdecl brx brD hk ex eD wfx).
   pose proof (s1 := spec_align gaps hAg hbx b1).
   pose proof (s2 := spec_align gaps hAg (spec_typed gaps s1).2 (move_spec hmR b2)).
@@ -2721,7 +3146,7 @@ Lemma branches_hybrid_gen {Γ Δ ci mdecl idecl pD px pty1 psx psD indx indD} k 
   cumul_branches specR Δ px brsx brsD typs1 ->
   cumul_branches specR Δ pD brsD brsy typs2 ->
   ∑ typs, cumul_branches hybR Δ px brsx brsy typs.
-Proof using wfΣ gaps hAg hCaseCtx.
+Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
   intros hm hd hn sx sD cxD orcs eDs txs.
   induction orcs as [k|k cdecl ctors brD brsD orc orcs IH]
     in brsx, brsy, typs1, typs2, hn, eDs, txs |- *; intros h1 h2.
@@ -2758,7 +3183,7 @@ Lemma branches_hybrid {Γ Δ ci mdecl idecl pD px pty1 psx psD indx indD brsD br
   cumul_branches specR Δ px brsx brsD typs1 ->
   cumul_branches specR Δ pD brsD brsy typs2 ->
   ∑ typs, cumul_branches hybR Δ px brsx brsy typs.
-Proof using wfΣ gaps hAg hCaseCtx.
+Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
   intros hm hd sx sD cxD orcs [_ tDs] [_ txs].
   intros h1 h2.
   refine (branches_hybrid_gen 0 idecl.(ind_ctors) _ _ _ _ _ hm hd _ sx sD cxD orcs _ txs h1 h2).
@@ -2781,7 +3206,7 @@ Lemma case_neutral_case {Γ ci p c brs mdecl idecl indices} :
     0 idecl.(ind_ctors) brs ->
   neutral_oracle Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
   neutral_oracle Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c).
-Proof using wfΣ norm gaps hTest hHead hAg hCaseCtx.
+Proof using wfΣ norm gaps hTest hHead hAg hInj hIndLF hCtorLF.
   intros hd hty hrel so orc orcs IH Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
   destruct (decl_ne_case_r hrel hx1)
     as [px [cx [brsx [ptyx [psx [psD [typsx [indx [indD [mdx [idx [-> [datx dcx1]]]]]]]]]]]]].
@@ -2907,7 +3332,7 @@ Lemma case_neutral_irrel_core {Γ ci p c brs mdecl idecl indices} :
      cumul_branches specR Δ p brs brsy typs2 ->
      ∑ typs, cumul_branches hybR Δ px brsx brsy typs) ->
   neutral_oracle Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c).
-Proof using wfΣ gaps hAg hProof hCaseCtx.
+Proof using wfΣ gaps hAg hProof hInj hIndLF hCtorLF.
   intros hd hty hirr so orc BR Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
   destruct (decl_ne_case_irrel_r hirr hx1)
     as [px [cx [brsx [ptyx [psx [psD [typsx [indx [indD [mdx [idx [-> datx]]]]]]]]]]]].
@@ -2944,7 +3369,7 @@ Lemma case_neutral_case_irrel {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci
     0 [d.(ic_cdecl)] [d.(ic_branch)] ->
   neutral_oracle Σ Γ (tCase ci p c brs)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
-Proof using wfΣ gaps hAg hProof hCaseCtx.
+Proof using wfΣ gaps hAg hProof hInj hIndLF hCtorLF.
   intros so orc orcs.
   apply (case_neutral_irrel_core d.(ic_declared) d.(ic_case_typing) d.(ic_relevance) so orc).
   intros Δ px pty1 psx psD indx indD brsx brsy typs1 typs2 hm cscx cscD cpx cbtD cbtx cbx cby.
@@ -2962,7 +3387,7 @@ Lemma case_neutral_case_empty {Γ ci p c mdecl idecl indices} :
   spine_oracles Σ Γ (idecl.(ind_type)@[p.(puinst)]) p.(pparams) ->
   type_oracle Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ->
   neutral_oracle Σ Γ (tCase ci p c []) (case_result_type ci mdecl idecl p indices c).
-Proof using wfΣ gaps hAg hProof hCaseCtx.
+Proof using wfΣ gaps hAg hProof hInj hIndLF hCtorLF.
   intros hd _ hty hirr so orc.
   apply (case_neutral_irrel_core hd hty hirr so orc).
   intros Δ px pty1 psx psD indx indD brsx brsy typs1 typs2 _ _ _ _ _ _ cbx cby.

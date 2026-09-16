@@ -828,15 +828,16 @@ What coincidence still rests on, as named hypotheses of the `Cases` section:
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
   cofixpoints), and the record telescopes `ctor_param_telescope` and
   `record_proj_telescope` shared with soundness;
-- `CaseContextsConvStatement`, new: along a declarative conversion of two
-  match predicates, the instantiated predicate context and every branch
-  context of the left one move to those of the right one (`cumul_ctx`, well
-  formedness, equal let bodies). It is the context conversion that
-  substituting convertible parameters at related instances into one
-  declared context gives, and is the first residue to discharge.
-
-The four new statements live beside the proof in that file, which is their
-only consumer. To state the match cases the declarative neutral relation's
+The three new inversion statements live beside the proof in that file,
+which is their only consumer. A fourth, `CaseContextsConvStatement` (along a
+declarative conversion of two match predicates, the instantiated predicate
+context and every branch context of the left one move to those of the right
+one), is PROVED there as `case_contexts_conv` and is no longer a hypothesis.
+Its proof rests on the let-free telescopes: the parameters become a
+`conv_subslet`, the index and branch contexts are then the substitution and
+universe instance congruences of `PCUICChainProdInj`, and the scrutinee binder
+of the predicate context is an application of the inductive whose spine is
+walked along its rigid arity. To state the match cases the declarative neutral relation's
 match inversion now also returns the relevance premises of `dne_Case_rel`.
 
 ### 1a. Let traversal in `conv_spine`, repaired 2026-09-15 (141)
@@ -1201,8 +1202,7 @@ the theorem and the hypotheses it rests on. The legacy relation cannot satisfy
 it (1-), so the inventory below that concerns legacy (O8) is history.
 
 The remaining work is to discharge those hypotheses, most direct first:
-`CaseContextsConvStatement` (context conversion under substitution), then the
-inversion properties 4 and 7, and uniqueness of types. **The
+the inversion properties 4 and 7, then uniqueness of types. **The
 `gaps` circularity of 1b is unchanged**: completeness uses
 `cumulSpec0_typing` throughout, as every result above does.
 

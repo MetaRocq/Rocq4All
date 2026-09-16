@@ -694,9 +694,9 @@ the deep normalization derivation of the left side, following Lennon-Bertrand
 (FSCD 2025), and `hybrid_coincidence` pairs it with soundness. It needs no
 separate reflexivity, symmetry or transitivity of the algorithm. Its
 hypotheses are named in `TO_REVIEW.md` (section 1-): normalization, uniqueness
-of types, the inversion properties 1, 4 and 7 of that paper, let-free and
-record telescopes, and the movement of match contexts along a predicate
-conversion.
+of types, the inversion properties 1, 4 and 7 of that paper, and let-free and
+record telescopes. The movement of match contexts along a predicate
+conversion is proved there (`case_contexts_conv`).
 
 No new axiom or admitted proof is introduced. `Print Assumptions` reports
 inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
@@ -727,8 +727,8 @@ In particular, the next metatheory step must address:
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
-4. Discharge the hypotheses of `hybrid_coincidence`, starting with
-   `CaseContextsConvStatement`.
+4. Discharge the hypotheses of `hybrid_coincidence`, starting with the
+   inversion properties 4 and 7.
 5. Migration of progress, total checking, and the remaining injectivity
    consequences off the legacy presentation. The generic spine traverses
    lets now; older substitution lemmas restricted to assumption contexts
