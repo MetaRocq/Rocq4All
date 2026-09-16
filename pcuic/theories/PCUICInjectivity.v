@@ -325,7 +325,27 @@
     for.  So the induction carries the FUNCTION that moves a judgement back to
     the fixed context and extends it by one context conversion per step: a
     chain of contexts walked one declaration at a time, the same move [Chain]
-    makes on types and for the same reason. *)
+    makes on types and for the same reason.
+
+    ** 11. The relevance certificate of an applied inductive, section 15
+
+    [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v: an applied
+    inductive whose DECLARATION announces [Relevant] is a relevant type.  It
+    is what is left over by the weak head rules reading relevance off the
+    declaration, as Conversion/PCUICNormal.v does, while [red1]'s
+    [red_iota_rel] and [cumul_fix] still ask for the semantic certificate.
+
+    [is_relevant] wants a SORTING, and the sort a derivation happens to end at
+    is not syntactically the declared one.  What relates the two is the CHAIN
+    that PCUICIndSpine.v's arity walk already computes and used to discard:
+    replaying the spine over the declared arity lands at a telescope over the
+    DECLARED sort, chain-connected to the type the derivation is at.  A
+    telescope with an assumption left weak head reduces to a PRODUCT, and
+    [chain_shape] of section 11 says a chain preserves the head shape, so a
+    telescope chain-connected to a SORT has none; with only lets left it
+    reduces to the declared sort itself, a sort being closed and so untouched
+    by the substitutions.  Validity supplies the one sorting the walk starts
+    from, so this is Property 1 plus validity and nothing else. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -342,7 +362,8 @@ From MetaRocq.PCUIC Require Import
      PCUICOpenStatements PCUICTypeShape PCUICWhnfTypeShape PCUICCumulTyping
      PCUICRecordEta PCUICAlgoConvSubst PCUICValidity PCUICValidityCase
      PCUICIndSpine PCUICSortRelevance PCUICValidityProj PCUICValidityFull
-     PCUICWfUniverses PCUICNoBlock PCUICConstructSpine PCUICTelescopeChain.
+     PCUICWfUniverses PCUICNoBlock PCUICConstructSpine PCUICTelescopeChain
+     PCUICWeakeningEnvTyp.
 
 From Stdlib Require Import ssreflect ssrbool Lia.
 
@@ -2482,3 +2503,161 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
 Qed.
 
 End ChainProdInj.
+
+(* ========================================================================== *)
+(** * 15. The relevance certificate of an applied inductive                   *)
+(*                                                                            *)
+(*  [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v: an applied  *)
+(*  inductive whose DECLARATION announces [Relevant] is a relevant type.       *)
+(*                                                                            *)
+(*  The weak-head rules read relevance off the declaration, as                 *)
+(*  Conversion/PCUICNormal.v does, so nothing carries the semantic certificate *)
+(*  any more; [red1]'s [red_iota_rel] and [cumul_fix] still want it, and this  *)
+(*  is what produces it.                                                       *)
+(*                                                                            *)
+(*  The whole difficulty is that [is_relevant] wants a SORTING, and the sort a *)
+(*  derivation happens to end at is not syntactically the one the declaration  *)
+(*  announces.  What relates them is the CHAIN that                            *)
+(*  [PCUICIndSpine.ind_app_arity_spine_chain_from_telescope] carries: replaying *)
+(*  the spine over the declared arity lands at a telescope over the declared   *)
+(*  sort, chain-connected to the type the derivation is at.  A telescope with  *)
+(*  an assumption weak-head reduces to a PRODUCT, and a chain preserves the    *)
+(*  head shape, so a telescope chain-connected to a SORT has no assumptions    *)
+(*  left; with only lets it reduces to the declared sort itself, a sort being  *)
+(*  closed and so untouched by the substitutions.                              *)
+(* ========================================================================== *)
+
+Section IndRelevance.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+(** A telescope over a sort with NO assumptions reduces to that sort: every
+    binder is a let, and a sort is closed, so the substitutions do nothing. *)
+Lemma whred_telescope_no_assumptions {Γ} (n : nat) :
+  forall Δ ps, #|Δ| <= n -> context_assumptions Δ = 0 ->
+  whred (Σ := Σ) Γ (it_mkProd_or_LetIn Δ (tSort ps)) (tSort ps).
+Proof using Type.
+  induction n as [|n IH]; intros Δ ps hn hass.
+  - destruct Δ as [|d Δ']; [apply whred_refl|cbn in hn; lia].
+  - destruct Δ as [|d Δ' _] using rev_ind.
+    + apply whred_refl.
+    + rewrite it_mkProd_or_LetIn_app.
+      rewrite length_app in hn. cbn in hn.
+      rewrite context_assumptions_app in hass. cbn in hass.
+      destruct d as [dna [db|] dty].
+      2:{ cbn in hass. lia. }
+      cbn.
+      eapply whred_step; [apply wh_zeta|].
+      rewrite /subst1 subst_it_mkProd_or_LetIn. cbn.
+      refine (IH (subst_context [db] 0 Δ') ps _ _).
+      * len.
+      * rewrite context_assumptions_subst_context. cbn in hass. lia.
+Qed.
+
+(** With an assumption left, the same walk reaches a PRODUCT instead. *)
+Lemma whred_telescope_assumption {Γ} (n : nat) :
+  forall Δ ps, #|Δ| <= n -> context_assumptions Δ <> 0 ->
+  ∑ nb Ab Bb, whred (Σ := Σ) Γ (it_mkProd_or_LetIn Δ (tSort ps)) (tProd nb Ab Bb).
+Proof using Type.
+  induction n as [|n IH]; intros Δ ps hn hass.
+  - destruct Δ as [|d Δ']; [cbn in hass; lia|cbn in hn; lia].
+  - destruct Δ as [|d Δ' _] using rev_ind.
+    + cbn in hass. lia.
+    + rewrite it_mkProd_or_LetIn_app.
+      rewrite length_app in hn. cbn in hn.
+      rewrite context_assumptions_app in hass. cbn in hass.
+      destruct d as [dna [db|] dty]; cbn.
+      2:{ exists dna, dty, (it_mkProd_or_LetIn Δ' (tSort ps)).
+          apply whred_refl. }
+      cbn in hass.
+      destruct (IH (subst_context [db] 0 Δ') ps ltac:(len; lia)
+                  ltac:(rewrite context_assumptions_subst_context; lia))
+        as (nb & Ab & Bb & r).
+      exists nb, Ab, Bb.
+      eapply whred_step; [apply wh_zeta|].
+      rewrite /subst1 subst_it_mkProd_or_LetIn. cbn. exact r.
+Qed.
+
+(** Retyping a term along a weak head reduction of its TYPE, which is (O2) at
+    every step plus the boundary the reduction's own decoration would carry. *)
+Lemma retype_along_whred {Γ s A B w} :
+  Σ ;;; Γ |- A : tSort s -> whred (Σ := Σ) Γ A B ->
+  Σ ;;; Γ |- w : A -> Σ ;;; Γ |- w : B.
+Proof using wfΣ hO2 gaps.
+  intros hA r. revert s hA. induction r as [A|A A' B st r ih];
+    intros s hA hw; [exact hw|].
+  pose proof (hc := hO2 Γ A A' (tSort s) hA st).
+  pose proof (hA' := snd (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hc)).
+  refine (ih s hA' _).
+  eapply type_Cumul; [exact hw|exact hA'|exact hc].
+Qed.
+
+(** An applied inductive that IS a type is a type at the sort its declaration
+    announces. *)
+Theorem ind_app_at_declared_sort (gv : validity_global Σ)
+  {Γ ind u args mdecl idecl s} :
+  declared_inductive Σ ind mdecl idecl ->
+  Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
+  Σ ;;; Γ |- mkApps (tInd ind u) args : tSort (idecl.(ind_sort)@[u]).
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros decli hs.
+  pose proof (hiat := typing_ind_app_type hs ind u args eq_refl).
+  destruct (ind_app_arity_spine_chain_from_telescope
+              (Σ := Σ) (telescope_chain_app_of_inj hTest hInj hO2 hWhnf gaps)
+              Γ ind u args (tSort s) mdecl idecl decli hiat) as (T' & sp & ch).
+  pose proof (harity := ind_type_arity (Σ := Σ) (u := u) decli).
+  pose proof sp as sp'. rewrite harity in sp'.
+  destruct (arity_spine_sort (Σ := Σ) _ sp') as [Δ' eT']. subst T'.
+  destruct (ind_app_type_args (Σ := Σ) decli hiat) as [cu _].
+  pose proof (hX := type_arity_spine (Σ := Σ)
+                      (type_Ind Σ Γ ind u mdecl idecl (typing_wf_local hs) decli cu)
+                      sp).
+  destruct (Nat.eq_dec (context_assumptions Δ') 0) as [h0|hne].
+  (* a leftover assumption would make the telescope reduce to a PRODUCT, and
+     a chain preserves the head shape, so it cannot end at a sort *)
+  2:{ exfalso.
+      destruct (whred_telescope_assumption (Γ := Γ) #|Δ'| Δ'
+                  ((ind_sort idecl)@[u]) (le_n _) hne) as (nb & Ab & Bb & r).
+      pose proof (e := chain_shape hTest hInj hO2 hWhnf gaps ch _ _
+                         r (whnf_tProd Σ Γ nb Ab Bb)
+                         (whred_refl Γ (tSort s)) (whnf_tSort Σ Γ s)).
+      cbn in e. discriminate e. }
+  (* with only lets left it reduces to the declared sort itself *)
+  pose proof (r := whred_telescope_no_assumptions (Γ := Γ) #|Δ'| Δ'
+                     ((ind_sort idecl)@[u]) (le_n _) h0).
+  destruct (validity_mod gv hX) as (_ & sT & hT & _). cbn in hT.
+  exact (retype_along_whred hT r hX).
+Qed.
+
+(** The lookup form of a declaration's relevance, as
+    Conversion/PCUICNormalCaseRelevance.v states it; repeated here because
+    that file is not upstream of this one. *)
+Lemma inductive_relevance_of_declared {ind mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  inductive_relevance Σ ind = Some idecl.(ind_relevance).
+Proof using wfΣ.
+  intro hd. unfold inductive_relevance.
+  rewrite (declared_inductive_lookup_gen
+             (declared_inductive_to_gen (wfΣ := wfΣ) hd)). reflexivity.
+Qed.
+
+Theorem ind_relevance_certificate_of_inj (gv : validity_global Σ) :
+  ind_relevance_certificate Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros Γ ind u args w hw hlook.
+  destruct (validity_mod gv hw) as (_ & s & hs & _). cbn in hs.
+  pose proof (hiat := typing_ind_app_type hs ind u args eq_refl).
+  destruct (ind_app_type_declared (Σ := Σ) hiat) as (mdecl & idecl & decli).
+  pose proof (hlook' := inductive_relevance_of_declared decli).
+  rewrite hlook in hlook'. noconf hlook'.
+  exists ((ind_sort idecl)@[u]). split.
+  - exact (ind_app_at_declared_sort gv decli hs).
+  - apply relevance_subst. rewrite H.
+    exact (ind_relevance_compat (on_declared_inductive decli).2).
+Qed.
+
+End IndRelevance.
