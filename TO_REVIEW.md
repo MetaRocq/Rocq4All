@@ -257,6 +257,37 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: `fix_relevance_certificate` is proved, from
+`relevance_exclusive`.** It is `fix_relevance_certificate_of` in
+PCUICInjectivity.v, from `relevance_exclusive` and `fix_arg_ind_type` and
+nothing else.
+
+The argument runs through the previous entry. The recursive argument's
+DECLARED type is an applied inductive, which is what `fix_arg_ind_type` says
+and which one; `ind_app_at_declared_sort` sorts it at the sort its declaration
+announces; so an `Irrelevant` declaration would make the argument inhabit an
+irrelevant type as well as the relevant one the rule gave it, and
+`relevance_exclusive` closes the case. Cutting the spine at the recursive
+argument and dropping what comes after it is two small list lemmas.
+
+*The dependence on `relevance_exclusive` is not an artefact.* The rule's
+`Targ` is ANY type the recursive argument was assigned and the selector reads
+the inductive off the fixpoint's declared telescope, so the two agree exactly
+when the relevance of a type does not depend on which type the argument was
+given. That is the statement, so no proof of it can avoid the assumption.
+What can be said is that it costs nothing new: at the certificate's only
+consumer, `PCUICAlgoConvComplete.v`, `relevance_exclusive` is already assumed,
+for `case_relevance_of_is_relevant`, which is the same bridge at the match.
+
+So the relevance correction is now fully accounted for. Of its three
+residues, `ind_relevance_certificate` is proved from Property 1 and validity,
+`fix_relevance_defined` is proved from `fix_arg_ind_type`, and
+`fix_relevance_certificate` is proved from `relevance_exclusive` and
+`fix_arg_ind_type`. Nothing new is open; what remains is
+`relevance_exclusive`, which the branch already carried, and
+`fix_arg_ind_type`, which is `wf_fixpoint` read through the spine and is a
+structural obligation of PCUICConstructSpine.v rather than a new one.
+
 **2026-09-16: `ind_relevance_certificate` is proved.** An applied inductive
 whose declaration announces `Relevant` is a relevant type. It is
 `ind_relevance_certificate_of_inj` in PCUICInjectivity.v, from the injectivity

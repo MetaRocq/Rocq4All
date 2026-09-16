@@ -248,7 +248,15 @@ Definition ind_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Ty
     reads the inductive off the fixpoint's DECLARED telescope, so the two
     agree only once the relevance of a type is known to be independent of
     which type the argument was given.  That independence is the relevance
-    uniqueness this branch parks; [relevance_exclusive] is half of it. *)
+    uniqueness this branch parks; [relevance_exclusive] is half of it.
+
+    PROVED, in PCUICInjectivity.v as [fix_relevance_certificate_of], from
+    [relevance_exclusive] and [fix_arg_ind_type] and nothing else: the
+    argument's declared type is an applied inductive and is a type at the sort
+    its declaration announces, so an irrelevant declaration would make the
+    argument inhabit an irrelevant type as well as the relevant one the rule
+    gave it.  The dependence on [relevance_exclusive] is not an artefact: it
+    is what the statement says. *)
 Definition fix_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ mfix idx args narg fn arg Targ T,
     typing Σ Γ (mkApps (tFix mfix idx) args) T ->

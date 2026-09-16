@@ -345,7 +345,29 @@
     telescope chain-connected to a SORT has none; with only lets left it
     reduces to the declared sort itself, a sort being closed and so untouched
     by the substitutions.  Validity supplies the one sorting the walk starts
-    from, so this is Property 1 plus validity and nothing else. *)
+    from, so this is Property 1 plus validity and nothing else.
+
+    ** 12. The relevance certificate of a fixpoint, section 16
+
+    [fix_relevance_certificate] of Conversion/PCUICNormalLegacy.v is the
+    converse reading, from the semantic certificate [cumul_fix] carries to the
+    operational selector [wh_fix] asks for, and it does NOT come out of
+    Property 1 alone.  The rule's [Targ] is any type the recursive argument
+    was assigned, and the selector reads the inductive off the fixpoint's
+    declared telescope, so the two agree only once the relevance of a type is
+    known to be independent of which type the argument was given.  That is
+    [relevance_exclusive], which the development already carries for
+    completeness, and which is the one place this file takes something that is
+    not Property 1.
+
+    What section 15 buys is the other half.  The argument's DECLARED type is
+    an applied inductive, [fix_arg_ind_type] of PCUICConstructSpine.v saying
+    which one, and section 15 sorts it at the sort its declaration announces;
+    so an [Irrelevant] declaration would make the argument inhabit an
+    irrelevant type as well as the relevant one the rule gave it, and
+    [relevance_exclusive] closes the case.  At the certificate's only
+    consumer, Conversion/PCUICAlgoConvComplete.v, [relevance_exclusive] is
+    already assumed, so this costs that layer nothing new. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -2661,3 +2683,84 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
 Qed.
 
 End IndRelevance.
+
+(* ========================================================================== *)
+(** * 16. The relevance certificate of a fixpoint                             *)
+(*                                                                            *)
+(*  [fix_relevance_certificate] of Conversion/PCUICNormalLegacy.v: from the    *)
+(*  SEMANTIC certificate the declarative [cumul_fix] carries to the            *)
+(*  OPERATIONAL selector [wh_fix] asks for.  It is the converse of section 15, *)
+(*  and unlike it, it does not come out of Property 1 alone.                   *)
+(*                                                                            *)
+(*  The rule's [Targ] is ANY type the recursive argument was assigned, while   *)
+(*  the selector reads the inductive off the fixpoint's declared telescope, so *)
+(*  the two agree only once the relevance of a type is known to be independent *)
+(*  of which type the argument was given.  That is [relevance_exclusive], the  *)
+(*  statement the development already carries for completeness.  What section  *)
+(*  15 buys is the other half: the argument's DECLARED type is an applied      *)
+(*  inductive, and it is a type at the sort its declaration announces, so if   *)
+(*  the declaration said [Irrelevant] the argument would inhabit an irrelevant *)
+(*  type as well as a relevant one.                                           *)
+(* ========================================================================== *)
+
+Section FixRelevance.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+(** Splitting a list at a position, as [nth_error] reports it. *)
+Lemma nth_error_split_at {A} {l : list A} {n a} :
+  nth_error l n = Some a -> ∑ l1 l2, (l = l1 ++ a :: l2) × #|l1| = n.
+Proof using Type.
+  induction l as [|x l ih] in n |- *; intro h; [now destruct n|].
+  destruct n as [|n]; cbn in h.
+  - noconf h. exists [], l. split; reflexivity.
+  - destruct (ih n h) as (l1 & l2 & -> & <-).
+    exists (x :: l1), l2. split; reflexivity.
+Qed.
+
+(** The head of a well typed spine is well typed: [type_App] types its
+    function, and the spine is that one step iterated. *)
+Lemma typing_mkApps_fn {Γ g l T} :
+  Σ ;;; Γ |- mkApps g l : T -> ∑ T', Σ ;;; Γ |- g : T'.
+Proof using wfΣ.
+  revert g T. induction l as [|a l ih]; intros g T h; [now exists T|].
+  cbn in h. destruct (ih _ _ h) as [T' h'].
+  destruct (inversion_App h') as (na & A & B & hf & _).
+  now exists (tProd na A B).
+Qed.
+
+Theorem fix_relevance_certificate_of (gv : validity_global Σ)
+  (hrel : relevance_exclusive Σ) (hfixarg : fix_arg_ind_type (Σ := Σ)) :
+  fix_relevance_certificate Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros Γ mfix idx args narg fn arg Targ T hT hu hnth hargT hrelT.
+  (* cut the spine at the recursive argument and drop what comes after it *)
+  destruct (nth_error_split_at hnth) as (l1 & l2 & -> & hl1).
+  replace (l1 ++ arg :: l2) with ((l1 ++ [arg]) ++ l2) in hT
+    by (rewrite <- app_assoc; reflexivity).
+  rewrite (mkApps_app (tFix mfix idx) (l1 ++ [arg]) l2) in hT.
+  destruct (typing_mkApps_fn hT) as [A hA].
+  rewrite (mkApps_app (tFix mfix idx) l1 [arg]) in hA. cbn in hA.
+  (* the declared inductive of the recursive argument *)
+  destruct (hfixarg Γ mfix idx l1 arg narg fn A hu hl1 hA)
+    as (ind & ui & sp & mdecl & idecl & decli & hrec & ha).
+  unfold fix_relevance. rewrite hrec.
+  rewrite (inductive_relevance_of_declared decli).
+  destruct (ind_relevance idecl) eqn:eir; [reflexivity|].
+  (* an irrelevant declaration would make the argument inhabit an irrelevant
+     type as well as the relevant [Targ] the rule gave it *)
+  exfalso.
+  destruct (validity_mod gv ha) as (_ & s & hs & _). cbn in hs.
+  pose proof (hsort := ind_app_at_declared_sort
+                         hTest hInj hO2 hWhnf gaps gv decli hs).
+  refine (hrel Γ arg Targ (mkApps (tInd ind ui) sp) hargT ha hrelT _).
+  exists ((ind_sort idecl)@[ui]). split; [exact hsort|].
+  apply relevance_subst. rewrite <- eir.
+  exact (ind_relevance_compat (on_declared_inductive decli).2).
+Qed.
+
+End FixRelevance.
