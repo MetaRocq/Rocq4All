@@ -158,25 +158,17 @@ Let hWhnfOf : WhnfOfStatement Σ :=
 Let hSpecTyped : SpecTypedStatement Σ :=
   fun Γ pb t u A h => cumulSpec0_typing Σ wfΣ gaps Γ pb t u A h.
 
-(** What VALIDITY costs, and the only validity hypothesis of this section.
-    PCUICValidityFull.v runs the validity induction with [isType] as its
-    predicate, filling all five global head cases, so validity is no longer a
-    source of debt: what is left is [telescope_chain_app], one application step
-    down a telescope over a rigid codomain, which is injectivity of [tProd] for
-    the typed conversion.  Conversion/PCUICTypeShape.v and PCUICConstructSpine.v
-    park the same fact at other codomains.  [validity_global] follows in the
-    line just after. *)
-(** What is left of validity on this branch: the sort of a PROJECTION's
-    instantiated type, from the scrutinee's typing.  Validity itself is a
-    THEOREM ([PCUICValidityFull.validity_full], section 120 of TO_REVIEW.md);
-    this is what [type_Proj] and [cn_Proj] carrying that typing leave open,
-    and it is what a file that BUILDS a projection comparison at a new
-    universe instance and parameter spine, as [refl_ne_proj] and
-    [complete_Proj] do, has to produce.  Strictly weaker than the
-    [telescope_chain_app_env] that used to stand here. *)
-(** [ValidityProjStatement] used to stand here.  It is a THEOREM now,
-    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity; section 129 of TO_REVIEW.md. *)
+(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
+    validity by an induction with [isType] as its predicate, filling all five
+    global head cases; the only residue is [telescope_chain_app], one
+    application step down a telescope over a rigid codomain, which is
+    injectivity of [tProd] for the typed conversion.
+    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
+    other codomains.  The sort of a PROJECTION's instantiated type, which a
+    file that BUILDS a projection comparison at a new universe instance and
+    parameter spine has to produce (here [refl_ne_proj] and [complete_Proj]),
+    is [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope
+    facts below and validity. *)
 
 (** Validity, in the form PCUICValidity.v takes it: the global-head residue
     [validity_global], from which [validity_sort] gives a sorting of any type
@@ -240,9 +232,9 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     file is the only one left with a DIRECT use, at [refl_ne_proj] and at the
     [cd_ne_ind] case of the completeness goal, where the universe instance and
     the parameter spine are the NEW ones [NeutralIndTypeStatement] returns and
-    so the sort cannot be read off the [type_Proj] derivation.  Section 129 of
-    TO_REVIEW.md; before it, this was a hypothesis, and it was what made the
-    (O8) route to [IndParamsStatement] circular. *)
+    so the sort cannot be read off the [type_Proj] derivation.  As a
+    hypothesis it was what made the (O8) route to [IndParamsStatement]
+    circular. *)
 Let hProjSort : @ValidityProjStatement cf Σ :=
   @PCUICRecordEta.validity_proj_of_telescopes cf Σ wfΣ
     (@PCUICIndSpine.ind_spine_inversion cf Σ wfΣ gv)
@@ -292,7 +284,7 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
     thing that has to be assumed for them is the LAMBDA residue,
     [no_prod_chain_to_sort]: no chain of [Cumul] steps takes a product to a
     sort.  That is one assumption for one, and [no_prod_chain_to_sort] is
-    genuinely smaller than what it serves.  It is no longer open: PROVED in
+    genuinely smaller than what it serves.  It is not open: PROVED in
     PCUICInjectivity.v as [no_prod_chain_to_sort_of_inj], over the injectivity
     of the type constructors. *)
 Context (hProdChain : @no_prod_chain_to_sort cf Σ).
@@ -588,8 +580,8 @@ Qed.
 Lemma complete_beta {Γ pb na A t a B sB} :
   lift_typing typing Σ Γ (j_vass na A) ->
   Σ ;;; Γ ,, vass na A |- t : B ->
-  (* the rule's new premise, mirrored here so that the (O8) induction can pass
-     it straight through: section 116 of TO_REVIEW.md *)
+  (* the rule's sort premise, mirrored here so that the (O8) induction can
+     pass it straight through *)
   Σ ;;; Γ ,, vass na A |- B : tSort sB ->
   Σ ;;; Γ |- a : A ->
   Σ ;;; Γ ⊢ tApp (tLambda na A t) a ≤A[pb] t {0 := a} : B {0 := a}.
@@ -2562,7 +2554,7 @@ Lemma complete_Case
   case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
                      ptm brs ->
   (* the three MIRROR premises the rule now carries; this direction receives
-     them and passes them on.  Section 124 of TO_REVIEW.md. *)
+     them and passes them on. *)
   Σ ;;; Γ ,,, predctx' |- p'.(preturn) : tSort ps' ->
   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl idecl
                        indices' predctx' ->

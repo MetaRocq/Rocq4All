@@ -106,24 +106,15 @@ Context (hIndRel : ind_relevance_certificate Σ).
 Context (hSort : @no_sort_at_sProp cf Σ).
 
 (** Validity, in the form [cn_Rel] needs: the inferred type of a variable is
-    itself a type, so the checking layer can be reflexive at it.  What is
-    assumed is only what validity costs, [telescope_chain_app] of
-    PCUICValidityFull.v, which is three statements about INDUCTIVE
-    DECLARATIONS and nothing about conversion or reduction. *)
-(** What is left of validity on this branch.  Validity itself is a THEOREM
-    ([PCUICValidityFull.validity_full], section 120 of TO_REVIEW.md).  This
-    section wants one thing beyond it, the PARAMETER SUBSLET of an inductive
-    application, at [cd_eta_record]; [IndParamsStatement] is that fact, it is
-    strictly weaker than the [telescope_chain_app_env] that used to stand
-    here, and the projection sort the soundness reconstructions need follows
-    from it. *)
-Context (hIndParams : @IndParamsStatement cf Σ).
-
-(** The projection sort the soundness reconstructions need used to be derived
-    from [hIndParams] here.  It no longer is: it is a THEOREM,
+    itself a type, so the checking layer can be reflexive at it.  Validity
+    itself is [PCUICValidityFull.validity_full]; what this section wants
+    beyond it is the PARAMETER SUBSLET of an inductive application, at
+    [cd_eta_record], which is [IndParamsStatement].  The projection sort the
+    soundness reconstructions need does NOT come from it: that is
     [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    this file takes below and from validity, so [hIndParams] is now used for
-    [cd_eta_record] alone.  Section 129 of TO_REVIEW.md. *)
+    this file takes below and from validity.  So [hIndParams] serves
+    [cd_eta_record] alone. *)
+Context (hIndParams : @IndParamsStatement cf Σ).
 
 Definition hValid {Γ t T} : Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s
   := validity_sort_full.
@@ -205,8 +196,8 @@ Context (hCoFixSymReindex : CoFixSymReindexStatement Σ).
 
 (** (O8) restricted to TYPES, [hO8Ty] of Conversion/PCUICAlgoConvSubst.v: a
     specification-level comparison of two types, at a sort, is algorithmic.
-    It is a NEW hypothesis of (O5), and deliberately so: it is what turns the
-    parked [hAppTy] into a proved lemma, and it is the price
+    (O5) takes it deliberately: it is what turns the parked [hAppTy] into a
+    proved lemma, and it is the price
     Conversion/PCUICAlgoConvSubst.v already records for every algorithmic
     congruence. *)
 Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).

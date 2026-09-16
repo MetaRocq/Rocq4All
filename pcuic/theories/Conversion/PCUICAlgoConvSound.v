@@ -158,18 +158,14 @@ Definition beta_obligation {cf : checker_flags} (Σ : global_env_ext) : Type :=
     Σ ;;; Γ |- tApp (tLambda na A b) a : T ->
     Σ ;;; Γ ⊢ tApp (tLambda na A b) a ≤S[Conv] b {0 := a} : T.
 
-(** The [wh_iota] case used to be the third gap of (O2), and is no longer a
-    gap at all.
-
-    [wh_iota] no longer carries the [is_relevant] certificate
-    [cumul_iota_rel] asks for: it reads relevance off the DECLARATION, as
-    [PCUICNormal.dn_iota] does, and the certificate is rebuilt where the rule
-    is consumed, at [type_Case]'s OWN indices, by
+(** [wh_iota] is NOT a gap of (O2).  It does not carry the [is_relevant]
+    certificate [cumul_iota_rel] asks for: it reads relevance off the
+    DECLARATION, as [PCUICNormal.dn_iota] does, and the certificate is rebuilt
+    where the rule is consumed, at [type_Case]'s OWN indices, by
     [PCUICNormalCaseRelevance.case_inductive_relevance].  Carrying it in the
-    rule pinned it to the indices the RULE chose, and moving it to the ones
-    the typing derivation chose is what this statement was for.  It is kept
-    here because [whred1_cumulSpec]'s clients still name it and because it is
-    the honest record of what the correction bought; nothing uses it. *)
+    rule would pin it to the indices the RULE chose, and the statement below
+    is what moving it to the ones the typing derivation chose would cost.  It
+    is kept because [whred1_cumulSpec]'s clients name it; nothing uses it. *)
 Definition relevance_indices_independent {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t i u pars ind1 ind2,
     Σ ;;; Γ |- t : mkApps (tInd i u) (pars ++ ind1) ->
@@ -568,7 +564,7 @@ Proof.
       * exact hbrs.
       (* [wh_case] steps the SCRUTINEE, so the predicate and the branches are
          unchanged and the three mirror premises at [p'] are the unprimed ones
-         verbatim.  Section 124 of TO_REVIEW.md. *)
+         verbatim. *)
       * exact hret.
       * exact hside.
       * exact hbrs.
@@ -690,9 +686,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     sites in [red_typed_spec] supply.  [red_typed] also has the target typed
     at [A], via [red_typed_source] of its tail, and that extra hypothesis
     unblocks none of the cases above. *)
-(** Validity enters only through [wh_zeta], and it is a THEOREM of this branch
-    ([PCUICValidityFull.validity_global_of], section 120 of TO_REVIEW.md), so
-    it is not assumed here. *)
+(** Validity enters only through [wh_zeta], and it is a THEOREM
+    ([PCUICValidityFull.validity_global_of]), so it is not assumed here. *)
 Context (hbeta : beta_obligation Σ)
         (hirrel : iota_irrel_indices_independent Σ)
         (** [wh_iota_irrel] guards on the deep test, [cumul_iota_irrel] on a

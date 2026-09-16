@@ -125,24 +125,17 @@ Context (gaps : cumul_typing_gaps Σ).
     their conclusions.  Every one of them is a statement the development
     already assumes somewhere else. *)
 
-(** What VALIDITY costs, and the only validity hypothesis of this section.
-    PCUICValidityFull.v runs the validity induction with [isType] as its
-    predicate, filling all five global head cases, so validity is no longer a
-    source of debt: what is left is [telescope_chain_app], one application step
-    down a telescope over a rigid codomain, which is injectivity of [tProd] for
-    the typed conversion.  Conversion/PCUICTypeShape.v and PCUICConstructSpine.v
-    park the same fact at other codomains.  (O10)'s
-    [ind_spine_inversion] and [record_eta_typing] are reconstructed from it, so
-    neither of those is assumed. *)
-(** What is left of validity: the sort of a PROJECTION's instantiated type,
-    from the scrutinee's typing.  Validity itself is a theorem of this branch
-    ([PCUICValidityFull.validity_global_of]); this is what [type_Proj] carrying
-    that typing leaves open, and it is strictly weaker than the
-    [telescope_chain_app_env] that used to stand here.  Section 120 of
-    TO_REVIEW.md. *)
-(** [ValidityProjStatement] used to stand here.  It is a THEOREM now,
+(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
+    validity by an induction with [isType] as its predicate, filling all five
+    global head cases; the only residue is [telescope_chain_app], one
+    application step down a telescope over a rigid codomain, which is
+    injectivity of [tProd] for the typed conversion.
+    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
+    other codomains.  (O10)'s [ind_spine_inversion] and [record_eta_typing] are
+    reconstructed from it, so neither of those is assumed, and the sort of a
+    PROJECTION's instantiated type is
     [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity; section 129 of TO_REVIEW.md. *)
+    below and validity. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/PCUICAlgoConvSound.v. *)

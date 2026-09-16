@@ -3,9 +3,9 @@
 
     [PCUICIndSpine.telescope_chain_app] is validity's residue:
     [PCUICValidityFull.ind_params_of_telescope_chain] derives
-    [IndParamsStatement] from it, and (G5), the eight files that used to assume
-    [ValidityProjStatement], and (G2a) all converge on it.  Its statement
-    mentions a TELESCOPE, an [arity_spine] and a [rigid_concl], none of which
+    [IndParamsStatement] from it, and (G5) and (G2a) converge on it.  Its
+    statement mentions a TELESCOPE, an [arity_spine] and a [rigid_concl], none
+    of which
     is about conversion; what is actually open inside it is smaller and is
     about nothing else.  This file separates the two.
 
@@ -58,9 +58,8 @@
     than from [letin_sort_inv].  The first two of the three are proved there
     as well, and also without (O8) and without (O3).
 
-    The route this paragraph used to name, through (O8) at a sort index and
-    (O3), is the one Conversion/PCUICChainProdInj.v takes.  It is no longer
-    the only one. *)
+    The other route, through (O8) at a sort index and (O3), is the one
+    Conversion/PCUICChainProdInj.v takes. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

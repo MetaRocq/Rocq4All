@@ -45,16 +45,15 @@ Context {cf : checker_flags}.
 (* ========================================================================== *)
 
 (** [ValidityProjStatement], the sort of a PROJECTION's instantiated type from
-    the scrutinee's typing, used to stand here.  It is GONE: validity is a
-    theorem, and so is the projection case now,
-    [PCUICRecordEta.validity_proj_of_telescopes], which runs on the two
-    telescope facts [hCtorParams] and [hRecordProj] below and on nothing else.
-    Section 129 of TO_REVIEW.md. *)
+    the scrutinee's typing, is NOT assumed here: validity is a theorem, and so
+    is the projection case, [PCUICRecordEta.validity_proj_of_telescopes],
+    which runs on the two telescope facts [hCtorParams] and [hRecordProj]
+    below and on nothing else. *)
 
 (** (O2)'s one gap other than validity, [beta_obligation] of
     Conversion/PCUICAlgoConvSound.v.  It is documented where it is defined.
-    [relevance_indices_independent] used to be a second one, for [wh_iota];
-    it is gone because that rule now reads relevance off the declaration. *)
+    [wh_iota] needs no second one: that rule reads relevance off the
+    declaration. *)
 Context (hbeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
         (* For [wh_iota_irrel]: the rule chooses its own index list and
            [type_Case] has its own, so the irrelevance and branch type premises

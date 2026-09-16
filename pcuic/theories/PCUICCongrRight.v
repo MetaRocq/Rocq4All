@@ -424,9 +424,8 @@ Definition case_right_premises Γ ci p p' pty ps c c' brs brs' typs indices
     moves in the scrutinee's type is the instance and the parameters, both of
     which [cumul_predicate] relates. *)
 
-(** Validity is a THEOREM of this branch ([PCUICValidityFull.validity_global_of]),
-    since [type_Proj] carries the typing of its conclusion type; section 120 of
-    TO_REVIEW.md.  It used to be a hypothesis here. *)
+(** Validity is a THEOREM here ([PCUICValidityFull.validity_global_of]), since
+    [type_Proj] carries the typing of its conclusion type. *)
 Local Definition hvalidity : validity_global Σ := validity_global_of (wfΣ := wfΣ).
 
 Definition CaseRightScrutLeftStatement : Type :=
