@@ -198,9 +198,8 @@ End FromAgreement.
 (** * 4. The fixpoint relevance certificate, with its last input discharged   *)
 (*                                                                            *)
 (*  Section 18 of PCUICInjectivity.v left [fix_relevance_certificate]         *)
-(*  resting on [relevance_exclusive] alone, beyond the global residues and    *)
-(*  [telescope_chain_app].  That input is now the uniqueness of types the     *)
-(*  deep layer already assumes.                                               *)
+(*  resting on [relevance_exclusive] alone, beyond the global residues.  That *)
+(*  input is uniqueness of types, which PCUICTypeJoin.v proves.               *)
 (* ========================================================================== *)
 
 Section FixRelevance.
@@ -212,10 +211,9 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 Context (hAg : DeepTypeAgree Σ).
 
-Theorem fix_relevance_certificate_of_agree (h : telescope_chain_app Σ) :
-  fix_relevance_certificate Σ.
+Theorem fix_relevance_certificate_of_agree : fix_relevance_certificate Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
-  exact (fix_relevance_certificate_closed hTest hInj hO2 hWhnf gaps h
+  exact (fix_relevance_certificate_closed hTest hInj hO2 hWhnf gaps
            (relevance_exclusive_of_agree hTest hInj hO2 hWhnf gaps hAg)).
 Qed.
 
