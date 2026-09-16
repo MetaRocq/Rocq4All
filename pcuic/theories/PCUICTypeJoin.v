@@ -27,7 +27,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICSortRelevance
      PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
      PCUICTelescopeChain PCUICWfUniverses PCUICValidity PCUICValidityFull
-     PCUICClosedTyp PCUICValidityCase PCUICInjectivity PCUICRelevanceUnique.
+     PCUICValidityProj PCUICProjTypeValid PCUICSubstCongr PCUICChainProdInj
+     PCUICCasePredicate
+     PCUICClosedTyp PCUICValidityCase PCUICWeakeningEnvTyp
+     PCUICInjectivity PCUICRelevanceUnique.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -792,10 +795,11 @@ Qed.
 (** * 7. What is assembled, and what is left                                  *)
 (*                                                                            *)
 (*  Fourteen of the sixteen term shapes are closed above, and so are the two  *)
-(*  binder congruences.  What remains is one fact, at the two ELIMINATIONS:   *)
-(*  each reads its conclusion type off the SCRUTINEE's type, so two           *)
-(*  derivations may read different argument spines off two types of one       *)
-(*  scrutinee, and the two spines have to be brought together.                *)
+(*  binder congruences.  What remains at this point is one fact, at the two    *)
+(*  ELIMINATIONS: each reads its conclusion type off the SCRUTINEE's type, so  *)
+(*  two derivations may read different argument spines off two types of one    *)
+(*  scrutinee, and the two spines have to be brought together.  Section 8      *)
+(*  closes the PROJECTION half of it.                                         *)
 (*                                                                            *)
 (*  Section 4 has taken the chain out of both: each is stated at ONE           *)
 (*  conversion between the two scrutinee types, which is what Property 1       *)
@@ -850,3 +854,164 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hCase hProj.
 Qed.
 
 End Assemble.
+
+(* ========================================================================== *)
+(** * 8. The projection residue                                               *)
+(* ========================================================================== *)
+
+(** The standing let-free restriction on a declared parameter telescope, the
+    same one Conversion/PCUICChainProdInj.v carries: [conv_spine] consumes one
+    argument per binder and cannot walk past a let. *)
+Definition ind_params_let_free {cf} (Σ : global_env_ext) : Type :=
+  forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    assumption_context mdecl.(ind_params).
+
+Section ProjJoin.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+(** [proj_type_join].  A projection reads its conclusion type off the
+    scrutinee's type, so two derivations read a universe instance and a
+    parameter spine each.  Property 1 relates both: [tca_Ind] carries the
+    instance comparison and a [conv_spine] between the two spines, walked
+    against the declared arity.  A record has no indices, so the arity IS the
+    parameter telescope, and [conv_spine_conv_subslet] turns the spine into a
+    [conv_subslet] over it.  The scrutinee completes that substitution for the
+    whole projection context, exactly as [projection_subslet] completes the
+    plain one, and [decl_term_conv_subst] then moves the declared projection
+    type along both at once. *)
+Theorem proj_type_join_of (hpars : ind_params_let_free Σ) : proj_type_join Σ.
+Proof.
+  intros Γ pr c mdecl idecl cdecl pdecl ui args ui' args' declp hc1 hc2
+         hlen1 hlen2 [S hconv].
+  pose proof (decli := declp.p1.p1).
+  destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
+    as (_ & s1 & hs1 & _). cbn in hs1.
+  destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc2)
+    as (_ & s2 & hs2 & _). cbn in hs2.
+  pose proof (ag := hInj Γ Conv _ _ s1 s2 S (whnf_tInd Σ Γ _ _ _)
+                      (whnf_tInd Σ Γ _ _ _) hs1 hs2 hconv).
+  destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
+  1:{ exfalso. destruct H as (s0 & s0' & e1 & _).
+      exact (tSort_not_mkApps_tInd (eq_sym e1)). }
+  1:{ exfalso. destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
+      exact (tProd_not_mkApps_tInd (eq_sym e1)). }
+  2:{ exfalso. destruct H as [hne _]. exact (whne_tInd_False hne). }
+  destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & hcmp
+                 & md0 & id0 & sA & decli0 & sp).
+  destruct (mkApps_nApp_inj (tInd (proj_ind pr) ui) (tInd i0 u0) args args0
+              eq_refl e1) as [ei ea].
+  noconf ei. subst args0.
+  destruct (mkApps_nApp_inj (tInd (proj_ind pr) ui') (tInd (proj_ind pr) u0')
+              args' args0' eq_refl e2) as [ei' ea'].
+  noconf ei'. subst args0'.
+  assert (edecl : (md0, id0) = (mdecl, idecl)).
+  { unshelve eapply declared_inductive_to_gen in decli0; tea.
+    unshelve eapply declared_inductive_to_gen in decli; tea.
+    destruct (declared_inductive_inj decli0 decli) as [-> ->]. reflexivity. }
+  noconf edecl.
+  pose proof (harity := ind_type_arity (Σ := Σ) (u := ui) decli).
+  rewrite harity in sp.
+  (* a record has no indices, so the arity is the parameter telescope *)
+  destruct (on_declared_projection declp) as [[_ hctors] [[[_ onps] _] _]].
+  pose proof (hidx := on_projs_noidx _ _ _ _ _ _ onps).
+  destruct (ind_indices idecl) as [|di dl] eqn:eidx; [|discriminate hidx].
+  rewrite /app_context /= in sp harity.
+  pose proof (wfΓ := typing_wf_local hc1).
+  unshelve epose proof (look := declared_inductive_to_gen (wfΣ := wfΣ) decli); tea.
+  destruct look as [look _].
+  pose proof (oi := on_declared_minductive wfΣ decli.p1).
+  pose proof (wfpars := onParams oi).
+  pose proof (hassp := hpars _ _ _ decli).
+  pose proof (cu := (ind_app_type_args (Σ := Σ) decli
+                       (typing_ind_app_type hs1 _ _ _ eq_refl)).1).
+  pose proof (cu' := (ind_app_type_args (Σ := Σ) decli
+                        (typing_ind_app_type hs2 _ _ _ eq_refl)).1).
+  assert (wfPu0 : wf_local Σ ((ind_params mdecl)@[ui])).
+  { exact (PCUICUnivSubstitutionTyp.wf_local_subst_instance_decl Σ
+             (ind_params mdecl) _ (InductiveDecl mdecl) ui wfΣ look wfpars cu). }
+  assert (wfPu : wf_local Σ (Γ ,,, (ind_params mdecl)@[ui]))
+    by exact (wf_local_weaken wfΓ wfPu0).
+  assert (hassPu : assumption_context ((ind_params mdecl)@[ui]))
+    by exact (assumption_context_subst_instance _ _ hassp).
+  pose proof (hnp := onNpars oi).
+  assert (hlenP : #|args| = context_assumptions ((ind_params mdecl)@[ui])).
+  { rewrite context_assumptions_subst_instance hnp. exact hlen1. }
+  (* the spine becomes a substitution for the parameters, at both instances *)
+  pose proof (hcs := conv_spine_conv_subslet gaps ((ind_params mdecl)@[ui])
+                       wfΓ wfPu hassPu hlenP sp).
+  pose proof (hrel := conv_ctx_rel_subst_instance gaps (ind_params mdecl)
+                        look wfpars cu cu' hcmp wfΓ).
+  pose proof (hcs2 := conv_subslet2_of_conv_subslet ((ind_params mdecl)@[ui])
+                        ((ind_params mdecl)@[ui']) wfΓ wfPu hassPu hrel hcs).
+  pose proof (hpt := declared_projection_type (wfΣ := wfΣ) declp).
+  destruct hpt as (_ & sp0 & hT & _). cbn in hT.
+  assert (esm : smash_context [] ((ind_params mdecl)@[ui])
+                = (ind_params mdecl)@[ui])
+    by exact (smash_context_assumption_context _ hassPu []).
+  assert (hassPu' : assumption_context ((ind_params mdecl)@[ui']))
+    by exact (assumption_context_subst_instance _ _ hassp).
+  assert (esm' : smash_context [] ((ind_params mdecl)@[ui'])
+                 = (ind_params mdecl)@[ui'])
+    by exact (smash_context_assumption_context _ hassPu' []).
+  assert (hlenr : #|List.rev args| = #|(ind_params mdecl)@[ui]|).
+  { rewrite List.length_rev. len. rewrite -(assumption_context_len hassp). len. }
+  assert (hlenr' : #|List.rev args'| = #|(ind_params mdecl)@[ui']|).
+  { rewrite List.length_rev. len. rewrite -(assumption_context_len hassp). len. }
+  (* the scrutinee completes it for the whole projection context *)
+  assert (hfull : conv_subslet2 (Σ := Σ) Γ (c :: List.rev args)
+                    (c :: List.rev args')
+                    ((projection_context_gen pr.(proj_ind) mdecl idecl)@[ui])
+                    ((projection_context_gen pr.(proj_ind) mdecl idecl)@[ui'])).
+  { rewrite (subst_instance_projection_context_gen cu)
+            (subst_instance_projection_context_gen cu').
+    rewrite /projection_context esm esm'.
+    apply conv_subslet2_ass; [exact hcs2| | |].
+    - rewrite subst_mkApps /= (map_subst_to_extended_list _ _ hassPu hlenr)
+              List.rev_involutive. exact hc1.
+    - rewrite subst_mkApps /= (map_subst_to_extended_list _ _ hassPu' hlenr')
+              List.rev_involutive. exact hc2.
+    - rewrite subst_mkApps /= (map_subst_to_extended_list _ _ hassPu hlenr)
+              List.rev_involutive.
+      exact (cumul_Refl typing Σ Γ Conv c _ hc1). }
+  pose proof (hfin := decl_term_conv_subst gaps
+                (projection_context_gen pr.(proj_ind) mdecl idecl)
+                look (typing_wf_local hT) hT cu cu' hcmp wfΓ hfull).
+  cbn in hfin.
+  eapply chain_cons; [eexists; exact hfin|apply chain_nil].
+Qed.
+
+End ProjJoin.
+
+(* ========================================================================== *)
+(** * 9. What is left after the projection                                    *)
+(* ========================================================================== *)
+
+Section AssembleProj.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+Context (hpars : ind_params_let_free Σ).
+Context (hCase : case_type_join Σ).
+
+(** Uniqueness of types, with the projection residue discharged.  What is left
+    is the MATCH, and the let-free restriction on declared parameters. *)
+Theorem type_join_of_case : type_join Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hpars hCase.
+  exact (type_join_of hTest hInj hO2 hWhnf gaps hCase
+           (proj_type_join_of hInj gaps hpars)).
+Qed.
+
+Theorem deep_type_agree_of_case : DeepTypeAgree Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hpars hCase.
+  exact (deep_type_agree_of_join hTest hInj hO2 hWhnf gaps type_join_of_case).
+Qed.
+
+End AssembleProj.
