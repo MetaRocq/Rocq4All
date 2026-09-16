@@ -257,6 +257,34 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: the chain comes out of the two elimination residues.** A chain
+does not collapse into a single conversion in general: its steps are at
+different sorts and re-indexing them is uniqueness of types again. At an
+applied INDUCTIVE it does, and without circularity, which is
+`ind_chain_collapse` in `PCUICTypeJoin.v`.
+
+Two observations make it work. Every node of such a chain weak head reduces to
+an applied inductive of the same declaration, which is Property 1 read at each
+step: the sort, product and neutral agreements are all refuted by the shape.
+And the sorts an applied inductive inhabits are all chain-related to the one
+its declaration announces, which is section 15 of `PCUICInjectivity.v` with the
+chain kept rather than projected; a chain between two sorts is a
+`compare_sort`, and `cumul_Sort` turns that back into a single step, which is
+exactly the re-indexing `cumul_Cumul` wants.
+
+So `case_type_join` and `proj_type_join` are now stated at ONE conversion at a
+sort between the two scrutinee types, which is the form Property 1 consumes,
+and the induction produces it. No chain reasoning is left in either. Reading
+Property 1 there gives `tca_Ind` and with it a `conv_spine` between the two
+argument lists, walked against the declared arity; what remains is to carry
+that spine to the conclusion type.
+`PCUICChainProdInj.cumul_mkApps_conv_arity_spine` does the carrying and costs
+nothing beyond `wf`, and `pred_spine_typed` there supplies the predicate's own
+typing and `arity_spine`. The step between them is the passage from a
+`conv_spine` over the declared arity to a `conv_subslet` over its INDEX half,
+and that is where the declared telescope's standing let-free restriction
+enters.
+
 **2026-09-16: uniqueness of types comes down to the two eliminations.**
 `DeepTypeAgree`, the principality theorem the deep layer assumes and the one
 input `relevance_exclusive` still costs, is reduced in the new

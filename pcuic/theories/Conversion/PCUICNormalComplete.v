@@ -135,8 +135,10 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     the sixteen shapes, [tCase] and [tProj] excepted.  Those two read their
     conclusion type off the SCRUTINEE's type, so two derivations may read
     different spines off two types of one scrutinee, and [case_type_join] and
-    [proj_type_join] are exactly the passage from the chain between those two
-    types to a relation between the conclusion types.
+    [proj_type_join] are exactly the passage from a relation between those two
+    types to one between the conclusion types.  Both are stated at ONE
+    conversion at a sort, which is the form Property 1 consumes, so no chain
+    reasoning is left in either.
 
     It also carries the whole of the RELEVANCE layer's last assumption.
     PCUICRelevanceUnique.v proves [relevance_exclusive] of

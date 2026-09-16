@@ -27,7 +27,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICSortRelevance
      PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
      PCUICTelescopeChain PCUICWfUniverses PCUICValidity PCUICValidityFull
-     PCUICClosedTyp PCUICInjectivity PCUICRelevanceUnique.
+     PCUICClosedTyp PCUICValidityCase PCUICInjectivity PCUICRelevanceUnique.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -393,7 +393,13 @@ Definition letin_type_congr {cf} (Σ : global_env_ext) : Type :=
     Chain Σ Γ (tLetIn na b B A) (tLetIn na b B A').
 
 (** The two eliminations whose conclusion type is built from the SCRUTINEE's
-    type, so that two derivations may read different index spines off it. *)
+    type, so that two derivations may read different argument spines off it.
+
+    Each takes the two scrutinee types related by ONE conversion at a sort,
+    which is the form Property 1 consumes; section 4 below produces it from the
+    chain the induction hands over.  So no chain reasoning is left in either:
+    what is open is Property 1's [conv_spine] output carried under the
+    predicate's telescope, respectively under the projection's substitution. *)
 Definition case_type_join {cf} (Σ : global_env_ext) : Type :=
   forall Γ ci p c mdecl idecl indices indices',
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -401,8 +407,10 @@ Definition case_type_join {cf} (Σ : global_env_ext) : Type :=
                      (p.(pparams) ++ indices) ->
     Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
                      (p.(pparams) ++ indices') ->
-    Chain Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices))
-              (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices')) ->
+    (∑ S, Σ ;;; Γ
+            ⊢ mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)
+           ≤S[Conv] mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices')
+            : tSort S) ->
     let ptm := it_mkLambda_or_LetIn
                  (case_predicate_context ci.(ci_ind) mdecl idecl p)
                  p.(preturn) in
@@ -414,13 +422,162 @@ Definition proj_type_join {cf} (Σ : global_env_ext) : Type :=
     Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) ui) args ->
     Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) ui') args' ->
     #|args| = ind_npars mdecl -> #|args'| = ind_npars mdecl ->
-    Chain Σ Γ (mkApps (tInd pr.(proj_ind) ui) args)
-              (mkApps (tInd pr.(proj_ind) ui') args') ->
+    (∑ S, Σ ;;; Γ ⊢ mkApps (tInd pr.(proj_ind) ui) args
+                 ≤S[Conv] mkApps (tInd pr.(proj_ind) ui') args' : tSort S) ->
     Chain Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[ui])
               (subst0 (c :: List.rev args') pdecl.(proj_type)@[ui']).
 
 (* ========================================================================== *)
-(** * 4. The induction                                                        *)
+(** * 4. Collapsing a chain between two applied inductives                    *)
+(*                                                                            *)
+(*  The two statements of section 6 take a CHAIN, because that is what the    *)
+(*  induction hands them, and Property 1 consumes a single conversion.  In     *)
+(*  general a chain does not collapse: its steps are at different sorts, and   *)
+(*  re-indexing them is uniqueness of types again.  At an applied INDUCTIVE    *)
+(*  it does, and without circularity: every node of such a chain weak head     *)
+(*  reduces to an applied inductive of the same declaration, and the sorts an  *)
+(*  applied inductive inhabits are all chain-related to the one its            *)
+(*  declaration announces, which is section 15 of PCUICInjectivity.v with the  *)
+(*  chain kept rather than projected.                                          *)
+(* ========================================================================== *)
+
+Section IndChainCollapse.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+(** A weak head reduction of a TYPE is a chain: (O2) turns each step into a
+    conversion at the sort, and the sort survives the step. *)
+Lemma whred_chain {Γ X Y s} :
+  Σ ;;; Γ |- X : tSort s -> whred (Σ := Σ) Γ X Y -> Chain Σ Γ X Y.
+Proof using wfΣ hO2 gaps.
+  intros hX r. revert s hX. induction r as [X|X X' Y st r ih]; intros s hX.
+  - apply chain_nil.
+  - pose proof (hc := hO2 Γ X X' (tSort s) hX st).
+    pose proof (hX' := snd (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hc)).
+    eapply chain_cons; [exists s; exact hc|exact (ih s hX')].
+Qed.
+
+(** Subject reduction along a weak head reduction, (O2) read the other way. *)
+Lemma whred_subject {Γ t t' T} :
+  Σ ;;; Γ |- t : T -> whred (Σ := Σ) Γ t t' -> Σ ;;; Γ |- t' : T.
+Proof using wfΣ hO2 gaps.
+  intros ht r. revert T ht. induction r as [t|t v u st r ih]; intros T ht;
+    [exact ht|].
+  exact (ih T (snd (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _
+                      (hO2 Γ t v T ht st)))).
+Qed.
+
+(** Every sort an applied inductive inhabits is chain-related to the one its
+    declaration announces. *)
+Lemma ind_app_sort_chain {Γ ind u args mdecl idecl s} :
+  declared_inductive Σ ind mdecl idecl ->
+  Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
+  Chain Σ Γ (tSort (idecl.(ind_sort)@[u])) (tSort s).
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros decli hs.
+  pose proof (hiat := typing_ind_app_type hs ind u args eq_refl).
+  destruct (ind_app_arity_spine_chain_from_telescope
+              (Σ := Σ) (telescope_chain_app_of_inj hTest hInj hO2 hWhnf gaps)
+              Γ ind u args (tSort s) mdecl idecl decli hiat) as (T' & sp & ch).
+  pose proof (harity := ind_type_arity (Σ := Σ) (u := u) decli).
+  pose proof sp as sp'. rewrite harity in sp'.
+  destruct (arity_spine_sort (Σ := Σ) _ sp') as [Δ' eT']. subst T'.
+  destruct (ind_app_type_args (Σ := Σ) decli hiat) as [cu _].
+  pose proof (hX := type_arity_spine (Σ := Σ)
+                      (type_Ind Σ Γ ind u mdecl idecl (typing_wf_local hs)
+                         decli cu) sp).
+  destruct (Nat.eq_dec (context_assumptions Δ') 0) as [h0|hne].
+  2:{ exfalso.
+      destruct (whred_telescope_assumption (Σ := Σ) (Γ := Γ) #|Δ'| Δ'
+                  ((ind_sort idecl)@[u]) (le_n _) hne) as (nb & Ab & Bb & r).
+      pose proof (e := chain_shape hTest hInj hO2 hWhnf gaps ch _ _
+                         r (whnf_tProd Σ Γ nb Ab Bb)
+                         (whred_refl Γ (tSort s)) (whnf_tSort Σ Γ s)).
+      cbn in e. discriminate e. }
+  pose proof (r := whred_telescope_no_assumptions (Σ := Σ) (Γ := Γ) #|Δ'| Δ'
+                     ((ind_sort idecl)@[u]) (le_n _) h0).
+  destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hX)
+    as (_ & sT & hT & _). cbn in hT.
+  exact (chain_trans (chain_sym (whred_chain hT r)) ch).
+Qed.
+
+Corollary ind_app_sorts_chain {Γ ind u args mdecl idecl s s'} :
+  declared_inductive Σ ind mdecl idecl ->
+  Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
+  Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s' ->
+  Chain Σ Γ (tSort s) (tSort s').
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros decli h h'.
+  exact (chain_trans (chain_sym (ind_app_sort_chain decli h))
+                     (ind_app_sort_chain decli h')).
+Qed.
+
+(** Property 1 sends an applied inductive to an applied inductive of the same
+    declaration: the other three agreements are refuted by the shape. *)
+Lemma agree_ind_right {Γ ind u args Y} :
+  type_ctor_agree Σ Γ Conv (mkApps (tInd ind u) args) Y ->
+  ∑ u' args', Y = mkApps (tInd ind u') args'.
+Proof using Type.
+  intro ag. destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
+  - destruct H as (s0 & s0' & e1 & _). exfalso.
+    exact (tSort_not_mkApps_tInd (eq_sym e1)).
+  - destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
+    exfalso. exact (tProd_not_mkApps_tInd (eq_sym e1)).
+  - destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & _).
+    destruct (mkApps_nApp_inj (tInd ind u) (tInd i0 u0) args args0 eq_refl e1)
+      as [ei ea].
+    noconf ei. exists u0', args0'. exact e2.
+  - destruct H as [hne _]. exfalso. exact (whne_tInd_False hne).
+Qed.
+
+(** The collapse.  [X] is required only to weak head reduce to an applied
+    inductive, so the induction can carry it to the next node. *)
+Lemma ind_chain_collapse {Γ ind mdecl idecl}
+  (decli : declared_inductive Σ ind mdecl idecl) {X Y} (ch : Chain Σ Γ X Y) :
+  forall sX u args,
+    Σ ;;; Γ |- X : tSort sX ->
+    whred (Σ := Σ) Γ X (mkApps (tInd ind u) args) ->
+    ∑ S, Σ ;;; Γ ⊢ X ≤S[Conv] Y : tSort S.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  induction ch as [X|X Z Y [S1 st] ch IH];
+    intros sX u args hX rX.
+  - exists sX. exact (cumul_Refl typing Σ Γ Conv X (tSort sX) hX).
+  - destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Z (tSort S1) st) as [_ hZ1].
+    destruct (conv_agree_of hInj hO2 hWhnf gaps st)
+      as (X' & Z' & rX' & wX' & rZ & wZ & ag).
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest) rX' wX'
+                       rX (whnf_tInd Σ Γ ind u args)).
+    subst X'.
+    destruct (agree_ind_right ag) as (u' & args' & ->).
+    destruct (IH S1 u' args' hZ1 rZ) as [S2 hZY].
+    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv Z Y (tSort S2) hZY)
+      as [hZ2 _].
+    pose proof (hZ'1 := whred_subject hZ1 rZ).
+    pose proof (hZ'2 := whred_subject hZ2 rZ).
+    pose proof (cs := sort_chain_leq_of_inj hTest hInj hO2 hWhnf gaps Γ S1 S2
+                        (chain_sort_chain
+                           (ind_app_sorts_chain decli hZ'1 hZ'2))).
+    assert (hS2 : Σ ;;; Γ |- tSort S2 : tSort (Sort.super S2))
+      by exact (type_Sort Σ Γ S2 (typing_wf_local hX)
+                  (typing_wf_sort wfΣ hZ'2)).
+    pose proof (st2 := cumul_Cumul typing Σ Γ Conv X Z (tSort S1) (tSort S2)
+                         (Sort.super S2) st hS2
+                         (cumul_Sort typing Σ Γ Conv S1 S2
+                            (typing_wf_local hX) (typing_wf_sort wfΣ hZ'1)
+                            (typing_wf_sort wfΣ hZ'2) cs)).
+    exists S2.
+    exact (cumul_Trans typing Σ Γ Conv X Z Y (tSort S2)
+             (wf_local_closed_context (typing_wf_local hX)) st2 hZY).
+Qed.
+
+End IndChainCollapse.
+
+(* ========================================================================== *)
+(** * 5. The induction                                                        *)
 (*                                                                            *)
 (*  On the TERM.  Each shape determines the rule that concluded at it, so the *)
 (*  two derivations differ only in the premises they chose, and section 2     *)
@@ -539,8 +696,11 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hLam hLet hCase hProj.
       destruct (declared_inductive_inj hdecl2 hdecl1) as [-> ->]. reflexivity. }
     noconf edecl.
     refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
+      as (_ & sc1 & hsc1 & _). cbn in hsc1.
     exact (hCase Γ _ _ _ md1 id1 indices1 indices2 hdecl1 hc1 hc2
-             (IHt Γ _ _ hc1 hc2)).
+             (ind_chain_collapse hTest hInj hO2 hWhnf gaps hdecl1
+                (IHt Γ _ _ hc1 hc2) sc1 _ _ hsc1 (whred_refl Γ _))).
   - (* tProj *)
     destruct (proj_typing_chain hA _ _ eq_refl)
       as (ui1 & md1 & id1 & cd1 & pd1 & args1 & hdecl1 & hc1 & hlen1 & ch1).
@@ -553,8 +713,12 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hLam hLet hCase hProj.
       reflexivity. }
     noconf edecl.
     refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
+      as (_ & sc1 & hsc1 & _). cbn in hsc1.
     exact (hProj Γ _ _ md1 id1 cd1 pd1 ui1 args1 ui2 args2
-             hdecl1 hc1 hc2 hlen1 hlen2 (IHt Γ _ _ hc1 hc2)).
+             hdecl1 hc1 hc2 hlen1 hlen2
+             (ind_chain_collapse hTest hInj hO2 hWhnf gaps hdecl1.p1.p1
+                (IHt Γ _ _ hc1 hc2) sc1 _ _ hsc1 (whred_refl Γ _))).
   - (* tFix *)
     destruct (fix_typing_decl hA _ _ eq_refl) as [decl hnth].
     exact (chain_trans (chain_sym (fix_typing_chain hA _ _ _ eq_refl hnth))
@@ -569,7 +733,7 @@ Qed.
 End Join.
 
 (* ========================================================================== *)
-(** * 5. The two binder congruences                                           *)
+(** * 6. The two binder congruences                                           *)
 (* ========================================================================== *)
 
 (** Under a [tProd] binder the chain lifts step by step: [cumul_Prod] takes
@@ -625,17 +789,25 @@ Proof.
 Qed.
 
 (* ========================================================================== *)
-(** * 6. What is assembled, and what is left                                  *)
+(** * 7. What is assembled, and what is left                                  *)
 (*                                                                            *)
 (*  Fourteen of the sixteen term shapes are closed above, and so are the two  *)
 (*  binder congruences.  What remains is one fact, at the two ELIMINATIONS:   *)
 (*  each reads its conclusion type off the SCRUTINEE's type, so two           *)
 (*  derivations may read different argument spines off two types of one       *)
-(*  scrutinee, and the two spines have to be brought together.  Both          *)
-(*  statements take the chain between those two types, which the induction    *)
-(*  hands them, so what is open is exactly the passage from a chain between   *)
-(*  two applied inductives to a relation between their arguments, and then    *)
-(*  the congruence that carries it to the conclusion type.                    *)
+(*  scrutinee, and the two spines have to be brought together.                *)
+(*                                                                            *)
+(*  Section 4 has taken the chain out of both: each is stated at ONE           *)
+(*  conversion between the two scrutinee types, which is what Property 1       *)
+(*  consumes.  Reading Property 1 there gives [tca_Ind] and with it a          *)
+(*  [conv_spine] between the two argument lists, walked against the declared   *)
+(*  arity.  What is left is to carry that spine to the conclusion type:        *)
+(*  [cumul_mkApps_conv_arity_spine] of Conversion/PCUICChainProdInj.v does the *)
+(*  carrying and costs nothing, and [pred_spine_typed] there supplies the      *)
+(*  predicate's own typing and [arity_spine]; the step between them is the     *)
+(*  passage from a [conv_spine] over the declared arity to a [conv_subslet]    *)
+(*  over the INDEX half of it, which is where the declared telescope's         *)
+(*  standing let-free restriction enters.                                      *)
 (* ========================================================================== *)
 
 Section Assemble.
