@@ -620,13 +620,24 @@ Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A n s)). Qed.
     Types and inhabitants have separate operations, as in the artifact's
     normalization judgments. The term operation returns both normal forms.
     Explicit sortings avoid assuming validity of typing at this stage.
-    It asserts no soundness/completeness or uniqueness theorem. *)
+
+    The last field is the BINARY form, the artifact's [DeclToDn]
+    (DecideConv/theories/Corollaries.v): two convertible terms normalize,
+    at their common type and with one normal form for that type, to normal
+    forms the comparator identifies.  The artifact obtains it from its
+    logical relation; here it is part of the assumption, and it is what the
+    inversion properties of the specification are read off. *)
 Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
   deep_type_normalization_in : forall Γ A s, typing Σ Γ A (tSort s) ->
     { nA : normal_form & deep_type Σ Γ A nA s };
   deep_normalization_in : forall Γ t A s,
     typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
-    { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } }
+    { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } };
+  deep_conv_normalization_in : forall Γ t u A s,
+    cumulSpec0 typing Σ Γ Conv t u A -> typing Σ Γ A (tSort s) ->
+    { nA : normal_form & { n : normal_form & { m : normal_form &
+      deep_normal Σ Γ t n A nA s × deep_normal Σ Γ u m A nA s ×
+      (normal_form_eqb Σ n m = true) } } }
 }.
 
 Section CaseData.
