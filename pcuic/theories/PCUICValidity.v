@@ -111,8 +111,8 @@ Qed.
     [tLetIn], which is what PCUICRecordEta.v's [pt_letin] carries its premises
     for.  The BODY's sort is not here either, and cannot be: [type_LetIn]
     concludes at [tLetIn na b B A], so a sorting of the [tLetIn] is only
-    chain-connected to the body's type, never equal to it.  That fact is named
-    [letin_sort_inv] in PCUICTelescopeChain.v. *)
+    chain-connected to the body's type, never equal to it.  That fact is
+    [letin_sort_inv], proved as [letin_sort_inv_of] in PCUICTelescopeChain.v. *)
 Lemma inversion_LetIn_decl {Σ : global_env_ext} {Γ na b B t T} :
   Σ ;;; Γ |- tLetIn na b B t : T ->
   lift_typing typing Σ Γ (j_vdef na b B).
