@@ -68,7 +68,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps P
      PCUICAlgoConvHybridComplete
      PCUICNormalSound
      PCUICNormalReduction PCUICNormalComplete PCUICNormalRelevance PCUICAlgoConvSubst
-     PCUICNormal PCUICNormalInjectivity.
+     PCUICNormal PCUICNormalInjectivity PCUICNormalCaseRelevance.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -362,7 +362,9 @@ Definition case_pair_data Γ ci p p' pty ps ps' brs brs' typs indices indices'
   case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                      typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ×
   cumul_predicate (fun Δ t u A => spec Δ t u A) (compare_universe Σ Conv) Γ p p' pty ps ×
-  cumul_branches (fun Δ t u A => spec Δ t u A) Γ p brs brs' typs.
+  cumul_branches (fun Δ t u A => spec Δ t u A) Γ p brs brs' typs ×
+  is_relevant typing Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ×
+  is_relevant typing Σ Γ (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices')).
 
 Lemma decl_ne_case_r {Γ ci p c brs t A} :
   inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
@@ -374,7 +376,7 @@ Lemma decl_ne_case_r {Γ ci p c brs t A} :
 Proof using Type.
   intros hrel h. dependent induction h; eauto.
   - do 11 eexists. split; [reflexivity|split; [|exact h]].
-    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, c5)))))))).
+    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, (c5, (i, i0)))))))))).
   - exfalso. destruct b0 as [? dd ? ? ? ? ?|].
     + rewrite dd.(ic_relevance) in hrel. discriminate.
     + rewrite e0 in hrel. discriminate.
@@ -390,7 +392,7 @@ Lemma decl_ne_case_l {Γ ci p c brs t A} :
 Proof using Type.
   intros hrel h. dependent induction h; eauto.
   - do 11 eexists. split; [reflexivity|split; [|exact h]].
-    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, c5)))))))).
+    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, (c5, (i, i0)))))))))).
   - exfalso. destruct b as [? dd ? ? ? ? ?|].
     + rewrite dd.(ic_relevance) in hrel. discriminate.
     + rewrite e0 in hrel. discriminate.
@@ -2751,6 +2753,209 @@ Proof using wfΣ gaps hAg hCaseCtx.
   refine (branches_hybrid_gen 0 idecl.(ind_ctors) _ _ _ _ _ hm hd _ sx sD cxD orcs _ txs h1 h2).
   - intros j c e. exact e.
   - eapply All2i_impl; [exact tDs|]. cbn. now intros ? ? ? [? _].
+Qed.
+
+(** ** Neutrals: relevant matches *)
+
+Lemma case_neutral_case {Γ ci p c brs mdecl idecl indices} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  typing Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c) ->
+  inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
+  spine_oracles Σ Γ (idecl.(ind_type)@[p.(puinst)]) p.(pparams) ->
+  type_oracle Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ->
+  All2i (fun k' cdecl br =>
+    let cb := case_branch_type ci.(ci_ind) mdecl idecl p br
+                (case_predicate_term ci mdecl idecl p) k' cdecl in
+    typing Σ (Γ ,,, cb.1) br.(bbody) cb.2 × term_oracle Σ (Γ ,,, cb.1) br.(bbody) cb.2)
+    0 idecl.(ind_ctors) brs ->
+  neutral_oracle Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+  neutral_oracle Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c).
+Proof using wfΣ norm gaps hTest hHead hAg hCaseCtx.
+  intros hd hty hrel so orc orcs IH Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
+  destruct (decl_ne_case_r hrel hx1)
+    as [px [cx [brsx [ptyx [psx [psD [typsx [indx [indD [mdx [idx [-> [datx dcx1]]]]]]]]]]]]].
+  destruct (decl_ne_case_l hrel hx2) as [? [? [? [? [? [? [? [? [? [? [? [ex [_ dcx2]]]]]]]]]]]]].
+  noconf ex.
+  destruct (decl_ne_case_l hrel hy1)
+    as [py [cy [brsy [ptyy [psD2 [psy [typsy [indD2 [indy0 [mdy [idy [-> [daty dcy1]]]]]]]]]]]]].
+  destruct (decl_ne_case_r hrel hy2)
+    as [? [? [? [? [psy2 [? [? [indy [? [mdy2 [idy2 [ey [daty2 dcy2]]]]]]]]]]]]].
+  noconf ey.
+  destruct datx as [hdx [hretx [cscx [cbtx [hretD [cscD [cbtD [cpx [cbx [relx _]]]]]]]]]].
+  destruct daty as [hdy [_ [_ [_ [_ [_ [_ [cpy [cby _]]]]]]]]].
+  destruct daty2 as [hdy2 [hrety [cscy [cbty [_ [_ [_ [_ [_ [rely _]]]]]]]]]].
+  destruct (declared_inductive_uniq hd hdx) as [<- <-].
+  destruct (declared_inductive_uniq hd hdy2) as [<- <-].
+  destruct (declared_inductive_uniq hd hdy) as [<- <-].
+  clear hdx hdy hdy2.
+  (* the scrutinees, compared both ways at their whnf types *)
+  destruct (IH Δ hm cx cy _ _ _ _ dcx1 dcx2 dcy1 dcy2) as [M [sM [hne [hM _]]]].
+  destruct (type_view gaps hHead hM) as [M' [? [rM [wM _]]]].
+  pose proof (hnw := hcnw_red Σ Δ Conv cx cy M _ sM hne hM rM wM).
+  destruct (IH Δ hm cy cx _ _ _ _ dcy2 dcy1 dcx2 dcx1) as [N [sN [hne' [hN _]]]].
+  destruct (type_view gaps hHead hN) as [N' [? [rN [wN _]]]].
+  pose proof (hnw' := hcnw_red Σ Δ Conv cy cx N _ sN hne' hN rN wN).
+  pose proof (hcx := (spec_typed gaps (decl_ne_sound dcx1)).1).
+  pose proof (hcy := (spec_typed gaps (decl_ne_sound dcy2)).1).
+  destruct (predicate_hybrid hm hd so orc cscx cscD hretx cpx cpy) as [pty hpred].
+  destruct (branches_hybrid hm hd cscx cscD cpx orcs cbtD cbtx cbx cby) as [typs hbrs].
+  pose proof (hcase := hcn_Case_rel Σ Δ Conv ci px py pty psx psy2 cx cy brsx brsy typs
+                         indx indy mdecl idecl M' N' hd hretx cscx cbtx hrety cscy cbty
+                         relx rely hpred hcx hcy hnw hnw' hbrs).
+  pose proof (htx := type_Case Σ Δ ci px cx brsx indx psx mdecl idecl hd hretx hcx cscx cbtx).
+  destruct (hAg Δ _ _ _ _ _ htx (move_typing hm hty) (decl_ne_sound hx1)) as [S cS].
+  exact (_; (S; (hcase, ((spec_typed gaps cS).1, cS)))).
+Qed.
+
+(** ** Neutrals: blocked irrelevant matches *)
+
+Definition irrel_pair_data Γ ci p p' pty ps ps' c c' brs brs' typs indices indices'
+    mdecl idecl : Type :=
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  let ptm' := it_mkLambda_or_LetIn predctx' p'.(preturn) in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+  typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ×
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl indices predctx ×
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl ptm brs ×
+  typing Σ (Γ ,,, predctx') p'.(preturn) (tSort ps') ×
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl idecl indices' predctx' ×
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl idecl ptm' brs' ×
+  blocked_irrelevant_case Σ Γ ci p c brs ×
+  blocked_irrelevant_case Σ Γ ci p' c' brs' ×
+  is_irrelevant typing Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ×
+  typing Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ×
+  typing Σ Γ c' (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ×
+  cumul_predicate specR (compare_universe Σ Conv) Γ p p' pty ps ×
+  cumul_branches specR Γ p brs brs' typs.
+
+Lemma case_rel_not_irrel {Γ ci p ps mdecl idecl indices predctx} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl indices predctx ->
+  is_relevant typing Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+  False.
+Proof using wfΣ gaps hProof.
+  intros hd hirr hcsc [s [hT r]].
+  destruct (case_inductive_relevance Irrelevant hd (typing_wf_local hT) hcsc hirr) as [s' hs'].
+  apply (relevant_not_irrelevant hT); [|exact (s'; hs')].
+  destruct s; cbn in r |- *; [discriminate r|reflexivity].
+Qed.
+
+Lemma decl_ne_case_irrel_r {Γ ci p c brs t A} :
+  inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
+  decl_ne Σ Γ t (tCase ci p c brs) A ->
+  ∑ p' c' brs' pty ps ps' typs indices indices' mdecl idecl,
+    (t = tCase ci p' c' brs') ×
+    irrel_pair_data Γ ci p' p pty ps ps' c' c brs' brs typs indices indices' mdecl idecl.
+Proof using wfΣ gaps hProof.
+  intros hirr h. dependent induction h.
+  - exfalso. exact (case_rel_not_irrel d hirr c2 i0).
+  - do 11 eexists. split; [reflexivity|].
+    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (b, (b0, (i, (t1, (t2, (c4, c5))))))))))))).
+  - exact (IHh _ _ _ _ _ _ hirr eq_refl).
+Qed.
+
+Lemma decl_ne_case_irrel_l {Γ ci p c brs t A} :
+  inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
+  decl_ne Σ Γ (tCase ci p c brs) t A ->
+  ∑ p' c' brs' pty ps ps' typs indices indices' mdecl idecl,
+    (t = tCase ci p' c' brs') ×
+    irrel_pair_data Γ ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl.
+Proof using wfΣ gaps hProof.
+  intros hirr h. dependent induction h.
+  - exfalso. exact (case_rel_not_irrel d hirr c0 i).
+  - do 11 eexists. split; [reflexivity|].
+    exact (d, (t, (c0, (c1, (t0, (c2, (c3, (b, (b0, (i, (t1, (t2, (c4, c5))))))))))))).
+  - exact (IHh _ _ _ _ _ _ hirr eq_refl).
+Qed.
+
+(** Both kinds of blocked irrelevant match, given how their branches compare.
+    The scrutinees are not compared: [hcn_Case_irrel] only asks that the
+    right one inhabit the left index type, which the middle scrutinee
+    transports by uniqueness of types. *)
+Lemma case_neutral_irrel_core {Γ ci p c brs mdecl idecl indices} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  typing Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c) ->
+  inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
+  spine_oracles Σ Γ (idecl.(ind_type)@[p.(puinst)]) p.(pparams) ->
+  type_oracle Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ->
+  (forall Δ px pty1 psx psD indx indD brsx brsy typs1 typs2,
+     ctx_move Σ Δ Γ ->
+     case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+       indx (case_predicate_context ci.(ci_ind) mdecl idecl px) ->
+     case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p psD mdecl idecl
+       indD (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+     cumul_predicate specR (compare_universe Σ Conv) Δ px p pty1 psx ->
+     case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p psD mdecl idecl
+       (case_predicate_term ci mdecl idecl p) brs ->
+     case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci px psx mdecl idecl
+       (case_predicate_term ci mdecl idecl px) brsx ->
+     cumul_branches specR Δ px brsx brs typs1 ->
+     cumul_branches specR Δ p brs brsy typs2 ->
+     ∑ typs, cumul_branches hybR Δ px brsx brsy typs) ->
+  neutral_oracle Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c).
+Proof using wfΣ gaps hAg hProof hCaseCtx.
+  intros hd hty hirr so orc BR Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
+  destruct (decl_ne_case_irrel_r hirr hx1)
+    as [px [cx [brsx [ptyx [psx [psD [typsx [indx [indD [mdx [idx [-> datx]]]]]]]]]]]].
+  destruct (decl_ne_case_irrel_l hirr hy1)
+    as [py [cy [brsy [ptyy [psD2 [psy [typsy [indD2 [indy [mdy [idy [-> daty]]]]]]]]]]]].
+  destruct datx as [hdx [hretx [cscx [cbtx [hretD [cscD [cbtD [bx [bD
+                     [irrx [hcx [hcDx [cpx cbx]]]]]]]]]]]]].
+  destruct daty as [hdy [_ [_ [_ [hrety [cscy [cbty [_ [blY
+                     [_ [hcD [hcyD [cpy cby]]]]]]]]]]]]].
+  destruct (declared_inductive_uniq hd hdx) as [<- <-].
+  destruct (declared_inductive_uniq hd hdy) as [<- <-].
+  clear hdx hdy.
+  (* the right scrutinee, at the left index type *)
+  destruct irrx as [si [hsi ri]].
+  destruct (hAg Δ _ _ _ _ _ hcDx hcD (spec_refl hcDx)) as [S0 cT].
+  pose proof (hcy := typing_retype hcyD hsi (spec_sym (spec_align gaps hAg hsi cT))).
+  destruct (predicate_hybrid hm hd so orc cscx cscD hretx cpx cpy) as [pty hpred].
+  destruct (BR Δ px _ _ _ _ _ _ _ _ _ hm cscx cscD cpx cbtD cbtx cbx cby) as [typs hbrs].
+  pose proof (hcase := hcn_Case_irrel Σ Δ Conv ci px py pty psx psy cx cy brsx brsy typs
+                         indx indy mdecl idecl hd hretx cscx cbtx hrety cscy cbty bx blY
+                         (si; (hsi, ri)) hcx hcy hpred hbrs).
+  pose proof (htx := type_Case Σ Δ ci px cx brsx indx psx mdecl idecl hd hretx hcx cscx cbtx).
+  destruct (hAg Δ _ _ _ _ _ htx (move_typing hm hty) (decl_ne_sound hx1)) as [S cS].
+  exact (_; (S; (hcase, ((spec_typed gaps cS).1, cS)))).
+Qed.
+
+Lemma case_neutral_case_irrel {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs) :
+  spine_oracles Σ Γ (d.(ic_idecl).(ind_type)@[p.(puinst)]) p.(pparams) ->
+  type_oracle Σ (Γ ,,, case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p) p.(preturn) ->
+  All2i (fun k' cdecl br =>
+    let cb := case_branch_type ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p br
+                (case_predicate_term ci d.(ic_mdecl) d.(ic_idecl) p) k' cdecl in
+    typing Σ (Γ ,,, cb.1) br.(bbody) cb.2 × term_oracle Σ (Γ ,,, cb.1) br.(bbody) cb.2)
+    0 [d.(ic_cdecl)] [d.(ic_branch)] ->
+  neutral_oracle Σ Γ (tCase ci p c brs)
+    (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
+Proof using wfΣ gaps hAg hProof hCaseCtx.
+  intros so orc orcs.
+  apply (case_neutral_irrel_core d.(ic_declared) d.(ic_case_typing) d.(ic_relevance) so orc).
+  intros Δ px pty1 psx psD indx indD brsx brsy typs1 typs2 hm cscx cscD cpx cbtD cbtx cbx cby.
+  refine (branches_hybrid hm d.(ic_declared) cscx cscD cpx _ cbtD cbtx cbx cby).
+  assert (tr : forall (P : nat -> constructor_body -> branch term -> Type) l l' a b,
+             l = [a] -> l' = [b] -> All2i P 0 [a] [b] -> All2i P 0 l l')
+    by (intros; subst; assumption).
+  exact (tr _ _ _ _ _ (ic_one_constructor d) (ic_one_branch d) orcs).
+Qed.
+
+Lemma case_neutral_case_empty {Γ ci p c mdecl idecl indices} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_ctors) = [] ->
+  typing Σ Γ (tCase ci p c []) (case_result_type ci mdecl idecl p indices c) ->
+  inductive_relevance Σ ci.(ci_ind) = Some Irrelevant ->
+  spine_oracles Σ Γ (idecl.(ind_type)@[p.(puinst)]) p.(pparams) ->
+  type_oracle Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p) p.(preturn) ->
+  neutral_oracle Σ Γ (tCase ci p c []) (case_result_type ci mdecl idecl p indices c).
+Proof using wfΣ gaps hAg hProof hCaseCtx.
+  intros hd _ hty hirr so orc.
+  apply (case_neutral_irrel_core hd hty hirr so orc).
+  intros Δ px pty1 psx psD indx indD brsx brsy typs1 typs2 _ _ _ _ _ _ cbx cby.
+  depelim cbx. depelim cby. exists []. constructor.
 Qed.
 
 End Cases.
