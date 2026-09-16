@@ -61,7 +61,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
     [whnf] and [whne] into scope: this file is about the active ones. *)
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses
-     PCUICRecordEta PCUICIndSpine.
+     PCUICRecordEta PCUICIndSpine PCUICGuardCondition.
+From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConvSymFix.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvSound
      PCUICAlgoConvHybrid PCUICAlgoConvHybridSound PCUICAlgoConvHybridNormalization
      PCUICAlgoConvHybridComplete
@@ -2109,6 +2110,192 @@ Proof using wfΣ gaps hInj hAg hIndLF hCtorLF hCtorParams hRecordProjs.
   pose proof (hptx := typing_retype hpt hP (spec_sym cPA')).
   pose proof (cty' := spec_align gaps hAg hptx cty).
   exact (ho Δ hm Conv _ _ _ sP hP cPA' hpx (spec_typed gaps cty').2 cxt cty').
+Qed.
+
+(** ** Fixpoint contexts *)
+
+(** [PCUICAlgoConvSymFix.cumul_ctx_fix_context] with the two base contexts
+    allowed to differ. *)
+Lemma cumul_ctx_fix_context_move {Δ Γ mfix mfix'} :
+  cumul_ctx Σ Δ Γ ->
+  wf_local Σ (Δ ,,, fix_context mfix') ->
+  All2 (fun dn dold =>
+          (∑ s, (cumulSpec0 typing Σ Δ Cumul dn.(dtype) dold.(dtype) (tSort s))
+                × (Σ ;;; Δ |- dold.(dtype) : tSort s))
+          × eq_binder_annot dn.(dname) dold.(dname)) mfix' mfix ->
+  cumul_ctx Σ (Δ ,,, fix_context mfix') (Γ ,,, fix_context mfix).
+Proof using wfΣ.
+  intros hc wfx' hall.
+  assert (elen : #|mfix'| = #|mfix|) by exact (All2_length hall).
+  apply All2_fold_app; [exact hc|].
+  apply All2_fold_from_nth_error; [now rewrite !fix_context_length|].
+  intros n x1 x2 hn e1 e2.
+  rewrite fix_context_length in hn.
+  destruct (fix_context_nth_error (mfix := mfix') hn) as (dn & hd1 & he1).
+  destruct (fix_context_nth_error (mfix := mfix) (n := n)) as (dold & hd2 & he2);
+    [lia|].
+  rewrite he1 in e1. noconf e1.
+  rewrite he2 in e2. noconf e2.
+  destruct (All2_nth_error_Some _ _ hall hd1) as (dold' & hd2' & hpay).
+  rewrite -elen in hd2. rewrite hd2 in hd2'. noconf hd2'.
+  destruct hpay as ((s0 & hcum & hty) & hna).
+  set (i := #|mfix'| - S n) in *.
+  assert (wfΔ : wf_local Σ (Δ ,,, skipn (S n) (fix_context mfix')))
+    by (eapply All_local_env_app_skipn; exact wfx').
+  assert (hlenΔ : #|skipn (S n) (fix_context mfix')| = i)
+    by (rewrite length_skipn fix_context_length; reflexivity).
+  assert (hskip : skipn i (Δ ,,, skipn (S n) (fix_context mfix')) = Δ)
+    by (apply skipn_all_app_eq; now rewrite hlenΔ).
+  unfold All_over.
+  apply (all_decls_alpha_vass (s := s0)); [exact hna|].
+  split.
+  - assert (X := cc_lift_cumul (Γ' := Δ ,,, skipn (S n) (fix_context mfix'))
+                   (n := i) (pb := Cumul) wfΔ ltac:(rewrite length_app; lia)
+                   ltac:(rewrite hskip; exact hcum)).
+    cbn in X. rewrite -elen. exact X.
+  - assert (X := cc_lift_typing (Γ' := Δ ,,, skipn (S n) (fix_context mfix'))
+                   (n := i) wfΔ ltac:(rewrite length_app; lia)
+                   ltac:(rewrite hskip; exact hty)).
+    cbn in X. rewrite -elen. exact X.
+Qed.
+
+Lemma ctx_bodies_eq_app_assumptions {Δ Γ Ξ Ξ'} :
+  ctx_bodies_eq Δ Γ -> #|Ξ| = #|Ξ'| ->
+  All (fun d => decl_body d = None) Ξ -> All (fun d => decl_body d = None) Ξ' ->
+  ctx_bodies_eq (Δ ,,, Ξ) (Γ ,,, Ξ').
+Proof using Type.
+  intros hb elen aΞ aΞ' i. unfold app_context.
+  destruct (Nat.ltb_spec i #|Ξ|) as [hi|hi].
+  - rewrite nth_error_app_lt; [exact hi|].
+    rewrite nth_error_app_lt; [lia|].
+    destruct (nth_error Ξ i) as [d|] eqn:e1; [|apply nth_error_None in e1; lia].
+    destruct (nth_error Ξ' i) as [d'|] eqn:e2; [|apply nth_error_None in e2; lia].
+    cbn. rewrite (nth_error_all e1 aΞ) (nth_error_all e2 aΞ'). reflexivity.
+  - rewrite nth_error_app_ge; [exact hi|].
+    rewrite nth_error_app_ge; [lia|].
+    rewrite elen. exact (hb _).
+Qed.
+
+(** Two mutual blocks convertible to the subject's, compared definition by
+    definition through the subject's oracles. *)
+Lemma mfix_hybrid {Γ Δ mfix mfix_x mfix_y} :
+  ctx_move Σ Δ Γ ->
+  All (fun d => type_oracle Σ Γ d.(dtype) ×
+         term_oracle Σ (Γ ,,, fix_context mfix) d.(dbody)
+           (lift0 #|fix_context mfix| d.(dtype))) mfix ->
+  cumul_mfixpoint specR Δ mfix_x mfix ->
+  cumul_mfixpoint specR Δ mfix mfix_y ->
+  wf_local Σ (Δ ,,, fix_context mfix_x) ->
+  cumul_mfixpoint hybR Δ mfix_x mfix_y.
+Proof using wfΣ gaps hAg.
+  intros hm orcs XD DY wfx.
+  pose proof (hwΔ := hm.2.1).
+  assert (hdata : All2 (fun dn dold =>
+          (∑ s, (cumulSpec0 typing Σ Δ Cumul dn.(dtype) dold.(dtype) (tSort s))
+                × (Σ ;;; Δ |- dold.(dtype) : tSort s))
+          × eq_binder_annot dn.(dname) dold.(dname)) mfix_x mfix).
+  { eapply All2_impl; [exact XD|]. intros dx d [s [c [_ [_ e]]]].
+    split; [|exact e]. exists s. split.
+    - eapply cumulSpec0_change_pb; exact c.
+    - exact (spec_typed gaps c).2. }
+  pose proof (elen1 := All2_length XD).
+  pose proof (elen2 := All2_length DY).
+  pose proof (hcx := cumul_ctx_fix_context_move hm.1 wfx hdata).
+  pose proof (hcxd := @cumul_ctx_fix_context cf Σ wfΣ Δ mfix mfix_x hwΔ wfx hdata).
+  assert (hm' : ctx_move Σ (Δ ,,, fix_context mfix_x) (Γ ,,, fix_context mfix)).
+  { split; [exact hcx|split; [exact wfx|]].
+    apply ctx_bodies_eq_app_assumptions.
+    - exact hm.2.2.
+    - now rewrite !fix_context_length.
+    - apply fix_context_assumptions.
+    - apply fix_context_assumptions. }
+  apply All2_from_nth_error; [congruence|].
+  intros n dx dy hn hx hy.
+  destruct (All2_nth_error_Some _ _ XD hx) as [d [hd [s [cxd [cxb [rx ex]]]]]].
+  destruct (All2_nth_error_Some _ _ DY hd) as [dy' [hy' [s' [cdy [cdb [ry ey]]]]]].
+  rewrite hy in hy'. noconf hy'.
+  destruct (nth_error_all hd orcs) as [otype obody].
+  pose proof (hdx := (spec_typed gaps cxd).1).
+  pose proof (hds := (spec_typed gaps cxd).2).
+  pose proof (cdy' := spec_align gaps hAg hds cdy).
+  pose proof (hdy := (spec_typed gaps cdy').2).
+  exists s. split; [|split; [|split]].
+  - exact (otype Δ hm Conv _ _ s hdx hdy cxd cdy').
+  - (* the bodies, under the left block and at its lifted type *)
+    pose proof (hT := weakening Σ Δ (fix_context mfix_x) _ (tSort s) wfΣ wfx hdx).
+    pose proof (cTA := weakening_cumulSpec0_0 (Γ' := fix_context mfix_x) wfx
+                         (typing_closed_context hdx) cxd).
+    cbn in hT, cTA.
+    assert (el : #|fix_context mfix_x| = #|fix_context mfix|)
+      by now rewrite !fix_context_length.
+    rewrite el in cTA.
+    pose proof (cdb' := context_cumulativity_cumulSpec0 hcxd wfx cdb).
+    rewrite el in hT cxb |- *.
+    pose proof (cdb'' := spec_retype cdb' hT (spec_sym cTA)).
+    exact (obody _ hm' Conv _ _ _ s hT cTA (spec_typed gaps cxb).1
+             (spec_typed gaps cdb'').2 cxb cdb'').
+  - congruence.
+  - exact (eq_binder_annot_trans ex ey).
+Qed.
+
+(** ** The term layer: cofixpoint applications *)
+
+Lemma case_normal_cofix {Γ mfix idx decl args i u params mdecl idecl} :
+  nth_error mfix idx = Some decl ->
+  declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = [] ->
+  type_whnf_oracle Σ Γ (mkApps (tInd i u) params) ->
+  All (fun d => type_oracle Σ Γ d.(dtype) ×
+         term_oracle Σ (Γ ,,, fix_context mfix) d.(dbody)
+           (lift0 #|fix_context mfix| d.(dtype))) mfix ->
+  spine_oracles Σ Γ decl.(dtype) args ->
+  term_whnf_oracle Σ Γ (mkApps (tCoFix mfix idx) args) (mkApps (tInd i u) params).
+Proof using wfΣ gaps hInj hAg hProof hCoI hCoFixPi.
+  intros hnth hd hnp IHI orcs so Δ hm pb x y T sT nx nTx ny nTy wT hT hTI hrel
+    wx wy hx hy hxt hty dx dy.
+  pose proof (hwΔ := typing_wf_local hT).
+  pose proof (hIΔ := (spec_typed gaps hTI).2).
+  destruct (agree_ind_right (p1 wT (dn_whnf_ind Σ Δ i u params) (sT; hT) (sT; hIΔ) hTI))
+    as [vT [psT [mdT [idT [sI [-> [hdT _]]]]]]].
+  destruct (declared_inductive_uniq hd hdT) as [<- <-].
+  pose proof (hrig := ind_rigid hd hnp hT hrel).
+  (* the left side is a cofixpoint application: its shape and its block *)
+  destruct (hCoI Δ i vT psT sT mfix idx args x hT hrig wx (spec_sym hxt))
+    as [mfix_x [argsx [decl0 [T1 [s1 [-> [_ [gx [tyx [bx [wfcx _]]]]]]]]]]].
+  (* its comparison with the subject, along ITS type *)
+  destruct (hCoI Δ i vT psT sT mfix_x idx argsx _ hT hrig
+              (dn_whnf_cofix Σ Δ mfix idx args) hxt)
+    as [mfix' [args' [decl_x [T2 [s2 [e2 [hnx [gd [tyd [bd [wfcd [XDm [XD cT2]]]]]]]]]]]]].
+  destruct (mkApps_eq_inj e2 eq_refl eq_refl) as [e21 e22]. noconf e21. subst args'.
+  destruct (hCoI Δ i vT psT sT mfix idx args y hT hrig wy hty)
+    as [mfix_y [argsy [decl1 [T3 [s3 [-> [hnth1 [gy [tyy [by_ [wfcy [DYm [DY _]]]]]]]]]]]]].
+  rewrite hnth in hnth1. noconf hnth1.
+  (* the two types walked, both rigid *)
+  pose proof (hcofx := type_CoFix Σ Δ mfix_x idx decl_x hwΔ gx hnx tyx bx wfcx).
+  pose proof (hcofd := type_CoFix Σ Δ mfix idx decl hwΔ gd hnth tyd bd wfcd).
+  pose proof (rx := nth_error_all hnx (hCoFixPi Δ mfix_x idx _ hcofx)).
+  pose proof (rd := nth_error_all hnth (hCoFixPi Δ mfix idx _ hcofd)).
+  cbn in rx, rd.
+  destruct (All2_nth_error_Some _ _ XDm hnx) as [decl' [hn' [sT0 [cT0 _]]]].
+  rewrite hnth in hn'. noconf hn'.
+  pose proof (hT0 := (spec_typed gaps cT0).1).
+  destruct (spine_transport DY rd _ sT0 rx hT0 cT0) as [E2 [DY' _]].
+  pose proof (hsp := spine_walk so rd Δ hm _ sT0 argsx argsy T2 E2 rx hT0 cT0 XD DY').
+  pose proof (wfx := wf_local_fix_context_of_body (Σ := Σ) hnx bx).
+  pose proof (hmfix := mfix_hybrid hm orcs XDm DYm wfx).
+  (* the spine's end type against the expected one *)
+  pose proof (hT2 := (spec_typed gaps cT2).1).
+  pose proof (wT2 := rigid_whnf (Δ := Δ) (spine_end_rigid XD rx)).
+  pose proof (hT2' := retype_sort hT2 hT (spec_align gaps hAg hT2 cT2)).
+  pose proof (cT2I := spec_trans_align gaps hAg hT2' cT2 hTI).
+  eapply hcd_CoFix with (T := T2) (s := sT); try eassumption.
+  eapply (hybrid_whnf_check Δ Conv T2 _ (tSort sT) (Sort.super sT)).
+  - exact (sort_typed hwΔ (typing_wf_sort wfΣ hT)).
+  - exact hT2'.
+  - exact hT.
+  - apply dn_whnf_sort.
+  - exact wT2.
+  - exact wT.
+  - exact (IHI Δ hm Conv T2 _ sT wT2 wT hT2' hT cT2I (spec_sym hTI)).
 Qed.
 
 End Cases.
