@@ -1,0 +1,663 @@
+(* Distributed under the terms of the MIT license. *)
+(** * Uniqueness of types
+
+    [Conversion/PCUICNormalComplete.DeepTypeAgree], the statement that two
+    convertible terms have convertible types, which that file calls the
+    standard principality theorem and assumes for deep comparison
+    completeness.
+
+    It splits in two.  A conversion already types both its sides at its own
+    index, by [PCUICCumulTyping.cumulSpec0_typing], so all that is left is the
+    ONE-TERM statement: any two types of one term are related.  That is
+    [type_join] below, stated over [Chain], the reflexive transitive closure
+    of one [cumulSpec0] step at a sort index, because a typing derivation
+    produces its type through a SEQUENCE of [type_Cumul] steps and each of
+    them is at a sort of its own. *)
+
+From Equations Require Import Equations.
+From Equations.Prop Require Import DepElim.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
+     PCUICLiftSubst
+     PCUICUnivSubst PCUICEquality PCUICCumulativitySpec PCUICTyping
+     PCUICGlobalEnv PCUICCumulTyping
+     PCUICAlgoConv PCUICAlgoConvSubst PCUICNormalLegacy PCUICOpenStatements
+     PCUICSortRelevance
+     PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
+     PCUICTelescopeChain PCUICWfUniverses PCUICValidity PCUICValidityFull
+     PCUICClosedTyp PCUICInjectivity PCUICRelevanceUnique.
+
+From Stdlib Require Import ssreflect ssrbool.
+
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+
+Implicit Types (cf : checker_flags).
+
+(** Any two types of one term are chain-related. *)
+Definition type_join {cf} (Σ : global_env_ext) : Type :=
+  forall Γ t A B,
+    typing Σ Γ t A -> typing Σ Γ t B -> Chain Σ Γ A B.
+
+(* ========================================================================== *)
+(** * 1. Collapsing a chain, and [DeepTypeAgree]                              *)
+(*                                                                            *)
+(*  A chain is not a conversion: its steps are at different sort indices and  *)
+(*  [cumul_Trans] composes only at a fixed one.  What re-indexes them is      *)
+(*  [type_join] itself, read at an intermediate node of the chain, together   *)
+(*  with Property 1: two sorts of one type are chain-related, and a chain     *)
+(*  between sorts is a [compare_sort].                                        *)
+(* ========================================================================== *)
+
+Section Collapse.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+Context (hJoin : type_join Σ).
+
+(** Two sorts of one type are related by ONE step, at the sort above the
+    second.  This is [cumul_Sort] over the [compare_sort] Property 1 reads
+    off the chain [type_join] produces. *)
+Lemma sorts_of_type_step {Γ A s s'} :
+  Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ |- A : tSort s' ->
+  Σ ;;; Γ ⊢ tSort s ≤S[Conv] tSort s' : tSort (Sort.super s').
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hJoin.
+  intros h h'.
+  apply cumul_Sort.
+  - exact (typing_wf_local h).
+  - exact (typing_wf_sort wfΣ h).
+  - exact (typing_wf_sort wfΣ h').
+  - exact (sort_chain_leq_of_inj hTest hInj hO2 hWhnf gaps Γ s s'
+             (chain_sort_chain (hJoin Γ A (tSort s) (tSort s') h h'))).
+Qed.
+
+(** Collapsing a chain into ONE conversion.  The chain's steps are at
+    different sorts, so each is re-indexed to the next one's before
+    [cumul_Trans] composes them, and what supplies the re-indexing is
+    [sorts_of_type_step] at the node the two steps share. *)
+Lemma chain_collapse {Γ A B s} :
+  Σ ;;; Γ |- A : tSort s -> Chain Σ Γ A B ->
+  ∑ S, Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort S.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hJoin.
+  intros hA ch. induction ch as [X|X Y Z [S1 st] ch IH] in s, hA |- *.
+  - exists s. exact (cumul_Refl typing Σ Γ Conv X (tSort s) hA).
+  - destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Y (tSort S1) st)
+      as [_ hYS1].
+    destruct (IH S1 hYS1) as [S2 hYZ].
+    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv Y Z (tSort S2) hYZ)
+      as [hYS2 _].
+    assert (hS2 : Σ ;;; Γ |- tSort S2 : tSort (Sort.super S2)).
+    { apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort wfΣ hYS2)]. }
+    pose proof (st2 := cumul_Cumul typing Σ Γ Conv X Y (tSort S1) (tSort S2)
+                         (Sort.super S2) st hS2 (sorts_of_type_step hYS1 hYS2)).
+    exists S2.
+    exact (cumul_Trans typing Σ Γ Conv X Y Z (tSort S2)
+             (wf_local_closed_context (typing_wf_local hA)) st2 hYZ).
+Qed.
+
+(** [DeepTypeAgree] of Conversion/PCUICNormalComplete.v.  The conversion
+    already types both its sides at its own index, so the two given types are
+    each joined to that index, and validity sorts the left one. *)
+Theorem deep_type_agree_of_join : DeepTypeAgree Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hJoin.
+  intros Γ t u A B C ht hu hconv.
+  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv t u C hconv) as [htC huC].
+  destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) ht)
+    as (_ & sA & hA & _). cbn in hA.
+  exact (chain_collapse hA
+           (chain_trans (hJoin Γ t A C ht htC) (hJoin Γ u C B huC hu))).
+Qed.
+
+End Collapse.
+
+(* ========================================================================== *)
+(** * 2. The types one SHAPE can receive                                      *)
+(*                                                                            *)
+(*  Every subject shape but a [type_Cumul] chain determines the rule that     *)
+(*  concluded at it, so the types a term receives are the base type that rule *)
+(*  builds, chained.  One four-line induction per shape, in the style of      *)
+(*  [PCUICSortRelevance.sort_typing_chain]: every other rule has a subject of *)
+(*  a different shape, and [type_Cumul] is one [chain_snoc].                  *)
+(* ========================================================================== *)
+
+(** The declarations are determined by the name, so these three bases are. *)
+Lemma const_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  wf Σ ->
+  forall cst0 ui0 decl0, t = tConst cst0 ui0 -> declared_constant Σ cst0 decl0 ->
+  Chain Σ Γ decl0.(cst_type)@[ui0] T.
+Proof.
+  induction H; intros wf0 cst0 ui0 decl0 Eq hd; try discriminate.
+  - noconf Eq.
+    assert (e : decl0 = decl).
+    { unshelve eapply declared_constant_to_gen in hd; tea.
+      unshelve eapply declared_constant_to_gen in d; tea.
+      eapply declared_constant_inj; eassumption. }
+    subst decl0. apply chain_nil.
+  - eapply chain_snoc; [exact (IHtyping1 wf0 cst0 ui0 decl0 Eq hd)|].
+    eexists. eassumption.
+Qed.
+
+Lemma ind_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  wf Σ ->
+  forall ind0 ui0 mdecl0 idecl0, t = tInd ind0 ui0 ->
+  declared_inductive Σ ind0 mdecl0 idecl0 ->
+  Chain Σ Γ idecl0.(ind_type)@[ui0] T.
+Proof.
+  induction H; intros wf0 ind0 ui0 mdecl0 idecl0 Eq hd; try discriminate.
+  - noconf Eq.
+    assert (e : (mdecl0, idecl0) = (mdecl, idecl)).
+    { unshelve eapply declared_inductive_to_gen in hd; tea.
+      unshelve eapply declared_inductive_to_gen in d; tea.
+      destruct (declared_inductive_inj hd d) as [-> ->]. reflexivity. }
+    noconf e. apply chain_nil.
+  - eapply chain_snoc; [exact (IHtyping1 wf0 ind0 ui0 mdecl0 idecl0 Eq hd)|].
+    eexists. eassumption.
+Qed.
+
+Lemma construct_typing_chain {cf} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  wf Σ ->
+  forall ind0 i0 ui0 mdecl0 idecl0 cdecl0, t = tConstruct ind0 i0 ui0 ->
+  declared_constructor Σ (ind0, i0) mdecl0 idecl0 cdecl0 ->
+  Chain Σ Γ (type_of_constructor mdecl0 cdecl0 (ind0, i0) ui0) T.
+Proof.
+  induction H; intros wf0 ind0 i0 ui0 mdecl0 idecl0 cdecl0 Eq hd;
+    try discriminate.
+  - noconf Eq.
+    assert (e : (mdecl0, idecl0, cdecl0) = (mdecl, idecl, cdecl)).
+    { unshelve eapply declared_constructor_to_gen in hd; tea.
+      unshelve eapply declared_constructor_to_gen in d; tea.
+      destruct (declared_constructor_inj hd d) as [-> [-> ->]].
+      reflexivity. }
+    noconf e. apply chain_nil.
+  - eapply chain_snoc;
+      [exact (IHtyping1 wf0 ind0 i0 ui0 mdecl0 idecl0 cdecl0 Eq hd)|].
+    eexists. eassumption.
+Qed.
+
+(** [nth_error] determines the definition. *)
+Lemma fix_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall mfix0 idx0 decl0, t = tFix mfix0 idx0 ->
+  nth_error mfix0 idx0 = Some decl0 ->
+  Chain Σ Γ decl0.(dtype) T.
+Proof.
+  induction H; intros mfix0 idx0 decl0 Eq hnth; try discriminate.
+  - noconf Eq.
+    assert (edcl : Some decl0 = Some decl) by (rewrite -hnth; eassumption).
+    noconf edcl. apply chain_nil.
+  - eapply chain_snoc; [exact (IHtyping1 mfix0 idx0 decl0 Eq hnth)|].
+    eexists. eassumption.
+Qed.
+
+Lemma cofix_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall mfix0 idx0 decl0, t = tCoFix mfix0 idx0 ->
+  nth_error mfix0 idx0 = Some decl0 ->
+  Chain Σ Γ decl0.(dtype) T.
+Proof.
+  induction H; intros mfix0 idx0 decl0 Eq hnth; try discriminate.
+  - noconf Eq.
+    assert (edcl : Some decl0 = Some decl) by (rewrite -hnth; eassumption).
+    noconf edcl. apply chain_nil.
+  - eapply chain_snoc; [exact (IHtyping1 mfix0 idx0 decl0 Eq hnth)|].
+    eexists. eassumption.
+Qed.
+
+(** The five shapes whose base type depends on the premises the derivation
+    chose.  Each reports the premises, so that the main induction can compare
+    two choices. *)
+Lemma prod_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall na A B, t = tProd na A B ->
+  ∑ s1 s2, lift_typing typing Σ Γ (j_vass_s na A s1)
+           × (Σ ;;; Γ ,, vass na A |- B : tSort s2)
+           × Chain Σ Γ (tSort (Sort.sort_of_product s1 s2)) T.
+Proof.
+  induction H; intros na0 A0 B0 Eq; try discriminate.
+  - noconf Eq. eexists _, _. split; [eassumption|]. split; [eassumption|].
+    apply chain_nil.
+  - destruct (IHtyping1 na0 A0 B0 Eq) as (s1 & s2 & hj & hB & ch).
+    exists s1, s2. split; [exact hj|]. split; [exact hB|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
+Lemma lambda_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall na A b, t = tLambda na A b ->
+  ∑ B, lift_typing typing Σ Γ (j_vass na A)
+       × (Σ ;;; Γ ,, vass na A |- b : B) × Chain Σ Γ (tProd na A B) T.
+Proof.
+  induction H; intros na0 A0 b0 Eq; try discriminate.
+  - noconf Eq. eexists. split; [eassumption|]. split; [eassumption|].
+    apply chain_nil.
+  - destruct (IHtyping1 na0 A0 b0 Eq) as (B0 & hj & hb & ch).
+    exists B0. split; [exact hj|]. split; [exact hb|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
+Lemma letin_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall na b B u, t = tLetIn na b B u ->
+  ∑ A, lift_typing typing Σ Γ (j_vdef na b B)
+       × (Σ ;;; Γ ,, vdef na b B |- u : A) × Chain Σ Γ (tLetIn na b B A) T.
+Proof.
+  induction H; intros na0 b0 B0 u0 Eq; try discriminate.
+  - noconf Eq. eexists. split; [eassumption|]. split; [eassumption|].
+    apply chain_nil.
+  - destruct (IHtyping1 na0 b0 B0 u0 Eq) as (A0 & hj & hu & ch).
+    exists A0. split; [exact hj|]. split; [exact hu|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
+Lemma app_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall f a, t = tApp f a ->
+  ∑ na A B s, (Σ ;;; Γ |- tProd na A B : tSort s)
+              × (Σ ;;; Γ |- f : tProd na A B)
+              × (Σ ;;; Γ |- a : A)
+              × Chain Σ Γ (B {0 := a}) T.
+Proof.
+  induction H; intros fn0 ag0 Eq; try discriminate.
+  - noconf Eq. eexists _, _, _, _. split; [eassumption|]. split; [eassumption|].
+    split; [eassumption|]. apply chain_nil.
+  - destruct (IHtyping1 fn0 ag0 Eq) as (na0 & A0 & B0 & s0 & hP & hf & ha & ch).
+    exists na0, A0, B0, s0. split; [exact hP|]. split; [exact hf|].
+    split; [exact ha|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
+Lemma proj_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall pr c, t = tProj pr c ->
+  ∑ ui mdecl idecl cdecl pdecl args,
+    declared_projection Σ pr mdecl idecl cdecl pdecl
+    × (Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) ui) args)
+    × (#|args| = ind_npars mdecl)
+    × Chain Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[ui]) T.
+Proof.
+  induction H; intros pr0 scr0 Eq; try discriminate.
+  - noconf Eq. eexists _, _, _, _, _, _.
+    split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
+    apply chain_nil.
+  - destruct (IHtyping1 pr0 scr0 Eq)
+      as (ui0 & md & id & cd & pd & args0 & hdecl & hc & hlen & ch).
+    exists ui0, md, id, cd, pd, args0.
+    split; [exact hdecl|]. split; [exact hc|]. split; [exact hlen|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
+Lemma case_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall ci p c brs, t = tCase ci p c brs ->
+  ∑ indices mdecl idecl,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl
+    × (Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
+                        (p.(pparams) ++ indices))
+    × Chain Σ Γ
+        (mkApps (it_mkLambda_or_LetIn
+                   (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                   p.(preturn)) (indices ++ [c])) T.
+Proof.
+  induction H; intros ci0 pd0 scr0 brs0 Eq; try discriminate.
+  - noconf Eq. eexists _, _, _.
+    split; [eassumption|]. split; [eassumption|]. apply chain_nil.
+  - destruct (IHtyping1 ci0 pd0 scr0 brs0 Eq)
+      as (indices0 & md & id & hdecl & hc & ch).
+    exists indices0, md, id. split; [exact hdecl|]. split; [exact hc|].
+    eapply chain_snoc; [exact ch|]. eexists. eassumption.
+Qed.
+
+(** The declaration a derivation used, which the shape does not name. *)
+Lemma const_typing_decl {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall cst0 ui0, t = tConst cst0 ui0 -> ∑ decl0, declared_constant Σ cst0 decl0.
+Proof.
+  induction H; intros cst0 ui0 Eq; try discriminate.
+  - noconf Eq. eexists. eassumption.
+  - exact (IHtyping1 cst0 ui0 Eq).
+Qed.
+
+Lemma ind_typing_decl {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall ind0 ui0, t = tInd ind0 ui0 ->
+  ∑ mdecl0 idecl0, declared_inductive Σ ind0 mdecl0 idecl0.
+Proof.
+  induction H; intros ind0 ui0 Eq; try discriminate.
+  - noconf Eq. eexists _, _. eassumption.
+  - exact (IHtyping1 ind0 ui0 Eq).
+Qed.
+
+Lemma construct_typing_decl {cf} {Σ : global_env_ext} {Γ t T}
+  (H : Σ ;;; Γ |- t : T) :
+  forall ind0 i0 ui0, t = tConstruct ind0 i0 ui0 ->
+  ∑ mdecl0 idecl0 cdecl0, declared_constructor Σ (ind0, i0) mdecl0 idecl0 cdecl0.
+Proof.
+  induction H; intros ind0 i0 ui0 Eq; try discriminate.
+  - noconf Eq. eexists _, _, _. eassumption.
+  - exact (IHtyping1 ind0 i0 ui0 Eq).
+Qed.
+
+Lemma fix_typing_decl {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall mfix0 idx0, t = tFix mfix0 idx0 ->
+  ∑ decl0, nth_error mfix0 idx0 = Some decl0.
+Proof.
+  induction H; intros mfix0 idx0 Eq; try discriminate.
+  - noconf Eq. eexists. eassumption.
+  - exact (IHtyping1 mfix0 idx0 Eq).
+Qed.
+
+Lemma cofix_typing_decl {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
+  forall mfix0 idx0, t = tCoFix mfix0 idx0 ->
+  ∑ decl0, nth_error mfix0 idx0 = Some decl0.
+Proof.
+  induction H; intros mfix0 idx0 Eq; try discriminate.
+  - noconf Eq. eexists. eassumption.
+  - exact (IHtyping1 mfix0 idx0 Eq).
+Qed.
+
+(** The three shapes no rule concludes at. *)
+Lemma no_typing_tVar' {cf} {Σ : global_env_ext} {Γ i T} :
+  Σ ;;; Γ |- tVar i : T -> False.
+Proof. intro H. depind H. now apply IHtyping1. Qed.
+
+Lemma no_typing_tEvar' {cf} {Σ : global_env_ext} {Γ n l T} :
+  Σ ;;; Γ |- tEvar n l : T -> False.
+Proof. intro H. depind H. now apply IHtyping1. Qed.
+
+Lemma no_typing_tPrim' {cf} {Σ : global_env_ext} {Γ p T} :
+  Σ ;;; Γ |- tPrim p : T -> False.
+Proof. intro H. depind H. now apply IHtyping1. Qed.
+
+(* ========================================================================== *)
+(** * 3. The three congruences the binder shapes need                         *)
+(* ========================================================================== *)
+
+(** The sort of a product is a congruence for [compare_sort] at [Conv]. *)
+Lemma compare_sort_product_mon {cf} (Σ : global_env_ext) {s1 s1' s2 s2'} :
+  compare_sort Σ Conv s1 s1' -> compare_sort Σ Conv s2 s2' ->
+  compare_sort Σ Conv (Sort.sort_of_product s1 s2) (Sort.sort_of_product s1' s2').
+Proof.
+  intros h1 h2.
+  destruct s2 as [|u2], s2' as [|u2']; cbn in *; try absurd; auto.
+  destruct s1 as [|u1], s1' as [|u1']; cbn in *; try absurd; auto.
+  now apply proper_univ_sup_eq_univ.
+Qed.
+
+(** A chain under a [tProd] binder, and under a [tLetIn] one. *)
+Definition lambda_type_congr {cf} (Σ : global_env_ext) : Type :=
+  forall Γ na A B B',
+    lift_typing typing Σ Γ (j_vass na A) ->
+    Chain Σ (Γ ,, vass na A) B B' ->
+    Chain Σ Γ (tProd na A B) (tProd na A B').
+
+Definition letin_type_congr {cf} (Σ : global_env_ext) : Type :=
+  forall Γ na b B A A',
+    lift_typing typing Σ Γ (j_vdef na b B) ->
+    Chain Σ (Γ ,, vdef na b B) A A' ->
+    Chain Σ Γ (tLetIn na b B A) (tLetIn na b B A').
+
+(** The two eliminations whose conclusion type is built from the SCRUTINEE's
+    type, so that two derivations may read different index spines off it. *)
+Definition case_type_join {cf} (Σ : global_env_ext) : Type :=
+  forall Γ ci p c mdecl idecl indices indices',
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
+                     (p.(pparams) ++ indices) ->
+    Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
+                     (p.(pparams) ++ indices') ->
+    Chain Σ Γ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices))
+              (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices')) ->
+    let ptm := it_mkLambda_or_LetIn
+                 (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                 p.(preturn) in
+    Chain Σ Γ (mkApps ptm (indices ++ [c])) (mkApps ptm (indices' ++ [c])).
+
+Definition proj_type_join {cf} (Σ : global_env_ext) : Type :=
+  forall Γ pr c mdecl idecl cdecl pdecl ui args ui' args',
+    declared_projection Σ pr mdecl idecl cdecl pdecl ->
+    Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) ui) args ->
+    Σ ;;; Γ |- c : mkApps (tInd pr.(proj_ind) ui') args' ->
+    #|args| = ind_npars mdecl -> #|args'| = ind_npars mdecl ->
+    Chain Σ Γ (mkApps (tInd pr.(proj_ind) ui) args)
+              (mkApps (tInd pr.(proj_ind) ui') args') ->
+    Chain Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[ui])
+              (subst0 (c :: List.rev args') pdecl.(proj_type)@[ui']).
+
+(* ========================================================================== *)
+(** * 4. The induction                                                        *)
+(*                                                                            *)
+(*  On the TERM.  Each shape determines the rule that concluded at it, so the *)
+(*  two derivations differ only in the premises they chose, and section 2     *)
+(*  reads those off.  Seven shapes leave no choice at all; the binder shapes  *)
+(*  lift the induction hypothesis through a congruence; [tApp] cuts the two   *)
+(*  products with [chain_tProd_inj] and substitutes; and the two eliminations *)
+(*  are the two statements of section 3.                                      *)
+(* ========================================================================== *)
+
+Section Join.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+Context (hLam : lambda_type_congr Σ).
+Context (hLet : letin_type_congr Σ).
+Context (hCase : case_type_join Σ).
+Context (hProj : proj_type_join Σ).
+
+(** A chain between two sorts is a [compare_sort], by Property 1. *)
+Local Lemma chain_sorts_compare {Γ a b} :
+  Chain Σ Γ (tSort a) (tSort b) -> compare_sort Σ Conv a b.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intro ch.
+  exact (sort_chain_leq_of_inj hTest hInj hO2 hWhnf gaps Γ a b
+           (chain_sort_chain ch)).
+Qed.
+
+(** A chain under a binder, substituted at a fixed argument.  The sort index
+    is closed, so no step has to be re-indexed. *)
+Local Lemma chain_subst0 {Γ na A a X Y} :
+  Σ ;;; Γ |- a : A -> Chain Σ (Γ ,, vass na A) X Y ->
+  Chain Σ Γ (X {0 := a}) (Y {0 := a}).
+Proof using wfΣ gaps.
+  intros ha ch. induction ch as [X|X Y Z [s st] ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH]. exists s.
+    exact (cumulSpec0_subst0_sort gaps st
+             (cumul_Refl typing Σ Γ Conv a A ha)).
+Qed.
+
+Theorem typing_join : type_join Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hLam hLet hCase hProj.
+  intros Γ0 t. revert Γ0.
+  induction t using term_forall_list_ind; intros Γ A B hA hB.
+  - (* tRel *)
+    destruct (typing_tRel_nth_error hA n eq_refl) as [decl hnth].
+    exact (chain_trans (chain_sym (rel_typing_chain hA n decl eq_refl hnth))
+                       (rel_typing_chain hB n decl eq_refl hnth)).
+  - (* tVar *) exfalso. exact (no_typing_tVar' hA).
+  - (* tEvar *) exfalso. exact (no_typing_tEvar' hA).
+  - (* tSort *)
+    exact (chain_trans (chain_sym (sort_typing_chain hA s eq_refl))
+                       (sort_typing_chain hB s eq_refl)).
+  - (* tProd *)
+    destruct (prod_typing_chain hA _ _ _ eq_refl) as (s1 & s2 & hj1 & hc1 & ch1).
+    destruct (prod_typing_chain hB _ _ _ eq_refl) as (s1' & s2' & hj2 & hc2 & ch2).
+    pose proof (hd1 := unlift_TypUniv hj1).
+    pose proof (hd2 := unlift_TypUniv hj2).
+    pose proof (e1 := chain_sorts_compare (IHt1 Γ (tSort s1) (tSort s1') hd1 hd2)).
+    pose proof (e2 := chain_sorts_compare
+                        (IHt2 _ (tSort s2) (tSort s2') hc1 hc2)).
+    refine (chain_trans (chain_sym ch1) (chain_cons _ ch2)).
+    exists (Sort.super (Sort.sort_of_product s1' s2')).
+    apply cumul_Sort.
+    + exact (typing_wf_local hd1).
+    + exact (typing_wf_sort wfΣ (type_Prod Σ Γ _ _ _ s1 s2 hj1 hc1)).
+    + exact (typing_wf_sort wfΣ (type_Prod Σ Γ _ _ _ s1' s2' hj2 hc2)).
+    + exact (compare_sort_product_mon Σ e1 e2).
+  - (* tLambda *)
+    destruct (lambda_typing_chain hA _ _ _ eq_refl) as (B1 & hj & hb1 & ch1).
+    destruct (lambda_typing_chain hB _ _ _ eq_refl) as (B2 & _ & hb2 & ch2).
+    refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    exact (hLam Γ _ _ B1 B2 hj (IHt2 _ B1 B2 hb1 hb2)).
+  - (* tLetIn *)
+    destruct (letin_typing_chain hA _ _ _ _ eq_refl) as (A1 & hj & hu1 & ch1).
+    destruct (letin_typing_chain hB _ _ _ _ eq_refl) as (A2 & _ & hu2 & ch2).
+    refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    exact (hLet Γ _ _ _ A1 A2 hj (IHt3 _ A1 A2 hu1 hu2)).
+  - (* tApp *)
+    destruct (app_typing_chain hA _ _ eq_refl)
+      as (na1 & A1 & B1 & s1 & hP1 & hf1 & ha1 & ch1).
+    destruct (app_typing_chain hB _ _ eq_refl)
+      as (na2 & A2 & B2 & s2 & hP2 & hf2 & ha2 & ch2).
+    destruct (chain_tProd_inj_of_inj hTest hInj hO2 hWhnf gaps Γ
+                na1 A1 B1 na2 A2 B2 s1 s2 hP1 hP2 (IHt1 Γ _ _ hf1 hf2))
+      as [_ chcod].
+    refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    exact (chain_subst0 ha1 chcod).
+  - (* tConst *)
+    destruct (const_typing_decl hA _ _ eq_refl) as [decl hdecl].
+    exact (chain_trans
+             (chain_sym (const_typing_chain hA wfΣ _ _ _ eq_refl hdecl))
+             (const_typing_chain hB wfΣ _ _ _ eq_refl hdecl)).
+  - (* tInd *)
+    destruct (ind_typing_decl hA _ _ eq_refl) as (mdecl & idecl & hdecl).
+    exact (chain_trans
+             (chain_sym (ind_typing_chain hA wfΣ _ _ _ _ eq_refl hdecl))
+             (ind_typing_chain hB wfΣ _ _ _ _ eq_refl hdecl)).
+  - (* tConstruct *)
+    destruct (construct_typing_decl hA _ _ _ eq_refl)
+      as (mdecl & idecl & cdecl & hdecl).
+    exact (chain_trans
+             (chain_sym (construct_typing_chain hA wfΣ _ _ _ _ _ _ eq_refl hdecl))
+             (construct_typing_chain hB wfΣ _ _ _ _ _ _ eq_refl hdecl)).
+  - (* tCase *)
+    destruct (case_typing_chain hA _ _ _ _ eq_refl)
+      as (indices1 & md1 & id1 & hdecl1 & hc1 & ch1).
+    destruct (case_typing_chain hB _ _ _ _ eq_refl)
+      as (indices2 & md2 & id2 & hdecl2 & hc2 & ch2).
+    assert (edecl : (md2, id2) = (md1, id1)).
+    { unshelve eapply declared_inductive_to_gen in hdecl1; tea.
+      unshelve eapply declared_inductive_to_gen in hdecl2; tea.
+      destruct (declared_inductive_inj hdecl2 hdecl1) as [-> ->]. reflexivity. }
+    noconf edecl.
+    refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    exact (hCase Γ _ _ _ md1 id1 indices1 indices2 hdecl1 hc1 hc2
+             (IHt Γ _ _ hc1 hc2)).
+  - (* tProj *)
+    destruct (proj_typing_chain hA _ _ eq_refl)
+      as (ui1 & md1 & id1 & cd1 & pd1 & args1 & hdecl1 & hc1 & hlen1 & ch1).
+    destruct (proj_typing_chain hB _ _ eq_refl)
+      as (ui2 & md2 & id2 & cd2 & pd2 & args2 & hdecl2 & hc2 & hlen2 & ch2).
+    assert (edecl : (md2, id2, cd2, pd2) = (md1, id1, cd1, pd1)).
+    { unshelve eapply declared_projection_to_gen in hdecl1; tea.
+      unshelve eapply declared_projection_to_gen in hdecl2; tea.
+      destruct (declared_projection_inj hdecl2 hdecl1) as [-> [-> [-> ->]]].
+      reflexivity. }
+    noconf edecl.
+    refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
+    exact (hProj Γ _ _ md1 id1 cd1 pd1 ui1 args1 ui2 args2
+             hdecl1 hc1 hc2 hlen1 hlen2 (IHt Γ _ _ hc1 hc2)).
+  - (* tFix *)
+    destruct (fix_typing_decl hA _ _ eq_refl) as [decl hnth].
+    exact (chain_trans (chain_sym (fix_typing_chain hA _ _ _ eq_refl hnth))
+                       (fix_typing_chain hB _ _ _ eq_refl hnth)).
+  - (* tCoFix *)
+    destruct (cofix_typing_decl hA _ _ eq_refl) as [decl hnth].
+    exact (chain_trans (chain_sym (cofix_typing_chain hA _ _ _ eq_refl hnth))
+                       (cofix_typing_chain hB _ _ _ eq_refl hnth)).
+  - (* tPrim *) exfalso. exact (no_typing_tPrim' hA).
+Qed.
+
+End Join.
+
+(* ========================================================================== *)
+(** * 5. The two binder congruences                                           *)
+(* ========================================================================== *)
+
+(** Under a [tProd] binder the chain lifts step by step: [cumul_Prod] takes
+    the domain at reflexivity and the step at the codomain, and its conclusion
+    is already at a sort. *)
+Theorem lambda_type_congr_of {cf} {Σ : global_env_ext} : lambda_type_congr Σ.
+Proof.
+  intros Γ na A B B' hj ch.
+  pose proof (hjs := lift_sorting_extract hj).
+  pose proof (hA := unlift_TypUniv hjs).
+  induction ch as [X|X Y Z [s2 st] ch IH].
+  - apply chain_nil.
+  - eapply chain_cons; [|exact IH].
+    exists (Sort.sort_of_product hj.2.π1 s2).
+    exact (cumul_Prod typing Σ Γ Conv na na A A X Y hj.2.π1 s2
+             eq_refl hjs (cumul_Refl typing Σ Γ Conv A _ hA) st).
+Qed.
+
+(** Under a [tLetIn] binder the same lifting needs one extra move.
+    [cumul_LetIn] concludes at [tLetIn na b B codom], which is not a sort, so
+    each step is re-indexed by [cumul_zeta]: a let whose body is a sort
+    contracts to that sort. *)
+Theorem letin_type_congr_of {cf} {Σ : global_env_ext} {wfΣ : wf Σ}
+  (gaps : cumul_typing_gaps Σ) : letin_type_congr Σ.
+Proof.
+  intros Γ na b B A A' hj ch.
+  pose proof (hjs := lift_sorting_extract hj).
+  pose proof (hB := unlift_TypUniv hjs).
+  pose proof (hb := hjs.1).
+  induction ch as [X|X Y Z [sA st] ch IH].
+  1: apply chain_nil.
+  eapply chain_cons; [|exact IH]. exists sA.
+  destruct (cumulSpec0_typing Σ wfΣ gaps _ Conv _ _ _ st) as [hX _].
+  pose proof (wfΓb := typing_wf_local hX).
+  pose proof (wfsA := typing_wf_sort wfΣ hX).
+  assert (hs1 : Σ ;;; Γ ,, vdef na b B |- tSort sA : tSort (Sort.super sA))
+    by exact (type_Sort Σ _ sA wfΓb wfsA).
+  assert (hs2 : Σ ;;; Γ ,, vdef na b B
+                |- tSort (Sort.super sA) : tSort (Sort.super (Sort.super sA)))
+    by exact (type_Sort Σ _ _ wfΓb (wf_sort_super wfsA)).
+  cbn in hb.
+  pose proof (hzeta := cumul_zeta typing Σ Γ Conv na B (tSort sA) b
+                         (tSort (Sort.super sA)) (Sort.super (Sort.super sA))
+                         hj hs1 hs2).
+  cbn in hzeta.
+  refine (cumul_Cumul typing Σ Γ Conv _ _ (tLetIn na b B (tSort sA))
+            (tSort sA) (Sort.super sA) _ _ hzeta).
+  2: exact (type_Sort Σ Γ sA (typing_wf_local hb) wfsA).
+  refine (cumul_LetIn typing Σ Γ Conv na na b b B B (tSort sA) hj.2.π1
+            (Sort.super sA) X Y eq_refl hjs _ _ hs1 st).
+  1: exact (cumul_Refl typing Σ Γ Conv b B hb).
+  exact (cumul_Refl typing Σ Γ Conv B _ hB).
+Qed.
+
+(* ========================================================================== *)
+(** * 6. What is assembled, and what is left                                  *)
+(*                                                                            *)
+(*  Fourteen of the sixteen term shapes are closed above, and so are the two  *)
+(*  binder congruences.  What remains is one fact, at the two ELIMINATIONS:   *)
+(*  each reads its conclusion type off the SCRUTINEE's type, so two           *)
+(*  derivations may read different argument spines off two types of one       *)
+(*  scrutinee, and the two spines have to be brought together.  Both          *)
+(*  statements take the chain between those two types, which the induction    *)
+(*  hands them, so what is open is exactly the passage from a chain between   *)
+(*  two applied inductives to a relation between their arguments, and then    *)
+(*  the congruence that carries it to the conclusion type.                    *)
+(* ========================================================================== *)
+
+Section Assemble.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+Context (hCase : case_type_join Σ).
+Context (hProj : proj_type_join Σ).
+
+Theorem type_join_of : type_join Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hCase hProj.
+  exact (typing_join hTest hInj hO2 hWhnf gaps
+           lambda_type_congr_of (letin_type_congr_of gaps) hCase hProj).
+Qed.
+
+(** [DeepTypeAgree] of Conversion/PCUICNormalComplete.v. *)
+Theorem deep_type_agree_of : DeepTypeAgree Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps hCase hProj.
+  exact (deep_type_agree_of_join hTest hInj hO2 hWhnf gaps type_join_of).
+Qed.
+
+End Assemble.

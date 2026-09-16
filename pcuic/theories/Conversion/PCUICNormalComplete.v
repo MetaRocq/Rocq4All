@@ -128,6 +128,16 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     The term layer needs it in a second place as well, to compare two PROOFS,
     whose normal forms record their propositions.
 
+    It is REDUCED, in PCUICTypeJoin.v, to one fact about ARGUMENT SPINES at
+    the two eliminations.  A conversion already types both its sides at its
+    own index, so what is left is the one-term statement, that any two types
+    of one term are related; and the induction on the term closes fourteen of
+    the sixteen shapes, [tCase] and [tProj] excepted.  Those two read their
+    conclusion type off the SCRUTINEE's type, so two derivations may read
+    different spines off two types of one scrutinee, and [case_type_join] and
+    [proj_type_join] are exactly the passage from the chain between those two
+    types to a relation between the conclusion types.
+
     It also carries the whole of the RELEVANCE layer's last assumption.
     PCUICRelevanceUnique.v proves [relevance_exclusive] of
     Conversion/PCUICNormalLegacy.v and [RelSortUniqueStatement] of

@@ -257,6 +257,48 @@ layer. And `deep_whne_not_ind`, the companion of `deep_whne_not_sort` and
 `deep_whne_not_product`, could not be proved their way, since the subject is
 an application; it goes through the head former instead.
 
+**2026-09-16: uniqueness of types comes down to the two eliminations.**
+`DeepTypeAgree`, the principality theorem the deep layer assumes and the one
+input `relevance_exclusive` still costs, is reduced in the new
+`PCUICTypeJoin.v` to ONE fact, at `tCase` and `tProj` only.
+
+The reduction has two halves. A conversion already types both its sides at its
+own index, by `cumulSpec0_typing`, so `DeepTypeAgree` is the ONE-TERM
+statement: any two types of one term are related. That is `type_join`, stated
+over `Chain` rather than over a single conversion, because a typing derivation
+produces its type through a SEQUENCE of `type_Cumul` steps, each at a sort of
+its own. Collapsing the chain back into one conversion is `chain_collapse`,
+and what re-indexes the steps is `type_join` itself read at an intermediate
+node, with Property 1 turning the resulting chain between two sorts into a
+`compare_sort`.
+
+`type_join` is then an induction on the TERM, not on the derivation, with one
+inversion per shape in the style of `sort_typing_chain`: every shape but a
+`type_Cumul` chain determines the rule that concluded at it, so the two
+derivations differ only in the premises they chose. Seven shapes leave no
+choice at all, three are refuted outright since no rule concludes at a `tVar`,
+a `tEvar` or a `tPrim`, `tProd` composes two `compare_sort`s through
+`sort_of_product`, `tLambda` and `tLetIn` lift the induction hypothesis through
+`cumul_Prod` and `cumul_LetIn`, and `tApp` cuts the two products with
+`chain_tProd_inj` and substitutes with `cumulSpec0_subst0_sort`.
+
+*The `tLetIn` congruence is the one that is not immediate.* `cumul_LetIn`
+concludes at `tLetIn na b B codom`, which is not a sort, so it is not a chain
+step. What re-indexes it is `cumul_zeta`: a let whose body is a SORT contracts
+to that sort, and one `cumul_Cumul` then puts the congruence back at a sort
+index.
+
+*What is left is one fact about argument spines.* `tCase` and `tProj` read
+their conclusion type off the SCRUTINEE's type, so two derivations may read
+different index or parameter spines off two types of one scrutinee.
+`case_type_join` and `proj_type_join` are exactly the passage from the chain
+between those two applied inductives, which the induction hands them, to a
+relation between the two conclusion types. Both are stated with that chain as
+a premise, so neither is a fresh principality assumption: what is open is the
+entrywise injectivity of an applied inductive along a chain, plus the
+congruence that carries it under the predicate or the projection's
+substitution.
+
 **2026-09-16: `relevance_exclusive` is proved, from uniqueness of types.** A
 term does not have both a relevant and an irrelevant type. It is
 `relevance_exclusive_of_agree` in the new `PCUICRelevanceUnique.v`, from
