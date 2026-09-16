@@ -206,7 +206,9 @@ End Normal.
     injectivity of the type constructors.  Uniqueness of types puts the two
     types at one sort, and injectivity says the relevance of the sort a type
     inhabits does not depend on the derivation.  So this is not an
-    independent assumption.
+    independent assumption, and since uniqueness of types is itself proved,
+    in PCUICTypeJoin.v, it is [relevance_exclusive_closed] there: the global
+    residues, Property 1 and the let-free restriction on declared arities.
 
     Determinism, the no step theorem and weak head uniqueness do NOT use it:
     the rules select on [inductive_relevance] and [fix_relevance], which

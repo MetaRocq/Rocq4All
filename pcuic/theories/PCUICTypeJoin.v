@@ -28,7 +28,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
      PCUICTelescopeChain PCUICWfUniverses PCUICValidity PCUICValidityFull
      PCUICValidityProj PCUICProjTypeValid PCUICSubstCongr PCUICChainProdInj
-     PCUICCasePredicate
+     PCUICCasePredicate PCUICSigmaCalculus
      PCUICClosedTyp PCUICValidityCase PCUICWeakeningEnvTyp
      PCUICInjectivity PCUICRelevanceUnique.
 
@@ -290,8 +290,12 @@ Qed.
 
 Lemma case_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t : T) :
   forall ci p c brs, t = tCase ci p c brs ->
-  ∑ indices mdecl idecl,
+  ∑ indices ps mdecl idecl,
     declared_inductive Σ ci.(ci_ind) mdecl idecl
+    × case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+        mdecl idecl indices (case_predicate_context ci.(ci_ind) mdecl idecl p)
+    × (Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p
+         |- p.(preturn) : tSort ps)
     × (Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
                         (p.(pparams) ++ indices))
     × Chain Σ Γ
@@ -300,11 +304,13 @@ Lemma case_typing_chain {cf} {Σ : global_env_ext} {Γ t T} (H : Σ ;;; Γ |- t 
                    p.(preturn)) (indices ++ [c])) T.
 Proof.
   induction H; intros ci0 pd0 scr0 brs0 Eq; try discriminate.
-  - noconf Eq. eexists _, _, _.
-    split; [eassumption|]. split; [eassumption|]. apply chain_nil.
+  - noconf Eq. eexists _, _, _, _.
+    split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
+    split; [eassumption|]. apply chain_nil.
   - destruct (IHtyping1 ci0 pd0 scr0 brs0 Eq)
-      as (indices0 & md & id & hdecl & hc & ch).
-    exists indices0, md, id. split; [exact hdecl|]. split; [exact hc|].
+      as (indices0 & ps0 & md & id & hdecl & hside & hret & hc & ch).
+    exists indices0, ps0, md, id. split; [exact hdecl|]. split; [exact hside|].
+    split; [exact hret|]. split; [exact hc|].
     eapply chain_snoc; [exact ch|]. eexists. eassumption.
 Qed.
 
@@ -404,8 +410,12 @@ Definition letin_type_congr {cf} (Σ : global_env_ext) : Type :=
     what is open is Property 1's [conv_spine] output carried under the
     predicate's telescope, respectively under the projection's substitution. *)
 Definition case_type_join {cf} (Σ : global_env_ext) : Type :=
-  forall Γ ci p c mdecl idecl indices indices',
+  forall Γ ci p c mdecl idecl indices indices' ps,
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+      mdecl idecl indices (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+    Σ ;;; Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p
+      |- p.(preturn) : tSort ps ->
     Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
                      (p.(pparams) ++ indices) ->
     Σ ;;; Γ |- c : mkApps (tInd ci.(ci_ind) p.(puinst))
@@ -690,9 +700,9 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hLam hLet hCase hProj.
              (construct_typing_chain hB wfΣ _ _ _ _ _ _ eq_refl hdecl)).
   - (* tCase *)
     destruct (case_typing_chain hA _ _ _ _ eq_refl)
-      as (indices1 & md1 & id1 & hdecl1 & hc1 & ch1).
+      as (indices1 & ps1 & md1 & id1 & hdecl1 & hside1 & hret1 & hc1 & ch1).
     destruct (case_typing_chain hB _ _ _ _ eq_refl)
-      as (indices2 & md2 & id2 & hdecl2 & hc2 & ch2).
+      as (indices2 & ps2 & md2 & id2 & hdecl2 & hside2 & hret2 & hc2 & ch2).
     assert (edecl : (md2, id2) = (md1, id1)).
     { unshelve eapply declared_inductive_to_gen in hdecl1; tea.
       unshelve eapply declared_inductive_to_gen in hdecl2; tea.
@@ -701,7 +711,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hLam hLet hCase hProj.
     refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
     destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
       as (_ & sc1 & hsc1 & _). cbn in hsc1.
-    exact (hCase Γ _ _ _ md1 id1 indices1 indices2 hdecl1 hc1 hc2
+    exact (hCase Γ _ _ _ md1 id1 indices1 indices2 ps1 hdecl1 hside1 hret1 hc1 hc2
              (ind_chain_collapse hTest hInj hO2 hWhnf gaps hdecl1
                 (IHt Γ _ _ hc1 hc2) sc1 _ _ hsc1 (whred_refl Γ _))).
   - (* tProj *)
@@ -799,7 +809,7 @@ Qed.
 (*  ELIMINATIONS: each reads its conclusion type off the SCRUTINEE's type, so  *)
 (*  two derivations may read different argument spines off two types of one    *)
 (*  scrutinee, and the two spines have to be brought together.  Section 8      *)
-(*  closes the PROJECTION half of it.                                         *)
+(*  closes the PROJECTION half of it and section 10 the MATCH half.           *)
 (*                                                                            *)
 (*  Section 4 has taken the chain out of both: each is stated at ONE           *)
 (*  conversion between the two scrutinee types, which is what Property 1       *)
@@ -1015,3 +1025,211 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hpars hCase.
 Qed.
 
 End AssembleProj.
+
+(* ========================================================================== *)
+(** * 10. The match residue                                                   *)
+(* ========================================================================== *)
+
+(** The standing let-free restriction on the WHOLE declared arity, parameters
+    and indices, which is the form Conversion/PCUICChainProdInj.v carries.  It
+    implies [ind_params_let_free]. *)
+Definition ind_telescope_let_free {cf} (Σ : global_env_ext) : Type :=
+  forall ind mdecl idecl, declared_inductive Σ ind mdecl idecl ->
+    assumption_context (mdecl.(ind_params) ,,, idecl.(ind_indices)).
+
+Lemma ind_params_let_free_of_telescope {cf} {Σ : global_env_ext} :
+  ind_telescope_let_free Σ -> ind_params_let_free Σ.
+Proof.
+  intros h ind mdecl idecl decli.
+  exact (snd (assumption_context_app _ _ (h ind mdecl idecl decli))).
+Qed.
+
+Section CaseJoin.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hInj : TypeCtorInjStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+(** [case_type_join].  A match reads its conclusion type off the scrutinee's
+    type, so two derivations read an index spine each; the parameters and the
+    instance are the predicate's own and are shared.  Property 1 relates the
+    two spines by [tca_Ind]'s [conv_spine] over the whole declared arity;
+    [conv_spine_conv_subslet] makes it a [conv_subslet] over the parameters
+    and indices together, and [conv_subslet_index_split] cuts off the index
+    block under the parameter substitution.  The rest is
+    [PCUICChainProdInj.branch_spine_subst_of]'s carrying of an index relation
+    under the predicate: [case_predicate_spine_subst_split] cuts the predicate
+    context at the scrutinee's binder, [conv_arity_spine_of_conv_subslet] walks
+    the index block, the scrutinee is related to itself, and
+    [cumul_mkApps_conv_arity_spine] applies the predicate to both. *)
+Theorem case_type_join_of (htel : ind_telescope_let_free Σ) : case_type_join Σ.
+Proof.
+  intros Γ ci p c mdecl idecl indices indices' ps decli hside hret hc1 hc2
+         [S hconv] ptm.
+  pose proof (wfΓ := typing_wf_local hc1).
+  destruct (assumption_context_app _ _ (htel _ _ _ decli)) as [hassi hassp].
+  destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
+    as (_ & s1 & hs1 & _). cbn in hs1.
+  destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc2)
+    as (_ & s2 & hs2 & _). cbn in hs2.
+  pose proof (ag := hInj Γ Conv _ _ s1 s2 S (whnf_tInd Σ Γ _ _ _)
+                      (whnf_tInd Σ Γ _ _ _) hs1 hs2 hconv).
+  destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
+  1:{ exfalso. destruct H as (s0 & s0' & e1 & _).
+      exact (tSort_not_mkApps_tInd (eq_sym e1)). }
+  1:{ exfalso. destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
+      exact (tProd_not_mkApps_tInd (eq_sym e1)). }
+  2:{ exfalso. destruct H as [hne _]. exact (whne_tInd_False hne). }
+  destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & hcmp
+                 & md0 & id0 & sA & decli0 & sp).
+  destruct (mkApps_nApp_inj (tInd ci.(ci_ind) p.(puinst)) (tInd i0 u0) _ args0
+              eq_refl e1) as [ei ea].
+  noconf ei. subst args0.
+  destruct (mkApps_nApp_inj (tInd ci.(ci_ind) p.(puinst))
+              (tInd ci.(ci_ind) u0') _ args0' eq_refl e2) as [ei' ea'].
+  noconf ei'. subst args0'.
+  assert (edecl : (md0, id0) = (mdecl, idecl)).
+  { unshelve eapply declared_inductive_to_gen in decli0; tea.
+    unshelve eapply declared_inductive_to_gen in decli; tea.
+    destruct (declared_inductive_inj decli0 decli) as [-> ->]. reflexivity. }
+  noconf edecl.
+  rewrite (ind_type_arity (Σ := Σ) decli) in sp.
+  clear ag e1 e2 hcmp decli0.
+  (* the spine, as a substitution for the whole arity *)
+  pose proof hside as hside0.
+  destruct hside0 as [eqnpars wfpred cu wfpctx convpctx allowelim elimrel
+                      indinst notcofin].
+  assert (hnp : context_assumptions (ind_params mdecl) = #|p.(pparams)|).
+  { rewrite (onNpars (on_declared_inductive decli).1). symmetry.
+    exact (proj1 wfpred). }
+  unshelve epose proof (look := declared_inductive_to_gen (wfΣ := wfΣ) decli);
+    tea.
+  destruct look as [look _].
+  pose proof (wfΞ := ind_params_indices_wf_local (wfΣ := wfΣ) decli).
+  assert (wfall0 : wf_local Σ ((ind_params mdecl ,,, ind_indices idecl)@[p.(puinst)]))
+    by exact (PCUICUnivSubstitutionTyp.wf_local_subst_instance_decl Σ _ _
+                (InductiveDecl mdecl) _ wfΣ look wfΞ cu).
+  assert (wfall : wf_local Σ
+                    (Γ ,,, (ind_params mdecl ,,, ind_indices idecl)@[p.(puinst)]))
+    by exact (wf_local_weaken wfΓ wfall0).
+  assert (hassall : assumption_context
+                      ((ind_params mdecl ,,, ind_indices idecl)@[p.(puinst)]))
+    by exact (assumption_context_subst_instance _ _ (htel _ _ _ decli)).
+  assert (hlenall : #|p.(pparams) ++ indices|
+                    = context_assumptions
+                        ((ind_params mdecl ,,, ind_indices idecl)@[p.(puinst)])).
+  { rewrite (ctx_inst_length indinst) context_assumptions_rev. reflexivity. }
+  pose proof (hcsall := conv_spine_conv_subslet gaps _ wfΓ wfall hassall
+                          hlenall sp).
+  pose proof (hl := PCUICSubslet.subslet_length (conv_subslet_left hcsall)).
+  pose proof (hl' := PCUICSubslet.subslet_length (conv_subslet_right hcsall)).
+  rewrite (assumption_context_len hassp) in hnp.
+  assert (hli : #|indices| = #|ind_indices idecl|) by (len in hl; lia).
+  assert (hli' : #|indices'| = #|ind_indices idecl|) by (len in hl'; lia).
+  (* the index block, under the parameter substitution *)
+  pose proof (hidx := conv_subslet_of_conv_subslet2_diag
+                (conv_subslet_index_split (ind_params mdecl) (ind_indices idecl)
+                   hli hli' hcsall) eq_refl).
+  clear sp hconv hs1 hs2 hcsall hl hl' wfall wfall0 hlenall hassall.
+  (* the predicate's own spine, cut at the scrutinee's binder *)
+  destruct (pred_spine_typed (c := c) wfΓ decli hside hc1 hret)
+    as (hptm & htyped & sP & spP).
+  destruct (case_predicate_spine_subst_split wfΓ decli hside hc1)
+    as (na & ty & Δidx & sind & epred & hcsidx & hsubidx & hidxalpha & hty).
+  assert (eexp : expand_lets_ctx (ind_params mdecl) (ind_indices idecl)
+                 = ind_indices idecl)
+    by exact (expand_lets_ctx_assumption_context _ _ hassp).
+  rewrite eexp in hidxalpha.
+  assert (hassP : assumption_context
+                    (inst_case_context p.(pparams) p.(puinst) (ind_indices idecl)))
+    by exact (assumption_context_subst_ctx _ _ _
+                (assumption_context_subst_instance _ _ hassi)).
+  assert (hassidx : assumption_context Δidx)
+    by exact (assumption_context_alpha (eq_context_upto_names_sym hidxalpha)
+                hassP).
+  pose proof (hlenidx := PCUICContextSubst.context_subst_assumptions_length hcsidx).
+  pose proof (esind := context_subst_assumption_rev hassidx hcsidx).
+  rewrite esind in hty.
+  pose proof (spfull := arity_spine_it_mkProd_or_LetIn_sort
+                          (typing_wf_sort wfΣ hret) spP).
+  rewrite epred in spfull.
+  destruct (arity_spine_split Δidx (tProd na ty (tSort ps)) indices [c]
+              (tSort ps) hassidx ltac:(lia) spfull) as (sp1 & sp2).
+  cbn in sp1, sp2. rewrite hty in sp1, sp2.
+  pose proof (hconv := conv_subslet_alpha hidx
+                         (eq_context_upto_names_sym hidxalpha)).
+  assert (hlen1 : #|indices| = context_assumptions Δidx) by lia.
+  assert (hlenI1 : #|indices| = #|indices'|) by lia.
+  assert (sp1' : arity_spine (Σ := Σ) Γ
+                   (it_mkProd_or_LetIn Δidx (tProd na ty (tSort ps)))
+                   (indices ++ [])
+                   (tProd na (mkApps (tInd ci p.(puinst))
+                                (p.(pparams) ++ indices)) (tSort ps)))
+    by (rewrite app_nil_r; exact sp1).
+  pose proof (hcas1 := conv_arity_spine_of_conv_subslet (aa := []) Δidx
+                         hassidx hlen1 hlenI1 hconv sp1').
+  rewrite !app_nil_r in hcas1.
+  (* the scrutinee, related to itself *)
+  depelim sp2.
+  assert (hcas2 : conv_arity_spine (Σ := Σ) Γ
+                    (tProd na (mkApps (tInd ci p.(puinst))
+                                 (p.(pparams) ++ indices)) (tSort ps))
+                    [c] [c] (tSort ps)).
+  { econstructor; [exact t|exact (cumul_Refl typing Σ Γ Conv c _ hc1)|].
+    cbn. constructor. }
+  pose proof (hcas := conv_arity_spine_app hcas1 hcas2).
+  assert (hptm' : Σ ;;; Γ |- ptm
+                   : it_mkProd_or_LetIn (Δidx ,, vass na ty) (tSort ps)).
+  { rewrite -epred. exact hptm. }
+  pose proof (hfin := cumul_mkApps_conv_arity_spine hcas ptm ptm
+                        (cumul_Refl typing Σ Γ Conv ptm _ hptm')).
+  eapply chain_cons; [exists ps; exact hfin|apply chain_nil].
+Qed.
+
+End CaseJoin.
+
+(* ========================================================================== *)
+(** * 11. Uniqueness of types, closed                                         *)
+(*                                                                            *)
+(*  Both elimination residues are proved, so [DeepTypeAgree] costs only the   *)
+(*  global residues this development carries everywhere, Property 1, and the  *)
+(*  standing let-free restriction on declared arities.  So do the two         *)
+(*  relevance statements it carries.                                          *)
+(* ========================================================================== *)
+
+Section Closed.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+Context (htel : ind_telescope_let_free Σ).
+
+Theorem type_join_closed : type_join Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+  exact (type_join_of_case hTest hInj hO2 hWhnf gaps
+           (ind_params_let_free_of_telescope htel)
+           (case_type_join_of hInj gaps htel)).
+Qed.
+
+(** [DeepTypeAgree] of Conversion/PCUICNormalComplete.v. *)
+Theorem deep_type_agree_closed : DeepTypeAgree Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+  exact (deep_type_agree_of_join hTest hInj hO2 hWhnf gaps type_join_closed).
+Qed.
+
+(** [relevance_exclusive] of Conversion/PCUICNormalLegacy.v. *)
+Theorem relevance_exclusive_closed : relevance_exclusive Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+  exact (relevance_exclusive_of_agree hTest hInj hO2 hWhnf gaps
+           deep_type_agree_closed).
+Qed.
+
+(** [RelSortUniqueStatement], the [hRelUniq] of Conversion/PCUICAlgoConvType.v. *)
+Theorem rel_sort_unique_closed : RelSortUniqueStatement Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+  exact (rel_sort_unique_of_agree hTest hInj hO2 hWhnf gaps
+           deep_type_agree_closed).
+Qed.
+
+End Closed.
