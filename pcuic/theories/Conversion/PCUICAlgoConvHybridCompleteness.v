@@ -48,7 +48,18 @@
     let-free: inductive arities ([PCUICTypeJoin.ind_telescope_let_free]),
     constructor argument contexts ([ctor_args_let_free]) and the types of
     cofixpoints ([CoFixTypesPiStatement]).  Lean's kernel checks the first two
-    syntactically as telescopes of products, and Lean has no cofixpoints. *)
+    syntactically as telescopes of products, and Lean has no cofixpoints.
+
+    ** Status
+
+    [hybrid_complete] proves [HybridCompleteStatement] and
+    [hybrid_coincidence] states both directions, with no admitted step.
+    Their hypotheses are the section contexts of [Cases]: the normalization
+    assumption, the typing gaps, the three inversion properties and the
+    uniqueness of types ([DeepTypeAgree], [DeepProofAgree]) above, the
+    let-free restrictions, the two record telescope facts shared with
+    soundness, and [CaseContextsConvStatement], the movement of the
+    predicate and branch contexts of a match along a predicate conversion. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -2956,6 +2967,87 @@ Proof using wfΣ gaps hAg hProof hCaseCtx.
   apply (case_neutral_irrel_core hd hty hirr so orc).
   intros Δ px pty1 psx psD indx indD brsx brsy typs1 typs2 _ _ _ _ _ _ cbx cby.
   depelim cbx. depelim cby. exists []. constructor.
+Qed.
+
+(** ** Assembly *)
+
+Theorem normal_derivation_hybrid_complete j (h : normal_derivation Σ j) : hc_prop Σ j.
+Proof.
+  induction h; cbn [hc_prop] in *; try exact tt.
+  (* types *)
+  - exact (case_type_red h1 IHh2).
+  - exact (case_type_sort t).
+  - exact (case_type_prod IHh1 IHh2).
+  - exact (case_type_ind d IHh).
+  - exact (case_type_neutral t h1 IHh2).
+  (* terms *)
+  - eapply case_normal_irrel; eassumption.
+  - eapply case_normal_red; eassumption.
+  - eapply case_normal_sort; eassumption.
+  - exact (case_normal_prod IHh1 IHh2).
+  - exact (case_normal_fun IHh3).
+  - eapply case_normal_ind; eassumption.
+  - eapply case_normal_construct; eassumption.
+  - eapply case_normal_record; eassumption.
+  - eapply case_normal_cofix; eassumption.
+  - refine (case_normal_neutral _ e h1 h2 IHh1 IHh2).
+    intros na B C ->. exact y.
+  (* spines *)
+  - constructor.
+  - exact (so_cons Σ Γ na A B a args s (normal_derivation_source_typing (wfΣ := wfΣ) _ h1)
+             (deep_type_typing _ _ _ _ _ (normal_derivation_boundary Σ _ h1)) IHh1 IHh2).
+  - exact (so_let Σ Γ na b B T args IHh).
+  - eapply so_step; eassumption.
+  (* neutrals *)
+  - eapply case_neutral_rel; eassumption.
+  - eapply case_neutral_const; eassumption.
+  - eapply case_neutral_app; [|eassumption|eassumption].
+    exact (normal_derivation_source_typing (wfΣ := wfΣ) _ h5).
+  - exact (case_neutral_proj d e (deep_type_typing _ _ _ _ _ h3)
+             (normal_derivation_source_typing (wfΣ := wfΣ) _ h4) IHh4).
+  - eapply case_neutral_case; eassumption.
+  - eapply case_neutral_case_irrel; eassumption.
+  - eapply case_neutral_case_empty; eassumption.
+  - eapply case_neutral_fix; eassumption.
+  - eapply case_neutral_conv; eassumption.
+  (* branches and mutual blocks *)
+  - constructor.
+  - constructor; [|exact IHh4].
+    exact (normal_derivation_source_typing (wfΣ := wfΣ) _ h3, IHh3).
+  - constructor.
+  - constructor; [exact (IHh1, IHh2)|exact IHh3].
+Qed.
+
+(** Completeness: a declarative conversion is found by the hybrid algorithm.
+    The left side normalizes, and its term oracle, read at the identity
+    context move, relates it to the right side. *)
+Theorem hybrid_complete : HybridCompleteStatement Σ.
+Proof.
+  intros Γ pb t u A c.
+  pose proof (cC := cumulSpec0_change_pb _ _ _ _ _ _ _ c Conv).
+  destruct (spec_typed gaps cC) as [ht hu].
+  destruct (validity_sort_full ht) as [s hA].
+  destruct (deep_normalization_in Γ t A s ht hA) as [nA [n hn]].
+  pose proof (orc := normal_derivation_hybrid_complete _ hn). cbn [hc_prop] in orc.
+  exact (orc Γ (ctx_move_refl (typing_wf_local ht)) pb t u A s hA (spec_refl hA)
+             ht hu (spec_refl ht) cC).
+Qed.
+
+(** The retyping soundness consumes is uniqueness of types. *)
+Lemma spec_retype_of_agree : SpecRetypeStatement Σ.
+Proof using wfΣ gaps hAg.
+  intros Γ t u A C ht c. exact (spec_align gaps hAg ht c).
+Qed.
+
+(** Coincidence of the hybrid algorithm with the declarative conversion. *)
+Theorem hybrid_coincidence Γ pb t u A :
+  (cumulSpec0 typing Σ Γ pb t u A -> hybrid_conv_check Σ Γ pb t u A) ×
+  (hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
+Proof.
+  split.
+  - exact (hybrid_complete Γ pb t u A).
+  - exact (hybrid_impl_spec (wfΣ := wfΣ) hHead hCtorParams hRecordProjs spec_retype_of_agree
+             Γ pb t u A).
 Qed.
 
 End Cases.
