@@ -56,11 +56,11 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICCases PCUICEquality PCUICCumulativitySpec PCUICTyping
-     PCUICGlobalEnv PCUICCumulTyping PCUICTypeJoin.
+     PCUICGlobalEnv PCUICCumulTyping PCUICTypeJoin PCUICInduction PCUICSigmaCalculus.
 (** [PCUICNormal] after [PCUICTypeJoin], whose imports bring the legacy
     [whnf] and [whne] into scope: this file is about the active ones. *)
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
-     PCUICWeakeningTyp PCUICValidity PCUICValidityFull PCUICWfUniverses.
+     PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvSound
      PCUICAlgoConvHybrid PCUICAlgoConvHybridSound PCUICAlgoConvHybridNormalization
      PCUICAlgoConvHybridComplete
@@ -353,6 +353,63 @@ Definition CoFixTypesPiStatement {cf} (Σ : global_env_ext) : Type :=
   forall Γ mfix idx T,
     typing Σ Γ (tCoFix mfix idx) T ->
     All (fun d => rigid_pi_telescope d.(dtype)) mfix.
+
+(** ** The shape of a rigid telescope *)
+
+Lemma rigid_pi_mkApps_ind i u args : rigid_pi_telescope (mkApps (tInd i u) args) = true.
+Proof.
+  destruct args as [|a args]; [reflexivity|].
+  unfold rigid_pi_telescope.
+  assert (e : ∑ f x, mkApps (tInd i u) (a :: args) = tApp f x).
+  { destruct args as [|b args] using rev_ind.
+    - do 2 eexists. reflexivity.
+    - do 2 eexists. change (a :: args ++ [b]) with ((a :: args) ++ [b]).
+      rewrite mkApps_app. reflexivity. }
+  destruct e as [f [x e]]. rewrite e. cbn -[decompose_app].
+  rewrite -e decompose_app_mkApps //.
+Qed.
+
+Lemma rigid_pi_view {T} : rigid_pi_telescope T = true ->
+  (∑ na A B, (T = tProd na A B) × (rigid_pi_telescope B = true)) +
+  ((∑ s, T = tSort s) + (∑ i u args, T = mkApps (tInd i u) args)).
+Proof.
+  intro h. destruct T; cbn -[decompose_app] in h.
+  all: try solve [left; do 3 eexists; split; [reflexivity|exact h]].
+  all: try solve [right; left; eexists; reflexivity].
+  all: right; right;
+    match type of h with context [decompose_app ?t] =>
+      destruct (decompose_app t) as [hdx lx] eqn:ed end;
+    cbn in h; destruct hdx; try discriminate h;
+    do 3 eexists; exact (decompose_app_inv ed).
+Qed.
+
+Lemma rigid_pi_subst s k T :
+  rigid_pi_telescope T = true -> rigid_pi_telescope (subst s k T) = true.
+Proof.
+  induction T in k |- * using term_forall_list_ind; intro h.
+  all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
+  all: try discriminate ex.
+  all: try (noconf ex; cbn; eauto; fail).
+  all: rewrite ex subst_mkApps /=; apply rigid_pi_mkApps_ind.
+Qed.
+
+Lemma rigid_pi_subst_instance u T :
+  rigid_pi_telescope T = true -> rigid_pi_telescope (subst_instance u T) = true.
+Proof.
+  induction T using term_forall_list_ind; intro h.
+  all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
+  all: try discriminate ex.
+  all: try (noconf ex; cbn; eauto; fail).
+  all: rewrite ex subst_instance_mkApps /=; apply rigid_pi_mkApps_ind.
+Qed.
+
+Lemma rigid_pi_it_mkProd Γ T :
+  assumption_context Γ -> rigid_pi_telescope T = true ->
+  rigid_pi_telescope (it_mkProd_or_LetIn Γ T) = true.
+Proof.
+  induction Γ as [|d Γ IH] in T |- *; intros ha h; [exact h|].
+  depelim ha. cbn. apply IH; [exact ha|exact h].
+Qed.
 
 (* ========================================================================== *)
 (** * 4. The statement                                                        *)
@@ -1378,6 +1435,246 @@ Proof using wfΣ norm gaps hHead hInj hAg hNe.
     + exact (wf_sort_super wS).
     + exact csm.
     + reflexivity.
+Qed.
+
+(** ** Spines along rigid telescopes *)
+
+Local Notation specR := (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A).
+Local Notation hybR := (fun Δ t v A => hybrid_conv_check Σ Δ Conv t v A).
+
+Lemma rigid_whnf {Δ T} : rigid_pi_telescope T = true -> whnf Σ Δ T.
+Proof using Type.
+  intro h. destruct (rigid_pi_view h) as [[na [A [B [-> _]]]]|[[s0 ->]|[i [u [args ->]]]]].
+  - apply dn_whnf_prod.
+  - apply dn_whnf_sort.
+  - apply dn_whnf_ind.
+Qed.
+
+Lemma rigid_not_let {na b B U} : rigid_pi_telescope (tLetIn na b B U) = true -> False.
+Proof using Type.
+  intro h. destruct (rigid_pi_view h) as [[? [? [? [e _]]]]|[[? e]|[? [? [? e]]]]];
+    try discriminate e. bad_mkApps.
+Qed.
+
+Lemma rigid_no_step {Δ T U} : rigid_pi_telescope T = true -> whred1 Σ Δ T U -> False.
+Proof using Type.
+  intros h r. destruct (rigid_pi_view h) as [[na [A [B [-> _]]]]|[[s0 ->]|[i [u [args ->]]]]].
+  - exact (deep_whred1_tProd r).
+  - exact (deep_whred1_tSort r).
+  - exact (deep_whred1_tInd r).
+Qed.
+
+(** A rigid type convertible to a product is one. *)
+Lemma rigid_prod_right {Δ T na A B s} :
+  rigid_pi_telescope T = true -> typing Σ Δ T (tSort s) ->
+  spec Δ T (tProd na A B) (tSort s) ->
+  ∑ na0 A0 B0, (T = tProd na0 A0 B0) × eq_binder_annot na0 na ×
+    (∑ sA, spec Δ A0 A (tSort sA)) ×
+    (∑ sB, spec (Δ ,, vass na0 A0) B0 B (tSort sB)).
+Proof using wfΣ gaps hInj.
+  intros hr hT hc.
+  exact (agree_prod_right (p1 (rigid_whnf hr) (dn_whnf_prod Σ Δ na A B)
+           (s; hT) (s; (spec_typed gaps hc).2) hc)).
+Qed.
+
+Lemma spine_app_typing {Δ f T xs ys E} :
+  typing Σ Δ f T -> conv_spine specR (typing Σ) Δ T xs ys E ->
+  typing Σ Δ (mkApps f xs) E.
+Proof using wfΣ gaps.
+  intros hf sp.
+  induction sp as [T0|na A B a a' args args' T0 s hS r sp IH|na b B U args args' T0 s hz hs sp IH]
+    in f, hf |- *.
+  - exact hf.
+  - cbn. apply IH. eapply type_App; [exact hS|exact hf|exact (spec_typed gaps r).1].
+  - apply IH. exact (typing_retype hf hs hz).
+Qed.
+
+(** A declarative spine moves to a convertible rigid telescope. *)
+Lemma spine_transport {Δ T1 as_ bs E} :
+  conv_spine specR (typing Σ) Δ T1 as_ bs E -> rigid_pi_telescope T1 = true ->
+  forall T2 s2, rigid_pi_telescope T2 = true -> typing Σ Δ T2 (tSort s2) ->
+  spec Δ T2 T1 (tSort s2) ->
+  ∑ E2, conv_spine specR (typing Σ) Δ T2 as_ bs E2 × ∑ sE, spec Δ E2 E (tSort sE).
+Proof using wfΣ gaps hInj hAg.
+  induction 1 as [T|na A B a a' args args' T s hS r sp IH|na b B U args args' T s hz hs sp IH];
+    intros hr1 T2 s2 hr2 hT2 hc.
+  - exists T2. split; [constructor|exists s2; exact hc].
+  - destruct (rigid_prod_right hr2 hT2 hc) as [na2 [A2 [B2 [-> [e [[sA cA] [sB cB]]]]]]].
+    destruct (prod_inv hT2) as [t1 [t2 [hj2 hB2]]].
+    pose proof (hA2 := lift_vass_s_typing hj2).
+    pose proof (cA' := spec_align gaps hAg hA2 cA).
+    pose proof (r2 := spec_retype r hA2 (spec_sym cA')).
+    pose proof (cB' := spec_align gaps hAg hB2 cB).
+    pose proof (cBa := cumulSpec0_subst0_sort gaps (pb := Conv) cB'
+                         (spec_refl (spec_typed gaps r2).1)).
+    cbn in hr1, hr2.
+    destruct (IH (rigid_pi_subst _ _ _ hr1) (B2 {0 := a}) t2
+                (rigid_pi_subst _ _ _ hr2) (spec_typed gaps cBa).1 cBa)
+      as [E2 [sp2 cE]].
+    exists E2. split; [|exact cE].
+    econstructor; [exact hT2|exact r2|exact sp2].
+  - exfalso. exact (rigid_not_let hr1).
+Qed.
+
+(** The walk: oracles along the subject's spine, and declarative spines
+    relating it to the two compared argument lists, make an algorithmic
+    spine. *)
+Lemma spine_walk {Γ T args} (so : spine_oracles Σ Γ T args) :
+  rigid_pi_telescope T = true ->
+  forall Δ, ctx_move Σ Δ Γ ->
+  forall T0 s0 xs ys E E',
+    rigid_pi_telescope T0 = true -> typing Σ Δ T0 (tSort s0) ->
+    spec Δ T0 T (tSort s0) ->
+    conv_spine specR (typing Σ) Δ T0 xs args E ->
+    conv_spine specR (typing Σ) Δ T0 args ys E' ->
+    conv_spine hybR (typing Σ) Δ T0 xs ys E.
+Proof using wfΣ gaps hInj hAg.
+  induction so as [T|na A B a args s ha hA orc so IH|na b B T args so IH|T U args r so IH];
+    intros hr Δ hm T0 s0 xs ys E E' hr0 hT0 hc XD DY.
+  - depelim XD; [|exfalso; exact (rigid_not_let hr0)].
+    depelim DY; [|exfalso; exact (rigid_not_let hr0)].
+    constructor.
+  - destruct (rigid_prod_right hr0 hT0 hc) as [na0 [A0 [B0 [-> [e [[sA cA] [sB cB]]]]]]].
+    destruct (prod_inv hT0) as [t1 [t2 [hj0 hB0]]].
+    pose proof (hA0 := lift_vass_s_typing hj0).
+    pose proof (cA0A := spec_align gaps hAg hA0 cA).
+    depelim XD. depelim DY.
+    pose proof (hx0 := (spec_typed gaps c0).1).
+    pose proof (hy0 := (spec_typed gaps c).2).
+    (* the head arguments, by the oracle *)
+    econstructor; [exact hT0|exact (orc Δ hm Conv a0 a' A0 t1 hA0 cA0A hx0 hy0 c0 c)|].
+    (* the rest, at the telescope instantiated with the LEFT argument *)
+    pose proof (cB0B := spec_align gaps hAg hB0 cB).
+    pose proof (cBx := cumulSpec0_subst0_sort gaps (pb := Conv) cB0B c0).
+    pose proof (cBB := cumulSpec0_subst0_sort gaps (pb := Conv) (spec_refl hB0) (spec_sym c0)).
+    cbn in hr, hr0.
+    destruct (spine_transport DY (rigid_pi_subst _ _ _ hr0) (B0 {0 := a0}) t2
+                (rigid_pi_subst _ _ _ hr0) (spec_typed gaps cBB).2 (spec_sym cBB))
+      as [E2 [DY' _]].
+    exact (IH (rigid_pi_subst _ _ _ hr) Δ hm (B0 {0 := a0}) t2 args0 args' E E2
+             (rigid_pi_subst _ _ _ hr0) (spec_typed gaps cBx).1 cBx XD DY').
+  - exfalso. exact (rigid_not_let hr).
+  - exfalso. exact (rigid_no_step hr r).
+Qed.
+
+(** ** Applied inductives *)
+
+Lemma declared_inductive_uniq {i mdecl idecl mdecl' idecl'} :
+  declared_inductive Σ i mdecl idecl -> declared_inductive Σ i mdecl' idecl' ->
+  (mdecl = mdecl') × (idecl = idecl').
+Proof using wfΣ.
+  intros h h'.
+  unshelve epose proof (g := declared_inductive_to_gen h); eauto.
+  unshelve epose proof (g' := declared_inductive_to_gen h'); eauto.
+  destruct (declared_inductive_inj g' g) as [e1 e2]. now split.
+Qed.
+
+Lemma ind_type_rigid {i mdecl idecl u} :
+  declared_inductive Σ i mdecl idecl ->
+  rigid_pi_telescope (idecl.(ind_type)@[u]) = true.
+Proof using wfΣ hIndLF.
+  intro hd.
+  destruct (on_declared_inductive hd) as [_ oib].
+  apply rigid_pi_subst_instance.
+  rewrite oib.(ind_arity_eq).
+  destruct (assumption_context_app _ _ (hIndLF _ _ _ hd)) as [hidx hpar].
+  apply rigid_pi_it_mkProd; [exact hpar|].
+  apply rigid_pi_it_mkProd; [exact hidx|reflexivity].
+Qed.
+
+(** Two sortings of one term agree. *)
+Lemma sort_uniq_compare {Δ t s s'} :
+  typing Σ Δ t (tSort s) -> typing Σ Δ t (tSort s') -> compare_sort Σ Conv s s'.
+Proof using wfΣ gaps hInj hAg.
+  intros h h'.
+  destruct (hAg Δ t t _ _ _ h h' (spec_refl h)) as [SS c].
+  pose proof (hw := typing_wf_local h).
+  destruct (agree_sort_left (p1 (dn_whnf_sort Σ Δ _) (dn_whnf_sort Σ Δ _)
+    (_; type_Sort Σ Δ _ hw (typing_wf_sort wfΣ h))
+    (_; type_Sort Σ Δ _ hw (typing_wf_sort wfΣ h')) c)) as [sy [e cs]].
+  noconf e. exact cs.
+Qed.
+
+Lemma agree_ind_right {Δ X i u args} :
+  deep_type_ctor_agree Σ Δ Conv X (mkApps (tInd i u) args) ->
+  ∑ ux argsx mdecl idecl s, (X = mkApps (tInd i ux) argsx) ×
+    declared_inductive Σ i mdecl idecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) ux ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    cmp_universe_instance (compare_universe Σ Conv) ux u ×
+    conv_spine specR (typing Σ) Δ (idecl.(ind_type)@[ux]) argsx args (tSort s).
+Proof using Type.
+  intro h. dependent destruction h.
+  - bad_mkApps.
+  - bad_mkApps.
+  - destruct (mkApps_eq_inj H eq_refl eq_refl) as [e1 e2]. noconf e1. subst args'.
+    exists u0, args0, mdecl, idecl, s. exact (eq_refl, (d, (c, (c0, (c1, c2))))).
+  - exfalso. exact (deep_whne_not_ind w0).
+Qed.
+
+Lemma agree_ind_left {Δ Y i u args} :
+  deep_type_ctor_agree Σ Δ Conv (mkApps (tInd i u) args) Y ->
+  ∑ uy argsy mdecl idecl s, (Y = mkApps (tInd i uy) argsy) ×
+    declared_inductive Σ i mdecl idecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    consistent_instance_ext Σ mdecl.(ind_universes) uy ×
+    cmp_universe_instance (compare_universe Σ Conv) u uy ×
+    conv_spine specR (typing Σ) Δ (idecl.(ind_type)@[u]) args argsy (tSort s).
+Proof using Type.
+  intro h. dependent destruction h.
+  - bad_mkApps.
+  - bad_mkApps.
+  - destruct (mkApps_eq_inj H eq_refl eq_refl) as [e1 e2]. noconf e1. subst args0.
+    exists u', args', mdecl, idecl, s. exact (eq_refl, (d, (c, (c0, (c1, c2))))).
+  - exfalso. exact (deep_whne_not_ind w).
+Qed.
+
+Lemma case_type_ind {Γ i u args mdecl idecl} :
+  declared_inductive Σ i mdecl idecl ->
+  spine_oracles Σ Γ (idecl.(ind_type)@[u]) args ->
+  type_whnf_oracle Σ Γ (mkApps (tInd i u) args).
+Proof using wfΣ gaps hInj hAg hIndLF.
+  intros hd so Δ hm pb X Y S wX wY hX hY hXI hIY.
+  pose proof (hIΔ := (spec_typed gaps hXI).2).
+  pose proof (hwΔ := typing_wf_local hX).
+  destruct (agree_ind_right (p1 wX (dn_whnf_ind Σ Δ i u args) (S; hX) (S; hIΔ) hXI))
+    as [ux [argsx [mdecl1 [idecl1 [sx [-> [hd1 [hcx [hcu [cxu XD]]]]]]]]]].
+  destruct (agree_ind_left (p1 (dn_whnf_ind Σ Δ i u args) wY (S; hIΔ) (S; hY) hIY))
+    as [uy [argsy [mdecl2 [idecl2 [sy [-> [hd2 [_ [hcy [cuy DY]]]]]]]]]].
+  destruct (declared_inductive_uniq hd hd1) as [<- <-].
+  destruct (declared_inductive_uniq hd hd2) as [<- <-].
+  (* the two telescopes *)
+  pose proof (htx := type_Ind Σ Δ i ux mdecl idecl hwΔ hd hcx).
+  pose proof (htu := type_Ind Σ Δ i u mdecl idecl hwΔ hd hcu).
+  pose proof (cxu' := cumul_Ind typing Σ Δ Conv i ux u mdecl idecl hwΔ hd hcx hcu cxu).
+  destruct (hAg Δ _ _ _ _ _ htx htu cxu') as [SS cT].
+  pose proof (hT0 := (spec_typed gaps cT).1).
+  destruct (spine_transport DY (ind_type_rigid hd) _ SS (ind_type_rigid hd) hT0 cT)
+    as [E2 [DY' _]].
+  pose proof (hXs := spine_app_typing htx XD).
+  eapply hcd_Ind with (s := sx).
+  - exact hwΔ.
+  - exact hd.
+  - exact hcx.
+  - exact hcy.
+  - etransitivity; eassumption.
+  - exact (spine_walk so (ind_type_rigid hd) Δ hm _ SS argsx argsy _ E2
+             (ind_type_rigid hd) hT0 cT XD DY').
+  - exact (typing_wf_sort wfΣ hXs).
+  - exact (typing_wf_sort wfΣ hX).
+  - exact (sort_uniq_compare hXs hX).
+  - exact hX.
+  - exact hY.
+Qed.
+
+Lemma case_normal_ind {Γ i u args mdecl idecl S} :
+  declared_inductive Σ i mdecl idecl ->
+  spine_oracles Σ Γ (idecl.(ind_type)@[u]) args ->
+  term_whnf_oracle Σ Γ (mkApps (tInd i u) args) (tSort S).
+Proof using wfΣ gaps hInj hAg hIndLF.
+  intros hd so Δ hm pb x y T sT nx nTx ny nTy wT hT hTS hrel wx wy hx hy hxt hty dx dy.
+  destruct (whnf_sort_type wT hT hTS) as [ST ->].
+  exact (case_type_ind hd so Δ hm pb x y ST wx wy hx hy hxt hty).
 Qed.
 
 End Cases.
