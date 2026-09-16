@@ -447,18 +447,15 @@ at position `rarg` of the smashed whole. The declaration is an assumption, so
 the head of the substitution is the typing of the supplied argument, at the
 very inductive `check_one_fix` named.
 
-Section 18 restates the certificates with everything derivable discharged:
-validity, which PCUICValidityFull.v proves on this branch, and
-`fix_arg_ind_type` itself, whose `telescope_chain_app` premise is section 9's
-`telescope_chain_app_of_inj`. So `ind_relevance_certificate_closed` and
+Validity, `fix_arg_ind_type` and `telescope_chain_app` are all applied as
+theorems in that file, so `ind_relevance_certificate_of_inj` and
 `fix_relevance_defined_closed` cost the file's global residues, and
 `fix_relevance_certificate_closed` costs `relevance_exclusive` on top. The relevance correction introduces nothing that
 the branch was not already carrying.
 
 **2026-09-16: `fix_relevance_certificate` is proved, from
-`relevance_exclusive`.** It is `fix_relevance_certificate_of` in
-PCUICInjectivity.v, from `relevance_exclusive` and `fix_arg_ind_type` and
-nothing else.
+`relevance_exclusive`.** It is `fix_relevance_certificate_closed` in
+PCUICInjectivity.v, from `relevance_exclusive` and the file's global residues.
 
 The argument runs through the previous entry. The recursive argument's
 DECLARED type is an applied inductive, which is what `fix_arg_ind_type` says

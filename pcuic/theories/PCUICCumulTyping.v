@@ -392,12 +392,6 @@ Arguments gaps_proj_arg {cf Σ} _.
 Arguments gaps_conv_subst_proj {cf Σ} _.
 Arguments gaps_Case_right {cf Σ} _.
 
-(** Validity at the ambient environment, for the clients that read it off this
-    record.  It is a theorem and takes no gap. *)
-Definition gaps_validity_at {cf : checker_flags} {Σ : global_env_ext}
-  {wfΣ : wf Σ} (_ : cumul_typing_gaps Σ) : validity_global Σ :=
-  validity_global_of (wfΣ := wfΣ).
-
 (* ------------------------------------------------------------------------ *)
 (** ** The workhorse.                                                        *)
 (* ------------------------------------------------------------------------ *)
@@ -1000,9 +994,7 @@ Qed.
      (G1) validity, now only through Typing/PCUICUnivInstanceCongr.v, at the
           three declaration cases 5, 6 and 8.  Cases 10, 12, 14, 17 and 18
           carry the sort of the relevant type in the rule instead, so no case
-          reads validity directly.
-          [gaps_validity_at] is kept as an accessor for the clients that read
-          validity off this record
+          reads validity directly
      (G2a)  iota: the substituted branch body has the case's type.  PROVED,
             in PCUICIotaTyping.v, from the constructor spine fact
             [branch_spine_subst_stmt], which is what the record carries

@@ -423,7 +423,7 @@ Qed.
     elsewhere on this branch, so (O1) at [whred1] adds no debt of its own.
     Nine fields come from [cumul_typing_gaps], the three constructor-facing
     ones through PCUICIotaTyping.v's proofs; [wsr_step_conv]
-    is (O2), which [whred1_cumulSpec_gen] proves from validity,
+    is (O2), which [whred1_cumulSpec_gen] proves from
     [beta_obligation], [relevance_indices_independent] and
     [iota_irrel_indices_independent]; [wsr_iota_irrel_indices] is the last of
     those four again; and [wsr_beta] is [beta_obligation] composed with
@@ -435,8 +435,7 @@ Definition whred_sr_gaps_of_gaps
   (hirrel : iota_irrel_indices_independent Σ)
   (hDeep : DeepTypeComparisonSound Σ) : whred_sr_gaps Σ :=
   {| wsr_step_conv := fun Γ t v A ht r =>
-       whred1_cumulSpec_gen Σ Γ t A ht wfΣ (gaps_validity_at (wfΣ := wfΣ) gaps)
-         hbeta hirrel hDeep v r ;
+       whred1_cumulSpec_gen Σ Γ t A ht wfΣ hbeta hirrel hDeep v r ;
      wsr_beta := fun Γ na A b a T ht =>
        snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv (tApp (tLambda na A b) a)
               (b {0 := a}) T (hbeta Γ na A b a T ht)) ;

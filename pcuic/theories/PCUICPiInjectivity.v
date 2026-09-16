@@ -113,7 +113,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
      PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICWfUniverses
-     PCUICSubslet PCUICValidity PCUICValidityCase PCUICValidityProj PCUICIndSpine
+     PCUICSubslet PCUICValidity PCUICValidityCase PCUICValidityProj PCUICValidityFull PCUICIndSpine
      PCUICSortRelevance PCUICTypeShape.
 
 Set Default Goal Selector "!".
@@ -326,11 +326,11 @@ Qed.
 (** And so [PCUICIndSpine.ind_params_subslet], which is [hIndParams] of
     PCUICValidityProj.v, is available: this has exactly the type that theorem
     has, with the refuted hypothesis replaced. *)
-Theorem ind_params_subslet_from_arity
-  (gv : validity_global Σ) (h : arity_chain_app Σ) :
+Theorem ind_params_subslet_from_arity (h : arity_chain_app Σ) :
   @IndParamsStatement cf Σ.
 Proof using wfΣ.
-  exact (ind_params_subslet gv (ind_app_arity_spine_from_arity h)).
+  exact (ind_params_subslet (validity_global_of (wfΣ := wfΣ))
+           (ind_app_arity_spine_from_arity h)).
 Qed.
 
 End Repair.

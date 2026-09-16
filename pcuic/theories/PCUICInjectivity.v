@@ -2598,6 +2598,10 @@ Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 
+(** Validity is a theorem ([PCUICValidityFull.validity_global_of]). *)
+Local Definition gv : validity_global Σ := validity_global_of (wfΣ := wfΣ).
+
+
 (** A telescope over a sort with NO assumptions reduces to that sort: every
     binder is a let, and a sort is closed, so the substitutions do nothing. *)
 Lemma whred_telescope_no_assumptions {Γ} (n : nat) :
@@ -2661,8 +2665,7 @@ Qed.
 
 (** An applied inductive that IS a type is a type at the sort its declaration
     announces. *)
-Theorem ind_app_at_declared_sort (gv : validity_global Σ)
-  {Γ ind u args mdecl idecl s} :
+Theorem ind_app_at_declared_sort {Γ ind u args mdecl idecl s} :
   declared_inductive Σ ind mdecl idecl ->
   Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
   Σ ;;; Γ |- mkApps (tInd ind u) args : tSort (idecl.(ind_sort)@[u]).
@@ -2708,8 +2711,7 @@ Proof using wfΣ.
              (declared_inductive_to_gen (wfΣ := wfΣ) hd)). reflexivity.
 Qed.
 
-Theorem ind_relevance_certificate_of_inj (gv : validity_global Σ) :
-  ind_relevance_certificate Σ.
+Theorem ind_relevance_certificate_of_inj : ind_relevance_certificate Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ ind u args w hw hlook.
   destruct (validity_mod gv hw) as (_ & s & hs & _). cbn in hs.
@@ -2718,7 +2720,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   pose proof (hlook' := inductive_relevance_of_declared decli).
   rewrite hlook in hlook'. noconf hlook'.
   exists ((ind_sort idecl)@[u]). split.
-  - exact (ind_app_at_declared_sort gv decli hs).
+  - exact (ind_app_at_declared_sort decli hs).
   - apply relevance_subst. rewrite H.
     exact (ind_relevance_compat (on_declared_inductive decli).2).
 Qed.
@@ -2741,7 +2743,9 @@ End IndRelevance.
 (*  15 buys is the other half: the argument's DECLARED type is an applied      *)
 (*  inductive, and it is a type at the sort its declaration announces, so if   *)
 (*  the declaration said [Irrelevant] the argument would inhabit an irrelevant *)
-(*  type as well as a relevant one.                                           *)
+(*  type as well as a relevant one.  The theorem is proved in section 18,      *)
+(*  after section 17 supplies [fix_arg_ind_type]; this section keeps the two   *)
+(*  lemmas it uses.                                                           *)
 (* ========================================================================== *)
 
 Section FixRelevance.
@@ -2774,35 +2778,6 @@ Proof using wfΣ.
   now exists (tProd na A B).
 Qed.
 
-Theorem fix_relevance_certificate_of (gv : validity_global Σ)
-  (hrel : relevance_exclusive Σ) (hfixarg : fix_arg_ind_type (Σ := Σ)) :
-  fix_relevance_certificate Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  intros Γ mfix idx args narg fn arg Targ T hT hu hnth hargT hrelT.
-  (* cut the spine at the recursive argument and drop what comes after it *)
-  destruct (nth_error_split_at hnth) as (l1 & l2 & -> & hl1).
-  replace (l1 ++ arg :: l2) with ((l1 ++ [arg]) ++ l2) in hT
-    by (rewrite <- app_assoc; reflexivity).
-  rewrite (mkApps_app (tFix mfix idx) (l1 ++ [arg]) l2) in hT.
-  destruct (typing_mkApps_fn hT) as [A hA].
-  rewrite (mkApps_app (tFix mfix idx) l1 [arg]) in hA. cbn in hA.
-  (* the declared inductive of the recursive argument *)
-  destruct (hfixarg Γ mfix idx l1 arg narg fn A hu hl1 hA)
-    as (ind & ui & sp & mdecl & idecl & decli & hrec & ha).
-  unfold fix_relevance. rewrite hrec.
-  rewrite (inductive_relevance_of_declared decli).
-  destruct (ind_relevance idecl) eqn:eir; [reflexivity|].
-  (* an irrelevant declaration would make the argument inhabit an irrelevant
-     type as well as the relevant [Targ] the rule gave it *)
-  exfalso.
-  destruct (validity_mod gv ha) as (_ & s & hs & _). cbn in hs.
-  pose proof (hsort := ind_app_at_declared_sort
-                         hTest hInj hO2 hWhnf gaps gv decli hs).
-  refine (hrel Γ arg Targ (mkApps (tInd ind ui) sp) hargT ha hrelT _).
-  exists ((ind_sort idecl)@[ui]). split; [exact hsort|].
-  apply relevance_subst. rewrite <- eir.
-  exact (ind_relevance_compat (on_declared_inductive decli).2).
-Qed.
 
 End FixRelevance.
 
@@ -2879,6 +2854,17 @@ Qed.
 
 Section FixArg.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+(** [telescope_chain_app] is section 9's theorem, and validity
+    [PCUICValidityFull]'s. *)
+Local Definition hsp : telescope_chain_app Σ :=
+  telescope_chain_app_of_inj hTest hInj hO2 hWhnf gaps.
+Local Definition gvF : validity_global Σ := validity_global_of (wfΣ := wfΣ).
 
 (** ** a. Smashing a telescope, split at an outer segment
 
@@ -3006,13 +2992,12 @@ Qed.
     form: the fixpoint's declared type ends at nothing in particular, but the
     walk stops strictly inside its telescope, so the telescope always still
     has an assumption to consume. *)
-Lemma fix_app_arity_spine (h : telescope_chain_app Σ)
-  {Γ mfix idx args T decl} :
+Lemma fix_app_arity_spine {Γ mfix idx args T decl} :
   nth_error mfix idx = Some decl ->
   #|args| <= context_assumptions (decompose_prod_assum [] decl.(dtype)).1 ->
   fix_app_type Σ mfix idx Γ args T ->
   ∑ T0, arity_spine (Σ := Σ) Γ decl.(dtype) args T0 × Chain Σ Γ T0 T.
-Proof using wfΣ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros hnth hlen hfx.
   pose proof (harity := decompose_prod_assum_mk [] decl.(dtype)).
   cbn in harity.
@@ -3030,7 +3015,7 @@ Proof using wfΣ.
       destruct (arity_spine_count_lt ctx hlt sp') as (Δ' & C' & e0 & hass).
       subst T0.
       assert (hne : context_assumptions Δ' <> 0) by lia.
-      destruct (h Γ Δ' C' na A B s a (inr hne) ch hprod ha) as [T1 [sp1 ch1]].
+      destruct (hsp Γ Δ' C' na A B s a (inr hne) ch hprod ha) as [T1 [sp1 ch1]].
       exists T1. split; [exact (arity_spine_snoc sp sp1)|exact ch1]. }
   1:{ rewrite hnth in hnth'. noconf hnth'.
       exists (dtype decl). split; [constructor|constructor]. }
@@ -3097,9 +3082,8 @@ Qed.
     The spine is replayed over the declared telescope, cut at the recursive
     argument's position, and read off as a substitution for the SMASHED outer
     segment, which is where [check_one_fix] looked. *)
-Theorem fix_arg_ind_type_of_inj (h : telescope_chain_app Σ)
-  (gv : validity_global Σ) : fix_arg_ind_type (Σ := Σ).
-Proof using wfΣ.
+Theorem fix_arg_ind_type_of_inj : fix_arg_ind_type (Σ := Σ).
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intros Γ mfix idx args a narg fn A hu hlen ht.
   assert (eapp : tApp (mkApps (tFix mfix idx) args) a
                  = mkApps (tFix mfix idx) (args ++ [a]))
@@ -3119,7 +3103,7 @@ Proof using wfΣ.
   { pose proof (hl := nth_error_Some_length enth). len in hl. cbn in hl. lia. }
   assert (hlen' : #|args ++ [a]| <= context_assumptions ctx)
     by (rewrite length_app /=; lia).
-  destruct (fix_app_arity_spine h hnth hlen' hfx) as [T0 [sp _]].
+  destruct (fix_app_arity_spine hnth hlen' hfx) as [T0 [sp _]].
   (* cut the telescope at that position: the outer segment holds exactly the
      arguments the spine supplies *)
   destruct (context_split_assumptions ctx decl.(rarg) hrargcnt)
@@ -3164,7 +3148,7 @@ Proof using wfΣ.
   2:{ discriminate hb. }
   cbn in etyp. rewrite etyp in t0. rewrite subst_mkApps /= in t0.
   (* the declaration, from the type the argument was found at *)
-  destruct (validity_mod gv t0) as (_ & sI & hI & _). cbn in hI.
+  destruct (validity_mod gvF t0) as (_ & sI & hI & _). cbn in hI.
   destruct (ind_app_type_declared (Σ := Σ)
               (typing_ind_app_type hI ind u0 _ eq_refl))
     as (mdecl & idecl & decli).
@@ -3177,14 +3161,13 @@ End FixArg.
 (* ========================================================================== *)
 (** * 18. The certificates, with their derivable hypotheses discharged        *)
 (*                                                                            *)
-(*  Sections 15 and 16 were stated against [validity_global] and, for the      *)
-(*  fixpoint one, against [fix_arg_ind_type], because that is how the files    *)
-(*  downstream carry them.  Both are theorems, validity by                     *)
-(*  PCUICValidityFull.v and [fix_arg_ind_type] by section 17, whose own        *)
-(*  [telescope_chain_app] premise is section 9's theorem.  So the versions     *)
-(*  below cost the global residues of the enclosing section and, for the       *)
-(*  fixpoint certificate alone, [relevance_exclusive], which PCUICTypeJoin.v   *)
-(*  proves as [relevance_exclusive_closed].                                    *)
+(*  The fixpoint certificate needs [fix_arg_ind_type], which is section 17, so *)
+(*  it is proved here rather than in section 16, which keeps only the two list *)
+(*  lemmas it uses.  Validity, [fix_arg_ind_type] and [telescope_chain_app]    *)
+(*  are all applied as theorems, so the theorems below cost the global         *)
+(*  residues of the enclosing section and, for the fixpoint certificate alone, *)
+(*  [relevance_exclusive], which PCUICTypeJoin.v proves as                     *)
+(*  [relevance_exclusive_closed].                                              *)
 (* ========================================================================== *)
 
 Section RelevanceCertificates.
@@ -3197,20 +3180,6 @@ Context (gaps : cumul_typing_gaps Σ).
 
 Local Definition gvΣ : validity_global Σ := validity_global_of (wfΣ := wfΣ).
 
-(** [fix_arg_ind_type] of PCUICConstructSpine.v, with [telescope_chain_app]
-    discharged by section 9's [telescope_chain_app_of_inj]. *)
-Theorem fix_arg_ind_type_closed : fix_arg_ind_type (Σ := Σ).
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  exact (fix_arg_ind_type_of_inj
-           (telescope_chain_app_of_inj hTest hInj hO2 hWhnf gaps) gvΣ).
-Qed.
-
-(** [ind_relevance_certificate] of Conversion/PCUICNormalLegacy.v. *)
-Theorem ind_relevance_certificate_closed : ind_relevance_certificate Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  exact (ind_relevance_certificate_of_inj hTest hInj hO2 hWhnf gaps gvΣ).
-Qed.
-
 (** [fix_relevance_certificate] of the same file.  [relevance_exclusive] is
     intrinsic to it: the statement reads a semantic relevance and answers with
     an operational one, and only the exclusivity of the two relevances ties
@@ -3218,8 +3187,31 @@ Qed.
 Theorem fix_relevance_certificate_closed (hrel : relevance_exclusive Σ) :
   fix_relevance_certificate Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  exact (fix_relevance_certificate_of hTest hInj hO2 hWhnf gaps gvΣ hrel
-           (fix_arg_ind_type_closed)).
+  intros Γ mfix idx args narg fn arg Targ T hT hu hnth hargT hrelT.
+  (* cut the spine at the recursive argument and drop what comes after it *)
+  destruct (nth_error_split_at hnth) as (l1 & l2 & -> & hl1).
+  replace (l1 ++ arg :: l2) with ((l1 ++ [arg]) ++ l2) in hT
+    by (rewrite <- app_assoc; reflexivity).
+  rewrite (mkApps_app (tFix mfix idx) (l1 ++ [arg]) l2) in hT.
+  destruct (typing_mkApps_fn hT) as [A hA].
+  rewrite (mkApps_app (tFix mfix idx) l1 [arg]) in hA. cbn in hA.
+  (* the declared inductive of the recursive argument *)
+  destruct (fix_arg_ind_type_of_inj hTest hInj hO2 hWhnf gaps
+              Γ mfix idx l1 arg narg fn A hu hl1 hA)
+    as (ind & ui & sp & mdecl & idecl & decli & hrec & ha).
+  unfold fix_relevance. rewrite hrec.
+  rewrite (inductive_relevance_of_declared decli).
+  destruct (ind_relevance idecl) eqn:eir; [reflexivity|].
+  (* an irrelevant declaration would make the argument inhabit an irrelevant
+     type as well as the relevant [Targ] the rule gave it *)
+  exfalso.
+  destruct (validity_mod gvΣ ha) as (_ & s & hs & _). cbn in hs.
+  pose proof (hsort := ind_app_at_declared_sort
+                         hTest hInj hO2 hWhnf gaps decli hs).
+  refine (hrel Γ arg Targ (mkApps (tInd ind ui) sp) hargT ha hrelT _).
+  exists ((ind_sort idecl)@[ui]). split; [exact hsort|].
+  apply relevance_subst. rewrite <- eir.
+  exact (ind_relevance_compat (on_declared_inductive decli).2).
 Qed.
 
 (** [fix_relevance_defined] of Conversion/PCUICNoBlock.v, the leaf of typed
@@ -3227,7 +3219,8 @@ Qed.
     application.  It does not need [relevance_exclusive]. *)
 Theorem fix_relevance_defined_closed : fix_relevance_defined Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  exact (fix_relevance_defined_from fix_arg_ind_type_closed).
+  exact (fix_relevance_defined_from
+           (fix_arg_ind_type_of_inj hTest hInj hO2 hWhnf gaps)).
 Qed.
 
 End RelevanceCertificates.

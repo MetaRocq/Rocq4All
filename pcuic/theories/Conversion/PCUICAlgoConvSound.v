@@ -426,34 +426,35 @@ Qed.
       [tConstruct], [tFix], [tCoFix]) are closed by [depelim] on the step. *)
 Lemma whred1_cumulSpec_gen {cf : checker_flags} Σ Γ t A :
   Σ ;;; Γ |- t : A ->
-  wf Σ -> validity_global Σ -> beta_obligation Σ ->
+  wf Σ -> beta_obligation Σ ->
   iota_irrel_indices_independent Σ -> DeepTypeComparisonSound Σ ->
   forall v, whred1 Σ Γ t v -> Σ ;;; Γ ⊢ t ≤S[Conv] v : A.
 Proof.
   intro ht. revert Σ Γ t A ht.
   refine (typing_rect _ (fun Σ Γ t A _ =>
-    wf Σ -> validity_global Σ -> beta_obligation Σ ->
+    wf Σ -> beta_obligation Σ ->
     iota_irrel_indices_independent Σ -> DeepTypeComparisonSound Σ ->
     forall v, whred1 Σ Γ t v -> Σ ;;; Γ ⊢ t ≤S[Conv] v : A)
     _ _ _ _ _ _ _ _ _ _ _ _ _ _).
 
   (* --- type_Rel: [wh_rel] ------------------------------------------------ *)
-  - intros Σ Γ n decl wfΓ _ hnth wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ n decl wfΓ _ hnth wfΣ hbeta hirrel hDeep v r.
     depelim r.
     rewrite hnth in e. cbn in e. noconf e.
     exact (cumul_rel typing Σ Γ Conv n body decl wfΓ hnth H).
 
   (* --- type_Sort: does not step ------------------------------------------ *)
-  - intros Σ Γ s wfΓ _ ws wfΣ gv hbeta hirrel hDeep v r. depelim r.
+  - intros Σ Γ s wfΓ _ ws wfΣ hbeta hirrel hDeep v r. depelim r.
 
   (* --- type_Prod: does not step ------------------------------------------ *)
-  - intros Σ Γ na A B s1 s2 hj _ hB _ wfΣ gv hbeta hirrel hDeep v r. depelim r.
+  - intros Σ Γ na A B s1 s2 hj _ hB _ wfΣ hbeta hirrel hDeep v r. depelim r.
 
   (* --- type_Lambda: does not step ---------------------------------------- *)
-  - intros Σ Γ na A b B hj _ hbody _ wfΣ gv hbeta hirrel hDeep v r. depelim r.
+  - intros Σ Γ na A b B hj _ hbody _ wfΣ hbeta hirrel hDeep v r. depelim r.
 
   (* --- type_LetIn: [wh_zeta], the one case that needs validity ----------- *)
-  - intros Σ Γ na b B t0 A hj _ hbody IHbody wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ na b B t0 A hj _ hbody IHbody wfΣ hbeta hirrel hDeep v r.
+    pose proof (gv := validity_global_of (wfΣ := wfΣ)).
     depelim r.
     (* [cumul_zeta] concludes at [A {0 := b}] and [type_LetIn] at
        [tLetIn na b B A]; validity of the body's type in the extended context
@@ -468,7 +469,7 @@ Proof.
                      (typing_wf_sort wfΣ hA0)))).
 
   (* --- type_App: [wh_beta], [wh_fix], [wh_fix_arg], [wh_app] ------------- *)
-  - intros Σ Γ f na A B s a hprod IHprod hf IHf ha IHa wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ f na A B s a hprod IHprod hf IHf ha IHa wfΣ hbeta hirrel hDeep v r.
     depelim r.
     + (* wh_beta: parked, see [beta_obligation] *)
       exact (hbeta Γ na0 A0 b a (B {0 := a})
@@ -479,14 +480,14 @@ Proof.
     + (* wh_fix_arg: the step is in the argument *)
       eapply cumul_App; [exact hprod| |].
       * exact (cumul_Refl typing Σ Γ Conv _ _ hf).
-      * exact (IHa wfΣ gv hbeta hirrel hDeep _ r).
+      * exact (IHa wfΣ hbeta hirrel hDeep _ r).
     + (* wh_app: the step is in the head *)
       eapply cumul_App; [exact hprod| |].
-      * exact (IHf wfΣ gv hbeta hirrel hDeep _ r).
+      * exact (IHf wfΣ hbeta hirrel hDeep _ r).
       * exact (cumul_Refl typing Σ Γ Conv _ _ ha).
 
   (* --- type_Const: [wh_delta] -------------------------------------------- *)
-  - intros Σ Γ cst u decl wfΓ _ hd hc wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ cst u decl wfΓ _ hd hc wfΣ hbeta hirrel hDeep v r.
     depelim r.
     assert (edecl : decl0 = decl).
     { pose proof hd as hd'. pose proof d as d'.
@@ -497,14 +498,14 @@ Proof.
              (type_Const Σ Γ cst u decl wfΓ hd hc) e).
 
   (* --- type_Ind: does not step ------------------------------------------- *)
-  - intros Σ Γ ind u mdecl idecl wfΓ _ hd hc wfΣ gv hbeta hirrel hDeep v r. depelim r.
+  - intros Σ Γ ind u mdecl idecl wfΓ _ hd hc wfΣ hbeta hirrel hDeep v r. depelim r.
 
   (* --- type_Construct: does not step ------------------------------------- *)
-  - intros Σ Γ ind i u mdecl idecl cdecl wfΓ _ hd hc wfΣ gv hbeta hirrel hDeep v r. depelim r.
+  - intros Σ Γ ind i u mdecl idecl cdecl wfΓ _ hd hc wfΣ hbeta hirrel hDeep v r. depelim r.
 
   (* --- type_Case: [wh_iota], [wh_cofix_case], [wh_case] ------------------ *)
   - intros Σ Γ ci p c brs indices ps mdecl idecl predctx ptm hd hret _ hc IHc
-      hside _ hbrs wfΣ gv hbeta hirrel hDeep v r.
+      hside _ hbrs wfΣ hbeta hirrel hDeep v r.
     pose proof hside as hside'. destruct hside' as [eq_npars wf_pred cons wf_pctx
       conv_pctx allowed_elim elim_relevance ind_inst not_cofinite].
     pose proof hbrs as hbrs'. destruct hbrs' as [wf_brs brs_ty].
@@ -576,12 +577,12 @@ Proof.
            assert (eqp : Γ ,,, predctx = Γ ,,, inst_case_predicate_context p).
            { f_equal. exact (case_predicate_context_eq conv_pctx). }
            rewrite <- eqp. now apply cumul_Refl.
-      * exact (IHc wfΣ gv hbeta hirrel hDeep _ r).
+      * exact (IHc wfΣ hbeta hirrel hDeep _ r).
       * exact hbtyps.
 
   (* --- type_Proj: [wh_cofix_proj], [wh_proj], [wh_proj_c] ---------------- *)
   - intros Σ Γ p c u mdecl idecl cdecl pdecl args sp hd hc IHc hlen hsp ihsp
-      wfΣ gv hbeta hirrel hDeep v r.
+      wfΣ hbeta hirrel hDeep v r.
     depelim r.
     + (* wh_cofix_proj *)
       eapply cumul_cofix_proj; [|eassumption].
@@ -592,20 +593,20 @@ Proof.
     + (* wh_proj_c.  Both [type_Proj] and [cumul_Proj] carry the sort of the
          projection's instantiated type, so the rule's own premise serves. *)
       eapply cumul_Proj; [exact hd|exact hlen|exact hsp|].
-      exact (IHc wfΣ gv hbeta hirrel hDeep _ r).
+      exact (IHc wfΣ hbeta hirrel hDeep _ r).
 
   (* --- type_Fix: does not step (the redex is [tApp], see [wh_fix]) ------- *)
-  - intros Σ Γ mfix n decl wfΓ _ hg hnth hty _ hbod _ hwf wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ mfix n decl wfΓ _ hg hnth hty _ hbod _ hwf wfΣ hbeta hirrel hDeep v r.
     depelim r.
 
   (* --- type_CoFix: does not step ----------------------------------------- *)
-  - intros Σ Γ mfix n decl wfΓ _ hg hnth hty _ hbod _ hwf wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ mfix n decl wfΓ _ hg hnth hty _ hbod _ hwf wfΣ hbeta hirrel hDeep v r.
     depelim r.
 
   (* --- type_Cumul: the re-indexing the whole induction is for ------------ *)
-  - intros Σ Γ t0 A B s ht IHt hB IHB hcum wfΣ gv hbeta hirrel hDeep v r.
+  - intros Σ Γ t0 A B s ht IHt hB IHB hcum wfΣ hbeta hirrel hDeep v r.
     exact (cumul_Cumul typing Σ Γ Conv t0 v A B s
-             (IHt wfΣ gv hbeta hirrel hDeep v r) hB hcum).
+             (IHt wfΣ hbeta hirrel hDeep v r) hB hcum).
 Qed.
 
 Section Easy.
@@ -694,12 +695,10 @@ Context (hbeta : beta_obligation Σ)
             declarative conversion; this is what maps one onto the other. *)
         (hDeep : DeepTypeComparisonSound Σ).
 
-Definition gv : validity_global Σ := validity_global_of (wfΣ := wfΣ).
-
 Lemma whred1_cumulSpec : Whred1CumulSpecAtStatement Σ.
 Proof.
   intros Γ t u A ht r.
-  exact (whred1_cumulSpec_gen Σ Γ t A ht wfΣ gv hbeta hirrel hDeep u r).
+  exact (whred1_cumulSpec_gen Σ Γ t A ht wfΣ hbeta hirrel hDeep u r).
 Qed.
 
 Lemma spec_conv_pb Γ pb t u A :
