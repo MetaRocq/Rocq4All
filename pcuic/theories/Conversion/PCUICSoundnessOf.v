@@ -69,11 +69,10 @@ Section SoundnessAt.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** [ValidityProjStatement], the sort of a PROJECTION's instantiated type from
-    the scrutinee's typing, used to stand here as a hypothesis.  It is a
-    THEOREM now, [PCUICRecordEta.validity_proj_of_telescopes], proved from the
-    two telescope facts this file already takes and from validity, and it is
-    exported below as [validity_proj_of] for the one file that still needs it
-    directly.  Section 129 of TO_REVIEW.md. *)
+    the scrutinee's typing, is not a hypothesis here: it is a THEOREM,
+    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
+    this file already takes and from validity.  It is exported below as
+    [validity_proj_of] for the one file that needs it directly. *)
 
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/PCUICAlgoConvSound.v. *)

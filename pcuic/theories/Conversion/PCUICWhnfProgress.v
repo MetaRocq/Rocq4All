@@ -270,10 +270,10 @@ Qed.
 
 (** ** The five shapes only an ill typed term has
 
-    [whne] and [whnf] used to classify them; PCUICNormal.v does not, so they
-    are ruled out here instead.  Each is a one line inversion of typing, in
-    the retyping-function style of PCUICIotaTyping.v: only the rule itself and
-    [type_Cumul] conclude at the subject. *)
+    Neither [whne] nor [whnf] classifies them, so they are ruled out here
+    instead.  Each is a one line inversion of typing, in the retyping-function
+    style of PCUICIotaTyping.v: only the rule itself and [type_Cumul] conclude
+    at the subject. *)
 Lemma no_typing_tPrim {Γ p T} : Σ ;;; Γ |- tPrim p : T -> False.
 Proof using wfΣ. intro H. depind H. now apply (IHtyping1 wfΣ). Qed.
 
@@ -308,15 +308,14 @@ Proof using wfΣ.
   - now apply (IHtyping1 wfΣ).
 Qed.
 
-(** Progress, on a WELL TYPED term.  It used to be stated for an arbitrary
-    one, and could be, because [whne] and [whnf] also classified the shapes
-    that only an ill typed term has: a free variable, a [tVar], a [tEvar], an
-    undeclared constant and a [tPrim].  Those five rules are gone, since
-    PCUICNormal.v has none of them and the two presentations are meant to
-    coincide, so the typing derivation is what rules the five shapes out here.
-    It is no loss: the theorem's clients all hold one, and the three
-    congruences of [whred1] now carry a typing certificate for the subterm
-    they step in, which only a typed progress can supply. *)
+(** Progress, on a WELL TYPED term.  The typing derivation is what rules out
+    the five shapes only an ill typed term has: a free variable, a [tVar], a
+    [tEvar], an undeclared constant and a [tPrim].  An untyped statement would
+    need [whne] and [whnf] to classify those five as well, which PCUICNormal.v
+    does not do and which the two presentations therefore cannot share.  The
+    typing costs nothing: the theorem's clients all hold one, and the three
+    congruences of [whred1] carry a typing certificate for the subterm they
+    step in, which only a typed progress can supply. *)
 Theorem whnf_or_step Γ t :
   forall A, Σ ;;; Γ |- t : A ->
   whnf Σ Γ t + (∑ v, Σ ;;; Γ |- t ⇝w v) + whblocked Γ t.
@@ -418,10 +417,9 @@ End Progress.
 (*  unique weak head normal form whenever it is one.                           *)
 (* ========================================================================== *)
 
-(** The untyped normalizer is gone with untyped progress: [whred_normalize]
-    recursed on the accessibility witness alone, and progress now wants a
-    typing derivation at every term the recursion passes through.  Nothing
-    consumed it; what the algorithmic conversion consumes is the TYPED
+(** There is no untyped normalizer: such a recursion runs on the accessibility
+    witness alone, and progress wants a typing derivation at every term it
+    passes through.  What the algorithmic conversion consumes is the TYPED
     sequence below, which threads the derivation by subject reduction. *)
 
 (* ========================================================================== *)

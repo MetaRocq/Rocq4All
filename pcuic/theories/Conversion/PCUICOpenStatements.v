@@ -1,7 +1,4 @@
 (* Distributed under the terms of the MIT license. *)
-(** The current statements use conversion-only typing. Historical discussions
-    below of strictly cumulative universe counterexamples describe the former
-    rules; those counterexamples no longer apply to the current [cd_Sort]. *)
 (** * The open statements of the conversion development, in one place.
 
     Every hypothesis the development still parks is named here, once, and the
@@ -464,10 +461,8 @@ Local Open Scope type_scope.
 (*  iota_irrel_rhs_stmt            PCUICIotaTyping.v; [cumul_typing_gaps],    *)
 (*  proj_arg_typing_stmt           PCUICIotaTyping.v; which applies the three *)
 (*                                 lemmas that turn them into (G2a), (G2a')   *)
-(*                                 and (G2e).  The development used to pay    *)
-(*                                 twice, once for each Core statement and    *)
-(*                                 once for the spine fact, with the three    *)
-(*                                 proofs reachable from nothing.             *)
+(*                                 and (G2e).  The record carries the SPINE   *)
+(*                                 facts, so each is paid for once.           *)
 (*  no_prod_chain_to_sort          Conversion/PCUICWhnfTypeShape.v (the one   *)
 (*                                 residue [whnf_type_shape] still rests on); *)
 (*                                 PROVED in PCUICInjectivity.v as            *)
@@ -578,8 +573,7 @@ Definition SpecTypedStatement {cf : checker_flags}
 (** Validity.  A THEOREM of this branch. *)
 (** [DISCHARGED]. Assumed by nothing.  Conversion/PCUICAlgoConvComplete.v
     applies [validity_sort_full] of PCUICValidityFull.v itself. *)
-(** Proved as [validity_full] of PCUICValidityFull.v, under no hypothesis;
-    section 120 of TO_REVIEW.md. *)
+(** Proved as [validity_full] of PCUICValidityFull.v, under no hypothesis. *)
 Definition ValidSortStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ t T, Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s.
@@ -1349,9 +1343,9 @@ Definition CoFixSymReindexStatement {cf : checker_flags}
 (** [REDUCTION]. Consumed by AlgoConvSym (hProjTy). *)
 (** The [cn_Proj] residue of (O5).  It also produces the SWAPPED projection
     type at that sort, because [cn_Proj] carries the typing of its inferred
-    type (section 120 of TO_REVIEW.md) and the swap is at a new scrutinee, a
-    new parameter spine and a new universe instance.  That is not extra debt:
-    it is what validity gives once the substitution is known to be one. *)
+    type and the swap is at a new scrutinee, a new parameter spine and a new
+    universe instance.  That is not extra debt: it is what validity gives once
+    the substitution is known to be one. *)
 Definition SymProjTyStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ (i : inductive) mdecl idecl cdecl pdecl

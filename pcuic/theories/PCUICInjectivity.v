@@ -114,8 +114,7 @@
     [Σ ;;; Γ |- T' : tSort s'], at possibly different sorts and both different
     from the index [S] of the comparison.  This is not redundancy with the
     conversion premise: [cumul_Ind] and [cumul_Construct] pin the conclusion
-    type by typing the LEFT side only (see the judgement call recorded in
-    section 1 of TO_REVIEW.md), so the right side's sorting is not a
+    type by typing the LEFT side only, so the right side's sorting is not a
     consequence of the conversion, and assuming it is what makes the statement
     applicable to both sides symmetrically.  Requiring it makes this a WEAKER
     assumption, which is the direction to err in.
@@ -337,7 +336,8 @@
 
     [is_relevant] wants a SORTING, and the sort a derivation happens to end at
     is not syntactically the declared one.  What relates the two is the CHAIN
-    that PCUICIndSpine.v's arity walk already computes and used to discard:
+    that PCUICIndSpine.v's arity walk computes and
+    [ind_app_arity_spine_chain_from_telescope] keeps:
     replaying the spine over the declared arity lands at a telescope over the
     DECLARED sort, chain-connected to the type the derivation is at.  A
     telescope with an assumption left weak head reduces to a PRODUCT, and
@@ -1501,9 +1501,8 @@ End IndSpineNotInd.
 (* ========================================================================== *)
 (** * 9. Discharging [telescope_chain_app]                                    *)
 (*                                                                            *)
-(*  [PCUICIndSpine.telescope_chain_app] is validity's residue: (G5), (G2a),    *)
-(*  the eight files that used to assume [ValidityProjStatement] and            *)
-(*  [IndParamsStatement] all converge on it.  The tree reaches it two ways     *)
+(*  [PCUICIndSpine.telescope_chain_app] is validity's residue: (G5), (G2a)     *)
+(*  and [IndParamsStatement] all converge on it.  The tree reaches it two ways *)
 (*  already, and both go through CHAINS: PCUICTelescopeChain.v reduces it to   *)
 (*  [chain_tProd_inj], [chain_rigid_not_tProd] and [letin_sort_inv], and       *)
 (*  Conversion/PCUICChainProdInj.v proves the first two, from (O8) at a sort   *)
@@ -1803,8 +1802,8 @@ End TelescopeChain.
     [PCUICValidityFull.ind_params_of_telescope_chain] derives
     [IndParamsStatement], validity's residue, from the ENVIRONMENT-quantified
     form of the statement.  Taking the six inputs environment-quantified gives
-    it, and with it (G5), (G2a), the parameter subslet of [cd_eta_record] and
-    the eight files that used to assume [ValidityProjStatement]. *)
+    it, and with it (G5), (G2a) and the parameter subslet of
+    [cd_eta_record]. *)
 
 Section TelescopeChainEnv.
 Context {cf : checker_flags}.

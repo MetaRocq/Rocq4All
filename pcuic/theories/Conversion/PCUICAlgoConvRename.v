@@ -186,8 +186,8 @@ Qed.
     lengths of [case_shape], which [typing_tCase_shape] reads off the
     subject's typing.  That is the part this development already had.
 
-    The SECOND half is new with the deep guard, and is what the statement
-    below stands for: the rule's other premises are now FIELDS OF THE DATA,
+    The SECOND half comes from the deep guard, and is what the statement
+    below stands for: the rule's other premises are FIELDS OF THE DATA,
     so they move by [typing_rename_P] one by one, and the guard is two
     [deep_type] derivations, which a renaming has to move as well.  The deep
     relation has no renaming theorem, and it would need one more thing

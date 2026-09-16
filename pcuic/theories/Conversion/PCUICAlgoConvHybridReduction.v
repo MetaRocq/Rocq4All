@@ -168,7 +168,7 @@ Proof.
       * exact hbrs.
       (* [wh_case] steps the SCRUTINEE, so the predicate and the branches are
          unchanged and the three mirror premises at [p'] are the unprimed ones
-         verbatim.  Section 124 of TO_REVIEW.md. *)
+         verbatim. *)
       * exact hret.
       * exact hside.
       * exact hbrs.

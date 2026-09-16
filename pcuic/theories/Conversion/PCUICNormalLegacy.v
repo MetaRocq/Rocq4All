@@ -201,8 +201,8 @@ End Normal.
     is not available on this branch, so it is a hypothesis wherever it is
     needed.
 
-    Determinism, the no step theorem and weak head uniqueness no longer use
-    it: the rules select on [inductive_relevance] and [fix_relevance], which
+    Determinism, the no step theorem and weak head uniqueness do NOT use it:
+    the rules select on [inductive_relevance] and [fix_relevance], which
     are functions of the case info and of the fixpoint's declaration, so the
     rules that could overlap are separated by a syntactic disjointness rather
     than by a semantic one.  What still uses it is COMPLETENESS, which has to
@@ -306,8 +306,8 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
 
    Relevance is read the way [PCUICNormal.dn_iota] reads it, off the
    inductive's declaration, so it is a function of [ci] alone.  That is what
-   keeps this rule disjoint from [wh_iota_irrel] now that the latter no longer
-   constrains the scrutinee's shape.  The semantic certificate
+   keeps this rule disjoint from [wh_iota_irrel], which does not constrain the
+   scrutinee's shape.  The semantic certificate
    [cumul_iota_rel] wants is NOT carried here: it is rebuilt where the rule is
    consumed, from the typed parameter and index spine of [type_Case], by
    [PCUICNormalCaseRelevance.case_inductive_relevance].  Carrying it here
@@ -426,8 +426,8 @@ Context {cf : checker_flags} {Σ : global_env_ext}.
     it did before. *)
 Context (hDeepSound : DeepTypeComparisonSound Σ).
 
-(** [wh_iota] no longer carries the [is_relevant] certificate [red_iota_rel]
-    asks for, so it is rebuilt here from the operational selector. *)
+(** [wh_iota] does not carry the [is_relevant] certificate [red_iota_rel] asks
+    for, so it is rebuilt here from the operational selector. *)
 Context (hIndRel : ind_relevance_certificate Σ).
 
 (** [red1]'s congruence for an application reduces the head, so a step inside
@@ -565,8 +565,8 @@ Proof using Type.
   exact (whred1_mkApps_nostep (f := tProd na A B) (args := []) eq_refl eq_refl).
 Qed.
 
-(** [tPrim] is no longer a value in head position, since it is no longer a
-    weak head normal form at all; it simply matches no rule. *)
+(** [tPrim] is not a value in head position, not being a weak head normal form
+    at all; it simply matches no rule. *)
 Lemma whred1_tPrim {Γ p v} : Σ ;;; Γ |- tPrim p ⇝w v -> False.
 Proof using Type. intro h. depelim h. Qed.
 
@@ -611,12 +611,11 @@ End NoStep.
     the declaration list, so two declarations for the same name coincide only
     because a well formed environment has no duplicate names.
 
-    Nothing else is needed.  [relevance_exclusive] used to appear here, to
-    separate [wh_iota] from [wh_iota_irrel] by the relevance of the
-    scrutinee's TYPE; since [wh_iota_irrel] moved to the shape of
-    [PCUICNormal.dn_iota_irrel] the two are separated by the OPERATIONAL
-    selector [inductive_relevance] instead, which is a function of the case
-    info alone and needs no typing argument.  This is the same trade
+    Nothing else is needed, and in particular not [relevance_exclusive]:
+    [wh_iota] and [wh_iota_irrel] are separated by the OPERATIONAL selector
+    [inductive_relevance], a function of the case info alone that needs no
+    typing argument, rather than by the relevance of the scrutinee's TYPE.
+    This is the same trade
     [PCUICNormalReduction.normal_derivation_step_deterministic] makes. *)
 Section Determinism.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -842,7 +841,7 @@ Qed.
     select on [fix_relevance] at [Some Relevant], so neither applies, whatever
     the arguments look like.  This is why [whne_tFix_irrel] needs no normal
     form premise on the recursive argument, and why the no step theorem below
-    no longer needs [relevance_exclusive]. *)
+    does not need [relevance_exclusive]. *)
 Lemma whred1_tFix_irrel {Γ mfix idx args v} :
   fix_relevance Σ mfix idx = Some Irrelevant ->
   Σ ;;; Γ |- mkApps (tFix mfix idx) args ⇝w v -> False.

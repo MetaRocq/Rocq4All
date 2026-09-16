@@ -441,8 +441,7 @@ Definition telescope_chain_app {cf} (Σ : global_env_ext) : Type :=
     has its body sorted.  Everything else the statement asks for, the typings
     the two [arity_spine] binder constructors carry, the retyping of the
     argument at the domain the telescope presents, the substitution of the
-    codomain relation and the [tLetIn] step, is discharged there.  Section 130
-    of TO_REVIEW.md. *)
+    codomain relation and the [tLetIn] step, is discharged there. *)
 
 (** The environment-quantified form, written as the LIFT.  It is what validity
     costs once PCUICValidityFull.v runs its induction without threading

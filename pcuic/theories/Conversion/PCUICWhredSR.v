@@ -108,13 +108,11 @@ Implicit Types (cf : checker_flags).
 
 Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
 
-  (* [wsr_validity] IS GONE.  Validity is a theorem of this branch
-     ([PCUICValidityFull.validity_full], section 120 of TO_REVIEW.md), so the
-     [wh_zeta] case applies it rather than reading it off this record.  It was
-     the last field of any bundle in the development typed at a statement the
-     tree proves outright, and [checkclosure] could not see it: it reads
-     assumptions per statement and does not look inside a record.  Section 123
-     of TO_REVIEW.md. *)
+  (* There is no validity field.  Validity is a theorem
+     ([PCUICValidityFull.validity_full]), so the [wh_zeta] case applies it
+     rather than reading it off this record.  Note that [checkclosure] could
+     not have seen such a field: it reads assumptions per statement and does
+     not look inside a record. *)
 
   (** (O2) at [whred1]: a strategy step is a typed conversion at the same type
       index.  It is [PCUICAlgoConvSound.whred1_cumulSpec], and it is what the
@@ -166,11 +164,11 @@ Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
       proves modulo the constructor spine. *)
   wsr_proj : ProjRhsStatement Σ ;
 
-  (** [wh_fix_arg] used to ask for (G4) here, the congruence at the recursive
-      argument of a fixpoint: [type_App] concludes at [B {0 := a}] and the
-      step is inside [a].  (G4) is a theorem,
-      [conv_subst0_statement] of Typing/PCUICSubstCongr.v, so the field is
-      gone and the case applies it directly. *)
+  (** There is no field for (G4), the congruence at the recursive argument of
+      a fixpoint that [wh_fix_arg] needs ([type_App] concludes at [B {0 := a}]
+      and the step is inside [a]): it is a theorem,
+      [conv_subst0_statement] of Typing/PCUICSubstCongr.v, which that case
+      applies directly. *)
 
   (** [wh_proj_c], the congruence at the eliminee of a projection.  (G5),
       which [Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params] proves from
@@ -356,8 +354,7 @@ Proof.
       (* [wh_case] steps the SCRUTINEE, so the three mirror premises at [p']
          are the unprimed ones verbatim.  (G8) now returns the scrutinee
          retyped at the (same) spine, the sort, and the congruence; the
-         retyping and one [type_Cumul] are the case.  Section 124 of
-         TO_REVIEW.md. *)
+         retyping and one [type_Cumul] are the case. *)
       destruct (wsr_case_index g Γ ci p p pty ps ps c c' brs brs btyps indices
                   indices mdecl idecl hd hret hside hbrs hret hside hbrs
                   ltac:(repeat split;
@@ -453,13 +450,6 @@ Definition whred_sr_gaps_of_gaps
      wsr_proj := proj_rhs_typing (gaps_proj_arg gaps) ;
      wsr_conv_subst_proj := gaps_conv_subst_proj gaps ;
      wsr_case_index := gaps_Case_right gaps |}.
-
-(** [wsr_iota_of_spine] and [wsr_proj_of_spine] used to stand here, wrapping
-    PCUICIotaTyping.v's two proofs for a client that had the constructor spine
-    facts rather than the gaps record.  They are gone: [cumul_typing_gaps]
-    carries the spine facts itself now, so the record construction above
-    applies those proofs directly and there is no client left with the other
-    shape.  Section 122 of TO_REVIEW.md. *)
 
 (** (O1) at [whred1] from the three bundles the branch already carries.  It is
     also, directly, [cumulSpec0_typing] applied to (O2); what the direct proof

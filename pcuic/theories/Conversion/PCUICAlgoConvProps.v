@@ -229,11 +229,11 @@ Section RedAbsorption.
   (** ** Typing read off the judgements
 
     The left subject of a comparison is typed at the type the comparison
-    carries or infers.  These used to live in Conversion/PCUICAlgoConvEta.v;
-    they are here because Conversion/PCUICAlgoConvSound.v needs them too, at
-    [cn_Proj], and that file is upstream of the eta one.  They are stated at
-    the AT-form of (O2), which is all their proofs use and which a file that
-    has proved (O2) for its own environment can supply. *)
+    carries or infers.  They live here rather than in
+    Conversion/PCUICAlgoConvEta.v because Conversion/PCUICAlgoConvSound.v needs
+    them too, at [cn_Proj], and that file is upstream of the eta one.  They are
+    stated at the AT-form of (O2), which is all their proofs use and which a
+    file that has proved (O2) for its own environment can supply. *)
 
   (** One [cc_red], then the retyping backwards along the type's reduction. *)
   Lemma conv_check_subject_typed (hO2 : Whred1CumulSpecAtStatement Σ)

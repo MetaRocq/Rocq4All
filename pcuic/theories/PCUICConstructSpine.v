@@ -303,8 +303,8 @@ Qed.
     [subst_instance_id_mdecl] turns back into [u].
 
     The [assumption_context] on the parameters is the restriction already in
-    force upstream of here (section 141 of TO_REVIEW.md): [conv_spine] cannot
-    walk past a let in the declared telescope either. *)
+    force upstream of here: [conv_spine] cannot walk past a let in the declared
+    telescope either. *)
 Lemma cstr_args_branch_context {ind k u mdecl idecl cdecl} (pars : list term) :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   consistent_instance_ext Σ (ind_universes mdecl) u ->
@@ -423,7 +423,7 @@ Qed.
 (*  It is stated here as a hypothesis.  It is PROVED, in                      *)
 (*  Conversion/PCUICChainProdInj.v as [ind_telescope_chain_ind_of], by the    *)
 (*  same argument as [chain_tProd_inj] and on the same hypotheses minus (O3),  *)
-(*  which the shape propagation does not need; section 135 of TO_REVIEW.md.   *)
+(*  which the shape propagation does not need.                                 *)
 (*  And again in PCUICInjectivity.v as [ind_telescope_chain_ind_of_inj],      *)
 (*  from the injectivity of the type constructors (Property 1 of Meven        *)
 (*  Lennon-Bertrand, FSCD 2025), where it costs neither (O8) nor (O3): the    *)
@@ -797,11 +797,8 @@ End ConstructSpine.
 Section NoBlockObligations.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** Validity, modulo its own residue at the five global heads; the same
-    hypothesis PCUICIotaTyping.v and PCUICIndSpine.v carry. *)
-(** Validity is a THEOREM of this branch ([PCUICValidityFull.validity_global_of]),
-    since [type_Proj] carries the typing of its conclusion type; section 120 of
-    TO_REVIEW.md.  It used to be a hypothesis here. *)
+(** Validity is a THEOREM here ([PCUICValidityFull.validity_global_of]), since
+    [type_Proj] carries the typing of its conclusion type. *)
 Local Definition gv : validity_global Σ := validity_global_of (wfΣ := wfΣ).
 Context (hsp : telescope_chain_app Σ).
 Context (hinj : ind_telescope_chain_ind Σ).
@@ -919,15 +916,14 @@ Qed.
 
     The first is [wf_fixpoint] read through the spine, and needs injectivity
     of [tProd]; note that it does not mention [whnf], so it says nothing about
-    reduction. *)
-(** Strengthened to report the DECLARED inductive as well, since the rules now
+    reduction.  It reports the DECLARED inductive as well, because the rules
     select relevance operationally: [fix_relevance] reads the inductive of the
     recursive argument off the fixpoint's telescope, and what makes the
     selector agree with the argument's type is that the two inductives are the
     same one.  Both come out of [wf_fixpoint] read through the spine.
 
-    It is a THEOREM of this branch now, [fix_arg_ind_type_of_inj] in section
-    17 of PCUICInjectivity.v, from [telescope_chain_app] and validity: the
+    It is a THEOREM, [fix_arg_ind_type_of_inj] in section 17 of
+    PCUICInjectivity.v, from [telescope_chain_app] and validity: the
     spine is replayed over the declared telescope, cut at the recursive
     argument's position, and read off as a substitution for the SMASHED outer
     segment, which is where [check_one_fix] looked.  It stays a hypothesis
@@ -1034,19 +1030,19 @@ End NoBlockObligations.
 (*                                                                            *)
 (*  Of the other two, only the IDENTIFICATION was open, and                   *)
 (*  [Conversion/PCUICChainProdInj.ind_telescope_chain_ind_entries] gives the  *)
-(*  entries and the universe instances, not merely the lengths (sections 135  *)
-(*  and 136 of TO_REVIEW.md).  [smash_context_subst] is in                    *)
-(*  Syntax/PCUICClosed.v, [expand_lets_smash_context] and [smash_context_app] *)
-(*  in PCUICProjTypeValid.v, and [subslet_app_inv] and [subslet_app] in       *)
+(*  entries and the universe instances, not merely the lengths.               *)
+(*  [smash_context_subst] is in Syntax/PCUICClosed.v,                         *)
+(*  [expand_lets_smash_context] and [smash_context_app] in                    *)
+(*  PCUICProjTypeValid.v, and [subslet_app_inv] and [subslet_app] in          *)
 (*  PCUICSubslet.v.                                                           *)
 (*                                                                            *)
 (*  WHAT BLOCKS IT NOW, precisely.  The entries arrive as CONVERSIONS,        *)
-(*  necessarily: a well typed constructor application reaches its ambient     *)
-(*  type through [type_Cumul] steps, so its own parameters are only           *)
-(*  CONVERTIBLE to [p.(pparams)] and its instance only comparable to          *)
-(*  [p.(puinst)], never equal.  Section 137 of TO_REVIEW.md called that the   *)
-(*  substitution congruence at many holes, and that congruence is now proved, *)
-(*  [Typing/PCUICSubstCongr.typing_subst_congr], at no open assumption.       *)
+(*  necessarily: a well typed constructor application reaches its ambient type*)
+(*  through [type_Cumul] steps, so its own parameters are only CONVERTIBLE to *)
+(*  [p.(pparams)] and its instance only comparable to [p.(puinst)], never     *)
+(*  equal.  That is the substitution congruence at many holes, and that       *)
+(*  congruence is proved, [Typing/PCUICSubstCongr.typing_subst_congr], at no  *)
+(*  open assumption.                                                          *)
 (*                                                                            *)
 (*  It is not enough, and the reason is the SHAPE of what injectivity gives.  *)
 (*  [ind_telescope_chain_ind_entries] returns [All2 (TChain Γ)] on the        *)

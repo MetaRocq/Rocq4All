@@ -221,23 +221,15 @@ Let hWhnfOf : WhnfOfStatement Σ :=
                  hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR hDeepSound
                  hIndRel Γ A t.
 
-(** What VALIDITY costs, and the only validity hypothesis of this section.
-    PCUICValidityFull.v runs the validity induction with [isType] as its
-    predicate, filling all five global head cases, so validity is no longer a
-    source of debt: what is left is [telescope_chain_app], one application step
-    down a telescope over a rigid codomain, which is injectivity of [tProd] for
-    the typed conversion.  Conversion/PCUICTypeShape.v and PCUICConstructSpine.v
-    park the same fact at other codomains.  [validity_global] follows in the
-    line just after. *)
-(** What is left of validity: the sort of a PROJECTION's instantiated type,
-    from the scrutinee's typing.  Validity itself is a theorem of this branch
-    ([PCUICValidityFull.validity_global_of]); this is what [type_Proj] carrying
-    that typing leaves open, and it is strictly weaker than the
-    [telescope_chain_app_env] that used to stand here.  Section 120 of
-    TO_REVIEW.md. *)
-(** [ValidityProjStatement] used to stand here.  It is a THEOREM now,
+(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
+    validity by an induction with [isType] as its predicate, filling all five
+    global head cases; the only residue is [telescope_chain_app], one
+    application step down a telescope over a rigid codomain, which is
+    injectivity of [tProd] for the typed conversion.
+    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
+    other codomains, and the sort of a PROJECTION's instantiated type is
     [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity; section 129 of TO_REVIEW.md. *)
+    below and validity. *)
 
 (** Validity's global-head residue, from which [validity_sort] of
     PCUICValidity.v gives a sorting of any type that types something. *)
@@ -489,10 +481,10 @@ Qed.
 (* ========================================================================== *)
 
 (** [red_typed_cumulSpec0_conv], [conv_check_subject_typed],
-    [conv_ne_subject_typed] and [conv_ne_whnf_subject_typed] used to be proved
-    here.  They are now in Conversion/PCUICAlgoConvProps.v, stated at the
-    AT-form of (O2), because Conversion/PCUICAlgoConvSound.v needs the last of
-    them at [cn_Proj] and is upstream of this file.  They are applied below as
+    [conv_ne_subject_typed] and [conv_ne_whnf_subject_typed] live in
+    Conversion/PCUICAlgoConvProps.v, stated at the AT-form of (O2), because
+    Conversion/PCUICAlgoConvSound.v needs the last of them at [cn_Proj] and is
+    upstream of this file.  They are applied below as
     [... (hO2 Σ wfΣ) ...]. *)
 
 (** Both sides of a comparison AT A SORT are types at that sort.  Free: the
