@@ -767,6 +767,19 @@ spine. At a non-record coinductive type no other whnf rule reaches it, so
 `decl.(dtype)` and the re-indexing of the spine's end type, exactly as
 `hcd_Construct` does, and soundness closes the same way.
 
+A third gap, repaired the same day: `hcn_Case_rel` required the scrutinees
+to be compared at the predicate's inductive type SYNTACTICALLY,
+`mkApps (tInd ci p.(puinst)) (p.(pparams) ++ indices)`, as the inferred type
+of the neutral comparison. A scrutinee of type `vec (id nat) n` matched with
+parameter `nat` infers `vec (id nat) n`, and nothing reconciles the two. The
+indices are not normalized anywhere, so no algorithmic comparison of the two
+types could be completed either. The rule now compares the scrutinees at
+whatever types they infer, and carries the predicate's typing of each
+scrutinee as a premise. Soundness moves the comparison to the predicate's
+type with `SpecRetypeStatement` (a conversion moves to any type its left side
+inhabits), which `PCUICNormalComplete.deep_conv_align` proves from uniqueness
+of types; the assembled soundness theorems take it explicitly.
+
 **Needs your ruling: matches and fixpoints on records with primitive
 projections are ruled out.** Record eta relates a stuck record `x` to the
 constructor applied to its projections, so `match x with mk a => 0` is
