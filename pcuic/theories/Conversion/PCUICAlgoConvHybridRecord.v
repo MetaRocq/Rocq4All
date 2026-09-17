@@ -47,7 +47,7 @@ Proof.
     assert (hz : cumulSpec0 typing Σ Γ Conv (tLetIn na a A T) (T {0 := a}) (tSort s)).
     { eapply cumul_zeta with (B := tSort s); [exact hj|exact hT|].
       exact (type_Sort Σ _ s (typing_wf_local hT) (typing_wf_sort wfΣ hT)). }
-    eapply cs_let; [exact hz|exact hsub|].
+    eapply cs_let; [exact (type_LetIn_sort hj hT)|exact hsub|].
     eapply IH; [|exact ha|exact hc].
     eapply type_Cumul; [exact hf|exact hsub|now apply spec_conv_pb].
 Qed.

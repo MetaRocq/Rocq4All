@@ -4,8 +4,9 @@
 section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
-`hybrid_coincidence` proves soundness and completeness under deep normalization,
-the stated telescope restrictions. Both record-telescope facts are proved.
+`hybrid_coincidence` proves soundness and completeness under deep normalization
+and the stated declaration-telescope restrictions. Both record-telescope facts
+are proved; cofix types may contain lets and require no extra shape assumption.
 Test consistency follows from uniqueness of normal forms; deep comparison
 correctness and type-constructor injectivity are also proved under the stated
 assumptions. Typing and conversion use universe equality. A certified executable

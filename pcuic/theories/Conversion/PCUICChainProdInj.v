@@ -28,7 +28,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormalLegacy PCUICAlg
      PCUICClosed
      PCUICValidityDecl
      PCUICInstConv
-     PCUICConstructSpine.
+     PCUICConstructSpine PCUICAlgoConvSound.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -1679,14 +1679,7 @@ Lemma cumul_mkApps_conv_spine {Γ pb T args args' T'} :
     T args args' T' ->
   forall f f', @cumulSpec0 cf typing Σ Γ pb f f' T ->
   @cumulSpec0 cf typing Σ Γ pb (mkApps f args) (mkApps f' args') T'.
-Proof using Type.
-  induction 1 as [T|na A B a a' l l' T sA hprod hconv hsp ih|
-    na b B U args args' T s hz hs sp ih]; intros f f' hf.
-  - exact hf.
-  - cbn. apply ih. eapply cumul_App; [exact hprod|exact hf|exact hconv].
-  - apply ih. eapply cumul_Cumul; [exact hf|exact hs|].
-    now apply cumul_Sym, cumul_Sym.
-Qed.
+Proof using wfΣ. exact cumul_spine_App. Qed.
 
 (** The branch type's second projection, once the branch's own arguments are
     substituted in.  Purely syntactic: [ptm] loses its lift, the parameters
@@ -1756,8 +1749,8 @@ Qed.
 (** ** The congruence with the let-ins kept
 
     This older, specialized traversal retains the typing data of each let
-    explicitly. The generic [conv_spine] now also traverses lets, carrying
-    their zeta comparison and target sorting instead. Both consume no
+    explicitly. The generic [conv_spine] traverses lets using the sorting
+    of the let and its reduct. Both consume no
     argument at a let. The standing assumption-context restriction is on
     [ind_params ,,, ind_indices], not on [cstr_args]. *)
 Inductive conv_arity_spine (Γ : context)

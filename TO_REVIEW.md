@@ -3,6 +3,14 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-17: cofix completeness.** Hybrid coincidence no longer requires
+`CoFixTypesPiStatement`. Cofix telescope shape follows from `wf_cofixpoint`,
+and spine comparison handles products and lets. The shared `cs_let` rule uses
+typed zeta reduction instead of a recursive comparison with the unfolding;
+soundness of that step is proved as `typed_zeta`. Both directions now depend
+on well-formedness, deep normalization and the two checked declaration-telescope
+restrictions. The supplied certified fix/cofix guard dependency is unchanged.
+
 **2026-09-17: certified checker components.** The safe-checker directory now
 validates the declaration restrictions and returns certified conversion verdicts
 from normalization witnesses. Expected-type checking after inference also proves

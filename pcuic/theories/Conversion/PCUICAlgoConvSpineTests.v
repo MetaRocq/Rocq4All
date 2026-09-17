@@ -65,16 +65,12 @@ Proof.
   assert (hU : typing Σ (Γ ,, vdef nl (tProd na A B) (tSort s)) (tRel 0) (tSort s)).
   { exact (type_Rel Σ _ 0 _ wfext eq_refl). }
   eapply cs_let with (s := s).
-  - eapply cumul_zeta with (B := tSort s); [exact hj|exact hU|].
-    exact (type_Sort Σ _ s wfext (typing_wf_sort wfΣ hP)).
+  - exact (type_LetIn_sort hj hU).
   - rewrite alias_substitution. exact hP.
   - rewrite alias_substitution. eapply cs_cons; [exact hP|exact ca|apply cs_nil].
 Qed.
 
-(** With no arguments left, the hybrid spine can still expose the final
-    sort. This constructs the recursive algorithmic zeta comparison from a
-    sort comparison; no normalization, injectivity or raw-soundness premise
-    appears in the example. *)
+(** A trailing let needs no argument comparison or normalization oracle. *)
 Example trailing_type_alias_hybrid_spine nl s :
   wf_local Σ Γ -> wf_sort Σ s ->
   lift_typing typing Σ Γ (j_vdef nl (tSort s) (tSort (Sort.super s))) ->
@@ -84,16 +80,7 @@ Proof.
   intros wfΓ ws hj.
   pose proof (All_local_env_snoc (decl := vdef nl (tSort s) (tSort (Sort.super s)))
     wfΓ hj) as wfext.
-  eapply hybrid_spine_let with (s := Sort.super s); [exact hj| | |apply cs_nil].
-  - exact (type_Rel Σ _ 0 _ wfext eq_refl).
-  - cbn. eapply hybrid_whnf_check with (s := Sort.super (Sort.super s)).
-    + exact (type_Sort Σ Γ _ wfΓ (wf_sort_super ws)).
-    + exact (type_Sort Σ Γ _ wfΓ ws).
-    + exact (type_Sort Σ Γ _ wfΓ ws).
-    + apply dn_whnf_sort.
-    + apply dn_whnf_sort.
-    + apply dn_whnf_sort.
-    + eapply hcd_Sort; try eassumption; try apply wf_sort_super; try assumption;
-        reflexivity.
+  eapply hybrid_spine_let with (s := Sort.super s); [exact hj| |apply cs_nil].
+  exact (type_Rel Σ _ 0 _ wfext eq_refl).
 Qed.
 End LetSpines.

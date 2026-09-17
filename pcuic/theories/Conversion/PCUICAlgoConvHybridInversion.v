@@ -224,6 +224,23 @@ Proof using Type.
   - exfalso. exact (rigid_no_step hr r).
 Qed.
 
+Lemma spine_rel_cofix_conv_spine {Γ T l l' T'} :
+  spine_rel Γ T l l' T' -> cofix_telescope T ->
+  conv_spine (fun Δ t v A => spec Δ t v A) (typing Σ) Γ T l l' T'.
+Proof using wfΣ gaps.
+  induction 1 as [T|na A B a a' args args' T s hP ca sr IH
+                 |na b B U s args args' T' hT sr IH|T U s args args' T' hT r c sr IH];
+    intro hr.
+  - constructor.
+  - apply cofix_telescope_prod in hr. eapply cs_cons; [exact hP|exact ca|].
+    exact (IH (cofix_telescope_subst _ _ _ hr)).
+  - apply cofix_telescope_let in hr. eapply cs_let; [exact hT|exact (spec_typed gaps (PCUICAlgoConvSound.typed_zeta hT)).2|].
+    exact (IH (cofix_telescope_subst _ _ _ hr)).
+  - destruct (cofix_telescope_step hr r) as [na [b [B [D [-> [-> hd]]]]]].
+    eapply cs_let; [exact hT|exact (spec_typed gaps c).2|].
+    exact (IH (cofix_telescope_subst _ _ _ hd)).
+Qed.
+
 (** The heads of applied inductives and constructors at two instances the
     comparator identifies. *)
 Lemma ind_head_conv {Γ i u u2 args args2 mdecl idecl T1 T2} :
@@ -1381,7 +1398,6 @@ Qed.
     uniqueness of weak head reducts. No injectivity hypothesis on types is
     used. *)
 
-Context (hCoFixPi : CoFixTypesPiStatement Σ).
 
 Local Notation rigid_rec T := (forall i v params mdecl idecl, T = mkApps (tInd i v) params ->
   declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = []).
@@ -1829,7 +1845,7 @@ Qed.
 
 (** Property 4, cofixpoints. *)
 Theorem cofix_inj : CoFixInjStatement Σ.
-Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs hCoFixPi.
+Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
   intros Γ i v params s mfix idx args u T hT hrig wu hc.
   destruct hrig as (wT & hprod & hrec & hirr).
   pose proof (hs := relevant_sort_not_prop hT hirr).
@@ -1851,8 +1867,8 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs hCoFixPi.
   pose proof (cm := mfix_conv_assemble (ctx_move_refl w0) (typing_wf_local hb) htys hbods).
   destruct (nth_error_all e1 tys1) as (_ & sd & hd & _). cbn in hd.
   pose proof (sr := normal_derivation_to_conv _ hsp1 _ _ _ _ _ _ (ctx_move_refl w0) hd hsp2 ens).
-  pose proof (hr := nth_error_all e1 (hCoFixPi _ _ _ _ hc1)). cbn in hr.
-  pose proof (cs := spine_rel_rigid_conv_spine sr hr).
+  pose proof (hr := nth_error_all e1 (wf_cofixpoint_telescopes _ _ wf1)). cbn in hr.
+  pose proof (cs := spine_rel_cofix_conv_spine sr hr).
   exists mfix', args', decl, T', s.
   exact (eq_refl, (e1, (g2, (tys2, (bods2, (wf2, (cm, (cs, cT')))))))).
 Qed.
@@ -1922,7 +1938,6 @@ Section Coincidence.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
-Context (hCoFixPi : CoFixTypesPiStatement Σ).
 
 Let gaps : CumulTypingStatement Σ := deep_cumulSpec0_typing.
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
@@ -1980,10 +1995,10 @@ Proof.
   pose proof (hNe := neutral_inversion gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hCN := canonical_neutral gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hCI := constructor_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs).
-  pose proof (hCoI := cofix_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs hCoFixPi).
+  pose proof (hCoI := cofix_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   split.
   - exact (hybrid_complete gaps hTest hHead hMove hInj hAg hProof hNe hCN hCI hCoI hIndLF hCtorLF
-             hCoFixPi hCtorParams hRecordProjs Γ pb t u A).
+             hCtorParams hRecordProjs Γ pb t u A).
   - exact (hybrid_sound_closed Γ pb t u A).
 Qed.
 

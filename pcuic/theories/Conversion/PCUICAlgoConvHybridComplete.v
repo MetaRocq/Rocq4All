@@ -73,9 +73,8 @@ Proof.
   - match goal with r : whred1 _ _ (tSort _) _ |- _ => unfold whred1 in r; depelim r end.
 Qed.
 
-(** At a literal sort, expansion does not need raw-step soundness: the
-    expected type cannot change during checking. This is enough to discharge
-    the zeta comparison carried by a telescope's let step. *)
+(** At a literal sort, expansion needs no raw-step soundness: the expected
+    type cannot change during checking. *)
 Lemma hybrid_expand_left_at_sort Γ pb t t' u s :
   hybrid_red_typed Σ Γ (tSort s) t t' ->
   hybrid_conv_check Σ Γ pb t' u (tSort s) ->
@@ -95,18 +94,14 @@ Context {wfΣ : wf Σ}.
 Lemma hybrid_spine_let Γ na b B U s args args' T :
   lift_typing typing Σ Γ (j_vdef na b B) ->
   typing Σ (Γ ,, vdef na b B) U (tSort s) ->
-  hybrid_conv_check Σ Γ Conv (U {0 := b}) (U {0 := b}) (tSort s) ->
   conv_spine (fun Δ t u A => hybrid_conv_check Σ Δ Conv t u A)
     (typing Σ) Γ (U {0 := b}) args args' T ->
   conv_spine (fun Δ t u A => hybrid_conv_check Σ Δ Conv t u A)
     (typing Σ) Γ (tLetIn na b B U) args args' T.
 Proof.
-  intros hj hU hrefl hsp.
+  intros hj hU hsp.
   pose proof (substitution_let hU) as hsub.
-  eapply cs_let; [|exact hsub|exact hsp].
-  eapply hybrid_expand_left_at_sort; [|exact hrefl].
-  eapply hred_step; [exact (type_LetIn_sort hj hU)|apply dn_zeta|].
-  now apply hred_refl.
+  eapply cs_let; [exact (type_LetIn_sort hj hU)|exact hsub|exact hsp].
 Qed.
 
 Context (hHead : HybridHeadSound Σ).

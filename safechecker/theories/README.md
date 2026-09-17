@@ -16,7 +16,9 @@ See [the implementation plan](../../PLAN.md) for the remaining work.
 
 The finite comparison functions compute from the supplied normal forms. Their
 correctness uses well-formedness, `DeepNormalizationIn` and the checked telescope
-restrictions. They do not require `CoFixTypesPiStatement`.
+restrictions. Hybrid soundness and completeness now use those same assumptions;
+`hybrid_coincidence_checked_telescopes` takes the boolean declaration certificate.
+Cofixpoint type shape is derived from `wf_cofixpoint`, including lets.
 
 `compare_typed_terms` and `check_inferred_type` obtain normal forms from the
 computational fields of `DeepNormalizationIn`. They require a supplied normalizer;

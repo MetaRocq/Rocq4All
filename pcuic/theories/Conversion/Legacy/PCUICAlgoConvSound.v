@@ -425,6 +425,25 @@ Qed.
 Section Easy.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
+(** Zeta preserves the type of a let, including subsequent conversions. *)
+Lemma typed_zeta {Γ na b B u T} :
+  typing Σ Γ (tLetIn na b B u) T ->
+  cumulSpec0 typing Σ Γ Conv (tLetIn na b B u) (u {0 := b}) T.
+Proof using wfΣ.
+  intro h. remember (tLetIn na b B u) as t eqn:e in h.
+  revert na b B u e.
+  induction h; intros na0 b0 B0 u0 eqlet; noconf eqlet.
+  - destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) h)
+      as (_ & s & hA & _). cbn in hA.
+    eapply cumul_Cumul with (A := A {0 := b}) (s := s).
+    + eapply cumul_zeta; eassumption.
+    + exact (type_LetIn_sort l hA).
+    + exact (cumul_Sym typing Σ Γ Conv _ _ (tSort s)
+        (cumul_zeta typing Σ Γ Conv na B A b (tSort s) (Sort.super s) l hA
+          (type_Sort Σ _ s (typing_wf_local hA) (typing_wf_sort wfΣ hA)))).
+  - eapply cumul_Cumul; [apply IHh1; [exact wfΣ|reflexivity]|exact h2|exact c].
+Qed.
+
 (** Instantiate soundness for the weak-head strategy. The remaining
    dependencies are explicit below; validity for zeta is supplied by
    [PCUICValidityFull.validity_global_of]. *)
@@ -473,14 +492,14 @@ Lemma cumul_spine_App {Γ pb T args args' T'} :
     T args args' T' ->
   forall h h', Σ ;;; Γ ⊢ h ≤S[pb] h' : T ->
   Σ ;;; Γ ⊢ mkApps h args ≤S[pb] mkApps h' args' : T'.
-Proof using Type.
+Proof using wfΣ.
   intro sp. induction sp as [T|na A B a a' args args' T s hs r sp ih|
     na b B U args args' T s hz hs sp ih];
     intros h h' hhd.
   - exact hhd.
   - cbn [mkApps]. apply ih. eapply cumul_App; eassumption.
   - apply ih. eapply cumul_Cumul; [exact hhd|exact hs|].
-    now apply spec_conv_pb.
+    exact (typed_zeta hz).
 Qed.
 
 Context (hIndSpine : ind_spine_inversion Σ)

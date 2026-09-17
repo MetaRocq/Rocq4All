@@ -2,7 +2,7 @@
 
 Initial audit: 2026-09-17, branch `Rocq4Lean-spec-only`, commit `d62bf0ef`.
 `git pull --ff-only` reported that the branch was already up to date.
-Updated after closing the proof dependencies and adding certified checking components.
+Updated after closing the cofix completeness gap and adding certified checking components.
 The assumptions below describe the current source and compiled theorem
 signatures; older status reports in the development notes are historical.
 
@@ -11,8 +11,9 @@ signatures; older status reports in the development notes are historical.
 The main result is
 [`hybrid_coincidence`](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v):
 declarative `cumulSpec0` and `hybrid_conv_check` imply each other. Soundness
-and completeness of this relation are assembled, subject to the hypotheses
-listed below. The next proof task is to discharge those hypotheses.
+and completeness of this relation are proved under deep normalization and the
+validated declaration restrictions listed below. No cofix type-shape assumption
+remains.
 
 | Result | Where to reuse it |
 | --- | --- |
@@ -26,7 +27,11 @@ listed below. The next proof task is to discharge those hypotheses.
 | Fix/cofix reduct typing and projection substitution congruence from normalization | [`PCUICNormalCumulTyping.v`](pcuic/theories/Conversion/PCUICNormalCumulTyping.v), `deep_fix_rhs`, `deep_cofix_case_rhs`, `deep_cofix_proj_rhs`, `deep_conv_subst_proj` |
 | Sorting and both endpoint typings of every declarative conversion | Same file, `deep_cumulSpec0_sorting` and `deep_cumulSpec0_typing` |
 | Record parameter and projection telescopes | [`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v), `deep_ctor_param_telescope` and `deep_record_proj_telescope`, under the existing let-free restrictions |
-| Hybrid conversion soundness without the cofix shape hypothesis | [`PCUICAlgoConvHybridInversion.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v), `hybrid_sound_closed` |
+| Hybrid conversion soundness | [`PCUICAlgoConvHybridInversion.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v), `hybrid_sound_closed` |
+
+Cofixpoint telescope shape follows from `wf_cofixpoint` via
+`wf_cofixpoint_telescopes`. The spine transport and comparison proofs now
+traverse lets, including trailing lets in the result type.
 
 These are conditional results where their signatures say so. Reuse the
 existing `Chain` development and the current assembly rather than starting
@@ -43,12 +48,12 @@ general universe or inductive cumulativity has been proved here.
 1. `wf Σ`;
 2. `DeepNormalizationIn Σ`;
 3. `ind_telescope_let_free Σ`;
-4. `ctor_args_let_free Σ`;
-5. `CoFixTypesPiStatement Σ`.
+4. `ctor_args_let_free Σ`.
 
-`hybrid_sound_closed` needs only the first four: the cofix shape hypothesis
-is used by completeness. Neither theorem takes a typing-gap or record-telescope
-hypothesis.
+`hybrid_sound_closed` and `hybrid_coincidence` have the same four premises.
+Neither takes a cofix shape, typing-gap or record-telescope hypothesis.
+`hybrid_coincidence_checked_telescopes` replaces both declaration restrictions
+with the proved boolean check.
 
 The normalization class in
 [`PCUICNormal.v`](pcuic/theories/Conversion/PCUICNormal.v) supplies both unary
@@ -162,7 +167,7 @@ listed as remaining dependencies of the final theorem.
 record nor either record-telescope statement. Fragment restrictions remain
 explicit.
 
-### 4. Resolve the supported fragment — declaration checks completed
+### 4. Resolve the supported fragment — completed
 
 [`PCUICConversionFragment.v`](safechecker/theories/PCUICConversionFragment.v)
 implements `check_conversion_telescopes`. Its soundness and completeness proofs
@@ -171,26 +176,25 @@ identify acceptance exactly with `ind_telescope_let_free` and
 need no environment well-formedness assumption. `hybrid_sound_checked_telescopes`
 uses the boolean certificate in place of both external telescope premises.
 
-The cofixpoint restriction of hybrid completeness is still unresolved.
-`wf_cofixpoint` checks the output inductive after `decompose_prod_assum`, which
-also traverses lets. This does not imply `rigid_pi_telescope`, which rejects
-lets. A concrete next proof step is to extend the cofix spine transport and
-walk to those let-containing telescopes, using the existing `cs_let` rule.
+`wf_cofixpoint` allows products and lets ending in an applied coinductive.
+`wf_cofixpoint_telescopes` derives this shape directly from its boolean checks.
+The cofix spine proofs now preserve this shape under substitution, unfold
+leading lets, transport comparisons across convertible telescopes, and normalize
+the residual type before comparing it with the expected type. The former
+`CoFixTypesPiStatement` restriction is removed.
 
-`ind_telescope_let_free` excludes definitions in parameter/index telescopes;
-`ctor_args_let_free` excludes them in constructor arguments.
-`CoFixTypesPiStatement` requires each cofix type to be a syntactically rigid
-product telescope ending in a sort or applied inductive.
+The shared `conv_spine.cs_let` rule now carries typing of the let and its
+unfolding. `typed_zeta` proves the associated conversion; this deterministic
+step needs no recursive comparison of the telescope with itself. The generic
+spine mapping, renaming and soundness proofs use the revised rule.
 
-For the first checker, state the accepted fragment explicitly and check its
-declarations. A restriction is not a theorem of `wf Σ` merely because the
-intended input language usually satisfies it. For broader support, generalize
-the affected conversion spines and context proofs using the existing
-`smash_context`/let-expansion infrastructure. Any exclusion of cofixpoints
-must also constrain terms and have a corresponding preservation argument.
+`ind_telescope_let_free` still excludes definitions in parameter/index telescopes;
+`ctor_args_let_free` excludes them in constructor arguments. The boolean
+declaration check validates these two restrictions. Broader support for those
+declarations remains a separate extension; cofixpoint types need no such check.
 
-**Done when:** the checker accepts exactly the fragment covered by its
-correctness theorem, with no unvalidated telescope/term restrictions.
+**Verified:** both directions of hybrid conversion use the same validated
+fragment, without an additional cofix term restriction.
 
 ### 5. Implement a terminating conversion procedure — certified finite stage completed
 
@@ -275,17 +279,16 @@ Lean. These are distinct from finishing the present conditional checker.
 
 The remaining implementation work is:
 
-1. Resolve the cofixpoint shape restriction for completeness of the hybrid relation.
-2. Implement normalization and hybrid comparison with an erased termination proof;
+1. Implement normalization and hybrid comparison with an erased termination proof;
    do not treat the `Type`-valued normalization fields as proof-only inputs.
-3. Implement inference and declaration checking around the certified comparison
+2. Implement inference and declaration checking around the certified comparison
    and expected-type checking components, then replace `Parameter check_type`.
-4. Instantiate the environment with a supplied certified guard decision procedure
+3. Instantiate the environment with a supplied certified guard decision procedure
    and run complete programs.
-5. Resolve extraction compatibility with the installed Rocq development version.
+4. Resolve extraction compatibility with the installed Rocq development version.
 
-The proof-dependency work in steps 1–3 is complete. The full executable-checker
-roadmap in steps 4–6 is not yet complete.
+The proof and fragment milestones above are complete. Executable normalization,
+the hybrid comparison machine and type inference remain to be implemented.
 
 Implementation validation: `opam exec --switch=rocq-dev -- make -j4 all`
 passed both incrementally and in a fresh source tree configured with
@@ -295,13 +298,14 @@ telescope changes passed the full incremental build, including all 147 PCUIC
 modules, and a fresh compiled signature/axiom audit. `Check` confirms that
 endpoint typing requires only well-formedness and deep normalization, and
 `hybrid_coincidence` at that milestone had six hypotheses. The projection
-telescope proof removes the sixth; the current list above has five.
+telescope proof removed the sixth, and the cofix proof subsequently removed
+the fifth.
 `Print Assumptions` lists the existing guard and Rocq primitive axioms.
 
 The record-telescope milestone passed the full incremental build and a compiled
-signature audit. The audit checks `hybrid_sound_closed` with exactly four
-premises and `hybrid_coincidence` with exactly five; neither accepts a record
-hypothesis. No new axiom or admission was added.
+signature audit. At that milestone the audit checked `hybrid_sound_closed` with
+exactly four premises and `hybrid_coincidence` with exactly five; neither accepted
+a record hypothesis. No new axiom or admission was added.
 
 Checker-stage validation: the full incremental build passed, including the new
 regression proofs for erased proof bodies, proposition separation, refutation
@@ -320,3 +324,10 @@ The compiled interface/assumption audit produced the same output in the clean
 and incremental trees. Haskell extraction of the four comparison/checking entry
 points succeeds, but its primitive type implementations remain external and
 that generated code was not compiled or run.
+
+Cofix completeness validation: the full incremental build and a fresh
+`./configure.sh local` / `make -j4 all` build passed. Regression proofs cover
+cofix declaration types containing lets, spine zeta steps and coincidence for
+applied cofixpoints. A compiled interface audit checks soundness and coincidence
+with exactly the four premises listed above; the axiom inventory is unchanged.
+The clean and incremental theorem audits produce identical output.
