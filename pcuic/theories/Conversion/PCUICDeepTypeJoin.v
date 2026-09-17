@@ -21,7 +21,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICGlobalEnv PCUICCumulTyping PCUICClosedTyp PCUICContextConversionTyp
      PCUICValidity PCUICValidityCase PCUICValidityFull PCUICWfUniverses
      PCUICSortRelevance PCUICIndSpine PCUICTelescopeChain.
-From MetaRocq.PCUIC Require PCUICTypeJoin PCUICInjectivity PCUICRelevanceUnique.
+From MetaRocq.PCUIC Require PCUICTypeJoin PCUICInjectivity PCUICRelevanceUnique
+     PCUICWeakeningTyp.
+From MetaRocq.PCUIC.Conversion Require PCUICChainProdInj PCUICAlgoConvHybridReduction.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalReduction
      PCUICNormalInjectivity PCUICNormalComplete.
 
@@ -350,6 +352,43 @@ Proof using wfΣ norm hTest hInj gaps htel.
   pose proof (e := chain_sort_compare_deep Γ _ _
                      (chain_cons (S'; cs) (chain_nil Σ Γ _))).
   destruct s'; cbn in e |- *; try reflexivity; exfalso; exact e.
+Qed.
+
+(** ** The irrelevant iota residue of head-step soundness *)
+
+Theorem iota_irrel_indices_case_deep :
+  PCUICAlgoConvHybridReduction.iota_irrel_indices_case Σ.
+Proof using wfΣ norm hTest hInj gaps htel.
+  intros Γ ci mdecl idecl cdecl p br c ind1 ind2 ps s predctx ptm cbty
+    hd hside hret hc1 hc2 hirr hconv.
+  pose proof (wfΓ := typing_wf_local hc1).
+  (* the two scrutinee types *)
+  destruct (deep_type_agree Γ c c _ _ _ hc2 hc1 (cumul_Refl typing Σ Γ Conv c _ hc2))
+    as [S21 c21].
+  split.
+  - destruct hirr as [s1 [hI1 r1]].
+    destruct s1; cbn in r1; try discriminate r1.
+    destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc2) as (_ & s2 & hI2 & _).
+    cbn in hI2.
+    pose proof (hp := deep_proof_agree Γ _ _ S21 (cumul_Sym typing Σ Γ Conv _ _ _ c21) hI1 s2 hI2).
+    exists s2. split; [exact hI2|].
+    destruct s2; cbn in hp |- *; try discriminate hp; reflexivity.
+  - (* the two conclusion types of the match *)
+    pose proof (ch := PCUICTypeJoin.case_type_join_of ind_type_inj_deep gaps htel
+                        Γ ci p c mdecl idecl ind2 ind1 ps hd hside hret hc2 hc1 (S21; c21)).
+    destruct (PCUICChainProdInj.pred_spine_typed (c := c) wfΓ hd hside hc2 hret)
+      as (_ & hT2 & _).
+    destruct (PCUICTypeJoin.chain_collapse gaps htel chain_sort_compare_deep
+                chain_tProd_inj_deep ind_chain_collapse_deep ind_type_inj_deep hT2 ch)
+      as [S cT].
+    pose proof (wext := typing_wf_local ((cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hconv).1)).
+    pose proof (cTw := PCUICWeakeningTyp.weakening_cumulSpec0_0 (Γ' := cbty.1) wext
+                         (wf_local_closed_context wfΓ) cT).
+    cbn in cTw.
+    pose proof (hL1 := (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cTw).2).
+    pose proof (ca := deep_conv_align gaps deep_type_agree hL1 hconv).
+    exists S.
+    exact (cumul_Trans typing Σ _ Conv _ _ _ (tSort S) (wf_local_closed_context wext) cTw ca).
 Qed.
 
 End DeepTypeJoin.

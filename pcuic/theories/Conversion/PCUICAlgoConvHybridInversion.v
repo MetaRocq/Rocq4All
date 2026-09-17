@@ -43,7 +43,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvSubst
      PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalHeadSound.
 From MetaRocq.PCUIC Require PCUICTelescopeChain PCUICIotaTyping PCUICRecordEta PCUICIndSpine.
-From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord PCUICDeepTypeJoin.
+From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord PCUICDeepTypeJoin
+     PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction.
 From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvSymFix PCUICNormalCaseRelevance.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -1642,7 +1643,6 @@ Section Coincidence.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
 Context (gaps : cumul_typing_gaps Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hHead : PCUICAlgoConvHybridSound.HybridHeadSound Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
@@ -1650,13 +1650,35 @@ Context (hCoFixPi : CoFixTypesPiStatement Σ).
 Context (hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ)
         (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
 
+(** Soundness of one raw hybrid step.  Its three residues are discharged:
+    beta by injectivity of products along chains, irrelevant iota by
+    uniqueness of types, and the deep type test by [toConv]. *)
+Theorem hybrid_head_sound_closed : PCUICAlgoConvHybridSound.HybridHeadSound Σ.
+Proof using wfΣ norm gaps hTest hInj hIndLF hCtorLF hCtorParams hRecordProjs.
+  pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  assert (hdeep : DeepTypeComparisonSound Σ).
+  { intros Γ A B nA nB s hA hB e.
+    exact (normal_derivation_to_conv gaps hInj hAg hProof hIndLF hCtorLF hCtorParams hRecordProjs
+             (nj_type Γ A nA s) hA B nB s hB e). }
+  pose proof (hbeta := PCUICAlgoConvHybridBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
+                 (PCUICAlgoConvHybridBeta.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
+                    (PCUICDeepTypeJoin.chain_tProd_inj_deep (wfΣ := wfΣ) hTest hInj gaps))).
+  intros Γ t u A ht hr.
+  exact (PCUICAlgoConvHybridReduction.hybrid_head_sound_gen Σ Γ t A ht wfΣ hbeta
+           (PCUICDeepTypeJoin.iota_irrel_indices_case_deep (wfΣ := wfΣ) hTest hInj gaps hIndLF)
+           hdeep u hr).
+Qed.
+
 (** Coincidence of the hybrid algorithm with the declarative conversion.
-    Uniqueness of types is [PCUICDeepTypeJoin.deep_type_agree], and the
-    inversion properties are proved above. *)
+    Uniqueness of types is [PCUICDeepTypeJoin.deep_type_agree], head-step
+    soundness is [hybrid_head_sound_closed], and the inversion properties
+    are proved above. *)
 Theorem hybrid_coincidence Γ pb t u A :
   (cumulSpec0 typing Σ Γ pb t u A -> hybrid_conv_check Σ Γ pb t u A) ×
   (hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
 Proof.
+  pose proof (hHead := hybrid_head_sound_closed).
   pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   pose proof (hNe := neutral_inversion gaps hInj hAg hProof hIndLF hCtorLF hCtorParams hRecordProjs hTest).

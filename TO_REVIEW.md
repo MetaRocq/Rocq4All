@@ -845,10 +845,23 @@ lives only in `sProp`). One point to check: a telescope over a sort is walked
 by zeta CONVERSIONS rather than by reductions, since the deep presentation has
 no soundness of a raw reduction step.
 
+**Soundness of one raw hybrid step is proved.** `HybridHeadSound` was already
+reduced, in `Conversion/PCUICAlgoConvHybridReduction.v`, to three residues:
+beta, the independence of the irrelevant iota rule from the index spine it
+chose, and soundness of the deep type test. `PCUICAlgoConvHybridInversion.v`
+now closes all three as `hybrid_head_sound_closed`: beta from injectivity of
+products along conversion chains (`chain_tProd_inj_deep`), the deep type test
+from `toConv`, and the iota residue from uniqueness of types
+(`iota_irrel_indices_case_deep`). The iota residue is restated as
+`iota_irrel_indices_case`, which also takes the match's own side conditions
+and return type typing at its index spine; the legacy
+`iota_irrel_indices_independent` implies it, so the existing theorems keep
+their statements.
+
 What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 
 - the normalization assumption `DeepNormalizationIn`, the `cumul_typing_gaps`
-  boundary (1b), `IrrelevantCaseTestConsistent` and `HybridHeadSound`;
+  boundary (1b) and `IrrelevantCaseTestConsistent`;
 - Property 1, `DeepTypeCtorInjStatement`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no

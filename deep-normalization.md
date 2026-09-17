@@ -487,9 +487,15 @@ The assembled `hybrid_sound_from_residues` theorem no longer takes
 | `ctor_param_telescope` | Constructor parameters are typed along the declared parameter telescope. |
 | `record_proj_telescope` | The remaining constructor telescope has the instantiated projection types and ends at the record type. |
 
-Thus **general soundness is still conditional**. These are theorem
-parameters, not newly postulated axioms. They have not been reduced to just
-the intended normalization and type-constructor injectivity assumptions.
+The first three premises are now discharged together in
+[`PCUICAlgoConvHybridInversion.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v)
+as `hybrid_head_sound_closed`: `DeepTypeComparisonSound` is the type part of
+`normal_derivation_to_conv`, beta follows from `chain_tProd_inj_deep`, and the
+irrelevant iota residue, restated as `iota_irrel_indices_case` so that it also
+receives the match's own side conditions, is `iota_irrel_indices_case_deep`
+from uniqueness of types. So head-step soundness rests on normalization,
+Property 1, test consistency, the typing gaps and the let-free telescopes; the
+two record telescopes remain parameters of general soundness.
 No legacy algorithmic soundness, completeness or type-independence theorem
 is assumed for the new algorithm; declarative typing/conversion helpers are
 reused.
@@ -743,8 +749,8 @@ In particular, the next metatheory step must address:
    `hybrid_coincidence`: deriving it from normalization would need spines
    that record their domain and codomain type normal forms (see
    `TO_REVIEW.md`, section 2). The other remaining hypotheses are the typing
-   gaps, test consistency, `HybridHeadSound`, and the let-free and record
-   telescopes.
+   gaps, test consistency, and the let-free and record telescopes.
+   `HybridHeadSound` is proved as `hybrid_head_sound_closed`.
 5. Migration of progress, total checking, and the remaining injectivity
    consequences off the legacy presentation. The generic spine traverses
    lets now; older substitution lemmas restricted to assumption contexts
