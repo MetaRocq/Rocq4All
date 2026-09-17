@@ -12,7 +12,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICSubslet PCUICWfUniverses PCUICCumulTyping PCUICValidity
+     PCUICSubslet PCUICWfUniverses PCUICCumulTypingCore PCUICValidity
      PCUICValidityProj
      PCUICNormalLegacy PCUICSortRelevance PCUICGlobalEnv
      PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress.
@@ -52,7 +52,7 @@ Definition WhnfOfStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     Σ ;;; Γ |- t : A -> ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u.
 
 (** Both subjects of declarative conversion are typed at its index.
-   [PCUICCumulTyping.cumulSpec0_typing] proves this from [cumul_typing_gaps]. *)
+   [PCUICCumulTyping.cumulSpec0_typing] proves this from deep normalization. *)
 Definition SpecTypedStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u A,
@@ -675,11 +675,8 @@ Definition ProjIndicesStatement {cf : checker_flags}
                  : tSort S')
          0 idecl.(ind_projs).
 
-(** The irrelevant half of [case_ctor_fires], named rather than proved: the
-    step is [wh_iota_irrel], whose conversion premise between the lifted case
-    type and the branch type is not supplied by [inversion_Case].  It is the
-    same content as [gaps_iota_irrel_rhs] of PCUICCumulTyping.v seen from the
-    reduction side. *)
+(** Firing an irrelevant case also requires comparing the lifted case type
+    with the branch type; [inversion_Case] does not supply that comparison. *)
 (** [REDUCTION]. Consumed by PCUICConstructSpine (hIrrelFires). *)
 (** The irrelevant half of [case_ctor_fires]. *)
 Definition IrrelFiresStatement {cf : checker_flags}

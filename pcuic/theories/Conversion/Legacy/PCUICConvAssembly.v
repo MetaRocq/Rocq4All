@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICCumulativitySpec PCUICSubslet
      PCUICValidity PCUICValidityProj PCUICProjTypeValid PCUICValidityFull
      PCUICIndSpine PCUICRecordEta
-     PCUICCumulTyping
+     PCUICCumulTypingCore
      PCUICEquality PCUICAlgoConv PCUICAlgoConvSound PCUICAlgoConvProps PCUICTypeShape
      PCUICSortRelevance.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
@@ -55,16 +55,8 @@ Context (hCtorParams : forall Σ : global_env_ext, wf Σ ->
 Context (hCtorSpine : forall Σ : global_env_ext, wf Σ ->
             @record_eta_ctor_spine cf Σ).
 
-(** [cumul_typing_gaps] of PCUICCumulTyping.v: the named obligations
-    [cumulSpec0_typing] rests on, i.e. what it takes to read typings of the
-    two sides off a declarative conversion.  Taken as one record because that
-    is how [cumulSpec0_typing] and its clients consume it.
-
-    Its first field, [validity_global], is a THEOREM and so costs nothing.
-    Its other fields are genuinely open here, though PCUICIotaTyping.v and
-    PCUICCongrRight.v reduce several of them further, to statements about a
-    constructor spine; wiring those reductions into a builder for this record
-    is a separate piece of assembly and is not done here. *)
+(** Endpoint typing is supplied by [PCUICCumulTyping.cumulSpec0_typing]
+    when deep normalization is available for each environment. *)
 Context (gaps : forall Σ : global_env_ext, wf Σ -> CumulTypingStatement Σ).
 
 (** (O14), [NeTypeEqStatement] of Conversion/Legacy/PCUICAlgoConv.v: two types of the
@@ -270,7 +262,7 @@ Qed.
 (*                                                                            *)
 (*  (O5), symmetry at [Conv], would fit here: Conversion/Legacy/PCUICAlgoConvSym.v    *)
 (*  proves it under [relevance_exclusive], [no_sort_at_sProp],                 *)
-(*  [cumul_typing_gaps] and (O1) at [whred1], and every one of those is        *)
+(*  [CumulTypingStatement] and (O1) at [whred1], and every one of those is        *)
 (*  already a hypothesis of this section or assembled above.  Wiring it is     *)
 (*  a one-line addition, not done here.                                        *)
 (* ========================================================================== *)

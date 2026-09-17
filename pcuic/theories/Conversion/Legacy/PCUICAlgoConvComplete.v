@@ -16,7 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalCaseRelevance.
-From MetaRocq.PCUIC Require Import PCUICNormalLegacy PCUICCumulTyping PCUICIotaTyping
+From MetaRocq.PCUIC Require Import PCUICNormalLegacy PCUICCumulTypingCore PCUICIotaTyping
      PCUICNoBlock
      PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape PCUICWhnfTypeShape PCUICAlgoConvRename
      PCUICSortRelevance PCUICAlgoConvType PCUICRecordEta PCUICAlgoConvEta
@@ -34,10 +34,7 @@ Context {cf : checker_flags} {no : normalizing_flags}
         {Σ : global_env_ext} {wfΣ : wf Σ} {normΣ : NormalizationIn Σ}
         {hrel : relevance_exclusive Σ}.
 
-(** The twelve obligations [cumulSpec0_typing] of PCUICCumulTyping.v rests on.
-    They are what the section takes instead of [SpecTypedStatement]: that
-    statement IS the conclusion of [cumulSpec0_typing], so taking the record
-    the theorem needs and applying it is better than restating it. *)
+(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
 Context (hTestMove : IrrelevantTestMoveStatement Σ).
 
@@ -97,7 +94,7 @@ Let hWhnfOf : WhnfOfStatement Σ :=
 
 (** Instantiate the typing presuppositions of declarative conversion. *)
 Let hSpecTyped : SpecTypedStatement Σ :=
-  fun Γ pb t u A h => cumulSpec0_typing Σ wfΣ gaps Γ pb t u A h.
+  fun Γ pb t u A h => cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ pb t u A h.
 
 (** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
     validity by an induction with [isType] as its predicate, filling all five

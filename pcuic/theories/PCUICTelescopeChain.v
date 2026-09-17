@@ -14,7 +14,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICInduction PCUICSubslet PCUICSubstitution PCUICClosed
      PCUICOnFreeVars PCUICOnFreeVarsSpec PCUICClosedTyp PCUICSigmaCalculus
      PCUICValidity PCUICValidityCase PCUICValidityProj PCUICValidityFull
-     PCUICIndSpine PCUICCumulTyping PCUICInstTyp PCUICInstDef
+     PCUICIndSpine PCUICCumulTypingCore PCUICInstTyp PCUICInstDef
      PCUICWeakeningTyp PCUICContextConversionTyp PCUICSubstCongr.
 From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICWfUniverses.
 
@@ -55,7 +55,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** The LEFT end of a chain is a type as soon as the right end is: either the
     chain is empty, or its first step is at a sort and
-    [PCUICCumulTyping.cumulSpec0_typing] types both sides there. *)
+    [PCUICCumulTypingCore.cumulSpec0_typing_of_boundary] types both sides there. *)
 Lemma chain_left_typed (gaps : CumulTypingStatement Σ) {Γ X Y s} :
   Σ ;;; Γ |- Y : tSort s ->
   Chain Σ Γ X Y ->
@@ -63,11 +63,11 @@ Lemma chain_left_typed (gaps : CumulTypingStatement Σ) {Γ X Y s} :
 Proof using wfΣ.
   intros hY ch. destruct ch as [X|X Y' Z [s1 st] ch].
   - now exists s.
-  - exists s1. exact (fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Y' (tSort s1) st)).
+  - exists s1. exact (fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv X Y' (tSort s1) st)).
 Qed.
 
 (** Retyping along a chain: each step is a [Conv] conversion at a sort, and
-    [cumulSpec0_typing] types its right-hand side there, which is the second
+    [cumulSpec0_typing_of_boundary] types its right-hand side there, which is the second
     premise [type_Cumul] wants. *)
 Lemma chain_target_sortings_of (gaps : CumulTypingStatement Σ) {Γ X Y}
     (ch : Chain Σ Γ X Y) : chain_target_sortings ch.
@@ -75,7 +75,7 @@ Proof using wfΣ.
   induction ch as [X|X Y Z [s st] ch IH]; cbn.
   - exact tt.
   - split; [|exact IH].
-    exact (snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Y (tSort s) st)).
+    exact (snd (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv X Y (tSort s) st)).
 Qed.
 
 Lemma type_chain (gaps : CumulTypingStatement Σ) {Γ t A B} :
@@ -341,12 +341,8 @@ Qed.
 (*  price of validity's residue is visible in ONE type.                        *)
 (* ========================================================================== *)
 
-(** [PCUICValidityProj.IndParamsStatement], validity's residue, from the three
-    facts about the conversion relation and nothing else.  Through
-    [PCUICValidityFull.validity_proj_of_ind_params] this is also (G5) of
-    [PCUICCumulTyping.cumul_typing_gaps], through
-    [Conversion/Legacy/PCUICAlgoConvSym.v] it is [cd_eta_record]'s parameter subslet,
-    and through PCUICConstructSpine.v it is (G2a). *)
+(** Recover the typed parameter substitution used by projection validity,
+    record eta and constructor-spine inversion. *)
 Theorem ind_params_of_conversion_facts
   (gaps : CumulTypingStatement Σ)
   (hRigid : @chain_rigid_not_tProd cf Σ)

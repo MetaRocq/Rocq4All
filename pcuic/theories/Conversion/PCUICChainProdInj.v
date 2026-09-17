@@ -10,7 +10,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICTyping PCUICGlobalEnv PCUICCumulativitySpec
-     PCUICEquality PCUICValidity PCUICValidityFull PCUICCumulTyping
+     PCUICEquality PCUICValidity PCUICValidityFull PCUICCumulTypingCore
      PCUICContextConversionTyp PCUICTelescopeChain PCUICSubstCongr
      PCUICTelescopeWf.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
@@ -349,13 +349,13 @@ Proof using All.
     subst u'. exists na1, A1, D1.
     pose proof (hdomS := hO3 Γ Conv A0 A1 (tSort t1) hdom).
     pose proof (hcodS := hO3 (Γ ,, vass na0 A0) Conv D0 D1 (tSort t2) hcod).
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv A0 A1 (tSort t1) hdomS)
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv A0 A1 (tSort t1) hdomS)
       as [hA0t hA1t].
     (* [red_typed] carries the typing of each step's SOURCE, so the normal
        form is typed from the COMPARISON, not from the reduction *)
     pose proof (hprodS := hO3D Γ Conv (tProd na0 A0 D0) (tProd na1 A1 D1)
                             (tSort s1) c).
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ _ (tSort s1) hprodS)
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv _ _ (tSort s1) hprodS)
       as [_ hP1].
     assert (wf1 : wf_local Σ (Γ ,, vass na1 A1))
       by (constructor; [exact wfG|exact (inversion_Prod_decl hP1)]).
@@ -472,7 +472,7 @@ Proof using wfΣ gaps hO8Ty hSort hRelExcl hTest.
   - (* [wf_local] is not a premise of the statement and does not have to be:
        the first step types its left side at a sort. *)
     destruct c as [s1 stc].
-    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv C Y (tSort s1) stc)).
+    pose proof (hX := fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv C Y (tSort s1) stc)).
     pose proof (wfG := typing_wf_local hX).
     destruct (step_rigid wfG (whred_refl Γ C) rc stc) as (R1 & hred1 & hrig1).
     destruct (chain_rigid_gen ch wfG R1 hred1 hrig1) as (R' & hredZ & hrigZ).
@@ -598,7 +598,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
     noconf hhd. split; [reflexivity|]. split; [reflexivity|].
     subst args'. apply All2_refl. intro. apply tchain_nil.
   - destruct c as [s1 stc].
-    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y (tSort s1) stc)).
+    pose proof (hX := fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv _ Y (tSort s1) stc)).
     pose proof (wfG := typing_wf_local hX).
     destruct (chain_ind_gen (chain_cons (s1; stc) ch) wfG i univ args
                 (whred_refl Γ _)) as (univ2 & args2 & hredZ & hui & hent).
@@ -723,7 +723,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
     { depelim ch.
       - rewrite H. exists na0, A0, D0. exact hredP.
       - destruct c as [s1 stc].
-        pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y
+        pose proof (hX := fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv _ Y
                                  (tSort s1) stc)).
         exact (chain_prod_shape (chain_cons (s1; stc) ch) (typing_wf_local hX)
                  na0 A0 D0 hredP). }
@@ -740,7 +740,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
   { depelim ch.
     - rewrite H. exists u, l0. split; [exact hred0|reflexivity].
     - destruct c as [s1 stc].
-      pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y
+      pose proof (hX := fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv _ Y
                                (tSort s1) stc)).
       destruct (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
                   ind u l0 hred0) as (univ2 & args2 & hredZ & _ & hent).
@@ -790,7 +790,7 @@ Proof using wfΣ gaps hO8Ty hO3 hSort hRelExcl hTest.
     noconf hhd. subst l'.
     split; [reflexivity|]. apply All2_refl. intro. apply tchain_nil.
   - destruct c as [s1 stc].
-    pose proof (hX := fst (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ Y (tSort s1) stc)).
+    pose proof (hX := fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv _ Y (tSort s1) stc)).
     destruct (chain_ind_gen (chain_cons (s1; stc) ch) (typing_wf_local hX)
                 ind u l0 hred0) as (univ2 & args2 & hredZ & hui & hent).
     assert (e : mkApps (tInd ind univ2) args2 = mkApps (tInd ind' u') l').
@@ -900,7 +900,7 @@ Proof using wfΣ gaps.
       rename c into hconv.
       assert (hsub : subslet Σ Γ s2 Δ0) by exact (conv_subslet_left acc).
       assert (hsub' : subslet Σ Γ s2' Δ0) by exact (conv_subslet_right acc).
-      destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv a a' (subst0 s2 A) hconv)
+      destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv a a' (subst0 s2 A) hconv)
         as [hal har0].
       assert (hAl : Σ ;;; Γ |- subst0 s2 A : tSort sA)
         by exact (substitution (Δ := []) hsub hA).
@@ -949,7 +949,7 @@ Qed.
 (*  [typing_univ_instance_congr_decl].  Two adjustments are needed and that   *)
 (*  is all: the congruence lands in the telescope alone, so it is weakened by *)
 (*  the ambient context, and it gives a conversion but no typings, which      *)
-(*  [cumulSpec0_typing] reads off it.                                        *)
+(*  [cumulSpec0_typing_of_boundary] reads off it.                                        *)
 (* ========================================================================== *)
 
 Lemma cumulSpec0_weaken_ctx_gaps {Γ Ξ pb M N A} :
@@ -958,7 +958,7 @@ Lemma cumulSpec0_weaken_ctx_gaps {Γ Ξ pb M N A} :
   @cumulSpec0 cf typing Σ (Γ ,,, Ξ) pb M N A.
 Proof using wfΣ gaps.
   intros wfΓ wfΞ h.
-  destruct (cumulSpec0_typing Σ wfΣ gaps Ξ pb M N A h) as [hM hN].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Ξ pb M N A h) as [hM hN].
   exact (cumulSpec0_weaken_ctx wfΓ wfΞ (subject_closed hM) (subject_closed hN)
            (type_closed hM) h).
 Qed.
@@ -978,7 +978,7 @@ Proof using wfΣ gaps.
   pose proof (hc := typing_univ_instance_congr_decl Σ Ξ0 t A c decl u0 u1
                       wfΣ look ht cu0 cu1 hcmp).
   pose proof (hw := cumulSpec0_weaken_ctx_gaps wfΓ wfΞ hc).
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ Conv _ _ _ hw) as [h0 h1].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ Conv _ _ _ hw) as [h0 h1].
   exact ((hw, h0), h1).
 Qed.
 
@@ -3204,7 +3204,7 @@ Proof using All.
              cu cu' hui). }
   assert (hA : Σ ;;; Γ |- mkApps (tInd ind u') (pars1 ++ indices)
                  : tSort ((ind_sort idecl)@[u]))
-    by exact (snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv _ _ _ hTA)).
+    by exact (snd (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv _ _ _ hTA)).
   exact (cumul_Cumul typing Σ Γ Conv _ _ T _ _ hcv hA hTA).
 Qed.
 

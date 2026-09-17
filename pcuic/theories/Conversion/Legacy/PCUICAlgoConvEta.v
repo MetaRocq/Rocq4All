@@ -18,7 +18,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import PCUICNormalLegacy
      PCUICAlgoConv PCUICAlgoConvProps PCUICWhnfProgress PCUICTypeShape
-     PCUICWhnfTypeShape PCUICAlgoConvRename PCUICCumulTyping PCUICAlgoConvType
+     PCUICWhnfTypeShape PCUICAlgoConvRename PCUICCumulTypingCore PCUICAlgoConvType
      PCUICRecordEta
      PCUICNoBlock
      PCUICSigmaCalculus PCUICWeakeningTyp PCUICSortRelevance
@@ -74,8 +74,7 @@ Context {cf : checker_flags} {no : normalizing_flags}
 (** (O2). *)
 Context (hO2 : @Whred1CumulSpecStatement cf).
 
-(** The twelve obligations [cumulSpec0_typing] of PCUICCumulTyping.v rests
-    on, and (O2)'s three gaps other than validity. *)
+(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
 Context (hTestMove : IrrelevantTestMoveStatement Σ).
 

@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICCumulativitySpec PCUICClosedTyp PCUICWeakeningTyp
   PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybrid
-  PCUICAlgoConvHybridInjectivity PCUICNormalInjectivity PCUICCumulTyping
+  PCUICAlgoConvHybridInjectivity PCUICNormalInjectivity PCUICCumulTypingCore
   PCUICNormalReduction PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.

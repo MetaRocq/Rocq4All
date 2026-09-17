@@ -355,7 +355,7 @@ Context (case_right_branches : CaseRightBranchesStatement).
     validity: the sort is the one validity has already produced. *)
 Context (case_right_cumul : CaseRightCumulStatement).
 
-(** ** [gaps_Case_right], verbatim. *)
+(** Right-endpoint typing for case congruence. *)
 Lemma cumul_Case_right :
   forall Γ ci p p' pty ps c c' brs brs' typs indices mdecl idecl,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in

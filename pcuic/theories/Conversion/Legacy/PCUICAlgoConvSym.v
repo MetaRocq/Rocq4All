@@ -11,7 +11,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICWfUniverses PCUICCumulTyping PCUICValidityProj PCUICValidity PCUICValidityFull
+     PCUICWfUniverses PCUICCumulTypingCore PCUICValidityProj PCUICValidity PCUICValidityFull
      PCUICSN.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
@@ -32,8 +32,7 @@ Section Symmetry.
 Context {cf : checker_flags} {no : normalizing_flags}
         {Σ : global_env_ext} {wfΣ : wf Σ} {normΣ : NormalizationIn Σ}.
 
-(** The validity lemma's own residue, bundled in PCUICCumulTyping.v.  Every
-    client of [cumulSpec0_typing] has to supply it. *)
+(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is
@@ -250,7 +249,7 @@ Lemma conv_check_typed {Γ pb A B S} :
   (Σ ;;; Γ |- A : tSort S) × (Σ ;;; Γ |- B : tSort S).
 Proof using wfΣ gaps hO3A hTest hDeepSound hDCR hCaseIrrel.
   intro h.
-  exact (cumulSpec0_typing Σ wfΣ gaps Γ pb A B (tSort S) (hO3A _ _ _ _ _ h)).
+  exact (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ pb A B (tSort S) (hO3A _ _ _ _ _ h)).
 Qed.
 
 

@@ -10,7 +10,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv PCUICContextConversionTyp
-  PCUICCumulTyping PCUICOpenStatements PCUICAlgoConv
+  PCUICCumulTypingCore PCUICOpenStatements PCUICAlgoConv
   PCUICValidity PCUICValidityFull PCUICWeakeningTyp
   PCUICNormalLegacy
   PCUICNormal PCUICNormalSound PCUICNormalHeadSound PCUICNormalReduction
@@ -49,10 +49,10 @@ Lemma deep_conv_align (hAg : DeepTypeAgree Σ) {Γ t u A C} :
   cumulSpec0 typing Σ Γ Conv t u A.
 Proof using wfΣ gaps.
   intros hA hconv.
-  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv t u C hconv) as [htC _].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv t u C hconv) as [htC _].
   destruct (hAg Γ t t A C C hA htC (cumul_Refl typing Σ Γ Conv t C htC))
     as [S hS].
-  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv A C (tSort S) hS) as [hAS _].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv A C (tSort S) hS) as [hAS _].
   exact (cumul_Cumul typing Σ Γ Conv t u C A S hconv hAS
            (cumul_Sym typing Σ Γ Conv A C (tSort S) hS)).
 Qed.

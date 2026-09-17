@@ -1,8 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
-(** Subject reduction for the legacy weak-head strategy. [whred_sr_gaps]
-   packages the retyping obligations; [whred_sr_gaps_of_gaps] derives that
-   interface from the conversion-presupposition and reduction-soundness
-   dependencies. Longer notes: [proof-commentary-legacy.md#pcuicwhredsr]. *)
+(** Subject reduction for the legacy weak-head strategy. The final corollary
+    derives preservation from endpoint typing and reduction soundness. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -10,7 +8,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICCumulativitySpec
      PCUICGlobalEnv PCUICSubstitution PCUICWeakeningTyp PCUICValidity
      PCUICValidityFull
-     PCUICIotaTyping PCUICOpenStatementsCore PCUICCumulTyping PCUICRenameTyp
+     PCUICIotaTyping PCUICOpenStatementsCore PCUICCumulTypingCore PCUICRenameTyp
      PCUICSubstCongr.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
@@ -28,17 +26,7 @@ Local Open Scope type_scope.
 
 Implicit Types (cf : checker_flags).
 
-(* ========================================================================== *)
-(** * What subject reduction for the strategy needs                           *)
-(*                                                                            *)
-(*  One field per fact that is not proved on this branch.  Ten of the         *)
-(*  twelve are statements of PCUICOpenStatementsCore.v and so are the same    *)
-(*  assumptions [PCUICCumulTyping.cumul_typing_gaps] bundles, now by NAME      *)
-(*  rather than by a hand copy annotated "verbatim"; the equality is type      *)
-(*  checked in [whred_sr_gaps_of_gaps].  The other three are (O2), the         *)
-(*  [wh_iota_irrel] index fact, and validity.                                 *)
-(* ========================================================================== *)
-
+(** Optional retyping facts for the direct induction on typing. *)
 Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
 
   (* Validity supplies zeta's sorting directly. Strategy soundness supplies
@@ -341,40 +329,7 @@ Proof using wfΣ.
   intros Γ t v A ht r. exact (whred1_sr_gen Σ Γ t A ht wfΣ g v r).
 Qed.
 
-(** Every field of [whred_sr_gaps] is a statement that is already assumed
-    elsewhere on this branch, so (O1) at [whred1] adds no debt of its own.
-    Nine fields come from [cumul_typing_gaps], the three constructor-facing
-    ones through PCUICIotaTyping.v's proofs; [wsr_step_conv]
-    is (O2), which [whred1_cumulSpec_gen] proves from
-    [beta_obligation], [relevance_indices_independent] and
-    [iota_irrel_indices_independent]; [wsr_iota_irrel_indices] is the last of
-    those four again; and [wsr_beta] is [beta_obligation] composed with
-    [cumulSpec0_typing], which types the right-hand side of the conversion
-    that obligation produces. *)
-Definition whred_sr_gaps_of_gaps
-  (gaps : cumul_typing_gaps Σ)
-  (hbeta : beta_obligation Σ)
-  (hirrel : iota_irrel_indices_independent Σ)
-  (hDeep : DeepTypeComparisonSound Σ) : whred_sr_gaps Σ :=
-  {| wsr_step_conv := fun Γ t v A ht r =>
-       whred1_cumulSpec_gen Σ Γ t A ht wfΣ hbeta hirrel hDeep v r ;
-     wsr_beta := fun Γ na A b a T ht =>
-       snd (cumulSpec0_typing_of_gaps Σ wfΣ gaps Γ Conv (tApp (tLambda na A b) a)
-              (b {0 := a}) T (hbeta Γ na A b a T ht)) ;
-     wsr_fix := gaps_fix_rhs gaps ;
-     wsr_cofix_case := gaps_cofix_case_rhs gaps ;
-     wsr_cofix_proj := gaps_cofix_proj_rhs gaps ;
-     wsr_iota := iota_rhs_typing (gaps_branch_spine gaps) ;
-     wsr_iota_irrel := iota_irrel_rhs_typing (gaps_iota_irrel_spine gaps) ;
-     wsr_iota_irrel_indices := hirrel ;
-     wsr_deep_sound := hDeep ;
-     wsr_proj := proj_rhs_typing (gaps_proj_arg gaps) ;
-     wsr_conv_subst_proj := gaps_conv_subst_proj gaps ;
-     wsr_case_index := gaps_Case_right gaps |}.
-
-(** (O1) at [whred1] from the three bundles the branch already carries.  It is
-    also, directly, [cumulSpec0_typing] applied to (O2); what the direct proof
-    above adds is the rule-by-rule account of which facts are used where. *)
+(** Endpoint typing turns weak-head conversion soundness into preservation. *)
 Corollary whred1_sr_from_named_debt
   (boundary : CumulTypingStatement Σ)
   (hbeta : beta_obligation Σ)
@@ -382,7 +337,7 @@ Corollary whred1_sr_from_named_debt
   (hDeep : DeepTypeComparisonSound Σ) : whred1_subject_reduction (Σ := Σ).
 Proof using wfΣ.
   intros Γ t u A ht hr.
-  exact (cumulSpec0_typing Σ wfΣ boundary Γ Conv t u A
+  exact (cumulSpec0_typing_of_boundary Σ wfΣ boundary Γ Conv t u A
     (whred1_cumulSpec_gen Σ Γ t A ht wfΣ hbeta hirrel hDeep u hr)).2.
 Qed.
 

@@ -180,10 +180,17 @@ lemmas. None of these proofs uses `cumul_typing_gaps` or coincidence.
 `deep_cumulSpec0_sorting` goes further: induction on conversion sorts its
 comparison type, using binary normalization to recover recursive endpoint
 typings when needed. `deep_cumulSpec0_typing` then recovers both endpoint
-typings for every conversion. The active consumers use `CumulTypingStatement`,
-and the final assembly supplies this theorem without a gap hypothesis.
-The stronger spine records and `cumul_typing_gaps_of_deep` remain available
-for legacy consumers.
+typings for every conversion. The public `cumulSpec0_typing` theorem in
+[`PCUICCumulTyping.v`](pcuic/theories/PCUICCumulTyping.v) now uses this proof
+and takes only `wf Σ` and `DeepNormalizationIn Σ`. Its conversion and
+cumulativity aliases have the same premises.
+
+The obsolete `cumul_typing_gaps` and `deep_cumul_typing_gaps` records and
+their adapters have been removed. Shared helpers and the generic
+`CumulTypingStatement` interface live in `PCUICCumulTypingCore.v` to avoid
+circular imports below normalization. Final assembly and certified checking
+supply the proved endpoint theorem to generic consumers. Removing the old
+route does not establish its stronger spine-transport statements.
 
 [`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v) derives
 `ctor_param_telescope` from the typed parameter substitution and the
@@ -198,6 +205,7 @@ soundness separately and needs no cofix type-shape hypothesis.
 The public proof dependencies can be inspected after building:
 
 ```coq
+From MetaRocq.PCUIC Require Import PCUICCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import
   PCUICNormalCumulTyping PCUICNormalRecord PCUICNormalDet PCUICAlgoConvHybridInversion.
 Check @deep_fix_rhs.
@@ -205,6 +213,8 @@ Check @deep_cofix_case_rhs.
 Check @deep_cofix_proj_rhs.
 Check @deep_conv_subst_proj.
 Check @deep_cumulSpec0_typing.
+Check @cumulSpec0_typing.
+Print Assumptions cumulSpec0_typing.
 Check @deep_record_proj_telescope.
 Check @hybrid_sound_closed.
 Check @hybrid_coincidence.
@@ -516,6 +526,11 @@ reduction or algorithmic conversion derivations. They are a relational
 specification of an algorithm, not yet an executable total conversion checker.
 
 ## Soundness and initial completeness proofs
+
+The progress notes below retain intermediate proof interfaces. The current
+assembled theorems are described in [PLAN.md](PLAN.md): endpoint typing and
+record telescopes are now supplied internally, and the old typing-gap records
+have been removed. References below to those gaps describe the earlier stages.
 
 ### Soundness through term normalization certificates (2026-09-15)
 

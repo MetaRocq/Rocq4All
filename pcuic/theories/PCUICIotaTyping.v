@@ -108,7 +108,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     Only [type_Proj] and [type_Cumul] can conclude at a [tProj] subject, so
     the declaration, the scrutinee's inductive type and the passage from the
     projection's own type to the ambient one are read off the derivation by a
-    plain induction, exactly as [PCUICCumulTyping.inversion_Const_consistent]
+    plain induction, exactly as [PCUICCumulTypingCore.inversion_Const_consistent]
     does for [tConst].
 
     The last component is stated as a RETYPING FUNCTION rather than as a

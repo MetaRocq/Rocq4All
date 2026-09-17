@@ -17,6 +17,12 @@ statements that moved and old references to that review log.
 
 ## Statements that moved, and where they went
 
+This table records an earlier refactor. The `cumul_typing_gaps` and
+`deep_cumul_typing_gaps` records have since been removed. Public endpoint
+typing now follows from well-formedness and deep normalization in
+[`PCUICCumulTyping.v`](pcuic/theories/PCUICCumulTyping.v); shared helpers
+moved to `PCUICCumulTypingCore.v`.
+
 The comments no longer record these, because a reader of the current tree has
 no reason to look for them where they are not.
 
