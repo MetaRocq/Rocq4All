@@ -206,7 +206,7 @@ Lemma make_projections_case_branch_length_len ind mdecl idecl cdecl p br ptm ci_
   context_assumptions br.(bcontext)
     = context_assumptions (cstr_branch_context ind mdecl cdecl) ->
   let cbty := case_branch_type ind mdecl idecl p br ptm 0 cdecl in
-  let get_proj y := List.rev (make_projections ci_br y p.(pparams) p.(puinst)
+  let get_proj y := List.rev (make_projections ci_br y p.(pparams) p.(pindices) p.(puinst)
                        p.(pcontext) (cstr_branch_context ind mdecl cdecl)
                        cbty.1 cbty.1) in
   #|get_proj x| = context_assumptions br.(bcontext).
@@ -377,7 +377,7 @@ Lemma whred1_rename_iota_irrel_reduct
   let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
   let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
   let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-  let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+  let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
                       p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl)
                       cbty.1 cbty.1) in
   let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl
@@ -387,6 +387,7 @@ Lemma whred1_rename_iota_irrel_reduct
                  (rename_branch f br) ptm' 0 cdecl in
   let get_proj' x := List.rev (make_projections ci_br x
                        (rename_predicate f p).(pparams)
+                       (rename_predicate f p).(pindices)
                        (rename_predicate f p).(puinst)
                        (rename_predicate f p).(pcontext)
                        (cstr_branch_context ci.(ci_ind) mdecl cdecl)
@@ -425,7 +426,7 @@ Proof using wfΣ.
   rewrite (rename_iota_red f p 0 (get_proj c) br hskip hclbctx).
   f_equal.
   rewrite /get_proj /get_proj' map_rev.
-  rewrite (rename_make_projections_ctx f ci_br c p.(pparams) p.(puinst) p.(pcontext)
+  rewrite (rename_make_projections_ctx f ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
              (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 hcbctxlen).
   rewrite ecbty //.
   Unshelve. all: exact wfΣ.

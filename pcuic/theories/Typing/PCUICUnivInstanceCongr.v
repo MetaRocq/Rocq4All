@@ -264,6 +264,7 @@ Proof using All.
     { rewrite -rev_subst_instance. now rewrite subst_instance_two_context. }
     rewrite map_app etel in cc.
     exact cc.
+  - match goal with h : pindices p = indices |- _ => by rewrite /= h end.
 Qed.
 
 Lemma cbt_ui {Γ ci p ps mdecl idecl brs u univs} :

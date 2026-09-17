@@ -54,6 +54,17 @@ Qed.
     arbitrary [P], that would force a [down_closedP] side condition and a chain
     of weakening steps. *)
 
+(** Every term of a [ctx_inst] instance has a type. *)
+Lemma ctx_inst_typed_ofv {typ : global_env_ext -> context -> term -> term -> Type}
+  {Σ : global_env_ext} {Γ inst Δ} :
+  ctx_inst (typ Σ) Γ inst Δ -> All (fun a => ∑ T, typ Σ Γ a T) inst.
+Proof.
+  induction 1.
+  - constructor.
+  - constructor; [now exists t|assumption].
+  - assumption.
+Qed.
+
 (** The hypothesis on the entries is just [on_free_vars_ctx P ctx_args]:
     the type of the [i]-th declaration is open [#|ctx_args| - S i] binders
     deeper than [P], which is what [on_free_vars_ctx] says, and
@@ -70,8 +81,9 @@ Qed.
     [shiftnP #|bctx| P], hence the [#|bctx| = #|ctx|] hypothesis, and
     [#|ctx_args| <= #|ctx|] keeps that index below [#|ctx|] uniformly along the
     recursion (it holds at the call site, where [ctx_args = ctx]). *)
-Lemma on_free_vars_make_projections P ci c pparams puinst pcontext bctx ctx ctx_args :
+Lemma on_free_vars_make_projections P ci c pparams pindices puinst pcontext bctx ctx ctx_args :
   forallb (on_free_vars P) pparams ->
+  forallb (on_free_vars P) pindices ->
   test_context_k (fun k => on_free_vars (closedP k xpredT)) #|pparams| pcontext ->
   test_context_k (fun k => on_free_vars (closedP k xpredT)) #|pparams| bctx ->
   on_free_vars P c ->
@@ -79,21 +91,21 @@ Lemma on_free_vars_make_projections P ci c pparams puinst pcontext bctx ctx ctx_
   #|ctx_args| <= #|ctx| ->
   on_free_vars_ctx P ctx_args ->
   forallb (on_free_vars P)
-    (make_projections ci c pparams puinst pcontext bctx ctx ctx_args).
+    (make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args).
 Proof.
   induction ctx_args as [|d ctx_args ih];
-    intros hpars hpctx hbctx hc hlenb hlen hargs => //=.
+    intros hpars hinds hpctx hbctx hc hlenb hlen hargs => //=.
   cbn in hlen.
   move: (on_free_vars_ctx_snoc_impl hargs) => [] hctx hd.
   assert (hrec : forallb (on_free_vars P)
-                   (make_projections ci c pparams puinst pcontext bctx ctx ctx_args)).
+                   (make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args)).
   { apply ih => //. lia. }
   destruct d as [na [b|] ty] => //=.
   move: hd. rewrite /on_free_vars_decl /test_decl /= => hT.
   apply/andP; split; cycle 1.
   { exact hrec. }
   cbn. apply/and5P; split.
-  - exact hpars.
+  - by rewrite hpars hinds.
   - (* the return predicate
        [lift0 #|pcontext| (subst0 proj_list (expand_lets ctx_args ty))] *)
     cbn. eapply on_free_vars_lift0. rewrite addnP_shiftnP.
@@ -457,11 +469,13 @@ Proof.
   (* --- 13. cumul_Case ------------------------------------------ proved -- *)
   - intros Γ pb ci p p' pty ps ps' c c' brs brs' typs indices indices' mdecl idecl
       predctx ptm predctx' ptm'
-      hdecl hret hside hbrty _ _ _ hp hcc ihc hbrs hΓ.
+      hdecl hret hside hbrty _ hside' _ hp hcc ihc hbrs hΓ.
     destruct (ihc hΓ) as [hco [hco' hind]].
     assert (hpi : forallb (on_free_vars (shiftnP #|Γ| xpred0)) (p.(pparams) ++ indices)).
     { move: hind. rewrite on_free_vars_mkApps /=. trivial. }
     rewrite forallb_app in hpi. move/andP: hpi => [] hpars hindices.
+    assert (hpinds : forallb (on_free_vars (shiftnP #|Γ| xpred0)) p.(pindices)).
+    { destruct hside as [_ _ _ _ _ _ _ _ _ _ heqi]. now rewrite heqi. }
     destruct (case_open_facts typing Σ Hty Hwfl Hindpctx Hcstrbctx hΓ hdecl hret
                 hside hbrty hpars) as [hpctx hpreturn hbrsf hptm].
     destruct hp as [hpars3 [huniv [hpctxeq hpret']]].
@@ -510,8 +524,14 @@ Proof.
         pose proof (fst (snd (snd ih hΓib))) as h.
         revert h. now rewrite app_context_length inst_case_branch_context_length. }
     repeat split.
-    + cbn. apply/and5P; split => //. now apply All_forallb.
-    + cbn. apply/and5P; split => //.
+    + cbn. apply/and5P; split => //; try (by rewrite hpars hpinds). now apply All_forallb.
+    + assert (hpinds' : forallb (on_free_vars (shiftnP #|Γ| xpred0)) p'.(pindices)).
+      { destruct hside' as [_ _ _ _ _ _ _ inst' _ _ heqi'].
+        rewrite heqi'.
+        pose proof (snd (All_app (ctx_inst_typed_ofv inst'))) as hall.
+        eapply All_forallb, All_impl; [exact hall|].
+        intros x [T hT]. exact (fst (Hty _ _ _ hΓ hT)). }
+      cbn. apply/and5P; split => //; try (by rewrite hpars' hpinds').
     + rewrite on_free_vars_mkApps. apply/andP; split; [exact hptm|].
       rewrite forallb_app hindices /=. now rewrite hco.
 
@@ -625,12 +645,14 @@ Proof.
     assert (hpi : forallb (on_free_vars (shiftnP #|Γ| xpred0)) (p.(pparams) ++ indices)).
     { move: hind. rewrite on_free_vars_mkApps /=. trivial. }
     rewrite forallb_app in hpi. move/andP: hpi => [] hpars hindices.
+    assert (hpinds : forallb (on_free_vars (shiftnP #|Γ| xpred0)) p.(pindices)).
+    { destruct hside as [_ _ _ _ _ _ _ _ _ _ heqi]. now rewrite heqi. }
     destruct (case_open_facts typing Σ Hty Hwfl Hindpctx Hcstrbctx hΓ hdecl hret
                 hside hbrty hpars) as [hpctx hpreturn hbrsf hptm].
     pose proof (nth_error_all hnth hbrsf) as hbr.
     move/andP: hbr => [] hbctx hbbody.
     repeat split.
-    + cbn. apply/and5P; split => //. now apply All_forallb.
+    + cbn. apply/and5P; split => //; try (by rewrite hpars hpinds). now apply All_forallb.
     + eapply on_free_vars_iota_red; tea.
     + rewrite on_free_vars_mkApps. apply/andP; split; [exact hptm|].
       rewrite forallb_app hindices /=. now rewrite hctor.
@@ -649,6 +671,8 @@ Proof.
     assert (hpi : forallb (on_free_vars (shiftnP #|Γ| xpred0)) (p.(pparams) ++ indices)).
     { move: hind. rewrite on_free_vars_mkApps /=. trivial. }
     rewrite forallb_app in hpi. move/andP: hpi => [] hpars hindices.
+    assert (hpinds : forallb (on_free_vars (shiftnP #|Γ| xpred0)) p.(pindices)).
+    { destruct hside as [_ _ _ _ _ _ _ _ _ _ heqi]. now rewrite heqi. }
     destruct (case_open_facts typing Σ Hty Hwfl Hindpctx Hcstrbctx hΓ hdecl hret
                 hside hbrty hpars) as [hpctx hpreturn hbrsf hptm].
     pose proof (nth_error_all hnthbr hbrsf) as hbr.
@@ -677,7 +701,7 @@ Proof.
     assert (hcbctxlen : #|cstr_branch_context ci.(ci_ind) mdecl cdecl| = #|cbty.1|).
     { rewrite hcbtylen. symmetry. exact (All2_length halpha). }
     repeat split.
-    + cbn. apply/and5P; split => //. now apply All_forallb.
+    + cbn. apply/and5P; split => //; try (by rewrite hpars hpinds). now apply All_forallb.
     + (* [wf_local_closed_context] on the branch context of the 0-th branch,
          which is the [on_free_vars_ctx] hypothesis
          [on_free_vars_make_projections] asks of [ctx_args = cbty.1]. *)
@@ -688,7 +712,7 @@ Proof.
       eapply on_free_vars_iota_red; [| exact hpars | exact hbctx | exact hbbody |].
       * rewrite /get_proj forallb_rev.
         apply on_free_vars_make_projections;
-          [exact hpars | exact hpctx
+          [exact hpars | exact hpinds | exact hpctx
            | exact hcbctx | exact hc | exact hcbctxlen
            | lia | exact hbrctx].
       * (* [#|get_proj c| = 0 + context_assumptions br.(bcontext)]: the

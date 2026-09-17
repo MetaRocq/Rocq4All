@@ -208,6 +208,7 @@ Proof using All.
     { rewrite -rev_subst_instance. now rewrite subst_instance_two_context. }
     rewrite map_app etel in c.
     exact c.
+  - match goal with h : pindices p = indices |- _ => by rewrite /= h end.
 Qed.
 
 Lemma cbt_su {Γ ci p ps mdecl idecl brs u univs} :
@@ -278,7 +279,7 @@ Lemma cumul_iota_irrel_subst_instance :
     su_cumul_pred (Γ ,,, cbty.1) Conv
       (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
     let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
                         p.(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
                         cbty.1) in
@@ -317,7 +318,7 @@ Proof using All.
   assert (egoal2 : (iota_red 0 p (get_proj c) br)@[u]
                  = iota_red 0 p@[u]
                      (List.rev (make_projections ci_br c@[u]
-                        (p@[u]).(pparams) (p@[u]).(puinst) (p@[u]).(pcontext)
+                        (p@[u]).(pparams) (p@[u]).(pindices) (p@[u]).(puinst) (p@[u]).(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty'.1 cbty'.1))
                      (map_branch (subst_instance u) id br)).
   { rewrite iota_red_subst_instance. f_equal.

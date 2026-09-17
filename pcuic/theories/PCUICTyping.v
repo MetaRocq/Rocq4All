@@ -699,6 +699,7 @@ Lemma typing_ind_env_app_size `{cf : checker_flags} :
           (Prop_conj typing P Σ (Γ ,,, brctxty.1) br.(bbody) brctxty.2) ×
           (Prop_conj typing P Σ (Γ ,,, brctxty.1) brctxty.2 (tSort ps)))) 0 idecl.(ind_ctors) brs ->
         idecl.(ind_projs) = [] ->
+        p.(pindices) = indices ->
         P Σ Γ (tCase ci p c brs) (mkApps ptm (indices ++ [c]))) ->
 
    (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (p : projection) (c : term) u
@@ -1148,6 +1149,7 @@ Lemma typing_ind_env `{cf : checker_flags} :
           Prop_conj typing P Σ (Γ ,,, brctxty.1) br.(bbody) brctxty.2 ×
           Prop_conj typing P Σ (Γ ,,, brctxty.1) brctxty.2 (tSort ps))) 0 idecl.(ind_ctors) brs ->
       idecl.(ind_projs) = [] ->
+      p.(pindices) = indices ->
       P Σ Γ (tCase ci p c brs) (mkApps ptm (indices ++ [c]))) ->
 
     (forall Σ (wfΣ : wf Σ.1) (Γ : context) (wfΓ : wf_local Σ Γ) (p : projection) (c : term) u

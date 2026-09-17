@@ -302,7 +302,7 @@ Proof.
   - (* Case *)
     intros Σ wfΣ Γ wfΓ ci p c brs indices ps mdecl idecl isdecl.
     intros _ _ hnpars hpctx predctx hwfp hcu hwfpctx pret _ _ helim hrel
-           hctxinst hc _ hcofin ptm hwfbrs hbrs hnoprojs.
+           hctxinst hc _ hcofin ptm hwfbrs hbrs hnoprojs hpinds.
     refine (hCase Σ wfΣ Γ ci p c brs indices ps mdecl idecl wfΓ isdecl pret hc
               _ _).
     + (* case_side_conditions *)
@@ -399,7 +399,7 @@ Proof.
   - (* Case *)
     intros Σ wfΣ Γ wfΓ ci p c brs indices ps mdecl idecl isdecl.
     intros _ _ hnpars hpctx predctx hwfp hcu hwfpctx pret _ _ helim hrel
-           hctxinst hc _ hcofin ptm hwfbrs hbrs hnoprojs gv.
+           hctxinst hc _ hcofin ptm hwfbrs hbrs hnoprojs hpinds gv.
     refine (gv Γ (tCase ci p c brs) _ _ eq_refl).
     eapply type_Case; [ exact isdecl | exact pret | exact hc | | ].
     + (* case_side_conditions *)

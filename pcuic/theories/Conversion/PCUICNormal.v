@@ -160,7 +160,7 @@ Definition ic_reduct :=
   let cbty := case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
     d.(ic_branch) d.(ic_cdecl) in
   let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-  let arguments := List.rev (make_projections ci_br c p.(pparams) p.(puinst)
+  let arguments := List.rev (make_projections ci_br c p.(pparams) p.(pindices) p.(puinst)
     p.(pcontext) (cstr_branch_context ci.(ci_ind) d.(ic_mdecl) d.(ic_cdecl))
     cbty.1 cbty.1) in
   iota_red 0 p arguments d.(ic_branch).
