@@ -44,10 +44,10 @@ Ltac bad_mkApps :=
   match goal with
   | H : mkApps _ ?l = _ |- _ =>
       destruct l using rev_ind;
-      [discriminate H|rewrite mkApps_app in H; discriminate H]
+      [discriminate H|rw mkApps_app in H; discriminate H]
   | H : _ = mkApps _ ?l |- _ =>
       destruct l using rev_ind;
-      [discriminate H|rewrite mkApps_app in H; discriminate H]
+      [discriminate H|rw mkApps_app in H; discriminate H]
   end.
 
 (* ========================================================================== *)
@@ -64,7 +64,7 @@ Ltac bad_mkApps :=
 Section DeclNeutral.
 Context {cf} (Σ : global_env_ext).
 
-Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+Local Abbreviation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
 Inductive decl_ne (Γ : context) : term -> term -> term -> Type :=
 | dne_Rel n A :
@@ -165,7 +165,7 @@ Derive Signature for decl_ne.
 Section DeclNeutralInv.
 Context {cf} {Σ : global_env_ext}.
 
-Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+Local Abbreviation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
 Lemma decl_ne_rel_l {Γ n u A} : decl_ne Σ Γ (tRel n) u A -> u = tRel n.
 Proof using Type.
@@ -252,13 +252,13 @@ Lemma whne_firstn_snoc {Γ h xs a} :
   whne Σ Γ (tApp (mkApps h xs) a) ->
   forall n, n < #|xs ++ [a]| -> whne Σ Γ (mkApps h (firstn (S n) (xs ++ [a]))).
 Proof using Type.
-  intros hw w n hn. rewrite length_app /= in hn.
-  rewrite firstn_app.
+  intros hw w n hn. rw length_app /= in hn.
+  rw firstn_app.
   destruct (Nat.eq_dec n #|xs|) as [->|ne].
-  - rewrite firstn_all2; [lia|].
+  - rw firstn_all2; [lia|].
     replace (S #|xs| - #|xs|) with 1 by lia. cbn.
-    rewrite mkApps_app. exact w.
-  - replace (S n - #|xs|) with 0 by lia. rewrite /= app_nil_r.
+    rw mkApps_app. exact w.
+  - replace (S n - #|xs|) with 0 by lia. rw /= app_nil_r.
     apply hw. lia.
 Qed.
 
@@ -273,10 +273,10 @@ Proof using Type.
   - destruct (decl_ne_fix_r h) as [mfix' [decl' [-> d]]].
     exists mfix', decl', []. split; [reflexivity|split; [exact d|split; [constructor|]]].
     intros n hn. cbn in hn. lia.
-  - rewrite mkApps_app in h. cbn in h.
+  - rw mkApps_app in h. cbn in h.
     destruct (decl_ne_app_r h) as [f' [a' [na [B [C [s [-> [_ [df [ca [w _]]]]]]]]]]].
     destruct (IH _ _ df) as [mfix' [decl' [xs [-> [d [ha hw]]]]]].
-    exists mfix', decl', (xs ++ [a']). split; [now rewrite mkApps_app|].
+    exists mfix', decl', (xs ++ [a']). split; [now rw mkApps_app|].
     split; [exact d|split].
     + apply All2_app; [exact ha|]. constructor; [exists B; exact ca|constructor].
     + exact (whne_firstn_snoc hw w).
@@ -293,10 +293,10 @@ Proof using Type.
   - destruct (decl_ne_fix_l h) as [mfix' [decl [-> d]]].
     exists mfix', decl, []. split; [reflexivity|split; [exact d|split; [constructor|]]].
     intros n hn. cbn in hn. lia.
-  - rewrite mkApps_app in h. cbn in h.
+  - rw mkApps_app in h. cbn in h.
     destruct (decl_ne_app_l h) as [f' [a' [na [B [C [s [-> [_ [df [ca [_ w]]]]]]]]]]].
     destruct (IH _ _ df) as [mfix' [decl [ys [-> [d [ha hw]]]]]].
-    exists mfix', decl, (ys ++ [a']). split; [now rewrite mkApps_app|].
+    exists mfix', decl, (ys ++ [a']). split; [now rw mkApps_app|].
     split; [exact d|split].
     + apply All2_app; [exact ha|]. constructor; [exists B; exact ca|constructor].
     + exact (whne_firstn_snoc hw w).
@@ -338,8 +338,8 @@ Proof using Type.
   - do 11 eexists. split; [reflexivity|split; [|exact h]].
     exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, (c5, (i, i0)))))))))).
   - exfalso. destruct b0 as [? dd ? ? ? ? ?|].
-    + rewrite dd.(ic_relevance) in hrel. discriminate.
-    + rewrite e0 in hrel. discriminate.
+    + rw dd.(ic_relevance) in hrel. discriminate.
+    + rw e0 in hrel. discriminate.
 Qed.
 
 Lemma decl_ne_case_l {Γ ci p c brs t A} :
@@ -354,8 +354,8 @@ Proof using Type.
   - do 11 eexists. split; [reflexivity|split; [|exact h]].
     exact (d, (t, (c0, (c1, (t0, (c2, (c3, (c4, (c5, (i, i0)))))))))).
   - exfalso. destruct b as [? dd ? ? ? ? ?|].
-    + rewrite dd.(ic_relevance) in hrel. discriminate.
-    + rewrite e0 in hrel. discriminate.
+    + rw dd.(ic_relevance) in hrel. discriminate.
+    + rw e0 in hrel. discriminate.
 Qed.
 
 
@@ -461,9 +461,9 @@ Proof.
   { destruct args as [|b args] using rev_ind.
     - do 2 eexists. reflexivity.
     - do 2 eexists. change (a :: args ++ [b]) with ((a :: args) ++ [b]).
-      rewrite mkApps_app. reflexivity. }
-  destruct e as [f [x e]]. rewrite e. cbn -[decompose_app].
-  rewrite -e decompose_app_mkApps //.
+      rw mkApps_app. reflexivity. }
+  destruct e as [f [x e]]. rw e. cbn -[decompose_app].
+  rw -e decompose_app_mkApps //.
 Qed.
 
 Lemma rigid_pi_view {T} : rigid_pi_telescope T = true ->
@@ -487,7 +487,7 @@ Proof.
   all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
   all: try discriminate ex.
   all: try (noconf ex; cbn; eauto; fail).
-  all: rewrite ex subst_mkApps /=; apply rigid_pi_mkApps_ind.
+  all: rw ex subst_mkApps /=; apply rigid_pi_mkApps_ind.
 Qed.
 
 Lemma rigid_pi_subst_instance u T :
@@ -497,7 +497,7 @@ Proof.
   all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
   all: try discriminate ex.
   all: try (noconf ex; cbn; eauto; fail).
-  all: rewrite ex subst_instance_mkApps /=; apply rigid_pi_mkApps_ind.
+  all: rw ex subst_instance_mkApps /=; apply rigid_pi_mkApps_ind.
 Qed.
 
 Lemma rigid_pi_it_mkProd Γ T :
@@ -530,8 +530,8 @@ Proof.
   all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
   all: try discriminate ex.
   all: try (noconf ex; cbn; f_equal; eauto; fail).
-  all: rewrite ex subst_mkApps /=; destruct argsx using rev_ind; try reflexivity;
-    rewrite ?map_app ?mkApps_app /=; reflexivity.
+  all: rw ex subst_mkApps /=; destruct argsx using rev_ind; try reflexivity;
+    rw ?map_app ?mkApps_app /=; reflexivity.
 Qed.
 
 Lemma pi_count_subst_instance u T :
@@ -541,8 +541,8 @@ Proof.
   all: destruct (rigid_pi_view h) as [[nx [Ax [Bx [ex hBx]]]]|[[sx ex]|[indx [ux [argsx ex]]]]].
   all: try discriminate ex.
   all: try (noconf ex; cbn; f_equal; eauto; fail).
-  all: rewrite ex subst_instance_mkApps /=; destruct argsx using rev_ind; try reflexivity;
-    rewrite ?map_app ?mkApps_app /=; reflexivity.
+  all: rw ex subst_instance_mkApps /=; destruct argsx using rev_ind; try reflexivity;
+    rw ?map_app ?mkApps_app /=; reflexivity.
 Qed.
 
 Lemma pi_count_subst_it_mkProd s k Γ T :
@@ -550,7 +550,7 @@ Lemma pi_count_subst_it_mkProd s k Γ T :
   pi_count (subst s k (it_mkProd_or_LetIn Γ T)) = (#|Γ| + pi_count (subst s (#|Γ| + k) T))%nat.
 Proof.
   induction Γ as [|d Γ IH] in k, T |- *; intro ha; [reflexivity|].
-  depelim ha. cbn. rewrite IH //.
+  depelim ha. cbn. rw IH //.
 Qed.
 
 Lemma assumption_context_assumptions_length Γ :
@@ -562,6 +562,7 @@ Inductive cofix_telescope : term -> Type :=
 | cft_prod na A B : cofix_telescope B -> cofix_telescope (tProd na A B)
 | cft_let na b A B : cofix_telescope B -> cofix_telescope (tLetIn na b A B)
 | cft_ind i u args : cofix_telescope (mkApps (tInd i u) args).
+Derive Signature for cofix_telescope.
 
 Lemma cofix_telescope_prod na A B : cofix_telescope (tProd na A B) -> cofix_telescope B.
 Proof. intro h. depelim h; [assumption|bad_mkApps]. Qed.
@@ -573,7 +574,7 @@ Lemma cofix_telescope_subst s k T :
   cofix_telescope T -> cofix_telescope (subst s k T).
 Proof.
   induction 1 in k |- *; cbn; try (constructor; auto).
-  rewrite subst_mkApps /=. constructor.
+  rw subst_mkApps /=. constructor.
 Qed.
 
 Fixpoint telescope_depth (T : term) : nat :=
@@ -586,8 +587,8 @@ Lemma telescope_depth_subst s k T :
   cofix_telescope T -> telescope_depth (subst s k T) = telescope_depth T.
 Proof.
   induction 1 in k |- *; cbn; try (f_equal; auto; fail).
-  rewrite subst_mkApps /=. destruct args using rev_ind; [reflexivity|].
-  rewrite map_app !mkApps_app /=. reflexivity.
+  rw subst_mkApps /=. destruct args using rev_ind; [reflexivity|].
+  rw map_app !mkApps_app /=. reflexivity.
 Qed.
 
 Lemma cofix_telescope_decompose T Γ :
@@ -600,7 +601,7 @@ Proof.
     match type of h with context [decompose_app ?t] =>
       destruct (decompose_app t) as [hd args] eqn:ed end;
     cbn in h; destruct hd; try discriminate h;
-    rewrite (decompose_app_inv ed); constructor.
+    rw (decompose_app_inv ed); constructor.
 Qed.
 
 Lemma check_one_cofix_telescope d mind :
@@ -610,7 +611,7 @@ Proof.
   destruct (decompose_prod_assum [] T) as [Γ U] eqn:e.
   destruct (decompose_app U) as [hd args] eqn:ed.
   destruct hd; try discriminate.
-  intros _. apply (cofix_telescope_decompose T []). rewrite e /= ed. reflexivity.
+  intros _. apply (cofix_telescope_decompose T []). rw e /= ed. reflexivity.
 Qed.
 
 Lemma wf_cofixpoint_telescopes Σ mfix :
@@ -659,7 +660,7 @@ Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (hAg : DeepTypeAgree Σ).
 Context (hProof : DeepProofAgree Σ).
 
-Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+Local Abbreviation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
 (** ** Declarative conversion *)
 
@@ -812,7 +813,7 @@ End Toolbox.
 Section Motives.
 Context {cf} (Σ : global_env_ext).
 
-Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+Local Abbreviation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
 Definition ctx_move (Δ Γ : context) : Type :=
   cumul_ctx Σ Δ Γ × wf_local Σ Δ × ctx_bodies_eq Δ Γ.
@@ -944,16 +945,16 @@ Lemma pred_head_args {ind u pars} {Δpar Δidx : context} :
   = mkApps (tInd ind u) (map (lift0 #|Δidx|) pars ++ to_extended_list Δidx).
 Proof.
   intros hpars.
-  rewrite subst_mkApps /=. f_equal.
-  rewrite /to_extended_list PCUICCasePredicate.to_extended_list_k_app_ctx.
-  rewrite PCUICCasePredicate.to_extended_list_k_lift !map_app. f_equal.
+  rw subst_mkApps /=. f_equal.
+  rw /to_extended_list PCUICCasePredicate.to_extended_list_k_app_ctx.
+  rw PCUICCasePredicate.to_extended_list_k_lift !map_app. f_equal.
   - transitivity (map (lift0 #|Δidx|)
                     (map (subst0 (List.rev pars)) (to_extended_list_k (smash_context [] Δpar) 0))).
-    + rewrite !map_map_compose. apply map_ext => x.
-      rewrite -(commut_lift_subst_rec _ _ _ 0 0) //.
+    + rw !map_map_compose. apply map_ext => x.
+      rw -(commut_lift_subst_rec _ _ _ 0 0) //.
     + assert (hlen : #|smash_context [] Δpar| = #|pars|)
-        by (rewrite smash_context_length; cbn; lia).
-      rewrite (PCUICCasePredicate.context_subst_subst_to_extended_list_k
+        by (rw smash_context_length; cbn; lia).
+      rw (PCUICCasePredicate.context_subst_subst_to_extended_list_k
                  (PCUICCasePredicate.context_subst_assumption_context _ _
                     (PCUICCasePredicate.assumption_context_smash_nil _) hlen)).
       reflexivity.
@@ -979,7 +980,7 @@ Context (hCtorLF : ctor_args_let_free Σ).
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProjs : @record_proj_telescope cf Σ).
 
-Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+Local Abbreviation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
 (** The sort of a projection's instantiated type. *)
 Let hProjSort : ValidityProjStatement Σ :=
@@ -1183,7 +1184,7 @@ Proof using wfΣ gaps hInj hAg.
   - exact enxy.
   - exact hjx.
   - apply lift_vass_s_intro; [exact hAy|].
-    rewrite -enxy. exact (lift_vass_s_rel hjx).
+    rw -enxy. exact (lift_vass_s_rel hjx).
   - exact (typing_wf_sort wfΣ (type_Prod Σ Δ nax Ax Bx s1 s2 hjx hBx)).
   - exact (typing_wf_sort wfΣ hX).
   - exact (prod_sort_compare hjx hBx hX).
@@ -1262,7 +1263,7 @@ Proof using wfΣ gaps hProof.
   intros ht hA Δ hm pb x y T s hT hTA hx hy hxt hty.
   pose proof (hAΔ := move_typing hm (deep_type_typing Σ Γ A nA sProp hA)).
   pose proof (e := sort_prop_agree gaps hProof hT hAΔ hTA). cbn in e.
-  rewrite (prop_sort_eq e) in hT.
+  rw (prop_sort_eq e) in hT.
   apply hcc_irrel; [exact hx|exact hy|].
   exists sProp. split; [exact hT|reflexivity].
 Qed.
@@ -1295,7 +1296,7 @@ Proof using wfΣ norm gaps hTest hHead hMove hAg hProof.
   pose proof (htT' := typing_retype (spec_typed gaps hxt).2 hT' cT).
   pose proof (ctt' := spec_align gaps hAg htT' (move_spec hm c0)).
   eapply hcc_red; [exact hT|exact rT|exact wT|exact rx|exact wx|exact ry|exact wy|].
-  eapply IH; [exact hm|exact wT|exact hT'|exact cTA'|now rewrite eprop|exact wx|exact wy|
+  eapply IH; [exact hm|exact wT|exact hT'|exact cTA'|now rw eprop|exact wx|exact wy|
               | | | |exact dx|exact dy].
   - exact (spec_typed gaps cx).2.
   - exact (spec_typed gaps cy).2.
@@ -1352,7 +1353,7 @@ Proof using wfΣ.
   pose proof (h := cumul_App typing Σ (Γ ,, vass na A) Conv _ _ (tRel 0) (tRel 0)
                      na (lift0 1 A) (lift 1 1 B) S hP' hw
                      (cumul_Refl typing Σ _ Conv (tRel 0) _ hr0)).
-  rewrite subst_rel0_lift_id in h. exact h.
+  rw subst_rel0_lift_id in h. exact h.
 Qed.
 
 Lemma lift_vass_s_vass {Γ} {na : aname} {A s} :
@@ -1396,7 +1397,7 @@ Lemma case_neutral_rel {Γ i A s} :
   neutral_oracle Σ Γ (tRel i) A.
 Proof using wfΣ.
   intros ht hA Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
-  rewrite (decl_ne_rel_r hx1) (decl_ne_rel_l hy1).
+  rw (decl_ne_rel_r hx1) (decl_ne_rel_l hy1).
   exists A, s. split; [|split].
   - apply hcn_Rel. exact (move_typing hm ht).
   - exact (move_typing hm hA).
@@ -1585,7 +1586,7 @@ Proof using wfΣ gaps hInj hCN.
   - (* a record: excluded by the type *)
     exfalso. destruct d as [[hdi _] [hnth _]].
     pose proof (e := hnr _ _ _ _ _ eq_refl hdi).
-    rewrite e in hnth. destruct (proj_arg p); discriminate hnth.
+    rw e in hnth. destruct (proj_arg p); discriminate hnth.
   - (* a cofixpoint application: Property 4 *)
     exact (hCN Δ t _ i u params sT hT (wT, (hnp, (hnr, hirr))) wt
              (dn_whnf_cofix Σ Δ mfix idx args) c).
@@ -1738,8 +1739,8 @@ Qed.
 
 (** ** Spines along rigid telescopes *)
 
-Local Notation specR := (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A).
-Local Notation hybR := (fun Δ t v A => hybrid_conv_check Σ Δ Conv t v A).
+Local Abbreviation specR := (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A).
+Local Abbreviation hybR := (fun Δ t v A => hybrid_conv_check Σ Δ Conv t v A).
 
 Lemma rigid_whnf {Δ T} : rigid_pi_telescope T = true -> whnf Σ Δ T.
 Proof using Type.
@@ -1894,7 +1895,7 @@ Proof using wfΣ gaps.
   destruct hr as [na A B hr|na b A B hr|i u args].
   - exists (tProd na A B). split; [constructor|split; [now constructor|apply dn_whnf_prod]].
   - pose proof (hz := typed_zeta ht).
-    destruct (IH (telescope_depth (B {0 := b})) ltac:(rewrite telescope_depth_subst //; cbn in en; lia)
+    destruct (IH (telescope_depth (B {0 := b})) ltac:(rw telescope_depth_subst //; cbn in en; lia)
       _ eq_refl (cofix_telescope_subst _ _ _ hr) (spec_typed gaps hz).2)
       as [U [r [hu wu]]].
     exists U. split; [eapply tr_let; [exact ht|exact (spec_typed gaps hz).2|exact r]|exact (hu, wu)].
@@ -1961,7 +1962,7 @@ Proof using wfΣ gaps hHead hMove hInj hAg.
       as [na0 [A0 [B0 [-> [e [[sA cA] [sB cB]]]]]]].
     apply cofix_telescope_prod in hr.
     pose proof (ex := conv_spine_length XD).
-    pose proof (XD' := telescope_red_spine_inv (xs := xs) red ltac:(intro enil; rewrite enil in ex; discriminate) XD).
+    pose proof (XD' := telescope_red_spine_inv (xs := xs) red ltac:(intro enil; rw enil in ex; discriminate) XD).
     pose proof (DY' := telescope_red_spine_inv (xs := a :: args) red ltac:(discriminate) DY).
     clear XD DY. rename XD' into XD, DY' into DY.
     apply (telescope_red_spine red).
@@ -2003,7 +2004,7 @@ Proof using wfΣ hIndLF.
   intro hd.
   destruct (on_declared_inductive hd) as [_ oib].
   apply rigid_pi_subst_instance.
-  rewrite oib.(ind_arity_eq).
+  rw oib.(ind_arity_eq).
   destruct (assumption_context_app _ _ (hIndLF _ _ _ hd)) as [hidx hpar].
   apply rigid_pi_it_mkProd; [exact hpar|].
   apply rigid_pi_it_mkProd; [exact hidx|reflexivity].
@@ -2112,23 +2113,23 @@ Proof using wfΣ hIndLF hCtorLF.
   destruct (on_declared_constructor hd) as [[_ _] [cs [_ onc]]].
   pose proof (hpar := snd (assumption_context_app _ _ (hIndLF _ _ _ (proj1 hd)))).
   pose proof (harg := hCtorLF _ _ _ _ _ hd).
-  unfold type_of_constructor. rewrite onc.(cstr_eq).
-  rewrite !subst_instance_it_mkProd_or_LetIn.
+  unfold type_of_constructor. rw onc.(cstr_eq).
+  rw !subst_instance_it_mkProd_or_LetIn.
   apply (rigid_pi_subst_it_mkProd _ 0).
   { now apply PCUICChainProdInj.assumption_context_subst_instance. }
   apply rigid_pi_subst_it_mkProd.
   { now apply PCUICChainProdInj.assumption_context_subst_instance. }
   (* the conclusion head is the inductive being declared *)
   unfold cstr_concl, cstr_concl_head.
-  rewrite subst_instance_mkApps subst_mkApps. cbn.
-  rewrite !subst_instance_length.
+  rw subst_instance_mkApps subst_mkApps. cbn.
+  rw !subst_instance_length.
   destruct hd as [[hm hi] hc].
   pose proof (hlt := nth_error_Some_length hi).
-  rewrite (proj2 (Nat.leb_le _ _)); [lia|].
+  rw (proj2 (Nat.leb_le _ _)); [lia|].
   replace (#|ind_bodies mdecl| - S (inductive_ind i) + #|ind_params mdecl|
              + #|cstr_args cdecl| - (#|cstr_args cdecl| + (#|ind_params mdecl| + 0)))
     with (#|ind_bodies mdecl| - S (inductive_ind i)) by lia.
-  rewrite PCUICTypeShape.nth_error_inds; [cbn in hlt; lia|]. cbn.
+  rw PCUICTypeShape.nth_error_inds; [cbn in hlt; lia|]. cbn.
   apply rigid_pi_mkApps_ind.
 Qed.
 
@@ -2314,7 +2315,7 @@ Qed.
 
 Lemma pi_count_mkApps_ind i u args : pi_count (mkApps (tInd i u) args) = 0.
 Proof using Type.
-  destruct args using rev_ind; [reflexivity|]. rewrite mkApps_app. reflexivity.
+  destruct args using rev_ind; [reflexivity|]. rw mkApps_app. reflexivity.
 Qed.
 
 Lemma ctor_pi_count {i k mdecl idecl cdecl u} :
@@ -2326,23 +2327,23 @@ Proof using wfΣ hIndLF hCtorLF.
   destruct (on_declared_constructor hd) as [[_ _] [cs [_ onc]]].
   pose proof (hpar := snd (assumption_context_app _ _ (hIndLF _ _ _ (proj1 hd)))).
   pose proof (harg := hCtorLF _ _ _ _ _ hd).
-  unfold type_of_constructor. rewrite onc.(cstr_eq).
-  rewrite !subst_instance_it_mkProd_or_LetIn.
-  rewrite pi_count_subst_it_mkProd;
+  unfold type_of_constructor. rw onc.(cstr_eq).
+  rw !subst_instance_it_mkProd_or_LetIn.
+  rw pi_count_subst_it_mkProd;
     [now apply PCUICChainProdInj.assumption_context_subst_instance|].
-  rewrite pi_count_subst_it_mkProd;
+  rw pi_count_subst_it_mkProd;
     [now apply PCUICChainProdInj.assumption_context_subst_instance|].
   unfold cstr_concl, cstr_concl_head.
-  rewrite subst_instance_mkApps subst_mkApps. cbn.
-  rewrite !subst_instance_length.
+  rw subst_instance_mkApps subst_mkApps. cbn.
+  rw !subst_instance_length.
   destruct hd as [[hm hi] hc].
   pose proof (hlt := nth_error_Some_length hi).
-  rewrite (proj2 (Nat.leb_le _ _)); [lia|].
+  rw (proj2 (Nat.leb_le _ _)); [lia|].
   replace (#|ind_bodies mdecl| - S (inductive_ind i) + #|ind_params mdecl|
              + #|cstr_args cdecl| - (#|cstr_args cdecl| + (#|ind_params mdecl| + 0)))
     with (#|ind_bodies mdecl| - S (inductive_ind i)) by lia.
-  rewrite PCUICTypeShape.nth_error_inds; [cbn in hlt; lia|]. cbn.
-  rewrite pi_count_mkApps_ind. lia.
+  rw PCUICTypeShape.nth_error_inds; [cbn in hlt; lia|]. cbn.
+  rw pi_count_mkApps_ind. lia.
 Qed.
 
 Definition spine_count_prop (j : normalization_judgment) : Type :=
@@ -2360,9 +2361,9 @@ Proof using Type.
     destruct (rigid_pi_view hr) as [[na [A [B [-> _]]]]|[[s0 ->]|[i [u [args ->]]]]].
     + exfalso. exact (hnp _ _ _ eq_refl).
     + reflexivity.
-    + now rewrite pi_count_mkApps_ind.
+    + now rw pi_count_mkApps_ind.
   - intros hr hnp. cbn in hr. cbn. f_equal.
-    rewrite (IHh3 (rigid_pi_subst _ _ _ hr) hnp). exact (pi_count_subst _ _ _ hr).
+    rw (IHh3 (rigid_pi_subst _ _ _ hr) hnp). exact (pi_count_subst _ _ _ hr).
   - intros hr. exfalso. exact (rigid_not_let hr).
   - intros hr. exfalso. exact (rigid_no_step hr h1).
 Qed.
@@ -2378,13 +2379,13 @@ Proof using wfΣ hIndLF hCtorLF.
   intros hd hps h hnp.
   pose proof (hc := proj1 hd).
   pose proof (cnt := normal_derivation_spine_count h (ctor_type_rigid hc) hnp).
-  rewrite (ctor_pi_count hc) length_app in cnt.
+  rw (ctor_pi_count hc) length_app in cnt.
   destruct (on_declared_projection hd) as [[onind _] [[[_ onps] _] _]].
   pose proof (hnpars := onind.(onNpars)).
   pose proof (hall := on_projs_all _ _ _ _ _ _ onps).
-  rewrite assumption_context_assumptions_length in hnpars.
+  rw assumption_context_assumptions_length in hnpars.
   { exact (snd (assumption_context_app _ _ (hIndLF _ _ _ (proj1 hc)))). }
-  rewrite assumption_context_assumptions_length in hall.
+  rw assumption_context_assumptions_length in hall.
   { exact (hCtorLF _ _ _ _ _ hc). }
   lia.
 Qed.
@@ -2415,7 +2416,7 @@ Proof using Type.
   - depelim pt.
     + constructor.
     + exfalso. exact (deep_whred1_tProd r).
-    + rewrite (whred1_letin_inv r) in IH. exact (IH _ _ pt).
+    + rw (whred1_letin_inv r) in IH. exact (IH _ _ pt).
 Qed.
 
 (** ** The term layer: record eta *)
@@ -2456,7 +2457,7 @@ Proof using wfΣ gaps hInj hAg hIndLF hCtorLF hCtorParams hRecordProjs.
   { exact (conj (proj1 hd) (conj hi eq_refl)). }
   assert (ho : term_oracle Σ Γ (tProj (mkProjection p.(proj_ind) mdecl.(ind_npars) i) t)
                  (subst0 (t :: List.rev args) pd.(proj_type)@[u])).
-  { eapply (All2_nth_error i _ _ porcs); rewrite nth_error_mapi hi; reflexivity. }
+  { eapply (All2_nth_error i _ _ porcs); rw nth_error_mapi hi; reflexivity. }
   (* sorts and typings of the projections involved *)
   destruct (hProjSort Δ _ x vT mdecl idecl cdecl pd argsT hwΔ dpi hx
               (has_sort_isType _ hT) hlenT) as (_ & sP & hP & _).
@@ -2495,35 +2496,35 @@ Proof using wfΣ.
   intros hc wfx' hall.
   assert (elen : #|mfix'| = #|mfix|) by exact (All2_length hall).
   apply All2_fold_app; [exact hc|].
-  apply All2_fold_from_nth_error; [now rewrite !fix_context_length|].
+  apply All2_fold_from_nth_error; [now rw !fix_context_length|].
   intros n x1 x2 hn e1 e2.
-  rewrite fix_context_length in hn.
+  rw fix_context_length in hn.
   destruct (fix_context_nth_error (mfix := mfix') hn) as (dn & hd1 & he1).
   destruct (fix_context_nth_error (mfix := mfix) (n := n)) as (dold & hd2 & he2);
     [lia|].
-  rewrite he1 in e1. noconf e1.
-  rewrite he2 in e2. noconf e2.
+  rw he1 in e1. noconf e1.
+  rw he2 in e2. noconf e2.
   destruct (All2_nth_error_Some _ _ hall hd1) as (dold' & hd2' & hpay).
-  rewrite -elen in hd2. rewrite hd2 in hd2'. noconf hd2'.
+  rw -elen in hd2. rw hd2 in hd2'. noconf hd2'.
   destruct hpay as ((s0 & hcum & hty) & hna).
   set (i := #|mfix'| - S n) in *.
   assert (wfΔ : wf_local Σ (Δ ,,, skipn (S n) (fix_context mfix')))
     by (eapply All_local_env_app_skipn; exact wfx').
   assert (hlenΔ : #|skipn (S n) (fix_context mfix')| = i)
-    by (rewrite length_skipn fix_context_length; reflexivity).
+    by (rw length_skipn fix_context_length; reflexivity).
   assert (hskip : skipn i (Δ ,,, skipn (S n) (fix_context mfix')) = Δ)
-    by (apply skipn_all_app_eq; now rewrite hlenΔ).
+    by (apply skipn_all_app_eq; now rw hlenΔ).
   unfold All_over.
   apply (all_decls_alpha_vass (s := s0)); [exact hna|].
   split.
   - assert (X := cc_lift_cumul (Γ' := Δ ,,, skipn (S n) (fix_context mfix'))
-                   (n := i) (pb := Cumul) wfΔ ltac:(rewrite length_app; lia)
-                   ltac:(rewrite hskip; exact hcum)).
-    cbn in X. rewrite -elen. exact X.
+                   (n := i) (pb := Cumul) wfΔ ltac:(rw length_app; lia)
+                   ltac:(rw hskip; exact hcum)).
+    cbn in X. rw -elen. exact X.
   - assert (X := cc_lift_typing (Γ' := Δ ,,, skipn (S n) (fix_context mfix'))
-                   (n := i) wfΔ ltac:(rewrite length_app; lia)
-                   ltac:(rewrite hskip; exact hty)).
-    cbn in X. rewrite -elen. exact X.
+                   (n := i) wfΔ ltac:(rw length_app; lia)
+                   ltac:(rw hskip; exact hty)).
+    cbn in X. rw -elen. exact X.
 Qed.
 
 Lemma ctx_bodies_eq_app_assumptions {Δ Γ Ξ Ξ'} :
@@ -2533,14 +2534,14 @@ Lemma ctx_bodies_eq_app_assumptions {Δ Γ Ξ Ξ'} :
 Proof using Type.
   intros hb elen aΞ aΞ' i. unfold app_context.
   destruct (Nat.ltb_spec i #|Ξ|) as [hi|hi].
-  - rewrite nth_error_app_lt; [exact hi|].
-    rewrite nth_error_app_lt; [lia|].
+  - rw nth_error_app_lt; [exact hi|].
+    rw nth_error_app_lt; [lia|].
     destruct (nth_error Ξ i) as [d|] eqn:e1; [|apply nth_error_None in e1; lia].
     destruct (nth_error Ξ' i) as [d'|] eqn:e2; [|apply nth_error_None in e2; lia].
-    cbn. rewrite (nth_error_all e1 aΞ) (nth_error_all e2 aΞ'). reflexivity.
-  - rewrite nth_error_app_ge; [exact hi|].
-    rewrite nth_error_app_ge; [lia|].
-    rewrite elen. exact (hb _).
+    cbn. rw (nth_error_all e1 aΞ) (nth_error_all e2 aΞ'). reflexivity.
+  - rw nth_error_app_ge; [exact hi|].
+    rw nth_error_app_ge; [lia|].
+    rw elen. exact (hb _).
 Qed.
 
 (** Two mutual blocks convertible to the subject's, compared definition by
@@ -2573,14 +2574,14 @@ Proof using wfΣ gaps hAg.
   { split; [exact hcx|split; [exact wfx|]].
     apply ctx_bodies_eq_app_assumptions.
     - exact hm.2.2.
-    - now rewrite !fix_context_length.
+    - now rw !fix_context_length.
     - apply fix_context_assumptions.
     - apply fix_context_assumptions. }
   apply All2_from_nth_error; [congruence|].
   intros n dx dy hn hx hy.
   destruct (All2_nth_error_Some _ _ XD hx) as [d [hd [s [cxd [cxb [rx ex]]]]]].
   destruct (All2_nth_error_Some _ _ DY hd) as [dy' [hy' [s' [cdy [cdb [ry ey]]]]]].
-  rewrite hy in hy'. noconf hy'.
+  rw hy in hy'. noconf hy'.
   destruct (nth_error_all hd orcs) as [otype obody].
   pose proof (hdx := (spec_typed gaps cxd).1).
   pose proof (hds := (spec_typed gaps cxd).2).
@@ -2594,10 +2595,10 @@ Proof using wfΣ gaps hAg.
                          (typing_closed_context hdx) cxd).
     cbn in hT, cTA.
     assert (el : #|fix_context mfix_x| = #|fix_context mfix|)
-      by now rewrite !fix_context_length.
-    rewrite el in cTA.
+      by now rw !fix_context_length.
+    rw el in cTA.
     pose proof (cdb' := context_cumulativity_cumulSpec0 hcxd wfx cdb).
-    rewrite el in hT cxb |- *.
+    rw el in hT cxb |- *.
     pose proof (cdb'' := spec_retype cdb' hT (spec_sym cTA)).
     exact (obody _ hm' Conv _ _ _ s hT cTA (spec_typed gaps cxb).1
              (spec_typed gaps cdb'').2 cxb cdb'').
@@ -2635,11 +2636,11 @@ Proof using wfΣ norm gaps hHead hMove hInj hAg hProof hCoI.
   destruct (mkApps_eq_inj e2 eq_refl eq_refl) as [e21 e22]. noconf e21. subst args'.
   destruct (hCoI Δ i vT psT sT mfix idx args y hT hrig wy hty)
     as [mfix_y [argsy [decl1 [T3 [s3 [-> [hnth1 [gy [tyy [by_ [wfcy [DYm [DY _]]]]]]]]]]]]].
-  rewrite hnth in hnth1. noconf hnth1.
+  rw hnth in hnth1. noconf hnth1.
   pose proof (rx := nth_error_all hnx (wf_cofixpoint_telescopes _ _ wfcx)).
   cbn in rx.
   destruct (All2_nth_error_Some _ _ XDm hnx) as [decl' [hn' [sT0 [cT0 _]]]].
-  rewrite hnth in hn'. noconf hn'.
+  rw hnth in hn'. noconf hn'.
   pose proof (hT0 := (spec_typed gaps cT0).1).
   destruct (cofix_spine_transport DY _ sT0 rx hT0 cT0) as [E2 [DY' _]].
   pose proof (hsp := cofix_spine_walk so Δ hm _ sT0 argsx argsy T2 E2 rx hT0 cT0 XD DY').
@@ -2740,14 +2741,14 @@ Proof using wfΣ norm gaps hTest hHead hMove hInj hAg.
   destruct (decl_ne_mkApps_fix_l hy1) as [mfix_y [decl' [ys [-> [dy [AY wys]]]]]].
   destruct dx as [hnx [wfΔ [gx [gd [tyx [bx [tyd [bd [wfx [wfd XDm]]]]]]]]]].
   destruct dy as [hnd [_ [_ [gy [_ [_ [tyy [by_ [_ [wfy DYm]]]]]]]]]].
-  rewrite hnth in hnd. noconf hnd.
+  rw hnth in hnd. noconf hnd.
   pose proof (hmfix := mfix_hybrid hm orcs XDm DYm (wf_local_fix_context_of_body (Σ := Σ) hnx bx)).
   pose proof (base := hcn_Fix Σ Δ Conv mfix_x mfix_y idx decl_x hnx wfΔ gx gy tyx bx tyy by_
                         wfx wfy hmfix).
   pose proof (hfx := type_Fix Σ Δ mfix_x idx decl_x wfΔ gx hnx tyx bx wfx).
   destruct (validity_sort_full (wfΣ := wfΣ) hfx) as [s0 hM0].
   destruct (All2_nth_error_Some _ _ XDm hnx) as [decl'' [hn' [sT0 [cT0 _]]]].
-  rewrite hnth in hn'. noconf hn'.
+  rw hnth in hn'. noconf hn'.
   pose proof (cM0 := spec_align gaps hAg hM0 cT0).
   destruct (app_chain so Δ hm _ _ _ s0 xs ys base hM0 cM0 XA AY wxs wys)
     as [M' [sM' [chain hM']]].
@@ -2796,8 +2797,8 @@ Qed.
 
 (** ** The contexts of a match move along a predicate conversion *)
 
-Local Notation conv_ctx_rel := (PCUICSubstCongr.conv_ctx_rel (Σ := Σ)).
-Local Notation conv_subslet := (PCUICSubstCongr.conv_subslet (Σ := Σ)).
+Local Abbreviation conv_ctx_rel := (PCUICSubstCongr.conv_ctx_rel (Σ := Σ)).
+Local Abbreviation conv_subslet := (PCUICSubstCongr.conv_subslet (Σ := Σ)).
 
 (** Two contexts that differ only in binder names are related. *)
 Lemma cumul_ctx_alpha {Γ A B} :
@@ -2887,16 +2888,16 @@ Proof using wfΣ gaps hIndLF.
     as [hrelp hrelb].
   assert (wfΔu : wf_local Σ (Γ ,,, Pu ,,, Ξu)).
   { pose proof (h := PCUICChainProdInj.ctor_telescope_wf_local declc cu wfΓ).
-    rewrite (PCUICChainProdInj.ctor_telescope_split (cdecl := cdecl) hclp hassp cu) in h.
-    rewrite -app_context_assoc. exact h. }
+    rw (PCUICChainProdInj.ctor_telescope_split (cdecl := cdecl) hclp hassp cu) in h.
+    rw -app_context_assoc. exact h. }
   assert (wfPu : wf_local Σ (Γ ,,, Pu)).
   { apply All_local_env_app_inv in wfΔu as [w _]. exact w. }
   assert (hcs2p : PCUICSubstCongr.conv_subslet2 (Σ := Σ) Γ (List.rev pars) (List.rev pars') Pu Pu')
     by exact (PCUICSubstCongr.conv_subslet2_of_conv_subslet Pu Pu' wfΓ wfPu hassPu hrelp hconvp).
   assert (wfΔu' : wf_local Σ (Γ ,,, Pu' ,,, Ξu')).
   { pose proof (h := PCUICChainProdInj.ctor_telescope_wf_local declc cu' wfΓ).
-    rewrite (PCUICChainProdInj.ctor_telescope_split (cdecl := cdecl) hclp hassp cu') in h.
-    rewrite -app_context_assoc. exact h. }
+    rw (PCUICChainProdInj.ctor_telescope_split (cdecl := cdecl) hclp hassp cu') in h.
+    rw -app_context_assoc. exact h. }
   assert (wfPu' : wf_local Σ (Γ ,,, Pu')).
   { apply All_local_env_app_inv in wfΔu' as [w _]. exact w. }
   assert (hccp : cumul_ctx Σ (Γ ,,, Pu') (Γ ,,, Pu))
@@ -2989,16 +2990,16 @@ Lemma inst_pred_ctx_shape {ind mdecl idecl u pars} :
   :: inst_case_context pars u (ind_indices idecl).
 Proof using Type.
   intros cu hassp hlen.
-  rewrite PCUICCasePredicate.inst_case_ind_predicate_context
+  rw PCUICCasePredicate.inst_case_ind_predicate_context
     (expand_lets_ctx_assumption_context _ _ hassp).
   f_equal. f_equal.
-  rewrite subst_instance_mkApps /to_extended_list
+  rw subst_instance_mkApps /to_extended_list
     PCUICUnivSubst.map_subst_instance_to_extended_list_k.
   cbn [subst_instance subst_instance_constr].
   assert (huid : subst_instance_instance u
             (Instance.of_level_instance (abstract_instance (ind_universes mdecl))) = u)
     by exact (PCUICUnivSubstitutionConv.subst_instance_id_mdecl Σ u mdecl cu).
-  rewrite huid.
+  rw huid.
   exact (pred_head_args hlen).
 Qed.
 
@@ -3020,17 +3021,17 @@ Proof using wfΣ hIndLF.
   pose proof (hassu := PCUICChainProdInj.assumption_context_subst_instance p.(puinst) _ hass).
   pose proof (e := PCUICChainProdInj.context_subst_assumption_rev hassu cs). subst sb.
   assert (hnp : #|p.(pparams)| = #|ind_params mdecl|).
-  { rewrite (proj1 wfpred) -(onNpars (on_declared_inductive hd).1).
+  { rw (proj1 wfpred) -(onNpars (on_declared_inductive hd).1).
     exact (PCUICChainProdInj.assumption_context_len hassp). }
   split; [exact hnp|].
   pose proof (hl := context_subst_length cs).
-  rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx in sub.
+  rw PCUICUnivSubstitutionConv.subst_instance_app_ctx in sub.
   destruct (subslet_app_inv sub) as [hs _].
-  rewrite List.rev_app_distr in hs.
+  rw List.rev_app_distr in hs.
   assert (hli : #|(ind_indices idecl)@[p.(puinst)]| = #|List.rev indices|).
-  { move: hl. rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx.
-    rewrite !length_app !List.length_rev !length_app !subst_instance_length. lia. }
-  rewrite hli skipn_all_app in hs. exact hs.
+  { move: hl. rw PCUICUnivSubstitutionConv.subst_instance_app_ctx.
+    rw !length_app !List.length_rev !length_app !subst_instance_length. lia. }
+  rw hli skipn_all_app in hs. exact hs.
 Qed.
 
 Lemma all3_spec_all2 {Γ l l' tys} :
@@ -3081,20 +3082,20 @@ Proof using wfΣ gaps hInj hAg hIndLF.
   pose proof (hlen' := All2_length hall).
   assert (hca : forall l : list term, #|l| = #|ind_params mdecl| ->
                  context_assumptions (ind_params mdecl) = #|l|)
-    by (intros l e; rewrite e; exact (PCUICChainProdInj.assumption_context_len hassp)).
-  rewrite (inst_pred_ctx_shape cu hassp (hca pars hlen))
+    by (intros l e; rw e; exact (PCUICChainProdInj.assumption_context_len hassp)).
+  rw (inst_pred_ctx_shape cu hassp (hca pars hlen))
           (inst_pred_ctx_shape cu' hassp (hca pars' ltac:(lia))).
   constructor.
   - exact (PCUICChainProdInj.ind_indices_rel_gen gaps _ _ hd
              (PCUICChainProdInj.ind_params_indices_wf_local hd) hassp cu cu' hui wfΔ hconvp).
   - assert (hlenI : #|ind_indices idecl| = #|inst_case_context pars u (ind_indices idecl)|)
-      by (rewrite /inst_case_context; now len).
+      by (rw /inst_case_context; now len).
     pose proof (wfI := typing_wf_local hT).
     assert (hall' := all2_spec_lift (Ξ := inst_case_context pars u (ind_indices idecl)) wfI hall).
-    rewrite -hlenI in hall'.
+    rw -hlenI in hall'.
     assert (hle : #|ind_indices idecl|
                   <= #|Δ ,,, inst_case_context pars u (ind_indices idecl)|)
-      by (rewrite hlenI /app_context length_app; lia).
+      by (rw hlenI /app_context length_app; lia).
     pose proof (c := ind_app_conv (ind_indices idecl) hd cu cu' hui hle hT hall').
     eapply all_decls_alpha_vass; [reflexivity|].
     split; [split; [exact c|exact hT]|].
@@ -3113,7 +3114,7 @@ Proof using wfΣ.
   intros hc hb w hX hY ex ey h.
   split; [exact (conv_ctx_rel_move hc w hX ex ey h)|split; [exact w|]].
   apply ctx_bodies_eq_app_assumptions; [exact hb| | |].
-  - rewrite (All2_length ex) (All2_length ey). exact (All2_fold_length h).
+  - rw (All2_length ex) (All2_length ey). exact (All2_fold_length h).
   - exact (assumption_context_bodies
              (PCUICChainProdInj.assumption_context_alpha
                 (PCUICChainProdInj.eq_context_upto_names_sym ex) hX)).
@@ -3153,33 +3154,33 @@ Proof using wfΣ gaps hInj hAg hIndLF hCtorLF.
   assert (wfPu : wf_local Σ (Δ ,,, (ind_params mdecl)@[p.(puinst)])).
   { pose proof (h := PCUICChainProdInj.ind_telescope_wf_local hd cu
                        (PCUICChainProdInj.ind_params_indices_wf_local hd) wfΔ).
-    rewrite PCUICUnivSubstitutionConv.subst_instance_app_ctx app_context_assoc in h.
+    rw PCUICUnivSubstitutionConv.subst_instance_app_ctx app_context_assoc in h.
     exact (All_local_env_app_inv h).1. }
   pose proof (hconvp := conv_subslet_of_spec wfPu hassPu hsub
                           (All2_rev _ _ _ _ _ hall)).
   pose proof (hass := hIndLF _ _ _ hd).
   destruct (assumption_context_app _ _ hass) as [hassi _].
   split.
-  - rewrite (case_predicate_context_eq epctx) in wfpctx.
+  - rw (case_predicate_context_eq epctx) in wfpctx.
     pose proof (ex := inst_case_context_alpha p.(pparams) p.(puinst) _ _ epctx).
     pose proof (ey := inst_case_context_alpha p'.(pparams) p'.(puinst) _ _ epctx').
     assert (hca : context_assumptions (ind_params mdecl) = #|p.(pparams)|)
-      by (rewrite hlen; exact (PCUICChainProdInj.assumption_context_len hassp)).
+      by (rw hlen; exact (PCUICChainProdInj.assumption_context_len hassp)).
     assert (hca' : context_assumptions (ind_params mdecl) = #|p'.(pparams)|)
-      by (rewrite hlen'; exact (PCUICChainProdInj.assumption_context_len hassp)).
+      by (rw hlen'; exact (PCUICChainProdInj.assumption_context_len hassp)).
     assert (hX0 : forall pars u, context_assumptions (ind_params mdecl) = #|pars| ->
               consistent_instance_ext Σ (ind_universes mdecl) u ->
               assumption_context (inst_case_context pars u
                                     (ind_predicate_context ci mdecl idecl))).
-    { intros pars u e cu0. rewrite (inst_pred_ctx_shape cu0 hassp e).
+    { intros pars u e cu0. rw (inst_pred_ctx_shape cu0 hassp e).
       constructor. apply PCUICValidityProj.assumption_context_subst_context.
       exact (PCUICChainProdInj.assumption_context_subst_instance _ _ hassi). }
     (* the last binder's type, at the instantiated indices *)
-    pose proof (ex0 := ex). rewrite (inst_pred_ctx_shape cu hassp hca) in ex0.
+    pose proof (ex0 := ex). rw (inst_pred_ctx_shape cu hassp hca) in ex0.
     destruct (PCUICCasePredicate.eq_context_upto_names_cons_r ex0)
       as [D [Xr [eX [hD hXr]]]].
     pose proof (wfX := wfpctx). unfold inst_case_predicate_context in wfX.
-    rewrite eX in wfX.
+    rw eX in wfX.
     destruct (All_local_env_tip wfX) as [wfXr hjD].
     pose proof (hDb := PCUICCasePredicate.eq_decl_upto_names_body hD).
     pose proof (hDt := PCUICCasePredicate.eq_decl_upto_names_type hD).
@@ -3198,7 +3199,7 @@ Proof using wfΣ gaps hInj hAg hIndLF hCtorLF.
               (inst_case_context pars u (cstr_branch_context ci mdecl cdecl))).
     { intros pars u. apply PCUICValidityProj.assumption_context_subst_context.
       apply PCUICChainProdInj.assumption_context_subst_instance.
-      rewrite /cstr_branch_context (expand_lets_ctx_assumption_context _ _ hassp).
+      rw /cstr_branch_context (expand_lets_ctx_assumption_context _ _ hassp).
       apply PCUICValidityProj.assumption_context_subst_context.
       exact (hCtorLF _ _ _ _ _ hdc). }
     exact (ctx_move_of_rel hc hb wfbr (hCB _ _) (hCB _ _)
@@ -3250,9 +3251,9 @@ Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
     pose proof (hmR := (case_contexts_conv Δ Δ ci px pD pty1 psx psD indx indD mdecl idecl
                           (ctx_move_refl hm.2.1) hd sx sD cxD').1).
     pose proof (ret2' := move_spec hmR ret2).
-    rewrite e1 in hret.
+    rw e1 in hret.
     pose proof (ret2a := spec_align gaps hAg (spec_typed gaps ret1).2 ret2').
-    rewrite e2 in orc.
+    rw e2 in orc.
     exact (orc _ hm1 Conv _ _ psx hret (spec_typed gaps ret2a).2 ret1 ret2a).
 Qed.
 
@@ -3289,7 +3290,7 @@ Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
                 (case_predicate_term ci mdecl idecl pD) k cdecl).2) in *.
   set (TX := (case_branch_type ci mdecl idecl px brx
                 (case_predicate_term ci mdecl idecl px) k cdecl).2) in *.
-  rewrite eqD in hbD, orc. rewrite eqx in wfx, hbx.
+  rw eqD in hbD, orc. rw eqx in wfx, hbx.
   clearbody TD TX.
   pose proof (hmv := (case_contexts_conv Δ Γ ci px pD pty1 psx psD indx indD mdecl idecl hm hd sx sD cxD).2
                        k cdecl brx brD hk ex eD wfx).
@@ -3344,7 +3345,7 @@ Proof using wfΣ gaps hAg hInj hIndLF hCtorLF.
       exact (hn (S j) c' e). }
     destruct (IH _ _ _ _ hn' eDs txs h1 h2) as [typs h].
     eexists (_ :: typs). constructor; [|exact h].
-    pose proof (hk := hn 0 cdecl eq_refl). rewrite Nat.add_0_r in hk.
+    pose proof (hk := hn 0 cdecl eq_refl). rw Nat.add_0_r in hk.
     exact (branch_hybrid hm hd hk sx sD cxD orc a ex (wfx, hbx) c c0).
 Qed.
 
@@ -3590,7 +3591,7 @@ Proof using wfΣ.
   intro h.
   destruct (PCUICNormalRename.case_typing_inv h)
     as (indices & ps & mdecl & idecl & _ & _ & hc & hs & _).
-  destruct hs. rewrite indices_eq. exact hc.
+  destruct hs. rw indices_eq. exact hc.
 Qed.
 
 Theorem normal_derivation_hybrid_complete j (h : normal_derivation Σ j) : hc_prop Σ j.

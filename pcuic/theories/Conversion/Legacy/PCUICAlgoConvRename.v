@@ -51,11 +51,11 @@ Lemma body_shape_rename_context {f Ξ i} :
 Proof.
   unfold body_shape.
   destruct (nth_error Ξ i) as [d|] eqn:e.
-  - rewrite (rename_context_nth_error _ _ _ _ e) /=.
+  - rw (rename_context_nth_error _ _ _ _ e) /=.
     now destruct d as [? [] ?].
-  - rewrite nth_error_None in e.
-    rewrite (proj2 (nth_error_None _ _)); [|reflexivity].
-    now rewrite rename_context_length.
+  - rw nth_error_None in e.
+    rw (proj2 (nth_error_None _ _)); [|reflexivity].
+    now rw rename_context_length.
 Qed.
 
 (** The shift of a body preserving renaming under a context extension is one
@@ -71,14 +71,14 @@ Proof.
   destruct (Nat.ltb_spec i n) as [hi|hi].
   - (* inside the extension, on both sides *)
     unfold body_shape.
-    rewrite nth_error_app_lt; [lia|].
-    rewrite nth_error_app_lt; [exact hi|].
+    rw nth_error_app_lt; [lia|].
+    rw nth_error_app_lt; [exact hi|].
     exact (body_shape_rename_context (f := f) (Ξ := Ξ) (i := i)).
   - (* past the extension: the shift lands past the renamed one *)
     unfold body_shape.
-    rewrite nth_error_app_ge; [lia|].
-    rewrite nth_error_app_ge; [exact hi|].
-    rewrite hlen.
+    rw nth_error_app_ge; [lia|].
+    rw nth_error_app_ge; [exact hi|].
+    rw hlen.
     replace (n + f (i - n) - n) with (f (i - n)) by lia.
     exact (h (i - n)).
 Qed.
@@ -101,7 +101,7 @@ Lemma ren_bodies_free {Γ Δ f i} :
   nth_error Γ i = None -> nth_error Δ (f i) = None.
 Proof.
   intros h e. specialize (h i). unfold body_shape in h.
-  rewrite e /= in h.
+  rw e /= in h.
   now destruct (nth_error Δ (f i)).
 Qed.
 
@@ -113,12 +113,12 @@ Lemma head_rename f t : head (rename f t) = rename f (head t).
 Proof.
   unfold head.
   destruct (decompose_app t) as [hd args] eqn:e.
-  now rewrite (decompose_app_rename (r := f) e).
+  now rw (decompose_app_rename (r := f) e).
 Qed.
 
 Lemma isFixApp_rename f t : isFixApp (rename f t) = isFixApp t.
 Proof.
-  unfold isFixApp. rewrite head_rename.
+  unfold isFixApp. rw head_rename.
   now destruct (head t).
 Qed.
 
@@ -126,7 +126,7 @@ Lemma isConstruct_app_rename f t : isConstruct_app (rename f t) = isConstruct_ap
 Proof.
   unfold isConstruct_app.
   change (fst (decompose_app ?x)) with (head x).
-  rewrite head_rename. now destruct (head t).
+  rw head_rename. now destruct (head t).
 Qed.
 
 (* Transport irrelevant-case typing data and its deep comparison under
@@ -185,7 +185,7 @@ Proof using Type.
   intros h w. split; [|exact (ren_bodies_eq_shiftn h.(rch_bodies))].
   split; [exact w|].
   eapply urenaming_ext.
-  { now rewrite length_app -shiftnP_add. }
+  { now rw length_app -shiftnP_add. }
   { reflexivity. }
   apply urenaming_context. exact h.(rch_ren).2.
 Qed.
@@ -197,9 +197,9 @@ Qed.
 Lemma rename_context_vass {f na A} :
   rename_context f [vass na A] = [vass na (rename f A)].
 Proof using Type.
-  rewrite rename_context_snoc0 /=.
+  rw rename_context_snoc0 /=.
   unfold rename_decl, map_decl, vass; cbn.
-  now rewrite (rename_ext _ _ (shiftn0 f) A).
+  now rw (rename_ext _ _ (shiftn0 f) A).
 Qed.
 
 Lemma ren_change_vass {Γ Δ f na A} :
@@ -209,9 +209,9 @@ Lemma ren_change_vass {Γ Δ f na A} :
 Proof using Type.
   intros h w.
   assert (w' : wf_local Σ (Δ ,,, rename_context f [vass na A]))
-    by (rewrite rename_context_vass; exact w).
+    by (rw rename_context_vass; exact w).
   pose proof (X := ren_change_app (Ξ := [vass na A]) h w').
-  rewrite rename_context_vass in X. exact X.
+  rw rename_context_vass in X. exact X.
 Qed.
 
 (** Typing and its two derived judgements, transported. *)
@@ -252,28 +252,28 @@ Lemma rename_fix_recursive_inductive f (mfix : mfixpoint term) idx ind :
   fix_recursive_inductive
     (map (map_def (rename f) (rename (shiftn #|mfix| f))) mfix) idx = Some ind.
 Proof using Type.
-  unfold fix_recursive_inductive. rewrite nth_error_map.
+  unfold fix_recursive_inductive. rw nth_error_map.
   destruct (nth_error mfix idx) as [d|] eqn:hd; cbn; [|discriminate].
   destruct d as [na ty bo rarg]; cbn.
   pose proof (hdp := rename_decompose_prod_assum f [] ty).
-  rewrite shiftn0 in hdp. cbn in hdp. rewrite hdp.
+  rw shiftn0 in hdp. cbn in hdp. rw hdp.
   destruct (decompose_prod_assum [] ty) as [ctx concl].
-  rewrite -(rename_smash_context f []).
+  rw -(rename_smash_context f []).
   destruct (nth_error (List.rev (smash_context [] ctx)) rarg) eqn:hnth;
     [|discriminate].
   pose proof (hlen := nth_error_Some_length hnth). len in hlen. simpl in hlen.
   destruct (nth_error (List.rev (rename_context f (smash_context [] ctx))) rarg)
     eqn:hnth'.
   2:{ eapply nth_error_None in hnth'. len in hnth'. cbn in hnth'. lia. }
-  rewrite nth_error_rev_inv in hnth; len; auto.
+  rw nth_error_rev_inv in hnth; len; auto.
   len in hnth. simpl in hnth.
-  rewrite nth_error_rev_inv in hnth'; len; auto.
+  rw nth_error_rev_inv in hnth'; len; auto.
   len in hnth'. simpl in hnth'.
-  rewrite nth_error_rename_context /= hnth /= in hnth'. noconf hnth'. simpl.
+  rw nth_error_rename_context /= hnth /= in hnth'. noconf hnth'. simpl.
   destruct (decompose_app (decl_type c)) as [hd0 argl] eqn:da. cbn.
   destruct hd0 => /= //.
-  eapply decompose_app_inv in da. rewrite da.
-  rewrite rename_mkApps. simpl. rewrite decompose_app_mkApps //.
+  eapply decompose_app_inv in da. rw da.
+  rw rename_mkApps. simpl. rw decompose_app_mkApps //.
 Qed.
 
 Lemma rename_fix_relevance f (mfix : mfixpoint term) idx r :
@@ -283,7 +283,7 @@ Lemma rename_fix_relevance f (mfix : mfixpoint term) idx r :
 Proof using Type.
   unfold fix_relevance.
   destruct (fix_recursive_inductive mfix idx) as [ind|] eqn:hi; [|discriminate].
-  now rewrite (rename_fix_recursive_inductive f mfix idx ind hi).
+  now rw (rename_fix_recursive_inductive f mfix idx ind hi).
 Qed.
 
 (** ** Weak head normal forms
@@ -300,21 +300,21 @@ Proof using wfΣ hDCR.
   - intros i e. apply whne_tRel. exact (ren_bodies_assumption h.(rch_bodies) e).
   - intros c u decl d e. now eapply whne_tConst.
   - intros f0 a _ IH e. apply whne_tApp; [exact IH|].
-    now rewrite isFixApp_rename.
-  - intros mfix idx args hu. rewrite rename_mkApps /=.
+    now rw isFixApp_rename.
+  - intros mfix idx args hu. rw rename_mkApps /=.
     eapply whne_tFix_undef.
-    unfold unfold_fix in *. rewrite nth_error_map.
+    unfold unfold_fix in *. rw nth_error_map.
     now destruct (nth_error mfix idx).
-  - intros mfix idx args narg fn hu hn. rewrite rename_mkApps /=.
+  - intros mfix idx args narg fn hu hn. rw rename_mkApps /=.
     eapply whne_tFix_short; [exact (rename_unfold_fix _ _ _ _ f hu)|].
-    rewrite nth_error_map. now rewrite hn.
-  - intros mfix idx args narg fn a hu hn _ IH. rewrite rename_mkApps /=.
+    rw nth_error_map. now rw hn.
+  - intros mfix idx args narg fn a hu hn _ IH. rw rename_mkApps /=.
     eapply whne_tFix_stuck; [exact (rename_unfold_fix _ _ _ _ f hu)| |exact IH].
-    rewrite nth_error_map hn //.
+    rw nth_error_map hn //.
   - intros mfix idx args narg fn a hu hn hfr.
-    rewrite rename_mkApps /=.
+    rw rename_mkApps /=.
     eapply whne_tFix_irrel; [exact (rename_unfold_fix _ _ _ _ f hu)| |].
-    + rewrite nth_error_map hn //.
+    + rw nth_error_map hn //.
     + exact (rename_fix_relevance f mfix idx Irrelevant hfr).
   - (* only the scrutinee's typing has to move *)
     intros ci p c brs T ht hrel _ IH.
@@ -329,15 +329,15 @@ Proof using wfΣ hDCR.
     intros ci p c mdecl idecl indices hd hc ht hirr.
     eapply whne_tCase_empty; [exact hd|exact hc| |exact hirr].
     pose proof (ht' := ty_ren h ht).
-    rewrite ?rename_mkApps ?map_app /= in ht'. cbn. exact ht'.
+    rw ?rename_mkApps ?map_app /= in ht'. cbn. exact ht'.
   - intros p c _ IH. now apply whne_tProj.
   - intros t _ IH. now apply whnf_ne.
   - intros s. apply whnf_tSort.
   - intros na A B. apply whnf_tProd.
   - intros na A t. apply whnf_tLambda.
-  - intros i u args. rewrite rename_mkApps /=. apply whnf_tInd.
-  - intros i k u args. rewrite rename_mkApps /=. apply whnf_tConstruct.
-  - intros mfix idx args. rewrite rename_mkApps /=. apply whnf_tCoFix.
+  - intros i u args. rw rename_mkApps /=. apply whnf_tInd.
+  - intros i k u args. rw rename_mkApps /=. apply whnf_tConstruct.
+  - intros mfix idx args. rw rename_mkApps /=. apply whnf_tCoFix.
 Qed.
 
 Lemma whne_rename {Γ Δ f t} :
@@ -377,10 +377,10 @@ Proof using wfΣ hDCR.
     | pr c c' rstep ih ]; intros [T' hT].
 
   (* --- wh_beta ------------------------------------------------------- *)
-  - rewrite rename_subst10. cbn. apply wh_beta.
+  - rw rename_subst10. cbn. apply wh_beta.
 
   (* --- wh_zeta ------------------------------------------------------- *)
-  - rewrite rename_subst10. cbn. apply wh_zeta.
+  - rw rename_subst10. cbn. apply wh_zeta.
 
   (* --- wh_rel: the body stored at the target variable is the renamed
          body, which is the last conjunct of [urenaming] ----------------- *)
@@ -389,17 +389,17 @@ Proof using wfΣ hDCR.
     destruct (nth_error Γ i) as [decl|] eqn:enth; [|discriminate].
     destruct (h.(rch_ren).2 i decl hP enth) as (decl' & e' & _ & _ & hb).
     cbn in e. injection e as ebody.
-    rewrite ebody in hb. cbn in hb.
+    rw ebody in hb. cbn in hb.
     destruct (decl_body decl') as [body'|] eqn:eb; cbn in hb; [|discriminate].
     injection hb as hb.
     assert (eq : rename f (lift0 (S i) body) = lift0 (S (f i)) body').
-    { rewrite !lift_rename !rename_compose. exact hb. }
-    cbn. rewrite eq. eapply wh_rel.
-    rewrite e' /= eb //.
+    { rw !lift_rename !rename_compose. exact hb. }
+    cbn. rw eq. eapply wh_rel.
+    rw e' /= eb //.
 
   (* --- wh_delta: the constant's body is closed ------------------------ *)
-  - cbn. rewrite rename_subst_instance.
-    rewrite (rename_closed f _ (declared_constant_closed_body _ _ _ _ wfΣ hdecl hbody)).
+  - cbn. rw rename_subst_instance.
+    rw (rename_closed f _ (declared_constant_closed_body _ _ _ _ wfΣ hdecl hbody)).
     now eapply wh_delta.
 
   (* --- wh_iota: [rename_iota_red] needs the branch context closed with
@@ -410,61 +410,61 @@ Proof using wfΣ hDCR.
       pose proof (hbr := nth_error_forallb hnth hb) end.
     unfold test_branch_k in hbr. move/andP: hbr => [] hbctx _.
     assert (hskip : #|skipn ci.(ci_npar) args| = context_assumptions br.(bcontext)).
-    { rewrite length_skipn hlen. lia. }
-    rewrite (rename_iota_red f p ci.(ci_npar) args br hskip hbctx).
-    cbn [rename]. rewrite rename_mkApps. cbn [rename].
+    { rw length_skipn hlen. lia. }
+    rw (rename_iota_red f p ci.(ci_npar) args br hskip hbctx).
+    cbn [rename]. rw rename_mkApps. cbn [rename].
     eapply wh_iota.
     (* [wh_iota] now pins its two premises to the predicate's inductive
        application, so both have to be pushed through the renaming rather than
        taken as they come; [rename_predicate] leaves [puinst] alone and maps
        [pparams], which is what [cbn] exposes. *)
     + pose proof (hty' := ty_ren h hty).
-      rewrite ?rename_mkApps ?map_app /= in hty'. cbn. exact hty'.
+      rw ?rename_mkApps ?map_app /= in hty'. cbn. exact hty'.
     + pose proof (hcase' := ty_ren h hcase).
-      cbn [rename] in hcase'. rewrite rename_mkApps /= in hcase'. exact hcase'.
+      cbn [rename] in hcase'. rw rename_mkApps /= in hcase'. exact hcase'.
     + (* the operational selector reads the DECLARATION, which a renaming
          does not touch *)
       exact hlook.
-    + rewrite nth_error_map hnth //.
-    + cbn. rewrite length_map hlen //.
+    + rw nth_error_map hnth //.
+    + cbn. rw length_map hlen //.
 
   (* --- wh_iota_irrel: the data and the two normalization witnesses are
          moved by [DeepCaseDataRename], which also reports that the reduct is
          the renamed one --------------------------------------------------- *)
   - destruct (hDCR Γ Δ f ci p c brs d nl nr true h.(rch_ren) hl hr heq)
       as (d' & nl' & nr' & hl' & hr' & heq' & ered).
-    cbn [rename]. rewrite -ered.
+    cbn [rename]. rw -ered.
     exact (wh_iota_irrel Σ Δ _ _ _ _ d' nl' nr' hl' hr' heq').
 
   (* --- the two cofix unfoldings -------------------------------------- *)
-  - cbn. rewrite !rename_mkApps /=.
+  - cbn. rw !rename_mkApps /=.
     eapply wh_cofix_case;
       [|exact hlook|exact (rename_unfold_cofix _ _ _ _ f hu)].
     pose proof (htc' := ty_ren h htc).
-    rewrite ?rename_mkApps /= in htc'. exact htc'.
-  - cbn. rewrite !rename_mkApps /=.
+    rw ?rename_mkApps /= in htc'. exact htc'.
+  - cbn. rw !rename_mkApps /=.
     eapply wh_cofix_proj. exact (rename_unfold_cofix _ _ _ _ f hu).
 
   (* --- wh_proj ------------------------------------------------------- *)
-  - cbn. rewrite rename_mkApps /=. eapply wh_proj.
-    rewrite nth_error_map hnth //.
+  - cbn. rw rename_mkApps /=. eapply wh_proj.
+    rw nth_error_map hnth //.
 
   (* --- wh_fix -------------------------------------------------------- *)
-  - cbn. rewrite !rename_mkApps map_app /=.
+  - cbn. rw !rename_mkApps map_app /=.
     eapply wh_fix.
     + exact (rename_unfold_fix _ _ _ _ f hu).
-    + rewrite length_map //.
+    + rw length_map //.
     + exact (rename_fix_relevance f mfix idx Relevant hfr).
-    + now rewrite isConstruct_app_rename.
+    + now rw isConstruct_app_rename.
     + exact (ty_ren h hty).
     + exact (is_rel_ren h hrel).
 
   (* --- the congruences: the induction hypothesis wants a typing of the
          SUBTERM the rule steps in, which the three inversions of
          Conversion/Legacy/PCUICAlgoConvRenameIota.v supply --------------------- *)
-  - cbn. rewrite !rename_mkApps /=.
+  - cbn. rw !rename_mkApps /=.
     eapply wh_fix_arg; [exact (rename_unfold_fix _ _ _ _ f hu)| | | |].
-    + rewrite length_map //.
+    + rw length_map //.
     + exact (ty_ren h hta).
     + exact (rename_fix_relevance f mfix idx Relevant hfr).
     + apply ih. exact (typing_tApp_inv hT _ _ eq_refl).2.
@@ -533,7 +533,7 @@ Proof using Type.
   - cbn [rename]. eapply cs_let.
     + pose proof (hS _ _ hz) as h. cbn [rename] in h. exact h.
     + pose proof (hS _ _ hs) as h.
-      cbn [rename] in h. rewrite rename_subst10 in h. exact h.
+      cbn [rename] in h. rw rename_subst10 in h. exact h.
     + rewrite <- rename_subst10. exact ih.
 Qed.
 
@@ -661,9 +661,9 @@ Proof using wfΣ hDCR.
 
   (* --- cd_ne_ind ------------------------------------------------------ *)
   - intros Γ pb t u i univ args M ht hu hnt hnu c IH Δ f h.
-    rewrite rename_mkApps. cbn [rename]. eapply cd_ne_ind.
-    + pose proof (X := ty_ren h ht). rewrite rename_mkApps in X. exact X.
-    + pose proof (X := ty_ren h hu). rewrite rename_mkApps in X. exact X.
+    rw rename_mkApps. cbn [rename]. eapply cd_ne_ind.
+    + pose proof (X := ty_ren h ht). rw rename_mkApps in X. exact X.
+    + pose proof (X := ty_ren h hu). rw rename_mkApps in X. exact X.
     + exact (whne_rename h hnt).
     + exact (whne_rename h hnu).
     + exact (IH _ _ h).
@@ -687,8 +687,8 @@ Proof using wfΣ hDCR.
     + exact (whnf_rename h wu).
     + pose proof (X := IH _ _ (ren_change_vass h wext)).
       cbn [rename] in X.
-      rewrite !(rename_shiftnk f 1 0) in X.
-      rewrite (rename_ext _ _ (shiftn0 f) t) (rename_ext _ _ (shiftn0 f) u) in X.
+      rw !(rename_shiftnk f 1 0) in X.
+      rw (rename_ext _ _ (shiftn0 f) t) (rename_ext _ _ (shiftn0 f) u) in X.
       replace (shiftn 1 f 0) with 0 in X by reflexivity.
       exact X.
 
@@ -696,11 +696,11 @@ Proof using wfΣ hDCR.
   - intros Γ pb t u p mdecl idecl cdecl pdecl univ args hd ind nargs hlen
       ht hu wt wu a IHa Δ f h.
     destruct hd as [hdc [hdn hdnp]].
-    rewrite rename_mkApps. cbn [rename]. eapply cd_eta_record.
+    rw rename_mkApps. cbn [rename]. eapply cd_eta_record.
     + split; [exact hdc|split; [exact hdn|exact hdnp]].
-    + cbn. rewrite length_map. exact hlen.
-    + pose proof (X := ty_ren h ht). rewrite rename_mkApps in X. exact X.
-    + pose proof (X := ty_ren h hu). rewrite rename_mkApps in X. exact X.
+    + cbn. rw length_map. exact hlen.
+    + pose proof (X := ty_ren h ht). rw rename_mkApps in X. exact X.
+    + pose proof (X := ty_ren h hu). rw rename_mkApps in X. exact X.
     + exact (whnf_rename h wt).
     + exact (whnf_rename h wu).
     + apply forall_nth_error_Alli. intros i pd hnth. cbn.
@@ -712,12 +712,12 @@ Proof using wfΣ hDCR.
       assert (e : rename f (subst0 (t :: List.rev args) (proj_type pd)@[univ])
                 = subst0 (rename f t :: List.rev (map (rename f) args))
                     (proj_type pd)@[univ]).
-      { rewrite rename_subst0. cbn. rewrite map_rev. f_equal.
-        rewrite rename_subst_instance. f_equal.
-        rewrite rename_closedn;
-          [rewrite List.length_rev hlen; exact (declared_projection_closed_type hdp)
+      { rw rename_subst0. cbn. rw map_rev. f_equal.
+        rw rename_subst_instance. f_equal.
+        rw rename_closedn;
+          [rw List.length_rev hlen; exact (declared_projection_closed_type hdp)
           |reflexivity]. }
-      rewrite -e. cbn [rename] in IHi. exact IHi.
+      rw -e. cbn [rename] in IHi. exact IHi.
 
   (* --- cd_Sort -------------------------------------------------------- *)
   - intros Γ pb s s' S wfΓ ws ws' wS cs cS Δ f h.
@@ -746,9 +746,9 @@ Proof using wfΣ hDCR.
   - intros Γ pb i u u' s S args args' mdecl idecl wfΓ hdecl hc hc' hu sp IHsp
       ws wS cS ht ht' Δ f h.
     assert (e : rename f (ind_type idecl)@[u] = (ind_type idecl)@[u]).
-    { rewrite rename_subst_instance. f_equal. apply rename_closed.
+    { rw rename_subst_instance. f_equal. apply rename_closed.
       eapply declared_inductive_closed_type; eassumption. }
-    rewrite !rename_mkApps. cbn [rename].
+    rw !rename_mkApps. cbn [rename].
     eapply cd_Ind with (s := s) (S := S).
     + exact (rch_wf h).
     + exact hdecl.
@@ -758,12 +758,12 @@ Proof using wfΣ hDCR.
     + pose proof (X := conv_spine_all_rename (f := f) (Δ := Δ)
                          (Q := fun Δ0 t v A => Σ ;;; Δ0 ⊢ t ≤A[Conv] v : A) IHsp
                          (fun x y z r X => X _ _ h) (fun t u => ty_ren h)).
-      cbn [rename] in X. now rewrite e in X.
+      cbn [rename] in X. now rw e in X.
     + exact ws.
     + exact wS.
     + exact cS.
-    + pose proof (X := ty_ren h ht). rewrite rename_mkApps in X. exact X.
-    + pose proof (X := ty_ren h ht'). rewrite rename_mkApps in X. exact X.
+    + pose proof (X := ty_ren h ht). rw rename_mkApps in X. exact X.
+    + pose proof (X := ty_ren h ht'). rw rename_mkApps in X. exact X.
 
   (* --- cd_Construct --------------------------------------------------- *)
   - intros Γ pb i k u u' A T s args args' mdecl idecl cdecl wfΓ hdecl hc hc' hu
@@ -772,7 +772,7 @@ Proof using wfΣ hDCR.
                 = type_of_constructor mdecl cdecl (i, k) u).
     { apply rename_closed.
       eapply declared_constructor_closed_type; eassumption. }
-    rewrite !rename_mkApps. cbn [rename].
+    rw !rename_mkApps. cbn [rename].
     eapply cd_Construct with (T := rename f T) (s := s).
     + exact (rch_wf h).
     + exact hdecl.
@@ -782,11 +782,11 @@ Proof using wfΣ hDCR.
     + pose proof (X := conv_spine_all_rename (f := f) (Δ := Δ)
                          (Q := fun Δ0 t v A0 => Σ ;;; Δ0 ⊢ t ≤A[Conv] v : A0) IHsp
                          (fun x y z r X => X _ _ h) (fun t u => ty_ren h)).
-      now rewrite e in X.
+      now rw e in X.
     + pose proof (X := ty_ren h hA). cbn [rename] in X. exact X.
     + pose proof (X := IHre _ _ h). cbn [rename] in X. exact X.
-    + pose proof (X := ty_ren h ht). rewrite rename_mkApps in X. exact X.
-    + pose proof (X := ty_ren h ht'). rewrite rename_mkApps in X. exact X.
+    + pose proof (X := ty_ren h ht). rw rename_mkApps in X. exact X.
+    + pose proof (X := ty_ren h ht'). rw rename_mkApps in X. exact X.
 
   (* --- cd_CoFix ------------------------------------------------------- *)
   (* The same transports as [cn_CoFix] below, plus the two premises that carry
@@ -806,11 +806,11 @@ Proof using wfΣ hDCR.
       exact (typing_wf_local hs). }
     pose proof (hren := ren_change_app h (wfl_rename wfx h)).
     pose proof (hren' := ren_change_app h (wfl_rename wfx' h)).
-    rewrite fix_context_length in hren.
-    rewrite fix_context_length in hren'.
+    rw fix_context_length in hren.
+    rw fix_context_length in hren'.
     cbn [rename].
     eapply cd_CoFix.
-    + rewrite nth_error_map hnth //.
+    + rw nth_error_map hnth //.
     + exact (rch_wf h).
     + eapply cofix_guard_rename; [exact h.(rch_ren).2|exact hg].
     + eapply cofix_guard_rename; [exact h.(rch_ren).2|exact hg'].
@@ -818,22 +818,22 @@ Proof using wfΣ hDCR.
       intros d hd. unfold on_def_type in *. exact (lt_ren h hd).
     + apply All_map. eapply All_impl; [exact hbod|].
       intros x Hx. unfold on_def_body in *.
-      rewrite fix_context_length length_map /=.
+      rw fix_context_length length_map /=.
       relativize (lift0 _ _).
       1: refine (lt_ren _ Hx).
-      2:{ len. rewrite -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+      2:{ len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
           f_equal. exact (rename_ext _ _ (shiftn0 f) _). }
-      rewrite rename_fix_context. exact hren.
+      rw rename_fix_context. exact hren.
     + apply All_map. eapply All_impl; [exact hty'|].
       intros d hd. unfold on_def_type in *. exact (lt_ren h hd).
     + apply All_map. eapply All_impl; [exact hbod'|].
       intros x Hx. unfold on_def_body in *.
-      rewrite fix_context_length length_map /=.
+      rw fix_context_length length_map /=.
       relativize (lift0 _ _).
       1: refine (lt_ren _ Hx).
-      2:{ len. rewrite -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
+      2:{ len. rw -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
           f_equal. exact (rename_ext _ _ (shiftn0 f) _). }
-      rewrite rename_fix_context. exact hren'.
+      rw rename_fix_context. exact hren'.
     + now eapply rename_wf_cofixpoint.
     + now eapply rename_wf_cofixpoint.
     + unfold cumul_mfixpoint. apply All2_map.
@@ -845,10 +845,10 @@ Proof using wfΣ hDCR.
       * pose proof (Y := IHdty _ _ h). cbn [rename] in Y. exact Y.
       * split; [|exact hr].
         pose proof (Y := IHdbod _ _ hren).
-        rewrite fix_context_length in Y.
-        rewrite rename_fix_context hlen.
+        rw fix_context_length in Y.
+        rw rename_fix_context hlen.
         relativize (lift0 _ _); [exact Y|].
-        len. rewrite -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+        len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
         f_equal. exact (rename_ext _ _ (shiftn0 f) _).
     + pose proof (X := ty_ren h hAs). cbn [rename] in X. exact X.
     + pose proof (Y := IHre _ _ h). cbn [rename] in Y. exact Y.
@@ -860,13 +860,13 @@ Proof using wfΣ hDCR.
   (* --- cn_Const ------------------------------------------------------- *)
   - intros Γ pb c decl u u' wfΓ hdecl hcu hcu' hcmp Δ f h.
     assert (e : rename f (cst_type decl)@[u] = (cst_type decl)@[u]).
-    { rewrite rename_subst_instance. f_equal. apply rename_closed.
+    { rw rename_subst_instance. f_equal. apply rename_closed.
       eapply declared_constant_closed_type; eassumption. }
-    rewrite e. cbn [rename]. eapply cn_Const; tea. exact (rch_wf h).
+    rw e. cbn [rename]. eapply cn_Const; tea. exact (rch_wf h).
 
   (* --- cn_App --------------------------------------------------------- *)
   - intros Γ pb t t' a a' na A B s hprod ht IHt ha IHa hne hne' Δ f h.
-    rewrite rename_subst10. cbn [rename]. eapply cn_App.
+    rw rename_subst10. cbn [rename]. eapply cn_App.
     + pose proof (X := ty_ren h hprod). cbn [rename] in X. exact X.
     + pose proof (X := IHt _ _ h). cbn [rename] in X. exact X.
     + exact (IHa _ _ h).
@@ -901,12 +901,12 @@ Proof using wfΣ hDCR.
     assert (hpars : forallb (on_free_vars (shiftnP #|Γ| xpred0)) p.(pparams)).
     { destruct (conv_ne_whnf_type_typed hc) as [s hs].
       pose proof (ho := subject_is_open_term hs).
-      rewrite on_free_vars_mkApps /= forallb_app in ho.
+      rw on_free_vars_mkApps /= forallb_app in ho.
       now move/andP: ho => [] ho _. }
     destruct (case_open_facts_typing hclΓ hdecl hret hside hbrty hpars)
       as [hpctx hpreturn hbrsf hptm].
     assert (hpctxof : on_free_vars_ctx (closedP #|p.(pparams)| xpredT) p.(pcontext))
-      by (now rewrite test_context_k_closed_on_free_vars_ctx in hpctx).
+      by (now rw test_context_k_closed_on_free_vars_ctx in hpctx).
     assert (epctx : rename_context f (case_predicate_context ci.(ci_ind) mdecl idecl p)
                   = case_predicate_context ci.(ci_ind) mdecl idecl (rename_predicate f p))
       by exact (rename_case_predicate_context (Σ := Σ) hdecl wfp).
@@ -931,11 +931,11 @@ Proof using wfΣ hDCR.
       - destruct hbrty as [_ Hbrs].
         eapply All2i_All_right; [exact Hbrs|].
         intros i cdecl br (eqbctx & wfbrctx & _ & _).
-        rewrite case_branch_type_fst in wfbrctx.
-        rewrite -(case_branch_context_eq (p := p) eqbctx). exact wfbrctx.
+        rw case_branch_type_fst in wfbrctx.
+        rw -(case_branch_context_eq (p := p) eqbctx). exact wfbrctx.
       - eapply All_impl; [exact hbrsf|].
         intros br hb. move/andP: hb => [] h1 _.
-        now rewrite test_context_k_closed_on_free_vars_ctx in h1. }
+        now rw test_context_k_closed_on_free_vars_ctx in h1. }
     assert (Hbr : cumul_branches (fun Γ' t u A => Σ ;;; Γ' ⊢ t ≤A[Conv] u : A) Δ
                     (rename_predicate f p)
                     (map (rename_branch f) brs) (map (rename_branch f) brs')
@@ -958,33 +958,33 @@ Proof using wfΣ hDCR.
         assert (hlb : #|br.(bcontext)| = #|br'.(bcontext)|)
           by exact (All2_length eqb).
         pose proof (X := IHbod _ _ (ren_change_app h (wfl_rename wfb h))).
-        rewrite inst_case_branch_context_length in X.
+        rw inst_case_branch_context_length in X.
         assert (Y : Σ ;;; Δ ,,, rename_context f (inst_case_branch_context p br)
                       ⊢ rename (shiftn #|br.(bcontext)| f) br.(bbody)
                       ≤A[Conv] rename (shiftn #|br'.(bcontext)| f) br'.(bbody)
                       : rename (shiftn #|br.(bcontext)| f) ty)
-          by (rewrite -hlb; exact X).
-        rewrite (inst_case_branch_context_rename f p br hofb). exact Y.
+          by (rw -hlb; exact X).
+        rw (inst_case_branch_context_rename f p br hofb). exact Y.
       - apply ih. assumption. }
     (* the goal, brought into the shape [cn_Case] concludes at *)
-    cbn [rename]. rewrite rename_mkApps map_app /=.
-    rewrite rename_it_mkLambda_or_LetIn.
+    cbn [rename]. rw rename_mkApps map_app /=.
+    rw rename_it_mkLambda_or_LetIn.
     relativize #|case_predicate_context ci.(ci_ind) mdecl idecl p|.
-    2: rewrite (case_predicate_context_length (ci := ci) wfp) //.
-    rewrite epctx.
+    2: rw (case_predicate_context_length (ci := ci) wfp) //.
+    rw epctx.
     eapply cn_Case.
     + exact hdecl.
     + (* the operational selector reads the DECLARATION, which a renaming
          does not touch *)
       exact hrelci.
-    + rewrite -epctx.
+    + rw -epctx.
       pose proof (X := ty_ren hrenp hret).
-      rewrite (case_predicate_context_length (ci := ci) wfp) in X. exact X.
+      rw (case_predicate_context_length (ci := ci) wfp) in X. exact X.
     + exact (csc_rename hdecl (csc_to_ren_conj hside) h.(rch_ren)).
     + exact (cbt_rename hdecl wfp (cbt_to_ren_conj hbrty) h.(rch_ren)).
-    + rewrite -epctx'.
+    + rw -epctx'.
       pose proof (X := ty_ren hrenp' hret').
-      rewrite (case_predicate_context_length (ci := ci) wfp') in X. exact X.
+      rw (case_predicate_context_length (ci := ci) wfp') in X. exact X.
     + exact (csc_rename hdecl (csc_to_ren_conj hside') h.(rch_ren)).
     + exact (cbt_rename hdecl wfp' (cbt_to_ren_conj hbrty') h.(rch_ren)).
     + (* cumul_predicate *)
@@ -996,9 +996,9 @@ Proof using wfΣ hDCR.
       refine (_, (huniv, (hpctxeq, _))).
       * exact (All3_all_map (g := rename f) IHpars3 (fun x y z r X => X _ _ h)).
       * assert (wicp : wf_local Σ (Γ ,,, inst_case_predicate_context p))
-          by (rewrite -hpeq; exact wpctx).
+          by (rw -hpeq; exact wpctx).
         pose proof (X := IHret2 _ _ (ren_change_app h (wfl_rename wicp h))).
-        rewrite inst_case_predicate_context_length in X.
+        rw inst_case_predicate_context_length in X.
         cbn [rename] in X.
         (* the two predicates' contexts have the same length, which is what
            lets the right-hand return type be renamed by its own shift *)
@@ -1006,13 +1006,13 @@ Proof using wfΣ hDCR.
                       ⊢ rename (shiftn #|p.(pcontext)| f) p.(preturn)
                       ≤A[Conv] rename (shiftn #|p'.(pcontext)| f) p'.(preturn)
                       : tSort ps)
-          by (rewrite -hlenp; exact X).
-        rewrite (inst_case_predicate_context_rename f p hpctxof). exact Y.
+          by (rw -hlenp; exact X).
+        rw (inst_case_predicate_context_rename f p hpctxof). exact Y.
     + pose proof (X := IHc _ _ h).
-      rewrite rename_mkApps map_app in X. cbn [rename] in X. exact X.
+      rw rename_mkApps map_app in X. cbn [rename] in X. exact X.
     + (* the scrutinee mirror premise, renamed the same way *)
       pose proof (X := IHc2 _ _ h).
-      rewrite rename_mkApps map_app in X. cbn [rename] in X. exact X.
+      rw rename_mkApps map_app in X. cbn [rename] in X. exact X.
     + exact Hbr.
 
   (* --- cn_Proj -------------------------------------------------------- *)
@@ -1021,18 +1021,18 @@ Proof using wfΣ hDCR.
     assert (e : rename f (subst0 (c :: List.rev args) (proj_type pdecl)@[u])
               = subst0 (rename f c :: List.rev (map (rename f) args))
                   (proj_type pdecl)@[u]).
-    { rewrite rename_subst0. cbn. rewrite map_rev. f_equal.
-      rewrite rename_subst_instance. f_equal.
-      rewrite rename_closedn;
-        [rewrite List.length_rev hlen; exact (declared_projection_closed_type hdecl)
+    { rw rename_subst0. cbn. rw map_rev. f_equal.
+      rw rename_subst_instance. f_equal.
+      rw rename_closedn;
+        [rw List.length_rev hlen; exact (declared_projection_closed_type hdecl)
         |reflexivity]. }
-    rewrite e. cbn [rename]. eapply cn_Proj.
+    rw e. cbn [rename]. eapply cn_Proj.
     + exact hdecl.
-    + rewrite length_map. exact hlen.
+    + rw length_map. exact hlen.
     + (* the sort premise travels along the same equation as the type *)
-      pose proof (Xs := ty_ren h hsp). cbn [rename] in Xs. rewrite e in Xs.
+      pose proof (Xs := ty_ren h hsp). cbn [rename] in Xs. rw e in Xs.
       exact Xs.
-    + pose proof (X := IHc _ _ h). rewrite rename_mkApps in X.
+    + pose proof (X := IHc _ _ h). rw rename_mkApps in X.
       cbn [rename] in X. exact X.
 
   (* --- cn_Fix --------------------------------------------------------- *)
@@ -1050,13 +1050,13 @@ Proof using wfΣ hDCR.
       exact (typing_wf_local hs). }
     pose proof (hren := ren_change_app h (wfl_rename wfx h)).
     pose proof (hren' := ren_change_app h (wfl_rename wfx' h)).
-    rewrite fix_context_length in hren.
-    rewrite fix_context_length in hren'.
+    rw fix_context_length in hren.
+    rw fix_context_length in hren'.
     cbn [rename].
     change (rename f (dtype decl))
       with (dtype (map_def (rename f) (rename (shiftn #|mfix| f)) decl)).
     eapply cn_Fix.
-    + rewrite nth_error_map hnth //.
+    + rw nth_error_map hnth //.
     + exact (rch_wf h).
     + eapply fix_guard_rename; [exact h.(rch_ren).2|exact hg].
     + eapply fix_guard_rename; [exact h.(rch_ren).2|exact hg'].
@@ -1064,22 +1064,22 @@ Proof using wfΣ hDCR.
       intros d hd. unfold on_def_type in *. exact (lt_ren h hd).
     + apply All_map. eapply All_impl; [exact hbod|].
       intros x Hx. unfold on_def_body in *.
-      rewrite fix_context_length length_map /=.
+      rw fix_context_length length_map /=.
       relativize (lift0 _ _).
       1: refine (lt_ren _ Hx).
-      2:{ len. rewrite -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+      2:{ len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
           f_equal. exact (rename_ext _ _ (shiftn0 f) _). }
-      rewrite rename_fix_context. exact hren.
+      rw rename_fix_context. exact hren.
     + apply All_map. eapply All_impl; [exact hty'|].
       intros d hd. unfold on_def_type in *. exact (lt_ren h hd).
     + apply All_map. eapply All_impl; [exact hbod'|].
       intros x Hx. unfold on_def_body in *.
-      rewrite fix_context_length length_map /=.
+      rw fix_context_length length_map /=.
       relativize (lift0 _ _).
       1: refine (lt_ren _ Hx).
-      2:{ len. rewrite -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
+      2:{ len. rw -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
           f_equal. exact (rename_ext _ _ (shiftn0 f) _). }
-      rewrite rename_fix_context. exact hren'.
+      rw rename_fix_context. exact hren'.
     + now eapply rename_wf_fixpoint.
     + now eapply rename_wf_fixpoint.
     + unfold cumul_mfixpoint. apply All2_map.
@@ -1091,12 +1091,12 @@ Proof using wfΣ hDCR.
       * pose proof (Y := IHdty _ _ h). cbn [rename] in Y. exact Y.
       * split; [|exact hr].
         pose proof (Y := IHdbod _ _ hren).
-        rewrite fix_context_length in Y.
+        rw fix_context_length in Y.
         (* the two mfixpoints have the same length, so the right-hand body is
            renamed by the same shift as the left-hand one *)
-        rewrite rename_fix_context hlen.
+        rw rename_fix_context hlen.
         relativize (lift0 _ _); [exact Y|].
-        len. rewrite -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+        len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
         f_equal. exact (rename_ext _ _ (shiftn0 f) _).
 
   (* --- cn_CoFix ------------------------------------------------------- *)
@@ -1114,13 +1114,13 @@ Proof using wfΣ hDCR.
       exact (typing_wf_local hs). }
     pose proof (hren := ren_change_app h (wfl_rename wfx h)).
     pose proof (hren' := ren_change_app h (wfl_rename wfx' h)).
-    rewrite fix_context_length in hren.
-    rewrite fix_context_length in hren'.
+    rw fix_context_length in hren.
+    rw fix_context_length in hren'.
     cbn [rename].
     change (rename f (dtype decl))
       with (dtype (map_def (rename f) (rename (shiftn #|mfix| f)) decl)).
     eapply cn_CoFix.
-    + rewrite nth_error_map hnth //.
+    + rw nth_error_map hnth //.
     + exact (rch_wf h).
     + eapply cofix_guard_rename; [exact h.(rch_ren).2|exact hg].
     + eapply cofix_guard_rename; [exact h.(rch_ren).2|exact hg'].
@@ -1128,22 +1128,22 @@ Proof using wfΣ hDCR.
       intros d hd. unfold on_def_type in *. exact (lt_ren h hd).
     + apply All_map. eapply All_impl; [exact hbod|].
       intros x Hx. unfold on_def_body in *.
-      rewrite fix_context_length length_map /=.
+      rw fix_context_length length_map /=.
       relativize (lift0 _ _).
       1: refine (lt_ren _ Hx).
-      2:{ len. rewrite -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+      2:{ len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
           f_equal. exact (rename_ext _ _ (shiftn0 f) _). }
-      rewrite rename_fix_context. exact hren.
+      rw rename_fix_context. exact hren.
     + apply All_map. eapply All_impl; [exact hty'|].
       intros d hd. unfold on_def_type in *. exact (lt_ren h hd).
     + apply All_map. eapply All_impl; [exact hbod'|].
       intros x Hx. unfold on_def_body in *.
-      rewrite fix_context_length length_map /=.
+      rw fix_context_length length_map /=.
       relativize (lift0 _ _).
       1: refine (lt_ren _ Hx).
-      2:{ len. rewrite -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
+      2:{ len. rw -{1}(Nat.add_0_r #|mfix'|) rename_shiftnk.
           f_equal. exact (rename_ext _ _ (shiftn0 f) _). }
-      rewrite rename_fix_context. exact hren'.
+      rw rename_fix_context. exact hren'.
     + now eapply rename_wf_cofixpoint.
     + now eapply rename_wf_cofixpoint.
     + unfold cumul_mfixpoint. apply All2_map.
@@ -1155,12 +1155,12 @@ Proof using wfΣ hDCR.
       * pose proof (Y := IHdty _ _ h). cbn [rename] in Y. exact Y.
       * split; [|exact hr].
         pose proof (Y := IHdbod _ _ hren).
-        rewrite fix_context_length in Y.
+        rw fix_context_length in Y.
         (* the two mfixpoints have the same length, so the right-hand body is
            renamed by the same shift as the left-hand one *)
-        rewrite rename_fix_context hlen.
+        rw rename_fix_context hlen.
         relativize (lift0 _ _); [exact Y|].
-        len. rewrite -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
+        len. rw -{1}(Nat.add_0_r #|mfix|) rename_shiftnk.
         f_equal. exact (rename_ext _ _ (shiftn0 f) _).
 
   (* --- cnw_red -------------------------------------------------------- *)
@@ -1240,16 +1240,16 @@ Proof using Type.
   destruct (Nat.leb_spec #|Δ| i) as [hi|hi].
   - (* above the inner block: the index moves up by [#|Γ'|] *)
     unfold body_shape.
-    rewrite nth_error_app_ge; [lia|].
-    rewrite hl.
-    rewrite nth_error_app_ge; [lia|].
-    rewrite nth_error_app_ge; [exact hi|].
+    rw nth_error_app_ge; [lia|].
+    rw hl.
+    rw nth_error_app_ge; [lia|].
+    rw nth_error_app_ge; [exact hi|].
     now replace (#|Γ'| + i - #|Δ| - #|Γ'|) with (i - #|Δ|) by lia.
   - (* inside the inner block, which is only lifted *)
     unfold body_shape.
-    rewrite nth_error_app_lt; [lia|].
-    rewrite nth_error_app_lt; [exact hi|].
-    rewrite -rename_context_lift_context.
+    rw nth_error_app_lt; [lia|].
+    rw nth_error_app_lt; [exact hi|].
+    rw -rename_context_lift_context.
     exact (body_shape_rename_context (f := lift_renaming #|Γ'| 0) (Ξ := Δ) (i := i)).
 Qed.
 
@@ -1273,7 +1273,7 @@ Lemma weakening_conv_check {Γ Γ' Δ pb M N A} :
   Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
     ⊢ lift #|Γ'| #|Δ| M ≤A[pb] lift #|Γ'| #|Δ| N : lift #|Γ'| #|Δ| A.
 Proof using wfΣ hDCR.
-  intros wext h. rewrite !lift_rename.
+  intros wext h. rw !lift_rename.
   exact ((conv_rename_all hDCR _ _).1 _ _ _ h _ _
            (weakening_ren_change (conv_check_wf_local h) wext)).
 Qed.
@@ -1284,7 +1284,7 @@ Lemma weakening_conv_whnf {Γ Γ' Δ pb M N A} :
   Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
     ⊢ lift #|Γ'| #|Δ| M ≤D[pb] lift #|Γ'| #|Δ| N : lift #|Γ'| #|Δ| A.
 Proof using wfΣ hDCR.
-  intros wext h. rewrite !lift_rename.
+  intros wext h. rw !lift_rename.
   exact ((conv_rename_all hDCR _ _).2.1 _ _ _ h _ _
            (weakening_ren_change (conv_whnf_wf_local h) wext)).
 Qed.
@@ -1295,7 +1295,7 @@ Lemma weakening_conv_ne {Γ Γ' Δ pb M N A} :
   Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
     ⊢ lift #|Γ'| #|Δ| M ~N[pb] lift #|Γ'| #|Δ| N ▹ lift #|Γ'| #|Δ| A.
 Proof using wfΣ hDCR.
-  intros wext h. rewrite !lift_rename.
+  intros wext h. rw !lift_rename.
   exact ((conv_rename_all hDCR _ _).2.2.1 _ _ _ h _ _
            (weakening_ren_change (conv_ne_wf_local h) wext)).
 Qed.
@@ -1306,7 +1306,7 @@ Lemma weakening_conv_ne_whnf {Γ Γ' Δ pb M N A} :
   Σ ;;; Γ ,,, Γ' ,,, lift_context #|Γ'| 0 Δ
     ⊢ lift #|Γ'| #|Δ| M ~W[pb] lift #|Γ'| #|Δ| N ▹ lift #|Γ'| #|Δ| A.
 Proof using wfΣ hDCR.
-  intros wext h. rewrite !lift_rename.
+  intros wext h. rw !lift_rename.
   exact ((conv_rename_all hDCR _ _).2.2.2 _ _ _ h _ _
            (weakening_ren_change (conv_ne_whnf_wf_local h) wext)).
 Qed.

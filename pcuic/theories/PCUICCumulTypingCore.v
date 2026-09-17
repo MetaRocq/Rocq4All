@@ -63,7 +63,7 @@ Lemma subst_instance_type_of_constructor {mdecl cdecl c u v} :
   = type_of_constructor mdecl cdecl c u@[v].
 Proof.
   unfold type_of_constructor; cbn.
-  now rewrite subst_instance_subst subst_instance_two
+  now rw subst_instance_subst subst_instance_two
     [(inds _ _ _)@[v]]subst_instance_inds.
 Qed.
 
@@ -84,7 +84,7 @@ Lemma declared_constant_body_typing {cf : checker_flags} {Σ : global_env_ext}
 Proof.
   intros wfΓ isdecl hbody cu.
   pose proof (on_declared_constant wfΣ isdecl) as ond.
-  unfold on_constant_decl in ond. rewrite hbody in ond.
+  unfold on_constant_decl in ond. rw hbody in ond.
   pose proof (unlift_TermTyp ond) as hb. cbn in hb.
   eapply (weaken_ctx (Γ := []) Γ wfΓ).
   eapply (typing_subst_instance_decl Σ [] body decl.(cst_type) c
@@ -115,7 +115,7 @@ Qed.
 
 (** Closedness lets context weakening leave the compared terms unchanged. *)
 Lemma closed_of_is_open_nil {t} : is_open_term ([] : context) t -> closed t.
-Proof. unfold is_open_term. cbn. now rewrite closed_on_free_vars_none. Qed.
+Proof. unfold is_open_term. cbn. now rw closed_on_free_vars_none. Qed.
 
 Lemma weaken_ctx_cumulSpec0 {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ} {pb M N A} Δ :
@@ -127,13 +127,13 @@ Proof.
   destruct (cumulSpec0_is_open (Γ := []) eq_refl h) as (hM & hN & hA).
   epose proof (X := weakening_cumulSpec0 (Σ := Σ) (Γ := []) (Γ' := [])
                       (Γ'' := Δ) (pb := pb) (M := M) (N := N) (A := A)).
-  rewrite !app_context_nil_l in X.
+  rw !app_context_nil_l in X.
   forward X by exact wfΔ.
   forward X by reflexivity.
   specialize (X h). cbn in X.
-  rewrite (lift_closed #|Δ| 0 M (closed_of_is_open_nil hM)) in X.
-  rewrite (lift_closed #|Δ| 0 N (closed_of_is_open_nil hN)) in X.
-  rewrite (lift_closed #|Δ| 0 A (closed_of_is_open_nil hA)) in X.
+  rw (lift_closed #|Δ| 0 M (closed_of_is_open_nil hM)) in X.
+  rw (lift_closed #|Δ| 0 N (closed_of_is_open_nil hN)) in X.
+  rw (lift_closed #|Δ| 0 A (closed_of_is_open_nil hA)) in X.
   exact X.
 Qed.
 

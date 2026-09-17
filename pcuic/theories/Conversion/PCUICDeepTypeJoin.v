@@ -33,7 +33,7 @@ Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (gaps : CumulTypingStatement Σ).
 Context (htel : PCUICTypeJoin.ind_telescope_let_free Σ).
 
-Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
+Local Abbreviation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).
 
 (** ** Weak head normal forms of types *)
 
@@ -109,7 +109,7 @@ Proof using wfΣ norm hTest hInj gaps.
     - noconf eX. exists s2. split; [reflexivity|]. etransitivity; [exact cs|exact cs2].
     - discriminate eX.
     - exfalso. destruct args using rev_ind; [discriminate eX|].
-      rewrite mkApps_app in eX. discriminate eX.
+      rw mkApps_app in eX. discriminate eX.
     - exfalso. subst A. exact (deep_whne_not_sort _ _ _ hne). }
   assert (ra : compare_sort Σ Conv a a) by reflexivity.
   destruct (chain_propagate_deep I hI ch (tSort a) (dn_red_refl Σ Γ _)
@@ -142,7 +142,7 @@ Proof using wfΣ gaps.
                     (PCUICInjectivity.cumul_ctx_vass wfΓ ea hd ha2) wfx h)).
       * eapply chain_snoc; [exact chB|]. exists sc. exact (move _ _ _ _ hcod).
   - exfalso. destruct args using rev_ind; [discriminate eA|].
-    rewrite mkApps_app in eA. discriminate eA.
+    rw mkApps_app in eA. discriminate eA.
   - exfalso. subst A. exact (deep_whne_not_product _ _ _ _ _ hne).
 Qed.
 
@@ -172,19 +172,19 @@ Proof using wfΣ norm hTest hInj gaps.
     destruct ag as [s1 s2 _ _ _|n1 n2 a1 a2 b1 b2 sd sc _ _ _|i u u' args args' sI md id _ _ _ _ _|X' Y' sN hne _ _].
     - left. exists s2. reflexivity.
     - exfalso. destruct iX as [[ps e]|[i [u [l e]]]]; [discriminate e|].
-      destruct l using rev_ind; [discriminate e|]. rewrite mkApps_app in e. discriminate e.
+      destruct l using rev_ind; [discriminate e|]. rw mkApps_app in e. discriminate e.
     - right. exists i, u', args'. reflexivity.
     - exfalso. destruct iX as [[ps e]|[i [u [l e]]]]; subst X'.
       + exact (deep_whne_not_sort _ _ _ hne).
       + pose proof (deep_whne_not_whnf_former hne) as e.
-        rewrite head_mkApps in e. discriminate e. }
+        rw head_mkApps in e. discriminate e. }
   assert (wC : whnf Σ Γ C).
   { destruct hrig as [[ps ->]|[i [u [l ->]]]]; [apply dn_whnf_sort|apply dn_whnf_ind]. }
   destruct (chain_propagate_deep I hI ch C (dn_red_refl Σ Γ _) wC hrig)
     as [T' [rT [wT iT]]].
   pose proof (e := whnf_red_self (dn_whnf_prod Σ Γ na A B) rT). subst T'.
   destruct iT as [[ps e]|[i [u [l e]]]]; [discriminate e|].
-  destruct l using rev_ind; [discriminate e|]. rewrite mkApps_app in e. discriminate e.
+  destruct l using rev_ind; [discriminate e|]. rw mkApps_app in e. discriminate e.
 Qed.
 
 Definition telescope_chain_app_deep : telescope_chain_app Σ :=
@@ -201,16 +201,16 @@ Proof using hInj.
   remember (mkApps (tInd i u') args') as Y eqn:eY.
   destruct ag as [s1 s2 _ _ _|n1 n2 a1 a2 b1 b2 sd sc _ _ _|i0 u0 u0' args0 args0' sA md id decli _ _ hcmp sp|X' Y' sN hne _ _].
   - exfalso. destruct args using rev_ind; [discriminate eX|].
-    rewrite mkApps_app in eX. discriminate eX.
+    rw mkApps_app in eX. discriminate eX.
   - exfalso. destruct args using rev_ind; [discriminate eX|].
-    rewrite mkApps_app in eX. discriminate eX.
+    rw mkApps_app in eX. discriminate eX.
   - destruct (mkApps_nApp_inj (tInd i u) (tInd i0 u0) args args0 eq_refl (eq_sym eX)) as [ei ea].
     noconf ei. subst args0.
     destruct (mkApps_nApp_inj (tInd i u') (tInd i u0') args' args0' eq_refl (eq_sym eY)) as [ei' ea'].
     noconf ei'. subst args0'.
     exists md, id, sA. exact (decli, (hcmp, sp)).
   - exfalso. subst X'. pose proof (deep_whne_not_whnf_former hne) as e.
-    rewrite head_mkApps in e. discriminate e.
+    rw head_mkApps in e. discriminate e.
 Qed.
 
 (** A telescope over a sort, walked by zeta steps: it chain-converts to a
@@ -228,9 +228,9 @@ Proof using wfΣ gaps.
     split; [intros _; apply chain_nil|cbn; intro h; lia].
   - destruct Δ as [|d Δ' _] using rev_ind.
     + split; [intros _; apply chain_nil|cbn; intro h; lia].
-    + rewrite it_mkProd_or_LetIn_app in hX |- *.
-      rewrite length_app in hn. cbn in hn.
-      rewrite context_assumptions_app.
+    + rw it_mkProd_or_LetIn_app in hX |- *.
+      rw length_app in hn. cbn in hn.
+      rw context_assumptions_app.
       destruct d as [dna [db|] dty]; cbn in hX |- *.
       2:{ split; [intro h; cbn in h; lia|intros _].
           exists dna, dty, (it_mkProd_or_LetIn Δ' (tSort ps)). apply chain_nil. }
@@ -245,9 +245,9 @@ Proof using wfΣ gaps.
                           (Sort.super sB) hj hB hsB).
       cbn in hz.
       pose proof (hsub := (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hz).2).
-      rewrite /subst1 subst_it_mkProd_or_LetIn in hz hsub. cbn in hz, hsub.
+      rw /subst1 subst_it_mkProd_or_LetIn in hz hsub. cbn in hz, hsub.
       destruct (IH (subst_context [db] 0 Δ') ps sB ltac:(len; lia) hsub) as [h0 h1].
-      rewrite context_assumptions_subst_context in h0, h1. cbn.
+      rw context_assumptions_subst_context in h0, h1. cbn.
       split.
       * intro e. eapply chain_cons; [exists sB; exact hz|]. apply h0. lia.
       * intro e. destruct (h1 ltac:(lia)) as (nb & Ab & Bb & ch).
@@ -264,7 +264,7 @@ Proof using wfΣ norm hTest hInj gaps.
   destruct (ind_app_arity_spine_chain_from_telescope (wfΣ := wfΣ) telescope_chain_app_deep
               Γ ind u args (tSort s) mdecl idecl decli hiat) as (T' & sp & ch).
   pose proof (harity := ind_type_arity (wfΣ := wfΣ) (u := u) decli).
-  pose proof sp as sp'. rewrite harity in sp'.
+  pose proof sp as sp'. rw harity in sp'.
   destruct (arity_spine_sort (Σ := Σ) _ sp') as [Δ' eT']. subst T'.
   destruct (ind_app_type_args (wfΣ := wfΣ) decli hiat) as [cu _].
   pose proof (hX := type_arity_spine (wfΣ := wfΣ)
@@ -296,13 +296,13 @@ Proof using wfΣ norm hTest hInj gaps.
     { remember (mkApps (tInd ind u) args) as W eqn:eW.
       destruct ag as [s1 s2 _ _ _|n1 n2 a1 a2 b1 b2 sd sc _ _ _|i0 u0 u0' args0 args0' sA md id _ _ _ _ _|X' Y' sN hne _ _].
       - exfalso. destruct args using rev_ind; [discriminate eW|].
-        rewrite mkApps_app in eW. discriminate eW.
+        rw mkApps_app in eW. discriminate eW.
       - exfalso. destruct args using rev_ind; [discriminate eW|].
-        rewrite mkApps_app in eW. discriminate eW.
+        rw mkApps_app in eW. discriminate eW.
       - destruct (mkApps_nApp_inj (tInd ind u) (tInd i0 u0) args args0 eq_refl (eq_sym eW)) as [ei _].
         noconf ei. exists u0', args0'. reflexivity.
       - exfalso. subst X'. pose proof (deep_whne_not_whnf_former hne) as e.
-        rewrite head_mkApps in e. discriminate e. }
+        rw head_mkApps in e. discriminate e. }
     destruct eZ as (u' & args' & ->).
     destruct (IH S1 u' args' hZ1 rZ) as [S2 hZY].
     destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv Z Y (tSort S2) hZY) as [hZ2 _].

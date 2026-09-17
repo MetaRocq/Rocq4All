@@ -139,7 +139,7 @@ Qed.
 Theorem rel_sort_unique_of_agree : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   intros Γ A s s' h h' hr.
-  rewrite -(sort_relevance_of_type h h'). exact hr.
+  rw -(sort_relevance_of_type h h'). exact hr.
 Qed.
 
 (** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v.

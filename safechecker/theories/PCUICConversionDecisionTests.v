@@ -38,7 +38,7 @@ Proof.
     (mkdef term nl (tLetIn nl b B (tProd na A (tLetIn nr c C (mkApps (tInd i u) args))))
       (tRel 0) 0) i.(inductive_mind)).
   unfold check_one_cofix. cbn [dtype decompose_prod_assum].
-  rewrite decompose_prod_assum_mkApps /= decompose_app_mkApps //.
+  rw decompose_prod_assum_mkApps /= decompose_app_mkApps //.
   now destruct i.
 Qed.
 
@@ -99,5 +99,5 @@ Example unsupported_telescopes_have_no_verdict Γ t u A n m nA nB s s'
   (ht : deep_normal Σ Γ t n A nA s) (hu : deep_normal Σ Γ u m A nB s') :
   check_conversion_telescopes Σ.1 = false ->
   option_map (@proj1_sig _ _) (check_normalized_conversion (wfΣ := wfΣ) (pb := Conv) ht hu) = None.
-Proof. intro h. now rewrite check_normalized_conversion_answer h. Qed.
+Proof. intro h. now rw check_normalized_conversion_answer h. Qed.
 End ComparisonTests.

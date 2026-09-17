@@ -56,7 +56,7 @@ Proof.
     pose (cZ := normalize_type_with_certificate Γ Z s tZ).
     pose proof (certified_type_agreement hInj Γ Conv X Z s cX cZ hc) as ag.
     pose proof (hUnique Γ X s sX cX c) as ex.
-    rewrite ex in ag.
+    rw ex in ag.
     exact (IH s cZ (hI _ _ ag iX)).
 Qed.
 
@@ -104,7 +104,7 @@ Proof.
     (deep_product_path_agree Γ na0 A0 B0) _ _ ch s0 c0 hi)
     as [sY [cY [ny [Ay [By [[[ey hA] move] hB]]]]]].
   pose proof (deep_product_red Σ Γ na A B cY.π1 cY.π2.1.1.1) as eY.
-  rewrite eY in ey. inversion ey; subst. exact (hA, hB).
+  rw eY in ey. inversion ey; subst. exact (hA, hB).
 Qed.
 End ProductPaths.
 

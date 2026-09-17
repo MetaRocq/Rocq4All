@@ -127,7 +127,7 @@ Inductive whblocked (Γ : context) : term -> Type :=
     [mkApps_app]. *)
 Lemma mkApps_snoc (g : term) (l : list term) (x : term) :
   tApp (mkApps g l) x = mkApps g (l ++ [x]).
-Proof using Type. rewrite mkApps_app //. Qed.
+Proof using Type. rw mkApps_app //. Qed.
 
 (** Inverting a neutral fixpoint spine into the three ways it can be stuck. *)
 Lemma whne_tFix_inv {Γ mfix idx args} :
@@ -149,8 +149,8 @@ Proof using Type.
   depelim h.
   1-2,8-11: exfalso; specialize (hd _ H); cbn in hd; discriminate hd.
   - (* whne_tApp: [isFixApp] excludes exactly this *)
-    exfalso. specialize (hd _ H). rewrite head_tapp in hd.
-    unfold isFixApp in e. rewrite hd in e. discriminate e.
+    exfalso. specialize (hd _ H). rw head_tapp in hd.
+    unfold isFixApp in e. rw hd in e. discriminate e.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
     noconf hhd. subst. now left; left; left.
   - destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
@@ -184,43 +184,43 @@ Proof using Type.
       (* every neutral head but [tFix] closes the same way; [reflexivity]
          rather than [//] so that the [tFix] goal is left standing *)
       all: try (left; left; left; apply whnf_ne, whne_tApp;
-                [exact hne|unfold isFixApp; rewrite hh; reflexivity]).
+                [exact hne|unfold isFixApp; rw hh; reflexivity]).
       (* the head is a [tFix]: read off which of the three stuck shapes *)
-      rewrite -(head_arguments f) hh in hne |- *.
+      rw -(head_arguments f) hh in hne |- *.
       destruct (whne_tFix_inv hne)
         as [[[hu|(narg & fn & hu & hn)]|(narg & fn & b & hu & hn & hb)]
            |(narg & fn & b & hu & hn & hfr)].
-      - left; left; left. rewrite mkApps_snoc.
+      - left; left; left. rw mkApps_snoc.
         apply whnf_ne. now eapply whne_tFix_undef.
       - (* not enough arguments yet: either this one completes the spine, or
            the fixpoint is still short *)
         destruct (Nat.eq_dec #|arguments f| narg) as [heq|hne'].
         + right. now do 5 eexists.
-        + left; left; left. rewrite mkApps_snoc.
+        + left; left; left. rw mkApps_snoc.
           apply whnf_ne. eapply whne_tFix_short; [exact hu|].
           apply nth_error_None. apply nth_error_None in hn.
-          rewrite length_app /=. lia.
-      - left; left; left. rewrite mkApps_snoc.
+          rw length_app /=. lia.
+      - left; left; left. rw mkApps_snoc.
         apply whnf_ne. eapply whne_tFix_stuck; [exact hu| |exact hb].
-        rewrite nth_error_app1 //. now eapply nth_error_Some_length.
+        rw nth_error_app1 //. now eapply nth_error_Some_length.
       - (* the recursive declaration is irrelevant; the selector does not
            look at the spine, so the extra argument does not disturb it *)
-        left; left; left. rewrite mkApps_snoc.
+        left; left; left. rw mkApps_snoc.
         apply whnf_ne. eapply (whne_tFix_irrel _ _ _ _ _ narg fn b);
           [exact hu| |exact hfr].
-        rewrite nth_error_app1; [now eapply nth_error_Some_length|exact hn]. }
+        rw nth_error_app1; [now eapply nth_error_Some_length|exact hn]. }
   (* the function is a value in head position *)
   destruct (head f) eqn:hh; cbn in hv; try discriminate hv.
   - (* a sort and a product: nothing can be applied to them *)
-    left; right. apply whb_app. unfold app_stuck. rewrite hh //.
-  - left; right. apply whb_app. unfold app_stuck. rewrite hh //.
+    left; right. apply whb_app. unfold app_stuck. rw hh //.
+  - left; right. apply whb_app. unfold app_stuck. rw hh //.
   - (* a lambda: beta *)
     pose proof (e := whnf_tLambda_inv hf hh). subst f.
     left; left; right. eexists. apply wh_beta.
   - (* an inductive, a constructor or a cofix spine: still a value *)
-    left; left; left. rewrite -(head_arguments f) hh mkApps_snoc. apply whnf_tInd.
-  - left; left; left. rewrite -(head_arguments f) hh mkApps_snoc. apply whnf_tConstruct.
-  - left; left; left. rewrite -(head_arguments f) hh mkApps_snoc. apply whnf_tCoFix.
+    left; left; left. rw -(head_arguments f) hh mkApps_snoc. apply whnf_tInd.
+  - left; left; left. rw -(head_arguments f) hh mkApps_snoc. apply whnf_tConstruct.
+  - left; left; left. rw -(head_arguments f) hh mkApps_snoc. apply whnf_tCoFix.
 Qed.
 
 (** The eliminee of a [tCase] or a [tProj] is either neutral, in which case the
@@ -292,8 +292,8 @@ Proof using wfΣ.
   - (* tRel: the variable IS in the context, by [inversion_Rel] *)
     destruct (progress_inversion_Rel ht) as [decl hn].
     destruct (decl_body decl) as [b|] eqn:hb.
-    + left; right. eexists. eapply wh_rel. rewrite hn /= hb //.
-    + left; left. apply whnf_ne, whne_tRel. rewrite hn /= hb //.
+    + left; right. eexists. eapply wh_rel. rw hn /= hb //.
+    + left; left. apply whnf_ne, whne_tRel. rw hn /= hb //.
   - (* tVar *) exfalso. exact (no_typing_tVar ht).
   - (* tEvar *) exfalso. exact (no_typing_tEvar ht).
   - (* tSort *) left; left. apply whnf_tSort.
@@ -314,18 +314,18 @@ Proof using wfΣ.
     + (* the fixpoint is waiting for exactly this argument *)
       destruct (IHt2 _ ha) as [[haw|[a' has]]|hab].
       * destruct (whnf_elim_progress Γ t2 haw) as [hane|[hanot _]].
-        { left; left. rewrite mkApps_snoc. apply whnf_ne.
+        { left; left. rw mkApps_snoc. apply whnf_ne.
           eapply whne_tFix_stuck; [exact hu| |exact hane].
-          rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //. }
+          rw nth_error_app2; [lia|]. rw hlen Nat.sub_diag //. }
         { right. now eapply whb_fix. }
       * (* the argument steps, so which rule applies is decided by the
            selector: [wh_fix_arg] at [Some Relevant], and at [Some Irrelevant]
            the whole spine is neutral however the argument behaves *)
         destruct (fix_relevance Σ mfix idx) as [[]|] eqn:hfr.
         { left; right. eexists. eapply wh_fix_arg; tea. }
-        { left; left. rewrite mkApps_snoc. apply whnf_ne.
+        { left; left. rw mkApps_snoc. apply whnf_ne.
           eapply whne_tFix_irrel; [exact hu| |exact hfr].
-          rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //. }
+          rw nth_error_app2; [lia|]. rw hlen Nat.sub_diag //. }
         { right. now eapply whb_fix_norel. }
       * right. now eapply whb_fix_arg.
 
@@ -344,7 +344,7 @@ Proof using wfΣ.
       as (indices & ps & mdecl & idecl & isdecl & hret & hc & hside & hbrs & _).
     match goal with |- context [tCase ?c _ _ _] =>
       destruct (inductive_relevance Σ c.(ci_ind)) as [[]|] eqn:hr end.
-    2,3: right; apply whb_case_irrel; rewrite hr; discriminate.
+    2,3: right; apply whb_case_irrel; rw hr; discriminate.
     destruct (IHt _ hc) as [[hcw|[c' hcs]]|hcb].
     2:{ left; right. eexists. eapply wh_case; [exact hc|exact hr|exact hcs]. }
     2:{ right. now eapply whb_case_c. }
@@ -367,7 +367,7 @@ Proof using wfΣ.
     match goal with |- whne _ _ (tFix ?m ?i) =>
       destruct (unfold_fix m i) as [[narg fn]|] eqn:hu end.
     + eapply (whne_tFix_short _ _ _ _ [] narg fn); [exact hu|].
-      now rewrite nth_error_nil.
+      now rw nth_error_nil.
     + eapply (whne_tFix_undef _ _ _ _ []). exact hu.
   - (* tCoFix *) left; left. eapply (whnf_tCoFix _ _ _ _ []).
   - (* tPrim *) exfalso. exact (no_typing_tPrim ht).

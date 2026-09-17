@@ -19,8 +19,6 @@ From Stdlib Require Import ssreflect ssrbool.
 
 Implicit Types (cf : checker_flags) (Σ : global_env_ext).
 
-Derive Signature for typing.
-
 Set Default Goal Selector "!".
 
 Section Validity.
@@ -412,7 +410,7 @@ Proof.
   intros hnil ht.
   assert (hc : forall (kn : kername) (d : global_decl),
              In (kn, d) (declarations Σ.1) -> False).
-  { intros kn d. rewrite hnil. exact (fun h => h). }
+  { intros kn d. rw hnil. exact (fun h => h). }
   induction ht; cbn; try discriminate; intros hg.
   all: try (exfalso;
             match goal with
@@ -464,7 +462,7 @@ Proof.
   { destruct hj as (_ & s0 & _ & e & er). cbn in e. subst s0.
     split; [exact tt|].
     exists s. split; [exact hty'|].
-    split; [reflexivity|]. cbn in er |- *. now rewrite -hna. }
+    split; [reflexivity|]. cbn in er |- *. now rw -hna. }
   assert (wfΓ' : wf_local Σ (Γ ,, vass na' ty')).
   { exact (All_local_env_snoc (decl := vass na' ty') wfΓ
              (lift_sorting_forget_univ hj')). }
@@ -512,7 +510,7 @@ Proof.
   { destruct hj as (_ & s0 & _ & e & er). cbn in e. subst s0.
     split; [exact ht'_ty'|].
     exists s. split; [exact hty'|].
-    split; [reflexivity|]. cbn in er |- *. now rewrite -hna. }
+    split; [reflexivity|]. cbn in er |- *. now rw -hna. }
   assert (wfΓ' : wf_local Σ (Γ ,, vdef na' t' ty')).
   { exact (All_local_env_snoc (decl := vdef na' t' ty') wfΓ
              (lift_sorting_forget_univ hj')). }

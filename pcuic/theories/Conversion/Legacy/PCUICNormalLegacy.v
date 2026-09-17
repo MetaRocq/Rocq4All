@@ -302,7 +302,7 @@ Proof using hDeepSound hIndRel.
               p.(pparams) d.(ic_indices) c p brs d.(ic_branch) d.(ic_sort)).
     + exact d.(ic_scrutinee).
     + exact d.(ic_irrelevant).
-    + rewrite d.(ic_one_constructor). reflexivity.
+    + rw d.(ic_one_constructor). reflexivity.
     + exact (f_equal (fun bs => nth_error bs 0) d.(ic_one_branch)).
     + exact (hDeepSound _ _ _ _ _ _ d0 d1 e).
   - (* wh_cofix_case *) now eapply red_cofix_case.
@@ -311,13 +311,13 @@ Proof using hDeepSound hIndRel.
   - (* wh_fix *)
     assert (espine : tApp (mkApps (tFix mfix idx) args) a
                      = mkApps (tFix mfix idx) (args ++ [a]))
-      by (rewrite mkApps_app //).
-    rewrite espine.
+      by (rw mkApps_app //).
+    rw espine.
     assert (hn : narg = #|args|) by (symmetry; assumption).
     assert (hnth : nth_error (args ++ [a]) narg = Some a)
-      by (rewrite nth_error_app2; [lia|]; rewrite hn Nat.sub_diag //).
+      by (rw nth_error_app2; [lia|]; rw hn Nat.sub_diag //).
     eapply red_fix; tea.
-    unfold is_constructor. rewrite hnth //.
+    unfold is_constructor. rw hnth //.
   - (* wh_fix_arg *) now apply app_red_r.
   - (* wh_app *) now apply app_red_l.
   - (* wh_case *) now apply case_red_discr.
@@ -372,12 +372,12 @@ Definition value_head (t : term) : bool := value_former (head t).
 Lemma whred1_not_value_head {Γ t v} : Σ ;;; Γ |- t ⇝w v -> value_head t = false.
 Proof using Type.
   induction 1; unfold value_head in *;
-    rewrite ?head_tapp ?head_mkApps //=.
+    rw ?head_tapp ?head_mkApps //=.
 Qed.
 
 Lemma value_head_mkApps {f args} : ~~ isApp f -> head (mkApps f args) = f.
 Proof using Type.
-  intro hf. rewrite head_mkApps /head /decompose_app atom_decompose_app //.
+  intro hf. rw head_mkApps /head /decompose_app atom_decompose_app //.
 Qed.
 
 Lemma whred1_mkApps_nostep {Γ f args v} :
@@ -386,7 +386,7 @@ Lemma whred1_mkApps_nostep {Γ f args v} :
 Proof using Type.
   intros hf hv h.
   pose proof (e := whred1_not_value_head h).
-  unfold value_head in e. rewrite (value_head_mkApps hf) in e.
+  unfold value_head in e. rw (value_head_mkApps hf) in e.
   congruence.
 Qed.
 
@@ -439,15 +439,15 @@ Lemma whred1_tFix_short {Γ mfix idx args narg fn v} :
 Proof using Type.
   intros hu. revert v. induction args using rev_ind; intros v hlen h.
   - cbn in h. exact (whred1_tFix_bare h).
-  - rewrite length_app /= in hlen.
-    rewrite mkApps_app /= in h.
+  - rw length_app /= in hlen.
+    rw mkApps_app /= in h.
     destruct (whred1_tApp_inv h)
       as [[(na & A & bd & e)|(mfix2 & idx2 & args2 & narg2 & fn2 & e & hu2 & hlen2)]|(f' & hf')].
     + exfalso. pose proof (e' := f_equal head e).
-      rewrite (value_head_mkApps (f := tFix mfix idx) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix mfix idx) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + destruct (mkApps_eq_inj e eq_refl eq_refl) as [hhd htl].
-      noconf hhd. rewrite hu in hu2. noconf hu2. subst args2. lia.
+      noconf hhd. rw hu in hu2. noconf hu2. subst args2. lia.
     + eapply IHargs; [|exact hf']. lia.
 Qed.
 
@@ -484,11 +484,11 @@ Proof using wfΣ.
     + reflexivity.
     + (* wh_fix: the head would be both a lambda and a fixpoint spine *)
       exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + (* wh_fix_arg: same clash *)
       exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + exfalso. eapply whred1_tLambda; eassumption.
 
@@ -508,8 +508,8 @@ Proof using wfΣ.
       exfalso. pose proof (ic_relevance d). congruence.
     + (* cofix in a case: the scrutinee cannot be both *)
       exfalso. pose proof (e' := f_equal head H).
-      rewrite !(value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
-      rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
+      rw !(value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
     + (* the scrutinee steps *) exfalso. eapply whred1_tConstruct; eassumption.
 
   - (* wh_iota_irrel.  Every competing rule is a RELEVANT match, so the
@@ -525,8 +525,8 @@ Proof using wfΣ.
   - (* wh_cofix_case *)
     depelim h'.
     + exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
-      rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
+      rw (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
     + exfalso. pose proof (ic_relevance d). congruence.
     + (* another cofix step at the same spine *)
       destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
@@ -539,15 +539,15 @@ Proof using wfΣ.
       destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       noconf hhd. subst. congruence.
     + exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'.
-      rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'. discriminate e'.
+      rw (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'. discriminate e'.
     + exfalso. eapply whred1_tCoFix; eassumption.
 
   - (* wh_proj *)
     depelim h'.
     + exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
-      rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
+      rw (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tCoFix _ _) eq_refl) in e'. discriminate e'.
     + (* another projection at the same spine *)
       destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       noconf hhd. subst. congruence.
@@ -557,7 +557,7 @@ Proof using wfΣ.
     depelim h'.
     + (* beta: impossible, see the [wh_beta] case *)
       exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + (* another fix step at the same spine *)
       destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
@@ -578,7 +578,7 @@ Proof using wfΣ.
   - (* wh_fix_arg *)
     depelim h'.
     + exfalso. pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + exfalso.
       destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
@@ -641,8 +641,8 @@ Context {hTest : IrrelevantCaseTestConsistent Σ}.
     spine as the scrutinee of a neutral [tCase] or [tProj]. *)
 Lemma whne_not_value_head {Γ t} : whne Σ Γ t -> value_former (head t) = false.
 Proof using Type.
-  induction 1; try (rewrite ?head_tapp //=).
-  all: rewrite (value_head_mkApps (f := tFix _ _) eq_refl) //.
+  induction 1; try (rw ?head_tapp //=).
+  all: rw (value_head_mkApps (f := tFix _ _) eq_refl) //.
 Qed.
 
 Lemma whne_mkApps_value {Γ f args} :
@@ -650,7 +650,7 @@ Lemma whne_mkApps_value {Γ f args} :
 Proof using Type.
   intros hf hv h.
   pose proof (e := whne_not_value_head h).
-  rewrite (value_head_mkApps hf) in e. congruence.
+  rw (value_head_mkApps hf) in e. congruence.
 Qed.
 
 Lemma whne_tConstruct_False {Γ i k u args} :
@@ -679,9 +679,9 @@ Lemma whred1_tFix_undef {Γ mfix idx args v} :
 Proof using Type.
   intro hu. revert v. induction args using rev_ind; intros v h.
   - cbn in h. exact (whred1_tFix_bare h).
-  - rewrite mkApps_app /= in h. depelim h.
+  - rw mkApps_app /= in h. depelim h.
     + pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       noconf hhd. congruence.
@@ -702,9 +702,9 @@ Lemma whred1_tFix_irrel {Γ mfix idx args v} :
 Proof using Type.
   intro hfr. revert v. induction args using rev_ind; intros v h.
   - cbn in h. exact (whred1_tFix_bare h).
-  - rewrite mkApps_app /= in h. depelim h.
+  - rw mkApps_app /= in h. depelim h.
     + pose proof (e' := f_equal head H).
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
       cbn in e'. discriminate e'.
     + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
       noconf hhd. congruence.
@@ -728,31 +728,31 @@ Lemma whred1_tFix_stuck {Γ mfix idx narg fn a} :
   Σ ;;; Γ |- mkApps (tFix mfix idx) args ⇝w v -> False.
 Proof using Type.
   intros hu hns hnc args. induction args using rev_ind; intros v hnth h.
-  - now rewrite nth_error_nil in hnth.
-  - rewrite mkApps_app /= in h.
+  - now rw nth_error_nil in hnth.
+  - rw mkApps_app /= in h.
     (* where the recursive argument sits in [args ++ [x]] *)
     destruct (Nat.lt_total narg #|args|) as [hlt|[heq|hgt]].
     + (* strictly inside [args]: the head is already stuck, by induction *)
-      rewrite nth_error_app1 in hnth; [assumption|].
+      rw nth_error_app1 in hnth; [assumption|].
       depelim h.
       * pose proof (e' := f_equal head H).
-        rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+        rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
         cbn in e'. discriminate e'.
       * destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
         noconf hhd. subst args0.
         match goal with hu2 : unfold_fix _ _ = Some _ |- _ =>
-          rewrite hu in hu2; noconf hu2 end. lia.
+          rw hu in hu2; noconf hu2 end. lia.
       * destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
         noconf hhd. subst args0.
         match goal with hu2 : unfold_fix _ _ = Some _ |- _ =>
-          rewrite hu in hu2; noconf hu2 end. lia.
+          rw hu in hu2; noconf hu2 end. lia.
       * now eapply IHargs.
     + (* it is the last argument: the fixpoint would fire here *)
-      subst narg. rewrite nth_error_app2 in hnth; [lia|].
-      rewrite Nat.sub_diag /= in hnth. noconf hnth.
+      subst narg. rw nth_error_app2 in hnth; [lia|].
+      rw Nat.sub_diag /= in hnth. noconf hnth.
       depelim h.
       * pose proof (e' := f_equal head H).
-        rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
+        rw (value_head_mkApps (f := tFix _ _) eq_refl) in e'.
         cbn in e'. discriminate e'.
       * destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl].
         noconf hhd. subst args0.
@@ -764,7 +764,7 @@ Proof using Type.
         noconf hhd. subst args0. now eapply hns.
       * eapply whred1_tFix_short; [exact hu| |eassumption]. lia.
     + (* beyond the spine: there is no such argument *)
-      exfalso. rewrite nth_error_app2 in hnth; [lia|].
+      exfalso. rw nth_error_app2 in hnth; [lia|].
       destruct (narg - #|args|) as [|k] eqn:ek; [lia|].
       cbn in hnth. destruct k; cbn in hnth; discriminate.
 Qed.
@@ -776,11 +776,11 @@ Ltac whne_fix_head_clash :=
   match goal with
   | H : mkApps (tFix _ _) _ = _ |- _ =>
       pose proof (f_equal head H) as e';
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e';
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e';
       cbn in e'; discriminate e'
   | H : _ = mkApps (tFix _ _) _ |- _ =>
       pose proof (f_equal head (eq_sym H)) as e';
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e';
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e';
       cbn in e'; discriminate e'
   end.
 
@@ -814,7 +814,7 @@ Lemma whne_tFix_bare {Γ mfix idx} : whne Σ Γ (tFix mfix idx).
 Proof using Type.
   destruct (unfold_fix mfix idx) as [[narg fn]|] eqn:hu.
   - eapply (whne_tFix_short _ _ _ _ [] narg fn); [exact hu|].
-    now rewrite nth_error_nil.
+    now rw nth_error_nil.
   - eapply (whne_tFix_undef _ _ _ _ []). exact hu.
 Qed.
 
@@ -824,7 +824,7 @@ Lemma whne_tLambda_False {Γ na A b} : whne Σ Γ (tLambda na A b) -> False.
 Proof using Type.
   intro h. depelim h.
   all: pose proof (e' := f_equal head H);
-       rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e';
+       rw (value_head_mkApps (f := tFix _ _) eq_refl) in e';
        cbn in e'; discriminate e'.
 Qed.
 
@@ -841,8 +841,8 @@ Definition whnf_former (t : term) : bool :=
 
 Lemma whne_not_whnf_former {Γ t} : whne Σ Γ t -> whnf_former (head t) = false.
 Proof using Type.
-  induction 1; try (rewrite ?head_tapp //=).
-  all: rewrite (value_head_mkApps (f := tFix _ _) eq_refl) //.
+  induction 1; try (rw ?head_tapp //=).
+  all: rw (value_head_mkApps (f := tFix _ _) eq_refl) //.
 Qed.
 
 Lemma whne_tInd_False {Γ i u args} :
@@ -871,9 +871,9 @@ Proof using Type.
     intro hv; [assumption|..].
   all: exfalso; revert hv.
   1-3: cbn; congruence.
-  1: rewrite (value_head_mkApps (f := tInd _ _) eq_refl) //.
-  1: rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) //.
-  rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) //.
+  1: rw (value_head_mkApps (f := tInd _ _) eq_refl) //.
+  1: rw (value_head_mkApps (f := tConstruct _ _ _) eq_refl) //.
+  rw (value_head_mkApps (f := tCoFix _ _) eq_refl) //.
 Qed.
 
 (** A normal form with a lambda head IS a lambda: an application whose head is
@@ -883,13 +883,13 @@ Lemma whnf_tLambda_inv {Γ f na A b} :
 Proof using Type.
   intros h e. destruct h as [t hn|s|na' A' B'|na' A' b'|i u args|i k u args|mfix idx args].
   - exfalso. pose proof (e' := whne_not_whnf_former hn).
-    rewrite e in e'. discriminate e'.
+    rw e in e'. discriminate e'.
   - cbn in e; discriminate e.
   - cbn in e; discriminate e.
   - cbn in e. congruence.
-  - rewrite (value_head_mkApps (f := tInd _ _) eq_refl) in e. discriminate e.
-  - rewrite (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e. discriminate e.
-  - rewrite (value_head_mkApps (f := tCoFix _ _) eq_refl) in e. discriminate e.
+  - rw (value_head_mkApps (f := tInd _ _) eq_refl) in e. discriminate e.
+  - rw (value_head_mkApps (f := tConstruct _ _ _) eq_refl) in e. discriminate e.
+  - rw (value_head_mkApps (f := tCoFix _ _) eq_refl) in e. discriminate e.
 Qed.
 
 (** The two halves are one mutual induction: the fourth stuck-fixpoint case
@@ -904,7 +904,7 @@ Proof using wfΣ hTest.
     (fun t _ => forall v, Σ ;;; Γ |- t ⇝w v -> False)); cbn.
 
   - (* whne_tRel: the variable has no body *)
-    intros i e v h. depelim h. rewrite e in e0. discriminate e0.
+    intros i e v h. depelim h. rw e in e0. discriminate e0.
   - (* whne_tConst: the constant has no body *)
     intros c u decl d e v h. depelim h.
     unshelve eapply declared_constant_to_gen in d, d0; tea.
@@ -914,9 +914,9 @@ Proof using wfΣ hTest.
     intros f a hn IH e v h. depelim h.
     + (* beta: a lambda is not neutral *) exfalso. now eapply whne_tLambda_False.
     + exfalso. unfold isFixApp in e.
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e. discriminate e.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e. discriminate e.
     + exfalso. unfold isFixApp in e.
-      rewrite (value_head_mkApps (f := tFix _ _) eq_refl) in e. discriminate e.
+      rw (value_head_mkApps (f := tFix _ _) eq_refl) in e. discriminate e.
     + now eapply IH.
 
   - (* whne_tFix_undef *) intros mfix idx args hu v h.
@@ -949,7 +949,7 @@ Proof using wfΣ hTest.
     intros ci p c brs d nl nr hl hr he v h. depelim h.
     all: exfalso.
     2: { pose proof (hTest _ _ _ _ _ d d0 nl nr _ _ hl hr d1 d2) as eq.
-         rewrite he e in eq. discriminate eq. }
+         rw he e in eq. discriminate eq. }
     all: pose proof (ic_relevance d); congruence.
 
   - (* whne_tCase_empty: an irrelevant match on an empty inductive.  Again
@@ -1051,7 +1051,7 @@ Proof using wfΣ hTestMove.
   intros hc hw hb.
   apply (whne_whnf_mutrect Σ Γ (fun t _ => whne Σ Δ t) (fun t _ => whnf Σ Δ t));
     cbn.
-  - intros i e. apply whne_tRel. now rewrite (hb i).
+  - intros i e. apply whne_tRel. now rw (hb i).
   - intros c u decl d e. now eapply whne_tConst.
   - intros f a _ IH e. now apply whne_tApp.
   - intros mfix idx args hu. now eapply whne_tFix_undef.
@@ -1069,7 +1069,7 @@ Proof using wfΣ hTestMove.
        boolean compared is literally the same one, by computation. *)
     intros ci p c brs d nl nr hl hr he.
     destruct (hTestMove _ _ _ _ _ _ hc hw hb d nl nr hl hr) as [nl' [nr' [hl' [hr' ee]]]].
-    rewrite he in ee.
+    rw he in ee.
     exact (whne_tCase_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl' nr' hl' hr' ee).
   - (* whne_tCase_empty: only the scrutinee's typing has to move *)
     intros ci p c mdecl idecl indices hd hce ht hirr.
@@ -1105,7 +1105,7 @@ Proof using wfΣ hTestMove.
   intros hc hw hb h. induction h.
   - apply wh_beta.
   - apply wh_zeta.
-  - apply wh_rel. now rewrite (hb i).
+  - apply wh_rel. now rw (hb i).
   - now eapply wh_delta.
   - (* only the scrutinee's typing moves: the relevance is read off the
        declaration and so is context independent *)
@@ -1118,7 +1118,7 @@ Proof using wfΣ hTestMove.
        reduct is a function of the declarations and the case syntax alone, so
        it is unchanged by the move, by computation. *)
     destruct (hTestMove _ _ _ _ _ _ hc hw hb d nl nr d0 d1) as [nl' [nr' [hl' [hr' ee]]]].
-    match goal with he : normal_form_eqb _ nl nr = true |- _ => rewrite he in ee end.
+    match goal with he : normal_form_eqb _ nl nr = true |- _ => rw he in ee end.
     exact (wh_iota_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl' nr' hl' hr' ee).
   - eapply wh_cofix_case; tea.
     match goal with ht : typing Σ Γ _ _ |- _ =>

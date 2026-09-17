@@ -168,7 +168,7 @@ Lemma csc_wf_inst_predctx {Γ ci p ps mdecl idecl indices} :
   wf_local Σ (Γ ,,, inst_case_predicate_context p).
 Proof using Type.
   intros [_ _ _ wfpctx conv_pctx _ _ _ _].
-  now rewrite (case_predicate_context_eq conv_pctx) in wfpctx.
+  now rw (case_predicate_context_eq conv_pctx) in wfpctx.
 Qed.
 
 Lemma cbt_wf_inst_brctx {Γ ci p ps mdecl idecl ptm brs} :
@@ -180,8 +180,8 @@ Proof using Type.
   induction Hbrs as [|i cdecl br l l' hd _ ih]; [constructor|].
   constructor; [|exact ih].
   destruct hd as (eqbctx & wfbrctx & _ & _).
-  rewrite case_branch_type_fst in wfbrctx.
-  now rewrite (case_branch_context_eq eqbctx) in wfbrctx.
+  rw case_branch_type_fst in wfbrctx.
+  now rw (case_branch_context_eq eqbctx) in wfbrctx.
 Qed.
 
 Lemma all_on_def_type_ccx {Δ Γ mfix} :

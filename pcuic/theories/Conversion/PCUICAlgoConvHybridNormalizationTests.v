@@ -73,7 +73,7 @@ Proof.
   - cbn. apply dn_spine_let.
     change (normal_derivation Σ
       (nj_spine Γ (tProd nb (lift0 0 A) (tSort s)) [a] (nfCons (nfArg nb.(binder_relevance) nA (nfSort s) n) nfNil) (tSort s))).
-    rewrite lift0_id. eapply dn_spine_cons; [exact ha|exact hs|].
+    rw lift0_id. eapply dn_spine_cons; [exact ha|exact hs|].
     apply dn_spine_nil.
 Qed.
 End TelescopeExamples.

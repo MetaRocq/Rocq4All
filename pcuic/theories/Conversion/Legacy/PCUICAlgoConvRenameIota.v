@@ -31,7 +31,7 @@ Lemma case_predicate_context_length_len {ci mdecl idecl p} :
 Proof.
   intros hl.
   unfold case_predicate_context, case_predicate_context_gen, pre_case_predicate_context_gen.
-  rewrite map2_length /= //.
+  rw map2_length /= //.
   2:len => //.
   len.
 Qed.
@@ -47,12 +47,12 @@ Proof.
   intros decli hpars hpctx.
   unfold case_predicate_context. simpl.
   unfold id. unfold case_predicate_context_gen.
-  rewrite rename_context_set_binder_name.
+  rw rename_context_set_binder_name.
   - len.
-  - f_equal. rewrite /pre_case_predicate_context_gen.
-    rewrite rename_inst_case_context.
-    rewrite hpars (declared_minductive_ind_npars decli).
-    now rewrite (rename_ind_predicate_context decli).
+  - f_equal. rw /pre_case_predicate_context_gen.
+    rw rename_inst_case_context.
+    rw hpars (declared_minductive_ind_npars decli).
+    now rw (rename_ind_predicate_context decli).
 Qed.
 
 Lemma rename_case_branch_type_len {cf} {Σ : global_env_ext} {wfΣ : wf Σ}
@@ -72,51 +72,51 @@ Lemma rename_case_branch_type_len {cf} {Σ : global_env_ext} {wfΣ : wf Σ}
   (case_branch_type ci mdecl idecl p br ptm i cdecl).
 Proof.
   intros decli hpars hpctx hbctx ptm p' ptm'.
-  rewrite /case_branch_type /case_branch_type_gen /map_pair /=.
-  rewrite rename_case_branch_context_gen //.
+  rw /case_branch_type /case_branch_type_gen /map_pair /=.
+  rw rename_case_branch_context_gen //.
   { eapply (declared_inductive_closed_params decli). }
   { len. }
-  { rewrite -(declared_minductive_ind_npars decli). exact hpars. }
+  { rw -(declared_minductive_ind_npars decli). exact hpars. }
   f_equal.
-  rewrite rename_mkApps map_app map_map_compose.
-  rewrite hbctx.
+  rw rename_mkApps map_app map_map_compose.
+  rw hbctx.
   f_equal.
-  * rewrite /ptm' /ptm !lift_it_mkLambda_or_LetIn !rename_it_mkLambda_or_LetIn.
-    rewrite !lift_rename. f_equal.
-    ++ rewrite /p'. len.
+  * rw /ptm' /ptm !lift_it_mkLambda_or_LetIn !rename_it_mkLambda_or_LetIn.
+    rw !lift_rename. f_equal.
+    ++ rw /p'. len.
       epose proof (rename_context_lift f #|cstr_args cdecl| 0).
-        rewrite Nat.add_0_r in H.
-        rewrite H. len.
-        rewrite shiftn0 //. f_equal.
-        rewrite (rename_case_predicate_context_len (Σ := Σ) decli hpars hpctx) //.
-    ++ rewrite /p'. rewrite Nat.add_0_r. simpl. len.
-      rewrite map2_length //. 1:{ len. }
-      rewrite - !lift_rename; len. rewrite (case_predicate_context_length_len (ci := ci) hpctx) // shiftn_add.
-      now rewrite -rename_shiftnk Nat.add_comm.
-  * rewrite /= rename_mkApps /=. f_equal.
-    ++ rewrite !map_map_compose /id. apply map_ext => t.
-      rewrite /expand_lets /expand_lets_k.
-      rewrite -rename_subst_instance. len.
-      rewrite -shiftn_add -shiftn_add.
-      rewrite rename_subst map_rev. f_equal.
-      rewrite List.length_rev rename_subst.
-      rewrite hpars.
-      rewrite (declared_minductive_ind_npars decli).
-      rewrite -{2}(context_assumptions_subst_instance (puinst p) (ind_params mdecl)).
-      rewrite rename_closed_extended_subst.
-      { rewrite closedn_subst_instance_context.
+        rw Nat.add_0_r in H.
+        rw H. len.
+        rw shiftn0 //. f_equal.
+        rw (rename_case_predicate_context_len (Σ := Σ) decli hpars hpctx) //.
+    ++ rw /p'. rw Nat.add_0_r. simpl. len.
+      rw map2_length //. 1:{ len. }
+      rw - !lift_rename; len. rw (case_predicate_context_length_len (ci := ci) hpctx) // shiftn_add.
+      now rw -rename_shiftnk Nat.add_comm.
+  * rw /= rename_mkApps /=. f_equal.
+    ++ rw !map_map_compose /id. apply map_ext => t.
+      rw /expand_lets /expand_lets_k.
+      rw -rename_subst_instance. len.
+      rw -shiftn_add -shiftn_add.
+      rw rename_subst map_rev. f_equal.
+      rw List.length_rev rename_subst.
+      rw hpars.
+      rw (declared_minductive_ind_npars decli).
+      rw -{2}(context_assumptions_subst_instance (puinst p) (ind_params mdecl)).
+      rw rename_closed_extended_subst.
+      { rw closedn_subst_instance_context.
         apply (declared_inductive_closed_params decli). }
-      f_equal. len. rewrite !shiftn_add.
-      rewrite (Nat.add_comm _ (context_assumptions _)) rename_shiftnk.
-      f_equal. rewrite Nat.add_comm rename_subst.
-      rewrite rename_inds. f_equal.
-      rewrite shiftn_add. now len.
+      f_equal. len. rw !shiftn_add.
+      rw (Nat.add_comm _ (context_assumptions _)) rename_shiftnk.
+      f_equal. rw Nat.add_comm rename_subst.
+      rw rename_inds. f_equal.
+      rw shiftn_add. now len.
     ++ unfold id. f_equal. f_equal.
-       rewrite map_app map_map_compose.
-       rewrite map_map_compose.
+       rw map_app map_map_compose.
+       rw map_map_compose.
        setoid_rewrite rename_shiftn. len. f_equal.
-       rewrite rename_to_extended_list.
-       now rewrite /to_extended_list /to_extended_list_k reln_fold.
+       rw rename_to_extended_list.
+       now rw /to_extended_list /to_extended_list_k reln_fold.
 Qed.
 
 (* ========================================================================== *)
@@ -163,9 +163,9 @@ Proof.
   intros hlen hass.
   unfold case_branch_context, case_branch_context_gen,
     pre_case_branch_context_gen.
-  rewrite map2_set_binder_name_context_assumptions.
+  rw map2_set_binder_name_context_assumptions.
   - unfold forget_types. len.
-  - rewrite inst_case_context_assumptions. now symmetry.
+  - rw inst_case_context_assumptions. now symmetry.
 Qed.
 
 (** [make_projections_case_branch_length] over the two numbers. *)
@@ -181,7 +181,7 @@ Lemma make_projections_case_branch_length_len ind mdecl idecl cdecl p br ptm ci_
 Proof.
   intros hlen hass cbty get_proj.
   unfold get_proj, cbty.
-  rewrite List.length_rev make_projections_length case_branch_type_fst.
+  rw List.length_rev make_projections_length case_branch_type_fst.
   now apply case_branch_context_assumptions_len.
 Qed.
 
@@ -193,10 +193,10 @@ Lemma case_branch_type_fst_length {ind mdecl idecl p br ptm i cdecl} :
   = #|cstr_branch_context ind mdecl cdecl|.
 Proof.
   intros hlen.
-  rewrite case_branch_type_fst.
+  rw case_branch_type_fst.
   unfold case_branch_context, case_branch_context_gen,
     pre_case_branch_context_gen.
-  rewrite map2_length; len.
+  rw map2_length; len.
 Qed.
 
 (* Extract only the context and parameter lengths needed by [case_shape].
@@ -226,11 +226,11 @@ Proof.
     + (* [wf_predicate] pins one binder per index plus one for the scrutinee *)
       apply Forall2_length in hannots.
       unfold forget_types in hannots. cbn in hannots.
-      rewrite length_map in hannots. exact hannots.
+      rw length_map in hannots. exact hannots.
     + (* the branch's [eq_context_upto_names] pins both branch numbers *)
       eapply All2i_impl; [exact brs_ty|].
       intros i cdecl br (halpha & _). split.
-      * apply All2_length in halpha. rewrite halpha. now len.
+      * apply All2_length in halpha. rw halpha. now len.
       * now apply eq_context_upto_names_context_assumptions.
   - (* type_Cumul: only threads the induction hypothesis through *)
     exact (IHtyping1 ciX pX cX brsX ecase).
@@ -356,24 +356,24 @@ Proof using wfΣ.
   assert (epctx : rename_context f predctx = predctx')
     by exact (rename_case_predicate_context_len (Σ := Σ) isdecl hpars hpctx).
   assert (eptm : rename f ptm = ptm').
-  { rewrite /ptm /ptm' rename_it_mkLambda_or_LetIn epctx.
-    rewrite /predctx (case_predicate_context_length_len (ci := ci) hpctx) //. }
+  { rw /ptm /ptm' rename_it_mkLambda_or_LetIn epctx.
+    rw /predctx (case_predicate_context_length_len (ci := ci) hpctx) //. }
   assert (ecbty : cbty' = map_pair (rename_context f) (rename (shiftn #|br.(bcontext)| f)) cbty).
-  { rewrite /cbty' -{1}ecdecl.
+  { rw /cbty' -{1}ecdecl.
     exact (rename_case_branch_type_len (Σ := Σ) f ci mdecl idecl p br 0 cdecl
              isdecl hpars hpctx hbctx). }
   assert (hcbctxlen : #|cstr_branch_context ci.(ci_ind) mdecl cdecl| = #|cbty.1|)
     by (symmetry; exact (case_branch_type_fst_length hbctx)).
   assert (hskip : #|skipn 0 (get_proj c)| = context_assumptions br.(bcontext)).
-  { rewrite skipn_0 /get_proj.
+  { rw skipn_0 /get_proj.
     exact (make_projections_case_branch_length_len ci.(ci_ind) mdecl idecl cdecl p br ptm
              ci_br c hbctx hbass). }
-  rewrite (rename_iota_red f p 0 (get_proj c) br hskip hclbctx).
+  rw (rename_iota_red f p 0 (get_proj c) br hskip hclbctx).
   f_equal.
-  rewrite /get_proj /get_proj' map_rev.
-  rewrite (rename_make_projections_ctx f ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
+  rw /get_proj /get_proj' map_rev.
+  rw (rename_make_projections_ctx f ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
              (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 hcbctxlen).
-  rewrite ecbty //.
+  rw ecbty //.
   Unshelve. all: exact wfΣ.
 Qed.
 
