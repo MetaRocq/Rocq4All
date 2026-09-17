@@ -1,70 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Completeness of the hybrid algorithmic conversion
-
-    [HybridCompleteStatement]: a declarative conversion [cumulSpec0] is an
-    algorithmic one, [hybrid_conv_check].  Together with the soundness of
-    PCUICAlgoConvHybridSound.v it is the coincidence of the two relations.
-
-    ** The route, after Lennon-Bertrand
-
-    The proof follows "What Does It Take to Certify a Conversion Checker?"
-    (FSCD 2025).  There, completeness is not an induction on the declarative
-    derivation, whose rules [cumul_Sym], [cumul_Trans] and [cumul_Cumul] have
-    no algorithmic counterpart.  It is a recursion that follows the
-    algorithm: reduce the type and both terms to weak head normal form,
-    dispatch on the shape of the type, and recurse on components that are
-    declaratively convertible because the declarative relation is INVERTIBLE
-    at weak head normal forms.  Three inversion properties of the
-    specification carry that:
-
-    - Property 1, injectivity and no-confusion of the type constructors:
-      [PCUICNormalInjectivity.DeepTypeCtorInjStatement];
-    - Property 4, the same at the canonical inhabitants of an inductive type:
-      [CanonicalNeutralStatement], [ConstructorInjStatement] and
-      [CoFixInjStatement] below;
-    - Property 7, inversion of a conversion between two neutrals into a
-      spine of declarative comparisons: [NeutralInversionStatement], over the
-      declarative neutral relation [decl_ne].
-
-    The recursion terminates because it follows a DEEP NORMALIZATION
-    derivation, Property 11, which is [PCUICNormal.DeepNormalizationIn]: every
-    component the algorithm compares, including the types it compares
-    inferred types against, has its own sub-derivation there.
-
-    ** Where each property is restricted
-
-    Property 7 and Property 4 are stated only where the algorithm consults
-    them: at a relevant weak head normal type that is neither a product nor a
-    record.  At a product the algorithm eta expands, at a record it compares
-    projections, and at an irrelevant type it accepts; there the inversions
-    are false (two distinct variables of a record type with no fields, or of
-    a proposition, are convertible) and are not needed.
-
-    ** Standing restrictions on declarations
-
-    A [conv_spine] crosses a let binder with a comparison of the let and its
-    zeta reduct, which the recursion cannot supply for a telescope that no
-    derivation normalizes.  So the telescopes the whnf rules walk are
-    let-free: inductive arities ([PCUICTypeJoin.ind_telescope_let_free]),
-    constructor argument contexts ([ctor_args_let_free]) and the types of
-    cofixpoints ([CoFixTypesPiStatement]).  Lean's kernel checks the first two
-    syntactically as telescopes of products, and Lean has no cofixpoints.
-
-    ** Status
-
-    [hybrid_complete] proves [HybridCompleteStatement] with no admitted step.
-    Its hypotheses are the section contexts of [Cases]: the normalization
-    assumption, the typing gaps, the three inversion properties and the
-    uniqueness of types ([DeepTypeAgree], [DeepProofAgree]) above, the
-    let-free restrictions and the two record telescope facts shared with
-    soundness.  [CaseContextsConvStatement], the movement of the predicate
-    and branch contexts of a match along a predicate conversion, is proved
-    in section [Cases] as [case_contexts_conv], from the substitution and
-    universe instance congruences of Typing/PCUICSubstCongr.v and
-    Conversion/PCUICChainProdInj.v.  The inversion properties 4 and 7 are
-    proved from binary deep normalization in PCUICAlgoConvHybridInversion.v,
-    uniqueness of types in PCUICDeepTypeJoin.v, and the former states
-    [hybrid_coincidence], both directions, without any of them. *)
+(** Completeness of hybrid conversion by recursion following normalization and
+   type-directed comparison. Explicit type, canonical-form, and neutral
+   inversion hypotheses justify recursive calls;
+   [PCUICAlgoConvHybridInversion] derives the latter interfaces from binary
+   deep normalization and assembles coincidence. Longer notes:
+   [proof-commentary.md#pcuicalgoconvhybridcompleteness]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

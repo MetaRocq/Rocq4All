@@ -8,37 +8,12 @@ From MetaRocq.PCUIC Require Export PCUICNormalForms.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
-(** Weak-head reduction and deep normalization, mutually.
-
-    Reference: Felicissimo et al., "Consolidating Equality in a Proof
-    Irrelevant Universe", section 4.1 and Figure 4:
-    https://inria.hal.science/hal-05688985v1/document.
-
-    An irrelevant singleton match inspects the deep normal forms of its
-    return type and its unique branch type. Equal forms enable reduction;
-    unequal forms make the match neutral. Neither rule inspects or normalizes
-    the proof scrutinee. Ordinary case congruence and cofix unfolding are
-    restricted to relevant scrutinees, so they cannot compete with this test.
-
-    The negative premise is a boolean comparison of finite syntax, never a
-    negation of this mutually defined judgment or an oracle for conversion.
-    Universe atoms are compared modulo the environment's constraints.
-
-    As in the artifact's [NKind], type normalization ([nj_type], [nj_type_whnf])
-    is distinct from term normalization ([nj_normal], [nj_normal_whnf]). The
-    latter carries both the term normal form and the expected type normal
-    form, with their sort. [normal_derivation_boundary] recovers the type
-    normalization derivation from any term normalization derivation.
-
-    This file supplies the new presentation and local decision machinery.
-    PCUICAlgoConvHybrid uses it for algorithmic conversion; the Hybrid*
-    modules begin its conditional soundness and completeness proofs. The
-    previous metatheory is explicitly over PCUICNormalLegacy.
-    PCUICNormalReduction proves active raw-step determinism from environment
-    well-formedness, and weak-head uniqueness under local deep-test consistency.
-    General deep soundness/completeness, uniqueness of deep comparison
-    forms and injective-renaming stability remain open. Disequality of deep
-    forms is NOT preserved by an arbitrary variable-identifying renaming. *)
+(** Mutual weak-head reduction and deep normalization. An irrelevant singleton
+   case reduces when its return and branch types have equal deep forms, and
+   is neutral otherwise; neither rule normalizes the proof scrutinee. Type
+   and term normalization are distinct judgments. [PCUICAlgoConvHybrid] uses
+   this presentation for conversion. Longer notes:
+   [proof-commentary.md#pcuicnormal]. *)
 
 Local Open Scope type_scope.
 

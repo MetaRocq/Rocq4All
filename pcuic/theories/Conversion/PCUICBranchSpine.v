@@ -1,24 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The branch type's spine
-
-    The type of a branch is the case predicate applied to the constructor's
-    indices and to the constructor applied to the branch's own variables:
-    [case_branch_type] writes [mkApps (lift0 #|cstr_args| ptm) args].  This
-    file proves that [args] instantiates the case predicate context, lifted
-    into the branch context, as a [spine_subst].  It is upstream's
-    [PCUICInductiveInversion.wf_case_branch_type], restated over the typed
-    conversion for let-free parameter, index and argument telescopes.
-
-    The proof builds the case side conditions of a LIFTED predicate inside the
-    branch context, whose parameters are the case's lifted and whose indices
-    are the constructor's, and then applies the proved
-    [PCUICCasePredicate.case_predicate_spine_subst].  The parameters and the
-    constructor's indices instantiate the inductive's telescope because the
-    declaration types the indices in [arities ,,, params ,,, cstr_args], and
-    the branch context supplies a substitution for that context: its own
-    variables, the lifted parameters and the inductive bodies.  The
-    constructor applied to the branch variables is typed by running its
-    declared type down the same substitution. *)
+(** The branch type's arguments instantiate the predicate context as a
+   [spine_subst]. The proof substitutes the branch variables, lifted
+   parameters, and inductive bodies into the declaration; the parameter,
+   index, and argument telescopes are assumed let-free. Longer notes:
+   [proof-commentary.md#pcuicbranchspine]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

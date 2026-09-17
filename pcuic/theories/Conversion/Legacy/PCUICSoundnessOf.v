@@ -1,56 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * (O3) at the two checking layers, at a fixed environment.
-
-    [AlgoImpliesSpecCheckStatement] and [AlgoImpliesSpecWhnfStatement] of
-    Conversion/Legacy/PCUICOpenStatements.v are the first and the second projection
-    of [algo_impl_spec_all] of Conversion/Legacy/PCUICAlgoConvSound.v.  This file is
-    where that application is written down, once, so that no file has to
-    assume either statement.
-
-    ** Why this is not done in Conversion/Legacy/PCUICConvAssembly.v
-
-    That file already proves both, as [assembled_O3A] and [assembled_O3D].
-    It cannot serve them, though: it requires Conversion/Legacy/PCUICAlgoConvType.v,
-    which requires Conversion/Legacy/PCUICAlgoConvSubst.v, and those two are
-    themselves consumers of the statements.  So the discharge has to sit
-    BEFORE Conversion/Legacy/PCUICAlgoConvSubst.v, and no other file both sits there
-    and requires all four of PCUICValidityFull.v, PCUICIndSpine.v,
-    PCUICRecordEta.v and Conversion/Legacy/PCUICAlgoConvSound.v.  Hence a file of its
-    own, with nothing in it but the application.
-
-    The placement is checked against [rocq dep], not against the order of
-    pcuic/_RocqProject.in, which is grouped by topic and is not topological:
-    none of those four depends on any of the seven consumers, and this file
-    depends on no consumer either.
-
-    ** What it costs
-
-    Eight hypotheses, and each of them is already assumed somewhere else on
-    this branch; the trade is therefore two named statements out of the open
-    set and nothing new into it.  They are taken as eight separate [Context]s
-    rather than as one record, so that the surface of the two theorems stays
-    readable at the point of use:
-
-      - [telescope_chain_app] (PCUICIndSpine.v), which is also what
-        [ind_spine_inversion] and [record_eta_typing] are reconstructed from
-        below, so neither of those is assumed here;
-      - [beta_obligation], [relevance_indices_independent] and
-        [iota_irrel_indices_independent] (Conversion/Legacy/PCUICAlgoConvSound.v),
-        which are (O2)'s three gaps other than validity;
-      - [ctor_param_telescope] and [record_proj_telescope] (PCUICRecordEta.v),
-        (O10)'s two telescope facts;
-      - [record_eta_ctor_spine] (Conversion/Legacy/PCUICAlgoConvSound.v), (O10)'s
-        third half;
-      - [ConvTypeIndependenceStatement], (O14) of Conversion/Legacy/PCUICAlgoConv.v,
-        in the consequence form [cd_ne] consumes.
-
-    This is exactly the list Conversion/Legacy/PCUICConvAssembly.v feeds to
-    [assembled_O3A], with [vgp] the environment-quantified telescope fact
-    and with (O14) taken directly instead of being rebuilt from a uniform
-    [cumul_typing_gaps] and [NeTypeEqStatement].  Taking it directly is what
-    keeps the count at eight: every consumer already carries a
-    [cumul_typing_gaps] at ITS OWN environment, and a second, uniform one
-    would be a new hypothesis rather than a shared one. *)
+(** Instantiate legacy soundness once at a fixed environment for the checking
+   and weak-head layers. This module precedes substitution and type
+   conversion in the dependency graph, allowing both to use the same
+   soundness theorem. Longer notes:
+   [proof-commentary-legacy.md#pcuicsoundnessof]. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.

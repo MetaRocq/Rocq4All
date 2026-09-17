@@ -1,22 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * (O12) The algorithmic conversion is stable under context conversion.
-
-    This is the last named ingredient of (O4): moving the body premise of
-    [cd_eta_fun] from [Γ ,, vass na A] to [Γ ,, vass na' A'] when type
-    conversion rebuilds that rule at a convertible product.
-
-    ** The hypotheses, and why each is there
-
-    - [cumul_ctx Σ Δ Γ], the DECORATED relation of
-      Typing/PCUICContextConversionTyp.v.  Every rule of the four judgements
-      carries typing derivations, and [context_cumulativity_typing], which is
-      what moves those, consumes the decorated relation and nothing weaker.
-    - [wf_local Σ Δ], for the same reason.
-    - [ctx_bodies_eq Δ Γ], because the strategy is context sensitive at
-      [wh_rel], which unfolds the body stored at a variable, and [whne_tRel]
-      is blocked exactly when there is none.  The types may move, which is
-      what the client needs; only the bodies are pinned.  [cd_eta_fun] extends
-      by a [vass], so this costs it nothing. *)
+(** Algorithmic conversion under context conversion. Decorated context
+   conversion and a well-formed target move typing premises; equal stored
+   bodies preserve weak-head reduction and neutrality of variables. Longer
+   notes: [proof-commentary-legacy.md#pcuicalgoconvctx]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.

@@ -9,15 +9,11 @@ From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
-(** Constructor injectivity rules out unequal deep normal forms of the same
-    type in an environment containing the ordinary [ProofUnit] declaration.
-    The proof uses a constant-motive case as a type-level discriminator.
-    It does not assume normalization or local test consistency.
-
-    These are partial results towards [IrrelevantCaseTestConsistent]. The
-    final lemmas still restrict the compared left types (or indices) to be
-    identical. General index transport and removal of the distinguished
-    singleton declaration remain open. *)
+(** Use a constant-motive match on [ProofUnit] to separate conflicting deep
+   forms by constructor injectivity. These lemmas require that distinguished
+   declaration; [PCUICCaseDiscriminator] develops the construction for an
+   arbitrary irrelevant singleton scrutinee. Longer notes:
+   [proof-commentary.md#pcuicnormalcaseconsistency]. *)
 Section SingletonSeparation.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {kn : kername}.
 Context (hd : declared_inductive Σ (consistency_unit_ind kn)

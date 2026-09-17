@@ -1,51 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Renaming, and hence weakening, for the algorithmic conversion.
-
-    Weakening is a corollary of renaming here, exactly as it is for typing on
-    this branch (Typing/PCUICWeakeningTyp.v derives [weakening_typing] from
-    [typing_rename_P] of Typing/PCUICRenameTyp.v).  Doing it that way is not
-    only economical: the renaming statement is the one that survives the
-    passage under a binder, which every rule of [cd_Prod], [cd_eta_fun],
-    [cn_Case] and [cn_Fix] takes.
-
-    ** Why renaming works where substitution does not
-
-    Conversion/Legacy/PCUICAlgoConvSubst.v records that the algorithmic relation is
-    NOT closed under substitution by any structural argument, because weak
-    head normal forms are not: substituting a lambda for the head variable of
-    a neutral application turns it into a beta redex.  A renaming cannot do
-    that.  It sends a variable to a variable, so it preserves the head former
-    of every term, and the only context sensitive parts of [whnf], [whne] and
-    [whred1] are [whne_tRel] and [wh_rel], which look at the BODY stored at a
-    variable.  Requiring the renaming to preserve that is enough, and it is
-    what [ren_bodies_eq] below says.
-
-    [urenaming] alone does not say it.  Its condition on bodies is one-sided:
-    a defined variable must go to a defined variable, but an ASSUMPTION may
-    legitimately go to a variable that has a body (the comment at
-    Syntax/PCUICRenameDef.v says so in as many words: "renaming allows
-    instantiating an assumption with a well-typed body").  Under such a
-    renaming [whne_tRel] is destroyed and [wh_rel] is created, so the extra
-    condition is genuinely needed.  It costs the client nothing: the
-    weakening renaming, and the shift of any renaming under a context
-    extension, both satisfy it.
-
-    ** What is assumed
-
-    NOTHING.  The one case that needs more than its rule's own premises is the
-    [wh_iota_irrel] step of [whred1_rename], whose reduct is a projection list
-    built by [make_projections]: the four SHAPE equations it needs do not
-    follow from those premises, and the natural strengthening of the rule is
-    refutable.  So [whred1_rename] carries a TYPING of its subject rather than
-    the bare closedness: [PCUICAlgoConvRenameIota.typing_tCase_shape] reads
-    all four equations off [type_Case], and
-    [whred1_rename_iota_irrel_prem] closes the case outright.
-
-    Everything here is therefore proved over [wf Σ], and in particular the four
-    judgement induction uses no open statement of PCUICAlgoConv.v.  That
-    matters for the intended client, symmetry (O5): (O5) is one of the
-    ingredients of (O8), so a weakening lemma resting on (O8) would be
-    circular there. *)
+(** Renaming and weakening for legacy algorithmic conversion. Variable
+   renaming preserves head structure; transport of the irrelevant-case deep
+   guard is isolated as an explicit dependency. Longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvrename]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -172,34 +129,10 @@ Proof.
   rewrite head_rename. now destruct (head t).
 Qed.
 
-(* ========================================================================== *)
-(** * What the [wh_iota_irrel] case asks for, on record                       *)
-(* ========================================================================== *)
-
-(** ASSUMED, as one named statement.  [wh_iota_irrel] was rebuilt on
-    [PCUICNormal.irrelevant_case_data] and the deep normal form test, so
-    pushing a renaming through it splits into two halves.
-
-    The FIRST half is the reduct, the projection list [make_projections]
-    builds.  It is PROVED, as
-    [PCUICAlgoConvRenameIota.whred1_rename_iota_irrel_reduct], from the four
-    lengths of [case_shape], which [typing_tCase_shape] reads off the
-    subject's typing.  That is the part this development already had.
-
-    The SECOND half comes from the deep guard, and is what the statement
-    below stands for: the rule's other premises are FIELDS OF THE DATA,
-    so they move by [typing_rename_P] one by one, and the guard is two
-    [deep_type] derivations, which a renaming has to move as well.  The deep
-    relation has no renaming theorem, and it would need one more thing
-    besides: the comparator compares NORMAL FORMS, an independent syntax with
-    its own de Bruijn indices, so a renaming moves those too and the boolean
-    has to be shown stable under that move.  Both are statements about the
-    deep layer rather than about weak-head reduction, which is why the whole
-    transport travels as one hypothesis here rather than being decomposed
-    further.
-
-    Conversion/PCUICNormalCaseConsistency.v is where the deep-layer facts of
-    this kind are collected as they get proved. *)
+(* Transport irrelevant-case typing data and its deep comparison under
+   renaming. The projection reduct is handled separately by
+   [PCUICAlgoConvRenameIota]. [PCUICNormalRename] provides deep-layer
+   transport for injective renamings. *)
 Definition DeepCaseDataRename {cf : checker_flags}
   (Σ : global_env_ext) : Type :=
   forall Γ Δ f ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr b,
@@ -416,28 +349,9 @@ Lemma whnf_rename {Γ Δ f t} :
 Proof using wfΣ hDCR. intro h. exact (snd (whne_whnf_rename h) t). Qed.
 
 
-(** ** The strategy
-
-    A TYPING of the subject is carried, not merely its closedness.  Closedness
-    is what most of the proof wants: [wh_iota] rebuilds the branch, and
-    [rename_iota_red] only commutes when the branch context is closed with
-    respect to the parameters, which is not decoration, since [rename_branch]
-    leaves [bcontext] alone (it is a cache, reconstructible from the global
-    environment) and a renaming that had to reach inside it would be wrong.
-    That much comes from [subject_closed] and nothing else changes.
-
-    What the typing buys is the [wh_iota_irrel] case.  The four numbers
-    Conversion/Legacy/PCUICAlgoConvRenameIota.v's [case_shape] asks for are not
-    pinned by the rule, and pinning them in the RULE would put the whole of
-    [type_Case]'s side conditions on a reduction rule;
-    [typing_tCase_shape] reads all four off [type_Case] instead.  With the
-    deep guard the case also needs the data and the two normalization
-    witnesses moved, which is [DeepCaseDataRename], a hypothesis.
-
-    The typing is carried as [∑ T, Σ ;;; Γ |- t : T] through the induction,
-    because the congruence rules step in a SUBTERM whose type is not the
-    subject's; [typing_tApp_inv], [typing_tCase_scrut] and
-    [typing_tProj_scrut] supply the subterm's typing at each of them. *)
+(** Carry a typing of the subject to recover closed branch contexts and the
+   length equations needed by irrelevant iota. Congruence cases use inversion
+   to obtain typings for the subterms that step. *)
 Lemma whred1_rename {Γ Δ f t v T} :
   ren_change Γ Δ f ->
   Σ ;;; Γ |- t ⇝w v ->

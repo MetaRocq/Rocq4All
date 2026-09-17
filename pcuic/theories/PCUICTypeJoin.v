@@ -1,18 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Uniqueness of types
-
-    [Conversion/PCUICNormalComplete.DeepTypeAgree], the statement that two
-    convertible terms have convertible types, which that file calls the
-    standard principality theorem and assumes for deep comparison
-    completeness.
-
-    It splits in two.  A conversion already types both its sides at its own
-    index, by [PCUICCumulTyping.cumulSpec0_typing], so all that is left is the
-    ONE-TERM statement: any two types of one term are related.  That is
-    [type_join] below, stated over [Chain], the reflexive transitive closure
-    of one [cumulSpec0] step at a sort index, because a typing derivation
-    produces its type through a SEQUENCE of [type_Cumul] steps and each of
-    them is at a sort of its own. *)
+(** Uniqueness of types through conversion chains. First relate two types of
+   the same term with [type_join]; conversion presuppositions then extend the
+   result to types of convertible terms. Longer notes:
+   [proof-commentary.md#pcuictypejoin]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -327,14 +317,9 @@ Definition letin_type_congr {cf} (Σ : global_env_ext) : Type :=
     Chain Σ (Γ ,, vdef na b B) A A' ->
     Chain Σ Γ (tLetIn na b B A) (tLetIn na b B A').
 
-(** The two eliminations whose conclusion type is built from the SCRUTINEE's
-    type, so that two derivations may read different argument spines off it.
-
-    Each takes the two scrutinee types related by ONE conversion at a sort,
-    which is the form Property 1 consumes; section 3 below produces it from the
-    chain the induction hands over.  So no chain reasoning is left in either:
-    what is open is Property 1's [conv_spine] output carried under the
-    predicate's telescope, respectively under the projection's substitution. *)
+(** Case and projection result types depend on the scrutinee's inductive
+   spine. Relate those spines at a single sort, then transport through the
+   predicate telescope or projection substitution. *)
 Definition case_type_join {cf} (Σ : global_env_ext) : Type :=
   forall Γ ci p c mdecl idecl indices indices' ps,
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -366,14 +351,9 @@ Definition proj_type_join {cf} (Σ : global_env_ext) : Type :=
     Chain Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[ui])
               (subst0 (c :: List.rev args') pdecl.(proj_type)@[ui']).
 
-(** The four facts about CHAINS and at applied inductives that the induction
-    of section 7 consumes.  Each is a consequence of Property 1 together with
-    weak head normalization; they are stated separately so that the induction
-    serves both weak head presentations.  The legacy instances are proved
-    below from [TypeCtorInjStatement]; the deep ones are in
-    Conversion/PCUICDeepTypeJoin.v. *)
-
-(** Property 1 at two applied inductives. *)
+(** Separate the chain and inductive-injectivity interfaces so type agreement
+   can use either weak-head presentation. Legacy instances follow below;
+   active instances are in [PCUICDeepTypeJoin]. *)
 Definition ind_type_inj {cf} (Σ : global_env_ext) : Type :=
   forall Γ i u u' args args' s s' S,
     Σ ;;; Γ |- mkApps (tInd i u) args : tSort s ->
@@ -396,19 +376,9 @@ Definition ind_chain_collapse_stmt {cf} (Σ : global_env_ext) : Type :=
     Chain Σ Γ (mkApps (tInd ind u) args) Y ->
     ∑ S, Σ ;;; Γ ⊢ mkApps (tInd ind u) args ≤S[Conv] Y : tSort S.
 
-(* ========================================================================== *)
-(** * 3. Collapsing a chain between two applied inductives                    *)
-(*                                                                            *)
-(*  The two statements of section 2 take a CHAIN, because that is what the    *)
-(*  induction hands them, and Property 1 consumes a single conversion.  In     *)
-(*  general a chain does not collapse: its steps are at different sorts, and   *)
-(*  re-indexing them is uniqueness of types again.  At an applied INDUCTIVE    *)
-(*  it does, and without circularity: every node of such a chain weak head     *)
-(*  reduces to an applied inductive of the same declaration, and the sorts an  *)
-(*  applied inductive inhabits are all chain-related to the one its            *)
-(*  declaration announces, which is section 15 of PCUICInjectivity.v with the  *)
-(*  chain kept rather than projected.                                          *)
-(* ========================================================================== *)
+(* Collapse an inductive-type chain by normalizing each node to the same
+   inductive head. Its declared sort aligns the step indices without first
+   assuming general uniqueness of types. *)
 
 Section IndChainCollapse.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -905,16 +875,9 @@ Qed.
 
 End CaseJoin.
 
-(* ========================================================================== *)
-(** * 7. The induction                                                        *)
-(*                                                                            *)
-(*  On the TERM.  Each shape determines the rule that concluded at it, so the *)
-(*  two derivations differ only in the premises they chose, and section 1     *)
-(*  reads those off.  Seven shapes leave no choice at all; the binder shapes  *)
-(*  lift the induction hypothesis through a congruence; [tApp] cuts the two   *)
-(*  products with [chain_tProd_inj] and substitutes; and the two eliminations *)
-(*  are sections 5 and 6.                                                     *)
-(* ========================================================================== *)
+(* Induct on the subject term and invert both typings. Binders use
+   congruence, application uses product-chain injectivity and substitution,
+   and case and projection use their spine transports. *)
 
 Section Join.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -1053,15 +1016,9 @@ Qed.
 
 End Join.
 
-(* ========================================================================== *)
-(** * 8. Collapsing a chain, and [DeepTypeAgree]                              *)
-(*                                                                            *)
-(*  A chain is not a conversion: its steps are at different sort indices and  *)
-(*  [cumul_Trans] composes only at a fixed one.  What re-indexes them is      *)
-(*  [type_join], section 7's theorem, read at an intermediate node of the     *)
-(*  chain, together with Property 1: two sorts of one type are chain-related, *)
-(*  and a chain between sorts is a [compare_sort].                            *)
-(* ========================================================================== *)
+(* Collapse a general chain by reindexing its steps at a common sort.
+   [type_join] relates the intermediate sortings, and sort injectivity turns
+   those chains into universe comparisons. *)
 
 Section Collapse.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.

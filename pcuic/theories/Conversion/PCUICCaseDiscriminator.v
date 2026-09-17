@@ -1,24 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * A match on any irrelevant singleton scrutinee, as a discriminator
-
-    The deep type test of an irrelevant singleton match separates its two
-    compared types only up to the normal forms that one derivation of each
-    chose.  Uniqueness of those normal forms is proved by contradiction with a
-    SECOND match on the same scrutinee: its return type is a constant product
-    over the type in question, its branch a constant function, so that
-    unequal normal forms make it neutral while the declarative iota rule
-    equates it to its branch.  Constructor injectivity then forbids a neutral
-    type convertible to a sort.  This file builds that match for an arbitrary
-    irrelevant singleton match, in place of a distinguished [ProofUnit]
-    declaration.
-
-    The two compared types of the new match are the case predicate applied to
-    its arguments, and the branch type, both telescopes of lambdas over a
-    constant body.  [beta_const_telescope] turns a spine substitution for such
-    a telescope into the typing, the weak head reduction and the typed
-    conversion to the body; the spines are
-    [PCUICCasePredicate.case_predicate_spine_subst] and
-    [PCUICBranchSpine.branch_type_spine_subst]. *)
+(** Build a discriminating match from an arbitrary irrelevant singleton
+   scrutinee. Conflicting deep forms would make it neutral while declarative
+   iota equates it with its branch, contradicting constructor injectivity.
+   Predicate and branch spine substitutions type the construction. Longer
+   notes: [proof-commentary.md#pcuiccasediscriminator]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

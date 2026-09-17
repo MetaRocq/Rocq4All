@@ -1,105 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Congruence of substitution for conversion.
-
-    Several places want the same thing: a comparison whose type index is a
-    substitution instance has to move when the substituted terms move.
-    Conversion/Legacy/PCUICAlgoConvType.v needs it for [hProjIndices].  This file is
-    that lemma, and the first thing it has to say is where it can and cannot
-    be proved.
-
-    ------------------------------------------------------------------------
-    1.  There is NO structural proof over the algorithmic relation
-    ------------------------------------------------------------------------
-
-    The obvious plan is to mirror [substitution_cumulSpec0] of
-    PCUICSubstitution.v: one induction over the derivation, replaying each
-    rule with every term instantiated.  That plan does not survive contact
-    with the four judgements of [Conversion/Legacy/PCUICAlgoConv.v], and not for a
-    fixable reason.
-
-    (a) WEAK HEAD NORMAL FORMS ARE NOT STABLE UNDER SUBSTITUTION.  With
-        [Γ' = [f : nat -> nat]] the term [tApp (tRel 0) a] is a [whne], hence
-        a [whnf].  Substituting [tLambda _ nat (tRel 0)] for [f] turns it into
-        a beta redex, which is neither.  Every rule of [conv_whnf] that
-        carries a normal form premise is therefore unreplayable: [cd_ne],
-        [cd_ne_type] and [cd_ne_ind] carry [whne] of their subjects,
-        [cd_eta_fun] and [cd_eta_record] carry [whnf] of theirs, [cn_App]
-        carries [whne] of both applications, and [cc_red] and [cnw_red] carry
-        [whnf] of the reduct they stop at.
-
-    (b) THE TWO NEUTRAL JUDGEMENTS ARE NOT EVEN STABLE AS STATEMENTS.  This
-        is worse than a gap in a proof.  [Σ ;;; Γ ⊢ t ~N[Conv] u ▹ A] holds
-        only of terms whose head is blocked, and the counterexample of (a) is
-        already a counterexample here: no rule of [conv_ne] has a beta redex
-        as its subject, so there is no derivation to produce.  So the
-        substitution lemma for [conv_ne] and [conv_ne_whnf] must land in
-        [conv_check], never in the layer it started from.  The same holds for
-        [conv_whnf], whose subjects are weak head normal by convention.
-
-    (c) What IS stable is the reduction data, and it is worth recording why,
-        because it is the half of the problem that has no obstruction.  A
-        [whred1] step survives instantiation by a well-typed substitution,
-        possibly degenerating to zero steps: [wh_beta] and [wh_zeta] commute
-        with substitution outright, [wh_delta] touches a closed constant body,
-        [wh_iota], [wh_proj] and the two cofix rules commute with it because
-        [iota_red], [unfold_fix] and [unfold_cofix] do, and [wh_rel] is
-        exactly [usubst]'s disjunction: its left branch gives the same step at
-        the target variable, its right branch expands the let, so that the
-        source is already the reduct and no step is needed.  Only the NORMAL
-        FORM side breaks.
-
-    ------------------------------------------------------------------------
-    2.  What is proved here, and on what
-    ------------------------------------------------------------------------
-
-    Section [SpecSubst] proves the congruence over the DECLARATIVE relation
-    [cumulSpec0], with no hypothesis beyond [wf Σ].  That relation has no
-    normal form premises anywhere, so (a) and (b) do not arise, and the proof
-    is short because the two halves are already available:
-
-    - substituting the SAME term on both sides is [substitution_cumulSpec0];
-    - moving the SUBSTITUTED TERM alone goes through beta, in three steps:
-      [B{0:=a}] is [cumul_beta]-related to [tApp (tLambda na A B) a], that
-      application is [cumul_App]-related to [tApp (tLambda na A B) a'] since
-      [cumul_App] compares the arguments, and one more [cumul_beta] lands on
-      [B{0:=a'}].  This is the whole content of the lemma, and it is why no
-      induction is needed: [cumulSpec0] contains beta and an application
-      congruence, so it can express 'the same function at two arguments'.
-
-    Section [AlgoSubst] transports both to the algorithmic relation, and it
-    cannot do so unconditionally.  It needs exactly two things, both of them
-    named open statements of PCUICAlgoConv.v:
-
-    - (O3) [AlgoImpliesSpecStatement], the easy direction.  This one is not
-      assumed: it is [algo_impl_spec_check_of] of
-      Conversion/Legacy/PCUICSoundnessOf.v, so what the section takes is that
-      definition's own eight hypotheses instead;
-    - (O8) [SpecImpliesAlgoStatement], the hard direction, in two forms: the
-      restricted one, at comparisons of two TYPES, which is all the clients
-      need and all that the one-variable congruence at a sort uses, and the
-      unrestricted one, used only where the conclusion sits at an arbitrary
-      type.
-
-    That (O8) appears is not an accident of this proof and cannot be traded
-    away.  By (b) the algorithmic statement is FALSE at the two neutral
-    layers and provable only after re-normalising at the two checking layers,
-    so any route to it has to rebuild a [cc_red] derivation for terms whose
-    normal forms are not those of the source.  Rebuilding it from a
-    declarative comparison is precisely (O8).  logrel-mltt is in the same
-    position: it has no substitution lemma for [_⊢_[conv↑]_∷_] either, and
-    obtains the corresponding facts from the fundamental theorem, i.e. from
-    its completeness proof.
-
-    So the honest summary is: congruence of substitution is NOT an
-    independent structural gap.  It is a consequence of the coincidence
-    theorem (O9), and the declarative half of it, which is the half the
-    clients' side conditions actually rest on, is proved here outright.
-
-    RENAMING is a different matter, and the contrast is the point of (a): a
-    renaming sends a variable to a variable, so it preserves normal forms and
-    the four judgements are closed under it by a plain structural induction,
-    with no open statement assumed.  That is
-    Conversion/Legacy/PCUICAlgoConvRename.v, and weakening is its corollary. *)
+(** Substitution congruence for conversion. Substitution can turn a neutral
+   into a redex, so direct structural transport of algorithmic derivations
+   fails. The algorithmic lemmas use declarative substitution together with
+   explicit soundness and completeness bridges. Longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvsubst]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -270,40 +174,16 @@ Qed.
 
 End SpecSubst.
 
-(* ========================================================================== *)
-(** * The algorithmic congruence                                              *)
-(*                                                                            *)
-(*  Conditional on (O3) and (O8), for the reason spelled out in the header:    *)
-(*  the statement is false at the neutral layers and needs re-normalisation    *)
-(*  at the checking layers, and (O8) is what rebuilds a [cc_red] derivation.   *)
-(* ========================================================================== *)
+(* Algorithmic substitution uses soundness, declarative substitution, and
+   completeness to rebuild the normalized checking derivation. *)
 
 Section AlgoSubst.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (gaps : cumul_typing_gaps Σ).
 
-(** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
-(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
-    validity by an induction with [isType] as its predicate, filling all five
-    global head cases; the only residue is [telescope_chain_app], one
-    application step down a telescope over a rigid codomain, which is
-    injectivity of [tProd] for the typed conversion.
-    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
-    other codomains.  (O10)'s [ind_spine_inversion] and [record_eta_typing] are
-    reconstructed from it, so neither of those is assumed, and the sort of a
-    PROJECTION's instantiated type is
-    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity. *)
-
-(** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(** Dependencies used to instantiate checking-layer soundness from
+   [PCUICSoundnessOf]. The algorithmic substitution lemmas also state their
+   completeness requirements explicitly. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -323,10 +203,8 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** (O3), the easy direction, at the checking layer.  This is the same
-    statement Conversion/Legacy/PCUICAlgoConvType.v carries as [hO3A], and it is the
-    first projection of [algo_impl_spec_all].  PROVED here rather than
-    assumed. *)
+(** Instantiate checking-layer soundness as the first projection of
+   [algo_impl_spec_all]. *)
 Let hO3 : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound
     hCtorParams hRecordProj hCtorSpine hO14.
@@ -334,12 +212,8 @@ Let hO3 : AlgoImpliesSpecCheckStatement Σ :=
 Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).
 Context (hO8 : SpecImpliesAlgoAtStatement Σ).
 
-(** ** Step 1: stability, the same substitution on both sides
-
-    The shape of [substitution_cumulSpec0], transported.  Note that it is
-    stated only at the CHECKING layer: by (b) of the header the other three
-    judgements do not admit a stable statement, and the versions of this
-    lemma for them would have to land here anyway. *)
+(** Apply the same substitution to both subjects and their type. The result
+   lives at the checking layer because substitution may create redexes. *)
 Lemma substitution_conv_check {Γ Γ' Δ s pb M N A} :
   subslet Σ Γ s Γ' ->
   wf_local Σ (Γ ,,, Γ' ,,, Δ) ->
@@ -404,27 +278,9 @@ End AlgoSubst.
 Section OpenStatements.
   Context {cf : checker_flags}.
 
-  (** (O15) The ITERATED congruence: a whole substitution LIST moves.  This is
-      the shape [hProjIndices] of Conversion/Legacy/PCUICAlgoConvType.v needs, where
-      the two indices are [subst0 (t :: List.rev args) pd.(proj_type)@[univ]]
-      and the same with [args'] and [univ'].
-
-      Two things separate it from [cumulSpec0_subst0] above, and only the
-      first is routine.
-
-      - The list.  Iterating the one-variable lemma along a [subslet] means
-        stating the pointwise comparison of [s] and [s'] at the types the
-        telescope gives, i.e. at [subst0 (skipn i s)] of each declaration, and
-        threading the re-indexing of the previous lemma through each step.
-        Mechanical, but it is a genuine induction over [subslet] with a
-        moving type index.
-
-      - The UNIVERSE INSTANCE.  [univ] and [univ'] are related positionwise at
-        [Conv] by [cmp_universe_instance (compare_universe Σ Conv)], not by
-        syntactic equality, so the two projection types differ by a universe
-        substitution as well as by a term substitution, and nothing in this
-        file addresses that.  The ingredient is
-        Typing/PCUICUnivInstanceCongr.v, not a substitution lemma. *)
+  (** Iterated substitution congruence follows the telescope's dependent entry
+     types. Changing a projection's universe instance additionally requires
+     universe-instance congruence, separate from term substitution. *)
   Definition SubstListCongruenceStatement :=
     forall (Σ : global_env_ext) Γ Γ' s s' T u,
       wf Σ ->

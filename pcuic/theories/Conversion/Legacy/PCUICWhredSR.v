@@ -1,75 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * (O1) for the deterministic weak head reduction.
-
-    [Conversion/Legacy/PCUICWhnfProgress.v] states
-
-      [whred1_subject_reduction :=
-         forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
-                         Σ ;;; Γ |- v : A]
-
-    and assumes it in [red_typed_to_whnf], hence in symmetry (O5) of
-    Conversion/Legacy/PCUICAlgoConvSym.v.  This file proves it.
-
-    ** What is proved, and what is left
-
-    [whred1_sr] is (O1) at [whred1], under one hypothesis: a record
-    [whred_sr_gaps] with twelve fields, one per fact the proof cannot
-    discharge.  Every field is a statement that already exists on this branch,
-    and [whred_sr_gaps_of_gaps] builds the record from four bundles that are
-    assumed elsewhere already: [PCUICCumulTyping.cumul_typing_gaps] (nine
-    fields verbatim), [beta_obligation], [relevance_indices_independent] and
-    [iota_irrel_indices_independent] of Conversion/Legacy/PCUICAlgoConvSound.v.  So
-    (O1) at [whred1] is not new debt; [whred1_sr_from_named_debt] states
-    that.
-
-    There is also a one-line derivation of the same corollary that does not go
-    through the proof below at all: (O2) turns the step into a typed
-    conversion at the SAME type index, and
-    [PCUICCumulTyping.cumulSpec0_typing] types the right-hand side of a typed
-    conversion.  The direct proof below is kept because it says, rule by rule,
-    exactly which facts subject reduction for the strategy needs.
-
-    ** The shape of the direct proof
-
-    Induction on the TYPING derivation with the [whred1] step as a side
-    hypothesis, not inversion of typing at each redex: the
-    [type_Cumul] case is then [type_Cumul] applied to the induction
-    hypothesis, which is the re-indexing that inversion of typing at a redex
-    cannot perform.  This is the structure the note on [whred1_cumulSpec] in
-    Conversion/Legacy/PCUICAlgoConvSound.v records as the one that works for the
-    conversion analogue.
-
-    What each group of cases costs:
-
-    - [wh_rel] is [All_local_env_nth_error_weaken] of
-      Typing/PCUICWeakeningTyp.v, [wh_zeta] is [substitution_let] plus
-      validity, and the terms that do not step ([tSort], [tProd], [tLambda],
-      [tInd], [tConstruct], [tFix], [tCoFix]) are closed by [depelim] on the
-      step.  Nothing else is needed for those.
-    - [wh_delta] is [declared_constant_body_typing] of PCUICCumulTyping.v,
-      which is where the [wf Σ] hypothesis is spent.
-    - [wh_iota] and [wh_proj] are the fields [wsr_iota] and [wsr_proj], which
-      are the statements [PCUICIotaTyping.iota_rhs_typing] and
-      [PCUICIotaTyping.proj_rhs_typing] prove, modulo the constructor spine.
-      Under induction on typing the scrutinee's typing is [type_Case]'s own,
-      so [wh_iota]'s own typing and relevance premises are not used at all.
-      the record construction below builds those two
-      fields from the spine facts alone, which is as far down as this branch
-      takes them.
-    - the three congruences that change the type index ([wh_fix_arg],
-      [wh_case], [wh_proj_c]) need the step to be a CONVERSION (that is (O2),
-      the field [wsr_step_conv]) and then a congruence for the type index in
-      the shape the typing rule dictates.  [wh_app] is the one congruence
-      whose type index does not move, and it costs nothing.
-    - [wh_beta], [wh_fix], [wh_cofix_case] and [wh_cofix_proj] are the
-      retyping facts about redexes that this branch does not have; they are
-      the fields of the same name.
-    - [wh_iota_irrel] is [wsr_iota_irrel], which is
-      [PCUICCumulTyping.gaps_iota_irrel_rhs] verbatim, plus
-      [wsr_iota_irrel_indices], which moves the rule's own irrelevance and
-      branch-type premises onto [type_Case]'s index list.  The second is the
-      [wh_iota_irrel] analogue of what [relevance_indices_independent] does
-      for [wh_iota], and it is the same statement (O2) assumes. *)
+(** Subject reduction for the legacy weak-head strategy. [whred_sr_gaps]
+   packages the retyping obligations; [whred_sr_gaps_of_gaps] derives that
+   interface from the conversion-presupposition and reduction-soundness
+   dependencies. Longer notes: [proof-commentary-legacy.md#pcuicwhredsr]. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -108,17 +41,9 @@ Implicit Types (cf : checker_flags).
 
 Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
 
-  (* There is no validity field.  Validity is a theorem
-     ([PCUICValidityFull.validity_full]), so the [wh_zeta] case applies it
-     rather than reading it off this record.  Note that [checkclosure] could
-     not have seen such a field: it reads assumptions per statement and does
-     not look inside a record. *)
-
-  (** (O2) at [whred1]: a strategy step is a typed conversion at the same type
-      index.  It is [PCUICAlgoConvSound.whred1_cumulSpec], and it is what the
-      three congruences that move the type index need in order to move it.
-      Note that it is NOT enough on its own: it gives a conversion of the
-      SUBTERM, and the type index is a function of that subterm. *)
+  (* Validity supplies zeta's sorting directly. Strategy soundness supplies
+     conversions of reduced subterms; dependent congruences also need
+     transport of the types that mention those subterms. *)
   wsr_step_conv : Whred1CumulSpecAtStatement Σ ;
 
   (** [wh_beta].  (G9). *)
@@ -141,10 +66,7 @@ Record whred_sr_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {
       spine. *)
   wsr_iota : IotaRhsStatement Σ ;
 
-  (** [wh_iota_irrel].  (G2a').  The rule was added to [whred1] because a
-      well typed match on a constructor spine of IRRELEVANT scrutinee type
-      otherwise neither steps nor is a normal form; see the header of
-      Conversion/Legacy/PCUICNormalLegacy.v. *)
+  (** Typing of the reduct of an irrelevant singleton match. *)
   wsr_iota_irrel : IotaIrrelRhsStatement Σ ;
 
   (** What moves [wh_iota_irrel]'s own two premises onto [type_Case]'s index

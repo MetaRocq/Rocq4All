@@ -1,66 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Completeness of the deep comparison, for types and for terms at once
-
-    A normal form determines its subject up to conversion.  The statement
-    splits in two, [DeepTypeComparisonComplete] for types and
-    [DeepNormalComplete] for terms, and the two are GENUINELY MUTUAL: the
-    type layer needs the term layer for the arguments of an applied
-    inductive and for a neutral type, and the term layer needs the type
-    layer to compare two proofs, whose normal forms record their
-    propositions, and to compare two terms at a sort, which are types.  So
-    neither can be proved first and handed to the other.
-
-    [normal_derivation_complete] is the one induction over
-    [normal_derivation] that proves both.  Its motive covers five of the
-    fifteen judgment forms, the two type judgments, the two term judgments
-    and [nj_spine], and says at each that the normal form is determined,
-    with the right-hand sorting and the conversion's type left free.  The
-    cases split as follows.
-
-    - The two REDUCTION phases, [dn_type_red] and [dn_normal_red], are free:
-      the rules carry the conversion between a subject and its weak head
-      reduct as a decoration, so the two reducts are convertible as soon as
-      the two subjects are, and no reduction sequence is ever looked at.
-      That is what keeps [dn_iota_irrel], whose premises mention comparison
-      of normal forms, out of the way.
-    - The SORT and PRODUCT shapes read their components off
-      [DeepTypeCtorInjStatement]; the product's two codomains live under
-      different binders, and moving one under the other is
-      [PCUICNormal.deep_type_ctx].
-    - The APPLIED INDUCTIVE shape is the head, the universe instance and the
-      argument spine, the last by the [nj_spine] projection of the motive,
-      which leaves the three telescopes involved unrelated.
-    - A term whose type is a SORT is a type, by [deep_normal_whnf_type], so
-      the three canonical type shapes are proved once and used twice.
-    - FUNCTION ETA is structural: among the eight weak head rules for terms
-      only [dn_normal_fun] carries a product type, [dn_normal_neutral] being
-      excluded there by its own eta side condition.  The two eta expanded
-      bodies are convertible because the two functions are, weakened by one
-      binder and applied to [tRel 0].
-    - PROOFS are peeled off by [DeepProofAgree], irrelevance being stable
-      under conversion.
-
-    Two residues are left, and both are about the SPECIFICATION rather than
-    about normalization:
-
-    - [DeepNeutralComplete], the inversion principle for a conversion
-      between two neutrals.  This is (O8) in deep clothing.
-    - [DeepNormalCompleteInd], no-confusion for the canonical forms of an
-      applied inductive type, where a constructor application, a record eta
-      expansion, a cofixpoint application and a neutral all meet.
-
-    Nothing here is admitted.
-
-    ** Why the statement is proved at three independent sorts
-
-    [DeepTypeCtorInjStatement] already sorts its two subjects independently
-    and concludes from a conversion at a third sort, and it has to: the
-    product shape's domains are normalized at sorts the agreement knows
-    nothing about.  So the induction below quantifies the right-hand sort
-    and the conversion's sort separately from the left-hand one, and
-    [DeepTypeComparisonComplete], which fixes all three, is the instance.
-    At the term layer the conversion's type is left free for the same
-    reason. *)
+(** Mutual completeness of deep comparison for types, terms, and argument
+   spines. [normal_derivation_complete] combines the layers in one induction;
+   its explicit hypotheses supply type agreement and the remaining neutral
+   and inductive shapes. Longer notes:
+   [proof-commentary.md#pcuicnormalcomplete]. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
@@ -113,45 +56,10 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     cumulSpec0 typing Σ Γ Conv A B (tSort S) ->
     normal_form_eqb Σ nA nB = true.
 
-(** The SORTING LEVELS have to be brought together, and nothing in the deep
-    layer does that.  Three of them meet in the product shape: the left
-    domain is normalized at one sort, the right domain at another, and
-    [dtca_Prod] relates them at a third, which is why
-    [DeepTypeCtorInjStatement] itself already sorts its two subjects
-    independently.  Composing the reduction decorations then needs a
-    conversion to be re-indexed to a type the left side inhabits.
-
-    What supplies that is UNIQUENESS OF TYPES: two convertible terms have
-    convertible types.  It is a statement about the SPECIFICATION, not about
-    normalization, which is why it travels separately; and it is the standard
-    principality theorem rather than anything specific to this development.
-    The term layer needs it in a second place as well, to compare two PROOFS,
-    whose normal forms record their propositions.
-
-    It is REDUCED, in PCUICTypeJoin.v, to one fact about ARGUMENT SPINES at
-    the two eliminations.  A conversion already types both its sides at its
-    own index, so what is left is the one-term statement, that any two types
-    of one term are related; and the induction on the term closes fourteen of
-    the sixteen shapes, [tCase] and [tProj] excepted.  Those two read their
-    conclusion type off the SCRUTINEE's type, so two derivations may read
-    different spines off two types of one scrutinee, and [case_type_join] and
-    [proj_type_join] are exactly the passage from a relation between those two
-    types to one between the conclusion types.  Both are stated at ONE
-    conversion at a sort, which is the form Property 1 consumes, so no chain
-    reasoning is left in either.  Both are PROVED there, from Property 1 and
-    the standing let-free restriction on declared arities.  The induction
-    itself takes four chain statements; [PCUICTypeJoin.deep_type_agree_closed]
-    instantiates them from the legacy weak head presentation, and
-    [PCUICDeepTypeJoin.deep_type_agree] from deep normalization and
-    [DeepTypeCtorInjStatement], which is the form the hybrid coincidence
-    uses.
-
-    It also carries the whole of the RELEVANCE layer's last assumption.
-    PCUICRelevanceUnique.v proves [relevance_exclusive] of
-    Conversion/Legacy/PCUICNormalLegacy.v and [RelSortUniqueStatement] of
-    Conversion/Legacy/PCUICOpenStatements.v from this statement together with the
-    injectivity of the type constructors, so neither of those is independent
-    of it. *)
+(** [DeepTypeAgree] reconciles the independent sorts of normalization
+   witnesses and a conversion. The product case needs this reindexing; the
+   proof case also uses it to compare proposition types. [PCUICTypeJoin]
+   reduces type agreement to spine obligations. *)
 Definition DeepTypeAgree {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t u A B C,
     typing Σ Γ t A -> typing Σ Γ u B ->
@@ -489,27 +397,10 @@ Context (hAg : DeepTypeAgree Σ).
 Context (hProof : DeepProofAgree Σ).
 Context (hType : DeepTypeComparisonComplete Σ).
 
-(** NOTE ON MUTUALITY.  [hType] is a hypothesis here and
-    [DeepNormalComplete] is a hypothesis of the type layer, and the two are
-    genuinely mutual: the type layer needs the term layer for the arguments
-    of an applied inductive and for neutral types, and the term layer needs
-    the type layer to compare two PROOFS, whose normal forms record their
-    propositions, and to compare two terms at a SORT, which are types.  So
-    the two cannot be composed by a client as they stand.  What closes the
-    circle is [normal_derivation_complete] below, ONE induction over
-    [normal_derivation] whose motive covers the two type judgments, the two
-    term judgments and [nj_spine] at once, and which assumes neither of the
-    two statements.  This theorem is kept as the standalone account of why
-    the reduction phase of the term layer is free, which is the part of that
-    induction that is easiest to read on its own.
-
-    The reduction phase of the term layer, exactly as
-    [PCUICNormal.deep_type_comparison_complete_of_whnf] is for types:
-    [dn_red_term] carries the conversion between a term and its weak head
-    reduct as a decoration, and [dn_red_type] does the same for its type, so
-    the two reducts are convertible as soon as the two subjects are.  The
-    re-indexing is [DeepTypeAgree], and the proof case is peeled off first
-    because it takes no reduction at all. *)
+(** Reduction decorations transfer conversion to the weak-head reducts;
+   [DeepTypeAgree] reindexes it. This lemma assumes type completeness. The
+   mutual theorem [normal_derivation_complete] below handles types and terms
+   together without that circular dependency. *)
 Theorem deep_normal_complete_of_whnf (hW : DeepNormalCompleteWhnf Σ) :
   DeepNormalComplete Σ.
 Proof using wfΣ gaps hAg hProof hType.

@@ -1,57 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The [cn_Fix] and [cn_CoFix] cases of (O5), symmetry of the algorithmic
-      conversion.
-
-    The two cases are closed INSIDE the mutual induction of
-    Conversion/Legacy/PCUICAlgoConvSym.v, by [cn_Fix_sym] and [cn_CoFix_sym] below,
-    so neither rule is parked as a hypothesis there.
-
-    ** What the swap costs
-
-    [cn_Fix] infers [decl.(dtype)] for the [decl] found at [idx] in [mfix].
-    [All2_nth_error_Some] on the rule's [cumul_mfixpoint] premise produces the
-    declaration [d'] at [idx] in [mfix'], and the FIRST component of that
-    element is already the residual comparison
-    [Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] d'.(dtype) : tSort s].  So the residual
-    is free; the work is rebuilding [cumul_mfixpoint] the other way round.
-
-    Every other premise of [cn_Fix] is carried twice by the rule, once at
-    [mfix] and once at [mfix'], so the swapped rule finds them all.  The
-    [cumul_mfixpoint] premise is the only one that has to be transported, and
-    of its four components the [rarg] equation and the binder annotation are
-    symmetric outright.  What remains is:
-
-    - the [dtype] comparisons, which need SYMMETRY of the checking layer;
-    - the [dbody] comparisons, which need symmetry AND two transports:
-      [cumul_mfixpoint] states them in [Γ ,,, fix_context mfix] at the type
-      [lift0 #|fix_context mfix| d.(dtype)], and the swapped rule wants them
-      in [Γ ,,, fix_context mfix'] at [lift0 #|fix_context mfix'| d'.(dtype)].
-
-    The two transports are what this file actually proves.  The context move
-    is (O12), [conv_ctx_change] of Conversion/Legacy/PCUICAlgoConvCtx.v, fed with the
-    [cumul_ctx] between the two fixpoint contexts built here in
-    [cumul_ctx_fix_context].  The type move is (O4) applied to the WEAKENED
-    [dtype] comparison, [weakening_conv_check_0] of
-    Conversion/Legacy/PCUICAlgoConvRename.v.  Both fixpoint contexts consist only of
-    [vass], so the [ctx_bodies_eq] that (O12) also wants is immediate.
-
-    ** Why neither case is parked as a hypothesis
-
-    Symmetry of the sub-comparisons is exactly the INDUCTION HYPOTHESIS of the
-    mutual induction of PCUICAlgoConvSym.v.  A hypothesis stated on the BARE
-    derivation throws that induction hypothesis away, so proving it standalone
-    could only get it back by assuming symmetry, which is the conclusion of
-    the file that would consume it.  The bare-derivation forms [hFixSym] and
-    [hCoFixSym] therefore live in PCUICAlgoConvSym.v, after symmetry is
-    proved, and nothing consumes them.
-
-    Everything here is free of any symmetry assumption.  [fix_swap_data] names
-    what the swap consumes, and [cumul_mfixpoint_swap], [cn_Fix_sym] and
-    [cn_CoFix_sym] take it as DATA.  [cn_Fix_sym] and [cn_CoFix_sym] take the
-    premises of their rule one by one and conclude the motive, so they are
-    exactly the two cases of the induction, callable from inside it with
-    [IHcm] supplying the backward halves of [fix_swap_data], the way
-    Conversion/Legacy/PCUICAlgoConvCtx.v reads its own. *)
+(** Fixpoint symmetry from per-declaration induction hypotheses. Swap the
+   declared-type comparisons, transport bodies across the related fixpoint
+   contexts, and rebuild [cumul_mfixpoint] in the opposite direction. Longer
+   notes: [proof-commentary-legacy.md#pcuicalgoconvsymfix]. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -208,16 +159,8 @@ Qed.
     [cumulSpec0_typing] has to supply.  [gaps] of PCUICAlgoConvSym.v. *)
 Context (gaps : cumul_typing_gaps Σ).
 
-(** (O4) is PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v.
-    What follows is that theorem's own hypotheses, so that this file can apply
-    it instead of restating its conclusion.  Every one of them is a statement
-    the development already assumes somewhere else. *)
-
-(** A term is not both relevant and irrelevant;
-    [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v. *)
-
-(** What separates [wh_iota_irrel] from [whne_tCase_irrel], and what moves
-    their guard along a context change. *)
+(** Type-conversion and deep-test dependencies used when moving comparisons
+   between fixpoint contexts. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 
 (** And what moves them along a renaming, which weakening is an instance
@@ -232,41 +175,20 @@ Context (hSort : @no_sort_at_sProp cf Σ).
     sorting derivation is used. *)
 Context (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4. *)
+(** [arity_reach_not_sort] excludes both constructor spines and bare
+   cofixpoints from sort types. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude constructor spines from sort types. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude bare cofixpoints from sort types. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
-(** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
-(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
-    validity by an induction with [isType] as its predicate, filling all five
-    global head cases; the only residue is [telescope_chain_app], one
-    application step down a telescope over a rigid codomain, which is
-    injectivity of [tProd] for the typed conversion.
-    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
-    other codomains.  (O10)'s [ind_spine_inversion] and [record_eta_typing] are
-    reconstructed from it, so neither of those is assumed, and the sort of a
-    PROJECTION's instantiated type is
-    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity. *)
-
-(** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(** Dependencies for checking-layer soundness, used to turn algorithmic type
+   comparisons into declarative context conversion. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -287,13 +209,11 @@ Context (hDeepSound : DeepTypeComparisonSound Σ).
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate checking-layer soundness. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate weak-head comparison soundness. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
@@ -306,9 +226,7 @@ Context (hCoFixReindex : CoFixReindexStatement Σ).
 (** The [cd_eta_record] residue of (O4). *)
 Context (hProjIndices : ProjIndicesStatement Σ).
 
-(** [AlgoTypeConversionAtStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed: it is [conv_type_conv] of
-    Conversion/Legacy/PCUICAlgoConvType.v at this [Σ]. *)
+(** Instantiate type-conversion admissibility at the current environment. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hTest gaps hSort hRelUniq hArityReach

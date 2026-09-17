@@ -1,5 +1,10 @@
 # Spec changes awaiting review
 
+Long source commentary is collected by module in
+[the shared and active proof notes](proof-commentary.md) and
+[the legacy conversion notes](proof-commentary-legacy.md). Those archives
+preserve historical discussions; source comments retain the local rationale.
+
 **2026-09-14: deep normalization.** The correction for irrelevant matches now
 has a mutual presentation in `Conversion/PCUICNormal.v`; see
 [`deep-normalization.md`](deep-normalization.md). Its local decision is proved

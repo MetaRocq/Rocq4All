@@ -1,110 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * [NeutralAtProdStatement], PROVED: two neutrals at a PRODUCT type.
-
-    [NeutralAtProdStatement] of Conversion/Legacy/PCUICOpenStatements.v is the
-    fourth shape of the neutral injection: at a product type the algorithm has
-    no neutral rule, only [cd_eta_fun], so two neutrals of function type have
-    to be eta expanded and the two applications compared at the codomain.
-
-    This file comes BEFORE Conversion/Legacy/PCUICAlgoConvComplete.v, which applies
-    [neutral_at_prod] below.  Nothing here depends on that file.
-
-    The obvious measure, "the number of products in a normal form of the
-    type", is not expressible on this branch: there is no confluence here, so
-    no canonical normal form to count in.  The measure used instead is the one
-    section 0 of Conversion/Legacy/PCUICAlgoConvComplete.v writes down for
-    [AlgoReflStatement], taken on the TYPE rather than on the term: the
-    lexicographic pair
-
-        (the ordinal height of [Acc (cored Σ Γ) A],  size A).
-
-    It is well founded from [normΣ : NormalizationIn Σ] alone, with no
-    confluence and no canonical normal form:
-
-      - reducing the type strictly decreases the first component, since a
-        [whred1] step is a [red1] step ([whred1_red1]) hence a [cored] step;
-      - passing to a strict subterm leaves the first component no larger,
-        since [red1] is a congruence, so a reduction out of the subterm lifts
-        to a reduction out of the whole of the same length, and it strictly
-        decreases the size;
-      - moving under a binder is harmless for the same congruence reason
-        ([prod_red_r]).
-
-    ** How the two components are expressed in Rocq
-
-    An ordinal height of an [Acc] is not available, and a lexicographic
-    product of [cored] with [lt] cannot express "the height did not grow"
-    either, since two [Acc] proofs are not comparable.  What IS expressible is
-    the same thing through a CONGRUENCE MAP.  The recursion carries
-
-      - a base context [Γ] and a base term [T] with [Acc (cored Σ Γ) T],
-      - a map [g : term -> term] which takes every [red1] of the current
-        context [Δ] to a [red1] of [Γ] ([g] is always a nest of [tProd]s
-        around its argument), together with [g A = T].
-
-    Then "the height did not grow" is the SYNTACTIC equation [g A' = T], and
-    "the height dropped" is [cored Σ Γ (g A') T], which [cored_map] gets from
-    the congruence property of [g].  The induction is therefore an [Acc]
-    induction on [T] with a strong [nat] induction on [size A] nested inside
-    it: the subterm step keeps [T] fixed and shrinks the size, the reduction
-    step moves [T] down and lets the size do anything.  That is exactly the
-    lexicographic pair, with the first component represented by the term [T]
-    it is the height of.
-
-    ** Why the recursion is generalised over a RENAMING
-
-    The eta step compares the two applications at the codomain, and [cn_App]
-    asks for the argument [tRel 0] to be compared with itself at the DOMAIN of
-    the head's inferred product, IN THE CONTEXT EXTENDED BY THE NEW BINDER.
-    That is reflexivity at a variable, [refl_at_tRel] of
-    Conversion/Legacy/PCUICAlgoConvComplete.v, and that lemma could not be used here
-    even if this file came later: it is proved there FROM
-    [NeutralAtProdStatement], which is the statement being proved.
-
-    So the domain has to be one of the recursion's own states, and as a state
-    it is the domain of the type's weak head normal form, a strict subterm, in
-    the BASE context, where the measure lives; what is wanted is that type
-    LIFTED over the new binder.  The two are the same state along a renaming,
-    and that is why every state of the recursion carries one: a base context
-    with the type and the measure, and a renaming into the context the
-    comparison is asked in.  Two renamings are built as the recursion
-    descends, [ren_change_vass] of Conversion/Legacy/PCUICAlgoConvRename.v for the
-    codomain and [ren_change_shift1] below for the domain, and the recursion
-    is started at [ren_id].
-
-    Two further consequences.  The whole shape analysis happens in the BASE
-    context and is transported ([red_typed_rename], [whnf_rename],
-    [whne_rename]), which costs nothing since those exist.  And the domain of
-    the head's INFERRED product need not be the domain of the type's own
-    normal form, so the comparison the recursion returns is moved from one to
-    the other by (O4), which is what [conv_check_tProd_inv] hands over.
-
-    ** What it costs
-
-    Nothing that is not already a named statement of this development, and in
-    particular NOT reflexivity:
-
-      - [hShape], [WhnfTypeShapeStatement], which is derived below from
-        [hArityReach] and [hProdChain] rather than assumed;
-      - [hSort], [no_sort_at_sProp] of Conversion/PCUICSortRelevance.v, to
-        kill the irrelevance branch of [conv_check_tProd_inv];
-      - [hO3A], (O3) at the checking layer, to read a typing off the domain
-        comparison; it too is derived below rather than assumed;
-      - [hO4], (O4), proved in Conversion/Legacy/PCUICAlgoConvType.v;
-      - (O14) at the ALGORITHMIC layer, [NeTypeEqAlgoStatement] below.  (O14)
-        as stated in PCUICAlgoConv.v lands in the DECLARATIVE [≤S], and
-        [conv_check_tProd_inv] reads the ALGORITHMIC [≤A]; the two do not
-        compose without (O8), which is the theorem this is a case of.  The
-        algorithmic form is derived from the declarative one plus [hO8Ty],
-        (O8) restricted to types, in [ne_type_eq_algo_of] below, so it is not
-        a new species of debt.
-
-    In particular [AlgoReflStatement] is NOT among them, which is what makes
-    [refl_at_prod_neutral] a genuine discharge of the branch of reflexivity
-    that section 0 of PCUICAlgoConvComplete.v lists at a product type with a
-    neutral subject, and not a circle.
-
-    Nothing here is [admit]ted and no new axiom is declared. *)
+(** Inject neutral comparison at product types by function eta. Recursion uses
+   a normalization-based measure on the type, generalized over renamings so
+   the fresh argument's reflexivity is part of the same recursion. Longer
+   notes: [proof-commentary-legacy.md#pcuicalgoconveta]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -214,8 +112,7 @@ Context (hProd : no_type_former_at_prod Σ)
         (hFix : fix_fires Σ)
         (hFixRel : fix_relevance_defined Σ).
 
-(** Weak head normalisation, as [cc_red] consumes it: [WhnfOfStatement] of
-    Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Typed weak-head normalization in the form consumed by [cc_red]. *)
 Let hWhnfOf : WhnfOfStatement Σ :=
   fun Γ A t => @red_typed_to_whnf_whnf cf no Σ wfΣ normΣ
                  hProd hInd hCase hCaseIrrel hProj hFix hFixRel hSR hDeepSound
@@ -235,7 +132,7 @@ Let hWhnfOf : WhnfOfStatement Σ :=
     PCUICValidity.v gives a sorting of any type that types something. *)
 Let gv : validity_global Σ := @validity_global_of cf Σ wfΣ.
 
-(** [ValidSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Sorting validity for typed terms. *)
 Let hValid : ValidSortStatement Σ.
 Proof.
   intros Γ t T ht.
@@ -273,31 +170,20 @@ Defined.
 
 Context (hNeTypeEqA : NeTypeEqAlgoStatement).
 
-(** (O4), type conversion for the checking layer.  It is what moves the
-    reflexivity of the argument [tRel 0] from the domain of the type's own
-    weak head normal form, where the recursion produces it, to the domain of
-    the HEAD'S INFERRED product, where [cn_App] wants it.
-
-    PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v, so what
-    this section takes is that theorem's own hypotheses.  Three of them it
-    already has, [wfΣ], [hrel] and [hSort], and [gaps] is declared above with
-    the four that (O1) is derived from; the rest are below, and every one of
-    them is a statement the development already assumes elsewhere. *)
-
-(** The relevance of the sort a type is typed at does not depend on which
-    sorting derivation is used. *)
+(** Type conversion moves the fresh argument's reflexive comparison to the
+   domain inferred for the neutral head. The dependencies below instantiate
+   [PCUICAlgoConvType.conv_type_conv]. *)
 Context (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4. *)
+(** [arity_reach_not_sort] excludes both constructor spines and bare
+   cofixpoints from sort types. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude constructor spines from sort types. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude bare cofixpoints from sort types. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
@@ -315,17 +201,7 @@ Let hShape : @WhnfTypeShapeStatement cf Σ :=
   @whnf_type_shape_of_reach cf Σ wfΣ hArityReach
     (@no_lambda_at_sort_from cf Σ hProdChain).
 
-(** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
-(** (O10)'s two telescope facts, [ctor_param_telescope] and
-    [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(** Record-eta dependencies used to instantiate checking-layer soundness. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
@@ -337,13 +213,11 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate checking-layer soundness. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate weak-head comparison soundness. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
@@ -365,23 +239,9 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
-(* ========================================================================== *)
-(** * 0. Two renamings the recursion builds                                   *)
-(*                                                                            *)
-(*  The recursion is generalised over a RENAMING of its base context, and     *)
-(*  that is what lets reflexivity at the argument [tRel 0] be one of its own   *)
-(*  states rather than a hypothesis.  The state is the type in the base       *)
-(*  context, where the measure lives; the comparison is asked in a renamed    *)
-(*  context.  Two renamings are built as the recursion descends:              *)
-(*                                                                            *)
-(*    - under a binder on BOTH sides, [ren_change_vass] of                    *)
-(*      Conversion/Legacy/PCUICAlgoConvRename.v, for the CODOMAIN;            *)
-(*    - one binder further on the TARGET only, [ren_change_shift1] below, for *)
-(*      the DOMAIN, whose type stays in the base context while the comparison *)
-(*      is wanted under the new binder.                                       *)
-(* ========================================================================== *)
-
-(** Composing a type equation of [urenaming] with the one step weakening. *)
+(* The recursion measures a type in a base context and compares in a renamed
+   context. Codomain descent extends both contexts; domain descent weakens
+   only the target by the fresh binder. *)
 Lemma rename_shift_step {ρ : nat -> nat} {i k : nat} {x y : term} :
   rename (ρ ∘ rshiftk (S i)) x = rename (rshiftk (S k)) y ->
   rename ((fun j => S (ρ j)) ∘ rshiftk (S i)) x = rename (rshiftk (S (S k))) y.
@@ -565,23 +425,9 @@ Proof using wfΣ hDCR.
   exact (weakening_ren_change hDCR (Γ := Γ) (Γ' := [vass na A]) (Δ := []) wΓ wf).
 Qed.
 
-(* ========================================================================== *)
-(** * 4. The recursion                                                        *)
-(* ========================================================================== *)
-
-(** Two neutrals with a neutral comparison are comparable at ANY well typed
-    type, by recursion on the type.  It is the statement of
-    [neutral_conv_check] in PCUICAlgoConvComplete.v, which that file derives
-    from [hProdNe]; here it is proved outright.
-
-    [Γ], [T] and [g] are the measure: [T] stands for the first component of
-    the pair, [size A] for the second, and [g] is what makes "the first
-    component did not grow" the equation [g A = T].  [Δ] is the context the
-    measure lives in and [A] the type it is taken on; [Ξ] and [ρ] are the
-    context the comparison is actually asked in and the renaming that takes
-    the first to the second, which is what puts reflexivity at the argument
-    [tRel 0] inside the recursion rather than beside it.  The recursion is
-    entered at [Ξ = Δ] and [ρ = ren_id]. *)
+(* Compare neutrals at any well-typed expected type by recursion on the
+   type's normalization measure and size. Generalization over the target
+   renaming includes reflexivity of the fresh eta argument in the recursion. *)
 Theorem neutral_conv_check_rec :
   forall (Γ : context) (T : term), Acc (cored Σ Γ) T ->
   forall (n : nat) (Δ : context) (g : term -> term),
@@ -822,8 +668,7 @@ Proof using wfΣ hTest.
   exact c.
 Qed.
 
-(** [NeutralAtProdStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED.
-    Conversion/Legacy/PCUICAlgoConvComplete.v takes this theorem as its [hProdNe]. *)
+(** Product-type neutral comparison used by completeness as [hProdNe]. *)
 Theorem neutral_at_prod : @NeutralAtProdStatement cf Σ.
 Proof using wfΣ normΣ hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR hTest hDeepSound.
   intros Γ pb t u na A0 B0 M wt wu ht hu hne.
@@ -832,17 +677,8 @@ Proof using wfΣ normΣ hO2 hWhnfOf hValid hO3A hO4 hSort hShape hNeTypeEqA hDCR
   exact (neutral_conv_check_proved wt wu ht hu hne).
 Qed.
 
-(** The reflexivity corollary: [refl_at_prod_neutral] of
-    PCUICAlgoConvComplete.v, which that file derives from
-    [NeutralAtProdStatement].  This is the branch of [AlgoReflStatement] that
-    section 0 of that file lists as the residue at a product type with a
-    NEUTRAL subject, and since nothing above assumes reflexivity, in any form,
-    the discharge is not a circle.  It is not the whole of that branch: a weak
-    head normal form of function type can also be an applied inductive, an
-    applied constructor or an applied cofixpoint with a spine short of its
-    declared arity, and the note at [refl_at_prod_neutral] in
-    PCUICAlgoConvComplete.v says why those belong to the [cumul_Ind] goal
-    instead. *)
+(** Specialize neutral eta comparison to reflexivity at a product type. The
+   recursion above supplies this case without assuming checking reflexivity. *)
 Corollary refl_at_prod_neutral_proved {Γ t na A0 B0 M} :
   whne Σ Γ t -> Σ ;;; Γ |- t : tProd na A0 B0 ->
   Σ ;;; Γ ⊢ t ~W[Conv] t ▹ M ->

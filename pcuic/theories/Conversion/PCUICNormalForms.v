@@ -4,18 +4,10 @@ From MetaRocq.Common Require Import UniversesDec.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality.
 From Stdlib Require Import ssreflect ssrbool.
 
-(** Deep normal forms are comparison syntax, not object-language terms.
-    In particular, [nfProof A] erases a proof but retains its normalized
-    proposition. Binders retain relevance, not their names. Cases retain the
-    normalized branch types and, for irrelevant singleton elimination, both
-    types inspected by the reduction rule. This follows section 4.1 of
-    Felicissimo et al., "Consolidating Equality in a Proof Irrelevant Universe",
-    https://inria.hal.science/hal-05688985v1/document.
-
-    [nfNil]/[nfCons] encode spines, contexts, and lists of branches/definitions.
-    As in the paper, the normalization judgment carves the normal forms out
-    of this larger syntax. Using one inductive gives structural recursion on
-    every component, including components under lists. *)
+(** Deep comparison syntax retains proposition types, binder relevance, and
+   the types tested by irrelevant cases. [normal_derivation] selects valid
+   normal forms from this syntax; [nfNil] and [nfCons] encode nested lists.
+   Longer notes: [proof-commentary.md#pcuicnormalforms]. *)
 Inductive normal_form : Type :=
 | nfProof (proposition : normal_form)
 | nfRel (index : nat)

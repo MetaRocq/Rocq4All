@@ -1,41 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Termination and progress for the weak head strategy.
-
-    Conversion/Legacy/PCUICNormalLegacy.v gives the deterministic weak head reduction
-    [whred1] and shows that a term has at most ONE weak head normal form.  This
-    file is the other half of what a reduction machine needs: that the strategy
-    TERMINATES, and that it stops only where it should.
-
-    ** Termination
-
-    [whred1_wf]: on a well typed term the strategy is well founded.  It is the
-    normalization assumption of [PCUICSN.v] transported along
-    [whred1_red1], since every strategy step is a reduction step.  No typing
-    beyond [welltyped] is used.
-
-    ** Progress, and what typing has to contribute
-
-    [whnf_or_step]: every term is a weak head normal form, or steps, or is
-    BLOCKED in one of four ways, all of them an eliminator applied to a value
-    it cannot consume.  The theorem is proved with no typing at all, so it says
-    exactly what typing still has to rule out, namely the four leaves of
-    [whblocked]:
-
-    - [whb_app], a [tSort], [tProd] or [tPrim] in function position.  Ill
-      typed, and classification rules it out.
-    - [whb_case] and [whb_proj], an eliminee that is a weak head normal form
-      but not neutral.  This splits in two.  When the eliminee is a [tLambda],
-      a sort, a product, an inductive or a primitive it is ill typed, and
-      classification rules it out.  When it is a CONSTRUCTOR application the
-      term really is a redex, and what is missing is not classification but the
-      side conditions of [wh_iota] and [wh_proj]: a typing derivation and, for
-      [wh_iota], relevance of the scrutinee's type.
-    - [whb_fix], the same at the recursive argument of a fixpoint waiting for
-      it.
-
-    So the residue is one canonicity statement plus the relevance premises of
-    [wh_iota] and of [cumul_fix], each of which asks relevance of the type of
-    the term being matched on. *)
+(** Termination and typed progress for the legacy weak-head strategy.
+   Normalization supplies well-foundedness; typing-shape and relevance facts
+   rule out blocked eliminations. Longer notes:
+   [proof-commentary-legacy.md#pcuicwhnfprogress]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -408,34 +375,9 @@ Qed.
 
 End Progress.
 
-(* ========================================================================== *)
-(** * The machine terminates                                                  *)
-(*                                                                            *)
-(*  Termination and progress together: iterating the strategy from a well      *)
-(*  typed term reaches, in finitely many steps, a term that is a weak head     *)
-(*  normal form or is blocked.  With [whnf_unique] that endpoint is the        *)
-(*  unique weak head normal form whenever it is one.                           *)
-(* ========================================================================== *)
-
-(** There is no untyped normalizer: such a recursion runs on the accessibility
-    witness alone, and progress wants a typing derivation at every term it
-    passes through.  What the algorithmic conversion consumes is the TYPED
-    sequence below, which threads the derivation by subject reduction. *)
-
-(* ========================================================================== *)
-(** * Normalizing while carrying the typing derivation                        *)
-(*                                                                            *)
-(*  [whred_whnf_or_blocked] above produces a bare [whred] sequence, which is   *)
-(*  all progress and termination can give on their own.  What the algorithmic  *)
-(*  conversion consumes is a [red_typed] sequence, since [cc_red] and          *)
-(*  [cnw_red] want a typing derivation at every term they pass through.  The   *)
-(*  only thing needed to upgrade one to the other is subject reduction for a   *)
-(*  SINGLE strategy step, which is (O1) restricted to [whred1].               *)
-(*                                                                            *)
-(*  This is what symmetry at the neutral layers (O5) needs, and what           *)
-(*  completeness (O8) needs to build a [cc_red] at all: both have to exhibit   *)
-(*  the weak head normal form of a type that is only known to be well typed.   *)
-(* ========================================================================== *)
+(* Normalize while carrying a typing witness at every step. Subject reduction
+   supplies those witnesses, and the no-blocking hypothesis ensures the
+   endpoint is a weak-head normal form suitable for [cc_red]. *)
 
 Section NormalizeTyped.
 Context {cf : checker_flags} {no : normalizing_flags}

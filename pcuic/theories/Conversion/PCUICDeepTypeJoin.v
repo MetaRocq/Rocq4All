@@ -1,16 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Uniqueness of types from deep normalization
-
-    [PCUICTypeJoin.deep_type_agree_of] proves [DeepTypeAgree], uniqueness of
-    types, from four facts about conversion chains and applied inductives:
-    [chain_sort_compare], [chain_tProd_inj], [ind_chain_collapse_stmt] and
-    [ind_type_inj].  PCUICTypeJoin.v proves them from the legacy weak head
-    presentation.  This file proves them from the active one: deep
-    normalization ([DeepNormalizationIn]) reduces every node of a chain to a
-    weak head normal form, [deep_whnf_unique] makes that form unique, and
-    Property 1 ([DeepTypeCtorInjStatement]) carries a shape invariant across
-    each step.  [deep_proof_agree] then follows from uniqueness of types and
-    injectivity of sorts. *)
+(** Derive type agreement using active deep normalization. Normalize chain
+   nodes, use weak-head uniqueness to identify their forms, and propagate
+   constructor injectivity across each step. Sort injectivity then yields
+   proof-type agreement. Longer notes:
+   [proof-commentary.md#pcuicdeeptypejoin]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

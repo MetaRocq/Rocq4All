@@ -1,70 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * [telescope_chain_app] reduced to the conversion relation alone
-
-    [PCUICIndSpine.telescope_chain_app] is validity's residue:
-    [PCUICValidityFull.ind_params_of_telescope_chain] derives
-    [IndParamsStatement] from it, and (G5) and (G2a) converge on it.  Its
-    statement mentions a TELESCOPE, an [arity_spine] and a [rigid_concl], none
-    of which
-    is about conversion; what is actually open inside it is smaller and is
-    about nothing else.  This file separates the two.
-
-    ** The three facts left
-
-    - [chain_rigid_not_tProd]: a sort, or an applied inductive, does not
-      chain-convert to a product.  This is [chain_sort_not_prod] and
-      [chain_sort_not_ind] of section 7 of PCUICPiInjectivity.v read at the
-      two [rigid_concl] shapes at once.  PROVED, in
-      Conversion/PCUICChainProdInj.v, by the same argument as
-      [chain_tProd_inj] and on strictly fewer hypotheses: no relations are
-      accumulated, only the shape, so (O3) is not used.
-    - [chain_tProd_inj]: injectivity of [tProd] along a conversion chain, on
-      the domain and on the codomain.  This is what section 6 of
-      PCUICPiInjectivity.v inverts one step of, and section 8 of that file
-      says where the induction breaks.  PROVED, in
-      Conversion/PCUICChainProdInj.v, by the route the next paragraph
-      describes, and at no new open statement: what it costs beyond the root
-      set is (O8) restricted to two TYPES compared at a sort, which
-      Conversion/Legacy/PCUICAlgoConvSubst.v and Conversion/Legacy/PCUICAlgoConvSym.v
-      already assume.
-    - [letin_sort_inv]: a [tLetIn] typed at a SORT has its body typed at a
-      sort in the extended context.  This is the one fact the [tLetIn] binder
-      of a telescope needs and the one PCUICRecordEta.v's [pt_letin] carries
-      its premises for.  It is no-confusion of the same kind: [type_LetIn]
-      concludes at [tLetIn na b B A], so a sorting of the [tLetIn] only
-      chain-connects to the body's type.  The DECLARATION's judgement, by
-      contrast, IS invertible, and [PCUICValidity.inversion_LetIn_decl]
-      inverts it.  PROVED below as [letin_sort_inv_of], from [wf Σ] and
-      [cumul_typing_gaps] alone: the sort chain of the [tLetIn] is moved to
-      the zeta-reduct by [cumul_zeta], weakened under the let binder, and
-      closed by the let-expansion conversion [let_unfold_conv], which is an
-      instance of substitution congruence ([typing_subst_congr]).
-
-    None of the three mentions a telescope, a spine, a declaration or an
-    [arity_spine].  Everything else [telescope_chain_app] asks for is
-    discharged below: the typings the two [arity_spine] binder constructors
-    carry, the retyping of the argument at the domain the telescope actually
-    presents, the substitution of the codomain relation, and the [tLetIn]
-    step, which is [cumul_zeta] read backwards.
-
-    ** What this does and does not settle
-
-    It does not prove [telescope_chain_app]; it says what proving it costs.
-
-    [telescope_chain_app] is PROVED, in PCUICInjectivity.v as
-    [telescope_chain_app_of_inj], from the injectivity of the type
-    constructors, Property 1 of Meven Lennon-Bertrand's "What Does It Take
-    to Certify a Conversion Checker?" (FSCD 2025), and by a route that
-    uses NONE of the three facts above: not [chain_tProd_inj], not
-    [chain_rigid_not_tProd], not [letin_sort_inv].  It accumulates the chain
-    ALREADY SUBSTITUTED, so no relation ever has to move between contexts,
-    and the let binders of a telescope are sorted from their own SHAPE rather
-    than from [letin_sort_inv].  The first two of the three are proved there
-    as well, and also without (O8) and without (O3); the third is proved in
-    this file.
-
-    The other route, through (O8) at a sort index and (O3), is the one
-    Conversion/PCUICChainProdInj.v takes. *)
+(** Reduce [telescope_chain_app] to product injectivity along chains,
+   rigid-head no-confusion, and sorting under lets. [PCUICInjectivity]
+   supplies the first two from constructor injectivity; this file proves the
+   let case and assembles the telescope walk. Longer notes:
+   [proof-commentary.md#pcuictelescopechain]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

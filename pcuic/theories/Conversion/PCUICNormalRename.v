@@ -1,16 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Renaming normal forms and normalization derivations
-
-    A normalization derivation of a term in [Γ] yields one for the term
-    renamed into [Δ], along an injective renaming that preserves which
-    variables are local definitions, and its normal form is the renamed
-    normal form.  Normal forms record variables as de Bruijn indices, so
-    renaming them shifts under the binders the derivation rules introduce:
-    product codomains and lambda bodies, the entries of a context, predicate
-    return types, branch types and bodies, the tests of an irrelevant match,
-    and fixpoint bodies.  An injective renaming preserves the comparison
-    [normal_form_eqb], which is what makes the tests of irrelevant matches
-    stable. *)
+(** Renaming of deep forms and normalization derivations. Renamings must be
+   injective and preserve local definitions, so both outcomes of the
+   irrelevant-case comparison remain stable under binders. Longer notes:
+   [proof-commentary.md#pcuicnormalrename]. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Equations.Prop Require Import DepElim.

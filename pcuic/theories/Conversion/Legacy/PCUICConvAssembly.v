@@ -1,20 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Assembling the conversion development: what is actually still assumed.
-
-    Several of the files that DISCHARGE an obligation have to import the file
-    that STATES it, in order to take the statement verbatim.  So the discharges
-    cannot be wired inside the client, and this file is where they meet, the
-    way PCUICValidityFull.v is for validity.
-
-    The point of the file is that its theorems' hypotheses are, by
-    construction, exactly what the development still assumes.  Anything not
-    listed here is proved.
-
-    Five obligations of Conversion/Legacy/PCUICAlgoConv.v are assembled below, in
-    dependency order: (O10), (O2), (O3), (O1) at the strategy, and (O4).  The
-    reader who wants only the bottom line should skip to the block comment at
-    the end of the file, which lists, per statement, the named hypotheses it
-    rests on. *)
+(** Assemble legacy reduction soundness, conversion soundness, subject
+   reduction, record eta, and type conversion from their named dependencies.
+   Section parameters remain explicit in each resulting theorem's type.
+   Longer notes: [proof-commentary-legacy.md#pcuicconvassembly]. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -36,24 +24,9 @@ Local Open Scope type_scope.
 Section Assembly.
 Context {cf : checker_flags}.
 
-(* ========================================================================== *)
-(** * What is still open                                                      *)
-(*                                                                            *)
-(*  Every hypothesis of this section is a named statement proved nowhere on    *)
-(*  this branch.  Nothing else is assumed: each theorem below is built from    *)
-(*  these and from results that end in [Qed].                                  *)
-(* ========================================================================== *)
-
-(** [ValidityProjStatement], the sort of a PROJECTION's instantiated type from
-    the scrutinee's typing, is NOT assumed here: validity is a theorem, and so
-    is the projection case, [PCUICRecordEta.validity_proj_of_telescopes],
-    which runs on the two telescope facts [hCtorParams] and [hRecordProj]
-    below and on nothing else. *)
-
-(** (O2)'s one gap other than validity, [beta_obligation] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  It is documented where it is defined.
-    [wh_iota] needs no second one: that rule reads relevance off the
-    declaration. *)
+(* Assemble the section's explicit dependencies. Projection sorting comes
+   from the record telescope theorem, while relevant iota reconstructs its
+   relevance certificate from the declaration. *)
 Context (hbeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
         (* For [wh_iota_irrel]: the rule chooses its own index list and
            [type_Case] has its own, so the irrelevance and branch type premises
@@ -101,24 +74,9 @@ Context (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ).
     derived from it below, so it is not assumed separately. *)
 Context (hNeTypeEq : @NeTypeEqStatement cf).
 
-(** (O4)'s side conditions other than (O3) and the retyping bundle.
-
-    - [no_sort_at_sProp] (Conversion/PCUICSortRelevance.v): a sort is never
-      typed at [sProp];
-    - [arity_reach_not_sort] (PCUICRecordEta.v, section 4): the one residue
-      that "a constructor spine is not a type" reduces to.  (O4)'s [hConstr]
-      is obtained from it by [no_constructor_at_sort_from_reach], so [hConstr]
-      is not assumed;
-    - [hRelUniq]: the relevance of the sort a type is typed at does not depend
-      on which sorting derivation is used;
-    - [hProjIndices]: the [cd_eta_record] residue of (O4), a comparison of the
-      two TYPE INDICES, for the two parameter spines and the two universe
-      instances that [cd_Ind] relates.  The looser shape that compares the two
-      full PROJECTION TYPES, with the two parameter spines unrelated, is
-      REFUTABLE: by [proj_types_refutes] of Conversion/Legacy/PCUICSubstAudit.v it
-      makes every comparison of two projections of the same name vacuous.
-      This statement avoids it because the spines it relates are tied to each
-      other by [cd_Ind]. *)
+(** Additional type-conversion dependencies: constructor and cofixpoint
+   reindexing, sort relevance, rigid-head exclusion, and comparison of record
+   projection type indices. *)
 Context (hConstructReindex : @ConstructReindexEnvStatement cf).
 
 Context (hCoFixReindex : @CoFixReindexEnvStatement cf).
@@ -317,50 +275,6 @@ Qed.
 
 End Assembly.
 
-(* ========================================================================== *)
-(** * The true surface                                                        *)
-(*                                                                            *)
-(*  Named hypotheses per assembled statement.  Validity costs NOTHING here     *)
-(*  any more: all three of its own cases are theorems, the case predicate's    *)
-(*  spine by [case_predicate_spine_subst], the projection's stored type by     *)
-(*  [projection_type_valid], and the projection's INSTANTIATED type by         *)
-(*  [PCUICRecordEta.validity_proj_of_telescopes], which runs on [hCtorParams]  *)
-(*  and [hRecordProj] below.                                                   *)
-(*                                                                            *)
-(*  assembled_eta_record_pairwise   (O10, EtaRecordPairwiseStatement)          *)
-(*      hCtorParams, hRecordProj, hCtorSpine                                   *)
-(*                                                                            *)
-(*  assembled_whred1_cumulSpec      (O2, Whred1CumulSpecStatement)             *)
-(*      hbeta, hiotaidx                                               *)
-(*                                                                            *)
-(*  assembled_algo_impl_spec        (O3, AlgoImpliesSpecStatement)             *)
-(*  assembled_neutral_impl_spec     (O3, NeutralImpliesSpecStatement)          *)
-(*      hbeta, hiotaidx, hCtorParams, hRecordProj,                    *)
-(*      hCtorSpine, gaps, hNeTypeEq                                            *)
-(*                                                                            *)
-(*  assembled_whred1_sr             (O1 at whred1)                             *)
-(*      hbeta, hiotaidx, gaps                                         *)
-(*                                                                            *)
-(*  assembled_algo_type_conversion  (O4, AlgoTypeConversionStatement)          *)
-(*      hbeta, hiotaidx, hCtorParams, hRecordProj,                    *)
-(*      hCtorSpine, gaps, hNeTypeEq, hRelExcl, hNoSortSProp,                   *)
-(*      hArityReach, hRelUniq, hCoFixReindex, hConstructReindex,               *)
-(*      hProjIndices                                                           *)
-(*                                                                            *)
-(*  [cd_CoFix] costs exactly ONE hypothesis here, [hCoFixReindex]; the         *)
-(*  other side condition it creates, that a bare cofixpoint is not a type,     *)
-(*  is assembled from [hArityReach], which the constructor case needs          *)
-(*  anyway.                                                                    *)
-(*                                                                            *)
-(*  Nothing here is about the                                                  *)
-(*  algorithmic judgement itself except [hNeTypeEq] and [hProjIndices];        *)
-(*  the rest is validity, retyping, inductive declarations and relevance.      *)
-(*                                                                            *)
-(*  [Print Assumptions] on each of the theorems above reports exactly          *)
-(*  [PCUICCumulativitySpec.guard_checking],                                    *)
-(*  [PCUICGuardCondition.guard_checking_correct] and Rocq's primitive          *)
-(*  int/float/string axioms, and nothing else.  The hypotheses listed above    *)
-(*  do not appear there, and that is the point: section discharge turns each   *)
-(*  of them into an ARGUMENT of the theorem, so it is visible in the type      *)
-(*  rather than hidden in the axiom table.                                     *)
-(* ========================================================================== *)
+(* Section dependencies appear as theorem arguments, so [Print Assumptions]
+   alone does not list them. Inspect the assembled theorem types for the
+   complete interfaces. *)

@@ -1,87 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * An audit of four shapes a SUBSTITUTION residue could take.
-
-    An open hypothesis can be wrong in two ways that the build never notices:
-    it can be FALSE ([NoBlockStatement], refuted in Conversion/Legacy/PCUICNoBlock.v
-    from the hypothesis alone), and it can be stated in a form that DISCARDS
-    the induction hypothesis its case needs, so that discharging it proves the
-    theorem from itself (the defect repaired for the [cn_Fix] and [cn_CoFix]
-    cases in Conversion/Legacy/PCUICAlgoConvSymFix.v).
-
-    This file runs both tests against the four shapes that the substitution
-    congruence residues of (O4) and (O5) could have taken: one at
-    [cd_eta_record] for (O4), and three at [cn_App], [cn_Proj] and
-    [cd_eta_record] for (O5).  None of the four is assumed anywhere: the
-    statements below are the record of what is REFUTABLE, and the repaired
-    forms proved here are what Conversion/Legacy/PCUICAlgoConvType.v and
-    Conversion/Legacy/PCUICAlgoConvSym.v use, both importing this file for them.
-
-    ** Summary of the findings
-
-    - [ProjTypesStatement] is REFUTABLE, by [proj_types_refutes] below, and it
-      ALSO discards the induction hypothesis of the case it would serve.  Both
-      defects have the same cause: the statement quantifies over [args'],
-      [univ'] and the whole projection body [pd] with NO premise relating them
-      to [args] and [univ], so it is not the motive at that premise (the
-      motive carries the comparison of the two type indices) but an
-      unconditional retyping.  Instantiated at [pd.(proj_type) := tRel 1],
-      [args := [X]] and [args' := [tRel #|Γ|]] it moves any projection
-      comparison to an index that is not even closed in its own context, which
-      [conv_check]'s only rule contradicts.  So that shape says that NO two
-      projections of the same projection name are ever compared at the
-      checking layer, and hence that no [cd_eta_record] derivation exists for
-      a record with at least one
-      projection ([proj_types_kills_eta_record]).  (O4) escapes it by closing
-      the [cd_eta_record] case inside the induction, from its own induction
-      hypothesis and [alli_proj_types_move] below.
-
-    - [ProjTyStatement] is REFUTABLE, by [proj_ty_refutes], for the same
-      reason at one remove: its projection body [pd] is universally quantified
-      and appears in the CONCLUSION only, so taking [pd.(proj_type)] to be
-      [tRel (#|c :: rev args| + #|Γ|)] makes the conclusion compare a term that
-      is not closed in [Γ].  Its two premises are jointly satisfiable in any
-      environment with an inductive type and a variable, which is exactly the
-      situation at [cn_Proj], and [proj_ty_refutes_from_data] builds them: a
-      variable whose type has a weak head normal form gives the first and the
-      inductive type itself
-      gives the second.  The defect is in the STATEMENT alone; the call site
-      is sound, [IHc] supplying the type comparison the hypothesis is applied
-      to with nothing dropped.  [ProjTySafeStatement] is the shape that
-      escapes the refutation, by tying the projection body to both
-      substitutions through [subslet]s over one context.
-
-    - [AppTyStatement] is SOUND, and better: it is DERIVABLE.
-      [app_ty_derivable] proves it outright from [wf Σ], the validity residue,
-      (O3) at the checking layer, (O8) restricted to types, and
-      [no_sort_at_sProp].  It is therefore not an open statement at all, only
-      an unstated appeal to [conv_check_subst0_sort] of
-      Conversion/Legacy/PCUICAlgoConvSubst.v.  Its call site discards no induction
-      hypothesis: both [IHt] and [IHa] are used.
-
-    - [EtaRecordSymStatement] is NOT refutable, and its call site does NOT
-      discard an induction hypothesis (it is applied to [X eq_refl], the
-      swapped comparison the induction hands over).  But it is not derivable as
-      stated either: its two type indices differ by the head of a
-      substitution, [t] against [u], and nothing in its premises relates [t]
-      to [u].  What saves it from refutation is that both [t] and [u] occur in
-      the SUBJECTS of its premise, so the premise cannot be met at an
-      unrelated pair without inversion of typing; the missing link is smuggled
-      in semantically rather than carried.  [eta_record_sym_usable] is the
-      form that carries it: with [t ≤A[Conv] u] at the record type added as a
-      premise, the statement follows from (O4), (O3) and (O8) restricted to
-      types, and [eta_record_conv_check] shows that this premise is available
-      at the call site, being [cd_eta_record] rebuilt from the case's own
-      hypotheses.
-
-    ** What each replacement costs
-
-    Nothing that is not already recorded.  [app_ty_derivable] and
-    [eta_record_sym_usable] rest on (O3), (O8) restricted to types and (O4);
-    [alli_proj_types_move] closes the [cd_eta_record] case from its own
-    induction hypothesis plus a comparison of the two type indices, which is
-    (O15) of Conversion/Legacy/PCUICAlgoConvSubst.v; and [proj_ty_safe_of_O15] shows
-    the repaired projection statement is (O15) followed by (O8) at a sort.  No
-    new open statement is introduced by this file. *)
+(** Audit substitution obligations for scoping errors and discarded induction
+   hypotheses. Counterexamples document invalid interfaces; repaired forms
+   tie projection bodies to declarations and retain the comparisons needed
+   for transport. Longer notes: [proof-commentary-legacy.md#pcuicsubstaudit]. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -364,22 +285,9 @@ Proof using Type.
   exists s'. simpl in hres. now rewrite !lift0_id in hres.
 Qed.
 
-(** ** The premises are met in any environment with an inductive type
-
-    A refutation is only as good as the premises it consumes, so here they are,
-    built.  [cn_Rel] and [cnw_red] give the first from a variable whose type has
-    a weak head normal form, and REFLEXIVITY gives the second from the
-    inductive type alone.  So this shape fails in every well formed environment
-    that declares an inductive type, exactly as [NoBlockStatement] fails in
-    every one that declares a constructor.
-
-    Reflexivity of the checking layer is a theorem and not a rule, so the two
-    lemmas below take it as an argument: it is [AlgoReflStatement] of
-    Conversion/Legacy/PCUICAlgoConvComplete.v, restated here because that file comes
-    later in the build.  The refutation is thereby conditional on reflexivity
-    of the algorithm, which is not a weakening of substance: reflexivity holds
-    of the system and of the reference, and the refutation would be worth
-    nothing in a system where it failed. *)
+(** Construct witnesses for the audited premises using variables and a
+   declared inductive. The counterexample is conditional on checking
+   reflexivity, which is passed explicitly. *)
 Lemma ne_whnf_of_rel {Γ n A B s} :
   Σ ;;; Γ |- tRel n : A ->
   Σ ;;; Γ |- A : tSort s ->
@@ -458,20 +366,10 @@ Definition AppTyStatement :=
     Σ ;;; Γ ⊢ a ≤A[Conv] a' : A ->
     ∑ s', Σ ;;; Γ ⊢ B {0 := a} ≤A[Conv] B' {0 := a'} : tSort s'.
 
-(** Everything the proof needs is already available:
-    [conv_check_tProd_inv] hands over the codomain comparison in the extended
-    context, [cumulSpec0_subst0_sort] moves the two substituted terms on the
-    declarative side, where it is unconditional, and (O8) restricted to types
-    brings the result back.  The reflexive case needs the codomain to be
-    sorted, which is [inversion_Prod_codom] of PCUICValidity.v, and the third
-    case of the inversion, an irrelevant sort, is what [no_sort_at_sProp] is
-    for.
-
-    So [AppTyStatement] costs exactly [hO8Ty], the same price
-    Conversion/Legacy/PCUICAlgoConvSubst.v records for every algorithmic congruence.
-    It is NOT a new gap, and its call site in [conv_sym_all] discards nothing:
-    [IHt] supplies the type comparison it is applied to and [IHa] rebuilds the
-    argument premise of [cn_App]. *)
+(** Invert the product comparison, substitute on the declarative side, then
+   use completeness for types to recover the algorithmic result. The head and
+   argument induction hypotheses remain available to rebuild application
+   symmetry. *)
 Lemma app_ty_derivable
   (gaps : cumul_typing_gaps Σ)
   (hO3A : forall Γ pb t u A,
@@ -521,22 +419,9 @@ Definition EtaRecordSymStatement :=
          ≤A[Conv] tProj (mkProjection i nargs k) t
          : subst0 (u :: List.rev args) pd.(proj_type)@[univ].
 
-(** Why the refutation of the two projection shapes does not reach this
-    one.  Its two indices are the SAME projection type under two
-    substitutions differing only in the head, so choosing [pd.(proj_type)]
-    moves premise and conclusion together: at [tRel 1] and beyond both sides
-    read the same slot, and at [tRel 0] the premise reads [t] and the
-    conclusion [u], both of which occur in the subjects and are therefore
-    already constrained to be well typed record terms.  There is no slot the
-    auditor can point at an unconstrained term.
-
-    The [tRel 0] instance is the sharpest reading, and it stops short of a
-    refutation: the hypothesis turns "the left projection is
-    compared at the right term" into "it is compared at the left term", so it
-    forces [u] to be a type as soon as [t] is one.  Deriving a contradiction
-    from that would need a term to be barred from having both a sort and an
-    applied inductive as types, which is inversion of typing, and this branch
-    has none. *)
+(** The free-variable projection counterexample does not apply when only the
+   substitution's head changes. The [tRel 0] instance instead exposes a
+   typing consequence of the proposed record-eta symmetry interface. *)
 Lemma eta_record_sym_forces_type (h : EtaRecordSymStatement)
   {Γ i nargs k t u} :
   Σ ;;; Γ ⊢ tProj (mkProjection i nargs k) u
@@ -624,13 +509,8 @@ Qed.
 
 End SubstAudit.
 
-(* ========================================================================== *)
-(** * 7.  The refutation uniformly in the environment                         *)
-(* ========================================================================== *)
-
-(** The refutation of section 2 taken uniformly in [Σ]: under
-    [ProjTypesStatement], (O4)'s [cd_eta_record] case is vacuous in every well
-    formed environment, not just in one. *)
+(* Generalize the projection-type counterexample over environments: the
+   invalid interface would make every record-eta instance vacuous. *)
 Lemma proj_types_uniform_refutes {cf}
   (h : forall Σ : global_env_ext, wf Σ -> @ProjTypesStatement cf Σ)
   (Σ : global_env_ext) (wfΣ : wf Σ) Γ i nargs k pb t u X :

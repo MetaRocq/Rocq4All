@@ -1,69 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Transitivity of the algorithmic conversion at the whnf layer.
-
-    [ConvWhnfTransStatement] of Conversion/Legacy/PCUICOpenStatements.v.
-    Transitivity of the whole CHECKING layer reduces to this one statement:
-    [cc_red] is the only rule of the checking layer, so two composable
-    derivations reduce the SAME type and the SAME middle term to weak head
-    normal form, and [whnf_unique] makes those normal forms equal.  No
-    confluence and no normalisation enter the argument.  That reduction,
-    [conv_check_trans], and goal 1 of (O8), [complete_Trans], are at the END
-    of this file, over the theorem rather than over a hypothesis restating
-    it.
-
-    ** The shape of the proof
-
-    One mutual induction over [conv_mutrect], on the LEFT derivation, casing
-    on the right one.  The same shape as (O4) in
-    Conversion/Legacy/PCUICAlgoConvType.v and (O5) in Conversion/Legacy/PCUICAlgoConvSym.v,
-    and it has to run over all four judgements at once because [cd_ne],
-    [cd_ne_type] and [cd_ne_ind] bottom out in the neutral layer.
-
-    The motive at the two NEUTRAL layers is worth stating explicitly: the
-    composite infers the LEFT derivation's type, unchanged.  That is what
-    makes [cn_Rel], [cn_Const], [cn_Proj] and [cnw_red] go through with no
-    residue at all, since each of them reads its inferred type off the left
-    subject alone: [cn_Proj] infers [subst0 (c :: List.rev args) ...] where
-    [c] is the LEFT scrutinee, [cn_Case] infers [mkApps ptm (indices ++ [c])]
-    off the LEFT predicate, and the induction hypothesis at the head delivers
-    exactly those.  An existential motive would not do: [cn_App] needs the
-    composite head comparison to infer a PRODUCT before it can rebuild.
-
-    ** What dispatches the eleven [conv_whnf] rules against each other
-
-    Two things, and not the type index alone.  The type index kills most
-    pairs: at a sort only [cd_Sort], [cd_Prod], [cd_Ind] and [cd_ne_type]
-    apply, at a product only [cd_eta_fun], at an applied inductive only
-    [cd_ne_ind] and [cd_eta_record].  The MIDDLE TERM kills the rest: it is
-    the right subject of the left derivation and the left subject of the right
-    one, and [cd_ne], [cd_ne_type] and [cd_ne_ind] demand that it be neutral
-    while [cd_Sort], [cd_Prod], [cd_Ind] and [cd_Construct] make it a sort, a
-    product, an inductive spine and a constructor spine respectively.  A
-    neutral is none of those ([whne_not_whnf_former]), so those pairs collapse.
-    [cd_Construct] is the one rule the type index does NOT dispatch, since it
-    concludes at whatever type its premises give it; see below.
-
-    [cd_PI] is the one rule that applies at any type and to any subject, and
-    it collapses on its own: if either side is [cd_PI] the answer is [cd_PI],
-    both endpoints being typed at the same irrelevant type.
-
-    ** The overlap [cd_Construct] creates
-
-    [cd_Construct] concludes at an ARBITRARY type index, read off its two
-    typing premises, and NOT at an applied inductive, which is what its own
-    comment in PCUICAlgoConv.v says it is for.  That is not a defect that can
-    be repaired by restricting the index: a PARTIALLY applied constructor is a
-    weak head normal form of PRODUCT type, so "the type index of [cd_Construct]
-    is an applied inductive" is refutable outright.  Partially applied spines
-    are reached through [cd_eta_fun] instead, and the price is paid here:
-    [cd_Construct]
-    overlaps [cd_eta_fun] at a product type and [cd_eta_record] at a record
-    type, in both orders, and those four pairs are what [hConstructMid] below
-    covers.
-
-    Nothing in this file is [admit]ted.  What is not proved is a named
-    hypothesis of the section, each one tied to the data of the rule pair it
-    serves. *)
+(** Conditional transitivity of legacy weak-head comparison by mutual
+   induction on the left derivation. Named alignment hypotheses handle
+   dependent types and contexts; weak-head uniqueness then lifts the result
+   to checking. Longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvtrans]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -117,28 +57,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     into typings of its two sides. *)
 Context (gaps : cumul_typing_gaps Σ).
 
-(** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
-(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
-    validity by an induction with [isType] as its predicate, filling all five
-    global head cases; the only residue is [telescope_chain_app], one
-    application step down a telescope over a rigid codomain, which is
-    injectivity of [tProd] for the typed conversion.
-    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
-    other codomains.  (O10)'s [ind_spine_inversion] and [record_eta_typing] are
-    reconstructed from it, so neither of those is assumed, and the sort of a
-    PROJECTION's instantiated type is
-    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity. *)
-
-(** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(** Dependencies for checking-layer soundness, used to recover declarative
+   conversions during transitivity. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -159,8 +79,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate weak-head comparison soundness. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
@@ -193,22 +112,9 @@ Context (hAppArg : AppArgStatement Σ).
 
 Context (hCaseTrans : CaseTransStatement Σ).
 
-(** [cn_Fix] and [cn_CoFix], which share [cumul_mfixpoint].  The two clauses
-    of that combinator are compared at data the LEFT mutual block owns, so two
-    composable premises do NOT meet: the [dtype] clause of the left one is at
-    a sort [s] chosen by its own existential and the right one at some other
-    sort [s'], and the [dbody] clause of the left one lives in
-    [Γ ,,, fix_context mfix] at [lift0 #|fix_context mfix| d.(dtype)] while the
-    right one lives in [Γ ,,, fix_context mfix'] at the primed type.
-
-    That mismatch, and nothing else, is what the two hypotheses below assert.
-    Composing the definitions themselves is NOT assumed: it is done by the
-    induction hypotheses [cn_Fix] and [cn_CoFix] already carry for their
-    [cumul_mfixpoint] premise, read off the [All2_all] / [sigT_all] /
-    [prod_all] parametricity shape by the [mfix_data] tactic and consumed by
-    [cumul_mfixpoint_compose] below.  Assuming transitivity of
-    [cumul_mfixpoint] outright would throw those induction hypotheses away,
-    and is not needed. *)
+(** Align fixpoint declaration sorts and body contexts before composing their
+   comparisons. The per-component induction hypotheses perform the
+   composition; the two hypotheses below supply only the required transport. *)
 
 Context (hMfixSortAlign : MfixSortAlignStatement Σ).
 
@@ -773,93 +679,8 @@ Proof using wfΣ gaps hO3D hProdTrans hIndSpineTrans hCtorSpineTrans hConstructM
   intros h1 h2. exact ((conv_trans_all Γ pb).1 t u A h1 v h2).
 Qed.
 
-(* ========================================================================== *)
-(** * What transitivity at the whnf layer still costs                        *)
-(*                                                                            *)
-(*  Rule pair by rule pair, and the two standard inputs apart ([gaps] and     *)
-(*  (O3) at the whnf layer, both of which (O4) already takes).                *)
-(*                                                                            *)
-(*  CLOSED, with nothing new:                                                 *)
-(*                                                                            *)
-(*   - [cc_red] against [cc_red], the whole checking layer.  Two applications *)
-(*     of [red_typed_whnf_unique], one for the type and one for the middle    *)
-(*     term; no confluence and no normalisation.                              *)
-(*   - [cd_PI] against everything, on either side.                            *)
-(*   - [cd_ne], [cd_ne_type], [cd_ne_ind] against themselves, by the neutral  *)
-(*     layer's own induction hypothesis.                                      *)
-(*   - [cd_eta_fun] against itself: the type index pins the binder, the       *)
-(*     domain and the codomain, so the two body premises are literally in the *)
-(*     same context at the same type and the induction hypothesis composes    *)
-(*     them.                                                                  *)
-(*   - [cd_eta_record] against ANYTHING, modulo [hEtaProjsMove]: the case      *)
-(*     needs no analysis of the right derivation at all, because the rule's    *)
-(*     [Alli] premise is indexed by the LEFT term.                            *)
-(*   - [cd_Sort] against itself, by [compare_sort_trans]; the universe bound  *)
-(*     of the composite is the right derivation's own.                        *)
-(*   - [cn_Rel], [cn_Const], [cn_Proj] and [cnw_red], because the composite    *)
-(*     infers the left derivation's type and each of those rules reads that    *)
-(*     type off its left subject.  [cn_Const] additionally needs              *)
-(*     [declared_constant] to be injective and the two instance comparisons    *)
-(*     to compose.                                                            *)
-(*   - [cd_Ind] and [cd_Construct] against themselves, modulo                 *)
-(*     [hIndSpineTrans] and [hCtorSpineTrans]: the argument comparisons are   *)
-(*     composed by their OWN induction hypotheses, and the only residue is    *)
-(*     re-reading the second spine against the first's telescope.  Stating    *)
-(*     that residue over a FREE list of argument types to align does not      *)
-(*     become provable; the comment on the two statements in                  *)
-(*     Conversion/Legacy/PCUICOpenStatements.v says why.                      *)
-(*   - [cn_App], modulo [hAppArg]: likewise, the head is composed by its own   *)
-(*     induction hypothesis and the only residue is the argument's type index. *)
-(*                                                                            *)
-(*  OPEN, and each one a named hypothesis above:                              *)
-(*                                                                            *)
-(*   - [cd_Prod] against itself ([hProdTrans]): (O12) plus a sort             *)
-(*     re-indexing.                                                           *)
-(*   - the four [cd_Construct] overlaps at a product and at a record type      *)
-(*     ([hConstructMid]).                                                     *)
-(*   - [cd_ne_ind] against [cd_eta_record] ([hNeEtaRecord]).                   *)
-(*   - [cn_Case] against itself ([hCaseTrans]).                               *)
-(*   - [cn_Fix] and [cn_CoFix], at [cumul_mfixpoint]: the two ALIGNMENTS       *)
-(*     [hMfixSortAlign] and [hMfixBodyAlign], the composition itself being     *)
-(*     done by the rule's own induction hypotheses in                          *)
-(*     [cumul_mfixpoint_compose].                                              *)
-(*                                                                            *)
-(*  [hCaseTrans] is the ONLY hypothesis of this file that discards the        *)
-(*  induction hypotheses its rule carries.  Demoting it to alignments, as     *)
-(*  [hMfixSortAlign] and [hMfixBodyAlign] are, fails on four of the eleven    *)
-(*  premises of [cn_Case]: the three typing premises at the third             *)
-(*  predicate, which sit at the RIGHT derivation's sort, and the mirror       *)
-(*  scrutinee premise, which is transitivity at the [~down] layer and not a   *)
-(*  re-indexing of anything.                                                  *)
-(*  None of these residues entails the theorem, and none of them is assumed   *)
-(*  by (O4) or (O5) in the other direction: (O4) takes [hProjIndices], (O5)   *)
-(*  takes [hProjTy], [hConstSym], [hCaseTy] and [hCaseCtx], and none of       *)
-(*  those is transitivity.                                                    *)
-(* ========================================================================== *)
-
-(* ========================================================================== *)
-(** * Transitivity of the CHECKING layer, and goal 1 of (O8)                  *)
-(*                                                                            *)
-(*  Both are over [conv_whnf_trans] above rather than over a hypothesis       *)
-(*  restating [ConvWhnfTransStatement], so goal 1 of (O8) is CLOSED here      *)
-(*  rather than conditionally closed.                                         *)
-(*                                                                            *)
-(*  The argument is the reason the deterministic strategy was worth having.    *)
-(*  [cc_red] is the only rule of the checking layer, so two composable         *)
-(*  derivations both reduce the SAME type and the SAME middle term to weak     *)
-(*  head normal form.  [whnf_unique], which rests on [whred1_det] alone, says  *)
-(*  those normal forms are equal.  So the two derivations meet, and            *)
-(*  transitivity of the checking layer follows from transitivity at the whnf   *)
-(*  layer, with no confluence and no normalisation anywhere in it.  It is a    *)
-(*  SECOND route to [conv_check_trans_direct]'s statement, which comes        *)
-(*  straight out of [conv_trans_all]; both are kept, since the two say        *)
-(*  different things about what transitivity costs.                           *)
-(* ========================================================================== *)
-
-(** Transitivity of the checking layer, from transitivity at the whnf layer.
-    The whole content is the two applications of [whnf_unique]: one pins the
-    type both derivations normalise to, the other pins the normal form of the
-    middle term. *)
+(* Lift weak-head transitivity to checking. Uniqueness identifies both the
+   normalized expected type and the normal form of the shared middle subject. *)
 Theorem conv_check_trans {Γ pb t u v A} :
   Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
   Σ ;;; Γ ⊢ u ≤A[pb] v : A ->

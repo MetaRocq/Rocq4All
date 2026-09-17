@@ -1,66 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The four shapes of a weak head normal TYPE
-
-    [WhnfTypeShapeStatement] of Conversion/Legacy/PCUICAlgoConvComplete.v: a weak head
-    normal form that is typed at a sort is a sort, a product, an applied
-    inductive, or a neutral.  It is one of the two inputs to
-    [neutral_at_any_type], through which six cases of (O8) pass, and it says
-    nothing about conversion: it is inversion of typing at a sort.
-
-    [whnf] has eight rules.  Four of them give the four shapes the conclusion
-    offers, so the whole content is that the other four are not types:
-
-    - [whnf_tLambda], a lambda,
-    - [whnf_tConstruct], a constructor spine,
-    - [whnf_tCoFix], a cofixpoint spine,
-    - [whnf_tPrim], a primitive.
-
-    The constructor spine is already done: [no_ctor_spine_type_at_sort] of
-    Conversion/PCUICTypeShape.v is exactly it, and that file reduces it to two
-    statements about inductive arities.  The PRIMITIVE is proved outright
-    below, and for a reason particular to this branch: [type_Prim] is
-    commented out in PCUICTyping.v, so a primitive has no typing rule at all
-    and therefore no type at all.  The remaining two are parked here, each
-    stated at the term whose typing is to be refuted, so that the subject is
-    quantified in the PREMISE and not in the conclusion alone.
-
-    All three are true for the same reason and none of them is about
-    conversion.  A lambda's type is a product up to a conversion chain, a
-    cofixpoint's is the declared [dtype] up to one, a primitive's is the
-    primitive's own type up to one; in each case reaching a sort means a chain
-    from a non-sort to a sort, which is the vocabulary of sections 7 and 8 of
-    Conversion/PCUICSortRelevance.v and of the [ind_arity_upto] argument of
-    Conversion/PCUICTypeShape.v.  Reconstructing them is the same work as
-    [no_ctor_spine_type_at_sort_from], once per head, and that work is
-    started here: each of the two is SPLIT the way
-    Conversion/PCUICTypeShape.v splits the constructor one, into a TYPING
-    half and a CONVERSION half.  The typing halves, [typing_lam_type] and
-    [typing_cofix_spine_type], are proved.  What is left,
-    [no_prod_chain_to_sort] and [no_cofix_chain_to_sort], mentions no
-    typing rule at all: each says that no chain of [Conv] steps takes the
-    head's own type to a sort.
-
-    The COFIXPOINT half then costs nothing new.  `wf_cofixpoint_ind_arity` of
-    Conversion/PCUICTypeShape.v reads the [ind_arity] shape of a cofixpoint's
-    declared type off [check_one_cofix], which is the exact analogue at the
-    other head of [ind_arity_type_of_constructor], so
-    [no_cofix_chain_to_sort_from] below mirrors
-    [no_ctor_spine_type_at_sort_from] line for line and rests on the same two
-    hypotheses that file already parks for the constructor,
-    [ind_arity_upto_not_sort] and [ind_arity_upto_tProd_inv].  So the only
-    residue this file adds is the LAMBDA one.
-
-    Every residue named above is now PROVED, in PCUICInjectivity.v, over the
-    injectivity of the type constructors, which is Property 1 of Meven
-    Lennon-Bertrand's "What Does It Take to Certify a Conversion Checker?"
-    (FSCD 2025): the lambda one as [no_prod_chain_to_sort_of_inj], the pair
-    this file shares with Conversion/PCUICTypeShape.v as
-    [ind_arity_upto_not_sort_of_inj] and [ind_arity_upto_tProd_inv_of_inj],
-    [arity_reach_not_sort] as [arity_reach_not_sort_of_inj], and
-    [sort_chain_leq] as [sort_chain_leq_of_inj].  [WhnfTypeShapeStatement]
-    itself is [whnf_type_shape_of_inj] there, the injectivity assumption read
-    at [T' := T].  They stay hypotheses here because that file is
-    downstream. *)
+(** Classify weak-head normal types as sorts, products, applied inductives, or
+   neutrals. Typing excludes lambdas, constructor and cofixpoint spines, and
+   primitives; chain no-confusion facts provide the nontrivial exclusions.
+   Longer notes: [proof-commentary-legacy.md#pcuicwhnftypeshape]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -75,23 +17,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** ** The typing half of the lambda residue
-
-    Conversion/PCUICTypeShape.v splits [no_ctor_spine_type_at_sort] into a
-    TYPING part, one induction over the typing derivation collecting what the
-    type of a constructor spine can be, and a CONVERSION part, the refutation
-    of the resulting chain.  The same split applies to the lambda, and the
-    typing part is proved here.  What is left is then purely about conversion
-    chains, which is where it belongs.
-
-    Stated outside the section, with [Σ] explicit, because the constructors of
-    [typing] quantify over the environment, so an induction on a typing
-    derivation generalises it and a motive mentioning a FIXED section variable
-    cannot be formed.  This is why Conversion/PCUICTypeShape.v states
-    [ctor_spine_type] the same way. *)
-
-(** The type of a lambda: a product, followed by any number of [type_Cumul]
-    steps.  Only two of the typing rules survive the equation. *)
+(** A lambda's type is a product followed by [type_Cumul] steps. Collect that
+   typing invariant separately from the conversion-chain fact that excludes a
+   sort endpoint. *)
 Inductive lam_type {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
   : term -> Type :=
 | lt_prod na A B : lam_type Σ Γ (tProd na A B)
@@ -171,48 +99,9 @@ Proof.
     exact (cs_conv _ _ _ _ _ (IHtyping1 mfix0 idx0 sp ecofix) c).
 Qed.
 
-(** ** The typing half at a SORT, and two statements that are FALSE
-
-    Reflexivity's [cd_Sort] branch needs, from [Σ ;;; Γ |- tSort s0 : A] with
-    [A]'s weak head normal form a sort [tSort S], the bound
-    [compare_sort Σ Conv (Sort.super s0) S].  The typing half is the same
-    induction as [typing_lam_type]: only [type_Sort] and [type_Cumul] can
-    conclude at a sort.
-
-    ** Why the obvious conversion half is FALSE, twice
-
-    It is tempting to state the rest as "a [Conv] comparison with a sort on
-    one side has a sort on the other", in one direction or both.  **Both are
-    refutable, and by the same well typed counterexample.**  Take [cumul_beta]
-    with its body [t] instantiated to [tSort s0], so that [t {0 := a}] IS
-    [tSort s0]:
-
-      [tApp (tLambda na A (tSort s0)) a  ≤s[pb]  tSort s0]
-
-    All three premises are satisfiable, so this is not a vacuous instance. It
-    refutes "the right side is a sort implies the left side is", the left being
-    an application.  And [cumul_Sym], whose conclusion is at [pb] while its
-    premise is at [Conv], turns it round:
-
-      [tSort s0  ≤s[pb]  tApp (tLambda na A (tSort s0)) a]
-
-    which refutes "the left side is a sort implies the right side is".  A sort
-    is related to every redex that contracts to it, in both directions, so
-    neither one-sided nor two-sided phrasing survives.
-
-    That is why the residue below is stated at the END of the chain and not
-    step by step: it says only that WHEN the chain's endpoint is a sort, the
-    universes are ordered, which the detour through a redex does not disturb,
-    since returning to a sort requires a genuine [cumul_Sort] step and that
-    step carries the order.  It is the same species as
-    [ind_arity_upto_not_sort] of Conversion/PCUICTypeShape.v and as
-    [no_prod_chain_to_sort] above: a no-confusion fact about [Conv] chains. *)
-
-(** The chain from an arbitrary sort, not from [Sort.super s0].  Stated that
-    way because TWO branches of reflexivity need it and they start at different
-    sorts: [cd_Sort] at [Sort.super s0], the type [type_Sort] gives a sort, and
-    [cd_Prod] at [Sort.sort_of_product s1 s2], the type [type_Prod] gives a
-    product.  One residue therefore serves both. *)
+(** Track a sort's type from [Sort.super] through conversion steps. Shape
+   conclusions must concern normal endpoints: a non-normal beta redex can
+   convert to a sort without being syntactically one. *)
 Inductive sort_chain {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
   (s0 : sort) : term -> Type :=
 | sc_base : sort_chain Σ Γ s0 (tSort s0)
@@ -358,17 +247,9 @@ Definition no_cofix_spine_at_sort : Type :=
 Definition no_prim_at_sort : Type :=
   forall Γ p S, Σ ;;; Γ |- tPrim p : tSort S -> False.
 
-(** The statement is [WhnfTypeShapeStatement] of
-    Conversion/Legacy/PCUICOpenStatements.v. *)
-
-(** [no_prim_at_sort] is PROVED, and for a reason worth stating: [type_Prim]
-    is commented out on this branch (see PCUICTyping.v, where the comment
-    explains that [cumulSpec0] has no congruence for primitives, so
-    [type_Prim] would be the one typing rule with no matching conversion
-    rule).  So a primitive has NO typing rule at all, and the only derivation
-    that could give it a type is [type_Cumul], which needs one already.  The
-    induction therefore closes on every rule.  This is stronger than the
-    statement above: a primitive has no type whatsoever. *)
+(** Primitives have no typing constructor in this presentation. Induction on
+   typing therefore excludes them at every type, including through
+   [type_Cumul]. *)
 Lemma no_prim_typed {Γ p T} : Σ ;;; Γ |- tPrim p : T -> False.
 Proof using wfΣ.
   intro h. remember (tPrim p) as t0 eqn:eprim. revert p eprim.
