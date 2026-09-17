@@ -222,14 +222,8 @@ Section RedAbsorption.
     forall w, Σ ;;; Γ |- w : A -> Σ ;;; Γ |- w : B.
   Proof using wfΣ. exact (retype_along_red_at (hO2 Σ wfΣ)). Qed.
 
-  (** ** Typing read off the judgements
-
-    The left subject of a comparison is typed at the type the comparison
-    carries or infers.  They live here rather than in
-    Conversion/Legacy/PCUICAlgoConvEta.v because Conversion/Legacy/PCUICAlgoConvSound.v needs
-    them too, at [cn_Proj], and that file is upstream of the eta one.  They are
-    stated at the AT-form of (O2), which is all their proofs use and which a
-    file that has proved (O2) for its own environment can supply. *)
+  (** Reduction soundness recovers the left subject's typing at the compared
+      or inferred type. Projection soundness also uses these lemmas. *)
 
   (** One [cc_red], then the retyping backwards along the type's reduction. *)
   Lemma conv_check_subject_typed (hO2 : Whred1CumulSpecAtStatement Σ)
@@ -369,14 +363,7 @@ Qed.
 
 End RedAbsorption.
 
-(** A weak head normal form is the endpoint of its own [red_typed] sequence.
-    [red_typed_tSort] and [red_typed_tProd] above are this at two particular
-    normal forms.
-
-    It sits here, rather than in one of the files that use it, because BOTH
-    Conversion/Legacy/PCUICAlgoConvComplete.v and Conversion/Legacy/PCUICAlgoConvEta.v need
-    it and neither may require the other: Eta proves the [hProdNe] that
-    Complete consumes, so the [Require] edge runs from Complete to Eta. *)
+(** A weak-head normal form cannot reduce to a different term. *)
 Lemma red_typed_at_whnf {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ}
   {hTest : IrrelevantCaseTestConsistent Σ} {Γ A t v} :
@@ -386,15 +373,7 @@ Proof.
   exfalso. exact (whnf_whred1 (hTest := hTest) wt w).
 Qed.
 
-(** The syntactic identity eta expansion turns on: applying a term lifted over
-    one binder to [tRel 0] undoes the lift.  [subst_rel0_lift_id] of
-    PCUICSpine.v is the same statement, but that file is not in this build;
-    the proof here is the sigma calculus lemma [subst_reli_lift_id] of
-    PCUICSigmaCalculus.v at [i = n = 0], followed by [lift0_id].
-
-    Here for the same reason as [red_typed_at_whnf] just above:
-    Conversion/Legacy/PCUICAlgoConvEta.v needs it and comes before
-    Conversion/Legacy/PCUICAlgoConvComplete.v. *)
+(** Substituting the fresh variable cancels lifting past that binder. *)
 Lemma subst_rel0_lift_id (M : term) : (lift 1 1 M) {0 := tRel 0} = M.
 Proof.
   unfold subst1.
@@ -404,18 +383,8 @@ Proof.
 Qed.
 
 
-(** The binder judgement of a well typed product, in the shape [cd_eta_fun]
-    asks for.  The same three line induction as [inversion_Prod_codom] of
-    PCUICValidity.v, at the OTHER premise of [type_Prod]: only [type_Prod] and
-    [type_Cumul] can conclude at a product subject.
-
-    OUTSIDE any section on purpose.  [induction] on a typing derivation
-    generalises [Σ], and a section hypothesis that mentions [Σ] would be
-    dragged into the proof term by the tactic.
-
-    Here rather than in Conversion/Legacy/PCUICAlgoConvComplete.v for the same reason
-    as the two lemmas above: Conversion/Legacy/PCUICAlgoConvEta.v needs it and comes
-    before that file. *)
+(** Recover the binder judgment of a typed product. Keep this outside sections
+    so induction can generalize the environment without extra hypotheses. *)
 Lemma inversion_Prod_binder {cf : checker_flags} {Σ : global_env_ext} {Γ x T}
   (H : Σ ;;; Γ |- x : T) :
   forall na A0 B0, x = tProd na A0 B0 -> lift_typing typing Σ Γ (j_vass na A0).

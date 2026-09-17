@@ -825,11 +825,7 @@ Proof using All.
            chain_tProd_inj_of).
 Qed.
 
-(** [PCUICValidityProj.IndParamsStatement], validity's residue, from
-    this section's hypotheses.  Through
-    [PCUICValidityFull.validity_proj_of_ind_params] this is also (G5), through
-    Conversion/Legacy/PCUICAlgoConvSym.v it is [cd_eta_record]'s parameter subslet,
-    and through PCUICConstructSpine.v it is (G2a). *)
+(** Typed parameter substitutions for projection validity and constructor spines. *)
 Theorem ind_params_of_letin : @IndParamsStatement cf Σ.
 Proof using All.
   exact (ind_params_of_conversion_facts gaps chain_rigid_not_tProd_of
