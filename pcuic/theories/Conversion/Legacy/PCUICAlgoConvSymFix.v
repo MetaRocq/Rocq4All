@@ -48,8 +48,8 @@ Proof using Type.
   intro hn. unfold fix_context.
   assert (hlen : #|mapi (fun i d => vass d.(dname) (lift0 i d.(dtype))) mfix|
                  = #|mfix|) by apply mapi_length.
-  rewrite nth_error_rev_inv; [now rewrite hlen|].
-  rewrite hlen nth_error_mapi.
+  rw nth_error_rev_inv; [now rw hlen|].
+  rw hlen nth_error_mapi.
   destruct (nth_error mfix (#|mfix| - S n)) as [d|] eqn:e.
   - exists d. now split.
   - exfalso. apply nth_error_None in e. lia.
@@ -73,16 +73,16 @@ Lemma ctx_bodies_eq_assumptions {Γ Δ Δ'} :
 Proof using Type.
   intros elen aΔ aΔ' i. unfold app_context.
   destruct (Nat.ltb_spec i #|Δ|) as [hi|hi].
-  - rewrite nth_error_app_lt; [exact hi|].
-    rewrite nth_error_app_lt; [lia|].
+  - rw nth_error_app_lt; [exact hi|].
+    rw nth_error_app_lt; [lia|].
     destruct (nth_error Δ i) as [d|] eqn:e1;
       [|apply nth_error_None in e1; lia].
     destruct (nth_error Δ' i) as [d'|] eqn:e2;
       [|apply nth_error_None in e2; lia].
-    cbn. rewrite (nth_error_all e1 aΔ) (nth_error_all e2 aΔ'). reflexivity.
-  - rewrite nth_error_app_ge; [exact hi|].
-    rewrite nth_error_app_ge; [lia|].
-    now rewrite elen.
+    cbn. rw (nth_error_all e1 aΔ) (nth_error_all e2 aΔ'). reflexivity.
+  - rw nth_error_app_ge; [exact hi|].
+    rw nth_error_app_ge; [lia|].
+    now rw elen.
 Qed.
 
 Lemma ctx_bodies_eq_fix_context {Γ mfix mfix'} :
@@ -90,7 +90,7 @@ Lemma ctx_bodies_eq_fix_context {Γ mfix mfix'} :
   ctx_bodies_eq (Γ ,,, fix_context mfix) (Γ ,,, fix_context mfix').
 Proof using Type.
   intro e. apply ctx_bodies_eq_assumptions.
-  - now rewrite !fix_context_length.
+  - now rw !fix_context_length.
   - apply fix_context_assumptions.
   - apply fix_context_assumptions.
 Qed.
@@ -115,16 +115,16 @@ Proof using wfΣ.
   intros wfΓ wfx' hall.
   assert (elen : #|mfix'| = #|mfix|) by exact (All2_length hall).
   apply All2_fold_app; [exact (cumul_ctx_pb_refl wfΓ)|].
-  apply All2_fold_from_nth_error; [now rewrite !fix_context_length|].
+  apply All2_fold_from_nth_error; [now rw !fix_context_length|].
   intros n x1 x2 hn e1 e2.
-  rewrite fix_context_length in hn.
+  rw fix_context_length in hn.
   destruct (fix_context_nth_error (mfix := mfix') hn) as (dn & hd1 & he1).
   destruct (fix_context_nth_error (mfix := mfix) (n := n)) as (dold & hd2 & he2);
     [lia|].
-  rewrite he1 in e1. noconf e1.
-  rewrite he2 in e2. noconf e2.
+  rw he1 in e1. noconf e1.
+  rw he2 in e2. noconf e2.
   destruct (All2_nth_error_Some _ _ hall hd1) as (dold' & hd2' & hpay).
-  rewrite -elen in hd2. rewrite hd2 in hd2'. noconf hd2'.
+  rw -elen in hd2. rw hd2 in hd2'. noconf hd2'.
   destruct hpay as ((s & hcum & hty) & hna).
   (* the two lengths below the declaration coincide, and dropping them from
      the target context leaves [Γ] *)
@@ -132,20 +132,20 @@ Proof using wfΣ.
   assert (wfΔ : wf_local Σ (Γ ,,, skipn (S n) (fix_context mfix')))
     by (eapply All_local_env_app_skipn; exact wfx').
   assert (hlenΔ : #|skipn (S n) (fix_context mfix')| = i)
-    by (rewrite length_skipn fix_context_length; reflexivity).
+    by (rw length_skipn fix_context_length; reflexivity).
   assert (hskip : skipn i (Γ ,,, skipn (S n) (fix_context mfix')) = Γ)
-    by (apply skipn_all_app_eq; now rewrite hlenΔ).
+    by (apply skipn_all_app_eq; now rw hlenΔ).
   unfold All_over.
   apply (all_decls_alpha_vass (s := s)); [exact hna|].
   split.
   - assert (X := cc_lift_cumul (Γ' := Γ ,,, skipn (S n) (fix_context mfix'))
-                   (n := i) (pb := Cumul) wfΔ ltac:(rewrite length_app; lia)
-                   ltac:(rewrite hskip; exact hcum)).
-    cbn in X. rewrite -elen. exact X.
+                   (n := i) (pb := Cumul) wfΔ ltac:(rw length_app; lia)
+                   ltac:(rw hskip; exact hcum)).
+    cbn in X. rw -elen. exact X.
   - assert (X := cc_lift_typing (Γ' := Γ ,,, skipn (S n) (fix_context mfix'))
-                   (n := i) wfΔ ltac:(rewrite length_app; lia)
-                   ltac:(rewrite hskip; exact hty)).
-    cbn in X. rewrite -elen. exact X.
+                   (n := i) wfΔ ltac:(rw length_app; lia)
+                   ltac:(rw hskip; exact hty)).
+    cbn in X. rw -elen. exact X.
 Qed.
 
 (* ========================================================================== *)
@@ -276,15 +276,15 @@ Proof using wfΣ gaps hTestMove hO3A hO4 hDCR.
       [exact hc|exact wfx'
       |exact (ctx_bodies_eq_fix_context (Γ := Γ) (eq_sym elen))|exact hbod]. }
   clear hbod hc.
-  rewrite !fix_context_length in hbod' |- *.
-  rewrite elen in hbod'.
+  rw !fix_context_length in hbod' |- *.
+  rw elen in hbod'.
   (* (O4): the index moves from [lift0 n d.(dtype)] to [lift0 n d'.(dtype)] *)
   eapply hO4; [exact hbod'| |].
   - assert (X := weakening Σ Γ (fix_context mfix') d'.(dtype) (tSort s)
                    wfΣ wfx' (conv_check_typed hty).2).
-    rewrite fix_context_length in X. exact X.
+    rw fix_context_length in X. exact X.
   - assert (X := weakening_conv_check_0 hDCR (Γ' := fix_context mfix') wfx' hty).
-    rewrite fix_context_length in X.
+    rw fix_context_length in X.
     exact X.
 Qed.
 

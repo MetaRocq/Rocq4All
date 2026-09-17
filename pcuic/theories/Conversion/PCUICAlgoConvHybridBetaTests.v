@@ -39,8 +39,8 @@ Proof.
       (typing_closed_context hA) cC). }
   pose proof (beta_of_component_paths Γ na A (tRel 0) (lift0 1 A) A' (lift0 1 C) a
     hj hb ha (tcp_cons hA cA (tcp_refl _)) (tcp_cons hLC cLC (tcp_refl _))) as h.
-  unfold subst1 in h. rewrite (simpl_subst_k [a] C 0 1 eq_refl) in h.
-  rewrite (subst_rel_eq [a] 0 0 a 0 eq_refl eq_refl) lift0_id in h. exact h.
+  unfold subst1 in h. rw (simpl_subst_k [a] C 0 1 eq_refl) in h.
+  rw (subst_rel_eq [a] 0 0 a 0 eq_refl eq_refl) lift0_id in h. exact h.
 Qed.
 
 (** Two cumulative changes ABOVE the application. Their indices remain

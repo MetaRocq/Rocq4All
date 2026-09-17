@@ -45,6 +45,7 @@ Inductive prod_telescope (Γ : context) : term -> list term -> list term -> term
     Σ ;;; Γ ,, vdef na a A |- t : tSort s ->
     prod_telescope Γ (t {0 := a}) l tys U ->
     prod_telescope Γ (tLetIn na a A t) l tys U.
+Derive Signature for prod_telescope.
 
 (** Splitting a spine in two, used to put the parameters and the projections
     of the eta expansion end to end. *)

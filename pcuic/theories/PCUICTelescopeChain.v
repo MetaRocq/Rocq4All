@@ -119,7 +119,7 @@ Lemma rigid_concl_subst {l k C} : rigid_concl C -> rigid_concl (subst l k C).
 Proof using Type.
   intros [[ps ->]|[ind [u [args ->]]]].
   - exact (rigid_concl_sort ps).
-  - rewrite subst_mkApps /=. exact (rigid_concl_ind ind u _).
+  - rw subst_mkApps /=. exact (rigid_concl_ind ind u _).
 Qed.
 
 (* ========================================================================== *)
@@ -186,10 +186,10 @@ Proof using wfΣ.
   (* the identity substitution, on the left *)
   assert (hid : Σ ;;; Γ' ⊢ ids : Γ').
   { split.
-    - intros x decl hnth. rewrite subst_ids.
+    - intros x decl hnth. rw subst_ids.
       exact (type_Rel Σ Γ' x decl wfΓ' hnth).
     - intros x decl hnth bb hbb. left. exists x, decl.
-      split; [reflexivity|]. split; [exact hnth|]. rewrite hbb. cbn. split.
+      split; [reflexivity|]. split; [exact hnth|]. rw hbb. cbn. split.
       + f_equal. sigma. reflexivity.
       + sigma. reflexivity. }
   (* the substitution that expands the let variable, on the right; [usubst]
@@ -209,7 +209,7 @@ Proof using wfΣ.
       + right. cbn in hnth. noconf hnth. cbn in hbb. noconf hbb. cbn.
         sigma. reflexivity.
       + left. exists (S x), decl. split; [reflexivity|].
-        split; [exact hnth|]. rewrite hbb. cbn. split.
+        split; [exact hnth|]. rw hbb. cbn. split.
         * f_equal. sigma. reflexivity.
         * sigma. reflexivity. }
   (* pointwise, the two agree: the let variable by [cumul_rel], every other
@@ -218,16 +218,16 @@ Proof using wfΣ.
   { constructor; try exact wfΓ'; try exact hid; try exact hexp;
       try exact (cumul_ctx_pb_refl wfΓ').
     intros [|x] decl hnth.
-    - cbn in hnth. noconf hnth. cbn. rewrite subst_ids.
+    - cbn in hnth. noconf hnth. cbn. rw subst_ids.
       exact (cumul_rel typing Σ Γ' Conv 0 b (vdef na b A) wfΓ' eq_refl eq_refl).
-    - cbn. rewrite subst_ids. apply cumul_Refl.
+    - cbn. rw subst_ids. apply cumul_Refl.
       exact (type_Rel Σ Γ' (S x) decl wfΓ' hnth). }
   pose proof (h := typing_subst_congr (wfΣ := wfΣ) hT Γ' Γ' Γ' ids _ hcs).
-  rewrite !subst_ids in h. cbn in h.
+  rw !subst_ids in h. cbn in h.
   replace (lift0 1 (T {0 := b})) with (T.[lift0 1 b ⋅ ↑]); [exact h|].
-  rewrite /subst1 subst0_inst. sigma.
+  rw /subst1 subst0_inst. sigma.
   apply inst_ext. intros [|n]; cbn; [reflexivity|].
-  rewrite /subst_compose /=. sigma. reflexivity.
+  rw /subst_compose /=. sigma. reflexivity.
 Qed.
 
 Theorem letin_sort_inv_of (gaps : CumulTypingStatement Σ) : letin_sort_inv Σ.
@@ -280,7 +280,7 @@ Proof using wfΣ.
     2:{ cbn in hass. exact (hass eq_refl). }
     exact (hRigid Γ C na A B rc ch).
   - rename Γ0 into Δ0. rename X into IH.
-    rewrite it_mkProd_or_LetIn_app /= /mkProd_or_LetIn /= in ch |- *.
+    rw it_mkProd_or_LetIn_app /= /mkProd_or_LetIn /= in ch |- *.
     (* the telescope is a type: the chain's first step is at a sort *)
     destruct (chain_left_typed gaps hprod ch) as [s0 hX0].
     destruct d as [na0 [b0|] A0]; cbn in hX0, ch |- *.
@@ -304,19 +304,19 @@ Proof using wfΣ.
       pose proof (ch' := chain_cons
                            (X := (it_mkProd_or_LetIn Δ0 C) {0 := b0})
                            (sB; hz') ch).
-      rewrite /subst1 subst_it_mkProd_or_LetIn in ch'.
+      rw /subst1 subst_it_mkProd_or_LetIn in ch'.
       assert (rc' : rigid_concl (subst [b0] (#|Δ0| + 0) C)
                     + (context_assumptions (subst_context [b0] 0 Δ0) <> 0)).
       { destruct rc as [rcc|hass];
           [left; exact (rigid_concl_subst rcc)|right].
-        rewrite context_assumptions_subst_context.
-        rewrite context_assumptions_app in hass. cbn in hass. lia. }
+        rw context_assumptions_subst_context.
+        rw context_assumptions_app in hass. cbn in hass. lia. }
       destruct (IH (subst_context [b0] 0 Δ0)
-                  ltac:(now rewrite subst_context_length) _
+                  ltac:(now rw subst_context_length) _
                   rc' ch') as [T1 [sp1 ch1]].
       exists T1. split; [|exact ch1].
       eapply arity_spine_def; [exact hj|exact hB|].
-      rewrite /subst1 subst_it_mkProd_or_LetIn. exact sp1.
+      rw /subst1 subst_it_mkProd_or_LetIn. exact sp1.
     + (* an ASSUMPTION.  This is where the argument is consumed, and the only
          place the injectivity is used: the argument is typed at the domain the
          PRODUCT [type_App] used, and the spine needs it at the domain the

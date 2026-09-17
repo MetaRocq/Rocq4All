@@ -18,4 +18,5 @@ Lemma pcuic_canonicity {cf:checker_flags} {nor : normalizing_flags} Σ {normaliz
      axiom_free Σ -> wf Σ ->
      Σ ;;; [] |- t : mkApps (tInd i u) args ->
      { t':term & (Σ ;;; [] |- t' : mkApps (tInd i u) args) * (Σ ;;; [] |- t =s t' : mkApps (tInd i u) args) * construct_cofix_discr (head t')}.
+Proof.
 Admitted.

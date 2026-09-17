@@ -586,6 +586,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_mfix Γ Ξ ds nds) ->
     normal_derivation (nj_mfix Γ Ξ (d :: ds)
       (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) nty nb) nds)).
+Derive Signature for normal_derivation.
 End Derivations.
 
 Definition whred1 {cf : checker_flags} Σ Γ t u := @normal_derivation cf Σ (nj_step Γ t u).
@@ -683,7 +684,7 @@ Proof.
   unshelve eapply declared_inductive_to_gen in hd, hd'; tea.
   destruct (declared_inductive_inj hd hd') as [em ei].
   assert (ec : ic_cdecl d = ic_cdecl d').
-  { pose proof (ic_one_constructor d) as h. rewrite -ei (ic_one_constructor d') in h.
+  { pose proof (ic_one_constructor d) as h. rw -ei (ic_one_constructor d') in h.
     congruence. }
   assert (eb : ic_branch d = ic_branch d').
   { pose proof (ic_one_branch d) as h. pose proof (ic_one_branch d') as h'. congruence. }
@@ -694,14 +695,14 @@ Lemma irrelevant_case_context_unique {Γ ci p c brs}
     (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_context d = ic_context d'.
 Proof.
   destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_context. now rewrite em ei ec eb.
+  unfold ic_context. now rw em ei ec eb.
 Qed.
 
 Lemma irrelevant_case_right_unique {Γ ci p c brs}
     (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_right d = ic_right d'.
 Proof.
   destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_right. now rewrite em ei ec eb.
+  unfold ic_right. now rw em ei ec eb.
 Qed.
 
 Lemma irrelevant_case_left_unique {Γ ci p c brs}
@@ -709,7 +710,7 @@ Lemma irrelevant_case_left_unique {Γ ci p c brs}
   ic_indices d = ic_indices d' -> ic_left d = ic_left d'.
 Proof.
   intro es. destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_left. now rewrite em ei ec eb es.
+  unfold ic_left. now rw em ei ec eb es.
 Qed.
 
 (** The reduct also ignores the indices and sorting witnesses. *)
@@ -717,7 +718,7 @@ Lemma irrelevant_case_reduct_unique {Γ ci p c brs}
     (d d' : irrelevant_case_data Σ Γ ci p c brs) : ic_reduct d = ic_reduct d'.
 Proof.
   destruct (irrelevant_case_shape_unique d d') as [[[em ei] ec] eb].
-  unfold ic_reduct. now rewrite em ei ec eb.
+  unfold ic_reduct. now rw em ei ec eb.
 Qed.
 End CaseData.
 
@@ -802,7 +803,7 @@ Lemma ctx_bodies_eq_snoc {Δ Γ d d'} :
   ctx_bodies_eq Δ Γ -> decl_body d = decl_body d' ->
   ctx_bodies_eq (Δ ,, d) (Γ ,, d').
 Proof.
-  intros h e [|i]; cbn; [now rewrite e|exact (h i)].
+  intros h e [|i]; cbn; [now rw e|exact (h i)].
 Qed.
 
 Lemma ctx_bodies_eq_app {Δ Γ Ξ} :

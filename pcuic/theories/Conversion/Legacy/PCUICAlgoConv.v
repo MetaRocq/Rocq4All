@@ -83,6 +83,7 @@ Inductive conv_spine (R : context -> term -> term -> term -> Type)
     conv_spine R S Γ (U {0 := b}) args args' T ->
     conv_spine R S Γ (tLetIn na b B U) args args' T.
 Scheme All for conv_spine.
+Derive Signature for conv_spine.
 
 Lemma conv_spine_impl {R R' S Γ T args args' T'} :
   conv_spine R S Γ T args args' T' ->

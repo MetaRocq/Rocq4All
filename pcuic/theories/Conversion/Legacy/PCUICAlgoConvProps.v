@@ -155,6 +155,12 @@ Proof. intros Σ Γ t u A. apply conv_check_conv_cumul. Qed.
    its weak-head form. Reduction soundness supplies that type conversion; all
    intermediate term typings are already stored in the sequences. *)
 
+Derive Signature for red_typed.
+Derive Signature for conv_check.
+Derive Signature for conv_whnf.
+Derive Signature for conv_ne.
+Derive Signature for conv_ne_whnf.
+
 Section RedAbsorption.
   Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -451,12 +457,6 @@ Proof.
   induction args using rev_ind; [now split|].
   rewrite mkApps_app. cbn. discriminate.
 Qed.
-
-Derive Signature for red_typed.
-Derive Signature for conv_check.
-Derive Signature for conv_whnf.
-Derive Signature for conv_ne.
-Derive Signature for conv_ne_whnf.
 
 Section Inversions.
   Context {cf : checker_flags} {Σ : global_env_ext}.

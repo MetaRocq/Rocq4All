@@ -35,7 +35,7 @@ Proof.
   { exact (type_Rel Σ _ 0 _ wfext eq_refl). }
   assert (sp : prod_telescope (Σ := Σ) Γ
     (tLetIn nl (tProd na A B) (tSort s) (tRel 0)) [a] [A] (B {0 := a})).
-  { eapply pt_letin; [exact hj|exact hU|]. rewrite alias_substitution. apply pt_prod, pt_nil. }
+  { eapply pt_letin; [exact hj|exact hU|]. rw alias_substitution. apply pt_prod, pt_nil. }
   assert (hs : conv_spine (fun Δ t u T => cumulSpec0 typing Σ Δ Conv t u T)
     (typing Σ) Γ (tLetIn nl (tProd na A B) (tSort s) (tRel 0)) [a] [a'] (B {0 := a})).
   { eapply prod_telescope_conv_spine; [exact sp|exact hf| |].
@@ -59,15 +59,15 @@ Example intermediate_type_alias_spine n0 A0 nl na A B s0 s a0 a0' a a' :
 Proof.
   intros hP0 hj hP ca0 ca.
   eapply cs_cons; [exact hP0|exact ca0|].
-  unfold subst1. rewrite (simpl_subst_k [a0] _ 0 1 eq_refl).
+  unfold subst1. rw (simpl_subst_k [a0] _ 0 1 eq_refl).
   pose proof (All_local_env_snoc (decl := vdef nl (tProd na A B) (tSort s))
     (typing_wf_local hP) hj) as wfext.
   assert (hU : typing Σ (Γ ,, vdef nl (tProd na A B) (tSort s)) (tRel 0) (tSort s)).
   { exact (type_Rel Σ _ 0 _ wfext eq_refl). }
   eapply cs_let with (s := s).
   - exact (type_LetIn_sort hj hU).
-  - rewrite alias_substitution. exact hP.
-  - rewrite alias_substitution. eapply cs_cons; [exact hP|exact ca|apply cs_nil].
+  - rw alias_substitution. exact hP.
+  - rw alias_substitution. eapply cs_cons; [exact hP|exact ca|apply cs_nil].
 Qed.
 
 (** A trailing let needs no argument comparison or normalization oracle. *)

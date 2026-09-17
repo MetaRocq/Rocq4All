@@ -32,4 +32,5 @@ Theorem pcuic_consistent {cf:checker_flags} {nor : normalizing_flags} Σ
   declared_inductive Σ False_pcuic False_mib False_oib ->
   wf_ext Σ -> axiom_free Σ ->
   Σ ;;; [] |- t : tInd False_pcuic [] -> False.
+Proof.
 Admitted.

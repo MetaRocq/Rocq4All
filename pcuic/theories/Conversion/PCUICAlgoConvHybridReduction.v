@@ -66,7 +66,7 @@ Proof.
   (* --- type_Rel: [wh_rel] ------------------------------------------------ *)
   - intros Σ Γ n decl wfΓ _ hnth wfΣ hbeta hirrel hdeep v r.
     unfold PCUICNormal.whred1 in r; depelim r.
-    rewrite hnth in e. cbn in e. noconf e.
+    rw hnth in e. cbn in e. noconf e.
     exact (cumul_rel typing Σ Γ Conv n body decl wfΓ hnth H).
 
   (* --- type_Sort: does not step ------------------------------------------ *)
@@ -156,14 +156,14 @@ Proof.
       unfold ic_context, ic_left, ic_right, ic_reduct,
         case_comparison_left, case_result_type, case_branch_result,
         case_predicate_term in *.
-      rewrite em ei in hguard.
-      rewrite ei in helim, hone.
-      rewrite em ei.
+      rw em ei in hguard.
+      rw ei in helim, hone.
+      rw em ei.
       destruct (hirrel Γ ci mdecl idecl (ic_cdecl d) p (ic_branch d) c
         (ic_indices d) indices ps (ic_sort d) hd hside hret hscr hc hirr hguard)
         as [ii' [s' cc']].
       eapply cumul_iota_irrel; try eassumption.
-      rewrite hone. reflexivity.
+      rw hone. reflexivity.
     + (* wh_cofix_case *)
       eapply cumul_cofix_case; [|eassumption].
       exact (type_Case Σ Γ ci p _ brs indices ps mdecl idecl hd hret hc hside hbrs).

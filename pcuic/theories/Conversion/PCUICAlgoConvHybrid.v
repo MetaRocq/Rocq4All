@@ -41,6 +41,7 @@ Inductive hybrid_red_typed {cf : checker_flags} (Σ : global_env_ext)
 | hred_refl t : typing Σ Γ t A -> hybrid_red_typed Σ Γ A t t
 | hred_step t v u : typing Σ Γ t A -> PCUICNormal.whred1 Σ Γ t v ->
     hybrid_red_typed Σ Γ A v u -> hybrid_red_typed Σ Γ A t u.
+Derive Signature for hybrid_red_typed.
 
 Reserved Notation " Σ ;;; Γ ⊢ t ≤H↑[ pb ] u : A " (at level 50, Γ, t, u at next level).
 Reserved Notation " Σ ;;; Γ ⊢ t ≤H↓[ pb ] u : A " (at level 50, Γ, t, u at next level).
@@ -279,6 +280,7 @@ where " Σ ;;; Γ ⊢ t ≤H↑[ pb ] u : A" := (@hybrid_conv_check _ Σ Γ pb t
 and   " Σ ;;; Γ ⊢ t ≤H↓[ pb ] u : A" := (@hybrid_conv_whnf _ Σ Γ pb t u A) : type_scope
 and   " Σ ;;; Γ ⊢ t ~H↑[ pb ] u ▹ A" := (@hybrid_conv_ne _ Σ Γ pb t u A) : type_scope
 and   " Σ ;;; Γ ⊢ t ~H↓[ pb ] u ▹ A" := (@hybrid_conv_ne_whnf _ Σ Γ pb t u A) : type_scope.
+Derive Signature for hybrid_conv_check.
 
 Set Elimination Schemes.
 Scheme hybrid_conv_check_rect := Induction for hybrid_conv_check Sort Type

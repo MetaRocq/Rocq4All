@@ -69,7 +69,7 @@ End Align.
 Section Spine.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
-Local Notation convR :=
+Local Abbreviation convR :=
   (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A).
 
 (** An empty spine has the empty normal form, whatever lets and steps the
@@ -159,7 +159,7 @@ Lemma deep_whne_not_ind {Γ i u args} :
   whne Σ Γ (mkApps (tInd i u) args) -> False.
 Proof using Type.
   intro h. pose proof (e := deep_whne_not_whnf_former h).
-  rewrite (value_head_mkApps (f := tInd i u) eq_refl) in e. discriminate e.
+  rw (value_head_mkApps (f := tInd i u) eq_refl) in e. discriminate e.
 Qed.
 
 End IndShape.

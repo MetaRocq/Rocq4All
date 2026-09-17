@@ -61,7 +61,7 @@ Lemma typing_mkApps_head_prod {Γ h l na A B} :
 Proof using wfΣ.
   revert na A B. induction l using rev_ind; intros na A B hT.
   - cbn in hT. now eexists _, _, _.
-  - rewrite mkApps_app /= in hT.
+  - rw mkApps_app /= in hT.
     destruct (inversion_App hT) as (na' & A' & B' & hf & _ & _).
     now eapply IHl.
 Qed.
@@ -96,11 +96,11 @@ Proof using wfΣ.
   assert (hc : ∑ T', Σ ;;; Γ |- tCoFix mfix idx : T').
   { clear -h wfΣ. revert T h. induction args using rev_ind; intros T h.
     - cbn in h. now eexists.
-    - rewrite mkApps_app /= in h.
+    - rw mkApps_app /= in h.
       destruct (inversion_App h) as (na & A & B & hf & _ & _).
       now eapply IHargs. }
   destruct hc as [T' hc]. destruct (inversion_CoFix hc) as [d hd].
-  unfold unfold_cofix. rewrite hd. now eexists _, _.
+  unfold unfold_cofix. rw hd. now eexists _, _.
 Qed.
 
 End Inversion.
@@ -179,9 +179,9 @@ Lemma ib_fix_whne {cf : checker_flags} {Σ : global_env_ext}
   whne Σ Γ (tApp (mkApps (tFix mfix idx) args) a).
 Proof.
   intros hu hlen hfr.
-  rewrite mkApps_snoc.
+  rw mkApps_snoc.
   eapply whne_tFix_irrel; [exact hu| |exact hfr].
-  rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //.
+  rw nth_error_app2; [lia|]. rw hlen Nat.sub_diag //.
 Qed.
 
 (** ** [irrel_block] collapses into [whne]
@@ -196,14 +196,14 @@ Qed.
 
 Lemma mkApps_snoc_app (g : term) (args : list term) (a : term) (l : list term) :
   mkApps (tApp (mkApps g args) a) l = mkApps g ((args ++ [a]) ++ l).
-Proof. rewrite mkApps_app -mkApps_snoc //. Qed.
+Proof. rw mkApps_app -mkApps_snoc //. Qed.
 
 Lemma nth_error_snoc_app {A} (args : list A) (a : A) (l : list A) {narg} :
   #|args| = narg -> nth_error ((args ++ [a]) ++ l) narg = Some a.
 Proof.
   intro hlen.
-  rewrite nth_error_app1; [rewrite length_app /=; lia|].
-  rewrite nth_error_app2; [lia|]. rewrite hlen Nat.sub_diag //.
+  rw nth_error_app1; [rw length_app /=; lia|].
+  rw nth_error_app2; [lia|]. rw hlen Nat.sub_diag //.
 Qed.
 
 Section Collapse.
@@ -217,7 +217,7 @@ Proof using Type.
   revert t. induction l as [|x l ih]; intros t h hf; [exact h|].
   cbn. apply ih.
   - now apply whne_tApp.
-  - unfold isFixApp in *. rewrite head_tapp //.
+  - unfold isFixApp in *. rw head_tapp //.
 Qed.
 
 Lemma isFixApp_tCase ci p c brs : isFixApp (tCase ci p c brs) = false.
@@ -232,7 +232,7 @@ Proof using Type.
                  |f a _ ih|ci p c brs T ht hrel _ ih|pr c _ ih
                  |ci p c brs d nl nr hl hr hne
                  |mfix idx args a narg fn hu hlen _ ih]; intro l.
-  - rewrite mkApps_snoc_app.
+  - rw mkApps_snoc_app.
     eapply whne_tFix_irrel; [exact hu| |exact hfr].
     now apply nth_error_snoc_app.
   - exact (ih (a :: l)).
@@ -242,7 +242,7 @@ Proof using Type.
     apply whne_tProj. exact (ih []).
   - apply whne_mkApps_nonfix; [|apply isFixApp_tCase].
     exact (whne_tCase_irrel _ _ _ _ _ _ d nl nr hl hr hne).
-  - rewrite mkApps_snoc_app.
+  - rw mkApps_snoc_app.
     eapply whne_tFix_stuck; [exact hu| |exact (ih [])].
     now apply nth_error_snoc_app.
 Qed.
@@ -370,7 +370,7 @@ Proof using Type. reflexivity. Qed.
 
 Lemma ind_junk_tInd ind u args : ind_junk (mkApps (tInd ind u) args) = true.
 Proof using Type.
-  unfold ind_junk. rewrite (value_head_mkApps (f := tInd ind u) eq_refl) //.
+  unfold ind_junk. rw (value_head_mkApps (f := tInd ind u) eq_refl) //.
 Qed.
 
 (** [whb_app]: the function is a spine whose head is a sort, a product or a
@@ -380,7 +380,7 @@ Lemma no_blocked_app {Γ f a A} :
 Proof using wfΣ hProd.
   intros ht hs.
   destruct (inversion_App ht) as (na & A' & B' & hf & _ & _).
-  rewrite -(head_arguments f) in hf.
+  rw -(head_arguments f) in hf.
   destruct (typing_mkApps_head_prod hf) as (na' & A'' & B'' & hh).
   unfold app_stuck in hs.
   destruct (head f) eqn:hd; cbn in hs; try discriminate hs.
@@ -572,7 +572,7 @@ Lemma value_not_whne {Γ f args} :
 Proof using Type.
   intros hv hf h.
   pose proof (e := whne_not_whnf_former h).
-  rewrite (value_head_mkApps hf) in e. congruence.
+  rw (value_head_mkApps hf) in e. congruence.
 Qed.
 
 Theorem no_block_refutes_iota Γ ci p ind k u args brs A :
@@ -581,7 +581,7 @@ Proof using wfΣ hNoBlock.
   intro ht. eapply hNoBlock; [exact ht|].
   destruct (inductive_relevance Σ ci.(ci_ind)) as [r|] eqn:hr.
   1: destruct r.
-  2,3: apply whb_case_irrel; rewrite hr; discriminate.
+  2,3: apply whb_case_irrel; rw hr; discriminate.
   apply whb_case; [exact hr|apply whnf_tConstruct|].
   now apply (value_not_whne (f := tConstruct ind k u)).
 Qed.
@@ -600,7 +600,7 @@ Proof using wfΣ hNoBlock.
   intro ht. eapply hNoBlock; [exact ht|].
   destruct (inductive_relevance Σ ci.(ci_ind)) as [r|] eqn:hr.
   1: destruct r.
-  2,3: apply whb_case_irrel; rewrite hr; discriminate.
+  2,3: apply whb_case_irrel; rw hr; discriminate.
   apply whb_case; [exact hr|apply whnf_tCoFix|].
   now apply (value_not_whne (f := tCoFix mfix idx)).
 Qed.
