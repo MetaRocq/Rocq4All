@@ -999,7 +999,7 @@ End SymmetrySortCase.
    unchanged. Its decorated context relation moves typing premises; neutral
    type uniqueness supplies the type-independence consequence below. *)
 Lemma ne_type_eq_implies_type_independence {cf : checker_flags} :
-  (forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ) ->
+  (forall Σ : global_env_ext, wf Σ -> CumulTypingStatement Σ) ->
   @NeTypeEqStatement cf -> @ConvTypeIndependenceStatement cf.
 Proof.
   intros gaps hne Σ Γ t u M A wfΣ wt hconv hA.

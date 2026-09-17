@@ -56,7 +56,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (** The LEFT end of a chain is a type as soon as the right end is: either the
     chain is empty, or its first step is at a sort and
     [PCUICCumulTyping.cumulSpec0_typing] types both sides there. *)
-Lemma chain_left_typed (gaps : cumul_typing_gaps Σ) {Γ X Y s} :
+Lemma chain_left_typed (gaps : CumulTypingStatement Σ) {Γ X Y s} :
   Σ ;;; Γ |- Y : tSort s ->
   Chain Σ Γ X Y ->
   ∑ s0, Σ ;;; Γ |- X : tSort s0.
@@ -69,7 +69,7 @@ Qed.
 (** Retyping along a chain: each step is a [Conv] conversion at a sort, and
     [cumulSpec0_typing] types its right-hand side there, which is the second
     premise [type_Cumul] wants. *)
-Lemma chain_target_sortings_of (gaps : cumul_typing_gaps Σ) {Γ X Y}
+Lemma chain_target_sortings_of (gaps : CumulTypingStatement Σ) {Γ X Y}
     (ch : Chain Σ Γ X Y) : chain_target_sortings ch.
 Proof using wfΣ.
   induction ch as [X|X Y Z [s st] ch IH]; cbn.
@@ -78,7 +78,7 @@ Proof using wfΣ.
     exact (snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Y (tSort s) st)).
 Qed.
 
-Lemma type_chain (gaps : cumul_typing_gaps Σ) {Γ t A B} :
+Lemma type_chain (gaps : CumulTypingStatement Σ) {Γ t A B} :
   Σ ;;; Γ |- t : A -> Chain Σ Γ A B -> Σ ;;; Γ |- t : B.
 Proof using wfΣ.
   intros ht ch.
@@ -230,7 +230,7 @@ Proof using wfΣ.
   rewrite /subst_compose /=. sigma. reflexivity.
 Qed.
 
-Theorem letin_sort_inv_of (gaps : cumul_typing_gaps Σ) : letin_sort_inv Σ.
+Theorem letin_sort_inv_of (gaps : CumulTypingStatement Σ) : letin_sort_inv Σ.
 Proof using wfΣ.
   intros Γ na b A D s h.
   destruct (letin_type_chain h na b A D eq_refl) as (A0 & hj & hD & ch).
@@ -263,7 +263,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     is peeled per argument, so the assumption case does not recurse; the
     definition case does, because a [tLetIn] consumes no argument. *)
 Theorem telescope_chain_app_of
-  (gaps : cumul_typing_gaps Σ)
+  (gaps : CumulTypingStatement Σ)
   (hRigid : @chain_rigid_not_tProd cf Σ)
   (hInj : @chain_tProd_inj cf Σ) :
   telescope_chain_app Σ.
@@ -348,7 +348,7 @@ Qed.
     [Conversion/Legacy/PCUICAlgoConvSym.v] it is [cd_eta_record]'s parameter subslet,
     and through PCUICConstructSpine.v it is (G2a). *)
 Theorem ind_params_of_conversion_facts
-  (gaps : cumul_typing_gaps Σ)
+  (gaps : CumulTypingStatement Σ)
   (hRigid : @chain_rigid_not_tProd cf Σ)
   (hInj : @chain_tProd_inj cf Σ) :
   @IndParamsStatement cf Σ.

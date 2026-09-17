@@ -157,7 +157,7 @@ Qed.
 
 (** The validity residue bundled in PCUICCumulTyping.v, which every client of
     [cumulSpec0_typing] has to supply.  [gaps] of PCUICAlgoConvSym.v. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** The move of the irrelevant-match test along a context change, proved
     later from the deep comparison ([PCUICAlgoConvHybridInversion]). *)

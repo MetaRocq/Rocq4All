@@ -576,7 +576,7 @@ Definition HybridCompleteStatement {cf} (Σ : global_env_ext) : Type :=
 
 Section Toolbox.
 Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HybridHeadSound Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
@@ -886,7 +886,7 @@ Qed.
 
 Section Cases.
 Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HybridHeadSound Σ).
 Context (hMove : WeakHeadMoveStatement Σ).

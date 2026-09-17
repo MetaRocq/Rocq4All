@@ -557,7 +557,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 Lemma conv_agree_of {Γ pb X Y s} :
   Σ ;;; Γ ⊢ X ≤S[pb] Y : tSort s ->
@@ -587,7 +587,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 Lemma chain_propagate {Γ} (I : term -> Type)
   (hI : forall X Y, type_ctor_agree Σ Γ Conv X Y -> I X -> I Y)
@@ -687,7 +687,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context {P : term -> Type}.
 Context (hPwhnf : forall Γ C, P C -> whnf Σ Γ C).
 Context (hPsubst : forall l k C, P C -> P (subst l k C)).
@@ -803,7 +803,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** A sort is already normal and is neither of the two shapes. *)
 Lemma arity_norm_not_sort {Γ S} : tele_norm ind_concl Σ Γ (tSort S) -> False.
@@ -924,7 +924,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** The three constructors of [ind_spine_type], one by one, exactly as
     [arity_reach_tele_norm] does for [arity_reach]. *)
@@ -1039,7 +1039,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** ** The telescope walk
 
@@ -1216,7 +1216,7 @@ Context (hTest : forall Σ : global_env_ext, wf Σ -> IrrelevantCaseTestConsiste
 Context (hInj : forall Σ : global_env_ext, wf Σ -> TypeCtorInjStatement Σ).
 Context (hO2 : forall Σ : global_env_ext, wf Σ -> Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : forall Σ : global_env_ext, wf Σ -> WhnfOfStatement Σ).
-Context (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ).
+Context (gaps : forall Σ : global_env_ext, wf Σ -> CumulTypingStatement Σ).
 
 Theorem telescope_chain_app_env_of_inj : @telescope_chain_app_env cf.
 Proof using hTest hInj hO2 hWhnf gaps.
@@ -1244,7 +1244,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Propagate sort shape and its universe comparison along the normalized
    chain. No-confusion preserves the shape; injectivity accumulates the
@@ -1325,7 +1325,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 Lemma shape_of_mkApps_tInd i u l : shape_of (mkApps (tInd i u) l) = shInd.
 Proof using Type.
@@ -1574,7 +1574,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** The weak head normal form of a telescope over an inductive spine, with the
     assumption count deciding which of the two shapes it is.  No typing and no
@@ -1697,7 +1697,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 Theorem chain_rigid_not_tProd_of_inj : @chain_rigid_not_tProd cf Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
@@ -1809,7 +1809,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Validity is a theorem ([PCUICValidityFull.validity_global_of]). *)
 Local Definition gv : validity_global Σ := validity_global_of (wfΣ := wfΣ).
@@ -1950,7 +1950,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Splitting a list at a position, as [nth_error] reports it. *)
 Lemma nth_error_split_at {A} {l : list A} {n a} :
@@ -2054,7 +2054,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Instantiate the proved telescope application and validity theorems. *)
 Local Definition hsp : telescope_chain_app Σ :=
@@ -2363,7 +2363,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 Local Definition gvΣ : validity_global Σ := validity_global_of (wfΣ := wfΣ).
 

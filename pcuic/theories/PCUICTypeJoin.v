@@ -386,7 +386,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** A weak head reduction of a TYPE is a chain: (O2) turns each step into a
     conversion at the sort, and the sort survives the step. *)
@@ -521,7 +521,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 Lemma ind_type_inj_of_inj : ind_type_inj Σ.
 Proof using hInj.
@@ -582,7 +582,7 @@ Qed.
     each step is re-indexed by [cumul_zeta]: a let whose body is a sort
     contracts to that sort. *)
 Theorem letin_type_congr_of {cf} {Σ : global_env_ext} {wfΣ : wf Σ}
-  (gaps : cumul_typing_gaps Σ) : letin_type_congr Σ.
+  (gaps : CumulTypingStatement Σ) : letin_type_congr Σ.
 Proof.
   intros Γ na b B A A' hj ch.
   pose proof (hjs := lift_sorting_extract hj).
@@ -627,7 +627,7 @@ Definition ind_params_let_free {cf} (Σ : global_env_ext) : Type :=
 Section ProjJoin.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hIndInj : ind_type_inj Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** [proj_type_join].  A projection reads its conclusion type off the
     scrutinee's type, so two derivations read a universe instance and a
@@ -749,7 +749,7 @@ Qed.
 Section CaseJoin.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hIndInj : ind_type_inj Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** [case_type_join].  A match reads its conclusion type off the scrutinee's
     type, so two derivations read an index spine each; the parameters and the
@@ -881,7 +881,7 @@ End CaseJoin.
 
 Section Join.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hSort : chain_sort_compare Σ) (hProd : chain_tProd_inj Σ)
         (hIndC : ind_chain_collapse_stmt Σ) (hIndInj : ind_type_inj Σ).
@@ -1022,7 +1022,7 @@ End Join.
 
 Section Collapse.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hSort : chain_sort_compare Σ) (hProd : chain_tProd_inj Σ)
         (hIndC : ind_chain_collapse_stmt Σ) (hIndInj : ind_type_inj Σ).
@@ -1098,7 +1098,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 
 (** [DeepTypeAgree] from the legacy presentation's residues. *)

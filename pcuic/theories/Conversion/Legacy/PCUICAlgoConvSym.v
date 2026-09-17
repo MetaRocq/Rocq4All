@@ -34,7 +34,7 @@ Context {cf : checker_flags} {no : normalizing_flags}
 
 (** The validity lemma's own residue, bundled in PCUICCumulTyping.v.  Every
     client of [cumulSpec0_typing] has to supply it. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)

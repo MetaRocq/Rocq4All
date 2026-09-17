@@ -953,12 +953,10 @@ Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
 
 What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 
-- the normalization assumption `DeepNormalizationIn` and the
-  four-field `deep_cumul_typing_gaps` boundary;
+- the normalization assumption `DeepNormalizationIn`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
-  cofixpoints), and the record telescopes `ctor_param_telescope` and
-  `record_proj_telescope` shared with soundness.
+  cofixpoints), and `record_proj_telescope` shared with soundness.
 
 `PCUICNormalCumulTyping` supplies the other four fields of the generic
 `cumul_typing_gaps` record. Binary normalization and source typing give
@@ -966,6 +964,14 @@ What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 `deep_ind_params_subslet` supplies projection substitution congruence through
 `conv_subst_proj_of_ind_params`. These proofs require only `wf Σ` and
 `DeepNormalizationIn Σ`, so the assembly introduces no circular dependency.
+
+The active assembly now bypasses the remaining gap fields as well.
+`deep_cumulSpec0_sorting` sorts the comparison type by induction on conversion;
+binary normalization then supplies both endpoints in `deep_cumulSpec0_typing`.
+Consumers take the weaker `CumulTypingStatement`. `PCUICNormalRecord` also
+proves the constructor-parameter telescope from normalization and the existing
+let-free parameter restriction. The stronger branch/projection gap fields
+remain available to legacy clients but are no longer final-theorem assumptions.
 
 `CaseContextsConvStatement` (along a declarative conversion of two match
 predicates, the instantiated predicate context and every branch context of

@@ -40,7 +40,7 @@ Definition DeepTypeSortAlign {cf : checker_flags} (Σ : global_env_ext) : Type :
 
 Section Align.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Uniqueness of types, read as a re-indexing principle: a conversion holds
     at any type its LEFT side inhabits. *)

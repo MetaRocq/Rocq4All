@@ -73,7 +73,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Convert a chain between sorts into a universe comparison, then use
    [compare_sort_relevance] to recover equality of relevance. *)
@@ -106,7 +106,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (hAg : DeepTypeAgree Σ).
 
 (** [sort_types_join] of Conversion/PCUICTypeShape.v, which that file proves
@@ -171,7 +171,7 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : TypeCtorInjStatement Σ).
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (hAg : DeepTypeAgree Σ).
 
 Theorem fix_relevance_certificate_of_agree : fix_relevance_certificate Σ.

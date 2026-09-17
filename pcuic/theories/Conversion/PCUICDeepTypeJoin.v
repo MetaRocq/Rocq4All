@@ -30,7 +30,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context {norm : DeepNormalizationIn Σ}.
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (htel : PCUICTypeJoin.ind_telescope_let_free Σ).
 
 Local Notation spec Γ t u A := (cumulSpec0 typing Σ Γ Conv t u A).

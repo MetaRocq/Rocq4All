@@ -2,7 +2,7 @@
 
 Initial audit: 2026-09-17, branch `Rocq4Lean-spec-only`, commit `d62bf0ef`.
 `git pull --ff-only` reported that the branch was already up to date.
-Updated after integrating the four normalization-based typing facts.
+Updated after proving conversion endpoint typing and record parameter telescopes.
 The assumptions below describe the current source and compiled theorem
 signatures; older status reports in the development notes are historical.
 
@@ -24,6 +24,8 @@ listed below. The next proof task is to discharge those hypotheses.
 | Chain injectivity and type agreement used in the final assembly | [`PCUICChainProdInj.v`](pcuic/theories/Conversion/PCUICChainProdInj.v) and [`PCUICDeepTypeJoin.v`](pcuic/theories/Conversion/PCUICDeepTypeJoin.v) |
 | Parameter substitutions read from a normalized inductive spine | [`PCUICNormalSpine.v`](pcuic/theories/Conversion/PCUICNormalSpine.v), `deep_ind_params_subslet` |
 | Fix/cofix reduct typing and projection substitution congruence from normalization | [`PCUICNormalCumulTyping.v`](pcuic/theories/Conversion/PCUICNormalCumulTyping.v), `deep_fix_rhs`, `deep_cofix_case_rhs`, `deep_cofix_proj_rhs`, `deep_conv_subst_proj` |
+| Sorting and both endpoint typings of every declarative conversion | Same file, `deep_cumulSpec0_sorting` and `deep_cumulSpec0_typing` |
+| Record constructor parameter telescope | [`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v), `deep_ctor_param_telescope`, under `ind_params_let_free` |
 
 These are conditional results where their signatures say so. Reuse the
 existing `Chain` development and the current assembly rather than starting
@@ -39,12 +41,10 @@ general universe or inductive cumulativity has been proved here.
 
 1. `wf Σ`;
 2. `DeepNormalizationIn Σ`;
-3. `deep_cumul_typing_gaps Σ` (four fields);
-4. `ind_telescope_let_free Σ`;
-5. `ctor_args_let_free Σ`;
-6. `CoFixTypesPiStatement Σ`;
-7. `ctor_param_telescope Σ`;
-8. `record_proj_telescope Σ`.
+3. `ind_telescope_let_free Σ`;
+4. `ctor_args_let_free Σ`;
+5. `CoFixTypesPiStatement Σ`;
+6. `record_proj_telescope Σ`.
 
 The normalization class in
 [`PCUICNormal.v`](pcuic/theories/Conversion/PCUICNormal.v) supplies both unary
@@ -65,7 +65,9 @@ assumptions; both remain admitted elsewhere in the repository.
 The generic record remains in
 [`PCUICCumulTyping.v`](pcuic/theories/PCUICCumulTyping.v).
 `cumul_typing_gaps_of_deep` constructs it from the four-field
-`deep_cumul_typing_gaps` record and normalization.
+`deep_cumul_typing_gaps` record and normalization. The active conversion
+assembly now bypasses both records: its consumers take the weaker
+`CumulTypingStatement`, proved by `deep_cumulSpec0_typing`.
 
 | Field | Status / remaining work |
 | --- | --- |
@@ -79,10 +81,10 @@ The generic record remains in
 | `gaps_Case_right` | Retype the right scrutinee at the right parameter/index spine and convert the right motive application to the left result type. |
 
 The first four are integrated and require only `wf Σ` and
-`DeepNormalizationIn Σ`. The other four need further work; it may be simpler
-to replace their uses by weaker endpoint-typing results than to prove the
-entire existing interfaces. Validity and one-hole substitution congruence
-are already theorems, not additional fields to discharge.
+`DeepNormalizationIn Σ`. The stronger statements in the other four fields
+remain unproved, but are no longer assumptions of the active assembly.
+Their required consequence, conversion endpoint typing, is proved directly.
+Validity and one-hole substitution congruence are also already theorems.
 
 ## Implementation order
 
@@ -93,7 +95,8 @@ are already theorems, not additional fields to discharge.
 - Updated the opening status and normalization-class description in
   [`deep-normalization.md`](deep-normalization.md).
 - Checked the compiled theorem interfaces and assumptions. The final
-  coincidence signature now takes `deep_cumul_typing_gaps`.
+  coincidence signature at this milestone took `deep_cumul_typing_gaps`;
+  step 3 subsequently removed that dependency.
 - Configured and built a fresh source tree without generated proof files.
   All 146 PCUIC modules and the safe-checker sources compiled successfully.
 
@@ -124,34 +127,38 @@ These results stay downstream of `PCUICNormal`.
 `cumul_typing_gaps_of_deep` fills four fields from normalization and asks only
 for the remaining fields; the generic record is preserved for its other clients.
 
-**Verified:** `hybrid_head_sound_closed` and `hybrid_coincidence` use the
-reduced record. The four new proofs have only `wf Σ` and
-`DeepNormalizationIn Σ` as metatheory premises.
+The four individual proofs have only `wf Σ` and `DeepNormalizationIn Σ`
+as metatheory premises. Step 3 subsequently removed the gap-record dependency
+altogether.
 
 ### 3. Close the remaining typing and record-telescope dependencies
 
-Start by reducing the required interface. The lemma from step 2 also gives
-subject typing for other declarative reductions when their source is typed.
-Check whether the relevant iota and projection cases of `cumulSpec0_typing`
-can use it directly. Prove strong constructor-spine statements only where a
-consumer still needs their extra substitution information.
+Completed: `deep_cumulSpec0_sorting` proves sorting of the comparison type
+by induction on declarative conversion. Binary normalization then gives both
+endpoint typings, without either gap record. Generic consumers now use
+`CumulTypingStatement`; `cumulSpec0_typing_of_gaps` preserves the earlier
+spine-based proof for legacy callers.
+
+Completed: `deep_ctor_param_telescope` constructs the parameter walk from
+`deep_ind_params_subslet` and the declared constructor shape, under the existing
+let-free parameter restriction. The final assembly supplies it from `hIndLF`.
 
 For the remaining structural work:
 
-1. Prove `ctor_param_telescope` from well-formed record declarations and
-   parameter substitutions, then `record_proj_telescope` from the declared
+1. Prove `record_proj_telescope` from the declared
    correspondence between constructor fields and projection types. Reuse
    `deep_ind_params_subslet`, `deep_spine_subslet`, `prod_telescope`, and the
    telescope-to-conversion lemmas in
    [`PCUICAlgoConvHybridRecord.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridRecord.v).
-2. Use declaration spines and substitution congruence to finish any remaining
-   ordinary iota and projection obligations. Preserve the actual parameter
+2. If a later consumer needs the stronger ordinary iota or projection
+   statements, use declaration spines and substitution congruence. Preserve the actual parameter
    substitutions, universe instances and requested sort; matching telescope
    lengths alone is insufficient.
 3. Type `make_projections` in the dependent singleton branch context. Preserve
    the all-sorts elimination premise and the ordering used by `iota_red 0`.
    Use this to finish the irrelevant-iota obligation if it remains necessary.
-4. Finish the right-case transport. Reuse the existing predicate/branch
+4. Prove the stronger right-case transport if needed independently of endpoint
+   typing. Reuse the existing predicate/branch
    context machinery and multi-hole substitution congruence. The wrappers in
    [`PCUICCongrRight.v`](pcuic/theories/PCUICCongrRight.v) still take component
    statements as hypotheses; they do not discharge this field by themselves.
@@ -237,12 +244,14 @@ to the later metatheory step. A formal account of how the intended Lean
 fragment maps into this theory is also needed before claiming coverage of
 Lean. These are distinct from finishing the present conditional checker.
 
-The next proof task is step 3: reassess the remaining boundary before
-undertaking the stronger spine proofs.
+The next proof task is the record-projection telescope in step 3.
 
 Implementation validation: `opam exec --switch=rocq-dev -- make -j4 all`
 passed both incrementally and in a fresh source tree configured with
 `./configure.sh local`. A compiled audit checked the reduced coincidence
-interface explicitly. `Check` confirms that the four new proofs require only
-well-formedness and deep normalization; `Print Assumptions` lists the existing
-guard and Rocq primitive axioms.
+interface explicitly. The subsequent endpoint-typing and constructor-parameter
+telescope changes passed the full incremental build, including all 147 PCUIC
+modules, and a fresh compiled signature/axiom audit. `Check` confirms that
+endpoint typing requires only well-formedness and deep normalization, and
+`hybrid_coincidence` has precisely the six hypotheses listed above.
+`Print Assumptions` lists the existing guard and Rocq primitive axioms.
