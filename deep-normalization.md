@@ -739,8 +739,12 @@ In particular, the next metatheory step must address:
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
-4. Discharge the remaining hypotheses of `hybrid_coincidence`, starting
-   with Property 1.
+4. Property 1 (`DeepTypeCtorInjStatement`) remains the root hypothesis of
+   `hybrid_coincidence`: deriving it from normalization would need spines
+   that record their domain and codomain type normal forms (see
+   `TO_REVIEW.md`, section 2). The other remaining hypotheses are the typing
+   gaps, test consistency, `HybridHeadSound`, and the let-free and record
+   telescopes.
 5. Migration of progress, total checking, and the remaining injectivity
    consequences off the legacy presentation. The generic spine traverses
    lets now; older substitution lemmas restricted to assumption contexts

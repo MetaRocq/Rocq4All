@@ -920,6 +920,16 @@ Each was acted on; the log number is where the reasoning is.
   `DeclToDn`, and it strengthens the one normalization assumption rather than
   adding a separate hypothesis. The inversion properties 4 and 7 are derived
   from it.
+- **Property 1 stays assumed** for the active presentation, 2026-09-17, your
+  ruling. `DeepTypeCtorInjStatement` cannot be derived from the current
+  `DeepNormalizationIn` without a cycle: `normal_derivation_to_conv` uses
+  Property 1 at every spine cons to relate the two product domains, and uses
+  uniqueness of types, itself now derived from Property 1, to realign sort
+  indices. The artifact avoids the cycle because its spines record the domain
+  and codomain type normal forms and its sorts are part of the normal forms;
+  following it would strengthen the assumed judgment. Property 1 is also the
+  property the FSCD paper singles out as implying equational consistency, so
+  it is the natural root hypothesis.
 
 ---
 
