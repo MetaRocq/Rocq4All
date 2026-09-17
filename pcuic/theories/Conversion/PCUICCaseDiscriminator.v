@@ -17,7 +17,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICRenameConv PCUICWeakeningConv PCUICRenameTyp PCUICProjTypeValid PCUICConstructSpine.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalRename
      PCUICChainProdInj PCUICBranchSpine PCUICAlgoConvHybridCase PCUICNormalInjectivity
-     PCUICNormalFormEquality PCUICNormalReductionSound.
+     PCUICNormalFormEquality PCUICNormalReductionSound PCUICNormalDet.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -525,12 +525,8 @@ Lemma deep_type_unique_inhabited_disc A a n n' s s' :
   typing Σ Δ a A -> deep_type Σ Δ A n s -> deep_type Σ Δ A n' s' ->
   normal_form_eqb Σ n n' = true.
 Proof.
-(* WORK IN PROGRESS. Uniqueness of normal forms is now proved directly by
-   induction on derivations ([PCUICNormalDet]); the construction below, which
-   derived it from constructor injectivity, is being retired. It no longer
-   goes through because the two normalizations may sit at different sorts,
-   which the product rule's sort side condition now distinguishes. *)
-Admitted.
+  intros. eapply deep_type_unique; eassumption.
+Qed.
 
 (** Any [A] embeds in the inhabited type [A -> s₀], where [s₀] is the sort
     of the scrutinee's irrelevant inductive type: that type, lifted, is an
@@ -539,10 +535,8 @@ Lemma deep_type_unique_disc A n n' s s' :
   deep_type Σ Δ A n s -> deep_type Σ Δ A n' s' ->
   normal_form_eqb Σ n n' = true.
 Proof.
-(* WORK IN PROGRESS. Uniqueness of normal forms is now proved directly by
-   induction on derivations ([PCUICNormalDet]); the construction below, which
-   derived it from constructor injectivity, is being retired. *)
-Admitted.
+  intros. eapply deep_type_unique; eassumption.
+Qed.
 
 End Uniqueness.
 
@@ -571,6 +565,6 @@ Proof.
   pose proof (hass := hIndLF _ _ _ (ic_declared d)).
   pose proof (hargs := hCtorLF _ _ _ _ _ (disc_declc d)).
   apply normal_form_eqb_compat.
-  - exact (deep_type_unique_disc hInj d hass hargs _ (ic_context_wf d) _ _ _ _ _ hl hl').
-  - exact (deep_type_unique_disc hInj d hass hargs _ (ic_context_wf d) _ _ _ _ _ hr hr').
+  - exact (deep_type_unique hl hl').1.
+  - exact (deep_type_unique hr hr').1.
 Qed.
