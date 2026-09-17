@@ -23,6 +23,13 @@ computational fields of `DeepNormalizationIn`. They require a supplied normalize
 an abstract normalization instance alone is not a standalone executable.
 `check_inferred_type` also requires an inferred type and its typing certificate.
 
+Fix/cofix guards are an explicit supplied dependency. The caller provides
+`abstract_env_guard` through `abstract_env_impl`, together with
+`abstract_env_guard_correct`, which certifies equivalence to the specification's
+`guard` predicate for the represented environment. This covers both acceptance
+and rejection; implementing a concrete guard procedure is outside the checker
+plan.
+
 These components do not replace the hybrid strategy: its intended machine uses
 ordinary weak-head comparison and deep normalization for the irrelevant-case
 test. That machine, type inference, and a concrete environment implementation

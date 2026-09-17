@@ -244,12 +244,17 @@ preconditions needed by normalization at every recursive call. Align the
 normalization interface explicitly; no bridge from the old accessibility
 assumption to `DeepNormalizationIn` has been established by this audit.
 
-Provide an executable treatment of declaration checks, universes and guards;
-`PCUICWfEnv.abstract_env_guard` already supplies a certified boolean guard
-interface. Reuse that interface; a standalone implementation still needs a
-concrete `abstract_env_impl` instance. The abstract guard predicate and its
-stability axiom alone do not decide guards. Prove successful checking sound and valid
-inputs accepted, with errors for inputs outside the supported fragment.
+Provide an executable treatment of declaration checks and universes. Require a
+caller-supplied certified decision procedure for fix/cofix guards, using the
+existing `PCUICWfEnv.abstract_env_impl` interface: `abstract_env_guard` computes
+the boolean answer, and `abstract_env_guard_correct` proves its equivalence to
+the specification's `guard` predicate for the represented environment. The
+certificate must justify both acceptance and rejection. Defining concrete guard
+semantics or implementing the supplied procedure is outside this plan; the
+environment implementation must expose it through this interface.
+
+Prove successful checking sound and valid inputs accepted, with errors for
+inputs outside the supported fragment.
 
 **Done when:** a concrete checker replaces `Parameter check_type`, runs on
 examples, and has correctness theorems exposing all remaining assumptions.
@@ -275,7 +280,8 @@ The remaining implementation work is:
    do not treat the `Type`-valued normalization fields as proof-only inputs.
 3. Implement inference and declaration checking around the certified comparison
    and expected-type checking components, then replace `Parameter check_type`.
-4. Supply a concrete environment/guard implementation and run complete programs.
+4. Instantiate the environment with a supplied certified guard decision procedure
+   and run complete programs.
 5. Resolve extraction compatibility with the installed Rocq development version.
 
 The proof-dependency work in steps 1–3 is complete. The full executable-checker
