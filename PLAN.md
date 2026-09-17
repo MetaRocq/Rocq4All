@@ -2,7 +2,7 @@
 
 Initial audit: 2026-09-17, branch `Rocq4Lean-spec-only`, commit `d62bf0ef`.
 `git pull --ff-only` reported that the branch was already up to date.
-Updated after proving conversion endpoint typing and record parameter telescopes.
+Updated after proving conversion endpoint typing and both record telescopes.
 The assumptions below describe the current source and compiled theorem
 signatures; older status reports in the development notes are historical.
 
@@ -25,7 +25,8 @@ listed below. The next proof task is to discharge those hypotheses.
 | Parameter substitutions read from a normalized inductive spine | [`PCUICNormalSpine.v`](pcuic/theories/Conversion/PCUICNormalSpine.v), `deep_ind_params_subslet` |
 | Fix/cofix reduct typing and projection substitution congruence from normalization | [`PCUICNormalCumulTyping.v`](pcuic/theories/Conversion/PCUICNormalCumulTyping.v), `deep_fix_rhs`, `deep_cofix_case_rhs`, `deep_cofix_proj_rhs`, `deep_conv_subst_proj` |
 | Sorting and both endpoint typings of every declarative conversion | Same file, `deep_cumulSpec0_sorting` and `deep_cumulSpec0_typing` |
-| Record constructor parameter telescope | [`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v), `deep_ctor_param_telescope`, under `ind_params_let_free` |
+| Record parameter and projection telescopes | [`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v), `deep_ctor_param_telescope` and `deep_record_proj_telescope`, under the existing let-free restrictions |
+| Hybrid conversion soundness without the cofix shape hypothesis | [`PCUICAlgoConvHybridInversion.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v), `hybrid_sound_closed` |
 
 These are conditional results where their signatures say so. Reuse the
 existing `Chain` development and the current assembly rather than starting
@@ -43,8 +44,11 @@ general universe or inductive cumulativity has been proved here.
 2. `DeepNormalizationIn Σ`;
 3. `ind_telescope_let_free Σ`;
 4. `ctor_args_let_free Σ`;
-5. `CoFixTypesPiStatement Σ`;
-6. `record_proj_telescope Σ`.
+5. `CoFixTypesPiStatement Σ`.
+
+`hybrid_sound_closed` needs only the first four: the cofix shape hypothesis
+is used by completeness. Neither theorem takes a typing-gap or record-telescope
+hypothesis.
 
 The normalization class in
 [`PCUICNormal.v`](pcuic/theories/Conversion/PCUICNormal.v) supplies both unary
@@ -131,7 +135,7 @@ The four individual proofs have only `wf Σ` and `DeepNormalizationIn Σ`
 as metatheory premises. Step 3 subsequently removed the gap-record dependency
 altogether.
 
-### 3. Close the remaining typing and record-telescope dependencies
+### 3. Close the remaining typing and record-telescope dependencies — completed
 
 Completed: `deep_cumulSpec0_sorting` proves sorting of the comparison type
 by induction on declarative conversion. Binary normalization then gives both
@@ -143,35 +147,20 @@ Completed: `deep_ctor_param_telescope` constructs the parameter walk from
 `deep_ind_params_subslet` and the declared constructor shape, under the existing
 let-free parameter restriction. The final assembly supplies it from `hIndLF`.
 
-For the remaining structural work:
+Completed: `deep_record_proj_telescope` reconstructs the field walk from
+`on_projections`, with the exact stored projection domains after universe and
+term substitution. It preserves the order of dependent projections and proves
+that the telescope ends at the record type. The final assembly supplies both
+record facts internally.
 
-1. Prove `record_proj_telescope` from the declared
-   correspondence between constructor fields and projection types. Reuse
-   `deep_ind_params_subslet`, `deep_spine_subslet`, `prod_telescope`, and the
-   telescope-to-conversion lemmas in
-   [`PCUICAlgoConvHybridRecord.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridRecord.v).
-2. If a later consumer needs the stronger ordinary iota or projection
-   statements, use declaration spines and substitution congruence. Preserve the actual parameter
-   substitutions, universe instances and requested sort; matching telescope
-   lengths alone is insufficient.
-3. Type `make_projections` in the dependent singleton branch context. Preserve
-   the all-sorts elimination premise and the ordering used by `iota_red 0`.
-   Use this to finish the irrelevant-iota obligation if it remains necessary.
-4. Prove the stronger right-case transport if needed independently of endpoint
-   typing. Reuse the existing predicate/branch
-   context machinery and multi-hole substitution congruence. The wrappers in
-   [`PCUICCongrRight.v`](pcuic/theories/PCUICCongrRight.v) still take component
-   statements as hypotheses; they do not discharge this field by themselves.
+The stronger branch, irrelevant-iota and right-case transport statements in
+the older gap record are optional future work; active soundness and completeness
+use their endpoint-typing consequence, which is proved. They must not be
+listed as remaining dependencies of the final theorem.
 
-Audit dependencies before reusing `case_contexts_conv`, chain injectivity or
-type agreement: their available proofs may already take `gaps`. A proof of
-a gap through `hybrid_coincidence` would be circular. If the structural
-routes still depend on one another, isolate the smaller statements and prove
-them together by induction rather than add another assumption.
-
-**Done when:** the active soundness/completeness assembly takes neither
-`cumul_typing_gaps` nor either record-telescope statement as an external
-hypothesis. Any retained fragment restrictions must appear explicitly.
+**Verified:** the active soundness/completeness assembly takes neither gap
+record nor either record-telescope statement. Fragment restrictions remain
+explicit.
 
 ### 4. Resolve the supported fragment
 
@@ -223,8 +212,10 @@ normalization interface explicitly; no bridge from the old accessibility
 assumption to `DeepNormalizationIn` has been established by this audit.
 
 Provide an executable treatment of declaration checks, universes and guards;
-the current abstract guard predicate and correctness axiom do not constitute
-a guard-checking implementation. Prove successful checking sound and valid
+`PCUICWfEnv.abstract_env_guard` already supplies a certified boolean guard
+interface. Reuse that interface; a standalone implementation still needs a
+concrete `abstract_env_impl` instance. The abstract guard predicate and its
+stability axiom alone do not decide guards. Prove successful checking sound and valid
 inputs accepted, with errors for inputs outside the supported fragment.
 
 **Done when:** a concrete checker replaces `Parameter check_type`, runs on
@@ -244,7 +235,8 @@ to the later metatheory step. A formal account of how the intended Lean
 fragment maps into this theory is also needed before claiming coverage of
 Lean. These are distinct from finishing the present conditional checker.
 
-The next proof task is the record-projection telescope in step 3.
+The next task is step 4: validate the declaration restrictions and resolve
+the treatment of cofixpoint types before claiming a checked fragment.
 
 Implementation validation: `opam exec --switch=rocq-dev -- make -j4 all`
 passed both incrementally and in a fresh source tree configured with
@@ -253,5 +245,11 @@ interface explicitly. The subsequent endpoint-typing and constructor-parameter
 telescope changes passed the full incremental build, including all 147 PCUIC
 modules, and a fresh compiled signature/axiom audit. `Check` confirms that
 endpoint typing requires only well-formedness and deep normalization, and
-`hybrid_coincidence` has precisely the six hypotheses listed above.
+`hybrid_coincidence` at that milestone had six hypotheses. The projection
+telescope proof removes the sixth; the current list above has five.
 `Print Assumptions` lists the existing guard and Rocq primitive axioms.
+
+The record-telescope milestone passed the full incremental build and a compiled
+signature audit. The audit checks `hybrid_sound_closed` with exactly four
+premises and `hybrid_coincidence` with exactly five; neither accepts a record
+hypothesis. No new axiom or admission was added.

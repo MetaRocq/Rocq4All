@@ -1923,11 +1923,12 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNo
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 Context (hCoFixPi : CoFixTypesPiStatement Σ).
-Context (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
 
 Let gaps : CumulTypingStatement Σ := deep_cumulSpec0_typing.
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
   deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF).
+Let hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ :=
+  deep_record_proj_telescope hIndLF hCtorLF.
 
 (** Property 1 is derived from the binary normalization assumption
     ([deep_type_ctor_inj]); the uniqueness of types and the residues of head
@@ -1943,7 +1944,7 @@ Let hTest : IrrelevantCaseTestConsistent Σ := irrelevant_case_test_consistent.
     beta by injectivity of products along chains, irrelevant iota by
     uniqueness of types, and the deep type test by [toConv]. *)
 Theorem hybrid_head_sound_closed : PCUICAlgoConvHybridSound.HybridHeadSound Σ.
-Proof using wfΣ norm hIndLF hCtorLF hRecordProjs.
+Proof using wfΣ norm hIndLF hCtorLF.
   pose proof (hdeep := deep_type_comparison_sound gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hbeta := PCUICAlgoConvHybridBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
                  (PCUICAlgoConvHybridBeta.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
@@ -1952,6 +1953,16 @@ Proof using wfΣ norm hIndLF hCtorLF hRecordProjs.
   exact (PCUICAlgoConvHybridReduction.hybrid_head_sound_gen Σ Γ t A ht wfΣ hbeta
            (PCUICDeepTypeJoin.iota_irrel_indices_case_deep (wfΣ := wfΣ) hTest hInj gaps hIndLF)
            hdeep u hr).
+Qed.
+
+(** Soundness needs no restriction on cofixpoint type shapes. *)
+Theorem hybrid_sound_closed Γ pb t u A :
+  hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+Proof using wfΣ norm hIndLF hCtorLF.
+  pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  exact (PCUICAlgoConvHybridSound.hybrid_impl_spec (wfΣ := wfΣ)
+    hybrid_head_sound_closed hCtorParams hRecordProjs (spec_retype_of_agree gaps hAg)
+    Γ pb t u A).
 Qed.
 
 (** Coincidence of the hybrid algorithm with the declarative conversion.
@@ -1973,8 +1984,7 @@ Proof.
   split.
   - exact (hybrid_complete gaps hTest hHead hMove hInj hAg hProof hNe hCN hCI hCoI hIndLF hCtorLF
              hCoFixPi hCtorParams hRecordProjs Γ pb t u A).
-  - exact (PCUICAlgoConvHybridSound.hybrid_impl_spec (wfΣ := wfΣ) hHead hCtorParams hRecordProjs
-             (spec_retype_of_agree gaps hAg) Γ pb t u A).
+  - exact (hybrid_sound_closed Γ pb t u A).
 Qed.
 
 End Coincidence.
