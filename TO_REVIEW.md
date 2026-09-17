@@ -943,6 +943,19 @@ Each was acted on; the log number is where the reasoning is.
   following it would strengthen the assumed judgment. Property 1 is also the
   property the FSCD paper singles out as implying equational consistency, so
   it is the natural root hypothesis.
+- **A match carries its indices in its syntax**, 2026-09-17, your
+  suggestion. The predicate record gains `pindices`, and `type_Case` ties it
+  to the indices the scrutinee is typed at (`indices_eq` in
+  `case_side_conditions`). The irrelevant-match test compares types built
+  from the match's own syntax, so two derivations of the same match test the
+  same two types, as in the artifact's syntax-directed test. `cumul_Case`
+  does not compare the indices: they are determined by the scrutinee's type.
+- **`dn_iota` and the legacy `wh_iota` type the whole match**, 2026-09-17.
+  The rules typed only the scrutinee, which leaves the branch context
+  unconstrained, and renaming commutes with `iota_red` only on branch contexts
+  closed over the parameters. `cumul_iota_rel` already carries `type_Case`'s
+  premises; `dn_iota_irrel` already carries the match's typing in its data.
+  The legacy bridge keeps the two rules identical.
 
 ---
 
@@ -988,6 +1001,8 @@ Each was acted on; the log number is where the reasoning is.
 
 - `type_Prim` commented out (16).
 - `type_Proj` saturated (120).
+- `type_Case` ties the match's syntactic indices `pindices` to the
+  scrutinee's type (decision 2).
 
 ### 3c. Reduction
 
@@ -996,6 +1011,9 @@ Each was acted on; the log number is where the reasoning is.
 - **`whred1`, a deterministic weak head reduction** (19), a sub-relation of
   `red1` that never reduces under a binder and from which at most one step is
   possible. `wh_iota` repaired (40); `wh_iota_irrel` added (59).
+- **`dn_iota` carries the match's typing** (decision 2), so that
+  normalization derivations are stable under injective renamings
+  (`PCUICNormalRename.normal_derivation_rename`).
 
 ### 3d. The algorithmic conversion (new)
 
