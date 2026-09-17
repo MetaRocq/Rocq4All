@@ -12,7 +12,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICWfUniverses PCUICCumulTyping.
+     PCUICWfUniverses PCUICCumulTypingCore.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
@@ -52,9 +52,7 @@ Qed.
 Section Transitivity.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** The obligations [PCUICCumulTyping.cumulSpec0_typing] rests on.  NOT new:
-    (O4) takes the same record, and it is what turns a whnf-layer comparison
-    into typings of its two sides. *)
+(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
 
 (** Dependencies for checking-layer soundness, used to recover declarative
@@ -130,7 +128,7 @@ Lemma conv_whnf_typed {Γ pb t u A} :
   Σ ;;; Γ ⊢ t ≤D[pb] u : A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
 Proof using wfΣ gaps hO3D hTest hDeepSound.
   intro h.
-  exact (cumulSpec0_typing Σ wfΣ gaps Γ pb t u A (hO3D _ _ _ _ _ h)).
+  exact (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ pb t u A (hO3D _ _ _ _ _ h)).
 Qed.
 
 (** [cc_red] read off, so that the [cc_red] case does not have to [depelim]

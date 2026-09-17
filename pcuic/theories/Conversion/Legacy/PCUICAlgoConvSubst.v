@@ -10,7 +10,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction
-     PCUICClosed PCUICClosedTyp PCUICWfUniverses PCUICCumulTyping
+     PCUICClosed PCUICClosedTyp PCUICWfUniverses PCUICCumulTypingCore
      PCUICValidity PCUICSubslet PCUICSubstitution.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
@@ -39,8 +39,7 @@ Implicit Types (cf : checker_flags).
 Section SpecSubst.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** The residue of the validity lemma, bundled in PCUICCumulTyping.v; every
-    client of [cumulSpec0_typing] has to supply it. *)
+(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
 
 (** Reading the domain's judgement off the well formedness of the extended
@@ -82,8 +81,8 @@ Lemma cumulSpec0_subst0_sort {Γ na A B B' a a' pb s} :
   Σ ;;; Γ ⊢ B {0 := a} ≤S[pb] B' {0 := a'} : tSort s.
 Proof using wfΣ gaps.
   intros hB ha.
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hB) as [hBty hB'ty].
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ ha) as [haty ha'ty].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hB) as [hBty hB'ty].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ ha) as [haty ha'ty].
   pose proof (wfΓA := typing_wf_local hBty).
   destruct (wf_local_vass_inv wfΓA) as [wfΓ hjA].
   assert (hcl : is_closed_context Γ)
@@ -137,8 +136,8 @@ Lemma cumulSpec0_subst0 {Γ na A T B B' a a' pb s} :
   Σ ;;; Γ ⊢ B {0 := a} ≤S[pb] B' {0 := a'} : T {0 := a}.
 Proof using wfΣ gaps.
   intros hT hB ha.
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hB) as [hBty hB'ty].
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ ha) as [haty ha'ty].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hB) as [hBty hB'ty].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ ha) as [haty ha'ty].
   pose proof (wfΓA := typing_wf_local hBty).
   destruct (wf_local_vass_inv wfΓA) as [wfΓ hjA].
   assert (hcl : is_closed_context Γ)
@@ -248,7 +247,7 @@ Proof using wfΣ gaps hO3 hO8Ty.
   intros hB ha.
   pose proof (hBs := hO3 _ _ _ _ _ hB).
   pose proof (has := hO3 _ _ _ _ _ ha).
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ has) as [haty _].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ has) as [haty _].
   apply hO8Ty; [exact (typing_wf_local haty)|].
   exact (cumulSpec0_subst0_sort gaps hBs has).
 Qed.
@@ -264,7 +263,7 @@ Proof using wfΣ gaps hO3 hO8.
   intros hT hB ha.
   pose proof (hBs := hO3 _ _ _ _ _ hB).
   pose proof (has := hO3 _ _ _ _ _ ha).
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ has) as [haty _].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ has) as [haty _].
   apply hO8; [exact (typing_wf_local haty)|].
   exact (cumulSpec0_subst0 gaps hT hBs has).
 Qed.

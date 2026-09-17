@@ -9,7 +9,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
-     PCUICCumulativitySpec PCUICTyping PCUICCumulTyping
+     PCUICCumulativitySpec PCUICTyping PCUICCumulTypingCore
      PCUICAlgoConv PCUICNormalLegacy PCUICOpenStatements PCUICSortRelevance
      PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
      PCUICInjectivity.
@@ -145,7 +145,7 @@ Qed.
 (** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v.
 
     Uniqueness of types, read at the reflexive conversion of [a] with itself,
-    puts the two types at ONE sort [S]; [cumulSpec0_typing] hands back the two
+    puts the two types at ONE sort [S]; [cumulSpec0_typing_of_boundary] hands back the two
     sortings at it; and the relevance of each of the given sorts is then the
     relevance of [S]. *)
 Theorem relevance_exclusive_of_agree : relevance_exclusive Σ.
@@ -153,7 +153,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   intros Γ a T T' ha ha' [s [hT hrel]] [s' [hT' hirrel]].
   destruct (hAg Γ a a T T' T ha ha'
               (cumul_Refl typing Σ Γ Conv a T ha)) as [S hc].
-  destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv T T' (tSort S) hc)
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv T T' (tSort S) hc)
     as [hTS hT'S].
   pose proof (e := sort_relevance_of_type hT hTS).
   pose proof (e' := sort_relevance_of_type hT' hT'S).

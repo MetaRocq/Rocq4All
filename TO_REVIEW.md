@@ -3,6 +3,16 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-17: conversion endpoint typing.** Removed `cumul_typing_gaps`,
+`deep_cumul_typing_gaps`, and their unused adapters. The public
+`cumulSpec0_typing`, `Conversion_implies_typing` and
+`Cumulativity_implies_typing` now use the existing normalization proof and
+require only `wf Σ` and `DeepNormalizationIn Σ`. Shared helpers and the
+generic endpoint interface moved to `PCUICCumulTypingCore.v` to avoid
+circular imports. Safe-checker interface tests check these exact premises.
+The stronger statements formerly bundled in the gap record are not needed
+by this proof; this change does not claim to prove them.
+
 **2026-09-17: cofix completeness.** Hybrid coincidence no longer requires
 `CoFixTypesPiStatement`. Cofix telescope shape follows from `wf_cofixpoint`,
 and spine comparison handles products and lets. The shared `cs_let` rule uses

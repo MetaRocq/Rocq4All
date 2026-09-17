@@ -9,7 +9,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction
-     PCUICClosed PCUICClosedTyp PCUICWfUniverses PCUICCumulTyping
+     PCUICClosed PCUICClosedTyp PCUICWfUniverses PCUICCumulTypingCore
      PCUICValidity PCUICSubslet PCUICSubstitution
      PCUICSortRelevance.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
@@ -381,7 +381,7 @@ Lemma app_ty_derivable
   AppTyStatement.
 Proof using wfΣ hTest.
   intros Γ na A B na' A' B' a a' S hP ha.
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ ha))
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ ha))
     as [haty _].
   pose proof (wfΓ := typing_wf_local haty).
   destruct (conv_check_tProd_inv hP) as (v & r & w & disj).
@@ -391,7 +391,7 @@ Proof using wfΣ hTest.
   destruct disj as [[eq | (na1 & A1 & B1 & s1 & s2 & eq & _ & _ & cB & _)] | hirr].
   - (* the two products are the same *)
     noconf eq.
-    destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ hP))
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ hP))
       as [hprod _].
     destruct (inversion_Prod_codom hprod) as [s2 hB].
     exists s2. apply hO8Ty; [exact wfΓ|].
@@ -472,7 +472,7 @@ Proof using wfΣ.
     rewrite subst_app_simpl. reflexivity. }
   rewrite (eX t) in hpr. rewrite (eX u).
   destruct (wf_local_vass_inv (typing_wf_local hX)) as [wfΓ _].
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ htu))
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ (hO3A _ _ _ _ _ htu))
     as [_ huty].
   eapply hO4.
   - exact hpr.

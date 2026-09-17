@@ -11,7 +11,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICCumulativitySpec PCUICTyping
-     PCUICGlobalEnv PCUICCumulTyping PCUICClosedTyp PCUICContextConversionTyp
+     PCUICGlobalEnv PCUICCumulTypingCore PCUICClosedTyp PCUICContextConversionTyp
      PCUICValidity PCUICValidityCase PCUICValidityFull PCUICWfUniverses
      PCUICSortRelevance PCUICIndSpine PCUICTelescopeChain.
 From MetaRocq.PCUIC Require PCUICTypeJoin PCUICInjectivity PCUICRelevanceUnique
@@ -59,7 +59,7 @@ Proof using wfΣ norm hTest gaps.
   intros h r w.
   destruct (type_whnf h) as [X'' [r' [w' c]]].
   pose proof (e := deep_whnf_unique hTest r' w' r w). subst X''.
-  exact ((cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ c).2, c).
+  exact ((cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ c).2, c).
 Qed.
 
 (** One conversion step at a sort, read at the two weak head normal forms. *)
@@ -69,11 +69,11 @@ Lemma conv_agree_deep {Γ X Y s} :
     × deep_type_ctor_agree Σ Γ Conv X' Y'.
 Proof using wfΣ norm hInj gaps.
   intro hc.
-  destruct (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hc) as [hX hY].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hc) as [hX hY].
   destruct (type_whnf hX) as [X' [rX [wX cX]]].
   destruct (type_whnf hY) as [Y' [rY [wY cY]]].
-  pose proof (hX' := (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cX).2).
-  pose proof (hY' := (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cY).2).
+  pose proof (hX' := (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ cX).2).
+  pose proof (hY' := (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ cY).2).
   pose proof (cl := wf_local_closed_context (typing_wf_local hX)).
   pose proof (c := cumul_Trans typing Σ Γ Conv X' X Y' (tSort s) cl
                      (cumul_Sym typing Σ Γ Conv _ _ _ cX)
@@ -130,9 +130,9 @@ Proof using wfΣ gaps.
   destruct ag as [s1 s2 _ _ _|n1 n2 a1 a2 b1 b2 sd sc ea hd hcod|i u u' args args' sI md id _ _ _ _ _|A B sN hne _ _].
   - discriminate eA.
   - noconf eA.
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv a1 a2 (tSort sd) hd) as [_ ha2].
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv a1 a2 (tSort sd) hd) as [_ ha2].
     pose proof (wfΓ := typing_wf_local ha2).
-    pose proof (wfx := typing_wf_local (fst (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hcod))).
+    pose proof (wfx := typing_wf_local (fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hcod))).
     exists n2, a2, b2. split; [reflexivity|]. split.
     + eapply chain_cons; [|exact chA]. exists sd. apply cumul_Sym. exact hd.
     + split.
@@ -244,7 +244,7 @@ Proof using wfΣ gaps.
                           (it_mkProd_or_LetIn Δ' (tSort ps)) db (tSort sB)
                           (Sort.super sB) hj hB hsB).
       cbn in hz.
-      pose proof (hsub := (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hz).2).
+      pose proof (hsub := (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hz).2).
       rewrite /subst1 subst_it_mkProd_or_LetIn in hz hsub. cbn in hz, hsub.
       destruct (IH (subst_context [db] 0 Δ') ps sB ltac:(len; lia) hsub) as [h0 h1].
       rewrite context_assumptions_subst_context in h0, h1. cbn.
@@ -288,7 +288,7 @@ Lemma ind_chain_collapse_gen {Γ ind mdecl idecl}
 Proof using wfΣ norm hTest hInj gaps.
   induction ch as [X|X Z Y [S1 st] ch IH]; intros sX u args hX rX.
   - exists sX. exact (cumul_Refl typing Σ Γ Conv X (tSort sX) hX).
-  - destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Z (tSort S1) st) as [_ hZ1].
+  - destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv X Z (tSort S1) st) as [_ hZ1].
     destruct (conv_agree_deep st) as (X' & Z' & rX' & wX' & rZ & wZ & ag).
     pose proof (e := deep_whnf_unique hTest rX' wX' rX (dn_whnf_ind Σ Γ ind u args)).
     subst X'.
@@ -305,7 +305,7 @@ Proof using wfΣ norm hTest hInj gaps.
         rewrite head_mkApps in e. discriminate e. }
     destruct eZ as (u' & args' & ->).
     destruct (IH S1 u' args' hZ1 rZ) as [S2 hZY].
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv Z Y (tSort S2) hZY) as [hZ2 _].
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv Z Y (tSort S2) hZY) as [hZ2 _].
     pose proof (hZ'1 := (whred_sorted hZ1 rZ wZ).1).
     pose proof (hZ'2 := (whred_sorted hZ2 rZ wZ).1).
     pose proof (cs := chain_sort_compare_deep Γ S1 S2
@@ -374,11 +374,11 @@ Proof using wfΣ norm hTest hInj gaps htel.
     destruct (PCUICTypeJoin.chain_collapse gaps htel chain_sort_compare_deep
                 chain_tProd_inj_deep ind_chain_collapse_deep ind_type_inj_deep hT2 ch)
       as [S cT].
-    pose proof (wext := typing_wf_local ((cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hconv).1)).
+    pose proof (wext := typing_wf_local ((cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hconv).1)).
     pose proof (cTw := PCUICWeakeningTyp.weakening_cumulSpec0_0 (Γ' := cbty.1) wext
                          (wf_local_closed_context wfΓ) cT).
     cbn in cTw.
-    pose proof (hL1 := (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cTw).2).
+    pose proof (hL1 := (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ cTw).2).
     pose proof (ca := deep_conv_align gaps deep_type_agree hL1 hconv).
     exists S.
     exact (cumul_Trans typing Σ _ Conv _ _ _ (tSort S) (wf_local_closed_context wext) cTw ca).

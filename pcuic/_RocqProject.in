@@ -150,6 +150,7 @@ theories/Conversion/Legacy/PCUICSubstAudit.v
 
 # milestones files #
 
+theories/PCUICCumulTypingCore.v
 theories/PCUICCumulTyping.v
 theories/PCUICTelescopeWf.v
 theories/PCUICTelescopeChain.v

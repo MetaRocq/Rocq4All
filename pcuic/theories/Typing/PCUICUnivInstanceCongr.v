@@ -155,7 +155,7 @@ Proof using All.
 Qed.
 
 (** [Sort.super] is monotone; a local copy, since [compare_sort_super] lives
-    in PCUICCumulTyping.v, downstream of this file. *)
+    in PCUICCumulTypingCore.v, downstream of this file. *)
 Lemma cmp_sort_super {s s' φ} :
   compare_sort φ Conv s s' -> compare_sort φ Conv (Sort.super s) (Sort.super s').
 Proof using Type.

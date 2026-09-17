@@ -12,7 +12,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICCases PCUICEquality PCUICCumulativitySpec PCUICTyping
-     PCUICGlobalEnv PCUICCumulTyping PCUICTypeJoin PCUICInduction PCUICSigmaCalculus.
+     PCUICGlobalEnv PCUICCumulTypingCore PCUICTypeJoin PCUICInduction PCUICSigmaCalculus.
 (** [PCUICNormal] after [PCUICTypeJoin], whose imports bring the legacy
     [whnf] and [whne] into scope: this file is about the active ones. *)
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
@@ -669,11 +669,11 @@ Proof using Type. intro h. exact (cumul_Sym typing Σ Γ Conv t u A h). Qed.
 Lemma spec_trans {Γ t u v A} : spec Γ t u A -> spec Γ u v A -> spec Γ t v A.
 Proof using wfΣ gaps.
   intros h1 h2. eapply cumul_Trans; [|exact h1|exact h2].
-  exact (typing_closed_context (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ h1).1).
+  exact (typing_closed_context (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ h1).1).
 Qed.
 
 Lemma spec_typed {Γ t u A} : spec Γ t u A -> typing Σ Γ t A × typing Σ Γ u A.
-Proof using wfΣ gaps. exact (cumulSpec0_typing Σ wfΣ gaps Γ Conv t u A). Qed.
+Proof using wfΣ gaps. exact (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv t u A). Qed.
 
 Lemma spec_refl {Γ t A} : typing Σ Γ t A -> spec Γ t t A.
 Proof using Type. exact (cumul_Refl typing Σ Γ Conv t A). Qed.
@@ -732,7 +732,7 @@ Qed.
 (** ** Typed reduction sequences
 
     A raw weak head reduction out of a typed term is a typed one: each step
-    preserves the type, by [HybridHeadSound] and [cumulSpec0_typing]. *)
+    preserves the type, by [HybridHeadSound] and [cumulSpec0_typing_of_boundary]. *)
 
 Definition red_typed_prop Γ t u : Type :=
   forall A, typing Σ Γ t A -> hybrid_red_typed Σ Γ A t u.
@@ -2829,7 +2829,7 @@ Proof using wfΣ gaps hAg.
     pose proof (c' := deep_conv_align gaps hAg ht c).
     pose proof (cT := PCUICSubstCongr.typing_subst_congr_list wfΓ IH' hT).
     pose proof (hT' := substitution (Δ := []) (PCUICSubstCongr.conv_subslet_right IH') hT).
-    pose proof (hy := type_Cumul Σ Γ _ _ _ _ (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ c').2 hT' cT).
+    pose proof (hy := type_Cumul Σ Γ _ _ _ _ (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ c').2 hT' cT).
     exact (PCUICSubstCongr.conv_subslet_ass Γ Ξ s l' na T t y IH' ht hy c').
   - exfalso. depelim hass.
 Qed.
@@ -2934,7 +2934,7 @@ Proof using wfΣ gaps hInj hAg.
     pose proof (cBa := cumulSpec0_subst0_sort gaps (pb := Conv) cB' (spec_refl hd0)).
     cbn in hR.
     destruct (IH _ hall (B0 {0 := hd}) t2 (rigid_pi_subst _ _ _ hR)
-                (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cBa).1 cBa) as [E [sp' cE]].
+                (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ cBa).1 cBa) as [E [sp' cE]].
     exists E. split; [|exact cE].
     econstructor; [exact hRt|exact c0|exact sp'].
 Qed.
@@ -2973,7 +2973,7 @@ Proof using wfΣ gaps hInj hAg hIndLF.
   assert (hhead : cumulSpec0 typing Σ Γ Conv (tInd ind u) (tInd ind u') (ind_type idecl)@[u])
     by (eapply cumul_Ind; eassumption).
   pose proof (h := PCUICChainProdInj.cumul_mkApps_conv_spine sp' _ _ hhead).
-  exact (spec_retype h (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ cE).2 cE).
+  exact (spec_retype h (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ cE).2 cE).
 Qed.
 
 (** The instantiated predicate context, as its last binder over the
@@ -3098,7 +3098,7 @@ Proof using wfΣ gaps hInj hAg hIndLF.
     pose proof (c := ind_app_conv (ind_indices idecl) hd cu cu' hui hle hT hall').
     eapply all_decls_alpha_vass; [reflexivity|].
     split; [split; [exact c|exact hT]|].
-    exact (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ c).2.
+    exact (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ c).2.
 Qed.
 
 (** A relation of two assumption telescopes, read up to names over a moved

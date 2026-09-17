@@ -188,10 +188,8 @@ Proof.
   now eapply lift_typing_weakening in wfty.
 Qed.
 
-(** The shape needed to close the right half of [cumul_rel] in
-    [PCUICCumulTyping.v]: the declaration found at index [n] of a well-formed
-    context is well-typed *in that context*, after the [lift0 (S n)] that
-    [nth_error] leaves implicit. *)
+(** A declaration found by [nth_error] is well-typed in the full context
+    after lifting past itself and the preceding declarations. *)
 Lemma All_local_env_nth_error_weaken {cf : checker_flags} {Σ : global_env_ext} {Γ n decl} :
   wf Σ -> wf_local Σ Γ ->
   nth_error Γ n = Some decl ->

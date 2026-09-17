@@ -10,7 +10,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICGuardCondition
-     PCUICCumulTyping PCUICWeakeningTyp PCUICContextConversionTyp.
+     PCUICCumulTypingCore PCUICWeakeningTyp PCUICContextConversionTyp.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
@@ -155,8 +155,7 @@ Qed.
 (** The hypotheses borrowed from the section of Conversion/Legacy/PCUICAlgoConvSym.v.
     Named there exactly as here. *)
 
-(** The validity residue bundled in PCUICCumulTyping.v, which every client of
-    [cumulSpec0_typing] has to supply.  [gaps] of PCUICAlgoConvSym.v. *)
+(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
 
 (** The move of the irrelevant-match test along a context change, proved
@@ -246,7 +245,7 @@ Lemma conv_check_typed {Γ pb A B S} :
   (Σ ;;; Γ |- A : tSort S) × (Σ ;;; Γ |- B : tSort S).
 Proof using wfΣ gaps hO3A.
   intro h.
-  exact (cumulSpec0_typing Σ wfΣ gaps Γ pb A B (tSort S) (hO3A _ _ _ _ _ h)).
+  exact (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ pb A B (tSort S) (hO3A _ _ _ _ _ h)).
 Qed.
 
 (** The transport the swap needs, in one step.  The comparison arrives in

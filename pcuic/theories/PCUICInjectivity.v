@@ -18,7 +18,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import
      PCUICNormalLegacy PCUICAlgoConv PCUICAlgoConvProps
-     PCUICOpenStatements PCUICTypeShape PCUICWhnfTypeShape PCUICCumulTyping
+     PCUICOpenStatements PCUICTypeShape PCUICWhnfTypeShape PCUICCumulTypingCore
      PCUICRecordEta PCUICAlgoConvSubst PCUICValidity PCUICValidityCase
      PCUICIndSpine PCUICSortRelevance PCUICValidityProj PCUICValidityFull
      PCUICWfUniverses PCUICNoBlock PCUICConstructSpine PCUICTelescopeChain
@@ -566,7 +566,7 @@ Lemma conv_agree_of {Γ pb X Y s} :
          × type_ctor_agree Σ Γ pb X' Y'.
 Proof using wfΣ gaps hInj hO2 hWhnf.
   intro hc.
-  destruct (cumulSpec0_typing Σ wfΣ gaps Γ pb X Y (tSort s) hc) as [hX hY].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ pb X Y (tSort s) hc) as [hX hY].
   destruct (hWhnf Γ (tSort s) X hX) as [X' [rX wX]].
   destruct (hWhnf Γ (tSort s) Y hY) as [Y' [rY wY]].
   exists X', Y'.
@@ -782,7 +782,7 @@ Proof using wfΣ gaps hInj hO2 hWhnf hPwhnf hPagree hTest.
       noconf e1. subst Y'.
       eapply tn_prod; [exact rY|].
       intros a ha.
-      destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv A a2 (tSort sd) hd)
+      destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv A a2 (tSort sd) hd)
         as [hA _].
       assert (haA : Σ ;;; Γ |- a : A).
       { eapply type_Cumul; [exact ha|exact hA|]. apply cumul_Sym. exact hd. }
@@ -1076,7 +1076,7 @@ Proof using wfΣ hO2 gaps.
         pose proof (st := @wh_zeta _ Σ Γ dna db dty B).
         pose proof (hred := hO2 Γ (tLetIn dna db dty B) (B {0 := db})
                               (tSort s0) hty st).
-        pose proof (hty' := snd (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hred)).
+        pose proof (hty' := snd (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hred)).
         assert (er : B {0 := db}
                    = it_mkProd_or_LetIn (subst_context [db] 0 Δ')
                        (subst [db] (#|Δ'| + 0) C)).
@@ -1143,7 +1143,7 @@ Proof using wfΣ gaps.
   - destruct H as [n1 [n2 [a1 [a2 [b1 [b2
                   [e1 [e2 [_ [[sd hd] [sc hcod]]]]]]]]]]].
     rewrite e2 in eQ. noconf eQ.
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv a1 Ay (tSort sd) hd)
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv a1 Ay (tSort sd) hd)
       as [ha1ty _].
     assert (haX : Σ ;;; Γ |- a : a1).
     { eapply type_Cumul; [exact hay|exact ha1ty|]. apply cumul_Sym. exact hd. }
@@ -1504,7 +1504,7 @@ Lemma no_tLambda_at_ind {Γ na A b ind u args} :
 Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   intro h.
   destruct (lam_type_whred_prod hTest hInj hO2 hWhnf
-              (cumulSpec0_typing Σ wfΣ gaps)
+              (cumulSpec0_typing_of_boundary Σ wfΣ gaps)
               (typing_lam_type h na A b eq_refl))
     as [n1 [A1 [B1 r]]].
   exact (tProd_not_mkApps_tInd
@@ -1756,11 +1756,11 @@ Proof using wfΣ gaps.
                   [e1 [e2 [ea [[sd hd] [sc hcod]]]]]]]]]]].
     noconf e1.
     (* the two typings the context move needs *)
-    destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv Ax a2 (tSort sd) hd)
+    destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv Ax a2 (tSort sd) hd)
       as [_ ha2].
     pose proof (wfΓ := typing_wf_local ha2).
     pose proof (wfx := typing_wf_local
-                  (fst (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hcod))).
+                  (fst (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hcod))).
     assert (hcum : Σ ;;; Γ ⊢ Ax ≤S[Conv] a2 : tSort sd)
       by (apply cumul_Sym; apply cumul_Sym; exact hd).
     exists n2, a2, b2. split; [exact e2|]. split.
@@ -1871,7 +1871,7 @@ Proof using wfΣ hO2 gaps.
   intros hA r. revert s hA. induction r as [A|A A' B st r ih];
     intros s hA hw; [exact hw|].
   pose proof (hc := hO2 Γ A A' (tSort s) hA st).
-  pose proof (hA' := snd (cumulSpec0_typing Σ wfΣ gaps _ _ _ _ _ hc)).
+  pose proof (hA' := snd (cumulSpec0_typing_of_boundary Σ wfΣ gaps _ _ _ _ _ hc)).
   refine (ih s hA' _).
   eapply type_Cumul; [exact hw|exact hA'|exact hc].
 Qed.

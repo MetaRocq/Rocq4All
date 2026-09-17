@@ -1939,7 +1939,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNo
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 
-Let gaps : CumulTypingStatement Σ := deep_cumulSpec0_typing.
+Let gaps : CumulTypingStatement Σ := cumulSpec0_typing Σ wfΣ norm.
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
   deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF).
 Let hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ :=

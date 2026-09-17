@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
-  PCUICEquality PCUICContextConversionTyp PCUICOpenStatements PCUICSortRelevance PCUICCumulTyping
+  PCUICEquality PCUICContextConversionTyp PCUICOpenStatements PCUICSortRelevance PCUICCumulTypingCore
   PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybridCase
   PCUICAlgoConvSound PCUICRecordEta PCUICNormalInjectivity PCUICNormalSound
   PCUICNormalReduction PCUICNormal.
@@ -38,7 +38,7 @@ Context {norm : DeepNormalizationIn Σ}.
 Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (hUnique : TypeWhnfCertificateUnique Σ).
 Context (gaps : CumulTypingStatement Σ).
-Let hTyped : SpecTypedStatement Σ := cumulSpec0_typing Σ wfΣ gaps.
+Let hTyped : SpecTypedStatement Σ := cumulSpec0_typing_of_boundary Σ wfΣ gaps.
 
 (** Every edge is normalized at its own sort, using its endpoint typings.
     The normalization witnesses themselves supply declarative conversion;

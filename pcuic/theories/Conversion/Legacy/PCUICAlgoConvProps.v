@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
-     PCUICWfUniverses PCUICCumulTyping PCUICSigmaCalculus.
+     PCUICWfUniverses PCUICCumulTypingCore PCUICSigmaCalculus.
 (** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
@@ -1003,9 +1003,9 @@ Lemma ne_type_eq_implies_type_independence {cf : checker_flags} :
   @NeTypeEqStatement cf -> @ConvTypeIndependenceStatement cf.
 Proof.
   intros gaps hne Σ Γ t u M A wfΣ wt hconv hA.
-  destruct (cumulSpec0_typing Σ wfΣ (gaps Σ wfΣ) Γ Conv t u M hconv) as [htM _].
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ (gaps Σ wfΣ) Γ Conv t u M hconv) as [htM _].
   destruct (hne Σ Γ t M A wfΣ wt htM hA) as [s hs].
-  destruct (cumulSpec0_typing Σ wfΣ (gaps Σ wfΣ) Γ Conv M A (tSort s) hs)
+  destruct (cumulSpec0_typing_of_boundary Σ wfΣ (gaps Σ wfΣ) Γ Conv M A (tSort s) hs)
     as [_ hAs].
   eapply cumul_Cumul; eassumption.
 Qed.

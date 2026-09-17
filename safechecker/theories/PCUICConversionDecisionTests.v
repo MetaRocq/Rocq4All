@@ -2,7 +2,7 @@
 (** Acceptance and rejection through the certified comparison interface. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICTypeJoin.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICTypeJoin PCUICCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICInstConv PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness PCUICAlgoConvHybridInversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionFragment PCUICConversionDecision
@@ -10,6 +10,25 @@ From MetaRocq.SafeChecker Require Import PCUICConversionFragment PCUICConversion
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+(** Public endpoint typing needs no extra retyping or telescope hypothesis. *)
+Example conversion_endpoint_interface :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> DeepNormalizationIn Σ -> forall Γ pb t u A,
+    cumulSpec0 typing Σ Γ pb t u A -> typing Σ Γ t A × typing Σ Γ u A.
+Proof. exact @cumulSpec0_typing. Qed.
+
+Example conversion_typing_interface :
+  forall (cf : checker_flags) (Σ : global_env_ext) Γ t u A,
+    wf Σ -> DeepNormalizationIn Σ ->
+    Σ ;;; Γ |- t =s u : A -> typing Σ Γ t A × typing Σ Γ u A.
+Proof. exact @Conversion_implies_typing. Qed.
+
+Example cumulativity_typing_interface :
+  forall (cf : checker_flags) (Σ : global_env_ext) Γ t u A,
+    wf Σ -> DeepNormalizationIn Σ ->
+    Σ ;;; Γ |- t <=s u : A -> typing Σ Γ t A × typing Σ Γ u A.
+Proof. exact @Cumulativity_implies_typing. Qed.
 
 (** The declaration check accepts lets before and after products. *)
 Example checked_cofix_type_allows_nested_lets nl b B na A nr c C i u args :
