@@ -173,12 +173,54 @@ Together with the new uniqueness theorem they give
 `irrelevant_case_test_consistent_same_indices`. Both allow arbitrary
 normalization witnesses and different sorting levels.
 
-**The general `IrrelevantCaseTestConsistent` theorem remains open.** The
-new results do not transport the test between different `ic_indices`, and
-they retain the distinguished `ProofUnit` declaration premise. Neither
-restriction has been added to the original definition or hidden in the
-normalization assumption. The soundness assembly still takes the original
-general test-consistency premise.
+The two restrictions of these results, identical `ic_indices` and the
+distinguished `ProofUnit` declaration, are both lifted below (2026-09-17).
+
+### Test consistency proved (2026-09-17)
+
+`IrrelevantCaseTestConsistent` is now a theorem,
+[`PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`](pcuic/theories/Conversion/PCUICCaseDiscriminator.v),
+from the let-free telescopes (`ind_telescope_let_free`,
+`ctor_args_let_free`) and Property 1 (`DeepTypeCtorInjStatement`). It
+assumes neither `DeepNormalizationIn` nor any distinguished declaration, and
+`hybrid_coincidence` no longer takes it as a hypothesis.
+
+The proof has three parts.
+
+1. *The indices are in the syntax.* Since the predicate carries `pindices`,
+   tied by `type_Case` to the indices of the scrutinee's type, two
+   derivations of one match compare the same two types in the same context
+   (`irrelevant_case_left_unique` with `ic_pindices`). What is left is
+   uniqueness of the deep normal forms of one type, in the branch context.
+2. *Renaming stability*
+   ([`PCUICNormalRename.v`](pcuic/theories/Conversion/PCUICNormalRename.v)).
+   A normalization derivation moves along an injective renaming that keeps
+   assumptions assumptions, and its normal form is renamed accordingly
+   (`normal_derivation_rename`); injective renamings preserve
+   `normal_form_eqb` (`rename_nf_eqb`), so the tests of irrelevant matches
+   keep their outcome. Weakening is the instance used
+   (`deep_type_lift`, `whred_lift`). This needed `dn_iota` to type the whole
+   match, since renaming commutes with `iota_red` only on branch contexts
+   closed over the parameters.
+3. *The discriminator on the match's own scrutinee*
+   ([`PCUICCaseDiscriminator.v`](pcuic/theories/Conversion/PCUICCaseDiscriminator.v)).
+   In any extension `Γ ,,, Ξ` of the match's context, the lifted scrutinee
+   is matched again with the constant motive `T` and the constant branch
+   `lift0 m b` for `b : T`. Both compared types of the new match are lambda
+   telescopes over a constant body applied to a spine: the result type by
+   `case_predicate_spine_subst`, the branch type by the new
+   [`PCUICBranchSpine.branch_type_spine_subst`](pcuic/theories/Conversion/PCUICBranchSpine.v),
+   which is upstream's `wf_case_branch_type` restated over the typed
+   conversion for let-free telescopes (the branch context supplies a
+   substitution for the declaration's own context: its variables, the lifted
+   parameters and the inductive bodies). `beta_telescope` reduces both to the
+   lifted `T`, so with two distinct normal forms of `T` the match is neutral
+   (`disc_whne`), while declarative iota equates it to `b` (`disc_conv`),
+   and the reduct is `b` because the branch context is let-free
+   (`disc_reduct`). The two uniqueness lemmas then follow the `ProofUnit`
+   argument verbatim, with the scrutinee's irrelevant inductive type in
+   place of `ProofUnit` as the inhabitant of `A -> s₀`
+   (`deep_type_unique_disc`).
 
 ### Non-cumulative typing and conversion (2026-09-15)
 
@@ -228,8 +270,8 @@ conversion between unequal universes, for either legacy problem tag.
 
 This removes the exhibited cumulativity obstruction. The separate fixpoint
 application overlap described below is also repaired. General
-`IrrelevantCaseTestConsistent` remains an explicit, unproved premise of the
-no-step and soundness assemblies.
+`IrrelevantCaseTestConsistent` was at that point an explicit premise of the
+no-step and soundness assemblies; it is proved above (2026-09-17).
 
 ### Fixpoint spine normalization (2026-09-15)
 
@@ -279,9 +321,9 @@ comparison correctness, or test consistency. Global well-formedness supplies
 the fixpoint typing from its declared body, including the guard-checker
 premise.
 
-This repair excludes the exhibited alternative normalization. It does not
-claim general uniqueness of deep normal forms or discharge
-`IrrelevantCaseTestConsistent` for all cases.
+This repair excludes the exhibited alternative normalization. It does not by
+itself claim general uniqueness of deep normal forms; that is the theorem of
+the 2026-09-17 section above.
 
 [`PCUICNormalFormEquality.v`](pcuic/theories/Conversion/PCUICNormalFormEquality.v)
 proves symmetry and transitivity of the finite comparator, making
@@ -386,7 +428,7 @@ It handles both `Conv` and `Cumul`, with these explicit premises:
 | --- | --- |
 | `wf Σ` | Ambient well-formedness. |
 | `DeepNormalizationIn Σ` | Intended normalization assumption, unchanged. |
-| `IrrelevantCaseTestConsistent Σ` | Open: repeated tests of one match must agree, including different typing data. The exhibited cumulativity and fixpoint-spine obstructions are repaired. |
+| `IrrelevantCaseTestConsistent Σ` | Proved (2026-09-17), from the let-free telescopes and Property 1: `PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`. |
 | `ctor_param_telescope` | Open: construct the typed parameter walk through the constructor declaration. |
 | `record_proj_telescope` | Open: identify the remaining constructor telescope with the instantiated projection types. |
 
@@ -858,7 +900,8 @@ revised `type_Cumul`, `cumul_Cumul`, and `cumul_Sort` signatures, the
 `cumulSpec0_change_pb` proof, both conversion regressions, and
 `hybrid_sound_from_normalization`. The signature and global-assumption checks
 confirm that no new axiom or admission was introduced; the general
-`IrrelevantCaseTestConsistent` premise remains explicit.
+`IrrelevantCaseTestConsistent` premise was explicit at that point and is
+proved since 2026-09-17.
 
 The fixpoint-spine repair is checked by the full repository build and a
 compiler signature/assumption audit of `dn_neutral_app`,

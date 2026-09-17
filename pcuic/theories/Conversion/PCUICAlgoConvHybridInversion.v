@@ -40,7 +40,8 @@ From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvSubst
      PCUICNormalSound PCUICNormalReduction PCUICNormalComplete PCUICNormal
-     PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness.
+     PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness
+     PCUICCaseDiscriminator.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalHeadSound.
 From MetaRocq.PCUIC Require PCUICTelescopeChain PCUICIotaTyping PCUICRecordEta PCUICIndSpine.
 From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord PCUICDeepTypeJoin
@@ -1642,7 +1643,6 @@ End ToConv.
 Section Coincidence.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
 Context (gaps : cumul_typing_gaps Σ).
-Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
@@ -1650,11 +1650,18 @@ Context (hCoFixPi : CoFixTypesPiStatement Σ).
 Context (hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ)
         (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
 
+(** Consistency of the deep test is derived: the indices of a match are in
+    its syntax, and the deep normal forms of the compared types are unique by
+    the discriminator match built on the match's own scrutinee
+    ([PCUICCaseDiscriminator.irrelevant_case_test_consistent_of]). *)
+Let hTest : IrrelevantCaseTestConsistent Σ :=
+  irrelevant_case_test_consistent_of hIndLF hCtorLF hInj.
+
 (** Soundness of one raw hybrid step.  Its three residues are discharged:
     beta by injectivity of products along chains, irrelevant iota by
     uniqueness of types, and the deep type test by [toConv]. *)
 Theorem hybrid_head_sound_closed : PCUICAlgoConvHybridSound.HybridHeadSound Σ.
-Proof using wfΣ norm gaps hTest hInj hIndLF hCtorLF hCtorParams hRecordProjs.
+Proof using wfΣ norm gaps hInj hIndLF hCtorLF hCtorParams hRecordProjs.
   pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   assert (hdeep : DeepTypeComparisonSound Σ).

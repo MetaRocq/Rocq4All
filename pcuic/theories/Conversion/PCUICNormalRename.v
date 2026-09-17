@@ -18,7 +18,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICCases
      PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec PCUICGlobalEnv
-     PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICRenameConv PCUICRenameTyp PCUICEquality.
+     PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICRenameConv PCUICRenameTyp PCUICEquality
+     PCUICWeakeningConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal.
 
 Set Default Goal Selector "!".
@@ -1053,3 +1054,40 @@ Proof.
 Qed.
 
 End DerivationRename.
+
+(** ** Weakening, as a renaming *)
+
+Section Weakening.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma nren_weaken {Γ Ξ} : wf_local Σ (Γ ,,, Ξ) ->
+  nren (Σ := Σ) Γ (Γ ,,, Ξ) (lift_renaming #|Ξ| 0).
+Proof.
+  intro wf. split; [split; [exact wf|]|split].
+  - pose proof (u := PCUICWeakeningConv.weakening_renaming_P xpredT Γ [] Ξ).
+    cbn in u. exact u.
+  - intros i j. rewrite /lift_renaming /=. lia.
+  - intros i h. rewrite /lift_renaming /=.
+    rewrite nth_error_app_ge; [lia|].
+    replace (#|Ξ| + i - #|Ξ|) with i by lia. exact h.
+Qed.
+
+Lemma deep_type_lift {Γ Ξ A nA s} : wf_local Σ (Γ ,,, Ξ) ->
+  deep_type Σ Γ A nA s ->
+  deep_type Σ (Γ ,,, Ξ) (lift0 #|Ξ| A) (rename_nf (lift_renaming #|Ξ| 0) nA) s.
+Proof.
+  intros wf h. rewrite lift_rename.
+  exact (normal_derivation_rename h _ _ (nren_weaken wf)).
+Qed.
+
+Lemma whred_lift {Γ Ξ t u} : wf_local Σ (Γ ,,, Ξ) ->
+  whred Σ Γ t u -> whred Σ (Γ ,,, Ξ) (lift0 #|Ξ| t) (lift0 #|Ξ| u).
+Proof.
+  intros wf h. rewrite !lift_rename.
+  exact (normal_derivation_rename h _ _ (nren_weaken wf)).
+Qed.
+
+Lemma lift_renaming_injective n : injective (lift_renaming n 0).
+Proof. intros i j. rewrite /lift_renaming /=. lia. Qed.
+
+End Weakening.
