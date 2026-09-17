@@ -858,10 +858,23 @@ and return type typing at its index spine; the legacy
 `iota_irrel_indices_independent` implies it, so the existing theorems keep
 their statements.
 
+`IrrelevantCaseTestConsistent` is PROVED, 2026-09-17, as
+`PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`, from the
+let-free telescopes and Property 1, and `hybrid_coincidence` derives it
+rather than taking it. The route is the one the POPL artifact's `Det` takes:
+the indices are in the syntax of the match, so two derivations test the
+same two types, and the deep normal forms of a type are unique by a
+discriminator match on the match's own scrutinee, in place of the
+distinguished `ProofUnit` declaration of the earlier partial result. Two
+pieces of metatheory were ported for it: renaming stability of
+normalization derivations (`PCUICNormalRename`), and the typed spine of a
+branch type (`PCUICBranchSpine`, upstream's `wf_case_branch_type` over the
+typed conversion). See `deep-normalization.md`, "Test consistency proved".
+
 What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 
-- the normalization assumption `DeepNormalizationIn`, the `cumul_typing_gaps`
-  boundary (1b) and `IrrelevantCaseTestConsistent`;
+- the normalization assumption `DeepNormalizationIn` and the
+  `cumul_typing_gaps` boundary (1b);
 - Property 1, `DeepTypeCtorInjStatement`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
