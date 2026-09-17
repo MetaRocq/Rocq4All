@@ -320,9 +320,11 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
    instead was what forced [relevance_indices_independent] on (O2), since the
    rule pinned it at the indices IT chose and [cumul_iota_rel] wants it at the
    ones the typing derivation chose. *)
-| wh_iota ci c u args p brs br indices :
+| wh_iota ci c u args p brs br indices T :
     typing Σ Γ (mkApps (tConstruct ci.(ci_ind) c u) args)
            (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    (* as [dn_iota]: the match itself is typed *)
+    typing Σ Γ (tCase ci p (mkApps (tConstruct ci.(ci_ind) c u) args) brs) T ->
     inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     nth_error brs c = Some br ->
     #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
@@ -1263,8 +1265,10 @@ Proof using wfΣ.
   - (* only the scrutinee's typing moves: the relevance is read off the
        declaration and so is context independent *)
     eapply wh_iota; tea.
-    match goal with ht : typing Σ Γ _ _ |- _ =>
-      exact (context_cumulativity_typing hc hw ht) end.
+    + match goal with ht : typing Σ Γ (mkApps _ _) _ |- _ =>
+        exact (context_cumulativity_typing hc hw ht) end.
+    + match goal with ht : typing Σ Γ (tCase _ _ _ _) _ |- _ =>
+        exact (context_cumulativity_typing hc hw ht) end.
   - (* wh_iota_irrel: move the case data, then the two deep witnesses.  The
        reduct is a function of the declarations and the case syntax alone, so
        it is unchanged by the move, by computation. *)

@@ -659,8 +659,9 @@ Proof using hrel hRefl wfΣ hSR hO2 hWhnfOf hSpecTyped hValid hTest hDeepSound h
   cbn zeta. intros hdecl hty hirrel hret hside hbr hnth hlen.
   apply complete_step.
   - now eapply cumul_iota_rel.
-  - eapply wh_iota; [exact hty| |exact hnth|exact hlen].
-    exact (case_relevance_of_is_relevant hdecl hside hty hirrel).
+  - eapply wh_iota; [exact hty| | |exact hnth|exact hlen].
+    + exact (type_Case _ _ _ _ _ _ _ _ _ _ hdecl hret hty hside hbr).
+    + exact (case_relevance_of_is_relevant hdecl hside hty hirrel).
 Qed.
 
 (** [cumul_fix], goal 22.  The spine lemma of section 2 is the whole of the
