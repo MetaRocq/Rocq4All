@@ -819,6 +819,20 @@ Definition hc_prop (j : normalization_judgment) : Type :=
 
 End Motives.
 
+(** The weak head judgments move along a conversion of the context. The
+    normal forms of a derivation do not move on the nose (the type of a
+    neutral is inferred from the context), but neutrality, weak head
+    normality and weak head steps do, because the test of an irrelevant
+    match is stable under the move. That stability is a consequence of the
+    soundness of the deep comparison, proved in
+    [PCUICAlgoConvHybridInversion]; the completeness proof takes the move as
+    a parameter. *)
+Definition WeakHeadMoveStatement {cf} (Σ : global_env_ext) : Type :=
+  forall Δ Γ, ctx_move Σ Δ Γ ->
+    (forall t, whne Σ Γ t -> whne Σ Δ t) ×
+    (forall t, whnf Σ Γ t -> whnf Σ Δ t) ×
+    (forall t u, whred1 Σ Γ t u -> whred1 Σ Δ t u).
+
 (** The contexts a match compares its return types and its branches in move
     along a conversion of the predicates: substituting convertible parameters
     at related universe instances into the same declared context gives
@@ -875,6 +889,7 @@ Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ
 Context (gaps : cumul_typing_gaps Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HybridHeadSound Σ).
+Context (hMove : WeakHeadMoveStatement Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (hAg : DeepTypeAgree Σ).
 Context (hProof : DeepProofAgree Σ).
@@ -905,15 +920,15 @@ Proof using wfΣ. intros [hc [hw _]]. exact (context_cumulativity_typing hc hw).
 Lemma move_spec {Δ Γ t u A} : ctx_move Σ Δ Γ -> spec Γ t u A -> spec Δ t u A.
 Proof using wfΣ. intros [hc [hw _]]. exact (context_cumulativity_cumulSpec0 hc hw). Qed.
 
-(** WORK IN PROGRESS. This file uses the move on weak-head judgments only
-    ([nj_whnf], [nj_whne], [nj_step]), which hold on the nose in the moved
-    context. That is a consequence of the move of type normalization up to
-    comparator equality, proved from uniqueness of normal forms
-    ([PCUICNormalDet]); until that file lands the move is admitted here. *)
-Lemma move_deriv {Δ Γ j} : ctx_move Σ Δ Γ -> nj_ctx j = Γ ->
-  normal_derivation Σ j -> normal_derivation Σ (nj_move Δ j).
-Proof using wfΣ.
-Admitted.
+(** The weak head judgments move, by the parameter [hMove]. *)
+Lemma move_whne {Δ Γ t} : ctx_move Σ Δ Γ -> whne Σ Γ t -> whne Σ Δ t.
+Proof using hMove. intros hm h. exact ((hMove Δ Γ hm).1 t h). Qed.
+
+Lemma move_whnf {Δ Γ t} : ctx_move Σ Δ Γ -> whnf Σ Γ t -> whnf Σ Δ t.
+Proof using hMove. intros hm h. exact ((hMove Δ Γ hm).2.1 t h). Qed.
+
+Lemma move_step {Δ Γ t u} : ctx_move Σ Δ Γ -> whred1 Σ Γ t u -> whred1 Σ Δ t u.
+Proof using hMove. intros hm h. exact ((hMove Δ Γ hm).2.2 t u h). Qed.
 
 Lemma sort_typed {Γ S} : wf_local Σ Γ -> wf_sort Σ S ->
   typing Σ Γ (tSort S) (tSort (Sort.super S)).
@@ -1107,7 +1122,7 @@ Qed.
 Lemma case_type_red {Γ A A' s} :
   normal_derivation Σ (nj_red_type Γ A A' s) -> type_whnf_oracle Σ Γ A' ->
   type_oracle Σ Γ A.
-Proof using wfΣ norm gaps hHead hAg.
+Proof using wfΣ norm gaps hHead hMove hAg.
   intros hr IH Δ hm pb X Y S hX hY hXA hAY.
   depelim hr.
   pose proof (hwΔ := typing_wf_local hX).
@@ -1184,7 +1199,7 @@ Lemma case_normal_red {Γ t A t' A' s} :
   normal_derivation Σ (nj_red_term Γ t t' A' s) ->
   Sort.is_prop s = false ->
   term_whnf_oracle Σ Γ t' A' -> term_oracle Σ Γ t A.
-Proof using wfΣ norm gaps hTest hHead hAg hProof.
+Proof using wfΣ norm gaps hTest hHead hMove hAg hProof.
   intros hrA hrt hs IH Δ hm pb x y T sT hT hTA hx hy hxt hty.
   depelim hrA. depelim hrt.
   pose proof (hAΔ := move_typing hm t0).
@@ -1384,7 +1399,7 @@ Lemma case_neutral_app {Γ f a na A B} :
   typing Σ Γ a A ->
   neutral_oracle Σ Γ f (tProd na A B) -> term_oracle Σ Γ a A ->
   neutral_oracle Σ Γ (tApp f a) (B {0 := a}).
-Proof using wfΣ norm gaps hTest hHead hInj hAg.
+Proof using wfΣ norm gaps hTest hHead hMove hInj hAg.
   intros ha IHf IHa Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
   destruct (decl_ne_app_r hx1)
     as [fx [ax [nx1 [Bx1 [Cx1 [sx1 [-> [_ [dfx1 [cxa [wx _]]]]]]]]]]].
@@ -1523,14 +1538,12 @@ Lemma case_normal_neutral {Γ t A nA s} :
   deep_type_whnf Σ Γ A nA s -> whne Σ Γ t ->
   type_whnf_oracle Σ Γ A -> neutral_oracle Σ Γ t A ->
   term_whnf_oracle Σ Γ t A.
-Proof using wfΣ norm gaps hTest hHead hInj hAg hProof hNe hCN.
+Proof using wfΣ norm gaps hTest hHead hMove hInj hAg hProof hNe hCN.
   intros hnp hnr dA wt IHA IHt Δ hm pb x y T sT nx nTx ny nTy wT hT hTA hrel
     wx wy hx hy hxt hty dx dy.
   pose proof (hAΔ := move_typing hm (normal_derivation_type_sorting Σ _ dA)).
-  pose proof (wAΔ := move_deriv (j := nj_whnf Γ A) hm eq_refl
-                       (normal_derivation_type_whnf dA)).
-  pose proof (wtΔ := move_deriv (j := nj_whne Γ t) hm eq_refl wt).
-  cbn in wAΔ, wtΔ.
+  pose proof (wAΔ := move_whnf hm (normal_derivation_type_whnf dA)).
+  pose proof (wtΔ := move_whne hm wt).
   pose proof (shape := whnf_type_shape wT wAΔ hT hAΔ hTA hnp).
   assert (hrig : rigid_relevant_type Σ Δ T).
   { split; [exact wT|split; [|split]].
@@ -1589,10 +1602,10 @@ Qed.
 Lemma case_type_neutral {Γ A s} :
   typing Σ Γ A (tSort s) -> whne Σ Γ A ->
   neutral_oracle Σ Γ A (tSort s) -> type_whnf_oracle Σ Γ A.
-Proof using wfΣ norm gaps hHead hInj hAg hNe.
+Proof using wfΣ norm gaps hHead hMove hInj hAg hNe.
   intros hA wA IH Δ hm pb X Y S wX wY hX hY hXA hAY.
   pose proof (hAΔ := move_typing hm hA).
-  pose proof (wAΔ := move_deriv (j := nj_whne Γ A) hm eq_refl wA). cbn in wAΔ.
+  pose proof (wAΔ := move_whne hm wA).
   pose proof (hAS := (spec_typed gaps hXA).2).
   (* both sides are neutral, by Property 1 *)
   assert (wX' : whne Σ Δ X).
@@ -2057,7 +2070,7 @@ Lemma case_neutral_proj {Γ p c u args mdecl idecl cdecl pdecl sf} :
   typing Σ Γ c (mkApps (tInd p.(proj_ind) u) args) ->
   neutral_oracle Σ Γ c (mkApps (tInd p.(proj_ind) u) args) ->
   neutral_oracle Σ Γ (tProj p c) (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]).
-Proof using wfΣ norm gaps hTest hHead hInj hAg hCtorParams hRecordProjs.
+Proof using wfΣ norm gaps hTest hHead hMove hInj hAg hCtorParams hRecordProjs.
   intros hd hlen hsf hc IH Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
   destruct (decl_ne_proj_r hx1) as [cx [? [? [? [? [? [? [? [-> [? [? [? dcx1]]]]]]]]]]]].
   destruct (decl_ne_proj_l hx2) as [cx' [? [? [? [? [? [? [? [ex [? [? [? dcx2]]]]]]]]]]]].
@@ -2462,7 +2475,7 @@ Lemma app_chain {Γ T args} (so : spine_oracles Σ Γ T args) :
     (forall n, n < #|ys| -> whne Σ Δ (mkApps hy (firstn (S n) ys))) ->
     ∑ M' sM', hybrid_conv_ne Σ Δ Conv (mkApps hx xs) (mkApps hy ys) M' ×
       typing Σ Δ M' (tSort sM').
-Proof using wfΣ norm gaps hTest hHead hInj hAg.
+Proof using wfΣ norm gaps hTest hHead hMove hInj hAg.
   induction so as [T|na A B a args s ha hA orc so IH|na b B T args so IH|T U args r so IH];
     intros Δ hm hx hy M sM xs ys hne hM cMT XA AY wxs wys.
   - depelim XA. depelim AY. exists M, sM. split; assumption.
@@ -2503,7 +2516,7 @@ Proof using wfΣ norm gaps hTest hHead hInj hAg.
     exact (IH Δ hm hx hy M sM xs ys hne hM (spec_trans gaps cMT cz) XA AY wxs wys).
   - (* a step in the subject's type *)
     pose proof (hL := (spec_typed gaps cMT).2).
-    pose proof (rΔ := move_deriv (j := nj_step Γ T U) hm eq_refl r). cbn in rΔ.
+    pose proof (rΔ := move_step hm r).
     pose proof (cr := hHead Δ _ _ _ hL rΔ).
     exact (IH Δ hm hx hy M sM xs ys hne hM (spec_trans gaps cMT cr) XA AY wxs wys).
 Qed.
@@ -2518,7 +2531,7 @@ Lemma case_neutral_fix {Γ mfix idx decl args A} :
            (lift0 #|fix_context mfix| d.(dtype))) mfix ->
   spine_oracles Σ Γ decl.(dtype) args ->
   neutral_oracle Σ Γ (mkApps (tFix mfix idx) args) A.
-Proof using wfΣ norm gaps hTest hHead hInj hAg.
+Proof using wfΣ norm gaps hTest hHead hMove hInj hAg.
   intros hnth ht orcs so Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
   destruct (decl_ne_mkApps_fix_r hx1) as [mfix_x [decl_x [xs [-> [dx [XA wxs]]]]]].
   destruct (decl_ne_mkApps_fix_l hy1) as [mfix_y [decl' [ys [-> [dy [AY wys]]]]]].
@@ -3175,7 +3188,7 @@ Lemma case_neutral_case {Γ ci p c brs mdecl idecl indices} :
     0 idecl.(ind_ctors) brs ->
   neutral_oracle Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
   neutral_oracle Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p indices c).
-Proof using wfΣ norm gaps hTest hHead hAg hInj hIndLF hCtorLF.
+Proof using wfΣ norm gaps hTest hHead hMove hAg hInj hIndLF hCtorLF.
   intros hd hty hrel so orc orcs IH Δ hm x y Ax Ax' Ay Ay' hx1 hx2 hy1 hy2.
   destruct (decl_ne_case_r hrel hx1)
     as [px [cx [brsx [ptyx [psx [psD [typsx [indx [indD [mdx [idx [-> [datx dcx1]]]]]]]]]]]]].

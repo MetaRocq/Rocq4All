@@ -27,16 +27,16 @@ Lemma fix_application_normal_form mfix idx decl na A s sA S a nA narg nds :
   deep_normal Σ Γ a narg A nA sA ->
   deep_type Σ (Γ ,, vass na A) (tSort s) (nfSort s) (Sort.super s) ->
   deep_type_whnf Σ Γ (tApp (tFix mfix idx) a)
-    (nfFix idx nds (nfCons (nfArg nA (nfSort s) narg) nfNil)) s.
+    (nfFix idx nds (nfCons (nfArg na.(binder_relevance) nA (nfSort s) narg) nfNil)) s.
 Proof.
   intros wfΓ ws hd ed hf hF wa hm ha hs.
   pose proof (normal_derivation_source_typing _ ha) as harg.
   pose proof (type_App Σ Γ _ na A (tSort s) S a hF hf harg) as ht.
   assert (hSort : typing Σ Γ (tSort s) (tSort (Sort.super s)))
     by now apply type_Sort.
-  eapply dn_type_neutral; [exact ht|exact wa| |apply normal_sort_eqb_refl].
+  eapply dn_type_neutral with (S := Sort.super s); [exact ht|exact wa| |apply normal_sort_eqb_refl].
   change (normal_derivation Σ (nj_neutral Γ
-    (mkApps (tFix mfix idx) [a]) (nfFix idx nds (nfCons (nfArg nA (nfSort s) narg) nfNil))
+    (mkApps (tFix mfix idx) [a]) (nfFix idx nds (nfCons (nfArg na.(binder_relevance) nA (nfSort s) narg) nfNil))
     (tSort s) (Sort.super s))).
   eapply dn_neutral_fix; [exact hd|exact ht|exact hSort|exact wa|exact hm|].
   rewrite ed. eapply dn_spine_cons; [exact ha|exact hs|apply dn_spine_nil].
@@ -81,7 +81,7 @@ Definition overlap_application kn :=
 Definition overlap_unit_form kn := nfInd (consistency_unit_ind kn) nfNil nfNil.
 Definition overlap_argument_form kn := nfProof (overlap_unit_form kn).
 Definition overlap_fix_form kn nds :=
-  nfFix 0 nds (nfCons (nfArg (overlap_unit_form kn) (nfSort sProp) (overlap_argument_form kn)) nfNil).
+  nfFix 0 nds (nfCons (nfArg Irrelevant (overlap_unit_form kn) (nfSort sProp) (overlap_argument_form kn)) nfNil).
 Definition overlap_app_form kn nds := nfApp (nfFix 0 nds nfNil)
   (overlap_unit_form kn) (nfSort sProp) (overlap_argument_form kn).
 

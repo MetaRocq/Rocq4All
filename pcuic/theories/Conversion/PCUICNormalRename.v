@@ -104,7 +104,7 @@ Fixpoint rename_nf (f : nat -> nat) (n : normal_form) {struct n} : normal_form :
   | nfAssum r t => nfAssum r (rename_nf f t)
   | nfDef r t b => nfDef r (rename_nf f t) (rename_nf f b)
   | nfUniverse u => nfUniverse u
-  | nfArg a b t => nfArg (rename_nf f a) (rename_nf (shiftn 1 f) b) (rename_nf f t)
+  | nfArg r a b t => nfArg r (rename_nf f a) (rename_nf (shiftn 1 f) b) (rename_nf f t)
   | nfNil => nfNil
   | nfCons a b => nfCons (rename_nf f a) (rename_nf f b)
   end.
@@ -174,7 +174,7 @@ Fixpoint nf_size (n : normal_form) : nat :=
   | nfBranch ctx t b => S (nf_size ctx + nf_size t + nf_size b)
   | nfAssum _ t => S (nf_size t)
   | nfDef _ t b => S (nf_size t + nf_size b)
-  | nfArg a b t => S (nf_size a + nf_size b + nf_size t)
+  | nfArg _ a b t => S (nf_size a + nf_size b + nf_size t)
   | nfCons a b => S (nf_size a + nf_size b)
   | _ => 1
   end.

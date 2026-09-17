@@ -35,6 +35,10 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
     where every retyping step below starts. *)
 Context (gaps : cumul_typing_gaps Σ).
 
+(** The move of the irrelevant-match test along a context change, proved
+    from the deep comparison in [PCUICAlgoConvHybridInversion]. *)
+Context (hTestMove : IrrelevantTestMoveStatement Σ).
+
 (** A sort is never itself of an irrelevant sort, which rules [cd_PI] out as an
     explanation of [A ≤D[Conv] B : tSort S]; and the relevance of the sort a
     term inhabits does not depend on the derivation, which is what moves
@@ -216,7 +220,7 @@ Lemma conv_type_conv_all Γ pb :
      forall B S, Σ ;;; Γ ⊢ A ≤D[Conv] B : tSort S -> Σ ;;; Γ ⊢ t ≤D[pb] u : B) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~N[pb] u ▹ A -> unit) ×
   (forall t u A, Σ ;;; Γ ⊢ t ~W[pb] u ▹ A -> unit).
-Proof using wfΣ gaps hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
+Proof using wfΣ gaps hTestMove hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
             hO3A hO3D hProjIndices.
   revert Γ pb.
   apply (conv_mutrect cf typing Σ
@@ -313,7 +317,7 @@ Proof using wfΣ gaps hTest hSort hArityReach hCoFixReindex hConstructReindex hR
       * exact (ty_retype hu hT).
       * exact wt.
       * exact wu.
-      * eapply (conv_ctx_vass).
+      * eapply (conv_ctx_vass hTestMove).
         -- exact (typing_wf_local hty).
         -- exact ea.
         -- exact hj'.
@@ -467,7 +471,7 @@ Theorem conv_type_conv {Γ pb t u A B s} :
   Σ ;;; Γ |- B : tSort s ->
   Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : B.
-Proof using wfΣ gaps hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
+Proof using wfΣ gaps hTestMove hTest hSort hArityReach hCoFixReindex hConstructReindex hRelUniq
             hO3A hO3D hProjIndices.
   intros d _ hT. exact ((conv_type_conv_all Γ pb).1 t u A d B s hT).
 Qed.
@@ -481,6 +485,8 @@ Theorem algo_type_conversion {cf : checker_flags}
   (hTest : forall Σ : global_env_ext, wf Σ -> IrrelevantCaseTestConsistent Σ)
   (hDeepSound : forall Σ : global_env_ext, wf Σ -> DeepTypeComparisonSound Σ)
   (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ)
+  (hTestMove : forall (Σ : global_env_ext) (wfΣ : wf Σ),
+      @IrrelevantTestMoveStatement cf Σ wfΣ)
   (hSort : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)
   (hArityReach : forall Σ : global_env_ext, wf Σ -> @arity_reach_not_sort cf Σ)
   (hCoFixReindex : @CoFixReindexEnvStatement cf)
@@ -497,7 +503,7 @@ Theorem algo_type_conversion {cf : checker_flags}
   @AlgoTypeConversionStatement cf.
 Proof.
   intros Σ Γ pb t u A B s wfΣ d hB hT.
-  exact (@conv_type_conv cf Σ wfΣ (hTest Σ wfΣ) (gaps Σ wfΣ) (hSort Σ wfΣ)
+  exact (@conv_type_conv cf Σ wfΣ (hTest Σ wfΣ) (gaps Σ wfΣ) (hTestMove Σ wfΣ) (hSort Σ wfΣ)
            (hRelUniq Σ wfΣ) (hArityReach Σ wfΣ)
            (hBeta Σ wfΣ) (hIotaIdx Σ wfΣ)
            (hCtorParams Σ wfΣ) (hRecordProj Σ wfΣ) (hCtorSpine Σ wfΣ)

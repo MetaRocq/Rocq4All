@@ -105,6 +105,48 @@ as `type_Proj`; its earlier omission prevented reconstructing that rule's
 typing premise. The neutral theorem does not assert that every neutral's
 displayed sorting annotation is the sorting level of its inferred type.
 
+### Type-directed neutrals and uniqueness of normal forms (2026-09-17)
+
+The neutral judgment infers its type. `nj_neutral Γ t n A s` no longer
+takes `A` as an input: the rules read it off the head variable's or
+constant's declaration, the substituted codomain of an application, or the
+computed type of a projection, match or fixpoint application, and
+`dn_neutral_red` weak head reduces it. A neutral term is compared with its
+expected type through the normal forms of the two types
+(`dn_normal_neutral`), and a relevant match does the same for its
+scrutinee (`dn_neutral_case`). Spines record the normal forms of the
+binder's domain and codomain (`nfArg`), and every sort side condition is a
+`normal_sort_eqb` test. So a derivation is determined by its subject:
+[`PCUICNormalDet.normal_derivation_det`](pcuic/theories/Conversion/PCUICNormalDet.v)
+proves, by one induction, that normal forms and sorts are unique up to the
+comparators, that the inferred types of neutrals and the ends of spines are
+joinable by weak head reduction, that weak head normal forms do not step
+and that weak head reducts are unique. Test consistency is a corollary
+with no hypothesis (`irrelevant_case_test_consistent`).
+
+Two consequences are read off it in
+[`PCUICAlgoConvHybridInversion.v`](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v).
+`toConv` no longer needs Property 1: the recorded domain normal forms relate
+the two telescopes of a spine, and re-indexing of sorts is uniqueness. And
+completeness of the deep comparison of types
+(`deep_type_comparison_complete`) follows from the binary field, since a
+normalization of a type as a term at a sort is a normalization of it as a
+type with the same normal form (`deep_normal_sort_type`; for this
+`dn_type_neutral` leaves the sort index of the neutral judgment free).
+
+Normal forms do not move along a conversion of the context on the nose any
+more, since a neutral's type is read off the context. What moves is the
+weak head judgments (`WeakHeadMoveStatement`, proved as `weak_head_move`),
+because the test of an irrelevant match is stable under the move: soundness
+and completeness of the comparison decide it in both contexts
+(`irrel_test_move`, and `IrrelevantTestMoveStatement` for the legacy
+presentation). The completeness proof takes the move as a parameter.
+
+Property 1 itself, `DeepTypeCtorInjStatement`, is then derived
+(`deep_type_ctor_inj`): two convertible weak head normal types normalize to
+comparator equal normal forms, whose shapes agree, and `toConv` relates
+their components. `hybrid_coincidence` no longer takes it.
+
 ## Local match decision
 
 `decide_irrelevant_case` takes two **type** normalization witnesses and
@@ -183,7 +225,10 @@ distinguished `ProofUnit` declaration, are both lifted below (2026-09-17).
 from the let-free telescopes (`ind_telescope_let_free`,
 `ctor_args_let_free`) and Property 1 (`DeepTypeCtorInjStatement`). It
 assumes neither `DeepNormalizationIn` nor any distinguished declaration, and
-`hybrid_coincidence` no longer takes it as a hypothesis.
+`hybrid_coincidence` no longer takes it as a hypothesis. (Since the neutral
+judgment became type directed, the same statement is a corollary of
+uniqueness of normal forms with no hypothesis at all,
+`PCUICNormalDet.irrelevant_case_test_consistent`; the route below is kept.)
 
 The proof has three parts.
 
@@ -428,7 +473,7 @@ It handles both `Conv` and `Cumul`, with these explicit premises:
 | --- | --- |
 | `wf Σ` | Ambient well-formedness. |
 | `DeepNormalizationIn Σ` | Intended normalization assumption, unchanged. |
-| `IrrelevantCaseTestConsistent Σ` | Proved (2026-09-17), from the let-free telescopes and Property 1: `PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`. |
+| `IrrelevantCaseTestConsistent Σ` | Proved (2026-09-17) with no hypothesis, as a corollary of uniqueness of normal forms: `PCUICNormalDet.irrelevant_case_test_consistent`; the earlier route through the discriminator match and Property 1 is `PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`. |
 | `ctor_param_telescope` | Open: construct the typed parameter walk through the constructor declaration. |
 | `record_proj_telescope` | Open: identify the remaining constructor telescope with the instantiated projection types. |
 
@@ -536,7 +581,8 @@ as `hybrid_head_sound_closed`: `DeepTypeComparisonSound` is the type part of
 irrelevant iota residue, restated as `iota_irrel_indices_case` so that it also
 receives the match's own side conditions, is `iota_irrel_indices_case_deep`
 from uniqueness of types. So head-step soundness rests on normalization,
-Property 1, test consistency, the typing gaps and the let-free telescopes; the
+the typing gaps and the let-free telescopes (Property 1 and test consistency
+are derived, see "Type-directed neutrals"); the
 two record telescopes remain parameters of general soundness.
 No legacy algorithmic soundness, completeness or type-independence theorem
 is assumed for the new algorithm; declarative typing/conversion helpers are
@@ -750,9 +796,12 @@ states `hybrid_coincidence`, which pairs completeness with soundness. For this
 sides of a declarative conversion normalize to normal forms equal under
 `normal_form_eqb` (the artifact's `DeclToDn`). The converse direction, the
 artifact's `toConv`, is proved as `normal_derivation_to_conv`: two derivations
-with equal normal forms have declaratively related subjects. The remaining
+with equal normal forms have declaratively related subjects, in any context
+the left one is below, without Property 1 or uniqueness of types (see
+"Type-directed neutrals" below). The remaining
 hypotheses of `hybrid_coincidence` are named in `TO_REVIEW.md` (section 1-):
-normalization, Property 1, and let-free and record telescopes. Uniqueness of
+normalization, the typing gaps, and let-free and record telescopes; Property 1
+is derived (`deep_type_ctor_inj`). Uniqueness of
 types (`DeepTypeAgree`, `DeepProofAgree`) is proved in
 [`PCUICDeepTypeJoin.v`](pcuic/theories/Conversion/PCUICDeepTypeJoin.v), which
 instantiates the chain statements of `PCUICTypeJoin.v` with deep weak head
@@ -787,11 +836,11 @@ In particular, the next metatheory step must address:
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
-4. Property 1 (`DeepTypeCtorInjStatement`) remains the root hypothesis of
-   `hybrid_coincidence`: deriving it from normalization would need spines
-   that record their domain and codomain type normal forms (see
-   `TO_REVIEW.md`, section 2). The other remaining hypotheses are the typing
-   gaps, test consistency, and the let-free and record telescopes.
+4. Property 1 (`DeepTypeCtorInjStatement`) is derived from the binary
+   field (`deep_type_ctor_inj`): the spines record their domain and
+   codomain type normal forms and `toConv` does not use it. The remaining
+   hypotheses of `hybrid_coincidence` are normalization, the typing gaps
+   and the let-free and record telescopes.
    `HybridHeadSound` is proved as `hybrid_head_sound_closed`.
 5. Migration of progress, total checking, and the remaining injectivity
    consequences off the legacy presentation. The generic spine traverses

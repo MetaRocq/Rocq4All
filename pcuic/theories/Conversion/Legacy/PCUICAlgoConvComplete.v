@@ -39,6 +39,7 @@ Context {cf : checker_flags} {no : normalizing_flags}
     statement IS the conclusion of [cumulSpec0_typing], so taking the record
     the theorem needs and applying it is better than restating it. *)
 Context (gaps : cumul_typing_gaps Σ).
+Context (hTestMove : IrrelevantTestMoveStatement Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is
     defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
@@ -170,7 +171,7 @@ Context (hProjIndices : ProjIndicesStatement Σ).
 (** Instantiate type-conversion admissibility at the current environment. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hTest gaps hSort hRelUniq hArityReach
+    @conv_type_conv cf Σ wfΣ hTest gaps hTestMove hSort hRelUniq hArityReach
       hBeta hIotaIdx hCtorParams hRecordProj hCtorSpine hDeepSound hO14
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
@@ -196,7 +197,7 @@ Context (hNeTypeEqA : @NeTypeEqAlgoStatement cf Σ).
 (** Instantiate neutral comparison at products using
    [PCUICAlgoConvEta.neutral_at_prod]. *)
 Let hProdNe : NeutralAtProdStatement Σ :=
-  @neutral_at_prod cf no Σ wfΣ normΣ hO2 gaps hBeta hIotaIdx
+  @neutral_at_prod cf no Σ wfΣ normΣ hO2 gaps hTestMove hBeta hIotaIdx
     hTest hDeepSound hDCR hIndRel
     hProd hInd hCase hCaseIrrel hProj hFix hFixRel
     hSort hNeTypeEqA hRelUniq hArityReach
@@ -540,7 +541,7 @@ Lemma complete_Cumul {Γ pb t u A B s} :
   Σ ;;; Γ |- B : tSort s ->
   Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : B.
-Proof using hO4. intros h hB hAB. exact (hO4 Γ pb t u A B s h hB hAB). Qed.
+Proof using hTestMove hO4. intros h hB hAB. exact (hO4 Γ pb t u A B s h hB hAB). Qed.
 
 (** [cumul_PI], goal 27.  [is_irrelevant] is a typing at a sort, and the sort
     does not move when the type reduces, so the irrelevance transports along
@@ -876,7 +877,7 @@ Lemma cc_red_type_prepend {Γ pb t u A A1 s} :
   Σ ;;; Γ |- A ⇝w A1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A1 ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A.
-Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
+Proof using hTestMove hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hTest hDeepSound hDCR hCaseIrrel.
   intros hA st h.
   assert (hS : Σ ;;; Γ |- tSort s : tSort (Sort.super s))
     by (apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort wfΣ hA)]).
@@ -901,7 +902,7 @@ Lemma complete_LetIn (hLetSubst : ConvCheckSubstLetStatement Σ)
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤S[Conv] u' : codom ->
   Σ ;;; Γ ,, vdef na t ty ⊢ u ≤A[Conv] u' : codom ->
   Σ ;;; Γ ⊢ tLetIn na t ty u ≤A[pb] tLetIn na' t' ty' u' : tLetIn na t ty codom.
-Proof using hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped hTest hDeepSound hDCR hCaseIrrel.
+Proof using hTestMove hrel hRefl wfΣ hSR hO2 hO4 hWhnfOf hSpecTyped hTest hDeepSound hDCR hCaseIrrel.
   intros hna hj htS htA htyS htyA hcod huS huA.
   destruct (hSpecTyped _ _ _ _ _ htS) as [htt htt'].
   destruct (hSpecTyped _ _ _ _ _ huS) as [huu huu'].
@@ -1187,7 +1188,7 @@ Lemma refl_ne_app (hReflNe : AlgoReflNeStatement Σ) {Γ t a T} :
   whne Σ Γ t -> whne Σ Γ (tApp t a) ->
   Σ ;;; Γ |- tApp t a : T ->
   ∑ B, Σ ;;; Γ ⊢ tApp t a ~N[Conv] tApp t a ▹ B.
-Proof using wfΣ hO2 hValid hWhnfOf hSort hNeTypeEqA hO4 hRefl hBeta
+Proof using hTestMove wfΣ hO2 hValid hWhnfOf hSort hNeTypeEqA hO4 hRefl hBeta
       hIotaIdx hCtorParams hRecordProj hCtorSpine hO14 gaps
       hTest hDeepSound hDCR hCaseIrrel.
   intros wt wta h.
@@ -1705,7 +1706,7 @@ Lemma complete_Proj_step
   Σ ;;; Γ |- tProj p cn' : subst0 (c :: List.rev args) pdecl.(proj_type)@[u] ->
   Σ ;;; Γ ⊢ tProj p cn ≤A[pb] tProj p cn'
        : subst0 (c :: List.rev args) pdecl.(proj_type)@[u].
-Proof using wfΣ hrel hO2 hWhnfOf hValid hO4 hTest hDeepSound hDCR hCaseIrrel.
+Proof using hTestMove wfΣ hrel hO2 hWhnfOf hValid hO4 hTest hDeepSound hDCR hCaseIrrel.
   intros hd hlen hc rc wcn wcn' hne hne' hcn hcn' hcd hpcn hpcn'.
   destruct (whnf_or_step hpcn (fun h => hne (whnf_tProj_whne h))) as (v & sv).
   destruct (whnf_or_step hpcn' (fun h => hne' (whnf_tProj_whne h))) as (v' & sv').
@@ -1740,7 +1741,7 @@ Lemma complete_Proj
   Σ ;;; Γ ⊢ c ≤A[Conv] c' : mkApps (tInd p.(proj_ind) u) args ->
   Σ ;;; Γ ⊢ tProj p c ≤A[pb] tProj p c'
        : subst0 (c :: List.rev args) pdecl.(proj_type)@[u].
-Proof using wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hO4 hProdNe hShape hTest hDeepSound hDCR hCaseIrrel.
+Proof using hTestMove wfΣ hrel hSR hO2 hWhnfOf hSpecTyped hValid hO4 hProdNe hShape hTest hDeepSound hDCR hCaseIrrel.
   intros hd hlen hs hcS hcA.
   destruct (hSpecTyped _ _ _ _ _ hcS) as [hc hc'].
   destruct (hSpecTyped _ _ _ _ _

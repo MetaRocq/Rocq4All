@@ -68,11 +68,11 @@ Example deep_parameter_spine_through_alias Γ na nb A a n nA s :
 Proof.
   intros ha hs.
   eapply (deep_spine_subslet [vass nb (tRel 0); vdef na A (tSort s)]
-    (B := tSort s) (args := [a]) (ns := nfCons (nfArg nA (nfSort s) n) nfNil) (B' := tSort s)).
+    (B := tSort s) (args := [a]) (ns := nfCons (nfArg nb.(binder_relevance) nA (nfSort s) n) nfNil) (B' := tSort s)).
   - reflexivity.
   - cbn. apply dn_spine_let.
     change (normal_derivation Σ
-      (nj_spine Γ (tProd nb (lift0 0 A) (tSort s)) [a] (nfCons (nfArg nA (nfSort s) n) nfNil) (tSort s))).
+      (nj_spine Γ (tProd nb (lift0 0 A) (tSort s)) [a] (nfCons (nfArg nb.(binder_relevance) nA (nfSort s) n) nfNil) (tSort s))).
     rewrite lift0_id. eapply dn_spine_cons; [exact ha|exact hs|].
     apply dn_spine_nil.
 Qed.
