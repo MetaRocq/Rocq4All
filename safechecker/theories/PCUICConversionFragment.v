@@ -88,4 +88,13 @@ Proof using wfΣ norm.
   intro h. destruct (check_conversion_telescopes_sound h) as [hI hC].
   exact (hybrid_sound_closed (wfΣ := wfΣ) hI hC Γ pb t u A).
 Qed.
+
+Theorem hybrid_coincidence_checked_telescopes Γ pb t u A :
+  check_conversion_telescopes Σ.1 = true ->
+  (cumulSpec0 typing Σ Γ pb t u A -> hybrid_conv_check Σ Γ pb t u A) ×
+  (hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
+Proof using wfΣ norm.
+  intro h. destruct (check_conversion_telescopes_sound h) as [hI hC].
+  exact (hybrid_coincidence (wfΣ := wfΣ) hI hC Γ pb t u A).
+Qed.
 End HybridSoundness.

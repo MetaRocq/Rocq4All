@@ -531,8 +531,7 @@ Proof using Type.
     + exact (hR _ _ _ r pr).
     + rewrite <- rename_subst10. exact ih.
   - cbn [rename]. eapply cs_let.
-    + pose proof (hR _ _ _ hz pz) as h.
-      cbn [rename] in h. rewrite rename_subst10 in h. exact h.
+    + pose proof (hS _ _ hz) as h. cbn [rename] in h. exact h.
     + pose proof (hS _ _ hs) as h.
       cbn [rename] in h. rewrite rename_subst10 in h. exact h.
     + rewrite <- rename_subst10. exact ih.
