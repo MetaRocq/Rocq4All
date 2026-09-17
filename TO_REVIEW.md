@@ -831,12 +831,25 @@ derivation inverting the right one. `neutral_inversion`, `canonical_neutral`,
   record (`ctor_param_telescope`, `record_proj_telescope`), so `toConv` takes
   those two facts, which coincidence already took for soundness.
 
+**Uniqueness of types is proved** from the active presentation.
+`PCUICTypeJoin.v` already proved `DeepTypeAgree` by induction on the term, but
+from the legacy weak head hypotheses (`TypeCtorInjStatement`,
+`Whred1CumulSpecAtStatement`, `WhnfOfStatement`). Its induction now takes four
+statements about conversion chains and applied inductives instead
+(`chain_sort_compare`, `chain_tProd_inj`, `ind_chain_collapse_stmt`,
+`ind_type_inj`), and the legacy result is kept as an instance.
+`Conversion/PCUICDeepTypeJoin.v` proves the four from deep normalization, the
+uniqueness of deep weak head normal forms and Property 1, and derives
+`deep_type_agree` and `deep_proof_agree` (a type convertible to a proposition
+lives only in `sProp`). One point to check: a telescope over a sort is walked
+by zeta CONVERSIONS rather than by reductions, since the deep presentation has
+no soundness of a raw reduction step.
+
 What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 
 - the normalization assumption `DeepNormalizationIn`, the `cumul_typing_gaps`
   boundary (1b), `IrrelevantCaseTestConsistent` and `HybridHeadSound`;
-- uniqueness of types, `DeepTypeAgree` and `DeepProofAgree`
-  (`PCUICNormalComplete.v`), and Property 1, `DeepTypeCtorInjStatement`;
+- Property 1, `DeepTypeCtorInjStatement`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
   cofixpoints), and the record telescopes `ctor_param_telescope` and
