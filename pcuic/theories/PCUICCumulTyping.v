@@ -166,17 +166,10 @@ Proof.
 Qed.
 
 (* ------------------------------------------------------------------------ *)
-(** ** The obligations this branch cannot discharge.
+(** ** Typing obligations for [cumulSpec0_typing].
 
-    Everything the 58 halves need beyond what is proved on this branch is
-    collected here, as one record with one field per missing fact, so that
-    [cumulSpec0_typing] can end in [Qed] and its dependencies can be read off
-    its statement instead of hiding in an [admit].  This is the packaging
-    [PCUICValidity.validity_global] uses, for the same reason: one named
-    hypothesis about one environment rather than a family of anonymous holes.
-    No [Axiom], [Parameter] or [Hypothesis] is declared anywhere in this file;
-    every client of [cumulSpec0_typing] must produce a [cumul_typing_gaps]
-    and so carries the same visible debt. *)
+    [PCUICNormalCumulTyping] supplies four fields from deep normalization;
+    this generic interface also serves clients without that assumption. *)
 (* ------------------------------------------------------------------------ *)
 
 Record cumul_typing_gaps {cf : checker_flags} (Σ : global_env_ext) : Type := {

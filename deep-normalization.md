@@ -4,14 +4,12 @@
 section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
-The structural soundness proof and a reduction-soundness route through deep
-normalization certificates are proved. The current soundness assembly still
-requires local test consistency and two record-telescope facts. Typing and
-conversion now use universe equality: the cumulativity counterexample that
-previously refuted local test consistency no longer applies. The separate
-fixpoint-application overlap is repaired by a guard on `dn_neutral_app`.
-General local test consistency, deep comparison correctness, and a certified
-total checker remain unfinished.
+`hybrid_coincidence` proves soundness and completeness under deep normalization,
+four remaining typing obligations, telescope restrictions and two record-telescope
+facts. Test consistency follows from uniqueness of normal forms; deep comparison
+correctness and type-constructor injectivity are also proved under the stated
+assumptions. Typing and conversion use universe equality. A certified executable
+checker remains unfinished; see [PLAN.md](PLAN.md) for the current dependencies.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:
@@ -155,11 +153,48 @@ computes a reducing or stuck outcome, with a derivation of that outcome.
 `DeepNormalizationIn.deep_type_normalization_in`. The class also supplies
 `deep_normalization_in` for a term with its typing and explicit type sorting;
 that operation returns both its normalized type and its normalized term.
-The class asserts existence of finite normalization derivations only; it
-does not assert their uniqueness or characterize declarative conversion.
-These functions decide the **new operational test**. Identifying it with
-the conversion premise of `cumul_iota_irrel` still requires soundness and
-completeness of equi-normalization.
+Its binary field, `deep_conv_normalization_in`, additionally supplies
+comparator-equal normal forms for declaratively convertible terms. This is
+stronger than termination alone; uniqueness is proved separately. Soundness
+and completeness of deep type comparison identify the operational test with
+the conversion premise of `cumul_iota_irrel`, under the assembly's assumptions.
+
+## Typing obligations supplied by normalization (2026-09-17)
+
+[`PCUICNormalCumulTyping.v`](pcuic/theories/Conversion/PCUICNormalCumulTyping.v)
+proves `deep_conv_right_typing`: a conversion from a typed term gives the
+right term the same type. Validity supplies the type's sort, binary
+normalization supplies the right term's normalization, and `deep_normal_typing`
+recovers its typing. This uses only `wf Σ` and `DeepNormalizationIn Σ`.
+
+Applying it to the declarative unfolding rules gives `deep_fix_rhs`,
+`deep_cofix_case_rhs` and `deep_cofix_proj_rhs`. `deep_conv_subst_proj`
+composes the existing parameter-substitution and projection-congruence
+lemmas. None of these proofs uses `cumul_typing_gaps` or coincidence.
+
+`deep_cumul_typing_gaps` retains only branch-spine substitution, irrelevant-iota
+substitution, projection-argument typing and right-case transport.
+`cumul_typing_gaps_of_deep` fills the generic eight-field record from those
+four fields and the proved facts. `hybrid_head_sound_closed` and
+`hybrid_coincidence` use this reduced interface; the generic record remains
+available to the earlier proofs.
+
+The public proof dependencies can be inspected after building:
+
+```coq
+From MetaRocq.PCUIC.Conversion Require Import
+  PCUICNormalCumulTyping PCUICNormalDet PCUICAlgoConvHybridInversion.
+Check @deep_fix_rhs.
+Check @deep_cofix_case_rhs.
+Check @deep_cofix_proj_rhs.
+Check @deep_conv_subst_proj.
+Check @hybrid_coincidence.
+Check @deep_type_ctor_inj.
+Check @normal_derivation_det.
+Print Assumptions hybrid_coincidence.
+Print Assumptions deep_type_ctor_inj.
+Print Assumptions normal_derivation_det.
+```
 
 ## Determinism and weak-head uniqueness (2026-09-15)
 
