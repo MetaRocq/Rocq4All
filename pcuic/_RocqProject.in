@@ -109,19 +109,11 @@ theories/Conversion/PCUICAlgoConvHybridNormalizationTests.v
 theories/Conversion/PCUICAlgoConvHybridBetaTests.v
 theories/Conversion/PCUICAlgoConvSpineTests.v
 theories/Conversion/Legacy/PCUICSoundnessOf.v
-theories/Conversion/Legacy/PCUICConvAssembly.v
 theories/Conversion/Legacy/PCUICAlgoConvSymFix.v
 
 theories/PCUICSN.v
 theories/Conversion/Legacy/PCUICWhnfProgress.v
-theories/Conversion/Legacy/PCUICWhredSR.v
-theories/Conversion/Legacy/PCUICAlgoConvSym.v
 theories/Conversion/Legacy/PCUICWhnfTypeShape.v
-theories/Conversion/Legacy/PCUICAlgoConvEta.v
-theories/Conversion/Legacy/PCUICAlgoConvComplete.v
-theories/Conversion/Legacy/PCUICAlgoConvTrans.v
-theories/Conversion/Legacy/PCUICAlgoConvLegacyIncomplete.v
-theories/Conversion/Legacy/PCUICSymAudit.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
@@ -145,7 +137,6 @@ theories/PCUICConstructSpine.v
 theories/PCUICInjectivity.v
 theories/PCUICRelevanceUnique.v
 theories/PCUICTypeJoin.v
-theories/Conversion/Legacy/PCUICNormalBridge.v
 theories/Conversion/Legacy/PCUICSubstAudit.v
 
 # milestones files #

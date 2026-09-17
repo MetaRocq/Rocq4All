@@ -15,6 +15,25 @@ claims. Current definitions and theorem signatures determine the assumptions.
 [`TO_REVIEW.md`](TO_REVIEW.md) records changes for review; this file tracks
 statements that moved and old references to that review log.
 
+## Unused legacy sources removed
+
+The import closure of the non-legacy PCUIC and safe-checker modules keeps 16
+modules in [`Conversion/Legacy`](pcuic/theories/Conversion/Legacy/README.md).
+Nine unused modules were removed: `PCUICAlgoConvComplete`, `PCUICAlgoConvEta`,
+`PCUICAlgoConvLegacyIncomplete`, `PCUICAlgoConvSym`, `PCUICAlgoConvTrans`,
+`PCUICConvAssembly`, `PCUICNormalBridge`, `PCUICSymAudit`, and `PCUICWhredSR`.
+The unbuilt, unreferenced root file `oldLoopChecking.v` was also removed.
+
+Source comments now describe the retained definitions without pointing to
+removed modules. Historical Markdown links to deleted sources point to their
+last version in Git; the notes below preserve their earlier status.
+
+Validation: a clean PCUIC and safe-checker rebuild passed (`make -j4 all`),
+compiling 139 PCUIC modules and all seven checker modules. The regenerated
+import graph confirms that each retained legacy module has an active consumer.
+The public theorem signature and axiom audit is identical to the pre-cleanup
+output.
+
 ## Statements that moved, and where they went
 
 This table records an earlier refactor. The `cumul_typing_gaps` and

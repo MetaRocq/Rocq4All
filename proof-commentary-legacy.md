@@ -4752,7 +4752,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICConvAssembly
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICConvAssembly.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICConvAssembly.v)
 
 <details>
 <summary>Original line 2: Assemble legacy reduction soundness, conversion soundness, subject reduction, record eta, and type conversion fr…</summary>
@@ -5145,7 +5145,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICWhredSR
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICWhredSR.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICWhredSR.v)
 
 <details>
 <summary>Original line 2: Subject reduction for the legacy weak-head strategy</summary>
@@ -5259,7 +5259,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvSym
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvSym.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICAlgoConvSym.v)
 
 <details>
 <summary>Original line 2: Symmetry at [Conv]</summary>
@@ -5621,7 +5621,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvEta
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvEta.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICAlgoConvEta.v)
 
 <details>
 <summary>Original line 2: Inject neutral comparison at product types by function eta</summary>
@@ -5926,7 +5926,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvComplete
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvComplete.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICAlgoConvComplete.v)
 
 <details>
 <summary>Original line 2: Conditional completeness of legacy algorithmic conversion</summary>
@@ -7157,7 +7157,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvTrans
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvTrans.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICAlgoConvTrans.v)
 
 <details>
 <summary>Original line 2: Conditional transitivity of legacy weak-head comparison by mutual induction on the left derivation</summary>
@@ -7393,7 +7393,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvLegacyIncomplete
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvLegacyIncomplete.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICAlgoConvLegacyIncomplete.v)
 
 <details>
 <summary>Original line 2: Counterexample interface for legacy completeness at blocked irrelevant matches</summary>
@@ -7427,7 +7427,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICSymAudit
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICSymAudit.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICSymAudit.v)
 
 <details>
 <summary>Original line 2: Audit constant and case symmetry obligations</summary>
@@ -7813,7 +7813,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICNormalBridge
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICNormalBridge.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/f06c9ff1844a097720cfab2bd17690dbf9b78d2e/pcuic/theories/Conversion/Legacy/PCUICNormalBridge.v)
 
 <details>
 <summary>Original line 2: The active and legacy weak-head relations coincide rule by rule, yielding unconditional translations of reductio…</summary>

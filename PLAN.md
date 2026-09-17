@@ -2,9 +2,13 @@
 
 Initial audit: 2026-09-17, branch `Rocq4Lean-spec-only`, commit `d62bf0ef`.
 `git pull --ff-only` reported that the branch was already up to date.
-Updated after removing the obsolete conversion-typing gap interface.
+Updated after removing unused legacy source files.
 The assumptions below describe the current source and compiled theorem
 signatures; older status reports in the development notes are historical.
+
+The source tree now excludes nine unused `Conversion/Legacy` modules and the
+old root loop-checking file. The 16 retained legacy modules are dependencies
+of active code; see [the cleanup notes](DEVELOPMENT-NOTES.md#unused-legacy-sources-removed).
 
 ## What is already proved
 

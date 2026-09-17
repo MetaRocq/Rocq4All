@@ -64,16 +64,13 @@ Definition ValidSortStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ t T, Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s.
 
-(** Checking-layer symmetry, proved in [PCUICAlgoConvSym]. Factored fixpoint
-   proofs consume the induction data directly; downstream wrappers can use
-   this assembled statement. *)
+(** Symmetry of legacy checking at a common type. *)
 Definition ConvCheckSymAtStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ t u A,
     Σ ;;; Γ ⊢ t ≤A[Conv] u : A -> Σ ;;; Γ ⊢ u ≤A[Conv] t : A.
 
-(** Weak-head transitivity, supplied by [PCUICAlgoConvTrans.conv_whnf_trans]
-   under its section dependencies. *)
+(** Transitivity of legacy comparison at weak-head normal forms. *)
 Definition ConvWhnfTransStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u v A,
@@ -98,15 +95,12 @@ Definition CoFixTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ mfix idx S,
     Σ ;;; Γ |- tCoFix mfix idx : tSort S -> False.
 
-(** Checking reflexivity specialized to types. [PCUICAlgoConvSym.algo_refl]
-   supplies this interface for downstream audit lemmas. *)
+(** Checking reflexivity specialized to types. *)
 Definition ReflTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ A s,
     Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ ⊢ A ≤A[Conv] A : tSort s.
 
-(** Eta-expand neutral comparisons at product types.
-   [PCUICAlgoConvEta.neutral_at_prod] uses a normalization-based measure
-   because each expansion adds an application to the subjects. *)
+(** Eta-expand neutral comparisons at product types. *)
 Definition NeutralAtProdStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u na A0 B0 M,
@@ -130,17 +124,7 @@ Definition AlgoReflStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ t A, Σ ;;; Γ |- t : A -> Σ ;;; Γ ⊢ t ≤A[Conv] t : A.
 
-(** The NEUTRAL half of the same mutual induction.  The inferred type is
-    EXISTENTIAL, because the neutral judgement computes it rather than
-    receiving it, and the caller relates it to whatever type it has in hand
-    by (O14).
-
-    Not assumed anywhere.  It is taken as an explicit parameter by the
-    [cn_App], [cn_Case] and [cn_Proj] branch lemmas of
-    Conversion/Legacy/PCUICAlgoConvComplete.v, which is what makes those branches
-    exhibitable before the mutual induction that discharges both halves at
-    once is written.  It is named here rather than written out at each of
-    those lemmas so that the three cannot drift apart. *)
+(** Neutral reflexivity returns its inferred type. *)
 Definition AlgoReflNeStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ t A, whne Σ Γ t -> Σ ;;; Γ |- t : A ->
@@ -337,19 +321,8 @@ Definition SpecImpliesAlgoAtStatement {cf : checker_flags}
     forall Γ pb t u A,
     wf_local Σ Γ -> Σ ;;; Γ ⊢ t ≤S[pb] u : A -> Σ ;;; Γ ⊢ t ≤A[pb] u : A.
 
-(** ** And in general, modulo COMPLETENESS
 
-    The congruence is already proved for the SPECIFICATION, in the empty
-    context and at the constant's own universes, by
-    [typing_univ_instance_congr_decl] of Typing/PCUICUnivInstanceCongr.v.  The
-    constant's type is closed, so weakening the algorithmic comparison from
-    the empty context to [Γ] is [weakening_conv_check_0] of
-    Conversion/Legacy/PCUICAlgoConvRename.v followed by [lift_closed].  What is left
-    between the two is the CONVERSE of (O3), completeness of the checking
-    layer at a type comparison.  It is not symmetry, and it is not a
-    consequence of anything assumed in Conversion/Legacy/PCUICAlgoConvSym.v, so this
-    settles the shape of the debt [hConstSym] really carries. *)
-(** [REDUCTION]. Consumed by PCUICSymAudit (hCompleteA). *)
+
 (** Completeness of the checking layer at a type comparison. *)
 Definition CompleteAStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
@@ -388,9 +361,7 @@ Definition SymProjTyStatement {cf : checker_flags}
                ≤A[Conv] subst0 (c' :: List.rev args') pdecl.(proj_type)@[univ']
                : tSort s').
 
-(** Constant symmetry must compare the declared type at two universe
-   instances. [PCUICSymAudit] separates this universe congruence from the
-   direct swap of the neutral rule. *)
+(** Constant symmetry also compares the declared type at both universe instances. *)
 Definition ConstSymStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb c u u' A,
@@ -689,20 +660,6 @@ Definition IrrelFiresStatement {cf : checker_flags}
       (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
     ∑ v, Σ ;;; Γ |- tCase ci p (mkApps (tConstruct ind k u) args) brs ⇝w v.
 
-(** Validity's residue, now a SINGLE fact, about the parameters of an applied
-    inductive.  Two of the three fields of [IndParamsStatement] are proved: the case
-    predicate's spine by [case_predicate_spine_subst] (PCUICCasePredicate.v),
-    and the projection's stored type by [projection_type_valid]
-    (PCUICProjTypeValid.v), which needs nothing beyond [wf Σ].  So only this
-    one travels. *)
-(** [REDUCTION]. Consumed by PCUICConvAssembly (vgp). *)
-(** The [cd_Construct] residue of (O4), [hConstructReindex] of
-    Conversion/Legacy/PCUICAlgoConvType.v.  Same content and same reason as
-    [hCoFixReindex] just below: [cd_Construct] now walks its spine against
-    [type_of_constructor] and carries the re-indexing from the type the spine
-    ends at to its conclusion type, so (O4) has to compose that premise with
-    the type comparison it is handed. *)
-(** [REDUCTION]. Consumed by PCUICConvAssembly (hConstructReindex). *)
 (** The environment-quantified [ConstructReindexStatement]. *)
 Definition ConstructReindexEnvStatement {cf : checker_flags} : Type :=
     forall Σ : global_env_ext, wf Σ -> @ConstructReindexStatement cf Σ.
@@ -717,7 +674,6 @@ Definition CoFixReindexEnvStatement {cf : checker_flags} : Type :=
 Definition RelSortUniqueEnvStatement {cf : checker_flags} : Type :=
     forall Σ : global_env_ext, wf Σ -> @RelSortUniqueStatement cf Σ.
 
-(** [REDUCTION]. Consumed by PCUICConvAssembly (hProjIndices). *)
 (** The environment-quantified [ProjIndicesStatement]. *)
 Definition ProjIndicesEnvStatement {cf : checker_flags} : Type :=
     forall Σ : global_env_ext, wf Σ -> @ProjIndicesStatement cf Σ.

@@ -3,6 +3,12 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-17: unused legacy sources.** Removed nine legacy modules outside
+all active import closures, their build entries, and the unreferenced root
+`oldLoopChecking.v`. The 16 retained legacy modules still support active code.
+Retained proof statements and bodies are unchanged; source comments and
+historical links were updated. See [the cleanup inventory](DEVELOPMENT-NOTES.md#unused-legacy-sources-removed).
+
 **2026-09-17: conversion endpoint typing.** Removed `cumul_typing_gaps`,
 `deep_cumul_typing_gaps`, and their unused adapters. The public
 `cumulSpec0_typing`, `Conversion_implies_typing` and

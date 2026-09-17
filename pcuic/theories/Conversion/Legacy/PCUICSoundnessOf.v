@@ -66,9 +66,7 @@ Let hRecordEta : record_eta_typing Σ :=
   @PCUICRecordEta.record_eta_typing_of cf Σ wfΣ hIndSpine
     hCtorParams hRecordProj.
 
-(** [ValidityProjStatement] itself, from the same two facts.  Exported so that
-    Conversion/Legacy/PCUICAlgoConvComplete.v, which is the only file left with a
-    DIRECT use of it, does not have to rebuild [hIndSpine]. *)
+(** Projection validity from the declared parameter and projection telescopes. *)
 Definition validity_proj_of : @ValidityProjStatement cf Σ :=
   @PCUICRecordEta.validity_proj_of_telescopes cf Σ wfΣ hIndSpine
     hCtorParams hRecordProj.

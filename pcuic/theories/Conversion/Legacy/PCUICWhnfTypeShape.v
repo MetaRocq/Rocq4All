@@ -364,14 +364,7 @@ Qed.
     the SAME single residue, [arity_reach_not_sort], which every consumer of
     this statement already assumes.  So the whole statement costs exactly one
     thing that is not already assumed: the LAMBDA residue. *)
-(** The conversion half, and the only thing [cd_Sort] still costs.  See the
-    note above for the two phrasings that are refutable and why this one is
-    stated at the chain's endpoint instead.
-
-    Consumed by Conversion/Legacy/PCUICAlgoConvComplete.v as [hSortChain], where
-    [refl_at_sort] and [refl_at_prod] discharge reflexivity's [cd_Sort] and
-    [cd_Prod] branches from it and from nothing else.  Two branches for one
-    residue is the reason it is stated over an arbitrary base sort. *)
+(** Compare a base sort with the sort reached by its conversion chain. *)
 Definition sort_chain_leq : Type :=
   forall Γ s0 S,
     sort_chain Σ Γ s0 (tSort S) -> compare_sort Σ Conv s0 S.

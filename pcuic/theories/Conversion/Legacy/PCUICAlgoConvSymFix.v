@@ -152,8 +152,7 @@ Qed.
 (** * Moving a body comparison to the other fixpoint context                  *)
 (* ========================================================================== *)
 
-(** The hypotheses borrowed from the section of Conversion/Legacy/PCUICAlgoConvSym.v.
-    Named there exactly as here. *)
+
 
 (** Generic endpoint typing, supplied from deep normalization in the assembly. *)
 Context (gaps : CumulTypingStatement Σ).
@@ -237,9 +236,7 @@ Let hO4 : AlgoTypeConversionAtStatement Σ :=
       hConstructReindex hCoFixReindex hProjIndices
       Γ pb t u A B s d hB hT.
 
-(** Both sides of a type comparison are types at the index; [conv_check_typed]
-    of PCUICAlgoConvSym.v, repeated here so that this file does not depend on
-    that one. *)
+(** Both sides of a type comparison inhabit the comparison sort. *)
 Lemma conv_check_typed {Γ pb A B S} :
   Σ ;;; Γ ⊢ A ≤A[pb] B : tSort S ->
   (Σ ;;; Γ |- A : tSort S) × (Σ ;;; Γ |- B : tSort S).
@@ -296,15 +293,8 @@ Lemma All2_swap {A B} {R : A -> B -> Type} {l l'} :
   All2 (fun x y => R y x) l' l -> All2 R l l'.
 Proof using Type. induction 1; now constructor. Qed.
 
-(** What the swap consumes: for each paired declaration, the comparison of the
-    two [dtype]s BOTH WAYS, the comparison of the two [dbody]s the other way
-    round in the LEFT fixpoint context at the LEFT type, and the two equations.
-
-    This is exactly what the [cn_Fix] case of the mutual induction of
-    PCUICAlgoConvSym.v has in hand: the forward halves are the rule's
-    [cumul_mfixpoint] premise, the backward halves are [IHcm].  Taking it as
-    data is what keeps everything below [cn_Fix_sym] free of any symmetry
-    assumption. *)
+(** Swapping requires type comparisons in both directions and reversed body
+    comparisons in the left fixpoint context at the left declared type. *)
 Definition fix_swap_data Γ mfix mfix' :=
   All2 (fun d d' =>
       ∑ s, (Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s)
@@ -358,10 +348,7 @@ Proof using Type.
   exact (typing_wf_local hs).
 Qed.
 
-(** The [cn_Fix] case of (O5), NON-CIRCULARLY: the premises are those of the
-    rule and the symmetric sub-comparisons arrive as [fix_swap_data].  This is
-    the form to call from inside the mutual induction of
-    PCUICAlgoConvSym.v. *)
+(** Swap fixpoint blocks using the supplied symmetric sub-comparisons. *)
 Lemma cn_Fix_sym {Γ mfix mfix' idx decl} :
   nth_error mfix idx = Some decl ->
   wf_local Σ Γ ->

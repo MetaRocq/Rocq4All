@@ -62,9 +62,7 @@ Qed.
 Lemma tRel_len_not_closed {Γ : context} : closedn #|Γ| (tRel #|Γ|) -> False.
 Proof using Type. cbn. intro h. apply Nat.ltb_lt in h. lia. Qed.
 
-(** A weak head normal form does not step, so a typed reduction out of one is
-    reflexive.  [red_typed_whnf_refl] of Conversion/Legacy/PCUICAlgoConvSym.v, repeated
-    here so that this file does not depend on the file it audits. *)
+(** A typed reduction from a weak-head normal form is reflexive. *)
 Lemma red_typed_whnf_eq {Γ T t u} :
   whnf Σ Γ t -> red_typed typing Σ Γ T t u -> t = u.
 Proof using wfΣ hTest.
