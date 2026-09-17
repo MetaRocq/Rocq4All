@@ -136,7 +136,7 @@ Proof.
     (consistency_unit_pred kn T) (tConstruct (consistency_unit_ind kn) 0 [])
     [mk_branch [] b] consistency_unit_decl consistency_unit_body consistency_unit_ctor
     [] (mk_branch [] b) S hd (inductive_relevance_declared hd) _ unit_inhabited
-    (existT _ sProp (unit_sorted, eq_refl)) eq_refl eq_refl _ wfΓ _ _).
+    (existT _ sProp (unit_sorted, eq_refl)) eq_refl eq_refl _ wfΓ _ _ eq_refl).
   - intros []; reflexivity.
   - eapply type_Case; [exact hd|exact hbody|exact unit_inhabited|exact hs|exact hbr].
   - change (typing Σ Γ (lift0 0 (consistency_unit_guard kn T)) (tSort S)).
