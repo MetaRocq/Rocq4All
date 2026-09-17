@@ -956,7 +956,8 @@ What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 - the normalization assumption `DeepNormalizationIn`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
-  cofixpoints), and `record_proj_telescope` shared with soundness.
+  cofixpoints). The separate `hybrid_sound_closed` theorem does not need
+  `CoFixTypesPiStatement`.
 
 `PCUICNormalCumulTyping` supplies the other four fields of the generic
 `cumul_typing_gaps` record. Binary normalization and source typing give
@@ -969,8 +970,10 @@ The active assembly now bypasses the remaining gap fields as well.
 `deep_cumulSpec0_sorting` sorts the comparison type by induction on conversion;
 binary normalization then supplies both endpoints in `deep_cumulSpec0_typing`.
 Consumers take the weaker `CumulTypingStatement`. `PCUICNormalRecord` also
-proves the constructor-parameter telescope from normalization and the existing
-let-free parameter restriction. The stronger branch/projection gap fields
+proves both record telescopes from normalization and the existing let-free
+restrictions. The projection proof uses the stored declaration invariant,
+including the substitutions for earlier dependent fields; neither telescope
+is an external hypothesis of the final assembly. The stronger branch/projection gap fields
 remain available to legacy clients but are no longer final-theorem assumptions.
 
 `CaseContextsConvStatement` (along a declarative conversion of two match

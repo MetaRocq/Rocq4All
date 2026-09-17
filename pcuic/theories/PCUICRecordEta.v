@@ -73,16 +73,8 @@ Definition ctor_param_telescope : Type :=
         args ptys T
       × All2 (fun a A => Σ ;;; Γ |- a : A) args ptys.
 
-(** [record_proj_telescope]: what is left of the constructor's type after the
-    parameters is exactly the telescope of the stored projection types,
-    instantiated at the record value [w], and it ends at the record type.
-    This is the [on_projections] invariant of a record declaration; upstream
-    it is [PCUICInductives.declared_projections].
-
-    [T] is quantified rather than taken from [ctor_param_telescope]: since
-    [prod_telescope] has no cumulativity step, the head of the type decides
-    which of its three constructors applies at each step, so [T] is a function
-    of the constructor's type and [args] and the two forms are equivalent. *)
+(** After parameters, constructor domains match the stored projection types.
+   Quantifying the residual [T] lets callers reuse their parameter walk. *)
 Definition record_proj_telescope : Type :=
   forall Γ p mdecl idecl cdecl pdecl univ args w ptys T,
     declared_projection Σ p mdecl idecl cdecl pdecl ->

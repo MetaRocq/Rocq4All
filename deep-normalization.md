@@ -5,7 +5,7 @@ section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
 `hybrid_coincidence` proves soundness and completeness under deep normalization,
-telescope restrictions and the record-projection telescope fact.
+the stated telescope restrictions. Both record-telescope facts are proved.
 Test consistency follows from uniqueness of normal forms; deep comparison
 correctness and type-constructor injectivity are also proved under the stated
 assumptions. Typing and conversion use universe equality. A certified executable
@@ -183,18 +183,25 @@ for legacy consumers.
 [`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v) derives
 `ctor_param_telescope` from the typed parameter substitution and the
 constructor's declared shape. It uses the existing let-free parameter
-restriction. The record-projection telescope remains an explicit hypothesis.
+restriction. `deep_record_proj_telescope` proves the field walk from
+`on_projections` under the existing let-free constructor restriction. It
+identifies each instantiated stored projection type with the constructor domain
+at the preceding projections, and proves the final record type. Both telescope
+facts are supplied internally to coincidence. `hybrid_sound_closed` exposes
+soundness separately and needs no cofix type-shape hypothesis.
 
 The public proof dependencies can be inspected after building:
 
 ```coq
 From MetaRocq.PCUIC.Conversion Require Import
-  PCUICNormalCumulTyping PCUICNormalDet PCUICAlgoConvHybridInversion.
+  PCUICNormalCumulTyping PCUICNormalRecord PCUICNormalDet PCUICAlgoConvHybridInversion.
 Check @deep_fix_rhs.
 Check @deep_cofix_case_rhs.
 Check @deep_cofix_proj_rhs.
 Check @deep_conv_subst_proj.
 Check @deep_cumulSpec0_typing.
+Check @deep_record_proj_telescope.
+Check @hybrid_sound_closed.
 Check @hybrid_coincidence.
 Check @deep_type_ctor_inj.
 Check @normal_derivation_det.
@@ -507,7 +514,7 @@ specification of an algorithm, not yet an executable total conversion checker.
 
 ### Soundness through term normalization certificates (2026-09-15)
 
-The shortest current assembly is
+This earlier assembly is
 [`hybrid_sound_from_normalization`](pcuic/theories/Conversion/PCUICAlgoConvHybridNormalization.v).
 It handles both `Conv` and `Cumul`, with these explicit premises:
 
@@ -516,8 +523,8 @@ It handles both `Conv` and `Cumul`, with these explicit premises:
 | `wf Σ` | Ambient well-formedness. |
 | `DeepNormalizationIn Σ` | Intended normalization assumption, unchanged. |
 | `IrrelevantCaseTestConsistent Σ` | Proved (2026-09-17) with no hypothesis, as a corollary of uniqueness of normal forms: `PCUICNormalDet.irrelevant_case_test_consistent`; the earlier route through the discriminator match and Property 1 is `PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`. |
-| `ctor_param_telescope` | Open: construct the typed parameter walk through the constructor declaration. |
-| `record_proj_telescope` | Open: identify the remaining constructor telescope with the instantiated projection types. |
+| `ctor_param_telescope` | Proved by `deep_ctor_param_telescope` under let-free parameters (2026-09-17). |
+| `record_proj_telescope` | Proved by `deep_record_proj_telescope` under the stated let-free restrictions (2026-09-17). |
 
 [`PCUICNormalReductionSound.v`](pcuic/theories/Conversion/PCUICNormalReductionSound.v)
 proves `deep_normal_term_certificate`: an inhabitant's deep normalization
