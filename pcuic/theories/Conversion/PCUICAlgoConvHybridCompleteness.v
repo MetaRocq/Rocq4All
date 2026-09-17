@@ -63,7 +63,8 @@
     universe instance congruences of Typing/PCUICSubstCongr.v and
     Conversion/PCUICChainProdInj.v.  The inversion properties 4 and 7 are
     proved from binary deep normalization in PCUICAlgoConvHybridInversion.v,
-    which states [hybrid_coincidence], both directions, without them. *)
+    uniqueness of types in PCUICDeepTypeJoin.v, and the former states
+    [hybrid_coincidence], both directions, without any of them. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

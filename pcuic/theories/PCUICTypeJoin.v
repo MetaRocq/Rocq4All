@@ -366,6 +366,36 @@ Definition proj_type_join {cf} (Σ : global_env_ext) : Type :=
     Chain Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[ui])
               (subst0 (c :: List.rev args') pdecl.(proj_type)@[ui']).
 
+(** The four facts about CHAINS and at applied inductives that the induction
+    of section 7 consumes.  Each is a consequence of Property 1 together with
+    weak head normalization; they are stated separately so that the induction
+    serves both weak head presentations.  The legacy instances are proved
+    below from [TypeCtorInjStatement]; the deep ones are in
+    Conversion/PCUICDeepTypeJoin.v. *)
+
+(** Property 1 at two applied inductives. *)
+Definition ind_type_inj {cf} (Σ : global_env_ext) : Type :=
+  forall Γ i u u' args args' s s' S,
+    Σ ;;; Γ |- mkApps (tInd i u) args : tSort s ->
+    Σ ;;; Γ |- mkApps (tInd i u') args' : tSort s' ->
+    Σ ;;; Γ ⊢ mkApps (tInd i u) args ≤S[Conv] mkApps (tInd i u') args' : tSort S ->
+    ∑ mdecl idecl sA, declared_inductive Σ i mdecl idecl
+      × cmp_universe_instance (compare_universe Σ Conv) u u'
+      × conv_spine (fun Δ t v A => Σ ;;; Δ ⊢ t ≤S[Conv] v : A) (typing Σ) Γ
+          (idecl.(ind_type)@[u]) args args' (tSort sA).
+
+(** A chain between two sorts is a [compare_sort]. *)
+Definition chain_sort_compare {cf} (Σ : global_env_ext) : Type :=
+  forall Γ a b, Chain Σ Γ (tSort a) (tSort b) -> compare_sort Σ Conv a b.
+
+(** A chain out of a typed applied inductive collapses to one conversion. *)
+Definition ind_chain_collapse_stmt {cf} (Σ : global_env_ext) : Type :=
+  forall Γ ind mdecl idecl u args Y s,
+    declared_inductive Σ ind mdecl idecl ->
+    Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
+    Chain Σ Γ (mkApps (tInd ind u) args) Y ->
+    ∑ S, Σ ;;; Γ ⊢ mkApps (tInd ind u) args ≤S[Conv] Y : tSort S.
+
 (* ========================================================================== *)
 (** * 3. Collapsing a chain between two applied inductives                    *)
 (*                                                                            *)
@@ -515,6 +545,48 @@ Qed.
 
 End IndChainCollapse.
 
+Section LegacyInstances.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hTest : IrrelevantCaseTestConsistent Σ).
+Context (hInj : TypeCtorInjStatement Σ).
+Context (hO2 : Whred1CumulSpecAtStatement Σ).
+Context (hWhnf : WhnfOfStatement Σ).
+Context (gaps : cumul_typing_gaps Σ).
+
+Lemma ind_type_inj_of_inj : ind_type_inj Σ.
+Proof using hInj.
+  intros Γ i u u' args args' s s' S hs hs' hconv.
+  pose proof (ag := hInj Γ Conv _ _ s s' S (whnf_tInd Σ Γ _ _ _)
+                      (whnf_tInd Σ Γ _ _ _) hs hs' hconv).
+  destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
+  1:{ exfalso. destruct H as (s0 & s0' & e1 & _).
+      exact (tSort_not_mkApps_tInd (eq_sym e1)). }
+  1:{ exfalso. destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
+      exact (tProd_not_mkApps_tInd (eq_sym e1)). }
+  2:{ exfalso. destruct H as [hne _]. exact (whne_tInd_False hne). }
+  destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & hcmp
+                 & md0 & id0 & sA & decli0 & sp).
+  destruct (mkApps_nApp_inj (tInd i u) (tInd i0 u0) args args0 eq_refl e1) as [ei ea].
+  noconf ei. subst args0.
+  destruct (mkApps_nApp_inj (tInd i u') (tInd i u0') args' args0' eq_refl e2) as [ei' ea'].
+  noconf ei'. subst args0'.
+  exists md0, id0, sA. exact (decli0, (hcmp, sp)).
+Qed.
+
+Lemma chain_sort_compare_of_inj : chain_sort_compare Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros Γ a b ch.
+  exact (sort_chain_leq_of_inj hTest hInj hO2 hWhnf gaps Γ a b (chain_sort_chain ch)).
+Qed.
+
+Lemma ind_chain_collapse_of_inj : ind_chain_collapse_stmt Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+  intros Γ ind mdecl idecl u args Y s decli h ch.
+  exact (ind_chain_collapse hTest hInj hO2 hWhnf gaps decli ch s u args h (whred_refl Γ _)).
+Qed.
+
+End LegacyInstances.
+
 (* ========================================================================== *)
 (** * 4. The two binder congruences                                           *)
 (* ========================================================================== *)
@@ -584,10 +656,7 @@ Definition ind_params_let_free {cf} (Σ : global_env_ext) : Type :=
 
 Section ProjJoin.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hInj : TypeCtorInjStatement Σ).
-Context (hO2 : Whred1CumulSpecAtStatement Σ).
-Context (hWhnf : WhnfOfStatement Σ).
+Context (hIndInj : ind_type_inj Σ).
 Context (gaps : cumul_typing_gaps Σ).
 
 (** [proj_type_join].  A projection reads its conclusion type off the
@@ -609,22 +678,8 @@ Proof.
     as (_ & s1 & hs1 & _). cbn in hs1.
   destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc2)
     as (_ & s2 & hs2 & _). cbn in hs2.
-  pose proof (ag := hInj Γ Conv _ _ s1 s2 S (whnf_tInd Σ Γ _ _ _)
-                      (whnf_tInd Σ Γ _ _ _) hs1 hs2 hconv).
-  destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
-  1:{ exfalso. destruct H as (s0 & s0' & e1 & _).
-      exact (tSort_not_mkApps_tInd (eq_sym e1)). }
-  1:{ exfalso. destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
-      exact (tProd_not_mkApps_tInd (eq_sym e1)). }
-  2:{ exfalso. destruct H as [hne _]. exact (whne_tInd_False hne). }
-  destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & hcmp
-                 & md0 & id0 & sA & decli0 & sp).
-  destruct (mkApps_nApp_inj (tInd (proj_ind pr) ui) (tInd i0 u0) args args0
-              eq_refl e1) as [ei ea].
-  noconf ei. subst args0.
-  destruct (mkApps_nApp_inj (tInd (proj_ind pr) ui') (tInd (proj_ind pr) u0')
-              args' args0' eq_refl e2) as [ei' ea'].
-  noconf ei'. subst args0'.
+  destruct (hIndInj Γ _ _ _ _ _ s1 s2 S hs1 hs2 hconv)
+    as (md0 & id0 & sA & decli0 & hcmp & sp).
   assert (edecl : (md0, id0) = (mdecl, idecl)).
   { unshelve eapply declared_inductive_to_gen in decli0; tea.
     unshelve eapply declared_inductive_to_gen in decli; tea.
@@ -723,7 +778,7 @@ Qed.
 
 Section CaseJoin.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hInj : TypeCtorInjStatement Σ).
+Context (hIndInj : ind_type_inj Σ).
 Context (gaps : cumul_typing_gaps Σ).
 
 (** [case_type_join].  A match reads its conclusion type off the scrutinee's
@@ -748,29 +803,15 @@ Proof.
     as (_ & s1 & hs1 & _). cbn in hs1.
   destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc2)
     as (_ & s2 & hs2 & _). cbn in hs2.
-  pose proof (ag := hInj Γ Conv _ _ s1 s2 S (whnf_tInd Σ Γ _ _ _)
-                      (whnf_tInd Σ Γ _ _ _) hs1 hs2 hconv).
-  destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
-  1:{ exfalso. destruct H as (s0 & s0' & e1 & _).
-      exact (tSort_not_mkApps_tInd (eq_sym e1)). }
-  1:{ exfalso. destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
-      exact (tProd_not_mkApps_tInd (eq_sym e1)). }
-  2:{ exfalso. destruct H as [hne _]. exact (whne_tInd_False hne). }
-  destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & hcmp
-                 & md0 & id0 & sA & decli0 & sp).
-  destruct (mkApps_nApp_inj (tInd ci.(ci_ind) p.(puinst)) (tInd i0 u0) _ args0
-              eq_refl e1) as [ei ea].
-  noconf ei. subst args0.
-  destruct (mkApps_nApp_inj (tInd ci.(ci_ind) p.(puinst))
-              (tInd ci.(ci_ind) u0') _ args0' eq_refl e2) as [ei' ea'].
-  noconf ei'. subst args0'.
+  destruct (hIndInj Γ _ _ _ _ _ s1 s2 S hs1 hs2 hconv)
+    as (md0 & id0 & sA & decli0 & hcmp & sp).
   assert (edecl : (md0, id0) = (mdecl, idecl)).
   { unshelve eapply declared_inductive_to_gen in decli0; tea.
     unshelve eapply declared_inductive_to_gen in decli; tea.
     destruct (declared_inductive_inj decli0 decli) as [-> ->]. reflexivity. }
   noconf edecl.
   rewrite (ind_type_arity (Σ := Σ) decli) in sp.
-  clear ag e1 e2 hcmp decli0.
+  clear hcmp decli0.
   (* the spine, as a substitution for the whole arity *)
   pose proof hside as hside0.
   destruct hside0 as [eqnpars wfpred cu wfpctx convpctx allowelim elimrel
@@ -877,20 +918,16 @@ End CaseJoin.
 
 Section Join.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hInj : TypeCtorInjStatement Σ).
-Context (hO2 : Whred1CumulSpecAtStatement Σ).
-Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 Context (htel : ind_telescope_let_free Σ).
+Context (hSort : chain_sort_compare Σ) (hProd : chain_tProd_inj Σ)
+        (hIndC : ind_chain_collapse_stmt Σ) (hIndInj : ind_type_inj Σ).
 
 (** A chain between two sorts is a [compare_sort], by Property 1. *)
 Local Lemma chain_sorts_compare {Γ a b} :
   Chain Σ Γ (tSort a) (tSort b) -> compare_sort Σ Conv a b.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  intro ch.
-  exact (sort_chain_leq_of_inj hTest hInj hO2 hWhnf gaps Γ a b
-           (chain_sort_chain ch)).
+Proof using hSort.
+  intro ch. exact (hSort Γ a b ch).
 Qed.
 
 (** A chain under a binder, substituted at a fixed argument.  The sort index
@@ -907,7 +944,7 @@ Proof using wfΣ gaps.
 Qed.
 
 Theorem typing_join : type_join Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+Proof using wfΣ gaps htel hSort hProd hIndC hIndInj.
   intros Γ0 t. revert Γ0.
   induction t using term_forall_list_ind; intros Γ A B hA hB.
   - (* tRel *)
@@ -949,7 +986,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
       as (na1 & A1 & B1 & s1 & hP1 & hf1 & ha1 & ch1).
     destruct (app_typing_chain hB _ _ eq_refl)
       as (na2 & A2 & B2 & s2 & hP2 & hf2 & ha2 & ch2).
-    destruct (chain_tProd_inj_of_inj hTest hInj hO2 hWhnf gaps Γ
+    destruct (hProd Γ
                 na1 A1 B1 na2 A2 B2 s1 s2 hP1 hP2 (IHt1 Γ _ _ hf1 hf2))
       as [_ chcod].
     refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
@@ -983,9 +1020,8 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
     refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
     destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
       as (_ & sc1 & hsc1 & _). cbn in hsc1.
-    exact (case_type_join_of hInj gaps htel Γ _ _ _ md1 id1 indices1 indices2 ps1 hdecl1 hside1 hret1 hc1 hc2
-             (ind_chain_collapse hTest hInj hO2 hWhnf gaps hdecl1
-                (IHt Γ _ _ hc1 hc2) sc1 _ _ hsc1 (whred_refl Γ _))).
+    exact (case_type_join_of hIndInj gaps htel Γ _ _ _ md1 id1 indices1 indices2 ps1 hdecl1 hside1 hret1 hc1 hc2
+             (hIndC Γ _ _ _ _ _ _ sc1 hdecl1 hsc1 (IHt Γ _ _ hc1 hc2))).
   - (* tProj *)
     destruct (proj_typing_chain hA _ _ eq_refl)
       as (ui1 & md1 & id1 & cd1 & pd1 & args1 & hdecl1 & hc1 & hlen1 & ch1).
@@ -1000,11 +1036,10 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
     refine (chain_trans (chain_sym ch1) (chain_trans _ ch2)).
     destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) hc1)
       as (_ & sc1 & hsc1 & _). cbn in hsc1.
-    exact (proj_type_join_of hInj gaps (ind_params_let_free_of_telescope htel)
+    exact (proj_type_join_of hIndInj gaps (ind_params_let_free_of_telescope htel)
              Γ _ _ md1 id1 cd1 pd1 ui1 args1 ui2 args2
              hdecl1 hc1 hc2 hlen1 hlen2
-             (ind_chain_collapse hTest hInj hO2 hWhnf gaps hdecl1.p1.p1
-                (IHt Γ _ _ hc1 hc2) sc1 _ _ hsc1 (whred_refl Γ _))).
+             (hIndC Γ _ _ _ _ _ _ sc1 hdecl1.p1.p1 hsc1 (IHt Γ _ _ hc1 hc2))).
   - (* tFix *)
     destruct (fix_typing_decl hA _ _ eq_refl) as [decl hnth].
     exact (chain_trans (chain_sym (fix_typing_chain hA _ _ _ eq_refl hnth))
@@ -1030,15 +1065,13 @@ End Join.
 
 Section Collapse.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hInj : TypeCtorInjStatement Σ).
-Context (hO2 : Whred1CumulSpecAtStatement Σ).
-Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 Context (htel : ind_telescope_let_free Σ).
+Context (hSort : chain_sort_compare Σ) (hProd : chain_tProd_inj Σ)
+        (hIndC : ind_chain_collapse_stmt Σ) (hIndInj : ind_type_inj Σ).
 
 Local Definition hJoin : type_join Σ :=
-  typing_join hTest hInj hO2 hWhnf gaps htel.
+  typing_join gaps htel hSort hProd hIndC hIndInj.
 
 (** Two sorts of one type are related by ONE step, at the sort above the
     second.  This is [cumul_Sort] over the [compare_sort] Property 1 reads
@@ -1046,14 +1079,13 @@ Local Definition hJoin : type_join Σ :=
 Lemma sorts_of_type_step {Γ A s s'} :
   Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ |- A : tSort s' ->
   Σ ;;; Γ ⊢ tSort s ≤S[Conv] tSort s' : tSort (Sort.super s').
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+Proof using wfΣ gaps htel hSort hProd hIndC hIndInj.
   intros h h'.
   apply cumul_Sort.
   - exact (typing_wf_local h).
   - exact (typing_wf_sort wfΣ h).
   - exact (typing_wf_sort wfΣ h').
-  - exact (sort_chain_leq_of_inj hTest hInj hO2 hWhnf gaps Γ s s'
-             (chain_sort_chain (hJoin Γ A (tSort s) (tSort s') h h'))).
+  - exact (hSort Γ s s' (hJoin Γ A (tSort s) (tSort s') h h')).
 Qed.
 
 (** Collapsing a chain into ONE conversion.  The chain's steps are at
@@ -1063,7 +1095,7 @@ Qed.
 Lemma chain_collapse {Γ A B s} :
   Σ ;;; Γ |- A : tSort s -> Chain Σ Γ A B ->
   ∑ S, Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort S.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+Proof using wfΣ gaps htel hSort hProd hIndC hIndInj.
   intros hA ch. induction ch as [X|X Y Z [S1 st] ch IH] in s, hA |- *.
   - exists s. exact (cumul_Refl typing Σ Γ Conv X (tSort s) hA).
   - destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv X Y (tSort S1) st)
@@ -1083,8 +1115,8 @@ Qed.
 (** [DeepTypeAgree] of Conversion/PCUICNormalComplete.v.  The conversion
     already types both its sides at its own index, so the two given types are
     each joined to that index, and validity sorts the left one. *)
-Theorem deep_type_agree_closed : DeepTypeAgree Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+Theorem deep_type_agree_of : DeepTypeAgree Σ.
+Proof using wfΣ gaps htel hSort hProd hIndC hIndInj.
   intros Γ t u A B C ht hu hconv.
   destruct (cumulSpec0_typing Σ wfΣ gaps Γ Conv t u C hconv) as [htC huC].
   destruct (validity_mod (validity_global_of (wfΣ := wfΣ)) ht)
@@ -1112,18 +1144,28 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (gaps : cumul_typing_gaps Σ).
 Context (htel : ind_telescope_let_free Σ).
 
+(** [DeepTypeAgree] from the legacy presentation's residues. *)
+Theorem deep_type_agree_closed : DeepTypeAgree Σ.
+Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
+  exact (deep_type_agree_of gaps htel
+           (chain_sort_compare_of_inj hTest hInj hO2 hWhnf gaps)
+           (chain_tProd_inj_of_inj hTest hInj hO2 hWhnf gaps)
+           (ind_chain_collapse_of_inj hTest hInj hO2 hWhnf gaps)
+           (ind_type_inj_of_inj hInj)).
+Qed.
+
 (** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v. *)
 Theorem relevance_exclusive_closed : relevance_exclusive Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
   exact (relevance_exclusive_of_agree hTest hInj hO2 hWhnf gaps
-           (deep_type_agree_closed hTest hInj hO2 hWhnf gaps htel)).
+           deep_type_agree_closed).
 Qed.
 
 (** [RelSortUniqueStatement], the [hRelUniq] of Conversion/Legacy/PCUICAlgoConvType.v. *)
 Theorem rel_sort_unique_closed : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
   exact (rel_sort_unique_of_agree hTest hInj hO2 hWhnf gaps
-           (deep_type_agree_closed hTest hInj hO2 hWhnf gaps htel)).
+           deep_type_agree_closed).
 Qed.
 
 End Closed.

@@ -139,9 +139,12 @@ Definition DeepTypeCompleteNe {cf : checker_flags} (Σ : global_env_ext) : Type 
     types to one between the conclusion types.  Both are stated at ONE
     conversion at a sort, which is the form Property 1 consumes, so no chain
     reasoning is left in either.  Both are PROVED there, from Property 1 and
-    the standing let-free restriction on declared arities, so this statement
-    is [PCUICTypeJoin.deep_type_agree_closed]: it costs the development's
-    global residues, Property 1 and that restriction, and nothing else.
+    the standing let-free restriction on declared arities.  The induction
+    itself takes four chain statements; [PCUICTypeJoin.deep_type_agree_closed]
+    instantiates them from the legacy weak head presentation, and
+    [PCUICDeepTypeJoin.deep_type_agree] from deep normalization and
+    [DeepTypeCtorInjStatement], which is the form the hybrid coincidence
+    uses.
 
     It also carries the whole of the RELEVANCE layer's last assumption.
     PCUICRelevanceUnique.v proves [relevance_exclusive] of

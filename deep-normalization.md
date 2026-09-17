@@ -704,8 +704,11 @@ sides of a declarative conversion normalize to normal forms equal under
 artifact's `toConv`, is proved as `normal_derivation_to_conv`: two derivations
 with equal normal forms have declaratively related subjects. The remaining
 hypotheses of `hybrid_coincidence` are named in `TO_REVIEW.md` (section 1-):
-normalization, uniqueness of types, Property 1, and let-free and record
-telescopes.
+normalization, Property 1, and let-free and record telescopes. Uniqueness of
+types (`DeepTypeAgree`, `DeepProofAgree`) is proved in
+[`PCUICDeepTypeJoin.v`](pcuic/theories/Conversion/PCUICDeepTypeJoin.v), which
+instantiates the chain statements of `PCUICTypeJoin.v` with deep weak head
+normal forms.
 
 No new axiom or admitted proof is introduced. `Print Assumptions` reports
 inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
@@ -736,8 +739,8 @@ In particular, the next metatheory step must address:
 3. Stability under **injective** renamings: identifying variables may turn
    unequal normal forms into equal ones, so arbitrary-renaming stability is
    false for the stuck-match test.
-4. Discharge the remaining hypotheses of `hybrid_coincidence`: uniqueness
-   of types and Property 1.
+4. Discharge the remaining hypotheses of `hybrid_coincidence`, starting
+   with Property 1.
 5. Migration of progress, total checking, and the remaining injectivity
    consequences off the legacy presentation. The generic spine traverses
    lets now; older substitution lemmas restricted to assumption contexts

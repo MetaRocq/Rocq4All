@@ -7,7 +7,8 @@
     [ConstructorInjStatement] and [CoFixInjStatement].  This file proves the
     four of them from [PCUICNormal.DeepNormalizationIn] and states the
     coincidence of the hybrid algorithm with the declarative conversion
-    without them.
+    without them, and without uniqueness of types ([DeepTypeAgree],
+    [DeepProofAgree]), which PCUICDeepTypeJoin.v proves.
 
     ** The route, after the POPL artifact
 
@@ -42,7 +43,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvSubst
      PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalHeadSound.
 From MetaRocq.PCUIC Require PCUICTelescopeChain PCUICIotaTyping PCUICRecordEta PCUICIndSpine.
-From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord.
+From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord PCUICDeepTypeJoin.
 From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvSymFix PCUICNormalCaseRelevance.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -1643,19 +1644,21 @@ Context (gaps : cumul_typing_gaps Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : PCUICAlgoConvHybridSound.HybridHeadSound Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
-Context (hAg : DeepTypeAgree Σ).
-Context (hProof : DeepProofAgree Σ).
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 Context (hCoFixPi : CoFixTypesPiStatement Σ).
 Context (hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ)
         (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
 
-(** Coincidence of the hybrid algorithm with the declarative conversion. *)
+(** Coincidence of the hybrid algorithm with the declarative conversion.
+    Uniqueness of types is [PCUICDeepTypeJoin.deep_type_agree], and the
+    inversion properties are proved above. *)
 Theorem hybrid_coincidence Γ pb t u A :
   (cumulSpec0 typing Σ Γ pb t u A -> hybrid_conv_check Σ Γ pb t u A) ×
   (hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
 Proof.
+  pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   pose proof (hNe := neutral_inversion gaps hInj hAg hProof hIndLF hCtorLF hCtorParams hRecordProjs hTest).
   pose proof (hCN := canonical_neutral (wfΣ := wfΣ) hTest).
   pose proof (hCI := constructor_inj gaps hInj hAg hProof hIndLF hCtorLF hCtorParams hRecordProjs hTest).
