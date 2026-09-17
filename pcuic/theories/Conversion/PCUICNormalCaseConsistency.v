@@ -4,7 +4,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
   PCUICLiftSubst PCUICTyping PCUICCumulativitySpec PCUICWeakeningTyp PCUICWfUniverses PCUICClosedTyp
   PCUICNormalCaseConversionTests PCUICNormalInjectivity PCUICNormalSound
-  PCUICNormalReduction PCUICNormal PCUICNormalFormEquality PCUICAlgoConvHybridCase.
+  PCUICNormalReduction PCUICNormal PCUICNormalFormEquality PCUICAlgoConvHybridCase
+  PCUICNormalDet.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
@@ -58,12 +59,8 @@ Lemma deep_type_unique_inhabited_with_unit (hInj : DeepTypeCtorInjStatement Σ)
   typing Σ Γ a A -> deep_type Σ Γ A n s -> deep_type Σ Γ A n' s' ->
   normal_form_eqb Σ n n' = true.
 Proof.
-(* WORK IN PROGRESS. Uniqueness of normal forms is now proved directly by
-   induction on derivations ([PCUICNormalDet]); the construction below, which
-   derived it from constructor injectivity, is being retired. It no longer
-   goes through because the two normalizations may sit at different sorts,
-   which the product rule's sort side condition now distinguishes. *)
-Admitted.
+  intros. eapply deep_type_unique; eassumption.
+Qed.
 
 (** Any [A] embeds in the inhabited type [A -> Prop]: its inhabitant
     returns [ProofUnit]. Thus no inhabitant of [A] is required. The sort
@@ -73,10 +70,8 @@ Theorem deep_type_unique_with_unit (hInj : DeepTypeCtorInjStatement Σ)
   deep_type Σ Γ A n s -> deep_type Σ Γ A n' s' ->
   normal_form_eqb Σ n n' = true.
 Proof.
-(* WORK IN PROGRESS. Uniqueness of normal forms is now proved directly by
-   induction on derivations ([PCUICNormalDet]); the construction below, which
-   derived it from constructor injectivity, is being retired. *)
-Admitted.
+  intros. eapply deep_type_unique; eassumption.
+Qed.
 End SingletonSeparation.
 
 
@@ -104,8 +99,8 @@ Proof.
   pose proof (irrelevant_case_right_unique d d') as er.
   rewrite -ec -el in hl'. rewrite -ec -er in hr'.
   apply normal_form_eqb_compat.
-  - exact (deep_type_unique_with_unit hd (ic_context_wf d) hInj _ _ _ _ _ hl hl').
-  - exact (deep_type_unique_with_unit hd (ic_context_wf d) hInj _ _ _ _ _ hr hr').
+  - exact (deep_type_unique hl hl').1.
+  - exact (deep_type_unique hr hr').1.
 Qed.
 
 Corollary irrelevant_case_test_consistent_same_indices Γ ci p c brs
