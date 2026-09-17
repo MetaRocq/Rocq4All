@@ -1,65 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * (O4) Type conversion is admissible for the algorithmic system.
-
-    The statement is [AlgoTypeConversionStatement] of PCUICAlgoConv.v: a
-    comparison at [A] is a comparison at any [B] the algorithmic system itself
-    puts above [A].  It is what makes leaving [cumul_Cumul] out of the
-    algorithmic rules legitimate; see design note, section 6.
-
-    ** The shape of the proof, and why it is not logrel-mltt's
-
-    logrel-mltt proves the same thing in Definition/Conversion/Conversion.agda,
-    as [convConv↑Term] and [convConv↓Term], from a DECLARATIVE type equality
-    [Γ ⊢ A ≡ B].  Every case there has to recover the shape of [B] from that
-    equality, which is what [Definition/Typed/Consequences/Equality.agda] is
-    for ([ℕ≡A], [U≡A-whnf], [ne≡A], [Π≡A]), and the [η-eq] case additionally
-    needs [injectivity] to split [Π F ▹ G ≡ Π F′ ▹ G′].
-
-    Here the hypothesis is the ALGORITHMIC comparison [A ≤A[Conv] B : tSort S],
-    which is already syntax directed: casing on it hands over the shape of both
-    sides AND the comparisons of their components.  So none of
-    [Consequences/Equality.agda] is needed, and neither is Pi injectivity: what
-    [injectivity] extracts there, [cd_Prod] simply carries here.  That is the
-    payoff of stating (O4) over the algorithmic relation rather than the
-    declarative one.
-
-    ** What is assumed
-
-    All of it is named, and none of it is new:
-
-    - (O2) and (O14), from which (O3) follows, and (O3) is what turns a type
-      comparison into the [cumulSpec0] derivation [type_Cumul] consumes.
-      Retyping the typing premises of a rule is most of the work in most
-      cases.  (O3) itself is PROVED here; what the section takes is the eight
-      hypotheses it is proved from in Conversion/Legacy/PCUICSoundnessOf.v.
-    - [no_sort_at_sProp] of Conversion/PCUICSortRelevance.v: a sort is never
-      itself of an irrelevant sort.  Without it [cd_PI] could be the reason two
-      TYPES are related, and then the relation between them carries nothing.
-    - [arity_reach_not_sort] of PCUICRecordEta.v: the ONE residue that both "a
-      constructor spine is not a type" and "a bare cofixpoint is not a type"
-      reduce to, so [NoCtorAtSortStatement] and [CoFixTyStatement] are proved
-      here rather than assumed.  Same role as the previous item, for
-      [cd_Construct] and [cd_CoFix] read as comparisons of two types.
-    - [RelSortUniqueStatement]: the relevance of the sort a term inhabits does
-      not depend on which typing derivation is used.  This is what moves
-      [cd_PI]'s [is_irrelevant] from the old type index to the new one.
-    - [hConstructReindex] and [hCoFixReindex]: the re-indexing premise those
-      two rules carry, composed with the type comparison, which IS
-      transitivity of the algorithmic relation at a sort index.
-    - [hProjIndices], the [cd_eta_record] residue: for the two spines and the
-      two universe instances that [cd_Ind] actually relates, the projection
-      types substituted over them compare.  This is (O15) of
-      Conversion/Legacy/PCUICAlgoConvSubst.v followed by (O8) at a sort, and it
-      mentions no projection comparison.
-
-      The looser shape, which moves a projection comparison with NOTHING
-      relating the two spines or the two universe instances, is REFUTABLE, by
-      [proj_types_refutes] of Conversion/Legacy/PCUICSubstAudit.v; [hProjIndices]
-      avoids it by quantifying over the data [cd_Ind] carries.  The
-      [cd_eta_record] case is closed inside the induction, from [IHa] and
-      [alli_proj_types_move].
-
-    plus (O12) and the uniqueness of weak head normal forms, both proved. *)
+(** Admissibility of algorithmic type conversion. Invert the algorithmic
+   comparison of expected types to recover matching shapes, then rebuild each
+   comparison rule using context transport and the explicit reindexing
+   hypotheses. Longer notes: [proof-commentary-legacy.md#pcuicalgoconvtype]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -99,44 +42,21 @@ Context (gaps : cumul_typing_gaps Σ).
 Context (hSort : @no_sort_at_sProp cf Σ)
         (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4.  [NoCtorAtSortStatement] and
-    [CoFixTyStatement] are derived from it just below, so neither is
-    assumed. *)
+(** [arity_reach_not_sort] excludes both constructor spines and bare
+   cofixpoints from sort types. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude constructor spines from sort types. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude bare cofixpoints from sort types. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
-(** (O3) is where the [cumulSpec0] derivations come from.  At the two
-    checking layers it is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
-(** What VALIDITY costs here.  [PCUICValidityFull.validity_global_of] proves
-    validity by an induction with [isType] as its predicate, filling all five
-    global head cases; the only residue is [telescope_chain_app], one
-    application step down a telescope over a rigid codomain, which is
-    injectivity of [tProd] for the typed conversion.
-    Conversion/PCUICTypeShape.v and PCUICConstructSpine.v park the same fact at
-    other codomains.  (O10)'s [ind_spine_inversion] and [record_eta_typing] are
-    reconstructed from it, so neither of those is assumed, and the sort of a
-    PROJECTION's instantiated type is
-    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    below and validity. *)
-
-(** (O2)'s three gaps other than validity, each documented where it is
-    defined in Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(** Dependencies used to instantiate checking-layer soundness from
+   [PCUICSoundnessOf], including the reduction and record-eta obligations
+   below. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -157,25 +77,17 @@ Context (hDeepSound : DeepTypeComparisonSound Σ).
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate checking-layer soundness. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate weak-head comparison soundness. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** The re-indexing premise of [cd_Construct] and of [cd_CoFix], composed with
-    the type comparison the case is given.  Composing two conversions at a sort
-    index IS transitivity of the algorithmic relation, which is proved at the
-    whnf layer as [conv_whnf_trans] of Conversion/Legacy/PCUICAlgoConvTrans.v; that
-    file cannot be imported here, since it goes through
-    Conversion/Legacy/PCUICAlgoConvComplete.v, which needs (O4), so the import would
-    close a cycle.  Hence both are parked, in the shape the case meets.  Their
-    comments in Conversion/Legacy/PCUICOpenStatements.v record the refutation tried
-    against each. *)
+(** Reindex constructor and cofixpoint comparisons after changing the expected
+   type. These restricted transitivity hypotheses remain explicit to avoid a
+   cycle through completeness and type conversion. *)
 Context (hConstructReindex : ConstructReindexStatement Σ).
 
 Context (hCoFixReindex : CoFixReindexStatement Σ).
@@ -562,21 +474,8 @@ Qed.
 
 End TypeConversion.
 
-(* ========================================================================== *)
-(** * (O4) at the type of [PCUICAlgoConv.AlgoTypeConversionStatement]         *)
-(*                                                                            *)
-(*  The section's hypotheses, taken uniformly in [Σ], which is the whole of   *)
-(*  what [conv_type_conv] costs: relevance exclusivity, already isolated by   *)
-(*  Conversion/Legacy/PCUICNormalLegacy.v; [gaps], the obligations                  *)
-(*  [PCUICCumulTyping.cumulSpec0_typing] rests on; [hSort]; [hArityReach],    *)
-(*  the ONE residue that both of the facts, a constructor spine is not a type *)
-(*  and a bare cofixpoint is not a type, reduce to; uniqueness of the         *)
-(*  relevance of a term's sort; the eight hypotheses (O3) is PROVED from in   *)
-(*  Conversion/Legacy/PCUICSoundnessOf.v; the two re-indexings [hConstructReindex]   *)
-(*  and [hCoFixReindex]; and last the index comparison [hProjIndices] that    *)
-(*  the [cd_eta_record] case is left with once it is closed from its own      *)
-(*  induction hypothesis.  Nothing here is new.                               *)
-(* ========================================================================== *)
+(* Assemble type-conversion admissibility with the section dependencies
+   quantified uniformly over environments. *)
 
 Theorem algo_type_conversion {cf : checker_flags}
   (hTest : forall Σ : global_env_ext, wf Σ -> IrrelevantCaseTestConsistent Σ)

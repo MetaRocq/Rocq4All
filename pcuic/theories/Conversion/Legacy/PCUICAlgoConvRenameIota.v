@@ -1,40 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The [wh_iota_irrel] case of [whred1_rename]
-
-    Conversion/Legacy/PCUICAlgoConvRename.v proves every case of [whred1_rename] but
-    one, the [wh_iota_irrel] step, whose reduct is the projection list
-    [make_projections] builds.  This file proves that case, from the rule's own
-    premises and from four SHAPE equations relating the predicate and the
-    branch to the inductive declaration.
-
-    ** Why the shape equations are separate
-
-    Typing/PCUICRenameTyp.v already pushes a renaming through the very same
-    reduct, in [cumul_iota_irrel_rename], and it is allowed to read
-    [wf_predicate] and [wf_branch] off the [type_Case] side conditions the
-    [cumul_iota_irrel] rule carries.  [wh_iota_irrel] carries
-    [PCUICReduction.red_iota_irrel]'s premises only: a [declared_inductive], a
-    typing of the constructor spine, an [is_irrelevant], two [nth_error]s, a
-    [wf_local] and a conversion.  None of them pins the predicate's parameter
-    list to [ind_npars], its context to the indices, or the branch context to
-    the constructor arguments, and a well typed instance where they are NOT
-    pinned does exist: over an inductive in [SProp] with no parameter, no
-    index and one nullary constructor, a predicate with an EMPTY [pcontext]
-    satisfies all seven premises while [wf_predicate] fails, since
-    [wf_predicate] asks for one binder per index plus one for the scrutinee.
-    So "the shape equations follow from the rule's premises" is refutable and
-    is not what is assumed anywhere; what Conversion/Legacy/PCUICAlgoConvRename.v
-    keeps instead is the complementary CASE of the very statement it wants,
-    which is a sub-statement of it and hence neither false nor vacuous.
-
-    ** What is proved here
-
-    Only the lengths of the predicate and of the branch are used, never the
-    binder annotations [wf_predicate] and [wf_branch] also constrain, so the
-    two commutation lemmas of Typing/PCUICRenameTyp.v are restated over the
-    lengths alone ([rename_case_predicate_context_len],
-    [rename_case_branch_type_len]); the original lemmas are untouched and
-    still say what they said. *)
+(** Renaming of the projection reduct used by irrelevant iota. Length
+   equations for the predicate and branch contexts align binder shifts;
+   [typing_tCase_shape] obtains them from a typing derivation. Longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvrenameiota]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -231,32 +199,9 @@ Proof.
   rewrite map2_length; len.
 Qed.
 
-(* ========================================================================== *)
-(** * The shape equations, read off a typing of the [tCase]                   *)
-(* ========================================================================== *)
-
-(** [wh_iota_irrel] does not pin the four numbers.  A TYPING of the subject
-    does pin them: [type_Case] carries [case_side_conditions] and
-    [case_branch_typing], and [wf_predicate], the branch's
-    [eq_context_upto_names] and [wf_branches] between them give all four.
-
-    PCUICInversion.v is not in [_RocqProject] on this branch (its dependencies
-    are the untyped conversion stack this branch does not build), so the
-    inversion is written here, and NARROWLY: only the four numbers
-    [case_shape] asks for are extracted, never the rest of the side
-    conditions.  Only two rules can conclude at a [tCase], [type_Case] and
-    [type_Cumul], and the second only threads the induction hypothesis
-    through.
-
-    Stated OUTSIDE the section below, with [Σ] explicit, because the
-    constructors of [typing] quantify over the environment: an induction on a
-    typing derivation generalises it, and a motive mentioning a FIXED section
-    variable cannot be formed.  Conversion/Legacy/PCUICWhnfTypeShape.v states
-    [typing_lam_type] the same way and says so.
-
-    The branch half is an [All2i] over the constructors, since that is the
-    shape [case_branch_typing] hands it in; [All2i_nth_error_r] and friends
-    read the single branch out of it. *)
+(* Extract only the context and parameter lengths needed by [case_shape].
+   Inversion follows [type_Case] and passes through [type_Cumul], without
+   importing the upstream inversion stack. *)
 Lemma typing_tCase_shape {cf : checker_flags} {Σ : global_env_ext} {Γ t T}
   (H : Σ ;;; Γ |- t : T) :
   forall ci p c brs, t = tCase ci p c brs ->

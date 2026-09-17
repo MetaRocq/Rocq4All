@@ -1,33 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The inversion properties 4 and 7 from binary deep normalization
-
-    [PCUICAlgoConvHybridCompleteness.hybrid_complete] takes the inversion
-    properties of Lennon-Bertrand (FSCD 2025) as hypotheses: Property 7,
-    [NeutralInversionStatement], and Property 4, [CanonicalNeutralStatement],
-    [ConstructorInjStatement] and [CoFixInjStatement].  This file proves the
-    four of them from [PCUICNormal.DeepNormalizationIn] and states the
-    coincidence of the hybrid algorithm with the declarative conversion
-    without them, and without uniqueness of types ([DeepTypeAgree],
-    [DeepProofAgree]), which PCUICDeepTypeJoin.v proves.
-
-    ** The route, after the POPL artifact
-
-    The artifact behind "Consolidating Equality in a Proof Irrelevant
-    Universe" derives these inversions from two facts: a declarative
-    conversion normalizes both sides to the SAME normal form (its [DeclToDn],
-    here the binary field [deep_conv_normalization_in]), and two derivations
-    with equal normal forms have declaratively related subjects (its
-    [toConv], here [normal_derivation_to_conv]).  The second is an induction
-    over the left derivation, inverting the right one at each normal form.
-    Neutrals are related by [decl_ne], spines by [spine_rel] (a declarative
-    spine that may convert its telescope), and term judgments also relate
-    their types, which the proof irrelevant matches need for their
-    scrutinees.
-
-    The inversion properties then read the normal forms: at a rigid relevant
-    type a weak head normal term is neutral exactly when its normal form is,
-    and a constructor or cofixpoint application has a normal form with the
-    same head. *)
+(** Derive canonical and neutral inversion from binary deep normalization:
+   declaratively convertible subjects share a deep form, and
+   [normal_derivation_to_conv] recovers conversion from matching forms.
+   Combine these results with type agreement to assemble
+   [hybrid_coincidence]. Longer notes:
+   [proof-commentary.md#pcuicalgoconvhybridinversion]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

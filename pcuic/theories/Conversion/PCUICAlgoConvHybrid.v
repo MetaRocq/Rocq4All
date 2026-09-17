@@ -6,19 +6,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICAlgoConv PCUICNormal.
 From Equations Require Import Equations.
 
-(** Hybrid algorithmic conversion. Ordinary checking reduces only to weak
-    head normal form. Deep normalization is used by [PCUICNormal.whred1] and
-    [blocked_irrelevant_case] solely for the type tests of irrelevant matches.
-    A blocked proof match compares predicates and branches; its scrutinees
-    are related by proof irrelevance, never by the neutral comparison.
-
-    The legacy development remains in [PCUICAlgoConv]. Only its generic
-    spine/list machinery is reused here. No legacy reduction or conversion
-    derivation is embedded in these judgments.
-
-    Neutral embedding checks the inferred type against the expected type
-    algorithmically. It does not assume principality or unrestricted
-    independence from the type at which conversion is checked. *)
+(** Hybrid conversion uses ordinary weak-head comparison, with deep
+   normalization for irrelevant-case type tests. Blocked proof matches
+   compare predicates and branches, relating scrutinees by proof irrelevance.
+   Neutral embedding compares the inferred and expected types
+   algorithmically. Longer notes: [proof-commentary.md#pcuicalgoconvhybrid]. *)
 Local Open Scope type_scope.
 
 Inductive blocked_irrelevant_case {cf : checker_flags} (Σ : global_env_ext)

@@ -1,38 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The active and legacy weak-head presentations COINCIDE
-
-    On the weak head fragment the two presentations are now the same relation,
-    rule for rule and premise for premise, and the correspondence holds with
-    NO hypothesis on either side.  [whred1] has fourteen rules on each side,
-    [whne] eleven and [whnf] seven, in the same order, so both inclusions are
-    one induction whose every case is [econstructor; eauto].
-
-    Getting there took three corrections to PCUICNormalLegacy.v, each of them
-    a place where the legacy presentation said something the active one does
-    not.
-
-    - RELEVANCE.  The legacy rules decided it semantically, from a sorting of
-      some type the rule chose; they now decide it operationally, off the
-      declaration.  [wh_iota] dropped its [is_relevant] certificate, [wh_fix]
-      and [wh_fix_arg] gained [fix_relevance _ _ = Some Relevant], and
-      [whne_tFix_irrel] replaced a normal form premise and two typing premises
-      by [fix_relevance _ _ = Some Irrelevant].
-    - TYPING CERTIFICATES.  [dn_cofix_case], [dn_fix_arg], [dn_case] and
-      [dn_whne_case] record a typing of the subterm they walk into;
-      [wh_cofix_case], [wh_fix_arg], [wh_case] and [whne_tCase] now do too.
-      That is what makes the LEGACY TO ACTIVE direction hold with no typing
-      hypothesis on the subject, and it is why progress
-      ([PCUICWhnfProgress.whnf_or_step]) is now stated on a well typed term.
-    - THE FIVE ILL TYPED SHAPES.  Legacy [whne] also classified a free
-      variable, a [tVar], a [tEvar] and an undeclared constant, and legacy
-      [whnf] also classified a [tPrim].  PCUICNormal.v has none of them, and
-      none of them is well typed, so they are gone and progress rules them out
-      by inversion of typing instead.
-
-    What is NOT claimed is an embedding of the normalization assumptions:
-    [DeepNormalizationIn] supplies active typed normalization certificates and
-    the legacy accessibility assumption concerns a different relation.
-    Nothing is admitted and this file declares no axiom. *)
+(** The active and legacy weak-head relations coincide rule by rule, yielding
+   unconditional translations of reduction, neutrality, and normality. Their
+   normalization assumptions remain separate interfaces. Longer notes:
+   [proof-commentary-legacy.md#pcuicnormalbridge]. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.

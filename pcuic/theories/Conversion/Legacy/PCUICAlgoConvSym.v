@@ -1,28 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * (O5) Symmetry of the algorithmic conversion at [Conv].
-
-    Two statements, [ConvCheckSymStatement] and [ConvNeSymStatement] of
-    PCUICAlgoConv.v, and they differ in shape: at the two CHECKING layers the
-    type is given, so symmetry holds at the same type; at the two NEUTRAL
-    layers the type is INFERRED and mentions the left-hand side, so swapping
-    the sides substitutes the right one into it and the statement can only be
-    existential.
-
-    ** Why the residual comparison is algorithmic
-
-    logrel-mltt's [sym~↑] (Definition/Conversion/Symmetry.agda) returns the
-    DECLARATIVE [Γ ⊢ A ≡ B] between the two inferred types, and pays for that
-    in [app-cong]: the head's symmetric comparison then infers a type only
-    declaratively equal to [Π F ▹ G], so recovering a product out of it needs
-    [Π≡A] of Definition/Typed/Consequences/Equality.agda and then
-    [injectivity].  Symmetry.agda imports both.
-
-    Here the residual is the ALGORITHMIC comparison, so [cn_App] cases on
-    [tProd na A B ≤A[Conv] C : tSort s] with [conv_check_tProd_inv], which
-    hands over the shape of [C] and the comparisons of its domain and codomain
-    in one step.  This is the same move that made (O4) free of Pi injectivity.
-    Its price is weak head normalisation of the type of a variable, paid by
-    [red_typed_to_whnf] of Conversion/Legacy/PCUICWhnfProgress.v. *)
+(** Symmetry at [Conv]. Checking preserves the expected type; neutral
+   comparison returns a possibly different inferred type and an algorithmic
+   comparison relating it to the original one. Longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvsym]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -105,54 +85,32 @@ Context (hIndRel : ind_relevance_certificate Σ).
     case. *)
 Context (hSort : @no_sort_at_sProp cf Σ).
 
-(** Validity, in the form [cn_Rel] needs: the inferred type of a variable is
-    itself a type, so the checking layer can be reflexive at it.  Validity
-    itself is [PCUICValidityFull.validity_full]; what this section wants
-    beyond it is the PARAMETER SUBSLET of an inductive application, at
-    [cd_eta_record], which is [IndParamsStatement].  The projection sort the
-    soundness reconstructions need does NOT come from it: that is
-    [PCUICRecordEta.validity_proj_of_telescopes], from the two telescope facts
-    this file takes below and from validity.  So [hIndParams] serves
-    [cd_eta_record] alone. *)
+(** Validity sorts a variable's inferred type. [IndParamsStatement] supplies
+   the parameter substitution needed by record-eta symmetry; record telescope
+   facts supply projection sorting. *)
 Context (hIndParams : @IndParamsStatement cf Σ).
 
 Definition hValid {Γ t T} : Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s
   := validity_sort_full.
 
 
-(** (O4) is PROVED, as [conv_type_conv] of Conversion/Legacy/PCUICAlgoConvType.v.
-    What follows is that theorem's own hypotheses, so that this file can apply
-    it instead of restating its conclusion.  Every one of them is a statement
-    the development already assumes somewhere else. *)
-
-(** The relevance of the sort a type is typed at does not depend on which
-    sorting derivation is used. *)
+(** Dependencies for algorithmic type conversion, including uniqueness of sort
+   relevance across typing derivations. *)
 Context (hRelUniq : RelSortUniqueStatement Σ).
 
-(** The ONE residue that both "a constructor spine is not a type" and "a bare
-    cofixpoint is not a type" reduce to; [arity_reach_not_sort] of
-    PCUICRecordEta.v, section 4. *)
+(** [arity_reach_not_sort] excludes both constructor spines and bare
+   cofixpoints from sort types. *)
 Context (hArityReach : @arity_reach_not_sort cf Σ).
 
-(** [NoCtorAtSortStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude constructor spines from sort types. *)
 Let hConstr : NoCtorAtSortStatement Σ :=
   @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
 
-(** [CoFixTyStatement] of Conversion/Legacy/PCUICOpenStatements.v, PROVED. *)
+(** Exclude bare cofixpoints from sort types. *)
 Let hCoFixTy : CoFixTyStatement Σ :=
   @no_cofix_at_sort_from_reach cf Σ hArityReach.
 
-(** (O3) at the two checking layers is PROVED, as [algo_impl_spec_check_of]
-    and [algo_impl_spec_whnf_of] of Conversion/Legacy/PCUICSoundnessOf.v, which read
-    the first two projections off [algo_impl_spec_all] of
-    Conversion/Legacy/PCUICAlgoConvSound.v.  What follows is those two definitions'
-    own hypotheses, so that this file can apply them instead of restating
-    their conclusions.  Every one of them is a statement the development
-    already assumes somewhere else. *)
-
-(** (O10)'s two telescope facts, [ctor_param_telescope] and
-    [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(** Record-eta dependencies used to instantiate checking-layer soundness. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
@@ -163,13 +121,11 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** [AlgoImpliesSpecCheckStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate checking-layer soundness. *)
 Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
   @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
-(** [AlgoImpliesSpecWhnfStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed. *)
+(** Instantiate weak-head comparison soundness. *)
 Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
   @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
 
@@ -182,9 +138,7 @@ Context (hCoFixReindex : CoFixReindexStatement Σ).
 (** The [cd_eta_record] residue of (O4). *)
 Context (hProjIndices : ProjIndicesStatement Σ).
 
-(** [AlgoTypeConversionAtStatement] of Conversion/Legacy/PCUICOpenStatements.v,
-    PROVED here rather than assumed: it is [conv_type_conv] of
-    Conversion/Legacy/PCUICAlgoConvType.v at this [Σ]. *)
+(** Instantiate type-conversion admissibility at the current environment. *)
 Let hO4 : AlgoTypeConversionAtStatement Σ :=
   fun Γ pb t u A B s d hB hT =>
     @conv_type_conv cf Σ wfΣ hTest gaps hSort hRelUniq hArityReach
@@ -202,42 +156,17 @@ Context (hCoFixSymReindex : CoFixSymReindexStatement Σ).
     congruence. *)
 Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).
 
-(** The residual comparison at [cn_App], which infers [B {0 := a}] while its
-    swap infers [B' {0 := a'}].
-
-    This is NOT an open statement: [app_ty_derivable] of
-    Conversion/Legacy/PCUICSubstAudit.v PROVES it, from the validity residue, (O3),
-    [hO8Ty] and [no_sort_at_sProp].  It is the one of
-    the four substitution residues that KEEPS the relation between the two
-    substituted terms, its product premise carrying the codomain comparison,
-    which is exactly why it goes through. *)
+(** Application symmetry changes the substituted codomain.
+   [PCUICSubstAudit.app_ty_derivable] relates the two result types using the
+   product comparison, substitution congruence, and completeness for types. *)
 Definition hAppTy : @AppTyStatement cf Σ :=
   @app_ty_derivable cf Σ wfΣ hTest gaps hO3A hO8Ty hSort.
 
 Context (hProjTy : SymProjTyStatement Σ).
 
-(** The residual at [cd_eta_record]: its projection comparisons are indexed by
-    a type mentioning the LEFT term, so the swap has to move each of them from
-    [subst0 (t :: ...)] to [subst0 (u :: ...)].
-
-    The shape that asks for those comparisons directly, [hEtaRecordSym], is
-    not refuted but is not usable either: its two type indices differ by the
-    head of a substitution, [t] against [u], and nothing in its premises
-    relates the two, so the missing link would have to be smuggled in
-    semantically rather than carried.  [eta_record_sym_usable] of
-    Conversion/Legacy/PCUICSubstAudit.v is the form that carries it, as a comparison
-    of [t] with [u] at the record type, and it is PROVED, from (O3), [hO8Ty]
-    and (O4).  So nothing is parked at this rule.
-
-    Both of its premises are free at the call site:
-
-    - the comparison of [t] with [u] is [cd_eta_record] itself, rebuilt from
-      the case's own hypotheses and lifted to the checking layer by
-      [eta_record_conv_check], the record type being a type by validity;
-    - the typing of the projection type under the record binder is
-      [proj_type_under_record_binder] of PCUICValidityProj.v, which is
-      [validity_Proj] stopped one substitution short and rests on the two
-      validity, which is a theorem. *)
+(** Record-eta symmetry changes projection type indices from the left subject
+   to the right one. The original record comparison and typing under the
+   record binder supply the substitution-congruence bridge. *)
 
 Context (hConstSym : ConstSymStatement Σ).
 

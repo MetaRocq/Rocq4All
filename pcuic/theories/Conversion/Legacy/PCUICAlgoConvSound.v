@@ -1,96 +1,8 @@
-(** The easy direction: algorithmic implies declarative.
-
-    (O3) of PCUICAlgoConv.v is proved here over all four judgements at once,
-    by [conv_mutrect], as [algo_impl_spec_all]; [algo_impl_spec] and
-    [neutral_impl_spec] are its projections, and the four open statements
-    [Whred1CumulSpecStatement], [AlgoImpliesSpecStatement],
-    [NeutralImpliesSpecStatement] and [EtaRecordPairwiseStatement] are
-    discharged verbatim at the end of the file.  There is no [Admitted] and no
-    [admit] in this file: (O2) is proved outright, and what this branch cannot
-    discharge is seven named HYPOTHESES, declared where they are used and
-    therefore visible in the statement of everything downstream of them.
-
-    Three of them belong to (O2), [whred1_cumulSpec]:
-
-      - [IndParamsStatement] of PCUICValidityFull.v, for [wh_zeta];
-      - [beta_obligation], for [wh_beta];
-      - [iota_irrel_indices_independent], for [wh_iota_irrel].
-
-    Three belong to (O10):
-
-      - [ind_spine_inversion];
-      - [record_eta_typing];
-      - [record_eta_ctor_spine]: [cumul_Construct] compares no spine, so the
-        rebuilt record constructor has to be reached by a chain of
-        [cumul_App]s, and this is that chain.
-
-    Each is documented where it is defined.  No appeal to subject reduction is
-    made anywhere: the typing witnesses come out of [red_typed] itself.
-
-    ------------------------------------------------------------------------
-    The [is_closed_context] side condition
-    ------------------------------------------------------------------------
-
-    [cumul_Trans] is the only rule of [cumulSpec0] that asks for
-    [is_closed_context Γ], and [cc_red] is the only case that uses
-    [cumul_Trans].  Threading [is_closed_context Γ] through the motive of the
-    mutual induction would oblige one to reestablish it in the extended
-    contexts of [cd_Prod], [cd_eta_fun], [cn_Case], [cn_Fix] and [cn_CoFix],
-    and is unnecessary: [cc_red] carries [typing Σ Γ A (tSort s)], and
-    [typing_closed_context] (Typing/PCUICClosedTyp.v) turns any typing
-    derivation into [is_closed_context] of its context.  So the motive is the
-    bare conclusion, the extended contexts never come up, and the
-    [is_closed_context Γ] hypothesis of [algo_impl_spec] is kept only so that
-    its statement matches [AlgoImpliesSpecStatement]; it is not used.
-    [red_typed_spec] does not carry the hypothesis at all, for the same
-    reason: [red_typed] has a typing derivation at every term.
-
-    ------------------------------------------------------------------------
-    The congruence cases
-    ------------------------------------------------------------------------
-
-    All but [cd_eta_record], [cd_Ind] and [cd_Construct] are transcriptions:
-    the [cumulSpec0] constructor of the same name applied to the induction
-    hypotheses.
-
-    These need nothing but the constructor: [cd_ne] (via [spec_conv_pb]),
-    [cd_PI], [cd_eta_fun], [cd_Sort], [cd_Prod], [cn_Rel] (via [cumul_Refl]
-    and [type_Rel]), [cn_Const], [cn_App] and [cn_Proj].
-
-    These need the adapters at the top of this file: [cn_Case], [cn_Fix],
-    [cn_CoFix]; [cd_Ind] and [cd_Construct] need [conv_spine_all_impl] of
-    PCUICAlgoConv.v, which is the same adapter for the spine premise.  [Scheme Induction]
-    hands the nested premises over in the unary parametricity shape
-    ([All3_all], [All2_all], [Alli_all], [prod_all], [sigT_all]) rather than
-    the [All3_dep] shape that [cumul_predicate_impl] and friends consume, and
-    those [_impl] lemmas are useless here anyway: they want a UNIFORM
-    implication [forall Δ t u A, cumul Δ t u A -> cumul' Δ t u A], whereas
-    what the scheme provides is an induction hypothesis attached to each
-    element.  [All3_all_impl], [All2_all_impl] and [Alli_all_impl] below are
-    the shape that fits, and each of the five is then one application of an
-    adapter plus a destructuring of the [prod_all] / [sigT_all] nesting.
-
-    Three cases carry the mirror typing premises that symmetry needs and
-    [cumulSpec0] does not have, and they discharge by simply not using them:
-    [cd_Prod] drops [lift_typing typing Σ Γ (j_vass_s na' a' s1)], [cd_Ind]
-    drops [typing Σ Γ (mkApps (tInd i u') args') (tSort s)], [cd_Construct]
-    drops [typing Σ Γ (mkApps (tConstruct i k u') args') A].
-
-    [cd_Ind] and [cd_Construct] are not transcriptions, because the
-    specification's rules are BARE: they relate the heads at the declaration's
-    own type and nothing else.  So the two cases apply the bare rule and then
-    unfold the [conv_spine] premise into a chain of [cumul_App] steps, by
-    [cumul_spine_App] below.  A one-to-one map would need both systems to
-    carry the same unconstrained list of argument types; with the types
-    computed from the head's telescope the map is an induction, and it goes
-    through with no new hypothesis.
-
-    [cd_eta_record] has no rule of the specification to transcribe at all; see
-    (O10) below.  It is fully reduced to [record_eta_spine] and
-    [record_eta_ctor_spine], hence to [ind_spine_inversion],
-    [record_eta_typing] and that third statement.
-
-    No rule of the algorithmic system is unsound. *)
+(** Soundness of legacy algorithmic conversion, proved mutually for all four
+   judgments. Weak-head reduction soundness and record-eta reconstruction
+   supply the reduction and extensionality cases; section parameters make
+   their remaining dependencies explicit. Longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvsound]. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -123,49 +35,19 @@ Lemma Alli_mapi_rec_All3 {A} {f g h : nat -> A -> term} {Q : term -> term -> ter
   All3 Q (mapi_rec f l n) (mapi_rec g l n) (mapi_rec h l n).
 Proof. induction 1; cbn; constructor; auto. Qed.
 
-(* ========================================================================== *)
-(** * (O2): what is assumed, and why                                          *)
-(*                                                                            *)
-(*  Four facts about [Σ] are hypotheses of [whred1_cumulSpec] rather than      *)
-(*  lemmas.  They are declared here so that each is visible in the statement   *)
-(*  of every result that depends on (O2).                                      *)
-(* ========================================================================== *)
-
-(** The [wh_beta] case, and the ONLY part of (O2) that is not proved below.
-
-    Under induction on the typing derivation the redex arrives as
-    [type_App]'s conclusion: the function is literally [tLambda na A b], and
-    its typing premise is at [tProd na' A' B'], where [na'], [A'], [B'] come
-    from the application, not from the lambda.  [cumul_beta] concludes at
-    [B {0 := a}] for a [B] typing the BODY under the lambda's OWN domain, so
-    closing the case needs three things this branch does not have:
-
-    - inversion of [Σ ;;; Γ |- tLambda na A b : T].  The chains of
-      [type_Cumul] that inversion has to collapse do not compose in a TYPED
-      [cumulSpec0]: an induction hypothesis [tProd na A B ≤s[Cumul] T0 :
-      tSort s0] and a node [T0 ≤s[Cumul] T : tSort s] sit at two different
-      sort indices, and [cumul_Trans] needs one;
-    - injectivity of [tProd] for [cumulSpec0], to move [a] from the
-      application's domain [A'] to the lambda's [A];
-    - congruence of substitution, to move the conclusion from the body's type
-      to [B' {0 := a}].
-
-    So the whole case is parked, at exactly the shape the [type_App] case
-    consumes.  It is a sub-statement of (O2) itself, hence neither false nor
-    vacuous. *)
+(* The beta case must reconcile the lambda's own domain and body type with
+   the product type inferred by application. This statement packages the
+   inversion, product injectivity, and substitution transport needed for that
+   reconciliation. *)
 Definition beta_obligation {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ na A b a T,
     Σ ;;; Γ |- tApp (tLambda na A b) a : T ->
     Σ ;;; Γ ⊢ tApp (tLambda na A b) a ≤S[Conv] b {0 := a} : T.
 
-(** [wh_iota] is NOT a gap of (O2).  It does not carry the [is_relevant]
-    certificate [cumul_iota_rel] asks for: it reads relevance off the
-    DECLARATION, as [PCUICNormal.dn_iota] does, and the certificate is rebuilt
-    where the rule is consumed, at [type_Case]'s OWN indices, by
-    [PCUICNormalCaseRelevance.case_inductive_relevance].  Carrying it in the
-    rule would pin it to the indices the RULE chose, and the statement below
-    is what moving it to the ones the typing derivation chose would cost.  It
-    is kept because [whred1_cumulSpec]'s clients name it; nothing uses it. *)
+(** Relevant iota reads relevance from the declaration.
+   [case_inductive_relevance] rebuilds the semantic certificate at the typing
+   derivation's indices; the older transport interface is retained for named
+   clients. *)
 Definition relevance_indices_independent {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t i u pars ind1 ind2,
     Σ ;;; Γ |- t : mkApps (tInd i u) (pars ++ ind1) ->
@@ -173,25 +55,9 @@ Definition relevance_indices_independent {cf : checker_flags} (Σ : global_env_e
     is_relevant typing Σ Γ (mkApps (tInd i u) (pars ++ ind1)) ->
     is_relevant typing Σ Γ (mkApps (tInd i u) (pars ++ ind2)).
 
-(** The same gap at [wh_iota_irrel], and the fourth of (O2).
-
-    [wh_iota_irrel] is the strategy's restriction of
-    [PCUICReduction.red_iota_irrel], added to [whred1] because a well typed
-    match on a constructor spine of IRRELEVANT scrutinee type otherwise
-    neither steps nor is a normal form; see the header of
-    Conversion/Legacy/PCUICNormalLegacy.v.  Its premises are pinned to the shape the
-    predicate determines, exactly as [wh_iota]'s are, so what is left over is
-    again the INDEX ARGUMENTS: the rule carries its own list, [type_Case] has
-    its own, and the two are index arguments of one inductive application,
-    both being types of the same scrutinee.
-
-    Where [wh_iota] has one premise to move, this rule has two, irrelevance
-    and the branch-type conversion, so both are moved at once.  The sort of
-    the moved conversion is existential because the two types the conversion
-    relates are not the same at the two index lists.  Like
-    [relevance_indices_independent] above this is injectivity of an applied
-    inductive type restricted to what the two premises can see, not
-    uniqueness of types in general. *)
+(** Transport irrelevance and the branch-type comparison between the inductive
+   index spines supplied by a reduction witness and a case typing. The target
+   sort is existential because the compared types may change. *)
 Definition iota_irrel_indices_independent {cf : checker_flags}
   (Σ : global_env_ext) : Type :=
   forall Γ ci mdecl idecl cdecl p br c ind1 ind2 s,
@@ -259,25 +125,9 @@ Proof.
     |exact cc'].
 Qed.
 
-(** The [wh_zeta] case needs no statement of its own: it is [validity_global]
-    of PCUICValidity.v, applied to the body of the [tLetIn] in the extended
-    context.  [type_LetIn] concludes at [tLetIn na b B A] and [cumul_zeta] at
-    [A {0 := b}], and the only rule that moves between two type indices,
-    [cumul_Cumul], wants the target typed at a sort. *)
-
-(* ========================================================================== *)
-(** * (O10): what is assumed                                                  *)
-(*                                                                            *)
-(*  The three hypotheses (O10) rests on: the two halves of                    *)
-(*  [record_eta_spine], and the constructor's telescope read as a spine of    *)
-(*  the specification's conversion.  The block comment on [record_eta_spine], *)
-(*  further down, says why none of them is available on this branch.          *)
-(* ========================================================================== *)
-
-(** Inversion of a typing at an inductive application: the instance of a well
-    typed [mkApps (tInd ind univ) args] is consistent, and each of its
-    arguments is itself well typed.  This is [typing_spine], which lives in
-    PCUICSpine.v and is not in the build. *)
+(** Inductive-spine inversion supplies instance consistency and typed
+   arguments for record-eta reconstruction. Zeta separately uses validity to
+   sort the type needed by [cumul_Cumul]. *)
 Definition ind_spine_inversion {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ (ind : inductive) univ args mdecl idecl w,
     declared_inductive Σ ind mdecl idecl ->
@@ -301,28 +151,9 @@ Definition record_eta_typing {cf : checker_flags} (Σ : global_env_ext) : Type :
                     idecl.(ind_projs))
       : mkApps (tInd p.(proj_ind) univ) args.
 
-(** The record constructor's telescope, read as a spine of the SPECIFICATION's
-    conversion.  This is what (O10) needs now that [cumul_Construct] is bare:
-    the two rebuilt constructor applications are reached from the bare head by
-    a chain of [cumul_App]s, and [conv_spine] is that chain.
-
-    A [∑ typs, All3 ...] component would leave [typs] a free list of argument
-    types tied to nothing; here the types are read off [type_of_constructor]
-    one [tProd] at a time and the end type is forced to be the record type.
-
-    Like [ind_spine_inversion] and [record_eta_typing] this is spine
-    inversion, so PCUICSpine.v; on top of that each product of the telescope
-    has to be sorted, which is validity along the spine.
-
-    Refutation tried: the shape that is refutable is a variable universally
-    quantified that occurs only in the conclusion.  There is none
-    here.  [mdecl], [idecl], [cdecl], [pdecl], [univ] and [args] are all fixed
-    by [declared_projection] and by the typing of [t]; [t] and [u] occur in
-    their typings and in the [Alli]; and the spine's end type is not free
-    either, being determined by the head's type and the argument list.  The
-    [Alli] premise is what makes the projection half of the spine hold, so
-    dropping it would make the statement false as soon as [t] and [u] are
-    unrelated. *)
+(** Read the record constructor's telescope as a declarative conversion spine,
+   ending at the record type. Parameter typings and pairwise projection
+   comparisons provide its arguments at the types fixed by the declaration. *)
 Definition record_eta_ctor_spine {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ p mdecl idecl cdecl pdecl univ args t u,
     declared_projection Σ p mdecl idecl cdecl pdecl ->
@@ -403,27 +234,9 @@ Proof.
   unfold is_constructor. rewrite hnth. exact hc.
 Qed.
 
-(** (O2), with the environment universally quantified.  The induction is on
-    the TYPING derivation, so [Σ] is an index of the eliminator and every
-    hypothesis about it has to sit in the motive; the section version below
-    is this lemma with the section's [Σ] plugged in.
-
-    The shape of each case:
-
-    - the redexes whose [cumulSpec0] counterpart concludes at a type supplied
-      by a typing premise ([wh_rel], [wh_delta], [wh_iota], [wh_cofix_case],
-      [wh_cofix_proj], [wh_proj], [wh_fix]) get that type from the ambient
-      type index, which under induction on typing is exactly the type the
-      typing rule concludes at;
-    - the congruences ([wh_app], [wh_fix_arg], [wh_case], [wh_proj_c]) are the
-      [cumulSpec0] congruence of the same shape, with the untouched components
-      filled in by [cumul_Refl] and the touched one by the induction
-      hypothesis;
-    - [type_Cumul] is [cumul_Cumul] applied to the induction hypothesis, which
-      is the re-indexing that inversion of typing at each redex could not
-      perform and the reason the induction is on typing;
-    - the terms that do not step ([tSort], [tProd], [tLambda], [tInd],
-      [tConstruct], [tFix], [tCoFix]) are closed by [depelim] on the step. *)
+(** Induct on typing to align each reduction rule with its declarative
+   counterpart. Congruences use recursive soundness, and [type_Cumul]
+   transports the result to the ambient type index. *)
 Lemma whred1_cumulSpec_gen {cf : checker_flags} Σ Γ t A :
   Σ ;;; Γ |- t : A ->
   wf Σ -> beta_obligation Σ ->
@@ -612,83 +425,9 @@ Qed.
 Section Easy.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** (O2).  PARKED, and it is why [red_typed_spec] is not closed under
-    [Print Assumptions].
-
-    ** Stated at [whred1], not at [red1]
-
-    [red_typed] carries the DETERMINISTIC weak head step of
-    Conversion/Legacy/PCUICNormalLegacy.v, not an arbitrary [red1], so this is the
-    statement the two call sites need, and it is strictly easier.  Several
-    rules of [red1] have no [whred1] counterpart and so raise no obligation:
-
-    - [fix_red_ty], [fix_red_body], [cofix_red_ty], [cofix_red_body] would
-      need subject reduction, [fix_guard Σ Γ mfix'] and [wf_fixpoint Σ mfix']
-      for a REDUCED mfixpoint.  [whred1] never reduces inside a fixpoint's
-      definitions;
-    - [array_red_val], [array_red_def], [array_red_type] would need a
-      [cumul_Prim].  [whred1] has no rule for [tPrim] either;
-    - [red_iota_irrel] is not a strategy step at all, and [wh_iota] mirrors
-      [cumul_iota_rel]'s typing premise.
-
-    The proof that works is induction on the TYPING derivation with the
-    [whred1] step as a side hypothesis, not inversion of typing at each redex:
-    the [type_Cumul] case is then [cumul_Cumul] applied to the induction
-    hypothesis, which is exactly the re-indexing that inversion cannot
-    perform (see below).  Rocq's generated eliminator for [typing] is usable,
-    and it even threads induction hypotheses through the nested premises
-    ([All_local_env_all], [sigT_all], [prod_all]), so the parameters of a
-    case and the bodies of a fixpoint do get their hypotheses.
-
-    With that structure the congruences ([wh_app], [wh_case], [wh_proj_c],
-    [wh_fix_arg]) map onto the [cumulSpec0] congruence of the same shape with
-    the untouched components filled in by [cumul_Refl], and so do [wh_rel],
-    [wh_delta], [wh_cofix_case], [wh_cofix_proj], [wh_proj] and [wh_iota],
-    whose [cumulSpec0] counterparts conclude at a type supplied by a typing
-    premise, which under induction on typing is the ambient type index.
-
-    ** The three cases that are assumed
-
-    1. [wh_beta].  [cumul_beta] concludes at [B {0 := a}] where
-       [Σ ;;; Γ ,, vass na A |- t : B], so the lambda's typing has to be
-       inverted.  Inversion of [Σ ;;; Γ |- tLambda na M b : T] has to chain
-       the [type_Cumul] steps, and those chains do not compose in a TYPED
-       [cumulSpec0]: the induction hypothesis gives
-       [tProd na M B ≤s[Cumul] T0 : tSort s0] and the [type_Cumul] node gives
-       [T0 ≤s[Cumul] T : tSort s], at two different sorts, and [cumul_Trans]
-       needs one type index.  Moving a conversion between types from
-       [tSort s0] to [tSort s] would need [tSort s0 ≤s[Cumul] tSort s], which
-       is false in general.  So an inversion lemma for [tLambda] is itself
-       an open statement on this branch, and it is what [wh_beta] waits on.
-       Parked as [beta_obligation], above.
-
-    2. [wh_zeta].  [type_LetIn] concludes at [tLetIn na b B A] and
-       [cumul_zeta] at [A {0 := b}].  Bridging them is [cumul_Cumul], which
-       demands [typing Σ Γ (tLetIn na b B A) (tSort s)], that is, validity.
-       Validity is only conditional on this branch ([validity_mod] takes
-       [validity_global Σ]).  This is the same re-indexing that
-       PCUICValidity.v records as the client of [validity_sort].  Taken as the
-       hypothesis [validity_global Σ], which is what [validity_mod] wants.
-
-    3. [wh_iota].  [cumul_iota_rel] asks for [is_relevant] of the type
-       [type_Case] gives the scrutinee,
-       [mkApps (tInd ci p.(puinst)) (p.(pparams) ++ indices)], while the rule
-       chooses its own index list.  The two are types of the SAME term, and
-       the uniqueness-of-types argument cannot be moved onto the reduction
-       rule the way [cumul_fix]'s was, because the type the relevance is asked
-       of is the one [cumul_iota_rel] concludes at.  Parked as
-       [relevance_indices_independent], above; [wh_iota_irrel] raises the same
-       obligation twice over, as [iota_irrel_indices_independent].
-
-    So what is assumed is inversion at [tLambda], validity, and relevance at a
-    second type of the same term.
-
-    In the shape below the hypothesis [Σ ;;; Γ |- t : A] is what the two call
-    sites in [red_typed_spec] supply.  [red_typed] also has the target typed
-    at [A], via [red_typed_source] of its tail, and that extra hypothesis
-    unblocks none of the cases above. *)
-(** Validity enters only through [wh_zeta], and it is a THEOREM
-    ([PCUICValidityFull.validity_global_of]), so it is not assumed here. *)
+(** Instantiate soundness for the weak-head strategy. The remaining
+   dependencies are explicit below; validity for zeta is supplied by
+   [PCUICValidityFull.validity_global_of]. *)
 Context (hbeta : beta_obligation Σ)
         (hirrel : iota_irrel_indices_independent Σ)
         (** [wh_iota_irrel] guards on the deep test, [cumul_iota_irrel] on a
@@ -748,54 +487,10 @@ Context (hIndSpine : ind_spine_inversion Σ)
         (hRecordEta : record_eta_typing Σ)
         (hCtorSpine : record_eta_ctor_spine Σ).
 
-(* ========================================================================== *)
-(** * (O10): pairwise record eta implies the declarative [cumul_η_record]      *)
-(*                                                                            *)
-(*  [cd_eta_record] compares the projections of [t] and [u] pairwise;          *)
-(*  [cumul_η_record] rebuilds both sides as the record constructor applied to  *)
-(*  its parameters followed by all its projections, and compares THOSE.  The   *)
-(*  bridge is [cumul_Construct] on the rebuilt spine, and it goes through      *)
-(*  cleanly: the projection half of the spine is exactly the [Alli] premise    *)
-(*  of [cd_eta_record], transposed by [Alli_mapi_rec_All3], and the universe   *)
-(*  side condition [cmp_universe_instance (compare_universe Σ Conv) univ univ] *)
-(*  is reflexivity.                                                            *)
-(*                                                                            *)
-(*  What does NOT come for free is the PARAMETER half.  [cumul_Construct]      *)
-(*  compares the whole spine, parameters included, so it needs                 *)
-(*  [args_i ≤s[Conv] args_i] for each parameter, hence a typing derivation     *)
-(*  for each parameter (via [cumul_Refl]); it needs                            *)
-(*  [consistent_instance_ext Σ mdecl.(ind_universes) univ], which no premise   *)
-(*  of [cd_eta_record] supplies; and it needs the rebuilt constructor          *)
-(*  application to be typed at the record type, which is record eta as a       *)
-(*  TYPING fact.  All three are read off the type [mkApps (tInd ind univ)      *)
-(*  args] of [t], and reading them off is inversion of a typing at an          *)
-(*  inductive application, that is [typing_spine] and the [on_projections]     *)
-(*  invariant of a record declaration.  PCUICSpine.v, PCUICArities.v and       *)
-(*  PCUICInductives.v are not in pcuic/_RocqProject.in on this branch, and     *)
-(*  PCUICInversion.v is present in the tree but not built (it requires         *)
-(*  PCUICCumulativity, PCUICConfluence, PCUICConversion and                    *)
-(*  PCUICWellScopedCumulativity, none of which survive the removal of the      *)
-(*  untyped conversion).  Even getting as far as                               *)
-(*  [Σ ;;; Γ |- mkApps (tInd ind univ) args : tSort s] needs validity, which   *)
-(*  is conditional here.                                                       *)
-(*                                                                            *)
-(*  So the three of them are collected into [record_eta_spine], which is       *)
-(*  [Qed] under the two hypotheses declared just below,                        *)
-(*  [ind_spine_inversion] (spine inversion, which gives the first two) and     *)
-(*  [record_eta_typing] (record eta for typing, which gives the third).        *)
-(*  (O10) itself, [cumul_eta_record_pairwise], is proved from it and is        *)
-(*  [Qed].  Statement (O10) as written in PCUICAlgoConv.v additionally         *)
-(*  assumes [wf_local Σ Γ], which is not needed: it follows from the typing    *)
-(*  of [t].                                                                    *)
-(* ========================================================================== *)
-
-(** The one thing (O10) is missing, now reduced to the two hypotheses above.  *)
-(*  True for a well formed record declaration: the parameters of a well typed *)
-(*  inductive application are well typed and its instance is consistent       *)
-(*  (spine inversion), and the constructor applied to the parameters and to   *)
-(*  all the projections of [t] is again at the record type (record eta for    *)
-(*  typing, which is where [#|args| = ind_npars mdecl] and [on_projections]   *)
-(*  are used).                                                                 *)
+(* Turn pairwise projection comparisons into conversion of reconstructed
+   record values. The constructor telescope fixes the argument types; spine
+   inversion supplies the parameter typings and consistency, and record-eta
+   typing supplies the result type. *)
 Lemma record_eta_spine Γ p mdecl idecl cdecl pdecl univ args t :
   declared_projection Σ p mdecl idecl cdecl pdecl ->
   #|args| = mdecl.(ind_npars) ->
@@ -1042,16 +737,9 @@ Proof. exact ((algo_impl_spec_all hO14 Γ pb).2.2.1 t u A). Qed.
 
 End Easy.
 
-(* ========================================================================== *)
-(** * The open statements of PCUICAlgoConv.v, in their own words              *)
-(*                                                                            *)
-(*  Restated here by name, so that the shapes proved above and the shapes      *)
-(*  stated in [OpenStatements] cannot drift apart.                             *)
-(* ========================================================================== *)
-
-(** (O2), verbatim.  PROVED, modulo the four hypotheses [whred1_cumulSpec] is
-    parked on.  The statement quantifies over [Σ], so each of them has to be
-    assumed for every environment. *)
+(* Expose the proved results at the named interfaces from [PCUICAlgoConv],
+   with dependencies quantified over environments where the interface
+   requires it. *)
 Lemma O2_whred1_cumulSpec {cf : checker_flags}
   (hbeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
   (hirrel : forall Σ : global_env_ext, wf Σ -> iota_irrel_indices_independent Σ)
@@ -1062,9 +750,8 @@ Proof.
   now eapply (@whred1_cumulSpec cf Σ wfΣ (hbeta Σ wfΣ) (hirrel Σ wfΣ) (hDeep Σ wfΣ)).
 Qed.
 
-(** (O3), verbatim, at the checking layer.  PROVED, modulo (O14): the
-    [ne-ins] shape of [cd_ne] relates the inferred type of the comparison to
-    the type of the conclusion by nothing, so bridging them is principality. *)
+(** Checking soundness uses neutral type uniqueness to relate the inferred
+   type of [cd_ne] to its expected type. *)
 Lemma O3_algo_impl_spec {cf : checker_flags}
   (hbeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
   (hirrel : forall Σ : global_env_ext, wf Σ -> iota_irrel_indices_independent Σ)
@@ -1078,8 +765,7 @@ Proof.
   exact ((@algo_impl_spec_all cf Σ wfΣ (hbeta Σ wfΣ) (hirrel Σ wfΣ) (hDeep Σ wfΣ) (hIndSpine Σ wfΣ) (hRecordEta Σ wfΣ) (hCtorSpine Σ wfΣ) hO14 Γ pb).1 t u A d).
 Qed.
 
-(** (O3), verbatim, at the neutral layer.  PROVED, as a projection of the
-    same induction. *)
+(** Neutral soundness, projected from the mutual induction. *)
 Lemma O3_neutral_impl_spec {cf : checker_flags}
   (hbeta : forall Σ : global_env_ext, wf Σ -> beta_obligation Σ)
   (hirrel : forall Σ : global_env_ext, wf Σ -> iota_irrel_indices_independent Σ)

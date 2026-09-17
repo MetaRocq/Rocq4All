@@ -1,12 +1,16 @@
 # Development notes
 
-Working notes for whoever continues this branch. Nothing here is needed to
-read or review the Rocq sources: the comments in the files explain what each
-statement says, what it rests on, and why. This file holds only the trail that
-those comments used to carry inline, which is about the history of the
-development rather than about its current state.
+Working notes for whoever continues this branch. Source comments explain the
+purpose of definitions, important hypotheses, and local proof invariants.
+Longer explanations and development history are collected in two archives:
 
-`TO_REVIEW.md` remains the document for the reviewer. This one is not.
+- [Shared metatheory and active normalization](proof-commentary.md)
+- [Legacy conversion proofs](proof-commentary-legacy.md)
+
+The archives preserve historical wording, including superseded proof-status
+claims. Current definitions and theorem signatures determine the assumptions.
+[`TO_REVIEW.md`](TO_REVIEW.md) records changes for review; this file tracks
+statements that moved and old references to that review log.
 
 ## Statements that moved, and where they went
 

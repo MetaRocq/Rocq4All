@@ -14,11 +14,10 @@ Local Open Scope type_scope.
 Set Default Goal Selector "!".
 Derive Signature for normal_derivation.
 
-(** The irrelevant iota residue, read at the match's own typing: the
-    predicate's side conditions and return type at the typing's index spine
-    [ind2] are available where the rule is consumed.  It follows from
-    [iota_irrel_indices_independent], which drops them, and it is what
-    uniqueness of types proves (Conversion/PCUICDeepTypeJoin.v). *)
+(** Irrelevant-iota transport at the match's own typing data. This retains the
+   predicate side conditions and return typing needed to derive it from type
+   agreement. Longer notes:
+   [proof-commentary.md#pcuicalgoconvhybridreduction]. *)
 Definition iota_irrel_indices_case {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ci mdecl idecl cdecl p br c ind1 ind2 ps s,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in

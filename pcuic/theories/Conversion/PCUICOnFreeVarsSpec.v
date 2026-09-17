@@ -35,26 +35,10 @@ Proof.
   - rewrite /inst_case_branch_context. len. all: exact hbody.
 Qed.
 
-(** ** [make_projections] *)
-
-(** [make_projections] rebuilds, for every *assumption* [d] of [ctx_args], a
-    [tCase] whose *return predicate* is
-    [lift0 #|pcontext| (subst0 proj_list (expand_lets ctx_args (decl_type d)))].
-    That slot is traversed under [#|pcontext|] binders, so it is checked under
-    [shiftnP #|pcontext| P]; the explicit [lift0] absorbs exactly that shift,
-    since [on_free_vars (shiftnP k P) (lift0 k t)] follows from
-    [on_free_vars P t].  The accumulator [proj_list] therefore only ever has to
-    be [on_free_vars]-good for [P] itself, and the induction runs at a fixed
-    predicate.
-
-    Without that [lift0] the substituted term would sit directly in the
-    predicate slot, so [proj_list] would have to be good for [P] and for every
-    iterated [shiftnP #|pcontext|] of it; since
-    [on_free_vars P t -> on_free_vars (shiftnP k P) t] is not valid for an
-    arbitrary [P], that would force a [down_closedP] side condition and a chain
-    of weakening steps. *)
-
-(** Every term of a [ctx_inst] instance has a type. *)
+(** The lift in each projection's motive absorbs the predicate-context
+   binders, so the projection accumulator stays open at a fixed predicate.
+   First recover typings for the entries of [ctx_inst]. Longer notes:
+   [proof-commentary.md#pcuiconfreevarsspec]. *)
 Lemma ctx_inst_typed_ofv {typ : global_env_ext -> context -> term -> term -> Type}
   {Σ : global_env_ext} {Γ inst Δ} :
   ctx_inst (typ Σ) Γ inst Δ -> All (fun a => ∑ T, typ Σ Γ a T) inst.
@@ -65,22 +49,9 @@ Proof.
   - assumption.
 Qed.
 
-(** The hypothesis on the entries is just [on_free_vars_ctx P ctx_args]:
-    the type of the [i]-th declaration is open [#|ctx_args| - S i] binders
-    deeper than [P], which is what [on_free_vars_ctx] says, and
-    [on_free_vars_expand_lets_k] turns that into openness of
-    [expand_lets ctx_args] at [shiftnP (context_assumptions ctx_args) P], the
-    depth at which [proj_list] is substituted.
-
-    Note which of the two contexts each hypothesis is about.  [bctx] is the one
-    stored in the [bcontext] slot of the generated branches, so it is the one
-    [on_free_vars] tests with [test_context_k .. #|pparams|]; that is why the
-    closedness hypothesis is on [bctx] and not on [ctx].  [ctx] contributes
-    only its length: the body of each generated branch is
-    [tRel (#|ctx| - S #|ctx_args|)], which must be in scope for
-    [shiftnP #|bctx| P], hence the [#|bctx| = #|ctx|] hypothesis, and
-    [#|ctx_args| <= #|ctx|] keeps that index below [#|ctx|] uniformly along the
-    recursion (it holds at the call site, where [ctx_args = ctx]). *)
+(** Closedness is required of the stored [bctx]; [ctx] supplies the
+   branch-body indices. Their equal lengths keep those indices in scope.
+   Expanding lets aligns field types with the projection substitution. *)
 Lemma on_free_vars_make_projections P ci c pparams pindices puinst pcontext bctx ctx ctx_args :
   forallb (on_free_vars P) pparams ->
   forallb (on_free_vars P) pindices ->
@@ -324,27 +295,9 @@ Proof.
     rewrite hpredlen. exact hpreturn.
 Qed.
 
-(** ** the openness theorem *)
-
-(** The generic workhorse.  [cumulSpec0] is parameterised by [typing]; the
-    only metatheory this proof needs about it is packaged as the explicit
-    premises below, all of which are instances of lemmas about the real
-    [typing] found in [PCUICClosedTyp] / [PCUICClosed]:
-
-    - [Hty]        : [subject_is_open_term] + [type_is_open_term]
-                     (themselves [subject_closed] / [type_closed]);
-    - [Hcstty]     : [declared_constant_closed_type];
-    - [Hcstbody]   : [declared_constant_closed_body];
-    - [Hprojty]    : [declared_projection_closed_type];
-    - [Hwfl]       : [wf_local_closed_context];
-    - [Hindpctx]   : [closed_ind_predicate_context] (+ [declared_minductive_closed]
-                     and [declared_minductive_ind_npars] to phrase it at
-                     [ind_npars] rather than [context_assumptions ind_params]);
-    - [Hcstrbctx]  : [closed_cstr_branch_context_npars].
-
-    Stating them as premises (rather than [Axiom]s) keeps every case that does
-    NOT depend on them genuinely checked; they are all discharged, with no
-    extra assumption, in [cumulSpec0_is_open] below. *)
+(** Prove openness generically in the typing relation, assuming openness of
+   typed terms, contexts, and declaration data. [cumulSpec0_is_open] below
+   instantiates these premises with the typing lemmas. *)
 
 Lemma cumulSpec0_is_open_gen {cf : checker_flags}
   (typing : forall (Σ : global_env_ext) (Γ : context), term -> term -> Type)

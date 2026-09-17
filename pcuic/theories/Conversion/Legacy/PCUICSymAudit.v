@@ -1,75 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * An audit of (O5) at [cn_Const] and at [cn_Case].
-
-    Two questions are asked of a statement that parks a whole inference rule
-    of the neutral layer, "stated as exactly the motive at that head former":
-    is it FALSE, and does stating it on the BARE derivation discard the
-    induction hypothesis that case needs?  The second is a real defect and not
-    a build failure: a statement on the bare derivation has none of the
-    induction hypotheses, so discharging it at its stated type proves symmetry
-    from symmetry.  [cn_Fix] and [cn_CoFix] have it, and
-    Conversion/Legacy/PCUICAlgoConvSymFix.v is how it is avoided there.
-
-    ** What the audit establishes
-
-    [hConstSym] is SOUND.  It is EQUIVALENT, over the rule's own premises, to
-    a universe instance congruence for the algorithmic relation at the
-    constant's type, [const_univ_congr] below, and that statement mentions no
-    symmetry at all: [hConstSym_of_const_univ_congr] and
-    [const_univ_congr_of_hConstSym] prove the two directions.  Correspondingly
-    the [cn_Const] case of [conv_sym_all] binds NO induction hypothesis, the
-    rule having no conversion premise, so nothing is discarded there.  It is
-    also satisfiable.  [hConstSym_of_monomorphic] of
-    Conversion/Legacy/PCUICAlgoConvSym.v proves it outright, with no circular
-    assumption, for every [Σ] whose declared constants are universe
-    monomorphic; and [hConstSym_of_completeness] here proves it in general
-    from COMPLETENESS of the checking layer at a type comparison, the converse
-    of (O3), by way of the specification-level congruence
-    [typing_univ_instance_congr_decl] of Typing/PCUICUnivInstanceCongr.v and
-    [weakening_conv_check_0] of Conversion/Legacy/PCUICAlgoConvRename.v.  So the debt
-    [hConstSym] carries is completeness, and completeness is not symmetry.
-
-    At [cn_Case], parking a single hypothesis at the motive would be CIRCULAR.
-    [CaseSymStatement] below is that shape, and it is assumed nowhere.
-
-    - It discards three induction hypotheses.  The [cn_Case] case of
-      [conv_sym_all] binds [IHp], [IHc] and [IHbrs]; a hypothesis applied to a
-      REBUILT [cn_Case] throws all three away, and then has to produce exactly
-      what they supply.  [hCaseSym_entails_predicate_swap],
-      [hCaseSym_entails_branches_swap] and [hCaseSym_entails_scrutinee_swap]
-      derive, from [CaseSymStatement] and the rule's premises alone, the
-      SWAPPED comparison of the predicate, of the branches and of the
-      scrutinee.  The predicate and branch swaps are not consequences of the
-      premises, so discharging [CaseSymStatement] at its stated type is
-      discharging symmetry from symmetry, as at [cn_Fix].
-
-    - The scrutinee is the one the rule pays for explicitly.  The swapped
-      rule's scrutinee premise must read [c' ~W[Conv] c] at the [p'] spine,
-      and [IHc] delivers the swapped comparison at whatever type IT infers, so
-      identifying the two is not something symmetry at the subterms gives.  Of
-      the rule's premises only the scrutinee one mentions both the scrutinee
-      and the indices, so without a mirror of it nothing would tie [indices']
-      to [c'].  [cn_Case] carries that mirror as a premise of its own, and
-      [hCaseSym_entails_scrutinee_swap] is the machine checked form of what a
-      single parked hypothesis would be assuming instead.
-
-    - The usable form is [cn_Case_sym]: it takes the premises of [cn_Case]
-      plus [case_swap_data], concludes the motive, and assumes NO symmetry.
-      [case_swap_data] holds exactly what the three induction hypotheses give,
-      in the LEFT-hand contexts, together with the two context moves and the
-      rule's scrutinee mirror, which are structural residuals and not
-      symmetry.  This is the [cn_Fix_sym] arrangement of
-      Conversion/Legacy/PCUICAlgoConvSymFix.v, transposed, and it is what the
-      [cn_Case] case of Conversion/Legacy/PCUICAlgoConvSym.v calls.
-
-    ** What is NOT settled here
-
-    Neither statement is refuted.  For [hConstSym] that is decisive: the
-    equivalence above turns it into a congruence statement that is proved at
-    the specification level and follows here from completeness.  For
-    [CaseSymStatement] it is not: refuting it would mean exhibiting a
-    [cn_Case] derivation with no swap at all, which needs a complete inductive
-    declaration. *)
+(** Audit constant and case symmetry obligations. Constant symmetry reduces to
+   universe-instance congruence; case symmetry must retain the swapped
+   predicate, scrutinee, and branch induction hypotheses. Longer notes:
+   [proof-commentary-legacy.md#pcuicsymaudit]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -97,18 +30,8 @@ Implicit Types (cf : checker_flags).
 Section Audit.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(* ========================================================================== *)
-(** * [hConstSym]                                                             *)
-(* ========================================================================== *)
-
-(** The parked hypothesis is [ConstSymStatement] of
-    Conversion/Legacy/PCUICOpenStatements.v, stated there once and assumed by
-    Conversion/Legacy/PCUICAlgoConvSym.v as [hConstSym]. *)
-
-(** The residual the header of Conversion/Legacy/PCUICAlgoConvSym.v names: a universe
-    instance congruence for the ALGORITHMIC relation, at the type of a
-    declared constant.  It mentions no symmetry and no comparison of any
-    subterm of [tConst c u], there being none. *)
+(* The constant-symmetry obligation reduces to algorithmic congruence of the
+   declared type under two universe instances. *)
 Definition const_univ_congr :=
   forall Γ c decl u u',
     wf_local Σ Γ ->
@@ -236,13 +159,9 @@ Definition CaseSymStatement :=
     ∑ B s, (Σ ;;; Γ ⊢ tCase ci p' c' brs' ~N[Conv] tCase ci p c brs ▹ B)
            × (Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s).
 
-(** Inverting [cn_Case] returns its premises and nothing else.  Read against
-    [cn_Const_inv] above, this is the whole difference between the two
-    statements: three of the premises returned here, the [cumul_predicate],
-    the scrutinee comparison and the [cumul_branches], are derivations of the
-    very judgements (O5) is about, and the swapped rule needs them the OTHER
-    way round.  Inversion does not supply that; the induction hypothesis
-    does, and the parked form discards it. *)
+(** Inversion returns the predicate, scrutinee, and branch comparisons in
+   their original directions. Their swapped versions come from induction
+   hypotheses, which a hypothesis about the bare rule would discard. *)
 Lemma cn_Case_inv {Γ pb ci p p' c c' brs brs' A} :
   Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs' ▹ A ->
   ∑ mdecl idecl pty ps typs indices indices',
@@ -313,18 +232,9 @@ Proof using Type.
   depelim hswap. now exists typs.
 Qed.
 
-(** The scrutinee, and why [cn_Case] carries a scrutinee MIRROR premise.
-
-    The swapped rule's scrutinee premise must read [c' ~W[Conv] c] at the [p']
-    spine, and [IHc] delivers the swapped comparison at whatever type IT
-    infers, so identifying the two is not something symmetry at the subterms
-    gives.  Of the rule's premises only the scrutinee one mentions both the
-    scrutinee and the indices, so without a mirror of it nothing would tie
-    [indices'] to [c'].  The rule carries that mirror, and this lemma is the
-    machine checked form of what a single parked hypothesis would be assuming
-    instead: from [CaseSymStatement] alone it yields some [indices''] carrying
-    the [p'] side conditions and the swapped scrutinee at the corresponding
-    spine. *)
+(** The mirror scrutinee premise ties the right indices to the right
+   scrutinee. A swapped neutral comparison alone can infer a different type,
+   so it does not supply that connection. *)
 Lemma hCaseSym_entails_scrutinee_swap :
   CaseSymStatement ->
   forall Γ pb ci p p' c c' brs brs' A,

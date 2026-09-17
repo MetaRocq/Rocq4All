@@ -1,26 +1,8 @@
 (* Distributed under the terms of the MIT license. *)
-(** * The legacy algorithmic conversion is incomplete at blocked irrelevant matches
-
-    [PCUICNormalLegacy.whne] classifies two kinds of match on an IRRELEVANT
-    inductive as neutral: [whne_tCase_irrel], a singleton match whose deep
-    type test fails, and [whne_tCase_empty], a match on an empty inductive.
-    The neutral layer [conv_ne] of PCUICAlgoConv.v has no rule for either:
-    its only match rule, [cn_Case], demands [inductive_relevance = Relevant].
-
-    So such a match is not related to ITSELF at a type that leaves the whnf
-    layer no escape, that is a relevant type in weak head normal form which is
-    neither a product ([cd_eta_fun]) nor an applied inductive
-    ([cd_eta_record], [cd_ne_ind]).  A type variable is the typical case:
-    [cast (h : A = B) a : B], with [h] a variable and [A], [B] distinct
-    variables, is a singleton match on an irrelevant equality whose return
-    type and branch type differ, hence blocked, at the relevant neutral type
-    [B].  [cumul_Refl] relates it to itself, so [SpecImpliesAlgoStatement]
-    fails there.
-
-    [legacy_algo_no_self_comparison] below is the machine checked core: no
-    algorithmic derivation relates such a match to itself.  The hybrid
-    relation of PCUICAlgoConvHybrid.v repairs exactly this with
-    [hcn_Case_irrel], which is why completeness is pursued there. *)
+(** Counterexample interface for legacy completeness at blocked irrelevant
+   matches. Their normal forms have no matching neutral comparison rule in
+   [PCUICAlgoConv]; the hybrid relation adds rules for these cases. Longer
+   notes: [proof-commentary-legacy.md#pcuicalgoconvlegacyincomplete]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

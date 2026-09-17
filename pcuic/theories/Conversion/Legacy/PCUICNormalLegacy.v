@@ -1,87 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(** LEGACY PRESENTATION. The metatheory below concerns the former strategy,
-    which treats every case on a neutral scrutinee as neutral and restricts
-    irrelevant iota to constructor scrutinees. It does not establish properties
-    of the corrected mutual presentation in PCUICNormal.v. Kept explicitly
-    separate while that presentation's metatheory is developed. In particular,
-    arbitrary-renaming stability below does not carry over to deep-normal-form
-    disequality tests. *)
-(** * Weak head normal forms and a DETERMINISTIC weak head reduction.
-
-    Upstream's [PCUICNormal.v] and [safechecker/PCUICSafeReduce.v] are not on
-    this branch.  This file is the part of them the typed conversion needs.
-
-    ** Why a strategy rather than confluence
-
-    The algorithmic conversion of [Conversion/Legacy/PCUICAlgoConv.v] reduces the type
-    and both terms to weak head normal form before comparing them ([cc_red]).
-    For that to determine anything, a term must have at most ONE weak head
-    normal form.  There are two ways to get that:
-
-    - confluence of [red1], which on this branch means local confluence plus
-      Newman's lemma over the normalization assumption of [PCUICSN.v], i.e. a
-      critical-pair analysis over all thirty rules of [red1];
-    - fixing a strategy, so that reduction is deterministic and uniqueness is
-      immediate.  This is what [logrel-mltt] does and what this file does.
-
-    [whred1] is a SUB-RELATION of [red1]: everything it does is a legitimate
-    reduction ([whred1_red1]), it never reduces under a binder, and from any
-    term at most one step is possible ([whred1_det]).  A [whnf] does not step
-    at all ([whnf_whred1]), so a term has at most one weak head normal form.
-
-    ** How [whred1] restricts [red_iota_irrel]
-
-    [red_iota_irrel], the rule that computes a match whose SCRUTINEE has an
-    irrelevant type, IS a strategy step here, in a restricted form:
-    [wh_iota_irrel] fires only on a CONSTRUCTOR spine.
-
-    The rule cannot be taken verbatim: [red_iota_irrel] applies to an
-    arbitrary scrutinee, so as stated it overlaps with the [wh_case]
-    congruence and with [wh_cofix_case], and no deterministic relation can
-    contain it.  Nor can it be dropped, and that is worth spelling out,
-    because the tempting argument for dropping it is WRONG.  The argument says
-    that proof irrelevance is not a reduction in the operational sense, the
-    algorithmic conversion handling it at the comparison layer in [cd_PI].
-    But [cd_PI] asks that the type OF THE COMPARISON be irrelevant, whereas
-    [cumul_iota_irrel] asks that the type of the SCRUTINEE be irrelevant and
-    says nothing about the type of the match.  Where the scrutinee is
-    irrelevant and the [tCase] itself is RELEVANT, [cd_PI] does not apply at
-    all and the match genuinely has to compute: it projects the fields of the
-    single constructor out of the scrutinee, which is sound precisely because
-    a proposition has one constructor, so no case analysis is performed.
-    Without the rule, a well typed [tCase] on a constructor spine of
-    irrelevant type would be neither reducible ([wh_iota] asks for a RELEVANT
-    scrutinee type) nor a normal form.
-
-    So the restriction is about determinism only, and it is the least one that
-    buys it.  Firing at a constructor spine is disjoint from [wh_case] because
-    a constructor spine does not step, from [wh_cofix_case] by the head, and
-    from [wh_iota] by the operational selector, which is [Some Relevant] there
-    and not here.  Restricting instead to a
-    scrutinee in weak head normal form would NOT do: a neutral scrutinee of
-    irrelevant type makes the match itself neutral by [whne_tCase], and the
-    rule would then apply to a normal form.
-
-    The rule does NOT ask that the [tCase]'s own type be relevant.  It is
-    sound without it, [red_iota_irrel] carrying no such premise, and it must
-    not ask for it: what the rule is here for is that a well typed match on a
-    constructor spine of irrelevant type always steps, whatever the relevance
-    of the match.
-
-    [wh_proj] needs no companion: unlike [wh_iota] it carries no relevance
-    premise, so a well typed projection on a constructor spine fires whether
-    the record's type is relevant or not, and there is no unclassified shape
-    at [tProj].
-
-    ** How determinism is arranged
-
-    Every redex rule requires its head to be a VALUE, and every congruence rule
-    requires its head to STEP.  Since a value never steps, the two are
-    disjoint and no rule needs a negative side condition, with one exception:
-    [whne_tApp] excludes a fix-headed function, because a fix application is
-    covered by [whne_tFixApp] alone.  Without that exclusion a fix awaiting its
-    last argument would be neutral while the application that supplies a
-    constructor for that argument reduces. *)
+(** Weak-head normal forms and reduction used by the legacy conversion proofs.
+   Relevance selectors choose the operational cases; irrelevant singleton
+   matches use the deep comparison from [PCUICNormal]. The active algorithmic
+   judgments are in [PCUICAlgoConvHybrid]. Longer notes:
+   [proof-commentary-legacy.md#pcuicnormallegacy]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -196,77 +118,27 @@ Combined Scheme whne_whnf_mutrect from whne_rect', whnf_rect'.
 
 End Normal.
 
-(** Uniqueness of the relevance of a term: it cannot have both a relevant and
-    an irrelevant type.  It is a hypothesis wherever it is needed, since the
-    files that need it are upstream of the one that proves it.
-
-    PROVED, in PCUICRelevanceUnique.v as [relevance_exclusive_of_agree], from
-    UNIQUENESS OF TYPES ([PCUICNormalComplete.DeepTypeAgree], which the deep
-    layer already assumes for comparison completeness) and from the
-    injectivity of the type constructors.  Uniqueness of types puts the two
-    types at one sort, and injectivity says the relevance of the sort a type
-    inhabits does not depend on the derivation.  So this is not an
-    independent assumption, and since uniqueness of types is itself proved,
-    in PCUICTypeJoin.v, it is [relevance_exclusive_closed] there: the global
-    residues, Property 1 and the let-free restriction on declared arities.
-
-    Determinism, the no step theorem and weak head uniqueness do NOT use it:
-    the rules select on [inductive_relevance] and [fix_relevance], which
-    are functions of the case info and of the fixpoint's declaration, so the
-    rules that could overlap are separated by a syntactic disjointness rather
-    than by a semantic one.  What still uses it is COMPLETENESS, which has to
-    read the operational selector off the semantic certificate the
-    declarative rules carry, and that is the direction relevance uniqueness is
-    genuinely needed in. *)
+(** Relevance uniqueness connects semantic typing certificates to operational
+   selectors. [PCUICRelevanceUnique] derives it from type agreement and
+   constructor injectivity; determinism of the selectors themselves does not
+   require it. *)
 Definition relevance_exclusive `{checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ a T T', typing Σ Γ a T -> typing Σ Γ a T' ->
     is_relevant typing Σ Γ T -> is_irrelevant typing Σ Γ T' -> False.
 
-(** The SEMANTIC reading of the operational selector: an applied inductive
-    whose declaration announces [Relevant] is a relevant type.  The rules of
-    this file now read relevance where PCUICNormal.v reads it, off the
-    declaration, so this is the one statement that has to turn that reading
-    back into the [is_relevant] certificate.
-
-    It is needed in exactly one place, [whred1_red1], because [red1]'s
-    [red_iota_rel] asks for the certificate and a raw strategy step has
-    nothing but its own premises to hand.  Every other consumer of [wh_iota]
-    is working inside a typing derivation and gets the certificate from the
-    typed parameter and index spine of [type_Case], through
-    [PCUICNormalCaseRelevance.case_inductive_relevance], at the indices IT
-    chose rather than at the ones the rule chose.  Carrying the certificate in
-    the rule instead was what forced [relevance_indices_independent] on (O2).
-
-    This says nothing about reduction: it says that the sort of an applied
-    inductive has the relevance its declaration announces.
-
-    PROVED, in PCUICInjectivity.v as [ind_relevance_certificate_of_inj], from
-    the injectivity of the type constructors and validity, and from nothing
-    else; section 11 of that file's header explains the route. *)
+(** Read a declaration's relevance as a semantic certificate for an applied
+   inductive. [whred1_red1] needs this bridge; typed case proofs obtain it
+   from their parameter and index spines. *)
 Definition ind_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ind u args w,
     typing Σ Γ w (mkApps (tInd ind u) args) ->
     inductive_relevance Σ ind = Some Relevant ->
     is_relevant typing Σ Γ (mkApps (tInd ind u) args).
 
-(** The converse reading, at the FIXPOINT: from the semantic certificate the
-    declarative [cumul_fix] carries to the operational selector [wh_fix] now
-    asks for.  This direction is the harder one, and it is where the
-    coincidence of the two presentations really costs something: the rule's
-    [Targ] is any type the recursive argument was assigned, while the selector
-    reads the inductive off the fixpoint's DECLARED telescope, so the two
-    agree only once the relevance of a type is known to be independent of
-    which type the argument was given.  That independence is the relevance
-    uniqueness this branch parks; [relevance_exclusive] is half of it.
-
-    PROVED, in PCUICInjectivity.v as [fix_relevance_certificate_closed], from
-    [relevance_exclusive] and the file's global residues: the
-    argument's declared type is an applied inductive and is a type at the sort
-    its declaration announces, so an irrelevant declaration would make the
-    argument inhabit an irrelevant type as well as the relevant one the rule
-    gave it.  The dependence on [relevance_exclusive] is not an artefact: it
-    is what the statement says.  [fix_arg_ind_type], which the argument
-    needs, is itself proved there, in section 17. *)
+(** Connect the recursive argument's semantic relevance to the selector
+   computed from the fixpoint's declared telescope.
+   [PCUICInjectivity.fix_relevance_certificate_closed] derives this using
+   relevance uniqueness. *)
 Definition fix_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ mfix idx args narg fn arg Targ T,
     typing Σ Γ (mkApps (tFix mfix idx) args) T ->
@@ -275,14 +147,9 @@ Definition fix_relevance_certificate `{checker_flags} (Σ : global_env_ext) : Ty
     typing Σ Γ arg Targ -> is_relevant typing Σ Γ Targ ->
     fix_relevance Σ mfix idx = Some Relevant.
 
-(* ========================================================================== *)
-(** * The deterministic weak head reduction                                   *)
-(*                                                                            *)
-(*  A sub-relation of [red1].  The redex rules are exactly [red1]'s, minus     *)
-(*  [red_iota_irrel] (see the header) and minus every congruence that would    *)
-(*  reduce under a binder or inside a fixpoint's definitions.  The three       *)
-(*  congruences that remain walk the spine of an elimination.                  *)
-(* ========================================================================== *)
+(* Weak-head reduction follows eliminations and leaves binder bodies and
+   fixpoint definitions untouched. Irrelevant cases use the deep
+   type-comparison guard. *)
 
 Reserved Notation " Σ ;;; Γ |- t ⇝w u " (at level 50, Γ, t, u at next level).
 
@@ -305,21 +172,9 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
     declared_constant Σ c decl -> decl.(cst_body) = Some body ->
     Σ ;;; Γ |- tConst c u ⇝w subst_instance u body
 
-(* The typing premise is PINNED to the inductive application the predicate
-   determines, exactly as [cumul_iota_rel] pins it, and not taken at a type
-   [T] of the rule's own choosing.  Nothing is lost: in a well typed [tCase]
-   the scrutinee HAS this type, by [type_Case].
-
-   Relevance is read the way [PCUICNormal.dn_iota] reads it, off the
-   inductive's declaration, so it is a function of [ci] alone.  That is what
-   keeps this rule disjoint from [wh_iota_irrel], which does not constrain the
-   scrutinee's shape.  The semantic certificate
-   [cumul_iota_rel] wants is NOT carried here: it is rebuilt where the rule is
-   consumed, from the typed parameter and index spine of [type_Case], by
-   [PCUICNormalCaseRelevance.case_inductive_relevance].  Carrying it here
-   instead was what forced [relevance_indices_independent] on (O2), since the
-   rule pinned it at the indices IT chose and [cumul_iota_rel] wants it at the
-   ones the typing derivation chose. *)
+(* Pin the scrutinee typing to the inductive application determined by the
+   predicate. Read relevance from the declaration; typed consumers recover
+   its semantic certificate using the case's parameter and index spine. *)
 | wh_iota ci c u args p brs br indices T :
     typing Σ Γ (mkApps (tConstruct ci.(ci_ind) c u) args)
            (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
@@ -331,19 +186,10 @@ Inductive whred1 `{checker_flags} (Σ : global_env_ext) (Γ : context)
     Σ ;;; Γ |- tCase ci p (mkApps (tConstruct ci.(ci_ind) c u) args) brs
            ⇝w iota_red ci.(ci_npar) p args br
 
-(* SINGLETON ELIMINATION at an irrelevant scrutinee, in the shape
-   [PCUICNormal.dn_iota_irrel] gives it: all the side conditions the rule used
-   to carry as separate premises are the fields of [irrelevant_case_data], and
-   the guard is the DEEP NORMAL FORM test rather than a declarative conversion
-   between the return type and the branch type.
-
-   Two things change with it, and both are deliberate.  The scrutinee is no
-   longer required to be a CONSTRUCTOR SPINE: the reduct projects out of [c]
-   whatever [c] is, which is what makes the rule the operational test of the
-   POPL 27 artifact rather than an iota step.  And the guard is decidable,
-   where the conversion premise it replaces was not.  See deep-normalization.md
-   and Conversion/Legacy/PCUICNormalBridge.v, which measured this as the difference
-   between the two presentations. *)
+(* Irrelevant singleton elimination is guarded by deep comparison of the
+   return and branch types. [irrelevant_case_data] packages the typing
+   conditions; generated projections supply the branch arguments for any
+   scrutinee. *)
 | wh_iota_irrel ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
     deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
     deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
@@ -1188,15 +1034,9 @@ End Unique.
 Section ContextChange.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** [wh_iota_irrel] and [whne_tCase_irrel] guard on two [deep_type]
-    derivations under the branch context, so moving them is exactly what
-    [context_cumulativity_typing] is for the typing premises of the other
-    rules.  [PCUICNormal.deep_type_ctx] is that move, and it is PROVED, so
-    nothing is assumed here. *)
-
-(** The two go together, because the fourth stuck-fixpoint case of [whne]
-    carries a [whnf] premise.  They need the decorated relation, because that
-    case also carries a typing derivation. *)
+(** Transport the deep-test witnesses with [deep_type_ctx]. Prove neutrality
+   and weak-head normality together because stuck fixpoints contain normality
+   premises; their typing premises require decorated context conversion. *)
 Lemma whne_whnf_ctx {Γ Δ} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   (forall t, whne Σ Γ t -> whne Σ Δ t) × (forall t, whnf Σ Γ t -> whnf Σ Δ t).
