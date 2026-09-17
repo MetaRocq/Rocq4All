@@ -2,7 +2,7 @@
 
 Initial audit: 2026-09-17, branch `Rocq4Lean-spec-only`, commit `d62bf0ef`.
 `git pull --ff-only` reported that the branch was already up to date.
-Updated after proving conversion endpoint typing and both record telescopes.
+Updated after closing the proof dependencies and adding certified checking components.
 The assumptions below describe the current source and compiled theorem
 signatures; older status reports in the development notes are historical.
 
@@ -162,7 +162,20 @@ listed as remaining dependencies of the final theorem.
 record nor either record-telescope statement. Fragment restrictions remain
 explicit.
 
-### 4. Resolve the supported fragment
+### 4. Resolve the supported fragment — declaration checks completed
+
+[`PCUICConversionFragment.v`](safechecker/theories/PCUICConversionFragment.v)
+implements `check_conversion_telescopes`. Its soundness and completeness proofs
+identify acceptance exactly with `ind_telescope_let_free` and
+`ctor_args_let_free`; a failed check refutes their conjunction. These proofs
+need no environment well-formedness assumption. `hybrid_sound_checked_telescopes`
+uses the boolean certificate in place of both external telescope premises.
+
+The cofixpoint restriction of hybrid completeness is still unresolved.
+`wf_cofixpoint` checks the output inductive after `decompose_prod_assum`, which
+also traverses lets. This does not imply `rigid_pi_telescope`, which rejects
+lets. A concrete next proof step is to extend the cofix spine transport and
+walk to those let-containing telescopes, using the existing `cs_let` rule.
 
 `ind_telescope_let_free` excludes definitions in parameter/index telescopes;
 `ctor_args_let_free` excludes them in constructor arguments.
@@ -179,7 +192,18 @@ must also constrain terms and have a corresponding preservation argument.
 **Done when:** the checker accepts exactly the fragment covered by its
 correctness theorem, with no unvalidated telescope/term restrictions.
 
-### 5. Implement a terminating conversion procedure
+### 5. Implement a terminating conversion procedure — certified finite stage completed
+
+[`PCUICConversionDecision.v`](safechecker/theories/PCUICConversionDecision.v)
+implements `compare_normalization_witnesses`. Its boolean result carries a
+squashed declarative conversion proof on acceptance and a refutation on rejection.
+`check_normalized_conversion` first validates the declaration telescopes;
+`None` means unsupported declarations, whereas `Some false` means non-conversion.
+`compare_typed_terms` obtains witnesses from the supplied normalization instance.
+Both directions of this comparison are proved without `CoFixTypesPiStatement`.
+
+This is a certified reference comparison stage. It does not implement the
+normalizer or the requested weak-head-first hybrid machine.
 
 [`hybrid_conv_check`](pcuic/theories/Conversion/PCUICAlgoConvHybrid.v) is an
 inductive relation, not an executable decision procedure. The normal-form
@@ -202,7 +226,16 @@ consume normalization witnesses or a normalization instance.
 **Done when:** conversion returns a justified positive or negative answer
 on every input covered by its typing and environment preconditions.
 
-### 6. Replace the checker placeholder
+### 6. Replace the checker placeholder — expected-type checking completed
+
+[`PCUICCheckInferredType.v`](safechecker/theories/PCUICCheckInferredType.v)
+implements `check_inferred_type_from_normals`: given a term's inferred typing
+and normalization witnesses for its inferred and expected types, it returns a
+certified typing verdict. Rejection refutes *any* typing of that term at the
+expected type, using the proved uniqueness of types. The two types may have
+independent sorting levels. `check_inferred_type` calls the supplied type
+normalizer to obtain those witnesses. Type inference remains an input to these
+functions, not an implemented operation.
 
 [`PCUICSafeChecker.v`](safechecker/theories/PCUICSafeChecker.v) still declares
 `Parameter check_type`, with the older `NormalizationIn` interface. Implement
@@ -235,8 +268,18 @@ to the later metatheory step. A formal account of how the intended Lean
 fragment maps into this theory is also needed before claiming coverage of
 Lean. These are distinct from finishing the present conditional checker.
 
-The next task is step 4: validate the declaration restrictions and resolve
-the treatment of cofixpoint types before claiming a checked fragment.
+The remaining implementation work is:
+
+1. Resolve the cofixpoint shape restriction for completeness of the hybrid relation.
+2. Implement normalization and hybrid comparison with an erased termination proof;
+   do not treat the `Type`-valued normalization fields as proof-only inputs.
+3. Implement inference and declaration checking around the certified comparison
+   and expected-type checking components, then replace `Parameter check_type`.
+4. Supply a concrete environment/guard implementation and run complete programs.
+5. Resolve extraction compatibility with the installed Rocq development version.
+
+The proof-dependency work in steps 1–3 is complete. The full executable-checker
+roadmap in steps 4–6 is not yet complete.
 
 Implementation validation: `opam exec --switch=rocq-dev -- make -j4 all`
 passed both incrementally and in a fresh source tree configured with
@@ -253,3 +296,21 @@ The record-telescope milestone passed the full incremental build and a compiled
 signature audit. The audit checks `hybrid_sound_closed` with exactly four
 premises and `hybrid_coincidence` with exactly five; neither accepts a record
 hypothesis. No new axiom or admission was added.
+
+Checker-stage validation: the full incremental build passed, including the new
+regression proofs for erased proof bodies, proposition separation, refutation
+of an incorrect expected type, and unsupported declarations. A compiled audit
+checks the public interfaces and their existing guard/primitive assumptions.
+
+An OCaml extraction audit currently fails on sort-polymorphic inductives
+instantiated in `Prop` (`prod`; the pre-existing `normal_form_eqb` also fails on
+`ssrfun.wrapped`). This reproduces without the new checker functions. It is an
+additional extraction/toolchain issue, not a Rocq proof-checking failure; no
+standalone extracted checker is claimed.
+
+The final checker-stage source snapshot also passed a fresh `./configure.sh local`
+and `make -j4 all` build: 147 PCUIC modules and all seven safe-checker modules.
+The compiled interface/assumption audit produced the same output in the clean
+and incremental trees. Haskell extraction of the four comparison/checking entry
+points succeeds, but its primitive type implementations remain external and
+that generated code was not compiled or run.

@@ -10,6 +10,10 @@ Test consistency follows from uniqueness of normal forms; deep comparison
 correctness and type-constructor injectivity are also proved under the stated
 assumptions. Typing and conversion use universe equality. A certified executable
 checker remains unfinished; see [PLAN.md](PLAN.md) for the current dependencies.
+The safe-checker directory now contains certified declaration-telescope checks,
+normal-form conversion verdicts, and expected-type checking after inference.
+These components still require normalization witnesses or a computational
+normalizer; the weak-head-first machine and inference are not implemented.
 
 For a typed irrelevant singleton match, `irrelevant_case_data` records the
 declaration, its unique constructor and branch, and the two sorted types:

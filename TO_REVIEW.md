@@ -3,6 +3,15 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-17: certified checker components.** The safe-checker directory now
+validates the declaration restrictions and returns certified conversion verdicts
+from normalization witnesses. Expected-type checking after inference also proves
+both acceptance and rejection correctness. These components need no cofix type-shape
+hypothesis. They still consume normalization witnesses or the computational fields
+of `DeepNormalizationIn`; the executable hybrid machine and type inference remain
+open. The directory README now describes this branch rather than absent upstream
+checker modules.
+
 Long source commentary is collected by module in
 [the shared and active proof notes](proof-commentary.md) and
 [the legacy conversion notes](proof-commentary-legacy.md). Those archives
