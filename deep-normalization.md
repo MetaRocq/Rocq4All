@@ -5,8 +5,8 @@ section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConvHybrid.v` now uses this presentation for algorithmic conversion.
 `hybrid_coincidence` proves soundness and completeness under deep normalization,
-four remaining typing obligations, telescope restrictions and two record-telescope
-facts. Test consistency follows from uniqueness of normal forms; deep comparison
+telescope restrictions and the record-projection telescope fact.
+Test consistency follows from uniqueness of normal forms; deep comparison
 correctness and type-constructor injectivity are also proved under the stated
 assumptions. Typing and conversion use universe equality. A certified executable
 checker remains unfinished; see [PLAN.md](PLAN.md) for the current dependencies.
@@ -172,12 +172,18 @@ Applying it to the declarative unfolding rules gives `deep_fix_rhs`,
 composes the existing parameter-substitution and projection-congruence
 lemmas. None of these proofs uses `cumul_typing_gaps` or coincidence.
 
-`deep_cumul_typing_gaps` retains only branch-spine substitution, irrelevant-iota
-substitution, projection-argument typing and right-case transport.
-`cumul_typing_gaps_of_deep` fills the generic eight-field record from those
-four fields and the proved facts. `hybrid_head_sound_closed` and
-`hybrid_coincidence` use this reduced interface; the generic record remains
-available to the earlier proofs.
+`deep_cumulSpec0_sorting` goes further: induction on conversion sorts its
+comparison type, using binary normalization to recover recursive endpoint
+typings when needed. `deep_cumulSpec0_typing` then recovers both endpoint
+typings for every conversion. The active consumers use `CumulTypingStatement`,
+and the final assembly supplies this theorem without a gap hypothesis.
+The stronger spine records and `cumul_typing_gaps_of_deep` remain available
+for legacy consumers.
+
+[`PCUICNormalRecord.v`](pcuic/theories/Conversion/PCUICNormalRecord.v) derives
+`ctor_param_telescope` from the typed parameter substitution and the
+constructor's declared shape. It uses the existing let-free parameter
+restriction. The record-projection telescope remains an explicit hypothesis.
 
 The public proof dependencies can be inspected after building:
 
@@ -188,6 +194,7 @@ Check @deep_fix_rhs.
 Check @deep_cofix_case_rhs.
 Check @deep_cofix_proj_rhs.
 Check @deep_conv_subst_proj.
+Check @deep_cumulSpec0_typing.
 Check @hybrid_coincidence.
 Check @deep_type_ctor_inj.
 Check @normal_derivation_det.

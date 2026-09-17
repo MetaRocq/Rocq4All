@@ -70,6 +70,7 @@ theories/Conversion/PCUICNormalSound.v
 theories/Conversion/PCUICNormalReductionSound.v
 theories/Conversion/PCUICNormalSpine.v
 theories/Conversion/PCUICNormalCumulTyping.v
+theories/Conversion/PCUICNormalRecord.v
 theories/Conversion/PCUICNormalHeadSound.v
 theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICNormalComplete.v

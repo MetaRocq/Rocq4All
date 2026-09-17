@@ -246,7 +246,7 @@ Section ChainProdInj.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** The specification side. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** (O8) restricted to two TYPES compared at a sort, which is what a [cstep]
     is.  The unrestricted (O8) is not needed. *)

@@ -359,7 +359,7 @@ Definition whred_sr_gaps_of_gaps
   {| wsr_step_conv := fun Γ t v A ht r =>
        whred1_cumulSpec_gen Σ Γ t A ht wfΣ hbeta hirrel hDeep v r ;
      wsr_beta := fun Γ na A b a T ht =>
-       snd (cumulSpec0_typing Σ wfΣ gaps Γ Conv (tApp (tLambda na A b) a)
+       snd (cumulSpec0_typing_of_gaps Σ wfΣ gaps Γ Conv (tApp (tLambda na A b) a)
               (b {0 := a}) T (hbeta Γ na A b a T ht)) ;
      wsr_fix := gaps_fix_rhs gaps ;
      wsr_cofix_case := gaps_cofix_case_rhs gaps ;
@@ -376,12 +376,14 @@ Definition whred_sr_gaps_of_gaps
     also, directly, [cumulSpec0_typing] applied to (O2); what the direct proof
     above adds is the rule-by-rule account of which facts are used where. *)
 Corollary whred1_sr_from_named_debt
-  (gaps : cumul_typing_gaps Σ)
+  (boundary : CumulTypingStatement Σ)
   (hbeta : beta_obligation Σ)
   (hirrel : iota_irrel_indices_independent Σ)
   (hDeep : DeepTypeComparisonSound Σ) : whred1_subject_reduction (Σ := Σ).
 Proof using wfΣ.
-  exact (whred1_sr (whred_sr_gaps_of_gaps gaps hbeta hirrel hDeep)).
+  intros Γ t u A ht hr.
+  exact (cumulSpec0_typing Σ wfΣ boundary Γ Conv t u A
+    (whred1_cumulSpec_gen Σ Γ t A ht wfΣ hbeta hirrel hDeep u hr)).2.
 Qed.
 
 End WhredSR.

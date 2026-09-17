@@ -20,7 +20,8 @@ From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvSubst
      PCUICNormalSound PCUICNormalReduction PCUICNormalComplete PCUICNormal
      PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness
-     PCUICCaseDiscriminator PCUICNormalDet PCUICNormalFormEquality PCUICNormalCumulTyping.
+     PCUICCaseDiscriminator PCUICNormalDet PCUICNormalFormEquality PCUICNormalCumulTyping
+     PCUICNormalRecord.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalHeadSound.
 From MetaRocq.PCUIC Require PCUICTelescopeChain PCUICIotaTyping PCUICRecordEta PCUICIndSpine.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus PCUICCasePredicate.
@@ -71,7 +72,7 @@ Ltac nf_discr :=
 
 Section ToConv.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (gaps : cumul_typing_gaps Σ) {norm : DeepNormalizationIn Σ}
+Context (gaps : CumulTypingStatement Σ) {norm : DeepNormalizationIn Σ}
   (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ)
   (hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ)
   (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
@@ -1919,14 +1920,14 @@ End ToConv.
 
 Section Coincidence.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
-Context (typing_gaps : deep_cumul_typing_gaps Σ).
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 Context (hCoFixPi : CoFixTypesPiStatement Σ).
-Context (hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ)
-        (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
+Context (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
 
-Let gaps : cumul_typing_gaps Σ := cumul_typing_gaps_of_deep typing_gaps.
+Let gaps : CumulTypingStatement Σ := deep_cumulSpec0_typing.
+Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
+  deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF).
 
 (** Property 1 is derived from the binary normalization assumption
     ([deep_type_ctor_inj]); the uniqueness of types and the residues of head
@@ -1942,7 +1943,7 @@ Let hTest : IrrelevantCaseTestConsistent Σ := irrelevant_case_test_consistent.
     beta by injectivity of products along chains, irrelevant iota by
     uniqueness of types, and the deep type test by [toConv]. *)
 Theorem hybrid_head_sound_closed : PCUICAlgoConvHybridSound.HybridHeadSound Σ.
-Proof using wfΣ norm typing_gaps hIndLF hCtorLF hCtorParams hRecordProjs.
+Proof using wfΣ norm hIndLF hCtorLF hRecordProjs.
   pose proof (hdeep := deep_type_comparison_sound gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hbeta := PCUICAlgoConvHybridBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
                  (PCUICAlgoConvHybridBeta.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps

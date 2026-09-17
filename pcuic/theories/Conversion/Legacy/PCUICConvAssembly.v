@@ -65,7 +65,7 @@ Context (hCtorSpine : forall Σ : global_env_ext, wf Σ ->
     PCUICCongrRight.v reduce several of them further, to statements about a
     constructor spine; wiring those reductions into a builder for this record
     is a separate piece of assembly and is not done here. *)
-Context (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ).
+Context (gaps : forall Σ : global_env_ext, wf Σ -> CumulTypingStatement Σ).
 
 (** (O14), [NeTypeEqStatement] of Conversion/Legacy/PCUICAlgoConv.v: two types of the
     same NEUTRAL term are comparable.  This is logrel-mltt's [neTypeEq], and

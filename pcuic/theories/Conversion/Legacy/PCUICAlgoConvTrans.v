@@ -55,7 +55,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (** The obligations [PCUICCumulTyping.cumulSpec0_typing] rests on.  NOT new:
     (O4) takes the same record, and it is what turns a whnf-layer comparison
     into typings of its two sides. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Dependencies for checking-layer soundness, used to recover declarative
    conversions during transitivity. *)

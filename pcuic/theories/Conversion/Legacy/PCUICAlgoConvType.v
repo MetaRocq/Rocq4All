@@ -33,7 +33,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
 (** The obligations [PCUICCumulTyping.cumulSpec0_typing] rests on: it is what
     turns a [cumulSpec0] derivation into typings of its two sides, which is
     where every retyping step below starts. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** The move of the irrelevant-match test along a context change, proved
     from the deep comparison in [PCUICAlgoConvHybridInversion]. *)
@@ -484,7 +484,7 @@ End TypeConversion.
 Theorem algo_type_conversion {cf : checker_flags}
   (hTest : forall Σ : global_env_ext, wf Σ -> IrrelevantCaseTestConsistent Σ)
   (hDeepSound : forall Σ : global_env_ext, wf Σ -> DeepTypeComparisonSound Σ)
-  (gaps : forall Σ : global_env_ext, wf Σ -> cumul_typing_gaps Σ)
+  (gaps : forall Σ : global_env_ext, wf Σ -> CumulTypingStatement Σ)
   (hTestMove : forall (Σ : global_env_ext) (wfΣ : wf Σ),
       @IrrelevantTestMoveStatement cf Σ wfΣ)
   (hSort : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)

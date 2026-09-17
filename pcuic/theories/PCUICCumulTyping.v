@@ -206,7 +206,7 @@ Arguments gaps_Case_right {cf Σ} _.
 (** ** The workhorse.                                                        *)
 (* ------------------------------------------------------------------------ *)
 
-Lemma cumulSpec0_typing {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ)
+Lemma cumulSpec0_typing_of_gaps {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ)
   (gaps : cumul_typing_gaps Σ)
   Γ pb t u A :
   @cumulSpec0 cf typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
@@ -679,11 +679,25 @@ Proof.
     exact (ht, hu).
 Qed.
 
+(** Consumers only need the endpoints, not the stronger spine obligations. *)
+Definition CumulTypingStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ pb t u A, cumulSpec0 typing Σ Γ pb t u A ->
+    (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
+
+Definition cumul_typing_boundary_of_gaps {cf : checker_flags} (Σ : global_env_ext)
+    (wfΣ : wf Σ) (gaps : cumul_typing_gaps Σ) : CumulTypingStatement Σ :=
+  cumulSpec0_typing_of_gaps Σ wfΣ gaps.
+
+Lemma cumulSpec0_typing {cf : checker_flags} (Σ : global_env_ext) (wfΣ : wf Σ)
+    (boundary : CumulTypingStatement Σ) Γ pb t u A :
+  cumulSpec0 typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
+Proof. exact (boundary Γ pb t u A). Qed.
+
 (* Export the two comparison-mode instances of [cumulSpec0_typing]. Both
    retain the necessary global well-formedness hypothesis. *)
 Lemma Conversion_implies_typing `{cf : checker_flags} (Σ : global_env_ext) Γ t u A :
   wf Σ ->
-  cumul_typing_gaps Σ ->
+  CumulTypingStatement Σ ->
   Σ ;;; Γ |- t =s u : A ->
   (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
 Proof.
@@ -692,7 +706,7 @@ Qed.
 
 Lemma Cumulativity_implies_typing `{cf : checker_flags} (Σ : global_env_ext) Γ t u A :
   wf Σ ->
-  cumul_typing_gaps Σ ->
+  CumulTypingStatement Σ ->
   Σ ;;; Γ |- t <=s u : A ->
   (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
 Proof.
@@ -700,4 +714,4 @@ Proof.
 Qed.
 
 (* The historical rule-by-rule dependency table is in [proof-commentary.md].
-   The current retyping interface is [cumul_typing_gaps] above. *)
+   The consumer interface is [CumulTypingStatement] above. *)

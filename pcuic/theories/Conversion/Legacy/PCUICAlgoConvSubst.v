@@ -41,7 +41,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** The residue of the validity lemma, bundled in PCUICCumulTyping.v; every
     client of [cumulSpec0_typing] has to supply it. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Reading the domain's judgement off the well formedness of the extended
     context.  Every lemma below needs it, because [cumul_beta] and
@@ -179,7 +179,7 @@ End SpecSubst.
 
 Section AlgoSubst.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 
 (** Dependencies used to instantiate checking-layer soundness from
    [PCUICSoundnessOf]. The algorithmic substitution lemmas also state their

@@ -76,7 +76,7 @@ Context (hO2 : @Whred1CumulSpecStatement cf).
 
 (** The twelve obligations [cumulSpec0_typing] of PCUICCumulTyping.v rests
     on, and (O2)'s three gaps other than validity. *)
-Context (gaps : cumul_typing_gaps Σ).
+Context (gaps : CumulTypingStatement Σ).
 Context (hTestMove : IrrelevantTestMoveStatement Σ).
 
 (** (O2)'s three gaps other than validity, each documented where it is

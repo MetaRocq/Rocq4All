@@ -371,7 +371,7 @@ Definition AppTyStatement :=
    argument induction hypotheses remain available to rebuild application
    symmetry. *)
 Lemma app_ty_derivable
-  (gaps : cumul_typing_gaps Σ)
+  (gaps : CumulTypingStatement Σ)
   (hO3A : forall Γ pb t u A,
       Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A)
   (hO8Ty : forall Γ pb A B s,
@@ -443,7 +443,7 @@ Qed.
     projection comparison along it.  No symmetry is used, so discharging this
     inside [conv_sym_all] is not circular. *)
 Lemma eta_record_sym_usable
-  (gaps : cumul_typing_gaps Σ)
+  (gaps : CumulTypingStatement Σ)
   (hO3A : forall Γ pb t u A,
       Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A)
   (hO8Ty : forall Γ pb A B s,
