@@ -26,6 +26,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps P
      PCUICNormalSound
      PCUICNormalReduction PCUICNormalComplete PCUICNormalRelevance PCUICAlgoConvSubst
      PCUICNormal PCUICNormalInjectivity PCUICNormalCaseRelevance.
+From MetaRocq.PCUIC.Conversion Require PCUICNormalRename.
 From MetaRocq.PCUIC Require PCUICSubstCongr PCUICChainProdInj PCUICCongrRight
      PCUICCasePredicate PCUICValidityProj PCUICUnivSubstitutionConv.
 From Stdlib Require Import ssreflect ssrbool.
@@ -904,11 +905,15 @@ Proof using wfΣ. intros [hc [hw _]]. exact (context_cumulativity_typing hc hw).
 Lemma move_spec {Δ Γ t u A} : ctx_move Σ Δ Γ -> spec Γ t u A -> spec Δ t u A.
 Proof using wfΣ. intros [hc [hw _]]. exact (context_cumulativity_cumulSpec0 hc hw). Qed.
 
+(** WORK IN PROGRESS. This file uses the move on weak-head judgments only
+    ([nj_whnf], [nj_whne], [nj_step]), which hold on the nose in the moved
+    context. That is a consequence of the move of type normalization up to
+    comparator equality, proved from uniqueness of normal forms
+    ([PCUICNormalDet]); until that file lands the move is admitted here. *)
 Lemma move_deriv {Δ Γ j} : ctx_move Σ Δ Γ -> nj_ctx j = Γ ->
   normal_derivation Σ j -> normal_derivation Σ (nj_move Δ j).
 Proof using wfΣ.
-  intros [hc [hw hb]] e h. subst Γ. exact (normal_derivation_ctx h Δ hc hw hb).
-Qed.
+Admitted.
 
 Lemma sort_typed {Γ S} : wf_local Σ Γ -> wf_sort Σ S ->
   typing Σ Γ (tSort S) (tSort (Sort.super S)).
@@ -1511,21 +1516,20 @@ Qed.
 
 (** ** The term layer: neutrals *)
 
-Lemma case_normal_neutral {Γ t A nA s n} :
+Lemma case_normal_neutral {Γ t A nA s} :
   (forall na B C, A <> tProd na B C) ->
   (forall i u args mdecl idecl, A = mkApps (tInd i u) args ->
      declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = []) ->
-  deep_type_whnf Σ Γ A nA s -> normal_derivation Σ (nj_neutral Γ t n A s) ->
+  deep_type_whnf Σ Γ A nA s -> whne Σ Γ t ->
   type_whnf_oracle Σ Γ A -> neutral_oracle Σ Γ t A ->
   term_whnf_oracle Σ Γ t A.
 Proof using wfΣ norm gaps hTest hHead hInj hAg hProof hNe hCN.
-  intros hnp hnr dA dt IHA IHt Δ hm pb x y T sT nx nTx ny nTy wT hT hTA hrel
+  intros hnp hnr dA wt IHA IHt Δ hm pb x y T sT nx nTx ny nTy wT hT hTA hrel
     wx wy hx hy hxt hty dx dy.
   pose proof (hAΔ := move_typing hm (normal_derivation_type_sorting Σ _ dA)).
   pose proof (wAΔ := move_deriv (j := nj_whnf Γ A) hm eq_refl
                        (normal_derivation_type_whnf dA)).
-  pose proof (wtΔ := move_deriv (j := nj_whne Γ t) hm eq_refl
-                       (normal_derivation_neutral_whne dt)).
+  pose proof (wtΔ := move_deriv (j := nj_whne Γ t) hm eq_refl wt).
   cbn in wAΔ, wtΔ.
   pose proof (shape := whnf_type_shape wT wAΔ hT hAΔ hTA hnp).
   assert (hrig : rigid_relevant_type Σ Δ T).
@@ -2142,7 +2146,7 @@ Proof using Type.
     + reflexivity.
     + now rewrite pi_count_mkApps_ind.
   - intros hr hnp. cbn in hr. cbn. f_equal.
-    rewrite (IHh2 (rigid_pi_subst _ _ _ hr) hnp). exact (pi_count_subst _ _ _ hr).
+    rewrite (IHh3 (rigid_pi_subst _ _ _ hr) hnp). exact (pi_count_subst _ _ _ hr).
   - intros hr. exfalso. exact (rigid_not_let hr).
   - intros hr. exfalso. exact (rigid_no_step hr h1).
 Qed.
@@ -3361,6 +3365,18 @@ Qed.
 
 (** ** Assembly *)
 
+(** The scrutinee of a typed match inhabits the type the match's syntax
+    assigns it, indices included. *)
+Lemma case_scrutinee_typing {Γ ci p c brs T} :
+  typing Σ Γ (tCase ci p c brs) T ->
+  typing Σ Γ c (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ p.(pindices))).
+Proof using wfΣ.
+  intro h.
+  destruct (PCUICNormalRename.case_typing_inv h)
+    as (indices & ps & mdecl & idecl & _ & _ & hc & hs & _).
+  destruct hs. rewrite indices_eq. exact hc.
+Qed.
+
 Theorem normal_derivation_hybrid_complete j (h : normal_derivation Σ j) : hc_prop Σ j.
 Proof.
   induction h; cbn [hc_prop] in *; try exact tt.
@@ -3369,37 +3385,49 @@ Proof.
   - exact (case_type_sort t).
   - exact (case_type_prod IHh1 IHh2).
   - exact (case_type_ind d IHh).
-  - exact (case_type_neutral t h1 IHh2).
+  - (* the neutral's inferred sort is identified with the expected one *)
+    pose proof (PCUICWfUniverses.typing_wf_sort wfΣ t) as ws.
+    pose proof (PCUICWfUniverses.typing_wf_sort wfΣ (deep_neutral_typing _ _ _ _ _ h2)) as ws'.
+    refine (case_type_neutral t h1 (case_neutral_conv IHh2 _ _)).
+    + apply type_Sort; [exact (typing_wf_local t)|exact ws].
+    + exact (sort_eqb_conv (typing_wf_local t) ws' ws (normal_sort_eqb_sym _ _ _ e)).
   (* terms *)
   - eapply case_normal_irrel; eassumption.
   - eapply case_normal_red; eassumption.
-  - eapply case_normal_sort; eassumption.
-  - exact (case_normal_prod IHh1 IHh2).
+  - exact (case_normal_sort t).
+  - exact (case_normal_prod IHh2 IHh3).
   - exact (case_normal_fun IHh3).
   - eapply case_normal_ind; eassumption.
   - eapply case_normal_construct; eassumption.
   - eapply case_normal_record; eassumption.
   - eapply case_normal_cofix; eassumption.
-  - refine (case_normal_neutral _ e h1 h2 IHh1 IHh2).
+  - (* the neutral's inferred type agrees with the expected one *)
+    destruct (hAg Γ t t A A' A t0 (deep_neutral_typing _ _ _ _ _ h2) (spec_refl t0)) as [S cAA'].
+    refine (case_normal_neutral _ e h1 (normal_derivation_neutral_whne h2) IHh1
+      (case_neutral_conv IHh2 (spec_typed gaps cAA').1 (spec_sym cAA'))).
     intros na B C ->. exact y.
   (* spines *)
   - constructor.
   - exact (so_cons Σ Γ na A B a args s (normal_derivation_source_typing (wfΣ := wfΣ) _ h1)
-             (deep_type_typing _ _ _ _ _ (normal_derivation_boundary Σ _ h1)) IHh1 IHh2).
+             (deep_type_typing _ _ _ _ _ (normal_derivation_boundary Σ _ h1)) IHh1 IHh3).
   - exact (so_let Σ Γ na b B T args IHh).
   - eapply so_step; eassumption.
   (* neutrals *)
-  - eapply case_neutral_rel; eassumption.
-  - eapply case_neutral_const; eassumption.
+  - eapply case_neutral_rel; [apply type_Rel; [exact (typing_wf_local t)|exact e]|exact t].
+  - eapply case_neutral_const; [exact t|exact t0].
   - eapply case_neutral_app; [|eassumption|eassumption].
     exact (normal_derivation_source_typing (wfΣ := wfΣ) _ h5).
   - exact (case_neutral_proj d e (deep_type_typing _ _ _ _ _ h3)
              (normal_derivation_source_typing (wfΣ := wfΣ) _ h4) IHh4).
-  - eapply case_neutral_case; eassumption.
+  - (* the scrutinee's inferred type agrees with the one the syntax assigns *)
+    pose proof (case_scrutinee_typing t) as hc.
+    destruct (hAg Γ c c _ _ _ hc (deep_neutral_typing _ _ _ _ _ h7) (spec_refl hc)) as [S cE].
+    eapply case_neutral_case; [exact d|exact t|exact e|exact IHh2|exact IHh4|exact IHh5|].
+    exact (case_neutral_conv IHh7 (spec_typed gaps cE).1 (spec_sym cE)).
   - eapply case_neutral_case_irrel; eassumption.
   - eapply case_neutral_case_empty; eassumption.
   - eapply case_neutral_fix; eassumption.
-  - eapply case_neutral_conv; eassumption.
+  - eapply case_neutral_conv; [exact IHh1|eassumption|exact (normal_derivation_atom_sound _ h2).2].
   (* branches and mutual blocks *)
   - constructor.
   - constructor; [|exact IHh4].

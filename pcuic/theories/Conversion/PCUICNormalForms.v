@@ -28,6 +28,11 @@ Inductive normal_form : Type :=
 | nfAssum (r : relevance) (type : normal_form)
 | nfDef (r : relevance) (type body : normal_form)
 | nfUniverse (universe : Universe.t)
+(** One argument of a spine, with the normal forms of the domain and of the
+    codomain of the telescope binder it instantiates. Recording them is what
+    lets the comparator's soundness relate the two telescopes without an
+    injectivity hypothesis on products. *)
+| nfArg (domain codomain argument : normal_form)
 | nfNil
 | nfCons (head tail : normal_form).
 
@@ -84,6 +89,8 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
   | nfDef r a t, nfDef r' a' t' =>
       eqb r r' && normal_form_eqb phi a a' && normal_form_eqb phi t t'
   | nfUniverse u, nfUniverse v => normal_universe_eqb phi u v
+  | nfArg a b t, nfArg a' b' t' =>
+      normal_form_eqb phi a a' && normal_form_eqb phi b b' && normal_form_eqb phi t t'
   | nfNil, nfNil => true
   | nfCons a b, nfCons a' b' => normal_form_eqb phi a a' && normal_form_eqb phi b b'
   | _, _ => false
@@ -118,6 +125,18 @@ Proof.
   - discriminate.
   - intro e. contradiction.
 Qed.
+
+Lemma normal_sort_eqb_refl phi s : normal_sort_eqb phi s s = true.
+Proof. apply normal_sort_eqb_spec. reflexivity. Qed.
+
+Lemma normal_sort_eqb_sym phi s t :
+  normal_sort_eqb phi s t = true -> normal_sort_eqb phi t s = true.
+Proof. rewrite !normal_sort_eqb_spec. intro e. now symmetry. Qed.
+
+Lemma normal_sort_eqb_trans phi s t v :
+  normal_sort_eqb phi s t = true -> normal_sort_eqb phi t v = true ->
+  normal_sort_eqb phi s v = true.
+Proof. rewrite !normal_sort_eqb_spec. intros e e'. now transitivity t. Qed.
 
 Lemma normal_form_eqb_refl phi x : normal_form_eqb phi x x = true.
 Proof.

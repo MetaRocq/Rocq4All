@@ -104,6 +104,7 @@ Fixpoint rename_nf (f : nat -> nat) (n : normal_form) {struct n} : normal_form :
   | nfAssum r t => nfAssum r (rename_nf f t)
   | nfDef r t b => nfDef r (rename_nf f t) (rename_nf f b)
   | nfUniverse u => nfUniverse u
+  | nfArg a b t => nfArg (rename_nf f a) (rename_nf (shiftn 1 f) b) (rename_nf f t)
   | nfNil => nfNil
   | nfCons a b => nfCons (rename_nf f a) (rename_nf f b)
   end.
@@ -173,6 +174,7 @@ Fixpoint nf_size (n : normal_form) : nat :=
   | nfBranch ctx t b => S (nf_size ctx + nf_size t + nf_size b)
   | nfAssum _ t => S (nf_size t)
   | nfDef _ t b => S (nf_size t + nf_size b)
+  | nfArg a b t => S (nf_size a + nf_size b + nf_size t)
   | nfCons a b => S (nf_size a + nf_size b)
   | _ => 1
   end.
@@ -845,14 +847,14 @@ Proof.
   3:{ rewrite rename_mkApps. cbn [rename]. apply dn_whnf_cofix. }
   3:{ cbn [rename rename_nf].
       pose proof (nren_snoc (d := vass na A) hr (typing_wf_local (normal_derivation_type_sorting Σ _ h2))) as hr1.
-      eapply dn_type_prod; [exact (nren_typing hr t)|exact (IHh1 _ _ hr)|exact (IHh2 _ _ hr1)]. }
+      eapply dn_type_prod; [exact (nren_typing hr t)|exact e|exact (IHh1 _ _ hr)|exact (IHh2 _ _ hr1)]. }
   3:{ rewrite rename_mkApps. cbn [rename rename_nf]. rewrite rename_nf_normal_instance.
       specialize (IHh _ _ hr). rewrite (rename_closed_ind_type _ _ _ _ _ d) in IHh.
-      eapply dn_type_ind; [exact d| |exact IHh].
+      eapply dn_type_ind; [exact d| |exact e|exact IHh].
       pose proof (nren_typing hr t) as t'. rewrite rename_mkApps in t'. exact t'. }
   3:{ cbn [rename rename_nf].
-      pose proof (nren_snoc (d := vass na A) hr (typing_wf_local (normal_derivation_type_sorting Σ _ h2))) as hr1.
-      eapply dn_normal_prod; [exact (nren_typing hr t)|exact (nren_typing hr t0)|exact (IHh1 _ _ hr)|exact (IHh2 _ _ hr1)]. }
+      pose proof (nren_snoc (d := vass na A) hr (typing_wf_local (normal_derivation_type_sorting Σ _ h3))) as hr1.
+      eapply dn_normal_prod; [exact (nren_typing hr t)|exact (IHh1 _ _ hr)|exact e|exact (IHh2 _ _ hr)|exact (IHh3 _ _ hr1)]. }
   3:{ cbn [rename rename_nf].
       pose proof (nren_snoc (d := vass na A) hr (typing_wf_local (normal_derivation_type_sorting Σ _ h2))) as hr1.
       specialize (IHh3 _ _ hr1). cbn [rename] in IHh3.
@@ -861,17 +863,18 @@ Proof.
       2:{ rewrite lift0_rename rename_compose. apply rename_ext. intro x. rewrite /shiftn /rshiftk /=. f_equal.
           replace (Datatypes.S x - 1) with x by lia. reflexivity. }
       replace (shiftn 1 g 0) with 0 in IHh3 by reflexivity.
-      eapply dn_normal_fun; [exact (nren_typing hr t)|exact (nren_typing hr t0)|exact (IHh1 _ _ hr)|exact (IHh2 _ _ hr1)|exact IHh3]. }
+      eapply dn_normal_fun; [exact (nren_typing hr t)|exact (nren_typing hr t0)|exact e|exact (IHh1 _ _ hr)|exact (IHh2 _ _ hr1)|exact IHh3]. }
   3:{ rewrite rename_mkApps. cbn [rename rename_nf]. rewrite rename_nf_normal_instance.
-      specialize (IHh _ _ hr). rewrite (rename_closed_ind_type _ _ _ _ _ d) in IHh.
+      specialize (IHh2 _ _ hr). rewrite (rename_closed_ind_type _ _ _ _ _ d) in IHh2.
       pose proof (nren_typing hr t) as t'. rewrite rename_mkApps in t'.
-      eapply dn_normal_ind; [exact d|exact t'|exact (nren_typing hr t0)|exact IHh]. }
+      eapply dn_normal_ind; [exact d|exact t'|exact (IHh1 _ _ hr)|exact e|exact IHh2]. }
   3:{ rewrite !rename_mkApps. cbn [rename rename_nf]. rewrite rename_nf_normal_instance.
       specialize (IHh1 _ _ hr). specialize (IHh2 _ _ hr).
       rewrite rename_mkApps in IHh1. cbn [rename] in IHh1.
       rewrite (rename_closed_type_of_constructor _ _ _ _ _ _ d) in IHh2.
       pose proof (nren_typing hr t) as t'. rewrite !rename_mkApps in t'.
-      eapply dn_normal_construct; [exact d|exact e|exact t'|exact IHh1|exact IHh2]. }
+      eapply dn_normal_construct; [exact d|exact e|exact t'|exact IHh1|exact IHh2|exact (IHh3 _ _ hr)|].
+      rewrite rename_nf_eqb; [exact (fst (snd hr))|exact e0]. }
   3:{ rewrite !rename_mkApps. cbn [rename rename_nf]. rewrite rename_nf_normal_instance.
       specialize (IHh1 _ _ hr). specialize (IHh2 _ _ hr).
       rewrite rename_mkApps in IHh1. cbn [rename] in IHh1.
@@ -885,10 +888,12 @@ Proof.
       rewrite rename_mkApps in IHh1. cbn [rename] in IHh1.
       rewrite fix_context_length -rename_fix_context in IHh2.
       pose proof (nren_typing hr t) as t'. rewrite !rename_mkApps in t'. cbn [rename] in t'.
-      eapply dn_normal_cofix; [|exact d|exact e0|exact t'|exact IHh1|exact IHh2|].
+      eapply dn_normal_cofix; [|exact d|exact e0|exact t'|exact IHh1|exact IHh2| |exact (IHh4 _ _ hr)|].
       - rewrite nth_error_map e. reflexivity.
-      - exact IHh3. }
-  3:{ eapply dn_normal_neutral; [exact (IHh1 _ _ hr)| | |exact (IHh2 _ _ hr)].
+      - exact IHh3.
+      - rewrite rename_nf_eqb; [exact (fst (snd hr))|exact e1]. }
+  3:{ eapply dn_normal_neutral; [exact (nren_typing hr t0)|exact (IHh1 _ _ hr)| | |exact (IHh2 _ _ hr)|exact (IHh3 _ _ hr)|
+        rewrite rename_nf_eqb; [exact (fst (snd hr))|exact e0]].
       - destruct A; cbn; auto.
       - intros i u args mdecl idecl eA hd.
         destruct (decompose_app A) as [hdA argsA] eqn:da.
@@ -897,13 +902,25 @@ Proof.
         destruct hdA; try discriminate. cbn in eh. injection eh as <- <-.
         apply decompose_app_inv in da. exact (e _ _ _ _ _ da hd). }
   3:{ cbn [rename map rename_nf].
-      specialize (IHh2 _ _ hr). rewrite rename_subst10 in IHh2.
-      eapply dn_spine_cons; [exact (IHh1 _ _ hr)|exact IHh2]. }
+      pose proof (nren_snoc (d := vass na A) hr (typing_wf_local (normal_derivation_type_sorting Σ _ h2))) as hr1.
+      specialize (IHh3 _ _ hr). rewrite rename_subst10 in IHh3.
+      eapply dn_spine_cons; [exact (IHh1 _ _ hr)|exact (IHh2 _ _ hr1)|exact IHh3]. }
   3:{ cbn [rename]. specialize (IHh _ _ hr). rewrite rename_subst10 in IHh.
       eapply dn_spine_let. exact IHh. }
+  3:{ cbn [rename rename_nf].
+      pose proof hr as [[wD u] [hi hb]].
+      destruct (u i decl eq_refl e) as [decl' [hn' [_ [hty _]]]].
+      assert (eq : rename g (lift0 (S i) (decl_type decl)) = lift0 (S (g i)) (decl_type decl')).
+      { rewrite !lift0_rename rename_compose -hty. apply rename_ext. intro x. reflexivity. }
+      rewrite eq. eapply dn_neutral_rel; [exact hn'|exact (IHh _ _ hr)|].
+      rewrite -eq. exact (nren_typing hr t). }
   3:{ cbn [rename rename_nf]. rewrite rename_nf_normal_instance.
-      pose proof (nren_typing hr t) as t'. cbn [rename] in t'.
-      eapply dn_neutral_const; [exact t'|exact (IHh _ _ hr)|exact (nren_typing hr t0)]. }
+      assert (ec : rename g (cst_type decl)@[u] = (cst_type decl)@[u]).
+      { apply rename_closed. rewrite closedn_subst_instance.
+        exact (declared_constant_closed_type d). }
+      pose proof (nren_typing hr t) as t'. cbn [rename] in t'. rewrite ec in t'.
+      pose proof (nren_typing hr t0) as t0'. rewrite ec in t0'.
+      rewrite ec. eapply dn_neutral_const; [exact d|exact t'|exact (IHh _ _ hr)|exact t0']. }
   3:{ cbn [rename rename_nf].
       pose proof (nren_snoc (d := vass na A) hr (typing_wf_local (normal_derivation_type_sorting Σ _ h4))) as hr1.
       specialize (IHh1 _ _ hr). specialize (IHh2 _ _ hr). cbn [rename] in IHh1, IHh2.
@@ -922,6 +939,7 @@ Proof.
       pose proof (nren_app _ hr (typing_wf_local (normal_derivation_type_sorting Σ _ h4))) as hr4.
       specialize (IHh2 _ _ hr). specialize (IHh3 _ _ hr). specialize (IHh4 _ _ hr4).
       specialize (IHh5 _ _ hr d wfp wfb hcl). specialize (IHh6 _ _ hr).
+      specialize (IHh7 _ _ hr). specialize (IHh8 _ _ hr).
       rewrite (rename_closed_ind_type _ _ _ _ _ d) in IHh2.
       rewrite (rename_case_predicate_context d wfp) in IHh3, IHh4.
       rewrite (case_predicate_context_length (ci := ci) wfp) in IHh4.
@@ -930,13 +948,17 @@ Proof.
       cbn [rename rename_nf]. rewrite rename_nf_normal_instance.
       rewrite (rename_case_result_type _ _ _ _ _ _ _ d wfp).
       pose proof (nren_typing hr t) as t'. rewrite (rename_case_result_type _ _ _ _ _ _ _ d wfp) in t'.
-      refine (dn_neutral_case Σ D ci (rename_predicate g p) (rename g c) _ mdecl idecl (map (rename g) indices) ps si _ _ _ _ _ (rename g T) d t' e _ _ _ _ _ _).
+      refine (dn_neutral_case Σ D ci (rename_predicate g p) (rename g c) _ mdecl idecl ps si sE
+        _ _ _ _ _ _ (rename g Tc) _ (rename g T) d t' e _ _ _ _ _ _ _ _ _).
       - exact (IHh1 _ _ hr).
       - exact IHh2.
       - exact IHh3.
       - exact IHh4.
       - exact IHh5.
-      - exact IHh6. }
+      - exact IHh6.
+      - exact IHh7.
+      - exact IHh8.
+      - rewrite rename_nf_eqb; [exact (fst (snd hr))|exact e0]. }
   3:{ destruct (irrelevant_case_facts d) as (wfp & wb & hcl & halpha & hclb).
       assert (edepth : nf_tests_depth nbs = #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_branch) d.(ic_cdecl)).1|).
       { inversion h6; subst. cbn. exact (nf_len_context X). }
@@ -973,7 +995,7 @@ Proof.
       cbn [rename rename_nf map]. rewrite rename_nf_normal_instance.
       rewrite (rename_case_result_type _ _ _ _ _ _ _ d wfp).
       pose proof (nren_typing hr t) as t'. rewrite (rename_case_result_type _ _ _ _ _ _ _ d wfp) in t'.
-      refine (dn_neutral_case_empty Σ D ci (rename_predicate g p) (rename g c) mdecl idecl (map (rename g) indices) ps _ _ _ _ _ (rename g T) d e t' e0 _ _ _ _).
+      refine (dn_neutral_case_empty Σ D ci (rename_predicate g p) (rename g c) mdecl idecl ps _ _ _ _ _ (rename g T) d e t' e0 _ _ _ _).
       - exact IHh1.
       - exact IHh2.
       - exact IHh3.
