@@ -213,9 +213,13 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_delta Γ c decl body u :
     declared_constant Σ c decl -> decl.(cst_body) = Some body ->
     normal_derivation (nj_step Γ (tConst c u) (subst_instance u body))
-| dn_iota Γ ci k u args p brs br indices :
+| dn_iota Γ ci k u args p brs br indices T :
     typing Σ Γ (mkApps (tConstruct ci.(ci_ind) k u) args)
       (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    (* The match itself is typed, as in [cumul_iota_rel]; the branch context is
+       otherwise unconstrained, and renaming commutes with [iota_red] only on
+       the branch contexts typing produces. *)
+    typing Σ Γ (tCase ci p (mkApps (tConstruct ci.(ci_ind) k u) args) brs) T ->
     inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
     nth_error brs k = Some br ->
     #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->

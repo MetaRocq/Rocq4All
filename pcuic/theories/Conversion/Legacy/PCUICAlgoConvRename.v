@@ -451,7 +451,7 @@ Proof using wfΣ hDCR.
     [na A b a | na b B t
     | i body e
     | cst decl body u hdecl hbody
-    | ci cnum u args p brs br iargs hty hlook hnth hlen
+    | ci cnum u args p brs br iargs Tm hty hcase hlook hnth hlen
     | ci p c brs d nl nr hl hr heq
     | ci p mfix idx args narg fn brs Tc htc hlook hu
     | pr mfix idx args narg fn hu
@@ -506,6 +506,8 @@ Proof using wfΣ hDCR.
        [pparams], which is what [cbn] exposes. *)
     + pose proof (hty' := ty_ren h hty).
       rewrite ?rename_mkApps ?map_app /= in hty'. cbn. exact hty'.
+    + pose proof (hcase' := ty_ren h hcase).
+      cbn [rename] in hcase'. rewrite rename_mkApps /= in hcase'. exact hcase'.
     + (* the operational selector reads the DECLARATION, which a renaming
          does not touch *)
       exact hlook.
