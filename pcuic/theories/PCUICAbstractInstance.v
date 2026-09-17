@@ -439,6 +439,13 @@ Context {cf : checker_flags}.
         eapply app_inj in Hpars as [Hpars hinds]. 2:now len.
         rewrite -{2}(map_id (pparams p)) in Hpars.
         now apply map_eq_inj in Hpars.
+      * rewrite subst_instance_mkApps /= /subst_instance /= in b0.
+        eapply mkApps_nApp_inj in b0 as [Hi Hpars] => //.
+        rewrite map_app in Hpars.
+        eapply app_inj in Hpars as [Hpars hinds]. 2:now len.
+        match goal with h : pindices p = indices |- _ => rewrite h end.
+        rewrite -{2}(map_id indices) in hinds.
+        now apply map_eq_inj in hinds.
 
     - solve_all.
 

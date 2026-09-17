@@ -244,12 +244,12 @@ Proof using Type.
       all: eauto.
   - simpl. constructor. all: eauto.
     * rewrite /rename_predicate.
-      destruct X; destruct e as [? [? [ectx ?]]].
+      destruct X; destruct e as [? [? [? [ectx ?]]]].
       rewrite (All2_length ectx). red.
       intuition auto; simpl; solve_all.
     * red in X0. unfold eq_branches, eq_branch in *. solve_all.
-      rewrite -(All2_length a1).
-      now eapply b0.
+      rewrite -(All2_length a2).
+      now eapply b1.
   - simpl. constructor. unfold eq_mfixpoint in *.
     apply All2_length in e as eq. rewrite <- eq.
     generalize #|m|. intro k.
@@ -294,10 +294,13 @@ Proof using Type.
   - eapply map_predicate_shift_id_spec.
     * solve_all.
     * solve_all.
+    * solve_all.
     * setoid_rewrite up_Upn; setoid_rewrite <- Upn_Upn.
       fold (shiftf (fun k => inst (⇑^k σ)) k). simpl; solve_all.
-  - rtoProp. specialize (b0 σ (#|bcontext x| + k) H4).
-    revert b0. now sigma.
+  - rtoProp.
+    match goal with h : forall σ k, _ -> _ = bbody x |- _ =>
+      specialize (h σ (#|bcontext x| + k) ltac:(assumption)); revert h end.
+    now sigma.
   - rtoProp. specialize (b0 σ (#|m| + k) H0).
     revert b0. now sigma.
   - rewrite -Upn_Upn. eauto.
@@ -1054,11 +1057,11 @@ Proof using Type.
   reflexivity.
 Qed.
 
-Lemma rename_make_projections f ci c pparams puinst pcontext bctx ctx ctx_args :
+Lemma rename_make_projections f ci c pparams pindices puinst pcontext bctx ctx ctx_args :
   #|bctx| = #|ctx| ->
   #|ctx_args| <= #|ctx| ->
-  map (rename f) (make_projections ci c pparams puinst pcontext bctx ctx ctx_args) =
-  make_projections ci (rename f c) (map (rename f) pparams) puinst pcontext bctx ctx
+  map (rename f) (make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args) =
+  make_projections ci (rename f c) (map (rename f) pparams) (map (rename f) pindices) puinst pcontext bctx ctx
     (rename_context f ctx_args).
 Proof using Type.
   intros hlenb hlen. revert hlen.
@@ -1086,16 +1089,16 @@ Qed.
 
 (** The shape [cumul_iota_irrel] needs, where [ctx_args = ctx]: the projections
     of the renamed context are the renamings of the projections. *)
-Corollary rename_make_projections_ctx f ci c pparams puinst pcontext bctx ctx :
+Corollary rename_make_projections_ctx f ci c pparams pindices puinst pcontext bctx ctx :
   #|bctx| = #|ctx| ->
   map (rename f)
-    (make_projections ci c pparams puinst pcontext bctx ctx ctx) =
-  make_projections ci (rename f c) (map (rename f) pparams) puinst pcontext bctx
+    (make_projections ci c pparams pindices puinst pcontext bctx ctx ctx) =
+  make_projections ci (rename f c) (map (rename f) pparams) (map (rename f) pindices) puinst pcontext bctx
     (rename_context f ctx) (rename_context f ctx).
 Proof using Type.
   intros hlenb.
-  rewrite (rename_make_projections f ci c pparams puinst pcontext bctx ctx _
+  rewrite (rename_make_projections f ci c pparams pindices puinst pcontext bctx ctx _
              hlenb (Nat.le_refl _)).
-  now rewrite (make_projections_ctx_length _ _ _ _ _ _ ctx (rename_context f ctx));
+  now rewrite (make_projections_ctx_length _ _ _ _ _ _ _ ctx (rename_context f ctx));
     [len|].
 Qed.

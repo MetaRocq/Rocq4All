@@ -429,7 +429,7 @@ Definition iota_irrel_rhs_stmt {cf : checker_flags} (Σ : global_env_ext) : Type
     let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
     let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
     let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
-    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
                         p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl)
                         cbty.1 cbty.1) in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->

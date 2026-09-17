@@ -399,6 +399,7 @@ Proof using wfΣ.
     intro c. exact (ctx_inst_conj_map Σ _ (Δ := Δ) c (fun t T _ ht => ht _ _ hΔ hσ)
                       eq_refl (inst_telescope_cons σ)
                       (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
+  - match goal with h : pindices p = indices |- _ => by rewrite /= h end.
 Qed.
 
 Lemma cbt_inst {Γ ci p ps mdecl idecl brs Δ σ} :
@@ -576,7 +577,7 @@ Lemma cumul_iota_irrel_inst :
     inst_cumul_pred (Γ ,,, cbty.1) Conv
       (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
     let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
                         p.(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
                         cbty.1) in
@@ -646,14 +647,14 @@ Proof.
   assert (egoal2 : (iota_red 0 p (get_proj c) br).[σ]
                  = iota_red 0 (inst_predicate σ p)
                      (List.rev (make_projections ci_br c.[σ]
-                        (inst_predicate σ p).(pparams) (inst_predicate σ p).(puinst)
+                        (inst_predicate σ p).(pparams) (inst_predicate σ p).(pindices) (inst_predicate σ p).(puinst)
                         (inst_predicate σ p).(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty'.1 cbty'.1))
                      (inst_branch σ br)).
   { rewrite (inst_iota_red σ p 0 (get_proj c) br hskip hclbctx).
     f_equal.
     rewrite /get_proj map_rev.
-    rewrite (inst_make_projections_ctx σ ci_br c p.(pparams) p.(puinst) p.(pcontext)
+    rewrite (inst_make_projections_ctx σ ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
                (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 hcbctxlen).
     rewrite ecbty //. }
   (* the two substitutions the induction hypotheses are applied at *)

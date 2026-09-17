@@ -29,7 +29,7 @@ Definition consistency_unit_ind kn : inductive :=
 Definition consistency_unit_binder : aname :=
   {| binder_name := nNamed "ProofUnit"; binder_relevance := Irrelevant |}.
 Definition consistency_unit_pred kn T :=
-  mk_predicate [] []
+  mk_predicate [] [] []
     [vass consistency_unit_binder (tInd (consistency_unit_ind kn) [])] (lift0 1 T).
 Definition consistency_unit_case kn (S : sort) :=
   mk_case_info (consistency_unit_ind kn) 0 (relevance_of_sort S).
@@ -112,6 +112,7 @@ Proof.
     - destruct S; reflexivity.
     - reflexivity.
     - constructor.
+    - reflexivity.
     - reflexivity.
     - reflexivity. }
   assert (hbr : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing

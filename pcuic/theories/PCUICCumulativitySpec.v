@@ -147,11 +147,11 @@ Definition is_irrelevant (typing : forall (Σ:global_env_ext) (Γ : context), te
     [smash_context [] ctx_args], and [proj_list] is precisely a substitution
     for that smashed context.  On a let-free [ctx_args], [expand_lets] is the
     identity. *)
-Fixpoint make_projections ci c pparams puinst pcontext (bctx ctx ctx_args : context) :=
+Fixpoint make_projections ci c pparams pindices puinst pcontext (bctx ctx ctx_args : context) :=
   match ctx_args with
   | [] => []
   | d :: ctx_args =>
-    let proj_list := make_projections ci c pparams puinst pcontext bctx ctx ctx_args in
+    let proj_list := make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args in
     match d.(decl_body) with
     | Some _ => proj_list
     | None =>
@@ -164,13 +164,13 @@ Fixpoint make_projections ci c pparams puinst pcontext (bctx ctx ctx_args : cont
          occurs at two binder depths. *)
       let Tsubst := lift0 #|pcontext|
                       (subst0 proj_list (expand_lets ctx_args d.(decl_type))) in
-      tCase ci (mk_predicate pparams puinst pcontext Tsubst) c
+      tCase ci (mk_predicate pparams pindices puinst pcontext Tsubst) c
         [mk_branch bctx (tRel (#|ctx| - (S #|ctx_args|)))] :: proj_list
     end
   end.
 
-Lemma make_projections_length ci c pparams puinst pcontext bctx ctx ctx_args :
-  #|make_projections ci c pparams puinst pcontext bctx ctx ctx_args| =
+Lemma make_projections_length ci c pparams pindices puinst pcontext bctx ctx ctx_args :
+  #|make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args| =
   context_assumptions ctx_args.
 Proof.
   induction ctx_args as [|[na [b|] ty] ctx_args ih]; cbn; auto.
@@ -181,10 +181,10 @@ Qed.
     Bruijn index of the branch body, so a context of the same length may be put
     in its place.  Both the renaming and the instantiation commutation lemmas
     need this to bring the [ctx] and [ctx_args] arguments back in step. *)
-Lemma make_projections_ctx_length ci c pparams puinst pcontext bctx ctx ctx' ctx_args :
+Lemma make_projections_ctx_length ci c pparams pindices puinst pcontext bctx ctx ctx' ctx_args :
   #|ctx| = #|ctx'| ->
-  make_projections ci c pparams puinst pcontext bctx ctx ctx_args =
-  make_projections ci c pparams puinst pcontext bctx ctx' ctx_args.
+  make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args =
+  make_projections ci c pparams pindices puinst pcontext bctx ctx' ctx_args.
 Proof.
   intros h. induction ctx_args as [|[na [b|] ty] ctx_args ih]; cbn.
   - reflexivity.
@@ -227,7 +227,7 @@ Qed.
 Lemma make_projections_case_branch_length ind mdecl idecl cdecl p br ptm ci_br x :
   eq_context_upto_names br.(bcontext) (cstr_branch_context ind mdecl cdecl) ->
   let cbty := case_branch_type ind mdecl idecl p br ptm 0 cdecl in
-  let get_proj y := List.rev (make_projections ci_br y p.(pparams) p.(puinst)
+  let get_proj y := List.rev (make_projections ci_br y p.(pparams) p.(pindices) p.(puinst)
                        p.(pcontext) (cstr_branch_context ind mdecl cdecl)
                        cbty.1 cbty.1) in
   #|get_proj x| = context_assumptions br.(bcontext).
@@ -382,7 +382,10 @@ Variant case_side_conditions `{checker_flags} wf_local_fun typing Σ Γ ci p ps 
        stuck [x] is convertible to its branch instantiated with those
        projections, which weak head reduction does not compute.  The branch
        on the projections is always available instead. *)
-    (no_projs : idecl.(ind_projs) = []).
+    (no_projs : idecl.(ind_projs) = [])
+    (* The indices are part of the syntax of the match, as for Lean's
+       recursors, and they are the ones the scrutinee is typed at. *)
+    (indices_eq : p.(pindices) = indices).
 
 Variant case_branch_typing `{checker_flags} wf_local_fun typing Σ Γ (ci:case_info) p ps mdecl idecl ptm  brs :=
 | case_branch_info
@@ -771,7 +774,7 @@ Inductive cumulSpec0 {cf : checker_flags}
        given is the constructor-application order, outermost argument first,
        exactly as [cumul_iota_rel] hands it [args].  Without the [List.rev] the
        branch body would receive its arguments backwards. *)
-    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
                         p.(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
                         cbty.1) in
@@ -1160,7 +1163,7 @@ Section CumulSpec0IndAll.
         P (Γ ,,, cbty.1) Conv
           (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
         let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-        let get_proj x := List.rev (make_projections ci_br x p.(pparams)
+        let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices)
                             p.(puinst) p.(pcontext)
                             (cstr_branch_context ci.(ci_ind) mdecl cdecl)
                             cbty.1 cbty.1) in
@@ -1665,7 +1668,7 @@ Section ConvSpec0IndAll.
         P (Γ ,,, cbty.1)
           (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
         let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-        let get_proj x := List.rev (make_projections ci_br x p.(pparams)
+        let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices)
                             p.(puinst) p.(pcontext)
                             (cstr_branch_context ci.(ci_ind) mdecl cdecl)
                             cbty.1 cbty.1) in

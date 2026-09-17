@@ -79,7 +79,7 @@ Section AuxSizes.
            (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
            typing Σ Γ ci p ps mdecl idecl indices predctx) : size :=
     match c with
-    | case_side_info _ _ _ wf_pctx _ _ _ ind_inst _ _ =>
+    | case_side_info _ _ _ wf_pctx _ _ _ ind_inst _ _ _ =>
         Nat.max (All_local_env_size (tsize Σ) _ wf_pctx)
                 (ctx_inst_size _ tsize ind_inst)
     end.
@@ -1452,7 +1452,7 @@ Section CombinedInd.
         Pcumul (Γ ,,, cbty.1) Conv
           (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
         let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-        let get_proj x := List.rev (make_projections ci_br x p.(pparams)
+        let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices)
                             p.(puinst) p.(pcontext)
                             (cstr_branch_context ci.(ci_ind) mdecl cdecl)
                             cbty.1 cbty.1) in

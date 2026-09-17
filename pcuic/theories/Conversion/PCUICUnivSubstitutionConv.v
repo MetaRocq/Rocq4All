@@ -1748,10 +1748,10 @@ Qed.
     are substituted by the same [u] at every depth of the recursion.  The
     [pcontext] and [bcontext] slots are untouched because [subst_instance] on
     a [tCase] maps them by [id]. *)
-Lemma subst_instance_make_projections u ci c pparams puinst pcontext bctx ctx ctx_args :
+Lemma subst_instance_make_projections u ci c pparams pindices puinst pcontext bctx ctx ctx_args :
   List.map (subst_instance u)
-    (make_projections ci c pparams puinst pcontext bctx ctx ctx_args) =
-  make_projections ci c@[u] (List.map (subst_instance u) pparams)
+    (make_projections ci c pparams pindices puinst pcontext bctx ctx ctx_args) =
+  make_projections ci c@[u] (List.map (subst_instance u) pparams) (List.map (subst_instance u) pindices)
     (subst_instance u puinst) pcontext bctx ctx (subst_instance u ctx_args).
 Proof.
   induction ctx_args as [|d ctx_args ih]; [reflexivity|].
@@ -1769,15 +1769,15 @@ Qed.
 
 (** The shape [cumul_iota_irrel] and [cumul_η_record] need, where
     [ctx_args = ctx]. *)
-Corollary subst_instance_make_projections_ctx u ci c pparams puinst pcontext bctx ctx :
+Corollary subst_instance_make_projections_ctx u ci c pparams pindices puinst pcontext bctx ctx :
   List.map (subst_instance u)
-    (make_projections ci c pparams puinst pcontext bctx ctx ctx) =
-  make_projections ci c@[u] (List.map (subst_instance u) pparams)
+    (make_projections ci c pparams pindices puinst pcontext bctx ctx ctx) =
+  make_projections ci c@[u] (List.map (subst_instance u) pparams) (List.map (subst_instance u) pindices)
     (subst_instance u puinst) pcontext bctx
     (subst_instance u ctx) (subst_instance u ctx).
 Proof.
   rewrite subst_instance_make_projections.
-  now rewrite (make_projections_ctx_length _ _ _ _ _ _ ctx (subst_instance u ctx));
+  now rewrite (make_projections_ctx_length _ _ _ _ _ _ _ ctx (subst_instance u ctx));
     [len|].
 Qed.
 

@@ -580,6 +580,7 @@ Proof.
     intro c. exact (ctx_inst_conj_map Σ _ (Δ := Δ) c (fun t T _ ht => ht _ _ _ hf)
                       eq_refl (rename_telescope_cons f)
                       (fun a Ξ => rename_subst_telescope f [a] Ξ)).
+  - match goal with h : pindices p = indices |- _ => by rewrite /= h end.
 Qed.
 
 Lemma cbt_rename {Γ ci p ps mdecl idecl brs P Δ f} :
@@ -801,7 +802,7 @@ Lemma cumul_iota_irrel_rename :
     rename_cumul_pred (Γ ,,, cbty.1) Conv
       (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
     let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(puinst)
+    let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
                         p.(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1
                         cbty.1) in
@@ -869,14 +870,14 @@ Proof.
   assert (egoal2 : rename f (iota_red 0 p (get_proj c) br)
                  = iota_red 0 (rename_predicate f p)
                      (List.rev (make_projections ci_br (rename f c)
-                        (rename_predicate f p).(pparams) (rename_predicate f p).(puinst)
+                        (rename_predicate f p).(pparams) (rename_predicate f p).(pindices) (rename_predicate f p).(puinst)
                         (rename_predicate f p).(pcontext)
                         (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty'.1 cbty'.1))
                      (rename_branch f br)).
   { rewrite (rename_iota_red f p 0 (get_proj c) br hskip hclbctx).
     f_equal.
     rewrite /get_proj map_rev.
-    rewrite (rename_make_projections_ctx f ci_br c p.(pparams) p.(puinst) p.(pcontext)
+    rewrite (rename_make_projections_ctx f ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
                (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 hcbctxlen).
     rewrite ecbty //. }
   (* the two renamings the induction hypotheses are applied at *)
