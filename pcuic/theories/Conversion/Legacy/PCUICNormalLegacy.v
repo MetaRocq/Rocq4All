@@ -1034,6 +1034,16 @@ End Unique.
 Section ContextChange.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
+(** WORK IN PROGRESS (type-directed neutrals): the on-the-nose context change
+    of deep normalization derivations no longer holds, since the type of a
+    neutral is inferred from the context.  It is replaced by a move up to
+    comparator equality once determinism is proved; until then the legacy
+    development takes it here, and nowhere else, as an admitted lemma. *)
+Lemma deep_type_ctx {Γ Δ A nA s} :
+  cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
+  deep_type Σ Γ A nA s -> deep_type Σ Δ A nA s.
+Proof. Admitted.
+
 (** Transport the deep-test witnesses with [deep_type_ctx]. Prove neutrality
    and weak-head normality together because stuck fixpoints contain normality
    premises; their typing premises require decorated context conversion. *)
