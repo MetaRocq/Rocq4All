@@ -1,5 +1,8 @@
 # Spec changes awaiting review
 
+See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
+dated entries below also preserve earlier stages of the development.
+
 Long source commentary is collected by module in
 [the shared and active proof notes](proof-commentary.md) and
 [the legacy conversion notes](proof-commentary-legacy.md). Those archives
@@ -936,7 +939,7 @@ Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
   head development takes the test move (`IrrelevantTestMoveStatement`,
   proved as `irrelevant_test_move`) in place of its admitted on-the-nose
   context change. `Print Assumptions hybrid_coincidence` lists the guard
-  checking axioms only.
+  checking axioms and Rocq primitive axioms.
 - *Property 1 is derived* (`deep_type_ctor_inj : DeepTypeCtorInjStatement`),
   at any `pb` since the specification has no cumulativity: two convertible
   weak head normal types normalize, as terms at their sort, to comparator
@@ -951,11 +954,18 @@ Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
 What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 
 - the normalization assumption `DeepNormalizationIn` and the
-  `cumul_typing_gaps` boundary (1b);
+  four-field `deep_cumul_typing_gaps` boundary;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
   cofixpoints), and the record telescopes `ctor_param_telescope` and
   `record_proj_telescope` shared with soundness.
+
+`PCUICNormalCumulTyping` supplies the other four fields of the generic
+`cumul_typing_gaps` record. Binary normalization and source typing give
+`deep_conv_right_typing`, hence the fix and two cofix unfolding facts.
+`deep_ind_params_subslet` supplies projection substitution congruence through
+`conv_subst_proj_of_ind_params`. These proofs require only `wf Σ` and
+`DeepNormalizationIn Σ`, so the assembly introduces no circular dependency.
 
 `CaseContextsConvStatement` (along a declarative conversion of two match
 predicates, the instantiated predicate context and every branch context of

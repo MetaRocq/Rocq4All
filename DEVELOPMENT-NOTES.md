@@ -1,5 +1,8 @@
 # Development notes
 
+See [PLAN.md](PLAN.md) for the 2026-09-17 assumption audit and the next steps
+toward a certified conversion and type checker.
+
 Working notes for whoever continues this branch. Source comments explain the
 purpose of definitions, important hypotheses, and local proof invariants.
 Longer explanations and development history are collected in two archives:
