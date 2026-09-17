@@ -123,7 +123,10 @@ Record irrelevant_case_data {cf : checker_flags} (Σ : global_env_ext)
   ic_right_typing : typing Σ
     (Γ ,,, (case_branch_result ci ic_mdecl ic_idecl p ic_branch ic_cdecl).1)
     (case_branch_result ci ic_mdecl ic_idecl p ic_branch ic_cdecl).2
-    (tSort ic_sort)
+    (tSort ic_sort);
+  (** The indices are the ones the match carries in its syntax, so the types
+      the test compares are determined by the term. *)
+  ic_pindices : p.(pindices) = ic_indices
 }.
 
 Arguments ic_mdecl {cf Σ Γ ci p c brs} _.
@@ -143,6 +146,7 @@ Arguments ic_case_typing {cf Σ Γ ci p c brs} _.
 Arguments ic_context_wf {cf Σ Γ ci p c brs} _.
 Arguments ic_left_typing {cf Σ Γ ci p c brs} _.
 Arguments ic_right_typing {cf Σ Γ ci p c brs} _.
+Arguments ic_pindices {cf Σ Γ ci p c brs} _.
 
 Section CaseData.
 Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}
@@ -727,7 +731,8 @@ Definition irrelevant_case_data_ctx {Γ Δ ci p c brs}
      ic_right_typing := context_cumulativity_typing
        (snd (context_cumulativity_wf_local hc hw d.(ic_context_wf)))
        (fst (context_cumulativity_wf_local hc hw d.(ic_context_wf)))
-       d.(ic_right_typing) |}.
+       d.(ic_right_typing);
+     ic_pindices := d.(ic_pindices) |}.
 
 (** The projections the reduction rules read off the data are unchanged by
     the move: none of them mentions the ambient context except through the
