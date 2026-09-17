@@ -665,7 +665,7 @@ Proof.
     intros ns' T'' h'. depelim h'.
     + destruct (IHh1.1 _ _ _ h'1) as [en [eA _]]. destruct (IHh2 _ _ h'2) as [eB _].
       destruct (IHh3 _ _ h'3) as [ens ej].
-      split; [|exact ej]. cbn. rewrite eA eB en ens. reflexivity.
+      split; [|exact ej]. cbn. rewrite eqb_refl eA eB en ens. reflexivity.
     + exfalso. exact (deep_whred1_tProd h'1).
   - (* dn_spine_let *)
     intros ns' T'' h'. depelim h'.

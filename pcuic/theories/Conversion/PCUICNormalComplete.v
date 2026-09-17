@@ -97,7 +97,7 @@ Definition spine_cons_property (j : normalization_judgment) : Type :=
   match j with
   | nj_spine Γ _ args ns T1 =>
       forall a args0, args = a :: args0 ->
-        ∑ n ns0 na A nA s0 B nB s2, (ns = nfCons (nfArg nA nB n) ns0)
+        ∑ n ns0 na A nA s0 B nB s2, (ns = nfCons (nfArg na.(binder_relevance) nA nB n) ns0)
           × normal_derivation Σ (nj_normal Γ a n A nA s0)
           × normal_derivation Σ (nj_type (Γ ,, vass na A) B nB s2)
           × normal_derivation Σ (nj_spine Γ (B {0 := a}) args0 ns0 T1)
@@ -117,7 +117,7 @@ Qed.
 
 Lemma spine_cons_inv {Γ T a args ns T1} :
   normal_derivation Σ (nj_spine Γ T (a :: args) ns T1) ->
-  ∑ n ns0 na A nA s0 B nB s2, (ns = nfCons (nfArg nA nB n) ns0)
+  ∑ n ns0 na A nA s0 B nB s2, (ns = nfCons (nfArg na.(binder_relevance) nA nB n) ns0)
     × normal_derivation Σ (nj_normal Γ a n A nA s0)
     × normal_derivation Σ (nj_type (Γ ,, vass na A) B nB s2)
     × normal_derivation Σ (nj_spine Γ (B {0 := a}) args ns0 T1).

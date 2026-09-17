@@ -28,11 +28,11 @@ Inductive normal_form : Type :=
 | nfAssum (r : relevance) (type : normal_form)
 | nfDef (r : relevance) (type body : normal_form)
 | nfUniverse (universe : Universe.t)
-(** One argument of a spine, with the normal forms of the domain and of the
-    codomain of the telescope binder it instantiates. Recording them is what
+(** One argument of a spine, with the relevance of the telescope binder it
+    instantiates and the normal forms of its domain and codomain. Recording them is what
     lets the comparator's soundness relate the two telescopes without an
     injectivity hypothesis on products. *)
-| nfArg (domain codomain argument : normal_form)
+| nfArg (r : relevance) (domain codomain argument : normal_form)
 | nfNil
 | nfCons (head tail : normal_form).
 
@@ -89,8 +89,9 @@ Fixpoint normal_form_eqb (phi : UnivConstraintSet.t) (x y : normal_form) : bool 
   | nfDef r a t, nfDef r' a' t' =>
       eqb r r' && normal_form_eqb phi a a' && normal_form_eqb phi t t'
   | nfUniverse u, nfUniverse v => normal_universe_eqb phi u v
-  | nfArg a b t, nfArg a' b' t' =>
-      normal_form_eqb phi a a' && normal_form_eqb phi b b' && normal_form_eqb phi t t'
+  | nfArg r a b t, nfArg r' a' b' t' =>
+      eqb r r' && normal_form_eqb phi a a' && normal_form_eqb phi b b'
+        && normal_form_eqb phi t t'
   | nfNil, nfNil => true
   | nfCons a b, nfCons a' b' => normal_form_eqb phi a a' && normal_form_eqb phi b b'
   | _, _ => false

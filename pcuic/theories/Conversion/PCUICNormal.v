@@ -331,11 +331,13 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s)) ->
     normal_derivation (nj_type_whnf Γ (mkApps (tInd i u) args)
       (nfInd i (normal_instance u) ns) S)
-| dn_type_neutral Γ A nA s s' :
+| dn_type_neutral Γ A nA s s' S :
     typing Σ Γ A (tSort s) -> normal_derivation (nj_whne Γ A) ->
     (* The inferred type of the neutral is a sort, compared with the expected
-       one modulo the ambient constraints. *)
-    normal_derivation (nj_neutral Γ A nA (tSort s') (Sort.super s')) ->
+       one modulo the ambient constraints. The sort index of the neutral
+       judgment is free, so that a normalization of the neutral as a TERM at
+       a sort is also a normalization of it as a TYPE. *)
+    normal_derivation (nj_neutral Γ A nA (tSort s') S) ->
     normal_sort_eqb Σ s s' = true ->
     normal_derivation (nj_type_whnf Γ A nA s)
 
@@ -436,7 +438,8 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_normal Γ a n A nA s) ->
     normal_derivation (nj_type (Γ ,, vass na A) B nB s2) ->
     normal_derivation (nj_spine Γ (B {0 := a}) args ns T) ->
-    normal_derivation (nj_spine Γ (tProd na A B) (a :: args) (nfCons (nfArg nA nB n) ns) T)
+    normal_derivation (nj_spine Γ (tProd na A B) (a :: args)
+      (nfCons (nfArg na.(binder_relevance) nA nB n) ns) T)
 | dn_spine_let Γ na b B T args ns T' :
     normal_derivation (nj_spine Γ (T {0 := b}) args ns T') ->
     normal_derivation (nj_spine Γ (tLetIn na b B T) args ns T')
@@ -808,6 +811,23 @@ Proof.
   intro h. induction Ξ as [|d Ξ ih]; [exact h|].
   now apply ctx_bodies_eq_snoc.
 Qed.
+
+(** The test of an irrelevant match moves along a conversion of the context:
+    the two compared types normalize in the moved context, to normal forms
+    that are equal exactly when the original ones are. This is a consequence
+    of soundness and completeness of the deep comparison, proved in
+    [PCUICAlgoConvHybridInversion]; the legacy context change takes it as a
+    parameter. *)
+Definition IrrelevantTestMoveStatement {cf : checker_flags} (Σ : global_env_ext)
+    {wfΣ : wf Σ} : Type :=
+  forall Γ Δ ci p c brs (hc : cumul_ctx Σ Δ Γ) (hw : wf_local Σ Δ)
+    (hb : ctx_bodies_eq Δ Γ) (d : irrelevant_case_data Σ Γ ci p c brs) nl nr,
+    deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+    deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+    let d' := irrelevant_case_data_ctx hc hw d in
+    ∑ nl' nr', deep_type Σ (ic_context d') (ic_left d') nl' d'.(ic_sort)
+      × deep_type Σ (ic_context d') (ic_right d') nr' d'.(ic_sort)
+      × (normal_form_eqb Σ nl' nr' = normal_form_eqb Σ nl nr).
 
 
 (* ========================================================================== *)

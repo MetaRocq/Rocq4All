@@ -129,7 +129,10 @@ Nothing is admitted and no axiom is added; the whole `pcuic` tree builds.
 
 **2026-09-15: two of the deep-layer residues discharged.**
 
-*Context change is now a theorem.* `DeepTypeContextChange`, parked the same
+*Context change is now a theorem.* (Superseded on 2026-09-17: with
+type-directed neutrals the normal forms do not move on the nose; what moves
+is the weak head judgments and the test of an irrelevant match, see the
+entry of that day.) `DeepTypeContextChange`, parked the same
 day for the legacy weak-head development, is proved:
 `PCUICNormal.normal_derivation_ctx` moves any normalization derivation to a
 context below it, and `deep_type_ctx` is the instance the clients use. The
@@ -876,11 +879,79 @@ normalization derivations (`PCUICNormalRename`), and the typed spine of a
 branch type (`PCUICBranchSpine`, upstream's `wf_case_branch_type` over the
 typed conversion). See `deep-normalization.md`, "Test consistency proved".
 
+**2026-09-17: `toConv` without Property 1, uniqueness of normal forms, and
+the moves.** Your instruction was to discharge `DeepTypeCtorInjStatement`,
+and the route chosen (your option 1) is the artifact's: make the judgment
+determine its normal forms, then read everything off equal normal forms.
+Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
+
+- *Neutrals infer their types* (`PCUICNormal`). `nj_neutral` no longer takes
+  an expected type: `dn_neutral_rel` and `dn_neutral_const` read the declared
+  type, `dn_neutral_app` the substituted codomain, `dn_neutral_proj`,
+  `dn_neutral_case` and `dn_neutral_fix` the computed type, and
+  `dn_neutral_red` weak head reduces it; `dn_neutral_conv` is gone. A match
+  normalizes its scrutinee as a neutral at its inferred type and compares
+  that type's normal form with the one the syntax assigns, exactly as
+  `dn_normal_neutral` compares the inferred type of a neutral term with the
+  expected one. Spines record the normal forms of the binder's domain and
+  codomain (`nfArg r nA nB n`), and every sort side condition is a
+  `normal_sort_eqb` test rather than an equation, so a derivation is
+  determined by its subject up to the ambient constraints.
+- *Uniqueness of normal forms is proved* (`PCUICNormalDet`,
+  `normal_derivation_det`), by one induction over derivations: normal forms
+  and sorts of a subject are unique up to `normal_form_eqb` and
+  `normal_sort_eqb`, the inferred types of neutrals and the ends of spines
+  are joinable by weak head reduction, weak head normal forms do not step
+  and weak head reducts are unique. `IrrelevantCaseTestConsistent` is now a
+  corollary with no hypothesis at all (`irrelevant_case_test_consistent`),
+  and `PCUICCaseDiscriminator` and `PCUICNormalCaseConsistency` read
+  uniqueness off it.
+- *`toConv` is reproved without Property 1, uniqueness of types or proof
+  agreement* (`PCUICAlgoConvHybridInversion.normal_derivation_to_conv`). The
+  right derivation lives in any context the left one is below (`ctx_move`),
+  and the conclusion is a conversion in the left context at the left
+  derivation's type, re-indexed by the unary field and uniqueness
+  (`sorts_agree`). Term clauses take the conversion of the two expected
+  types as an input, which their type clause supplies to consumers; spines
+  relate the two argument lists along the left telescope only, the recorded
+  domain normal forms standing in for injectivity of products; neutrals
+  conclude `decl_ne` when the right neutral is known neutral in the left
+  context, which the consumers know. The inversion properties, soundness of
+  the deep type test and coincidence take the same hypotheses as before
+  minus `DeepTypeAgree` and `DeepProofAgree` for the inversions.
+- *Completeness of the deep type comparison is derived*
+  (`deep_type_comparison_complete`): a normalization of a type as a term at
+  a sort is one of it as a type with the same normal form
+  (`deep_normal_sort_type`), so the binary field and uniqueness give it. For
+  this `dn_type_neutral` leaves the sort index of its neutral judgment free
+  instead of pinning `Sort.super`.
+- *The weak head judgments move along a conversion of the context*
+  (`WeakHeadMoveStatement`, proved as `weak_head_move`). Normal forms do not
+  move on the nose any more, since the type of a neutral is read off the
+  context, but neutrality, weak head normality and steps do, because the
+  test of an irrelevant match is stable under the move: soundness and
+  completeness of the comparison decide it on both sides
+  (`irrel_test_move`). Completeness takes the move as a parameter in place
+  of the admitted `move_deriv` of the interim commit, and the legacy weak
+  head development takes the test move (`IrrelevantTestMoveStatement`,
+  proved as `irrelevant_test_move`) in place of its admitted on-the-nose
+  context change. `Print Assumptions hybrid_coincidence` lists the guard
+  checking axioms only.
+- *Property 1 is derived* (`deep_type_ctor_inj : DeepTypeCtorInjStatement`),
+  at any `pb` since the specification has no cumulativity: two convertible
+  weak head normal types normalize, as terms at their sort, to comparator
+  equal normal forms by the binary field, which are normal forms of them as
+  types; the shapes then agree, and `toConv` relates the two domains, the
+  two codomains under the left binder, and the two argument spines along
+  the rigid arity. `hybrid_coincidence` no longer takes it: uniqueness of
+  types and the beta and iota residues of head soundness, which
+  `PCUICDeepTypeJoin` proves from Property 1, are instantiated with the
+  derived one.
+
 What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
 
 - the normalization assumption `DeepNormalizationIn` and the
   `cumul_typing_gaps` boundary (1b);
-- Property 1, `DeepTypeCtorInjStatement`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
   cofixpoints), and the record telescopes `ctor_param_telescope` and
@@ -952,7 +1023,11 @@ Each was acted on; the log number is where the reasoning is.
   adding a separate hypothesis. The inversion properties 4 and 7 are derived
   from it.
 - **Property 1 stays assumed** for the active presentation, 2026-09-17, your
-  ruling. `DeepTypeCtorInjStatement` cannot be derived from the current
+  ruling; superseded the same day by your instruction to discharge it. The
+  cycle described below is broken: spines now record the domain and codomain
+  normal forms and `toConv` no longer uses Property 1 or uniqueness of types,
+  and `DeepTypeCtorInjStatement` is read off the binary field
+  (`deep_type_ctor_inj`, entry above). `DeepTypeCtorInjStatement` cannot be derived from the current
   `DeepNormalizationIn` without a cycle: `normal_derivation_to_conv` uses
   Property 1 at every spine cons to relate the two product domains, and uses
   uniqueness of types, itself now derived from Property 1, to realign sort

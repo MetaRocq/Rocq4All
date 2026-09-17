@@ -1034,23 +1034,20 @@ End Unique.
 Section ContextChange.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** WORK IN PROGRESS (type-directed neutrals): the on-the-nose context change
-    of deep normalization derivations no longer holds, since the type of a
-    neutral is inferred from the context.  It is replaced by a move up to
-    comparator equality once determinism is proved; until then the legacy
-    development takes it here, and nowhere else, as an admitted lemma. *)
-Lemma deep_type_ctx {Γ Δ A nA s} :
-  cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
-  deep_type Σ Γ A nA s -> deep_type Σ Δ A nA s.
-Proof. Admitted.
+(** The test of an irrelevant match moves along the context change up to
+    equality of the compared booleans. Its proof needs soundness and
+    completeness of the deep comparison, which come later in the
+    development ([PCUICAlgoConvHybridInversion.irrelevant_test_move]), so
+    the legacy context change takes it as a parameter. *)
+Context (hTestMove : IrrelevantTestMoveStatement Σ).
 
-(** Transport the deep-test witnesses with [deep_type_ctx]. Prove neutrality
+(** Transport the deep-test witnesses with [hTestMove]. Prove neutrality
    and weak-head normality together because stuck fixpoints contain normality
    premises; their typing premises require decorated context conversion. *)
 Lemma whne_whnf_ctx {Γ Δ} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   (forall t, whne Σ Γ t -> whne Σ Δ t) × (forall t, whnf Σ Γ t -> whnf Σ Δ t).
-Proof using wfΣ.
+Proof using wfΣ hTestMove.
   intros hc hw hb.
   apply (whne_whnf_mutrect Σ Γ (fun t _ => whne Σ Δ t) (fun t _ => whnf Σ Δ t));
     cbn.
@@ -1071,11 +1068,9 @@ Proof using wfΣ.
        Every projection the rule reads is unchanged by the move, so the
        boolean compared is literally the same one, by computation. *)
     intros ci p c brs d nl nr hl hr he.
-    pose proof (context_cumulativity_wf_local hc hw d.(ic_context_wf)) as W.
-    eapply (whne_tCase_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl nr).
-    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) hl).
-    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) hr).
-    + exact he.
+    destruct (hTestMove _ _ _ _ _ _ hc hw hb d nl nr hl hr) as [nl' [nr' [hl' [hr' ee]]]].
+    rewrite he in ee.
+    exact (whne_tCase_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl' nr' hl' hr' ee).
   - (* whne_tCase_empty: only the scrutinee's typing has to move *)
     intros ci p c mdecl idecl indices hd hce ht hirr.
     eapply whne_tCase_empty; tea.
@@ -1093,12 +1088,12 @@ Qed.
 Lemma whne_ctx {Γ Δ t} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   whne Σ Γ t -> whne Σ Δ t.
-Proof using wfΣ. intros hc hw hb. exact (fst (whne_whnf_ctx hc hw hb) t). Qed.
+Proof using wfΣ hTestMove. intros hc hw hb. exact (fst (whne_whnf_ctx hc hw hb) t). Qed.
 
 Lemma whnf_ctx {Γ Δ t} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   whnf Σ Γ t -> whnf Σ Δ t.
-Proof using wfΣ. intros hc hw hb. exact (snd (whne_whnf_ctx hc hw hb) t). Qed.
+Proof using wfΣ hTestMove. intros hc hw hb. exact (snd (whne_whnf_ctx hc hw hb) t). Qed.
 
 (** The strategy itself.  Beyond the bodies this needs the decorated context
     relation, because [wh_iota] and [wh_fix] carry typing premises and
@@ -1106,7 +1101,7 @@ Proof using wfΣ. intros hc hw hb. exact (snd (whne_whnf_ctx hc hw hb) t). Qed.
 Lemma whred1_ctx {Γ Δ t v} :
   cumul_ctx Σ Δ Γ -> wf_local Σ Δ -> ctx_bodies_eq Δ Γ ->
   Σ ;;; Γ |- t ⇝w v -> Σ ;;; Δ |- t ⇝w v.
-Proof using wfΣ.
+Proof using wfΣ hTestMove.
   intros hc hw hb h. induction h.
   - apply wh_beta.
   - apply wh_zeta.
@@ -1122,11 +1117,9 @@ Proof using wfΣ.
   - (* wh_iota_irrel: move the case data, then the two deep witnesses.  The
        reduct is a function of the declarations and the case syntax alone, so
        it is unchanged by the move, by computation. *)
-    pose proof (context_cumulativity_wf_local hc hw d.(ic_context_wf)) as W.
-    eapply (wh_iota_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl nr).
-    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) d0).
-    + exact (deep_type_ctx (snd W) (fst W) (ctx_bodies_eq_app hb) d1).
-    + eassumption.
+    destruct (hTestMove _ _ _ _ _ _ hc hw hb d nl nr d0 d1) as [nl' [nr' [hl' [hr' ee]]]].
+    match goal with he : normal_form_eqb _ nl nr = true |- _ => rewrite he in ee end.
+    exact (wh_iota_irrel _ _ _ _ _ _ (irrelevant_case_data_ctx hc hw d) nl' nr' hl' hr' ee).
   - eapply wh_cofix_case; tea.
     match goal with ht : typing Σ Γ _ _ |- _ =>
       exact (context_cumulativity_typing hc hw ht) end.

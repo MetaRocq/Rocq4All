@@ -41,6 +41,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
 - [PCUICNormalForms](#pcuicnormalforms)
 - [PCUICNormal](#pcuicnormal)
 - [PCUICNormalRename](#pcuicnormalrename)
+- [PCUICNormalDet](#pcuicnormaldet)
 - [PCUICBranchSpine](#pcuicbranchspine)
 - [PCUICCaseDiscriminator](#pcuiccasediscriminator)
 - [PCUICNormalComplete](#pcuicnormalcomplete)
@@ -2159,9 +2160,11 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     previous metatheory is explicitly over PCUICNormalLegacy.
     PCUICNormalReduction proves active raw-step determinism from environment
     well-formedness, and weak-head uniqueness under local deep-test consistency.
-    General deep soundness/completeness, uniqueness of deep comparison
-    forms and injective-renaming stability remain open. Disequality of deep
-    forms is NOT preserved by an arbitrary variable-identifying renaming. *)
+    Uniqueness of deep comparison forms is proved in PCUICNormalDet,
+    injective-renaming stability in PCUICNormalRename, and soundness and
+    completeness of the deep comparison in PCUICAlgoConvHybridInversion.
+    Disequality of deep forms is NOT preserved by an arbitrary
+    variable-identifying renaming. *)
 ```
 
 </details>
@@ -2186,6 +2189,29 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     and fixpoint bodies.  An injective renaming preserves the comparison
     [normal_form_eqb], which is what makes the tests of irrelevant matches
     stable. *)
+```
+
+</details>
+
+## PCUICNormalDet
+
+[Current source](pcuic/theories/Conversion/PCUICNormalDet.v)
+
+<details>
+<summary>Original line 2: Uniqueness of normal forms, by induction on derivations</summary>
+
+```text
+(** Uniqueness of the normal forms of deep normalization, by one induction
+   over derivations: the normal forms and sorts of a subject are unique up
+   to the comparators, the inferred types of neutrals and the ends of spines
+   are joinable by weak head reduction, weak head normal forms do not step
+   and weak head reducts are unique. The type-directed neutral judgment
+   makes this possible: a neutral's type is read off the context, a match
+   compares the normal form of its scrutinee's inferred type with the one
+   its syntax assigns, spines record the domain and codomain normal forms
+   of every binder, and sort side conditions are comparator tests.
+   Consistency of the irrelevant-match test is a corollary with no
+   hypothesis ([irrelevant_case_test_consistent]). *)
 ```
 
 </details>
@@ -2259,71 +2285,15 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
 [Current source](pcuic/theories/Conversion/PCUICNormalComplete.v)
 
 <details>
-<summary>Original line 2: Mutual completeness of deep comparison for types, terms, and argument spines</summary>
+<summary>Original line 2: Structural facts about deep comparison consumed by the reduction and inversion files</summary>
 
 ```text
-(** * Completeness of the deep comparison, for types and for terms at once
-
-    A normal form determines its subject up to conversion.  The statement
-    splits in two, [DeepTypeComparisonComplete] for types and
-    [DeepNormalComplete] for terms, and the two are GENUINELY MUTUAL: the
-    type layer needs the term layer for the arguments of an applied
-    inductive and for a neutral type, and the term layer needs the type
-    layer to compare two proofs, whose normal forms record their
-    propositions, and to compare two terms at a sort, which are types.  So
-    neither can be proved first and handed to the other.
-
-    [normal_derivation_complete] is the one induction over
-    [normal_derivation] that proves both.  Its motive covers five of the
-    fifteen judgment forms, the two type judgments, the two term judgments
-    and [nj_spine], and says at each that the normal form is determined,
-    with the right-hand sorting and the conversion's type left free.  The
-    cases split as follows.
-
-    - The two REDUCTION phases, [dn_type_red] and [dn_normal_red], are free:
-      the rules carry the conversion between a subject and its weak head
-      reduct as a decoration, so the two reducts are convertible as soon as
-      the two subjects are, and no reduction sequence is ever looked at.
-      That is what keeps [dn_iota_irrel], whose premises mention comparison
-      of normal forms, out of the way.
-    - The SORT and PRODUCT shapes read their components off
-      [DeepTypeCtorInjStatement]; the product's two codomains live under
-      different binders, and moving one under the other is
-      [PCUICNormal.deep_type_ctx].
-    - The APPLIED INDUCTIVE shape is the head, the universe instance and the
-      argument spine, the last by the [nj_spine] projection of the motive,
-      which leaves the three telescopes involved unrelated.
-    - A term whose type is a SORT is a type, by [deep_normal_whnf_type], so
-      the three canonical type shapes are proved once and used twice.
-    - FUNCTION ETA is structural: among the eight weak head rules for terms
-      only [dn_normal_fun] carries a product type, [dn_normal_neutral] being
-      excluded there by its own eta side condition.  The two eta expanded
-      bodies are convertible because the two functions are, weakened by one
-      binder and applied to [tRel 0].
-    - PROOFS are peeled off by [DeepProofAgree], irrelevance being stable
-      under conversion.
-
-    Two residues are left, and both are about the SPECIFICATION rather than
-    about normalization:
-
-    - [DeepNeutralComplete], the inversion principle for a conversion
-      between two neutrals.  This is (O8) in deep clothing.
-    - [DeepNormalCompleteInd], no-confusion for the canonical forms of an
-      applied inductive type, where a constructor application, a record eta
-      expansion, a cofixpoint application and a neutral all meet.
-
-    Nothing here is admitted.
-
-    ** Why the statement is proved at three independent sorts
-
-    [DeepTypeCtorInjStatement] already sorts its two subjects independently
-    and concludes from a conversion at a third sort, and it has to: the
-    product shape's domains are normalized at sorts the agreement knows
-    nothing about.  So the induction below quantifies the right-hand sort
-    and the conversion's sort separately from the left-hand one, and
-    [DeepTypeComparisonComplete], which fixes all three, is the instance.
-    At the term layer the conversion's type is left free for the same
-    reason. *)
+(** Structural facts about deep comparison consumed by the reduction and
+   inversion files: re-indexing of conversions along type agreement, the
+   inversions of argument spines, and the shapes of neutral derivations.
+   Completeness of the comparator itself is no longer proved here: it is
+   read off the binary normalization assumption together with uniqueness of
+   normal forms ([PCUICNormalDet]). *)
 ```
 
 </details>
@@ -7578,7 +7548,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
 [Current source](pcuic/theories/Conversion/PCUICAlgoConvHybridInversion.v)
 
 <details>
-<summary>Original line 2: Derive canonical and neutral inversion from binary deep normalization: declaratively convertible subjects share …</summary>
+<summary>Original line 2: Derive canonical and neutral inversion from binary deep normalization and uniqueness of normal forms</summary>
 
 ```text
 (** * The inversion properties 4 and 7 from binary deep normalization
@@ -7587,10 +7557,11 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     properties of Lennon-Bertrand (FSCD 2025) as hypotheses: Property 7,
     [NeutralInversionStatement], and Property 4, [CanonicalNeutralStatement],
     [ConstructorInjStatement] and [CoFixInjStatement].  This file proves the
-    four of them from [PCUICNormal.DeepNormalizationIn] and states the
-    coincidence of the hybrid algorithm with the declarative conversion
-    without them, and without uniqueness of types ([DeepTypeAgree],
-    [DeepProofAgree]), which PCUICDeepTypeJoin.v proves.
+    four of them from [PCUICNormal.DeepNormalizationIn] and the uniqueness
+    of normal forms ([PCUICNormalDet]), together with soundness and
+    completeness of the deep comparison of types and the move of the weak
+    head judgments along a conversion of the context, and states the
+    coincidence of the hybrid algorithm with the declarative conversion.
 
     ** The route, after the POPL artifact
 
@@ -7601,15 +7572,27 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     with equal normal forms have declaratively related subjects (its
     [toConv], here [normal_derivation_to_conv]).  The second is an induction
     over the left derivation, inverting the right one at each normal form.
-    Neutrals are related by [decl_ne], spines by [spine_rel] (a declarative
-    spine that may convert its telescope), and term judgments also relate
-    their types, which the proof irrelevant matches need for their
-    scrutinees.
+    The right derivation lives in any context the left one is below
+    ([ctx_move]); the conclusion is a conversion in the left context, at the
+    left derivation's own type and sort, re-indexed by the unary field and
+    uniqueness ([sorts_agree]).  Term judgments take the conversion of the
+    two expected types as an input, which their type clause supplies to the
+    consumers; spines relate the two argument lists along the left telescope
+    only ([spine_rel]), the recorded domain normal forms standing in for
+    injectivity of products; neutrals conclude [decl_ne] when the right
+    neutral is known neutral in the left context, which the consumers know.
+    No injectivity of type constructors and no uniqueness of types is used.
 
     The inversion properties then read the normal forms: at a rigid relevant
     type a weak head normal term is neutral exactly when its normal form is,
     and a constructor or cofixpoint application has a normal form with the
-    same head. *)
+    same head.  A normalization of a type as a term at a sort is one of it
+    as a type with the same normal form ([deep_normal_sort_type]), which
+    turns the binary field into completeness of the type comparison
+    ([deep_type_comparison_complete]); with soundness it decides the test of
+    an irrelevant match on both sides of a context move, so the weak head
+    judgments move ([weak_head_move]), which completeness takes as a
+    parameter. *)
 ```
 
 </details>

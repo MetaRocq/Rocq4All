@@ -85,6 +85,8 @@ Context (hCoFixReindex : @CoFixReindexEnvStatement cf).
    transport along a context change: what separates [wh_iota_irrel] from
    [whne_tCase_irrel], and what moves their guards.  See
    Conversion/Legacy/PCUICNormalLegacy.v. *)
+Context (hTestMove : forall (Σ : global_env_ext) (wfΣ : wf Σ),
+            @IrrelevantTestMoveStatement cf Σ wfΣ).
 Context (hTestConsistent : forall Σ : global_env_ext, wf Σ ->
             IrrelevantCaseTestConsistent Σ)
         (hNoSortSProp : forall Σ : global_env_ext, wf Σ -> @no_sort_at_sProp cf Σ)
@@ -252,10 +254,10 @@ Definition assembled_no_cofix_at_sort
 (** Admissibility of type conversion for the algorithmic judgement. *)
 Theorem assembled_algo_type_conversion : @AlgoTypeConversionStatement cf.
 Proof using hbeta hiotaidx hdeepsound hCtorParams hRecordProj gaps hNeTypeEq
-            hTestConsistent hNoSortSProp hArityReach hRelUniq
+            hTestMove hTestConsistent hNoSortSProp hArityReach hRelUniq
             hCoFixReindex hConstructReindex hProjIndices hCtorSpine.
   exact (algo_type_conversion hTestConsistent hdeepsound
-           gaps hNoSortSProp hArityReach
+           gaps hTestMove hNoSortSProp hArityReach
            hCoFixReindex hRelUniq
            hbeta hiotaidx
            hCtorParams hRecordProj hCtorSpine
