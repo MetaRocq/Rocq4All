@@ -282,48 +282,49 @@ Two hypotheses of these lemmas are temporary: `hirr` (instances of accepted
 irrelevant-match steps, milestone C) and `no_records` (record eta makes the
 same demand as function eta, with projections on the spine, milestone D).
 
-*State and next steps (2026-09-18).* For the function fragment,
-[PCUICNormalSimTerm.v](pcuic/theories/Conversion/PCUICNormalSimTerm.v) proves
-the closure analysis `analysis` over an abstract conclusion, with its two
-instances: the one-step simulation `sim` (and `sim_red` along a reduction),
-and in [PCUICNormalHeadRel.v](pcuic/theories/Conversion/PCUICNormalHeadRel.v)
-the presentation `present` of a weak-head normal left term as `head_rel`
-(an equal sort, a product with related components, a neutral spine with
-related arguments). What remains of (K) is the deep lemma, by induction on
-the left derivation. Its motive, per judgment:
+*State (2026-09-18): (K) holds for the function fragment.*
+[PCUICNormalDeep.v](pcuic/theories/Conversion/PCUICNormalDeep.v) proves
+`deep_closure : normal_derivation Σ j -> K_prop j`, by induction on the left
+derivation with one lemma per rule. It rests on the closure analysis
+`analysis` of [PCUICNormalSimTerm.v](pcuic/theories/Conversion/PCUICNormalSimTerm.v)
+and its two instances, the one-step simulation `sim` (with `sim_red` along a
+reduction) and the presentation `present` of a weak-head normal left term
+([PCUICNormalHeadRel.v](pcuic/theories/Conversion/PCUICNormalHeadRel.v)).
+The motive `K_prop`, per judgment:
 
-- *types* (`nj_type Δ T0 n s`): for a closure `T ~ T'` with `T` reducing to
-  `T0` and typed at `tSort s`, and a right derivation of `T'`: `n ≈ n'` and
-  the two sorts are equal for the comparator. The sort is needed for
-  proofs: a term is normalized as a proof on both sides or on neither.
-- *weak-head normal types* (`nj_type_whnf Δ W n s`): the same, from
-  `head_rel W W'`.
-- *terms* (`nj_normal Δ T0 n A nA s`): as for types, with related types
-  `A ~ A'`, giving `n ≈ n'` and `nA ≈ nA'`. The subject is a REDUCT of the
-  left term of the closure: at a product type the body derivation is about
+- *types*: for a closure `T ~ T'` with `T` reducing to the subject and typed
+  at its sort, and a right derivation of `T'`: equal normal forms and equal
+  sorts. The sort is what makes a term a proof on both sides or on neither.
+- *weak-head normal types*: the same, from `head_rel`.
+- *terms*: as for types, with related types `A ~ A'`, giving equal normal
+  forms and equal type normal forms. The subject is a REDUCT of the left
+  term of the closure: at a product type the body derivation is about
   `tApp (lift0 1 W) (tRel 0)`, a reduct of the closure
-  `tApp (lift0 1 T) (tRel 0)` (shift, application congruence, the variable),
-  and `sim_red` is only run once the type is not a product, along the
-  concatenated reduction. The product and its components come from
-  `sim_red` and `present` on the types; the right eta-body from `eta_body`.
-- *neutrals* (`nj_neutral Δ N n A s`): from `neutral_rel N N'`, giving
-  `n ≈ n'` and related inferred types: the types of a variable in the two
-  contexts, then `clos_rel_inst` of the codomain by the argument. The
-  reduction of `dn_neutral_red` is followed on the right by `sim_red` and
-  `present`.
+  `tApp (lift0 1 T) (tRel 0)`, and the simulation only runs once the type
+  is not a product, along the concatenated reduction (`whnf_prelude`).
+- *neutrals*: from `neutral_rel`, giving equal normal forms and a
+  `type_link` between the inferred types: the right one is only known up to
+  weak-head reduction, since `dn_neutral_red` may have reduced it.
+  `link_prod` and `link_sort` read a product or a sort off a link.
 
-The right derivation is moved along reductions by `deep_type_reduct` and
-`deep_normal_reduct`, with typing from `whred_typing`. `sim_hyp` holds of a
-type because a sort is not a product and is not a proposition, and of a
-relevant term whose type has a weak-head normal form that is not a product.
+The contexts are related by `ctx_rel`: the same length, local definitions
+at the same positions with related bodies, related types of variables; it
+is stable under extension by related domains. The rules for subjects
+outside the fragment are vacuous, because such a subject has no
+presentation.
 
-The contexts need a relation `ctx_rel Δ Δ'`: the same length, local
-definitions related in both directions (so that a variable that is neutral
-on the left is neutral on the right), related types of variables, and
-stability under extension by related domains (`clos_rel_shift`).
+Temporary hypotheses, to be discharged: `hirr` (instances of accepted
+irrelevant-match steps, milestone C), and for milestone D `no_records`
+(record eta makes the same demand as function eta, with projections on the
+spine), `hfrag` (neutral weak-head normal forms are applied variables) and
+`no_data` (no inductive, constructor or cofixpoint source). `HeadSound` is
+taken as a hypothesis to avoid an import cycle with
+`PCUICAlgoConvInversion.head_sound_closed`.
 
-Temporary hypotheses of the fragment, to be discharged: `hirr` (milestone
-C), `no_records`, `hfrag` and `no_data` (milestone D).
+*Next.* Derive completeness of the comparator from `deep_closure` for the
+congruences of the fragment (3.3): the two sides of a congruence are
+instances `g.[t⃗] ~ g.[u⃗]` of one source under related substitutions, the
+entries being related by the induction hypotheses through `clos_rel_of_nf`.
 
 *Proofs.* A proof has normal form `nfProof` of its proposition, so it is not
 a source. The derivation never reduces a proof (proofs are erased before
@@ -418,9 +419,11 @@ Extraction: prove `NormalComparisonComplete` and use
 
 ### Milestone B: the function fragment of (K)
 
-- [ ] Prove (K) for sorts, products, abstractions at product types,
-  variables, applications and the beta and zeta steps, including step 4
-  above with its lexicographic measure.
+- [x] Prove (K) for sorts, products, abstractions at product types,
+  variables, applications and the beta and zeta steps (`deep_closure`, under
+  the temporary hypotheses listed in 3.2). No lexicographic measure is
+  needed: the simulation is by induction on the closure of the head, and the
+  deep lemma by induction on the left derivation.
 - [ ] Derive application, abstraction and product congruence of completeness
   from it, as in 3.3.
 
