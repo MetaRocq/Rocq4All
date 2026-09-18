@@ -1,6 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICAlgoConv.v. *)
 
-(** Type-directed algorithmic conversion using [PCUICNormalLegacy]. Reduction
+(** Type-directed algorithmic conversion using [PCUICWeakHead]. Reduction
    exposes weak-head forms; structural comparison handles function and record
    eta and proof irrelevance. The active judgments are in
    [PCUICAlgoConvHybrid]; the declarations below name the properties used by
@@ -13,10 +14,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquali
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction
      PCUICContextConversionTyp.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
-From MetaRocq.PCUIC Require Import PCUICNormalLegacy.
+From MetaRocq.PCUIC Require Import PCUICWeakHead.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -534,7 +535,7 @@ Proof. intros h H. induction h; constructor; eauto. Qed.
     weak head normal form, and producing one needs normalisation of the
     concrete [typing].
 
-    It is [AlgoReflStatement] of Conversion/Legacy/PCUICOpenStatements.v, at the
+    It is [AlgoReflStatement] of Conversion/PCUICConvStatements.v, at the
     concrete [typing] and under [NormalizationIn Σ]. *)
 
 (** Both endpoints of a typed reduction sequence are typed, with no appeal to

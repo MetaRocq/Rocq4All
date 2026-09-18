@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICUnivSubst
   PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICClosedTyp
   PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICSubstitution
-  PCUICAlgoConv PCUICAlgoConvSound PCUICIndSpine PCUICRecordEta.
+  PCUICConvCheck PCUICConvCheckSound PCUICIndSpine PCUICRecordEta.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 Local Open Scope type_scope.

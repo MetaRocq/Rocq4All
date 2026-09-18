@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICNormalLegacy.v. *)
 (** Weak-head normal forms and reduction used by the legacy conversion proofs.
    Relevance selectors choose the operational cases; irrelevant singleton
    matches use the deep comparison from [PCUICNormal]. The active algorithmic

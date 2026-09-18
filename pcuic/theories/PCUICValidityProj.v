@@ -312,7 +312,7 @@ End ValidityProj.
 
 (** The environment-quantified form, written as the LIFT so that the two never
     drift apart.  It lives beside the statement it lifts rather than in
-    Conversion/Legacy/PCUICOpenStatements.v, because PCUICValidityFull.v needs it and
+    Conversion/PCUICConvStatements.v, because PCUICValidityFull.v needs it and
     sits upstream of that file. *)
 Definition IndParamsEnvStatement {cf : checker_flags} : Type :=
   forall Σ : global_env_ext, wf Σ -> @IndParamsStatement cf Σ.

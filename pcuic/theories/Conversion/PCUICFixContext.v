@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICAlgoConvSymFix.v. *)
 (** Fixpoint-context lemmas shared with hybrid conversion: reading a
    declaration off [fix_context], its assumption count, well-formedness of
    the context from a body judgement, and the cumulativity of two fixpoint
@@ -14,12 +15,12 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICGuardCondition
      PCUICCumulTypingCore PCUICWeakeningTyp PCUICContextConversionTyp.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
-From MetaRocq.PCUIC Require Import PCUICNormalLegacy PCUICSortRelevance PCUICAlgoConv PCUICAlgoConvProps
-     PCUICRecordEta PCUICValidity PCUICValidityFull PCUICAlgoConvSound
-     PCUICOpenStatements PCUICValidityProj PCUICIndSpine.
+From MetaRocq.PCUIC Require Import PCUICWeakHead PCUICSortRelevance PCUICConvCheck PCUICConvCheckProps
+     PCUICRecordEta PCUICValidity PCUICValidityFull PCUICConvCheckSound
+     PCUICConvStatements PCUICValidityProj PCUICIndSpine.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

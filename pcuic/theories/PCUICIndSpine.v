@@ -421,7 +421,7 @@ Qed.
 (** The walk, with the CHAIN to the actual type kept.  [ind_app_arity_spine]
     below forgets it, which is all [ind_params_subslet_at] needs; what needs
     it is the relevance certificate [ind_relevance_certificate] of
-    Conversion/Legacy/PCUICNormalLegacy.v, which has to tell the sort the derivation
+    Conversion/PCUICWeakHead.v, which has to tell the sort the derivation
     ended at from the one the DECLARATION announces, and the chain is the only
     thing that relates the two. *)
 Theorem ind_app_arity_spine_chain_from_telescope (h : telescope_chain_app Σ) :

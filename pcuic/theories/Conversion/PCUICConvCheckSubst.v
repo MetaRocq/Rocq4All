@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICAlgoConvSubst.v. *)
 (** Substitution congruence for conversion. Substitution can turn a neutral
    into a redex, so direct structural transport of algorithmic derivations
    fails. The algorithmic lemmas use declarative substitution together with
@@ -12,13 +13,13 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICCumulativitySpec PCUICTyping PCUICReduction
      PCUICClosed PCUICClosedTyp PCUICWfUniverses PCUICCumulTypingCore
      PCUICValidity PCUICSubslet PCUICSubstitution.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import
-     PCUICNormalLegacy PCUICAlgoConv
-     PCUICValidityFull PCUICRecordEta PCUICAlgoConvSound
-     PCUICOpenStatements
+     PCUICWeakHead PCUICConvCheck
+     PCUICValidityFull PCUICRecordEta PCUICConvCheckSound
+     PCUICConvStatements
      PCUICValidityProj
      PCUICIndSpine.
 
@@ -187,7 +188,7 @@ Context (hBeta : beta_obligation Σ)
 
 (** (O10)'s two telescope facts, [ctor_param_telescope] and
     [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
+    [record_eta_ctor_spine] of Conversion/PCUICConvCheckSound.v. *)
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProj : @record_proj_telescope cf Σ)
         (hCtorSpine : record_eta_ctor_spine Σ)
@@ -195,7 +196,7 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
             a declarative conversion; this maps one onto the other. *)
         (hDeepSound : DeepTypeComparisonSound Σ).
 
-(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
+(** (O14) of Conversion/PCUICConvCheck.v, in the consequence form [cd_ne]
     consumes: the type at which a NEUTRAL comparison holds may be replaced by
     any type of its left side.  It is the only thing (O3) needs beyond (O2)
     and (O10). *)

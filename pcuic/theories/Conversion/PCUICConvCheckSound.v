@@ -1,3 +1,4 @@
+(* Formerly Conversion/Legacy/PCUICAlgoConvSound.v. *)
 (** Soundness of legacy algorithmic conversion, proved mutually for all four
    judgments. Weak-head reduction soundness and record-eta reconstruction
    supply the reduction and extensionality cases; section parameters make
@@ -10,15 +11,15 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquali
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICWfUniverses.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalCaseRelevance.
 From MetaRocq.PCUIC Require Import
-     PCUICNormalLegacy PCUICAlgoConv PCUICGlobalEnv PCUICValidity
+     PCUICWeakHead PCUICConvCheck PCUICGlobalEnv PCUICValidity
      PCUICValidityFull
      PCUICRenameTyp
      PCUICValidityProj
-     PCUICIndSpine PCUICAlgoConvProps.
+     PCUICIndSpine PCUICConvCheckProps.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
@@ -559,7 +560,7 @@ Proof using wfΣ hIndSpine hRecordEta hCtorSpine.
 Qed.
 
 (** (O3), over all four judgements at once.  [conv_mutrect] is the combined
-    scheme of PCUICAlgoConv.v; the four motives are the same, so the one
+    scheme of PCUICConvCheck.v; the four motives are the same, so the one
     script below discharges the checking layers and the neutral layers
     together, and the neutral-layer form of (O3) comes out as a projection
     rather than as a second copy of the proof. *)
@@ -756,7 +757,7 @@ Proof. exact ((algo_impl_spec_all hO14 Γ pb).2.2.1 t u A). Qed.
 
 End Easy.
 
-(* Expose the proved results at the named interfaces from [PCUICAlgoConv],
+(* Expose the proved results at the named interfaces from [PCUICConvCheck],
    with dependencies quantified over environments where the interface
    requires it. *)
 Lemma O2_whred1_cumulSpec {cf : checker_flags}

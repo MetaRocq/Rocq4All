@@ -10,7 +10,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICCumulativitySpec PCUICTyping PCUICCumulTypingCore
-     PCUICAlgoConv PCUICNormalLegacy PCUICOpenStatements PCUICSortRelevance
+     PCUICConvCheck PCUICWeakHead PCUICConvStatements PCUICSortRelevance
      PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
      PCUICInjectivity.
 
@@ -27,7 +27,7 @@ Implicit Types (cf : checker_flags).
 (*  [Chain] is the reflexive transitive closure of [cstep], one [cumulSpec0]  *)
 (*  step at a sort index.  [cumul_Sym] makes each step reversible, so the     *)
 (*  closure is symmetric; and a chain whose source is a sort is the           *)
-(*  [sort_chain] of Conversion/Legacy/PCUICWhnfTypeShape.v, which is the form *)
+(*  [sort_chain] of Conversion/PCUICWhnfTypeShape.v, which is the form *)
 (*  Property 1 is already stated against.                                     *)
 (* ========================================================================== *)
 
@@ -134,7 +134,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   exact (chain_sorts_unique_of_inj hTest hInj hO2 hWhnf gaps Γ T0 s s' ch ch').
 Qed.
 
-(** [RelSortUniqueStatement] of Conversion/Legacy/PCUICOpenStatements.v, which
+(** [RelSortUniqueStatement] of Conversion/PCUICConvStatements.v, which
     the removed legacy type-conversion module assumed as [hRelUniq]. *)
 Theorem rel_sort_unique_of_agree : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
@@ -142,7 +142,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   rw -(sort_relevance_of_type h h'). exact hr.
 Qed.
 
-(** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v.
+(** [relevance_exclusive] of Conversion/PCUICWeakHead.v.
 
     Uniqueness of types, read at the reflexive conversion of [a] with itself,
     puts the two types at ONE sort [S]; [cumulSpec0_typing_of_boundary] hands back the two

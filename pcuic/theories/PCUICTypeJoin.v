@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICLiftSubst
      PCUICUnivSubst PCUICEquality PCUICCumulativitySpec PCUICTyping
      PCUICGlobalEnv PCUICCumulTypingCore
-     PCUICAlgoConv PCUICAlgoConvSubst PCUICNormalLegacy PCUICOpenStatements
+     PCUICConvCheck PCUICConvCheckSubst PCUICWeakHead PCUICConvStatements
      PCUICSortRelevance
      PCUICTypeShape PCUICWhnfTypeShape PCUICNormalComplete PCUICIndSpine
      PCUICTelescopeChain PCUICWfUniverses PCUICValidity PCUICValidityFull
@@ -1111,7 +1111,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
            (ind_type_inj_of_inj hInj)).
 Qed.
 
-(** [relevance_exclusive] of Conversion/Legacy/PCUICNormalLegacy.v. *)
+(** [relevance_exclusive] of Conversion/PCUICWeakHead.v. *)
 Theorem relevance_exclusive_closed : relevance_exclusive Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
   exact (relevance_exclusive_of_agree hTest hInj hO2 hWhnf gaps

@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICUnivSubst PCUICCases PCUICCumulativitySpec PCUICTyping PCUICEquality
-  PCUICAlgoConv PCUICNormal.
+  PCUICConvCheck PCUICNormal.
 From Equations Require Import Equations.
 
 (** Hybrid conversion uses ordinary weak-head comparison, with deep

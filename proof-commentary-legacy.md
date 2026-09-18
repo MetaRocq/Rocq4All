@@ -48,7 +48,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICNormalLegacy
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICNormalLegacy.v)
+[Current source](pcuic/theories/Conversion/PCUICWeakHead.v)
 
 <details>
 <summary>Original line 2: Weak-head normal forms and reduction used by the legacy conversion proofs</summary>
@@ -305,7 +305,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConv
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConv.v)
+[Current source](pcuic/theories/Conversion/PCUICConvCheck.v)
 
 <details>
 <summary>Original line 3: Type-directed algorithmic conversion using [PCUICNormalLegacy]</summary>
@@ -1424,7 +1424,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvProps
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvProps.v)
+[Current source](pcuic/theories/Conversion/PCUICConvCheckProps.v)
 
 <details>
 <summary>Original line 69: The comparison mode is inert at the two neutral layers, so their mutual clauses need no condition on it.</summary>
@@ -1668,7 +1668,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICOpenStatements
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICOpenStatements.v)
+[Current source](pcuic/theories/Conversion/PCUICConvStatements.v)
 
 <details>
 <summary>Original line 2: Named dependencies of the legacy conversion metatheory</summary>
@@ -3816,7 +3816,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvSubst
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvSubst.v)
+[Current source](pcuic/theories/Conversion/PCUICConvCheckSubst.v)
 
 <details>
 <summary>Original line 2: Substitution congruence for conversion</summary>
@@ -4236,7 +4236,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvSound
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvSound.v)
+[Current source](pcuic/theories/Conversion/PCUICConvCheckSound.v)
 
 <details>
 <summary>Original line 1: Soundness of legacy algorithmic conversion, proved mutually for all four judgments</summary>
@@ -4887,7 +4887,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvSymFix
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvSymFix.v)
+[Current source](pcuic/theories/Conversion/PCUICFixContext.v)
 
 <details>
 <summary>Original line 2: Fixpoint symmetry from per-declaration induction hypotheses</summary>
@@ -5453,7 +5453,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICWhnfTypeShape
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICWhnfTypeShape.v)
+[Current source](pcuic/theories/Conversion/PCUICWhnfTypeShape.v)
 
 <details>
 <summary>Original line 2: Classify weak-head normal types as sorts, products, applied inductives, or neutrals</summary>
@@ -7565,7 +7565,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICNoBlock
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICNoBlock.v)
+[Current source](pcuic/theories/Conversion/PCUICValueShape.v)
 
 <details>
 <summary>Original line 2: Typing analysis of blocked eliminations</summary>
