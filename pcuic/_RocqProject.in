@@ -76,6 +76,7 @@ theories/Conversion/PCUICNormalReductionSound.v
 theories/Conversion/PCUICNormalTransport.v
 theories/Conversion/PCUICNormalSource.v
 theories/Conversion/PCUICNormalEta.v
+theories/Conversion/PCUICNormalSim.v
 theories/Conversion/PCUICNormalSpine.v
 theories/Conversion/PCUICCoFixTyping.v
 theories/Conversion/PCUICNormalCumulTyping.v
