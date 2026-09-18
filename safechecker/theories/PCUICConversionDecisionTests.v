@@ -46,6 +46,30 @@ Example conversion_soundness_interface :
       conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof. exact @sound_closed. Qed.
 
+(** The fresh-variable bridge needs neither endpoint typing nor existence
+    of normalization: it operates on the supplied derivations. *)
+Example term_completeness_from_types_interface :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> DeepTypeComparisonComplete Σ -> NormalComparisonComplete Σ.
+Proof. exact @normal_comparison_complete_of_types. Qed.
+
+(** The other direction documents that the remaining type-comparison
+    premise is a completeness obligation, not a proved consequence of
+    Property 1 or a weaker normalization assumption. *)
+Example type_completeness_from_terms_interface :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> DeepNormalizationIn Σ ->
+    NormalComparisonComplete Σ -> DeepTypeComparisonComplete Σ.
+Proof. exact @type_comparison_complete_of_normal. Qed.
+
+Example conversion_completeness_interface :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> DeepNormalizationIn Σ ->
+    ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
+    CumulTypingStatement Σ -> DeepTypeCtorInjStatement Σ ->
+    DeepTypeComparisonComplete Σ -> CompleteStatement Σ.
+Proof. exact @complete_closed. Qed.
+
 (** The declaration check accepts lets before and after products. *)
 Example checked_cofix_type_allows_nested_lets nl b B na A nr c C i u args :
   cofix_telescope (tLetIn nl b B (tProd na A (tLetIn nr c C (mkApps (tInd i u) args)))).
@@ -63,25 +87,23 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
   {norm : DeepNormalizationIn Σ}.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 Context (boundary : CumulTypingStatement Σ) (hInj : DeepTypeCtorInjStatement Σ)
-  (hComplete : NormalComparisonComplete Σ) (hTypeComplete : DeepTypeComparisonComplete Σ)
-  (hNe : NeutralInversionStatement Σ) (hCN : CanonicalNeutralStatement Σ)
-  (hCI : ConstructorInjStatement Σ) (hCoI : CoFixInjStatement Σ).
+  (hTypeComplete : DeepTypeComparisonComplete Σ).
 
-(** Cofix completeness retains explicit type-comparison and inversion obligations. *)
+(** Cofix completeness needs only the shared type-comparison obligation. *)
 Example cofix_conversion_coincidence Γ pb mfix idx args u A :
   (cumulSpec0 typing Σ Γ pb (mkApps (tCoFix mfix idx) args) u A ->
     conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A) ×
   (conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A ->
     cumulSpec0 typing Σ Γ pb (mkApps (tCoFix mfix idx) args) u A).
-Proof using wfΣ norm hIndLF hCtorLF boundary hInj hTypeComplete hNe hCN hCI hCoI.
-  exact (coincidence hIndLF hCtorLF boundary hInj hTypeComplete hNe hCN hCI hCoI Γ pb _ u A).
+Proof using wfΣ norm hIndLF hCtorLF boundary hInj hTypeComplete.
+  exact (coincidence hIndLF hCtorLF boundary hInj hTypeComplete Γ pb _ u A).
 Qed.
 
 (** Proof bodies may differ or contain redexes; only their proposition matters. *)
 Example comparison_accepts_erased_proofs Γ t u P
   (ht : typing Σ Γ t P) (hu : typing Σ Γ u P)
   (hP : deep_type Σ Γ P (nfRel 0) sProp) :
-  proj1_sig (compare_normalization_witnesses (wfΣ := wfΣ) boundary hComplete hIndLF hCtorLF (pb := Conv)
+  proj1_sig (compare_normalization_witnesses (wfΣ := wfΣ) boundary hTypeComplete hIndLF hCtorLF (pb := Conv)
     (dn_normal_irrel Σ Γ t P (nfRel 0) ht hP)
     (dn_normal_irrel Σ Γ u P (nfRel 0) hu hP)) = true.
 Proof. reflexivity. Qed.
@@ -90,7 +112,7 @@ Proof. reflexivity. Qed.
 Example comparison_rejects_distinct_propositions Γ t u
   (ht : deep_normal Σ Γ t (nfRel 0) (tSort sProp) (nfSort sProp) (Sort.super sProp))
   (hu : deep_normal Σ Γ u (nfRel 1) (tSort sProp) (nfSort sProp) (Sort.super sProp)) :
-  proj1_sig (compare_normalization_witnesses (wfΣ := wfΣ) boundary hComplete hIndLF hCtorLF (pb := Conv) ht hu) = false.
+  proj1_sig (compare_normalization_witnesses (wfΣ := wfΣ) boundary hTypeComplete hIndLF hCtorLF (pb := Conv) ht hu) = false.
 Proof. reflexivity. Qed.
 
 Example rejection_refutes_declarative_conversion Γ t u
@@ -98,7 +120,7 @@ Example rejection_refutes_declarative_conversion Γ t u
   (hu : deep_normal Σ Γ u (nfRel 1) (tSort sProp) (nfSort sProp) (Sort.super sProp)) :
   cumulSpec0 typing Σ Γ Conv t u (tSort sProp) -> False.
 Proof.
-  exact (proj2_sig (compare_normalization_witnesses (wfΣ := wfΣ) boundary hComplete hIndLF hCtorLF ht hu)).
+  exact (proj2_sig (compare_normalization_witnesses (wfΣ := wfΣ) boundary hTypeComplete hIndLF hCtorLF ht hu)).
 Qed.
 
 Example checking_a_different_proposition_rejects Γ t P Q
@@ -118,6 +140,6 @@ Qed.
 Example unsupported_telescopes_have_no_verdict Γ t u A n m nA nB s s'
   (ht : deep_normal Σ Γ t n A nA s) (hu : deep_normal Σ Γ u m A nB s') :
   check_conversion_telescopes Σ.1 = false ->
-  option_map (@proj1_sig _ _) (check_normalized_conversion (wfΣ := wfΣ) boundary hComplete (pb := Conv) ht hu) = None.
+  option_map (@proj1_sig _ _) (check_normalized_conversion (wfΣ := wfΣ) boundary hTypeComplete (pb := Conv) ht hu) = None.
 Proof. intro h. now rw check_normalized_conversion_answer h. Qed.
 End ComparisonTests.

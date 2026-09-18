@@ -3,6 +3,16 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: completeness bridges and conditional term inversion.**
+`normal_comparison_complete_of_types` embeds `t = u : A` into
+`P t = P u : Prop` under a fresh variable, then cancels weakening of the
+argument normal forms. It needs no normalization-existence or endpoint-typing
+hypothesis. The four term inversion results are now proved using this bridge,
+and `complete_closed`/`coincidence` no longer take them independently.
+The checker uses the shared `DeepTypeComparisonComplete` premise. The reverse
+bridge is proved too: this does not weaken or discharge the central
+completeness obligation. Full conversion completeness is still unfinished.
+
 **2026-09-18: case congruence compares stored indices.**
 `cumul_predicate` compares `pparams ++ pindices`, and all three deep case
 normalization rules retain that complete argument spine. The affected

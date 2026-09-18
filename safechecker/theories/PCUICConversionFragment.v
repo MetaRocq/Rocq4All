@@ -90,16 +90,14 @@ Proof using wfΣ norm gaps hInj.
   exact (sound_closed (wfΣ := wfΣ) hI hC gaps hInj Γ pb t u A).
 Qed.
 
-Context (hTypeComplete : DeepTypeComparisonComplete Σ)
-  (hNe : NeutralInversionStatement Σ) (hCN : CanonicalNeutralStatement Σ)
-  (hCI : ConstructorInjStatement Σ) (hCoI : CoFixInjStatement Σ).
+Context (hTypeComplete : DeepTypeComparisonComplete Σ).
 
 Theorem coincidence_checked_telescopes Γ pb t u A :
   check_conversion_telescopes Σ.1 = true ->
   (cumulSpec0 typing Σ Γ pb t u A -> conv_check Σ Γ pb t u A) ×
   (conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
-Proof using wfΣ norm gaps hInj hTypeComplete hNe hCN hCI hCoI.
+Proof using wfΣ norm gaps hInj hTypeComplete.
   intro h. destruct (check_conversion_telescopes_sound h) as [hI hC].
-  exact (coincidence (wfΣ := wfΣ) hI hC gaps hInj hTypeComplete hNe hCN hCI hCoI Γ pb t u A).
+  exact (coincidence (wfΣ := wfΣ) hI hC gaps hInj hTypeComplete Γ pb t u A).
 Qed.
 End Soundness.
