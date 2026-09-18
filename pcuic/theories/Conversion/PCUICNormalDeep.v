@@ -700,4 +700,103 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
     split; [exact en|exact eA].
 Qed.
 
+(** Terms: a function. The body derivation is about the eta-body of the
+    weak-head normal form, a reduct of the eta-body of the closure. *)
+Lemma K_normal_fun {Γ na f A B s1 s2 S nA nB nf} :
+  typing Σ Γ (tProd na A B) (tSort S) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product s1 s2) = true ->
+  deep_type Σ Γ A nA s1 -> deep_type Σ (Γ ,, vass na A) B nB s2 ->
+  K_prop (nj_type Γ A nA s1) -> K_prop (nj_type (Γ ,, vass na A) B nB s2) ->
+  K_prop (nj_normal (Γ ,, vass na A) (tApp (lift0 1 f) (tRel 0)) nf B nB s2) ->
+  K_whnf_prop Γ f (nfLambda na.(binder_relevance) nA nB nf) (tProd na A B)
+    (nfProd na.(binder_relevance) nA nB) S.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros hP eS hA hB IHA IHB IHb Δ' T T' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA
+    hcA p D'.
+  destruct (deep_normal_typing _ _ _ _ _ _ D') as [hA_' hT'].
+  destruct (present_red hInj gaps htel hHead hirr no_records hfrag no_data w w' hctx hcA
+    (type_sim_hyp hA_ hA_') rA vA) as (A0' & rA' & hhA).
+  inversion hhA as [|na0 na' A0 A' B0 B' er hcA0 hcB0|N N' hN]; subst; [|inversion hN].
+  pose proof (deep_type_reduct gaps (whred_typing gaps hHead hA_' rA') rA'
+    (deep_normal_boundary _ _ _ _ _ _ _ D')) as bd.
+  destruct (deep_type_prod_inv bd) as (nA0' & nB0' & s1' & s2' & enA' & eS' & hA' & hB').
+  destruct (IHA Δ' A A' nA0' s1' w w' hctx hcA0 whred_refl (deep_type_typing _ _ _ _ _ hA) hA')
+    as [eA e1].
+  pose proof (wext := typing_wf_local (deep_type_typing _ _ _ _ _ hB)).
+  pose proof (wext' := typing_wf_local (deep_type_typing _ _ _ _ _ hB')).
+  pose proof (hctx' := ctx_rel_ext hctx wext wext' hcA0).
+  destruct (IHB _ B B' nB0' s2' wext wext' hctx' hcB0 whred_refl
+    (deep_type_typing _ _ _ _ _ hB) hB') as [eB e2].
+  assert (es : normal_sort_eqb Σ S s' = true).
+  { eapply normal_sort_eqb_trans; [exact eS|].
+    eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sort_of_product e1 e2)|].
+    now apply normal_sort_eqb_sym. }
+  pose proof (is_prop_eqb es p) as p'.
+  destruct (eta_body gaps D' p' rA') as (nA1 & nB1 & nb & s1'' & s2'' & en' & eG' & hA'' & hB'' & hb').
+  subst n'. rw eG' in enA'. injection enA' as -> ->. subst nA'.
+  (* the eta-bodies *)
+  assert (hcb : clos_rel Σ (Γ ,, vass na A) (Δ' ,, vass na' A')
+    (tApp (lift0 1 T) (tRel 0)) (tApp (lift0 1 T') (tRel 0))).
+  { apply cr_app; [|apply cr_rel].
+    replace (lift0 1 T) with T.[↑] by now sigma.
+    replace (lift0 1 T') with T'.[↑] by now sigma.
+    exact (clos_rel_shift wext wext' hc). }
+  assert (hTP : typing Σ Γ T (tProd na A B)).
+  { eapply type_Cumul; [exact hT|exact hP|]. eapply cumulSpec0_change_pb. exact cA. }
+  destruct (IHb _ _ _ B' nb nB0' s2'' wext wext' hctx' hcb
+    (whred_app (tRel 0) (whred_lift (Ξ := [vass na A]) wext rT))
+    (eta_body_typing wext hP hTP) hcB0 hb') as [eb _].
+  split; cbn [normal_form_eqb]; rw er eA eB ?eb; now rw eqb_refl.
+Qed.
+
+(** * The deep closure lemma, for the function fragment *)
+Theorem deep_closure {j} (h : normal_derivation Σ j) : K_prop j.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  induction h; try exact tt.
+  (* A subject outside the fragment has no presentation. *)
+  Local Ltac no_type_head :=
+    intros zΔ zW' zn zs zw zw' zctx zhh zD; exfalso;
+    inversion zhh as [| |zN zN' zhN]; subst; try solve [solve_discr];
+    destruct (neutral_rel_head_var zhN) as (zi & zei & _);
+    rw head_var_mkApps in zei; discriminate zei.
+  Local Ltac no_term_head :=
+    intros zΔ zT zT' zA zA' zn znA zs zw zw' zctx zc zrT zvW zhT zhA zrA zvA zcA zhcA zp zD;
+    exfalso;
+    destruct (whnf_prelude zw zw' zctx zc zrT zvW zhT zhA zrA zvA zhcA zp zD)
+      as (zW' & zA0' & zhh & _);
+      [intros zna zD0 zC0 ze0; first [discriminate ze0|solve_discr]|];
+    inversion zhh as [| |zN zN' zhN]; subst; try solve [solve_discr];
+    destruct (neutral_rel_head_var zhN) as (zi & zei & _);
+    rw head_var_mkApps in zei; discriminate zei.
+  Local Ltac no_neutral_head :=
+    intros zΔ zN' zn zA zs zw zw' zctx zhN zD; exfalso;
+    destruct (neutral_rel_head_var zhN) as (zi & zei & _);
+    first [discriminate zei|rw head_var_mkApps in zei; discriminate zei].
+  - exact (K_type_red h1 IHh2).
+  - eapply K_type_sort; eassumption.
+  - eapply K_type_prod; eassumption.
+  - no_type_head.
+  - eapply K_type_neutral; eassumption.
+  - eapply K_normal_irrel; eassumption.
+  - eapply K_normal_red; eassumption.
+  - eapply K_normal_sort; eassumption.
+  - eapply K_normal_prod; eassumption.
+  - eapply K_normal_fun; eassumption.
+  - no_term_head.
+  - no_term_head.
+  - intros zΔ zT zT' zA zA' zn znA zs zw zw' zctx zc zrT zvW zhT zhA zrA zvA zcA zhcA zp zD.
+    exfalso. eapply no_records; eassumption.
+  - no_term_head.
+  - eapply K_normal_neutral; eassumption.
+  - eapply K_neutral_rel; eassumption.
+  - no_neutral_head.
+  - eapply K_neutral_app; eassumption.
+  - no_neutral_head.
+  - no_neutral_head.
+  - no_neutral_head.
+  - no_neutral_head.
+  - no_neutral_head.
+  - eapply K_neutral_red; eassumption.
+Qed.
+
 End Deep.
