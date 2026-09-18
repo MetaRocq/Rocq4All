@@ -180,6 +180,48 @@ carries three pieces of data about types, none of which the model needs.
   in `D` and `type_inst` when it is needed. The contexts `Δ` and `Δ'` are
   related pointwise, for the inferred type of a variable.
 
+**The statement for reduction.** Two facts shape it.
+
+- *Only the left derivation is measured.* The right derivation is inverted
+  in lockstep and never bounded (as in the model), so the right-hand side may
+  be replaced by any term it reduces from or to: a derivation of a term gives
+  one of each of its weak-head reducts by determinism, and one of each of its
+  weak-head expansions by prepending the steps (typing of the expansion comes
+  from `type_inst`, the conversion decorations from soundness of the
+  machine).
+- *Eta breaks head agreement at function types.* Sources with `≈` normal
+  forms at a product type may reduce to an abstraction on one side and to a
+  neutral on the other. So at a product type the lemma never compares heads:
+  the consumer (`dn_normal_fun`, or an application) compares the eta-bodies,
+  the left one after its beta step, which decreases `D`, against the
+  unreduced right closure `(tApp (lift0 1 w') (tRel 0)).[⇑ σ']`.
+
+The relation between a left weak-head normal form `W` and the right side is
+therefore left-structured: `W` is a variable; or an instance `w.[σ]` of a
+rigid weak-head normal source, against the unreduced right closure
+`w'.[σ']`; or an application `tApp F A` of such a relation on `F` and a
+related closure on `A`, against `tApp T'F A'`. The last clause avoids merging
+the source contexts of a neutral head and of its arguments; correspondingly
+`clos_rel` becomes a congruence for application (and later for the other
+neutral formers). For a reduction the lemma says: if `T ~ T'` and `D`
+reduces `T` to a weak-head normal form `W`, then `T'` reduces to some `T'0`
+left-related to `W`. At a sort, product, inductive or constructor head the
+right source has the same head (its normal form is `≈`), so `T'0` reduces to
+an instance with the same head and related components.
+
+*Evaluation positions.* When the source is stuck on an eliminator whose
+principal argument is a substituted variable (the function of an
+application, the scrutinee of a match or projection, the recursive argument
+of a fixpoint), the steps `D` takes inside that position are collected into
+a reduction of the argument, of size below that of `D`, and the lemma is
+applied to it; re-decomposition of the head closure (step 4) is then only
+needed for a bare variable. This replaces the application spine of the
+model.
+
+Sources come in three kinds, by the judgment that produced the `≈` normal
+forms: a term at a type, a type, and a neutral with its inferred type (the
+function of a neutral application is a neutral, not an eta-long term).
+
 A term of sort type is normalized either as a type or as a term at a sort;
 the two normal forms coincide rule by rule, and the lemma uses that bridge
 when the head of a neutral type is replaced by its closure.
