@@ -149,6 +149,13 @@ them as closures. This is what replaces hereditary substitution, whose
 call-by-value recursion on `nf(c[σ])` has no decreasing measure here (the
 type of a later argument is a substitution instance and may be larger).
 
+**Checked model.** [PCUICNormalClosureModel.v](pcuic/theories/Conversion/PCUICNormalClosureModel.v)
+proves (K) for the lambda fragment with an untyped deep normalizer:
+`closure_lemma`, with exactly the three-level induction above (size of `D`,
+closure of the head, source derivation) and application spines of related
+closures. It has no typing, no eta, no irrelevant test and no neutral type
+inference; those are what the development for the full calculus adds.
+
 ### 3.3 Completeness from (K)
 
 > If `Σ ;;; Γ ⊢ t ≤s[pb] u : A` then `nf(t) ≈ nf(u)` at `A`.
