@@ -255,6 +255,33 @@ bound on the lifted reduction, because the simulation measures nothing. The
 first model (spines) is the right template for this part; the checked model
 in the tree uses the congruence and is accurate only without eta.
 
+*Shape of the induction (checked, 2026-09-18).* The simulation is
+`sim_at H F F'`: for every pair of related spines, a weak-head step of
+`mkApps F l` is matched by a reduction of `mkApps F' l'`, where `H` is what
+is known of the two terms (the left one is relevant, at a type with no
+product weak-head normal form; the right one is typed). It is proved by
+induction on the closure of the HEAD `F`, and head lookups do not change the
+left term, so `H` is carried along unchanged:
+
+- an instance of a neutral source with a variable at its head hands over to
+  the entry of that variable, the arguments of the source joining the spine
+  as related sources or as proofs (`sim_neutral`, by induction on the neutral
+  derivation of the source);
+- a weak-head neutral source at a product type absorbs the first argument of
+  the spine and the induction is on the spine (`sim_whne_term`). The head
+  variable of `tApp (lift0 1 s) (tRel 0)` is the shifted head variable of
+  `s`, never an absorbed one, so only the entries of the original
+  substitution have to simulate: no hypothesis on the spine elements is
+  needed, which is what keeps the induction structural;
+- an exhausted spine at a product type contradicts `H` by uniqueness of
+  types and Property 1 (`rigid_not_product`); a propositional codomain
+  contradicts relevance (`proof_mkApps`, `rigid_not_proof`); the typing of
+  an absorbed argument at the source domain is `app_arg_typing`.
+
+Two hypotheses of these lemmas are temporary: `hirr` (instances of accepted
+irrelevant-match steps, milestone C) and `no_records` (record eta makes the
+same demand as function eta, with projections on the spine, milestone D).
+
 *Proofs.* A proof has normal form `nfProof` of its proposition, so it is not
 a source. The derivation never reduces a proof (proofs are erased before
 head reduction, an irrelevant match is decided by its test, a fixpoint on
