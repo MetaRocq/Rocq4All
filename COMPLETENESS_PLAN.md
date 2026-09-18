@@ -209,6 +209,19 @@ left-related to `W`. At a sort, product, inductive or constructor head the
 right source has the same head (its normal form is `≈`), so `T'0` reduces to
 an instance with the same head and related components.
 
+*One-step simulation.* The reduction statement is obtained from a lemma
+that measures nothing: if the left closure takes a weak-head step, the right
+one reduces to a closure related to the reduct; and an abstraction on the
+left, applied to a related argument, is matched likewise. It is proved by
+induction on the closure alone (checked in the model as `sim`), using
+`whred1_inst` for the steps of a source, the application congruence for a
+step inside a function position, and the entry closure for a source variable.
+For the irrelevant-match step the right side is driven by the right
+derivation and the induction hypothesis on the left test derivations, so
+that case alone refers to derivations. The deep lemma is then by induction
+on the left derivation: simulate its reduction phase, present the weak-head
+normal form left-structured, and recurse into the components.
+
 *Evaluation positions.* When the source is stuck on an eliminator whose
 principal argument is a substituted variable (the function of an
 application, the scrutinee of a match or projection, the recursive argument
@@ -239,12 +252,12 @@ definition, with the instance of the irrelevant-match step as a hypothesis
 
 **Checked model.** [PCUICNormalClosureModel.v](pcuic/theories/Conversion/PCUICNormalClosureModel.v)
 proves (K) for the lambda fragment with an untyped deep normalizer, in the
-architecture described above: `closure_red` (the reduction case, with the
-left-structured relation, the right side unreduced, application as a
-congruence and the steps of the function position collected) and
-`closure_nf`, `closure_lemma'` (normal forms, from the reduction case). It
-has no typing, no eta, no irrelevant test and no neutral type inference;
-those are what the development for the full calculus adds.
+architecture described above: `sim` (one-step simulation, by induction on
+the closure), `closure_red` (the left-structured relation, the right side
+unreduced), and `closure_nf`, `closure_lemma'` (normal forms, by induction
+on the size of the left derivation). It has no typing, no eta, no irrelevant
+test and no neutral type inference; those are what the development for the
+full calculus adds.
 
 ### 3.3 Completeness from (K)
 

@@ -15,20 +15,23 @@
    substitutions, and two applications of related closures. The proof has
    the shape planned for the real judgments.
 
-   - [closure_red], the reduction case. If the left closure reduces to a
-     weak-head normal form [W], the right closure reduces to a term that is
-     LEFT-STRUCTURED related to [W] ([lrel]): a variable; an abstraction that
-     is an instance of a source, against the unreduced right closure; or a
-     neutral application, against an application of the right side. Only the
-     left reduction is measured. The induction is on its length, then on the
-     closure, then on the source derivation; the steps taken inside the
-     function position of an application are collected into a shorter
-     reduction ([red_app_inv]), and a variable of the source is replaced by
-     its closure without any step being taken.
+   - [sim], the one-step simulation, by induction on the closure alone: a
+     weak-head step of the left closure is matched by a reduction of the right
+     one to a related closure, and an abstraction on the left applied to a
+     related argument is matched likewise. No derivation is measured. A
+     variable of the source is replaced by its closure without any step being
+     taken, and an argument met along a neutral source becomes a closure.
+   - [closure_red], the reduction case, from [sim] along the reduction and
+     [whn_lrel]: a closure whose left side is a weak-head normal form is
+     LEFT-STRUCTURED ([lrel]), the right side being reduced only as far as
+     its head: a variable; an abstraction that is an instance of a source,
+     against the unreduced right closure; or a neutral application, against an
+     application of the right side.
    - [closure_nf], the normal forms, by induction on the size of the left
-     derivation, from the reduction case: the right derivation is transported
-     along the reduction the reduction case returns, and a neutral on the
-     left forces a neutral on the right ([lrel_wne], [lrel_nfne]).
+     derivation, from the reduction case: the right derivation, which is never
+     measured, is transported along the reduction the reduction case returns,
+     and a neutral on the left forces a neutral on the right ([lrel_wne],
+     [lrel_nfne]).
 
    Arguments are never normalized before they are used; they stay closures.
    No conversion is inverted. The model has no typing, no eta, no irrelevant
@@ -271,71 +274,98 @@ Qed.
 
 Definition red_out (T' W : term) : Type := ∑ T'0, red T' T'0 × lrel W T'0.
 
-Section Red.
-Context (k : nat).
-Context (IHk : forall T T' (H : clos T T') W n (R : redn n T W), n < k -> whn W -> red_out T' W).
-
 Lemma beta_inst (σ : nat -> term) b a : (b.[up 1 σ]) {0 := a} = b.[a ⋅ σ].
 Proof.
   unfold subst1. rw subst0_inst inst_assoc. apply inst_ext.
   rw (up_Up σ) subst_consn_tip. now rw Up_comp.
 Qed.
 
-(* An application whose function part is already treated. *)
-Lemma red_app_case {F F' A A' W n} (R : redn n (tApp F A) W) : n <= k -> whn W ->
-  clos A A' ->
-  (forall F0 m (RF : redn m F F0), m <= n -> whn F0 -> red_out F' F0) ->
-  red_out (tApp F' A') W.
+(* One-step simulation: a step of the left closure is matched by a reduction
+   of the right one, and an abstraction on the left can be applied. By
+   induction on the closure alone. *)
+Definition sim_prop (F F' : term) : Type :=
+  (forall T1, wh1 F T1 -> ∑ T'1, clos T1 T'1 × red F' T'1) ×
+  (forall na B b, F = tLambda na B b -> forall A A', clos A A' ->
+     ∑ T'1, clos (b {0 := A}) T'1 × red (tApp F' A') T'1).
+
+Lemma sim {F F'} (H : clos F F') : sim_prop F F'.
 Proof.
-  intros hk hW hA hF.
-  destruct (red_app_inv R hW) as (F0 & nF & n2 & RF & R2 & hs & hc).
-  assert (hF0 : whn F0).
-  { destruct hc as [(na & B & b & ->)|[h _]]; [right; now do 3 eexists|now left]. }
-  destruct (hF F0 nF RF ltac:(lia) hF0) as (T'F & rF' & hl).
-  destruct hc as [(na & B & b & e)|[hne ->]].
-  - subst F0. destruct (lrel_lam_inv hl) as (b0 & nb & g' & σ & σ' & -> & -> & Sb & Sg & hs0).
-    destruct (redn_step_inv R2 hW (wh_beta _ _ _ _)) as (n3 & -> & R3). rw beta_inst in R3.
-    destruct (src_lam_inv Sg) as (na' & B' & b' & rg' & Sb').
-    assert (hc : clos b0.[A ⋅ σ] b'.[A' ⋅ σ']) by exact (c_clos b0 b' nb _ _ Sb Sb' (clos_cons hA hs0)).
-    destruct (IHk _ _ hc W n3 R3 ltac:(lia) hW) as (T'0 & r0 & hl0).
-    exists T'0. split; [|exact hl0].
-    refine (red_trans (red_app A' rF') _).
-    refine (red_trans (red_app A' (red_inst σ' rg')) _). cbn.
-    refine (red_trans (red_one (wh_beta _ _ _ _)) _). rw beta_inst. exact r0.
-  - exists (tApp T'F A'). split; [exact (red_app A' rF')|]. now apply l_app.
+  induction H as [i|g g' m σ σ' S S' hs IHH|F F' A A' HF IHF HA _].
+  - split; [intros T1 w; depelim w|intros na B b e; discriminate e].
+  - revert g' S'. induction S as [t u m w S1 _|na B b nb Sb _|t m s]; intros g' S'.
+    + split.
+      * intros T1 w1. rw -(wh1_det (wh1_inst σ w) w1).
+        exists g'.[σ']. split; [exact (c_clos u g' m σ σ' S1 S' hs)|apply red_id].
+      * intros na B b e. exfalso. pose proof (wh1_inst σ w) as w1. rw e in w1. depelim w1.
+    + split; [intros T1 w; cbn in w; depelim w|].
+      intros na0 B0 b0 e A A' hA. cbn in e. injection e as _ _ <-.
+      destruct (src_lam_inv S') as (na' & B' & b' & rg' & Sb').
+      exists b'.[A' ⋅ σ']. rw beta_inst. split.
+      * exact (c_clos b b' nb _ _ Sb Sb' (clos_cons hA hs)).
+      * refine (red_trans (red_app A' (red_inst σ' rg')) _). cbn.
+        refine (red_trans (red_one (wh_beta _ _ _ _)) _). rw beta_inst. apply red_id.
+    + revert g' S'. induction s as [y|f c nf nc sf IHf Sc]; intros g' S'.
+      * pose proof (red_inst σ' (src_rel_inv S')) as r'. cbn in r'.
+        destruct (IHH y) as [h1 h2]. split.
+        -- intros T1 w. destruct (h1 T1 w) as (T'1 & hc & r). exists T'1. split; [exact hc|exact (red_trans r' r)].
+        -- intros na B b e A A' hA. destruct (h2 na B b e A A' hA) as (T'1 & hc & r).
+           exists T'1. split; [exact hc|exact (red_trans (red_app A' r') r)].
+      * destruct (src_app_inv S') as (f' & c' & r' & sf' & Sc').
+        pose proof (red_inst σ' r') as r''. cbn in r''.
+        assert (hA : clos c.[σ] c'.[σ']) by exact (c_clos c c' nc σ σ' Sc Sc' hs).
+        destruct (IHf f' (nfd_ne _ _ sf')) as [h1 h2].
+        split; [|intros na B b e; discriminate e].
+        intros T1 w. cbn in w. depelim w.
+        -- match goal with
+           | e : tLambda _ _ _ = f.[σ] |- _ => destruct (h2 _ _ _ (eq_sym e) _ _ hA) as (T'1 & hc & r)
+           | e : f.[σ] = tLambda _ _ _ |- _ => destruct (h2 _ _ _ e _ _ hA) as (T'1 & hc & r)
+           end.
+           exists T'1. split; [exact hc|exact (red_trans r'' r)].
+        -- destruct (h1 _ w) as (T'F & hc & r).
+           exists (tApp T'F c'.[σ']). split; [exact (c_app _ _ _ _ hc hA)|].
+           exact (red_trans r'' (red_app _ r)).
+  - destruct IHF as [h1 h2]. split; [|intros na B b e; discriminate e].
+    intros T1 w. depelim w.
+    + destruct (h2 _ _ _ eq_refl _ _ HA) as (T'1 & hc & r). exists T'1. now split.
+    + destruct (h1 _ w) as (T'F & hc & r).
+      exists (tApp T'F A'). split; [exact (c_app _ _ _ _ hc HA)|exact (red_app _ r)].
 Qed.
 
-End Red.
-
-(* The closure lemma for reduction. *)
-Theorem closure_red k : forall T T' (H : clos T T') W n (R : redn n T W), n < k -> whn W ->
-  red_out T' W.
+(* Along a reduction. *)
+Lemma sim_red {n T W} (R : redn n T W) : forall T', clos T T' -> ∑ T'1, clos W T'1 × red T' T'1.
 Proof.
-  induction k as [|k IHk]; [intros; lia|].
-  intros T T' H. induction H as [i|g g' m σ σ' S S' hs IHH|F F' A A' HF IHF HA _]; intros W n R hk hW.
-  - rw (whn_redn (inl (wne_rel i)) R). exists (tRel i). split; [apply red_id|apply l_rel].
-  - revert g' S' W n R hk hW.
-    induction S as [t u m w S1 IHS|na B b nb Sb _|t m s]; intros g' S' W n R hk hW.
-    + destruct (redn_step_inv R hW (wh1_inst σ w)) as (n1 & -> & R1).
-      exact (IHk _ _ (c_clos u g' m σ σ' S1 S' hs) W n1 R1 ltac:(lia) hW).
-    + assert (hl : whn (tLambda na B b).[σ]) by (right; cbn; now do 3 eexists).
-      rw (whn_redn hl R). exists g'.[σ']. split; [apply red_id|].
-      exact (l_lam na B b nb g' σ σ' Sb S' hs).
-    + revert g' S' W n R hk hW.
-      induction s as [y|f c nf nc sf IHf Sc]; intros g' S' W n R hk hW.
-      * destruct (IHH y W n R hk hW) as (T'0 & r0 & hl).
-        exists T'0. split; [|exact hl].
-        exact (red_trans (red_inst σ' (src_rel_inv S')) r0).
+  induction R as [t|n t u v w R IH]; intros T' H.
+  - exists T'. split; [exact H|apply red_id].
+  - destruct ((sim H).1 u w) as (T'1 & hc & r). destruct (IH T'1 hc) as (T'2 & hc2 & r2).
+    exists T'2. split; [exact hc2|exact (red_trans r r2)].
+Qed.
+
+(* A closure whose left side is a weak-head normal form is left-structured. *)
+Lemma whn_lrel {W T'} (H : clos W T') : whn W -> red_out T' W.
+Proof.
+  induction H as [i|g g' m σ σ' S S' hs IHH|F F' A A' HF IHF HA _]; intro hW.
+  - exists (tRel i). split; [apply red_id|apply l_rel].
+  - revert g' S' hW. induction S as [t u m w S1 _|na B b nb Sb _|t m s]; intros g' S' hW.
+    + exfalso. exact (whn_nostep hW (wh1_inst σ w)).
+    + exists g'.[σ']. split; [apply red_id|exact (l_lam na B b nb g' σ σ' Sb S' hs)].
+    + revert g' S' hW. induction s as [y|f c nf nc sf IHf Sc]; intros g' S' hW.
+      * destruct (IHH y hW) as (T'0 & r & hl). exists T'0. split; [|exact hl].
+        exact (red_trans (red_inst σ' (src_rel_inv S')) r).
       * destruct (src_app_inv S') as (f' & c' & r' & sf' & Sc').
-        cbn in R.
         assert (hA : clos c.[σ] c'.[σ']) by exact (c_clos c c' nc σ σ' Sc Sc' hs).
-        destruct (red_app_case k IHk (F' := f'.[σ']) R ltac:(lia) hW hA) as (T'0 & r0 & hl).
-        { intros F0 m0 RF hRF hF0. exact (IHf f' (nfd_ne _ _ sf') F0 m0 RF ltac:(lia) hF0). }
-        exists T'0. split; [|exact hl].
-        refine (red_trans (red_inst σ' r') _). exact r0.
-  - destruct (red_app_case k IHk (F' := F') R ltac:(lia) hW HA) as (T'0 & r0 & hl).
-    { intros F0 m0 RF hRF hF0. exact (IHF F0 m0 RF ltac:(lia) hF0). }
-    exists T'0. split; [exact r0|exact hl].
+        cbn in hW. destruct hW as [hne|(?&?&?&e)]; [|discriminate e]. depelim hne.
+        destruct (IHf f' (nfd_ne _ _ sf') (inl hne)) as (T'F & r & hl).
+        exists (tApp T'F c'.[σ']). split; [|now apply l_app].
+        refine (red_trans (red_inst σ' r') _). cbn. exact (red_app _ r).
+  - destruct hW as [hne|(?&?&?&e)]; [|discriminate e]. depelim hne.
+    destruct (IHF (inl hne)) as (T'F & r & hl).
+    exists (tApp T'F A'). split; [exact (red_app _ r)|now apply l_app].
+Qed.
+
+Theorem closure_red {T T'} (H : clos T T') {W n} (R : redn n T W) : whn W -> red_out T' W.
+Proof.
+  intro hW. destruct (sim_red R T' H) as (T'1 & hc & r).
+  destruct (whn_lrel hc hW) as (T'0 & r0 & hl). exists T'0. split; [exact (red_trans r r0)|exact hl].
 Qed.
 
 (* ---------------------------------------------------------------------- *)
@@ -419,7 +449,7 @@ Proof.
   { intros T T' H N N' D hk. exfalso. destruct D; cbn in hk; lia. }
   intros T T' H N N' D hk D'.
   destruct (nfd_whn D) as (n & W & R & hW & DW & hs).
-  destruct (closure_red (S n) T T' H W n R ltac:(lia) hW) as (T'0 & r0 & hl).
+  destruct (closure_red H R hW) as (T'0 & r0 & hl).
   pose proof (nfd_red_of r0 D') as D'0.
   destruct hl as [i|na A b nb g' σ σ' Sb Sg hs0|F T'F a a' hne hl ha].
   - destruct (nfd_wne_inv DW (wne_rel i)) as [d _]. destruct (nfd_wne_inv D'0 (wne_rel i)) as [d' _].
