@@ -195,69 +195,6 @@ Proof using wfΣ norm hInj gaps htel hirr w w'.
     exact (rigid_not_proof hInj gaps htel hrig (proof_mkApps hInj gaps htel pf hT)).
 Qed.
 
-Lemma sim_whne_term : forall l Ξ Ξ' s s' σ σ' n n' G G' nG nG' srt srt' y,
-  whne Σ Ξ s -> head_var s = Some y ->
-  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
-  deep_normal Σ Ξ s n G nG srt -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
-  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
-  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  sim_at (Σ := Σ) sim_hyp Δ Δ' (σ y) (σ' y) ->
-  forall l' T1, All2 (clos_rel Σ Δ Δ') l l' ->
-  sim_hyp (mkApps s.[σ] l) (mkApps s'.[σ'] l') ->
-  whred1 Σ Δ (mkApps s.[σ] l) T1 ->
-  ∑ T1', whred Σ Δ' (mkApps s'.[σ'] l') T1' × clos_rel Σ Δ Δ' T1 T1'.
-Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w'.
-  (* At a type that is not a product the source is a neutral: the right
-     source reduces to a neutral with the same head variable. *)
-  assert (HN : forall (l : list term) (Ξ Ξ' : context) (s s' : term) (σ σ' : nat -> term)
-    (n n' : normal_form) (G' : term) (nG' : normal_form) (srt' : Sort.t_ Universe.t)
-    (y : nat) A0 s0,
-    normal_derivation Σ (nj_neutral Ξ s n A0 s0) -> head_var s = Some y ->
-    Sort.is_prop srt' = false -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
-    normal_form_eqb Σ n n' = true -> #|Ξ| = #|Ξ'| ->
-    Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-    sim_at (Σ := Σ) sim_hyp Δ Δ' (σ y) (σ' y) ->
-    forall (l' : list term) (T1 : term), All2 (clos_rel Σ Δ Δ') l l' ->
-    sim_hyp (mkApps s.[σ] l) (mkApps s'.[σ'] l') ->
-    whred1 Σ Δ (mkApps s.[σ] l) T1 ->
-    ∑ T1' : term, whred Σ Δ' (mkApps s'.[σ'] l') T1' × clos_rel Σ Δ Δ' T1 T1').
-  { intros l Ξ Ξ' s s' σ σ' n n' G' nG' srt' y A0 s0 hn ey p' h' e el hs hs' hr hy
-      l' T1 hl [hrig [AT' hT']] hw.
-    pose proof (neutral_head_var hn _ _ _ _ _ _ eq_refl ey) as eny.
-    pose proof (nf_head_var_eqb e eny) as eny'.
-    destruct (term_neutral_red p' h' eny') as (v & A1 & s1 & rv & hv).
-    pose proof (whred_mkApps l' (whred_inst w' hs' (hirr _ _ _ w' hs') rv)) as rr.
-    pose proof (sim_neutral sim_hyp w w' hn _ _ _ _ _ eq_refl y eny _ _ _ _ _ hv e
-      σ σ' el hs hs' hr hy) as sm.
-    destruct (sm l l' T1 hl (hrig, (AT'; whred_typing hT' rr)) hw) as (T1' & r1 & c1).
-    exists T1'. split; [exact (whred_trans rr r1)|exact c1]. }
-  induction l as [|a l IH];
-    intros Ξ Ξ' s s' σ σ' n n' G G' nG nG' srt srt' y hne ey p p' h h' e eG el hs hs' hr hy
-      l' T1 hl hyp hw.
-  all: destruct (whne_term_cases hne ey p h) as [(na & D & C & rG)|(A0 & s0 & hn)];
-    [|exact (HN _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hn ey p' h' e el hs hs' hr hy l' T1 hl hyp hw)].
-  - (* An exhausted spine at a product type: the term has a product type. *)
-    exfalso. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
-    exact (rigid_not_product hInj gaps htel hyp.1
-      (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2) rGi).
-  - (* The source absorbs the first argument. *)
-    depelim hl.
-    destruct (absorb_data p p' h h' e eG rG hs hs' hyp)
-      as (na' & D' & C' & nb & nb' & nC & nC' & s2 & s2' & p2 & p2' & hb & hb' & eb & eC & hs1 & hs1').
-    pose proof (wΞ1 := typing_wf_local (deep_normal_typing _ _ _ _ _ _ hb).2).
-    assert (hne1 : whne Σ (Ξ,, vass na D) (tApp (lift0 1 s) (tRel 0))).
-    { apply dn_whne_app; [|exact (head_var_not_fix (head_var_lift ey))].
-      rw lift_rename.
-      exact (normal_derivation_rename hne _ _ (nren_weaken (Γ := Ξ) (Ξ := [vass na D]) wΞ1)). }
-    change (mkApps s.[σ] (a :: l)) with (mkApps (tApp s.[σ] a) l) in hyp, hw.
-    change (mkApps s'.[σ'] (y0 :: l'0)) with (mkApps (tApp s'.[σ'] y0) l'0) in hyp |- *.
-    rw (absorb_inst s σ a) in hyp, hw. rw (absorb_inst s' σ' y0) in hyp |- *.
-    assert (ey1 : head_var (tApp (lift0 1 s) (tRel 0)) = Some (S y)) by exact (head_var_lift ey).
-    refine (IH _ _ _ _ _ _ _ _ _ _ _ _ _ _ (S y) hne1 ey1 p2 p2' hb hb' eb eC _ hs1 hs1'
-      (clos_sub_cons c hr) hy l'0 T1 hl hyp hw).
-    cbn. now rw el.
-Qed.
-
 (** A relevant abstraction is normalized at a product type. *)
 Lemma lambda_term_prod {Ξ na A b n G nG srt} :
   Sort.is_prop srt = false -> deep_normal Σ Ξ (tLambda na A b) n G nG srt ->
@@ -294,77 +231,6 @@ Proof using Type.
   rw (up_Up σ) subst_consn_tip. now rw Up_comp.
 Qed.
 
-(** An instance of a relevant term source. The source reduces to a weak-head
-    normal form; a step of the source is a step of the instance, unless the
-    substitution absorbs it. At its weak-head normal form, an abstraction is
-    applied, an applied variable hands over ([sim_whne_term]), and the other
-    formers do not step. The function fragment: the neutral weak-head normal
-    forms of the source are applied variables. *)
-Lemma sim_term_red {j} (r : normal_derivation Σ j) :
-  forall Ξ g v, j = nj_red Ξ g v -> whnf Σ Ξ v ->
-  forall Ξ' g' σ σ' n n' G G' nG nG' srt srt',
-  (forall v0, whred Σ Ξ g v0 -> whne Σ Ξ v0 -> ∑ y, head_var v0 = Some y) ->
-  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
-  deep_normal Σ Ξ g n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
-  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
-  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  (forall y, sim_at (Σ := Σ) sim_hyp Δ Δ' (σ y) (σ' y)) ->
-  sim_at (Σ := Σ) sim_hyp Δ Δ' g.[σ] g'.[σ'].
-Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w'.
-  induction r; intros Ξ0 g0 v0 ej hv; try discriminate ej; noconf ej;
-    intros Ξ' g' σ σ' n n' G G' nG nG' srt srt' hfrag p p' h h' e eG el hs hs' hr hent
-      l l' T1 hl hyp hw.
-  2:{ (* The source steps. *)
-    pose proof (deep_normal_reduct gaps (whred1_typing gaps hHead
-      (deep_normal_typing _ _ _ _ _ _ h).2 r1) (whred1_whred r1) h) as h1.
-    destruct (whred1_inst w hs (hirr _ _ _ w hs) r1) as [st|eq].
-    - pose proof (deep_whred1_det (whred1_mkApps l st) hw) as <-.
-      exists (mkApps g'.[σ'] l'). split; [apply whred_refl|].
-      apply clos_rel_mkApps; [|exact hl].
-      exact (cr_clos Σ Δ Δ' Γ Ξ' _ _ σ σ' el
-        (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p' h1 h' e eG) hs hs' hr).
-    - rw eq in hyp, hw.
-      refine (IHr2 _ _ _ eq_refl hv Ξ' g' σ σ' _ _ _ _ _ _ _ _ _ p p' h1 h' e eG el
-        hs hs' hr hent l l' T1 hl hyp hw).
-      intros v0 r0 hne0. exact (hfrag v0 (whred_trans (whred1_whred r1) r0) hne0). }
-  (* The source is weak-head normal. *)
-  unfold whnf in hv. inversion hv; subst.
-  - match goal with X : normal_derivation _ (nj_whne _ t) |- _ =>
-      destruct (hfrag t (whred_refl (Σ := Σ)) X) as [y ey];
-      exact (sim_whne_term l _ _ _ _ _ _ _ _ _ _ _ _ _ _ y X ey p p' h h' e eG el hs hs' hr
-        (hent y) l' T1 hl hyp hw) end.
-  - exfalso. cbn in hw.
-    exact (deep_whred1_mkApps_nostep (f := tSort s) (args := l) eq_refl eq_refl hw).
-  - exfalso. cbn in hw.
-    exact (deep_whred1_mkApps_nostep (f := tProd na A.[σ] B.[up 1 σ]) (args := l)
-      eq_refl eq_refl hw).
-  - (* An abstraction: the step is the beta step, and the body is the
-       eta-body of the source after its own beta step. *)
-    destruct hl as [|a a' l l' ca hl].
-    + exfalso. cbn in hw. exact (deep_whred1_tLambda hw).
-    + destruct (lambda_term_prod p h) as (na1 & D & C & rG).
-      destruct (absorb_data p p' h h' e eG rG hs hs' hyp)
-        as (na' & D' & C' & nb & nb' & nC & nC' & s2 & s2' & p2 & p2' & hb & hb' & eb & eC & hs1 & hs1').
-      assert (stb : whred1 Σ (Γ,, vass na1 D) (tApp (lift0 1 (tLambda na A t0)) (tRel 0)) t0).
-      { cbn. pose proof (dn_beta Σ (Γ,, vass na1 D) na (lift 1 0 A) (lift 1 1 t0) (tRel 0)) as st.
-        rw lift_subst_rel0 in st. exact st. }
-      pose proof (deep_normal_reduct gaps (whred1_typing gaps hHead
-        (deep_normal_typing _ _ _ _ _ _ hb).2 stb) (whred1_whred stb) hb) as hb1.
-      assert (hT1 : T1 = mkApps t0.[a ⋅ σ] l).
-      { cbn in hw. pose proof (whred1_mkApps l (dn_beta Σ Δ na A.[σ] t0.[up 1 σ] a)) as st.
-        rw beta_inst in st. exact (deep_whred1_det hw st). }
-      subst T1. exists (mkApps g'.[σ'] (a' :: l')). split; [apply whred_refl|].
-      change (mkApps g'.[σ'] (a' :: l')) with (mkApps (tApp g'.[σ'] a') l').
-      rw (absorb_inst g' σ' a'). apply clos_rel_mkApps; [|exact hl].
-      refine (cr_clos Σ Δ Δ' (Γ,, vass na1 D) (Ξ',, vass na' D') _ _ _ _ _
-        (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p2 p2' hb1 hb' eb eC) hs1 hs1'
-        (clos_sub_cons ca hr)).
-      cbn. now rw el.
-  - exfalso. rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tInd hw).
-  - exfalso. rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tConstruct hw).
-  - exfalso. rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tCoFix hw).
-Qed.
-
 (** A type whose normal form is an applied variable reduces to a neutral
     with that normal form. *)
 Lemma type_neutral_red {Ξ s n srt y} :
@@ -376,71 +242,6 @@ Proof using Type.
   match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ =>
     inversion H; subst; try discriminate ey end.
   eexists _, _, _. split; eassumption.
-Qed.
-
-(** An instance of a type source, as for terms; a type is not applied. *)
-Lemma sim_type_red {j} (r : normal_derivation Σ j) :
-  forall Ξ g v, j = nj_red Ξ g v -> whnf Σ Ξ v ->
-  forall Ξ' g' σ σ' n n' srt srt',
-  (forall v0, whred Σ Ξ g v0 -> whne Σ Ξ v0 -> ∑ y, head_var v0 = Some y) ->
-  deep_type Σ Ξ g n srt -> deep_type Σ Ξ' g' n' srt' ->
-  normal_form_eqb Σ n n' = true ->
-  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  (forall y, sim_at (Σ := Σ) sim_hyp Δ Δ' (σ y) (σ' y)) ->
-  sim_at (Σ := Σ) sim_hyp Δ Δ' g.[σ] g'.[σ'].
-Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w'.
-  induction r; intros Ξ0 g0 v0 ej hv; try discriminate ej; noconf ej;
-    intros Ξ' g' σ σ' n n' srt srt' hfrag h h' e el hs hs' hr hent l l' T1 hl hyp hw.
-  2:{ pose proof (deep_type_reduct gaps (whred1_typing gaps hHead
-        (deep_type_typing _ _ _ _ _ h) r1) (whred1_whred r1) h) as h1.
-    destruct (whred1_inst w hs (hirr _ _ _ w hs) r1) as [st|eq].
-    - pose proof (deep_whred1_det (whred1_mkApps l st) hw) as <-.
-      exists (mkApps g'.[σ'] l'). split; [apply whred_refl|].
-      apply clos_rel_mkApps; [|exact hl].
-      exact (cr_clos Σ Δ Δ' Γ Ξ' _ _ σ σ' el (nfr_type Σ _ _ _ _ _ _ _ _ h1 h' e) hs hs' hr).
-    - rw eq in hyp, hw.
-      refine (IHr2 _ _ _ eq_refl hv Ξ' g' σ σ' _ _ _ _ _ h1 h' e el hs hs' hr hent
-        l l' T1 hl hyp hw).
-      intros v0 r0 hne0. exact (hfrag v0 (whred_trans (whred1_whred r1) r0) hne0). }
-  (* A weak-head normal type that is an applied variable or an abstraction
-     can only have been normalized as a neutral. *)
-  assert (tyw : forall y, head_var t = Some y \/ (exists na A b, t = tLambda na A b) ->
-    ∑ A0 s0, normal_derivation Σ (nj_neutral Γ t n A0 s0)).
-  { intros y hy. pose proof h as h0. unfold deep_type in h0. inversion h0; subst.
-    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
-    match goal with r : normal_derivation _ (nj_red _ t ?u),
-      v : normal_derivation _ (nj_whnf _ ?u) |- _ =>
-      pose proof (deep_whnf_unique_det r v (whred_refl (Σ := Σ)) hv) as ee; subst u end.
-    match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
-    4: now eexists _, _.
-    all: exfalso; destruct hy as [hy|(na0 & A0 & b0 & hy)];
-      first [discriminate hy|rw head_var_mkApps in hy; discriminate hy|solve_discr]. }
-  unfold whnf in hv. inversion hv; subst.
-  - match goal with X : normal_derivation _ (nj_whne _ t) |- _ =>
-      destruct (hfrag t (whred_refl (Σ := Σ)) X) as [y ey] end.
-    destruct (tyw y (or_introl ey)) as (A0 & s0 & hn).
-    destruct hyp as [hrig [AT' hT']].
-    pose proof (neutral_head_var hn _ _ _ _ _ _ eq_refl ey) as eny.
-    pose proof (nf_head_var_eqb e eny) as eny'.
-    destruct (type_neutral_red h' eny') as (v & A1 & s1 & rv & hv1).
-    pose proof (whred_mkApps l' (whred_inst w' hs' (hirr _ _ _ w' hs') rv)) as rr.
-    pose proof (sim_neutral sim_hyp w w' hn _ _ _ _ _ eq_refl y eny _ _ _ _ _ hv1 e
-      σ σ' el hs hs' hr (hent y)) as sm.
-    destruct (sm l l' T1 hl (hrig, (AT'; whred_typing hT' rr)) hw) as (T1' & r1 & c1).
-    exists T1'. split; [exact (whred_trans rr r1)|exact c1].
-  - exfalso. cbn in hw.
-    exact (deep_whred1_mkApps_nostep (f := tSort s) (args := l) eq_refl eq_refl hw).
-  - exfalso. cbn in hw.
-    exact (deep_whred1_mkApps_nostep (f := tProd na A.[σ] B.[up 1 σ]) (args := l)
-      eq_refl eq_refl hw).
-  - exfalso.
-    destruct (tyw 0 (or_intror (ex_intro _ na (ex_intro _ A (ex_intro _ t0 eq_refl)))))
-      as (A0 & s0 & hn).
-    pose proof (normal_derivation_neutral_whne hn) as hw0. cbn in hw0. inversion hw0.
-    all: solve_discr.
-  - exfalso. rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tInd hw).
-  - exfalso. rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tConstruct hw).
-  - exfalso. rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tCoFix hw).
 Qed.
 
 (** A step of an applied variable is the unfolding of a local definition. *)
@@ -473,8 +274,257 @@ Proof using Type.
   eexists. split; eassumption.
 Qed.
 
+(** The source of a canonical leaf: a weak-head normal form that is not a
+    neutral, an abstraction being unapplied. *)
+Variant canon (l : list term) : term -> Type :=
+| can_sort s : canon l (tSort s)
+| can_prod na A B : canon l (tProd na A B)
+| can_lam na A b : l = [] -> canon l (tLambda na A b)
+| can_ind i u args : canon l (mkApps (tInd i u) args)
+| can_construct i k u args : canon l (mkApps (tConstruct i k u) args)
+| can_cofix mfix idx args : canon l (mkApps (tCoFix mfix idx) args).
+
+(** * Analysis of a closure at a rigid type
+
+    The induction on the closure of the head, with the lookup of head
+    variables, the absorption of arguments at product types and the reduction
+    of sources, for an abstract conclusion [Q] about the two terms. The
+    leaves are hypotheses: the left term steps to a related one, the right
+    term may be reduced, the head is a variable of the context, or the head
+    is an instance of a canonical source. The one-step simulation and the
+    presentation of weak-head normal forms are instances. *)
+Section Analysis.
+Variable Q : term -> term -> Type.
+Let P (T T' : term) : Type := sim_hyp T T' -> Q T T'.
+
+Hypothesis Qexp : forall T T' T1', whred Σ Δ' T' T1' -> Q T T1' -> Q T T'.
+Hypothesis Qstep : forall T T1 T', whred1 Σ Δ T T1 -> clos_rel Σ Δ Δ' T1 T' -> Q T T'.
+Hypothesis Qcanon : forall Ξ Ξ' v g' σ σ' l l', canon l v ->
+  nf_related Σ Ξ Ξ' v g' -> #|Ξ| = #|Ξ'| ->
+  Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+Hypothesis Qrel : forall i l l', All2 (clos_rel Σ Δ Δ') l l' ->
+  P (mkApps (tRel i) l) (mkApps (tRel i) l').
+
+Lemma analysis_whne_term : forall l Ξ Ξ' s s' σ σ' n n' G G' nG nG' srt srt' y,
+  whne Σ Ξ s -> head_var s = Some y ->
+  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ s n G nG srt -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  spine_prop (Σ := Σ) P Δ Δ' (σ y) (σ' y) ->
+  forall l', All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps s.[σ] l) (mkApps s'.[σ'] l').
+Proof.
+  (* At a type that is not a product the source is a neutral: the right
+     source reduces to a neutral with the same head variable. *)
+  assert (HN : forall (l : list term) (Ξ Ξ' : context) (s s' : term) (σ σ' : nat -> term)
+    (n n' : normal_form) (G' : term) (nG' : normal_form) (srt' : Sort.t_ Universe.t)
+    (y : nat) A0 s0,
+    normal_derivation Σ (nj_neutral Ξ s n A0 s0) -> head_var s = Some y ->
+    Sort.is_prop srt' = false -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
+    normal_form_eqb Σ n n' = true -> #|Ξ| = #|Ξ'| ->
+    Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+    spine_prop (Σ := Σ) P Δ Δ' (σ y) (σ' y) ->
+    forall (l' : list term), All2 (clos_rel Σ Δ Δ') l l' ->
+    P (mkApps s.[σ] l) (mkApps s'.[σ'] l')).
+  { intros l Ξ Ξ' s s' σ σ' n n' G' nG' srt' y A0 s0 hn ey p' h' e el hs hs' hr hy
+      l' hl [hrig [AT' hT']].
+    pose proof (neutral_head_var hn _ _ _ _ _ _ eq_refl ey) as eny.
+    pose proof (nf_head_var_eqb e eny) as eny'.
+    destruct (term_neutral_red p' h' eny') as (v & A1 & s1 & rv & hv).
+    pose proof (whred_mkApps l' (whred_inst w' hs' (hirr _ _ _ w' hs') rv)) as rr.
+    pose proof (sim_neutral P w w' hn _ _ _ _ _ eq_refl y eny _ _ _ _ _ hv e
+      σ σ' el hs hs' hr hy) as sm.
+    apply (Qexp _ _ _ rr). exact (sm l l' hl (hrig, (AT'; whred_typing hT' rr))). }
+  induction l as [|a l IH];
+    intros Ξ Ξ' s s' σ σ' n n' G G' nG nG' srt srt' y hne ey p p' h h' e eG el hs hs' hr hy
+      l' hl hyp.
+  all: destruct (whne_term_cases hne ey p h) as [(na & D & C & rG)|(A0 & s0 & hn)];
+    [|exact (HN _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hn ey p' h' e el hs hs' hr hy l' hl hyp)].
+  - (* An exhausted spine at a product type: the term has a product type. *)
+    exfalso. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
+    exact (rigid_not_product hInj gaps htel hyp.1
+      (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2) rGi).
+  - (* The source absorbs the first argument. *)
+    depelim hl.
+    destruct (absorb_data p p' h h' e eG rG hs hs' hyp)
+      as (na' & D' & C' & nb & nb' & nC & nC' & s2 & s2' & p2 & p2' & hb & hb' & eb & eC & hs1 & hs1').
+    pose proof (wΞ1 := typing_wf_local (deep_normal_typing _ _ _ _ _ _ hb).2).
+    assert (hne1 : whne Σ (Ξ,, vass na D) (tApp (lift0 1 s) (tRel 0))).
+    { apply dn_whne_app; [|exact (head_var_not_fix (head_var_lift ey))].
+      rw lift_rename.
+      exact (normal_derivation_rename hne _ _ (nren_weaken (Γ := Ξ) (Ξ := [vass na D]) wΞ1)). }
+    change (mkApps s.[σ] (a :: l)) with (mkApps (tApp s.[σ] a) l) in hyp |- *.
+    change (mkApps s'.[σ'] (y0 :: l'0)) with (mkApps (tApp s'.[σ'] y0) l'0) in hyp |- *.
+    rw (absorb_inst s σ a) in hyp |- *. rw (absorb_inst s' σ' y0) in hyp |- *.
+    assert (ey1 : head_var (tApp (lift0 1 s) (tRel 0)) = Some (S y)) by exact (head_var_lift ey).
+    refine (IH _ _ _ _ _ _ _ _ _ _ _ _ _ _ (S y) hne1 ey1 p2 p2' hb hb' eb eC _ hs1 hs1'
+      (clos_sub_cons c hr) hy l'0 hl hyp).
+    cbn. now rw el.
+Qed.
+
+(** An instance of a relevant term source. The source reduces to a weak-head
+    normal form; a step of the source is a step of the instance, unless the
+    substitution absorbs it. At its weak-head normal form, an applied
+    abstraction takes its beta step, an applied variable hands over
+    ([analysis_whne_term]), and the other formers are canonical leaves. The
+    function fragment: the neutral weak-head normal forms of the source are
+    applied variables. *)
+Lemma analysis_term_red {j} (r : normal_derivation Σ j) :
+  forall Ξ g v, j = nj_red Ξ g v -> whnf Σ Ξ v ->
+  forall Ξ' g' σ σ' n n' G G' nG nG' srt srt',
+  (forall v0, whred Σ Ξ g v0 -> whne Σ Ξ v0 -> ∑ y, head_var v0 = Some y) ->
+  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ g n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  (forall y, spine_prop (Σ := Σ) P Δ Δ' (σ y) (σ' y)) ->
+  spine_prop (Σ := Σ) P Δ Δ' g.[σ] g'.[σ'].
+Proof.
+  induction r; intros Ξ0 g0 v0 ej hv; try discriminate ej; noconf ej;
+    intros Ξ' g' σ σ' n n' G G' nG nG' srt srt' hfrag p p' h h' e eG el hs hs' hr hent
+      l l' hl hyp.
+  2:{ (* The source steps. *)
+    pose proof (deep_normal_reduct gaps (whred1_typing gaps hHead
+      (deep_normal_typing _ _ _ _ _ _ h).2 r1) (whred1_whred r1) h) as h1.
+    destruct (whred1_inst w hs (hirr _ _ _ w hs) r1) as [st|eq].
+    - apply (Qstep _ _ _ (whred1_mkApps l st)). apply clos_rel_mkApps; [|exact hl].
+      exact (cr_clos Σ Δ Δ' Γ Ξ' _ _ σ σ' el
+        (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p' h1 h' e eG) hs hs' hr).
+    - rw eq in hyp |- *.
+      refine (IHr2 _ _ _ eq_refl hv Ξ' g' σ σ' _ _ _ _ _ _ _ _ _ p p' h1 h' e eG el
+        hs hs' hr hent l l' hl hyp).
+      intros v0 r0 hne0. exact (hfrag v0 (whred_trans (whred1_whred r1) r0) hne0). }
+  (* The source is weak-head normal. *)
+  pose proof (hnf := nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p' h h' e eG).
+  unfold whnf in hv. inversion hv; subst.
+  - match goal with X : normal_derivation _ (nj_whne _ t) |- _ =>
+      destruct (hfrag t (whred_refl (Σ := Σ)) X) as [y ey];
+      exact (analysis_whne_term l _ _ _ _ _ _ _ _ _ _ _ _ _ _ y X ey p p' h h' e eG el hs hs' hr
+        (hent y) l' hl hyp) end.
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_sort l s) hnf el hs hs' hr hl hyp).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_prod l na A B) hnf el hs hs' hr hl hyp).
+  - (* An abstraction: the step is the beta step, and the body is the
+       eta-body of the source after its own beta step. *)
+    destruct hl as [|a a' l l' ca hl].
+    + exact (Qcanon _ _ _ _ _ _ _ _ (can_lam [] na A t0 eq_refl) hnf el hs hs' hr All2_nil hyp).
+    + destruct (lambda_term_prod p h) as (na1 & D & C & rG).
+      destruct (absorb_data p p' h h' e eG rG hs hs' hyp)
+        as (na' & D' & C' & nb & nb' & nC & nC' & s2 & s2' & p2 & p2' & hb & hb' & eb & eC & hs1 & hs1').
+      assert (stb : whred1 Σ (Γ,, vass na1 D) (tApp (lift0 1 (tLambda na A t0)) (tRel 0)) t0).
+      { cbn. pose proof (dn_beta Σ (Γ,, vass na1 D) na (lift 1 0 A) (lift 1 1 t0) (tRel 0)) as st.
+        rw lift_subst_rel0 in st. exact st. }
+      pose proof (deep_normal_reduct gaps (whred1_typing gaps hHead
+        (deep_normal_typing _ _ _ _ _ _ hb).2 stb) (whred1_whred stb) hb) as hb1.
+      pose proof (whred1_mkApps l (dn_beta Σ Δ na A.[σ] t0.[up 1 σ] a)) as st.
+      rw beta_inst in st.
+      apply (Qstep _ _ _ st).
+      change (mkApps g'.[σ'] (a' :: l')) with (mkApps (tApp g'.[σ'] a') l').
+      rw (absorb_inst g' σ' a'). apply clos_rel_mkApps; [|exact hl].
+      refine (cr_clos Σ Δ Δ' (Γ,, vass na1 D) (Ξ',, vass na' D') _ _ _ _ _
+        (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p2 p2' hb1 hb' eb eC) hs1 hs1'
+        (clos_sub_cons ca hr)).
+      cbn. now rw el.
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_ind l i u args) hnf el hs hs' hr hl hyp).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_construct l i k u args) hnf el hs hs' hr hl hyp).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_cofix l mfix idx args) hnf el hs hs' hr hl hyp).
+Qed.
+
+(** An instance of a type source, as for terms. *)
+Lemma analysis_type_red {j} (r : normal_derivation Σ j) :
+  forall Ξ g v, j = nj_red Ξ g v -> whnf Σ Ξ v ->
+  forall Ξ' g' σ σ' n n' srt srt',
+  (forall v0, whred Σ Ξ g v0 -> whne Σ Ξ v0 -> ∑ y, head_var v0 = Some y) ->
+  deep_type Σ Ξ g n srt -> deep_type Σ Ξ' g' n' srt' ->
+  normal_form_eqb Σ n n' = true ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  (forall y, spine_prop (Σ := Σ) P Δ Δ' (σ y) (σ' y)) ->
+  spine_prop (Σ := Σ) P Δ Δ' g.[σ] g'.[σ'].
+Proof.
+  induction r; intros Ξ0 g0 v0 ej hv; try discriminate ej; noconf ej;
+    intros Ξ' g' σ σ' n n' srt srt' hfrag h h' e el hs hs' hr hent l l' hl hyp.
+  2:{ pose proof (deep_type_reduct gaps (whred1_typing gaps hHead
+        (deep_type_typing _ _ _ _ _ h) r1) (whred1_whred r1) h) as h1.
+    destruct (whred1_inst w hs (hirr _ _ _ w hs) r1) as [st|eq].
+    - apply (Qstep _ _ _ (whred1_mkApps l st)). apply clos_rel_mkApps; [|exact hl].
+      exact (cr_clos Σ Δ Δ' Γ Ξ' _ _ σ σ' el (nfr_type Σ _ _ _ _ _ _ _ _ h1 h' e) hs hs' hr).
+    - rw eq in hyp |- *.
+      refine (IHr2 _ _ _ eq_refl hv Ξ' g' σ σ' _ _ _ _ _ h1 h' e el hs hs' hr hent
+        l l' hl hyp).
+      intros v0 r0 hne0. exact (hfrag v0 (whred_trans (whred1_whred r1) r0) hne0). }
+  pose proof (hnf := nfr_type Σ _ _ _ _ _ _ _ _ h h' e).
+  (* A weak-head normal type that is an applied variable or an abstraction
+     can only have been normalized as a neutral. *)
+  assert (tyw : forall y, head_var t = Some y \/ (exists na A b, t = tLambda na A b) ->
+    ∑ A0 s0, normal_derivation Σ (nj_neutral Γ t n A0 s0)).
+  { intros y hy. pose proof h as h0. unfold deep_type in h0. inversion h0; subst.
+    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+    match goal with r : normal_derivation _ (nj_red _ t ?u),
+      v : normal_derivation _ (nj_whnf _ ?u) |- _ =>
+      pose proof (deep_whnf_unique_det r v (whred_refl (Σ := Σ)) hv) as ee; subst u end.
+    match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
+    4: now eexists _, _.
+    all: exfalso; destruct hy as [hy|(na0 & A0 & b0 & hy)];
+      first [discriminate hy|rw head_var_mkApps in hy; discriminate hy|solve_discr]. }
+  unfold whnf in hv. inversion hv; subst.
+  - match goal with X : normal_derivation _ (nj_whne _ t) |- _ =>
+      destruct (hfrag t (whred_refl (Σ := Σ)) X) as [y ey] end.
+    destruct (tyw y (or_introl ey)) as (A0 & s0 & hn).
+    destruct hyp as [hrig [AT' hT']].
+    pose proof (neutral_head_var hn _ _ _ _ _ _ eq_refl ey) as eny.
+    pose proof (nf_head_var_eqb e eny) as eny'.
+    destruct (type_neutral_red h' eny') as (v & A1 & s1 & rv & hv1).
+    pose proof (whred_mkApps l' (whred_inst w' hs' (hirr _ _ _ w' hs') rv)) as rr.
+    pose proof (sim_neutral P w w' hn _ _ _ _ _ eq_refl y eny _ _ _ _ _ hv1 e
+      σ σ' el hs hs' hr (hent y)) as sm.
+    apply (Qexp _ _ _ rr). exact (sm l l' hl (hrig, (AT'; whred_typing hT' rr))).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_sort l s) hnf el hs hs' hr hl hyp).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_prod l na A B) hnf el hs hs' hr hl hyp).
+  - exfalso.
+    destruct (tyw 0 (or_intror (ex_intro _ na (ex_intro _ A (ex_intro _ t0 eq_refl)))))
+      as (A0 & s0 & hn).
+    pose proof (normal_derivation_neutral_whne hn) as hw0. cbn in hw0. inversion hw0.
+    all: solve_discr.
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_ind l i u args) hnf el hs hs' hr hl hyp).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_construct l i k u args) hnf el hs hs' hr hl hyp).
+  - exact (Qcanon _ _ _ _ _ _ _ _ (can_cofix l mfix idx args) hnf el hs hs' hr hl hyp).
+Qed.
+
 (** The function fragment: neutral weak-head normal forms are applied
     variables (the other neutral formers are milestone D). *)
+Hypothesis hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y.
+
+(** By induction on the closure of the head. *)
+Theorem analysis {F F'} : clos_rel Σ Δ Δ' F F' -> spine_prop (Σ := Σ) P Δ Δ' F F'.
+Proof.
+  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hs hs' hr IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
+  - exact (Qrel i).
+  - (* an instance of a source *)
+    destruct hn as [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e|n n' A A' s s' h h' e].
+    + destruct (term_whnf_red p h) as (v & r & hv).
+      exact (analysis_term_red r _ _ _ eq_refl hv _ _ _ _ _ _ _ _ _ _ _ _
+        (fun v0 _ hne => hfrag _ v0 hne) p p' h h' e eA el hs hs' hr IH).
+    + destruct (type_whnf_red h) as (v & r & hv).
+      exact (analysis_type_red r _ _ _ eq_refl hv _ _ _ _ _ _ _ _
+        (fun v0 _ hne => hfrag _ v0 hne) h h' e el hs hs' hr IH).
+    + destruct (hfrag _ _ (normal_derivation_neutral_whne h)) as [y ey].
+      exact (sim_neutral P w w' h _ _ _ _ _ eq_refl y
+        (neutral_head_var h _ _ _ _ _ _ eq_refl ey) _ _ _ _ _ h' e σ σ' el hs hs' hr (IH y)).
+  - (* an application: the argument joins the spine *)
+    intros l l' hl. exact (IHf (a :: l) (a' :: l') (All2_cons ha hl)).
+  - (* a proof is not the head of a relevant term *)
+    intros l l' hl [hrig _]. exfalso.
+    destruct (rigid_typing hrig) as [AT hT].
+    exact (rigid_not_proof hInj gaps htel hrig (proof_mkApps hInj gaps htel hp hT)).
+Qed.
+
+End Analysis.
+
+(** * The one-step simulation *)
+
+Definition sim_concl (T T' : term) : Type :=
+  forall T1, whred1 Σ Δ T T1 -> ∑ T1', whred Σ Δ' T' T1' × clos_rel Σ Δ Δ' T1 T1'.
+
 Context (hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y).
 
 (** Local definitions of the two contexts are related. *)
@@ -482,35 +532,35 @@ Context (hctx : forall i b, option_map decl_body (nth_error Δ i) = Some (Some b
   ∑ b', (option_map decl_body (nth_error Δ' i) = Some (Some b')) ×
     clos_rel Σ Δ Δ' (lift0 (S i) b) (lift0 (S i) b')).
 
-(** One-step simulation: by induction on the closure of the head. *)
-Theorem sim {F F'} : clos_rel Σ Δ Δ' F F' -> sim_at (Σ := Σ) sim_hyp Δ Δ' F F'.
+Theorem sim {F F'} : clos_rel Σ Δ Δ' F F' ->
+  spine_prop (Σ := Σ) (fun T T' => sim_hyp T T' -> sim_concl T T') Δ Δ' F F'.
 Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w' hfrag hctx.
-  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hs hs' hr IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
-  - (* a variable of the context *)
-    intros l l' T1 hl hyp hw.
+  apply (analysis sim_concl).
+  - intros T T' T1' r q T1 hw. destruct (q T1 hw) as (X & r1 & c).
+    exists X. exact (whred_trans r r1, c).
+  - intros T T1 T' st hc T2 hw. rw (deep_whred1_det hw st).
+    exists T'. exact (whred_refl, hc).
+  - (* canonical sources do not step *)
+    intros Ξ Ξ' v g' σ σ' l l' hcan _ _ _ _ _ _ _ T1 hw. exfalso.
+    destruct hcan as [s|na A B|na A b ->|i u args|i k u args|mfix idx args].
+    + cbn in hw.
+      exact (deep_whred1_mkApps_nostep (f := tSort s) (args := l) eq_refl eq_refl hw).
+    + cbn in hw.
+      exact (deep_whred1_mkApps_nostep (f := tProd na A.[σ] B.[up 1 σ]) (args := l)
+        eq_refl eq_refl hw).
+    + cbn in hw. exact (deep_whred1_tLambda hw).
+    + rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tInd hw).
+    + rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tConstruct hw).
+    + rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tCoFix hw).
+  - (* a variable of the context unfolds its definition *)
+    intros i l l' hl _ T1 hw.
     destruct (whred1_mkApps_rel_inv hw) as [b eb].
     destruct (hctx i b eb) as (b' & eb' & hb).
     pose proof (deep_whred1_det hw (whred1_mkApps l (dn_rel Σ Δ i b eb))) as ->.
     exists (mkApps (lift0 (S i) b') l'). split.
     + exact (whred1_whred (whred1_mkApps l' (dn_rel Σ Δ' i b' eb'))).
     + exact (clos_rel_mkApps hb hl).
-  - (* an instance of a source *)
-    destruct hn as [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e|n n' A A' s s' h h' e].
-    + destruct (term_whnf_red p h) as (v & r & hv).
-      exact (sim_term_red r _ _ _ eq_refl hv _ _ _ _ _ _ _ _ _ _ _ _
-        (fun v0 _ hne => hfrag _ v0 hne) p p' h h' e eA el hs hs' hr IH).
-    + destruct (type_whnf_red h) as (v & r & hv).
-      exact (sim_type_red r _ _ _ eq_refl hv _ _ _ _ _ _ _ _
-        (fun v0 _ hne => hfrag _ v0 hne) h h' e el hs hs' hr IH).
-    + destruct (hfrag _ _ (normal_derivation_neutral_whne h)) as [y ey].
-      exact (sim_neutral sim_hyp w w' h _ _ _ _ _ eq_refl y
-        (neutral_head_var h _ _ _ _ _ _ eq_refl ey) _ _ _ _ _ h' e σ σ' el hs hs' hr (IH y)).
-  - (* an application: the argument joins the spine *)
-    intros l l' T1 hl hyp hw. exact (IHf (a :: l) (a' :: l') T1 (All2_cons ha hl) hyp hw).
-  - (* a proof is not the head of a relevant term *)
-    intros l l' T1 hl [hrig _] hw. exfalso.
-    destruct (rigid_typing hrig) as [AT hT].
-    exact (rigid_not_proof hInj gaps htel hrig (proof_mkApps hInj gaps htel hp hT)).
+  - exact hfrag.
 Qed.
 
 (** What is known of the two terms is preserved by reduction. *)
@@ -529,7 +579,7 @@ Lemma sim_red {j} (r : normal_derivation Σ j) :
 Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w' hfrag hctx.
   induction r; intros T0 W0 ej; try discriminate ej; noconf ej; intros T' hc hyp.
   - exists T'. exact (whred_refl, (hc, hyp)).
-  - destruct (sim hc [] [] _ All2_nil hyp r1) as (T1' & rr & hc1).
+  - destruct (sim hc [] [] All2_nil hyp _ r1) as (T1' & rr & hc1).
     destruct (IHr2 _ _ eq_refl T1' hc1 (sim_hyp_red hyp r1 rr)) as (T2' & rr2 & hc2 & hyp2).
     exists T2'. exact (whred_trans rr rr2, (hc2, hyp2)).
 Qed.

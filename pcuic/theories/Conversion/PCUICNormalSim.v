@@ -86,13 +86,12 @@ Proof using wfΣ.
       (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p' h h' e eA) hs hs' hr).
 Qed.
 
-(** The simulation statement for a head [F], against [F']: a weak-head step
-    of [F] applied to any spine of related arguments is matched. [H] stands
-    for what is known of the two terms, which head lookups do not change. *)
-Definition sim_at (H : term -> term -> Type) (Δ Δ' : context) (F F' : term) : Type :=
-  forall l l' T1, All2 (clos_rel Σ Δ Δ') l l' -> H (mkApps F l) (mkApps F' l') ->
-    whred1 Σ Δ (mkApps F l) T1 ->
-    ∑ T1', whred Σ Δ' (mkApps F' l') T1' × clos_rel Σ Δ Δ' T1 T1'.
+(** A property of a head [F] against [F']: it holds of the two heads applied
+    to any spines of related arguments. The simulation and the presentation
+    of weak-head normal forms are both of this form, and head lookups do not
+    change the two terms it is about. *)
+Definition spine_prop (P : term -> term -> Type) (Δ Δ' : context) (F F' : term) : Type :=
+  forall l l', All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps F l) (mkApps F' l').
 
 (** The variable at the head of a neutral normal form of the function
     fragment. *)
@@ -106,7 +105,7 @@ Fixpoint nf_head_var (n : normal_form) : option nat :=
 (** An instance of a neutral source whose head is a variable: the entry of
     that variable takes over, and the arguments of the source join the
     spine. Only the entry of the head variable is required to simulate. *)
-Lemma sim_neutral (H : term -> term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+Lemma sim_neutral (P : term -> term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
   {j} (h : normal_derivation Σ j) :
   forall Ξ g n G s, j = nj_neutral Ξ g n G s ->
   forall y, nf_head_var n = Some y ->
@@ -114,7 +113,7 @@ Lemma sim_neutral (H : term -> term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' :
   normal_form_eqb Σ n n' = true ->
   forall σ σ', #|Ξ| = #|Ξ'| ->
   Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  sim_at H Δ Δ' (σ y) (σ' y) -> sim_at H Δ Δ' g.[σ] g'.[σ'].
+  spine_prop P Δ Δ' (σ y) (σ' y) -> spine_prop P Δ Δ' g.[σ] g'.[σ'].
 Proof using wfΣ.
   induction h; intros Ξ0 g0 n0 G0 s0 ej; try discriminate ej; noconf ej;
     intros y ey Ξ' g' n' G' s' h' eqn σ σ' el hs hs' hr hy; try discriminate ey.
@@ -128,8 +127,8 @@ Proof using wfΣ.
     destruct (neutral_nfApp_inv h' _ _ _ _ _ _ _ _ eq_refl)
       as (f' & a' & na0 & A' & B' & S' & s1' & s2' & -> & hf' & hA' & hB' & ha').
     pose proof (IHh2 _ _ _ _ _ eq_refl y ey _ _ _ _ _ hf' ef σ σ' el hs hs' hr hy) as IHf.
-    intros l l' T1 hl hH hw. cbn.
-    apply (IHf (a.[σ] :: l) (a'.[σ'] :: l') T1); [|exact hH|exact hw].
+    intros l l' hl. cbn.
+    apply (IHf (a.[σ] :: l) (a'.[σ'] :: l')).
     constructor; [|exact hl].
     exact (clos_rel_of_normal w w' el hs hs' hr h5 ha' ea eA).
   - (* retyping *)
