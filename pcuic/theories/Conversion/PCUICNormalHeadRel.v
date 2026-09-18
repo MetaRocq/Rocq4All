@@ -204,3 +204,149 @@ Proof using wfΣ norm hInj gaps htel no_records.
 Qed.
 
 End Present.
+
+Section Presentation.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : DeepTypeCtorInjStatement Σ).
+Context (gaps : CumulTypingStatement Σ).
+Context (htel : ind_telescope_let_free Σ).
+Context (hHead : HeadSound Σ).
+Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
+Context (no_records : forall p mdecl idecl cdecl pdecl,
+  declared_projection Σ p mdecl idecl cdecl pdecl -> False).
+Context (hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y).
+Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ').
+
+(** The function fragment has no inductive data yet (milestone D). *)
+Context (no_data : forall Ξ Ξ' v g', nf_related Σ Ξ Ξ' v g' ->
+  (∑ i u args, v = mkApps (tInd i u) args) + (∑ i k u args, v = mkApps (tConstruct i k u) args) +
+  (∑ mfix idx args, v = mkApps (tCoFix mfix idx) args) -> False).
+
+(** Neutral spines with related arguments. *)
+Inductive neutral_rel : term -> term -> Type :=
+| nr_rel i : neutral_rel (tRel i) (tRel i)
+| nr_app f f' a a' : neutral_rel f f' -> clos_rel Σ Δ Δ' a a' ->
+    neutral_rel (tApp f a) (tApp f' a').
+
+(** The same head, with related components. *)
+Inductive head_rel : term -> term -> Type :=
+| hr_sort s s' : normal_sort_eqb Σ s s' = true -> head_rel (tSort s) (tSort s')
+| hr_prod na na' A A' B B' :
+    na.(binder_relevance) = na'.(binder_relevance) ->
+    clos_rel Σ Δ Δ' A A' -> clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B' ->
+    head_rel (tProd na A B) (tProd na' A' B')
+| hr_ne N N' : neutral_rel N N' -> head_rel N N'.
+
+Lemma neutral_rel_mkApps {N N' l l'} :
+  neutral_rel N N' -> All2 (clos_rel Σ Δ Δ') l l' -> neutral_rel (mkApps N l) (mkApps N' l').
+Proof using Type.
+  intros hN hl. revert N N' hN. induction hl as [|a a' l l' ha hl IH]; intros N N' hN; [exact hN|].
+  cbn. apply IH. now apply nr_app.
+Qed.
+
+(** A sort, a product or an abstraction that is weak-head normal is not
+    applied. *)
+Lemma whnf_former_spine {Γ v l} :
+  whnf Σ Γ (mkApps v l) -> PCUICWeakHead.whnf_former v = true -> isApp v = false ->
+  (forall i u, v <> tInd i u) -> (forall i k u, v <> tConstruct i k u) ->
+  (forall mfix idx, v <> tCoFix mfix idx) -> l = [].
+Proof using Type.
+  intros h hv ha hi hc hf.
+  assert (hd : head (mkApps v l) = v).
+  { rw head_mkApps. destruct v; try discriminate ha; reflexivity. }
+  unfold whnf in h. inversion h; subst.
+  - match goal with X : normal_derivation _ (nj_whne _ _) |- _ =>
+      pose proof (deep_whne_not_whnf_former X) as e end.
+    rw hd in e. congruence.
+  - destruct l as [|a l _] using rev_ind; [reflexivity|].
+    match goal with e : _ = mkApps _ (_ ++ _) |- _ => rw mkApps_app in e; discriminate e end.
+  - destruct l as [|a l _] using rev_ind; [reflexivity|].
+    match goal with e : _ = mkApps _ (_ ++ _) |- _ => rw mkApps_app in e; discriminate e end.
+  - destruct l as [|a l _] using rev_ind; [reflexivity|].
+    match goal with e : _ = mkApps _ (_ ++ _) |- _ => rw mkApps_app in e; discriminate e end.
+  - exfalso. rw head_mkApps in hd.
+    match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
+      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; rw hd in e;
+      exact (hi _ _ (eq_sym e)) end.
+  - exfalso. rw head_mkApps in hd.
+    match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
+      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; rw hd in e;
+      exact (hc _ _ _ (eq_sym e)) end.
+  - exfalso. rw head_mkApps in hd.
+    match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
+      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; rw hd in e;
+      exact (hf _ _ (eq_sym e)) end.
+Qed.
+
+(** The conclusion of the presentation. *)
+Definition present_concl (T T' : term) : Type :=
+  whnf Σ Δ T -> ∑ W', whred Σ Δ' T' W' × head_rel T W'.
+
+Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
+  spine_prop (Σ := Σ)
+    (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag w w' no_data.
+  apply (analysis hInj gaps htel hHead hirr no_records w w' present_concl).
+  - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
+    exists W'. exact (whred_trans r r1, hh).
+  - intros T T1 T' st _ hw. exfalso. exact (deep_whnf_nostep_det hw st).
+  - (* canonical sources *)
+    intros Ξ Ξ' v g' σ σ' l l' hcan hn el hs hs' hr hl hyp hw.
+    destruct hcan as [s|na A B|na A b ->|i u args|i k u args|mfix idx args].
+    + (* a sort *)
+      assert (l = []) as ->.
+      { eapply (whnf_former_spine (v := tSort s)); [exact hw|reflexivity|reflexivity|..];
+          intros; discriminate. }
+      depelim hl.
+      destruct (related_sort hInj gaps htel no_records hn) as (s' & r & es).
+      exists (tSort s'). split; [exact (whred_inst w' hs' (hirr _ _ _ w' hs') r)|].
+      now apply hr_sort.
+    + (* a product *)
+      assert (l = []) as ->.
+      { eapply (whnf_former_spine (v := (tProd na A B).[σ])); [exact hw|reflexivity|reflexivity|..];
+          intros; discriminate. }
+      depelim hl.
+      destruct (related_prod hInj gaps htel no_records hn) as (na' & A' & B' & r & er & hnA & hnB).
+      pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r) as rr.
+      destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT].
+      cbn in hT, hT', rr |- *.
+      pose proof (whred_typing gaps hHead hT' rr) as hT1'.
+      destruct (inversion_Prod_principal hT) as (s1 & s2 & _ & hB & _).
+      destruct (inversion_Prod_principal hT1') as (s1' & s2' & _ & hB' & _).
+      pose proof (wext := typing_wf_local hB). pose proof (wext' := typing_wf_local hB').
+      exists (tProd na' A'.[σ'] B'.[up 1 σ']). split; [exact rr|].
+      apply hr_prod; [exact er|exact (cr_clos Σ Δ Δ' Ξ Ξ' A A' σ σ' el hnA hs hs' hr)|].
+      replace B.[up 1 σ] with B.[⇑ σ] by (apply inst_ext; symmetry; apply up_Up).
+      replace B'.[up 1 σ'] with B'.[⇑ σ'] by (apply inst_ext; symmetry; apply up_Up).
+      refine (cr_clos Σ _ _ (Ξ ,, vass na A) (Ξ' ,, vass na' A') B B' (⇑ σ) (⇑ σ') _ hnB
+        (well_subst_Up wext hs) (well_subst_Up wext' hs') (clos_sub_up wext wext' hr)).
+      cbn. now rw el.
+    + (* an unapplied abstraction is at a product type *)
+      exfalso. depelim hl. cbn in hyp.
+      destruct hn as [G G' n n' nG nG' srt srt' p p' h h' e eG|n n' srt srt' h h' e|n n' G G' srt srt' h h' e].
+      * destruct (lambda_term_prod no_records p h) as (na1 & D & C & rG).
+        pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
+        exact (rigid_not_product hInj gaps htel hyp.1
+          (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2) rGi).
+      * unfold deep_type in h. inversion h; subst.
+        match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+        match goal with r : normal_derivation _ (nj_red _ (tLambda na A b) ?t),
+          v : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+          pose proof (deep_whnf_unique_det r v (whred_refl (Σ := Σ)) (dn_whnf_lambda Σ _ na A b)) as ee;
+          subst t end.
+        match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
+        all: try solve [solve_discr].
+        match goal with H : normal_derivation _ (nj_neutral _ (tLambda _ _ _) _ _ _) |- _ =>
+          exact (deep_whne_tLambda_False (normal_derivation_neutral_whne H)) end.
+      * exact (deep_whne_tLambda_False (normal_derivation_neutral_whne h)).
+    + exfalso. apply (no_data _ _ _ _ hn). left; left. now eexists _, _, _.
+    + exfalso. apply (no_data _ _ _ _ hn). left; right. now eexists _, _, _, _.
+    + exfalso. apply (no_data _ _ _ _ hn). right. now eexists _, _, _.
+  - (* a variable of the context heads a neutral spine *)
+    intros i l l' hl _ _. exists (mkApps (tRel i) l'). split; [apply whred_refl|].
+    apply hr_ne. exact (neutral_rel_mkApps (nr_rel i) hl).
+  - exact hfrag.
+Qed.
+
+End Presentation.
