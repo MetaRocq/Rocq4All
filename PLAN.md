@@ -1,5 +1,10 @@
 # Plan toward a certified conversion and type checker
 
+The forward implementation plan is in
+[`COMPLETENESS_PLAN.md`](COMPLETENESS_PLAN.md). It targets an independent
+comparison-completeness proof while retaining unary normalization,
+Property 1, and the explicit endpoint-typing obligation.
+
 ## Conversion-completeness bridges (2026-09-18)
 
 [`PCUICNormalComparison.v`](pcuic/theories/Conversion/PCUICNormalComparison.v)
