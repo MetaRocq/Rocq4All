@@ -276,7 +276,6 @@
 | [PCUICAlgoConvSpineTests] | Leading, intermediate and trailing let regressions, including traversal |
 | [PCUICSafelemmas] | Lemma-base for the safe checker                         |
 | [PCUICConvCumInversion] | Definition of the relation used as specification by the safe conversion function
-| [PCUICSN]          | Axiom of normalization                                  |
 
 [PCUICNormal]: ./Conversion/PCUICNormal.v
 [PCUICNormalForms]: ./Conversion/PCUICNormalForms.v
@@ -306,7 +305,6 @@
 [PCUICAlgoConvComplete]: ./Conversion/PCUICAlgoConvComplete.v
 [PCUICAlgoConvSpineTests]: ./Conversion/PCUICAlgoConvSpineTests.v
 [PCUICSafelemmas]: ./PCUICSafelemmas.v
-[PCUICSN]: ./PCUICSN.v
 [PCUICConvCumInversion]: ./PCUICConvCumInversion.v
 
 See [deep normalization](../../deep-normalization.md) for the new rules and
@@ -319,7 +317,6 @@ the proved lemmas, their assumptions, and the remaining metatheory.
 |--------------------|---------------------------------------------------------|
 | [PCUICCSubst]      | Definition of closed (capturing) substitution             |
 | [PCUICWcbvEval]    | Weak-head call-by-value evaluation strategy
-| [PCUICCanonicity]  | Lemmas around reduction and evaluation
 | [PCUICCumulProp]   | Definition and properties of the `cumul_prop` relation, relating two terms convertible up to type levels
 | [PCUICElimination] | Properties of the singleton elimination criterion for propositional inductive types
 | [PCUICExpandLets] | Expansion of let-bindings in constructor arguments
@@ -327,7 +324,6 @@ the proved lemmas, their assumptions, and the remaining metatheory.
 
 [PCUICCSubst]: ./PCUICCSubst.v
 [PCUICWcbvEval]: ./PCUICWcbvEval.v
-[PCUICCanonicity]: ./PCUICCanonicity.v
 [PCUICCumulProp]: ./PCUICCumulProp.v
 [PCUICElimination]: ./PCUICElimination.v
 [PCUICExpandLets]: ./PCUICExpandLets.v
