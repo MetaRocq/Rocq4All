@@ -3,6 +3,14 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: legacy instances removed from `PCUICTypeJoin`.** The
+`LegacyInstances` section instantiated three chain statements from the
+older Property 1, and the `Closed` section used them to close
+`DeepTypeAgree`, `relevance_exclusive` and `RelSortUniqueStatement` over the
+residues of the older presentation. Nothing used either: the active
+development takes these from `PCUICDeepTypeJoin`, which proves them from
+the deep statement directly. Both sections are deleted.
+
 **2026-09-18: Property 1 is no longer assumed anywhere.** `TypeCtorInjStatement`
 in `PCUICInjectivity.v`, Property 1 over the weak-head normal forms of
 `PCUICWeakHead`, was a section hypothesis of `PCUICInjectivity`,

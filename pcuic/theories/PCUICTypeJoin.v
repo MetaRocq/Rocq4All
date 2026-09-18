@@ -516,48 +516,6 @@ Qed.
 
 End IndChainCollapse.
 
-Section LegacyInstances.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hDeep : DeepTypeCtorInjStatement Σ).
-Let hInj : TypeCtorInjStatement Σ := type_ctor_inj_of_deep hDeep.
-Context (hO2 : Whred1CumulSpecAtStatement Σ).
-Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : CumulTypingStatement Σ).
-
-Lemma ind_type_inj_of_inj : ind_type_inj Σ.
-Proof using hInj.
-  intros Γ i u u' args args' s s' S hs hs' hconv.
-  pose proof (ag := hInj Γ Conv _ _ s s' S (whnf_tInd Σ Γ _ _ _)
-                      (whnf_tInd Σ Γ _ _ _) hs hs' hconv).
-  destruct (type_ctor_agree_inv ag) as [[H|H]|[H|H]].
-  1:{ exfalso. destruct H as (s0 & s0' & e1 & _).
-      exact (tSort_not_mkApps_tInd (eq_sym e1)). }
-  1:{ exfalso. destruct H as (na0 & na0' & a0 & a0' & b0 & b0' & e1 & _).
-      exact (tProd_not_mkApps_tInd (eq_sym e1)). }
-  2:{ exfalso. destruct H as [hne _]. exact (whne_tInd_False hne). }
-  destruct H as (i0 & u0 & u0' & args0 & args0' & e1 & e2 & hcmp
-                 & md0 & id0 & sA & decli0 & sp).
-  destruct (mkApps_nApp_inj (tInd i u) (tInd i0 u0) args args0 eq_refl e1) as [ei ea].
-  noconf ei. subst args0.
-  destruct (mkApps_nApp_inj (tInd i u') (tInd i u0') args' args0' eq_refl e2) as [ei' ea'].
-  noconf ei'. subst args0'.
-  exists md0, id0, sA. exact (decli0, (hcmp, sp)).
-Qed.
-
-Lemma chain_sort_compare_of_inj : chain_sort_compare Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  intros Γ a b ch.
-  exact (sort_chain_leq_of_inj hTest hDeep hO2 hWhnf gaps Γ a b (chain_sort_chain ch)).
-Qed.
-
-Lemma ind_chain_collapse_of_inj : ind_chain_collapse_stmt Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
-  intros Γ ind mdecl idecl u args Y s decli h ch.
-  exact (ind_chain_collapse hTest hDeep hO2 hWhnf gaps decli ch s u args h (whred_refl Γ _)).
-Qed.
-
-End LegacyInstances.
 
 (* ========================================================================== *)
 (** * 4. The two binder congruences                                           *)
@@ -1085,48 +1043,3 @@ Proof using wfΣ gaps htel hSort hProd hIndC hIndInj.
 Qed.
 
 End Collapse.
-
-(* ========================================================================== *)
-(** * 9. Uniqueness of types, closed                                          *)
-(*                                                                            *)
-(*  [DeepTypeAgree] costs only the global residues this development carries   *)
-(*  everywhere, Property 1, and the standing let-free restriction on declared *)
-(*  arities, and so do the two relevance statements it carries.               *)
-(* ========================================================================== *)
-
-Section Closed.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hTest : IrrelevantCaseTestConsistent Σ).
-Context (hDeep : DeepTypeCtorInjStatement Σ).
-Let hInj : TypeCtorInjStatement Σ := type_ctor_inj_of_deep hDeep.
-Context (hO2 : Whred1CumulSpecAtStatement Σ).
-Context (hWhnf : WhnfOfStatement Σ).
-Context (gaps : CumulTypingStatement Σ).
-Context (htel : ind_telescope_let_free Σ).
-
-(** [DeepTypeAgree] from the legacy presentation's residues. *)
-Theorem deep_type_agree_closed : DeepTypeAgree Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
-  exact (deep_type_agree_of gaps htel
-           (chain_sort_compare_of_inj hTest hDeep hO2 hWhnf gaps)
-           (chain_tProd_inj_of_inj hTest hDeep hO2 hWhnf gaps)
-           (ind_chain_collapse_of_inj hTest hDeep hO2 hWhnf gaps)
-           (ind_type_inj_of_inj hDeep)).
-Qed.
-
-(** [relevance_exclusive] of Conversion/PCUICWeakHead.v. *)
-Theorem relevance_exclusive_closed : relevance_exclusive Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
-  exact (relevance_exclusive_of_agree hTest hDeep hO2 hWhnf gaps
-           deep_type_agree_closed).
-Qed.
-
-(** [RelSortUniqueStatement], the [hRelUniq] of the removed legacy
-    type-conversion module. *)
-Theorem rel_sort_unique_closed : RelSortUniqueStatement Σ.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
-  exact (rel_sort_unique_of_agree hTest hDeep hO2 hWhnf gaps
-           deep_type_agree_closed).
-Qed.
-
-End Closed.
