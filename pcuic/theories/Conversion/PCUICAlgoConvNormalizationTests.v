@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICSubslet
   PCUICCumulativitySpec PCUICTyping PCUICRecordEta
   PCUICNormalReduction PCUICNormalReductionSound PCUICNormalSpine
-  PCUICAlgoConvHybrid PCUICAlgoConvHybridNormalization PCUICNormal.
+  PCUICAlgoConv PCUICAlgoConvNormalization PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -47,11 +47,11 @@ Qed.
     retyping of a match's scrutinee comparison. *)
 Example algorithmic_cumul_sound_from_normalization
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
-    (hRetype : PCUICAlgoConvHybridSound.SpecRetypeStatement Σ)
+    (hRetype : PCUICAlgoConvSound.SpecRetypeStatement Σ)
     Γ t u A :
-  hybrid_conv_check Σ Γ Cumul t u A -> cumulSpec0 typing Σ Γ Cumul t u A.
+  conv_check Σ Γ Cumul t u A -> cumulSpec0 typing Σ Γ Cumul t u A.
 Proof.
-  exact (hybrid_sound_from_normalization hTest hParams hProjs hRetype Γ Cumul t u A).
+  exact (sound_from_normalization hTest hParams hProjs hRetype Γ Cumul t u A).
 Qed.
 End ReductionExamples.
 

@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICOpenStatements.v. *)
+(* Formerly Conversion/PCUICOpenStatements.v. *)
 (** Named dependencies of the legacy conversion metatheory. These
    [Type]-valued statements become explicit parameters of conditional
    theorems. Some have downstream proofs; consult their definitions and
@@ -49,7 +49,7 @@ Definition AlgoTypeConversionAtStatement {cf : checker_flags}
    progress dependencies. *)
 Definition WhnfOfStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ A t,
-    Σ ;;; Γ |- t : A -> ∑ u, red_typed typing Σ Γ A t u × whnf Σ Γ u.
+    Σ ;;; Γ |- t : A -> ∑ u, red_typed_check typing Σ Γ A t u × whnf Σ Γ u.
 
 (** Both subjects of declarative conversion are typed at its index.
    [PCUICCumulTyping.cumulSpec0_typing] proves this from deep normalization. *)
@@ -166,9 +166,9 @@ Definition EtaRecordConverseStatement {cf : checker_flags}
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     Σ ;;; Γ |- t : mkApps (tInd p.(proj_ind) univ) args ->
     Σ ;;; Γ |- u : mkApps (tInd p.(proj_ind) univ) args ->
-    red_typed typing Σ Γ (mkApps (tInd p.(proj_ind) univ) args) t t' ->
+    red_typed_check typing Σ Γ (mkApps (tInd p.(proj_ind) univ) args) t t' ->
     whnf Σ Γ t' ->
-    red_typed typing Σ Γ (mkApps (tInd p.(proj_ind) univ) args) u u' ->
+    red_typed_check typing Σ Γ (mkApps (tInd p.(proj_ind) univ) args) u u' ->
     whnf Σ Γ u' ->
     Σ ;;; Γ ⊢ mkApps (tConstruct p.(proj_ind) 0 univ)
                 (args ++ mapi (fun i _ =>
@@ -220,7 +220,7 @@ Definition ProjTypeRedStatement {cf : checker_flags}
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     #|args| = ind_npars mdecl ->
     Σ ;;; Γ |- c : mkApps (tInd p.(proj_ind) u) args ->
-    red_typed typing Σ Γ (mkApps (tInd p.(proj_ind) u) args) c cn ->
+    red_typed_check typing Σ Γ (mkApps (tInd p.(proj_ind) u) args) c cn ->
     Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s ->
     Σ ;;; Γ ⊢ subst0 (cn :: List.rev args) pdecl.(proj_type)@[u]
          ≤A[Conv] subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s.

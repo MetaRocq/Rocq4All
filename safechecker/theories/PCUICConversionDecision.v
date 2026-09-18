@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICTypeJoin PCUICRecordEta PCUICCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalFormEquality
   PCUICNormal PCUICNormalSound PCUICNormalDet PCUICNormalCumulTyping PCUICNormalRecord
-  PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness PCUICAlgoConvHybridInversion.
+  PCUICAlgoConv PCUICAlgoConvCompleteness PCUICAlgoConvInversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionFragment.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".

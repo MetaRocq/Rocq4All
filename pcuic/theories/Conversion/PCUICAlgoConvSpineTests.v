@@ -3,8 +3,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICCumulativitySpec PCUICEquality PCUICValidity PCUICWfUniverses
-  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvHybridRecord
-  PCUICAlgoConvHybrid PCUICAlgoConvHybridComplete PCUICNormal.
+  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvRecord
+  PCUICAlgoConv PCUICAlgoConvComplete PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -71,16 +71,16 @@ Proof.
 Qed.
 
 (** A trailing let needs no argument comparison or normalization oracle. *)
-Example trailing_type_alias_hybrid_spine nl s :
+Example trailing_type_alias_spine nl s :
   wf_local Σ Γ -> wf_sort Σ s ->
   lift_typing typing Σ Γ (j_vdef nl (tSort s) (tSort (Sort.super s))) ->
-  conv_spine (fun Δ t u T => hybrid_conv_check Σ Δ Conv t u T) (typing Σ) Γ
+  conv_spine (fun Δ t u T => conv_check Σ Δ Conv t u T) (typing Σ) Γ
     (tLetIn nl (tSort s) (tSort (Sort.super s)) (tRel 0)) [] [] (tSort s).
 Proof.
   intros wfΓ ws hj.
   pose proof (All_local_env_snoc (decl := vdef nl (tSort s) (tSort (Sort.super s)))
     wfΓ hj) as wfext.
-  eapply hybrid_spine_let with (s := Sort.super s); [exact hj| |apply cs_nil].
+  eapply spine_let with (s := Sort.super s); [exact hj| |apply cs_nil].
   exact (type_Rel Σ _ 0 _ wfext eq_refl).
 Qed.
 End LetSpines.

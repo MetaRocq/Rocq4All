@@ -3,8 +3,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICCumulativitySpec PCUICClosedTyp PCUICWeakeningTyp
-  PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybrid
-  PCUICAlgoConvHybridInjectivity PCUICNormalInjectivity PCUICCumulTypingCore
+  PCUICAlgoConvBeta PCUICAlgoConvReduction PCUICAlgoConv
+  PCUICAlgoConvInjectivity PCUICNormalInjectivity PCUICCumulTypingCore
   PCUICNormalReduction PCUICNormal.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
@@ -67,14 +67,14 @@ Qed.
 (** The assembled beta clause accepts only the original redex typing, plus
     its explicit product-injectivity dependency. Reduct typing is produced,
     not included among the inputs. *)
-Example arbitrary_assigned_beta_has_typed_hybrid_step
+Example arbitrary_assigned_beta_has_typed_step
     (hPi : TypedProductPathInjectivity Σ) na A b a T :
   typing Σ Γ (tApp (tLambda na A b) a) T ->
-  hybrid_red_typed Σ Γ T (tApp (tLambda na A b) a) (b {0 := a}) *
+  red_typed Σ Γ T (tApp (tLambda na A b) a) (b {0 := a}) *
   cumulSpec0 typing Σ Γ Conv (tApp (tLambda na A b) a) (b {0 := a}) T.
 Proof.
   intro ht. split.
-  - exact (hybrid_red_typed_beta hPi _ _ _ _ _ _ ht).
+  - exact (red_typed_beta hPi _ _ _ _ _ _ ht).
   - exact (beta_obligation_of_product_paths hPi _ _ _ _ _ _ ht).
 Qed.
 End BetaExamples.

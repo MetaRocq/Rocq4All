@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICNoBlock.v. *)
+(* Formerly Conversion/PCUICNoBlock.v. *)
 (** Typing at the shapes a stuck elimination can take: inversion lemmas for
    applications and cofixpoints, the value shapes of a non-neutral weak head
    normal form, and the named side conditions under which an elimination of

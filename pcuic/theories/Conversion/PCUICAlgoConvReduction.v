@@ -5,8 +5,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
   PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping PCUICEquality
   PCUICGlobalEnv PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICClosedTyp
   PCUICRenameTyp
-  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvHybrid
-  PCUICNormalCaseRelevance PCUICAlgoConvHybridSound PCUICAlgoConvHybridCase PCUICAlgoConvHybridBeta PCUICNormal.
+  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConv
+  PCUICNormalCaseRelevance PCUICAlgoConvSound PCUICAlgoConvCase PCUICAlgoConvBeta PCUICNormal.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
@@ -17,7 +17,7 @@ Derive Signature for normal_derivation.
 (** Irrelevant-iota transport at the match's own typing data. This retains the
    predicate side conditions and return typing needed to derive it from type
    agreement. Longer notes:
-   [proof-commentary.md#pcuicalgoconvhybridreduction]. *)
+   [proof-commentary.md#pcuicalgoconvreduction]. *)
 Definition iota_irrel_indices_case {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ci mdecl idecl cdecl p br c ind1 ind2 ps s,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
@@ -49,8 +49,8 @@ Qed.
 (** Raw-step soundness by induction on typing. Unlike the legacy proof,
     irrelevant iota works at any proof scrutinee and uses the deep type test.
     The remaining premises are stated individually; this theorem does not
-    assume [HybridHeadSound] or any algorithm/spec equivalence. *)
-Lemma hybrid_head_sound_gen {cf : checker_flags} Σ Γ t A :
+    assume [HeadSound] or any algorithm/spec equivalence. *)
+Lemma head_sound_gen {cf : checker_flags} Σ Γ t A :
   Σ ;;; Γ |- t : A ->
   wf Σ -> beta_obligation Σ ->
   iota_irrel_indices_case Σ -> DeepTypeComparisonSound Σ ->
@@ -245,33 +245,33 @@ Proof.
              (IHt wfΣ hbeta hirrel hdeep v r) hB hcum).
 Qed.
 
-(** [HybridHeadSound] is now derived, rather than assumed wholesale. The
+(** [HeadSound] is now derived, rather than assumed wholesale. The
     two legacy residues concern beta and the irrelevant guard's indices; [hdeep]
     is the new normalization-to-conversion theorem still to be completed. *)
-Theorem hybrid_head_sound {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+Theorem head_sound {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
     (hbeta : beta_obligation Σ)
     (hirrel : iota_irrel_indices_independent Σ)
-    (hdeep : DeepTypeComparisonSound Σ) : HybridHeadSound Σ.
+    (hdeep : DeepTypeComparisonSound Σ) : HeadSound Σ.
 Proof.
   intros Γ t u A ht hr.
-  exact (hybrid_head_sound_gen Σ Γ t A ht wfΣ hbeta
+  exact (head_sound_gen Σ Γ t A ht wfΣ hbeta
            (iota_irrel_indices_case_of_independent hirrel) hdeep u hr).
 Qed.
 
-(** Assembled soundness of hybrid checking, with no [HybridHeadSound],
+(** Assembled soundness of checking, with no [HeadSound],
     [ind_spine_inversion], [record_eta_typing] or constructor-spine parameter.
     The remaining assumptions are the explicit lower-level residues above
     and the two declaration-telescope facts. *)
-Theorem hybrid_sound_from_residues {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+Theorem sound_from_residues {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
     (hbeta : beta_obligation Σ)
     (hirrel : iota_irrel_indices_independent Σ)
     (hdeep : DeepTypeComparisonSound Σ)
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
     (hRetype : SpecRetypeStatement Σ)
     Γ pb t u A :
-  hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+  conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof.
-  exact (hybrid_impl_spec (hybrid_head_sound hbeta hirrel hdeep)
+  exact (impl_spec (head_sound hbeta hirrel hdeep)
     hParams hProjs hRetype Γ pb t u A).
 Qed.
 
@@ -279,16 +279,16 @@ Qed.
     that dependency rather than assuming the beta conclusion itself. It
     does not claim that path injectivity has been derived from the legacy
     weak-head injectivity assumption. *)
-Theorem hybrid_head_sound_from_product_paths {cf : checker_flags}
+Theorem head_sound_from_product_paths {cf : checker_flags}
     {Σ : global_env_ext} {wfΣ : wf Σ}
     (hPi : TypedProductPathInjectivity Σ)
     (hirrel : iota_irrel_indices_independent Σ)
-    (hdeep : DeepTypeComparisonSound Σ) : HybridHeadSound Σ.
+    (hdeep : DeepTypeComparisonSound Σ) : HeadSound Σ.
 Proof.
-  exact (hybrid_head_sound (beta_obligation_of_product_paths hPi) hirrel hdeep).
+  exact (head_sound (beta_obligation_of_product_paths hPi) hirrel hdeep).
 Qed.
 
-Theorem hybrid_sound_from_product_paths {cf : checker_flags}
+Theorem sound_from_product_paths {cf : checker_flags}
     {Σ : global_env_ext} {wfΣ : wf Σ}
     (hPi : TypedProductPathInjectivity Σ)
     (hirrel : iota_irrel_indices_independent Σ)
@@ -296,19 +296,19 @@ Theorem hybrid_sound_from_product_paths {cf : checker_flags}
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
     (hRetype : SpecRetypeStatement Σ)
     Γ pb t u A :
-  hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+  conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof.
-  exact (hybrid_impl_spec (hybrid_head_sound_from_product_paths hPi hirrel hdeep)
+  exact (impl_spec (head_sound_from_product_paths hPi hirrel hdeep)
     hParams hProjs hRetype Γ pb t u A).
 Qed.
 
 (** Unlike a generic raw-step expansion, beta now supplies the reduct's
     typing as well. The finite typed reduction contains no spec witness. *)
-Lemma hybrid_red_typed_beta {cf : checker_flags}
+Lemma red_typed_beta {cf : checker_flags}
     {Σ : global_env_ext} {wfΣ : wf Σ}
     (hPi : TypedProductPathInjectivity Σ) Γ na A b a T :
   typing Σ Γ (tApp (tLambda na A b) a) T ->
-  hybrid_red_typed Σ Γ T (tApp (tLambda na A b) a) (b {0 := a}).
+  red_typed Σ Γ T (tApp (tLambda na A b) a) (b {0 := a}).
 Proof.
   intro ht. eapply hred_step; [exact ht|apply dn_beta|].
   apply hred_refl. exact (beta_subject_reduction_of_product_paths hPi _ _ _ _ _ _ ht).

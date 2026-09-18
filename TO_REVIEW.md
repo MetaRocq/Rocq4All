@@ -36,7 +36,7 @@ circular imports. Safe-checker interface tests check these exact premises.
 The stronger statements formerly bundled in the gap record are not needed
 by this proof; this change does not claim to prove them.
 
-**2026-09-17: cofix completeness.** Hybrid coincidence no longer requires
+**2026-09-17: cofix completeness.** Coincidence no longer requires
 `CoFixTypesPiStatement`. Cofix telescope shape follows from `wf_cofixpoint`,
 and spine comparison handles products and lets. The shared `cs_let` rule uses
 typed zeta reduction instead of a recursive comparison with the unfolding;
@@ -49,7 +49,7 @@ validates the declaration restrictions and returns certified conversion verdicts
 from normalization witnesses. Expected-type checking after inference also proves
 both acceptance and rejection correctness. These components need no cofix type-shape
 hypothesis. They still consume normalization witnesses or the computational fields
-of `DeepNormalizationIn`; the executable hybrid machine and type inference remain
+of `DeepNormalizationIn`; the executable machine and type inference remain
 open. The directory README now describes this branch rather than absent upstream
 checker modules.
 
@@ -61,7 +61,7 @@ preserve historical discussions; source comments retain the local rationale.
 **2026-09-14: deep normalization.** The correction for irrelevant matches now
 has a mutual presentation in `Conversion/PCUICNormal.v`; see
 [`deep-normalization.md`](deep-normalization.md). Its local decision is proved
-over deep-normalization witnesses. `PCUICAlgoConvHybrid*` now starts the
+over deep-normalization witnesses. `PCUICAlgoConv*` now starts the
 algorithmic-conversion migration: weak-head comparison with deep tests only
 for irrelevant matches, conditional soundness, and initial completeness
 clauses. The previous presentation and its existing consumers
@@ -70,7 +70,7 @@ legacy development; its proofs have not been transferred to the new relation.
 
 The normalization interface now separates types from terms, with both a term
 normal form and a type normal form in term judgments, following the artifact.
-The structural boundary lemmas for these judgments are proved. Hybrid
+The structural boundary lemmas for these judgments are proved. 
 raw-step soundness is now proved from the explicit beta, case-index and deep
 comparison obligations; its record-eta proof needs only the two declaration
 telescopes and eliminates the separate constructor-spine assumption.
@@ -85,7 +85,7 @@ now traverses lets, and `DeepTypeCtorInjStatement` uses the active weak-head
 predicates. Product-path injectivity is proved from deep normalization and
 this interface, conditional on uniqueness of certified weak-head results
 and the existing `cumul_typing_gaps` boundary debt. The assembled theorem is
-`hybrid_sound_from_deep_injectivity`; it also retains the four deep-comparison,
+`sound_from_deep_injectivity`; it also retains the four deep-comparison,
 case-index and record-telescope residues. It does not use legacy raw-step
 soundness. Deep normalization supplies the typed conversion certificates
 used to normalize each path edge at its own sort.
@@ -111,7 +111,7 @@ sort from the typed parameter/index spine and proves the local relevance
 bridge, removing `relevance_indices_independent` from active soundness.
 The unchanged declarative rules still consume the typing certificates in
 `ic_irrelevant` and `dn_fix`; selection disjointness uses only metadata.
-General deep comparison and hybrid completeness remain open. The linked note
+General deep comparison and completeness remain open. The linked note
 records the remaining premises and the circular legacy route avoided here.
 No new global axiom or admission is introduced.
 
@@ -816,11 +816,11 @@ is the machine checked form: `SpecImpliesAlgoStatement` fails at any well
 typed instance. `False_rect B h : B`, with `h` a variable proof of an empty
 irrelevant inductive and `B` a type variable, is one.
 
-The hybrid relation adds exactly the missing rule, `hcn_Case_irrel`.
-**Completeness is therefore pursued for the hybrid relation, not the legacy
+The relation adds exactly the missing rule, `hcn_Case_irrel`.
+**Completeness is therefore pursued for the relation, not the legacy
 one**; the legacy (O8) inventory below is kept as history.
 
-The hybrid relation had a gap of its own, now repaired: `hcd_CoFix` related
+The relation had a gap of its own, now repaired: `hcd_CoFix` related
 only BARE cofixpoints, while an applied cofixpoint `mkApps (tCoFix mfix idx)
 args` is a weak head normal form that `dn_normal_cofix` normalizes with a
 spine. At a non-record coinductive type no other whnf rule reaches it, so
@@ -865,10 +865,10 @@ the restriction if a translation from Lean should keep `casesOn` on
 structures as a match.
 
 **With these repairs, completeness and coincidence are proved.**
-`Conversion/PCUICAlgoConvHybridCompleteness.v` proves `hybrid_complete :
-HybridCompleteStatement Σ` (every `cumulSpec0` derivation, at either `pb`, is a
-`hybrid_conv_check` one), and `Conversion/PCUICAlgoConvHybridInversion.v`
-states `hybrid_coincidence`, both directions, with no admitted step. The
+`Conversion/PCUICAlgoConvCompleteness.v` proves `complete :
+CompleteStatement Σ` (every `cumulSpec0` derivation, at either `pb`, is a
+`conv_check` one), and `Conversion/PCUICAlgoConvInversion.v`
+states `coincidence`, both directions, with no admitted step. The
 completeness proof follows Lennon-Bertrand (FSCD 2025): induction over a deep
 normalization derivation of the left side, with an oracle at every judgment
 that is general over a context move, a retyping of the target, and a three
@@ -876,7 +876,7 @@ way comparison `x ≡ t ≡ y`. Soundness's `SpecRetypeStatement` is discharged
 from uniqueness of types, so coincidence does not take it.
 
 **The inversion properties 4 and 7 are proved** in
-`PCUICAlgoConvHybridInversion.v`, from `DeepNormalizationIn` alone, following
+`PCUICAlgoConvInversion.v`, from `DeepNormalizationIn` alone, following
 the POPL artifact behind "Consolidating Equality in a Proof Irrelevant
 Universe". Its `DeclToDn` (a declarative conversion normalizes both sides to
 one normal form) is the new binary field of the assumption (section 2); its
@@ -884,7 +884,7 @@ one normal form) is the new binary field of the assumption (section 2); its
 subjects) is proved as `normal_derivation_to_conv`, by induction on the left
 derivation inverting the right one. `neutral_inversion`, `canonical_neutral`,
 `constructor_inj` and `cofix_inj` then read the normal forms, and
-`hybrid_coincidence` no longer takes them. Two points of the proof to check:
+`coincidence` no longer takes them. Two points of the proof to check:
 
 - term judgments relate their TYPES as well as their subjects, which the
   proof irrelevant and empty matches need to retype the right scrutinee;
@@ -906,11 +906,11 @@ lives only in `sProp`). One point to check: a telescope over a sort is walked
 by zeta CONVERSIONS rather than by reductions, since the deep presentation has
 no soundness of a raw reduction step.
 
-**Soundness of one raw hybrid step is proved.** `HybridHeadSound` was already
-reduced, in `Conversion/PCUICAlgoConvHybridReduction.v`, to three residues:
+**Soundness of one raw step is proved.** `HeadSound` was already
+reduced, in `Conversion/PCUICAlgoConvReduction.v`, to three residues:
 beta, the independence of the irrelevant iota rule from the index spine it
-chose, and soundness of the deep type test. `PCUICAlgoConvHybridInversion.v`
-now closes all three as `hybrid_head_sound_closed`: beta from injectivity of
+chose, and soundness of the deep type test. `PCUICAlgoConvInversion.v`
+now closes all three as `head_sound_closed`: beta from injectivity of
 products along conversion chains (`chain_tProd_inj_deep`), the deep type test
 from `toConv`, and the iota residue from uniqueness of types
 (`iota_irrel_indices_case_deep`). The iota residue is restated as
@@ -921,7 +921,7 @@ their statements.
 
 `IrrelevantCaseTestConsistent` is PROVED, 2026-09-17, as
 `PCUICCaseDiscriminator.irrelevant_case_test_consistent_of`, from the
-let-free telescopes and Property 1, and `hybrid_coincidence` derives it
+let-free telescopes and Property 1, and `coincidence` derives it
 rather than taking it. The route is the one the POPL artifact's `Det` takes:
 the indices are in the syntax of the match, so two derivations test the
 same two types, and the deep normal forms of a type are unique by a
@@ -960,7 +960,7 @@ Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
   and `PCUICCaseDiscriminator` and `PCUICNormalCaseConsistency` read
   uniqueness off it.
 - *`toConv` is reproved without Property 1, uniqueness of types or proof
-  agreement* (`PCUICAlgoConvHybridInversion.normal_derivation_to_conv`). The
+  agreement* (`PCUICAlgoConvInversion.normal_derivation_to_conv`). The
   right derivation lives in any context the left one is below (`ctx_move`),
   and the conclusion is a conversion in the left context at the left
   derivation's type, re-indexed by the unary field and uniqueness
@@ -988,7 +988,7 @@ Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
   of the admitted `move_deriv` of the interim commit, and the legacy weak
   head development takes the test move (`IrrelevantTestMoveStatement`,
   proved as `irrelevant_test_move`) in place of its admitted on-the-nose
-  context change. `Print Assumptions hybrid_coincidence` lists the guard
+  context change. `Print Assumptions coincidence` lists the guard
   checking axioms and Rocq primitive axioms.
 - *Property 1 is derived* (`deep_type_ctor_inj : DeepTypeCtorInjStatement`),
   at any `pb` since the specification has no cumulativity: two convertible
@@ -996,17 +996,17 @@ Three stages are in, the fourth (Property 1 itself at `Conv`) is next.
   equal normal forms by the binary field, which are normal forms of them as
   types; the shapes then agree, and `toConv` relates the two domains, the
   two codomains under the left binder, and the two argument spines along
-  the rigid arity. `hybrid_coincidence` no longer takes it: uniqueness of
+  the rigid arity. `coincidence` no longer takes it: uniqueness of
   types and the beta and iota residues of head soundness, which
   `PCUICDeepTypeJoin` proves from Property 1, are instantiated with the
   derived one.
 
-What coincidence still rests on, as hypotheses of `hybrid_coincidence`:
+What coincidence still rests on, as hypotheses of `coincidence`:
 
 - the normalization assumption `DeepNormalizationIn`;
 - the let-free telescopes `ind_telescope_let_free`, `ctor_args_let_free` and
   `CoFixTypesPiStatement` (Lean's kernel checks the first two; Lean has no
-  cofixpoints). The separate `hybrid_sound_closed` theorem does not need
+  cofixpoints). The separate `sound_closed` theorem does not need
   `CoFixTypesPiStatement`.
 
 `PCUICNormalCumulTyping` supplies the other four fields of the generic
@@ -1274,26 +1274,26 @@ under the let, and `let_unfold_conv` (an instance of `typing_subst_congr` at
 the substitution `lift0 1 b ⋅ ↑`) converts `A0` to its let-expansion. So
 `telescope_chain_app_of` and `ind_params_of_letin` no longer take it.
 
-### Completeness of the hybrid conversion, 2026-09-15
+### Completeness of the conversion, 2026-09-15
 
-`Conversion/PCUICAlgoConvHybridComplete.v` lists five open items: general
+`Conversion/PCUICAlgoConvComplete.v` lists five open items: general
 reflexivity, symmetry, transitivity, type transport and congruence.
-`Conversion/PCUICAlgoConvHybridTrans.v` reduces two of them to the WHNF layer,
+`Conversion/PCUICAlgoConvTrans.v` reduces two of them to the WHNF layer,
 which is where the content is:
 
-- **Transitivity** of the checking layer follows from `HybridWhnfTrans`,
+- **Transitivity** of the checking layer follows from `WhnfTrans`,
   transitivity at the whnf layer. It needs no confluence and no
   normalisation. The legacy version of this argument worked because `cc_red`
-  is the only rule of that layer; the hybrid layer has two, so the three cases
+  is the only rule of that layer; the layer has two, so the three cases
   involving `hcc_irrel` are new. They are not free: `hcc_irrel` concludes at
   `A` and needs both subjects typed AT `A`, while `hcc_red` exhibits them
-  typed only at the whnf `B` of `A`. `hybrid_check_typed` closes that, by
-  retyping along the conversion `HybridReductionSound` reads off the type's
+  typed only at the whnf `B` of `A`. `check_typed` closes that, by
+  retyping along the conversion `ReductionSound` reads off the type's
   own reduction. So proof irrelevance costs one use of reduction soundness and
   nothing else, and `IrrelevantCaseTestConsistent` is used for exactly one
   thing: that the type and the middle term have at most one weak head normal
   form.
-- **Symmetry** of the checking layer follows from `HybridWhnfSym` and costs
+- **Symmetry** of the checking layer follows from `WhnfSym` and costs
   none of the three: `hcc_irrel` is symmetric on the nose and `hcc_red` is
   symmetric as soon as the whnf layer is, the two reductions changing places.
   Unlike transitivity it has nothing to identify.
@@ -1301,11 +1301,11 @@ which is where the content is:
 Reflexivity is not reduced this way, and the reason is worth recording: the
 `hcc_red` it would have to build needs a typed reduction to a weak head normal
 form, so it needs subject reduction, which the note beside
-`hybrid_complete_iota_irrel` already flags as the pending premise there.
+`complete_iota_irrel` already flags as the pending premise there.
 
 ### Where the frontier is now
 
-(O8) is proved for the hybrid relation, conditionally: see the end of 1- for
+(O8) is proved for the relation, conditionally: see the end of 1- for
 the theorem and the hypotheses it rests on. The legacy relation cannot satisfy
 it (1-), so the inventory below that concerns legacy (O8) is history.
 

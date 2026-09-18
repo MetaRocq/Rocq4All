@@ -6,7 +6,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICTypeJoin PCUICRecor
   PCUICCumulTyping PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormalFormEquality
   PCUICNormal PCUICNormalSound PCUICNormalDet PCUICNormalCumulTyping PCUICNormalRecord
-  PCUICAlgoConvHybridCompleteness PCUICAlgoConvHybridInversion PCUICDeepTypeJoin.
+  PCUICAlgoConvCompleteness PCUICAlgoConvInversion PCUICDeepTypeJoin.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.

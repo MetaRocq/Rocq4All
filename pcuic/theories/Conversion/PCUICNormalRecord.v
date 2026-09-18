@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICConstructSpine PCUICClosed PCUICClosedTyp PCUICTypeJoin
   PCUICWeakeningEnvTyp PCUICAbstractInstance PCUICCasePredicate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalSpine PCUICChainProdInj
-  PCUICAlgoConvHybridCompleteness PCUICUnivSubstitutionConv.
+  PCUICAlgoConvCompleteness PCUICUnivSubstitutionConv.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.

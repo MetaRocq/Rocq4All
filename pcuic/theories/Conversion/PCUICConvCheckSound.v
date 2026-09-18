@@ -1,4 +1,4 @@
-(* Formerly Conversion/Legacy/PCUICAlgoConvSound.v. *)
+(* Formerly Conversion/PCUICAlgoConvSound.v. *)
 (** Soundness of legacy algorithmic conversion, proved mutually for all four
    judgments. Weak-head reduction soundness and record-eta reconstruction
    supply the reduction and extensionality cases; section parameters make
@@ -469,7 +469,7 @@ Lemma spec_sym_pb Γ pb t u A :
 Proof. intro h. now apply cumul_Sym. Qed.
 
 Lemma red_typed_spec Γ A t u :
-  red_typed typing Σ Γ A t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
+  red_typed_check typing Σ Γ A t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 Proof.
   induction 1 as [t ht|t v w ht r _ IH].
   - now apply cumul_Refl.

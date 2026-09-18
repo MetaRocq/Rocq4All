@@ -16,7 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICWeakeningTyp PCUICClosed PCUICClosedTyp PCUICIndSpine PCUICWfUniverses
      PCUICRenameConv PCUICWeakeningConv PCUICRenameTyp PCUICProjTypeValid PCUICConstructSpine.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalRename
-     PCUICChainProdInj PCUICBranchSpine PCUICAlgoConvHybridCase PCUICNormalInjectivity
+     PCUICChainProdInj PCUICBranchSpine PCUICAlgoConvCase PCUICNormalInjectivity
      PCUICNormalFormEquality PCUICNormalReductionSound PCUICNormalDet.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -462,7 +462,7 @@ Proof.
   { unfold irrelevant_case_guard. rw disc_context disc_left disc_right disc_sort.
     eapply cumul_Trans; [exact (wf_local_closed_context disc_wfcb)| |apply cumul_Sym; exact hconvb].
     exact (weakening_cumulSpec0_0 (Γ' := cb'.1) disc_wfcb (wf_local_closed_context wfΞ) hconv). }
-  pose proof (hc := hybrid_iota_irrel_spec_guard disc_data S disc_spec_data hg).
+  pose proof (hc := iota_irrel_spec_guard disc_data S disc_spec_data hg).
   rw disc_reduct in hc.
   eapply cumul_Cumul; [exact hc|exact hT|exact hconv].
 Qed.

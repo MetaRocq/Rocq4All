@@ -1,9 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICNormalLegacy.v. *)
+(* Formerly Conversion/PCUICNormalLegacy.v. *)
 (** Weak-head normal forms and reduction used by the legacy conversion proofs.
    Relevance selectors choose the operational cases; irrelevant singleton
    matches use the deep comparison from [PCUICNormal]. The active algorithmic
-   judgments are in [PCUICAlgoConvHybrid]. Longer notes:
+   judgments are in [PCUICAlgoConv]. Longer notes:
    [proof-commentary-legacy.md#pcuicnormallegacy]. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -1038,7 +1038,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (** The test of an irrelevant match moves along the context change up to
     equality of the compared booleans. Its proof needs soundness and
     completeness of the deep comparison, which come later in the
-    development ([PCUICAlgoConvHybridInversion.irrelevant_test_move]), so
+    development ([PCUICAlgoConvInversion.irrelevant_test_move]), so
     the legacy context change takes it as a parameter. *)
 Context (hTestMove : IrrelevantTestMoveStatement Σ).
 

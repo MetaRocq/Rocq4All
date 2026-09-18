@@ -4,7 +4,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICTypeJoin PCUICCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
-  PCUICInstConv PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness PCUICAlgoConvHybridInversion.
+  PCUICInstConv PCUICAlgoConv PCUICAlgoConvCompleteness PCUICAlgoConvInversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionFragment PCUICConversionDecision
   PCUICCheckInferredType.
 From Stdlib Require Import ssreflect ssrbool.
@@ -50,11 +50,11 @@ Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 (** Both directions have the same assumptions, including for applied cofixpoints. *)
 Example cofix_conversion_coincidence Γ pb mfix idx args u A :
   (cumulSpec0 typing Σ Γ pb (mkApps (tCoFix mfix idx) args) u A ->
-    hybrid_conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A) ×
-  (hybrid_conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A ->
+    conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A) ×
+  (conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A ->
     cumulSpec0 typing Σ Γ pb (mkApps (tCoFix mfix idx) args) u A).
 Proof using wfΣ norm hIndLF hCtorLF.
-  exact (hybrid_coincidence hIndLF hCtorLF Γ pb _ u A).
+  exact (coincidence hIndLF hCtorLF Γ pb _ u A).
 Qed.
 
 (** Proof bodies may differ or contain redexes; only their proposition matters. *)

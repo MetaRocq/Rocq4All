@@ -11,7 +11,7 @@ From Stdlib Require Import ssreflect ssrbool.
 (** Mutual weak-head reduction and deep normalization. An irrelevant singleton
    case reduces when its return and branch types have equal deep forms, and
    is neutral otherwise; neither rule normalizes the proof scrutinee. Type
-   and term normalization are distinct judgments. [PCUICAlgoConvHybrid] uses
+   and term normalization are distinct judgments. [PCUICAlgoConv] uses
    this presentation for conversion. Longer notes:
    [proof-commentary.md#pcuicnormal]. *)
 
@@ -817,7 +817,7 @@ Qed.
     the two compared types normalize in the moved context, to normal forms
     that are equal exactly when the original ones are. This is a consequence
     of soundness and completeness of the deep comparison, proved in
-    [PCUICAlgoConvHybridInversion]; the legacy context change takes it as a
+    [PCUICAlgoConvInversion]; the legacy context change takes it as a
     parameter. *)
 Definition IrrelevantTestMoveStatement {cf : checker_flags} (Σ : global_env_ext)
     {wfΣ : wf Σ} : Type :=
@@ -876,7 +876,7 @@ Definition nj_move (Δ : context) (j : normalization_judgment)
 
 (** The two open bridges between deep type normalization and declarative
     conversion. They concern only the type comparison used by irrelevant
-    iota, not hybrid algorithmic conversion. Neither is postulated globally.
+    iota, not algorithmic conversion. Neither is postulated globally.
     Existence of normalization witnesses alone does not establish them. *)
 Definition DeepTypeComparisonSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ A B nA nB s,

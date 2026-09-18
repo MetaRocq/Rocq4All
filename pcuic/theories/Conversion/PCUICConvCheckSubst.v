@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICAlgoConvSubst.v. *)
+(* Formerly Conversion/PCUICAlgoConvSubst.v. *)
 (** Substitution congruence for conversion. Substitution can turn a neutral
    into a redex, so direct structural transport of algorithmic derivations
    fails. The algorithmic lemmas use declarative substitution together with

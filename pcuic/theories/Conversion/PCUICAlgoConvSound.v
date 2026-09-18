@@ -3,34 +3,34 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst PCUICUnivSubst
   PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICClosedTyp PCUICWfUniverses
-  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvHybridRecord
-  PCUICAlgoConvHybrid PCUICNormal.
+  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvRecord
+  PCUICAlgoConv PCUICNormal.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
-(** Soundness of the RAW hybrid weak-head step. [PCUICAlgoConvHybridReduction]
+(** Soundness of the RAW weak-head step. [PCUICAlgoConvReduction]
     derives this interface from the beta/case-index residues and deep type
     comparison soundness, by induction on typing. It remains an argument here
     to separate that proof from the mutual algorithmic-conversion proof. *)
-Definition HybridHeadSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
+Definition HeadSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ t u A, typing Σ Γ t A -> PCUICNormal.whred1 Σ Γ t u ->
     cumulSpec0 typing Σ Γ Conv t u A.
 
 (** The algorithm consumes typed reduction sequences. This weaker interface
     suffices for the outer proof and admits a direct proof from normalization
     certificates, independently of the per-step preservation obligations. *)
-Definition HybridReductionSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ A t u, hybrid_red_typed Σ Γ A t u ->
+Definition ReductionSound {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  forall Γ A t u, red_typed Σ Γ A t u ->
     cumulSpec0 typing Σ Γ Conv t u A.
 
 Section HeadReduction.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hHead : HybridHeadSound Σ).
-Lemma hybrid_red_spec Γ A t u :
-  hybrid_red_typed Σ Γ A t u -> cumulSpec0 typing Σ Γ Conv t u A.
+Context (hHead : HeadSound Σ).
+Lemma red_spec Γ A t u :
+  red_typed Σ Γ A t u -> cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
   induction 1 as [t ht|t v u ht r rr IH].
   - now apply cumul_Refl.
@@ -52,7 +52,7 @@ Definition SpecRetypeStatement {cf : checker_flags} (Σ : global_env_ext) : Type
 
 Section Soundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hRed : HybridReductionSound Σ).
+Context (hRed : ReductionSound Σ).
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProjs : @record_proj_telescope cf Σ).
 Context (hRetype : SpecRetypeStatement Σ).
@@ -61,14 +61,14 @@ Context (hRetype : SpecRetypeStatement Σ).
     reduction, the two record-telescope obligations are used, and the
     retyping of the scrutinee comparison at a match.  There is no assumed
     algorithm/spec equivalence. *)
-Lemma hybrid_impl_spec_all_of_red_sound Γ pb :
-  (forall t u A, Σ ;;; Γ ⊢ t ≤H↑[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
-  (forall t u A, Σ ;;; Γ ⊢ t ≤H↓[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
-  (forall t u A, Σ ;;; Γ ⊢ t ~H↑[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
-  (forall t u A, Σ ;;; Γ ⊢ t ~H↓[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A).
+Lemma impl_spec_all_of_red_sound Γ pb :
+  (forall t u A, Σ ;;; Γ ⊢ t ≤↑[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ≤↓[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ~↑[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ~↓[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A).
 Proof.
   revert Γ pb.
-  apply (hybrid_conv_mutrect cf Σ
+  apply (conv_mutrect cf Σ
     (fun Γ pb t u A _ => Σ ;;; Γ ⊢ t ≤S[pb] u : A)
     (fun Γ pb t u A _ => Σ ;;; Γ ⊢ t ≤S[pb] u : A)
     (fun Γ pb t u A _ => Σ ;;; Γ ⊢ t ≤S[pb] u : A)
@@ -92,7 +92,7 @@ Proof.
   19:{ intros Γ' pb' t' u' A' B s c IH hA rA hB.
        eapply cumul_Cumul with (A := A') (s := s).
        1: now apply spec_conv_pb.
-       1: (eapply hybrid_red_target; eassumption).
+       1: (eapply red_target; eassumption).
        1: now apply spec_conv_pb, hRed. }
 
 
@@ -113,7 +113,7 @@ Proof.
   (* --- cd_eta_record -------------------------------------------------- *)
   1:{ intros Γ' pb' t' u' p mdecl idecl cdecl pdecl univ args hd ind nargs
         hlen ht hu wt wu a IHa.
-      eapply hybrid_cumul_eta_record_pairwise; try eassumption.
+      eapply eta_record_cumul_pairwise; try eassumption.
       eapply Alli_all_impl; [exact IHa|]. intros i x r H. exact H. }
 
   (* --- cd_Sort -------------------------------------------------------- *)
@@ -246,37 +246,37 @@ Proof.
       exact (existT _ s (IHty, (IHbod, hr))). }
 
 Qed.
-Lemma hybrid_impl_spec_of_red_sound Γ pb t u A :
-  hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
-Proof. exact ((hybrid_impl_spec_all_of_red_sound Γ pb).1 t u A). Qed.
-Lemma hybrid_ne_impl_spec_of_red_sound Γ pb t u A :
-  hybrid_conv_ne Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
-Proof. exact ((hybrid_impl_spec_all_of_red_sound Γ pb).2.2.1 t u A). Qed.
+Lemma impl_spec_of_red_sound Γ pb t u A :
+  conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+Proof. exact ((impl_spec_all_of_red_sound Γ pb).1 t u A). Qed.
+Lemma ne_impl_spec_of_red_sound Γ pb t u A :
+  conv_ne Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+Proof. exact ((impl_spec_all_of_red_sound Γ pb).2.2.1 t u A). Qed.
 End Soundness.
 
 (** Compatibility with the local, per-step soundness proof. *)
 Section FromHeadSoundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hHead : HybridHeadSound Σ).
+Context (hHead : HeadSound Σ).
 Context (hCtorParams : @ctor_param_telescope cf Σ)
         (hRecordProjs : @record_proj_telescope cf Σ).
 Context (hRetype : SpecRetypeStatement Σ).
 
-Lemma hybrid_impl_spec_all Γ pb :
-  (forall t u A, Σ ;;; Γ ⊢ t ≤H↑[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
-  (forall t u A, Σ ;;; Γ ⊢ t ≤H↓[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
-  (forall t u A, Σ ;;; Γ ⊢ t ~H↑[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
-  (forall t u A, Σ ;;; Γ ⊢ t ~H↓[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A).
+Lemma impl_spec_all Γ pb :
+  (forall t u A, Σ ;;; Γ ⊢ t ≤↑[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ≤↓[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ~↑[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A) ×
+  (forall t u A, Σ ;;; Γ ⊢ t ~↓[pb] u ▹ A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A).
 Proof.
-  exact (hybrid_impl_spec_all_of_red_sound (hybrid_red_spec hHead)
+  exact (impl_spec_all_of_red_sound (red_spec hHead)
     hCtorParams hRecordProjs hRetype Γ pb).
 Qed.
 
-Lemma hybrid_impl_spec Γ pb t u A :
-  hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
-Proof. exact ((hybrid_impl_spec_all Γ pb).1 t u A). Qed.
+Lemma impl_spec Γ pb t u A :
+  conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+Proof. exact ((impl_spec_all Γ pb).1 t u A). Qed.
 
-Lemma hybrid_ne_impl_spec Γ pb t u A :
-  hybrid_conv_ne Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
-Proof. exact ((hybrid_impl_spec_all Γ pb).2.2.1 t u A). Qed.
+Lemma ne_impl_spec Γ pb t u A :
+  conv_ne Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+Proof. exact ((impl_spec_all Γ pb).2.2.1 t u A). Qed.
 End FromHeadSoundness.

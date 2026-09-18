@@ -1,6 +1,6 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICAlgoConvSymFix.v. *)
-(** Fixpoint-context lemmas shared with hybrid conversion: reading a
+(* Formerly Conversion/PCUICAlgoConvSymFix.v. *)
+(** Fixpoint-context lemmas shared with conversion: reading a
    declaration off [fix_context], its assumption count, well-formedness of
    the context from a body judgement, and the cumulativity of two fixpoint
    contexts from the comparison of their declared types. The fixpoint

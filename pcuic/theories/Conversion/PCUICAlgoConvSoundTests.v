@@ -3,13 +3,13 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst
   PCUICCumulativitySpec PCUICTyping PCUICEquality PCUICRecordEta
-  PCUICAlgoConvHybridRecord PCUICAlgoConvHybridReduction
-  PCUICAlgoConvHybridCase PCUICNormal PCUICNormalSound PCUICNormalHeadSound.
+  PCUICAlgoConvRecord PCUICAlgoConvReduction
+  PCUICAlgoConvCase PCUICNormal PCUICNormalSound PCUICNormalHeadSound.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
 
-(** These examples check the proved fragments without [HybridHeadSound],
+(** These examples check the proved fragments without [HeadSound],
     [DeepTypeComparisonSound], or the record-telescope hypotheses. As in the
     operational examples, source typings and finite normalizations are inputs. *)
 Section SoundnessExamples.
@@ -67,7 +67,7 @@ Example irrelevant_case_variable_guard_is_sound ci p brs
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) (tRel 0)).
 Proof.
   split; [exact (irrelevant_case_equal d hl hr)|].
-  eapply hybrid_iota_irrel_atomic_spec with (wfΣ := wfΣ);
+  eapply iota_irrel_atomic_spec with (wfΣ := wfΣ);
     [exact hcase|exact hl|exact hr|reflexivity|reflexivity|].
   apply normal_form_eqb_refl.
 Qed.
@@ -125,7 +125,7 @@ Example irrelevant_case_inductive_guard_is_sound ci p brs
   cumulSpec0 typing Σ Γ Conv (tCase ci p (tRel 0) brs) (ic_reduct d)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) (tRel 0)).
 Proof.
-  eapply hybrid_iota_irrel_head_spec with (wfΣ := wfΣ);
+  eapply iota_irrel_head_spec with (wfΣ := wfΣ);
     [exact hcase|exact hl|exact hr| | |].
   - cbn [normal_head_atom]. now rewrite read_normal_instance_encode.
   - cbn [normal_head_atom]. now rewrite read_normal_instance_encode.
@@ -152,7 +152,7 @@ Example irrelevant_case_dependent_product_guard_is_sound ci p c brs
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
 Proof.
-  apply (hybrid_iota_irrel_spec_guard d ps hcase).
+  apply (iota_irrel_spec_guard d ps hcase).
   eapply deep_red_type_comparison_sound; [exact hl|exact hr|]. rewrite hs.
   eapply deep_product_head_components_sound;
     [exact hrel|exact hA|exact hA'|exact hB|exact hB'|

@@ -5,8 +5,8 @@
    matching forms, in any context the left derivation's is below. Read
    completeness of the deep type comparison and the move of the weak head
    judgments along a context conversion off the same facts, and assemble
-   [hybrid_coincidence]. Longer notes:
-   [proof-commentary.md#pcuicalgoconvhybridinversion]. *)
+   [coincidence]. Longer notes:
+   [proof-commentary.md#pcuicalgoconvinversion]. *)
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -19,15 +19,15 @@ From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICConvCheckSubst
      PCUICNormalSound PCUICNormalReduction PCUICNormalComplete PCUICNormal
-     PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness
+     PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConv PCUICAlgoConvCompleteness
      PCUICCaseDiscriminator PCUICNormalDet PCUICNormalFormEquality PCUICNormalCumulTyping
      PCUICNormalRecord.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalHeadSound.
 From MetaRocq.PCUIC Require PCUICTelescopeChain PCUICIotaTyping PCUICRecordEta PCUICIndSpine.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus PCUICCasePredicate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainProdInj.
-From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord PCUICDeepTypeJoin
-     PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction.
+From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvRecord PCUICDeepTypeJoin
+     PCUICAlgoConvBeta PCUICAlgoConvReduction.
 From MetaRocq.PCUIC.Conversion Require PCUICFixContext PCUICNormalCaseRelevance.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -985,12 +985,12 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
       rw -ei in cAB.
       pose proof (u2r := typing_retype (mv_typing hm t2) hIT (spec_sym cAB)).
       eapply cumul_η_record; [exact d|exact t0|exact u2r|].
-      eapply (PCUICAlgoConvHybridRecord.cumulSpec_mkApps_telescope (wfΣ := wfΣ)) with (sp := sp).
+      eapply (PCUICAlgoConvRecord.cumulSpec_mkApps_telescope (wfΣ := wfΣ)) with (sp := sp).
       * exact hctor.
       * apply All2_app.
         -- eapply All2_impl; [exact hargs|]. intros ? ? h _. exact h.
         -- exact (PCUICRecordEta.type_projections (wfΣ := wfΣ) d hlen t0).
-      * apply PCUICAlgoConvHybridRecord.All3_app_intro.
+      * apply PCUICAlgoConvRecord.All3_app_intro.
         -- clear -hargs. induction hargs; constructor; auto. now apply cumul_Refl.
         -- exact projs3.
       * apply cumul_Refl. exact hctor.
@@ -1955,40 +1955,40 @@ Let hInj : DeepTypeCtorInjStatement Σ :=
     forms ([PCUICNormalDet.irrelevant_case_test_consistent]). *)
 Let hTest : IrrelevantCaseTestConsistent Σ := irrelevant_case_test_consistent.
 
-(** Soundness of one raw hybrid step.  Its three residues are discharged:
+(** Soundness of one raw step.  Its three residues are discharged:
     beta by injectivity of products along chains, irrelevant iota by
     uniqueness of types, and the deep type test by [toConv]. *)
-Theorem hybrid_head_sound_closed : PCUICAlgoConvHybridSound.HybridHeadSound Σ.
+Theorem head_sound_closed : PCUICAlgoConvSound.HeadSound Σ.
 Proof using wfΣ norm hIndLF hCtorLF.
   pose proof (hdeep := deep_type_comparison_sound gaps hIndLF hCtorLF hCtorParams hRecordProjs).
-  pose proof (hbeta := PCUICAlgoConvHybridBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
-                 (PCUICAlgoConvHybridBeta.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
+  pose proof (hbeta := PCUICAlgoConvBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
+                 (PCUICAlgoConvBeta.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
                     (PCUICDeepTypeJoin.chain_tProd_inj_deep (wfΣ := wfΣ) hTest hInj gaps))).
   intros Γ t u A ht hr.
-  exact (PCUICAlgoConvHybridReduction.hybrid_head_sound_gen Σ Γ t A ht wfΣ hbeta
+  exact (PCUICAlgoConvReduction.head_sound_gen Σ Γ t A ht wfΣ hbeta
            (PCUICDeepTypeJoin.iota_irrel_indices_case_deep (wfΣ := wfΣ) hTest hInj gaps hIndLF)
            hdeep u hr).
 Qed.
 
 (** Soundness needs no restriction on cofixpoint type shapes. *)
-Theorem hybrid_sound_closed Γ pb t u A :
-  hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
+Theorem sound_closed Γ pb t u A :
+  conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof using wfΣ norm hIndLF hCtorLF.
   pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
-  exact (PCUICAlgoConvHybridSound.hybrid_impl_spec (wfΣ := wfΣ)
-    hybrid_head_sound_closed hCtorParams hRecordProjs (spec_retype_of_agree gaps hAg)
+  exact (PCUICAlgoConvSound.impl_spec (wfΣ := wfΣ)
+    head_sound_closed hCtorParams hRecordProjs (spec_retype_of_agree gaps hAg)
     Γ pb t u A).
 Qed.
 
-(** Coincidence of the hybrid algorithm with the declarative conversion.
+(** Coincidence of the algorithm with the declarative conversion.
     Uniqueness of types is [PCUICDeepTypeJoin.deep_type_agree], head-step
-    soundness is [hybrid_head_sound_closed], and the inversion properties
+    soundness is [head_sound_closed], and the inversion properties
     are proved above. *)
-Theorem hybrid_coincidence Γ pb t u A :
-  (cumulSpec0 typing Σ Γ pb t u A -> hybrid_conv_check Σ Γ pb t u A) ×
-  (hybrid_conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
+Theorem coincidence Γ pb t u A :
+  (cumulSpec0 typing Σ Γ pb t u A -> conv_check Σ Γ pb t u A) ×
+  (conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
 Proof.
-  pose proof (hHead := hybrid_head_sound_closed).
+  pose proof (hHead := head_sound_closed).
   pose proof (hMove := weak_head_move gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
@@ -1997,9 +1997,9 @@ Proof.
   pose proof (hCI := constructor_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hCoI := cofix_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   split.
-  - exact (hybrid_complete gaps hTest hHead hMove hInj hAg hProof hNe hCN hCI hCoI hIndLF hCtorLF
+  - exact (complete gaps hTest hHead hMove hInj hAg hProof hNe hCN hCI hCoI hIndLF hCtorLF
              hCtorParams hRecordProjs Γ pb t u A).
-  - exact (hybrid_sound_closed Γ pb t u A).
+  - exact (sound_closed Γ pb t u A).
 Qed.
 
 End Coincidence.
