@@ -513,4 +513,25 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w' hfrag hctx.
     exact (rigid_not_proof hInj gaps htel hrig (proof_mkApps hInj gaps htel hp hT)).
 Qed.
 
+(** What is known of the two terms is preserved by reduction. *)
+Lemma sim_hyp_red {T T1 T' T1'} :
+  sim_hyp T T' -> whred1 Σ Δ T T1 -> whred Σ Δ' T' T1' -> sim_hyp T1 T1'.
+Proof using wfΣ gaps hHead.
+  intros [(A & s & hA & hs & p & hn) [A' hT']] st r. split.
+  - exists A, s. exact (whred1_typing gaps hHead hA st, (hs, (p, hn))).
+  - exists A'. exact (whred_typing hT' r).
+Qed.
+
+(** The simulation along a reduction. *)
+Lemma sim_red {j} (r : normal_derivation Σ j) :
+  forall T W, j = nj_red Δ T W -> forall T', clos_rel Σ Δ Δ' T T' -> sim_hyp T T' ->
+  ∑ T1', whred Σ Δ' T' T1' × clos_rel Σ Δ Δ' W T1' × sim_hyp W T1'.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records w w' hfrag hctx.
+  induction r; intros T0 W0 ej; try discriminate ej; noconf ej; intros T' hc hyp.
+  - exists T'. exact (whred_refl, (hc, hyp)).
+  - destruct (sim hc [] [] _ All2_nil hyp r1) as (T1' & rr & hc1).
+    destruct (IHr2 _ _ eq_refl T1' hc1 (sim_hyp_red hyp r1 rr)) as (T2' & rr2 & hc2 & hyp2).
+    exists T2'. exact (whred_trans rr rr2, (hc2, hyp2)).
+Qed.
+
 End SimTerm.
