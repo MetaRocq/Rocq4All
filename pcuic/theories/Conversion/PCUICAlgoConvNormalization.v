@@ -17,7 +17,7 @@ Qed.
 
 Section Soundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 
 Theorem reduction_sound_from_normalization : ReductionSound Σ.

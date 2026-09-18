@@ -652,7 +652,7 @@ Definition CompleteStatement {cf} (Σ : global_env_ext) : Type :=
 (* ========================================================================== *)
 
 Section Toolbox.
-Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
+Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}.
 Context (gaps : CumulTypingStatement Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HeadSound Σ).
@@ -962,7 +962,7 @@ Proof.
 Qed.
 
 Section Cases.
-Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
+Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}.
 Context (gaps : CumulTypingStatement Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HeadSound Σ).

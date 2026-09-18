@@ -79,7 +79,7 @@ End Correctness.
 
 Section Soundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 Theorem sound_checked_telescopes Γ pb t u A :
   check_conversion_telescopes Σ.1 = true ->

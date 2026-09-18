@@ -3,6 +3,15 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: the normalization assumption is in `Prop`.** The three fields
+of `DeepNormalizationIn` are now squashed (`∥ ... ∥`): the assumption says
+deep normal forms exist and yields no witness, so a normalizer has to be a
+function, with the assumption justifying its termination. The interim
+class `DeepNormalizationWitnesses` keeps the three fields in `Type` and
+gives an instance of the assumption; the existing proofs, including the
+projecting `deep_normalize`, read their witnesses from it for now. The
+staged plan for the normalizer is in [PLAN.md](PLAN.md#the-normalizer-2026-09-18).
+
 **2026-09-18: the checker compares through `deep_conv_dec`.**
 `PCUICConversionDecision.compare_typed_terms` now normalizes both terms with
 `deep_normalize` and decides with `deep_conv_dec`; it no longer asks the

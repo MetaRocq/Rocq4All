@@ -72,7 +72,7 @@ Ltac nf_discr :=
 
 Section ToConv.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (gaps : CumulTypingStatement Σ) {norm : DeepNormalizationIn Σ}
+Context (gaps : CumulTypingStatement Σ) {norm : DeepNormalizationWitnesses Σ}
   (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ)
   (hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ)
   (hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ).
@@ -1935,7 +1935,7 @@ End ToConv.
 (** ** Coincidence *)
 
 Section Coincidence.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}.
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 

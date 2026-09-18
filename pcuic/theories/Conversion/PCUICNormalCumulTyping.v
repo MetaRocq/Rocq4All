@@ -12,7 +12,7 @@ Set Default Goal Selector "!".
 
 Section DeepTyping.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 (** At a sorted type, binary normalization types both endpoints. *)
 Lemma deep_conv_typing_at {Γ pb t u A s} :

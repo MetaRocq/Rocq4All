@@ -14,19 +14,19 @@ Local Open Scope type_scope.
 (** Public endpoint typing needs no extra retyping or telescope hypothesis. *)
 Example conversion_endpoint_interface :
   forall (cf : checker_flags) (Σ : global_env_ext),
-    wf Σ -> DeepNormalizationIn Σ -> forall Γ pb t u A,
+    wf Σ -> DeepNormalizationWitnesses Σ -> forall Γ pb t u A,
     cumulSpec0 typing Σ Γ pb t u A -> typing Σ Γ t A × typing Σ Γ u A.
 Proof. exact @cumulSpec0_typing. Qed.
 
 Example conversion_typing_interface :
   forall (cf : checker_flags) (Σ : global_env_ext) Γ t u A,
-    wf Σ -> DeepNormalizationIn Σ ->
+    wf Σ -> DeepNormalizationWitnesses Σ ->
     Σ ;;; Γ |- t =s u : A -> typing Σ Γ t A × typing Σ Γ u A.
 Proof. exact @Conversion_implies_typing. Qed.
 
 Example cumulativity_typing_interface :
   forall (cf : checker_flags) (Σ : global_env_ext) Γ t u A,
-    wf Σ -> DeepNormalizationIn Σ ->
+    wf Σ -> DeepNormalizationWitnesses Σ ->
     Σ ;;; Γ |- t <=s u : A -> typing Σ Γ t A × typing Σ Γ u A.
 Proof. exact @Cumulativity_implies_typing. Qed.
 
@@ -44,7 +44,7 @@ Qed.
 
 Section ComparisonTests.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 
 (** Both directions have the same assumptions, including for applied cofixpoints. *)

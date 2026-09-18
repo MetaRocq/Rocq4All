@@ -81,7 +81,7 @@ End BetaExamples.
 
 Section CertifiedProductPaths.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {Γ : context}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 Context (hInj : DeepTypeCtorInjStatement Σ)
   (hTest : IrrelevantCaseTestConsistent Σ)
   (gaps : CumulTypingStatement Σ).
