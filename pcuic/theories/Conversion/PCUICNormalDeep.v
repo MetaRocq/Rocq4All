@@ -343,4 +343,104 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag.
   exact (whred_typing gaps hHead ht r').
 Qed.
 
+(** The identity substitution is typed. *)
+Lemma well_subst_ids {Γ} : wf_local Σ Γ -> Σ ;;; Γ ⊢ ids : Γ.
+Proof using Type.
+  intro wΓ. split.
+  - intros x decl hnth. rw subst_ids. exact (type_Rel Σ Γ x decl wΓ hnth).
+  - intros x decl hnth bb hbb. left. exists x, decl.
+    split; [reflexivity|]. split; [exact hnth|]. rw hbb. cbn. split.
+    + f_equal. sigma. reflexivity.
+    + sigma. reflexivity.
+Qed.
+
+Lemma subst1_inst_ids a B : B {0 := a} = B.[a ⋅ ids].
+Proof using Type.
+  unfold subst1. rw subst0_inst. apply inst_ext. now rw subst_consn_tip.
+Qed.
+
+(** The right derivation of an application whose head is a variable. *)
+Lemma neutral_app_right {j} (h : normal_derivation Σ j) :
+  forall Γ f a n T s i, j = nj_neutral Γ (tApp f a) n T s -> head_var f = Some i ->
+  ∑ na A B U nf nA nB na_ s1 s2,
+    (n = nfApp nf nA nB na_) ×
+    normal_derivation Σ (nj_neutral Γ f nf (tProd na A B) U) ×
+    deep_type Σ Γ A nA s1 × deep_type Σ (Γ ,, vass na A) B nB s2 ×
+    deep_normal Σ Γ a na_ A nA s1 × whred Σ Γ (B {0 := a}) T ×
+    normal_derivation Σ (nj_neutral Γ (tApp f a) n (B {0 := a}) s2).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  - eexists _, _, _, _, _, _, _, _, _, _. split; [reflexivity|].
+    split; [eassumption|]. split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
+    split; [apply whred_refl|]. eapply dn_neutral_app; eassumption.
+  - exfalso. match goal with e : mkApps _ _ = tApp _ _, ei : head_var _ = Some _ |- _ =>
+      apply (f_equal head_var) in e; rw head_var_mkApps in e; cbn in e; congruence end.
+  - match goal with IH : forall Γ f a n T s i, nj_neutral _ _ _ _ _ = _ -> _,
+      ei : head_var _ = Some _ |- _ =>
+      destruct (IH _ _ _ _ _ _ _ eq_refl ei)
+        as (na0 & A0 & B0 & U & nf0 & nA0 & nB0 & na_0 & s10 & s20 & -> & hf & hA & hB & ha & r & hd) end.
+    exists na0, A0, B0, U, nf0, nA0, nB0, na_0, s10, s20.
+    split; [reflexivity|]. split; [exact hf|]. split; [exact hA|]. split; [exact hB|].
+    split; [exact ha|]. split; [|exact hd].
+    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+    eapply whred_trans; eassumption.
+Qed.
+
+(** A linked product type gives related domains and codomains. *)
+Lemma link_prod {Δ Δ' na A B na' A' B' sP} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  typing Σ Δ (tProd na A B) (tSort sP) ->
+  type_link Δ Δ' (tProd na A B) (tProd na' A' B') ->
+  (na.(binder_relevance) = na'.(binder_relevance)) × clos_rel Σ Δ Δ' A A' ×
+  clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B'.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros w w' hctx hP (P'' & U & hc & (C & r1 & r2) & ht).
+  pose proof (whred_tProd r2) as ->.
+  destruct (present_red hInj gaps htel hHead hirr no_records hfrag no_data w w' hctx hc
+    (type_sim_hyp hP ht) whred_refl (dn_whnf_prod Σ Δ na A B)) as (W' & r' & hh).
+  inversion hh as [|na0 na0' A0 A0' B0 B0' er hcA hcB|N N' hN]; subst.
+  - pose proof (deep_whnf_unique_det r' (dn_whnf_prod Σ Δ' _ _ _) r1 (dn_whnf_prod Σ Δ' _ _ _)) as e.
+    injection e as -> -> ->. exact (er, (hcA, hcB)).
+  - inversion hN.
+Qed.
+
+Lemma K_neutral_app {Γ f a na A B s1 s2 U nf nA nB na_} :
+  normal_derivation Σ (nj_neutral Γ f nf (tProd na A B) U) ->
+  deep_type Σ Γ A nA s1 -> deep_type Σ (Γ ,, vass na A) B nB s2 ->
+  deep_normal Σ Γ a na_ A nA s1 ->
+  K_prop (nj_neutral Γ f nf (tProd na A B) U) -> K_prop (nj_type Γ A nA s1) ->
+  K_prop (nj_type (Γ ,, vass na A) B nB s2) -> K_prop (nj_normal Γ a na_ A nA s1) ->
+  K_prop (nj_neutral Γ (tApp f a) (nfApp nf nA nB na_) (B {0 := a}) s2).
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros hf hA hB ha IHf IHA IHB IHa Δ' N' n' T' s' w w' hctx hN D'.
+  inversion hN as [|f0 f' a0 a' hrf hca]; subst.
+  destruct (neutral_rel_head_var hrf) as (i & ei & ei').
+  destruct (neutral_app_right D' _ _ _ _ _ _ _ eq_refl ei')
+    as (na' & A' & B' & U' & nf' & nA' & nB' & na_' & s1' & s2' & -> & hf' & hA' & hB' & ha' & r & hd).
+  destruct (IHf Δ' f' nf' _ U' w w' hctx hrf hf') as [ef hlink].
+  destruct (PCUICValidityFull.validity_sort_full (deep_neutral_typing _ _ _ _ _ hf)) as [sP hP].
+  destruct (link_prod w w' hctx hP hlink) as (er & hcA & hcB).
+  destruct (IHA Δ' A A' nA' s1' w w' hctx hcA whred_refl (deep_type_typing _ _ _ _ _ hA) hA')
+    as [eA _].
+  pose proof (wext := typing_wf_local (deep_type_typing _ _ _ _ _ hB)).
+  pose proof (wext' := typing_wf_local (deep_type_typing _ _ _ _ _ hB')).
+  destruct (IHB _ B B' nB' s2' wext wext' (ctx_rel_ext hctx wext wext' hcA) hcB whred_refl
+    (deep_type_typing _ _ _ _ _ hB) hB') as [eB _].
+  pose proof (hta := (deep_normal_typing _ _ _ _ _ _ ha).2).
+  pose proof (hta' := (deep_normal_typing _ _ _ _ _ _ ha').2).
+  destruct (IHa Δ' a a' A' na_' nA' s1' w w' hctx hca whred_refl hta hcA ha') as [ea _].
+  split.
+  - cbn [normal_form_eqb]. now rw ef eA eB ea.
+  - destruct (PCUICValidityFull.validity_sort_full (deep_neutral_typing _ _ _ _ _ hd)) as [sT hT].
+    exists (B' {0 := a'}), sT. split; [|split; [|exact hT]].
+    + rw !subst1_inst_ids.
+      assert (hs : Σ ;;; Γ ⊢ (a ⋅ ids) : (Γ ,, vass na A)).
+      { apply (well_subst_cons (well_subst_ids w)). now rw subst_ids. }
+      assert (hs' : Σ ;;; Δ' ⊢ (a' ⋅ ids) : (Δ' ,, vass na' A')).
+      { apply (well_subst_cons (well_subst_ids w')). now rw subst_ids. }
+      exact (clos_rel_inst w w' hs hs' (clos_sub_cons hca (clos_sub_ids Σ Γ Δ')) hcB).
+    + exists T'. split; [exact r|apply whred_refl].
+Qed.
+
 End Deep.
