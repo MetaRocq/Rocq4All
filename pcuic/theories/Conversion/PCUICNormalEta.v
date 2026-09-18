@@ -18,7 +18,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCumulTypingCore PCUICConvStatements.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalReduction PCUICNormalDet PCUICNormalSound PCUICNormalRename
-  PCUICNormalTransport PCUICNormalFormEquality PCUICNormalClosure.
+  PCUICNormalTransport PCUICNormalFormEquality PCUICNormalInst PCUICNormalClosure.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -36,6 +36,35 @@ Proof using Type.
   induction h; intros f0 f0' ej; noconf ej.
   - apply dn_red_refl.
   - eapply dn_red_step; [exact (dn_app Σ Γ _ _ a h1)|exact (IHh2 _ _ eq_refl)].
+Qed.
+
+Lemma whred1_mkApps {Γ f f'} l : whred1 Σ Γ f f' -> whred1 Σ Γ (mkApps f l) (mkApps f' l).
+Proof using Type.
+  revert f f'. induction l as [|a l IH]; intros f f' h; [exact h|].
+  cbn. apply IH. exact (dn_app Σ Γ _ _ a h).
+Qed.
+
+Lemma whred_mkApps {Γ f f'} l : whred Σ Γ f f' -> whred Σ Γ (mkApps f l) (mkApps f' l).
+Proof using Type.
+  revert f f'. induction l as [|a l IH]; intros f f' h; [exact h|].
+  cbn. apply IH. exact (whred_app a h).
+Qed.
+
+(** Reductions commute with well-typed substitutions. *)
+Lemma whred_inst {Ξ Δ σ t u} :
+  wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ ->
+  whred Σ Ξ t u -> whred Σ Δ t.[σ] u.[σ].
+Proof using wfΣ.
+  intros w hs hi. unfold whred. intro h.
+  remember (nj_red Ξ t u) as j eqn:ej. revert t u ej.
+  induction h; intros ? ? ej; noconf ej.
+  - apply dn_red_refl.
+  - match goal with st1 : normal_derivation _ (nj_step _ _ _),
+      IH : forall t u, nj_red _ _ _ = nj_red _ t u -> _ |- _ =>
+      destruct (whred1_inst w hs hi st1) as [st|e];
+      [eapply dn_red_step; [exact st|exact (IH _ _ eq_refl)]
+      |rw e; exact (IH _ _ eq_refl)]
+    end.
 Qed.
 
 Lemma lift_subst_rel0 B : (lift 1 1 B) {0 := tRel 0} = B.
@@ -176,8 +205,11 @@ Variant eta_related (Ξ Ξ' : context) (g g' : term) (na : aname) (D C : term) :
     whred Σ Ξ' A' (tProd na' D' C') ->
     deep_type Σ Ξ D nD s1 -> deep_type Σ Ξ' D' nD' s1' ->
     normal_form_eqb Σ nD nD' = true ->
-    nf_related Σ (Ξ ,, vass na D) (Ξ' ,, vass na' D')
-      (tApp (lift0 1 g) (tRel 0)) (tApp (lift0 1 g') (tRel 0)) +
+    (∑ nb nb' nC nC' s2 s2',
+      (Sort.is_prop s2 = false) × (Sort.is_prop s2' = false) ×
+      deep_normal Σ (Ξ ,, vass na D) (tApp (lift0 1 g) (tRel 0)) nb C nC s2 ×
+      deep_normal Σ (Ξ' ,, vass na' D') (tApp (lift0 1 g') (tRel 0)) nb' C' nC' s2' ×
+      (normal_form_eqb Σ nb nb' = true) × (normal_form_eqb Σ nC nC' = true)) +
     (∑ nC nC',
       deep_normal Σ (Ξ ,, vass na D) (tApp (lift0 1 g) (tRel 0)) (nfProof nC) C nC sProp ×
       deep_normal Σ (Ξ' ,, vass na' D') (tApp (lift0 1 g') (tRel 0)) (nfProof nC') C' nC' sProp ×
@@ -212,7 +244,7 @@ Proof using wfΣ norm boundary.
       pose proof (deep_normal_prop hb') as ->.
       destruct nb; try discriminate eb.
       pose proof (deep_normal_nfProof hb) as ->. discriminate p2. }
-    exact (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p2 p2' hb hb' eb eC).
+    eexists _, _, _, _, _, _. exact (p2, (p2', (hb, (hb', (eb, eC))))).
 Qed.
 
 (** Absorbing an argument: the application of an instance is the instance of
