@@ -443,12 +443,15 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_spine_let Γ na b B T args ns T' :
     normal_derivation (nj_spine Γ (T {0 := b}) args ns T') ->
     normal_derivation (nj_spine Γ (tLetIn na b B T) args ns T')
-| dn_spine_step Γ T U s args ns T' :
+(* The telescope is reduced only while arguments remain, so that the result
+   type of a spine is determined by the arguments: a trailing reduction would
+   carry nothing, and its absence makes the normalizer's spine result unique. *)
+| dn_spine_step Γ T U s a args ns T' :
     typing Σ Γ T (tSort s) ->
     normal_derivation (nj_step Γ T U) ->
     cumulSpec0 typing Σ Γ Conv T U (tSort s) ->
-    normal_derivation (nj_spine Γ U args ns T') ->
-    normal_derivation (nj_spine Γ T args ns T')
+    normal_derivation (nj_spine Γ U (a :: args) ns T') ->
+    normal_derivation (nj_spine Γ T (a :: args) ns T')
 
 (* Deep neutrals retain the types of dependent subterms. The type of a
    neutral is INFERRED: the declared type of a variable or constant, the

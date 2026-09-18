@@ -3,6 +3,16 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: the spine step rule needs a remaining argument.** `dn_spine_step`
+now reduces the telescope only while arguments remain. A trailing
+reduction carried nothing, and without it the result type of a spine is
+determined by the telescope and the arguments, which the normalizer's
+domain relies on. Three proof cases that handled the trailing step are
+gone; nothing else changes. `Conversion/PCUICNormalDomain.v` states the
+inputs of the normalization judgments and the `Prop`-valued domain the
+normalizer will recurse on (stage 2 of the plan); its derivation from the
+assumption is next.
+
 **2026-09-18: the normalization assumption is in `Prop`.** The three fields
 of `DeepNormalizationIn` are now squashed (`∥ ... ∥`): the assumption says
 deep normal forms exist and yields no witness, so a normalizer has to be a

@@ -187,8 +187,6 @@ Proof using wfΣ gaps norm.
   - exact (spec_refl hT).
   - pose proof (c := zeta_type_conv hT).
     exact (spec_trans gaps c (IHh _ _ _ _ _ eq_refl eargs _ (spec_typed gaps c).2)).
-  - pose proof (c' := spec_sort_retype c hT).
-    exact (spec_trans gaps c' (IHh2 _ _ _ _ _ eq_refl eargs _ (spec_typed gaps c').2)).
 Qed.
 
 (** Along a rigid telescope the spine is read at the syntactic domains. *)
@@ -1061,7 +1059,7 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
   - (* dn_spine_step *)
     intros Δ T2 args2 ns2 T2' sR hm hT hr en. cbn [to_conv_prop] in IHh2.
     pose proof (c' := spec_sort_retype c hT).
-    exact (sr_step Γ T U sR args args2 T' hT h1 c' (IHh2 _ _ _ _ _ _ hm (spec_typed gaps c').2 hr en)).
+    exact (sr_step Γ T U sR (a :: args) args2 T' hT h1 c' (IHh2 _ _ _ _ _ _ hm (spec_typed gaps c').2 hr en)).
   - (* dn_neutral_rel *)
     intros Δ u m B s' hm hu en.
     destruct m; try nf_discr. cbn in en. apply Nat.eqb_eq in en. subst.
