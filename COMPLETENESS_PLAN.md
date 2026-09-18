@@ -222,6 +222,52 @@ that case alone refers to derivations. The deep lemma is then by induction
 on the left derivation: simulate its reduction phase, present the weak-head
 normal form left-structured, and recurse into the components.
 
+*Granularity forced by eta (correction, 2026-09-18).* A source of function
+type has an eta-long normal form, which says nothing about its head: the
+right-hand source may be `fun z => y c z` where the left one is `y c`. So a
+closure whose source type is a product cannot be stepped, or presented
+left-structured, on its own; the model hides this because it has no eta. The
+simulation is therefore stated for a closure APPLIED TO A SPINE of related
+arguments whose result is not of product type:
+
+- a term source at a product type absorbs the first argument of the spine:
+  `tApp g.[σ] a = (tApp (lift0 1 g) (tRel 0)).[a ⋅ σ]`, whose source has the
+  eta-body as its normal form (expanded from the body of `dn_normal_fun` by
+  `deep_normal_expand`), and likewise on the right;
+- once the source type is not a product, the weak-head normal forms of the
+  two sources have the same head (a neutral normal form, a sort, an
+  inductive or a constructor), and the analysis proceeds as in the model;
+- a head variable is replaced by its entry closure applied to the arguments
+  the source gives it, which again reaches a non-product type;
+- if the spine is exhausted while the source type is still a product, the
+  instance has a product type, against the hypothesis on the result type:
+  Property 1 (a product is not convertible to a sort, an inductive or a
+  neutral) excludes it. This is a second use of `DeepTypeCtorInjStatement`.
+
+The application congruence of `clos_rel` remains useful to build closures
+(3.3 and the eta-bodies of the left-structured relation), but the
+simulation never steps the function of an application by itself. A term of
+product type is only reduced by the derivation at the top of `dn_normal_red`;
+there the consumer passes to the eta-bodies `tApp (lift0 1 T) (tRel 0)`,
+which is a closure, and runs the simulation along the concatenation of the
+lifted reduction of `T` and the reduction of the body. This needs no size
+bound on the lifted reduction, because the simulation measures nothing. The
+first model (spines) is the right template for this part; the checked model
+in the tree uses the congruence and is accurate only without eta.
+
+*Proofs.* A proof has normal form `nfProof` of its proposition, so it is not
+a source. The derivation never reduces a proof (proofs are erased before
+head reduction, an irrelevant match is decided by its test, a fixpoint on
+an irrelevant argument is stuck), so the simulation is only asked about
+relevant terms and types; proofs are related by a separate clause carrying
+their typing, preserved by subject reduction of the machine.
+
+*Typing in the simulation.* The arguments absorbed by a source must be typed
+at the instantiated domain of the SOURCE type, while typing gives them at the
+domain of the type of the instance. `deep_type_agree` relates the two
+products and Property 1 gives convertibility of the domains. The
+simulation therefore takes the typing of the term that steps as a hypothesis.
+
 *Evaluation positions.* When the source is stuck on an eliminator whose
 principal argument is a substituted variable (the function of an
 application, the scrutinee of a match or projection, the recursive argument
