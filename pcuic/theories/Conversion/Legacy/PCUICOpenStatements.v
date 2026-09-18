@@ -15,29 +15,28 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICSubslet PCUICWfUniverses PCUICCumulTypingCore PCUICValidity
      PCUICValidityProj
      PCUICNormalLegacy PCUICSortRelevance PCUICGlobalEnv
-     PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvCtx PCUICWhnfProgress.
+     PCUICAlgoConv PCUICAlgoConvProps.
 
 Implicit Types (cf : checker_flags).
 Local Open Scope type_scope.
 
 (* Checking-layer soundness, exposed separately for consumers that do not
-   need the full mutual theorem. [PCUICSoundnessOf.algo_impl_spec_check_of]
-   supplies this statement. *)
+   need the full mutual theorem. The removed legacy soundness assembly used
+   to supply this statement. *)
 Definition AlgoImpliesSpecCheckStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u A,
     Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A.
 
-(** Weak-head comparison soundness, supplied by
-   [PCUICSoundnessOf.algo_impl_spec_whnf_of] as a projection of the mutual
-   soundness theorem. *)
+(** Weak-head comparison soundness, formerly supplied by the removed legacy
+   soundness assembly as a projection of the mutual soundness theorem. *)
 Definition AlgoImpliesSpecWhnfStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u A,
     Σ ;;; Γ ⊢ t ≤D[pb] u : A -> Σ ;;; Γ ⊢ t ≤S[pb] u : A.
 
-(** Algorithmic type conversion at a fixed environment, supplied by
-   [PCUICAlgoConvType.conv_type_conv]. *)
+(** Algorithmic type conversion at a fixed environment, formerly supplied by
+   the removed legacy type-conversion module. *)
 Definition AlgoTypeConversionAtStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
     forall Γ pb t u A B s,
@@ -391,23 +390,6 @@ Definition CaseTyStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
                     (indices' ++ [c'])
            : tSort s.
 
-(** [REDUCTION]. Consumed by AlgoConvSym (hCaseCtx). *)
-(** The second [cn_Case] residue of (O5), the two context moves. *)
-Definition CaseCtxStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-    forall Γ pb ci p p' c c' brs brs' (typs indices : list term)
-    mdecl idecl,
-    Σ ;;; Γ ⊢ tCase ci p c brs ~N[pb] tCase ci p' c' brs'
-         ▹ mkApps (it_mkLambda_or_LetIn
-                     (case_predicate_context ci.(ci_ind) mdecl idecl p)
-                     p.(preturn))
-                  (indices ++ [c]) ->
-    @ctx_change cf Σ (Γ ,,, inst_case_predicate_context p')
-                     (Γ ,,, inst_case_predicate_context p)
-    × All3 (fun br br' (_ : term) =>
-              @ctx_change cf Σ (Γ ,,, inst_case_branch_context p' br')
-                               (Γ ,,, inst_case_branch_context p br))
-           brs brs' typs.
-
 (** Reverse a telescope-guided spine comparison using the per-argument swapped
    comparisons. Both the head's universe instance and the substituted
    codomains change, so the resulting type is existential. *)
@@ -716,8 +698,3 @@ Definition CaseTransStatement {cf : checker_flags}
     Σ ;;; Γ ⊢ tCase ci p' c' brs' ~N[pb'] v ▹ T' ->
     Σ ;;; Γ ⊢ tCase ci p c brs ~N[Conv] v ▹ T.
 
-(* Refuted interface retained for its counterexample in [PCUICNoBlock]: the
-   syntactic blocking predicate also includes well-typed redexes. *)
-Definition NoBlockStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-    forall Γ t A,
-    Σ ;;; Γ |- t : A -> whblocked (Σ := Σ) Γ t -> False.

@@ -2635,7 +2635,8 @@ Qed.
     taken here as explicit hypotheses of the lemma rather than of the section, so
     that the file's own debt is unchanged; (O1) is moreover DERIVED, not assumed,
     from the hypotheses this file already carries
-    ([Conversion/Legacy/PCUICWhnfProgress.whred1_sr_from_named_debt]). *)
+    (formerly [whred1_sr_from_named_debt] of the removed legacy progress
+    module). *)
 Lemma cumul_of_whred (hO2 : Whred1CumulSpecAtStatement Σ)
     (hSR : forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
              Σ ;;; Γ |- v : A)

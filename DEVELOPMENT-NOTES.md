@@ -17,12 +17,26 @@ statements that moved and old references to that review log.
 
 ## Unused legacy sources removed
 
-The import closure of the non-legacy PCUIC and safe-checker modules keeps 16
-modules in [`Conversion/Legacy`](pcuic/theories/Conversion/Legacy/README.md).
-Nine unused modules were removed: `PCUICAlgoConvComplete`, `PCUICAlgoConvEta`,
+The import closure of the non-legacy PCUIC and safe-checker modules keeps
+nine modules in [`Conversion/Legacy`](pcuic/theories/Conversion/Legacy/README.md).
+Nine unused modules were removed first: `PCUICAlgoConvComplete`, `PCUICAlgoConvEta`,
 `PCUICAlgoConvLegacyIncomplete`, `PCUICAlgoConvSym`, `PCUICAlgoConvTrans`,
 `PCUICConvAssembly`, `PCUICNormalBridge`, `PCUICSymAudit`, and `PCUICWhredSR`.
 The unbuilt, unreferenced root file `oldLoopChecking.v` was also removed.
+
+A second pass traced references lemma by lemma through the `.glob` files
+instead of module by module. Seven further modules were still imported but
+had no definition or lemma reachable from any non-legacy module:
+`PCUICAlgoConvCtx`, `PCUICAlgoConvRename`, `PCUICAlgoConvRenameIota`,
+`PCUICAlgoConvType`, `PCUICSoundnessOf`, `PCUICSubstAudit` and
+`PCUICWhnfProgress`. They were removed together with the dead lemmas that
+referred to them in four retained modules: the fixpoint symmetry proof in
+`PCUICAlgoConvSymFix` (its four fixpoint-context lemmas stay), the progress
+theorem, its irrelevant-fixpoint closure and the blocking refutation in
+`PCUICNoBlock`, the `CaseCtxStatement` and `NoBlockStatement` interfaces in
+`PCUICOpenStatements`, and an unused soundness instantiation in
+`PCUICAlgoConvSubst`. Every lemma deleted this way was unreachable from
+active code, so no active theorem changed.
 
 Source comments now describe the retained definitions without pointing to
 removed modules. Historical Markdown links to deleted sources point to their

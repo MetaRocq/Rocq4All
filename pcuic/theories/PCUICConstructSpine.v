@@ -23,7 +23,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
     about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalCaseRelevance.
 From MetaRocq.PCUIC Require Import
-     PCUICNormalLegacy PCUICAlgoConv PCUICWhnfProgress PCUICNoBlock
+     PCUICNormalLegacy PCUICAlgoConv PCUICNoBlock
      PCUICOpenStatements
      PCUICValidityFull.
 

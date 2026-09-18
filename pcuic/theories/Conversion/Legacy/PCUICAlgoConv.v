@@ -611,7 +611,7 @@ Section OpenStatements.
 
   (** Type conversion is an admissibility property. Comparing the types
      algorithmically exposes their shapes and components;
-     [PCUICAlgoConvType.algo_type_conversion] proves the property under its
+     the removed legacy type-conversion module proved the property under its
      section hypotheses. *)
   Definition AlgoTypeConversionStatement :=
     forall (Σ : global_env_ext) Γ pb t u A B s,
