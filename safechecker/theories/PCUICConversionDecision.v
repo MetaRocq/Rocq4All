@@ -15,13 +15,13 @@ Local Open Scope type_scope.
 Section Comparison.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
   {norm : DeepNormalizationIn Σ}.
-Context (boundary : CumulTypingStatement Σ) (hComplete : NormalComparisonComplete Σ).
+Context (boundary : CumulTypingStatement Σ) (hTypeComplete : DeepTypeComparisonComplete Σ).
 
 Lemma normalized_conversion_complete {Γ pb t u A n m nA nB s s'} :
   deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m A nB s' ->
   cumulSpec0 typing Σ Γ pb t u A -> normal_form_eqb Σ n m = true.
-Proof using hComplete.
-  exact (hComplete Γ pb t u A n m nA nB s s').
+Proof using wfΣ hTypeComplete.
+  exact (normal_comparison_complete_of_types hTypeComplete Γ pb t u A n m nA nB s s').
 Qed.
 
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
@@ -66,7 +66,7 @@ Proof. reflexivity. Qed.
 Definition compare_typed_terms Γ pb t u A
   (ht : typing Σ Γ t A) (hu : typing Σ Γ u A) : conversion_verdict Γ pb t u A.
 Proof.
-  destruct (deep_conv_dec (wfΣ := wfΣ) boundary hIndLF hCtorLF hComplete (pb := pb) ht hu) as [hc|hn].
+  destruct (deep_conv_dec (wfΣ := wfΣ) boundary hIndLF hCtorLF hTypeComplete (pb := pb) ht hu) as [hc|hn].
   - exact (exist true (sq hc)).
   - exact (exist false hn).
 Defined.
@@ -77,15 +77,15 @@ Lemma compare_typed_terms_answer Γ pb t u A
   = normal_form_eqb Σ (deep_nf ht) (deep_nf hu).
 Proof.
   unfold compare_typed_terms.
-  rewrite <- (deep_conv_dec_answer (wfΣ := wfΣ) boundary hIndLF hCtorLF hComplete (pb := pb) ht hu).
-  destruct (deep_conv_dec boundary hIndLF hCtorLF hComplete ht hu); reflexivity.
+  rewrite <- (deep_conv_dec_answer (wfΣ := wfΣ) boundary hIndLF hCtorLF hTypeComplete (pb := pb) ht hu).
+  destruct (deep_conv_dec boundary hIndLF hCtorLF hTypeComplete ht hu); reflexivity.
 Qed.
 End Comparison.
 
 Section CheckedEnvironment.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
   {norm : DeepNormalizationIn Σ}.
-Context (boundary : CumulTypingStatement Σ) (hComplete : NormalComparisonComplete Σ).
+Context (boundary : CumulTypingStatement Σ) (hTypeComplete : DeepTypeComparisonComplete Σ).
 
 (** [None] reports unsupported declaration telescopes, not non-conversion. *)
 Definition check_normalized_conversion {Γ pb t u A n m nA nB s s'}
@@ -93,7 +93,7 @@ Definition check_normalized_conversion {Γ pb t u A n m nA nB s s'}
   option (conversion_verdict (Σ := Σ) Γ pb t u A).
 Proof.
   destruct (check_conversion_telescopes Σ.1) eqn:h.
-  - exact (Some (compare_normalization_witnesses (wfΣ := wfΣ) boundary hComplete
+  - exact (Some (compare_normalization_witnesses (wfΣ := wfΣ) boundary hTypeComplete
       (check_conversion_telescopes_sound h).1 (check_conversion_telescopes_sound h).2 ht hu)).
   - exact None.
 Defined.

@@ -5,13 +5,17 @@ section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConv.v` now uses this presentation for algorithmic conversion.
 `DeepNormalizationIn` supplies unary normalization only. Property 1 is an
-explicit hypothesis. Endpoint typing, type-comparison completeness and term
-inversion remain separate obligations of the conversion assembly; see the
+explicit hypothesis. Endpoint typing and type-comparison completeness remain
+separate obligations of the conversion assembly; see the
 [current assumption inventory](PLAN.md#current-assumptions-after-removing-binary-normalization-2026-09-18).
 `coincidence` is conditional on those obligations and the declaration restrictions.
-The normal-form checker additionally requires the explicit, unproved
-`NormalComparisonComplete` premise for rejection correctness. This does not
-establish that Property 1 alone replaces the former binary assumption.
+The term inversion results and `NormalComparisonComplete` now follow from
+`DeepTypeComparisonComplete` via a fresh variable `P : A -> Prop`:
+normalizing `P t` exposes the normal form of `t`. Both the algorithmic
+relation and the normal-form checker use that shared, still-unproved type
+completeness premise. The reverse implication is also proved under unary
+normalization, so this does not establish that Property 1 replaces the former
+binary assumption.
 
 Both record-telescope facts and consistency of the irrelevant-case test remain
 proved. Cofix types may contain lets. The normalizer implementation, the
@@ -138,11 +142,12 @@ Two consequences are read off it in
 [`PCUICAlgoConvInversion.v`](pcuic/theories/Conversion/PCUICAlgoConvInversion.v).
 `toConv` no longer needs Property 1: the recorded domain normal forms relate
 the two telescopes of a spine, and re-indexing of sorts is uniqueness. And
-completeness of the deep comparison of types
-(`deep_type_comparison_complete`) follows from the binary field, since a
-normalization of a type as a term at a sort is a normalization of it as a
-type with the same normal form (`deep_normal_sort_type`; for this
-`dn_type_neutral` leaves the sort index of the neutral judgment free).
+the reverse bridge `type_comparison_complete_of_normal` proves type
+completeness from term completeness, since a normalization of a type as a
+term at a sort has the same normal form (`deep_normal_sort_type`). Together
+with `normal_comparison_complete_of_types`, this makes the two outstanding
+completeness statements equivalent under unary normalization. Neither bridge
+proves completeness from Property 1.
 
 Normal forms do not move along a conversion of the context on the nose any
 more, since a neutral's type is read off the context. What moves is the
@@ -175,9 +180,11 @@ conversion premise of `cumul_iota_irrel`.
 `PCUICNormalCumulTyping.v` and the public wrappers in `PCUICCumulTyping.v`
 now take `CumulTypingStatement Σ` explicitly. Unary normalization does not
 supply the endpoint derivations formerly obtained from the binary field.
-`deep_conv_right_typing` and the fix/cofix retyping corollaries are conditional
-on this boundary. `deep_conv_subst_proj` still follows from unary normalization
-and the existing substitution and projection-congruence lemmas.
+`deep_conv_right_typing` and `deep_cofix_case_rhs` are conditional on this
+boundary. `deep_fix_rhs` needs only environment well-formedness;
+`deep_cofix_proj_rhs` uses unary normalization and the let-free restrictions.
+`deep_conv_subst_proj` follows from unary normalization and the existing
+substitution and projection-congruence lemmas.
 
 ## Determinism and weak-head uniqueness (2026-09-15)
 

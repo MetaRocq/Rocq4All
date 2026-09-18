@@ -1,5 +1,45 @@
 # Plan toward a certified conversion and type checker
 
+## Conversion-completeness bridges (2026-09-18)
+
+[`PCUICNormalComparison.v`](pcuic/theories/Conversion/PCUICNormalComparison.v)
+proves `normal_comparison_complete_of_types`: type-comparison completeness
+implies term-comparison completeness. Extend the context with
+`P : A -> Prop`, compare `P t` and `P u`, extract the normal forms of their
+arguments, and cancel weakening with `rename_nf_eqb`. This proof needs only
+`wf Σ` and `DeepTypeComparisonComplete Σ`; both normalization derivations
+are supplied, so it assumes neither normalization existence nor endpoint
+typing.
+
+`neutral_inversion`, `canonical_neutral`, `constructor_inj` and `cofix_inj`
+are now proved from unary normalization, endpoint typing, the existing
+let-free restrictions and type-comparison completeness. `complete_closed`
+and `coincidence` no longer take those four inversion statements as separate
+hypotheses. The normal-form decision procedures use the same
+`DeepTypeComparisonComplete` premise, instead of an independent
+`NormalComparisonComplete` parameter.
+
+**The requested completeness proof is not finished.** The converse theorem
+`type_comparison_complete_of_normal` proves that, under unary normalization,
+the two completeness statements imply each other. Thus this change removes
+redundant premises and proves useful bridges; it does not discharge the
+central completeness obligation or weaken it semantically.
+
+The open type-normalization case is a conversion between neutral types.
+Property 1 gives neutralness and the original declarative conversion; it
+does not supply comparisons of the neutral heads and eliminator arguments.
+Using the new `neutral_inversion` there would be circular, because it depends
+on type-comparison completeness. The [reference's discussion of neutral
+injectivity](https://drops.dagstuhl.de/storage/00lipics/lipics-vol337-fscd2025/html/LIPIcs.FSCD.2025.27/LIPIcs.FSCD.2025.27.html)
+treats this as a separate metatheoretic property; a proof of it or a
+conversion-preservation proof for normalization is still needed here.
+
+**Validation:** the full Rocq build and safe-checker regressions pass. New
+interface tests check both completeness bridges and the reduced
+`complete_closed` signature. No axiom, admit, binary normalization field or
+additional metatheory premise was introduced. Endpoint typing remains the
+separate obligation described below.
+
 ## Case-index correction and unfolding typing (2026-09-18)
 
 `cumul_predicate` now compares the complete argument lists
@@ -30,9 +70,10 @@ existing let-free restrictions; it no longer assumes endpoint typing.
 `PCUICDeepTypeJoin.whred_sorted` likewise obtains the reduced type's sorting
 from the unary normalization certificate instead of endpoint typing.
 
-The full metatheory proof remains incomplete: `CumulTypingStatement`, type
-comparison completeness, term inversion and `NormalComparisonComplete` are
-still explicit hypotheses as listed below. Correcting the case rule removes
+The full metatheory proof remains incomplete: `CumulTypingStatement` and type
+comparison completeness are still explicit hypotheses as listed below. The
+completeness bridges above now derive the separate term inversion and
+`NormalComparisonComplete` statements from type-comparison completeness. Correcting the case rule removes
 the counterexample; it does not establish these separate obligations. In
 particular, the existing dependent transport and type-agreement proofs still
 consume endpoint typing, so they cannot simply be reused to prove it.
@@ -64,18 +105,21 @@ visible parameters of the results that need them:
 | `cumulSpec0_typing` and its aliases | `wf Σ`, explicit `CumulTypingStatement Σ` |
 | `type_ctor_inj_closed` | `DeepTypeCtorInjStatement Σ` |
 | `head_sound_closed`, `sound_closed` | `wf Σ`, unary normalization, both let-free restrictions, endpoint typing, Property 1 |
-| `coincidence` | All soundness premises, plus `DeepTypeComparisonComplete`, `NeutralInversionStatement`, `CanonicalNeutralStatement`, `ConstructorInjStatement`, `CoFixInjStatement` |
+| `complete_closed`, `coincidence` | All soundness premises, plus `DeepTypeComparisonComplete` |
 | `deep_nf_sound`, `normalized_conversion_sound` | `wf Σ`, unary normalization, endpoint typing, both let-free restrictions |
-| `deep_nf_complete`, `normalized_conversion_complete` | Explicit `NormalComparisonComplete`; computed normal forms additionally use well-formedness and unary normalization |
-| `deep_conv_dec`, `compare_typed_terms`, `compare_normalization_witnesses` | Normal-form soundness premises plus `NormalComparisonComplete` |
+| `normal_comparison_complete_of_types`, `normalized_conversion_complete` | `wf Σ`, explicit `DeepTypeComparisonComplete` |
+| `deep_nf_complete` | `wf Σ`, unary normalization, explicit `DeepTypeComparisonComplete` |
+| `deep_conv_dec`, `compare_typed_terms`, `compare_normalization_witnesses` | Normal-form soundness premises plus `DeepTypeComparisonComplete` |
 | `check_inferred_type` and its witness-based variant | `wf Σ`, unary normalization, endpoint typing, Property 1, both let-free restrictions, `DeepTypeComparisonComplete` |
 
-`NormalComparisonComplete` explicitly states the outstanding equality
-consequence of the old field: supplied normal forms of convertible terms at
-the same type compare equal. It supplies neither witnesses nor endpoint
-typing, but retaining it as a checker premise is **not** a proof that Property
-1 suffices. It is intentionally absent from normalization and soundness.
-The checked-telescope wrappers discharge only the two declaration restrictions.
+`NormalComparisonComplete` names the equality consequence of the old field:
+supplied normal forms of convertible terms at the same type compare equal.
+It is now derived from `DeepTypeComparisonComplete`, which remains an explicit
+checker premise. The converse is also proved under unary normalization, so
+this is **not** a proof that Property 1 suffices. Both statements supply
+neither normalization witnesses nor endpoint typing, and completeness is
+absent from normalization and soundness. The checked-telescope wrappers
+discharge only the two declaration restrictions.
 
 The first missing proof is endpoint typing. The case-index correction above
 removes the known obstruction, and fixpoint reduct typing and cofix projection
@@ -90,8 +134,10 @@ would not by itself close this gap.
 Completeness also requires more proof work: the neutral case of Property 1
 returns neutral conversion, not an inversion into heads and eliminator
 arguments. The pre-binary mutual comparator proof explicitly left neutral
-and inductive-term cases open. The next work is to discharge the named typing,
-comparison and inversion obligations without appealing to binary normalization.
+and inductive-term cases open. The four term inversion obligations are now
+consequences of type-comparison completeness, but using them to prove that
+same completeness statement would be circular. The next work is the
+independent type-comparison proof and the remaining endpoint-typing proofs.
 
 **Validation:** `PATH=/opt/opam/rocq-dev/bin:$PATH make -j4 all` passed
 with Rocq 9.4+alpha, including the checker tests and the explicit Property 1
