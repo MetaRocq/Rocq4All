@@ -244,7 +244,7 @@ Lemma deep_type_whnf_certificate {cf : checker_flags} Σ Γ A n s :
 Proof. exact (normal_derivation_type_head Σ (nj_type Γ A n s)). Qed.
 
 Definition normalize_type_with_certificate {cf : checker_flags} {Σ : global_env_ext}
-    {norm : DeepNormalizationWitnesses Σ} Γ A s (hA : typing Σ Γ A (tSort s)) :
+    {norm : DeepNormalizationIn Σ} Γ A s (hA : typing Σ Γ A (tSort s)) :
     type_whnf_certificate Σ Γ A s.
 Proof.
   destruct (deep_type_normalization_in Γ A s hA) as [n hn].

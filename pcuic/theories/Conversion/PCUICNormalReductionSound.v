@@ -33,7 +33,7 @@ Proof.
     now apply spec_sym_pb.
 Qed.
 
-Definition normalize_term_with_certificate {norm : DeepNormalizationWitnesses Σ}
+Definition normalize_term_with_certificate {norm : DeepNormalizationIn Σ}
     Γ t A (ht : typing Σ Γ t A) : term_head_certificate Σ Γ t A.
 Proof.
   destruct (validity_sort_full ht) as [s hA].
@@ -62,7 +62,7 @@ Proof. exact (fun h => normal_derivation_red_trans _ _ h v). Qed.
     uniqueness then justify the whole raw sequence, without subject
     reduction or soundness of each individual raw step. *)
 Theorem deep_whred_typed_sound {cf : checker_flags} {Σ : global_env_ext}
-    {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}
+    {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}
     (hTest : IrrelevantCaseTestConsistent Σ) Γ t u A :
   typing Σ Γ t A -> typing Σ Γ u A -> whred Σ Γ t u ->
   cumulSpec0 typing Σ Γ Conv t u A.

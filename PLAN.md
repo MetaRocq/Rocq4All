@@ -1,5 +1,65 @@
 # Plan toward a certified conversion and type checker
 
+## Current assumptions after removing binary normalization (2026-09-18)
+
+`DeepNormalizationIn` now contains only `deep_type_normalization_in` and
+`deep_normalization_in`. The `deep_conv_normalization_in` field and every
+source use have been removed. Property 1 is the explicit
+`DeepTypeCtorInjStatement Σ` hypothesis `hInj`; the previous
+`deep_type_ctor_inj` proof has been removed. `type_ctor_inj_closed` only
+translates that hypothesis to the equivalent legacy presentation.
+
+This is a partial replacement of the former foundation: **Property 1 alone
+has not recovered every consequence of the deleted binary assumption.**
+No new axiom or admitted proof fills the gaps. The remaining obligations are
+visible parameters of the results that need them:
+
+| Result | Metatheory premises beyond flags and environment |
+| --- | --- |
+| `deep_normalize`, `deep_nf_unique`, `deep_type_nf_unique` | `wf Σ`, unary `DeepNormalizationIn Σ` |
+| `cumulSpec0_typing` and its aliases | `wf Σ`, explicit `CumulTypingStatement Σ` |
+| `type_ctor_inj_closed` | `DeepTypeCtorInjStatement Σ` |
+| `head_sound_closed`, `sound_closed` | `wf Σ`, unary normalization, both let-free restrictions, endpoint typing, Property 1 |
+| `coincidence` | All soundness premises, plus `DeepTypeComparisonComplete`, `NeutralInversionStatement`, `CanonicalNeutralStatement`, `ConstructorInjStatement`, `CoFixInjStatement` |
+| `deep_nf_sound`, `normalized_conversion_sound` | `wf Σ`, unary normalization, endpoint typing, both let-free restrictions |
+| `deep_nf_complete`, `normalized_conversion_complete` | Explicit `NormalComparisonComplete`; computed normal forms additionally use well-formedness and unary normalization |
+| `deep_conv_dec`, `compare_typed_terms`, `compare_normalization_witnesses` | Normal-form soundness premises plus `NormalComparisonComplete` |
+| `check_inferred_type` and its witness-based variant | `wf Σ`, unary normalization, endpoint typing, Property 1, both let-free restrictions, `DeepTypeComparisonComplete` |
+
+`NormalComparisonComplete` explicitly states the outstanding equality
+consequence of the old field: supplied normal forms of convertible terms at
+the same type compare equal. It supplies neither witnesses nor endpoint
+typing, but retaining it as a checker premise is **not** a proof that Property
+1 suffices. It is intentionally absent from normalization and soundness.
+The checked-telescope wrappers discharge only the two declaration restrictions.
+
+The first missing proof is endpoint typing. The former proof obtained the
+right endpoint's normalization from the binary field and read its typing from
+that derivation. Property 1 only relates already-typed weak-head normal types.
+The earlier independent endpoint-typing proof still assumed several retyping
+obligations (branch substitution, fix/cofix unfolding, projections and case
+transport), so restoring it would not by itself close this gap.
+
+Completeness also requires more proof work: the neutral case of Property 1
+returns neutral conversion, not an inversion into heads and eliminator
+arguments. The pre-binary mutual comparator proof explicitly left neutral
+and inductive-term cases open. The next work is to discharge the named typing,
+comparison and inversion obligations without appealing to binary normalization.
+
+**Validation:** `PATH=/opt/opam/rocq-dev/bin:$PATH make -j4 all` passed
+with Rocq 9.4+alpha, including the checker tests and the explicit Property 1
+and soundness-interface checks. Compiled `Check`/`Print` output confirms the
+two-field class and the hypotheses listed above. `Print Assumptions` on the
+public results reports the existing guard checker assumptions and Rocq
+primitive assumptions; no axiom or admitted proof was added. `git diff --check`
+passes.
+
+## Historical audit before the binary field was removed
+
+The remainder records the earlier development with the stronger normalization
+class. Its claims that endpoint typing, Property 1 and inversion were discharged
+do not describe the current theorem signatures; the table above supersedes them.
+
 Initial audit: 2026-09-17, branch `Rocq4Lean-spec-only`, commit `d62bf0ef`.
 `git pull --ff-only` reported that the branch was already up to date.
 Updated after removing unused legacy source files.
@@ -338,51 +398,3 @@ cofix declaration types containing lets, spine zeta steps and coincidence for
 applied cofixpoints. A compiled interface audit checks soundness and coincidence
 with exactly the four premises listed above; the axiom inventory is unchanged.
 The clean and incremental theorem audits produce identical output.
-
-## The normalizer, 2026-09-18
-
-`DeepNormalizationIn` now has its three fields in `Prop`: the assumption
-asserts that deep normal forms exist and yields no witness. Normal forms
-therefore have to be computed by a function whose termination the
-assumption justifies, instead of being projected out of it. The interim
-class `DeepNormalizationWitnesses` states the same fields in `Type`; the
-existing proofs read their witnesses from it, and it goes away with the
-last use. The stages, each leaving the build green:
-
-1. Class change (done): `DeepNormalizationIn` in `Prop`, the witnesses in
-   the interim class, every consumer on the interim class.
-2. Domain (done): `Conversion/PCUICNormalDomain.v` states a `Prop`-valued
-   inductive `dom` on the INPUTS of the normalization judgments (context,
-   term, expected type), one constructor per rule, with every recursive
-   premise quantified over the values the function may compute for the
-   rule's intermediate results, so that the recursion needs no transport.
-   `normal_derivation_dom` derives the domain from any derivation, using
-   determinism once, and `dom_type_of_typing`, `dom_normal_of_typing` give
-   the domain of every typed input from the assumption. Neutral types are
-   handled through `infer_raw`, the deterministic raw inferred type, and
-   spine result types are unique since the spine rules only unfold and
-   reduce the telescope while arguments remain.
-3. Weak-head machine: a purely syntactic function deciding which step
-   rule applies to a term, with the irrelevant-match test normalizing the
-   two comparison types recursively, iterated to a weak-head normal form.
-   The function carries no typing: derivations in `Type` would need
-   subject reduction for the new strategy, whose proof itself rests on
-   normalization witnesses, so the function computes and the derivations
-   only specify it (option 1, decided 2026-09-18). The domain's tests are
-   accordingly stated on the syntactic case data (declared inductive, single
-   constructor, single branch) rather than on `irrelevant_case_data`.
-4. Deep normalizer: structural recursion on the domain through its
-   projections (Braga style, the domain being in `Prop`), producing normal
-   forms, inferred types of neutrals and spine result types.
-5. Specification: the function agrees with every `normal_derivation` on its
-   input, by induction on the derivation using determinism, so its results
-   are deep normal forms under the assumption, as `∥ deep_normal ... ∥`;
-   the lemmas of `PCUICDeepNormalize` (uniqueness, completeness,
-   soundness, decision) are restated on the function with squashed
-   conclusions where a witness was previously returned.
-6. Migration: every `destruct` of an interim witness becomes a call of the
-   function and the theorem that used it moves to `Prop` where its
-   statement is not already there (the checker's positive verdict is
-   already squashed); the interim class is deleted and the main theorems
-   assume only the `Prop`-valued class.
-

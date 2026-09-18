@@ -440,19 +440,15 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_spine Γ (B {0 := a}) args ns T) ->
     normal_derivation (nj_spine Γ (tProd na A B) (a :: args)
       (nfCons (nfArg na.(binder_relevance) nA nB n) ns) T)
-(* The telescope is unfolded and reduced only while arguments remain, so that
-   the result type of a spine is determined by the arguments: a trailing
-   unfolding or reduction would carry nothing, and its absence makes the
-   normalizer's spine result unique. *)
-| dn_spine_let Γ na b B T a args ns T' :
-    normal_derivation (nj_spine Γ (T {0 := b}) (a :: args) ns T') ->
-    normal_derivation (nj_spine Γ (tLetIn na b B T) (a :: args) ns T')
-| dn_spine_step Γ T U s a args ns T' :
+| dn_spine_let Γ na b B T args ns T' :
+    normal_derivation (nj_spine Γ (T {0 := b}) args ns T') ->
+    normal_derivation (nj_spine Γ (tLetIn na b B T) args ns T')
+| dn_spine_step Γ T U s args ns T' :
     typing Σ Γ T (tSort s) ->
     normal_derivation (nj_step Γ T U) ->
     cumulSpec0 typing Σ Γ Conv T U (tSort s) ->
-    normal_derivation (nj_spine Γ U (a :: args) ns T') ->
-    normal_derivation (nj_spine Γ T (a :: args) ns T')
+    normal_derivation (nj_spine Γ U args ns T') ->
+    normal_derivation (nj_spine Γ T args ns T')
 
 (* Deep neutrals retain the types of dependent subterms. The type of a
    neutral is INFERRED: the declared type of a variable or constant, the
@@ -654,52 +650,17 @@ Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A n s)). Qed.
     Types and inhabitants have separate operations, as in the artifact's
     normalization judgments. The term operation returns both normal forms.
     Explicit sortings avoid assuming validity of typing at this stage.
-
-    The last field is the BINARY form, the artifact's [DeclToDn]
-    (DecideConv/theories/Corollaries.v): two convertible terms normalize,
-    at their common type and with one normal form for that type, to normal
-    forms the comparator identifies.  The artifact obtains it from its
-    logical relation; here it is part of the assumption, and it is what the
-    inversion properties of the specification are read off. *)
+    This asserts existence of normal forms only. In particular, it does not
+    assume that declaratively convertible terms have equal normal forms.
+    Type-constructor injectivity (Property 1) is a separate hypothesis,
+    [PCUICNormalInjectivity.DeepTypeCtorInjStatement]. *)
 Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
-  deep_type_normalizes : forall Γ A s, typing Σ Γ A (tSort s) ->
-    ∥ { nA : normal_form & deep_type Σ Γ A nA s } ∥;
-  deep_normalizes : forall Γ t A s,
-    typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
-    ∥ { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } } ∥;
-  deep_conv_normalizes : forall Γ t u A s,
-    cumulSpec0 typing Σ Γ Conv t u A -> typing Σ Γ A (tSort s) ->
-    ∥ { nA : normal_form & { n : normal_form & { m : normal_form &
-      deep_normal Σ Γ t n A nA s × deep_normal Σ Γ u m A nA s ×
-      (normal_form_eqb Σ n m = true) } } } ∥
-}.
-
-(** The three fields live in [Prop]: the assumption asserts that derivations
-    exist and yields no witness, so a normal form has to be COMPUTED, by a
-    function whose termination the assumption justifies. Until that function
-    replaces every use, the proofs below and downstream read their witnesses
-    from the interim class [DeepNormalizationWitnesses], which states the same
-    three fields in [Type]; it is scaffolding, to be removed with the last
-    use. Any instance of it gives an instance of the assumption. *)
-Class DeepNormalizationWitnesses {cf : checker_flags} (Σ : global_env_ext) := {
   deep_type_normalization_in : forall Γ A s, typing Σ Γ A (tSort s) ->
     { nA : normal_form & deep_type Σ Γ A nA s };
   deep_normalization_in : forall Γ t A s,
     typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
-    { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } };
-  deep_conv_normalization_in : forall Γ t u A s,
-    cumulSpec0 typing Σ Γ Conv t u A -> typing Σ Γ A (tSort s) ->
-    { nA : normal_form & { n : normal_form & { m : normal_form &
-      deep_normal Σ Γ t n A nA s × deep_normal Σ Γ u m A nA s ×
-      (normal_form_eqb Σ n m = true) } } }
+    { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } }
 }.
-
-#[export] Instance deep_normalization_of_witnesses {cf : checker_flags}
-    {Σ : global_env_ext} (w : DeepNormalizationWitnesses Σ) : DeepNormalizationIn Σ :=
-  {| deep_type_normalizes := fun Γ A s h => sq (deep_type_normalization_in Γ A s h);
-     deep_normalizes := fun Γ t A s ht hA => sq (deep_normalization_in Γ t A s ht hA);
-     deep_conv_normalizes := fun Γ t u A s hc hA =>
-       sq (deep_conv_normalization_in Γ t u A s hc hA) |}.
 
 Section CaseData.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -1001,7 +962,7 @@ Defined.
     case data. This function does not assume decidability of conversion. The
     later equi-normalization theorem will identify its boolean test with the
     declarative conversion premise of [cumul_iota_irrel]. *)
-Definition normalize_irrelevant_case {norm : DeepNormalizationWitnesses Σ} :
+Definition normalize_irrelevant_case {norm : DeepNormalizationIn Σ} :
     { nl : normal_form & { nr : normal_form & irrelevant_case_outcome nl nr } }.
 Proof.
   destruct (deep_type_normalization_in (ic_context d) (ic_left d) d.(ic_sort)
