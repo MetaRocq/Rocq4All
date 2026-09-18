@@ -800,3 +800,73 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
 Qed.
 
 End Deep.
+
+(** * The closure lemma, as it is used *)
+Section ClosureLemma.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : DeepTypeCtorInjStatement Σ).
+Context (gaps : CumulTypingStatement Σ).
+Context (htel : ind_telescope_let_free Σ).
+Context (hHead : HeadSound Σ).
+Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
+Context (no_records : forall p mdecl idecl cdecl pdecl,
+  declared_projection Σ p mdecl idecl cdecl pdecl -> False).
+Context (hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y).
+Context (no_data : forall Ξ Ξ' v g', nf_related Σ Ξ Ξ' v g' ->
+  (∑ i u args, v = mkApps (tInd i u) args) + (∑ i k u args, v = mkApps (tConstruct i k u) args) +
+  (∑ mfix idx args, v = mkApps (tCoFix mfix idx) args) -> False).
+
+(** A typed term is a closure related to itself: normalization provides its
+    normal form, and a proof is related to itself as a proof. *)
+Lemma clos_rel_refl {Γ t A} : wf_local Σ Γ -> typing Σ Γ t A -> clos_rel Σ Γ Γ t t.
+Proof using wfΣ norm.
+  intros w ht. destruct (PCUICValidityFull.validity_sort_full ht) as [s hA].
+  destruct (Sort.is_prop s) eqn:p.
+  - destruct s; try discriminate p. apply cr_proof; exists A; exact (ht, hA).
+  - destruct (deep_normalization_in Γ t A s ht hA) as (nA & n & h).
+    apply (clos_rel_of_nf eq_refl); [|exact (well_subst_ids w)|exact (well_subst_ids w)].
+    exact (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p h h (normal_form_eqb_refl _ _)
+      (normal_form_eqb_refl _ _)).
+Qed.
+
+(** A well-formed context is related to itself. *)
+Lemma ctx_rel_refl {Γ} : wf_local Σ Γ -> ctx_rel (Σ := Σ) Γ Γ.
+Proof using wfΣ norm.
+  intro w. repeat split.
+  - intros i b e. exists b. split; [exact e|].
+    destruct (nth_error Γ i) as [d|] eqn:ed; [|discriminate e]. cbn in e. noconf e.
+    pose proof (PCUICWeakeningTyp.All_local_env_nth_error_weaken wfΣ w ed) as hj.
+    destruct hj as (hb & _). cbn in hb.
+    match goal with H : decl_body d = Some b |- _ => rw H in hb end. cbn in hb.
+    exact (clos_rel_refl w hb).
+  - intros i b' e. now exists b'.
+  - intros i d d' e e'. rw e in e'. noconf e'.
+    pose proof (PCUICWeakeningTyp.All_local_env_nth_error_weaken wfΣ w e) as hj.
+    destruct hj as (_ & s & ht & _). cbn in ht. exact (clos_rel_refl w ht).
+Qed.
+
+(** Related closures that are types have equal normal forms. *)
+Theorem closure_type {Δ Δ' T T' n n' s s'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' -> clos_rel Σ Δ Δ' T T' ->
+  deep_type Σ Δ T n s -> deep_type Σ Δ' T' n' s' -> normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros w w' hctx hc D D'.
+  exact (deep_closure hInj gaps htel hHead hirr no_records hfrag no_data D Δ' T T' n' s'
+    w w' hctx hc whred_refl (deep_type_typing _ _ _ _ _ D) D').1.
+Qed.
+
+(** Related closures that are terms at related types have equal normal
+    forms. *)
+Theorem closure_term {Δ Δ' T T' A A' n n' nA nA' s s'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  clos_rel Σ Δ Δ' T T' -> clos_rel Σ Δ Δ' A A' ->
+  deep_normal Σ Δ T n A nA s -> deep_normal Σ Δ' T' n' A' nA' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros w w' hctx hc hcA D D'.
+  exact (deep_closure hInj gaps htel hHead hirr no_records hfrag no_data D Δ' T T' A' n' nA' s'
+    w w' hctx hc whred_refl (deep_normal_typing _ _ _ _ _ _ D).2 hcA D').1.
+Qed.
+
+End ClosureLemma.
