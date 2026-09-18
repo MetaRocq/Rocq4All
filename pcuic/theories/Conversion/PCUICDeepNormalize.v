@@ -1,7 +1,7 @@
 (* Distributed under the terms of the MIT license. *)
 (** Deep normalization as a function on well typed terms.
 
-   [DeepNormalizationIn] supplies, for a term typed at a type whose sort is
+   [DeepNormalizationWitnesses] supplies, for a term typed at a type whose sort is
    known, a normal form of the term and one of its type. Validity supplies
    the sort, so [deep_normalize] needs a typing derivation and nothing else.
    Uniqueness of normal forms makes the result independent of the derivation,
@@ -26,7 +26,7 @@ Local Open Scope type_scope.
 
 Section DeepNormalize.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 (* ========================================================================== *)
 (** * Types                                                                   *)

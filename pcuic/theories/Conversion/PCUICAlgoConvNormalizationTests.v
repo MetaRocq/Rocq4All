@@ -11,7 +11,7 @@ Set Default Goal Selector "!".
 
 Section ReductionExamples.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ} (hTest : IrrelevantCaseTestConsistent Σ).
+  {norm : DeepNormalizationWitnesses Σ} (hTest : IrrelevantCaseTestConsistent Σ).
 
 (** In contrast to subject reduction, this route uses the contractum typing
     that the algorithm already carries. No beta or product-path premise is

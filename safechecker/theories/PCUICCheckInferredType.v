@@ -13,7 +13,7 @@ Local Open Scope type_scope.
 
 Section TypeChecking.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 Lemma normalized_types_complete {Γ A B nA nB sA sB S} :
   deep_type Σ Γ A nA sA -> deep_type Σ Γ B nB sB ->

@@ -27,7 +27,7 @@ Local Open Scope type_scope.
 
 Section DeepTypeJoin.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context {norm : DeepNormalizationIn Σ}.
+Context {norm : DeepNormalizationWitnesses Σ}.
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (gaps : CumulTypingStatement Σ).

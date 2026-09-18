@@ -658,6 +658,26 @@ Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A n s)). Qed.
     logical relation; here it is part of the assumption, and it is what the
     inversion properties of the specification are read off. *)
 Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
+  deep_type_normalizes : forall Γ A s, typing Σ Γ A (tSort s) ->
+    ∥ { nA : normal_form & deep_type Σ Γ A nA s } ∥;
+  deep_normalizes : forall Γ t A s,
+    typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
+    ∥ { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } } ∥;
+  deep_conv_normalizes : forall Γ t u A s,
+    cumulSpec0 typing Σ Γ Conv t u A -> typing Σ Γ A (tSort s) ->
+    ∥ { nA : normal_form & { n : normal_form & { m : normal_form &
+      deep_normal Σ Γ t n A nA s × deep_normal Σ Γ u m A nA s ×
+      (normal_form_eqb Σ n m = true) } } } ∥
+}.
+
+(** The three fields live in [Prop]: the assumption asserts that derivations
+    exist and yields no witness, so a normal form has to be COMPUTED, by a
+    function whose termination the assumption justifies. Until that function
+    replaces every use, the proofs below and downstream read their witnesses
+    from the interim class [DeepNormalizationWitnesses], which states the same
+    three fields in [Type]; it is scaffolding, to be removed with the last
+    use. Any instance of it gives an instance of the assumption. *)
+Class DeepNormalizationWitnesses {cf : checker_flags} (Σ : global_env_ext) := {
   deep_type_normalization_in : forall Γ A s, typing Σ Γ A (tSort s) ->
     { nA : normal_form & deep_type Σ Γ A nA s };
   deep_normalization_in : forall Γ t A s,
@@ -669,6 +689,13 @@ Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
       deep_normal Σ Γ t n A nA s × deep_normal Σ Γ u m A nA s ×
       (normal_form_eqb Σ n m = true) } } }
 }.
+
+#[export] Instance deep_normalization_of_witnesses {cf : checker_flags}
+    {Σ : global_env_ext} (w : DeepNormalizationWitnesses Σ) : DeepNormalizationIn Σ :=
+  {| deep_type_normalizes := fun Γ A s h => sq (deep_type_normalization_in Γ A s h);
+     deep_normalizes := fun Γ t A s ht hA => sq (deep_normalization_in Γ t A s ht hA);
+     deep_conv_normalizes := fun Γ t u A s hc hA =>
+       sq (deep_conv_normalization_in Γ t u A s hc hA) |}.
 
 Section CaseData.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -970,7 +997,7 @@ Defined.
     case data. This function does not assume decidability of conversion. The
     later equi-normalization theorem will identify its boolean test with the
     declarative conversion premise of [cumul_iota_irrel]. *)
-Definition normalize_irrelevant_case {norm : DeepNormalizationIn Σ} :
+Definition normalize_irrelevant_case {norm : DeepNormalizationWitnesses Σ} :
     { nl : normal_form & { nr : normal_form & irrelevant_case_outcome nl nr } }.
 Proof.
   destruct (deep_type_normalization_in (ic_context d) (ic_left d) d.(ic_sort)

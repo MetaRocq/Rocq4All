@@ -338,3 +338,36 @@ cofix declaration types containing lets, spine zeta steps and coincidence for
 applied cofixpoints. A compiled interface audit checks soundness and coincidence
 with exactly the four premises listed above; the axiom inventory is unchanged.
 The clean and incremental theorem audits produce identical output.
+
+## The normalizer, 2026-09-18
+
+`DeepNormalizationIn` now has its three fields in `Prop`: the assumption
+asserts that deep normal forms exist and yields no witness. Normal forms
+therefore have to be computed by a function whose termination the
+assumption justifies, instead of being projected out of it. The interim
+class `DeepNormalizationWitnesses` states the same fields in `Type`; the
+existing proofs read their witnesses from it, and it goes away with the
+last use. The stages, each leaving the build green:
+
+1. Class change (done): `DeepNormalizationIn` in `Prop`, the witnesses in
+   the interim class, every consumer on the interim class.
+2. Domain: a `Prop`-valued inductive on the INPUTS of the normalization
+   judgments (context, term, expected type, sort), mirroring the recursive
+   structure of `normal_derivation`, with the intermediate values of the
+   derivation existentially bound, and the small-inversion projections the
+   Braga method needs to recurse on it. Every typed input is in the domain,
+   by the assumption plus determinism of the judgment.
+3. Weak-head machine: decide which step rule applies to a typed term, with
+   the irrelevant-match test calling the type normalizer recursively, and
+   iterate to a weak-head normal form, carrying the typing of the reduct
+   along by subject reduction.
+4. Deep normalizer: recursion on the domain, producing the normal forms
+   together with a `normal_derivation` in `Type`, built from the typing
+   derivation of the input by inversion at each node.
+5. Specification: the computed pair is a `deep_normal` derivation, so the
+   lemmas of `PCUICDeepNormalize` (uniqueness, completeness, soundness,
+   decision) hold of the computed function.
+6. Migration: every `destruct` of an interim witness becomes a call of the
+   function; the interim class is deleted and the main theorems assume only
+   the `Prop`-valued class.
+

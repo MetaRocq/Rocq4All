@@ -87,7 +87,7 @@ End TelescopeArguments.
 
 Section Parameters.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 (** Deep normalization of an applied inductive exposes the spine through
     its declared arity. This recovers parameter typing directly; no

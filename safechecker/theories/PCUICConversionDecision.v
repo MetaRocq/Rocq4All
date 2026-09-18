@@ -14,7 +14,7 @@ Local Open Scope type_scope.
 
 Section Comparison.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 Lemma normalized_conversion_complete {Γ pb t u A n m nA nB s s'} :
   deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m A nB s' ->
@@ -90,7 +90,7 @@ End Comparison.
 
 Section CheckedEnvironment.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+  {norm : DeepNormalizationWitnesses Σ}.
 
 (** [None] reports unsupported declaration telescopes, not non-conversion. *)
 Definition check_normalized_conversion {Γ pb t u A n m nA nB s s'}
