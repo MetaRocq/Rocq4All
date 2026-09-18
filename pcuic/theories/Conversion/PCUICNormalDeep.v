@@ -79,7 +79,7 @@ Context (no_data : forall Ξ Ξ' v g', nf_related Σ Ξ Ξ' v g' ->
   (∑ mfix idx args, v = mkApps (tCoFix mfix idx) args) -> False).
 Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ') (hctx : ctx_rel (Σ := Σ) Δ Δ').
 
-Local Notation shyp := (sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
+Local Abbreviation shyp := (sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
 
 (** A reduction of the left closure to a weak-head normal form is matched by
     a reduction of the right one to the same head. *)
@@ -120,3 +120,144 @@ Proof using wfΣ.
 Qed.
 
 End Tools.
+
+Section Deep.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : DeepTypeCtorInjStatement Σ).
+Context (gaps : CumulTypingStatement Σ).
+Context (htel : ind_telescope_let_free Σ).
+Context (hHead : HeadSound Σ).
+Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
+Context (no_records : forall p mdecl idecl cdecl pdecl,
+  declared_projection Σ p mdecl idecl cdecl pdecl -> False).
+Context (hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y).
+Context (no_data : forall Ξ Ξ' v g', nf_related Σ Ξ Ξ' v g' ->
+  (∑ i u args, v = mkApps (tInd i u) args) + (∑ i k u args, v = mkApps (tConstruct i k u) args) +
+  (∑ mfix idx args, v = mkApps (tCoFix mfix idx) args) -> False).
+
+Local Abbreviation hrel Δ Δ' := (head_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
+Local Abbreviation nrel Δ Δ' := (neutral_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
+
+(** The conclusion for types: equal normal forms, and equal sorts. *)
+Definition type_concl (n n' : normal_form) (s s' : sort) : Type :=
+  (normal_form_eqb Σ n n' = true) × (normal_sort_eqb Σ s s' = true).
+
+(** The motive of the deep lemma. The subject of a type or term derivation
+    is a reduct of the left term of the closure. *)
+Definition K_prop (j : normalization_judgment) : Type :=
+  match j with
+  | nj_type Δ T0 n s => forall Δ' T T' n' s',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      clos_rel Σ Δ Δ' T T' -> whred Σ Δ T T0 -> typing Σ Δ T (tSort s) ->
+      deep_type Σ Δ' T' n' s' -> type_concl n n' s s'
+  | nj_type_whnf Δ W n s => forall Δ' W' n' s',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      hrel Δ Δ' W W' -> deep_type Σ Δ' W' n' s' -> type_concl n n' s s'
+  | nj_normal Δ T0 n A nA s => forall Δ' T T' A' n' nA' s',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      clos_rel Σ Δ Δ' T T' -> whred Σ Δ T T0 -> typing Σ Δ T A ->
+      clos_rel Σ Δ Δ' A A' -> deep_normal Σ Δ' T' n' A' nA' s' ->
+      (normal_form_eqb Σ n n' = true) × (normal_form_eqb Σ nA nA' = true)
+  | nj_normal_whnf Δ W n A0 nA s => forall Δ' T T' A A' n' nA' s',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      clos_rel Σ Δ Δ' T T' -> whred Σ Δ T W -> whnf Σ Δ W -> typing Σ Δ T A ->
+      typing Σ Δ A (tSort s) -> whred Σ Δ A A0 -> whnf Σ Δ A0 ->
+      clos_rel Σ Δ Δ' A A' -> Sort.is_prop s = false ->
+      deep_normal Σ Δ' T' n' A' nA' s' ->
+      (normal_form_eqb Σ n n' = true) × (normal_form_eqb Σ nA nA' = true)
+  | nj_neutral Δ N n A s => forall Δ' N' n' A' s',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      nrel Δ Δ' N N' -> normal_derivation Σ (nj_neutral Δ' N' n' A' s') ->
+      (normal_form_eqb Σ n n' = true) × clos_rel Σ Δ Δ' A A'
+  | _ => unit
+  end.
+
+(** Types: the reduction phase. *)
+Lemma K_type_red {Γ A A0 nA s} :
+  normal_derivation Σ (nj_red_type Γ A A0 s) -> K_prop (nj_type_whnf Γ A0 nA s) ->
+  K_prop (nj_type Γ A nA s).
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros hr IH Δ' T T' n' s' w w' hctx hc rT hT D'.
+  inversion hr; subst.
+  pose proof (deep_type_typing _ _ _ _ _ D') as hT'.
+  match goal with r : normal_derivation _ (nj_red _ A A0), v : normal_derivation _ (nj_whnf _ A0) |- _ =>
+    destruct (present_red hInj gaps htel hHead hirr no_records hfrag no_data w w' hctx hc
+      (type_sim_hyp hT hT') (whred_trans rT r) v) as (W' & r' & hh) end.
+  exact (IH Δ' W' n' s' w w' hctx hh
+    (deep_type_reduct gaps (whred_typing gaps hHead hT' r') r' D')).
+Qed.
+
+(** The right derivation of a sort. *)
+Lemma deep_type_sort_inv {Γ s n S} :
+  deep_type Σ Γ (tSort s) n S -> (n = nfSort s) × (normal_sort_eqb Σ S (Sort.super s) = true).
+Proof using wfΣ.
+  intro h. unfold deep_type in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ (tSort s) ?t) |- _ =>
+    pose proof (whred_tSort r) as ee; subst t end.
+  match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  - split; [reflexivity|assumption].
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ (tSort _) _ _ _) |- _ =>
+      exact (deep_whne_not_sort _ _ _ (normal_derivation_neutral_whne H)) end.
+Qed.
+
+(** The right derivation of a product. *)
+Lemma deep_type_prod_inv {Γ na A B n S} :
+  deep_type Σ Γ (tProd na A B) n S ->
+  ∑ nA nB s1 s2, (n = nfProd na.(binder_relevance) nA nB) ×
+    (normal_sort_eqb Σ S (Sort.sort_of_product s1 s2) = true) ×
+    deep_type Σ Γ A nA s1 × deep_type Σ (Γ ,, vass na A) B nB s2.
+Proof using wfΣ.
+  intro h. unfold deep_type in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ (tProd na A B) ?t) |- _ =>
+    pose proof (whred_tProd r) as ee; subst t end.
+  match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  - eexists _, _, _, _. split; [reflexivity|]. split; [eassumption|]. split; eassumption.
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ (tProd _ _ _) _ _ _) |- _ =>
+      exact (deep_whne_not_product _ _ _ _ _ (normal_derivation_neutral_whne H)) end.
+Qed.
+
+(** Types: a sort. *)
+Lemma K_type_sort {Γ s S} :
+  normal_sort_eqb Σ S (Sort.super s) = true -> K_prop (nj_type_whnf Γ (tSort s) (nfSort s) S).
+Proof using wfΣ.
+  intros eS Δ' W' n' s' w w' hctx hh D'.
+  inversion hh as [s0 s0' es| |N N' hN]; subst.
+  - destruct (deep_type_sort_inv D') as [-> eS']. split; [exact es|].
+    eapply normal_sort_eqb_trans; [exact eS|].
+    eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_super es)|].
+    now apply normal_sort_eqb_sym.
+  - inversion hN.
+Qed.
+
+(** Types: a product. *)
+Lemma K_type_prod {Γ na A B s1 s2 S nA nB} :
+  normal_sort_eqb Σ S (Sort.sort_of_product s1 s2) = true ->
+  deep_type Σ Γ A nA s1 -> deep_type Σ (Γ ,, vass na A) B nB s2 ->
+  K_prop (nj_type Γ A nA s1) -> K_prop (nj_type (Γ ,, vass na A) B nB s2) ->
+  K_prop (nj_type_whnf Γ (tProd na A B) (nfProd na.(binder_relevance) nA nB) S).
+Proof using wfΣ.
+  intros eS hA hB IHA IHB Δ' W' n' s' w w' hctx hh D'.
+  inversion hh as [|na0 na' A0 A' B0 B' er hcA hcB|N N' hN]; subst.
+  - destruct (deep_type_prod_inv D') as (nA' & nB' & s1' & s2' & -> & eS' & hA' & hB').
+    destruct (IHA Δ' A A' nA' s1' w w' hctx hcA whred_refl (deep_type_typing _ _ _ _ _ hA) hA')
+      as [eA e1].
+    pose proof (wext := typing_wf_local (deep_type_typing _ _ _ _ _ hB)).
+    pose proof (wext' := typing_wf_local (deep_type_typing _ _ _ _ _ hB')).
+    destruct (IHB _ B B' nB' s2' wext wext' (ctx_rel_ext hctx wext wext' hcA) hcB whred_refl
+      (deep_type_typing _ _ _ _ _ hB) hB') as [eB e2].
+    split.
+    + cbn [normal_form_eqb]. rw er eA eB. now rw eqb_refl.
+    + eapply normal_sort_eqb_trans; [exact eS|].
+      eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sort_of_product e1 e2)|].
+      now apply normal_sort_eqb_sym.
+  - inversion hN.
+Qed.
+
+End Deep.
