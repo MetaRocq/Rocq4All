@@ -149,6 +149,45 @@ them as closures. This is what replaces hereditary substitution, whose
 call-by-value recursion on `nf(c[σ])` has no decreasing measure here (the
 type of a later argument is a substitution instance and may be larger).
 
+**Typed statement.** Normal forms are type-directed (eta-long at products
+and records, `nfProof` at propositions, domain and codomain normal forms
+stored in `nfLambda` and `nfApp`), so for the real judgments the lemma
+carries three pieces of data about types, none of which the model needs.
+
+- *Related target types.* For `D : nf(T : A)` and `D' : nf(T' : A')` the
+  types `A` and `A'` are themselves related closures. The lemma for a
+  reduction of types returns weak-head normal forms with the same head former
+  and related components, which gives `nA ≈ nA'` and the related domains and
+  codomains used under binders and along spines. For a neutral, the lemma
+  returns related inferred types; `B {0 := a}` is the closure of the
+  codomain extended by the closure of the argument, so related closures must
+  be closed under related instantiation.
+- *A declarative link to the source type.* If `T = g.[σ]` and the source
+  derivation is at type `G`, then `A` is declaratively convertible to
+  `G.[σ]`. It is a syntactic equality at the root (3.3) and is maintained by
+  Property 1: the weak-head normal form of `A` has the head former of the
+  one of `G.[σ]`, with convertible components, so the rule that produced the
+  source normal form (eta at a product, record eta, a constructor of an
+  inductive, a neutral) is the rule that `D` uses, and the link holds again
+  for the components. Substitutivity of declarative conversion transports the
+  link through beta. This is where `DeepTypeCtorInjStatement` is used; no
+  conversion between neutral TERMS is ever inverted.
+- *Typed substitutions and related contexts.* `σ` and `σ'` are
+  `well_subst`, which `whred1_inst` and the transport of links need; each
+  entry carries the link between its expected type and the type of its own
+  source. The contexts `Δ` and `Δ'` are related pointwise, for the inferred
+  type of a variable.
+
+A term of sort type is normalized either as a type or as a term at a sort;
+the two normal forms coincide rule by rule, and the lemma uses that bridge
+when the head of a neutral type is replaced by its closure.
+
+**Checked so far.** `whred1_inst` in
+[PCUICNormalInst.v](pcuic/theories/Conversion/PCUICNormalInst.v): weak-head
+steps commute with well-typed substitutions, up to absorption of a local
+definition, with the instance of the irrelevant-match step as a hypothesis
+(step 2 discharges it).
+
 **Checked model.** [PCUICNormalClosureModel.v](pcuic/theories/Conversion/PCUICNormalClosureModel.v)
 proves (K) for the lambda fragment with an untyped deep normalizer:
 `closure_lemma`, with exactly the three-level induction above (size of `D`,
