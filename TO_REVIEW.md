@@ -3,6 +3,12 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: the checker compares through `deep_conv_dec`.**
+`PCUICConversionDecision.compare_typed_terms` now normalizes both terms with
+`deep_normalize` and decides with `deep_conv_dec`; it no longer asks the
+caller for a sorting of the common type, and `compare_typed_terms_answer`
+says its boolean is the comparison of the two computed normal forms.
+
 **2026-09-18: deep normalization as a function.** `Conversion/PCUICDeepNormalize.v`
 defines `deep_normalize`, which sends a typing derivation `Σ ;;; Γ |- t : A`
 to the normal form of `t` and the normal form of `A` (`deep_nf`,
