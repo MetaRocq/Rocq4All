@@ -173,16 +173,23 @@ carries three pieces of data about types, none of which the model needs.
   link through beta. This is where `DeepTypeCtorInjStatement` is used; no
   conversion between neutral TERMS is ever inverted.
 - *Typed substitutions and related contexts.* `σ` and `σ'` are
-  `well_subst`, which `whred1_inst` and the transport of links need; each
-  entry carries the link between its expected type and the type of its own
-  source. The contexts `Δ` and `Δ'` are related pointwise, for the inferred
-  type of a variable.
+  `well_subst`, which `whred1_inst` needs. No link is stored in a closure:
+  `deep_type_agree` ([PCUICDeepTypeJoin.v](pcuic/theories/Conversion/PCUICDeepTypeJoin.v))
+  already proves uniqueness of types up to conversion from the allowed
+  assumptions, so the link between `A` and `G.[σ]` is derived from the typing
+  in `D` and `type_inst` when it is needed. The contexts `Δ` and `Δ'` are
+  related pointwise, for the inferred type of a variable.
 
 A term of sort type is normalized either as a type or as a term at a sort;
 the two normal forms coincide rule by rule, and the lemma uses that bridge
 when the head of a neutral type is replaced by its closure.
 
-**Checked so far.** `whred1_inst` in
+**Checked so far.** Related closures are closed under related
+instantiation, weakening, lifting and extension
+([PCUICNormalClosure.v](pcuic/theories/Conversion/PCUICNormalClosure.v));
+typed substitutions compose, and `nd_size` measures a derivation
+([PCUICNormalSize.v](pcuic/theories/Conversion/PCUICNormalSize.v)).
+`whred1_inst` in
 [PCUICNormalInst.v](pcuic/theories/Conversion/PCUICNormalInst.v): weak-head
 steps commute with well-typed substitutions, up to absorption of a local
 definition, with the instance of the irrelevant-match step as a hypothesis
