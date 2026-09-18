@@ -238,11 +238,13 @@ definition, with the instance of the irrelevant-match step as a hypothesis
 (step 2 discharges it).
 
 **Checked model.** [PCUICNormalClosureModel.v](pcuic/theories/Conversion/PCUICNormalClosureModel.v)
-proves (K) for the lambda fragment with an untyped deep normalizer:
-`closure_lemma`, with exactly the three-level induction above (size of `D`,
-closure of the head, source derivation) and application spines of related
-closures. It has no typing, no eta, no irrelevant test and no neutral type
-inference; those are what the development for the full calculus adds.
+proves (K) for the lambda fragment with an untyped deep normalizer, in the
+architecture described above: `closure_red` (the reduction case, with the
+left-structured relation, the right side unreduced, application as a
+congruence and the steps of the function position collected) and
+`closure_nf`, `closure_lemma'` (normal forms, from the reduction case). It
+has no typing, no eta, no irrelevant test and no neutral type inference;
+those are what the development for the full calculus adds.
 
 ### 3.3 Completeness from (K)
 
