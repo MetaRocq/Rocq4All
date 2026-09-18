@@ -21,11 +21,13 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICInstConv PCUICInstTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
-  PCUICNormalFormEquality.
+  PCUICNormalFormEquality PCUICNormalInst.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+Local Open Scope sigma_scope.
 
 Section Closures.
 Context {cf : checker_flags} (Σ : global_env_ext).
@@ -50,12 +52,14 @@ Inductive clos_rel (Δ Δ' : context) : term -> term -> Type :=
     #|Ξ| = #|Ξ'| ->
     nf_related Ξ Ξ' g g' ->
     Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' ->
-    (forall x, x < #|Ξ| -> clos_rel Δ Δ' (σ x) (σ' x)) ->
+    (forall x, clos_rel Δ Δ' (σ x) (σ' x)) ->
     clos_rel Δ Δ' g.[σ] g'.[σ'].
 
-(** Pointwise related substitutions out of contexts of a common length. *)
-Definition clos_sub (Δ Δ' : context) (k : nat) (σ σ' : nat -> term) : Type :=
-  forall x, x < k -> clos_rel Δ Δ' (σ x) (σ' x).
+(** Pointwise related substitutions. Entries beyond the source contexts are
+    irrelevant; asking for all of them keeps the lemmas free of bounds, and the
+    identity, the shifts, liftings and extensions all satisfy it. *)
+Definition clos_sub (Δ Δ' : context) (σ σ' : nat -> term) : Type :=
+  forall x, clos_rel Δ Δ' (σ x) (σ' x).
 
 Lemma nf_related_sym {Ξ Ξ' g g'} : nf_related Ξ Ξ' g g' -> nf_related Ξ' Ξ g' g.
 Proof using Type.
@@ -69,11 +73,75 @@ Proof using Type.
   induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH].
   - apply cr_rel.
   - apply (cr_clos Δ' Δ Ξ' Ξ g' g σ' σ (eq_sym el) (nf_related_sym hn) hσ' hσ).
-    intros x hx. apply IH. now rw el.
+    intro x. apply IH.
 Qed.
 
 (** The identity substitutions are related. *)
-Lemma clos_sub_ids Δ Δ' k : clos_sub Δ Δ' k ids ids.
-Proof using Type. intros x _. apply cr_rel. Qed.
+Lemma clos_sub_ids Δ Δ' : clos_sub Δ Δ' ids ids.
+Proof using Type. intro x. apply cr_rel. Qed.
 
 End Closures.
+
+Section ClosureInst.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** Related closures are closed under related instantiation. *)
+Lemma clos_rel_inst {Δ2 Δ2' Δ Δ' ρ ρ' t t'} :
+  wf_local Σ Δ -> wf_local Σ Δ' ->
+  Σ ;;; Δ ⊢ ρ : Δ2 -> Σ ;;; Δ' ⊢ ρ' : Δ2' -> clos_sub Σ Δ Δ' ρ ρ' ->
+  clos_rel Σ Δ2 Δ2' t t' -> clos_rel Σ Δ Δ' t.[ρ] t'.[ρ'].
+Proof using wfΣ.
+  intros w w' hρ hρ' hs h.
+  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH].
+  - exact (hs i).
+  - rw !inst_assoc.
+    exact (cr_clos Σ Δ Δ' Ξ Ξ' g g' _ _ el hn
+      (well_subst_compose w hσ hρ) (well_subst_compose w' hσ' hρ') IH).
+Qed.
+
+(** An equal normal form, as a closure under the identity. *)
+Lemma clos_rel_of_nf {Δ Δ' g g'} :
+  #|Δ| = #|Δ'| -> nf_related Σ Δ Δ' g g' ->
+  Σ ;;; Δ ⊢ ids : Δ -> Σ ;;; Δ' ⊢ ids : Δ' -> clos_rel Σ Δ Δ' g g'.
+Proof using Type.
+  intros el hn hi hi'.
+  pose proof (cr_clos Σ Δ Δ' Δ Δ' g g' ids ids el hn hi hi' (clos_sub_ids Σ Δ Δ')) as h.
+  now rw !subst_ids in h.
+Qed.
+
+(** Extension by a related pair. *)
+Lemma clos_sub_cons {Δ Δ' a a' σ σ'} :
+  clos_rel Σ Δ Δ' a a' -> clos_sub Σ Δ Δ' σ σ' -> clos_sub Σ Δ Δ' (a ⋅ σ) (a' ⋅ σ').
+Proof using Type. intros ha hs [|x]; [exact ha|exact (hs x)]. Qed.
+
+(** Weakening by one declaration, as a typed substitution. *)
+Lemma well_subst_shift {Δ d} : wf_local Σ (Δ ,, d) -> Σ ;;; Δ ,, d ⊢ ↑ : Δ.
+Proof using Type.
+  intro w. split.
+  - intros x decl hn. unfold shift. eapply meta_conv.
+    + eapply type_Rel; [exact w|]. cbn. exact hn.
+    + now sigma.
+  - intros x decl hn b hb. left. exists (S x), decl. unfold shift.
+    repeat split; [exact hn| |].
+    + rw hb. cbn. f_equal. rw rename_inst. apply inst_ext. now sigma.
+    + rw rename_inst. apply inst_ext. now sigma.
+Qed.
+
+Lemma clos_rel_shift {Δ Δ' d d' t t'} :
+  wf_local Σ (Δ ,, d) -> wf_local Σ (Δ' ,, d') ->
+  clos_rel Σ Δ Δ' t t' -> clos_rel Σ (Δ ,, d) (Δ' ,, d') t.[↑] t'.[↑].
+Proof using wfΣ.
+  intros w w'. apply (clos_rel_inst w w' (well_subst_shift w) (well_subst_shift w')).
+  intro x. apply cr_rel.
+Qed.
+
+(** Lifting under a pair of binders. *)
+Lemma clos_sub_up {Δ Δ' d d' σ σ'} :
+  wf_local Σ (Δ ,, d) -> wf_local Σ (Δ' ,, d') ->
+  clos_sub Σ Δ Δ' σ σ' -> clos_sub Σ (Δ ,, d) (Δ' ,, d') (⇑ σ) (⇑ σ').
+Proof using wfΣ.
+  intros w w' hs [|x]; [apply cr_rel|].
+  unfold up, subst_compose. cbn. exact (clos_rel_shift w w' (hs x)).
+Qed.
+
+End ClosureInst.
