@@ -869,4 +869,39 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
     w w' hctx hc whred_refl (deep_normal_typing _ _ _ _ _ _ D).2 hcA D').1.
 Qed.
 
+(** Terms with equal normal forms, in one context, are related closures. *)
+Lemma clos_rel_of_equal_nf {Γ t t' n n' A A' nA nA' s s'} :
+  wf_local Σ Γ ->
+  deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ t' n' A' nA' s' ->
+  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nA nA' = true ->
+  clos_rel Σ Γ Γ t t'.
+Proof using wfΣ.
+  intros w h h' e eA.
+  pose proof (clos_rel_of_normal w w eq_refl (well_subst_ids w) (well_subst_ids w)
+    (clos_sub_ids Σ Γ Γ) h h' e eA) as hc.
+  now rw !subst_ids in hc.
+Qed.
+
+(** Completeness of the comparator for the application congruence: the
+    first consumer of the closure lemma (section 3.3 of the plan). The two
+    applications are related closures because their functions and their
+    arguments are, and no declarative conversion is inverted. *)
+Theorem complete_app {Γ f f' a a' T T' nf nf' F F' nF nF' sF sF' na na' A A' nA nA' sA sA'
+    n n' nT nT' s s'} :
+  wf_local Σ Γ ->
+  deep_normal Σ Γ f nf F nF sF -> deep_normal Σ Γ f' nf' F' nF' sF' ->
+  normal_form_eqb Σ nf nf' = true -> normal_form_eqb Σ nF nF' = true ->
+  deep_normal Σ Γ a na A nA sA -> deep_normal Σ Γ a' na' A' nA' sA' ->
+  normal_form_eqb Σ na na' = true -> normal_form_eqb Σ nA nA' = true ->
+  clos_rel Σ Γ Γ T T' ->
+  deep_normal Σ Γ (tApp f a) n T nT s -> deep_normal Σ Γ (tApp f' a') n' T' nT' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag no_data.
+  intros w hf hf' ef eF ha ha' ea eA hcT D D'.
+  refine (closure_term w w (ctx_rel_refl w) _ hcT D D').
+  apply cr_app.
+  - exact (clos_rel_of_equal_nf w hf hf' ef eF).
+  - exact (clos_rel_of_equal_nf w ha ha' ea eA).
+Qed.
+
 End ClosureLemma.
