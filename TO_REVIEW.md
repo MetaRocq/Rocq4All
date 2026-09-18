@@ -3,6 +3,22 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: the normalizer computes and the derivations specify it.**
+Building the normalizer's output as a `Type`-valued derivation would need
+subject reduction for the typed strategy, whose proof in turn consumes
+normalization witnesses, a circularity. The normalizer is therefore a
+purely syntactic function on the `Prop` domain of
+`Conversion/PCUICNormalDomain.v`, specified by agreement with any
+derivation, and its corollaries are stated in `Prop` (`∥ deep_normal ... ∥`).
+Consumers that currently extract a witness in `Type` will be restated with
+squashed conclusions in the migration stage. For this the domain's
+irrelevant-match tests are now stated on the syntactic case data (declared
+inductive, single constructor, single branch) instead of on
+`irrelevant_case_data`; `tests_of_case_data` connects the two. Note that
+the nonempty-spine restrictions of `dn_spine_step` and `dn_spine_let` are
+equivalent to the unrestricted rules only because arity tails are
+syntactic sorts under `ind_telescope_let_free` and `ctor_args_let_free`.
+
 **2026-09-18: the normalizer's domain is derived from the assumption.**
 `Conversion/PCUICNormalDomain.v` now proves `normal_derivation_dom`: every
 normalization derivation puts its inputs in the `Prop`-valued domain the

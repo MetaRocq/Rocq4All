@@ -362,17 +362,27 @@ last use. The stages, each leaving the build green:
    handled through `infer_raw`, the deterministic raw inferred type, and
    spine result types are unique since the spine rules only unfold and
    reduce the telescope while arguments remain.
-3. Weak-head machine: decide which step rule applies to a typed term, with
-   the irrelevant-match test calling the type normalizer recursively, and
-   iterate to a weak-head normal form, carrying the typing of the reduct
-   along by subject reduction.
-4. Deep normalizer: recursion on the domain, producing the normal forms
-   together with a `normal_derivation` in `Type`, built from the typing
-   derivation of the input by inversion at each node.
-5. Specification: the computed pair is a `deep_normal` derivation, so the
-   lemmas of `PCUICDeepNormalize` (uniqueness, completeness, soundness,
-   decision) hold of the computed function.
+3. Weak-head machine: a purely syntactic function deciding which step
+   rule applies to a term, with the irrelevant-match test normalizing the
+   two comparison types recursively, iterated to a weak-head normal form.
+   The function carries no typing: derivations in `Type` would need
+   subject reduction for the new strategy, whose proof itself rests on
+   normalization witnesses, so the function computes and the derivations
+   only specify it (option 1, decided 2026-09-18). The domain's tests are
+   accordingly stated on the syntactic case data (declared inductive, single
+   constructor, single branch) rather than on `irrelevant_case_data`.
+4. Deep normalizer: structural recursion on the domain through its
+   projections (Braga style, the domain being in `Prop`), producing normal
+   forms, inferred types of neutrals and spine result types.
+5. Specification: the function agrees with every `normal_derivation` on its
+   input, by induction on the derivation using determinism, so its results
+   are deep normal forms under the assumption, as `∥ deep_normal ... ∥`;
+   the lemmas of `PCUICDeepNormalize` (uniqueness, completeness,
+   soundness, decision) are restated on the function with squashed
+   conclusions where a witness was previously returned.
 6. Migration: every `destruct` of an interim witness becomes a call of the
-   function; the interim class is deleted and the main theorems assume only
-   the `Prop`-valued class.
+   function and the theorem that used it moves to `Prop` where its
+   statement is not already there (the checker's positive verdict is
+   already squashed); the interim class is deleted and the main theorems
+   assume only the `Prop`-valued class.
 
