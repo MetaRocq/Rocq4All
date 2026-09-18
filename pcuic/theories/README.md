@@ -256,7 +256,15 @@
 | [PCUICNormalInjectivity] | Type-constructor injectivity over the active normal forms, and agreement at certified reducts |
 | [PCUICNormalCaseRelevance] | Declared sort and relevance from a typed parameter/index spine; removes relevance-index transport from active soundness |
 | [PCUICNormalRelevance] | Universes cannot be proof-irrelevant, from active constructor injectivity without normalization or relevance exclusivity |
-| [PCUICNormalLegacy] | Previous weak-head presentation used by the existing metatheory |
+| [PCUICWeakHead] | Weak-head normal forms and reduction with relevance selectors, used by the construct-spine, injectivity and type-join proofs |
+| [PCUICConvCheck] | Typed reduction, the let-aware spine comparison and the type-directed checking judgments shared with hybrid conversion |
+| [PCUICConvCheckProps] | Inversion lemmas on the checking judgments |
+| [PCUICConvCheckSound] | Declarative counterparts of the checking judgments: symmetry, typed zeta, spine application and record eta |
+| [PCUICConvCheckSubst] | Substitution lemmas for the specification and the checking judgments |
+| [PCUICFixContext] | Fixpoint-context lemmas: declaration lookup, assumption count, well-formedness and cumulativity |
+| [PCUICConvStatements] | Named statements the conversion proofs take as hypotheses |
+| [PCUICValueShape] | Typing inversions, value shapes of non-neutral normal forms and elimination side conditions |
+| [PCUICWhnfTypeShape] | Shapes of weak-head normal types: sorts, products, applied inductives or neutrals |
 | [PCUICAlgoConvHybrid] | Algorithmic conversion using weak-head reduction and deep tests for irrelevant matches |
 | [PCUICAlgoConvHybridSound] | Conditional soundness of all four hybrid conversion judgments |
 | [PCUICAlgoConvHybridRecord] | Declared telescopes mapped to the shared let-aware spine; record eta from two declaration facts |
@@ -279,7 +287,15 @@
 [PCUICNormalInjectivity]: ./Conversion/PCUICNormalInjectivity.v
 [PCUICNormalCaseRelevance]: ./Conversion/PCUICNormalCaseRelevance.v
 [PCUICNormalRelevance]: ./Conversion/PCUICNormalRelevance.v
-[PCUICNormalLegacy]: ./Conversion/PCUICNormalLegacy.v
+[PCUICWeakHead]: ./Conversion/PCUICWeakHead.v
+[PCUICConvCheck]: ./Conversion/PCUICConvCheck.v
+[PCUICConvCheckProps]: ./Conversion/PCUICConvCheckProps.v
+[PCUICConvCheckSound]: ./Conversion/PCUICConvCheckSound.v
+[PCUICConvCheckSubst]: ./Conversion/PCUICConvCheckSubst.v
+[PCUICFixContext]: ./Conversion/PCUICFixContext.v
+[PCUICConvStatements]: ./Conversion/PCUICConvStatements.v
+[PCUICValueShape]: ./Conversion/PCUICValueShape.v
+[PCUICWhnfTypeShape]: ./Conversion/PCUICWhnfTypeShape.v
 [PCUICAlgoConvHybrid]: ./Conversion/PCUICAlgoConvHybrid.v
 [PCUICAlgoConvHybridSound]: ./Conversion/PCUICAlgoConvHybridSound.v
 [PCUICAlgoConvHybridRecord]: ./Conversion/PCUICAlgoConvHybridRecord.v

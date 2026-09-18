@@ -18,7 +18,7 @@ statements that moved and old references to that review log.
 ## Unused legacy sources removed
 
 The import closure of the non-legacy PCUIC and safe-checker modules keeps
-nine modules in [`Conversion/Legacy`](pcuic/theories/Conversion/Legacy/README.md).
+nine modules in [`Conversion/Legacy`](pcuic/theories/Conversion/README.md).
 Nine unused modules were removed first: `PCUICAlgoConvComplete`, `PCUICAlgoConvEta`,
 `PCUICAlgoConvLegacyIncomplete`, `PCUICAlgoConvSym`, `PCUICAlgoConvTrans`,
 `PCUICConvAssembly`, `PCUICNormalBridge`, `PCUICSymAudit`, and `PCUICWhredSR`.
@@ -31,12 +31,30 @@ had no definition or lemma reachable from any non-legacy module:
 `PCUICAlgoConvType`, `PCUICSoundnessOf`, `PCUICSubstAudit` and
 `PCUICWhnfProgress`. They were removed together with the dead lemmas that
 referred to them in four retained modules: the fixpoint symmetry proof in
-`PCUICAlgoConvSymFix` (its four fixpoint-context lemmas stay), the progress
+`PCUICFixContext` (its four fixpoint-context lemmas stay), the progress
 theorem, its irrelevant-fixpoint closure and the blocking refutation in
-`PCUICNoBlock`, the `CaseCtxStatement` and `NoBlockStatement` interfaces in
-`PCUICOpenStatements`, and an unused soundness instantiation in
-`PCUICAlgoConvSubst`. Every lemma deleted this way was unreachable from
+`PCUICValueShape`, the `CaseCtxStatement` and `NoBlockStatement` interfaces in
+`PCUICConvStatements`, and an unused soundness instantiation in
+`PCUICConvCheckSubst`. Every lemma deleted this way was unreachable from
 active code, so no active theorem changed.
+
+The nine remaining modules then left `Conversion/Legacy` for
+`Conversion`, under names that describe what they provide today:
+
+| Former name | Current name |
+|---|---|
+| `PCUICNormalLegacy` | `PCUICWeakHead` |
+| `PCUICAlgoConv` | `PCUICConvCheck` |
+| `PCUICAlgoConvProps` | `PCUICConvCheckProps` |
+| `PCUICAlgoConvSound` | `PCUICConvCheckSound` |
+| `PCUICAlgoConvSubst` | `PCUICConvCheckSubst` |
+| `PCUICAlgoConvSymFix` | `PCUICFixContext` |
+| `PCUICOpenStatements` | `PCUICConvStatements` |
+| `PCUICNoBlock` | `PCUICValueShape` |
+| `PCUICWhnfTypeShape` | `PCUICWhnfTypeShape` |
+
+The two commentary archives keep their historical section names; only their
+source links follow the files.
 
 Source comments now describe the retained definitions without pointing to
 removed modules. Historical Markdown links to deleted sources point to their
@@ -68,12 +86,12 @@ no reason to look for them where they are not.
 | (G1), validity in `cumul_typing_gaps` | a field of the record | no field: the five rules that would need a sort carry it themselves |
 | (G4), the substitution congruence at one hole | a field of `cumul_typing_gaps` and of `whred_sr_gaps` | a theorem, `Typing/PCUICSubstCongr.conv_subst0_statement` |
 | `wsr_validity` | a field of `whred_sr_gaps` | no field; the `wh_zeta` case applies the theorem |
-| `wsr_iota_of_spine`, `wsr_proj_of_spine` | wrappers in `Conversion/Legacy/PCUICWhredSR.v` for clients holding the constructor spine facts | removed; `cumul_typing_gaps` carries the spine facts itself |
-| `relevance_indices_independent` | a gap of (O2), for `wh_iota` | not needed; the rule reads relevance off the declaration. The statement is kept in `Conversion/Legacy/PCUICAlgoConvSound.v` because clients name it |
+| `wsr_iota_of_spine`, `wsr_proj_of_spine` | wrappers in `Conversion/PCUICWhredSR.v` for clients holding the constructor spine facts | removed; `cumul_typing_gaps` carries the spine facts itself |
+| `relevance_indices_independent` | a gap of (O2), for `wh_iota` | not needed; the rule reads relevance off the declaration. The statement is kept in `Conversion/PCUICConvCheckSound.v` because clients name it |
 | `branch_spine_subst_stmt` and the other two `_stmt`s of `PCUICIotaTyping.v` | fields of `cumul_typing_gaps` | the record carries the SPINE facts instead, and `PCUICIotaTyping.v` proves the three from them |
-| `red_typed_cumulSpec0_conv` and the three `_subject_typed` lemmas | `Conversion/Legacy/PCUICAlgoConvEta.v` | `Conversion/Legacy/PCUICAlgoConvProps.v`, at the AT-form of (O2), because `Conversion/Legacy/PCUICAlgoConvSound.v` needs the last one and is upstream |
+| `red_typed_cumulSpec0_conv` and the three `_subject_typed` lemmas | `Conversion/PCUICAlgoConvEta.v` | `Conversion/PCUICConvCheckProps.v`, at the AT-form of (O2), because `Conversion/PCUICConvCheckSound.v` needs the last one and is upstream |
 | `fix_arg_ind_type` | a hypothesis everywhere | a theorem, `PCUICInjectivity.fix_arg_ind_type_of_inj`; it stays a `Definition` in `PCUICConstructSpine.v` because that file is upstream |
-| `whred_normalize`, `whred_whnf_or_blocked` | untyped normalizers in `Conversion/Legacy/PCUICWhnfProgress.v` | removed with untyped progress; nothing consumed them |
+| `whred_normalize`, `whred_whnf_or_blocked` | untyped normalizers in `Conversion/PCUICWhnfProgress.v` | removed with untyped progress; nothing consumed them |
 | the five ill-typed `whne`/`whnf` shapes | rules of the legacy presentation | removed, so that the two presentations coincide; typed progress rules the shapes out instead |
 
 ## The `TO_REVIEW.md` section numbers the sources used to cite

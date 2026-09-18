@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICWhnfTypeShape.v. *)
 (** Classify weak-head normal types as sorts, products, applied inductives, or
    neutrals. Typing excludes lambdas, constructor and cofixpoint spines, and
    primitives; chain no-confusion facts provide the nontrivial exclusions.
@@ -10,9 +11,9 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
-     PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICSN PCUICNormalLegacy
-     PCUICAlgoConv PCUICSortRelevance PCUICTypeShape PCUICRecordEta
-     PCUICOpenStatements.
+     PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICSN PCUICWeakHead
+     PCUICConvCheck PCUICSortRelevance PCUICTypeShape PCUICRecordEta
+     PCUICConvStatements.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.

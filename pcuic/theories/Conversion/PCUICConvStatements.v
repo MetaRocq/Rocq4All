@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICOpenStatements.v. *)
 (** Named dependencies of the legacy conversion metatheory. These
    [Type]-valued statements become explicit parameters of conditional
    theorems. Some have downstream proofs; consult their definitions and
@@ -14,8 +15,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICSubslet PCUICWfUniverses PCUICCumulTypingCore PCUICValidity
      PCUICValidityProj
-     PCUICNormalLegacy PCUICSortRelevance PCUICGlobalEnv
-     PCUICAlgoConv PCUICAlgoConvProps.
+     PCUICWeakHead PCUICSortRelevance PCUICGlobalEnv
+     PCUICConvCheck PCUICConvCheckProps.
 
 Implicit Types (cf : checker_flags).
 Local Open Scope type_scope.
@@ -44,7 +45,7 @@ Definition AlgoTypeConversionAtStatement {cf : checker_flags}
     Σ ;;; Γ ⊢ A ≤A[Conv] B : tSort s -> Σ ;;; Γ ⊢ t ≤A[pb] u : B.
 
 (** Typed weak-head normalization in the form consumed by [cc_red].
-   [PCUICNoBlock.red_typed_to_whnf_whnf] supplies it from normalization and
+   [PCUICValueShape.red_typed_to_whnf_whnf] supplies it from normalization and
    progress dependencies. *)
 Definition WhnfOfStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
     forall Γ A t,

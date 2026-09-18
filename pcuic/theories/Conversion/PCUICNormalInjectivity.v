@@ -2,7 +2,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICCumulativitySpec PCUICEquality PCUICAlgoConv PCUICNormal PCUICNormalSound.
+  PCUICCumulativitySpec PCUICEquality PCUICConvCheck PCUICNormal PCUICNormalSound.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.

@@ -19,12 +19,12 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICCasePredicate
      PCUICSortRelevance PCUICTypeShape.
 (** [PCUICNormal] (through [PCUICNormalCaseRelevance]) first: both it and
-    [PCUICNormalLegacy] define [whnf], [whne] and [whred1], and this file is
+    [PCUICWeakHead] define [whnf], [whne] and [whred1], and this file is
     about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalCaseRelevance.
 From MetaRocq.PCUIC Require Import
-     PCUICNormalLegacy PCUICAlgoConv PCUICNoBlock
-     PCUICOpenStatements
+     PCUICWeakHead PCUICConvCheck PCUICValueShape
+     PCUICConvStatements
      PCUICValidityFull.
 
 Set Default Goal Selector "!".
@@ -622,7 +622,7 @@ Qed.
 End ConstructSpine.
 
 (* ========================================================================== *)
-(** * 7. The three redex obligations of Conversion/Legacy/PCUICNoBlock.v      *)
+(** * 7. The three redex obligations of Conversion/PCUICValueShape.v      *)
 (*                                                                            *)
 (*  [case_ctor_fires], [proj_ctor_fires] and [fix_fires] are stated there as  *)
 (*  [Definition]s; what is proved below has those types VERBATIM, so each     *)
@@ -750,7 +750,7 @@ Definition fix_arg_ind_type : Type :=
       × (fix_recursive_inductive mfix idx = Some ind)
       × (Σ ;;; Γ |- a : mkApps (tInd ind u) sp).
 
-(** The second is [no_junk_at_ind] of Conversion/Legacy/PCUICNoBlock.v (a sort, a
+(** The second is [no_junk_at_ind] of Conversion/PCUICValueShape.v (a sort, a
     product, a lambda and an inductive application do not inhabit an inductive
     type) together with the one shape that file's [elim_scrutinee] leaves
     open here, a COFIXPOINT at an inductive type: [wh_cofix_case] and

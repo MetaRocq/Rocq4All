@@ -13,15 +13,15 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICEquality PCUICCumulativitySpec PCUICTyping
      PCUICGlobalEnv PCUICClosedTyp PCUICContextConversionTyp.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import
-     PCUICNormalLegacy PCUICAlgoConv PCUICAlgoConvProps
-     PCUICOpenStatements PCUICTypeShape PCUICWhnfTypeShape PCUICCumulTypingCore
-     PCUICRecordEta PCUICAlgoConvSubst PCUICValidity PCUICValidityCase
+     PCUICWeakHead PCUICConvCheck PCUICConvCheckProps
+     PCUICConvStatements PCUICTypeShape PCUICWhnfTypeShape PCUICCumulTypingCore
+     PCUICRecordEta PCUICConvCheckSubst PCUICValidity PCUICValidityCase
      PCUICIndSpine PCUICSortRelevance PCUICValidityProj PCUICValidityFull
-     PCUICWfUniverses PCUICNoBlock PCUICConstructSpine PCUICTelescopeChain
+     PCUICWfUniverses PCUICValueShape PCUICConstructSpine PCUICTelescopeChain
      PCUICWeakeningEnvTyp PCUICSigmaCalculus.
 
 From Stdlib Require Import ssreflect ssrbool Lia.
@@ -399,8 +399,8 @@ Qed.
 
 (** ** What the assumption subsumes
 
-    [WhnfTypeShapeStatement] of Conversion/Legacy/PCUICOpenStatements.v, which
-    Conversion/Legacy/PCUICWhnfTypeShape.v derives from [arity_reach_not_sort] and
+    [WhnfTypeShapeStatement] of Conversion/PCUICConvStatements.v, which
+    Conversion/PCUICWhnfTypeShape.v derives from [arity_reach_not_sort] and
     [no_prod_chain_to_sort], is the REFLEXIVE instance of this assumption: read
     it at [T' := T] with [cumul_Refl] supplying the conversion, and the four
     constructors of [type_ctor_agree] give the four shapes directly.
@@ -447,7 +447,7 @@ Context (hWhnf : WhnfOfStatement Σ).
 Context (hTyped : SpecTypedStatement Σ).
 
 (** (O2) iterated along a whole [red_typed] sequence.  The same three lines as
-    [red_typed_spec] of Conversion/Legacy/PCUICAlgoConvSound.v, over (O2) taken as a
+    [red_typed_spec] of Conversion/PCUICConvCheckSound.v, over (O2) taken as a
     hypothesis rather than over the four hypotheses that file proves it from. *)
 Lemma red_typed_conv {Γ A t u} :
   red_typed typing Σ Γ A t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
@@ -1285,7 +1285,7 @@ Qed.
     algorithmic rule outright: the comparison of the two sorts is Property 1's
     injectivity half, and the re-indexing bound the rule carries is
     [sort_chain_leq_of_inj] read at the sorting of each side, through
-    [typing_sort_type] of Conversion/Legacy/PCUICWhnfTypeShape.v. *)
+    [typing_sort_type] of Conversion/PCUICWhnfTypeShape.v. *)
 Theorem cd_Sort_of_inj {Γ pb s0 s1 S} :
   Σ ;;; Γ |- tSort s0 : tSort S ->
   Σ ;;; Γ |- tSort s1 : tSort S ->
@@ -1370,7 +1370,7 @@ Qed.
 
 (** ** 11a. A sort and a product are not functions
 
-    [no_type_former_at_prod] of Conversion/Legacy/PCUICNoBlock.v, one of that file's
+    [no_type_former_at_prod] of Conversion/PCUICValueShape.v, one of that file's
     five progress residues.  Both shapes have a SORT for a type up to a chain,
     [sort_typing_chain] for the first and [prod_type_chain] for the second, and
     a chain out of a sort does not reach a product. *)
@@ -1537,7 +1537,7 @@ Proof using Type.
       in hj. discriminate hj.
 Qed.
 
-(** [no_junk_at_ind] of Conversion/Legacy/PCUICNoBlock.v with the one premise that
+(** [no_junk_at_ind] of Conversion/PCUICValueShape.v with the one premise that
     repairs it. *)
 Definition no_junk_at_whnf_ind : Type :=
   forall Γ t ind u args,
@@ -2401,7 +2401,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   exact (ind_relevance_compat (on_declared_inductive decli).2).
 Qed.
 
-(** [fix_relevance_defined] of Conversion/Legacy/PCUICNoBlock.v, the leaf of typed
+(** [fix_relevance_defined] of Conversion/PCUICValueShape.v, the leaf of typed
     progress that says the selector is defined on a well typed fixpoint
     application.  It does not need [relevance_exclusive]. *)
 Theorem fix_relevance_defined_closed : fix_relevance_defined Σ.

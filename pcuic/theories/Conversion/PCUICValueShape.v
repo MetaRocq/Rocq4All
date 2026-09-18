@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICNoBlock.v. *)
 (** Typing at the shapes a stuck elimination can take: inversion lemmas for
    applications and cofixpoints, the value shapes of a non-neutral weak head
    normal form, and the named side conditions under which an elimination of
@@ -12,11 +13,11 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICCumulativitySpec
      PCUICReduction PCUICGlobalEnv PCUICSN PCUICIotaTyping.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import
-     PCUICNormalLegacy PCUICAlgoConv PCUICOpenStatements.
+     PCUICWeakHead PCUICConvCheck PCUICConvStatements.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -110,7 +111,7 @@ End Inversion.
 (* ========================================================================== *)
 
 (** The seven value shapes.  A normal form that is not neutral is one of
-    them, by the same case analysis as [PCUICNormalLegacy.whnf_whne]. *)
+    them, by the same case analysis as [PCUICWeakHead.whnf_whne]. *)
 Inductive value_shape : term -> Type :=
 | vs_sort s : value_shape (tSort s)
 | vs_prod na A B : value_shape (tProd na A B)

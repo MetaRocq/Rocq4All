@@ -243,7 +243,7 @@ the declaration, and the singleton branch list fixes the branch. Thus raw
 step determinism needs neither deep-test correctness nor a normalization
 instance. The fixed declaration lookup separates irrelevant iota from
 ordinary case reduction. The proof reuses only syntax helpers from
-`PCUICNormalLegacy`, not its reduction theorems or relevance assumption.
+`PCUICWeakHead`, not its reduction theorems or relevance assumption.
 
 The additional premise `IrrelevantCaseTestConsistent` says that two
 deep tests of the same match give the same boolean result. It allows
@@ -885,7 +885,7 @@ they are not discharged by this axiom audit.
 ## Metatheory migration
 
 The previous weak-head presentation and its proofs have moved unchanged
-(apart from a status comment) to `PCUICNormalLegacy.v`. Existing algorithmic
+(apart from a status comment) to `PCUICWeakHead.v`. Existing algorithmic
 conversion and injectivity developments import that module explicitly. The
 new `PCUICAlgoConvHybrid*` modules are the active migration path; the old
 proofs are not proofs about these new judgments.

@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping
      PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICSortRelevance
-     PCUICOpenStatements.
+     PCUICConvStatements.
 
 Set Default Goal Selector "!".
 

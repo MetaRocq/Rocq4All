@@ -1,8 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
+(* Formerly Conversion/Legacy/PCUICAlgoConvProps.v. *)
 
-(** * Structural properties of the algorithmic conversion of PCUICAlgoConv.v
+(** * Structural properties of the algorithmic conversion of PCUICConvCheck.v
 
-    The statements are the ones left open in [PCUICAlgoConv.v]'s
+    The statements are the ones left open in [PCUICConvCheck.v]'s
     [OpenStatements] section, in the order the completeness proof will want
     them.  Each section below either proves the statement or records, at the
     exact rule where the induction breaks, what is missing. *)
@@ -14,10 +15,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICOnOne PCUICAstUtils PCUICEquali
      PCUICLiftSubst PCUICUnivSubst PCUICCases PCUICOnFreeVars
      PCUICCumulativitySpec PCUICTyping PCUICReduction PCUICClosedTyp
      PCUICWfUniverses PCUICCumulTypingCore PCUICSigmaCalculus.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
-From MetaRocq.PCUIC Require Import PCUICNormalLegacy PCUICAlgoConv.
+From MetaRocq.PCUIC Require Import PCUICWeakHead PCUICConvCheck.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -147,7 +148,7 @@ Proof.
   eapply type_CoFix; eassumption.
 Qed.
 
-(** (O6) at the statement type of [PCUICAlgoConv.ConvImpliesCumulStatement]. *)
+(** (O6) at the statement type of [PCUICConvCheck.ConvImpliesCumulStatement]. *)
 Lemma conv_implies_cumul {cf} : @ConvImpliesCumulStatement cf.
 Proof. intros Σ Γ t u A. apply conv_check_conv_cumul. Qed.
 
@@ -300,7 +301,7 @@ Section RedAbsorption.
 
     This is what the strategy was for, and it is what [cd_ne] of (O4) needs.
     [red_typed] forgets its typing witnesses onto a [whred] sequence, and
-    [whnf_unique] (Conversion/Legacy/PCUICNormalLegacy.v) then pins the endpoint. *)
+    [whnf_unique] (Conversion/PCUICWeakHead.v) then pins the endpoint. *)
 
 Lemma red_typed_whred {Γ A t u} : red_typed typing Σ Γ A t u -> whred (Σ := Σ) Γ t u.
 Proof using Type.
@@ -394,7 +395,7 @@ Proof.
   - now eapply IHtyping1.
 Qed.
 
-(** (O13) at the statement type of [PCUICAlgoConv.ConvCheckRedLStatement],
+(** (O13) at the statement type of [PCUICConvCheck.ConvCheckRedLStatement],
     conditionally on (O2). *)
 Lemma conv_check_red_l_statement {cf} :
   @Whred1CumulSpecStatement cf -> @ConvCheckRedLStatement cf.
@@ -431,7 +432,7 @@ Section Inversions.
   Context {cf : checker_flags} {Σ : global_env_ext}.
 
   (** Sorts are weak head normal and do not step; [whred1_tSort] is
-      Conversion/Legacy/PCUICNormalLegacy.v's, and replaces the ad hoc [red1] argument that
+      Conversion/PCUICWeakHead.v's, and replaces the ad hoc [red1] argument that
       stood here before the strategy existed. *)
   Lemma red_typed_tSort {Γ T s t} : red_typed typing Σ Γ T (tSort s) t -> t = tSort s.
   Proof using Type.
@@ -800,7 +801,7 @@ Section Inversions.
     assert (e : t' = A).
     { depelim r0; [reflexivity|].
       exfalso.
-      match goal with hw : PCUICNormalLegacy.whred1 Σ _ _ _ |- _ =>
+      match goal with hw : PCUICWeakHead.whred1 Σ _ _ _ |- _ =>
         exact (whne_whred1 (wfΣ := wfΣ) (hTest := hTest) hn hw)
       end. }
     subst t'.

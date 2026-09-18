@@ -13,11 +13,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICEquality PCUICValidity PCUICValidityFull PCUICCumulTypingCore
      PCUICContextConversionTyp PCUICTelescopeChain PCUICSubstCongr
      PCUICTelescopeWf.
-(** [PCUICNormal] first: both it and [PCUICNormalLegacy] define [whnf],
+(** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
-From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormalLegacy PCUICAlgoConv
-     PCUICAlgoConvProps PCUICOpenStatements PCUICIndSpine PCUICValidityProj
+From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICWeakHead PCUICConvCheck
+     PCUICConvCheckProps PCUICConvStatements PCUICIndSpine PCUICValidityProj
      PCUICInduction PCUICSubslet PCUICSubstitution PCUICLiftSubst
      PCUICUnivSubstitutionTyp PCUICUnivInstanceCongr PCUICClosedTyp
      PCUICWeakeningEnvTyp PCUICWeakeningEnv PCUICUnivSubstitutionConv
@@ -28,7 +28,7 @@ From MetaRocq.PCUIC Require Import PCUICSortRelevance PCUICNormalLegacy PCUICAlg
      PCUICClosed
      PCUICValidityDecl
      PCUICInstConv
-     PCUICConstructSpine PCUICAlgoConvSound.
+     PCUICConstructSpine PCUICConvCheckSound.
 
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -272,7 +272,7 @@ Context (hRelExcl : relevance_exclusive Σ).
 (** [whnf_unique] now also needs consistency of the deep test that
     [wh_iota_irrel] and [whne_tCase_irrel] guard on: with the operational
     presentation of the irrelevant match, those two are the pair that has to
-    stay disjoint.  See Conversion/Legacy/PCUICNormalLegacy.v. *)
+    stay disjoint.  See Conversion/PCUICWeakHead.v. *)
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 
 (** The binder judgement of a well typed product, in SUBJECT position: the same

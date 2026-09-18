@@ -5,7 +5,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
   PCUICLiftSubst PCUICUnivSubst PCUICCumulativitySpec PCUICTyping PCUICEquality
   PCUICGlobalEnv PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICClosedTyp
   PCUICRenameTyp
-  PCUICAlgoConv PCUICAlgoConvSound PCUICRecordEta PCUICAlgoConvHybrid
+  PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvHybrid
   PCUICNormalCaseRelevance PCUICAlgoConvHybridSound PCUICAlgoConvHybridCase PCUICAlgoConvHybridBeta PCUICNormal.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.

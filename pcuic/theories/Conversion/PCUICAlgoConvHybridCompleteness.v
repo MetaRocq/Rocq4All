@@ -19,12 +19,12 @@ From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICValidity PCUICValidityFull PCUICWfUniverses
      PCUICRecordEta PCUICIndSpine PCUICGuardCondition PCUICRenameTyp
      PCUICSubslet PCUICSubstitution PCUICContextSubst.
-From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConvSymFix.
-From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvProps PCUICAlgoConvSound
+From MetaRocq.PCUIC.Conversion Require Import PCUICFixContext.
+From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICConvCheckProps PCUICConvCheckSound
      PCUICAlgoConvHybrid PCUICAlgoConvHybridSound PCUICAlgoConvHybridNormalization
      PCUICAlgoConvHybridComplete
      PCUICNormalSound
-     PCUICNormalReduction PCUICNormalComplete PCUICNormalRelevance PCUICAlgoConvSubst
+     PCUICNormalReduction PCUICNormalComplete PCUICNormalRelevance PCUICConvCheckSubst
      PCUICNormal PCUICNormalInjectivity PCUICNormalCaseRelevance.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalRename.
 From MetaRocq.PCUIC Require PCUICSubstCongr PCUICChainProdInj PCUICCongrRight
@@ -2482,7 +2482,7 @@ Qed.
 
 (** ** Fixpoint contexts *)
 
-(** [PCUICAlgoConvSymFix.cumul_ctx_fix_context] with the two base contexts
+(** [PCUICFixContext.cumul_ctx_fix_context] with the two base contexts
     allowed to differ. *)
 Lemma cumul_ctx_fix_context_move {Δ Γ mfix mfix'} :
   cumul_ctx Σ Δ Γ ->

@@ -17,7 +17,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICGlobalEnv PCUICCumulTyping PCUICTypeJoin.
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICAlgoConv PCUICAlgoConvSubst
+From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICConvCheckSubst
      PCUICNormalSound PCUICNormalReduction PCUICNormalComplete PCUICNormal
      PCUICNormalForms PCUICNormalInjectivity PCUICAlgoConvHybrid PCUICAlgoConvHybridCompleteness
      PCUICCaseDiscriminator PCUICNormalDet PCUICNormalFormEquality PCUICNormalCumulTyping
@@ -28,7 +28,7 @@ From MetaRocq.PCUIC Require Import PCUICSigmaCalculus PCUICCasePredicate.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainProdInj.
 From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvHybridRecord PCUICDeepTypeJoin
      PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction.
-From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvSymFix PCUICNormalCaseRelevance.
+From MetaRocq.PCUIC.Conversion Require PCUICFixContext PCUICNormalCaseRelevance.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -234,7 +234,7 @@ Proof using wfΣ gaps.
   - constructor.
   - apply cofix_telescope_prod in hr. eapply cs_cons; [exact hP|exact ca|].
     exact (IH (cofix_telescope_subst _ _ _ hr)).
-  - apply cofix_telescope_let in hr. eapply cs_let; [exact hT|exact (spec_typed gaps (PCUICAlgoConvSound.typed_zeta hT)).2|].
+  - apply cofix_telescope_let in hr. eapply cs_let; [exact hT|exact (spec_typed gaps (PCUICConvCheckSound.typed_zeta hT)).2|].
     exact (IH (cofix_telescope_subst _ _ _ hr)).
   - destruct (cofix_telescope_step hr r) as [na [b [B [D [-> [-> hd]]]]]].
     eapply cs_let; [exact hT|exact (spec_typed gaps c).2|].
@@ -347,8 +347,8 @@ Proof using wfΣ gaps.
     apply ctx_bodies_eq_app_assumptions.
     - exact hbo.
     - now rw !fix_context_length.
-    - apply PCUICAlgoConvSymFix.fix_context_assumptions.
-    - apply PCUICAlgoConvSymFix.fix_context_assumptions. }
+    - apply PCUICFixContext.fix_context_assumptions.
+    - apply PCUICFixContext.fix_context_assumptions. }
   pose proof (hb := hbods ltac:(now rw !fix_context_length) hm').
   unfold cumul_mfixpoint.
   set (Ξ := fix_context mfix) in *. clearbody Ξ.
