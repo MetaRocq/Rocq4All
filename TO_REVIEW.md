@@ -3,6 +3,22 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: Property 1 is no longer assumed anywhere.** `TypeCtorInjStatement`
+in `PCUICInjectivity.v`, Property 1 over the weak-head normal forms of
+`PCUICWeakHead`, was a section hypothesis of `PCUICInjectivity`,
+`PCUICTypeJoin` and `PCUICRelevanceUnique` while its counterpart over the
+active normal forms, `DeepTypeCtorInjStatement`, is proved from
+normalization in `PCUICAlgoConvInversion`. The two presentations of
+weak-head neutrals and normal forms are rule-for-rule identical, and
+`PCUICWeakHead.v` now proves them interderivable (`whnf_to_deep`,
+`deep_to_whne` and their converses). From that,
+`PCUICInjectivity.type_ctor_inj_of_deep` derives the older statement from
+the deep one, every section that assumed `hInj : TypeCtorInjStatement Σ` now
+takes `hDeep : DeepTypeCtorInjStatement Σ` and defines `hInj` from it, and
+`PCUICAlgoConvInversion.type_ctor_inj_closed` states the older form as a
+theorem under `wf Σ`, `DeepNormalizationIn Σ` and the two let-free telescope
+restrictions.
+
 **2026-09-18: unbuilt sources removed.** Twenty-one `.v` files sat in the
 source tree without an entry in any build manifest and did not compile on
 this branch: sixteen under `pcuic/theories` (the upstream spine, inversion,
