@@ -73,6 +73,7 @@ theories/Conversion/PCUICCaseDiscriminator.v
 theories/Conversion/PCUICNormalReduction.v
 theories/Conversion/PCUICNormalSound.v
 theories/Conversion/PCUICNormalReductionSound.v
+theories/Conversion/PCUICNormalTransport.v
 theories/Conversion/PCUICNormalSpine.v
 theories/Conversion/PCUICCoFixTyping.v
 theories/Conversion/PCUICNormalCumulTyping.v
