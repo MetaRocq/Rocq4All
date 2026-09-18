@@ -15,7 +15,7 @@ Section CheckEnv.
 
   Implicit Type X_ext : X_env_ext_type.
 
-  Parameter check_type : forall X_ext {normalization_in : forall Σ, wf_ext Σ -> Σ ∼_ext X_ext -> DeepNormalizationWitnesses Σ} Γ (wfΓ : forall Σ, abstract_env_ext_rel X_ext Σ -> ∥ wf_local Σ Γ ∥)
+  Parameter check_type : forall X_ext {normalization_in : forall Σ, wf_ext Σ -> Σ ∼_ext X_ext -> DeepNormalizationIn Σ} Γ (wfΓ : forall Σ, abstract_env_ext_rel X_ext Σ -> ∥ wf_local Σ Γ ∥)
       t T, typing_result (forall Σ, abstract_env_ext_rel X_ext Σ -> ∥ Σ ;;; Γ |- t : T ∥).
 
 End CheckEnv. 

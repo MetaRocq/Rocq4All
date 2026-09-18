@@ -3,52 +3,17 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**2026-09-18: the normalizer computes and the derivations specify it.**
-Building the normalizer's output as a `Type`-valued derivation would need
-subject reduction for the typed strategy, whose proof in turn consumes
-normalization witnesses, a circularity. The normalizer is therefore a
-purely syntactic function on the `Prop` domain of
-`Conversion/PCUICNormalDomain.v`, specified by agreement with any
-derivation, and its corollaries are stated in `Prop` (`∥ deep_normal ... ∥`).
-Consumers that currently extract a witness in `Type` will be restated with
-squashed conclusions in the migration stage. For this the domain's
-irrelevant-match tests are now stated on the syntactic case data (declared
-inductive, single constructor, single branch) instead of on
-`irrelevant_case_data`; `tests_of_case_data` connects the two. Note that
-the nonempty-spine restrictions of `dn_spine_step` and `dn_spine_let` are
-equivalent to the unrestricted rules only because arity tails are
-syntactic sorts under `ind_telescope_let_free` and `ctor_args_let_free`.
-
-**2026-09-18: the normalizer's domain is derived from the assumption.**
-`Conversion/PCUICNormalDomain.v` now proves `normal_derivation_dom`: every
-normalization derivation puts its inputs in the `Prop`-valued domain the
-normalizer will recurse on, and with the assumption every typed type and
-term is in it (`dom_type_of_typing`, `dom_normal_of_typing`). Two design
-points to review. Neutral inferred types are quantified through
-`infer_raw`, a deterministic relation computing the raw inferred type of a
-neutral, which excludes fixpoint spines from its application rule as
-`dn_neutral_app` does; a derivation infers either that type or its weak-head
-form. And `dn_spine_let` is restricted like `dn_spine_step`, to a nonempty
-remaining spine, so that spine result types are syntactically determined.
-
-**2026-09-18: the spine step rule needs a remaining argument.** `dn_spine_step`
-now reduces the telescope only while arguments remain. A trailing
-reduction carried nothing, and without it the result type of a spine is
-determined by the telescope and the arguments, which the normalizer's
-domain relies on. Three proof cases that handled the trailing step are
-gone; nothing else changes. `Conversion/PCUICNormalDomain.v` states the
-inputs of the normalization judgments and the `Prop`-valued domain the
-normalizer will recurse on (stage 2 of the plan); its derivation from the
-assumption is next.
-
-**2026-09-18: the normalization assumption is in `Prop`.** The three fields
-of `DeepNormalizationIn` are now squashed (`∥ ... ∥`): the assumption says
-deep normal forms exist and yields no witness, so a normalizer has to be a
-function, with the assumption justifying its termination. The interim
-class `DeepNormalizationWitnesses` keeps the three fields in `Type` and
-gives an instance of the assumption; the existing proofs, including the
-projecting `deep_normalize`, read their witnesses from it for now. The
-staged plan for the normalizer is in [PLAN.md](PLAN.md#the-normalizer-2026-09-18).
+**2026-09-18: binary normalization removed; Property 1 assumed explicitly.**
+`DeepNormalizationIn` now has only its two unary fields. The proof of
+`deep_type_ctor_inj` was removed, and the soundness/coincidence assembly takes
+`hInj : DeepTypeCtorInjStatement Σ`. The legacy translation is retained.
+Endpoint typing is again an explicit `CumulTypingStatement` premise.
+Coincidence additionally exposes type-comparison completeness and the four
+term inversion obligations. Normal-form decision procedures explicitly take
+`NormalComparisonComplete`, the still-unproved equality consequence formerly
+hidden in the binary field. This does not complete a derivation from Property
+1 alone. No axiom or admitted proof was added. The current inventory in
+`PLAN.md` supersedes the proof-status claims in the older entries below.
 
 **2026-09-18: the checker compares through `deep_conv_dec`.**
 `PCUICConversionDecision.compare_typed_terms` now normalizes both terms with

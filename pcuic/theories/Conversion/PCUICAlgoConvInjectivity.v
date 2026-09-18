@@ -34,7 +34,7 @@ Qed.
 
 Section ProductPaths.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context {norm : DeepNormalizationWitnesses Σ}.
+Context {norm : DeepNormalizationIn Σ}.
 Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (hUnique : TypeWhnfCertificateUnique Σ).
 Context (gaps : CumulTypingStatement Σ).
@@ -112,7 +112,7 @@ End ProductPaths.
     injectivity and normalization interfaces. Endpoint typing and uniqueness
     remain visible, alongside the unrelated case and record obligations. *)
 Theorem sound_from_deep_injectivity {cf : checker_flags}
-    {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}
+    {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}
     (hInj : DeepTypeCtorInjStatement Σ) (hUnique : TypeWhnfCertificateUnique Σ)
     (gaps : CumulTypingStatement Σ)
     (hirrel : iota_irrel_indices_independent Σ)

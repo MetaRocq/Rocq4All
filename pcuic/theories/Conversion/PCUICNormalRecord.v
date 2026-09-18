@@ -38,7 +38,7 @@ Proof using Type.
   - exfalso. now inversion hass.
 Qed.
 
-Context {norm : DeepNormalizationWitnesses Σ}.
+Context {norm : DeepNormalizationIn Σ}.
 
 Theorem deep_ctor_param_telescope (hParams : ind_params_let_free Σ) :
   @ctor_param_telescope cf Σ.
@@ -192,7 +192,7 @@ End ProjectionDomain.
 
 Section RecordTelescope.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
- {norm : PCUICNormal.DeepNormalizationWitnesses Σ}.
+ {norm : PCUICNormal.DeepNormalizationIn Σ}.
 
 (** The field walk follows the declaration's projection order. *)
 Theorem deep_record_proj_telescope

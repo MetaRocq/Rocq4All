@@ -151,7 +151,7 @@ End CertifiedInjectivity.
     cumulatively related at the comparison's original sort. This operation
     assumes normalization only; injectivity is used by consumers above. *)
 Definition normalize_type_comparison {cf : checker_flags} {Σ : global_env_ext}
-    {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ} Γ pb A B s
+    {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ} Γ pb A B s
     (hA : typing Σ Γ A (tSort s)) (hB : typing Σ Γ B (tSort s))
     (hc : cumulSpec0 typing Σ Γ pb A B (tSort s)) :
     ∑ rA : type_whnf_certificate Σ Γ A s,

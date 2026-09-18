@@ -2,8 +2,8 @@
 (** Completeness of conversion by recursion following normalization and
    type-directed comparison. Explicit type, canonical-form, and neutral
    inversion hypotheses justify recursive calls;
-   [PCUICAlgoConvInversion] derives the latter interfaces from binary
-   deep normalization and assembles coincidence. Longer notes:
+   [PCUICAlgoConvInversion] assembles coincidence with these interfaces
+   as explicit hypotheses, separate from unary normalization and Property 1. Longer notes:
    [proof-commentary.md#pcuicalgoconvcompleteness]. *)
 
 From Equations Require Import Equations.
@@ -652,7 +652,7 @@ Definition CompleteStatement {cf} (Σ : global_env_ext) : Type :=
 (* ========================================================================== *)
 
 Section Toolbox.
-Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}.
+Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
 Context (gaps : CumulTypingStatement Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HeadSound Σ).
@@ -962,7 +962,7 @@ Proof.
 Qed.
 
 Section Cases.
-Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationWitnesses Σ}.
+Context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}.
 Context (gaps : CumulTypingStatement Σ).
 Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hHead : HeadSound Σ).
@@ -3627,7 +3627,7 @@ Proof.
   - constructor.
   - exact (so_cons Σ Γ na A B a args s (normal_derivation_source_typing (wfΣ := wfΣ) _ h1)
              (deep_type_typing _ _ _ _ _ (normal_derivation_boundary Σ _ h1)) IHh1 IHh3).
-  - exact (so_let Σ Γ na b B T (a :: args) IHh).
+  - exact (so_let Σ Γ na b B T args IHh).
   - eapply so_step; eassumption.
   (* neutrals *)
   - eapply case_neutral_rel; [apply type_Rel; [exact (typing_wf_local t)|exact e]|exact t].
