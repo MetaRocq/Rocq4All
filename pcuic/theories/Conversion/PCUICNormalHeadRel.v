@@ -47,15 +47,6 @@ Qed.
 
 End NeutralShape.
 
-(** The canonical typing of a sort. *)
-Lemma sort_typing_canon {cf : checker_flags} {Σ : global_env_ext} {Γ s T} :
-  typing Σ Γ (tSort s) T -> typing Σ Γ (tSort s) (tSort (Sort.super s)).
-Proof.
-  intro H. depind H.
-  - now apply type_Sort.
-  - eauto.
-Qed.
-
 Section Present.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context {norm : DeepNormalizationIn Σ}.
@@ -63,8 +54,6 @@ Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hHead : HeadSound Σ).
-Context (no_records : forall p mdecl idecl cdecl pdecl,
-  declared_projection Σ p mdecl idecl cdecl pdecl -> False).
 
 (** A sort is not a function. *)
 Lemma sort_not_function {Γ s na A B} : typing Σ Γ (tSort s) (tProd na A B) -> False.
@@ -79,7 +68,7 @@ Qed.
 Lemma related_sort {Ξ Ξ' s g'} :
   nf_related Σ Ξ Ξ' (tSort s) g' ->
   ∑ s', whred Σ Ξ' g' (tSort s') × (normal_sort_eqb Σ s s' = true).
-Proof using wfΣ norm hInj gaps htel no_records.
+Proof using wfΣ norm hInj gaps htel.
   intros [A A' n n' nA nA' srt srt' p p' h h' e eA|n n' srt srt' h h' e|n n' A A' srt srt' h h' e].
   - assert (en : n = nfSort s).
     { unfold deep_normal in h. inversion h; subst; [discriminate p|].
@@ -90,7 +79,7 @@ Proof using wfΣ norm hInj gaps htel no_records.
       all: try solve [exfalso; solve_discr].
       - reflexivity.
       - exfalso. eapply sort_not_function; eassumption.
-      - exfalso. eapply no_records; eassumption.
+      - exfalso. eapply (sort_not_in_inductive hInj gaps htel); eassumption.
       - exfalso.
         match goal with H : normal_derivation _ (nj_neutral _ (tSort _) _ _ _) |- _ =>
           exact (deep_whne_not_sort _ _ _ (normal_derivation_neutral_whne H)) end. }
@@ -131,7 +120,7 @@ Lemma related_prod {Ξ Ξ' na A B g'} :
   ∑ na' A' B', whred Σ Ξ' g' (tProd na' A' B') ×
     (na.(binder_relevance) = na'.(binder_relevance)) ×
     nf_related Σ Ξ Ξ' A A' × nf_related Σ (Ξ ,, vass na A) (Ξ' ,, vass na' A') B B'.
-Proof using wfΣ norm hInj gaps htel no_records.
+Proof using wfΣ norm hInj gaps htel.
   assert (prod_not_function : forall Γ na0 A0 B0 na1 D C,
     typing Σ Γ (tProd na0 A0 B0) (tProd na1 D C) -> False).
   { intros Γ na0 A0 B0 na1 D C hp.
@@ -172,7 +161,7 @@ Proof using wfΣ norm hInj gaps htel no_records.
       all: try solve [exfalso; solve_discr].
       - eexists _, _, _, _. split; [reflexivity|split; eassumption].
       - exfalso. eapply prod_not_function; eassumption.
-      - exfalso. eapply no_records; eassumption.
+      - exfalso. eapply (prod_not_in_inductive hInj gaps htel); eassumption.
       - exfalso.
         match goal with H : normal_derivation _ (nj_neutral _ (tProd _ _ _) _ _ _) |- _ =>
           exact (deep_whne_not_product _ _ _ _ _ (normal_derivation_neutral_whne H)) end. }
@@ -213,8 +202,6 @@ Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hHead : HeadSound Σ).
 Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
-Context (no_records : forall p mdecl idecl cdecl pdecl,
-  declared_projection Σ p mdecl idecl cdecl pdecl -> False).
 Context (hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y).
 Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ').
 
@@ -286,8 +273,8 @@ Definition present_concl (T T' : term) : Type :=
 Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag w w' no_data.
-  apply (analysis hInj gaps htel hHead hirr no_records w w' present_concl).
+Proof using wfΣ norm hInj gaps htel hHead hirr hfrag w w' no_data.
+  apply (analysis hInj gaps htel hHead hirr w w' present_concl).
   - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
     exists W'. exact (whred_trans r r1, hh).
   - intros T T1 T' st _ hw. exfalso. exact (deep_whnf_nostep_det hw st).
@@ -299,7 +286,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag w w' no_data.
       { eapply (whnf_former_spine (v := tSort s)); [exact hw|reflexivity|reflexivity|..];
           intros; discriminate. }
       depelim hl.
-      destruct (related_sort hInj gaps htel no_records hn) as (s' & r & es).
+      destruct (related_sort hInj gaps htel hn) as (s' & r & es).
       exists (tSort s'). split; [exact (whred_inst w' hs' (hirr _ _ _ w' hs') r)|].
       now apply hr_sort.
     + (* a product *)
@@ -307,7 +294,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag w w' no_data.
       { eapply (whnf_former_spine (v := (tProd na A B).[σ])); [exact hw|reflexivity|reflexivity|..];
           intros; discriminate. }
       depelim hl.
-      destruct (related_prod hInj gaps htel no_records hn) as (na' & A' & B' & r & er & hnA & hnB).
+      destruct (related_prod hInj gaps htel hn) as (na' & A' & B' & r & er & hnA & hnB).
       pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r) as rr.
       destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT].
       cbn in hT, hT', rr |- *.
@@ -325,7 +312,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag w w' no_data.
     + (* an unapplied abstraction is at a product type *)
       exfalso. depelim hl. cbn in hyp.
       destruct hn as [G G' n n' nG nG' srt srt' p p' h h' e eG|n n' srt srt' h h' e|n n' G G' srt srt' h h' e].
-      * destruct (lambda_term_prod no_records p h) as (na1 & D & C & rG).
+      * destruct (lambda_term_prod hInj gaps htel p h) as (na1 & D & C & rG).
         pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
         exact (rigid_not_product hInj gaps htel hyp.1
           (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2) rGi).
