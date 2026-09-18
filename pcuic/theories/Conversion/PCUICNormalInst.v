@@ -169,3 +169,44 @@ Corollary whred1_inst {Ξ Δ σ t u} :
 Proof using wfΣ. intros wΔ hσ hirr h. exact (normal_derivation_step_inst _ h Δ σ wΔ hσ hirr). Qed.
 
 End StepInst.
+
+(* ========================================================================== *)
+(** * Composition of typed substitutions                                      *)
+(* ========================================================================== *)
+
+Section Compose.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** A renaming by a shift, followed by a substitution. *)
+Lemma rename_rshiftk_inst k t ρ : (rename (rshiftk k) t).[ρ] = t.[↑^k ∘s ρ].
+Proof using Type. rw rename_inst inst_assoc. apply inst_ext. now rw ren_rshiftk. Qed.
+
+Lemma usubst_compose {Ξ Δ Δ2 σ ρ} :
+  usubst Ξ σ Δ -> usubst Δ ρ Δ2 -> usubst Ξ (σ ∘s ρ) Δ2.
+Proof using Type.
+  intros hσ hρ x decl hn b hb.
+  assert (ec : forall t, t.[↑^(S x) ∘s σ].[ρ] = t.[↑^(S x) ∘s (σ ∘s ρ)]).
+  { intro t. rw inst_assoc. apply inst_ext. now rw subst_compose_assoc. }
+  destruct (hσ x decl hn b hb) as [(x' & decl' & ex & hn' & hb' & ht')|er].
+  - destruct (decl_body decl') as [b'|] eqn:eb'; cbn in hb'; [|discriminate].
+    injection hb' as hb'.
+    destruct (hρ x' decl' hn' b' eb') as [(x2 & decl2 & ex2 & hn2 & hb2 & ht2)|er2].
+    + left. exists x2, decl2. unfold subst_compose at 1. rw ex. cbn.
+      repeat split; [exact ex2|exact hn2| |].
+      * rw hb2. f_equal. rw -ec -hb'.
+        exact (eq_sym (rename_rshiftk_inst (S x') b' ρ)).
+      * rw ht2. rw -ec -ht'. now rw rename_rshiftk_inst.
+    + right. unfold subst_compose at 1. rw ex. cbn. rw er2.
+      rw -ec -hb'. exact (eq_sym (rename_rshiftk_inst (S x') b' ρ)).
+  - right. unfold subst_compose at 1. rw er. exact (ec b).
+Qed.
+
+Lemma well_subst_compose {Ξ Δ Δ2 σ ρ} :
+  wf_local Σ Δ2 -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ2 ⊢ ρ : Δ -> Σ ;;; Δ2 ⊢ σ ∘s ρ : Ξ.
+Proof using wfΣ.
+  intros w2 [hσ uσ] hρ. split; [|exact (usubst_compose uσ hρ.2)].
+  intros x decl hn. unfold subst_compose at 1.
+  pose proof (type_inst w2 hρ (hσ x decl hn)) as h. now rw inst_assoc in h.
+Qed.
+
+End Compose.
