@@ -6,9 +6,10 @@ Updated after removing unused legacy source files.
 The assumptions below describe the current source and compiled theorem
 signatures; older status reports in the development notes are historical.
 
-The source tree now excludes nine unused `Conversion/Legacy` modules and the
-old root loop-checking file. The 16 retained legacy modules are dependencies
-of active code; see [the cleanup notes](DEVELOPMENT-NOTES.md#unused-legacy-sources-removed).
+The source tree now excludes sixteen unused `Conversion/Legacy` modules and
+the old root loop-checking file. Each of the nine retained legacy modules has
+a lemma or definition used by active code; see
+[the cleanup notes](DEVELOPMENT-NOTES.md#unused-legacy-sources-removed).
 
 ## What is already proved
 

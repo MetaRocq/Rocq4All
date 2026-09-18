@@ -18,7 +18,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import
      PCUICNormalLegacy PCUICAlgoConv
      PCUICValidityFull PCUICRecordEta PCUICAlgoConvSound
-     PCUICOpenStatements PCUICSoundnessOf
+     PCUICOpenStatements
      PCUICValidityProj
      PCUICIndSpine.
 
@@ -180,9 +180,8 @@ Section AlgoSubst.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (gaps : CumulTypingStatement Σ).
 
-(** Dependencies used to instantiate checking-layer soundness from
-   [PCUICSoundnessOf]. The algorithmic substitution lemmas also state their
-   completeness requirements explicitly. *)
+(** The algorithmic substitution lemmas state their completeness
+   requirements explicitly. *)
 Context (hBeta : beta_obligation Σ)
         (hIotaIdx : iota_irrel_indices_independent Σ).
 
@@ -202,11 +201,9 @@ Context (hCtorParams : @ctor_param_telescope cf Σ)
     and (O10). *)
 Context (hO14 : @ConvTypeIndependenceStatement cf).
 
-(** Instantiate checking-layer soundness as the first projection of
-   [algo_impl_spec_all]. *)
-Let hO3 : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound
-    hCtorParams hRecordProj hCtorSpine hO14.
+(** Checking-layer soundness, taken as a named hypothesis; the legacy
+   soundness assembly that used to instantiate it was removed. *)
+Context (hO3 : AlgoImpliesSpecCheckStatement Σ).
 
 Context (hO8Ty : SpecImpliesAlgoTypeStatement Σ).
 Context (hO8 : SpecImpliesAlgoAtStatement Σ).

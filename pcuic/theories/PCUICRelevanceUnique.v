@@ -135,7 +135,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
 Qed.
 
 (** [RelSortUniqueStatement] of Conversion/Legacy/PCUICOpenStatements.v, which
-    Conversion/Legacy/PCUICAlgoConvType.v assumes as [hRelUniq]. *)
+    the removed legacy type-conversion module assumed as [hRelUniq]. *)
 Theorem rel_sort_unique_of_agree : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps hAg.
   intros Γ A s s' h h' hr.

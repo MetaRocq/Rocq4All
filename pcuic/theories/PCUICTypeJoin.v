@@ -1118,7 +1118,8 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
            deep_type_agree_closed).
 Qed.
 
-(** [RelSortUniqueStatement], the [hRelUniq] of Conversion/Legacy/PCUICAlgoConvType.v. *)
+(** [RelSortUniqueStatement], the [hRelUniq] of the removed legacy
+    type-conversion module. *)
 Theorem rel_sort_unique_closed : RelSortUniqueStatement Σ.
 Proof using wfΣ hTest hInj hO2 hWhnf gaps htel.
   exact (rel_sort_unique_of_agree hTest hInj hO2 hWhnf gaps

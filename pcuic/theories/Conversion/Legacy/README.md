@@ -1,15 +1,23 @@
 # Shared legacy dependencies
 
-These modules remain in the transitive import closure of the active PCUIC
-and safe-checker modules. For example:
+These nine modules each define something an active PCUIC module uses:
 
-- `PCUICAlgoConv.v` defines the shared spine and comparison relations.
-- `PCUICAlgoConvSound.v` supplies declarative reduction helpers.
-- `PCUICAlgoConvSymFix.v` supplies fixpoint-context lemmas used by hybrid conversion.
+- `PCUICNormalLegacy.v`: the previous weak-head presentation, still used by
+  the construct-spine, injectivity and type-join proofs.
+- `PCUICAlgoConv.v`: the shared spine and comparison relations.
+- `PCUICAlgoConvProps.v`: inversion lemmas on those relations.
+- `PCUICAlgoConvSound.v`: declarative reduction helpers.
+- `PCUICAlgoConvSubst.v`: substitution lemmas for the specification.
+- `PCUICAlgoConvSymFix.v`: fixpoint-context lemmas used by hybrid conversion.
+- `PCUICOpenStatements.v`: the named statements the active proofs take as
+  hypotheses.
+- `PCUICNoBlock.v`: typing inversions, value shapes and elimination side
+  conditions.
+- `PCUICWhnfTypeShape.v`: type shapes of weak head normal forms.
 
-The other retained modules support these imports and shared metatheory.
-Unused legacy assemblies, comparison proofs, audits and the normalization
-bridge have been removed from both the source tree and the build manifest.
+Sixteen other legacy modules were removed in two passes, first by import
+closure and then by tracing references lemma by lemma; the lemmas in the
+retained modules that only served the removed ones went with them.
 Historical explanations remain in [the archived proof notes](../../../../proof-commentary-legacy.md).
 
 The active algorithm is defined in [PCUICAlgoConvHybrid.v](../PCUICAlgoConvHybrid.v);

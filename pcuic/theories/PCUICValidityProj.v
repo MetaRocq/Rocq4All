@@ -260,8 +260,8 @@ Qed.
     the record value does not, so the stored projection type becomes a type
     under the record binder.
 
-    This is what symmetry of the record eta rule needs.  [eta_record_sym_usable]
-    of Conversion/Legacy/PCUICSubstAudit.v has to move a projection comparison from the
+    This is what symmetry of the record eta rule needs.  The removed legacy
+    substitution audit had to move a projection comparison from the
     index [subst0 (t :: List.rev args) pdecl.(proj_type)@[u]] to the same with
     [u] in the head slot, and it does so by exhibiting both as instances of ONE
     term under a binder, which is exactly the term below.  [validity_Proj] is

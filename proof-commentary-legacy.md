@@ -1638,7 +1638,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvCtx
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvCtx.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICAlgoConvCtx.v)
 
 <details>
 <summary>Original line 2: Algorithmic conversion under context conversion</summary>
@@ -3621,7 +3621,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvType
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvType.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICAlgoConvType.v)
 
 <details>
 <summary>Original line 2: Admissibility of algorithmic type conversion</summary>
@@ -4029,7 +4029,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvRenameIota
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvRenameIota.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICAlgoConvRenameIota.v)
 
 <details>
 <summary>Original line 2: Renaming of the projection reduct used by irrelevant iota</summary>
@@ -4111,7 +4111,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICAlgoConvRename
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICAlgoConvRename.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICAlgoConvRename.v)
 
 <details>
 <summary>Original line 2: Renaming and weakening for legacy algorithmic conversion</summary>
@@ -4688,7 +4688,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICSoundnessOf
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICSoundnessOf.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICSoundnessOf.v)
 
 <details>
 <summary>Original line 2: Instantiate legacy soundness once at a fixed environment for the checking and weak-head layers</summary>
@@ -5060,7 +5060,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICWhnfProgress
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICWhnfProgress.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICWhnfProgress.v)
 
 <details>
 <summary>Original line 2: Termination and typed progress for the legacy weak-head strategy</summary>
@@ -7859,7 +7859,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 
 ## PCUICSubstAudit
 
-[Current source](pcuic/theories/Conversion/Legacy/PCUICSubstAudit.v)
+[Current source](https://github.com/tabareau/MetaLean/blob/19058ffc/pcuic/theories/Conversion/Legacy/PCUICSubstAudit.v)
 
 <details>
 <summary>Original line 2: Audit substitution obligations for scoping errors and discarded induction hypotheses</summary>

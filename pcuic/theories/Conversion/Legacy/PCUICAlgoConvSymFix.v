@@ -1,8 +1,11 @@
 (* Distributed under the terms of the MIT license. *)
-(** Fixpoint symmetry from per-declaration induction hypotheses. Swap the
-   declared-type comparisons, transport bodies across the related fixpoint
-   contexts, and rebuild [cumul_mfixpoint] in the opposite direction. Longer
-   notes: [proof-commentary-legacy.md#pcuicalgoconvsymfix]. *)
+(** Fixpoint-context lemmas shared with hybrid conversion: reading a
+   declaration off [fix_context], its assumption count, well-formedness of
+   the context from a body judgement, and the cumulativity of two fixpoint
+   contexts from the comparison of their declared types. The fixpoint
+   symmetry proof this module once assembled from these lemmas was removed
+   with the legacy comparison; longer notes:
+   [proof-commentary-legacy.md#pcuicalgoconvsymfix]. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -15,11 +18,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
 From MetaRocq.PCUIC Require Import PCUICNormalLegacy PCUICSortRelevance PCUICAlgoConv PCUICAlgoConvProps
-     PCUICAlgoConvCtx PCUICAlgoConvRename PCUICAlgoConvType PCUICRecordEta
-     PCUICValidity PCUICValidityFull PCUICAlgoConvSound
-     PCUICOpenStatements PCUICSoundnessOf
-     PCUICValidityProj
-     PCUICIndSpine.
+     PCUICRecordEta PCUICValidity PCUICValidityFull PCUICAlgoConvSound
+     PCUICOpenStatements PCUICValidityProj PCUICIndSpine.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -148,195 +148,9 @@ Proof using wfΣ.
     cbn in X. rw -elen. exact X.
 Qed.
 
-(* ========================================================================== *)
-(** * Moving a body comparison to the other fixpoint context                  *)
-(* ========================================================================== *)
-
-
-
-(** Generic endpoint typing, supplied from deep normalization in the assembly. *)
-Context (gaps : CumulTypingStatement Σ).
-
-(** The move of the irrelevant-match test along a context change, proved
-    later from the deep comparison ([PCUICAlgoConvHybridInversion]). *)
-Context (hTestMove : IrrelevantTestMoveStatement Σ).
-
-(** Type-conversion and deep-test dependencies used when moving comparisons
-   between fixpoint contexts. *)
-Context (hTest : IrrelevantCaseTestConsistent Σ).
-
-(** And what moves them along a renaming, which weakening is an instance
-    of. *)
-Context (hDCR : DeepCaseDataRename Σ).
-
-(** A sort is never itself of an irrelevant sort;
-    [no_sort_at_sProp] of Conversion/PCUICSortRelevance.v. *)
-Context (hSort : @no_sort_at_sProp cf Σ).
-
-(** The relevance of the sort a type is typed at does not depend on which
-    sorting derivation is used. *)
-Context (hRelUniq : RelSortUniqueStatement Σ).
-
-(** [arity_reach_not_sort] excludes both constructor spines and bare
-   cofixpoints from sort types. *)
-Context (hArityReach : @arity_reach_not_sort cf Σ).
-
-(** Exclude constructor spines from sort types. *)
-Let hConstr : NoCtorAtSortStatement Σ :=
-  @no_constructor_at_sort_from_reach cf Σ wfΣ hArityReach.
-
-(** Exclude bare cofixpoints from sort types. *)
-Let hCoFixTy : CoFixTyStatement Σ :=
-  @no_cofix_at_sort_from_reach cf Σ hArityReach.
-
-(** Dependencies for checking-layer soundness, used to turn algorithmic type
-   comparisons into declarative context conversion. *)
-Context (hBeta : beta_obligation Σ)
-        (hIotaIdx : iota_irrel_indices_independent Σ).
-
-(** (O10)'s two telescope facts, [ctor_param_telescope] and
-    [record_proj_telescope] of PCUICRecordEta.v, and its third half,
-    [record_eta_ctor_spine] of Conversion/Legacy/PCUICAlgoConvSound.v. *)
-Context (hCtorParams : @ctor_param_telescope cf Σ)
-        (hRecordProj : @record_proj_telescope cf Σ)
-        (hCtorSpine : record_eta_ctor_spine Σ).
-
-(** [wh_iota_irrel] guards on the deep test and [cumul_iota_irrel] on a
-    declarative conversion; this maps one onto the other. *)
-Context (hDeepSound : DeepTypeComparisonSound Σ).
-
-(** (O14) of Conversion/Legacy/PCUICAlgoConv.v, in the consequence form [cd_ne]
-    consumes: the type at which a NEUTRAL comparison holds may be replaced by
-    any type of its left side.  It is the only thing (O3) needs beyond (O2)
-    and (O10). *)
-Context (hO14 : @ConvTypeIndependenceStatement cf).
-
-(** Instantiate checking-layer soundness. *)
-Let hO3A : AlgoImpliesSpecCheckStatement Σ :=
-  @algo_impl_spec_check_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
-
-(** Instantiate weak-head comparison soundness. *)
-Let hO3D : AlgoImpliesSpecWhnfStatement Σ :=
-  @algo_impl_spec_whnf_of cf Σ wfΣ hBeta hIotaIdx hDeepSound hCtorParams hRecordProj hCtorSpine hO14.
-
-(** The [cd_Construct] re-indexing of (O4). *)
-Context (hConstructReindex : ConstructReindexStatement Σ).
-
-(** The [cd_CoFix] re-indexing of (O4). *)
-Context (hCoFixReindex : CoFixReindexStatement Σ).
-
-(** The [cd_eta_record] residue of (O4). *)
-Context (hProjIndices : ProjIndicesStatement Σ).
-
-(** Instantiate type-conversion admissibility at the current environment. *)
-Let hO4 : AlgoTypeConversionAtStatement Σ :=
-  fun Γ pb t u A B s d hB hT =>
-    @conv_type_conv cf Σ wfΣ hTest gaps hTestMove hSort hRelUniq hArityReach
-      hBeta hIotaIdx hCtorParams hRecordProj hCtorSpine hDeepSound hO14
-      hConstructReindex hCoFixReindex hProjIndices
-      Γ pb t u A B s d hB hT.
-
-(** Both sides of a type comparison inhabit the comparison sort. *)
-Lemma conv_check_typed {Γ pb A B S} :
-  Σ ;;; Γ ⊢ A ≤A[pb] B : tSort S ->
-  (Σ ;;; Γ |- A : tSort S) × (Σ ;;; Γ |- B : tSort S).
-Proof using wfΣ gaps hO3A.
-  intro h.
-  exact (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ pb A B (tSort S) (hO3A _ _ _ _ _ h)).
-Qed.
-
-(** The transport the swap needs, in one step.  The comparison arrives in
-    [Γ ,,, fix_context mfix] at [lift0 #|fix_context mfix| d.(dtype)] and has
-    to leave in [Γ ,,, fix_context mfix'] at
-    [lift0 #|fix_context mfix'| d'.(dtype)].
-
-    The context move is (O12).  The type move is (O4) at the WEAKENED [dtype]
-    comparison: the two fixpoint contexts have the same length, so both types
-    are [lift0 #|mfix'|] of something, and weakening the comparison of the two
-    [dtype]s over [fix_context mfix'] is exactly the [≤A[Cumul]] that (O4)
-    consumes. *)
-Lemma conv_check_move_body {Γ mfix mfix' d d' s} :
-  wf_local Σ (Γ ,,, fix_context mfix') ->
-  cumul_ctx Σ (Γ ,,, fix_context mfix') (Γ ,,, fix_context mfix) ->
-  #|mfix| = #|mfix'| ->
-  Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s ->
-  Σ ;;; Γ ,,, fix_context mfix ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
-    : lift0 #|fix_context mfix| d.(dtype) ->
-  Σ ;;; Γ ,,, fix_context mfix' ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
-    : lift0 #|fix_context mfix'| d'.(dtype).
-Proof using wfΣ gaps hTestMove hO3A hO4 hDCR.
-  intros wfx' hc elen hty hbod.
-  (* (O12): the same comparison, at the same type, in the other context *)
-  assert (hbod' : Σ ;;; Γ ,,, fix_context mfix' ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
-                    : lift0 #|fix_context mfix| d.(dtype)).
-  { eapply (conv_ctx_change hTestMove);
-      [exact hc|exact wfx'
-      |exact (ctx_bodies_eq_fix_context (Γ := Γ) (eq_sym elen))|exact hbod]. }
-  clear hbod hc.
-  rw !fix_context_length in hbod' |- *.
-  rw elen in hbod'.
-  (* (O4): the index moves from [lift0 n d.(dtype)] to [lift0 n d'.(dtype)] *)
-  eapply hO4; [exact hbod'| |].
-  - assert (X := weakening Σ Γ (fix_context mfix') d'.(dtype) (tSort s)
-                   wfΣ wfx' (conv_check_typed hty).2).
-    rw fix_context_length in X. exact X.
-  - assert (X := weakening_conv_check_0 hDCR (Γ' := fix_context mfix') wfx' hty).
-    rw fix_context_length in X.
-    exact X.
-Qed.
-
-(* ========================================================================== *)
-(** * Swapping a [cumul_mfixpoint]                                            *)
-(* ========================================================================== *)
-
-Lemma All2_swap {A B} {R : A -> B -> Type} {l l'} :
-  All2 (fun x y => R y x) l' l -> All2 R l l'.
-Proof using Type. induction 1; now constructor. Qed.
-
-(** Swapping requires type comparisons in both directions and reversed body
-    comparisons in the left fixpoint context at the left declared type. *)
-Definition fix_swap_data Γ mfix mfix' :=
-  All2 (fun d d' =>
-      ∑ s, (Σ ;;; Γ ⊢ d.(dtype) ≤A[Conv] d'.(dtype) : tSort s)
-         × (Σ ;;; Γ ⊢ d'.(dtype) ≤A[Conv] d.(dtype) : tSort s)
-         × (Σ ;;; Γ ,,, fix_context mfix ⊢ d'.(dbody) ≤A[Conv] d.(dbody)
-              : lift0 #|fix_context mfix| d.(dtype))
-         × (d.(rarg) = d'.(rarg))
-         × eq_binder_annot d.(dname) d'.(dname)) mfix mfix'.
-
-(** The whole content of the two cases.  Nothing here assumes symmetry. *)
-Lemma cumul_mfixpoint_swap {Γ mfix mfix'} :
-  wf_local Σ Γ ->
-  wf_local Σ (Γ ,,, fix_context mfix') ->
-  fix_swap_data Γ mfix mfix' ->
-  cumul_mfixpoint (fun Δ t u A => Σ ;;; Δ ⊢ t ≤A[Conv] u : A) Γ mfix' mfix.
-Proof using wfΣ gaps hTestMove hO3A hO4 hDCR.
-  intros wfΓ wfx' hall.
-  assert (elen : #|mfix| = #|mfix'|) by exact (All2_length hall).
-  (* the context relation, out of the FORWARD [dtype] comparisons *)
-  assert (hc : cumul_ctx Σ (Γ ,,, fix_context mfix') (Γ ,,, fix_context mfix)).
-  { eapply cumul_ctx_fix_context; [exact wfΓ|exact wfx'|].
-    apply All2_swap. eapply All2_impl; [exact hall|].
-    intros d d' (s & hfw & _ & _ & _ & hna).
-    split; [|now symmetry].
-    exists s. split.
-    - apply cumul_Sym. exact (hO3A _ _ _ _ _ hfw).
-    - exact (conv_check_typed hfw).1. }
-  apply All2_swap. eapply All2_impl; [exact hall|].
-  intros d d' (s & hfw & hsym & hbod & hrarg & hna).
-  exists s. split; [exact hsym|].
-  split; [|split; [now symmetry|now symmetry]].
-  eapply conv_check_move_body;
-    [exact wfx'|exact hc|now symmetry|exact hfw|exact hbod].
-Qed.
-
-(* ========================================================================== *)
-(** * The two cases, with the induction hypothesis taken as data              *)
-(* ========================================================================== *)
-
 (** The fixpoint context of the right-hand mfixpoint is well formed: the rule
     carries the body judgements at [mfix'], and [nth_error] makes [mfix']
-    non-empty.  Same argument as in Conversion/Legacy/PCUICAlgoConvCtx.v. *)
+    non-empty. *)
 Lemma wf_local_fix_context_of_body {Γ mfix idx d} :
   nth_error mfix idx = Some d ->
   All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
@@ -346,58 +160,6 @@ Proof using Type.
   pose proof (hd := nth_error_all hnth hb).
   unfold on_def_body in hd. destruct hd as [_ (sx & hs & _)].
   exact (typing_wf_local hs).
-Qed.
-
-(** Swap fixpoint blocks using the supplied symmetric sub-comparisons. *)
-Lemma cn_Fix_sym {Γ mfix mfix' idx decl} :
-  nth_error mfix idx = Some decl ->
-  wf_local Σ Γ ->
-  fix_guard Σ Γ mfix -> fix_guard Σ Γ mfix' ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
-  fix_swap_data Γ mfix mfix' ->
-  ∑ B s, (Σ ;;; Γ ⊢ tFix mfix' idx ~N[Conv] tFix mfix idx ▹ B)
-         × (Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] B : tSort s).
-Proof using wfΣ gaps hTestMove hO3A hO4 hDCR.
-  intros hnth wfΓ hg hg' hty hbod hty' hbod' hwf hwf' hdata.
-  destruct (All2_nth_error_Some _ _ hdata hnth) as (d' & hnth' & (s & hfw & _)).
-  assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
-    by exact (wf_local_fix_context_of_body hnth' hbod').
-  exists d'.(dtype), s. split; [|exact hfw].
-  eapply cn_Fix;
-    [exact hnth'|exact wfΓ|exact hg'|exact hg|exact hty'|exact hbod'
-    |exact hty|exact hbod|exact hwf'|exact hwf|].
-  eapply cumul_mfixpoint_swap; [exact wfΓ|exact wfx'|exact hdata].
-Qed.
-
-(** The [cn_CoFix] case, same shape with [cofix_guard] and [wf_cofixpoint].
-    [fix_swap_data] is reused verbatim: [cumul_mfixpoint] does not know which
-    of the two rules it came from. *)
-Lemma cn_CoFix_sym {Γ mfix mfix' idx decl} :
-  nth_error mfix idx = Some decl ->
-  wf_local Σ Γ ->
-  cofix_guard Σ Γ mfix -> cofix_guard Σ Γ mfix' ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
-  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
-  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
-  wf_cofixpoint Σ mfix -> wf_cofixpoint Σ mfix' ->
-  fix_swap_data Γ mfix mfix' ->
-  ∑ B s, (Σ ;;; Γ ⊢ tCoFix mfix' idx ~N[Conv] tCoFix mfix idx ▹ B)
-         × (Σ ;;; Γ ⊢ decl.(dtype) ≤A[Conv] B : tSort s).
-Proof using wfΣ gaps hTestMove hO3A hO4 hDCR.
-  intros hnth wfΓ hg hg' hty hbod hty' hbod' hwf hwf' hdata.
-  destruct (All2_nth_error_Some _ _ hdata hnth) as (d' & hnth' & (s & hfw & _)).
-  assert (wfx' : wf_local Σ (Γ ,,, fix_context mfix'))
-    by exact (wf_local_fix_context_of_body hnth' hbod').
-  exists d'.(dtype), s. split; [|exact hfw].
-  eapply cn_CoFix;
-    [exact hnth'|exact wfΓ|exact hg'|exact hg|exact hty'|exact hbod'
-    |exact hty|exact hbod|exact hwf'|exact hwf|].
-  eapply cumul_mfixpoint_swap; [exact wfΓ|exact wfx'|exact hdata].
 Qed.
 
 End FixSymmetry.

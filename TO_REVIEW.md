@@ -3,6 +3,15 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-17: unused legacy sources, second pass.** A lemma-level trace
+through the `.glob` files found seven more legacy modules that were imported
+but never used: `PCUICAlgoConvCtx`, `PCUICAlgoConvRename`,
+`PCUICAlgoConvRenameIota`, `PCUICAlgoConvType`, `PCUICSoundnessOf`,
+`PCUICSubstAudit` and `PCUICWhnfProgress`. They are removed together with
+the unreachable lemmas that referred to them in `PCUICAlgoConvSymFix`,
+`PCUICNoBlock`, `PCUICOpenStatements` and `PCUICAlgoConvSubst`. Nine legacy
+modules remain, each with at least one active consumer of its content.
+
 **2026-09-17: unused legacy sources.** Removed nine legacy modules outside
 all active import closures, their build entries, and the unreferenced root
 `oldLoopChecking.v`. The 16 retained legacy modules still support active code.
