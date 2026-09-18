@@ -126,7 +126,6 @@ Proof using Type.
   revert T ns T' ej. induction h; intros T0 ns0 T0' ej; noconf ej.
   - apply dn_red_refl.
   - eapply dn_red_step; [apply dn_zeta|exact (IHh _ _ _ eq_refl)].
-  - eapply dn_red_step; [exact h1|exact (IHh2 _ _ _ eq_refl)].
 Qed.
 End Reduction.
 
@@ -676,9 +675,6 @@ Proof.
     + unfold whred1 in h'1. depelim h'1. exact (IHh _ _ h'2).
   - (* dn_spine_step *)
     intros ns' T'' h'. depelim h'.
-    + pose proof (spine_nil_form h2) as en. subst ns. split; [reflexivity|].
-      exists T'. split; [apply dn_red_refl|].
-      eapply dn_red_step; [exact h1|exact (spine_nil_red h2)].
     + exfalso. exact (deep_whred1_tProd h1).
     + unfold whred1 in h1. depelim h1. exact (IHh2 _ _ h').
     + pose proof (deep_whred1_det h1 h'1) as e. subst U0. exact (IHh2 _ _ h'2).
