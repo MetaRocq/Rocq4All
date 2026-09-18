@@ -65,6 +65,7 @@ theories/Conversion/PCUICNormal.v
 theories/Conversion/PCUICNormalRename.v
 theories/Conversion/PCUICNormalClosure.v
 theories/Conversion/PCUICNormalClosureModel.v
+theories/Conversion/PCUICNormalInst.v
 theories/Conversion/PCUICNormalComparison.v
 theories/Conversion/PCUICBranchSpine.v
 theories/Conversion/PCUICCaseDiscriminator.v
