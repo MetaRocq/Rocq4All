@@ -282,7 +282,7 @@ Two hypotheses of these lemmas are temporary: `hirr` (instances of accepted
 irrelevant-match steps, milestone C) and `no_records` (record eta makes the
 same demand as function eta, with projections on the spine, milestone D).
 
-*State (2026-09-18): (K) holds for the function fragment.*
+*State (2026-09-18): the rules of (K) for the function fragment are proved.*
 [PCUICNormalDeep.v](pcuic/theories/Conversion/PCUICNormalDeep.v) proves
 `deep_closure : normal_derivation Σ j -> K_prop j`, by induction on the left
 derivation with one lemma per rule. It rests on the closure analysis
@@ -313,12 +313,33 @@ is stable under extension by related domains. The rules for subjects
 outside the fragment are vacuous, because such a subject has no
 presentation.
 
-Temporary hypotheses, to be discharged: `hirr` (instances of accepted
-irrelevant-match steps, milestone C), and for milestone D `no_records`
-(record eta makes the same demand as function eta, with projections on the
-spine), `hfrag` (neutral weak-head normal forms are applied variables) and
-`no_data` (no inductive, constructor or cofixpoint source). `HeadSound` is
-taken as a hypothesis to avoid an import cycle with
+No hypothesis of these theorems is false in a real environment. An earlier
+version assumed that the environment had no records, no inductive data and
+no neutral other than an applied variable; those assumptions are gone
+(2026-09-18). What is not proved yet is stated as explicit obligations, each
+a true instance of what remains to be shown:
+
+- `hirr`: instances of accepted irrelevant-match steps (milestone C);
+- `SimStuckObligation`: the simulation for an instance of a stuck source
+  whose head is not a variable (a constant without a body does not step; a
+  match, projection or fixpoint stuck on a variable steps inside its
+  principal argument or fires once the entry is a constructor);
+- `PresentDataObligation`, `PresentStuckObligation`: the presentation of an
+  instance of data or of such a stuck source, as `hr_inst`: an instance of
+  rigid sources with equal normal forms;
+- `KOpenObligation`: the rules of the deep lemma whose subject is data, a
+  neutral whose head is not a variable, or any term at a record type. It
+  carries the left derivation, so it is an instance of the lemma itself.
+
+The term that steps is at a type that is neither a product nor a record
+type (`rigid_at`), which is the side condition of `dn_normal_neutral`: both
+have an eta rule, so the head of a term at such a type is not determined by
+its normal form. A sort, a product and an abstraction cannot inhabit an
+inductive type, which refutes the record rule for them from typing. The
+specification already rules out matches and fixpoints on records, so the
+principal argument of a stuck match or fixpoint is at a rigid type; a
+projection is not, and projections have to join the spine as arguments do.
+`HeadSound` is taken as a hypothesis to avoid an import cycle with
 `PCUICAlgoConvInversion.head_sound_closed`.
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
@@ -420,8 +441,8 @@ Extraction: prove `NormalComparisonComplete` and use
 ### Milestone B: the function fragment of (K)
 
 - [x] Prove (K) for sorts, products, abstractions at product types,
-  variables, applications and the beta and zeta steps (`deep_closure`, under
-  the temporary hypotheses listed in 3.2). No lexicographic measure is
+  variables, applications and the beta and zeta steps (`deep_closure`, with
+  the other rules as the explicit obligations listed in 3.2). No lexicographic measure is
   needed: the simulation is by induction on the closure of the head, and the
   deep lemma by induction on the left derivation.
 - [ ] Derive application, abstraction and product congruence of completeness

@@ -202,13 +202,18 @@ Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hHead : HeadSound Σ).
 Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
-Context (hfrag : forall Ξ v, whne Σ Ξ v -> ∑ y, head_var v = Some y).
 Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ').
 
-(** The function fragment has no inductive data yet (milestone D). *)
-Context (no_data : forall Ξ Ξ' v g', nf_related Σ Ξ Ξ' v g' ->
-  (∑ i u args, v = mkApps (tInd i u) args) + (∑ i k u args, v = mkApps (tConstruct i k u) args) +
-  (∑ mfix idx args, v = mkApps (tCoFix mfix idx) args) -> False).
+(** Rigid sources: weak-head normal forms whose former an instantiation
+    keeps. Data, and the neutrals whose head is not a variable. *)
+Variant data_src : term -> Type :=
+| ds_ind i u args : data_src (mkApps (tInd i u) args)
+| ds_construct i k u args : data_src (mkApps (tConstruct i k u) args)
+| ds_cofix mfix idx args : data_src (mkApps (tCoFix mfix idx) args).
+
+Variant rigid_src (Ξ : context) (v : term) : Type :=
+| rs_data : data_src v -> rigid_src Ξ v
+| rs_stuck : whne Σ Ξ v -> head_var v = None -> rigid_src Ξ v.
 
 (** Neutral spines with related arguments. *)
 Inductive neutral_rel : term -> term -> Type :=
@@ -223,7 +228,70 @@ Inductive head_rel : term -> term -> Type :=
     na.(binder_relevance) = na'.(binder_relevance) ->
     clos_rel Σ Δ Δ' A A' -> clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B' ->
     head_rel (tProd na A B) (tProd na' A' B')
-| hr_ne N N' : neutral_rel N N' -> head_rel N N'.
+| hr_ne N N' : neutral_rel N N' -> head_rel N N'
+(* Instances of rigid sources with equal normal forms; the right instance is
+   weak-head normal. *)
+| hr_inst Ξ Ξ' v v' σ σ' :
+    rigid_src Ξ v -> rigid_src Ξ' v' -> nf_related Σ Ξ Ξ' v v' -> #|Ξ| = #|Ξ'| ->
+    Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+    whnf Σ Δ' v'.[σ'] -> head_rel v.[σ] v'.[σ'].
+
+(** An instance of a rigid source is not a sort, not a product, and its head
+    is not a variable. *)
+Lemma head_var_inst_none {v} σ : head_var v = None -> head_var v.[σ] = None.
+Proof using Type.
+  induction v; cbn; try reflexivity; try discriminate. exact IHv1.
+Qed.
+
+Lemma rigid_src_inst {Ξ v} σ : rigid_src Ξ v ->
+  (head_var v.[σ] = None) × (forall s, v.[σ] <> tSort s) × (forall na A B, v.[σ] <> tProd na A B).
+Proof using Type.
+  intros [hd|hne ev].
+  - destruct hd; rw inst_mkApps; cbn; (split; [now rw head_var_mkApps|split; intros; intro e; solve_discr]).
+  - split; [exact (head_var_inst_none σ ev)|].
+    split; intros; intro e; destruct v; try discriminate ev; try discriminate e.
+    + exact (deep_whne_not_sort _ _ _ hne).
+    + exact (deep_whne_not_product _ _ _ _ _ hne).
+Qed.
+
+(** Inversions of a presentation by the shape of the left term. *)
+Lemma head_rel_sort_inv {s W'} :
+  head_rel (tSort s) W' -> ∑ s', (W' = tSort s') × (normal_sort_eqb Σ s s' = true).
+Proof using Type.
+  intro hh. remember (tSort s) as W eqn:eW. destruct hh as [sa sb es| |N N' hN|Ξ Ξ' v v' σ σ' hv];
+    try discriminate eW.
+  - noconf eW. now exists sb.
+  - subst. inversion hN.
+  - exfalso. exact ((rigid_src_inst σ hv).2.1 _ eW).
+Qed.
+
+Lemma head_rel_prod_inv {na A B W'} :
+  head_rel (tProd na A B) W' ->
+  ∑ na' A' B', (W' = tProd na' A' B') × (na.(binder_relevance) = na'.(binder_relevance)) ×
+    clos_rel Σ Δ Δ' A A' × clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B'.
+Proof using Type.
+  intro hh. remember (tProd na A B) as W eqn:eW.
+  destruct hh as [|na0 na' A0 A' B0 B' er hcA hcB|N N' hN|Ξ Ξ' v v' σ σ' hv]; try discriminate eW.
+  - noconf eW. exists na', A', B'. exact (eq_refl, (er, (hcA, hcB))).
+  - subst. inversion hN.
+  - exfalso. exact ((rigid_src_inst σ hv).2.2 _ _ _ eW).
+Qed.
+
+Lemma head_rel_right_prod {W na D C} :
+  head_rel W (tProd na D C) -> ∑ na0 A0 B0, W = tProd na0 A0 B0.
+Proof using Type.
+  intro hh. remember (tProd na D C) as W' eqn:eW.
+  destruct hh as [| |N N' hN|Ξ Ξ' v v' σ σ' hv hv']; try discriminate eW.
+  - now eexists _, _, _.
+  - subst. inversion hN.
+  - exfalso. exact ((rigid_src_inst σ' hv').2.2 _ _ _ eW).
+Qed.
+
+Lemma head_rel_var_inv {W W' i} : head_rel W W' -> head_var W = Some i -> neutral_rel W W'.
+Proof using Type.
+  intros hh ei. destruct hh as [| |N N' hN|Ξ Ξ' v v' σ σ' hv]; try discriminate ei; [exact hN|].
+  rw (rigid_src_inst σ hv).1 in ei. discriminate ei.
+Qed.
 
 Lemma neutral_rel_mkApps {N N' l l'} :
   neutral_rel N N' -> All2 (clos_rel Σ Δ Δ') l l' -> neutral_rel (mkApps N l) (mkApps N' l').
@@ -266,14 +334,40 @@ Proof using Type.
       exact (hf _ _ (eq_sym e)) end.
 Qed.
 
-(** The conclusion of the presentation. *)
-Definition present_concl (T T' : term) : Type :=
+(** The presentation of an instance of a rigid source. These two statements
+    are true and not yet proved (milestone D): the right source reduces to a
+    rigid source with an equal normal form, after absorbing the arguments of
+    the spine when the source is at a product type, and a source stuck on a
+    variable follows the presentation of its entry. *)
+Definition present_stmt (T T' : term) : Type :=
   whnf Σ Δ T -> ∑ W', whred Σ Δ' T' W' × head_rel T W'.
+
+Definition PresentDataObligation : Type :=
+  forall Ξ Ξ' v g' σ σ' l l', data_src v -> nf_related Σ Ξ Ξ' v g' -> #|Ξ| = #|Ξ'| ->
+  Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  All2 (clos_rel Σ Δ Δ') l l' ->
+  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (mkApps v.[σ] l) (mkApps g'.[σ'] l') ->
+  present_stmt (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+
+Definition PresentStuckObligation : Type :=
+  forall Ξ Ξ' v g' σ σ' l l', whne Σ Ξ v -> head_var v = None ->
+  nf_related Σ Ξ Ξ' v g' -> #|Ξ| = #|Ξ'| ->
+  Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  (forall y, spine_prop (Σ := Σ)
+    (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_stmt T T') Δ Δ' (σ y) (σ' y)) ->
+  All2 (clos_rel Σ Δ Δ') l l' ->
+  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (mkApps v.[σ] l) (mkApps g'.[σ'] l') ->
+  present_stmt (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+
+Context (hpdata : PresentDataObligation) (hpstuck : PresentStuckObligation).
+
+(** The conclusion of the presentation. *)
+Definition present_concl (T T' : term) : Type := present_stmt T T'.
 
 Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hfrag w w' no_data.
+Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpdata hpstuck.
   apply (analysis hInj gaps htel hHead hirr w w' present_concl).
   - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
     exists W'. exact (whred_trans r r1, hh).
@@ -327,13 +421,13 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hfrag w w' no_data.
         match goal with H : normal_derivation _ (nj_neutral _ (tLambda _ _ _) _ _ _) |- _ =>
           exact (deep_whne_tLambda_False (normal_derivation_neutral_whne H)) end.
       * exact (deep_whne_tLambda_False (normal_derivation_neutral_whne h)).
-    + exfalso. apply (no_data _ _ _ _ hn). left; left. now eexists _, _, _.
-    + exfalso. apply (no_data _ _ _ _ hn). left; right. now eexists _, _, _, _.
-    + exfalso. apply (no_data _ _ _ _ hn). right. now eexists _, _, _.
+    + exact (hpdata _ _ _ _ _ _ _ _ (ds_ind i u args) hn el hs hs' hr hl hyp hw).
+    + exact (hpdata _ _ _ _ _ _ _ _ (ds_construct i k u args) hn el hs hs' hr hl hyp hw).
+    + exact (hpdata _ _ _ _ _ _ _ _ (ds_cofix mfix idx args) hn el hs hs' hr hl hyp hw).
   - (* a variable of the context heads a neutral spine *)
     intros i l l' hl _ _. exists (mkApps (tRel i) l'). split; [apply whred_refl|].
     apply hr_ne. exact (neutral_rel_mkApps (nr_rel i) hl).
-  - exact hfrag.
+  - exact hpstuck.
 Qed.
 
 End Presentation.

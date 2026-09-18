@@ -1420,11 +1420,13 @@ fragment (sorts, products, abstractions, variables, applications, with eta
 and proofs): instances of sources with equal normal forms under related
 substitutions have equal normal forms (`closure_type`, `closure_term`). It
 uses uniqueness of types and Property 1, and nothing else from the open
-list. Four hypotheses of that theorem are scaffolding, not assumptions of
-the specification, and each is to be discharged: instances of accepted
-irrelevant-match steps, the absence of record eta, neutral weak-head normal
-forms being applied variables, and the absence of inductive data. The plan
-and its state are in `COMPLETENESS_PLAN.md`, section 3.2.
+list. No hypothesis of these theorems is false in a real environment: the
+rules not yet proved (data, neutrals whose head is not a variable, terms at
+a record type, instances of accepted irrelevant-match steps) are stated as
+explicit obligations, each an instance of the lemma itself. An earlier
+version assumed an environment without records or inductive data, which was
+wrong and has been removed. The plan and its state are in
+`COMPLETENESS_PLAN.md`, section 3.2.
 
 ### Where the frontier is now
 
