@@ -2155,7 +2155,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     normalization derivation from any term normalization derivation.
 
     This file supplies the new presentation and local decision machinery.
-    PCUICAlgoConv uses it for algorithmic conversion; the Hybrid*
+    PCUICAlgoConv uses it for algorithmic conversion; the PCUICAlgoConv*
     modules begin its conditional soundness and completeness proofs. The
     previous metatheory is explicitly over PCUICNormalLegacy.
     PCUICNormalReduction proves active raw-step determinism from environment
@@ -2332,7 +2332,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     itself takes four chain statements; [PCUICTypeJoin.deep_type_agree_closed]
     instantiates them from the legacy weak head presentation, and
     [PCUICDeepTypeJoin.deep_type_agree] from deep normalization and
-    [DeepTypeCtorInjStatement], which is the form the hybrid coincidence
+    [DeepTypeCtorInjStatement], which is the form the coincidence
     uses.
 
     It also carries the whole of the RELEVANCE layer's last assumption.
@@ -2763,10 +2763,10 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
 [Current source](pcuic/theories/Conversion/PCUICAlgoConv.v)
 
 <details>
-<summary>Original line 9: Hybrid conversion uses ordinary weak-head comparison, with deep normalization for irrelevant-case type tests</summary>
+<summary>Original line 9: Conversion uses ordinary weak-head comparison, with deep normalization for irrelevant-case type tests</summary>
 
 ```text
-(** Hybrid algorithmic conversion. Ordinary checking reduces only to weak
+(** Algorithmic conversion. Ordinary checking reduces only to weak
     head normal form. Deep normalization is used by [PCUICNormal.whred1] and
     [blocked_irrelevant_case] solely for the type tests of irrelevant matches.
     A blocked proof match compares predicates and branches; its scrutinees
@@ -2805,10 +2805,10 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
 [Current source](pcuic/theories/Conversion/PCUICAlgoConvTrans.v)
 
 <details>
-<summary>Original line 2: Reduce symmetry and transitivity of hybrid checking to their weak-head counterparts</summary>
+<summary>Original line 2: Reduce symmetry and transitivity of checking to their weak-head counterparts</summary>
 
 ```text
-(** * Transitivity and symmetry of the hybrid CHECKING layer
+(** * Transitivity and symmetry of the CHECKING layer
 
     Two of the five things Conversion/PCUICAlgoConvComplete.v lists as
     still open for completeness, "general reflexivity, symmetry, transitivity,
@@ -2817,7 +2817,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     is: at the checking layer they need no confluence and no normalisation.
 
     The two residues are named, [WhnfTrans] and [WhnfSym].  They
-    are the hybrid readings of what the legacy development calls the
+    are the readings of what the legacy development calls the
     transitivity alignment statements and (O5).
 
     ** Why it is cheap, and where the legacy argument has to be adapted
@@ -2827,7 +2827,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     derivations reduce the same type and the same middle term to weak head
     normal form, and uniqueness of weak head normal forms makes those equal.
 
-    The hybrid layer has TWO rules, [hcc_red] and [hcc_irrel], so the argument
+    The layer has TWO rules, [hcc_red] and [hcc_irrel], so the argument
     splits into four cases rather than one.  The three involving [hcc_irrel]
     are the new work and they are not quite free: [hcc_irrel] concludes at [A]
     and needs both subjects typed AT [A], while [hcc_red] only exhibits them
@@ -7446,10 +7446,10 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
 [Current source](pcuic/theories/Conversion/PCUICAlgoConvCompleteness.v)
 
 <details>
-<summary>Original line 2: Completeness of hybrid conversion by recursion following normalization and type-directed comparison</summary>
+<summary>Original line 2: Completeness of conversion by recursion following normalization and type-directed comparison</summary>
 
 ```text
-(** * Completeness of the hybrid algorithmic conversion
+(** * Completeness of the algorithmic conversion
 
     [CompleteStatement]: a declarative conversion [cumulSpec0] is an
     algorithmic one, [conv_check].  Together with the soundness of
@@ -7561,7 +7561,7 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     of normal forms ([PCUICNormalDet]), together with soundness and
     completeness of the deep comparison of types and the move of the weak
     head judgments along a conversion of the context, and states the
-    coincidence of the hybrid algorithm with the declarative conversion.
+    coincidence of the algorithm with the declarative conversion.
 
     ** The route, after the POPL artifact
 
