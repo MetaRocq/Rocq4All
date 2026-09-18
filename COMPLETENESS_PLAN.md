@@ -282,6 +282,32 @@ Two hypotheses of these lemmas are temporary: `hirr` (instances of accepted
 irrelevant-match steps, milestone C) and `no_records` (record eta makes the
 same demand as function eta, with projections on the spine, milestone D).
 
+*Next steps (2026-09-18).* `sim` and `sim_red` are proved for the function
+fragment in [PCUICNormalSimTerm.v](pcuic/theories/Conversion/PCUICNormalSimTerm.v).
+What remains of (K), in order:
+
+1. *Closure analysis.* The presentation of a weak-head normal left term
+   (`head_rel`: a sort with an equal sort, a product with related domain and
+   codomain, a neutral spine with related arguments) has the same skeleton
+   as `sim`: induction on the head closure, lookup of head variables,
+   absorption at product types, reduction of the source. Only the leaves
+   differ (a step to a related term, a context variable, a value-headed
+   source, an unapplied abstraction, right expansion). Refactor the skeleton
+   over an abstract conclusion `Q T T'` with those leaves as hypotheses,
+   and instantiate it twice.
+2. *The deep lemma.* By induction on the size of the left derivation, for a
+   subject that is a REDUCT of the left term of the closure: at a product
+   type the subject of the body derivation is `tApp (lift0 1 W) (tRel 0)`,
+   a reduct of the closure `tApp (lift0 1 T) (tRel 0)`, and the simulation
+   is only run once the type is not a product, along the concatenated
+   reduction. The right derivation is transported by determinism. The
+   neutral case returns related inferred types (context types, then
+   `clos_rel_inst` for a codomain), which `dn_neutral_red` reduces by
+   `sim_red` and the presentation at a product.
+3. *Contexts.* `hctx` has to relate the types of the variables as well as
+   the local definitions, and to be stable under the extension by related
+   domains.
+
 *Proofs.* A proof has normal form `nfProof` of its proposition, so it is not
 a source. The derivation never reduces a proof (proofs are erased before
 head reduction, an irrelevant match is decided by its test, a fixpoint on
