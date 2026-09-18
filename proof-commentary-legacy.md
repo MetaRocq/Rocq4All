@@ -311,9 +311,9 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
 <summary>Original line 3: Type-directed algorithmic conversion using [PCUICNormalLegacy]</summary>
 
 ```text
-(** This algorithmic metatheory still uses PCUICNormalLegacy. The new hybrid
+(** This algorithmic metatheory still uses PCUICNormalLegacy. The new
     judgments using PCUICNormal are in PCUICAlgoConv, with their first
-    soundness and completeness proofs in separate Hybrid* modules.
+    soundness and completeness proofs in separate PCUICAlgoConv* modules.
     See deep-normalization.md for their assumptions and migration status. *)
 
 (** * Type-directed algorithmic conversion for PCUIC
@@ -7418,7 +7418,7 @@ The [other commentary archive](proof-commentary.md) covers the remaining modules
     fails there.
 
     [legacy_algo_no_self_comparison] below is the machine checked core: no
-    algorithmic derivation relates such a match to itself.  The hybrid
+    algorithmic derivation relates such a match to itself.  The
     relation of PCUICAlgoConv.v repairs exactly this with
     [hcn_Case_irrel], which is why completeness is pursued there. *)
 ```
