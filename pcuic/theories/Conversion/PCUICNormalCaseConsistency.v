@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
   PCUICLiftSubst PCUICTyping PCUICCumulativitySpec PCUICWeakeningTyp PCUICWfUniverses PCUICClosedTyp
   PCUICNormalCaseConversionTests PCUICNormalInjectivity PCUICNormalSound
-  PCUICNormalReduction PCUICNormal PCUICNormalFormEquality PCUICAlgoConvHybridCase
+  PCUICNormalReduction PCUICNormal PCUICNormalFormEquality PCUICAlgoConvCase
   PCUICNormalDet.
 From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
@@ -40,7 +40,7 @@ Proof.
   { unfold irrelevant_case_guard.
     rw /d consistency_unit_data_left consistency_unit_data_right.
     apply cumul_Refl. exact (consistency_unit_guard_typing hd wfΓ T S hT).1. }
-  pose proof (hybrid_iota_irrel_spec_guard d S (consistency_unit_spec_data T S b hT hb) hg) as hc.
+  pose proof (iota_irrel_spec_guard d S (consistency_unit_spec_data T S b hT hb) hg) as hc.
   assert (er : ic_reduct d = b).
   { unfold d, ic_reduct. cbn. rw ?lift0_id ?subst_empty. reflexivity. }
   rw er in hc.

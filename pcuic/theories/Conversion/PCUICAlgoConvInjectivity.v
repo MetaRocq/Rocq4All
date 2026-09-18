@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICEquality PCUICContextConversionTyp PCUICConvStatements PCUICSortRelevance PCUICCumulTypingCore
-  PCUICAlgoConvHybridBeta PCUICAlgoConvHybridReduction PCUICAlgoConvHybridCase
+  PCUICAlgoConvBeta PCUICAlgoConvReduction PCUICAlgoConvCase
   PCUICConvCheckSound PCUICRecordEta PCUICNormalInjectivity PCUICNormalSound
   PCUICNormalReduction PCUICNormal.
 From Equations Require Import Equations.
@@ -111,19 +111,19 @@ End ProductPaths.
 (** This assembly replaces the beta/product-path premise by the new
     injectivity and normalization interfaces. Endpoint typing and uniqueness
     remain visible, alongside the unrelated case and record obligations. *)
-Theorem hybrid_sound_from_deep_injectivity {cf : checker_flags}
+Theorem sound_from_deep_injectivity {cf : checker_flags}
     {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNormalizationIn Σ}
     (hInj : DeepTypeCtorInjStatement Σ) (hUnique : TypeWhnfCertificateUnique Σ)
     (gaps : CumulTypingStatement Σ)
     (hirrel : iota_irrel_indices_independent Σ)
     (hdeep : DeepTypeComparisonSound Σ)
     (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ)
-    (hRetype : PCUICAlgoConvHybridSound.SpecRetypeStatement Σ)
+    (hRetype : PCUICAlgoConvSound.SpecRetypeStatement Σ)
     Γ pb t u A :
-  PCUICAlgoConvHybrid.hybrid_conv_check Σ Γ pb t u A ->
+  PCUICAlgoConv.conv_check Σ Γ pb t u A ->
   cumulSpec0 typing Σ Γ pb t u A.
 Proof.
-  exact (hybrid_sound_from_product_paths
+  exact (sound_from_product_paths
     (deep_typed_product_path_injectivity hInj hUnique gaps)
     hirrel hdeep hParams hProjs hRetype Γ pb t u A).
 Qed.

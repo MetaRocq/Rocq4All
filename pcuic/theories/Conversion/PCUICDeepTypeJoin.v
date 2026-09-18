@@ -16,7 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICSortRelevance PCUICIndSpine PCUICTelescopeChain.
 From MetaRocq.PCUIC Require PCUICTypeJoin PCUICInjectivity PCUICRelevanceUnique
      PCUICWeakeningTyp.
-From MetaRocq.PCUIC.Conversion Require PCUICChainProdInj PCUICAlgoConvHybridReduction.
+From MetaRocq.PCUIC.Conversion Require PCUICChainProdInj PCUICAlgoConvReduction.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalReduction
      PCUICNormalInjectivity PCUICNormalComplete.
 
@@ -350,7 +350,7 @@ Qed.
 (** ** The irrelevant iota residue of head-step soundness *)
 
 Theorem iota_irrel_indices_case_deep :
-  PCUICAlgoConvHybridReduction.iota_irrel_indices_case Σ.
+  PCUICAlgoConvReduction.iota_irrel_indices_case Σ.
 Proof using wfΣ norm hTest hInj gaps htel.
   intros Γ ci mdecl idecl cdecl p br c ind1 ind2 ps s predctx ptm cbty
     hd hside hret hc1 hc2 hirr hconv.

@@ -257,7 +257,7 @@ Context (hO8Ty : @SpecImpliesAlgoTypeStatement cf Σ).
 Context (hO3 : @AlgoImpliesSpecCheckStatement cf Σ).
 
 (** (O3) at the whnf layer, the other projection of the same induction.  It is
-    used once, to type the product the inversion produces: [red_typed] carries
+    used once, to type the product the inversion produces: [red_typed_check] carries
     the typing of each step's SOURCE, so the typing of the normal form has to
     come from the comparison rather than from the reduction. *)
 Context (hO3D : @AlgoImpliesSpecWhnfStatement cf Σ).
@@ -351,7 +351,7 @@ Proof using All.
     pose proof (hcodS := hO3 (Γ ,, vass na0 A0) Conv D0 D1 (tSort t2) hcod).
     destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv A0 A1 (tSort t1) hdomS)
       as [hA0t hA1t].
-    (* [red_typed] carries the typing of each step's SOURCE, so the normal
+    (* [red_typed_check] carries the typing of each step's SOURCE, so the normal
        form is typed from the COMPARISON, not from the reduction *)
     pose proof (hprodS := hO3D Γ Conv (tProd na0 A0 D0) (tProd na1 A1 D1)
                             (tSort s1) c).

@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICWhnfTypeShape.v. *)
+(* Formerly Conversion/PCUICWhnfTypeShape.v. *)
 (** Classify weak-head normal types as sorts, products, applied inductives, or
    neutrals. Typing excludes lambdas, constructor and cofixpoint spines, and
    primitives; chain no-confusion facts provide the nontrivial exclusions.

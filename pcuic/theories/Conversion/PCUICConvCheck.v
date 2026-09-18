@@ -1,10 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICAlgoConv.v. *)
+(* Formerly Conversion/PCUICAlgoConv.v. *)
 
 (** Type-directed algorithmic conversion using [PCUICWeakHead]. Reduction
    exposes weak-head forms; structural comparison handles function and record
    eta and proof irrelevance. The active judgments are in
-   [PCUICAlgoConvHybrid]; the declarations below name the properties used by
+   [PCUICAlgoConv]; the declarations below name the properties used by
    the legacy metatheory. Longer notes:
    [proof-commentary-legacy.md#pcuicalgoconv]. *)
 
@@ -35,10 +35,10 @@ Scheme All for Alli.
    including the endpoint. These witnesses let conversion soundness consume
    the sequence without first deriving subject reduction. *)
 
-Inductive red_typed {cf : checker_flags}
+Inductive red_typed_check {cf : checker_flags}
   (typing : forall (Σ : global_env_ext) (Γ : context), term -> term -> Type)
   (Σ : global_env_ext) (Γ : context) (A : term) : term -> term -> Type :=
-| red_typed_refl t : typing Σ Γ t A -> red_typed typing Σ Γ A t t
+| red_typed_refl t : typing Σ Γ t A -> red_typed_check typing Σ Γ A t t
 | red_typed_step t v u :
     typing Σ Γ t A ->
     (* The DETERMINISTIC weak head step, not an arbitrary [red1].  With an
@@ -47,21 +47,21 @@ Inductive red_typed {cf : checker_flags}
        [whred1_det] and [whnf_whred1].  Everything [whred1] does is a [red1]
        step ([whred1_red1]), so the relation only shrinks. *)
     whred1 Σ Γ t v ->
-    red_typed typing Σ Γ A v u ->
-    red_typed typing Σ Γ A t u.
+    red_typed_check typing Σ Γ A v u ->
+    red_typed_check typing Σ Γ A t u.
 
 (* ========================================================================== *)
 (** * The four judgements                                                     *)
 (* ========================================================================== *)
 
-Reserved Notation " Σ ;;; Γ ⊢ t ≤↑[ pb ] u : A " (at level 50, Γ, t, u at next level,
-  format "Σ  ;;;  Γ  ⊢  t  ≤↑[ pb ]  u : A ").
-Reserved Notation " Σ ;;; Γ ⊢ t ≤↓[ pb ] u : A " (at level 50, Γ, t, u at next level,
-  format "Σ  ;;;  Γ  ⊢  t  ≤↓[ pb ]  u : A ").
-Reserved Notation " Σ ;;; Γ ⊢ t ~↑[ pb ] u ▹ A " (at level 50, Γ, t, u at next level,
-  format "Σ  ;;;  Γ  ⊢  t  ~↑[ pb ]  u  ▹  A ").
-Reserved Notation " Σ ;;; Γ ⊢ t ~↓[ pb ] u ▹ A " (at level 50, Γ, t, u at next level,
-  format "Σ  ;;;  Γ  ⊢  t  ~↓[ pb ]  u  ▹  A ").
+Reserved Notation " Σ ;;; Γ ⊢ t ≤A↑[ pb ] u : A " (at level 50, Γ, t, u at next level,
+  format "Σ  ;;;  Γ  ⊢  t  ≤A↑[ pb ]  u : A ").
+Reserved Notation " Σ ;;; Γ ⊢ t ≤A↓[ pb ] u : A " (at level 50, Γ, t, u at next level,
+  format "Σ  ;;;  Γ  ⊢  t  ≤A↓[ pb ]  u : A ").
+Reserved Notation " Σ ;;; Γ ⊢ t ~A↑[ pb ] u ▹ A " (at level 50, Γ, t, u at next level,
+  format "Σ  ;;;  Γ  ⊢  t  ~A↑[ pb ]  u  ▹  A ").
+Reserved Notation " Σ ;;; Γ ⊢ t ~A↓[ pb ] u ▹ A " (at level 50, Γ, t, u at next level,
+  format "Σ  ;;;  Γ  ⊢  t  ~A↓[ pb ]  u  ▹  A ").
 
 (** Compare argument spines against the head's declared type, threading the
    residual type through each application. Canonical inductive and
@@ -100,7 +100,7 @@ Proof. induction 1; cbn; congruence. Qed.
 
 (** The same implication, but consuming the DEPENDENT lifting
     [conv_spine_all] that [Scheme] hands to the induction principle of
-    [conv_whnf].  This is the shape every proof by induction on the
+    [check_whnf].  This is the shape every proof by induction on the
     conversion needs at [cd_Ind] and [cd_Construct]. *)
 Lemma conv_spine_all_impl {R S R' Γ T args args' T'}
   {PR : forall Δ t u A, R Δ t u A -> Type}
@@ -143,25 +143,25 @@ Defined.
 
 Local Unset Elimination Schemes.
 
-(** ** conv_check: reduce the type and both terms, then dispatch.
+(** ** check_conv: reduce the type and both terms, then dispatch.
     logrel-mltt's [_⊢_[conv↑]_∷_]. *)
 
-Inductive conv_check {cf : checker_flags}
+Inductive check_conv {cf : checker_flags}
   (typing : forall (Σ : global_env_ext) (Γ : context), term -> term -> Type)
   (Σ : global_env_ext) (Γ : context) (pb : conv_pb) : term -> term -> term -> Type :=
 
 | cc_red : forall t u A B t' u' s,
     typing Σ Γ A (tSort s) ->
-    red_typed typing Σ Γ (tSort s) A B ->  whnf Σ Γ B ->
-    red_typed typing Σ Γ B t t' ->         whnf Σ Γ t' ->
-    red_typed typing Σ Γ B u u' ->         whnf Σ Γ u' ->
-    Σ ;;; Γ ⊢ t' ≤↓[pb] u' : B ->
-    Σ ;;; Γ ⊢ t ≤↑[pb] u : A
+    red_typed_check typing Σ Γ (tSort s) A B ->  whnf Σ Γ B ->
+    red_typed_check typing Σ Γ B t t' ->         whnf Σ Γ t' ->
+    red_typed_check typing Σ Γ B u u' ->         whnf Σ Γ u' ->
+    Σ ;;; Γ ⊢ t' ≤A↓[pb] u' : B ->
+    Σ ;;; Γ ⊢ t ≤A↑[pb] u : A
 
-(** ** conv_whnf: the type and both terms are weak head normal.
+(** ** check_whnf: the type and both terms are weak head normal.
     logrel-mltt's [_⊢_[conv↓]_∷_]. *)
 
-with conv_whnf {cf : checker_flags}
+with check_whnf {cf : checker_flags}
   (typing : forall (Σ : global_env_ext) (Γ : context), term -> term -> Type)
   (Σ : global_env_ext) (Γ : context) (pb : conv_pb) : term -> term -> term -> Type :=
 
@@ -173,8 +173,8 @@ with conv_whnf {cf : checker_flags}
     typing Σ Γ u A ->
     whne Σ Γ A ->
     whne Σ Γ t -> whne Σ Γ u ->
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
-    Σ ;;; Γ ⊢ t ≤↓[pb] u : A
+    Σ ;;; Γ ⊢ t ~A↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤A↓[pb] u : A
 
 (** Neutral types are compared at a sort by a separate rule. Leave the neutral
    comparison's inferred type existential so conversion of the expected sort
@@ -183,8 +183,8 @@ with conv_whnf {cf : checker_flags}
     typing Σ Γ t (tSort s) ->
     typing Σ Γ u (tSort s) ->
     whne Σ Γ t -> whne Σ Γ u ->
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
-    Σ ;;; Γ ⊢ t ≤↓[pb] u : tSort s
+    Σ ;;; Γ ⊢ t ~A↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤A↓[pb] u : tSort s
 
 (** Compare neutral terms at applied inductive types. The inferred type
    remains existential, allowing conversion of the expected inductive type;
@@ -193,8 +193,8 @@ with conv_whnf {cf : checker_flags}
     typing Σ Γ t (mkApps (tInd i univ) args) ->
     typing Σ Γ u (mkApps (tInd i univ) args) ->
     whne Σ Γ t -> whne Σ Γ u ->
-    Σ ;;; Γ ⊢ t ~↓[Conv] u ▹ M ->
-    Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd i univ) args
+    Σ ;;; Γ ⊢ t ~A↓[Conv] u ▹ M ->
+    Σ ;;; Γ ⊢ t ≤A↓[pb] u : mkApps (tInd i univ) args
 
 (* Proof irrelevance compares arbitrary terms at an irrelevant type. A
    checker can resolve overlap by testing the normalized type's irrelevance
@@ -203,7 +203,7 @@ with conv_whnf {cf : checker_flags}
     typing Σ Γ t A ->
     typing Σ Γ u A ->
     is_irrelevant typing Σ Γ A ->
-    Σ ;;; Γ ⊢ t ≤↓[pb] u : A
+    Σ ;;; Γ ⊢ t ≤A↓[pb] u : A
 
 (* --- eta for functions.  [cumul_η_fun] plus the whnf guards that are
        logrel-mltt's [Function f] / [Function g].  This subsumes
@@ -213,8 +213,8 @@ with conv_whnf {cf : checker_flags}
     typing Σ Γ t (tProd na A B) ->
     typing Σ Γ u (tProd na A B) ->
     whnf Σ Γ t -> whnf Σ Γ u ->
-    Σ ;;; Γ ,, vass na A ⊢ tApp (lift0 1 t) (tRel 0) ≤↑[Conv] tApp (lift0 1 u) (tRel 0) : B ->
-    Σ ;;; Γ ⊢ t ≤↓[pb] u : tProd na A B
+    Σ ;;; Γ ,, vass na A ⊢ tApp (lift0 1 t) (tRel 0) ≤A↑[Conv] tApp (lift0 1 u) (tRel 0) : B ->
+    Σ ;;; Γ ⊢ t ≤A↓[pb] u : tProd na A B
 
 (* Record eta compares projections pairwise at their declared result types.
    [EtaRecordPairwiseStatement] connects this rule to declarative conversion
@@ -229,10 +229,10 @@ with conv_whnf {cf : checker_flags}
     whnf Σ Γ t -> whnf Σ Γ u ->
     Alli (fun i pd =>
             Σ ;;; Γ ⊢ tProj (mkProjection ind nargs i) t
-                 ≤↑[Conv] tProj (mkProjection ind nargs i) u
+                 ≤A↑[Conv] tProj (mkProjection ind nargs i) u
                  : subst0 (t :: List.rev args) pd.(proj_type)@[univ])
          0 idecl.(ind_projs) ->
-    Σ ;;; Γ ⊢ t ≤↓[pb] u : mkApps (tInd ind univ) args
+    Σ ;;; Γ ⊢ t ≤A↓[pb] u : mkApps (tInd ind univ) args
 
 (* Keep the conclusion sort independent of the right subject's syntax.
    Semantic universe equality permits reindexing through [cumul_Cumul] and
@@ -242,7 +242,7 @@ with conv_whnf {cf : checker_flags}
     wf_sort Σ s -> wf_sort Σ s' -> wf_sort Σ S ->
     compare_sort Σ Conv s s' ->
     compare_sort Σ Conv (Sort.super s') S ->
-    Σ ;;; Γ ⊢ tSort s ≤↓[pb] tSort s' : tSort S
+    Σ ;;; Γ ⊢ tSort s ≤A↓[pb] tSort s' : tSort S
 
 (* Mirror the right domain's binder judgment for symmetry. Relate the
    product's sort to the expected sort semantically, allowing conversion of
@@ -253,9 +253,9 @@ with conv_whnf {cf : checker_flags}
     lift_typing typing Σ Γ (j_vass_s na' a' s1) ->
     wf_sort Σ (Sort.sort_of_product s1 s2) -> wf_sort Σ S ->
     compare_sort Σ Conv (Sort.sort_of_product s1 s2) S ->
-    Σ ;;; Γ ⊢ a ≤↑[Conv] a' : tSort s1 ->
-    Σ ;;; Γ ,, vass na a ⊢ b ≤↑[pb] b' : tSort s2 ->
-    Σ ;;; Γ ⊢ tProd na a b ≤↓[pb] tProd na' a' b' : tSort S
+    Σ ;;; Γ ⊢ a ≤A↑[Conv] a' : tSort s1 ->
+    Σ ;;; Γ ,, vass na a ⊢ b ≤A↑[pb] b' : tSort s2 ->
+    Σ ;;; Γ ⊢ tProd na a b ≤A↓[pb] tProd na' a' b' : tSort S
 
 (* Compare inductive instances pointwise at [Conv] and arguments against the
    declared arity. Relate the spine's final sort to the expected sort by
@@ -266,13 +266,13 @@ with conv_whnf {cf : checker_flags}
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
-    conv_spine (fun Δ t v A => Σ ;;; Δ ⊢ t ≤↑[Conv] v : A) (typing Σ) Γ
+    conv_spine (fun Δ t v A => Σ ;;; Δ ⊢ t ≤A↑[Conv] v : A) (typing Σ) Γ
       (idecl.(ind_type)@[u]) args args' (tSort s) ->
     wf_sort Σ s -> wf_sort Σ S ->
     compare_sort Σ Conv s S ->
     typing Σ Γ (mkApps (tInd i u) args) (tSort S) ->
     typing Σ Γ (mkApps (tInd i u') args') (tSort S) ->
-    Σ ;;; Γ ⊢ mkApps (tInd i u) args ≤↓[pb] mkApps (tInd i u') args' : tSort S
+    Σ ;;; Γ ⊢ mkApps (tInd i u) args ≤A↓[pb] mkApps (tInd i u') args' : tSort S
 
 (* Compare constructor arguments along the declared telescope, then reindex
    its result type to the expected type. Both subject typings are retained
@@ -283,13 +283,13 @@ with conv_whnf {cf : checker_flags}
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
-    conv_spine (fun Δ t v A0 => Σ ;;; Δ ⊢ t ≤↑[Conv] v : A0) (typing Σ) Γ
+    conv_spine (fun Δ t v A0 => Σ ;;; Δ ⊢ t ≤A↑[Conv] v : A0) (typing Σ) Γ
       (type_of_constructor mdecl cdecl (i, k) u) args args' T ->
     typing Σ Γ A (tSort s) ->
-    Σ ;;; Γ ⊢ T ≤↑[Conv] A : tSort s ->
+    Σ ;;; Γ ⊢ T ≤A↑[Conv] A : tSort s ->
     typing Σ Γ (mkApps (tConstruct i k u) args) A ->
     typing Σ Γ (mkApps (tConstruct i k u') args') A ->
-    Σ ;;; Γ ⊢ mkApps (tConstruct i k u) args ≤↓[pb] mkApps (tConstruct i k u') args' : A
+    Σ ;;; Γ ⊢ mkApps (tConstruct i k u) args ≤A↓[pb] mkApps (tConstruct i k u') args' : A
 
 (* Compare cofixpoints at the weak-head layer: they are values and unfold
    only under case or projection. Allow an arbitrary expected type related to
@@ -303,17 +303,17 @@ with conv_whnf {cf : checker_flags}
     All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
     wf_cofixpoint Σ mfix -> wf_cofixpoint Σ mfix' ->
-    cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) Γ mfix mfix' ->
+    cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤A↑[Conv] u : A) Γ mfix mfix' ->
     typing Σ Γ A (tSort s) ->
-    Σ ;;; Γ ⊢ decl.(dtype) ≤↑[Conv] A : tSort s ->
-    Σ ;;; Γ ⊢ tCoFix mfix idx ≤↓[pb] tCoFix mfix' idx : A
+    Σ ;;; Γ ⊢ decl.(dtype) ≤A↑[Conv] A : tSort s ->
+    Σ ;;; Γ ⊢ tCoFix mfix idx ≤A↓[pb] tCoFix mfix' idx : A
 
-(** ** conv_ne: the spine walk on neutrals, INFERRING the type.
+(** ** check_ne: the spine walk on neutrals, INFERRING the type.
     logrel-mltt's [_⊢_~_↑_].  [pb] is inert here and always instantiated at
     [Conv]; it is a parameter only because Rocq requires the members of a
     mutual inductive to share their parameters. *)
 
-with conv_ne {cf : checker_flags}
+with check_ne {cf : checker_flags}
   (typing : forall (Σ : global_env_ext) (Γ : context), term -> term -> Type)
   (Σ : global_env_ext) (Γ : context) (pb : conv_pb) : term -> term -> term -> Type :=
 
@@ -331,7 +331,7 @@ with conv_ne {cf : checker_flags}
    conversion of its type by [type_Cumul]. *)
 | cn_Rel : forall n A,
     typing Σ Γ (tRel n) A ->
-    Σ ;;; Γ ⊢ tRel n ~↑[pb] tRel n ▹ A
+    Σ ;;; Γ ⊢ tRel n ~A↑[pb] tRel n ▹ A
 
 | cn_Const : forall c decl u u',
     All_local_env (lift_typing1 (typing Σ)) Γ ->
@@ -339,17 +339,17 @@ with conv_ne {cf : checker_flags}
     consistent_instance_ext Σ decl.(cst_universes) u ->
     consistent_instance_ext Σ decl.(cst_universes) u' ->
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
-    Σ ;;; Γ ⊢ tConst c u ~↑[pb] tConst c u' ▹ decl.(cst_type)@[u]
+    Σ ;;; Γ ⊢ tConst c u ~A↑[pb] tConst c u' ▹ decl.(cst_type)@[u]
 
 (* Require neutrality of each whole application. A fixpoint can be stuck as a
    head but reduce once applied, so neutrality of the head alone is
    insufficient. *)
 | cn_App : forall t t' a a' na A B s,
     typing Σ Γ (tProd na A B) (tSort s) ->
-    Σ ;;; Γ ⊢ t ~↓[Conv] t' ▹ tProd na A B ->
-    Σ ;;; Γ ⊢ a ≤↑[Conv] a' : A ->
+    Σ ;;; Γ ⊢ t ~A↓[Conv] t' ▹ tProd na A B ->
+    Σ ;;; Γ ⊢ a ≤A↑[Conv] a' : A ->
     whne Σ Γ (tApp t a) -> whne Σ Γ (tApp t' a') ->
-    Σ ;;; Γ ⊢ tApp t a ~↑[pb] tApp t' a' ▹ B {0 := a}
+    Σ ;;; Γ ⊢ tApp t a ~A↑[pb] tApp t' a' ▹ B {0 := a}
 
 (* Mirror the right predicate's typing, side conditions, branches, and
    scrutinee data so the rule can be rebuilt after swapping sides. The
@@ -377,11 +377,11 @@ with conv_ne {cf : checker_flags}
                          typing Σ Γ ci p' ps mdecl idecl indices' predctx' ->
     case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                        typing Σ Γ ci p' ps mdecl idecl ptm' brs' ->
-    cumul_predicate (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) (compare_universe Σ Conv) Γ p p' pty ps ->
-    Σ ;;; Γ ⊢ c ~↓[Conv] c' ▹ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-    Σ ;;; Γ ⊢ c' ~↓[Conv] c ▹ (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices')) ->
-    cumul_branches (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) Γ p brs brs' typs ->
-    Σ ;;; Γ ⊢ tCase ci p c brs ~↑[pb] tCase ci p' c' brs' ▹ mkApps ptm (indices ++ [c])
+    cumul_predicate (fun Γ t u A => Σ ;;; Γ ⊢ t ≤A↑[Conv] u : A) (compare_universe Σ Conv) Γ p p' pty ps ->
+    Σ ;;; Γ ⊢ c ~A↓[Conv] c' ▹ (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+    Σ ;;; Γ ⊢ c' ~A↓[Conv] c ▹ (mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices')) ->
+    cumul_branches (fun Γ t u A => Σ ;;; Γ ⊢ t ≤A↑[Conv] u : A) Γ p brs brs' typs ->
+    Σ ;;; Γ ⊢ tCase ci p c brs ~A↑[pb] tCase ci p' c' brs' ▹ mkApps ptm (indices ++ [c])
 
 | cn_Proj : forall p c c' u mdecl idecl cdecl pdecl args s,
     declared_projection Σ p mdecl idecl cdecl pdecl ->
@@ -389,12 +389,12 @@ with conv_ne {cf : checker_flags}
     (* The MIRROR premise, exactly as [cn_App] carries [type_App]'s
        [tProd na A B : tSort s].  [type_Proj] and [cumul_Proj] both sort the
        instantiated projection type, so this rule does too: the seven rules of
-       [conv_ne] carry exactly the premises of the matching rule of [typing],
+       [check_ne] carry exactly the premises of the matching rule of [typing],
        which is what makes [conv_ne_subject_typed] go through with nothing
        new. *)
     typing Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) (tSort s) ->
-    Σ ;;; Γ ⊢ c ~↓[Conv] c' ▹ mkApps (tInd p.(proj_ind) u) args ->
-    Σ ;;; Γ ⊢ tProj p c ~↑[pb] tProj p c' ▹ subst0 (c :: List.rev args) pdecl.(proj_type)@[u]
+    Σ ;;; Γ ⊢ c ~A↓[Conv] c' ▹ mkApps (tInd p.(proj_ind) u) args ->
+    Σ ;;; Γ ⊢ tProj p c ~A↑[pb] tProj p c' ▹ subst0 (c :: List.rev args) pdecl.(proj_type)@[u]
 
 (* Fixpoints and cofixpoints are neutral heads in PCUIC: a stuck
    [mkApps (tFix mfix idx) args] is compared by [cn_App] down to a bare
@@ -408,8 +408,8 @@ with conv_ne {cf : checker_flags}
     All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
     wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
-    cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) Γ mfix mfix' ->
-    Σ ;;; Γ ⊢ tFix mfix idx ~↑[pb] tFix mfix' idx ▹ decl.(dtype)
+    cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤A↑[Conv] u : A) Γ mfix mfix' ->
+    Σ ;;; Γ ⊢ tFix mfix idx ~A↑[pb] tFix mfix' idx ▹ decl.(dtype)
 
 (** This neutral cofixpoint rule cannot supply a comparison with neutral
    subjects: a bare cofixpoint is a value. [cd_CoFix] provides the comparison
@@ -423,49 +423,49 @@ with conv_ne {cf : checker_flags}
     All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
     wf_cofixpoint Σ mfix -> wf_cofixpoint Σ mfix' ->
-    cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤↑[Conv] u : A) Γ mfix mfix' ->
-    Σ ;;; Γ ⊢ tCoFix mfix idx ~↑[pb] tCoFix mfix' idx ▹ decl.(dtype)
+    cumul_mfixpoint (fun Γ t u A => Σ ;;; Γ ⊢ t ≤A↑[Conv] u : A) Γ mfix mfix' ->
+    Σ ;;; Γ ⊢ tCoFix mfix idx ~A↑[pb] tCoFix mfix' idx ▹ decl.(dtype)
 
-(** ** conv_ne_whnf: [conv_ne] with the inferred type reduced to a whnf.
+(** ** check_ne_whnf: [check_ne] with the inferred type reduced to a whnf.
     logrel-mltt's [_⊢_~_↓_].  This is what [cn_App], [cn_Proj] and [cn_Case]
     consume, so that the head's inferred type is exposed before its pieces are
     read off. *)
 
-with conv_ne_whnf {cf : checker_flags}
+with check_ne_whnf {cf : checker_flags}
   (typing : forall (Σ : global_env_ext) (Γ : context), term -> term -> Type)
   (Σ : global_env_ext) (Γ : context) (pb : conv_pb) : term -> term -> term -> Type :=
 
 | cnw_red : forall t u A B s,
-    Σ ;;; Γ ⊢ t ~↑[Conv] u ▹ A ->
+    Σ ;;; Γ ⊢ t ~A↑[Conv] u ▹ A ->
     typing Σ Γ A (tSort s) ->
-    red_typed typing Σ Γ (tSort s) A B ->
+    red_typed_check typing Σ Γ (tSort s) A B ->
     whnf Σ Γ B ->
-    Σ ;;; Γ ⊢ t ~↓[pb] u ▹ B
+    Σ ;;; Γ ⊢ t ~A↓[pb] u ▹ B
 
-where " Σ ;;; Γ ⊢ t ≤↑[ pb ] u : A" := (@conv_check _ _ Σ Γ pb t u A) : type_scope
-and   " Σ ;;; Γ ⊢ t ≤↓[ pb ] u : A" := (@conv_whnf _ _ Σ Γ pb t u A) : type_scope
-and   " Σ ;;; Γ ⊢ t ~↑[ pb ] u ▹ A" := (@conv_ne _ _ Σ Γ pb t u A) : type_scope
-and   " Σ ;;; Γ ⊢ t ~↓[ pb ] u ▹ A" := (@conv_ne_whnf _ _ Σ Γ pb t u A) : type_scope.
+where " Σ ;;; Γ ⊢ t ≤A↑[ pb ] u : A" := (@check_conv _ _ Σ Γ pb t u A) : type_scope
+and   " Σ ;;; Γ ⊢ t ≤A↓[ pb ] u : A" := (@check_whnf _ _ Σ Γ pb t u A) : type_scope
+and   " Σ ;;; Γ ⊢ t ~A↑[ pb ] u ▹ A" := (@check_ne _ _ Σ Γ pb t u A) : type_scope
+and   " Σ ;;; Γ ⊢ t ~A↓[ pb ] u ▹ A" := (@check_ne_whnf _ _ Σ Γ pb t u A) : type_scope.
 
 Set Elimination Schemes.
 
-(** [conv_check] is the algorithmic conversion; this is the name upstream's
+(** [check_conv] is the algorithmic conversion; this is the name upstream's
     PCUICCumulativity.v uses, kept so the port is recognisable. *)
-Definition cumulAlgo_gen `{checker_flags} typing Σ Γ pb := conv_check typing Σ Γ pb.
-Definition convAlgo `{checker_flags} typing (Σ : global_env_ext) Γ := conv_check typing Σ Γ Conv.
-Definition cumulAlgo `{checker_flags} typing (Σ : global_env_ext) Γ := conv_check typing Σ Γ Cumul.
+Definition cumulAlgo_gen `{checker_flags} typing Σ Γ pb := check_conv typing Σ Γ pb.
+Definition convAlgo `{checker_flags} typing (Σ : global_env_ext) Γ := check_conv typing Σ Γ Conv.
+Definition cumulAlgo `{checker_flags} typing (Σ : global_env_ext) Γ := check_conv typing Σ Γ Cumul.
 
 (** The generated mutual eliminator generalizes the context and comparison
    mode and supplies hypotheses under nested premises. Its [All3_all]
    witnesses need adaptation before using helpers stated with [All3_dep]. *)
 
-Scheme conv_check_rect := Induction for conv_check Sort Type
-  with conv_whnf_rect := Induction for conv_whnf Sort Type
-  with conv_ne_rect := Induction for conv_ne Sort Type
-  with conv_ne_whnf_rect := Induction for conv_ne_whnf Sort Type.
+Scheme check_conv_rect := Induction for check_conv Sort Type
+  with check_whnf_rect := Induction for check_whnf Sort Type
+  with check_ne_rect := Induction for check_ne Sort Type
+  with check_ne_whnf_rect := Induction for check_ne_whnf Sort Type.
 
 Combined Scheme conv_mutrect
-  from conv_check_rect, conv_whnf_rect, conv_ne_rect, conv_ne_whnf_rect.
+  from check_conv_rect, check_whnf_rect, check_ne_rect, check_ne_whnf_rect.
 
 (** ** Instantiating the generic conversion plumbing
 
@@ -485,13 +485,13 @@ End PCUICConversionParAlgo.
 (** The parametric notations cannot be used in lemma statements: the [typing]
     parameter occurs nowhere in the type of the relation, so it is not
     inferable.  These are the same notations at the concrete [typing]. *)
-Notation " Σ ;;; Γ ⊢ t ≤A[ pb ] u : A " := (@conv_check _ typing Σ Γ pb t u A)
+Notation " Σ ;;; Γ ⊢ t ≤A[ pb ] u : A " := (@check_conv _ typing Σ Γ pb t u A)
   (at level 50, Γ, t, u at next level) : type_scope.
-Notation " Σ ;;; Γ ⊢ t ≤D[ pb ] u : A " := (@conv_whnf _ typing Σ Γ pb t u A)
+Notation " Σ ;;; Γ ⊢ t ≤D[ pb ] u : A " := (@check_whnf _ typing Σ Γ pb t u A)
   (at level 50, Γ, t, u at next level) : type_scope.
-Notation " Σ ;;; Γ ⊢ t ~N[ pb ] u ▹ A " := (@conv_ne _ typing Σ Γ pb t u A)
+Notation " Σ ;;; Γ ⊢ t ~N[ pb ] u ▹ A " := (@check_ne _ typing Σ Γ pb t u A)
   (at level 50, Γ, t, u at next level) : type_scope.
-Notation " Σ ;;; Γ ⊢ t ~W[ pb ] u ▹ A " := (@conv_ne_whnf _ typing Σ Γ pb t u A)
+Notation " Σ ;;; Γ ⊢ t ~W[ pb ] u ▹ A " := (@check_ne_whnf _ typing Σ Γ pb t u A)
   (at level 50, Γ, t, u at next level) : type_scope.
 Notation " Σ ;;; Γ ⊢ t ≤S[ pb ] u : A " := (@cumulSpec0 _ typing Σ Γ pb t u A)
   (at level 50, Γ, t, u at next level) : type_scope.
@@ -530,7 +530,7 @@ Lemma Alli_all_impl {A} {P : nat -> A -> Type}
 Proof. intros h H. induction h; constructor; eauto. Qed.
 
 (** Reflexivity is a THEOREM of this system and not a rule, and no statement
-    parametric in [typing] can give it: every rule of [conv_whnf] constrains
+    parametric in [typing] can give it: every rule of [check_whnf] constrains
     the SHAPE of the type or of the subject, so reflexivity has to case on a
     weak head normal form, and producing one needs normalisation of the
     concrete [typing].
@@ -541,16 +541,16 @@ Proof. intros h H. induction h; constructor; eauto. Qed.
 (** Both endpoints of a typed reduction sequence are typed, with no appeal to
     subject reduction: the witnesses are carried by the sequence itself. *)
 Lemma red_typed_source {cf} tying Σ Γ A t u :
-  red_typed tying Σ Γ A t u -> tying Σ Γ t A.
+  red_typed_check tying Σ Γ A t u -> tying Σ Γ t A.
 Proof. destruct 1; assumption. Qed.
 
 Lemma red_typed_target {cf} tying Σ Γ A t u :
-  red_typed tying Σ Γ A t u -> tying Σ Γ u A.
+  red_typed_check tying Σ Γ A t u -> tying Σ Γ u A.
 Proof. induction 1; assumption. Qed.
 
 (** Chaining reduction into the checking layer. *)
 Lemma red_typed_trans {cf} tying Σ Γ A t v u :
-  red_typed tying Σ Γ A t v -> red_typed tying Σ Γ A v u -> red_typed tying Σ Γ A t u.
+  red_typed_check tying Σ Γ A t v -> red_typed_check tying Σ Γ A v u -> red_typed_check tying Σ Γ A t u.
 Proof.
   induction 1 as [t ht|t v w ht r _ IH]; [trivial|].
   intro h. econstructor; [eassumption|eassumption|]. now apply IH.
@@ -568,7 +568,7 @@ Section OpenStatements.
   Context {cf : checker_flags}.
 
   (** (O1) Subject reduction, in the form needed to recover upstream's bridge
-      lemmas ([red_cumul], [red_conv], ...) from [red_typed].  Not available
+      lemmas ([red_cumul], [red_conv], ...) from [red_typed_check].  Not available
       on this branch: PCUICSR.v is not in pcuic/_RocqProject.in. *)
   Definition SubjectReductionStatement :=
     forall (Σ : global_env_ext) Γ t u A,
@@ -580,7 +580,7 @@ Section OpenStatements.
       premises that [whred1] does not, and concludes at the natural type of the
       redex rather than at an arbitrary [A].
 
-      Stated at [whred1] rather than at [red1], which is what [red_typed] now
+      Stated at [whred1] rather than at [red1], which is what [red_typed_check] now
       carries.  That is strictly easier: [whred1] has no congruence under a
       binder and none inside a fixpoint's definitions, so the four cases
       ([fix_red_ty], [fix_red_body], [cofix_red_ty], [cofix_red_body]) that
@@ -732,7 +732,7 @@ Section OpenStatements.
   Definition ConvCheckRedLStatement :=
     forall (Σ : global_env_ext) Γ pb t v u A,
       wf Σ ->
-      red_typed typing Σ Γ A t v ->
+      red_typed_check typing Σ Γ A t v ->
       Σ ;;; Γ ⊢ v ≤A[pb] u : A ->
       Σ ;;; Γ ⊢ t ≤A[pb] u : A.
 

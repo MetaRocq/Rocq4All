@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(* Formerly Conversion/Legacy/PCUICAlgoConvProps.v. *)
+(* Formerly Conversion/PCUICAlgoConvProps.v. *)
 
 (** * Structural properties of the algorithmic conversion of PCUICConvCheck.v
 
@@ -81,10 +81,10 @@ Section ConvImpliesCumul.
        forall pb', Σ ;;; Γ ⊢ t ~W[pb'] u ▹ A).
   Proof using Type.
     apply (conv_mutrect cf typing Σ
-      (fun Γ pb t u A _ => forall pb', pb_le pb pb' -> @conv_check cf typing Σ Γ pb' t u A)
-      (fun Γ pb t u A _ => forall pb', pb_le pb pb' -> @conv_whnf cf typing Σ Γ pb' t u A)
-      (fun Γ pb t u A _ => forall pb', @conv_ne cf typing Σ Γ pb' t u A)
-      (fun Γ pb t u A _ => forall pb', @conv_ne_whnf cf typing Σ Γ pb' t u A));
+      (fun Γ pb t u A _ => forall pb', pb_le pb pb' -> @check_conv cf typing Σ Γ pb' t u A)
+      (fun Γ pb t u A _ => forall pb', pb_le pb pb' -> @check_whnf cf typing Σ Γ pb' t u A)
+      (fun Γ pb t u A _ => forall pb', @check_ne cf typing Σ Γ pb' t u A)
+      (fun Γ pb t u A _ => forall pb', @check_ne_whnf cf typing Σ Γ pb' t u A));
       cbn; intros.
     - (* cc_red *) eapply cc_red; eauto.
     - (* cd_ne *) eapply cd_ne; eauto.
@@ -156,11 +156,11 @@ Proof. intros Σ Γ t u A. apply conv_check_conv_cumul. Qed.
    its weak-head form. Reduction soundness supplies that type conversion; all
    intermediate term typings are already stored in the sequences. *)
 
-Derive Signature for red_typed.
-Derive Signature for conv_check.
-Derive Signature for conv_whnf.
-Derive Signature for conv_ne.
-Derive Signature for conv_ne_whnf.
+Derive Signature for red_typed_check.
+Derive Signature for check_conv.
+Derive Signature for check_whnf.
+Derive Signature for check_ne.
+Derive Signature for check_ne_whnf.
 
 Section RedAbsorption.
   Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -168,7 +168,7 @@ Section RedAbsorption.
   (** Re-indexing a typed reduction sequence along a retyping function. *)
   Lemma red_typed_retype {Γ A B t u} :
     (forall w, Σ ;;; Γ |- w : A -> Σ ;;; Γ |- w : B) ->
-    red_typed typing Σ Γ A t u -> red_typed typing Σ Γ B t u.
+    red_typed_check typing Σ Γ A t u -> red_typed_check typing Σ Γ B t u.
   Proof using Type.
     intros f h. induction h as [t ht|t v u ht r _ ih].
     - constructor. now apply f.
@@ -179,7 +179,7 @@ Section RedAbsorption.
       cumulativity.  [cumul_Trans]'s [is_closed_context] side condition comes
       from the typing witness the sequence carries at each step. *)
   Lemma red_typed_cumulSpec0_at (hO2 : Whred1CumulSpecAtStatement Σ) {Γ s A B} :
-    red_typed typing Σ Γ (tSort s) A B ->
+    red_typed_check typing Σ Γ (tSort s) A B ->
     Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s.
   Proof using wfΣ.
     induction 1 as [t ht|t v u ht r _ ih].
@@ -190,14 +190,14 @@ Section RedAbsorption.
   Qed.
 
   Lemma red_typed_cumulSpec0 (hO2 : @Whred1CumulSpecStatement cf) {Γ s A B} :
-    red_typed typing Σ Γ (tSort s) A B ->
+    red_typed_check typing Σ Γ (tSort s) A B ->
     Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s.
   Proof using wfΣ. exact (red_typed_cumulSpec0_at (hO2 Σ wfΣ)). Qed.
 
   (** The same at [Conv], which is what a retyping run BACKWARDS along the
       reduction consumes through [cumul_Sym]. *)
   Lemma red_typed_cumulSpec0_conv (hO2 : Whred1CumulSpecAtStatement Σ) {Γ s A B} :
-    red_typed typing Σ Γ (tSort s) A B ->
+    red_typed_check typing Σ Γ (tSort s) A B ->
     Σ ;;; Γ ⊢ A ≤S[Conv] B : tSort s.
   Proof using wfΣ.
     induction 1 as [t ht|t v u ht r _ ih].
@@ -209,7 +209,7 @@ Section RedAbsorption.
 
   (** Retyping along the type reduction of a [cc_red]. *)
   Lemma retype_along_red_at (hO2 : Whred1CumulSpecAtStatement Σ) {Γ s A B} :
-    red_typed typing Σ Γ (tSort s) A B ->
+    red_typed_check typing Σ Γ (tSort s) A B ->
     forall w, Σ ;;; Γ |- w : A -> Σ ;;; Γ |- w : B.
   Proof using wfΣ.
     intros r w hw.
@@ -219,7 +219,7 @@ Section RedAbsorption.
   Qed.
 
   Lemma retype_along_red (hO2 : @Whred1CumulSpecStatement cf) {Γ s A B} :
-    red_typed typing Σ Γ (tSort s) A B ->
+    red_typed_check typing Σ Γ (tSort s) A B ->
     forall w, Σ ;;; Γ |- w : A -> Σ ;;; Γ |- w : B.
   Proof using wfΣ. exact (retype_along_red_at (hO2 Σ wfΣ)). Qed.
 
@@ -240,10 +240,10 @@ Section RedAbsorption.
 
   (** The left subject of a NEUTRAL comparison is typed at the type the
       comparison infers.  This is what (O14) has to be applied to.  The seven
-      rules of [conv_ne] each carry exactly the premises of the matching rule
+      rules of [check_ne] each carry exactly the premises of the matching rule
       of [typing], which is what makes the induction go through with nothing
       new: [cn_App], [cn_Case] and [cn_Proj] read their head's typing off the
-      [~W] premise, and the [red_typed] sequence inside that premise is what
+      [~W] premise, and the [red_typed_check] sequence inside that premise is what
       the retyping moves it along. *)
   Lemma conv_ne_subject_typed (hO2 : Whred1CumulSpecAtStatement Σ) :
     forall Γ pb t u M, Σ ;;; Γ ⊢ t ~N[pb] u ▹ M -> Σ ;;; Γ |- t : M.
@@ -266,21 +266,21 @@ Section RedAbsorption.
         [exact hprod| |exact (conv_check_subject_typed hO2 harg)].
       eapply (retype_along_red_at hO2); [eassumption|].
       match goal with
-      | hc : @conv_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
+      | hc : @check_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
       end.
     - (* cn_Case *)
       depelim hc1.
       eapply type_Case; [exact hdecl|exact hret| |exact hside|exact hbrty].
       eapply (retype_along_red_at hO2); [eassumption|].
       match goal with
-      | hc : @conv_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
+      | hc : @check_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
       end.
     - (* cn_Proj *)
       depelim hc.
       eapply type_Proj; [exact hdecl| |exact hlen|exact hsp].
       eapply (retype_along_red_at hO2); [eassumption|].
       match goal with
-      | hc : @conv_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
+      | hc : @check_ne _ _ _ _ _ _ _ _ |- _ => exact (aux _ _ _ _ _ hc)
       end.
     - (* cn_Fix *)
       eapply type_Fix; [exact wfΓ|exact hg|exact hnth|exact hty|exact hbod|exact hwfx].
@@ -297,13 +297,13 @@ Section RedAbsorption.
     eapply conv_ne_subject_typed; eassumption.
   Qed.
 
-  (** ** A [red_typed] sequence to a weak head normal form is unique
+  (** ** A [red_typed_check] sequence to a weak head normal form is unique
 
     This is what the strategy was for, and it is what [cd_ne] of (O4) needs.
-    [red_typed] forgets its typing witnesses onto a [whred] sequence, and
+    [red_typed_check] forgets its typing witnesses onto a [whred] sequence, and
     [whnf_unique] (Conversion/PCUICWeakHead.v) then pins the endpoint. *)
 
-Lemma red_typed_whred {Γ A t u} : red_typed typing Σ Γ A t u -> whred (Σ := Σ) Γ t u.
+Lemma red_typed_whred {Γ A t u} : red_typed_check typing Σ Γ A t u -> whred (Σ := Σ) Γ t u.
 Proof using Type.
   induction 1 as [t _|t v u _ r _ ih]; [constructor|].
   now econstructor.
@@ -311,8 +311,8 @@ Qed.
 
 Lemma red_typed_whnf_unique {Γ A B t u v} :
   IrrelevantCaseTestConsistent Σ ->
-  red_typed typing Σ Γ A t u -> whnf Σ Γ u ->
-  red_typed typing Σ Γ B t v -> whnf Σ Γ v ->
+  red_typed_check typing Σ Γ A t u -> whnf Σ Γ u ->
+  red_typed_check typing Σ Γ B t v -> whnf Σ Γ v ->
   u = v.
 Proof using wfΣ.
   intros hTest h1 hu h2 hv.
@@ -325,8 +325,8 @@ Qed.
 Lemma conv_check_whnf_type_unique {Γ pb pb' t u t' u' A} :
   IrrelevantCaseTestConsistent Σ ->
   Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ ⊢ t' ≤A[pb'] u' : A ->
-  ∑ B, (∑ s, red_typed typing Σ Γ (tSort s) A B) × whnf Σ Γ B
-       × (forall C, (∑ s, red_typed typing Σ Γ (tSort s) A C) -> whnf Σ Γ C -> C = B).
+  ∑ B, (∑ s, red_typed_check typing Σ Γ (tSort s) A B) × whnf Σ Γ B
+       × (forall C, (∑ s, red_typed_check typing Σ Γ (tSort s) A C) -> whnf Σ Γ C -> C = B).
 Proof using wfΣ.
   intros hTest h _. destruct h as [t0 u0 A0 B t0' u0' s hA hAB wB _ _ _ _ _].
   exists B. repeat split.
@@ -338,7 +338,7 @@ Qed.
 
 (** (O13), on the left. *)
   Lemma conv_check_red_l (hO2 : @Whred1CumulSpecStatement cf) {Γ pb t v u A} :
-    red_typed typing Σ Γ A t v ->
+    red_typed_check typing Σ Γ A t v ->
     Σ ;;; Γ ⊢ v ≤A[pb] u : A ->
     Σ ;;; Γ ⊢ t ≤A[pb] u : A.
   Proof using wfΣ.
@@ -351,7 +351,7 @@ Qed.
 
   (** (O13), on the right; same proof mirrored. *)
   Lemma conv_check_red_r (hO2 : @Whred1CumulSpecStatement cf) {Γ pb t u v A} :
-    red_typed typing Σ Γ A u v ->
+    red_typed_check typing Σ Γ A u v ->
     Σ ;;; Γ ⊢ t ≤A[pb] v : A ->
     Σ ;;; Γ ⊢ t ≤A[pb] u : A.
   Proof using wfΣ.
@@ -368,7 +368,7 @@ End RedAbsorption.
 Lemma red_typed_at_whnf {cf : checker_flags} {Σ : global_env_ext}
   {wfΣ : wf Σ}
   {hTest : IrrelevantCaseTestConsistent Σ} {Γ A t v} :
-  whnf Σ Γ t -> red_typed typing Σ Γ A t v -> v = t.
+  whnf Σ Γ t -> red_typed_check typing Σ Γ A t v -> v = t.
 Proof.
   intros wt r. depelim r; [reflexivity|].
   exfalso. exact (whnf_whred1 (hTest := hTest) wt w).
@@ -434,13 +434,13 @@ Section Inversions.
   (** Sorts are weak head normal and do not step; [whred1_tSort] is
       Conversion/PCUICWeakHead.v's, and replaces the ad hoc [red1] argument that
       stood here before the strategy existed. *)
-  Lemma red_typed_tSort {Γ T s t} : red_typed typing Σ Γ T (tSort s) t -> t = tSort s.
+  Lemma red_typed_tSort {Γ T s t} : red_typed_check typing Σ Γ T (tSort s) t -> t = tSort s.
   Proof using Type.
     intro h; depelim h; [reflexivity|].
     exfalso. eapply whred1_tSort; eassumption.
   Qed.
 
-  (** No neutral comparison has a sort on the left: [conv_ne] has no rule
+  (** No neutral comparison has a sort on the left: [check_ne] has no rule
       whose subject is a [tSort]. *)
   Lemma conv_ne_tSort {Γ pb s u A} : Σ ;;; Γ ⊢ tSort s ~N[pb] u ▹ A -> False.
   Proof using Type. intro h; depelim h. Qed.
@@ -489,7 +489,7 @@ Section Inversions.
 
   (** A product is weak head normal and does not step. *)
   Lemma red_typed_tProd {Γ T na A B t} :
-    red_typed typing Σ Γ T (tProd na A B) t -> t = tProd na A B.
+    red_typed_check typing Σ Γ T (tProd na A B) t -> t = tProd na A B.
   Proof using Type.
     intro h; depelim h; [reflexivity|].
     exfalso. eapply whred1_tProd; eassumption.
@@ -546,7 +546,7 @@ Section Inversions.
       move, since sorts do not step, and neither does the product on the left. *)
   Lemma conv_check_tProd_inv {Γ pb na A B u S} :
     Σ ;;; Γ ⊢ tProd na A B ≤A[pb] u : tSort S ->
-    ∑ u', (red_typed typing Σ Γ (tSort S) u u') × whnf Σ Γ u'
+    ∑ u', (red_typed_check typing Σ Γ (tSort S) u u') × whnf Σ Γ u'
           × ((u' = tProd na A B)
              + (∑ na' A' B' s1 s2,
                   (u' = tProd na' A' B')
@@ -572,7 +572,7 @@ Section Inversions.
   (* ---------------------------------------------------------------------- *)
 
   (** An inductive spine is never neutral: walking down [cn_App] reaches the
-      bare [tInd], which matches no rule of [conv_ne]. *)
+      bare [tInd], which matches no rule of [check_ne]. *)
   Lemma conv_ne_mkApps_tInd {Γ pb i univ args u T} :
     Σ ;;; Γ ⊢ mkApps (tInd i univ) args ~N[pb] u ▹ T -> False.
   Proof using Type.
@@ -580,7 +580,7 @@ Section Inversions.
     - cbn in h. depelim h.
     - rewrite mkApps_app in h. cbn in h. depelim h.
       match goal with
-      | c : @conv_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim c
+      | c : @check_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim c
       end.
       now eapply IHargs.
   Qed.
@@ -649,8 +649,8 @@ Section Inversions.
          the conclusion and the inversion alike. *)
       match goal with
       | hr : inductive_relevance _ _ = Some Relevant,
-        hcl : @conv_ne_whnf _ _ _ _ _ ?y _ _,
-        hcr : @conv_ne_whnf _ _ _ _ _ _ ?y _
+        hcl : @check_ne_whnf _ _ _ _ _ ?y _ _,
+        hcr : @check_ne_whnf _ _ _ _ _ _ ?y _
         |- whne _ _ (tCase _ _ ?y _) =>
           eapply whne_tCase;
           [exact (conv_ne_whnf_subject_typed (wfΣ := wfΣ) hO2 hcl)
@@ -660,7 +660,7 @@ Section Inversions.
       end.
     - (* cn_Proj *)
       match goal with
-      | hc : @conv_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim hc
+      | hc : @check_ne_whnf _ _ _ _ _ _ _ _ |- _ => depelim hc
       end.
       apply whne_tProj. eapply aux; [eassumption|now eapply whne_tProj_inv].
     - (* cn_Fix: a bare fixpoint is always stuck *) apply whne_tFix_bare.
@@ -793,7 +793,7 @@ Section Inversions.
     wf Σ -> IrrelevantCaseTestConsistent Σ ->
     whne Σ Γ A ->
     Σ ;;; Γ ⊢ A ≤A[pb] C : tSort S ->
-    ∑ C', (red_typed typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
+    ∑ C', (red_typed_check typing Σ Γ (tSort S) C C') × whnf Σ Γ C'
           × ((C' = A) + whne Σ Γ C' + is_irrelevant typing Σ Γ (tSort S)).
   Proof using Type.
     intros wfΣ hTest hn h. depelim h.
@@ -824,12 +824,12 @@ Section Inversions.
     exact (conv_whnf_tSort_inv c).
   Qed.
 
-  (** Every [conv_check] derivation exhibits a weak head normal form of its
+  (** Every [check_conv] derivation exhibits a weak head normal form of its
       type and of its left-hand term; this is just [cc_red] read off. *)
   Lemma conv_check_whnf_l {Γ pb t u A} :
     Σ ;;; Γ ⊢ t ≤A[pb] u : A ->
-    ∑ s B t', ((red_typed typing Σ Γ (tSort s) A B) × whnf Σ Γ B ×
-               (red_typed typing Σ Γ B t t') × whnf Σ Γ t').
+    ∑ s B t', ((red_typed_check typing Σ Γ (tSort s) A B) × whnf Σ Γ B ×
+               (red_typed_check typing Σ Γ B t t') × whnf Σ Γ t').
   Proof using Type.
     intro h. destruct h as [t u A B t' u' s hA hAB wB ht wt hu wu hd].
     exists s, B, t'. now repeat split.

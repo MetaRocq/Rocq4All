@@ -73,7 +73,7 @@ Qed.
     Inductive-spine inversion is already proved from validity. *)
 Context (hParams : @ctor_param_telescope cf Σ) (hProjs : @record_proj_telescope cf Σ).
 
-Lemma hybrid_cumul_eta_record_pairwise Γ pb t u p mdecl idecl cdecl pdecl univ args :
+Lemma eta_record_cumul_pairwise Γ pb t u p mdecl idecl cdecl pdecl univ args :
   declared_projection Σ p mdecl idecl cdecl pdecl ->
   #|args| = mdecl.(ind_npars) ->
   typing Σ Γ t (mkApps (tInd p.(proj_ind) univ) args) ->

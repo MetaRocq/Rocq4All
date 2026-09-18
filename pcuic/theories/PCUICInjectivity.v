@@ -446,11 +446,11 @@ Context (hO2 : Whred1CumulSpecAtStatement Σ).
 Context (hWhnf : WhnfOfStatement Σ).
 Context (hTyped : SpecTypedStatement Σ).
 
-(** (O2) iterated along a whole [red_typed] sequence.  The same three lines as
+(** (O2) iterated along a whole [red_typed_check] sequence.  The same three lines as
     [red_typed_spec] of Conversion/PCUICConvCheckSound.v, over (O2) taken as a
     hypothesis rather than over the four hypotheses that file proves it from. *)
 Lemma red_typed_conv {Γ A t u} :
-  red_typed typing Σ Γ A t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
+  red_typed_check typing Σ Γ A t u -> Σ ;;; Γ ⊢ t ≤S[Conv] u : A.
 Proof using wfΣ hO2.
   induction 1 as [t ht|t v w ht r _ ih].
   - now apply cumul_Refl.
@@ -459,7 +459,7 @@ Proof using wfΣ hO2.
 Qed.
 
 Lemma red_typed_end {Γ A t u} :
-  red_typed typing Σ Γ A t u -> Σ ;;; Γ |- u : A.
+  red_typed_check typing Σ Γ A t u -> Σ ;;; Γ |- u : A.
 Proof using Type. induction 1; assumption. Qed.
 
 (** Property 1 for types that are NOT already normal: reduce both sides first
@@ -470,8 +470,8 @@ Proof using Type. induction 1; assumption. Qed.
 Lemma conv_whnf_agree {Γ pb X Y s X' Y'} :
   Σ ;;; Γ |- X : tSort s -> Σ ;;; Γ |- Y : tSort s ->
   Σ ;;; Γ ⊢ X ≤S[pb] Y : tSort s ->
-  red_typed typing Σ Γ (tSort s) X X' -> whnf Σ Γ X' ->
-  red_typed typing Σ Γ (tSort s) Y Y' -> whnf Σ Γ Y' ->
+  red_typed_check typing Σ Γ (tSort s) X X' -> whnf Σ Γ X' ->
+  red_typed_check typing Σ Γ (tSort s) Y Y' -> whnf Σ Γ Y' ->
   type_ctor_agree Σ Γ pb X' Y'.
 Proof using wfΣ hO2 hInj.
   intros hX hY hc rX wX rY wY.
@@ -487,7 +487,7 @@ Proof using wfΣ hO2 hInj.
   eapply cumul_Trans; [exact cl|exact hc|exact c2].
 Qed.
 
-(** The invariant.  Carried as a [whred] and not as a [red_typed], because the
+(** The invariant.  Carried as a [whred] and not as a [red_typed_check], because the
     sort at which a [lam_type] step is taken changes from step to step while
     the reduction sequence does not depend on it at all. *)
 Definition whred_prod (Γ : context) (T : term) : Type :=

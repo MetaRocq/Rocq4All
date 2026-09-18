@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICCases PCUICLiftSubst
   PCUICCumulativitySpec PCUICTyping PCUICNormal PCUICNormalSound PCUICNormalHeadSound
-  PCUICAlgoConvHybrid.
+  PCUICAlgoConv.
 
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -37,7 +37,7 @@ Definition irrelevant_case_guard : Type :=
 
 (** The projection-based reduct and result type agree with the declarative
     rule, including the branch-context lift. *)
-Lemma hybrid_iota_irrel_spec_guard ps
+Lemma iota_irrel_spec_guard ps
     (hcase : irrelevant_case_spec_data d ps) :
   irrelevant_case_guard ->
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
@@ -58,7 +58,7 @@ Proof.
 Qed.
 
 (** General positive local soundness, conditional on deep comparison. *)
-Lemma hybrid_iota_irrel_spec
+Lemma iota_irrel_spec
     (hDeep : DeepTypeComparisonSound Σ) ps
     (hcase : irrelevant_case_spec_data d ps) nl nr :
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
@@ -67,13 +67,13 @@ Lemma hybrid_iota_irrel_spec
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
 Proof.
-  intros hl hr he. apply (hybrid_iota_irrel_spec_guard ps hcase).
+  intros hl hr he. apply (iota_irrel_spec_guard ps hcase).
   exact (hDeep _ _ _ _ _ _ hl hr he).
 Qed.
 
 (** For sort/variable normal forms, the bridge is proved. Neither general
     deep-comparison soundness nor head-step soundness is a premise here. *)
-Lemma hybrid_iota_irrel_atomic_spec {wfΣ : wf Σ} ps
+Lemma iota_irrel_atomic_spec {wfΣ : wf Σ} ps
     (hcase : irrelevant_case_spec_data d ps) nl nr a b :
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
   deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
@@ -82,13 +82,13 @@ Lemma hybrid_iota_irrel_atomic_spec {wfΣ : wf Σ} ps
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
 Proof.
-  intros hl hr ea eb he. apply (hybrid_iota_irrel_spec_guard ps hcase).
+  intros hl hr ea eb he. apply (iota_irrel_spec_guard ps hcase).
   exact (deep_type_atomic_comparison_sound _ _ _ _ _ _ _ _ hl hr ea eb he).
 Qed.
 
 (** The proved guard fragment now includes opaque constants and unapplied
     inductive heads, with universe-equivalent instances. *)
-Lemma hybrid_iota_irrel_head_spec {wfΣ : wf Σ} ps
+Lemma iota_irrel_head_spec {wfΣ : wf Σ} ps
     (hcase : irrelevant_case_spec_data d ps) nl nr a b :
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
   deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
@@ -97,14 +97,14 @@ Lemma hybrid_iota_irrel_head_spec {wfΣ : wf Σ} ps
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d)
     (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_indices) c).
 Proof.
-  intros hl hr ea eb he. apply (hybrid_iota_irrel_spec_guard ps hcase).
+  intros hl hr ea eb he. apply (iota_irrel_spec_guard ps hcase).
   exact (deep_type_head_comparison_sound _ _ _ _ _ _ _ _ hl hr ea eb he).
 Qed.
 
 (** Negative local soundness uses COMPLETENESS of deep comparison. It does
     not claim that all normalization witnesses are unique or that every
     other operational step is impossible. *)
-Lemma hybrid_irrel_guard_false (hDeep : DeepTypeComparisonComplete Σ) nl nr :
+Lemma irrel_guard_false (hDeep : DeepTypeComparisonComplete Σ) nl nr :
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
   deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
   normal_form_eqb Σ nl nr = false -> irrelevant_case_guard -> False.
@@ -115,7 +115,7 @@ Proof.
 Qed.
 
 (** Completeness of the local operational test. *)
-Lemma hybrid_irrel_step_of_spec (hDeep : DeepTypeComparisonComplete Σ) nl nr :
+Lemma irrel_step_of_spec (hDeep : DeepTypeComparisonComplete Σ) nl nr :
   deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
   deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
   irrelevant_case_guard -> PCUICNormal.whred1 Σ Γ (tCase ci p c brs) (ic_reduct d).
@@ -136,6 +136,6 @@ Definition decide_irrelevant_case_guard
 Proof.
   destruct (normal_form_eqb Σ nl nr) eqn:he.
   - left. exact (hSound _ _ _ _ _ _ hl hr he).
-  - right. exact (hybrid_irrel_guard_false hComplete nl nr hl hr he).
+  - right. exact (irrel_guard_false hComplete nl nr hl hr he).
 Defined.
 End CaseComparison.
