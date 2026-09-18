@@ -2,8 +2,8 @@
 
 Baseline: `de78a4b4` on `Rocq4Lean-spec-only`, 2026-09-18.
 This is an implementation plan; the independent completeness proof is still
-open. The proposed logical-relation construction and its substitution lemma
-are the main mathematical work, not established facts.
+open. The closure lemma of section 3 is the main mathematical work; it is a
+proof sketch, not an established fact, until it is checked.
 
 ## 1. Completion criterion and allowed assumptions
 
@@ -70,207 +70,192 @@ imports. Some independent helpers and conditional theorems share a file.
 
 ## 3. Proof strategy
 
-Build a logical relation stable under related substitutions, prove that
-typing and declarative conversion satisfy it, and prove that related terms
-have equal deep normal forms. Specializing to the identity substitution then
-establishes completeness.
+**Decision (2026-09-18): no logical relation.** The earlier version of this
+section proposed a Kripke logical relation. That route is abandoned.
+`DeepNormalizationIn` supplies finite normalization derivations for every
+typed term, including substituted and reduced ones, and those derivations
+are the well-founded structure of the proof. Property 1 is used where
+subject reduction and the typing certificates of the machine need it, not
+to invert conversions between neutrals.
 
-The relation must contain enough structure to compare neutral heads and
-their eliminator arguments. Property 1's `dtca_ne` case only returns
-neutralness and declarative conversion; it cannot supply that structure.
-This observation identifies a missing lemma, not a proof that Property 1
-could never contribute to deriving it.
-
-The dependency order must be:
+The proof has two parts. Neither inverts a declarative conversion.
 
 ```text
-existing foundations + unary normalization + endpoint typing + Property 1
-    -> semantic relations and their well-founded construction
-    -> structural reflection/reification and compatibility lemmas
-    -> simultaneous fundamental theorem for typing and conversion
-    -> comparison completeness at the identity substitution
+unary normalization + endpoint typing + Property 1
+    -> closure lemma (K): normal-form equality is stable under related closures
+    -> completeness by induction on the declarative derivation,
+       congruences by (K), computation rules by determinism
     -> existing inversion, context-movement, and algorithmic bridges
-    -> public conversion and decision procedures without hTypeComplete
 ```
 
-Reflection, reification, and compatibility may need a mutual proof. Specify
-that mutual statement and its decreasing argument before implementing it.
-There must be no dependency back from the fundamental theorem to an assumed
-comparison-completeness theorem.
+### 3.1 Related closures
 
-### Milestone A: define the relation and justify recursion
+Write `nf(t)` for the normal form in a deep derivation of `t`, and `≈` for
+`normal_form_eqb`. Define a purely syntactic relation `T ~ T'` between typed
+terms of a context `Δ`, inductively:
 
-- [ ] Introduce explicit relations for types, terms at related types,
-  neutral heads and eliminations, contexts, and dependent substitutions.
-  Names such as `RelTy`, `RelTm`, and `RelSub` below are provisional.
-- [ ] Make the statements uniform in target contexts, weakening, universe
-  instances, and the two independently chosen normalization witnesses.
-  Dependent applications need terms at related types, not only terms at a
-  syntactically identical type.
-- [ ] For products, quantify over related arguments in future contexts.
-  For neutral types, retain structural head and argument information.
-  Account for `nfProof` retaining its proposition, and for record eta
-  comparing projections.
-- [ ] Give Rocq-accepted definitions and the actual well-founded recursion
-  or induction supporting reflection/reification. A substituted codomain
-  need not be smaller syntactically, and unary normalization alone does not
-  prove arbitrary substitution closure.
-- [ ] Use `typing_cumulSpec0_ind` for the later fundamental theorem. Its
-  `typing_size'` counts conversion premises; ordinary `typing_size` does not.
-  Keep this derivation induction distinct from the argument needed to
-  construct the semantic relation itself.
-- [ ] Account explicitly for global declarations. The combined principle
-  is for a fixed environment; constants' bodies and declaration typings may
-  require an outer induction over well-formed environment prefixes, with
-  the necessary weakening and assumption transport proved.
+- a variable is related to itself;
+- `g[σ] ~ g'[σ']` when `g` and `g'` are typed at the same type in a context
+  `Ξ`, have deep derivations there with `nf(g) ≈ nf(g')`, and the
+  substitutions `σ, σ' : Ξ -> Δ` are pointwise related by `~`.
 
-**Exit criterion:** definitions and structural lemmas compile without
-completeness parameters. If positivity, universe stratification, or a
-decrease proof is missing, document that exact obligation before building
-more wrappers. Do not replace it with a new assumed class.
+The relation is finite data: two open terms with equal normal forms, and
+two environments of related closures. It is reflexive on typed terms,
+symmetric, contains `≈`, and is closed under substitution by construction.
+Contexts are related pointwise (`Δ ~ Δ'`), since going under a binder
+produces `Δ, x : A[σ]` on one side and `Δ', x : A'[σ']` on the other.
 
-### Milestone B: prove substitution and application compatibility first
+### 3.2 The closure lemma (K)
 
-- [ ] Prove identity, weakening, extension, and composition for related
-  substitutions. Handle assumptions and local definitions, including the
-  dependent types of later entries.
-- [ ] Prove compatibility for sorts, products, lambdas, local definitions,
-  and type transport. Universe equality must use the existing comparator's
-  interpretation of constraints, not syntactic equality of expressions.
-- [ ] Establish an application lemma of the following schematic shape:
+> If `T ~ T'`, `D` is a deep derivation of `T` and `D'` one of `T'`, then
+> `nf(T) ≈ nf(T')`.
 
-  ```text
-  RelTm (Pi A B) f f'  and  RelTm A a a'
-      -> RelTm (B[a]) (f a) (f' a')
-  ```
+The statement is a family indexed by the judgment of `D`, as `det_prop` is:
+for a reduction to weak-head normal form it says the two normal forms have
+the same head former with `~`-related components; for a neutral it also
+relates the inferred types; for types, terms, spines, contexts, branches and
+fixpoint blocks it says `≈`.
 
-  Its actual statement must also provide the relation between `B[a]` and
-  `B[a']` and carry the required typing information.
-- [ ] Prove the substitution instance theorem under `RelSub`: related
-  bodies remain related after substitution of related arguments. Derive
-  beta, zeta, and function-eta compatibility from these results.
-- [ ] Cover a neutral application whose head becomes a lambda after
-  substitution. Transporting the original neutral derivation cannot cover
-  this case; normalize the resulting applications and relate their results.
-- [ ] Connect the relation to the actual `deep_type`/`deep_normal` witnesses
-  by reification. Use determinism to reconcile independent witnesses for
-  the same resulting term.
+The proof is by induction on `D`, inverting `D'` in lockstep. For
+`T = g[σ]`:
 
-**Exit criterion:** a checked function-fragment proof handles dependent
-application, beta, eta, and type transport without any `hTypeComplete`,
-`NormalComparisonComplete`, or neutral-inversion hypothesis. This is the
-first feasibility checkpoint, not completion for the full calculus.
+1. `g` reduces in `Ξ` to a weak-head normal form `w`, and `g'` to `w'`,
+   with `nf(w) ≈ nf(w')` by determinism. Weak-head steps commute with
+   instantiation, so `D` starts with the instantiated steps of `g`
+   (determinism of `whred1`), and `D` decreases.
+2. An irrelevant match in head position is the delicate step. `D` contains
+   the two test derivations for the instantiated guard types, accepting or
+   rejecting. They are sub-derivations, the two guard types of the two sides
+   are related closures, and the stored test normal forms in `nfCase` make
+   the sources `≈`. The induction hypothesis and `normal_form_eqb_compat`
+   give the same outcome on both sides. A test that rejected before
+   instantiation may accept after it; the argument compares the two
+   instantiated sides with each other, never with the uninstantiated test.
+3. If `w` is canonical, or neutral with a head that `σ` leaves alone, `w[σ]`
+   is a weak-head normal form of the same shape, the components of `nf(T)`
+   are sub-derivations of `D`, and they are related closures built from the
+   components of `w` and `w'`, whose normal forms are `≈` because `nf(w)`
+   and `nf(w')` are. Function types use the eta-long form: the body of
+   `nfLambda` is the normal form of `w↑ z`.
+4. If `w = y c⃗` and `σ y = h[τ]`, then `T = (h z⃗)[τ, z⃗ := c⃗[σ]]`. Eta-long
+   normal forms give `nf(h z⃗) ≈ nf(h' z⃗)` from `nf(h) ≈ nf(h')`, and the
+   new environments are related. The term `T` has not changed, so this step
+   does not decrease `D`; it decreases the closure of the HEAD, which is a
+   strict sub-derivation of `σ ~ σ'`. The induction is therefore
+   lexicographic: `D`, then the `~`-derivation of the head closure.
 
-### Milestone C: settle irrelevant-case guards early
+Arguments are never normalized before they are needed: the relation keeps
+them as closures. This is what replaces hereditary substitution, whose
+call-by-value recursion on `nf(c[σ])` has no decreasing measure here (the
+type of a later argument is a substitution instance and may be larger).
 
-This is the second feasibility checkpoint. Work on it before completing all
-the routine constructor cases.
+### 3.3 Completeness from (K)
 
-- [ ] Relate the instantiated predicate and branch contexts and the two
-  guard types. Keep the comparison under `ic_context`, which extends the
-  ambient context by the branch context.
-- [ ] Prove equality of test outcomes for the two related instances by
-  reifying their corresponding guard types and using
-  `normal_form_eqb_compat`. Supply the semantic premises through the mutual
-  proof or smaller fundamental-theorem hypotheses, not full completeness.
-- [ ] In the `cumul_iota_irrel` fundamental case, use the induction
-  hypothesis for its explicit declarative guard premise to obtain equality
-  of the guard normal forms. This must justify the operational accepting
-  step before relating the reduct to the branch substitution.
-- [ ] Handle the rejecting branch as well: the neutral comparison must
-  include the stored test data and the normalized motive and branches.
-  Neither branch may require normalization of the proof scrutinee.
-- [ ] Distinguish context transport from arbitrary substitution. A test
-  that rejects before substitution may accept afterwards. The needed
-  statement compares the **two resulting related instances**, not either
-  result with the original boolean. Likewise, neutrality need not survive
-  substitution.
-- [ ] Reuse `irrelevant_case_test_consistent` only for different witnesses
-  of the same syntactic test. It does not by itself prove stability under
-  conversion of the guard types.
+> If `Σ ;;; Γ ⊢ t ≤s[pb] u : A` then `nf(t) ≈ nf(u)` at `A`.
 
-**Exit criterion:** acceptance from a declarative guard and agreement of
-related resulting tests are proved with a checked decrease argument. The
-proof does not call the current `irrel_test_move` or `weak_head_move`.
+By `typing_cumulSpec0_ind`, with endpoint typing providing the derivations.
+No substitution is quantified in the motive:
 
-### Milestone D: cover the remaining term formers and equations
+- reflexivity, symmetry, transitivity: determinism and the algebra of `≈`;
+- computation rules (beta, zeta, delta, iota, fix, cofix, projection):
+  the left side takes a weak-head step to the right side, and a term and its
+  weak-head reduct have the same normal form by determinism;
+- `cumul_iota_irrel`: the induction hypothesis of the declarative guard
+  premise gives `≈` of the guard normal forms, so the machine accepts;
+- congruences: the two sides are `g[t⃗] ~ g[u⃗]` for a fixed context term `g`
+  (for application, `g = z1 z2`), the entries are related by the induction
+  hypotheses, and (K) concludes;
+- binders: both bodies are compared in the context of the rule, and the
+  normal form of an abstraction at a product type is the eta-long one;
+- eta rules: immediate from eta-long normal forms and record eta in
+  `dn_normal_record`;
+- proof irrelevance: `nfProof` of the two propositions, which are the same
+  type;
+- `cumul_Cumul`: the two type normal forms are related by the induction
+  hypothesis of the type conversion.
 
-Keep a clause ledger for every active constructor of `typing` and
-`cumulSpec0`; the latter currently has 29 constructors. Do not omit typing
-cases merely because they have no dedicated conversion congruence rule.
+Extraction: prove `NormalComparisonComplete` and use
+`type_comparison_complete_of_normal`.
 
-| Family | Required proof work |
-| --- | --- |
-| Neutrals and constants | Relate variables, opaque constants, applications, projections, stuck fixpoints, and stuck cases structurally; handle transparent constants by their body equations and universe instantiation. |
-| Inductives and constructors | Relate universe instances and the full dependent argument spine, with result-type transport at each argument. Reuse the existing telescope restrictions. |
-| Relevant and empty cases | Relate motives, branches, and scrutinees; handle constructor iota and stuck/empty cases. Preserve comparison of `pparams ++ pindices` from the corrected congruence rule. |
-| Projections and record eta | Relate substituted field types and projected fields. Include constructor projection and cofix unfolding under projection. |
-| Fixpoints | Relate definition types and bodies under their recursive contexts, recursive-argument indices, stuck applications, and permitted unfolding. Use the existing guard and unfolding-typing results. |
-| Cofixpoints | Relate definition blocks and spines; justify unfolding only in the eliminations provided by the rules. Do not assume bare cofixpoints and their unfoldings have identical normal forms. |
-| Proof irrelevance | Erase proof bodies while proving the comparison of the propositions retained in `nfProof`. |
-| Equivalence and retyping | Prove semantic reflexivity, symmetry, transitivity, and conversion of the assigned type. Track both sorts and both contexts where necessary. |
+### Milestone A: relation, motive and instantiation of the machine
 
-The fix/cofix and inductive clauses may require additional internal mutual
-invariants. Each must be proved from the allowed foundations. Neither a
-new positivity assumption nor an extra restriction on accepted recursive
-definitions counts as finishing the stated target.
+- [ ] Define `~` on terms, substitutions and contexts, with its typing
+  side conditions, using the existing σ-calculus (`inst`), not a new
+  substitution algebra. Prove reflexivity, symmetry, the embedding of `≈`,
+  closure under further instantiation and under `⇑`.
+- [ ] Prove that weak-head steps and weak-head normal forms that do not
+  inspect a substituted head commute with `inst`, for the rules without an
+  irrelevant test. `PCUICNormalRename.v` is the model for renamings.
+- [ ] State the motive of (K) for every `normalization_judgment`.
 
-**Exit criterion:** every active rule has a proved compatibility lemma or
-an explicit branch in the simultaneous proof. No eliminator case invokes
-algorithmic completeness to regain a lost induction hypothesis.
+**Exit criterion:** the statements compile, with no completeness parameter.
 
-### Milestone E: close the fundamental theorem and extract completeness
+### Milestone B: the function fragment of (K)
 
-- [ ] Instantiate `typing_cumulSpec0_ind` with validity under related
-  substitutions for typing, and related interpretations for conversion.
-  Thread the global-environment invariant from milestone A.
-- [ ] Discharge the `type_Cumul` and `cumul_Cumul` cases through the semantic
-  type-transport lemma. They must use the available conversion induction
-  hypotheses, not a separate call to completeness.
-- [ ] Instantiate the resulting conversion theorem with the identity
-  substitution and reify into equality of the supplied deep normal forms.
-- [ ] Choose one final extraction path: prove
-  `NormalComparisonComplete` and use `type_comparison_complete_of_normal`,
-  or prove `DeepTypeComparisonCompleteWhnf` and use
-  `deep_type_comparison_complete_of_whnf`. Do not use the two equivalence
-  bridges to justify each other.
-- [ ] Audit `Check @deep_type_comparison_complete` and `Print Assumptions`
-  before changing public wrappers.
+- [ ] Prove (K) for sorts, products, abstractions at product types,
+  variables, applications and the beta and zeta steps, including step 4
+  above with its lexicographic measure.
+- [ ] Derive application, abstraction and product congruence of completeness
+  from it, as in 3.3.
 
-**Exit criterion:** `DeepTypeComparisonComplete Σ` is a theorem with only
-the assumptions in section 1. No semantic-validity, substitution-closure,
-neutral-inversion, or comparison-completeness obligation escapes as a
-parameter of that theorem.
+**Exit criterion:** dependent application, beta, eta and type transport are
+checked without `hTypeComplete`, `NormalComparisonComplete` or a
+neutral-inversion hypothesis. This is the first feasibility checkpoint.
+
+### Milestone C: irrelevant-case guards
+
+- [ ] Prove step 2 above for `dn_iota_irrel`, `dn_whne_case_irrel` and
+  `dn_neutral_case_irrel`, including a test whose outcome changes under
+  instantiation.
+- [ ] Prove the `cumul_iota_irrel` case of 3.3.
+
+**Exit criterion:** both proved without `irrel_test_move`,
+`weak_head_move` or `irrelevant_case_test_consistent` beyond its use for two
+witnesses of the same test. This is the second feasibility checkpoint.
+
+### Milestone D: the remaining formers
+
+Keep a clause ledger for every rule of `normal_derivation` (for K) and every
+constructor of `cumulSpec0` (for 3.3): constants and delta, inductives and
+constructor spines with result-type transport, relevant and empty matches,
+projections and record eta, fixpoints (stuck spines, unfolding, the
+irrelevant-recursive-argument case), cofixpoints under matches and
+projections, proof irrelevance, universe instances compared by the
+comparator.
+
+**Exit criterion:** every rule has a checked case. No case invokes
+completeness, neutral inversion or a context-movement theorem.
+
+### Milestone E: extraction
+
+- [ ] Assemble 3.3 and extract `DeepTypeComparisonComplete` through
+  `type_comparison_complete_of_normal`.
+- [ ] Audit `Check` and `Print Assumptions` before touching public
+  wrappers.
 
 ### Milestone F: integrate the theorem
 
-- [ ] Supply the proved theorem to the existing term-comparison bridge,
-  four inversion proofs, and weak-head context-movement proof.
-- [ ] Remove `hTypeComplete` from the assembled `complete_closed` and
-  `coincidence` interfaces. Generic conditional lemmas may remain useful,
-  but clearly distinguish them from the completed public assembly.
+- [ ] Supply the proved theorem to the term-comparison bridge, the four
+  inversion proofs and the weak-head context-movement proof.
+- [ ] Remove `hTypeComplete` from `complete_closed` and `coincidence`.
 - [ ] Update [PCUICDeepNormalize.v](pcuic/theories/Conversion/PCUICDeepNormalize.v),
   [PCUICConversionDecision.v](safechecker/theories/PCUICConversionDecision.v),
   and [PCUICConversionFragment.v](safechecker/theories/PCUICConversionFragment.v),
-  then follow their callers. Replace supplied completeness with the proved
-  theorem. Where a wrapper did not previously take Property 1, expose that
-  allowed premise explicitly if the new proof needs it.
-- [ ] Preserve the computed boolean answers and the checked-telescope
-  wrappers' `None` result for unsupported declarations.
+  then their callers, preserving the computed answers and the `None` result
+  of the checked-telescope wrappers.
 - [ ] Update [PLAN.md](PLAN.md), [TO_REVIEW.md](TO_REVIEW.md), and
-  [deep-normalization.md](deep-normalization.md) with actual compiled
-  dependency signatures. Continue to list endpoint typing separately.
+  [deep-normalization.md](deep-normalization.md) with the compiled
+  signatures. Endpoint typing stays listed as assumed.
 
 ## 4. File and import organization
 
 Suggested new modules under `pcuic/theories/Conversion/`:
 
-1. `PCUICNormalLogicalRelation.v`: relation definitions and structural
-   reflection/reification lemmas.
-2. `PCUICNormalCompatibility.v`: related substitutions and compatibility
-   with term formers, reductions, and guard tests.
-3. `PCUICNormalFundamental.v`: simultaneous fundamental theorem and the
-   independent comparison-completeness theorem.
+1. `PCUICNormalClosure.v`: related closures and their structural lemmas.
+2. `PCUICNormalInst.v`: instantiation of the weak-head machine.
+3. `PCUICNormalClosureLemma.v`: the closure lemma (K).
+4. `PCUICNormalCompleteness.v`: completeness by induction on the declarative
+   derivation, and the extraction.
 
 Adjust this split to the actual mutual dependencies; register new modules
 in `pcuic/_RocqProject.in` as they become buildable.
@@ -340,10 +325,8 @@ Completion requires all of the following:
 
 ## 6. First implementation session
 
-Start with milestone A and the dependent-application part of milestone B.
-Write the strengthened semantic statements and their recursion argument,
-instantiate the existing combined induction for the core cases, and expose
-the exact substitution/reification subgoals. Then test the design against
-milestone C's irrelevant guard before expanding to all inductives and
-recursive definitions. More public wrappers should wait until this proof
-architecture has passed those two checkpoints.
+Start with milestone A and the function fragment of milestone B: the
+relation, the motive of (K), instantiation of the machine for beta and zeta,
+and step 4 with its lexicographic measure. Then test the design against
+milestone C's irrelevant guard before expanding to inductives and recursive
+definitions. Public wrappers wait until both checkpoints have passed.
