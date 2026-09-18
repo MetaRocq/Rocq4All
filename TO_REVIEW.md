@@ -1410,6 +1410,22 @@ Reflexivity is not reduced this way, and the reason is worth recording: the
 form, so it needs subject reduction, which the note beside
 `complete_iota_irrel` already flags as the pending premise there.
 
+### Completeness of the deep comparator, 2026-09-18
+
+No specification change. `DeepTypeComparisonComplete` is being proved from
+the allowed assumptions only, without a logical relation: the finite
+derivations that `DeepNormalizationIn` provides are the induction measure.
+`Conversion/PCUICNormalDeep.v` proves the closure lemma for the function
+fragment (sorts, products, abstractions, variables, applications, with eta
+and proofs): instances of sources with equal normal forms under related
+substitutions have equal normal forms (`closure_type`, `closure_term`). It
+uses uniqueness of types and Property 1, and nothing else from the open
+list. Four hypotheses of that theorem are scaffolding, not assumptions of
+the specification, and each is to be discharged: instances of accepted
+irrelevant-match steps, the absence of record eta, neutral weak-head normal
+forms being applied variables, and the absence of inductive data. The plan
+and its state are in `COMPLETENESS_PLAN.md`, section 3.2.
+
 ### Where the frontier is now
 
 (O8) is proved for the relation, conditionally: see the end of 1- for
