@@ -143,6 +143,11 @@ Local Abbreviation nrel Δ Δ' := (neutral_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ'
 Definition type_concl (n n' : normal_form) (s s' : sort) : Type :=
   (normal_form_eqb Σ n n' = true) × (normal_sort_eqb Σ s s' = true).
 
+(** The inferred types of related neutrals: the right one is known up to
+    weak-head reduction, since [dn_neutral_red] may have reduced it. *)
+Definition type_link (Δ Δ' : context) (A A' : term) : Type :=
+  ∑ A'' S, clos_rel Σ Δ Δ' A A'' × whred_joinable Σ Δ' A'' A' × typing Σ Δ' A'' (tSort S).
+
 (** The motive of the deep lemma. The subject of a type or term derivation
     is a reduct of the left term of the closure. *)
 Definition K_prop (j : normalization_judgment) : Type :=
@@ -169,7 +174,7 @@ Definition K_prop (j : normalization_judgment) : Type :=
   | nj_neutral Δ N n A s => forall Δ' N' n' A' s',
       wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
       nrel Δ Δ' N N' -> normal_derivation Σ (nj_neutral Δ' N' n' A' s') ->
-      (normal_form_eqb Σ n n' = true) × clos_rel Σ Δ Δ' A A'
+      (normal_form_eqb Σ n n' = true) × type_link Δ Δ' A A'
   | _ => unit
   end.
 
@@ -258,6 +263,84 @@ Proof using wfΣ.
       eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sort_of_product e1 e2)|].
       now apply normal_sort_eqb_sym.
   - inversion hN.
+Qed.
+
+(** ** Neutrals *)
+
+Lemma neutral_rel_head_var {Δ Δ' N N'} :
+  nrel Δ Δ' N N' -> ∑ i, (head_var N = Some i) × (head_var N' = Some i).
+Proof using Type.
+  induction 1 as [i|f f' a a' hf IH ha]; [now exists i|exact IH].
+Qed.
+
+(** A neutral on the left is one on the right: the two contexts have their
+    local definitions at the same positions. *)
+Lemma neutral_rel_whne {Δ Δ' N N'} :
+  ctx_rel (Σ := Σ) Δ Δ' -> nrel Δ Δ' N N' -> whne Σ Δ N -> whne Σ Δ' N'.
+Proof using Type.
+  intros (el & hb & hb' & ht). induction 1 as [i|f f' a a' hf IH ha]; intro hne.
+  - unfold whne in hne. inversion hne; subst; try solve [solve_discr].
+    apply dn_whne_rel.
+    match goal with e : option_map decl_body (nth_error Δ i) = Some None |- _ => rename e into e0 end.
+    destruct (nth_error Δ i) as [d|] eqn:ed; [|discriminate e0].
+    assert (hi : i < #|Δ'|) by (rw -el; apply nth_error_Some; congruence).
+    destruct (nth_error Δ' i) as [d'|] eqn:ed'; [|apply nth_error_None in ed'; lia].
+    cbn. destruct (decl_body d') as [b'|] eqn:eb'; [|reflexivity].
+    exfalso. destruct (hb' i b') as [b eb]; [now rw ed' /= eb'|].
+    rw ed in eb. cbn in eb, e0. congruence.
+  - destruct (neutral_rel_head_var hf) as (i & ei & ei').
+    unfold whne in hne. inversion hne; subst.
+    + apply dn_whne_app; [now apply IH|exact (head_var_not_fix ei')].
+    + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
+        apply (f_equal head_var) in e; rw head_var_mkApps in e; cbn in e; congruence end.
+    + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
+        apply (f_equal head_var) in e; rw head_var_mkApps in e; cbn in e; congruence end.
+    + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
+        apply (f_equal head_var) in e; rw head_var_mkApps in e; cbn in e; congruence end.
+    + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
+        apply (f_equal head_var) in e; rw head_var_mkApps in e; cbn in e; congruence end.
+Qed.
+
+(** The right derivation of a variable. *)
+Lemma neutral_var_right {j} (h : normal_derivation Σ j) :
+  forall Γ i n A s, j = nj_neutral Γ (tRel i) n A s ->
+  (n = nfRel i) × ∑ decl U, (nth_error Γ i = Some decl) ×
+    whred Σ Γ (lift0 (S i) decl.(decl_type)) A × typing Σ Γ (lift0 (S i) decl.(decl_type)) (tSort U).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  all: try solve [solve_discr].
+  - split; [reflexivity|]. eexists _, _. split; [eassumption|]. split; [apply whred_refl|eassumption].
+  - match goal with IH : forall Γ i n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+      destruct (IH _ _ _ _ _ eq_refl) as [-> (decl & U & e & r & ht)] end.
+    split; [reflexivity|]. exists decl, U. split; [exact e|]. split; [|exact ht].
+    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+    eapply whred_trans; eassumption.
+Qed.
+
+Lemma K_neutral_rel {Γ i decl s} :
+  nth_error Γ i = Some decl ->
+  K_prop (nj_neutral Γ (tRel i) (nfRel i) (lift0 (S i) decl.(decl_type)) s).
+Proof using Type.
+  intros e Δ' N' n' A' s' w w' hctx hN D'. inversion hN; subst.
+  destruct (neutral_var_right D' _ _ _ _ _ eq_refl) as [-> (decl' & U & e' & r & ht)].
+  split; [cbn; apply eqb_refl|].
+  exists (lift0 (S i) decl'.(decl_type)), U. split; [exact (hctx.2.2.2 i decl decl' e e')|].
+  split; [|exact ht]. exists A'. split; [exact r|apply whred_refl].
+Qed.
+
+Lemma K_neutral_red {Γ t A A1 s n} :
+  normal_derivation Σ (nj_red_type Γ A A1 s) ->
+  K_prop (nj_neutral Γ t n A s) -> K_prop (nj_neutral Γ t n A1 s).
+Proof using wfΣ norm hInj gaps htel hHead hirr no_records hfrag.
+  intros hr IH Δ' N' n' A' s' w w' hctx hN D'.
+  destruct (IH Δ' N' n' A' s' w w' hctx hN D') as [en (A'' & U & hc & hj & ht)].
+  split; [exact en|]. inversion hr; subst.
+  match goal with r : normal_derivation _ (nj_red _ A A1), hA : typing _ _ A (tSort s) |- _ =>
+    destruct (sim_red hInj gaps htel hHead hirr no_records w w' hfrag hctx.2.1 r _ _ eq_refl
+      A'' hc (type_sim_hyp hA ht)) as (Y & r' & hc1 & _) end.
+  exists Y, U. split; [exact hc1|]. split; [exact (whred_joinable_red_l r' hj)|].
+  exact (whred_typing gaps hHead ht r').
 Qed.
 
 End Deep.
