@@ -9,9 +9,11 @@
    Two terms are RELATED CLOSURES when they are instances [g.[σ]] and
    [g'.[σ']] of two open terms whose deep normal forms are equal for the
    comparator, under two substitutions that are pointwise related closures.
-   The relation is finite data. It contains equality of normal forms (take
-   the identity substitutions), it is symmetric, and it is closed under
-   further instantiation by construction; none of this inverts a declarative
+   Applications of related closures are related, which avoids merging the
+   source contexts of a neutral head and of its arguments. The relation is
+   finite data. It contains equality of normal forms (take the identity
+   substitutions), it is symmetric, and it is closed under further
+   instantiation by construction; none of this inverts a declarative
    conversion. The two sides live in their own contexts, since going under a
    binder produces [Δ ,, vass na A.[σ]] on one side and
    [Δ' ,, vass na' A'.[σ']] on the other. *)
@@ -33,15 +35,24 @@ Section Closures.
 Context {cf : checker_flags} (Σ : global_env_ext).
 
 (** Two open terms, each in its own context, with deep normal forms that the
-    comparator identifies: as terms at types whose normal forms it also
-    identifies, or as types. *)
+    comparator identifies: as relevant terms at types whose normal forms it
+    also identifies, as types, or as neutrals (the function of a neutral
+    application is normalized as a neutral, not as an eta-long term). Proofs
+    are not sources: their normal form only records their proposition, and
+    they are related by a separate clause (milestone D). *)
 Variant nf_related (Ξ Ξ' : context) (g g' : term) : Type :=
 | nfr_term A A' n n' nA nA' s s' :
+    Sort.is_prop s = false -> Sort.is_prop s' = false ->
     deep_normal Σ Ξ g n A nA s -> deep_normal Σ Ξ' g' n' A' nA' s' ->
     normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nA nA' = true ->
     nf_related Ξ Ξ' g g'
 | nfr_type n n' s s' :
     deep_type Σ Ξ g n s -> deep_type Σ Ξ' g' n' s' ->
+    normal_form_eqb Σ n n' = true ->
+    nf_related Ξ Ξ' g g'
+| nfr_neutral n n' A A' s s' :
+    normal_derivation Σ (nj_neutral Ξ g n A s) ->
+    normal_derivation Σ (nj_neutral Ξ' g' n' A' s') ->
     normal_form_eqb Σ n n' = true ->
     nf_related Ξ Ξ' g g'.
 
@@ -53,7 +64,9 @@ Inductive clos_rel (Δ Δ' : context) : term -> term -> Type :=
     nf_related Ξ Ξ' g g' ->
     Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' ->
     (forall x, clos_rel Δ Δ' (σ x) (σ' x)) ->
-    clos_rel Δ Δ' g.[σ] g'.[σ'].
+    clos_rel Δ Δ' g.[σ] g'.[σ']
+| cr_app f f' a a' :
+    clos_rel Δ Δ' f f' -> clos_rel Δ Δ' a a' -> clos_rel Δ Δ' (tApp f a) (tApp f' a').
 
 (** Pointwise related substitutions. Entries beyond the source contexts are
     irrelevant; asking for all of them keeps the lemmas free of bounds, and the
@@ -63,17 +76,19 @@ Definition clos_sub (Δ Δ' : context) (σ σ' : nat -> term) : Type :=
 
 Lemma nf_related_sym {Ξ Ξ' g g'} : nf_related Ξ Ξ' g g' -> nf_related Ξ' Ξ g' g.
 Proof using Type.
-  intros [A A' n n' nA nA' s s' h h' e eA|n n' s s' h h' e].
-  - eapply nfr_term; [exact h'|exact h| |]; now rw normal_form_eqb_sym.
+  intros [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e|n n' A A' s s' h h' e].
+  - eapply nfr_term; [exact p'|exact p|exact h'|exact h| |]; now rw normal_form_eqb_sym.
   - eapply nfr_type; [exact h'|exact h|]; now rw normal_form_eqb_sym.
+  - eapply nfr_neutral; [exact h'|exact h|]; now rw normal_form_eqb_sym.
 Qed.
 
 Lemma clos_rel_sym {Δ Δ' t t'} : clos_rel Δ Δ' t t' -> clos_rel Δ' Δ t' t.
 Proof using Type.
-  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH].
+  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH|f f' a a' hf IHf ha IHa].
   - apply cr_rel.
   - apply (cr_clos Δ' Δ Ξ' Ξ g' g σ' σ (eq_sym el) (nf_related_sym hn) hσ' hσ).
     intro x. apply IH.
+  - now apply cr_app.
 Qed.
 
 (** The identity substitutions are related. *)
@@ -92,11 +107,12 @@ Lemma clos_rel_inst {Δ2 Δ2' Δ Δ' ρ ρ' t t'} :
   clos_rel Σ Δ2 Δ2' t t' -> clos_rel Σ Δ Δ' t.[ρ] t'.[ρ'].
 Proof using wfΣ.
   intros w w' hρ hρ' hs h.
-  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH].
+  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH|f f' a a' hf IHf ha IHa].
   - exact (hs i).
   - rw !inst_assoc.
     exact (cr_clos Σ Δ Δ' Ξ Ξ' g g' _ _ el hn
       (well_subst_compose w hσ hρ) (well_subst_compose w' hσ' hρ') IH).
+  - cbn. now apply cr_app.
 Qed.
 
 (** An equal normal form, as a closure under the identity. *)
