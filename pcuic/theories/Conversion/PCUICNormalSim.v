@@ -88,9 +88,9 @@ Qed.
 
 (** The simulation statement for a head [F], against [F']: a weak-head step
     of [F] applied to any spine of related arguments is matched. [H] stands
-    for what is known of the left term, which head lookups do not change. *)
-Definition sim_at (H : term -> Type) (Δ Δ' : context) (F F' : term) : Type :=
-  forall l l' T1, All2 (clos_rel Σ Δ Δ') l l' -> H (mkApps F l) ->
+    for what is known of the two terms, which head lookups do not change. *)
+Definition sim_at (H : term -> term -> Type) (Δ Δ' : context) (F F' : term) : Type :=
+  forall l l' T1, All2 (clos_rel Σ Δ Δ') l l' -> H (mkApps F l) (mkApps F' l') ->
     whred1 Σ Δ (mkApps F l) T1 ->
     ∑ T1', whred Σ Δ' (mkApps F' l') T1' × clos_rel Σ Δ Δ' T1 T1'.
 
@@ -106,7 +106,7 @@ Fixpoint nf_head_var (n : normal_form) : option nat :=
 (** An instance of a neutral source whose head is a variable: the entry of
     that variable takes over, and the arguments of the source join the
     spine. Only the entry of the head variable is required to simulate. *)
-Lemma sim_neutral (H : term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+Lemma sim_neutral (H : term -> term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
   {j} (h : normal_derivation Σ j) :
   forall Ξ g n G s, j = nj_neutral Ξ g n G s ->
   forall y, nf_head_var n = Some y ->
