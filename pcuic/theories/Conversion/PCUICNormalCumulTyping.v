@@ -1,11 +1,13 @@
 (* Distributed under the terms of the MIT license. *)
-(** Retyping consequences of an explicit conversion-typing boundary. *)
+(** Independent unfolding and substitution results, together with the
+    remaining retyping wrappers that require conversion endpoint typing. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICOpenStatementsCore PCUICValidityFull PCUICIotaTyping PCUICCumulTypingCore
-  PCUICSubstitution PCUICValidity.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalSound PCUICNormalSpine.
+  PCUICSubstitution PCUICValidity PCUICFixTyping PCUICTypeJoin.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalSound PCUICNormalSpine
+  PCUICNormalRecord PCUICCoFixTyping.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 
 Set Default Goal Selector "!".
@@ -38,11 +40,7 @@ Lemma deep_conv_right_typing {Γ t u A} :
 Proof using boundary. intros _ hc. exact (boundary _ _ _ _ _ hc).2. Qed.
 
 Lemma deep_fix_rhs : FixRhsStatement Σ.
-Proof using boundary.
-  intros Γ mfix idx args narg fn arg Targ T ht hu hc hn ha hr.
-  eapply deep_conv_right_typing; [exact ht|].
-  eapply cumul_fix; eassumption.
-Qed.
+Proof using wfΣ. exact fix_rhs_typing. Qed.
 
 Lemma deep_cofix_case_rhs : CoFixCaseRhsStatement Σ.
 Proof using boundary.
@@ -51,11 +49,14 @@ Proof using boundary.
   eapply cumul_cofix_case; eassumption.
 Qed.
 
-Lemma deep_cofix_proj_rhs : CoFixProjRhsStatement Σ.
-Proof using boundary.
-  intros Γ p mfix idx args narg fn T ht hu.
-  eapply deep_conv_right_typing; [exact ht|].
-  eapply cumul_cofix_proj; eassumption.
+Lemma deep_cofix_proj_rhs
+    (hIndLF : ind_telescope_let_free Σ) (hCtorLF : PCUICAlgoConvCompleteness.ctor_args_let_free Σ) :
+  CoFixProjRhsStatement Σ.
+Proof using wfΣ norm.
+  exact (cofix_proj_rhs_typing
+    (deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF))
+    (deep_record_proj_telescope hIndLF hCtorLF)
+    (conv_subst_proj_of_ind_params (deep_ind_params_subslet (Σ := Σ)))).
 Qed.
 
 Lemma deep_conv_subst_proj : ConvSubstProjStatement Σ.

@@ -47,6 +47,11 @@ contexts, branches and fixpoint definitions mutually. In particular:
   declared telescope, including let entries and type reduction when a
   substituted codomain must compute before revealing the next product.
 
+Case congruence compares parameters and stored indices together, with an
+explicit type for each argument. The three case-normalization rules normalize
+that same full argument spine, which `nfCase` retains. This prevents dropping
+an index comparison while constructing a declarative conversion.
+
 The comparison syntax in `PCUICNormalForms.v` retains normalized branch
 types and the two normalized types inspected by a stuck irrelevant match.
 Binder names are omitted but relevance is retained. Its recursive comparator

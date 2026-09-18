@@ -586,7 +586,7 @@ Lemma neutral_case_rel_inv {Δ u ind npar r ni np2 nctx2 nret2 nbs2 nc2 B s'} :
     × (ci2.(ci_relevance) = r) × (ni = normal_instance p2.(puinst))
     × declared_inductive Σ ci2.(ci_ind) mdecl2 idecl2
     × typing Σ Δ (tCase ci2 p2 c2 brs2) (case_result_type ci2 mdecl2 idecl2 p2 p2.(pindices) c2)
-    × normal_derivation Σ (nj_spine Δ (idecl2.(ind_type)@[p2.(puinst)]) p2.(pparams) np2 T2)
+    × normal_derivation Σ (nj_spine Δ (idecl2.(ind_type)@[p2.(puinst)]) (p2.(pparams) ++ p2.(pindices)) np2 T2)
     × normal_derivation Σ (nj_context Δ (case_predicate_context ci2.(ci_ind) mdecl2 idecl2 p2) nctx2)
     × normal_derivation Σ (nj_type (Δ ,,, case_predicate_context ci2.(ci_ind) mdecl2 idecl2 p2)
         p2.(preturn) nret2 ps2)
@@ -612,7 +612,7 @@ Lemma neutral_case_empty_inv {Δ u ind npar r ni np2 nctx2 nret2 nbs2 nc2 B s'} 
     × (ci2.(ci_relevance) = r) × (ni = normal_instance p2.(puinst)) × (nbs2 = nfNil)
     × declared_inductive Σ ci2.(ci_ind) mdecl2 idecl2 × (idecl2.(ind_ctors) = [])
     × typing Σ Δ (tCase ci2 p2 c2 []) (case_result_type ci2 mdecl2 idecl2 p2 p2.(pindices) c2)
-    × normal_derivation Σ (nj_spine Δ (idecl2.(ind_type)@[p2.(puinst)]) p2.(pparams) np2 T2)
+    × normal_derivation Σ (nj_spine Δ (idecl2.(ind_type)@[p2.(puinst)]) (p2.(pparams) ++ p2.(pindices)) np2 T2)
     × normal_derivation Σ (nj_context Δ (case_predicate_context ci2.(ci_ind) mdecl2 idecl2 p2) nctx2)
     × normal_derivation Σ (nj_type (Δ ,,, case_predicate_context ci2.(ci_ind) mdecl2 idecl2 p2)
         p2.(preturn) nret2 ps2)
@@ -633,7 +633,7 @@ Lemma neutral_case_irrel_inv {Δ u ind npar r ni np2 nctx2 nret2 nbs2 nc2 nl2 nr
   ∑ ci2 p2 c2 brs2 (d2 : irrelevant_case_data Σ Δ ci2 p2 c2 brs2) ps2 nI2 T2,
     (u = tCase ci2 p2 c2 brs2) × (ci2.(ci_ind) = ind) × (ci2.(ci_npar) = npar)
     × (ci2.(ci_relevance) = r) × (ni = normal_instance p2.(puinst))
-    × normal_derivation Σ (nj_spine Δ (d2.(ic_idecl).(ind_type)@[p2.(puinst)]) p2.(pparams) np2 T2)
+    × normal_derivation Σ (nj_spine Δ (d2.(ic_idecl).(ind_type)@[p2.(puinst)]) (p2.(pparams) ++ p2.(pindices)) np2 T2)
     × normal_derivation Σ (nj_context Δ
         (case_predicate_context ci2.(ci_ind) d2.(ic_mdecl) d2.(ic_idecl) p2) nctx2)
     × normal_derivation Σ (nj_type (Δ ,,, case_predicate_context ci2.(ci_ind) d2.(ic_mdecl) d2.(ic_idecl) p2)
