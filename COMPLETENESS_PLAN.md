@@ -282,31 +282,48 @@ Two hypotheses of these lemmas are temporary: `hirr` (instances of accepted
 irrelevant-match steps, milestone C) and `no_records` (record eta makes the
 same demand as function eta, with projections on the spine, milestone D).
 
-*Next steps (2026-09-18).* `sim` and `sim_red` are proved for the function
-fragment in [PCUICNormalSimTerm.v](pcuic/theories/Conversion/PCUICNormalSimTerm.v).
-What remains of (K), in order:
+*State and next steps (2026-09-18).* For the function fragment,
+[PCUICNormalSimTerm.v](pcuic/theories/Conversion/PCUICNormalSimTerm.v) proves
+the closure analysis `analysis` over an abstract conclusion, with its two
+instances: the one-step simulation `sim` (and `sim_red` along a reduction),
+and in [PCUICNormalHeadRel.v](pcuic/theories/Conversion/PCUICNormalHeadRel.v)
+the presentation `present` of a weak-head normal left term as `head_rel`
+(an equal sort, a product with related components, a neutral spine with
+related arguments). What remains of (K) is the deep lemma, by induction on
+the left derivation. Its motive, per judgment:
 
-1. *Closure analysis.* The presentation of a weak-head normal left term
-   (`head_rel`: a sort with an equal sort, a product with related domain and
-   codomain, a neutral spine with related arguments) has the same skeleton
-   as `sim`: induction on the head closure, lookup of head variables,
-   absorption at product types, reduction of the source. Only the leaves
-   differ (a step to a related term, a context variable, a value-headed
-   source, an unapplied abstraction, right expansion). Refactor the skeleton
-   over an abstract conclusion `Q T T'` with those leaves as hypotheses,
-   and instantiate it twice.
-2. *The deep lemma.* By induction on the size of the left derivation, for a
-   subject that is a REDUCT of the left term of the closure: at a product
-   type the subject of the body derivation is `tApp (lift0 1 W) (tRel 0)`,
-   a reduct of the closure `tApp (lift0 1 T) (tRel 0)`, and the simulation
-   is only run once the type is not a product, along the concatenated
-   reduction. The right derivation is transported by determinism. The
-   neutral case returns related inferred types (context types, then
-   `clos_rel_inst` for a codomain), which `dn_neutral_red` reduces by
-   `sim_red` and the presentation at a product.
-3. *Contexts.* `hctx` has to relate the types of the variables as well as
-   the local definitions, and to be stable under the extension by related
-   domains.
+- *types* (`nj_type Δ T0 n s`): for a closure `T ~ T'` with `T` reducing to
+  `T0` and typed at `tSort s`, and a right derivation of `T'`: `n ≈ n'` and
+  the two sorts are equal for the comparator. The sort is needed for
+  proofs: a term is normalized as a proof on both sides or on neither.
+- *weak-head normal types* (`nj_type_whnf Δ W n s`): the same, from
+  `head_rel W W'`.
+- *terms* (`nj_normal Δ T0 n A nA s`): as for types, with related types
+  `A ~ A'`, giving `n ≈ n'` and `nA ≈ nA'`. The subject is a REDUCT of the
+  left term of the closure: at a product type the body derivation is about
+  `tApp (lift0 1 W) (tRel 0)`, a reduct of the closure
+  `tApp (lift0 1 T) (tRel 0)` (shift, application congruence, the variable),
+  and `sim_red` is only run once the type is not a product, along the
+  concatenated reduction. The product and its components come from
+  `sim_red` and `present` on the types; the right eta-body from `eta_body`.
+- *neutrals* (`nj_neutral Δ N n A s`): from `neutral_rel N N'`, giving
+  `n ≈ n'` and related inferred types: the types of a variable in the two
+  contexts, then `clos_rel_inst` of the codomain by the argument. The
+  reduction of `dn_neutral_red` is followed on the right by `sim_red` and
+  `present`.
+
+The right derivation is moved along reductions by `deep_type_reduct` and
+`deep_normal_reduct`, with typing from `whred_typing`. `sim_hyp` holds of a
+type because a sort is not a product and is not a proposition, and of a
+relevant term whose type has a weak-head normal form that is not a product.
+
+The contexts need a relation `ctx_rel Δ Δ'`: the same length, local
+definitions related in both directions (so that a variable that is neutral
+on the left is neutral on the right), related types of variables, and
+stability under extension by related domains (`clos_rel_shift`).
+
+Temporary hypotheses of the fragment, to be discharged: `hirr` (milestone
+C), `no_records`, `hfrag` and `no_data` (milestone D).
 
 *Proofs.* A proof has normal form `nfProof` of its proposition, so it is not
 a source. The derivation never reduces a proof (proofs are erased before
