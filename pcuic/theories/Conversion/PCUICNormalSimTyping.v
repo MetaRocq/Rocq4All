@@ -37,6 +37,24 @@ Proof.
   - eauto.
 Qed.
 
+(** The canonical typing of a sort. *)
+Lemma sort_typing_canon {cf : checker_flags} {Σ : global_env_ext} {Γ s T} :
+  typing Σ Γ (tSort s) T -> typing Σ Γ (tSort s) (tSort (Sort.super s)).
+Proof.
+  intro H. depind H.
+  - now apply type_Sort.
+  - eauto.
+Qed.
+
+(** The principal type of an abstraction. *)
+Lemma inversion_Lambda_principal {cf : checker_flags} {Σ : global_env_ext} {Γ na A b T} :
+  typing Σ Γ (tLambda na A b) T -> ∑ B, typing Σ Γ (tLambda na A b) (tProd na A B).
+Proof.
+  intro H. depind H.
+  - eexists. now eapply type_Lambda.
+  - eauto.
+Qed.
+
 Section SimTyping.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context {norm : DeepNormalizationIn Σ}.
@@ -72,11 +90,64 @@ Proof using wfΣ norm hInj gaps htel.
   exists na', D', C'. exact (rY, (ena, (hD, hC))).
 Qed.
 
-(** What the simulation knows of the term that steps: it has a type with no
-    product weak-head normal form. *)
+(** Two weak-head normal types of one term have the same former. *)
+Lemma whnf_types_agree {Γ t A B} :
+  typing Σ Γ t A -> typing Σ Γ t B -> whnf Σ Γ A -> whnf Σ Γ B ->
+  deep_type_ctor_agree Σ Γ Conv A B.
+Proof using wfΣ norm hInj gaps htel.
+  intros hA hB wA wB.
+  destruct (hAgree Γ t t A B A hA hB (cumul_Refl typing Σ Γ Conv t A hA)) as [S c].
+  destruct (conv_agree_deep hInj gaps c) as (X' & Y' & rX & wX & rY & wY & ag).
+  pose proof (whnf_red_self hTest wA rX) as e. pose proof (whnf_red_self hTest wB rY) as e'.
+  now subst.
+Qed.
+
+(** A term whose type is a sort or a product does not inhabit an inductive
+    type: a sort, a product and an abstraction are not normalized by the
+    record rule. *)
+Lemma not_in_inductive {Γ t i u args P} :
+  typing Σ Γ t (mkApps (tInd i u) args) -> typing Σ Γ t P ->
+  (∑ s, P = tSort s) + (∑ na A B, P = tProd na A B) -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intros hI hP hs.
+  assert (wP : whnf Σ Γ P).
+  { destruct hs as [[s ->]|(na & A & B & ->)]; [apply dn_whnf_sort|apply dn_whnf_prod]. }
+  pose proof (whnf_types_agree hI hP (dn_whnf_ind Σ Γ i u args) wP) as ag.
+  destruct hs as [[s ->]|(na & A & B & ->)]; inversion ag; subst; try solve [solve_discr].
+  all: match goal with hne : whne _ _ (mkApps (tInd _ _) _) |- _ =>
+    pose proof (deep_whne_not_whnf_former hne) as e; rw head_mkApps in e; discriminate e end.
+Qed.
+
+Lemma sort_not_in_inductive {Γ s i u args} :
+  typing Σ Γ (tSort s) (mkApps (tInd i u) args) -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intro h. eapply (not_in_inductive h (sort_typing_canon h)). left. now eexists.
+Qed.
+
+Lemma prod_not_in_inductive {Γ na A B i u args} :
+  typing Σ Γ (tProd na A B) (mkApps (tInd i u) args) -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intro h. destruct (inversion_Prod_principal h) as (s1 & s2 & _ & _ & hp).
+  eapply (not_in_inductive h hp). left. now eexists.
+Qed.
+
+Lemma lambda_not_in_inductive {Γ na A b i u args} :
+  typing Σ Γ (tLambda na A b) (mkApps (tInd i u) args) -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intro h. destruct (inversion_Lambda_principal h) as [B hp].
+  eapply (not_in_inductive h hp). right. now eexists _, _, _.
+Qed.
+
+(** What the simulation knows of the term that steps: it is relevant, and its
+    type has no weak-head normal form with an eta rule, neither a product nor
+    a record type. At such a type the head of a term is not determined by
+    its normal form, so the term is only analysed once eliminated. The
+    record condition is the side condition of [dn_normal_neutral]. *)
 Definition rigid_at (Γ : context) (T : term) : Type :=
   ∑ A s, typing Σ Γ T A × typing Σ Γ A (tSort s) × (Sort.is_prop s = false) ×
-    (forall na D C, whred Σ Γ A (tProd na D C) -> False).
+    (forall na D C, whred Σ Γ A (tProd na D C) -> False) ×
+    (forall i u args mdecl idecl, whred Σ Γ A (mkApps (tInd i u) args) ->
+      declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = []).
 
 Lemma rigid_typing {Γ T} : rigid_at Γ T -> ∑ A, typing Σ Γ T A.
 Proof using Type. intros (A & s & hA & _). now exists A. Qed.
@@ -84,7 +155,7 @@ Proof using Type. intros (A & s & hA & _). now exists A. Qed.
 Lemma rigid_not_product {Γ T B na D C} :
   rigid_at Γ T -> typing Σ Γ T B -> whred Σ Γ B (tProd na D C) -> False.
 Proof using wfΣ norm hInj gaps htel.
-  intros (A & s & hA & _ & _ & hn) hB r.
+  intros (A & s & hA & _ & _ & hn & _) hB r.
   destruct (product_type_unique hB hA r) as (na' & D' & C' & r' & _).
   exact (hn _ _ _ r').
 Qed.
@@ -123,6 +194,24 @@ Proof using wfΣ norm hInj gaps htel.
   - exact (substitution0 hC ha).
 Qed.
 
+(** No type of the term that steps is a record type. *)
+Lemma rigid_not_record {Γ T B i u args mdecl idecl} :
+  rigid_at Γ T -> typing Σ Γ T B -> whred Σ Γ B (mkApps (tInd i u) args) ->
+  declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = [].
+Proof using wfΣ norm hInj gaps htel.
+  intros (A & s & hA & _ & _ & _ & hr) hB r hd.
+  destruct (hAgree Γ T T A B A hA hB (cumul_Refl typing Σ Γ Conv T A hA)) as [S c].
+  destruct (conv_agree_deep hInj gaps c) as (X' & Y' & rX & wX & rY & wY & ag).
+  pose proof (deep_whnf_unique_det rY wY r (dn_whnf_ind Σ Γ i u args)) as ->.
+  inversion ag; subst; try solve [solve_discr].
+  - match goal with e : mkApps (tInd _ _) _ = mkApps (tInd i u) args |- _ =>
+      pose proof e as e0; apply (f_equal head) in e0; rw !head_mkApps in e0; cbn in e0;
+      injection e0 as -> _ end.
+    eapply hr; [exact rX|exact hd].
+  - match goal with hne : whne _ _ (mkApps (tInd _ _) _) |- _ =>
+      pose proof (deep_whne_not_whnf_former hne) as e; rw head_mkApps in e; discriminate e end.
+Qed.
+
 Lemma proof_mkApps {Γ l} : forall {p T},
   proof_at Σ Γ p -> typing Σ Γ (mkApps p l) T -> proof_at Σ Γ (mkApps p l).
 Proof using wfΣ norm hInj gaps htel.
@@ -134,7 +223,7 @@ Qed.
 (** The term that steps is not a proof. *)
 Lemma rigid_not_proof {Γ T} : rigid_at Γ T -> proof_at Σ Γ T -> False.
 Proof using wfΣ norm hInj gaps htel.
-  intros (A & s & hA & hs & p & _) (P & hp & hP).
+  intros (A & s & hA & hs & p & _ & _) (P & hp & hP).
   destruct (hAgree Γ T T P A P hp hA (cumul_Refl typing Σ Γ Conv T P hp)) as [S c].
   pose proof (deep_proof_agree hTest hInj gaps htel Γ _ _ S c hP s hs) as e.
   rw p in e. discriminate e.
