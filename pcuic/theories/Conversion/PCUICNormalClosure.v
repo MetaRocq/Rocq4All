@@ -56,7 +56,14 @@ Variant nf_related (Ξ Ξ' : context) (g g' : term) : Type :=
     normal_form_eqb Σ n n' = true ->
     nf_related Ξ Ξ' g g'.
 
-(** Related closures, between terms of [Δ] and terms of [Δ']. *)
+(** A proof: a term of a type that is a proposition. *)
+Definition proof_at (Δ : context) (p : term) : Type :=
+  ∑ P, typing Σ Δ p P × typing Σ Δ P (tSort sProp).
+
+(** Related closures, between terms of [Δ] and terms of [Δ']. Proofs are
+    related to proofs: a proof is never reduced by a derivation and its normal
+    form only records its proposition, which the typing context of the proof
+    relates. *)
 Inductive clos_rel (Δ Δ' : context) : term -> term -> Type :=
 | cr_rel i : clos_rel Δ Δ' (tRel i) (tRel i)
 | cr_clos Ξ Ξ' g g' σ σ' :
@@ -66,7 +73,8 @@ Inductive clos_rel (Δ Δ' : context) : term -> term -> Type :=
     (forall x, clos_rel Δ Δ' (σ x) (σ' x)) ->
     clos_rel Δ Δ' g.[σ] g'.[σ']
 | cr_app f f' a a' :
-    clos_rel Δ Δ' f f' -> clos_rel Δ Δ' a a' -> clos_rel Δ Δ' (tApp f a) (tApp f' a').
+    clos_rel Δ Δ' f f' -> clos_rel Δ Δ' a a' -> clos_rel Δ Δ' (tApp f a) (tApp f' a')
+| cr_proof p p' : proof_at Δ p -> proof_at Δ' p' -> clos_rel Δ Δ' p p'.
 
 (** Pointwise related substitutions. Entries beyond the source contexts are
     irrelevant; asking for all of them keeps the lemmas free of bounds, and the
@@ -84,11 +92,12 @@ Qed.
 
 Lemma clos_rel_sym {Δ Δ' t t'} : clos_rel Δ Δ' t t' -> clos_rel Δ' Δ t' t.
 Proof using Type.
-  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH|f f' a a' hf IHf ha IHa].
+  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
   - apply cr_rel.
   - apply (cr_clos Δ' Δ Ξ' Ξ g' g σ' σ (eq_sym el) (nf_related_sym hn) hσ' hσ).
     intro x. apply IH.
   - now apply cr_app.
+  - now apply cr_proof.
 Qed.
 
 (** The identity substitutions are related. *)
@@ -107,12 +116,17 @@ Lemma clos_rel_inst {Δ2 Δ2' Δ Δ' ρ ρ' t t'} :
   clos_rel Σ Δ2 Δ2' t t' -> clos_rel Σ Δ Δ' t.[ρ] t'.[ρ'].
 Proof using wfΣ.
   intros w w' hρ hρ' hs h.
-  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH|f f' a a' hf IHf ha IHa].
+  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
   - exact (hs i).
   - rw !inst_assoc.
     exact (cr_clos Σ Δ Δ' Ξ Ξ' g g' _ _ el hn
       (well_subst_compose w hσ hρ) (well_subst_compose w' hσ' hρ') IH).
   - cbn. now apply cr_app.
+  - apply cr_proof.
+    + destruct hp as (P & h & hP). exists P.[ρ].
+      split; [exact (type_inst w hρ h)|exact (type_inst w hρ hP)].
+    + destruct hp' as (P & h & hP). exists P.[ρ'].
+      split; [exact (type_inst w' hρ' h)|exact (type_inst w' hρ' hP)].
 Qed.
 
 (** An equal normal form, as a closure under the identity. *)
