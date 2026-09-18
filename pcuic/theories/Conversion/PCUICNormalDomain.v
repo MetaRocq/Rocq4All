@@ -136,21 +136,29 @@ Inductive dom : normalization_input -> Prop :=
 | D_red_whnf Γ t :
     ∥ whnf Σ Γ t ∥ ->
     (forall ci p c brs, head_case_irrel t ci p c brs ->
-      forall d : irrelevant_case_data Σ Γ ci p c brs,
-        dom (in_type (ic_context d) (ic_left d))) ->
+      forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+        dom (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_comparison_left ci mdecl idecl p br cdecl p.(pindices) c))) ->
     (forall ci p c brs, head_case_irrel t ci p c brs ->
-      forall d : irrelevant_case_data Σ Γ ci p c brs,
-        dom (in_type (ic_context d) (ic_right d))) ->
+      forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+        dom (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_branch_result ci mdecl idecl p br cdecl).2)) ->
     dom (in_red Γ t)
 | D_red_step Γ t :
     ∥ ∑ u, whred1 Σ Γ t u ∥ ->
     (forall u, whred1 Σ Γ t u -> dom (in_red Γ u)) ->
     (forall ci p c brs, head_case_irrel t ci p c brs ->
-      forall d : irrelevant_case_data Σ Γ ci p c brs,
-        dom (in_type (ic_context d) (ic_left d))) ->
+      forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+        dom (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_comparison_left ci mdecl idecl p br cdecl p.(pindices) c))) ->
     (forall ci p c brs, head_case_irrel t ci p c brs ->
-      forall d : irrelevant_case_data Σ Γ ci p c brs,
-        dom (in_type (ic_context d) (ic_right d))) ->
+      forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+        dom (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_branch_result ci mdecl idecl p br cdecl).2)) ->
     dom (in_red Γ t)
 
 (** ** Types *)
@@ -301,11 +309,15 @@ Inductive dom : normalization_input -> Prop :=
     ∥ ∑ U, whred1 Σ Γ T U ∥ ->
     (forall U, whred1 Σ Γ T U -> dom (in_spine Γ U (a :: args))) ->
     (forall ci p c brs, head_case_irrel T ci p c brs ->
-      forall d : irrelevant_case_data Σ Γ ci p c brs,
-        dom (in_type (ic_context d) (ic_left d))) ->
+      forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+        dom (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_comparison_left ci mdecl idecl p br cdecl p.(pindices) c))) ->
     (forall ci p c brs, head_case_irrel T ci p c brs ->
-      forall d : irrelevant_case_data Σ Γ ci p c brs,
-        dom (in_type (ic_context d) (ic_right d))) ->
+      forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+        dom (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_branch_result ci mdecl idecl p br cdecl).2)) ->
     dom (in_spine Γ T (a :: args))
 | D_context_nil Γ : dom (in_context Γ [])
 | D_context_assum Γ Δ na A :
@@ -382,11 +394,31 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
     domain of type normalization. *)
 Definition tests Γ t : Prop :=
   (forall ci p c brs, head_case_irrel Σ t ci p c brs ->
-    forall d : irrelevant_case_data Σ Γ ci p c brs,
-      dom Σ (in_type (ic_context d) (ic_left d)))
+    forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+      dom Σ (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_comparison_left ci mdecl idecl p br cdecl p.(pindices) c)))
   /\ (forall ci p c brs, head_case_irrel Σ t ci p c brs ->
-    forall d : irrelevant_case_data Σ Γ ci p c brs,
-      dom Σ (in_type (ic_context d) (ic_right d))).
+    forall mdecl idecl cdecl br, declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+      idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+      dom Σ (in_type (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1)
+              (case_branch_result ci mdecl idecl p br cdecl).2)).
+
+(** The two types the test of an irrelevant match compares, for the data
+    of a derivation, are the ones its syntax determines. *)
+Lemma tests_of_case_data {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs)
+    {mdecl idecl cdecl br} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> idecl.(ind_ctors) = [cdecl] -> brs = [br] ->
+  (Γ ,,, (case_branch_result ci mdecl idecl p br cdecl).1 = ic_context d)
+  /\ (case_comparison_left ci mdecl idecl p br cdecl p.(pindices) c = ic_left d)
+  /\ ((case_branch_result ci mdecl idecl p br cdecl).2 = ic_right d).
+Proof using wfΣ.
+  intros hd hc hb.
+  destruct (declared_inductive_uniq (ic_declared d) hd) as [<- <-].
+  pose proof (ic_one_constructor d) as hc0. rw hc0 in hc. noconf hc.
+  pose proof (ic_one_branch d) as hb0. rw hb0 in hb. noconf hb.
+  unfold ic_context, ic_left, ic_right. rw (ic_pindices d). auto.
+Qed.
 
 (** What a derivation of each judgment contributes to the domain. A
     reduction to a normal form puts its source in the machine's domain once
@@ -530,56 +562,59 @@ Proof using Type.
   - destruct (mkApps_nisApp (eq_sym et) eq_refl) as [ef _]. discriminate ef.
 Qed.
 
+(** Discharge a test through the induction hypothesis of the term that
+    steps. The branch equation is [eq_refl] after [subst]. *)
+Local Ltac use_tests IH H :=
+  first [ refine ((proj1 IH) _ _ _ _ H _ _ _ _ _ _ _)
+        | refine ((proj2 IH) _ _ _ _ H _ _ _ _ _ _ _) ];
+  first [ eassumption | reflexivity ].
+
 Theorem normal_derivation_dom j (h : normal_derivation Σ j) : dom_prop j.
 Proof using wfΣ.
   induction h; cbn [dom_prop].
   (* Steps: the tests of the term that steps. *)
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tLambda na A b) (args := [a]) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tLetIn na b B t) (args := []) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tRel i) (args := []) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tConst c u) (args := []) hh eq_refl).
   - (* dn_iota *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst; try congruence.
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst; try congruence.
     all: try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
       destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end).
     all: match goal with h : head_case_irrel _ (mkApps _ _) _ _ _ _ |- _ =>
       exfalso; exact (head_case_irrel_mkApps h eq_refl) end.
   - (* dn_iota_irrel *)
-    split; intros ? ? ? ? hh d'; inversion hh; subst;
+    split; intros ? ? ? ? hh mdecl' idecl' cdecl' br' hd' hc' hb'; inversion hh; subst;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       try (match goal with e : inductive_relevance _ _ = Some Relevant |- _ =>
         pose proof (ic_relevance d); congruence end).
-    all: first
-      [ rw (irrelevant_case_context_unique d' d)
-           (irrelevant_case_left_unique d' d ltac:(rw -(ic_pindices d') -(ic_pindices d) //));
-        exact IHh1
-      | rw (irrelevant_case_context_unique d' d) (irrelevant_case_right_unique d' d);
-        exact IHh2 ].
+    all: destruct (tests_of_case_data d hd' hc' ltac:(first [exact hb' | reflexivity])) as [e1 [e2 e3]].
+    all: first [ rw e1 e2; exact IHh1 | rw e1 e3; exact IHh2 ].
   - (* dn_cofix_case *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst; try congruence;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst; try congruence;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       try (match goal with h : head_case_irrel _ (mkApps _ _) _ _ _ _ |- _ =>
         exfalso; exact (head_case_irrel_mkApps h eq_refl) end).
   - (* dn_cofix_proj *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst; try congruence;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst; try congruence;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       try (match goal with h : head_case_irrel _ (mkApps _ _) _ _ _ _ |- _ =>
         exfalso; exact (head_case_irrel_mkApps h eq_refl) end).
   - (* dn_proj *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst; try congruence;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst; try congruence;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       try (match goal with h : head_case_irrel _ (mkApps _ _) _ _ _ _ |- _ =>
         exfalso; exact (head_case_irrel_mkApps h eq_refl) end).
   - (* dn_fix: the recursive argument is a constructor application *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst.
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst.
     all: try (match goal with H : head_case_irrel _ (mkApps (tFix _ _) _) _ _ _ _ |- _ =>
       exfalso; eapply head_case_irrel_fix_short; [exact e| |exact H]; lia end).
     all: try (match goal with H : head_case_irrel _ ?a0 _ _ _ _, e2 : isConstruct_app ?a0 = true |- _ =>
@@ -593,17 +628,16 @@ Proof using wfΣ.
       assert (en : narg0 = #|args|) by congruence; subst narg0;
       rw (app_removelast_last a (l := x :: args0) ltac:(discriminate)) in H1;
       rw nth_error_app2 in H1; [rw e4; lia|];
-      rw e4 Nat.sub_diag in H1; cbn in H1; noconf H1;
-      change (head_case_irrel Σ (last (x :: args0) a) ci p c brs) in H3; rw -ea in H3;
+      rw e4 Nat.sub_diag in H1; cbn -[last] in H1; noconf H1; rw -ea in H3;
       exfalso; unfold isConstruct_app in e2; destruct (decompose_app a) as [hd l] eqn:ed;
       destruct hd; try discriminate e2; pose proof (decompose_app_inv ed) as ea0;
       rw ea0 in H3; exact (head_case_irrel_mkApps H3 eq_refl).
   - (* dn_fix_arg: the recursive argument steps *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst;
       try (match goal with H : head_case_irrel _ (mkApps (tFix _ _) _) _ _ _ _ |- _ =>
         exfalso; eapply head_case_irrel_fix_short; [exact e| |exact H]; lia end);
       try (match goal with H : head_case_irrel _ a _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end).
+        use_tests IHh H end).
     all: destruct args0 as [|x args0]; [cbn in H; discriminate H|];
       destruct (tApp_mkApps_inj _ _ _ _ (eq_sym H) ltac:(discriminate)) as [ef ea];
       destruct (mkApps_notApp_inj (tFix mfix idx) (tFix mfix0 idx0) args (removelast (x :: args0))
@@ -611,13 +645,12 @@ Proof using wfΣ.
       assert (en : narg0 = #|args|) by congruence; subst narg0;
       rw (app_removelast_last a (l := x :: args0) ltac:(discriminate)) in H1;
       rw nth_error_app2 in H1; [rw e4; lia|];
-      rw e4 Nat.sub_diag in H1; cbn in H1; noconf H1;
-      change (head_case_irrel Σ (last (x :: args0) a) ci p c brs) in H3; rw -ea in H3;
-      first [exact ((proj1 IHh) _ _ _ _ H3 _) | exact ((proj2 IHh) _ _ _ _ H3 _)].
+      rw e4 Nat.sub_diag in H1; cbn -[last] in H1; noconf H1; rw -ea in H3;
+      use_tests IHh H3.
   - (* dn_app: the function steps *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst;
       try (match goal with H : head_case_irrel _ f _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end).
+        use_tests IHh H end).
     1,3: exfalso; exact (deep_whred1_tFix_short H1 (Nat.le_refl _) h).
     all: destruct args as [|x args]; [cbn in H; discriminate H|];
       destruct (tApp_mkApps_inj _ _ _ _ (eq_sym H) ltac:(discriminate)) as [ef ea]; subst f;
@@ -626,21 +659,21 @@ Proof using wfΣ.
       destruct (Nat.lt_ge_cases narg #|removelast (x :: args)|) as [hlt|hge].
     1,3: rw nth_error_app1 in H1; [exact hlt|];
       pose proof (hci_fix_stuck _ _ _ _ _ _ _ _ _ _ _ H0 H1 H2 H3) as hf;
-      first [exact ((proj1 IHh) _ _ _ _ hf _) | exact ((proj2 IHh) _ _ _ _ hf _)].
+      use_tests IHh hf.
     all: exfalso; eapply deep_whred1_tFix_short; [exact H0| |exact h];
       pose proof (removelast_length (x :: args)); cbn in hlen; lia.
   - (* dn_case *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst; try congruence;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst; try congruence;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       match goal with H : head_case_irrel _ c _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end.
+        use_tests IHh H end.
   - (* dn_proj_c *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       match goal with H : head_case_irrel _ c _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end.
+        use_tests IHh H end.
   (* Reduction to a normal form. *)
   - intros hw ht. exact (D_red_whnf Σ Γ t hw (proj1 ht) (proj2 ht)).
   - intros hw ht. apply (D_red_step Σ Γ t (sq (u; h1))).
@@ -648,60 +681,57 @@ Proof using wfΣ.
     + exact (proj1 IHh1).
     + exact (proj2 IHh1).
   (* Neutrals and normal forms: their tests. *)
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tRel i) (args := []) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tConst c u) (args := []) hh eq_refl).
   - (* dn_whne_app *)
-    split; intros ? ? ? ? hh ?; inversion hh; subst;
+    split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst;
       try (match goal with H : head_case_irrel _ f _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end);
+        use_tests IHh H end);
       try (unfold isFixApp in e; rw head_mkApps in e; discriminate e).
     all: destruct args as [|x args]; [cbn in H; discriminate H|];
       destruct (tApp_mkApps_inj _ _ _ _ (eq_sym H) ltac:(discriminate)) as [ef ea]; subst f;
       unfold isFixApp in e; rw head_mkApps in e; discriminate e.
-  - split; intros ? ? ? ? hh ?; exfalso; exact (head_case_irrel_fix_undef e hh).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso; exact (head_case_irrel_fix_undef e hh).
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_fix_short e (proj1 (nth_error_None _ _) e0) hh).
-  - split; intros ? ? ? ? hh ?; destruct (head_case_irrel_fix_inv e hh) as [_ [a' [hn ha']]];
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; destruct (head_case_irrel_fix_inv e hh) as [_ [a' [hn ha']]];
       rw e0 in hn; noconf hn;
-      first [exact ((proj1 IHh) _ _ _ _ ha' _) | exact ((proj2 IHh) _ _ _ _ ha' _)].
-  - split; intros ? ? ? ? hh ?; destruct (head_case_irrel_fix_inv e hh) as [hrel _]; congruence.
-  - split; intros ? ? ? ? hh ?; inversion hh; subst; try congruence;
+      use_tests IHh ha'.
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; destruct (head_case_irrel_fix_inv e hh) as [hrel _]; congruence.
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst; try congruence;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       match goal with H : head_case_irrel _ c _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end.
-  - split; intros ? ? ? ? hh d'; inversion hh; subst;
+        use_tests IHh H end.
+  - split; intros ? ? ? ? hh mdecl' idecl' cdecl' br' hd' hc' hb'; inversion hh; subst;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       try (match goal with e : inductive_relevance _ _ = Some Relevant |- _ =>
         pose proof (ic_relevance d); congruence end).
-    all: first
-      [ rw (irrelevant_case_context_unique d' d)
-           (irrelevant_case_left_unique d' d ltac:(rw -(ic_pindices d') -(ic_pindices d) //));
-        exact IHh1
-      | rw (irrelevant_case_context_unique d' d) (irrelevant_case_right_unique d' d);
-        exact IHh2 ].
-  - split; intros ? ? ? ? hh d'; inversion hh; subst; try congruence;
+    all: destruct (tests_of_case_data d hd' hc' ltac:(first [exact hb' | reflexivity])) as [e1 [e2 e3]].
+    all: first [ rw e1 e2; exact IHh1 | rw e1 e3; exact IHh2 ].
+  - split; intros ? ? ? ? hh mdecl' idecl' cdecl' br' hd' hc' hb'; inversion hh; subst;
+      try congruence;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
-      pose proof (ic_one_branch d'); discriminate.
-  - split; intros ? ? ? ? hh ?; inversion hh; subst;
+      discriminate hb'.
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; inversion hh; subst;
       try (match goal with H : mkApps (tFix _ _) _ = _ |- _ =>
         destruct (mkApps_nisApp H eq_refl) as [ef _]; discriminate ef end);
       match goal with H : head_case_irrel _ c _ _ _ _ |- _ =>
-        first [exact ((proj1 IHh) _ _ _ _ H _) | exact ((proj2 IHh) _ _ _ _ H _)] end.
+        use_tests IHh H end.
   - exact IHh.
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tSort s) (args := []) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tProd na A B) (args := []) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso;
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
       exact (head_case_irrel_mkApps (f := tLambda na A t) (args := []) hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
-  - split; intros ? ? ? ? hh ?; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
+  - split; intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
   (* Typed reductions. *)
   - exact (IHh1 (sq h2) IHh2).
   - exact (IHh1 (sq h2) IHh2).
@@ -714,7 +744,7 @@ Proof using wfΣ.
   - apply (D_type_whnf_neutral Σ Γ A (sq h1) (proj1 IHh2)).
     intros T hT. destruct ((proj2 IHh2) T hT) as [e'|[_ hd]].
     + subst T. apply (D_red_whnf Σ Γ (tSort s') (sq (dn_whnf_sort Σ Γ s')));
-        intros ? ? ? ? hh ?; exfalso;
+        intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
         exact (head_case_irrel_mkApps (f := tSort s') (args := []) hh eq_refl).
     + exact hd.
   (* Terms. *)
@@ -766,7 +796,7 @@ Proof using wfΣ.
     + apply (D_neutral_app Σ Γ f a (proj1 IHh2)).
       * intros T hT. destruct ((proj2 IHh2) T hT) as [e'|[hsq hd]]; [subst T|exact hd].
         apply (D_red_whnf Σ Γ (tProd na A B) (sq (dn_whnf_prod Σ Γ na A B)));
-          intros ? ? ? ? hh ?; exfalso;
+          intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso;
           exact (head_case_irrel_mkApps (f := tProd na A B) (args := []) hh eq_refl).
       * intros T na0 A0 B0 hT hr. destruct ((proj2 IHh2) T hT) as [e'|[hsq hd]].
         { subst T. pose proof (whred_tProd hr) as e''. noconf e''. exact IHh3. }
@@ -799,7 +829,7 @@ Proof using wfΣ.
     + apply (D_neutral_proj Σ Γ p c mdecl idecl cdecl pdecl d (proj1 IHh4)).
       * intros T hT. destruct ((proj2 IHh4) T hT) as [e'|[hsq hd]]; [subst T|exact hd].
         apply (D_red_whnf Σ Γ _ (sq (dn_whnf_ind Σ Γ _ _ _)));
-          intros ? ? ? ? hh ?; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
+          intros ? ? ? ? hh m0 i0 c0 b0 hd0 hc0 hb0; exfalso; exact (head_case_irrel_mkApps hh eq_refl).
       * intros T u0 args0 hT hr. destruct ((proj2 IHh4) T hT) as [e'|[hsq hd]].
         { subst T.
           pose proof (deep_whnf_unique_det (dn_red_refl _ _ _) (dn_whnf_ind _ _ _ _ _) hr
