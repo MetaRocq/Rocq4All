@@ -124,8 +124,7 @@ Lemma spine_nil_red {Γ T ns T'} :
 Proof using Type.
   intro h. remember (nj_spine Γ T [] ns T') as j eqn:ej.
   revert T ns T' ej. induction h; intros T0 ns0 T0' ej; noconf ej.
-  - apply dn_red_refl.
-  - eapply dn_red_step; [apply dn_zeta|exact (IHh _ _ _ eq_refl)].
+  apply dn_red_refl.
 Qed.
 End Reduction.
 
@@ -668,9 +667,6 @@ Proof.
     + exfalso. exact (deep_whred1_tProd h'1).
   - (* dn_spine_let *)
     intros ns' T'' h'. depelim h'.
-    + pose proof (spine_nil_form h) as en. subst ns. split; [reflexivity|].
-      exists T'. split; [apply dn_red_refl|].
-      eapply dn_red_step; [apply dn_zeta|exact (spine_nil_red h)].
     + exact (IHh _ _ h').
     + unfold whred1 in h'1. depelim h'1. exact (IHh _ _ h'2).
   - (* dn_spine_step *)
