@@ -440,12 +440,13 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_spine Γ (B {0 := a}) args ns T) ->
     normal_derivation (nj_spine Γ (tProd na A B) (a :: args)
       (nfCons (nfArg na.(binder_relevance) nA nB n) ns) T)
-| dn_spine_let Γ na b B T args ns T' :
-    normal_derivation (nj_spine Γ (T {0 := b}) args ns T') ->
-    normal_derivation (nj_spine Γ (tLetIn na b B T) args ns T')
-(* The telescope is reduced only while arguments remain, so that the result
-   type of a spine is determined by the arguments: a trailing reduction would
-   carry nothing, and its absence makes the normalizer's spine result unique. *)
+(* The telescope is unfolded and reduced only while arguments remain, so that
+   the result type of a spine is determined by the arguments: a trailing
+   unfolding or reduction would carry nothing, and its absence makes the
+   normalizer's spine result unique. *)
+| dn_spine_let Γ na b B T a args ns T' :
+    normal_derivation (nj_spine Γ (T {0 := b}) (a :: args) ns T') ->
+    normal_derivation (nj_spine Γ (tLetIn na b B T) (a :: args) ns T')
 | dn_spine_step Γ T U s a args ns T' :
     typing Σ Γ T (tSort s) ->
     normal_derivation (nj_step Γ T U) ->

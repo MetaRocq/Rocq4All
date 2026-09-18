@@ -3627,7 +3627,7 @@ Proof.
   - constructor.
   - exact (so_cons Σ Γ na A B a args s (normal_derivation_source_typing (wfΣ := wfΣ) _ h1)
              (deep_type_typing _ _ _ _ _ (normal_derivation_boundary Σ _ h1)) IHh1 IHh3).
-  - exact (so_let Σ Γ na b B T args IHh).
+  - exact (so_let Σ Γ na b B T (a :: args) IHh).
   - eapply so_step; eassumption.
   (* neutrals *)
   - eapply case_neutral_rel; [apply type_Rel; [exact (typing_wf_local t)|exact e]|exact t].

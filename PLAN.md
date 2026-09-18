@@ -351,12 +351,17 @@ last use. The stages, each leaving the build green:
 
 1. Class change (done): `DeepNormalizationIn` in `Prop`, the witnesses in
    the interim class, every consumer on the interim class.
-2. Domain: a `Prop`-valued inductive on the INPUTS of the normalization
-   judgments (context, term, expected type, sort), mirroring the recursive
-   structure of `normal_derivation`, with the intermediate values of the
-   derivation existentially bound, and the small-inversion projections the
-   Braga method needs to recurse on it. Every typed input is in the domain,
-   by the assumption plus determinism of the judgment.
+2. Domain (done): `Conversion/PCUICNormalDomain.v` states a `Prop`-valued
+   inductive `dom` on the INPUTS of the normalization judgments (context,
+   term, expected type), one constructor per rule, with every recursive
+   premise quantified over the values the function may compute for the
+   rule's intermediate results, so that the recursion needs no transport.
+   `normal_derivation_dom` derives the domain from any derivation, using
+   determinism once, and `dom_type_of_typing`, `dom_normal_of_typing` give
+   the domain of every typed input from the assumption. Neutral types are
+   handled through `infer_raw`, the deterministic raw inferred type, and
+   spine result types are unique since the spine rules only unfold and
+   reduce the telescope while arguments remain.
 3. Weak-head machine: decide which step rule applies to a typed term, with
    the irrelevant-match test calling the type normalizer recursively, and
    iterate to a weak-head normal form, carrying the typing of the reduct

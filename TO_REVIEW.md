@@ -3,6 +3,18 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: the normalizer's domain is derived from the assumption.**
+`Conversion/PCUICNormalDomain.v` now proves `normal_derivation_dom`: every
+normalization derivation puts its inputs in the `Prop`-valued domain the
+normalizer will recurse on, and with the assumption every typed type and
+term is in it (`dom_type_of_typing`, `dom_normal_of_typing`). Two design
+points to review. Neutral inferred types are quantified through
+`infer_raw`, a deterministic relation computing the raw inferred type of a
+neutral, which excludes fixpoint spines from its application rule as
+`dn_neutral_app` does; a derivation infers either that type or its weak-head
+form. And `dn_spine_let` is restricted like `dn_spine_step`, to a nonempty
+remaining spine, so that spine result types are syntactically determined.
+
 **2026-09-18: the spine step rule needs a remaining argument.** `dn_spine_step`
 now reduces the telescope only while arguments remain. A trailing
 reduction carried nothing, and without it the result type of a spine is
