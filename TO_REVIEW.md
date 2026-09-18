@@ -3,6 +3,16 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-18: the well-foundedness normalization axiom is gone.** `PCUICSN.v`
+stated normalization as well-foundedness of reduction (`NormalizationIn`
+over `cored`), the assumption of the former weak-head development; the
+active development assumes `DeepNormalizationIn` from `PCUICNormal.v`
+instead, and no implication between the two was ever established. The file
+is removed together with `PCUICCanonicity.v` and `PCUICConsistency.v`, two
+admitted stubs that took it as a hypothesis and had no consumer. The checker
+interface `PCUICSafeChecker.v` now asks for `DeepNormalizationIn`, and an
+unused transport lemma for `cored` leaves `PCUICWfEnv.v`.
+
 **2026-09-18: legacy modules moved and renamed.** The nine remaining
 `Conversion/Legacy` modules now live in `Conversion` under names that state
 their role: `PCUICWeakHead`, `PCUICConvCheck`, `PCUICConvCheckProps`,

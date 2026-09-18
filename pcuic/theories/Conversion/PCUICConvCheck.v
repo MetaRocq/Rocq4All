@@ -653,7 +653,7 @@ Section OpenStatements.
 
   (** (O8) The hard direction.  Needs transitivity of the algorithmic
       relation, hence confluence of [red1], hence (via Newman) local
-      confluence plus [PCUICSN.NormalizationIn].  Also needs (O4) for
+      confluence plus a normalization assumption.  Also needs (O4) for
       [cumul_Cumul] and (O5) for [cumul_Sym].  Explicitly out of scope. *)
   Definition SpecImpliesAlgoStatement :=
     forall (Σ : global_env_ext) Γ pb t u A,

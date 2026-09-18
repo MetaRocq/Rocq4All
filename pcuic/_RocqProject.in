@@ -106,7 +106,6 @@ theories/Conversion/PCUICAlgoConvBetaTests.v
 theories/Conversion/PCUICAlgoConvSpineTests.v
 theories/Conversion/PCUICFixContext.v
 
-theories/PCUICSN.v
 theories/Conversion/PCUICWhnfTypeShape.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
@@ -141,6 +140,4 @@ theories/PCUICTelescopeChain.v
 theories/Conversion/PCUICAlgoConvCompleteness.v
 theories/Conversion/PCUICDeepTypeJoin.v
 theories/Conversion/PCUICAlgoConvInversion.v
-theories/PCUICCanonicity.v
-theories/PCUICConsistency.v
 theories/PCUICProgram.v

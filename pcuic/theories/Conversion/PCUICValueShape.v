@@ -12,7 +12,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICCumulativitySpec
-     PCUICReduction PCUICGlobalEnv PCUICSN PCUICIotaTyping.
+     PCUICReduction PCUICGlobalEnv PCUICIotaTyping.
 (** [PCUICNormal] first: both it and [PCUICWeakHead] define [whnf],
     [whne] and [whred1], and this file is about the LEGACY ones. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal.
