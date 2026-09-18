@@ -1,5 +1,49 @@
 # Plan toward a certified conversion and type checker
 
+## Case-index correction and unfolding typing (2026-09-18)
+
+`cumul_predicate` now compares the complete argument lists
+`pparams ++ pindices`, with one explicit type per argument. Consequently
+`cumul_Case` no longer permits an unchecked change of stored index. The
+three deep case-normalization rules also normalize this full spine, and
+`nfCase` retains it. The renaming, substitution, universe substitution,
+context transport, soundness and conditional completeness proofs are updated.
+No new hypothesis was added to their public interfaces.
+
+[`PCUICCaseIndexTests.v`](pcuic/theories/Conversion/PCUICCaseIndexTests.v)
+checks an ordinary empty family indexed by a type. The positive regression
+constructs case congruence between indices `Prop` and a beta redex reducing
+to `Prop`; the negative regression uses Property 1 to reject `Prop` versus
+`Prop -> Prop` at the declared index type. The former checked obstruction
+was against the rule before this correction and is replaced by these tests.
+
+[`PCUICFixTyping.v`](pcuic/theories/PCUICFixTyping.v) proves typing of unfolded
+fixpoints and cofixpoints, including their application spines, by substituting
+the recursive definitions into their typed bodies. `fix_rhs_typing` and its
+public alias `deep_fix_rhs` now require only `wf Σ`, beyond the rule's own
+premises. They do not assume normalization, Property 1 or endpoint typing.
+[`PCUICCoFixTyping.v`](pcuic/theories/Conversion/PCUICCoFixTyping.v) also
+proves cofix unfolding under a projection: record eta compares the two
+scrutinees, and substitution congruence transports the field type. Its public
+wrapper `deep_cofix_proj_rhs` uses `wf Σ`, unary normalization and the two
+existing let-free restrictions; it no longer assumes endpoint typing.
+`PCUICDeepTypeJoin.whred_sorted` likewise obtains the reduced type's sorting
+from the unary normalization certificate instead of endpoint typing.
+
+The full metatheory proof remains incomplete: `CumulTypingStatement`, type
+comparison completeness, term inversion and `NormalComparisonComplete` are
+still explicit hypotheses as listed below. Correcting the case rule removes
+the counterexample; it does not establish these separate obligations. In
+particular, the existing dependent transport and type-agreement proofs still
+consume endpoint typing, so they cannot simply be reused to prove it.
+
+**Validation:** the full Rocq build, including safe-checker tests and the new
+case-index regressions, passes. No new axiom, admit or aborted proof was
+introduced. Compiled signature and assumption audits verify that
+`deep_fix_rhs`, `deep_cofix_proj_rhs` and `whred_sorted` no longer take the
+endpoint-typing hypothesis; only the existing guard-checker and Rocq primitive
+axioms appear.
+
 ## Current assumptions after removing binary normalization (2026-09-18)
 
 `DeepNormalizationIn` now contains only `deep_type_normalization_in` and
@@ -33,12 +77,15 @@ typing, but retaining it as a checker premise is **not** a proof that Property
 1 suffices. It is intentionally absent from normalization and soundness.
 The checked-telescope wrappers discharge only the two declaration restrictions.
 
-The first missing proof is endpoint typing. The former proof obtained the
+The first missing proof is endpoint typing. The case-index correction above
+removes the known obstruction, and fixpoint reduct typing and cofix projection
+typing are now proved independently. The former endpoint proof obtained the
 right endpoint's normalization from the binary field and read its typing from
 that derivation. Property 1 only relates already-typed weak-head normal types.
 The earlier independent endpoint-typing proof still assumed several retyping
-obligations (branch substitution, fix/cofix unfolding, projections and case
-transport), so restoring it would not by itself close this gap.
+obligations. Branch substitution, irrelevant iota, cofix case elimination,
+constructor projection and case transport remain, so restoring that proof
+would not by itself close this gap.
 
 Completeness also requires more proof work: the neutral case of Property 1
 returns neutral conversion, not an inversion into heads and eliminator
