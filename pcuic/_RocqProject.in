@@ -64,6 +64,7 @@ theories/Conversion/PCUICNormalFormEquality.v
 theories/Conversion/PCUICNormal.v
 theories/Conversion/PCUICNormalRename.v
 theories/Conversion/PCUICNormalInst.v
+theories/Conversion/PCUICNormalSize.v
 theories/Conversion/PCUICNormalClosure.v
 theories/Conversion/PCUICNormalClosureModel.v
 theories/Conversion/PCUICNormalComparison.v
