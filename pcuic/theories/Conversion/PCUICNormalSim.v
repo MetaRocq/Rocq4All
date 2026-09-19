@@ -75,13 +75,13 @@ Qed.
 
 (** A neutral whose normal form is a projection is one. *)
 Lemma neutral_nfProj_inv {j} (h : normal_derivation Σ j) :
-  forall Γ t p nr ns nc T s, j = nj_neutral Γ t (nfProj p nr ns nc) T s ->
+  forall Γ t p nr nc T s, j = nj_neutral Γ t (nfProj p nr nc) T s ->
   ∑ c u args sr, (t = tProj p c) ×
     normal_derivation Σ (nj_neutral Γ c nc (mkApps (tInd p.(proj_ind) u) args) sr).
 Proof using Type.
   induction h; intros; try discriminate.
   all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
-  - match goal with e : nfProj _ _ _ _ = nfProj _ _ _ _ |- _ => injection e as <- <- <- <- end.
+  - match goal with e : nfProj _ _ _ = nfProj _ _ _ |- _ => injection e as <- <- <- end.
     eexists _, _, _, _. split; [reflexivity|eassumption].
   - eauto.
 Qed.
@@ -172,7 +172,7 @@ Fixpoint nf_head_var (n : normal_form) : option nat :=
   match n with
   | nfRel i => Some i
   | nfApp f _ _ _ => nf_head_var f
-  | nfProj _ _ _ c => nf_head_var c
+  | nfProj _ _ c => nf_head_var c
   | _ => None
   end.
 
@@ -182,7 +182,7 @@ Fixpoint nf_atom (n : normal_form) : bool :=
   match n with
   | nfRel _ | nfConst _ _ => true
   | nfApp f _ _ _ => nf_atom f
-  | nfProj _ _ _ c => nf_atom c
+  | nfProj _ _ c => nf_atom c
   | _ => false
   end.
 
@@ -300,8 +300,8 @@ Proof using wfΣ.
       constructor; [exact (fr_app _ _ _ _ hca)|exact hl].
   - (* projection *)
     cbn in hat. destruct n'; try discriminate eqn. cbn [normal_form_eqb] in eqn.
-    move/andP: eqn => [/andP [/andP [ep _] _] ec]. apply eqb_eq in ep. subst.
-    destruct (neutral_nfProj_inv h' _ _ _ _ _ _ _ _ eq_refl) as (c' & u' & args' & sr' & -> & hc').
+    move/andP: eqn => [/andP [ep _] ec]. apply eqb_eq in ep. subst.
+    destruct (neutral_nfProj_inv h' _ _ _ _ _ _ _ eq_refl) as (c' & u' & args' & sr' & -> & hc').
     pose proof (IHh4 _ _ _ _ _ eq_refl hat _ _ _ _ _ hc' ec σ σ' el hs hs' hr hy) as IHc.
     intros l l' hl. cbn.
     exact (IHc (fProj _ :: l) (fProj _ :: l') (All2_cons (fr_proj _ _ _) hl)).
