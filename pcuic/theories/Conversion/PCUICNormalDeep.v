@@ -74,11 +74,10 @@ Definition not_record {cf : checker_flags} (Σ : global_env_ext) (A0 : term) : T
 
 (** The open obligations of the simulation and of the presentation, for all
     pairs of contexts. They are true statements, not yet proved: see
-    [SimStuckObligation], [PresentStuckObligation] and [ProofProjObligation]. *)
+    [SimStuckObligation] and [PresentStuckObligation]. *)
 Record ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type := {
   ob_sim_stuck : forall Δ Δ', @SimStuckObligation cf Σ Δ Δ';
-  ob_present_stuck : forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ';
-  ob_proof_proj : @ProofProjObligation cf Σ }.
+  ob_present_stuck : forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ' }.
 
 (** * Weak-head agreement up to universes *)
 
@@ -161,6 +160,7 @@ Context (htel : ind_telescope_let_free Σ).
 Context (hHead : HeadSound Σ).
 Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
 Context (hob : ClosureObligations Σ).
+Context (hCtorLF : ctor_args_let_free Σ).
 Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ') (hctx : ctx_rel (Σ := Σ) Δ Δ').
 
 Local Abbreviation shyp := (sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
@@ -170,12 +170,12 @@ Local Abbreviation shyp := (sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
 Lemma present_red {T T' W} :
   clos_rel Σ Δ Δ' T T' -> shyp T T' -> whred Σ Δ T W -> whnf Σ Δ W ->
   ∑ W', whred Σ Δ' T' W' × head_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ') W W'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob w w' hctx.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob hCtorLF w w' hctx.
   intros hc hyp r hw.
-  destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w'
+  destruct (sim_red hInj gaps htel hHead hirr (proof_proj hInj gaps htel hCtorLF) w w'
     (ob_sim_stuck _ hob Δ Δ') hctx.2.1 r _ _ eq_refl
     T' hc hyp) as (T1' & r1 & hc1 & hyp1).
-  destruct (present hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_present_stuck _ hob Δ Δ')
+  destruct (present hInj gaps htel hHead hirr (proof_proj hInj gaps htel hCtorLF) w w' (ob_present_stuck _ hob Δ Δ')
     hc1 [] [] All2_nil hyp1 hw) as (W' & r2 & hh).
   exists W'. exact (whred_trans r1 r2, hh).
 Qed.
@@ -357,12 +357,12 @@ Context (hopen : KOpenObligation).
 Lemma K_type_red {Γ A A0 nA s} :
   normal_derivation Σ (nj_red_type Γ A A0 s) -> K_prop (nj_type_whnf Γ A0 nA s) ->
   K_prop (nj_type Γ A nA s).
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hr IH Δ' T T' n' s' w w' hctx hc rT hT D'.
   inversion hr; subst.
   pose proof (deep_type_typing _ _ _ _ _ D') as hT'.
   match goal with r : normal_derivation _ (nj_red _ A A0), v : normal_derivation _ (nj_whnf _ A0) |- _ =>
-    destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hc
+    destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hc
       (type_sim_hyp hT hT') (whred_trans rT r) v) as (W' & r' & hh) end.
   exact (IH Δ' W' n' s' w w' hctx hh
     (deep_type_reduct gaps (whred_typing gaps hHead hT' r') r' D')).
@@ -490,12 +490,12 @@ Qed.
 Lemma K_neutral_red {Γ t A A1 s n} :
   normal_derivation Σ (nj_red_type Γ A A1 s) ->
   K_prop (nj_neutral Γ t n A s) -> K_prop (nj_neutral Γ t n A1 s).
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hr IH Δ' N' n' A' s' w w' hctx hN D'.
   destruct (IH Δ' N' n' A' s' w w' hctx hN D') as [en (A'' & U & hc & hj & ht)].
   split; [exact en|]. inversion hr; subst.
   match goal with r : normal_derivation _ (nj_red _ A A1), hA : typing _ _ A (tSort s) |- _ =>
-    destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w'
+    destruct (sim_red hInj gaps htel hHead hirr (proof_proj hInj gaps htel hCtorLF) w w'
     (ob_sim_stuck _ hob Γ Δ') hctx.2.1 r _ _ eq_refl
       A'' hc (type_sim_hyp hA ht)) as (Y & r' & hc1 & _) end.
   exists Y, U. split; [exact hc1|]. split; [exact (wagree_red_l r' hj)|].
@@ -556,9 +556,9 @@ Lemma link_prod {Δ Δ' na A B na' A' B' sP} :
     clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na0 A0) B B0 ×
     ueq (global_ext_constraints Σ) A0 A' × ueq (global_ext_constraints Σ) B0 B' ×
     eq_binder_annot na0 na' × typing Σ Δ' (tProd na0 A0 B0) (tSort S0).
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros w w' hctx hP (P'' & U & hc & hag & ht).
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hc
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hc
     (type_sim_hyp hP ht) whred_refl (dn_whnf_prod Σ Δ na A B)) as (W' & r' & hh).
   destruct (head_rel_prod_inv hh) as (na0 & A0 & B0 & -> & er & hcA & hcB).
   pose proof (hag _ _ r' (dn_whnf_prod Σ Δ' _ _ _) whred_refl (dn_whnf_prod Σ Δ' _ _ _)) as e.
@@ -654,7 +654,7 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
       pose proof (declared_constant_uniq hdc hd1) as <-. pose proof (declared_constant_uniq hdc hd2) as <-.
       destruct (declared_constant_type_typing w hdc cu) as [sT hT].
       destruct (declared_constant_type_typing w' hdc cu') as [sT' hT'].
-      destruct (present_red hInj gaps htel hHead hirr hob w w' hctx pr (type_sim_hyp hT hT') rl
+      destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx pr (type_sim_hyp hT hT') rl
         (dn_whnf_prod Σ Γ _ _ _)) as (W' & r' & hh).
       destruct (head_rel_prod_inv hh) as (na0' & A0' & B0' & -> & er & hcA & hcB).
       pose proof (deep_whnf_unique_det r' (dn_whnf_prod Σ Δ' _ _ _) rl' (dn_whnf_prod Σ Δ' _ _ _)) as e1.
@@ -709,9 +709,9 @@ Lemma link_sort {Δ Δ' s0 s0' sS} :
   wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
   typing Σ Δ (tSort s0) (tSort sS) ->
   type_link Δ Δ' (tSort s0) (tSort s0') -> normal_sort_eqb Σ s0 s0' = true.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros w w' hctx hS (P'' & U & hc & hag & ht).
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hc
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hc
     (type_sim_hyp hS ht) whred_refl (dn_whnf_sort Σ Δ s0)) as (W' & r' & hh).
   destruct (head_rel_sort_inv hh) as (sb & -> & es).
   pose proof (hag _ _ r' (dn_whnf_sort Σ Δ' _) whred_refl (dn_whnf_sort Σ Δ' _)) as e.
@@ -723,7 +723,7 @@ Lemma K_type_neutral {Γ A nA s s0 U} :
   typing Σ Γ A (tSort s) -> whne Σ Γ A ->
   normal_derivation Σ (nj_neutral Γ A nA (tSort s0) U) -> normal_sort_eqb Σ s s0 = true ->
   K_prop (nj_neutral Γ A nA (tSort s0) U) -> K_prop (nj_type_whnf Γ A nA s).
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   intros hA hne hn es IH.
   destruct (atom_head A) eqn:ei0;
     [|exact (hopen _ (dn_type_neutral Σ Γ A nA s s0 U hA hne hn es)
@@ -810,12 +810,12 @@ Lemma whnf_prelude {Γ Δ' T T' W A A0 A' n' nA' s s'} :
   (forall na D C, A0 <> tProd na D C) -> not_record Σ A0 ->
   ∑ W' A0', hrel Γ Δ' W W' × hrel Γ Δ' A0 A0' × whnf Σ Δ' W' × whnf Σ Δ' A0' ×
     whred Σ Δ' A' A0' × deep_normal Σ Δ' W' n' A' nA' s' × deep_type Σ Δ' A0' nA' s'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros w w' hctx hc rT vW hT hA rA vA hcA p D' hnp hnr.
   destruct (deep_normal_typing _ _ _ _ _ _ D') as [hA' hT'].
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hc
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hc
     (term_sim_hyp hT hA p rA vA hnp hnr hT') rT vW) as (W' & r' & hh).
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hcA
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hcA
     (type_sim_hyp hA hA') rA vA) as (A0' & rA' & hhA).
   exists W', A0'. split; [exact hh|]. split; [exact hhA|].
   split; [exact (head_rel_whnf hctx vW hh)|]. split; [exact (head_rel_whnf hctx vA hhA)|].
@@ -898,7 +898,7 @@ Qed.
 Lemma K_normal_sort {Γ s S U} :
   K_prop (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
   K_whnf_prop Γ (tSort s) (nfSort s) (tSort S) (nfSort S) U.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros IH Δ' T T' A A' n' nA' s' w w' hctx hc rT vW hT hA rA vA cA hcA p D'.
   destruct (whnf_prelude w w' hctx hc rT vW hT hA rA vA hcA p D')
     as (W' & A0' & hh & hhA & vW' & vA0' & rA' & DW & DA);
@@ -915,7 +915,7 @@ Lemma K_normal_prod {Γ na A B s1 s2 S U nA nB} :
   K_prop (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
   K_prop (nj_type Γ A nA s1) -> K_prop (nj_type (Γ ,, vass na A) B nB s2) ->
   K_whnf_prop Γ (tProd na A B) (nfProd na.(binder_relevance) nA nB) (tSort S) (nfSort S) U.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hA hB IH IHA IHB Δ' T T' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA hcA p D'.
   destruct (whnf_prelude w w' hctx hc rT vW hT hA_ rA vA hcA p D')
     as (W' & A0' & hh & hhA & vW' & vA0' & rA' & DW & DA);
@@ -941,7 +941,7 @@ Lemma K_normal_neutral {Γ t A n nA s A1 s1} :
   normal_derivation Σ (nj_neutral Γ t n A1 s1) ->
   K_prop (nj_type_whnf Γ A nA s) -> K_prop (nj_neutral Γ t n A1 s1) ->
   K_whnf_prop Γ t n A nA s.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   intros hnp hnr hd0 htw hn IH IHn.
   pose proof (normal_derivation_neutral_whne hn) as hne. cbn in hne.
   destruct (atom_head t) eqn:ei0;
@@ -979,11 +979,11 @@ Lemma K_normal_fun {Γ na f A B s1 s2 S nA nB nf} :
   K_prop (nj_normal (Γ ,, vass na A) (tApp (lift0 1 f) (tRel 0)) nf B nB s2) ->
   K_whnf_prop Γ f (nfLambda na.(binder_relevance) nA nB nf) (tProd na A B)
     (nfProd na.(binder_relevance) nA nB) S.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hP eS hA hB IHA IHB IHb Δ' T T' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA
     hcA p D'.
   destruct (deep_normal_typing _ _ _ _ _ _ D') as [hA_' hT'].
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hcA
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hcA
     (type_sim_hyp hA_ hA_') rA vA) as (A0' & rA' & hhA).
   destruct (head_rel_prod_inv hhA) as (na' & A' & B' & -> & er & hcA0 & hcB0).
   pose proof (deep_type_reduct gaps (whred_typing gaps hHead hA_' rA') rA'
@@ -1327,7 +1327,7 @@ Lemma K_normal_construct {Γ i k u args mdecl idecl cdecl v params T ns nI s} :
   K_prop (nj_spine Γ (type_of_constructor mdecl cdecl (i, k) u) args ns T) ->
   K_whnf_prop Γ (mkApps (tConstruct i k u) args) (nfConstruct i k (normal_instance u) ns)
     (mkApps (tInd i v) params) nI s.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hdc hprojs hI IHI IHs Δ' T_ T_' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA
     hcA p D'.
   assert (hnr : not_record Σ (mkApps (tInd i v) params)).
@@ -1640,7 +1640,7 @@ Lemma K_normal_cofix {Γ mfix idx decl args i u params mdecl idecl nds ns T nI s
   K_prop (nj_mfix Γ (fix_context mfix) mfix nds) ->
   K_prop (nj_spine Γ decl.(dtype) args ns T) ->
   K_whnf_prop Γ (mkApps (tCoFix mfix idx) args) (nfCoFix idx nds ns) (mkApps (tInd i u) params) nI s.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hnth hdi hprojs hI hm IHI IHm IHs Δ' T_ T_' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA
     hcA p D'.
   assert (hnr : not_record Σ (mkApps (tInd i u) params)).
@@ -1823,19 +1823,6 @@ Proof using wfΣ.
       pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end.
 Qed.
 
-(** The sort of an applied inductive type is a proposition exactly when the
-    declared sort is. *)
-Lemma ind_sort_prop {Γ i u args mdecl idecl S} :
-  declared_inductive Σ i mdecl idecl -> typing Σ Γ (mkApps (tInd i u) args) (tSort S) ->
-  Sort.is_prop S = Sort.is_prop idecl.(ind_sort).
-Proof using wfΣ norm hInj gaps.
-  intros hd ht.
-  pose proof (hTest := @irrelevant_case_test_consistent cf Σ wfΣ).
-  pose proof (PCUICDeepTypeJoin.chain_sort_compare_deep hTest hInj gaps Γ _ _
-    (PCUICDeepTypeJoin.ind_app_sort_chain_deep hTest hInj gaps hd ht)) as e.
-  cbn in e. apply (normal_sort_eqb_spec Σ) in e.
-  rw -(same_prop_of_eqb e). apply PCUICUnivSubstitutionConv.is_prop_subst_instance_univ.
-Qed.
 
 (** The presentation of an applied inductive type: the right side is the
     same inductive, applied, with an equal instance, and the two telescopes
@@ -1928,7 +1915,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr.
   pose proof (IHs Δ' _ _ args' ns' _ w w' hctx htele whred_refl D1) as ens.
   split.
   - cbn [normal_form_eqb]. now rw eqb_refl eu ens.
-  - unfold same_prop. now rw (ind_sort_prop hdi hW) (ind_sort_prop hdi hW').
+  - unfold same_prop. now rw (ind_sort_prop hInj gaps hdi hW) (ind_sort_prop hInj gaps hdi hW').
 Qed.
 
 (** Terms: an inductive type. *)
@@ -1937,7 +1924,7 @@ Lemma K_normal_ind {Γ i u args mdecl idecl s S U ns} :
   K_prop (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
   K_prop (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s)) ->
   K_whnf_prop Γ (mkApps (tInd i u) args) (nfInd i (normal_instance u) ns) (tSort S) (nfSort S) U.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hdi IH IHs Δ' T_ T_' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA hcA p D'.
   assert (hnpS : forall na0 D0 C0, tSort S <> tProd na0 D0 C0) by (intros; discriminate).
   assert (hnrS : not_record Σ (tSort S)) by (intros i0 u0 a0 md id e0 _; solve_discr).
@@ -2102,7 +2089,7 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   pose proof (hRt := deep_type_typing _ _ _ _ _ hR).
   pose proof (hRt' := deep_type_typing _ _ _ _ _ hR').
   pose proof (hrig := type_sim_hyp hRt hR''t).
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hcR hrig whred_refl
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hcR hrig whred_refl
     (dn_whnf_ind Σ Γ _ _ _)) as (W' & rW & hh).
   destruct (ind_presentation w w' (proj1 (proj1 hd)) hrig.1 hh) as (u'' & args'' & -> & eu & htele & hpargs).
   pose proof (hag _ _ rW (dn_whnf_ind Σ Δ' _ _ _) whred_refl (dn_whnf_ind Σ Δ' _ _ _)) as eW.
@@ -2331,7 +2318,7 @@ Lemma K_normal_record {Γ t p mdecl idecl cdecl pdecl u args ns nI s} :
 Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hd hsp IHI IHs Δ' T T' A A' n' nA' s' w w' hctx hc rT vt hT hA rA vA cA hcA p0 D'.
   destruct (deep_normal_typing _ _ _ _ _ _ D') as [hA' hT'].
-  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hcA (type_sim_hyp hA hA') rA vA)
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hcA (type_sim_hyp hA hA') rA vA)
     as (A0' & rA' & hhA).
   pose proof (hA0't := whred_typing gaps hHead hA' rA').
   pose proof (DA := deep_type_reduct gaps hA0't rA' (deep_normal_boundary _ _ _ _ _ _ _ D')).

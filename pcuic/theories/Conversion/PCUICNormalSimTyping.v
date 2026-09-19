@@ -13,11 +13,12 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec
   PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin
-  PCUICValidityFull PCUICSubstitution PCUICWeakeningTyp PCUICEquality.
+  PCUICValidityFull PCUICSubstitution PCUICWeakeningTyp PCUICEquality PCUICUnivSubstitutionTyp
+  PCUICValidityProj PCUICProjTypeValid PCUICProjFieldSort.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalReduction PCUICNormalDet PCUICNormalInjectivity PCUICNormalComplete
   PCUICDeepTypeJoin PCUICValueShape PCUICNormalInst PCUICNormalClosure PCUICNormalSim
-  PCUICNormalUnivDet.
+  PCUICNormalUnivDet PCUICNormalSpine PCUICAlgoConvCompleteness.
 
 From Equations.Prop Require Import DepElim.
 
@@ -231,11 +232,60 @@ Proof using wfΣ.
     now eexists.
 Qed.
 
-(** A projection of a proof is a proof. True in a well-formed environment,
-    and not yet proved: a record with projections eliminates into any sort
-    ([on_projs_elim]), so a propositional one has propositional fields. *)
+(** A projection of a proof is a proof: a record with projections eliminates
+    into any sort ([on_projs_elim]), so a propositional one has propositional
+    fields ([projection_type_prop]). *)
 Definition ProofProjObligation : Type :=
   forall Γ p c T, proof_at Σ Γ c -> typing Σ Γ (tProj p c) T -> proof_at Σ Γ (tProj p c).
+
+(** The sort of an applied inductive type is a proposition exactly when the
+    declared sort is. *)
+Lemma ind_sort_prop {Γ i u args mdecl idecl S} :
+  declared_inductive Σ i mdecl idecl -> typing Σ Γ (mkApps (tInd i u) args) (tSort S) ->
+  Sort.is_prop S = Sort.is_prop idecl.(ind_sort).
+Proof using wfΣ norm hInj gaps.
+  intros hd ht.
+  pose proof (PCUICDeepTypeJoin.chain_sort_compare_deep hTest hInj gaps Γ _ _
+    (PCUICDeepTypeJoin.ind_app_sort_chain_deep hTest hInj gaps hd ht)) as e.
+  cbn in e. apply (normal_sort_eqb_spec Σ) in e.
+  change (normal_sort_eqb Σ (subst_instance_sort u (ind_sort idecl)) S = true) in e.
+  transitivity (Sort.is_prop (subst_instance_sort u (ind_sort idecl)));
+    [|apply PCUICUnivSubstitutionConv.is_prop_subst_instance_univ].
+  revert e. generalize (subst_instance_sort u (ind_sort idecl)) as X. intros X e.
+  destruct (Sort.is_prop S) eqn:q.
+  - destruct S; try discriminate q. now rw (normal_sort_eqb_prop_r e).
+  - destruct (Sort.is_prop X) eqn:q'; [|reflexivity].
+    destruct X; try discriminate q'.
+    rw (normal_sort_eqb_prop_l e) in q. discriminate q.
+Qed.
+
+Theorem proof_proj (hCtorLF : ctor_args_let_free Σ) : ProofProjObligation.
+Proof using wfΣ norm hInj gaps htel.
+  intros Γ p c T (P & hc & hP) hT.
+  destruct (PCUICIotaTyping.inversion_Proj hT)
+    as (u & mdecl & idecl & cdecl & pdecl & args & hd & hcR & hlen & (sF & hF) & _).
+  (* the record type is a proposition *)
+  destruct (validity_sort_full hcR) as [s0 hR].
+  destruct (hAgree Γ c c P _ P hc hcR (cumul_Refl typing Σ Γ Conv c P hc)) as [S cPR].
+  pose proof (deep_proof_agree hTest hInj gaps htel Γ _ _ S cPR hP s0 hR) as e0.
+  pose proof (ind_sort_prop (proj1 (proj1 hd)) hR) as e1.
+  assert (hsort : idecl.(ind_sort) = sProp).
+  { destruct s0; try discriminate e0. cbn in e1.
+    destruct (ind_sort idecl); try discriminate e1; reflexivity. }
+  (* so is the field type *)
+  pose proof (hPT := projection_type_prop (wfΣ := wfΣ) (hCtorLF _ _ _ _ _ (proj1 hd)) hd hsort).
+  destruct (@deep_ind_params_subslet cf Σ wfΣ norm Γ _ mdecl idecl u c args (proj1 (proj1 hd)) hcR hlen)
+    as [cu subsp].
+  eapply (typing_subst_instance_decl Σ _ _ _ (inductive_mind p.(proj_ind))
+            (InductiveDecl mdecl) u) in hPT; tea.
+  2: exact (declared_projection_lookup hd).
+  rw (subst_instance_projection_context_gen cu) in hPT.
+  eapply (weaken_ctx Γ) in hPT; [|exact (typing_wf_local hc)].
+  pose proof (subs := projection_subslet (proj1 (proj1 hd)) hcR hlen subsp).
+  eapply (substitution (Δ := []) subs) in hPT. cbn in hPT.
+  exists (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]). split; [|exact hPT].
+  exact (type_Proj _ _ _ _ _ _ _ _ _ _ _ hd hcR hlen hF).
+Qed.
 
 Lemma proof_zip (hpp : ProofProjObligation) {Γ π} : forall {p T},
   proof_at Σ Γ p -> typing Σ Γ (zip p π) T -> proof_at Σ Γ (zip p π).
