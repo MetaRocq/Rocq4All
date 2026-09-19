@@ -167,6 +167,21 @@ Definition K_whnf_prop (Γ : context) (W : term) (n : normal_form) (A0 : term)
     deep_normal Σ Δ' T' n' A' nA' s' ->
     (normal_form_eqb Σ n n' = true) × (normal_form_eqb Σ nA nA' = true).
 
+(** Related telescopes along related arguments: at each argument the two
+    types reduce to products with related domains and codomains, and the
+    tails are the codomains instantiated with the arguments. For the spine
+    of data this is read off the two source derivations, component by
+    component, so that no comparison of universe instances of a declared
+    type is needed. *)
+Inductive tele_rel (Δ Δ' : context) : term -> term -> list term -> list term -> Type :=
+| tr_nil T T' : tele_rel Δ Δ' T T' [] []
+| tr_cons T T' na na' A A' B B' a a' l l' :
+    whred Σ Δ T (tProd na A B) -> whred Σ Δ' T' (tProd na' A' B') ->
+    na.(binder_relevance) = na'.(binder_relevance) ->
+    clos_rel Σ Δ Δ' A A' -> clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B' ->
+    clos_rel Σ Δ Δ' a a' ->
+    tele_rel Δ Δ' (B {0 := a}) (B' {0 := a'}) l l' -> tele_rel Δ Δ' T T' (a :: l) (a' :: l').
+
 (** The motive of the deep lemma. The subject of a type or term derivation
     is a reduct of the left term of the closure. *)
 Definition K_prop (j : normalization_judgment) : Type :=
@@ -188,6 +203,10 @@ Definition K_prop (j : normalization_judgment) : Type :=
       wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
       nrel Δ Δ' N N' -> normal_derivation Σ (nj_neutral Δ' N' n' A' s') ->
       (normal_form_eqb Σ n n' = true) × type_link Δ Δ' A A'
+  | nj_spine Δ T args ns Tres => forall Δ' T0 T' args' ns' Tres',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      tele_rel Δ Δ' T0 T' args args' -> whred Σ Δ T0 T ->
+      normal_derivation Σ (nj_spine Δ' T' args' ns' Tres') -> normal_form_eqb Σ ns ns' = true
   | _ => unit
   end.
 
@@ -771,6 +790,86 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   split; cbn [normal_form_eqb]; rw er eA eB ?eb; now rw eqb_refl.
 Qed.
 
+(** ** Spines *)
+
+(** The right derivation of a spine, read through its let and step rules. *)
+Lemma spine_nil_right {j} (h : normal_derivation Σ j) :
+  forall Γ T ns Tres, j = nj_spine Γ T [] ns Tres -> ns = nfNil.
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_spine _ _ _ _ _ |- _ => noconf e end.
+  all: eauto.
+Qed.
+
+Lemma spine_cons_right {j} (h : normal_derivation Σ j) :
+  forall Γ T a args ns Tres, j = nj_spine Γ T (a :: args) ns Tres ->
+  ∑ na A B n nA nB s s2 ns0,
+    whred Σ Γ T (tProd na A B) ×
+    (ns = nfCons (nfArg na.(binder_relevance) nA nB n) ns0) ×
+    deep_normal Σ Γ a n A nA s × deep_type Σ (Γ ,, vass na A) B nB s2 ×
+    normal_derivation Σ (nj_spine Γ (B {0 := a}) args ns0 Tres).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_spine _ _ _ _ _ |- _ => noconf e end.
+  - eexists _, _, _, _, _, _, _, _, _. split; [apply whred_refl|]. split; [reflexivity|].
+    split; [eassumption|]. split; eassumption.
+  - match goal with IH : forall Γ T a args ns Tres, nj_spine _ _ _ _ _ = _ -> _ |- _ =>
+      destruct (IH _ _ _ _ _ _ eq_refl) as (na0 & A0 & B0 & n0 & nA0 & nB0 & s0 & s20 & ns0 & r & e & rest) end.
+    exists na0, A0, B0, n0, nA0, nB0, s0, s20, ns0. split; [|exact (e, rest)].
+    exact (whred_trans (whred1_whred (dn_zeta Σ _ _ _ _ _)) r).
+  - match goal with IH : forall Γ T a args ns Tres, nj_spine _ _ _ _ _ = _ -> _ |- _ =>
+      destruct (IH _ _ _ _ _ _ eq_refl) as (na0 & A0 & B0 & n0 & nA0 & nB0 & s0 & s20 & ns0 & r & e & rest) end.
+    exists na0, A0, B0, n0, nA0, nB0, s0, s20, ns0. split; [|exact (e, rest)].
+    eapply whred_trans; [eapply whred1_whred; eassumption|exact r].
+Qed.
+
+Lemma K_spine_nil {Γ T} : K_prop (nj_spine Γ T [] nfNil T).
+Proof using Type.
+  intros Δ' T0 T' args' ns' Tres' w w' hctx htele rT D'. inversion htele; subst.
+  now rw (spine_nil_right D' _ _ _ _ eq_refl).
+Qed.
+
+Lemma K_spine_cons {Γ na A B a args n ns T nA nB s s2} :
+  deep_normal Σ Γ a n A nA s -> deep_type Σ (Γ ,, vass na A) B nB s2 ->
+  K_prop (nj_normal Γ a n A nA s) -> K_prop (nj_type (Γ ,, vass na A) B nB s2) ->
+  K_prop (nj_spine Γ (B {0 := a}) args ns T) ->
+  K_prop (nj_spine Γ (tProd na A B) (a :: args)
+    (nfCons (nfArg na.(binder_relevance) nA nB n) ns) T).
+Proof using wfΣ.
+  intros ha hB IHa IHB IHr Δ' T0 T' args' ns' Tres' w w' hctx htele rT D'.
+  inversion htele as [|T1 T1' na1 na' A1 A' B1 B' a1 a' l1 l' r1 r1' er hcA hcB hca htail]; subst.
+  pose proof (deep_whnf_unique_det r1 (dn_whnf_prod Σ Γ _ _ _) rT (dn_whnf_prod Σ Γ _ _ _)) as e.
+  injection e as -> -> ->.
+  destruct (spine_cons_right D' _ _ _ _ _ _ eq_refl)
+    as (na0 & A0 & B0 & n0 & nA0 & nB0 & s0 & s20 & ns0 & r0 & -> & ha' & hB' & Dr').
+  pose proof (deep_whnf_unique_det r1' (dn_whnf_prod Σ Δ' _ _ _) r0 (dn_whnf_prod Σ Δ' _ _ _)) as e.
+  injection e as -> -> ->.
+  destruct (IHa Δ' a a' A0 n0 nA0 s0 w w' hctx hca whred_refl
+    (deep_normal_typing _ _ _ _ _ _ ha).2 hcA ha') as [en eA].
+  pose proof (wext := typing_wf_local (deep_type_typing _ _ _ _ _ hB)).
+  pose proof (wext' := typing_wf_local (deep_type_typing _ _ _ _ _ hB')).
+  destruct (IHB _ B B0 nB0 s20 wext wext' (ctx_rel_ext hctx wext wext' hcA) hcB whred_refl
+    (deep_type_typing _ _ _ _ _ hB) hB') as [eB _].
+  pose proof (IHr Δ' _ _ l' ns0 Tres' w w' hctx htail whred_refl Dr') as er0.
+  cbn [normal_form_eqb]. rw er eA eB en er0. now rw eqb_refl.
+Qed.
+
+Lemma K_spine_let {Γ na b B T args ns T'} :
+  K_prop (nj_spine Γ (T {0 := b}) args ns T') -> K_prop (nj_spine Γ (tLetIn na b B T) args ns T').
+Proof using Type.
+  intros IH Δ' T0 T1 args' ns' Tres' w w' hctx htele rT D'.
+  exact (IH Δ' T0 T1 args' ns' Tres' w w' hctx htele
+    (whred_trans rT (whred1_whred (dn_zeta Σ Γ na b B T))) D').
+Qed.
+
+Lemma K_spine_step {Γ T U args ns T'} :
+  whred1 Σ Γ T U -> K_prop (nj_spine Γ U args ns T') -> K_prop (nj_spine Γ T args ns T').
+Proof using Type.
+  intros st IH Δ' T0 T1 args' ns' Tres' w w' hctx htele rT D'.
+  exact (IH Δ' T0 T1 args' ns' Tres' w w' hctx htele
+    (whred_trans rT (whred1_whred st)) D').
+Qed.
+
 (** * The deep closure lemma
 
     By induction on the left derivation. The rules for sorts, products,
@@ -800,6 +899,10 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   - eapply hopen; [eapply dn_normal_record; eassumption|eapply oj_record; eassumption].
   - eapply hopen; [eapply dn_normal_cofix; eassumption|apply oj_term; apply rs_data; constructor].
   - eapply K_normal_neutral; try eassumption. eapply dn_normal_neutral; eassumption.
+  - apply K_spine_nil.
+  - eapply K_spine_cons; eassumption.
+  - eapply K_spine_let; eassumption.
+  - eapply K_spine_step; eassumption.
   - eapply K_neutral_rel; eassumption.
   - no_neutral_head.
   - eapply K_neutral_app; eassumption.
