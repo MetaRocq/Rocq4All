@@ -259,18 +259,10 @@ Variant open_judgment : normalization_judgment -> Type :=
    the declared field type. *)
 | oj_proj Γ p c n T s : open_judgment (nj_neutral Γ (tProj p c) n T s).
 
-(** Two instances of a constant that is a type, with equal instances: their
-    sorts are propositions together. True, and not yet proved: it follows
-    from the declared type, as for an inductive type. *)
-Definition ConstSortObligation : Type :=
-  forall Γ Δ' c u u' s s',
-    normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
-    typing Σ Γ (tConst c u) (tSort s) -> typing Σ Δ' (tConst c u') (tSort s') -> same_prop s s'.
-
 Definition KOpenObligation : Type :=
   forall j, normal_derivation Σ j -> open_judgment j -> K_prop j.
 
-Context (hopen : KOpenObligation) (hcsort : ConstSortObligation).
+Context (hopen : KOpenObligation).
 
 (** Types: the reduction phase. *)
 Lemma K_type_red {Γ A A0 nA s} :
@@ -600,7 +592,7 @@ Lemma K_type_neutral {Γ A nA s s0 U} :
   typing Σ Γ A (tSort s) -> whne Σ Γ A ->
   normal_derivation Σ (nj_neutral Γ A nA (tSort s0) U) -> normal_sort_eqb Σ s s0 = true ->
   K_prop (nj_neutral Γ A nA (tSort s0) U) -> K_prop (nj_type_whnf Γ A nA s).
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   intros hA hne hn es IH.
   destruct (atom_head A) eqn:ei0;
     [|exact (hopen _ (dn_type_neutral Σ Γ A nA s s0 U hA hne hn es)
@@ -630,7 +622,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
     (* a bare constant that is a type *)
     inversion hN; subst.
     match goal with X : Σ ;;; Δ' |- tConst _ _ : tSort s' |- _ =>
-      eapply hcsort; [eassumption|exact hA|exact X] end.
+      exact (const_sort_prop hInj gaps htel ltac:(eassumption) hA X) end.
 Qed.
 
 (** ** Terms *)
@@ -1477,7 +1469,7 @@ Qed.
     [neutral_rel] yet, so their rules are vacuous here and their content is
     in the open obligation for the terms and types they normalize. *)
 Theorem deep_closure {j} (h : normal_derivation Σ j) : K_prop j.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   induction h; try exact tt.
   Local Ltac no_neutral_head :=
     intros zΔ zN' zn zA zs zw zw' zctx zhN zD; exfalso;
@@ -1526,7 +1518,7 @@ Context (hHead : HeadSound Σ).
 Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
 Context (hob : ClosureObligations Σ).
 
-Context (hopen : KOpenObligation (Σ := Σ)) (hcsort : ConstSortObligation (Σ := Σ)).
+Context (hopen : KOpenObligation (Σ := Σ)).
 
 (** A typed term is a closure related to itself: normalization provides its
     normal form, and a proof is related to itself as a proof. *)
@@ -1561,9 +1553,9 @@ Qed.
 Theorem closure_type {Δ Δ' T T' n n' s s'} :
   wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' -> clos_rel Σ Δ Δ' T T' ->
   deep_type Σ Δ T n s -> deep_type Σ Δ' T' n' s' -> normal_form_eqb Σ n n' = true.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   intros w w' hctx hc D D'.
-  exact (deep_closure hInj gaps htel hHead hirr hob hopen hcsort D Δ' T T' n' s'
+  exact (deep_closure hInj gaps htel hHead hirr hob hopen D Δ' T T' n' s'
     w w' hctx hc whred_refl (deep_type_typing _ _ _ _ _ D) D').1.
 Qed.
 
@@ -1574,9 +1566,9 @@ Theorem closure_term {Δ Δ' T T' A A' n n' nA nA' s s'} :
   clos_rel Σ Δ Δ' T T' -> clos_rel Σ Δ Δ' A A' ->
   deep_normal Σ Δ T n A nA s -> deep_normal Σ Δ' T' n' A' nA' s' ->
   normal_form_eqb Σ n n' = true.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   intros w w' hctx hc hcA D D'.
-  exact (deep_closure hInj gaps htel hHead hirr hob hopen hcsort D Δ' T T' A' n' nA' s'
+  exact (deep_closure hInj gaps htel hHead hirr hob hopen D Δ' T T' A' n' nA' s'
     w w' hctx hc whred_refl (deep_normal_typing _ _ _ _ _ _ D).2 hcA D').1.
 Qed.
 
@@ -1607,7 +1599,7 @@ Theorem complete_app {Γ f f' a a' T T' nf nf' F F' nF nF' sF sF' na na' A A' nA
   clos_rel Σ Γ Γ T T' ->
   deep_normal Σ Γ (tApp f a) n T nT s -> deep_normal Σ Γ (tApp f' a') n' T' nT' s' ->
   normal_form_eqb Σ n n' = true.
-Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   intros w hf hf' ef eF ha ha' ea eA hcT D D'.
   refine (closure_term w w (ctx_rel_refl w) _ hcT D D').
   apply cr_app.
