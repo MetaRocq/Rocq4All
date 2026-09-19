@@ -115,7 +115,7 @@ Lemma related_sort {Ξ Ξ' s g'} :
   nf_related Σ Ξ Ξ' (tSort s) g' ->
   ∑ s', whred Σ Ξ' g' (tSort s') × (normal_sort_eqb Σ s s' = true).
 Proof using wfΣ norm hInj gaps htel.
-  intros [A A' n n' nA nA' srt srt' p p' h h' e eA|n n' srt srt' h h' e|n n' A A' srt srt' h h' e].
+  intros [A A' n n' nA nA' srt srt' p p' h h' e eA|n n' srt srt' h h' e].
   - assert (en : n = nfSort s).
     { unfold deep_normal in h. inversion h; subst; [discriminate p|].
       match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
@@ -156,7 +156,6 @@ Proof using wfΣ norm hInj gaps htel.
     + exfalso.
       match goal with H : normal_derivation _ (nj_neutral _ _ (nfSort _) _ _) |- _ =>
         pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end.
-  - exfalso. exact (deep_whne_not_sort _ _ _ (normal_derivation_neutral_whne h)).
 Qed.
 
 (** The right source of a product reduces to a product, with related domain
@@ -196,7 +195,7 @@ Proof using wfΣ norm hInj gaps htel.
     - exfalso.
       match goal with H : normal_derivation _ (nj_neutral _ _ (nfProd _ _ _) _ _) |- _ =>
         pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end. }
-  intros [G G' n n' nG nG' srt srt' p p' h h' e eG|n n' srt srt' h h' e|n n' G G' srt srt' h h' e].
+  intros [G G' n n' nG nG' srt srt' p p' h h' e eG|n n' srt srt' h h' e].
   - assert (en : ∑ nA nB s1 s2, (n = nfProd na.(binder_relevance) nA nB) ×
       deep_type Σ Ξ A nA s1 × deep_type Σ (Ξ,, vass na A) B nB s2).
     { unfold deep_normal in h. inversion h; subst; [discriminate p|].
@@ -235,7 +234,6 @@ Proof using wfΣ norm hInj gaps htel.
     destruct (right_type _ _ _ _ h') as (na' & A' & B' & s1' & s2' & rr & -> & hA' & hB').
     exists na', A', B'. split; [exact rr|]. split; [exact er|].
     split; [exact (nfr_type Σ _ _ _ _ _ _ _ _ hA hA' eA)|exact (nfr_type Σ _ _ _ _ _ _ _ _ hB hB' eB)].
-  - exfalso. exact (deep_whne_not_product _ _ _ _ _ (normal_derivation_neutral_whne h)).
 Qed.
 
 End Present.
@@ -634,7 +632,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck.
       cbn. now rw el.
     + (* an unapplied abstraction is at a product type *)
       exfalso. depelim hl. cbn in hyp.
-      destruct hn as [G G' n n' nG nG' srt srt' p p' h h' e eG|n n' srt srt' h h' e|n n' G G' srt srt' h h' e].
+      destruct hn as [G G' n n' nG nG' srt srt' p p' h h' e eG|n n' srt srt' h h' e].
       * destruct (lambda_term_prod hInj gaps htel p h) as (na1 & D & C & rG).
         pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
         exact (rigid_not_product hInj gaps htel hyp.1
@@ -649,7 +647,6 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck.
         all: try solve [solve_discr].
         match goal with H : normal_derivation _ (nj_neutral _ (tLambda _ _ _) _ _ _) |- _ =>
           exact (deep_whne_tLambda_False (normal_derivation_neutral_whne H)) end.
-      * exact (deep_whne_tLambda_False (normal_derivation_neutral_whne h)).
   - (* relevant data *)
     intros Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt' hd p p' h h' e eG hnp el hs hs' hr hl hyp.
     exact (present_data_term hd p p' h h' e eG hnp el hs hs' hr hl hyp).

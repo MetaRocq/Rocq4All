@@ -599,18 +599,13 @@ Proof.
   induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hs hs' hr IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
   - exact (Qrel i).
   - (* an instance of a source *)
-    destruct hn as [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e|n n' A A' s s' h h' e].
+    destruct hn as [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e].
     + destruct (term_whnf_red p h) as (v & r & hv).
       exact (analysis_term_red r _ _ _ eq_refl hv _ _ _ _ _ _ _ _ _ _ _ _
         p p' h h' e eA el hs hs' hr IH).
     + destruct (type_whnf_red h) as (v & r & hv).
       exact (analysis_type_red r _ _ _ eq_refl hv _ _ _ _ _ _ _ _
         h h' e el hs hs' hr IH).
-    + destruct (head_var g) as [y|] eqn:ey.
-      * exact (sim_neutral P w w' h _ _ _ _ _ eq_refl y
-          (neutral_head_var h _ _ _ _ _ _ eq_refl ey) _ _ _ _ _ h' e σ σ' el hs hs' hr (IH y)).
-      * intros l l' hl. exact (Qstuck _ _ _ _ _ _ _ _ (normal_derivation_neutral_whne h) ey
-          (nfr_neutral Σ _ _ _ _ _ _ _ _ _ _ h h' e) el hs hs' hr IH hl).
   - (* an application: the argument joins the spine *)
     intros l l' hl. exact (IHf (a :: l) (a' :: l') (All2_cons ha hl)).
   - (* a proof is not the head of a relevant term *)
