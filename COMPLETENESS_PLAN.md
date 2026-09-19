@@ -326,9 +326,9 @@ a true instance of what remains to be shown:
   variable steps inside its principal argument or fires once the entry is a
   constructor);
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
-  cofixpoint, a neutral whose head is neither a variable nor a constant, or
-  any term at a record type. It carries the left derivation, so it is an
-  instance of the lemma itself;
+  neutral whose head is neither a variable nor a constant, or any term at a
+  record type. It carries the left derivation, so it is an instance of the
+  lemma itself;
 - `ProofProjObligation`: a projection of a proof is a proof (a record with
   projections eliminates into any sort, so a propositional one has
   propositional fields).
@@ -474,6 +474,30 @@ contexts, whose normal forms are equal by `deep_type_ueq`. The substitutions
 are typed by `deep_ind_params_subslet` and `projection_subslet`, and the
 scrutinees are related closures because related neutrals are
 (`neutral_rel_clos`). This removed `oj_proj` from the open obligation.
+
+Cofixpoints (2026-09-19). The deep lemma has a motive for mutual fixpoints
+(`mfix_rel`: related types, and related bodies in the two extended
+contexts), with rules `K_mfix_nil` and `K_mfix_cons`. The cofixpoint rule
+`K_normal_cofix` follows the constructor rule: both sides present instances
+of cofixpoint sources with equal normal forms, and `mfix_rel_of_sources`
+relates the two instantiated fixpoints as `tele_rel_of_sources` relates the
+spines. The types of the bodies are lifted types, whose normal forms are
+renamings of those of the declared types (`deep_type_lift`,
+`rename_nf_eqb`). The fixpoint contexts are related by `ctx_rel_fix_context`.
+This removed `os_cofix` from the open obligation.
+
+Records are the next rule, and need a change of `tele_rel`. The fields of
+the eta-expansion are projections of the weak-head normal form `t` of the
+left term, and of the weak-head normal form of the right one. Nothing
+relates these two as closures: only the unreduced terms are related, and the
+simulation does not apply at a record type. The planned change lets an
+argument of `tele_rel` be related through unreduced forms (here the
+projections of the two terms before reduction), and states the tail under
+the hypothesis that the arguments are related closures. `K_spine_cons`
+discharges that hypothesis from the equal normal forms its induction
+hypothesis gives (`clos_rel_of_normal`). Typing the unreduced projection at
+the domain of the constructor type uses `HeadSound` and the congruence of
+conversion under substitution (`conv_subslet_subst_conv`).
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are
