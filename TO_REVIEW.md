@@ -1228,6 +1228,16 @@ Each was acted on; the log number is where the reasoning is.
 
 ---
 
+- **`nfProj` no longer records the field type** (2026-09-19, decided with
+  you). The normal form of a neutral projection is `nfProj p nr nc`: the
+  record type and the projected neutral. The field type is determined by the
+  two, and its normal form at one side's universe instance is not the one at
+  the other's, so comparing it would have needed normalization to respect
+  equivalent universe instances. `dn_neutral_proj` keeps its premise
+  normalizing the field type, which supplies the sort; only the normal form
+  it builds changed, so `DeepNormalizationIn` is as strong as before.
+  Soundness only used the record type and the neutral (`cumul_Proj`).
+
 ## 3. The changes themselves
 
 ### 3a. `cumulSpec0`

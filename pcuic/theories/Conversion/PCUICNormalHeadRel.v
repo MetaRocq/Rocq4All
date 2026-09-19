@@ -29,7 +29,7 @@ Local Open Scope sigma_scope.
 (** The normal forms of neutrals. *)
 Definition neutral_nf (n : normal_form) : bool :=
   match n with
-  | nfRel _ | nfConst _ _ | nfApp _ _ _ _ | nfCase _ _ _ _ _ _ _ _ _ _ | nfProj _ _ _ _
+  | nfRel _ | nfConst _ _ | nfApp _ _ _ _ | nfCase _ _ _ _ _ _ _ _ _ _ | nfProj _ _ _
   | nfFix _ _ _ => true
   | _ => false
   end.
