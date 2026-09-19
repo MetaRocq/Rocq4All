@@ -351,6 +351,126 @@ Proof using Type.
     constructor.
 Qed.
 
+(** The shape of the normal form of data. *)
+Definition data_nf (n : normal_form) : bool :=
+  match n with nfInd _ _ _ | nfConstruct _ _ _ _ | nfCoFix _ _ _ => true | _ => false end.
+
+(** A relevant data source, at a type that does not reduce to a product:
+    its normal form is one of data, and its type reduces to a sort or to an
+    inductive type. *)
+Lemma data_term_inv {Ξ v n G nG srt} :
+  data_src v -> Sort.is_prop srt = false -> deep_normal Σ Ξ v n G nG srt ->
+  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
+  (data_nf n = true) ×
+  ((∑ S, whred Σ Ξ G (tSort S)) + (∑ i u args, whred Σ Ξ G (mkApps (tInd i u) args))).
+Proof using wfΣ.
+  intros hd p h hnp.
+  assert (hw : whnf Σ Ξ v) by (destruct hd; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]).
+  assert (hhd : PCUICWeakHead.whnf_former (head v) = true) by (destruct hd; now rw head_mkApps).
+  unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ v ?t), vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) hw) as ee; subst t end.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  - exfalso. inversion hd; solve_discr.
+  - exfalso. inversion hd; solve_discr.
+  - exfalso. eapply hnp. eassumption.
+  - split; [reflexivity|]. left. eexists. eassumption.
+  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
+  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
+  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ v _ _ _) |- _ =>
+      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee end.
+    congruence.
+Qed.
+
+(** A projection of data is not weak-head normal. *)
+Lemma data_proj_not_whnf {Γ pr s} : data_src s -> whnf Σ Γ (tProj pr s) -> False.
+Proof using Type.
+  intros hd h. unfold whnf in h. inversion h; subst; try solve [solve_discr].
+  match goal with H : normal_derivation _ (nj_whne _ (tProj _ _)) |- _ => inversion H; subst end.
+  all: try solve [solve_discr].
+  match goal with H : normal_derivation _ (nj_whne _ s) |- _ =>
+    pose proof (deep_whne_not_whnf_former H) as e end.
+  destruct hd; rw head_mkApps in e; discriminate e.
+Qed.
+
+(** A reduction to a weak-head normal form from a term that is not one
+    starts with a step. *)
+Lemma whred_first_step {Γ t v} : whred Σ Γ t v -> whnf Σ Γ v -> (whnf Σ Γ t -> False) ->
+  ∑ t1, whred1 Σ Γ t t1.
+Proof using Type.
+  intros r hv hn. unfold whred in r. inversion r; subst; [exact (False_rect _ (hn hv))|].
+  eexists. eassumption.
+Qed.
+
+(** The step of a projection of data survives instantiation. *)
+Lemma data_proj_step {Ξ pr s t1} σ : data_src s -> whred1 Σ Ξ (tProj pr s) t1 ->
+  whred1 Σ Δ (tProj pr s).[σ] t1.[σ].
+Proof using Type.
+  intros hd st. unfold whred1 in st. inversion st; subst.
+  - cbn [inst]. rw !inst_mkApps. cbn [inst].
+    eapply dn_cofix_proj. eapply PCUICInstConv.inst_unfold_cofix. eassumption.
+  - cbn [inst]. rw !inst_mkApps. cbn [inst].
+    apply dn_proj. rw nth_error_map. match goal with e : nth_error _ _ = Some _ |- _ => now rw e end.
+  - exfalso. destruct hd.
+    + exact (deep_whred1_tInd (Γ := Ξ) ltac:(eassumption)).
+    + exact (deep_whred1_tConstruct (Γ := Ξ) ltac:(eassumption)).
+    + exact (deep_whred1_tCoFix (Γ := Ξ) ltac:(eassumption)).
+Qed.
+
+(** What absorbing a projection provides: the projections of the two
+    sources, the right one after reducing it to its weak-head normal form,
+    are related sources. They are relevant, since the term that steps is. *)
+Lemma absorb_record {Ξ Ξ' s s' σ n n' G G' nG nG' srt srt' pr l T'} :
+  whnf Σ Ξ s -> Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ s n G nG srt -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true ->
+  (∑ S, whred Σ Ξ G (tSort S)) + (∑ i u args, whred Σ Ξ G (mkApps (tInd i u) args)) ->
+  Σ ;;; Δ ⊢ σ : Ξ -> sim_hyp (zip s.[σ] (fProj pr :: l)) T' ->
+  ∑ v' nk nk' Ak Ak' nAk nAk' sk sk',
+    whred Σ Ξ' s' v' × (Sort.is_prop sk = false) × (Sort.is_prop sk' = false) ×
+    deep_normal Σ Ξ (tProj pr s) nk Ak nAk sk × deep_normal Σ Ξ' (tProj pr v') nk' Ak' nAk' sk' ×
+    (normal_form_eqb Σ nk nk' = true) × (normal_form_eqb Σ nAk nAk' = true).
+Proof using wfΣ norm hInj gaps htel hirr hpp w.
+  intros ws p p' h h' e hG hs [hrig _].
+  destruct (rigid_typing hrig) as [AT hT]. cbn in hT.
+  destruct (typing_zip_head hT) as [A1 hA1].
+  destruct (PCUICIotaTyping.inversion_Proj hA1)
+    as (u0 & mdecl & idecl & cdecl & pdecl & args0 & hdp & hc & _).
+  pose proof (hti := type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2).
+  assert (rI : ∑ u args, whred Σ Ξ G (mkApps (tInd pr.(proj_ind) u) args)).
+  { destruct hG as [[S rG]|(i & u & args & rG)];
+      pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi.
+    - cbn in rGi. exfalso.
+      destruct (ind_types_agree hInj gaps htel hc hti whred_refl rGi (dn_whnf_sort Σ Δ _))
+        as (u' & a' & e0).
+      solve_discr.
+    - rw inst_mkApps in rGi. cbn in rGi.
+      destruct (ind_types_agree hInj gaps htel hc hti whred_refl rGi (dn_whnf_ind Σ Δ _ _ _))
+        as (u' & a' & e0).
+      apply (f_equal head) in e0. rw !head_mkApps in e0. cbn in e0. injection e0 as ->.
+      now exists u, args. }
+  destruct rI as (u & args & rG).
+  destruct (record_fields ws p p' h h' e hdp rG)
+    as (v' & nk & nk' & Ak & Ak' & nAk & nAk' & sk & sk' & rv' & hb & hb' & eb & eA).
+  destruct (Sort.is_prop sk) eqn:pk.
+  - (* The field is a proof: so would be the term that steps. *)
+    exfalso. destruct sk; try discriminate pk.
+    destruct (deep_normal_typing _ _ _ _ _ _ hb) as [hAt hbt].
+    assert (pf : proof_at Σ Δ (tProj pr s).[σ])
+      by (exists Ak.[σ]; split; [exact (type_inst w hs hbt)|exact (type_inst w hs hAt)]).
+    change (zip s.[σ] (fProj pr :: l)) with (zip (tProj pr s).[σ] l) in hrig, hT.
+    exact (rigid_not_proof hInj gaps htel hrig (proof_zip hInj gaps htel hpp pf hT)).
+  - assert (pk' : Sort.is_prop sk' = false).
+    { destruct (Sort.is_prop sk') eqn:q; [|reflexivity]. exfalso. destruct sk'; try discriminate q.
+      pose proof (deep_normal_prop hb') as ->. destruct nk; try discriminate eb.
+      pose proof (deep_normal_nfProof hb) as ->. discriminate pk. }
+    exists v', nk, nk', Ak, Ak', nAk, nAk', sk, sk'. repeat split; assumption.
+Qed.
+
 Lemma is_prod_dec (G0 : term) :
   (∑ na D C, G0 = tProd na D C) + (forall na D C, G0 <> tProd na D C).
 Proof using Type.
@@ -402,20 +522,6 @@ Hypothesis Qdata : forall Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt', dat
   (forall pr l0, l <> fProj pr :: l0) ->
   #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
   All2 (frame_rel (Σ := Σ) Δ Δ') l l' -> P (zip v.[σ] l) (zip g'.[σ'] l').
-(* A weak-head normal relevant source, an atom-headed neutral or data, under
-   a projection, at a type that is not a product: record eta. The right
-   source may be a constructor where the left one is a neutral, or the
-   converse, so the projection has to be absorbed by the two sources, as an
-   argument is at a product type. *)
-Hypothesis Qrecord : forall Ξ Ξ' v g' σ σ' pr l l' n n' G G' nG nG' srt srt', whnf Σ Ξ v ->
-  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
-  deep_normal Σ Ξ v n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
-  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
-  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
-  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  (forall y, head_var v = Some y -> spine_prop (Σ := Σ) P Δ Δ' (σ y) (σ' y)) ->
-  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
-  P (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')).
 (* A data source that is a type. *)
 Hypothesis Qdata_type : forall Ξ Ξ' v g' σ σ' l l' n n' srt srt', data_src v ->
   deep_type Σ Ξ v n srt -> deep_type Σ Ξ' g' n' srt' -> normal_form_eqb Σ n n' = true ->
@@ -533,11 +639,12 @@ Proof.
       pose proof (deep_whnf_unique_det r' (dn_whnf_prod Σ Δ _ _ _) rGi (dn_whnf_ind Σ Δ _ _ _)) as e0.
       solve_discr.
     + (* Record eta: the projection is absorbed by the two sources. *)
-      refine (Qrecord _ _ _ _ _ _ pr _ _ _ _ _ _ _ _ _ _ (dn_whnf_ne Σ _ _ hne) p p' h h' e eG _
-        el hs hs' hr hy hl2 hyp).
-      intros na D C r0.
-      pose proof (deep_whnf_unique_det r0 (dn_whnf_prod Σ Ξ _ _ _) rG (dn_whnf_ind Σ Ξ _ _ _)) as e0.
-      solve_discr.
+      destruct (absorb_record (dn_whnf_ne Σ _ _ hne) p p' h h' e (inr (pr0.(proj_ind); (u; (args; rG)))) hs hyp)
+        as (v' & nk & nk' & Ak & Ak' & nAk & nAk' & sk & sk' & rv' & pk & pk' & hb & hb' & eb & eA).
+      pose proof (rr := whred_zip (fProj pr :: l2') (whred_inst w' hs' (hirr _ _ _ w' hs') rv')).
+      apply (Qexp _ _ _ rr). destruct hyp as [hrig [AT' hT']].
+      exact (IH _ _ (tProj pr s) (tProj pr v') _ _ _ _ _ _ _ _ _ _ (dn_whne_proj Σ _ pr s hne) ha
+        pk pk' hb hb' eb eA el hs hs' hr hy l2' hl2 (hrig, (AT'; whred_typing hT' rr))).
 Qed.
 
 (** An instance of a relevant data source: at a product type it absorbs the
@@ -592,10 +699,25 @@ Proof.
     + refine (Qdata _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd p p' h h' e eG hnpG _ el hs hs' hr
         (All2_cons (fr_app _ _ _ _ ca) hl2) hyp).
       intros; discriminate.
-    + (* Data under a projection: record eta. *)
-      refine (Qrecord _ _ _ _ _ _ pr _ _ _ _ _ _ _ _ _ _ _ p p' h h' e eG hnpG el hs hs' hr _ hl2 hyp).
-      * destruct hd; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix].
-      * intros y ey. exfalso. destruct hd; rw head_var_mkApps in ey; discriminate ey.
+    + (* Data under a projection: record eta. The projection of the left
+         source takes its step, to a source related to the projection of the
+         right one. *)
+      assert (ws : whnf Σ Ξ s)
+        by (destruct hd; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]).
+      destruct (absorb_record ws p p' h h' e (data_term_inv hd p h hnpG).2 hs hyp)
+        as (v' & nk & nk' & Ak & Ak' & nAk & nAk' & sk & sk' & rv' & pk & pk' & hb & hb' & eb & eA).
+      pose proof (rr := whred_zip (fProj pr :: l2') (whred_inst w' hs' (hirr _ _ _ w' hs') rv')).
+      apply (Qexp _ _ _ rr).
+      destruct (term_whnf_red pk hb) as (v0 & r0 & wv0).
+      destruct (whred_first_step r0 wv0 (data_proj_not_whnf hd)) as [t1 st].
+      pose proof (hb1 := deep_normal_reduct gaps (whred1_typing gaps hHead
+        (deep_normal_typing _ _ _ _ _ _ hb).2 st) (whred1_whred st) hb).
+      change (zip s.[σ] (fProj pr :: l)) with (zip (tProj pr s).[σ] l).
+      apply (Qstep _ _ _ (whred1_zip l (data_proj_step σ hd st))).
+      change (zip v'.[σ'] (fProj pr :: l2')) with (zip (tProj pr v').[σ'] l2').
+      apply clos_rel_zip; [|exact hl2].
+      exact (cr_clos Σ Δ Δ' Ξ Ξ' _ _ σ σ' el
+        (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ pk pk' hb1 hb' eb eA) hs hs' hr).
 Qed.
 
 (** An instance of a relevant term source. The source reduces to a weak-head
@@ -762,41 +884,6 @@ End Analysis.
 Definition sim_concl (T T' : term) : Type :=
   forall T1, whred1 Σ Δ T T1 -> ∑ T1', whred Σ Δ' T' T1' × clos_rel Σ Δ Δ' T1 T1'.
 
-(** The shape of the normal form of data. *)
-Definition data_nf (n : normal_form) : bool :=
-  match n with nfInd _ _ _ | nfConstruct _ _ _ _ | nfCoFix _ _ _ => true | _ => false end.
-
-(** A relevant data source, at a type that does not reduce to a product:
-    its normal form is one of data, and its type reduces to a sort or to an
-    inductive type. *)
-Lemma data_term_inv {Ξ v n G nG srt} :
-  data_src v -> Sort.is_prop srt = false -> deep_normal Σ Ξ v n G nG srt ->
-  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
-  (data_nf n = true) ×
-  ((∑ S, whred Σ Ξ G (tSort S)) + (∑ i u args, whred Σ Ξ G (mkApps (tInd i u) args))).
-Proof using wfΣ.
-  intros hd p h hnp.
-  assert (hw : whnf Σ Ξ v) by (destruct hd; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]).
-  assert (hhd : PCUICWeakHead.whnf_former (head v) = true) by (destruct hd; now rw head_mkApps).
-  unfold deep_normal in h. inversion h; subst; [discriminate p|].
-  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
-  match goal with r : normal_derivation _ (nj_red _ v ?t), vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
-    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) hw) as ee; subst t end.
-  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
-  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
-  - exfalso. inversion hd; solve_discr.
-  - exfalso. inversion hd; solve_discr.
-  - exfalso. eapply hnp. eassumption.
-  - split; [reflexivity|]. left. eexists. eassumption.
-  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
-  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
-  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
-  - exfalso.
-    match goal with H : normal_derivation _ (nj_neutral _ v _ _ _) |- _ =>
-      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee end.
-    congruence.
-Qed.
-
 Lemma zip_snoc t π f : zip t (π ++ [f]) = zip1 (zip t π) f.
 Proof using Type. unfold zip. now rw fold_left_app. Qed.
 
@@ -842,24 +929,7 @@ Definition SimStuckObligation : Type :=
   All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
   sim_hyp (zip v.[σ] l) (zip g'.[σ'] l') -> sim_concl (zip v.[σ] l) (zip g'.[σ'] l').
 
-(** The simulation under a projection, at a record type: record eta. True,
-    and not yet proved: the projection is absorbed by the two sources, whose
-    normal forms record the normal forms of their projections; then a
-    constructor takes its projection step and a neutral hands over. *)
-Definition SimRecordObligation : Type :=
-  forall Ξ Ξ' v g' σ σ' pr l l' n n' G G' nG nG' srt srt', whnf Σ Ξ v ->
-  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
-  deep_normal Σ Ξ v n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
-  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
-  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
-  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  (forall y, head_var v = Some y ->
-    spine_prop (Σ := Σ) (fun T T' => sim_hyp T T' -> sim_concl T T') Δ Δ' (σ y) (σ' y)) ->
-  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
-  sim_hyp (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')) ->
-  sim_concl (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')).
-
-Context (hstuck : SimStuckObligation) (hrec : SimRecordObligation).
+Context (hstuck : SimStuckObligation).
 
 (** Local definitions of the two contexts are related. *)
 Context (hctx : forall i b, option_map decl_body (nth_error Δ i) = Some (Some b) ->
@@ -868,7 +938,7 @@ Context (hctx : forall i b, option_map decl_body (nth_error Δ i) = Some (Some b
 
 Theorem sim {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ) (fun T T' => sim_hyp T T' -> sim_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hstuck hrec hctx.
+Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hstuck hctx.
   apply (analysis sim_concl).
   - intros T T' T1' r q T1 hw. destruct (q T1 hw) as (X & r1 & c).
     exists X. exact (whred_trans r r1, c).
@@ -913,7 +983,6 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hstuck hrec hctx.
         refine (nonprod_not_applied hInj gaps htel hti rGi (dn_whnf_ind Σ Δ _ _ _) _ hT).
         intros na D C e0. solve_discr.
     + exact (hnproj _ _ eq_refl).
-  - exact hrec.
   - (* an inductive type does not step, and is not under a frame *)
     intros Ξ Ξ' v g' σ σ' l l' n n' srt srt' hd h _ _ _ hs _ _ _ [hrig _] T1 hw.
     exfalso. pose proof (hti := type_inst w hs (deep_type_typing _ _ _ _ _ h)). cbn in hti.
@@ -954,7 +1023,7 @@ Qed.
 Lemma sim_red {j} (r : normal_derivation Σ j) :
   forall T W, j = nj_red Δ T W -> forall T', clos_rel Σ Δ Δ' T T' -> sim_hyp T T' ->
   ∑ T1', whred Σ Δ' T' T1' × clos_rel Σ Δ Δ' W T1' × sim_hyp W T1'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hstuck hrec hctx.
+Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hstuck hctx.
   induction r; intros T0 W0 ej; try discriminate ej; noconf ej; intros T' hc hyp.
   - exists T'. exact (whred_refl, (hc, hyp)).
   - destruct (sim hc [] [] All2_nil hyp _ r1) as (T1' & rr & hc1).
