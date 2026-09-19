@@ -81,6 +81,7 @@ theories/Conversion/PCUICNormalSimTyping.v
 theories/Conversion/PCUICNormalSimTerm.v
 theories/Conversion/PCUICNormalHeadRel.v
 theories/Conversion/PCUICNormalDeep.v
+theories/Conversion/PCUICNormalUnivDet.v
 theories/Conversion/PCUICNormalSpine.v
 theories/Conversion/PCUICCoFixTyping.v
 theories/Conversion/PCUICNormalCumulTyping.v

@@ -414,7 +414,24 @@ forms that are equal as normal forms. It follows the proof of
 identical terms; its cost is in the congruence of the step functions
 (substitution, `iota_red`, unfolding, case contexts, instantiation of
 constant bodies) and in the relevance tests, which must agree on
-universe-equivalent types.
+universe-equivalent types. Its first piece is proved in
+[PCUICNormalUnivDet.v](pcuic/theories/Conversion/PCUICNormalUnivDet.v):
+`ueq_subst_instance`, two instances of a term at pointwise equivalent
+universe instances are equal up to universes (universe equality is
+semantic, so this goes through the valuations).
+
+That theorem does not suffice on its own. In the projection rule the left
+field type `F` is related by a closure to `F''`, the field type at the left
+instance `u` with the right record and parameters, while the right
+derivation types the projection at `F'`, the field type at `u'`. `F''` and
+`F'` have equal normal forms (by determinism up to universes) but are not
+joinable, so they cannot form a `type_link`, which asks for a closure
+followed by a joinable pair. The type links, and the relations of types that
+the term rules take, would have to allow their right end to be related by
+equal normal forms in the right context: a closure followed by a pair with
+equal normal forms. Their consumers (`link_prod`, `link_sort` and the rules
+that read domains off a link) would then compose the two, which is a
+refactoring of the deep lemma's motive.
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are
