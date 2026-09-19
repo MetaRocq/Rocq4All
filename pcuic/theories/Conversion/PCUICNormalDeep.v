@@ -211,12 +211,17 @@ Definition K_prop (j : normalization_judgment) : Type :=
   end.
 
 (** The rules of the deep lemma that are not proved yet, by the shape of
-    their subject: data, a neutral whose head is not a variable, and any term
-    at a record type. The obligation carries the left derivation, so it is an
+    their subject: an inductive type, a cofixpoint, a neutral whose head is
+    not a variable, and any term at a record type. The obligation carries the left derivation, so it is an
     instance of the lemma itself: true, and not yet proved (milestone D). *)
+Variant open_subject (Γ : context) : term -> Type :=
+| os_ind i u args : open_subject Γ (mkApps (tInd i u) args)
+| os_cofix mfix idx args : open_subject Γ (mkApps (tCoFix mfix idx) args)
+| os_stuck W : whne Σ Γ W -> head_var W = None -> open_subject Γ W.
+
 Variant open_judgment : normalization_judgment -> Type :=
-| oj_type Γ W n s : rigid_src (Σ := Σ) Γ W -> open_judgment (nj_type_whnf Γ W n s)
-| oj_term Γ W n A0 nA s : rigid_src (Σ := Σ) Γ W -> open_judgment (nj_normal_whnf Γ W n A0 nA s)
+| oj_type Γ W n s : open_subject Γ W -> open_judgment (nj_type_whnf Γ W n s)
+| oj_term Γ W n A0 nA s : open_subject Γ W -> open_judgment (nj_normal_whnf Γ W n A0 nA s)
 | oj_record Γ W n p mdecl idecl cdecl pdecl u args nA s :
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     open_judgment (nj_normal_whnf Γ W n (mkApps (tInd p.(proj_ind) u) args) nA s).
@@ -496,7 +501,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   intros hA hne hn es IH.
   destruct (head_var A) as [i0|] eqn:ei0;
     [|exact (hopen _ (dn_type_neutral Σ Γ A nA s s0 U hA hne hn es)
-        (oj_type Γ A nA s (rs_stuck Γ A hne ei0)))].
+        (oj_type Γ A nA s (os_stuck Γ A hne ei0)))].
   intros Δ' W' n' s' w w' hctx hh D'.
   pose proof (head_rel_var_inv hh ei0) as hN.
   - pose proof (neutral_rel_whne hctx hN hne) as hne'.
@@ -717,7 +722,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   intros hnp hnr hd0 htw hn IH IHn.
   pose proof (normal_derivation_neutral_whne hn) as hne. cbn in hne.
   destruct (head_var t) as [i0|] eqn:ei0;
-    [|exact (hopen _ hd0 (oj_term Γ t n A nA s (rs_stuck Γ t hne ei0)))].
+    [|exact (hopen _ hd0 (oj_term Γ t n A nA s (os_stuck Γ t hne ei0)))].
   intros Δ' T T' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA hcA p D'.
   assert (hnp0 : forall na D C, A <> tProd na D C) by (intros na D C e; subst; exact hnp).
   destruct (whnf_prelude w w' hctx hc rT vW hT hA_ rA vA hcA p D' hnp0 hnr)
@@ -870,6 +875,268 @@ Proof using Type.
     (whred_trans rT (whred1_whred st)) D').
 Qed.
 
+(** Extending a context by the instance of a domain. *)
+Lemma wf_local_vass_inst {Δ Ξ σ na A} :
+  wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> wf_local Σ (Ξ ,, vass na A) -> wf_local Σ (Δ ,, vass na A.[σ]).
+Proof using wfΣ.
+  intros w hs wext. destruct (All_local_env_tip wext) as [_ hj].
+  destruct hj as (hb & s0 & hA & er). cbn in hA, er.
+  constructor; [exact w|]. exact (hb, (s0; (type_inst w hs hA, er))).
+Qed.
+
+Lemma tele_rel_expand_l {Δ Δ' T T1 T' l l'} :
+  whred Σ Δ T T1 -> tele_rel Δ Δ' T1 T' l l' -> tele_rel Δ Δ' T T' l l'.
+Proof using wfΣ.
+  intros r h. destruct h; [constructor|].
+  eapply tr_cons; try eassumption. eapply whred_trans; eassumption.
+Qed.
+
+(** The telescopes of two instances are related when the two source spines
+    have equal normal forms: each product and each argument is an instance
+    of sources whose normal forms the spines record. *)
+Lemma tele_rel_of_sources {Δ Δ' Ξ Ξ' σ σ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+  (el : #|Ξ| = #|Ξ'|) (hs : Σ ;;; Δ ⊢ σ : Ξ) (hs' : Σ ;;; Δ' ⊢ σ' : Ξ')
+  (hr : clos_sub Σ Δ Δ' σ σ') {j} (D0 : normal_derivation Σ j) :
+  forall T0 args0 ns0 Tres0, j = nj_spine Ξ T0 args0 ns0 Tres0 ->
+  forall T0' args0' ns0' Tres0', normal_derivation Σ (nj_spine Ξ' T0' args0' ns0' Tres0') ->
+  normal_form_eqb Σ ns0 ns0' = true ->
+  tele_rel Δ Δ' T0.[σ] T0'.[σ'] (map (inst σ) args0) (map (inst σ') args0').
+Proof using wfΣ norm hirr.
+  induction D0; intros T00 args00 ns00 Tres00 ej; try discriminate ej; noconf ej;
+    intros T0' args0' ns0' Tres0' D0' e.
+  - (* nil *)
+    destruct args0' as [|a' rest]; [constructor|]. exfalso.
+    destruct (spine_cons_right D0' _ _ _ _ _ _ eq_refl)
+      as (? & ? & ? & ? & ? & ? & ? & ? & ? & _ & -> & _). discriminate e.
+  - (* cons *)
+    destruct args0' as [|a' rest].
+    { exfalso. rw (spine_nil_right D0' _ _ _ _ eq_refl) in e. discriminate e. }
+    destruct (spine_cons_right D0' _ _ _ _ _ _ eq_refl)
+      as (na' & A' & B' & n' & nA' & nB' & s' & s2' & ns' & r0' & -> & ha' & hB' & Dr').
+    cbn [normal_form_eqb] in e.
+    move/andP: e => [/andP [/andP [/andP [er eA] eB] en] ens]. apply eqb_eq in er.
+    pose proof (wext := wf_local_vass_inst w hs (typing_wf_local (deep_type_typing _ _ _ _ _ D0_2))).
+    pose proof (wext' := wf_local_vass_inst w' hs' (typing_wf_local (deep_type_typing _ _ _ _ _ hB'))).
+    pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r0') as r0i. cbn in r0i.
+    cbn [map].
+    eapply (tr_cons Δ Δ' _ _ na na' A.[σ] A'.[σ'] B.[up 1 σ] B'.[up 1 σ']).
+    + cbn. apply whred_refl.
+    + exact r0i.
+    + exact er.
+    + exact (cr_clos Σ Δ Δ' Ξ Ξ' A A' σ σ' el
+        (nfr_type Σ _ _ _ _ _ _ _ _ (deep_normal_boundary _ _ _ _ _ _ _ D0_1)
+          (deep_normal_boundary _ _ _ _ _ _ _ ha') eA) hs hs' hr).
+    + replace B.[up 1 σ] with B.[⇑ σ] by (apply inst_ext; symmetry; apply up_Up).
+      replace B'.[up 1 σ'] with B'.[⇑ σ'] by (apply inst_ext; symmetry; apply up_Up).
+      refine (cr_clos Σ _ _ (Ξ ,, vass na A) (Ξ' ,, vass na' A') B B' (⇑ σ) (⇑ σ') _
+        (nfr_type Σ _ _ _ _ _ _ _ _ D0_2 hB' eB)
+        (well_subst_Up wext hs) (well_subst_Up wext' hs') (clos_sub_up wext wext' hr)).
+      cbn. now rw el.
+    + exact (clos_rel_of_normal w w' el hs hs' hr D0_1 ha' en eA).
+    + pose proof (IHD0_3 _ _ _ _ eq_refl _ _ _ _ Dr' ens) as IH.
+      rw !PCUICInstConv.subst10_inst in IH.
+      replace B.[up 1 σ] with B.[⇑ σ] by (apply inst_ext; symmetry; apply up_Up).
+      replace B'.[up 1 σ'] with B'.[⇑ σ'] by (apply inst_ext; symmetry; apply up_Up).
+      exact IH.
+  - (* let *)
+    eapply tele_rel_expand_l; [|exact (IHD0 _ _ _ _ eq_refl _ _ _ _ D0' e)].
+    exact (whred_inst w hs (hirr _ _ _ w hs) (whred1_whred (dn_zeta Σ _ _ _ _ _))).
+  - (* step *)
+    eapply tele_rel_expand_l; [|exact (IHD0_2 _ _ _ _ eq_refl _ _ _ _ D0' e)].
+    exact (whred_inst w hs (hirr _ _ _ w hs) (whred1_whred D0_1)).
+Qed.
+
+(** ** Constructors *)
+
+(** An instantiation keeps the head of a term whose head is not a variable. *)
+Lemma head_var_none_head {v} : head_var v = None -> forall i, head v <> tRel i.
+Proof using Type.
+  induction v; cbn; intros e i0 e0; try discriminate; try (unfold head in e0; cbn in e0; discriminate).
+  rw head_tapp in e0. exact (IHv1 e i0 e0).
+Qed.
+
+Lemma head_inst_none {v} σ : head_var v = None -> head v.[σ] = (head v).[σ].
+Proof using Type.
+  induction v; cbn; intro e; try discriminate; try reflexivity.
+  rw !head_tapp. exact (IHv1 e).
+Qed.
+
+(** The derivation of a relevant constructor application at a type that is
+    not a product: the constructor rule, or record eta. *)
+Lemma deep_normal_construct_inv {Γ i k u args n G nG srt} :
+  deep_normal Σ Γ (mkApps (tConstruct i k u) args) n G nG srt -> Sort.is_prop srt = false ->
+  (forall na D C, whred Σ Γ G (tProd na D C) -> False) ->
+  (∑ mdecl idecl cdecl ns T, declared_constructor Σ (i, k) mdecl idecl cdecl ×
+    (n = nfConstruct i k (normal_instance u) ns) ×
+    normal_derivation Σ (nj_spine Γ (type_of_constructor mdecl cdecl (i, k) u) args ns T)) +
+  (∑ p mdecl idecl cdecl pdecl u0 args0 ns, declared_projection Σ p mdecl idecl cdecl pdecl ×
+    (n = nfConstruct p.(proj_ind) 0 (normal_instance u0) ns) ×
+    whred Σ Γ G (mkApps (tInd p.(proj_ind) u0) args0)).
+Proof using wfΣ.
+  intros h p hnp. unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ _ ?t), vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) (dn_whnf_construct Σ Γ i k u args)) as ee;
+    subst t end.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  all: try solve [exfalso; match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
+    apply (f_equal head) in e; rw !head_mkApps in e; discriminate e end].
+  - exfalso. eapply hnp. eassumption.
+  - left.
+    match goal with e : mkApps (tConstruct _ _ _) _ = mkApps (tConstruct i k u) args |- _ =>
+      destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 ->]; injection e1 as -> -> -> end.
+    eexists _, _, _, _, _. split; [eassumption|]. split; [reflexivity|eassumption].
+  - right. eexists _, _, _, _, _, _, _, _. split; [eassumption|]. split; [reflexivity|eassumption].
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee;
+      rw head_mkApps in ee; discriminate ee end.
+Qed.
+
+Lemma type_whnf_ind_inv {Γ i u args n s} :
+  normal_derivation Σ (nj_type_whnf Γ (mkApps (tInd i u) args) n s) ->
+  ∑ ns, n = nfInd i (normal_instance u) ns.
+Proof using wfΣ.
+  intro h. inversion h; subst.
+  all: try solve [exfalso; solve_discr].
+  - match goal with e : mkApps (tInd _ _) _ = mkApps (tInd i u) args |- _ =>
+      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; injection e as -> -> end.
+    now eexists.
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ (mkApps (tInd _ _) _) _ _ _) |- _ =>
+      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee;
+      rw head_mkApps in ee; discriminate ee end.
+Qed.
+
+(** A weak-head normal relevant term whose normal form is a constructor one
+    is a constructor application, or a term at a record type on the same
+    inductive. *)
+Lemma deep_normal_nfConstruct_inv {Γ t i k nu ns G nG srt} :
+  deep_normal Σ Γ t (nfConstruct i k nu ns) G nG srt -> Sort.is_prop srt = false ->
+  whnf Σ Γ t ->
+  (∑ u args mdecl idecl cdecl T, (t = mkApps (tConstruct i k u) args) ×
+    (nu = normal_instance u) × declared_constructor Σ (i, k) mdecl idecl cdecl ×
+    normal_derivation Σ (nj_spine Γ (type_of_constructor mdecl cdecl (i, k) u) args ns T)) +
+  (∑ p mdecl idecl cdecl pdecl, declared_projection Σ p mdecl idecl cdecl pdecl ×
+    (p.(proj_ind) = i)).
+Proof using wfΣ.
+  intros h p hw. unfold deep_normal in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ t ?t'), vt : normal_derivation _ (nj_whnf _ ?t') |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) hw) as ee; subst t' end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  - left. eexists _, _, _, _, _, _. split; [reflexivity|]. split; [reflexivity|]. split; eassumption.
+  - right. eexists _, _, _, _, _. split; [eassumption|reflexivity].
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ _ (nfConstruct _ _ _ _) _ _) |- _ =>
+      pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end.
+Qed.
+
+(** Terms: a constructor application, at an inductive type without
+    projections. Both sides are instances of constructor sources, whose
+    spines relate the telescopes of the two instances. *)
+Lemma K_normal_construct {Γ i k u args mdecl idecl cdecl v params T ns nI s} :
+  declared_constructor Σ (i, k) mdecl idecl cdecl -> idecl.(ind_projs) = [] ->
+  normal_derivation Σ (nj_type_whnf Γ (mkApps (tInd i v) params) nI s) ->
+  K_prop (nj_type_whnf Γ (mkApps (tInd i v) params) nI s) ->
+  K_prop (nj_spine Γ (type_of_constructor mdecl cdecl (i, k) u) args ns T) ->
+  K_whnf_prop Γ (mkApps (tConstruct i k u) args) (nfConstruct i k (normal_instance u) ns)
+    (mkApps (tInd i v) params) nI s.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+  intros hdc hprojs hI IHI IHs Δ' T_ T_' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA
+    hcA p D'.
+  assert (hnr : not_record Σ (mkApps (tInd i v) params)).
+  { intros i0 u0 a0 md id e0 hd0. apply (f_equal head) in e0. rw !head_mkApps in e0. cbn in e0.
+    injection e0 as <- _. destruct (declared_inductive_uniq (proj1 hdc) hd0) as [_ <-].
+    exact hprojs. }
+  assert (hnpI : forall na0 D0 C0, mkApps (tInd i v) params <> tProd na0 D0 C0)
+    by (intros na0 D0 C0 e0; solve_discr).
+  pose proof (hrigW := (term_sim_hyp (whred_typing gaps hHead hT rT) hA_ p rA vA hnpI hnr
+    (deep_normal_typing _ _ _ _ _ _ D').2).1).
+  destruct (whnf_prelude w w' hctx hc rT vW hT hA_ rA vA hcA p D' hnpI hnr)
+    as (W' & A0' & hh & hhA & vW' & vA0' & rA' & DW & DA).
+  destruct (IHI Δ' A0' nA' s' w w' hctx hhA DA) as [eA es].
+  pose proof (is_prop_eqb es p) as p'. split; [|exact eA].
+  (* no record on this inductive *)
+  assert (norec : forall pr md id cd pd, declared_projection Σ pr md id cd pd ->
+    pr.(proj_ind) = i -> False).
+  { intros pr md id cd pd hdp <-. destruct (record_has_projs hdp) as [hi hne]. apply hne.
+    destruct (declared_inductive_uniq (proj1 hdc) hi) as [_ <-]. exact hprojs. }
+  (* the presentation is an instance of rigid sources *)
+  remember (mkApps (tConstruct i k u) args) as W eqn:eW.
+  destruct hh as [sa sb esab|naa naa' Aa Aa' Ba Ba' era hcAa hcBa|N N' hN
+                 |Ξ Ξ' v0 v0' σ σ' hv hv' hn el hs hs' hr hwv].
+  1-2: exfalso; solve_discr.
+  1:{ exfalso. destruct (neutral_rel_head_var hN) as (i0 & ei & _).
+      rw eW head_var_mkApps in ei. discriminate ei. }
+  (* the left source is the constructor applied *)
+  assert (ev0 : ∑ args0, (v0 = mkApps (tConstruct i k u) args0) × (args = map (inst σ) args0)).
+  { destruct hv as [hd|hne ev].
+    - destruct hd as [i0 u0 a0|i0 k0 u0 a0|mf0 id0 a0]; rw inst_mkApps in eW; cbn in eW;
+        destruct (mkApps_eq_inj eW eq_refl eq_refl) as [e1 e2]; try discriminate e1.
+      injection e1 as -> -> ->. exists a0. split; [reflexivity|now symmetry].
+    - exfalso. pose proof (head_inst_none σ ev) as eh. rw eW head_mkApps in eh.
+      destruct (head v0) eqn:ehd; cbn in eh; try discriminate eh.
+      + exact (head_var_none_head ev _ ehd).
+      + pose proof (deep_whne_not_whnf_former hne) as ee. rw ehd in ee. discriminate ee. }
+  destruct ev0 as (args0 & -> & ->). clear eW.
+  destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0
+                 |n0 n0' G G' srt0 srt0' h0 h0' e0].
+  2:{ exfalso. destruct (deep_type_data (ds_construct i k u args0) h0) as (i1 & u1 & a1 & ns1 & e1 & _).
+      apply (f_equal head) in e1. rw !head_mkApps in e1. discriminate e1. }
+  2:{ exfalso. pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne h0)) as ee.
+      cbn in ee. rw head_mkApps in ee. discriminate ee. }
+  assert (hnpG : forall na D C, whred Σ Ξ G (tProd na D C) -> False).
+  { intros na D C rG. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
+    exact (rigid_not_product hInj gaps htel hrigW
+      (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h0).2) rGi). }
+  destruct (deep_normal_construct_inv h0 p0 hnpG)
+    as [(md0 & id0 & cd0 & ns0 & T0s & hdc0 & -> & D0)
+       |(pr & md & id & cd & pd & u1 & a1 & ns1 & hdp & _ & rGrec)].
+  2:{ exfalso. pose proof (whred_inst w hs (hirr _ _ _ w hs) rGrec) as rGi.
+      rw inst_mkApps in rGi. cbn in rGi. destruct (record_has_projs hdp) as [hi hne]. apply hne.
+      exact (rigid_not_record hInj gaps htel hrigW
+        (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h0).2) rGi hi). }
+  destruct (declared_constructor_uniq hdc hdc0) as [<- [<- <-]].
+  (* the right source is the same constructor applied *)
+  destruct n0' as [| | | | | | |i' k' nu' ns0'| | | | | | | | | | | | |]; try discriminate e0.
+  cbn [normal_form_eqb] in e0.
+  move/andP: e0 => [/andP [/andP [ei ek] eu] ens0]. apply eqb_eq in ei. apply eqb_eq in ek.
+  subst i' k'.
+  assert (hwv0' : whnf Σ Ξ' v0').
+  { destruct hv' as [hd'|hne' _];
+      [destruct hd'; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]
+      |now apply dn_whnf_ne]. }
+  destruct (deep_normal_nfConstruct_inv h0' p0' hwv0')
+    as [(u' & args0' & md' & id' & cd' & T0s' & -> & -> & hdc' & D0')
+       |(pr & md & id & cd & pd & hdp & epr)]; [|exfalso; exact (norec _ _ _ _ _ hdp epr)].
+  destruct (declared_constructor_uniq hdc hdc') as [<- [<- <-]].
+  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
+  (* the right derivation is the constructor rule *)
+  assert (hnp' : forall na D C, whred Σ Δ' A_' (tProd na D C) -> False).
+  { intros na D C r0.
+    pose proof (deep_whnf_unique_det rA' vA0' r0 (dn_whnf_prod Σ Δ' na D C)) as e1. subst A0'.
+    destruct (head_rel_right_prod hhA) as (na1 & A1 & B1 & e2). solve_discr. }
+  rw inst_mkApps in DW. cbn in DW.
+  destruct (deep_normal_construct_inv DW p' hnp')
+    as [(md1 & id1 & cd1 & ns1 & T1 & hdc1 & -> & D1)
+       |(pr & md & id & cd & pd & u1 & a1 & ns1 & hdp & _ & rrec)].
+  2:{ exfalso.
+      pose proof (deep_whnf_unique_det rA' vA0' rrec (dn_whnf_ind Σ Δ' _ _ _)) as e1. subst A0'.
+      destruct (deep_type_ind_inv DA) as [nsA ->]. destruct (type_whnf_ind_inv hI) as [nsI ->].
+      cbn [normal_form_eqb] in eA. move/andP: eA => [/andP [ei _] _]. apply eqb_eq in ei.
+      exact (norec _ _ _ _ _ hdp (eq_sym ei)). }
+  destruct (declared_constructor_uniq hdc hdc1) as [<- [<- <-]].
+  (* the type of a constructor is closed *)
+  pose proof (PCUICClosedTyp.declared_constructor_closed_type (u := u) hdc) as cl.
+  pose proof (PCUICClosedTyp.declared_constructor_closed_type (u := u') hdc) as cl'.
+  rw (PCUICInstConv.inst_closed0 σ _ cl) (PCUICInstConv.inst_closed0 σ' _ cl') in htele.
+  pose proof (IHs Δ' _ _ _ ns1 T1 w w' hctx htele whred_refl D1) as ens.
+  cbn [normal_form_eqb]. rw !eqb_refl eu ens. reflexivity.
+Qed.
+
 (** * The deep closure lemma
 
     By induction on the left derivation. The rules for sorts, products,
@@ -887,17 +1154,17 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   - exact (K_type_red h1 IHh2).
   - eapply K_type_sort; eassumption.
   - eapply K_type_prod; eassumption.
-  - eapply hopen; [eapply dn_type_ind; eassumption|apply oj_type; apply rs_data; constructor].
+  - eapply hopen; [eapply dn_type_ind; eassumption|apply oj_type; apply os_ind].
   - eapply K_type_neutral; eassumption.
   - eapply K_normal_irrel; eassumption.
   - eapply K_normal_red; eassumption.
   - eapply K_normal_sort; eassumption.
   - eapply K_normal_prod; eassumption.
   - eapply K_normal_fun; eassumption.
-  - eapply hopen; [eapply dn_normal_ind; eassumption|apply oj_term; apply rs_data; constructor].
-  - eapply hopen; [eapply dn_normal_construct; eassumption|apply oj_term; apply rs_data; constructor].
+  - eapply hopen; [eapply dn_normal_ind; eassumption|apply oj_term; apply os_ind].
+  - eapply K_normal_construct; eassumption.
   - eapply hopen; [eapply dn_normal_record; eassumption|eapply oj_record; eassumption].
-  - eapply hopen; [eapply dn_normal_cofix; eassumption|apply oj_term; apply rs_data; constructor].
+  - eapply hopen; [eapply dn_normal_cofix; eassumption|apply oj_term; apply os_cofix].
   - eapply K_normal_neutral; try eassumption. eapply dn_normal_neutral; eassumption.
   - apply K_spine_nil.
   - eapply K_spine_cons; eassumption.
