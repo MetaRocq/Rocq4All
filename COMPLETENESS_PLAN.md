@@ -320,22 +320,20 @@ no neutral other than an applied variable; those assumptions are gone
 a true instance of what remains to be shown:
 
 - `hirr`: instances of accepted irrelevant-match steps (milestone C);
-- `SimStuckObligation`: the simulation for an instance of a stuck source
-  whose head is not a variable (a constant without a body does not step; a
-  match, projection or fixpoint stuck on a variable steps inside its
-  principal argument or fires once the entry is a constructor);
-- `PresentStuckObligation`: the presentation of an instance of such a stuck
-  source, as `hr_inst`: an instance of rigid sources with equal normal
-  forms. The presentation of data is proved (`present_data_term`,
-  `present_data_type`): in the analysis a data source at a product type
-  absorbs the arguments of the spine like an applied variable
-  (`analysis_data_term`), so the data case only arises with an exhausted
-  spine, where the right source reduces to data with an equal normal form; a
-  right source normalized by record eta would put the left term at a record
-  type;
+- `SimStuckObligation`, `PresentStuckObligation`: the simulation and the
+  presentation for an instance of a stuck source whose head is neither a
+  variable nor a constant (a match, projection or fixpoint stuck on a
+  variable steps inside its principal argument or fires once the entry is a
+  constructor);
+- `PresentBareConstObligation`: a bare constant source applied to a spine
+  that does not come from the source. The application node that would relate
+  the domain and codomain of its type is not there, so this compares the two
+  instances of the declared type;
+- `ConstSortObligation`: two instances of a constant that is a type have
+  sorts that are propositions together;
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
-  cofixpoint, a neutral whose head is not a variable, or any term at a
-  record type. It carries the left derivation, so it is an
+  cofixpoint, a neutral whose head is neither a variable nor a constant, or
+  any term at a record type. It carries the left derivation, so it is an
   instance of the lemma itself.
 
 Proved beyond the function fragment (2026-09-19): the spine rules
@@ -350,6 +348,17 @@ propositions together (`same_prop`), not that they are equal: this is what
 its consumers use, and for an inductive type it follows from the declared
 sort (`ind_sort_prop`), whereas equality would compare the instances of a
 declared sort.
+
+Constants (2026-09-19). A neutral whose head is a constant without a body
+is treated like an applied variable: `sim_neutral` and the absorption lemma
+work for an atom head (`nf_atom`, `atom_head`), with a leaf `Qconst` in
+place of the lookup. The inferred types of two instances of a constant are
+not related by themselves (that would compare the instances of the declared
+type), so the application node just above the constant supplies the related
+domain and codomain, as instances of the sources whose normal forms it
+records (`prod_rel`, `nr_capp`); after that node the inferred types are
+linked as for variables. The neutral kind of source was removed: a bare
+neutral applied to an outer spine would have no such node.
 
 The term that steps is at a type that is neither a product nor a record
 type (`rigid_at`), which is the side condition of `dn_normal_neutral`: both
