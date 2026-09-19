@@ -420,7 +420,14 @@ universe-equivalent types. Its first piece is proved in
 universe instances are equal up to universes (universe equality is
 semantic, so this goes through the valuations).
 
-*Determinism up to universes, state (2026-09-19).* Proved in
+*Determinism up to universes, proved (2026-09-19).* `normal_derivation_udet`
+in `PCUICNormalUnivDet.v`, with the corollaries `deep_type_ueq` and
+`deep_normal_ueq`: types (or terms at types) equal up to universes, in
+contexts equal up to universes, have normal forms that are equal as normal
+forms. Its only assumptions are `wf Σ` and the existing guard-checker
+parameters. The design notes below describe how it avoids mirroring steps.
+
+*Determinism up to universes, design.* Proved in
 `PCUICNormalUnivDet.v`: the congruences of every step function for `ueq`
 (instances at equivalent universe instances, let-expansion, the predicate and
 branch contexts, branch types, `iota_red`, fixpoint and cofixpoint unfolding,
