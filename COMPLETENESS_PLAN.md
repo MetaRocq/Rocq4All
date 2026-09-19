@@ -502,9 +502,11 @@ Completeness from the closure lemma has begun (2026-09-19), in
 computation rules (`complete_whred`, since a term and its weak-head reduct
 have the same normal form) and the product congruence (`complete_prod`,
 read off the normal forms of the domain and the codomain). The application
-congruence is `complete_app` of PCUICNormalDeep.v. The congruences of
-binders will compare the two eta-long bodies in the two extended contexts,
-which the closure lemma relates.
+congruence is `complete_app` of PCUICNormalDeep.v. The binder congruence is
+`complete_eta`: at a product type the normal form is determined by the
+normal forms of the domain, of the codomain and of the eta-long body, which
+`deep_normal_fun_inv` reads off the derivation, and the eta-long body of an
+abstraction reduces to its body (`eta_body_beta`).
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
