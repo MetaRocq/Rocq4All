@@ -13,7 +13,9 @@ From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICInduction
-  PCUICEquality PCUICUnivSubst PCUICUnivSubstitutionConv.
+  PCUICEquality PCUICUnivSubst PCUICUnivSubstitutionConv PCUICCases PCUICTyping
+  PCUICCumulativitySpec PCUICGlobalEnv.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal.
 From Equations.Prop Require Import DepElim.
 
 Set Default Goal Selector "!".
@@ -98,4 +100,372 @@ Proof.
     + clear -Xv. induction Xv; cbn; constructor; auto.
 Qed.
 
+(** ** Basic properties *)
+
+Lemma ueq_refl t : ueq t t.
+Proof. unfold ueq. reflexivity. Qed.
+
+Lemma ueq_sym {t u} : ueq t u -> ueq u t.
+Proof. unfold ueq. intro h. now symmetry. Qed.
+
+Lemma ueq_trans {t u v} : ueq t u -> ueq u v -> ueq t v.
+Proof. unfold ueq. intros h h'. now transitivity u. Qed.
+
+Lemma ueq_lift n k {t t'} : ueq t t' -> ueq (lift n k t) (lift n k t').
+Proof. intro h. exact (eq_term_upto_univ_lift _ _ _ _ n 0 k _ _ h). Qed.
+
+Lemma ueq_subst {s s'} k {t t'} : All2 ueq s s' -> ueq t t' -> ueq (subst s k t) (subst s' k t').
+Proof.
+  intros hs h. eapply eq_term_upto_univ_substs; [intros ? ? x; exact x|intros ? ? x; exact x|exact h|exact hs].
+Qed.
+
+Lemma ueq_subst1 {a a' t t'} : ueq a a' -> ueq t t' -> ueq (t {0 := a}) (t' {0 := a'}).
+Proof. intros ha h. unfold subst1. apply ueq_subst; [constructor; [exact ha|constructor]|exact h]. Qed.
+
+Lemma All2_ueq_refl l : All2 ueq l l.
+Proof. induction l; constructor; [apply ueq_refl|assumption]. Qed.
+
+(** ** Contexts, position by position *)
+
+Definition uopt (o o' : option term) : Type :=
+  match o, o' with
+  | None, None => unit
+  | Some b, Some b' => ueq b b'
+  | _, _ => False
+  end.
+
+Definition udecl (d d' : context_decl) : Type :=
+  eq_binder_annot d.(decl_name) d'.(decl_name) × uopt d.(decl_body) d'.(decl_body) ×
+  ueq d.(decl_type) d'.(decl_type).
+
+Definition uctx : context -> context -> Type := All2 udecl.
+
+Lemma udecl_refl d : udecl d d.
+Proof.
+  split; [reflexivity|split; [|apply ueq_refl]]. destruct (decl_body d); [apply ueq_refl|exact tt].
+Qed.
+
+Lemma uctx_refl Γ : uctx Γ Γ.
+Proof. induction Γ; constructor; [apply udecl_refl|assumption]. Qed.
+
+Lemma udecl_map {f g d d'} : (forall t t', ueq t t' -> ueq (f t) (g t')) ->
+  udecl d d' -> udecl (map_decl f d) (map_decl g d').
+Proof.
+  intros hf (hn & hb & ht). split; [exact hn|split; [|exact (hf _ _ ht)]].
+  destruct d as [na [b|] T], d' as [na' [b'|] T']; cbn in *; try contradiction; auto.
+Qed.
+
+Lemma uctx_fold_context_k {f g Γ Γ'} :
+  (forall k t t', ueq t t' -> ueq (f k t) (g k t')) -> uctx Γ Γ' ->
+  uctx (fold_context_k f Γ) (fold_context_k g Γ').
+Proof.
+  intros hf h. induction h as [|d d' Γ Γ' hd h IH]; [constructor|].
+  rw !fold_context_k_snoc0. rw -(All2_length h). constructor; [|exact IH].
+  exact (udecl_map (hf _) hd).
+Qed.
+
+Lemma uctx_subst_context {s s'} k {Γ Γ'} : All2 ueq s s' -> uctx Γ Γ' ->
+  uctx (subst_context s k Γ) (subst_context s' k Γ').
+Proof. intros hs. apply uctx_fold_context_k. intros k' t t'. exact (ueq_subst _ hs). Qed.
+
+Lemma uctx_lift_context n k {Γ Γ'} : uctx Γ Γ' -> uctx (lift_context n k Γ) (lift_context n k Γ').
+Proof. apply uctx_fold_context_k. intros k' t t'. exact (ueq_lift _ _). Qed.
+
+Lemma uctx_app {Γ Γ' Δ Δ'} : uctx Γ Γ' -> uctx Δ Δ' -> uctx (Γ ,,, Δ) (Γ' ,,, Δ').
+Proof. intros h h'. unfold uctx, app_context. apply All2_app; assumption. Qed.
+
+Lemma uctx_subst_instance {u u'} Γ :
+  cmp_universe_instance (eq_universe φ) u u' -> uctx (subst_instance u Γ) (subst_instance u' Γ).
+Proof.
+  intro hu. induction Γ as [|[na [b|] T] Γ IH]; [constructor| |]; constructor; try exact IH.
+  all: split; [reflexivity|split; cbn; try exact tt]; now apply ueq_subst_instance.
+Qed.
+
+Lemma uctx_length {Γ Γ'} : uctx Γ Γ' -> #|Γ| = #|Γ'|.
+Proof. exact (All2_length). Qed.
+
+Lemma uctx_assumptions {Γ Γ'} : uctx Γ Γ' -> context_assumptions Γ = context_assumptions Γ'.
+Proof.
+  induction 1 as [|[na [b|] T] [na' [b'|] T'] Γ Γ' (_ & hb & _) _ IH]; cbn in *; try contradiction; congruence.
+Qed.
+
+Lemma uctx_reln {Γ Γ'} acc n : uctx Γ Γ' -> reln acc n Γ = reln acc n Γ'.
+Proof.
+  intro h. revert acc n.
+  induction h as [|[na [b|] T] [na' [b'|] T'] Γ Γ' (_ & hb & _) _ IH]; intros acc n;
+    cbn in *; try contradiction; auto.
+Qed.
+
+Lemma uctx_to_extended_list_k {Γ Γ'} k : uctx Γ Γ' -> to_extended_list_k Γ k = to_extended_list_k Γ' k.
+Proof. exact (uctx_reln [] k). Qed.
+
+Lemma ueq_extended_subst {Γ Γ'} n : uctx Γ Γ' -> All2 ueq (extended_subst Γ n) (extended_subst Γ' n).
+Proof.
+  intro h. revert n.
+  induction h as [|[na [b|] T] [na' [b'|] T'] Γ Γ' (_ & hb & _) h IH]; intro n;
+    cbn in *; try contradiction; constructor; auto.
+  - rw (uctx_assumptions h) (All2_length (IH n)). apply ueq_subst; [exact (IH n)|].
+    now apply ueq_lift.
+  - apply ueq_refl.
+Qed.
+
+Lemma ueq_expand_lets_k {Γ Γ'} k {t t'} : uctx Γ Γ' -> ueq t t' ->
+  ueq (expand_lets_k Γ k t) (expand_lets_k Γ' k t').
+Proof.
+  intros h ht. unfold expand_lets_k. rw (uctx_assumptions h) (uctx_length h).
+  apply ueq_subst; [exact (ueq_extended_subst 0 h)|now apply ueq_lift].
+Qed.
+
+Lemma uctx_expand_lets_k_ctx {Γ Γ'} k {Δ Δ'} : uctx Γ Γ' -> uctx Δ Δ' ->
+  uctx (expand_lets_k_ctx Γ k Δ) (expand_lets_k_ctx Γ' k Δ').
+Proof.
+  intros h hd. unfold expand_lets_k_ctx. rw (uctx_assumptions h) (uctx_length h).
+  apply uctx_subst_context; [exact (ueq_extended_subst 0 h)|now apply uctx_lift_context].
+Qed.
+
+Lemma ueq_inds m {u u'} l :
+  cmp_universe_instance (eq_universe φ) u u' -> All2 ueq (inds m u l) (inds m u' l).
+Proof.
+  intro hu. unfold inds. induction #|l|; constructor; auto.
+  constructor. cbn. exact hu.
+Qed.
+
+(** Contexts that differ only by the names of their binders. *)
+Lemma uctx_set_binder_names {nas nas' Γ Γ'} :
+  All2 eq_binder_annot nas nas' -> uctx Γ Γ' ->
+  uctx (map2 set_binder_name nas Γ) (map2 set_binder_name nas' Γ').
+Proof.
+  intro hn. revert Γ Γ'. induction hn as [|na na' nas nas' e hn IH]; intros Γ Γ' h; [constructor|].
+  destruct h as [|d d' Γ Γ' (_ & hb & ht) h]; [constructor|]. cbn. constructor; [|exact (IH _ _ h)].
+  exact (e, (hb, ht)).
+Qed.
+
+Lemma forget_types_names {Γ Γ'} : eq_context_upto_names Γ Γ' ->
+  All2 eq_binder_annot (forget_types Γ) (forget_types Γ').
+Proof. induction 1 as [|d d' Γ Γ' [] _ IH]; constructor; assumption. Qed.
+
+(** Contexts that differ only by names, at pointwise equivalent universe
+    instances. *)
+Lemma uctx_names_subst_instance {u u' Γ Γ'} :
+  cmp_universe_instance (eq_universe φ) u u' -> eq_context_upto_names Γ Γ' ->
+  uctx (subst_instance u Γ) (subst_instance u' Γ').
+Proof.
+  intro hu. induction 1 as [|d d' Γ Γ' [na na' T e|na na' b T e] _ IH]; constructor; try exact IH.
+  all: split; [exact e|split; cbn; try exact tt]; now apply ueq_subst_instance.
+Qed.
+
+Lemma uctx_inst_case_context {pars pars' u u' Γ Γ'} :
+  All2 ueq pars pars' -> cmp_universe_instance (eq_universe φ) u u' -> eq_context_upto_names Γ Γ' ->
+  uctx (inst_case_context pars u Γ) (inst_case_context pars' u' Γ').
+Proof.
+  intros hp hu hn. unfold inst_case_context. apply uctx_subst_context.
+  - now apply All2_rev.
+  - exact (uctx_names_subst_instance hu hn).
+Qed.
+
+(** ** Applications, binders and the functions of matches *)
+
+Lemma ueq_napp {t t'} n : ueq t t' ->
+  eq_term_upto_univ_napp empty_global_env (compare_universe φ) (compare_sort φ) Conv n t t'.
+Proof.
+  intro h. eapply (eq_term_upto_univ_leq _ _ _ Conv 0 n); [intros ? ? x; exact x|intros ? ? x; exact x|lia|exact h].
+Qed.
+
+Lemma ueq_mkApps {f f' l l'} : ueq f f' -> All2 ueq l l' -> ueq (mkApps f l) (mkApps f' l').
+Proof. intros hf hl. apply eq_term_upto_univ_mkApps; [exact (ueq_napp _ hf)|exact hl]. Qed.
+
+Lemma ueq_mkLambda_or_LetIn {d d' t t'} : udecl d d' -> ueq t t' ->
+  ueq (mkLambda_or_LetIn d t) (mkLambda_or_LetIn d' t').
+Proof.
+  intros (hn & hb & hT) h. destruct d as [na [b|] T], d' as [na' [b'|] T']; cbn in *; try contradiction.
+  - constructor; assumption.
+  - constructor; assumption.
+Qed.
+
+Lemma ueq_it_mkLambda_or_LetIn {Γ Γ' t t'} : uctx Γ Γ' -> ueq t t' ->
+  ueq (it_mkLambda_or_LetIn Γ t) (it_mkLambda_or_LetIn Γ' t').
+Proof.
+  intro h. revert t t'. induction h as [|d d' Γ Γ' hd h IH]; intros t t' ht; [exact ht|].
+  cbn. apply IH. exact (ueq_mkLambda_or_LetIn hd ht).
+Qed.
+
+Definition upred (p p' : predicate term) : Type := eq_predicate ueq (eq_universe φ) p p'.
+
+Lemma All2_eq_context_upto_names_refl Γ : eq_context_upto_names Γ Γ.
+Proof. induction Γ as [|[na [b|] T] Γ IH]; constructor; auto; constructor; reflexivity. Qed.
+
+Lemma uctx_case_predicate_context ind mdecl idecl {p p'} : upred p p' ->
+  uctx (case_predicate_context ind mdecl idecl p) (case_predicate_context ind mdecl idecl p').
+Proof.
+  intros (hpars & _ & hu & hctx & _). unfold case_predicate_context, case_predicate_context_gen.
+  apply uctx_set_binder_names; [exact (forget_types_names hctx)|].
+  unfold pre_case_predicate_context_gen.
+  exact (uctx_inst_case_context hpars hu (All2_eq_context_upto_names_refl _)).
+Qed.
+
+Lemma uctx_case_branch_context_gen ind mdecl {pars pars' u u' nas nas'} cdecl :
+  All2 ueq pars pars' -> cmp_universe_instance (eq_universe φ) u u' -> All2 eq_binder_annot nas nas' ->
+  uctx (case_branch_context_gen ind mdecl pars u nas cdecl) (case_branch_context_gen ind mdecl pars' u' nas' cdecl).
+Proof.
+  intros hp hu hn. unfold case_branch_context_gen. apply uctx_set_binder_names; [exact hn|].
+  unfold pre_case_branch_context_gen.
+  exact (uctx_inst_case_context hp hu (All2_eq_context_upto_names_refl _)).
+Qed.
+
+Lemma ueq_case_branch_type_gen ind mdecl idecl {pars pars' u u' nas nas' ptm ptm'} i cdecl :
+  All2 ueq pars pars' -> cmp_universe_instance (eq_universe φ) u u' -> All2 eq_binder_annot nas nas' ->
+  ueq ptm ptm' ->
+  uctx (case_branch_type_gen ind mdecl idecl pars u nas ptm i cdecl).1
+       (case_branch_type_gen ind mdecl idecl pars' u' nas' ptm' i cdecl).1 ×
+  ueq (case_branch_type_gen ind mdecl idecl pars u nas ptm i cdecl).2
+      (case_branch_type_gen ind mdecl idecl pars' u' nas' ptm' i cdecl).2.
+Proof.
+  intros hp hu hn ht. cbn. split; [exact (uctx_case_branch_context_gen ind mdecl cdecl hp hu hn)|].
+  apply ueq_mkApps; [now apply ueq_lift|]. apply All2_app.
+  - apply All2_map. clear -hp hu. induction (cstr_indices cdecl) as [|x l IH]; constructor; [|exact IH].
+    apply ueq_subst; [now apply All2_rev|].
+    apply ueq_expand_lets_k; [exact (uctx_subst_instance _ hu)|].
+    apply ueq_subst; [exact (ueq_inds _ _ hu)|]. now apply ueq_subst_instance.
+  - constructor; [|constructor]. apply ueq_mkApps.
+    + constructor. cbn. exact hu.
+    + apply All2_app; [|apply All2_ueq_refl]. apply All2_map. clear -hp.
+      induction hp; constructor; [now apply ueq_lift|assumption].
+Qed.
+
+Definition ubranch (br br' : branch term) : Type := eq_branch ueq br br'.
+
+Lemma ueq_iota_red npar {p p' args args' br br'} :
+  upred p p' -> All2 ueq args args' -> ubranch br br' ->
+  ueq (iota_red npar p args br) (iota_red npar p' args' br').
+Proof.
+  intros (hpars & _ & hu & _) ha (hctx & hb). unfold iota_red.
+  apply ueq_subst; [apply All2_rev; now apply All2_skipn|].
+  apply ueq_expand_lets_k; [|exact hb].
+  exact (uctx_inst_case_context hpars hu hctx).
+Qed.
+
+Definition umfix (mfix mfix' : mfixpoint term) : Type := eq_mfixpoint ueq mfix mfix'.
+
+Lemma ueq_fix_subst {mfix mfix'} : umfix mfix mfix' -> All2 ueq (fix_subst mfix) (fix_subst mfix').
+Proof.
+  intro h. unfold fix_subst. rw -(All2_length h).
+  induction #|mfix|; constructor; [constructor; exact h|assumption].
+Qed.
+
+Lemma ueq_cofix_subst {mfix mfix'} : umfix mfix mfix' -> All2 ueq (cofix_subst mfix) (cofix_subst mfix').
+Proof.
+  intro h. unfold cofix_subst. rw -(All2_length h).
+  induction #|mfix|; constructor; [constructor; exact h|assumption].
+Qed.
+
+Lemma umfix_nth {mfix mfix' idx d} : umfix mfix mfix' -> nth_error mfix idx = Some d ->
+  ∑ d', (nth_error mfix' idx = Some d') × ueq d.(dtype) d'.(dtype) × ueq d.(dbody) d'.(dbody) ×
+    (d.(rarg) = d'.(rarg)) × eq_binder_annot d.(dname) d'.(dname).
+Proof.
+  intros h e. destruct (All2_nth_error_Some _ _ h e) as (d' & e' & hd). exists d'. split; [exact e'|exact hd].
+Qed.
+
+Lemma ueq_unfold_fix {mfix mfix' idx narg fn} : umfix mfix mfix' ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  ∑ fn', (unfold_fix mfix' idx = Some (narg, fn')) × ueq fn fn'.
+Proof.
+  intros h e. unfold unfold_fix in *. destruct (nth_error mfix idx) as [d|] eqn:ed; [|discriminate e].
+  noconf e. destruct (umfix_nth h ed) as (d' & -> & _ & hb & er & _).
+  exists (subst0 (fix_subst mfix') (dbody d')). rw -er. split; [reflexivity|].
+  exact (ueq_subst 0 (ueq_fix_subst h) hb).
+Qed.
+
+Lemma ueq_unfold_cofix {mfix mfix' idx narg fn} : umfix mfix mfix' ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  ∑ fn', (unfold_cofix mfix' idx = Some (narg, fn')) × ueq fn fn'.
+Proof.
+  intros h e. unfold unfold_cofix in *. destruct (nth_error mfix idx) as [d|] eqn:ed; [|discriminate e].
+  noconf e. destruct (umfix_nth h ed) as (d' & -> & _ & hb & er & _).
+  exists (subst0 (cofix_subst mfix') (dbody d')). rw -er. split; [reflexivity|].
+  exact (ueq_subst 0 (ueq_cofix_subst h) hb).
+Qed.
+
+Lemma ueq_make_projections ci {c c' pars pars' idx idx' u u' pctx pctx'} bctx {ctx ctx' args args'} :
+  ueq c c' -> All2 ueq pars pars' -> All2 ueq idx idx' -> cmp_universe_instance (eq_universe φ) u u' ->
+  eq_context_upto_names pctx pctx' -> #|ctx| = #|ctx'| -> uctx args args' ->
+  All2 ueq (make_projections ci c pars idx u pctx bctx ctx args)
+    (make_projections ci c' pars' idx' u' pctx' bctx ctx' args').
+Proof.
+  intros hc hp hi hu hn el h.
+  induction h as [|[na [b|] T] [na' [b'|] T'] args args' (_ & hb & hT) h IH]; cbn in *;
+    try contradiction; [constructor|exact IH|].
+  constructor; [|exact IH]. constructor; [|exact hc|].
+  - repeat split; cbn; try assumption.
+    rw (All2_length hn). apply ueq_lift. apply ueq_subst; [exact IH|].
+    exact (ueq_expand_lets_k 0 h hT).
+  - constructor; [|constructor]. split; cbn; [apply All2_eq_context_upto_names_refl|].
+    rw el (All2_length h). apply ueq_refl.
+Qed.
+
 End UnivEq.
+
+(** * The irrelevant-case data of universe-equivalent matches *)
+
+Section IrrelevantCase.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Local Abbreviation φ := (global_ext_constraints Σ).
+
+Lemma ueq_case_predicate_term ci mdecl idecl {p p'} : upred φ p p' ->
+  ueq φ (case_predicate_term ci mdecl idecl p) (case_predicate_term ci mdecl idecl p').
+Proof.
+  intro hp. unfold case_predicate_term.
+  apply ueq_it_mkLambda_or_LetIn; [exact (uctx_case_predicate_context φ _ _ _ hp)|].
+  exact hp.2.2.2.2.
+Qed.
+
+Lemma ueq_case_branch_result ci mdecl idecl {p p' br br'} cdecl :
+  upred φ p p' -> ubranch φ br br' ->
+  uctx φ (case_branch_result ci mdecl idecl p br cdecl).1 (case_branch_result ci mdecl idecl p' br' cdecl).1 ×
+  ueq φ (case_branch_result ci mdecl idecl p br cdecl).2 (case_branch_result ci mdecl idecl p' br' cdecl).2.
+Proof.
+  intros hp hb. unfold case_branch_result, case_branch_type.
+  apply ueq_case_branch_type_gen.
+  - exact hp.1.
+  - exact hp.2.2.1.
+  - exact (forget_types_names hb.1).
+  - exact (ueq_case_predicate_term ci mdecl idecl hp).
+Qed.
+
+Lemma ueq_irrelevant_case {Γ Γ' ci p p' c c' brs brs'}
+    (d : irrelevant_case_data Σ Γ ci p c brs) (d' : irrelevant_case_data Σ Γ' ci p' c' brs') :
+  upred φ p p' -> ueq φ c c' -> eq_branches (ueq φ) brs brs' ->
+  (ic_mdecl d = ic_mdecl d') × (ic_idecl d = ic_idecl d') × (ic_cdecl d = ic_cdecl d') ×
+  uctx φ (case_branch_result ci (ic_mdecl d) (ic_idecl d) p (ic_branch d) (ic_cdecl d)).1
+    (case_branch_result ci (ic_mdecl d') (ic_idecl d') p' (ic_branch d') (ic_cdecl d')).1 ×
+  ueq φ (ic_left d) (ic_left d') × ueq φ (ic_right d) (ic_right d') × ueq φ (ic_reduct d) (ic_reduct d').
+Proof.
+  intros hp hc hbrs.
+  pose proof (ic_declared d) as hd. pose proof (ic_declared d') as hd'.
+  unshelve eapply declared_inductive_to_gen in hd, hd'; tea.
+  destruct (declared_inductive_inj hd hd') as [em0 ei0].
+  pose proof (eq_sym em0) as em. pose proof (eq_sym ei0) as ei. clear em0 ei0.
+  assert (ec : ic_cdecl d = ic_cdecl d').
+  { pose proof (ic_one_constructor d) as h. rw ei (ic_one_constructor d') in h. congruence. }
+  assert (hb : ubranch φ (ic_branch d) (ic_branch d')).
+  { pose proof (ic_one_branch d) as h. pose proof (ic_one_branch d') as h'. rw h h' in hbrs.
+    now depelim hbrs. }
+  destruct (ueq_case_branch_result ci (ic_mdecl d) (ic_idecl d) (ic_cdecl d) hp hb) as [hctx hty].
+  split; [exact em|split; [exact ei|split; [exact ec|]]].
+  unfold ic_left, ic_right, ic_reduct, case_comparison_left. rw -em -ei -ec.
+  split; [exact hctx|]. split; [|split; [exact hty|]].
+  - rw (uctx_length φ hctx). apply ueq_lift. unfold case_result_type.
+    apply ueq_mkApps; [exact (ueq_case_predicate_term ci _ _ hp)|].
+    rw -(ic_pindices d) -(ic_pindices d'). apply All2_app; [exact hp.2.1|].
+    constructor; [exact hc|constructor].
+  - apply ueq_iota_red; [exact hp| |exact hb].
+    apply All2_rev. apply ueq_make_projections.
+    + exact hc.
+    + exact hp.1.
+    + exact hp.2.1.
+    + exact hp.2.2.1.
+    + exact hp.2.2.2.1.
+    + exact (uctx_length φ hctx).
+    + exact hctx.
+Qed.
+
+End IrrelevantCase.
