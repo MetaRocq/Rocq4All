@@ -15,7 +15,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICInduction
   PCUICEquality PCUICUnivSubst PCUICUnivSubstitutionConv PCUICCases PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal PCUICNormalReduction.
 From Equations.Prop Require Import DepElim.
 
 Set Default Goal Selector "!".
@@ -271,6 +271,15 @@ Proof.
   intro h. eapply (eq_term_upto_univ_leq _ _ _ Conv 0 n); [intros ? ? x; exact x|intros ? ? x; exact x|lia|exact h].
 Qed.
 
+(** Without a global environment, the number of arguments a term is applied
+    to does not matter: no inductive has a variance. *)
+Lemma ueq_napp_any {t t'} n m :
+  eq_term_upto_univ_napp empty_global_env (compare_universe φ) (compare_sort φ) Conv n t t' ->
+  eq_term_upto_univ_napp empty_global_env (compare_universe φ) (compare_sort φ) Conv m t t'.
+Proof.
+  induction t in t', n, m |- * using term_forall_list_ind; intro h; depelim h; constructor; eauto.
+Qed.
+
 Lemma ueq_mkApps {f f' l l'} : ueq f f' -> All2 ueq l l' -> ueq (mkApps f l) (mkApps f' l').
 Proof. intros hf hl. apply eq_term_upto_univ_mkApps; [exact (ueq_napp _ hf)|exact hl]. Qed.
 
@@ -469,3 +478,165 @@ Proof.
 Qed.
 
 End IrrelevantCase.
+
+(** * Steps up to universes *)
+
+Section Steps.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Local Abbreviation φ := (global_ext_constraints Σ).
+
+Lemma uctx_lookup {Γ Γ' i d} : uctx φ Γ Γ' -> nth_error Γ i = Some d ->
+  ∑ d', (nth_error Γ' i = Some d') × udecl φ d d'.
+Proof. intros h e. exact (All2_nth_error_Some _ _ h e). Qed.
+
+Lemma ueq_isConstruct_app {a a'} : ueq φ a a' -> isConstruct_app a = true -> isConstruct_app a' = true.
+Proof.
+  intros h hc. unfold isConstruct_app in hc |- *.
+  destruct (decompose_app a) as [hd tl] eqn:eda; cbn in hc. destruct hd; try discriminate hc.
+  pose proof (decompose_app_inv eda). subst a.
+  destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ h) as (h0 & l0 & (hh & _) & ->).
+  depelim hh. now rw decompose_app_mkApps.
+Qed.
+
+Lemma udet_step j (h : normal_derivation Σ j) :
+  normal_step_property (fun Γ t v => forall Γ' t' v', uctx φ Γ Γ' -> ueq φ t t' ->
+    whred1 Σ Γ' t' v' -> ueq φ v v') j.
+Proof.
+  induction h; cbn [normal_step_property] in *; try exact tt;
+    intros Γ' t' v' hΓ ht h'; unfold whred1 in h'.
+  - (* beta *)
+    unfold ueq in ht. depelim ht. depelim ht1. depelim h'.
+    + exact (ueq_subst1 φ ht2 ht1_2).
+    + exfalso. pose proof (e' := f_equal head H). rw head_mkApps in e'. discriminate e'.
+    + exfalso. pose proof (e' := f_equal head H). rw head_mkApps in e'. discriminate e'.
+    + exfalso. eapply deep_whred1_tLambda; eassumption.
+  - (* zeta *)
+    unfold ueq in ht. depelim ht. depelim h'. exact (ueq_subst1 φ ht1 ht3).
+  - (* a local definition *)
+    unfold ueq in ht. depelim ht. depelim h'.
+    destruct (nth_error Γ i) as [dl|] eqn:el; cbn in e; [|discriminate e].
+    destruct (uctx_lookup hΓ el) as (dr & er & (_ & hb & _)). rw er in e0. cbn in e0.
+    destruct dl as [? [bl|] ?], dr as [? [br|] ?]; cbn in *; try discriminate; noconf e; noconf e0.
+    apply ueq_lift. exact hb.
+  - (* delta *)
+    unfold ueq in ht. depelim ht. depelim h'.
+    unshelve eapply declared_constant_to_gen in d, d0; tea.
+    pose proof (declared_constant_inj _ _ d d0). subst decl0. rw e in e0. noconf e0.
+    now apply ueq_subst_instance.
+  - (* relevant iota *)
+    unfold ueq in ht. depelim ht.
+    destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ ht) as (h0 & l0 & (hh & hl) & ->).
+    depelim hh. depelim h'.
+    + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst args0.
+      destruct (All2_nth_error_Some _ _ e3 e0) as (br1 & e7 & hbr). rw e5 in e7. noconf e7.
+      exact (ueq_iota_red φ _ e2 hl hbr).
+    + exfalso. pose proof (ic_relevance d). congruence.
+    + exfalso. pose proof (e' := f_equal head H). rw !head_mkApps in e'. discriminate e'.
+    + exfalso. eapply deep_whred1_tConstruct; eassumption.
+  - (* irrelevant iota *)
+    unfold ueq in ht. depelim ht. depelim h'.
+    + exfalso. pose proof (ic_relevance d). congruence.
+    + exact (ueq_irrelevant_case d d0 e0 ht e1).2.2.2.2.2.2.
+    + exfalso. pose proof (ic_relevance d). congruence.
+    + exfalso. pose proof (ic_relevance d). congruence.
+  - (* cofixpoint under a match *)
+    unfold ueq in ht. depelim ht.
+    destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ ht) as (h0 & l0 & (hh & hl) & ->).
+    depelim hh. depelim h'.
+    + exfalso. pose proof (e' := f_equal head H). rw !head_mkApps in e'. discriminate e'.
+    + exfalso. pose proof (ic_relevance d). congruence.
+    + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      match goal with hm : eq_mfixpoint _ mfix mfix' |- _ =>
+        destruct (ueq_unfold_cofix φ hm e0) as (fn' & ef & hf) end.
+      match goal with hu : unfold_cofix mfix' idx = Some _ |- _ => rw ef in hu; noconf hu end.
+      constructor; [exact e1| |exact e2]. exact (ueq_mkApps φ hf hl).
+    + exfalso. eapply deep_whred1_tCoFix; eassumption.
+  - (* cofixpoint under a projection *)
+    unfold ueq in ht. depelim ht.
+    destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ ht) as (h0 & l0 & (hh & hl) & ->).
+    depelim hh. depelim h'.
+    + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      match goal with hm : eq_mfixpoint _ mfix mfix' |- _ =>
+        destruct (ueq_unfold_cofix φ hm e) as (fn' & ef & hf) end.
+      match goal with hu : unfold_cofix mfix' idx = Some _ |- _ => rw ef in hu; noconf hu end.
+      constructor. exact (ueq_mkApps φ hf hl).
+    + exfalso. pose proof (e' := f_equal head H). rw !head_mkApps in e'. discriminate e'.
+    + exfalso. eapply deep_whred1_tCoFix; eassumption.
+  - (* projection of a constructor *)
+    unfold ueq in ht. depelim ht.
+    destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ ht) as (h0 & l0 & (hh & hl) & ->).
+    depelim hh. depelim h'.
+    + exfalso. pose proof (e' := f_equal head H). rw !head_mkApps in e'. discriminate e'.
+    + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      destruct (All2_nth_error_Some _ _ hl e) as (a1 & e1 & ha). rw e0 in e1. noconf e1. exact ha.
+    + exfalso. eapply deep_whred1_tConstruct; eassumption.
+  - (* fixpoint *)
+    unfold ueq in ht. depelim ht.
+    destruct (eq_term_upto_univ_napp_mkApps_l_inv _ _ _ _ _ _ _ _ ht1) as (h0 & l0 & (hh & hl) & ->).
+    depelim hh.
+    match goal with hm : eq_mfixpoint _ mfix mfix' |- _ => rename hm into hmf end.
+    destruct (ueq_unfold_fix φ hmf e) as (fn' & ef & hf).
+    depelim h'.
+    + exfalso. pose proof (e' := f_equal head H). rw head_mkApps in e'. discriminate e'.
+    + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      match goal with hu : unfold_fix mfix' idx = Some _ |- _ => rw ef in hu; noconf hu end.
+      apply ueq_mkApps; [exact hf|]. apply All2_app; [exact hl|constructor; [exact ht2|constructor]].
+    + exfalso. destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      pose proof (ueq_isConstruct_app ht2 e2) as hc.
+      unfold isConstruct_app in hc. destruct (decompose_app u') as [hd tl] eqn:eda; cbn in hc.
+      destruct hd; try discriminate hc. pose proof (decompose_app_inv eda). subst u'.
+      eapply deep_whred1_tConstruct; eassumption.
+    + exfalso. eapply deep_whred1_tFix_short; [exact ef| |eassumption]. rw -(All2_length hl). lia.
+  - (* the argument of a fixpoint *)
+    unfold ueq in ht. depelim ht.
+    destruct (eq_term_upto_univ_napp_mkApps_l_inv _ _ _ _ _ _ _ _ ht1) as (h0 & l0 & (hh & hl) & ->).
+    depelim hh.
+    match goal with hm : eq_mfixpoint _ mfix mfix' |- _ => rename hm into hmf end.
+    destruct (ueq_unfold_fix φ hmf e) as (fn' & ef & hf).
+    depelim h'.
+    + exfalso. pose proof (e' := f_equal head H). rw head_mkApps in e'. discriminate e'.
+    + exfalso. destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      match goal with hc0 : isConstruct_app u' = true |- _ =>
+        pose proof (ueq_isConstruct_app (ueq_sym φ ht2) hc0) as hc end.
+      unfold isConstruct_app in hc. destruct (decompose_app a) as [hd tl] eqn:eda; cbn in hc.
+      destruct hd; try discriminate hc. pose proof (decompose_app_inv eda). subst a.
+      eapply deep_whred1_tConstruct; eassumption.
+    + destruct (mkApps_eq_inj H eq_refl eq_refl) as [hhd htl]. noconf hhd. subst.
+      constructor; [exact ht1|exact (IHh _ _ _ hΓ ht2 ltac:(eassumption))].
+    + exfalso. eapply deep_whred1_tFix_short; [exact ef| |eassumption]. rw -(All2_length hl). lia.
+  - (* the head of an application *)
+    unfold ueq in ht. depelim ht. pose proof (ht1' := ueq_napp_any φ 1 0 ht1). depelim h'.
+    + exfalso. depelim ht1'. eapply deep_whred1_tLambda; exact h.
+    + exfalso. pose proof (hs := ueq_sym φ ht1'). unfold ueq in hs.
+      destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ hs) as (h0 & l0 & (hh & hl) & ->).
+      depelim hh. match goal with hm : eq_mfixpoint _ mfix mfix' |- _ => rename hm into hmf end.
+      destruct (ueq_unfold_fix φ hmf e) as (fn' & ef & _).
+      eapply deep_whred1_tFix_short; [exact ef| |exact h]. rw -(All2_length hl). lia.
+    + exfalso. pose proof (hs := ueq_sym φ ht1'). unfold ueq in hs.
+      destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ hs) as (h0 & l0 & (hh & hl) & ->).
+      depelim hh. match goal with hm : eq_mfixpoint _ mfix mfix' |- _ => rename hm into hmf end.
+      destruct (ueq_unfold_fix φ hmf e) as (fn' & ef & _).
+      eapply deep_whred1_tFix_short; [exact ef| |exact h]. rw -(All2_length hl). lia.
+    + constructor; [exact (ueq_napp φ 1 (IHh _ _ _ hΓ ht1' ltac:(eassumption)))|exact ht2].
+  - (* the scrutinee of a match *)
+    unfold ueq in ht. depelim ht. depelim h'.
+    + exfalso. pose proof (hs := ueq_sym φ ht). unfold ueq in hs.
+      destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ hs) as (h0 & l0 & (hh & hl) & ->).
+      depelim hh. eapply deep_whred1_tConstruct; exact h.
+    + exfalso. pose proof (ic_relevance d). congruence.
+    + exfalso. pose proof (hs := ueq_sym φ ht). unfold ueq in hs.
+      destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ hs) as (h0 & l0 & (hh & hl) & ->).
+      depelim hh. eapply deep_whred1_tCoFix; exact h.
+    + constructor; [assumption|exact (IHh _ _ _ hΓ ht ltac:(eassumption))|assumption].
+  - (* the argument of a projection *)
+    unfold ueq in ht. depelim ht. depelim h'.
+    + exfalso. pose proof (hs := ueq_sym φ ht). unfold ueq in hs.
+      destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ hs) as (h0 & l0 & (hh & hl) & ->).
+      depelim hh. eapply deep_whred1_tCoFix; exact h.
+    + exfalso. pose proof (hs := ueq_sym φ ht). unfold ueq in hs.
+      destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ hs) as (h0 & l0 & (hh & hl) & ->).
+      depelim hh. eapply deep_whred1_tConstruct; exact h.
+    + constructor. exact (IHh _ _ _ hΓ ht ltac:(eassumption)).
+Qed.
+
+End Steps.
