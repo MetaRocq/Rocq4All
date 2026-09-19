@@ -13,13 +13,14 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec
   PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin PCUICWfUniverses
-  PCUICSubstitution.
+  PCUICSubstitution PCUICSubslet PCUICWeakeningTyp PCUICUnivSubstitutionTyp
+  PCUICValidityProj PCUICProjTypeValid PCUICEquality.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalFormEquality PCUICNormalReduction PCUICNormalDet PCUICNormalSound
   PCUICNormalRename PCUICNormalInjectivity PCUICNormalComplete PCUICAlgoConvSound
   PCUICNormalTransport PCUICNormalInst PCUICNormalClosure PCUICNormalSource
   PCUICNormalEta PCUICNormalUnivDet PCUICNormalRecord PCUICAlgoConvCompleteness PCUICAlgoConvInversion PCUICNormalSim
-  PCUICNormalSimTyping PCUICNormalSimTerm PCUICNormalHeadRel.
+  PCUICNormalSimTyping PCUICNormalSimTerm PCUICNormalHeadRel PCUICNormalSpine.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -324,11 +325,7 @@ Variant open_judgment : normalization_judgment -> Type :=
 | oj_term Γ W n A0 nA s : open_subject Γ W -> open_judgment (nj_normal_whnf Γ W n A0 nA s)
 | oj_record Γ W n p mdecl idecl cdecl pdecl u args nA s :
     declared_projection Σ p mdecl idecl cdecl pdecl ->
-    open_judgment (nj_normal_whnf Γ W n (mkApps (tInd p.(proj_ind) u) args) nA s)
-(* A projection of a neutral: its field type is instantiated at the universe
-   instance of the inferred record type, so its rule compares two instances of
-   the declared field type. *)
-| oj_proj Γ p c n T s : open_judgment (nj_neutral Γ (tProj p c) n T s).
+    open_judgment (nj_normal_whnf Γ W n (mkApps (tInd p.(proj_ind) u) args) nA s).
 
 Definition KOpenObligation : Type :=
   forall j, normal_derivation Σ j -> open_judgment j -> K_prop j.
@@ -1569,6 +1566,196 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   cbn [normal_form_eqb]. now rw eqb_refl eu ens.
 Qed.
 
+(** ** Projections of neutrals *)
+
+(** Related neutrals, both typed, are related closures. *)
+Lemma neutral_rel_clos {Δ Δ' N N' T T'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> nrel Δ Δ' N N' ->
+  typing Σ Δ N T -> typing Σ Δ' N' T' -> clos_rel Σ Δ Δ' N N'.
+Proof using wfΣ norm.
+  intros w w' h. revert T T'.
+  induction h as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha
+                 |p c c' hc IH]; intros T T' ht ht'.
+  - apply cr_rel.
+  - destruct (inversion_Const_consistent ht) as (d1 & hd1 & cu).
+    destruct (inversion_Const_consistent ht') as (d2 & hd2 & cu').
+    pose proof (declared_constant_uniq hd hd1) as <-. pose proof (declared_constant_uniq hd hd2) as <-.
+    exact (const_clos w w' hd cu cu' eu).
+  - destruct (PCUICValueShape.inversion_App ht) as (na & A & B & hf & _ & _).
+    destruct (PCUICValueShape.inversion_App ht') as (na' & A' & B' & hf' & _ & _).
+    destruct (inversion_Const_consistent hf) as (d1 & hd1 & cu).
+    destruct (inversion_Const_consistent hf') as (d2 & hd2 & cu').
+    pose proof (declared_constant_uniq hd hd1) as <-. pose proof (declared_constant_uniq hd hd2) as <-.
+    exact (cr_app _ _ _ _ _ _ _ (const_clos w w' hd cu cu' eu) ha).
+  - destruct (PCUICValueShape.inversion_App ht) as (na & A & B & hf0 & _ & _).
+    destruct (PCUICValueShape.inversion_App ht') as (na' & A' & B' & hf0' & _ & _).
+    exact (cr_app _ _ _ _ _ _ _ (IH _ _ hf0 hf0') ha).
+  - destruct (PCUICIotaTyping.inversion_Proj ht) as (u & md & id & cd & pd & args & _ & hc0 & _).
+    destruct (PCUICIotaTyping.inversion_Proj ht') as (u' & md' & id' & cd' & pd' & args' & _ & hc0' & _).
+    exact (cr_proj _ _ _ _ _ _ (IH _ _ hc0 hc0')).
+Qed.
+
+(** The arguments of related telescopes are related. *)
+Lemma tele_rel_args {Δ Δ' T T' l l'} : tele_rel Δ Δ' T T' l l' -> All2 (clos_rel Σ Δ Δ') l l'.
+Proof using Type. induction 1; constructor; assumption. Qed.
+
+Lemma clos_sub_consn {Δ Δ' s s' σ σ'} :
+  All2 (clos_rel Σ Δ Δ') s s' -> clos_sub Σ Δ Δ' σ σ' -> clos_sub Σ Δ Δ' (s ⋅n σ) (s' ⋅n σ').
+Proof using Type.
+  intros h hs.
+  induction h as [|a a' l l' ha h IH]; intro x.
+  - rw !subst_consn_nil. apply hs.
+  - rw !subst_consn_subst_cons. exact (clos_sub_cons ha IH x).
+Qed.
+
+(** A typed substitution restricts to the top of its source context. *)
+Lemma well_subst_app_inv {Γ Ξ σ Δ} : Σ ;;; Δ ⊢ σ : (Γ ,,, Ξ) -> Σ ;;; Δ ⊢ σ : Ξ.
+Proof using Type.
+  intros [ht hu]. split.
+  - intros x decl e. apply ht. unfold app_context. rw nth_error_app_lt; [exact (nth_error_Some_length e)|exact e].
+  - intros x decl e. apply hu. unfold app_context. rw nth_error_app_lt; [exact (nth_error_Some_length e)|exact e].
+Qed.
+
+(** The instances of the projection context, and of the field type in it. *)
+Lemma proj_field_typing {p mdecl idecl cdecl pdecl u} :
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  ∑ s, typing Σ (projection_context p.(proj_ind) mdecl idecl u) (pdecl.(proj_type)@[u]) (tSort s).
+Proof using wfΣ.
+  intros hd cu.
+  destruct (@projection_type_valid cf Σ wfΣ p mdecl idecl cdecl pdecl hd) as (_ & s & hs & _).
+  cbn in hs.
+  eapply (typing_subst_instance_decl Σ _ _ _ (inductive_mind p.(proj_ind))
+            (InductiveDecl mdecl) u) in hs; tea.
+  2: exact (declared_projection_lookup hd).
+  rw (subst_instance_projection_context_gen cu) in hs.
+  eexists. exact hs.
+Qed.
+
+(** The substitution of the projection context by a scrutinee and its
+    parameters is typed. *)
+Lemma proj_subst_typed {Γ p mdecl idecl cdecl pdecl u c args} :
+  wf_local Σ Γ -> declared_projection Σ p mdecl idecl cdecl pdecl ->
+  typing Σ Γ c (mkApps (tInd p.(proj_ind) u) args) -> #|args| = mdecl.(ind_npars) ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ×
+  subslet Σ Γ (c :: List.rev args) (projection_context p.(proj_ind) mdecl idecl u) ×
+  Σ ;;; Γ ⊢ ((c :: List.rev args) ⋅n ids) : projection_context p.(proj_ind) mdecl idecl u.
+Proof using wfΣ norm.
+  intros w hd hc hlen.
+  destruct (@deep_ind_params_subslet cf Σ wfΣ norm Γ _ mdecl idecl u c args (proj1 (proj1 hd)) hc hlen)
+    as [cu subsp].
+  pose proof (subs := projection_subslet (proj1 (proj1 hd)) hc hlen subsp).
+  split; [exact cu|]. split; [exact subs|].
+  pose proof (subslet_well_subst (Δ := []) subs w) as hw.
+  exact (well_subst_app_inv (Γ := Γ) (PCUICInstConv.well_subst_ext _ _ _ _ _ hw (Upn_0 _))).
+Qed.
+
+Lemma ueq_mkApps_ind_inv {i i' u u' l l'} :
+  ueq (global_ext_constraints Σ) (mkApps (tInd i u) l) (mkApps (tInd i' u') l') ->
+  (i = i') × cmp_universe_instance (eq_universe (global_ext_constraints Σ)) u u' ×
+  All2 (ueq (global_ext_constraints Σ)) l l'.
+Proof using Type.
+  intro h. destruct (eq_term_upto_univ_mkApps_l_inv _ _ _ _ _ _ _ h) as (h0 & l0 & (hh & hl) & e).
+  depelim hh.
+  destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 ->]. injection e1 as -> ->.
+  split; [reflexivity|]. split; assumption.
+Qed.
+
+(** The right derivation of a projection. *)
+Lemma neutral_proj_right {j} (h : normal_derivation Σ j) :
+  forall Γ p c n T s, j = nj_neutral Γ (tProj p c) n T s ->
+  ∑ u args mdecl idecl cdecl pdecl nr nc sr,
+    declared_projection Σ p mdecl idecl cdecl pdecl × (#|args| = mdecl.(ind_npars)) ×
+    (n = nfProj p nr nc) ×
+    normal_derivation Σ (nj_type Γ (mkApps (tInd p.(proj_ind) u) args) nr sr) ×
+    normal_derivation Σ (nj_neutral Γ c nc (mkApps (tInd p.(proj_ind) u) args) sr) ×
+    whred Σ Γ (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) T.
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  all: try solve [solve_discr].
+  - eexists _, _, _, _, _, _, _, _, _. split; [eassumption|]. split; [eassumption|].
+    split; [reflexivity|]. split; [eassumption|]. split; [eassumption|]. apply whred_refl.
+  - match goal with IH : forall Γ p c n T s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+      destruct (IH _ _ _ _ _ _ eq_refl)
+        as (u & args & md & id & cd & pd & nr & nc & sr & hd & hl & -> & hR & hc & r) end.
+    exists u, args, md, id, cd, pd, nr, nc, sr.
+    split; [exact hd|]. split; [exact hl|]. split; [reflexivity|]. split; [exact hR|]. split; [exact hc|].
+    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+    eapply whred_trans; eassumption.
+Qed.
+
+(** Neutrals: a projection. The inferred record types are linked, so the
+    right one reduces to the same inductive at an equal instance, with
+    related parameters; the field types are then instances of related
+    sources, the declared field type at the two instances. *)
+Lemma K_neutral_proj {Γ p c u args mdecl idecl cdecl pdecl sr sf nr nc} :
+  declared_projection Σ p mdecl idecl cdecl pdecl -> #|args| = mdecl.(ind_npars) ->
+  normal_derivation Σ (nj_type Γ (mkApps (tInd p.(proj_ind) u) args) nr sr) ->
+  normal_derivation Σ (nj_neutral Γ c nc (mkApps (tInd p.(proj_ind) u) args) sr) ->
+  K_prop (nj_type Γ (mkApps (tInd p.(proj_ind) u) args) nr sr) ->
+  K_prop (nj_neutral Γ c nc (mkApps (tInd p.(proj_ind) u) args) sr) ->
+  K_prop (nj_neutral Γ (tProj p c) (nfProj p nr nc)
+    (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) sf).
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
+  intros hd hlen hR hc IHR IHc Δ' N' n' A' s' w w' hctx hN D'.
+  assert (hN0 : ∑ c', (N' = tProj p c') × nrel Γ Δ' c c')
+    by (inversion hN; subst; eexists; split; [reflexivity|eassumption]).
+  destruct hN0 as (c' & -> & hrc).
+  destruct (neutral_proj_right D' _ _ _ _ _ _ eq_refl)
+    as (u' & args' & md' & id' & cd' & pd' & nr' & nc' & sr' & hd' & hlen' & -> & hR' & hc' & rT').
+  destruct (declared_projection_uniq hd hd') as (<- & <- & <- & <-).
+  destruct (IHc Δ' c' nc' _ sr' w w' hctx hrc hc') as [ec (R'' & S'' & hcR & hag & hR''t)].
+  pose proof (hRt := deep_type_typing _ _ _ _ _ hR).
+  pose proof (hRt' := deep_type_typing _ _ _ _ _ hR').
+  pose proof (hrig := type_sim_hyp hRt hR''t).
+  destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hcR hrig whred_refl
+    (dn_whnf_ind Σ Γ _ _ _)) as (W' & rW & hh).
+  destruct (ind_presentation w w' (proj1 (proj1 hd)) hrig.1 hh) as (u'' & args'' & -> & eu & htele).
+  pose proof (hag _ _ rW (dn_whnf_ind Σ Δ' _ _ _) whred_refl (dn_whnf_ind Σ Δ' _ _ _)) as eW.
+  destruct (ueq_mkApps_ind_inv eW) as (_ & cu''u' & hargs).
+  pose proof (hWt := whred_typing gaps hHead hR''t rW).
+  (* the record types have equal normal forms *)
+  destruct (deep_type_normalization_in Δ' R'' S'' hR''t) as [nR'' DR''].
+  destruct (IHR Δ' _ R'' nR'' S'' w w' hctx hcR whred_refl hRt DR'') as [er1 _].
+  pose proof (DW := deep_type_reduct gaps hWt rW DR'').
+  destruct (deep_type_ueq (uctx_refl _ Δ') eW DW hR') as [er2 _].
+  pose proof (er := normal_form_eqb_trans _ _ _ _ er1 er2).
+  split; [cbn [normal_form_eqb]; now rw eqb_refl er ec|].
+  (* the scrutinees and their substitutions *)
+  pose proof (hct := deep_neutral_typing _ _ _ _ _ hc).
+  pose proof (hct' := deep_neutral_typing _ _ _ _ _ hc').
+  pose proof (hct'' := retype_ueq gaps htel hCtorLF hct' hRt' hWt (ueq_sym _ eW)).
+  assert (hlen'' : #|args''| = mdecl.(ind_npars)) by (rw (All2_length hargs); exact hlen').
+  destruct (proj_subst_typed w hd hct hlen) as (cu & subs & hs).
+  destruct (proj_subst_typed w' hd hct'' hlen'') as (cu'' & subs'' & hs'').
+  pose proof (hcc := neutral_rel_clos w w' hrc hct hct').
+  (* the two sources *)
+  pose proof (hcmp := normal_instance_cmp eu).
+  assert (hux : uctx (global_ext_constraints Σ) (projection_context p.(proj_ind) mdecl idecl u)
+    (projection_context p.(proj_ind) mdecl idecl u'')).
+  { rw -(subst_instance_projection_context_gen cu) -(subst_instance_projection_context_gen cu'').
+    exact (uctx_subst_instance _ _ hcmp). }
+  destruct (proj_field_typing hd cu) as [sF hF].
+  destruct (proj_field_typing hd cu'') as [sF'' hF''].
+  destruct (deep_type_normalization_in _ _ _ hF) as [nF DF].
+  destruct (deep_type_normalization_in _ _ _ hF'') as [nF'' DF''].
+  destruct (deep_type_ueq hux (ueq_subst_instance _ _ hcmp) DF DF'') as [eF _].
+  (* the right field type *)
+  pose proof (hF''s := substitution (Δ := []) subs'' (weaken_ctx Δ' w' hF'')). cbn in hF''s.
+  exists (subst0 (c' :: List.rev args'') pdecl.(proj_type)@[u'']), sF''.
+  split; [|split].
+  - rw !subst0_inst.
+    refine (cr_clos Σ Γ Δ' _ _ _ _ _ _ (uctx_length _ hux) (nfr_type Σ _ _ _ _ _ _ _ _ DF DF'' eF) hs hs'' _).
+    apply clos_sub_consn; [|exact (clos_sub_ids Σ Γ Δ')].
+    constructor; [exact hcc|]. apply All2_rev. exact (tele_rel_args htele).
+  - apply (wagree_red_r rT').
+    apply (wagree_of_ueq hF''s).
+    apply ueq_subst; [constructor; [apply ueq_refl|apply All2_rev; exact hargs]|].
+    exact (ueq_subst_instance _ _ cu''u').
+  - exact hF''s.
+Qed.
+
 (** * The deep closure lemma
 
     By induction on the left derivation. The rules for sorts, products,
@@ -1605,7 +1792,7 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - eapply K_neutral_rel; eassumption.
   - eapply K_neutral_const; eassumption.
   - eapply K_neutral_app; eassumption.
-  - eapply hopen; [eapply dn_neutral_proj; eassumption|apply oj_proj].
+  - eapply K_neutral_proj; eassumption.
   - no_neutral_head.
   - no_neutral_head.
   - no_neutral_head.
