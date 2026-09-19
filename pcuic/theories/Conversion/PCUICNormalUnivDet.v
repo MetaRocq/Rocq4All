@@ -15,7 +15,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst PCUICInduction
   PCUICEquality PCUICUnivSubst PCUICUnivSubstitutionConv PCUICCases PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal PCUICNormalReduction.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal PCUICNormalReduction
+  PCUICNormalDet.
 From Equations.Prop Require Import DepElim.
 
 Set Default Goal Selector "!".
@@ -640,3 +641,107 @@ Proof.
 Qed.
 
 End Steps.
+
+(** * Reductions along certified paths
+
+    A step of one side cannot be mirrored on the other: steps carry typing
+    premises, and typing does not transfer along [ueq]. Reductions are
+    therefore compared along paths whose steps are certified: the term that
+    steps has no weak-head normal form equal to it up to universes. The
+    certificates come from the derivations, and determinism of the reduct
+    then follows from [udet_step] alone. *)
+
+Section Paths.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Local Abbreviation φ := (global_ext_constraints Σ).
+
+(** A term that steps has no weak-head normal form up to universes. *)
+Definition ustep (Γ : context) (t : term) : Type :=
+  forall Γ' t', uctx φ Γ Γ' -> ueq φ t t' -> whnf Σ Γ' t' -> False.
+
+(** A weak-head normal form: nothing equal to it up to universes steps. *)
+Definition unostep (Γ : context) (u : term) : Type :=
+  forall Γ' u' w, uctx φ Γ Γ' -> ueq φ u u' -> whred1 Σ Γ' u' w -> False.
+
+Inductive good_path (Γ : context) : term -> term -> Type :=
+| gp_refl t : good_path Γ t t
+| gp_step t z u : whred1 Σ Γ t z -> ustep Γ t -> good_path Γ z u -> good_path Γ t u.
+
+Lemma gp_whred {Γ t u} : good_path Γ t u -> whred Σ Γ t u.
+Proof. induction 1; [apply whred_refl|]. eapply dn_red_step; eassumption. Qed.
+
+Lemma gp_trans {Γ t u v} : good_path Γ t u -> good_path Γ u v -> good_path Γ t v.
+Proof. induction 1; intro h; [exact h|]. econstructor; eauto. Qed.
+
+Lemma unostep_self {Γ u w} : unostep Γ u -> whred1 Σ Γ u w -> False.
+Proof. intros h st. exact (h Γ u w (uctx_refl φ Γ) (ueq_refl φ u) st). Qed.
+
+Lemma whred_nostep {Γ u x} : (forall w, whred1 Σ Γ u w -> False) -> whred Σ Γ u x -> x = u.
+Proof. intros hn r. unfold whred in r. depelim r; [reflexivity|]. exfalso. exact (hn _ r1). Qed.
+
+(** A suffix of a certified path, by determinism of steps. *)
+Lemma gp_suffix {Γ t u x} : good_path Γ t u -> whred Σ Γ t x ->
+  (forall w, whred1 Σ Γ u w -> False) -> good_path Γ x u.
+Proof.
+  intro h. revert x. induction h as [t|t z u st hs h IH]; intros x r hn.
+  - rw (whred_nostep hn r). constructor.
+  - unfold whred in r. depelim r; [econstructor; eassumption|].
+    pose proof (deep_whred1_det st r1) as ->. exact (IH _ r2 hn).
+Qed.
+
+(** Determinism of reductions up to universes, along a certified path. *)
+Lemma ured_good {Γ Γ' x u x' v} : good_path Γ x u -> unostep Γ u -> uctx φ Γ Γ' ->
+  ueq φ x x' -> whred Σ Γ' x' v -> whnf Σ Γ' v -> ueq φ u v.
+Proof.
+  intros h. revert x' v. induction h as [t|t z u st hs h IH]; intros x' v hn hΓ ht r hv.
+  - unfold whred in r. depelim r; [exact ht|]. exfalso. exact (hn _ _ _ hΓ ht r1).
+  - unfold whred in r. depelim r.
+    + exfalso. exact (hs _ _ hΓ ht hv).
+    + exact (IH _ _ hn hΓ (udet_step _ st Γ' _ _ hΓ ht r1) r2 hv).
+Qed.
+
+(** Types related up to universes and reduction. The left side is reached
+    from a term [X] along a certified path, or reduces to it; [X] is equal up
+    to universes to [X'], and the right side and [X'] are related by
+    reduction in either direction. *)
+Definition uzig (Γ Γ' : context) (A A' : term) : Type :=
+  ∑ X X', (good_path Γ X A + whred Σ Γ A X) × ueq φ X X' ×
+    (whred Σ Γ' A' X' + whred Σ Γ' X' A').
+
+Lemma uzig_of_ueq {Γ Γ' A A'} : ueq φ A A' -> uzig Γ Γ' A A'.
+Proof. intro h. exists A, A'. split; [left; constructor|split; [exact h|left; apply whred_refl]]. Qed.
+
+Lemma uzig_red_l {Γ Γ' A A' A1} : uzig Γ Γ' A A' -> good_path Γ A A1 ->
+  (forall w, whred1 Σ Γ A1 w -> False) -> uzig Γ Γ' A1 A'.
+Proof.
+  intros (X & X' & hl & hx & hr) hp hn. exists X, X'. split; [|split; [exact hx|exact hr]].
+  left. destruct hl as [g|r].
+  - exact (gp_trans g hp).
+  - exact (gp_suffix hp r hn).
+Qed.
+
+Lemma uzig_red_r {Γ Γ' A A' A1'} : uzig Γ Γ' A A' -> whred Σ Γ' A' A1' -> uzig Γ Γ' A A1'.
+Proof.
+  intros (X & X' & hl & hx & hr) r. exists X, X'. split; [exact hl|split; [exact hx|]].
+  destruct hr as [r'|r'].
+  - destruct (whred_prefix r r') as [h|h]; [left; exact h|right; exact h].
+  - right. exact (whred_trans r' r).
+Qed.
+
+(** Using the relation: the weak-head normal forms reached on the two sides
+    are equal up to universes. *)
+Lemma uzig_use {Γ Γ' A A' A1 B1} : uzig Γ Γ' A A' -> good_path Γ A A1 -> unostep Γ A1 ->
+  uctx φ Γ Γ' -> whred Σ Γ' A' B1 -> whnf Σ Γ' B1 -> ueq φ A1 B1.
+Proof.
+  intros (X & X' & hl & hx & hr) hp hn hΓ rB wB.
+  assert (hpx : good_path Γ X A1).
+  { destruct hl as [g|r]; [exact (gp_trans g hp)|exact (gp_suffix hp r (fun w => unostep_self hn))]. }
+  assert (rx : whred Σ Γ' X' B1).
+  { destruct hr as [r|r].
+    - destruct (whred_prefix r rB) as [h|h]; [exact h|].
+      rw (whred_nostep (fun w => deep_whnf_nostep_det wB) h). apply whred_refl.
+    - exact (whred_trans r rB). }
+  exact (ured_good hpx hn hΓ hx rx wB).
+Qed.
+
+End Paths.
