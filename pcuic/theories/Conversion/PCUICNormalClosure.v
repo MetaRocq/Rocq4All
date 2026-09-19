@@ -70,6 +70,7 @@ Inductive clos_rel (Δ Δ' : context) : term -> term -> Type :=
     clos_rel Δ Δ' g.[σ] g'.[σ']
 | cr_app f f' a a' :
     clos_rel Δ Δ' f f' -> clos_rel Δ Δ' a a' -> clos_rel Δ Δ' (tApp f a) (tApp f' a')
+| cr_proj pr c c' : clos_rel Δ Δ' c c' -> clos_rel Δ Δ' (tProj pr c) (tProj pr c')
 | cr_proof p p' : proof_at Δ p -> proof_at Δ' p' -> clos_rel Δ Δ' p p'.
 
 (** Pointwise related substitutions. Entries beyond the source contexts are
@@ -87,11 +88,13 @@ Qed.
 
 Lemma clos_rel_sym {Δ Δ' t t'} : clos_rel Δ Δ' t t' -> clos_rel Δ' Δ t' t.
 Proof using Type.
-  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
+  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH|f f' a a' hf IHf ha IHa|pr c c' hc IHc
+                 |p p' hp hp'].
   - apply cr_rel.
   - apply (cr_clos Δ' Δ Ξ' Ξ g' g σ' σ (eq_sym el) (nf_related_sym hn) hσ' hσ).
     intro x. apply IH.
   - now apply cr_app.
+  - now apply cr_proj.
   - now apply cr_proof.
 Qed.
 
@@ -111,12 +114,14 @@ Lemma clos_rel_inst {Δ2 Δ2' Δ Δ' ρ ρ' t t'} :
   clos_rel Σ Δ2 Δ2' t t' -> clos_rel Σ Δ Δ' t.[ρ] t'.[ρ'].
 Proof using wfΣ.
   intros w w' hρ hρ' hs h.
-  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH|f f' a a' hf IHf ha IHa|p p' hp hp'].
+  induction h as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' he IH|f f' a a' hf IHf ha IHa|pr c c' hc IHc
+                 |p p' hp hp'].
   - exact (hs i).
   - rw !inst_assoc.
     exact (cr_clos Σ Δ Δ' Ξ Ξ' g g' _ _ el hn
       (well_subst_compose w hσ hρ) (well_subst_compose w' hσ' hρ') IH).
   - cbn. now apply cr_app.
+  - cbn. now apply cr_proj.
   - apply cr_proof.
     + destruct hp as (P & h & hP). exists P.[ρ].
       split; [exact (type_inst w hρ h)|exact (type_inst w hρ hP)].

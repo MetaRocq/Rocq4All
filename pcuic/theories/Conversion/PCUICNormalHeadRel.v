@@ -246,6 +246,7 @@ Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hHead : HeadSound Σ).
 Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
+Context (hpp : ProofProjObligation (Σ := Σ)).
 Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ').
 
 (** Rigid sources: weak-head normal forms whose former an instantiation
@@ -271,10 +272,11 @@ Inductive neutral_rel : term -> term -> Type :=
     prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) ->
     clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp (tConst c u) a) (tApp (tConst c u') a')
 | nr_app f f' a a' : neutral_rel f f' -> (forall c u, f <> tConst c u) ->
-    clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp f a) (tApp f' a').
+    clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp f a) (tApp f' a')
+| nr_proj pr c c' : neutral_rel c c' -> neutral_rel (tProj pr c) (tProj pr c').
 
 Lemma neutral_rel_atom {N N'} : neutral_rel N N' -> (atom_head N = true) × (atom_head N' = true).
-Proof using Type. induction 1; cbn; try (split; reflexivity). exact IHX. Qed.
+Proof using Type. induction 1; cbn; try (split; reflexivity); exact IHX. Qed.
 
 (** The same head, with related components. *)
 Inductive head_rel : term -> term -> Type :=
@@ -295,7 +297,7 @@ Inductive head_rel : term -> term -> Type :=
     is not a variable. *)
 Lemma atom_head_inst_false {v} σ : atom_head v = false -> atom_head v.[σ] = false.
 Proof using Type.
-  induction v; cbn; try reflexivity; try discriminate. exact IHv1.
+  induction v; cbn; try reflexivity; try discriminate; auto.
 Qed.
 
 Lemma rigid_src_inst {Ξ v} σ : rigid_src Ξ v ->
@@ -348,61 +350,20 @@ Proof using Type.
   rw (rigid_src_inst σ hv).1 in ei. discriminate ei.
 Qed.
 
-Lemma neutral_rel_mkApps {N N' l l'} :
-  neutral_rel N N' -> (forall c u, N <> tConst c u) -> All2 (clos_rel Σ Δ Δ') l l' ->
-  neutral_rel (mkApps N l) (mkApps N' l').
+Lemma neutral_rel_zip {N N' l l'} :
+  neutral_rel N N' -> (forall c u a l0, N = tConst c u -> l <> fApp a :: l0) ->
+  All2 (frame_rel (Σ := Σ) Δ Δ') l l' -> neutral_rel (zip N l) (zip N' l').
 Proof using Type.
   intros hN hc hl. revert N N' hN hc.
-  induction hl as [|a a' l l' ha hl IH]; intros N N' hN hc; [exact hN|].
-  cbn. apply IH; [now apply nr_app|intros; discriminate].
-Qed.
-
-(** A sort, a product or an abstraction that is weak-head normal is not
-    applied. *)
-Lemma whnf_former_spine {Γ v l} :
-  whnf Σ Γ (mkApps v l) -> PCUICWeakHead.whnf_former v = true -> isApp v = false ->
-  (forall i u, v <> tInd i u) -> (forall i k u, v <> tConstruct i k u) ->
-  (forall mfix idx, v <> tCoFix mfix idx) -> l = [].
-Proof using Type.
-  intros h hv ha hi hc hf.
-  assert (hd : head (mkApps v l) = v).
-  { rw head_mkApps. destruct v; try discriminate ha; reflexivity. }
-  unfold whnf in h. inversion h; subst.
-  - match goal with X : normal_derivation _ (nj_whne _ _) |- _ =>
-      pose proof (deep_whne_not_whnf_former X) as e end.
-    rw hd in e. congruence.
-  - destruct l as [|a l _] using rev_ind; [reflexivity|].
-    match goal with e : _ = mkApps _ (_ ++ _) |- _ => rw mkApps_app in e; discriminate e end.
-  - destruct l as [|a l _] using rev_ind; [reflexivity|].
-    match goal with e : _ = mkApps _ (_ ++ _) |- _ => rw mkApps_app in e; discriminate e end.
-  - destruct l as [|a l _] using rev_ind; [reflexivity|].
-    match goal with e : _ = mkApps _ (_ ++ _) |- _ => rw mkApps_app in e; discriminate e end.
-  - exfalso. rw head_mkApps in hd.
-    match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
-      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; rw hd in e;
-      exact (hi _ _ (eq_sym e)) end.
-  - exfalso. rw head_mkApps in hd.
-    match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
-      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; rw hd in e;
-      exact (hc _ _ _ (eq_sym e)) end.
-  - exfalso. rw head_mkApps in hd.
-    match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
-      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; rw hd in e;
-      exact (hf _ _ (eq_sym e)) end.
+  induction hl as [|f f' l l' hf hl IH]; intros N N' hN hc; [exact hN|].
+  destruct hf as [a a' ha|pr]; cbn.
+  - apply IH; [|intros ? ? ? ? e; discriminate e].
+    apply nr_app; [exact hN| |exact ha]. intros c u ->. exact (hc c u a l eq_refl eq_refl).
+  - apply IH; [|intros ? ? ? ? e; discriminate e]. now apply nr_proj.
 Qed.
 
 Definition present_stmt (T T' : term) : Type :=
   whnf Σ Δ T -> ∑ W', whred Σ Δ' T' W' × head_rel T W'.
-
-(** A term at a sort is not applied. *)
-Lemma sort_typed_not_applied {Γ t a l srt T} :
-  typing Σ Γ t (tSort srt) -> typing Σ Γ (mkApps t (a :: l)) T -> False.
-Proof using wfΣ norm hInj gaps htel.
-  intros ht hT. cbn in hT. destruct (typing_mkApps_head hT) as [A1 hA1].
-  destruct (PCUICValueShape.inversion_App hA1) as (na0 & D0 & C0 & hf & _).
-  destruct (product_type_unique hInj gaps htel hf ht whred_refl) as (na' & D' & C' & r & _).
-  pose proof (whred_tSort r) as e. discriminate e.
-Qed.
 
 (** Only an inductive type is data and a type. *)
 Lemma deep_type_data {Ξ v n srt} :
@@ -435,14 +396,18 @@ Lemma present_data_type {Ξ Ξ' v g' σ σ' l l' n n' srt srt'} :
   data_src v -> deep_type Σ Ξ v n srt -> deep_type Σ Ξ' g' n' srt' ->
   normal_form_eqb Σ n n' = true -> #|Ξ| = #|Ξ'| ->
   Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  All2 (clos_rel Σ Δ Δ') l l' ->
-  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (mkApps v.[σ] l) (mkApps g'.[σ'] l') ->
-  present_stmt (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
+  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] l) (zip g'.[σ'] l') ->
+  present_stmt (zip v.[σ] l) (zip g'.[σ'] l').
 Proof using wfΣ norm hInj gaps htel hHead hirr w w'.
   intros hd h h' e el hs hs' hr hl hyp _.
-  destruct hl as [|a a' l l' ha hl].
+  destruct hl as [|f f' l l' hf hl].
   2:{ exfalso. destruct (rigid_typing hyp.1) as [AT hT].
-      exact (sort_typed_not_applied (type_inst w hs (deep_type_typing _ _ _ _ _ h)) hT). }
+      pose proof (hti := type_inst w hs (deep_type_typing _ _ _ _ _ h)). cbn in hti.
+      destruct hf as [a a' ha|pr].
+      - refine (nonprod_not_applied hInj gaps htel hti whred_refl (dn_whnf_sort Σ Δ _) _ hT).
+        intros; discriminate.
+      - refine (sortlike_not_projected hInj gaps htel hti _ hT). left. now eexists. }
   destruct (deep_type_data hd h) as (i & u & args & ns & -> & ->).
   destruct (type_whnf_red h') as (v' & r' & hv').
   pose proof (deep_type_reduct gaps (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ h') r') r' h')
@@ -460,41 +425,6 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w'.
   apply (hr_inst Ξ Ξ'); [apply rs_data; constructor|apply rs_data; constructor| |exact el|exact hs|exact hs'|exact hr|].
   - exact (nfr_type Σ _ _ _ _ _ _ _ _ h h1' e).
   - rw inst_mkApps. cbn. apply dn_whnf_ind.
-Qed.
-
-(** The shape of the normal form of data. *)
-Definition data_nf (n : normal_form) : bool :=
-  match n with nfInd _ _ _ | nfConstruct _ _ _ _ | nfCoFix _ _ _ => true | _ => false end.
-
-(** A relevant data source, at a type that does not reduce to a product:
-    its normal form is one of data, and its type reduces to a sort or to an
-    inductive type. *)
-Lemma data_term_inv {Ξ v n G nG srt} :
-  data_src v -> Sort.is_prop srt = false -> deep_normal Σ Ξ v n G nG srt ->
-  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
-  (data_nf n = true) ×
-  ((∑ S, whred Σ Ξ G (tSort S)) + (∑ i u args, whred Σ Ξ G (mkApps (tInd i u) args))).
-Proof using wfΣ.
-  intros hd p h hnp.
-  assert (hw : whnf Σ Ξ v) by (destruct hd; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]).
-  assert (hhd : PCUICWeakHead.whnf_former (head v) = true) by (destruct hd; now rw head_mkApps).
-  unfold deep_normal in h. inversion h; subst; [discriminate p|].
-  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
-  match goal with r : normal_derivation _ (nj_red _ v ?t), vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
-    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) hw) as ee; subst t end.
-  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
-  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
-  - exfalso. inversion hd; solve_discr.
-  - exfalso. inversion hd; solve_discr.
-  - exfalso. eapply hnp. eassumption.
-  - split; [reflexivity|]. left. eexists. eassumption.
-  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
-  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
-  - split; [reflexivity|]. right. eexists _, _, _. eassumption.
-  - exfalso.
-    match goal with H : normal_derivation _ (nj_neutral _ v _ _ _) |- _ =>
-      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee end.
-    congruence.
 Qed.
 
 (** A weak-head normal relevant term whose normal form is one of data is
@@ -525,18 +455,6 @@ Qed.
 Lemma data_nf_eqb {n n'} : normal_form_eqb Σ n n' = true -> data_nf n = true -> data_nf n' = true.
 Proof using Type. destruct n; try discriminate; destruct n'; try discriminate; reflexivity. Qed.
 
-(** A term at a type whose weak-head normal form is not a product is not
-    applied. *)
-Lemma nonprod_typed_not_applied {Γ t A A0 a l T} :
-  typing Σ Γ t A -> whred Σ Γ A A0 -> whnf Σ Γ A0 -> (forall na D C, A0 <> tProd na D C) ->
-  typing Σ Γ (mkApps t (a :: l)) T -> False.
-Proof using wfΣ norm hInj gaps htel.
-  intros ht r hw hnp hT. cbn in hT. destruct (typing_mkApps_head hT) as [A1 hA1].
-  destruct (PCUICValueShape.inversion_App hA1) as (na0 & D0 & C0 & hf & _).
-  destruct (product_type_unique hInj gaps htel hf ht whred_refl) as (na' & D' & C' & r' & _).
-  exact (hnp _ _ _ (deep_whnf_unique_det r hw r' (dn_whnf_prod Σ Γ na' D' C'))).
-Qed.
-
 (** The presentation of relevant data: the right source reduces to data with
     an equal normal form. A right source normalized by record eta would put
     the left term at a record type. *)
@@ -545,22 +463,24 @@ Lemma present_data_term {Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt'} :
   deep_normal Σ Ξ v n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
   normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
   (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
+  (forall pr l0, l <> fProj pr :: l0) ->
   #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  All2 (clos_rel Σ Δ Δ') l l' ->
-  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (mkApps v.[σ] l) (mkApps g'.[σ'] l') ->
-  present_stmt (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
+  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] l) (zip g'.[σ'] l') ->
+  present_stmt (zip v.[σ] l) (zip g'.[σ'] l').
 Proof using wfΣ norm hInj gaps htel hHead hirr w w'.
-  intros hd p p' h h' e eG hnp el hs hs' hr hl hyp _.
+  intros hd p p' h h' e eG hnp hnproj el hs hs' hr hl hyp _.
   destruct (data_term_inv hd p h hnp) as [hdn hG].
   pose proof (hti := type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2).
-  destruct hl as [|a a' l l' ha hl].
-  2:{ exfalso. destruct (rigid_typing hyp.1) as [AT hT].
+  destruct hl as [|f f' l l' hf hl].
+  2:{ exfalso. destruct hf as [a a' ha|pr]; [|exact (hnproj _ _ eq_refl)].
+      destruct (rigid_typing hyp.1) as [AT hT].
       destruct hG as [[S rG]|(i & u & args & rG)];
         pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi.
-      - cbn in rGi. refine (nonprod_typed_not_applied hti rGi (dn_whnf_sort Σ Δ S) _ hT).
+      - cbn in rGi. refine (nonprod_not_applied hInj gaps htel hti rGi (dn_whnf_sort Σ Δ S) _ hT).
         intros; discriminate.
       - rw inst_mkApps in rGi. cbn in rGi.
-        refine (nonprod_typed_not_applied hti rGi (dn_whnf_ind Σ Δ _ _ _) _ hT).
+        refine (nonprod_not_applied hInj gaps htel hti rGi (dn_whnf_ind Σ Δ _ _ _) _ hT).
         intros na D C e0. solve_discr. }
   destruct (term_whnf_red p' h') as (v' & r' & hv').
   pose proof (deep_normal_reduct gaps (whred_typing gaps hHead (deep_normal_typing _ _ _ _ _ _ h').2 r')
@@ -600,9 +520,25 @@ Definition PresentStuckObligation : Type :=
   Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
   (forall y, spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_stmt T T') Δ Δ' (σ y) (σ' y)) ->
-  All2 (clos_rel Σ Δ Δ') l l' ->
-  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (mkApps v.[σ] l) (mkApps g'.[σ'] l') ->
-  present_stmt (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
+  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] l) (zip g'.[σ'] l') ->
+  present_stmt (zip v.[σ] l) (zip g'.[σ'] l').
+
+(** A weak-head normal source at a record type, projected: record eta. True,
+    and not yet proved: the two sources absorb the projection, as in the
+    simulation. *)
+Definition PresentRecordObligation : Type :=
+  forall Ξ Ξ' v g' σ σ' pr l l' n n' G G' nG nG' srt srt', whnf Σ Ξ v ->
+  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ v n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
+  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  (forall y, head_var v = Some y -> spine_prop (Σ := Σ)
+    (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_stmt T T') Δ Δ' (σ y) (σ' y)) ->
+  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
+  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')) ->
+  present_stmt (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')).
 
 (** A bare constant source applied to a spine that does not come from the
     source: the application node that would relate the domain and codomain of
@@ -615,7 +551,8 @@ Definition PresentBareConstObligation : Type :=
   (∑ T, typing Σ Δ (tApp (tConst c u) a) T) -> (∑ T', typing Σ Δ' (tApp (tConst c u') a') T') ->
   prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']).
 
-Context (hpstuck : PresentStuckObligation) (hpconst : PresentBareConstObligation).
+Context (hpstuck : PresentStuckObligation) (hpconst : PresentBareConstObligation)
+  (hprec : PresentRecordObligation).
 
 (** The conclusion of the presentation. *)
 Definition present_concl (T T' : term) : Type := present_stmt T T'.
@@ -623,8 +560,8 @@ Definition present_concl (T T' : term) : Type := present_stmt T T'.
 Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck hpconst.
-  apply (analysis hInj gaps htel hHead hirr w w' present_concl).
+Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck hpconst hprec.
+  apply (analysis hInj gaps htel hHead hirr hpp w w' present_concl).
   - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
     exists W'. exact (whred_trans r r1, hh).
   - intros T T1 T' st _ hw. exfalso. exact (deep_whnf_nostep_det hw st).
@@ -632,18 +569,24 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck hpconst.
     intros Ξ Ξ' v g' σ σ' l l' hcan hn el hs hs' hr hl hyp hw.
     destruct hcan as [s|na A B|na A b ->].
     + (* a sort *)
-      assert (l = []) as ->.
-      { eapply (whnf_former_spine (v := tSort s)); [exact hw|reflexivity|reflexivity|..];
-          intros; discriminate. }
-      depelim hl.
+      destruct hl as [|f f' l l' hf hl].
+      2:{ exfalso. destruct hyp as [hrig _]. destruct (rigid_typing hrig) as [AT hT]. cbn in hT.
+          destruct (typing_zip_head hT) as [A1 hA1]. destruct hf as [a a' ha|pr]; cbn in hA1.
+          - destruct (PCUICValueShape.inversion_App hA1) as (na0 & D0 & C0 & hf & _).
+            exact (sort_not_fun hInj gaps htel hf).
+          - destruct (PCUICIotaTyping.inversion_Proj hA1) as (u0 & md & id & cd & pd & args0 & _ & hc & _).
+            exact (sort_not_in_inductive hInj gaps htel hc). }
       destruct (related_sort hInj gaps htel hn) as (s' & r & es).
       exists (tSort s'). split; [exact (whred_inst w' hs' (hirr _ _ _ w' hs') r)|].
       now apply hr_sort.
     + (* a product *)
-      assert (l = []) as ->.
-      { eapply (whnf_former_spine (v := (tProd na A B).[σ])); [exact hw|reflexivity|reflexivity|..];
-          intros; discriminate. }
-      depelim hl.
+      destruct hl as [|f f' l l' hf hl].
+      2:{ exfalso. destruct hyp as [hrig _]. destruct (rigid_typing hrig) as [AT hT]. cbn in hT.
+          destruct (typing_zip_head hT) as [A1 hA1]. destruct hf as [a a' ha|pr]; cbn in hA1.
+          - destruct (PCUICValueShape.inversion_App hA1) as (na0 & D0 & C0 & hf & _).
+            exact (prod_not_fun hInj gaps htel hf).
+          - destruct (PCUICIotaTyping.inversion_Proj hA1) as (u0 & md & id & cd & pd & args0 & _ & hc & _).
+            exact (prod_not_in_inductive hInj gaps htel hc). }
       destruct (related_prod hInj gaps htel hn) as (na' & A' & B' & r & er & hnA & hnB).
       pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r) as rr.
       destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT].
@@ -677,23 +620,27 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck hpconst.
         match goal with H : normal_derivation _ (nj_neutral _ (tLambda _ _ _) _ _ _) |- _ =>
           exact (deep_whne_tLambda_False (normal_derivation_neutral_whne H)) end.
   - (* relevant data *)
-    intros Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt' hd p p' h h' e eG hnp el hs hs' hr hl hyp.
-    exact (present_data_term hd p p' h h' e eG hnp el hs hs' hr hl hyp).
+    intros Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt' hd p p' h h' e eG hnp hnproj el hs hs' hr hl hyp.
+    exact (present_data_term hd p p' h h' e eG hnp hnproj el hs hs' hr hl hyp).
+  - exact hprec.
   - (* an inductive type *)
     intros Ξ Ξ' v g' σ σ' l l' n n' srt srt' hd h h' e el hs hs' hr hl hyp.
     exact (present_data_type hd h h' e el hs hs' hr hl hyp).
   - (* a variable of the context heads a neutral spine *)
-    intros i l l' hl _ _. exists (mkApps (tRel i) l'). split; [apply whred_refl|].
-    apply hr_ne. apply (neutral_rel_mkApps (nr_rel i)); [intros; discriminate|exact hl].
+    intros i l l' hl _ _. exists (zip (tRel i) l'). split; [apply whred_refl|].
+    apply hr_ne. apply (neutral_rel_zip (nr_rel i)); [intros; discriminate|exact hl].
   - (* a constant without a body heads a neutral spine *)
     intros c u u' decl l l' hd hb eu info hl hyp _.
-    exists (mkApps (tConst c u') l'). split; [apply whred_refl|]. apply hr_ne.
-    destruct hl as [|a a' l l' ha hl]; [exact (nr_const c u u' decl hd hb eu)|].
+    exists (zip (tConst c u') l'). split; [apply whred_refl|]. apply hr_ne.
+    destruct hl as [|f f' l l' hf hl]; [exact (nr_const c u u' decl hd hb eu)|].
+    destruct hf as [a a' ha|pr].
+    2:{ cbn. apply (neutral_rel_zip (nr_proj pr _ _ (nr_const c u u' decl hd hb eu)));
+          [intros; discriminate|exact hl]. }
     assert (pr : prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u'])).
     { destruct info as [pr|_]; [exact pr|].
       destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT]. cbn in hT, hT'.
-      exact (hpconst c u u' decl a a' hd hb eu ha (typing_mkApps_head hT) (typing_mkApps_head hT')). }
-    cbn. apply (neutral_rel_mkApps (nr_capp c u u' decl a a' hd hb eu pr ha));
+      exact (hpconst c u u' decl a a' hd hb eu ha (typing_zip_head hT) (typing_zip_head hT')). }
+    cbn. apply (neutral_rel_zip (nr_capp c u u' decl a a' hd hb eu pr ha));
       [intros; discriminate|exact hl].
   - exact hpstuck.
 Qed.

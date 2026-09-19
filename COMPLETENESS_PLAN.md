@@ -332,9 +332,15 @@ a true instance of what remains to be shown:
 - `ConstSortObligation`: two instances of a constant that is a type have
   sorts that are propositions together;
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
-  cofixpoint, a neutral whose head is neither a variable nor a constant, or
-  any term at a record type. It carries the left derivation, so it is an
-  instance of the lemma itself.
+  cofixpoint, a neutral whose head is neither a variable nor a constant, a
+  projection of a neutral (`oj_proj`), or any term at a record type. It
+  carries the left derivation, so it is an instance of the lemma itself;
+- `SimRecordObligation`, `PresentRecordObligation`: the simulation and the
+  presentation of a weak-head normal source at a record type under a
+  projection frame, which is record eta (see *Evaluation stacks* below);
+- `ProofProjObligation`: a projection of a proof is a proof (a record with
+  projections eliminates into any sort, so a propositional one has
+  propositional fields).
 
 Proved beyond the function fragment (2026-09-19): the spine rules
 (`K_spine_*`, over `tele_rel`, a relation between two telescopes along
@@ -370,6 +376,31 @@ principal argument of a stuck match or fixpoint is at a rigid type; a
 projection is not, and projections have to join the spine as arguments do.
 `HeadSound` is taken as a hypothesis to avoid an import cycle with
 `PCUICAlgoConvInversion.head_sound_closed`.
+
+*Evaluation stacks (2026-09-19).* The spine of related arguments is now a
+stack of related frames (`frame`, `zip`, `frame_rel` in
+[PCUICNormalSim.v](pcuic/theories/Conversion/PCUICNormalSim.v)): an
+application frame `fApp a` or a projection frame `fProj p`. The clause
+`cr_proj` relates two projections of related terms, `nr_proj` two
+projections of related neutrals, and an atom head (a variable or a constant
+without a body) may sit under projections. At a product type an application
+frame is absorbed by the source (function eta); at a record type the
+analysis stops at a projection frame with the leaf `Qrecord`, whose
+instances are the two record obligations. Record eta is planned as the
+absorption of a projection: a source `t` at a record type under `fProj p`
+becomes the source `tProj p t`, whose normal form is the matching entry of
+the `nfConstruct` spine, with no lifting; this needs a record analogue of
+`eta_body`. Match and fixpoint frames are still to come; they need frames
+with components (the predicate and branches, the other arguments).
+
+*Universe instances.* The rule `dn_neutral_proj` types a projection at
+`subst0 (c :: rev args) ptype@[u]`, where `u` and `args` come from the
+inferred type of `c`, not from the node. Its K rule therefore compares two
+instances of the declared field type, which needs a lemma that normalization
+respects equal universe instances. The same lemma discharges
+`PresentBareConstObligation` and `ConstSortObligation`, and it is what the
+root case `cumul_Const` of completeness needs. Matches and fixpoints do not
+meet it: their nodes carry their own parameters and instance.
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are

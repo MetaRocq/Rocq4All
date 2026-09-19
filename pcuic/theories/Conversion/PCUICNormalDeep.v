@@ -71,12 +71,16 @@ Definition not_record {cf : checker_flags} (Σ : global_env_ext) (A0 : term) : T
 
 (** The open obligations of the simulation and of the presentation, for all
     pairs of contexts. They are true statements, not yet proved: see
-    [SimStuckObligation], [PresentStuckObligation] and
-    [PresentBareConstObligation]. *)
-Definition ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  (forall Δ Δ', @SimStuckObligation cf Σ Δ Δ') ×
-  (forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ') ×
-  (forall Δ Δ', @PresentBareConstObligation cf Σ Δ Δ').
+    [SimStuckObligation], [PresentStuckObligation], [PresentBareConstObligation],
+    [SimRecordObligation], [PresentRecordObligation] and
+    [ProofProjObligation]. *)
+Record ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type := {
+  ob_sim_stuck : forall Δ Δ', @SimStuckObligation cf Σ Δ Δ';
+  ob_present_stuck : forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ';
+  ob_present_const : forall Δ Δ', @PresentBareConstObligation cf Σ Δ Δ';
+  ob_sim_record : forall Δ Δ', @SimRecordObligation cf Σ Δ Δ';
+  ob_present_record : forall Δ Δ', @PresentRecordObligation cf Σ Δ Δ';
+  ob_proof_proj : @ProofProjObligation cf Σ }.
 
 Section Tools.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -98,9 +102,11 @@ Lemma present_red {T T' W} :
   ∑ W', whred Σ Δ' T' W' × head_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ') W W'.
 Proof using wfΣ norm hInj gaps htel hHead hirr hob w w' hctx.
   intros hc hyp r hw.
-  destruct (sim_red hInj gaps htel hHead hirr w w' (hob.1 Δ Δ') hctx.2.1 r _ _ eq_refl
+  destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_sim_stuck _ hob Δ Δ')
+    (ob_sim_record _ hob Δ Δ') hctx.2.1 r _ _ eq_refl
     T' hc hyp) as (T1' & r1 & hc1 & hyp1).
-  destruct (present hInj gaps htel hHead hirr w w' (hob.2.1 Δ Δ') (hob.2.2 Δ Δ') hc1 [] [] All2_nil
+  destruct (present hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_present_stuck _ hob Δ Δ')
+    (ob_present_const _ hob Δ Δ') (ob_present_record _ hob Δ Δ') hc1 [] [] All2_nil
     hyp1 hw) as (W' & r2 & hh).
   exists W'. exact (whred_trans r1 r2, hh).
 Qed.
@@ -251,7 +257,11 @@ Variant open_judgment : normalization_judgment -> Type :=
 | oj_term Γ W n A0 nA s : open_subject Γ W -> open_judgment (nj_normal_whnf Γ W n A0 nA s)
 | oj_record Γ W n p mdecl idecl cdecl pdecl u args nA s :
     declared_projection Σ p mdecl idecl cdecl pdecl ->
-    open_judgment (nj_normal_whnf Γ W n (mkApps (tInd p.(proj_ind) u) args) nA s).
+    open_judgment (nj_normal_whnf Γ W n (mkApps (tInd p.(proj_ind) u) args) nA s)
+(* A projection of a neutral: its field type is instantiated at the universe
+   instance of the inferred record type, so its rule compares two instances of
+   the declared field type. *)
+| oj_proj Γ p c n T s : open_judgment (nj_neutral Γ (tProj p c) n T s).
 
 (** Two instances of a constant that is a type, with equal instances: their
     sorts are propositions together. True, and not yet proved: it follows
@@ -343,7 +353,8 @@ Lemma neutral_rel_whne {Δ Δ' N N'} :
   ctx_rel (Σ := Σ) Δ Δ' -> nrel Δ Δ' N N' -> whne Σ Δ N -> whne Σ Δ' N'.
 Proof using Type.
   intros (el & hb & hb' & ht).
-  induction 1 as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha];
+  induction 1 as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha
+                 |p c c' hc IH];
     intro hne.
   - unfold whne in hne. inversion hne; subst; try solve [solve_discr].
     apply dn_whne_rel.
@@ -367,6 +378,8 @@ Proof using Type.
         apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
     + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
         apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
+  - unfold whne in hne. inversion hne; subst; try solve [solve_discr].
+    apply dn_whne_proj. apply IH. assumption.
 Qed.
 
 (** The right derivation of a variable. *)
@@ -405,7 +418,8 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   destruct (IH Δ' N' n' A' s' w w' hctx hN D') as [en [(A'' & U & hc & hj & ht)|hconst]];
     (split; [exact en|]); [left|right; exact hconst]. inversion hr; subst.
   match goal with r : normal_derivation _ (nj_red _ A A1), hA : typing _ _ A (tSort s) |- _ =>
-    destruct (sim_red hInj gaps htel hHead hirr w w' (hob.1 Γ Δ') hctx.2.1 r _ _ eq_refl
+    destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_sim_stuck _ hob Γ Δ')
+    (ob_sim_record _ hob Γ Δ') hctx.2.1 r _ _ eq_refl
       A'' hc (type_sim_hyp hA ht)) as (Y & r' & hc1 & _) end.
   exists Y, U. split; [exact hc1|]. split; [exact (whred_joinable_red_l r' hj)|].
   exact (whred_typing gaps hHead ht r').
@@ -1495,7 +1509,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen hcsort.
   - eapply K_neutral_rel; eassumption.
   - apply K_neutral_const.
   - eapply K_neutral_app; eassumption.
-  - no_neutral_head.
+  - eapply hopen; [eapply dn_neutral_proj; eassumption|apply oj_proj].
   - no_neutral_head.
   - no_neutral_head.
   - no_neutral_head.
