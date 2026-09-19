@@ -73,6 +73,19 @@ Proof using Type.
     eapply PCUICNormalDet.whred_trans; eassumption.
 Qed.
 
+(** A neutral whose normal form is a projection is one. *)
+Lemma neutral_nfProj_inv {j} (h : normal_derivation Σ j) :
+  forall Γ t p nr ns nc T s, j = nj_neutral Γ t (nfProj p nr ns nc) T s ->
+  ∑ c u args sr, (t = tProj p c) ×
+    normal_derivation Σ (nj_neutral Γ c nc (mkApps (tInd p.(proj_ind) u) args) sr).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  - match goal with e : nfProj _ _ _ _ = nfProj _ _ _ _ |- _ => injection e as <- <- <- <- end.
+    eexists _, _, _, _. split; [reflexivity|eassumption].
+  - eauto.
+Qed.
+
 End NeutralInversion.
 
 Section Sim.
@@ -106,26 +119,70 @@ Proof using wfΣ.
       (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p' h h' e eA) hs hs' hr).
 Qed.
 
-(** A property of a head [F] against [F']: it holds of the two heads applied
-    to any spines of related arguments. The simulation and the presentation
-    of weak-head normal forms are both of this form, and head lookups do not
+(** Evaluation stacks: the eliminations a head is under, innermost first.
+    An application carries its argument; a projection carries nothing. *)
+Variant frame : Type :=
+| fApp (a : term)
+| fProj (p : projection).
+
+Definition zip1 (t : term) (f : frame) : term :=
+  match f with fApp a => tApp t a | fProj p => tProj p t end.
+
+Definition zip (t : term) (π : list frame) : term := fold_left zip1 π t.
+
+Lemma zip_apps t l : zip t (map fApp l) = mkApps t l.
+Proof using Type. revert t. induction l as [|a l IH]; intro t; [reflexivity|]. cbn. apply IH. Qed.
+
+Variant frame_rel (Δ Δ' : context) : frame -> frame -> Type :=
+| fr_app a a' : clos_rel Σ Δ Δ' a a' -> frame_rel Δ Δ' (fApp a) (fApp a')
+| fr_proj p : frame_rel Δ Δ' (fProj p) (fProj p).
+
+Lemma clos_rel_zip {Δ Δ' F F' π π'} :
+  clos_rel Σ Δ Δ' F F' -> All2 (frame_rel Δ Δ') π π' -> clos_rel Σ Δ Δ' (zip F π) (zip F' π').
+Proof using Type.
+  intros hF hπ. revert F F' hF. induction hπ as [|f f' π π' hf hπ IH]; intros F F' hF; [exact hF|].
+  cbn. apply IH. destruct hf; [now apply cr_app|now apply cr_proj].
+Qed.
+
+Lemma whred1_zip {Γ f f'} π : whred1 Σ Γ f f' -> whred1 Σ Γ (zip f π) (zip f' π).
+Proof using Type.
+  revert f f'. induction π as [|fr π IH]; intros f f' h; [exact h|].
+  cbn. apply IH. destruct fr; [exact (dn_app Σ Γ _ _ a h)|exact (dn_proj_c Σ Γ p _ _ h)].
+Qed.
+
+Lemma whred_zip {Γ f f'} π : whred Σ Γ f f' -> whred Σ Γ (zip f π) (zip f' π).
+Proof using Type.
+  unfold whred. intro h. remember (nj_red Γ f f') as j eqn:ej. revert f f' ej.
+  induction h; intros ? ? ej; noconf ej.
+  - apply dn_red_refl.
+  - match goal with st : normal_derivation _ (nj_step _ _ _),
+      IH : forall f f', nj_red _ _ _ = nj_red _ f f' -> _ |- _ =>
+      eapply dn_red_step; [exact (whred1_zip π st)|exact (IH _ _ eq_refl)] end.
+Qed.
+
+(** A property of a head [F] against [F']: it holds of the two heads under
+    any two stacks of related frames. The simulation and the presentation of
+    weak-head normal forms are both of this form, and head lookups do not
     change the two terms it is about. *)
 Definition spine_prop (P : term -> term -> Type) (Δ Δ' : context) (F F' : term) : Type :=
-  forall l l', All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps F l) (mkApps F' l').
+  forall π π', All2 (frame_rel Δ Δ') π π' -> P (zip F π) (zip F' π').
 
 (** The variable at the head of a neutral normal form. *)
 Fixpoint nf_head_var (n : normal_form) : option nat :=
   match n with
   | nfRel i => Some i
   | nfApp f _ _ _ => nf_head_var f
+  | nfProj _ _ _ c => nf_head_var c
   | _ => None
   end.
 
-(** A neutral normal form whose head is an atom: a variable or a constant. *)
+(** A neutral normal form whose head is an atom, a variable or a constant,
+    under applications and projections. *)
 Fixpoint nf_atom (n : normal_form) : bool :=
   match n with
   | nfRel _ | nfConst _ _ => true
   | nfApp f _ _ _ => nf_atom f
+  | nfProj _ _ _ c => nf_atom c
   | _ => false
   end.
 
@@ -186,7 +243,7 @@ Lemma sim_neutral (P : term -> term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' :
   (Qconst : forall c u u' decl l l', declared_constant Σ c decl -> decl.(cst_body) = None ->
     normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
     prod_rel Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) + (unit : Type) ->
-    All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps (tConst c u) l) (mkApps (tConst c u') l'))
+    All2 (frame_rel Δ Δ') l l' -> P (zip (tConst c u) l) (zip (tConst c u') l'))
   {j} (h : normal_derivation Σ j) :
   forall Ξ g n G s, j = nj_neutral Ξ g n G s -> nf_atom n = true ->
   forall Ξ' g' n' G' s', normal_derivation Σ (nj_neutral Ξ' g' n' G' s') ->
@@ -227,8 +284,8 @@ Proof using wfΣ.
       pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r') as ri'.
       rw (cst_type_inst σ hd) in ri. rw (cst_type_inst σ' hd) in ri'. cbn in ri, ri'.
       intros l l' hl. cbn.
-      refine (Qconst _ _ _ _ (a.[σ] :: l) (a'.[σ'] :: l') hd (whne_const_body hnec hd) eu (inl _)
-        (All2_cons hca hl)).
+      refine (Qconst _ _ _ _ (fApp a.[σ] :: l) (fApp a'.[σ'] :: l') hd (whne_const_body hnec hd) eu
+        (inl _) (All2_cons (fr_app _ _ _ _ hca) hl)).
       exists na, na0, A.[σ], A'.[σ'], B.[up 1 σ], B'.[up 1 σ'].
       split; [exact ri|]. split; [exact ri'|]. split.
       + exact (cr_clos Σ Δ Δ' _ _ A A' σ σ' el (nfr_type Σ _ _ _ _ _ _ _ _ h3 hA' eA) hs hs' hr).
@@ -239,8 +296,15 @@ Proof using wfΣ.
           (well_subst_Up wext hs) (well_subst_Up wext' hs') (clos_sub_up wext wext' hr)).
         cbn. now rw el. }
     all: pose proof (IHh2 _ _ _ _ _ eq_refl hat _ _ _ _ _ hf' ef σ σ' el hs hs' hr hy) as IHf;
-      intros l l' hl; cbn; apply (IHf (a.[σ] :: l) (a'.[σ'] :: l'));
-      constructor; [exact hca|exact hl].
+      intros l l' hl; cbn; apply (IHf (fApp a.[σ] :: l) (fApp a'.[σ'] :: l'));
+      constructor; [exact (fr_app _ _ _ _ hca)|exact hl].
+  - (* projection *)
+    cbn in hat. destruct n'; try discriminate eqn. cbn [normal_form_eqb] in eqn.
+    move/andP: eqn => [/andP [/andP [ep _] _] ec]. apply eqb_eq in ep. subst.
+    destruct (neutral_nfProj_inv h' _ _ _ _ _ _ _ _ eq_refl) as (c' & u' & args' & sr' & -> & hc').
+    pose proof (IHh4 _ _ _ _ _ eq_refl hat _ _ _ _ _ hc' ec σ σ' el hs hs' hr hy) as IHc.
+    intros l l' hl. cbn.
+    exact (IHc (fProj _ :: l) (fProj _ :: l') (All2_cons (fr_proj _ _ _) hl)).
   - (* retyping *)
     exact (IHh1 _ _ _ _ _ eq_refl hat _ _ _ _ _ h' eqn σ σ' el hs hs' hr hy).
 Qed.

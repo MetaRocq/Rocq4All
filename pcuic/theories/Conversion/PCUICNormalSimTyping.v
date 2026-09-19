@@ -16,7 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICValidityFull PCUICSubstitution.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalReduction PCUICNormalDet PCUICNormalInjectivity PCUICNormalComplete
-  PCUICDeepTypeJoin PCUICValueShape PCUICNormalInst PCUICNormalClosure.
+  PCUICDeepTypeJoin PCUICValueShape PCUICNormalInst PCUICNormalClosure PCUICNormalSim.
 
 From Equations.Prop Require Import DepElim.
 
@@ -218,6 +218,68 @@ Proof using wfΣ norm hInj gaps htel.
   induction l as [|a l IH]; intros p T hp hT; [exact hp|].
   cbn in hT |- *. destruct (typing_mkApps_head hT) as [A hA].
   exact (IH _ _ (proof_app hp hA) hT).
+Qed.
+
+(** The head of a typed stack is typed. *)
+Lemma typing_zip_head {Γ π} : forall {h T}, typing Σ Γ (zip h π) T -> ∑ A, typing Σ Γ h A.
+Proof using wfΣ.
+  induction π as [|f π IH]; intros h T ht; [now exists T|].
+  cbn in ht. destruct (IH _ _ ht) as [A hA]. destruct f as [a|p]; cbn in hA.
+  - destruct (inversion_App hA) as (na & D & C & hf & _). now eexists.
+  - destruct (PCUICIotaTyping.inversion_Proj hA) as (u & md & id & cd & pd & args & _ & hc & _).
+    now eexists.
+Qed.
+
+(** A projection of a proof is a proof. True in a well-formed environment,
+    and not yet proved: a record with projections eliminates into any sort
+    ([on_projs_elim]), so a propositional one has propositional fields. *)
+Definition ProofProjObligation : Type :=
+  forall Γ p c T, proof_at Σ Γ c -> typing Σ Γ (tProj p c) T -> proof_at Σ Γ (tProj p c).
+
+Lemma proof_zip (hpp : ProofProjObligation) {Γ π} : forall {p T},
+  proof_at Σ Γ p -> typing Σ Γ (zip p π) T -> proof_at Σ Γ (zip p π).
+Proof using wfΣ norm hInj gaps htel.
+  induction π as [|f π IH]; intros p T hp hT; [exact hp|].
+  cbn in hT |- *. destruct (typing_zip_head hT) as [A hA]. destruct f as [a|pr]; cbn in hA |- *.
+  - exact (IH _ _ (proof_app hp hA) hT).
+  - exact (IH _ _ (hpp _ _ _ _ hp hA) hT).
+Qed.
+
+(** A sort and a product are not functions. *)
+Lemma sort_not_fun {Γ s na A B} : typing Σ Γ (tSort s) (tProd na A B) -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intro h.
+  destruct (product_type_unique h (sort_typing_canon h) whred_refl) as (na' & D' & C' & r & _).
+  pose proof (whred_tSort r) as e. discriminate e.
+Qed.
+
+Lemma prod_not_fun {Γ na A B na1 D C} : typing Σ Γ (tProd na A B) (tProd na1 D C) -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intro hp. destruct (inversion_Prod_principal hp) as (s1 & s2 & _ & _ & hps).
+  destruct (product_type_unique hp hps whred_refl) as (na' & D' & C' & r & _).
+  pose proof (whred_tSort r) as e. discriminate e.
+Qed.
+
+(** A term at a type whose weak-head normal form is not a product is not
+    applied. *)
+Lemma nonprod_not_applied {Γ t A A0 a π T} :
+  typing Σ Γ t A -> whred Σ Γ A A0 -> whnf Σ Γ A0 -> (forall na D C, A0 <> tProd na D C) ->
+  typing Σ Γ (zip t (fApp a :: π)) T -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intros ht r hw hnp hT. cbn in hT. destruct (typing_zip_head hT) as [A1 hA1].
+  destruct (inversion_App hA1) as (na0 & D0 & C0 & hf & _).
+  destruct (product_type_unique hf ht whred_refl) as (na' & D' & C' & r' & _).
+  exact (hnp _ _ _ (deep_whnf_unique_det r hw r' (dn_whnf_prod Σ Γ na' D' C'))).
+Qed.
+
+(** A term whose type is a sort or a product is not projected. *)
+Lemma sortlike_not_projected {Γ t P pr π T} :
+  typing Σ Γ t P -> (∑ s, P = tSort s) + (∑ na A B, P = tProd na A B) ->
+  typing Σ Γ (zip t (fProj pr :: π)) T -> False.
+Proof using wfΣ norm hInj gaps htel.
+  intros hP hs hT. cbn in hT. destruct (typing_zip_head hT) as [A1 hA1].
+  destruct (PCUICIotaTyping.inversion_Proj hA1) as (u & md & id & cd & pd & args & _ & hc & _).
+  exact (not_in_inductive hc hP hs).
 Qed.
 
 (** The term that steps is not a proof. *)
