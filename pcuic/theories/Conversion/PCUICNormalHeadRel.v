@@ -258,10 +258,10 @@ Variant rigid_src (Ξ : context) (v : term) : Type :=
 
 (** Neutral spines with related arguments. *)
 (** The head is a variable, or a constant without a body, with equal
-    instances. The application of a bare constant carries the related domain
-    and codomain of its type, which the two instances of the declared type do
-    not provide by themselves; so a bare constant is not the function of a
-    plain application. *)
+    instances. The application of a constant carries the relation of the two
+    instances of its declared type, from which the related domain and
+    codomain are read; so a constant is not the function of a plain
+    application. *)
 Inductive neutral_rel : term -> term -> Type :=
 | nr_rel i : neutral_rel (tRel i) (tRel i)
 | nr_const c u u' decl : declared_constant Σ c decl -> decl.(cst_body) = None ->
@@ -269,7 +269,7 @@ Inductive neutral_rel : term -> term -> Type :=
     neutral_rel (tConst c u) (tConst c u')
 | nr_capp c u u' decl a a' : declared_constant Σ c decl -> decl.(cst_body) = None ->
     normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
-    prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) ->
+    clos_rel Σ Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) ->
     clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp (tConst c u) a) (tApp (tConst c u') a')
 | nr_app f f' a a' : neutral_rel f f' -> (forall c u, f <> tConst c u) ->
     clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp f a) (tApp f' a')
@@ -524,18 +524,7 @@ Definition PresentStuckObligation : Type :=
   sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] l) (zip g'.[σ'] l') ->
   present_stmt (zip v.[σ] l) (zip g'.[σ'] l').
 
-(** A bare constant source applied to a spine that does not come from the
-    source: the application node that would relate the domain and codomain of
-    its type is not there. Relating the two instances of the declared type
-    directly compares its universe instances; true, and not yet proved. *)
-Definition PresentBareConstObligation : Type :=
-  forall c u u' decl a a', declared_constant Σ c decl -> decl.(cst_body) = None ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
-  clos_rel Σ Δ Δ' a a' ->
-  (∑ T, typing Σ Δ (tApp (tConst c u) a) T) -> (∑ T', typing Σ Δ' (tApp (tConst c u') a') T') ->
-  prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']).
-
-Context (hpstuck : PresentStuckObligation) (hpconst : PresentBareConstObligation).
+Context (hpstuck : PresentStuckObligation).
 
 (** The conclusion of the presentation. *)
 Definition present_concl (T T' : term) : Type := present_stmt T T'.
@@ -543,7 +532,7 @@ Definition present_concl (T T' : term) : Type := present_stmt T T'.
 Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck hpconst.
+Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck.
   apply (analysis hInj gaps htel hHead hirr hpp w w' present_concl).
   - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
     exists W'. exact (whred_trans r r1, hh).
@@ -612,16 +601,21 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck hpconst.
     intros i l l' hl _ _. exists (zip (tRel i) l'). split; [apply whred_refl|].
     apply hr_ne. apply (neutral_rel_zip (nr_rel i)); [intros; discriminate|exact hl].
   - (* a constant without a body heads a neutral spine *)
-    intros c u u' decl l l' hd hb eu info hl hyp _.
+    intros c u u' decl l l' hd hb eu hl hyp _.
     exists (zip (tConst c u') l'). split; [apply whred_refl|]. apply hr_ne.
     destruct hl as [|f f' l l' hf hl]; [exact (nr_const c u u' decl hd hb eu)|].
     destruct hf as [a a' ha|pr].
     2:{ cbn. apply (neutral_rel_zip (nr_proj pr _ _ (nr_const c u u' decl hd hb eu)));
           [intros; discriminate|exact hl]. }
-    assert (pr : prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u'])).
-    { destruct info as [pr|_]; [exact pr|].
-      destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT]. cbn in hT, hT'.
-      exact (hpconst c u u' decl a a' hd hb eu ha (typing_zip_head hT) (typing_zip_head hT')). }
+    assert (pr : clos_rel Σ Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u'])).
+    { destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT]. cbn in hT, hT'.
+      destruct (typing_zip_head hT) as [A1 hA1]. destruct (typing_zip_head hT') as [A1' hA1'].
+      destruct (PCUICValueShape.inversion_App hA1) as (na0 & D0 & C0 & hc & _).
+      destruct (PCUICValueShape.inversion_App hA1') as (na0' & D0' & C0' & hc' & _).
+      destruct (inversion_Const_consistent hc) as (d1 & hd1 & cu).
+      destruct (inversion_Const_consistent hc') as (d2 & hd2 & cu').
+      pose proof (declared_constant_uniq hd hd1) as <-. pose proof (declared_constant_uniq hd hd2) as <-.
+      exact (const_type_clos w w' hd cu cu' eu). }
     cbn. apply (neutral_rel_zip (nr_capp c u u' decl a a' hd hb eu pr ha));
       [intros; discriminate|exact hl].
   - exact hpstuck.

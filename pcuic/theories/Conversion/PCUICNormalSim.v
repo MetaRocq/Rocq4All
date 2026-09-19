@@ -189,12 +189,6 @@ Fixpoint nf_atom (n : normal_form) : bool :=
 Lemma nf_head_var_atom {n y} : nf_head_var n = Some y -> nf_atom n = true.
 Proof using Type. induction n; cbn; try discriminate; auto. Qed.
 
-(** Two types that reduce to products with related domains and codomains. *)
-Definition prod_rel (Δ Δ' : context) (T T' : term) : Type :=
-  ∑ na na' A A' B B',
-    whred Σ Δ T (tProd na A B) × whred Σ Δ' T' (tProd na' A' B') ×
-    clos_rel Σ Δ Δ' A A' × clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B'.
-
 (** Extending a context by the instance of a domain. *)
 Lemma wf_local_vass_inst {Δ Ξ σ na A} :
   wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> wf_local Σ (Ξ ,, vass na A) -> wf_local Σ (Δ ,, vass na A.[σ]).
@@ -233,16 +227,11 @@ Qed.
 (** An instance of a neutral source whose head is a variable or a constant.
     For a variable, its entry takes over and the arguments of the source
     join the spine; only that entry is required to satisfy the property. For
-    a constant, the leaf [Qconst] receives the spine, and, from the
-    application node just above the constant, the related domain and codomain
-    of its type: they are instances of the sources whose normal forms that
-    node records, so no comparison of the two instances of the declared type
-    is needed. A bare constant comes with no such information. *)
+    a constant, the leaf [Qconst] receives the spine. *)
 Lemma sim_neutral (P : term -> term -> Type) {Δ Δ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
   (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ)
   (Qconst : forall c u u' decl l l', declared_constant Σ c decl -> decl.(cst_body) = None ->
     normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
-    prod_rel Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) + (unit : Type) ->
     All2 (frame_rel Δ Δ') l l' -> P (zip (tConst c u) l) (zip (tConst c u') l'))
   {j} (h : normal_derivation Σ j) :
   forall Ξ g n G s, j = nj_neutral Ξ g n G s -> nf_atom n = true ->
@@ -263,39 +252,14 @@ Proof using wfΣ.
     destruct n'; try discriminate eqn. cbn [normal_form_eqb] in eqn.
     move/andP: eqn => [ec eu]. apply eqb_eq in ec. subst.
     destruct (neutral_nfConst_inv h' _ _ _ _ _ _ eq_refl) as (u' & decl' & -> & -> & hd' & _).
-    intros l l' hl. cbn. exact (Qconst _ _ _ _ l l' d (whne_const_body h d) eu (inr tt) hl).
+    intros l l' hl. cbn. exact (Qconst _ _ _ _ l l' d (whne_const_body h d) eu hl).
   - (* application *)
     cbn in hat. destruct n'; try discriminate eqn. cbn [normal_form_eqb] in eqn.
     move/andP: eqn => [/andP [/andP [ef eA] eB] ea].
     destruct (neutral_nfApp_inv h' _ _ _ _ _ _ _ _ eq_refl)
       as (f' & a' & na0 & A' & B' & S' & s1' & s2' & -> & hf' & hA' & hB' & ha').
     pose proof (clos_rel_of_normal w w' el hs hs' hr h5 ha' ea eA) as hca.
-    destruct nf as [| | | | |c nu| | | | | | | | | | | | | | |].
-    6:{
-    (* the function is a bare constant: this node knows its type *)
-      destruct n'1; try discriminate ef. cbn [normal_form_eqb] in ef.
-      move/andP: ef => [ec eu]. apply eqb_eq in ec. subst.
-      destruct (neutral_nfConst_inv h2 _ _ _ _ _ _ eq_refl) as (u & decl & -> & -> & hd & hnec & r).
-      destruct (neutral_nfConst_inv hf' _ _ _ _ _ _ eq_refl) as (u' & decl' & -> & -> & hd' & _ & r').
-      pose proof (declared_constant_uniq hd hd') as <-.
-      pose proof (wext := wf_local_vass_inst w hs (typing_wf_local (deep_type_typing _ _ _ _ _ h4))).
-      pose proof (wext' := wf_local_vass_inst w' hs' (typing_wf_local (deep_type_typing _ _ _ _ _ hB'))).
-      pose proof (whred_inst w hs (hirr _ _ _ w hs) r) as ri.
-      pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r') as ri'.
-      rw (cst_type_inst σ hd) in ri. rw (cst_type_inst σ' hd) in ri'. cbn in ri, ri'.
-      intros l l' hl. cbn.
-      refine (Qconst _ _ _ _ (fApp a.[σ] :: l) (fApp a'.[σ'] :: l') hd (whne_const_body hnec hd) eu
-        (inl _) (All2_cons (fr_app _ _ _ _ hca) hl)).
-      exists na, na0, A.[σ], A'.[σ'], B.[up 1 σ], B'.[up 1 σ'].
-      split; [exact ri|]. split; [exact ri'|]. split.
-      + exact (cr_clos Σ Δ Δ' _ _ A A' σ σ' el (nfr_type Σ _ _ _ _ _ _ _ _ h3 hA' eA) hs hs' hr).
-      + replace B.[up 1 σ] with B.[⇑ σ] by (apply inst_ext; symmetry; apply up_Up).
-        replace B'.[up 1 σ'] with B'.[⇑ σ'] by (apply inst_ext; symmetry; apply up_Up).
-        refine (cr_clos Σ _ _ (_ ,, vass na A) (Ξ' ,, vass na0 A') B B' (⇑ σ) (⇑ σ') _
-          (nfr_type Σ _ _ _ _ _ _ _ _ h4 hB' eB)
-          (well_subst_Up wext hs) (well_subst_Up wext' hs') (clos_sub_up wext wext' hr)).
-        cbn. now rw el. }
-    all: pose proof (IHh2 _ _ _ _ _ eq_refl hat _ _ _ _ _ hf' ef σ σ' el hs hs' hr hy) as IHf;
+    pose proof (IHh2 _ _ _ _ _ eq_refl hat _ _ _ _ _ hf' ef σ σ' el hs hs' hr hy) as IHf;
       intros l l' hl; cbn; apply (IHf (fApp a.[σ] :: l) (fApp a'.[σ'] :: l'));
       constructor; [exact (fr_app _ _ _ _ hca)|exact hl].
   - (* projection *)

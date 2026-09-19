@@ -71,12 +71,10 @@ Definition not_record {cf : checker_flags} (Σ : global_env_ext) (A0 : term) : T
 
 (** The open obligations of the simulation and of the presentation, for all
     pairs of contexts. They are true statements, not yet proved: see
-    [SimStuckObligation], [PresentStuckObligation], [PresentBareConstObligation]
-    and [ProofProjObligation]. *)
+    [SimStuckObligation], [PresentStuckObligation] and [ProofProjObligation]. *)
 Record ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type := {
   ob_sim_stuck : forall Δ Δ', @SimStuckObligation cf Σ Δ Δ';
   ob_present_stuck : forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ';
-  ob_present_const : forall Δ Δ', @PresentBareConstObligation cf Σ Δ Δ';
   ob_proof_proj : @ProofProjObligation cf Σ }.
 
 Section Tools.
@@ -103,7 +101,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob w w' hctx.
     (ob_sim_stuck _ hob Δ Δ') hctx.2.1 r _ _ eq_refl
     T' hc hyp) as (T1' & r1 & hc1 & hyp1).
   destruct (present hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_present_stuck _ hob Δ Δ')
-    (ob_present_const _ hob Δ Δ') hc1 [] [] All2_nil hyp1 hw) as (W' & r2 & hh).
+    hc1 [] [] All2_nil hyp1 hw) as (W' & r2 & hh).
   exists W'. exact (whred_trans r1 r2, hh).
 Qed.
 
@@ -498,7 +496,7 @@ Lemma neutral_rel_app_inv {Δ Δ' f a N'} :
      (∑ c u u' decl, (f = tConst c u) × (f' = tConst c u') × declared_constant Σ c decl ×
         (decl.(cst_body) = None) ×
         (normal_form_eqb Σ (normal_instance u) (normal_instance u') = true) ×
-        prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']))).
+        clos_rel Σ Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']))).
 Proof using Type.
   intro h. inversion h; subst.
   - eexists _, _. split; [reflexivity|]. split; [eassumption|]. right.
@@ -540,14 +538,20 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
       destruct (link_prod w w' hctx hP hlink) as (er & hcA & hcB). exact (ef, (hcA, hcB)).
     - destruct (IHf Δ' (tConst c u') nf' _ U' w w' hctx (nr_const c u u' decl hdc hb eu) hf')
         as [ef _].
-      destruct pr as (na1 & na1' & A1 & A1' & B1 & B1' & r1 & r1' & hcA & hcB).
       destruct (neutral_const_type hf _ _ _ _ _ _ eq_refl) as (d0 & hd0 & _ & rl).
       destruct (neutral_const_type hf' _ _ _ _ _ _ eq_refl) as (d0' & hd0' & _ & rl').
       pose proof (declared_constant_uniq hdc hd0) as <-.
       pose proof (declared_constant_uniq hdc hd0') as <-.
-      pose proof (deep_whnf_unique_det r1 (dn_whnf_prod Σ Γ _ _ _) rl (dn_whnf_prod Σ Γ _ _ _)) as e1.
-      pose proof (deep_whnf_unique_det r1' (dn_whnf_prod Σ Δ' _ _ _) rl' (dn_whnf_prod Σ Δ' _ _ _)) as e1'.
-      injection e1 as -> -> ->. injection e1' as -> -> ->. exact (ef, (hcA, hcB)). }
+      destruct (inversion_Const_consistent (deep_neutral_typing _ _ _ _ _ hf)) as (d1 & hd1 & cu).
+      destruct (inversion_Const_consistent (deep_neutral_typing _ _ _ _ _ hf')) as (d2 & hd2 & cu').
+      pose proof (declared_constant_uniq hdc hd1) as <-. pose proof (declared_constant_uniq hdc hd2) as <-.
+      destruct (declared_constant_type_typing w hdc cu) as [sT hT].
+      destruct (declared_constant_type_typing w' hdc cu') as [sT' hT'].
+      destruct (present_red hInj gaps htel hHead hirr hob w w' hctx pr (type_sim_hyp hT hT') rl
+        (dn_whnf_prod Σ Γ _ _ _)) as (W' & r' & hh).
+      destruct (head_rel_prod_inv hh) as (na0' & A0' & B0' & -> & er & hcA & hcB).
+      pose proof (deep_whnf_unique_det r' (dn_whnf_prod Σ Δ' _ _ _) rl' (dn_whnf_prod Σ Δ' _ _ _)) as e1.
+      injection e1 as -> -> ->. exact (ef, (hcA, hcB)). }
   destruct hfac as (ef & hcA & hcB).
   destruct (IHA Δ' A A' nA' s1' w w' hctx hcA whred_refl (deep_type_typing _ _ _ _ _ hA) hA')
     as [eA _].

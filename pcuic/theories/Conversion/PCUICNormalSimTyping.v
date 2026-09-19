@@ -16,7 +16,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICValidityFull PCUICSubstitution PCUICWeakeningTyp PCUICEquality.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalReduction PCUICNormalDet PCUICNormalInjectivity PCUICNormalComplete
-  PCUICDeepTypeJoin PCUICValueShape PCUICNormalInst PCUICNormalClosure PCUICNormalSim.
+  PCUICDeepTypeJoin PCUICValueShape PCUICNormalInst PCUICNormalClosure PCUICNormalSim
+  PCUICNormalUnivDet.
 
 From Equations.Prop Require Import DepElim.
 
@@ -351,6 +352,31 @@ Proof using wfΣ norm hInj gaps htel.
   - match goal with H : compare_sort _ _ _ _ |- _ =>
       destruct s, s'; cbn in H |- *; try reflexivity; contradiction end.
   - exfalso. match goal with H : whne _ _ (tSort s) |- _ => exact (deep_whne_not_sort _ _ _ H) end.
+Qed.
+
+Lemma well_subst_nil {Δ σ} : wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : [].
+Proof using Type. intros _. split; intros x decl hn; rw nth_error_nil in hn; discriminate hn. Qed.
+
+(** Two instances of the declared type of a constant, at universe instances
+    with equal normal forms, are related closures: both are closed and typed
+    in the empty context, and equal up to universes, so their normal forms
+    are equal. *)
+Lemma const_type_clos {Δ Δ' c decl u u'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> declared_constant Σ c decl ->
+  consistent_instance_ext Σ decl.(cst_universes) u ->
+  consistent_instance_ext Σ decl.(cst_universes) u' ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  clos_rel Σ Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']).
+Proof using wfΣ norm.
+  intros w w' hd cu cu' e.
+  destruct (declared_constant_type_typing (Γ := []) localenv_nil hd cu) as [s hs].
+  destruct (declared_constant_type_typing (Γ := []) localenv_nil hd cu') as [s' hs'].
+  destruct (deep_type_normalization_in [] _ _ hs) as [n h].
+  destruct (deep_type_normalization_in [] _ _ hs') as [n' h'].
+  destruct (deep_type_ueq (uctx_refl _ []) (ueq_subst_instance _ _ (normal_instance_cmp e)) h h') as [en _].
+  pose proof (cr_clos Σ Δ Δ' [] [] _ _ ids ids eq_refl (nfr_type Σ _ _ _ _ _ _ _ _ h h' en)
+    (well_subst_nil w) (well_subst_nil w') (clos_sub_ids Σ Δ Δ')) as hc.
+  now rw !subst_ids in hc.
 Qed.
 
 End SimTyping.

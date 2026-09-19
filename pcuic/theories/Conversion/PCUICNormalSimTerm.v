@@ -532,13 +532,10 @@ Hypothesis Qrel : forall i l l', All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
 (* A weak-head neutral source whose head is not a variable: a constant
    without a body, a stuck match, projection or fixpoint. The entries of the
    substitution are available, for a source stuck on a variable. *)
-(* A constant without a body at the head of a spine. When the constant is
-   applied in its source, the application node gives the related domain and
-   codomain of its type. *)
+(* A constant without a body at the head of a spine. *)
 Hypothesis Qconst : forall c u u' decl l l', declared_constant Σ c decl ->
   decl.(cst_body) = None ->
   normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
-  prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) + (unit : Type) ->
   All2 (frame_rel (Σ := Σ) Δ Δ') l l' -> P (zip (tConst c u) l) (zip (tConst c u') l').
 Hypothesis Qstuck : forall Ξ Ξ' v g' σ σ' l l', whne Σ Ξ v -> atom_head v = false ->
   nf_related Σ Ξ Ξ' v g' -> #|Ξ| = #|Ξ'| ->
@@ -1005,7 +1002,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hstuck hctx.
     + exact (whred1_whred (whred1_zip l' (dn_rel Σ Δ' i b' eb'))).
     + exact (clos_rel_zip hb hl).
   - (* a neutral constant under a stack does not step *)
-    intros c u u' decl l l' hd hb _ _ _ _ T1 hw. exfalso.
+    intros c u u' decl l l' hd hb _ _ _ T1 hw. exfalso.
     exact (deep_whne_nostep_det (whne_atom_zip l (dn_whne_const Σ Δ c u decl hd hb) eq_refl) hw).
   - exact hstuck.
 Qed.
