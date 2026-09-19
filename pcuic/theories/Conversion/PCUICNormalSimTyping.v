@@ -379,6 +379,43 @@ Proof using wfΣ norm.
   now rw !subst_ids in hc.
 Qed.
 
+(** Two instances of a constant, at universe instances with equal normal
+    forms, are related closures: the same argument, for the constants
+    themselves, or both are proofs. *)
+Lemma const_clos {Δ Δ' c decl u u'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> declared_constant Σ c decl ->
+  consistent_instance_ext Σ decl.(cst_universes) u ->
+  consistent_instance_ext Σ decl.(cst_universes) u' ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  clos_rel Σ Δ Δ' (tConst c u) (tConst c u').
+Proof using wfΣ norm.
+  intros w w' hd cu cu' e.
+  destruct (declared_constant_type_typing (Γ := []) localenv_nil hd cu) as [s hs].
+  destruct (declared_constant_type_typing (Γ := []) localenv_nil hd cu') as [s' hs'].
+  pose proof (hc := type_Const _ _ _ _ _ localenv_nil hd cu).
+  pose proof (hc' := type_Const _ _ _ _ _ localenv_nil hd cu').
+  pose proof (hcmp := normal_instance_cmp e).
+  destruct (deep_normalization_in [] _ _ _ hc hs) as (nA & n & D).
+  destruct (deep_normalization_in [] _ _ _ hc' hs') as (nA' & n' & D').
+  assert (hct : ueq (global_ext_constraints Σ) (tConst c u) (tConst c u')) by (constructor; exact hcmp).
+  destruct (deep_normal_ueq (uctx_refl _ []) hct (ueq_subst_instance _ _ hcmp) D D') as (en & eA & es).
+  destruct (Sort.is_prop s) eqn:p.
+  - apply cr_proof.
+    + destruct s; try discriminate p.
+      exists (decl.(cst_type)@[u]). split; [exact (type_Const _ _ _ _ _ w hd cu)|].
+      exact (weaken_ctx Δ w hs).
+    + destruct s; try discriminate p. pose proof (normal_sort_eqb_prop_l es) as ->.
+      exists (decl.(cst_type)@[u']). split; [exact (type_Const _ _ _ _ _ w' hd cu')|].
+      exact (weaken_ctx Δ' w' hs').
+  - assert (p' : Sort.is_prop s' = false).
+    { destruct (Sort.is_prop s') eqn:q; [|reflexivity]. destruct s'; try discriminate q.
+      pose proof (normal_sort_eqb_prop_r es) as ->. discriminate p. }
+    pose proof (cr_clos Σ Δ Δ' [] [] _ _ ids ids eq_refl
+      (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p p' D D' en eA)
+      (well_subst_nil w) (well_subst_nil w') (clos_sub_ids Σ Δ Δ')) as h.
+    exact h.
+Qed.
+
 End SimTyping.
 
 (** The entries of the normal form of a spine. *)

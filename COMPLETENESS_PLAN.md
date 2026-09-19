@@ -326,9 +326,9 @@ a true instance of what remains to be shown:
   variable steps inside its principal argument or fires once the entry is a
   constructor);
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
-  cofixpoint, a neutral whose head is neither a variable nor a constant, a
-  projection of a neutral (`oj_proj`), or any term at a record type. It
-  carries the left derivation, so it is an instance of the lemma itself;
+  cofixpoint, a neutral whose head is neither a variable nor a constant, or
+  any term at a record type. It carries the left derivation, so it is an
+  instance of the lemma itself;
 - `ProofProjObligation`: a projection of a proof is a proof (a record with
   projections eliminates into any sort, so a propositional one has
   propositional fields).
@@ -459,6 +459,21 @@ equal normal forms in the right context: a closure followed by a pair with
 equal normal forms. Their consumers (`link_prod`, `link_sort` and the rules
 that read domains off a link) would then compose the two, which is a
 refactoring of the deep lemma's motive.
+
+This is what was done (2026-09-19). A type link is now a closure followed by
+weak-head agreement up to universes in the right context (`wagree`: all
+weak-head normal forms of the two types are `ueq`), which `wagree_of_ueq`
+derives from determinism up to universes. Where a term must be moved from
+one type to a `ueq` one, `retype_ueq` converts it: typed `ueq` types have
+equal normal forms (`deep_type_ueq`), and the comparison of normal forms is
+sound. The projection rule `K_neutral_proj` is then proved: the linked
+record types present the same inductive at an equal instance with related
+parameters (`ind_presentation`), and the two field types are instances of
+the declared field type at the two instances, in the two projection
+contexts, whose normal forms are equal by `deep_type_ueq`. The substitutions
+are typed by `deep_ind_params_subslet` and `projection_subslet`, and the
+scrutinees are related closures because related neutrals are
+(`neutral_rel_clos`). This removed `oj_proj` from the open obligation.
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are
