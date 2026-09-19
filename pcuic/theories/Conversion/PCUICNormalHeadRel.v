@@ -249,16 +249,32 @@ Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irre
 Context {Δ Δ' : context} (w : wf_local Σ Δ) (w' : wf_local Σ Δ').
 
 (** Rigid sources: weak-head normal forms whose former an instantiation
-    keeps. Data ([data_src]), and the neutrals whose head is not a variable. *)
+    keeps. Data ([data_src]), and the neutrals whose head is neither a
+    variable nor a constant. *)
 Variant rigid_src (Ξ : context) (v : term) : Type :=
 | rs_data : data_src v -> rigid_src Ξ v
-| rs_stuck : whne Σ Ξ v -> head_var v = None -> rigid_src Ξ v.
+| rs_stuck : whne Σ Ξ v -> atom_head v = false -> rigid_src Ξ v.
 
 (** Neutral spines with related arguments. *)
+(** The head is a variable, or a constant without a body, with equal
+    instances. The application of a bare constant carries the related domain
+    and codomain of its type, which the two instances of the declared type do
+    not provide by themselves; so a bare constant is not the function of a
+    plain application. *)
 Inductive neutral_rel : term -> term -> Type :=
 | nr_rel i : neutral_rel (tRel i) (tRel i)
-| nr_app f f' a a' : neutral_rel f f' -> clos_rel Σ Δ Δ' a a' ->
-    neutral_rel (tApp f a) (tApp f' a').
+| nr_const c u u' decl : declared_constant Σ c decl -> decl.(cst_body) = None ->
+    normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+    neutral_rel (tConst c u) (tConst c u')
+| nr_capp c u u' decl a a' : declared_constant Σ c decl -> decl.(cst_body) = None ->
+    normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+    prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']) ->
+    clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp (tConst c u) a) (tApp (tConst c u') a')
+| nr_app f f' a a' : neutral_rel f f' -> (forall c u, f <> tConst c u) ->
+    clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp f a) (tApp f' a').
+
+Lemma neutral_rel_atom {N N'} : neutral_rel N N' -> (atom_head N = true) × (atom_head N' = true).
+Proof using Type. induction 1; cbn; try (split; reflexivity). exact IHX. Qed.
 
 (** The same head, with related components. *)
 Inductive head_rel : term -> term -> Type :=
@@ -277,17 +293,17 @@ Inductive head_rel : term -> term -> Type :=
 
 (** An instance of a rigid source is not a sort, not a product, and its head
     is not a variable. *)
-Lemma head_var_inst_none {v} σ : head_var v = None -> head_var v.[σ] = None.
+Lemma atom_head_inst_false {v} σ : atom_head v = false -> atom_head v.[σ] = false.
 Proof using Type.
   induction v; cbn; try reflexivity; try discriminate. exact IHv1.
 Qed.
 
 Lemma rigid_src_inst {Ξ v} σ : rigid_src Ξ v ->
-  (head_var v.[σ] = None) × (forall s, v.[σ] <> tSort s) × (forall na A B, v.[σ] <> tProd na A B).
+  (atom_head v.[σ] = false) × (forall s, v.[σ] <> tSort s) × (forall na A B, v.[σ] <> tProd na A B).
 Proof using Type.
   intros [hd|hne ev].
-  - destruct hd; rw inst_mkApps; cbn; (split; [now rw head_var_mkApps|split; intros; intro e; solve_discr]).
-  - split; [exact (head_var_inst_none σ ev)|].
+  - destruct hd; rw inst_mkApps; cbn; (split; [now rw atom_head_mkApps|split; intros; intro e; solve_discr]).
+  - split; [exact (atom_head_inst_false σ ev)|].
     split; intros; intro e; destruct v; try discriminate ev; try discriminate e.
     + exact (deep_whne_not_sort _ _ _ hne).
     + exact (deep_whne_not_product _ _ _ _ _ hne).
@@ -326,17 +342,19 @@ Proof using Type.
   - exfalso. exact ((rigid_src_inst σ' hv').2.2 _ _ _ eW).
 Qed.
 
-Lemma head_rel_var_inv {W W' i} : head_rel W W' -> head_var W = Some i -> neutral_rel W W'.
+Lemma head_rel_atom_inv {W W'} : head_rel W W' -> atom_head W = true -> neutral_rel W W'.
 Proof using Type.
   intros hh ei. destruct hh as [| |N N' hN|Ξ Ξ' v v' σ σ' hv]; try discriminate ei; [exact hN|].
   rw (rigid_src_inst σ hv).1 in ei. discriminate ei.
 Qed.
 
 Lemma neutral_rel_mkApps {N N' l l'} :
-  neutral_rel N N' -> All2 (clos_rel Σ Δ Δ') l l' -> neutral_rel (mkApps N l) (mkApps N' l').
+  neutral_rel N N' -> (forall c u, N <> tConst c u) -> All2 (clos_rel Σ Δ Δ') l l' ->
+  neutral_rel (mkApps N l) (mkApps N' l').
 Proof using Type.
-  intros hN hl. revert N N' hN. induction hl as [|a a' l l' ha hl IH]; intros N N' hN; [exact hN|].
-  cbn. apply IH. now apply nr_app.
+  intros hN hc hl. revert N N' hN hc.
+  induction hl as [|a a' l l' ha hl IH]; intros N N' hN hc; [exact hN|].
+  cbn. apply IH; [now apply nr_app|intros; discriminate].
 Qed.
 
 (** A sort, a product or an abstraction that is weak-head normal is not
@@ -577,7 +595,7 @@ Qed.
     source stuck on a variable follows the presentation of its entry. *)
 
 Definition PresentStuckObligation : Type :=
-  forall Ξ Ξ' v g' σ σ' l l', whne Σ Ξ v -> head_var v = None ->
+  forall Ξ Ξ' v g' σ σ' l l', whne Σ Ξ v -> atom_head v = false ->
   nf_related Σ Ξ Ξ' v g' -> #|Ξ| = #|Ξ'| ->
   Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
   (forall y, spine_prop (Σ := Σ)
@@ -586,7 +604,18 @@ Definition PresentStuckObligation : Type :=
   sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (mkApps v.[σ] l) (mkApps g'.[σ'] l') ->
   present_stmt (mkApps v.[σ] l) (mkApps g'.[σ'] l').
 
-Context (hpstuck : PresentStuckObligation).
+(** A bare constant source applied to a spine that does not come from the
+    source: the application node that would relate the domain and codomain of
+    its type is not there. Relating the two instances of the declared type
+    directly compares its universe instances; true, and not yet proved. *)
+Definition PresentBareConstObligation : Type :=
+  forall c u u' decl a a', declared_constant Σ c decl -> decl.(cst_body) = None ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  clos_rel Σ Δ Δ' a a' ->
+  (∑ T, typing Σ Δ (tApp (tConst c u) a) T) -> (∑ T', typing Σ Δ' (tApp (tConst c u') a') T') ->
+  prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']).
+
+Context (hpstuck : PresentStuckObligation) (hpconst : PresentBareConstObligation).
 
 (** The conclusion of the presentation. *)
 Definition present_concl (T T' : term) : Type := present_stmt T T'.
@@ -594,7 +623,7 @@ Definition present_concl (T T' : term) : Type := present_stmt T T'.
 Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck.
+Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck hpconst.
   apply (analysis hInj gaps htel hHead hirr w w' present_concl).
   - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
     exists W'. exact (whred_trans r r1, hh).
@@ -655,7 +684,17 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w' hpstuck.
     exact (present_data_type hd h h' e el hs hs' hr hl hyp).
   - (* a variable of the context heads a neutral spine *)
     intros i l l' hl _ _. exists (mkApps (tRel i) l'). split; [apply whred_refl|].
-    apply hr_ne. exact (neutral_rel_mkApps (nr_rel i) hl).
+    apply hr_ne. apply (neutral_rel_mkApps (nr_rel i)); [intros; discriminate|exact hl].
+  - (* a constant without a body heads a neutral spine *)
+    intros c u u' decl l l' hd hb eu info hl hyp _.
+    exists (mkApps (tConst c u') l'). split; [apply whred_refl|]. apply hr_ne.
+    destruct hl as [|a a' l l' ha hl]; [exact (nr_const c u u' decl hd hb eu)|].
+    assert (pr : prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u'])).
+    { destruct info as [pr|_]; [exact pr|].
+      destruct hyp as [hrig [AT' hT']]. destruct (rigid_typing hrig) as [AT hT]. cbn in hT, hT'.
+      exact (hpconst c u u' decl a a' hd hb eu ha (typing_mkApps_head hT) (typing_mkApps_head hT')). }
+    cbn. apply (neutral_rel_mkApps (nr_capp c u u' decl a a' hd hb eu pr ha));
+      [intros; discriminate|exact hl].
   - exact hpstuck.
 Qed.
 
