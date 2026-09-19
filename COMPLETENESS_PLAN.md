@@ -328,9 +328,6 @@ a true instance of what remains to be shown:
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
   neutral whose head is neither a variable nor a constant. It carries the
   left derivation, so it is an instance of the lemma itself;
-- `ProofProjObligation`: a projection of a proof is a proof (a record with
-  projections eliminates into any sort, so a propositional one has
-  propositional fields).
 
 Proved beyond the function fragment (2026-09-19): the spine rules
 (`K_spine_*`, over `tele_rel`, a relation between two telescopes along
@@ -499,6 +496,16 @@ them as closures), and each field is related through the projections of the
 two unreduced terms. Such a projection is typed at the field type of the
 reduct by `proj_retype`, from `HeadSound` and `conv_subst0`. This removed
 `oj_record` from the open obligation.
+
+Projections of proofs (2026-09-19). `ProofProjObligation` is proved
+(`proof_proj`). A record with projections eliminates into any sort
+(`on_projs_elim`), which for a propositional inductive requires its single
+constructor to have propositional arguments (`prop_record_ctor_sorts`). The
+stored projection type is then sorted in `Prop` in the projection context
+(`projection_type_prop`, in the new file `PCUICProjFieldSort.v`, which
+follows `declared_projections` while keeping the sort), and its instance is
+the type of the projection. The record type of a proof is a proposition by
+type agreement (`deep_proof_agree`, `ind_sort_prop`).
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are
