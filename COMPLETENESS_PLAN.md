@@ -325,10 +325,6 @@ a true instance of what remains to be shown:
   variable nor a constant (a match, projection or fixpoint stuck on a
   variable steps inside its principal argument or fires once the entry is a
   constructor);
-- `PresentBareConstObligation`: a bare constant source applied to a spine
-  that does not come from the source. The application node that would relate
-  the domain and codomain of its type is not there, so this compares the two
-  instances of the declared type;
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
   cofixpoint, a neutral whose head is neither a variable nor a constant, a
   projection of a neutral (`oj_proj`), or any term at a record type. It
@@ -353,13 +349,13 @@ declared sort.
 Constants (2026-09-19). A neutral whose head is a constant without a body
 is treated like an applied variable: `sim_neutral` and the absorption lemma
 work for an atom head (`nf_atom`, `atom_head`), with a leaf `Qconst` in
-place of the lookup. The inferred types of two instances of a constant are
-not related by themselves (that would compare the instances of the declared
-type), so the application node just above the constant supplies the related
-domain and codomain, as instances of the sources whose normal forms it
-records (`prod_rel`, `nr_capp`); after that node the inferred types are
-linked as for variables. The neutral kind of source was removed: a bare
-neutral applied to an outer spine would have no such node.
+place of the lookup. The two instances of the declared type of a constant
+are related closures (`const_type_clos`, 2026-09-19): both are closed and
+typed in the empty context, and equal up to universes, so their normal forms
+are equal by determinism up to universes. The application of a constant
+carries that closure (`nr_capp`), and the deep lemma reads the related domain
+and codomain off it with the presentation; after that node the inferred
+types are linked as for variables. This replaced `PresentBareConstObligation`.
 
 The term that steps is at a type that is neither a product nor a record
 type (`rigid_at`), which is the side condition of `dn_normal_neutral`: both
