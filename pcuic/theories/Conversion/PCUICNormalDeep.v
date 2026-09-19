@@ -71,10 +71,9 @@ Definition not_record {cf : checker_flags} (Σ : global_env_ext) (A0 : term) : T
 
 (** The open obligations of the simulation and of the presentation, for all
     pairs of contexts. They are true statements, not yet proved: see
-    [SimStuckObligation], [PresentDataObligation], [PresentStuckObligation]. *)
+    [SimStuckObligation] and [PresentStuckObligation]. *)
 Definition ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type :=
   (forall Δ Δ', @SimStuckObligation cf Σ Δ Δ') ×
-  (forall Δ Δ', @PresentDataObligation cf Σ Δ Δ') ×
   (forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ').
 
 Section Tools.
@@ -99,7 +98,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob w w' hctx.
   intros hc hyp r hw.
   destruct (sim_red hInj gaps htel hHead hirr w w' (hob.1 Δ Δ') hctx.2.1 r _ _ eq_refl
     T' hc hyp) as (T1' & r1 & hc1 & hyp1).
-  destruct (present hInj gaps htel hHead hirr w w' (hob.2.1 Δ Δ') (hob.2.2 Δ Δ') hc1 [] [] All2_nil
+  destruct (present hInj gaps htel hHead hirr w w' (hob.2 Δ Δ') hc1 [] [] All2_nil
     hyp1 hw) as (W' & r2 & hh).
   exists W'. exact (whred_trans r1 r2, hh).
 Qed.
@@ -221,22 +220,6 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
       (type_sim_hyp hT hT') (whred_trans rT r) v) as (W' & r' & hh) end.
   exact (IH Δ' W' n' s' w w' hctx hh
     (deep_type_reduct gaps (whred_typing gaps hHead hT' r') r' D')).
-Qed.
-
-(** The right derivation of a sort. *)
-Lemma deep_type_sort_inv {Γ s n S} :
-  deep_type Σ Γ (tSort s) n S -> (n = nfSort s) × (normal_sort_eqb Σ S (Sort.super s) = true).
-Proof using wfΣ.
-  intro h. unfold deep_type in h. inversion h; subst.
-  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
-  match goal with r : normal_derivation _ (nj_red _ (tSort s) ?t) |- _ =>
-    pose proof (whred_tSort r) as ee; subst t end.
-  match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
-  all: try solve [exfalso; solve_discr].
-  - split; [reflexivity|assumption].
-  - exfalso.
-    match goal with H : normal_derivation _ (nj_neutral _ (tSort _) _ _ _) |- _ =>
-      exact (deep_whne_not_sort _ _ _ (normal_derivation_neutral_whne H)) end.
 Qed.
 
 (** The right derivation of a product. *)
@@ -638,36 +621,6 @@ Proof using wfΣ norm hInj gaps htel.
   - exfalso.
     match goal with H : normal_derivation _ (nj_neutral _ (tProd _ _ _) _ _ _) |- _ =>
       exact (deep_whne_not_product _ _ _ _ _ (normal_derivation_neutral_whne H)) end.
-Qed.
-
-(** Inductive types and their normal forms. *)
-Lemma deep_type_ind_inv {Γ i u args n s} :
-  deep_type Σ Γ (mkApps (tInd i u) args) n s -> ∑ ns, n = nfInd i (normal_instance u) ns.
-Proof using wfΣ.
-  intro h. unfold deep_type in h. inversion h; subst.
-  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
-  match goal with r : normal_derivation _ (nj_red _ _ ?t), v : normal_derivation _ (nj_whnf _ ?t) |- _ =>
-    pose proof (deep_whnf_unique_det r v (whred_refl (Σ := Σ)) (dn_whnf_ind Σ Γ i u args)) as ee;
-    subst t end.
-  match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
-  all: try solve [exfalso; solve_discr].
-  - match goal with e : mkApps (tInd _ _) _ = mkApps (tInd i u) args |- _ =>
-      apply (f_equal head) in e; rw !head_mkApps in e; cbn in e; injection e as -> -> end.
-    now eexists.
-  - exfalso.
-    match goal with H : normal_derivation _ (nj_neutral _ (mkApps (tInd _ _) _) _ _ _) |- _ =>
-      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee;
-      rw head_mkApps in ee; discriminate ee end.
-Qed.
-
-Lemma type_whnf_nfInd_inv {Γ A i nu ns s} :
-  normal_derivation Σ (nj_type_whnf Γ A (nfInd i nu ns) s) -> ∑ u args, A = mkApps (tInd i u) args.
-Proof using Type.
-  intro h. inversion h; subst.
-  - now eexists _, _.
-  - exfalso.
-    match goal with H : normal_derivation _ (nj_neutral _ _ (nfInd _ _ _) _ _) |- _ =>
-      pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end.
 Qed.
 
 (** The right derivation of an applied variable at a type that is not a

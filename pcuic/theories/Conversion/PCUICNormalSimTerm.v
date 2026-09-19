@@ -280,15 +280,42 @@ Proof using Type.
   eexists. split; eassumption.
 Qed.
 
+(** Data: an inductive type, a constructor or a cofixpoint, applied. *)
+Variant data_src : term -> Type :=
+| ds_ind i u args : data_src (mkApps (tInd i u) args)
+| ds_construct i k u args : data_src (mkApps (tConstruct i k u) args)
+| ds_cofix mfix idx args : data_src (mkApps (tCoFix mfix idx) args).
+
+(** The eta-body of data is data. *)
+Lemma data_src_eta {s} : data_src s -> data_src (tApp (lift0 1 s) (tRel 0)).
+Proof using Type.
+  intros []; rw lift_mkApps; cbn;
+    match goal with |- data_src (tApp (mkApps ?h ?l) ?a) =>
+      change (tApp (mkApps h l) a) with (mkApps (mkApps h l) [a]); rw -mkApps_app end;
+    constructor.
+Qed.
+
+Lemma is_prod_dec (G0 : term) :
+  (∑ na D C, G0 = tProd na D C) + (forall na D C, G0 <> tProd na D C).
+Proof using Type.
+  destruct G0; try (right; intros; discriminate). left. now eexists _, _, _.
+Qed.
+
+(** The type of a relevant term has a weak-head normal form. *)
+Lemma term_type_whnf {Ξ g n G nG srt} :
+  Sort.is_prop srt = false -> deep_normal Σ Ξ g n G nG srt -> ∑ G0, whred Σ Ξ G G0 × whnf Σ Ξ G0.
+Proof using Type.
+  intros p h. unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  eexists. split; eassumption.
+Qed.
+
 (** The source of a canonical leaf: a weak-head normal form that is not a
     neutral, an abstraction being unapplied. *)
 Variant canon (l : list term) : term -> Type :=
 | can_sort s : canon l (tSort s)
 | can_prod na A B : canon l (tProd na A B)
-| can_lam na A b : l = [] -> canon l (tLambda na A b)
-| can_ind i u args : canon l (mkApps (tInd i u) args)
-| can_construct i k u args : canon l (mkApps (tConstruct i k u) args)
-| can_cofix mfix idx args : canon l (mkApps (tCoFix mfix idx) args).
+| can_lam na A b : l = [] -> canon l (tLambda na A b).
 
 (** * Analysis of a closure at a rigid type
 
@@ -308,6 +335,20 @@ Hypothesis Qstep : forall T T1 T', whred1 Σ Δ T T1 -> clos_rel Σ Δ Δ' T1 T'
 Hypothesis Qcanon : forall Ξ Ξ' v g' σ σ' l l', canon l v ->
   nf_related Σ Ξ Ξ' v g' -> #|Ξ| = #|Ξ'| ->
   Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+(* A relevant data source at a type that is not a product: at a product type
+   it absorbs the arguments of the spine first. *)
+Hypothesis Qdata : forall Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt', data_src v ->
+  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ v n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
+  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps v.[σ] l) (mkApps g'.[σ'] l').
+(* A data source that is a type. *)
+Hypothesis Qdata_type : forall Ξ Ξ' v g' σ σ' l l' n n' srt srt', data_src v ->
+  deep_type Σ Ξ v n srt -> deep_type Σ Ξ' g' n' srt' -> normal_form_eqb Σ n n' = true ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
   All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps v.[σ] l) (mkApps g'.[σ'] l').
 Hypothesis Qrel : forall i l l', All2 (clos_rel Σ Δ Δ') l l' ->
   P (mkApps (tRel i) l) (mkApps (tRel i) l').
@@ -394,6 +435,36 @@ Proof.
     solve_discr.
 Qed.
 
+(** An instance of a relevant data source: at a product type it absorbs the
+    first argument of the spine, and its eta-body is data again. *)
+Lemma analysis_data_term : forall l Ξ Ξ' s s' σ σ' n n' G G' nG nG' srt srt',
+  data_src s ->
+  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ s n G nG srt -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
+  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  forall l', All2 (clos_rel Σ Δ Δ') l l' -> P (mkApps s.[σ] l) (mkApps s'.[σ'] l').
+Proof.
+  induction l as [|a l IH];
+    intros Ξ Ξ' s s' σ σ' n n' G G' nG nG' srt srt' hd p p' h h' e eG el hs hs' hr l' hl hyp.
+  all: destruct (term_type_whnf p h) as (G0 & rG & vG);
+    destruct (is_prod_dec G0) as [(na & D & C & ->)|hnp].
+  all: try solve [refine (Qdata _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hd p p' h h' e eG _ el hs hs' hr hl hyp);
+    intros na D C r; exact (hnp _ _ _ (deep_whnf_unique_det rG vG r (dn_whnf_prod Σ _ na D C)))].
+  - exfalso. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
+    exact (rigid_not_product hInj gaps htel hyp.1
+      (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h).2) rGi).
+  - depelim hl.
+    destruct (absorb_data p p' h h' e eG rG hs hs' hyp)
+      as (na' & D' & C' & nb & nb' & nC & nC' & s2 & s2' & p2 & p2' & hb & hb' & eb & eC & hs1 & hs1').
+    change (mkApps s.[σ] (a :: l)) with (mkApps (tApp s.[σ] a) l) in hyp |- *.
+    change (mkApps s'.[σ'] (y :: l'0)) with (mkApps (tApp s'.[σ'] y) l'0) in hyp |- *.
+    rw (absorb_inst s σ a) in hyp |- *. rw (absorb_inst s' σ' y) in hyp |- *.
+    refine (IH _ _ _ _ _ _ _ _ _ _ _ _ _ _ (data_src_eta hd) p2 p2' hb hb' eb eC _ hs1 hs1'
+      (clos_sub_cons c hr) l'0 hl hyp).
+    cbn. now rw el.
+Qed.
+
 (** An instance of a relevant term source. The source reduces to a weak-head
     normal form; a step of the source is a step of the instance, unless the
     substitution absorbs it. At its weak-head normal form, an applied
@@ -455,9 +526,12 @@ Proof.
         (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ p2 p2' hb1 hb' eb eC) hs1 hs1'
         (clos_sub_cons ca hr)).
       cbn. now rw el.
-  - exact (Qcanon _ _ _ _ _ _ _ _ (can_ind l i u args) hnf el hs hs' hr hl hyp).
-  - exact (Qcanon _ _ _ _ _ _ _ _ (can_construct l i k u args) hnf el hs hs' hr hl hyp).
-  - exact (Qcanon _ _ _ _ _ _ _ _ (can_cofix l mfix idx args) hnf el hs hs' hr hl hyp).
+  - exact (analysis_data_term l _ _ _ _ _ _ _ _ _ _ _ _ _ _ (ds_ind i u args) p p' h h' e eG
+      el hs hs' hr l' hl hyp).
+  - exact (analysis_data_term l _ _ _ _ _ _ _ _ _ _ _ _ _ _ (ds_construct i k u args) p p' h h' e eG
+      el hs hs' hr l' hl hyp).
+  - exact (analysis_data_term l _ _ _ _ _ _ _ _ _ _ _ _ _ _ (ds_cofix mfix idx args) p p' h h' e eG
+      el hs hs' hr l' hl hyp).
 Qed.
 
 (** An instance of a type source, as for terms. *)
@@ -514,9 +588,9 @@ Proof.
       as (A0 & s0 & hn).
     pose proof (normal_derivation_neutral_whne hn) as hw0. cbn in hw0. inversion hw0.
     all: solve_discr.
-  - exact (Qcanon _ _ _ _ _ _ _ _ (can_ind l i u args) hnf el hs hs' hr hl hyp).
-  - exact (Qcanon _ _ _ _ _ _ _ _ (can_construct l i k u args) hnf el hs hs' hr hl hyp).
-  - exact (Qcanon _ _ _ _ _ _ _ _ (can_cofix l mfix idx args) hnf el hs hs' hr hl hyp).
+  - exact (Qdata_type _ _ _ _ _ _ _ _ _ _ _ _ (ds_ind i u args) h h' e el hs hs' hr hl hyp).
+  - exact (Qdata_type _ _ _ _ _ _ _ _ _ _ _ _ (ds_construct i k u args) h h' e el hs hs' hr hl hyp).
+  - exact (Qdata_type _ _ _ _ _ _ _ _ _ _ _ _ (ds_cofix mfix idx args) h h' e el hs hs' hr hl hyp).
 Qed.
 
 (** By induction on the closure of the head. *)
@@ -582,16 +656,26 @@ Proof using wfΣ norm hInj gaps htel hHead hirr w w' hstuck hctx.
     exists T'. exact (whred_refl, hc).
   - (* canonical sources do not step *)
     intros Ξ Ξ' v g' σ σ' l l' hcan _ _ _ _ _ _ _ T1 hw. exfalso.
-    destruct hcan as [s|na A B|na A b ->|i u args|i k u args|mfix idx args].
+    destruct hcan as [s|na A B|na A b ->].
     + cbn in hw.
       exact (deep_whred1_mkApps_nostep (f := tSort s) (args := l) eq_refl eq_refl hw).
     + cbn in hw.
       exact (deep_whred1_mkApps_nostep (f := tProd na A.[σ] B.[up 1 σ]) (args := l)
         eq_refl eq_refl hw).
     + cbn in hw. exact (deep_whred1_tLambda hw).
-    + rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tInd hw).
-    + rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tConstruct hw).
-    + rw inst_mkApps -mkApps_app in hw. cbn in hw. exact (deep_whred1_tCoFix hw).
+  - (* data does not step *)
+    intros Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt' hd _ _ _ _ _ _ _ _ _ _ _ _ _ T1 hw.
+    exfalso. destruct hd as [i u args|i k u args|mfix idx args];
+      rw inst_mkApps -mkApps_app in hw; cbn in hw.
+    + exact (deep_whred1_tInd hw).
+    + exact (deep_whred1_tConstruct hw).
+    + exact (deep_whred1_tCoFix hw).
+  - intros Ξ Ξ' v g' σ σ' l l' n n' srt srt' hd _ _ _ _ _ _ _ _ _ T1 hw.
+    exfalso. destruct hd as [i u args|i k u args|mfix idx args];
+      rw inst_mkApps -mkApps_app in hw; cbn in hw.
+    + exact (deep_whred1_tInd hw).
+    + exact (deep_whred1_tConstruct hw).
+    + exact (deep_whred1_tCoFix hw).
   - (* a variable of the context unfolds its definition *)
     intros i l l' hl _ T1 hw.
     destruct (whred1_mkApps_rel_inv hw) as [b eb].
