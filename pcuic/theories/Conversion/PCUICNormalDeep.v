@@ -270,11 +270,22 @@ Definition K_whnf_prop (Γ : context) (W : term) (n : normal_form) (A0 : term)
     deep_normal Σ Δ' T' n' A' nA' s' ->
     (normal_form_eqb Σ n n' = true) × (normal_form_eqb Σ nA nA' = true).
 
+(** Two arguments at related domains: related closures, or reducts of
+    related closures typed at the domains. The second form is what the
+    eta-expansion of records needs: its fields are projections of weak-head
+    normal forms, whose unreduced forms only are related. *)
+Variant arg_rel (Δ Δ' : context) (A A' a a' : term) : Type :=
+| ar_clos : clos_rel Σ Δ Δ' a a' -> arg_rel Δ Δ' A A' a a'
+| ar_red a0 a0' : whred Σ Δ a0 a -> whred Σ Δ' a0' a' -> clos_rel Σ Δ Δ' a0 a0' ->
+    typing Σ Δ a0 A -> typing Σ Δ' a0' A' -> arg_rel Δ Δ' A A' a a'.
+
 (** Related telescopes along related arguments: at each argument the two
     types reduce to products with related domains and codomains, and the
-    tails are the codomains instantiated with the arguments. For the spine
-    of data this is read off the two source derivations, component by
-    component, so that no comparison of universe instances of a declared
+    tails are the codomains instantiated with the arguments. The tails are
+    only asked to be related once the arguments are known to be related
+    closures, which the deep lemma establishes from their normal forms. For
+    the spine of data this is read off the two source derivations, component
+    by component, so that no comparison of universe instances of a declared
     type is needed. *)
 Inductive tele_rel (Δ Δ' : context) : term -> term -> list term -> list term -> Type :=
 | tr_nil T T' : tele_rel Δ Δ' T T' [] []
@@ -282,8 +293,9 @@ Inductive tele_rel (Δ Δ' : context) : term -> term -> list term -> list term -
     whred Σ Δ T (tProd na A B) -> whred Σ Δ' T' (tProd na' A' B') ->
     na.(binder_relevance) = na'.(binder_relevance) ->
     clos_rel Σ Δ Δ' A A' -> clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na' A') B B' ->
-    clos_rel Σ Δ Δ' a a' ->
-    tele_rel Δ Δ' (B {0 := a}) (B' {0 := a'}) l l' -> tele_rel Δ Δ' T T' (a :: l) (a' :: l').
+    arg_rel Δ Δ' A A' a a' ->
+    (clos_rel Σ Δ Δ' a a' -> tele_rel Δ Δ' (B {0 := a}) (B' {0 := a'}) l l') ->
+    tele_rel Δ Δ' T T' (a :: l) (a' :: l').
 
 (** Related mutual fixpoints: the same relevances and recursive arguments,
     related types, and related bodies in the extended contexts. *)
@@ -1054,22 +1066,30 @@ Lemma K_spine_cons {Γ na A B a args n ns T nA nB s s2} :
   K_prop (nj_spine Γ (B {0 := a}) args ns T) ->
   K_prop (nj_spine Γ (tProd na A B) (a :: args)
     (nfCons (nfArg na.(binder_relevance) nA nB n) ns) T).
-Proof using wfΣ.
+Proof using wfΣ norm gaps.
   intros ha hB IHa IHB IHr Δ' T0 T' args' ns' Tres' w w' hctx htele rT D'.
-  inversion htele as [|T1 T1' na1 na' A1 A' B1 B' a1 a' l1 l' r1 r1' er hcA hcB hca htail]; subst.
+  inversion htele as [|T1 T1' na1 na' A1 A' B1 B' a1 a' l1 l' r1 r1' er hcA hcB har htail]; subst.
   pose proof (deep_whnf_unique_det r1 (dn_whnf_prod Σ Γ _ _ _) rT (dn_whnf_prod Σ Γ _ _ _)) as e.
   injection e as -> -> ->.
   destruct (spine_cons_right D' _ _ _ _ _ _ eq_refl)
     as (na0 & A0 & B0 & n0 & nA0 & nB0 & s0 & s20 & ns0 & r0 & -> & ha' & hB' & Dr').
   pose proof (deep_whnf_unique_det r1' (dn_whnf_prod Σ Δ' _ _ _) r0 (dn_whnf_prod Σ Δ' _ _ _)) as e.
   injection e as -> -> ->.
-  destruct (IHa Δ' a a' A0 n0 nA0 s0 w w' hctx hca whred_refl
-    (deep_normal_typing _ _ _ _ _ _ ha).2 hcA ha') as [en eA].
+  assert (hna : (normal_form_eqb Σ n n0 = true) × (normal_form_eqb Σ nA nA0 = true)).
+  { destruct har as [hca|a0 a0' ra ra' hc0 ht0 ht0'].
+    - exact (IHa Δ' a a' A0 n0 nA0 s0 w w' hctx hca whred_refl
+        (deep_normal_typing _ _ _ _ _ _ ha).2 hcA ha').
+    - exact (IHa Δ' a0 a0' A0 n0 nA0 s0 w w' hctx hc0 ra ht0 hcA
+        (deep_normal_expand gaps ht0' ra' ha')). }
+  destruct hna as [en eA].
+  pose proof (hca := clos_rel_of_normal w w' hctx.1 (well_subst_ids w) (well_subst_ids w')
+    (clos_sub_ids Σ Γ Δ') ha ha' en eA).
+  rw !subst_ids in hca.
   pose proof (wext := typing_wf_local (deep_type_typing _ _ _ _ _ hB)).
   pose proof (wext' := typing_wf_local (deep_type_typing _ _ _ _ _ hB')).
   destruct (IHB _ B B0 nB0 s20 wext wext' (ctx_rel_ext hctx wext wext' hcA) hcB whred_refl
     (deep_type_typing _ _ _ _ _ hB) hB') as [eB _].
-  pose proof (IHr Δ' _ _ l' ns0 Tres' w w' hctx htail whred_refl Dr') as er0.
+  pose proof (IHr Δ' _ _ l' ns0 Tres' w w' hctx (htail hca) whred_refl Dr') as er0.
   cbn [normal_form_eqb]. rw er eA eB en er0. now rw eqb_refl.
 Qed.
 
@@ -1163,12 +1183,13 @@ Lemma tele_rel_of_sources {Δ Δ' Ξ Ξ' σ σ'} (w : wf_local Σ Δ) (w' : wf_l
   forall T0 args0 ns0 Tres0, j = nj_spine Ξ T0 args0 ns0 Tres0 ->
   forall T0' args0' ns0' Tres0', normal_derivation Σ (nj_spine Ξ' T0' args0' ns0' Tres0') ->
   normal_form_eqb Σ ns0 ns0' = true ->
-  tele_rel Δ Δ' T0.[σ] T0'.[σ'] (map (inst σ) args0) (map (inst σ') args0').
+  tele_rel Δ Δ' T0.[σ] T0'.[σ'] (map (inst σ) args0) (map (inst σ') args0') ×
+  All2 (clos_rel Σ Δ Δ') (map (inst σ) args0) (map (inst σ') args0').
 Proof using wfΣ norm hirr.
   induction D0; intros T00 args00 ns00 Tres00 ej; try discriminate ej; noconf ej;
     intros T0' args0' ns0' Tres0' D0' e.
   - (* nil *)
-    destruct args0' as [|a' rest]; [constructor|]. exfalso.
+    destruct args0' as [|a' rest]; [split; constructor|]. exfalso.
     destruct (spine_cons_right D0' _ _ _ _ _ _ eq_refl)
       as (? & ? & ? & ? & ? & ? & ? & ? & ? & _ & -> & _). discriminate e.
   - (* cons *)
@@ -1181,7 +1202,9 @@ Proof using wfΣ norm hirr.
     pose proof (wext := wf_local_vass_inst w hs (typing_wf_local (deep_type_typing _ _ _ _ _ D0_2))).
     pose proof (wext' := wf_local_vass_inst w' hs' (typing_wf_local (deep_type_typing _ _ _ _ _ hB'))).
     pose proof (whred_inst w' hs' (hirr _ _ _ w' hs') r0') as r0i. cbn in r0i.
-    cbn [map].
+    pose proof (hca := clos_rel_of_normal w w' el hs hs' hr D0_1 ha' en eA).
+    pose proof (IHD0_3 _ _ _ _ eq_refl _ _ _ _ Dr' ens) as [IH IHa].
+    cbn [map]. split; [|constructor; [exact hca|exact IHa]].
     eapply (tr_cons Δ Δ' _ _ na na' A.[σ] A'.[σ'] B.[up 1 σ] B'.[up 1 σ']).
     + cbn. apply whred_refl.
     + exact r0i.
@@ -1195,17 +1218,18 @@ Proof using wfΣ norm hirr.
         (nfr_type Σ _ _ _ _ _ _ _ _ D0_2 hB' eB)
         (well_subst_Up wext hs) (well_subst_Up wext' hs') (clos_sub_up wext wext' hr)).
       cbn. now rw el.
-    + exact (clos_rel_of_normal w w' el hs hs' hr D0_1 ha' en eA).
-    + pose proof (IHD0_3 _ _ _ _ eq_refl _ _ _ _ Dr' ens) as IH.
-      rw !PCUICInstConv.subst10_inst in IH.
+    + exact (ar_clos _ _ _ _ _ _ hca).
+    + intros _. rw !PCUICInstConv.subst10_inst in IH.
       replace B.[up 1 σ] with B.[⇑ σ] by (apply inst_ext; symmetry; apply up_Up).
       replace B'.[up 1 σ'] with B'.[⇑ σ'] by (apply inst_ext; symmetry; apply up_Up).
       exact IH.
   - (* let *)
-    eapply tele_rel_expand_l; [|exact (IHD0 _ _ _ _ eq_refl _ _ _ _ D0' e)].
+    destruct (IHD0 _ _ _ _ eq_refl _ _ _ _ D0' e) as [IH IHa]. split; [|exact IHa].
+    eapply tele_rel_expand_l; [|exact IH].
     exact (whred_inst w hs (hirr _ _ _ w hs) (whred1_whred (dn_zeta Σ _ _ _ _ _))).
   - (* step *)
-    eapply tele_rel_expand_l; [|exact (IHD0_2 _ _ _ _ eq_refl _ _ _ _ D0' e)].
+    destruct (IHD0_2 _ _ _ _ eq_refl _ _ _ _ D0' e) as [IH IHa]. split; [|exact IHa].
+    eapply tele_rel_expand_l; [|exact IH].
     exact (whred_inst w hs (hirr _ _ _ w hs) (whred1_whred D0_1)).
 Qed.
 
@@ -1373,7 +1397,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
     as [(u' & args0' & md' & id' & cd' & T0s' & -> & -> & hdc' & D0')
        |(pr & md & id & cd & pd & hdp & epr)]; [|exfalso; exact (norec _ _ _ _ _ hdp epr)].
   destruct (declared_constructor_uniq hdc hdc') as [<- [<- <-]].
-  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
+  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as [htele hargs].
   (* the right derivation is the constructor rule *)
   assert (hnp' : forall na D C, whred Σ Δ' A_' (tProd na D C) -> False).
   { intros na D C r0.
@@ -1678,7 +1702,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
       |now apply dn_whnf_ne]. }
   destruct (deep_normal_nfCoFix_inv h0' p0' hwv0')
     as (mfix0' & args0' & decl0' & T0s' & -> & hnth0' & Dm0' & D0').
-  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
+  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as [htele hargs].
   (* the right derivation is the cofixpoint rule *)
   assert (hnp' : forall na D C, whred Σ Δ' A_' (tProd na D C) -> False).
   { intros na D C r0.
@@ -1825,7 +1849,8 @@ Lemma ind_presentation {Γ Δ' i u args W' mdecl idecl} :
   rigid_at (Σ := Σ) Γ (mkApps (tInd i u) args) -> hrel Γ Δ' (mkApps (tInd i u) args) W' ->
   ∑ u' args', (W' = mkApps (tInd i u') args') ×
     (normal_form_eqb Σ (normal_instance u) (normal_instance u') = true) ×
-    tele_rel Γ Δ' (idecl.(ind_type)@[u]) (idecl.(ind_type)@[u']) args args'.
+    tele_rel Γ Δ' (idecl.(ind_type)@[u]) (idecl.(ind_type)@[u']) args args' ×
+    All2 (clos_rel Σ Γ Δ') args args'.
 Proof using wfΣ norm hInj gaps htel hHead hirr.
   intros w w' hdi hrig hh.
   remember (mkApps (tInd i u) args) as W eqn:eW.
@@ -1886,11 +1911,11 @@ Proof using wfΣ norm hInj gaps htel hHead hirr.
       split; eassumption. }
   destruct hsp as (u' & args0' & ns0 & ns0' & s0 & s0' & -> & eu & ens0 & D0 & D0').
   exists u', (map (inst σ') args0'). split; [now rw inst_mkApps|]. split; [exact eu|].
-  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
+  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as [htele hargs].
   pose proof (PCUICClosedTyp.declared_inductive_closed_type Σ mdecl i idecl wfΣ hdi) as cl.
   rw !PCUICInstConv.inst_closed0 in htele;
     [now rw PCUICClosed.closedn_subst_instance|now rw PCUICClosed.closedn_subst_instance|].
-  exact htele.
+  exact (htele, hargs).
 Qed.
 
 (** Types: an inductive type. *)
@@ -1901,7 +1926,7 @@ Lemma K_type_ind {Γ i u args mdecl idecl s S ns} :
 Proof using wfΣ norm hInj gaps htel hHead hirr.
   intros hdi hW IHs Δ' W' n' s' w w' hctx hh D'.
   pose proof (hW' := deep_type_typing _ _ _ _ _ D').
-  destruct (ind_presentation w w' hdi (type_sim_hyp hW hW').1 hh) as (u' & args' & -> & eu & htele).
+  destruct (ind_presentation w w' hdi (type_sim_hyp hW hW').1 hh) as (u' & args' & -> & eu & htele & _).
   destruct (deep_type_ind_spine D') as (md' & id' & ns' & s0' & hd' & -> & D1).
   destruct (declared_inductive_uniq hdi hd') as [<- <-].
   pose proof (IHs Δ' _ _ args' ns' _ w w' hctx htele whred_refl D1) as ens.
@@ -1926,7 +1951,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
     as (W' & A0' & hh & hhA & vW' & vA0' & rA' & DW & DA).
   destruct (IH Δ' A0' nA' s' w w' hctx hhA DA) as [eA es].
   pose proof (is_prop_eqb es p) as p'. split; [|exact eA].
-  destruct (ind_presentation w w' hdi hrigW hh) as (u' & args' & -> & eu & htele).
+  destruct (ind_presentation w w' hdi hrigW hh) as (u' & args' & -> & eu & htele & _).
   assert (hnp' : forall na D C, whred Σ Δ' A_' (tProd na D C) -> False).
   { intros na D C r0.
     pose proof (deep_whnf_unique_det rA' vA0' r0 (dn_whnf_prod Σ Δ' na D C)) as e1. subst A0'.
@@ -1970,9 +1995,6 @@ Proof using wfΣ norm.
     exact (cr_proj _ _ _ _ _ _ (IH _ _ hc0 hc0')).
 Qed.
 
-(** The arguments of related telescopes are related. *)
-Lemma tele_rel_args {Δ Δ' T T' l l'} : tele_rel Δ Δ' T T' l l' -> All2 (clos_rel Σ Δ Δ') l l'.
-Proof using Type. induction 1; constructor; assumption. Qed.
 
 Lemma clos_sub_consn {Δ Δ' s s' σ σ'} :
   All2 (clos_rel Σ Δ Δ') s s' -> clos_sub Σ Δ Δ' σ σ' -> clos_sub Σ Δ Δ' (s ⋅n σ) (s' ⋅n σ').
@@ -2086,7 +2108,7 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   pose proof (hrig := type_sim_hyp hRt hR''t).
   destruct (present_red hInj gaps htel hHead hirr hob w w' hctx hcR hrig whred_refl
     (dn_whnf_ind Σ Γ _ _ _)) as (W' & rW & hh).
-  destruct (ind_presentation w w' (proj1 (proj1 hd)) hrig.1 hh) as (u'' & args'' & -> & eu & htele).
+  destruct (ind_presentation w w' (proj1 (proj1 hd)) hrig.1 hh) as (u'' & args'' & -> & eu & htele & hpargs).
   pose proof (hag _ _ rW (dn_whnf_ind Σ Δ' _ _ _) whred_refl (dn_whnf_ind Σ Δ' _ _ _)) as eW.
   destruct (ueq_mkApps_ind_inv eW) as (_ & cu''u' & hargs).
   pose proof (hWt := whred_typing gaps hHead hR''t rW).
@@ -2123,7 +2145,7 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   - rw !subst0_inst.
     refine (cr_clos Σ Γ Δ' _ _ _ _ _ _ (uctx_length _ hux) (nfr_type Σ _ _ _ _ _ _ _ _ DF DF'' eF) hs hs'' _).
     apply clos_sub_consn; [|exact (clos_sub_ids Σ Γ Δ')].
-    constructor; [exact hcc|]. apply All2_rev. exact (tele_rel_args htele).
+    constructor; [exact hcc|]. apply All2_rev. exact hpargs.
   - apply (wagree_red_r rT').
     apply (wagree_of_ueq hF''s).
     apply ueq_subst; [constructor; [apply ueq_refl|apply All2_rev; exact hargs]|].
