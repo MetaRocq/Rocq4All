@@ -21,6 +21,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalTransport PCUICNormalInst PCUICNormalClosure PCUICNormalSource
   PCUICNormalEta PCUICNormalUnivDet PCUICNormalRecord PCUICAlgoConvCompleteness PCUICAlgoConvInversion PCUICNormalSim
   PCUICNormalSimTyping PCUICNormalSimTerm PCUICNormalHeadRel PCUICNormalSpine.
+From MetaRocq.PCUIC.Conversion Require PCUICFixContext.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -284,6 +285,13 @@ Inductive tele_rel (Δ Δ' : context) : term -> term -> list term -> list term -
     clos_rel Σ Δ Δ' a a' ->
     tele_rel Δ Δ' (B {0 := a}) (B' {0 := a'}) l l' -> tele_rel Δ Δ' T T' (a :: l) (a' :: l').
 
+(** Related mutual fixpoints: the same relevances and recursive arguments,
+    related types, and related bodies in the extended contexts. *)
+Definition mfix_rel (Δ Δ' Ξ Ξ' : context) (ds ds' : mfixpoint term) : Type :=
+  All2 (fun d d' => (d.(dname).(binder_relevance) = d'.(dname).(binder_relevance)) ×
+    (d.(rarg) = d'.(rarg)) × clos_rel Σ Δ Δ' d.(dtype) d'.(dtype) ×
+    clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ') d.(dbody) d'.(dbody)) ds ds'.
+
 (** The motive of the deep lemma. The subject of a type or term derivation
     is a reduct of the left term of the closure. *)
 Definition K_prop (j : normalization_judgment) : Type :=
@@ -309,15 +317,20 @@ Definition K_prop (j : normalization_judgment) : Type :=
       wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
       tele_rel Δ Δ' T0 T' args args' -> whred Σ Δ T0 T ->
       normal_derivation Σ (nj_spine Δ' T' args' ns' Tres') -> normal_form_eqb Σ ns ns' = true
+  | nj_mfix Δ Ξ ds nds => forall Δ' Ξ' ds' nds',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> ctx_rel (Σ := Σ) (Δ ,,, Ξ) (Δ' ,,, Ξ') ->
+      mfix_rel Δ Δ' Ξ Ξ' ds ds' -> normal_derivation Σ (nj_mfix Δ' Ξ' ds' nds') ->
+      normal_form_eqb Σ nds nds' = true
   | _ => unit
   end.
 
 (** The rules of the deep lemma that are not proved yet, by the shape of
-    their subject: a cofixpoint, a neutral whose head is not a variable, and
-    any term at a record type. The obligation carries the left derivation, so it is an
-    instance of the lemma itself: true, and not yet proved (milestone D). *)
+    their subject: a neutral whose head is neither a variable nor a constant,
+    and any term at a record type. The obligation carries the left
+    derivation, so it is an instance of the lemma itself: true, and not yet
+    proved (milestone D). *)
 Variant open_subject (Γ : context) : term -> Type :=
-| os_cofix mfix idx args : open_subject Γ (mkApps (tCoFix mfix idx) args)
 | os_stuck W : whne Σ Γ W -> atom_head W = false -> open_subject Γ W.
 
 Variant open_judgment : normalization_judgment -> Type :=
@@ -1092,6 +1105,55 @@ Proof using wfΣ.
   eapply tr_cons; try eassumption. eapply whred_trans; eassumption.
 Qed.
 
+(** ** Mutual fixpoints *)
+
+(** Lifting related terms over two appended contexts of the same length. *)
+Lemma clos_rel_lift_ctx {Γ Δ' A A'} : forall Ξ Ξ', #|Ξ| = #|Ξ'| ->
+  wf_local Σ (Γ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> clos_rel Σ Γ Δ' A A' ->
+  clos_rel Σ (Γ ,,, Ξ) (Δ' ,,, Ξ') (lift0 #|Ξ| A) (lift0 #|Ξ'| A').
+Proof using wfΣ.
+  intro Ξ. induction Ξ as [|d Ξ IH]; intros [|d' Ξ'] el w w' h; cbn in el; try discriminate el.
+  - cbn. replace (lift0 0 A) with A by now sigma. replace (lift0 0 A') with A' by now sigma. exact h.
+  - injection el as el. cbn [length].
+    replace (lift0 (S #|Ξ|) A) with (lift0 #|Ξ| A).[↑] by now sigma.
+    replace (lift0 (S #|Ξ'|) A') with (lift0 #|Ξ'| A').[↑] by now sigma.
+    exact (clos_rel_shift w w' (IH Ξ' el (wf_local_app_l Σ (Γ ,,, Ξ) [d] w)
+      (wf_local_app_l Σ (Δ' ,,, Ξ') [d'] w') h)).
+Qed.
+
+Lemma K_mfix_nil {Γ Ξ} : K_prop (nj_mfix Γ Ξ [] nfNil).
+Proof using Type.
+  intros Δ' Ξ' ds' nds' w w' hctx wx wx' hctxx hm D'.
+  inversion hm; subst. inversion D'; subst. reflexivity.
+Qed.
+
+Lemma K_mfix_cons {Γ Ξ d ds s nty nty_lift nb nds} :
+  deep_type Σ Γ d.(dtype) nty s ->
+  normal_derivation Σ (nj_normal (Γ ,,, Ξ) d.(dbody) nb (lift0 #|Ξ| d.(dtype)) nty_lift s) ->
+  K_prop (nj_type Γ d.(dtype) nty s) ->
+  K_prop (nj_normal (Γ ,,, Ξ) d.(dbody) nb (lift0 #|Ξ| d.(dtype)) nty_lift s) ->
+  K_prop (nj_mfix Γ Ξ ds nds) ->
+  K_prop (nj_mfix Γ Ξ (d :: ds)
+    (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) nty nb) nds)).
+Proof using wfΣ.
+  intros hty hb IHt IHb IHr Δ' Ξ' ds' nds' w w' hctx wx wx' hctxx hm D'.
+  inversion hm as [|d0 d' ds0 ds'' hd hrest]; subst.
+  destruct hd as (er & ea & hct & hcb).
+  inversion D'; subst.
+  match goal with ht' : normal_derivation _ (nj_type Δ' (dtype d') ?n1 ?s1),
+    hb' : normal_derivation _ (nj_normal _ (dbody d') ?n2 _ ?n3 _),
+    hr' : normal_derivation _ (nj_mfix Δ' Ξ' ds'' ?n4) |- _ =>
+    rename ht' into Dt'; rename hb' into Db'; rename hr' into Dr' end.
+  destruct (IHt Δ' _ _ _ _ w w' hctx hct whred_refl (deep_type_typing _ _ _ _ _ hty) Dt') as [et _].
+  assert (el : #|Ξ| = #|Ξ'|).
+  { pose proof hctxx.1 as e1. pose proof hctx.1 as e2. rw !app_context_length in e1. lia. }
+  pose proof (hcA := clos_rel_lift_ctx Ξ Ξ' el wx wx' hct).
+  destruct (IHb _ _ _ _ _ _ _ wx wx' hctxx hcb whred_refl (deep_normal_typing _ _ _ _ _ _ hb).2
+    hcA Db') as [eb _].
+  pose proof (IHr _ _ _ _ w w' hctx wx wx' hctxx hrest Dr') as er0.
+  cbn [normal_form_eqb]. rw er ea !eqb_refl et eb er0. reflexivity.
+Qed.
+
 (** The telescopes of two instances are related when the two source spines
     have equal normal forms: each product and each argument is an instance
     of sources whose normal forms the spines record. *)
@@ -1333,6 +1395,319 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   rw (PCUICInstConv.inst_closed0 σ _ cl) (PCUICInstConv.inst_closed0 σ' _ cl') in htele.
   pose proof (IHs Δ' _ _ _ ns1 T1 w w' hctx htele whred_refl D1) as ens.
   cbn [normal_form_eqb]. rw !eqb_refl eu ens. reflexivity.
+Qed.
+
+(** ** Cofixpoints *)
+
+Lemma rename_add_lift0 n t : rename (Nat.add n) t = lift0 n t.
+Proof using Type. rw lift_rename. apply rename_ext. intro i. reflexivity. Qed.
+
+Lemma nth_error_some_nonnil {A} {l : list A} {n x} : nth_error l n = Some x -> l <> [].
+Proof using Type. intros e ->. destruct n; discriminate e. Qed.
+
+(** Lifting related substitutions under two appended contexts. *)
+Lemma clos_sub_up_ctx {Δ Δ' σ σ' Θ1 Θ1' n} : #|Θ1| = n -> #|Θ1'| = n ->
+  wf_local Σ (Δ ,,, Θ1) -> wf_local Σ (Δ' ,,, Θ1') -> clos_sub Σ Δ Δ' σ σ' ->
+  clos_sub Σ (Δ ,,, Θ1) (Δ' ,,, Θ1') (up n σ) (up n σ').
+Proof using wfΣ.
+  intros e1 e2 w w' h x. unfold up. destruct (n <=? x); [|apply cr_rel].
+  rw !rename_add_lift0.
+  pose proof (clos_rel_lift_ctx Θ1 Θ1' (eq_trans e1 (eq_sym e2)) w w' (h (x - n))) as H.
+  rw e1 e2 in H. exact H.
+Qed.
+
+(** Two contexts extended by assumptions whose types are related. *)
+Lemma ctx_rel_app_assum {Γ Δ' Ξ Ξ'} :
+  ctx_rel (Σ := Σ) Γ Δ' -> wf_local Σ (Γ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> #|Ξ| = #|Ξ'| ->
+  All (fun d => decl_body d = None) Ξ -> All (fun d => decl_body d = None) Ξ' ->
+  (forall i d d', nth_error Ξ i = Some d -> nth_error Ξ' i = Some d' ->
+    clos_rel Σ (Γ ,,, Ξ) (Δ' ,,, Ξ') (lift0 (S i) d.(decl_type)) (lift0 (S i) d'.(decl_type))) ->
+  ctx_rel (Σ := Σ) (Γ ,,, Ξ) (Δ' ,,, Ξ').
+Proof using wfΣ.
+  intros (el & hb & hb' & ht) w w' eΞ aΞ aΞ' hty.
+  assert (lift_split : forall n j t, n <= j -> lift0 (S j) t = lift0 n (lift0 (S (j - n)) t)).
+  { intros n j t hj. rw simpl_lift; [lia|lia|]. f_equal. lia. }
+  split; [|split; [|split]].
+  - rw !app_context_length. lia.
+  - intros j b e. unfold app_context in e.
+    destruct (lt_dec j #|Ξ|) as [hj|hj]; [|apply Nat.nlt_ge in hj].
+    + exfalso. rw nth_error_app_lt in e; [exact hj|].
+      destruct (nth_error Ξ j) as [d|] eqn:ed; cbn in e; [|discriminate e].
+      pose proof (nth_error_all ed aΞ) as hn. cbn in hn. rw hn in e. discriminate e.
+    + rw nth_error_app_ge in e; [exact hj|].
+      destruct (hb _ _ e) as (b' & e' & hc). exists b'. split.
+      * unfold app_context. rw nth_error_app_ge; [lia|]. now rw -eΞ.
+      * rw (lift_split #|Ξ| j b hj) (lift_split #|Ξ'| j b' ltac:(lia)).
+        replace (j - #|Ξ'|) with (j - #|Ξ|) by lia.
+        exact (clos_rel_lift_ctx Ξ Ξ' eΞ w w' hc).
+  - intros j b' e. unfold app_context in e.
+    destruct (lt_dec j #|Ξ'|) as [hj|hj]; [|apply Nat.nlt_ge in hj].
+    + exfalso. rw nth_error_app_lt in e; [exact hj|].
+      destruct (nth_error Ξ' j) as [d|] eqn:ed; cbn in e; [|discriminate e].
+      pose proof (nth_error_all ed aΞ') as hn. cbn in hn. rw hn in e. discriminate e.
+    + rw nth_error_app_ge in e; [exact hj|].
+      destruct (hb' _ _ e) as [b eb]. exists b. unfold app_context.
+      rw nth_error_app_ge; [lia|]. now rw eΞ.
+  - intros j d d' e e'. unfold app_context in e, e'.
+    destruct (lt_dec j #|Ξ|) as [hj|hj]; [|apply Nat.nlt_ge in hj].
+    + rw nth_error_app_lt in e; [exact hj|]. rw nth_error_app_lt in e'; [lia|].
+      exact (hty j d d' e e').
+    + rw nth_error_app_ge in e; [exact hj|]. rw nth_error_app_ge in e'; [lia|].
+      rw -eΞ in e'. pose proof (ht _ _ _ e e') as hc.
+      rw (lift_split #|Ξ| j _ hj) (lift_split #|Ξ'| j _ ltac:(lia)).
+      replace (j - #|Ξ'|) with (j - #|Ξ|) by lia.
+      exact (clos_rel_lift_ctx Ξ Ξ' eΞ w w' hc).
+Qed.
+
+(** The fixpoint contexts of related mutual fixpoints are related. *)
+Lemma ctx_rel_fix_context {Γ Δ' Ξ Ξ' m m'} :
+  ctx_rel (Σ := Σ) Γ Δ' -> wf_local Σ (Γ ,,, fix_context m) -> wf_local Σ (Δ' ,,, fix_context m') ->
+  mfix_rel Γ Δ' Ξ Ξ' m m' -> ctx_rel (Σ := Σ) (Γ ,,, fix_context m) (Δ' ,,, fix_context m').
+Proof using wfΣ.
+  intros hctx w w' hm. pose proof (el := All2_length hm).
+  apply (ctx_rel_app_assum hctx w w').
+  - now rw !fix_context_length.
+  - exact PCUICFixContext.fix_context_assumptions.
+  - exact PCUICFixContext.fix_context_assumptions.
+  - intros i d d' e e'.
+    assert (hi : i < #|m|) by (apply nth_error_Some_length in e; now rw fix_context_length in e).
+    destruct (PCUICFixContext.fix_context_nth_error hi) as (d0 & e0 & e0').
+    rw e0' in e. injection e as <-.
+    destruct (PCUICFixContext.fix_context_nth_error (mfix := m') (n := i) ltac:(lia)) as (d0' & e1 & e1').
+    rw e1' in e'. injection e' as <-.
+    assert (e1r : nth_error m' (#|m| - S i) = Some d0') by now rw el.
+    destruct (All2_nth_error _ _ _ hm e0 e1r) as (_ & _ & hct & _).
+    cbn [decl_type vass].
+    replace (lift0 (S i) (lift0 (#|m| - S i) (dtype d0))) with (lift0 #|fix_context m| (dtype d0))
+      by (rw simpl_lift; [lia|lia|]; f_equal; rw fix_context_length; lia).
+    replace (lift0 (S i) (lift0 (#|m'| - S i) (dtype d0'))) with (lift0 #|fix_context m'| (dtype d0'))
+      by (rw simpl_lift; [lia|lia|]; f_equal; rw fix_context_length; lia).
+    exact (clos_rel_lift_ctx (fix_context m) (fix_context m') ltac:(now rw !fix_context_length) w w' hct).
+Qed.
+
+Lemma mfix_nil_right {Γ Ξ n} : normal_derivation Σ (nj_mfix Γ Ξ [] n) -> n = nfNil.
+Proof using Type. intro h. inversion h; reflexivity. Qed.
+
+Lemma mfix_cons_right {Γ Ξ d ds n} : normal_derivation Σ (nj_mfix Γ Ξ (d :: ds) n) ->
+  ∑ nty ntl nb nds s, (n = nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) nty nb) nds) ×
+    deep_type Σ Γ d.(dtype) nty s × deep_normal Σ (Γ ,,, Ξ) d.(dbody) nb (lift0 #|Ξ| d.(dtype)) ntl s ×
+    normal_derivation Σ (nj_mfix Γ Ξ ds nds).
+Proof using Type.
+  intro h. inversion h; subst. eexists _, _, _, _, _. split; [reflexivity|].
+  split; [eassumption|]. split; eassumption.
+Qed.
+
+Lemma mfix_wf {Γ Ξ ds nds} : normal_derivation Σ (nj_mfix Γ Ξ ds nds) -> ds <> [] ->
+  wf_local Σ (Γ ,,, Ξ).
+Proof using wfΣ.
+  intros h hne. destruct ds as [|d ds]; [congruence|].
+  destruct (mfix_cons_right h) as (? & ? & ? & ? & ? & _ & _ & Db & _).
+  exact (typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db).2).
+Qed.
+
+(** Instances of mutual fixpoints whose sources have equal normal forms are
+    related: the types are instances of related sources, and so are the
+    bodies, under the lifted substitutions. *)
+Lemma mfix_rel_of_sources {Δ Δ' Ξ Ξ' Θ Θ' σ σ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+  (el : #|Ξ| = #|Ξ'|) (eΘ : #|Θ| = #|Θ'|) (hs : Σ ;;; Δ ⊢ σ : Ξ) (hs' : Σ ;;; Δ' ⊢ σ' : Ξ')
+  (hr : clos_sub Σ Δ Δ' σ σ')
+  (wX : wf_local Σ (Δ ,,, inst_context σ Θ)) (wX' : wf_local Σ (Δ' ,,, inst_context σ' Θ')) :
+  forall ds nds, normal_derivation Σ (nj_mfix Ξ Θ ds nds) ->
+  forall ds' nds', normal_derivation Σ (nj_mfix Ξ' Θ' ds' nds') -> normal_form_eqb Σ nds nds' = true ->
+  mfix_rel Δ Δ' (inst_context σ Θ) (inst_context σ' Θ')
+    (map (map_def (inst σ) (inst (up #|Θ| σ))) ds) (map (map_def (inst σ') (inst (up #|Θ'| σ'))) ds').
+Proof using wfΣ norm.
+  induction ds as [|d ds IH]; intros nds D ds' nds' D' e.
+  - rw (mfix_nil_right D) in e. destruct ds' as [|d' ds'']; [constructor|].
+    destruct (mfix_cons_right D') as (? & ? & ? & ? & ? & -> & _). discriminate e.
+  - destruct (mfix_cons_right D) as (nty & ntl & nb & nds0 & s & -> & Dt & Db & Dr).
+    destruct ds' as [|d' ds'']; [rw (mfix_nil_right D') in e; discriminate e|].
+    destruct (mfix_cons_right D') as (nty' & ntl' & nb' & nds0' & s' & -> & Dt' & Db' & Dr').
+    cbn [normal_form_eqb] in e. move/andP: e => [/andP [/andP [/andP [er ei] et] eb] ens].
+    apply eqb_eq in er. apply eqb_eq in ei.
+    cbn [map]. constructor; [|exact (IH _ Dr _ _ Dr' ens)].
+    cbn. split; [exact er|]. split; [exact ei|]. split.
+    + exact (cr_clos Σ Δ Δ' Ξ Ξ' _ _ σ σ' el (nfr_type Σ _ _ _ _ _ _ _ _ Dt Dt' et) hs hs' hr).
+    + pose proof (wb := typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db).2).
+      pose proof (wb' := typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db').2).
+      assert (eT : normal_form_eqb Σ ntl ntl' = true).
+      { pose proof (deep_type_lift wb Dt) as L. pose proof (deep_type_lift wb' Dt') as L'.
+        destruct (deep_type_ueq (uctx_refl _ _) (ueq_refl _ _) (deep_normal_boundary _ _ _ _ _ _ _ Db) L)
+          as [e1 _].
+        destruct (deep_type_ueq (uctx_refl _ _) (ueq_refl _ _) L' (deep_normal_boundary _ _ _ _ _ _ _ Db'))
+          as [e2 _].
+        rw -eΘ in e2.
+        pose proof (rename_nf_eqb Σ (lift_renaming #|Θ| 0) nty nty' (lift_renaming_injective _)) as e3.
+        rw et in e3.
+        exact (normal_form_eqb_trans _ _ _ _ e1 (normal_form_eqb_trans _ _ _ _ e3 e2)). }
+      assert (elx : #|Ξ ,,, Θ| = #|Ξ' ,,, Θ'|) by (rw !app_context_length; lia).
+      exact (clos_rel_of_normal wX wX' elx
+        (well_subst_app_up wX hs) (well_subst_app_up wX' hs')
+        (eq_rect _ (fun k => clos_sub Σ _ _ (up #|Θ| σ) (up k σ'))
+          (clos_sub_up_ctx (PCUICInstConv.inst_context_length _ _)
+            (eq_trans (PCUICInstConv.inst_context_length _ _) (eq_sym eΘ)) wX wX' hr) _ eΘ)
+        Db Db' eb eT).
+Qed.
+
+(** The derivation of a cofixpoint applied. *)
+Lemma deep_normal_cofix_inv {Γ mfix idx args n G nG srt} :
+  deep_normal Σ Γ (mkApps (tCoFix mfix idx) args) n G nG srt -> Sort.is_prop srt = false ->
+  (forall na D C, whred Σ Γ G (tProd na D C) -> False) ->
+  (∑ decl nds ns T, (nth_error mfix idx = Some decl) × (n = nfCoFix idx nds ns) ×
+    normal_derivation Σ (nj_mfix Γ (fix_context mfix) mfix nds) ×
+    normal_derivation Σ (nj_spine Γ decl.(dtype) args ns T)) +
+  (∑ p mdecl idecl cdecl pdecl u0 args0 ns, declared_projection Σ p mdecl idecl cdecl pdecl ×
+    (n = nfConstruct p.(proj_ind) 0 (normal_instance u0) ns) ×
+    whred Σ Γ G (mkApps (tInd p.(proj_ind) u0) args0)).
+Proof using wfΣ.
+  intros h p hnp. unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ _ ?t), vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) (dn_whnf_cofix Σ Γ mfix idx args)) as ee;
+    subst t end.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  all: try solve [exfalso; match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
+    apply (f_equal head) in e; rw !head_mkApps in e; discriminate e end].
+  all: first
+    [ solve [exfalso; eapply hnp; eassumption]
+    | solve [right; eexists _, _, _, _, _, _, _, _; split; [eassumption|];
+        split; [reflexivity|eassumption]]
+    | solve [left; match goal with e : mkApps (tCoFix _ _) _ = mkApps (tCoFix _ _) _ |- _ =>
+        destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 ->]; injection e1 as -> -> end;
+        eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption]
+    | solve [exfalso; match goal with H : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+        pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee;
+        rw head_mkApps in ee; discriminate ee end] ].
+Qed.
+
+(** A weak-head normal relevant term whose normal form is a cofixpoint one is
+    a cofixpoint applied. *)
+Lemma deep_normal_nfCoFix_inv {Γ t idx nds ns G nG srt} :
+  deep_normal Σ Γ t (nfCoFix idx nds ns) G nG srt -> Sort.is_prop srt = false -> whnf Σ Γ t ->
+  ∑ mfix args decl T, (t = mkApps (tCoFix mfix idx) args) × (nth_error mfix idx = Some decl) ×
+    normal_derivation Σ (nj_mfix Γ (fix_context mfix) mfix nds) ×
+    normal_derivation Σ (nj_spine Γ decl.(dtype) args ns T).
+Proof using wfΣ.
+  intros h p hw. unfold deep_normal in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ t ?t'), vt : normal_derivation _ (nj_whnf _ ?t') |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) hw) as ee; subst t' end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  all: first
+    [ solve [eexists _, _, _, _; split; [reflexivity|]; split; [eassumption|]; split; eassumption]
+    | solve [exfalso; match goal with H : normal_derivation _ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
+        pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end] ].
+Qed.
+
+Lemma nf_eqb_cofix_inv {idx ds a n'} : normal_form_eqb Σ (nfCoFix idx ds a) n' = true ->
+  ∑ ds' a', (n' = nfCoFix idx ds' a') × (normal_form_eqb Σ ds ds' = true) × (normal_form_eqb Σ a a' = true).
+Proof using Type.
+  intro e. destruct n'; try discriminate e. cbn [normal_form_eqb] in e.
+  move/andP: e => [/andP [ei ed] ea]. apply eqb_eq in ei. subst.
+  eexists _, _. split; [reflexivity|]. split; assumption.
+Qed.
+
+(** Terms: a cofixpoint applied, at an inductive type without projections.
+    Both sides are instances of cofixpoint sources: the bodies and the
+    spines are related through the sources. *)
+Lemma K_normal_cofix {Γ mfix idx decl args i u params mdecl idecl nds ns T nI s} :
+  nth_error mfix idx = Some decl -> declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = [] ->
+  normal_derivation Σ (nj_type_whnf Γ (mkApps (tInd i u) params) nI s) ->
+  normal_derivation Σ (nj_mfix Γ (fix_context mfix) mfix nds) ->
+  K_prop (nj_type_whnf Γ (mkApps (tInd i u) params) nI s) ->
+  K_prop (nj_mfix Γ (fix_context mfix) mfix nds) ->
+  K_prop (nj_spine Γ decl.(dtype) args ns T) ->
+  K_whnf_prop Γ (mkApps (tCoFix mfix idx) args) (nfCoFix idx nds ns) (mkApps (tInd i u) params) nI s.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+  intros hnth hdi hprojs hI hm IHI IHm IHs Δ' T_ T_' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA
+    hcA p D'.
+  assert (hnr : not_record Σ (mkApps (tInd i u) params)).
+  { intros i0 u0 a0 md id e0 hd0. apply (f_equal head) in e0. rw !head_mkApps in e0. cbn in e0.
+    injection e0 as <- _. destruct (declared_inductive_uniq hdi hd0) as [_ <-]. exact hprojs. }
+  assert (hnpI : forall na0 D0 C0, mkApps (tInd i u) params <> tProd na0 D0 C0)
+    by (intros na0 D0 C0 e0; solve_discr).
+  pose proof (hrigW := (term_sim_hyp (whred_typing gaps hHead hT rT) hA_ p rA vA hnpI hnr
+    (deep_normal_typing _ _ _ _ _ _ D').2).1).
+  destruct (whnf_prelude w w' hctx hc rT vW hT hA_ rA vA hcA p D' hnpI hnr)
+    as (W' & A0' & hh & hhA & vW' & vA0' & rA' & DW & DA).
+  destruct (IHI Δ' A0' nA' s' w w' hctx hhA DA) as [eA es].
+  pose proof (is_prop_eqb es p) as p'. split; [|exact eA].
+  assert (norec : forall pr md id cd pd, declared_projection Σ pr md id cd pd ->
+    pr.(proj_ind) = i -> False).
+  { intros pr md id cd pd hdp <-. destruct (record_has_projs hdp) as [hi hne]. apply hne.
+    destruct (declared_inductive_uniq hdi hi) as [_ <-]. exact hprojs. }
+  remember (mkApps (tCoFix mfix idx) args) as W eqn:eW.
+  destruct hh as [sa sb esab|naa naa' Aa Aa' Ba Ba' era hcAa hcBa|N N' hN
+                 |Ξ Ξ' v0 v0' σ σ' hv hv' hn el hs hs' hr hwv].
+  1-2: exfalso; solve_discr.
+  1:{ exfalso. destruct (neutral_rel_atom hN) as [ei _].
+      rw eW atom_head_mkApps in ei. discriminate ei. }
+  (* the left source is a cofixpoint applied *)
+  assert (ev0 : ∑ mfix0 args0, (v0 = mkApps (tCoFix mfix0 idx) args0) ×
+    (mfix = map (map_def (inst σ) (inst (up #|mfix0| σ))) mfix0) × (args = map (inst σ) args0)).
+  { destruct hv as [hd|hne ev].
+    - destruct hd as [i0 u0 a0|i0 k0 u0 a0|mf0 id0 a0]; rw inst_mkApps in eW; cbn in eW;
+        destruct (mkApps_eq_inj eW eq_refl eq_refl) as [e1 e2]; try discriminate e1.
+      injection e1 as e3 e4. subst. exists mf0, a0. split; [reflexivity|]. split; reflexivity.
+    - exfalso. pose proof (head_inst_none σ (atom_false_head_var ev)) as eh. rw eW head_mkApps in eh.
+      destruct (head v0) eqn:ehd; cbn in eh; try discriminate eh.
+      + exact (head_var_none_head (atom_false_head_var ev) _ ehd).
+      + pose proof (deep_whne_not_whnf_former hne) as ee. rw ehd in ee. discriminate ee. }
+  destruct ev0 as (mfix0 & args0 & -> & -> & ->). clear eW.
+  destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0].
+  2:{ exfalso. destruct (deep_type_data (ds_cofix mfix0 idx args0) h0) as (i1 & u1 & a1 & ns1 & e1 & _).
+      apply (f_equal head) in e1. rw !head_mkApps in e1. discriminate e1. }
+  assert (hnpG : forall na D C, whred Σ Ξ G (tProd na D C) -> False).
+  { intros na D C rG. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
+    exact (rigid_not_product hInj gaps htel hrigW
+      (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h0).2) rGi). }
+  destruct (deep_normal_cofix_inv h0 p0 hnpG)
+    as [(decl0 & nds0 & ns0 & T0s & hnth0 & -> & Dm0 & D0)
+       |(pr & md & id & cd & pd & u1 & a1 & ns1 & hdp & _ & rGrec)].
+  2:{ exfalso. pose proof (whred_inst w hs (hirr _ _ _ w hs) rGrec) as rGi.
+      rw inst_mkApps in rGi. cbn in rGi. destruct (record_has_projs hdp) as [hi hne]. apply hne.
+      exact (rigid_not_record hInj gaps htel hrigW
+        (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h0).2) rGi hi). }
+  (* the right source is a cofixpoint applied, with equal normal forms *)
+  destruct (nf_eqb_cofix_inv e0) as (nds0' & ns0' & -> & enm & ens0).
+  assert (hwv0' : whnf Σ Ξ' v0').
+  { destruct hv' as [hd'|hne' _];
+      [destruct hd'; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]
+      |now apply dn_whnf_ne]. }
+  destruct (deep_normal_nfCoFix_inv h0' p0' hwv0')
+    as (mfix0' & args0' & decl0' & T0s' & -> & hnth0' & Dm0' & D0').
+  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
+  (* the right derivation is the cofixpoint rule *)
+  assert (hnp' : forall na D C, whred Σ Δ' A_' (tProd na D C) -> False).
+  { intros na D C r0.
+    pose proof (deep_whnf_unique_det rA' vA0' r0 (dn_whnf_prod Σ Δ' na D C)) as e1. subst A0'.
+    destruct (head_rel_right_prod hhA) as (na1 & A1 & B1 & e2). solve_discr. }
+  rw inst_mkApps in DW. cbn in DW.
+  destruct (deep_normal_cofix_inv DW p' hnp')
+    as [(decl1 & nds1 & ns1 & T1 & hnth1 & -> & Dm1 & D1)
+       |(pr & md & id & cd & pd & u1 & a1 & ns1 & hdp & _ & rrec)].
+  2:{ exfalso.
+      pose proof (deep_whnf_unique_det rA' vA0' rrec (dn_whnf_ind Σ Δ' _ _ _)) as e1. subst A0'.
+      destruct (deep_type_ind_inv DA) as [nsA ->]. destruct (type_whnf_ind_inv hI) as [nsI ->].
+      cbn [normal_form_eqb] in eA. move/andP: eA => [/andP [ei _] _]. apply eqb_eq in ei.
+      exact (norec _ _ _ _ _ hdp (eq_sym ei)). }
+  pose proof (wX := mfix_wf hm (nth_error_some_nonnil hnth)).
+  pose proof (wX' := mfix_wf Dm1 (nth_error_some_nonnil hnth1)).
+  rw nth_error_map hnth0' in hnth1. cbn in hnth1. injection hnth1 as <-.
+  rw nth_error_map hnth0 in hnth. cbn in hnth. injection hnth as <-.
+  pose proof (ens := IHs Δ' _ _ _ ns1 T1 w w' hctx htele whred_refl D1).
+  (* the bodies *)
+  assert (elm : #|mfix0| = #|mfix0'|).
+  { rw -(nf_len_mfix Dm0) -(nf_len_mfix Dm0'). exact (nf_eqb_len _ _ _ enm). }
+  pose proof (wXi := wX). pose proof (wXi' := wX').
+  rw PCUICInstConv.inst_fix_context_up in wXi. rw PCUICInstConv.inst_fix_context_up in wXi'.
+  pose proof (mfix_rel_of_sources w w' el (Θ := fix_context mfix0) (Θ' := fix_context mfix0')
+    ltac:(now rw !fix_context_length) hs hs' hr wXi wXi' _ _ Dm0 _ _ Dm0' enm) as hmr.
+  rw !fix_context_length -!PCUICInstConv.inst_fix_context_up in hmr.
+  pose proof (enm1 := IHm Δ' _ _ nds1 w w' hctx wX wX' (ctx_rel_fix_context hctx wX wX' hmr) hmr Dm1).
+  cbn [normal_form_eqb]. rw eqb_refl enm1 ens. reflexivity.
 Qed.
 
 (** ** Inductive types *)
@@ -1783,7 +2158,7 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - eapply K_normal_ind; eassumption.
   - eapply K_normal_construct; eassumption.
   - eapply hopen; [eapply dn_normal_record; eassumption|eapply oj_record; eassumption].
-  - eapply hopen; [eapply dn_normal_cofix; eassumption|apply oj_term; apply os_cofix].
+  - eapply K_normal_cofix; eassumption.
   - eapply K_normal_neutral; try eassumption. eapply dn_normal_neutral; eassumption.
   - apply K_spine_nil.
   - eapply K_spine_cons; eassumption.
@@ -1798,6 +2173,8 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - no_neutral_head.
   - no_neutral_head.
   - eapply K_neutral_red; eassumption.
+  - apply K_mfix_nil.
+  - eapply K_mfix_cons; eassumption.
 Qed.
 
 End Deep.
