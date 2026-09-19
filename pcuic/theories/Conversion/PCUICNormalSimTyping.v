@@ -291,4 +291,191 @@ Proof using wfΣ norm hInj gaps htel.
   rw p in e. discriminate e.
 Qed.
 
+(** A term typed at a type that reduces to an inductive type has every other
+    type reducing to a weak-head normal form that is the same inductive
+    type. *)
+Lemma ind_types_agree {Γ T A B i u args X} :
+  typing Σ Γ T A -> typing Σ Γ T B -> whred Σ Γ A (mkApps (tInd i u) args) ->
+  whred Σ Γ B X -> whnf Σ Γ X -> ∑ u' args', X = mkApps (tInd i u') args'.
+Proof using wfΣ norm hInj gaps htel.
+  intros hA hB r rB wB.
+  destruct (hAgree Γ T T A B A hA hB (cumul_Refl typing Σ Γ Conv T A hA)) as [S c].
+  destruct (conv_agree_deep hInj gaps c) as (X' & Y' & rX & wX & rY & wY & ag).
+  pose proof (deep_whnf_unique_det rX wX r (dn_whnf_ind Σ Γ i u args)) as ->.
+  pose proof (deep_whnf_unique_det rY wY rB wB) as ->.
+  inversion ag; subst; try solve [solve_discr].
+  - match goal with e : mkApps (tInd _ _) _ = mkApps (tInd i u) args |- _ =>
+      pose proof e as e0; apply (f_equal head) in e0; rw !head_mkApps in e0; cbn in e0;
+      injection e0 as -> end.
+    now eexists _, _.
+  - match goal with hne : whne _ _ (mkApps (tInd _ _) _) |- _ =>
+      pose proof (deep_whne_not_whnf_former hne) as e; rw head_mkApps in e; discriminate e end.
+Qed.
+
 End SimTyping.
+
+(** The entries of the normal form of a spine. *)
+Fixpoint nf_nth (ns : normal_form) (j : nat) : option normal_form :=
+  match ns, j with
+  | nfCons x _, 0 => Some x
+  | nfCons _ ns, S j => nf_nth ns j
+  | _, _ => None
+  end.
+
+Fixpoint nf_len (ns : normal_form) : nat :=
+  match ns with nfCons _ ns => S (nf_len ns) | _ => 0 end.
+
+Section Record.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma nf_nth_eqb {ns ns'} j x : normal_form_eqb Σ ns ns' = true -> nf_nth ns j = Some x ->
+  ∑ x', (nf_nth ns' j = Some x') × (normal_form_eqb Σ x x' = true).
+Proof using Type.
+  revert ns ns'. induction j as [|j IH]; intros ns ns' e h;
+    destruct ns; try discriminate h; destruct ns'; try discriminate e;
+    cbn in e, h; move/andP: e => [e1 e2].
+  - noconf h. now exists ns'1.
+  - exact (IH _ _ e2 h).
+Qed.
+
+Lemma nf_len_eqb {ns ns'} : normal_form_eqb Σ ns ns' = true -> nf_len ns = nf_len ns'.
+Proof using Type.
+  revert ns'. induction ns; intros ns' e; destruct ns'; try discriminate e; try reflexivity.
+  cbn in e |- *. move/andP: e => [_ e2]. now rw (IHns2 _ e2).
+Qed.
+
+Lemma spine_len {j} (h : normal_derivation Σ j) :
+  forall Γ T l ns U, j = nj_spine Γ T l ns U -> nf_len ns = #|l|.
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_spine _ _ _ _ _ |- _ => noconf e end.
+  - reflexivity.
+  - cbn. f_equal. eapply IHh3; reflexivity.
+  - eapply IHh; reflexivity.
+  - eapply IHh2; reflexivity.
+Qed.
+
+Lemma spine_nth {j} (h : normal_derivation Σ j) :
+  forall Γ T l ns U, j = nj_spine Γ T l ns U -> forall k a, nth_error l k = Some a ->
+  ∑ r nA nB n A s, (nf_nth ns k = Some (nfArg r nA nB n)) × deep_normal Σ Γ a n A nA s.
+Proof using Type.
+  induction h; intros Γ0 T0 l0 ns0 U0 ej; try discriminate ej.
+  all: noconf ej; intros zk za ea.
+  - destruct zk; discriminate ea.
+  - destruct zk as [|zk]; cbn in ea |- *.
+    + noconf ea. eexists _, _, _, _, _, _. split; [reflexivity|eassumption].
+    + eapply IHh3; [reflexivity|exact ea].
+  - eapply IHh; [reflexivity|exact ea].
+  - eapply IHh2; [reflexivity|exact ea].
+Qed.
+
+Lemma neutral_nf_not_construct {j} (h : normal_derivation Σ j) :
+  forall Γ t i k u a A s, j = nj_neutral Γ t (nfConstruct i k u a) A s -> False.
+Proof using Type.
+  induction h; intros; try discriminate.
+  match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end. eauto.
+Qed.
+
+(** A weak-head normal relevant term at a record type, or with the normal
+    form of a record, is normalized by record eta: its normal form is the
+    one of the spine of the parameters followed by its projections. *)
+Lemma normal_whnf_record {Γ v n A0 nA s i mdecl idecl} :
+  normal_derivation Σ (nj_normal_whnf Γ v n A0 nA s) ->
+  declared_inductive Σ i mdecl idecl -> (idecl.(ind_projs) = [] -> False) ->
+  (∑ u args, A0 = mkApps (tInd i u) args) + (∑ nu ns, n = nfConstruct i 0 nu ns) ->
+  ∑ u args ns T, (A0 = mkApps (tInd i u) args) × (n = nfConstruct i 0 (normal_instance u) ns) ×
+    normal_derivation Σ (nj_spine Γ T
+      (args ++ mapi (fun k _ => tProj (mkProjection i mdecl.(ind_npars) k) v) idecl.(ind_projs))
+      ns (mkApps (tInd i u) args)).
+Proof using wfΣ.
+  intros h hdi hproj alt. inversion h; subst.
+  1-4: exfalso; destruct alt as [(u0 & a0 & e0)|(nu & ns0 & e0)]; try discriminate e0; solve_discr.
+  - exfalso. assert (ei : i0 = i).
+    { destruct alt as [(u0 & a0 & e0)|(nu & ns0 & e0)].
+      - apply (f_equal head) in e0. rw !head_mkApps in e0. now injection e0.
+      - now injection e0. }
+    subst i0. match goal with hc : declared_constructor _ (i, _) _ _ _ |- _ =>
+      destruct (declared_inductive_uniq hdi (proj1 hc)) as [_ <-] end. auto.
+  - assert (ei : proj_ind p = i).
+    { destruct alt as [(u0 & a0 & e0)|(nu & ns0 & e0)].
+      - apply (f_equal head) in e0. rw !head_mkApps in e0. now injection e0.
+      - now injection e0. }
+    match goal with hp : declared_projection _ p _ _ _ _ |- _ =>
+      destruct (declared_inductive_uniq hdi
+        (eq_rect _ (fun i0 => declared_inductive Σ i0 _ _) (proj1 (proj1 hp)) _ ei)) as [<- <-] end.
+    rw ei. eexists _, _, _, _. split; [reflexivity|split; [reflexivity|]]. rw -ei. eassumption.
+  - exfalso. destruct alt as [(u0 & a0 & e0)|(nu & ns0 & e0)]; [|discriminate e0].
+    apply (f_equal head) in e0. rw !head_mkApps in e0. injection e0 as ->.
+    match goal with hd : declared_inductive _ i _ _, hp : ind_projs _ = [] |- _ =>
+      destruct (declared_inductive_uniq hdi hd) as [_ <-] end. auto.
+  - exfalso. destruct alt as [(u0 & a0 & e0)|(nu & ns0 & e0)].
+    + match goal with hr : forall i u args mdecl idecl, A0 = _ -> _ -> _ |- _ =>
+        exact (hproj (hr _ _ _ _ _ e0 hdi)) end.
+    + subst n. match goal with H : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+        exact (neutral_nf_not_construct H _ _ _ _ _ _ _ _ eq_refl) end.
+Qed.
+
+(** The two phases of a relevant term derivation. *)
+Lemma deep_normal_whnf_inv {Γ t n G nG s} :
+  Sort.is_prop s = false -> deep_normal Σ Γ t n G nG s ->
+  ∑ v A0, whred Σ Γ t v × whnf Σ Γ v × whred Σ Γ G A0 × whnf Σ Γ A0 ×
+    normal_derivation Σ (nj_normal_whnf Γ v n A0 nG s).
+Proof using Type.
+  intros p h. unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  eexists _, _. repeat (split; [eassumption|]). eassumption.
+Qed.
+
+(** Record eta at the level of sources: two relevant terms with equal normal
+    forms at a record type have projections with equal normal forms, the
+    right one after reducing the right term to its weak-head normal form. *)
+Lemma record_fields {Ξ Ξ' s s' n n' G G' nG nG' srt srt' pr mdecl idecl cdecl pdecl u args} :
+  whnf Σ Ξ s -> Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
+  deep_normal Σ Ξ s n G nG srt -> deep_normal Σ Ξ' s' n' G' nG' srt' ->
+  normal_form_eqb Σ n n' = true ->
+  declared_projection Σ pr mdecl idecl cdecl pdecl ->
+  whred Σ Ξ G (mkApps (tInd pr.(proj_ind) u) args) ->
+  ∑ v' nk nk' Ak Ak' nAk nAk' sk sk',
+    whred Σ Ξ' s' v' ×
+    deep_normal Σ Ξ (tProj pr s) nk Ak nAk sk × deep_normal Σ Ξ' (tProj pr v') nk' Ak' nAk' sk' ×
+    (normal_form_eqb Σ nk nk' = true) × (normal_form_eqb Σ nAk nAk' = true).
+Proof using wfΣ.
+  intros ws p p' h h' e hp rG.
+  pose proof hp as ([hdi _] & hnth & enp).
+  assert (hproj : ind_projs idecl = [] -> False)
+    by (intro e0; rw e0 in hnth; destruct (proj_arg pr); discriminate hnth).
+  destruct (deep_normal_whnf_inv p h) as (v & A0 & rv & wv & rA & wA & hw).
+  pose proof (deep_whnf_unique_det rv wv whred_refl ws) as ->.
+  pose proof (deep_whnf_unique_det rA wA rG (dn_whnf_ind Σ _ _ _ _)) as ->.
+  destruct (normal_whnf_record hw hdi hproj (inl (u; (args; eq_refl))))
+    as (u1 & args1 & ns & T & eA & -> & hsp).
+  destruct n'; try discriminate e. cbn [normal_form_eqb] in e.
+  move/andP: e => [/andP [/andP [ei ek] _] ens]. apply eqb_eq in ei. apply eqb_eq in ek.
+  cbn in hdi, hsp, h, hw, eA, ei. subst name constructor.
+  destruct (deep_normal_whnf_inv p' h') as (v' & A0' & rv' & wv' & rA' & wA' & hw').
+  destruct (normal_whnf_record hw' hdi hproj (inr (_; (_; eq_refl))))
+    as (u2 & args2 & ns2 & T2 & eA' & en' & hsp').
+  injection en' as _ ->.
+  assert (ep : {| proj_ind := proj_ind pr; proj_npars := ind_npars mdecl; proj_arg := proj_arg pr |} = pr)
+    by (destruct pr; cbn in enp |- *; now rw enp).
+  assert (nth1 : forall (l : list term) t, nth_error (l ++ mapi (fun (k : nat) (_ : projection_body) =>
+      tProj {| proj_ind := proj_ind pr; proj_npars := ind_npars mdecl; proj_arg := k |} t) (ind_projs idecl))
+      (#|l| + proj_arg pr) = Some (tProj pr t)).
+  { intros l t. rw nth_error_app_ge; [lia|].
+    replace (#|l| + proj_arg pr - #|l|) with (proj_arg pr) by lia.
+    rw nth_error_mapi hnth. cbn. now rw ep. }
+  destruct (spine_nth hsp _ _ _ _ _ eq_refl _ _ (nth1 args1 s)) as (r & nA & nB & nk & Ak & sk & e1 & hb).
+  pose proof (spine_len hsp _ _ _ _ _ eq_refl) as l1. pose proof (spine_len hsp' _ _ _ _ _ eq_refl) as l2.
+  pose proof (nf_len_eqb ens) as l3. rw !length_app !mapi_length in l1 l2.
+  assert (ea : #|args1| = #|args2|) by lia.
+  destruct (nf_nth_eqb _ _ ens e1) as (x' & e2 & ex).
+  destruct (spine_nth hsp' _ _ _ _ _ eq_refl _ _ (nth1 args2 v'))
+    as (r' & nA' & nB' & nk' & Ak' & sk' & e3 & hb').
+  rw -ea e2 in e3. injection e3 as ->. cbn [normal_form_eqb] in ex.
+  move/andP: ex => [/andP [/andP [_ eA1] _] ek].
+  exists v', nk, nk', Ak, Ak', nA, nA', sk, sk'. repeat split; assumption.
+Qed.
+
+
+End Record.

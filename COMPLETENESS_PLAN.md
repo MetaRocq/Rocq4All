@@ -335,9 +335,6 @@ a true instance of what remains to be shown:
   cofixpoint, a neutral whose head is neither a variable nor a constant, a
   projection of a neutral (`oj_proj`), or any term at a record type. It
   carries the left derivation, so it is an instance of the lemma itself;
-- `SimRecordObligation`, `PresentRecordObligation`: the simulation and the
-  presentation of a weak-head normal source at a record type under a
-  projection frame, which is record eta (see *Evaluation stacks* below);
 - `ProofProjObligation`: a projection of a proof is a proof (a record with
   projections eliminates into any sort, so a propositional one has
   propositional fields).
@@ -384,14 +381,18 @@ application frame `fApp a` or a projection frame `fProj p`. The clause
 `cr_proj` relates two projections of related terms, `nr_proj` two
 projections of related neutrals, and an atom head (a variable or a constant
 without a body) may sit under projections. At a product type an application
-frame is absorbed by the source (function eta); at a record type the
-analysis stops at a projection frame with the leaf `Qrecord`, whose
-instances are the two record obligations. Record eta is planned as the
-absorption of a projection: a source `t` at a record type under `fProj p`
-becomes the source `tProj p t`, whose normal form is the matching entry of
-the `nfConstruct` spine, with no lifting; this needs a record analogue of
-`eta_body`. Match and fixpoint frames are still to come; they need frames
-with components (the predicate and branches, the other arguments).
+frame is absorbed by the source (function eta). At a record type a
+projection frame is absorbed the same way (record eta, 2026-09-19): the
+normal form of a relevant term at a record type is the `nfConstruct` of
+the spine of its parameters and projections (`dn_normal_record`), so two
+related sources have projections with equal normal forms
+(`record_fields`, read off the spines with `spine_nth`), and `tProj p t` is
+a source again, with no lifting. A neutral source then continues on the
+shorter stack; the projection of data takes its step (`data_proj_step`),
+which instantiation preserves, to a source related to the projection of
+the right one. A field that is a proof is refuted, since the term that
+steps is relevant. Match and fixpoint frames are still to come; they need
+frames with components (the predicate and branches, the other arguments).
 
 *Universe instances.* The rule `dn_neutral_proj` types a projection at
 `subst0 (c :: rev args) ptype@[u]`, where `u` and `args` come from the

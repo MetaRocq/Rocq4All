@@ -71,15 +71,12 @@ Definition not_record {cf : checker_flags} (Σ : global_env_ext) (A0 : term) : T
 
 (** The open obligations of the simulation and of the presentation, for all
     pairs of contexts. They are true statements, not yet proved: see
-    [SimStuckObligation], [PresentStuckObligation], [PresentBareConstObligation],
-    [SimRecordObligation], [PresentRecordObligation] and
-    [ProofProjObligation]. *)
+    [SimStuckObligation], [PresentStuckObligation], [PresentBareConstObligation]
+    and [ProofProjObligation]. *)
 Record ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type := {
   ob_sim_stuck : forall Δ Δ', @SimStuckObligation cf Σ Δ Δ';
   ob_present_stuck : forall Δ Δ', @PresentStuckObligation cf Σ Δ Δ';
   ob_present_const : forall Δ Δ', @PresentBareConstObligation cf Σ Δ Δ';
-  ob_sim_record : forall Δ Δ', @SimRecordObligation cf Σ Δ Δ';
-  ob_present_record : forall Δ Δ', @PresentRecordObligation cf Σ Δ Δ';
   ob_proof_proj : @ProofProjObligation cf Σ }.
 
 Section Tools.
@@ -102,12 +99,11 @@ Lemma present_red {T T' W} :
   ∑ W', whred Σ Δ' T' W' × head_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ') W W'.
 Proof using wfΣ norm hInj gaps htel hHead hirr hob w w' hctx.
   intros hc hyp r hw.
-  destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_sim_stuck _ hob Δ Δ')
-    (ob_sim_record _ hob Δ Δ') hctx.2.1 r _ _ eq_refl
+  destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w'
+    (ob_sim_stuck _ hob Δ Δ') hctx.2.1 r _ _ eq_refl
     T' hc hyp) as (T1' & r1 & hc1 & hyp1).
   destruct (present hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_present_stuck _ hob Δ Δ')
-    (ob_present_const _ hob Δ Δ') (ob_present_record _ hob Δ Δ') hc1 [] [] All2_nil
-    hyp1 hw) as (W' & r2 & hh).
+    (ob_present_const _ hob Δ Δ') hc1 [] [] All2_nil hyp1 hw) as (W' & r2 & hh).
   exists W'. exact (whred_trans r1 r2, hh).
 Qed.
 
@@ -418,8 +414,8 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   destruct (IH Δ' N' n' A' s' w w' hctx hN D') as [en [(A'' & U & hc & hj & ht)|hconst]];
     (split; [exact en|]); [left|right; exact hconst]. inversion hr; subst.
   match goal with r : normal_derivation _ (nj_red _ A A1), hA : typing _ _ A (tSort s) |- _ =>
-    destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w' (ob_sim_stuck _ hob Γ Δ')
-    (ob_sim_record _ hob Γ Δ') hctx.2.1 r _ _ eq_refl
+    destruct (sim_red hInj gaps htel hHead hirr (ob_proof_proj _ hob) w w'
+    (ob_sim_stuck _ hob Γ Δ') hctx.2.1 r _ _ eq_refl
       A'' hc (type_sim_hyp hA ht)) as (Y & r' & hc1 & _) end.
   exists Y, U. split; [exact hc1|]. split; [exact (whred_joinable_red_l r' hj)|].
   exact (whred_typing gaps hHead ht r').

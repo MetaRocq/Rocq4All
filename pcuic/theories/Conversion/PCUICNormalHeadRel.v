@@ -524,22 +524,6 @@ Definition PresentStuckObligation : Type :=
   sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] l) (zip g'.[σ'] l') ->
   present_stmt (zip v.[σ] l) (zip g'.[σ'] l').
 
-(** A weak-head normal source at a record type, projected: record eta. True,
-    and not yet proved: the two sources absorb the projection, as in the
-    simulation. *)
-Definition PresentRecordObligation : Type :=
-  forall Ξ Ξ' v g' σ σ' pr l l' n n' G G' nG nG' srt srt', whnf Σ Ξ v ->
-  Sort.is_prop srt = false -> Sort.is_prop srt' = false ->
-  deep_normal Σ Ξ v n G nG srt -> deep_normal Σ Ξ' g' n' G' nG' srt' ->
-  normal_form_eqb Σ n n' = true -> normal_form_eqb Σ nG nG' = true ->
-  (forall na D C, whred Σ Ξ G (tProd na D C) -> False) ->
-  #|Ξ| = #|Ξ'| -> Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
-  (forall y, head_var v = Some y -> spine_prop (Σ := Σ)
-    (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_stmt T T') Δ Δ' (σ y) (σ' y)) ->
-  All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
-  sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')) ->
-  present_stmt (zip v.[σ] (fProj pr :: l)) (zip g'.[σ'] (fProj pr :: l')).
-
 (** A bare constant source applied to a spine that does not come from the
     source: the application node that would relate the domain and codomain of
     its type is not there. Relating the two instances of the declared type
@@ -551,8 +535,7 @@ Definition PresentBareConstObligation : Type :=
   (∑ T, typing Σ Δ (tApp (tConst c u) a) T) -> (∑ T', typing Σ Δ' (tApp (tConst c u') a') T') ->
   prod_rel (Σ := Σ) Δ Δ' (decl.(cst_type)@[u]) (decl.(cst_type)@[u']).
 
-Context (hpstuck : PresentStuckObligation) (hpconst : PresentBareConstObligation)
-  (hprec : PresentRecordObligation).
+Context (hpstuck : PresentStuckObligation) (hpconst : PresentBareConstObligation).
 
 (** The conclusion of the presentation. *)
 Definition present_concl (T T' : term) : Type := present_stmt T T'.
@@ -560,7 +543,7 @@ Definition present_concl (T T' : term) : Type := present_stmt T T'.
 Theorem present {F F'} : clos_rel Σ Δ Δ' F F' ->
   spine_prop (Σ := Σ)
     (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_concl T T') Δ Δ' F F'.
-Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck hpconst hprec.
+Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck hpconst.
   apply (analysis hInj gaps htel hHead hirr hpp w w' present_concl).
   - intros T T' T1' r q hw. destruct (q hw) as (W' & r1 & hh).
     exists W'. exact (whred_trans r r1, hh).
@@ -622,7 +605,6 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hpp w w' hpstuck hpconst hprec.
   - (* relevant data *)
     intros Ξ Ξ' v g' σ σ' l l' n n' G G' nG nG' srt srt' hd p p' h h' e eG hnp hnproj el hs hs' hr hl hyp.
     exact (present_data_term hd p p' h h' e eG hnp hnproj el hs hs' hr hl hyp).
-  - exact hprec.
   - (* an inductive type *)
     intros Ξ Ξ' v g' σ σ' l l' n n' srt srt' hd h h' e el hs hs' hr hl hyp.
     exact (present_data_type hd h h' e el hs hs' hr hl hyp).
