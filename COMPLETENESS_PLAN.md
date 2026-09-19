@@ -420,6 +420,30 @@ universe-equivalent types. Its first piece is proved in
 universe instances are equal up to universes (universe equality is
 semantic, so this goes through the valuations).
 
+*Determinism up to universes, state (2026-09-19).* Proved in
+`PCUICNormalUnivDet.v`: the congruences of every step function for `ueq`
+(instances at equivalent universe instances, let-expansion, the predicate and
+branch contexts, branch types, `iota_red`, fixpoint and cofixpoint unfolding,
+`make_projections`, the irrelevant-case data) and `udet_step`, determinism of
+single steps up to universes. What remains is the analogue of
+`normal_derivation_det`. Its statement cannot copy `det_prop`, because a step
+of one side cannot be mirrored on the other: the steps carry typing premises,
+and typing does not transfer along `ueq`. Two changes follow.
+- Types are related by a zigzag, not by joinability: `A ~ A'` when `A`
+  reduces to some `X`, `X` is `ueq` to a typed `X'`, and `A'` and `X'` are
+  related by reduction in either direction. It is stable under reduction of
+  either side (a left reduction is a subderivation, and the right term is
+  normalized by the assumption), and on weak-head normal forms it is `ueq`.
+- The clause for `nj_red` quantifies over every term on the reduction path:
+  from any `x` reached by the left reduction, and any `x'` that is `ueq` to it
+  and reduces to a weak-head normal form, that form is `ueq` to the left one.
+  This is what lets a left reduction be compared with an arbitrary right one
+  without mirroring steps.
+The single-step facts (a term that steps has no `ueq` weak-head normal form,
+and conversely) stay inside the mutual induction, because their only
+non-syntactic case, the irrelevant-match test, compares normal forms of the
+two sides' test types.
+
 That theorem does not suffice on its own. In the projection rule the left
 field type `F` is related by a closure to `F''`, the field type at the left
 instance `u` with the right record and parameters, while the right
