@@ -324,9 +324,15 @@ a true instance of what remains to be shown:
   whose head is not a variable (a constant without a body does not step; a
   match, projection or fixpoint stuck on a variable steps inside its
   principal argument or fires once the entry is a constructor);
-- `PresentDataObligation`, `PresentStuckObligation`: the presentation of an
-  instance of data or of such a stuck source, as `hr_inst`: an instance of
-  rigid sources with equal normal forms;
+- `PresentStuckObligation`: the presentation of an instance of such a stuck
+  source, as `hr_inst`: an instance of rigid sources with equal normal
+  forms. The presentation of data is proved (`present_data_term`,
+  `present_data_type`): in the analysis a data source at a product type
+  absorbs the arguments of the spine like an applied variable
+  (`analysis_data_term`), so the data case only arises with an exhausted
+  spine, where the right source reduces to data with an equal normal form; a
+  right source normalized by record eta would put the left term at a record
+  type;
 - `KOpenObligation`: the rules of the deep lemma whose subject is data, a
   neutral whose head is not a variable, or any term at a record type. It
   carries the left derivation, so it is an instance of the lemma itself.
