@@ -326,9 +326,8 @@ a true instance of what remains to be shown:
   variable steps inside its principal argument or fires once the entry is a
   constructor);
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
-  neutral whose head is neither a variable nor a constant, or any term at a
-  record type. It carries the left derivation, so it is an instance of the
-  lemma itself;
+  neutral whose head is neither a variable nor a constant. It carries the
+  left derivation, so it is an instance of the lemma itself;
 - `ProofProjObligation`: a projection of a proof is a proof (a record with
   projections eliminates into any sort, so a propositional one has
   propositional fields).
@@ -486,18 +485,20 @@ renamings of those of the declared types (`deep_type_lift`,
 `rename_nf_eqb`). The fixpoint contexts are related by `ctx_rel_fix_context`.
 This removed `os_cofix` from the open obligation.
 
-Records are the next rule, and need a change of `tele_rel`. The fields of
-the eta-expansion are projections of the weak-head normal form `t` of the
-left term, and of the weak-head normal form of the right one. Nothing
-relates these two as closures: only the unreduced terms are related, and the
-simulation does not apply at a record type. The planned change lets an
-argument of `tele_rel` be related through unreduced forms (here the
-projections of the two terms before reduction), and states the tail under
-the hypothesis that the arguments are related closures. `K_spine_cons`
-discharges that hypothesis from the equal normal forms its induction
-hypothesis gives (`clos_rel_of_normal`). Typing the unreduced projection at
-the domain of the constructor type uses `HeadSound` and the congruence of
-conversion under substitution (`conv_subslet_subst_conv`).
+Records (2026-09-19). The fields of the eta-expansion are projections of
+the weak-head normal form of each side, and only the unreduced terms are
+related: the simulation does not apply at a record type. So an argument of
+`tele_rel` may be a reduct of a related closure typed at the domain
+(`arg_rel`), and the tail is asked only under the hypothesis that the
+arguments are related closures, which `K_spine_cons` discharges from their
+equal normal forms (`clos_rel_of_normal`). The record rule `K_normal_record`
+then relates the two constructor telescopes by `tele_rel_walk`: the two
+constructor types are equal up to universes, the parameters are related by
+the presentation of the record types (`ind_presentation` now also returns
+them as closures), and each field is related through the projections of the
+two unreduced terms. Such a projection is typed at the field type of the
+reduct by `proj_retype`, from `HeadSound` and `conv_subst0`. This removed
+`oj_record` from the open obligation.
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are
