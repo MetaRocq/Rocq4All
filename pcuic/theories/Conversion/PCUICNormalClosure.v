@@ -36,10 +36,11 @@ Context {cf : checker_flags} (Σ : global_env_ext).
 
 (** Two open terms, each in its own context, with deep normal forms that the
     comparator identifies: as relevant terms at types whose normal forms it
-    also identifies, as types, or as neutrals (the function of a neutral
-    application is normalized as a neutral, not as an eta-long term). Proofs
-    are not sources: their normal form only records their proposition, and
-    they are related by a separate clause (milestone D). *)
+    also identifies, or as types. Proofs are not sources: their normal form
+    only records their proposition, and they are related by a separate
+    clause. A neutral is not a source on its own either: the function of a
+    neutral application is only met inside a term or a type, where the
+    application node records the normal forms of its domain and codomain. *)
 Variant nf_related (Ξ Ξ' : context) (g g' : term) : Type :=
 | nfr_term A A' n n' nA nA' s s' :
     Sort.is_prop s = false -> Sort.is_prop s' = false ->
@@ -48,11 +49,6 @@ Variant nf_related (Ξ Ξ' : context) (g g' : term) : Type :=
     nf_related Ξ Ξ' g g'
 | nfr_type n n' s s' :
     deep_type Σ Ξ g n s -> deep_type Σ Ξ' g' n' s' ->
-    normal_form_eqb Σ n n' = true ->
-    nf_related Ξ Ξ' g g'
-| nfr_neutral n n' A A' s s' :
-    normal_derivation Σ (nj_neutral Ξ g n A s) ->
-    normal_derivation Σ (nj_neutral Ξ' g' n' A' s') ->
     normal_form_eqb Σ n n' = true ->
     nf_related Ξ Ξ' g g'.
 
@@ -84,10 +80,9 @@ Definition clos_sub (Δ Δ' : context) (σ σ' : nat -> term) : Type :=
 
 Lemma nf_related_sym {Ξ Ξ' g g'} : nf_related Ξ Ξ' g g' -> nf_related Ξ' Ξ g' g.
 Proof using Type.
-  intros [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e|n n' A A' s s' h h' e].
+  intros [A A' n n' nA nA' s s' p p' h h' e eA|n n' s s' h h' e].
   - eapply nfr_term; [exact p'|exact p|exact h'|exact h| |]; now rw normal_form_eqb_sym.
   - eapply nfr_type; [exact h'|exact h|]; now rw normal_form_eqb_sym.
-  - eapply nfr_neutral; [exact h'|exact h|]; now rw normal_form_eqb_sym.
 Qed.
 
 Lemma clos_rel_sym {Δ Δ' t t'} : clos_rel Δ Δ' t t' -> clos_rel Δ' Δ t' t.

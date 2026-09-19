@@ -1094,12 +1094,9 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
       + exact (head_var_none_head ev _ ehd).
       + pose proof (deep_whne_not_whnf_former hne) as ee. rw ehd in ee. discriminate ee. }
   destruct ev0 as (args0 & -> & ->). clear eW.
-  destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0
-                 |n0 n0' G G' srt0 srt0' h0 h0' e0].
+  destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0].
   2:{ exfalso. destruct (deep_type_data (ds_construct i k u args0) h0) as (i1 & u1 & a1 & ns1 & e1 & _).
       apply (f_equal head) in e1. rw !head_mkApps in e1. discriminate e1. }
-  2:{ exfalso. pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne h0)) as ee.
-      cbn in ee. rw head_mkApps in ee. discriminate ee. }
   assert (hnpG : forall na D C, whred Σ Ξ G (tProd na D C) -> False).
   { intros na D C rG. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
     exact (rigid_not_product hInj gaps htel hrigW
@@ -1294,8 +1291,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr.
     (normal_form_eqb Σ ns0 ns0' = true) ×
     normal_derivation Σ (nj_spine Ξ (idecl.(ind_type)@[u]) args0 ns0 (tSort s0)) ×
     normal_derivation Σ (nj_spine Ξ' (idecl.(ind_type)@[u']) args0' ns0' (tSort s0'))).
-  { destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0
-                   |n0 n0' G G' srt0 srt0' h0 h0' e0].
+  { destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0].
     - assert (hnpG : forall na D C, whred Σ Ξ G (tProd na D C) -> False).
       { intros na D C rG. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
         exact (rigid_not_product hInj gaps htel hrig
@@ -1323,9 +1319,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr.
         as (u' & args0' & md' & id' & s0' & -> & -> & hd' & D0').
       destruct (declared_inductive_uniq hdi hd') as [<- <-].
       eexists _, _, _, _, _, _. split; [reflexivity|]. split; [exact eu|]. split; [exact ens0|].
-      split; eassumption.
-    - exfalso. pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne h0)) as ee.
-      cbn in ee. rw head_mkApps in ee. discriminate ee. }
+      split; eassumption. }
   destruct hsp as (u' & args0' & ns0 & ns0' & s0 & s0' & -> & eu & ens0 & D0 & D0').
   exists u', (map (inst σ') args0'). split; [now rw inst_mkApps|]. split; [exact eu|].
   pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
