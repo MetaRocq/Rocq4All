@@ -333,9 +333,9 @@ a true instance of what remains to be shown:
   spine, where the right source reduces to data with an equal normal form; a
   right source normalized by record eta would put the left term at a record
   type;
-- `KOpenObligation`: the rules of the deep lemma whose subject is an
-  inductive type, a cofixpoint, a neutral whose head is not a variable, or
-  any term at a record type. It carries the left derivation, so it is an
+- `KOpenObligation`: the rules of the deep lemma whose subject is a
+  cofixpoint, a neutral whose head is not a variable, or any term at a
+  record type. It carries the left derivation, so it is an
   instance of the lemma itself.
 
 Proved beyond the function fragment (2026-09-19): the spine rules
@@ -344,9 +344,12 @@ related arguments) and the constructor rule `K_normal_construct`. The
 telescopes of two instances are related by `tele_rel_of_sources`, read off
 the two source spines component by component, so constructors need no
 comparison of universe instances of a declared type. The inductive-type
-rule still needs the sorts of the two sides to agree, which does involve
-the universe instances: the conclusion for types only has to say that the
-two sorts are propositions together, which is what its consumers use.
+rules `K_type_ind` and `K_normal_ind` are proved the same way, through
+`ind_presentation`. The conclusion for types says that the two sorts are
+propositions together (`same_prop`), not that they are equal: this is what
+its consumers use, and for an inductive type it follows from the declared
+sort (`ind_sort_prop`), whereas equality would compare the instances of a
+declared sort.
 
 The term that steps is at a type that is neither a product nor a record
 type (`rigid_at`), which is the side condition of `dn_normal_neutral`: both

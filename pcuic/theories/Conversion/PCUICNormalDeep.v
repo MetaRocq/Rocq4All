@@ -145,9 +145,29 @@ Context (hob : ClosureObligations Σ).
 Local Abbreviation hrel Δ Δ' := (head_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
 Local Abbreviation nrel Δ Δ' := (neutral_rel (Σ := Σ) (Δ := Δ) (Δ' := Δ')).
 
-(** The conclusion for types: equal normal forms, and equal sorts. *)
+(** The conclusion for types: equal normal forms, and sorts that are
+    propositions together. This is what decides whether a term is normalized
+    as a proof. Equality of the sorts is not asked: for an inductive type it
+    would compare the instances of a declared sort. *)
+Definition same_prop (s s' : sort) : Type := Sort.is_prop s = Sort.is_prop s'.
+
 Definition type_concl (n n' : normal_form) (s s' : sort) : Type :=
-  (normal_form_eqb Σ n n' = true) × (normal_sort_eqb Σ s s' = true).
+  (normal_form_eqb Σ n n' = true) × same_prop s s'.
+
+Lemma same_prop_of_eqb {s s'} : normal_sort_eqb Σ s s' = true -> same_prop s s'.
+Proof using Type.
+  intro e. unfold same_prop. destruct (Sort.is_prop s) eqn:q.
+  - destruct s; try discriminate q. now rw (normal_sort_eqb_prop_l e).
+  - destruct (Sort.is_prop s') eqn:q'; [|reflexivity].
+    destruct s'; try discriminate q'. rw (normal_sort_eqb_prop_r e) in q. discriminate q.
+Qed.
+
+Lemma is_prop_super s : Sort.is_prop (Sort.super s) = false.
+Proof using Type. now destruct s. Qed.
+
+Lemma is_prop_sort_of_product s1 s2 :
+  Sort.is_prop (Sort.sort_of_product s1 s2) = Sort.is_prop s2.
+Proof using Type. now destruct s1, s2. Qed.
 
 (** The inferred types of related neutrals: the right one is known up to
     weak-head reduction, since [dn_neutral_red] may have reduced it. *)
@@ -211,11 +231,10 @@ Definition K_prop (j : normalization_judgment) : Type :=
   end.
 
 (** The rules of the deep lemma that are not proved yet, by the shape of
-    their subject: an inductive type, a cofixpoint, a neutral whose head is
-    not a variable, and any term at a record type. The obligation carries the left derivation, so it is an
+    their subject: a cofixpoint, a neutral whose head is not a variable, and
+    any term at a record type. The obligation carries the left derivation, so it is an
     instance of the lemma itself: true, and not yet proved (milestone D). *)
 Variant open_subject (Γ : context) : term -> Type :=
-| os_ind i u args : open_subject Γ (mkApps (tInd i u) args)
 | os_cofix mfix idx args : open_subject Γ (mkApps (tCoFix mfix idx) args)
 | os_stuck W : whne Σ Γ W -> head_var W = None -> open_subject Γ W.
 
@@ -272,9 +291,8 @@ Proof using wfΣ.
   intros eS Δ' W' n' s' w w' hctx hh D'.
   destruct (head_rel_sort_inv hh) as (s0' & -> & es).
   destruct (deep_type_sort_inv D') as [-> eS']. split; [exact es|].
-  eapply normal_sort_eqb_trans; [exact eS|].
-  eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_super es)|].
-  now apply normal_sort_eqb_sym.
+  unfold same_prop. rw (same_prop_of_eqb eS) (same_prop_of_eqb eS').
+  now rw !is_prop_super.
 Qed.
 
 (** Types: a product. *)
@@ -295,9 +313,8 @@ Proof using wfΣ.
       (deep_type_typing _ _ _ _ _ hB) hB') as [eB e2].
     split.
     + cbn [normal_form_eqb]. rw er eA eB. now rw eqb_refl.
-    + eapply normal_sort_eqb_trans; [exact eS|].
-      eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sort_of_product e1 e2)|].
-      now apply normal_sort_eqb_sym.
+    + unfold same_prop. rw (same_prop_of_eqb eS) (same_prop_of_eqb eS').
+      rw !is_prop_sort_of_product. exact e2.
 Qed.
 
 (** ** Neutrals *)
@@ -518,7 +535,7 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
       destruct (IH Δ' W' n' _ U' w w' hctx hN hn') as [en hlink];
       destruct (PCUICValidityFull.validity_sort_full (deep_neutral_typing _ _ _ _ _ hn)) as [sS hS];
       pose proof (link_sort w w' hctx hS hlink) as e0;
-      split; [exact en|];
+      split; [exact en|]; apply same_prop_of_eqb;
       eapply normal_sort_eqb_trans; [exact es|];
       eapply normal_sort_eqb_trans; [exact e0|]; now apply normal_sort_eqb_sym
     end.
@@ -526,12 +543,8 @@ Qed.
 
 (** ** Terms *)
 
-Lemma is_prop_eqb {s s'} :
-  normal_sort_eqb Σ s s' = true -> Sort.is_prop s = false -> Sort.is_prop s' = false.
-Proof using Type.
-  intros e p. destruct (Sort.is_prop s') eqn:q; [|reflexivity].
-  destruct s'; try discriminate q. rw (normal_sort_eqb_prop_r e) in p. discriminate p.
-Qed.
+Lemma is_prop_eqb {s s'} : same_prop s s' -> Sort.is_prop s = false -> Sort.is_prop s' = false.
+Proof using Type. unfold same_prop. now intros <-. Qed.
 
 (** Proofs. *)
 Lemma K_normal_irrel {Γ t A nA} :
@@ -542,7 +555,7 @@ Proof using Type.
   pose proof (deep_normal_boundary _ _ _ _ _ _ _ D') as bd.
   destruct (IH Δ' A A' nA' s' w w' hctx hcA whred_refl (deep_type_typing _ _ _ _ _ hA) bd)
     as [eA es].
-  pose proof (normal_sort_eqb_prop_l es) as ->.
+  unfold same_prop in es. cbn in es. destruct s'; try discriminate es.
   pose proof (deep_normal_prop D') as ->. split; [exact eA|exact eA].
 Qed.
 
@@ -773,10 +786,9 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   pose proof (hctx' := ctx_rel_ext hctx wext wext' hcA0).
   destruct (IHB _ B B' nB0' s2' wext wext' hctx' hcB0 whred_refl
     (deep_type_typing _ _ _ _ _ hB) hB') as [eB e2].
-  assert (es : normal_sort_eqb Σ S s' = true).
-  { eapply normal_sort_eqb_trans; [exact eS|].
-    eapply normal_sort_eqb_trans; [exact (normal_sort_eqb_sort_of_product e1 e2)|].
-    now apply normal_sort_eqb_sym. }
+  assert (es : same_prop S s').
+  { unfold same_prop. rw (same_prop_of_eqb eS) (same_prop_of_eqb eS').
+    rw !is_prop_sort_of_product. exact e2. }
   pose proof (is_prop_eqb es p) as p'.
   destruct (eta_body gaps D' p' rA') as (nA1 & nB1 & nb & s1'' & s2'' & en' & eG' & hA'' & hB'' & hb').
   subst n'. rw eG' in enA'. injection enA' as -> ->. subst nA'.
@@ -1137,6 +1149,240 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob.
   cbn [normal_form_eqb]. rw !eqb_refl eu ens. reflexivity.
 Qed.
 
+(** ** Inductive types *)
+
+Local Ltac ind_head_eq :=
+  match goal with e : mkApps (tInd _ _) _ = mkApps (tInd _ _) _ |- _ =>
+    destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 ->]; injection e1 as -> -> end.
+
+(** The derivation of an inductive type, as a type. *)
+Lemma deep_type_ind_spine {Γ i u args n s} :
+  deep_type Σ Γ (mkApps (tInd i u) args) n s ->
+  ∑ mdecl idecl ns s0, declared_inductive Σ i mdecl idecl ×
+    (n = nfInd i (normal_instance u) ns) ×
+    normal_derivation Σ (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s0)).
+Proof using wfΣ.
+  intro h. unfold deep_type in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ _ ?t), v : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+    pose proof (deep_whnf_unique_det r v (whred_refl (Σ := Σ)) (dn_whnf_ind Σ Γ i u args)) as ee;
+    subst t end.
+  match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  - ind_head_eq. eexists _, _, _, _. split; [eassumption|]. split; [reflexivity|eassumption].
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ (mkApps (tInd _ _) _) _ _ _) |- _ =>
+      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee;
+      rw head_mkApps in ee; discriminate ee end.
+Qed.
+
+(** The derivation of an inductive type, as a relevant term at a type that is
+    not a product: the inductive rule, or record eta. *)
+Lemma deep_normal_ind_spine {Γ i u args n G nG srt} :
+  deep_normal Σ Γ (mkApps (tInd i u) args) n G nG srt -> Sort.is_prop srt = false ->
+  (forall na D C, whred Σ Γ G (tProd na D C) -> False) ->
+  (∑ mdecl idecl ns s0, declared_inductive Σ i mdecl idecl ×
+    (n = nfInd i (normal_instance u) ns) ×
+    normal_derivation Σ (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s0))) +
+  (∑ p mdecl idecl cdecl pdecl u0 args0, declared_projection Σ p mdecl idecl cdecl pdecl ×
+    whred Σ Γ G (mkApps (tInd p.(proj_ind) u0) args0)).
+Proof using wfΣ.
+  intros h p hnp. unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ _ ?t), vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) (dn_whnf_ind Σ Γ i u args)) as ee;
+    subst t end.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  all: try solve [exfalso; match goal with e : mkApps _ _ = mkApps _ _ |- _ =>
+    apply (f_equal head) in e; rw !head_mkApps in e; discriminate e end].
+  - exfalso. eapply hnp. eassumption.
+  - left. ind_head_eq. eexists _, _, _, _. split; [eassumption|]. split; [reflexivity|eassumption].
+  - right. eexists _, _, _, _, _, _, _. split; eassumption.
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ _ _ _ _) |- _ =>
+      pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne H)) as ee;
+      rw head_mkApps in ee; discriminate ee end.
+Qed.
+
+(** A weak-head normal type or relevant term whose normal form is the one of
+    an inductive type is that inductive, applied. *)
+Lemma deep_type_nfInd_spine {Γ t i nu ns s} :
+  deep_type Σ Γ t (nfInd i nu ns) s -> whnf Σ Γ t ->
+  ∑ u args mdecl idecl s0, (t = mkApps (tInd i u) args) × (nu = normal_instance u) ×
+    declared_inductive Σ i mdecl idecl ×
+    normal_derivation Σ (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s0)).
+Proof using wfΣ.
+  intros h hw. unfold deep_type in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ t ?t'), v : normal_derivation _ (nj_whnf _ ?t') |- _ =>
+    pose proof (deep_whnf_unique_det r v (whred_refl (Σ := Σ)) hw) as ee; subst t' end.
+  match goal with H : normal_derivation _ (nj_type_whnf _ _ _ _) |- _ => inversion H; subst end.
+  - eexists _, _, _, _, _. split; [reflexivity|]. split; [reflexivity|]. split; eassumption.
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ _ (nfInd _ _ _) _ _) |- _ =>
+      pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end.
+Qed.
+
+Lemma deep_normal_nfInd_spine {Γ t i nu ns G nG srt} :
+  deep_normal Σ Γ t (nfInd i nu ns) G nG srt -> Sort.is_prop srt = false -> whnf Σ Γ t ->
+  ∑ u args mdecl idecl s0, (t = mkApps (tInd i u) args) × (nu = normal_instance u) ×
+    declared_inductive Σ i mdecl idecl ×
+    normal_derivation Σ (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s0)).
+Proof using wfΣ.
+  intros h p hw. unfold deep_normal in h. inversion h; subst.
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r : normal_derivation _ (nj_red _ t ?t'), vt : normal_derivation _ (nj_whnf _ ?t') |- _ =>
+    pose proof (deep_whnf_unique_det r vt (whred_refl (Σ := Σ)) hw) as ee; subst t' end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  - eexists _, _, _, _, _. split; [reflexivity|]. split; [reflexivity|]. split; eassumption.
+  - exfalso.
+    match goal with H : normal_derivation _ (nj_neutral _ _ (nfInd _ _ _) _ _) |- _ =>
+      pose proof (neutral_nf_shape H _ _ _ _ _ eq_refl) as ee; discriminate ee end.
+Qed.
+
+(** The sort of an applied inductive type is a proposition exactly when the
+    declared sort is. *)
+Lemma ind_sort_prop {Γ i u args mdecl idecl S} :
+  declared_inductive Σ i mdecl idecl -> typing Σ Γ (mkApps (tInd i u) args) (tSort S) ->
+  Sort.is_prop S = Sort.is_prop idecl.(ind_sort).
+Proof using wfΣ norm hInj gaps.
+  intros hd ht.
+  pose proof (hTest := @irrelevant_case_test_consistent cf Σ wfΣ).
+  pose proof (PCUICDeepTypeJoin.chain_sort_compare_deep hTest hInj gaps Γ _ _
+    (PCUICDeepTypeJoin.ind_app_sort_chain_deep hTest hInj gaps hd ht)) as e.
+  cbn in e. apply (normal_sort_eqb_spec Σ) in e.
+  rw -(same_prop_of_eqb e). apply PCUICUnivSubstitutionConv.is_prop_subst_instance_univ.
+Qed.
+
+(** The presentation of an applied inductive type: the right side is the
+    same inductive, applied, with an equal instance, and the two telescopes
+    are related along the arguments. *)
+Lemma ind_presentation {Γ Δ' i u args W' mdecl idecl} :
+  wf_local Σ Γ -> wf_local Σ Δ' -> declared_inductive Σ i mdecl idecl ->
+  rigid_at (Σ := Σ) Γ (mkApps (tInd i u) args) -> hrel Γ Δ' (mkApps (tInd i u) args) W' ->
+  ∑ u' args', (W' = mkApps (tInd i u') args') ×
+    (normal_form_eqb Σ (normal_instance u) (normal_instance u') = true) ×
+    tele_rel Γ Δ' (idecl.(ind_type)@[u]) (idecl.(ind_type)@[u']) args args'.
+Proof using wfΣ norm hInj gaps htel hHead hirr.
+  intros w w' hdi hrig hh.
+  remember (mkApps (tInd i u) args) as W eqn:eW.
+  destruct hh as [sa sb esab|naa naa' Aa Aa' Ba Ba' era hcAa hcBa|N N' hN
+                 |Ξ Ξ' v0 v0' σ σ' hv hv' hn el hs hs' hr hwv].
+  1-2: exfalso; solve_discr.
+  1:{ exfalso. destruct (neutral_rel_head_var hN) as (i0 & ei & _).
+      rw eW head_var_mkApps in ei. discriminate ei. }
+  assert (ev0 : ∑ args0, (v0 = mkApps (tInd i u) args0) × (args = map (inst σ) args0)).
+  { destruct hv as [hd|hne ev].
+    - destruct hd as [i0 u0 a0|i0 k0 u0 a0|mf0 id0 a0]; rw inst_mkApps in eW; cbn in eW;
+        destruct (mkApps_eq_inj eW eq_refl eq_refl) as [e1 e2]; try discriminate e1.
+      injection e1 as -> ->. exists a0. split; [reflexivity|now symmetry].
+    - exfalso. pose proof (head_inst_none σ ev) as eh. rw eW head_mkApps in eh.
+      destruct (head v0) eqn:ehd; cbn in eh; try discriminate eh.
+      + exact (head_var_none_head ev _ ehd).
+      + pose proof (deep_whne_not_whnf_former hne) as ee. rw ehd in ee. discriminate ee. }
+  destruct ev0 as (args0 & -> & ->). clear eW.
+  assert (hwv0' : whnf Σ Ξ' v0').
+  { destruct hv' as [hd'|hne' _];
+      [destruct hd'; [apply dn_whnf_ind|apply dn_whnf_construct|apply dn_whnf_cofix]
+      |now apply dn_whnf_ne]. }
+  (* the two source spines *)
+  assert (hsp : ∑ u' args0' ns0 ns0' s0 s0',
+    (v0' = mkApps (tInd i u') args0') ×
+    (normal_form_eqb Σ (normal_instance u) (normal_instance u') = true) ×
+    (normal_form_eqb Σ ns0 ns0' = true) ×
+    normal_derivation Σ (nj_spine Ξ (idecl.(ind_type)@[u]) args0 ns0 (tSort s0)) ×
+    normal_derivation Σ (nj_spine Ξ' (idecl.(ind_type)@[u']) args0' ns0' (tSort s0'))).
+  { destruct hn as [G G' n0 n0' nG nG' srt0 srt0' p0 p0' h0 h0' e0 eG0|n0 n0' srt0 srt0' h0 h0' e0
+                   |n0 n0' G G' srt0 srt0' h0 h0' e0].
+    - assert (hnpG : forall na D C, whred Σ Ξ G (tProd na D C) -> False).
+      { intros na D C rG. pose proof (whred_inst w hs (hirr _ _ _ w hs) rG) as rGi. cbn in rGi.
+        exact (rigid_not_product hInj gaps htel hrig
+          (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h0).2) rGi). }
+      destruct (deep_normal_ind_spine h0 p0 hnpG)
+        as [(md0 & id0 & ns0 & s0 & hd0 & -> & D0)
+           |(pr & md & id & cd & pd & u1 & a1 & hdp & rGrec)].
+      2:{ exfalso. pose proof (whred_inst w hs (hirr _ _ _ w hs) rGrec) as rGi.
+          rw inst_mkApps in rGi. cbn in rGi. destruct (record_has_projs hdp) as [hi hne].
+          apply hne. exact (rigid_not_record hInj gaps htel hrig
+            (type_inst w hs (deep_normal_typing _ _ _ _ _ _ h0).2) rGi hi). }
+      destruct (declared_inductive_uniq hdi hd0) as [<- <-].
+      destruct n0'; try discriminate e0. cbn [normal_form_eqb] in e0.
+      move/andP: e0 => [/andP [ei eu] ens0]. apply eqb_eq in ei. subst.
+      destruct (deep_normal_nfInd_spine h0' p0' hwv0')
+        as (u' & args0' & md' & id' & s0' & -> & -> & hd' & D0').
+      destruct (declared_inductive_uniq hdi hd') as [<- <-].
+      eexists _, _, _, _, _, _. split; [reflexivity|]. split; [exact eu|]. split; [exact ens0|].
+      split; eassumption.
+    - destruct (deep_type_ind_spine h0) as (md0 & id0 & ns0 & s0 & hd0 & -> & D0).
+      destruct (declared_inductive_uniq hdi hd0) as [<- <-].
+      destruct n0'; try discriminate e0. cbn [normal_form_eqb] in e0.
+      move/andP: e0 => [/andP [ei eu] ens0]. apply eqb_eq in ei. subst.
+      destruct (deep_type_nfInd_spine h0' hwv0')
+        as (u' & args0' & md' & id' & s0' & -> & -> & hd' & D0').
+      destruct (declared_inductive_uniq hdi hd') as [<- <-].
+      eexists _, _, _, _, _, _. split; [reflexivity|]. split; [exact eu|]. split; [exact ens0|].
+      split; eassumption.
+    - exfalso. pose proof (deep_whne_not_whnf_former (normal_derivation_neutral_whne h0)) as ee.
+      cbn in ee. rw head_mkApps in ee. discriminate ee. }
+  destruct hsp as (u' & args0' & ns0 & ns0' & s0 & s0' & -> & eu & ens0 & D0 & D0').
+  exists u', (map (inst σ') args0'). split; [now rw inst_mkApps|]. split; [exact eu|].
+  pose proof (tele_rel_of_sources w w' el hs hs' hr D0 _ _ _ _ eq_refl _ _ _ _ D0' ens0) as htele.
+  pose proof (PCUICClosedTyp.declared_inductive_closed_type Σ mdecl i idecl wfΣ hdi) as cl.
+  rw !PCUICInstConv.inst_closed0 in htele;
+    [now rw PCUICClosed.closedn_subst_instance|now rw PCUICClosed.closedn_subst_instance|].
+  exact htele.
+Qed.
+
+(** Types: an inductive type. *)
+Lemma K_type_ind {Γ i u args mdecl idecl s S ns} :
+  declared_inductive Σ i mdecl idecl -> typing Σ Γ (mkApps (tInd i u) args) (tSort S) ->
+  K_prop (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s)) ->
+  K_prop (nj_type_whnf Γ (mkApps (tInd i u) args) (nfInd i (normal_instance u) ns) S).
+Proof using wfΣ norm hInj gaps htel hHead hirr.
+  intros hdi hW IHs Δ' W' n' s' w w' hctx hh D'.
+  pose proof (hW' := deep_type_typing _ _ _ _ _ D').
+  destruct (ind_presentation w w' hdi (type_sim_hyp hW hW').1 hh) as (u' & args' & -> & eu & htele).
+  destruct (deep_type_ind_spine D') as (md' & id' & ns' & s0' & hd' & -> & D1).
+  destruct (declared_inductive_uniq hdi hd') as [<- <-].
+  pose proof (IHs Δ' _ _ args' ns' _ w w' hctx htele whred_refl D1) as ens.
+  split.
+  - cbn [normal_form_eqb]. now rw eqb_refl eu ens.
+  - unfold same_prop. now rw (ind_sort_prop hdi hW) (ind_sort_prop hdi hW').
+Qed.
+
+(** Terms: an inductive type. *)
+Lemma K_normal_ind {Γ i u args mdecl idecl s S U ns} :
+  declared_inductive Σ i mdecl idecl ->
+  K_prop (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+  K_prop (nj_spine Γ (idecl.(ind_type)@[u]) args ns (tSort s)) ->
+  K_whnf_prop Γ (mkApps (tInd i u) args) (nfInd i (normal_instance u) ns) (tSort S) (nfSort S) U.
+Proof using wfΣ norm hInj gaps htel hHead hirr hob.
+  intros hdi IH IHs Δ' T_ T_' A_ A_' n' nA' s' w w' hctx hc rT vW hT hA_ rA vA cA hcA p D'.
+  assert (hnpS : forall na0 D0 C0, tSort S <> tProd na0 D0 C0) by (intros; discriminate).
+  assert (hnrS : not_record Σ (tSort S)) by (intros i0 u0 a0 md id e0 _; solve_discr).
+  pose proof (hrigW := (term_sim_hyp (whred_typing gaps hHead hT rT) hA_ p rA vA hnpS hnrS
+    (deep_normal_typing _ _ _ _ _ _ D').2).1).
+  destruct (whnf_prelude w w' hctx hc rT vW hT hA_ rA vA hcA p D' hnpS hnrS)
+    as (W' & A0' & hh & hhA & vW' & vA0' & rA' & DW & DA).
+  destruct (IH Δ' A0' nA' s' w w' hctx hhA DA) as [eA es].
+  pose proof (is_prop_eqb es p) as p'. split; [|exact eA].
+  destruct (ind_presentation w w' hdi hrigW hh) as (u' & args' & -> & eu & htele).
+  assert (hnp' : forall na D C, whred Σ Δ' A_' (tProd na D C) -> False).
+  { intros na D C r0.
+    pose proof (deep_whnf_unique_det rA' vA0' r0 (dn_whnf_prod Σ Δ' na D C)) as e1. subst A0'.
+    destruct (head_rel_right_prod hhA) as (na1 & A1 & B1 & e2). discriminate e2. }
+  destruct (deep_normal_ind_spine DW p' hnp')
+    as [(md' & id' & ns' & s0' & hd' & -> & D1)|(pr & md & id & cd & pd & u1 & a1 & hdp & rrec)].
+  2:{ exfalso.
+      pose proof (deep_whnf_unique_det rA' vA0' rrec (dn_whnf_ind Σ Δ' _ _ _)) as e1. subst A0'.
+      destruct (head_rel_sort_inv hhA) as (sb & e2 & _). solve_discr. }
+  destruct (declared_inductive_uniq hdi hd') as [<- <-].
+  pose proof (IHs Δ' _ _ args' ns' _ w w' hctx htele whred_refl D1) as ens.
+  cbn [normal_form_eqb]. now rw eqb_refl eu ens.
+Qed.
+
 (** * The deep closure lemma
 
     By induction on the left derivation. The rules for sorts, products,
@@ -1154,14 +1400,14 @@ Proof using wfΣ norm hInj gaps htel hHead hirr hob hopen.
   - exact (K_type_red h1 IHh2).
   - eapply K_type_sort; eassumption.
   - eapply K_type_prod; eassumption.
-  - eapply hopen; [eapply dn_type_ind; eassumption|apply oj_type; apply os_ind].
+  - eapply K_type_ind; eassumption.
   - eapply K_type_neutral; eassumption.
   - eapply K_normal_irrel; eassumption.
   - eapply K_normal_red; eassumption.
   - eapply K_normal_sort; eassumption.
   - eapply K_normal_prod; eassumption.
   - eapply K_normal_fun; eassumption.
-  - eapply hopen; [eapply dn_normal_ind; eassumption|apply oj_term; apply os_ind].
+  - eapply K_normal_ind; eassumption.
   - eapply K_normal_construct; eassumption.
   - eapply hopen; [eapply dn_normal_record; eassumption|eapply oj_record; eassumption].
   - eapply hopen; [eapply dn_normal_cofix; eassumption|apply oj_term; apply os_cofix].
