@@ -13,7 +13,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec
   PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin
-  PCUICValidityFull PCUICSubstitution.
+  PCUICValidityFull PCUICSubstitution PCUICWeakeningTyp PCUICEquality.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalReduction PCUICNormalDet PCUICNormalInjectivity PCUICNormalComplete
   PCUICDeepTypeJoin PCUICValueShape PCUICNormalInst PCUICNormalClosure PCUICNormalSim.
@@ -310,6 +310,47 @@ Proof using wfΣ norm hInj gaps htel.
     now eexists _, _.
   - match goal with hne : whne _ _ (mkApps (tInd _ _) _) |- _ =>
       pose proof (deep_whne_not_whnf_former hne) as e; rw head_mkApps in e; discriminate e end.
+Qed.
+
+(** Instances of a constant related by equal normal forms of their universe
+    instances are convertible. *)
+Lemma normal_instance_cmp {u u'} :
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  cmp_universe_instance (compare_universe Σ Conv) u u'.
+Proof using Type.
+  revert u'. induction u as [|a u IH]; intros [|a' u'] e; cbn in e; try discriminate e.
+  - constructor.
+  - move/andP: e => [ea eu]. constructor; [|exact (IH _ eu)].
+    apply normal_universe_eqb_spec in ea. exact ea.
+Qed.
+
+(** Two instances of a constant that is a type have sorts that are
+    propositions together, when their universe instances have equal normal
+    forms: both are typed in the context that extends one by the other, where
+    they are convertible, so their sorts agree by Property 1. *)
+Lemma const_sort_prop {Γ Δ' c u u' s s'} :
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  typing Σ Γ (tConst c u) (tSort s) -> typing Σ Δ' (tConst c u') (tSort s') ->
+  Sort.is_prop s = Sort.is_prop s'.
+Proof using wfΣ norm hInj gaps htel.
+  intros e h h'.
+  pose proof (wΔ' := typing_wf_local h').
+  pose proof (h1 := weaken_ctx Δ' wΔ' h).
+  pose proof (wΘ := typing_wf_local h1).
+  pose proof (h2 := weakening_typing (Γ := Δ') (Γ' := []) (Γ'' := Γ) wΘ h'). cbn in h2.
+  change (Σ ;;; Δ' ,,, Γ |- tConst c u' : tSort s') in h2.
+  destruct (inversion_Const_consistent h1) as (decl & hd & cu).
+  destruct (inversion_Const_consistent h2) as (decl' & hd' & cu').
+  pose proof (declared_constant_uniq hd hd') as <-.
+  pose proof (hc := cumul_Const typing Σ _ Conv c decl u u' wΘ hd cu cu' (normal_instance_cmp e)).
+  destruct (hAgree _ _ _ _ _ _ h1 h2 hc) as [S cs].
+  destruct (conv_agree_deep hInj gaps cs) as (X' & Y' & rX & wX & rY & wY & ag).
+  pose proof (whred_tSort rX) as ->. pose proof (whred_tSort rY) as ->.
+  inversion ag; subst.
+  2:{ exfalso. solve_discr. }
+  - match goal with H : compare_sort _ _ _ _ |- _ =>
+      destruct s, s'; cbn in H |- *; try reflexivity; contradiction end.
+  - exfalso. match goal with H : whne _ _ (tSort s) |- _ => exact (deep_whne_not_sort _ _ _ H) end.
 Qed.
 
 End SimTyping.

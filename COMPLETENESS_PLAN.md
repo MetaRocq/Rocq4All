@@ -329,8 +329,6 @@ a true instance of what remains to be shown:
   that does not come from the source. The application node that would relate
   the domain and codomain of its type is not there, so this compares the two
   instances of the declared type;
-- `ConstSortObligation`: two instances of a constant that is a type have
-  sorts that are propositions together;
 - `KOpenObligation`: the rules of the deep lemma whose subject is a
   cofixpoint, a neutral whose head is neither a variable nor a constant, a
   projection of a neutral (`oj_proj`), or any term at a record type. It
@@ -399,9 +397,24 @@ frames with components (the predicate and branches, the other arguments).
 inferred type of `c`, not from the node. Its K rule therefore compares two
 instances of the declared field type, which needs a lemma that normalization
 respects equal universe instances. The same lemma discharges
-`PresentBareConstObligation` and `ConstSortObligation`, and it is what the
-root case `cumul_Const` of completeness needs. Matches and fixpoints do not
-meet it: their nodes carry their own parameters and instance.
+`PresentBareConstObligation`. Matches and fixpoints do not meet it: their
+nodes carry their own parameters and instance.
+
+Where only the sort of a constant matters, typing suffices (2026-09-19):
+`const_sort_prop` types the two instances in the context that extends one by
+the other (`weaken_ctx`), where `cumul_Const` makes them convertible, and
+Property 1 makes their sorts agree; this replaced `ConstSortObligation`. The
+same argument cannot give `prod_rel` or a field type, since those ask for
+related closures of the domains, that is, equal normal forms of two
+instances of a declared term. The lemma needed there is a determinism
+theorem up to universes: universe-equivalent terms (`eq_term_upto_univ` with
+`eq_universe` on both sides) in universe-equivalent contexts have normal
+forms that are equal as normal forms. It follows the proof of
+`normal_derivation_det`, with the two derivations about related rather than
+identical terms; its cost is in the congruence of the step functions
+(substitution, `iota_red`, unfolding, case contexts, instantiation of
+constant bodies) and in the relevance tests, which must agree on
+universe-equivalent types.
 
 *Next.* Derive completeness of the comparator from `deep_closure` for the
 congruences of the fragment (3.3): the two sides of a congruence are
