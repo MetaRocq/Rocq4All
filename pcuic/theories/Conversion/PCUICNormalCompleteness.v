@@ -16,7 +16,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec
   PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin
-  PCUICSubstitution.
+  PCUICSubstitution PCUICWeakeningEnvTyp PCUICUnivSubstitutionTyp PCUICIndSpine
+  PCUICGlobalEnv PCUICWeakeningTyp PCUICValidityDecl.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalFormEquality PCUICNormalReduction PCUICNormalDet PCUICNormalSound
   PCUICNormalTransport PCUICNormalSource PCUICNormalClosure PCUICNormalEta PCUICNormalInst
@@ -253,6 +254,71 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   intros w hd cu cu' eu hcT D D'.
   refine (closure_term hInj gaps htel hHead hirr hob hCtorLF hopen w w (ctx_rel_refl w) _ hcT D D').
   exact (const_clos w w hd cu cu' eu).
+Qed.
+
+(** A spine along a rigid telescope is a product telescope: no let and no
+    step can occur along it. *)
+Lemma spine_prod_telescope {j} (h : normal_derivation Σ j) :
+  forall Γ T args ns U, j = nj_spine Γ T args ns U -> rigid_pi_telescope T = true ->
+  ∑ tys, PCUICRecordEta.prod_telescope (Σ := Σ) Γ T args tys U ×
+    All2 (fun a A => (∑ sA, typing Σ Γ A (tSort sA)) -> typing Σ Γ a A) args tys.
+Proof using wfΣ.
+  induction h; intros Γ0 T0 args0 ns0 U0 ej hr; try discriminate ej; noconf ej.
+  - exists []. split; constructor.
+  - cbn in hr.
+    destruct (IHh3 _ _ _ _ _ eq_refl (rigid_pi_subst _ _ _ hr)) as (tys & pt & ht).
+    eexists (_ :: tys). split; [now constructor|].
+    constructor; [|exact ht]. intros _. exact (deep_normal_typing _ _ _ _ _ _ h1).2.
+  - exfalso. exact (rigid_not_let hr).
+  - exfalso. match goal with st : normal_derivation _ (nj_step _ _ _) |- _ =>
+      exact (rigid_no_step hr st) end.
+Qed.
+
+(** Inductive types: the two applied inductives have equal normal forms
+    when their instances agree and their arguments are related closures.
+    The two telescopes are instances of the declared arity at universe
+    instances that agree, which the closure lemma walks. *)
+Theorem complete_ind {Γ i u u' args args' mdecl idecl n n' s s'} :
+  wf_local Σ Γ -> declared_inductive Σ i mdecl idecl ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  All2 (clos_rel Σ Γ Γ) args args' ->
+  deep_type Σ Γ (mkApps (tInd i u) args) n s ->
+  deep_type Σ Γ (mkApps (tInd i u') args') n' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w hd eu hargs D D'.
+  destruct (deep_type_ind_spine D) as (md & id & ns & s0 & hd0 & -> & D1).
+  destruct (deep_type_ind_spine D') as (md' & id' & ns' & s0' & hd0' & -> & D1').
+  destruct (declared_inductive_uniq hd hd0) as [<- <-].
+  destruct (declared_inductive_uniq hd hd0') as [<- <-].
+  (* the arity at the two instances *)
+  destruct (PCUICIndSpine.ind_app_type_args hd
+    (PCUICIndSpine.typing_ind_app_type (deep_type_typing _ _ _ _ _ D) i u args eq_refl)) as [cu _].
+  destruct (PCUICIndSpine.ind_app_type_args hd
+    (PCUICIndSpine.typing_ind_app_type (deep_type_typing _ _ _ _ _ D') i u' args' eq_refl))
+    as [cu' _].
+  destruct (on_declared_inductive hd) as [_ oib].
+  destruct (onArity oib) as (_ & sA & hA & _). cbn in hA.
+  pose proof (hAu := hA). pose proof (hAu' := hA).
+  eapply (typing_subst_instance_decl Σ _ _ _ (inductive_mind i) (InductiveDecl mdecl) u) in hAu; tea.
+  2: exact (PCUICValidityDecl.declared_minductive_lookup_env (wfΣ := wfΣ) (proj1 hd)).
+  eapply (typing_subst_instance_decl Σ _ _ _ (inductive_mind i) (InductiveDecl mdecl) u') in hAu'; tea.
+  2: exact (PCUICValidityDecl.declared_minductive_lookup_env (wfΣ := wfΣ) (proj1 hd)).
+  cbn in hAu, hAu'.
+  (* the two telescopes *)
+  destruct (spine_prod_telescope D1 _ _ _ _ _ eq_refl (ind_type_rigid htel hd)) as (tys & pt & hall).
+  destruct (spine_prod_telescope D1' _ _ _ _ _ eq_refl (ind_type_rigid htel hd)) as (tys' & pt' & hall').
+  pose proof (hcmp := normal_instance_cmp eu).
+  assert (harg : forall k a a' A A', nth_error args k = Some a -> nth_error args' k = Some a' ->
+    nth_error tys k = Some A -> nth_error tys' k = Some A' -> arg_rel (Σ := Σ) Γ Γ A A' a a').
+  { intros k a a' A A' ea ea' _ _. exact (ar_clos _ _ _ _ _ _ (All2_nth_error _ _ _ hargs ea ea')). }
+  pose proof (walk := tele_rel_walk w w _ _ _ _ [] [] _ _ _ _ ids ids _ _ _ _
+    (subst_ids _) (subst_ids _) (All2_length hargs) (ind_type_rigid htel hd)
+    (uctx_refl _ []) (ueq_subst_instance _ _ hcmp) hAu hAu'
+    (well_subst_nil w) (well_subst_nil w) (clos_sub_ids Σ Γ Γ) pt hall pt' hall' harg).
+  pose proof (ens := closure_spine hInj gaps htel hHead hirr hob hCtorLF hopen w w
+    (ctx_rel_refl w) walk D1 D1').
+  cbn [normal_form_eqb]. now rw eqb_refl eu ens.
 Qed.
 
 End Completeness.

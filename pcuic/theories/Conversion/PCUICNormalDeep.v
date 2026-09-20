@@ -2530,6 +2530,21 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
     w w' hctx hc whred_refl (deep_normal_typing _ _ _ _ _ _ D).2 hcA D').1.
 Qed.
 
+(** Related telescopes along related arguments have spines with equal
+    normal forms. This is the closure lemma at a spine judgment, which the
+    congruences of data consume. *)
+Theorem closure_spine {Δ Δ' T T' args args' ns ns' U U'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  tele_rel (Σ := Σ) Δ Δ' T T' args args' ->
+  normal_derivation Σ (nj_spine Δ T args ns U) ->
+  normal_derivation Σ (nj_spine Δ' T' args' ns' U') ->
+  normal_form_eqb Σ ns ns' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w w' hctx htl D D'.
+  exact (deep_closure hInj gaps htel hHead hirr hob hCtorLF hopen D Δ' T T' args' ns' U'
+    w w' hctx htl whred_refl D').
+Qed.
+
 (** Terms with equal normal forms, in one context, are related closures. *)
 Lemma clos_rel_of_equal_nf {Γ t t' n n' A A' nA nA' s s'} :
   wf_local Σ Γ ->
