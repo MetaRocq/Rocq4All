@@ -530,7 +530,11 @@ form carries the predicate context, the return type, the branches and the
 scrutinee, so the closure lemma needs a motive for each of those: the one
 for contexts is proved (`ctxs_rel`, `closure_context`), where only contexts
 of assumptions are related, which is what the let-free telescopes give. The
-one for branches is next.
+one for branches is proved too (`branches_rel`, `closure_branches`): the
+two predicates may differ, so the branch contexts and the branch types the
+rule computes from them are related rather than equal. What is left for the
+match congruence is to assemble these with the spine of the parameters and
+indices, the return type and the scrutinee.
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
