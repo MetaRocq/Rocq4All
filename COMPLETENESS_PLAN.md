@@ -525,7 +525,12 @@ constructor congruence and the record eta rule share. The closure lemma also exp
 their declared types and their bodies, and `complete_cofix` compares two
 cofixpoints that are not applied. `complete_fix` does the same for a fixpoint that is not applied, whose
 derivation is a neutral one (`neutral_fix_right`, `deep_normal_fix_inv`).
-Matches are what remains of 3.3, with the induction itself.
+Matches are what remains of 3.3, with the induction itself. Their normal
+form carries the predicate context, the return type, the branches and the
+scrutinee, so the closure lemma needs a motive for each of those: the one
+for contexts is proved (`ctxs_rel`, `closure_context`), where only contexts
+of assumptions are related, which is what the let-free telescopes give. The
+one for branches is next.
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
