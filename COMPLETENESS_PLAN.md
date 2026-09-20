@@ -696,7 +696,24 @@ order (design of 2026-09-20).
    These congruences mention LISTS of related terms, so `clos_rel` has to
    become mutual with a relation for lists, one for branches and one for
    fixpoint blocks. A nested `All2` would give no induction hypotheses at
-   those positions, and `clos_rel_sym` and `clos_rel_inst` need them.
+   those positions, and `clos_rel_sym` and `clos_rel_inst` need them. The
+   mutual definition, its induction scheme, symmetry, and the instantiation
+   of a well-formed context extension are written and compile; they are
+   parked on the branch `closure-mutual-wip`.
+
+   What blocks `clos_rel_inst` there is the order of two lemmas. Going under
+   the binders of a match or of a fixpoint needs the entries of the
+   substitution LIFTED, that is a weakening lemma for the relation, and
+   weakening cannot be derived from instantiation because instantiation is
+   what is being proved. Weakening has to come first, stated by middle
+   insertion: from a relation in `Δ ,,, Ξ` and `Δ' ,,, Ξ'`, insert `Θ` and
+   `Θ'` between, lifting by `#|Θ|` above `#|Ξ|`. That statement is closed
+   under going under a binder, since the binder's context joins `Ξ`, so one
+   mutual induction proves it. Instantiation then follows, with weakening at
+   the tail (`Ξ = []`) for the substitution entries. Both need the identity
+   that instantiating a syntactic case context commutes with instantiating
+   the predicate, which `inst_inst_case_context_wf` gives from the
+   closedness conditions the constructors carry.
 
 2. **The same congruences in `neutral_rel`**, so that the deep lemma can
    compare two stuck matches or two stuck fixpoints, with the rules that
