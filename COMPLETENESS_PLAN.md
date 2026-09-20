@@ -506,7 +506,9 @@ congruence is `complete_app` of PCUICNormalDeep.v. The binder congruence is
 `complete_eta`: at a product type the normal form is determined by the
 normal forms of the domain, of the codomain and of the eta-long body, which
 `deep_normal_fun_inv` reads off the derivation, and the eta-long body of an
-abstraction reduces to its body (`eta_body_beta`).
+abstraction reduces to its body (`eta_body_beta`, `complete_lambda`). The
+projection congruence (`complete_proj`) goes through related closures like
+the application one, and sorts are immediate (`complete_sort`).
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
