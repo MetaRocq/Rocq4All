@@ -507,8 +507,16 @@ congruence is `complete_app` of PCUICNormalDeep.v. The binder congruence is
 normal forms of the domain, of the codomain and of the eta-long body, which
 `deep_normal_fun_inv` reads off the derivation, and the eta-long body of an
 abstraction reduces to its body (`eta_body_beta`, `complete_lambda`). The
-projection congruence (`complete_proj`) goes through related closures like
-the application one, and sorts are immediate (`complete_sort`).
+projection congruence (`complete_proj`) and the constant congruence
+(`complete_const`, through `const_clos`) go through related closures like
+the application one, sorts are immediate (`complete_sort`), and proof
+irrelevance is the normal form of the proposition (`complete_proof`).
+
+What remains of 3.3 is the spine of data: inductive types, constructors,
+matches, fixpoints and cofixpoints. Their normal forms carry the spine of
+their declared telescope, so comparing two of them needs the telescope
+relation of the closure lemma (`tele_rel_walk`) rather than a congruence of
+closures, and the closure lemma has to expose its spine case for that.
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
