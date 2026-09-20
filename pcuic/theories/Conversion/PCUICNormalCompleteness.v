@@ -225,4 +225,34 @@ Proof using wfΣ.
   exact e.
 Qed.
 
+(** Proof irrelevance: two proofs of the same proposition have the normal
+    form of that proposition. *)
+Theorem complete_proof {Γ t u A n m nA nB s s'} :
+  Sort.is_prop s = true -> Sort.is_prop s' = true ->
+  deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m A nB s' ->
+  normal_form_eqb Σ n m = true.
+Proof using wfΣ.
+  intros p p' h h'.
+  destruct s; try discriminate p. destruct s'; try discriminate p'.
+  rw (deep_normal_prop h) (deep_normal_prop h'). cbn [normal_form_eqb].
+  exact (deep_type_unique (deep_normal_boundary _ _ _ _ _ _ _ h)
+    (deep_normal_boundary _ _ _ _ _ _ _ h')).1.
+Qed.
+
+(** Constants: two instances of one constant without a body, at universe
+    instances the comparator accepts, are related closures. *)
+Theorem complete_const {Γ c decl u u' T T' n n' nT nT' s s'} :
+  wf_local Σ Γ -> declared_constant Σ c decl ->
+  consistent_instance_ext Σ decl.(cst_universes) u ->
+  consistent_instance_ext Σ decl.(cst_universes) u' ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  clos_rel Σ Γ Γ T T' ->
+  deep_normal Σ Γ (tConst c u) n T nT s -> deep_normal Σ Γ (tConst c u') n' T' nT' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w hd cu cu' eu hcT D D'.
+  refine (closure_term hInj gaps htel hHead hirr hob hCtorLF hopen w w (ctx_rel_refl w) _ hcT D D').
+  exact (const_clos w w hd cu cu' eu).
+Qed.
+
 End Completeness.
