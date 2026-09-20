@@ -512,11 +512,15 @@ projection congruence (`complete_proj`) and the constant congruence
 the application one, sorts are immediate (`complete_sort`), and proof
 irrelevance is the normal form of the proposition (`complete_proof`).
 
-What remains of 3.3 is the spine of data: inductive types, constructors,
-matches, fixpoints and cofixpoints. Their normal forms carry the spine of
-their declared telescope, so comparing two of them needs the telescope
-relation of the closure lemma (`tele_rel_walk`) rather than a congruence of
-closures, and the closure lemma has to expose its spine case for that.
+The spine of data goes through the telescope relation of the closure
+lemma rather than a congruence of closures: the closure lemma now exposes
+its spine case (`closure_spine`), a spine along a rigid telescope is a
+product telescope (`spine_prod_telescope`, since neither a let nor a step
+can occur along one), and `tele_rel_walk` relates the two telescopes.
+`complete_ind` does this for an applied inductive type: the two telescopes
+are instances of the declared arity at universe instances the comparator
+accepts. Constructors, matches, fixpoints and cofixpoints follow the same
+shape and are what remains of 3.3, with the induction itself.
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
