@@ -705,15 +705,26 @@ order (design of 2026-09-20).
    the binders of a match or of a fixpoint needs the entries of the
    substitution LIFTED, that is a weakening lemma for the relation, and
    weakening cannot be derived from instantiation because instantiation is
-   what is being proved. Weakening has to come first, stated by middle
-   insertion: from a relation in `Δ ,,, Ξ` and `Δ' ,,, Ξ'`, insert `Θ` and
-   `Θ'` between, lifting by `#|Θ|` above `#|Ξ|`. That statement is closed
-   under going under a binder, since the binder's context joins `Ξ`, so one
-   mutual induction proves it. Instantiation then follows, with weakening at
-   the tail (`Ξ = []`) for the substitution entries. Both need the identity
-   that instantiating a syntactic case context commutes with instantiating
-   the predicate, which `inst_inst_case_context_wf` gives from the
-   closedness conditions the constructors carry.
+   what is being proved. Weakening comes first, and it is cleanest as a
+   RENAMING lemma (`clos_rel_rename`): related closures follow a typing
+   renaming `nren`, the same one on both sides, which `PCUICNormalRename`
+   already provides, with `nren_app` for going under a context. That form is
+   closed under binders, and `nren_weaken` instantiates it to the lifting
+   the substitution entries need (`clos_sub_up_ext`). Instantiation
+   (`clos_rel_inst`) then goes through the same mutual scheme. Both need the
+   identity that instantiating a syntactic case context commutes with
+   instantiating the predicate, which `inst_inst_case_context_wf` gives from
+   the closedness conditions the constructors carry, the well-formedness of
+   the contexts the constructors introduce (`wf_local_inst_ctx`), and the
+   fact that a typing renaming is a typed substitution
+   (`nren_well_subst`). All of this compiles on `closure-mutual-wip`.
+
+   The next obstacle is `analysis` of PCUICNormalSimTerm.v, which is stated
+   for two FIXED contexts. The new congruences relate terms under binders,
+   so the induction has to be generalized over the two contexts, and with it
+   the abstract conclusion `Q` and the leaves, hence `sim` and `present`.
+   That generalization is also what the stuck obligations need, since
+   simulating the branches of a match happens in the branch contexts.
 
 2. **The same congruences in `neutral_rel`**, so that the deep lemma can
    compare two stuck matches or two stuck fixpoints, with the rules that
