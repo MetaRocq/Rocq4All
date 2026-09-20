@@ -2545,6 +2545,20 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
     w w' hctx htl whred_refl D').
 Qed.
 
+(** Related mutual fixpoints have blocks with equal normal forms. This is
+    the closure lemma at a mutual-fixpoint judgment. *)
+Theorem closure_mfix {Δ Δ' Ξ Ξ' ds ds' nds nds'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> ctx_rel (Σ := Σ) (Δ ,,, Ξ) (Δ' ,,, Ξ') ->
+  mfix_rel (Σ := Σ) Δ Δ' Ξ Ξ' ds ds' ->
+  normal_derivation Σ (nj_mfix Δ Ξ ds nds) -> normal_derivation Σ (nj_mfix Δ' Ξ' ds' nds') ->
+  normal_form_eqb Σ nds nds' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w w' hctx wx wx' hctxx hm D D'.
+  exact (deep_closure hInj gaps htel hHead hirr hob hCtorLF hopen D Δ' Ξ' ds' nds'
+    w w' hctx wx wx' hctxx hm D').
+Qed.
+
 (** Terms with equal normal forms, in one context, are related closures. *)
 Lemma clos_rel_of_equal_nf {Γ t t' n n' A A' nA nA' s s'} :
   wf_local Σ Γ ->
