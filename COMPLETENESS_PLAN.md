@@ -667,6 +667,52 @@ neutral-inversion hypothesis. This is the first feasibility checkpoint.
 `weak_head_move` or `irrelevant_case_test_consistent` beyond its use for two
 witnesses of the same test. This is the second feasibility checkpoint.
 
+### The stuck neutrals, and what the source-size induction needs
+
+The three open obligations about a neutral whose head is neither a variable
+nor a constant (`SimStuckObligation`, `PresentStuckObligation` and the
+`os_stuck` case of `KOpenObligation`) are about a match stuck on its
+scrutinee or a fixpoint stuck on its recursive argument, under a stack of
+applications and projections. Proving them needs three things, in this
+order (design of 2026-09-20).
+
+1. **Congruences for matches and fixpoints in `clos_rel`.** A weak-head step
+   of a stuck match happens inside its scrutinee, so the left term becomes
+   `tCase ci p c1 brs` where `c1` is a reduct of the scrutinee. Nothing
+   relates that to the right side today: `clos_rel` has congruences for
+   applications and projections only, and the stepped term is no longer an
+   instance of the source the closure carried. The constructors to add
+   relate: the parameters pointwise, the universe instances through the
+   comparator, the relevances of the predicate and branch binder names, the
+   return type in the two predicate contexts, the scrutinee, and the branch
+   bodies in the two branch contexts; and for a fixpoint, the declared types
+   and the bodies in the two fixpoint contexts. The contexts are the
+   syntactic ones (`inst_case_predicate_context`, `inst_case_branch_context`,
+   `fix_context`), which avoids carrying declarations, and the constructors
+   carry the closedness conditions under the parameters that
+   `inst_inst_case_context_wf` asks for, so that instantiation still
+   commutes.
+
+   These congruences mention LISTS of related terms, so `clos_rel` has to
+   become mutual with a relation for lists, one for branches and one for
+   fixpoint blocks. A nested `All2` would give no induction hypotheses at
+   those positions, and `clos_rel_sym` and `clos_rel_inst` need them.
+
+2. **The same congruences in `neutral_rel`**, so that the deep lemma can
+   compare two stuck matches or two stuck fixpoints, with the rules that
+   read their normal forms off the components. The motives for contexts and
+   branches that the closure lemma now has (`ctxs_rel`, `branches_rel`) are
+   what those rules consume.
+
+3. **The simulation and the presentation by well-founded induction on the
+   size of the left term.** The structural induction on the closure
+   derivation gives the hypothesis for the scrutinee of a match, but not for
+   an argument in the stack, which is where a stuck fixpoint takes its step.
+   Both are strict subterms of the left term, so a measure on it works. The
+   two proofs also need each other at that point: simulating the firing of a
+   match needs the presentation of its scrutinee, which is why they become
+   one induction.
+
 ### Milestone D: the remaining formers
 
 Keep a clause ledger for every rule of `normal_derivation` (for K) and every
