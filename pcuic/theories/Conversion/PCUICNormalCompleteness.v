@@ -19,9 +19,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSubstitution.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalFormEquality PCUICNormalReduction PCUICNormalDet PCUICNormalSound
-  PCUICNormalTransport PCUICNormalSource PCUICNormalClosure PCUICNormalEta
+  PCUICNormalTransport PCUICNormalSource PCUICNormalClosure PCUICNormalEta PCUICNormalInst
+  PCUICConvCheckProps
   PCUICNormalUnivDet PCUICAlgoConvSound PCUICNormalInjectivity PCUICNormalComplete
-  PCUICNormalSim PCUICNormalSimTyping
+  PCUICAlgoConvCompleteness PCUICNormalSim PCUICNormalSimTyping
   PCUICNormalSimTerm PCUICNormalHeadRel PCUICNormalDeep.
 
 Set Default Goal Selector "!".
@@ -34,6 +35,10 @@ Context (hInj : DeepTypeCtorInjStatement Σ).
 Context (gaps : CumulTypingStatement Σ).
 Context (htel : ind_telescope_let_free Σ).
 Context (hHead : HeadSound Σ).
+Context (hirr : forall Ξ Δ σ, wf_local Σ Δ -> Σ ;;; Δ ⊢ σ : Ξ -> irrel_step_inst (Σ := Σ) Ξ Δ σ).
+Context (hob : ClosureObligations Σ).
+Context (hCtorLF : ctor_args_let_free Σ).
+Context (hopen : KOpenObligation (Σ := Σ)).
 
 (** Reflexivity: normalization is deterministic. *)
 Theorem complete_refl {Γ t A n n' nA nA' s s'} :
@@ -144,6 +149,80 @@ Proof using wfΣ.
   rw (normal_form_eqb_trans _ _ _ _ e1 (normal_form_eqb_trans _ _ _ _ eA e2)).
   rw (normal_form_eqb_trans _ _ _ _ e3 (normal_form_eqb_trans _ _ _ _ eB e4)).
   exact (normal_form_eqb_trans _ _ _ _ e5 (normal_form_eqb_trans _ _ _ _ eb e6)).
+Qed.
+
+(** The eta-long body of a term at a product type is typed at the
+    codomain. *)
+Lemma eta_body_typing {Γ na A B S f} :
+  wf_local Σ (Γ ,, vass na A) -> typing Σ Γ (tProd na A B) (tSort S) ->
+  typing Σ Γ f (tProd na A B) ->
+  typing Σ (Γ ,, vass na A) (tApp (lift0 1 f) (tRel 0)) B.
+Proof using wfΣ.
+  intros wfext hP hf.
+  pose proof (hP' := PCUICWeakeningTyp.weakening Σ Γ [vass na A] (tProd na A B) (tSort S) wfΣ wfext hP).
+  pose proof (hf' := PCUICWeakeningTyp.weakening Σ Γ [vass na A] f (tProd na A B) wfΣ wfext hf).
+  cbn in hP', hf'.
+  pose proof (hr0 := @type_Rel cf Σ (Γ ,, vass na A) 0 (vass na A) wfext eq_refl). cbn in hr0.
+  pose proof (h := type_App Σ (Γ ,, vass na A) (lift0 1 f) na (lift0 1 A) (lift 1 1 B) S
+    (tRel 0) hP' hf' hr0).
+  rw PCUICConvCheckProps.subst_rel0_lift_id in h. exact h.
+Qed.
+
+(** The abstraction congruence: the eta-long body of an abstraction reduces
+    to its body, so the two bodies decide the two normal forms. *)
+Theorem complete_lambda {Γ nf nf' Af Af' bf bf' na na' A A' B B' T T' n n' nT nT' s s'
+    nA nA' nB nB' sA sA' sB sB' nb nb' S S'} :
+  whred Σ Γ T (tProd na A B) -> whred Σ Γ T' (tProd na' A' B') ->
+  typing Σ Γ (tProd na A B) (tSort S) -> typing Σ Γ (tProd na' A' B') (tSort S') ->
+  typing Σ Γ (tLambda nf Af bf) (tProd na A B) ->
+  typing Σ Γ (tLambda nf' Af' bf') (tProd na' A' B') ->
+  na.(binder_relevance) = na'.(binder_relevance) ->
+  deep_type Σ Γ A nA sA -> deep_type Σ Γ A' nA' sA' -> normal_form_eqb Σ nA nA' = true ->
+  deep_type Σ (Γ ,, vass na A) B nB sB -> deep_type Σ (Γ ,, vass na' A') B' nB' sB' ->
+  normal_form_eqb Σ nB nB' = true ->
+  deep_normal Σ (Γ ,, vass na A) bf nb B nB sB ->
+  deep_normal Σ (Γ ,, vass na' A') bf' nb' B' nB' sB' ->
+  normal_form_eqb Σ nb nb' = true ->
+  deep_normal Σ Γ (tLambda nf Af bf) n T nT s ->
+  deep_normal Σ Γ (tLambda nf' Af' bf') n' T' nT' s' ->
+  Sort.is_prop s = false -> Sort.is_prop s' = false ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm gaps.
+  intros rT rT' hP hP' hf hf' er hA hA' eA hB hB' eB hb hb' eb D D' p p'.
+  pose proof (wfext := typing_wf_local (deep_normal_typing _ _ _ _ _ _ hb).2).
+  pose proof (wfext' := typing_wf_local (deep_normal_typing _ _ _ _ _ _ hb').2).
+  pose proof (het := eta_body_typing wfext hP hf).
+  pose proof (het' := eta_body_typing wfext' hP' hf').
+  refine (complete_eta rT rT' er hA hA' eA hB hB' eB
+    (deep_normal_expand gaps het (whred1_whred eta_body_beta) hb)
+    (deep_normal_expand gaps het' (whred1_whred eta_body_beta) hb') eb D D' p p'
+    (dn_whnf_lambda Σ Γ nf Af bf) (dn_whnf_lambda Σ Γ nf' Af' bf')).
+Qed.
+
+(** The projection congruence: the two projections are related closures
+    because their scrutinees are. *)
+Theorem complete_proj {Γ p c c' T T' nc nc' C C' nC nC' sC sC' n n' nT nT' s s'} :
+  wf_local Σ Γ ->
+  deep_normal Σ Γ c nc C nC sC -> deep_normal Σ Γ c' nc' C' nC' sC' ->
+  normal_form_eqb Σ nc nc' = true -> normal_form_eqb Σ nC nC' = true ->
+  clos_rel Σ Γ Γ T T' ->
+  deep_normal Σ Γ (tProj p c) n T nT s -> deep_normal Σ Γ (tProj p c') n' T' nT' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w hc hc' ec eC hcT D D'.
+  refine (closure_term hInj gaps htel hHead hirr hob hCtorLF hopen w w (ctx_rel_refl w) _ hcT D D').
+  exact (cr_proj _ _ _ _ _ _ (clos_rel_of_equal_nf w hc hc' ec eC)).
+Qed.
+
+(** Sorts: their normal forms are the sorts themselves. *)
+Theorem complete_sort {Γ s1 s2 n n' S S'} :
+  normal_sort_eqb Σ s1 s2 = true ->
+  deep_type Σ Γ (tSort s1) n S -> deep_type Σ Γ (tSort s2) n' S' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ.
+  intros e D D'.
+  destruct (deep_type_sort_inv D) as [-> _]. destruct (deep_type_sort_inv D') as [-> _].
+  exact e.
 Qed.
 
 End Completeness.
