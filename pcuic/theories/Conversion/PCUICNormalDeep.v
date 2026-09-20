@@ -297,6 +297,20 @@ Inductive tele_rel (Δ Δ' : context) : term -> term -> list term -> list term -
     (clos_rel Σ Δ Δ' a a' -> tele_rel Δ Δ' (B {0 := a}) (B' {0 := a'}) l l') ->
     tele_rel Δ Δ' T T' (a :: l) (a' :: l').
 
+(** Related local contexts: the same shape, with related types and bodies
+    in the extended contexts. The normal form of a context is read off these
+    component by component. *)
+Inductive ctxs_rel (Δ Δ' : context) : context -> context -> Type :=
+| csr_nil : ctxs_rel Δ Δ' [] []
+| csr_assum Ξ Ξ' (na na' : aname) A A' :
+    ctxs_rel Δ Δ' Ξ Ξ' -> na.(binder_relevance) = na'.(binder_relevance) ->
+    clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ') A A' ->
+    ctxs_rel Δ Δ' (vass na A :: Ξ) (vass na' A' :: Ξ').
+
+(** Only contexts of assumptions are related: the contexts the match rules
+    normalize are let-free, by [ind_telescope_let_free] and
+    [ctor_args_let_free]. *)
+
 (** Related mutual fixpoints: the same relevances and recursive arguments,
     related types, and related bodies in the extended contexts. *)
 Definition mfix_rel (Δ Δ' Ξ Ξ' : context) (ds ds' : mfixpoint term) : Type :=
@@ -329,6 +343,11 @@ Definition K_prop (j : normalization_judgment) : Type :=
       wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
       tele_rel Δ Δ' T0 T' args args' -> whred Σ Δ T0 T ->
       normal_derivation Σ (nj_spine Δ' T' args' ns' Tres') -> normal_form_eqb Σ ns ns' = true
+  | nj_context Δ Ξ nΞ => forall Δ' Ξ' nΞ',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+      ctxs_rel Δ Δ' Ξ Ξ' -> normal_derivation Σ (nj_context Δ' Ξ' nΞ') ->
+      normal_form_eqb Σ nΞ nΞ' = true
   | nj_mfix Δ Ξ ds nds => forall Δ' Ξ' ds' nds',
       wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
       wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> ctx_rel (Σ := Σ) (Δ ,,, Ξ) (Δ' ,,, Ξ') ->
@@ -1119,6 +1138,53 @@ Lemma tele_rel_expand_l {Δ Δ' T T1 T' l l'} :
 Proof using wfΣ.
   intros r h. destruct h; [constructor|].
   eapply tr_cons; try eassumption. eapply whred_trans; eassumption.
+Qed.
+
+(** ** Local contexts *)
+
+(** Two contexts related component by component are related as contexts. *)
+Lemma ctx_rel_of_ctxs {Γ Δ' Ξ Ξ'} :
+  ctx_rel (Σ := Σ) Γ Δ' -> wf_local Σ (Γ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+  ctxs_rel Γ Δ' Ξ Ξ' -> ctx_rel (Σ := Σ) (Γ ,,, Ξ) (Δ' ,,, Ξ').
+Proof using wfΣ.
+  intros hctx w w' h. induction h as [|Ξ Ξ' na na' A A' h IH er hA].
+  - exact hctx.
+  - exact (ctx_rel_ext (IH (wf_local_app_l Σ (Γ ,,, Ξ) [vass na A] w)
+      (wf_local_app_l Σ (Δ' ,,, Ξ') [vass na' A'] w')) w w' hA).
+Qed.
+
+Lemma context_nil_right {Γ Ξ' n} : normal_derivation Σ (nj_context Γ Ξ' n) -> Ξ' = [] -> n = nfNil.
+Proof using Type. intros h e. inversion h; subst; [reflexivity|discriminate|discriminate]. Qed.
+
+Lemma context_assum_right {Γ Ξ' na' A' n} :
+  normal_derivation Σ (nj_context Γ (vass na' A' :: Ξ') n) ->
+  ∑ nA nΞ s, (n = nfCons (nfAssum na'.(binder_relevance) nA) nΞ) ×
+    normal_derivation Σ (nj_context Γ Ξ' nΞ) × deep_type Σ (Γ ,,, Ξ') A' nA s.
+Proof using Type.
+  intro h. inversion h; subst.
+  eexists _, _, _. split; [reflexivity|]. split; eassumption.
+Qed.
+
+Lemma K_context_nil {Γ} : K_prop (nj_context Γ [] nfNil).
+Proof using Type.
+  intros Δ' Ξ' nΞ' w w' hctx wx wx' h D'.
+  inversion h; subst. rw (context_nil_right D' eq_refl). reflexivity.
+Qed.
+
+Lemma K_context_assum {Γ Ξ na A s nΞ nA} :
+  deep_type Σ (Γ ,,, Ξ) A nA s ->
+  K_prop (nj_context Γ Ξ nΞ) -> K_prop (nj_type (Γ ,,, Ξ) A nA s) ->
+  K_prop (nj_context Γ (vass na A :: Ξ) (nfCons (nfAssum na.(binder_relevance) nA) nΞ)).
+Proof using wfΣ.
+  intros hA IHΞ IHA Δ' Ξ'0 nΞ' w w' hctx wx wx' h D'.
+  inversion h as [| Ξ0 Ξ1 na0 na' A0 A' hr er hcA]; subst.
+  destruct (context_assum_right D') as (nA' & nΞ'0 & s' & -> & DΞ' & DA').
+  pose proof (wp := wf_local_app_l Σ (Γ ,,, Ξ) [vass na A] wx).
+  pose proof (wp' := wf_local_app_l Σ (Δ' ,,, Ξ1) [vass na' A'] wx').
+  pose proof (eΞ := IHΞ Δ' Ξ1 nΞ'0 w w' hctx wp wp' hr DΞ').
+  pose proof (eA := (IHA (Δ' ,,, Ξ1) A A' nA' s' wp wp'
+    (ctx_rel_of_ctxs hctx wp wp' hr) hcA whred_refl (deep_type_typing _ _ _ _ _ hA) DA').1).
+  cbn [normal_form_eqb]. now rw er eqb_refl eA eΞ.
 Qed.
 
 (** ** Mutual fixpoints *)
@@ -2458,6 +2524,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - no_neutral_head.
   - no_neutral_head.
   - eapply K_neutral_red; eassumption.
+  - apply K_context_nil.
+  - eapply K_context_assum; eassumption.
+  - intros zΔ zΞ zn zw zw' zctx zwx zwx' zh zD. exfalso. inversion zh.
   - apply K_mfix_nil.
   - eapply K_mfix_cons; eassumption.
 Qed.
@@ -2543,6 +2612,19 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   intros w w' hctx htl D D'.
   exact (deep_closure hInj gaps htel hHead hirr hob hCtorLF hopen D Δ' T T' args' ns' U'
     w w' hctx htl whred_refl D').
+Qed.
+
+(** Related contexts have equal normal forms. This is the closure lemma at
+    a context judgment. *)
+Theorem closure_context {Δ Δ' Ξ Ξ' nΞ nΞ'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> ctxs_rel (Σ := Σ) Δ Δ' Ξ Ξ' ->
+  normal_derivation Σ (nj_context Δ Ξ nΞ) -> normal_derivation Σ (nj_context Δ' Ξ' nΞ') ->
+  normal_form_eqb Σ nΞ nΞ' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w w' hctx wx wx' h D D'.
+  exact (deep_closure hInj gaps htel hHead hirr hob hCtorLF hopen D Δ' Ξ' nΞ'
+    w w' hctx wx wx' h D').
 Qed.
 
 (** Related mutual fixpoints have blocks with equal normal forms. This is
