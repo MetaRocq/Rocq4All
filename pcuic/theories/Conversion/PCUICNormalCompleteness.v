@@ -353,4 +353,48 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   exact (closure_spine hInj gaps htel hHead hirr hob hCtorLF hopen w w (ctx_rel_refl w) walk D D').
 Qed.
 
+(** Mutual fixpoints: related types and related bodies give blocks with
+    equal normal forms. The two fixpoint contexts are related because the
+    declared types are. *)
+Theorem complete_mfix {Γ ds ds' nds nds'} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, fix_context ds) -> wf_local Σ (Γ ,,, fix_context ds') ->
+  mfix_rel (Σ := Σ) Γ Γ (fix_context ds) (fix_context ds') ds ds' ->
+  normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ->
+  normal_derivation Σ (nj_mfix Γ (fix_context ds') ds' nds') ->
+  normal_form_eqb Σ nds nds' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w wx wx' hm D D'.
+  exact (closure_mfix hInj gaps htel hHead hirr hob hCtorLF hopen w w (ctx_rel_refl w) wx wx'
+    (ctx_rel_fix_context (ctx_rel_refl w) wx wx' hm) hm D D').
+Qed.
+
+(** Cofixpoints: a cofixpoint that is not applied has the normal form of its
+    block. *)
+Theorem complete_cofix {Γ ds ds' idx G G' n n' nG nG' s s'} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, fix_context ds) -> wf_local Σ (Γ ,,, fix_context ds') ->
+  mfix_rel (Σ := Σ) Γ Γ (fix_context ds) (fix_context ds') ds ds' ->
+  Sort.is_prop s = false -> Sort.is_prop s' = false ->
+  (forall na D C, whred Σ Γ G (tProd na D C) -> False) ->
+  (forall na D C, whred Σ Γ G' (tProd na D C) -> False) ->
+  (forall pr md id cd pd u0 args0, declared_projection Σ pr md id cd pd ->
+    whred Σ Γ G (mkApps (tInd pr.(proj_ind) u0) args0) -> False) ->
+  (forall pr md id cd pd u0 args0, declared_projection Σ pr md id cd pd ->
+    whred Σ Γ G' (mkApps (tInd pr.(proj_ind) u0) args0) -> False) ->
+  deep_normal Σ Γ (tCoFix ds idx) n G nG s ->
+  deep_normal Σ Γ (tCoFix ds' idx) n' G' nG' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w wx wx' hm p p' hnp hnp' hnr hnr' D D'.
+  change (tCoFix ds idx) with (mkApps (tCoFix ds idx) []) in D.
+  change (tCoFix ds' idx) with (mkApps (tCoFix ds' idx) []) in D'.
+  destruct (deep_normal_cofix_inv D p hnp)
+    as [(decl & nds & ns & T & hnth & -> & Dm & Ds)|(pr & md & id & cd & pd & u0 & a0 & ns0 & hdp & _ & rr)];
+    [|exfalso; exact (hnr _ _ _ _ _ _ _ hdp rr)].
+  destruct (deep_normal_cofix_inv D' p' hnp')
+    as [(decl' & nds' & ns' & T' & hnth' & -> & Dm' & Ds')|(pr & md & id & cd & pd & u0 & a0 & ns0 & hdp & _ & rr)];
+    [|exfalso; exact (hnr' _ _ _ _ _ _ _ hdp rr)].
+  rw (spine_nil_right Ds _ _ _ _ eq_refl) (spine_nil_right Ds' _ _ _ _ eq_refl).
+  cbn [normal_form_eqb]. rw eqb_refl (complete_mfix w wx wx' hm Dm Dm'). reflexivity.
+Qed.
+
 End Completeness.
