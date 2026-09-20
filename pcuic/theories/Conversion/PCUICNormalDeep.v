@@ -311,6 +311,29 @@ Inductive ctxs_rel (Δ Δ' : context) : context -> context -> Type :=
     normalize are let-free, by [ind_telescope_let_free] and
     [ctor_args_let_free]. *)
 
+(** Related branches: the same constructors, with related contexts, types
+    and bodies. The two predicates may differ, so the contexts and the types
+    the rule computes from them are related rather than equal. *)
+Inductive branches_rel (Δ Δ' : context) (ci : case_info) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (p p' : predicate term)
+    : nat -> list constructor_body -> list (branch term) -> list (branch term) -> Type :=
+| brr_nil k : branches_rel Δ Δ' ci mdecl idecl p p' k [] [] []
+| brr_cons k cdecl ctors br br' brs brs' :
+    ctxs_rel Δ Δ'
+      (case_branch_type ci.(ci_ind) mdecl idecl p br (case_predicate_term ci mdecl idecl p) k cdecl).1
+      (case_branch_type ci.(ci_ind) mdecl idecl p' br' (case_predicate_term ci mdecl idecl p') k cdecl).1 ->
+    clos_rel Σ
+      (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br (case_predicate_term ci mdecl idecl p) k cdecl).1)
+      (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br' (case_predicate_term ci mdecl idecl p') k cdecl).1)
+      (case_branch_type ci.(ci_ind) mdecl idecl p br (case_predicate_term ci mdecl idecl p) k cdecl).2
+      (case_branch_type ci.(ci_ind) mdecl idecl p' br' (case_predicate_term ci mdecl idecl p') k cdecl).2 ->
+    clos_rel Σ
+      (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br (case_predicate_term ci mdecl idecl p) k cdecl).1)
+      (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br' (case_predicate_term ci mdecl idecl p') k cdecl).1)
+      br.(bbody) br'.(bbody) ->
+    branches_rel Δ Δ' ci mdecl idecl p p' (S k) ctors brs brs' ->
+    branches_rel Δ Δ' ci mdecl idecl p p' k (cdecl :: ctors) (br :: brs) (br' :: brs').
+
 (** Related mutual fixpoints: the same relevances and recursive arguments,
     related types, and related bodies in the extended contexts. *)
 Definition mfix_rel (Δ Δ' Ξ Ξ' : context) (ds ds' : mfixpoint term) : Type :=
@@ -348,6 +371,11 @@ Definition K_prop (j : normalization_judgment) : Type :=
       wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
       ctxs_rel Δ Δ' Ξ Ξ' -> normal_derivation Σ (nj_context Δ' Ξ' nΞ') ->
       normal_form_eqb Σ nΞ nΞ' = true
+  | nj_branches Δ ci mdecl idecl p k ctors brs nbs => forall Δ' p' brs' nbs',
+      wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+      branches_rel Δ Δ' ci mdecl idecl p p' k ctors brs brs' ->
+      normal_derivation Σ (nj_branches Δ' ci mdecl idecl p' k ctors brs' nbs') ->
+      normal_form_eqb Σ nbs nbs' = true
   | nj_mfix Δ Ξ ds nds => forall Δ' Ξ' ds' nds',
       wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
       wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') -> ctx_rel (Σ := Σ) (Δ ,,, Ξ) (Δ' ,,, Ξ') ->
@@ -1185,6 +1213,80 @@ Proof using wfΣ.
   pose proof (eA := (IHA (Δ' ,,, Ξ1) A A' nA' s' wp wp'
     (ctx_rel_of_ctxs hctx wp wp' hr) hcA whred_refl (deep_type_typing _ _ _ _ _ hA) DA').1).
   cbn [normal_form_eqb]. now rw er eqb_refl eA eΞ.
+Qed.
+
+(** ** Branches *)
+
+Lemma branches_nil_right {Γ ci mdecl idecl p' k ctors n} :
+  normal_derivation Σ (nj_branches Γ ci mdecl idecl p' k ctors [] n) -> n = nfNil.
+Proof using Type. intro h. inversion h; subst; reflexivity. Qed.
+
+Lemma branches_cons_right {Γ ci mdecl idecl p' k cdecl ctors br' brs' n} :
+  normal_derivation Σ (nj_branches Γ ci mdecl idecl p' k (cdecl :: ctors) (br' :: brs') n) ->
+  ∑ nctx nty nb nbs s,
+    (n = nfCons (nfBranch nctx nty nb) nbs) ×
+    normal_derivation Σ (nj_context Γ
+      (case_branch_type ci.(ci_ind) mdecl idecl p' br' (case_predicate_term ci mdecl idecl p') k cdecl).1
+      nctx) ×
+    deep_type Σ (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+      (case_predicate_term ci mdecl idecl p') k cdecl).1)
+      (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+        (case_predicate_term ci mdecl idecl p') k cdecl).2 nty s ×
+    deep_normal Σ (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+      (case_predicate_term ci mdecl idecl p') k cdecl).1)
+      br'.(bbody) nb
+      (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+        (case_predicate_term ci mdecl idecl p') k cdecl).2 nty s ×
+    normal_derivation Σ (nj_branches Γ ci mdecl idecl p' (S k) ctors brs' nbs).
+Proof using Type.
+  intro h. inversion h; subst.
+  eexists _, _, _, _, _. split; [reflexivity|]. split; [eassumption|]. split; [eassumption|].
+  split; eassumption.
+Qed.
+
+Lemma K_branches_nil {Γ ci mdecl idecl p k} :
+  K_prop (nj_branches Γ ci mdecl idecl p k [] [] nfNil).
+Proof using Type.
+  intros Δ' p' brs' nbs' w w' hctx h D'.
+  inversion h; subst. rw (branches_nil_right D'). reflexivity.
+Qed.
+
+Lemma K_branches_cons {Γ ci mdecl idecl p k cdecl ctors br brs s nctx nty nb nbs} :
+  deep_type Σ (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) k cdecl).1)
+    (case_branch_type ci.(ci_ind) mdecl idecl p br
+      (case_predicate_term ci mdecl idecl p) k cdecl).2 nty s ->
+  deep_normal Σ (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) k cdecl).1) br.(bbody) nb
+    (case_branch_type ci.(ci_ind) mdecl idecl p br
+      (case_predicate_term ci mdecl idecl p) k cdecl).2 nty s ->
+  K_prop (nj_context Γ (case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) k cdecl).1 nctx) ->
+  K_prop (nj_type (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) k cdecl).1)
+    (case_branch_type ci.(ci_ind) mdecl idecl p br
+      (case_predicate_term ci mdecl idecl p) k cdecl).2 nty s) ->
+  K_prop (nj_normal (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) k cdecl).1) br.(bbody) nb
+    (case_branch_type ci.(ci_ind) mdecl idecl p br
+      (case_predicate_term ci mdecl idecl p) k cdecl).2 nty s) ->
+  K_prop (nj_branches Γ ci mdecl idecl p (S k) ctors brs nbs) ->
+  K_prop (nj_branches Γ ci mdecl idecl p k (cdecl :: ctors) (br :: brs)
+    (nfCons (nfBranch nctx nty nb) nbs)).
+Proof using wfΣ.
+  intros hT hb IHctx IHT IHb IHr Δ' p' brs' nbs' w w' hctx h D'.
+  inversion h as [|k0 cdecl0 ctors0 br0 br'0 brs0 brs'0 hcs hcT hcb hrest]; subst.
+  destruct (branches_cons_right D') as (nctx' & nty' & nb' & nbs'0 & s' & -> & Dc' & DT' & Db' & Dr').
+  pose proof (wx := typing_wf_local (deep_type_typing _ _ _ _ _ hT)).
+  pose proof (wx' := typing_wf_local (deep_type_typing _ _ _ _ _ DT')).
+  pose proof (ec := IHctx Δ' _ nctx' w w' hctx wx wx' hcs Dc').
+  pose proof (hctxx := ctx_rel_of_ctxs hctx wx wx' hcs).
+  pose proof (eT := (IHT _ _ _ nty' s' wx wx' hctxx hcT whred_refl
+    (deep_type_typing _ _ _ _ _ hT) DT').1).
+  pose proof (eb := (IHb _ _ _ _ nb' nty' s' wx wx' hctxx hcb whred_refl
+    (deep_normal_typing _ _ _ _ _ _ hb).2 hcT Db').1).
+  pose proof (er := IHr Δ' p' brs'0 nbs'0 w w' hctx hrest Dr').
+  cbn [normal_form_eqb]. now rw ec eT eb er.
 Qed.
 
 (** ** Mutual fixpoints *)
@@ -2527,6 +2629,8 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - apply K_context_nil.
   - eapply K_context_assum; eassumption.
   - intros zΔ zΞ zn zw zw' zctx zwx zwx' zh zD. exfalso. inversion zh.
+  - apply K_branches_nil.
+  - eapply K_branches_cons; eassumption.
   - apply K_mfix_nil.
   - eapply K_mfix_cons; eassumption.
 Qed.
@@ -2625,6 +2729,20 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   intros w w' hctx wx wx' h D D'.
   exact (deep_closure hInj gaps htel hHead hirr hob hCtorLF hopen D Δ' Ξ' nΞ'
     w w' hctx wx wx' h D').
+Qed.
+
+(** Related branches have equal normal forms. This is the closure lemma at
+    a branches judgment. *)
+Theorem closure_branches {Δ Δ' ci mdecl idecl p p' k ctors brs brs' nbs nbs'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  branches_rel (Σ := Σ) Δ Δ' ci mdecl idecl p p' k ctors brs brs' ->
+  normal_derivation Σ (nj_branches Δ ci mdecl idecl p k ctors brs nbs) ->
+  normal_derivation Σ (nj_branches Δ' ci mdecl idecl p' k ctors brs' nbs') ->
+  normal_form_eqb Σ nbs nbs' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w w' hctx h D D'.
+  exact (deep_closure hInj gaps htel hHead hirr hob hCtorLF hopen D Δ' p' brs' nbs'
+    w w' hctx h D').
 Qed.
 
 (** Related mutual fixpoints have blocks with equal normal forms. This is
