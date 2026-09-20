@@ -519,8 +519,10 @@ product telescope (`spine_prod_telescope`, since neither a let nor a step
 can occur along one), and `tele_rel_walk` relates the two telescopes.
 `complete_ind` does this for an applied inductive type: the two telescopes
 are instances of the declared arity at universe instances the comparator
-accepts. Constructors, matches, fixpoints and cofixpoints follow the same
-shape and are what remains of 3.3, with the induction itself.
+accepts. `complete_ctor_spine` does the same for a constructor spine, which the
+constructor congruence and the record eta rule share. Matches, fixpoints
+and cofixpoints follow the same shape and are what remains of 3.3, with
+the induction itself.
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort

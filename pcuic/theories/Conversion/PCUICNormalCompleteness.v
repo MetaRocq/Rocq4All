@@ -321,4 +321,36 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   cbn [normal_form_eqb]. now rw eqb_refl eu ens.
 Qed.
 
+(** Constructor spines: the two telescopes are instances of the declared
+    constructor type at universe instances the comparator accepts. *)
+Theorem complete_ctor_spine {Γ i k u u' mdecl idecl cdecl args args' ns ns' T T'} :
+  wf_local Σ Γ -> declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u' ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  All2 (clos_rel Σ Γ Γ) args args' ->
+  normal_derivation Σ (nj_spine Γ (type_of_constructor mdecl cdecl (i, k) u) args ns T) ->
+  normal_derivation Σ (nj_spine Γ (type_of_constructor mdecl cdecl (i, k) u') args' ns' T') ->
+  normal_form_eqb Σ ns ns' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w hdc cu cu' eu hargs D D'.
+  pose proof (hC := type_Construct Σ [] i k u mdecl idecl cdecl localenv_nil hdc cu).
+  pose proof (hC' := type_Construct Σ [] i k u' mdecl idecl cdecl localenv_nil hdc cu').
+  destruct (PCUICValidityFull.validity_sort_full hC) as [sC hCt].
+  destruct (PCUICValidityFull.validity_sort_full hC') as [sC' hCt'].
+  pose proof (hrig := ctor_type_rigid (wfΣ := wfΣ) (u := u) htel hCtorLF hdc).
+  pose proof (hrig' := ctor_type_rigid (wfΣ := wfΣ) (u := u') htel hCtorLF hdc).
+  destruct (spine_prod_telescope D _ _ _ _ _ eq_refl hrig) as (tys & pt & hall).
+  destruct (spine_prod_telescope D' _ _ _ _ _ eq_refl hrig') as (tys' & pt' & hall').
+  pose proof (hcmp := normal_instance_cmp eu).
+  assert (harg : forall j a a' A A', nth_error args j = Some a -> nth_error args' j = Some a' ->
+    nth_error tys j = Some A -> nth_error tys' j = Some A' -> arg_rel (Σ := Σ) Γ Γ A A' a a').
+  { intros j a a' A A' ea ea' _ _. apply ar_clos. exact (All2_nth_error _ _ _ hargs ea ea'). }
+  pose proof (walk := tele_rel_walk w w _ _ _ _ [] [] _ _ _ _ ids ids _ _ _ _
+    (subst_ids _) (subst_ids _) (All2_length hargs) hrig
+    (uctx_refl _ []) (ueq_type_of_constructor _ _ _ _ hcmp) hCt hCt'
+    (well_subst_nil w) (well_subst_nil w) (clos_sub_ids Σ Γ Γ) pt hall pt' hall' harg).
+  exact (closure_spine hInj gaps htel hHead hirr hob hCtorLF hopen w w (ctx_rel_refl w) walk D D').
+Qed.
+
 End Completeness.
