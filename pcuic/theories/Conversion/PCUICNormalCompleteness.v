@@ -397,4 +397,87 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   cbn [normal_form_eqb]. rw eqb_refl (complete_mfix w wx wx' hm Dm Dm'). reflexivity.
 Qed.
 
+(** The right derivation of a fixpoint that is not applied. *)
+Lemma neutral_fix_right {j} (h : normal_derivation Σ j) :
+  forall Γ ds idx n A s, j = nj_neutral Γ (tFix ds idx) n A s ->
+  ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
+    normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
+    normal_derivation Σ (nj_spine Γ decl.(dtype) [] ns A0).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  all: try solve [solve_discr].
+  Local Ltac fix_done :=
+    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
+  all: first
+    [ solve [fix_done]
+    | solve [match goal with e : mkApps (tFix _ _) ?args = tFix _ _ |- _ =>
+        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
+        cbn in e; injection e as <- <- end;
+        fix_done]
+    | solve [match goal with e : tFix _ _ = mkApps (tFix _ _) ?args |- _ =>
+        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
+        cbn in e; injection e as <- <- end;
+        fix_done]
+    | solve [match goal with IH : forall Γ ds idx n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+        destruct (IH _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds);
+        exists decl, nds, ns, A0; split; [exact hnth|]; split; [reflexivity|]; split; eassumption end] ].
+Qed.
+
+(** The derivation of a fixpoint that is not applied, at a type that is
+    neither a product nor a record type. *)
+Lemma deep_normal_fix_inv {Γ ds idx n A nA s} :
+  deep_normal Σ Γ (tFix ds idx) n A nA s -> Sort.is_prop s = false ->
+  (forall na D C, whred Σ Γ A (tProd na D C) -> False) ->
+  (forall pr md id cd pd u0 args0, declared_projection Σ pr md id cd pd ->
+    whred Σ Γ A (mkApps (tInd pr.(proj_ind) u0) args0) -> False) ->
+  ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
+    normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
+    normal_derivation Σ (nj_spine Γ decl.(dtype) [] ns A0).
+Proof using wfΣ.
+  intros h p hnp hnr.
+  assert (hw : whnf Σ Γ (tFix ds idx)).
+  { apply dn_whnf_ne. destruct (unfold_fix ds idx) as [[narg fn]|] eqn:e.
+    - exact (dn_whne_fix_short Σ Γ ds idx [] narg fn e (nth_error_nil narg)).
+    - exact (dn_whne_fix_undef Σ Γ ds idx [] e). }
+  unfold deep_normal in h. inversion h; subst; [discriminate p|].
+  match goal with H : normal_derivation _ (nj_red_term _ _ _ _ _) |- _ => inversion H; subst end.
+  match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+  match goal with r0 : normal_derivation _ (nj_red _ (tFix _ _) ?t),
+    vt : normal_derivation _ (nj_whnf _ ?t) |- _ =>
+    pose proof (deep_whnf_unique_det r0 vt (whred_refl (Σ := Σ)) hw) as ee; subst t end.
+  match goal with H : normal_derivation _ (nj_normal_whnf _ _ _ _ _ _) |- _ => inversion H; subst end.
+  all: try solve [exfalso; solve_discr].
+  - exfalso. match goal with rA : normal_derivation _ (nj_red _ A (tProd _ _ _)) |- _ =>
+      eapply hnp; exact rA end.
+  - exfalso. match goal with hdp : declared_projection _ _ _ _ _ _,
+      rA : normal_derivation _ (nj_red _ A (mkApps (tInd _ _) _)) |- _ =>
+      eapply hnr; [exact hdp|exact rA] end.
+  - match goal with H : normal_derivation _ (nj_neutral _ (tFix _ _) _ _ _) |- _ =>
+      exact (neutral_fix_right H _ _ _ _ _ _ eq_refl) end.
+Qed.
+
+(** Fixpoints: a fixpoint that is not applied has the normal form of its
+    block, like a cofixpoint. *)
+Theorem complete_fix {Γ ds ds' idx A A' n n' nA nA' s s'} :
+  wf_local Σ Γ -> wf_local Σ (Γ ,,, fix_context ds) -> wf_local Σ (Γ ,,, fix_context ds') ->
+  mfix_rel (Σ := Σ) Γ Γ (fix_context ds) (fix_context ds') ds ds' ->
+  Sort.is_prop s = false -> Sort.is_prop s' = false ->
+  (forall na D C, whred Σ Γ A (tProd na D C) -> False) ->
+  (forall na D C, whred Σ Γ A' (tProd na D C) -> False) ->
+  (forall pr md id cd pd u0 args0, declared_projection Σ pr md id cd pd ->
+    whred Σ Γ A (mkApps (tInd pr.(proj_ind) u0) args0) -> False) ->
+  (forall pr md id cd pd u0 args0, declared_projection Σ pr md id cd pd ->
+    whred Σ Γ A' (mkApps (tInd pr.(proj_ind) u0) args0) -> False) ->
+  deep_normal Σ Γ (tFix ds idx) n A nA s ->
+  deep_normal Σ Γ (tFix ds' idx) n' A' nA' s' ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
+  intros w wx wx' hm p p' hnp hnp' hnr hnr' D D'.
+  destruct (deep_normal_fix_inv D p hnp hnr) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds).
+  destruct (deep_normal_fix_inv D' p' hnp' hnr') as (decl' & nds' & ns' & A0' & hnth' & -> & Dm' & Ds').
+  rw (spine_nil_right Ds _ _ _ _ eq_refl) (spine_nil_right Ds' _ _ _ _ eq_refl).
+  cbn [normal_form_eqb]. rw eqb_refl (complete_mfix w wx wx' hm Dm Dm'). reflexivity.
+Qed.
+
 End Completeness.

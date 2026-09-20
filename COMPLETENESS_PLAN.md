@@ -523,8 +523,9 @@ accepts. `complete_ctor_spine` does the same for a constructor spine, which the
 constructor congruence and the record eta rule share. The closure lemma also exposes its mutual-fixpoint case
 (`closure_mfix`), which `complete_mfix` uses to compare two blocks from
 their declared types and their bodies, and `complete_cofix` compares two
-cofixpoints that are not applied. Matches and fixpoints follow the same
-shape and are what remains of 3.3, with the induction itself.
+cofixpoints that are not applied. `complete_fix` does the same for a fixpoint that is not applied, whose
+derivation is a neutral one (`neutral_fix_right`, `deep_normal_fix_inv`).
+Matches are what remains of 3.3, with the induction itself.
 
 Projections of proofs (2026-09-19). `ProofProjObligation` is proved
 (`proof_proj`). A record with projections eliminates into any sort
