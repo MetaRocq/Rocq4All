@@ -23,7 +23,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec.
-From MetaRocq.PCUIC Require Import PCUICInstConv PCUICInstTyp.
+From MetaRocq.PCUIC Require Import PCUICInstConv PCUICInstTyp PCUICOnFreeVars PCUICCases.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalFormEquality PCUICNormalInst.
 
@@ -71,7 +71,64 @@ Inductive clos_rel (Δ Δ' : context) : term -> term -> Type :=
 | cr_app f f' a a' :
     clos_rel Δ Δ' f f' -> clos_rel Δ Δ' a a' -> clos_rel Δ Δ' (tApp f a) (tApp f' a')
 | cr_proj pr c c' : clos_rel Δ Δ' c c' -> clos_rel Δ Δ' (tProj pr c) (tProj pr c')
-| cr_proof p p' : proof_at Δ p -> proof_at Δ' p' -> clos_rel Δ Δ' p p'.
+| cr_proof p p' : proof_at Δ p -> proof_at Δ' p' -> clos_rel Δ Δ' p p'
+(* Matches and fixpoints are congruences too: a weak-head step of a stuck
+   match happens inside its scrutinee, and one of a stuck fixpoint inside its
+   recursive argument, so the relation has to survive a step there. The
+   contexts are the syntactic ones, closed under the parameters as typing
+   provides, which is what instantiation asks for. *)
+| cr_case ci p p' c c' brs brs' :
+    test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p.(pparams)| p.(pcontext) ->
+    test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p'.(pparams)| p'.(pcontext) ->
+    clos_list Δ Δ' p.(pparams) p'.(pparams) ->
+    normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true ->
+    All2 (fun d d' => (decl_name d).(binder_relevance) = (decl_name d').(binder_relevance))
+      p.(pcontext) p'.(pcontext) ->
+    wf_local Σ (Δ ,,, inst_case_predicate_context p) ->
+    wf_local Σ (Δ' ,,, inst_case_predicate_context p') ->
+    clos_rel (Δ ,,, inst_case_predicate_context p) (Δ' ,,, inst_case_predicate_context p')
+      p.(preturn) p'.(preturn) ->
+    clos_rel Δ Δ' c c' -> clos_brs Δ Δ' p p' brs brs' ->
+    clos_rel Δ Δ' (tCase ci p c brs) (tCase ci p' c' brs')
+| cr_fix mfix mfix' idx :
+    clos_mfix Δ Δ' (fix_context mfix) (fix_context mfix') mfix mfix' ->
+    clos_rel Δ Δ' (tFix mfix idx) (tFix mfix' idx)
+
+(** Related lists of arguments. *)
+with clos_list (Δ Δ' : context) : list term -> list term -> Type :=
+| cl_nil : clos_list Δ Δ' [] []
+| cl_cons a a' l l' :
+    clos_rel Δ Δ' a a' -> clos_list Δ Δ' l l' -> clos_list Δ Δ' (a :: l) (a' :: l')
+
+(** Related branches, in the contexts the two predicates give them. *)
+with clos_brs (Δ Δ' : context) : predicate term -> predicate term ->
+    list (branch term) -> list (branch term) -> Type :=
+| cb_nil p p' : clos_brs Δ Δ' p p' [] []
+| cb_cons p p' br br' brs brs' :
+    test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p.(pparams)| br.(bcontext) ->
+    test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p'.(pparams)| br'.(bcontext) ->
+    All2 (fun d d' => (decl_name d).(binder_relevance) = (decl_name d').(binder_relevance))
+      br.(bcontext) br'.(bcontext) ->
+    wf_local Σ (Δ ,,, inst_case_branch_context p br) ->
+    wf_local Σ (Δ' ,,, inst_case_branch_context p' br') ->
+    clos_rel (Δ ,,, inst_case_branch_context p br) (Δ' ,,, inst_case_branch_context p' br')
+      br.(bbody) br'.(bbody) ->
+    clos_brs Δ Δ' p p' brs brs' -> clos_brs Δ Δ' p p' (br :: brs) (br' :: brs')
+
+(** Related mutual fixpoints, in the two fixpoint contexts. *)
+with clos_mfix (Δ Δ' : context) : context -> context -> mfixpoint term -> mfixpoint term -> Type :=
+| cm_nil Ξ Ξ' : clos_mfix Δ Δ' Ξ Ξ' [] []
+| cm_cons Ξ Ξ' d d' ds ds' :
+    (dname d).(binder_relevance) = (dname d').(binder_relevance) -> d.(rarg) = d'.(rarg) ->
+    clos_rel Δ Δ' d.(dtype) d'.(dtype) ->
+    wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+    clos_rel (Δ ,,, Ξ) (Δ' ,,, Ξ') d.(dbody) d'.(dbody) ->
+    clos_mfix Δ Δ' Ξ Ξ' ds ds' -> clos_mfix Δ Δ' Ξ Ξ' (d :: ds) (d' :: ds').
+
+Scheme clos_rel_mut := Induction for clos_rel Sort Type
+  with clos_list_mut := Induction for clos_list Sort Type
+  with clos_brs_mut := Induction for clos_brs Sort Type
+  with clos_mfix_mut := Induction for clos_mfix Sort Type.
 
 (** Pointwise related substitutions. Entries beyond the source contexts are
     irrelevant; asking for all of them keeps the lemmas free of bounds, and the
@@ -86,16 +143,39 @@ Proof using Type.
   - eapply nfr_type; [exact h'|exact h|]; now rw normal_form_eqb_sym.
 Qed.
 
+Lemma All2_rel_sym {l l' : context} :
+  All2 (fun d d' => (decl_name d).(binder_relevance) = (decl_name d').(binder_relevance)) l l' ->
+  All2 (fun d d' => (decl_name d).(binder_relevance) = (decl_name d').(binder_relevance)) l' l.
+Proof using Type.
+  intro h. eapply All2_impl; [exact (All2_sym _ _ _ h)|]. intros x y e. now symmetry.
+Qed.
+
 Lemma clos_rel_sym {Δ Δ' t t'} : clos_rel Δ Δ' t t' -> clos_rel Δ' Δ t' t.
 Proof using Type.
-  induction 1 as [i|Ξ Ξ' g g' σ σ' el hn hσ hσ' hs IH|f f' a a' hf IHf ha IHa|pr c c' hc IHc
-                 |p p' hp hp'].
+  intro h.
+  induction h using clos_rel_mut with
+    (P0 := fun Δ0 Δ0' l l' (_ : clos_list Δ0 Δ0' l l') => clos_list Δ0' Δ0 l' l)
+    (P1 := fun Δ0 Δ0' p p' brs brs' (_ : clos_brs Δ0 Δ0' p p' brs brs') =>
+      clos_brs Δ0' Δ0 p' p brs' brs)
+    (P2 := fun Δ0 Δ0' Ξ Ξ' ds ds' (_ : clos_mfix Δ0 Δ0' Ξ Ξ' ds ds') =>
+      clos_mfix Δ0' Δ0 Ξ' Ξ ds' ds).
   - apply cr_rel.
-  - apply (cr_clos Δ' Δ Ξ' Ξ g' g σ' σ (eq_sym el) (nf_related_sym hn) hσ' hσ).
-    intro x. apply IH.
+  - match goal with hn : nf_related _ _ _ _, el : #|_| = #|_| |- _ =>
+      apply (cr_clos _ _ _ _ _ _ _ _ (eq_sym el) (nf_related_sym hn)); [assumption|assumption|] end.
+    intro x. auto.
   - now apply cr_app.
   - now apply cr_proj.
   - now apply cr_proof.
+  - apply cr_case; try assumption.
+    + now rw normal_form_eqb_sym.
+    + now apply All2_rel_sym.
+  - now apply cr_fix.
+  - apply cl_nil.
+  - now apply cl_cons.
+  - apply cb_nil.
+  - apply cb_cons; try assumption. now apply All2_rel_sym.
+  - apply cm_nil.
+  - apply cm_cons; try assumption; now symmetry.
 Qed.
 
 (** The identity substitutions are related. *)
@@ -106,6 +186,23 @@ End Closures.
 
 Section ClosureInst.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** A well-formed context extension stays well formed under a typed
+    instantiation. *)
+Lemma wf_local_inst_ctx {Δ Δ2 ρ} Ξ :
+  wf_local Σ Δ -> Σ ;;; Δ ⊢ ρ : Δ2 -> wf_local Σ (Δ2 ,,, Ξ) ->
+  wf_local Σ (Δ ,,, inst_context ρ Ξ).
+Proof using wfΣ.
+  intros w hρ. induction Ξ as [|d Ξ IH]; intro wx; [exact w|].
+  pose proof (wp := wf_local_app_l Σ (Δ2 ,,, Ξ) [d] wx).
+  pose proof (IHΞ := IH wp).
+  rw inst_context_snoc. apply All_local_env_snoc; [exact IHΞ|].
+  destruct (All_local_env_tip wx) as [_ hj].
+  eapply (lift_typing_map (inst (⇑^#|Ξ| ρ)) (j_decl d)); [|reflexivity].
+  eapply lift_typing_impl; [exact hj|]. intros t T HT.
+  exact (type_inst IHΞ (PCUICInstConv.well_subst_ext Σ _ _ _ _
+    (well_subst_app_up IHΞ hρ) up_Upn) HT).
+Qed.
 
 (** Related closures are closed under related instantiation. *)
 Lemma clos_rel_inst {Δ2 Δ2' Δ Δ' ρ ρ' t t'} :
