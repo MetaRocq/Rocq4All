@@ -1726,6 +1726,35 @@ Proof using wfΣ.
   exact (typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db).2).
 Qed.
 
+(** The normal form of a context is determined up to universes, as those of
+    types and terms are ([deep_type_ueq]). *)
+Corollary deep_context_ueq {Γ Γ' Ξ Ξ' n n'} :
+  uctx (global_ext_constraints Σ) Γ Γ' -> uctx (global_ext_constraints Σ) Ξ Ξ' ->
+  normal_derivation Σ (nj_context Γ Ξ n) -> normal_derivation Σ (nj_context Γ' Ξ' n') ->
+  normal_form_eqb Σ n n' = true.
+Proof using wfΣ.
+  intros hΓ hΞ h h'. exact (normal_derivation_udet _ h _ _ _ hΓ hΞ h').
+Qed.
+
+(** A well-formed context of assumptions normalizes: each type does, by
+    normalization, and the rule for a context reads the normal forms off the
+    declarations one by one. *)
+Lemma deep_context_normalization {Γ} Ξ : assumption_context Ξ -> wf_local Σ (Γ ,,, Ξ) ->
+  ∑ n, normal_derivation Σ (nj_context Γ Ξ n).
+Proof using wfΣ norm.
+  induction Ξ as [|d Ξ IH]; intros ha w.
+  - exists nfNil. constructor.
+  - destruct d as [na [b|] A]; [exfalso; depelim ha|].
+    assert (hat : assumption_context Ξ) by (depelim ha; assumption).
+    pose proof (wp := wf_local_app_l Σ (Γ ,,, Ξ) [_] w).
+    destruct (IH hat wp) as [nΞ DΞ].
+    destruct (All_local_env_tip w) as [_ hj].
+    destruct hj as [_ [s hs] _]. cbn in hs.
+    destruct (deep_type_normalization_in _ _ _ hs.1) as [nA DA].
+    exists (nfCons (nfAssum na.(binder_relevance) nA) nΞ).
+    exact (dn_context_assum Σ Γ Ξ na A s nΞ nA DΞ DA).
+Qed.
+
 Lemma ctxs_rel_length {Δ Δ' Ξ Ξ'} : ctxs_rel Δ Δ' Ξ Ξ' -> #|Ξ| = #|Ξ'|.
 Proof using Type. induction 1; cbn; [reflexivity|f_equal; assumption]. Qed.
 
