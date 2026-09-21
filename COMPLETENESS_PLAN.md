@@ -1189,6 +1189,23 @@ order (design of 2026-09-20).
    the same data). Two things are not, and they are why the fixpoint rule
    is harder than the match rule rather than parallel to it.
 
+   Where the result types are carried is settled, and not the obvious way
+   (2026-09-21). Carrying them INSIDE `tele_rel`, by giving `tr_nil` a
+   `clos_rel Σ Δ Δ' T T'` field, does not work: `tele_rel_expand_l`
+   prepends a reduction to the left type, and for the EMPTY spine the
+   start is the endpoint, so it would have to turn
+   `clos_rel T1 T'` into `clos_rel T T'` for `whred Σ Δ T T1`, that is,
+   close the relation under left expansion, which needs the deep lemma
+   and would be circular inside its own proof. Two shapes work instead:
+   give `tele_rel_expand_l` the side condition `l = [] -> clos_rel Σ Δ Δ'
+   T T'`, which its two callers in `tele_rel_of_sources` can supply from
+   the source machinery; or leave `tele_rel` alone and have the BUILDER
+   return the endpoint relation in its conclusion, `tele_rel Δ Δ' T T'
+   args args' × clos_rel Σ Δ Δ' U U'`, walking the two spine derivations
+   in lockstep so that `U` and `U'` are the result types those
+   derivations name. The second is the smaller change and does not touch
+   any existing consumer.
+
    The spine has no source to walk. For an inductive, both telescopes are
    instances of ONE declared arity at two universe instances, which is
    what `ind_arity_tele_rel` exploits through `tele_rel_walk`; for a
