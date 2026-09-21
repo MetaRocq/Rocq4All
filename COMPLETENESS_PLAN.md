@@ -1148,7 +1148,29 @@ order (design of 2026-09-20).
    be a fixpoint application, which today comes from `neutral_rel_head`
    and would stop being true.
 
-   An attempt on 2026-09-21 got the relation itself through
+   The guard is `isFixApp`, not `fix_headed`, and that is what makes the
+   shapes separate (2026-09-21). `dn_neutral_app` already carries
+   `isFixApp f = false`, so mirroring it exactly keeps `nr_app` and
+   `nr_fix` disjoint: a fixpoint spine is then application frames only,
+   projections over a stuck fixpoint stay with `nr_proj`, and
+   `neutral_rel (tApp f a) N'` can come from `nr_fix` only when
+   `isFixApp f = true`. So `neutral_rel_app_inv` keeps its two
+   alternatives and merely takes `isFixApp f = false` as a hypothesis,
+   which every caller has from the derivation. The companion lemma is
+   `neutral_rel_isFixApp`: related neutrals are fixpoint applications
+   together, which is how the right-hand side inherits the guard, since
+   the head analysis alone cannot give it. An earlier attempt used
+   `fix_headed` for the guard and failed precisely here, because
+   `fix_headed` also traverses projections.
+
+   This is parked on the branch `fixpoint-congruence-wip`, which does not
+   compile. PCUICNormalHeadRel.v is complete there and compiles on its
+   own; PCUICNormalDeep.v has `neutral_rel_whne`, the six
+   `neutral_rel_head` analyses and both induction patterns done, and
+   still needs `K_neutral_rel`, `neutral_rel_app_inv`, `K_neutral_app`,
+   `K_neutral_proj` and `neutral_rel_clos`.
+
+   An earlier attempt on 2026-09-21 got the relation itself through
    (PCUICNormalHeadRel.v compiled with `nr_fix`, the guard on `nr_app`, a
    three-way `neutral_rel_head`, and the extra argument `neutral_rel_zip`
    then needs) and was reverted, because the consequence for
