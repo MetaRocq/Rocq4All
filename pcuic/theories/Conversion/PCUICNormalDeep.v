@@ -659,6 +659,34 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   exact (whred_typing gaps hHead ht r').
 Qed.
 
+(** The same, keeping the reduction that found the right product. The spine
+    walk needs it: [tr_cons] asks for the binder the right derivation
+    reduced to, while the components come back at the binder this lemma
+    found, and weak-head determinism identifies the two only once both
+    reductions are in hand. The link is taken apart, so that the caller
+    names the witness the reduction starts from. *)
+Lemma link_prod_red {Δ Δ' na A B na' A' B' P'' S sP} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> ctx_rel (Σ := Σ) Δ Δ' ->
+  typing Σ Δ (tProd na A B) (tSort sP) ->
+  clos_rel Σ Δ Δ' (tProd na A B) P'' ->
+  wagree (Σ := Σ) Δ' P'' (tProd na' A' B') ->
+  typing Σ Δ' P'' (tSort S) ->
+  ∑ na0 A0 B0, whred Σ Δ' P'' (tProd na0 A0 B0) ×
+    (na.(binder_relevance) = na0.(binder_relevance)) × clos_rel Σ Δ Δ' A A0 ×
+    clos_rel Σ (Δ ,, vass na A) (Δ' ,, vass na0 A0) B B0 ×
+    ueq (global_ext_constraints Σ) A0 A' × ueq (global_ext_constraints Σ) B0 B' ×
+    eq_binder_annot na0 na' × typing Σ Δ' (tProd na0 A0 B0) (tSort S).
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
+  intros w w' hctx hP hc hag ht.
+  destruct (present_red hInj gaps htel hHead hirr hob hCtorLF w w' hctx hc
+    (type_sim_hyp hP ht) whred_refl (dn_whnf_prod Σ Δ na A B)) as (W' & r' & hh).
+  destruct (head_rel_prod_inv hh) as (na0 & A0 & B0 & -> & er & hcA & hcB).
+  pose proof (hag _ _ r' (dn_whnf_prod Σ Δ' _ _ _) whred_refl (dn_whnf_prod Σ Δ' _ _ _)) as e.
+  unfold ueq in e. depelim e.
+  exists na0, A0, B0. split; [exact r'|]. repeat (split; [eassumption|]).
+  exact (whred_typing gaps hHead ht r').
+Qed.
+
 (** The type of a neutral constant is a reduct of the declared one. *)
 Lemma neutral_const_type {j} (h : normal_derivation Σ j) :
   forall Γ c u n T s, j = nj_neutral Γ (tConst c u) n T s ->

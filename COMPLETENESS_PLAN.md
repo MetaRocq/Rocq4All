@@ -1241,7 +1241,18 @@ order (design of 2026-09-20).
    closure lives in the wrong right context, and no lemma moves a closure
    across a `uctx`-equal right context.
 
-   The way out is weak-head determinism, but it needs one change first.
+   The way out is weak-head determinism, and the change it needed is
+   made: `link_prod_red` (2026-09-21) is `link_prod` keeping the
+   reduction that found the right product. It takes the link apart, so
+   the caller names the witness the reduction starts from, and returns
+   `whred Σ Δ' P'' (tProd na0 A0 B0)` beside the components. `link_prod`
+   itself is untouched, so its present callers are unaffected. With both
+   reductions in hand, determinism at two weak-head normal products gives
+   `tProd na0 A0 B0 = tProd na' A' B'` in one step, and the domain and
+   codomain closures are already in the contexts `tr_cons` wants. The
+   builder is now the induction and nothing else.
+
+   The reasoning that led here, kept because it was wrong twice.
    Both products are weak-head reducts of the same `T'` and both are
    weak-head normal, so they are equal outright and the `ueq` slack is
    vacuous; `link_prod` however does not RETURN the reduction it found,
