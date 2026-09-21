@@ -1215,6 +1215,24 @@ order (design of 2026-09-20).
    deep lemma on the left and by `deep_type_ueq` on the right, and
    `clos_rel_of_nf` rebuilds the closure.
 
+   Every ingredient of the walk is now in place (2026-09-21), and the
+   builder is the induction that assembles them. `spine_cons_right`
+   already existed and inverts the right spine at a non-empty argument
+   list, absorbing lets and steps into one reduction to a product, which
+   is why `tele_rel` needs no clause for either; `spine_nil_red` is its
+   empty counterpart, reducing the type to the result type.
+   `clos_rel_red2` moves a closure across a weak-head reduction on either
+   side, which the walk needs at both ends: on the left to expose the
+   product the derivation reduced to, on the right to reach the result
+   type the derivation stops at. `type_link_of_clos` and `link_prod` then
+   split both products with related domain and codomain, and
+   `clos_rel_ueq_r` absorbs the `ueq` slack `link_prod` leaves on the
+   right. The step is: invert both sides, build the link, split, upgrade,
+   emit `tr_cons`, and recurse on the two codomains instantiated by the
+   argument (`clos_rel_inst` along `a ⋅ ids`, typed by
+   `well_subst_cons`); at the empty spine, `tr_nil` and `clos_rel_red2`
+   give the two result types.
+
    The spine has no source to walk. For an inductive, both telescopes are
    instances of ONE declared arity at two universe instances, which is
    what `ind_arity_tele_rel` exploits through `tele_rel_walk`; for a

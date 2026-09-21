@@ -734,6 +734,30 @@ Proof using wfΣ norm.
     (well_subst_ids w) (well_subst_ids w')).
 Qed.
 
+(** A closure survives a weak-head reduction on either side, since a type
+    and its reduct have the same normal form. The spine walk needs it at
+    both ends: on the left to expose the product the derivation reduced to,
+    on the right to reach the result type the derivation stops at. *)
+Lemma clos_rel_red2 {Δ Δ' A A' U U' nA s s'} :
+  (forall j, normal_derivation Σ j -> K_prop j) ->
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Δ| = #|Δ'| -> ctx_rel (Σ := Σ) Δ Δ' ->
+  deep_type Σ Δ A nA s -> clos_rel Σ Δ Δ' A A' ->
+  typing Σ Δ' A' (tSort s') ->
+  whred Σ Δ A U -> whred Σ Δ' A' U' ->
+  clos_rel Σ Δ Δ' U U'.
+Proof using wfΣ norm gaps hHead.
+  intros hK w w' el hctx DA hc hA' rU rU'.
+  destruct (deep_type_normalization_in _ _ _ hA') as [nA' DA'].
+  pose proof (e := (hK _ DA Δ' A A' nA' s' w w' hctx hc whred_refl
+    (deep_type_typing _ _ _ _ _ DA) DA').1).
+  pose proof (DU := deep_type_reduct gaps
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DA) rU) rU DA).
+  pose proof (DU' := deep_type_reduct gaps
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DA') rU') rU' DA').
+  exact (clos_rel_of_nf el (nfr_type Σ _ _ _ _ _ _ _ _ DU DU' e)
+    (well_subst_ids w) (well_subst_ids w')).
+Qed.
+
 (** A closure between two types is a link when the right one is a type. *)
 Lemma type_link_of_clos {Δ Δ' A A' S} :
   clos_rel Σ Δ Δ' A A' -> typing Σ Δ' A' (tSort S) -> type_link Δ Δ' A A'.
@@ -1160,6 +1184,20 @@ Proof using Type.
   induction h; intros; try discriminate.
   all: match goal with e : _ = nj_spine _ _ _ _ _ |- _ => noconf e end.
   all: eauto.
+Qed.
+
+(** The empty spine reduces its type to the result type: lets and steps are
+    all that can occur along it. *)
+Lemma spine_nil_red {j} (h : normal_derivation Σ j) :
+  forall Γ T ns Tres, j = nj_spine Γ T [] ns Tres -> whred Σ Γ T Tres.
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_spine _ _ _ _ _ |- _ => noconf e end.
+  - apply whred_refl.
+  - match goal with IH : forall Γ T ns Tres, nj_spine _ _ _ _ _ = _ -> _ |- _ =>
+      eapply whred_trans; [exact (whred1_whred (dn_zeta Σ _ _ _ _ _))|exact (IH _ _ _ _ eq_refl)] end.
+  - match goal with IH : forall Γ T ns Tres, nj_spine _ _ _ _ _ = _ -> _ |- _ =>
+      eapply whred_trans; [eapply whred1_whred; eassumption|exact (IH _ _ _ _ eq_refl)] end.
 Qed.
 
 Lemma spine_cons_right {j} (h : normal_derivation Σ j) :
