@@ -1470,7 +1470,37 @@ now the subslet alone. `cumul_typing` supplies the premise from the
 induction hypothesis. No statement was added: both names already existed and
 both got weaker.
 
-### What blocks the remaining subslet, checked 2026-09-21
+### The remaining subslet is now a theorem, checked 2026-09-21
+
+`Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs` proves
+`iota_irrel_rhs_stmt` outright, under `ind_telescope_let_free` and
+`ctor_args_let_free`, the two declaration-telescope restrictions
+[PCUICCumulTypingAssembly.v](pcuic/theories/Conversion/PCUICCumulTypingAssembly.v)
+already carries. The analysis below is what the proof had to answer; it is
+kept because it records why the rule carries the premises it does.
+
+One thing was missing and has been added: the declared relevance. The rule
+already had `idecl.(ind_relevance) = Irrelevant`, but neither
+`IotaIrrelRhsStatement` nor `iota_irrel_rhs_stmt` carried it, so it was lost
+on the way from the rule to the obligation. Both now carry it and
+`cumul_typing` passes it. Through `ind_relevance_compat` it pins
+`ind_sort idecl` to `sProp`, and `prop_record_ctor_sorts_gen` then puts every
+constructor field in `sProp`; `ind_ctors_singleton` reads the single
+constructor off `ind_sorts` rather than assuming it.
+
+Two things the earlier analysis did not foresee turned out to carry the
+proof. The first is that the emitted matches and the branch-context
+VARIABLES they stand for are interchangeable inside a field's type: both
+inhabit the same proposition, so `cumul_PI` relates them one entry at a
+time, and `typing_subst_congr_list` carries the comparison through the
+field's type (`projs_conv_subslet`). That is what types the branch body of
+each emitted match, which was the real content. The second is that the
+emitted match carries the CONSTRUCTOR's binders where the rule's own branch
+carries the branch's, so the comparison is stated over any context
+alpha-equivalent to the branch context; alpha-equality leaves every
+declaration's type alone, so nothing in the argument sees the difference.
+
+### What blocked the remaining subslet, checked 2026-09-21
 
 Applying `type_Case` to one generated projection leaves five obligations.
 Four are inherited verbatim from the outer match's own side conditions:

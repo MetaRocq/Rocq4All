@@ -1303,6 +1303,19 @@ Each was acted on; the log number is where the reasoning is.
 - **`cumul_iota_irrel` carries its elimination premise** (131, 132),
   `forall s', is_allowed_elimination idecl.(ind_kelim) s'`, without which the
   third conjunct of `iota_irrel_rhs_stmt` looked refutable.
+- **The declared relevance reaches the obligation.** `cumul_iota_irrel`
+  already carried `idecl.(ind_relevance) = Irrelevant`, but neither
+  `IotaIrrelRhsStatement` nor `iota_irrel_rhs_stmt` did, so the fact was
+  dropped on the way from the rule to the obligation and could not be used
+  there. Both statements now carry it, and
+  `Typing/PCUICCumulTypingProof.cumul_typing` passes the rule's own premise.
+  It is what pins `ind_sort idecl` to `sProp`, and hence every constructor
+  field to a proposition, which is what the matches `make_projections` emits
+  need: each is tagged `Irrelevant` while its motive is a field's type.
+  With it the obligation is a theorem,
+  `Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs`, under the two standing
+  declaration-telescope restrictions the conversion development already
+  carries.
 - **The redex and congruence rules carry their body's or codomain's sort**
   (117, 118, 119): `cumul_beta`, `cumul_zeta`, `cumul_Lambda`, `cumul_LetIn`,
   `cumul_Proj`. After these, no case of `cumulSpec0_typing` reads validity
