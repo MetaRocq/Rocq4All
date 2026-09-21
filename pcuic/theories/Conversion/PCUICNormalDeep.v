@@ -1726,6 +1726,43 @@ Proof using wfΣ.
   exact (typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db).2).
 Qed.
 
+(** The identity is a renaming between two contexts that differ only in
+    binder names: the declarations at each index have the same type, the
+    same body and the same relevance. *)
+Lemma nren_alpha {Γ Γ'} : wf_local Σ Γ' -> eq_context_upto_names Γ Γ' ->
+  nren (Σ := Σ) Γ Γ' ren_id.
+Proof using Type.
+  intros w h. split; [split; [exact w|]|split].
+  - intros i decl _ e.
+    destruct (All2_nth_error_Some _ _ h e) as (decl' & e' & r).
+    exists decl'. split; [exact e'|].
+    destruct r; cbn; (split; [assumption|]); split; reflexivity.
+  - intros i j e. exact e.
+  - intros i e.
+    destruct (nth_error Γ i) as [decl|] eqn:en; [|discriminate e].
+    destruct (All2_nth_error_Some _ _ h en) as (decl' & e' & r).
+    unfold ren_id. rw e'. destruct r; cbn in e |- *; [reflexivity|discriminate e].
+Qed.
+
+(** Well-formedness does not see binder names: a context that differs from a
+    well formed one only in its names is well formed. Upstream this is a
+    corollary of [typing_alpha], which this branch does not have; here it is
+    the identity renaming, applied declaration by declaration. *)
+Lemma wf_local_alpha {Γ Γ'} : eq_context_upto_names Γ Γ' -> wf_local Σ Γ -> wf_local Σ Γ'.
+Proof using wfΣ.
+  induction 1 as [|d d' Γ0 Γ0' r h IH]; intro w; [exact w|].
+  destruct (All_local_env_tip w) as [w0 hj].
+  pose proof (w0' := IH w0).
+  assert (tr : forall t T, typing Σ Γ0 t T -> typing Σ Γ0' t T).
+  { intros t T HT. pose proof (ht := nren_typing (nren_alpha w0' h) HT).
+    rw !(rename_ren_id _) in ht. exact ht. }
+  apply All_local_env_snoc; [exact w0'|].
+  destruct r; cbn in hj |- *;
+    match goal with H : eq_binder_annot ?x ?y |- _ =>
+      assert (hr : x.(binder_relevance) = y.(binder_relevance)) by exact H end;
+    rw -hr; eapply lift_typing_impl; try exact hj; exact tr.
+Qed.
+
 (** The parameters and indices of a declared inductive form a well formed
     context at every consistent instance: the declared type is the telescope
     over them of the inductive's sort. *)
