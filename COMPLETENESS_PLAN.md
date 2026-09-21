@@ -911,15 +911,23 @@ order (design of 2026-09-20).
    `PCUICBranchSpine.branch_type_spine_subst`, which reads a branch type
    as such an application.
 
+   The spine is now named (2026-09-21). `branch_type_spine_subst` used to
+   hide it behind an existential, which was enough to type a single branch
+   but not to compare two, since relating the two sides needs the spine's
+   shape. `PCUICBranchSpine.v` now defines `branch_indices` and
+   `branch_ctor`, the two halves its proof already named internally, and
+   the theorem quantifies only over the substitution, stating the spine as
+   `branch_indices ci.(ci_ind) mdecl cdecl p ++ [branch_ctor ci.(ci_ind) k
+   cdecl p]`. Both are functions of the predicate alone over declared data,
+   so two branches of two related matches give the same source at the two
+   parameter lists and universe instances, which is the shape
+   `ctxs_rel_of_sources` handles.
+
    What is left for the branch types is the closure between the two
    reducts: the indices are instances of the declared `cstr_indices` at
    the two parameter substitutions and universe instances, and the
    constructor application is an instance of one source the same way, so
-   both follow the recipe of `ctxs_rel_of_sources`. The one obstacle is
-   that `branch_type_spine_subst` hides its spine behind an existential,
-   while relating the two sides needs the spine's shape; it has to expose
-   the index instances and the constructor application that its proof
-   already names. After that, the neutral match rule still needs the
+   both follow the recipe of `ctxs_rel_of_sources`. After that, the neutral match rule still needs the
    `tele_rel` for the spine over `idecl.(ind_type)` through
    `tele_rel_walk`, as `complete_ind` does, and the `type_link` between
    the two `case_result_type`s, which is the same lambda telescope again
