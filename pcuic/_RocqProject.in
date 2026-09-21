@@ -87,6 +87,7 @@ theories/Conversion/PCUICNormalUnivDet.v
 theories/Conversion/PCUICNormalSpine.v
 theories/Conversion/PCUICCoFixTyping.v
 theories/Conversion/PCUICNormalCumulTyping.v
+theories/Conversion/PCUICCumulTypingAssembly.v
 theories/Conversion/PCUICNormalRecord.v
 theories/Conversion/PCUICNormalHeadSound.v
 theories/Conversion/PCUICNormalInjectivity.v
