@@ -280,6 +280,7 @@ Inductive neutral_rel : term -> term -> Type :=
     test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p.(pparams)| p.(pcontext) ->
     test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p'.(pparams)| p'.(pcontext) ->
     clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+    clos_list Σ Δ Δ' p.(pindices) p'.(pindices) ->
     normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true ->
     All2 (fun d d' => (decl_name d).(binder_relevance) = (decl_name d').(binder_relevance))
       p.(pcontext) p'.(pcontext) ->

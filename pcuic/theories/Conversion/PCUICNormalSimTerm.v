@@ -905,12 +905,13 @@ Proof.
       destruct (rigid_typing hrig) as [AT hT].
       exact (rigid_not_proof hInj gaps htel hrig (proof_zip hInj gaps htel hpp hq hT)).
     - (* a match *)
-      intros Δ0 Δ0' ci p p' c c' brs brs' ht ht' hpars _ eu ernames wp wp' hret _
+      intros Δ0 Δ0' ci p p' c c' brs brs' ht ht' hpars _ hinds _ eu ernames wp wp' hret _
         hscr IHscr hbrs _ -> ->.
       intros l l' hl.
       exact (Qcase ci p p' c c' brs brs' l l'
-        (cr_case Σ Δ Δ' ci p p' c c' brs brs' ht ht' hpars eu ernames wp wp' hret hscr hbrs)
-        (fun c1 X h => cr_case Σ Δ Δ' ci p p' c1 X brs brs' ht ht' hpars eu ernames wp wp' hret h hbrs)
+        (cr_case Σ Δ Δ' ci p p' c c' brs brs' ht ht' hpars hinds eu ernames wp wp' hret hscr hbrs)
+        (fun c1 X h =>
+          cr_case Σ Δ Δ' ci p p' c1 X brs brs' ht ht' hpars hinds eu ernames wp wp' hret h hbrs)
         (IHscr eq_refl eq_refl) hl).
     - (* a fixpoint *)
       intros Δ0 Δ0' mfix mfix' idx hm _ -> ->. intros l l' hl.
