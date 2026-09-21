@@ -1206,6 +1206,15 @@ order (design of 2026-09-20).
    derivations name. The second is the smaller change and does not touch
    any existing consumer.
 
+   The two compositions the walk needs are proved (2026-09-21).
+   `type_link_of_clos` turns a closure between two types into a link, so
+   `link_prod` can be applied to it; and `clos_rel_ueq_r` composes a
+   closure with universe equality on the right, which is needed because
+   `link_prod` returns the right product's domain and codomain only up to
+   `ueq`. Its proof is the expected one: the normal forms agree by the
+   deep lemma on the left and by `deep_type_ueq` on the right, and
+   `clos_rel_of_nf` rebuilds the closure.
+
    The spine has no source to walk. For an inductive, both telescopes are
    instances of ONE declared arity at two universe instances, which is
    what `ind_arity_tele_rel` exploits through `tele_rel_walk`; for a
