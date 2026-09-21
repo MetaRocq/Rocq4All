@@ -1256,9 +1256,15 @@ order (design of 2026-09-20).
    match rule sidestepped this because a match's result type is computed
    from its own syntax.
 
-   `neutral_fix_right` and `deep_normal_fix_inv`, which invert the right
-   derivation, live in PCUICNormalCompleteness.v and will have to move up
-   into PCUICNormalDeep.v as `spine_prod_telescope` did.
+   `neutral_fix_right` has moved up into PCUICNormalDeep.v, as
+   `spine_prod_telescope` did, and `deep_normal_fix_inv` stays behind
+   since only completeness uses it. One thing to know before writing the
+   rule: what moved inverts the UNAPPLIED fixpoint, `tFix ds idx` with an
+   empty spine, which is what `complete_fix` needed. The rule at a stuck
+   fixpoint needs the applied form, `mkApps (tFix ds idx) args` with the
+   spine kept; that is the same proof with `args` in place of the empty
+   list, and the three `mkApps (tFix _ _) args = tFix _ _` branches that
+   currently force the spine empty become the branches that keep it.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
