@@ -985,9 +985,18 @@ order (design of 2026-09-20).
    forms. It takes the `K_prop` instance as a hypothesis, because at the
    neutral match rule that comes from the induction.
 
-   What is left for the branch types is only the instantiation at the
-   neutral match rule, which needs the match's `case_side_conditions` and
-   the induction hypothesis, and so belongs to the `oj_case` assembly. It reads the spine
+   Those two are combined in `clos_rel_of_telescope_app`: two lifted
+   lambda telescopes applied to related spines of themselves are related
+   closures. That is the branch type in the shape
+   `branch_type_spine_subst` gives it, so what is left for the branch
+   types is only to feed it the match's data at the neutral match rule.
+   Its spine hypothesis is an `All2` over the arguments, which
+   `branch_indices_clos` and `branch_ctor_clos` supply; the substitution
+   of a let-free telescope is the reversed spine
+   (`context_subst_assumption_rev`), which is how the argument relation
+   becomes the substitution relation `clos_rel_lift_subst` needs. What
+   remains needs the match's `case_side_conditions` and the induction
+   hypothesis, and so belongs to the `oj_case` assembly. It reads the spine
    substitution of `branch_type_spine_subst` as `List.rev` of the spine,
    turns it into a `clos_sub` over the predicate context extended by the
    shift past the branch context, and transports the closure of the two

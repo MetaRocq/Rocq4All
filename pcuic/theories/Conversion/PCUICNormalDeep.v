@@ -2996,6 +2996,53 @@ Proof using wfΣ norm gaps.
     (well_subst_ids w) (well_subst_ids w')).
 Qed.
 
+(** Two lifted lambda telescopes applied to related spines of themselves are
+    related closures. This is the branch type of two related matches: the
+    predicate term lifted over the branch context, applied to the indices and
+    the constructor application. Both sides reduce to the return type under
+    the spine ([lifted_telescope_whred]), the two reducts are related
+    ([clos_rel_lift_subst]), and [clos_rel_of_reducts] takes that back to the
+    unreduced types, with the deep lemma at the left reduct. *)
+Lemma clos_rel_of_telescope_app
+  {Δ Δ' Θ Θ' Ξ Ξ' b b' args args' s s' nT nT' sT sT' sb sb'} :
+  wf_local Σ (Δ ,,, Θ) -> wf_local Σ (Δ' ,,, Θ') ->
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+  #|Δ ,,, Θ| = #|Δ' ,,, Θ'| -> #|Θ| = #|Θ'| -> #|Ξ| = #|Ξ'| ->
+  ctx_rel (Σ := Σ) (Δ ,,, Θ) (Δ' ,,, Θ') ->
+  assumption_context Ξ -> assumption_context Ξ' ->
+  spine_subst (Σ := Σ) (Δ ,,, Θ) args s (lift_context #|Θ| 0 Ξ) ->
+  spine_subst (Σ := Σ) (Δ' ,,, Θ') args' s' (lift_context #|Θ'| 0 Ξ') ->
+  All2 (clos_rel Σ (Δ ,,, Θ) (Δ' ,,, Θ')) args args' ->
+  clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ') b b' ->
+  Σ ;;; (Δ ,,, Θ) ,,, lift_context #|Θ| 0 Ξ |- lift #|Θ| #|Ξ| b : tSort sb ->
+  Σ ;;; (Δ' ,,, Θ') ,,, lift_context #|Θ'| 0 Ξ' |- lift #|Θ'| #|Ξ'| b' : tSort sb' ->
+  deep_type Σ (Δ ,,, Θ) (mkApps (lift0 #|Θ| (it_mkLambda_or_LetIn Ξ b)) args) nT sT ->
+  deep_type Σ (Δ' ,,, Θ') (mkApps (lift0 #|Θ'| (it_mkLambda_or_LetIn Ξ' b')) args') nT' sT' ->
+  K_prop (nj_type (Δ ,,, Θ) (subst0 s (lift #|Θ| #|Ξ| b)) nT sT) ->
+  clos_rel Σ (Δ ,,, Θ) (Δ' ,,, Θ')
+    (mkApps (lift0 #|Θ| (it_mkLambda_or_LetIn Ξ b)) args)
+    (mkApps (lift0 #|Θ'| (it_mkLambda_or_LetIn Ξ' b')) args').
+Proof using wfΣ norm gaps hHead.
+  intros wΘ wΘ' wΞ wΞ' el eΘ eΞ hctx haΞ haΞ' sp sp' hargs hb hbT hbT' DT DT' IH.
+  pose proof (rT := lifted_telescope_whred haΞ sp hbT).
+  pose proof (rT' := lifted_telescope_whred haΞ' sp' hbT').
+  (* the spine substitution of a let-free telescope is the reversed spine *)
+  destruct sp as [_ _ hcs hsub]. destruct sp' as [_ _ hcs' hsub'].
+  assert (haL : assumption_context (lift_context #|Θ| 0 Ξ))
+    by (apply assumption_context_fold; exact haΞ).
+  assert (haL' : assumption_context (lift_context #|Θ'| 0 Ξ'))
+    by (apply assumption_context_fold; exact haΞ').
+  pose proof (es := PCUICChainProdInj.context_subst_assumption_rev haL hcs).
+  pose proof (es' := PCUICChainProdInj.context_subst_assumption_rev haL' hcs').
+  assert (hs : All2 (clos_rel Σ (Δ ,,, Θ) (Δ' ,,, Θ')) s s')
+    by (rw es es'; now apply All2_rev).
+  pose proof (hR := clos_rel_lift_subst wΘ wΘ' wΞ wΞ' eΞ eΘ hsub hsub' hs hb).
+  exact (clos_rel_of_reducts wΘ wΘ' el hctx DT DT' rT rT'
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DT) rT)
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DT') rT')
+    hR IH).
+Qed.
+
 (** The index half of a branch spine: the two lists are the declared indices
     at the two predicates' parameters and instances. *)
 Lemma branch_indices_clos {Δ Δ' Ξ Ξ' ind k mdecl idecl cdecl p p'} :
