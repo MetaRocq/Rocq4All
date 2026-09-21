@@ -711,6 +711,37 @@ Proof using wfΣ norm.
   split; [exact (wagree_of_red r')|exact hT].
 Qed.
 
+(** A closure whose right end is only known up to universes. [link_prod]
+    returns the domain and codomain of the right product that way, so the
+    spine walk has to compose the two: the normal forms agree by the deep
+    lemma on the left and by universe determinism on the right. *)
+Lemma clos_rel_ueq_r {Δ Δ' A A0 A' nA s s0 s'} :
+  (forall j, normal_derivation Σ j -> K_prop j) ->
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Δ| = #|Δ'| -> ctx_rel (Σ := Σ) Δ Δ' ->
+  deep_type Σ Δ A nA s -> clos_rel Σ Δ Δ' A A0 ->
+  typing Σ Δ' A0 (tSort s0) -> typing Σ Δ' A' (tSort s') ->
+  ueq (global_ext_constraints Σ) A0 A' ->
+  clos_rel Σ Δ Δ' A A'.
+Proof using wfΣ norm.
+  intros hK w w' el hctx DA hc hA0 hA' hu.
+  destruct (deep_type_normalization_in _ _ _ hA0) as [nA0 DA0].
+  destruct (deep_type_normalization_in _ _ _ hA') as [nA' DA'].
+  pose proof (e1 := (hK _ DA Δ' A A0 nA0 s0 w w' hctx hc whred_refl
+    (deep_type_typing _ _ _ _ _ DA) DA0).1).
+  pose proof (e2 := (deep_type_ueq (uctx_refl _ Δ') hu DA0 DA').1).
+  exact (clos_rel_of_nf el
+    (nfr_type Σ _ _ _ _ _ _ _ _ DA DA' (normal_form_eqb_trans _ _ _ _ e1 e2))
+    (well_subst_ids w) (well_subst_ids w')).
+Qed.
+
+(** A closure between two types is a link when the right one is a type. *)
+Lemma type_link_of_clos {Δ Δ' A A' S} :
+  clos_rel Σ Δ Δ' A A' -> typing Σ Δ' A' (tSort S) -> type_link Δ Δ' A A'.
+Proof using wfΣ.
+  intros h ht. exists A', S. split; [exact h|].
+  split; [exact (wagree_of_red whred_refl)|exact ht].
+Qed.
+
 Lemma K_neutral_app {Γ f a na A B s1 s2 U nf nA nB na_} :
   isFixApp f = false ->
   normal_derivation Σ (nj_neutral Γ f nf (tProd na A B) U) ->
