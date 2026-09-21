@@ -1462,11 +1462,13 @@ statement stands. It does not need to be proved there: in the induction of
 `cumul_typing` it is the induction hypothesis on the rule's own conversion
 premise, which is a sub-derivation.
 
-`IotaIrrelSubsletStatement` in
-[PCUICCumulTypingProof.v](pcuic/theories/Typing/PCUICCumulTypingProof.v) is
-the same statement with the sorting dropped, and
-`iota_irrel_rhs_of_subslet` replays `PCUICIotaTyping.iota_irrel_rhs_typing`
-with the sorting taken as a premise. The residue is now the subslet alone.
+So the sorting became a PREMISE of `IotaIrrelRhsStatement` in
+[PCUICOpenStatementsCore.v](pcuic/theories/PCUICOpenStatementsCore.v), and
+was dropped from `iota_irrel_rhs_stmt` in
+[PCUICIotaTyping.v](pcuic/theories/PCUICIotaTyping.v), whose conclusion is
+now the subslet alone. `cumul_typing` supplies the premise from the
+induction hypothesis. No statement was added: both names already existed and
+both got weaker.
 
 That subslet is not blocked the way `proj_arg_typing_stmt` is.
 `make_projections` eliminates the scrutinee by MATCHING, not by projecting:
@@ -1476,12 +1478,6 @@ Typing the entries is `type_Case` at each one, which is why the rule carries
 `forall s', is_allowed_elimination idecl.(ind_kelim) s'`. Building it is an
 induction over the argument telescope with the substitution growing as it
 goes, and it looks self-contained.
-
-`IotaIrrelSubsletStatement` should move to
-[PCUICOpenStatementsCore.v](pcuic/theories/PCUICOpenStatementsCore.v) with
-the other named obligations. It sits in `PCUICCumulTypingProof.v` only
-because that file is a leaf and the statements file is upstream of the whole
-tree; the move is mechanical and costs a full rebuild.
 
 ## 3b. Why `proj_arg_typing_stmt` is blocked, checked 2026-09-21
 
