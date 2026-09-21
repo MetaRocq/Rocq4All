@@ -968,7 +968,26 @@ order (design of 2026-09-20).
    into a function by `subslet_well_subst` at the empty extension
    followed by `well_subst_app_inv`, as `proj_subst_typed` does.
 
-   What is left for the branch types is the assembly. It reads the spine
+   The assembly is proved in its two general steps (2026-09-21).
+   `clos_rel_lift_subst` takes the two return types to the two reducts: a
+   body related in a context extended by the predicate context, lifted
+   past the branch context and instantiated by two related substitutions
+   of the lifted predicate context, stays related. The renaming that
+   inserts the branch context between the ambient context and the
+   predicate context is the same on both sides, which is what
+   `clos_rel_rename` asks for, and it is `nren_app` of `nren_weaken`;
+   `subslet_well_subst` at the empty extension then turns the spine
+   substitution into a function for `clos_rel_inst`. `clos_rel_of_reducts`
+   closes the gap the missing binder congruence leaves: two types whose
+   weak-head reducts are related closures are themselves related, given
+   the deep lemma at the left reduct, since `deep_type_reduct` keeps the
+   normal form and `clos_rel_of_nf` rebuilds a closure from equal normal
+   forms. It takes the `K_prop` instance as a hypothesis, because at the
+   neutral match rule that comes from the induction.
+
+   What is left for the branch types is only the instantiation at the
+   neutral match rule, which needs the match's `case_side_conditions` and
+   the induction hypothesis, and so belongs to the `oj_case` assembly. It reads the spine
    substitution of `branch_type_spine_subst` as `List.rev` of the spine,
    turns it into a `clos_sub` over the predicate context extended by the
    shift past the branch context, and transports the closure of the two
