@@ -39,15 +39,16 @@ Context (hIndLF : ind_telescope_let_free Σ)
     endpoint. *)
 Context (hCase : CaseRightStatement Σ)
         (hIota : IotaRhsStatement Σ)
-        (hIotaIrrel : IotaIrrelRhsStatement Σ)
+        (hIotaIrrelSub : @IotaIrrelSubsletStatement cf Σ)
         (hCoFixCase : CoFixCaseRhsStatement Σ)
         (hProjRed : ProjRhsStatement Σ).
 
 Theorem cumul_typing_deep : CumulTypingStatement Σ.
-Proof using wfΣ norm hIndLF hCtorLF hCase hIota hIotaIrrel hCoFixCase hProjRed.
+Proof using wfΣ norm hIndLF hCtorLF hCase hIota hIotaIrrelSub hCoFixCase
+  hProjRed.
   exact (cumul_typing
            (deep_conv_subst_proj (Σ := Σ))
-           hCase hIota hIotaIrrel hCoFixCase
+           hCase hIota hIotaIrrelSub hCoFixCase
            (deep_cofix_proj_rhs (Σ := Σ) hIndLF hCtorLF)
            hProjRed).
 Qed.

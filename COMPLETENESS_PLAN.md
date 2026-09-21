@@ -1453,6 +1453,36 @@ completeness, neutral inversion or a context-movement theorem.
   [deep-normalization.md](deep-normalization.md) with the compiled
   signatures. Endpoint typing stays listed as assumed.
 
+## 3a. `iota_irrel_rhs_stmt` was stated too strongly, checked 2026-09-21
+
+Its two conclusions are a SORTING of the case's result type under the branch
+context and a SUBSLET built from the eliminations of the scrutinee. The
+sorting is an instance of endpoint typing, so it cannot be proved where that
+statement stands. It does not need to be proved there: in the induction of
+`cumul_typing` it is the induction hypothesis on the rule's own conversion
+premise, which is a sub-derivation.
+
+`IotaIrrelSubsletStatement` in
+[PCUICCumulTypingProof.v](pcuic/theories/Typing/PCUICCumulTypingProof.v) is
+the same statement with the sorting dropped, and
+`iota_irrel_rhs_of_subslet` replays `PCUICIotaTyping.iota_irrel_rhs_typing`
+with the sorting taken as a premise. The residue is now the subslet alone.
+
+That subslet is not blocked the way `proj_arg_typing_stmt` is.
+`make_projections` eliminates the scrutinee by MATCHING, not by projecting:
+each entry is a `tCase` on `c` whose single branch returns a variable. So
+there is no constructor application to invert and no appeal to `cumul_proj`.
+Typing the entries is `type_Case` at each one, which is why the rule carries
+`forall s', is_allowed_elimination idecl.(ind_kelim) s'`. Building it is an
+induction over the argument telescope with the substitution growing as it
+goes, and it looks self-contained.
+
+`IotaIrrelSubsletStatement` should move to
+[PCUICOpenStatementsCore.v](pcuic/theories/PCUICOpenStatementsCore.v) with
+the other named obligations. It sits in `PCUICCumulTypingProof.v` only
+because that file is a leaf and the statements file is upstream of the whole
+tree; the move is mechanical and costs a full rebuild.
+
 ## 3b. Why `proj_arg_typing_stmt` is blocked, checked 2026-09-21
 
 `ProjRhsStatement`, one of the five endpoint-typing residues, reduces by
