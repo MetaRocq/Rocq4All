@@ -1285,16 +1285,20 @@ order (design of 2026-09-20).
    have reduced past them. The unapplied corollary drops that component,
    so `complete_fix` is unaffected.
 
-   That leaves the rule itself: the block from `mfix_rel_of_clos_mfix`,
-   `ctx_rel_fix_context` and `closure_mfix`; the spine from
-   `tele_rel_of_clos` and `closure_spine`; the link from the walk's
-   result types through `type_link_of_reduct`; and both sides taken
-   apart by the two inversions. One input is not yet to hand: the walk
-   starts from `deep_type Γ decl.(dtype) _ _`, and the declared type's
-   typing has to be dug out of the typing of the application, by peeling
-   the spine with `typing_zip_head`, inverting with
-   `PCUICAlgoConvInversion.inversion_Fix_data`, and taking the `idx`-th
-   entry of its `All (on_def_type ...)`.
+   The rule is proved (`K_neutral_fix`, 2026-09-21). It takes both sides
+   apart with `neutral_rel_fix_full` and `neutral_fix_app_right`,
+   compares the blocks through `mfix_rel_of_clos_mfix`,
+   `ctx_rel_fix_context` and the deep lemma at `nj_mfix`, walks the
+   spines with `tele_rel_of_clos` and compares them with the deep lemma
+   at `nj_spine`, and links the inferred types with
+   `type_link_of_reduct` from the walk's result types. The declared type
+   the walk starts from does NOT have to be dug out of the typing of the
+   application: the block's own derivation carries it, one
+   `nj_type Γ d.(dtype) _ _` per entry, which `mfix_nth_type` reads off
+   at the index. Like `K_neutral_case` it takes the deep lemma as a
+   hypothesis, so it does not yet DISCHARGE `oj_fix`; that is the
+   well-founded restructuring, where both rules become cases of the
+   single induction.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and

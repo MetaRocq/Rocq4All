@@ -4087,6 +4087,21 @@ Qed.
     irrelevant match rules are ruled out by the relevance of the inductive,
     which is a property of the environment and so is shared by the two
     sides. *)
+(** The declared type of one entry of a normalized mutual block has its own
+    derivation, which is where the spine walk starts. *)
+Lemma mfix_nth_type {j} (h : normal_derivation Σ j) :
+  forall zG zX zds znds zk zd,
+  j = nj_mfix zG zX zds znds -> nth_error zds zk = Some zd ->
+  ∑ nty sd, normal_derivation Σ (nj_type zG zd.(dtype) nty sd).
+Proof using Type.
+  induction h; intros zG zX zds znds zk zd ej hk; try discriminate ej; noconf ej.
+  - destruct zk; discriminate hk.
+  - destruct zk as [|zk]; cbn in hk.
+    + noconf hk. eexists _, _. eassumption.
+    + match goal with IH : forall zG zX zds znds zk zd, nj_mfix _ _ _ _ = _ -> _ |- _ =>
+        exact (IH _ _ _ _ _ _ eq_refl hk) end.
+Qed.
+
 (** The right derivation of a fixpoint applied to its spine: the block and
     the spine over its declared type. [dn_neutral_app] cannot have produced
     the term, since its function would be a fixpoint application and the
@@ -4096,7 +4111,7 @@ Lemma neutral_fix_app_right {j} (h : normal_derivation Σ j) :
   ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
     normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
     normal_derivation Σ (nj_spine Γ decl.(dtype) args ns A0) ×
-    whred Σ Γ A0 A.
+    whred Σ Γ A0 A × typing Σ Γ A0 (tSort s).
 Proof using Type.
   induction h; intros; try discriminate.
   all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
@@ -4109,12 +4124,14 @@ Proof using Type.
     match goal with e : mkApps (tFix _ _) _ = mkApps (tFix _ _) _ |- _ =>
       destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 e2]; noconf e1; noconf e2 end.
     eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|].
-    split; [eassumption|]. split; [eassumption|apply whred_refl].
+    split; [eassumption|]. split; [eassumption|].
+    split; [apply whred_refl|eassumption].
   - (* a reduction of the inferred type *)
     match goal with IH : forall Γ ds idx args n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
-      destruct (IH _ _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds & rA) end.
+      destruct (IH _ _ _ _ _ _ _ eq_refl)
+        as (decl & nds & ns & A0 & hnth & -> & Dm & Ds & rA & hA0) end.
     eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|].
-    split; [eassumption|]. split; [eassumption|].
+    split; [eassumption|]. split; [eassumption|]. split; [|exact hA0].
     match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
     eapply whred_trans; [exact rA|eassumption].
 Qed.
@@ -4128,7 +4145,7 @@ Lemma neutral_fix_right {j} (h : normal_derivation Σ j) :
 Proof using Type.
   intros Γ ds idx n A s e.
   destruct (neutral_fix_app_right h Γ ds idx [] n A s e)
-    as (decl & nds & ns & A0 & hnth & en & Dm & Ds & _).
+    as (decl & nds & ns & A0 & hnth & en & Dm & Ds & _ & _).
   exact (decl; (nds; (ns; (A0; (hnth, (en, (Dm, Ds))))))).
 Qed.
 
@@ -4318,6 +4335,46 @@ Proof using wfΣ norm gaps htel hHead hCtorLF.
   pose proof (link := type_link_of_reduct w w' elΓ hctx DRT DRT' rT rT' hclos (hK _ DRT)).
   split; [|exact link].
   cbn [normal_form_eqb]. rw !eqb_refl hu ens ectx eret ebrs ec. reflexivity.
+Qed.
+
+(** The deep lemma at a fixpoint stuck on its recursive argument: the block
+    and the spine are compared by the relations proved for them, and the
+    inferred types are linked through the result types of the spine walk. *)
+Lemma K_neutral_fix {Γ mfix idx args n A s} :
+  (forall j, normal_derivation Σ j -> K_prop j) ->
+  normal_derivation Σ (nj_neutral Γ (mkApps (tFix mfix idx) args) n A s) ->
+  K_prop (nj_neutral Γ (mkApps (tFix mfix idx) args) n A s).
+Proof using wfΣ norm gaps htel hHead hCtorLF hInj hirr hob.
+  intros hK D Δ' N' n' A' s' w w' hctx hN D'.
+  destruct (neutral_rel_fix_full hN)
+    as (mfix' & args' & -> & hm & hargs & wfx & wfx' & hwne & hwne' & [T1 hT1] & [T2 hT2]).
+  destruct (neutral_fix_app_right D Γ mfix idx args n A s eq_refl)
+    as (decl & nds & ns & A0 & hnth & -> & Dm & Ds & rA & hA0).
+  destruct (neutral_fix_app_right D' Δ' mfix' idx args' n' A' s' eq_refl)
+    as (decl' & nds' & ns' & A0' & hnth' & -> & Dm' & Ds' & rA' & hA0').
+  (* the two blocks *)
+  pose proof (hmr := mfix_rel_of_clos_mfix hm).
+  pose proof (hctxf := ctx_rel_fix_context hctx wfx wfx' hmr).
+  pose proof (endm := hK _ Dm Δ' (fix_context mfix') mfix' nds'
+    w w' hctx wfx wfx' hctxf hmr Dm').
+  (* the two declared types *)
+  destruct (All2_nth_error _ _ _ hmr hnth hnth') as (_ & _ & hcdt & _).
+  destruct (mfix_nth_type Dm Γ (fix_context mfix) mfix nds idx decl eq_refl hnth)
+    as (nty & sd & Ddt).
+  destruct (mfix_nth_type Dm' Δ' (fix_context mfix') mfix' nds' idx decl' eq_refl hnth')
+    as (nty' & sd' & Ddt').
+  (* the spine, and with it the two result types *)
+  destruct (tele_rel_of_clos hK w w' hctx.1 hctx args args' decl.(dtype) decl'.(dtype)
+    ns ns' A0 A0' nty sd sd' hcdt (All2_of_clos_list hargs) Ddt
+    (deep_type_typing _ _ _ _ _ Ddt') Ds Ds') as [htele hcres].
+  pose proof (ends := hK _ Ds Δ' decl.(dtype) decl'.(dtype) args' ns' A0'
+    w w' hctx htele whred_refl Ds').
+  (* the inferred types, which the derivations may have reduced past *)
+  destruct (deep_type_normalization_in _ _ _ hA0) as [nA0 DA0].
+  destruct (deep_type_normalization_in _ _ _ hA0') as [nA0' DA0'].
+  pose proof (link := type_link_of_reduct w w' hctx.1 hctx DA0 DA0' rA rA' hcres (hK _ DA0)).
+  split; [|exact link].
+  cbn [normal_form_eqb]. rw eqb_refl endm ends. reflexivity.
 Qed.
 
 End Deep.
