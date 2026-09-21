@@ -757,12 +757,28 @@ order (design of 2026-09-20).
    `closure_spine`, `closure_context` and `closure_branches`. The normal
    form of a match records one spine over the parameters and the indices
    together, so since 2026-09-21 the congruences relate the indices as
-   well. What that rule still needs is a relation between the two predicate
-   contexts and between the two branch contexts, in the form that
-   `ctxs_rel` and the branch relation take: both sides are instances of one
-   declared context at universe instances the comparator accepts, applied
-   to related parameters, so they come from the same kind of walk as
-   `tele_rel_walk`.
+   well. Three of its pieces are now proved. `neutral_case_right` inverts
+   the right derivation of a stuck match at a relevant inductive, peeling
+   the reductions of the inferred type and ruling out the two irrelevant
+   match rules by the relevance of the inductive, which is a property of
+   the environment and so is shared by the two sides.
+   `ctxs_rel_of_sources` relates two instances of one let-free source
+   context: given substitutions related by `clos_sub` and sources whose
+   normal forms agree, the two instantiated contexts are related
+   declaration by declaration, as `mfix_rel_of_sources` does for a mutual
+   block. Its two inputs come from `deep_context_normalization`, which
+   normalizes a well-formed context of assumptions, and from
+   `deep_context_ueq`, the corollary of universe determinism at a context.
+   Since `assumption_context` lives in `Prop`, its inversions have to be
+   done in a `Prop` goal, under `exfalso` or an `assert`.
+
+   What the rule still needs is, for the predicate context, the
+   instantiation of `ctxs_rel_of_sources` at `ind_predicate_context` and
+   the two universe instances, with the parameters as the substitution;
+   the same for each branch context, and then the branch types and bodies,
+   giving `branches_rel`; the `tele_rel` for the spine over
+   `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
+   finally the `type_link` between the two `case_result_type`s.
 
    The simulation and the presentation take those leaves as obligations
    (`SimCaseObligation`, `SimFixObligation`, `PresentCaseObligation`,
