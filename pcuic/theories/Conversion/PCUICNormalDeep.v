@@ -14,13 +14,14 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec
   PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin PCUICWfUniverses
   PCUICSubstitution PCUICSubslet PCUICWeakeningTyp PCUICUnivSubstitutionTyp
-  PCUICValidityProj PCUICProjTypeValid PCUICEquality.
+  PCUICValidityProj PCUICProjTypeValid PCUICEquality PCUICValidityCase.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalFormEquality PCUICNormalReduction PCUICNormalDet PCUICNormalSound
   PCUICNormalRename PCUICNormalInjectivity PCUICNormalComplete PCUICAlgoConvSound
   PCUICNormalTransport PCUICNormalInst PCUICNormalClosure PCUICNormalSource
   PCUICNormalEta PCUICNormalUnivDet PCUICNormalRecord PCUICAlgoConvCompleteness PCUICAlgoConvInversion PCUICNormalSim
-  PCUICNormalSimTyping PCUICNormalSimTerm PCUICNormalHeadRel PCUICNormalSpine.
+  PCUICNormalSimTyping PCUICNormalSimTerm PCUICNormalHeadRel PCUICNormalSpine
+  PCUICBranchSpine PCUICCaseDiscriminator.
 From MetaRocq.PCUIC.Conversion Require PCUICFixContext.
 
 Set Default Goal Selector "!".
@@ -2131,6 +2132,41 @@ Proof using wfΣ norm hCtorLF.
     apply uctx_of_alpha; [|exact hcmp].
     eapply All2_trans; [|exact ha|exact (hsym _ _ ha')].
     intros x y z r1 r2. destruct r1; depelim r2; constructor; etransitivity; eassumption.
+Qed.
+
+(** The bodies of two related branches, in the contexts the branch rule
+    computes. The relation carries them in the syntactic contexts
+    [inst_case_branch_context], which the alpha conditions identify with the
+    computed ones. *)
+Lemma case_branch_body_rel {Δ Δ' ind mdecl cdecl p p' br br'}
+  (ha : eq_context_upto_names br.(bcontext) (cstr_branch_context ind mdecl cdecl))
+  (ha' : eq_context_upto_names br'.(bcontext) (cstr_branch_context ind mdecl cdecl))
+  (hb : clos_rel Σ (Δ ,,, inst_case_branch_context p br)
+          (Δ' ,,, inst_case_branch_context p' br') br.(bbody) br'.(bbody)) :
+  clos_rel Σ (Δ ,,, case_branch_context ind mdecl p (forget_types br.(bcontext)) cdecl)
+             (Δ' ,,, case_branch_context ind mdecl p' (forget_types br'.(bcontext)) cdecl)
+             br.(bbody) br'.(bbody).
+Proof using Type.
+  rw (PCUICRenameTyp.case_branch_context_eq (p := p) ha)
+     (PCUICRenameTyp.case_branch_context_eq (p := p') ha').
+  exact hb.
+Qed.
+
+(** A lifted lambda telescope over a let-free context, applied to a spine of
+    it, weak-head reduces to the substituted body. This is the shape of a
+    branch type: the predicate term lifted over the branch context, applied
+    to the indices and the constructor application. *)
+Lemma lifted_telescope_whred {Γ Ξ B Sr m args σ} :
+  assumption_context Ξ ->
+  spine_subst (Σ := Σ) Γ args σ (lift_context m 0 Ξ) ->
+  Σ ;;; Γ ,,, lift_context m 0 Ξ |- lift m #|Ξ| B : tSort Sr ->
+  whred Σ Γ (mkApps (lift0 m (it_mkLambda_or_LetIn Ξ B)) args)
+    (subst0 σ (lift m #|Ξ| B)).
+Proof using wfΣ.
+  intros ha sp hB.
+  rw lift_it_mkLambda_or_LetIn Nat.add_0_r.
+  refine ((beta_telescope sp _ hB).2).2.
+  apply assumption_context_fold; exact ha.
 Qed.
 
 (** Instances of mutual fixpoints whose sources have equal normal forms are
