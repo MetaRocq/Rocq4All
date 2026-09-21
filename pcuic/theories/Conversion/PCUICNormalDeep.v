@@ -487,7 +487,7 @@ Proof using Type.
   intros (el & hb & hb' & ht).
   induction 1 as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha
                  |p c c' hc IH
-                 |ci p p' c c' brs brs' htc0 htc1 hpars eu ernames wp wp' hret hbrs hrelv
+                 |ci p p' c c' brs brs' htc0 htc1 hpars hinds eu ernames wp wp' hret hbrs hrelv
                   [Tc htc] [Tc' htc'] hsc IH];
     intro hne.
   - unfold whne in hne. inversion hne; subst; try solve [solve_discr].
@@ -2162,7 +2162,7 @@ Proof using wfΣ norm.
   intros w w' h. revert T T'.
   induction h as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha
                  |p c c' hc IH
-                 |ci p p' c c' brs brs' htc0 htc1 hpars eu ernames wp wp' hret hbrs hrelv
+                 |ci p p' c c' brs brs' htc0 htc1 hpars hinds eu ernames wp wp' hret hbrs hrelv
                   [Tc htc] [Tc' htc'] hsc IH]; intros T T' ht ht'.
   - apply cr_rel.
   - destruct (inversion_Const_consistent ht) as (d1 & hd1 & cu).
@@ -2181,7 +2181,7 @@ Proof using wfΣ norm.
   - destruct (PCUICIotaTyping.inversion_Proj ht) as (u & md & id & cd & pd & args & _ & hc0 & _).
     destruct (PCUICIotaTyping.inversion_Proj ht') as (u' & md' & id' & cd' & pd' & args' & _ & hc0' & _).
     exact (cr_proj _ _ _ _ _ _ (IH _ _ hc0 hc0')).
-  - exact (cr_case Σ Δ Δ' ci p p' c c' brs brs' htc0 htc1 hpars eu ernames wp wp' hret
+  - exact (cr_case Σ Δ Δ' ci p p' c c' brs brs' htc0 htc1 hpars hinds eu ernames wp wp' hret
       (IH _ _ htc htc') hbrs).
 Qed.
 
