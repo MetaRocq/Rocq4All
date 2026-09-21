@@ -728,6 +728,21 @@ order (design of 2026-09-20).
    of the two terms and, for a match, the simulation of the scrutinee, which
    is the induction hypothesis a step inside the scrutinee needs.
 
+   Discharging the two leaves for a match splits in three. A step of a
+   match under a stack is a step of the match itself, and a step of a match
+   is either a congruence in the scrutinee, an iota, a cofix unfolding or
+   the irrelevant-match step. The congruence case is the one the leaf's
+   hypothesis is for: it follows the scrutinee's simulation and rebuilds the
+   relation with the match congruence. It needs the scrutinee's `sim_hyp`,
+   hence `rigid_at` of the scrutinee, which fails for a scrutinee at a
+   record type; see the entry of 2026-09-21 in TO_REVIEW.md, where the
+   decision is to make a match at a record type fire on the eta-expansion of
+   its scrutinee, as Lean does. The presentation's leaf is only ever asked
+   about a match that is already weak-head normal, so it is exactly the
+   stuck case, and it needs a rule for a stuck match in `neutral_rel`, whose
+   `neutral_rel_atom` would then have to become a disjunction, or a new
+   constructor of `head_rel` instead.
+
    The simulation and the presentation take those leaves as obligations
    (`SimCaseObligation`, `SimFixObligation`, `PresentCaseObligation`,
    `PresentFixObligation`), which the closure obligations carry. Discharging
