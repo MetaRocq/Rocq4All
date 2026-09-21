@@ -397,7 +397,11 @@ Variant open_subject (Γ : context) : term -> Type :=
 
 Variant open_judgment : normalization_judgment -> Type :=
 | oj_type Γ W n s : open_subject Γ W -> open_judgment (nj_type_whnf Γ W n s)
-| oj_term Γ W n A0 nA s : open_subject Γ W -> open_judgment (nj_normal_whnf Γ W n A0 nA s).
+| oj_term Γ W n A0 nA s : open_subject Γ W -> open_judgment (nj_normal_whnf Γ W n A0 nA s)
+(* A match stuck on a neutral scrutinee: the relation has a rule for it
+   ([nr_case]), and the normal forms are compared component by component,
+   through the closure lemma at a spine, at a context and at branches. *)
+| oj_case Γ ci p c brs n T s : open_judgment (nj_neutral Γ (tCase ci p c brs) n T s).
 
 Definition KOpenObligation : Type :=
   forall j, normal_derivation Σ j -> open_judgment j -> K_prop j.
@@ -482,7 +486,9 @@ Lemma neutral_rel_whne {Δ Δ' N N'} :
 Proof using Type.
   intros (el & hb & hb' & ht).
   induction 1 as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha
-                 |p c c' hc IH];
+                 |p c c' hc IH
+                 |ci p p' c c' brs brs' htc0 htc1 hpars eu ernames wp wp' hret hbrs hrelv
+                  [Tc htc] [Tc' htc'] hsc IH];
     intro hne.
   - unfold whne in hne. inversion hne; subst; try solve [solve_discr].
     apply dn_whne_rel.
@@ -495,19 +501,35 @@ Proof using Type.
     rw ed in eb. cbn in eb, e0. congruence.
   - exact (dn_whne_const Σ Δ' c u' decl hd hbody).
   - apply dn_whne_app; [exact (dn_whne_const Σ Δ' c u' decl hd hbody)|reflexivity].
-  - destruct (neutral_rel_atom hf) as [ei ei'].
+  - assert (hnfx : (isFixApp f = false) × (isFixApp f' = false)).
+    { destruct (neutral_rel_head hf) as [[e e']|[e e']];
+        [exact (atom_head_not_fix e, atom_head_not_fix e')
+        |exact (case_headed_not_fix e, case_headed_not_fix e')]. }
+    destruct hnfx as [enf enf'].
     unfold whne in hne. inversion hne; subst.
-    + apply dn_whne_app; [now apply IH|exact (atom_head_not_fix ei')].
+    + apply dn_whne_app; [now apply IH|exact enf'].
     + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
-        apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
+        exact (mkApps_fix_not_app enf e) end.
     + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
-        apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
+        exact (mkApps_fix_not_app enf e) end.
     + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
-        apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
+        exact (mkApps_fix_not_app enf e) end.
     + exfalso. match goal with e : mkApps _ _ = tApp _ _ |- _ =>
-        apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
+        exact (mkApps_fix_not_app enf e) end.
   - unfold whne in hne. inversion hne; subst; try solve [solve_discr].
     apply dn_whne_proj. apply IH. assumption.
+  - (* a stuck match: the scrutinee is neutral, and the match is relevant *)
+    unfold whne in hne. inversion hne; subst.
+    all: first
+      [ solve [exfalso; match goal with e : mkApps _ _ = tCase _ _ _ _ |- _ =>
+          apply (f_equal case_headed) in e; rw case_headed_mkApps in e; cbn in e;
+          discriminate e end]
+      | solve [match goal with hw : normal_derivation _ (nj_whne _ _) |- _ =>
+          exact (dn_whne_case Σ Δ' ci p' c' brs' Tc' htc' hrelv (IH hw)) end]
+      | solve [exfalso; match goal with d : irrelevant_case_data _ _ _ _ _ _ |- _ =>
+          pose proof (ic_relevance d) as e0; rw hrelv in e0; discriminate e0 end]
+      | solve [exfalso; match goal with e : inductive_relevance _ _ = Some Irrelevant |- _ =>
+          rw hrelv in e; discriminate e end] ].
 Qed.
 
 (** The right derivation of a variable. *)
@@ -571,7 +593,7 @@ Qed.
 
 (** The right derivation of an application whose head is a variable. *)
 Lemma neutral_app_right {j} (h : normal_derivation Σ j) :
-  forall Γ f a n T s, j = nj_neutral Γ (tApp f a) n T s -> atom_head f = true ->
+  forall Γ f a n T s, j = nj_neutral Γ (tApp f a) n T s -> isFixApp f = false ->
   ∑ na A B U nf nA nB na_ s1 s2,
     (n = nfApp nf nA nB na_) ×
     normal_derivation Σ (nj_neutral Γ f nf (tProd na A B) U) ×
@@ -584,10 +606,10 @@ Proof using Type.
   - eexists _, _, _, _, _, _, _, _, _, _. split; [reflexivity|].
     split; [eassumption|]. split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
     split; [apply whred_refl|]. eapply dn_neutral_app; eassumption.
-  - exfalso. match goal with e : mkApps _ _ = tApp _ _, ei : atom_head _ = true |- _ =>
-      apply (f_equal atom_head) in e; rw atom_head_mkApps in e; cbn in e; congruence end.
+  - exfalso. match goal with e : mkApps _ _ = tApp _ _, ei : isFixApp _ = false |- _ =>
+      exact (mkApps_fix_not_app ei e) end.
   - match goal with IH : forall Γ f a n T s, nj_neutral _ _ _ _ _ = _ -> _,
-      ei : atom_head _ = true |- _ =>
+      ei : isFixApp _ = false |- _ =>
       destruct (IH _ _ _ _ _ _ eq_refl ei)
         as (na0 & A0 & B0 & U & nf0 & nA0 & nB0 & na_0 & s10 & s20 & -> & hf & hA & hB & ha & r & hd) end.
     exists na0, A0, B0, U, nf0, nA0, nB0, na_0, s10, s20.
@@ -678,9 +700,10 @@ Lemma K_neutral_app {Γ f a na A B s1 s2 U nf nA nB na_} :
 Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   intros hf hA hB ha IHf IHA IHB IHa Δ' N' n' T' s' w w' hctx hN D'.
   destruct (neutral_rel_app_inv hN) as (f' & a' & -> & hca & hcase).
-  assert (ei' : atom_head f' = true).
-  { destruct hcase as [[hrf _]|(c & u & u' & decl & _ & -> & _)];
-      [exact (neutral_rel_atom hrf).2|reflexivity]. }
+  assert (ei' : isFixApp f' = false).
+  { destruct hcase as [[hrf _]|(c & u & u' & decl & _ & -> & _)]; [|reflexivity].
+    destruct (neutral_rel_head hrf) as [[_ e']|[_ e']];
+      [exact (atom_head_not_fix e')|exact (case_headed_not_fix e')]. }
   destruct (neutral_app_right D' _ _ _ _ _ _ eq_refl ei')
     as (na' & A' & B' & U' & nf' & nA' & nB' & na_' & s1' & s2' & -> & hf' & hA' & hB' & ha' & r & hd).
   (* the functions have equal normal forms, and related domains and codomains, up to universes
@@ -782,7 +805,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   intros Δ' W' n' s' w w' hctx hh D'.
   pose proof (head_rel_atom_inv hh ei0) as hN.
   - pose proof (neutral_rel_whne hctx hN hne) as hne'.
-    destruct (neutral_rel_atom hN) as [ei ei'].
+    assert (ei' : atom_head W' = true).
+    { destruct (neutral_rel_head hN) as [[_ e']|[e _]]; [exact e'|].
+      rw (atom_head_not_case ei0) in e. discriminate e. }
     unfold deep_type in D'. inversion D'; subst.
     match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
     match goal with r : normal_derivation _ (nj_red _ W' ?t), v : normal_derivation _ (nj_whnf _ ?t) |- _ =>
@@ -843,10 +868,11 @@ Proof using Type.
   4: exact hwv.
   - apply dn_whnf_sort.
   - apply dn_whnf_prod.
-  - destruct (neutral_rel_atom hN) as [ei ei'].
-    apply dn_whnf_ne. apply (neutral_rel_whne hctx hN).
-    unfold whnf in hw. inversion hw; subst; try assumption.
-    all: exfalso; first [discriminate ei|rw atom_head_mkApps in ei; discriminate ei].
+  - apply dn_whnf_ne. apply (neutral_rel_whne hctx hN).
+    destruct (neutral_rel_head hN) as [[ei _]|[ei _]];
+      unfold whnf in hw; inversion hw; subst; try assumption;
+      exfalso; first [discriminate ei|rw atom_head_mkApps in ei; discriminate ei
+                     |rw case_headed_mkApps in ei; discriminate ei].
 Qed.
 
 (** At a type that is not a product: the weak-head normal forms of the two
@@ -1004,7 +1030,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   destruct (IH Δ' A0' nA' s' w w' hctx hhA DA) as [eA es].
   pose proof (is_prop_eqb es p) as p'.
   pose proof (head_rel_atom_inv hh ei0) as hN.
-  destruct (neutral_rel_atom hN) as [ei ei'].
+  assert (ei' : atom_head W' = true).
+  { destruct (neutral_rel_head hN) as [[_ e']|[e _]]; [exact e'|].
+    rw (atom_head_not_case ei0) in e. discriminate e. }
   assert (hnp' : forall na D C, A0' <> tProd na D C).
   { intros na D C e. subst. destruct (head_rel_right_prod hhA) as (na0 & A0 & B0 & ->). exact hnp. }
   destruct (deep_normal_neutral_inv DW p' (neutral_rel_whne hctx hN hne) ei' rA' vA0' hnp')
@@ -1524,8 +1552,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   destruct hh as [sa sb esab|naa naa' Aa Aa' Ba Ba' era hcAa hcBa|N N' hN
                  |Ξ Ξ' v0 v0' σ σ' hv hv' hn el hs hs' hr hwv].
   1-2: exfalso; solve_discr.
-  1:{ exfalso. destruct (neutral_rel_atom hN) as [ei _].
-      rw eW atom_head_mkApps in ei. discriminate ei. }
+  1:{ exfalso. destruct (neutral_rel_head hN) as [[ei _]|[ei _]].
+      - rw eW atom_head_mkApps in ei. discriminate ei.
+      - rw eW case_headed_mkApps in ei. discriminate ei. }
   (* the left source is the constructor applied *)
   assert (ev0 : ∑ args0, (v0 = mkApps (tConstruct i k u) args0) × (args = map (inst σ) args0)).
   { destruct hv as [hd|hne ev].
@@ -1834,8 +1863,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   destruct hh as [sa sb esab|naa naa' Aa Aa' Ba Ba' era hcAa hcBa|N N' hN
                  |Ξ Ξ' v0 v0' σ σ' hv hv' hn el hs hs' hr hwv].
   1-2: exfalso; solve_discr.
-  1:{ exfalso. destruct (neutral_rel_atom hN) as [ei _].
-      rw eW atom_head_mkApps in ei. discriminate ei. }
+  1:{ exfalso. destruct (neutral_rel_head hN) as [[ei _]|[ei _]].
+      - rw eW atom_head_mkApps in ei. discriminate ei.
+      - rw eW case_headed_mkApps in ei. discriminate ei. }
   (* the left source is a cofixpoint applied *)
   assert (ev0 : ∑ mfix0 args0, (v0 = mkApps (tCoFix mfix0 idx) args0) ×
     (mfix = map (map_def (inst σ) (inst (up #|mfix0| σ))) mfix0) × (args = map (inst σ) args0)).
@@ -2012,8 +2042,9 @@ Proof using wfΣ norm hInj gaps htel hHead hirr.
   destruct hh as [sa sb esab|naa naa' Aa Aa' Ba Ba' era hcAa hcBa|N N' hN
                  |Ξ Ξ' v0 v0' σ σ' hv hv' hn el hs hs' hr hwv].
   1-2: exfalso; solve_discr.
-  1:{ exfalso. destruct (neutral_rel_atom hN) as [ei _].
-      rw eW atom_head_mkApps in ei. discriminate ei. }
+  1:{ exfalso. destruct (neutral_rel_head hN) as [[ei _]|[ei _]].
+      - rw eW atom_head_mkApps in ei. discriminate ei.
+      - rw eW case_headed_mkApps in ei. discriminate ei. }
   assert (ev0 : ∑ args0, (v0 = mkApps (tInd i u) args0) × (args = map (inst σ) args0)).
   { destruct hv as [hd|hne ev].
     - destruct hd as [i0 u0 a0|i0 k0 u0 a0|mf0 id0 a0]; rw inst_mkApps in eW; cbn in eW;
@@ -2130,7 +2161,9 @@ Lemma neutral_rel_clos {Δ Δ' N N' T T'} :
 Proof using wfΣ norm.
   intros w w' h. revert T T'.
   induction h as [i|c u u' decl hd hbody eu|c u u' decl a a' hd hbody eu pr ha|f f' a a' hf IH hnc ha
-                 |p c c' hc IH]; intros T T' ht ht'.
+                 |p c c' hc IH
+                 |ci p p' c c' brs brs' htc0 htc1 hpars eu ernames wp wp' hret hbrs hrelv
+                  [Tc htc] [Tc' htc'] hsc IH]; intros T T' ht ht'.
   - apply cr_rel.
   - destruct (inversion_Const_consistent ht) as (d1 & hd1 & cu).
     destruct (inversion_Const_consistent ht') as (d2 & hd2 & cu').
@@ -2148,6 +2181,8 @@ Proof using wfΣ norm.
   - destruct (PCUICIotaTyping.inversion_Proj ht) as (u & md & id & cd & pd & args & _ & hc0 & _).
     destruct (PCUICIotaTyping.inversion_Proj ht') as (u' & md' & id' & cd' & pd' & args' & _ & hc0' & _).
     exact (cr_proj _ _ _ _ _ _ (IH _ _ hc0 hc0')).
+  - exact (cr_case Σ Δ Δ' ci p p' c c' brs brs' htc0 htc1 hpars eu ernames wp wp' hret
+      (IH _ _ htc htc') hbrs).
 Qed.
 
 
@@ -2600,8 +2635,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   induction h; try exact tt.
   Local Ltac no_neutral_head :=
     intros zΔ zN' zn zA zs zw zw' zctx zhN zD; exfalso;
-    destruct (neutral_rel_atom zhN) as [zei _];
-    first [discriminate zei|rw atom_head_mkApps in zei; discriminate zei].
+    destruct (neutral_rel_head zhN) as [[zei _]|[zei _]];
+    first [discriminate zei|rw atom_head_mkApps in zei; discriminate zei
+          |rw case_headed_mkApps in zei; discriminate zei].
   - exact (K_type_red h1 IHh2).
   - eapply K_type_sort; eassumption.
   - eapply K_type_prod; eassumption.
@@ -2625,9 +2661,9 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - eapply K_neutral_const; eassumption.
   - eapply K_neutral_app; eassumption.
   - eapply K_neutral_proj; eassumption.
-  - no_neutral_head.
-  - no_neutral_head.
-  - no_neutral_head.
+  - eapply hopen; [eapply dn_neutral_case; eassumption|apply oj_case].
+  - eapply hopen; [eapply dn_neutral_case_irrel; eassumption|apply oj_case].
+  - eapply hopen; [eapply dn_neutral_case_empty; eassumption|apply oj_case].
   - no_neutral_head.
   - eapply K_neutral_red; eassumption.
   - apply K_context_nil.
