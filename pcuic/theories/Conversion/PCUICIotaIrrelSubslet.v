@@ -415,6 +415,72 @@ Proof using All.
   exact (type_Cumul Σ Γ _ _ X sX hcase hX hconv).
 Qed.
 
+(** The branch context of [cstr_branch_context] carries the constructor's
+    own binders, so the emitted branch is well formed against the
+    declaration by construction. *)
+Lemma forget_types_fold_context_k (f : nat -> term -> term) (Δ : context) :
+  forget_types (fold_context_k f Δ) = forget_types Δ.
+Proof using Type.
+  induction Δ as [|d Δ IH]; [reflexivity|].
+  rewrite fold_context_k_snoc0. cbn. f_equal. exact IH.
+Qed.
+
+Lemma eq_decl_upto_names_refl d : eq_decl_upto_names d d.
+Proof using Type.
+  destruct d as [na [b|] t]; constructor; reflexivity.
+Qed.
+
+Lemma eq_context_upto_names_refl Δ : eq_context_upto_names Δ Δ.
+Proof using Type.
+  induction Δ as [|d Δ IH]; constructor;
+    [exact (eq_decl_upto_names_refl d)|exact IH].
+Qed.
+
+Lemma forget_types_bctx : forget_types bctx = forget_types (cstr_args cdecl).
+Proof using All.
+  unfold bctx, cstr_branch_context, expand_lets_ctx, expand_lets_k_ctx,
+    subst_context, lift_context.
+  now rewrite !forget_types_fold_context_k.
+Qed.
+
+Lemma wf_branch_bctx b : wf_branch cdecl (mk_branch bctx b).
+Proof using All.
+  unfold wf_branch, wf_branch_gen. cbn [bcontext].
+  rewrite forget_types_bctx. unfold forget_types.
+  induction (cstr_args cdecl) as [|d0 Δ IH]; cbn; constructor;
+    [reflexivity|exact IH].
+Qed.
+
+(** What is really left: the singleton branch's own typing. The body is a
+    variable of the branch context and the expected type is the constant
+    motive applied to the constructor, so the two differ only in that the
+    earlier fields appear as VARIABLES on one side and as the emitted
+    MATCHES on the other. They are reconciled by proof irrelevance, which
+    [cbctx_field_irrelevant] licenses. *)
+Definition BranchBodyTyping : Type :=
+  forall (rest : context) (d : context_decl) (X : term) (sX : sort),
+    decl_body d = None ->
+    Σ ;;; Γ |- X : tSort sX ->
+    let brctxty := case_branch_type ci.(ci_ind) mdecl idecl (entry_predicate X)
+                     (mk_branch bctx (tRel (#|cbctx| - S #|rest|)))
+                     (it_mkLambda_or_LetIn predctx (lift0 #|predctx| X))
+                     0 cdecl in
+    (wf_local Σ (Γ ,,, brctxty.1))
+    × (Σ ;;; Γ ,,, brctxty.1 |- tRel (#|cbctx| - S #|rest|) : brctxty.2)
+    × (Σ ;;; Γ ,,, brctxty.1 |- brctxty.2 : tSort sX).
+
+Lemma branch_entry_of_body (hbody : BranchBodyTyping) : BranchEntryTyping.
+Proof using All.
+  intros rest d X sX hb hX.
+  destruct (hbody rest d X sX hb hX) as (wfbr & hrel & hsort).
+  constructor.
+  - unfold wf_branches. rewrite hctors. constructor; [|constructor].
+    exact (wf_branch_bctx _).
+  - rewrite hctors. constructor; [|constructor].
+    split; [exact (eq_context_upto_names_refl _)|].
+    split; [exact wfbr|]. split; [exact hrel|exact hsort].
+Qed.
+
 End Entry.
 
 End Subst.
