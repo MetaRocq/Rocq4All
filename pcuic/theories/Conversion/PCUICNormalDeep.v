@@ -1958,6 +1958,72 @@ Proof using wfΣ.
         (eq_trans (PCUICInstConv.inst_context_length _ _) (eq_sym eΘl)) wp wp' hr x) _ eΘl).
 Qed.
 
+(** The predicate contexts of two related matches are related: each is the
+    declared predicate context, at a universe instance the comparator
+    accepts and at its own parameters, so the two are instances of sources
+    whose normal forms agree. *)
+Lemma case_pred_ctxs_rel {Δ Δ' ci mdecl idecl p p'}
+  (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+  (hd : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+  (cu : consistent_instance_ext Σ (ind_universes mdecl) p.(puinst))
+  (cu' : consistent_instance_ext Σ (ind_universes mdecl) p'.(puinst))
+  (hcmp : cmp_universe_instance (eq_universe (global_ext_constraints Σ))
+            p.(puinst) p'.(puinst))
+  (ha : eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl))
+  (ha' : eq_context_upto_names p'.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl))
+  (hs : Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids)
+          : (smash_context [] (ind_params mdecl))@[p.(puinst)])
+  (hs' : Σ ;;; Δ' ⊢ (List.rev p'.(pparams) ⋅n ids)
+          : (smash_context [] (ind_params mdecl))@[p'.(puinst)])
+  (hr : clos_sub Σ Δ Δ' (List.rev p.(pparams) ⋅n ids) (List.rev p'.(pparams) ⋅n ids))
+  (wp : wf_local Σ (Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p))
+  (wp' : wf_local Σ (Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')) :
+  ctxs_rel Δ Δ' (case_predicate_context ci.(ci_ind) mdecl idecl p)
+                (case_predicate_context ci.(ci_ind) mdecl idecl p').
+Proof using wfΣ norm htel.
+  (* each side is its own [pcontext], instantiated by its own parameters *)
+  rw (PCUICRenameTyp.case_predicate_context_eq ha) (PCUICRenameTyp.case_predicate_context_eq ha')
+    in wp, wp' |- *.
+  rw /inst_case_predicate_context /inst_case_context !PCUICInstConv.subst_context0_inst_context
+    in wp, wp' |- *.
+  assert (hsym : forall Ξ Ξ' : context, eq_context_upto_names Ξ Ξ' -> eq_context_upto_names Ξ' Ξ).
+  { intros Ξ Ξ' hx. apply All2_sym. eapply All2_impl; [exact hx|].
+    intros d d' rr. destruct rr; constructor; now symmetry. }
+  assert (hrefl : forall Ξ : context, eq_context_upto_names Ξ Ξ).
+  { intro Ξ. induction Ξ as [|d Ξ0 IH]; [constructor|].
+    constructor; [destruct d as [na [b|] A]; constructor; reflexivity|exact IH]. }
+  (* the declared predicate context is let-free, hence so is each [pcontext] *)
+  assert (hlf : assumption_context (ind_indices idecl))
+    by exact (fst (assumption_context_app _ _ (htel _ _ _ hd))).
+  assert (hipc : assumption_context (ind_predicate_context ci mdecl idecl)).
+  { rw /ind_predicate_context /=. constructor. rw /expand_lets_ctx /expand_lets_k_ctx.
+    repeat (apply assumption_context_fold
+            || apply PCUICCasePredicate.assumption_context_subst_ctx); exact hlf. }
+  (* the source is well formed at the match's own binder names *)
+  assert (hwfs : forall q, eq_context_upto_names q.(pcontext) (ind_predicate_context ci mdecl idecl) ->
+    consistent_instance_ext Σ (ind_universes mdecl) q.(puinst) ->
+    wf_local Σ ((smash_context [] (ind_params mdecl))@[q.(puinst)] ,,, q.(pcontext)@[q.(puinst)])).
+  { intros q hq cq. pose proof (hw := wf_ind_predicate_context hd cq).
+    rw PCUICUnivSubstitutionConv.subst_instance_app_ctx in hw.
+    eapply wf_local_alpha; [|exact hw].
+    apply All2_app; [apply eq_context_upto_names_subst_instance; exact (hsym _ _ hq)|apply hrefl]. }
+  destruct (deep_context_normalization _
+    (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha) hipc))
+    (hwfs p ha cu)) as [n1 D1].
+  destruct (deep_context_normalization _
+    (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha') hipc))
+    (hwfs p' ha' cu')) as [n2 D2].
+  refine (ctxs_rel_of_sources w w' _ hs hs' hr _ _ _ _ _ _ wp wp' D1 D2 _).
+  - len.
+  - exact (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha) hipc)).
+  - exact (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha') hipc)).
+  (* the two sources differ only in names and in the universe instance *)
+  - refine (deep_context_ueq (uctx_subst_instance _ _ hcmp) _ D1 D2).
+    apply uctx_of_alpha; [|exact hcmp].
+    eapply All2_trans; [|exact ha|exact (hsym _ _ ha')].
+    intros x y z r1 r2. destruct r1; depelim r2; constructor; etransitivity; eassumption.
+Qed.
+
 (** Instances of mutual fixpoints whose sources have equal normal forms are
     related: the types are instances of related sources, and so are the
     bodies, under the lifted substitutions. *)

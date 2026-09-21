@@ -834,8 +834,9 @@ order (design of 2026-09-20).
    `Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids) : smash_context []
    (ind_params mdecl)@[p.(puinst)]`, which the case side condition
    `ind_inst` gives through `ctx_inst_spine_subst` and
-   `subslet_well_subst`, as `proj_subst_typed` does for a projection.
-   A first attempt at that assembly established its opening moves. With
+   `subslet_well_subst`, as `proj_subst_typed` does for a projection; that
+   substitution is the one hypothesis `case_pred_ctxs_rel` asks its caller
+   for, so the predicate context itself is now done. With
    `PCUICRenameTyp.case_predicate_context_eq` at both predicates and
    `PCUICInstConv.subst_context0_inst_context`, the goal becomes exactly
    the conclusion of `ctxs_rel_of_sources`, namely `ctxs_rel Δ Δ'
@@ -847,9 +848,12 @@ order (design of 2026-09-20).
    and lifts over the let-free indices, which
    `PCUICCasePredicate.assumption_context_subst_ctx` and
    `assumption_context_fold` settle after unfolding `expand_lets_ctx` and
-   `expand_lets_k_ctx`. What was not reached is the last step, feeding
-   `ctxs_rel_of_sources` its two source derivations and their normal form
-   equality;
+   `expand_lets_k_ctx`. The two source derivations come from
+   `deep_context_normalization` applied to `wf_ind_predicate_context`
+   moved to the match's binder names by `wf_local_alpha`, and their normal
+   forms agree by `deep_context_ueq`, with `uctx_subst_instance` on the
+   smashed parameters and `uctx_of_alpha` on the two `pcontext`s, which
+   are alpha-equal to each other through the declaration;
    the same for each branch context, and then the branch types and bodies,
    giving `branches_rel`; the `tele_rel` for the spine over
    `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
