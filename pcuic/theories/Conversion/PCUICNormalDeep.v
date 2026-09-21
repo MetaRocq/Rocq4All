@@ -3339,26 +3339,9 @@ Qed.
 
 (** The predicate context of a match is let-free: it is the declaration's
     own predicate context, at the match's binder names and parameters. *)
-Lemma assumption_context_case_predicate_context {ci mdecl idecl p} :
-  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
-  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p).
-Proof using wfΣ htel.
-  intros hd ha.
-  assert (hlf : assumption_context (ind_indices idecl))
-    by exact (fst (assumption_context_app _ _ (htel _ _ _ hd))).
-  assert (hipc : assumption_context (ind_predicate_context ci.(ci_ind) mdecl idecl)).
-  { rw /ind_predicate_context /=. constructor. rw /expand_lets_ctx /expand_lets_k_ctx.
-    repeat (apply assumption_context_fold
-            || apply PCUICCasePredicate.assumption_context_subst_ctx); exact hlf. }
-  rw (PCUICRenameTyp.case_predicate_context_eq ha).
-  rw /inst_case_predicate_context /inst_case_context.
-  apply PCUICCasePredicate.assumption_context_subst_ctx.
-  apply assumption_context_subst_instance.
-  eapply assumption_context_alpha; [|exact hipc].
-  apply All2_sym. eapply All2_impl; [exact ha|].
-  intros d d' rr. destruct rr; constructor; now symmetry.
-Qed.
+(* [assumption_context_case_predicate_context] now lives in
+   Conversion/PCUICChainProdInj.v, which stands below both this file and
+   Conversion/PCUICIotaIrrelSubslet.v. *)
 
 (** The branch types of two related matches are related closures. Both are
     the predicate term lifted over the branch context and applied to the
@@ -3430,8 +3413,10 @@ Proof using wfΣ norm gaps htel hHead.
   pose proof (hsub' := branch_decl_subslet hass hargs declc hside' wb' halpha' wfcb').
   pose proof (hc0 := hside). destruct hc0 as [_ _ cu wfpctx convpctx _ _ _ _ _ _].
   pose proof (hc0' := hside'). destruct hc0' as [_ _ cu' wfpctx' convpctx' _ _ _ _ _ _].
-  pose proof (haΞ := assumption_context_case_predicate_context (ci := ci) declc.p1 convpctx).
-  pose proof (haΞ' := assumption_context_case_predicate_context (ci := ci) declc.p1 convpctx').
+  pose proof (haΞ := PCUICChainProdInj.assumption_context_case_predicate_context (ci := ci)
+                            (htel _ _ _ declc.p1) convpctx).
+  pose proof (haΞ' := PCUICChainProdInj.assumption_context_case_predicate_context (ci := ci)
+                            (htel _ _ _ declc.p1) convpctx').
   (* the two branch spines are related, index by index and at the constructor *)
   assert (hargsrel : All2 (clos_rel Σ
       (Δ ,,, (case_branch_type ci mdecl idecl p br
@@ -3587,8 +3572,10 @@ Proof using wfΣ norm gaps htel hHead.
     as [s' sp'].
   pose proof (hc0 := hside). destruct hc0 as [_ _ _ _ convpctx _ _ _ _ _ _].
   pose proof (hc0' := hside'). destruct hc0' as [_ _ _ _ convpctx' _ _ _ _ _ _].
-  pose proof (haΞ := assumption_context_case_predicate_context (ci := ci) hd convpctx).
-  pose proof (haΞ' := assumption_context_case_predicate_context (ci := ci) hd convpctx').
+  pose proof (haΞ := PCUICChainProdInj.assumption_context_case_predicate_context
+                       (ci := ci) (htel _ _ _ hd) convpctx).
+  pose proof (haΞ' := PCUICChainProdInj.assumption_context_case_predicate_context
+                        (ci := ci) (htel _ _ _ hd) convpctx').
   exact (clos_rel_of_telescope_app0 w w' el hctx haΞ haΞ' sp sp' hargs hb
     hret hret' DT DT' (IH _ (((beta_telescope sp haΞ hret).2).2))).
 Qed.
@@ -4289,8 +4276,10 @@ Proof using wfΣ norm gaps htel hHead hCtorLF.
     w hd hside hc) as [sp0 spp].
   destruct (PCUICCasePredicate.case_predicate_spine_subst Δ' ci p' c' indices' ps' mdecl idecl
     w' hd hside' hc') as [sp0' spp'].
-  pose proof (haΞ := assumption_context_case_predicate_context (ci := ci) hd convpctx).
-  pose proof (haΞ' := assumption_context_case_predicate_context (ci := ci) hd convpctx').
+  pose proof (haΞ := PCUICChainProdInj.assumption_context_case_predicate_context
+                       (ci := ci) (htel _ _ _ hd) convpctx).
+  pose proof (haΞ' := PCUICChainProdInj.assumption_context_case_predicate_context
+                        (ci := ci) (htel _ _ _ hd) convpctx').
   pose proof (hRT := (beta_telescope spp haΞ hret).1).
   pose proof (hRT' := (beta_telescope spp' haΞ' hret').1).
   destruct (deep_type_normalization_in _ _ _ hRT) as [nRT DRT].
