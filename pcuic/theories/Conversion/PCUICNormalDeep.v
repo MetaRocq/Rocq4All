@@ -3520,11 +3520,7 @@ Lemma case_branches_rel {Δ Δ' ci mdecl idecl p p' ps ps' indices indices'} :
   clos_rel Σ (Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
              (Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')
              p.(preturn) p'.(preturn) ->
-  Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids)
-    : (smash_context [] (ind_params mdecl))@[p.(puinst)] ->
-  Σ ;;; Δ' ⊢ (List.rev p'.(pparams) ⋅n ids)
-    : (smash_context [] (ind_params mdecl))@[p'.(puinst)] ->
-  clos_sub Σ Δ Δ' (List.rev p.(pparams) ⋅n ids) (List.rev p'.(pparams) ⋅n ids) ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
   forall (k : nat) (ctors : list constructor_body) (brs brs' : list (branch term)),
   (forall i cdecl, nth_error ctors i = Some cdecl ->
      declared_constructor Σ (ci.(ci_ind), (k + i)%nat) mdecl idecl cdecl) ->
@@ -3550,7 +3546,13 @@ Lemma case_branches_rel {Δ Δ' ci mdecl idecl p p' ps ps' indices indices'} :
   clos_brs Σ Δ Δ' p p' brs brs' ->
   branches_rel Δ Δ' ci mdecl idecl p p' k ctors brs brs'.
 Proof using wfΣ norm gaps htel hHead hCtorLF.
-  intros hK hass w w' elΔ hctx hside hside' hret hret' hcmp hpars hb hs hs' hr k ctors.
+  intros hK hass w w' elΔ hctx hside hside' hret hret' hcmp hpars hb hd k ctors.
+  (* the parameter substitutions and their relation are proved, not assumed *)
+  pose proof (hs := case_params_subst_typed hass hd w hside).
+  pose proof (hs' := case_params_subst_typed hass hd w' hside').
+  assert (hr : clos_sub Σ Δ Δ' (List.rev (pparams p) ⋅n ids) (List.rev (pparams p') ⋅n ids))
+    by (apply clos_sub_consn; [apply All2_rev; apply All2_of_clos_list; exact hpars
+                              |apply clos_sub_ids]).
   revert k.
   induction ctors as [|cdecl ctors IH]; intros k brs brs' hdc hwb hwb' hA hA' hcb.
   - depelim hA. depelim hA'. depelim hcb. constructor.
@@ -3891,20 +3893,22 @@ Qed.
     instantiate one declared arity at two universe instances the comparator
     accepts, so the two telescopes are related. This is the middle of
     [complete_ind], for two contexts rather than one. *)
-Lemma ind_arity_tele_rel {Δ Δ' i mdecl idecl u u' args args' tys tys' U U'} :
+Lemma ind_arity_tele_rel {Δ Δ' i mdecl idecl u u' args args' np np' U U'} :
   wf_local Σ Δ -> wf_local Σ Δ' ->
   declared_inductive Σ i mdecl idecl ->
   consistent_instance_ext Σ (ind_universes mdecl) u ->
   consistent_instance_ext Σ (ind_universes mdecl) u' ->
   cmp_universe_instance (eq_universe (global_ext_constraints Σ)) u u' ->
   All2 (clos_rel Σ Δ Δ') args args' ->
-  PCUICRecordEta.prod_telescope (Σ := Σ) Δ (idecl.(ind_type)@[u]) args tys U ->
-  All2 (fun a A => (∑ s, typing Σ Δ A (tSort s)) -> typing Σ Δ a A) args tys ->
-  PCUICRecordEta.prod_telescope (Σ := Σ) Δ' (idecl.(ind_type)@[u']) args' tys' U' ->
-  All2 (fun a A => (∑ s, typing Σ Δ' A (tSort s)) -> typing Σ Δ' a A) args' tys' ->
+  normal_derivation Σ (nj_spine Δ (idecl.(ind_type)@[u]) args np U) ->
+  normal_derivation Σ (nj_spine Δ' (idecl.(ind_type)@[u']) args' np' U') ->
   tele_rel Δ Δ' (idecl.(ind_type)@[u]) (idecl.(ind_type)@[u']) args args'.
 Proof using wfΣ norm htel.
-  intros w w' hd cu cu' hcmp hargs pt ht pt' ht'.
+  intros w w' hd cu cu' hcmp hargs Dsp Dsp'.
+  destruct (spine_prod_telescope Dsp _ _ _ _ _ eq_refl (ind_type_rigid htel hd))
+    as (tys & pt & ht).
+  destruct (spine_prod_telescope Dsp' _ _ _ _ _ eq_refl (ind_type_rigid htel hd))
+    as (tys' & pt' & ht').
   destruct (PCUICWeakeningEnvTyp.on_declared_inductive hd) as [_ oib].
   destruct (onArity oib) as (_ & sA & hA & _). cbn in hA.
   pose proof (hAu := hA). pose proof (hAu' := hA).
@@ -4282,9 +4286,7 @@ Proof using wfΣ norm gaps htel hHead hCtorLF.
   (* the spine over the declared arity *)
   assert (hargs : All2 (clos_rel Σ Γ Δ') (pparams p ++ pindices p) (pparams p' ++ pindices p')).
   { apply All2_app; apply All2_of_clos_list; assumption. }
-  destruct (spine_prod_telescope Dsp _ _ _ _ _ eq_refl (ind_type_rigid htel hd)) as (tys & pt & hall).
-  destruct (spine_prod_telescope Dsp' _ _ _ _ _ eq_refl (ind_type_rigid htel hd)) as (tys' & pt' & hall').
-  pose proof (tele := ind_arity_tele_rel w w' hd cu cu' hcmp hargs pt hall pt' hall').
+  pose proof (tele := ind_arity_tele_rel w w' hd cu cu' hcmp hargs Dsp Dsp').
   pose proof (ens := hK _ Dsp Δ' _ _ _ _ _ w w' hctx tele whred_refl Dsp').
   (* the predicate context and the return type *)
   pose proof (hs := case_params_subst_typed hass hd w hside).
@@ -4307,7 +4309,7 @@ Proof using wfΣ norm gaps htel hHead hCtorLF.
     declared_constructor Σ (ci.(ci_ind), (0 + i)%nat) mdecl idecl cdecl).
   { intros i cdecl e. split; [exact hd|exact e]. }
   pose proof (hbrsrel := case_branches_rel hK hass w w' elΓ hctx hside hside' hret hret'
-    hcmp hpars hpret hs hs' hr 0 (ind_ctors idecl) brs brs' hdc hwb hwb'
+    hcmp hpars hpret hd 0 (ind_ctors idecl) brs brs' hdc hwb hwb'
     (All2i_impl hA (fun i x y h => (h.1, (h.2.1, h.2.2.2))))
     (All2i_impl hA' (fun i x y h => (h.1, (h.2.1, h.2.2.2)))) hbrs).
   pose proof (ebrs := hK _ Dbrs Δ' p' brs' nbs' w w' hctx hbrsrel Dbrs').

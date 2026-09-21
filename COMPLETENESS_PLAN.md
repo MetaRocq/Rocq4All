@@ -1333,6 +1333,27 @@ order (design of 2026-09-20).
    have reduced past them. The unapplied corollary drops that component,
    so `complete_fix` is unaffected.
 
+   A standing rule for this development: a lemma must not ask for a
+   hypothesis that something in the tree already proves; it takes the
+   inputs of the proving lemma and calls it, so that a signature shows
+   what is really open. Two places were tidied on 2026-09-21.
+   `ind_arity_tele_rel` took the two `prod_telescope`s; it now takes the
+   two spine derivations and calls `spine_prod_telescope`, which became
+   possible when that lemma moved up out of PCUICNormalCompleteness.v.
+   `case_branches_rel` took the two parameter substitutions and their
+   `clos_sub`; it now takes `declared_inductive` and derives all three,
+   the substitutions by `case_params_subst_typed` from the side
+   conditions it already had, the relation from the parameters'
+   `clos_list` it also already had.
+
+   Two hypotheses that look similar are NOT of this kind and must stay.
+   The deep lemma, `forall j, normal_derivation Σ j -> K_prop j`, is
+   proved only relative to `hopen`, which `K_neutral_case` and
+   `K_neutral_fix` are themselves discharging, so wiring `deep_closure`
+   into them would be circular. And `case_pred_ctxs_rel` and
+   `case_branch_ctxs_rel` keep their substitution hypotheses: they are
+   the low-level lemmas, called where those are already in hand.
+
    The rule is proved (`K_neutral_fix`, 2026-09-21). It takes both sides
    apart with `neutral_rel_fix_full` and `neutral_fix_app_right`,
    compares the blocks through `mfix_rel_of_clos_mfix`,
