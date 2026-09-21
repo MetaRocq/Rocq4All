@@ -2208,6 +2208,125 @@ Proof using wfΣ norm.
   - now apply ueq_subst_instance.
 Qed.
 
+Lemma All2_of_clos_list {Δ Δ' l l'} :
+  clos_list Σ Δ Δ' l l' -> All2 (clos_rel Σ Δ Δ') l l'.
+Proof using Type.
+  induction 1; constructor; assumption.
+Qed.
+
+(** The identity part of a substitution is related to itself. *)
+Lemma clos_list_idsn {Δ Δ' n} : clos_list Σ Δ Δ' (idsn n) (idsn n).
+Proof using Type.
+  apply clos_list_of_All2, All2_from_nth_error; [reflexivity|].
+  intros j x y hj e e'. rw idsn_length in hj.
+  rw (nth_error_idsn_Some _ _ hj) in e, e'.
+  injection e as <-. injection e' as <-. apply cr_rel.
+Qed.
+
+(** The substitution that instantiates a constructor's declared indices in a
+    branch context: the branch's own variables, the lifted parameters of the
+    two matches, and the inductive substitution at the two instances. *)
+Lemma branch_index_subst_clos {Δ Δ' Ξ Ξ' ind mdecl cdecl p p'} :
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+  #|Ξ| = #|cstr_args cdecl| -> #|Ξ'| = #|cstr_args cdecl| ->
+  declared_minductive Σ (inductive_mind ind) mdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) p.(puinst) ->
+  consistent_instance_ext Σ (ind_universes mdecl) p'.(puinst) ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ))
+    p.(puinst) p'.(puinst) ->
+  clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+  clos_list Σ (Δ ,,, Ξ) (Δ' ,,, Ξ')
+    (branch_index_subst ind mdecl cdecl p) (branch_index_subst ind mdecl cdecl p').
+Proof using wfΣ norm.
+  intros wΞ wΞ' eΞ eΞ' hd cu cu' hcmp hpars.
+  assert (el : #|Ξ| = #|Ξ'|) by (rw eΞ eΞ'; reflexivity).
+  rw /branch_index_subst.
+  apply clos_list_of_All2, All2_app; [apply All2_app|].
+  - exact (All2_of_clos_list clos_list_idsn).
+  - apply All2_rev, All2_map.
+    eapply All2_impl; [exact (All2_of_clos_list hpars)|].
+    intros a a' h.
+    pose proof (hl := clos_rel_lift_ctx Ξ Ξ' el wΞ wΞ' h).
+    rw -el in hl. rw -eΞ. exact hl.
+  - exact (All2_of_clos_list (inds_clos wΞ wΞ' hd cu cu' hcmp)).
+Qed.
+
+Lemma clos_rel_mkApps {Δ Δ' f f' l l'} :
+  clos_rel Σ Δ Δ' f f' -> clos_list Σ Δ Δ' l l' ->
+  clos_rel Σ Δ Δ' (mkApps f l) (mkApps f' l').
+Proof using Type.
+  intros hf hl. pose proof (h := All2_of_clos_list hl). clear hl.
+  revert f f' hf.
+  induction h as [|a a' l l' ha h IH]; intros f f' hf; [exact hf|].
+  cbn. apply IH. apply cr_app; assumption.
+Qed.
+
+(** A list of variables is related to itself. *)
+Lemma clos_list_of_rels {Δ Δ' l} :
+  (forall t, In t l -> exists n, t = tRel n) -> clos_list Σ Δ Δ' l l.
+Proof using Type.
+  induction l as [|t l IH]; intro h; [constructor|].
+  constructor.
+  - destruct t;
+      try (exfalso; destruct (h _ (or_introl eq_refl)) as [nx hx]; discriminate hx).
+    apply cr_rel.
+  - apply IH. intros x hx. exact (h x (or_intror hx)).
+Qed.
+
+(** The constructor application a branch type ends in: the constructor at
+    the two universe instances, applied to the lifted parameters of the two
+    matches and to the branch's own variables. *)
+Lemma branch_ctor_clos {Δ Δ' Ξ Ξ' ind k mdecl idecl cdecl p p'} :
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+  #|Ξ| = #|cstr_args cdecl| -> #|Ξ'| = #|cstr_args cdecl| ->
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) p.(puinst) ->
+  consistent_instance_ext Σ (ind_universes mdecl) p'.(puinst) ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ))
+    p.(puinst) p'.(puinst) ->
+  clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+  clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ')
+    (branch_ctor ind k cdecl p) (branch_ctor ind k cdecl p').
+Proof using wfΣ norm.
+  intros wΞ wΞ' eΞ eΞ' declc cu cu' hcmp hpars.
+  assert (el : #|Ξ| = #|Ξ'|) by (rw eΞ eΞ'; reflexivity).
+  (* the two declared constructor types are equal up to universes *)
+  assert (eind : All2 (ueq (global_ext_constraints Σ))
+    (inds (inductive_mind ind) p.(puinst) (ind_bodies mdecl))
+    (inds (inductive_mind ind) p'.(puinst) (ind_bodies mdecl))).
+  { apply All2_from_nth_error; [rw !inds_length; reflexivity|].
+    intros n x y hn e e'. rw inds_length in hn.
+    rw (PCUICTypeShape.nth_error_inds (mind := inductive_mind ind) (u := p.(puinst))
+          (bodies := ind_bodies mdecl) (n := n) hn) in e.
+    rw (PCUICTypeShape.nth_error_inds (mind := inductive_mind ind) (u := p'.(puinst))
+          (bodies := ind_bodies mdecl) (n := n) hn) in e'.
+    injection e as <-. injection e' as <-. constructor. exact hcmp. }
+  assert (ect : ueq (global_ext_constraints Σ)
+    (type_of_constructor mdecl cdecl (ind, k) p.(puinst))
+    (type_of_constructor mdecl cdecl (ind, k) p'.(puinst))).
+  { rw /type_of_constructor. apply ueq_subst; [exact eind|].
+    now apply ueq_subst_instance. }
+  destruct (PCUICValidityCtor.validity_Construct (Γ := []) localenv_nil declc cu)
+    as (_ & sg & hsg & _).
+  destruct (PCUICValidityCtor.validity_Construct (Γ := []) localenv_nil declc cu')
+    as (_ & sg' & hsg' & _).
+  rw /branch_ctor. apply clos_rel_mkApps.
+  - refine (clos_rel_of_closed_ueq wΞ wΞ'
+      (type_Construct Σ [] ind k p.(puinst) mdecl idecl cdecl localenv_nil declc cu) hsg
+      (type_Construct Σ [] ind k p'.(puinst) mdecl idecl cdecl localenv_nil declc cu') hsg'
+      _ ect).
+    constructor. exact hcmp.
+  - apply clos_list_of_All2, All2_app.
+    + apply All2_map. eapply All2_impl; [exact (All2_of_clos_list hpars)|].
+      intros a a' h.
+      pose proof (hl := clos_rel_lift_ctx Ξ Ξ' el wΞ wΞ' h).
+      rw -el in hl. rw -eΞ. exact hl.
+    + apply All2_of_clos_list, clos_list_of_rels.
+      intros t ht.
+      pose proof (hs := to_extended_list_lift_above (cstr_args cdecl)).
+      rw Forall_forall in hs. destruct (hs t ht) as [n [hn _]]. exists n. exact hn.
+Qed.
+
 (** The bodies of two related branches, in the contexts the branch rule
     computes. The relation carries them in the syntactic contexts
     [inst_case_branch_context], which the alpha conditions identify with the
