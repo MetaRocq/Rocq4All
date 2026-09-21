@@ -803,17 +803,34 @@ order (design of 2026-09-20).
    circular. The same two lemmas will serve wherever a context alpha
    variant has to be typed, for instance at the branch contexts.
 
-   So the predicate context needs only the declaration's own side now:
-   `wf_local Σ ((ind_params mdecl)@[u] ,,, (ind_predicate_context ci mdecl
-   idecl)@[u])`. Its tail is `expand_lets_ctx (ind_params mdecl)
-   (ind_indices idecl)`, which is the index context itself because
-   `ind_telescope_let_free` makes the parameters let-free, so that part is
-   `ind_params_indices_wf`. Its head is the `as` binder, whose type is the
-   inductive applied to the extended list of the parameters and the
-   indices; `projection_context` has a declaration of the same shape, so
-   the way it is typed for `proj_field_typing` is the model to follow.
-   With that, `assumption_context` of `p.(pcontext)` (from the same
-   let-freeness, through the alpha) is the last input;
+   The declaration's own side is proved too.
+   `wf_ind_predicate_context_gen` says that the predicate context of a
+   declared inductive is well formed over the smashed parameters, in the
+   environment of the declaration's own universes, and
+   `wf_ind_predicate_context` takes it to any consistent instance through
+   `wf_local_subst_instance_decl`. The ambient context is the smashed
+   parameters rather than the parameters, which is the right one: the
+   substitution that instantiates the predicate context has the length of
+   the smashed parameters, exactly as the projection substitution does.
+   The proof follows `wf_projection_context_gen`: the parameters and the
+   indices are a well formed context by `ind_params_indices_wf`, smashing
+   the pair splits as the smashed parameters and the expanded indices, and
+   the `as` binder is the inductive applied to the extended list of both,
+   typed by `type_Ind` at the abstract instance followed by
+   `arity_spine_it_mkProd_or_LetIn_sort` over `spine_subst_smash_inv`. The
+   one place `ind_telescope_let_free` is needed is that smashing the
+   indices changes nothing, which lines the expanded index context of the
+   declaration up with the one the predicate context names.
+
+   What is left for the predicate context is the assembly:
+   `assumption_context` of `p.(pcontext)` (from the same let-freeness,
+   through the alpha), the well-formedness of the source at the match's own
+   binder names (`wf_local_alpha` applied to
+   `wf_ind_predicate_context`), and the substitution
+   `Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids) : smash_context []
+   (ind_params mdecl)@[p.(puinst)]`, which the case side condition
+   `ind_inst` gives through `ctx_inst_spine_subst` and
+   `subslet_well_subst`, as `proj_subst_typed` does for a projection;
    the same for each branch context, and then the branch types and bodies,
    giving `branches_rel`; the `tele_rel` for the spine over
    `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
