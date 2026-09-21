@@ -4095,7 +4095,8 @@ Lemma neutral_fix_app_right {j} (h : normal_derivation Σ j) :
   forall Γ ds idx args n A s, j = nj_neutral Γ (mkApps (tFix ds idx) args) n A s ->
   ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
     normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
-    normal_derivation Σ (nj_spine Γ decl.(dtype) args ns A0).
+    normal_derivation Σ (nj_spine Γ decl.(dtype) args ns A0) ×
+    whred Σ Γ A0 A.
 Proof using Type.
   induction h; intros; try discriminate.
   all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
@@ -4107,11 +4108,15 @@ Proof using Type.
   - (* the fixpoint rule itself *)
     match goal with e : mkApps (tFix _ _) _ = mkApps (tFix _ _) _ |- _ =>
       destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 e2]; noconf e1; noconf e2 end.
-    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
+    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|].
+    split; [eassumption|]. split; [eassumption|apply whred_refl].
   - (* a reduction of the inferred type *)
     match goal with IH : forall Γ ds idx args n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
-      destruct (IH _ _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds) end.
-    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
+      destruct (IH _ _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds & rA) end.
+    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|].
+    split; [eassumption|]. split; [eassumption|].
+    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+    eapply whred_trans; [exact rA|eassumption].
 Qed.
 
 (** The unapplied case, which is what completeness uses. *)
@@ -4121,7 +4126,10 @@ Lemma neutral_fix_right {j} (h : normal_derivation Σ j) :
     normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
     normal_derivation Σ (nj_spine Γ decl.(dtype) [] ns A0).
 Proof using Type.
-  intros Γ ds idx n A s e. exact (neutral_fix_app_right h Γ ds idx [] n A s e).
+  intros Γ ds idx n A s e.
+  destruct (neutral_fix_app_right h Γ ds idx [] n A s e)
+    as (decl & nds & ns & A0 & hnth & en & Dm & Ds & _).
+  exact (decl; (nds; (ns; (A0; (hnth, (en, (Dm, Ds))))))).
 Qed.
 
 Lemma neutral_case_right {j} (h : normal_derivation Σ j) :

@@ -1278,10 +1278,23 @@ order (design of 2026-09-20).
    and identifies the two spines with `mkApps_eq_inj`. The two
    inversions are now symmetric, one for each side.
 
-   That leaves the rule itself, and nothing else: the block from
-   `mfix_rel_of_clos_mfix` and `closure_mfix`, the spine from
-   `tele_rel_of_clos` and `closure_spine`, the type link from the walk's
-   result types, and the two inversions to take both sides apart.
+   `neutral_fix_app_right` also returns `whred Σ Γ A0 A`, the reduction
+   from the spine's result type to the type the neutral is finally at,
+   as `neutral_case_right` does; `type_link_of_reduct` needs it, since
+   the walk relates the spines' RESULT types while the derivation may
+   have reduced past them. The unapplied corollary drops that component,
+   so `complete_fix` is unaffected.
+
+   That leaves the rule itself: the block from `mfix_rel_of_clos_mfix`,
+   `ctx_rel_fix_context` and `closure_mfix`; the spine from
+   `tele_rel_of_clos` and `closure_spine`; the link from the walk's
+   result types through `type_link_of_reduct`; and both sides taken
+   apart by the two inversions. One input is not yet to hand: the walk
+   starts from `deep_type Γ decl.(dtype) _ _`, and the declared type's
+   typing has to be dug out of the typing of the application, by peeling
+   the spine with `typing_zip_head`, inverting with
+   `PCUICAlgoConvInversion.inversion_Fix_data`, and taking the `idx`-th
+   entry of its `All (on_def_type ...)`.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
