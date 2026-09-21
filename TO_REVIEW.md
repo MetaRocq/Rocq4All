@@ -3,31 +3,20 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**2026-09-21: matches on record types, and what the simulation needs.**
+**2026-09-21: the scrutinee of a match is at a rigid type already.**
 The simulation of a stuck match has to follow a step inside its scrutinee,
-and for that the scrutinee must be at a RIGID type: not a product and not a
-record type, since both have an eta rule and the head of a term at such a
-type is not determined by its normal form. For a scrutinee at a record type
-the two sides of the relation may be an eta-expanded constructor on one side
-and a neutral on the other, and a step inside the neutral one cannot be
-matched on the other: the match there has already fired.
+and for that the scrutinee must be at a type with no eta rule: not a
+product and not a record type, since with record eta one side of the
+relation can be an eta-expanded constructor while the other is a neutral,
+and a step inside the neutral one cannot be matched on the other, where the
+match has already fired.
 
-The specification as it stands allows a stuck match on a record-typed
-scrutinee: `dn_whne_case` asks only that the scrutinee be weak-head neutral
-and the inductive relevant. Excluding records from that rule alone would
-leave such a match with no rule at all, neither neutral nor reducible, which
-would make `DeepNormalizationIn` false. The coherent decision is therefore
-the one Lean makes with structure eta: a match at a record type FIRES, on
-the eta-expansion of its scrutinee. Concretely that means a new step rule,
-next to the record eta rule of the normal forms (`dn_normal_record`): the
-match reduces to its single branch applied to the projections of the
-scrutinee, with the same premises the record eta rule already carries. The
-neutral and weak-head-neutral rules for matches then exclude records, and
-the principal argument of a stuck match is rigid.
-
-This is recorded rather than implemented: the change adds one rule to the
-weak-head machine and one premise to three others, and every inversion of a
-match's step, of `whne` and of the neutral rule has to take it into account.
+Typing already gives this. `case_side_conditions` carries `no_projs :
+idecl.(ind_projs) = []`, so a well-typed match is never on a record type;
+the comment on that field gives the same reason, that the branch applied to
+the projections is available instead. No rule of the weak-head machine has
+to change: the proof inverts the typing of the match and reads `no_projs`
+off it.
 
 **2026-09-18: completeness bridges and conditional term inversion.**
 `normal_comparison_complete_of_types` embeds `t = u : A` into
