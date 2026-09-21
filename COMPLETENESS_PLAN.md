@@ -1124,8 +1124,34 @@ order (design of 2026-09-20).
    what those rules consume.
 
 3. **The simulation and the presentation by well-founded induction on the
-   size of the left term.** Three things come before it, and none is
-   restructuring (audit of 2026-09-21).
+   size of the left term.** Re-audited 2026-09-21, after the match and
+   fixpoint rules. The first blocker below is gone; two remain, and a
+   third has come into view that changes what the restructuring has to
+   be.
+
+   `deep_closure` is a STRUCTURAL induction on the left derivation
+   (`induction h`), so a case may use the lemma only at sub-derivations.
+   `K_neutral_case` and `K_neutral_fix` do not respect that. Most of
+   their uses are at sub-derivations the inversions return, but each also
+   uses it at a derivation obtained from `deep_type_normalization_in`:
+   the match's result type, the fixpoint's spine result type, and the
+   intermediate types inside `tele_rel_of_clos`, `clos_rel_red2` and
+   `clos_rel_ueq_r`. Those derivations are neither sub-derivations of the
+   left one nor about subterms of the left term, so no measure on either
+   justifies them, and merging the three proofs into one induction will
+   not by itself.
+
+   This is not an accident of how the rules were written: it is what the
+   technique costs. Recovering a closure from equal normal forms
+   (`clos_rel_of_nf`) means invoking the deep lemma at whatever types are
+   in hand, and that is what made the branch types, the type links and
+   the spine walk possible at all. The way out is probably
+   STRATIFICATION rather than a single induction: every one of those uses
+   is at a TYPE judgment, so if the lemma is proved first for all type
+   judgments, by an induction that never leaves them, the term, neutral
+   and spine cases may then use it freely. Whether the type fragment is
+   closed in that sense is the question to settle before any
+   restructuring; if it is, the restructuring is two inductions, not one.
 
    The head predicate a fixpoint congruence needs is in place
    (`fix_headed` in PCUICNormalSimTerm.v, 2026-09-21), alongside
@@ -1299,6 +1325,9 @@ order (design of 2026-09-20).
    hypothesis, so it does not yet DISCHARGE `oj_fix`; that is the
    well-founded restructuring, where both rules become cases of the
    single induction.
+
+   (Superseded 2026-09-21: fixpoints are now in the relation, with their
+   congruence and their rule. What follows records why they had to be.)
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
