@@ -383,31 +383,6 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
 Qed.
 
 (** The right derivation of a fixpoint that is not applied. *)
-Lemma neutral_fix_right {j} (h : normal_derivation Σ j) :
-  forall Γ ds idx n A s, j = nj_neutral Γ (tFix ds idx) n A s ->
-  ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
-    normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
-    normal_derivation Σ (nj_spine Γ decl.(dtype) [] ns A0).
-Proof using Type.
-  induction h; intros; try discriminate.
-  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
-  all: try solve [solve_discr].
-  Local Ltac fix_done :=
-    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
-  all: first
-    [ solve [fix_done]
-    | solve [match goal with e : mkApps (tFix _ _) ?args = tFix _ _ |- _ =>
-        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
-        cbn in e; injection e as <- <- end;
-        fix_done]
-    | solve [match goal with e : tFix _ _ = mkApps (tFix _ _) ?args |- _ =>
-        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
-        cbn in e; injection e as <- <- end;
-        fix_done]
-    | solve [match goal with IH : forall Γ ds idx n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
-        destruct (IH _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds);
-        exists decl, nds, ns, A0; split; [exact hnth|]; split; [reflexivity|]; split; eassumption end] ].
-Qed.
 
 (** The derivation of a fixpoint that is not applied, at a type that is
     neither a product nor a record type. *)

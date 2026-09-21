@@ -4087,6 +4087,36 @@ Qed.
     irrelevant match rules are ruled out by the relevance of the inductive,
     which is a property of the environment and so is shared by the two
     sides. *)
+(** The right derivation of an UNAPPLIED fixpoint: the block and the empty
+    spine over its declared type. The rule at a stuck fixpoint needs the
+    applied form, with the spine kept, which is this proof with [args] in
+    place of the empty list. *)
+Lemma neutral_fix_right {j} (h : normal_derivation Σ j) :
+  forall Γ ds idx n A s, j = nj_neutral Γ (tFix ds idx) n A s ->
+  ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
+    normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
+    normal_derivation Σ (nj_spine Γ decl.(dtype) [] ns A0).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  all: try solve [solve_discr].
+  Local Ltac fix_done :=
+    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
+  all: first
+    [ solve [fix_done]
+    | solve [match goal with e : mkApps (tFix _ _) ?args = tFix _ _ |- _ =>
+        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
+        cbn in e; injection e as <- <- end;
+        fix_done]
+    | solve [match goal with e : tFix _ _ = mkApps (tFix _ _) ?args |- _ =>
+        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
+        cbn in e; injection e as <- <- end;
+        fix_done]
+    | solve [match goal with IH : forall Γ ds idx n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+        destruct (IH _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds);
+        exists decl, nds, ns, A0; split; [exact hnth|]; split; [reflexivity|]; split; eassumption end] ].
+Qed.
+
 Lemma neutral_case_right {j} (h : normal_derivation Σ j) :
   forall Γ ci p c brs n T s, j = nj_neutral Γ (tCase ci p c brs) n T s ->
   inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
