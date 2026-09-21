@@ -25,9 +25,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICOpenStatementsCore PCUICValidityFull PCUICIotaTyping
      PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICWeakeningTyp
      PCUICProjTypeValid PCUICProjFieldSort PCUICRenameTyp.
-From MetaRocq.PCUIC Require Import PCUICCasePredicate PCUICValidityCase.
+From MetaRocq.PCUIC Require Import PCUICCasePredicate PCUICValidityCase
+     PCUICTypeJoin.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCaseRelevance
-     PCUICCaseDiscriminator PCUICNormalDeep.
+     PCUICCaseDiscriminator PCUICNormalDeep PCUICBranchSpine.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -344,10 +345,21 @@ Context (hc : Σ ;;; Γ |- c
 Context (hside : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
                    mdecl idecl indices
                    (case_predicate_context ci.(ci_ind) mdecl idecl p)).
-Context (hass : assumption_context
-                  (case_predicate_context ci.(ci_ind) mdecl idecl p)).
+(** The two standing telescope restrictions, at this declaration. They are
+    what [branch_type_spine_subst] asks for, and the predicate context's
+    let-freeness follows from the first. *)
+Context (hIndLF : ind_telescope_let_free Σ).
+Context (hassargs : assumption_context cdecl.(cstr_args)).
 
 Let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p.
+
+(** The predicate context is let-free, which is what [beta_telescope] wants
+    of it on both of its uses below. *)
+Lemma hass : assumption_context predctx.
+Proof using wfΣ isdecl hIndLF hside.
+  destruct hside as [_ _ _ _ conv_pctx _ _ _ _ _ _].
+  exact (assumption_context_case_predicate_context hIndLF isdecl conv_pctx).
+Qed.
 
 Definition entry_predicate (X : term) : predicate term :=
   mk_predicate p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
@@ -364,6 +376,22 @@ Definition BranchEntryTyping : Type :=
       [mk_branch bctx (tRel (#|cbctx| - S #|rest|))].
 
 Context (hbranch : BranchEntryTyping).
+
+(** The side conditions of the emitted match: everything but the
+    elimination is the rule's own, since the emitted predicate shares its
+    parameters, instance and binder names. *)
+Lemma entry_side_conditions (X : term) (sX : sort) :
+  Σ ;;; Γ |- X : tSort sX -> isSortRel sX Irrelevant ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ
+    {| ci_ind := ci.(ci_ind); ci_npar := ci_npar ci;
+       ci_relevance := Irrelevant |}
+    (entry_predicate X) sX mdecl idecl indices predctx.
+Proof using All.
+  intros hX hrel.
+  destruct hside as [eq_npars wf_pred cons wf_pctx conv_pctx hae her
+                     ind_inst not_cofinite no_projs indices_eq].
+  constructor; try assumption. exact (helim sX).
+Qed.
 
 (** The emitted match, typed at the field's type. *)
 Lemma entry_typing (rest : context) (d : context_decl) (X : term) (sX : sort) :
@@ -384,11 +412,7 @@ Proof using All.
   (* the side conditions: everything but the elimination is the rule's own,
      since the emitted predicate shares its parameters, instance and binder
      names, and so has the very same predicate context *)
-  assert (hside' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ
-                     {| ci_ind := ci.(ci_ind); ci_npar := ci_npar ci;
-                        ci_relevance := Irrelevant |}
-                     (entry_predicate X) sX mdecl idecl indices predctx).
-  { constructor; try assumption. exact (helim sX). }
+  pose proof (hside' := entry_side_conditions X sX hX hrel).
   assert (hcase : Σ ;;; Γ |- tCase ci_br (entry_predicate X) c
                     [mk_branch bctx (tRel (#|cbctx| - S #|rest|))]
                   : mkApps (it_mkLambda_or_LetIn predctx (lift0 #|predctx| X))
@@ -443,12 +467,17 @@ Proof using All.
   now rewrite !forget_types_fold_context_k.
 Qed.
 
+Lemma forget_types_annots (Δ : context) :
+  Forall2 (fun na d => eq_binder_annot na d.(decl_name)) (forget_types Δ) Δ.
+Proof using Type.
+  unfold forget_types.
+  induction Δ as [|d0 Δ IH]; cbn; constructor; [reflexivity|exact IH].
+Qed.
+
 Lemma wf_branch_bctx b : wf_branch cdecl (mk_branch bctx b).
 Proof using All.
   unfold wf_branch, wf_branch_gen. cbn [bcontext].
-  rewrite forget_types_bctx. unfold forget_types.
-  induction (cstr_args cdecl) as [|d0 Δ IH]; cbn; constructor;
-    [reflexivity|exact IH].
+  rewrite forget_types_bctx. exact (forget_types_annots _).
 Qed.
 
 (** The emitted branch's context is the rule's own up to binder names: both
