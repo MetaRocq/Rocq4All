@@ -754,7 +754,15 @@ order (design of 2026-09-20).
    fixpoint application rather than that it be atom-headed. What the rule
    opens in turn is the deep lemma at a neutral match (`oj_case`), which
    compares the two normal forms component by component through
-   `closure_spine`, `closure_context` and `closure_branches`.
+   `closure_spine`, `closure_context` and `closure_branches`. The normal
+   form of a match records one spine over the parameters and the indices
+   together, so since 2026-09-21 the congruences relate the indices as
+   well. What that rule still needs is a relation between the two predicate
+   contexts and between the two branch contexts, in the form that
+   `ctxs_rel` and the branch relation take: both sides are instances of one
+   declared context at universe instances the comparator accepts, applied
+   to related parameters, so they come from the same kind of walk as
+   `tele_rel_walk`.
 
    The simulation and the presentation take those leaves as obligations
    (`SimCaseObligation`, `SimFixObligation`, `PresentCaseObligation`,
