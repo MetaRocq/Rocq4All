@@ -2623,6 +2623,56 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
   cbn [normal_form_eqb]. rw !eqb_refl eu ens. reflexivity.
 Qed.
 
+(** ** Stuck matches *)
+
+(** The right derivation of a stuck match at a relevant inductive is the
+    match rule, up to the reductions of the inferred type. The two
+    irrelevant match rules are ruled out by the relevance of the inductive,
+    which is a property of the environment and so is shared by the two
+    sides. *)
+Lemma neutral_case_right {j} (h : normal_derivation Σ j) :
+  forall Γ ci p c brs n T s, j = nj_neutral Γ (tCase ci p c brs) n T s ->
+  inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
+  ∑ mdecl idecl si sE np nctx nret nbs nc nE Tc nTc Tsp,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+    typing Σ Γ (tCase ci p c brs) (case_result_type ci mdecl idecl p p.(pindices) c) ×
+    (n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) (normal_instance p.(puinst))
+      np nctx nret nbs nc nfNil) ×
+    normal_derivation Σ (nj_spine Γ (idecl.(ind_type)@[p.(puinst)])
+      (p.(pparams) ++ p.(pindices)) np Tsp) ×
+    normal_derivation Σ (nj_context Γ (case_predicate_context ci.(ci_ind) mdecl idecl p) nctx) ×
+    normal_derivation Σ (nj_type (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+      p.(preturn) nret s) ×
+    normal_derivation Σ (nj_branches Γ ci mdecl idecl p 0 idecl.(ind_ctors) brs nbs) ×
+    normal_derivation Σ (nj_type_whnf Γ
+      (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ p.(pindices))) nE sE) ×
+    normal_derivation Σ (nj_neutral Γ c nc Tc si) ×
+    normal_derivation Σ (nj_type Γ Tc nTc si) ×
+    (normal_form_eqb Σ nE nTc = true) ×
+    whred Σ Γ (case_result_type ci mdecl idecl p p.(pindices) c) T.
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  all: try solve [solve_discr].
+  - exists mdecl, idecl, si, sE, np, nctx, nret, nbs, nc, nE, Tc, nTc, T.
+    split; [exact d|]. split; [exact t|]. split; [reflexivity|]. split; [exact h2|].
+    split; [exact h3|]. split; [exact h4|]. split; [exact h5|]. split; [exact h6|].
+    split; [exact h7|]. split; [exact h8|]. split; [exact e0|]. apply whred_refl.
+  (* the two irrelevant match rules ask that the inductive be irrelevant *)
+  - exfalso. destruct d; congruence.
+  - exfalso. congruence.
+  - match goal with IH : forall Γ ci p c brs n T s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+      destruct (IH _ _ _ _ _ _ _ _ eq_refl ltac:(assumption))
+        as (md & id & si0 & sE0 & np0 & nctx0 & nret0 & nbs0 & nc0 & nE0 & Tc0 & nTc0 & Tsp
+            & hd & ht & -> & hsp & hct & hret & hbr & hE & hc & hTc & eE & r) end.
+    exists md, id, si0, sE0, np0, nctx0, nret0, nbs0, nc0, nE0, Tc0, nTc0, Tsp.
+    split; [exact hd|]. split; [exact ht|]. split; [reflexivity|]. split; [exact hsp|].
+    split; [exact hct|]. split; [exact hret|]. split; [exact hbr|]. split; [exact hE|].
+    split; [exact hc|]. split; [exact hTc|]. split; [exact eE|].
+    match goal with H : normal_derivation _ (nj_red_type _ _ _ _) |- _ => inversion H; subst end.
+    eapply whred_trans; eassumption.
+Qed.
+
 (** * The deep closure lemma
 
     By induction on the left derivation. The rules for sorts, products,
