@@ -1000,15 +1000,24 @@ order (design of 2026-09-20).
    K_prop (nj_type ... R nT sT)`, because the reduct only appears once
    `branch_type_spine_subst` has produced the spine.
 
-   What is left is the `branches_rel` builder itself: an induction over
-   the constructor list in lockstep with the two `All2i` of
-   `case_branch_typing` and the `clos_brs` the relation carries. It is
-   bookkeeping rather than mathematics, but it has to carry
-   `declared_constructor` through the index shift of the induction, to
-   thread the per-branch instances of the deep lemma, and to derive the
-   parameter substitution that `case_branch_ctxs_rel` asks for once, from
-   the `ind_inst` side condition through `ctx_inst_spine_subst` and
-   `subslet_well_subst`.
+   The builder `case_branches_rel` assembles them (2026-09-21): an
+   induction over the constructor list in lockstep with the two `All2i`
+   of `case_branch_typing` and the `clos_brs` the relation carries,
+   carrying `declared_constructor` through the index shift as a lookup
+   hypothesis over `nth_error`. It takes the deep lemma as the hypothesis
+   `forall j, normal_derivation Σ j -> K_prop j`, which is exactly the
+   type of `deep_closure`, so the caller passes that theorem; the
+   per-branch instance at a reduct is then `deep_type_reduct` followed by
+   it. Two small things it has to work around: `wf_branch` lives in
+   `Prop`, so the head and tail of `Forall2 wf_branch` are extracted
+   inside `assert`s whose goals are propositions, as the inversions of
+   `assumption_context` are; and `+` is `sum` under `type_scope`, so the
+   index arithmetic in its statement is written `(k + i)%nat`.
+
+   What the builder still asks its caller for is the parameter
+   substitution that `case_branch_ctxs_rel` needs, which the `ind_inst`
+   side condition gives through `ctx_inst_spine_subst` and
+   `subslet_well_subst`, and the two return-type typings.
 
    Those two are combined in `clos_rel_of_telescope_app`: two lifted
    lambda telescopes applied to related spines of themselves are related
