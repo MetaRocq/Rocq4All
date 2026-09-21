@@ -973,6 +973,22 @@ Fixpoint case_headed (t : term) : bool :=
   | _ => false
   end.
 
+Lemma atom_head_not_case {t} : atom_head t = true -> case_headed t = false.
+Proof using Type. induction t; cbn; try discriminate; try reflexivity; auto. Qed.
+
+Lemma mkApps_fix_not_app {mfix idx args f a} :
+  isFixApp f = false -> mkApps (tFix mfix idx) args = tApp f a -> False.
+Proof using Type.
+  intros e0 e. apply (f_equal isFixApp) in e.
+  unfold isFixApp in e, e0. rw head_mkApps in e. cbn in e. rw head_tapp in e. congruence.
+Qed.
+
+Lemma case_headed_not_fix {t} : case_headed t = true -> isFixApp t = false.
+Proof using Type.
+  unfold isFixApp. induction t; cbn; try discriminate; try reflexivity.
+  intro e. rw head_tapp. exact (IHt1 e).
+Qed.
+
 Lemma case_headed_mkApps t l : case_headed (mkApps t l) = case_headed t.
 Proof using Type.
   revert t. induction l as [|a l IH]; intro t; [reflexivity|]. cbn. now rw IH.

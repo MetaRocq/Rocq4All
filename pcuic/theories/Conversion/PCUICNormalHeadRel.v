@@ -14,7 +14,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSigmaCalculus PCUICInstDef PCUICTyping PCUICCumulativitySpec
-  PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin.
+  PCUICInstTyp PCUICConvStatements PCUICCumulTypingCore PCUICTypeJoin PCUICOnFreeVars PCUICCases.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalFormEquality PCUICNormalReduction PCUICNormalDet PCUICNormalSound
   PCUICNormalRename PCUICNormalInjectivity PCUICNormalComplete PCUICAlgoConvSound
@@ -273,10 +273,47 @@ Inductive neutral_rel : term -> term -> Type :=
     clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp (tConst c u) a) (tApp (tConst c u') a')
 | nr_app f f' a a' : neutral_rel f f' -> (forall c u, f <> tConst c u) ->
     clos_rel Σ Δ Δ' a a' -> neutral_rel (tApp f a) (tApp f' a')
-| nr_proj pr c c' : neutral_rel c c' -> neutral_rel (tProj pr c) (tProj pr c').
+| nr_proj pr c c' : neutral_rel c c' -> neutral_rel (tProj pr c) (tProj pr c')
+(* A match stuck on a neutral scrutinee. The components are those of the
+   congruence of the relation, and the two scrutinees are neutral. *)
+| nr_case ci p p' c c' brs brs' :
+    test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p.(pparams)| p.(pcontext) ->
+    test_context_k (fun k => on_free_vars (closedP k xpredT)) #|p'.(pparams)| p'.(pcontext) ->
+    clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+    normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true ->
+    All2 (fun d d' => (decl_name d).(binder_relevance) = (decl_name d').(binder_relevance))
+      p.(pcontext) p'.(pcontext) ->
+    wf_local Σ (Δ ,,, inst_case_predicate_context p) ->
+    wf_local Σ (Δ' ,,, inst_case_predicate_context p') ->
+    clos_rel Σ (Δ ,,, inst_case_predicate_context p) (Δ' ,,, inst_case_predicate_context p')
+      p.(preturn) p'.(preturn) ->
+    clos_brs Σ Δ Δ' p p' brs brs' ->
+    inductive_relevance Σ ci.(ci_ind) = Some Relevant ->
+    (∑ T, typing Σ Δ c T) -> (∑ T', typing Σ Δ' c' T') ->
+    neutral_rel c c' -> neutral_rel (tCase ci p c brs) (tCase ci p' c' brs').
 
-Lemma neutral_rel_atom {N N'} : neutral_rel N N' -> (atom_head N = true) × (atom_head N' = true).
-Proof using Type. induction 1; cbn; try (split; reflexivity); exact IHX. Qed.
+(** The head of a related neutral is a variable, a constant, or a match. *)
+Lemma neutral_rel_head {N N'} : neutral_rel N N' ->
+  ((atom_head N = true) × (atom_head N' = true)) +
+  ((case_headed N = true) × (case_headed N' = true)).
+Proof using Type.
+  induction 1; cbn; try (left; split; reflexivity).
+  - exact IHX.
+  - exact IHX.
+  - right; split; reflexivity.
+Qed.
+
+(** The relation between two neutral matches: the scrutinees are related. *)
+Lemma neutral_rel_case_inv {ci p c brs N'} :
+  neutral_rel (tCase ci p c brs) N' ->
+  ∑ p' c' brs', (N' = tCase ci p' c' brs') × neutral_rel c c' ×
+    (forall c1 Y, clos_rel Σ Δ Δ' c1 Y ->
+      clos_rel Σ Δ Δ' (tCase ci p c1 brs) (tCase ci p' Y brs')).
+Proof using Type.
+  intro h. inversion h; subst.
+  eexists _, _, _. split; [reflexivity|]. split; [eassumption|].
+  intros c1 Y hy. now apply cr_case.
+Qed.
 
 (** The same head, with related components. *)
 Inductive head_rel : term -> term -> Type :=

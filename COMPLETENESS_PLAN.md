@@ -744,9 +744,17 @@ order (design of 2026-09-20).
    of that leaf is `SimCaseFireObligation`, the three ways a match fires,
    which need the scrutinee's presentation. The presentation's leaf is only ever asked
    about a match that is already weak-head normal, so it is exactly the
-   stuck case, and it needs a rule for a stuck match in `neutral_rel`, whose
-   `neutral_rel_atom` would then have to become a disjunction, or a new
-   constructor of `head_rel` instead.
+   stuck case. `neutral_rel` now has a rule for a stuck match (`nr_case`,
+   2026-09-21), carrying the components of the congruence, the relevance of
+   the inductive and the typings of the two scrutinees, and
+   `neutral_rel_atom` has become the disjunction `neutral_rel_head`: the
+   head of a related neutral is a variable, a constant or a match. The
+   places that used the old lemma to discriminate shapes now take both
+   alternatives, and `neutral_app_right` asks that the function not be a
+   fixpoint application rather than that it be atom-headed. What the rule
+   opens in turn is the deep lemma at a neutral match (`oj_case`), which
+   compares the two normal forms component by component through
+   `closure_spine`, `closure_context` and `closure_branches`.
 
    The simulation and the presentation take those leaves as obligations
    (`SimCaseObligation`, `SimFixObligation`, `PresentCaseObligation`,
