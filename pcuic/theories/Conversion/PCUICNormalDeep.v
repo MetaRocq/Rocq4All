@@ -4087,34 +4087,41 @@ Qed.
     irrelevant match rules are ruled out by the relevance of the inductive,
     which is a property of the environment and so is shared by the two
     sides. *)
-(** The right derivation of an UNAPPLIED fixpoint: the block and the empty
-    spine over its declared type. The rule at a stuck fixpoint needs the
-    applied form, with the spine kept, which is this proof with [args] in
-    place of the empty list. *)
+(** The right derivation of a fixpoint applied to its spine: the block and
+    the spine over its declared type. [dn_neutral_app] cannot have produced
+    the term, since its function would be a fixpoint application and the
+    rule forbids exactly that. *)
+Lemma neutral_fix_app_right {j} (h : normal_derivation Σ j) :
+  forall Γ ds idx args n A s, j = nj_neutral Γ (mkApps (tFix ds idx) args) n A s ->
+  ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
+    normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
+    normal_derivation Σ (nj_spine Γ decl.(dtype) args ns A0).
+Proof using Type.
+  induction h; intros; try discriminate.
+  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
+  all: try solve [exfalso; solve_discr].
+  - (* an application: its function would be a fixpoint application *)
+    exfalso. destruct args using rev_ind; [discriminate H|].
+    rw mkApps_app in H. cbn in H. injection H as e1 e2.
+    rw e1 isFixApp_mkApps_fix in e. discriminate e.
+  - (* the fixpoint rule itself *)
+    match goal with e : mkApps (tFix _ _) _ = mkApps (tFix _ _) _ |- _ =>
+      destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 e2]; noconf e1; noconf e2 end.
+    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
+  - (* a reduction of the inferred type *)
+    match goal with IH : forall Γ ds idx args n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
+      destruct (IH _ _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds) end.
+    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
+Qed.
+
+(** The unapplied case, which is what completeness uses. *)
 Lemma neutral_fix_right {j} (h : normal_derivation Σ j) :
   forall Γ ds idx n A s, j = nj_neutral Γ (tFix ds idx) n A s ->
   ∑ decl nds ns A0, (nth_error ds idx = Some decl) × (n = nfFix idx nds ns) ×
     normal_derivation Σ (nj_mfix Γ (fix_context ds) ds nds) ×
     normal_derivation Σ (nj_spine Γ decl.(dtype) [] ns A0).
 Proof using Type.
-  induction h; intros; try discriminate.
-  all: match goal with e : _ = nj_neutral _ _ _ _ _ |- _ => noconf e end.
-  all: try solve [solve_discr].
-  Local Ltac fix_done :=
-    eexists _, _, _, _; split; [eassumption|]; split; [reflexivity|]; split; eassumption.
-  all: first
-    [ solve [fix_done]
-    | solve [match goal with e : mkApps (tFix _ _) ?args = tFix _ _ |- _ =>
-        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
-        cbn in e; injection e as <- <- end;
-        fix_done]
-    | solve [match goal with e : tFix _ _ = mkApps (tFix _ _) ?args |- _ =>
-        destruct args using rev_ind; [|rw mkApps_app in e; discriminate e];
-        cbn in e; injection e as <- <- end;
-        fix_done]
-    | solve [match goal with IH : forall Γ ds idx n A s, nj_neutral _ _ _ _ _ = _ -> _ |- _ =>
-        destruct (IH _ _ _ _ _ _ eq_refl) as (decl & nds & ns & A0 & hnth & -> & Dm & Ds);
-        exists decl, nds, ns, A0; split; [exact hnth|]; split; [reflexivity|]; split; eassumption end] ].
+  intros Γ ds idx n A s e. exact (neutral_fix_app_right h Γ ds idx [] n A s e).
 Qed.
 
 Lemma neutral_case_right {j} (h : normal_derivation Σ j) :
