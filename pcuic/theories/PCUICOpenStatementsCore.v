@@ -48,6 +48,11 @@ Definition IotaIrrelRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Ty
                       p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl)
                       cbty.1 cbty.1) in
   declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  (* The DECLARED relevance, which [cumul_iota_irrel] carries.  Through
+     [ind_relevance_compat] it pins [ind_sort idecl] to [sProp], and that is
+     what makes the matches [make_projections] emits typeable: each is tagged
+     [Irrelevant] while its motive is a constructor FIELD's type. *)
+  idecl.(ind_relevance) = Irrelevant ->
   (forall s', is_allowed_elimination idecl.(ind_kelim) s') ->
   Σ ;;; Γ |- tCase ci p c brs : mkApps ptm (indices ++ [c]) ->
   is_irrelevant typing Σ Γ
