@@ -1763,6 +1763,58 @@ Proof using wfΣ.
     rw -hr; eapply lift_typing_impl; try exact hj; exact tr.
 Qed.
 
+(** The predicate context of a declared inductive is a well formed context
+    over the smashed parameters: its tail is the expanded index context, and
+    its [as] binder is the inductive applied to the variables of both, just
+    as the record binder of [projection_context] is. *)
+Lemma wf_ind_predicate_context_gen {ind mdecl idecl} :
+  declared_inductive Σ ind mdecl idecl ->
+  wf_local (Σ.1, ind_universes mdecl)
+    (smash_context [] (ind_params mdecl) ,,, ind_predicate_context ind mdecl idecl).
+Proof using wfΣ htel.
+  intros decli.
+  destruct (PCUICWeakeningEnvTyp.on_declared_inductive decli) as [onmib oib].
+  assert (wfpi : wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl)).
+  { pose proof (onArity oib) as ar. rw oib.(ind_arity_eq) in ar.
+    destruct ar as (_ & s & ar & _). cbn in ar.
+    rewrite <- it_mkProd_or_LetIn_app in ar.
+    pose proof (PCUICTelescopeWf.it_mkProd_or_LetIn_wf_local _ [] _ _ ar) as H.
+    rw app_context_nil_l in H. exact H. }
+  assert (wfsm : wf_local (Σ.1, ind_universes mdecl)
+    (smash_context [] (ind_params mdecl ,,, ind_indices idecl)))
+    by now apply wf_local_smash_context.
+  rw smash_context_app_expand in wfsm.
+  (* the indices are let-free, so smashing them changes nothing *)
+  assert (hlf : assumption_context (ind_indices idecl))
+    by exact (fst (assumption_context_app _ _ (htel _ _ _ decli))).
+  rw (PCUICProjFieldSort.smash_assumption_context_id _ hlf []) in wfsm. cbn in wfsm.
+  assert (hind : (Σ.1, ind_universes mdecl) ;;;
+      smash_context [] (ind_params mdecl)
+        ,,, expand_lets_ctx (ind_params mdecl) (ind_indices idecl)
+      |- mkApps (tInd ind (abstract_instance (ind_universes mdecl)))
+           (to_extended_list (smash_context [] (ind_params mdecl)
+             ,,, expand_lets_ctx (ind_params mdecl) (ind_indices idecl)))
+         : tSort (ind_sort idecl)).
+  { eapply PCUICValidityCase.type_arity_spine.
+    - eapply (type_Ind _ _ ind _ mdecl idecl); tea.
+      exact (PCUICAbstractInstance.abstract_instance_consistent _ _ (proj1 decli)).
+    - rw (subst_instance_ind_type_id decli) oib.(ind_arity_eq).
+      rewrite <- it_mkProd_or_LetIn_app.
+      assert (esm : smash_context [] (ind_params mdecl ,,, ind_indices idecl)
+        = smash_context [] (ind_params mdecl)
+            ,,, expand_lets_ctx (ind_params mdecl) (ind_indices idecl))
+        by (rw smash_context_app_expand
+              (PCUICProjFieldSort.smash_assumption_context_id _ hlf []); reflexivity).
+      rw -esm.
+      eapply PCUICValidityCase.arity_spine_it_mkProd_or_LetIn_sort.
+      + exact (on_inductive_sort decli).
+      + exact (spine_subst_smash_inv _ wfpi). }
+  rw /ind_predicate_context /=.
+  apply All_local_env_snoc; [exact wfsm|].
+  eapply has_sort_isTypeRel; [|exact hind].
+  exact (ind_relevance_compat oib).
+Qed.
+
 (** The parameters and indices of a declared inductive form a well formed
     context at every consistent instance: the declared type is the telescope
     over them of the inductive's sort. *)
