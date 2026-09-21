@@ -70,4 +70,41 @@ Proof using wfΣ isdecl hindrel hctors helim.
   - exact ind_sort_prop.
 Qed.
 
+(** Reading a binder's relevance off [sorts_local_ctx]. Lets consume no
+    entry of the sort list, so the assumption at list position [n] is not in
+    general the [n]-th sort; the induction carries both at once. *)
+Lemma sorts_local_ctx_binder_irrelevant {Σ' Γ' Δ us} :
+  sorts_local_ctx (lift_typing typing) Σ' Γ' Δ us ->
+  forallb Sort.is_prop us = true ->
+  forall n d, nth_error Δ n = Some d -> decl_body d = None ->
+  d.(decl_name).(binder_relevance) = Irrelevant.
+Proof using Type.
+  induction Δ as [|d0 Δ IH] in us |- *; intros h hp n d e hb;
+    [destruct n; discriminate e|].
+  destruct d0 as [na [b|] t].
+  - (* a let: the sort list is untouched *)
+    cbn in h. destruct h as [h1 _].
+    destruct n as [|n]; [cbn in e; injection e as <-; discriminate hb|].
+    exact (IH us h1 hp n d e hb).
+  - destruct us as [|u us]; [cbn in h; contradiction|].
+    cbn in h. destruct h as [h1 h2].
+    move: hp => /andP [hpu hpus].
+    destruct n as [|n].
+    + cbn in e. injection e as <-. cbn.
+      destruct h2 as (_ & s & _ & eu & er). cbn in eu, er. subst u.
+      destruct s as [|us0]; [cbn in er; now symmetry|discriminate hpu].
+    + exact (IH us h1 hpus n d e hb).
+Qed.
+
+(** Hence every assumption of the constructor's argument context is
+    declared irrelevant. *)
+Lemma cstr_args_binder_irrelevant n d :
+  nth_error (cstr_args cdecl) n = Some d -> decl_body d = None ->
+  d.(decl_name).(binder_relevance) = Irrelevant.
+Proof using wfΣ isdecl hindrel hctors helim.
+  intros e hb.
+  destruct fields_prop as (cs & hcs & hprop).
+  exact (sorts_local_ctx_binder_irrelevant hcs hprop n d e hb).
+Qed.
+
 End IotaIrrelSubslet.
