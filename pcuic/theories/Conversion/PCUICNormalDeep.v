@@ -2857,6 +2857,104 @@ Qed.
 
 (** The substitution of the projection context by a scrutinee and its
     parameters is typed. *)
+(** Two instances of one source under related substitutions are related
+    closures: the sources are equal up to universes in contexts that are, so
+    their normal forms agree by universe determinism, and
+    [clos_rel_of_normal] transports them along the two substitutions. This
+    is the term form of the recipe [ctxs_rel_of_sources] uses at a context. *)
+Lemma clos_rel_of_ueq_sources {Δ Δ' Ξ Ξ' σ σ' a a' A A'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Ξ| = #|Ξ'| ->
+  Σ ;;; Δ ⊢ σ : Ξ -> Σ ;;; Δ' ⊢ σ' : Ξ' -> clos_sub Σ Δ Δ' σ σ' ->
+  uctx (global_ext_constraints Σ) Ξ Ξ' ->
+  typing Σ Ξ a A -> typing Σ Ξ' a' A' ->
+  ueq (global_ext_constraints Σ) a a' ->
+  ueq (global_ext_constraints Σ) A A' ->
+  clos_rel Σ Δ Δ' a.[σ] a'.[σ'].
+Proof using wfΣ norm.
+  intros w w' el hs hs' hr hΞ ha ha' ea eA.
+  destruct (PCUICValidityFull.validity_sort_full ha) as [sA hA].
+  destruct (PCUICValidityFull.validity_sort_full ha') as [sA' hA'].
+  destruct (deep_normalization_in Ξ _ _ _ ha hA) as (nA & n & D).
+  destruct (deep_normalization_in Ξ' _ _ _ ha' hA') as (nA' & n' & D').
+  destruct (deep_normal_ueq hΞ ea eA D D') as (en & eAn & _).
+  exact (clos_rel_of_normal w w' el hs hs' hr D D' en eAn).
+Qed.
+
+(** The declared indices of a constructor, at two universe instances the
+    comparator accepts and under two related substitutions of the
+    constructor's own context, are related pointwise. Each index is typed in
+    that context by the [on_cindices] field of [on_constructor]; this is the
+    closure form of [PCUICChainProdInj.cstr_indices_conv]. *)
+Lemma cstr_indices_clos {Δ Δ' ind k mdecl idecl cdecl u u' s0 s1} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ)) u u' ->
+  wf_local Σ Δ -> wf_local Σ Δ' ->
+  subslet Σ Δ s0 ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+    ,,, cstr_args cdecl)@[u]) ->
+  subslet Σ Δ' s1 ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+    ,,, cstr_args cdecl)@[u']) ->
+  clos_list Σ Δ Δ' s0 s1 ->
+  clos_list Σ Δ Δ'
+    (map (fun t => subst0 s0 (t@[u])) (cstr_indices cdecl))
+    (map (fun t => subst0 s1 (t@[u'])) (cstr_indices cdecl)).
+Proof using wfΣ norm.
+  intros declc cu cu' hcmp w w' hsub hsub' hr.
+  assert (look : lookup_env Σ.1 (inductive_mind ind) = Some (InductiveDecl mdecl)).
+  { pose proof (hd := declc.p1.p1). unshelve eapply declared_minductive_to_gen in hd; tea. }
+  destruct (PCUICWeakeningEnvTyp.on_declared_constructor declc)
+    as [[oni oib] [cunivs [_ onc]]].
+  pose proof (hall := PCUICChainProdInj.ctx_inst_all_typed onc.(on_cindices)).
+  assert (hs0 : Σ ;;; Δ ⊢ (s0 ⋅n ids)
+    : (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,, cstr_args cdecl)@[u]).
+  { pose proof (hw := subslet_well_subst (Δ := []) hsub w).
+    exact (well_subst_app_inv (Γ := Δ) (PCUICInstConv.well_subst_ext _ _ _ _ _ hw (Upn_0 _))). }
+  assert (hs1 : Σ ;;; Δ' ⊢ (s1 ⋅n ids)
+    : (arities_context (ind_bodies mdecl) ,,, ind_params mdecl ,,, cstr_args cdecl)@[u']).
+  { pose proof (hw := subslet_well_subst (Δ := []) hsub' w').
+    exact (well_subst_app_inv (Γ := Δ') (PCUICInstConv.well_subst_ext _ _ _ _ _ hw (Upn_0 _))). }
+  apply clos_list_of_All2, All2_map.
+  eapply All_All2; [exact hall|].
+  intros t (A & hA). cbn in hA.
+  rw !subst0_inst.
+  refine (clos_rel_of_ueq_sources w w' _ hs0 hs1
+    (clos_sub_consn (All2_of_clos_list hr) (clos_sub_ids Σ Δ Δ'))
+    (uctx_subst_instance _ _ hcmp) _ _ _ _).
+  - len.
+  - exact (typing_subst_instance_decl Σ _ _ _ (inductive_mind ind) (InductiveDecl mdecl) u
+             wfΣ look (unlift_TermTyp hA) cu).
+  - exact (typing_subst_instance_decl Σ _ _ _ (inductive_mind ind) (InductiveDecl mdecl) u'
+             wfΣ look (unlift_TermTyp hA) cu').
+  - now apply ueq_subst_instance.
+  - now apply ueq_subst_instance.
+Qed.
+
+(** The index half of a branch spine: the two lists are the declared indices
+    at the two predicates' parameters and instances. *)
+Lemma branch_indices_clos {Δ Δ' Ξ Ξ' ind k mdecl idecl cdecl p p'} :
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+  #|Ξ| = #|cstr_args cdecl| -> #|Ξ'| = #|cstr_args cdecl| ->
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) p.(puinst) ->
+  consistent_instance_ext Σ (ind_universes mdecl) p'.(puinst) ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ))
+    p.(puinst) p'.(puinst) ->
+  clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+  subslet Σ (Δ ,,, Ξ) (branch_index_subst ind mdecl cdecl p)
+    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+      ,,, cstr_args cdecl)@[p.(puinst)]) ->
+  subslet Σ (Δ' ,,, Ξ') (branch_index_subst ind mdecl cdecl p')
+    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+      ,,, cstr_args cdecl)@[p'.(puinst)]) ->
+  clos_list Σ (Δ ,,, Ξ) (Δ' ,,, Ξ')
+    (branch_indices ind mdecl cdecl p) (branch_indices ind mdecl cdecl p').
+Proof using wfΣ norm.
+  intros wΞ wΞ' eΞ eΞ' declc cu cu' hcmp hpars hsub hsub'.
+  exact (cstr_indices_clos declc cu cu' hcmp wΞ wΞ' hsub hsub'
+    (branch_index_subst_clos wΞ wΞ' eΞ eΞ' declc.p1.p1 cu cu' hcmp hpars)).
+Qed.
+
 Lemma proj_subst_typed {Γ p mdecl idecl cdecl pdecl u c args} :
   wf_local Σ Γ -> declared_projection Σ p mdecl idecl cdecl pdecl ->
   typing Σ Γ c (mkApps (tInd p.(proj_ind) u) args) -> #|args| = mdecl.(ind_npars) ->
