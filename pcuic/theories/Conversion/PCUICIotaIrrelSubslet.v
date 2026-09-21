@@ -254,36 +254,61 @@ Let mp (ctx_args : context) :=
     matches. [type_Case] proves it; nine of the ten side conditions come
     from the outer match and [elim_relevance] is [cbctx_field_irrelevant]. *)
 Definition ProjEntryTyping : Type :=
-  forall (rest : context) (d : context_decl),
+  forall (pre rest : context) (d : context_decl),
+    cbctx = pre ++ (d :: rest) ->
     decl_body d = None ->
     Σ ;;; Γ |- hd (tRel 0) (mp (d :: rest))
             : subst0 (mp rest) (expand_lets rest d.(decl_type)).
 
-(** The let entries are the branch context's own definitions, substituted. *)
-Definition LetEntryTyping : Type :=
-  forall (rest : context) (d : context_decl) b s,
-    decl_body d = Some b ->
-    subslet Σ Γ s rest ->
-    Σ ;;; Γ |- subst0 s b : subst0 s d.(decl_type).
+Context (hentry : ProjEntryTyping).
+Context (wfctx : wf_local Σ (Γ ,,, cbctx)).
 
-Context (hentry : ProjEntryTyping) (hlet : LetEntryTyping).
+(** A definition of the branch context is typed under the substitution
+    already built. This is the declaration's own judgement, read off the
+    context being well formed, and then substituted. *)
+Lemma let_entry_typing pre rest d b s :
+  cbctx = pre ++ (d :: rest) ->
+  decl_body d = Some b ->
+  subslet Σ Γ s rest ->
+  Σ ;;; Γ |- subst0 s b : subst0 s d.(decl_type).
+Proof using All.
+  intros e hb hsub.
+  assert (enth : nth_error cbctx #|pre| = Some d)
+    by (rewrite e nth_error_app_ge; [lia|];
+        rewrite Nat.sub_diag; reflexivity).
+  pose proof (hlen := nth_error_Some_length enth).
+  assert (eapp : nth_error (Γ ,,, cbctx) #|pre| = Some d)
+    by (rewrite nth_error_app_lt; [exact hlen|exact enth]).
+  pose proof (od := All_local_env_nth_error wfctx eapp).
+  assert (eskip : skipn (S #|pre|) (Γ ,,, cbctx) = Γ ,,, rest).
+  { unfold app_context. rewrite skipn_app.
+    replace (S #|pre| - #|cbctx|) with 0 by lia.
+    rewrite skipn_0. f_equal.
+    rewrite {1}e skipn_app skipn_all2; [lia|].
+    replace (S #|pre| - #|pre|) with 1 by lia. reflexivity. }
+  rewrite eskip in od.
+  destruct d as [dna dbody dty]. cbn in hb. subst dbody. cbn in od |- *.
+  pose proof (hbt := unlift_TermTyp od). cbn in hbt.
+  exact (substitution (Γ := Γ) (Γ' := rest) (Δ := []) (s := s) hsub hbt).
+Qed.
 
 Lemma projs_subslet (ctx_args : context) :
+  forall pre, cbctx = pre ++ ctx_args ->
   ∑ s, (context_subst ctx_args (List.rev (mp ctx_args)) s)
        × subslet Σ Γ s ctx_args.
-Proof using wfΣ hentry hlet.
-  induction ctx_args as [|d rest IH].
+Proof using All.
+  induction ctx_args as [|d rest IH]; intros pre e.
   - exists []. cbn. split; [constructor|constructor].
-  - destruct IH as (s & hcs & hsub).
+  - destruct (IH (pre ++ [d]) ltac:(rewrite e -app_assoc; reflexivity))
+      as (s & hcs & hsub).
     destruct d as [dna dbody dty].
     destruct dbody as [b|]; cbn in *.
     1:{ (* a definition: [make_projections] emits nothing, and the entry is
            the declaration's own body under the substitution so far *)
         exists (subst0 s b :: s). split.
         - exact (context_subst_def _ _ _ dna b dty hcs).
-        - exact (cons_let_def _ _ _ _ _ _ _ hsub
-                   (hlet rest {| decl_name := dna; decl_body := Some b;
-                                 decl_type := dty |} b s eq_refl hsub)). }
+        - refine (cons_let_def _ _ _ _ _ _ _ hsub _).
+          exact (let_entry_typing pre rest _ b s e eq_refl hsub). }
     (* an assumption: the emitted match is appended to the argument list and
        heads the substitution *)
     eexists. split.
@@ -293,8 +318,7 @@ Proof using wfΣ hentry hlet.
        at, by the smashed reading of the substitution so far *)
     rewrite (context_subst_subst_expand_lets _ _ _ _ 0 hcs).
     rewrite List.rev_involutive.
-    exact (hentry rest {| decl_name := dna; decl_body := None;
-                          decl_type := dty |} eq_refl).
+    exact (hentry pre rest _ e eq_refl).
 Qed.
 
 End Subst.
