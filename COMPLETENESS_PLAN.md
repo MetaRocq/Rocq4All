@@ -822,11 +822,15 @@ order (design of 2026-09-20).
    indices changes nothing, which lines the expanded index context of the
    declaration up with the one the predicate context names.
 
-   What is left for the predicate context is the assembly:
-   `assumption_context` of `p.(pcontext)` (from the same let-freeness,
-   through the alpha), the well-formedness of the source at the match's own
-   binder names (`wf_local_alpha` applied to
-   `wf_ind_predicate_context`), and the substitution
+   What is left for the predicate context is the assembly, for which
+   `eq_context_upto_names_subst_instance`, `assumption_context_alpha` and
+   `assumption_context_subst_instance` carry the three commutations it
+   needs between binder names, universe instances and contexts of
+   assumptions. It has to put together: `assumption_context` of
+   `p.(pcontext)` (from the same let-freeness, through the alpha), the
+   well-formedness of the source at the match's own binder names
+   (`wf_local_alpha` applied to `wf_ind_predicate_context`), and the
+   substitution
    `Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids) : smash_context []
    (ind_params mdecl)@[p.(puinst)]`, which the case side condition
    `ind_inst` gives through `ctx_inst_spine_subst` and
