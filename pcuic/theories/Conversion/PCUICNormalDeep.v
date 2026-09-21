@@ -3201,6 +3201,90 @@ Proof using wfΣ norm gaps htel hHead.
   - exact (IH _ (lifted_telescope_whred haΞ sp hbT)).
 Qed.
 
+(** The branches of two related matches are related. The three components
+    of each branch are [case_branch_ctxs_rel], [case_branch_type_rel] and
+    [case_branch_body_rel]; the induction walks the constructors, carrying
+    the declaration of each through the index shift. The deep lemma is a
+    hypothesis, since at the neutral match rule it is the induction. *)
+Lemma case_branches_rel {Δ Δ' ci mdecl idecl p p' ps ps' indices indices'} :
+  (forall j, normal_derivation Σ j -> K_prop j) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Δ| = #|Δ'| -> ctx_rel (Σ := Σ) Δ Δ' ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps mdecl idecl indices
+    (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ' ci p' ps' mdecl idecl indices'
+    (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+  Σ ;;; Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p |- p.(preturn) : tSort ps ->
+  Σ ;;; Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p' |- p'.(preturn) : tSort ps' ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ)) p.(puinst) p'.(puinst) ->
+  clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+  clos_rel Σ (Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+             (Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')
+             p.(preturn) p'.(preturn) ->
+  Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids)
+    : (smash_context [] (ind_params mdecl))@[p.(puinst)] ->
+  Σ ;;; Δ' ⊢ (List.rev p'.(pparams) ⋅n ids)
+    : (smash_context [] (ind_params mdecl))@[p'.(puinst)] ->
+  clos_sub Σ Δ Δ' (List.rev p.(pparams) ⋅n ids) (List.rev p'.(pparams) ⋅n ids) ->
+  forall (k : nat) (ctors : list constructor_body) (brs brs' : list (branch term)),
+  (forall i cdecl, nth_error ctors i = Some cdecl ->
+     declared_constructor Σ (ci.(ci_ind), (k + i)%nat) mdecl idecl cdecl) ->
+  Forall2 wf_branch ctors brs -> Forall2 wf_branch ctors brs' ->
+  All2i (fun i cdecl br =>
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ×
+    (wf_local Σ (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+       (case_predicate_term ci mdecl idecl p) i cdecl).1) ×
+     typing Σ (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+       (case_predicate_term ci mdecl idecl p) i cdecl).1)
+       (case_branch_type ci.(ci_ind) mdecl idecl p br
+         (case_predicate_term ci mdecl idecl p) i cdecl).2 (tSort ps)))
+    k ctors brs ->
+  All2i (fun i cdecl br =>
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ×
+    (wf_local Σ (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br
+       (case_predicate_term ci mdecl idecl p') i cdecl).1) ×
+     typing Σ (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br
+       (case_predicate_term ci mdecl idecl p') i cdecl).1)
+       (case_branch_type ci.(ci_ind) mdecl idecl p' br
+         (case_predicate_term ci mdecl idecl p') i cdecl).2 (tSort ps')))
+    k ctors brs' ->
+  clos_brs Σ Δ Δ' p p' brs brs' ->
+  branches_rel Δ Δ' ci mdecl idecl p p' k ctors brs brs'.
+Proof using wfΣ norm gaps htel hHead hCtorLF.
+  intros hK hass w w' elΔ hctx hside hside' hret hret' hcmp hpars hb hs hs' hr k ctors.
+  revert k.
+  induction ctors as [|cdecl ctors IH]; intros k brs brs' hdc hwb hwb' hA hA' hcb.
+  - depelim hA. depelim hA'. depelim hcb. constructor.
+  - depelim hA. depelim hA'. depelim hcb.
+    destruct p0 as (halpha & wfcb & htyT).
+    destruct p1 as (halpha' & wfcb' & htyT').
+    assert (declc : declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl).
+    { pose proof (h := hdc 0 cdecl eq_refl). rw Nat.add_0_r in h. exact h. }
+    assert (wb : wf_branch cdecl y) by (inversion hwb; assumption).
+    assert (wb' : wf_branch cdecl y0) by (inversion hwb'; assumption).
+    pose proof (hargs := hCtorLF _ _ _ _ _ declc).
+    pose proof (hc0 := hside). destruct hc0 as [_ _ cu _ _ _ _ _ _ _ _].
+    pose proof (hc0' := hside'). destruct hc0' as [_ _ cu' _ _ _ _ _ _ _ _].
+    pose proof (hcs := case_branch_ctxs_rel w w' declc cu cu' hcmp halpha halpha'
+      hs hs' hr wfcb wfcb').
+    pose proof (hctxb := ctx_rel_of_ctxs hctx wfcb wfcb' hcs).
+    destruct (deep_type_normalization_in _ _ _ htyT) as [nT DT].
+    destruct (deep_type_normalization_in _ _ _ htyT') as [nT' DT'].
+    pose proof (hty := case_branch_type_rel hass hargs declc hside hside' wb wb'
+      halpha halpha' hret hret' wfcb wfcb' elΔ hctxb hcmp hpars hb DT DT'
+      (fun R rr => hK _ (deep_type_reduct gaps (whred_typing gaps hHead htyT rr) rr DT))).
+    pose proof (hbody := case_branch_body_rel halpha halpha' c).
+    constructor; [exact hcs|exact hty|exact hbody|].
+    refine (IH (S k) r r0 _ _ _ hA hA' hcb).
+    + intros i1 cdecl0 hnth.
+      pose proof (h := hdc (S i1) cdecl0 hnth).
+      assert (ee : (k + S i1 = S k + i1)%nat) by lia.
+      rw -ee. exact h.
+    + inversion hwb; assumption.
+    + inversion hwb'; assumption.
+Qed.
+
+
 Lemma proj_subst_typed {Γ p mdecl idecl cdecl pdecl u c args} :
   wf_local Σ Γ -> declared_projection Σ p mdecl idecl cdecl pdecl ->
   typing Σ Γ c (mkApps (tInd p.(proj_ind) u) args) -> #|args| = mdecl.(ind_npars) ->
