@@ -119,7 +119,7 @@ Lemma nth_error_cstr_branch_context n d :
   nth_error (cstr_branch_context ci.(ci_ind) mdecl cdecl) n = Some d ->
   ∑ d0, (nth_error (cstr_args cdecl) n = Some d0)
         × (d.(decl_name) = d0.(decl_name))
-        × (decl_body d0 = None -> decl_body d = None).
+        × (decl_body d = None <-> decl_body d0 = None).
 Proof using Type.
   unfold cstr_branch_context, expand_lets_ctx, expand_lets_k_ctx.
   rewrite nth_error_subst_context.
@@ -134,7 +134,102 @@ Proof using Type.
   noconf es. noconf el. intro e. noconf e.
   exists d0. split; [reflexivity|]. split.
   - reflexivity.
-  - destruct d0 as [na [b|] t]; cbn; [discriminate|reflexivity].
+  - destruct d0 as [na [b|] t]; cbn; split; (discriminate || reflexivity).
 Qed.
+
+Lemma nth_error_map2 {A B C} (f : A -> B -> C) (l1 : list A) (l2 : list B) n x :
+  nth_error (map2 f l1 l2) n = Some x ->
+  ∑ a b, (nth_error l1 n = Some a) × (nth_error l2 n = Some b) × (x = f a b).
+Proof using Type.
+  induction l1 as [|a l1 IH] in l2, n |- *; cbn; [destruct n; discriminate|].
+  destruct l2 as [|b l2]; cbn; [destruct n; discriminate|].
+  destruct n as [|n]; cbn.
+  - intro e. noconf e. now exists a, b.
+  - exact (IH l2 n).
+Qed.
+
+(** [inst_case_context] is a substitution after a universe instantiation, so
+    it too keeps the binder and the body shape. *)
+Lemma nth_error_pre_case_branch_context params puinst n d :
+  nth_error (pre_case_branch_context_gen ci.(ci_ind) mdecl cdecl params puinst) n
+    = Some d ->
+  ∑ d0, (nth_error (cstr_branch_context ci.(ci_ind) mdecl cdecl) n = Some d0)
+        × (d.(decl_name) = d0.(decl_name))
+        × (decl_body d = None <-> decl_body d0 = None).
+Proof using Type.
+  unfold pre_case_branch_context_gen, inst_case_context.
+  rewrite nth_error_subst_context.
+  rewrite nth_error_map.
+  destruct (nth_error (cstr_branch_context ci.(ci_ind) mdecl cdecl) n)
+    as [d0|] eqn:e0; cbn; [|discriminate].
+  intro e. noconf e. exists d0. split; [reflexivity|]. split.
+  - reflexivity.
+  - destruct d0 as [na [b|] t]; cbn; split; (discriminate || reflexivity).
+Qed.
+
+Section Branch.
+Context (p : predicate term) (br : branch term).
+Context (halpha : eq_context_upto_names br.(bcontext)
+                    (cstr_branch_context ci.(ci_ind) mdecl cdecl)).
+
+Let cbctx := case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl.
+
+(** Every assumption of the branch context is declared irrelevant. The
+    binders are the BRANCH's, overwritten by [set_binder_name], so the link
+    back to the constructor is [eq_context_upto_names], which compares
+    annotations and therefore relevances. *)
+Lemma cbctx_binder_irrelevant n d :
+  nth_error cbctx n = Some d -> decl_body d = None ->
+  d.(decl_name).(binder_relevance) = Irrelevant.
+Proof using wfΣ isdecl hindrel hctors helim halpha.
+  unfold cbctx, case_branch_context, case_branch_context_gen.
+  intros e hb.
+  destruct (nth_error_map2 _ _ _ _ _ e) as (na0 & dpre & ena & epre & ->).
+  cbn in hb |- *.
+  rewrite nth_error_map in ena.
+  destruct (nth_error br.(bcontext) n) as [dbr|] eqn:ebr; cbn in ena;
+    [|discriminate ena].
+  noconf ena.
+  destruct (All2_nth_error_Some _ _ halpha ebr) as [dc [edc hdc]].
+  destruct (nth_error_pre_case_branch_context p.(pparams) p.(puinst) n dpre epre)
+    as (dc' & edc' & ename' & ebody').
+  rewrite edc in edc'. noconf edc'.
+  destruct hdc as [na na' T heq|na na' b T heq].
+  - (* an assumption on both sides: the relevance travels along the alpha
+       relation and then down to the constructor's own binder *)
+    destruct (nth_error_cstr_branch_context n _ edc) as (d0 & e0 & ename & ebody).
+    cbn. unfold eq_binder_annot in heq. rewrite heq.
+    cbn in ename. rewrite ename.
+    eapply cstr_args_binder_irrelevant; [exact e0|].
+    apply ebody. reflexivity.
+  - (* a definition: the pre-context entry would carry a body too *)
+    exfalso. cbn in ebody'. apply ebody' in hb. discriminate hb.
+Qed.
+
+(** And so every field's TYPE is irrelevant, which is what the motive of
+    each generated match has to be for [elim_relevance]. The sort comes from
+    the branch context being well formed; the relevance comes from the
+    binder, by the lemma above. *)
+Lemma cbctx_field_irrelevant Γ n d :
+  wf_local Σ (Γ ,,, cbctx) ->
+  nth_error cbctx n = Some d -> decl_body d = None ->
+  is_irrelevant typing Σ (Γ ,,, skipn (S n) cbctx) (decl_type d).
+Proof using wfΣ isdecl hindrel hctors helim halpha.
+  intros wfctx e hb.
+  pose proof (hlen := nth_error_Some_length e).
+  assert (eapp : nth_error (Γ ,,, cbctx) n = Some d)
+    by (rewrite nth_error_app_lt; [exact hlen|exact e]).
+  pose proof (od := All_local_env_nth_error wfctx eapp).
+  assert (eskip : skipn (S n) (Γ ,,, cbctx) = Γ ,,, skipn (S n) cbctx)
+    by (unfold app_context; rewrite skipn_app; rewrite (proj2 (Nat.sub_0_le _ _));
+        [lia|rewrite skipn_0; reflexivity]).
+  rewrite eskip in od.
+  destruct d as [dna dbody dty]. cbn in hb. subst dbody. cbn in od |- *.
+  destruct od as (_ & s & hs & _ & er). cbn in hs, er.
+  exists s. split; [exact hs|].
+  rewrite er. exact (cbctx_binder_irrelevant n _ e eq_refl).
+Qed.
+
+End Branch.
 
 End IotaIrrelSubslet.
