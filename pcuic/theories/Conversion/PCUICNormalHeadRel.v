@@ -531,6 +531,8 @@ Definition PresentStuckObligation : Type :=
 Definition PresentCaseObligation : Type :=
   forall ci p p' c c' brs brs' l l',
     clos_rel Σ Δ Δ' (tCase ci p c brs) (tCase ci p' c' brs') ->
+    (forall c1 X, clos_rel Σ Δ Δ' c1 X ->
+      clos_rel Σ Δ Δ' (tCase ci p c1 brs) (tCase ci p' X brs')) ->
     spine_prop (Σ := Σ)
       (fun T T' => sim_hyp (Σ := Σ) (Δ := Δ) (Δ' := Δ') T T' -> present_stmt T T') Δ Δ' c c' ->
     All2 (frame_rel (Σ := Σ) Δ Δ') l l' ->
