@@ -1029,14 +1029,19 @@ order (design of 2026-09-20).
    `spine_prod_telescope` moved from PCUICNormalCompleteness.v into this
    file so that the spine relation can be built here.
 
-   Two ingredients are still missing. The first is the parameter
-   substitution `Σ ;;; Γ ⊢ (List.rev p.(pparams) ⋅n ids) : (smash_context
-   [] (ind_params mdecl))@[p.(puinst)]` that `case_pred_ctxs_rel` and
-   `case_branches_rel` ask for: `ctx_inst_spine_subst` turns the
-   `ind_inst` side condition into a spine over the parameters AND the
-   indices, so the parameter prefix has to be split off, and the smash is
-   the identity because `ind_telescope_let_free` makes the parameters an
-   assumption context. The second is the type link. It cannot be read off
+   The parameter substitution is proved (`case_params_subst_typed`,
+   2026-09-21): `ctx_inst_spine_subst` turns the `ind_inst` side
+   condition into a spine over the parameters AND the indices, whose
+   substitution is the reversed spine because the declared telescope is
+   let-free, so `subslet_app_inv` splits off the parameter prefix once
+   the index count is known, which comes from `ctx_inst_length` and
+   `onNpars`. The smash is then the identity, again by let-freeness, and
+   `subslet_well_subst` at the empty extension followed by
+   `well_subst_app_inv` turns the subslet into the substitution the two
+   context relations ask for. It has to sit below `well_subst_app_inv` in
+   the file, which is why it is not next to `case_pred_ctxs_rel`.
+
+   What is still missing is the type link. It cannot be read off
    `case_result_type_rel` directly, because the inferred type the
    derivation ends at is a REDUCT of the result type, and `clos_rel` is
    not stable under reduction; the route is the one the branch types

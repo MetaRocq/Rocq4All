@@ -2005,6 +2005,8 @@ Qed.
     declared predicate context, at a universe instance the comparator
     accepts and at its own parameters, so the two are instances of sources
     whose normal forms agree. *)
+
+
 Lemma case_pred_ctxs_rel {Δ Δ' ci mdecl idecl p p'}
   (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
   (hd : declared_inductive Σ ci.(ci_ind) mdecl idecl)
@@ -2837,6 +2839,53 @@ Proof using Type.
   intros [ht hu]. split.
   - intros x decl e. apply ht. unfold app_context. rw nth_error_app_lt; [exact (nth_error_Some_length e)|exact e].
   - intros x decl e. apply hu. unfold app_context. rw nth_error_app_lt; [exact (nth_error_Some_length e)|exact e].
+Qed.
+
+(** The parameters of a match, as a typed substitution for the declared
+    parameter context. This is the one hypothesis [case_pred_ctxs_rel] and
+    [case_branch_ctxs_rel] ask their caller for; the [ind_inst] side
+    condition gives a spine over the parameters and the indices together,
+    whose parameter prefix this splits off. *)
+Lemma case_params_subst_typed {Γ ci mdecl idecl p ps indices} :
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  wf_local Σ Γ ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl indices
+    (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  Σ ;;; Γ ⊢ (List.rev p.(pparams) ⋅n ids)
+    : (smash_context [] (ind_params mdecl))@[p.(puinst)].
+Proof using wfΣ norm.
+  intros hass hd w hside.
+  pose proof (hs0 := hside). destruct hs0 as [_ wfpred cu _ _ _ _ indinst _ _ _].
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  pose proof (wfΞ := ind_params_indices_wf hd cu).
+  assert (hass' : assumption_context ((ind_params mdecl ,,, ind_indices idecl)@[puinst p]))
+    by (apply assumption_context_subst_instance; exact hass).
+  assert (wfΓΞ : wf_local Σ (Γ ,,, (ind_params mdecl ,,, ind_indices idecl)@[puinst p]))
+    by (apply weaken_wf_local; assumption).
+  destruct (PCUICCasePredicate.ctx_inst_spine_subst wfΓΞ indinst) as [s sp].
+  destruct sp as [_ _ hcs hsub].
+  pose proof (es := PCUICChainProdInj.context_subst_assumption_rev hass' hcs).
+  rw PCUICUnivSubstitutionConv.subst_instance_app_ctx in hsub.
+  destruct (subslet_app_inv hsub) as [hpar _].
+  (* the spine runs over the parameters and the indices; keep the prefix *)
+  assert (eli : #|indices| = #|ind_indices idecl|).
+  { pose proof (hl := PCUICChainProdInj.ctx_inst_length indinst).
+    len in hl.
+    pose proof (hnp := onNpars (PCUICWeakeningEnvTyp.on_declared_inductive hd).1).
+    pose proof (e1 := PCUICChainProdInj.assumption_context_len hassp).
+    pose proof (e2 := PCUICChainProdInj.assumption_context_len hassi).
+    rw (proj1 wfpred) in hl.
+    rw context_assumptions_rev context_assumptions_subst_instance
+       !context_assumptions_app in hl. lia. }
+  assert (eskip : skipn #|(ind_indices idecl)@[puinst p]| s = List.rev (pparams p)).
+  { rw es List.rev_app_distr subst_instance_length -eli -(List.length_rev indices).
+    apply skipn_all_app. }
+  rw eskip in hpar.
+  (* the parameters are let-free, so smashing them changes nothing *)
+  rw (PCUICProjFieldSort.smash_assumption_context_id _ hassp []).
+  pose proof (hw := subslet_well_subst (Δ := []) hpar w).
+  exact (well_subst_app_inv (Γ := Γ) (PCUICInstConv.well_subst_ext _ _ _ _ _ hw (Upn_0 _))).
 Qed.
 
 (** The instances of the projection context, and of the field type in it. *)
