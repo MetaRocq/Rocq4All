@@ -985,6 +985,31 @@ order (design of 2026-09-20).
    forms. It takes the `K_prop` instance as a hypothesis, because at the
    neutral match rule that comes from the induction.
 
+   The branch types of two related matches are now related
+   (`case_branch_type_rel`, 2026-09-21), which is the third and last
+   component of `branches_rel` to be proved: the context component is
+   `case_branch_ctxs_rel`, the body component `case_branch_body_rel`.
+   It reads both branch types through `branch_type_spine_subst`, relates
+   the two spines by `branch_indices_clos` and `branch_ctor_clos`, lifts
+   the return type over the branch context by `weakening_typing`, and
+   hands everything to `clos_rel_of_telescope_app`. Its one non-obvious
+   side condition is that the two predicate contexts have equal length,
+   which goes through `case_predicate_context_eq` at both predicates and
+   then the alpha to the declaration. It takes the deep lemma as a
+   hypothesis quantified over the reduct, `forall R, whred ... R ->
+   K_prop (nj_type ... R nT sT)`, because the reduct only appears once
+   `branch_type_spine_subst` has produced the spine.
+
+   What is left is the `branches_rel` builder itself: an induction over
+   the constructor list in lockstep with the two `All2i` of
+   `case_branch_typing` and the `clos_brs` the relation carries. It is
+   bookkeeping rather than mathematics, but it has to carry
+   `declared_constructor` through the index shift of the induction, to
+   thread the per-branch instances of the deep lemma, and to derive the
+   parameter substitution that `case_branch_ctxs_rel` asks for once, from
+   the `ind_inst` side condition through `ctx_inst_spine_subst` and
+   `subslet_well_subst`.
+
    Those two are combined in `clos_rel_of_telescope_app`: two lifted
    lambda telescopes applied to related spines of themselves are related
    closures. That is the branch type in the shape
