@@ -734,10 +734,9 @@ order (design of 2026-09-20).
    the irrelevant-match step. The congruence case is the one the leaf's
    hypothesis is for: it follows the scrutinee's simulation and rebuilds the
    relation with the match congruence. It needs the scrutinee's `sim_hyp`,
-   hence `rigid_at` of the scrutinee, which fails for a scrutinee at a
-   record type; see the entry of 2026-09-21 in TO_REVIEW.md, where the
-   decision is to make a match at a record type fire on the eta-expansion of
-   its scrutinee, as Lean does. The presentation's leaf is only ever asked
+   hence `rigid_at` of the scrutinee, which typing provides: the field
+   `no_projs` of `case_side_conditions` rules out a match on a record type,
+   so the scrutinee is at an inductive type with no eta rule. The presentation's leaf is only ever asked
    about a match that is already weak-head normal, so it is exactly the
    stuck case, and it needs a rule for a stuck match in `neutral_rel`, whose
    `neutral_rel_atom` would then have to become a disjunction, or a new
