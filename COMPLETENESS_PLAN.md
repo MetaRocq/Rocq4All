@@ -948,16 +948,27 @@ order (design of 2026-09-20).
    inducting on `clos_list` directly generalizes the two contexts, since
    the relation is mutual, so proofs go through `All2`.
 
-   What is left for the branch types is the index half of the spine, and
-   then the assembly. The indices are instances of the declared
-   `cstr_indices` at the two parameter substitutions and universe
-   instances, so they follow the recipe of `ctxs_rel_of_sources` in its
-   list form: pointwise `clos_rel_of_normal`, with the source derivations
-   coming from the typings of `cstr_indices` in the constructor's own
-   context, that is the `on_cindices` field of `on_constructor`, and their
-   normal forms agreeing by `deep_normal_ueq`. The substitution they need
-   is typed by `PCUICBranchSpine.branch_decl_subslet` and related by
-   `branch_index_subst_clos`. The assembly then reads the spine
+   The index half is proved too (2026-09-21). Its general tool is
+   `clos_rel_of_ueq_sources`, the TERM form of the recipe
+   `ctxs_rel_of_sources` uses at a context: two sources equal up to
+   universes, in contexts that are, under two related typed
+   substitutions, are related closures, since their normal forms agree by
+   `deep_normal_ueq` and `clos_rel_of_normal` transports them. On top of
+   it, `cstr_indices_clos` relates the declared indices of a constructor
+   at two instances the comparator accepts under two related
+   substitutions of the constructor's own context; each index is typed
+   there by the `on_cindices` field of `on_constructor`, reached through
+   `PCUICChainProdInj.ctx_inst_all_typed` and moved to an instance by
+   `typing_subst_instance_decl`. It is the closure form of
+   `PCUICChainProdInj.cstr_indices_conv`, which does the same for
+   declarative conversion, and `branch_indices_clos` is its instance at
+   the branch substitution, whose typing is
+   `PCUICBranchSpine.branch_decl_subslet` and whose relation is
+   `branch_index_subst_clos`. The substitution is turned from a `subslet`
+   into a function by `subslet_well_subst` at the empty extension
+   followed by `well_subst_app_inv`, as `proj_subst_typed` does.
+
+   What is left for the branch types is the assembly. It reads the spine
    substitution of `branch_type_spine_subst` as `List.rev` of the spine,
    turns it into a `clos_sub` over the predicate context extended by the
    shift past the branch context, and transports the closure of the two
