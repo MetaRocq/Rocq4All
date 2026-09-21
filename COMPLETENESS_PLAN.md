@@ -1215,56 +1215,24 @@ order (design of 2026-09-20).
    deep lemma on the left and by `deep_type_ueq` on the right, and
    `clos_rel_of_nf` rebuilds the closure.
 
-   Every ingredient of the walk is now in place (2026-09-21), and the
-   builder is the induction that assembles them. `spine_cons_right`
-   already existed and inverts the right spine at a non-empty argument
-   list, absorbing lets and steps into one reduction to a product, which
-   is why `tele_rel` needs no clause for either; `spine_nil_red` is its
-   empty counterpart, reducing the type to the result type.
-   `clos_rel_red2` moves a closure across a weak-head reduction on either
-   side, which the walk needs at both ends: on the left to expose the
-   product the derivation reduced to, on the right to reach the result
-   type the derivation stops at. `type_link_of_clos` and `link_prod` then
-   split both products with related domain and codomain, and
-   `clos_rel_ueq_r` absorbs the `ueq` slack `link_prod` leaves on the
-   right. The step is: invert both sides, build the link, split, upgrade,
-   emit `tr_cons`, and recurse on the two codomains instantiated by the
-   argument (`clos_rel_inst` along `a ⋅ ids`, typed by
-   `well_subst_cons`); at the empty spine, `tr_nil` and `clos_rel_red2`
-   give the two result types.
+   The spine walk is proved (`tele_rel_of_clos`, 2026-09-21): two
+   related types, applied to related spines, give a related telescope AND
+   related result types, which is what a stuck fixpoint needs at both
+   ends, for its normal form and for its inferred type. It takes the deep
+   lemma as a hypothesis, as the other builders do.
 
-   One obstacle remains at the step, and it is the only one left.
-   `link_prod` returns the right product only up to `ueq`, in the context
-   extended by ITS binder `vass na0 A0`, while `tr_cons` wants the binder
-   the right derivation reduced to, `vass na' A'`. Upgrading the domain
-   is `clos_rel_ueq_r`; upgrading the CODOMAIN is not, because its
-   closure lives in the wrong right context, and no lemma moves a closure
-   across a `uctx`-equal right context.
-
-   The way out is weak-head determinism, and the change it needed is
-   made: `link_prod_red` (2026-09-21) is `link_prod` keeping the
-   reduction that found the right product. It takes the link apart, so
-   the caller names the witness the reduction starts from, and returns
-   `whred Σ Δ' P'' (tProd na0 A0 B0)` beside the components. `link_prod`
-   itself is untouched, so its present callers are unaffected. With both
-   reductions in hand, determinism at two weak-head normal products gives
-   `tProd na0 A0 B0 = tProd na' A' B'` in one step, and the domain and
-   codomain closures are already in the contexts `tr_cons` wants. The
-   builder is now the induction and nothing else.
-
-   The reasoning that led here, kept because it was wrong twice.
-   Both products are weak-head reducts of the same `T'` and both are
-   weak-head normal, so they are equal outright and the `ueq` slack is
-   vacuous; `link_prod` however does not RETURN the reduction it found,
-   although its proof has it in hand as `r'`, from `present_red`. So
-   either `link_prod` gains that component, which breaks its present
-   callers' patterns, or a variant beside it returns it. With the
-   reduction in hand, `whred` determinism at two weak-head normal
-   products gives `tProd na0 A0 B0 = tProd na' A' B'` in one step, and
-   the domain and codomain closures are already in the contexts
-   `tr_cons` wants. (An earlier note here claimed the slack was already
-   vacuous; that was wrong, because it assumed `link_prod` returned the
-   reduction.)
+   The walk is an induction on the argument list. At the empty spine,
+   `spine_nil_red` reduces each type to its result type and
+   `clos_rel_red2` carries the closure across both reductions. At a
+   cons, `spine_cons_right` inverts both sides to products, absorbing
+   lets and steps into one reduction each; `clos_rel_red2` follows the
+   left reduction; `link_prod_red` splits the right one, returning the
+   reduction that found it, so weak-head determinism identifies its
+   product with the one the right derivation reduced to and the `ueq`
+   slack disappears. `tr_cons` then takes the components directly, and
+   the tail recurses on the two codomains instantiated by the argument,
+   through `clos_rel_inst` along `a ⋅ ids` typed by `well_subst_cons`,
+   with the codomains retyped by `type_inst`.
 
    The spine has no source to walk. For an inductive, both telescopes are
    instances of ONE declared arity at two universe instances, which is

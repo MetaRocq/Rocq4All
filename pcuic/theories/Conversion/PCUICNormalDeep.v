@@ -1250,6 +1250,63 @@ Proof using Type.
     eapply whred_trans; [eapply whred1_whred; eassumption|exact r].
 Qed.
 
+(** The spine walk: two related types, applied to related spines, give a
+    related telescope and related result types. The two ends of the walk are
+    where a stuck fixpoint reads its normal form and its inferred type. *)
+Lemma tele_rel_of_clos (hK : forall j, normal_derivation Σ j -> K_prop j)
+  {Δ Δ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ') (el : #|Δ| = #|Δ'|)
+  (hctx : ctx_rel (Σ := Σ) Δ Δ') :
+  forall args args' T T' ns ns' U U' nT sT sT',
+  clos_rel Σ Δ Δ' T T' -> All2 (clos_rel Σ Δ Δ') args args' ->
+  deep_type Σ Δ T nT sT -> typing Σ Δ' T' (tSort sT') ->
+  normal_derivation Σ (nj_spine Δ T args ns U) ->
+  normal_derivation Σ (nj_spine Δ' T' args' ns' U') ->
+  tele_rel Δ Δ' T T' args args' × clos_rel Σ Δ Δ' U U'.
+Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob.
+  intro args. induction args as [|a args IH];
+    intros args' T T' ns ns' U U' nT sT sT' hc hall DT hT' D D'.
+  - depelim hall. split; [constructor|].
+    exact (clos_rel_red2 hK w w' el hctx DT hc hT'
+      (spine_nil_red D _ _ _ _ eq_refl) (spine_nil_red D' _ _ _ _ eq_refl)).
+  - depelim hall.
+    destruct (spine_cons_right D _ _ _ _ _ _ eq_refl)
+      as (na & A & B & n0 & nA & nB & sa & sb & nt & rT & -> & Da & DB & Dt).
+    destruct (spine_cons_right D' _ _ _ _ _ _ eq_refl)
+      as (na' & A' & B' & n1 & nA' & nB' & sa' & sb' & nt' & rT' & -> & Da' & DB' & Dt').
+    (* the left type reduces to a product, and the closure follows *)
+    pose proof (hPty := whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DT) rT).
+    pose proof (hcP := clos_rel_red2 hK w w' el hctx DT hc hT' rT whred_refl).
+    destruct (link_prod_red w w' hctx hPty hcP (wagree_of_red rT') hT')
+      as (na0 & A0 & B0 & r0 & er & hcA & hcB & huA & huB & hna0 & hT0).
+    (* both are weak-head normal reducts of the same type, hence equal *)
+    pose proof (ep := deep_whnf_unique_det r0 (dn_whnf_prod Σ Δ' na0 A0 B0)
+      rT' (dn_whnf_prod Σ Δ' na' A' B')).
+    noconf ep.
+    (* the argument is typed on both sides, so it extends the substitutions *)
+    pose proof (hat := (deep_normal_typing _ _ _ _ _ _ Da).2).
+    pose proof (hat' := (deep_normal_typing _ _ _ _ _ _ Da').2).
+    assert (hs : Σ ;;; Δ ⊢ (a ⋅ ids) : (Δ ,, vass na A)).
+    { apply well_subst_cons; [exact (well_subst_ids w)|now rw subst_ids]. }
+    assert (hs' : Σ ;;; Δ' ⊢ (y ⋅ ids) : (Δ' ,, vass na' A')).
+    { apply well_subst_cons; [exact (well_subst_ids w')|now rw subst_ids]. }
+    assert (hsub : clos_sub Σ Δ Δ' (a ⋅ ids) (y ⋅ ids))
+      by (apply clos_sub_cons; [assumption|apply clos_sub_ids]).
+    assert (eB : forall X z : term, X.[z ⋅ ids] = X {0 := z}).
+    { intros X z. unfold subst10. sigma. reflexivity. }
+    pose proof (hcB2 := clos_rel_inst w w' hs hs' hsub hcB).
+    rw !eB in hcB2.
+    (* the two codomains are types after the instantiation *)
+    pose proof (hB := type_inst w hs (deep_type_typing _ _ _ _ _ DB)).
+    pose proof (hB' := type_inst w' hs' (deep_type_typing _ _ _ _ _ DB')).
+    cbn in hB, hB'. rw !eB in hB, hB'.
+    destruct (deep_type_normalization_in _ _ _ hB) as [nB2 DB2].
+    destruct (IH _ _ _ _ _ _ _ _ _ _ hcB2 hall DB2 hB' Dt Dt') as [IHt IHu].
+    split; [|exact IHu].
+    eapply tr_cons; try eassumption.
+    + apply ar_clos; eassumption.
+    + intros _. exact IHt.
+Qed.
+
 Lemma K_spine_nil {Γ T} : K_prop (nj_spine Γ T [] nfNil T).
 Proof using Type.
   intros Δ' T0 T' args' ns' Tres' w w' hctx htele rT D'. inversion htele; subst.
