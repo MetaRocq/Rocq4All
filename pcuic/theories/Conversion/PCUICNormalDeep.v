@@ -76,7 +76,7 @@ Definition not_record {cf : checker_flags} (Σ : global_env_ext) (A0 : term) : T
     pairs of contexts. They are true statements, not yet proved: see
     [SimStuckObligation] and [PresentStuckObligation]. *)
 Record ClosureObligations {cf : checker_flags} (Σ : global_env_ext) : Type := {
-  ob_sim_case : forall Δ Δ', @SimCaseObligation cf Σ Δ Δ';
+  ob_sim_case : forall Δ Δ', @SimCaseFireObligation cf Σ Δ Δ';
   ob_sim_fix : forall Δ Δ', @SimFixObligation cf Σ Δ Δ';
   ob_sim_stuck : forall Δ Δ', @SimStuckObligation cf Σ Δ Δ';
   ob_present_case : forall Δ Δ', @PresentCaseObligation cf Σ Δ Δ';
