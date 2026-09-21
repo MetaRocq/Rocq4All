@@ -1763,6 +1763,27 @@ Proof using wfΣ.
     rw -hr; eapply lift_typing_impl; try exact hj; exact tr.
 Qed.
 
+(** Binder names, universe instances and contexts of assumptions commute in
+    the ways the predicate context needs. *)
+Lemma eq_context_upto_names_subst_instance {Ξ Ξ'} u :
+  eq_context_upto_names Ξ Ξ' -> eq_context_upto_names Ξ@[u] Ξ'@[u].
+Proof using Type.
+  intro h. apply All2_map. eapply All2_impl; [exact h|].
+  intros d d' r. destruct r; constructor; assumption.
+Qed.
+
+Lemma assumption_context_alpha {Ξ Ξ'} :
+  eq_context_upto_names Ξ Ξ' -> assumption_context Ξ -> assumption_context Ξ'.
+Proof using Type.
+  induction 1 as [|d d' Ξ0 Ξ0' r h IH]; intro w; [exact w|].
+  destruct r; [|exfalso; depelim w].
+  constructor. apply IH. depelim w. assumption.
+Qed.
+
+Lemma assumption_context_subst_instance {Ξ} u :
+  assumption_context Ξ -> assumption_context Ξ@[u].
+Proof using Type. induction 1; cbn; constructor; assumption. Qed.
+
 (** The predicate context of a declared inductive is a well formed context
     over the smashed parameters: its tail is the expanded index context, and
     its [as] binder is the inductive applied to the variables of both, just
