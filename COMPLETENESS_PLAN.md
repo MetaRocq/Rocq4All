@@ -1148,53 +1148,42 @@ order (design of 2026-09-20).
    be a fixpoint application, which today comes from `neutral_rel_head`
    and would stop being true.
 
-   The guard is `isFixApp`, not `fix_headed`, and that is what makes the
-   shapes separate (2026-09-21). `dn_neutral_app` already carries
-   `isFixApp f = false`, so mirroring it exactly keeps `nr_app` and
-   `nr_fix` disjoint: a fixpoint spine is then application frames only,
-   projections over a stuck fixpoint stay with `nr_proj`, and
-   `neutral_rel (tApp f a) N'` can come from `nr_fix` only when
-   `isFixApp f = true`. So `neutral_rel_app_inv` keeps its two
-   alternatives and merely takes `isFixApp f = false` as a hypothesis,
-   which every caller has from the derivation. The companion lemma is
-   `neutral_rel_isFixApp`: related neutrals are fixpoint applications
-   together, which is how the right-hand side inherits the guard, since
-   the head analysis alone cannot give it. An earlier attempt used
-   `fix_headed` for the guard and failed precisely here, because
-   `fix_headed` also traverses projections.
+   The congruence is proved (`nr_fix`, 2026-09-21). It relates two
+   fixpoints at the complete application spine, as `dn_neutral_fix` takes
+   them, carrying the two blocks, the two spines and the two `whne`
+   witnesses; the witnesses are needed because the relation between the
+   spines says nothing about the recursive argument, so
+   `neutral_rel_whne` could not otherwise reproduce stuckness on the
+   right.
 
-   This is parked on the branch `fixpoint-congruence-wip`, which does not
-   compile. PCUICNormalHeadRel.v is complete there and compiles on its
-   own; PCUICNormalDeep.v has `neutral_rel_whne`, the six
-   `neutral_rel_head` analyses and both induction patterns done, and
-   still needs `K_neutral_rel`, `neutral_rel_app_inv`, `K_neutral_app`,
-   `K_neutral_proj` and `neutral_rel_clos`.
+   The guard that keeps the shapes apart is `isFixApp`, not
+   `fix_headed`. `dn_neutral_app` already carries `isFixApp f = false`,
+   so mirroring it exactly keeps `nr_app` and `nr_fix` disjoint: a
+   fixpoint spine is then application frames only, projections over a
+   stuck fixpoint stay with `nr_proj`, and `neutral_rel (tApp f a) N'`
+   can come from `nr_fix` only when `isFixApp f = true`. So
+   `neutral_rel_app_inv` keeps its two alternatives and merely takes
+   `isFixApp f = false` as a hypothesis, which every caller has from its
+   derivation; `K_neutral_app` takes it too and passes it on.
+   `neutral_rel_isFixApp` is what carries the guard to the right-hand
+   side: related neutrals are fixpoint applications together, which the
+   head analysis alone cannot give. An earlier attempt guarded with
+   `fix_headed` and failed here, because that predicate also traverses
+   projections.
 
-   An earlier attempt on 2026-09-21 got the relation itself through
-   (PCUICNormalHeadRel.v compiled with `nr_fix`, the guard on `nr_app`, a
-   three-way `neutral_rel_head`, and the extra argument `neutral_rel_zip`
-   then needs) and was reverted, because the consequence for
-   PCUICNormalDeep.v is larger than it looks. A diagnostic run there
-   reported eighteen broken proofs. Most are mechanical: two `induction`
-   patterns gain a seventh branch, six `neutral_rel_head` analyses gain a
-   third, and several `Proof using` lines change. One is not. Since
-   `mkApps (tFix mfix idx) args` IS an application when the spine is not
-   empty, the fixpoint rule OVERLAPS the application shape, so
-   `neutral_rel (tApp f a) N'` can now come from `nr_fix`, and
-   `neutral_rel_app_inv` needs a THIRD alternative saying the term is a
-   fixpoint application, which every consumer, `K_neutral_app` above all,
-   then has to handle. That is a decision about the shape of the
-   relation, not a mechanical repair, and it should be taken
-   deliberately.
+   Two supporting pieces. `neutral_rel_head` is now three-way, with
+   `fix_headed` as the third alternative, and its nine consumers take
+   it. And `inversion` cannot see that a fixpoint application is not a
+   match, a sort or a projection, because `mkApps` is a function, so
+   `fix_app_not`, `fix_app_not_isfix` and `fix_app_not_app` refute those
+   shapes from the head predicates; they sit outside the section, since
+   an `Ltac` declared inside one does not escape it.
 
-   Two further things that attempt established. `nr_fix` has to carry the
-   two `whne` witnesses, as `nr_case` carries the two typings, because
-   `neutral_rel_whne` cannot otherwise reproduce stuckness on the right:
-   the relation of the two spines says nothing about the recursive
-   argument. And the inversions of the match rule need a refutation
-   helper, since `inversion` cannot see that a fixpoint application is
-   not a match; `fix_headed` and `fix_headed_mkApps` give it in two
-   lines.
+   What the congruence does not yet come with is its deep-lemma rule.
+   That is the explicit obligation `oj_fix`, exactly where `oj_case` was
+   before `K_neutral_case`: the fixpoint analogue reads the normal form
+   off the block, through `closure_mfix`, and off the spine over the
+   declared type, through `closure_spine`.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
