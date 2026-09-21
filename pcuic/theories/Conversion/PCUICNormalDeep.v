@@ -2134,6 +2134,80 @@ Proof using wfΣ norm hCtorLF.
     intros x y z r1 r2. destruct r1; depelim r2; constructor; etransitivity; eassumption.
 Qed.
 
+(** Two closed terms that are equal up to universes, typed in the empty
+    context at types that are equal up to universes, are related closures in
+    any two contexts: their normal forms agree by universe determinism, and
+    the identity substitution out of the empty context is related to itself.
+    This is the argument of [const_clos], for an arbitrary closed head; the
+    spine of a branch needs it at [tInd] and at [tConstruct]. *)
+Lemma clos_rel_of_closed_ueq {Δ Δ' g g' A A' sg sg'} :
+  wf_local Σ Δ -> wf_local Σ Δ' ->
+  typing Σ [] g A -> typing Σ [] A (tSort sg) ->
+  typing Σ [] g' A' -> typing Σ [] A' (tSort sg') ->
+  ueq (global_ext_constraints Σ) g g' ->
+  ueq (global_ext_constraints Σ) A A' ->
+  clos_rel Σ Δ Δ' g g'.
+Proof using wfΣ norm.
+  intros w w' hg hA hg' hA' eg eA.
+  destruct (deep_normalization_in [] _ _ _ hg hA) as (nA & n & D).
+  destruct (deep_normalization_in [] _ _ _ hg' hA') as (nA' & n' & D').
+  destruct (deep_normal_ueq (uctx_refl _ []) eg eA D D') as (en & eAn & es).
+  destruct (Sort.is_prop sg) eqn:pp.
+  - apply cr_proof.
+    + destruct sg; try discriminate pp.
+      exists A. split; [exact (weaken_ctx Δ w hg)|exact (weaken_ctx Δ w hA)].
+    + destruct sg; try discriminate pp. pose proof (normal_sort_eqb_prop_l es) as ->.
+      exists A'. split; [exact (weaken_ctx Δ' w' hg')|exact (weaken_ctx Δ' w' hA')].
+  - assert (pp' : Sort.is_prop sg' = false).
+    { destruct (Sort.is_prop sg') eqn:q; [|reflexivity]. destruct sg'; try discriminate q.
+      pose proof (normal_sort_eqb_prop_r es) as ->. discriminate pp. }
+    pose proof (cr_clos Σ Δ Δ' [] [] _ _ ids ids eq_refl
+      (nfr_term Σ _ _ _ _ _ _ _ _ _ _ _ _ pp pp' D D' en eAn)
+      (well_subst_nil w) (well_subst_nil w') (clos_sub_ids Σ Δ Δ')) as h.
+    now rw !subst_ids in h.
+Qed.
+
+Lemma clos_list_of_All2 {Δ Δ' l l'} :
+  All2 (clos_rel Σ Δ Δ') l l' -> clos_list Σ Δ Δ' l l'.
+Proof using Type.
+  induction 1; constructor; assumption.
+Qed.
+
+(** The two inductive substitutions of a declared block, at universe
+    instances the comparator accepts, are related pointwise: each entry is
+    the same [tInd] at the two instances, closed and typed in the empty
+    context. *)
+Lemma inds_clos {Δ Δ' mind mdecl u u'} :
+  wf_local Σ Δ -> wf_local Σ Δ' ->
+  declared_minductive Σ mind mdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ)) u u' ->
+  clos_list Σ Δ Δ' (inds mind u (ind_bodies mdecl)) (inds mind u' (ind_bodies mdecl)).
+Proof using wfΣ norm.
+  intros w w' hd cu cu' hcmp.
+  apply clos_list_of_All2.
+  apply All2_from_nth_error; [rw !inds_length; reflexivity|].
+  intros n x y hn e e'.
+  rw inds_length in hn.
+  rw (PCUICTypeShape.nth_error_inds (mind := mind) (u := u)
+        (bodies := ind_bodies mdecl) (n := n) hn) in e.
+  rw (PCUICTypeShape.nth_error_inds (mind := mind) (u := u')
+        (bodies := ind_bodies mdecl) (n := n) hn) in e'.
+  injection e as <-. injection e' as <-.
+  set (j := #|ind_bodies mdecl| - S n).
+  destruct (nth_error (ind_bodies mdecl) j) as [idecl|] eqn:ej.
+  2:{ exfalso. apply nth_error_None in ej. rw /j in ej. lia. }
+  assert (di : declared_inductive Σ (mkInd mind j) mdecl idecl) by (split; [exact hd|exact ej]).
+  destruct (PCUICValidityDecl.validity_Ind (Γ := []) localenv_nil di cu) as (_ & sg & hsg & _).
+  destruct (PCUICValidityDecl.validity_Ind (Γ := []) localenv_nil di cu') as (_ & sg' & hsg' & _).
+  refine (clos_rel_of_closed_ueq w w'
+    (type_Ind Σ [] (mkInd mind j) u mdecl idecl localenv_nil di cu) hsg
+    (type_Ind Σ [] (mkInd mind j) u' mdecl idecl localenv_nil di cu') hsg' _ _).
+  - constructor. exact hcmp.
+  - now apply ueq_subst_instance.
+Qed.
+
 (** The bodies of two related branches, in the contexts the branch rule
     computes. The relation carries them in the syntactic contexts
     [inst_case_branch_context], which the alpha conditions identify with the
