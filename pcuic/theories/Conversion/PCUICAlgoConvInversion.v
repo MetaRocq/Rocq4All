@@ -22,7 +22,6 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICConvCheckSubst
 From MetaRocq.PCUIC.Conversion Require PCUICNormalHeadSound.
 From MetaRocq.PCUIC Require PCUICTelescopeChain PCUICIotaTyping PCUICRecordEta PCUICIndSpine.
 From MetaRocq.PCUIC Require Import PCUICSigmaCalculus PCUICCasePredicate.
-From MetaRocq.PCUIC.Typing Require Import PCUICCumulTypingProof.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainProdInj.
 From MetaRocq.PCUIC.Conversion Require PCUICAlgoConvRecord PCUICDeepTypeJoin
      PCUICAlgoConvBeta PCUICAlgoConvReduction.
@@ -1912,12 +1911,12 @@ Context (hCtorLF : ctor_args_let_free Σ).
     section acquires nothing beyond the five. *)
 Context (hCase : CaseRightStatement Σ)
         (hIota : IotaRhsStatement Σ)
-        (hIotaIrrelSub : @IotaIrrelSubsletStatement cf Σ)
+        (hIotaIrrel : IotaIrrelRhsStatement Σ)
         (hCoFixCase : CoFixCaseRhsStatement Σ)
         (hProjRed : ProjRhsStatement Σ).
 
 Let gaps : CumulTypingStatement Σ :=
-  cumul_typing_deep hIndLF hCtorLF hCase hIota hIotaIrrelSub hCoFixCase hProjRed.
+  cumul_typing_deep hIndLF hCtorLF hCase hIota hIotaIrrel hCoFixCase hProjRed.
 
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
   deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF).
