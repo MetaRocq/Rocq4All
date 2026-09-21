@@ -990,6 +990,34 @@ Proof using Type.
   intro e. rw head_tapp. exact (IHt1 e).
 Qed.
 
+(** A neutral may also be headed by a stuck fixpoint, which is neither an
+    atom nor a match. The three predicates traverse the same spines of
+    applications and projections and are pairwise exclusive. *)
+Fixpoint fix_headed (t : term) : bool :=
+  match t with
+  | tFix _ _ => true
+  | tApp f _ => fix_headed f
+  | tProj _ c => fix_headed c
+  | _ => false
+  end.
+
+Lemma fix_headed_mkApps t l : fix_headed (mkApps t l) = fix_headed t.
+Proof using Type.
+  revert t. induction l as [|a l IH]; intro t; [reflexivity|]. cbn. now rw IH.
+Qed.
+
+Lemma atom_head_not_fix_headed {t} : atom_head t = true -> fix_headed t = false.
+Proof using Type. induction t; cbn; try discriminate; try reflexivity; auto. Qed.
+
+Lemma case_headed_not_fix_headed {t} : case_headed t = true -> fix_headed t = false.
+Proof using Type. induction t; cbn; try discriminate; try reflexivity; auto. Qed.
+
+Lemma fix_headed_not_atom {t} : fix_headed t = true -> atom_head t = false.
+Proof using Type. induction t; cbn; try discriminate; try reflexivity; auto. Qed.
+
+Lemma fix_headed_not_case {t} : fix_headed t = true -> case_headed t = false.
+Proof using Type. induction t; cbn; try discriminate; try reflexivity; auto. Qed.
+
 Lemma case_headed_mkApps t l : case_headed (mkApps t l) = case_headed t.
 Proof using Type.
   revert t. induction l as [|a l IH]; intro t; [reflexivity|]. cbn. now rw IH.
