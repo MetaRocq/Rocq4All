@@ -923,11 +923,47 @@ order (design of 2026-09-20).
    parameter lists and universe instances, which is the shape
    `ctxs_rel_of_sources` handles.
 
-   What is left for the branch types is the closure between the two
-   reducts: the indices are instances of the declared `cstr_indices` at
-   the two parameter substitutions and universe instances, and the
-   constructor application is an instance of one source the same way, so
-   both follow the recipe of `ctxs_rel_of_sources`. After that, the neutral match rule still needs the
+   The closure between the two reducts is under way (2026-09-21). Its
+   general tool is `clos_rel_of_closed_ueq`: two closed terms that are
+   equal up to universes, typed in the empty context at types equal up to
+   universes, are related closures in any two contexts. That is the
+   argument of `const_clos` with the constant replaced by an arbitrary
+   closed head, and it serves at `tInd` and at `tConstruct`. It lives in
+   PCUICNormalDeep.v rather than beside `const_clos` in
+   PCUICNormalSimTyping.v, to keep the rebuild small; move it if a second
+   consumer appears.
+
+   On top of it: `inds_clos` relates the two inductive substitutions of a
+   declared block at instances the comparator accepts, entry by entry;
+   `branch_index_subst_clos` relates the substitution that instantiates a
+   constructor's declared indices in a branch context, which splits as the
+   branch's own variables (`clos_list_idsn`), the lifted parameters of the
+   two matches (`clos_rel_lift_ctx` over `clos_list` of the parameters)
+   and that inductive substitution; and `branch_ctor_clos` relates the two
+   constructor applications, through `clos_rel_mkApps`, with the head
+   given by `clos_rel_of_closed_ueq` and the argument list splitting as
+   the lifted parameters and the branch's own variables
+   (`clos_list_of_rels`). `clos_list_of_All2` and `All2_of_clos_list`
+   move between the two presentations of a related list; note that
+   inducting on `clos_list` directly generalizes the two contexts, since
+   the relation is mutual, so proofs go through `All2`.
+
+   What is left for the branch types is the index half of the spine, and
+   then the assembly. The indices are instances of the declared
+   `cstr_indices` at the two parameter substitutions and universe
+   instances, so they follow the recipe of `ctxs_rel_of_sources` in its
+   list form: pointwise `clos_rel_of_normal`, with the source derivations
+   coming from the typings of `cstr_indices` in the constructor's own
+   context, that is the `on_cindices` field of `on_constructor`, and their
+   normal forms agreeing by `deep_normal_ueq`. The substitution they need
+   is typed by `PCUICBranchSpine.branch_decl_subslet` and related by
+   `branch_index_subst_clos`. The assembly then reads the spine
+   substitution of `branch_type_spine_subst` as `List.rev` of the spine,
+   turns it into a `clos_sub` over the predicate context extended by the
+   shift past the branch context, and transports the closure of the two
+   return types along it with `clos_rel_inst`; `lifted_telescope_whred`,
+   `deep_type_reduct` and `clos_rel_of_nf` then give the branch-type
+   component of `branches_rel`. After that, the neutral match rule still needs the
    `tele_rel` for the spine over `idecl.(ind_type)` through
    `tele_rel_walk`, as `complete_ind` does, and the `type_link` between
    the two `case_result_type`s, which is the same lambda telescope again
