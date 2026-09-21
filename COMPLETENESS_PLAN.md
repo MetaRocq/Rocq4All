@@ -731,12 +731,18 @@ order (design of 2026-09-20).
    Discharging the two leaves for a match splits in three. A step of a
    match under a stack is a step of the match itself, and a step of a match
    is either a congruence in the scrutinee, an iota, a cofix unfolding or
-   the irrelevant-match step. The congruence case is the one the leaf's
-   hypothesis is for: it follows the scrutinee's simulation and rebuilds the
-   relation with the match congruence. It needs the scrutinee's `sim_hyp`,
-   hence `rigid_at` of the scrutinee, which typing provides: the field
-   `no_projs` of `case_side_conditions` rules out a match on a record type,
-   so the scrutinee is at an inductive type with no eta rule. The presentation's leaf is only ever asked
+   the irrelevant-match step. The congruence case is proved
+   (`sim_case_of_fire`, 2026-09-21): a step of a match under a stack is a
+   step of the match (`whred1_zip_case_inv`), a step of a match is a step of
+   its scrutinee or the match fires (`whred1_tCase_inv`, `case_fires`), and
+   a step of the scrutinee is followed by the scrutinee's own simulation and
+   rebuilt by the congruence, for which the leaf now carries the rebuilding
+   function. The scrutinee's `sim_hyp` needs `rigid_at` of the scrutinee,
+   which typing provides (`scrutinee_rigid`): the field `no_projs` of
+   `case_side_conditions` rules out a match on a record type, and the
+   relevance of the inductive rules out a propositional sort. What is left
+   of that leaf is `SimCaseFireObligation`, the three ways a match fires,
+   which need the scrutinee's presentation. The presentation's leaf is only ever asked
    about a match that is already weak-head normal, so it is exactly the
    stuck case, and it needs a rule for a stuck match in `neutral_rel`, whose
    `neutral_rel_atom` would then have to become a disjunction, or a new
