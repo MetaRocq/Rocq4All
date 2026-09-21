@@ -834,7 +834,22 @@ order (design of 2026-09-20).
    `Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids) : smash_context []
    (ind_params mdecl)@[p.(puinst)]`, which the case side condition
    `ind_inst` gives through `ctx_inst_spine_subst` and
-   `subslet_well_subst`, as `proj_subst_typed` does for a projection;
+   `subslet_well_subst`, as `proj_subst_typed` does for a projection.
+   A first attempt at that assembly established its opening moves. With
+   `PCUICRenameTyp.case_predicate_context_eq` at both predicates and
+   `PCUICInstConv.subst_context0_inst_context`, the goal becomes exactly
+   the conclusion of `ctxs_rel_of_sources`, namely `ctxs_rel Δ Δ'
+   (inst_context (List.rev p.(pparams) ⋅n ids) p.(pcontext)@[p.(puinst)])
+   (inst_context (List.rev p'.(pparams) ⋅n ids) p'.(pcontext)@[p'.(puinst)])`,
+   with the well-formedness hypotheses rewritten to match. The predicate
+   context of the declaration is an assumption context: its `as` binder is
+   one and its tail is, since `expand_lets_ctx` is a fold of substitutions
+   and lifts over the let-free indices, which
+   `PCUICCasePredicate.assumption_context_subst_ctx` and
+   `assumption_context_fold` settle after unfolding `expand_lets_ctx` and
+   `expand_lets_k_ctx`. What was not reached is the last step, feeding
+   `ctxs_rel_of_sources` its two source derivations and their normal form
+   equality;
    the same for each branch context, and then the branch types and bodies,
    giving `branches_rel`; the `tele_rel` for the spine over
    `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
