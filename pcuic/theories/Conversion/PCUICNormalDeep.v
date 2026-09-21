@@ -2930,6 +2930,72 @@ Proof using wfΣ norm.
   - now apply ueq_subst_instance.
 Qed.
 
+(** A body related in a context extended by [Ξ], lifted past an extension
+    [Θ] and instantiated by two related substitutions of the lifted [Ξ],
+    stays related. This is the step that takes the two return types of two
+    related matches to the two reducts of their branch types: [Ξ] is the
+    predicate context, [Θ] the branch context, and the substitution the one
+    [branch_type_spine_subst] supplies. The renaming that inserts [Θ]
+    between [Δ] and [Ξ] is the same on both sides, which is what
+    [clos_rel_rename] asks for. *)
+Lemma clos_rel_lift_subst {Δ Δ' Ξ Ξ' Θ Θ' b b' s s'} :
+  wf_local Σ (Δ ,,, Θ) -> wf_local Σ (Δ' ,,, Θ') ->
+  wf_local Σ (Δ ,,, Ξ) -> wf_local Σ (Δ' ,,, Ξ') ->
+  #|Ξ| = #|Ξ'| -> #|Θ| = #|Θ'| ->
+  subslet Σ (Δ ,,, Θ) s (lift_context #|Θ| 0 Ξ) ->
+  subslet Σ (Δ' ,,, Θ') s' (lift_context #|Θ'| 0 Ξ') ->
+  All2 (clos_rel Σ (Δ ,,, Θ) (Δ' ,,, Θ')) s s' ->
+  clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ') b b' ->
+  clos_rel Σ (Δ ,,, Θ) (Δ' ,,, Θ')
+    (subst0 s (lift #|Θ| #|Ξ| b)) (subst0 s' (lift #|Θ'| #|Ξ'| b')).
+Proof using wfΣ.
+  intros wΘ wΘ' wΞ wΞ' eΞ eΘ hsub hsub' hs hb.
+  (* insert Θ between Δ and Ξ, by the same renaming on both sides *)
+  assert (r : nren (Σ := Σ) (Δ ,,, Ξ) ((Δ ,,, Θ) ,,, lift_context #|Θ| 0 Ξ)
+    (shiftn #|Ξ| (lift_renaming #|Θ| 0))).
+  { rw -PCUICWeakeningConv.rename_context_lift_context. exact (nren_app Ξ (nren_weaken wΘ) wΞ). }
+  assert (r' : nren (Σ := Σ) (Δ' ,,, Ξ') ((Δ' ,,, Θ') ,,, lift_context #|Θ'| 0 Ξ')
+    (shiftn #|Ξ| (lift_renaming #|Θ| 0))).
+  { rw eΞ eΘ -PCUICWeakeningConv.rename_context_lift_context. exact (nren_app Ξ' (nren_weaken wΘ') wΞ'). }
+  pose proof (h2 := clos_rel_rename hb _ _ _ wΞ wΞ' r r').
+  (* then instantiate the lifted predicate context away *)
+  assert (hw : Σ ;;; (Δ ,,, Θ) ⊢ (s ⋅n ids) : ((Δ ,,, Θ) ,,, lift_context #|Θ| 0 Ξ)).
+  { pose proof (h := subslet_well_subst (Δ := []) hsub wΘ).
+    exact (PCUICInstConv.well_subst_ext _ _ _ _ _ h (Upn_0 _)). }
+  assert (hw' : Σ ;;; (Δ' ,,, Θ') ⊢ (s' ⋅n ids) : ((Δ' ,,, Θ') ,,, lift_context #|Θ'| 0 Ξ')).
+  { pose proof (h := subslet_well_subst (Δ := []) hsub' wΘ').
+    exact (PCUICInstConv.well_subst_ext _ _ _ _ _ h (Upn_0 _)). }
+  pose proof (h3 := clos_rel_inst wΘ wΘ' hw hw'
+    (clos_sub_consn hs (clos_sub_ids Σ _ _)) h2).
+  assert (er : forall n j t, rename (shiftn j (lift_renaming n 0)) t = lift n j t).
+  { intros n j t. rw lift_rename. apply rename_ext.
+    intro i. rw shiftn_lift_renaming Nat.add_0_r. reflexivity. }
+  rw !er in h3. rw !subst0_inst. rw -eΞ -eΘ. exact h3.
+Qed.
+
+(** Two types whose weak-head reducts are related closures are themselves
+    related closures, given the deep lemma at the left reduct. A branch type
+    is not the instance of any source, since its head is a lambda telescope
+    and [clos_rel] has no binder congruence; but its reduct is, and a term
+    and its weak-head reduct have the same normal form, so the closure is
+    recovered from equal normal forms through [clos_rel_of_nf]. *)
+Lemma clos_rel_of_reducts {Γ Γ' T T' R R' nT nT' sT sT'} :
+  wf_local Σ Γ -> wf_local Σ Γ' -> #|Γ| = #|Γ'| -> ctx_rel (Σ := Σ) Γ Γ' ->
+  deep_type Σ Γ T nT sT -> deep_type Σ Γ' T' nT' sT' ->
+  whred Σ Γ T R -> whred Σ Γ' T' R' ->
+  typing Σ Γ R (tSort sT) -> typing Σ Γ' R' (tSort sT') ->
+  clos_rel Σ Γ Γ' R R' ->
+  K_prop (nj_type Γ R nT sT) ->
+  clos_rel Σ Γ Γ' T T'.
+Proof using wfΣ norm gaps.
+  intros w w' el hctx DT DT' rT rT' hR hR' hc IH.
+  pose proof (DR := deep_type_reduct gaps hR rT DT).
+  pose proof (DR' := deep_type_reduct gaps hR' rT' DT').
+  pose proof (e := (IH Γ' R R' nT' sT' w w' hctx hc whred_refl hR DR').1).
+  exact (clos_rel_of_nf el (nfr_type Σ _ _ _ _ _ _ _ _ DT DT' e)
+    (well_subst_ids w) (well_subst_ids w')).
+Qed.
+
 (** The index half of a branch spine: the two lists are the declared indices
     at the two predicates' parameters and instances. *)
 Lemma branch_indices_clos {Δ Δ' Ξ Ξ' ind k mdecl idecl cdecl p p'} :
