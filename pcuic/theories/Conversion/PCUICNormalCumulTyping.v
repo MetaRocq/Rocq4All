@@ -39,8 +39,9 @@ Lemma deep_conv_right_typing {Γ t u A} :
   typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t u A -> typing Σ Γ u A.
 Proof using boundary. intros _ hc. exact (boundary _ _ _ _ _ hc).2. Qed.
 
-Lemma deep_fix_rhs : FixRhsStatement Σ.
-Proof using wfΣ. exact fix_rhs_typing. Qed.
+(* [deep_fix_rhs] was a re-export of [PCUICFixTyping.fix_rhs_typing] under
+   the name of an open obligation.  Fix unfolding is a theorem and nothing
+   assumed it, so the wrapper is gone and clients use the theorem. *)
 
 Lemma deep_cofix_case_rhs : CoFixCaseRhsStatement Σ.
 Proof using boundary.

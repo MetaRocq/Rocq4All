@@ -30,52 +30,13 @@ Definition IotaRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
   Σ ;;; Γ |- iota_red ci.(ci_npar) p args br
          : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]).
 
-(** (G2a') Iota at an IRRELEVANT type.  Same shape as (G2a), for the rule
-    that projects the single branch instead of selecting one.
+(* (G2a') iota at an IRRELEVANT type is a THEOREM,
+   PCUICIotaTyping.iota_irrel_rhs_typing, fed by
+   Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs.  Its two consumers state
+   it themselves: this file names only what is still open. *)
 
-    The sorting of the case's result type under the branch context is a
-    PREMISE, not part of the obligation.  It is an instance of endpoint
-    typing, so no proof of this statement could supply it; and no consumer
-    needs it supplied, since in an induction over [cumulSpec0] it is the
-    induction hypothesis on the rule's own conversion premise. *)
-Definition IotaIrrelRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ ci mdecl idecl cdecl indices c p brs br s,
-  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
-  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
-  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
-  let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices) p.(puinst)
-                      p.(pcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl)
-                      cbty.1 cbty.1) in
-  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-  (* The DECLARED relevance, which [cumul_iota_irrel] carries.  Through
-     [ind_relevance_compat] it pins [ind_sort idecl] to [sProp], and that is
-     what makes the matches [make_projections] emits typeable: each is tagged
-     [Irrelevant] while its motive is a constructor FIELD's type. *)
-  idecl.(ind_relevance) = Irrelevant ->
-  (forall s', is_allowed_elimination idecl.(ind_kelim) s') ->
-  Σ ;;; Γ |- tCase ci p c brs : mkApps ptm (indices ++ [c]) ->
-  is_irrelevant typing Σ Γ
-    (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-  nth_error idecl.(ind_ctors) 0 = Some cdecl ->
-  nth_error brs 0 = Some br ->
-  cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv
-    (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
-  (Σ ;;; Γ ,,, cbty.1 |- lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))
-     : tSort s) ->
-  Σ ;;; Γ |- iota_red 0 p (get_proj c) br : mkApps ptm (indices ++ [c]).
-
-(** (G2b) Fix unfolding.  All of the rule's guard premises are kept, so the
-    field is as weak as the rule allows. *)
-Definition FixRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ mfix idx args narg fn arg Targ T,
-  Σ ;;; Γ |- mkApps (tFix mfix idx) args : T ->
-  unfold_fix mfix idx = Some (narg, fn) ->
-  is_constructor narg args = true ->
-  nth_error args narg = Some arg ->
-  Σ ;;; Γ |- arg : Targ ->
-  is_relevant typing Σ Γ Targ ->
-  Σ ;;; Γ |- mkApps fn args : T.
+(* (G2b) fix unfolding is a THEOREM, PCUICFixTyping.fix_rhs_typing, which
+   states it itself; it is not an open obligation and so is not named here. *)
 
 (** (G2c) CoFix unfolding, under a case. *)
 Definition CoFixCaseRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
@@ -99,16 +60,8 @@ Definition ProjRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
   nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
   Σ ;;; Γ |- arg : T.
 
-(** One-hole substitution congruence, proved by
-   [PCUICSubstCongr.conv_subst0_statement] using beta conversion on both
-   sides and application congruence. *)
-Definition ConvSubst0Statement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ na A B s u u',
-  Σ ;;; Γ ,, vass na A |- B : tSort s ->
-  Σ ;;; Γ |- u : A ->
-  Σ ;;; Γ |- u' : A ->
-  cumulSpec0 typing Σ Γ Conv u u' A ->
-  cumulSpec0 typing Σ Γ Conv (B {0 := u}) (B {0 := u'}) (tSort s).
+(* (G4) one-hole substitution congruence is a THEOREM,
+   Typing/PCUICSubstCongr.conv_subst0. *)
 
 (** Substitution congruence for a projection type when its scrutinee changes.
    Substitute parameters first, then apply one-hole congruence under the
