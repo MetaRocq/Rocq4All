@@ -1124,7 +1124,40 @@ order (design of 2026-09-20).
    what those rules consume.
 
 3. **The simulation and the presentation by well-founded induction on the
-   size of the left term.** The structural induction on the closure
+   size of the left term.** Three things come before it, and none is
+   restructuring (audit of 2026-09-21).
+
+   First, fixpoints are not in the neutral relation at all. `clos_rel`
+   has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
+   `neutral_rel_head` accordingly says the head of a related neutral is a
+   variable, a constant or a match. So the deep lemma cannot yet even
+   STATE the comparison of two stuck fixpoints. The fixpoint half of
+   item 1 has to be done, and then its deep-lemma rule, which is the
+   fixpoint analogue of everything the match needed: a congruence
+   carrying the declared types and the bodies in the two fixpoint
+   contexts, its full inversion, and a rule assembling the normal form
+   from `closure_mfix`.
+
+   Second, all six fields of `ClosureObligations` are still assumed:
+   `SimCaseFireObligation` (the three ways a match fires),
+   `SimFixObligation`, `SimStuckObligation`, and the three presentation
+   counterparts. Nothing in the tree discharges any of them; four files
+   take the record as a `Context`.
+
+   Third, `K_neutral_case` closes the `oj_case` case only. The `oj_type`
+   and `oj_term` cases of `KOpenObligation`, a stuck neutral in type or
+   term position, are untouched.
+
+   A caveat on `K_neutral_case` itself, which the restructuring will have
+   to answer. It uses its deep-lemma hypothesis at the match's RESULT
+   TYPE, whose derivation comes from normalization and is therefore
+   neither a sub-derivation of the left derivation nor a subterm of the
+   left term. Every other use is at a sub-derivation that
+   `neutral_case_right` returns. So either the eventual measure has to
+   justify that use, or the type link has to be rebuilt from the
+   sub-derivations the rule already has (`DE` and `DTc`, which describe
+   the scrutinee's type rather than the result type, so this is not a
+   rewrite of a line or two). The structural induction on the closure
    derivation gives the hypothesis for the scrutinee of a match, but not for
    an argument in the stack, which is where a stuck fixpoint takes its step.
    Both are strict subterms of the left term, so a measure on it works. The
