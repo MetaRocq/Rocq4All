@@ -3922,6 +3922,8 @@ Proof using wfΣ norm hInj gaps htel hCtorLF hHead hirr hob hopen.
   - eapply K_mfix_cons; eassumption.
 Qed.
 
+
+
 End Deep.
 
 (** * The closure lemma, as it is used *)
