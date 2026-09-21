@@ -230,6 +230,75 @@ Proof using wfΣ isdecl hindrel hctors helim halpha.
   rewrite er. exact (cbctx_binder_irrelevant n _ e eq_refl).
 Qed.
 
+(** ** The substitution
+
+    [subslet] and [make_projections] peel the same end of the context, the
+    most recent declaration, so the substitution is built by a plain
+    induction and no telescope reversal is needed. Each step needs the entry
+    typed at the field's type under the entries already built; by
+    [context_subst_subst_expand_lets] that is exactly the type
+    [make_projections] gives the entry, so the only thing not settled by the
+    bookkeeping is the typing of one generated match. *)
+
+Section Subst.
+Context (Γ : context) (c : term).
+
+Let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant.
+Let bctx := cstr_branch_context ci.(ci_ind) mdecl cdecl.
+Let mp (ctx_args : context) :=
+  make_projections ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
+    bctx cbctx ctx_args.
+
+(** The one obligation the bookkeeping leaves: each emitted match is typed
+    at its own field's type, with the earlier fields replaced by the earlier
+    matches. [type_Case] proves it; nine of the ten side conditions come
+    from the outer match and [elim_relevance] is [cbctx_field_irrelevant]. *)
+Definition ProjEntryTyping : Type :=
+  forall (rest : context) (d : context_decl),
+    decl_body d = None ->
+    Σ ;;; Γ |- hd (tRel 0) (mp (d :: rest))
+            : subst0 (mp rest) (expand_lets rest d.(decl_type)).
+
+(** The let entries are the branch context's own definitions, substituted. *)
+Definition LetEntryTyping : Type :=
+  forall (rest : context) (d : context_decl) b s,
+    decl_body d = Some b ->
+    subslet Σ Γ s rest ->
+    Σ ;;; Γ |- subst0 s b : subst0 s d.(decl_type).
+
+Context (hentry : ProjEntryTyping) (hlet : LetEntryTyping).
+
+Lemma projs_subslet (ctx_args : context) :
+  ∑ s, (context_subst ctx_args (List.rev (mp ctx_args)) s)
+       × subslet Σ Γ s ctx_args.
+Proof using wfΣ hentry hlet.
+  induction ctx_args as [|d rest IH].
+  - exists []. cbn. split; [constructor|constructor].
+  - destruct IH as (s & hcs & hsub).
+    destruct d as [dna dbody dty].
+    destruct dbody as [b|]; cbn in *.
+    1:{ (* a definition: [make_projections] emits nothing, and the entry is
+           the declaration's own body under the substitution so far *)
+        exists (subst0 s b :: s). split.
+        - exact (context_subst_def _ _ _ dna b dty hcs).
+        - exact (cons_let_def _ _ _ _ _ _ _ hsub
+                   (hlet rest {| decl_name := dna; decl_body := Some b;
+                                 decl_type := dty |} b s eq_refl hsub)). }
+    (* an assumption: the emitted match is appended to the argument list and
+       heads the substitution *)
+    eexists. split.
+    1:{ exact (context_subst_ass _ _ _ dna dty _ hcs). }
+    eapply cons_let_ass; [exact hsub|].
+    (* [subst0 s] on the declaration's type IS the type the entry was built
+       at, by the smashed reading of the substitution so far *)
+    rewrite (context_subst_subst_expand_lets _ _ _ _ 0 hcs).
+    rewrite List.rev_involutive.
+    exact (hentry rest {| decl_name := dna; decl_body := None;
+                          decl_type := dty |} eq_refl).
+Qed.
+
+End Subst.
+
 End Branch.
 
 End IotaIrrelSubslet.
