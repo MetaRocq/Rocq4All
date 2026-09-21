@@ -1142,10 +1142,37 @@ order (design of 2026-09-20).
    induction with a `noconf` on the shape, as the derivation-level
    inversions are. The alternative, relating the bare `tFix` and letting
    `nr_app` build the spine, does not work: a bare fixpoint is not
-   neutral, and `nr_app` has to be GUARDED against fixpoint heads anyway,
-   because `neutral_app_right` needs the function of a related
-   application not to be a fixpoint application, which today comes from
-   `neutral_rel_head` and would stop being true.
+   neutral, so `neutral_rel_whne` could not prove `whne` of it, and
+   `nr_app` has to be GUARDED against fixpoint heads anyway, because
+   `neutral_app_right` needs the function of a related application not to
+   be a fixpoint application, which today comes from `neutral_rel_head`
+   and would stop being true.
+
+   An attempt on 2026-09-21 got the relation itself through
+   (PCUICNormalHeadRel.v compiled with `nr_fix`, the guard on `nr_app`, a
+   three-way `neutral_rel_head`, and the extra argument `neutral_rel_zip`
+   then needs) and was reverted, because the consequence for
+   PCUICNormalDeep.v is larger than it looks. A diagnostic run there
+   reported eighteen broken proofs. Most are mechanical: two `induction`
+   patterns gain a seventh branch, six `neutral_rel_head` analyses gain a
+   third, and several `Proof using` lines change. One is not. Since
+   `mkApps (tFix mfix idx) args` IS an application when the spine is not
+   empty, the fixpoint rule OVERLAPS the application shape, so
+   `neutral_rel (tApp f a) N'` can now come from `nr_fix`, and
+   `neutral_rel_app_inv` needs a THIRD alternative saying the term is a
+   fixpoint application, which every consumer, `K_neutral_app` above all,
+   then has to handle. That is a decision about the shape of the
+   relation, not a mechanical repair, and it should be taken
+   deliberately.
+
+   Two further things that attempt established. `nr_fix` has to carry the
+   two `whne` witnesses, as `nr_case` carries the two typings, because
+   `neutral_rel_whne` cannot otherwise reproduce stuckness on the right:
+   the relation of the two spines says nothing about the recursive
+   argument. And the inversions of the match rule need a refutation
+   helper, since `inversion` cannot see that a fixpoint application is
+   not a match; `fix_headed` and `fix_headed_mkApps` give it in two
+   lines.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
