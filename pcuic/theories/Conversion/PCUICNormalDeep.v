@@ -3610,6 +3610,23 @@ Proof using wfΣ norm.
         (clos_sub_cons hca hr) pt ht pt' ht' (fun k => harg (S k))).
 Qed.
 
+(** The types a spine walks through, read off its derivation. *)
+Lemma spine_prod_telescope {j} (h : normal_derivation Σ j) :
+  forall Γ T args ns U, j = nj_spine Γ T args ns U -> rigid_pi_telescope T = true ->
+  ∑ tys, PCUICRecordEta.prod_telescope (Σ := Σ) Γ T args tys U ×
+    All2 (fun a A => (∑ sA, typing Σ Γ A (tSort sA)) -> typing Σ Γ a A) args tys.
+Proof using wfΣ.
+  induction h; intros Γ0 T0 args0 ns0 U0 ej hr; try discriminate ej; noconf ej.
+  - exists []. split; constructor.
+  - cbn in hr.
+    destruct (IHh3 _ _ _ _ _ eq_refl (rigid_pi_subst _ _ _ hr)) as (tys & pt & ht).
+    eexists (_ :: tys). split; [now constructor|].
+    constructor; [|exact ht]. intros _. exact (deep_normal_typing _ _ _ _ _ _ h1).2.
+  - exfalso. exact (rigid_not_let hr).
+  - exfalso. match goal with st : normal_derivation _ (nj_step _ _ _) |- _ =>
+      exact (rigid_no_step hr st) end.
+Qed.
+
 (** The spine of a match: the parameters and indices of two related matches
     instantiate one declared arity at two universe instances the comparator
     accepts, so the two telescopes are related. This is the middle of
