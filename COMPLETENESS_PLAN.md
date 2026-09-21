@@ -853,8 +853,27 @@ order (design of 2026-09-20).
    moved to the match's binder names by `wf_local_alpha`, and their normal
    forms agree by `deep_context_ueq`, with `uctx_subst_instance` on the
    smashed parameters and `uctx_of_alpha` on the two `pcontext`s, which
-   are alpha-equal to each other through the declaration;
-   the same for each branch context, and then the branch types and bodies,
+   are alpha-equal to each other through the declaration.
+
+   The branch contexts followed the same argument and are proved
+   (`case_branch_ctxs_rel`, 2026-09-21). A branch context is the declared
+   constructor's `cstr_branch_context` at the match's own binder names,
+   instantiated by the same parameter substitution the predicate context
+   uses, so the lemma takes the very hypotheses `case_pred_ctxs_rel` takes,
+   with `PCUICRenameTyp.case_branch_context_eq` in place of
+   `case_predicate_context_eq`. Its one new input is the well-formedness of
+   the source, `wf_cstr_branch_context`: the constructor's arguments with
+   the arities substituted away are well formed over the parameters
+   (`PCUICProjTypeValid.declared_constructor_wf_pars_args`), smashing the
+   pair splits as the smashed parameters and the expanded arguments
+   (`smash_context_app_expand`), and smashing the arguments changes
+   nothing, since `ctor_args_let_free` makes them an assumption context.
+   That is the branch analogue of `wf_ind_predicate_context`, and it is
+   shorter, because a branch context has no `as` binder to type. The
+   let-freeness of `cstr_branch_context` comes from the same assumption,
+   through the same two commutations as on the predicate side.
+
+   What is left for the neutral match rule is the branch types and bodies,
    giving `branches_rel`; the `tele_rel` for the spine over
    `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
    finally the `type_link` between the two `case_result_type`s.

@@ -1851,6 +1851,48 @@ Proof using wfΣ htel.
   exact (proj1 decli).
 Qed.
 
+(** The branch context of a declared constructor is a well formed context
+    over the smashed parameters, as the predicate context is: the arguments
+    of the constructor, with the arities substituted away and the parameters'
+    lets expanded. *)
+Lemma wf_cstr_branch_context_gen {ind k mdecl idecl cdecl} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl)
+    (smash_context [] (ind_params mdecl) ,,, cstr_branch_context ind mdecl cdecl).
+Proof using wfΣ hCtorLF.
+  intros declc.
+  pose proof (wfpa := PCUICProjTypeValid.declared_constructor_wf_pars_args declc).
+  assert (hlf : assumption_context cdecl.(cstr_args)) by exact (hCtorLF _ _ _ _ _ declc).
+  (* the arguments with the arities substituted away, still let-free *)
+  set (A := subst_context (inds (inductive_mind ind) (PCUICAbstractInstance.uabs mdecl)
+    (ind_bodies mdecl)) #|ind_params mdecl| (cstr_args cdecl)) in wfpa.
+  assert (hA : assumption_context A)
+    by (apply PCUICCasePredicate.assumption_context_subst_ctx; exact hlf).
+  assert (wfsm : wf_local (Σ.1, ind_universes mdecl)
+    (smash_context [] (ind_params mdecl ,,, A))) by now apply wf_local_smash_context.
+  (* smashing the pair splits as the smashed parameters and the expanded
+     arguments, and smashing the arguments changes nothing *)
+  rw smash_context_app_expand in wfsm.
+  rw (PCUICProjFieldSort.smash_assumption_context_id _ hA []) in wfsm.
+  rw /cstr_branch_context /A. exact wfsm.
+Qed.
+
+(** The same at every consistent instance, which is the form the source of a
+    match's branch context takes. *)
+Lemma wf_cstr_branch_context {ind k mdecl idecl cdecl u} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  wf_local Σ ((smash_context [] (ind_params mdecl)
+    ,,, cstr_branch_context ind mdecl cdecl)@[u]).
+Proof using wfΣ hCtorLF.
+  intros declc cu.
+  eapply (wf_local_subst_instance_decl Σ _ (inductive_mind ind) (InductiveDecl mdecl) u);
+    [exact wfΣ| |exact (wf_cstr_branch_context_gen declc)|exact cu].
+  pose proof (decli := declc.p1).
+  unshelve eapply declared_inductive_to_gen in decli; tea.
+  exact (proj1 decli).
+Qed.
+
 (** The parameters and indices of a declared inductive form a well formed
     context at every consistent instance: the declared type is the telescope
     over them of the inductive's sort. *)
@@ -2017,6 +2059,73 @@ Proof using wfΣ norm htel.
   - len.
   - exact (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha) hipc)).
   - exact (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha') hipc)).
+  (* the two sources differ only in names and in the universe instance *)
+  - refine (deep_context_ueq (uctx_subst_instance _ _ hcmp) _ D1 D2).
+    apply uctx_of_alpha; [|exact hcmp].
+    eapply All2_trans; [|exact ha|exact (hsym _ _ ha')].
+    intros x y z r1 r2. destruct r1; depelim r2; constructor; etransitivity; eassumption.
+Qed.
+
+(** The branch contexts of two related matches are related, by the argument
+    that relates their predicate contexts: each is the declared constructor's
+    branch context, at a universe instance the comparator accepts and at its
+    own parameters, so the two are instances of sources whose normal forms
+    agree. *)
+Lemma case_branch_ctxs_rel {Δ Δ' ind k mdecl idecl cdecl p p' br br'}
+  (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+  (hd : declared_constructor Σ (ind, k) mdecl idecl cdecl)
+  (cu : consistent_instance_ext Σ (ind_universes mdecl) p.(puinst))
+  (cu' : consistent_instance_ext Σ (ind_universes mdecl) p'.(puinst))
+  (hcmp : cmp_universe_instance (eq_universe (global_ext_constraints Σ))
+            p.(puinst) p'.(puinst))
+  (ha : eq_context_upto_names br.(bcontext) (cstr_branch_context ind mdecl cdecl))
+  (ha' : eq_context_upto_names br'.(bcontext) (cstr_branch_context ind mdecl cdecl))
+  (hs : Σ ;;; Δ ⊢ (List.rev p.(pparams) ⋅n ids)
+          : (smash_context [] (ind_params mdecl))@[p.(puinst)])
+  (hs' : Σ ;;; Δ' ⊢ (List.rev p'.(pparams) ⋅n ids)
+          : (smash_context [] (ind_params mdecl))@[p'.(puinst)])
+  (hr : clos_sub Σ Δ Δ' (List.rev p.(pparams) ⋅n ids) (List.rev p'.(pparams) ⋅n ids))
+  (wb : wf_local Σ (Δ ,,, case_branch_context ind mdecl p (forget_types br.(bcontext)) cdecl))
+  (wb' : wf_local Σ (Δ' ,,, case_branch_context ind mdecl p' (forget_types br'.(bcontext)) cdecl)) :
+  ctxs_rel Δ Δ' (case_branch_context ind mdecl p (forget_types br.(bcontext)) cdecl)
+                (case_branch_context ind mdecl p' (forget_types br'.(bcontext)) cdecl).
+Proof using wfΣ norm hCtorLF.
+  (* each side is its own [bcontext], instantiated by its own parameters *)
+  rw (PCUICRenameTyp.case_branch_context_eq (p := p) ha)
+     (PCUICRenameTyp.case_branch_context_eq (p := p') ha') in wb, wb' |- *.
+  rw /inst_case_branch_context /inst_case_context !PCUICInstConv.subst_context0_inst_context
+    in wb, wb' |- *.
+  assert (hsym : forall Ξ Ξ' : context, eq_context_upto_names Ξ Ξ' -> eq_context_upto_names Ξ' Ξ).
+  { intros Ξ Ξ' hx. apply All2_sym. eapply All2_impl; [exact hx|].
+    intros d d' rr. destruct rr; constructor; now symmetry. }
+  assert (hrefl : forall Ξ : context, eq_context_upto_names Ξ Ξ).
+  { intro Ξ. induction Ξ as [|d Ξ0 IH]; [constructor|].
+    constructor; [destruct d as [na [b|] A]; constructor; reflexivity|exact IH]. }
+  (* the constructor arguments are let-free, hence so is each [bcontext] *)
+  assert (hlf : assumption_context cdecl.(cstr_args)) by exact (hCtorLF _ _ _ _ _ hd).
+  assert (hcbc : assumption_context (cstr_branch_context ind mdecl cdecl)).
+  { rw /cstr_branch_context /expand_lets_ctx /expand_lets_k_ctx.
+    repeat (apply assumption_context_fold
+            || apply PCUICCasePredicate.assumption_context_subst_ctx); exact hlf. }
+  (* the source is well formed at the match's own binder names *)
+  assert (hwfs : forall (c : context) (u : Instance.t),
+    eq_context_upto_names c (cstr_branch_context ind mdecl cdecl) ->
+    consistent_instance_ext Σ (ind_universes mdecl) u ->
+    wf_local Σ ((smash_context [] (ind_params mdecl))@[u] ,,, c@[u])).
+  { intros c u hq cq. pose proof (hw := wf_cstr_branch_context hd cq).
+    rw PCUICUnivSubstitutionConv.subst_instance_app_ctx in hw.
+    eapply wf_local_alpha; [|exact hw].
+    apply All2_app; [apply eq_context_upto_names_subst_instance; exact (hsym _ _ hq)|apply hrefl]. }
+  destruct (deep_context_normalization _
+    (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha) hcbc))
+    (hwfs _ _ ha cu)) as [n1 D1].
+  destruct (deep_context_normalization _
+    (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha') hcbc))
+    (hwfs _ _ ha' cu')) as [n2 D2].
+  refine (ctxs_rel_of_sources w w' _ hs hs' hr _ _ _ _ _ _ wb wb' D1 D2 _).
+  - len.
+  - exact (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha) hcbc)).
+  - exact (assumption_context_subst_instance _ (assumption_context_alpha (hsym _ _ ha') hcbc)).
   (* the two sources differ only in names and in the universe instance *)
   - refine (deep_context_ueq (uctx_subst_instance _ _ hcmp) _ D1 D2).
     apply uctx_of_alpha; [|exact hcmp].
