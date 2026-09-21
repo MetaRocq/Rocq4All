@@ -1726,6 +1726,55 @@ Proof using wfΣ.
   exact (typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db).2).
 Qed.
 
+Lemma ctxs_rel_length {Δ Δ' Ξ Ξ'} : ctxs_rel Δ Δ' Ξ Ξ' -> #|Ξ| = #|Ξ'|.
+Proof using Type. induction 1; cbn; [reflexivity|f_equal; assumption]. Qed.
+
+(** Instances of one let-free source context whose normal forms agree are
+    related declaration by declaration: each type is an instance of related
+    sources, under the substitutions lifted over the declarations already
+    walked through. *)
+Lemma ctxs_rel_of_sources {Δ Δ' Ξ Ξ' σ σ'} (w : wf_local Σ Δ) (w' : wf_local Σ Δ')
+  (el : #|Ξ| = #|Ξ'|) (hs : Σ ;;; Δ ⊢ σ : Ξ) (hs' : Σ ;;; Δ' ⊢ σ' : Ξ')
+  (hr : clos_sub Σ Δ Δ' σ σ') :
+  forall Θ Θ' nΘ nΘ', assumption_context Θ -> assumption_context Θ' ->
+  wf_local Σ (Δ ,,, inst_context σ Θ) -> wf_local Σ (Δ' ,,, inst_context σ' Θ') ->
+  normal_derivation Σ (nj_context Ξ Θ nΘ) ->
+  normal_derivation Σ (nj_context Ξ' Θ' nΘ') ->
+  normal_form_eqb Σ nΘ nΘ' = true ->
+  ctxs_rel Δ Δ' (inst_context σ Θ) (inst_context σ' Θ').
+Proof using wfΣ.
+  (* [assumption_context] is in [Prop], so its inversions happen in [Prop] *)
+  intro Θ. induction Θ as [|d Θ IH]; intros Θ' nΘ nΘ' hΘ hΘ' wx wx' D D' e.
+  - rw (context_nil_right D eq_refl) in e.
+    destruct Θ' as [|d' Θ0']; [constructor|].
+    destruct d' as [na' [b'|] A']; [exfalso; depelim hΘ'|].
+    destruct (context_assum_right D') as (? & ? & ? & -> & _). discriminate e.
+  - destruct d as [na [b|] A]; [exfalso; depelim hΘ|].
+    assert (hΘt : assumption_context Θ) by (depelim hΘ; assumption).
+    destruct (context_assum_right D) as (nA & nΘ0 & s & -> & DΘ & DA).
+    destruct Θ' as [|d' Θ0']; [rw (context_nil_right D' eq_refl) in e; discriminate e|].
+    destruct d' as [na' [b'|] A']; [exfalso; depelim hΘ'|].
+    assert (hΘt' : assumption_context Θ0') by (depelim hΘ'; assumption).
+    destruct (context_assum_right D') as (nA' & nΘ0' & s' & -> & DΘ' & DA').
+    cbn [normal_form_eqb] in e. move/andP: e => [/andP [er eA] eΘ]. apply eqb_eq in er.
+    rw !PCUICInstConv.inst_context_snoc in wx, wx' |- *.
+    pose proof (wp := wf_local_app_l Σ _ [_] wx).
+    pose proof (wp' := wf_local_app_l Σ _ [_] wx').
+    pose proof (hIH := IH _ _ _ hΘt hΘt' wp wp' DΘ DΘ' eΘ).
+    pose proof (eΘl := eq_trans (eq_sym (PCUICInstConv.inst_context_length _ _))
+      (eq_trans (ctxs_rel_length hIH) (PCUICInstConv.inst_context_length _ _))).
+    cbn. constructor; [exact hIH|exact er|].
+    assert (elx : #|Ξ ,,, Θ| = #|Ξ' ,,, Θ0'|) by (rw !app_context_length; lia).
+    refine (cr_clos Σ _ _ (Ξ ,,, Θ) (Ξ' ,,, Θ0') _ _ (⇑^#|Θ| σ) (⇑^#|Θ0'| σ') elx
+      (nfr_type Σ _ _ _ _ _ _ _ _ DA DA' eA)
+      (PCUICInstConv.well_subst_ext Σ _ _ _ _ (well_subst_app_up wp hs) up_Upn)
+      (PCUICInstConv.well_subst_ext Σ _ _ _ _ (well_subst_app_up wp' hs') up_Upn) _).
+    intro x. rw -(@up_Upn #|Θ| σ x) -(@up_Upn #|Θ0'| σ' x).
+    exact (eq_rect _ (fun k => clos_rel Σ _ _ (up #|Θ| σ x) (up k σ' x))
+      (clos_sub_up_ctx (PCUICInstConv.inst_context_length _ _)
+        (eq_trans (PCUICInstConv.inst_context_length _ _) (eq_sym eΘl)) wp wp' hr x) _ eΘl).
+Qed.
+
 (** Instances of mutual fixpoints whose sources have equal normal forms are
     related: the types are instances of related sources, and so are the
     bodies, under the lifted substitutions. *)
