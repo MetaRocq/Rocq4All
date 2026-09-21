@@ -1041,15 +1041,23 @@ order (design of 2026-09-20).
    context relations ask for. It has to sit below `well_subst_app_inv` in
    the file, which is why it is not next to `case_pred_ctxs_rel`.
 
-   What is still missing is the type link. It cannot be read off
-   `case_result_type_rel` directly, because the inferred type the
-   derivation ends at is a REDUCT of the result type, and `clos_rel` is
-   not stable under reduction; the route is the one the branch types
-   take, namely `deep_type_reduct` to see that the reduct has the result
-   type's normal form, the deep lemma to see that the two result types
-   have equal normal forms, and `clos_rel_of_nf` to rebuild a closure
-   from the reduct to the right result type, with `wagree_of_red` on the
-   right end.
+   The type link is proved too (`type_link_of_reduct`, 2026-09-21), and
+   it is general rather than specific to matches. It cannot be read off
+   `case_result_type_rel` directly, because the inferred type a
+   derivation ends at is a REDUCT of the type it computes, and `clos_rel`
+   is not stable under reduction; so the lemma takes the two unreduced
+   types, uses the deep lemma at them to see that their normal forms
+   agree, `deep_type_reduct` to see that the left reduct keeps the left
+   normal form, and `clos_rel_of_nf` to rebuild a closure from the reduct
+   to the right unreduced type. The right end of the link is weak-head
+   agreement, which the right reduction supplies through
+   `wagree_of_red`. Composed with `case_result_type_rel` it gives the
+   link the match rule needs, and the sorts come from `beta_telescope`,
+   whose first component types the result type at the predicate's sort.
+
+   With that, every ingredient of `oj_case` exists and what is left is
+   the assembly: invert both sides, build the six component relations,
+   and read the `nfCase` off them.
 
    The other two components of the neutral match rule are proved too
    (2026-09-21). The spine is `ind_arity_tele_rel`: the parameters and
