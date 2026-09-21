@@ -5,29 +5,43 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICTypeJoin PCUICCumulTyping PCUICOpenStatementsCore.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalInjectivity PCUICDeepNormalize PCUICInstConv PCUICAlgoConv PCUICAlgoConvCompleteness PCUICAlgoConvInversion
-  PCUICCumulTypingAssembly.
+  PCUICCumulTyping.
 From MetaRocq.SafeChecker Require Import PCUICConversionFragment PCUICConversionDecision
   PCUICCheckInferredType.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** Endpoint typing is explicitly supplied, rather than hidden in normalization. *)
+(** Endpoint typing can still be supplied explicitly, rather than hidden in
+    normalization: that is [PCUICCumulTypingCore.cumulSpec0_typing_of_boundary],
+    which takes the statement and nothing else. *)
 Example conversion_endpoint_interface :
   forall (cf : checker_flags) (Σ : global_env_ext),
     wf Σ -> CumulTypingStatement Σ -> forall Γ pb t u A,
     cumulSpec0 typing Σ Γ pb t u A -> typing Σ Γ t A × typing Σ Γ u A.
-Proof. exact @cumulSpec0_typing. Qed.
+Proof. exact @cumulSpec0_typing_of_boundary. Qed.
 
+(** And it can be PROVED, from the four reduct typings that are still open
+    together with normalization and the two telescope restrictions. Nothing
+    in this list is provable in the tree; everything else [cumul_typing]
+    once assumed is now applied. *)
 Example conversion_typing_interface :
-  forall (cf : checker_flags) (Σ : global_env_ext) Γ t u A,
-    wf Σ -> CumulTypingStatement Σ ->
+  forall (cf : checker_flags) (Σ : global_env_ext) (wfΣ : wf Σ)
+         (norm : DeepNormalizationIn Σ),
+    ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
+    CaseRightStatement Σ -> IotaRhsStatement Σ ->
+    CoFixCaseRhsStatement Σ -> ProjRhsStatement Σ ->
+    forall Γ t u A,
     Σ ;;; Γ |- t =s u : A -> typing Σ Γ t A × typing Σ Γ u A.
 Proof. exact @Conversion_implies_typing. Qed.
 
 Example cumulativity_typing_interface :
-  forall (cf : checker_flags) (Σ : global_env_ext) Γ t u A,
-    wf Σ -> CumulTypingStatement Σ ->
+  forall (cf : checker_flags) (Σ : global_env_ext) (wfΣ : wf Σ)
+         (norm : DeepNormalizationIn Σ),
+    ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
+    CaseRightStatement Σ -> IotaRhsStatement Σ ->
+    CoFixCaseRhsStatement Σ -> ProjRhsStatement Σ ->
+    forall Γ t u A,
     Σ ;;; Γ |- t <=s u : A -> typing Σ Γ t A × typing Σ Γ u A.
 Proof. exact @Cumulativity_implies_typing. Qed.
 
@@ -102,7 +116,7 @@ Context (hInj : DeepTypeCtorInjStatement Σ)
 (** The examples below still take endpoint typing as an argument; it is no
     longer assumed, but derived from the five reduct-typing obligations. *)
 Let boundary : CumulTypingStatement Σ :=
-  cumul_typing_deep hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
+  cumul_typing hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
 
 (** Cofix completeness needs only the shared type-comparison obligation. *)
 Example cofix_conversion_coincidence Γ pb mfix idx args u A :
