@@ -24,10 +24,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICEquality PCUICGlobalEnv PCUICWeakeningEnv PCUICValidity
      PCUICOpenStatementsCore PCUICValidityFull PCUICIotaTyping
      PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICWeakeningTyp
-     PCUICProjTypeValid PCUICProjFieldSort.
+     PCUICProjTypeValid PCUICProjFieldSort PCUICRenameTyp.
 From MetaRocq.PCUIC Require Import PCUICCasePredicate PCUICValidityCase.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCaseRelevance
-     PCUICCaseDiscriminator.
+     PCUICCaseDiscriminator PCUICNormalDeep.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -451,6 +451,26 @@ Proof using All.
     [reflexivity|exact IH].
 Qed.
 
+(** The emitted branch's context is the rule's own up to binder names: both
+    are [inst_case_context] of alpha-equivalent contexts, by
+    [case_branch_context_eq] applied on each side. Well-formedness does not
+    see names. *)
+Lemma wf_local_brctx (X : term) (b : term) :
+  wf_local Σ (Γ ,,, (case_branch_type ci.(ci_ind) mdecl idecl (entry_predicate X)
+                       (mk_branch bctx b)
+                       (it_mkLambda_or_LetIn predctx (lift0 #|predctx| X))
+                       0 cdecl).1).
+Proof using All.
+  rewrite case_branch_type_fst.
+  rewrite (case_branch_context_eq (br := mk_branch bctx b)
+             (eq_context_upto_names_refl _)).
+  eapply wf_local_alpha; [|exact wfctx].
+  apply All2_app; [|apply eq_context_upto_names_refl].
+  unfold cbctx. rewrite (case_branch_context_eq halpha).
+  unfold inst_case_branch_context. cbn.
+  apply inst_case_context_alpha. now symmetry.
+Qed.
+
 (** What is really left: the singleton branch's own typing. The body is a
     variable of the branch context and the expected type is the constant
     motive applied to the constructor, so the two differ only in that the
@@ -465,14 +485,14 @@ Definition BranchBodyTyping : Type :=
                      (mk_branch bctx (tRel (#|cbctx| - S #|rest|)))
                      (it_mkLambda_or_LetIn predctx (lift0 #|predctx| X))
                      0 cdecl in
-    (wf_local Σ (Γ ,,, brctxty.1))
-    × (Σ ;;; Γ ,,, brctxty.1 |- tRel (#|cbctx| - S #|rest|) : brctxty.2)
+    (Σ ;;; Γ ,,, brctxty.1 |- tRel (#|cbctx| - S #|rest|) : brctxty.2)
     × (Σ ;;; Γ ,,, brctxty.1 |- brctxty.2 : tSort sX).
 
 Lemma branch_entry_of_body (hbody : BranchBodyTyping) : BranchEntryTyping.
 Proof using All.
   intros rest d X sX hb hX.
-  destruct (hbody rest d X sX hb hX) as (wfbr & hrel & hsort).
+  destruct (hbody rest d X sX hb hX) as (hrel & hsort).
+  pose proof (wfbr := wf_local_brctx X (tRel (#|cbctx| - S #|rest|))).
   constructor.
   - unfold wf_branches. rewrite hctors. constructor; [|constructor].
     exact (wf_branch_bctx _).
@@ -480,6 +500,7 @@ Proof using All.
     split; [exact (eq_context_upto_names_refl _)|].
     split; [exact wfbr|]. split; [exact hrel|exact hsort].
 Qed.
+
 
 End Entry.
 
