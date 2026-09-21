@@ -923,7 +923,7 @@ End IotaIrrelSubslet.
 
 (** [iota_irrel_rhs_stmt] under the two standing declaration-telescope
     restrictions, which are the ones the conversion development already
-    carries ([Conversion/PCUICCumulTypingAssembly.v] takes both). Everything
+    carries ([Conversion/PCUICCumulTyping.v] takes both). Everything
     else the proof needs is a premise of the rule. *)
 Section Assembly.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.

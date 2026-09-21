@@ -81,7 +81,7 @@ Section Soundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
   {norm : DeepNormalizationIn Σ}.
 (** Endpoint typing is no longer a hypothesis: [sound_closed] now derives it
-    from the five reduct-typing obligations through [cumul_typing_deep]. *)
+    from the four reduct-typing obligations through [cumul_typing]. *)
 Context (hCase : CaseRightStatement Σ)
         (hIota : IotaRhsStatement Σ)
         (hCoFixCase : CoFixCaseRhsStatement Σ)

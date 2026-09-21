@@ -1,36 +1,35 @@
 (* Distributed under the terms of the MIT license. *)
-(** Endpoint typing for the typed declarative conversion: every
-    [cumulSpec0] derivation types both of its endpoints at its type.
+(** Conversion endpoint typing: every [cumulSpec0] derivation types both of
+    its endpoints.
 
-    The proof is one induction over [cumulSpec0_ind_all]. Each congruence
-    rule mirrors a [type_] rule, so the LEFT endpoint is immediate; the
-    RIGHT endpoint is the work, because the rule's conclusion pins the
-    LEFT side's type and the right-hand term must be retyped there.
+    This file merges what used to be three. Typing/PCUICCumulTypingProof.v
+    carried the induction, PCUICCumulTyping.v the public wrappers that
+    ASSUMED its conclusion, and Conversion/PCUICCumulTypingAssembly.v the
+    application of the obligations that had become theorems. Keeping them
+    apart forced the proved obligations to travel as hypotheses across the
+    file boundary; merged here, below every one of their proofs, they are
+    simply applied.
 
-    [cumul_typing] closes every case except seven, and this file introduces
-    no new assumption. Four of the seven are obligations
-    PCUICOpenStatementsCore.v names ([IotaRhsStatement],
-    [CoFixCaseRhsStatement], [ProjRhsStatement] and [CaseRightStatement],
-    the match congruence's right endpoint). Two more, the irrelevant iota
-    reduct and the cofixpoint under a projection, are THEOREMS whose proofs
-    stand downstream, so they arrive written out rather than named among
-    the open ones. The seventh is [IndParamsStatement], from which the
-    projection-type congruence is derived here.
-    [cumul_fix] is the one reduction that needs no hypothesis, since
-    PCUICFixTyping.v proves its reduct typing outright.
+    [cumul_typing] closes every case of [cumulSpec0]. What it still takes is
+    the four genuinely open reduct typings, [CaseRightStatement],
+    [IotaRhsStatement], [CoFixCaseRhsStatement] and [ProjRhsStatement],
+    together with unary normalization and the two declaration-telescope
+    restrictions the conversion development already carries. Nothing it
+    takes is provable in the tree.
+
+    Everything else is applied rather than assumed. [cumul_fix] uses
+    PCUICFixTyping.fix_rhs_typing; the irrelevant iota reduct comes from
+    Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs through
+    PCUICIotaTyping.iota_irrel_rhs_typing; the cofixpoint under a projection
+    from Conversion/PCUICCoFixTyping.cofix_proj_rhs_typing; and the
+    projection type's substitution congruence from
+    Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params, fed by
+    [deep_ind_params_subslet].
 
     The irrelevant iota obligation takes the sorting of the case's result
     type as a premise rather than proving it, and the [cumul_iota_irrel]
     case below supplies it from the induction hypothesis on the rule's own
-    conversion premise. What is left of it, [iota_irrel_rhs_stmt] of
-    PCUICIotaTyping.v, is the substitution built from the eliminations of
-    the scrutinee, and Conversion/PCUICIotaIrrelSubslet.v proves that.
-
-    The projection-type congruence is APPLIED, not assumed:
-    PCUICSubstCongr.conv_subst_proj_of_ind_params derives it from
-    [IndParamsStatement], and that statement, whose own proofs
-    ([ind_params_of_letin], [deep_ind_params_subslet]) live downstream in
-    Conversion/, is what this file takes instead. *)
+    conversion premise. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -49,7 +48,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICUnivInstanceCongr PCUICSubstCongr PCUICUnivSubstitutionTyp
   PCUICUnivSubstitutionConv PCUICAbstractInstance PCUICValidityCtor
   PCUICRenameTyp
-  PCUICCongrRight PCUICIotaTyping PCUICFixTyping.
+  PCUICCongrRight PCUICIotaTyping PCUICFixTyping PCUICTypeJoin.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalSpine
+  PCUICAlgoConvCompleteness PCUICNormalCumulTyping PCUICCoFixTyping
+  PCUICIotaIrrelSubslet.
 
 From Equations Require Import Equations.
 
@@ -622,55 +624,31 @@ End CumulTypingCases.
 (* ========================================================================= *)
 
 Section Assembly.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+  {norm : DeepNormalizationIn Σ}.
 
-(* The projection type's substitution congruence is a theorem,
-   Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params, but it wants
-   [IndParamsStatement], whose proofs live downstream in Conversion/.  So
-   this file takes that statement and applies the theorem, rather than
-   assuming the congruence under a name of its own. *)
-Context (hIndParams : @IndParamsStatement cf Σ).
-Context (hCase : CaseRightStatement Σ).
-Context (hIota : IotaRhsStatement Σ).
-(* (G2a') is a theorem, Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs
-   through PCUICIotaTyping.iota_irrel_rhs_typing, but its proof stands below
-   this file, so the fact still arrives here as a hypothesis.  The statement
-   is written out because it is no longer named among the open ones. *)
-Context (hIotaIrrel :
-  forall Γ (ci : case_info) mdecl idecl cdecl indices c p brs br s,
-  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
-  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
-  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
-  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
-  let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices)
-                      p.(puinst) p.(pcontext)
-                      (cstr_branch_context ci.(ci_ind) mdecl cdecl)
-                      cbty.1 cbty.1) in
-  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-  idecl.(ind_relevance) = Irrelevant ->
-  (forall s', is_allowed_elimination idecl.(ind_kelim) s') ->
-  Σ ;;; Γ |- tCase ci p c brs : mkApps ptm (indices ++ [c]) ->
-  is_irrelevant typing Σ Γ
-    (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
-  nth_error idecl.(ind_ctors) 0 = Some cdecl ->
-  nth_error brs 0 = Some br ->
-  cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv
-    (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
-  (Σ ;;; Γ ,,, cbty.1 |- lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))
-     : tSort s) ->
-  Σ ;;; Γ |- iota_red 0 p (get_proj c) br : mkApps ptm (indices ++ [c])).
-Context (hCoFixCase : CoFixCaseRhsStatement Σ).
-(* (G2d) is a theorem too, Conversion/PCUICCoFixTyping.cofix_proj_rhs_typing,
-   proved below this file, so it also arrives written out. *)
-Context (hCoFixProj :
-  forall Γ p mfix idx args narg fn T,
-  Σ ;;; Γ |- tProj p (mkApps (tCoFix mfix idx) args) : T ->
-  unfold_cofix mfix idx = Some (narg, fn) ->
-  Σ ;;; Γ |- tProj p (mkApps fn args) : T).
-Context (hProjRed : ProjRhsStatement Σ).
+(** The two declaration-telescope restrictions the conversion development
+    carries; they are what the applied theorems below need. *)
+Context (hIndLF : ind_telescope_let_free Σ)
+        (hCtorLF : ctor_args_let_free Σ).
+
+(** What is still open: the match congruence's right endpoint and the reduct
+    typings of the relevant iota rule, of a cofixpoint under a match and of a
+    projection. *)
+Context (hCase : CaseRightStatement Σ)
+        (hIota : IotaRhsStatement Σ)
+        (hCoFixCase : CoFixCaseRhsStatement Σ)
+        (hProjRed : ProjRhsStatement Σ).
+
+(** The obligations that are theorems, applied once here. *)
+Let hIndParams : @IndParamsStatement cf Σ := deep_ind_params_subslet (Σ := Σ).
+
+Let hIotaIrrel := iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF).
+
+Let hCoFixProj := deep_cofix_proj_rhs (Σ := Σ) hIndLF hCtorLF.
 
 Theorem cumul_typing : CumulTypingStatement Σ.
-Proof using wfΣ hIndParams hCase hIota hIotaIrrel hCoFixCase hCoFixProj hProjRed.
+Proof using wfΣ norm hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
   intros Γ pb t u A.
   revert Γ pb t u A.
   apply (cumulSpec0_ind_all typing Σ
@@ -784,6 +762,29 @@ Proof using wfΣ hIndParams hCase hIota hIotaIrrel hCoFixCase hCoFixProj hProjRe
   (* --- cumul_proj --- *)
   1:{ intros Γ' pb' p args u0 arg T ht hnth.
       split; [exact ht|]. now eapply hProjRed. }
+Qed.
+
+
+(* ========================================================================= *)
+(** * Public access                                                          *)
+(* ========================================================================= *)
+
+Theorem cumulSpec0_typing Γ pb t u A :
+  cumulSpec0 typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
+Proof using wfΣ norm hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
+  exact (cumul_typing Γ pb t u A).
+Qed.
+
+Lemma Conversion_implies_typing Γ t u A :
+  Σ ;;; Γ |- t =s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
+Proof using wfΣ norm hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
+  intro h. exact (cumulSpec0_typing Γ _ t u A h).
+Qed.
+
+Lemma Cumulativity_implies_typing Γ t u A :
+  Σ ;;; Γ |- t <=s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
+Proof using wfΣ norm hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
+  intro h. exact (cumulSpec0_typing Γ _ t u A h).
 Qed.
 
 End Assembly.
