@@ -1019,6 +1019,24 @@ order (design of 2026-09-20).
    side condition gives through `ctx_inst_spine_subst` and
    `subslet_well_subst`, and the two return-type typings.
 
+   The other two components of the neutral match rule are proved too
+   (2026-09-21). The spine is `ind_arity_tele_rel`: the parameters and
+   indices of two related matches instantiate one declared arity at two
+   universe instances the comparator accepts, so `tele_rel_walk` relates
+   the two telescopes. It is the middle of `complete_ind` for two
+   contexts rather than one, and it takes the two `prod_telescope`s as
+   hypotheses rather than calling `spine_prod_telescope`, which lives
+   downstream in PCUICNormalCompleteness.v; the caller supplies them.
+   The inferred types are `case_result_type_rel`, through
+   `clos_rel_of_telescope_app0`, the unlifted form of
+   `clos_rel_of_telescope_app`: a match's result type is the predicate
+   term applied to the indices and the scrutinee, with no lift, so the
+   reduct closure is a plain instantiation and the renaming step of
+   `clos_rel_lift_subst` is not needed. Its spine comes from
+   `PCUICCasePredicate.case_predicate_spine_subst`. A `type_link` is then
+   that closure, `wagree_of_red whred_refl` on the right, and the typing
+   of the right result type.
+
    Those two are combined in `clos_rel_of_telescope_app`: two lifted
    lambda telescopes applied to related spines of themselves are related
    closures. That is the branch type in the shape
