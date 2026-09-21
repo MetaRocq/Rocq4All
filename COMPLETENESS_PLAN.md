@@ -1233,17 +1233,27 @@ order (design of 2026-09-20).
    `well_subst_cons`); at the empty spine, `tr_nil` and `clos_rel_red2`
    give the two result types.
 
-   One thing to notice before writing it, or the proof will carry weight
-   it does not need. `link_prod` returns the right product only up to
-   `ueq`, in the context extended by ITS binder, while `tr_cons` wants
-   the binder the right derivation reduced to; that looks as though it
-   needs `clos_rel_ueq_r` and a further lemma moving a closure across a
-   `ueq` change of the right CONTEXT. It does not. Both products are
-   weak-head reducts of the same `T'`, and both are weak-head normal, so
-   weak-head determinism identifies them outright: the binder, domain and
-   codomain `link_prod` returns ARE the ones `spine_cons_right` produced.
-   Deriving that equality once, at the top of the step, removes the `ueq`
-   slack from the rest of the walk.
+   One obstacle remains at the step, and it is the only one left.
+   `link_prod` returns the right product only up to `ueq`, in the context
+   extended by ITS binder `vass na0 A0`, while `tr_cons` wants the binder
+   the right derivation reduced to, `vass na' A'`. Upgrading the domain
+   is `clos_rel_ueq_r`; upgrading the CODOMAIN is not, because its
+   closure lives in the wrong right context, and no lemma moves a closure
+   across a `uctx`-equal right context.
+
+   The way out is weak-head determinism, but it needs one change first.
+   Both products are weak-head reducts of the same `T'` and both are
+   weak-head normal, so they are equal outright and the `ueq` slack is
+   vacuous; `link_prod` however does not RETURN the reduction it found,
+   although its proof has it in hand as `r'`, from `present_red`. So
+   either `link_prod` gains that component, which breaks its present
+   callers' patterns, or a variant beside it returns it. With the
+   reduction in hand, `whred` determinism at two weak-head normal
+   products gives `tProd na0 A0 B0 = tProd na' A' B'` in one step, and
+   the domain and codomain closures are already in the contexts
+   `tr_cons` wants. (An earlier note here claimed the slack was already
+   vacuous; that was wrong, because it assumed `link_prod` returned the
+   reduction.)
 
    The spine has no source to walk. For an inductive, both telescopes are
    instances of ONE declared arity at two universe instances, which is
