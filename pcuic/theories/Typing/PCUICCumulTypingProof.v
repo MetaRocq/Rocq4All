@@ -7,22 +7,23 @@
     RIGHT endpoint is the work, because the rule's conclusion pins the
     LEFT side's type and the right-hand term must be retyped there.
 
-    [cumul_typing] closes every case except seven, and each of the seven is
-    an obligation PCUICOpenStatementsCore.v already names, so this file
-    introduces no new assumption. Six of them are the reduction rules whose
-    reduct typing is subject reduction ([IotaRhsStatement],
-    [IotaIrrelRhsStatement], [CoFixCaseRhsStatement], [CoFixProjRhsStatement],
-    [ProjRhsStatement], [ConvSubstProjStatement]); the seventh is
-    [CaseRightStatement], the match congruence's right endpoint.
+    [cumul_typing] closes every case except seven, and this file introduces
+    no new assumption: five of the seven are obligations
+    PCUICOpenStatementsCore.v names ([IotaRhsStatement],
+    [CoFixCaseRhsStatement], [CoFixProjRhsStatement], [ProjRhsStatement],
+    [ConvSubstProjStatement]), one is [CaseRightStatement], the match
+    congruence's right endpoint, and the last, the irrelevant iota reduct,
+    is a THEOREM whose proof stands downstream, so it arrives here as a
+    hypothesis written out in full rather than named among the open ones.
     [cumul_fix] is the one reduction that needs no hypothesis, since
     PCUICFixTyping.v proves its reduct typing outright.
 
-    [IotaIrrelRhsStatement] takes the sorting of the case's result type as a
-    premise rather than proving it, and the [cumul_iota_irrel] case below
-    supplies it from the induction hypothesis on the rule's own conversion
-    premise. What is left of that obligation, in [iota_irrel_rhs_stmt] of
+    The irrelevant iota obligation takes the sorting of the case's result
+    type as a premise rather than proving it, and the [cumul_iota_irrel]
+    case below supplies it from the induction hypothesis on the rule's own
+    conversion premise. What is left of it, [iota_irrel_rhs_stmt] of
     PCUICIotaTyping.v, is the substitution built from the eliminations of
-    the scrutinee.
+    the scrutinee, and Conversion/PCUICIotaIrrelSubslet.v proves that.
 
     [ConvSubstProjStatement] is assumed rather than applied although
     PCUICSubstCongr.conv_subst_proj_of_ind_params derives it: that proof
@@ -624,7 +625,33 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hSub : ConvSubstProjStatement Σ).
 Context (hCase : CaseRightStatement Σ).
 Context (hIota : IotaRhsStatement Σ).
-Context (hIotaIrrel : IotaIrrelRhsStatement Σ).
+(* (G2a') is a theorem, Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs
+   through PCUICIotaTyping.iota_irrel_rhs_typing, but its proof stands below
+   this file, so the fact still arrives here as a hypothesis.  The statement
+   is written out because it is no longer named among the open ones. *)
+Context (hIotaIrrel :
+  forall Γ (ci : case_info) mdecl idecl cdecl indices c p brs br s,
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
+  let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices)
+                      p.(puinst) p.(pcontext)
+                      (cstr_branch_context ci.(ci_ind) mdecl cdecl)
+                      cbty.1 cbty.1) in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Irrelevant ->
+  (forall s', is_allowed_elimination idecl.(ind_kelim) s') ->
+  Σ ;;; Γ |- tCase ci p c brs : mkApps ptm (indices ++ [c]) ->
+  is_irrelevant typing Σ Γ
+    (mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) ->
+  nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+  nth_error brs 0 = Some br ->
+  cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv
+    (lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))) cbty.2 (tSort s) ->
+  (Σ ;;; Γ ,,, cbty.1 |- lift0 #|cbty.1| (mkApps ptm (indices ++ [c]))
+     : tSort s) ->
+  Σ ;;; Γ |- iota_red 0 p (get_proj c) br : mkApps ptm (indices ++ [c])).
 Context (hCoFixCase : CoFixCaseRhsStatement Σ).
 Context (hCoFixProj : CoFixProjRhsStatement Σ).
 Context (hProjRed : ProjRhsStatement Σ).
@@ -715,10 +742,10 @@ Proof using wfΣ hSub hCase hIota hIotaIrrel hCoFixCase hCoFixProj hProjRed.
   (* --- cumul_iota_rel --- *)
   1:{ intros. split; [now eapply type_Case|]. now eapply hIota. }
 
-  (* --- cumul_iota_irrel.  [IotaIrrelRhsStatement] asks for the typing of
+  (* --- cumul_iota_irrel.  The obligation asks for the typing of
          the case expression itself, which is the left endpoint. --- *)
   1:{ intros.
-      (* the sorting [IotaIrrelRhsStatement] asks for is the induction
+      (* the sorting the obligation asks for is the induction
          hypothesis on the rule's own conversion premise *)
       match goal with H : _ × _ |- _ => destruct H as [hlift _] end.
       split; [now eapply type_Case|].

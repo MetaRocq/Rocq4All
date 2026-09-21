@@ -1904,19 +1904,19 @@ Context (hCtorLF : ctor_args_let_free Σ).
 
 (** Endpoint typing is no longer assumed wholesale. [cumul_typing_deep] of
     PCUICCumulTypingAssembly.v proves it by induction on [cumulSpec0] from
-    these five, which are the reduct typings of the two iota rules, of a
+    these four, which are the reduct typings of the RELEVANT iota rule, of a
     projection and of a cofixpoint under a match, together with the match
-    congruence's right endpoint. The unary normalization and telescope
-    hypotheses it also needs are the ones already declared above, so this
-    section acquires nothing beyond the five. *)
+    congruence's right endpoint. The irrelevant iota reduct is a theorem and
+    is no longer assumed. The unary normalization and telescope hypotheses
+    it also needs are the ones already declared above, so this section
+    acquires nothing beyond the four. *)
 Context (hCase : CaseRightStatement Σ)
         (hIota : IotaRhsStatement Σ)
-        (hIotaIrrel : IotaIrrelRhsStatement Σ)
         (hCoFixCase : CoFixCaseRhsStatement Σ)
         (hProjRed : ProjRhsStatement Σ).
 
 Let gaps : CumulTypingStatement Σ :=
-  cumul_typing_deep hIndLF hCtorLF hCase hIota hIotaIrrel hCoFixCase hProjRed.
+  cumul_typing_deep hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
 
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
   deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF).

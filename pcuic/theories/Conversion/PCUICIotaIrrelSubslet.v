@@ -26,10 +26,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICWeakeningTyp
      PCUICProjTypeValid PCUICProjFieldSort PCUICRenameTyp PCUICSubstCongr.
 From MetaRocq.PCUIC Require Import PCUICCasePredicate PCUICValidityCase
-     PCUICTypeJoin PCUICCumulTypingCore.
+     PCUICTypeJoin.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCaseRelevance
-     PCUICCaseDiscriminator PCUICNormalDeep PCUICBranchSpine
-     PCUICAlgoConvCompleteness PCUICNormal PCUICCumulTypingAssembly.
+     PCUICCaseDiscriminator PCUICNormalRename PCUICBranchSpine
+     PCUICAlgoConvCompleteness.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -98,6 +98,42 @@ Proof.
     unfold PCUICSigmaCalculus.ids, PCUICSigmaCalculus.shiftk.
     rewrite var_spine_length. f_equal. lia.
 Qed.
+
+(** The predicate context is let-free when the declared telescope is. This
+    is [PCUICNormalDeep.assumption_context_case_predicate_context], repeated
+    here because that file stands above the endpoint-typing assembly, and
+    this one has to stay below it so the assembly can apply its result. *)
+Section PredicateContextAssumption.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma assumption_context_case_predicate_context
+    (htel : ind_telescope_let_free Σ) {ci : case_info} {mdecl idecl p} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  eq_context_upto_names p.(pcontext)
+    (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p).
+Proof using Type.
+  intros hd ha.
+  assert (hlf : assumption_context (ind_indices idecl))
+    by exact (fst (PCUICSigmaCalculus.assumption_context_app _ _
+                     (htel _ _ _ hd))).
+  assert (hipc : assumption_context
+                   (ind_predicate_context ci.(ci_ind) mdecl idecl)).
+  { rw /ind_predicate_context /=. constructor.
+    rw /expand_lets_ctx /expand_lets_k_ctx.
+    repeat (apply assumption_context_fold
+            || apply PCUICCasePredicate.assumption_context_subst_ctx);
+      exact hlf. }
+  rw (PCUICRenameTyp.case_predicate_context_eq ha).
+  rw /inst_case_predicate_context /inst_case_context.
+  apply PCUICCasePredicate.assumption_context_subst_ctx.
+  apply PCUICChainProdInj.assumption_context_subst_instance.
+  eapply PCUICChainProdInj.assumption_context_alpha; [|exact hipc].
+  apply All2_sym. eapply All2_impl; [exact ha|].
+  intros d d' rr. destruct rr; constructor; now symmetry.
+Qed.
+
+End PredicateContextAssumption.
 
 Section IotaIrrelSubslet.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -859,8 +895,8 @@ Proof using All.
   unfold cbctx. rewrite (case_branch_context_eq halpha).
   unfold inst_case_branch_context, inst_case_context.
   apply PCUICCasePredicate.assumption_context_subst_ctx.
-  apply assumption_context_subst_instance.
-  exact (assumption_context_alpha
+  apply PCUICChainProdInj.assumption_context_subst_instance.
+  exact (PCUICChainProdInj.assumption_context_alpha
            (PCUICChainProdInj.eq_context_upto_names_sym halpha) hcbc).
 Qed.
 
@@ -1032,24 +1068,3 @@ Proof using wfΣ hIndLF hCtorLF.
 Qed.
 
 End Assembly.
-
-(* ========================================================================== *)
-(** * 5. The obligation, spent                                               *)
-(* ========================================================================== *)
-
-(** With (G2a') a theorem, endpoint typing rests on four open statements
-    rather than five. [PCUICCumulTypingAssembly.cumul_typing_deep] cannot
-    apply it itself, since it stands upstream of this file, so the
-    application is made here; nothing else about the assembly changes. *)
-Theorem cumul_typing_deep_iota_irrel {cf : checker_flags}
-    {Σ : global_env_ext} {wfΣ : wf Σ}
-    {norm : DeepNormalizationIn Σ}
-    (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ)
-    (hCase : CaseRightStatement Σ) (hIota : IotaRhsStatement Σ)
-    (hCoFixCase : CoFixCaseRhsStatement Σ) (hProjRed : ProjRhsStatement Σ) :
-  CumulTypingStatement Σ.
-Proof.
-  exact (cumul_typing_deep hIndLF hCtorLF hCase hIota
-           (iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF))
-           hCoFixCase hProjRed).
-Qed.

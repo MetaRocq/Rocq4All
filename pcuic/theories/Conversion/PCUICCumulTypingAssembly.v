@@ -17,10 +17,10 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
-  PCUICOpenStatementsCore PCUICCumulTypingCore PCUICTypeJoin.
+  PCUICOpenStatementsCore PCUICCumulTypingCore PCUICTypeJoin PCUICIotaTyping.
 From MetaRocq.PCUIC.Typing Require Import PCUICCumulTypingProof.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal
-  PCUICAlgoConvCompleteness PCUICNormalCumulTyping.
+  PCUICAlgoConvCompleteness PCUICNormalCumulTyping PCUICIotaIrrelSubslet.
 
 Set Default Goal Selector "!".
 
@@ -34,21 +34,23 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
 Context (hIndLF : ind_telescope_let_free Σ)
         (hCtorLF : ctor_args_let_free Σ).
 
-(** What is left open: the two iota reducts, the projection reduct, the
+(** What is left open: the RELEVANT iota reduct, the projection reduct, the
     cofixpoint-under-a-match reduct, and the match congruence's right
-    endpoint. *)
+    endpoint.  The irrelevant iota reduct is no longer among them: it comes
+    from [PCUICIotaIrrelSubslet.iota_irrel_rhs], which rests on the same two
+    telescope restrictions this section already carries. *)
 Context (hCase : CaseRightStatement Σ)
         (hIota : IotaRhsStatement Σ)
-        (hIotaIrrel : IotaIrrelRhsStatement Σ)
         (hCoFixCase : CoFixCaseRhsStatement Σ)
         (hProjRed : ProjRhsStatement Σ).
 
 Theorem cumul_typing_deep : CumulTypingStatement Σ.
-Proof using wfΣ norm hIndLF hCtorLF hCase hIota hIotaIrrel hCoFixCase
-  hProjRed.
+Proof using wfΣ norm hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
   exact (cumul_typing
            (deep_conv_subst_proj (Σ := Σ))
-           hCase hIota hIotaIrrel hCoFixCase
+           hCase hIota
+           (iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF))
+           hCoFixCase
            (deep_cofix_proj_rhs (Σ := Σ) hIndLF hCtorLF)
            hProjRed).
 Qed.
