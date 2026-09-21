@@ -23,7 +23,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICContextSubst PCUICSubslet PCUICSubstitution
      PCUICEquality PCUICGlobalEnv PCUICWeakeningEnv PCUICValidity
      PCUICOpenStatementsCore PCUICValidityFull PCUICIotaTyping
-     PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICProjFieldSort.
+     PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICProjTypeValid PCUICProjFieldSort.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCaseRelevance.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
@@ -105,6 +105,36 @@ Proof using wfΣ isdecl hindrel hctors helim.
   intros e hb.
   destruct fields_prop as (cs & hcs & hprop).
   exact (sorts_local_ctx_binder_irrelevant hcs hprop n d e hb).
+Qed.
+
+(** ** Transporting the relevance to the branch context
+
+    [cstr_branch_context] is [cstr_args] under a substitution and a lift,
+    and [case_branch_context_gen] then overwrites the binders with the
+    branch's own. Substituting and lifting keep the binder and keep a
+    declaration an assumption, so the only step that can change a relevance
+    is the overwrite, and [eq_context_upto_names] forbids it. *)
+
+Lemma nth_error_cstr_branch_context n d :
+  nth_error (cstr_branch_context ci.(ci_ind) mdecl cdecl) n = Some d ->
+  ∑ d0, (nth_error (cstr_args cdecl) n = Some d0)
+        × (d.(decl_name) = d0.(decl_name))
+        × (decl_body d0 = None -> decl_body d = None).
+Proof using Type.
+  unfold cstr_branch_context, expand_lets_ctx, expand_lets_k_ctx.
+  rewrite nth_error_subst_context.
+  destruct (nth_error (lift_context _ _ (subst_context _ _ (cstr_args cdecl))) n)
+    as [dl|] eqn:el; cbn; [|discriminate].
+  rewrite nth_error_lift_context_eq' in el.
+  destruct (nth_error (subst_context _ _ (cstr_args cdecl)) n) as [ds|] eqn:es;
+    cbn in el; [|discriminate el].
+  rewrite nth_error_subst_context in es.
+  destruct (nth_error (cstr_args cdecl) n) as [d0|] eqn:e0;
+    cbn in es; [|discriminate es].
+  noconf es. noconf el. intro e. noconf e.
+  exists d0. split; [reflexivity|]. split.
+  - reflexivity.
+  - destruct d0 as [na [b|] t]; cbn; [discriminate|reflexivity].
 Qed.
 
 End IotaIrrelSubslet.
