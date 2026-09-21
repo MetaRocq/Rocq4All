@@ -1815,6 +1815,21 @@ Proof using wfΣ htel.
   exact (ind_relevance_compat oib).
 Qed.
 
+(** The same at every consistent instance, which is the form the source of a
+    match's predicate context takes. *)
+Lemma wf_ind_predicate_context {ind mdecl idecl u} :
+  declared_inductive Σ ind mdecl idecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  wf_local Σ ((smash_context [] (ind_params mdecl)
+    ,,, ind_predicate_context ind mdecl idecl)@[u]).
+Proof using wfΣ htel.
+  intros decli cu.
+  eapply (wf_local_subst_instance_decl Σ _ (inductive_mind ind) (InductiveDecl mdecl) u);
+    [exact wfΣ| |exact (wf_ind_predicate_context_gen decli)|exact cu].
+  unshelve eapply declared_inductive_to_gen in decli; tea.
+  exact (proj1 decli).
+Qed.
+
 (** The parameters and indices of a declared inductive form a well formed
     context at every consistent instance: the declared type is the telescope
     over them of the inductive's sort. *)
