@@ -790,19 +790,30 @@ order (design of 2026-09-20).
 
    What is left there is the well-formedness of the source,
    `wf_local Σ ((ind_params mdecl)@[u] ,,, p.(pcontext)@[u])`, which
-   `deep_context_normalization` consumes. The declaration's own predicate
-   context is well formed over the parameters, but `p.(pcontext)` carries
-   the match's own binder names, and this branch has no `typing_alpha`.
-   The way around it is the renaming machinery already in the tree: `nren`
-   asks for a typing renaming that is injective and keeps assumptions
-   assumptions, and the identity renaming between two contexts with the
-   same types and the same relevances is one, so `nren_typing` transports
-   each declaration's typing and `wf_local` follows declaration by
-   declaration. That lemma, the well-formedness of the declaration's
-   predicate context over the parameters (its `as` binder is the inductive
-   applied to the parameters and the indices), and `assumption_context` of
-   `p.(pcontext)` from `ind_telescope_let_free`, are what the predicate
-   context still needs;
+   `deep_context_normalization` consumes. Binder names are no longer an
+   obstacle: `p.(pcontext)` carries the match's own names rather than the
+   declaration's, and this branch has no `typing_alpha`, but `nren_alpha`
+   and `wf_local_alpha` now close that gap. The identity is an `nren`
+   between two contexts that differ only in their names, since `nren` asks
+   for a typing renaming that is injective and keeps assumptions
+   assumptions, and all three hold when the declarations have the same
+   types, bodies and relevances; `wf_local_alpha` then walks the context
+   and transports each declaration's typing with `nren_typing`, taking the
+   target's prefix from its own induction hypothesis, so nothing is
+   circular. The same two lemmas will serve wherever a context alpha
+   variant has to be typed, for instance at the branch contexts.
+
+   So the predicate context needs only the declaration's own side now:
+   `wf_local Σ ((ind_params mdecl)@[u] ,,, (ind_predicate_context ci mdecl
+   idecl)@[u])`. Its tail is `expand_lets_ctx (ind_params mdecl)
+   (ind_indices idecl)`, which is the index context itself because
+   `ind_telescope_let_free` makes the parameters let-free, so that part is
+   `ind_params_indices_wf`. Its head is the `as` binder, whose type is the
+   inductive applied to the extended list of the parameters and the
+   indices; `projection_context` has a declaration of the same shape, so
+   the way it is typed for `proj_field_typing` is the model to follow.
+   With that, `assumption_context` of `p.(pcontext)` (from the same
+   let-freeness, through the alpha) is the last input;
    the same for each branch context, and then the branch types and bodies,
    giving `branches_rel`; the `tele_rel` for the spine over
    `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
