@@ -99,42 +99,6 @@ Proof.
     rewrite var_spine_length. f_equal. lia.
 Qed.
 
-(** The predicate context is let-free when the declared telescope is. This
-    is [PCUICNormalDeep.assumption_context_case_predicate_context], repeated
-    here because that file stands above the endpoint-typing assembly, and
-    this one has to stay below it so the assembly can apply its result. *)
-Section PredicateContextAssumption.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-
-Lemma assumption_context_case_predicate_context
-    (htel : ind_telescope_let_free Σ) {ci : case_info} {mdecl idecl p} :
-  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
-  eq_context_upto_names p.(pcontext)
-    (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
-  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p).
-Proof using Type.
-  intros hd ha.
-  assert (hlf : assumption_context (ind_indices idecl))
-    by exact (fst (PCUICSigmaCalculus.assumption_context_app _ _
-                     (htel _ _ _ hd))).
-  assert (hipc : assumption_context
-                   (ind_predicate_context ci.(ci_ind) mdecl idecl)).
-  { rw /ind_predicate_context /=. constructor.
-    rw /expand_lets_ctx /expand_lets_k_ctx.
-    repeat (apply assumption_context_fold
-            || apply PCUICCasePredicate.assumption_context_subst_ctx);
-      exact hlf. }
-  rw (PCUICRenameTyp.case_predicate_context_eq ha).
-  rw /inst_case_predicate_context /inst_case_context.
-  apply PCUICCasePredicate.assumption_context_subst_ctx.
-  apply PCUICChainProdInj.assumption_context_subst_instance.
-  eapply PCUICChainProdInj.assumption_context_alpha; [|exact hipc].
-  apply All2_sym. eapply All2_impl; [exact ha|].
-  intros d d' rr. destruct rr; constructor; now symmetry.
-Qed.
-
-End PredicateContextAssumption.
-
 Section IotaIrrelSubslet.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -554,7 +518,8 @@ Let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p.
 Lemma hass : assumption_context predctx.
 Proof using wfΣ isdecl hIndLF hside.
   destruct hside as [_ _ _ _ conv_pctx _ _ _ _ _ _].
-  exact (assumption_context_case_predicate_context hIndLF isdecl conv_pctx).
+  exact (PCUICChainProdInj.assumption_context_case_predicate_context
+           (hIndLF _ _ _ isdecl) conv_pctx).
 Qed.
 
 Definition entry_predicate (X : term) : predicate term :=

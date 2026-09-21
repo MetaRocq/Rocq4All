@@ -1303,6 +1303,21 @@ Each was acted on; the log number is where the reasoning is.
 - **`cumul_iota_irrel` carries its elimination premise** (131, 132),
   `forall s', is_allowed_elimination idecl.(ind_kelim) s'`, without which the
   third conjunct of `iota_irrel_rhs_stmt` looked refutable.
+- **The open-statement file names only what is open.** Five of the ten
+  statements in `PCUICOpenStatementsCore.v` had become theorems and were
+  removed: `FixRhsStatement` and `ConvSubst0Statement`, which no consumer
+  ever assumed; `CoFixProjRhsStatement`, written out at its three sites;
+  `IotaIrrelRhsStatement`; and `ConvSubstProjStatement`. The last two are
+  the interesting cases. For the irrelevant iota reduct the point was to
+  drop the HYPOTHESIS rather than copy its text, which needed the proof to
+  stand below the endpoint-typing assembly, so `nren_alpha` and
+  `wf_local_alpha` moved down to `PCUICNormalRename.v`; the assembly now
+  applies the theorem and the hypothesis is gone from it, from
+  `PCUICAlgoConvInversion.v` and from both safechecker files. For the
+  projection-type congruence every site now takes `IndParamsStatement` and
+  applies `conv_subst_proj_of_ind_params`, one open statement in place of
+  another rather than a copied block. `cumul_typing_deep` takes four open
+  statements where it took five.
 - **The declared relevance reaches the obligation.** `cumul_iota_irrel`
   already carried `idecl.(ind_relevance) = Irrelevant`, but neither
   `IotaIrrelRhsStatement` nor `iota_irrel_rhs_stmt` did, so the fact was
