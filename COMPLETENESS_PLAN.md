@@ -1127,6 +1127,26 @@ order (design of 2026-09-20).
    size of the left term.** Three things come before it, and none is
    restructuring (audit of 2026-09-21).
 
+   The head predicate a fixpoint congruence needs is in place
+   (`fix_headed` in PCUICNormalSimTerm.v, 2026-09-21), alongside
+   `atom_head` and `case_headed`: it traverses the same spines of
+   applications and projections, and the six pairwise exclusion lemmas
+   let a three-way head analysis replace the present two-way one. The
+   congruence itself is still to come, and one wrinkle is worth knowing
+   before it is written. `dn_neutral_fix` concludes about
+   `mkApps (tFix mfix idx) args`, the whole application, as
+   `dn_neutral_case` does about a match; so the faithful congruence
+   concludes about `mkApps` too. That is not a constructor application,
+   so `inversion` will not invert it the way `neutral_rel_case_full`
+   inverts `nr_case`, and the inversion lemma has to be written by
+   induction with a `noconf` on the shape, as the derivation-level
+   inversions are. The alternative, relating the bare `tFix` and letting
+   `nr_app` build the spine, does not work: a bare fixpoint is not
+   neutral, and `nr_app` has to be GUARDED against fixpoint heads anyway,
+   because `neutral_app_right` needs the function of a related
+   application not to be a fixpoint application, which today comes from
+   `neutral_rel_head` and would stop being true.
+
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
    `neutral_rel_head` accordingly says the head of a related neutral is a
