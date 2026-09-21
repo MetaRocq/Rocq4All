@@ -3045,6 +3045,33 @@ Proof using wfΣ norm gaps.
     (well_subst_ids w) (well_subst_ids w')).
 Qed.
 
+(** The link between the inferred types of two related neutrals whose types
+    are reducts of related ones. A derivation may end at a REDUCT of the
+    type it computes, and [clos_rel] is not stable under reduction; but a
+    term and its weak-head reduct have the same normal form, so the deep
+    lemma at the two unreduced types gives the equality that
+    [clos_rel_of_nf] turns back into a closure from the left reduct. The
+    right end of the link is weak-head agreement, which its own reduction
+    supplies. *)
+Lemma type_link_of_reduct {Δ Δ' RT RT' T A' nT nT' sT sT'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Δ| = #|Δ'| -> ctx_rel (Σ := Σ) Δ Δ' ->
+  deep_type Σ Δ RT nT sT -> deep_type Σ Δ' RT' nT' sT' ->
+  whred Σ Δ RT T -> whred Σ Δ' RT' A' ->
+  clos_rel Σ Δ Δ' RT RT' ->
+  K_prop (nj_type Δ RT nT sT) ->
+  type_link Δ Δ' T A'.
+Proof using wfΣ norm gaps hHead.
+  intros w w' el hctx DRT DRT' rT rA' hclos IH.
+  pose proof (e := (IH Δ' RT RT' nT' sT' w w' hctx hclos whred_refl
+    (deep_type_typing _ _ _ _ _ DRT) DRT').1).
+  pose proof (DT := deep_type_reduct gaps
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DRT) rT) rT DRT).
+  exists RT', sT'. split.
+  - exact (clos_rel_of_nf el (nfr_type Σ _ _ _ _ _ _ _ _ DT DRT' e)
+      (well_subst_ids w) (well_subst_ids w')).
+  - split; [exact (wagree_of_red rA')|exact (deep_type_typing _ _ _ _ _ DRT')].
+Qed.
+
 (** Two lifted lambda telescopes applied to related spines of themselves are
     related closures. This is the branch type of two related matches: the
     predicate term lifted over the branch context, applied to the indices and
