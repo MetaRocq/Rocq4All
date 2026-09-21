@@ -1055,9 +1055,17 @@ order (design of 2026-09-20).
    link the match rule needs, and the sorts come from `beta_telescope`,
    whose first component types the result type at the predicate's sort.
 
-   With that, every ingredient of `oj_case` exists and what is left is
-   the assembly: invert both sides, build the six component relations,
-   and read the `nfCase` off them.
+   The rule is proved (`K_neutral_case`, 2026-09-21). It inverts both
+   sides with `neutral_rel_case_full` and `neutral_case_right`, turns
+   each side's typing into its side conditions with
+   `PCUICIotaTyping.inversion_Case`, builds the six component relations
+   and reads the `nfCase` off them, with the inferred types linked by
+   `case_result_type_rel` and `type_link_of_reduct`. Like the builders it
+   feeds on, it takes the deep lemma as the hypothesis `forall j,
+   normal_derivation Σ j -> K_prop j`, so it does not yet DISCHARGE the
+   `oj_case` obligation: `deep_closure` still uses `hopen` for the match
+   cases, and closing that loop is the well-founded restructuring of item
+   3 below, where this lemma becomes one case of the single induction.
 
    The other two components of the neutral match rule are proved too
    (2026-09-21). The spine is `ind_arity_tele_rel`: the parameters and
