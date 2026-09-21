@@ -4000,6 +4000,95 @@ Qed.
 
 
 
+
+(** The deep lemma at a match stuck on its scrutinee: each component of the
+    normal form is compared by the relation proved for it, and the inferred
+    types are linked through their reducts. The deep lemma itself is a
+    hypothesis, since at this rule it is the induction. *)
+Lemma K_neutral_case {Γ ci p c brs n T s} :
+  (forall j, normal_derivation Σ j -> K_prop j) ->
+  normal_derivation Σ (nj_neutral Γ (tCase ci p c brs) n T s) ->
+  K_prop (nj_neutral Γ (tCase ci p c brs) n T s).
+Proof using wfΣ norm gaps htel hHead hCtorLF.
+  intros hK D Δ' N' n' A' s' w w' hctx hN D'.
+  destruct (neutral_rel_case_full hN)
+    as (p' & c' & brs' & -> & hpars & hidx & hu & hpret0 & hbrs & hrelv & hcrel).
+  destruct (neutral_case_right D Γ ci p c brs n T s eq_refl hrelv)
+    as (mdecl & idecl & si & sE & np & nctx & nret & nbs & nc & nE & Tc & nTc & Tsp
+        & hd & hty & -> & Dsp & Dctx & Dret & Dbrs & DE & Dc & DTc & eE & rT).
+  destruct (neutral_case_right D' Δ' ci p' c' brs' n' A' s' eq_refl hrelv)
+    as (mdecl' & idecl' & si' & sE' & np' & nctx' & nret' & nbs' & nc' & nE' & Tc' & nTc' & Tsp'
+        & hd' & hty' & -> & Dsp' & Dctx' & Dret' & Dbrs' & DE' & Dc' & DTc' & eE' & rT').
+  destruct (declared_inductive_uniq hd hd') as [<- <-].
+  destruct (PCUICIotaTyping.inversion_Case hty)
+    as (indices & ps & md & id & hdi & hret & hc & hside & hbrty & _).
+  destruct (PCUICIotaTyping.inversion_Case hty')
+    as (indices' & ps' & md' & id' & hdi' & hret' & hc' & hside' & hbrty' & _).
+  destruct (declared_inductive_uniq hd hdi) as [<- <-].
+  destruct (declared_inductive_uniq hd hdi') as [<- <-].
+  pose proof (elΓ := hctx.1).
+  pose proof (hass := htel _ _ _ hd).
+  pose proof (hcmp := normal_instance_cmp hu).
+  pose proof (hq := hside). destruct hq as [_ wfpred cu wfpctx convpctx _ _ indinst _ _ indeq].
+  pose proof (hq' := hside'). destruct hq' as [_ wfpred' cu' wfpctx' convpctx' _ _ indinst' _ _ indeq'].
+  (* the spine over the declared arity *)
+  assert (hargs : All2 (clos_rel Σ Γ Δ') (pparams p ++ pindices p) (pparams p' ++ pindices p')).
+  { apply All2_app; apply All2_of_clos_list; assumption. }
+  destruct (spine_prod_telescope Dsp _ _ _ _ _ eq_refl (ind_type_rigid htel hd)) as (tys & pt & hall).
+  destruct (spine_prod_telescope Dsp' _ _ _ _ _ eq_refl (ind_type_rigid htel hd)) as (tys' & pt' & hall').
+  pose proof (tele := ind_arity_tele_rel w w' hd cu cu' hcmp hargs pt hall pt' hall').
+  pose proof (ens := hK _ Dsp Δ' _ _ _ _ _ w w' hctx tele whred_refl Dsp').
+  (* the predicate context and the return type *)
+  pose proof (hs := case_params_subst_typed hass hd w hside).
+  pose proof (hs' := case_params_subst_typed hass hd w' hside').
+  assert (hr : clos_sub Σ Γ Δ' (List.rev (pparams p) ⋅n ids) (List.rev (pparams p') ⋅n ids)).
+  { apply clos_sub_consn; [apply All2_rev; apply All2_of_clos_list; exact hpars|apply clos_sub_ids]. }
+  pose proof (hcs := case_pred_ctxs_rel w w' hd cu cu' hcmp convpctx convpctx' hs hs' hr wfpctx wfpctx').
+  pose proof (ectx := hK _ Dctx Δ' _ _ w w' hctx wfpctx wfpctx' hcs Dctx').
+  pose proof (hctxp := ctx_rel_of_ctxs hctx wfpctx wfpctx' hcs).
+  assert (hpret : clos_rel Σ (Γ ,,, case_predicate_context ci mdecl idecl p)
+    (Δ' ,,, case_predicate_context ci mdecl idecl p') (preturn p) (preturn p')).
+  { rw (PCUICRenameTyp.case_predicate_context_eq convpctx)
+       (PCUICRenameTyp.case_predicate_context_eq convpctx'). exact hpret0. }
+  pose proof (eret := (hK _ Dret (Δ' ,,, case_predicate_context ci mdecl idecl p')
+    _ _ _ _ wfpctx wfpctx' hctxp hpret whred_refl
+    (deep_type_typing _ _ _ _ _ Dret) Dret').1).
+  (* the branches *)
+  destruct hbrty as [hwb hA]. destruct hbrty' as [hwb' hA'].
+  assert (hdc : forall i cdecl, nth_error (ind_ctors idecl) i = Some cdecl ->
+    declared_constructor Σ (ci.(ci_ind), (0 + i)%nat) mdecl idecl cdecl).
+  { intros i cdecl e. split; [exact hd|exact e]. }
+  pose proof (hbrsrel := case_branches_rel hK hass w w' elΓ hctx hside hside' hret hret'
+    hcmp hpars hpret hs hs' hr 0 (ind_ctors idecl) brs brs' hdc hwb hwb'
+    (All2i_impl hA (fun i x y h => (h.1, (h.2.1, h.2.2.2))))
+    (All2i_impl hA' (fun i x y h => (h.1, (h.2.1, h.2.2.2)))) hbrs).
+  pose proof (ebrs := hK _ Dbrs Δ' p' brs' nbs' w w' hctx hbrsrel Dbrs').
+  (* the scrutinee *)
+  pose proof (ec := (hK _ Dc Δ' c' nc' Tc' si' w w' hctx hcrel Dc').1).
+  (* the inferred types *)
+  destruct (PCUICCasePredicate.case_predicate_spine_subst Γ ci p c indices ps mdecl idecl
+    w hd hside hc) as [sp0 spp].
+  destruct (PCUICCasePredicate.case_predicate_spine_subst Δ' ci p' c' indices' ps' mdecl idecl
+    w' hd hside' hc') as [sp0' spp'].
+  pose proof (haΞ := assumption_context_case_predicate_context (ci := ci) hd convpctx).
+  pose proof (haΞ' := assumption_context_case_predicate_context (ci := ci) hd convpctx').
+  pose proof (hRT := (beta_telescope spp haΞ hret).1).
+  pose proof (hRT' := (beta_telescope spp' haΞ' hret').1).
+  destruct (deep_type_normalization_in _ _ _ hRT) as [nRT DRT].
+  destruct (deep_type_normalization_in _ _ _ hRT') as [nRT' DRT'].
+  pose proof (hcc := neutral_rel_clos w w' hcrel hc hc').
+  assert (hargs2 : All2 (clos_rel Σ Γ Δ') (indices ++ [c]) (indices' ++ [c'])).
+  { rw -indeq -indeq'. apply All2_app;
+      [apply All2_of_clos_list; exact hidx|constructor; [exact hcc|constructor]]. }
+  pose proof (hclos := case_result_type_rel w w' elΓ hctx hd hside hside' hc hc' hret hret'
+    hpret hargs2 DRT DRT'
+    (fun R rr => hK _ (deep_type_reduct gaps (whred_typing gaps hHead hRT rr) rr DRT))).
+  rw indeq in rT. rw indeq' in rT'.
+  pose proof (link := type_link_of_reduct w w' elΓ hctx DRT DRT' rT rT' hclos (hK _ DRT)).
+  split; [|exact link].
+  cbn [normal_form_eqb]. rw !eqb_refl hu ens ectx eret ebrs ec. reflexivity.
+Qed.
+
 End Deep.
 
 (** * The closure lemma, as it is used *)
