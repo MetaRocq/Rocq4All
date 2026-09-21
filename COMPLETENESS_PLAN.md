@@ -1256,15 +1256,24 @@ order (design of 2026-09-20).
    match rule sidestepped this because a match's result type is computed
    from its own syntax.
 
-   `neutral_fix_right` has moved up into PCUICNormalDeep.v, as
-   `spine_prod_telescope` did, and `deep_normal_fix_inv` stays behind
-   since only completeness uses it. One thing to know before writing the
-   rule: what moved inverts the UNAPPLIED fixpoint, `tFix ds idx` with an
-   empty spine, which is what `complete_fix` needed. The rule at a stuck
-   fixpoint needs the applied form, `mkApps (tFix ds idx) args` with the
-   spine kept; that is the same proof with `args` in place of the empty
-   list, and the three `mkApps (tFix _ _) args = tFix _ _` branches that
-   currently force the spine empty become the branches that keep it.
+   The right derivation is inverted by `neutral_fix_app_right`
+   (2026-09-21), which moved up into PCUICNormalDeep.v as
+   `spine_prod_telescope` did and was generalised there to the APPLIED
+   fixpoint, `mkApps (tFix ds idx) args`, keeping the spine;
+   `neutral_fix_right` remains as its instance at the empty spine, which
+   is what `complete_fix` uses, and `deep_normal_fix_inv` stayed behind
+   since only completeness needs it. The generalisation costs one case
+   the unapplied version did not have: an applied fixpoint IS an
+   application, so `dn_neutral_app` has to be ruled out, and it is ruled
+   out by its own premise, since the function of such an application
+   would be a fixpoint application and the rule requires `isFixApp f =
+   false`. The two fixpoint spines are then identified by
+   `mkApps_eq_inj`, whose side conditions are `isApp (tFix _ _) = false`
+   on both sides.
+
+   That leaves the rule itself: the block from `mfix_rel_of_clos_mfix`
+   and `closure_mfix`, the spine from `tele_rel_of_clos` and
+   `closure_spine`, and the type link from the walk's result types.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
