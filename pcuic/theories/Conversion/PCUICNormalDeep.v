@@ -346,6 +346,15 @@ Definition mfix_rel (Δ Δ' Ξ Ξ' : context) (ds ds' : mfixpoint term) : Type :
     (d.(rarg) = d'.(rarg)) × clos_rel Σ Δ Δ' d.(dtype) d'.(dtype) ×
     clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ') d.(dbody) d'.(dbody)) ds ds'.
 
+(** The congruence of the closure relation for a mutual block is the motive
+    the deep lemma takes: the two carry the same data. This is what the rule
+    at a stuck fixpoint reads its block off, through [closure_mfix]. *)
+Lemma mfix_rel_of_clos_mfix {Δ Δ' Ξ Ξ' ds ds'} :
+  clos_mfix Σ Δ Δ' Ξ Ξ' ds ds' -> mfix_rel Δ Δ' Ξ Ξ' ds ds'.
+Proof using Type.
+  induction 1; constructor; [|assumption]. repeat split; assumption.
+Qed.
+
 (** The motive of the deep lemma. The subject of a type or term derivation
     is a reduct of the left term of the closure. *)
 Definition K_prop (j : normalization_judgment) : Type :=

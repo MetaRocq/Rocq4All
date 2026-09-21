@@ -1183,7 +1183,37 @@ order (design of 2026-09-20).
    That is the explicit obligation `oj_fix`, exactly where `oj_case` was
    before `K_neutral_case`: the fixpoint analogue reads the normal form
    off the block, through `closure_mfix`, and off the spine over the
-   declared type, through `closure_spine`.
+   declared type, through `closure_spine`. The block half is ready
+   (`mfix_rel_of_clos_mfix`, 2026-09-21: the congruence of the closure
+   relation for a mutual block and the motive the deep lemma takes carry
+   the same data). Two things are not, and they are why the fixpoint rule
+   is harder than the match rule rather than parallel to it.
+
+   The spine has no source to walk. For an inductive, both telescopes are
+   instances of ONE declared arity at two universe instances, which is
+   what `ind_arity_tele_rel` exploits through `tele_rel_walk`; for a
+   constructor, likewise. For a fixpoint the two telescopes are the
+   declared types of the two BLOCKS, which are different terms related
+   only as closures, so `tele_rel_walk` does not apply and nothing else
+   in the tree builds a `tele_rel` from a closure between the two types.
+   That builder has to be written: an induction on the spine that, at
+   each step, presents both types as products with related domain and
+   codomain (the `head_rel_prod_inv` and `link_prod` machinery), takes
+   the argument from the related spine, and recurses on the two
+   instantiated codomains. It needs the deep lemma at the types, which
+   at this rule is the induction hypothesis.
+
+   The type link has no result type to point at either. `closure_spine`
+   returns the equality of the two spine normal forms and nothing about
+   where the two spines END, whereas the inferred type of the neutral IS
+   that endpoint. So either the spine walk has to return its result
+   types related, or the link has to be recovered another way; the
+   match rule sidestepped this because a match's result type is computed
+   from its own syntax.
+
+   `neutral_fix_right` and `deep_normal_fix_inv`, which invert the right
+   derivation, live in PCUICNormalCompleteness.v and will have to move up
+   into PCUICNormalDeep.v as `spine_prod_telescope` did.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
