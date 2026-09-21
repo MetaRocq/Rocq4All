@@ -8,13 +8,14 @@
     LEFT side's type and the right-hand term must be retyped there.
 
     [cumul_typing] closes every case except seven, and this file introduces
-    no new assumption: five of the seven are obligations
+    no new assumption. Four of the seven are obligations
     PCUICOpenStatementsCore.v names ([IotaRhsStatement],
-    [CoFixCaseRhsStatement], [CoFixProjRhsStatement], [ProjRhsStatement],
-    [ConvSubstProjStatement]), one is [CaseRightStatement], the match
-    congruence's right endpoint, and the last, the irrelevant iota reduct,
-    is a THEOREM whose proof stands downstream, so it arrives here as a
-    hypothesis written out in full rather than named among the open ones.
+    [CoFixCaseRhsStatement], [ProjRhsStatement] and [CaseRightStatement],
+    the match congruence's right endpoint). Two more, the irrelevant iota
+    reduct and the cofixpoint under a projection, are THEOREMS whose proofs
+    stand downstream, so they arrive written out rather than named among
+    the open ones. The seventh is [IndParamsStatement], from which the
+    projection-type congruence is derived here.
     [cumul_fix] is the one reduction that needs no hypothesis, since
     PCUICFixTyping.v proves its reduct typing outright.
 
@@ -25,11 +26,11 @@
     PCUICIotaTyping.v, is the substitution built from the eliminations of
     the scrutinee, and Conversion/PCUICIotaIrrelSubslet.v proves that.
 
-    [ConvSubstProjStatement] is assumed rather than applied although
-    PCUICSubstCongr.conv_subst_proj_of_ind_params derives it: that proof
-    wants [IndParamsStatement], whose own proofs ([ind_params_of_letin],
-    [deep_ind_params_subslet]) live in Conversion/, downstream of this file.
-    Discharging it therefore belongs to a downstream assembly, not here. *)
+    The projection-type congruence is APPLIED, not assumed:
+    PCUICSubstCongr.conv_subst_proj_of_ind_params derives it from
+    [IndParamsStatement], and that statement, whose own proofs
+    ([ind_params_of_letin], [deep_ind_params_subslet]) live downstream in
+    Conversion/, is what this file takes instead. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -545,7 +546,7 @@ Qed.
 (*  PCUICOpenStatementsCore.v, so neither is restated here.                  *)
 (* ========================================================================= *)
 
-Lemma ept_Proj (hSub : ConvSubstProjStatement Σ)
+Lemma ept_Proj (hIndParams : @IndParamsStatement cf Σ)
     {Γ p c c' u mdecl idecl cdecl pdecl args s} :
   declared_projection Σ p mdecl idecl cdecl pdecl ->
   #|args| = ind_npars mdecl ->
@@ -555,10 +556,11 @@ Lemma ept_Proj (hSub : ConvSubstProjStatement Σ)
     × (Σ ;;; Γ |- c' : mkApps (tInd p.(proj_ind) u) args) ->
   (Σ ;;; Γ |- tProj p c : subst0 (c :: List.rev args) pdecl.(proj_type)@[u])
   × (Σ ;;; Γ |- tProj p c' : subst0 (c :: List.rev args) pdecl.(proj_type)@[u]).
-Proof using Type.
+Proof using wfΣ.
   intros isdecl hlen hsort hcv [hc hc'].
   split; [now eapply type_Proj|].
-  destruct (hSub Γ p mdecl idecl cdecl pdecl u args c c' isdecl hlen hc hc' hcv)
+  destruct (conv_subst_proj_of_ind_params hIndParams Γ p mdecl idecl cdecl pdecl
+              u args c c' isdecl hlen hc hc' hcv)
     as [s0 [h0 [h0' hconv]]].
   eapply type_Cumul with (A := subst0 (c' :: List.rev args) pdecl.(proj_type)@[u])
                          (s := s0).
@@ -622,7 +624,12 @@ End CumulTypingCases.
 Section Assembly.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-Context (hSub : ConvSubstProjStatement Σ).
+(* The projection type's substitution congruence is a theorem,
+   Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params, but it wants
+   [IndParamsStatement], whose proofs live downstream in Conversion/.  So
+   this file takes that statement and applies the theorem, rather than
+   assuming the congruence under a name of its own. *)
+Context (hIndParams : @IndParamsStatement cf Σ).
 Context (hCase : CaseRightStatement Σ).
 Context (hIota : IotaRhsStatement Σ).
 (* (G2a') is a theorem, Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs
@@ -653,11 +660,17 @@ Context (hIotaIrrel :
      : tSort s) ->
   Σ ;;; Γ |- iota_red 0 p (get_proj c) br : mkApps ptm (indices ++ [c])).
 Context (hCoFixCase : CoFixCaseRhsStatement Σ).
-Context (hCoFixProj : CoFixProjRhsStatement Σ).
+(* (G2d) is a theorem too, Conversion/PCUICCoFixTyping.cofix_proj_rhs_typing,
+   proved below this file, so it also arrives written out. *)
+Context (hCoFixProj :
+  forall Γ p mfix idx args narg fn T,
+  Σ ;;; Γ |- tProj p (mkApps (tCoFix mfix idx) args) : T ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  Σ ;;; Γ |- tProj p (mkApps fn args) : T).
 Context (hProjRed : ProjRhsStatement Σ).
 
 Theorem cumul_typing : CumulTypingStatement Σ.
-Proof using wfΣ hSub hCase hIota hIotaIrrel hCoFixCase hCoFixProj hProjRed.
+Proof using wfΣ hIndParams hCase hIota hIotaIrrel hCoFixCase hCoFixProj hProjRed.
   intros Γ pb t u A.
   revert Γ pb t u A.
   apply (cumulSpec0_ind_all typing Σ
@@ -718,7 +731,7 @@ Proof using wfΣ hSub hCase hIota hIotaIrrel hCoFixCase hCoFixProj hProjRed.
   (* --- cumul_Proj --- *)
   1:{ intros Γ' pb' p c c' u0 mdecl idecl cdecl pdecl args s hd hlen hsort
         hcv IHc.
-      exact (ept_Proj hSub hd hlen hsort hcv IHc). }
+      exact (ept_Proj hIndParams hd hlen hsort hcv IHc). }
 
   (* --- cumul_Fix --- *)
   1:{ intros Γ' pb' mfix mfix' idx decl hnth wfΓ hg hg' ht hb ht' hb'

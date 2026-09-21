@@ -45,12 +45,8 @@ Definition CoFixCaseRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Ty
   unfold_cofix mfix idx = Some (narg, fn) ->
   Σ ;;; Γ |- tCase ip p (mkApps fn args) brs : T.
 
-(** (G2d) CoFix unfolding, under a projection. *)
-Definition CoFixProjRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ p mfix idx args narg fn T,
-  Σ ;;; Γ |- tProj p (mkApps (tCoFix mfix idx) args) : T ->
-  unfold_cofix mfix idx = Some (narg, fn) ->
-  Σ ;;; Γ |- tProj p (mkApps fn args) : T.
+(* (G2d) cofix unfolding under a projection is a THEOREM,
+   Conversion/PCUICCoFixTyping.cofix_proj_rhs_typing. *)
 
 (** (G2e) Projection.  This one IS an inversion: the argument's type has to
     be read off the constructor spine. *)
@@ -63,21 +59,9 @@ Definition ProjRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
 (* (G4) one-hole substitution congruence is a THEOREM,
    Typing/PCUICSubstCongr.conv_subst0. *)
 
-(** Substitution congruence for a projection type when its scrutinee changes.
-   Substitute parameters first, then apply one-hole congruence under the
-   record binder; [IndParamsStatement] supplies the parameter substitution. *)
-Definition ConvSubstProjStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ p mdecl idecl cdecl pdecl u args c c',
-  declared_projection Σ p mdecl idecl cdecl pdecl ->
-  #|args| = ind_npars mdecl ->
-  Σ ;;; Γ |- c : mkApps (tInd p.(proj_ind) u) args ->
-  Σ ;;; Γ |- c' : mkApps (tInd p.(proj_ind) u) args ->
-  cumulSpec0 typing Σ Γ Conv c c' (mkApps (tInd p.(proj_ind) u) args) ->
-  ∑ s, (Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s)
-     × (Σ ;;; Γ |- subst0 (c' :: List.rev args) pdecl.(proj_type)@[u] : tSort s)
-     × cumulSpec0 typing Σ Γ Conv
-         (subst0 (c :: List.rev args) pdecl.(proj_type)@[u])
-         (subst0 (c' :: List.rev args) pdecl.(proj_type)@[u]) (tSort s).
+(* Substitution congruence for a projection type when its scrutinee changes
+   is a THEOREM, Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params, given
+   [IndParamsStatement].  Its clients take that statement instead. *)
 
 (** Retype the right case using its mirrored predicate and branch premises.
    The remaining obligations transport the scrutinee to the right parameter
