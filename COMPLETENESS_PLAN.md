@@ -1453,6 +1453,51 @@ completeness, neutral inversion or a context-movement theorem.
   [deep-normalization.md](deep-normalization.md) with the compiled
   signatures. Endpoint typing stays listed as assumed.
 
+## 3b. Why `proj_arg_typing_stmt` is blocked, checked 2026-09-21
+
+`ProjRhsStatement`, one of the five endpoint-typing residues, reduces by
+`PCUICIotaTyping.proj_rhs_typing` to `proj_arg_typing_stmt`: the projected
+argument of a constructor application has the declared projection type,
+instantiated by the scrutinee and the parameters. An attempt to prove it ran
+into two separate circularities, and neither is visible to the compiler,
+since a circular discharge type-checks. Do not close either loop.
+
+**The constructor spine.** Getting at the argument at all means inverting
+`Σ ;;; Γ |- mkApps (tConstruct ind 0 u') args : mkApps (tInd ind u) args'`
+along the constructor's declared telescope. The tree's only such inversion
+is `PCUICConstructSpine.construct_ind_ind_eq`, which takes
+`telescope_chain_app Σ` and `ind_telescope_chain_ind Σ`. Every prover of
+either one takes endpoint typing: `telescope_chain_app_of` has
+`gaps : CumulTypingStatement Σ` as its first argument, and both
+`ind_telescope_chain_ind_of_inj` and `ind_telescope_chain_ind_of` name
+`gaps` in their `Proof using`. So the inversion cannot be used to discharge
+a residue of endpoint typing.
+
+**Projections against fields.** Even granted the spine, the type read off
+it is the argument's type under the PRECEDING ARGUMENTS, while
+`pdecl.(proj_type)` is, by `on_projection`, the same type under the
+PRECEDING PROJECTIONS of the scrutinee. Identifying the two is exactly rule
+`cumul_proj`, whose right endpoint is what `proj_arg_typing_stmt` is being
+asked to type. The commentary on `PCUICConstructSpine.v` already records
+this and the reason it is not a circle upstream: there the conversion is
+untyped and subject reduction comes afterwards, whereas on this branch the
+two are one statement.
+
+The record eta route suggested there was checked and does not close the
+gap on its own. `PCUICRecordEta.record_proj_telescope`, discharged
+gaps-free by `PCUICNormalRecord.deep_record_proj_telescope` (`Proof using
+wfΣ norm`), does type every `tProj p_i c` at
+`subst0 (c :: List.rev args) pdecl.(proj_type)@[univ]`, which is the
+conclusion's type exactly. What it does not give is any typing for the
+constructor's own i-th argument, so it moves the second obstacle without
+touching the first.
+
+The architecture that would resolve both is a simultaneous induction:
+prove endpoint typing and the reduct typings together over
+`PCUICCumulSize.typing_cumulSpec0_size_ind`, so the spine inversion may use
+endpoint typing at strictly smaller derivations. That is a restructuring of
+the whole layer, not a lemma, and it should be planned before it is started.
+
 ## 4. File and import organization
 
 Suggested new modules under `pcuic/theories/Conversion/`:
