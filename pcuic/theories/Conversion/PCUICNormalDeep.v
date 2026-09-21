@@ -1726,6 +1726,35 @@ Proof using wfΣ.
   exact (typing_wf_local (deep_normal_typing _ _ _ _ _ _ Db).2).
 Qed.
 
+(** The parameters and indices of a declared inductive form a well formed
+    context at every consistent instance: the declared type is the telescope
+    over them of the inductive's sort. *)
+Lemma ind_params_indices_wf {ind mdecl idecl u} :
+  declared_inductive Σ ind mdecl idecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  wf_local Σ ((ind_params mdecl ,,, ind_indices idecl)@[u]).
+Proof using wfΣ.
+  intros hd cu.
+  destruct (PCUICValidityDecl.validity_Ind (Γ := []) localenv_nil hd cu) as (_ & s & hs & _).
+  rw (PCUICIndSpine.ind_type_arity hd) in hs.
+  pose proof (PCUICTelescopeWf.it_mkProd_or_LetIn_wf_local _ [] _ _ hs) as H.
+  rw app_context_nil_l in H. exact H.
+Qed.
+
+(** Two contexts that differ only in binder names, taken at universe
+    instances the comparator accepts, are compared by the universe
+    determinism of normal forms. *)
+Lemma uctx_of_alpha {Ξ Ξ' u u'} :
+  eq_context_upto_names Ξ Ξ' ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ)) u u' ->
+  uctx (global_ext_constraints Σ) Ξ@[u] Ξ'@[u'].
+Proof using Type.
+  intros h hu. induction h as [|d d' Ξ0 Ξ0' r h IH]; [constructor|].
+  constructor; [|exact IH]. destruct r; cbn.
+  - split; [assumption|]. split; [exact tt|]. now apply ueq_subst_instance.
+  - split; [assumption|]. split; cbn; now apply ueq_subst_instance.
+Qed.
+
 (** The normal form of a context is determined up to universes, as those of
     types and terms are ([deep_type_ueq]). *)
 Corollary deep_context_ueq {Γ Γ' Ξ Ξ' n n'} :
