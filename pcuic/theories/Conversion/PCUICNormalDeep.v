@@ -3043,6 +3043,46 @@ Proof using wfΣ norm gaps hHead.
     hR IH).
 Qed.
 
+(** The same with no lifting, which is the shape of a match's result type:
+    the predicate term applied to the indices and the scrutinee. Without a
+    lift the renaming step of [clos_rel_lift_subst] is not needed, so the
+    reduct closure is a plain instantiation. *)
+Lemma clos_rel_of_telescope_app0
+  {Δ Δ' Ξ Ξ' b b' args args' s s' nT nT' sT sT' sb sb'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Δ| = #|Δ'| -> ctx_rel (Σ := Σ) Δ Δ' ->
+  assumption_context Ξ -> assumption_context Ξ' ->
+  spine_subst (Σ := Σ) Δ args s Ξ -> spine_subst (Σ := Σ) Δ' args' s' Ξ' ->
+  All2 (clos_rel Σ Δ Δ') args args' ->
+  clos_rel Σ (Δ ,,, Ξ) (Δ' ,,, Ξ') b b' ->
+  Σ ;;; Δ ,,, Ξ |- b : tSort sb -> Σ ;;; Δ' ,,, Ξ' |- b' : tSort sb' ->
+  deep_type Σ Δ (mkApps (it_mkLambda_or_LetIn Ξ b) args) nT sT ->
+  deep_type Σ Δ' (mkApps (it_mkLambda_or_LetIn Ξ' b') args') nT' sT' ->
+  K_prop (nj_type Δ (subst0 s b) nT sT) ->
+  clos_rel Σ Δ Δ' (mkApps (it_mkLambda_or_LetIn Ξ b) args)
+                  (mkApps (it_mkLambda_or_LetIn Ξ' b') args').
+Proof using wfΣ norm gaps hHead.
+  intros w w' el hctx haΞ haΞ' sp sp' hargs hb hbT hbT' DT DT' IH.
+  pose proof (rT := ((beta_telescope sp haΞ hbT).2).2).
+  pose proof (rT' := ((beta_telescope sp' haΞ' hbT').2).2).
+  destruct sp as [_ _ hcs hsub]. destruct sp' as [_ _ hcs' hsub'].
+  pose proof (es := PCUICChainProdInj.context_subst_assumption_rev haΞ hcs).
+  pose proof (es' := PCUICChainProdInj.context_subst_assumption_rev haΞ' hcs').
+  assert (hs : All2 (clos_rel Σ Δ Δ') s s') by (rw es es'; now apply All2_rev).
+  assert (hw : Σ ;;; Δ ⊢ (s ⋅n ids) : (Δ ,,, Ξ)).
+  { pose proof (h := subslet_well_subst (Δ := []) hsub w).
+    exact (PCUICInstConv.well_subst_ext _ _ _ _ _ h (Upn_0 _)). }
+  assert (hw' : Σ ;;; Δ' ⊢ (s' ⋅n ids) : (Δ' ,,, Ξ')).
+  { pose proof (h := subslet_well_subst (Δ := []) hsub' w').
+    exact (PCUICInstConv.well_subst_ext _ _ _ _ _ h (Upn_0 _)). }
+  pose proof (hR := clos_rel_inst w w' hw hw'
+    (clos_sub_consn hs (clos_sub_ids Σ Δ Δ')) hb).
+  rw -!subst0_inst in hR.
+  exact (clos_rel_of_reducts w w' el hctx DT DT' rT rT'
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DT) rT)
+    (whred_typing gaps hHead (deep_type_typing _ _ _ _ _ DT') rT')
+    hR IH).
+Qed.
+
 
 (** The index half of a branch spine: the two lists are the declared indices
     at the two predicates' parameters and instances. *)
@@ -3282,6 +3322,45 @@ Proof using wfΣ norm gaps htel hHead hCtorLF.
       rw -ee. exact h.
     + inversion hwb; assumption.
     + inversion hwb'; assumption.
+Qed.
+
+(** The inferred types of two related neutral matches are related closures:
+    each is the predicate term applied to the indices and the scrutinee, so
+    the argument is that of the branch types, without the lift. *)
+Lemma case_result_type_rel
+  {Δ Δ' ci mdecl idecl p p' c c' ps ps' indices indices' nT nT' sT sT'} :
+  wf_local Σ Δ -> wf_local Σ Δ' -> #|Δ| = #|Δ'| -> ctx_rel (Σ := Σ) Δ Δ' ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps mdecl idecl indices
+    (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ' ci p' ps' mdecl idecl indices'
+    (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+  Σ ;;; Δ |- c : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices) ->
+  Σ ;;; Δ' |- c' : mkApps (tInd ci.(ci_ind) p'.(puinst)) (p'.(pparams) ++ indices') ->
+  Σ ;;; Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p |- p.(preturn) : tSort ps ->
+  Σ ;;; Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p' |- p'.(preturn) : tSort ps' ->
+  clos_rel Σ (Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+             (Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')
+             p.(preturn) p'.(preturn) ->
+  All2 (clos_rel Σ Δ Δ') (indices ++ [c]) (indices' ++ [c']) ->
+  deep_type Σ Δ (case_result_type ci mdecl idecl p indices c) nT sT ->
+  deep_type Σ Δ' (case_result_type ci mdecl idecl p' indices' c') nT' sT' ->
+  (forall R, whred Σ Δ (case_result_type ci mdecl idecl p indices c) R ->
+     K_prop (nj_type Δ R nT sT)) ->
+  clos_rel Σ Δ Δ' (case_result_type ci mdecl idecl p indices c)
+                  (case_result_type ci mdecl idecl p' indices' c').
+Proof using wfΣ norm gaps htel hHead.
+  intros w w' el hctx hd hside hside' hc hc' hret hret' hb hargs DT DT' IH.
+  destruct (PCUICCasePredicate.case_predicate_spine_subst Δ ci p c indices ps mdecl idecl w hd hside hc)
+    as [s sp].
+  destruct (PCUICCasePredicate.case_predicate_spine_subst Δ' ci p' c' indices' ps' mdecl idecl w' hd hside' hc')
+    as [s' sp'].
+  pose proof (hc0 := hside). destruct hc0 as [_ _ _ _ convpctx _ _ _ _ _ _].
+  pose proof (hc0' := hside'). destruct hc0' as [_ _ _ _ convpctx' _ _ _ _ _ _].
+  pose proof (haΞ := assumption_context_case_predicate_context (ci := ci) hd convpctx).
+  pose proof (haΞ' := assumption_context_case_predicate_context (ci := ci) hd convpctx').
+  exact (clos_rel_of_telescope_app0 w w' el hctx haΞ haΞ' sp sp' hargs hb
+    hret hret' DT DT' (IH _ (((beta_telescope sp haΞ hret).2).2))).
 Qed.
 
 
@@ -3530,6 +3609,43 @@ Proof using wfΣ norm.
         (well_subst_cons hs ha) (well_subst_cons hs' ha')
         (clos_sub_cons hca hr) pt ht pt' ht' (fun k => harg (S k))).
 Qed.
+
+(** The spine of a match: the parameters and indices of two related matches
+    instantiate one declared arity at two universe instances the comparator
+    accepts, so the two telescopes are related. This is the middle of
+    [complete_ind], for two contexts rather than one. *)
+Lemma ind_arity_tele_rel {Δ Δ' i mdecl idecl u u' args args' tys tys' U U'} :
+  wf_local Σ Δ -> wf_local Σ Δ' ->
+  declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ (ind_universes mdecl) u ->
+  consistent_instance_ext Σ (ind_universes mdecl) u' ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ)) u u' ->
+  All2 (clos_rel Σ Δ Δ') args args' ->
+  PCUICRecordEta.prod_telescope (Σ := Σ) Δ (idecl.(ind_type)@[u]) args tys U ->
+  All2 (fun a A => (∑ s, typing Σ Δ A (tSort s)) -> typing Σ Δ a A) args tys ->
+  PCUICRecordEta.prod_telescope (Σ := Σ) Δ' (idecl.(ind_type)@[u']) args' tys' U' ->
+  All2 (fun a A => (∑ s, typing Σ Δ' A (tSort s)) -> typing Σ Δ' a A) args' tys' ->
+  tele_rel Δ Δ' (idecl.(ind_type)@[u]) (idecl.(ind_type)@[u']) args args'.
+Proof using wfΣ norm htel.
+  intros w w' hd cu cu' hcmp hargs pt ht pt' ht'.
+  destruct (PCUICWeakeningEnvTyp.on_declared_inductive hd) as [_ oib].
+  destruct (onArity oib) as (_ & sA & hA & _). cbn in hA.
+  pose proof (hAu := hA). pose proof (hAu' := hA).
+  eapply (typing_subst_instance_decl Σ _ _ _ (inductive_mind i) (InductiveDecl mdecl) u)
+    in hAu; tea.
+  2: exact (PCUICValidityDecl.declared_minductive_lookup_env (wfΣ := wfΣ) (proj1 hd)).
+  eapply (typing_subst_instance_decl Σ _ _ _ (inductive_mind i) (InductiveDecl mdecl) u')
+    in hAu'; tea.
+  2: exact (PCUICValidityDecl.declared_minductive_lookup_env (wfΣ := wfΣ) (proj1 hd)).
+  cbn in hAu, hAu'.
+  refine (tele_rel_walk w w' _ _ _ _ [] [] _ _ _ _ ids ids _ _ _ _
+    (subst_ids _) (subst_ids _) (All2_length hargs) (ind_type_rigid htel hd)
+    (uctx_refl _ []) (ueq_subst_instance _ _ hcmp) hAu hAu'
+    (well_subst_nil w) (well_subst_nil w') (clos_sub_ids Σ Δ Δ') pt ht pt' ht' _).
+  intros n a a' A A' ea ea' _ _.
+  exact (ar_clos _ _ _ _ _ _ (All2_nth_error _ _ _ hargs ea ea')).
+Qed.
+
 
 (** The right derivation of a term at a record type is the record rule. *)
 Lemma deep_normal_record_right {Γ T n A nA s p mdecl idecl cdecl pdecl u args} :
