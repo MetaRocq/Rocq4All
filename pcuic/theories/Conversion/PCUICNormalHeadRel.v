@@ -316,6 +316,26 @@ Proof using Type.
   intros c1 Y hy. now apply cr_case.
 Qed.
 
+(** The full inversion of the rule for a stuck match: all the components
+    the congruence carries, which the deep lemma compares one by one. *)
+Lemma neutral_rel_case_full {ci p c brs N'} :
+  neutral_rel (tCase ci p c brs) N' ->
+  ∑ p' c' brs', (N' = tCase ci p' c' brs') ×
+    clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ×
+    clos_list Σ Δ Δ' p.(pindices) p'.(pindices) ×
+    (normal_form_eqb Σ (normal_instance p.(puinst)) (normal_instance p'.(puinst)) = true) ×
+    clos_rel Σ (Δ ,,, inst_case_predicate_context p)
+      (Δ' ,,, inst_case_predicate_context p') p.(preturn) p'.(preturn) ×
+    clos_brs Σ Δ Δ' p p' brs brs' ×
+    (inductive_relevance Σ ci.(ci_ind) = Some Relevant) ×
+    neutral_rel c c'.
+Proof using Type.
+  intro h. inversion h; subst.
+  eexists _, _, _. split; [reflexivity|].
+  split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
+  split; [eassumption|]. split; [eassumption|]. split; eassumption.
+Qed.
+
 (** The same head, with related components. *)
 Inductive head_rel : term -> term -> Type :=
 | hr_sort s s' : normal_sort_eqb Σ s s' = true -> head_rel (tSort s) (tSort s')
