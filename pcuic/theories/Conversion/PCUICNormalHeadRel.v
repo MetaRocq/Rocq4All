@@ -354,6 +354,35 @@ Inductive neutral_rel : term -> term -> Type :=
     (∑ T', typing Σ Δ' (mkApps (tFix mfix' idx) args') T') ->
     neutral_rel (mkApps (tFix mfix idx) args) (mkApps (tFix mfix' idx) args').
 
+(** The full inversion of the rule for a stuck fixpoint. [nr_app] cannot
+    have produced the term either, since its function would be a fixpoint
+    application and the guard forbids exactly that. *)
+Lemma neutral_rel_fix_full {mfix idx args N'} :
+  neutral_rel (mkApps (tFix mfix idx) args) N' ->
+  ∑ mfix' args', (N' = mkApps (tFix mfix' idx) args') ×
+    clos_mfix Σ Δ Δ' (fix_context mfix) (fix_context mfix') mfix mfix' ×
+    clos_list Σ Δ Δ' args args' ×
+    wf_local Σ (Δ ,,, fix_context mfix) × wf_local Σ (Δ' ,,, fix_context mfix') ×
+    whne Σ Δ (mkApps (tFix mfix idx) args) ×
+    whne Σ Δ' (mkApps (tFix mfix' idx) args') ×
+    (∑ T, typing Σ Δ (mkApps (tFix mfix idx) args) T) ×
+    (∑ T', typing Σ Δ' (mkApps (tFix mfix' idx) args') T').
+Proof using Type.
+  intro h. inversion h; subst.
+  all: try solve [exfalso; solve_discr].
+  - (* an application: its function would be a fixpoint application *)
+    exfalso. destruct args using rev_ind; [discriminate H|].
+    rw mkApps_app in H. cbn in H. injection H as e1 e2.
+    rw e1 isFixApp_mkApps_fix in H1. discriminate H1.
+  - (* the fixpoint rule itself *)
+    match goal with e : mkApps (tFix _ _) _ = mkApps (tFix _ _) _ |- _ =>
+      destruct (mkApps_eq_inj e eq_refl eq_refl) as [e1 e2]; noconf e1; noconf e2 end.
+    eexists _, _. split; [reflexivity|].
+    split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
+    split; [eassumption|]. split; [eassumption|]. split; [eassumption|].
+    split; eassumption.
+Qed.
+
 (** The head of a related neutral is a variable, a constant, a match, or a
     stuck fixpoint. *)
 Lemma neutral_rel_head {N N'} : neutral_rel N N' ->

@@ -1271,9 +1271,17 @@ order (design of 2026-09-20).
    `mkApps_eq_inj`, whose side conditions are `isApp (tFix _ _) = false`
    on both sides.
 
-   That leaves the rule itself: the block from `mfix_rel_of_clos_mfix`
-   and `closure_mfix`, the spine from `tele_rel_of_clos` and
-   `closure_spine`, and the type link from the walk's result types.
+   The relation is inverted by `neutral_rel_fix_full` (2026-09-21), the
+   fixpoint counterpart of `neutral_rel_case_full`, returning every
+   component `nr_fix` carries. It discards `nr_app` the same way the
+   derivation-level inversion does, by that rule's own `isFixApp` guard,
+   and identifies the two spines with `mkApps_eq_inj`. The two
+   inversions are now symmetric, one for each side.
+
+   That leaves the rule itself, and nothing else: the block from
+   `mfix_rel_of_clos_mfix` and `closure_mfix`, the spine from
+   `tele_rel_of_clos` and `closure_spine`, the type link from the walk's
+   result types, and the two inversions to take both sides apart.
 
    First, fixpoints are not in the neutral relation at all. `clos_rel`
    has `cr_fix`, but `neutral_rel` stops at `nr_case`, and
