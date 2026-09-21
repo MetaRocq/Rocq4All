@@ -873,10 +873,57 @@ order (design of 2026-09-20).
    let-freeness of `cstr_branch_context` comes from the same assumption,
    through the same two commutations as on the predicate side.
 
-   What is left for the neutral match rule is the branch types and bodies,
-   giving `branches_rel`; the `tele_rel` for the spine over
-   `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
-   finally the `type_link` between the two `case_result_type`s.
+   The branch bodies are immediate (`case_branch_body_rel`, 2026-09-21):
+   the relation carries them in the syntactic
+   `inst_case_branch_context`, which `case_branch_context_eq` identifies
+   with the context the branch rule computes, so the two differ by a
+   rewrite.
+
+   The branch TYPES need a detour, and the reason is worth recording,
+   because the obvious route is closed. A branch type is
+   `mkApps (lift0 #|cstr_args cdecl| ptm) (indices ++ [cstrapp])` with
+   `ptm = case_predicate_term`, an `it_mkLambda_or_LetIn` over the
+   predicate context. `clos_rel` has congruences for applications,
+   projections, matches and fixpoints, but none for a binder, and none can
+   be added cheaply: a new constructor would have to be carried through
+   symmetry, renaming and instantiation in
+   [PCUICNormalClosure.v](pcuic/theories/Conversion/PCUICNormalClosure.v)
+   and through the analysis of
+   [PCUICNormalSimTerm.v](pcuic/theories/Conversion/PCUICNormalSimTerm.v)
+   and the presentation. Nor can the two lambda telescopes be presented as
+   instances of one source: `preturn` sits under the binders of the
+   predicate context, so it cannot be an entry of a substitution whose
+   entries live in the ambient context.
+
+   The detour is `clos_rel_of_nf`: a closure follows from EQUAL NORMAL
+   FORMS, so the type component of `branches_rel` need not be built
+   compositionally. A branch type beta-reduces to the return type under
+   the indices and the constructor application, and a term and its
+   weak-head reduct have the same normal form (`deep_type_reduct`), so the
+   two branch types have equal normal forms as soon as the two reducts do,
+   and the two reducts are instances of `preturn` and `preturn'` under
+   related substitutions, which is the shape the closure lemma already
+   handles. The reduction is proved (`lifted_telescope_whred`,
+   2026-09-21): a lambda telescope over a let-free context, lifted and
+   applied to a spine of itself, weak-head reduces to the substituted
+   body, by `lift_it_mkLambda_or_LetIn` and
+   `PCUICCaseDiscriminator.beta_telescope`. Its spine comes from
+   `PCUICBranchSpine.branch_type_spine_subst`, which reads a branch type
+   as such an application.
+
+   What is left for the branch types is the closure between the two
+   reducts: the indices are instances of the declared `cstr_indices` at
+   the two parameter substitutions and universe instances, and the
+   constructor application is an instance of one source the same way, so
+   both follow the recipe of `ctxs_rel_of_sources`. The one obstacle is
+   that `branch_type_spine_subst` hides its spine behind an existential,
+   while relating the two sides needs the spine's shape; it has to expose
+   the index instances and the constructor application that its proof
+   already names. After that, the neutral match rule still needs the
+   `tele_rel` for the spine over `idecl.(ind_type)` through
+   `tele_rel_walk`, as `complete_ind` does, and the `type_link` between
+   the two `case_result_type`s, which is the same lambda telescope again
+   and so takes the same detour.
 
    The simulation and the presentation take those leaves as obligations
    (`SimCaseObligation`, `SimFixObligation`, `PresentCaseObligation`,
