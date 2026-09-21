@@ -3043,6 +3043,7 @@ Proof using wfΣ norm gaps hHead.
     hR IH).
 Qed.
 
+
 (** The index half of a branch spine: the two lists are the declared indices
     at the two predicates' parameters and instances. *)
 Lemma branch_indices_clos {Δ Δ' Ξ Ξ' ind k mdecl idecl cdecl p p'} :
@@ -3066,6 +3067,138 @@ Proof using wfΣ norm.
   intros wΞ wΞ' eΞ eΞ' declc cu cu' hcmp hpars hsub hsub'.
   exact (cstr_indices_clos declc cu cu' hcmp wΞ wΞ' hsub hsub'
     (branch_index_subst_clos wΞ wΞ' eΞ eΞ' declc.p1.p1 cu cu' hcmp hpars)).
+Qed.
+
+(** The predicate context of a match is let-free: it is the declaration's
+    own predicate context, at the match's binder names and parameters. *)
+Lemma assumption_context_case_predicate_context {ci mdecl idecl p} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl) ->
+  assumption_context (case_predicate_context ci.(ci_ind) mdecl idecl p).
+Proof using wfΣ htel.
+  intros hd ha.
+  assert (hlf : assumption_context (ind_indices idecl))
+    by exact (fst (assumption_context_app _ _ (htel _ _ _ hd))).
+  assert (hipc : assumption_context (ind_predicate_context ci.(ci_ind) mdecl idecl)).
+  { rw /ind_predicate_context /=. constructor. rw /expand_lets_ctx /expand_lets_k_ctx.
+    repeat (apply assumption_context_fold
+            || apply PCUICCasePredicate.assumption_context_subst_ctx); exact hlf. }
+  rw (PCUICRenameTyp.case_predicate_context_eq ha).
+  rw /inst_case_predicate_context /inst_case_context.
+  apply PCUICCasePredicate.assumption_context_subst_ctx.
+  apply assumption_context_subst_instance.
+  eapply assumption_context_alpha; [|exact hipc].
+  apply All2_sym. eapply All2_impl; [exact ha|].
+  intros d d' rr. destruct rr; constructor; now symmetry.
+Qed.
+
+(** The branch types of two related matches are related closures. Both are
+    the predicate term lifted over the branch context and applied to the
+    branch spine, which [branch_type_spine_subst] exhibits, so
+    [clos_rel_of_telescope_app] applies once the two spines are related by
+    [branch_indices_clos] and [branch_ctor_clos]. *)
+Lemma case_branch_type_rel
+  {Δ Δ' ci mdecl idecl cdecl k p p' br br' ps ps' indices indices' nT nT' sT sT'} :
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (cstr_args cdecl) ->
+  declared_constructor Σ (ci.(ci_ind), k) mdecl idecl cdecl ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps mdecl idecl indices
+    (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ' ci p' ps' mdecl idecl indices'
+    (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+  wf_branch cdecl br -> wf_branch cdecl br' ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  eq_context_upto_names br'.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  Σ ;;; Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p |- p.(preturn) : tSort ps ->
+  Σ ;;; Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p' |- p'.(preturn) : tSort ps' ->
+  forall (wfcb : wf_local Σ (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+                   (case_predicate_term ci mdecl idecl p) k cdecl).1))
+         (wfcb' : wf_local Σ (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+                   (case_predicate_term ci mdecl idecl p') k cdecl).1)),
+  #|Δ| = #|Δ'| ->
+  ctx_rel (Σ := Σ)
+    (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+              (case_predicate_term ci mdecl idecl p) k cdecl).1)
+    (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+              (case_predicate_term ci mdecl idecl p') k cdecl).1) ->
+  cmp_universe_instance (eq_universe (global_ext_constraints Σ)) p.(puinst) p'.(puinst) ->
+  clos_list Σ Δ Δ' p.(pparams) p'.(pparams) ->
+  clos_rel Σ (Δ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+             (Δ' ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')
+             p.(preturn) p'.(preturn) ->
+  deep_type Σ (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) k cdecl).1)
+    (case_branch_type ci.(ci_ind) mdecl idecl p br
+      (case_predicate_term ci mdecl idecl p) k cdecl).2 nT sT ->
+  deep_type Σ (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+    (case_predicate_term ci mdecl idecl p') k cdecl).1)
+    (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+      (case_predicate_term ci mdecl idecl p') k cdecl).2 nT' sT' ->
+  (forall R, whred Σ (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+                (case_predicate_term ci mdecl idecl p) k cdecl).1)
+        (case_branch_type ci.(ci_ind) mdecl idecl p br
+           (case_predicate_term ci mdecl idecl p) k cdecl).2 R ->
+     K_prop (nj_type (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+                (case_predicate_term ci mdecl idecl p) k cdecl).1) R nT sT)) ->
+  clos_rel Σ
+    (Δ ,,, (case_branch_type ci.(ci_ind) mdecl idecl p br
+              (case_predicate_term ci mdecl idecl p) k cdecl).1)
+    (Δ' ,,, (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+              (case_predicate_term ci mdecl idecl p') k cdecl).1)
+    (case_branch_type ci.(ci_ind) mdecl idecl p br
+       (case_predicate_term ci mdecl idecl p) k cdecl).2
+    (case_branch_type ci.(ci_ind) mdecl idecl p' br'
+       (case_predicate_term ci mdecl idecl p') k cdecl).2.
+Proof using wfΣ norm gaps htel hHead.
+  intros hass hargs declc hside hside' wb wb' halpha halpha' hret hret' wfcb wfcb'
+    elΔ hctxb hcmp hpars hb DT DT' IH.
+  destruct (branch_type_spine_subst (ci := ci) (ptm := case_predicate_term ci mdecl idecl p)
+    hass hargs declc hside wb halpha wfcb) as (s & e & sp).
+  destruct (branch_type_spine_subst (ci := ci) (ptm := case_predicate_term ci mdecl idecl p')
+    hass hargs declc hside' wb' halpha' wfcb') as (s' & e' & sp').
+  pose proof (lb := branch_ctx_length (p := p) wb halpha).
+  pose proof (lb' := branch_ctx_length (p := p') wb' halpha').
+  pose proof (hsub := branch_decl_subslet hass hargs declc hside wb halpha wfcb).
+  pose proof (hsub' := branch_decl_subslet hass hargs declc hside' wb' halpha' wfcb').
+  pose proof (hc0 := hside). destruct hc0 as [_ _ cu wfpctx convpctx _ _ _ _ _ _].
+  pose proof (hc0' := hside'). destruct hc0' as [_ _ cu' wfpctx' convpctx' _ _ _ _ _ _].
+  pose proof (haΞ := assumption_context_case_predicate_context (ci := ci) declc.p1 convpctx).
+  pose proof (haΞ' := assumption_context_case_predicate_context (ci := ci) declc.p1 convpctx').
+  (* the two branch spines are related, index by index and at the constructor *)
+  assert (hargsrel : All2 (clos_rel Σ
+      (Δ ,,, (case_branch_type ci mdecl idecl p br
+                (case_predicate_term ci mdecl idecl p) k cdecl).1)
+      (Δ' ,,, (case_branch_type ci mdecl idecl p' br'
+                (case_predicate_term ci mdecl idecl p') k cdecl).1))
+    (branch_indices ci mdecl cdecl p ++ [branch_ctor ci k cdecl p])
+    (branch_indices ci mdecl cdecl p' ++ [branch_ctor ci k cdecl p'])).
+  { apply All2_app.
+    - apply All2_of_clos_list.
+      exact (branch_indices_clos wfcb wfcb' lb lb' declc cu cu' hcmp hpars hsub hsub').
+    - constructor; [|constructor].
+      exact (branch_ctor_clos wfcb wfcb' lb lb' declc cu cu' hcmp hpars). }
+  (* the return type, lifted over the branch context *)
+  pose proof (hbT := weakening_typing
+    (Γ := Δ) (Γ' := case_predicate_context ci mdecl idecl p)
+    (Γ'' := (case_branch_type ci mdecl idecl p br
+               (case_predicate_term ci mdecl idecl p) k cdecl).1) wfcb hret).
+  pose proof (hbT' := weakening_typing
+    (Γ := Δ') (Γ' := case_predicate_context ci mdecl idecl p')
+    (Γ'' := (case_branch_type ci mdecl idecl p' br'
+               (case_predicate_term ci mdecl idecl p') k cdecl).1) wfcb' hret').
+  cbn [lift] in hbT, hbT'.
+  rw -lb in sp, e. rw -lb' in sp', e'.
+  rw e in DT, IH. rw e' in DT'. rw e e'.
+  refine (clos_rel_of_telescope_app wfcb wfcb' wfpctx wfpctx' _ _ _ hctxb haΞ haΞ'
+    sp sp' hargsrel hb hbT hbT' DT DT' _).
+  - rw !app_context_length lb lb' elΔ. reflexivity.
+  - rw lb lb'. reflexivity.
+  - len.
+    rw (PCUICRenameTyp.case_predicate_context_eq convpctx)
+       (PCUICRenameTyp.case_predicate_context_eq convpctx').
+    rw /inst_case_predicate_context /inst_case_context. len.
+    rw (All2_length convpctx) (All2_length convpctx'). reflexivity.
+  - exact (IH _ (lifted_telescope_whred haΞ sp hbT)).
 Qed.
 
 Lemma proj_subst_typed {Γ p mdecl idecl cdecl pdecl u c args} :
