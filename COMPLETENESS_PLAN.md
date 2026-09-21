@@ -772,9 +772,37 @@ order (design of 2026-09-20).
    Since `assumption_context` lives in `Prop`, its inversions have to be
    done in a `Prop` goal, under `exfalso` or an `assert`.
 
-   What the rule still needs is, for the predicate context, the
-   instantiation of `ctxs_rel_of_sources` at `ind_predicate_context` and
-   the two universe instances, with the parameters as the substitution;
+   The instantiation of `ctxs_rel_of_sources` at the predicate context is
+   under way. The predicate context of a match is one context instantiated
+   twice: `case_predicate_context ci mdecl idecl p` equals
+   `inst_case_context p.(pparams) p.(puinst) p.(pcontext)`, by
+   `case_predicate_context_eq` and the side condition `conv_pctx`, and
+   `subst_context0_inst_context` turns that substitution into an
+   instantiation, so the source is `p.(pcontext)@[p.(puinst)]` over the
+   parameters `(ind_params mdecl)@[p.(puinst)]`. Two of the inputs are
+   proved: `ind_params_indices_wf` says the parameters and indices of a
+   declared inductive are a well formed context at every consistent
+   instance, read off `ind_type_arity` and `it_mkProd_or_LetIn_wf_local`;
+   and `uctx_of_alpha` compares two contexts that differ only in binder
+   names, at instances the comparator accepts, which is what
+   `deep_context_ueq` asks of the two sources, since `eq_context_upto_names`
+   equates the types and the relevances and leaves only the names free.
+
+   What is left there is the well-formedness of the source,
+   `wf_local Σ ((ind_params mdecl)@[u] ,,, p.(pcontext)@[u])`, which
+   `deep_context_normalization` consumes. The declaration's own predicate
+   context is well formed over the parameters, but `p.(pcontext)` carries
+   the match's own binder names, and this branch has no `typing_alpha`.
+   The way around it is the renaming machinery already in the tree: `nren`
+   asks for a typing renaming that is injective and keeps assumptions
+   assumptions, and the identity renaming between two contexts with the
+   same types and the same relevances is one, so `nren_typing` transports
+   each declaration's typing and `wf_local` follows declaration by
+   declaration. That lemma, the well-formedness of the declaration's
+   predicate context over the parameters (its `as` binder is the inductive
+   applied to the parameters and the indices), and `assumption_context` of
+   `p.(pcontext)` from `ind_telescope_let_free`, are what the predicate
+   context still needs;
    the same for each branch context, and then the branch types and bodies,
    giving `branches_rel`; the `tele_rel` for the spine over
    `idecl.(ind_type)` through `tele_rel_walk`, as `complete_ind` does; and
