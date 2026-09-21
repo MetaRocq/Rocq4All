@@ -7,8 +7,9 @@
     of the file that states them, so that file has to assume them. This
     assembly applies them and leaves five.
 
-    [ConvSubstProjStatement] comes from [deep_conv_subst_proj] and
-    [CoFixProjRhsStatement] from [deep_cofix_proj_rhs], both of
+    The projection-type congruence comes from [deep_ind_params_subslet],
+    which [cumul_typing] applies itself, and the cofixpoint-under-a-
+    projection reduct from [deep_cofix_proj_rhs] of
     PCUICNormalCumulTyping.v. Neither uses the endpoint-typing hypothesis
     that file carries for its other wrappers, so nothing here is circular:
     they rest on unary normalization, and the cofixpoint one additionally on
@@ -20,7 +21,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICOpenStatementsCore PCUICCumulTypingCore PCUICTypeJoin PCUICIotaTyping.
 From MetaRocq.PCUIC.Typing Require Import PCUICCumulTypingProof.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal
-  PCUICAlgoConvCompleteness PCUICNormalCumulTyping PCUICIotaIrrelSubslet.
+  PCUICAlgoConvCompleteness PCUICNormalSpine PCUICNormalCumulTyping
+  PCUICIotaIrrelSubslet.
 
 Set Default Goal Selector "!".
 
@@ -47,7 +49,7 @@ Context (hCase : CaseRightStatement Σ)
 Theorem cumul_typing_deep : CumulTypingStatement Σ.
 Proof using wfΣ norm hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
   exact (cumul_typing
-           (deep_conv_subst_proj (Σ := Σ))
+           (deep_ind_params_subslet (Σ := Σ))
            hCase hIota
            (iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF))
            hCoFixCase
