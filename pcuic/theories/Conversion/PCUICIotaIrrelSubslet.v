@@ -23,8 +23,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICCases
      PCUICContextSubst PCUICSubslet PCUICSubstitution
      PCUICEquality PCUICGlobalEnv PCUICWeakeningEnv PCUICValidity
      PCUICOpenStatementsCore PCUICValidityFull PCUICIotaTyping
-     PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICProjTypeValid PCUICProjFieldSort.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCaseRelevance.
+     PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICWeakeningTyp
+     PCUICProjTypeValid PCUICProjFieldSort.
+From MetaRocq.PCUIC Require Import PCUICCasePredicate PCUICValidityCase.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCaseRelevance
+     PCUICCaseDiscriminator.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 
@@ -254,9 +257,11 @@ Let mp (ctx_args : context) :=
     matches. [type_Case] proves it; nine of the ten side conditions come
     from the outer match and [elim_relevance] is [cbctx_field_irrelevant]. *)
 Definition ProjEntryTyping : Type :=
-  forall (pre rest : context) (d : context_decl),
+  forall (pre rest : context) (d : context_decl) (s : list term),
     cbctx = pre ++ (d :: rest) ->
     decl_body d = None ->
+    subslet Σ Γ s rest ->
+    context_subst rest (List.rev (mp rest)) s ->
     Σ ;;; Γ |- hd (tRel 0) (mp (d :: rest))
             : subst0 (mp rest) (expand_lets rest d.(decl_type)).
 
@@ -318,8 +323,99 @@ Proof using All.
        at, by the smashed reading of the substitution so far *)
     rewrite (context_subst_subst_expand_lets _ _ _ _ 0 hcs).
     rewrite List.rev_involutive.
-    exact (hentry pre rest _ e eq_refl).
+    exact (hentry pre rest _ s e eq_refl hsub hcs).
 Qed.
+
+(** ** One entry, typed
+
+    [type_Case] gives the emitted match its type at the motive APPLIED to
+    the index spine; the substitution wants the motive's body. The two are
+    related by [beta_telescope], whose spine comes from
+    [case_predicate_spine_subst] and whose let-freeness is the standing
+    telescope restriction. The predicate context is unchanged, since it
+    depends only on the parameters, the instance and the binder names, all
+    of which the emitted predicate shares with the rule's own. *)
+
+Section Entry.
+Context (indices : list term) (ps : sort).
+Context (wfΓ : wf_local Σ Γ).
+Context (hc : Σ ;;; Γ |- c
+               : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)).
+Context (hside : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+                   mdecl idecl indices
+                   (case_predicate_context ci.(ci_ind) mdecl idecl p)).
+Context (hass : assumption_context
+                  (case_predicate_context ci.(ci_ind) mdecl idecl p)).
+
+Let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p.
+
+Definition entry_predicate (X : term) : predicate term :=
+  mk_predicate p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
+    (lift0 #|predctx| X).
+
+(** The last obligation: the singleton branch of the emitted match. *)
+Definition BranchEntryTyping : Type :=
+  forall (rest : context) (d : context_decl) (X : term) (sX : sort),
+    decl_body d = None ->
+    Σ ;;; Γ |- X : tSort sX ->
+    case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci_br
+      (entry_predicate X) sX mdecl idecl
+      (it_mkLambda_or_LetIn predctx (lift0 #|predctx| X))
+      [mk_branch bctx (tRel (#|cbctx| - S #|rest|))].
+
+Context (hbranch : BranchEntryTyping).
+
+(** The emitted match, typed at the field's type. *)
+Lemma entry_typing (rest : context) (d : context_decl) (X : term) (sX : sort) :
+  decl_body d = None ->
+  Σ ;;; Γ |- X : tSort sX ->
+  relevance_of_sort sX = Irrelevant ->
+  Σ ;;; Γ |- tCase ci_br (entry_predicate X) c
+               [mk_branch bctx (tRel (#|cbctx| - S #|rest|))] : X.
+Proof using All.
+  intros hb hX hrel.
+  pose proof (hside0 := hside).
+  destruct hside0 as [eq_npars wf_pred cons wf_pctx conv_pctx hae her
+                      ind_inst not_cofinite no_projs indices_eq].
+  (* the motive, weakened under the predicate context *)
+  assert (hmot : Σ ;;; Γ ,,, predctx |- lift0 #|predctx| X : tSort sX).
+  { change (tSort sX) with (lift0 #|predctx| (tSort sX)).
+    exact (weakening Σ Γ predctx X (tSort sX) wfΣ wf_pctx hX). }
+  (* the side conditions: everything but the elimination is the rule's own,
+     since the emitted predicate shares its parameters, instance and binder
+     names, and so has the very same predicate context *)
+  assert (hside' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ
+                     {| ci_ind := ci.(ci_ind); ci_npar := ci_npar ci;
+                        ci_relevance := Irrelevant |}
+                     (entry_predicate X) sX mdecl idecl indices predctx).
+  { constructor; try assumption. exact (helim sX). }
+  assert (hcase : Σ ;;; Γ |- tCase ci_br (entry_predicate X) c
+                    [mk_branch bctx (tRel (#|cbctx| - S #|rest|))]
+                  : mkApps (it_mkLambda_or_LetIn predctx (lift0 #|predctx| X))
+                      (indices ++ [c])).
+  { refine (type_Case Σ Γ {| ci_ind := ci.(ci_ind); ci_npar := ci_npar ci;
+                             ci_relevance := Irrelevant |}
+              (entry_predicate X) c _ indices sX mdecl idecl isdecl _ hc
+              hside' _).
+    1:{ cbn. exact hmot. }
+    exact (hbranch rest d X sX hb hX). }
+  (* and the motive is constant, so applying it to the index spine gives it
+     back: [beta_telescope] on the spine the predicate context carries *)
+  destruct (case_predicate_spine_subst Γ
+              {| ci_ind := ci.(ci_ind); ci_npar := ci_npar ci;
+                 ci_relevance := Irrelevant |}
+              (entry_predicate X) c indices sX mdecl idecl wfΓ isdecl hside' hc)
+    as [σ sp].
+  cbn in sp.
+  destruct (beta_telescope sp hass hmot) as (_ & hconv & _).
+  assert (hlen : #|predctx| = #|σ|).
+  { symmetry. pose proof (sp2 := sp). destruct sp2 as [_ _ _ subsl].
+    exact (subslet_length subsl). }
+  rewrite (simpl_subst_k σ X 0 #|predctx| hlen) in hconv.
+  exact (type_Cumul Σ Γ _ _ X sX hcase hX hconv).
+Qed.
+
+End Entry.
 
 End Subst.
 
