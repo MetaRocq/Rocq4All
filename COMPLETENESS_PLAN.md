@@ -32,8 +32,17 @@ Keep these scope decisions explicit:
 - `DeepNormalizationIn` retains its two unary fields. Proving normalization
   existence is outside this task.
 - Property 1 remains the unchanged `DeepTypeCtorInjStatement` assumption.
-- Endpoint typing remains the explicit `CumulTypingStatement` assumption,
-  as previously requested. Discharging it is a separate project.
+- Endpoint typing is no longer assumed wholesale. `cumul_typing` of
+  [PCUICCumulTypingProof.v](pcuic/theories/Typing/PCUICCumulTypingProof.v)
+  proves `CumulTypingStatement` by induction on `cumulSpec0`, closing 22 of
+  the 29 rules, and `cumul_typing_deep` of
+  [PCUICCumulTypingAssembly.v](pcuic/theories/Conversion/PCUICCumulTypingAssembly.v)
+  applies the two obligations that were already theorems. Five remain:
+  `CaseRightStatement`, `IotaRhsStatement`, `IotaIrrelRhsStatement`,
+  `CoFixCaseRhsStatement` and `ProjRhsStatement`. `sound_closed`,
+  `complete_closed` and `coincidence` now take those five in place of
+  `boundary`, so the signature above should be read with the substitution
+  made. Proving the five is still a separate project.
 - The existing inductive and constructor telescope restrictions remain.
   A proof for a smaller language is an intermediate result only.
 - Do not add a binary normalization field, strengthen Property 1, weaken
