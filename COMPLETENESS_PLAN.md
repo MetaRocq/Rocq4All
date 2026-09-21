@@ -1145,13 +1145,35 @@ order (design of 2026-09-20).
    technique costs. Recovering a closure from equal normal forms
    (`clos_rel_of_nf`) means invoking the deep lemma at whatever types are
    in hand, and that is what made the branch types, the type links and
-   the spine walk possible at all. The way out is probably
-   STRATIFICATION rather than a single induction: every one of those uses
-   is at a TYPE judgment, so if the lemma is proved first for all type
-   judgments, by an induction that never leaves them, the term, neutral
-   and spine cases may then use it freely. Whether the type fragment is
-   closed in that sense is the question to settle before any
-   restructuring; if it is, the restructuring is two inductions, not one.
+   the spine walk possible at all.
+
+   Stratifying by judgment kind does NOT rescue it. The proposal was to
+   prove the lemma first for all TYPE judgments, by an induction that
+   never leaves them, and then use it freely elsewhere; every problematic
+   use is at a type. But the type fragment is not closed under
+   sub-derivations, and the rules say so directly. `dn_type_neutral`
+   premises `nj_neutral Γ A nA (tSort s') S`, so a type that is a neutral
+   descends into a NEUTRAL judgment; `dn_type_ind` premises `nj_spine`,
+   so an applied inductive descends into a SPINE judgment. Both of those
+   descend in turn into TERM judgments: `dn_neutral_app` premises
+   `nj_normal Γ a na' A nA s1` for its argument, and `dn_spine_cons`
+   premises `nj_normal Γ a n A nA s`. So an induction over type
+   judgments reaches term judgments in two steps, and there is no
+   independent type-level lemma to prove first (checked 2026-09-21).
+
+   What is left, then, is one of three. Either the rules are rewritten so
+   that no use falls outside the sub-derivations, which for
+   `K_neutral_case` means building the type link from `DE` and `DTc`,
+   the only sub-derivations about types it has, and those describe the
+   SCRUTINEE's type rather than the result type. Or a measure is found
+   that dominates both the derivation and the types normalised along the
+   way; note that a match's result type is built from the match's own
+   parameters, indices, return type and scrutinee together with data
+   from the FIXED environment, so a measure combining term size with an
+   environment constant is not obviously hopeless. Or the deep lemma is
+   proved by a different global argument altogether, not by induction on
+   the derivation. Choosing between these is the next decision, and it
+   is a design decision, not a repair.
 
    The head predicate a fixpoint congruence needs is in place
    (`fix_headed` in PCUICNormalSimTerm.v, 2026-09-21), alongside
