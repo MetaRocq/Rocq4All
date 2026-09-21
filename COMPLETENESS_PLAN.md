@@ -1019,6 +1019,33 @@ order (design of 2026-09-20).
    side condition gives through `ctx_inst_spine_subst` and
    `subslet_well_subst`, and the two return-type typings.
 
+   The rule itself, `oj_case`, is mapped but not written (2026-09-21).
+   Both inversions work: `neutral_rel_case_full` returns every component
+   the congruence carries, including the relevance of the inductive that
+   `neutral_case_right` needs to rule out the two irrelevant match rules,
+   and `PCUICIotaTyping.inversion_Case` turns each side's typing into its
+   `case_side_conditions` and `case_branch_typing`, which is what
+   `case_branches_rel` and `case_result_type_rel` consume.
+   `spine_prod_telescope` moved from PCUICNormalCompleteness.v into this
+   file so that the spine relation can be built here.
+
+   Two ingredients are still missing. The first is the parameter
+   substitution `Σ ;;; Γ ⊢ (List.rev p.(pparams) ⋅n ids) : (smash_context
+   [] (ind_params mdecl))@[p.(puinst)]` that `case_pred_ctxs_rel` and
+   `case_branches_rel` ask for: `ctx_inst_spine_subst` turns the
+   `ind_inst` side condition into a spine over the parameters AND the
+   indices, so the parameter prefix has to be split off, and the smash is
+   the identity because `ind_telescope_let_free` makes the parameters an
+   assumption context. The second is the type link. It cannot be read off
+   `case_result_type_rel` directly, because the inferred type the
+   derivation ends at is a REDUCT of the result type, and `clos_rel` is
+   not stable under reduction; the route is the one the branch types
+   take, namely `deep_type_reduct` to see that the reduct has the result
+   type's normal form, the deep lemma to see that the two result types
+   have equal normal forms, and `clos_rel_of_nf` to rebuild a closure
+   from the reduct to the right result type, with `wagree_of_red` on the
+   right end.
+
    The other two components of the neutral match rule are proved too
    (2026-09-21). The spine is `ind_arity_tele_rel`: the parameters and
    indices of two related matches instantiate one declared arity at two
