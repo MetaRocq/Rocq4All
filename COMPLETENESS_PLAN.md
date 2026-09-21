@@ -1233,6 +1233,18 @@ order (design of 2026-09-20).
    `well_subst_cons`); at the empty spine, `tr_nil` and `clos_rel_red2`
    give the two result types.
 
+   One thing to notice before writing it, or the proof will carry weight
+   it does not need. `link_prod` returns the right product only up to
+   `ueq`, in the context extended by ITS binder, while `tr_cons` wants
+   the binder the right derivation reduced to; that looks as though it
+   needs `clos_rel_ueq_r` and a further lemma moving a closure across a
+   `ueq` change of the right CONTEXT. It does not. Both products are
+   weak-head reducts of the same `T'`, and both are weak-head normal, so
+   weak-head determinism identifies them outright: the binder, domain and
+   codomain `link_prod` returns ARE the ones `spine_cons_right` produced.
+   Deriving that equality once, at the top of the step, removes the `ueq`
+   slack from the rest of the walk.
+
    The spine has no source to walk. For an inductive, both telescopes are
    instances of ONE declared arity at two universe instances, which is
    what `ind_arity_tele_rel` exploits through `tele_rel_walk`; for a
