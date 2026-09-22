@@ -500,8 +500,8 @@ Proof using wfΣ.
         rw context_assumptions_app in hass. cbn in hass. lia. }
       destruct (IH (subst_context [b0] 0 Δ0)
                   ltac:(now rw subst_context_length) sB _
-                  rc' hX0' hp') as [T1 [sp1 hp1]].
-      exists T1. split; [|exact hp1].
+                  rc' hX0' hp') as [T1 [s1 [sp1 [hp1 hT1]]]].
+      exists T1, s1. split; [|split; [exact hp1|exact hT1]].
       eapply arity_spine_def; [exact hj|exact hB|].
       rw /subst1 subst_it_mkProd_or_LetIn. exact sp1.
     + (* an ASSUMPTION *)
@@ -512,9 +512,13 @@ Proof using wfΣ.
       destruct (inversion_Prod_codom hX0) as [s2' hD0].
       assert (wfext : wf_local Σ (Γ ,, vass na0 A0))
         by exact (typing_wf_local hD0).
-      exists ((it_mkProd_or_LetIn Δ0 C) {0 := a}). split.
+      exists ((it_mkProd_or_LetIn Δ0 C) {0 := a}), s2'. split.
       * eapply arity_spine_ass; [exact hX0|exact haA0|constructor].
-      * exact (typed_cumul_path_subst0 _ _ _ _ _ _ haA0 wfext hpcod).
+      * split.
+        -- exact (typed_cumul_path_subst0 _ _ _ _ _ _ haA0 wfext hpcod).
+        -- (* the result is sorted by substituting the argument into the
+              codomain's sorting, which the product's inversion supplied *)
+           exact (substitution0 hD0 haA0).
 Qed.
 
 (** The decorated theorem implies the undecorated one at the cost of the
@@ -529,7 +533,7 @@ Proof using wfΣ.
   destruct (chain_left_typed gaps hprod ch) as [s0 hX0].
   destruct (hSorted Γ Δ C na A B s0 s a rc hX0
               (chain_to_typed_cumul_path gaps _ _ _ ch) hprod ha)
-    as [T1 [sp hp]].
+    as [T1 [_ [sp [hp _]]]].
   exists T1. exact (sp, typed_cumul_path_to_chain _ _ _ hp).
 Qed.
 

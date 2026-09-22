@@ -1825,14 +1825,55 @@ Neither `step_rigid` nor `chain_rigid_gen` ever used `gaps`, only their
 local context and would otherwise make the induction hypothesis take them as
 arguments.
 
+### The branch spine now runs on the sorted statement, 2026-09-22
+
+`branch_spine_subst_of` and the twelve theorems that thread the hypothesis to
+it take `telescope_chain_app_sorted Σ` instead of `telescope_chain_app Σ`.
+The leaf that actually applies it is
+`PCUICConstructSpine.construct_app_arity_spine`, whose decorated form
+`construct_app_arity_spine_sorted` walks a constructor application on the
+sorted statement: the path is decorated by `construct_app_type`'s own
+premises, `cat_cumul` carrying the typing of the new type at the step's sort,
+and the first endpoint, the constructor's declared type, is sorted by
+`PCUICValidityCtor.validity_Construct`.
+
+That induction is why `telescope_chain_app_sorted` now also RETURNS the
+result's sorting. It feeds its own previous endpoint back as the next
+telescope, so without that the next source sorting would have to be recovered
+from the path, and recovering anything about a path's source is what endpoint
+typing is for. In the assumption branch the result's sorting is the
+product's codomain sorting with the argument substituted into it, which the
+branch already had in hand.
+
+So the telescope is no longer where `branch_spine_subst_of` depends on
+endpoint typing. It still depends on it elsewhere, and this is what is left.
+
 ### What is left for `IotaRhsStatement`
 
-Reprove `branch_spine_subst_stmt` off `telescope_chain_app_sorted` rather
-than `telescope_chain_app`, and with it `IotaRhsStatement`, then
-`ProjRhsStatement` off the same spine. `PCUICIotaTyping.iota_rhs_typing`
-already reduces the first to the second, so what has to change is
-`Conversion/PCUICChainProdInj.branch_spine_subst_of`, which currently takes
-`telescope_chain_app Σ`.
+Four `gaps` uses remain on the path from `branch_spine_subst_of`, of three
+kinds. None is about telescopes, and each is the same question: type the
+RIGHT side of a conversion that was built from the left.
+
+- `wf_local` from the chain's left end, in `chain_tInd_inj_of` and
+  `ind_telescope_chain_ind_of`, which type that end only to know the context
+  is well formed. This is the pattern `chain_rigid_not_tProd_wf` already
+  fixed: add the premise and let the caller, which has it, supply it. Small.
+- Closedness only, in `cumulSpec0_weaken_ctx_gaps`, which takes the two
+  typings apart for `subject_closed` and `type_closed` and nothing else. The
+  conversion it weakens comes from `typing_univ_instance_congr_decl` applied
+  to a typing, so closedness is available from that typing directly. Small.
+- Genuine right-hand typings, in `conv_typed2_ui` (the right instance of a
+  universe-instance congruence), `conv_spine_conv_subslet_gen` (the right
+  entry of a conversion spine) and `construct_app_conv_ambient` (an applied
+  inductive at the declaration's sort). Each has to be reconstructed from the
+  data that built the conversion, which for the last two is the spine and its
+  subslets, and for the first is instance substitution for typing plus a
+  transport along the instance comparison. Medium, three separate
+  arguments.
+
+Until those are done `IotaRhsStatement` still rests on `gaps`, which is
+circular, so it is not closed. The route is no longer in doubt, though: every
+remaining site is a local question about one conversion, not a restructuring.
 
 
 

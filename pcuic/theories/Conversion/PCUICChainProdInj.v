@@ -1409,7 +1409,7 @@ Proof using wfΣ.
   exact h.
 Qed.
 
-Theorem construct_ind_spine_conv (hsp : telescope_chain_app Σ)
+Theorem construct_ind_spine_conv (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u args ind' u' args' mdecl idecl cdecl} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -1447,7 +1447,7 @@ Theorem construct_ind_spine_conv (hsp : telescope_chain_app Σ)
 Proof using All.
   intros declc wfΞ hass wfΓ ht.
   pose proof (typing_construct_app_type ht ind k u args eq_refl) as hcat.
-  destruct (construct_app_arity_spine hsp hcat)
+  destruct (construct_app_arity_spine_of_sorted hsp hcat)
     as (mdecl0 & idecl0 & cdecl0 & T0 & declc0 & cu & sp & ch).
   unshelve epose proof (dg := declared_constructor_to_gen declc); eauto.
   unshelve epose proof (dg0 := declared_constructor_to_gen declc0); eauto.
@@ -1631,7 +1631,7 @@ Qed.
     constructor's and the case's, are related.  This is the first component of
     [branch_spine_subst_stmt], with the standing let-free restriction on the
     declared telescope taken as a hypothesis. *)
-Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app Σ)
+Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -1788,7 +1788,7 @@ Qed.
 (** The [subslet] itself, which is what [branch_spine_subst_stmt] asks for,
     modulo the binder names [case_branch_context] puts on with
     [map2 set_binder_name]. *)
-Corollary branch_ctx_subslet (hsp : telescope_chain_app Σ)
+Corollary branch_ctx_subslet (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -1836,7 +1836,7 @@ Qed.
     [map2 set_binder_name].  Names are all that separates the two, so
     [PCUICSubslet.subslet_eq_context_alpha] moves the [subslet] and
     [context_subst_fun] identifies the two [mk_ctx_subst]s. *)
-Corollary branch_ctx_subslet_alpha (hsp : telescope_chain_app Σ)
+Corollary branch_ctx_subslet_alpha (hsp : telescope_chain_app_sorted Σ)
     {Γ ci mdecl idecl cdecl c ui args p indices br} :
   declared_constructor Σ (ci.(ci_ind), c) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -2162,7 +2162,7 @@ Qed.
 (** Extend the telescope relation by the [inds] substitution to cover the
    declaration's full context. Then [typing_subst_congr_list2] applies to its
    typed terms, including constructor indices. *)
-Corollary branch_decl_conv_subslet2 (hsp : telescope_chain_app Σ)
+Corollary branch_decl_conv_subslet2 (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -2519,7 +2519,7 @@ Qed.
 
 (** The instantiation the assembly needs first: BOTH the parameters and the
     instance move, from the constructor's to the case's. *)
-Theorem pred_ctx_indices_rel (hsp : telescope_chain_app Σ)
+Theorem pred_ctx_indices_rel (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -2542,7 +2542,7 @@ Qed.
 
 (** And the one it needs second, where only the INSTANCE moves: the case's own
     parameters on both sides, the relation being reflexivity there. *)
-Corollary pred_ctx_indices_rel_ui (hsp : telescope_chain_app Σ)
+Corollary pred_ctx_indices_rel_ui (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -3264,7 +3264,7 @@ Qed.
 (** Compare the constructor applications at the constructor's and the case's
    parameters and instance. Walk the changed parameters through the telescope
    while retaining the argument block. *)
-Theorem construct_app_conv_pars (hsp : telescope_chain_app Σ)
+Theorem construct_app_conv_pars (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -3354,7 +3354,7 @@ Qed.
 (** Reindex the constructor-application comparison at the ambient scrutinee
    type. Sort both result types at the inductive's declared sort, then use
    reduction soundness and spine congruence to apply [cumul_Cumul]. *)
-Corollary construct_app_conv_ambient (hsp : telescope_chain_app Σ)
+Corollary construct_app_conv_ambient (hsp : telescope_chain_app_sorted Σ)
     (hO2 : Whred1CumulSpecAtStatement Σ)
     (hSR : forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
              Σ ;;; Γ |- v : A)
@@ -3511,7 +3511,7 @@ Qed.
 
 (** Use uniqueness of [context_subst] to identify the substitution returned by
    branch-context transport with the caller's constructor-spine substitution. *)
-Corollary branch_subst_is_ctor_spine (hsp : telescope_chain_app Σ)
+Corollary branch_subst_is_ctor_spine (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u' Δ s} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -3578,7 +3578,7 @@ Qed.
     is, and not as a reflexive relation, because reflexivity would ask for a
     [subslet] of the index spine over the inductive's telescope that nothing in
     that branch supplies. *)
-Theorem construct_ind_index_rel (hsp : telescope_chain_app Σ)
+Theorem construct_ind_index_rel (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -3669,7 +3669,7 @@ Proof using wfΣ.
   exact (substitution_wf_local hsub h).
 Qed.
 
-Theorem pred_ctx_index_conv (hsp : telescope_chain_app Σ)
+Theorem pred_ctx_index_conv (hsp : telescope_chain_app_sorted Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
@@ -3826,7 +3826,7 @@ Proof using wfΣ.
   now rw app_context_nil_l in h.
 Qed.
 
-Theorem branch_spine_subst_of (hsp : telescope_chain_app Σ)
+Theorem branch_spine_subst_of (hsp : telescope_chain_app_sorted Σ)
     (hO2 : Whred1CumulSpecAtStatement Σ)
     (hSR : forall Γ t v A, Σ ;;; Γ |- t : A -> Σ ;;; Γ |- t ⇝w v ->
              Σ ;;; Γ |- v : A)
