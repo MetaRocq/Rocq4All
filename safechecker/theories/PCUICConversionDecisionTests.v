@@ -2,7 +2,8 @@
 (** Acceptance and rejection through the certified comparison interface. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICTypeJoin PCUICCumulTyping PCUICOpenStatementsCore.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICTypeJoin
+  PCUICCumulTypingCore PCUICCumulTyping PCUICOpenStatementsCore.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms PCUICNormal
   PCUICNormalInjectivity PCUICDeepNormalize PCUICInstConv PCUICAlgoConv PCUICAlgoConvCompleteness PCUICAlgoConvInversion
   PCUICCumulTyping.

@@ -1901,33 +1901,170 @@ Conversion/PCUICNormalUnivDet.v down to PCUICUnivSubstitutionConv.v. They are
 facts about valuations with no normalization content, and the second client is
 far below the first.
 
-### What is left for `IotaRhsStatement`
+### Relevant iota: local sorting gaps closed, 2026-09-22
 
-Two paths from `branch_spine_subst_of` still reach `gaps`, and both want the
-same missing ingredient: a SORTING that the statement in question does not
-carry.
+The two remaining direct uses of `gaps` on the `branch_spine_subst_of` path
+have been removed in `PCUICChainProdInj.v`:
 
-- `conv_typed2_ui`, still reached through `decl_term_conv_subst`. That proof
-  already computes the context relation `hrel`, so switching it to
-  `conv_typed2_ui_rel` needs only the entry type's sorting, and the entry type
-  there is `subst0 s T` for a declaration of the telescope being substituted.
-  So either thread the telescope's well formedness into
-  `conv_subslet2_of_subslet_decl` and sort `T` from it, or get validity in the
-  declaration's own environment, which needs `wf (Σ.1, ind_universes mdecl)`.
-  The first is plumbing; the second is a lookup lemma that may already exist
-  upstream.
-- `construct_app_conv_ambient` needs the ambient type
-  `mkApps (tInd ind u') (pars1 ++ indices)` at `(ind_sort idecl)@[u]`, the
-  index of the conversion it transports along. Validity gives that type at
-  SOME sort, and bridging to the declaration's sort from there would need sort
-  uniqueness, so that is not the route. The route is `ind_app_sorted` at the
-  instance `u'`, whose spine substitution the `conv_subslet` in hand supplies
-  once it is moved from `@[u]` to `@[u']`, which is now free because
-  `conv_ctx_rel_subst_instance` is; and then the sorting moves from `@[u']` to
-  `@[u]` by `compare_sort_instances_agree`, exactly as above.
+- `decl_term_conv_subst` now uses `validity_sort_full` in
+  `(Σ.1, ind_universes mdecl)` to sort the declaration term's type. No new
+  environment lemma is needed: `wf` concerns the underlying global
+  environment, so the existing `wfΣ` applies. Instantiation and weakening
+  supply the left sorting, and universe-instance congruence supplies the
+  type conversion required by `conv_typed2_ui_rel`. The already available
+  context relation supplies its context transport premise.
+- `construct_app_conv_ambient` reconstructs the target family's sorting.
+  `conv_ctx_rel_subst_instance` and `conv_subslet2_of_conv_subslet` turn the
+  argument comparison at `@[u]` into a typed right substitution at `@[u']`.
+  `ind_telescope_spine_subst` and `ind_app_sorted` then sort the application
+  at `(ind_sort idecl)@[u']`; `compare_sort_instances_agree` moves that
+  sorting to `(ind_sort idecl)@[u]`. In the reflexive chain branch, the
+  existing `hSR` transports the source sorting along its reduction.
 
-Until both are done `IotaRhsStatement` still rests on `gaps`, which is
-circular, so it is not closed.
+`context_conversion_cumulSpec0` provides context transport with only `wfΣ`:
+it moves `Γ ⊢ t ≡ u : A` to `Γ' ⊢ t ≡ u : A`. It preserves the subjects
+and the type index. Changing that index from `A` to `B` still requires
+sorting of `B` for `cumul_Cumul` (or `type_Cumul` for a typing judgment).
+Those sortings, rather than a missing context conversion theorem, were the
+two local gaps above.
+
+The `Proof using` annotations along this path have also been narrowed.
+Several `Proof using All` annotations still exported unused `gaps` and
+`hO3D` parameters after their proof dependencies had disappeared. Signature
+checks now confirm that `decl_term_conv_subst` needs only `wfΣ`, and that
+`branch_spine_subst_of` has neither of those parameters. The regression
+`relevant_iota_from_conversion_facts_interface` in
+`Conversion/PCUICAlgoConvSpineTests.v` composes the sorted telescope theorem,
+`branch_spine_subst_of`, and `iota_rhs_typing` without endpoint typing.
+
+### What still prevents closing `IotaRhsStatement`
+
+Removing the direct endpoint-typing parameter does **not** make this an
+independent proof of relevant iota. The checked signature still requires:
+
+- `SpecImpliesAlgoTypeStatement Σ` and `AlgoImpliesSpecCheckStatement Σ`:
+  completeness and soundness of the **legacy** conversion judgment;
+- `Whred1CumulSpecAtStatement Σ` and subject reduction for
+  `PCUICWeakHead.whred1`;
+- `no_sort_at_sProp`, legacy `relevance_exclusive`, and
+  `IrrelevantCaseTestConsistent`, besides `wfΣ` and the existing let-free
+  inductive-telescope restriction.
+
+The sorted telescope premise is derivable from a subset of these premises
+by `telescope_chain_app_sorted_of_letin`; it is not an additional obstacle.
+However, substituting a completeness or subject-reduction theorem that
+itself uses `cumul_typing` would be circular. The newer deep normalization
+and conversion judgments are also distinct from these legacy judgments;
+their theorems cannot simply fill the legacy premises.
+
+The next substantive step is independent typed inversion of a constructor
+application at an assigned inductive type. It must recover the constructor
+argument substitution, agreement of universe instances and parameters, and
+conversion between its declared indices and the case's indices. In the
+current proof, `construct_ind_spine_conv` obtains these through
+`chain_ind_subslet` and the legacy algorithmic premises. The required route
+is to base injectivity on the unchanged `TypeCtorInjStatement` alone:
+neither normalization nor algorithmic conversion may be assumptions of
+the injectivity properties. The current conditional iota interface
+regression does not establish that dependency requirement.
+
+The direct `inj_tProd`, `inj_tSort`, `inj_tInd`, and no-confusion lemmas in
+`PCUICInjectivity.v` now accept `TypeCtorInjStatement` itself. They do not
+require `wfΣ`, normalization, algorithmic conversion, or endpoint typing.
+The deep-to-legacy adapter remains available to callers as a separate
+lemma. Interface tests check direct product and sort injectivity and
+product/inductive no-confusion, including the two one-edge component
+chains obtained from a single product conversion. This does not yet
+replace inversion along a heterogeneous `Chain`.
+
+There are two typing issues to resolve when replacing the algorithmic
+argument by Property 1:
+
+1. `Chain` contains conversions at varying sorts, without typings of its
+   intermediate endpoints. Applying Property 1 requires typed weak-head
+   normal endpoints. Normalizing every intermediate endpoint, as the
+   existing chain proofs do, does not meet the required dependency
+   restriction. A typing-derived path should retain its available sorting
+   witnesses instead of discarding them into a bare `Chain`; the remaining
+   chain reasoning must be justified separately from direct injectivity.
+2. Property 1's product case returns `A ≡ A' : Sort sA` and a codomain
+   conversion, but no component typings. `conv_ctx` is decorated: moving
+   between the binder contexts requires `A' : Sort sA`. Product typing
+   inversion supplies sorting at some sort, which is not automatically
+   `sA`. Likewise, the output `typed_cumul_path` needs each target at its
+   comparison's exact sort. `context_conversion_cumulSpec0` consumes this
+   decorated context relation; it does not construct the missing decoration.
+
+The existing `PCUICInjectivity.chain_tProd_inj_of_inj` illustrates the
+intended shape argument, but `prod_chain_agree` currently obtains those
+component typings from `gaps`. It cannot yet replace the decorated proof
+used for endpoint typing. Resolve these sorting obligations independently
+(or within a justified simultaneous induction), without strengthening
+Property 1, reintroducing `CumulTypingStatement`, or substituting a
+normalization or algorithmic-conversion assumption for injectivity.
+The inductive case has the analogous
+problem of typing the argument comparisons returned in its spine.
+
+At the `PCUICCumulTyping.v` assembly, the remaining explicit obligations
+are still `CaseRightStatement`, `IotaRhsStatement`,
+`CoFixCaseRhsStatement`, and `ProjRhsStatement`. This change closes the two
+local relevant-iota sorting gaps without claiming to discharge those four
+obligations.
+
+### Algorithmic soundness without normalization
+
+The target is a soundness proof with no `DeepNormalizationIn` premise,
+including indirect uses through endpoint typing or type agreement. The
+existing `impl_spec_all_of_red_sound` mutual induction already avoids that
+premise, but its inputs must also be discharged independently. Merely
+exporting `sound_from_residues` does not finish this task.
+
+One unnecessary use has been removed: `deep_record_proj_telescope` now
+requires only `wfΣ` and the two existing declaration restrictions. Its
+parameter telescope is an input, so identifying its residual type needs
+only a syntactic telescope built from the same argument list. The new
+`assumption_context_prod_telescope` constructs that telescope by induction
+on the context. Instance consistency follows from validity and
+`ind_spine_inversion`. There is no need to normalize the record type or
+recover a typed parameter substitution here. The interface regression
+`record_projection_telescope_without_normalization` checks this signature.
+
+The record parameter obligation now also has a normalization-free proof.
+`ind_params_subslet_of_property_one` applies the unchanged
+`TypeCtorInjStatement` to a reflexive comparison of the sorted applied
+inductive. Its conclusion supplies a specification spine against the
+actual declared arity. `spec_spine_subslet` reads its left endpoints, using
+only the existing `CumulTypingStatement` to obtain their typings.
+`ctor_param_telescope_of_property_one` then builds the constructor parameter
+telescope. `sound_closed` uses this route. The older
+`deep_ctor_param_telescope` remains available for consumers without
+Property 1. This removes normalization from the parameter lemma, not from
+the current producer of its endpoint-typing premise.
+
+Zeta conversion at an arbitrary assigned type now follows the typing
+derivation (`cumulSpec_zeta_at_type`), carrying its `type_Cumul` steps into
+`cumul_Cumul`. Consequently `zeta_type_conv` needs only `wfΣ`, and
+`spine_rel_mkApps` and `spine_rel_decl_ne` need `wfΣ` and endpoint typing,
+without normalization. Both literal-sort cases in
+`normal_derivation_to_conv` also use direct conversion at the assigned type
+instead of global sort uniqueness. Finally, `deep_normal_sort_type` now
+uses structural inversion of the supplied sort derivation; it no longer
+calls `sorts_agree` or requires normalization existence.
+
+The public `sound_closed` theorem is still normalization-dependent. The
+remaining uses in its current proof are:
+
+- Beta: `head_sound_closed` invokes `chain_tProd_inj_deep` and the endpoint
+  typing assembly to obtain the product-path inversion used by beta.
+- Type alignment: the neutral case comparison and irrelevant-iota index
+  transport use `deep_type_agree`, whose current proof normalizes chains.
+- The irrelevant-iota deep test: `deep_type_comparison_sound` uses
+  `normal_derivation_to_conv`; its helper `sorts_agree` normalizes two
+  sortings of the same type. Soundness of the supplied finite derivations
+  must be established without invoking existence of new normalizations.
+- Endpoint typing: the current `gaps` assembly itself still uses unary
+  normalization. Omitting the explicit normalization argument from the
+  outer soundness proof would therefore not be a sufficient audit.
 
 
 
