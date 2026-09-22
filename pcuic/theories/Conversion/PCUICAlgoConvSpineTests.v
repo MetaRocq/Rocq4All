@@ -7,10 +7,19 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICAlgoConv PCUICAlgoConvComplete PCUICNormal
   PCUICChainProdInj PCUICConvStatements PCUICSortRelevance
   PCUICIotaTyping PCUICOpenStatementsCore PCUICInjectivity PCUICNormalRecord
-  PCUICCumulTypingCore PCUICValidityProj PCUICNormalSound PCUICTypeJoin PCUICNormalComplete.
+  PCUICCumulTypingCore PCUICValidityProj PCUICNormalSound PCUICTypeJoin PCUICNormalComplete
+  PCUICCoFixCaseTyping.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
+
+(** Closing the cofix-case endpoint must not depend on endpoint typing,
+    Property 1, or any of the other outstanding endpoint obligations. *)
+Example cofix_case_rhs_without_endpoint_typing :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> DeepNormalizationIn Σ -> ind_telescope_let_free Σ ->
+    CoFixCaseRhsStatement Σ.
+Proof. exact @cofix_case_rhs_typing. Qed.
 
 Section LetSpines.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {Γ : context}.
