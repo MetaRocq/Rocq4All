@@ -2458,7 +2458,34 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     consumer does is retype the argument.  The codomains live in the context
     extended by the CURRENT domain, so composing them moves one context
     conversion per step, which is what the domain relation at that step is
-    for. *)
+    for.
+
+    ** Without [gaps], on decorated paths
+
+    [step_prod] uses [gaps] twice, and both times it asks for a typing the
+    ALGORITHMIC layer already carries, so both uses go away and the decorated
+    form [typed_product_path_injectivity_of] needs no endpoint typing.
+
+    The first use types the right domain at the sort the two domains are
+    compared at.  That comparison is AT A SORT, and a sort does not reduce, so
+    [cc_red]'s own witnesses are already at the sort it names and nothing has
+    to be retyped backwards along the type's reduction:
+    [conv_check_at_sort_typed] of Conversion/PCUICConvCheckProps.v reads both
+    sides off, and costs nothing, not even (O2).  At the CODOMAIN comparison
+    the same lemma supplies the typing the undecorated proof never had to ask
+    for, the right codomain at the codomain sort, which is exactly the
+    decoration of the step being built.
+
+    The second use types the whole right product, through (O3) at the whnf
+    layer.  The typed reduction that produced that product carries it:
+    [red_typed_check] records a typing at every intermediate term including
+    the endpoint.  So (O3) at the whnf layer is not needed on this route.
+
+    Hence the decoration of the paths this file BUILDS is free, and the chain
+    it consumes need not be decorated: [chain_tProd_inj_sorted_of] takes a bare
+    chain between two sorted products and returns decorated paths.  Recovering
+    a decoration from a path after the fact is the operation that costs
+    endpoint typing, and nothing here does that. *)
 ```
 
 </details>

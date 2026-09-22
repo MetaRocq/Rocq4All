@@ -1774,23 +1774,65 @@ sort it was called with. The new source is sorted by `substitution_let` on
 the body's judgement, which is the one-entry `vdef` substitution the earlier
 note predicted.
 
+### The decorated injectivity is proved, 2026-09-22
+
+`Conversion/PCUICChainProdInj.typed_product_path_injectivity_of` proves
+`TypedProductPathInjectivity` with no `gaps` and no normalization, from the
+algorithmic-conversion interface that section already assumes, and it does
+not need (O3) at the whnf layer either. Its assembly
+`telescope_chain_app_sorted_of_letin`, in the same file, therefore gives
+`telescope_chain_app_sorted` on `wf Σ`, (O8) at two types compared at a
+sort, (O3) at the checking layer, `no_sort_at_sProp`,
+`relevance_exclusive` and `IrrelevantCaseTestConsistent`. Nothing on that
+list is `gaps`, so it may be used to discharge an obligation that `gaps` is
+itself waiting on, which is the whole point.
+
+The reason it works is that `gaps` entered `step_prod` twice, and both times
+to ask for a typing the ALGORITHMIC layer already carries.
+
+The first was the right domain's typing at the sort the two domains are
+compared at. The undecorated proof moves that comparison to the
+specification with (O3) and then applies the boundary theorem to it. But the
+comparison is AT A SORT, and a sort does not reduce, so `cc_red`'s own
+witnesses are already at the sort the comparison names and no retyping
+backwards along the type's reduction is needed. That is the new
+`Conversion/PCUICConvCheckProps.conv_check_at_sort_typed`, which costs
+nothing at all, not even (O2), unlike `conv_check_subject_typed` beside it.
+The same lemma at the CODOMAIN comparison supplies the typing the
+undecorated proof never had to ask for, the right codomain at the codomain
+sort, and that is exactly the decoration of the step the proof builds.
+
+The second was the typing of the whole right product, obtained from (O3) at
+the whnf layer plus the boundary theorem. It is carried by the typed
+reduction that produced that product: `red_typed_check` records a typing at
+every intermediate term including the endpoint, so `red_typed_target` gives
+it. Hence (O3) at the whnf layer is not needed on this route.
+
+So the decoration of the OUTPUT paths is free, and the input chain need not
+be decorated at all: `chain_tProd_inj_sorted_of` takes a bare chain between
+two sorted products and returns decorated paths. That is why the doubt
+recorded above, that injectivity would inherit the reduction-propagation
+problem, did not materialise. It was a doubt about recovering a decoration
+from a path after the fact, and nothing here does that.
+
+Two smaller things came with it. The rigid-head fact is now taken in the
+`wf_local` form `chain_rigid_not_tProd_wf`: its prover used `gaps` only to
+type the chain's left end in order to know the context was well formed, and
+every client of the decorated statements has the source's sorting in hand.
+Neither `step_rigid` nor `chain_rigid_gen` ever used `gaps`, only their
+`Proof using` lines said so. And a proof that goes through `depind` has to
+`clear` the section's assumptions first, since `depind` reverts the whole
+local context and would otherwise make the induction hypothesis take them as
+arguments.
+
 ### What is left for `IotaRhsStatement`
 
-An unconditional prover of `TypedProductPathInjectivity`. The only prover in
-the tree is
-`Conversion/PCUICAlgoConvInjectivity.deep_typed_product_path_injectivity`,
-which takes `DeepNormalizationIn` and `gaps`, so it cannot carry soundness.
-The undecorated `chain_tProd_inj_of` of Conversion/PCUICChainProdInj.v is no
-better: it is `Proof using All` in a section that assumes `gaps` and the
-algorithmic-conversion statements. So this is a proof to do rather than a
-restatement, and `chain_product_injectivity_of_typed_paths` converts in the
-useless direction only, since decorating a bare chain is exactly what costs
-endpoint typing. Sizing that proof is the next step, and it is now the only
-conditional ingredient between here and the spine.
-
-After it: reprove `branch_spine_subst_stmt` off
-`telescope_chain_app_sorted` rather than `telescope_chain_app`, and with it
-`IotaRhsStatement`, then `ProjRhsStatement` off the same spine.
+Reprove `branch_spine_subst_stmt` off `telescope_chain_app_sorted` rather
+than `telescope_chain_app`, and with it `IotaRhsStatement`, then
+`ProjRhsStatement` off the same spine. `PCUICIotaTyping.iota_rhs_typing`
+already reduces the first to the second, so what has to change is
+`Conversion/PCUICChainProdInj.branch_spine_subst_of`, which currently takes
+`telescope_chain_app Σ`.
 
 
 

@@ -33,6 +33,21 @@ Definition chain_rigid_not_tProd {cf} (Σ : global_env_ext) : Type :=
   forall Γ C na A B,
     rigid_concl C -> Chain Σ Γ C (tProd na A B) -> False.
 
+(** The same with [wf_local] as a premise.  Its prover needs the context to be
+    well formed in order to reach the algorithmic layer, and in the bare form
+    above it obtains that by TYPING the chain's left end, which is what makes
+    that form cost the specification's endpoint typing.  Every client of the
+    decorated statements has the source's sorting in hand and can supply it
+    instead, so this is the form to take there. *)
+Definition chain_rigid_not_tProd_wf {cf} (Σ : global_env_ext) : Type :=
+  forall Γ C na A B,
+    wf_local Σ Γ ->
+    rigid_concl C -> Chain Σ Γ C (tProd na A B) -> False.
+
+Definition chain_rigid_not_tProd_wf_of_bare {cf} {Σ : global_env_ext}
+  (h : @chain_rigid_not_tProd cf Σ) : @chain_rigid_not_tProd_wf cf Σ :=
+  fun Γ C na A B _ => h Γ C na A B.
+
 (** The two relations are CHAINS and not single conversions, and they have to
     be: each step of the chain relates its domains at a sort of its own, and
     [cumul_Trans] composes only at a fixed index, which is the whole reason
@@ -431,10 +446,12 @@ Qed.
       [typing_along_cumul_path] on the decorated domain path, not [type_chain].
 
     [letin_sort_inv_of] is now a theorem rather than a [gaps] consumer, so the
-    definition branch costs nothing either.  What is left conditional is the
-    decorated injectivity, whose only unconditional route is still open. *)
+    definition branch costs nothing either, and the rigid-head fact is taken in
+    its [wf_local] form, which its prover discharges without endpoint typing.
+    Both premises are supplied, with no [gaps] and no normalization, by
+    Conversion/PCUICChainProdInj.v. *)
 Theorem telescope_chain_app_sorted_of
-  (hRigid : @chain_rigid_not_tProd cf Σ)
+  (hRigid : @chain_rigid_not_tProd_wf cf Σ)
   (hInj : @TypedProductPathInjectivity cf Σ) :
   telescope_chain_app_sorted Σ.
 Proof using wfΣ.
@@ -450,7 +467,8 @@ Proof using wfΣ.
        the empty telescope has no assumptions *)
     exfalso. destruct rc as [rc|hass].
     2:{ cbn in hass. exact (hass eq_refl). }
-    exact (hRigid Γ C na A B rc (typed_cumul_path_to_chain _ _ _ hp)).
+    exact (hRigid Γ C na A B (typing_wf_local hX0) rc
+             (typed_cumul_path_to_chain _ _ _ hp)).
   - rename Γ0 into Δ0. rename X into IH.
     rw it_mkProd_or_LetIn_app /= /mkProd_or_LetIn /= in hX0, hp |- *.
     destruct d as [na0 [b0|] A0]; cbn in hX0, hp |- *.

@@ -280,7 +280,13 @@ Context (hTest : IrrelevantCaseTestConsistent Σ).
     [inversion_LetIn_decl], reading off what [wf_local] asks for. *)
 Lemma inversion_Prod_decl {Γ} {na : aname} {A B T} :
   Σ ;;; Γ |- tProd na A B : T -> lift_typing typing Σ Γ (j_vass na A).
-Proof using All.
+Proof using Type.
+  (* [depind] reverts the whole local context, the section's assumptions
+     included, so without this they would appear as arguments of the induction
+     hypothesis and the proof would depend on them.  Nothing here needs any of
+     them; the same [clear] appears below wherever a proof is meant to be free
+     of the specification's endpoint typing. *)
+  clear gaps hO3 hO3D hO8Ty hRelExcl hSort hTest wfΣ.
   intros H. depind H.
   - clear X IHtyping. exact (lift_sorting_forget_univ l).
   - eauto.
@@ -428,7 +434,8 @@ Lemma step_rigid {Γ X Y R s1} :
   whred (Σ := Σ) Γ X R -> rigid_concl R ->
   @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
   ∑ R', whred (Σ := Σ) Γ Y R' × rigid_concl R'.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl hTest.
+Proof using wfΣ hO8Ty hSort hRelExcl hTest.
+  clear gaps hO3 hO3D.
   intros wfG hred hrig hst.
   pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
   apply red_typed_tSort in r as ->.
@@ -455,7 +462,8 @@ Lemma chain_rigid_gen {Γ X Z} (ch : Chain Σ Γ X Z) :
   wf_local Σ Γ ->
   forall R, whred (Σ := Σ) Γ X R -> rigid_concl R ->
   ∑ R', whred (Σ := Σ) Γ Z R' × rigid_concl R'.
-Proof using wfΣ gaps hO8Ty hSort hRelExcl hTest.
+Proof using wfΣ hO8Ty hSort hRelExcl hTest.
+  clear gaps hO3 hO3D.
   induction ch as [X|X Y Z [s1 stc] ch ih]; intros wfG R hred hrig.
   - exists R. split; [exact hred|exact hrig].
   - destruct (step_rigid wfG hred hrig stc) as (R1 & hred1 & hrig1).
@@ -501,6 +509,195 @@ Proof using All.
   noconf e.
   split; [exact chA|exact chD].
   Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
+Qed.
+
+(* ========================================================================== *)
+(** * The same, on decorated paths and without endpoint typing                *)
+(*                                                                            *)
+(*  [gaps] enters [step_prod] in exactly two places, and both are requests     *)
+(*  for a typing that the ALGORITHMIC layer already carries.                   *)
+(*                                                                            *)
+(*  The first is the typing of the right domain [A1] at the sort the two       *)
+(*  domains are compared at.  [hO3] moves that comparison to the              *)
+(*  specification and the boundary theorem then types both of its sides; but   *)
+(*  the comparison is AT A SORT, and [conv_check_at_sort_typed] of             *)
+(*  Conversion/PCUICConvCheckProps.v reads both sides' typings straight off    *)
+(*  [cc_red]'s own witnesses, because a sort does not reduce and so no         *)
+(*  retyping along the type's reduction is needed.  The same lemma at the      *)
+(*  CODOMAIN comparison supplies the one typing the undecorated proof never    *)
+(*  had to ask for, [D1] at the codomain sort, which is exactly the            *)
+(*  decoration of the step it builds.                                         *)
+(*                                                                            *)
+(*  The second is the typing of the whole right product, which the            *)
+(*  undecorated proof obtains from [hO3D] and the boundary theorem.  It is     *)
+(*  carried by the typed reduction that produced that product:                *)
+(*  [red_typed_check] records a typing at every intermediate term including    *)
+(*  the endpoint, so [red_typed_target] gives it.  [hO3D] is therefore not     *)
+(*  needed either.                                                            *)
+(*                                                                            *)
+(*  So the decoration of the OUTPUT paths is free: it does not have to be      *)
+(*  recovered from the paths afterwards, which is what would have cost the     *)
+(*  boundary theorem, and the input chain need not be decorated at all.        *)
+(* ========================================================================== *)
+
+(** [chain_rigid_not_tProd_wf], the form that takes the context's well
+    formedness rather than deriving it from a typing of the chain's left end.
+    That derivation is the ONLY use [gaps] had in the rigid argument: neither
+    [step_rigid] nor [chain_rigid_gen] ever needed it, as their [Proof using]
+    lines now record. *)
+Theorem chain_rigid_not_tProd_wf_of : @chain_rigid_not_tProd_wf cf Σ.
+Proof using wfΣ hO8Ty hSort hRelExcl hTest.
+  clear gaps hO3 hO3D.
+  intros Γ C na A B wfG rc ch.
+  depelim ch.
+  - (* the empty chain: the rigid codomain IS the product *)
+    exact (rigid_concl_not_tProd rc na A B eq_refl).
+  - destruct c as [s1 stc].
+    destruct (step_rigid wfG (whred_refl Γ C) rc stc) as (R1 & hred1 & hrig1).
+    destruct (chain_rigid_gen ch wfG R1 hred1 hrig1) as (R' & hredZ & hrigZ).
+    assert (e : R' = tProd na A B).
+    { eapply whnf_unique;
+        [exact hredZ|exact (rigid_whnf hrigZ)|apply whred_refl|apply whnf_tProd]. }
+    subst R'.
+    exact (rigid_concl_not_tProd hrigZ na A B eq_refl).
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
+Qed.
+
+(** A decorated path travels along a context conversion, like [chain_ctx]:
+    each step by [context_cumulativity_cumulSpec0] and each target sorting by
+    [context_cumulativity_typing]. *)
+Lemma tcp_ctx {Γ Γ' X Y} :
+  cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' -> typed_cumul_path Σ Γ X Y ->
+  typed_cumul_path Σ Γ' X Y.
+Proof using wfΣ.
+  clear gaps hO3 hO3D hO8Ty hRelExcl hSort hTest.
+  intros h w [ch hch]. revert hch.
+  induction ch as [X|X X' Y [s1 st] ch ih]; cbn; intros hch.
+  - apply tcp_refl.
+  - destruct hch as [hX' hch].
+    refine (tcp_cons _ _ (ih hch)).
+    + exact (context_cumulativity_typing h w hX').
+    + exact (context_cumulativity_cumulSpec0 h w st).
+Qed.
+
+(** ONE step, as [step_prod] but returning DECORATED paths and consuming no
+    endpoint typing. *)
+Lemma step_prod_sorted {Γ X Y} {na0 : aname} {A0 D0 s1} :
+  wf_local Σ Γ ->
+  wf_local Σ (Γ ,, vass na0 A0) ->
+  reduces_to_prod Γ X na0 A0 D0 ->
+  @cumulSpec0 cf typing Σ Γ Conv X Y (tSort s1) ->
+  ∑ (na1 : aname) A1 D1,
+    reduces_to_prod Γ Y na1 A1 D1
+    × typed_cumul_path Σ Γ A1 A0
+    × typed_cumul_path Σ (Γ ,, vass na0 A0) D0 D1
+    × wf_local Σ (Γ ,, vass na1 A1)
+    × cumul_ctx Σ (Γ ,, vass na0 A0) (Γ ,, vass na1 A1).
+Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
+  clear gaps hO3D.
+  intros wfG wfext hred hst.
+  pose proof (halgo := hO8Ty Γ Conv X Y s1 wfG hst). depelim halgo.
+  apply red_typed_tSort in r as ->.
+  assert (et' : t' = tProd na0 A0 D0).
+  { eapply whnf_unique;
+      [exact (red_typed_whred r0)|exact w0|exact hred|apply whnf_tProd]. }
+  subst t'.
+  destruct (conv_whnf_tProd_inv c)
+    as [[e|(na1 & A1 & D1 & t1 & t2 & e & eann & hdom & hcod & hcmp)]|hirr].
+  - (* the step does not move the product *)
+    subst u'. exists na0, A0, D0.
+    split; [exact (red_typed_whred r1)|].
+    split; [apply tcp_refl|].
+    split; [apply tcp_refl|].
+    split; [exact wfext|exact (cumul_ctx_pb_refl wfext)].
+  - (* the step moves it *)
+    subst u'. exists na1, A1, D1.
+    (* both comparisons are AT A SORT, so both of their sides are typed there *)
+    destruct (conv_check_at_sort_typed hdom) as [hA0t hA1t].
+    destruct (conv_check_at_sort_typed hcod) as [_ hD1t].
+    pose proof (hdomS := hO3 Γ Conv A0 A1 (tSort t1) hdom).
+    pose proof (hcodS := hO3 (Γ ,, vass na0 A0) Conv D0 D1 (tSort t2) hcod).
+    (* and the new product is typed at the step's own sort by the witness the
+       typed reduction carries at its endpoint *)
+    pose proof (hP1 := red_typed_target _ _ _ _ _ _ r1).
+    assert (wf1 : wf_local Σ (Γ ,, vass na1 A1))
+      by (constructor; [exact wfG|exact (inversion_Prod_decl hP1)]).
+    split; [exact (red_typed_whred r1)|].
+    split.
+    { refine (tcp_cons hA0t _ (tcp_refl _)).
+      exact (cumul_Sym typing Σ Γ Conv A0 A1 (tSort t1) hdomS). }
+    split; [exact (tcp_cons hD1t hcodS (tcp_refl _))|].
+    split; [exact wf1|].
+    constructor; [exact (cumul_ctx_pb_refl wfG)|].
+    eapply all_decls_alpha_vass; [exact eann|].
+    split; [|exact hA1t].
+    exact (cumul_Sym typing Σ Γ _ A1 A0 (tSort t1)
+             (cumul_Sym typing Σ Γ Conv A0 A1 (tSort t1) hdomS)).
+  - (* [cd_PI], at a sort index *)
+    exfalso. exact (sort_not_irrelevant_of_no_sort_at_sProp hSort Γ s1 hirr).
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
+Qed.
+
+(** The walk, as [chain_prod_gen].  The chain it is given is BARE: only the
+    paths it returns are decorated. *)
+Lemma chain_prod_gen_sorted {Γ X Z} (ch : Chain Σ Γ X Z) :
+  forall (na0 : aname) A0 D0,
+  wf_local Σ Γ -> wf_local Σ (Γ ,, vass na0 A0) ->
+  reduces_to_prod Γ X na0 A0 D0 ->
+  ∑ (na1 : aname) A1 D1,
+    reduces_to_prod Γ Z na1 A1 D1
+    × typed_cumul_path Σ Γ A1 A0
+    × typed_cumul_path Σ (Γ ,, vass na0 A0) D0 D1.
+Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
+  clear gaps hO3D.
+  induction ch as [X|X Y Z [s1 stc] ch ih];
+    intros na0 A0 D0 wfG wfext hred.
+  - exists na0, A0, D0. split; [exact hred|]. split; apply tcp_refl.
+  - destruct (step_prod_sorted wfG wfext hred stc)
+      as (na1 & A1 & D1 & hredY & hpA & hpD & wf1 & hcc).
+    destruct (ih na1 A1 D1 wfG wf1 hredY)
+      as (na2 & A2 & D2 & hredZ & hpA' & hpD').
+    exists na2, A2, D2. split; [exact hredZ|]. split.
+    + exact (typed_cumul_path_trans _ _ _ _ hpA' hpA).
+    + exact (typed_cumul_path_trans _ _ _ _ hpD (tcp_ctx hcc wfext hpD')).
+Qed.
+
+(** Product injectivity along a chain, returning DECORATED paths.  Stronger
+    than [chain_tProd_inj_of] on both sides: it asks less of its input, which
+    need not be decorated, and gives more, and it does not use [gaps] or
+    [hO3D]. *)
+Theorem chain_tProd_inj_sorted_of Γ (na0 : aname) A0 D0 (na : aname) A B s0 s :
+  Σ ;;; Γ |- tProd na0 A0 D0 : tSort s0 ->
+  Σ ;;; Γ |- tProd na A B : tSort s ->
+  Chain Σ Γ (tProd na0 A0 D0) (tProd na A B) ->
+  typed_cumul_path Σ Γ A A0 × typed_cumul_path Σ (Γ ,, vass na0 A0) D0 B.
+Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
+  clear gaps hO3D.
+  intros hX hZ ch.
+  pose proof (wfG := typing_wf_local hX).
+  destruct (inversion_Prod_codom hX) as [sD hD0].
+  pose proof (wfext := typing_wf_local hD0).
+  destruct (chain_prod_gen_sorted ch na0 A0 D0 wfG wfext reduces_to_prod_refl)
+    as (na1 & A1 & D1 & hredZ & hpA & hpD).
+  assert (e : tProd na1 A1 D1 = tProd na A B).
+  { eapply whnf_unique;
+      [exact hredZ|apply whnf_tProd|apply whred_refl|apply whnf_tProd]. }
+  noconf e.
+  split; [exact hpA|exact hpD].
+  Unshelve. all: try exact hRelExcl; try exact hTest; try exact wfΣ.
+Qed.
+
+(** [TypedProductPathInjectivity] of PCUICTelescopeChain.v, which is what
+    [telescope_chain_app_sorted_of] and the beta proof take.  This is the
+    unconditional prover the decorated route was missing: no endpoint typing
+    and no normalization, only the algorithmic-conversion interface this
+    section already assumes. *)
+Theorem typed_product_path_injectivity_of : @TypedProductPathInjectivity cf Σ.
+Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
+  clear gaps hO3D.
+  intros Γ na0 A0 B0 na A B s0 s hP0 hP hp.
+  exact (chain_tProd_inj_sorted_of Γ na0 A0 B0 na A B s0 s hP0 hP
+           (typed_cumul_path_to_chain _ _ _ hp)).
 Qed.
 
 (* Inductive chains preserve the head and spine length. [TChain] records
@@ -823,6 +1020,19 @@ Theorem telescope_chain_app_of_letin : telescope_chain_app Σ.
 Proof using All.
   exact (telescope_chain_app_of gaps chain_rigid_not_tProd_of
            chain_tProd_inj_of).
+Qed.
+
+(** The DECORATED telescope application, and the reason the decorated
+    statements exist: no [gaps], so a client may use this to discharge an
+    obligation that [gaps] itself is waiting on, and no normalization.  What is
+    left is the algorithmic-conversion interface this section assumes
+    throughout, minus (O3) at the whnf layer, which the decorated route does
+    not need. *)
+Theorem telescope_chain_app_sorted_of_letin : telescope_chain_app_sorted Σ.
+Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
+  clear gaps hO3D.
+  exact (telescope_chain_app_sorted_of chain_rigid_not_tProd_wf_of
+           typed_product_path_injectivity_of).
 Qed.
 
 (** Typed parameter substitutions for projection validity and constructor spines. *)

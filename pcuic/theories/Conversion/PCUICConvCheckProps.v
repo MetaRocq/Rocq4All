@@ -440,6 +440,29 @@ Section Inversions.
     exfalso. eapply whred1_tSort; eassumption.
   Qed.
 
+  (** BOTH subjects of a comparison AT A SORT are typed at that very sort, and
+      this costs nothing at all: no (O2), unlike [conv_check_subject_typed]
+      above, and no endpoint typing.  The reason is the one the previous lemma
+      states.  [cc_red] reduces the type before it reduces the subjects, and
+      carries the typing of each subject at the REDUCED type; when the type is
+      a sort that reduction is the identity, so the carried witnesses are
+      already at the sort the comparison names, and no retyping backwards along
+      the type's reduction is needed.
+
+      This is what lets a client decorate the paths it BUILDS out of an
+      algorithmic comparison, rather than recovering the decoration afterwards
+      from the specification's boundary theorem. *)
+  Lemma conv_check_at_sort_typed {Γ pb t u s} :
+    Σ ;;; Γ ⊢ t ≤A[pb] u : tSort s ->
+    (Σ ;;; Γ |- t : tSort s) × (Σ ;;; Γ |- u : tSort s).
+  Proof using Type.
+    intro h. depelim h.
+    apply red_typed_tSort in r as ->.
+    split.
+    - exact (red_typed_source _ _ _ _ _ _ r0).
+    - exact (red_typed_source _ _ _ _ _ _ r1).
+  Qed.
+
   (** No neutral comparison has a sort on the left: [check_ne] has no rule
       whose subject is a [tSort]. *)
   Lemma conv_ne_tSort {Γ pb s u A} : Σ ;;; Γ ⊢ tSort s ~N[pb] u ▹ A -> False.
