@@ -222,7 +222,7 @@ Lemma telescope_sort_chain {Γ} (n : nat) :
   × ((context_assumptions Δ <> 0) ->
      ∑ nb Ab Bb, Chain Σ Γ (it_mkProd_or_LetIn Δ (tSort ps)) (tProd nb Ab Bb)).
 Proof using wfΣ gaps.
-  pose proof (hLet := letin_sort_inv_of (wfΣ := wfΣ) gaps).
+  pose proof (hLet := letin_sort_inv_of (wfΣ := wfΣ)).
   induction n as [|n IH]; intros Δ ps s hn hX.
   - destruct Δ as [|d Δ']; [|cbn in hn; lia].
     split; [intros _; apply chain_nil|cbn; intro h; lia].

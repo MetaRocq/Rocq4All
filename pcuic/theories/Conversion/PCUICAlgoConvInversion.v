@@ -11,7 +11,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
      PCUICUnivSubst PCUICCases PCUICEquality PCUICCumulativitySpec PCUICTyping
-     PCUICGlobalEnv PCUICCumulTyping PCUICTypeJoin PCUICOpenStatementsCore.
+     PCUICGlobalEnv PCUICCumulTypingCore PCUICCumulTyping PCUICTypeJoin
+     PCUICOpenStatementsCore.
 From MetaRocq.PCUIC Require Import PCUICClosedTyp PCUICContextConversionTyp
      PCUICWeakeningTyp PCUICValidity PCUICValidityFull PCUICWfUniverses PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICConvCheckSubst
@@ -141,7 +142,7 @@ Lemma zeta_type_conv {Γ na b A D s} :
   spec Γ (tLetIn na b A D) (D {0 := b}) (tSort s).
 Proof using wfΣ gaps norm.
   intro h.
-  destruct (PCUICTelescopeChain.letin_sort_inv_of gaps _ _ _ _ _ _ h) as [s' hD].
+  destruct (PCUICTelescopeChain.letin_sort_inv_of _ _ _ _ _ _ h) as [s' hD].
   pose proof (w := typing_wf_local hD).
   destruct (All_local_env_tip w) as [_ hj].
   pose proof (hsort := type_Sort Σ _ s' w (typing_wf_sort wfΣ hD)).
@@ -1946,7 +1947,7 @@ Theorem head_sound_closed : PCUICAlgoConvSound.HeadSound Σ.
 Proof using wfΣ norm gaps hInj hIndLF hCtorLF.
   pose proof (hdeep := deep_type_comparison_sound gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hbeta := PCUICAlgoConvBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
-                 (PCUICAlgoConvBeta.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
+                 (PCUICTelescopeChain.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
                     (PCUICDeepTypeJoin.chain_tProd_inj_deep (wfΣ := wfΣ) hTest hInj gaps))).
   intros Γ t u A ht hr.
   exact (PCUICAlgoConvReduction.head_sound_gen Σ Γ t A ht wfΣ hbeta
