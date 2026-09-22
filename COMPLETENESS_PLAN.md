@@ -1602,6 +1602,75 @@ prove endpoint typing and the reduct typings together over
 endpoint typing at strictly smaller derivations. That is a restructuring of
 the whole layer, not a lemma, and it should be planned before it is started.
 
+## 3c. `IotaRhsStatement` and the size induction, checked 2026-09-22
+
+`PCUICIotaTyping.iota_rhs_typing` reduces it to `branch_spine_subst_stmt`,
+whose only prover is `Conversion/PCUICChainProdInj.branch_spine_subst_of`.
+That takes `telescope_chain_app Σ`, and both provers of that name
+`gaps : CumulTypingStatement Σ`:
+`PCUICInjectivity.telescope_chain_app_of_inj` lists it explicitly, and
+`PCUICChainProdInj.telescope_chain_app_of_letin` passes it by hand. Since
+`IotaRhsStatement` is one of the four hypotheses
+`Conversion/PCUICCumulTyping.cumul_typing` needs in order to produce
+`CumulTypingStatement`, discharging it with an UNRESTRICTED `gaps` closes a
+loop that type-checks and proves nothing. `ProjRhsStatement` is blocked on
+the same constructor spine, so the two are one problem, not two.
+
+### The bound is what is missing, not the spine
+
+An unrestricted `gaps` is circular; a `gaps` restricted to strictly smaller
+derivations is not, and it is enough. In the `cumul_iota_rel` case the
+constructor's typing `ht` is a PREMISE of the conversion derivation, so
+`typing_size' ht < cumul_size c`, and every conversion nested inside `ht` is
+smaller still. The chain the telescope machinery walks is built from `ht`,
+so every endpoint typing it needs sits strictly below the derivation being
+analysed.
+
+`PCUICCumulSize.v` already has the induction, and the size measure already
+counts the right premise: `cumul_size` of a `cumul_iota_rel` derivation is
+`S (max (typing_size' Ht) ...)` with `Ht` the constructor application's
+typing, so `typing_size' Ht < cumul_size c` holds by computation.
+
+Two principles live there and the difference matters.
+`typing_cumulSpec0_ind` is the per-constructor mutual one, with premises
+already conjoined to the motive; seven files use it, and it does NOT expose
+the bound, so it cannot reach conversions nested inside a typing premise.
+`typing_cumulSpec0_size_ind` is the raw well-founded one, and its cases do
+hand back both motives at EVERY strictly smaller derivation of either kind,
+which is exactly the bounded `gaps` wanted. It has no users anywhere in the
+tree. `cumul_typing` currently uses the plain `cumulSpec0_ind_all`, which is
+why the fact is unavailable to it.
+
+Note that the plain induction alone does not do it: `cumul_iota_rel` carries
+no `cumulSpec0` premise at all, so that case has no induction hypothesis to
+appeal to. The trick that works for `cumul_iota_irrel`, where the sorting
+comes from the IH on the rule's own conversion guard, has nothing to bite on
+here. The size measure is what supplies it.
+
+### What the work actually is
+
+Not a new constructor-spine theory built on deep normalization, which was
+the first guess. It is:
+
+- restate `telescope_chain_app`, and the chain lemmas it rests on, so that
+  the endpoint typing they consume is bounded by the derivation they are
+  given rather than being a bare `CumulTypingStatement`;
+- give `PCUICCumulSize.v` a per-constructor principle that also passes the
+  bound down to each case, which is `typing_cumulSpec0_ind` with the `Xt`
+  and `Xc` of its `ConjHelpers` section exposed rather than consumed, and
+  reprove `cumul_typing` by it instead of by `cumulSpec0_ind_all`, so that
+  the bounded form is available in each case without inverting the rules by
+  hand;
+- then `branch_spine_subst_stmt`, and with it `IotaRhsStatement`, and by the
+  same spine `proj_arg_typing_stmt` and `ProjRhsStatement`.
+
+The risk to check first is whether the chain machinery really only uses
+endpoint typing below the bound, or whether some step reaches for a
+conversion that is not a sub-derivation of the typing it started from. The
+one known precedent for such a step is the caveat on `K_neutral_case` in
+Milestone C, where a deep-lemma hypothesis is used at a match's RESULT type,
+which is neither a sub-derivation nor a subterm.
+
 ## 4. File and import organization
 
 Suggested new modules under `pcuic/theories/Conversion/`:
