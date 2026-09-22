@@ -2051,13 +2051,71 @@ instead of global sort uniqueness. Finally, `deep_normal_sort_type` now
 uses structural inversion of the supplied sort derivation; it no longer
 calls `sorts_agree` or requires normalization existence.
 
+Product chains and type agreement now have direct proofs in
+`PCUICTypeJoin.v`, conditional on the explicit `SortCoherence` statement:
+
+```coq
+forall Γ A s s',
+  typing Σ Γ A (tSort s) -> typing Σ Γ A (tSort s') ->
+  compare_sort Σ Conv s s'.
+```
+
+`chain_collapse_at_sort` reindexes each specification edge and composes the
+whole chain at the supplied source sort. Intermediate nodes are arbitrary;
+none is normalized. `chain_tProd_inj_of_sort_coherence` then applies the
+unchanged Property 1 once to the product endpoints, returning one-edge
+domain and codomain chains. `typed_product_paths_of_sort_coherence` preserves
+the target typings required by beta. `type_agreement_of_sort_coherence`
+instantiates the existing structural `typing_join` proof using direct
+product/sort injectivity and this general chain collapse.
+
+The existing `chain_tProd_inj_deep` and `deep_type_agree` now use these proofs
+and no longer require irrelevant-test consistency. Their compatibility
+producer `sort_coherence_deep` still obtains coherence from normalization.
+This is a reduction of the proof dependency, not a completed removal:
+`sort_coherence_of_type_agreement` proves the reverse implication using
+Property 1. Thus the newly exposed coherence obligation is equivalent to
+type agreement under the existing endpoint and declaration hypotheses.
+Do not count it as an independently established or weaker assumption.
+
+The outstanding target is to derive this coherence without normalization,
+algorithmic conversion, or type agreement itself. Using the existing
+`sorts_of_type_step` here is circular: it invokes `typing_join` with the
+product-chain hypothesis that coherence is intended to discharge.
+
+Before pursuing global coherence, use the comparisons already present at
+each soundness client. `normal_derivation_to_conv` now uses the explicit
+sort equalities in its inductive and neutral type cases. Its constructor,
+cofixpoint, and neutral term cases transport term conversion through each
+supplied type conversion at that conversion's original sort. The spine
+step keeps its native sorting witness. Proof/nonproof mismatches follow
+from the supplied derivations' normal-form shapes. None of these cases
+needs a fresh normalization or global sort agreement.
+
+`conversion_retype_of_join` likewise transports a term comparison along the
+path supplied by `typing_join`, without collapsing that path. `sound_closed`
+now uses this lemma for match scrutinee retyping instead of
+`spec_retype_of_agree`. Its current path producer `typing_join_deep` still
+depends on normalization; this change removes the unnecessary demand for
+a single comparison between the assigned types, not that remaining premise.
+
+At the raw beta caller, `typing_lambda_cumul_path` preserves arbitrary
+`type_Cumul` steps between the native and assigned products. No algorithmic
+type-comparison induction hypothesis is available there. Direct product
+injectivity from Property 1 is already proved, but it takes one conversion;
+the caller provides a heterogeneous path. This is the precise remaining
+product-chain obligation, rather than a missing call to sort injectivity
+on an already available comparison of sorts.
+
 The public `sound_closed` theorem is still normalization-dependent. The
 remaining uses in its current proof are:
 
 - Beta: `head_sound_closed` invokes `chain_tProd_inj_deep` and the endpoint
-  typing assembly to obtain the product-path inversion used by beta.
-- Type alignment: the neutral case comparison and irrelevant-iota index
-  transport use `deep_type_agree`, whose current proof normalizes chains.
+  typing assembly. Chain inversion itself is now direct, but its coherence
+  producer still requires normalization.
+- Type alignment: match scrutinee retyping uses `typing_join_deep`, whose
+  coherence producer still requires normalization. Irrelevant-iota index
+  transport also retains the older normalized-chain helpers.
 - The irrelevant-iota deep test: `deep_type_comparison_sound` uses
   `normal_derivation_to_conv`; its helper `sorts_agree` normalizes two
   sortings of the same type. Soundness of the supplied finite derivations
