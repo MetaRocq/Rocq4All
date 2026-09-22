@@ -1664,12 +1664,42 @@ the first guess. It is:
 - then `branch_spine_subst_stmt`, and with it `IotaRhsStatement`, and by the
   same spine `proj_arg_typing_stmt` and `ProjRhsStatement`.
 
-The risk to check first is whether the chain machinery really only uses
-endpoint typing below the bound, or whether some step reaches for a
-conversion that is not a sub-derivation of the typing it started from. The
-one known precedent for such a step is the caveat on `K_neutral_case` in
-Milestone C, where a deep-lemma hypothesis is used at a match's RESULT type,
-which is neither a sub-derivation nor a subterm.
+### Where the bound breaks, checked 2026-09-22
+
+That risk was checked and it MATERIALISES, at one specific place. Every use
+of `gaps` in PCUICTelescopeChain.v is `cumulSpec0_typing_of_boundary`
+applied to a STEP of a chain: `chain_left_typed` at line 66,
+`chain_target_sortings_of` at 78, `type_chain` through the latter, and
+`letin_sort_inv_of` through `type_chain`. For the chain the caller supplies,
+and for the `tLetIn` branch of `telescope_chain_app_of`, those steps are
+sub-derivations and the bound threads.
+
+The assumption branch is the exception, and it is the branch that consumes
+the argument. It calls `hInj : chain_tProd_inj Σ`, whose statement is
+
+    Chain Σ Γ (tProd na0 A0 D0) (tProd na A B) ->
+    Chain Σ Γ A A0 × Chain Σ (Γ ,, vass na0 A0) D0 B
+
+and then uses `gaps` on the OUTPUT chain, at
+`type_chain gaps ha chdom`. Those output chains are not sub-derivations of
+the input: both provers build them by propagating through weak-head
+reduction, `chain_tProd_inj_of` through `chain_prod_gen` and
+`chain_tProd_inj_deep` through `chain_propagate_deep`, and neither states
+any size relation to the input chain. `chain_tProd_inj_deep` additionally
+consumes `gaps` itself, and `chain_tProd_inj_of_inj` lists it too.
+
+So the bounded `gaps` is enough for the chain-walking layer and not enough
+for injectivity. Closing this route therefore needs, beyond the two steps
+above, a size-tracking form of `chain_tProd_inj`: injectivity would have to
+return chains whose steps are bounded by the input's, and be reproved that
+way, without itself consuming an unrestricted `gaps`. That is the piece to
+size up before committing to this route, and it is not obviously smaller
+than the constructor-spine-from-normalization alternative it was meant to
+replace.
+
+Collapsing the chain to a single conversion to avoid the retyping does not
+help: the steps sit at different sorts, and composing them needs sort
+uniqueness, which needs endpoint typing again.
 
 ## 4. File and import organization
 
