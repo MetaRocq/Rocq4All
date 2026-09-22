@@ -807,11 +807,17 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     pose proof (ch := ind_head_conv d t (mv_typing hm t0) eu).
     destruct (validity_sort_full (spec_typed gaps ch).1) as [sI hI].
     pose proof (sr := IHh _ _ _ _ _ _ hm hI hB ens).
-    exact (spec_sort_retype (spine_rel_mkApps sr _ _ ch) t).
+    pose proof (cc := spine_rel_mkApps sr _ _ ch).
+    exact (conv_retype_sort_eqb (typing_wf_local t)
+      (typing_wf_sort wfΣ t)
+      (typing_wf_sort wfΣ (spec_typed gaps cc).1) e cc).
   - (* dn_type_neutral *)
     intros Δ B nB s'0 hm hB en. unfold deep_type_whnf in hB. cbn [to_conv_prop] in IHh2.
     depelim hB; try neutral_absurd.
-    exact (spec_sort_retype (IHh2 _ _ _ _ _ hm hB2 en).1 t).
+    pose proof (cc := (IHh2 _ _ _ _ _ hm hB2 en).1).
+    exact (conv_retype_sort_eqb (typing_wf_local t)
+      (typing_wf_sort wfΣ t)
+      (typing_wf_sort wfΣ (spec_typed gaps cc).1) e cc).
   - (* dn_normal_irrel *)
     split.
     { cbn [to_conv_prop] in IHh. exact IHh. }
@@ -824,10 +830,8 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
       * exact (typing_retype (mv_typing hm t2) hA (spec_sym cAB)).
       * exists sProp. split; [exact hA|reflexivity].
     + exfalso.
-      pose proof (hB := (spec_typed gaps cAB).2).
-      pose proof (hB' := mv_typing hm (normal_derivation_type_sorting Σ _ hu1)).
-      pose proof (es := sorts_agree hB hB').
-      pose proof (normal_sort_eqb_prop_l es) as es'. subst s'. discriminate e.
+      destruct m; cbn in en; try discriminate en.
+      exact (normal_derivation_proof_sound Σ _ hu3 _ eq_refl).
   - (* dn_normal_red *)
     cbn [to_conv_prop] in IHh3.
     pose proof h1 as h1'. depelim h1'. pose proof h2 as h2'. depelim h2'.
@@ -839,10 +843,8 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     intros Δ u m B nB s' hm hu en cAB. unfold deep_normal in hu.
     depelim hu.
     + exfalso.
-      pose proof (hB := (spec_typed gaps cAB).2).
-      pose proof (hB' := mv_typing hm (deep_type_typing _ _ _ _ _ hu)).
-      pose proof (es := sorts_agree hB hB').
-      pose proof (normal_sort_eqb_prop_r es) as es'. subst s. discriminate e.
+      destruct n; cbn in en; try discriminate en.
+      exact (normal_derivation_proof_sound Σ _ h3 _ eq_refl).
     + depelim hu1. depelim hu2.
       pose proof (cBB' := spec_sort_retype (mv_spec hm c1) (spec_typed gaps cAB).2).
       pose proof (cA'B' := spec_trans gaps (spec_sym c) (spec_trans gaps cAB cBB')).
@@ -917,7 +919,10 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     pose proof (ch := ind_head_conv d t (mv_typing hm t0) eu).
     destruct (validity_sort_full (spec_typed gaps ch).1) as [sI hI].
     pose proof (sr := IHh2 _ _ _ _ _ _ hm hI hu2 ens).
-    exact (spec_sort_retype (spine_rel_mkApps sr _ _ ch) t).
+    pose proof (cc := spine_rel_mkApps sr _ _ ch).
+    exact (conv_retype_sort_eqb (typing_wf_local t)
+      (typing_wf_sort wfΣ t)
+      (typing_wf_sort wfΣ (spec_typed gaps cc).1) e cc).
   - (* dn_normal_construct *)
     cbn [to_conv_prop] in IHh1, IHh2, IHh3.
     split; [exact IHh1|].
@@ -934,10 +939,9 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
       pose proof (wfΓ := typing_wf_local t).
       pose proof (h3' := h3). unfold deep_type in h3'. depelim h3'. depelim h3'1.
       pose proof (cET' := IHh1 _ _ _ _ (ctx_move_refl wfΓ) h3'2 e0).
-      pose proof (cT'T := spec_sort_retype (spec_sym c) (spec_typed gaps cET').2).
-      pose proof (cET := spec_trans gaps cET' cT'T).
       pose proof (hE := normal_derivation_type_sorting Σ _ h1). cbn in hE.
-      exact (spec_retype cT hE (spec_sym cET)).
+      exact (spec_retype (spec_retype cT (spec_typed gaps c).2 c)
+        hE (spec_sym cET')).
     + exfalso. cbn in en. move/andP: en => [/andP [/andP [ei ek] _] _].
       apply eqb_eq in ei. apply eqb_eq in ek. subst i k.
       destruct d0 as [d0 [hp _]].
@@ -1003,10 +1007,9 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     pose proof (cT := spine_rel_mkApps sr _ _ hC).
     pose proof (h4' := h4). unfold deep_type in h4'. depelim h4'. depelim h4'1.
     pose proof (cET' := IHh1 _ _ _ _ (ctx_move_refl wfΓ) h4'2 e1).
-    pose proof (cT'T := spec_sort_retype (spec_sym c) (spec_typed gaps cET').2).
-    pose proof (cET := spec_trans gaps cET' cT'T).
     pose proof (hE := normal_derivation_type_sorting Σ _ h1). cbn in hE.
-    exact (spec_retype cT hE (spec_sym cET)).
+    exact (spec_retype (spec_retype cT (spec_typed gaps c).2 c)
+      hE (spec_sym cET')).
   - (* dn_normal_neutral *)
     split.
     { cbn [to_conv_prop] in IHh1. exact IHh1. }
@@ -1017,10 +1020,9 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     pose proof (wfΓ := typing_wf_local t0).
     pose proof (h3' := h3). unfold deep_type in h3'. depelim h3'. depelim h3'1.
     pose proof (cAA'' := IHh1 _ _ _ _ (ctx_move_refl wfΓ) h3'2 e0).
-    pose proof (cA''A' := spec_sort_retype (spec_sym c) (spec_typed gaps cAA'').2).
-    pose proof (cAA' := spec_trans gaps cAA'' cA''A').
     pose proof (hA := normal_derivation_type_sorting Σ _ h1). cbn in hA.
-    exact (spec_retype ih.1 hA (spec_sym cAA')).
+    exact (spec_retype (spec_retype ih.1 (spec_typed gaps c).2 c)
+      hA (spec_sym cAA'')).
   - (* dn_spine_nil *)
     intros Δ T2 args2 ns2 T2' s hm hT hr e.
     destruct args2 as [|a2 args2'].
@@ -1050,8 +1052,8 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     exact (sr_let Γ na b B T s args args2 T' hT (IHh _ _ _ _ _ _ hm (spec_typed gaps c).2 hr en)).
   - (* dn_spine_step *)
     intros Δ T2 args2 ns2 T2' sR hm hT hr en. cbn [to_conv_prop] in IHh2.
-    pose proof (c' := spec_sort_retype c hT).
-    exact (sr_step Γ T U sR args args2 T' hT h1 c' (IHh2 _ _ _ _ _ _ hm (spec_typed gaps c').2 hr en)).
+    exact (sr_step Γ T U s args args2 T' t h1 c
+      (IHh2 _ _ _ _ _ _ hm (spec_typed gaps c).2 hr en)).
   - (* dn_neutral_rel *)
     intros Δ u m B s' hm hu en.
     destruct m; try nf_discr. cbn in en. apply Nat.eqb_eq in en. subst.
@@ -1147,10 +1149,9 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     pose proof (dc := IHh7 _ _ _ _ _ hm hc2 ec).
     pose proof (h8' := h8). unfold deep_type in h8'. depelim h8'. depelim h8'1.
     pose proof (cETc'' := IHh6 _ _ _ _ (ctx_move_refl w) h8'2 e0).
-    pose proof (cTc''Tc := spec_sort_retype (spec_sym c0) (spec_typed gaps cETc'').2).
-    pose proof (cETc := spec_trans gaps cETc'' cTc''Tc).
     pose proof (hE := normal_derivation_type_sorting Σ _ h6). cbn in hE.
-    pose proof (cc := spec_retype dc.1 hE (spec_sym cETc)).
+    pose proof (cc := spec_retype (spec_retype dc.1 (spec_typed gaps c0).2 c0)
+      hE (spec_sym cETc'')).
     (* relevance *)
     destruct (PCUICNormalCaseRelevance.case_inductive_relevance (ci := ci) Relevant d w cscI e) as [sr1 [hr1 rr1]].
     destruct (PCUICNormalCaseRelevance.case_inductive_relevance (ci := ci) Relevant d w cscI2 e) as [sr2 [hr2 rr2]].
@@ -1158,7 +1159,9 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     + exact (cumul_Case typing Σ Γ Conv ci p p2 pty psI psI2 c c2 brs brs2 typs _ _ mdecl idecl
                d hretI cscI cbtI hretI2 cscI2 cbtI2 cpred cc cbrs).
     + intro wu. pose proof (wc2 := whne_case_rel_inv (ci := ci) e wu).
-      pose proof (dcE := dne_conv Σ Γ _ _ _ _ _ (dc.2 wc2) hE (spec_sym cETc)).
+      pose proof (dcE := dne_conv Σ Γ _ _ _ _ _
+        (dne_conv Σ Γ _ _ _ _ _ (dc.2 wc2) (spec_typed gaps c0).2 c0)
+        hE (spec_sym cETc'')).
       exact (dne_Case_rel Σ Γ ci p p2 pty psI psI2 c c2 brs brs2 typs _ _ mdecl idecl
                d hretI cscI cbtI hretI2 cscI2 cbtI2 (sr1; (hr1, rr1)) (sr2; (hr2, rr2)) cpred dcE cbrs).
   - (* dn_neutral_case_irrel *)
@@ -1940,7 +1943,7 @@ Proof using wfΣ norm gaps hInj hIndLF hCtorLF.
   pose proof (hdeep := deep_type_comparison_sound gaps hIndLF hCtorLF hCtorParams hRecordProjs).
   pose proof (hbeta := PCUICAlgoConvBeta.beta_obligation_of_product_paths (wfΣ := wfΣ)
                  (PCUICTelescopeChain.typed_product_path_injectivity_of_chain (wfΣ := wfΣ) gaps
-                    (PCUICDeepTypeJoin.chain_tProd_inj_deep (wfΣ := wfΣ) hTest hInj gaps))).
+                    (PCUICDeepTypeJoin.chain_tProd_inj_deep (wfΣ := wfΣ) hInj gaps))).
   intros Γ t u A ht hr.
   exact (PCUICAlgoConvReduction.head_sound_gen Σ Γ t A ht wfΣ hbeta
            (PCUICDeepTypeJoin.iota_irrel_indices_case_deep (wfΣ := wfΣ) hTest hInj gaps hIndLF)
@@ -1951,9 +1954,10 @@ Qed.
 Theorem sound_closed Γ pb t u A :
   conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof using wfΣ norm gaps hInj hIndLF hCtorLF.
-  pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  pose proof (hJoin := PCUICDeepTypeJoin.typing_join_deep (wfΣ := wfΣ) hInj gaps hIndLF).
   exact (PCUICAlgoConvSound.impl_spec (wfΣ := wfΣ)
-    head_sound_closed hCtorParams hRecordProjs (spec_retype_of_agree gaps hAg)
+    head_sound_closed hCtorParams hRecordProjs
+    (fun Γ t u A C ht hc => PCUICTypeJoin.conversion_retype_of_join gaps hJoin Γ Conv t u A C ht hc)
     Γ pb t u A).
 Qed.
 
@@ -1968,7 +1972,7 @@ Proof.
   intros Γ pb t u A.
   pose proof (hHead := head_sound_closed).
   pose proof (hMove := weak_head_move gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
-  pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hInj gaps hIndLF).
   pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
   pose proof (hNe := neutral_inversion gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
   pose proof (hCN := canonical_neutral gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).

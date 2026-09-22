@@ -50,7 +50,7 @@ Proof.
     constructor. eapply type_Cumul; [exact ht| |exact hc].
     exact (boundary _ _ _ _ _ hc).2.
   - intro htB.
-    destruct (deep_type_agree (wfΣ := wfΣ) irrelevant_case_test_consistent hInj boundary hIndLF
+    destruct (deep_type_agree (wfΣ := wfΣ) hInj boundary hIndLF
       Γ t t A B A ht htB (cumul_Refl typing Σ Γ Conv t A ht)) as [S hc].
     pose proof (normalized_types_complete hA hB hc). congruence.
 Defined.

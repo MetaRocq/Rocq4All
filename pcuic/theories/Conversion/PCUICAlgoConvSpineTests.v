@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICAlgoConv PCUICAlgoConvComplete PCUICNormal
   PCUICChainProdInj PCUICConvStatements PCUICSortRelevance
   PCUICIotaTyping PCUICOpenStatementsCore PCUICInjectivity PCUICNormalRecord
-  PCUICCumulTypingCore PCUICValidityProj PCUICNormalSound.
+  PCUICCumulTypingCore PCUICValidityProj PCUICNormalSound PCUICTypeJoin PCUICNormalComplete.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -185,4 +185,72 @@ Proof.
     (@branch_spine_subst_of cf Σ wfΣ hO8Ty hO3 hSort hRelExcl hTest
       (@telescope_chain_app_sorted_of_letin cf Σ wfΣ
         hO8Ty hO3 hSort hRelExcl hTest) hO2 hSR hIndLF)).
+Qed.
+
+(** Coherence is explicitly quantified: these interfaces verify that the
+    direct proofs use neither normalization nor algorithmic conversion.
+    They do not claim to derive coherence from Property 1. *)
+Example product_chain_injectivity_with_sort_coherence :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+  wf Σ -> CumulTypingStatement Σ -> SortCoherence Σ -> TypeCtorInjStatement Σ ->
+  PCUICTelescopeChain.chain_tProd_inj Σ.
+Proof. exact @chain_tProd_inj_of_sort_coherence. Qed.
+
+Example product_paths_with_sort_coherence :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+  wf Σ -> CumulTypingStatement Σ -> SortCoherence Σ -> TypeCtorInjStatement Σ ->
+  PCUICTelescopeChain.TypedProductPathInjectivity Σ.
+Proof. exact @typed_product_paths_of_sort_coherence. Qed.
+
+Example type_agreement_with_sort_coherence :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+  wf Σ -> CumulTypingStatement Σ -> SortCoherence Σ -> TypeCtorInjStatement Σ ->
+  ind_telescope_let_free Σ -> DeepTypeAgree Σ.
+Proof. exact @type_agreement_of_sort_coherence. Qed.
+
+(** The middle term has no normality premise; the two edges may have
+    different sort indices. *)
+Example product_chain_arbitrary_middle
+    {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+    (boundary : CumulTypingStatement Σ) (coherence : SortCoherence Σ)
+    (hInj : TypeCtorInjStatement Σ)
+    Γ na A B na' A' B' X s s' S1 S2 :
+  typing Σ Γ (tProd na A B) (tSort s) ->
+  typing Σ Γ (tProd na' A' B') (tSort s') ->
+  cumulSpec0 typing Σ Γ Conv (tProd na A B) X (tSort S1) ->
+  cumulSpec0 typing Σ Γ Conv X (tProd na' A' B') (tSort S2) ->
+  Chain Σ Γ A' A * Chain Σ (Γ ,, vass na A) B B'.
+Proof.
+  intros hP hP' h1 h2.
+  exact (chain_tProd_inj_of_sort_coherence boundary coherence hInj
+    Γ na A B na' A' B' s s' hP hP'
+    (chain_cons (S1; h1) (chain_cons (S2; h2) (chain_nil Σ Γ _)))).
+Qed.
+
+(** Retyping consumes a join as a path, without requiring either sort
+    coherence or a single comparison between its endpoints. Keep the full
+    signature explicit to detect accidental normalization dependencies. *)
+Example retyping_from_join_without_sort_coherence :
+  forall (cf : checker_flags) (Σ : global_env_ext),
+  wf Σ -> CumulTypingStatement Σ -> type_join Σ ->
+  forall Γ pb t u A C,
+    typing Σ Γ t A -> cumulSpec0 typing Σ Γ pb t u C ->
+    cumulSpec0 typing Σ Γ pb t u A.
+Proof. exact @conversion_retype_of_join. Qed.
+
+(** The adjacent type changes can live at unrelated sorts. Transport the
+    term comparison twice instead of composing the type comparisons. *)
+Example retyping_across_independently_sorted_edges
+    {cf : checker_flags} {Σ : global_env_ext}
+    Γ pb t u A B C sB sC :
+  cumulSpec0 typing Σ Γ pb t u A ->
+  typing Σ Γ B (tSort sB) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort sB) ->
+  typing Σ Γ C (tSort sC) ->
+  cumulSpec0 typing Σ Γ Conv B C (tSort sC) ->
+  cumulSpec0 typing Σ Γ pb t u C.
+Proof.
+  intros hc hB cAB hC cBC.
+  exact (conversion_along_cumul_path _ _ _ _ _ _
+    (tcp_cons hB cAB (tcp_cons hC cBC (tcp_refl _))) hc).
 Qed.
