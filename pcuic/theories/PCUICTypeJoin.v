@@ -679,7 +679,7 @@ Proof.
     - rw subst_mkApps /= (map_subst_to_extended_list _ _ hassPu hlenr)
               List.rev_involutive.
       exact (cumul_Refl typing Σ Γ Conv c _ hc1). }
-  pose proof (hfin := decl_term_conv_subst gaps
+  pose proof (hfin := decl_term_conv_subst
                 (projection_context_gen pr.(proj_ind) mdecl idecl)
                 look (typing_wf_local hT) hT cu cu' hcmp wfΓ hfull).
   cbn in hfin.

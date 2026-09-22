@@ -4,7 +4,10 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICLiftSubst PCUICTyping
   PCUICCumulativitySpec PCUICEquality PCUICValidity PCUICWfUniverses
   PCUICConvCheck PCUICConvCheckSound PCUICRecordEta PCUICAlgoConvRecord
-  PCUICAlgoConv PCUICAlgoConvComplete PCUICNormal.
+  PCUICAlgoConv PCUICAlgoConvComplete PCUICNormal
+  PCUICChainProdInj PCUICConvStatements PCUICSortRelevance
+  PCUICIotaTyping PCUICOpenStatementsCore PCUICInjectivity PCUICNormalRecord
+  PCUICCumulTypingCore PCUICValidityProj PCUICNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 Local Open Scope type_scope.
 Set Default Goal Selector "!".
@@ -84,3 +87,102 @@ Proof.
   exact (type_Rel Σ _ 0 _ wfext eq_refl).
 Qed.
 End LetSpines.
+
+(** Record field telescopes follow from declarations and the supplied
+    parameter telescope. No normalization witness or assumption is needed. *)
+Example record_projection_telescope_without_normalization :
+    forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> PCUICTypeJoin.ind_telescope_let_free Σ ->
+    PCUICAlgoConvCompleteness.ctor_args_let_free Σ ->
+    @record_proj_telescope cf Σ.
+Proof. exact @deep_record_proj_telescope. Qed.
+
+(** These interfaces deliberately quantify no normalization assumption. The
+    boundary is separate from Property 1 and is used only to type the entries
+    of the specification spine supplied by injectivity. *)
+Example inductive_parameters_without_normalization :
+    forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> TypeCtorInjStatement Σ -> CumulTypingStatement Σ ->
+    @IndParamsStatement cf Σ.
+Proof. exact @ind_params_subslet_of_property_one. Qed.
+
+Example record_parameters_without_normalization :
+    forall (cf : checker_flags) (Σ : global_env_ext),
+    wf Σ -> TypeCtorInjStatement Σ -> CumulTypingStatement Σ ->
+    PCUICTypeJoin.ind_params_let_free Σ -> @ctor_param_telescope cf Σ.
+Proof. exact @ctor_param_telescope_of_property_one. Qed.
+
+(** Assigned types can contain arbitrary conversion steps. The zeta proof
+    follows those steps without asking that the assigned type normalize. *)
+Example zeta_at_assigned_type_without_normalization
+    {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+    Γ na b A body T :
+  typing Σ Γ (tLetIn na b A body) T ->
+  cumulSpec0 typing Σ Γ Conv (tLetIn na b A body) (body {0 := b}) T.
+Proof. intro h. exact (cumulSpec_zeta_at_type Γ _ _ h _ _ _ _ eq_refl). Qed.
+
+(** Product injectivity is a direct consequence of Property 1. Even its
+    presentation as two one-edge chains needs no normalization, algorithmic
+    conversion, endpoint-typing theorem, or global well-formedness premise.
+    This is distinct from inversion along an arbitrary heterogeneous chain. *)
+Example product_conversion_chains_from_property_one
+    {cf : checker_flags} {Σ : global_env_ext}
+    (hInj : TypeCtorInjStatement Σ)
+    Γ na na' A A' B B' s s' S :
+    typing Σ Γ (tProd na A B) (tSort s) ->
+    typing Σ Γ (tProd na' A' B') (tSort s') ->
+    cumulSpec0 typing Σ Γ Conv (tProd na A B) (tProd na' A' B') (tSort S) ->
+    Chain Σ Γ A' A * Chain Σ (Γ ,, vass na A) B B'.
+Proof.
+  intros hP hP' hc.
+  destruct (inj_tProd hInj hP hP' hc) as [_ [[sA hA] [sB hB]]].
+  split.
+  - eapply chain_cons; [exists sA; now apply cumul_Sym|apply chain_nil].
+  - eapply chain_cons; [exists sB; exact hB|apply chain_nil].
+Qed.
+
+Example sort_injectivity_from_property_one
+    {cf : checker_flags} {Σ : global_env_ext}
+    (hInj : TypeCtorInjStatement Σ)
+    Γ pb a b s s' S :
+    typing Σ Γ (tSort a) (tSort s) ->
+    typing Σ Γ (tSort b) (tSort s') ->
+    cumulSpec0 typing Σ Γ pb (tSort a) (tSort b) (tSort S) ->
+    compare_sort Σ pb a b.
+Proof. exact (inj_tSort hInj). Qed.
+
+Example product_inductive_no_confusion_from_property_one
+    {cf : checker_flags} {Σ : global_env_ext}
+    (hInj : TypeCtorInjStatement Σ)
+    Γ pb na A B i u args s s' S :
+    typing Σ Γ (tProd na A B) (tSort s) ->
+    typing Σ Γ (mkApps (tInd i u) args) (tSort s') ->
+    cumulSpec0 typing Σ Γ pb (tProd na A B) (mkApps (tInd i u) args) (tSort S) ->
+    False.
+Proof. exact (no_conf_prod_ind hInj). Qed.
+
+(** The relevant-iota substitution proof must not silently acquire endpoint
+    typing through a Section hypothesis. This checks its composition with the
+    RHS typing lemma, including construction of the sorted telescope proof.
+    The legacy conversion and reduction premises are still explicit: this is
+    not yet an independent proof of the endpoint-typing obligation. *)
+Example relevant_iota_from_conversion_facts_interface
+    {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+    (hO8Ty : SpecImpliesAlgoTypeStatement Σ)
+    (hO3 : AlgoImpliesSpecCheckStatement Σ)
+    (hSort : @no_sort_at_sProp cf Σ)
+    (hRelExcl : PCUICWeakHead.relevance_exclusive Σ)
+    (hTest : IrrelevantCaseTestConsistent Σ)
+    (hO2 : Whred1CumulSpecAtStatement Σ)
+    (hSR : forall Γ t v A, typing Σ Γ t A ->
+      PCUICWeakHead.whred1 Σ Γ t v -> typing Σ Γ v A)
+    (hIndLF : forall ind mdecl idecl,
+      declared_inductive Σ ind mdecl idecl ->
+      assumption_context (ind_params mdecl ,,, ind_indices idecl)) :
+    IotaRhsStatement Σ.
+Proof.
+  exact (@iota_rhs_typing cf Σ wfΣ
+    (@branch_spine_subst_of cf Σ wfΣ hO8Ty hO3 hSort hRelExcl hTest
+      (@telescope_chain_app_sorted_of_letin cf Σ wfΣ
+        hO8Ty hO3 hSort hRelExcl hTest) hO2 hSR hIndLF)).
+Qed.

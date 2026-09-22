@@ -140,20 +140,14 @@ Inductive spine_rel (Γ : context) : term -> list term -> list term -> term -> T
 Lemma zeta_type_conv {Γ na b A D s} :
   typing Σ Γ (tLetIn na b A D) (tSort s) ->
   spec Γ (tLetIn na b A D) (D {0 := b}) (tSort s).
-Proof using wfΣ gaps norm.
-  intro h.
-  destruct (PCUICTelescopeChain.letin_sort_inv_of _ _ _ _ _ _ h) as [s' hD].
-  pose proof (w := typing_wf_local hD).
-  destruct (All_local_env_tip w) as [_ hj].
-  pose proof (hsort := type_Sort Σ _ s' w (typing_wf_sort wfΣ hD)).
-  pose proof (c := cumul_zeta typing Σ Γ Conv na A D b (tSort s') (Sort.super s') hj hD hsort).
-  exact (spec_sort_retype c h).
+Proof using wfΣ.
+  intro h. exact (cumulSpec_zeta_at_type Γ _ _ h _ _ _ _ eq_refl).
 Qed.
 
 Lemma spine_rel_mkApps {Γ T args args' T'} :
   spine_rel Γ T args args' T' ->
   forall f f', spec Γ f f' T -> spec Γ (mkApps f args) (mkApps f' args') T'.
-Proof using wfΣ gaps norm.
+Proof using wfΣ gaps.
   induction 1 as [T|na A B a a' args args' T s hP ca sr IH
                  |na b B U s args args' T' hT sr IH|T U s args args' T' hT r c sr IH];
     intros f f' hff.
@@ -396,7 +390,7 @@ Lemma spine_rel_decl_ne {Γ T args args' T'} :
   (forall k, whne Σ Γ (mkApps h (firstn k args))) ->
   (forall k, whne Σ Γ (mkApps h' (firstn k args'))) ->
   decl_ne Σ Γ (mkApps h args) (mkApps h' args') T'.
-Proof using wfΣ gaps norm.
+Proof using wfΣ gaps.
   induction 1 as [T|na A B a a' args args' T s hP ca sr IH
                  |na b B U s args args' T' hT sr IH|T U s args args' T' hT r c sr IH];
     intros h h' dh w w'.
@@ -787,8 +781,7 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     intros Δ B nB s' hm hB en. unfold deep_type_whnf in hB. depelim hB; try nf_discr.
     2: neutral_absurd.
     cbn in en. apply normal_sort_eqb_spec in en.
-    pose proof (c := cumul_Sort typing Σ Γ Conv s s0 (typing_wf_local t) (inversion_Sort_wf t) (inversion_Sort_wf t0) en).
-    exact (spec_sort_retype c t).
+    exact (cumulSpec_sort_eq_at_type Γ _ _ t _ _ eq_refl (inversion_Sort_wf t0) en).
   - (* dn_type_prod *)
     intros Δ B2 nB2 s' hm hB en. unfold deep_type_whnf in hB. depelim hB; try nf_discr.
     2: neutral_absurd.
@@ -863,8 +856,7 @@ Proof using wfΣ gaps norm hIndLF hCtorLF hCtorParams hRecordProjs.
     intros Δ u m B nB s' hm hu en cAB. unfold deep_normal_whnf in hu.
     depelim hu; try nf_discr; try neutral_absurd.
     cbn in en. apply normal_sort_eqb_spec in en.
-    pose proof (c := cumul_Sort typing Σ Γ Conv s s0 (typing_wf_local t) (inversion_Sort_wf t) (inversion_Sort_wf t0) en).
-    exact (spec_sort_retype c t).
+    exact (cumulSpec_sort_eq_at_type Γ _ _ t _ _ eq_refl (inversion_Sort_wf t0) en).
   - (* dn_normal_prod *)
     cbn [to_conv_prop] in IHh1, IHh2, IHh3.
     split; [exact IHh1|].
@@ -1615,14 +1607,13 @@ Qed.
 
 Lemma deep_normal_sort_type {Γ t n S nS s'} :
   deep_normal Σ Γ t n (tSort S) nS s' -> deep_type Σ Γ t n S.
-Proof using wfΣ norm.
+Proof using wfΣ.
   intro h. unfold deep_normal in h.
   remember (tSort S) as A eqn:eA. depelim h.
   - exfalso. subst A.
-    pose proof (hp := deep_type_typing _ _ _ _ _ h).
-    pose proof (hs := type_Sort Σ Γ S (typing_wf_local hp) (inversion_Sort_wf hp)).
-    pose proof (es := normal_sort_eqb_prop_l (sorts_agree hp hs)).
-    destruct S; discriminate es.
+    destruct (PCUICNormalDet.deep_type_sort_inv h) as [_ es].
+    pose proof (normal_sort_eqb_prop_l es) as ep.
+    destruct S; discriminate ep.
   - subst A. pose proof (h1' := h1). depelim h1'.
     pose proof (eA' := whred_tSort h1'1). subst A'.
     pose proof (h2' := h2). depelim h2'.
@@ -1919,14 +1910,15 @@ Context (hCase : CaseRightStatement Σ)
 Let gaps : CumulTypingStatement Σ :=
   cumul_typing hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
 
-Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
-  deep_ctor_param_telescope (ind_params_let_free_of_telescope hIndLF).
-Let hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ :=
-  deep_record_proj_telescope hIndLF hCtorLF.
-
 (** Property 1 is an explicit metatheory hypothesis. Unary normalization
     does not assert conversion completeness or constructor injectivity. *)
 Context (hInj : DeepTypeCtorInjStatement Σ).
+
+Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
+  ctor_param_telescope_of_property_one (PCUICInjectivity.type_ctor_inj_of_deep hInj)
+    gaps (ind_params_let_free_of_telescope hIndLF).
+Let hRecordProjs : @PCUICRecordEta.record_proj_telescope cf Σ :=
+  deep_record_proj_telescope hIndLF hCtorLF.
 
 (** Translate the assumed Property 1 to its older presentation. The two
     presentations coincide ([PCUICInjectivity.type_ctor_inj_of_deep]); this
