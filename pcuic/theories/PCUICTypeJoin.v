@@ -645,7 +645,7 @@ Proof.
   (* the spine becomes a substitution for the parameters, at both instances *)
   pose proof (hcs := conv_spine_conv_subslet gaps ((ind_params mdecl)@[ui])
                        wfΓ wfPu hassPu hlenP sp).
-  pose proof (hrel := conv_ctx_rel_subst_instance gaps (ind_params mdecl)
+  pose proof (hrel := conv_ctx_rel_subst_instance (ind_params mdecl)
                         look wfpars cu cu' hcmp wfΓ).
   pose proof (hcs2 := conv_subslet2_of_conv_subslet ((ind_params mdecl)@[ui])
                         ((ind_params mdecl)@[ui']) wfΓ wfPu hassPu hrel hcs).

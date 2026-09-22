@@ -1876,31 +1876,55 @@ apply. (O2) is now threaded through the twelve theorems between there and
 PCUICTypeJoin.v, whose parameter spine is a specification spine and has to be
 decorated by the boundary theorem first.
 
+### The telescope at two instances, 2026-09-22
+
+`conv_ctx_rel_subst_instance` takes no `gaps` any more, and the suspicion that
+it was circular was wrong. The right instance's typing needs the context
+conversion between `Ξ0@[u0]` and `Ξ0@[u1]`, which is this very theorem, but
+only at a PREFIX of the telescope, and that is the induction hypothesis.
+`conv_typed2_ui_rel` takes it as a premise, so nothing is circular:
+
+- the conversion is the instance congruence weakened by the ambient context,
+  and that weakening asks only for CLOSEDNESS of the two subjects and of the
+  type, which the typing the congruence is applied to supplies. This is all
+  `cumulSpec0_weaken_ctx_gaps` ever wanted the boundary theorem for.
+- the left typing is that typing instantiated at `u0`.
+- the right typing is `typing_right_instance`: instance substitution at `u1`,
+  moved into the `u0` context along the prefix's relation, and then to the
+  `u0` type. At an assumption the type is a SORT, so the last move is a
+  comparison of the two instances of that sort; at a definition it is the
+  declaration type's own congruence read backwards.
+
+The sort comparison is `compare_sort_instances_agree`, which with
+`val_instances_agree` and `eq_universe_instances_agree` moved from
+Conversion/PCUICNormalUnivDet.v down to PCUICUnivSubstitutionConv.v. They are
+facts about valuations with no normalization content, and the second client is
+far below the first.
+
 ### What is left for `IotaRhsStatement`
 
-Two `gaps` uses remain on the path from `branch_spine_subst_of`, and both are
-the same question: type an applied inductive at a sort that is NOT the one it
-is naturally typed at.
+Two paths from `branch_spine_subst_of` still reach `gaps`, and both want the
+same missing ingredient: a SORTING that the statement in question does not
+carry.
 
+- `conv_typed2_ui`, still reached through `decl_term_conv_subst`. That proof
+  already computes the context relation `hrel`, so switching it to
+  `conv_typed2_ui_rel` needs only the entry type's sorting, and the entry type
+  there is `subst0 s T` for a declaration of the telescope being substituted.
+  So either thread the telescope's well formedness into
+  `conv_subslet2_of_subslet_decl` and sort `T` from it, or get validity in the
+  declaration's own environment, which needs `wf (Σ.1, ind_universes mdecl)`.
+  The first is plumbing; the second is a lookup lemma that may already exist
+  upstream.
 - `construct_app_conv_ambient` needs the ambient type
-  `mkApps (tInd ind u') (pars1 ++ indices)` at `(ind_sort idecl)@[u]`, which
-  is the index of the conversion it transports along, so `cumul_Cumul` wants
-  it at exactly that sort. Validity gives the ambient type at SOME sort and
-  going from there would need sort uniqueness, so that is not the route. The
-  route is to replay the declaration's arity spine at the instance `u'`, which
-  the `conv_subslet` in hand supplies, and then move the sorting from
-  `@[u']` to `@[u]` along the instance comparison `hui`.
-- `conv_typed2_ui` needs the right instance `t@[u1]` typed at `A@[u0]` in the
-  context `Ξ0@[u0]`. Instance substitution gives it at `A@[u1]` in `Ξ0@[u1]`,
-  so what is missing is the context conversion between `Ξ0@[u0]` and
-  `Ξ0@[u1]`, which is `conv_ctx_rel_subst_instance`, which is this lemma's
-  own caller. That is not a circularity but an induction: the conversion for a
-  PREFIX of the telescope is what the head declaration's typing needs, and an
-  induction over the telescope producing the context conversion and the
-  per-declaration typings together has it. `cumulSpec0_weaken_ctx_gaps`, whose
-  only caller this is, disappears with it: it takes the two typings apart for
-  `subject_closed` and `type_closed` alone, and those are available from the
-  typing the congruence was applied to.
+  `mkApps (tInd ind u') (pars1 ++ indices)` at `(ind_sort idecl)@[u]`, the
+  index of the conversion it transports along. Validity gives that type at
+  SOME sort, and bridging to the declaration's sort from there would need sort
+  uniqueness, so that is not the route. The route is `ind_app_sorted` at the
+  instance `u'`, whose spine substitution the `conv_subslet` in hand supplies
+  once it is moved from `@[u]` to `@[u']`, which is now free because
+  `conv_ctx_rel_subst_instance` is; and then the sorting moves from `@[u']` to
+  `@[u]` by `compare_sort_instances_agree`, exactly as above.
 
 Until both are done `IotaRhsStatement` still rests on `gaps`, which is
 circular, so it is not closed.
