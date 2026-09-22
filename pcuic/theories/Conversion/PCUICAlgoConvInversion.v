@@ -1897,21 +1897,17 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ} {norm : DeepNo
 Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 
-(** Endpoint typing is no longer assumed wholesale. [cumul_typing] of
-    Conversion/PCUICCumulTyping.v proves it by induction on [cumulSpec0] from
-    these four, which are the reduct typings of the RELEVANT iota rule, of a
-    projection and of a cofixpoint under a match, together with the match
-    congruence's right endpoint. The irrelevant iota reduct is a theorem and
-    is no longer assumed. The unary normalization and telescope hypotheses
-    it also needs are the ones already declared above, so this section
-    acquires nothing beyond the four. *)
+(** [cumul_typing] proves endpoint typing from three remaining obligations:
+    relevant iota, projection reduction, and match congruence's right
+    endpoint. Irrelevant iota and both cofix elimination cases are theorems.
+    Its unary normalization and telescope premises are already declared
+    above. *)
 Context (hCase : CaseRightStatement Σ)
         (hIota : IotaRhsStatement Σ)
-        (hCoFixCase : CoFixCaseRhsStatement Σ)
         (hProjRed : ProjRhsStatement Σ).
 
 Let gaps : CumulTypingStatement Σ :=
-  cumul_typing hIndLF hCtorLF hCase hIota hCoFixCase hProjRed.
+  cumul_typing hIndLF hCtorLF hCase hIota hProjRed.
 
 (** Property 1 is an explicit metatheory hypothesis. Unary normalization
     does not assert conversion completeness or constructor injectivity. *)

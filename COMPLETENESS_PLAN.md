@@ -32,17 +32,15 @@ Keep these scope decisions explicit:
 - `DeepNormalizationIn` retains its two unary fields. Proving normalization
   existence is outside this task.
 - Property 1 remains the unchanged `DeepTypeCtorInjStatement` assumption.
-- Endpoint typing is no longer assumed wholesale. `cumul_typing` of
-  [PCUICCumulTypingProof.v](pcuic/theories/Typing/PCUICCumulTypingProof.v)
-  proves `CumulTypingStatement` by induction on `cumulSpec0`, closing 22 of
-  the 29 rules, and `cumul_typing_deep` of
-  [PCUICCumulTypingAssembly.v](pcuic/theories/Conversion/PCUICCumulTypingAssembly.v)
-  applies the two obligations that were already theorems. Five remain:
-  `CaseRightStatement`, `IotaRhsStatement`, `IotaIrrelRhsStatement`,
-  `CoFixCaseRhsStatement` and `ProjRhsStatement`. `sound_closed`,
-  `complete_closed` and `coincidence` now take those five in place of
-  `boundary`, so the signature above should be read with the substitution
-  made. Proving the five is still a separate project.
+- Endpoint typing is no longer assumed wholesale. `cumul_typing` in
+  [PCUICCumulTyping.v](pcuic/theories/Conversion/PCUICCumulTyping.v) proves
+  `CumulTypingStatement` from three remaining obligations:
+  `CaseRightStatement`, `IotaRhsStatement`, and `ProjRhsStatement`.
+  `CoFixCaseRhsStatement` is now proved independently in
+  [PCUICCoFixCaseTyping.v](pcuic/theories/Conversion/PCUICCoFixCaseTyping.v).
+  `sound_closed`, `complete_closed`, and `coincidence` take the three
+  remaining obligations in place of `boundary`. The historical investigation
+  notes below record earlier assumption boundaries.
 - The existing inductive and constructor telescope restrictions remain.
   A proof for a smaller language is an intermediate result only.
 - Do not add a binary normalization field, strengthen Property 1, weaken
@@ -2005,11 +2003,49 @@ normalization or algorithmic-conversion assumption for injectivity.
 The inductive case has the analogous
 problem of typing the argument comparisons returned in its spine.
 
-At the `PCUICCumulTyping.v` assembly, the remaining explicit obligations
-are still `CaseRightStatement`, `IotaRhsStatement`,
-`CoFixCaseRhsStatement`, and `ProjRhsStatement`. This change closes the two
-local relevant-iota sorting gaps without claiming to discharge those four
-obligations.
+At that stage, `PCUICCumulTyping.v` still took `CaseRightStatement`,
+`IotaRhsStatement`, `CoFixCaseRhsStatement`, and `ProjRhsStatement`. The
+change closed the two local relevant-iota sorting gaps. The cofix-case
+obligation has since been discharged as described below; the other three
+remain open.
+
+### Independent cofix-case endpoint typing
+
+`PCUICCoFixCaseTyping.cofix_case_rhs_typing` now proves
+`CoFixCaseRhsStatement` from exactly `wfΣ`, `DeepNormalizationIn Σ`, and
+`ind_telescope_let_free Σ`. It does not use `CumulTypingStatement`, any of
+its three remaining obligations, Property 1, or algorithmic conversion.
+The previous `deep_cofix_case_rhs` merely applied endpoint typing to
+`cumul_cofix_case` and could not discharge this obligation. It now wraps
+this independent proof, and `cumul_typing` and the public soundness and
+coincidence wrappers no longer ask for `hCoFixCase`.
+
+The proof uses the existing `not_cofinite` and `no_projs` case side
+conditions. An explicit cofix telescope retains its final mutual block
+through substitution, let reduction, and spine normalization. For a
+relevant cofix scrutinee, a supplied normal derivation identifies that block
+with the scrutinee's declared family. `wf_cofixpoint` says the block is
+coinductive, contradicting `not_cofinite`. For an irrelevant scrutinee,
+`unfold_cofix_apps_typing` types the unfolding independently and proof
+irrelevance compares the two scrutinees. The new
+`case_result_scrutinee_conv` transports that comparison through the fixed
+predicate, including its index spine; it itself needs no normalization.
+
+The signature regression `cofix_case_rhs_without_endpoint_typing` checks
+that this closure does not silently recover the removed obligation through
+a Section parameter. This uses the unary normalization assumption already
+present in endpoint typing; it does not finish normalization-free soundness.
+
+The other three obligations are still open. Relevant iota and projection
+need an independently typed constructor spine at an assigned inductive
+type, followed by transport from its declared parameters/indices to the
+assigned ones. `CaseRightStatement` additionally changes the predicate's
+parameters, indices, and universe instance: the fixed-predicate result above
+does not establish that transport. The predicate's argument comparisons are
+at arbitrary `pty` entries, so replaying them at the declared telescope needs
+an independently justified conversion-retyping step. Supplying unrestricted
+endpoint typing or the current type-agreement producer here would retain
+the dependency cycle. No new obligation replaces these three.
 
 ### Algorithmic soundness without normalization
 
