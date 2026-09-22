@@ -1235,6 +1235,69 @@ Proof using wfΣ gaps.
   exact ((hw, h0), h1).
 Qed.
 
+(** The RIGHT instance's typing, and this one needs no endpoint typing.
+    Instance substitution types [t@[u1]] in its own context at its own type;
+    the PREFIX's relation moves the context to [u0], and the type's own
+    congruence moves the type.  Both are what the induction of
+    [conv_ctx_rel_subst_instance] already has when it reaches a declaration:
+    the prefix's relation is its induction hypothesis, and the type's
+    congruence is a sort comparison at an assumption and the declaration
+    type's own congruence at a definition. *)
+Lemma typing_right_instance {Γ Ξ0 t A c decl u0 u1 sA} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Ξ0 |- t : A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u1 ->
+  wf_local Σ Γ -> wf_local Σ (Ξ0@[u0]) ->
+  conv_ctx_rel (Σ := Σ) Γ (Ξ0@[u0]) (Ξ0@[u1]) ->
+  Σ ;;; Γ ,,, Ξ0@[u0] |- A@[u0] : tSort sA ->
+  @cumulSpec0 cf typing Σ (Γ ,,, Ξ0@[u0]) Conv A@[u1] A@[u0] (tSort sA) ->
+  Σ ;;; Γ ,,, Ξ0@[u0] |- t@[u1] : A@[u0].
+Proof using wfΣ.
+  clear gaps hO3 hO3D hO8Ty hRelExcl hSort hTest.
+  intros look ht cu1 wfΓ wf0 hrel hA0 hcA.
+  pose proof (h1 := typing_subst_instance_decl Σ Ξ0 t A c decl u1 wfΣ look ht cu1).
+  pose proof (h1' := weaken_ctx (Γ := Ξ0@[u1]) Γ wfΓ h1).
+  pose proof (hcc := conv_ctx_rel_to_cumul_ctx wfΓ hrel).
+  pose proof (h1'' := context_cumulativity_typing hcc
+                        (wf_local_weaken wfΓ wf0) h1').
+  exact (type_Cumul Σ _ _ _ _ sA h1'' hA0 hcA).
+Qed.
+
+(** [conv_typed2_ui] without [gaps].  The conversion is the instance
+    congruence weakened by the ambient context, and that weakening asks only
+    for CLOSEDNESS of the two subjects and of the type, which the typing the
+    congruence is applied to supplies directly; the boundary theorem was only
+    ever a roundabout way of getting those. The left typing is that typing
+    instantiated at [u0], and the right one is [typing_right_instance]. *)
+Lemma conv_typed2_ui_rel {Γ Ξ0 t A c decl u0 u1 sA} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Ξ0 |- t : A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u0 ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u1 ->
+  cmp_universe_instance (compare_universe (global_ext_constraints Σ) Conv) u0 u1 ->
+  wf_local Σ Γ -> wf_local Σ (Ξ0@[u0]) ->
+  conv_ctx_rel (Σ := Σ) Γ (Ξ0@[u0]) (Ξ0@[u1]) ->
+  Σ ;;; Γ ,,, Ξ0@[u0] |- A@[u0] : tSort sA ->
+  @cumulSpec0 cf typing Σ (Γ ,,, Ξ0@[u0]) Conv A@[u1] A@[u0] (tSort sA) ->
+  conv_typed2 (Σ := Σ) (Γ ,,, Ξ0@[u0]) Conv t@[u0] t@[u1] A@[u0].
+Proof using wfΣ.
+  clear gaps hO3 hO3D hO8Ty hRelExcl hSort hTest.
+  intros look ht cu0 cu1 hcmp wfΓ wf0 hrel hA0 hcA.
+  pose proof (hc := typing_univ_instance_congr_decl Σ Ξ0 t A c decl u0 u1
+                      wfΣ look ht cu0 cu1 hcmp).
+  assert (hclt : closedn #|Ξ0@[u0]| t@[u0]).
+  { rw closedn_subst_instance length_map. exact (subject_closed ht). }
+  assert (hclt1 : closedn #|Ξ0@[u0]| t@[u1]).
+  { rw closedn_subst_instance length_map. exact (subject_closed ht). }
+  assert (hclA : closedn #|Ξ0@[u0]| A@[u0]).
+  { rw closedn_subst_instance length_map. exact (type_closed ht). }
+  pose proof (hw := cumulSpec0_weaken_ctx wfΓ wf0 hclt hclt1 hclA hc).
+  pose proof (h0 := weaken_ctx (Γ := Ξ0@[u0]) Γ wfΓ
+                      (typing_subst_instance_decl Σ Ξ0 t A c decl u0
+                         wfΣ look ht cu0)).
+  exact ((hw, h0), typing_right_instance look ht cu1 wfΓ wf0 hrel hA0 hcA).
+Qed.
+
 Theorem conv_ctx_rel_subst_instance {Γ} (Ξ : context) {c decl u0 u1} :
   lookup_env Σ.1 c = Some decl ->
   wf_local (Σ.1, universes_decl_of_decl decl) Ξ ->
@@ -1243,7 +1306,8 @@ Theorem conv_ctx_rel_subst_instance {Γ} (Ξ : context) {c decl u0 u1} :
   cmp_universe_instance (compare_universe (global_ext_constraints Σ) Conv) u0 u1 ->
   wf_local Σ Γ ->
   conv_ctx_rel (Σ := Σ) Γ (Ξ@[u0]) (Ξ@[u1]).
-Proof using wfΣ gaps.
+Proof using wfΣ.
+  clear gaps hO3 hO3D hO8Ty hRelExcl hSort hTest.
   intros look wfΞ cu0 cu1 hcmp wfΓ.
   induction wfΞ as [|Ξ0 na T wfΞ ih hj|Ξ0 na b T wfΞ ih hj]; [constructor| |].
   - assert (wf0 : wf_local Σ (Ξ0@[u0]))
@@ -1252,15 +1316,59 @@ Proof using wfΣ gaps.
     cbn [subst_instance subst_instance_context map_context map map_decl] in *.
     constructor; [exact ih|].
     eapply all_decls_alpha_vass; [reflexivity|].
-    exact (conv_typed2_ui (A := tSort sT) look hT cu0 cu1 hcmp wfΓ wf0).
+    (* the declaration's type is a SORT at both instances, so what the right
+       typing has to be moved along is a comparison of the two instances of
+       that sort, and the instances agreeing pointwise is exactly that *)
+    unshelve refine (conv_typed2_ui_rel (A := tSort sT) look hT cu0 cu1 hcmp
+                       wfΓ wf0 ih _ _).
+    1: exact (Sort.super sT@[u0]).
+    1:{ cbn. apply type_Sort; [exact (wf_local_weaken wfΓ wf0)|].
+        exact (typing_wf_sort wfΣ (typing_subst_instance_decl Σ Ξ0 T
+                 (tSort sT) c decl u0 wfΣ look hT cu0)). }
+    cbn. eapply cumul_Sort.
+    1: exact (wf_local_weaken wfΓ wf0).
+    1: exact (typing_wf_sort wfΣ (typing_subst_instance_decl Σ Ξ0 T
+                (tSort sT) c decl u1 wfΣ look hT cu1)).
+    1: exact (typing_wf_sort wfΣ (typing_subst_instance_decl Σ Ξ0 T
+                (tSort sT) c decl u0 wfΣ look hT cu0)).
+    exact (compare_sort_instances_agree (φ := Σ) sT
+             (cmp_universe_instance_sym _ _ _ _ hcmp)).
   - assert (wf0 : wf_local Σ (Ξ0@[u0]))
       by exact (wf_local_subst_instance_decl Σ Ξ0 c decl u0 wfΣ look wfΞ cu0).
     destruct hj as (hb & sT & hT & _). cbn in hb, hT.
     cbn [subst_instance subst_instance_context map_context map map_decl] in *.
     constructor; [exact ih|].
     eapply all_decls_alpha_vdef; [reflexivity| |].
-    + exact (conv_typed2_ui (A := T) look hb cu0 cu1 hcmp wfΓ wf0).
-    + exact (conv_typed2_ui (A := tSort sT) look hT cu0 cu1 hcmp wfΓ wf0).
+    2:{ (* the TYPE, exactly as at an assumption *)
+        unshelve refine (conv_typed2_ui_rel (A := tSort sT) look hT cu0 cu1
+                           hcmp wfΓ wf0 ih _ _).
+        1: exact (Sort.super sT@[u0]).
+        1:{ cbn. apply type_Sort; [exact (wf_local_weaken wfΓ wf0)|].
+            exact (typing_wf_sort wfΣ (typing_subst_instance_decl Σ Ξ0 T
+                     (tSort sT) c decl u0 wfΣ look hT cu0)). }
+        cbn. eapply cumul_Sort.
+        1: exact (wf_local_weaken wfΓ wf0).
+        1: exact (typing_wf_sort wfΣ (typing_subst_instance_decl Σ Ξ0 T
+                    (tSort sT) c decl u1 wfΣ look hT cu1)).
+        1: exact (typing_wf_sort wfΣ (typing_subst_instance_decl Σ Ξ0 T
+                    (tSort sT) c decl u0 wfΣ look hT cu0)).
+        exact (compare_sort_instances_agree (φ := Σ) sT
+                 (cmp_universe_instance_sym _ _ _ _ hcmp)). }
+    (* the BODY is at the declaration's TYPE, so the congruence its right
+       typing moves along is that type's own, read backwards *)
+    unshelve refine (conv_typed2_ui_rel (A := T) look hb cu0 cu1 hcmp
+                       wfΓ wf0 ih _ _).
+    1: exact (sT@[u0]).
+    1: exact (weaken_ctx (Γ := Ξ0@[u0]) Γ wfΓ
+                (typing_subst_instance_decl Σ Ξ0 T (tSort sT) c decl u0
+                   wfΣ look hT cu0)).
+    refine (cumulSpec0_weaken_ctx wfΓ wf0 _ _ _
+              (cumul_Sym typing Σ _ Conv _ _ _
+                 (typing_univ_instance_congr_decl Σ Ξ0 T (tSort sT) c decl
+                    u0 u1 wfΣ look hT cu0 cu1 hcmp))).
+    1:{ rw closedn_subst_instance length_map. exact (type_closed hb). }
+    1:{ rw closedn_subst_instance length_map. exact (type_closed hb). }
+    reflexivity.
 Qed.
 
 (** Instances preserve assumption contexts; [subst_instance] on a context is a
