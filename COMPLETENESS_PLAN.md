@@ -1848,32 +1848,62 @@ branch already had in hand.
 So the telescope is no longer where `branch_spine_subst_of` depends on
 endpoint typing. It still depends on it elsewhere, and this is what is left.
 
+### Two of the four sites are closed, 2026-09-22
+
+The telescope's inductive analogue and the conversion spine no longer reach
+`gaps`.
+
+`ind_telescope_chain_ind_wf_of` is the `wf_local` form of
+`ind_telescope_chain_ind_of`, exactly as `chain_rigid_not_tProd_wf_of` is of
+the rigid fact: the bare statement's prover types the chain's left end for no
+other purpose than knowing the context is well formed, and
+`construct_ind_spine_conv`, the only caller on this path, has that as a
+premise. The bare statement keeps its prover here, which pays the boundary
+theorem for the non-empty case and reads the empty one off no-confusion.
+`step_ind` and `chain_ind_gen` never used `gaps`; only their `Proof using`
+lines said so.
+
+`conv_spine_conv_subslet_gen` now takes a spine whose entries carry their two
+typings, `conv_typed2` rather than a bare conversion, and needs nothing else:
+those two typings were the whole of its `gaps` use. `step_ind_spine` produces
+them, because the spine it starts from is ALGORITHMIC, and an algorithmic
+comparison's subjects are typed by `conv_check_subject_typed` on the left and
+by the new `conv_check_subject_typed_right` on the right. Both cost (O2),
+which this layer already assumes; these entries are compared at the declared
+telescope's types rather than at sorts, so `conv_check_at_sort_typed` does not
+apply. (O2) is now threaded through the twelve theorems between there and
+`branch_spine_subst_of`. `conv_spine_conv_subslet` is kept, unchanged, for
+PCUICTypeJoin.v, whose parameter spine is a specification spine and has to be
+decorated by the boundary theorem first.
+
 ### What is left for `IotaRhsStatement`
 
-Four `gaps` uses remain on the path from `branch_spine_subst_of`, of three
-kinds. None is about telescopes, and each is the same question: type the
-RIGHT side of a conversion that was built from the left.
+Two `gaps` uses remain on the path from `branch_spine_subst_of`, and both are
+the same question: type an applied inductive at a sort that is NOT the one it
+is naturally typed at.
 
-- `wf_local` from the chain's left end, in `chain_tInd_inj_of` and
-  `ind_telescope_chain_ind_of`, which type that end only to know the context
-  is well formed. This is the pattern `chain_rigid_not_tProd_wf` already
-  fixed: add the premise and let the caller, which has it, supply it. Small.
-- Closedness only, in `cumulSpec0_weaken_ctx_gaps`, which takes the two
-  typings apart for `subject_closed` and `type_closed` and nothing else. The
-  conversion it weakens comes from `typing_univ_instance_congr_decl` applied
-  to a typing, so closedness is available from that typing directly. Small.
-- Genuine right-hand typings, in `conv_typed2_ui` (the right instance of a
-  universe-instance congruence), `conv_spine_conv_subslet_gen` (the right
-  entry of a conversion spine) and `construct_app_conv_ambient` (an applied
-  inductive at the declaration's sort). Each has to be reconstructed from the
-  data that built the conversion, which for the last two is the spine and its
-  subslets, and for the first is instance substitution for typing plus a
-  transport along the instance comparison. Medium, three separate
-  arguments.
+- `construct_app_conv_ambient` needs the ambient type
+  `mkApps (tInd ind u') (pars1 ++ indices)` at `(ind_sort idecl)@[u]`, which
+  is the index of the conversion it transports along, so `cumul_Cumul` wants
+  it at exactly that sort. Validity gives the ambient type at SOME sort and
+  going from there would need sort uniqueness, so that is not the route. The
+  route is to replay the declaration's arity spine at the instance `u'`, which
+  the `conv_subslet` in hand supplies, and then move the sorting from
+  `@[u']` to `@[u]` along the instance comparison `hui`.
+- `conv_typed2_ui` needs the right instance `t@[u1]` typed at `A@[u0]` in the
+  context `Ξ0@[u0]`. Instance substitution gives it at `A@[u1]` in `Ξ0@[u1]`,
+  so what is missing is the context conversion between `Ξ0@[u0]` and
+  `Ξ0@[u1]`, which is `conv_ctx_rel_subst_instance`, which is this lemma's
+  own caller. That is not a circularity but an induction: the conversion for a
+  PREFIX of the telescope is what the head declaration's typing needs, and an
+  induction over the telescope producing the context conversion and the
+  per-declaration typings together has it. `cumulSpec0_weaken_ctx_gaps`, whose
+  only caller this is, disappears with it: it takes the two typings apart for
+  `subject_closed` and `type_closed` alone, and those are available from the
+  typing the congruence was applied to.
 
-Until those are done `IotaRhsStatement` still rests on `gaps`, which is
-circular, so it is not closed. The route is no longer in doubt, though: every
-remaining site is a local question about one conversion, not a restructuring.
+Until both are done `IotaRhsStatement` still rests on `gaps`, which is
+circular, so it is not closed.
 
 
 

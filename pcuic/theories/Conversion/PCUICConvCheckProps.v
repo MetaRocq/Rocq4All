@@ -238,6 +238,25 @@ Section RedAbsorption.
     - apply cumul_Sym. exact (red_typed_cumulSpec0_conv hO2 r).
   Qed.
 
+  (** The RIGHT subject, at the same price.  [cc_red] reduces both subjects
+      from the same reduced type and carries a typing for each, so the mirror
+      of the proof above reads the right one off [r1] where that one reads the
+      left off [r0].  This is what a client needs when it takes an algorithmic
+      spine back to the specification and wants the entries' typings without
+      the boundary theorem: the entries are compared at the declared
+      telescope's types, which are not sorts, so [conv_check_at_sort_typed]
+      does not apply and (O2) is the price. *)
+  Lemma conv_check_subject_typed_right (hO2 : Whred1CumulSpecAtStatement Σ)
+    {Γ pb t u A} :
+    Σ ;;; Γ ⊢ t ≤A[pb] u : A -> Σ ;;; Γ |- u : A.
+  Proof using wfΣ.
+    intro h. depelim h.
+    eapply type_Cumul.
+    - exact (red_typed_source _ _ _ _ _ _ r1).
+    - eassumption.
+    - apply cumul_Sym. exact (red_typed_cumulSpec0_conv hO2 r).
+  Qed.
+
   (** The left subject of a NEUTRAL comparison is typed at the type the
       comparison infers.  This is what (O14) has to be applied to.  The seven
       rules of [check_ne] each carry exactly the premises of the matching rule
