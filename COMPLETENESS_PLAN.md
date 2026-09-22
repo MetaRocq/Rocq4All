@@ -1730,31 +1730,67 @@ would have cost. The shape is:
 - then `branch_spine_subst_stmt` and `IotaRhsStatement` with no `gaps` and
   no normalization, and `ProjRhsStatement` off the same spine.
 
-What is already in place, checked 2026-09-22. `letin_sort_intro` of
-PCUICTelescopeChain.v now sorts a `tLetIn` from its body, which is the
-converse of `letin_sort_inv` and what the `tLetIn` branch needs once the
-chain is decorated. `chain_target_sortings_subst0`, in the same file, already
-carries the decoration through `chain_subst0`, which is what the assumption
-branch needs after it substitutes the argument into the codomain chain; its
-own comment records that it does so without specification endpoint typing.
-So both branches of `telescope_chain_app_of` have their decorated
-ingredient, and what remains for that theorem is the plumbing: the source
-sorting has to be threaded through the induction, and in the `tLetIn` branch
-the new source `(it_mkProd_or_LetIn Δ0 C){0 := b0}` must be sorted by
-substituting the body's judgement along the one-entry `vdef` subslet built
-from the declaration judgement.
+### What landed, 2026-09-22
 
-The wrinkle that motivated `letin_sort_intro`, for the record. In the
-`tLetIn` branch of `telescope_chain_app_of` the proof conses a fresh zeta
-step onto the chain, built by `cumul_zeta` at the body's sort `sB`. For the
-decorated chain that new step's target is the OLD source, the `tLetIn`
-itself, so it must be typed at `sB`, whereas what is in hand is the source
-typed at `s0` from the caller. The two sorts need not be syntactically
-equal, and `type_LetIn` gives the letin at `tLetIn na b A (tSort sB)` rather
-than at `tSort sB`. So that branch needs either the zeta step built at `s0`
-instead, or a small letin-sorting lemma in the missing direction, the
-converse of `letin_sort_inv`. Settle that first: it is local, and it decides
-the shape of the decorated statements.
+`telescope_chain_app_sorted` of PCUICIndSpine.v is the decorated statement,
+and `PCUICTelescopeChain.telescope_chain_app_sorted_of` proves it from
+rigid-head no-confusion and the decorated product injectivity alone: no
+`gaps`, no normalization. Four things are worth recording.
+
+The decorated injectivity did not have to be invented.
+`TypedProductPathInjectivity`, written for the beta proof, already had
+exactly the statement this section wanted from `chain_tProd_inj_sorted`, so
+there is one statement rather than two. It now sits in PCUICTelescopeChain.v
+beside `chain_tProd_inj`, with the two bridges between them, and
+Conversion/PCUICAlgoConvBeta.v takes it from there. The decorated-path
+vocabulary it is phrased in (`typed_cumul_path`, `tcp_refl`, `tcp_cons`,
+transitivity, transport along a path) moved down to
+Conversion/PCUICSortRelevance.v beside `Chain` and `chain_target_sortings`,
+which is what lets the telescope layer speak it at all; substitution and
+weakening of a decorated path stay in PCUICTelescopeChain.v with the chain
+lemmas they pair with.
+
+`letin_sort_inv_of` is now a THEOREM and takes no `gaps`. The chain it reads
+off the derivation comes decorated for free, a step's decoration being just
+the typing `type_Cumul` already carries, so `letin_type_cumul_path` replaces
+`letin_type_chain`, and the three steps the proof appends are sorted by
+hand: `type_LetIn_sort` for the `tLetIn` itself, and `substitution_let`
+followed by weakening for the expanded source. The two callers that used to
+pass it `gaps`, Conversion/PCUICDeepTypeJoin.v and
+Conversion/PCUICAlgoConvInversion.v, no longer do. This is what makes the
+definition branch free, and it removes one of the three facts this file was
+said to reduce `telescope_chain_app` to.
+
+`letin_sort_intro`, added earlier the same day, was a duplicate of
+`PCUICValidity.type_LetIn_sort` and is gone. The lemma the decorated
+`tLetIn` branch needs is that one: the fresh zeta step's target is the OLD
+source, the `tLetIn` itself, so it has to be typed at the body's sort `sB`
+and not at the caller's `s0`.
+
+The plumbing held one surprise. Threading the source sorting through the
+induction also means generalizing the SORT, because the definition branch
+hands the induction hypothesis the zeta-reduct at `sB` rather than at the
+sort it was called with. The new source is sorted by `substitution_let` on
+the body's judgement, which is the one-entry `vdef` substitution the earlier
+note predicted.
+
+### What is left for `IotaRhsStatement`
+
+An unconditional prover of `TypedProductPathInjectivity`. The only prover in
+the tree is
+`Conversion/PCUICAlgoConvInjectivity.deep_typed_product_path_injectivity`,
+which takes `DeepNormalizationIn` and `gaps`, so it cannot carry soundness.
+The undecorated `chain_tProd_inj_of` of Conversion/PCUICChainProdInj.v is no
+better: it is `Proof using All` in a section that assumes `gaps` and the
+algorithmic-conversion statements. So this is a proof to do rather than a
+restatement, and `chain_product_injectivity_of_typed_paths` converts in the
+useless direction only, since decorating a bare chain is exactly what costs
+endpoint typing. Sizing that proof is the next step, and it is now the only
+conditional ingredient between here and the spine.
+
+After it: reprove `branch_spine_subst_stmt` off
+`telescope_chain_app_sorted` rather than `telescope_chain_app`, and with it
+`IotaRhsStatement`, then `ProjRhsStatement` off the same spine.
 
 
 

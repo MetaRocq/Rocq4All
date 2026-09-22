@@ -7406,11 +7406,19 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
       concludes at [tLetIn na b B A], so a sorting of the [tLetIn] only
       chain-connects to the body's type.  The DECLARATION's judgement, by
       contrast, IS invertible, and [PCUICValidity.inversion_LetIn_decl]
-      inverts it.  PROVED below as [letin_sort_inv_of], from [wf Σ] and
-      [cumul_typing_gaps] alone: the sort chain of the [tLetIn] is moved to
-      the zeta-reduct by [cumul_zeta], weakened under the let binder, and
-      closed by the let-expansion conversion [let_unfold_conv], which is an
-      instance of substitution congruence ([typing_subst_congr]).
+      inverts it.  PROVED below as [letin_sort_inv_of], from [wf Σ] ALONE:
+      the sort chain of the [tLetIn] is moved to the zeta-reduct by
+      [cumul_zeta], weakened under the let binder, and closed by the
+      let-expansion conversion [let_unfold_conv], which is an instance of
+      substitution congruence ([typing_subst_congr]).  It used to take
+      [cumul_typing_gaps] as well, to retype the body along that chain.  It
+      no longer does: the chain is read off the derivation by
+      [letin_type_cumul_path] as a DECORATED path, each step carrying the
+      typing of its target that [type_Cumul] already supplies, and the three
+      steps the proof appends are sorted by hand
+      ([PCUICValidity.type_LetIn_sort] for the [tLetIn] itself,
+      [substitution_let] and weakening for the expanded source).  So this is
+      no longer one of the facts [telescope_chain_app] is conditional on.
 
     None of the three mentions a telescope, a spine, a declaration or an
     [arity_spine].  Everything else [telescope_chain_app] asks for is
@@ -7436,7 +7444,28 @@ The [other commentary archive](proof-commentary-legacy.md) covers the remaining 
     this file.
 
     The other route, through (O8) at a sort index and (O3), is the one
-    Conversion/PCUICChainProdInj.v takes. *)
+    Conversion/PCUICChainProdInj.v takes.
+
+    ** The decorated walk
+
+    [telescope_chain_app_sorted_of] is the same walk on DECORATED paths, and
+    it takes no endpoint typing at all.  What [cumul_typing_gaps] was for, in
+    both this file and the statement, is discovering that the TARGET of a
+    chain step is a type, which is what [type_Cumul] wants when a term is
+    transported along the step.  A path that carries those sortings needs
+    nothing discovered, and one read off a typing derivation carries them for
+    free.  So the decorated theorem's premises are rigid-head no-confusion
+    and [TypedProductPathInjectivity], the decorated form of
+    [chain_tProd_inj], and nothing else; the telescope's own sorting becomes
+    a premise, since the decoration covers targets only, and every caller has
+    it.  [telescope_chain_app_of_sorted] recovers the undecorated statement
+    from it at the price of decorating the incoming chain, which is the same
+    [cumul_typing_gaps] the undecorated proof paid, and there is no converse.
+
+    This matters because the alternative route to the constructor spine, and
+    with it to (G2a), runs through deep normalization, and soundness must not
+    rest on a normalization argument.  What is still conditional on the
+    decorated route is the decorated injectivity alone. *)
 ```
 
 </details>
