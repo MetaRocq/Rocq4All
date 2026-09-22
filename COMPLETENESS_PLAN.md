@@ -1701,6 +1701,49 @@ Collapsing the chain to a single conversion to avoid the retyping does not
 help: the steps sit at different sorts, and composing them needs sort
 uniqueness, which needs endpoint typing again.
 
+### The route that does work: decorate the chain, checked 2026-09-22
+
+Bounding `gaps` is the wrong repair. `gaps` enters PCUICTelescopeChain.v in
+exactly one way, to discover that the TARGET of each chain step is a type,
+which is what `type_Cumul` wants when a term is transported along the step.
+A chain that CARRIES those sortings needs no endpoint typing at all, and the
+transport in that form already exists:
+`PCUICSortRelevance.type_chain_with_sortings` takes
+`chain_target_sortings ch` and is `gaps`-free. The decoration is already in
+the tree as `Conversion/PCUICAlgoConvBeta.typed_cumul_path`, introduced for
+this very reason; its comment says keeping it avoids assuming specification
+endpoint typing.
+
+This is the route to take, because soundness must not rest on a
+normalization argument, which is what the constructor-spine alternative
+would have cost. The shape is:
+
+- `chain_tProd_inj_sorted`: injectivity taking and returning chains with
+  their sortings. This replaces the size-tracking that was shown above not
+  to thread, and it is a property of injectivity rather than a bound
+  relating two derivations, so it does not inherit the reduction-propagation
+  problem.
+- `telescope_chain_app_sorted`: the telescope application taking a sorted
+  chain, plus the SOURCE's sorting separately, since
+  `chain_target_sortings` covers targets only. Every caller has the source
+  sorting: it is the declared type the telescope belongs to.
+- then `branch_spine_subst_stmt` and `IotaRhsStatement` with no `gaps` and
+  no normalization, and `ProjRhsStatement` off the same spine.
+
+One wrinkle found while drafting the proof, which is where to start. In the
+`tLetIn` branch of `telescope_chain_app_of` the proof conses a fresh zeta
+step onto the chain, built by `cumul_zeta` at the body's sort `sB`. For the
+decorated chain that new step's target is the OLD source, the `tLetIn`
+itself, so it must be typed at `sB`, whereas what is in hand is the source
+typed at `s0` from the caller. The two sorts need not be syntactically
+equal, and `type_LetIn` gives the letin at `tLetIn na b A (tSort sB)` rather
+than at `tSort sB`. So that branch needs either the zeta step built at `s0`
+instead, or a small letin-sorting lemma in the missing direction, the
+converse of `letin_sort_inv`. Settle that first: it is local, and it decides
+the shape of the decorated statements.
+
+
+
 ## 4. File and import organization
 
 Suggested new modules under `pcuic/theories/Conversion/`:
