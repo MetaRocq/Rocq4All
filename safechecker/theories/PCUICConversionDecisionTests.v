@@ -24,16 +24,16 @@ Example conversion_endpoint_interface :
     cumulSpec0 typing Σ Γ pb t u A -> typing Σ Γ t A × typing Σ Γ u A.
 Proof. exact @cumulSpec0_typing_of_boundary. Qed.
 
-(** And it can be PROVED, from the two endpoint-typing obligations that are
+(** And it can be PROVED, from the ONE endpoint-typing obligation that is
     still open, together with normalization, the two telescope restrictions,
     and the sorted Property 1 with its sort coherence that the relevant iota
-    case reads. Nothing in this list is provable in the tree; everything else
-    [cumul_typing] once assumed is now applied. *)
+    and match congruence cases read. Nothing in this list is provable in the
+    tree; everything else [cumul_typing] once assumed is now applied. *)
 Example conversion_typing_interface :
   forall (cf : checker_flags) (Σ : global_env_ext) (wfΣ : wf Σ)
          (norm : DeepNormalizationIn Σ),
     ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
-    CaseRightStatement Σ -> ProjRhsStatement Σ ->
+    ProjRhsStatement Σ ->
     SortCoherence Σ ->
     PCUICSortedInjectivity.SortedTypeCtorInjStatement Σ ->
     forall Γ t u A,
@@ -44,7 +44,7 @@ Example cumulativity_typing_interface :
   forall (cf : checker_flags) (Σ : global_env_ext) (wfΣ : wf Σ)
          (norm : DeepNormalizationIn Σ),
     ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
-    CaseRightStatement Σ -> ProjRhsStatement Σ ->
+    ProjRhsStatement Σ ->
     SortCoherence Σ ->
     PCUICSortedInjectivity.SortedTypeCtorInjStatement Σ ->
     forall Γ t u A,
@@ -62,7 +62,7 @@ Example conversion_soundness_interface :
   forall (cf : checker_flags) (Σ : global_env_ext),
     wf Σ -> DeepNormalizationIn Σ ->
     ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
-    CaseRightStatement Σ -> ProjRhsStatement Σ ->
+    ProjRhsStatement Σ ->
     DeepTypeCtorInjStatement Σ ->
     forall Γ pb t u A,
       conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
@@ -88,7 +88,7 @@ Example conversion_completeness_interface :
   forall (cf : checker_flags) (Σ : global_env_ext),
     wf Σ -> DeepNormalizationIn Σ ->
     ind_telescope_let_free Σ -> ctor_args_let_free Σ ->
-    CaseRightStatement Σ -> ProjRhsStatement Σ ->
+    ProjRhsStatement Σ ->
     DeepTypeCtorInjStatement Σ ->
     DeepTypeComparisonComplete Σ -> CompleteStatement Σ.
 Proof. exact @complete_closed. Qed.
@@ -109,7 +109,7 @@ Section ComparisonTests.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
   {norm : DeepNormalizationIn Σ}.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
-Context (hCase : CaseRightStatement Σ) (hProjRed : ProjRhsStatement Σ).
+Context (hProjRed : ProjRhsStatement Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ)
   (hTypeComplete : DeepTypeComparisonComplete Σ).
 
@@ -118,7 +118,7 @@ Context (hInj : DeepTypeCtorInjStatement Σ)
     obligations, the sort coherence that follows from normalization, and the
     assumed Property 1 in its sorted presentation. *)
 Let boundary : CumulTypingStatement Σ :=
-  cumul_typing hIndLF hCtorLF hCase hProjRed
+  cumul_typing hIndLF hCtorLF hProjRed
     PCUICDeepTypeJoin.sort_coherence_deep
     (PCUICSortedInjectivity.sorted_type_ctor_inj_of_deep hInj).
 
@@ -128,9 +128,9 @@ Example cofix_conversion_coincidence Γ pb mfix idx args u A :
     conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A) ×
   (conv_check Σ Γ pb (mkApps (tCoFix mfix idx) args) u A ->
     cumulSpec0 typing Σ Γ pb (mkApps (tCoFix mfix idx) args) u A).
-Proof using wfΣ norm hIndLF hCtorLF hCase
+Proof using wfΣ norm hIndLF hCtorLF
   hProjRed hInj hTypeComplete.
-  exact (coincidence hIndLF hCtorLF hCase hProjRed
+  exact (coincidence hIndLF hCtorLF hProjRed
            hInj hTypeComplete Γ pb _ u A).
 Qed.
 

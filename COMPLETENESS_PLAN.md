@@ -34,14 +34,14 @@ Keep these scope decisions explicit:
 - Property 1 remains the unchanged `DeepTypeCtorInjStatement` assumption.
 - Endpoint typing is no longer assumed wholesale. `cumul_typing` in
   [PCUICCumulTyping.v](pcuic/theories/Conversion/PCUICCumulTyping.v) proves
-  `CumulTypingStatement` from two remaining obligations, `CaseRightStatement`
-  and `ProjRhsStatement`, together with sorted Property 1 and the sort
-  coherence it is read with. `CoFixCaseRhsStatement` is proved independently
-  in
+  `CumulTypingStatement` from ONE remaining obligation, `ProjRhsStatement`,
+  together with sorted Property 1 and the sort coherence it is read with.
+  `CoFixCaseRhsStatement` is proved independently in
   [PCUICCoFixCaseTyping.v](pcuic/theories/Conversion/PCUICCoFixCaseTyping.v),
-  and `IotaRhsStatement` is now discharged as well, as described under
-  "Relevant iota inside endpoint typing" below. The historical investigation
-  notes below record earlier assumption boundaries.
+  and `IotaRhsStatement` and `CaseRightStatement` are now discharged as well,
+  as described under "Relevant iota inside endpoint typing" and "The case
+  congruence inside endpoint typing" below. The historical investigation notes
+  below record earlier assumption boundaries.
 - The existing inductive and constructor telescope restrictions remain.
   A proof for a smaller language is an intermediate result only.
 - Do not add a binary normalization field, strengthen Property 1, weaken
@@ -2039,7 +2039,7 @@ and the sorted telescope chain, which
 [PCUICAlgoConvSpineTests.v](pcuic/theories/Conversion/PCUICAlgoConvSpineTests.v)
 records the two routes to `IotaRhsStatement` side by side.
 
-### What the case congruence needs
+### The case congruence inside endpoint typing
 
 `CaseRightStatement` does not yield to the same treatment as relevant iota,
 and the reason is not the size bound. Every piece of it, in the decomposition
@@ -2067,21 +2067,47 @@ walks `pparams ++ pindices` against `pparams' ++ pindices'` down
 `cumul_ctx_inst`, which is the telescope the side conditions' `ctx_inst`
 walks and what an algorithmic comparison produces anyway. The obligation
 mirrors the rule, so there is no agreement step left and no bounded type
-agreement to prove. What is left is:
+agreement to prove, and the obligation is discharged.
+
+`cumul_typing` no longer takes `CaseRightStatement`. Its `cumul_Case` case
+applies `PCUICCaseRight.case_right_of_endpoints`, which takes two judgements
+about the rule's own premises rather than the obligation: the scrutinee
+premise's two ends, and the right return type's sorting at the LEFT sort,
+which is the right end of the predicate's return-type comparison. Both
+premises' sizes are under the node's `PCUICCumulSize.cumul_size`, so the size
+induction hands the case both.
+
+The chain behind that theorem is:
 
 1. the two readings of the walk, in
    [PCUICCaseWalk.v](pcuic/theories/PCUICCaseWalk.v): as a
-   `conv_arity_spine`, which is the walk seen as a spine, and as a
-   `conv_subslet2` over the declared context at the two instances, which
-   additionally consumes the two `ctx_inst`s, since `conv_subslet2` carries
-   a typing on each side and the walk carries none. Both are unconditional
-   inductions on the telescope;
-2. the two-instance machinery that takes over from there,
-   `conv_arity_spine_of_conv_subslet2` and `ind_indices_rel_gen2`;
-3. the statements of `PCUICCongrRight.cumul_Case_right`, of which the primed
-   predicate's sorting, side conditions and branch typings are now premises
-   of the rule itself, and the left scrutinee's typing is endpoint typing on
-   the rule's own scrutinee premise.
+   `conv_arity_spine`, which is the walk seen as a spine and is what the
+   congruence `ind_app_conv_of_walk` between the two scrutinee types
+   consumes, and as a `conv_subslet2` over the declared context at the two
+   instances, which additionally consumes the two `ctx_inst`s, since
+   `conv_subslet2` carries a typing on each side and the walk carries none.
+   Both are unconditional inductions on the telescope;
+2. the two predicate contexts, related without endpoint typing:
+   `wf_ind_predicate_context_gen` is
+   `PCUICProjTypeValid.wf_projection_context_gen` with the indices kept, and
+   `pred_ctx_rel_halves` and `pred_ctx_rel_gen2` mirror
+   `ind_telescope_rel_halves` and `ind_indices_rel_gen2` with the predicate
+   context in place of the indices. At the declaration's own instances the
+   parameters are still variables, so the "as" binder's two types differ only
+   through the instance and no parameter comparison enters; the parameters
+   move afterwards by the walk's own relation;
+3. the assembly in [PCUICCaseRight.v](pcuic/theories/PCUICCaseRight.v): the
+   right scrutinee is retyped at the right spine, the left case type is
+   sorted by `PCUICChainProdInj.pred_spine_typed`, and the two case types are
+   related by reducing each to its own substituted return type
+   (`PCUICCaseDiscriminator.beta_telescope`) and composing the return types'
+   own comparison substituted with the move of the substitution.
+
+What this costs is `wfΣ` and `ind_telescope_let_free` and nothing else; in
+particular no type agreement, no Property 1 and no normalization.
+`case_right_of_endpoint_typing` states `CaseRightStatement` itself from
+unbounded endpoint typing, so the two routes stand side by side as they do
+for relevant iota.
 
 ### Independent cofix-case endpoint typing
 
@@ -2110,16 +2136,16 @@ that this closure does not silently recover the removed obligation through
 a Section parameter. This uses the unary normalization assumption already
 present in endpoint typing; it does not finish normalization-free soundness.
 
-The other three obligations are still open. Relevant iota and projection
-need an independently typed constructor spine at an assigned inductive
-type, followed by transport from its declared parameters/indices to the
-assigned ones. `CaseRightStatement` additionally changes the predicate's
-parameters, indices, and universe instance: the fixed-predicate result above
-does not establish that transport. The predicate's argument comparisons are
-at arbitrary `pty` entries, so replaying them at the declared telescope needs
-an independently justified conversion-retyping step. Supplying unrestricted
-endpoint typing or the current type-agreement producer here would retain
-the dependency cycle. No new obligation replaces these three.
+That was written when three obligations were still open. Two of them have
+since been discharged, by the two routes described above: relevant iota
+through the constructor spine typed at a bound, and the match congruence
+through the walk down the declared telescope, which the rule now pins its
+predicate's comparisons to. Only `ProjRhsStatement` is left, and it needs
+what relevant iota needed, an independently typed constructor spine at an
+assigned inductive type followed by the transport from its declared
+parameters and indices to the assigned ones; the bounded construct spine of
+[PCUICBoundedConstructSpine.v](pcuic/theories/PCUICBoundedConstructSpine.v)
+is where that starts. No new obligation replaced the two that were closed.
 
 ### Algorithmic soundness without normalization
 

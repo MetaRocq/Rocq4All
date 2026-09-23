@@ -66,9 +66,17 @@ Definition ProjRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
    is a THEOREM, Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params, given
    [IndParamsStatement].  Its clients take that statement instead. *)
 
-(** Retype the right case using its mirrored predicate and branch premises.
-   The remaining obligations transport the scrutinee to the right parameter
-   spine and convert the resulting motive type to the left one.
+(** Retype the right case using its mirrored predicate and branch premises,
+   transporting the scrutinee to the right parameter spine and converting the
+   resulting motive type to the left one.
+
+   This is a THEOREM, PCUICCaseRight.case_right_of_endpoint_typing, and it is
+   no longer an argument of [cumul_typing]: that file's [cumul_Case] case uses
+   PCUICCaseRight.case_right_of_endpoints, which asks for two judgements about
+   the rule's own premises instead, and reads them off the bound the size
+   induction hands it. The statement is kept here because it is what the
+   theorem's unbounded form proves, and because a caller with endpoint typing
+   in hand may want it.
 
    The predicate's arguments are compared along the INDUCTIVE'S DECLARED
    telescope, at the left predicate's instance, which is the telescope
