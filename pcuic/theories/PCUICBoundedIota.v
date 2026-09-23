@@ -37,6 +37,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCasePredicate
   PCUICIndSpine PCUICInduction PCUICInjectivity PCUICBoundedEndpoint
   PCUICSortedInjectivity
+  PCUICGlobalEnv PCUICWeakeningEnv PCUICWeakeningEnvTyp
+  PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp PCUICSubstCongr
   PCUICSortedTelescope PCUICConstructSpine PCUICBoundedConstructSpine.
 From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICWeakHead
   PCUICChainProdInj PCUICAlgoConvCompleteness.
@@ -163,6 +165,73 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   - rw /ctor_telescope -hΔ. exact (arity_spine_subslet Δ hlen sp).
   - exact hcs.
   - exact hcs.
+Qed.
+
+(** The PARAMETER relation, at the two instances, inside endpoint typing.
+
+    This is the field of [PCUICChainProdInj.construct_ind_spine_data2] that no
+    other route reaches from here: the package's other fields are read off the
+    inversion above, while this one relates the constructor's parameters to
+    the ones the assigned type carries, at the two instances they are written
+    at.
+
+    Everything it needs is already in the inversion's output. The spine
+    [construct_at_ind_below] returns walks the inductive's declared arity, so
+    [conv_spine_firstn] cuts it at the parameter block, which is that arity's
+    outermost binders; the LEFT typings come from the constructor's own
+    argument subslet, whose outer half IS the parameters at [u] once the
+    telescope is split at the branch context ([ctor_telescope_split]); and the
+    RIGHT typings are the caller's, since the case's side conditions type its
+    parameters at [puinst] and asking for them at [u] instead is the instance
+    move the two-instance form exists to avoid. *)
+Theorem construct_params_conv_subslet2_below {n} (gaps : GapsBelow Σ n)
+    {Γ ind k u puinst args iargs mdecl idecl cdecl}
+    (d : Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+                  : mkApps (tInd ind puinst) iargs) :
+  typing_size' d < n ->
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  #|args| = (ind_npars mdecl + context_assumptions (cstr_args cdecl))%nat ->
+  subslet Σ Γ (List.rev (firstn (ind_npars mdecl) iargs))
+    ((ind_params mdecl)@[puinst]) ->
+  conv_subslet2 (Σ := Σ) Γ
+    (List.rev (firstn (ind_npars mdecl) args))
+    (List.rev (firstn (ind_npars mdecl) iargs))
+    ((ind_params mdecl)@[u]) ((ind_params mdecl)@[puinst]).
+Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+  intros hn declc hargs hsr.
+  pose proof (wfΓ := typing_wf_local d).
+  destruct (construct_at_ind_below gaps d hn declc hargs)
+    as (sub & l & s0 & cu & hcs & hsub & hcmp & hspine & hpars & hidx).
+  destruct (on_declared_inductive declc.p1) as [oni oib].
+  pose proof (enp := onNpars oni).
+  pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _
+                         (proj1 declc)).
+  pose proof (hassc := hCtorLF _ _ _ _ _ declc).
+  clear oni oib.
+  (* the left typings: the parameters are the outer half of the constructor's
+     own argument telescope *)
+  rw (smash_context_assumption_context _
+        (ctor_telescope_assumption declc) []) in hsub.
+  cbn [List.app] in hsub.
+  rw (ctor_telescope_split (Σ := Σ)
+        (declared_inductive_closed_params (proj1 declc)) hassp cu) in hsub.
+  destruct (subslet_app_inv hsub) as [hp _].
+  rw skipn_rev in hp.
+  assert (ecl : (#|args| - #|(cstr_branch_context ind mdecl cdecl)@[u]|)%nat
+                = ind_npars mdecl)
+    by (pose proof (assumption_context_len hassc); len; lia).
+  rw ecl in hp.
+  (* the spine, cut at the parameter block *)
+  rw (ind_type_arity (u := u) (proj1 declc)) in hspine.
+  rw subst_instance_app_ctx it_mkProd_or_LetIn_app in hspine.
+  destruct (conv_spine_firstn (ind_npars mdecl) hspine) as (T1 & sp1 & _).
+  rw -hpars in hp |- *.
+  refine (conv_spine_conv_subslet2 (Σ := Σ) (ind_params mdecl)@[u]
+            (ind_params mdecl)@[puinst] wfΓ
+            (assumption_context_subst_instance u _ hassp)
+            (assumption_context_subst_instance puinst _ hassp) _ _ sp1 hp hsr);
+    [len; lia
+    |rw hpars length_firstn context_assumptions_subst_instance enp; lia].
 Qed.
 
 End BoundedIota.
