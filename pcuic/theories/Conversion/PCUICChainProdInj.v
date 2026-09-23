@@ -1577,14 +1577,16 @@ Proof using wfΣ.
   exact h.
 Qed.
 
-Theorem construct_ind_spine_conv (hsp : telescope_chain_app_sorted Σ)
-    (hO2 : Whred1CumulSpecAtStatement Σ)
-    {Γ ind k u args ind' u' args' mdecl idecl cdecl} :
-  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
-  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
-  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
-  wf_local Σ Γ ->
-  Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
+(** What inverting a constructor application at an assigned inductive type
+    yields, as a NAMED package. Two proofs produce it and they rest on
+    different hypotheses: [construct_ind_spine_conv] below, from the
+    algorithmic layer, and
+    PCUICBoundedIota.construct_spine_data_below, from bounded endpoint typing
+    and sorted Property 1. Everything downstream consumes the package, so
+    neither prover's hypotheses travel with it; that is what lets the branch
+    context's subslet be reached from inside the proof of endpoint typing. *)
+Definition construct_ind_spine_data Γ ind k u args ind' u' args'
+    mdecl idecl cdecl : Type :=
   (ind = ind')
   × consistent_instance_ext Σ (ind_universes mdecl) u
   × ∑ Δ l s,
@@ -1613,6 +1615,16 @@ Theorem construct_ind_spine_conv (hsp : telescope_chain_app_sorted Σ)
                 (skipn #|ind_indices idecl| (List.rev (map (subst0 s) l)))
                 (skipn #|ind_indices idecl| (List.rev args'))
                 ((ind_params mdecl)@[u]))).
+
+Theorem construct_ind_spine_conv (hsp : telescope_chain_app_sorted Σ)
+    (hO2 : Whred1CumulSpecAtStatement Σ)
+    {Γ ind k u args ind' u' args' mdecl idecl cdecl} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args : mkApps (tInd ind' u') args' ->
+  construct_ind_spine_data Γ ind k u args ind' u' args' mdecl idecl cdecl.
 Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
   intros declc wfΞ hass wfΓ ht.
   pose proof (typing_construct_app_type ht ind k u args eq_refl) as hcat.
@@ -1800,15 +1812,14 @@ Qed.
     constructor's and the case's, are related.  This is the first component of
     [branch_spine_subst_stmt], with the standing let-free restriction on the
     declared telescope taken as a hypothesis. *)
-Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app_sorted Σ)
-    (hO2 : Whred1CumulSpecAtStatement Σ)
+Theorem branch_ctx_conv_subslet2_of_spine
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
   assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
   wf_local Σ Γ ->
-  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
-           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  construct_ind_spine_data Γ ind k u args ind u' (pars1 ++ indices)
+    mdecl idecl cdecl ->
   #|pars1| = ind_npars mdecl ->
   #|indices| = #|ind_indices idecl| ->
   consistent_instance_ext Σ (ind_universes mdecl) u
@@ -1837,14 +1848,14 @@ Theorem branch_ctx_conv_subslet2 (hsp : telescope_chain_app_sorted Σ)
         (skipn (ind_npars mdecl) args) ss0
     × context_subst (ctor_telescope ind mdecl cdecl u) args
         (ss0 ++ List.rev (firstn (ind_npars mdecl) args)).
-Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
-  intros declc wfΞ hass wfΓ ht hlenp hleni.
+Proof using wfΣ.
+  intros declc wfΞ hass wfΓ hspine hlenp hleni.
   destruct (assumption_context_app _ _ hass) as [hassi hassp].
   destruct (on_declared_inductive declc.p1) as [oni oib].
   pose proof (hnp := onNpars oni).
   assert (hclp : closed_ctx (ind_params mdecl))
     by exact (closed_wf_local (Σ := (Σ.1, ind_universes mdecl)) wfΣ (onParams oni)).
-  destruct (construct_ind_spine_conv hsp hO2 declc wfΞ hass wfΓ ht)
+  destruct hspine
     as (_ & cu & Δ & l & ss & heq & _ & hcs & hsub & heqΔ & hlenl & hpars & hidx
         & hui & hres).
   (* the telescope, split at the parameters *)
@@ -1958,6 +1969,76 @@ Qed.
 (** The [subslet] itself, which is what [branch_spine_subst_stmt] asks for,
     modulo the binder names [case_branch_context] puts on with
     [map2 set_binder_name]. *)
+Corollary branch_ctx_subslet_of_spine
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  construct_ind_spine_data Γ ind k u args ind u' (pars1 ++ indices)
+    mdecl idecl cdecl ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  (context_assumptions
+     (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+   = #|skipn (ind_npars mdecl) args|)
+  × subslet Σ Γ
+      (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+         (skipn (ind_npars mdecl) args))
+      (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
+Proof using wfΣ.
+  intros declc wfΞ hass wfΓ hspine hlenp hleni.
+  destruct (branch_ctx_conv_subslet2_of_spine declc wfΞ hass wfΓ hspine hlenp hleni)
+    as (_ & _ & _ & _ & ss0 & harity & h & _).
+  split; [exact harity|exact (conv_subslet2_right h)].
+Qed.
+
+(** The two wrappers that keep the old interface: the algorithmic layer's
+    prover of the package, applied. Callers that already pass [hsp] and [hO2]
+    are unchanged. *)
+Corollary branch_ctx_conv_subslet2 (hsp : telescope_chain_app_sorted Σ)
+    (hO2 : Whred1CumulSpecAtStatement Σ)
+    {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+           : mkApps (tInd ind u') (pars1 ++ indices) ->
+  #|pars1| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  consistent_instance_ext Σ (ind_universes mdecl) u
+  × consistent_instance_ext Σ (ind_universes mdecl) u'
+  × cmp_universe_instance (compare_universe Σ Conv) u u'
+  × conv_subslet (Σ := Σ) Γ (List.rev (firstn (ind_npars mdecl) args))
+      (List.rev pars1) ((ind_params mdecl)@[u])
+  × ∑ ss0,
+    (context_assumptions
+       (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+     = #|skipn (ind_npars mdecl) args|)
+    × conv_subslet2 (Σ := Σ) Γ ss0
+      (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+         (skipn (ind_npars mdecl) args))
+      (inst_case_context (firstn (ind_npars mdecl) args) u
+         (cstr_branch_context ind mdecl cdecl))
+      (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+    × conv_subslet2 (Σ := Σ) Γ
+      (ss0 ++ List.rev (firstn (ind_npars mdecl) args))
+      (mk_ctx_subst (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl))
+         (skipn (ind_npars mdecl) args) ++ List.rev pars1)
+      (ctor_telescope ind mdecl cdecl u) (ctor_telescope ind mdecl cdecl u')
+    × context_subst
+        (inst_case_context (firstn (ind_npars mdecl) args) u
+           (cstr_branch_context ind mdecl cdecl))
+        (skipn (ind_npars mdecl) args) ss0
+    × context_subst (ctor_telescope ind mdecl cdecl u) args
+        (ss0 ++ List.rev (firstn (ind_npars mdecl) args)).
+Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
+  intros declc wfΞ hass wfΓ ht hlenp hleni.
+  exact (branch_ctx_conv_subslet2_of_spine declc wfΞ hass wfΓ
+           (construct_ind_spine_conv hsp hO2 declc wfΞ hass wfΓ ht) hlenp hleni).
+Qed.
+
 Corollary branch_ctx_subslet (hsp : telescope_chain_app_sorted Σ)
     (hO2 : Whred1CumulSpecAtStatement Σ)
     {Γ ind k u mdecl idecl cdecl args pars1 indices u'} :
@@ -1978,9 +2059,8 @@ Corollary branch_ctx_subslet (hsp : telescope_chain_app_sorted Σ)
       (inst_case_context pars1 u' (cstr_branch_context ind mdecl cdecl)).
 Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
   intros declc wfΞ hass wfΓ ht hlenp hleni.
-  destruct (branch_ctx_conv_subslet2 hsp hO2 declc wfΞ hass wfΓ ht hlenp hleni)
-    as (_ & _ & _ & _ & ss0 & harity & h & _).
-  split; [exact harity|exact (conv_subslet2_right h)].
+  exact (branch_ctx_subslet_of_spine declc wfΞ hass wfΓ
+           (construct_ind_spine_conv hsp hO2 declc wfΞ hass wfΓ ht) hlenp hleni).
 Qed.
 
 (** [context_subst] does not look at binder names, and neither does
@@ -2007,6 +2087,40 @@ Qed.
     [map2 set_binder_name].  Names are all that separates the two, so
     [PCUICSubslet.subslet_eq_context_alpha] moves the [subslet] and
     [context_subst_fun] identifies the two [mk_ctx_subst]s. *)
+Corollary branch_ctx_subslet_alpha_of_spine
+    {Γ ci mdecl idecl cdecl c ui args p indices br} :
+  declared_constructor Σ (ci.(ci_ind), c) mdecl idecl cdecl ->
+  wf_local (Σ.1, ind_universes mdecl) (ind_params mdecl ,,, ind_indices idecl) ->
+  assumption_context (ind_params mdecl ,,, ind_indices idecl) ->
+  wf_local Σ Γ ->
+  construct_ind_spine_data Γ ci.(ci_ind) c ui args ci.(ci_ind) p.(puinst)
+    (p.(pparams) ++ indices) mdecl idecl cdecl ->
+  #|p.(pparams)| = ind_npars mdecl ->
+  #|indices| = #|ind_indices idecl| ->
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  let brctx := case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl in
+  subslet Σ Γ (mk_ctx_subst brctx (skipn (ind_npars mdecl) args)) brctx.
+Proof using wfΣ.
+  intros declc wfΞ hass wfΓ hspine hlenp hleni halpha brctx.
+  set (Ξ1 := inst_case_context p.(pparams) p.(puinst)
+               (cstr_branch_context ci.(ci_ind) mdecl cdecl)) in *.
+  assert (ealpha : eq_context_upto_names Ξ1 brctx).
+  { subst brctx. rw (case_branch_context_eq halpha).
+    apply eq_context_upto_names_sym.
+    exact (inst_case_context_alpha _ _ _ _ halpha). }
+  destruct (branch_ctx_subslet_of_spine declc wfΞ hass wfΓ hspine hlenp hleni)
+    as [harity hsub].
+  assert (harity' : context_assumptions brctx = #|skipn (ind_npars mdecl) args|)
+    by (rw -(eq_context_upto_names_context_assumptions _ _ ealpha); exact harity).
+  assert (e : mk_ctx_subst brctx (skipn (ind_npars mdecl) args)
+              = mk_ctx_subst Ξ1 (skipn (ind_npars mdecl) args)).
+  { exact (context_subst_fun (mk_ctx_subst_spec harity')
+             (context_subst_eq_context_alpha ealpha (mk_ctx_subst_spec harity))). }
+  rw e. exact (subslet_eq_context_alpha ealpha hsub).
+Qed.
+
+(** The old interface, kept for the callers that pass the algorithmic
+    hypotheses. *)
 Corollary branch_ctx_subslet_alpha (hsp : telescope_chain_app_sorted Σ)
     (hO2 : Whred1CumulSpecAtStatement Σ)
     {Γ ci mdecl idecl cdecl c ui args p indices br} :
@@ -2022,22 +2136,10 @@ Corollary branch_ctx_subslet_alpha (hsp : telescope_chain_app_sorted Σ)
   let brctx := case_branch_context ci.(ci_ind) mdecl p (forget_types br.(bcontext)) cdecl in
   subslet Σ Γ (mk_ctx_subst brctx (skipn (ind_npars mdecl) args)) brctx.
 Proof using wfΣ hO8Ty hO3 hSort hRelExcl hTest.
-  intros declc wfΞ hass wfΓ ht hlenp hleni halpha brctx.
-  set (Ξ1 := inst_case_context p.(pparams) p.(puinst)
-               (cstr_branch_context ci.(ci_ind) mdecl cdecl)) in *.
-  assert (ealpha : eq_context_upto_names Ξ1 brctx).
-  { subst brctx. rw (case_branch_context_eq halpha).
-    apply eq_context_upto_names_sym.
-    exact (inst_case_context_alpha _ _ _ _ halpha). }
-  destruct (branch_ctx_subslet hsp hO2 declc wfΞ hass wfΓ ht hlenp hleni)
-    as [harity hsub].
-  assert (harity' : context_assumptions brctx = #|skipn (ind_npars mdecl) args|)
-    by (rw -(eq_context_upto_names_context_assumptions _ _ ealpha); exact harity).
-  assert (e : mk_ctx_subst brctx (skipn (ind_npars mdecl) args)
-              = mk_ctx_subst Ξ1 (skipn (ind_npars mdecl) args)).
-  { exact (context_subst_fun (mk_ctx_subst_spec harity')
-             (context_subst_eq_context_alpha ealpha (mk_ctx_subst_spec harity))). }
-  rw e. exact (subslet_eq_context_alpha ealpha hsub).
+  intros declc wfΞ hass wfΓ ht hlenp hleni halpha.
+  exact (branch_ctx_subslet_alpha_of_spine declc wfΞ hass wfΓ
+           (construct_ind_spine_conv hsp hO2 declc wfΞ hass wfΓ ht)
+           hlenp hleni halpha).
 Qed.
 
 (* ========================================================================== *)
