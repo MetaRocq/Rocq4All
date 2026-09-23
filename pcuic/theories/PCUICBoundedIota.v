@@ -357,19 +357,34 @@ Qed.
     them directly into the relation over the case's index telescope on both
     sides that [pred_ctx_index_conv] states.
 
-    Two pieces are missing for route A and both are self-contained:
+    Route A is the index block of the spine, walked as the parameters were,
+    and its three inputs are all in hand:
 
-    - the index block of the spine, with its residual named. The walk of
-      [PCUICChainProdInj.conv_spine_firstn] cuts the spine at the parameters
-      but leaves the type it lands at abstract, and route A needs to know
-      that it is the index telescope at the constructor's parameters, which
-      is the [conv_spine] analogue of [arity_spine_ass_concl].
+    - the block itself, with the type it lands at named:
+      [PCUICChainProdInj.conv_spine_ass_block] cuts the spine at the
+      parameters and says that what is left is the index telescope at the
+      arguments the parameters were given, which is where the relation is
+      stated. [conv_spine_firstn] performs the same cut but leaves that type
+      abstract, which route A cannot use.
 
-    - the LEFT subslet of that block: the constructor's own index spine over
-      that telescope. The parameters got theirs from the constructor's
-      argument subslet, which the indices have no counterpart for; theirs is
-      [PCUICChainProdInj.cstr_concl_spine] instantiated and substituted, the
-      composition [PCUICBranchSpine.branch_indices_subslet] performs for the
-      case's parameters and which has to be redone at the constructor's. *)
+    - the RIGHT subslet of the block: the case's indices at [puinst], which
+      is the second half of the [ctx_inst] this file's package already asks
+      its caller for, split off as [construct_spine_data2_below] splits off
+      the parameters.
+
+    - the LEFT subslet: the constructor's own index spine over that
+      telescope. This costs nothing new. Route B's own conclusion,
+      [PCUICChainProdInj.cstr_indices_conv_rel], relates that spine to the
+      branch type's over the very same context, so its LEFT PROJECTION
+      through [conv_subslet2_left] is the subslet, and the
+      [cstr_concl_spine] composition that produces it has already been paid
+      for inside that theorem. Route B's own input is package-based too: it
+      is assembled in [PCUICChainProdInj.branch_spine_subst_of] from the
+      telescope relation that [branch_ctx_conv_subslet2_of_spine] reads off
+      the package and from [conv_subslet2_inds], which asks only for the two
+      instances' consistency and their comparison.
+
+    [conv_spine_conv_subslet2] on those two subslets then gives route A, and
+    symmetry and transitivity compose it with route B. *)
 
 End BoundedIota.
