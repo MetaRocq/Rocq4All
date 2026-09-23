@@ -6,8 +6,8 @@
     scrutinee, not a projection, so there is no constructor application to
     invert and no appeal to [cumul_proj]: every entry is typed by
     [type_Case] outright. That is what separates this obligation from
-    [proj_arg_typing_stmt], which is blocked (COMPLETENESS_PLAN.md section
-    3b).
+    [proj_arg_typing_stmt], which had to invert one and is proved at a bound
+    instead, in PCUICBoundedProj.v.
 
     The rule's new [ind_relevance] premise is what makes the entries
     typeable. [case_side_conditions.elim_relevance] asks that the motive of

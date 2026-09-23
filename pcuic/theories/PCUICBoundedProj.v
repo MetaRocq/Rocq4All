@@ -16,12 +16,18 @@
       PCUICBoundedConstructSpine.construct_spine_of_typing, exactly as for
       relevant iota.
 
-    What comes out is the projected argument typed at the constructor's
-    DECLARED field type, under the preceding arguments. That is the first of
-    the two obstacles COMPLETENESS_PLAN.md section 3b records, and the bounded
-    construct spine removes it. The second, identifying that type with the
-    stored [proj_type], which is the same type under the preceding
-    PROJECTIONS, is not addressed here. *)
+    What comes out of them is the projected argument typed at the
+    constructor's DECLARED field type, under the preceding ARGUMENTS, where
+    [pdecl.(proj_type)] is the same declared type under the preceding
+    PROJECTIONS of the scrutinee. Those are the two obstacles
+    COMPLETENESS_PLAN.md section 3b records; the bounded construct spine
+    removes the first, and the second is an induction on the projection
+    index, not a circle: the substitution at index [j] mentions the
+    projections BELOW [j] and never the one being typed, so what it asks for
+    is the statement at every smaller index. [proj_args_conv_subslet2_below]
+    is that induction, as a [conv_subslet2] between the two substitutions
+    over the declaration's own context at the two universe instances, and
+    [proj_arg_typing_below] reads the conclusion off it. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require Import Lia.
@@ -36,9 +42,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICWfUniverses PCUICClosedTyp PCUICSortRelevance PCUICTypeJoin
   PCUICIndSpine PCUICInjectivity PCUICBoundedEndpoint PCUICSortedInjectivity
   PCUICSortedTelescope PCUICConstructSpine PCUICBoundedConstructSpine
-  PCUICBoundedIota PCUICIotaTyping.
+  PCUICBoundedIota PCUICIotaTyping PCUICCumulTypingCore
+  PCUICOpenStatementsCore.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainProdInj
-  PCUICAlgoConvCompleteness.
+  PCUICAlgoConvCompleteness PCUICNormalRecord PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -49,8 +57,28 @@ Local Open Scope type_scope.
 Implicit Types (cf : checker_flags).
 
 (* ========================================================================== *)
-(** * 1. A spine either exhausts its telescope or stops at a product          *)
+(** * 1. Lists, contexts, and what a spine does to a telescope                *)
 (* ========================================================================== *)
+
+(** [firstn] grows at the right, which is the orientation
+    [List.rev (firstn n l)] needs: the new entry becomes the HEAD of the
+    reversed list, which is where a [subslet] takes it. *)
+Lemma firstn_S_nth {A} (l : list A) n x :
+  nth_error l n = Some x -> firstn (S n) l = firstn n l ++ [x].
+Proof.
+  induction n as [|n ih] in l |- *; destruct l as [|y l]; cbn;
+    intro h; try discriminate.
+  - noconf h. reflexivity.
+  - now rw (ih l h).
+Qed.
+
+(** Cutting a context extension short leaves the ambient context alone. *)
+Lemma skipn_app_context (Γ Δ : context) k :
+  k <= #|Δ| -> skipn k (Γ ,,, Δ) = Γ ,,, skipn k Δ.
+Proof.
+  intro h. rw /app_context skipn_app.
+  now rw (proj2 (Nat.sub_0_le k #|Δ|) h) skipn_0.
+Qed.
 
 Section SpineSplit.
 Context {cf : checker_flags} {Σ : global_env_ext}.
@@ -355,7 +383,8 @@ Qed.
     the scrutinee's. What a caller must bring is the typing of the ARGUMENT at
     the same type, so that the conversion has both ends typed and can carry a
     term or a type along; at index [j] that is the statement of the induction
-    at every index below [j]. *)
+    at every index below [j]. [proj_args_conv_subslet2_below] runs that
+    induction. *)
 Theorem proj_step_conv {Γ} {pr : projection} {uc cargs u args mdecl idecl cdecl
                         pdecl a} :
   declared_projection Σ pr mdecl idecl cdecl pdecl ->
@@ -374,3 +403,400 @@ Proof using wfΣ hIndParams.
 Qed.
 
 End ProjStep.
+
+(* ========================================================================== *)
+(** * 5. The two substitutions, related                                       *)
+(* ========================================================================== *)
+
+Section BoundedProjWalk.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
+Context (hIndParams : IndParamsStatement (Σ := Σ)).
+
+(** The walk this file exists for: the constructor's own arguments and the
+    scrutinee's projections, related as two substitutions for the DECLARATION'S
+    OWN context, at the constructor's universe instance on one side and the
+    assigned type's on the other.
+
+    The context is [arities ,,, ind_params ,,, skipn _ cstr_args], cut at the
+    [j]-th field counted from the inside, and the two substitutions are
+    [inds] at the two instances underneath, the parameters above it, and the
+    fields against the projections on top. The base case is the parameter
+    relation of PCUICBoundedIota.v composed with
+    PCUICChainProdInj.conv_subslet2_inds; the step is where the induction on
+    the projection index pays off, [proj_step_conv] providing the conversion
+    at the index below and the induction hypothesis its right endpoint's
+    typing. *)
+Theorem proj_args_conv_subslet2_below {nb} (gaps : GapsBelow Σ nb)
+    {Γ ind uc u cargs args' mdecl idecl cdecl}
+    (d : Σ ;;; Γ |- mkApps (tConstruct ind 0 uc) cargs
+                  : mkApps (tInd ind u) args') :
+  typing_size' d < nb ->
+  declared_constructor Σ (ind, 0) mdecl idecl cdecl ->
+  #|args'| = ind_npars mdecl ->
+  #|ind_projs idecl| = #|cstr_args cdecl| ->
+  forall j, j <= #|cstr_args cdecl| ->
+  conv_subslet2 (Σ := Σ) Γ
+    (List.rev (firstn (ind_npars mdecl + j) cargs)
+       ++ inds (inductive_mind ind) uc (ind_bodies mdecl))
+    (map (subst0 [mkApps (tConstruct ind 0 uc) cargs])
+         (projs ind (ind_npars mdecl) j)
+       ++ List.rev args' ++ inds (inductive_mind ind) u (ind_bodies mdecl))
+    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+      ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl))@[uc])
+    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+      ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl))@[u]).
+Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+  intros hn declc hlenp hprojslen.
+  pose proof (wfΓ := typing_wf_local d).
+  pose proof (hargs := construct_args_length_below hSorts hInj hIndLF hCtorLF
+                         gaps d hn declc).
+  pose proof (hassA := hCtorLF _ _ _ _ _ declc).
+  pose proof (hassP := ind_params_let_free_of_telescope hIndLF _ _ _
+                         (proj1 declc)).
+  pose proof (ea := assumption_context_len hassA).
+  pose proof (ep := assumption_context_len hassP).
+  destruct (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declc))
+    as [oni _].
+  pose proof (enp := onNpars oni).
+  destruct (construct_at_ind_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+              hargs)
+    as (sub & l & s0 & cu & heqc & hsp & hlenl & hcs & hsub & hcmp & hspine
+        & hpars & hidx & _).
+  destruct (hIndParams Γ ind mdecl idecl u
+              (mkApps (tConstruct ind 0 uc) cargs) args' (proj1 declc) d hlenp)
+    as [cu' hsubp].
+  assert (look : lookup_env Σ.1 (inductive_mind ind)
+                 = Some (InductiveDecl mdecl)).
+  { pose proof (hd := declc.p1.p1).
+    unshelve eapply declared_minductive_to_gen in hd; tea. }
+  (* the two let-freeness restrictions, in the two forms this proof uses *)
+  assert (esm : forall v : Instance.t,
+                  smash_context [] ((ind_params mdecl)@[v])
+                  = (ind_params mdecl)@[v]).
+  { intro v.
+    exact (smash_context_assumption_context _
+             (assumption_context_subst_instance v _ hassP) []). }
+  assert (ecl : forall (s : list term) (k : nat) (v : Instance.t),
+                  subst_context s k ((ind_params mdecl)@[v])
+                  = (ind_params mdecl)@[v]).
+  { intros s k v. apply closed_ctx_subst. rw closedn_subst_instance_context.
+    exact (declared_inductive_closed_params (proj1 declc)). }
+  assert (efa : firstn (ind_npars mdecl) args' = args')
+    by (apply firstn_all2; lia).
+  (* the PARAMETER half, which is where the walk starts: the constructor's own
+     parameters against the assigned type's, at the two instances, over the
+     [inds] substitution the declaration's arities need *)
+  assert (hbase : conv_subslet2 (Σ := Σ) Γ
+      (List.rev (firstn (ind_npars mdecl) cargs)
+         ++ inds (inductive_mind ind) uc (ind_bodies mdecl))
+      (List.rev args' ++ inds (inductive_mind ind) u (ind_bodies mdecl))
+      ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl)@[uc])
+      ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl)@[u])).
+  { assert (hsrp : subslet Σ Γ (List.rev (firstn (ind_npars mdecl) args'))
+                     ((ind_params mdecl)@[u])).
+    { rw efa -(esm u). exact hsubp. }
+    pose proof (hpar2 := construct_params_conv_subslet2_below hSorts hInj
+                           hIndLF hCtorLF gaps d hn declc hargs hsrp).
+    rw efa in hpar2.
+    pose proof (hinds := conv_subslet2_inds (Γ := Γ) (proj1 declc) cu cu'
+                           hcmp wfΓ).
+    assert (hpar2' : conv_subslet2 (Σ := Σ) Γ
+                       (List.rev (firstn (ind_npars mdecl) cargs))
+                       (List.rev args')
+                       (subst_context
+                          (inds (inductive_mind ind) uc (ind_bodies mdecl)) 0
+                          ((ind_params mdecl)@[uc]))
+                       (subst_context
+                          (inds (inductive_mind ind) u (ind_bodies mdecl)) 0
+                          ((ind_params mdecl)@[u])))
+      by (rw !ecl; exact hpar2).
+    pose proof (h := conv_subslet2_app _ _ _ _ hpar2' hinds).
+    rw !PCUICUnivSubstitutionConv.subst_instance_app_ctx. exact h. }
+  pose proof (wfΘf := ctor_decl_wf_local declc).
+  intro j. induction j as [|j IH]; intro hj.
+  1:{ cbn [projs map]. rw Nat.add_0_r Nat.sub_0_r skipn_all.
+      cbn [List.app]. exact hbase. }
+  specialize (IH ltac:(lia)).
+  assert (hjlt : j < #|cstr_args cdecl|) by lia.
+  (* the field declaration, and the argument that fills it *)
+  destruct (nth_error (cstr_args cdecl) (#|cstr_args cdecl| - S j))
+    as [fdecl|] eqn:hfd.
+  2:{ exfalso. apply nth_error_None in hfd. lia. }
+  destruct (nth_error cargs (ind_npars mdecl + j)) as [aj|] eqn:haj.
+  2:{ exfalso. apply nth_error_None in haj. lia. }
+  assert (hskip : skipn (#|cstr_args cdecl| - S j) (cstr_args cdecl)
+                = fdecl :: skipn (#|cstr_args cdecl| - j) (cstr_args cdecl)).
+  { rw (skipn_nth_error_cons _ _ _ hfd). do 2 f_equal. lia. }
+  assert (hdb : decl_body fdecl = None)
+    by exact (nth_error_assumption_context _ _ _ hassA hfd).
+  destruct fdecl as [na [b|] ty]; [discriminate hdb|]. cbn in hskip.
+  (* the declaration's own context at this index, and the field's sorting *)
+  pose proof (wfSj := All_local_env_app_skipn
+                        (Γ := arities_context (ind_bodies mdecl)
+                              ,,, ind_params mdecl)
+                        (Δ := cstr_args cdecl)
+                        (#|cstr_args cdecl| - S j) wfΘf).
+  rw hskip in wfSj.
+  pose proof (wfj := All_local_env_app_skipn
+                       (Γ := arities_context (ind_bodies mdecl)
+                             ,,, ind_params mdecl)
+                       (Δ := cstr_args cdecl)
+                       (#|cstr_args cdecl| - j) wfΘf).
+  destruct (All_local_env_tip wfSj) as [_ hjt].
+  destruct hjt as (_ & sB & hty & _). cbn in hty.
+  assert (eprojs : forall w,
+             map (subst0 [w]) (projs ind (ind_npars mdecl) (S j))
+             = tProj (mkProjection ind (ind_npars mdecl) j) w
+               :: map (subst0 [w]) (projs ind (ind_npars mdecl) j)).
+  { intro w. cbn [projs List.map]. f_equal. cbn.
+    rw Nat.sub_diag /= lift0_id. reflexivity. }
+  assert (htyj : (Σ.1, ind_universes mdecl) ;;;
+                 arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                 ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl)
+                 |- ty : tSort sB)
+    by exact hty.
+  (* both substitutions grow at the head, which is where [subslet] takes the
+     new entry *)
+  rw hskip eprojs.
+  replace (ind_npars mdecl + S j)%nat with (S (ind_npars mdecl + j))%nat
+    by lia.
+  rw (firstn_S_nth _ _ _ haj) List.rev_app_distr.
+  cbn [List.rev List.app].
+  refine (conv_subslet2_ass Γ _ _ _ _ na na (ty@[uc]) (ty@[u]) aj
+            (tProj (mkProjection ind (ind_npars mdecl) j)
+               (mkApps (tConstruct ind 0 uc) cargs)) IH _ _ _).
+  (* the LEFT entry: the argument at the DECLARED field type *)
+  1:{ destruct (proj_field_typing_below hSorts hInj hIndLF hCtorLF gaps d hn
+                  declc haj) as (fd & hfd' & hajty).
+      rw ea hfd in hfd'. noconf hfd'.
+      rw subst_app_simpl.
+      replace (0 + #|List.rev (firstn (ind_npars mdecl + j) cargs)|)%nat
+        with (#|ind_params mdecl| + j)%nat
+        by (rw List.length_rev length_firstn; lia).
+      exact hajty. }
+  (* the RIGHT entry: the projection at the STORED projection type, which
+     Conversion/PCUICNormalRecord.declared_projection_domain identifies with
+     the same declared field type under the projections *)
+  1:{ destruct (nth_error (ind_projs idecl) j) as [pd|] eqn:hpd.
+      2:{ exfalso. apply nth_error_None in hpd. lia. }
+      assert (hdp : declared_projection Σ (mkProjection ind (ind_npars mdecl) j)
+                      mdecl idecl cdecl pd).
+      { split; [|split]; [exact declc|exact hpd|reflexivity]. }
+      pose proof (hdom := declared_projection_domain
+                            (w := mkApps (tConstruct ind 0 uc) cargs)
+                            hdp hassP hassA cu' hlenp hpd hfd).
+      cbn [proj_ind decl_type] in hdom.
+      rw -hdom.
+      exact (proj_typed hIndParams hdp d hlenp). }
+  (* and the conversion between them, which is [cumul_proj] at the index the
+     relation prescribes *)
+  destruct (nth_error (ind_projs idecl) j) as [pd|] eqn:hpd.
+  2:{ exfalso. apply nth_error_None in hpd. lia. }
+  assert (hdp : declared_projection Σ (mkProjection ind (ind_npars mdecl) j)
+                  mdecl idecl cdecl pd).
+  { split; [|split]; [exact declc|exact hpd|reflexivity]. }
+  pose proof (hdom := declared_projection_domain
+                        (w := mkApps (tConstruct ind 0 uc) cargs)
+                        hdp hassP hassA cu' hlenp hpd hfd).
+  cbn [proj_ind decl_type] in hdom.
+  pose proof (hstep := proj_step_conv hIndParams hdp d hlenp haj).
+  rw hdom in hstep.
+  pose proof (hcv := decl_term_conv_subst
+                       (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl))
+                       look wfj htyj cu cu' hcmp wfΓ IH).
+  pose proof (hA0 := decl_term_typed_subst
+                       (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl))
+                       look cu wfΓ htyj (conv_subslet2_left IH)).
+  cbn in hcv, hA0.
+  eapply cumul_Cumul;
+    [eapply cumul_Sym; exact hstep|exact hA0|eapply cumul_Sym; exact hcv].
+Qed.
+
+End BoundedProjWalk.
+
+(* ========================================================================== *)
+(** * 6. The projected argument at the stored projection type                 *)
+(* ========================================================================== *)
+
+Section BoundedProjRhs.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
+Context (hIndParams : IndParamsStatement (Σ := Σ)).
+
+(** [proj_arg_typing_stmt] of PCUICIotaTyping.v, at a bound. *)
+Theorem proj_arg_typing_below {nb} (gaps : GapsBelow Σ nb)
+    {Γ} {pr : projection} {uc u cargs args' mdecl idecl cdecl pdecl arg}
+    (d : Σ ;;; Γ |- mkApps (tConstruct pr.(proj_ind) 0 uc) cargs
+                  : mkApps (tInd pr.(proj_ind) u) args') :
+  typing_size' d < nb ->
+  declared_projection Σ pr mdecl idecl cdecl pdecl ->
+  #|args'| = ind_npars mdecl ->
+  nth_error cargs (pr.(proj_npars) + pr.(proj_arg)) = Some arg ->
+  Σ ;;; Γ |- arg
+    : subst0 (mkApps (tConstruct pr.(proj_ind) 0 uc) cargs :: List.rev args')
+        pdecl.(proj_type)@[u].
+Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+  intros hn declp hlenp hnth.
+  pose proof (declc := PCUICGlobalEnv.declared_projection_constructor' declp).
+  pose proof (hpd := proj1 (proj2 declp)).
+  pose proof (enpars := proj2 (proj2 declp)).
+  pose proof (wfΓ := typing_wf_local d).
+  pose proof (hassA := hCtorLF _ _ _ _ _ declc).
+  pose proof (hassP := ind_params_let_free_of_telescope hIndLF _ _ _
+                         (proj1 declc)).
+  pose proof (ea := assumption_context_len hassA).
+  pose proof (ep := assumption_context_len hassP).
+  destruct (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declc))
+    as [oni _].
+  pose proof (enp := onNpars oni).
+  pose proof (hargs := construct_args_length_below hSorts hInj hIndLF hCtorLF
+                         gaps d hn declc).
+  (* a record has as many projections as it has fields *)
+  destruct (PCUICWeakeningEnvTyp.on_declared_projection declp)
+    as [[_ hctors] [[[_ onps] _] _]].
+  pose proof (hprojslen0 := on_projs_all _ _ _ _ _ _ onps).
+  assert (hprojslen : #|ind_projs idecl| = #|cstr_args cdecl|)
+    by (rw hprojslen0 ea; reflexivity).
+  assert (hjlt : pr.(proj_arg) < #|cstr_args cdecl|)
+    by (pose proof (nth_error_Some_length hpd); lia).
+  pose proof (walk := proj_args_conv_subslet2_below hSorts hInj hIndLF hCtorLF
+                        hIndParams gaps d hn declc hlenp hprojslen
+                        pr.(proj_arg) ltac:(lia)).
+  (* the field declaration this projection is read off *)
+  destruct (nth_error (cstr_args cdecl) (#|cstr_args cdecl| - S pr.(proj_arg)))
+    as [fdecl|] eqn:hfd.
+  2:{ exfalso. apply nth_error_None in hfd. lia. }
+  assert (hdb : decl_body fdecl = None)
+    by exact (nth_error_assumption_context _ _ _ hassA hfd).
+  destruct fdecl as [na [b|] ty]; [discriminate hdb|].
+  pose proof (wfΘf := ctor_decl_wf_local declc).
+  assert (hskip : skipn (#|cstr_args cdecl| - S pr.(proj_arg))
+                    (cstr_args cdecl)
+                = {| decl_name := na; decl_body := None; decl_type := ty |}
+                  :: skipn (#|cstr_args cdecl| - pr.(proj_arg))
+                       (cstr_args cdecl)).
+  { rw (skipn_nth_error_cons _ _ _ hfd). do 2 f_equal. lia. }
+  pose proof (wfSj := All_local_env_app_skipn
+                        (Γ := arities_context (ind_bodies mdecl)
+                              ,,, ind_params mdecl)
+                        (Δ := cstr_args cdecl)
+                        (#|cstr_args cdecl| - S pr.(proj_arg)) wfΘf).
+  rw hskip in wfSj.
+  pose proof (wfj := All_local_env_app_skipn
+                       (Γ := arities_context (ind_bodies mdecl)
+                             ,,, ind_params mdecl)
+                       (Δ := cstr_args cdecl)
+                       (#|cstr_args cdecl| - pr.(proj_arg)) wfΘf).
+  destruct (All_local_env_tip wfSj) as [_ hjt].
+  destruct hjt as (_ & sB & hty & _). cbn in hty.
+  assert (htyj : (Σ.1, ind_universes mdecl) ;;;
+                 arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                 ,,, skipn (#|cstr_args cdecl| - pr.(proj_arg))
+                       (cstr_args cdecl)
+                 |- ty : tSort sB)
+    by exact hty.
+  assert (look : lookup_env Σ.1 (inductive_mind pr.(proj_ind))
+                 = Some (InductiveDecl mdecl)).
+  { pose proof (hd := declc.p1.p1).
+    unshelve eapply declared_minductive_to_gen in hd; tea. }
+  destruct (construct_at_ind_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+              hargs) as (sub & l & s0 & cu & _ & _ & _ & _ & _ & hcmp & _).
+  destruct (hIndParams Γ pr.(proj_ind) mdecl idecl u
+              (mkApps (tConstruct pr.(proj_ind) 0 uc) cargs) args'
+              (proj1 declc) d hlenp) as [cu' hsubp].
+  assert (haj : nth_error cargs (ind_npars mdecl + pr.(proj_arg)) = Some arg)
+    by (rw enpars; exact hnth).
+  (* the argument at the declared field type, over the walk's substitution *)
+  destruct (proj_field_typing_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+              haj) as (fd & hfd' & hajty).
+  rw ea hfd in hfd'. noconf hfd'.
+  assert (hA : Σ ;;; Γ |- arg
+             : subst0 (List.rev (firstn (ind_npars mdecl + pr.(proj_arg)) cargs)
+                       ++ inds (inductive_mind pr.(proj_ind)) uc
+                            (ind_bodies mdecl)) (ty@[uc])).
+  { rw subst_app_simpl.
+    replace (0 + #|List.rev (firstn (ind_npars mdecl + pr.(proj_arg)) cargs)|)%nat
+      with (#|ind_params mdecl| + pr.(proj_arg))%nat
+      by (rw List.length_rev length_firstn; lia).
+    exact hajty. }
+  (* and the move to the projections' substitution, at the other instance *)
+  pose proof (hcv := decl_term_conv_subst
+                       (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, skipn (#|cstr_args cdecl| - pr.(proj_arg))
+                              (cstr_args cdecl))
+                       look wfj htyj cu cu' hcmp wfΓ walk).
+  pose proof (hA0 := decl_term_typed_subst
+                       (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, skipn (#|cstr_args cdecl| - pr.(proj_arg))
+                              (cstr_args cdecl))
+                       look cu wfΓ htyj (conv_subslet2_left walk)).
+  pose proof (hA1 := decl_term_typed_subst
+                       (arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                        ,,, skipn (#|cstr_args cdecl| - pr.(proj_arg))
+                              (cstr_args cdecl))
+                       look cu' wfΓ htyj (conv_subslet2_right walk)).
+  cbn in hcv, hA0, hA1.
+  (* the two sides are sorted at the two INSTANCES of one declared sort, and
+     the conversion is indexed at the left one *)
+  assert (hA1' : Σ ;;; Γ
+               |- subst0 (map (subst0 [mkApps (tConstruct pr.(proj_ind) 0 uc)
+                                         cargs])
+                            (projs pr.(proj_ind) (ind_npars mdecl)
+                               pr.(proj_arg))
+                          ++ List.rev args'
+                          ++ inds (inductive_mind pr.(proj_ind)) u
+                               (ind_bodies mdecl)) (ty@[u])
+               : tSort (subst_instance_sort uc sB)).
+  { eapply type_Cumul;
+      [exact hA1
+      |apply type_Sort; [exact wfΓ|exact (typing_wf_sort wfΣ hA0)]|].
+    apply cumul_Sort;
+      [exact wfΓ|exact (typing_wf_sort wfΣ hA1)
+      |exact (typing_wf_sort wfΣ hA0)|].
+    exact (compare_sort_instances_agree (φ := Σ) sB
+             (cmp_universe_instance_sym _ _ _ _ hcmp)). }
+  pose proof (hdom := declared_projection_domain
+                        (w := mkApps (tConstruct pr.(proj_ind) 0 uc) cargs)
+                        declp hassP hassA cu' hlenp hpd hfd).
+  cbn [decl_type] in hdom.
+  rw hdom.
+  exact (type_Cumul Σ Γ arg _ _ (subst_instance_sort uc sB) hA hA1' hcv).
+Qed.
+
+(** The form the [cumul_proj] case of Conversion/PCUICCumulTyping.cumul_typing
+    uses. The rule hands it the projection's typing, whose [typing_size'] is
+    under the node's [PCUICCumulSize.cumul_size], and everything above stays
+    under that bound. *)
+Theorem proj_rhs_typing_below {nb} (gaps : GapsBelow Σ nb)
+    {Γ} {pr : projection} {uc cargs arg T}
+    (d : Σ ;;; Γ |- tProj pr (mkApps (tConstruct pr.(proj_ind) 0 uc) cargs)
+                  : T) :
+  typing_size' d < nb ->
+  nth_error cargs (pr.(proj_npars) + pr.(proj_arg)) = Some arg ->
+  Σ ;;; Γ |- arg : T.
+Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+  intros hn hnth.
+  destruct (inversion_Proj_below d hn)
+    as (u & mdecl & idecl & cdecl & pdecl & args' & dc & declp & hlt & hlen
+        & _ & hret).
+  apply hret.
+  exact (proj_arg_typing_below gaps dc hlt declp hlen hnth).
+Qed.
+
+(** And [ProjRhsStatement] itself, from unbounded endpoint typing, so that the
+    two routes stand side by side as they do for relevant iota and for the
+    match congruence. *)
+Corollary proj_rhs_of_endpoint : CumulTypingStatement Σ -> ProjRhsStatement Σ.
+Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+  intros ept Γ pr cargs uc arg T hproj hnth.
+  exact (proj_rhs_typing_below
+           (gaps_below_of_cumul_typing ept (S (typing_size' hproj)))
+           hproj (le_n _) hnth).
+Qed.
+
+End BoundedProjRhs.

@@ -149,7 +149,9 @@ End ProjInversion.
 (** Identify the projected constructor argument's type with the declared
    projection type instantiated by the scrutinee and parameters. This
    requires constructor-spine typing and the declaration's projection
-   correspondence. *)
+   correspondence. It is a THEOREM inside endpoint typing,
+   PCUICBoundedProj.proj_arg_typing_below, and this file names it so that the
+   reduction to it can be stated without the bound. *)
 Definition proj_arg_typing_stmt {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ (pr : projection) mdecl idecl cdecl pdecl u u' args args' arg,
     declared_projection Σ pr mdecl idecl cdecl pdecl ->
