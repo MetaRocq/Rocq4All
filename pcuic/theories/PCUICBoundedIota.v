@@ -131,9 +131,9 @@ Theorem construct_at_ind_below {n} (gaps : GapsBelow Σ n)
     × (type_of_constructor mdecl cdecl (ind, k) u
          = it_mkProd_or_LetIn (ctor_telescope ind mdecl cdecl u)
              (mkApps (tInd ind u) l))
-    × (∑ T0, arity_spine (Σ := Σ) Γ
-               (it_mkProd_or_LetIn (ctor_telescope ind mdecl cdecl u)
-                  (mkApps (tInd ind u) l)) args T0)
+    × arity_spine (Σ := Σ) Γ
+        (it_mkProd_or_LetIn (ctor_telescope ind mdecl cdecl u)
+           (mkApps (tInd ind u) l)) args (mkApps (tInd ind u) (map (subst0 sub) l))
     × (#|l| = context_assumptions (ind_params mdecl ,,, ind_indices idecl))
     × context_subst (ctor_telescope ind mdecl cdecl u) args sub
     × subslet Σ Γ (List.rev args)
@@ -146,7 +146,9 @@ Theorem construct_at_ind_below {n} (gaps : GapsBelow Σ n)
     × (skipn (ind_npars mdecl) (map (subst0 sub) l)
        = map (fun t => subst (sub ++ inds (inductive_mind ind) u
                                      (ind_bodies mdecl)) 0 (subst_instance u t))
-             (cstr_indices cdecl)).
+             (cstr_indices cdecl))
+    × (∑ sT0, sconv Σ Γ (mkApps (tInd ind u) (map (subst0 sub) l))
+                (mkApps (tInd ind puinst) iargs) sT0).
 Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   intros hn declc hargs.
   destruct (construct_spine_of_typing hSorts hInj gaps d hn)
@@ -174,13 +176,15 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   exists sub, l, s0.
   split; [exact cu|].
   split; [rw /ctor_telescope -hΔ; exact heq|].
-  split; [rw /ctor_telescope -hΔ; eexists; exact sp|].
+  split; [rw /ctor_telescope -hΔ; exact sp|].
   split; [exact hlenl0|].
   split; [rw /ctor_telescope -hΔ; exact hcs|].
   split; [rw /ctor_telescope -hΔ; exact (arity_spine_subslet Δ hlen sp)|].
   split; [exact hcmp|].
   split; [exact hspine|].
-  split; [exact (hpars args sub hcs)|exact (hidx args sub hcs)].
+  split; [exact (hpars args sub hcs)|].
+  split; [exact (hidx args sub hcs)|].
+  exists sT0. exact hsc.
 Qed.
 
 (** The PARAMETER relation, at the two instances, inside endpoint typing.
@@ -218,7 +222,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   pose proof (wfΓ := typing_wf_local d).
   destruct (construct_at_ind_below gaps d hn declc hargs)
     as (sub & l & s0 & cu & heq & hsp & hlenl & hcs & hsub & hcmp & hspine
-        & hpars & hidx).
+        & hpars & hidx & _).
   destruct (on_declared_inductive declc.p1) as [oni oib].
   pose proof (enp := onNpars oni).
   pose proof (hassp := ind_params_let_free_of_telescope hIndLF _ _ _
@@ -276,8 +280,8 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   intros hn declc hargs cu' hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (construct_at_ind_below gaps d hn declc hargs)
-    as (sub & l & s0 & cu & heq & (T0 & hsp) & hlenl & hcs & hsub & hcmp
-        & hspine & hpars & hidx).
+    as (sub & l & s0 & cu & heq & hsp & hlenl & hcs & hsub & hcmp
+        & hspine & hpars & hidx & _).
   destruct (on_declared_inductive (proj1 declc)) as [oni _].
   pose proof (enp := onNpars oni).
   pose proof (hassT := hIndLF _ _ _ (proj1 declc)).
@@ -309,7 +313,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   split; [exact cu|].
   exists (ctor_telescope ind mdecl cdecl u), l, sub.
   split; [exact heq|].
-  split; [exists T0; exact hsp|].
+  split; [eexists; exact hsp|].
   split; [exact hcs|].
   split; [exact hsub|].
   split; [reflexivity|].
@@ -397,10 +401,19 @@ Qed.
     from here.
 
     The index relation is therefore no longer what the third component waits
-    on. What it does wait on is the scrutinee's own entry:
-    [PCUICChainProdInj.branch_spine_subst_of] closes the predicate's spine
-    with [construct_app_conv_ambient], which is neither package-based nor
-    bounded, and that is the next piece to take. *)
+    on, and neither is the scrutinee's entry, the other half of the
+    predicate's spine: [construct_app_conv_ambient_below] below is the bounded
+    form of the reindexing [PCUICChainProdInj.branch_spine_subst_of] closes
+    that spine with, and it is SHORTER than the unbounded one, because the
+    walk's own sorted conversion is already the evidence [cumul_Cumul] asks
+    for, so the weak-head collapse that costs (O2) and subject reduction
+    there is not needed here.
+
+    What is left is the assembly itself, [branch_spine_subst_of] redone
+    against this file's results. Its other two ingredients are already
+    unconditional: [PCUICChainProdInj.pred_spine_typed] and
+    [PCUICCasePredicate.case_predicate_spine_subst_split] both rest on [wfΣ]
+    alone. *)
 
 (** Route B inside endpoint typing: the constructor's own index spine against
     the BRANCH TYPE's, over the inductive's index telescope at the two
@@ -631,7 +644,8 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   rw ess0 in hcsfull.
   (* the block itself: the spine, cut at the parameters *)
   destruct (construct_at_ind_below gaps d hn declc hargs)
-    as (sub & l & s0 & _ & _ & _ & hlenl & hcs & _ & _ & hspine & hpars & hidx).
+    as (sub & l & s0 & _ & _ & _ & hlenl & hcs & _ & _ & hspine & hpars & hidx
+        & _).
   assert (esub : sub = mk_ctx_subst
                          (inst_case_context (firstn (ind_npars mdecl) args) u
                             (cstr_branch_context ind mdecl cdecl))
@@ -735,7 +749,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   pose proof (hp2 := construct_params_conv_subslet2_below gaps d hn declc hargs
                        hsrp).
   destruct (construct_at_ind_below gaps d hn declc hargs)
-    as (_ & _ & _ & cu & _ & _ & _ & _ & _ & hcmp & _ & _ & _).
+    as (_ & _ & _ & cu & _ & _ & _ & _ & _ & hcmp & _ & _ & _ & _).
   pose proof (hrelAP := ind_indices_rel_gen2 (firstn (ind_npars mdecl) args)
                           (firstn (ind_npars mdecl) iargs) (proj1 declc) wfΞ
                           cu cu' hcmp wfΓ hp2).
@@ -753,6 +767,111 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   pose proof (hccP := conv_ctx_rel_to_cumul_ctx_rev wfΓ wfA hrelPA).
   pose proof (hsymA := conv_subslet2_sym _ _ wfΓ hrelAP wfA wfP hccA _ _ hA).
   exact (conv_subslet2_trans _ _ wfΓ hrelPA wfP wfA hccP _ _ _ _ hsymA hB).
+Qed.
+
+(** The scrutinee's own entry: the constructor application against the one the
+    case's parameters and instance give it, at the AMBIENT type.
+
+    [PCUICChainProdInj.construct_app_conv_ambient] reaches this by sorting both
+    result types at the inductive's declared sort and collapsing a weak-head
+    reduction, which costs it (O2) and subject reduction. Inside endpoint
+    typing none of that is needed: the walk's own output already carries the
+    sorted conversion from the type the constructor spine lands at to the
+    assigned one, with both sides typed at one sort, and that IS what
+    [cumul_Cumul] asks for. So only the congruence at the spine's own type has
+    to be built here.
+
+    That congruence is the parameter block moved and the rest left alone:
+    [conv_arity_spine_of_conv_subslet2] walks the constructor's telescope, cut
+    at the parameters, taking its argument conversions from the parameter
+    relation in the two-context form this file proves it in, and the head is
+    [cumul_Construct] at the declared constructor type. *)
+Theorem construct_app_conv_ambient_below {n} (gaps : GapsBelow Σ n)
+    {Γ ind k u puinst args iargs mdecl idecl cdecl}
+    (d : Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+                  : mkApps (tInd ind puinst) iargs) :
+  typing_size' d < n ->
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  #|args| = (ind_npars mdecl + context_assumptions (cstr_args cdecl))%nat ->
+  consistent_instance_ext Σ (ind_universes mdecl) puinst ->
+  subslet Σ Γ (List.rev iargs)
+    ((ind_params mdecl ,,, ind_indices idecl)@[puinst]) ->
+  @cumulSpec0 cf typing Σ Γ Conv
+    (mkApps (tConstruct ind k u) args)
+    (mkApps (tConstruct ind k puinst)
+       (firstn (ind_npars mdecl) iargs ++ skipn (ind_npars mdecl) args))
+    (mkApps (tInd ind puinst) iargs).
+Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+  intros hn declc hargs cu' hsr.
+  pose proof (wfΓ := typing_wf_local d).
+  destruct (on_declared_inductive (proj1 declc)) as [oni _].
+  pose proof (enp := onNpars oni).
+  pose proof (hass := hIndLF _ _ _ (proj1 declc)).
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  pose proof (elsr := subslet_length hsr).
+  assert (eli : #|iargs| = (ind_npars mdecl + #|ind_indices idecl|)%nat)
+    by (pose proof (assumption_context_len hassp); len in elsr; lia).
+  (* the parameter half of the caller's arguments, and the relation it gives *)
+  assert (hsrp : subslet Σ Γ (List.rev (firstn (ind_npars mdecl) iargs))
+                   ((ind_params mdecl)@[puinst])).
+  { rw subst_instance_app_ctx in hsr.
+    destruct (subslet_app_inv hsr) as [hp _].
+    rw skipn_rev in hp.
+    assert (e : (#|iargs| - #|(ind_indices idecl)@[puinst]|)%nat
+                = ind_npars mdecl) by (len; lia).
+    rw e in hp. exact hp. }
+  pose proof (hp2 := construct_params_conv_subslet2_below gaps d hn declc hargs
+                       hsrp).
+  destruct (construct_at_ind_below gaps d hn declc hargs)
+    as (sub & l & s0 & cu & heq & hsp & _ & _ & _ & hcmp & _ & _ & _
+        & (sT0 & hsc)).
+  (* the constructor's telescope, split at the parameters, and its spine cut
+     at the same place *)
+  pose proof (hclp := declared_inductive_closed_params (proj1 declc)).
+  assert (eargs : args = firstn (ind_npars mdecl) args
+                         ++ skipn (ind_npars mdecl) args)
+    by (symmetry; apply firstn_skipn).
+  rw (ctor_telescope_split (Σ := Σ) hclp hassp cu) it_mkProd_or_LetIn_app
+    in hsp.
+  rw eargs in hsp.
+  assert (hassPu : assumption_context ((ind_params mdecl)@[u]))
+    by exact (assumption_context_subst_instance u _ hassp).
+  assert (hassPu' : assumption_context ((ind_params mdecl)@[puinst]))
+    by exact (assumption_context_subst_instance puinst _ hassp).
+  assert (hcap : context_assumptions ((ind_params mdecl)@[u]) = ind_npars mdecl)
+    by (rw context_assumptions_subst_instance; exact enp).
+  assert (hlen1 : #|firstn (ind_npars mdecl) args|
+                  = context_assumptions ((ind_params mdecl)@[u]))
+    by (rw hcap length_firstn; lia).
+  assert (hlen2 : #|firstn (ind_npars mdecl) args|
+                  = #|firstn (ind_npars mdecl) iargs|)
+    by (rw !length_firstn; lia).
+  pose proof (hcongr := conv_arity_spine_of_conv_subslet2
+                          ((ind_params mdecl)@[u]) ((ind_params mdecl)@[puinst])
+                          hassPu hassPu' ltac:(len) hlen1 hlen2 hp2 hsp).
+  (* the head, at the declared constructor type *)
+  assert (hcv : @cumulSpec0 cf typing Σ Γ Conv
+                  (mkApps (tConstruct ind k u)
+                     (firstn (ind_npars mdecl) args
+                      ++ skipn (ind_npars mdecl) args))
+                  (mkApps (tConstruct ind k puinst)
+                     (firstn (ind_npars mdecl) iargs
+                      ++ skipn (ind_npars mdecl) args))
+                  (mkApps (tInd ind u) (map (subst0 sub) l))).
+  { refine (cumul_mkApps_conv_arity_spine hcongr _ _ _).
+    assert (etc : type_of_constructor mdecl cdecl (ind, k) u
+                  = it_mkProd_or_LetIn ((ind_params mdecl)@[u])
+                      (it_mkProd_or_LetIn
+                         ((cstr_branch_context ind mdecl cdecl)@[u])
+                         (mkApps (tInd ind u) l))).
+    { rw heq (ctor_telescope_split (Σ := Σ) hclp hassp cu)
+         it_mkProd_or_LetIn_app. reflexivity. }
+    rw -etc.
+    exact (cumul_Construct typing Σ Γ Conv ind k u puinst mdecl idecl cdecl wfΓ
+             declc cu cu' hcmp). }
+  rw -eargs in hcv.
+  exact (cumul_Cumul typing Σ Γ Conv _ _ _ _ _ hcv (sconv_right hsc)
+           (sconv_conv hsc)).
 Qed.
 
 End BoundedIota.
