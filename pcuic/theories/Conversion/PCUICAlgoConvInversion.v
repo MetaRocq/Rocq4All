@@ -1903,15 +1903,19 @@ Context (hCtorLF : ctor_args_let_free Σ).
     Its unary normalization and telescope premises are already declared
     above. *)
 Context (hCase : CaseRightStatement Σ)
-        (hIota : IotaRhsStatement Σ)
         (hProjRed : ProjRhsStatement Σ).
 
-Let gaps : CumulTypingStatement Σ :=
-  cumul_typing hIndLF hCtorLF hCase hIota hProjRed.
-
 (** Property 1 is an explicit metatheory hypothesis. Unary normalization
-    does not assert conversion completeness or constructor injectivity. *)
+    does not assert conversion completeness or constructor injectivity. It is
+    declared before endpoint typing because the relevant iota case of
+    [cumul_typing] now goes through PCUICBoundedIota.v, which reads Property 1
+    in its sorted presentation. *)
 Context (hInj : DeepTypeCtorInjStatement Σ).
+
+Let gaps : CumulTypingStatement Σ :=
+  cumul_typing hIndLF hCtorLF hCase hProjRed
+    PCUICDeepTypeJoin.sort_coherence_deep
+    (PCUICSortedInjectivity.sorted_type_ctor_inj_of_deep hInj).
 
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
   ctor_param_telescope_of_property_one (PCUICInjectivity.type_ctor_inj_of_deep hInj)
