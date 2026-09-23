@@ -133,15 +133,14 @@ Proof.
   exact (type_ctor_agree_of_sorted (h Γ pb T T' s s' S wT wT' hT hT' c)).
 Qed.
 
-(** The deep presentation's sorted statement gives this one, exactly as
-    [type_ctor_inj_of_deep] gives the undecorated legacy statement from the
-    undecorated deep one: the two presentations of weak-head normality and
-    neutrality translate, and the sorted payloads carry over untouched. So the
-    development has ONE injectivity hypothesis,
-    [SortedDeepTypeCtorInjStatement], and the other three statements are
-    derived from it. *)
+(** The development's single injectivity hypothesis is
+    [DeepTypeCtorInjStatement], whose product and neutral cases are now
+    sorted. This translates it to the weak-head presentation, exactly as
+    [type_ctor_inj_of_deep] translates it to the legacy statement by also
+    forgetting the decorations: the two presentations of weak-head normality
+    and neutrality translate, and the sorted payloads carry over untouched. *)
 Lemma sorted_type_ctor_inj_of_deep {cf} {Σ : global_env_ext} :
-  SortedDeepTypeCtorInjStatement Σ -> SortedTypeCtorInjStatement Σ.
+  DeepTypeCtorInjStatement Σ -> SortedTypeCtorInjStatement Σ.
 Proof.
   intros h Γ pb T T' s s' S wT wT' hT hT' c.
   destruct (h Γ pb T T' s s' S (whnf_to_deep wT) (whnf_to_deep wT') hT hT' c)

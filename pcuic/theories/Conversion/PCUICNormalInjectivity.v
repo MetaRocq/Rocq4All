@@ -15,61 +15,10 @@ Set Default Goal Selector "!".
     endpoint-typing theorem, raw-step soundness, or comparison completeness.
     In particular, component sortings are not added to its conclusion.
     Legacy consumers retain their own interface in PCUICInjectivity. *)
-Inductive deep_type_ctor_agree {cf : checker_flags} (Σ : global_env_ext)
-    (Γ : context) (pb : conv_pb) : term -> term -> Type :=
-| dtca_Sort s s' :
-    wf_sort Σ s -> wf_sort Σ s' -> compare_sort Σ pb s s' ->
-    deep_type_ctor_agree Σ Γ pb (tSort s) (tSort s')
-| dtca_Prod na na' A A' B B' sA sB :
-    eq_binder_annot na na' ->
-    cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
-    cumulSpec0 typing Σ (Γ ,, vass na A) pb B B' (tSort sB) ->
-    deep_type_ctor_agree Σ Γ pb (tProd na A B) (tProd na' A' B')
-| dtca_Ind i u u' args args' s mdecl idecl :
-    declared_inductive Σ i mdecl idecl ->
-    consistent_instance_ext Σ mdecl.(ind_universes) u ->
-    consistent_instance_ext Σ mdecl.(ind_universes) u' ->
-    cmp_universe_instance (compare_universe Σ Conv) u u' ->
-    conv_spine (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) (typing Σ) Γ
-      (idecl.(ind_type)@[u]) args args' (tSort s) ->
-    deep_type_ctor_agree Σ Γ pb (mkApps (tInd i u) args) (mkApps (tInd i u') args')
-| dtca_ne A B s :
-    whne Σ Γ A -> whne Σ Γ B ->
-    cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
-    deep_type_ctor_agree Σ Γ pb A B.
-Derive Signature for deep_type_ctor_agree.
-
-Definition DeepTypeCtorInjStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ pb A B s s' S,
-    whnf Σ Γ A -> whnf Σ Γ B ->
-    typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
-    cumulSpec0 typing Σ Γ pb A B (tSort S) -> deep_type_ctor_agree Σ Γ pb A B.
-
-(* ========================================================================== *)
-(** * The SORTED form, which is what the development assumes                  *)
-(*                                                                            *)
-(*  [DeepTypeCtorInjStatement] returns, for two products, conversions at       *)
-(*  existential sorts and nothing typing the components there. Every consumer  *)
-(*  of such a conversion ([type_Cumul], [cumul_Cumul], reindexing at another    *)
-(*  sort, composing two of them) needs the target typed at the conversion's     *)
-(*  own sort, and inverting the two products only types the components at      *)
-(*  THEIRS. Bridging the two is endpoint typing applied to a conversion the     *)
-(*  assumption produced, which is not a sub-derivation of anything, so a proof  *)
-(*  that runs inside endpoint typing cannot make that step.                     *)
-(*                                                                            *)
-(*  So the assumption is taken in the form where each returned conversion      *)
-(*  carries its two endpoints, which is what the semantics gives: the          *)
-(*  components of a logical relation at a product come typed. This is a        *)
-(*  genuine strengthening, recorded in TO_REVIEW.md; under endpoint typing     *)
-(*  the two forms are equivalent. It is not a SECOND assumption:               *)
-(*  [deep_type_ctor_inj_of_sorted] recovers the old statement by forgetting    *)
-(*  the decorations, so the development has one injectivity hypothesis.        *)
-(* ========================================================================== *)
-
 (** A conversion between types together with BOTH endpoints' typings at the
-    sort it is indexed by. Defined here rather than with the bounded endpoint
-    typing that consumes it, because the assumption below is stated with it
-    and every layer of the development is downstream of this file. *)
+    sort it is indexed by. The agreement below is stated with it, and every
+    layer of the development is downstream of this file, so it lives here
+    rather than with the bounded endpoint typing that consumes its algebra. *)
 Definition sconv_pb {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
     (pb : conv_pb) (A B : term) (s : sort) : Type :=
   (Σ ;;; Γ |- A : tSort s) × (Σ ;;; Γ |- B : tSort s)
@@ -85,62 +34,44 @@ Definition sconv_right {cf : checker_flags} {Σ : global_env_ext} {Γ pb A B s}
 Definition sconv_conv {cf : checker_flags} {Σ : global_env_ext} {Γ pb A B s}
   (h : sconv_pb Σ Γ pb A B s) : cumulSpec0 typing Σ Γ pb A B (tSort s) := h.2.2.
 
-(** The agreement with its product and neutral conversions sorted. The sort
-    case carries no conversion, and the inductive case's [conv_spine] already
-    carries each product's sorting along the declared arity, so those two are
-    repeated verbatim. *)
-Inductive sorted_deep_type_ctor_agree {cf : checker_flags} (Σ : global_env_ext)
+Inductive deep_type_ctor_agree {cf : checker_flags} (Σ : global_env_ext)
     (Γ : context) (pb : conv_pb) : term -> term -> Type :=
-| sdtca_Sort s s' :
+| dtca_Sort s s' :
     wf_sort Σ s -> wf_sort Σ s' -> compare_sort Σ pb s s' ->
-    sorted_deep_type_ctor_agree Σ Γ pb (tSort s) (tSort s')
-| sdtca_Prod na na' A A' B B' sA sB :
+    deep_type_ctor_agree Σ Γ pb (tSort s) (tSort s')
+(* The product's components come SORTED: each conversion carries its two
+   endpoints, typed at the sort it is indexed by. Without that the
+   conclusion is unusable by a proof that runs inside endpoint typing,
+   since [type_Cumul], [cumul_Cumul] and reindexing all want the target
+   typed at the conversion's own sort, and inverting the two products
+   types the components at THEIRS. This is a strengthening of the
+   assumption, recorded in TO_REVIEW.md; it is the form the semantics
+   gives, the components of a logical relation at a product coming
+   typed. *)
+| dtca_Prod na na' A A' B B' sA sB :
     eq_binder_annot na na' ->
     sconv Σ Γ A A' sA ->
     sconv_pb Σ (Γ ,, vass na A) pb B B' sB ->
-    sorted_deep_type_ctor_agree Σ Γ pb (tProd na A B) (tProd na' A' B')
-| sdtca_Ind i u u' args args' s mdecl idecl :
+    deep_type_ctor_agree Σ Γ pb (tProd na A B) (tProd na' A' B')
+| dtca_Ind i u u' args args' s mdecl idecl :
     declared_inductive Σ i mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
     consistent_instance_ext Σ mdecl.(ind_universes) u' ->
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
     conv_spine (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) (typing Σ) Γ
       (idecl.(ind_type)@[u]) args args' (tSort s) ->
-    sorted_deep_type_ctor_agree Σ Γ pb (mkApps (tInd i u) args)
-      (mkApps (tInd i u') args')
-| sdtca_ne A B s :
+    deep_type_ctor_agree Σ Γ pb (mkApps (tInd i u) args) (mkApps (tInd i u') args')
+(* And so does the neutral case, for the same reason. *)
+| dtca_ne A B s :
     whne Σ Γ A -> whne Σ Γ B -> sconv Σ Γ A B s ->
-    sorted_deep_type_ctor_agree Σ Γ pb A B.
-Derive Signature for sorted_deep_type_ctor_agree.
+    deep_type_ctor_agree Σ Γ pb A B.
+Derive Signature for deep_type_ctor_agree.
 
-Definition SortedDeepTypeCtorInjStatement {cf : checker_flags}
-    (Σ : global_env_ext) : Type :=
+Definition DeepTypeCtorInjStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ pb A B s s' S,
     whnf Σ Γ A -> whnf Σ Γ B ->
     typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
-    cumulSpec0 typing Σ Γ pb A B (tSort S) ->
-    sorted_deep_type_ctor_agree Σ Γ pb A B.
-
-Lemma deep_type_ctor_agree_of_sorted {cf : checker_flags} {Σ : global_env_ext}
-    {Γ pb A B} :
-  sorted_deep_type_ctor_agree Σ Γ pb A B -> deep_type_ctor_agree Σ Γ pb A B.
-Proof.
-  destruct 1 as [s s' ws ws' cs
-                |na na' A0 A0' B0 B0' sA sB ea ha hb
-                |i u u' args args' s mdecl idecl hd cu cu' cmp sp
-                |A0 B0 s hne hne' hc].
-  - now constructor.
-  - econstructor; [exact ea|exact (sconv_conv ha)|exact (sconv_conv hb)].
-  - econstructor; eassumption.
-  - eapply dtca_ne; [exact hne|exact hne'|exact (sconv_conv hc)].
-Qed.
-
-Lemma deep_type_ctor_inj_of_sorted {cf : checker_flags} {Σ : global_env_ext} :
-  SortedDeepTypeCtorInjStatement Σ -> DeepTypeCtorInjStatement Σ.
-Proof.
-  intros h Γ pb A B s s' S wA wB hA hB c.
-  exact (deep_type_ctor_agree_of_sorted (h Γ pb A B s s' S wA wB hA hB c)).
-Qed.
+    cumulSpec0 typing Σ Γ pb A B (tSort S) -> deep_type_ctor_agree Σ Γ pb A B.
 
 Lemma deep_whne_not_product {cf : checker_flags} Σ Γ na A B :
   whne Σ Γ (tProd na A B) -> False.
@@ -167,7 +98,8 @@ Lemma deep_product_agreement {cf : checker_flags} {Σ Γ pb na na' A A' B B'} :
     (∑ sB, cumulSpec0 typing Σ (Γ ,, vass na A) pb B B' (tSort sB)).
 Proof.
   intro h. dependent destruction h.
-  - split; [split; [assumption|now eexists]|now eexists].
+  - split; [split; [assumption|eexists; exact (sconv_conv s)]
+           |eexists; exact (sconv_conv s0)].
   - destruct (mkApps_nisApp (eq_sym H) eq_refl) as [e _]. discriminate e.
   - exfalso. now eapply deep_whne_not_product.
 Qed.
@@ -188,7 +120,10 @@ Lemma deep_product_agreement_left {cf : checker_flags} {Σ Γ pb na A B Y} :
     (∑ sB, cumulSpec0 typing Σ (Γ ,, vass na A) pb B B' (tSort sB)).
 Proof.
   intro h. dependent destruction h.
-  - do 3 eexists. split; [split; [split; [reflexivity|assumption]|now eexists]|now eexists].
+  - do 3 eexists.
+    split; [split; [split; [reflexivity|assumption]
+                   |eexists; exact (sconv_conv s)]
+           |eexists; exact (sconv_conv s0)].
   - destruct (mkApps_nisApp (eq_sym H) eq_refl) as [e _]. discriminate e.
   - exfalso. now eapply deep_whne_not_product.
 Qed.
