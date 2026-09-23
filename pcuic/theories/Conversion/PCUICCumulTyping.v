@@ -12,8 +12,10 @@
 
     [cumul_typing] closes every case of [cumulSpec0], and it takes NO
     reduction obligation at all: only unary normalization, sorted Property 1
-    with the coherence it is read with, and the two declaration-telescope
-    restrictions the conversion development already carries.
+    and the two declaration-telescope restrictions the conversion development
+    already carries. The sort coherence the iota and projection routes are
+    read with is applied rather than assumed, being
+    Conversion/PCUICDeepTypeJoin.sort_coherence_deep from normalization.
 
     The recursion is on [PCUICCumulSize.cumul_size] rather than on the
     derivation, so a case may use endpoint typing at the derivations strictly
@@ -64,7 +66,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICCaseRight.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalSpine
   PCUICAlgoConvCompleteness PCUICNormalCumulTyping PCUICCoFixTyping
-  PCUICIotaIrrelSubslet.
+  PCUICIotaIrrelSubslet PCUICDeepTypeJoin.
 From MetaRocq.PCUIC Require Import PCUICSortedInjectivity PCUICBoundedEndpoint
   PCUICBoundedIota PCUICBoundedProj.
 
@@ -662,14 +664,17 @@ Context (hIndLF : ind_telescope_let_free Σ)
     PCUICCaseRight.case_right_of_endpoints for the second and
     PCUICBoundedProj.proj_rhs_typing_below for the third. *)
 
-(** Sorted Property 1 and the sort coherence it is read with, which is what
-    the iota and projection routes through PCUICBoundedIota.v and
-    PCUICBoundedProj.v cost. Coherence is not a new assumption of the
-    development, being Conversion/PCUICDeepTypeJoin.sort_coherence_deep from
-    normalization; it is taken here so that a caller with another proof of it
-    may use this file. *)
-Context (hSorts : SortCoherence Σ)
-        (hInj : SortedTypeCtorInjStatement Σ).
+(** Sorted Property 1, which the iota and projection routes through
+    PCUICBoundedIota.v and PCUICBoundedProj.v read. It is Property 1 in its
+    sorted presentation and stays an assumption of the development. *)
+Context (hInj : SortedTypeCtorInjStatement Σ).
+
+(** The sort coherence those two routes are read with is NOT an assumption
+    here. Conversion/PCUICDeepTypeJoin.sort_coherence_deep proves it from
+    [wf] and unary normalization, both of which this section already has, so
+    parameterising over it would buy a caller nothing: no caller can use
+    [cumul_typing] without [norm] anyway. *)
+Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 
 (** The obligations that are theorems, applied once here. *)
 Let hIndParams : @IndParamsStatement cf Σ := deep_ind_params_subslet (Σ := Σ).
@@ -689,7 +694,7 @@ Let hCoFixProj := deep_cofix_proj_rhs (Σ := Σ) hIndLF hCtorLF.
     size obligations are all [S] of a maximum over the premises. *)
 Lemma cumul_typing_step {n} (IHn : forall m, m < n -> GapsBelow Σ m) :
   GapsBelow Σ n.
-Proof using wfΣ norm hIndLF hCtorLF hSorts hInj.
+Proof using wfΣ norm hIndLF hCtorLF hInj.
   intros Γ pb t u A c hlt.
   (* endpoint typing at every derivation strictly smaller than this one: the
      induction hypothesis, read at this node's own size *)
@@ -796,7 +801,7 @@ Qed.
 (** And the induction itself: [GapsBelow] at every bound, hence at a bound
     above any given derivation. *)
 Theorem cumul_typing : CumulTypingStatement Σ.
-Proof using wfΣ norm hIndLF hCtorLF hSorts hInj.
+Proof using wfΣ norm hIndLF hCtorLF hInj.
   assert (h : forall n, GapsBelow Σ n).
   { intro m. induction m using Wf_nat.lt_wf_rect. exact (cumul_typing_step X). }
   intros Γ pb t u A c.
@@ -810,19 +815,19 @@ Qed.
 
 Theorem cumulSpec0_typing Γ pb t u A :
   cumulSpec0 typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
-Proof using wfΣ norm hIndLF hCtorLF hSorts hInj.
+Proof using wfΣ norm hIndLF hCtorLF hInj.
   exact (cumul_typing Γ pb t u A).
 Qed.
 
 Lemma Conversion_implies_typing Γ t u A :
   Σ ;;; Γ |- t =s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
-Proof using wfΣ norm hIndLF hCtorLF hSorts hInj.
+Proof using wfΣ norm hIndLF hCtorLF hInj.
   intro h. exact (cumulSpec0_typing Γ _ t u A h).
 Qed.
 
 Lemma Cumulativity_implies_typing Γ t u A :
   Σ ;;; Γ |- t <=s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
-Proof using wfΣ norm hIndLF hCtorLF hSorts hInj.
+Proof using wfΣ norm hIndLF hCtorLF hInj.
   intro h. exact (cumulSpec0_typing Γ _ t u A h).
 Qed.
 
