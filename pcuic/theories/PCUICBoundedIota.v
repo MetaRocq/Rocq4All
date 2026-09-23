@@ -329,4 +329,47 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   rw e1 e2 hpars. exact hrel.
 Qed.
 
+(** ** What [branch_spine_subst_stmt] still needs from here
+
+    Of the statement's three components, the first is now reachable: it is
+    [PCUICChainProdInj.branch_ctx_subslet_alpha_of_spine] applied to
+    [construct_spine_data2_below], and it asks for nothing else. The second,
+    the predicate applied to the indices and the scrutinee, is
+    [PCUICChainProdInj.pred_spine_typed], which rests on [wfΣ] alone.
+
+    The third is the branch type's conversion, and it is the one piece the
+    package does not carry. [PCUICChainProdInj.branch_spine_subst_of] gets it
+    from [pred_ctx_index_conv], which composes two relations between index
+    spines: route A relates the constructor's own index spine to the case's,
+    and route B relates it to the branch type's. Route B already takes the
+    package ([branch_ctx_conv_subslet2_of_spine]), so it is bounded as it
+    stands. Route A is not: it is cut out of the ONE-context relation over
+    the whole declared telescope at the constructor's instance, which is the
+    instance move the two-instance form exists to avoid, and the narrowing
+    along [pred_ctx_indices_rel_ui] that follows it wants the case's
+    parameters typed at the constructor's instance for the same reason.
+
+    In the two-instance form that composition is SHORTER, not longer, and
+    nothing narrows: route A relates the constructor's index spine to the
+    case's indices over the index telescope at the constructor's parameters
+    and instance on the left and at the case's on the right, which is where
+    route B already puts its two sides, so symmetry and transitivity compose
+    them directly into the relation over the case's index telescope on both
+    sides that [pred_ctx_index_conv] states.
+
+    Two pieces are missing for route A and both are self-contained:
+
+    - the index block of the spine, with its residual named. The walk of
+      [PCUICChainProdInj.conv_spine_firstn] cuts the spine at the parameters
+      but leaves the type it lands at abstract, and route A needs to know
+      that it is the index telescope at the constructor's parameters, which
+      is the [conv_spine] analogue of [arity_spine_ass_concl].
+
+    - the LEFT subslet of that block: the constructor's own index spine over
+      that telescope. The parameters got theirs from the constructor's
+      argument subslet, which the indices have no counterpart for; theirs is
+      [PCUICChainProdInj.cstr_concl_spine] instantiated and substituted, the
+      composition [PCUICBranchSpine.branch_indices_subslet] performs for the
+      case's parameters and which has to be redone at the constructor's. *)
+
 End BoundedIota.
