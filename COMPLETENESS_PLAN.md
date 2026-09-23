@@ -1601,6 +1601,71 @@ prove endpoint typing and the reduct typings together over
 endpoint typing at strictly smaller derivations. That is a restructuring of
 the whole layer, not a lemma, and it should be planned before it is started.
 
+### The first obstacle is gone, 2026-09-23
+
+That restructuring is the one section 3c describes, and it has since landed
+for relevant iota. Once it had, the constructor spine stopped being an
+obstacle for projections too, and
+[PCUICBoundedProj.v](pcuic/theories/PCUICBoundedProj.v) collects what the
+projection case now has. Nothing in it uses `CumulTypingStatement`; every
+use of endpoint typing is `GapsBelow` at the projection's own typing
+premise, which is under the node's `PCUICCumulSize.cumul_size`.
+
+`inversion_Proj_bounded` is `PCUICIotaTyping.inversion_Proj` with the size
+bookkeeping the latter does not carry. Only `type_Proj` and `type_Cumul`
+conclude at a `tProj` subject and in both the scrutinee's typing is a
+sub-derivation, so the scrutinee is typed at an applied inductive strictly
+below the bound. This costs nothing at all, not even sort coherence.
+
+`construct_args_length_below` supplies the length premise the iota rule
+carries and `cumul_proj` does not. A constructor application typed at an
+applied inductive has consumed its whole telescope: `arity_spine_ass_split`
+says a spine over a let-free telescope with a rigid conclusion either
+exhausted it or stopped at a product, and a product does not convert to an
+applied inductive (`PCUICSortedInjectivity.sno_conf_ind_prod` on the sorted
+conversion the bounded spine returns).
+
+`proj_field_typing_below` is then the projected argument typed at the
+constructor's DECLARED field type, under the preceding arguments, read off
+`PCUICBoundedIota.construct_at_ind_below`'s argument subslet. The
+declaration it is typed at is the `j`-th entry of `cstr_args` counted from
+the inside, which is the entry `on_projection` stores the `j`-th
+projection's type from; under `ctor_args_let_free` and
+`ind_telescope_let_free` the smashing that invariant applies is the
+identity, so the two lookups agree on the nose and what is left is a
+difference of SUBSTITUTIONS into one declaration type.
+
+### The second obstacle is an induction, not a circle, 2026-09-23
+
+The note above says that identifying the two substitutions is rule
+`cumul_proj`, whose right endpoint is what is being typed. That reading is
+too strong. The substitution at index `j` mentions the projections at
+indices strictly BELOW `j`, never the one being typed, so what it asks for
+is the statement at every smaller index: an induction on the projection
+index, which is the same induction
+`PCUICProjTypeValid.declared_projections` already runs to type the stored
+projection types themselves.
+
+The step of that induction is `proj_step_conv` of the same file, and it is
+free. Rule `cumul_proj`'s only premise is the projection's own typing, and
+`proj_typed` supplies it from the scrutinee's by `type_Proj`, the sorting
+coming from `PCUICValidityProj.validity_Proj`; so the conversion
+`tProj p_j c ≡ a_j` exists at the canonical type at every index. Its right
+endpoint is typed by the induction hypothesis rather than by endpoint
+typing, which is what makes this not a circle.
+
+What is still missing is therefore neither inversion but the de Bruijn work
+between them: `pdecl.(proj_type)` is `projection_decls_type` over the fully
+smashed argument-and-parameter context, and reaching the field type from it
+means moving the parameters (the constructor's own, at its instance, against
+the assigned type's, at the assigned instance, related by the spine's
+`conv_spine` and `cmp_universe_instance`) and the preceding arguments (by
+the conversions above, through typed substitution congruence). Upstream's
+`PCUICSR.v` does exactly this rearrangement in about 270 lines, but with
+`ws_cumul_pb`, `red_conv` and `substitution_ws_cumul_pb`, none of which
+survive on this branch: every step has to carry the typings that
+`Typing/PCUICSubstCongr.v` asks for.
+
 ## 3c. `IotaRhsStatement` and the size induction, checked 2026-09-22
 
 `PCUICIotaTyping.iota_rhs_typing` reduces it to `branch_spine_subst_stmt`,
@@ -2146,6 +2211,13 @@ assigned inductive type followed by the transport from its declared
 parameters and indices to the assigned ones; the bounded construct spine of
 [PCUICBoundedConstructSpine.v](pcuic/theories/PCUICBoundedConstructSpine.v)
 is where that starts. No new obligation replaced the two that were closed.
+
+[PCUICBoundedProj.v](pcuic/theories/PCUICBoundedProj.v) is how far that has
+been taken. The spine is reached and the projected argument is typed at its
+declared field type at a bound, and the identification with the stored
+projection type is set out as an induction on the projection index whose
+step is available. Section 3b above says what each of its results gives and
+what is left. `cumul_typing` still takes `ProjRhsStatement`.
 
 ### Algorithmic soundness without normalization
 
