@@ -32,16 +32,18 @@ Keep these scope decisions explicit:
 - `DeepNormalizationIn` retains its two unary fields. Proving normalization
   existence is outside this task.
 - Property 1 remains the unchanged `DeepTypeCtorInjStatement` assumption.
-- Endpoint typing is no longer assumed wholesale. `cumul_typing` in
+- Endpoint typing is no longer assumed at all. `cumul_typing` in
   [PCUICCumulTyping.v](pcuic/theories/Conversion/PCUICCumulTyping.v) proves
-  `CumulTypingStatement` from ONE remaining obligation, `ProjRhsStatement`,
-  together with sorted Property 1 and the sort coherence it is read with.
-  `CoFixCaseRhsStatement` is proved independently in
+  `CumulTypingStatement` from NO reduction obligation, on sorted Property 1
+  with the sort coherence it is read with, unary normalization and the two
+  declaration-telescope restrictions. `CoFixCaseRhsStatement` is proved
+  independently in
   [PCUICCoFixCaseTyping.v](pcuic/theories/Conversion/PCUICCoFixCaseTyping.v),
-  and `IotaRhsStatement` and `CaseRightStatement` are now discharged as well,
-  as described under "Relevant iota inside endpoint typing" and "The case
-  congruence inside endpoint typing" below. The historical investigation notes
-  below record earlier assumption boundaries.
+  and `IotaRhsStatement`, `CaseRightStatement` and `ProjRhsStatement` are
+  discharged inside the size induction, as described under "Relevant iota
+  inside endpoint typing", "The case congruence inside endpoint typing" and
+  "The projection inside endpoint typing" below. The historical investigation
+  notes below record earlier assumption boundaries.
 - The existing inductive and constructor telescope restrictions remain.
   A proof for a smaller language is an intermediate result only.
 - Do not add a binary normalization field, strengthen Property 1, weaken
@@ -1654,17 +1656,8 @@ coming from `PCUICValidityProj.validity_Proj`; so the conversion
 endpoint is typed by the induction hypothesis rather than by endpoint
 typing, which is what makes this not a circle.
 
-What is still missing is therefore neither inversion but the de Bruijn work
-between them: `pdecl.(proj_type)` is `projection_decls_type` over the fully
-smashed argument-and-parameter context, and reaching the field type from it
-means moving the parameters (the constructor's own, at its instance, against
-the assigned type's, at the assigned instance, related by the spine's
-`conv_spine` and `cmp_universe_instance`) and the preceding arguments (by
-the conversions above, through typed substitution congruence). Upstream's
-`PCUICSR.v` does exactly this rearrangement in about 270 lines, but with
-`ws_cumul_pb`, `red_conv` and `substitution_ws_cumul_pb`, none of which
-survive on this branch: every step has to carry the typings that
-`Typing/PCUICSubstCongr.v` asks for.
+The de Bruijn work between them is done and the obligation is discharged;
+"The projection inside endpoint typing" below says how.
 
 ## 3c. `IotaRhsStatement` and the size induction, checked 2026-09-22
 
@@ -2174,6 +2167,54 @@ particular no type agreement, no Property 1 and no normalization.
 unbounded endpoint typing, so the two routes stand side by side as they do
 for relevant iota.
 
+### The projection inside endpoint typing
+
+`cumul_typing` no longer takes `ProjRhsStatement`, and it now takes no
+reduction obligation at all. Its `cumul_proj` case applies
+`PCUICBoundedProj.proj_rhs_typing_below`, whose bound is the rule's own
+typing premise, under the node's `PCUICCumulSize.cumul_size` by computation.
+
+The route through [PCUICBoundedProj.v](pcuic/theories/PCUICBoundedProj.v) is
+the one section 3b describes, with the two obstacles it recorded removed:
+
+1. the projection's typing is inverted at a bound
+   (`inversion_Proj_bounded`), which gives the scrutinee typed at an applied
+   inductive strictly below it, and the constructor application is inverted
+   there by `PCUICBoundedConstructSpine.construct_spine_of_typing`, as for
+   relevant iota. `construct_args_length_below` supplies the length premise
+   the iota rule carries as its own and `cumul_proj` does not;
+2. `proj_field_typing_below` types the projected argument at the entry of
+   `cstr_args` that `on_projection` stores the projection's type from. Under
+   the two let-freeness restrictions that invariant's smashing is the
+   identity, so the two lookups agree and only the SUBSTITUTIONS differ;
+3. `proj_args_conv_subslet2_below` relates those two substitutions, by
+   induction on the projection index. It is a `conv_subslet2` over the
+   declared context `arities ,,, ind_params ,,, skipn _ cstr_args` at the
+   constructor's instance on the left and the assigned type's on the right.
+   The base case is the parameter relation
+   `PCUICBoundedIota.construct_params_conv_subslet2_below` composed with
+   `PCUICChainProdInj.conv_subslet2_inds`; the step adds one field on the
+   left and one projection on the right, and its conversion is rule
+   `cumul_proj` itself at the smaller index, whose right endpoint is typed by
+   the induction hypothesis rather than by endpoint typing. That is why the
+   circularity section 3b recorded is not one;
+4. `proj_arg_typing_below` reads the result off the walk. The two sides are
+   sorted at the two INSTANCES of one declared sort, which
+   `compare_sort_instances_agree` reconciles, and
+   `Conversion/PCUICNormalRecord.declared_projection_domain` identifies the
+   stored `proj_type`, instantiated by the scrutinee and the parameters, with
+   the field type under the projections. That last identity is the de Bruijn
+   rearrangement upstream's `PCUICSR.v` performs inline; it was already in
+   the tree, written for record eta, and nothing new was needed for it.
+
+What this costs is `wfΣ`, sorted Property 1 with its sort coherence, the two
+let-freeness restrictions and `IndParamsStatement`. The last is the parameter
+substitution of PCUICValidityProj.v, which `cumul_typing` already applies as
+`deep_ind_params_subslet`; it is taken as a hypothesis in PCUICBoundedProj.v
+for the same reason PCUICValidityProj.v takes it. `proj_rhs_of_endpoint`
+states `ProjRhsStatement` itself from unbounded endpoint typing, so the two
+routes stand side by side as they do for the other two.
+
 ### Independent cofix-case endpoint typing
 
 `PCUICCoFixCaseTyping.cofix_case_rhs_typing` now proves
@@ -2212,12 +2253,10 @@ parameters and indices to the assigned ones; the bounded construct spine of
 [PCUICBoundedConstructSpine.v](pcuic/theories/PCUICBoundedConstructSpine.v)
 is where that starts. No new obligation replaced the two that were closed.
 
-[PCUICBoundedProj.v](pcuic/theories/PCUICBoundedProj.v) is how far that has
-been taken. The spine is reached and the projected argument is typed at its
-declared field type at a bound, and the identification with the stored
-projection type is set out as an induction on the projection index whose
-step is available. Section 3b above says what each of its results gives and
-what is left. `cumul_typing` still takes `ProjRhsStatement`.
+[PCUICBoundedProj.v](pcuic/theories/PCUICBoundedProj.v) carries that out,
+and `ProjRhsStatement` is discharged. See "The projection inside endpoint
+typing" below; section 3b records how the two obstacles it was said to be
+blocked on were removed.
 
 ### Algorithmic soundness without normalization
 

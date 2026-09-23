@@ -52,7 +52,14 @@ Definition CoFixCaseRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Ty
    Conversion/PCUICCoFixTyping.cofix_proj_rhs_typing. *)
 
 (** (G2e) Projection.  This one IS an inversion: the argument's type has to
-    be read off the constructor spine. *)
+    be read off the constructor spine.  It is a THEOREM,
+    PCUICBoundedProj.proj_rhs_of_endpoint, and it is no longer an argument of
+    [cumul_typing]: that file's [cumul_proj] case uses
+    PCUICBoundedProj.proj_rhs_typing_below, which reads the spine off the
+    bound the size induction hands it, exactly as the relevant iota case
+    does.  The statement is kept here because it is what the theorem's
+    unbounded form proves, and because a caller with endpoint typing in hand
+    may want it. *)
 Definition ProjRhsStatement {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ p args u arg T,
   Σ ;;; Γ |- tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args) : T ->
