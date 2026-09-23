@@ -7,8 +7,9 @@
     together with a sorted conversion from the type that spine lands at to
     the assigned one. Two things are still missing before relevant iota can
     use it, and this file supplies them, and then carries the result through
-    to [branch_spine_subst_stmt] of PCUICIotaTyping.v, which is what relevant
-    iota's typing waits on.
+    [branch_spine_subst_stmt] of PCUICIotaTyping.v to the iota case itself:
+    [iota_rhs_typing_below] types the relevant iota reduct at a bound, which
+    is the form the case of [cumul_typing] may use.
 
     The spine has consumed every argument. The rule's own length premise says
     so, and with the constructor telescope let-free, which is the standing
@@ -1116,6 +1117,76 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   exact (branch_spine_subst_below
            (gaps_below_of_cumul_typing hgaps (S (typing_size' ht))) ht
            (le_n _) declc hargs halpha hret hside).
+Qed.
+
+(** ** The iota case of endpoint typing
+
+    [IotaRhsStatement] for ONE instance, at a bound. This is what a case of
+    [Conversion/PCUICCumulTyping.cumul_typing] may use: [cumul_iota_rel]
+    carries the scrutinee's typing as a premise, and
+    [PCUICCumulSize.cumul_size] of the node is [S] of a maximum that includes
+    that premise's [typing_size'], so the bound the assembly asks for is the
+    size of the very derivation being analysed, and [GapsBelow] at it is what
+    [PCUICCumulSize.typing_cumulSpec0_size_ind] hands the case.
+
+    The proof is [PCUICIotaTyping.iota_rhs_typing] with its one use of
+    [branch_spine_subst_stmt] replaced by [branch_spine_subst_below]; the
+    rest, reading the branch's data off the [case_branch_typing] premise and
+    recognising [iota_red] as the substitution, is unconditional. *)
+Theorem iota_rhs_typing_below {n} (gaps : GapsBelow Σ n)
+    {Γ} {ci : case_info} {mdecl idecl c ui args p ps brs br indices}
+    (hc : Σ ;;; Γ |- mkApps (tConstruct ci.(ci_ind) c ui) args
+            : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) :
+  typing_size' hc < n ->
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+  case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl indices predctx ->
+  case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl ptm brs ->
+  nth_error brs c = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  Σ ;;; Γ |- iota_red ci.(ci_npar) p args br
+         : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]).
+Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+  intros hn predctx ptm isdecl hret hside hbrs hnth hargs.
+  (* the branch's own data, at index [c] of [ind_ctors] *)
+  destruct hbrs as [wfbrs brs_ty].
+  destruct (All2i_nth_error_r _ _ _ _ _ _ brs_ty hnth)
+    as [cdecl [hcdecl hbrdata]].
+  cbn in hbrdata.
+  destruct hbrdata as [halpha [hwfbrctx [hbody _]]].
+  (* the branch context and the context [iota_red] expands lets in are equal *)
+  pose proof (PCUICRenameTyp.case_branch_context_eq (ci := ci.(ci_ind))
+                (mdecl := mdecl) (cdecl := cdecl) (p := p) (br := br) halpha)
+    as hctxeq.
+  set (brctxty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm c cdecl)
+    in hbody |- *.
+  assert (hbrctx : brctxty.1 = inst_case_branch_context p br) by exact hctxeq.
+  (* the arguments form a substitution for it: only the arity equation is
+     needed, [mk_ctx_subst] does the rest *)
+  set (s := mk_ctx_subst brctxty.1 (List.skipn ci.(ci_npar) args)).
+  assert (hcs : context_subst brctxty.1 (List.skipn ci.(ci_npar) args) s).
+  { apply mk_ctx_subst_spec.
+    rw hbrctx /inst_case_branch_context inst_case_context_assumptions.
+    rw List.length_skipn hargs. lia. }
+  (* the spine, at the bound, which also sorts the case's type itself *)
+  destruct (branch_spine_subst_below gaps hc hn (conj isdecl hcdecl) hargs
+              halpha hret hside)
+    as (hsub & hss & hconv).
+  cbn zeta in hsub, hss, hconv.
+  (* [iota_red] is the substitution of [s] into the branch body *)
+  assert (hiota : iota_red ci.(ci_npar) p args br = subst0 s (bbody br)).
+  { rw /iota_red -hbrctx.
+    symmetry. exact (context_subst_subst_expand_lets _ _ _ _ 0 hcs). }
+  rw hiota.
+  eapply type_Cumul; [| exact hss | exact hconv].
+  epose proof (substitution (Γ := Γ) (Γ' := brctxty.1) (Δ := []) (s := s)
+                 hsub) as X.
+  cbn in X.
+  exact (X hbody).
 Qed.
 
 End BoundedIota.
