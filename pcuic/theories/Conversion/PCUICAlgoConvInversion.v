@@ -2015,7 +2015,6 @@ Context (hInj : DeepTypeCtorInjStatement Σ).
 
 Let gaps : CumulTypingStatement Σ :=
   cumul_typing hIndLF hCtorLF
-    PCUICDeepTypeJoin.sort_coherence_deep
     (PCUICSortedInjectivity.sorted_type_ctor_inj_of_deep hInj).
 
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=

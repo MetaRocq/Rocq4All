@@ -2258,6 +2258,65 @@ and `ProjRhsStatement` is discharged. See "The projection inside endpoint
 typing" below; section 3b records how the two obstacles it was said to be
 blocked on were removed.
 
+### The assumed-but-proved audit, 2026-09-23
+
+`checkclosure.py` reports every pair (statement, file) where the tree proves a
+named statement and some file still takes it as a hypothesis. Its ACTIONABLE
+list had 27 entries; one was a defect and it is fixed, and the rest are
+explained here so the list is not read again from scratch.
+
+The defect was `SortCoherence` in
+[PCUICCumulTyping.v](pcuic/theories/Conversion/PCUICCumulTyping.v).
+`Conversion/PCUICDeepTypeJoin.sort_coherence_deep` proves it from `wf` and
+unary normalization, and that section already has both, so parameterising over
+it bought a caller nothing: no caller can use `cumul_typing` without `norm`
+anyway. It is now a `Let` bound to that theorem, and `cumul_typing`'s type is
+down to `wf`, `DeepNormalizationIn`, the two telescope restrictions and sorted
+Property 1. The two call sites that passed the proof no longer do.
+
+The other entries fall into four kinds, none of them a defect.
+
+- The reported prover is not a proof. `Whred1CumulSpecStatement` of
+  Conversion/PCUICConvCheck.v is the environment-quantified LIFT of
+  `Whred1CumulSpecAtStatement`, so the three pairs at that name compare a
+  statement with a statement. `rename_case_data` and `rename_case_data_nren`
+  of Conversion/PCUICNormalRename.v take an `irrelevant_case_data` and rename
+  it, so the four pairs at `irrelevant_case_data` and `nren` compare a
+  construction with its own input.
+- The reported prover is conditional in a way the script cannot see, because
+  it reads only a `Proof using` list and not the section context in force.
+  `chain_tProd_inj_of` is `Proof using All` inside a section that takes
+  `gaps : CumulTypingStatement Σ`, so wiring it into PCUICTypeJoin.v would
+  close exactly the loop the bounded machinery exists to avoid.
+  `deep_no_sort_at_sProp` takes Property 1 and
+  `reduction_sound_from_normalization` takes `IrrelevantCaseTestConsistent`.
+- Wiring the proof in would trade a hypothesis for a NORMALIZATION dependency
+  in a file that has none. That is the five remaining `SortCoherence` entries,
+  in PCUICBoundedEndpoint.v, PCUICBoundedConstructSpine.v, PCUICSortedTelescope.v,
+  PCUICBoundedIota.v and PCUICBoundedProj.v, and the `IndParamsStatement`
+  entry in PCUICBoundedProj.v: their provers are `sort_coherence_deep` and
+  `deep_ind_params_subslet`, both of which need `DeepNormalizationIn`. The
+  consumer that has normalization, `cumul_typing`, applies both; keeping the
+  premise where the file has no normalization of its own is what keeps
+  "Algorithmic soundness without normalization" reachable.
+- `IrrelevantCaseTestConsistent` is proved on `wf` alone by
+  Conversion/PCUICNormalDet.irrelevant_case_test_consistent, and the assembly
+  in Conversion/PCUICAlgoConvInversion.v already discharges it there with a
+  `Let`, so no headline theorem carries it. The ten remaining entries are the
+  layers between the statement and its proof, PCUICInjectivity.v,
+  PCUICTypeJoin.v, PCUICRelevanceUnique.v, Conversion/PCUICWeakHead.v,
+  Conversion/PCUICChainProdInj.v and the algorithmic-conversion files, which
+  all sit UPSTREAM of PCUICNormalDet.v. Removing the premise there would make
+  the injectivity and telescope layers depend on uniqueness of normal forms,
+  which inverts the layering; the comment at the statement in
+  Conversion/PCUICNormal.v now says so, and says that it is a theorem, which
+  it did not.
+
+`Check` on `sound_closed` and `complete_closed` shows neither an
+endpoint-typing obligation, nor sort coherence, nor the irrelevant-match test:
+what is left in their types is `wf`, `DeepNormalizationIn`, the two telescope
+restrictions, Property 1, and for completeness the type-comparison obligation.
+
 ### Algorithmic soundness without normalization
 
 The target is a soundness proof with no `DeepNormalizationIn` premise,

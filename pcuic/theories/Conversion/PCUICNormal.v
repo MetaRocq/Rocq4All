@@ -929,7 +929,13 @@ Qed.
     corresponding successful case. The fixpoint/application overlap is also
     excluded: [dn_neutral_app] rejects fixpoint heads, and
     [PCUICNormalFixTests] checks the retained spine normalization and case
-    reduction. General consistency remains to be proved. *)
+    reduction. General consistency is a THEOREM,
+    Conversion/PCUICNormalDet.irrelevant_case_test_consistent, on [wf] alone:
+    it follows from uniqueness of normal forms. The statement is kept, and
+    taken as a premise by the layers between the two, so that the injectivity
+    and telescope files do not have to depend on the determinism of normal
+    forms; the assembly in Conversion/PCUICAlgoConvInversion.v discharges it
+    with that theorem. *)
 Definition IrrelevantCaseTestConsistent {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ci p c brs (d d' : irrelevant_case_data Σ Γ ci p c brs) nl nr nl' nr',
     deep_type Σ (ic_context d) (ic_left d) nl (ic_sort d) ->
