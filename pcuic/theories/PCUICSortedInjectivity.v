@@ -31,11 +31,14 @@
     consumers of the old statement keep working and the development has ONE
     injectivity assumption, not two.
 
-    The inductive case needs no strengthening. [conv_spine] already carries
-    each product's sorting along the declared arity, so the parameter and
-    index comparisons it returns are usable as they stand; the sorted
-    agreement repeats that case verbatim. Likewise the sort case, whose
-    conclusion is a [compare_sort] and carries no conversion at all. *)
+    Two of the four cases are repeated verbatim, and two are strengthened.
+    The inductive case needs nothing: [conv_spine] already carries each
+    product's sorting along the declared arity, so the parameter and index
+    comparisons it returns are usable as they stand. Neither does the sort
+    case, whose conclusion is a [compare_sort] and carries no conversion at
+    all. The product case is the one this file is for, and the NEUTRAL case
+    is strengthened in the same way, asking the two sides to be typed at the
+    conversion's own sort rather than at sorts of their own. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -88,8 +91,10 @@ Inductive sorted_type_ctor_agree {cf : checker_flags} (Σ : global_env_ext)
     sorted_type_ctor_agree Σ Γ pb (mkApps (tInd i u) args)
       (mkApps (tInd i u') args')
 
-(** Two neutrals: the conversion is the one the caller already had, so it is
-    sorted by the caller's own two typings rather than by the assumption. *)
+(** Two neutrals, and this case is strengthened as well: the two sides are
+    typed at ONE sort, the conversion's own. The caller's premises do not give
+    that, typing the two sides at sorts of their own, so this asks for
+    something in the same way the product case does. *)
 | stca_ne : forall A B s,
     whne Σ Γ A -> whne Σ Γ B -> sconv Σ Γ A B s ->
     sorted_type_ctor_agree Σ Γ pb A B.

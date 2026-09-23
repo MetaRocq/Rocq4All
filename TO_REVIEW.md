@@ -5,11 +5,13 @@ dated entries below also preserve earlier stages of the development.
 
 **2026-09-23: Property 1 is assumed in its SORTED form. Needs a ruling.**
 [`PCUICSortedInjectivity.v`](pcuic/theories/PCUICSortedInjectivity.v) states
-`SortedTypeCtorInjStatement`, which differs from `TypeCtorInjStatement` in the
-product case alone: the domain and codomain comparisons come with their two
-endpoints typed at the sort the comparison is indexed by. The inductive case
-is unchanged, `conv_spine` already carrying each product's sorting, and so is
-the sort case.
+`SortedTypeCtorInjStatement`. Its premises are those of
+`TypeCtorInjStatement` verbatim, and two of the four cases of its conclusion
+are strengthened: the product case, whose domain and codomain comparisons now
+come with their two endpoints typed at the sort the comparison is indexed by,
+and the neutral case, whose two sides are now typed at the conversion's own
+sort rather than at sorts of their own. The inductive case is unchanged,
+`conv_spine` already carrying each product's sorting, and so is the sort case.
 
 The reason is that the old form is unusable inside the proof of endpoint
 typing. It returns conversions at existential sorts `s1` and `s2` and nothing
