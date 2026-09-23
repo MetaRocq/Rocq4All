@@ -343,10 +343,10 @@ Qed.
     spines: route A relates the constructor's own index spine to the case's,
     and route B relates it to the branch type's. Route B already takes the
     package ([branch_ctx_conv_subslet2_of_spine]), so it is bounded as it
-    stands. Route A is not: it is cut out of the ONE-context relation over
+    stands. Route A was not: it was cut out of the ONE-context relation over
     the whole declared telescope at the constructor's instance, which is the
     instance move the two-instance form exists to avoid, and the narrowing
-    along [pred_ctx_indices_rel_ui] that follows it wants the case's
+    along [pred_ctx_indices_rel_ui] that follows it wanted the case's
     parameters typed at the constructor's instance for the same reason.
 
     In the two-instance form that composition is SHORTER, not longer, and
@@ -358,7 +358,8 @@ Qed.
     sides that [pred_ctx_index_conv] states.
 
     Route A is the index block of the spine, walked as the parameters were,
-    and its three inputs are all in hand:
+    and it is [construct_indices_conv_subslet2_below] below. Its three inputs
+    are in hand, and each is where the parameter block's was:
 
     - the block itself, with the type it lands at named:
       [PCUICChainProdInj.conv_spine_ass_block] cuts the spine at the
@@ -379,12 +380,198 @@ Qed.
       through [conv_subslet2_left] is the subslet, and the
       [cstr_concl_spine] composition that produces it has already been paid
       for inside that theorem. Route B's own input is package-based too: it
-      is assembled in [PCUICChainProdInj.branch_spine_subst_of] from the
-      telescope relation that [branch_ctx_conv_subslet2_of_spine] reads off
-      the package and from [conv_subslet2_inds], which asks only for the two
-      instances' consistency and their comparison.
+      is the telescope relation that [branch_ctx_conv_subslet2_of_spine]
+      reads off the package, extended by [conv_subslet2_inds], which asks
+      only for the two instances' consistency and their comparison.
 
-    [conv_spine_conv_subslet2] on those two subslets then gives route A, and
-    symmetry and transitivity compose it with route B. *)
+    [conv_spine_conv_subslet2] on those two subslets gives route A. What is
+    left of the index relation is the composition itself: symmetry on route A
+    and transitivity with route B, both taken along a [conv_ctx_rel] between
+    the two index telescopes route A's sides are stated over.
+    [PCUICChainProdInj.ind_indices_rel_gen] produces exactly that relation,
+    moving the parameters and the instance at once, but it asks for the
+    parameter relation as a ONE-context [conv_subslet] at the constructor's
+    instance, while [construct_params_conv_subslet2_below] supplies it in the
+    two-context form. Reconciling those two shapes is the next step. *)
+
+(** The INDEX relation, at the two instances, inside endpoint typing: route A.
+
+    The parameter block's counterpart, one block further in. The spine
+    [construct_at_ind_below] returns walks the inductive's declared arity, so
+    cutting it at the parameters with [conv_spine_ass_block] leaves a walk of
+    the index telescope AT THE PARAMETERS THE CONSTRUCTOR GAVE, which is the
+    context the relation is stated over on the left; the right context is the
+    same telescope at the case's parameters and instance, where the caller's
+    own [ctx_inst] puts the assigned type's indices.
+
+    The two subslets the walk needs come from the two sides it relates. The
+    right one is the second half of that [ctx_inst], split off as
+    [construct_spine_data2_below] splits off the first. The left one is the
+    left projection of route B, [PCUICChainProdInj.cstr_indices_conv_rel],
+    which relates the constructor's index spine to the branch type's over
+    exactly this context and is itself reached from the package, through the
+    telescope relation [branch_ctx_conv_subslet2_of_spine] reads off it and
+    the [inds] block [conv_subslet2_inds] supplies.
+
+    The left list is the constructor's own index spine, written at the
+    canonical substitution the branch context's arguments form: the package's
+    is that one, [context_subst] being functional. *)
+Theorem construct_indices_conv_subslet2_below {n} (gaps : GapsBelow Σ n)
+    {Γ ind k u puinst args iargs mdecl idecl cdecl}
+    (d : Σ ;;; Γ |- mkApps (tConstruct ind k u) args
+                  : mkApps (tInd ind puinst) iargs) :
+  typing_size' d < n ->
+  declared_constructor Σ (ind, k) mdecl idecl cdecl ->
+  #|args| = (ind_npars mdecl + context_assumptions (cstr_args cdecl))%nat ->
+  consistent_instance_ext Σ (ind_universes mdecl) puinst ->
+  subslet Σ Γ (List.rev iargs)
+    ((ind_params mdecl ,,, ind_indices idecl)@[puinst]) ->
+  conv_subslet2 (Σ := Σ) Γ
+    (List.rev (map (fun t => subst0
+         ((mk_ctx_subst
+             (inst_case_context (firstn (ind_npars mdecl) args) u
+                (cstr_branch_context ind mdecl cdecl))
+             (skipn (ind_npars mdecl) args)
+           ++ List.rev (firstn (ind_npars mdecl) args))
+          ++ inds (inductive_mind ind) u (ind_bodies mdecl))
+         (subst_instance u t)) (cstr_indices cdecl)))
+    (List.rev (skipn (ind_npars mdecl) iargs))
+    (inst_case_context (firstn (ind_npars mdecl) args) u (ind_indices idecl))
+    (inst_case_context (firstn (ind_npars mdecl) iargs) puinst
+       (ind_indices idecl)).
+Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+  intros hn declc hargs cu' hsr.
+  pose proof (wfΓ := typing_wf_local d).
+  destruct (on_declared_inductive (proj1 declc)) as [oni _].
+  pose proof (enp := onNpars oni).
+  pose proof (hass := hIndLF _ _ _ (proj1 declc)).
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  pose proof (wfΞ := ind_params_indices_wf_local (proj1 declc)).
+  pose proof (elsr := subslet_length hsr).
+  assert (eli : #|iargs| = (ind_npars mdecl + #|ind_indices idecl|)%nat)
+    by (pose proof (assumption_context_len hassp); len in elsr; lia).
+  (* the caller's arguments, split into the parameters and the indices: the
+     second half is the RIGHT subslet of the block *)
+  assert (hsplit : subslet Σ Γ (List.rev (firstn (ind_npars mdecl) iargs))
+                     ((ind_params mdecl)@[puinst])
+                   × subslet Σ Γ (List.rev (skipn (ind_npars mdecl) iargs))
+                       (inst_case_context (firstn (ind_npars mdecl) iargs)
+                          puinst (ind_indices idecl))).
+  { rw subst_instance_app_ctx in hsr.
+    destruct (subslet_app_inv hsr) as [hp hi].
+    rw skipn_rev in hp, hi. rw firstn_rev in hi.
+    assert (e : (#|iargs| - #|(ind_indices idecl)@[puinst]|)%nat
+                = ind_npars mdecl) by (len; lia).
+    rw e in hp, hi.
+    split; [exact hp|exact hi]. }
+  destruct hsplit as [hsrp hsri].
+  assert (hlenp : #|firstn (ind_npars mdecl) iargs| = ind_npars mdecl)
+    by (rw length_firstn; lia).
+  assert (hleni : #|skipn (ind_npars mdecl) iargs| = #|ind_indices idecl|)
+    by (rw length_skipn; lia).
+  (* the package, and the telescope relation route B is assembled from *)
+  pose proof (hpack := construct_spine_data2_below gaps d hn declc hargs cu'
+                         hsr).
+  rw -(firstn_skipn (ind_npars mdecl) iargs) in hpack.
+  destruct (branch_ctx_conv_subslet2_of_spine declc wfΞ hass wfΓ hpack hlenp
+              hleni)
+    as (cu & _ & hui & ss0 & harity & _ & htel & hcsa & hcsfull).
+  (* the package's branch substitution IS the canonical one *)
+  assert (harity0 : context_assumptions
+                      (inst_case_context (firstn (ind_npars mdecl) args) u
+                         (cstr_branch_context ind mdecl cdecl))
+                    = #|skipn (ind_npars mdecl) args|).
+  { rw /inst_case_context context_assumptions_subst_context
+       context_assumptions_subst_instance cstr_branch_context_assumptions.
+    rw length_skipn hargs. lia. }
+  assert (ess0 : ss0 = mk_ctx_subst
+                    (inst_case_context (firstn (ind_npars mdecl) args) u
+                       (cstr_branch_context ind mdecl cdecl))
+                    (skipn (ind_npars mdecl) args))
+    by exact (context_subst_fun hcsa (mk_ctx_subst_spec harity0)).
+  rw -ess0.
+  assert (hlenss0 : #|ss0| = #|cstr_args cdecl|).
+  { pose proof (h := context_subst_length hcsa). len in h. lia. }
+  assert (hlenss1 : #|mk_ctx_subst
+                       (inst_case_context (firstn (ind_npars mdecl) iargs)
+                          puinst (cstr_branch_context ind mdecl cdecl))
+                       (skipn (ind_npars mdecl) args)| = #|cstr_args cdecl|).
+  { pose proof (h := context_subst_length (mk_ctx_subst_spec harity)).
+    len in h. lia. }
+  assert (hlen0 : #|firstn (ind_npars mdecl) args| = #|ind_params mdecl|).
+  { rw length_firstn -(assumption_context_len hassp) enp. lia. }
+  assert (hlen1 : #|firstn (ind_npars mdecl) iargs| = #|ind_params mdecl|)
+    by (rw -(assumption_context_len hassp) enp; exact hlenp).
+  (* the arities' block put in front, so that the relation covers the
+     declaration's full context *)
+  assert (hdecl : conv_subslet2 (Σ := Σ) Γ
+                    ((ss0 ++ List.rev (firstn (ind_npars mdecl) args))
+                     ++ inds (inductive_mind ind) u (ind_bodies mdecl))
+                    ((mk_ctx_subst
+                        (inst_case_context (firstn (ind_npars mdecl) iargs)
+                           puinst (cstr_branch_context ind mdecl cdecl))
+                        (skipn (ind_npars mdecl) args)
+                      ++ List.rev (firstn (ind_npars mdecl) iargs))
+                     ++ inds (inductive_mind ind) puinst (ind_bodies mdecl))
+                    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                                      ,,, cstr_args cdecl)@[u])
+                    ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
+                                      ,,, cstr_args cdecl)@[puinst])).
+  { pose proof (hinds := conv_subslet2_inds (Γ := Γ) declc.p1 cu cu' hui wfΓ).
+    pose proof (h := conv_subslet2_app
+                       ((ind_params mdecl ,,, cstr_args cdecl)@[u])
+                       ((ind_params mdecl ,,, cstr_args cdecl)@[puinst])
+                       ((arities_context (ind_bodies mdecl))@[u])
+                       ((arities_context (ind_bodies mdecl))@[puinst])
+                       htel hinds).
+    rw !PCUICUnivSubstitutionConv.subst_instance_app_ctx in h.
+    rw !PCUICUnivSubstitutionConv.subst_instance_app_ctx -!app_context_assoc.
+    exact h. }
+  (* route B, and its LEFT projection: the block's LEFT subslet *)
+  pose proof (hB := cstr_indices_conv_rel (firstn (ind_npars mdecl) args)
+                      (firstn (ind_npars mdecl) iargs) ss0
+                      (mk_ctx_subst
+                         (inst_case_context (firstn (ind_npars mdecl) iargs)
+                            puinst (cstr_branch_context ind mdecl cdecl))
+                         (skipn (ind_npars mdecl) args))
+                      declc wfΞ hass wfΓ cu cu' hui hdecl hlenss0 hlenss1
+                      hlen0 hlen1 eq_refl eq_refl).
+  rw /subst_instance /PCUICUnivSubst.subst_instance_list in hB.
+  rw !map_map_compose in hB.
+  pose proof (hsl := conv_subslet2_left hB).
+  (* the block itself: the spine, cut at the parameters *)
+  destruct (construct_at_ind_below gaps d hn declc hargs)
+    as (sub & l & s0 & _ & _ & _ & hlenl & hcs & _ & _ & hspine & hpars & hidx).
+  assert (esub : sub = ss0 ++ List.rev (firstn (ind_npars mdecl) args))
+    by exact (context_subst_fun hcs hcsfull).
+  rw (ind_type_arity (u := u) (proj1 declc)) in hspine.
+  rw subst_instance_app_ctx it_mkProd_or_LetIn_app in hspine.
+  subst sub.
+  assert (ecap : context_assumptions ((ind_params mdecl)@[u]) = ind_npars mdecl)
+    by (rw context_assumptions_subst_instance; exact enp).
+  assert (hle : context_assumptions ((ind_params mdecl)@[u])
+                <= #|map (subst0 (ss0 ++ List.rev (firstn (ind_npars mdecl) args)))
+                        l|).
+  { rw ecap length_map hlenl context_assumptions_app. lia. }
+  destruct (conv_spine_ass_block ((ind_params mdecl)@[u])
+              (assumption_context_subst_instance u _ hassp) hle hspine)
+    as [_ sp2].
+  rw ecap hpars hidx in sp2.
+  rw subst_it_mkProd_or_LetIn in sp2.
+  refine (conv_spine_conv_subslet2 (Σ := Σ)
+            (inst_case_context (firstn (ind_npars mdecl) args) u
+               (ind_indices idecl))
+            (inst_case_context (firstn (ind_npars mdecl) iargs) puinst
+               (ind_indices idecl))
+            wfΓ _ _ _ _ sp2 hsl hsri).
+  { exact (assumption_context_subst_ctx _ _ _
+             (assumption_context_subst_instance u _ hassi)). }
+  { exact (assumption_context_subst_ctx _ _ _
+             (assumption_context_subst_instance puinst _ hassi)). }
+  { len. }
+  { rw length_map (cstr_indices_length declc) /inst_case_context
+       context_assumptions_subst_context context_assumptions_subst_instance
+       (assumption_context_len hassi). reflexivity. }
+Qed.
 
 End BoundedIota.
