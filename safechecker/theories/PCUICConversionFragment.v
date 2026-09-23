@@ -81,21 +81,20 @@ Section Soundness.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
   {norm : DeepNormalizationIn Σ}.
 (** Endpoint typing is no longer a hypothesis: [sound_closed] now derives it
-    from the two remaining endpoint-typing obligations through [cumul_typing].
-    The relevant iota one is no longer among them: PCUICBoundedIota types that
-    reduct at a bound, which is what the size induction behind [cumul_typing]
-    hands its [cumul_iota_rel] case. *)
-Context (hCase : CaseRightStatement Σ)
-        (hProjRed : ProjRhsStatement Σ).
+    from the ONE remaining endpoint-typing obligation through [cumul_typing].
+    Neither the relevant iota reduct nor the match congruence's right endpoint
+    is among them any more: both are read off the bound the size induction
+    behind [cumul_typing] hands the case that needs them. *)
+Context (hProjRed : ProjRhsStatement Σ).
 Context (hInj : DeepTypeCtorInjStatement Σ).
 
 Theorem sound_checked_telescopes Γ pb t u A :
   check_conversion_telescopes Σ.1 = true ->
   conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
-Proof using wfΣ norm hCase hProjRed hInj.
+Proof using wfΣ norm hProjRed hInj.
   intro h. destruct (check_conversion_telescopes_sound h) as [hI hC].
   exact (sound_closed (wfΣ := wfΣ) hI hC
-           hCase hProjRed hInj Γ pb t u A).
+           hProjRed hInj Γ pb t u A).
 Qed.
 
 Context (hTypeComplete : DeepTypeComparisonComplete Σ).
@@ -104,11 +103,11 @@ Theorem coincidence_checked_telescopes Γ pb t u A :
   check_conversion_telescopes Σ.1 = true ->
   (cumulSpec0 typing Σ Γ pb t u A -> conv_check Σ Γ pb t u A) ×
   (conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A).
-Proof using wfΣ norm hCase hProjRed hInj
+Proof using wfΣ norm hProjRed hInj
   hTypeComplete.
   intro h. destruct (check_conversion_telescopes_sound h) as [hI hC].
   exact (coincidence (wfΣ := wfΣ) hI hC
-           hCase hProjRed hInj hTypeComplete
+           hProjRed hInj hTypeComplete
            Γ pb t u A).
 Qed.
 End Soundness.
