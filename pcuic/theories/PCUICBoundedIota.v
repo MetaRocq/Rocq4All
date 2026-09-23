@@ -6,7 +6,9 @@
     arguments as an [arity_spine] along the declared constructor type,
     together with a sorted conversion from the type that spine lands at to
     the assigned one. Two things are still missing before relevant iota can
-    use it, and this file supplies them.
+    use it, and this file supplies them, and then carries the result through
+    to [branch_spine_subst_stmt] of PCUICIotaTyping.v, which is what relevant
+    iota's typing waits on.
 
     The spine has consumed every argument. The rule's own length premise says
     so, and with the constructor telescope let-free, which is the standing
@@ -39,7 +41,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSortedInjectivity
   PCUICGlobalEnv PCUICWeakeningEnv PCUICWeakeningEnvTyp
   PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp PCUICSubstCongr
-  PCUICSortedTelescope PCUICConstructSpine PCUICBoundedConstructSpine.
+  PCUICSortedTelescope PCUICConstructSpine PCUICBoundedConstructSpine
+  PCUICIotaTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICWeakHead
   PCUICChainProdInj PCUICAlgoConvCompleteness.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
@@ -333,9 +336,9 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   rw e1 e2 hpars. exact hrel.
 Qed.
 
-(** ** What [branch_spine_subst_stmt] still needs from here
+(** ** How [branch_spine_subst_stmt] is reached from here
 
-    Of the statement's three components, the first is now reachable: it is
+    Of the statement's three components, the first is
     [PCUICChainProdInj.branch_ctx_subslet_alpha_of_spine] applied to
     [construct_spine_data2_below], and it asks for nothing else. The second,
     the predicate applied to the indices and the scrutinee, is
@@ -400,20 +403,20 @@ Qed.
     [conv_subslet] at the constructor's instance and so could not be used
     from here.
 
-    The index relation is therefore no longer what the third component waits
-    on, and neither is the scrutinee's entry, the other half of the
-    predicate's spine: [construct_app_conv_ambient_below] below is the bounded
-    form of the reindexing [PCUICChainProdInj.branch_spine_subst_of] closes
-    that spine with, and it is SHORTER than the unbounded one, because the
-    walk's own sorted conversion is already the evidence [cumul_Cumul] asks
-    for, so the weak-head collapse that costs (O2) and subject reduction
-    there is not needed here.
+    The other half of the predicate's spine is the scrutinee's entry:
+    [construct_app_conv_ambient_below] below is the bounded form of the
+    reindexing [PCUICChainProdInj.branch_spine_subst_of] closes that spine
+    with, and it is SHORTER than the unbounded one, because the walk's own
+    sorted conversion is already the evidence [cumul_Cumul] asks for, so the
+    weak-head collapse that costs (O2) and subject reduction there is not
+    needed here.
 
-    What is left is the assembly itself, [branch_spine_subst_of] redone
-    against this file's results. Its other two ingredients are already
-    unconditional: [PCUICChainProdInj.pred_spine_typed] and
-    [PCUICCasePredicate.case_predicate_spine_subst_split] both rest on [wfΣ]
-    alone. *)
+    [branch_spine_subst_below] is then that theorem redone against these
+    results, with nothing else changed: the predicate's own spine, the split
+    of the predicate context at the scrutinee's declaration and the branch
+    type's shape all rest on [wfΣ] alone. [branch_spine_subst_of_endpoint]
+    reads it at the caller's own derivation, so the statement itself follows
+    from endpoint typing. *)
 
 (** Route B inside endpoint typing: the constructor's own index spine against
     the BRANCH TYPE's, over the inductive's index telescope at the two
@@ -872,6 +875,247 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF.
   rw -eargs in hcv.
   exact (cumul_Cumul typing Σ Γ Conv _ _ _ _ _ hcv (sconv_right hsc)
            (sconv_conv hsc)).
+Qed.
+
+(** ** The assembly
+
+    [branch_spine_subst_stmt] of PCUICIotaTyping.v, proved inside endpoint
+    typing. This is [PCUICChainProdInj.branch_spine_subst_of] with its three
+    calls into the algorithmic layer replaced by this file's results, and
+    nothing else changed: the predicate's own spine, the split of the
+    predicate context at the scrutinee's declaration and the branch type's
+    shape are all unconditional, resting on [wfΣ] alone.
+
+    What the three replacements cost is the two premises this file's results
+    ask their caller for, and the case rule supplies both: the assigned
+    instance's consistency is the [cons] field of [case_side_conditions], and
+    the arguments of the assigned type are its [ind_inst], which is a
+    [ctx_inst] over the declared telescope and therefore the [subslet] the
+    package wants, the telescope being let-free. *)
+Theorem branch_spine_subst_below {n} (gaps : GapsBelow Σ n)
+    {Γ} {ci : case_info} {mdecl idecl cdecl c ui args p indices br ps}
+    (d : Σ ;;; Γ |- mkApps (tConstruct ci.(ci_ind) c ui) args
+           : mkApps (tInd ci.(ci_ind) p.(puinst)) (p.(pparams) ++ indices)) :
+  typing_size' d < n ->
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := it_mkLambda_or_LetIn predctx p.(preturn) in
+  declared_constructor Σ (ci.(ci_ind), c) mdecl idecl cdecl ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  eq_context_upto_names br.(bcontext)
+    (cstr_branch_context ci.(ci_ind) mdecl cdecl) ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+  case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl indices predctx ->
+  let brctxty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm c cdecl in
+  let s := mk_ctx_subst brctxty.1 (List.skipn ci.(ci_npar) args) in
+  subslet Σ Γ s brctxty.1
+  × (Σ ;;; Γ |- mkApps ptm
+                  (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args])
+              : tSort ps)
+  × cumulSpec0 typing Σ Γ Conv (subst0 s brctxty.2)
+      (mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]))
+      (tSort ps).
+Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+  intros hn predctx ptm declc hargs halpha hret hside brctxty s.
+  pose proof (wfΓ := typing_wf_local d).
+  pose proof (hass := hIndLF _ _ _ declc.p1).
+  pose proof (wfΞ := ind_params_indices_wf_local declc.p1).
+  destruct (assumption_context_app _ _ hass) as [hassi hassp].
+  destruct (on_declared_inductive declc.p1) as [oni _].
+  pose proof (hnp := onNpars oni).
+  pose proof (hside0 := hside).
+  destruct hside0
+    as [eqnpars wfpred cu wfpctx convpctx allowelim elimrel indinst notcofin].
+  assert (hlenp : #|p.(pparams)| = ind_npars mdecl) by exact (proj1 wfpred).
+  assert (hleni : #|indices| = #|ind_indices idecl|).
+  { pose proof (h := ctx_inst_length indinst).
+    rw context_assumptions_rev context_assumptions_subst_instance
+      context_assumptions_app length_app (assumption_context_len hassi) in h.
+    lia. }
+  (* the two premises this file's results ask for, both from the case rule:
+     the assigned type's arguments as a subslet, and the length premise at the
+     declared telescope rather than at the branch's context *)
+  assert (hsr : subslet Σ Γ (List.rev (p.(pparams) ++ indices))
+                  ((ind_params mdecl ,,, ind_indices idecl)@[p.(puinst)])).
+  { pose proof (wfΔ := ind_telescope_wf_local declc.p1 cu wfΞ wfΓ).
+    pose proof (h := ctx_inst_subslet wfΔ indinst).
+    rw (context_subst_assumption_rev
+          (assumption_context_subst_instance _ _ hass)
+          (ctx_inst_context_subst indinst)) in h.
+    exact h. }
+  assert (hargs' : #|args|
+                   = (ind_npars mdecl
+                      + context_assumptions (cstr_args cdecl))%nat).
+  { pose proof (e := eq_context_upto_names_context_assumptions _ _ halpha).
+    rw cstr_branch_context_assumptions in e. rw hargs eqnpars e. reflexivity. }
+  (* the assigned type's arguments, cut at the parameters: this is the only
+     place the bounded results' phrasing differs from the unbounded ones *)
+  assert (efp : firstn (ind_npars mdecl) (p.(pparams) ++ indices)
+                = p.(pparams)).
+  { rw firstn_app hlenp Nat.sub_diag firstn_O app_nil_r firstn_all2;
+      [lia|reflexivity]. }
+  assert (efi : skipn (ind_npars mdecl) (p.(pparams) ++ indices) = indices).
+  { relativize (ind_npars mdecl); [apply skipn_all_app|lia]. }
+  split.
+  - (* the first component: the branch context's subslet, off the package *)
+    rw /s /brctxty -eqnpars.
+    exact (branch_ctx_subslet_alpha_of_spine declc wfΞ hass wfΓ
+             (construct_spine_data2_below gaps d hn declc hargs' cu hsr)
+             hlenp hleni halpha).
+  - (* the second: the predicate applied to the indices and the scrutinee *)
+    destruct (pred_spine_typed (c := mkApps (tConstruct ci c ui) args)
+                wfΓ declc.p1 hside d hret) as (hptm & htyped & sP & spP).
+    split; [exact htyped|].
+    (* the predicate context, split at the scrutinee's declaration *)
+    destruct (case_predicate_spine_subst_split wfΓ declc.p1 hside d)
+      as (na & ty & Δidx & sind & epred & hcsidx & hsubidx & hidxalpha & hty).
+    assert (eexp : expand_lets_ctx (ind_params mdecl) (ind_indices idecl)
+                   = ind_indices idecl)
+      by exact (expand_lets_ctx_assumption_context _ _ hassp).
+    rw eexp in hidxalpha.
+    assert (hassP : assumption_context
+                      (inst_case_context p.(pparams) p.(puinst)
+                         (ind_indices idecl)))
+      by exact (assumption_context_subst_ctx _ _ _
+                  (assumption_context_subst_instance _ _ hassi)).
+    assert (hassidx : assumption_context Δidx)
+      by exact (assumption_context_alpha (eq_context_upto_names_sym hidxalpha)
+                  hassP).
+    pose proof (hlenidx := context_subst_assumptions_length hcsidx).
+    assert (hlenidx2 : #|indices| = #|Δidx|)
+      by (rw -(assumption_context_len hassidx); lia).
+    pose proof (esind := context_subst_assumption_rev hassidx hcsidx).
+    rw esind in hty.
+    (* the predicate's own spine, cut at the index block *)
+    pose proof (spfull := arity_spine_it_mkProd_or_LetIn_sort
+                            (typing_wf_sort wfΣ hret) spP).
+    rw epred in spfull.
+    destruct (arity_spine_split Δidx (tProd na ty (tSort ps)) indices
+                [mkApps (tConstruct ci c ui) args] (tSort ps) hassidx
+                ltac:(lia) spfull) as (sp1 & sp2).
+    cbn in sp1, sp2. rw hty in sp1, sp2.
+    (* the index block, read at the predicate context's own binder names and
+       as a one-context relation *)
+    pose proof (hidxrel := pred_ctx_index_conv_below gaps d hn declc hargs' cu
+                             hsr).
+    rw efp efi in hidxrel.
+    pose proof (hconv := conv_subslet_alpha
+                  (conv_subslet_of_conv_subslet2_diag hidxrel eq_refl)
+                  (eq_context_upto_names_sym hidxalpha)).
+    assert (hlenI1 : #|indices|
+                     = #|map (fun t : term => subst0
+                           ((mk_ctx_subst (inst_case_context p.(pparams)
+                                p.(puinst) (cstr_branch_context ci mdecl cdecl))
+                                (skipn (ind_npars mdecl) args)
+                             ++ List.rev p.(pparams))
+                            ++ inds (inductive_mind ci) p.(puinst)
+                                 (ind_bodies mdecl))
+                           (subst_instance p.(puinst) t)) (cstr_indices cdecl)|).
+    { rw length_map (cstr_indices_length declc)
+        (assumption_context_len hassi). exact hleni. }
+    assert (hlen1 : #|indices| = context_assumptions Δidx) by lia.
+    assert (sp1' : arity_spine (Σ := Σ) Γ
+                     (it_mkProd_or_LetIn Δidx (tProd na ty (tSort ps)))
+                     (indices ++ [])
+                     (tProd na (mkApps (tInd ci p.(puinst))
+                                  (p.(pparams) ++ indices)) (tSort ps)))
+      by (rw app_nil_r; exact sp1).
+    pose proof (hcas1 := conv_arity_spine_of_conv_subslet (aa := []) Δidx
+                           hassidx hlen1 hlenI1 hconv sp1').
+    rw !app_nil_r in hcas1.
+    (* the scrutinee's entry, at the ambient type, which is what the last
+       declaration of the predicate context prescribes *)
+    pose proof (hscr := construct_app_conv_ambient_below gaps d hn declc hargs'
+                          cu hsr).
+    rw efp in hscr.
+    depelim sp2.
+    assert (hcas2 : conv_arity_spine (Σ := Σ) Γ
+                      (tProd na (mkApps (tInd ci p.(puinst))
+                                   (p.(pparams) ++ indices)) (tSort ps))
+                      [mkApps (tConstruct ci c ui) args]
+                      [mkApps (tConstruct ci c p.(puinst))
+                         (p.(pparams) ++ skipn (ind_npars mdecl) args)]
+                      (tSort ps)).
+    { econstructor; [exact t|exact hscr|]. cbn. constructor. }
+    pose proof (hcas := conv_arity_spine_app hcas1 hcas2).
+    assert (hptm' : Σ ;;; Γ |- ptm
+                     : it_mkProd_or_LetIn (Δidx ,, vass na ty) (tSort ps)).
+    { rw -epred. exact hptm. }
+    pose proof (hfin := cumul_mkApps_conv_arity_spine hcas ptm ptm
+                          (cumul_Refl typing Σ Γ Conv ptm _ hptm')).
+    (* and the branch type's own shape *)
+    assert (ealpha : eq_context_upto_names
+                       (inst_case_context p.(pparams) p.(puinst)
+                          (cstr_branch_context ci mdecl cdecl)) brctxty.1).
+    { rw /brctxty case_branch_type_fst
+         (PCUICRenameTyp.case_branch_context_eq halpha).
+      apply eq_context_upto_names_sym.
+      exact (PCUICRenameTyp.inst_case_context_alpha _ _ _ _ halpha). }
+    assert (harity : context_assumptions brctxty.1
+                     = #|skipn (ci_npar ci) args|).
+    { rw -(eq_context_upto_names_context_assumptions _ _ ealpha).
+      rw /inst_case_context context_assumptions_subst_context
+              context_assumptions_subst_instance
+              cstr_branch_context_assumptions.
+      rw length_skipn hargs.
+      pose proof (e := eq_context_upto_names_context_assumptions _ _ halpha).
+      rw cstr_branch_context_assumptions in e. lia. }
+    pose proof (hcs := mk_ctx_subst_spec harity).
+    assert (hlens : #|s| = #|cstr_args cdecl|).
+    { pose proof (h := context_subst_length hcs).
+      rw -(All2_length ealpha) inst_case_context_length
+              cstr_branch_context_length in h.
+      rw /s -h. reflexivity. }
+    assert (hlenrevp : #|List.rev p.(pparams)| = #|ind_params mdecl|).
+    { len. rw hlenp -hnp. now rw (assumption_context_len hassp). }
+    assert (harity1 : context_assumptions
+                        (inst_case_context p.(pparams) p.(puinst)
+                           (cstr_branch_context ci mdecl cdecl))
+                      = #|skipn (ci_npar ci) args|)
+      by (rw (eq_context_upto_names_context_assumptions _ _ ealpha);
+          exact harity).
+    assert (es : mk_ctx_subst (inst_case_context p.(pparams) p.(puinst)
+                    (cstr_branch_context ci mdecl cdecl))
+                   (skipn (ci_npar ci) args) = s).
+    { symmetry.
+      exact (context_subst_fun hcs
+               (context_subst_eq_context_alpha ealpha
+                  (mk_ctx_subst_spec harity1))). }
+    rw eqnpars in hfin. rw es in hfin.
+    (* the two presentations of the branch type's index spine *)
+    assert (emap : forall x : term,
+              subst0 ((s ++ List.rev p.(pparams))
+                      ++ inds (inductive_mind ci) p.(puinst) (ind_bodies mdecl))
+                (subst_instance p.(puinst) x)
+              = subst0 s (subst (List.rev p.(pparams)) #|cstr_args cdecl|
+                   (subst (inds (inductive_mind ci) p.(puinst)
+                             (ind_bodies mdecl))
+                      (#|ind_params mdecl| + #|cstr_args cdecl|)
+                      (subst_instance p.(puinst) x)))).
+    { intro x. rw -app_assoc -subst_flatten3 hlens hlenrevp. reflexivity. }
+    rw (map_ext _ _ _ emap) in hfin.
+    rw (case_branch_type_snd_subst hassp halpha hcs).
+    exact (cumul_Sym typing Σ Γ Conv _ _ _ hfin).
+Qed.
+
+(** And the statement itself, from endpoint typing. [GapsBelow] holds at every
+    bound once endpoint typing does, so the assembly applies to the caller's
+    own derivation at its own size, and the bound never has to be tracked.
+
+    What this file's route costs is visible in the hypotheses that are left:
+    sorted Property 1 with its sort coherence, and the two let-freeness
+    restrictions on the declared telescope. (O2), subject reduction and the
+    sorted telescope chain, which [PCUICChainProdInj.branch_spine_subst_of]
+    takes, are gone. *)
+Corollary branch_spine_subst_of_endpoint
+    (hgaps : PCUICCumulTypingCore.CumulTypingStatement Σ) :
+  branch_spine_subst_stmt Σ.
+Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+  intros Γ ci mdecl idecl cdecl c ui args p indices br ps predctx ptm.
+  intros declc ht hargs halpha hret hside.
+  exact (branch_spine_subst_below
+           (gaps_below_of_cumul_typing hgaps (S (typing_size' ht))) ht
+           (le_n _) declc hargs halpha hret hside).
 Qed.
 
 End BoundedIota.
