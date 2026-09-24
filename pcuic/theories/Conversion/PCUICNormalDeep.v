@@ -142,7 +142,7 @@ Proof using wfΣ norm gaps htel hCtorLF.
   destruct (deep_type_normalization_in Γ Y s hY') as [nY' DY'].
   destruct (deep_type_ueq (uctx_refl φ Γ) h DX DY') as [en _].
   split; [exact hY'|].
-  exact (deep_type_comparison_sound gaps htel hCtorLF
+  exact (deep_type_comparison_sound gaps (PCUICDeepTypeJoin.sort_coherence_deep (wfΣ := wfΣ)) htel hCtorLF
     (deep_ctor_param_telescope (ind_params_let_free_of_telescope htel))
     (deep_record_proj_telescope htel hCtorLF) Γ X Y nX nY' s DX DY' en).
 Qed.

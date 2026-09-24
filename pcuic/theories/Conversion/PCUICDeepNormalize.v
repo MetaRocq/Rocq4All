@@ -121,7 +121,7 @@ Proof using wfΣ norm boundary hIndLF hCtorLF.
   destruct (deep_normalize_spec ht) as [s dt].
   destruct (deep_normalize_spec hu) as [s' du].
   destruct (deep_normal_typing Γ t _ A _ s dt) as [hAs htA].
-  pose proof (hc := (normal_derivation_to_conv boundary hIndLF hCtorLF hParams hProjs _ dt).2
+  pose proof (hc := (normal_derivation_to_conv boundary (PCUICDeepTypeJoin.sort_coherence_deep (wfΣ := wfΣ)) hIndLF hCtorLF hParams hProjs _ dt).2
     _ _ _ _ _ _ (ctx_move_refl (typing_wf_local htA)) du he
     (cumul_Refl typing Σ Γ Conv A (tSort s) hAs)).
   exact (cumulSpec0_change_pb _ _ _ _ _ _ _ hc pb).

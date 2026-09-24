@@ -199,7 +199,7 @@ Qed.
 (** State the index obligation through endpoint typing. *)
 Example relevant_iota_from_endpoint_typing_interface
     {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-    {norm : DeepNormalizationIn Σ}
+    (hSorts : SortCoherence Σ)
     (hgaps : CumulTypingStatement Σ)
     (hInjS : SortedTypeCtorInjStatement Σ)
     (hIndLF : ind_telescope_let_free Σ)
@@ -207,7 +207,7 @@ Example relevant_iota_from_endpoint_typing_interface
     IotaRhsStatement Σ.
 Proof.
   exact (@iota_rhs_typing cf Σ wfΣ
-    (@branch_spine_subst_of_endpoint cf Σ wfΣ norm hInjS hIndLF hCtorLF
+    (@branch_spine_subst_of_endpoint cf Σ wfΣ hSorts hInjS hIndLF hCtorLF
        hgaps)).
 Qed.
 
