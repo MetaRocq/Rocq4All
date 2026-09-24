@@ -287,11 +287,33 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first eleven files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
-the six files of `utils`, and `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`
-and `Syntax/PCUICDepth.v`. The rest, about 150 files, is not started, and
-`mkApps` is where its size is: 1657 occurrences in 100 files, against 426 of
-`tApp` in 72.
+The first thirteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+the six files of `utils`, and `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
+`Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v` and `Syntax/PCUICLiftSubst.v`.
+`PCUICEquality.v` is under way, and `Syntax/PCUICPosition.v` waits on it: the
+route to `PCUICPosition.v` is `PCUICReflect.v`, `PCUICLiftSubst.v`,
+`PCUICEquality.v`, since the file imports all three. The rest, about 148 files,
+is not started, and `mkApps` is where its size is: 1657 occurrences in 100
+files, against 426 of `tApp` in 72.
+
+`PCUICEquality.v` is the file where the annotation's own rule is written
+down, and it is written as follows. An annotation is DUPLICATED data, so
+`eq_annot` compares two annotations field by field, at the same relations, and
+`eq_spine` lifts that to a spine; `eq_predicate` gains the predicate's sort and
+compares its two spines that way, and `eq_mfixpoint` compares the sort a
+definition records. In the congruences, a duplicated field is compared at
+`Conv` and a genuine subterm keeps the comparison's own `pb`. The one place
+where a SORT follows `pb` is a product's codomain sort: under cumulativity a
+larger codomain is typed at a larger sort, so demanding `Conv` there would
+rule out `tProd na sA Type2 A Type1 <= tProd na sA Type3 A Type2`.
+`eq_spine_sym_on` and `eq_spine_trans_on` carry symmetry and transitivity of a
+spine from the induction hypotheses `on_annot` hands out, and every congruence
+proof in the file goes through them. Reflexivity, symmetry, transitivity and
+the equivalence and antisymmetry instances built on them are ported; what
+remains there is the `_impl` family, the `mkApps` lemmas, whose spines are now
+lists of annotations, the `it_mkProd_or_LetIn` and `it_mkLambda_or_LetIn`
+lemmas, which take the sorts and the type those builders thread, and the flip
+lemma.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH
