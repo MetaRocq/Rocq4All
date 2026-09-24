@@ -287,12 +287,14 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first fifteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+The first sixteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
 the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
 `Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v`,
-`PCUICEquality.v` and `Syntax/PCUICPosition.v`. The rest, about 146 files, is
-not started, and `mkApps` is where its size is: 1657 occurrences in 100 files,
-against 426 of `tApp` in 72.
+`PCUICEquality.v`, `Syntax/PCUICPosition.v` and `Syntax/PCUICUnivSubst.v`. The
+rest, about 145 files, is not started, and `mkApps` is where its size is: 1657
+occurrences in 100 files, against 426 of `tApp` in 72. `Syntax/PCUICViews.v` is
+the next file whose imports are all ported; `Syntax/PCUICClosed.v` and
+`Syntax/PCUICTactics.v` wait on `PCUICSigmaCalculus.v`.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so
@@ -350,6 +352,18 @@ ordered above `app_l`, and the annotation's own terms are left unordered
 against everything, since the machine that uses this order descends into a
 head and then into arguments and never into the product an annotation
 duplicates.
+
+`Syntax/PCUICUnivSubst.v` is small, and the one thing it forces is a MOVE. A
+universe substitution now has to reach the sort a binder node records, so
+`it_mkProd_or_LetIn`, which threads a sort, only commutes with it once
+`subst_instance` is known to commute with `Sort.sort_of_product`, and that is a
+fact about universes that used to be needed only in
+`Conversion/PCUICUnivSubstitutionConv.v`. `subst_instance_universe_sup` and the
+three lemmas built on it therefore move to `PCUICUnivSubst.v`, the first file
+in build order that needs them, and are deleted from the conversion file, which
+imports it. The two `it_mk..._or_LetIn` lemmas gain the sort, and the lambda
+one gains the type as well and moves after `subst_instance_subst`, since a let
+declaration substitutes its body into the type the fold threads.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH
