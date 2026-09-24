@@ -601,6 +601,7 @@ Module PCUICTerm <: Term.
 
   Definition term := term.
   Definition app_annot := app_annot.
+  Definition mk_app_annot := @mk_app_annot term.
   Definition aa_arg := @aa_arg term.
   Definition map_annot_k := @map_annot_k term term.
   Definition test_annot_k := @test_annot_k term.
