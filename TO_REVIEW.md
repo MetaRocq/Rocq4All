@@ -46,6 +46,14 @@ type's sort, since an annotated `tLambda` records its codomain.
 instance and the parameter list of the scrutinee's type, because an annotated
 `tProj` records both.
 
+*Constructors store their conclusion spine.* `cstr_indices` is a
+`list app_annot`, and `constructor_body` gains `cstr_param_spine` for the
+parameter half of the conclusion, with `cstr_param_spine_args` pinning its
+arguments to `to_extended_list_k mdecl.(ind_params) #|cstr_args|`. Storing was
+chosen over computing the annotations from the arity: a walk down that arity
+has to zeta-reduce the let-parameters, so it is not structural and would need
+fuel, and storing is what `tProj` and `tCase` already do.
+
 The open question in all of this is `ind_type_sort`: it duplicates data that
 `ind_arity_eq` already determines, and the alternative is to pass the mutual
 body to `arities_context` and compute the sort there. The field was chosen
