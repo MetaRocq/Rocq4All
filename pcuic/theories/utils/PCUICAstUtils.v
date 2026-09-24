@@ -183,10 +183,10 @@ Definition mkApps_decompose_app t :
 Lemma decompose_app_rec_mkApps f l l' : decompose_app_rec (mkApps f l) l' =
                                     decompose_app_rec f (l ++ l').
 Proof.
-  induction l in f, l' |- *; simpl; auto.
-  (* [decompose_app_rec] rebuilds the annotation field by field, and a record
-     is not definitionally eta-expanded, so the node has to be destructed. *)
-  rw IHl. now destruct a.
+  (* [app_annot_] is a PRIMITIVE record, so the annotation that
+     [decompose_app_rec] rebuilds field by field is convertible to the one
+     that went in, and the round trip closes by reflexivity. *)
+  induction l in f, l' |- *; simpl; auto; rw IHl ?app_nil_r; auto.
 Qed.
 
 From Stdlib Require Import ssrbool.
