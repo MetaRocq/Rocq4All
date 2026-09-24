@@ -36,7 +36,7 @@ Module Type Term.
   Parameter Inline tLambda : aname -> Sort.t -> Sort.t -> term -> term -> term -> term.
   Parameter Inline tLetIn : aname -> Sort.t -> term -> term -> term -> term -> term.
   Parameter Inline tInd : inductive -> Instance.t -> term.
-  Parameter Inline tProj : projection -> Instance.t -> list term -> term -> term.
+  Parameter Inline tProj : projection -> Instance.t -> list app_annot -> term -> term.
   Parameter Inline mkApps : term -> list app_annot -> term.
 
   Parameter Inline lift : nat -> nat -> term -> term.
@@ -414,6 +414,13 @@ Export (hints) Retroknowledge.
         indices over [Sort.super ind_sort], but [arities_context] builds a
         [vass] from [ind_type] alone, so the record carries it. *)
     ind_type_sort : Sort.t;
+    (** The annotated spine that applies the inductive to its parameters, one
+        binder below them, which is the type of a record value under its own
+        projection.  Its arguments are [to_extended_list_k ind_params 1].  It
+        is stored for the same reason [cstr_param_spine] is: each node's
+        annotation is a product of the arity, which [to_extended_list_k] does
+        not see. *)
+    ind_param_spine : list app_annot;
     (** Allowed eliminations for the inductive. *)
     ind_kelim : allowed_eliminations;
     (** Constructors of the inductive. Order is important. *)
@@ -426,10 +433,12 @@ Export (hints) Retroknowledge.
   Definition map_one_inductive_body npars arities f m :=
     match m with
     | Build_one_inductive_body ind_name ind_indices ind_sort
-        ind_type ind_type_sort ind_kelim ind_ctors ind_projs ind_relevance =>
+        ind_type ind_type_sort ind_param_spine ind_kelim ind_ctors ind_projs ind_relevance =>
       Build_one_inductive_body
          ind_name (fold_context_k (fun x => f (npars + x)) ind_indices) ind_sort
-                  (f 0 ind_type) ind_type_sort ind_kelim (map (map_constructor_body npars arities f) ind_ctors)
+                  (f 0 ind_type) ind_type_sort
+                  (map (map_annot_k f 1) ind_param_spine)
+                  ind_kelim (map (map_constructor_body npars arities f) ind_ctors)
                   (map (map_projection_body npars f) ind_projs) ind_relevance
     end.
 
@@ -1161,7 +1170,7 @@ Export (hints) Retroknowledge.
   (** The projections of a record, applied to [tRel 0].  An annotated [tProj]
       records the instance and the parameters of the scrutinee's type, so they
       are arguments here. *)
-  Fixpoint projs ind npars u params k :=
+  Fixpoint projs ind npars u (params : list app_annot) k :=
     match k with
     | 0 => []
     | S k' => (tProj (mkProjection ind npars k') u params (tRel 0)) :: projs ind npars u params k'

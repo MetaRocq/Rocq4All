@@ -231,7 +231,7 @@ Abbreviation test_branches_k p test k brs :=
 | tInd (ind : inductive) (ui : Instance.t)
 | tConstruct (ind : inductive) (n : nat) (ui : Instance.t)
 | tCase (indn : case_info) (p : predicate term) (c : term) (brs : list (branch term))
-| tProj (p : projection) (ui : Instance.t) (params : list term) (c : term)
+| tProj (p : projection) (ui : Instance.t) (params : list app_annot) (c : term)
 | tFix (mfix : mfixpoint sort term) (idx : nat)
 | tCoFix (mfix : mfixpoint sort term) (idx : nat)
 | tPrim (prim : prim_val term).
@@ -279,6 +279,13 @@ Definition map_annot_k (f : nat -> term -> term) (k : nat) (a : app_annot) : app
 Definition test_annot_k (f : nat -> term -> bool) (k : nat) (a : app_annot) : bool :=
   f k a.(aa_dom) && f (S k) a.(aa_cod) && f k a.(aa_arg).
 
+(** Universe-level tests do not shift under a binder, and they have to reach
+    the annotation's two sorts as well as its terms. *)
+Definition test_annot_ku (fs : nat -> sort -> bool) (f : nat -> term -> bool)
+    (k : nat) (a : app_annot) : bool :=
+  fs k a.(aa_sdom) && fs k a.(aa_scod)
+  && f k a.(aa_dom) && f k a.(aa_cod) && f k a.(aa_arg).
+
 Definition isApp t :=
   match t with
   | tApp _ _ _ _ _ _ _ => true
@@ -312,7 +319,7 @@ Fixpoint lift n k t : term :=
     let p' := map_predicate_k id (lift n) k p in
     let brs' := map_branches_k (lift n) id k brs in
     tCase ind p' (lift n k c) brs'
-  | tProj p ui pars c => tProj p ui (List.map (lift n k) pars) (lift n k c)
+  | tProj p ui pars c => tProj p ui (List.map (map_annot_k (lift n) k) pars) (lift n k c)
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     let mfix' := List.map (map_def (lift n k) (lift n k')) mfix in
@@ -352,7 +359,7 @@ Fixpoint subst s k u :=
     let p' := map_predicate_k id (subst s) k p in
     let brs' := map_branches_k (subst s) id k brs in
     tCase ind p' (subst s k c) brs'
-  | tProj p ui pars c => tProj p ui (List.map (subst s k) pars) (subst s k c)
+  | tProj p ui pars c => tProj p ui (List.map (map_annot_k (subst s) k) pars) (subst s k c)
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     let mfix' := List.map (map_def (subst s k) (subst s k')) mfix in
@@ -386,7 +393,7 @@ Fixpoint closedn k (t : term) : bool :=
     let p' := test_predicate_k (fun _ => true) closedn k p in
     let brs' := test_branches_k p closedn k brs in
     p' && closedn k c && brs'
-  | tProj p _ pars c => forallb (closedn k) pars && closedn k c
+  | tProj p _ pars c => forallb (test_annot_k closedn k) pars && closedn k c
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     List.forallb (test_def (closedn k) (closedn k')) mfix
@@ -427,7 +434,7 @@ Fixpoint nlict (t : term) : bool :=
     let p' := test_predicate_k (fun _ => true) (fun _ => nlict) 0 p in
     let brs' := test_branches_nlict nlict brs in
     p' && nlict c && brs'
-  | tProj p _ pars c => forallb nlict pars && nlict c
+  | tProj p _ pars c => forallb (test_annot_k (fun _ => nlict) 0) pars && nlict c
   | tFix mfix idx =>
     List.forallb (test_def nlict nlict) mfix
   | tCoFix mfix idx =>
@@ -458,7 +465,7 @@ Fixpoint noccur_between k n (t : term) : bool :=
     let p' := test_predicate_k (fun _ => true) (fun k' => noccur_between k' n) k p in
     let brs' := test_branches_k p (fun k => noccur_between k n) k brs in
     p' && noccur_between k n c && brs'
-  | tProj p _ pars c => forallb (noccur_between k n) pars && noccur_between k n c
+  | tProj p _ pars c => forallb (test_annot_k (fun k => noccur_between k n) k) pars && noccur_between k n c
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     List.forallb (test_def (noccur_between k n) (noccur_between k' n)) mfix
@@ -505,7 +512,7 @@ Instance subst_instance_constr : UnivSubst term :=
     tCase ind p' (subst_instance_constr u c) brs'
   | tProj p ui pars c =>
       tProj p (subst_instance_instance u ui)
-        (List.map (subst_instance_constr u) pars) (subst_instance_constr u c)
+        (List.map (subst_instance_annot u) pars) (subst_instance_constr u c)
   | tFix mfix idx =>
     let mfix' := List.map (map_def (subst_instance_constr u) (subst_instance_constr u)) mfix in
     tFix mfix' idx
@@ -550,7 +557,7 @@ Fixpoint closedu (k : nat) (t : term) : bool :=
     let brs' := forallb (test_branch (closedu #|p.(puinst)|) (closedu k)) brs in
     p' && closedu k c && brs'
   | tProj p ui pars c =>
-      closedu_instance k ui && forallb (closedu k) pars && closedu k c
+      closedu_instance k ui && forallb (test_annot_ku closedu_sort closedu k) pars && closedu k c
   | tFix mfix idx =>
     forallb (test_def (closedu k) (closedu k)) mfix
   | tCoFix mfix idx =>

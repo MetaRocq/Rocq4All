@@ -1484,7 +1484,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
 
     (** Projection types correspond to non-let constructor arguments. *)
 
-    Record on_proj mdecl mind i k (p : projection_body) (decl : context_decl) :=
+    Record on_proj mdecl idecl mind i k (p : projection_body) (decl : context_decl) :=
       { on_proj_name : (* All projections are be named after a constructor argument. *)
           binder_name (decl_name decl) = nNamed p.(proj_name);
         on_proj_type :
@@ -1498,15 +1498,15 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
              the scrutinee's type, which are exactly those. *)
           p.(proj_type) = subst (inds mind (Instance.of_level_instance u) mdecl.(ind_bodies)) (S (ind_npars mdecl))
             (subst (projs ind mdecl.(ind_npars) (Instance.of_level_instance u)
-                      (to_extended_list_k mdecl.(ind_params) 1) k) 0
+                      idecl.(ind_param_spine) k) 0
               (lift 1 k (decl_type decl)));
         on_proj_relevance : p.(proj_relevance) = decl.(decl_name).(binder_relevance) }.
 
-    Definition on_projection mdecl mind i cdecl (k : nat) (p : projection_body) :=
+    Definition on_projection mdecl idecl mind i cdecl (k : nat) (p : projection_body) :=
       let Γ := smash_context [] (cdecl.(cstr_args) ++ mdecl.(ind_params)) in
       match nth_error Γ (context_assumptions cdecl.(cstr_args) - S k) with
       | None => False
-      | Some decl => on_proj mdecl mind i k p decl
+      | Some decl => on_proj mdecl idecl mind i k p decl
       end.
 
     Record on_projections mdecl mind i idecl (ind_indices : context) cdecl :=
@@ -1522,7 +1522,11 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
         on_projs_all : #|idecl.(ind_projs)| = context_assumptions (cstr_args cdecl);
         (** There are as many projections as (non-let) constructor arguments *)
 
-        on_projs : Alli (on_projection mdecl mind i cdecl) 0 idecl.(ind_projs) }.
+        (* The stored spine is the one [to_extended_list_k] would produce. *)
+        on_projs_param_spine :
+          map aa_arg idecl.(ind_param_spine) = to_extended_list_k mdecl.(ind_params) 1;
+
+        on_projs : Alli (on_projection mdecl idecl mind i cdecl) 0 idecl.(ind_projs) }.
 
     Definition check_constructors_smaller φ cunivss ind_sort :=
       Forall (fun cunivs =>
