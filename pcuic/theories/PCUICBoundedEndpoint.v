@@ -39,13 +39,8 @@ Qed.
 
 Section Bounded.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context {norm : DeepNormalizationIn Σ}.
+Context (hSorts : SortCoherence Σ).
 Context {n : nat} (gaps : GapsBelow Σ n).
-
-(** Sort coherence is applied, not assumed:
-    Conversion/PCUICDeepTypeJoin.sort_coherence_deep proves it from [wf] and
-    unary normalization. *)
-Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 
 (** Two sorts of one type give a conversion between the sorts themselves,
     at the successor of the second. This is [cumul_Sort] with the two
@@ -53,7 +48,7 @@ Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 Lemma sorts_conv {Γ A s s'} :
   Σ ;;; Γ |- A : tSort s -> Σ ;;; Γ |- A : tSort s' ->
   cumulSpec0 typing Σ Γ Conv (tSort s) (tSort s') (tSort (Sort.super s')).
-Proof using wfΣ norm hSorts.
+Proof using wfΣ hSorts.
   intros hs hs'.
   exact (cumul_Sort typing Σ Γ Conv s s' (typing_wf_local hs)
            (typing_wf_sort wfΣ hs) (typing_wf_sort wfΣ hs')
@@ -67,7 +62,7 @@ Qed.
 Lemma cumul_step_collapse {Γ A B s s0} (c : cumulSpec0 typing Σ Γ Conv A B (tSort s0)) :
   cumul_size c < n -> Σ ;;; Γ |- A : tSort s ->
   cumulSpec0 typing Σ Γ Conv A B (tSort s) × (Σ ;;; Γ |- B : tSort s).
-Proof using wfΣ norm gaps hSorts.
+Proof using wfΣ gaps hSorts.
   intros hlt hA.
   destruct (gaps Γ Conv A B (tSort s0) c hlt) as [hA0 hB0].
   pose proof (hsort := type_Sort Σ Γ s (typing_wf_local hA) (typing_wf_sort wfΣ hA)).
@@ -103,8 +98,7 @@ End Bounded.
 
 Section Sorted.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context {norm : DeepNormalizationIn Σ}.
-Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
+Context (hSorts : SortCoherence Σ).
 
 Lemma sconv_refl {Γ A s} : Σ ;;; Γ |- A : tSort s -> sconv Σ Γ A A s.
 Proof using Type.
@@ -121,7 +115,7 @@ Qed.
     at each sort, so sort coherence compares them with no endpoint typing. *)
 Lemma sconv_reindex {Γ A B s s'} :
   sconv Σ Γ A B s -> Σ ;;; Γ |- A : tSort s' -> sconv Σ Γ A B s'.
-Proof using wfΣ norm hSorts.
+Proof using wfΣ hSorts.
   intros (hA & hB & c) hA'.
   pose proof (hsort := type_Sort Σ Γ s' (typing_wf_local hA')
                          (typing_wf_sort wfΣ hA')).
@@ -136,7 +130,7 @@ Qed.
 
 Lemma sconv_trans {Γ A B C s s'} :
   sconv Σ Γ A B s -> sconv Σ Γ B C s' -> sconv Σ Γ A C s.
-Proof using wfΣ norm hSorts.
+Proof using wfΣ hSorts.
   intros h1 h2.
   destruct (sconv_reindex h2 (sconv_right h1)) as (hB & hC & cBC).
   refine (sconv_left h1, (hC, _)).

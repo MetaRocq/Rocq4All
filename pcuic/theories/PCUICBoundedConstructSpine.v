@@ -24,11 +24,8 @@ Implicit Types (cf : checker_flags).
 
 Section BoundedConstructSpine.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context {norm : DeepNormalizationIn Σ}.
+Context (hSorts : SortCoherence Σ).
 Context (hInj : SortedTypeCtorInjStatement Σ).
-
-(** Sort coherence is applied, not assumed. *)
-Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 
 (** What the walk returns at each stage: the spine so far, and the sorted
     conversion from the type it landed at to the assigned one. The result's
@@ -62,7 +59,7 @@ Lemma construct_spine_bounded {m : nat} :
     typing_size' d <= m -> typing_size' d < n ->
     forall ind k u args, t = mkApps (tConstruct ind k u) args ->
     ctor_spine_at Γ ind k u args T.
-Proof using wfΣ norm hSorts hInj.
+Proof using wfΣ hSorts hInj.
   induction m as [m IHm] using Wf_nat.lt_wf_rect.
   intros n gaps Γ t T d hm hn ind k u args heq.
   (* [depelim] rather than [destruct]: the environment is an INDEX of the
@@ -76,7 +73,7 @@ Proof using wfΣ norm hSorts hInj.
     1,2: cbn in hm, hn |- *; lia.
     destruct ih as (mdecl & idecl & cdecl & T0 & sT0 & declc & cu & sp & hsc).
     destruct (ctor_spine_residual declc sp) as (Δ' & l' & e0). subst T0.
-    destruct (telescope_app_sconv_of hInj Γ Δ' (mkApps (tInd ind u0) l')
+    destruct (telescope_app_sconv_of hSorts hInj Γ Δ' (mkApps (tInd ind u0) l')
                 na A B sT0 s u (inl (rigid_concl_ind ind u0 l'))
                 (sconv_left hsc) hsc d1 d3) as (T1 & s1 & sp1 & hsc1).
     exists mdecl, idecl, cdecl, T1, s1.
@@ -97,7 +94,7 @@ Proof using wfΣ norm hSorts hInj.
   destruct ih as (mdecl & idecl & cdecl & T0 & sT0 & declc & cu & sp & hsc).
   assert (hlt : cumul_size c < n) by (cbn in hn |- *; lia).
   exists mdecl, idecl, cdecl, T0, sT0.
-  exact (declc, (cu, (sp, sconv_trans hsc (sconv_of_step gaps c hlt)))).
+  exact (declc, (cu, (sp, sconv_trans hSorts hsc (sconv_of_step gaps c hlt)))).
 Qed.
 
 (** The form a case of [cumul_typing] uses: the rule hands it the typing
@@ -107,7 +104,7 @@ Qed.
 Corollary construct_spine_of_typing {n} (gaps : GapsBelow Σ n) {Γ ind k u args T}
     (d : Σ ;;; Γ |- mkApps (tConstruct ind k u) args : T) :
   typing_size' d < n -> ctor_spine_at Γ ind k u args T.
-Proof using wfΣ norm hSorts hInj.
+Proof using wfΣ hSorts hInj.
   intro hn.
   exact (construct_spine_bounded (m := typing_size' d) gaps Γ _ T d
            (le_n _) hn ind k u args eq_refl).

@@ -22,7 +22,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICCaseRight.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalSpine
   PCUICAlgoConvCompleteness PCUICNormalCumulTyping PCUICCoFixTyping
-  PCUICIotaIrrelSubslet PCUICDeepTypeJoin.
+  PCUICIotaIrrelSubslet PCUICDeepTypeJoin PCUICNormalRecord.
 From MetaRocq.PCUIC Require Import PCUICSortedInjectivity PCUICBoundedEndpoint
   PCUICBoundedIota PCUICBoundedProj.
 
@@ -605,42 +605,37 @@ End CumulTypingCases.
 (* ========================================================================= *)
 
 Section Assembly.
-Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
-  {norm : DeepNormalizationIn Σ}.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
 (** The two declaration-telescope restrictions the conversion development
     carries; they are what the applied theorems below need. *)
 Context (hIndLF : ind_telescope_let_free Σ)
         (hCtorLF : ctor_args_let_free Σ).
 
-(** Nothing is open any more. The relevant iota rule's reduct, the match
-    congruence's right endpoint and the projection's reduct are all read off
-    the bound the size induction below hands the case that needs them:
-    PCUICBoundedIota.iota_rhs_typing_below for the first,
-    PCUICCaseRight.case_right_of_endpoints for the second and
-    PCUICBoundedProj.proj_rhs_typing_below for the third. *)
+(** Iota, case, and projection use the current size bound. *)
 
 (** Sorted Property 1, which the iota and projection routes through
     PCUICBoundedIota.v and PCUICBoundedProj.v read. It is Property 1 in its
     sorted presentation and stays an assumption of the development. *)
 Context (hInj : SortedTypeCtorInjStatement Σ).
+Context (hSorts : SortCoherence Σ).
+Context (hIndParams : @IndParamsStatement cf Σ).
+Context (hCoFixCase : CoFixCaseRhsStatement Σ).
 
-(** The sort coherence those two routes are read with is not an assumption
-    anywhere any more: PCUICBoundedIota.v and PCUICBoundedProj.v apply
-    Conversion/PCUICDeepTypeJoin.sort_coherence_deep themselves, from the
-    [wf] and unary normalization they now take. *)
+(** These three inputs are the remaining endpoint-typing residues without
+    normalization. The public wrapper below still obtains them using it. *)
 
 (** The obligations that are theorems, applied once here. *)
-Let hIndParams : @IndParamsStatement cf Σ := deep_ind_params_subslet (Σ := Σ).
-
 Let hIotaIrrel := iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF).
-
-Let hCoFixProj := deep_cofix_proj_rhs (Σ := Σ) hIndLF hCtorLF.
+Let hCoFixProj := cofix_proj_rhs_typing
+  (ctor_param_telescope_of_parameters hIndParams
+    (ind_params_let_free_of_telescope hIndLF))
+  (deep_record_proj_telescope hIndLF hCtorLF) hIndParams.
 
 (** Prove endpoint typing by induction on conversion size. *)
 Lemma cumul_typing_step {n} (IHn : forall m, m < n -> GapsBelow Σ m) :
   GapsBelow Σ n.
-Proof using wfΣ norm hIndLF hCtorLF hInj.
+Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
   intros Γ pb t u A c hlt.
   (* endpoint typing at every derivation strictly smaller than this one: the
      induction hypothesis, read at this node's own size *)
@@ -717,7 +712,7 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
          is typed by PCUICBoundedIota.iota_rhs_typing_below at this node's
          bound. --- *)
   1:{ split; [now eapply type_Case|].
-      exact (iota_rhs_typing_below hInj hIndLF hCtorLF gaps t
+      exact (iota_rhs_typing_below hSorts hInj hIndLF hCtorLF gaps t
                ltac:(sz) d t0 c0 c1 e0 e1). }
 
   (* --- cumul_iota_irrel.  The obligation asks for the typing of the lifted
@@ -730,7 +725,7 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
   (* --- the remaining reductions --- *)
   1:{ split; [assumption|]. eapply unfold_fix_apps_typing; eassumption. }
   1:{ split; [assumption|].
-      eapply (deep_cofix_case_rhs hIndLF); eassumption. }
+      eapply hCoFixCase; eassumption. }
   1:{ split; [assumption|]. now eapply hCoFixProj. }
   1:{ eapply ept_delta; eassumption. }
   (* --- cumul_proj.  As for relevant iota: the rule's typing premise is a
@@ -739,15 +734,15 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
   1:{ split; [assumption|].
       match goal with
       | [ hp : Σ ;;; _ |- tProj _ (mkApps (tConstruct _ 0 _) _) : _ |- _ ] =>
-          exact (proj_rhs_typing_below hInj hIndLF hCtorLF hIndParams
+          exact (proj_rhs_typing_below hSorts hInj hIndLF hCtorLF hIndParams
                    gaps hp ltac:(sz) ltac:(eassumption))
       end. }
 Qed.
 
 (** And the induction itself: [GapsBelow] at every bound, hence at a bound
     above any given derivation. *)
-Theorem cumul_typing : CumulTypingStatement Σ.
-Proof using wfΣ norm hIndLF hCtorLF hInj.
+Theorem cumul_typing_of_residues : CumulTypingStatement Σ.
+Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
   assert (h : forall n, GapsBelow Σ n).
   { intro m. induction m using Wf_nat.lt_wf_rect. exact (cumul_typing_step X). }
   intros Γ pb t u A c.
@@ -755,9 +750,22 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
 Qed.
 
 
-(* ========================================================================= *)
-(** * Public access                                                          *)
-(* ========================================================================= *)
+End Assembly.
+
+Section NormalizedAssembly.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+  {norm : DeepNormalizationIn Σ}.
+Context (hIndLF : ind_telescope_let_free Σ)
+        (hCtorLF : ctor_args_let_free Σ)
+        (hInj : SortedTypeCtorInjStatement Σ).
+
+Theorem cumul_typing : CumulTypingStatement Σ.
+Proof using wfΣ norm hIndLF hCtorLF hInj.
+  exact (cumul_typing_of_residues hIndLF hCtorLF hInj
+    PCUICDeepTypeJoin.sort_coherence_deep
+    (deep_ind_params_subslet (Σ := Σ))
+    (deep_cofix_case_rhs hIndLF)).
+Qed.
 
 Theorem cumulSpec0_typing Γ pb t u A :
   cumulSpec0 typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
@@ -777,4 +785,4 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
   intro h. exact (cumulSpec0_typing Γ _ t u A h).
 Qed.
 
-End Assembly.
+End NormalizedAssembly.
