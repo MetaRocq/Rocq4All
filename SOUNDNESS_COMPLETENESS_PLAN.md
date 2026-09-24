@@ -286,8 +286,20 @@ them.
 
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
-The rest of `pcuic`, 160 files, is not started, and `mkApps` is where its size
-is: 1657 occurrences in 100 files, against 426 of `tApp` in 72.
+
+The first eleven files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+the six files of `utils`, and `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`
+and `Syntax/PCUICDepth.v`. The rest, about 150 files, is not started, and
+`mkApps` is where its size is: 1657 occurrences in 100 files, against 426 of
+`tApp` in 72.
+
+Two shapes recur in what is done so far and are worth expecting. Where a proof
+recursed on the function of an application it now recurses on the SIXTH
+argument of `tApp`, so the induction hypothesis to use moves from the first
+term argument to the third. And where `noconf` or `inversion` takes an
+application node apart, the two annotations come back field by field and have
+to be put together again, which goes through because `app_annot_` is a
+primitive record.
 
 ### A third structural blocker, found 2026-09-24
 
