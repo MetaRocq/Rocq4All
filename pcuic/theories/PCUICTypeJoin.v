@@ -8,7 +8,8 @@ From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormal PCUICNormalInjectivity
+     PCUICNormalDet.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICInduction
      PCUICLiftSubst
      PCUICUnivSubst PCUICEquality PCUICCumulativitySpec PCUICTyping
@@ -397,7 +398,6 @@ Definition ind_chain_collapse_stmt {cf} (Σ : global_env_ext) : Type :=
 
 Section IndChainCollapse.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hTest : IrrelevantCaseTestConsistent Σ).
 Context (hDeep : DeepTypeCtorInjStatement Σ).
 Let hInj : TypeCtorInjStatement Σ := type_ctor_inj_of_deep hDeep.
 Context (hO2 : Whred1CumulSpecAtStatement Σ).
@@ -432,11 +432,11 @@ Lemma ind_app_sort_chain {Γ ind u args mdecl idecl s} :
   declared_inductive Σ ind mdecl idecl ->
   Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
   Chain Σ Γ (tSort (idecl.(ind_sort)@[u])) (tSort s).
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hInj hO2 hWhnf gaps.
   intros decli hs.
   pose proof (hiat := typing_ind_app_type hs ind u args eq_refl).
   destruct (ind_app_arity_spine_chain_from_telescope
-              (Σ := Σ) (telescope_chain_app_of_inj hTest hDeep hO2 hWhnf gaps)
+              (Σ := Σ) (telescope_chain_app_of_inj hDeep hO2 hWhnf gaps)
               Γ ind u args (tSort s) mdecl idecl decli hiat) as (T' & sp & ch).
   pose proof (harity := ind_type_arity (Σ := Σ) (u := u) decli).
   pose proof sp as sp'. rw harity in sp'.
@@ -449,7 +449,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
   2:{ exfalso.
       destruct (whred_telescope_assumption (Σ := Σ) (Γ := Γ) #|Δ'| Δ'
                   ((ind_sort idecl)@[u]) (le_n _) hne) as (nb & Ab & Bb & r).
-      pose proof (e := chain_shape hTest hDeep hO2 hWhnf gaps ch _ _
+      pose proof (e := chain_shape hDeep hO2 hWhnf gaps ch _ _
                          r (whnf_tProd Σ Γ nb Ab Bb)
                          (whred_refl Γ (tSort s)) (whnf_tSort Σ Γ s)).
       cbn in e. discriminate e. }
@@ -465,7 +465,7 @@ Corollary ind_app_sorts_chain {Γ ind u args mdecl idecl s s'} :
   Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s ->
   Σ ;;; Γ |- mkApps (tInd ind u) args : tSort s' ->
   Chain Σ Γ (tSort s) (tSort s').
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hInj hO2 hWhnf gaps.
   intros decli h h'.
   exact (chain_trans (chain_sym (ind_app_sort_chain decli h))
                      (ind_app_sort_chain decli h')).
@@ -497,14 +497,14 @@ Lemma ind_chain_collapse {Γ ind mdecl idecl}
     Σ ;;; Γ |- X : tSort sX ->
     whred (Σ := Σ) Γ X (mkApps (tInd ind u) args) ->
     ∑ S, Σ ;;; Γ ⊢ X ≤S[Conv] Y : tSort S.
-Proof using wfΣ hTest hInj hO2 hWhnf gaps.
+Proof using wfΣ hInj hO2 hWhnf gaps.
   induction ch as [X|X Z Y [S1 st] ch IH];
     intros sX u args hX rX.
   - exists sX. exact (cumul_Refl typing Σ Γ Conv X (tSort sX) hX).
   - destruct (cumulSpec0_typing_of_boundary Σ wfΣ gaps Γ Conv X Z (tSort S1) st) as [_ hZ1].
     destruct (conv_agree_of hDeep hO2 hWhnf gaps st)
       as (X' & Z' & rX' & wX' & rZ & wZ & ag).
-    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := hTest) rX' wX'
+    pose proof (e := whnf_unique (wfΣ := wfΣ) (hTest := irrelevant_case_test_consistent) rX' wX'
                        rX (whnf_tInd Σ Γ ind u args)).
     subst X'.
     destruct (agree_ind_right ag) as (u' & args' & ->).
@@ -513,7 +513,7 @@ Proof using wfΣ hTest hInj hO2 hWhnf gaps.
       as [hZ2 _].
     pose proof (hZ'1 := whred_subject hZ1 rZ).
     pose proof (hZ'2 := whred_subject hZ2 rZ).
-    pose proof (cs := sort_chain_leq_of_inj hTest hDeep hO2 hWhnf gaps Γ S1 S2
+    pose proof (cs := sort_chain_leq_of_inj hDeep hO2 hWhnf gaps Γ S1 S2
                         (chain_sort_chain
                            (ind_app_sorts_chain decli hZ'1 hZ'2))).
     assert (hS2 : Σ ;;; Γ |- tSort S2 : tSort (Sort.super S2))

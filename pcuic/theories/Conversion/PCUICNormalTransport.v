@@ -27,7 +27,6 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context {norm : DeepNormalizationIn Σ}.
 Context (boundary : CumulTypingStatement Σ).
 
-Local Abbreviation hTest := (irrelevant_case_test_consistent (Σ := Σ)).
 
 (** A reduct of [t] reduces to the weak-head normal form of [t]. *)
 Lemma whred_to_whnf {Γ t t0 v} :
@@ -48,7 +47,7 @@ Proof using wfΣ norm boundary.
   intros h0 r0 h. depelim h.
   pose proof (cumulSpec0_typing_of_boundary Σ wfΣ boundary _ _ _ _ _ c).2 as hA'.
   apply dn_red_type; [exact h0|exact r0|exact h2|].
-  exact (deep_whred_typed_sound hTest Γ A0 A' (tSort s) h0 hA' r0).
+  exact (deep_whred_typed_sound Γ A0 A' (tSort s) h0 hA' r0).
 Qed.
 
 Lemma deep_type_reduct {Γ A A0 n s} :
@@ -78,7 +77,7 @@ Proof using wfΣ norm boundary.
   intros h0 r0 h. depelim h.
   pose proof (cumulSpec0_typing_of_boundary Σ wfΣ boundary _ _ _ _ _ c).2 as ht'.
   apply dn_red_term; [eassumption|exact h0|exact r0|eassumption|].
-  exact (deep_whred_typed_sound hTest Γ t0 t' A h0 ht' r0).
+  exact (deep_whred_typed_sound Γ t0 t' A h0 ht' r0).
 Qed.
 
 Lemma deep_normal_move {Γ t t0 n A nA s} :
