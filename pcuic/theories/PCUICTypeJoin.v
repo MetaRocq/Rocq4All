@@ -604,16 +604,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hIndInj : ind_type_inj Σ).
 Context (gaps : CumulTypingStatement Σ).
 
-(** [proj_type_join].  A projection reads its conclusion type off the
-    scrutinee's type, so two derivations read a universe instance and a
-    parameter spine each.  Property 1 relates both: [tca_Ind] carries the
-    instance comparison and a [conv_spine] between the two spines, walked
-    against the declared arity.  A record has no indices, so the arity IS the
-    parameter telescope, and [conv_spine_conv_subslet] turns the spine into a
-    [conv_subslet] over it.  The scrutinee completes that substitution for the
-    whole projection context, exactly as [projection_subslet] completes the
-    plain one, and [decl_term_conv_subst] then moves the declared projection
-    type along both at once. *)
+(** Join projection types using their scrutinee parameter spines. *)
 Theorem proj_type_join_of (hpars : ind_params_let_free Σ) : proj_type_join Σ.
 Proof.
   intros Γ pr c mdecl idecl cdecl pdecl ui args ui' args' declp hc1 hc2
@@ -726,18 +717,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context (hIndInj : ind_type_inj Σ).
 Context (gaps : CumulTypingStatement Σ).
 
-(** [case_type_join].  A match reads its conclusion type off the scrutinee's
-    type, so two derivations read an index spine each; the parameters and the
-    instance are the predicate's own and are shared.  Property 1 relates the
-    two spines by [tca_Ind]'s [conv_spine] over the whole declared arity;
-    [conv_spine_conv_subslet] makes it a [conv_subslet] over the parameters
-    and indices together, and [conv_subslet_index_split] cuts off the index
-    block under the parameter substitution.  The rest is
-    [PCUICChainProdInj.branch_spine_subst_of]'s carrying of an index relation
-    under the predicate: [case_predicate_spine_subst_split] cuts the predicate
-    context at the scrutinee's binder, [conv_arity_spine_of_conv_subslet] walks
-    the index block, the scrutinee is related to itself, and
-    [cumul_mkApps_conv_arity_spine] applies the predicate to both. *)
+(** Join two case-result types using the scrutinee index relation. *)
 Theorem case_type_join_of (htel : ind_telescope_let_free Σ) : case_type_join Σ.
 Proof.
   intros Γ ci p c mdecl idecl indices indices' ps decli hside hret hc1 hc2

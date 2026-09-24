@@ -1,26 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** The right endpoint of the case congruence, [CaseRightStatement].
-
-    The rule compares the two predicates' parameters and indices down the
-    inductive's DECLARED telescope, at the left predicate's instance, which is
-    the telescope the two [case_side_conditions] walk with their [ctx_inst].
-    PCUICCaseWalk.v reads that walk in the two shapes everything here is
-    stated over, and nothing in this file needs type agreement or endpoint
-    typing at the arguments: what it takes from endpoint typing is exactly two
-    judgements about the rule's own premises, the right scrutinee's typing and
-    the right return type's sorting, both at derivations strictly smaller than
-    the case node's, so the [cumul_Case] case of endpoint typing can supply
-    them from the bound it is given.
-
-    The three components of the obligation are reached as follows. The right
-    scrutinee is retyped at the right parameter spine by the congruence
-    [PCUICCaseWalk.ind_app_conv_of_walk] at the inductive's declared sort. The
-    left case type is sorted by [PCUICChainProdInj.pred_spine_typed], which is
-    also where both predicate spines come from. And the two case types are
-    related by reducing each to its own substituted return type
-    ([PCUICCaseDiscriminator.beta_telescope]) and composing three steps in the
-    middle: the return types' own comparison substituted, the move of the
-    substitution, and the alignment of the two predicate contexts. *)
+(** Type the right endpoint of case congruence. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require Import Lia.

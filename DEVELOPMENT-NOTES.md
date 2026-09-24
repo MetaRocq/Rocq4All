@@ -10,10 +10,11 @@ comparison and inversion obligations. See the current table at the start of
 
 Working notes for whoever continues this branch. Source comments explain the
 purpose of definitions, important hypotheses, and local proof invariants.
-Longer explanations and development history are collected in two archives:
+Longer explanations and development history are collected in these notes:
 
 - [Shared metatheory and active normalization](proof-commentary.md)
 - [Legacy conversion proofs](proof-commentary-legacy.md)
+- [Extended code commentary](EXTENDED-CODE-COMMENTARY.md)
 
 The archives preserve historical wording, including superseded proof-status
 claims. Current definitions and theorem signatures determine the assumptions.

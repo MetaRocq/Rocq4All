@@ -1,33 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** The projected argument of a constructor application, inside the proof of
-    endpoint typing.
-
-    [cumul_proj] carries the typing of the whole projection
-    [tProj p (mkApps (tConstruct p.(proj_ind) 0 u) args)] as its only premise,
-    and endpoint typing has to type the projected argument at the same type.
-    Two inversions stand between the two, and both are bounded by that
-    premise's [typing_size'], which is under the node's
-    [PCUICCumulSize.cumul_size]:
-
-    - the projection's own, which reads the scrutinee's typing at an applied
-      inductive off the derivation. That one needs no endpoint typing at all,
-      only the size bookkeeping PCUICIotaTyping.inversion_Proj does not carry;
-    - the constructor application's, which is
-      PCUICBoundedConstructSpine.construct_spine_of_typing, exactly as for
-      relevant iota.
-
-    What comes out of them is the projected argument typed at the
-    constructor's DECLARED field type, under the preceding ARGUMENTS, where
-    [pdecl.(proj_type)] is the same declared type under the preceding
-    PROJECTIONS of the scrutinee. Those are the two obstacles
-    COMPLETENESS_PLAN.md section 3b records; the bounded construct spine
-    removes the first, and the second is an induction on the projection
-    index, not a circle: the substitution at index [j] mentions the
-    projections BELOW [j] and never the one being typed, so what it asks for
-    is the statement at every smaller index. [proj_args_conv_subslet2_below]
-    is that induction, as a [conv_subslet2] between the two substitutions
-    over the declaration's own context at the two universe instances, and
-    [proj_arg_typing_below] reads the conclusion off it. *)
+(** Recover the type of a projected constructor argument. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require Import Lia.
@@ -250,18 +222,7 @@ Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
              (sconv_conv hsy)).
 Qed.
 
-(** The projected argument, at the constructor's DECLARED field type.
-
-    The declaration it is read at is the [j]-th constructor argument counted
-    from the INSIDE, which is the one the [on_projection] invariant stores the
-    [j]-th projection's type from; under [ctor_args_let_free] the smashing
-    that invariant applies to the argument context is the identity, so the two
-    lookups agree on the nose.
-
-    What the type carries is the difference this does not close: the preceding
-    arguments have been substituted for the preceding binders, where
-    [pdecl.(proj_type)] has the preceding PROJECTIONS of the scrutinee
-    substituted instead. *)
+(** Type the projected argument at its declared field type. *)
 Theorem proj_field_typing_below {n} (gaps : GapsBelow Σ n)
     {Γ ind u puinst args iargs mdecl idecl cdecl j arg}
     (d : Σ ;;; Γ |- mkApps (tConstruct ind 0 u) args
@@ -371,25 +332,7 @@ Proof using wfΣ hIndParams.
   exact (type_Proj Σ Γ pr c u mdecl idecl cdecl pdecl args s hd hc hlen hs).
 Qed.
 
-(** Why identifying the constructor's field types with the stored projection
-    types is an INDUCTION on the projection index and not a circle.
-
-    COMPLETENESS_PLAN.md section 3b records the second obstacle as follows:
-    the type the constructor spine gives the projected argument mentions the
-    PRECEDING ARGUMENTS, while [pdecl.(proj_type)] mentions the preceding
-    PROJECTIONS of the scrutinee, and moving between the two is rule
-    [cumul_proj], whose right endpoint is what is being typed.
-
-    It is a circle only if the projection whose conversion is used is the one
-    being typed. It is not: the substitution at index [j] mentions the
-    projections at indices strictly below [j]. This is that conversion, at any
-    index, and it costs nothing beyond the typing above: the rule's only
-    premise is the projection's own typing, which [proj_typed] supplies from
-    the scrutinee's. What a caller must bring is the typing of the ARGUMENT at
-    the same type, so that the conversion has both ends typed and can carry a
-    term or a type along; at index [j] that is the statement of the induction
-    at every index below [j]. [proj_args_conv_subslet2_below] runs that
-    induction. *)
+(** Identify field types with stored projection types by index induction. *)
 Theorem proj_step_conv {Γ} {pr : projection} {uc cargs u args mdecl idecl cdecl
                         pdecl a} :
   declared_projection Σ pr mdecl idecl cdecl pdecl ->
@@ -423,20 +366,7 @@ Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 Context (hIndParams : IndParamsStatement (Σ := Σ)).
 
-(** The walk this file exists for: the constructor's own arguments and the
-    scrutinee's projections, related as two substitutions for the DECLARATION'S
-    OWN context, at the constructor's universe instance on one side and the
-    assigned type's on the other.
-
-    The context is [arities ,,, ind_params ,,, skipn _ cstr_args], cut at the
-    [j]-th field counted from the inside, and the two substitutions are
-    [inds] at the two instances underneath, the parameters above it, and the
-    fields against the projections on top. The base case is the parameter
-    relation of PCUICBoundedIota.v composed with
-    PCUICChainProdInj.conv_subslet2_inds; the step is where the induction on
-    the projection index pays off, [proj_step_conv] providing the conversion
-    at the index below and the induction hypothesis its right endpoint's
-    typing. *)
+(** Walk constructor arguments against projections in the declared context. *)
 Theorem proj_args_conv_subslet2_below {nb} (gaps : GapsBelow Σ nb)
     {Γ ind uc u cargs args' mdecl idecl cdecl}
     (d : Σ ;;; Γ |- mkApps (tConstruct ind 0 uc) cargs

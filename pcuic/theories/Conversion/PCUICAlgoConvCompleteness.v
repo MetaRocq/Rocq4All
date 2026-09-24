@@ -896,14 +896,7 @@ Definition hc_prop (j : normalization_judgment) : Type :=
 
 End Motives.
 
-(** The weak head judgments move along a conversion of the context. The
-    normal forms of a derivation do not move on the nose (the type of a
-    neutral is inferred from the context), but neutrality, weak head
-    normality and weak head steps do, because the test of an irrelevant
-    match is stable under the move. That stability is a consequence of the
-    soundness of the deep comparison, proved in
-    [PCUICAlgoConvInversion]; the completeness proof takes the move as
-    a parameter. *)
+(** Transport weak-head judgments across context conversion. *)
 Definition WeakHeadMoveStatement {cf} (Σ : global_env_ext) : Type :=
   forall Δ Γ, ctx_move Σ Δ Γ ->
     (forall t, whne Σ Γ t -> whne Σ Δ t) ×

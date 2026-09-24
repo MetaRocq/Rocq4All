@@ -196,16 +196,7 @@ Proof.
         hO8Ty hO3 hSort hRelExcl) hO2 hSR hIndLF)).
 Qed.
 
-(** The same obligation through ENDPOINT TYPING instead, which is what
-    PCUICBoundedIota.v's route buys: the interface above takes the algorithmic
-    layer ((O8) at a sort, (O3)), the weak-head premises ((O2) and subject
-    reduction) and the sorted telescope chain; this one takes endpoint typing,
-    sorted Property 1, unary normalization, and the two let-freeness
-    restrictions on the declared telescope. The sort coherence that route is
-    read with is not on the list: PCUICBoundedIota.v applies
-    Conversion/PCUICDeepTypeJoin.sort_coherence_deep to the normalization it
-    now takes. Neither list contains the other, and both are recorded here so
-    that a change on either side is visible. *)
+(** State the index obligation through endpoint typing. *)
 Example relevant_iota_from_endpoint_typing_interface
     {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
     {norm : DeepNormalizationIn Σ}
