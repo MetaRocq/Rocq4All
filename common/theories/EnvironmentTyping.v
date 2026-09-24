@@ -1581,6 +1581,14 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
                       = it_sort_of_prod mdecl.(ind_params)
                           (it_sort_of_prod idecl.(ind_indices) (Sort.super idecl.(ind_sort)));
 
+      (* The stored predicate spine is the one [to_extended_list] would
+         produce on the inductive's smashed telescope, which is what
+         [ind_predicate_context] applies the inductive to. *)
+      ind_predicate_spine_args :
+        map aa_arg idecl.(ind_predicate_spine)
+        = to_extended_list (smash_context [] mdecl.(ind_params)
+                            ,,, expand_lets_ctx mdecl.(ind_params) idecl.(ind_indices));
+
         (** It must be well-typed in the empty context. *)
         onArity : on_type_rel Σ [] idecl.(ind_type) rel_of_Type;
 
@@ -1721,6 +1729,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
 
   Arguments ind_arity_eq {P Σ mind mdecl i idecl}.
   Arguments ind_type_sort_eq {P Σ mind mdecl i idecl}.
+  Arguments ind_predicate_spine_args {P Σ mind mdecl i idecl}.
   Arguments ind_cunivs {P Σ mind mdecl i idecl}.
   Arguments onArity {P Σ mind mdecl i idecl}.
   Arguments onConstructors {P Σ mind mdecl i idecl}.
@@ -1822,6 +1831,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
       eapply Alli_impl; tea. intros.
       refine {| ind_arity_eq := X.(ind_arity_eq);
                 ind_type_sort_eq := X.(ind_type_sort_eq);
+                ind_predicate_spine_args := X.(ind_predicate_spine_args);
                 ind_cunivs := X.(ind_cunivs) |}.
       + eapply XP => //. now apply onArity in X.
       + pose proof X.(onConstructors) as X1.
