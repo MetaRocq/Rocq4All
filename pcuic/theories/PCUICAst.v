@@ -263,6 +263,22 @@ Fixpoint mkApps t us :=
                 t u.(aa_arg)) us
   end.
 
+(** In [tApp na sA sB A B f a] the codomain [B] lives under ONE binder and the
+    domain and the argument do not, so an operation indexed by a de Bruijn
+    depth reaches an annotation at two different depths.  [map_annot_k] and
+    [test_annot_k] are what the generic [Environment] functor uses to move and
+    to test a stored spine, since it cannot see the fields of [app_annot]. *)
+Definition map_annot_k (f : nat -> term -> term) (k : nat) (a : app_annot) : app_annot :=
+  {| aa_name := a.(aa_name);
+     aa_sdom := a.(aa_sdom);
+     aa_scod := a.(aa_scod);
+     aa_dom := f k a.(aa_dom);
+     aa_cod := f (S k) a.(aa_cod);
+     aa_arg := f k a.(aa_arg) |}.
+
+Definition test_annot_k (f : nat -> term -> bool) (k : nat) (a : app_annot) : bool :=
+  f k a.(aa_dom) && f (S k) a.(aa_cod) && f k a.(aa_arg).
+
 Definition isApp t :=
   match t with
   | tApp _ _ _ _ _ _ _ => true
@@ -499,6 +515,16 @@ Instance subst_instance_constr : UnivSubst term :=
   | tPrim p => tPrim (mapu_prim (subst_instance_universe u) (subst_instance_constr u) p)
   end.
 
+#[global]
+Instance subst_instance_annot : UnivSubst app_annot :=
+  fun u a =>
+  {| aa_name := a.(aa_name);
+     aa_sdom := subst_instance_sort u a.(aa_sdom);
+     aa_scod := subst_instance_sort u a.(aa_scod);
+     aa_dom := subst_instance_constr u a.(aa_dom);
+     aa_cod := subst_instance_constr u a.(aa_cod);
+     aa_arg := subst_instance_constr u a.(aa_arg) |}.
+
 (** Tests that the term is closed over [k] universe variables *)
 Fixpoint closedu (k : nat) (t : term) : bool :=
   match t with
@@ -537,6 +563,10 @@ Module PCUICTerm <: Term.
 
   Definition term := term.
   Definition app_annot := app_annot.
+  Definition aa_arg := aa_arg.
+  Definition map_annot_k := map_annot_k.
+  Definition test_annot_k := test_annot_k.
+  Definition subst_instance_annot := subst_instance_annot.
 
   Definition tRel := tRel.
   Definition tSort := tSort.

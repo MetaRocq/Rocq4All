@@ -12,8 +12,17 @@ Module Type Term.
 
   (** The annotation of ONE application node.  With [tApp] annotated, an
       application spine is a list of annotated arguments rather than a list of
-      terms, so [mkApps] takes a [list app_annot]. *)
+      terms, so [mkApps] takes a [list app_annot].  Declarations STORE their
+      annotated spines rather than recompute them, so the operations below are
+      all this functor needs: it never builds an annotation, it only projects
+      the argument out of one, moves one and tests one.  The node's codomain
+      lives under one binder, which is why the two indexed operations take a
+      de Bruijn depth rather than a plain function. *)
   Parameter Inline app_annot : Type.
+  Parameter Inline aa_arg : app_annot -> term.
+  Parameter Inline map_annot_k : (nat -> term -> term) -> nat -> app_annot -> app_annot.
+  Parameter Inline test_annot_k : (nat -> term -> bool) -> nat -> app_annot -> bool.
+  Parameter Inline subst_instance_annot : UnivSubst app_annot.
 
   (** Fully annotated syntax: every node carries the data its type mentions.
       [tProd na sA sB A B] has type [tSort (sort_of_product sA sB)],
@@ -341,10 +350,17 @@ Export (hints) Retroknowledge.
     (** Arguments of the constructor, which can depend on the inductives in the same block
         and the parameters of the inductive : `ind_bodies ,,, ind_params |- cstr_args`. *)
     cstr_args : context;
+    (** The annotated spine that applies the block's inductive to the
+        parameters, in the constructor's conclusion.  Its arguments are
+        `to_extended_list_k ind_params #|cstr_args|`; it is stored rather than
+        computed because each node's annotation is a product of the
+        inductive's arity, which the constructor does not otherwise see. *)
+    cstr_param_spine : list app_annot;
     (** Indices of the constructor, which can depend on the inductives in the same block,
         the parameters of the inductive and the constructor arguments :
-        `ind_bodies ,,, ind_params ,,, cstr_args |- cstr_indices`. *)
-    cstr_indices : list term;
+        `ind_bodies ,,, ind_params ,,, cstr_args |- cstr_indices`.  Annotated,
+        since they are the tail of the conclusion's application spine. *)
+    cstr_indices : list app_annot;
     (** Full type of the constructor, which can depend on the inductives in the same block :
         `ind_bodies |- cstr_type`. This should be equal to
         `forall ind_params cstr_args, I ind_params cstr_indices` *)
@@ -368,7 +384,8 @@ Export (hints) Retroknowledge.
   Definition map_constructor_body npars arities f c :=
     {| cstr_name := c.(cstr_name);
        cstr_args := fold_context_k (fun x => f (x + npars + arities)) c.(cstr_args);
-       cstr_indices := map (f (npars + arities + #|c.(cstr_args)|)) c.(cstr_indices);
+       cstr_param_spine := map (map_annot_k f (npars + arities + #|c.(cstr_args)|)) c.(cstr_param_spine);
+       cstr_indices := map (map_annot_k f (npars + arities + #|c.(cstr_args)|)) c.(cstr_indices);
         (* Note only after positivity checking we can ensure that the indices do not mention the
            inductive type.. beware of lets! *)
        cstr_type := f arities c.(cstr_type);

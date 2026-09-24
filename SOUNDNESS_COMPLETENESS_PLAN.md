@@ -276,10 +276,17 @@ result's sort, and `it_mkProd_or_LetIn_app` is restated in terms of both.
 `All_decls` and `All_decls_alpha` take a relation on sorts. The seven spec
 consequences are recorded in [`TO_REVIEW.md`](TO_REVIEW.md).
 
-`PCUICAst.v` carries the spike's syntax change, with `destArity` and the
-`PCUICTerm` instantiation ported on top of it. The rest of `pcuic`, 160 files,
-is not started, and `mkApps` is where its size is: 1657 occurrences in 100
-files, against 426 of `tApp` in 72.
+`EnvironmentTyping.v`, `EnvironmentReflect.v` and `EnvMap.v` are ported, and
+all 25 files of `common` compile. `cstr_eq` and `ind_arity_eq` carry the sorts
+the folds now take, `ind_type_sort_eq` ties `ind_type_sort` to them,
+`ctx_inst` reads the arguments of the stored spine through `aa_arg`, and
+`on_proj` hands `projs` the instance and `to_extended_list_k ind_params 1`,
+which are the scrutinee's instance and parameters as `proj_type` sees them.
+
+`PCUICAst.v` carries the spike's syntax change, with `destArity`, the
+annotation operations and the `PCUICTerm` instantiation ported on top of it.
+The rest of `pcuic`, 160 files, is not started, and `mkApps` is where its size
+is: 1657 occurrences in 100 files, against 426 of `tApp` in 72.
 
 ### A third structural blocker, found 2026-09-24
 
@@ -315,11 +322,17 @@ functor only needs `aa_arg : app_annot -> term` in the `Term` signature to
 state closedness of the arguments. The cost is that every producer of a
 `constructor_body` now produces annotations.
 
-The second is the better fit for a syntax whose whole point is that the data
-is on the term rather than recomputed, and it is also what the `tProj` and
-`tCase` annotations already do. It is recorded here rather than implemented,
-because it changes `constructor_body` and should be decided before the 160
-files of `pcuic` are touched.
+The second was chosen, and it is done. `cstr_indices` is a `list app_annot`,
+and `constructor_body` gains `cstr_param_spine`, also a `list app_annot`, for
+the parameter half of the conclusion: `to_extended_list_k` produces `tRel`s,
+and the annotation of each of those nodes is a product of the inductive's
+arity, which the constructor does not otherwise see. `cstr_param_spine_args`
+pins its arguments to `to_extended_list_k mdecl.(ind_params) #|cstr_args|`.
+The `Term` signature gains `aa_arg`, `map_annot_k`, `test_annot_k` and
+`subst_instance_annot`, which is all the generic functor needs: it never
+builds an annotation, it projects, moves and tests one. `map_annot_k` and
+`test_annot_k` take a de Bruijn depth because the codomain of an application
+node lives under one binder while its domain and argument do not.
 
 ### One open question on the shape, worth settling before `pcuic`
 
