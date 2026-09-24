@@ -160,16 +160,20 @@ Proof. reflexivity. Qed.
 Lemma tApp_mkApps a f : mkApp a f = mkApps f [a].
 Proof. reflexivity. Qed.
 
-Definition mkApps_decompose_app_rec t l :
+Lemma mkApps_decompose_app_rec t l :
   mkApps t l = mkApps (fst (decompose_app_rec t l)) (snd (decompose_app_rec t l)).
 Proof.
-  (* OPEN: the [tApp] case.  The goal is the induction hypothesis for the
-     function at the spine [mk_app_annot na sA sB A B a :: l], and the two
-     sides are convertible, but neither [eauto] nor a [match goal] on the
-     hypothesis picks it up, so the case needs the induction's own name for
-     the function argument.  Everything else in the file is ported. *)
   revert l; induction t; try reflexivity.
-  intro l; simpl; eauto.
+  intro l; simpl.
+  (* The function sits in the SIXTH argument of [tApp], and the spine grows by
+     this node's own annotation, so the case IS the induction hypothesis for
+     the function.  The hypothesis has to be applied to that spine explicitly:
+     leaving it to unification instantiates the list from the goal's head,
+     which is the shorter one, before the conversion is tried. *)
+  match goal with
+  | H : forall l, mkApps ?f l = _ |- mkApps (tApp ?na ?sA ?sB ?A ?B ?f ?a) ?l0 = _ =>
+      exact (H (mk_app_annot na sA sB A B a :: l0))
+  end.
 Qed.
 
 Definition mkApps_decompose_app t :
@@ -179,7 +183,10 @@ Definition mkApps_decompose_app t :
 Lemma decompose_app_rec_mkApps f l l' : decompose_app_rec (mkApps f l) l' =
                                     decompose_app_rec f (l ++ l').
 Proof.
-  induction l in f, l' |- *; simpl; auto; rw IHl ?app_nil_r; auto.
+  induction l in f, l' |- *; simpl; auto.
+  (* [decompose_app_rec] rebuilds the annotation field by field, and a record
+     is not definitionally eta-expanded, so the node has to be destructed. *)
+  rw IHl. now destruct a.
 Qed.
 
 From Stdlib Require Import ssrbool.
