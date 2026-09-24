@@ -287,14 +287,13 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first thirteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
-the six files of `utils`, and `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
-`Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v` and `Syntax/PCUICLiftSubst.v`.
-`PCUICEquality.v` is under way, and `Syntax/PCUICPosition.v` waits on it: the
-route to `PCUICPosition.v` is `PCUICReflect.v`, `PCUICLiftSubst.v`,
-`PCUICEquality.v`, since the file imports all three. The rest, about 148 files,
-is not started, and `mkApps` is where its size is: 1657 occurrences in 100
-files, against 426 of `tApp` in 72.
+The first fourteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
+`Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v` and
+`PCUICEquality.v`. `Syntax/PCUICPosition.v` is next: the route to it is
+`PCUICReflect.v`, `PCUICLiftSubst.v`, `PCUICEquality.v`, since the file imports
+all three. The rest, about 147 files, is not started, and `mkApps` is where its
+size is: 1657 occurrences in 100 files, against 426 of `tApp` in 72.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so
@@ -308,12 +307,25 @@ larger codomain is typed at a larger sort, so demanding `Conv` there would
 rule out `tProd na sA Type2 A Type1 <= tProd na sA Type3 A Type2`.
 `eq_spine_sym_on` and `eq_spine_trans_on` carry symmetry and transitivity of a
 spine from the induction hypotheses `on_annot` hands out, and every congruence
-proof in the file goes through them. Reflexivity, symmetry, transitivity and
-the equivalence and antisymmetry instances built on them are ported; what
-remains there is the `_impl` family, the `mkApps` lemmas, whose spines are now
-lists of annotations, the `it_mkProd_or_LetIn` and `it_mkLambda_or_LetIn`
-lemmas, which take the sorts and the type those builders thread, and the flip
-lemma.
+proof in the file goes through them.
+
+The rest of the file follows the same shape. The `_impl`, `_empty_impl` and
+flip families carry a spine field by field, at the relation the node compares
+that field at, which the local tactic `spine_impl` does once for all three
+places a spine occurs: a predicate's parameters, a predicate's indices and a
+projection's parameters. The lifting and substitution lemmas go through
+`map_annot_k`, which reaches an annotation's codomain under ONE binder and its
+domain and argument at the current depth, so the induction hypotheses
+`on_annot` hands out are used at two depths. The `mkApps` lemmas take
+`eq_spine` where they took an `All2` on plain terms, and the two inversions
+build the annotation they hand back out of the application node the comparison
+exposes, which is why they solve the equation `t = mkApps u' l'` FIRST: that
+equation is what determines the annotation. The `it_mkProd_or_LetIn` and
+`it_mkLambda_or_LetIn` lemmas take the sort, and the type, that those builders
+now thread; since two compared declarations record the SAME sort, the sort the
+fold threads stays equal on both sides, while the type does not and is
+compared. `eq_decl_upto_gen` compares that shared sort by equality for the
+same reason.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH
