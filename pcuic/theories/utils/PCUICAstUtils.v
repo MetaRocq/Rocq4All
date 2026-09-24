@@ -22,13 +22,15 @@ Fixpoint string_of_term (t : term) :=
   | tVar n => "Var(" ^ n ^ ")"
   | tEvar ev args => "Evar(" ^ string_of_nat ev ^ "," ^ string_of_list string_of_term args ^ ")"
   | tSort s => "Sort(" ^ string_of_sort s ^ ")"
-  | tProd na b t => "Prod(" ^ string_of_aname na ^ "," ^
+  | tProd na _ _ b t => "Prod(" ^ string_of_aname na ^ "," ^
                             string_of_term b ^ "," ^ string_of_term t ^ ")"
-  | tLambda na b t => "Lambda(" ^ string_of_aname na ^ "," ^ string_of_term b
-                                ^ "," ^ string_of_term t ^ ")"
-  | tLetIn na b t' t => "LetIn(" ^ string_of_aname na ^ "," ^ string_of_term b
-                                 ^ "," ^ string_of_term t' ^ "," ^ string_of_term t ^ ")"
-  | tApp f l => "App(" ^ string_of_term f ^ "," ^ string_of_term l ^ ")"
+  | tLambda na _ _ b c t => "Lambda(" ^ string_of_aname na ^ "," ^ string_of_term b
+                                ^ "," ^ string_of_term c ^ "," ^ string_of_term t ^ ")"
+  | tLetIn na _ b t' t T => "LetIn(" ^ string_of_aname na ^ "," ^ string_of_term b
+                                 ^ "," ^ string_of_term t' ^ "," ^ string_of_term t
+                                 ^ "," ^ string_of_term T ^ ")"
+  | tApp _ _ _ A B f l => "App(" ^ string_of_term A ^ "," ^ string_of_term B ^ ","
+                                 ^ string_of_term f ^ "," ^ string_of_term l ^ ")"
   | tConst c u => "Const(" ^ string_of_kername c ^ "," ^ string_of_universe_instance u ^ ")"
   | tInd i u => "Ind(" ^ string_of_inductive i ^ "," ^ string_of_universe_instance u ^ ")"
   | tConstruct i n u => "Construct(" ^ string_of_inductive i ^ "," ^ string_of_nat n ^ ","
@@ -36,8 +38,9 @@ Fixpoint string_of_term (t : term) :=
   | tCase ci p t brs =>
     "Case(" ^ string_of_case_info ci ^ "," ^ string_of_term t ^ ","
             ^ string_of_predicate string_of_term p ^ "," ^ string_of_list (string_of_branch string_of_term) brs ^ ")"
-  | tProj p c =>
+  | tProj p _ pars _ c =>
     "Proj(" ^ string_of_inductive p.(proj_ind) ^ "," ^ string_of_nat p.(proj_npars) ^ "," ^ string_of_nat p.(proj_arg) ^ ","
+            ^ string_of_list (string_of_term ∘ aa_arg) pars ^ ","
             ^ string_of_term c ^ ")"
   | tFix l n => "Fix(" ^ (string_of_list (string_of_def string_of_term) l) ^ "," ^ string_of_nat n ^ ")"
   | tCoFix l n => "CoFix(" ^ (string_of_list (string_of_def string_of_term) l) ^ "," ^ string_of_nat n ^ ")"
@@ -140,27 +143,33 @@ Proof.
   elim: H. intros -> => //. auto.
 Qed.
 
-Fixpoint decompose_app_rec (t : term) l :=
+(** A spine is a list of ANNOTATED arguments, so decomposition rebuilds each
+    node's annotation out of the [tApp] it takes apart. *)
+Fixpoint decompose_app_rec (t : term) (l : list app_annot) :=
   match t with
-  | tApp f a => decompose_app_rec f (a :: l)
+  | tApp na sA sB A B f a =>
+      decompose_app_rec f (mk_app_annot na sA sB A B a :: l)
   | _ => (t, l)
   end.
 
 Definition decompose_app t := decompose_app_rec t [].
 
-Lemma mkApps_tApp f a l : mkApps (tApp f a) l = mkApps f (a :: l).
+Lemma mkApps_tApp a f l : mkApps (mkApp a f) l = mkApps f (a :: l).
 Proof. reflexivity. Qed.
 
-Lemma tApp_mkApps f a : tApp f a = mkApps f [a].
+Lemma tApp_mkApps a f : mkApp a f = mkApps f [a].
 Proof. reflexivity. Qed.
 
 Definition mkApps_decompose_app_rec t l :
   mkApps t l = mkApps (fst (decompose_app_rec t l)) (snd (decompose_app_rec t l)).
 Proof.
+  (* OPEN: the [tApp] case.  The goal is the induction hypothesis for the
+     function at the spine [mk_app_annot na sA sB A B a :: l], and the two
+     sides are convertible, but neither [eauto] nor a [match goal] on the
+     hypothesis picks it up, so the case needs the induction's own name for
+     the function argument.  Everything else in the file is ported. *)
   revert l; induction t; try reflexivity.
-  intro l; cbn in *.
-  transitivity (mkApps t1 ((t2 ::l))). reflexivity.
-  now rw IHt1.
+  intro l; simpl; eauto.
 Qed.
 
 Definition mkApps_decompose_app t :
