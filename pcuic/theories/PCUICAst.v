@@ -41,7 +41,7 @@ Record predicate {term} := mk_predicate {
        for Lean's recursors, so that reduction can read them off the term
        instead of a typing derivation. *)
   puinst : Instance.t; (* The universe instance *)
-  pcontext : list (context_decl term);
+  pcontext : list (context_decl sort term);
     (* The predicate context,
     initially built from params and puinst *)
   preturn : term; (* The return type *) }.
@@ -54,7 +54,7 @@ Section map_predicate.
   Context {term term' : Type}.
   Context (uf : Instance.t -> Instance.t).
   Context (paramf preturnf : term -> term').
-  Context (pcontextf : list (context_decl term) -> list (context_decl term')).
+  Context (pcontextf : list (context_decl sort term) -> list (context_decl sort term')).
 
   Definition map_predicate (p : predicate term) :=
     {| pparams := map paramf p.(pparams);
@@ -142,7 +142,7 @@ Section Branch.
   Context {term : Type}.
   (* Parameterized by term types as they are not yet defined. *)
   Record branch := mk_branch {
-    bcontext : list (context_decl term);
+    bcontext : list (context_decl sort term);
     (* Context of binders of the branch, including lets.
        This context is open w.r.t. to an instance of the parameters of the inductive type only,
        it is NOT subject to substitution/lifting
@@ -170,7 +170,7 @@ Arguments branch : clear implicits.
 Section map_branch.
   Context {term term' : Type}.
   Context (f : term -> term').
-  Context (g : list (BasicAst.context_decl term) -> list (BasicAst.context_decl term')).
+  Context (g : list (BasicAst.context_decl sort term) -> list (BasicAst.context_decl sort term')).
 
   Definition map_branch (b : branch term) :=
   {| bcontext := g b.(bcontext);
@@ -190,7 +190,7 @@ Definition map_branches {term B} (f : term -> B) h l := List.map (map_branch f h
 Section map_branch_k.
   Context {term term' : Type}.
   Context (f : nat -> term -> term').
-  Context (g : list (BasicAst.context_decl term) -> list (BasicAst.context_decl term')).
+  Context (g : list (BasicAst.context_decl sort term) -> list (BasicAst.context_decl sort term')).
   Definition map_branch_k k (b : branch term) :=
   {| bcontext := g b.(bcontext);
      bbody := f (#|b.(bcontext)| + k) b.(bbody) |}.
@@ -215,17 +215,25 @@ Abbreviation test_branches_k p test k brs :=
 | tVar (i : ident) (* For free variables (e.g. in a goal) *)
 | tEvar (n : nat) (l : list term)
 | tSort (u : sort)
-| tProd (na : aname) (A B : term)
-| tLambda (na : aname) (A t : term)
-| tLetIn (na : aname) (b B t : term) (* let na := b : B in t *)
-| tApp (u v : term)
+(** Fully annotated binders and elimination.  Every variable that occurs in a
+    node's TYPE occurs in the node itself, so the type of a term is a function
+    of the term and uniqueness of typing is immediate.  The duplicated data is
+    compared up to conversion, and the sorts up to [compare_sort], by the
+    congruence rules of [cumulSpec0]. *)
+| tProd (na : aname) (sA sB : sort) (A B : term)
+| tLambda (na : aname) (sA sB : sort) (A B t : term)
+  (* [tLambda na sA sB A B t] has type [tProd na sA sB A B] *)
+| tLetIn (na : aname) (sB : sort) (b B t T : term)
+  (* let na := b : B in t, of type [T {0 := b}] *)
+| tApp (na : aname) (sA sB : sort) (A B : term) (u v : term)
+  (* [tApp na sA sB A B f a] has type [B {0 := a}] *)
 | tConst (k : kername) (ui : Instance.t)
 | tInd (ind : inductive) (ui : Instance.t)
 | tConstruct (ind : inductive) (n : nat) (ui : Instance.t)
 | tCase (indn : case_info) (p : predicate term) (c : term) (brs : list (branch term))
-| tProj (p : projection) (c : term)
-| tFix (mfix : mfixpoint term) (idx : nat)
-| tCoFix (mfix : mfixpoint term) (idx : nat)
+| tProj (p : projection) (ui : Instance.t) (params : list term) (c : term)
+| tFix (mfix : mfixpoint sort term) (idx : nat)
+| tCoFix (mfix : mfixpoint sort term) (idx : nat)
 | tPrim (prim : prim_val term).
 
 Derive NoConfusion for term.
@@ -236,26 +244,40 @@ Abbreviation tInt i := (tPrim (_; primIntModel i)) (only parsing).
 Abbreviation tFloat f := (tPrim (_; primFloatModel f)) (only parsing).
 Abbreviation tString s := (tPrim (_; primStringModel s)) (only parsing).
 
+(** An application SPINE is no longer a list of arguments: each node carries
+    its own annotation, so a spine is a list of annotated arguments.  This is
+    the shape change the annotation forces on every spine lemma. *)
+Record app_annot := {
+  aa_name : aname ;
+  aa_sdom : sort ;
+  aa_scod : sort ;
+  aa_dom : term ;
+  aa_cod : term ;
+  aa_arg : term }.
+
 Fixpoint mkApps t us :=
   match us with
   | nil => t
-  | u :: us => mkApps (tApp t u) us
+  | u :: us =>
+      mkApps (tApp u.(aa_name) u.(aa_sdom) u.(aa_scod) u.(aa_dom) u.(aa_cod)
+                t u.(aa_arg)) us
   end.
 
 Definition isApp t :=
   match t with
-  | tApp _ _ => true
+  | tApp _ _ _ _ _ _ _ => true
   | _ => false
   end.
 
 Definition isLambda t :=
   match t with
-  | tLambda _ _ _ => true
+  | tLambda _ _ _ _ _ _ => true
   | _ => false
   end.
 
-Lemma isLambda_inv t : isLambda t -> exists na ty bod, t = tLambda na ty bod.
-Proof. destruct t => //; eauto. Qed.
+Lemma isLambda_inv t : isLambda t ->
+  exists na sA sB ty cod bod, t = tLambda na sA sB ty cod bod.
+Proof. destruct t => //; intros _; do 6 eexists; reflexivity. Qed.
 
 (** Basic operations on the AST: lifting, substitution and tests for variable occurrences. *)
 
@@ -263,15 +285,18 @@ Fixpoint lift n k t : term :=
   match t with
   | tRel i => tRel (if Nat.leb k i then (n + i) else i)
   | tEvar ev args => tEvar ev (List.map (lift n k) args)
-  | tLambda na T M => tLambda na (lift n k T) (lift n (S k) M)
-  | tApp u v => tApp (lift n k u) (lift n k v)
-  | tProd na A B => tProd na (lift n k A) (lift n (S k) B)
-  | tLetIn na b t b' => tLetIn na (lift n k b) (lift n k t) (lift n (S k) b')
+  | tLambda na sA sB T C M =>
+      tLambda na sA sB (lift n k T) (lift n (S k) C) (lift n (S k) M)
+  | tApp na sA sB A B u v =>
+      tApp na sA sB (lift n k A) (lift n (S k) B) (lift n k u) (lift n k v)
+  | tProd na sA sB A B => tProd na sA sB (lift n k A) (lift n (S k) B)
+  | tLetIn na sB b t b' T =>
+      tLetIn na sB (lift n k b) (lift n k t) (lift n (S k) b') (lift n (S k) T)
   | tCase ind p c brs =>
     let p' := map_predicate_k id (lift n) k p in
     let brs' := map_branches_k (lift n) id k brs in
     tCase ind p' (lift n k c) brs'
-  | tProj p c => tProj p (lift n k c)
+  | tProj p ui pars c => tProj p ui (List.map (lift n k) pars) (lift n k c)
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     let mfix' := List.map (map_def (lift n k) (lift n k')) mfix in
@@ -299,15 +324,19 @@ Fixpoint subst s k u :=
       end
     else tRel n
   | tEvar ev args => tEvar ev (List.map (subst s k) args)
-  | tLambda na T M => tLambda na (subst s k T) (subst s (S k) M)
-  | tApp u v => tApp (subst s k u) (subst s k v)
-  | tProd na A B => tProd na (subst s k A) (subst s (S k) B)
-  | tLetIn na b ty b' => tLetIn na (subst s k b) (subst s k ty) (subst s (S k) b')
+  | tLambda na sA sB T C M =>
+      tLambda na sA sB (subst s k T) (subst s (S k) C) (subst s (S k) M)
+  | tApp na sA sB A B u v =>
+      tApp na sA sB (subst s k A) (subst s (S k) B) (subst s k u) (subst s k v)
+  | tProd na sA sB A B => tProd na sA sB (subst s k A) (subst s (S k) B)
+  | tLetIn na sB b ty b' T =>
+      tLetIn na sB (subst s k b) (subst s k ty) (subst s (S k) b')
+        (subst s (S k) T)
   | tCase ind p c brs =>
     let p' := map_predicate_k id (subst s) k p in
     let brs' := map_branches_k (subst s) id k brs in
     tCase ind p' (subst s k c) brs'
-  | tProj p c => tProj p (subst s k c)
+  | tProj p ui pars c => tProj p ui (List.map (subst s k) pars) (subst s k c)
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     let mfix' := List.map (map_def (subst s k) (subst s k')) mfix in
@@ -331,14 +360,17 @@ Fixpoint closedn k (t : term) : bool :=
   match t with
   | tRel i => Nat.ltb i k
   | tEvar ev args => List.forallb (closedn k) args
-  | tLambda _ T M | tProd _ T M => closedn k T && closedn (S k) M
-  | tApp u v => closedn k u && closedn k v
-  | tLetIn na b t b' => closedn k b && closedn k t && closedn (S k) b'
+  | tProd _ _ _ T M => closedn k T && closedn (S k) M
+  | tLambda _ _ _ T C M => closedn k T && closedn (S k) C && closedn (S k) M
+  | tApp _ _ _ A B u v =>
+      closedn k A && closedn (S k) B && closedn k u && closedn k v
+  | tLetIn na _ b t b' T =>
+      closedn k b && closedn k t && closedn (S k) b' && closedn (S k) T
   | tCase ind p c brs =>
     let p' := test_predicate_k (fun _ => true) closedn k p in
     let brs' := test_branches_k p closedn k brs in
     p' && closedn k c && brs'
-  | tProj p c => closedn k c
+  | tProj p _ pars c => forallb (closedn k) pars && closedn k c
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     List.forallb (test_def (closedn k) (closedn k')) mfix
@@ -353,7 +385,7 @@ Section fix_test.
 
 Variable test : term -> bool.
 
-Fixpoint test_context_nlict (bcontext : list (context_decl term)) :=
+Fixpoint test_context_nlict (bcontext : list (context_decl sort term)) :=
   match bcontext with
   | nil => true
   | d :: bcontext => test_context_nlict bcontext &&
@@ -371,14 +403,15 @@ Definition test_branches_nlict test brs :=
 Fixpoint nlict (t : term) : bool :=
   match t with
   | tEvar ev args => List.forallb nlict args
-  | tLambda _ T M | tProd _ T M => nlict T && nlict M
-  | tApp u v => nlict u && nlict v
-  | tLetIn na b t b' => nlict b && nlict t && nlict b'
+  | tProd _ _ _ T M => nlict T && nlict M
+  | tLambda _ _ _ T C M => nlict T && nlict C && nlict M
+  | tApp _ _ _ A B u v => nlict A && nlict B && nlict u && nlict v
+  | tLetIn na _ b t b' T => nlict b && nlict t && nlict b' && nlict T
   | tCase ind p c brs =>
     let p' := test_predicate_k (fun _ => true) (fun _ => nlict) 0 p in
     let brs' := test_branches_nlict nlict brs in
     p' && nlict c && brs'
-  | tProj p c => nlict c
+  | tProj p _ pars c => forallb nlict pars && nlict c
   | tFix mfix idx =>
     List.forallb (test_def nlict nlict) mfix
   | tCoFix mfix idx =>
@@ -396,14 +429,20 @@ Fixpoint noccur_between k n (t : term) : bool :=
   match t with
   | tRel i => Nat.ltb i k || Nat.leb (k + n) i
   | tEvar ev args => List.forallb (noccur_between k n) args
-  | tLambda _ T M | tProd _ T M => noccur_between k n T && noccur_between (S k) n M
-  | tApp u v => noccur_between k n u && noccur_between k n v
-  | tLetIn na b t b' => noccur_between k n b && noccur_between k n t && noccur_between (S k) n b'
+  | tProd _ _ _ T M => noccur_between k n T && noccur_between (S k) n M
+  | tLambda _ _ _ T C M =>
+      noccur_between k n T && noccur_between (S k) n C && noccur_between (S k) n M
+  | tApp _ _ _ A B u v =>
+      noccur_between k n A && noccur_between (S k) n B
+      && noccur_between k n u && noccur_between k n v
+  | tLetIn na _ b t b' T =>
+      noccur_between k n b && noccur_between k n t
+      && noccur_between (S k) n b' && noccur_between (S k) n T
   | tCase ind p c brs =>
     let p' := test_predicate_k (fun _ => true) (fun k' => noccur_between k' n) k p in
     let brs' := test_branches_k p (fun k => noccur_between k n) k brs in
     p' && noccur_between k n c && brs'
-  | tProj p c => noccur_between k n c
+  | tProj p _ pars c => forallb (noccur_between k n) pars && noccur_between k n c
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     List.forallb (test_def (noccur_between k n) (noccur_between k' n)) mfix
@@ -429,16 +468,28 @@ Instance subst_instance_constr : UnivSubst term :=
   | tConst c u' => tConst c (subst_instance_instance u u')
   | tInd i u' => tInd i (subst_instance_instance u u')
   | tConstruct ind k u' => tConstruct ind k (subst_instance_instance u u')
-  | tLambda na T M => tLambda na (subst_instance_constr u T) (subst_instance_constr u M)
-  | tApp f v => tApp (subst_instance_constr u f) (subst_instance_constr u v)
-  | tProd na A B => tProd na (subst_instance_constr u A) (subst_instance_constr u B)
-  | tLetIn na b ty b' => tLetIn na (subst_instance_constr u b) (subst_instance_constr u ty)
-                                (subst_instance_constr u b')
+  | tLambda na sA sB T C M =>
+      tLambda na (subst_instance_sort u sA) (subst_instance_sort u sB)
+        (subst_instance_constr u T) (subst_instance_constr u C)
+        (subst_instance_constr u M)
+  | tApp na sA sB A B f v =>
+      tApp na (subst_instance_sort u sA) (subst_instance_sort u sB)
+        (subst_instance_constr u A) (subst_instance_constr u B)
+        (subst_instance_constr u f) (subst_instance_constr u v)
+  | tProd na sA sB A B =>
+      tProd na (subst_instance_sort u sA) (subst_instance_sort u sB)
+        (subst_instance_constr u A) (subst_instance_constr u B)
+  | tLetIn na sB b ty b' T =>
+      tLetIn na (subst_instance_sort u sB)
+        (subst_instance_constr u b) (subst_instance_constr u ty)
+        (subst_instance_constr u b') (subst_instance_constr u T)
   | tCase ind p c brs =>
     let p' := map_predicate (subst_instance_instance u) (subst_instance_constr u) (subst_instance_constr u) id p in
     let brs' := List.map (map_branch (subst_instance_constr u) id) brs in
     tCase ind p' (subst_instance_constr u c) brs'
-  | tProj p c => tProj p (subst_instance_constr u c)
+  | tProj p ui pars c =>
+      tProj p (subst_instance_instance u ui)
+        (List.map (subst_instance_constr u) pars) (subst_instance_constr u c)
   | tFix mfix idx =>
     let mfix' := List.map (map_def (subst_instance_constr u) (subst_instance_constr u)) mfix in
     tFix mfix' idx
@@ -457,14 +508,23 @@ Fixpoint closedu (k : nat) (t : term) : bool :=
   | tConst _ u => closedu_instance k u
   | tRel i => true
   | tEvar ev args => forallb (closedu k) args
-  | tLambda _ T M | tProd _ T M => closedu k T && closedu k M
-  | tApp u v => closedu k u && closedu k v
-  | tLetIn na b t b' => closedu k b && closedu k t && closedu k b'
+  | tProd _ sA sB T M =>
+      closedu_sort k sA && closedu_sort k sB && closedu k T && closedu k M
+  | tLambda _ sA sB T C M =>
+      closedu_sort k sA && closedu_sort k sB
+      && closedu k T && closedu k C && closedu k M
+  | tApp _ sA sB A B u v =>
+      closedu_sort k sA && closedu_sort k sB
+      && closedu k A && closedu k B && closedu k u && closedu k v
+  | tLetIn na sB b t b' T =>
+      closedu_sort k sB
+      && closedu k b && closedu k t && closedu k b' && closedu k T
   | tCase ind p c brs =>
     let p' := test_predicate_ku closedu_instance closedu k p in
     let brs' := forallb (test_branch (closedu #|p.(puinst)|) (closedu k)) brs in
     p' && closedu k c && brs'
-  | tProj p c => closedu k c
+  | tProj p ui pars c =>
+      closedu_instance k ui && forallb (closedu k) pars && closedu k c
   | tFix mfix idx =>
     forallb (test_def (closedu k) (closedu k)) mfix
   | tCoFix mfix idx =>
@@ -476,6 +536,7 @@ Fixpoint closedu (k : nat) (t : term) : bool :=
 Module PCUICTerm <: Term.
 
   Definition term := term.
+  Definition app_annot := app_annot.
 
   Definition tRel := tRel.
   Definition tSort := tSort.
@@ -505,8 +566,8 @@ Export PCUICEnvironment.
 
 Fixpoint destArity Γ (t : term) :=
   match t with
-  | tProd na t b => destArity (Γ ,, vass na t) b
-  | tLetIn na b b_ty b' => destArity (Γ ,, vdef na b b_ty) b'
+  | tProd na sA _ A B => destArity (Γ ,, vass na sA A) B
+  | tLetIn na sB b B t _ => destArity (Γ ,, vdef na sB b B) t
   | tSort s => Some (Γ, s)
   | _ => None
   end.
@@ -561,7 +622,7 @@ Module PCUICEnvTyping := EnvironmentTyping.EnvTyping PCUICTerm PCUICEnvironment 
 Module PCUICConversion := EnvironmentTyping.Conversion PCUICTerm PCUICEnvironment PCUICTermUtils PCUICEnvTyping.
 
 Global Instance context_reflect`(ReflectEq term) :
-  ReflectEq (list (BasicAst.context_decl term)) := _.
+  ReflectEq (list (BasicAst.context_decl sort term)) := _.
 
 Local Ltac finish :=
   let h := fresh "h" in
@@ -611,8 +672,8 @@ Lemma map_predicate_map_predicate
       (finst finst' : Instance.t -> Instance.t)
       (f g : term' -> term'')
       (f' g' : term -> term')
-      (h : list (BasicAst.context_decl term') -> list (BasicAst.context_decl term''))
-      (h' : list (BasicAst.context_decl term) -> list (BasicAst.context_decl term'))
+      (h : list (BasicAst.context_decl sort term') -> list (BasicAst.context_decl sort term''))
+      (h' : list (BasicAst.context_decl sort term) -> list (BasicAst.context_decl sort term'))
       (p : predicate term) :
   map_predicate finst f g h (map_predicate finst' f' g' h' p) =
   map_predicate (finst ∘ finst') (f ∘ f') (g ∘ g') (h ∘ h') p.
