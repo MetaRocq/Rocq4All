@@ -334,29 +334,54 @@ builds an annotation, it projects, moves and tests one. `map_annot_k` and
 `test_annot_k` take a de Bruijn depth because the codomain of an application
 node lives under one binder while its domain and argument do not.
 
-### One open question on the shape, worth settling before `pcuic`
+### The criterion that fixes the shape, settled 2026-09-24
 
-The criterion is that every variable occurring in a node's TYPE occurs in the
-node. Applied to each node it gives: `tProd` carries `sA` and `sB`, since its
-type is `tSort (sort_of_product sA sB)`; `tLambda` carries `sA`, `sB` and the
-codomain `B`, since its type is `tProd na sA sB A B`; `tProj` carries the
-instance and the parameters, since its type is
-`subst0 (c :: rev params) pdecl.(proj_type)@[u]`. Those three agree with the
-spike.
+The criterion is not that every variable occurring in a node's TYPE occurs in
+the node, which is too weak. It is that **every variable occurring in the
+PREMISES and in the typing CONCLUSION of the node's rule already occurs in the
+node**. Nothing a rule speaks about is then existentially quantified, so
+inverting a typing derivation returns the node's own data rather than whatever
+the derivation happened to use.
 
-Two do not. The type of `tApp na sA sB A B f a` is `B {0 := a}`, in which
-`na`, `sA`, `sB` and `A` do not occur, so the criterion asks only for `B`. The
-type of `tLetIn na sB b B t T` is `T {0 := b}`, in which `sB` does not occur,
-so the criterion asks for nothing beyond `T`.
+The application rule also changes, and the change is what makes the criterion
+land on the spiked shape. `type_App`'s paranoid premise
 
-The spike carries the wider annotation anyway, and the reason to keep it is
-that `type_App`'s paranoid premise `Σ ;;; Γ |- tProd na A B : tSort s` then
-becomes readable off the node instead of existentially quantified. The reason
-to narrow it is the cost: with `tApp B f a` the application annotation is one
-term rather than five components, so `app_annot` is a pair, and every one of
-the 1657 `mkApps` sites and every spine lemma carries that much less. The port
-is being done at the spiked shape, as chosen; this records what narrowing it
-would save, since the two shapes cost very differently over 100 files.
+```text
+    Σ ;;; Γ |- tProd na A B : tSort s
+```
+
+is replaced by the two primitive premises it is built from,
+
+```text
+    Σ ;;; Γ |- A : tSort sA
+    Σ ;;; Γ ,, vass na sA A |- B : tSort sB
+```
+
+which is where `sA` and `sB` come from. Under the old premise the criterion
+would have asked for `na`, `A`, `B` and the single sort `s` of the product;
+under the primitive pair it asks for `na`, `sA`, `sB`, `A` and `B`, which is
+exactly `tApp na sA sB A B f a`. The earlier reading of the criterion, which
+looked only at the conclusion type `B {0 := a}` and so asked for `B` alone,
+was wrong, and the question of narrowing the annotation is closed: the spiked
+shape is the right one.
+
+Applied node by node the criterion gives:
+
+| node | what the rule speaks about | carried |
+|---|---|---|
+| `tProd` | `sA`, `sB` from the two sorting premises | `tProd na sA sB A B` |
+| `tLambda` | `sA` from the domain's sorting, `sB` and `B` from the conclusion `tProd na sA sB A B` | `tLambda na sA sB A B t` |
+| `tLetIn` | `sB` from the sorting inside `j_vdef`, `T` from the body's typing | `tLetIn na sB b B t T` |
+| `tApp` | `na`, `sA`, `sB`, `A`, `B` as above | `tApp na sA sB A B f a` |
+| `tProj` | `u` and `args` from the scrutinee's typing, AND the sort `s` of the instantiated projection type | `tProj p u params c`, plus `s` |
+| `tCase` | `ps` and `indices` from `type_Case` | the predicate, plus `ps` and the indices |
+
+The last two rows are consequences the spike does not yet carry.
+`type_Proj` quantifies a sort `s` for the instantiated projection type, and
+`type_Case` quantifies both the predicate's sort `ps` and the scrutinee's
+`indices`; the indices are an application spine, so they are a `list app_annot`
+and are stored the way `cstr_indices` now is. Both should be added before the
+`pcuic` files are written, since both change the arity of a term constructor.
 
 ### Order of work, and why it is atomic
 

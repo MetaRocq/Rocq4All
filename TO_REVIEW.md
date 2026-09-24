@@ -54,6 +54,19 @@ chosen over computing the annotations from the arity: a walk down that arity
 has to zeta-reduce the let-parameters, so it is not structural and would need
 fuel, and storing is what `tProj` and `tCase` already do.
 
+*The application rule loses its paranoid premise.* `type_App` stops asking for
+`Σ ;;; Γ |- tProd na A B : tSort s` and asks instead for the two premises that
+one is built from, `Σ ;;; Γ |- A : tSort sA` and
+`Σ ;;; Γ ,, vass na sA A |- B : tSort sB`. The more primitive pair is what
+supplies `sA` and `sB` to the node. It is also what makes the criterion for
+the annotation come out right: the annotation carries exactly the variables
+that the rule's premises and conclusion speak about, so inverting a typing
+derivation returns the node's own data instead of whatever the derivation
+happened to use. Two consequences are not yet carried: `type_Proj` still
+quantifies a sort for the instantiated projection type, and `type_Case` still
+quantifies the predicate's sort and the scrutinee's indices, so `tProj` owes a
+sort and `tCase` owes both, the indices as a stored `list app_annot`.
+
 The open question in all of this is `ind_type_sort`: it duplicates data that
 `ind_arity_eq` already determines, and the alternative is to pass the mutual
 body to `arities_context` and compute the sort there. The field was chosen
