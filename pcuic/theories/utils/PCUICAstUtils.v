@@ -205,16 +205,19 @@ Proof.
 Qed.
 
 
-Lemma mkApps_tApp_inj fn args t u :
+Lemma mkApps_tApp_inj fn args a f :
   ~~ isApp fn ->
-  mkApps fn args = tApp t u ->
-  t = mkApps fn (removelast args) /\ u = last args t.
+  mkApps fn args = mkApp a f ->
+  f = mkApps fn (removelast args) /\ a = last args a.
 Proof.
   intros napp eqapp.
   destruct args using rev_case => //.
   simpl in eqapp. subst fn => //.
-  rw mkApps_app in eqapp. noconf eqapp.
-  now rw removelast_app // last_app // /= app_nil_r.
+  rw mkApps_app /mkApp /= in eqapp. noconf eqapp.
+  rw removelast_app // last_app // /= app_nil_r.
+  (* [noconf] splits the node into its seven fields, so the two annotations
+     are equal field by field and have to be put back together. *)
+  split => //. destruct x, a; cbn in *; now subst.
 Qed.
 
 Lemma removelast_length {A} (args : list A) : #|removelast args| = Nat.pred #|args|.
