@@ -85,6 +85,125 @@ normalization or completeness premise. If the first checkpoint fails, record
 the precise missing lemma rather than exporting `SortCoherence` as an
 unexplained hypothesis.
 
+## 1b. Removing the four inputs of `cumul_typing`, planned 2026-09-24
+
+`cumul_typing` takes `wf`, the two declaration restrictions, and four facts:
+`SortedTypeCtorInjStatement`, `SortCoherence`, `IndParamsStatement` and
+`CoFixCaseRhsStatement`. They are consumed in exactly three places in
+`cumul_typing_step`, and nowhere else:
+
+| case | consumes |
+|---|---|
+| `cumul_iota_rel`, through `PCUICBoundedIota.iota_rhs_typing_below` | Property 1, `SortCoherence` |
+| `cumul_proj`, through `PCUICBoundedProj.proj_rhs_typing_below` | Property 1, `SortCoherence`, `IndParamsStatement` |
+| `cumul_cofix_case` | `CoFixCaseRhsStatement` |
+
+All three cases want the same thing, and all four facts exist to supply it:
+**the inversion of an APPLICATION SPINE against a DECLARED type.** Typed
+conversion cannot perform that inversion, which is why each route buys it
+somewhere.
+
+- Property 1 enters twice. `PCUICSortedTelescope.telescope_app_sconv_of` uses
+  `sinj_tProd` and the two no-confusion lemmas to walk a constructor
+  application against the constructor's declared telescope: `type_App` records
+  a product that is only CONVERTIBLE to the declared residue, so the walk has
+  to invert that conversion. `PCUICBoundedIota.construct_at_ind_below` uses
+  `sinj_tInd` to relate the constructor's own instance and parameters to the
+  ones the assigned inductive type carries.
+- `SortCoherence` exists only to serve that walk. `sconv` composition
+  (`sconv_reindex`, `sconv_trans`, `cumul_step_collapse`) reindexes the
+  `type_Cumul` steps of a typing derivation at one sort, and nothing else in
+  `cumul_typing` composes sorted conversions.
+- `IndParamsStatement` is the same inversion one layer down: from
+  `c : mkApps (tInd ind u) args` recover the parameter subslet against the
+  declared parameter context.
+- `CoFixCaseRhsStatement` is the same inversion for a cofixpoint scrutinee.
+
+### What annotating the syntax buys
+
+Annotating `tProj` with its universe instance, and with the parameter list,
+is the right half of the fix but not the load-bearing half.
+
+`tProj p c` becomes `tProj p u params c`. `type_Proj` then stops guessing: it
+currently quantifies `u` and `args` existentially, so
+`PCUICIotaTyping.inversion_Proj` returns an instance and a parameter list that
+are whatever the derivation happened to use. With the annotation both are
+syntactic, `cumul_proj` can require the scrutinee to be
+`mkApps (tConstruct p.(proj_ind) 0 u) (params ++ fields)` at the SAME `u` and
+`params`, and the `sinj_tInd` use in `PCUICBoundedProj` disappears, together
+with the two-instance walk `proj_args_conv_subslet2_below`, which collapses to
+a one-instance `conv_subslet`. The congruence `cumul_Proj` already quantifies
+the same `u` and `args`, so it becomes a comparison of the annotations and
+nothing is lost: a scrutinee whose instance differs is converted first and
+reduced afterwards.
+
+`tCase` needs no syntax change. Its predicate already carries `puinst` and
+`pparams`, so `cumul_iota_rel` can be pinned the same way, to
+`mkApps (tConstruct ci.(ci_ind) k p.(puinst)) (p.(pparams) ++ fields)`.
+
+What this does NOT remove is `sinj_tProd`. The field that the rule reduces to
+still has to be TYPED, and its type is only available by walking the
+constructor application against the declared telescope. So annotation alone
+leaves Property 1 in place.
+
+### What actually removes all four: carry the spine, do not invert it
+
+The three rules should carry the spine data they need, exactly as `type_Case`
+already carries `ctx_inst` for `pparams ++ indices` in
+`case_side_conditions`, and as `cumul_beta`, `cumul_zeta`, `cumul_delta` and
+`cumul_iota_irrel` already carry their typing premises.
+
+1. `cumul_iota_rel` and `cumul_proj` replace the bare
+   `typing Σ Γ (mkApps (tConstruct ...) args) T` premise by a `ctx_inst` or
+   `spine_subst` over the constructor's declared telescope at the pinned
+   instance and parameters. The reduct's typing is then a projection of that
+   premise. `construct_spine_of_typing`, `telescope_app_sconv_of`, the whole
+   `sconv` algebra and `SortCoherence` drop out of this layer, and with them
+   Property 1.
+2. `type_Proj` carries the parameter subslet, which is `IndParamsStatement`
+   at that one instance, in the way it already carries the sort of the
+   instantiated projection type. `IndParamsStatement` is then supplied by the
+   derivation rather than assumed by `cumul_typing`.
+3. `cumul_cofix_case` carries the unfolding's typing, or the cofix
+   application's spine, which is `CoFixCaseRhsStatement` at that one
+   instance.
+
+With those three, `cumul_typing` should reduce to `wf` and the two
+declaration restrictions.
+
+### The cost, stated plainly
+
+None of this deletes an obligation; it moves it. Every premise added to a
+`cumulSpec0` rule is a premise that whoever BUILDS a derivation must supply,
+which is the algorithmic-completeness direction in
+`PCUICAlgoConvComplete.v`. That side works from typing derivations, so it can
+produce the spine data, but the transfer has to be carried out, not assumed.
+Two further consequences:
+
+- `cumulSpec0` gets strictly smaller. `cumul_Sym` and `cumul_Trans` closure,
+  and every existing proof that CONSTRUCTS one of the three rules, must be
+  rechecked against the new premises.
+- The reduction rules stop firing on a scrutinee whose instance or parameters
+  merely convert. That is recovered by converting the scrutinee first, which
+  the congruences already allow, but the completeness proof has to perform
+  that step explicitly.
+
+### Order of work, and why it is atomic
+
+The rule decoration (points 1 to 3) does not touch `term`, and it alone
+removes all four inputs. It changes `PCUICCumulativitySpec.v`, the size
+measure in `PCUICCumulSize.v`, the several full induction principles over
+`cumulSpec0`, and every site that constructs those three rules. That is
+bounded and should be done first.
+
+The `tProj` annotation is a separate, larger, and strictly atomic change: 225
+occurrences of `tProj` across 53 files, and changing a term constructor's
+arity breaks every `match`, so the tree has no compiling intermediate state
+and every attempt costs a full rebuild from `PCUICAst.v`. It is worth doing
+for the reason above, that it makes `type_Proj` syntax-directed and deletes
+the existential instance and parameter list from every projection inversion,
+but it should follow the rule decoration rather than precede it.
+
 ## 2. Prove completeness using unary normalization
 
 `DeepNormalizationIn` supplies one finite derivation for each well-typed
