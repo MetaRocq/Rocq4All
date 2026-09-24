@@ -16,6 +16,35 @@ means the unchanged `DeepTypeCtorInjStatement`; neither theorem may assume
 comparison completeness, and soundness must not obtain normalization through
 another helper.
 
+## Current checkpoint (2026-09-24)
+
+`PCUICCumulTyping.cumul_typing` and
+`PCUICAlgoConvInversion.sound_closed_of_residues` are kernel-checked without
+`DeepNormalizationIn`. The latter derives product-path injectivity, irrelevant
+iota transport, deep-comparison soundness and conversion retyping from Property
+1 and `SortCoherence`. Interface examples in `PCUICAlgoConvSpineTests.v` check
+their exact extra premises. The older `sound_closed` still uses normalization to
+supply those premises; the intended Property-1-only soundness theorem is not
+yet proved.
+
+Three inputs still prevent that signature: `SortCoherence`,
+`IndParamsStatement`, and `CoFixCaseRhsStatement`. The current coherence
+producer normalizes the type twice, and `sort_coherence_of_type_agreement`
+shows that assuming coherence is not a proof of type agreement from Property
+1. `ind_params_subslet_of_property_one` needs complete endpoint typing to
+type the left sides of the spine comparisons, so using it inside
+`cumul_typing` is circular. `cofix_case_rhs_typing` normalizes a relevant
+cofixpoint to rule out a case on an inductive family. These are the precise
+proofs needed to finish section 1; the current conditional theorem does not
+discharge them.
+
+For section 2, `PCUICNormalDeep` still takes all six fields of
+`ClosureObligations` and `KOpenObligation`. `PCUICNormalCompleteness` consumes
+them rather than constructing them. In particular, a stuck fixpoint lacks a
+neutral-relation rule, and the open type/term neutral cases have no closure
+proof. Consequently `DeepTypeComparisonComplete` remains an explicit premise
+of `complete_closed`.
+
 ## 1. Finish normalization-free soundness
 
 The mutual induction in
