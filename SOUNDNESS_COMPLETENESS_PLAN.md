@@ -230,6 +230,121 @@ with them. That is the real size of the port, and it is why the rule
 decoration above is worth doing first: it removes the same four inputs without
 touching `term` or `context_decl`.
 
+### What the annotation does and does not remove, 2026-09-24
+
+The paragraph above says the four inputs go because "with the type computable
+from the term there is nothing left to invert". That is true of the theorem
+the annotation is FOR, and not of the spine inversion of section 1b. The two
+should not be conflated.
+
+What the annotation gives is uniqueness of typing up to conversion, and it
+gives it immediately. Two derivations of `tApp na sA sB A B f a` read the same
+product off the NODE, so they conclude at the same `B {0 := a}`, and the
+induction needs no injectivity. That is the theorem being aimed at.
+
+What it does not give is the removal of `sinj_tProd`. `type_Cumul` still sits
+between a node and the type its subterm's derivation concluded at. Inverting
+`mkApps (tConstruct ind k u) args` against the declared constructor type still
+has to descend a chain in which the inner application concludes at
+`B' {0 := a'}` and the outer one demands `tProd na sA sB A B`, and those are
+related by conversion, not by equality. `PCUICSortedTelescope.telescope_app_sconv_of`
+inverts exactly that conversion, and the annotation does not change which one
+it is. Removing it would need the rules to demand the subterm's SYNTACTIC
+type, which means conversion as a term former, and pushing such a coercion
+past a constructor needs `sinj_tInd` back. So section 1b's rule decoration
+remains the route for the four inputs, and the annotation is carried out for
+uniqueness of typing.
+
+### The port, started 2026-09-24
+
+Branch `annotated-syntax-port` carries the port itself, from the current head
+rather than from the spike. `common` is done first, because the `Term`
+signature and the context builders are upstream of everything.
+
+`BasicAst.v` is ported. `context_decl` and `def` take the sort as a new first
+parameter and gain `decl_sort` and `dsort`, for the reason section 1b's spike
+found: `mkProd_or_LetIn` and `fix_context` build annotated binder nodes out of
+them. `map_decl` and `map_def` keep the sort, and `map_decl_su`, `map_decl_su`
+and `map_context_su` move it, which is what universe substitution needs.
+
+`Environment.v` is ported. The `Term` signature carries the annotated arities
+and an `app_annot` parameter, so `mkApps : term -> list app_annot -> term`.
+`vass` and `vdef` take the sort. `mkProd_or_LetIn` and `it_mkProd_or_LetIn`
+thread it, with `sort_of_prod_or_LetIn` and `it_sort_of_prod` computing the
+result's sort, and `it_mkProd_or_LetIn_app` is restated in terms of both.
+`it_mkLambda_or_LetIn` threads the body's type as well as its sort.
+`All_decls` and `All_decls_alpha` take a relation on sorts. The seven spec
+consequences are recorded in [`TO_REVIEW.md`](TO_REVIEW.md).
+
+`PCUICAst.v` carries the spike's syntax change, with `destArity` and the
+`PCUICTerm` instantiation ported on top of it. The rest of `pcuic`, 160 files,
+is not started, and `mkApps` is where its size is: 1657 occurrences in 100
+files, against 426 of `tApp` in 72.
+
+### A third structural blocker, found 2026-09-24
+
+The spike found two: `mkApps` cannot keep its type, and contexts have to carry
+sorts. Both are now dealt with. Carrying out the port finds a third, in
+`common/theories/EnvironmentTyping.v`, and it is the one that decides how the
+`pcuic` half is written.
+
+**An application spine can no longer be built from a list of terms.** With
+`tApp` annotated, the annotation of each node is the product the head's type
+presents at that step, so writing `mkApps f args` requires the type of `f`.
+`cstr_concl` is the case that shows it: it builds
+`mkApps (cstr_concl_head mdecl i cdecl) (to_extended_list_k ind_params _ ++ cstr_indices cdecl)`,
+and neither `to_extended_list_k`, which produces `tRel`s, nor `cstr_indices`,
+which is a `list term` field of `constructor_body`, carries an annotation.
+`positive_cstr_arg` and `positive_cstr` have the same shape, with
+`All (closedn #|Γ|) l` over a spine that is now a `list app_annot`, whose
+fields the generic functor cannot even project, since the `Term` signature
+declares `app_annot` abstractly.
+
+There are two ways out and they should not be mixed.
+
+*Compute the annotations.* Add `mkApps_ty T f args`, applying `f`, whose type
+is `T`, to `args`, reading each node's annotation off `T`'s product chain, and
+expose it in the `Term` signature. The obstacle is that the chain contains
+`tLetIn` for let-parameters, which the walk has to zeta-reduce, so the
+recursion is not structural in `T` and needs fuel or a well-founded measure.
+
+*Store the annotations.* Make `cstr_indices` a `list app_annot` and let the
+declaration carry the annotated spine, with `cstr_eq` relating it to
+`cstr_type` as it already does. Nothing has to be computed, and the generic
+functor only needs `aa_arg : app_annot -> term` in the `Term` signature to
+state closedness of the arguments. The cost is that every producer of a
+`constructor_body` now produces annotations.
+
+The second is the better fit for a syntax whose whole point is that the data
+is on the term rather than recomputed, and it is also what the `tProj` and
+`tCase` annotations already do. It is recorded here rather than implemented,
+because it changes `constructor_body` and should be decided before the 160
+files of `pcuic` are touched.
+
+### One open question on the shape, worth settling before `pcuic`
+
+The criterion is that every variable occurring in a node's TYPE occurs in the
+node. Applied to each node it gives: `tProd` carries `sA` and `sB`, since its
+type is `tSort (sort_of_product sA sB)`; `tLambda` carries `sA`, `sB` and the
+codomain `B`, since its type is `tProd na sA sB A B`; `tProj` carries the
+instance and the parameters, since its type is
+`subst0 (c :: rev params) pdecl.(proj_type)@[u]`. Those three agree with the
+spike.
+
+Two do not. The type of `tApp na sA sB A B f a` is `B {0 := a}`, in which
+`na`, `sA`, `sB` and `A` do not occur, so the criterion asks only for `B`. The
+type of `tLetIn na sB b B t T` is `T {0 := b}`, in which `sB` does not occur,
+so the criterion asks for nothing beyond `T`.
+
+The spike carries the wider annotation anyway, and the reason to keep it is
+that `type_App`'s paranoid premise `Σ ;;; Γ |- tProd na A B : tSort s` then
+becomes readable off the node instead of existentially quantified. The reason
+to narrow it is the cost: with `tApp B f a` the application annotation is one
+term rather than five components, so `app_annot` is a pair, and every one of
+the 1657 `mkApps` sites and every spine lemma carries that much less. The port
+is being done at the spiked shape, as chosen; this records what narrowing it
+would save, since the two shapes cost very differently over 100 files.
+
 ### Order of work, and why it is atomic
 
 The rule decoration (points 1 to 3) does not touch `term`, and it alone
