@@ -306,12 +306,15 @@ Abbreviation tString s := (tPrim (_; primStringModel s)) (only parsing).
     the shape change the annotation forces on every spine lemma. *)
 Abbreviation app_annot := (app_annot_ term).
 
+(** One application node, built from its annotation.  Every spine lemma in the
+    tree speaks through this rather than through the seven-field constructor. *)
+Definition mkApp (u : app_annot) (t : term) : term :=
+  tApp u.(aa_name) u.(aa_sdom) u.(aa_scod) u.(aa_dom) u.(aa_cod) t u.(aa_arg).
+
 Fixpoint mkApps t us :=
   match us with
   | nil => t
-  | u :: us =>
-      mkApps (tApp u.(aa_name) u.(aa_sdom) u.(aa_scod) u.(aa_dom) u.(aa_cod)
-                t u.(aa_arg)) us
+  | u :: us => mkApps (mkApp u t) us
   end.
 
 Definition isApp t :=
