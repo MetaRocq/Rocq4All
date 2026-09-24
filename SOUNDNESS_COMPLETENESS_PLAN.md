@@ -287,19 +287,16 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first seventeen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+The first eighteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
 the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
 `Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v`,
-`PCUICEquality.v`, `Syntax/PCUICPosition.v`, `Syntax/PCUICUnivSubst.v` and
-`Syntax/PCUICViews.v`. The rest, about 144 files, is not started, and `mkApps`
-is where its size is: 1657 occurrences in 100 files, against 426 of `tApp` in
-72.
-
-`PCUICSigmaCalculus.v` is the next file, and it is now the ONLY thing the
-Syntax layer waits on: `Syntax/PCUICClosed.v`, `Syntax/PCUICTactics.v`,
-`Syntax/PCUICOnFreeVars.v`, `Syntax/PCUICRenameDef.v`,
-`Syntax/PCUICInstDef.v`, `Syntax/PCUICNamelessDef.v` and the tail of
-`PCUICContextSubst.v` all import it, directly or through `PCUICClosed.v`.
+`PCUICEquality.v`, `Syntax/PCUICPosition.v`, `Syntax/PCUICUnivSubst.v`,
+`Syntax/PCUICViews.v` and `PCUICSigmaCalculus.v`. The rest, about 143 files, is
+not started, and `mkApps` is where its size is: 1657 occurrences in 100 files,
+against 426 of `tApp` in 72. With the sigma calculus done the Syntax layer is
+unblocked: `Syntax/PCUICClosed.v` and `Syntax/PCUICTactics.v` are next, and
+`Syntax/PCUICOnFreeVars.v`, `Syntax/PCUICRenameDef.v`, `Syntax/PCUICInstDef.v`,
+`Syntax/PCUICNamelessDef.v` and the tail of `PCUICContextSubst.v` follow.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so
@@ -376,6 +373,22 @@ whole [app_annot], so `fix_lambda_app_view` is indexed by `term -> app_annot`
 and every `tApp t a` in it becomes `mkApp a t`. The recursion that walks a
 spine goes down the SIXTH argument of `tApp` and extends the spine with the
 node's own annotation.
+
+`PCUICSigmaCalculus.v` is the σ-calculus, and the annotation touches it in one
+place and one place only: `map_annot_shift`, the analogue of `map_annot_k` for
+a shift-indexed map, which reaches an annotation's codomain under ONE binder
+and its domain and argument at the current depth. `rename` and `inst` gain it
+for a projection's spine, `map_predicate_shift` gains it for the predicate's
+two spines and carries the predicate's sort, and every composition lemma then
+has to compose at TWO shift levels instead of one, which is the single shape
+that recurs through the file. Three lemmas that mix a shift-map with a plain
+`map_predicate` had to take the annotation map and the sort map explicitly,
+since a plain `map_predicate` now takes five functions; they have no consumer
+anywhere in the tree, and restating them was preferred to deleting them.
+`it_sort_of_prod_fold_context_k` is new: the sort `it_mkProd_or_LetIn` threads
+reads only a declaration's own sort and whether it has a body, and
+`fold_context_k` changes neither, which is what makes
+`expand_lets_it_mkProd_or_LetIn` go through with one sort on both sides.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH
