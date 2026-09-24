@@ -286,10 +286,7 @@ Module PrintTermTree.
 
     Definition print_one_cstr Γ (mib : mutual_inductive_body) (c : constructor_body) : t :=
       let '(Γargs, s) := print_context Γ c.(cstr_args) in
-      (* [cstr_indices] is the index half of the conclusion's SPINE, so its
-         arguments are read off through [aa_arg]. *)
-      c.(cstr_name) ^ " : " ^ s ^ "_" ^
-        print_list (pr_term Γargs true ∘ aa_arg) " " c.(cstr_indices).
+      c.(cstr_name) ^ " : " ^ s ^ "_" ^ print_list (pr_term Γargs true) " " c.(cstr_indices).
 
     Definition print_one_ind (short : bool) Γ (mib : mutual_inductive_body) (oib : one_inductive_body) : t :=
       let '(Γpars, spars) := print_context Γ mib.(ind_params) in
