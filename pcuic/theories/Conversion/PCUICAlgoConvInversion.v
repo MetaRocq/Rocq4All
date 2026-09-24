@@ -2060,7 +2060,7 @@ Theorem sound_closed_of_residues {cf : checker_flags} {Σ : global_env_ext}
     Γ pb t u A :
   conv_check Σ Γ pb t u A -> cumulSpec0 typing Σ Γ pb t u A.
 Proof.
-  pose proof (gaps := cumul_typing_of_residues hIndLF hCtorLF
+  pose proof (gaps := cumul_typing hIndLF hCtorLF
     (PCUICSortedInjectivity.sorted_type_ctor_inj_of_deep hInj)
     hSorts hIndParams hCoFixCase).
   pose proof (hParams := ctor_param_telescope_of_parameters hIndParams
@@ -2078,21 +2078,12 @@ Context (hIndLF : ind_telescope_let_free Σ).
 Context (hCtorLF : ctor_args_let_free Σ).
 Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep (wfΣ := wfΣ).
 
-(** [cumul_typing] proves endpoint typing from no reduction obligation at
-    all: relevant iota, the projection reduct, the match congruence's right
-    endpoint, irrelevant iota and both cofix elimination cases are theorems.
-    Its unary normalization and telescope premises are already declared
-    above. *)
-
-(** Property 1 is an explicit metatheory hypothesis. Unary normalization
-    does not assert conversion completeness or constructor injectivity. It is
-    declared before endpoint typing because the relevant iota case of
-    [cumul_typing] now goes through PCUICBoundedIota.v, which reads Property 1
-    in its sorted presentation. *)
+(** Unary normalization supplies the remaining premises of [cumul_typing].
+    Property 1 remains a separate assumption. *)
 Context (hInj : DeepTypeCtorInjStatement Σ).
 
 Let gaps : CumulTypingStatement Σ :=
-  cumul_typing hIndLF hCtorLF
+  cumul_typing_of_normalization hIndLF hCtorLF
     (PCUICSortedInjectivity.sorted_type_ctor_inj_of_deep hInj).
 
 Let hCtorParams : @PCUICRecordEta.ctor_param_telescope cf Σ :=
