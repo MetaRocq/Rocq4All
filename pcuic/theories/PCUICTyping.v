@@ -148,10 +148,9 @@ Inductive typing `{checker_flags} : forall (Σ : global_env_ext) (Γ : context),
                         mdecl idecl ptm brs ->
     Σ ;;; Γ |- tCase ci p c brs : mkApps ptm (indices ++ [c])
 
-(* [u] and [args] are read off the node instead of being quantified, so the
-   rule pins the scrutinee's instance and parameters.  The sort [s] is still
-   quantified: by the criterion it owes a place on the node too, and that is
-   recorded in TO_REVIEW.md rather than done here. *)
+(* [u], [args] and [s] are all read off the node, so nothing this rule speaks
+   about is existentially quantified.  [args] is an application spine, since
+   that is what the scrutinee's typing premise applies. *)
 | type_Proj : forall Σ Γ p c u mdecl idecl cdecl pdecl args s,
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     Σ ;;; Γ |- c : mkApps (tInd p.(proj_ind) u) args ->
@@ -159,8 +158,9 @@ Inductive typing `{checker_flags} : forall (Σ : global_env_ext) (Γ : context),
     (* Require a sort for the instantiated projection type. The other
        premises do not provide one, and validity needs it for this typing
        rule. Longer notes: [proof-commentary.md#pcuictyping]. *)
-    Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s ->
-    Σ ;;; Γ |- tProj p c : subst0 (c :: List.rev args) pdecl.(proj_type)@[u]
+    Σ ;;; Γ |- subst0 (c :: List.rev (map aa_arg args)) pdecl.(proj_type)@[u] : tSort s ->
+    Σ ;;; Γ |- tProj p u args s c
+        : subst0 (c :: List.rev (map aa_arg args)) pdecl.(proj_type)@[u]
 
 | type_Fix : forall Σ Γ mfix n decl,
     wf_local Σ Γ ->

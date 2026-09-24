@@ -1498,7 +1498,7 @@ Module GlobalMaps (T: Term) (E: EnvironmentSig T) (TU : TermUtils T E) (ET: EnvT
              the scrutinee's type, which are exactly those. *)
           p.(proj_type) = subst (inds mind (Instance.of_level_instance u) mdecl.(ind_bodies)) (S (ind_npars mdecl))
             (subst (projs ind mdecl.(ind_npars) (Instance.of_level_instance u)
-                      idecl.(ind_param_spine) k) 0
+                      idecl.(ind_param_spine) (map proj_sort idecl.(ind_projs)) k) 0
               (lift 1 k (decl_type decl)));
         on_proj_relevance : p.(proj_relevance) = decl.(decl_name).(binder_relevance) }.
 

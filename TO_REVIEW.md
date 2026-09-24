@@ -62,10 +62,15 @@ supplies `sA` and `sB` to the node. It is also what makes the criterion for
 the annotation come out right: the annotation carries exactly the variables
 that the rule's premises and conclusion speak about, so inverting a typing
 derivation returns the node's own data instead of whatever the derivation
-happened to use. Two consequences are not yet carried: `type_Proj` still
-quantifies a sort for the instantiated projection type, and `type_Case` still
-quantifies the predicate's sort and the scrutinee's indices, so `tProj` owes a
-sort and `tCase` owes both, the indices as a stored `list app_annot`.
+happened to use. The two consequences are carried: `tProj` records the sort of
+the instantiated projection type, and `projection_body` gains `proj_sort` so
+that `projs` can supply one per projection; the predicate gains `psort`, pinned
+by a new `sort_eq` field of `case_side_conditions` exactly as `indices_eq`
+already pinned the indices, which were on the node already. Since the rules
+type their scrutinees at `mkApps (tInd ...) args`, the projection's parameter
+list and the predicate's `pparams` and `pindices` are all `list app_annot`, and
+`app_annot` moves ahead of `term`, parameterised by it, so that the predicate's
+spines can live inside `term`.
 
 The open question in all of this is `ind_type_sort`: it duplicates data that
 `ind_arity_eq` already determines, and the alternative is to pass the mutual

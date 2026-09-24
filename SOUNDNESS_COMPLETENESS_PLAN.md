@@ -376,12 +376,14 @@ Applied node by node the criterion gives:
 | `tProj` | `u` and `args` from the scrutinee's typing, AND the sort `s` of the instantiated projection type | `tProj p u params c`, plus `s` |
 | `tCase` | `ps` and `indices` from `type_Case` | the predicate, plus `ps` and the indices |
 
-The last two rows are consequences the spike does not yet carry.
-`type_Proj` quantifies a sort `s` for the instantiated projection type, and
-`type_Case` quantifies both the predicate's sort `ps` and the scrutinee's
-`indices`; the indices are an application spine, so they are a `list app_annot`
-and are stored the way `cstr_indices` now is. Both should be added before the
-`pcuic` files are written, since both change the arity of a term constructor.
+The last two rows are done. `tProj` records the sort of the instantiated
+projection type, `projection_body` gains `proj_sort` so `projs` can supply one
+per projection, and the predicate gains `psort`, pinned by a `sort_eq` field of
+`case_side_conditions` the way `indices_eq` already pinned the indices, which
+this tree carries on the node already. Because the rules type their scrutinees
+at `mkApps (tInd ...) args`, the projection's parameter list and the
+predicate's `pparams` and `pindices` are all `list app_annot`; `app_annot`
+therefore moves ahead of `term` as `app_annot_`, parameterised by it.
 
 ### Order of work, and why it is atomic
 

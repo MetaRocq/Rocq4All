@@ -36,7 +36,7 @@ Module Type Term.
   Parameter Inline tLambda : aname -> Sort.t -> Sort.t -> term -> term -> term -> term.
   Parameter Inline tLetIn : aname -> Sort.t -> term -> term -> term -> term -> term.
   Parameter Inline tInd : inductive -> Instance.t -> term.
-  Parameter Inline tProj : projection -> Instance.t -> list app_annot -> term -> term.
+  Parameter Inline tProj : projection -> Instance.t -> list app_annot -> Sort.t -> term -> term.
   Parameter Inline mkApps : term -> list app_annot -> term.
 
   Parameter Inline lift : nat -> nat -> term -> term.
@@ -379,6 +379,9 @@ Export (hints) Retroknowledge.
     (** Type of the projection, wich can depend on the parameters of the inductive
         and on the object we are projecting from : `ind_params ,,, x |- proj_type`. *)
     proj_type : term;
+    (** Sort of [proj_type].  An annotated [tProj] records it, and [type_Proj]
+        speaks about it. *)
+    proj_sort : Sort.t;
   }.
 
   Definition map_constructor_body npars arities f c :=
@@ -395,7 +398,8 @@ Export (hints) Retroknowledge.
   Definition map_projection_body npars f c :=
     {| proj_name := c.(proj_name);
        proj_relevance := c.(proj_relevance);
-       proj_type := f (S npars) c.(proj_type)
+       proj_type := f (S npars) c.(proj_type);
+       proj_sort := c.(proj_sort)
     |}.
 
   (** Data associated to a single inductive in a mutual inductive block. *)
@@ -1170,13 +1174,20 @@ Export (hints) Retroknowledge.
   (** The projections of a record, applied to [tRel 0].  An annotated [tProj]
       records the instance and the parameters of the scrutinee's type, so they
       are arguments here. *)
-  Fixpoint projs ind npars u (params : list app_annot) k :=
+  (** [sorts] gives the sort of each projection's instantiated type, in the
+      order of [ind_projs]; an annotated [tProj] records it.  The default is
+      unreachable for a well-formed record, where [on_projs_all] makes the
+      list long enough. *)
+  Fixpoint projs ind npars u (params : list app_annot) (sorts : list Sort.t) k :=
     match k with
     | 0 => []
-    | S k' => (tProj (mkProjection ind npars k') u params (tRel 0)) :: projs ind npars u params k'
+    | S k' =>
+      let s := match nth_error sorts k' with Some s => s | None => Sort.type0 end in
+      (tProj (mkProjection ind npars k') u params s (tRel 0))
+        :: projs ind npars u params sorts k'
     end.
 
-  Lemma projs_length ind npars u params k : #|projs ind npars u params k| = k.
+  Lemma projs_length ind npars u params sorts k : #|projs ind npars u params sorts k| = k.
   Proof. induction k; simpl; auto. Qed.
 
   Lemma context_assumptions_fold Γ f : context_assumptions (fold_context_k f Γ) = context_assumptions Γ.
