@@ -37,6 +37,7 @@ Abbreviation length_of t := ltac:(let lemma := constr:(PCUICAst.len t) in exact 
 (** The annotation of ONE application node.  It is parameterised by [term] so
     that it can be used INSIDE [term], in the predicate's two spines, and it is
     instantiated as [app_annot] below. *)
+#[local] Set Primitive Projections.
 Record app_annot_ {term} := mk_app_annot {
   aa_name : aname ;
   aa_sdom : sort ;
@@ -44,6 +45,7 @@ Record app_annot_ {term} := mk_app_annot {
   aa_dom : term ;
   aa_cod : term ;
   aa_arg : term }.
+#[local] Unset Primitive Projections.
 Derive NoConfusion for app_annot_.
 Arguments app_annot_ : clear implicits.
 Arguments mk_app_annot {_}.
