@@ -287,16 +287,29 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first eighteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+The first nineteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
 the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
 `Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v`,
 `PCUICEquality.v`, `Syntax/PCUICPosition.v`, `Syntax/PCUICUnivSubst.v`,
-`Syntax/PCUICViews.v` and `PCUICSigmaCalculus.v`. The rest, about 143 files, is
-not started, and `mkApps` is where its size is: 1657 occurrences in 100 files,
-against 426 of `tApp` in 72. With the sigma calculus done the Syntax layer is
-unblocked: `Syntax/PCUICClosed.v` and `Syntax/PCUICTactics.v` are next, and
-`Syntax/PCUICOnFreeVars.v`, `Syntax/PCUICRenameDef.v`, `Syntax/PCUICInstDef.v`,
-`Syntax/PCUICNamelessDef.v` and the tail of `PCUICContextSubst.v` follow.
+`Syntax/PCUICViews.v`, `PCUICSigmaCalculus.v` and `Syntax/PCUICTactics.v` (that
+last one needed no change at all). `Syntax/PCUICClosed.v` is one lemma from
+done, and that lemma is described below. The rest, about 141 files, is not
+started, and `mkApps` is where its size is: 1657 occurrences in 100 files,
+against 426 of `tApp` in 72.
+
+`Syntax/PCUICClosed.v` is ported except for `closed_ind_predicate_context`,
+and what it is missing is a NEW obligation that the annotation creates, not a
+repair of an old proof. The predicate context's inductive type is
+`mkApps (tInd ind u) (app_spine ...)`, so its closedness is the closedness of
+a spine that is COMPUTED rather than given, and nothing yet says when the
+annotations `app_spine` builds are closed. That lemma is about
+`app_spine_tel`, which substitutes the arguments taken so far into a
+declaration's type at depth 0 and into the residual
+`it_mkProd_or_LetIn` at depth 1, so the statement has to relate the telescope's
+closedness, the length of that substitution, and the two depths. It will be
+wanted by every later file that reasons about a constructor's or an
+inductive's conclusion, so it should be stated once, in `Syntax/PCUICCases.v`
+or beside `app_spine` itself, rather than inlined here.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so
@@ -389,6 +402,14 @@ anywhere in the tree, and restating them was preferred to deleting them.
 reads only a declaration's own sort and whether it has a body, and
 `fold_context_k` changes neither, which is what makes
 `expand_lets_it_mkProd_or_LetIn` go through with one sort on both sides.
+
+`Syntax/PCUICClosed.v` repeats one shape throughout: a spine is tested with
+`test_annot_k`, which reaches the annotation's codomain ONE binder down, so
+every induction feeds its hypothesis at `S k` there and at `k` for the domain
+and the argument. The same `S k` appears six times over in each induction on
+terms, once for each field an annotated node puts under a binder: a product's
+codomain, a lambda's codomain and body, a let's body and its type, and an
+application's codomain.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH
