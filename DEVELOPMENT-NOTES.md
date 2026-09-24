@@ -2,6 +2,8 @@
 
 See [PLAN.md](PLAN.md) for the 2026-09-17 assumption audit and the next steps
 toward a certified conversion and type checker.
+The current dependency order for conversion soundness and completeness is in
+[SOUNDNESS_COMPLETENESS_PLAN.md](SOUNDNESS_COMPLETENESS_PLAN.md).
 
 The binary normalization field was removed on 2026-09-18. Property 1 and
 endpoint typing are explicit hypotheses; completeness has additional open
