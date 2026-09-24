@@ -34,12 +34,55 @@ Abbreviation length_of t := ltac:(let lemma := constr:(PCUICAst.len t) in exact 
 
 (* Defined here since BasicAst does not have access to universe instances.
   Parameterized by term types as they are not yet defined. *)
+(** The annotation of ONE application node.  It is parameterised by [term] so
+    that it can be used INSIDE [term], in the predicate's two spines, and it is
+    instantiated as [app_annot] below. *)
+Record app_annot_ {term} := mk_app_annot {
+  aa_name : aname ;
+  aa_sdom : sort ;
+  aa_scod : sort ;
+  aa_dom : term ;
+  aa_cod : term ;
+  aa_arg : term }.
+Derive NoConfusion for app_annot_.
+Arguments app_annot_ : clear implicits.
+Arguments mk_app_annot {_}.
+
+(** In [tApp na sA sB A B f a] the codomain [B] lives under ONE binder and the
+    domain and the argument do not, so an operation indexed by a de Bruijn
+    depth reaches an annotation at two different depths.  Universe-level
+    operations do not shift, and they also have to reach the two sorts. *)
+Definition map_annot_k {term term'} (f : nat -> term -> term') (k : nat)
+    (a : app_annot_ term) : app_annot_ term' :=
+  {| aa_name := a.(aa_name); aa_sdom := a.(aa_sdom); aa_scod := a.(aa_scod);
+     aa_dom := f k a.(aa_dom); aa_cod := f (S k) a.(aa_cod);
+     aa_arg := f k a.(aa_arg) |}.
+
+Definition map_annot_su {term term'} (fs : sort -> sort) (f : term -> term')
+    (a : app_annot_ term) : app_annot_ term' :=
+  {| aa_name := a.(aa_name); aa_sdom := fs a.(aa_sdom); aa_scod := fs a.(aa_scod);
+     aa_dom := f a.(aa_dom); aa_cod := f a.(aa_cod); aa_arg := f a.(aa_arg) |}.
+
+Definition test_annot_k {term} (f : nat -> term -> bool) (k : nat)
+    (a : app_annot_ term) : bool :=
+  f k a.(aa_dom) && f (S k) a.(aa_cod) && f k a.(aa_arg).
+
+Definition test_annot_ku {term} (fs : nat -> sort -> bool) (f : nat -> term -> bool)
+    (k : nat) (a : app_annot_ term) : bool :=
+  fs k a.(aa_sdom) && fs k a.(aa_scod)
+  && f k a.(aa_dom) && f k a.(aa_cod) && f k a.(aa_arg).
+
 Record predicate {term} := mk_predicate {
-  pparams : list term; (* The parameters *)
-  pindices : list term;
+  pparams : list (app_annot_ term); (* The parameters, as a spine *)
+  pindices : list (app_annot_ term);
     (* The indices of the scrutinee's type.  They are part of the syntax, as
        for Lean's recursors, so that reduction can read them off the term
-       instead of a typing derivation. *)
+       instead of a typing derivation.  Both spines are annotated because the
+       scrutinee is typed at [mkApps (tInd ci.(ci_ind) puinst) (pparams ++
+       pindices)], and [mkApps] takes annotated arguments. *)
+  psort : sort;
+    (* The sort of [preturn].  [type_Case] speaks about it, so the node
+       carries it. *)
   puinst : Instance.t; (* The universe instance *)
   pcontext : list (context_decl sort term);
     (* The predicate context,
@@ -53,22 +96,25 @@ Arguments mk_predicate {_}.
 Section map_predicate.
   Context {term term' : Type}.
   Context (uf : Instance.t -> Instance.t).
-  Context (paramf preturnf : term -> term').
+  Context (sortf : sort -> sort).
+  Context (annotf : app_annot_ term -> app_annot_ term').
+  Context (preturnf : term -> term').
   Context (pcontextf : list (context_decl sort term) -> list (context_decl sort term')).
 
   Definition map_predicate (p : predicate term) :=
-    {| pparams := map paramf p.(pparams);
-        pindices := map paramf p.(pindices);
+    {| pparams := map annotf p.(pparams);
+        pindices := map annotf p.(pindices);
+        psort := sortf p.(psort);
         puinst := uf p.(puinst);
         pcontext := pcontextf p.(pcontext);
         preturn := preturnf p.(preturn) |}.
 
   Lemma map_pparams (p : predicate term) :
-    map paramf (pparams p) = pparams (map_predicate p).
+    map annotf (pparams p) = pparams (map_predicate p).
   Proof using Type. reflexivity. Qed.
 
   Lemma map_pindices (p : predicate term) :
-    map paramf (pindices p) = pindices (map_predicate p).
+    map annotf (pindices p) = pindices (map_predicate p).
   Proof using Type. reflexivity. Qed.
 
   Lemma map_preturn (p : predicate term) :
@@ -93,18 +139,19 @@ Section map_predicate_k.
   Context (f : nat -> term -> term).
 
   Definition map_predicate_k k (p : predicate term) :=
-    {| pparams := map (f k) p.(pparams);
-        pindices := map (f k) p.(pindices);
+    {| pparams := map (map_annot_k f k) p.(pparams);
+        pindices := map (map_annot_k f k) p.(pindices);
+        psort := p.(psort);
         puinst := uf p.(puinst);
         pcontext := p.(pcontext);
         preturn := f (#|p.(pcontext)| + k) p.(preturn) |}.
 
   Lemma map_k_pparams k (p : predicate term) :
-    map (f k) (pparams p) = pparams (map_predicate_k k p).
+    map (map_annot_k f k) (pparams p) = pparams (map_predicate_k k p).
   Proof using Type. reflexivity. Qed.
 
   Lemma map_k_pindices k (p : predicate term) :
-    map (f k) (pindices p) = pindices (map_predicate_k k p).
+    map (map_annot_k f k) (pindices p) = pindices (map_predicate_k k p).
   Proof using Type. reflexivity. Qed.
 
   Lemma map_k_preturn k (p : predicate term) :
@@ -121,18 +168,25 @@ Section map_predicate_k.
 
   Definition test_predicate (instp : Instance.t -> bool) (p : term -> bool)
     (pred : predicate term) :=
-    instp pred.(puinst) && forallb p pred.(pparams) && forallb p pred.(pindices) &&
+    instp pred.(puinst)
+    && forallb (test_annot_k (fun _ => p) 0) pred.(pparams)
+    && forallb (test_annot_k (fun _ => p) 0) pred.(pindices) &&
     test_context p pred.(pcontext) && p pred.(preturn).
 
   Definition test_predicate_k (instp : Instance.t -> bool)
     (p : nat -> term -> bool) k (pred : predicate term) :=
-    instp pred.(puinst) && forallb (p k) pred.(pparams) && forallb (p k) pred.(pindices) &&
+    instp pred.(puinst)
+    && forallb (test_annot_k p k) pred.(pparams)
+    && forallb (test_annot_k p k) pred.(pindices) &&
     test_context_k p #|pred.(pparams)| pred.(pcontext) &&
     p (#|pred.(pcontext)| + k) pred.(preturn).
 
   Definition test_predicate_ku (instp : nat -> Instance.t -> bool)
+    (sortp : nat -> sort -> bool)
     (p : nat -> term -> bool) k (pred : predicate term) :=
-    instp k pred.(puinst) && forallb (p k) pred.(pparams) && forallb (p k) pred.(pindices) &&
+    instp k pred.(puinst) && sortp k pred.(psort)
+    && forallb (test_annot_ku sortp p k) pred.(pparams)
+    && forallb (test_annot_ku sortp p k) pred.(pindices) &&
     test_context (p #|pred.(puinst)|) pred.(pcontext) &&
     p k pred.(preturn).
 
@@ -231,7 +285,10 @@ Abbreviation test_branches_k p test k brs :=
 | tInd (ind : inductive) (ui : Instance.t)
 | tConstruct (ind : inductive) (n : nat) (ui : Instance.t)
 | tCase (indn : case_info) (p : predicate term) (c : term) (brs : list (branch term))
-| tProj (p : projection) (ui : Instance.t) (params : list app_annot) (c : term)
+| tProj (p : projection) (ui : Instance.t) (params : list (app_annot_ term))
+    (s : sort) (c : term)
+  (* [s] is the sort of the instantiated projection type, which [type_Proj]
+     speaks about. *)
 | tFix (mfix : mfixpoint sort term) (idx : nat)
 | tCoFix (mfix : mfixpoint sort term) (idx : nat)
 | tPrim (prim : prim_val term).
@@ -247,13 +304,7 @@ Abbreviation tString s := (tPrim (_; primStringModel s)) (only parsing).
 (** An application SPINE is no longer a list of arguments: each node carries
     its own annotation, so a spine is a list of annotated arguments.  This is
     the shape change the annotation forces on every spine lemma. *)
-Record app_annot := {
-  aa_name : aname ;
-  aa_sdom : sort ;
-  aa_scod : sort ;
-  aa_dom : term ;
-  aa_cod : term ;
-  aa_arg : term }.
+Abbreviation app_annot := (app_annot_ term).
 
 Fixpoint mkApps t us :=
   match us with
@@ -262,29 +313,6 @@ Fixpoint mkApps t us :=
       mkApps (tApp u.(aa_name) u.(aa_sdom) u.(aa_scod) u.(aa_dom) u.(aa_cod)
                 t u.(aa_arg)) us
   end.
-
-(** In [tApp na sA sB A B f a] the codomain [B] lives under ONE binder and the
-    domain and the argument do not, so an operation indexed by a de Bruijn
-    depth reaches an annotation at two different depths.  [map_annot_k] and
-    [test_annot_k] are what the generic [Environment] functor uses to move and
-    to test a stored spine, since it cannot see the fields of [app_annot]. *)
-Definition map_annot_k (f : nat -> term -> term) (k : nat) (a : app_annot) : app_annot :=
-  {| aa_name := a.(aa_name);
-     aa_sdom := a.(aa_sdom);
-     aa_scod := a.(aa_scod);
-     aa_dom := f k a.(aa_dom);
-     aa_cod := f (S k) a.(aa_cod);
-     aa_arg := f k a.(aa_arg) |}.
-
-Definition test_annot_k (f : nat -> term -> bool) (k : nat) (a : app_annot) : bool :=
-  f k a.(aa_dom) && f (S k) a.(aa_cod) && f k a.(aa_arg).
-
-(** Universe-level tests do not shift under a binder, and they have to reach
-    the annotation's two sorts as well as its terms. *)
-Definition test_annot_ku (fs : nat -> sort -> bool) (f : nat -> term -> bool)
-    (k : nat) (a : app_annot) : bool :=
-  fs k a.(aa_sdom) && fs k a.(aa_scod)
-  && f k a.(aa_dom) && f k a.(aa_cod) && f k a.(aa_arg).
 
 Definition isApp t :=
   match t with
@@ -319,7 +347,7 @@ Fixpoint lift n k t : term :=
     let p' := map_predicate_k id (lift n) k p in
     let brs' := map_branches_k (lift n) id k brs in
     tCase ind p' (lift n k c) brs'
-  | tProj p ui pars c => tProj p ui (List.map (map_annot_k (lift n) k) pars) (lift n k c)
+  | tProj p ui pars s c => tProj p ui (List.map (map_annot_k (lift n) k) pars) s (lift n k c)
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     let mfix' := List.map (map_def (lift n k) (lift n k')) mfix in
@@ -359,7 +387,7 @@ Fixpoint subst s k u :=
     let p' := map_predicate_k id (subst s) k p in
     let brs' := map_branches_k (subst s) id k brs in
     tCase ind p' (subst s k c) brs'
-  | tProj p ui pars c => tProj p ui (List.map (map_annot_k (subst s) k) pars) (subst s k c)
+  | tProj p ui pars sp c => tProj p ui (List.map (map_annot_k (subst s) k) pars) sp (subst s k c)
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     let mfix' := List.map (map_def (subst s k) (subst s k')) mfix in
@@ -393,7 +421,7 @@ Fixpoint closedn k (t : term) : bool :=
     let p' := test_predicate_k (fun _ => true) closedn k p in
     let brs' := test_branches_k p closedn k brs in
     p' && closedn k c && brs'
-  | tProj p _ pars c => forallb (test_annot_k closedn k) pars && closedn k c
+  | tProj p _ pars _ c => forallb (test_annot_k closedn k) pars && closedn k c
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     List.forallb (test_def (closedn k) (closedn k')) mfix
@@ -434,7 +462,7 @@ Fixpoint nlict (t : term) : bool :=
     let p' := test_predicate_k (fun _ => true) (fun _ => nlict) 0 p in
     let brs' := test_branches_nlict nlict brs in
     p' && nlict c && brs'
-  | tProj p _ pars c => forallb (test_annot_k (fun _ => nlict) 0) pars && nlict c
+  | tProj p _ pars _ c => forallb (test_annot_k (fun _ => nlict) 0) pars && nlict c
   | tFix mfix idx =>
     List.forallb (test_def nlict nlict) mfix
   | tCoFix mfix idx =>
@@ -465,7 +493,7 @@ Fixpoint noccur_between k n (t : term) : bool :=
     let p' := test_predicate_k (fun _ => true) (fun k' => noccur_between k' n) k p in
     let brs' := test_branches_k p (fun k => noccur_between k n) k brs in
     p' && noccur_between k n c && brs'
-  | tProj p _ pars c => forallb (test_annot_k (fun k => noccur_between k n) k) pars && noccur_between k n c
+  | tProj p _ pars _ c => forallb (test_annot_k (fun k => noccur_between k n) k) pars && noccur_between k n c
   | tFix mfix idx =>
     let k' := List.length mfix + k in
     List.forallb (test_def (noccur_between k n) (noccur_between k' n)) mfix
@@ -507,12 +535,15 @@ Instance subst_instance_constr : UnivSubst term :=
         (subst_instance_constr u b) (subst_instance_constr u ty)
         (subst_instance_constr u b') (subst_instance_constr u T)
   | tCase ind p c brs =>
-    let p' := map_predicate (subst_instance_instance u) (subst_instance_constr u) (subst_instance_constr u) id p in
+    let p' := map_predicate (subst_instance_instance u) (subst_instance_sort u)
+                (map_annot_su (subst_instance_sort u) (subst_instance_constr u))
+                (subst_instance_constr u) id p in
     let brs' := List.map (map_branch (subst_instance_constr u) id) brs in
     tCase ind p' (subst_instance_constr u c) brs'
-  | tProj p ui pars c =>
+  | tProj p ui pars s c =>
       tProj p (subst_instance_instance u ui)
-        (List.map (subst_instance_annot u) pars) (subst_instance_constr u c)
+        (List.map (map_annot_su (subst_instance_sort u) (subst_instance_constr u)) pars)
+        (subst_instance_sort u s) (subst_instance_constr u c)
   | tFix mfix idx =>
     let mfix' := List.map (map_def (subst_instance_constr u) (subst_instance_constr u)) mfix in
     tFix mfix' idx
@@ -524,13 +555,7 @@ Instance subst_instance_constr : UnivSubst term :=
 
 #[global]
 Instance subst_instance_annot : UnivSubst app_annot :=
-  fun u a =>
-  {| aa_name := a.(aa_name);
-     aa_sdom := subst_instance_sort u a.(aa_sdom);
-     aa_scod := subst_instance_sort u a.(aa_scod);
-     aa_dom := subst_instance_constr u a.(aa_dom);
-     aa_cod := subst_instance_constr u a.(aa_cod);
-     aa_arg := subst_instance_constr u a.(aa_arg) |}.
+  fun u => map_annot_su (subst_instance_sort u) (subst_instance_constr u).
 
 (** Tests that the term is closed over [k] universe variables *)
 Fixpoint closedu (k : nat) (t : term) : bool :=
@@ -553,11 +578,12 @@ Fixpoint closedu (k : nat) (t : term) : bool :=
       closedu_sort k sB
       && closedu k b && closedu k t && closedu k b' && closedu k T
   | tCase ind p c brs =>
-    let p' := test_predicate_ku closedu_instance closedu k p in
+    let p' := test_predicate_ku closedu_instance closedu_sort closedu k p in
     let brs' := forallb (test_branch (closedu #|p.(puinst)|) (closedu k)) brs in
     p' && closedu k c && brs'
-  | tProj p ui pars c =>
-      closedu_instance k ui && forallb (test_annot_ku closedu_sort closedu k) pars && closedu k c
+  | tProj p ui pars s c =>
+      closedu_instance k ui && closedu_sort k s
+      && forallb (test_annot_ku closedu_sort closedu k) pars && closedu k c
   | tFix mfix idx =>
     forallb (test_def (closedu k) (closedu k)) mfix
   | tCoFix mfix idx =>
@@ -570,10 +596,10 @@ Module PCUICTerm <: Term.
 
   Definition term := term.
   Definition app_annot := app_annot.
-  Definition aa_arg := aa_arg.
-  Definition map_annot_k := map_annot_k.
-  Definition test_annot_k := test_annot_k.
-  Definition subst_instance_annot := subst_instance_annot.
+  Definition aa_arg := @aa_arg term.
+  Definition map_annot_k := @map_annot_k term term.
+  Definition test_annot_k := @test_annot_k term.
+  Definition subst_instance_annot : UnivSubst app_annot := subst_instance_annot.
 
   Definition tRel := tRel.
   Definition tSort := tSort.
@@ -588,7 +614,7 @@ Module PCUICTerm <: Term.
   Definition subst := subst.
   Definition closedn := closedn.
   Definition noccur_between := noccur_between.
-  Definition subst_instance_constr := subst_instance.
+  Definition subst_instance_constr : UnivSubst term := subst_instance.
 End PCUICTerm.
 
 (* These functors derive the notion of local context and lift substitution, term lifting,
@@ -674,8 +700,8 @@ Local Ltac fcase c :=
   case c ; intro e ; [ subst ; try (left ; reflexivity) | finish ].
 
 Definition string_of_predicate {term} (f : term -> string) (p : predicate term) :=
-  "(" ^ "(" ^ String.concat "," (map f (pparams p)) ^ ")"
-  ^ ",(" ^ String.concat "," (map f (pindices p)) ^ ")"
+  "(" ^ "(" ^ String.concat "," (map (f ∘ aa_arg) (pparams p)) ^ ")"
+  ^ ",(" ^ String.concat "," (map (f ∘ aa_arg) (pindices p)) ^ ")"
   ^ "," ^ string_of_universe_instance (puinst p)
   ^ ",(" ^ String.concat "," (map (string_of_name ∘ binder_name ∘ decl_name) (pcontext p)) ^ ")"
   ^ "," ^ f (preturn p) ^ ")".
@@ -683,8 +709,8 @@ Definition string_of_predicate {term} (f : term -> string) (p : predicate term) 
 Definition eqb_predicate_gen (eqb_univ_instance : Instance.t -> Instance.t -> bool)
   (eqdecl : context_decl -> context_decl -> bool)
   (eqterm : term -> term -> bool) (p p' : predicate term) :=
-  forallb2 eqterm p.(pparams) p'.(pparams) &&
-  forallb2 eqterm p.(pindices) p'.(pindices) &&
+  forallb2 (fun a a' => eqterm a.(aa_arg) a'.(aa_arg)) p.(pparams) p'.(pparams) &&
+  forallb2 (fun a a' => eqterm a.(aa_arg) a'.(aa_arg)) p.(pindices) p'.(pindices) &&
   eqb_univ_instance p.(puinst) p'.(puinst) &&
   forallb2 eqdecl p.(pcontext) p'.(pcontext) &&
   eqterm p.(preturn) p'.(preturn).
@@ -692,7 +718,7 @@ Definition eqb_predicate_gen (eqb_univ_instance : Instance.t -> Instance.t -> bo
 (** Syntactic ws_cumul_pb *)
 
 Definition eqb_predicate (eqterm : term -> term -> bool) (p p' : predicate term) :=
-  eqb_predicate_gen eqb (eqb_context_decl eqterm) eqterm p p'.
+  eqb_predicate_gen eqb (eqb_context_decl eqb eqterm) eqterm p p'.
 
 (** Theory of [map] variants on branches and predicates. *)
 
