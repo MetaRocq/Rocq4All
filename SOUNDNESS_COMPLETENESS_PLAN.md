@@ -287,14 +287,19 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first sixteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+The first seventeen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
 the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
 `Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v`,
-`PCUICEquality.v`, `Syntax/PCUICPosition.v` and `Syntax/PCUICUnivSubst.v`. The
-rest, about 145 files, is not started, and `mkApps` is where its size is: 1657
-occurrences in 100 files, against 426 of `tApp` in 72. `Syntax/PCUICViews.v` is
-the next file whose imports are all ported; `Syntax/PCUICClosed.v` and
-`Syntax/PCUICTactics.v` wait on `PCUICSigmaCalculus.v`.
+`PCUICEquality.v`, `Syntax/PCUICPosition.v`, `Syntax/PCUICUnivSubst.v` and
+`Syntax/PCUICViews.v`. The rest, about 144 files, is not started, and `mkApps`
+is where its size is: 1657 occurrences in 100 files, against 426 of `tApp` in
+72.
+
+`PCUICSigmaCalculus.v` is the next file, and it is now the ONLY thing the
+Syntax layer waits on: `Syntax/PCUICClosed.v`, `Syntax/PCUICTactics.v`,
+`Syntax/PCUICOnFreeVars.v`, `Syntax/PCUICRenameDef.v`,
+`Syntax/PCUICInstDef.v`, `Syntax/PCUICNamelessDef.v` and the tail of
+`PCUICContextSubst.v` all import it, directly or through `PCUICClosed.v`.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so
@@ -364,6 +369,13 @@ in build order that needs them, and are deleted from the conversion file, which
 imports it. The two `it_mk..._or_LetIn` lemmas gain the sort, and the lambda
 one gains the type as well and moves after `subst_instance_subst`, since a let
 declaration substitutes its body into the type the fold threads.
+
+`Syntax/PCUICViews.v` is the views on an application, and the annotation makes
+one shape change: the thing an application applies is no longer a term but a
+whole [app_annot], so `fix_lambda_app_view` is indexed by `term -> app_annot`
+and every `tApp t a` in it becomes `mkApp a t`. The recursion that walks a
+spine goes down the SIXTH argument of `tApp` and extends the spine with the
+node's own annotation.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH
