@@ -425,6 +425,15 @@ Export (hints) Retroknowledge.
         annotation is a product of the arity, which [to_extended_list_k] does
         not see. *)
     ind_param_spine : list app_annot;
+    (** The annotated spine that applies the inductive to its own smashed
+        telescope, which is the type of the scrutinee binder of a case
+        predicate.  Its arguments are
+        [to_extended_list (smash_context [] ind_params ,,, expand_lets_ctx
+        ind_params ind_indices)].  It is stored rather than computed for the
+        reason [cstr_param_spine] is, and the reason bites harder here: that
+        telescope is the SMASHED one, so reading the annotations off
+        [ind_type] would have to zeta-reduce its let-parameters. *)
+    ind_predicate_spine : list app_annot;
     (** Allowed eliminations for the inductive. *)
     ind_kelim : allowed_eliminations;
     (** Constructors of the inductive. Order is important. *)
@@ -437,11 +446,17 @@ Export (hints) Retroknowledge.
   Definition map_one_inductive_body npars arities f m :=
     match m with
     | Build_one_inductive_body ind_name ind_indices ind_sort
-        ind_type ind_type_sort ind_param_spine ind_kelim ind_ctors ind_projs ind_relevance =>
+        ind_type ind_type_sort ind_param_spine ind_predicate_spine
+        ind_kelim ind_ctors ind_projs ind_relevance =>
       Build_one_inductive_body
          ind_name (fold_context_k (fun x => f (npars + x)) ind_indices) ind_sort
                   (f 0 ind_type) ind_type_sort
-                  (map (map_annot_k f 1) ind_param_spine)
+                  (* [ind_param_spine] lives beside [proj_type], under the
+                     parameters and the record value, and
+                     [ind_predicate_spine] under the smashed parameters and
+                     the indices. *)
+                  (map (map_annot_k f (S npars)) ind_param_spine)
+                  (map (map_annot_k f (npars + #|ind_indices|)) ind_predicate_spine)
                   ind_kelim (map (map_constructor_body npars arities f) ind_ctors)
                   (map (map_projection_body npars f) ind_projs) ind_relevance
     end.

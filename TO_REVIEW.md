@@ -3,7 +3,7 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**2026-09-24: the annotated syntax forces seven changes to the spec.**
+**2026-09-24: the annotated syntax forces eight changes to the spec.**
 Branch `annotated-syntax-port` carries out the full annotation of section 1b
 of [`SOUNDNESS_COMPLETENESS_PLAN.md`](SOUNDNESS_COMPLETENESS_PLAN.md). Each
 item below is forced by the annotation rather than chosen, and each is listed
@@ -71,6 +71,32 @@ type their scrutinees at `mkApps (tInd ...) args`, the projection's parameter
 list and the predicate's `pparams` and `pindices` are all `list app_annot`, and
 `app_annot` moves ahead of `term`, parameterised by it, so that the predicate's
 spines can live inside `term`.
+
+*An inductive body stores the spine of its own smashed telescope.*
+`ind_predicate_context` applies the inductive to
+`to_extended_list (smash_context [] ind_params ,,, expand_lets_ctx ind_params
+ind_indices)`, which is a list of `tRel`s with no annotations. The spine is
+stored as `ind_predicate_spine` on `one_inductive_body`, and a new
+`ind_predicate_spine_args` field of `on_ind_body` pins its arguments to that
+list, exactly as `cstr_param_spine_args` pins the constructor's. Storing was
+chosen for the reason it was chosen there, and the reason bites harder: the
+telescope here is the SMASHED one, so computing the annotations from
+`ind_type` would have to zeta-reduce the let-parameters, which is not
+structural. The general rule the port now follows is that annotations may be
+computed from a CONTEXT, which is given, and must be stored when only a TYPE
+is given, since walking a type past a `tLetIn` needs zeta.
+
+A related choice, forced rather than open: `on_one_decl`, the one-step
+context reduction of `PCUICOnOne.v`, requires the two declarations to carry
+the SAME sort. Reducing a declared type does not change the sort it was
+declared at, and leaving the sorts unrelated would let a context step change
+data that no reduction produces.
+
+Two depths in `map_one_inductive_body` were also corrected while the field was
+added. `ind_param_spine` was mapped at depth 1 although its terms live under
+the parameters and the record value, beside `proj_type`, which is mapped at
+`S npars`; it is now mapped there too, and `ind_predicate_spine` at
+`npars + #|ind_indices|`.
 
 The open question in all of this is `ind_type_sort`: it duplicates data that
 `ind_arity_eq` already determines, and the alternative is to pass the mutual
