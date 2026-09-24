@@ -287,29 +287,31 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first nineteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+The first twenty files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
 the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
 `Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v`,
 `PCUICEquality.v`, `Syntax/PCUICPosition.v`, `Syntax/PCUICUnivSubst.v`,
-`Syntax/PCUICViews.v`, `PCUICSigmaCalculus.v` and `Syntax/PCUICTactics.v` (that
-last one needed no change at all). `Syntax/PCUICClosed.v` is one lemma from
-done, and that lemma is described below. The rest, about 141 files, is not
-started, and `mkApps` is where its size is: 1657 occurrences in 100 files,
-against 426 of `tApp` in 72.
+`Syntax/PCUICViews.v`, `PCUICSigmaCalculus.v`, `Syntax/PCUICTactics.v` (that
+one needed no change at all) and `Syntax/PCUICClosed.v`. The rest, about 140
+files, is not started, and `mkApps` is where its size is: 1657 occurrences in
+100 files, against 426 of `tApp` in 72. `Syntax/PCUICOnFreeVars.v`,
+`Syntax/PCUICRenameDef.v`, `Syntax/PCUICInstDef.v`,
+`Syntax/PCUICNamelessDef.v` and the tail of `PCUICContextSubst.v` are next.
 
-`Syntax/PCUICClosed.v` is ported except for `closed_ind_predicate_context`,
-and what it is missing is a NEW obligation that the annotation creates, not a
-repair of an old proof. The predicate context's inductive type is
-`mkApps (tInd ind u) (app_spine ...)`, so its closedness is the closedness of
-a spine that is COMPUTED rather than given, and nothing yet says when the
-annotations `app_spine` builds are closed. That lemma is about
-`app_spine_tel`, which substitutes the arguments taken so far into a
-declaration's type at depth 0 and into the residual
-`it_mkProd_or_LetIn` at depth 1, so the statement has to relate the telescope's
-closedness, the length of that substitution, and the two depths. It will be
-wanted by every later file that reasons about a constructor's or an
-inductive's conclusion, so it should be stated once, in `Syntax/PCUICCases.v`
-or beside `app_spine` itself, rather than inlined here.
+`closedn_app_spine` is the first lemma about a COMPUTED spine, and it is the
+shape to expect for the rest of the port. An application's annotations are not
+given but computed by `app_spine` from the telescope the head's type presents,
+so a node built that way is closed exactly when that telescope, the type it
+ends at and the arguments are. The proof is an induction on `app_spine_tel`,
+which walks the telescope outermost declaration first carrying the arguments
+taken so far, one per consumed declaration; it substitutes those at depth 0
+into a declaration's type and at depth 1 into the residual
+`it_mkProd_or_LetIn`, because the residual lives under the node's own binder,
+and those are exactly the two depths `test_annot_k` asks about. The invariant
+that makes it go through therefore mentions the LENGTH of that substitution
+and no other offset. It lives in `Syntax/PCUICClosed.v`, not beside
+`app_spine` in `Environment.v`, because it is the first file where both
+`app_spine` and `closedn_it_mkProd_or_LetIn` are in scope.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so

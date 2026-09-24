@@ -873,6 +873,65 @@ Proof.
   apply (closedn_to_extended_list_k _ 0).
 Qed.
 
+(** ** Closedness of a COMPUTED spine
+
+  An application's annotations are not given but computed by [app_spine] from
+  the telescope the head's type presents, so a node built that way is closed
+  exactly when that telescope, the type it ends at and the arguments are.
+
+  [app_spine_tel] walks the telescope outermost declaration first, carrying
+  [σ], the arguments taken so far, most recent first, and one declaration of
+  the telescope is consumed per element of [σ].  It substitutes [σ] into a
+  declaration's type at depth 0 and into the residual [it_mkProd_or_LetIn] at
+  depth 1, because that residual lives under the node's own binder.  Those two
+  depths are exactly the two depths [test_annot_k] asks about, which is why the
+  invariant below mentions [#|σ|] and no other offset. *)
+Lemma closedn_app_spine_tel k Δt s T σ args :
+  forallb (closedn k) σ ->
+  closedn_ctx (k + #|σ|) (List.rev Δt) ->
+  closedn (k + #|σ| + #|Δt|) T ->
+  forallb (closedn k) args ->
+  forallb (test_annot_k closedn k) (app_spine_tel Δt s T σ args).
+Proof.
+  induction Δt as [|d Δt ih] in σ, args |- *; cbn; auto.
+  intros clσ clΔ clT clargs.
+  assert (cld : closed_decl (k + #|σ|) d /\ closedn_ctx (k + #|σ| + 1) (List.rev Δt)).
+  { rw closedn_ctx_app in clΔ. move/andP: clΔ => [] h1 h2.
+    split; [now rw closedn_ctx_tip in h1 | now len in h2]. }
+  destruct cld as [cld clD].
+  destruct d as [na [b|] ty ds]; cbn in *.
+  (* A let consumes no argument; its body joins the substitution. *)
+  - move/andP: cld => [] /= clb clty.
+    apply ih; cbn; auto.
+    * rw clσ andb_true_r. now eapply (closedn_subst0 σ k).
+    * now replace (k + S #|σ|) with (k + #|σ| + 1) by lia.
+    * now replace (k + S #|σ| + #|Δt|) with (k + #|σ| + S #|Δt|) by lia.
+  - destruct args as [|a args']; cbn; auto.
+    move/andP: clargs => [] cla clargs'.
+    apply/andP; split.
+    * unfold test_annot_k; cbn. rtoProp; repeat split.
+      + now eapply (closedn_subst0 σ k).
+      + replace (S k) with (k + 1) by lia.
+        eapply (closedn_subst σ k 1); auto.
+        rw closedn_it_mkProd_or_LetIn. apply/andP; split.
+        ++ now replace (k + 1 + #|σ|) with (k + #|σ| + 1) by lia.
+        ++ len. now replace (k + 1 + #|σ| + #|Δt|) with (k + #|σ| + S #|Δt|) by lia.
+      + exact cla.
+    * apply ih; cbn; auto.
+      + now replace (k + S #|σ|) with (k + #|σ| + 1) by lia.
+      + now replace (k + S #|σ| + #|Δt|) with (k + #|σ| + S #|Δt|) by lia.
+Qed.
+
+Lemma closedn_app_spine k Δ s T args :
+  closedn_ctx k Δ ->
+  closedn (k + #|Δ|) T ->
+  forallb (closedn k) args ->
+  forallb (test_annot_k closedn k) (app_spine Δ s T args).
+Proof.
+  intros clΔ clT clargs. unfold app_spine.
+  eapply closedn_app_spine_tel; cbn; rw ?Nat.add_0_r ?List.rev_involutive; len; auto.
+Qed.
+
 Lemma closed_ind_predicate_context {Σ ind mdecl idecl} :
   declared_inductive Σ ind mdecl idecl ->
   closed_inductive_decl mdecl ->
@@ -887,10 +946,15 @@ Proof.
   - now eapply (closedn_ctx_expand_lets 0).
   - rw /test_decl /=; len.
     rw closedn_mkApps /= //.
-    set foo := (X in forallb X _).
-    relativize foo.
-    eapply closedn_to_extended_list.
-    now rw /foo; len.
+    eapply closedn_app_spine.
+    * rw closedn_ctx_app. apply/andP; split.
+      + eapply closedn_ctx_upwards; tea. lia.
+      + eapply closedn_ctx_upwards; tea. lia.
+    * reflexivity.
+    * set foo := (X in forallb X _).
+      relativize foo.
+      eapply closedn_to_extended_list.
+      now rw /foo; len.
 Qed.
 
 Lemma closed_inds {ind mdecl u} :
