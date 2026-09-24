@@ -1,13 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Deep normalization as a function on well typed terms.
-
-   [DeepNormalizationIn] supplies, for a term typed at a type whose sort is
-   known, a normal form of the term and one of its type. Validity supplies
-   the sort, so [deep_normalize] needs a typing derivation and nothing else.
-   Uniqueness of normal forms makes the result independent of the derivation,
-   and [normal_derivation_to_conv] turns equal normal forms back into a
-   conversion, given endpoint typing. Rejection additionally requires the
-   explicit, still-open [DeepTypeComparisonComplete] obligation. *)
+(** Normalize well-typed terms with deep derivations. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config.

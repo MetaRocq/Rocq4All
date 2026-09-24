@@ -1,32 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Endpoint typing bounded by a derivation size, and the collapse of the
-    [type_Cumul] steps of a typing derivation into a single conversion.
-
-    Conversion/PCUICCumulTyping.cumul_typing proves [CumulTypingStatement] by
-    induction on [cumulSpec0]. Three of its cases ([cumul_iota_rel],
-    [cumul_proj] and [cumul_Case]) have to invert a TYPING premise of the
-    rule, and every inversion of that kind ends up needing endpoint typing:
-    the assigned type and the type the head's declaration gives are related
-    by the derivation's [type_Cumul] steps, and using such a step to move a
-    term or a conversion needs its two ends typed. Assuming an unrestricted
-    [CumulTypingStatement] there closes a loop that type-checks and proves
-    nothing. What those cases may assume is [GapsBelow] of
-    PCUICOpenStatementsCore.v: endpoint typing at derivations strictly
-    smaller than the one being analysed, which is what
-    [PCUICCumulSize.typing_cumulSpec0_size_ind] hands out.
-
-    [cumul_step_collapse] is the workhorse. The [type_Cumul] steps of a
-    typing derivation are SUB-DERIVATIONS, so bounded endpoint typing types
-    both ends of each one, and sort coherence reindexes it at the sort the
-    caller works at. Collapsing the path step by step, as the derivation is
-    walked, is what avoids handing an undecorated [Chain] to a later stage:
-    recovering the sortings of such a chain after the fact is exactly what
-    needed unrestricted endpoint typing before.
-
-    Sort coherence is [PCUICTypeJoin.SortCoherence], and it is APPLIED rather
-    than assumed: Conversion/PCUICDeepTypeJoin.sort_coherence_deep proves it
-    from [wf] and unary normalization, so the sections below take
-    [DeepNormalizationIn] and read the coherence off it. *)
+(** Endpoint typing and cumulative conversion bounded by derivation size. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Stdlib Require Import Lia.
@@ -44,16 +17,7 @@ Local Open Scope type_scope.
 
 Implicit Types (cf : checker_flags).
 
-(** Endpoint typing, restricted to conversion derivations STRICTLY SMALLER
-    than a bound. It is stated here rather than in PCUICOpenStatementsCore.v,
-    the file that collects the development's open obligations, because it is
-    not one: it is the form in which a case of [cumul_typing] may legitimately
-    use the very theorem being proved. Consumers import it from here, so it is
-    still written once.
-
-    The bound is on [cumul_size], the measure of PCUICCumulSize.v that counts
-    the conversion premise of [type_Cumul] and so decreases across both
-    judgments. *)
+(** Use smaller conversion derivations as endpoint-typing induction hypotheses. *)
 Definition GapsBelow {cf} (Σ : global_env_ext) (n : nat) : Type :=
   forall Γ pb t u A (c : cumulSpec0 typing Σ Γ pb t u A),
     cumul_size c < n -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).

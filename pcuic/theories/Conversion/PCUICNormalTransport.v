@@ -1,14 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Transport of deep derivations along weak-head reduction of the subject.
-
-   A term and its weak-head reducts have the same deep normal form: the
-   derivation starts by reducing to the weak-head normal form, which is unique.
-   The closure lemma ([COMPLETENESS_PLAN.md], section 3.2) measures only the
-   left derivation, and moves the right-hand side freely along reductions
-   with these lemmas. The reduct or the expansion is typed by the caller (it
-   is an instance of a typed source), so no subject reduction is used: the
-   conversion decoration of the new reduction phase comes from
-   [deep_whred_typed_sound]. *)
+(** Transport deep derivations along weak-head reduction. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Equations.Prop Require Import DepElim.

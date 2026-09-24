@@ -1,49 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Conversion endpoint typing: every [cumulSpec0] derivation types both of
-    its endpoints.
-
-    This file merges what used to be three. Typing/PCUICCumulTypingProof.v
-    carried the induction, PCUICCumulTyping.v the public wrappers that
-    ASSUMED its conclusion, and Conversion/PCUICCumulTypingAssembly.v the
-    application of the obligations that had become theorems. Keeping them
-    apart forced the proved obligations to travel as hypotheses across the
-    file boundary; merged here, below every one of their proofs, they are
-    simply applied.
-
-    [cumul_typing] closes every case of [cumulSpec0], and it takes NO
-    reduction obligation at all: only unary normalization, sorted Property 1
-    and the two declaration-telescope restrictions the conversion development
-    already carries. The sort coherence the iota and projection routes are
-    read with is applied rather than assumed, being
-    Conversion/PCUICDeepTypeJoin.sort_coherence_deep from normalization.
-
-    The recursion is on [PCUICCumulSize.cumul_size] rather than on the
-    derivation, so a case may use endpoint typing at the derivations strictly
-    below the one it analyses, which is [PCUICBoundedEndpoint.GapsBelow].
-    Three cases do: [cumul_iota_rel], where
-    [PCUICBoundedIota.iota_rhs_typing_below] types the reduct; [cumul_Case],
-    where PCUICCaseRight.case_right_of_endpoints retypes the right match once
-    the scrutinee premise's two ends and the right return type's sorting are
-    read off the bound; and [cumul_proj], where
-    [PCUICBoundedProj.proj_rhs_typing_below] types the projected argument.
-    That is the whole reason for the change of induction: no other case needs
-    it, and each of them takes its premises' endpoint typings just as an
-    ordinary induction would have handed them over.
-
-    Everything else is applied rather than assumed. [cumul_fix] uses
-    PCUICFixTyping.fix_rhs_typing; the irrelevant iota reduct comes from
-    Conversion/PCUICIotaIrrelSubslet.iota_irrel_rhs through
-    PCUICIotaTyping.iota_irrel_rhs_typing; the cofixpoint under a projection
-    from Conversion/PCUICCoFixTyping.cofix_proj_rhs_typing; the cofixpoint
-    under a match from PCUICCoFixCaseTyping.cofix_case_rhs_typing; and the
-    projection type's substitution congruence from
-    Typing/PCUICSubstCongr.conv_subst_proj_of_ind_params, fed by
-    [deep_ind_params_subslet].
-
-    The irrelevant iota obligation takes the sorting of the case's result
-    type as a premise rather than proving it, and the [cumul_iota_irrel]
-    case below supplies it from the induction hypothesis on the rule's own
-    conversion premise. *)
+(** Endpoint typing for every conversion derivation, by size induction. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
@@ -681,15 +637,7 @@ Let hIotaIrrel := iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF).
 
 Let hCoFixProj := deep_cofix_proj_rhs (Σ := Σ) hIndLF hCtorLF.
 
-(** The step of the induction: endpoint typing at a bound, given it at every
-    smaller bound.
-
-    The recursion is on [PCUICCumulSize.cumul_size] rather than on the
-    derivation, so that each case may use endpoint typing at the derivations
-    STRICTLY BELOW the one it analyses, which is [GapsBelow]. Only
-    [cumul_iota_rel] needs it; every other case takes its premises' endpoint
-    typings, which is what an ordinary induction would have given it, and the
-    size obligations are all [S] of a maximum over the premises. *)
+(** Prove endpoint typing by induction on conversion size. *)
 Lemma cumul_typing_step {n} (IHn : forall m, m < n -> GapsBelow Σ m) :
   GapsBelow Σ n.
 Proof using wfΣ norm hIndLF hCtorLF hInj.

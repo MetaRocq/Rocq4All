@@ -103,20 +103,7 @@ End IotaRhs.
 Section ProjInversion.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
-(** ** The half that is not about the spine: inversion of [tProj].
-
-    Only [type_Proj] and [type_Cumul] can conclude at a [tProj] subject, so
-    the declaration, the scrutinee's inductive type and the passage from the
-    projection's own type to the ambient one are read off the derivation by a
-    plain induction, exactly as [PCUICCumulTypingCore.inversion_Const_consistent]
-    does for [tConst].
-
-    The last component is stated as a RETYPING FUNCTION rather than as a
-    [cumulSpec0] derivation.  That is what the client needs, and it is also
-    what makes the induction go through without any reflexivity lemma for
-    typed conversion: the [type_Proj] case returns the identity, and the
-    [type_Cumul] case post-composes one [type_Cumul] step.  Nothing is
-    assumed. *)
+(** Invert projection typing through a possible final conversion. *)
 Lemma inversion_Proj {Γ} {pr : projection} {c T} :
   Σ ;;; Γ |- tProj pr c : T ->
   ∑ u mdecl idecl cdecl pdecl args,
@@ -185,14 +172,7 @@ End ProjRhs.
 (** * 3. Iota at an irrelevant type                                           *)
 (* ========================================================================== *)
 
-(** ** Inversion of [tCase].
-
-    As for [tProj]: only [type_Case] and [type_Cumul] conclude at a [tCase]
-    subject, so all of [type_Case]'s premises are read off the derivation by a
-    plain induction, and the passage from the type [type_Case] concludes at to
-    the ambient one is returned as a retyping function rather than as a
-    [cumulSpec0] derivation, which is what makes the induction go through with
-    no reflexivity lemma.  Nothing is assumed. *)
+(** Invert case typing through a possible final conversion. *)
 Section CaseInversion.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 

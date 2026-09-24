@@ -103,14 +103,7 @@ Definition TypeCtorInjStatement {cf : checker_flags}
     Σ ;;; Γ ⊢ T ≤S[pb] T' : tSort S ->
     type_ctor_agree Σ Γ pb T T'.
 
-(** The statement is the counterpart, over the weak-head normal forms of
-    [PCUICWeakHead], of [DeepTypeCtorInjStatement] over the active ones.
-    The two presentations coincide rule by rule ([whnf_to_deep],
-    [deep_to_whne]), and the two agreement predicates differ only in the
-    presentation their neutral case names, so the assumed deep statement
-    gives this one. Direct injectivity and no-confusion below take only
-    [TypeCtorInjStatement]; later chain consumers retain their explicit
-    additional hypotheses. *)
+(** Compare weak-head and deep constructor-injectivity statements. *)
 Lemma type_ctor_inj_of_deep {cf : checker_flags} {Σ : global_env_ext} :
   DeepTypeCtorInjStatement Σ -> TypeCtorInjStatement Σ.
 Proof.
@@ -422,17 +415,7 @@ Proof using hInj.
   - destruct H as [hne0 _]. exact (whne_tInd_False hne0).
 Qed.
 
-(** ** What the assumption subsumes
-
-    [WhnfTypeShapeStatement] of Conversion/PCUICConvStatements.v, which
-    Conversion/PCUICWhnfTypeShape.v derives from [arity_reach_not_sort] and
-    [no_prod_chain_to_sort], is the REFLEXIVE instance of this assumption: read
-    it at [T' := T] with [cumul_Refl] supplying the conversion, and the four
-    constructors of [type_ctor_agree] give the four shapes directly.
-
-    So a consumer that assumes Property 1 does not have to assume the shape
-    statement as well, and the two residues the shape statement reduces to are
-    subsumed by it, not additional to it. *)
+(** The shape assumption subsumes the separate head-shape obligation. *)
 Theorem whnf_type_shape_of_inj : WhnfTypeShapeStatement Σ.
 Proof using hInj.
   intros Γ A s w hA.

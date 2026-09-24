@@ -765,19 +765,7 @@ Proof using Type.
   - exact (blocked_empty _ _ _ _ _ mdecl idecl indices d e t hr).
 Qed.
 
-(** ** [toConv]
-
-    What equal normal forms say about the subjects of two derivations. The
-    right derivation lives in any context [Δ] the left context is below; the
-    conclusion is a conversion in the left context, at the left derivation's
-    own type and sort. Neutrals conclude a declarative neutral relation when
-    the right neutral is known neutral in the left context, which the
-    consumers of that relation supply and its inversions propagate. Term
-    judgments carry a second component comparing the expected types, which
-    the first one reads the retyping of the right side off. Spines relate
-    the two argument lists along the left telescope only: the recorded
-    domain normal forms replace injectivity of products. Contexts of
-    assumptions produce the context relation the binders need. *)
+(** Recover conversion of subjects from equal normal forms. *)
 Definition to_conv_prop (j : normalization_judgment) : Type :=
   match j with
   | nj_type Γ A nA s => forall Δ B nB s', mv Γ Δ ->
