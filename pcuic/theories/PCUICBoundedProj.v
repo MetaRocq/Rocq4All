@@ -47,7 +47,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICChainProdInj
   PCUICAlgoConvCompleteness PCUICNormalRecord PCUICUnivSubstitutionConv.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
+  PCUICNormal PCUICDeepTypeJoin.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
@@ -211,7 +212,11 @@ End ProjInversionBelow.
 
 Section BoundedProj.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : SortedTypeCtorInjStatement Σ).
+
+(** Sort coherence is applied, not assumed. *)
+Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 
 (** The length premise the iota rule carries and [cumul_proj] does not.
@@ -226,9 +231,9 @@ Theorem construct_args_length_below {n} (gaps : GapsBelow Σ n)
   typing_size' d < n ->
   declared_constructor Σ (ind, k) mdecl idecl cdecl ->
   #|args| = (ind_npars mdecl + context_assumptions (cstr_args cdecl))%nat.
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc.
-  destruct (construct_spine_of_typing hSorts hInj gaps d hn)
+  destruct (construct_spine_of_typing hInj gaps d hn)
     as (mdecl' & idecl' & cdecl' & T0 & sT0 & declc' & cu & sp & hsc).
   destruct (declared_constructor_uniq declc' declc) as [<- [<- <-]].
   destruct (type_of_constructor_shape (u := u) declc)
@@ -272,10 +277,10 @@ Theorem proj_field_typing_below {n} (gaps : GapsBelow Σ n)
              (subst (inds (inductive_mind ind) u (ind_bodies mdecl))
                 (#|ind_params mdecl| + j)
                 (subst_instance u (decl_type fdecl)))).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hnth.
   pose proof (hargs := construct_args_length_below gaps d hn declc).
-  destruct (construct_at_ind_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+  destruct (construct_at_ind_below hInj hIndLF hCtorLF gaps d hn declc
               hargs)
     as (sub & l & s0 & cu & heq & hsp & hlenl & hcs & hsub & hcmp & hspine
         & hpars & hidx & _).
@@ -410,7 +415,11 @@ End ProjStep.
 
 Section BoundedProjWalk.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : SortedTypeCtorInjStatement Σ).
+
+(** Sort coherence is applied, not assumed. *)
+Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 Context (hIndParams : IndParamsStatement (Σ := Σ)).
 
@@ -447,10 +456,10 @@ Theorem proj_args_conv_subslet2_below {nb} (gaps : GapsBelow Σ nb)
       ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl))@[uc])
     ((arities_context (ind_bodies mdecl) ,,, ind_params mdecl
       ,,, skipn (#|cstr_args cdecl| - j) (cstr_args cdecl))@[u]).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+Proof using wfΣ norm hInj hIndLF hCtorLF hIndParams hSorts.
   intros hn declc hlenp hprojslen.
   pose proof (wfΓ := typing_wf_local d).
-  pose proof (hargs := construct_args_length_below hSorts hInj hIndLF hCtorLF
+  pose proof (hargs := construct_args_length_below hInj hIndLF hCtorLF
                          gaps d hn declc).
   pose proof (hassA := hCtorLF _ _ _ _ _ declc).
   pose proof (hassP := ind_params_let_free_of_telescope hIndLF _ _ _
@@ -460,7 +469,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
   destruct (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declc))
     as [oni _].
   pose proof (enp := onNpars oni).
-  destruct (construct_at_ind_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+  destruct (construct_at_ind_below hInj hIndLF hCtorLF gaps d hn declc
               hargs)
     as (sub & l & s0 & cu & heqc & hsp & hlenl & hcs & hsub & hcmp & hspine
         & hpars & hidx & _).
@@ -497,7 +506,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
   { assert (hsrp : subslet Σ Γ (List.rev (firstn (ind_npars mdecl) args'))
                      ((ind_params mdecl)@[u])).
     { rw efa -(esm u). exact hsubp. }
-    pose proof (hpar2 := construct_params_conv_subslet2_below hSorts hInj
+    pose proof (hpar2 := construct_params_conv_subslet2_below hInj
                            hIndLF hCtorLF gaps d hn declc hargs hsrp).
     rw efa in hpar2.
     pose proof (hinds := conv_subslet2_inds (Γ := Γ) (proj1 declc) cu cu'
@@ -568,7 +577,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
             (tProj (mkProjection ind (ind_npars mdecl) j)
                (mkApps (tConstruct ind 0 uc) cargs)) IH _ _ _).
   (* the LEFT entry: the argument at the DECLARED field type *)
-  1:{ destruct (proj_field_typing_below hSorts hInj hIndLF hCtorLF gaps d hn
+  1:{ destruct (proj_field_typing_below hInj hIndLF hCtorLF gaps d hn
                   declc haj) as (fd & hfd' & hajty).
       rw ea hfd in hfd'. noconf hfd'.
       rw subst_app_simpl.
@@ -624,7 +633,11 @@ End BoundedProjWalk.
 
 Section BoundedProjRhs.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : SortedTypeCtorInjStatement Σ).
+
+(** Sort coherence is applied, not assumed. *)
+Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 Context (hIndParams : IndParamsStatement (Σ := Σ)).
 
@@ -640,7 +653,7 @@ Theorem proj_arg_typing_below {nb} (gaps : GapsBelow Σ nb)
   Σ ;;; Γ |- arg
     : subst0 (mkApps (tConstruct pr.(proj_ind) 0 uc) cargs :: List.rev args')
         pdecl.(proj_type)@[u].
-Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+Proof using wfΣ norm hInj hIndLF hCtorLF hIndParams hSorts.
   intros hn declp hlenp hnth.
   pose proof (declc := PCUICGlobalEnv.declared_projection_constructor' declp).
   pose proof (hpd := proj1 (proj2 declp)).
@@ -654,7 +667,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
   destruct (PCUICWeakeningEnvTyp.on_declared_inductive (proj1 declc))
     as [oni _].
   pose proof (enp := onNpars oni).
-  pose proof (hargs := construct_args_length_below hSorts hInj hIndLF hCtorLF
+  pose proof (hargs := construct_args_length_below hInj hIndLF hCtorLF
                          gaps d hn declc).
   (* a record has as many projections as it has fields *)
   destruct (PCUICWeakeningEnvTyp.on_declared_projection declp)
@@ -664,7 +677,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
     by (rw hprojslen0 ea; reflexivity).
   assert (hjlt : pr.(proj_arg) < #|cstr_args cdecl|)
     by (pose proof (nth_error_Some_length hpd); lia).
-  pose proof (walk := proj_args_conv_subslet2_below hSorts hInj hIndLF hCtorLF
+  pose proof (walk := proj_args_conv_subslet2_below hInj hIndLF hCtorLF
                         hIndParams gaps d hn declc hlenp hprojslen
                         pr.(proj_arg) ltac:(lia)).
   (* the field declaration this projection is read off *)
@@ -704,7 +717,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
                  = Some (InductiveDecl mdecl)).
   { pose proof (hd := declc.p1.p1).
     unshelve eapply declared_minductive_to_gen in hd; tea. }
-  destruct (construct_at_ind_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+  destruct (construct_at_ind_below hInj hIndLF hCtorLF gaps d hn declc
               hargs) as (sub & l & s0 & cu & _ & _ & _ & _ & _ & hcmp & _).
   destruct (hIndParams Γ pr.(proj_ind) mdecl idecl u
               (mkApps (tConstruct pr.(proj_ind) 0 uc) cargs) args'
@@ -712,7 +725,7 @@ Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
   assert (haj : nth_error cargs (ind_npars mdecl + pr.(proj_arg)) = Some arg)
     by (rw enpars; exact hnth).
   (* the argument at the declared field type, over the walk's substitution *)
-  destruct (proj_field_typing_below hSorts hInj hIndLF hCtorLF gaps d hn declc
+  destruct (proj_field_typing_below hInj hIndLF hCtorLF gaps d hn declc
               haj) as (fd & hfd' & hajty).
   rw ea hfd in hfd'. noconf hfd'.
   assert (hA : Σ ;;; Γ |- arg
@@ -779,7 +792,7 @@ Theorem proj_rhs_typing_below {nb} (gaps : GapsBelow Σ nb)
   typing_size' d < nb ->
   nth_error cargs (pr.(proj_npars) + pr.(proj_arg)) = Some arg ->
   Σ ;;; Γ |- arg : T.
-Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+Proof using wfΣ norm hInj hIndLF hCtorLF hIndParams hSorts.
   intros hn hnth.
   destruct (inversion_Proj_below d hn)
     as (u & mdecl & idecl & cdecl & pdecl & args' & dc & declp & hlt & hlen
@@ -792,7 +805,7 @@ Qed.
     two routes stand side by side as they do for relevant iota and for the
     match congruence. *)
 Corollary proj_rhs_of_endpoint : CumulTypingStatement Σ -> ProjRhsStatement Σ.
-Proof using wfΣ hSorts hInj hIndLF hCtorLF hIndParams.
+Proof using wfΣ norm hInj hIndLF hCtorLF hIndParams hSorts.
   intros ept Γ pr cargs uc arg T hproj hnth.
   exact (proj_rhs_typing_below
            (gaps_below_of_cumul_typing ept (S (typing_size' hproj)))

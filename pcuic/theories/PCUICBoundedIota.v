@@ -46,7 +46,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICIotaTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICConvCheck PCUICWeakHead
   PCUICChainProdInj PCUICAlgoConvCompleteness.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
+  PCUICNormal PCUICDeepTypeJoin.
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
 
@@ -102,7 +103,11 @@ End SpineConcl.
 
 Section BoundedIota.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : SortedTypeCtorInjStatement Σ).
+
+(** Sort coherence is applied, not assumed. *)
+Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 Context (hIndLF : ind_telescope_let_free Σ) (hCtorLF : ctor_args_let_free Σ).
 
 (** The constructor telescope is let-free, which is what the two standing
@@ -153,9 +158,9 @@ Theorem construct_at_ind_below {n} (gaps : GapsBelow Σ n)
              (cstr_indices cdecl))
     × (∑ sT0, sconv Σ Γ (mkApps (tInd ind u) (map (subst0 sub) l))
                 (mkApps (tInd ind puinst) iargs) sT0).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs.
-  destruct (construct_spine_of_typing hSorts hInj gaps d hn)
+  destruct (construct_spine_of_typing hInj gaps d hn)
     as (mdecl' & idecl' & cdecl' & T0 & sT0 & declc' & cu & sp & hsc).
   destruct (declared_constructor_uniq declc' declc) as [<- [<- <-]].
   destruct (type_of_constructor_shape (u := u) declc)
@@ -221,7 +226,7 @@ Theorem construct_params_conv_subslet2_below {n} (gaps : GapsBelow Σ n)
     (List.rev (firstn (ind_npars mdecl) args))
     (List.rev (firstn (ind_npars mdecl) iargs))
     ((ind_params mdecl)@[u]) ((ind_params mdecl)@[puinst]).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (construct_at_ind_below gaps d hn declc hargs)
@@ -280,7 +285,7 @@ Theorem construct_spine_data2_below {n} (gaps : GapsBelow Σ n)
     ((ind_params mdecl ,,, ind_indices idecl)@[puinst]) ->
   construct_ind_spine_data2 (Σ := Σ) Γ ind k u args ind puinst iargs
     mdecl idecl cdecl.
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs cu' hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (construct_at_ind_below gaps d hn declc hargs)
@@ -462,7 +467,7 @@ Theorem branch_indices_conv_subslet2_below {n} (gaps : GapsBelow Σ n)
     (inst_case_context (firstn (ind_npars mdecl) args) u (ind_indices idecl))
     (inst_case_context (firstn (ind_npars mdecl) iargs) puinst
        (ind_indices idecl)).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs cu' hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (on_declared_inductive (proj1 declc)) as [oni _].
@@ -592,7 +597,7 @@ Theorem construct_indices_conv_subslet2_below {n} (gaps : GapsBelow Σ n)
     (inst_case_context (firstn (ind_npars mdecl) args) u (ind_indices idecl))
     (inst_case_context (firstn (ind_npars mdecl) iargs) puinst
        (ind_indices idecl)).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs cu' hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (on_declared_inductive (proj1 declc)) as [oni _].
@@ -724,7 +729,7 @@ Theorem pred_ctx_index_conv_below {n} (gaps : GapsBelow Σ n)
        (ind_indices idecl))
     (inst_case_context (firstn (ind_npars mdecl) iargs) puinst
        (ind_indices idecl)).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs cu' hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (on_declared_inductive (proj1 declc)) as [oni _].
@@ -805,7 +810,7 @@ Theorem construct_app_conv_ambient_below {n} (gaps : GapsBelow Σ n)
     (mkApps (tConstruct ind k puinst)
        (firstn (ind_npars mdecl) iargs ++ skipn (ind_npars mdecl) args))
     (mkApps (tInd ind puinst) iargs).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn declc hargs cu' hsr.
   pose proof (wfΓ := typing_wf_local d).
   destruct (on_declared_inductive (proj1 declc)) as [oni _].
@@ -916,7 +921,7 @@ Theorem branch_spine_subst_below {n} (gaps : GapsBelow Σ n)
   × cumulSpec0 typing Σ Γ Conv (subst0 s brctxty.2)
       (mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]))
       (tSort ps).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn predctx ptm declc hargs halpha hret hside brctxty s.
   pose proof (wfΓ := typing_wf_local d).
   pose proof (hass := hIndLF _ _ _ declc.p1).
@@ -1104,14 +1109,16 @@ Qed.
     own derivation at its own size, and the bound never has to be tracked.
 
     What this file's route costs is visible in the hypotheses that are left:
-    sorted Property 1 with its sort coherence, and the two let-freeness
-    restrictions on the declared telescope. (O2), subject reduction and the
-    sorted telescope chain, which [PCUICChainProdInj.branch_spine_subst_of]
-    takes, are gone. *)
+    sorted Property 1, unary normalization, and the two let-freeness
+    restrictions on the declared telescope. The sort coherence the route is
+    read with is applied rather than assumed, being
+    Conversion/PCUICDeepTypeJoin.sort_coherence_deep from that normalization.
+    (O2), subject reduction and the sorted telescope chain, which
+    [PCUICChainProdInj.branch_spine_subst_of] takes, are gone. *)
 Corollary branch_spine_subst_of_endpoint
     (hgaps : PCUICCumulTypingCore.CumulTypingStatement Σ) :
   branch_spine_subst_stmt Σ.
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros Γ ci mdecl idecl cdecl c ui args p indices br ps predctx ptm.
   intros declc ht hargs halpha hret hside.
   exact (branch_spine_subst_below
@@ -1150,7 +1157,7 @@ Theorem iota_rhs_typing_below {n} (gaps : GapsBelow Σ n)
   #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
   Σ ;;; Γ |- iota_red ci.(ci_npar) p args br
          : mkApps ptm (indices ++ [mkApps (tConstruct ci.(ci_ind) c ui) args]).
-Proof using wfΣ hSorts hInj hIndLF hCtorLF.
+Proof using wfΣ norm hInj hIndLF hCtorLF hSorts.
   intros hn predctx ptm isdecl hret hside hbrs hnth hargs.
   (* the branch's own data, at index [c] of [ind_ctors] *)
   destruct hbrs as [wfbrs brs_ty].

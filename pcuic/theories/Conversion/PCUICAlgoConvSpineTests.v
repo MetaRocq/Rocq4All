@@ -200,20 +200,23 @@ Qed.
     PCUICBoundedIota.v's route buys: the interface above takes the algorithmic
     layer ((O8) at a sort, (O3)), the weak-head premises ((O2) and subject
     reduction) and the sorted telescope chain; this one takes endpoint typing,
-    sorted Property 1 with its sort coherence, and the two let-freeness
-    restrictions on the declared telescope. Neither list contains the other,
-    and both are recorded here so that a change on either side is visible. *)
+    sorted Property 1, unary normalization, and the two let-freeness
+    restrictions on the declared telescope. The sort coherence that route is
+    read with is not on the list: PCUICBoundedIota.v applies
+    Conversion/PCUICDeepTypeJoin.sort_coherence_deep to the normalization it
+    now takes. Neither list contains the other, and both are recorded here so
+    that a change on either side is visible. *)
 Example relevant_iota_from_endpoint_typing_interface
     {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}
+    {norm : DeepNormalizationIn Σ}
     (hgaps : CumulTypingStatement Σ)
-    (hSorts : SortCoherence Σ)
     (hInjS : SortedTypeCtorInjStatement Σ)
     (hIndLF : ind_telescope_let_free Σ)
     (hCtorLF : ctor_args_let_free Σ) :
     IotaRhsStatement Σ.
 Proof.
   exact (@iota_rhs_typing cf Σ wfΣ
-    (@branch_spine_subst_of_endpoint cf Σ wfΣ hSorts hInjS hIndLF hCtorLF
+    (@branch_spine_subst_of_endpoint cf Σ wfΣ norm hInjS hIndLF hCtorLF
        hgaps)).
 Qed.
 

@@ -44,7 +44,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICSortRelevance PCUICTypeJoin PCUICIndSpine PCUICInduction
   PCUICInjectivity PCUICBoundedEndpoint PCUICSortedInjectivity
   PCUICTelescopeChain.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalInjectivity
+  PCUICNormal PCUICDeepTypeJoin.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -69,7 +70,11 @@ Definition telescope_app_sconv {cf} (Σ : global_env_ext) : Type :=
 
 Section SortedTelescope.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
-Context (hSorts : SortCoherence Σ) (hInj : SortedTypeCtorInjStatement Σ).
+Context {norm : DeepNormalizationIn Σ}.
+Context (hInj : SortedTypeCtorInjStatement Σ).
+
+(** Sort coherence is applied, not assumed. *)
+Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
 
 (** A rigid conclusion is not convertible to a product. Both shapes of
     [rigid_concl] are a no-confusion case of sorted Property 1, and the two
@@ -85,7 +90,7 @@ Proof using hInj.
 Qed.
 
 Theorem telescope_app_sconv_of : telescope_app_sconv Σ.
-Proof using wfΣ hSorts hInj.
+Proof using wfΣ norm hInj hSorts.
   intros Γ Δ C na A B s0 s a rc hX0 hsc hprod ha.
   (* the sort is generalized with the telescope: the definition branch hands
      the induction hypothesis the zeta reduct at the BODY's sort *)
@@ -115,7 +120,7 @@ Proof using wfΣ hSorts hInj.
                         (tLetIn na0 b0 A0 (it_mkProd_or_LetIn Δ0 C)) sB).
       { refine (substitution_let hB, (type_LetIn_sort hj hB, _)).
         exact (cumul_Sym typing Σ Γ Conv _ _ (tSort sB) hz). }
-      pose proof (hsc' := sconv_trans hSorts hstep hsc).
+      pose proof (hsc' := sconv_trans hstep hsc).
       assert (hX0' : Σ ;;; Γ |- (it_mkProd_or_LetIn Δ0 C) {0 := b0} : tSort sB)
         by exact (substitution_let hB).
       rw /subst1 subst_it_mkProd_or_LetIn in hsc', hX0'.
@@ -165,7 +170,7 @@ Corollary telescope_chain_app_sorted_of_sconv :
       arity_spine (Σ := Σ) Γ (it_mkProd_or_LetIn Δ C) [a] T1
       × typed_cumul_path Σ Γ T1 (B {0 := a})
       × (Σ ;;; Γ |- T1 : tSort s1).
-Proof using wfΣ hSorts hInj.
+Proof using wfΣ norm hInj hSorts.
   intros Γ Δ C na A B s0 s a rc hX0 hsc hprod ha.
   destruct (telescope_app_sconv_of Γ Δ C na A B s0 s a rc hX0 hsc hprod ha)
     as [T1 [s1 [sp hsc1]]].

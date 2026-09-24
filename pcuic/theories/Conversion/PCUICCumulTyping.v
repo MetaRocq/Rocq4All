@@ -669,12 +669,10 @@ Context (hIndLF : ind_telescope_let_free Σ)
     sorted presentation and stays an assumption of the development. *)
 Context (hInj : SortedTypeCtorInjStatement Σ).
 
-(** The sort coherence those two routes are read with is NOT an assumption
-    here. Conversion/PCUICDeepTypeJoin.sort_coherence_deep proves it from
-    [wf] and unary normalization, both of which this section already has, so
-    parameterising over it would buy a caller nothing: no caller can use
-    [cumul_typing] without [norm] anyway. *)
-Let hSorts : SortCoherence Σ := PCUICDeepTypeJoin.sort_coherence_deep.
+(** The sort coherence those two routes are read with is not an assumption
+    anywhere any more: PCUICBoundedIota.v and PCUICBoundedProj.v apply
+    Conversion/PCUICDeepTypeJoin.sort_coherence_deep themselves, from the
+    [wf] and unary normalization they now take. *)
 
 (** The obligations that are theorems, applied once here. *)
 Let hIndParams : @IndParamsStatement cf Σ := deep_ind_params_subslet (Σ := Σ).
@@ -771,7 +769,7 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
          is typed by PCUICBoundedIota.iota_rhs_typing_below at this node's
          bound. --- *)
   1:{ split; [now eapply type_Case|].
-      exact (iota_rhs_typing_below hSorts hInj hIndLF hCtorLF gaps t
+      exact (iota_rhs_typing_below hInj hIndLF hCtorLF gaps t
                ltac:(sz) d t0 c0 c1 e0 e1). }
 
   (* --- cumul_iota_irrel.  The obligation asks for the typing of the lifted
@@ -793,7 +791,7 @@ Proof using wfΣ norm hIndLF hCtorLF hInj.
   1:{ split; [assumption|].
       match goal with
       | [ hp : Σ ;;; _ |- tProj _ (mkApps (tConstruct _ 0 _) _) : _ |- _ ] =>
-          exact (proj_rhs_typing_below hSorts hInj hIndLF hCtorLF hIndParams
+          exact (proj_rhs_typing_below hInj hIndLF hCtorLF hIndParams
                    gaps hp ltac:(sz) ltac:(eassumption))
       end. }
 Qed.
