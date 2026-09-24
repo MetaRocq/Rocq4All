@@ -622,8 +622,7 @@ Context (hSorts : SortCoherence Σ).
 Context (hIndParams : @IndParamsStatement cf Σ).
 Context (hCoFixCase : CoFixCaseRhsStatement Σ).
 
-(** These three inputs are the remaining endpoint-typing residues without
-    normalization. The public wrapper below still obtains them using it. *)
+(** These three premises remain explicit in endpoint typing. *)
 
 (** The obligations that are theorems, applied once here. *)
 Let hIotaIrrel := iota_irrel_rhs_typing (iota_irrel_rhs hIndLF hCtorLF).
@@ -741,7 +740,7 @@ Qed.
 
 (** And the induction itself: [GapsBelow] at every bound, hence at a bound
     above any given derivation. *)
-Theorem cumul_typing_of_residues : CumulTypingStatement Σ.
+Theorem cumul_typing : CumulTypingStatement Σ.
 Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
   assert (h : forall n, GapsBelow Σ n).
   { intro m. induction m using Wf_nat.lt_wf_rect. exact (cumul_typing_step X). }
@@ -749,6 +748,23 @@ Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
   exact (h (S (cumul_size c)) Γ pb t u A c (le_n _)).
 Qed.
 
+Theorem cumulSpec0_typing Γ pb t u A :
+  cumulSpec0 typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
+Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
+  exact (cumul_typing Γ pb t u A).
+Qed.
+
+Lemma Conversion_implies_typing Γ t u A :
+  Σ ;;; Γ |- t =s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
+Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
+  intro h. exact (cumulSpec0_typing Γ _ t u A h).
+Qed.
+
+Lemma Cumulativity_implies_typing Γ t u A :
+  Σ ;;; Γ |- t <=s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
+Proof using wfΣ hIndLF hCtorLF hInj hSorts hIndParams hCoFixCase.
+  intro h. exact (cumulSpec0_typing Γ _ t u A h).
+Qed.
 
 End Assembly.
 
@@ -759,30 +775,12 @@ Context (hIndLF : ind_telescope_let_free Σ)
         (hCtorLF : ctor_args_let_free Σ)
         (hInj : SortedTypeCtorInjStatement Σ).
 
-Theorem cumul_typing : CumulTypingStatement Σ.
+Theorem cumul_typing_of_normalization : CumulTypingStatement Σ.
 Proof using wfΣ norm hIndLF hCtorLF hInj.
-  exact (cumul_typing_of_residues hIndLF hCtorLF hInj
+  exact (cumul_typing hIndLF hCtorLF hInj
     PCUICDeepTypeJoin.sort_coherence_deep
     (deep_ind_params_subslet (Σ := Σ))
     (deep_cofix_case_rhs hIndLF)).
-Qed.
-
-Theorem cumulSpec0_typing Γ pb t u A :
-  cumulSpec0 typing Σ Γ pb t u A -> (Σ ;;; Γ |- t : A) × (Σ ;;; Γ |- u : A).
-Proof using wfΣ norm hIndLF hCtorLF hInj.
-  exact (cumul_typing Γ pb t u A).
-Qed.
-
-Lemma Conversion_implies_typing Γ t u A :
-  Σ ;;; Γ |- t =s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
-Proof using wfΣ norm hIndLF hCtorLF hInj.
-  intro h. exact (cumulSpec0_typing Γ _ t u A h).
-Qed.
-
-Lemma Cumulativity_implies_typing Γ t u A :
-  Σ ;;; Γ |- t <=s u : A -> (Σ ;;; Γ |- t : A) * (Σ ;;; Γ |- u : A).
-Proof using wfΣ norm hIndLF hCtorLF hInj.
-  intro h. exact (cumulSpec0_typing Γ _ t u A h).
 Qed.
 
 End NormalizedAssembly.
