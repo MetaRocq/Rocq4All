@@ -188,6 +188,44 @@ Two further consequences:
   the congruences already allow, but the completeness proof has to perform
   that step explicitly.
 
+### Full annotation: what a spike found, 2026-09-24
+
+The stronger design is to annotate every node with the data its type
+mentions, so that the type of a term is a FUNCTION of the term and uniqueness
+of typing is immediate: `tProd` and `tLambda` carry both sorts and `tLambda`
+the codomain, `tApp` carries the binder name, both sorts, the domain and the
+codomain, `tLetIn` carries its result type and sort, `tProj` carries the
+instance and the parameters. Duplicated data is then compared up to conversion
+and up to `compare_sort` by the congruences.
+
+This removes the four inputs for the reason section 1b gives: they all buy the
+inversion of an application spine against a declared type, and with the type
+computable from the term there is nothing left to invert. The branch
+`annotated-syntax` carries a spike of the syntax change in `PCUICAst.v`, with
+`lift`, `subst`, `closedn`, `nlict`, `noccur_between`, `subst_instance_constr`
+and `closedu` ported. It does not compile, deliberately: it exists so the two
+structural blockers it found are reproducible.
+
+**`mkApps` cannot keep its type.** With `tApp` annotated, each node needs its
+own annotation, so a spine is a list of ANNOTATED arguments, not a list of
+terms. The spike defines an `app_annot` record and `mkApps` over
+`list app_annot`. This is a shape change, not an arity change, and it reaches
+every spine lemma: `mkApps` has 1651 occurrences in 100 files, against 426
+occurrences of `tApp` in 72, out of 238 files in the tree.
+
+**Contexts have to carry sorts.** Compilation stops at the
+`PCUICTerm <: Term` signature. `common/theories/Environment.v` fixes `tProd`,
+`tLambda`, `tLetIn`, `tProj` and `mkApps` at their unannotated arities, and
+the generic `Environment` functor builds terms FROM CONTEXTS:
+`mkProd_or_LetIn` turns a declaration into a `tProd` or a `tLetIn` and
+`it_mkProd_or_LetIn` folds it over a context. Neither can be written for
+annotated syntax, because `context_decl` carries a name, an optional body and
+a type, but no sort. So `context_decl` gains a sort field, the `Term` module
+type changes, and every context-building operation in the development changes
+with them. That is the real size of the port, and it is why the rule
+decoration above is worth doing first: it removes the same four inputs without
+touching `term` or `context_decl`.
+
 ### Order of work, and why it is atomic
 
 The rule decoration (points 1 to 3) does not touch `term`, and it alone
