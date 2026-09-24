@@ -34,9 +34,11 @@ Keep these scope decisions explicit:
 - Property 1 remains the unchanged `DeepTypeCtorInjStatement` assumption.
 - Endpoint typing is no longer assumed at all. `cumul_typing` in
   [PCUICCumulTyping.v](pcuic/theories/Conversion/PCUICCumulTyping.v) proves
-  `CumulTypingStatement` from NO reduction obligation, on sorted Property 1
-  with the sort coherence it is read with, unary normalization and the two
-  declaration-telescope restrictions. `CoFixCaseRhsStatement` is proved
+  `CumulTypingStatement` from NO reduction obligation, on sorted Property 1,
+  unary normalization and the two declaration-telescope restrictions. The sort
+  coherence the iota and projection routes are read with is not among them:
+  PCUICBoundedIota.v and PCUICBoundedProj.v apply
+  `Conversion/PCUICDeepTypeJoin.sort_coherence_deep` to that normalization. `CoFixCaseRhsStatement` is proved
   independently in
   [PCUICCoFixCaseTyping.v](pcuic/theories/Conversion/PCUICCoFixCaseTyping.v),
   and `IotaRhsStatement`, `CaseRightStatement` and `ProjRhsStatement` are
@@ -2087,10 +2089,11 @@ the two universe instances (`construct_params_conv_subslet2_below`,
 `branch_indices_conv_subslet2_below`), their composition
 (`pred_ctx_index_conv_below`), the scrutinee's reindexing at the ambient type
 (`construct_app_conv_ambient_below`), and finally `branch_spine_subst_stmt`
-(`branch_spine_subst_below`). What it costs is sorted Property 1 with its
-sort coherence and the two let-freeness restrictions; (O2), subject reduction
-and the sorted telescope chain, which
-`PCUICChainProdInj.branch_spine_subst_of` takes, are not used.
+(`branch_spine_subst_below`). What it costs is sorted Property 1, unary
+normalization (which is where the sort coherence it is read with comes from)
+and the two let-freeness restrictions; (O2), subject reduction and the sorted
+telescope chain, which `PCUICChainProdInj.branch_spine_subst_of` takes, are
+not used.
 
 `branch_spine_subst_of_endpoint` states the same result unconditionally from
 `CumulTypingStatement`, and
@@ -2207,8 +2210,9 @@ the one section 3b describes, with the two obstacles it recorded removed:
    rearrangement upstream's `PCUICSR.v` performs inline; it was already in
    the tree, written for record eta, and nothing new was needed for it.
 
-What this costs is `wfΣ`, sorted Property 1 with its sort coherence, the two
-let-freeness restrictions and `IndParamsStatement`. The last is the parameter
+What this costs is `wfΣ`, sorted Property 1, unary normalization (which is
+where the sort coherence it is read with comes from), the two let-freeness
+restrictions and `IndParamsStatement`. The last is the parameter
 substitution of PCUICValidityProj.v, which `cumul_typing` already applies as
 `deep_ind_params_subslet`; it is taken as a hypothesis in PCUICBoundedProj.v
 for the same reason PCUICValidityProj.v takes it. `proj_rhs_of_endpoint`
@@ -2262,7 +2266,7 @@ blocked on were removed.
 
 `checkclosure.py` reports every pair (statement, file) where the tree proves a
 named statement and some file still takes it as a hypothesis. Its ACTIONABLE
-list had 27 entries. Eleven were removed, and the sixteen that remain are
+list had 27 entries. Sixteen were removed, and the eleven that remain are
 explained here so the list is not read again from scratch.
 
 The first removal was `SortCoherence` in
@@ -2289,17 +2293,17 @@ The other entries fall into four kinds, none of them a defect.
   `gaps : CumulTypingStatement Σ`, so wiring it into PCUICTypeJoin.v would
   close exactly the loop the bounded machinery exists to avoid, and
   `deep_no_sort_at_sProp` takes Property 1.
-- Wiring the proof in would trade a hypothesis for a NORMALIZATION dependency
-  in a file that has none. That is the five remaining `SortCoherence` entries,
-  in PCUICBoundedEndpoint.v, PCUICBoundedConstructSpine.v, PCUICSortedTelescope.v,
-  PCUICBoundedIota.v and PCUICBoundedProj.v, the `IndParamsStatement` entry in
-  PCUICBoundedProj.v, and the `ReductionSound` entry in
-  Conversion/PCUICAlgoConvTrans.v: their provers are `sort_coherence_deep`,
-  `deep_ind_params_subslet` and `reduction_sound_from_normalization`, each of
-  which needs `DeepNormalizationIn`, and none of those three files has it. The
-  consumers that do have normalization apply the proofs; keeping the premise
-  where the file has no normalization of its own is what keeps "Algorithmic
-  soundness without normalization" reachable.
+- Wiring the proof in trades a hypothesis for a NORMALIZATION dependency in a
+  file that has none. `SortCoherence` was in this class and has since been
+  wired in anyway, at the owner's instruction: PCUICBoundedEndpoint.v,
+  PCUICSortedTelescope.v, PCUICBoundedConstructSpine.v, PCUICBoundedIota.v and
+  PCUICBoundedProj.v now take `DeepNormalizationIn` and apply
+  `sort_coherence_deep` to it, so the five entries are gone and the premise is
+  no longer threaded through them. What is left in this class is the
+  `IndParamsStatement` entry in PCUICBoundedProj.v and the `ReductionSound`
+  entry in Conversion/PCUICAlgoConvTrans.v, whose provers
+  `deep_ind_params_subslet` and `reduction_sound_from_normalization` need the
+  same thing.
 - `IrrelevantCaseTestConsistent` is proved on `wf` alone by
   Conversion/PCUICNormalDet.irrelevant_case_test_consistent. The ten entries
   at that name are gone: every one of those files now applies the theorem, and
