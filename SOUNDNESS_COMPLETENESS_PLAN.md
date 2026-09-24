@@ -287,13 +287,12 @@ them.
 `PCUICAst.v` carries the spike's syntax change, with `destArity`, the
 annotation operations and the `PCUICTerm` instantiation ported on top of it.
 
-The first fourteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
+The first fifteen files of `pcuic` compile: `PCUICAst.v`, `PCUICMonadAst.v`,
 the six files of `utils`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
-`Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v` and
-`PCUICEquality.v`. `Syntax/PCUICPosition.v` is next: the route to it is
-`PCUICReflect.v`, `PCUICLiftSubst.v`, `PCUICEquality.v`, since the file imports
-all three. The rest, about 147 files, is not started, and `mkApps` is where its
-size is: 1657 occurrences in 100 files, against 426 of `tApp` in 72.
+`Syntax/PCUICDepth.v`, `Syntax/PCUICReflect.v`, `Syntax/PCUICLiftSubst.v`,
+`PCUICEquality.v` and `Syntax/PCUICPosition.v`. The rest, about 146 files, is
+not started, and `mkApps` is where its size is: 1657 occurrences in 100 files,
+against 426 of `tApp` in 72.
 
 `PCUICEquality.v` is the file where the annotation's own rule is written
 down, and it is written as follows. An annotation is DUPLICATED data, so
@@ -326,6 +325,31 @@ now thread; since two compared declarations record the SAME sort, the sort the
 fold threads stays equal on both sides, while the type does not and is
 compared. `eq_decl_upto_gen` compares that shared sort by equality for the
 same reason.
+
+`Syntax/PCUICPosition.v` is where the annotation shows up as DATA rather than
+as a relation, and the port is the same list of terms three times over. A
+`choice` gains one constructor per term an annotated node carries: `app_dom`
+and `app_cod` beside `app_l` and `app_r`, `lam_cod` beside `lam_ty` and
+`lam_tm`, `let_ret` beside the let's three other terms. A spine is a list of
+annotations, so a choice into one takes an index AND an `annot_choice` saying
+which of the annotation's three terms is meant; `case_par`, the new
+`case_pind` and the new `proj_par` all have that shape. Stack entries follow:
+`App_l` carries exactly one `app_annot`, which is why `decompose_stack` returns
+a spine and `zipc_appstack` still reads `zipc t (appstack args ρ) = zipc
+(mkApps t args) ρ`, and a hole in a spine is an `annot_hole`, one annotation
+with one of its three terms missing. `zipx` and `zippx` take the type and the
+sort that `it_mkLambda_or_LetIn` threads.
+
+Two things in that file were rewritten rather than extended. `posR_Acc` used to
+carry one `assert`ed accessibility lemma per choice, which the annotation would
+have turned into twenty-five; it now goes through `Acc_posR_cons`, which says
+that accessibility travels down any choice OTHER than `app_l`, and
+`Acc_posR_app_l`, which is the one case where a position can move sideways, to
+the argument. And `positionR` is unchanged: `app_r` is still the only choice
+ordered above `app_l`, and the annotation's own terms are left unordered
+against everything, since the machine that uses this order descends into a
+head and then into arguments and never into the product an annotation
+duplicates.
 
 Two shapes recur in what is done so far and are worth expecting. Where a proof
 recursed on the function of an application it now recurses on the SIXTH

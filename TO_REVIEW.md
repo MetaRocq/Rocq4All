@@ -98,6 +98,18 @@ the SAME sort. Reducing a declared type does not change the sort it was
 declared at, and leaving the sorts unrelated would let a context step change
 data that no reduction produces.
 
+*Positions do not order the annotation's own terms.* `positionR`, the order
+that `Syntax/PCUICPosition.v` puts on positions and that the reduction machine
+recurses on, relates `app_r` to `app_l` and otherwise only goes deeper. The
+annotated syntax adds `app_dom` and `app_cod`, and they are deliberately left
+unordered against everything: the machine descends into a head and then into
+arguments, and never into the product an application node duplicates, so a
+larger order would have to be justified by a use that does not exist. If a
+later pass does need to reduce inside an annotation, this is the definition to
+revisit, together with `Acc_posR_cons`, which is stated for every choice
+except `app_l` precisely because `app_l` is the only one with a choice below
+it.
+
 *A TYPED comparison of declarations shares one sort, an untyped one relates
 two.* `All_decls_alpha` in `Environment.v` takes a relation on sorts beside
 the relation on terms, and lets the two declarations record different sorts.
