@@ -2258,14 +2258,14 @@ and `ProjRhsStatement` is discharged. See "The projection inside endpoint
 typing" below; section 3b records how the two obstacles it was said to be
 blocked on were removed.
 
-### The assumed-but-proved audit, 2026-09-23
+### The assumed-but-proved audit, 2026-09-23 and 2026-09-24
 
 `checkclosure.py` reports every pair (statement, file) where the tree proves a
 named statement and some file still takes it as a hypothesis. Its ACTIONABLE
-list had 27 entries; one was a defect and it is fixed, and the rest are
+list had 27 entries. Eleven were removed, and the sixteen that remain are
 explained here so the list is not read again from scratch.
 
-The defect was `SortCoherence` in
+The first removal was `SortCoherence` in
 [PCUICCumulTyping.v](pcuic/theories/Conversion/PCUICCumulTyping.v).
 `Conversion/PCUICDeepTypeJoin.sort_coherence_deep` proves it from `wf` and
 unary normalization, and that section already has both, so parameterising over
@@ -2287,30 +2287,39 @@ The other entries fall into four kinds, none of them a defect.
   it reads only a `Proof using` list and not the section context in force.
   `chain_tProd_inj_of` is `Proof using All` inside a section that takes
   `gaps : CumulTypingStatement Σ`, so wiring it into PCUICTypeJoin.v would
-  close exactly the loop the bounded machinery exists to avoid.
-  `deep_no_sort_at_sProp` takes Property 1 and
-  `reduction_sound_from_normalization` takes `IrrelevantCaseTestConsistent`.
+  close exactly the loop the bounded machinery exists to avoid, and
+  `deep_no_sort_at_sProp` takes Property 1.
 - Wiring the proof in would trade a hypothesis for a NORMALIZATION dependency
   in a file that has none. That is the five remaining `SortCoherence` entries,
   in PCUICBoundedEndpoint.v, PCUICBoundedConstructSpine.v, PCUICSortedTelescope.v,
-  PCUICBoundedIota.v and PCUICBoundedProj.v, and the `IndParamsStatement`
-  entry in PCUICBoundedProj.v: their provers are `sort_coherence_deep` and
-  `deep_ind_params_subslet`, both of which need `DeepNormalizationIn`. The
-  consumer that has normalization, `cumul_typing`, applies both; keeping the
-  premise where the file has no normalization of its own is what keeps
-  "Algorithmic soundness without normalization" reachable.
+  PCUICBoundedIota.v and PCUICBoundedProj.v, the `IndParamsStatement` entry in
+  PCUICBoundedProj.v, and the `ReductionSound` entry in
+  Conversion/PCUICAlgoConvTrans.v: their provers are `sort_coherence_deep`,
+  `deep_ind_params_subslet` and `reduction_sound_from_normalization`, each of
+  which needs `DeepNormalizationIn`, and none of those three files has it. The
+  consumers that do have normalization apply the proofs; keeping the premise
+  where the file has no normalization of its own is what keeps "Algorithmic
+  soundness without normalization" reachable.
 - `IrrelevantCaseTestConsistent` is proved on `wf` alone by
-  Conversion/PCUICNormalDet.irrelevant_case_test_consistent, and the assembly
-  in Conversion/PCUICAlgoConvInversion.v already discharges it there with a
-  `Let`, so no headline theorem carries it. The ten remaining entries are the
-  layers between the statement and its proof, PCUICInjectivity.v,
-  PCUICTypeJoin.v, PCUICRelevanceUnique.v, Conversion/PCUICWeakHead.v,
-  Conversion/PCUICChainProdInj.v and the algorithmic-conversion files, which
-  all sit UPSTREAM of PCUICNormalDet.v. Removing the premise there would make
-  the injectivity and telescope layers depend on uniqueness of normal forms,
-  which inverts the layering; the comment at the statement in
-  Conversion/PCUICNormal.v now says so, and says that it is a theorem, which
-  it did not.
+  Conversion/PCUICNormalDet.irrelevant_case_test_consistent. The ten entries
+  at that name are gone: every one of those files now applies the theorem, and
+  the ones that never imported PCUICNormalDet.v now do. Only three files still
+  take it as a premise, Conversion/PCUICWeakHead.v,
+  Conversion/PCUICConvCheckProps.v and Conversion/PCUICNormalReduction.v, and
+  those are what the proof itself is built on: requiring the file that proves
+  it would be a cycle. The comment at the statement in
+  Conversion/PCUICNormal.v said general consistency remained to be proved,
+  which had not been true for a while; it now says what the theorem is and
+  which three files cannot use it.
+
+  Two further statements went the same way while that was being done.
+  `TypeWhnfCertificateUnique` of Conversion/PCUICAlgoConvInjectivity.v used to
+  be derived from the irrelevant-match test, so it became unconditional with
+  it: `type_whnf_certificate_unique_closed` proves it on `wf` alone, and the
+  section below it and `sound_from_deep_injectivity` now apply it instead of
+  taking it. And `deep_whred_typed_sound` of
+  Conversion/PCUICNormalReductionSound.v no longer advertises the test in its
+  type.
 
 `Check` on `sound_closed` and `complete_closed` shows neither an
 endpoint-typing obligation, nor sort coherence, nor the irrelevant-match test:

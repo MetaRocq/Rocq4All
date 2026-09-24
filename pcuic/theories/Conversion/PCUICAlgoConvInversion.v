@@ -2033,7 +2033,6 @@ Qed.
 
 (** Consistency of the deep test is a consequence of uniqueness of normal
     forms ([PCUICNormalDet.irrelevant_case_test_consistent]). *)
-Let hTest : IrrelevantCaseTestConsistent Σ := irrelevant_case_test_consistent.
 
 (** Soundness of one raw step.  Its three residues are discharged:
     beta by injectivity of products along chains, irrelevant iota by
@@ -2046,7 +2045,7 @@ Proof using wfΣ norm gaps hInj hIndLF hCtorLF.
                     (PCUICDeepTypeJoin.chain_tProd_inj_deep (wfΣ := wfΣ) hInj gaps))).
   intros Γ t u A ht hr.
   exact (PCUICAlgoConvReduction.head_sound_gen Σ Γ t A ht wfΣ hbeta
-           (PCUICDeepTypeJoin.iota_irrel_indices_case_deep (wfΣ := wfΣ) hTest hInj gaps hIndLF)
+           (PCUICDeepTypeJoin.iota_irrel_indices_case_deep (wfΣ := wfΣ) hInj gaps hIndLF)
            hdeep u hr).
 Qed.
 
@@ -2073,12 +2072,12 @@ Proof.
   pose proof (hHead := head_sound_closed).
   pose proof (hMove := weak_head_move gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
   pose proof (hAg := PCUICDeepTypeJoin.deep_type_agree (wfΣ := wfΣ) hInj gaps hIndLF).
-  pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hTest hInj gaps hIndLF).
+  pose proof (hProof := PCUICDeepTypeJoin.deep_proof_agree (wfΣ := wfΣ) hInj gaps hIndLF).
   pose proof (hNe := neutral_inversion gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
   pose proof (hCN := canonical_neutral gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
   pose proof (hCI := constructor_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
   pose proof (hCoI := cofix_inj gaps hIndLF hCtorLF hCtorParams hRecordProjs hTypeComplete).
-  exact (complete gaps hTest hHead hMove hInj hAg hProof hNe hCN hCI hCoI hIndLF hCtorLF
+  exact (complete gaps hHead hMove hInj hAg hProof hNe hCN hCI hCoI hIndLF hCtorLF
     hCtorParams hRecordProjs Γ pb t u A).
 Qed.
 

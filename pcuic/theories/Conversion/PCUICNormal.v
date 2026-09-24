@@ -931,11 +931,11 @@ Qed.
     [PCUICNormalFixTests] checks the retained spine normalization and case
     reduction. General consistency is a THEOREM,
     Conversion/PCUICNormalDet.irrelevant_case_test_consistent, on [wf] alone:
-    it follows from uniqueness of normal forms. The statement is kept, and
-    taken as a premise by the layers between the two, so that the injectivity
-    and telescope files do not have to depend on the determinism of normal
-    forms; the assembly in Conversion/PCUICAlgoConvInversion.v discharges it
-    with that theorem. *)
+    it follows from uniqueness of normal forms, and every consumer applies it.
+    The statement survives only where it must: Conversion/PCUICWeakHead.v,
+    Conversion/PCUICConvCheckProps.v and Conversion/PCUICNormalReduction.v are
+    what the proof itself is built on, so they cannot require the file that
+    proves it and take it as a premise instead. *)
 Definition IrrelevantCaseTestConsistent {cf : checker_flags} (Σ : global_env_ext) : Type :=
   forall Γ ci p c brs (d d' : irrelevant_case_data Σ Γ ci p c brs) nl nr nl' nr',
     deep_type Σ (ic_context d) (ic_left d) nl (ic_sort d) ->
