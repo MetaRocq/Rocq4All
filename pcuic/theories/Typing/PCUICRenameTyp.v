@@ -484,7 +484,7 @@ Proof.
   induction X using All_local_rel_ind1.
   1: assumption.
   rw rename_context_snoc /=. apply All_local_env_snoc; auto.
-  eapply lift_typing_map with (j := j_decl _) => //.
+  eapply lift_typing_map with (j := j_decl_s _ (Some _)) => //.
   eapply lift_typing_impl; [exact X|].
   intros t T HT. eapply HT.
   split; auto.
