@@ -355,16 +355,17 @@ weakening from the arities-extended environment to the full one, which the
 weakening layer has to gain before `PCUICValidityCtor.v` can use `on_ctype`.
 
 The state of this second pass: all 25 files of `common` compile, and the build
-of `pcuic` reaches `PCUICCumulSize.v`, which means every file that one depends on
-is ported. Those are, in build order, `PCUICAst.v`,
+of `pcuic` reaches `Conversion/PCUICWeakeningEnvConv.v`, which means every file
+that one depends on is ported. Those are, in build order, `PCUICAst.v`,
 `PCUICMonadAst.v`, `utils/PCUICOnOne.v`, `utils/PCUICPrimitive.v`,
 `utils/PCUICSize.v`, `utils/PCUICAstUtils.v`, `utils/PCUICUtils.v`,
 `utils/PCUICPretty.v`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
 `Syntax/PCUICDepth.v`, `Syntax/PCUICLiftSubst.v`, `Syntax/PCUICReflect.v`,
 `PCUICEquality.v`, `Syntax/PCUICPosition.v`, `PCUICSigmaCalculus.v`,
 `Syntax/PCUICUnivSubst.v`, `Syntax/PCUICClosed.v`,
-`Syntax/PCUICOnFreeVars.v`, `PCUICCumulativitySpec.v` and `PCUICTyping.v`. The
-files that are not on that dependency path,
+`Syntax/PCUICOnFreeVars.v`, `PCUICCumulativitySpec.v`, `PCUICTyping.v`,
+`PCUICCumulSize.v` and `PCUICWeakeningEnv.v` (that last one needed no change).
+The files that are not on that dependency path,
 among them `Syntax/PCUICViews.v`, `PCUICContextSubst.v` and the three
 definition files of nameless terms, renaming and instantiation, come after it
 in the build order and have not been revisited.
@@ -387,7 +388,12 @@ arguments make. `cumul_Ind` and `cumul_Construct` mirror them with
 `cumul_ctx_inst`, which walks the same telescope comparing two lists of plain
 terms; the predicate's `pparams ++ pindices` and a projection's parameters move
 to it too, so no rule uses `cumul_spine_inst` any more. All five induction
-principles over the two relations carry the new premises.
+principles over the two relations carry the new premises, and so does the
+simultaneous one of `PCUICCumulSize.v`: both `cumulSpec0_size` and
+`typing_size'` dominate the new argument walks, the two `*_conj` helpers for
+them are the ones that already existed for `cumul_ctx_inst` and for `ctx_inst`,
+and `conj_step` gained a clause for a bare `ctx_inst` premise, which used to
+occur only inside `case_side_conditions`.
 
 The one thing that was not mechanical is the recursion of
 `typing_ind_env_app_size` over the global environment. `on_ctype`, `on_cargs`
