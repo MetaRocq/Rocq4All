@@ -617,6 +617,36 @@ is now `rename_shiftn_S`, an equation between two renamings, and even that has
 to be given its arguments explicitly, since the repeating form `rw !` of the
 rewrite loops.
 
+`Conversion/PCUICInstConv.v` compiles. Most of it mirrors the renaming file, and
+one thing in it is new.
+
+The new thing is a substitution commuting with a COMPUTED spine. A match's type,
+and a branch's type, are applications whose annotations `app_spine` computes from
+the telescope the head's type presents, so instantiating one instantiates the
+telescope, the type the walk ends at and the arguments. `inst_app_spine_tel`
+mirrors `closedn_app_spine_tel` step for step, since both turn on the same two
+depths: a declaration's type at 0 and the residual product under the node's own
+binder at 1. `it_sort_of_prod_rev_mapi` says the sorts the walk accumulates read
+only the declarations' own sorts and whether they are lets, neither of which a
+substitution changes, and `inst_app_spine` is the corollary over a context. The
+telescope maps moved up from the end of the file, since the spine walks a
+telescope.
+
+`inst_case_branch_type` is where that is used, and two further things come out of
+it. Its indices need no substitution of the block's inductives at all: each
+declared index is closed under the parameters and the constructor's arguments, so
+the substitution passes straight through on both sides, with
+`closedn_expand_lets_eq` supplying the closedness. Its scrutinee is a saturated
+constructor node whose arguments are the lifted parameters followed by
+`to_extended_list` of the constructor's own arguments.
+
+The two guard checks get shorter, for the reason `PCUICCumulativitySpec.v`
+already records: `check_one_fix` and `check_one_cofix` MATCH the type rather than
+decomposing an application, since an inductive type is a fully applied node, so
+`inst_check_one_fix` and `inst_check_one_cofix` end in a case on that type.
+`decompose_prod_assum_mkApps` becomes `decompose_prod_assum_tInd` for the same
+reason, and `isConstruct_app_inst` collapses to a case on the term.
+
 ### What the direct induction needs, measured rather than guessed
 
 [`PCUICEndpointTyping.v`](pcuic/theories/PCUICEndpointTyping.v) is the new
