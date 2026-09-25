@@ -110,6 +110,35 @@ revisit, together with `Acc_posR_cons`, which is stated for every choice
 except `app_l` precisely because `app_l` is the only one with a choice below
 it.
 
+*A congruence compares an annotation at the types its typing rule gives it,
+and that is what kills the paranoid premises.* `type_App` no longer asks for
+`Σ ;;; Γ |- tProd na A B : tSort s` but for the two premises it is built from,
+and `cumul_App` mirrors it by turning those two into CONVERSIONS,
+`Σ ;;; Γ ⊢ A ≤s[Conv] A' : tSort sA` and
+`Σ ;;; Γ ,, vass na sA A ⊢ B ≤s[Conv] B' : tSort sB`. One premise then does two
+jobs: it compares the duplicated field, and, since a conversion at `tSort s`
+types both of its sides at `s`, it supplies the typing the paranoid premise used
+to assume. `cumul_Lambda` and `cumul_LetIn` gain the same treatment for the
+codomain and for the let's body type, and `cumul_LetIn` concludes at the ZETA
+REDUCT, as `type_LetIn` does. The sorts are SHARED between the two sides rather
+than compared, because a typed conversion is indexed by one type; the untyped
+`eq_term_upto_univ` compares them instead, and that asymmetry is the same one
+recorded just below for declarations.
+
+The open question is `cumul_predicate`. It compares `pparams ++ pindices`
+against the declared telescope with `cumul_ctx_inst`, which walks a list of
+TERMS, and those two blocks are now SPINES. Two readings are available. Compare
+only the arguments, `map aa_arg`, and let the annotations follow because a
+spine is computed from the telescope it walks, which is the decision already
+recorded above for `app_spine`; or generalise the walk so that each
+annotation's domain and codomain are compared at the sorts the telescope gives
+them, as `cumul_App` does for a single node. The first is preferred, because the
+annotations of a predicate's spine are determined by the declared telescope and
+the predicate's own instance, so comparing them separately would compare data
+that the arguments already fix. Whether the side conditions of `type_Case` pin
+the two spines tightly enough for that to be sound is what needs checking
+before the rest of `cumulSpec0` is written.
+
 *A TYPED comparison of declarations shares one sort, an untyped one relates
 two.* `All_decls_alpha` in `Environment.v` takes a relation on sorts beside
 the relation on terms, and lets the two declarations record different sorts.
