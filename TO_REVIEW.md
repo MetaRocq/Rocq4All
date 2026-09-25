@@ -61,6 +61,42 @@ term of that type any more, since a constructor node is saturated. It stays as
 the declaration's stored type, which `on_ctype` is about, and `type_Construct`
 and `cumul_Construct` conclude at `cstr_node_type` instead.
 
+**2026-09-25: iota and projection carry the constructor's walk, in place of
+injectivity.** The two reduction rules whose reduct needs the constructor's
+arguments, `cumul_iota_rel` and `cumul_proj`, each gain two premises. They are
+what makes the endpoint typing of those rules provable without Property 1, and
+they are the last place where the criterion for the annotation, that a node
+carries what its rule speaks about, had not been applied to a reduction rule.
+
+*The walk.* `ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind mdecl cdecl
+v))`: the constructor node's arguments instantiate the constructor's telescope at
+the instance `v` that the CONSUMER records, which is `p.(puinst)` for iota and the
+projection node's `u` for a projection. The scrutinee's own typing supplies this
+walk only at the constructor node's instance, and a branch, or a projection's
+type, is typed at the consumer's. Relating the two instances is injectivity of a
+`tInd` node. The walk is what the reduct's substitution is built from.
+
+*The equation.* `cstr_node_type ind mdecl cdecl v args = <the type the scrutinee
+is used at>`, that is `tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)` for
+iota and `tInd p.(proj_ind) u pars` for a projection. This is the half that
+injectivity used to supply: it splits `args` into the consumer's parameters and
+the constructor's own arguments, and it pins the indices the motive is applied to.
+Stating it as an equation between the two `tInd` NODES rather than as two
+equations on the lists is what keeps it one premise; the split follows because
+the parameters number `context_assumptions (ind_params mdecl)` on both sides.
+
+The constructor node's own instance stays free in both rules. Forcing it to equal
+the consumer's would be simpler, but it would lose genuine redexes: a scrutinee
+whose instance is merely CONVERTIBLE to the predicate's could then not be reduced
+by the rule, and recovering it would need exactly the injectivity the decoration
+exists to avoid. `cumul_proj` also gains `declared_projection`, which it did not
+carry at all, and `cumul_iota_rel` gains `nth_error idecl.(ind_ctors) c = Some
+cdecl`; both are what name the `cdecl` the telescope belongs to.
+
+`type_Proj` carrying a parameter subslet, which an earlier plan paired with these
+two decorations, is NOT done and is no longer needed for endpoint typing, since
+`cumul_proj` carries the walk itself.
+
 **2026-09-25: the environment size counts constructors and projections.** A
 constructor's type, its arguments and its indices are typed in
 `arities_env Σ kn mdecl`, so any result proved by recursion on the global

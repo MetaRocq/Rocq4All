@@ -988,7 +988,7 @@ Inductive cumulSpec0 {cf : checker_flags}
     Σ ;;; Γ ⊢ tRel i ≤s[pb] lift0 (S i) body : lift0 (S i) decl.(decl_type)
 
 (** iota red for relevant types *)
-| cumul_iota_rel : forall ci mdecl idecl c u args p ps brs br indices,
+| cumul_iota_rel : forall ci mdecl idecl cdecl c u args p ps brs br indices,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := case_motive predctx p in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -1002,6 +1002,23 @@ Inductive cumulSpec0 {cf : checker_flags}
     typing Σ Γ (tConstruct ci.(ci_ind) c u args)
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
     is_relevant typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    (* The reduct substitutes the constructor's arguments into the branch, and a
+       branch is typed at the PREDICATE's instance and parameters.  The
+       scrutinee's typing supplies the walk over those arguments only at the
+       node's OWN instance [u], and relating the two is injectivity of a [tInd]
+       node, which is Property 1.  So the walk at the predicate's instance is a
+       premise here, exactly as [case_side_conditions] carries [ind_inst] for
+       the predicate's own arguments, and so is the equation saying that the
+       constructor node's declared type at that instance IS the type the
+       scrutinee is used at: that equation is what splits [args] into the
+       predicate's parameters and pins the indices the motive is applied to.
+       Together they are what makes this rule's endpoint typing provable without
+       normalization. *)
+    nth_error idecl.(ind_ctors) c = Some cdecl ->
+    ctx_inst (typing Σ) Γ args
+      (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))) ->
+    cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+      = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
     (* mirrors type_Case: the branches were otherwise never typed *)
     typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ) typing Σ Γ ci p ps mdecl idecl indices predctx ->
@@ -1101,9 +1118,18 @@ Inductive cumulSpec0 {cf : checker_flags}
 (* [u] is the instance the projection node records and [u'] the one the
    constructor carries; the scrutinee is typed at the former through a
    conversion, so the two need not be syntactically equal. *)
-| cumul_proj : forall p u pars s args u' arg T,
+| cumul_proj : forall p u pars s mdecl idecl cdecl pdecl args u' arg T,
     typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
     nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    (* As at [cumul_iota_rel].  The projected field's type is read off the
+       PROJECTION node's instance and parameters, while the scrutinee's typing
+       supplies the constructor's walk at its own instance [u'].  The walk at
+       [u], and the equation that the node's declared type is the scrutinee's
+       type, therefore stand in for injectivity. *)
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    ctx_inst (typing Σ) Γ args
+      (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+    cstr_node_type p.(proj_ind) mdecl cdecl u args = tInd p.(proj_ind) u pars ->
     Σ ;;; Γ ⊢ tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)
         ≤s[pb] arg : T
 
@@ -1389,7 +1415,7 @@ Section CumulSpec0IndAll.
         P Γ pb (tRel i) (lift0 (S i) body) (lift0 (S i) decl.(decl_type))) ->
 
     (* 20. cumul_iota_rel *)
-    (forall Γ pb ci mdecl idecl c u args p ps brs br indices,
+    (forall Γ pb ci mdecl idecl cdecl c u args p ps brs br indices,
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -1398,6 +1424,11 @@ Section CumulSpec0IndAll.
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_relevant typing Σ Γ
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+        nth_error idecl.(ind_ctors) c = Some cdecl ->
+        ctx_inst (typing Σ) Γ args
+          (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))) ->
+        cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+          = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
         typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
         case_side_conditions
           (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
@@ -1477,10 +1508,15 @@ Section CumulSpec0IndAll.
         P Γ pb (tConst c u) (body@[u]) (decl.(cst_type)@[u])) ->
 
     (* 26. cumul_proj *)
-    (forall Γ pb p u pars s args u' arg T,
+    (forall Γ pb p u pars s mdecl idecl cdecl pdecl args u' arg T,
         typing Σ Γ (tProj p u pars s
                       (tConstruct p.(proj_ind) 0 u' args)) T ->
         nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+        declared_projection Σ p mdecl idecl cdecl pdecl ->
+        ctx_inst (typing Σ) Γ args
+          (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+        cstr_node_type p.(proj_ind) mdecl cdecl u args
+          = tInd p.(proj_ind) u pars ->
         P Γ pb (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args))
                arg T) ->
 
@@ -1561,9 +1597,9 @@ Section CumulSpec0IndAll.
       | na A t a B sA sB Hj HB Hbod Ha                          (* 17 beta    *)
       | na A t a B sA sB Hj Hbod HB                             (* 18 zeta    *)
       | n body d Hwf Hnth Hbody                                 (* 19 rel     *)
-      | ci mdecl idecl n ui args p ps brs br indices
-          predctx ptm Hdecl Hindrel Ht Hrel Hret Hside Hbrty Hbr Hlen
-                                                                (* 20 iota_rel*)
+      | ci mdecl idecl cdecl n ui args p ps brs br indices
+          predctx ptm Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+          Hret Hside Hbrty Hbr Hlen                             (* 20 iota_rel*)
       | ci mdecl idecl cdecl indices c p ps brs br s
           predctx ptm Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
           cbty Hconv
@@ -1573,7 +1609,8 @@ Section CumulSpec0IndAll.
       | ip p mfix idx args narg fn brs T Ht Hucofix             (* 23 cof_case*)
       | pr ui pars sp mfix idx args narg fn T Ht Hucofix        (* 24 cof_proj*)
       | kn d body isdecl ui Ht Hbody                            (* 25 delta   *)
-      | pr ui pars sp args ui' arg T Ht Hnth                    (* 26 proj    *)
+      | pr ui pars sp mdecl idecl cdecl pdecl args ui' arg T
+          Ht Hnth Hdecl Hcargs Hnode                            (* 26 proj    *)
       | t u A Ht Hu Hirr                                        (* 27 PI      *)
       | na t u A B sA sB Hj HB Ht Hu Hrec                       (* 28 eta_fun *)
       | t u pr mdecl idecl cdecl pdecl univ args Hdecl
@@ -1709,8 +1746,9 @@ Section CumulSpec0IndAll.
     (* 17 *) - exact (Xbeta Γ pb na A t a B sA sB Hj HB Hbod Ha).
     (* 18 *) - exact (Xzeta Γ pb na A t a B sA sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).
-    (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl n ui args p ps brs br
-                        indices Hdecl Hindrel Ht Hrel Hret Hside Hbrty Hbr Hlen).
+    (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl cdecl n ui args p ps brs br
+                        indices Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+                        Hret Hside Hbrty Hbr Hlen).
     (* 21 *) - exact (Xiotairrel Γ pb ci mdecl idecl cdecl indices c p ps brs
                         br s Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
                         Hconv (aux _ _ _ _ _ Hconv)).
@@ -1721,7 +1759,8 @@ Section CumulSpec0IndAll.
     (* 24 *) - exact (Xcofixproj Γ pb pr ui pars sp mfix idx args narg fn T
                         Ht Hucofix).
     (* 25 *) - exact (Xdelta Γ pb kn d body isdecl ui Ht Hbody).
-    (* 26 *) - exact (Xprojc Γ pb pr ui pars sp args ui' arg T Ht Hnth).
+    (* 26 *) - exact (Xprojc Γ pb pr ui pars sp mdecl idecl cdecl pdecl args
+                        ui' arg T Ht Hnth Hdecl Hcargs Hnode).
     (* 27 *) - exact (XPI Γ pb t u A Ht Hu Hirr).
     (* 28 *) - exact (Xetafun Γ pb na t u A B sA sB Hj HB Ht Hu Hrec
                         (aux _ _ _ _ _ Hrec)).
@@ -1948,7 +1987,7 @@ Section ConvSpec0IndAll.
         P Γ (tRel i) (lift0 (S i) body) (lift0 (S i) decl.(decl_type))) ->
 
     (* 20. cumul_iota_rel *)
-    (forall Γ ci mdecl idecl c u args p ps brs br indices,
+    (forall Γ ci mdecl idecl cdecl c u args p ps brs br indices,
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -1957,6 +1996,11 @@ Section ConvSpec0IndAll.
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_relevant typing Σ Γ
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+        nth_error idecl.(ind_ctors) c = Some cdecl ->
+        ctx_inst (typing Σ) Γ args
+          (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))) ->
+        cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+          = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
         typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
         case_side_conditions
           (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
@@ -2035,9 +2079,14 @@ Section ConvSpec0IndAll.
         P Γ (tConst c u) (body@[u]) (decl.(cst_type)@[u])) ->
 
     (* 26. cumul_proj *)
-    (forall Γ p u pars s args u' arg T,
+    (forall Γ p u pars s mdecl idecl cdecl pdecl args u' arg T,
         typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
         nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+        declared_projection Σ p mdecl idecl cdecl pdecl ->
+        ctx_inst (typing Σ) Γ args
+          (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+        cstr_node_type p.(proj_ind) mdecl cdecl u args
+          = tInd p.(proj_ind) u pars ->
         P Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg T) ->
 
     (* 27. cumul_PI *)
@@ -2164,10 +2213,12 @@ Section ConvSpec0IndAll.
         exact (Xzeta Γ na A t a B sA sB Hj Hbod HB).
       - intros Γ pb i body decl Hwf Hnth Hbody e; subst pb.
         exact (Xrel Γ i body decl Hwf Hnth Hbody).
-      - intros Γ pb ci mdecl idecl c u args p ps brs br indices predctx ptm
-               Hdecl Hindrel Ht Hrel Hret Hside Hbrty Hbr Hlen e; subst pb.
-        exact (Xiotarel Γ ci mdecl idecl c u args p ps brs br indices
-                 Hdecl Hindrel Ht Hrel Hret Hside Hbrty Hbr Hlen).
+      - intros Γ pb ci mdecl idecl cdecl c u args p ps brs br indices predctx ptm
+               Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+               Hret Hside Hbrty Hbr Hlen e; subst pb.
+        exact (Xiotarel Γ ci mdecl idecl cdecl c u args p ps brs br indices
+                 Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+                 Hret Hside Hbrty Hbr Hlen).
       - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
                Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr cbty Hconv
                IHconv ci_br get_proj e.
@@ -2186,8 +2237,10 @@ Section ConvSpec0IndAll.
         exact (Xcofixproj Γ p u pars s mfix idx args narg fn T Ht Hucofix).
       - intros Γ pb c decl body isdecl u Ht Hbody e; subst pb.
         exact (Xdelta Γ c decl body isdecl u Ht Hbody).
-      - intros Γ pb p u pars s args u' arg T Ht Hnth e; subst pb.
-        exact (Xprojc Γ p u pars s args u' arg T Ht Hnth).
+      - intros Γ pb p u pars s mdecl idecl cdecl pdecl args u' arg T
+               Ht Hnth Hdecl Hcargs Hnode e; subst pb.
+        exact (Xprojc Γ p u pars s mdecl idecl cdecl pdecl args u' arg T
+                 Ht Hnth Hdecl Hcargs Hnode).
       - intros Γ pb t u A Ht Hu Hirr e; subst pb.
         exact (XPI Γ t u A Ht Hu Hirr).
       - intros Γ pb na t u A B sA sB Hj HB Ht Hu Hrec IHrec e; subst pb.
@@ -2449,7 +2502,7 @@ Section CumulSpec0Rect.
                        Hwf Hnth Hbody)) ->
 
     (* 20. cumul_iota_rel *)
-    (forall Γ pb ci mdecl idecl c u args p ps brs br indices,
+    (forall Γ pb ci mdecl idecl cdecl c u args p ps brs br indices,
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         forall
@@ -2459,6 +2512,12 @@ Section CumulSpec0Rect.
                   (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)))
           (Hrel : is_relevant typing Σ Γ
                     (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)))
+          (Hcd : nth_error idecl.(ind_ctors) c = Some cdecl)
+          (Hcargs : ctx_inst (typing Σ) Γ args
+                      (List.rev
+                         (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))))
+          (Hnode : cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+                     = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices))
           (Hret : typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps))
           (Hside : case_side_conditions
                      (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
@@ -2469,9 +2528,9 @@ Section CumulSpec0Rect.
           (Hbr : nth_error brs c = Some br)
           (Hlen : #|args| =
                     (ci.(ci_npar) + context_assumptions br.(bcontext))%nat),
-        P _ _ _ _ _ (@cumul_iota_rel cf typing Σ Γ pb ci mdecl idecl c u args
-                       p ps brs br indices Hdecl Hindrel Ht Hrel Hret Hside
-                       Hbrty Hbr Hlen)) ->
+        P _ _ _ _ _ (@cumul_iota_rel cf typing Σ Γ pb ci mdecl idecl cdecl c u
+                       args p ps brs br indices Hdecl Hindrel Ht Hrel
+                       Hcd Hcargs Hnode Hret Hside Hbrty Hbr Hlen)) ->
 
     (* 21. cumul_iota_irrel *)
     (forall Γ pb ci mdecl idecl cdecl indices c p ps brs br s,
@@ -2540,13 +2599,18 @@ Section CumulSpec0Rect.
                        Ht Hbody)) ->
 
     (* 26. cumul_proj *)
-    (forall Γ pb p u pars s args u' arg T
+    (forall Γ pb p u pars s mdecl idecl cdecl pdecl args u' arg T
             (Ht : typing Σ Γ
                     (tProj p u pars s
                        (tConstruct p.(proj_ind) 0 u' args)) T)
-            (Hnth : nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg),
-        P _ _ _ _ _ (@cumul_proj cf typing Σ Γ pb p u pars s args u' arg T
-                       Ht Hnth)) ->
+            (Hnth : nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg)
+            (Hdecl : declared_projection Σ p mdecl idecl cdecl pdecl)
+            (Hcargs : ctx_inst (typing Σ) Γ args
+                        (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)))
+            (Hnode : cstr_node_type p.(proj_ind) mdecl cdecl u args
+                       = tInd p.(proj_ind) u pars),
+        P _ _ _ _ _ (@cumul_proj cf typing Σ Γ pb p u pars s mdecl idecl cdecl
+                       pdecl args u' arg T Ht Hnth Hdecl Hcargs Hnode)) ->
 
     (* 27. cumul_PI *)
     (forall Γ pb t u A (Ht : typing Σ Γ t A) (Hu : typing Σ Γ u A)
@@ -2617,8 +2681,9 @@ Section CumulSpec0Rect.
       | na A t a B sA sB Hj HB Hbod Ha
       | na A t a B sA sB Hj Hbod HB
       | n body d Hwf Hnth Hbody
-      | ci mdecl idecl n ui args p ps brs br indices
-          predctx ptm Hdecl Hindrel Ht Hrel Hret Hside Hbrty Hbr Hlen
+      | ci mdecl idecl cdecl n ui args p ps brs br indices
+          predctx ptm Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+          Hret Hside Hbrty Hbr Hlen
       | ci mdecl idecl cdecl indices c p ps brs br s
           predctx ptm Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
           cbty Hconv
@@ -2627,7 +2692,8 @@ Section CumulSpec0Rect.
       | ip p mfix idx args narg fn brs T Ht Hucofix
       | pr ui pars sp mfix idx args narg fn T Ht Hucofix
       | kn d body isdecl ui Ht Hbody
-      | pr ui pars sp args ui' arg T Ht Hnth
+      | pr ui pars sp mdecl idecl cdecl pdecl args ui' arg T
+          Ht Hnth Hdecl Hcargs Hnode
       | t u A Ht Hu Hirr
       | na t u A B sA sB Hj HB Ht Hu Hrec
       | t u pr mdecl idecl cdecl pdecl univ args Hdecl
@@ -2759,8 +2825,9 @@ Section CumulSpec0Rect.
     (* 17 *) - exact (Xbeta Γ pb na A t a B sA sB Hj HB Hbod Ha).
     (* 18 *) - exact (Xzeta Γ pb na A t a B sA sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).
-    (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl n ui args p ps brs br
-                        indices Hdecl Hindrel Ht Hrel Hret Hside Hbrty Hbr Hlen).
+    (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl cdecl n ui args p ps brs br
+                        indices Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+                        Hret Hside Hbrty Hbr Hlen).
     (* 21 *) - exact (Xiotairrel Γ pb ci mdecl idecl cdecl indices c p ps brs
                         br s Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
                         Hconv (aux _ _ _ _ _ Hconv)).
@@ -2771,7 +2838,8 @@ Section CumulSpec0Rect.
     (* 24 *) - exact (Xcofixproj Γ pb pr ui pars sp mfix idx args narg fn T
                         Ht Hucofix).
     (* 25 *) - exact (Xdelta Γ pb kn d body isdecl ui Ht Hbody).
-    (* 26 *) - exact (Xprojc Γ pb pr ui pars sp args ui' arg T Ht Hnth).
+    (* 26 *) - exact (Xprojc Γ pb pr ui pars sp mdecl idecl cdecl pdecl args
+                        ui' arg T Ht Hnth Hdecl Hcargs Hnode).
     (* 27 *) - exact (XPI Γ pb t u A Ht Hu Hirr).
     (* 28 *) - exact (Xetafun Γ pb na t u A B sA sB Hj HB Ht Hu Hrec
                         (aux _ _ _ _ _ Hrec)).
