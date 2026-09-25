@@ -500,8 +500,20 @@ node records there are the SMASHED ones:
 
     let params := to_extended_list_k (smash_context [] mdecl.(ind_params)) 1 in
 
-That is a change in `common/theories/EnvironmentTyping.v`, hence a rebuild of
-`common` and of the prefix, so it is left for review rather than taken here.
+That change is MADE: `on_proj_type` records
+`to_extended_list_k (smash_context [] mdecl.(ind_params)) 1`. Only
+`EnvironmentTyping.v` had to be rebuilt in `common`, and the pcuic prefix rebuilt
+on top of it without further change.
+
+`Typing/PCUICClosedTyp.v` is under way. `declared_projection_closed_ind` and
+`declared_minductive_closed_ind` are repaired: the first loses the `inds` layer of
+its substitution, so it is one `closedn_subst0` over the projections, whose
+closedness now needs the smashed parameters to be closed under `S ind_npars`, and
+its `Alli` argument loses every `arities_context` layer; the second reads
+`cstr_type` as CLOSED rather than open in the block's inductives, and reads the
+constructor's conclusion as a `tInd` NODE, so its closedness is that of the node's
+arguments rather than a `mkApps` head plus a spine. The rest of the file, from
+line 206 on, is not done.
 
 ### What the direct induction needs, measured rather than guessed
 
