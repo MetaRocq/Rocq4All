@@ -539,11 +539,20 @@ Further down the file, `declared_minductive_closed_arities` and
 inductives because the stored type is closed, and the constructor closedness
 statements drop the `#|ind_bodies mdecl|` they carried.
 
-What remains in that file is `term_closedn_list_ind` and
-`term_noccur_between_list_ind`, the two custom induction principles over a closed
-term that this plan already flagged as the file's non-mechanical part: a saturated
-node hands out one hypothesis per argument where the statement still expects none,
-and a projection's parameters are plain terms rather than annotations.
+`Typing/PCUICClosedTyp.v` now COMPILES in full. The last two pieces were
+`term_closedn_list_ind` and `term_noccur_between_list_ind`, the custom induction
+principles over a closed term, and both changed in the same three ways. A
+saturated node hands out one hypothesis per ARGUMENT, so `tInd` and `tConstruct`
+take `args : list term` with `All (P k) args`, discharged by the same list walk
+`tEvar` already used. A projection's parameters are the arguments of the
+saturated `tInd` its scrutinee's type is, so they are plain terms with
+`All (P k) pars` rather than annotations. And a let and an application now record
+four terms each rather than three, so the leading conjunct of the boolean test
+splits once more, which is four further goals the introduction pattern leaves
+open. `term_noccur_between_list_ind` had never been ported at all, since nothing
+before this file forced it: its statement was still in the unannotated syntax
+down to `tApp t u` and `mfixpoint term`, and it now mirrors
+`term_closedn_list_ind` clause for clause with the extra window argument.
 
 ### What the direct induction needs, measured rather than guessed
 

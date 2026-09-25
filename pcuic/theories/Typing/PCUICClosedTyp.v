@@ -752,15 +752,21 @@ Lemma term_closedn_list_ind :
         forall t : term, P k t ->
         forall u : term, P k u -> P k (tApp na sA sB A B t u)) ->
     (forall k s (u : Instance.t), P  k (tConst s u)) ->
-    (forall k (i : inductive) (u : Instance.t), P k (tInd i u)) ->
-    (forall k (i : inductive) (n : nat) (u : Instance.t), P k (tConstruct i n u)) ->
+    (* A saturated node hands out one hypothesis per ARGUMENT, and the arguments
+       are plain terms at the node's own depth. *)
+    (forall k (i : inductive) (u : Instance.t) (args : list term),
+        All (P k) args -> P k (tInd i u args)) ->
+    (forall k (i : inductive) (n : nat) (u : Instance.t) (args : list term),
+        All (P k) args -> P k (tConstruct i n u args)) ->
     (forall k (ci : case_info) (p : predicate term),
         tCasePredProp_k P k p ->
         forall t0 : term, P k t0 -> forall l : list (branch term),
         tCaseBrsProp_k P p k l -> P k (tCase ci p t0 l)) ->
-    (forall k (s : projection) (u : Instance.t) (pars : list app_annot)
+    (* A projection's parameters are the arguments of the saturated [tInd] the
+       scrutinee's type is, so they are plain terms too. *)
+    (forall k (s : projection) (u : Instance.t) (pars : list term)
         (sp : sort) (t : term),
-        All (on_annot_k P k) pars -> P k t -> P k (tProj s u pars sp t)) ->
+        All (P k) pars -> P k t -> P k (tProj s u pars sp t)) ->
     (forall k (m : mfixpoint) (n : nat), tFixProp (P k) (P (#|fix_context m| + k)) m -> P k (tFix m n)) ->
     (forall k (m : mfixpoint) (n : nat), tFixProp (P k) (P (#|fix_context m| + k)) m -> P k (tCoFix m n)) ->
     (forall k p, tPrimProp (P k) p -> P k (tPrim p)) ->
@@ -783,6 +789,29 @@ Proof.
     fix auxl' 1.
     destruct l; constructor; [|apply auxl'].
     apply auxt. simpl in clt. now move/andP: clt  => [clt cll].
+    now move/andP: clt => [clt cll].
+
+  (* A let and an application record four terms each, so the leading conjunct
+     that [cl1] is still has to be split once more: these four goals are the
+     type of a let's bound term, the type it ascribes, an application's domain
+     and its codomain. *)
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+
+  (* The argument list of a saturated inductive, then of a saturated
+     constructor: the same walk as for [tEvar], since both are plain lists of
+     terms closed at the node's own depth. *)
+  - revert args clt.
+    fix auxl' 1.
+    destruct args; constructor; [|apply auxl'].
+    apply auxt. simpl in clt. now move/andP: clt => [clt cll].
+    now move/andP: clt => [clt cll].
+  - revert args clt.
+    fix auxl' 1.
+    destruct args; constructor; [|apply auxl'].
+    apply auxt. simpl in clt. now move/andP: clt => [clt cll].
     now move/andP: clt => [clt cll].
 
   - red. move/andP: cl1 => /= [] /andP [] /andP [] clpars clinds clctx clret.
@@ -837,6 +866,13 @@ Proof.
     eapply auxt => //.
     simpl in cl2. now move/andP: cl2 => [].
 
+  (* A projection's parameter list, whose closedness is the first conjunct. *)
+  - revert params cl1.
+    fix auxl' 1.
+    destruct params; constructor; [|apply auxl'].
+    apply auxt. simpl in cl1. now move/andP: cl1 => [cl1 cll].
+    now move/andP: cl1 => [cl1 cll].
+
   - red.
     rw fix_context_length.
     revert clt.
@@ -872,21 +908,37 @@ Lemma term_noccur_between_list_ind :
     (forall k n (i : ident), P k n (tVar i)) ->
     (forall k n (id : nat) (l : list term), All (P k n) l -> P k n (tEvar id l)) ->
     (forall k n s, P k n (tSort s)) ->
-    (forall k n (na : aname) (t : term), P k n t -> forall t0 : term, P (S k) n t0 -> P k n (tProd na t t0)) ->
-    (forall k n (na : aname) (t : term), P k n t -> forall t0 : term, P (S k) n t0 -> P k n (tLambda na t t0)) ->
-    (forall k n (na : aname) (t : term),
-        P k n t -> forall t0 : term, P k n t0 -> forall t1 : term, P (S k) n t1 -> P k n (tLetIn na t t0 t1)) ->
-    (forall k n (t u : term), P k n t -> P k n u -> P k n (tApp t u)) ->
+    (* The depth [S k] reaches exactly the field each annotated node puts under
+       its binder, as it does for [closedn]. *)
+    (forall k n (na : aname) (sA sB : sort) (A : term), P k n A ->
+        forall B : term, P (S k) n B -> P k n (tProd na sA sB A B)) ->
+    (forall k n (na : aname) (sA sB : sort) (A : term), P k n A ->
+        forall B : term, P (S k) n B ->
+        forall t : term, P (S k) n t -> P k n (tLambda na sA sB A B t)) ->
+    (forall k n (na : aname) (sB : sort) (b : term), P k n b ->
+        forall B : term, P k n B ->
+        forall t : term, P (S k) n t ->
+        forall T : term, P (S k) n T -> P k n (tLetIn na sB b B t T)) ->
+    (forall k n (na : aname) (sA sB : sort) (A : term), P k n A ->
+        forall B : term, P (S k) n B ->
+        forall t : term, P k n t ->
+        forall u : term, P k n u -> P k n (tApp na sA sB A B t u)) ->
     (forall k n s (u : Instance.t), P k n (tConst s u)) ->
-    (forall k n (i : inductive) (u : Instance.t), P k n (tInd i u)) ->
-    (forall k n (i : inductive) (c : nat) (u : Instance.t), P k n (tConstruct i c u)) ->
+    (* A saturated node hands out one hypothesis per argument. *)
+    (forall k n (i : inductive) (u : Instance.t) (args : list term),
+        All (P k n) args -> P k n (tInd i u args)) ->
+    (forall k n (i : inductive) (c : nat) (u : Instance.t) (args : list term),
+        All (P k n) args -> P k n (tConstruct i c u args)) ->
     (forall k n (ci : case_info) (p : predicate term),
         tCasePredProp_k (fun k' => P k' n) k p -> forall t0 : term, P k n t0 ->
         forall l : list (branch term),
         tCaseBrsProp_k (fun k' => P k' n) p k l -> P k n (tCase ci p t0 l)) ->
-    (forall k n (s : projection) (t : term), P k n t -> P k n (tProj s t)) ->
-    (forall k n (m : mfixpoint term) (i : nat), tFixProp (P k n) (P (#|fix_context m| + k) n) m -> P k n (tFix m i)) ->
-    (forall k n (m : mfixpoint term) (i : nat), tFixProp (P k n) (P (#|fix_context m| + k) n) m -> P k n (tCoFix m i)) ->
+    (* A projection carries the parameters of its scrutinee's type. *)
+    (forall k n (s : projection) (u : Instance.t) (pars : list term)
+        (sp : sort) (t : term),
+        All (P k n) pars -> P k n t -> P k n (tProj s u pars sp t)) ->
+    (forall k n (m : mfixpoint) (i : nat), tFixProp (P k n) (P (#|fix_context m| + k) n) m -> P k n (tFix m i)) ->
+    (forall k n (m : mfixpoint) (i : nat), tFixProp (P k n) (P (#|fix_context m| + k) n) m -> P k n (tCoFix m i)) ->
     (forall k n p, tPrimProp (P k n) p -> P k n (tPrim p)) ->
     forall k n (t : term), noccur_between k n t -> P k n t.
 Proof.
@@ -910,6 +962,25 @@ Proof.
     fix auxl' 1.
     destruct l; constructor; [|apply auxl'].
     apply auxt. simpl in clt. now move/andP: clt  => [clt cll].
+    now move/andP: clt => [clt cll].
+
+  (* The four goals a let and an application leave behind, as in
+     [term_closedn_list_ind]. *)
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+  - move/andP: cl1 => [c1 c2]; now apply auxt.
+
+  (* The argument lists of the two saturated nodes. *)
+  - revert args clt.
+    fix auxl' 1.
+    destruct args; constructor; [|apply auxl'].
+    apply auxt. simpl in clt. now move/andP: clt => [clt cll].
+    now move/andP: clt => [clt cll].
+  - revert args clt.
+    fix auxl' 1.
+    destruct args; constructor; [|apply auxl'].
+    apply auxt. simpl in clt. now move/andP: clt => [clt cll].
     now move/andP: clt => [clt cll].
 
   - move/andP: cl1 => /= []/andP[]/andP[] clpars clinds clctx clret.
@@ -952,6 +1023,13 @@ Proof.
         now replace (Nat.pred #|l| - n' + #|pparams p|) with (#|l| - S n' + #|pparams p|).
     * eapply auxt => //.
     * now simpl in cl2; move/andP: cl2 => [].
+
+  (* A projection's parameter list. *)
+  - revert params cl1.
+    fix auxl' 1.
+    destruct params; constructor; [|apply auxl'].
+    apply auxt. simpl in cl1. now move/andP: cl1 => [cl1 cll].
+    now move/andP: cl1 => [cl1 cll].
 
   - red.
     rw fix_context_length.
