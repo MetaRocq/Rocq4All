@@ -516,6 +516,39 @@ are `PCUICWfUniverses.v`, `PCUICSortedInjectivity.v`, `PCUICBoundedEndpoint.v`,
 layer. Porting that block, checking `ept_App`'s hypotheses off as each file
 lands, is the work between here and the proof.
 
+### The block, started 2026-09-25
+
+Seven more files compile. `Conversion/PCUICWeakeningEnvConv.v` needed the three
+patterns of the saturated pass and nothing else: a node's variance is compared at
+the length of its own arguments and the arguments carry an `All2` beside it, and
+the predicate's two blocks and a projection's parameters are lists of plain terms,
+so the tactic that peeled an annotation's three fields is gone from them.
+`Syntax/PCUICViews.v` and `Syntax/PCUICNamelessDef.v` are the two definition
+files that the annotated pass left aside; the views on a constructor gain the
+argument list, and `nameless` and `nl` descend into it.
+`PCUICContextSubst.v`, `Syntax/PCUICRenameDef.v`, `Syntax/PCUICInstDef.v` and
+`PCUICGuardCondition.v` needed no change at all.
+
+`Typing/PCUICWeakeningEnvTyp.v` is the next file, and it is where the arities
+environment comes due. `on_global_decl_impl_full` of `EnvironmentTyping.v` now
+takes a second premise,
+
+    forall mdecl Γ j, d = InductiveDecl mdecl ->
+      P1 (arities_env Σ kn mdecl) Γ j -> P2 (arities_env Σ' kn mdecl) Γ j
+
+because a constructor's type, arguments and indices are typed there.
+`weakening_on_global_decl_gen` has to discharge it from
+`weaken_env_prop_gen R P`, which asks for `wf` of BOTH environments and for
+`R` between them. Neither is at hand: the premise is stated without access to the
+`on_global_decl` hypothesis, so nothing in scope justifies the well-formedness of
+the arities environment, and `R` has to be shown preserved by adding the same
+declaration to both sides. `wf_arities_env` of `PCUICTyping.v` proves the first
+from the block's own `on_inductive`, so the fix is to have
+`on_global_decl_impl_full` hand that derivation to its arities premise. That is a
+change in `common`, hence a rebuild from `Environment.v`, and it is the same
+obligation this plan flagged when the fully applied nodes landed: a weakening
+from the arities-extended environment to the full one.
+
 Once it is proved, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
 `PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
 dependency graph of Property 1, which is a large part of what the port would
