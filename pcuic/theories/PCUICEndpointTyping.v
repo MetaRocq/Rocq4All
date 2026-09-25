@@ -225,13 +225,13 @@ Section AppCongruence.
               cumulSpec0 typing Σ Δ Conv a a' A ->
               cumulSpec0 typing Σ Δ Conv (B {0 := a}) (B' {0 := a'}) (tSort sB)).
 
-  (** [hj] is the binder's judgement, which [cumul_Prod] and [cumul_Lambda]
-      carry and [cumul_App] does NOT: [type_App] does not need the binder's
-      relevance, but sorting the RIGHT node's product by [type_Prod] does, and
-      [wf_local] stores a declaration's sort existentially, so the relevance
-      cannot be read back off the context.  Either [cumul_App] gains this
-      premise, as its two sibling congruences already have it, or the case has
-      to sort the left product by validity and invert it. *)
+  (** [hj] is the binder's judgement, which [cumul_App] carries as its two
+      sibling congruences [cumul_Prod] and [cumul_Lambda] do.  [type_App] does
+      not need the binder's relevance, which is why the typing rule has no such
+      premise, but sorting the RIGHT node's product by [type_Prod] does need it,
+      and [wf_local] stores a declaration's sort existentially, so it cannot be
+      read back off the context.  The alternative would have been to sort the
+      left product by validity and invert it. *)
   Lemma ept_App {Γ na t t' u u' A A' B B' sA sB} :
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
     cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->

@@ -496,23 +496,25 @@ inputs, none of them from normalization:
    (`PCUICSubstitution.v`);
 3. substitution congruence for `cumulSpec0`, to convert the right endpoint's own
    type to the conclusion's (`Typing/PCUICSubstCongr.v`);
-4. `lift_typing typing Σ Γ (j_vass_s na A sA)`, the binder's judgement.
+4. `lift_typing typing Σ Γ (j_vass_s na A sA)`, the binder's judgement, which
+   `cumul_App` now carries.
 
-The fourth is a finding. `type_App` does not need the binder's relevance, so
-`cumul_App` does not carry it; but SORTING the right node's product by
-`type_Prod` does need it, and `wf_local` stores a declaration's sort
-existentially, so the relevance cannot be read back off the context. Either
-`cumul_App` gains that premise, which its two sibling congruences `cumul_Prod`
-and `cumul_Lambda` already carry, or the case has to sort the left product by
-validity and invert it. The premise is much cheaper, and it is what the criterion
-for the annotation asks for anyway.
+The fourth was a finding, and it is fixed rather than paid for. `type_App` does
+not need the binder's relevance, so `cumul_App` did not carry it; but SORTING the
+right node's product by `type_Prod` does need it, and `wf_local` stores a
+declaration's sort existentially, so the relevance cannot be read back off the
+context. `cumul_App` therefore gained the premise, which its two sibling
+congruences `cumul_Prod` and `cumul_Lambda` already had. The alternative, sorting
+the left product by validity and inverting it, would have pulled in
+`PCUICValidity.v` and an inversion lemma for one premise.
 
 So the answer to what the direct induction costs is: the block from
 `Conversion/PCUICWeakeningEnvConv.v` through `Typing/PCUICSubstCongr.v`, and
-nothing beyond it. That is 18 files. Validity is not needed if `cumul_App` gains
-its binder judgement, and neither are `PCUICWfUniverses.v`,
-`PCUICSortedInjectivity.v`, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
-`PCUICBoundedProj.v` or any part of the normalization layer.
+nothing beyond it. That is 18 files. `PCUICValidity.v` is not needed, and neither
+are `PCUICWfUniverses.v`, `PCUICSortedInjectivity.v`, `PCUICBoundedEndpoint.v`,
+`PCUICBoundedIota.v`, `PCUICBoundedProj.v` or any part of the normalization
+layer. Porting that block, checking `ept_App`'s hypotheses off as each file
+lands, is the work between here and the proof.
 
 Once it is proved, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
 `PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
