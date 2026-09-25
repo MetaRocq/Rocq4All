@@ -512,8 +512,23 @@ closedness now needs the smashed parameters to be closed under `S ind_npars`, an
 its `Alli` argument loses every `arities_context` layer; the second reads
 `cstr_type` as CLOSED rather than open in the block's inductives, and reads the
 constructor's conclusion as a `tInd` NODE, so its closedness is that of the node's
-arguments rather than a `mkApps` head plus a spine. The rest of the file, from
-line 206 on, is not done.
+arguments rather than a `mkApps` head plus a spine.
+
+In `typecheck_closed`, eight of the eleven cases are repaired. The three that
+moved are the two substitution cases, where `type_LetIn` and `type_App` shifted
+their binders, and `type_Ind`, which no longer mentions the declaration's arity at
+all: what has to be closed is the node's ARGUMENTS, which the rule's `ctx_inst`
+premise hands over one by one, and its type is a sort. The remaining three are
+`type_Construct`, `type_Case` and the two fixpoint cases.
+
+`type_Construct` is the one that needs new material. Beside the arguments, which
+go like `type_Ind`'s, its conclusion type is `cstr_node_type`, so
+`cstr_node_indices` has to be shown closed: each declared index at the instance,
+closed under `#|ind_params| + #|cstr_args|`, passes through
+`closedn_expand_lets_eq` at the closed telescope into `context_assumptions` many
+variables, and then `closedn_subst0` with `List.rev args` closes it, which needs
+`#|args| = context_assumptions (cstr_telescope ...)` off the `ctx_inst`. That last
+step wants a `ctx_inst_length` lemma, which the tree does not have at this point.
 
 ### What the direct induction needs, measured rather than guessed
 
