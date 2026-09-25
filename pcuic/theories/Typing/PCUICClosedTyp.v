@@ -20,11 +20,14 @@ Lemma declared_projection_closed_ind {cf:checker_flags} {Σ : global_env} {wfΣ 
   closedn (S (ind_npars mdecl)) pdecl.(proj_type).
 Proof.
   intros isdecl X0.
-  pose proof (declared_projection_inv weaken_env_prop_closed weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl) as onp.
+  pose proof (declared_projection_inv weaken_env_prop_closed
+                weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl) as onp.
   set (declared_inductive_inv _ _ wfΣ X0 _) as oib in *.
   clearbody oib. unfold declared_projection in isdecl.
-  have onpars := onParams (declared_minductive_inv weaken_env_prop_closed weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl.p1.p1.p1).
-  have parslen := onNpars (declared_minductive_inv weaken_env_prop_closed weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl.p1.p1.p1).
+  have onpars := onParams (declared_minductive_inv weaken_env_prop_closed
+    weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl.p1.p1.p1).
+  have parslen := onNpars (declared_minductive_inv weaken_env_prop_closed
+    weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl.p1.p1.p1).
   simpl in onp.
   destruct (ind_ctors idecl) as [|? []] eqn:Heq; try contradiction.
   destruct onp as [_ onp].
@@ -35,15 +38,22 @@ Proof.
   red in onc. rw Heq in onc. inv onc. clear X1.
   eapply on_cargs in X.
   simpl.
-  replace (S (ind_npars mdecl)) with (0 + (1 + ind_npars mdecl)) by lia.
-  eapply closedn_subst.
-  { clear. unfold inds. generalize (ind_bodies mdecl).
-    induction l; simpl; auto. }
-  rw inds_length.
+  (* ONE substitution, the projections.  The [inds] layer is gone: a
+     constructor's type names its block, so nothing substitutes the block's
+     inductives away, and [on_cargs] lives in a context holding the parameters
+     alone rather than the arities context followed by them. *)
   eapply closedn_subst0.
-  { clear. unfold projs. induction p.(proj_arg); simpl; auto. }
+  { (* the projections a [tProj] node records are closed, because the
+       parameters it records are the SMASHED ones, of which there are
+       [ind_npars] *)
+    assert (hp : forallb (closedn (S (ind_npars mdecl)))
+                   (to_extended_list_k (smash_context [] (ind_params mdecl)) 1)).
+    { replace (S (ind_npars mdecl))
+        with (1 + #|smash_context [] (ind_params mdecl)|) by (len; lia).
+      apply closedn_to_extended_list_k. }
+    clear -hp. induction p.(proj_arg); simpl; auto. }
   rw projs_length /=.
-  eapply (@closed_upwards (ind_npars mdecl + #|ind_bodies mdecl| + p.(proj_arg) + 1)).
+  eapply (@closed_upwards (ind_npars mdecl + p.(proj_arg) + 1)).
   2:lia.
   eapply closedn_lift.
   clear -parslen isdecl Heq' onpars X.
@@ -51,25 +61,24 @@ Proof.
   apply sorts_local_ctx_Pclosed in args.
   red in onpars.
   eapply All_local_env_Pclosed in onpars.
-  eapply (Alli_impl (Q:=fun i d => closed_decl (#|ind_params mdecl| + i + #|arities_context (ind_bodies mdecl)|) d)) in args.
-  2:{ intros n x. rw app_context_length.
-      intros H; eapply closed_decl_upwards; eauto. lia. }
-  eapply (Alli_shiftn (P:=fun i d => closed_decl (i + #|arities_context (ind_bodies mdecl)|) d)) in args.
+  epose proof (Alli_app_inv onpars) as Xa.
+  rw List.length_rev in Xa.
+  eapply (Alli_shiftn (P:=fun i d => closed_decl i d)) in args.
   rw Nat.add_0_r in args.
-  eapply (Alli_impl (Q:=fun i d => closed_decl (i + #|arities_context (ind_bodies mdecl)|) d)) in onpars.
-  2:{ intros n x d. eapply closed_decl_upwards; eauto; lia. }
-  epose proof (Alli_app_inv onpars). rw List.length_rev /= in X.
-  specialize (X args). rw -List.rev_app_distr in X.
+  rw Nat.add_0_l in Xa.
+  specialize (Xa args).
+  rw -List.rev_app_distr in Xa.
   clear onpars args.
-  eapply (Alli_impl (Q:=fun i d => closed_decl (#|arities_context (ind_bodies mdecl)| + i) d)) in X.
-  2:intros; eapply closed_decl_upwards; eauto; lia.
-  eapply closed_smash_context_unfold in X.
-  eapply Alli_rev_nth_error in X; eauto.
-  rw smash_context_length in X. simpl in X.
-  eapply nth_error_Some_length in Heq'. rw smash_context_length in Heq'.
-  simpl in Heq'. unfold closed_decl in X.
-  move/andP: X => [] _ cl.
-  eapply closed_upwards. eauto. rw arities_context_length.
+  eapply (Alli_impl (Q:=fun i d => closed_decl (0 + i) d)) in Xa.
+  2:{ intros; eapply closed_decl_upwards; eauto; lia. }
+  eapply closed_smash_context_unfold in Xa.
+  eapply Alli_rev_nth_error in Xa; eauto.
+  rw smash_context_length in Xa. simpl in Xa.
+  eapply nth_error_Some_length in Heq'.
+  rw smash_context_length in Heq'. simpl in Heq'.
+  unfold closed_decl in Xa.
+  move/andP: Xa => [] _ cl.
+  eapply closed_upwards. eauto.
   rw context_assumptions_app parslen.
   rw context_assumptions_app in Heq'. lia.
 Qed.
@@ -81,8 +90,10 @@ Lemma declared_decl_closed_ind {cf : checker_flags} {Σ : global_env} {wfΣ : wf
   on_global_decl (fun _ => lift_wfb_term1 (fun Γ t => closedn #|Γ| t))
                  (Σ, universes_decl_of_decl decl) cst decl.
 Proof.
-  intros.
-  eapply weaken_lookup_on_global_env; eauto. do 2 red; eauto.
+  intros hl hg.
+  eapply weaken_lookup_on_global_env; tea.
+  - exact weaken_env_prop_closed.
+  - exact weaken_arities_strictly_decls_prop_closed.
 Qed.
 
 Lemma declared_minductive_closed_ind {cf:checker_flags} {Σ : global_env} {wfΣ : wf Σ}{mdecl mind} :
@@ -125,14 +136,17 @@ Proof.
     move: (on_ctype X0) => /=. unfold on_type_rel. cbn.
     simpl. unfold closed_constructor_body.
     intros Hty.
-    rw arities_context_length in Hty.
+    (* [cstr_type] is CLOSED, so there is no arities depth to strip, and the
+       conclusion is a [tInd] NODE, so its closedness is that of its arguments
+       rather than a [mkApps] head plus a spine. *)
     rw Hty.
     rw X0.(cstr_eq) closedn_it_mkProd_or_LetIn in Hty.
     move/andP: Hty => [] _.
     rw closedn_it_mkProd_or_LetIn.
-    move/andP=> [] ->. rw closedn_mkApps /=.
-    move/andP=> [] _. rw forallb_app.
-    now move/andP=> [] _ ->.
+    move/andP=> [] ->.
+    rw /cstr_concl /= forallb_app.
+    move/andP=> [] _ ->.
+    now rw andb_true_r.
 
   - eapply All_forallb.
     pose proof (onProjections oib).
