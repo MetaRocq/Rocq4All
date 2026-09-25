@@ -294,6 +294,55 @@ Proof using P cf.
 Qed.
 Hint Resolve extends_lookup : extends.
 
+(** ** Extension along LOOKUP AGREEMENT
+
+  Weakening a typing derivation over the global environment uses only four
+  things about an extension: that a declaration the source LOOKS UP is looked up
+  unchanged by the target, that a declaration the source CONTAINS is contained in
+  the target, that the universes grow and that the retroknowledge grows.
+  [extends] gives all four, but the first only together with the
+  well-formedness of the TARGET, because its declaration component compares whole
+  [lookup_globals] lists and [extends_lookup] needs the target's declarations to
+  be duplicate free before that yields agreement of [lookup_env].
+
+  [lookup_agree] asks for the four directly, and it is what the ARITIES
+  environments satisfy. Putting the same declaration in front of two environments
+  preserves it, whereas it does not preserve [extends]: the target's
+  [lookup_globals] list at that name gains an entry. And the target arities
+  environment is not well formed anyway, since the name it declares is already
+  declared, so [extends_lookup] is unavailable there by construction. *)
+Definition lookup_agree (Σ Σ' : global_env) :=
+  [× Σ.(universes) ⊂_cs Σ'.(universes),
+     (forall c d, lookup_env Σ c = Some d -> lookup_env Σ' c = Some d),
+     (forall x, In x Σ.(declarations) -> In x Σ'.(declarations)) &
+     Retroknowledge.extends Σ.(retroknowledge) Σ'.(retroknowledge)].
+
+Lemma extends_lookup_agree Σ Σ' : wf Σ' -> extends Σ Σ' -> lookup_agree Σ Σ'.
+Proof using P cf.
+  intros wfΣ' ext. pose proof ext as [hu hd hr]. split; [exact hu| |  |exact hr].
+  - intros c d. now eapply extends_lookup.
+  - intros [c d] hin. eapply lookup_globals_In.
+    destruct (hd c) as [decls e].
+    change (In d (lookup_globals Σ'.(declarations) c)).
+    unfold lookup_envs in e. rw e. apply in_or_app. right.
+    now eapply lookup_globals_In.
+Qed.
+
+(** Putting the same declaration in front of both sides. *)
+Lemma lookup_agree_add Σ Σ' d :
+  lookup_agree Σ Σ' -> lookup_agree (add_global_decl Σ d) (add_global_decl Σ' d).
+Proof using P cf.
+  intros [hu hl hin hr]. split; cbn; [exact hu| | |exact hr].
+  - intros c decl. cbn. case: eqb_spec => _ //. apply hl.
+  - intros x [->|hx]; [now left|right]. now apply hin.
+Qed.
+
+(** What the three fields of [on_constructor] are stated at. *)
+Lemma lookup_agree_arities (Σ Σ' : global_env_ext) kn mdecl :
+  lookup_agree Σ.1 Σ'.1 ->
+  lookup_agree (arities_env Σ kn mdecl).1 (arities_env Σ' kn mdecl).1.
+Proof using P cf. intro h. now apply lookup_agree_add. Qed.
+
 Lemma weakening_env_declared_constant :
   forall (Σ : global_env) cst (decl : constant_body),
     declared_constant Σ cst decl ->
