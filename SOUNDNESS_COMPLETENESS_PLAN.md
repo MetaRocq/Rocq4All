@@ -521,14 +521,29 @@ all: what has to be closed is the node's ARGUMENTS, which the rule's `ctx_inst`
 premise hands over one by one, and its type is a sort. The remaining three are
 `type_Construct`, `type_Case` and the two fixpoint cases.
 
-`type_Construct` is the one that needs new material. Beside the arguments, which
-go like `type_Ind`'s, its conclusion type is `cstr_node_type`, so
-`cstr_node_indices` has to be shown closed: each declared index at the instance,
-closed under `#|ind_params| + #|cstr_args|`, passes through
-`closedn_expand_lets_eq` at the closed telescope into `context_assumptions` many
-variables, and then `closedn_subst0` with `List.rev args` closes it, which needs
-`#|args| = context_assumptions (cstr_telescope ...)` off the `ctx_inst`. That last
-step wants a `ctx_inst_length` lemma, which the tree does not have at this point.
+`typecheck_closed` now COMPILES, with three new pieces behind it.
+`ctx_inst_length` of `PCUICTyping.v` says that a saturated node's arguments count
+its telescope's assumptions, since the walk consumes one per assumption and none
+per let. `closedn_args_of_ctx_inst` of `Conversion/PCUICClosedConv.v` reads the
+arguments' closedness straight off the walk, which is all `type_Ind` needs beside
+its type being a sort. `closedn_cstr_node_indices` closes `type_Construct`: each
+declared index at the instance passes through `closedn_expand_lets_eq` at the
+closed telescope down to `context_assumptions` many variables, and `closedn_subst0`
+with `List.rev args` finishes it, the lengths matching by `ctx_inst_length`. The
+case rule's motive application is a COMPUTED spine, so `closedn_app_spine` closes
+it where a `forallb` over a plain list used to.
+
+Further down the file, `declared_minductive_closed_arities` and
+`declared_constructor_closed_gen_type` are gone with `arities_context`,
+`declared_constructor_closed_type` loses the substitution of the block's
+inductives because the stored type is closed, and the constructor closedness
+statements drop the `#|ind_bodies mdecl|` they carried.
+
+What remains in that file is `term_closedn_list_ind` and
+`term_noccur_between_list_ind`, the two custom induction principles over a closed
+term that this plan already flagged as the file's non-mechanical part: a saturated
+node hands out one hypothesis per argument where the statement still expects none,
+and a projection's parameters are plain terms rather than annotations.
 
 ### What the direct induction needs, measured rather than guessed
 

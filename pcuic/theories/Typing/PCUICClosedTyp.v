@@ -226,28 +226,31 @@ Proof.
      arguments, which the [ctx_inst] premise gives one by one; its type is a
      sort, which is closed outright.  The declaration's arity does not come into
      it any more. *)
-  - split; [|reflexivity].
-    match goal with H : ctx_inst _ _ args _ |- _ => induction H; cbn; auto end.
-    now move/andP: t0.2 => [] ->.
+  - split; [|reflexivity]. now eapply closedn_args_of_ctx_inst; tea.
 
-  - destruct isdecl as [Hidecl Hcdecl].
-    apply closedn_subst0.
-    + unfold inds. clear. simpl. induction #|ind_bodies mdecl|. constructor.
-      simpl. now rw IHn.
-    + rw inds_length.
-      rw closedn_subst_instance.
-      eapply declared_inductive_inv in X0; eauto with extends.
-      pose proof X0.(onConstructors) as XX.
-      eapply All2_nth_error_Some in Hcdecl; eauto.
-      destruct Hcdecl as [? [? ?]]. cbn in *.
-      destruct o as [? ? HT _].
-      rw /on_type_rel /lift_wfb_term /= in HT.
-      rw arities_context_length in HT.
-      eauto using closed_upwards with arith.
+  (* [type_Construct]: the node's ARGUMENTS, read off the [ctx_inst] premise as
+     at [type_Ind], and then the type the node gets, whose parameters are among
+     those arguments and whose indices are the declared ones under the
+     substitution they make. *)
+  - assert (hargs : forallb (closedn #|Γ|) args)
+      by (eapply closedn_args_of_ctx_inst; tea).
+    assert (hlen : #|args| = context_assumptions (cstr_telescope ind mdecl cdecl u)).
+    { erewrite ctx_inst_length; tea. now rw context_assumptions_rev. }
+    split; [exact hargs|].
+    rw forallb_app. apply/andP; split.
+    + move/forallb_All: hargs => hall.
+      apply All_forallb. now apply All_firstn.
+    + destruct isdecl as [Hidecl Hcdecl].
+      eapply declared_minductive_closed_ind in X0; tea. 2:exact Hidecl.p1.
+      eapply closedn_cstr_node_indices; tea.
+      eapply closed_ind_closed_cstrs in X0; tea.
+      now eapply nth_error_all in Hcdecl; tea.
 
   - destruct H3 as [clret _].
     destruct H7 as [clc clty].
-    rw closedn_mkApps in clty. simpl in clty.
+    (* the scrutinee's type is a saturated NODE, so its closedness is that of
+       its arguments rather than a [mkApps] head plus a spine *)
+    cbn in clty.
     rw forallb_app in clty. move/andP: clty => [clpar clinds].
     rw app_context_length in clret.
     red in H9. eapply Forall2_All2 in H9.
@@ -277,12 +280,18 @@ Proof.
         rewrite case_branch_type_fst in H8. *)
         rw case_branch_context_length_args in H9 => //.
         now rw cstr_branch_context_length.
+    (* the motive's application is a COMPUTED spine, so its annotations are
+       closed exactly when the predicate context, the type it ends at and the
+       arguments are: that is [closedn_app_spine]. *)
     + rw closedn_mkApps; auto.
       rw closedn_it_mkLambda_or_LetIn //.
       rw closedn_ctx_app in H4.
       now move/andP: H4 => [].
       now rw Nat.add_comm.
-      rw forallb_app. simpl. now rw clc clinds.
+      eapply closedn_app_spine.
+      * rw closedn_ctx_app in H4. now move/andP: H4 => [].
+      * reflexivity.
+      * rw forallb_app /=. now rw clinds clc.
 
   (* [type_Proj]'s case is closed by the [try solve [intuition auto]] above:
      the rule carries the typing of its conclusion type, so the induction
@@ -508,7 +517,7 @@ Qed.
 
 Lemma wf_local_closed_context `{checker_flags} {Σ Γ} {wfΣ : wf Σ} : wf_local Σ Γ -> on_free_vars_ctx xpred0 Γ.
 Proof.
-  move/PCUICClosedTyp.closed_wf_local.
+  move/(closed_wf_local wfΣ).
   now rw closed_ctx_on_ctx_free_vars on_free_vars_ctx_on_ctx_free_vars_closedP.
 Qed.
 
@@ -589,7 +598,9 @@ Proof.
   destruct h1 as (Σ' & ext & wfΣ' & decl').
   red in decl'. destruct decl' as [h ? ?].
   eapply Alli_nth_error in h. 2: eassumption.
-  simpl in h. now destruct h as [? [? h]%andb_and ? ? ?].
+  (* [on_ind_body] gained [ind_type_sort_eq] between [ind_arity_eq] and
+     [onArity], so the arity's closedness is one field further along. *)
+  simpl in h. now destruct h as [? ? [? h]%andb_and ? ? ?].
 Qed.
 
 
@@ -632,37 +643,11 @@ Proof.
 Qed.
 
 
-Lemma declared_minductive_closed_arities {cf:checker_flags}
-  {Σ ind mdecl} {wfΣ : wf Σ} :
-  declared_minductive Σ ind mdecl ->
-  closed_ctx (arities_context (ind_bodies mdecl)).
-Proof.
-  intros h.
-  eapply declared_minductive_closed in h.
-  move/andP: h => [] _ clbs.
-  induction (ind_bodies mdecl) => //.
-  rw /arities_context /= rev_map_spec /=.
-  move: clbs; simpl. move=> /andP[] cla clbs.
-  rw closedn_ctx_app /=. apply/andP; split; auto.
-  rw /test_decl /=. now move/andP: cla => [] /andP[] /andP[].
-  eapply closedn_ctx_upwards. rw -rev_map_spec. eapply IHl => //. lia.
-Qed.
-
-
-
-
-Lemma declared_constructor_closed_gen_type {cf:checker_flags}
-  {Σ mdecl idecl c cdecl} {wfΣ : wf Σ} :
-  declared_constructor Σ c mdecl idecl cdecl ->
-  closedn #|arities_context (ind_bodies mdecl)| cdecl.(cstr_type).
-Proof.
-  intros h.
-  unfold declared_constructor in h.
-  destruct c as [i ci]. simpl in h. destruct h as [hidecl hcdecl].
-  eapply declared_inductive_closed_constructors in hidecl as h.
-  eapply All_nth_error in h. 2: eassumption.
-  move/andP: h => [/andP [hargs hindices]] hty. now len.
-Qed.
+(* [declared_minductive_closed_arities] is GONE with [arities_context]: there is
+   no context of arities to be closed, since a constructor's type names its block
+   instead of taking it from one.  [declared_constructor_closed_gen_type] is gone
+   with it, and its content is now [declared_constructor_closed_type] below: the
+   stored type is CLOSED. *)
 
 Lemma declared_constructor_closed_type {cf:checker_flags}
   {Σ mdecl idecl c cdecl u} {wfΣ : wf Σ} :
@@ -673,20 +658,19 @@ Proof.
   unfold declared_constructor in h.
   destruct c as [i ci]. simpl in h. destruct h as [hidecl hcdecl].
   eapply declared_inductive_closed_constructors in hidecl as h.
+  (* [type_of_constructor] is a universe substitution alone: the stored type is
+     CLOSED, so there is no substitution of the block's inductives to see
+     through. *)
   unfold type_of_constructor. simpl.
   eapply All_nth_error in h. 2: eassumption.
   move/andP: h => [/andP [hargs hindices]] hty.
-  eapply closedn_subst0. 
-  - unshelve eapply declared_minductive_closed_inds; eauto.
-    now destruct hidecl.
-  - simpl. rw inds_length.
-    rw closedn_subst_instance. assumption.
+  now rw closedn_subst_instance.
 Qed.
 
 Lemma declared_constructor_closed_args {cf:checker_flags}
   {Σ mdecl idecl c cdecl} {wfΣ : wf Σ} :
   declared_constructor Σ c mdecl idecl cdecl ->
-  closedn_ctx (#|ind_bodies mdecl| + #|ind_params mdecl|) cdecl.(cstr_args).
+  closedn_ctx #|ind_params mdecl| cdecl.(cstr_args).
 Proof.
   intros h.
   unfold declared_constructor in h.
@@ -700,7 +684,7 @@ Qed.
 Lemma declared_constructor_closed_indices {cf:checker_flags}
   {Σ mdecl idecl c cdecl} {wfΣ : wf Σ} :
   declared_constructor Σ c mdecl idecl cdecl ->
-  forallb (closedn (#|ind_bodies mdecl| + #|ind_params mdecl| + #|cstr_args cdecl|)) cdecl.(cstr_indices).
+  forallb (closedn (#|ind_params mdecl| + #|cstr_args cdecl|)) cdecl.(cstr_indices).
 Proof.
   intros h.
   unfold declared_constructor in h.

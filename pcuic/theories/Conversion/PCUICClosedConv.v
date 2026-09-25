@@ -140,6 +140,56 @@ Proof.
   eapply (closedn_ctx_expand_lets 0) => // /=.
 Qed.
 
+(** The indices of the type a saturated constructor node gets.  Each declared
+    index is closed under the constructor's whole telescope; [expand_lets] takes
+    it down to the telescope's assumptions, of which the node's arguments are
+    exactly as many, and substituting them closes it in the ambient context. *)
+(** The arguments of a saturated node are closed, read straight off the walk the
+    rule carries: [type_Ind] and [type_Construct] both need exactly this. *)
+Lemma closedn_args_of_ctx_inst {cf : checker_flags} {Σ : global_env_ext}
+  {Γ args Δ} :
+  ctx_inst (fun Γ t T => (Σ ;;; Γ |- t : T) × (closedn #|Γ| t && closedn #|Γ| T))
+    Γ args Δ ->
+  forallb (closedn #|Γ|) args.
+Proof.
+  induction 1; cbn; auto.
+  now move/andP: t0.2 => [] ->.
+Qed.
+
+Lemma closedn_cstr_node_indices {cf : checker_flags} {n ind mdecl cdecl u args} :
+  closed_inductive_decl mdecl ->
+  closed_constructor_body mdecl cdecl ->
+  forallb (closedn n) args ->
+  #|args| = context_assumptions (cstr_telescope ind mdecl cdecl u) ->
+  forallb (closedn n) (cstr_node_indices ind mdecl cdecl u args).
+Proof.
+  intros cl clc hargs hlen.
+  move/andP: cl => [] clpars _.
+  move/andP: clc => [] /andP [] clargs clinds _.
+  (* the telescope is closed, being the parameters followed by the arguments *)
+  assert (cltel : closed_ctx (cstr_telescope ind mdecl cdecl u)).
+  { rw /cstr_telescope closedn_ctx_app.
+    apply/andP; split.
+    - now rw closedn_subst_instance_context.
+    - rw closedn_subst_instance_context. len. exact clargs. }
+  rw /cstr_node_indices forallb_map.
+  assert (clinds' : forallb (closedn (#|ind_params mdecl| + #|cstr_args cdecl|))
+                      ((cstr_indices cdecl)@[u])).
+  { rw forallb_map. eapply forallb_impl; [|exact clinds].
+    intros t _ ht. now rw closedn_subst_instance. }
+  eapply forallb_impl; [|exact clinds'].
+  intros t _ clt.
+  eapply closedn_subst0.
+  1: now rw forallb_rev.
+  (* the node's arguments are as many as the telescope's assumptions, which is
+     the depth [expand_lets] leaves the index at *)
+  rw List.length_rev hlen.
+  eapply closed_upwards.
+  2: instantiate (1 := 0 + 0 + context_assumptions (cstr_telescope ind mdecl cdecl u)); lia.
+  rw (closedn_expand_lets_eq 0 _ 0) //.
+  rw /cstr_telescope. len. now rw Nat.add_comm.
+Qed.
+
 Lemma closedn_All_local_closed:
   forall (cf : checker_flags) (Σ : global_env_ext) (Γ : context) (wfΓ : wf_local Σ Γ),
     All_local_env_over (typing Σ) (fun Γ _ t T _ => closedn #|Γ| t && closedn #|Γ| T) Γ wfΓ ->
