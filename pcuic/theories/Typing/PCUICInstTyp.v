@@ -141,7 +141,7 @@ Proof using Type.
   - now simpl.
   - rw inst_context_snoc /=.
     apply All_local_env_snoc; auto.
-    apply lift_typing_map with (j := j_decl _) => //.
+    apply lift_typing_map with (j := j_decl_s _ (Some _)) => //.
     eapply X; tas.
     eapply well_subst_app; auto.
 Qed.
@@ -272,7 +272,7 @@ Proof using wfΣ.
   induction X using All_local_rel_ind1.
   1: assumption.
   rw inst_context_snoc /=. apply All_local_env_snoc; auto.
-  eapply lift_typing_map with (j := j_decl _) => //.
+  eapply lift_typing_map with (j := j_decl_s _ (Some _)) => //.
   eapply lift_typing_impl; [exact X|].
   intros t T HT. eapply HT.
   - assumption.
