@@ -554,6 +554,42 @@ before this file forced it: its statement was still in the unannotated syntax
 down to `tApp t u` and `mfixpoint term`, and it now mirrors
 `term_closedn_list_ind` clause for clause with the extra window argument.
 
+`Conversion/PCUICOnFreeVarsConv.v` compiles with the two saturated nodes added
+to each induction over a term and a projection's parameters walked like an
+evar's arguments. The only judgement call was in `rename_ext_cond`, whose
+generic block is selected by GOAL NUMBER: two goals more now stand before the
+case, so `1-6,8,11` becomes `1-8,10,13`.
+
+`Conversion/PCUICOnFreeVarsSpec.v` compiles, and it is the first file where the
+annotated syntax changes what has to be PROVED rather than how. Three things
+came out of it.
+
+`it_mkLambda_or_LetIn` threads the body's TYPE along with the body, because an
+annotated `tLambda` records its codomain, so its openness lemma takes that type
+as a third premise and rests on two new steps: `on_free_vars_mkLambda_or_LetIn`,
+which says a let records the body before the body's type and a lambda the other
+way round, and `on_free_vars_type_of_lambda_or_LetIn`, which says the type the
+fold threads is open one binder lower.
+
+A match's type is the motive APPLIED to the indices and the scrutinee, and the
+spine of that application is COMPUTED from the predicate context, so its
+annotations are open exactly when the context, the type the walk ends at and the
+arguments are. That is `closedn_app_spine`, and reading it in the openness
+statements needs the bridge `closedn n t = on_free_vars (shiftnP n xpred0) t`
+(with its list and context versions), which is what `open_case_type` is built
+from. `case_open_facts` now returns the predicate context's openness and its
+length in place of the motive's openness, since those are what the spine needs.
+
+A constructor node's type is no longer a declared type at an instance: its
+indices are the declared ones under the substitution its arguments make. So
+`cumulSpec0_is_open_gen` gained one hypothesis, that a declared inductive's
+declaration is closed, from which `closed_ind_closed_cstrs` and
+`closedn_cstr_node_indices` close the node's type; at the instantiation site it
+is `declared_minductive_closed`. The walk `cumul_ctx_inst` needed a length
+lemma, `cumul_ctx_inst_length`, which belongs beside `cumul_ctx_inst_All2` in
+`PCUICCumulativitySpec.v` and is stated in the consumer for now so that the
+whole ported prefix does not have to be rebuilt for it.
+
 ### What the direct induction needs, measured rather than guessed
 
 [`PCUICEndpointTyping.v`](pcuic/theories/PCUICEndpointTyping.v) is the new
