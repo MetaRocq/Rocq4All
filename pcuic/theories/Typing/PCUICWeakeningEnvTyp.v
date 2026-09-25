@@ -120,6 +120,21 @@ Proof.
   intros HRext HPΣ wfΣ wfΣ' Hext.
   apply on_global_decl_impl_full.
   - intros Γ j. now eapply HPΣ.
+  (* OPEN: the arities premise of [on_global_decl_impl_full].  A constructor's
+     type, its arguments and its indices are typed in [arities_env Σ kn mdecl],
+     so the premise asks to move them to [arities_env Σ' kn mdecl].  For a
+     typing-like [P] that target environment is NOT well formed at the one call
+     site this lemma has: [weakening_env_gen_lookup_on_global_env] invokes it
+     with [Σ] the PREFIX at which the block was checked, where [kn] is fresh, and
+     [Σ'] the whole environment, which already declares [kn], so adding the
+     block's arities to it shadows its own declaration and [fresh_global] fails.
+     What the use really wants is [P1 (arities_env Σ kn mdecl) Γ j -> P2 Σ' Γ j],
+     from the arities-extended prefix straight to the full environment, and that
+     is not a weakening along [extends] at all: the arities declaration is
+     REPLACED by the full block rather than extended.  This is the weakening
+     obligation the fully applied nodes were known to leave, and deciding the
+     shape of the premise is a design question, so it is left open here, and
+     this file does not compile past this point. *)
   - intro. eapply (extends_wf_sort (Σ:=(Σ,φ)) Σ'); auto.
   - unfold check_constructors_smaller. intros l s Hs _.
     eapply Forall_impl; tea; cbn. intros.
@@ -270,7 +285,9 @@ Lemma declared_constructor_inv `{checker_flags} {Σ P mdecl idecl ref cdecl}
   ∑ cs,
   let onib := declared_inductive_inv HP wfΣ HΣ (let (x, _) := Hdecl in x) in
   nth_error onib.(ind_cunivs) ref.2 = Some cs
-  × on_constructor P (Σ, ind_universes mdecl) mdecl
+  (* [on_constructor] names the BLOCK now, since a constructor's type refers to
+     its own inductives by name rather than through a context of arities. *)
+  × on_constructor P (Σ, ind_universes mdecl) (inductive_mind ref.1) mdecl
                    (inductive_ind ref.1) idecl idecl.(ind_indices) cdecl cs.
 Proof.
   intros.
@@ -313,7 +330,9 @@ Lemma declared_constructor_inv_decls `{checker_flags} {Σ P mdecl idecl ref cdec
   ∑ cs,
   let onib := declared_inductive_inv_decls HP wfΣ HΣ (let (x, _) := Hdecl in x) in
   nth_error onib.(ind_cunivs) ref.2 = Some cs
-  × on_constructor P (Σ, ind_universes mdecl) mdecl
+  (* [on_constructor] names the BLOCK now, since a constructor's type refers to
+     its own inductives by name rather than through a context of arities. *)
+  × on_constructor P (Σ, ind_universes mdecl) (inductive_mind ref.1) mdecl
                    (inductive_ind ref.1) idecl idecl.(ind_indices) cdecl cs.
 Proof.
   intros.
@@ -332,8 +351,14 @@ Lemma declared_projection_inv `{checker_flags} {Σ P mdecl idecl cdecl ref pdecl
   | [c] =>
     let oib := declared_inductive_inv HP wfΣ HΣ (let (x, _) := Hdecl in
       let (x, _) := x in x) in
+    (* [on_cargs] is stated in the ARITIES environment and in a context holding
+       the parameters alone: a constructor argument names the block instead of
+       taking it from a context of arities, which is gone. *)
     (match oib.(ind_cunivs) with
-     | [cs] => sorts_local_ctx P (Σ, ind_universes mdecl) (arities_context (ind_bodies mdecl) ,,, ind_params mdecl) (cstr_args c) cs
+     | [cs] => sorts_local_ctx P
+                 (arities_env (Σ, ind_universes mdecl)
+                    (inductive_mind ref.(proj_ind)) mdecl)
+                 (ind_params mdecl) (cstr_args c) cs
      | _ => False
     end) *
     on_projections mdecl (inductive_mind ref.(proj_ind)) (inductive_ind ref.(proj_ind)) idecl (idecl.(ind_indices)) c *
@@ -496,18 +521,10 @@ Section Helpers.
     intros t u A [_ ih]. exact (ih Σ' wfΣ' ext).
   Qed.
 
-  (** The two-sided walk over a SPINE, which [cumul_predicate] and
-      [cumul_Proj] use. *)
-  Lemma cumul_spine_inst_wk Γ sp sp' Δ :
-    cumul_spine_inst (CPw Σ Conv) Γ sp sp' Δ ->
-    cumul_spine_inst (fun Γ t u A => @cumulSpec0 cf typing Σx Γ Conv t u A)
-      Γ sp sp' Δ.
-  Proof using Σ0 φ Σ' wfΣ' ext.
-    intro h. refine (cumul_spine_inst_impl h _).
-    (* the walk goes under the annotation's binder, so the implication is
-       quantified over the context as well *)
-    intros Ξ t u A [_ ih]. exact (ih Σ' wfΣ' ext).
-  Qed.
+  (* The walk that [cumul_predicate] and [cumul_Proj] use is now the same
+     [cumul_ctx_inst_wk] as the one the two saturated congruences use: their
+     lists are plain terms, since the scrutinee's type is a saturated node, so
+     the separate spine version is gone. *)
 
   Lemma cumpred_wk Γ p p' ptel ps :
     cumul_predicate (CPw Σ Conv) (compare_universe Σ Conv) Γ p p' ptel ps ->
@@ -516,7 +533,7 @@ Section Helpers.
   Proof using Σ0 φ Σ' wfΣ' ext.
     intros [Hpars [Huniv [Hctx [_ Hret]]]].
     refine (_ , (_ , (Hctx , _))).
-    - now apply cumul_spine_inst_wk.
+    - now apply cumul_ctx_inst_wk.
     - eapply cmp_universe_instance_impl; tea.
       now eapply subrel_extends_cmp_universe.
     - now apply Hret.
@@ -635,7 +652,7 @@ End Helpers.
 
 Create HintDb wk.
 #[local] Hint Resolve lt_wk wfl_wk odt_wk odb_wk ctxi_wk csc_wk cbt_wk
-  prim_wk isrel_wk isirrel_wk all3_wk cumul_spine_inst_wk
+  prim_wk isrel_wk isirrel_wk all3_wk cumul_ctx_inst_wk
   cumpred_wk cumbrs_wk cummfix_wk
   wfsort_wk wfuniv_wk cie_wk csort_wk cui_wk cindu_wk cctru_wk
   wffix_wk wfcofix_wk fixg_wk cofixg_wk

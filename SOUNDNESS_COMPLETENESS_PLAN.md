@@ -542,12 +542,43 @@ because a constructor's type, arguments and indices are typed there.
 `R` between them. Neither is at hand: the premise is stated without access to the
 `on_global_decl` hypothesis, so nothing in scope justifies the well-formedness of
 the arities environment, and `R` has to be shown preserved by adding the same
-declaration to both sides. `wf_arities_env` of `PCUICTyping.v` proves the first
-from the block's own `on_inductive`, so the fix is to have
-`on_global_decl_impl_full` hand that derivation to its arities premise. That is a
-change in `common`, hence a rebuild from `Environment.v`, and it is the same
-obligation this plan flagged when the fully applied nodes landed: a weakening
-from the arities-extended environment to the full one.
+declaration to both sides.
+
+### The arities premise is the wrong shape, found 2026-09-25
+
+Handing `on_global_decl_impl_full` the block's own derivation, which was the
+planned fix and would have been a change in `common`, does NOT work, and neither
+does strengthening `weaken_env_prop_gen` with an arities clause. Both were tried.
+The obstruction is at the ONE call site of `weakening_on_global_decl_gen`.
+
+`weakening_env_gen_lookup_on_global_env` walks down the environment and invokes it
+with `Σ` the PREFIX at which the block was checked, where `kn` is fresh, and `Σ'`
+the whole environment, which already declares `kn`. So
+
+* `arities_env (Σ, φ) kn mdecl` is well formed, since `kn` is fresh in the prefix,
+* `arities_env (Σ', φ) kn mdecl` is NOT, since adding the block's arities to an
+  environment that already declares the block shadows its own declaration and
+  `fresh_global kn Σ'` fails.
+
+A typing-like `P` cannot be carried to an ill-formed target by ordinary weakening,
+which needs `wf` of the target, so `weaken_env_prop_typing` stops being provable,
+and strengthening the property only moves the failure there.
+
+What the use actually wants is
+
+    P1 (arities_env Σ kn mdecl) Γ j -> P2 Σ' Γ j
+
+from the arities-extended prefix straight to the FULL environment, because `Σ'`
+already declares the block with its constructors. That is not a weakening along
+`extends` at all: the arities declaration is REPLACED by the full one rather than
+extended. It is exactly the obligation this plan flagged when the fully applied
+nodes landed, and it is a design question about the shape of
+`on_global_decl_impl_full`'s arities premise, so it is left for review rather than
+guessed. `Typing/PCUICWeakeningEnvTyp.v` carries that note at the point where it
+stops compiling. The mechanical repairs around it are done: `on_constructor` names
+the block, `on_cargs` lives in the arities environment and over the parameters
+alone, and the predicate's walk is `cumul_ctx_inst_wk` like the two saturated
+congruences'.
 
 Once it is proved, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
 `PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
