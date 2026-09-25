@@ -17,13 +17,13 @@ Implicit Types (cf : checker_flags) (Σ : global_env_ext).
 Inductive cumul_ctx_inst (cumul : context -> term -> term -> term -> Type)
     (Γ : context) : list term -> list term -> context -> Type :=
 | cumul_ctx_inst_nil : cumul_ctx_inst cumul Γ [] [] []
-| cumul_ctx_inst_ass na t i i' inst inst' Δ :
+| cumul_ctx_inst_ass na s t i i' inst inst' Δ :
     cumul Γ i i' t ->
     cumul_ctx_inst cumul Γ inst inst' (subst_telescope [i] 0 Δ) ->
-    cumul_ctx_inst cumul Γ (i :: inst) (i' :: inst') (vass na t :: Δ)
-| cumul_ctx_inst_def na b t inst inst' Δ :
+    cumul_ctx_inst cumul Γ (i :: inst) (i' :: inst') (vass na s t :: Δ)
+| cumul_ctx_inst_def na s b t inst inst' Δ :
     cumul_ctx_inst cumul Γ inst inst' (subst_telescope [b] 0 Δ) ->
-    cumul_ctx_inst cumul Γ inst inst' (vdef na b t :: Δ).
+    cumul_ctx_inst cumul Γ inst inst' (vdef na s b t :: Δ).
 Derive Signature NoConfusion for cumul_ctx_inst.
 Scheme All for cumul_ctx_inst.
 
@@ -32,15 +32,15 @@ Inductive cumul_ctx_inst_dep {cumul : context -> term -> term -> term -> Type}
   : forall inst inst' Δ, cumul_ctx_inst cumul Γ inst inst' Δ -> Type :=
 | cumul_ctx_inst_dep_nil :
     cumul_ctx_inst_dep cumul' [] [] [] (cumul_ctx_inst_nil cumul Γ)
-| cumul_ctx_inst_dep_ass na t i i' inst inst' Δ r c :
+| cumul_ctx_inst_dep_ass na s t i i' inst inst' Δ r c :
     cumul' Γ i i' t r ->
     cumul_ctx_inst_dep cumul' inst inst' (subst_telescope [i] 0 Δ) c ->
-    cumul_ctx_inst_dep cumul' (i :: inst) (i' :: inst') (vass na t :: Δ)
-      (cumul_ctx_inst_ass cumul Γ na t i i' inst inst' Δ r c)
-| cumul_ctx_inst_dep_def na b t inst inst' Δ c :
+    cumul_ctx_inst_dep cumul' (i :: inst) (i' :: inst') (vass na s t :: Δ)
+      (cumul_ctx_inst_ass cumul Γ na s t i i' inst inst' Δ r c)
+| cumul_ctx_inst_dep_def na s b t inst inst' Δ c :
     cumul_ctx_inst_dep cumul' inst inst' (subst_telescope [b] 0 Δ) c ->
-    cumul_ctx_inst_dep cumul' inst inst' (vdef na b t :: Δ)
-      (cumul_ctx_inst_def cumul Γ na b t inst inst' Δ c).
+    cumul_ctx_inst_dep cumul' inst inst' (vdef na s b t :: Δ)
+      (cumul_ctx_inst_def cumul Γ na s b t inst inst' Δ c).
 
 (** The ambient context is fixed along the walk, so it may be changed at the
     same time as the relation. *)
@@ -49,7 +49,7 @@ Lemma cumul_ctx_inst_impl {cumul cumul' Γ Γ' inst inst' Δ} :
   (forall t u A, cumul Γ t u A -> cumul' Γ' t u A) ->
   cumul_ctx_inst cumul' Γ' inst inst' Δ.
 Proof.
-  induction 1 as [|na t i i' inst inst' Δ r c ih|na b t inst inst' Δ c ih];
+  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
     intro h; econstructor; eauto.
 Defined.
 
@@ -59,7 +59,7 @@ Defined.
 Lemma cumul_ctx_inst_nil_inv {cumul Γ inst inst' Δ} :
   cumul_ctx_inst cumul Γ inst inst' Δ -> inst = [] -> inst' = [].
 Proof.
-  induction 1 as [|na t i i' inst inst' Δ r c ih|na b t inst inst' Δ c ih];
+  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
     intro e; [reflexivity|discriminate e|exact (ih e)].
 Qed.
 
@@ -69,7 +69,7 @@ Lemma cumul_ctx_inst_cons_inv {cumul Γ inst inst' Δ} :
   ∑ j' inst'0 T Ξ, (inst' = j' :: inst'0) × cumul Γ j j' T ×
     cumul_ctx_inst cumul Γ jnst inst'0 Ξ.
 Proof.
-  induction 1 as [|na t i i' inst inst' Δ r c ih|na b t inst inst' Δ c ih];
+  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
     intros j jnst e; [discriminate e| |exact (ih _ _ e)].
   injection e as <- <-.
   exact (i'; (inst'; (t; (subst_telescope [i] 0 Δ; (eq_refl, (r, c)))))).
@@ -81,7 +81,7 @@ Lemma cumul_ctx_inst_All2 {cumul Γ inst inst' Δ} :
   cumul_ctx_inst cumul Γ inst inst' Δ ->
   All2 (fun t u => ∑ A, cumul Γ t u A) inst inst'.
 Proof.
-  induction 1 as [|na t i i' inst inst' Δ r c ih|na b t inst inst' Δ c ih];
+  induction 1 as [|na s t i i' inst inst' Δ r c ih|na s b t inst inst' Δ c ih];
     [constructor|constructor; [exists t; exact r|exact ih]|exact ih].
 Qed.
 
@@ -591,47 +591,59 @@ Inductive cumulSpec0 {cf : checker_flags}
 
 (* congruence rules *)
 
-| cumul_App : forall t t' u u' na A B s,
-    (* type_App's "paranoid" premise, which it keeps for the same reason: it is
-       what validity would otherwise have to supply. *)
-    typing Σ Γ (tProd na A B) (tSort s) ->
-    Σ ;;; Γ ⊢ t ≤s[pb] t' : tProd na A B  ->
+(* An annotated node's extra fields are DUPLICATED data, so each congruence
+   compares them, and it compares them at the very types [type_*] gives them.
+   That kills the paranoid premises: a conversion at [tSort s] types both its
+   sides at [s], so the conversion that compares a duplicated field is also the
+   premise that used to have to be assumed. The sorts are SHARED rather than
+   compared, because a typed conversion is indexed by one type, and
+   [All_decls_alpha_pb] shares a declaration's sort for the same reason. *)
+| cumul_App : forall na t t' u u' A A' B B' sA sB,
+    (* Mirrors type_App, which replaced [Σ ;;; Γ |- tProd na A B : tSort s] by
+       the two premises it is built from. Here those two become conversions. *)
+    Σ ;;; Γ ⊢ A ≤s[Conv] A' : tSort sA ->
+    Σ ;;; Γ ,, vass na sA A ⊢ B ≤s[Conv] B' : tSort sB ->
+    Σ ;;; Γ ⊢ t ≤s[pb] t' : tProd na sA sB A B ->
     Σ ;;; Γ ⊢ u ≤s[Conv] u' : A ->
-    Σ ;;; Γ ⊢ tApp t u ≤s[pb] tApp t' u' : B{0 := u}
+    Σ ;;; Γ ⊢ tApp na sA sB A B t u ≤s[pb] tApp na sA sB A' B' t' u' : B{0 := u}
 
-| cumul_Lambda : forall na na' ty ty' codom s s2 t t',
+| cumul_Lambda : forall na na' ty ty' codom codom' s s2 t t',
     eq_binder_annot na na' ->
-    (* mirrors type_Lambda; needed to build wf_local for Γ ,, vass na ty.
+    (* mirrors type_Lambda; needed to build wf_local for Γ ,, vass na s ty.
        Sort-pinned at the same [s] as the premise below, as in cumul_Prod. *)
     lift_typing typing Σ Γ (j_vass_s na ty s) ->
     Σ ;;; Γ ⊢ ty ≤s[Conv] ty' : tSort s ->
-    (* Sorting the codomain supplies the product sort needed to type the
-       right-hand lambda at the left-hand product type. *)
-    typing Σ (Γ ,, vass na ty) codom (tSort s2) ->
-    Σ ;;; Γ ,, vass na ty ⊢ t ≤s[Conv] t' : codom ->
-    Σ ;;; Γ ⊢ tLambda na ty t ≤s[pb] tLambda na' ty' t' : tProd na ty codom
+    (* The codomain is now ON the node, so sorting it is a conversion: that
+       both compares the duplicated field and supplies the product sort needed
+       to type the right-hand lambda at the left-hand product type. *)
+    Σ ;;; Γ ,, vass na s ty ⊢ codom ≤s[Conv] codom' : tSort s2 ->
+    Σ ;;; Γ ,, vass na s ty ⊢ t ≤s[Conv] t' : codom ->
+    Σ ;;; Γ ⊢ tLambda na s s2 ty codom t ≤s[pb] tLambda na' s s2 ty' codom' t'
+        : tProd na s s2 ty codom
 
 | cumul_Prod : forall na na' a a' b b' s1 s2,
     eq_binder_annot na na' ->
     (* mirrors type_Prod: pins isSortRel s1 na.(binder_relevance) *)
     lift_typing typing Σ Γ (j_vass_s na a s1) ->
     Σ ;;; Γ ⊢ a ≤s[Conv] a' : tSort s1 ->
-    Σ ;;; Γ ,, vass na a ⊢ b ≤s[pb] b' : tSort s2 ->
-    Σ ;;; Γ ⊢ tProd na a b ≤s[pb] tProd na' a' b' : tSort (Sort.sort_of_product s1 s2)
+    Σ ;;; Γ ,, vass na s1 a ⊢ b ≤s[pb] b' : tSort s2 ->
+    Σ ;;; Γ ⊢ tProd na s1 s2 a b ≤s[pb] tProd na' s1 s2 a' b'
+        : tSort (Sort.sort_of_product s1 s2)
 
-| cumul_LetIn : forall na na' t t' ty ty' codom s s2 u u',
+| cumul_LetIn : forall na na' t t' ty ty' codom codom' s s2 u u',
     eq_binder_annot na na' ->
-    (* mirrors type_LetIn; needed to build wf_local for Γ ,, vdef na t ty.
+    (* mirrors type_LetIn; needed to build wf_local for Γ ,, vdef na s t ty.
        Sort-pinned at the same [s] as the premise below (there is no j_vdef_s,
        hence the explicit Judge). *)
     lift_typing typing Σ Γ (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
     Σ ;;; Γ ⊢ t ≤s[Conv] t' : ty ->
     Σ ;;; Γ ⊢ ty ≤s[Conv] ty' : tSort s ->
-    (* As at [cumul_Lambda], and for the same half of the same proof:
-       [cumul_LetIn_right] takes it. *)
-    typing Σ (Γ ,, vdef na t ty) codom (tSort s2) ->
-    Σ ;;; Γ ,, vdef na t ty ⊢ u ≤s[Conv] u' : codom ->
-    Σ ;;; Γ ⊢ tLetIn na t ty u ≤s[pb] tLetIn na' t' ty' u' : tLetIn na t ty codom
+    (* As at [cumul_Lambda]: the type of the let's body is on the node. *)
+    Σ ;;; Γ ,, vdef na s t ty ⊢ codom ≤s[Conv] codom' : tSort s2 ->
+    Σ ;;; Γ ,, vdef na s t ty ⊢ u ≤s[Conv] u' : codom ->
+    (* type_LetIn types a let by its ZETA REDUCT, so this conclusion does too. *)
+    Σ ;;; Γ ⊢ tLetIn na s t ty u codom ≤s[pb] tLetIn na' s t' ty' u' codom'
+        : codom{0 := t}
 
 | cumul_Case : forall ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl,
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
