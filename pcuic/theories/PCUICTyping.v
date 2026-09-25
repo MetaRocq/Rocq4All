@@ -776,7 +776,9 @@ Lemma wf_local_inv `{checker_flags} {Σ Γ'} (w : wf_local Σ Γ') :
 Proof.
   intros d Γ ->.
   depelim w; cbn.
-  all: exists w, l.2.π1, (lift_sorting_extract l).
+  (* [wf_local] now types a declaration AT the sort it records, so the
+     judgement is already the sorted one and nothing has to be extracted. *)
+  all: exists w, _, l.
   all: pose proof (typing_size_pos l.2.π2.1).
   2: pose proof (typing_size_pos l.1).
   all: simpl in *.

@@ -749,7 +749,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] s1))
       by exact (lt_inst (j := j_vass_s na A s1) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na s1 A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     sigma. econstructor; tea.
     eapply ihB; [exact wfext|now eapply well_subst_Up].
 
@@ -759,7 +759,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] s1))
       by exact (lt_inst (j := j_vass_s na A s1) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na s1 A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     sigma. econstructor; tea.
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + eapply iht; [exact wfext|now eapply well_subst_Up].
@@ -770,7 +770,7 @@ Proof.
                    (Judge (Some b.[σ]) B.[σ] (Some s) (Some na.(binder_relevance))))
       by exact (lt_inst (j := Judge (Some b) B (Some s) (Some na.(binder_relevance))) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vdef na s b.[σ] B.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     sigma. econstructor; tea.
     eapply iht; [exact wfext|now eapply well_subst_Up'].
 
@@ -780,7 +780,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw subst10_inst.
     (* the codomain lives one binder down, where [inst] writes [up 1] and the
        rule writes [⇑] *)
@@ -1020,7 +1020,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw subst10_inst !inst_up_Up. eapply cumul_App; tea.
     + exact (icA _ _ hΔ hσ hΓ).
     + eapply icB; [exact wfext|now eapply well_subst_Up|exact hΓ'].
@@ -1036,7 +1036,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na ty.[σ] s))
       by exact (lt_inst (j := j_vass_s na ty s) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na s ty.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw !inst_up_Up. eapply cumul_Lambda; tea.
     + exact (icty _ _ hΔ hσ hΓ).
     + eapply iccod; [exact wfext|now eapply well_subst_Up|exact hΓ'].
@@ -1050,7 +1050,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na a.[σ] s1))
       by exact (lt_inst (j := j_vass_s na a s1) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na s1 a.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw !inst_up_Up. eapply cumul_Prod; tea.
     + exact (ic1 _ _ hΔ hσ hΓ).
     + eapply ic2; [exact wfext|now eapply well_subst_Up|exact hΓ'].
@@ -1065,7 +1065,7 @@ Proof.
                    (Judge (Some t.[σ]) ty.[σ] (Some s) (Some na.(binder_relevance))))
       by exact (lt_inst (j := Judge (Some t) ty (Some s) (Some na.(binder_relevance))) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vdef na s t.[σ] ty.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw subst10_inst !inst_up_Up. eapply cumul_LetIn; tea.
     + exact (ic1 _ _ hΔ hσ hΓ).
     + exact (ic2 _ _ hΔ hσ hΓ).
@@ -1352,7 +1352,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw !subst10_inst !inst_up_Up. eapply cumul_beta; tea.
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + eapply iht; [exact wfext|now eapply well_subst_Up].
@@ -1364,7 +1364,7 @@ Proof.
                    (Judge (Some a.[σ]) A.[σ] (Some sA) (Some na.(binder_relevance))))
       by exact (lt_inst (j := Judge (Some a) A (Some sA) (Some na.(binder_relevance))) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vdef na sA a.[σ] A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     cbn. rw !subst10_inst !inst_up_Up. eapply cumul_zeta; tea.
     + eapply iht; [exact wfext|now eapply well_subst_Up'].
     + eapply ihB; [exact wfext|now eapply well_subst_Up'].
@@ -1541,7 +1541,7 @@ Proof.
     assert (HA : lift_typing0 (typing Σ Δ) (j_vass_s na A.[σ] sA))
       by exact (lt_inst (j := j_vass_s na A sA) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vass na sA A.[σ]))
-      by (constructor; [exact hΔ|eapply lift_sorting_forget_univ, HA]).
+      by (constructor; [exact hΔ|exact HA]).
     assert (hΓ' : is_closed_context (Γ ,, vass na sA A)).
     { pose proof (type_is_open_term ht) as hAB. cbn in hAB.
       move/andP: hAB => [] hAo hBo.

@@ -3,38 +3,32 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**2026-09-25: `wf_local` has to type a declaration AT the sort the declaration
-records, and this one is left for review.** `All_local_env`, in
-`common/theories/EnvironmentTyping.v`, takes the sort as a constructor argument
-and constrains nothing about it:
+**2026-09-25: `wf_local` types a declaration AT the sort the declaration
+records.** `All_local_env`, in `common/theories/EnvironmentTyping.v`, took the
+sort as a constructor argument and constrained nothing about it, so from
+`wf_local Σ (Γ ,, vass na s A)` one got SOME sort `s'` with `Γ |- A : tSort s'`
+and nothing tied `s'` to the `s` the declaration records. Its two constructors
+now take `j_vass_s na t s` and `Judge (Some b) t (Some s) (Some
+na.(binder_relevance))`, and `on_local_decl` reads `j_decl_s d (Some
+d.(decl_sort))`.
 
-    | localenv_cons_abs Γ na s t :
-        All_local_env Γ -> typing Γ (j_vass na t) -> All_local_env (Γ ,, vass na s t)
+What forces it is `Typing/PCUICContextConversionTyp.v`. `All_decls_alpha_pb`
+compares two declarations' types at the sort they share, which is the sort a
+binder node built from either of them records, and `cumul_ctx_pb_refl` builds
+that comparison out of `wf_local` alone; `PCUICValidity.v`,
+`PCUICInjectivity.v`, `PCUICCaseRight.v` and `Typing/PCUICSubstCongr.v` all
+call it that way. It is the same criterion as the one that gave `type_App` the
+binder's judgement, one level down: a declaration records a sort, so what is
+well formed has to be well formed AT that sort, or the sort is determined by
+nothing and unicity of typing fails for every term the context is used to
+build.
 
-so from `wf_local Σ (Γ ,, vass na s A)` one gets SOME sort `s'` with
-`Γ |- A : tSort s'`, and nothing ties `s'` to the `s` the declaration records.
-
-`Typing/PCUICContextConversionTyp.v` is where that stops being harmless.
-`All_decls_alpha_pb` compares the two types of two declarations at the sort the
-declarations share, which is the sort a binder node built from either of them
-would record, and `cumul_ctx_pb_refl` builds that comparison out of `wf_local`
-alone. Reflexivity of context cumulativity is therefore not provable as things
-stand, and `PCUICValidity.v`, `PCUICInjectivity.v`, `PCUICCaseRight.v` and
-`Typing/PCUICSubstCongr.v` all call it with a bare `wf_local`.
-
-The fix that fits the annotation criterion is to type the declaration at its own
-sort, `typing Γ (j_vass_s na t s)` and
-`typing Γ (Judge (Some b) t (Some s) (Some na.(binder_relevance)))`, with
-`on_local_decl` following. It is the same finding as the one about `type_App`
-below, one level down: a declaration records a sort, so what is well formed has
-to be well formed AT that sort, or the sort is not determined by anything and
-unicity of typing fails for every term the context is used to build. It is left
-for review rather than done because it is a change in `common` that every
-construction of a `wf_local` in the tree has to follow. The size was measured
-rather than guessed: making the two constructors and `on_local_decl` take the
-recorded sort leaves 53 broken blocks in `EnvironmentTyping.v` alone, since the
-whole `All_local_env` machinery, the `_over` variants, the size measures and the
-global-environment layer are all stated through it.
+`type_local_ctx` and `sorts_local_ctx` follow, for the same reason and in the
+same file: they are what makes a DECLARED context well formed, so an
+assumption's recorded sort is the sort the walk is indexed by (the equation is
+a component of the walk) and a let's is its own. Without that, the recorded
+sorts of an inductive's parameters, indices and constructor arguments would be
+constrained by nothing.
 
 **2026-09-25: `type_App` carries the binder's judgement.** Its first premise was
 `Σ ;;; Γ |- A : tSort sA`; it is now
