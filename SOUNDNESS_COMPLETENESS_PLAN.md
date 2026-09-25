@@ -574,11 +574,36 @@ already declares the block with its constructors. That is not a weakening along
 extended. It is exactly the obligation this plan flagged when the fully applied
 nodes landed, and it is a design question about the shape of
 `on_global_decl_impl_full`'s arities premise, so it is left for review rather than
-guessed. `Typing/PCUICWeakeningEnvTyp.v` carries that note at the point where it
-stops compiling. The mechanical repairs around it are done: `on_constructor` names
-the block, `on_cargs` lives in the arities environment and over the parameters
-alone, and the predicate's walk is `cumul_ctx_inst_wk` like the two saturated
-congruences'.
+guessed.
+
+### The restatement, 2026-09-25
+
+The premise's SHAPE cannot change, because it is forced by the conclusion:
+`on_global_decl P2 Σ'` has `P2 (arities_env Σ' kn mdecl) [] _` as its `on_ctype`
+field. So no change in `common` helps, and the earlier note about one is wrong.
+What is restated is where the premise is DISCHARGED. `PCUICWeakeningEnv.v` gains a
+named property,
+
+    weaken_arities_prop_gen R P :=
+      forall Σ Σ' φ kn mdecl, wf Σ -> wf Σ' -> R (Σ, φ) (Σ', φ) ->
+        forall Γ j, P (arities_env (Σ, φ) kn mdecl) Γ j
+                    -> P (arities_env (Σ', φ) kn mdecl) Γ j
+
+kept SEPARATE from `weaken_env_prop_gen` rather than bundled into it, because it
+does not follow from it and is not always available, and bundling it makes
+`weaken_env_prop_typing` unprovable. `weakening_on_global_decl_gen` takes it as a
+hypothesis and discharges the arities premise from it, and it is threaded through
+the `weakening_on_global_decl_*` and `weakening_env_*_lookup_on_global_env`
+families. A `P` that does not read the environment satisfies it exactly as it
+satisfies the ambient clause, which is the only instance anything before
+`PCUICValidity.v` needs. For `lift_typing typing` it is the open obligation, now
+stated once under a name instead of blocking a file.
+
+`Typing/PCUICWeakeningEnvTyp.v` is threaded as far as `declared_constant_inv`; the
+rest of the `declared_*_inv` family still needs the same hypothesis passed down.
+The mechanical repairs around it are done: `on_constructor` names the block,
+`on_cargs` lives in the arities environment and over the parameters alone, and the
+predicate's walk is `cumul_ctx_inst_wk` like the two saturated congruences'.
 
 Once it is proved, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
 `PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
