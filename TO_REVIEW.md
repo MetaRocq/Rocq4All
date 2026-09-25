@@ -3,6 +3,45 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-25: the type of a saturated node is computed from the telescope its
+arguments instantiate.** The two rules `type_Ind` and `type_Construct` have to
+give a fully applied node a type, and that type has to be a FUNCTION of the
+node, since unicity of typing is what the annotation exists for. The decision,
+which the conversion rules then mirror:
+
+*Full application is a `ctx_inst` against the declaration's telescope.*
+`type_Ind ind u args` asks for
+`ctx_inst (typing Σ) Γ args (List.rev (subst_instance u (ind_params mdecl ,,,
+ind_indices idecl)))` and concludes at `tSort (ind_sort idecl)@[u]`, the sort of
+the inductive and not its arity. `type_Construct ind i u args` asks for the same
+against `cstr_telescope ind mdecl cdecl u`, which is
+`subst_instance u ind_params ,,, subst_instance u (cstr_args cdecl)` and no
+longer substitutes the block's inductives away, since a constructor argument
+names them. This is the shape `case_side_conditions.ind_inst` already used for
+the scrutinee's type, so the scrutinee's own typing becomes an instance of
+`type_Ind` rather than a separate premise.
+
+*The conclusion's indices come from the telescope substitution, which is a
+function of the arguments.* A constructor's conclusion is
+`tInd ind u (params ++ cstr_indices)` where the parameters are the first
+`context_assumptions (ind_params mdecl)` entries of `args`, and the indices are
+`cstr_indices cdecl` at `u` under the substitution the arguments make. That
+substitution is the σ that `app_spine_tel` of `Environment.v` already carries: a
+let declaration consumes no argument and contributes its own body instead. It is
+the same walk, so it belongs beside `app_spine_tel` as a function of the
+telescope and the arguments, and NOT as a projection out of a `ctx_inst`
+derivation: a type read off a derivation would make the two sides of a
+conversion carry different types for the same term.
+
+*The two congruences compare arguments against the same telescope.* `cumul_Ind`
+and `cumul_Construct` use `cumul_ctx_inst`, which is already in
+`PCUICCumulativitySpec.v` and already walks a telescope comparing two lists of
+plain terms, where the annotated version needed `cumul_spine_inst` to compare
+each annotation field by field. `cumul_spine_inst` stays, for the spines that
+remain: the application of the case motive, which has no declaration to live in.
+The type both sides are compared at is the one the LEFT node's arguments give,
+as everywhere else in this relation, which is indexed by one type.
+
 **2026-09-25: fully applied inductive types and constructors.** `tInd` and
 `tConstruct` carry their arguments: `tInd ind u args` is an inductive type
 applied to its parameters and its indices, and `tConstruct ind n u args` is a
