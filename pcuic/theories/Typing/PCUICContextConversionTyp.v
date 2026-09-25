@@ -76,7 +76,7 @@ Proof using Type.
   (* the declaration records the sort its two types are compared at, and
      [wf_local] types it AT that sort *)
   destruct decl as [na [b|] ty ds]; intros (Htm & s & Hty & e & _); cbn in *;
-    cbn in e; subst s.
+    destruct Hty as [Hty e]; cbn in e; subst.
   - eapply all_decls_alpha_vdef.
     + reflexivity.
     + split; [now apply cumul_spec_refl|exact Htm].
@@ -90,8 +90,8 @@ Lemma cumul_ctx_pb_refl {pb Γ} : wf_local Σ Γ -> cumul_ctx_pb pb Σ Γ Γ.
 Proof using Type.
   induction 1 as [|Γ0 na ty wfΓ0 ih hj|Γ0 na b ty wfΓ0 ih hj];
     constructor; try assumption.
-  - exact (cumul_pb_decls_refl (decl := vass na ty) hj).
-  - exact (cumul_pb_decls_refl (decl := vdef na b ty) hj).
+  - exact (cumul_pb_decls_refl (decl := vass na _ _) hj).
+  - exact (cumul_pb_decls_refl (decl := vdef na _ _ _) hj).
 Qed.
 
 (** The [Conv] specialisation: a converted context is in particular a
@@ -164,7 +164,7 @@ Lemma wfl_cc {Γ Ξ Γ'} :
   All_local_env (lift_typing1 cc_conj) (Γ ,,, Ξ) ->
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   (wf_local Σ (Γ' ,,, Ξ) × cumul_ctx Σ (Γ' ,,, Ξ) (Γ ,,, Ξ))%type.
-Proof using Type.
+Proof using wfΣ.
   intros X h w.
   eapply All_local_env_app_inv in X as [_ X].
   induction Ξ as [|d Ξ ih] in X |- *.
@@ -253,7 +253,7 @@ Lemma csc_cc {Γ Γ' ci p ps mdecl idecl indices predctx} :
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ' ci p ps mdecl idecl
     indices predctx.
-Proof using Type.
+Proof using wfΣ.
   intros [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst iscof] h w.
   econstructor; tea.
   - exact (fst (wfl_cc wfpctx h w)).
@@ -268,7 +268,7 @@ Lemma cbt_cc {Γ Γ' ci p ps mdecl idecl ptm brs} :
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ' ci p ps mdecl idecl
     ptm brs.
-Proof using Type.
+Proof using wfΣ.
   intros [wfbrs Hbrs] h w.
   econstructor; [exact wfbrs|].
   eapply All2i_impl; [exact Hbrs|].
@@ -286,7 +286,7 @@ Lemma cumul_ctx_inst_cc {Γ Γ' inst inst' Δ} :
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   cumul_ctx_inst (fun Δ0 t u A => @cumulSpec0 cf typing Σ Δ0 Conv t u A)
     Γ' inst inst' Δ.
-Proof using Type.
+Proof using wfΣ.
   intros X h w. refine (cumul_ctx_inst_impl X _).
   intros t u A r. exact (r.2 _ h w).
 Qed.
@@ -297,7 +297,7 @@ Lemma cumul_predicate_cc {Γ Γ' p p' ptel ps} :
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   cumul_predicate (fun Δ t u A => @cumulSpec0 cf typing Σ Δ Conv t u A)
     (compare_universe Σ Conv) Γ' p p' ptel ps.
-Proof using Type.
+Proof using wfΣ.
   intros [hpars [huniv [hctx [hret ihret]]]] wfp h w.
   destruct (wfl_cc wfp h w) as [w' h'].
   exact (cumul_ctx_inst_cc hpars h w, (huniv, (hctx, ihret _ h' w'))).
@@ -309,7 +309,7 @@ Lemma cumul_branches_cc {Γ Γ' p brs brs' typs} :
   cumul_branches (fun Δ => cc_cconj Δ Conv) Γ p brs brs' typs ->
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   cumul_branches (fun Δ t u A => @cumulSpec0 cf typing Σ Δ Conv t u A) Γ' p brs brs' typs.
-Proof using Type.
+Proof using wfΣ.
   intros hall X h w.
   unfold cumul_branches, cumul_branch in *.
   eapply All3_All_mix_left in X; [|exact hall]. clear hall.
@@ -325,7 +325,7 @@ Lemma cumul_mfixpoint_cc {Γ Γ' mfix mfix'} :
   cumul_mfixpoint (fun Δ => cc_cconj Δ Conv) Γ mfix mfix' ->
   cumul_ctx Σ Γ' Γ -> wf_local Σ Γ' ->
   cumul_mfixpoint (fun Δ t u A => @cumulSpec0 cf typing Σ Δ Conv t u A) Γ' mfix mfix'.
-Proof using Type.
+Proof using wfΣ.
   intros wff X h w.
   destruct (wfl_cc wff h w) as [w' h'].
   eapply All2_impl; [exact X|].
