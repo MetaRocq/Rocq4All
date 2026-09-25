@@ -442,6 +442,20 @@ Definition weaken_arities_prop_gen
     forall Γ j, P (arities_env (Σ, φ) kn mdecl) Γ j
                 -> P (arities_env (Σ', φ) kn mdecl) Γ j.
 
+(** Shrinking the relation weakens the property, exactly as for the ambient
+    clause, so one hypothesis at [extends] serves the [extends_decls] and
+    [strictly_extends_decls] variants that the [declared_*_inv] family asks
+    for. *)
+Lemma weaken_arities_prop_gen_mono
+  {R R' : global_env_ext -> global_env_ext -> Type}
+  {Q : global_env_ext -> context -> judgment -> Type} :
+  CRelationClasses.subrelation R' R ->
+  weaken_arities_prop_gen R Q -> weaken_arities_prop_gen R' Q.
+Proof.
+  intros sub h Σ Σ' φ kn mdecl wfΣ wfΣ' hR Γ j hj.
+  exact (h Σ Σ' φ kn mdecl wfΣ wfΣ' (sub _ _ hR) Γ j hj).
+Qed.
+
 Definition weaken_arities_prop := weaken_arities_prop_gen extends.
 Definition weaken_arities_decls_prop := weaken_arities_prop_gen extends_decls.
 Definition weaken_arities_strictly_decls_prop :=
