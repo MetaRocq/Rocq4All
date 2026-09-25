@@ -3,6 +3,35 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-25: `wf_local` has to type a declaration AT the sort the declaration
+records, and this one is left for review.** `All_local_env`, in
+`common/theories/EnvironmentTyping.v`, takes the sort as a constructor argument
+and constrains nothing about it:
+
+    | localenv_cons_abs Γ na s t :
+        All_local_env Γ -> typing Γ (j_vass na t) -> All_local_env (Γ ,, vass na s t)
+
+so from `wf_local Σ (Γ ,, vass na s A)` one gets SOME sort `s'` with
+`Γ |- A : tSort s'`, and nothing ties `s'` to the `s` the declaration records.
+
+`Typing/PCUICContextConversionTyp.v` is where that stops being harmless.
+`All_decls_alpha_pb` compares the two types of two declarations at the sort the
+declarations share, which is the sort a binder node built from either of them
+would record, and `cumul_ctx_pb_refl` builds that comparison out of `wf_local`
+alone. Reflexivity of context cumulativity is therefore not provable as things
+stand, and `PCUICValidity.v`, `PCUICInjectivity.v`, `PCUICCaseRight.v` and
+`Typing/PCUICSubstCongr.v` all call it with a bare `wf_local`.
+
+The fix that fits the annotation criterion is to type the declaration at its own
+sort, `typing Γ (j_vass_s na t s)` and
+`typing Γ (Judge (Some b) t (Some s) (Some na.(binder_relevance)))`, with
+`on_local_decl` following. It is the same finding as the one about `type_App`
+below, one level down: a declaration records a sort, so what is well formed has
+to be well formed AT that sort, or the sort is not determined by anything and
+unicity of typing fails for every term the context is used to build. It is left
+for review rather than done because it is a change in `common` that every
+construction of a `wf_local` in the tree has to follow.
+
 **2026-09-25: `type_App` carries the binder's judgement.** Its first premise was
 `Σ ;;; Γ |- A : tSort sA`; it is now
 `lift_typing typing Σ Γ (j_vass_s na A sA)`, which is that typing together with
