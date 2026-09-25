@@ -811,13 +811,21 @@ the sort each declaration of a substitution list records, `PCUICSubstitution.v`
 needed it in its two one-declaration corollaries, and
 `Typing/PCUICInstTyp.v` follows the renaming file rule by rule, with the same
 three commutation lemmas restated for substitutions. What is left is
-`Typing/PCUICContextConversionTyp.v` and `Typing/PCUICSubstCongr.v`, and the
-first of them is blocked on a decision recorded in
-[`TO_REVIEW.md`](TO_REVIEW.md): `wf_local` does not pin the sort a declaration
-records, so `cumul_ctx_pb_refl` cannot build the comparison that
-`All_decls_alpha_pb` asks for at that sort. The fix is one constructor premise
-in `All_local_env`, in `common`, and every construction of a `wf_local` in the
-tree follows it.
+`Typing/PCUICContextConversionTyp.v` and `Typing/PCUICSubstCongr.v`.
+
+The decision the first of them forced has been taken and is recorded in
+[`TO_REVIEW.md`](TO_REVIEW.md): `wf_local` now types a declaration AT the sort
+the declaration records, and `type_local_ctx` and `sorts_local_ctx` do the same
+for a declared context, since `All_decls_alpha_pb` compares two declarations'
+types at the sort they share and `cumul_ctx_pb_refl` builds that comparison out
+of a bare `wf_local`. The change is two constructor premises and one
+abbreviation in `common/theories/EnvironmentTyping.v`; what follows it in the
+ported prefix is small and mechanical, since a proof that used to weaken a
+sorted judgement with `lift_sorting_forget_univ` now passes it as it is, and a
+proof that built one out of `wf_local` now reads the sort off the declaration
+(`PCUICTyping.v`'s size lemma, the two context walks of
+`Conversion/PCUICClosedConv.v`, and the twenty-three `forget_univ` calls of the
+two substitution files).
 
 One premise had to be added on the way, and it is the typing counterpart of the
 finding that `cumul_App` already paid for. `type_App` took

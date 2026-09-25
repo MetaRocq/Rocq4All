@@ -35,8 +35,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 (** The congruence.  [B] is typed in the extended context, so the hole is the
     variable 0 and the substitution is a beta redex; [u] and [u'] are typed
     because [cumul_beta], mirroring [type_App], asks for it. *)
-Lemma conv_subst0 {Γ} {na : aname} {A B s u u'} :
-  Σ ;;; Γ ,, vass na A |- B : tSort s ->
+Lemma conv_subst0 {Γ} {na : aname} {A B sA s u u'} :
+  Σ ;;; Γ ,, vass na sA A |- B : tSort s ->
   Σ ;;; Γ |- u : A ->
   Σ ;;; Γ |- u' : A ->
   @cumulSpec0 cf typing Σ Γ Conv u u' A ->
@@ -46,15 +46,15 @@ Proof using wfΣ.
   pose proof (wfext := typing_wf_local hB).
   destruct (All_local_env_tip wfext) as [wfΓ hj].
   assert (hws : wf_sort Σ s) by exact (typing_wf_sort wfΣ hB).
-  assert (hsort : Σ ;;; Γ ,, vass na A |- tSort s : tSort (Sort.super s))
+  assert (hsort : Σ ;;; Γ ,, vass na sA A |- tSort s : tSort (Sort.super s))
     by (apply type_Sort; [exact wfext|exact hws]).
   (* the two beta steps, at [u] and at [u'] *)
   assert (hbeta : forall a, Σ ;;; Γ |- a : A ->
             @cumulSpec0 cf typing Σ Γ Conv
               (tApp (tLambda na A B) a) (B {0 := a}) (tSort s)).
   { intros a ha.
-    exact (cumul_beta typing Σ Γ Conv na A B a (tSort s) (Sort.super s)
-             hj hB hsort ha). }
+    exact (cumul_beta typing Σ Γ Conv na A B a (tSort s) sA (Sort.super s)
+             hj hsort hB ha). }
   (* the congruence step, on a common head *)
   pose proof (hj0 := hj).
   destruct hj as (_ & sA & hA & _ & rA). cbn in hA, rA.
@@ -360,7 +360,7 @@ Qed.
 Lemma cs_cc_vass {Γ Γ' Δ Δ' σ σ'} (h : conv_subst Γ Γ' σ σ' Δ Δ') {na : aname} {A s} :
   Σ ;;; Γ |- A : tSort s ->
   @cumulSpec0 cf typing Σ Δ Conv A.[σ] A.[σ'] (tSort s) ->
-  cumul_ctx Σ (Δ ,, vass na A.[σ]) (Δ' ,, vass na A.[σ']).
+  cumul_ctx Σ (Δ ,, vass na s A.[σ]) (Δ' ,, vass na s A.[σ']).
 Proof using wfΣ.
   intros hA hconv.
   constructor; [exact (cs_cc h)|].
@@ -373,22 +373,22 @@ Qed.
 (** The record, carried under an assumption. *)
 Lemma conv_subst_Up {Γ Γ' Δ Δ' σ σ'} (h : conv_subst Γ Γ' σ σ' Δ Δ')
     {na : aname} {A s} :
-  lift_typing1 (typing Σ) Γ (j_vass na A) ->
+  lift_typing1 (typing Σ) Γ (j_vass_s na A s) ->
   Σ ;;; Γ |- A : tSort s ->
   @cumulSpec0 cf typing Σ Δ Conv A.[σ] A.[σ'] (tSort s) ->
-  conv_subst (Γ ,, vass na A) (Γ' ,, vass na A) (⇑ σ) (⇑ σ')
-    (Δ ,, vass na A.[σ]) (Δ' ,, vass na A.[σ']).
+  conv_subst (Γ ,, vass na s A) (Γ' ,, vass na s A) (⇑ σ) (⇑ σ')
+    (Δ ,, vass na s A.[σ]) (Δ' ,, vass na s A.[σ']).
 Proof using wfΣ.
   intros hj hA hconv.
   pose proof (hj' := cs_src_lt h hj).
   pose proof (hA' := cs_src_typing h hA).
-  assert (w1 : wf_local Σ (Δ ,, vass na A.[σ])).
+  assert (w1 : wf_local Σ (Δ ,, vass na s A.[σ])).
   { constructor; [exact (cs_wf h)|].
-    exact (lt_sc_inst (j := j_vass na A) hj (cs_wf h) (cs_left h)). }
-  assert (w2 : wf_local Σ (Δ' ,, vass na A.[σ'])).
+    exact (lt_sc_inst (j := j_vass_s na A s) hj (cs_wf h) (cs_left h)). }
+  assert (w2 : wf_local Σ (Δ' ,, vass na s A.[σ'])).
   { constructor; [exact (cs_wf' h)|].
-    exact (lt_sc_inst (j := j_vass na A) hj' (cs_wf' h) (cs_right h)). }
-  assert (w0 : wf_local Σ (Γ' ,, vass na A))
+    exact (lt_sc_inst (j := j_vass_s na A s) hj' (cs_wf' h) (cs_right h)). }
+  assert (w0 : wf_local Σ (Γ' ,, vass na s A))
     by (constructor; [exact (cs_srcwf h)|exact hj']).
   refine {| cs_wf := w1 ; cs_wf' := w2 ; cs_srcwf := w0 |}.
   - exact (well_subst_Up (Σ := Σ) w1 (cs_left h)).
@@ -398,7 +398,7 @@ Proof using wfΣ.
     eapply all_decls_alpha_vass; [reflexivity|].
     split; [|exact hA'].
     exact (cumul_Refl typing Σ Γ' _ A (tSort s) hA').
-  - exact (conv_subst_Up_gen (d := vass na A) h w1).
+  - exact (conv_subst_Up_gen (d := vass na s A) h w1).
 Qed.
 
 (** And under a definition.  This is the case that refuted the single-target
@@ -406,25 +406,27 @@ Qed.
     [well_subst_Up'] builds, and no [usubst] is asked of it in the other. *)
 Lemma conv_subst_Up' {Γ Γ' Δ Δ' σ σ'} (h : conv_subst Γ Γ' σ σ' Δ Δ')
     {na : aname} {b B s} :
-  lift_typing1 (typing Σ) Γ (j_vdef na b B) ->
+  lift_typing1 (typing Σ) Γ (Judge (Some b) B (Some s) (Some na.(binder_relevance))) ->
   Σ ;;; Γ |- B : tSort s ->
   Σ ;;; Γ |- b : B ->
   @cumulSpec0 cf typing Σ Δ Conv B.[σ] B.[σ'] (tSort s) ->
   @cumulSpec0 cf typing Σ Δ Conv b.[σ] b.[σ'] B.[σ] ->
-  conv_subst (Γ ,, vdef na b B) (Γ' ,, vdef na b B) (⇑ σ) (⇑ σ')
-    (Δ ,, vdef na b.[σ] B.[σ]) (Δ' ,, vdef na b.[σ'] B.[σ']).
+  conv_subst (Γ ,, vdef na s b B) (Γ' ,, vdef na s b B) (⇑ σ) (⇑ σ')
+    (Δ ,, vdef na s b.[σ] B.[σ]) (Δ' ,, vdef na s b.[σ'] B.[σ']).
 Proof using wfΣ.
   intros hj hB hb hconvB hconvb.
   pose proof (hj' := cs_src_lt h hj).
   pose proof (hB' := cs_src_typing h hB).
   pose proof (hb'0 := cs_src_typing h hb).
-  assert (w1 : wf_local Σ (Δ ,, vdef na b.[σ] B.[σ])).
+  assert (w1 : wf_local Σ (Δ ,, vdef na s b.[σ] B.[σ])).
   { constructor; [exact (cs_wf h)|].
-    exact (lt_sc_inst (j := j_vdef na b B) hj (cs_wf h) (cs_left h)). }
-  assert (w2 : wf_local Σ (Δ' ,, vdef na b.[σ'] B.[σ'])).
+    exact (lt_sc_inst (j := Judge (Some b) B (Some s) (Some na.(binder_relevance)))
+             hj (cs_wf h) (cs_left h)). }
+  assert (w2 : wf_local Σ (Δ' ,, vdef na s b.[σ'] B.[σ'])).
   { constructor; [exact (cs_wf' h)|].
-    exact (lt_sc_inst (j := j_vdef na b B) hj' (cs_wf' h) (cs_right h)). }
-  assert (w0 : wf_local Σ (Γ' ,, vdef na b B))
+    exact (lt_sc_inst (j := Judge (Some b) B (Some s) (Some na.(binder_relevance)))
+             hj' (cs_wf' h) (cs_right h)). }
+  assert (w0 : wf_local Σ (Γ' ,, vdef na s b B))
     by (constructor; [exact (cs_srcwf h)|exact hj']).
   assert (hBs : Σ ;;; Δ |- B.[σ] : tSort s)
     by exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hB).
@@ -444,7 +446,7 @@ Proof using wfΣ.
     eapply all_decls_alpha_vdef; [reflexivity| |].
     + split; [|exact hb'0]. exact (cumul_Refl typing Σ Γ' Conv b B hb'0).
     + split; [|exact hB']. exact (cumul_Refl typing Σ Γ' _ B (tSort s) hB').
-  - exact (conv_subst_Up_gen (d := vdef na b B) h w1).
+  - exact (conv_subst_Up_gen (d := vdef na s b B) h w1).
 Qed.
 
 (** Pointwise equality of the two substitutions.  The [⇑^0] and [⇑^(S n)]
@@ -479,18 +481,21 @@ Proof using wfΣ.
     eapply conv_subst_ext;
       [symmetry; exact (Upn_0 σ)|symmetry; exact (Upn_0 σ')|exact h].
   - rename X into hd. rw !inst_context_snoc.
-    destruct decl as [na [b|] A]; cbn in hd |- *.
-    + destruct hd as [hb (s & hA & _ & rA)]; cbn in hb, hA.
-      assert (hj : lift_typing1 (typing Σ) (Γ ,,, Δ0) (j_vdef na b A)).
-      { split; [exact hb.1|]. exists s. split; [exact hA.1|].
+    (* the declaration records its sort, and [wf_local] types it AT that sort,
+       so the judgement the extension asks for is the one in hand *)
+    destruct decl as [na [b|] A ds]; cbn in hd |- *.
+    + destruct hd as [hb (s & hA & e & rA)]; cbn in hb, hA, e; subst s.
+      assert (hj : lift_typing1 (typing Σ) (Γ ,,, Δ0)
+                     (Judge (Some b) A (Some ds) (Some na.(binder_relevance)))).
+      { split; [exact hb.1|]. exists ds. split; [exact hA.1|].
         split; [reflexivity|exact rA]. }
       eapply conv_subst_ext;
         [symmetry; exact (Upn_S σ #|Δ0|)|symmetry; exact (Upn_S σ' #|Δ0|)|].
       exact (conv_subst_Up' IHw hj hA.1 hb.1
                (hA.2 _ _ _ _ _ IHw) (hb.2 _ _ _ _ _ IHw)).
-    + destruct hd as [_ (s & hA & _ & rA)]; cbn in hA.
-      assert (hj : lift_typing1 (typing Σ) (Γ ,,, Δ0) (j_vass na A)).
-      { split; [exact tt|]. exists s. split; [exact hA.1|].
+    + destruct hd as [_ (s & hA & e & rA)]; cbn in hA, e; subst s.
+      assert (hj : lift_typing1 (typing Σ) (Γ ,,, Δ0) (j_vass_s na A ds)).
+      { split; [exact tt|]. exists ds. split; [exact hA.1|].
         split; [reflexivity|exact rA]. }
       eapply conv_subst_ext;
         [symmetry; exact (Upn_S σ #|Δ0|)|symmetry; exact (Upn_S σ' #|Δ0|)|].
@@ -523,43 +528,39 @@ Proof using All.
     + reflexivity.
     + exact (lt_sc_inst (j := j_vass_s na A s1) (lt_fst X) (cs_wf h) (cs_left h)).
     + exact hconvA.
-    + exact (ihB _ _ _ _ _ (conv_subst_Up h (lift_sorting_forget_univ (lt_fst X)) hA hconvA)).
+    + exact (ihB _ _ _ _ _ (conv_subst_Up h (lt_fst X) hA hconvA)).
 
   (* T4. type_Lambda.  [cumul_Lambda] sorts the codomain, which validity
      supplies; the sort of the domain is read off the judgement. *)
-  - intros Γ na A t B X ht iht Γ' Δ Δ' σ σ' h.
-    destruct X as [_ (sA & hA & _ & rA)]. cbn in hA.
-    assert (hjA : lift_typing1 (typing Σ) Γ (j_vass na A)).
-    { split; [exact tt|]. exists sA. split; [exact hA.1|]. split; [reflexivity|exact rA]. }
+  - intros Γ na A t B sA sB X hB ihB ht iht Γ' Δ Δ' σ σ' h.
+    destruct X as [_ (s0 & hA & e0 & rA)]. cbn in hA, e0. subst s0.
     assert (hjAs : lift_typing1 (typing Σ) Γ (j_vass_s na A sA)).
     { split; [exact tt|]. exists sA. split; [exact hA.1|]. split; [reflexivity|exact rA]. }
     pose proof (hconvA := hA.2 _ _ _ _ _ h). cbn in hconvA.
-    destruct (validity_mod gv ht) as (_ & sB & hBs & _). cbn in hBs.
     pose proof (hjAi := lt_sc_inst (j := j_vass_s na A sA) hjAs (cs_wf h) (cs_left h)).
-    assert (wext : wf_local Σ (Δ ,, vass na A.[σ]))
-      by (constructor; [exact (cs_wf h)|exact (lift_sorting_forget_univ hjAi)]).
+    assert (wext : wf_local Σ (Δ ,, vass na sA A.[σ]))
+      by (constructor; [exact (cs_wf h)|exact hjAi]).
+    pose proof (hup := conv_subst_Up h hjAs hA.1 hconvA).
     sigma. eapply cumul_Lambda.
     + reflexivity.
     + exact hjAi.
     + exact hconvA.
-    + exact (type_inst (wfΣ := wfΣ) wext (well_subst_Up (Σ := Σ) wext (cs_left h)) hBs).
-    + exact (iht _ _ _ _ _ (conv_subst_Up h hjA hA.1 hconvA)).
+    (* the codomain is COMPARED, which is the induction hypothesis for it *)
+    + exact (ihB _ _ _ _ _ hup).
+    + exact (iht _ _ _ _ _ hup).
 
   (* T5. type_LetIn.  [conv_subst_Up'] is what makes this case go through:
      each substitution is a [well_subst] into its OWN [vdef] extension. *)
-  - intros Γ na b B t A X ht iht Γ' Δ Δ' σ σ' h.
-    destruct X as [hb (sB & hB & _ & rB)]. cbn in hb, hB.
+  - intros Γ na b B t A sB X ht iht Γ' Δ Δ' σ σ' h.
+    destruct X as [hb (s0 & hB & e0 & rB)]. cbn in hb, hB, e0. subst s0.
     assert (hjBs : lift_typing1 (typing Σ) Γ
                      (Judge (Some b) B (Some sB) (Some na.(binder_relevance)))).
-    { split; [exact hb.1|]. exists sB. split; [exact hB.1|].
-      split; [reflexivity|exact rB]. }
-    assert (hjB : lift_typing1 (typing Σ) Γ (j_vdef na b B)).
     { split; [exact hb.1|]. exists sB. split; [exact hB.1|].
       split; [reflexivity|exact rB]. }
     pose proof (hconvB := hB.2 _ _ _ _ _ h). cbn in hconvB.
     pose proof (hconvb := hb.2 _ _ _ _ _ h).
     destruct (validity_mod gv ht) as (_ & s2 & hA2 & _). cbn in hA2.
-    pose proof (hup := conv_subst_Up' h hjB hB.1 hb.1 hconvB hconvb).
+    pose proof (hup := conv_subst_Up' h hjBs hB.1 hb.1 hconvB hconvb).
     sigma. eapply cumul_LetIn.
     + reflexivity.
     + exact (lt_sc_inst hjBs (cs_wf h) (cs_left h)).
@@ -945,18 +946,18 @@ Qed.
 
 Inductive conv_subslet (Γ : context) : list term -> list term -> context -> Type :=
 | conv_subslet_nil : conv_subslet Γ [] [] []
-| conv_subslet_ass Δ s s' (na : aname) T a a' :
+| conv_subslet_ass Δ s s' (na : aname) sT T a a' :
     conv_subslet Γ s s' Δ ->
     Σ ;;; Γ |- a : subst0 s T ->
     Σ ;;; Γ |- a' : subst0 s' T ->
     @cumulSpec0 cf typing Σ Γ Conv a a' (subst0 s T) ->
-    conv_subslet Γ (a :: s) (a' :: s') (Δ ,, vass na T)
-| conv_subslet_def Δ s s' (na : aname) T b :
+    conv_subslet Γ (a :: s) (a' :: s') (Δ ,, vass na sT T)
+| conv_subslet_def Δ s s' (na : aname) sT T b :
     conv_subslet Γ s s' Δ ->
     Σ ;;; Γ |- subst0 s b : subst0 s T ->
     Σ ;;; Γ |- subst0 s' b : subst0 s' T ->
     @cumulSpec0 cf typing Σ Γ Conv (subst0 s b) (subst0 s' b) (subst0 s T) ->
-    conv_subslet Γ (subst0 s b :: s) (subst0 s' b :: s') (Δ ,, vdef na b T).
+    conv_subslet Γ (subst0 s b :: s) (subst0 s' b :: s') (Δ ,, vdef na sT b T).
 Derive Signature for conv_subslet.
 
 (** Shifting past the head of a substitution list; definitional, and stated
@@ -1083,8 +1084,8 @@ Definition conv_ctx_rel (Γ : context) (Ξ0 Ξ1 : context) : Type :=
 
 (** Inversion at an assumption, with names of our own: [depelim] renames the
     substitution lists and the proof below has to refer to them. *)
-Lemma conv_subslet_ass_inv {Γ ss ss' Ξ} {na : aname} {T} :
-  conv_subslet Γ ss ss' (Ξ ,, vass na T) ->
+Lemma conv_subslet_ass_inv {Γ ss ss' Ξ} {na : aname} {sT T} :
+  conv_subslet Γ ss ss' (Ξ ,, vass na sT T) ->
   ∑ a a' s0 s0', (ss = a :: s0) × (ss' = a' :: s0')
     × conv_subslet Γ s0 s0' Ξ
     × (Σ ;;; Γ |- a : subst0 s0 T) × (Σ ;;; Γ |- a' : subst0 s0' T)
@@ -1237,19 +1238,19 @@ Qed.
 Inductive conv_subslet2 (Γ : context)
   : list term -> list term -> context -> context -> Type :=
 | conv_subslet2_nil : conv_subslet2 Γ [] [] [] []
-| conv_subslet2_ass Δ Δ' s s' (na na' : aname) T T' a a' :
+| conv_subslet2_ass Δ Δ' s s' (na na' : aname) sT sT' T T' a a' :
     conv_subslet2 Γ s s' Δ Δ' ->
     Σ ;;; Γ |- a : subst0 s T ->
     Σ ;;; Γ |- a' : subst0 s' T' ->
     @cumulSpec0 cf typing Σ Γ Conv a a' (subst0 s T) ->
-    conv_subslet2 Γ (a :: s) (a' :: s') (Δ ,, vass na T) (Δ' ,, vass na' T')
-| conv_subslet2_def Δ Δ' s s' (na na' : aname) T T' b b' :
+    conv_subslet2 Γ (a :: s) (a' :: s') (Δ ,, vass na sT T) (Δ' ,, vass na' sT' T')
+| conv_subslet2_def Δ Δ' s s' (na na' : aname) sT sT' T T' b b' :
     conv_subslet2 Γ s s' Δ Δ' ->
     Σ ;;; Γ |- subst0 s b : subst0 s T ->
     Σ ;;; Γ |- subst0 s' b' : subst0 s' T' ->
     @cumulSpec0 cf typing Σ Γ Conv (subst0 s b) (subst0 s' b') (subst0 s T) ->
     conv_subslet2 Γ (subst0 s b :: s) (subst0 s' b' :: s')
-      (Δ ,, vdef na b T) (Δ' ,, vdef na' b' T').
+      (Δ ,, vdef na sT b T) (Δ' ,, vdef na' sT' b' T').
 Derive Signature for conv_subslet2.
 
 Lemma conv_subslet2_left {Γ s s' Δ Δ'} :
@@ -1332,8 +1333,8 @@ Proof using All.
 Qed.
 
 (** Inversions with names of our own, as for [conv_subslet_ass_inv]. *)
-Lemma context_subst_ass_inv {Ξ args ss} {na : aname} {T} :
-  context_subst (Ξ ,, vass na T) args ss ->
+Lemma context_subst_ass_inv {Ξ args ss} {na : aname} {sT T} :
+  context_subst (Ξ ,, vass na sT T) args ss ->
   ∑ a args0 s0, (args = args0 ++ [a]) × (ss = a :: s0)
                 × context_subst Ξ args0 s0.
 Proof using Type.
@@ -1341,20 +1342,20 @@ Proof using Type.
   split; [reflexivity|]. split; [reflexivity|]. assumption.
 Qed.
 
-Lemma context_subst_def_inv {Ξ args ss} {na : aname} {b T} :
-  context_subst (Ξ ,, vdef na b T) args ss ->
+Lemma context_subst_def_inv {Ξ args ss} {na : aname} {sT b T} :
+  context_subst (Ξ ,, vdef na sT b T) args ss ->
   ∑ s0, (ss = subst0 s0 b :: s0) × context_subst Ξ args s0.
 Proof using Type.
   intro h. depelim h. eexists _. split; [reflexivity|]. assumption.
 Qed.
 
-Lemma subslet_ass_inv {Γ ss Ξ} {na : aname} {T a} :
-  subslet Σ Γ (a :: ss) (Ξ ,, vass na T) ->
+Lemma subslet_ass_inv {Γ ss Ξ} {na : aname} {sT T a} :
+  subslet Σ Γ (a :: ss) (Ξ ,, vass na sT T) ->
   subslet Σ Γ ss Ξ × (Σ ;;; Γ |- a : subst0 ss T).
 Proof using Type. intro h. depelim h. now split. Qed.
 
-Lemma subslet_def_inv {Γ ss Ξ} {na : aname} {b T x} :
-  subslet Σ Γ (x :: ss) (Ξ ,, vdef na b T) ->
+Lemma subslet_def_inv {Γ ss Ξ} {na : aname} {sT b T x} :
+  subslet Σ Γ (x :: ss) (Ξ ,, vdef na sT b T) ->
   subslet Σ Γ ss Ξ × (Σ ;;; Γ |- subst0 ss b : subst0 ss T).
 Proof using Type. intro h. depelim h. now split. Qed.
 
@@ -1444,25 +1445,25 @@ Proof using Type. now intros _ h. Qed.
 Lemma conv_subst_Up2 {Γ Γ' Δ Δ' σ σ'} (h : conv_subst Γ Γ' σ σ' Δ Δ')
     {na na' : aname} {A A' s} :
   eq_binder_annot na na' ->
-  lift_typing1 (typing Σ) Γ (j_vass na A) ->
-  lift_typing1 (typing Σ) Γ (j_vass na' A') ->
+  lift_typing1 (typing Σ) Γ (j_vass_s na A s) ->
+  lift_typing1 (typing Σ) Γ (j_vass_s na' A' s) ->
   Σ ;;; Γ |- A : tSort s ->
   Σ ;;; Γ |- A' : tSort s ->
   @cumulSpec0 cf typing Σ Γ Conv A A' (tSort s) ->
   @cumulSpec0 cf typing Σ Δ Conv A.[σ] A'.[σ'] (tSort s) ->
-  conv_subst (Γ ,, vass na A) (Γ' ,, vass na' A') (⇑ σ) (⇑ σ')
-    (Δ ,, vass na A.[σ]) (Δ' ,, vass na' A'.[σ']).
+  conv_subst (Γ ,, vass na s A) (Γ' ,, vass na' s A') (⇑ σ) (⇑ σ')
+    (Δ ,, vass na s A.[σ]) (Δ' ,, vass na' s A'.[σ']).
 Proof using wfΣ.
   intros eqna hj hj' hA hA' hsrc htgt.
   pose proof (hjp := cs_src_lt h hj').
   pose proof (hA'p := cs_src_typing h hA').
-  assert (w1 : wf_local Σ (Δ ,, vass na A.[σ])).
+  assert (w1 : wf_local Σ (Δ ,, vass na s A.[σ])).
   { constructor; [exact (cs_wf h)|].
-    exact (lt_sc_inst (j := j_vass na A) hj (cs_wf h) (cs_left h)). }
-  assert (w2 : wf_local Σ (Δ' ,, vass na' A'.[σ'])).
+    exact (lt_sc_inst (j := j_vass_s na A s) hj (cs_wf h) (cs_left h)). }
+  assert (w2 : wf_local Σ (Δ' ,, vass na' s A'.[σ'])).
   { constructor; [exact (cs_wf' h)|].
-    exact (lt_sc_inst (j := j_vass na' A') hjp (cs_wf' h) (cs_right h)). }
-  assert (w0 : wf_local Σ (Γ' ,, vass na' A'))
+    exact (lt_sc_inst (j := j_vass_s na' A' s) hjp (cs_wf' h) (cs_right h)). }
+  assert (w0 : wf_local Σ (Γ' ,, vass na' s A'))
     by (constructor; [exact (cs_srcwf h)|exact hjp]).
   refine {| cs_wf := w1 ; cs_wf' := w2 ; cs_srcwf := w0 |}.
   - exact (well_subst_Up (Σ := Σ) w1 (cs_left h)).
@@ -1476,34 +1477,36 @@ Proof using wfΣ.
     split; [|exact (cs_src_typing h hA)].
     eapply cumul_Sym.
     exact (context_cumulativity_cumulSpec0 (cs_src h) (cs_srcwf h) hsrc).
-  - exact (conv_subst_Up_gen (d := vass na A) h w1).
+  - exact (conv_subst_Up_gen (d := vass na s A) h w1).
 Qed.
 
 Lemma conv_subst_Up2' {Γ Γ' Δ Δ' σ σ'} (h : conv_subst Γ Γ' σ σ' Δ Δ')
     {na na' : aname} {b b' B B' s} :
   eq_binder_annot na na' ->
-  lift_typing1 (typing Σ) Γ (j_vdef na b B) ->
-  lift_typing1 (typing Σ) Γ (j_vdef na' b' B') ->
+  lift_typing1 (typing Σ) Γ (Judge (Some b) B (Some s) (Some na.(binder_relevance))) ->
+  lift_typing1 (typing Σ) Γ (Judge (Some b') B' (Some s) (Some na'.(binder_relevance))) ->
   Σ ;;; Γ |- B : tSort s ->
   Σ ;;; Γ |- B' : tSort s ->
   @cumulSpec0 cf typing Σ Γ Conv B B' (tSort s) ->
   @cumulSpec0 cf typing Σ Γ Conv b b' B ->
   @cumulSpec0 cf typing Σ Δ Conv B.[σ] B'.[σ'] (tSort s) ->
   @cumulSpec0 cf typing Σ Δ Conv b.[σ] b'.[σ'] B.[σ] ->
-  conv_subst (Γ ,, vdef na b B) (Γ' ,, vdef na' b' B') (⇑ σ) (⇑ σ')
-    (Δ ,, vdef na b.[σ] B.[σ]) (Δ' ,, vdef na' b'.[σ'] B'.[σ']).
+  conv_subst (Γ ,, vdef na s b B) (Γ' ,, vdef na' s b' B') (⇑ σ) (⇑ σ')
+    (Δ ,, vdef na s b.[σ] B.[σ]) (Δ' ,, vdef na' s b'.[σ'] B'.[σ']).
 Proof using wfΣ.
   intros eqna hj hj' hB hB' hsrcB hsrcb htgtB htgtb.
   pose proof (hjp := cs_src_lt h hj').
   pose proof (hB'p := cs_src_typing h hB').
   pose proof (hBp := cs_src_typing h hB).
-  assert (w1 : wf_local Σ (Δ ,, vdef na b.[σ] B.[σ])).
+  assert (w1 : wf_local Σ (Δ ,, vdef na s b.[σ] B.[σ])).
   { constructor; [exact (cs_wf h)|].
-    exact (lt_sc_inst (j := j_vdef na b B) hj (cs_wf h) (cs_left h)). }
-  assert (w2 : wf_local Σ (Δ' ,, vdef na' b'.[σ'] B'.[σ'])).
+    exact (lt_sc_inst (j := Judge (Some b) B (Some s) (Some na.(binder_relevance)))
+             hj (cs_wf h) (cs_left h)). }
+  assert (w2 : wf_local Σ (Δ' ,, vdef na' s b'.[σ'] B'.[σ'])).
   { constructor; [exact (cs_wf' h)|].
-    exact (lt_sc_inst (j := j_vdef na' b' B') hjp (cs_wf' h) (cs_right h)). }
-  assert (w0 : wf_local Σ (Γ' ,, vdef na' b' B'))
+    exact (lt_sc_inst (j := Judge (Some b') B' (Some s) (Some na'.(binder_relevance)))
+             hjp (cs_wf' h) (cs_right h)). }
+  assert (w0 : wf_local Σ (Γ' ,, vdef na' s b' B'))
     by (constructor; [exact (cs_srcwf h)|exact hjp]).
   assert (hBs : Σ ;;; Δ |- B.[σ] : tSort s)
     by exact (type_inst (wfΣ := wfΣ) (cs_wf h) (cs_left h) hB).
@@ -1532,7 +1535,7 @@ Proof using wfΣ.
       eapply cumul_Sym. exact hsrcbp.
     + split; [|exact hBp].
       eapply cumul_Sym. exact hsrcBp.
-  - exact (conv_subst_Up_gen (d := vdef na b B) h w1).
+  - exact (conv_subst_Up_gen (d := vdef na s b B) h w1).
 Qed.
 
 Lemma lt_cumul_ctx {Γ Γ' j} :
