@@ -322,6 +322,47 @@ repairs, among them `declared_inductive_closed_type`, which now meets the
 using it and no longer do, and `PCUICGuardCondition.v` dropped the one axiom
 that mentions `red1`.
 
+### Fully applied inductive types and constructors, 2026-09-25
+
+A second syntax change lands on top of the annotation, and it interrupts the
+file-by-file port above rather than following it: `tInd ind u args` and
+`tConstruct ind n u args` carry their arguments. An inductive type carries its
+parameters and its indices, a constructor carries the parameters and its own
+arguments, and the typing rules require the argument list to fill the telescope
+the declaration gives, so nothing applies either node any further.
+
+The arguments are PLAIN terms. The annotation of a `tApp` exists because the
+product that node walks through is not a function of the head and the argument;
+the telescope a saturated node walks is a function of the node, since the
+declaration supplies it, so uniqueness of typing holds with no annotation on
+these arguments. That removes the annotation from the predicate's `pparams` and
+`pindices` and from the parameters of `tProj` as well, since the scrutinee's type
+is a `tInd` node rather than a `mkApps` of a spine.
+
+What this costs is the representation of a block inside its own constructor
+types. `inds` built a substitution of `tInd` nodes for the variables of
+`arities_context`, and no substitution can build a saturated node, so a
+constructor type NAMES its block at the block's abstract instance, `cstr_type`
+is closed, `type_of_constructor` is a universe substitution alone, and
+`arities_context` and `inds` are deleted. A constructor is then typed in
+`arities_env Σ kn mdecl`, the environment extended with the block's arities and
+with its constructors and projections removed, which is what Lean's kernel does
+and what keeps the well-formedness of a global environment from depending on
+itself. Positivity is restated over named occurrences with a new signature
+test, `no_ind_occ`. All of this is recorded, with what forces each piece, in
+[`TO_REVIEW.md`](TO_REVIEW.md), together with the one obligation it leaves: a
+weakening from the arities-extended environment to the full one, which the
+weakening layer has to gain before `PCUICValidityCtor.v` can use `on_ctype`.
+
+The state of this second pass: all 25 files of `common` compile, and so does
+`PCUICAst.v`, whose traversals now descend into the arguments of the two nodes
+and which defines `no_ind_occ`. Everything downstream of it is to be re-ported,
+starting where the first pass started, with `PCUICAstUtils.v` and
+`Syntax/PCUICCases.v`; the files the first pass had already finished need a
+second visit, and the rules that read the two nodes, `type_Ind`,
+`type_Construct`, `cumul_Ind`, `cumul_Construct`, iota and the `compare_term`
+cases, are where the substance of it is.
+
 ### Endpoint typing by a direct induction
 
 Once the port reaches it, `Conversion/PCUICCumulTyping.v` should be rewritten.
