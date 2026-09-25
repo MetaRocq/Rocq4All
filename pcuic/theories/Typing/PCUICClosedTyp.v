@@ -202,9 +202,17 @@ Proof.
     rw closedn_ctx_cons in H0.
     now move/andP: H0 => [H0 _]. simpl in H2; lia.
 
+  (* [type_LetIn] types a let by its zeta reduct, so this case substitutes the
+     definition into the body's type. *)
+  - intuition auto.
+    generalize (closedn_subst [b] #|Γ| 0 b'_ty). rw Nat.add_0_r.
+    move=> Hs. apply: Hs => /=; [now rw andb_true_r|].
+    rw Nat.add_1_r. auto.
+
+  (* [type_App]: the conclusion type is the codomain under the argument. *)
   - intuition auto.
     generalize (closedn_subst [u] #|Γ| 0 B). rw Nat.add_0_r.
-    move=> Hs. apply: Hs => /=. simpl. rw H1 => //.
+    move=> Hs. apply: Hs => /=; [now rw andb_true_r|].
     rw Nat.add_1_r. auto.
 
   - unshelve eapply declared_constant_to_gen in H0; tea.
@@ -214,11 +222,13 @@ Proof.
     simpl in *.
     eauto using closed_upwards with arith.
 
-  - rw closedn_subst_instance.
-    eapply declared_inductive_inv in X0; eauto with extends.
-    apply onArity in X0.
-    rw /on_type_rel /lift_wfb_term /= in X0.
-    intuition eauto using closed_upwards with arith.
+  (* [type_Ind]: the node is SATURATED, so what has to be closed is its
+     arguments, which the [ctx_inst] premise gives one by one; its type is a
+     sort, which is closed outright.  The declaration's arity does not come into
+     it any more. *)
+  - split; [|reflexivity].
+    match goal with H : ctx_inst _ _ args _ |- _ => induction H; cbn; auto end.
+    now move/andP: t0.2 => [] ->.
 
   - destruct isdecl as [Hidecl Hcdecl].
     apply closedn_subst0.
