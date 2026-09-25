@@ -461,10 +461,29 @@ scrutinee, and it is the one place where the criterion for the annotation (a
 node carries what its rule speaks about) has not yet been applied to a
 reduction rule.
 
-If that works, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
+**Both rules now carry it, 2026-09-25.** The walk is `ctx_inst (typing Σ) Γ args
+(List.rev (cstr_telescope ind mdecl cdecl v))` where `v` is the instance the
+CONSUMER records, together with `cstr_node_type ind mdecl cdecl v args = <the
+scrutinee's type>`. The walk is what gives the reduct's substitution; the
+equation is what splits `args` into the consumer's parameters and pins the
+indices, and it is the half that injectivity used to supply. `PCUICCumulSize.v`
+measures the walk, so a case of the induction gets the induction hypothesis at
+each argument.
+
+The proof itself is still blocked, and not on anything the annotation can fix.
+`cumul_typing` is the 81st file of the build and the port reaches the 34th; every
+congruence needs substitution congruence for `cumulSpec0`
+(`Typing/PCUICSubstCongr.v`) and context conversion
+(`Typing/PCUICContextConversionTyp.v`), because a congruence concludes at
+`B {0 := u}` while `type_App` types the right endpoint at `B' {0 := u'}`. Reaching
+`PCUICValidity.v` means porting 19 files, about 14,000 lines. That is the next
+thing standing between here and the proof.
+
+Once it is proved, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
 `PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
 dependency graph of Property 1, which is a large part of what the port would
-otherwise have to carry.
+otherwise have to carry, and `cumul_typing` should move out of the normalization
+block of `Conversion/` to just after `PCUICValidity.v`.
 
 `closedn_app_spine` is the first lemma about a COMPUTED spine, and it is the
 shape to expect for the rest of the port. An application's annotations are not
@@ -774,12 +793,22 @@ files are upstream of `Conversion/PCUICCoFixCaseTyping.v`, where the statement
 is proved. That is the honest position: the premise cannot be discharged at
 the layer that now carries it, and it is discharged one layer out.
 
-Decorations 1 and 2, `cumul_iota_rel` and `cumul_proj` carrying a `ctx_inst`
-over the constructor's telescope and `type_Proj` carrying the parameter
-subslet, are not started. They are the ones that remove `SortCoherence`,
-Property 1 in its sorted form, and `IndParamsStatement`, and they are larger
-than this one, because their premises are spine data rather than a single
-typing derivation.
+Decorations 1 and 2 are done, 2026-09-25, on top of the fully applied nodes.
+`cumul_iota_rel` and `cumul_proj` each carry a `ctx_inst` of the constructor
+node's arguments over the constructor's telescope, at the instance the CONSUMER
+records (the predicate's for iota, the projection node's for a projection), and
+an equation saying that the constructor node's declared type at that instance is
+the type the scrutinee is used at. The three files that state the two relations
+and measure them, `PCUICCumulativitySpec.v`, `PCUICTyping.v` and
+`PCUICCumulSize.v`, compile with them; what forces each premise is recorded in
+[`TO_REVIEW.md`](TO_REVIEW.md).
+
+Saturating the nodes made those premises cheap to state: a `ctx_inst` of plain
+terms over a declared telescope, the same shape `case_side_conditions` already
+carried, where the spine formulation this section anticipated would have had to
+compare annotations. `type_Proj` carrying the parameter subslet is not done and
+is no longer needed for `cumul_typing`, since `cumul_proj` carries the walk
+itself.
 
 ## 2. Prove completeness using unary normalization
 

@@ -180,11 +180,13 @@ Section CumulSize.
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ h) (tsize _ _ _ _ hB)))
     (* 19 *) | cumul_rel _ _ _ w _ _ => S (All_local_env_size (tsize Σ) _ w)
-    (* 20 *) | cumul_iota_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Ht Hrel Hret Hside Hbrty _ _ =>
+    (* 20 *) | cumul_iota_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+                    Ht Hrel _ Hcargs _ Hret Hside Hbrty _ _ =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (is_relevant_size tsize Hrel)
+                    (mx (ctx_inst_size _ tsize Hcargs)
                     (mx (tsize _ _ _ _ Hret)
-                    (mx (csc_size tsize Hside) (cbt_size tsize Hbrty)))))
+                    (mx (csc_size tsize Hside) (cbt_size tsize Hbrty))))))
     (* 21 *) | cumul_iota_irrel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Ht Hirr Hret Hside Hbrty _ _ _ Hconv _ _ =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (is_irrelevant_size tsize Hirr)
@@ -198,7 +200,8 @@ Section CumulSize.
                  S (mx (tsize _ _ _ _ Ht) (tsize _ _ _ _ Hr))
     (* 24 *) | cumul_cofix_proj _ _ _ _ _ _ _ _ _ _ Ht _ => S (tsize _ _ _ _ Ht)
     (* 25 *) | cumul_delta _ _ _ _ _ Ht _ => S (tsize _ _ _ _ Ht)
-    (* 26 *) | cumul_proj _ _ _ _ _ _ _ _ Ht _ => S (tsize _ _ _ _ Ht)
+    (* 26 *) | cumul_proj _ _ _ _ _ _ _ _ _ _ _ _ Ht _ _ Hcargs _ =>
+                 S (mx (tsize _ _ _ _ Ht) (ctx_inst_size _ tsize Hcargs))
     (* 27 *) | cumul_PI _ _ _ h1 h2 hirr =>
                  S (mx (tsize _ _ _ _ h1)
                     (mx (tsize _ _ _ _ h2) (is_irrelevant_size tsize hirr)))
@@ -1392,7 +1395,7 @@ Section CombinedInd.
         Pcumul Γ pb (tRel i) (lift0 (S i) body) (lift0 (S i) decl.(decl_type))) ->
 
     (* C20. cumul_iota_rel *)
-    (forall Γ pb ci mdecl idecl c u args p ps brs br indices,
+    (forall Γ pb ci mdecl idecl cdecl c u args p ps brs br indices,
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -1403,6 +1406,11 @@ Section CombinedInd.
                   (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
         is_relevant TPΣ Σ Γ
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+        nth_error idecl.(ind_ctors) c = Some cdecl ->
+        ctx_inst (TPΣ Σ) Γ args
+          (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))) ->
+        cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+          = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
         Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
         Ptyping (Γ ,,, predctx) p.(preturn) (tSort ps) ->
         case_side_conditions (fun _ Δ => wflP Δ) TPΣ Σ Γ ci p ps mdecl idecl indices predctx ->
@@ -1482,12 +1490,17 @@ Section CombinedInd.
         Pcumul Γ pb (tConst c u) body@[u] decl.(cst_type)@[u]) ->
 
     (* C26. cumul_proj *)
-    (forall Γ pb p u pars sp args u' arg T,
+    (forall Γ pb p u pars sp mdecl idecl cdecl pdecl args u' arg T,
         Σ ;;; Γ |- tProj p u pars sp
                      (tConstruct p.(proj_ind) 0 u' args) : T ->
         Ptyping Γ (tProj p u pars sp
                      (tConstruct p.(proj_ind) 0 u' args)) T ->
         nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+        declared_projection Σ p mdecl idecl cdecl pdecl ->
+        ctx_inst (TPΣ Σ) Γ args
+          (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+        cstr_node_type p.(proj_ind) mdecl cdecl u args
+          = tInd p.(proj_ind) u pars ->
         Pcumul Γ pb (tProj p u pars sp
                        (tConstruct p.(proj_ind) 0 u' args))
                     arg T) ->
