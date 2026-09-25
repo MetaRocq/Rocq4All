@@ -354,18 +354,32 @@ test, `no_ind_occ`. All of this is recorded, with what forces each piece, in
 weakening from the arities-extended environment to the full one, which the
 weakening layer has to gain before `PCUICValidityCtor.v` can use `on_ctype`.
 
-The state of this second pass: all 25 files of `common` compile, and so do the
-first thirteen of `pcuic`, in build order `PCUICAst.v`, `PCUICMonadAst.v`,
-`utils/PCUICOnOne.v`, `utils/PCUICPrimitive.v`, `utils/PCUICSize.v`,
-`utils/PCUICAstUtils.v`, `utils/PCUICUtils.v`, `utils/PCUICPretty.v`,
-`Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`, `Syntax/PCUICDepth.v`,
-`Syntax/PCUICLiftSubst.v`, `Syntax/PCUICReflect.v`, `PCUICEquality.v` and
-`Syntax/PCUICPosition.v`. The next file is `PCUICSigmaCalculus.v`, and after it
-the typing and conversion layers, where the substance of the change sits:
-`type_Ind` and `type_Construct` have to require FULL application, by a
-`ctx_inst` of the arguments against the declaration's telescope, and
-`cumul_Ind`, `cumul_Construct`, iota and the `compare_term` cases have to read
-the arguments off the node.
+The state of this second pass: all 25 files of `common` compile, and the build
+of `pcuic` REACHES `PCUICCumulativitySpec.v`, which means every file that one
+depends on is ported. Those are, in build order, `PCUICAst.v`,
+`PCUICMonadAst.v`, `utils/PCUICOnOne.v`, `utils/PCUICPrimitive.v`,
+`utils/PCUICSize.v`, `utils/PCUICAstUtils.v`, `utils/PCUICUtils.v`,
+`utils/PCUICPretty.v`, `Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`,
+`Syntax/PCUICDepth.v`, `Syntax/PCUICLiftSubst.v`, `Syntax/PCUICReflect.v`,
+`PCUICEquality.v`, `Syntax/PCUICPosition.v`, `PCUICSigmaCalculus.v`,
+`Syntax/PCUICUnivSubst.v`, `Syntax/PCUICClosed.v` and
+`Syntax/PCUICOnFreeVars.v`. The files that are not on that dependency path,
+among them `Syntax/PCUICViews.v`, `PCUICContextSubst.v` and the three
+definition files of nameless terms, renaming and instantiation, come after it
+in the build order and have not been revisited.
+
+`PCUICCumulativitySpec.v` is where the substance of the change sits, and it is
+the next file. Each of these reads a fully applied node where it used to read a
+spine: the scrutinee's type is `tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++
+indices)` and not a `mkApps` of it, so `p.(pparams)` and the indices go in as
+plain terms; iota matches `tConstruct ci.(ci_ind) c u args` and hands `args`
+straight to `iota_red`; the two congruences `cumul_Ind` and `cumul_Construct`
+compare the arguments pairwise at `Conv`, at the length the node's own
+variance is read at; `record_eta`, `record_projections` and `make_projections`
+build a node instead of applying a spine, and `cstr_telescope` loses its `inds`
+substitution. `PCUICTyping.v` follows, where `type_Ind` and `type_Construct`
+have to REQUIRE full application, by a `ctx_inst` of the arguments against
+`ind_params ,,, ind_indices` and against `ind_params ,,, cstr_args`.
 
 Three patterns cover most of what the ported files needed, and they are what to
 expect from the rest.
