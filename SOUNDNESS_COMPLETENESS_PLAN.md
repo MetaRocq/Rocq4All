@@ -470,6 +470,39 @@ indices, and it is the half that injectivity used to supply. `PCUICCumulSize.v`
 measures the walk, so a case of the induction gets the induction hypothesis at
 each argument.
 
+### The block, files 1 and 2, and a second finding
+
+`Conversion/PCUICClosedConv.v` compiles. Two things had to change for it.
+
+`closed_constructor_body` of `Syntax/PCUICClosed.v` counted `#|ind_bodies mdecl|`
+extra variables in all three of its clauses, which were the variables of
+`arities_context`. That context is gone, so a constructor's arguments are closed
+under the PARAMETERS alone, its indices under the parameters and its own
+arguments, and its type is CLOSED outright, since it names its block instead of
+taking it from a context of arities. `declared_minductive_closed_inds` goes with
+`inds`: it said that the substitution replacing a block's inductives by `tInd`
+nodes is closed, and there is no such substitution any more.
+`closed_cstr_branch_context_gen` loses its substitution step for the same reason
+and is now just the `expand_lets` step. The whole ported prefix, sixteen files,
+was rebuilt on the new predicate.
+
+`Typing/PCUICClosedTyp.v` is the next file and it turns up the finding.
+`declared_projection_closed_ind` proves `closedn (S (ind_npars mdecl))
+(proj_type pdecl)`, and after the projections substitution it needs the parameters
+that `on_proj_type` puts inside each `tProj` node to be closed under
+`S (ind_npars mdecl)`. They are `to_extended_list_k mdecl.(ind_params) 1`, whose
+de Bruijn indices run up to `#|ind_params|`; the bound is
+`S (context_assumptions (ind_params mdecl))`. The two agree only when the
+parameters hold no let. `proj_type` lives in the context
+`[record value] ,,, smash_context [] ind_params`, of length `1 + ind_npars`, which
+is what `on_projection` and this statement both say, so the parameters a `tProj`
+node records there are the SMASHED ones:
+
+    let params := to_extended_list_k (smash_context [] mdecl.(ind_params)) 1 in
+
+That is a change in `common/theories/EnvironmentTyping.v`, hence a rebuild of
+`common` and of the prefix, so it is left for review rather than taken here.
+
 ### What the direct induction needs, measured rather than guessed
 
 [`PCUICEndpointTyping.v`](pcuic/theories/PCUICEndpointTyping.v) is the new
