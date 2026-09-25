@@ -20,11 +20,11 @@ Lemma declared_projection_closed_ind {cf:checker_flags} {Σ : global_env} {wfΣ 
   closedn (S (ind_npars mdecl)) pdecl.(proj_type).
 Proof.
   intros isdecl X0.
-  pose proof (declared_projection_inv weaken_env_prop_closed wfΣ X0 isdecl) as onp.
-  set (declared_inductive_inv _ wfΣ X0 _) as oib in *.
+  pose proof (declared_projection_inv weaken_env_prop_closed weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl) as onp.
+  set (declared_inductive_inv _ _ wfΣ X0 _) as oib in *.
   clearbody oib. unfold declared_projection in isdecl.
-  have onpars := onParams (declared_minductive_inv weaken_env_prop_closed wfΣ X0 isdecl.p1.p1.p1).
-  have parslen := onNpars (declared_minductive_inv weaken_env_prop_closed wfΣ X0 isdecl.p1.p1.p1).
+  have onpars := onParams (declared_minductive_inv weaken_env_prop_closed weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl.p1.p1.p1).
+  have parslen := onNpars (declared_minductive_inv weaken_env_prop_closed weaken_arities_strictly_decls_prop_closed wfΣ X0 isdecl.p1.p1.p1).
   simpl in onp.
   destruct (ind_ctors idecl) as [|? []] eqn:Heq; try contradiction.
   destruct onp as [_ onp].

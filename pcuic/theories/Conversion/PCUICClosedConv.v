@@ -88,6 +88,19 @@ Lemma weaken_env_prop_closed {cf} :
   weaken_env_prop (lift_typing typing) (fun _ => lift_wfb_term1 (fun Γ t => closedn #|Γ| t)).
 Proof. intros ?. auto. Qed.
 
+(** Closedness does not read the environment, so it is weakenable between the
+    ARITIES environments for the same reason it is weakenable at all. *)
+Lemma weaken_arities_prop_gen_closed {cf} R :
+  weaken_arities_prop_gen (lift_typing typing) R
+    (fun _ => lift_wfb_term1 (fun Γ t => closedn #|Γ| t)).
+Proof. intros ?. auto. Qed.
+
+Definition weaken_arities_prop_closed {cf} := weaken_arities_prop_gen_closed extends.
+Definition weaken_arities_decls_prop_closed {cf} :=
+  weaken_arities_prop_gen_closed extends_decls.
+Definition weaken_arities_strictly_decls_prop_closed {cf} :=
+  weaken_arities_prop_gen_closed strictly_extends_decls.
+
 
 Lemma closedn_ctx_alpha {k ctx ctx'} :
   eq_context_upto_names ctx ctx' ->
@@ -107,23 +120,11 @@ Proof.
   rw closedn_ctx_cons IHX //=.
 Qed.
 
-Lemma declared_minductive_closed_inds {cf} {Σ ind mdecl u} {wfΣ : wf Σ} :
-  declared_minductive Σ (inductive_mind ind) mdecl ->
-  forallb (closedn 0) (inds (inductive_mind ind) u (ind_bodies mdecl)).
-Proof.
-  intros h.
-  unshelve eapply declared_minductive_to_gen in h; tea.
-  red in h.
-  eapply lookup_on_global_env in h. 2: eauto.
-  destruct h as (Σ' & ext & wfΣ' & decl').
-  red in decl'. destruct decl' as [h ? ?].
-  rw inds_spec. rw forallb_rev.
-  unfold mapi.
-  generalize 0 at 1. generalize 0. intros n m.
-  induction h in n, m |- *.
-  - reflexivity.
-  - simpl. eauto.
-Qed.
+(* [declared_minductive_closed_inds] is GONE with [inds].  It said that the
+   substitution replacing a block's inductives, seen as variables of
+   [arities_context], by [tInd] nodes is closed.  A fully applied [tInd] carries
+   its arguments, so no substitution can produce one: a constructor's type NAMES
+   its block instead, and there is no such substitution left to be closed. *)
 
 Lemma closed_cstr_branch_context_gen {cf : checker_flags} {Σ} {wfΣ : wf Σ} {c mdecl cdecl} :
   closed_inductive_decl mdecl ->
@@ -133,10 +134,10 @@ Proof.
   intros cl clc.
   move/andP: cl => [] clpars _.
   move/andP: clc => [] /andP [] clargs clinds cltype.
+  (* [cstr_branch_context] no longer substitutes the block's inductives away,
+     so only the [expand_lets] step is left. *)
   rw /cstr_branch_context /=.
   eapply (closedn_ctx_expand_lets 0) => // /=.
-  eapply (closedn_ctx_subst 0). len. now rw Nat.add_comm.
-  eapply closed_inds.
 Qed.
 
 Lemma closedn_All_local_closed:
