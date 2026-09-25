@@ -354,14 +354,39 @@ test, `no_ind_occ`. All of this is recorded, with what forces each piece, in
 weakening from the arities-extended environment to the full one, which the
 weakening layer has to gain before `PCUICValidityCtor.v` can use `on_ctype`.
 
-The state of this second pass: all 25 files of `common` compile, and so does
-`PCUICAst.v`, whose traversals now descend into the arguments of the two nodes
-and which defines `no_ind_occ`. Everything downstream of it is to be re-ported,
-starting where the first pass started, with `PCUICAstUtils.v` and
-`Syntax/PCUICCases.v`; the files the first pass had already finished need a
-second visit, and the rules that read the two nodes, `type_Ind`,
-`type_Construct`, `cumul_Ind`, `cumul_Construct`, iota and the `compare_term`
-cases, are where the substance of it is.
+The state of this second pass: all 25 files of `common` compile, and so do the
+first thirteen of `pcuic`, in build order `PCUICAst.v`, `PCUICMonadAst.v`,
+`utils/PCUICOnOne.v`, `utils/PCUICPrimitive.v`, `utils/PCUICSize.v`,
+`utils/PCUICAstUtils.v`, `utils/PCUICUtils.v`, `utils/PCUICPretty.v`,
+`Syntax/PCUICCases.v`, `Syntax/PCUICInduction.v`, `Syntax/PCUICDepth.v`,
+`Syntax/PCUICLiftSubst.v`, `Syntax/PCUICReflect.v`, `PCUICEquality.v` and
+`Syntax/PCUICPosition.v`. The next file is `PCUICSigmaCalculus.v`, and after it
+the typing and conversion layers, where the substance of the change sits:
+`type_Ind` and `type_Construct` have to require FULL application, by a
+`ctx_inst` of the arguments against the declaration's telescope, and
+`cumul_Ind`, `cumul_Construct`, iota and the `compare_term` cases have to read
+the arguments off the node.
+
+Three patterns cover most of what the ported files needed, and they are what to
+expect from the rest.
+
+A traversal descends into the arguments of the two nodes, a size or a depth
+measures them, and an induction principle hands out one hypothesis per
+argument where the annotated version handed out three per application node.
+The proofs that walked a spine annotation by annotation now walk a list of
+plain terms, so the tactic that peeled the three fields of an annotation
+(`annot_all` in `Syntax/PCUICLiftSubst.v`, `spine_impl` in `PCUICEquality.v`)
+disappears from them and `solve_all` closes what is left.
+
+A fully applied node's variance comparison is read at the length of ITS OWN
+arguments and not at the `napp` of a surrounding spine, because nothing applies
+such a node. Every proof that turns a comparison around, symmetry,
+transitivity, antisymmetry and `eq_term_upto_univ_napp_flip`, therefore
+rewrites that length along the `All2` of the arguments.
+
+A test that used to decompose an application is a match on the node:
+`isConstruct_app` and `is_ind_app_head` are two lines each, and the lemmas
+about them collapse accordingly.
 
 ### Endpoint typing by a direct induction
 
