@@ -412,6 +412,43 @@ Definition weaken_env_prop_gen
            (P : global_env_ext -> context -> judgment -> Type) :=
   forall Σ Σ' φ, wf Σ -> wf Σ' -> R (Σ, φ) (Σ', φ) -> forall Γ j, P (Σ, φ) Γ j -> P (Σ', φ) Γ j.
 
+(** Weakening a judgement between the two ARITIES environments.
+
+    A constructor's type, its arguments and its indices are typed in
+    [arities_env Σ kn mdecl], the environment with the block's arities declared,
+    which is what lets a constructor's type NAME its own block.  Transporting an
+    [on_global_decl] along an extension therefore asks for the weakening between
+    the two extended environments, and that is what this property is.
+
+    It is kept SEPARATE from [weaken_env_prop_gen] rather than bundled into it,
+    because it is not a consequence of it and is not always available.  The
+    ambient clause demands the well-formedness of both of its environments, and
+    [arities_env Σ' kn mdecl] need not be well formed at the place this is used:
+    [weakening_env_gen_lookup_on_global_env] transports from the PREFIX at which
+    a block was checked, where [kn] is fresh, to the whole environment, which
+    already declares [kn], so the arities declaration shadows the block's own and
+    [fresh_global] fails.  Nor is [extends] preserved by putting the same
+    declaration in front of both, since [extends] tracks the whole
+    [lookup_globals] list and the target's list at [kn] gains an entry.
+
+    A [P] that does not read the environment satisfies it exactly as it satisfies
+    the ambient clause.  For [lift_typing typing] it is an OPEN obligation, the
+    one the fully applied nodes were known to leave, and keeping it a named
+    property is what makes that visible in the type of everything that needs it. *)
+Definition weaken_arities_prop_gen
+           (R : global_env_ext -> global_env_ext -> Type)
+           (P : global_env_ext -> context -> judgment -> Type) :=
+  forall Σ Σ' φ kn mdecl, wf Σ -> wf Σ' -> R (Σ, φ) (Σ', φ) ->
+    forall Γ j, P (arities_env (Σ, φ) kn mdecl) Γ j
+                -> P (arities_env (Σ', φ) kn mdecl) Γ j.
+
+Definition weaken_arities_prop := weaken_arities_prop_gen extends.
+Definition weaken_arities_decls_prop := weaken_arities_prop_gen extends_decls.
+Definition weaken_arities_strictly_decls_prop :=
+  weaken_arities_prop_gen strictly_extends_decls.
+Definition weaken_arities_strictly_on_decls_prop :=
+  weaken_arities_prop_gen extends_strictly_on_decls.
+
 Definition weaken_env_prop_full := weaken_env_prop_full_gen extends.
 Definition weaken_env_decls_prop_full := weaken_env_prop_full_gen extends_decls.
 Definition weaken_env_strictly_decls_prop_full := weaken_env_prop_full_gen strictly_extends_decls.
@@ -479,6 +516,11 @@ End ExtendsWf.
 
 Arguments weaken_env_prop_full_gen : clear implicits.
 Arguments weaken_env_prop_gen : clear implicits.
+Arguments weaken_arities_prop_gen : clear implicits.
+Arguments weaken_arities_prop : clear implicits.
+Arguments weaken_arities_decls_prop : clear implicits.
+Arguments weaken_arities_strictly_on_decls_prop : clear implicits.
+Arguments weaken_arities_strictly_decls_prop : clear implicits.
 Arguments weaken_env_prop_full : clear implicits.
 Arguments weaken_env_decls_prop_full : clear implicits.
 Arguments weaken_env_strictly_on_decls_prop_full : clear implicits.
