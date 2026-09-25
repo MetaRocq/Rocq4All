@@ -599,11 +599,25 @@ satisfies the ambient clause, which is the only instance anything before
 `PCUICValidity.v` needs. For `lift_typing typing` it is the open obligation, now
 stated once under a name instead of blocking a file.
 
-`Typing/PCUICWeakeningEnvTyp.v` is threaded as far as `declared_constant_inv`; the
-rest of the `declared_*_inv` family still needs the same hypothesis passed down.
-The mechanical repairs around it are done: `on_constructor` names the block,
-`on_cargs` lives in the arities environment and over the parameters alone, and the
-predicate's walk is `cumul_ctx_inst_wk` like the two saturated congruences'.
+`Typing/PCUICWeakeningEnvTyp.v` COMPILES, with the obligation as the hypothesis of
+a section holding the `on_declared_*` corollaries, so it shows in the type of each
+of them until it is proved. `weaken_arities_prop_gen_mono` makes one hypothesis at
+`extends` serve the `extends_decls` and `strictly_extends_decls` variants the
+`declared_*_inv` family asks for. The mechanical repairs are done too:
+`on_constructor` names the block, `on_cargs` lives in the arities environment and
+over the parameters alone, and the predicate's walk is `cumul_ctx_inst_wk` like
+the two saturated congruences'.
+
+The obligation is not provable as it stands, and that is the decision left open.
+The transport runs from `arities_env Σ kn mdecl`, where `Σ` is the prefix at which
+the block was checked and `kn` is fresh, to `arities_env Σ' kn mdecl`, where `Σ'`
+already declares the block. The target is not well formed, since `kn` occurs
+twice, and `extends` does not hold between the two, since it tracks the whole
+`lookup_globals` list and the target's list at `kn` gains an entry. The transport
+is nevertheless TRUE: the arities declaration shadows the block's own, so every
+lookup the source can make agrees. Proving it needs a weakening of typing along
+LOOKUP AGREEMENT rather than along `extends`, which the tree does not have; the
+alternative is to change what `arities_env` does when `kn` is already declared.
 
 Once it is proved, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
 `PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
