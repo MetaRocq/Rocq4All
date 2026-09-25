@@ -590,6 +590,33 @@ lemma, `cumul_ctx_inst_length`, which belongs beside `cumul_ctx_inst_All2` in
 `PCUICCumulativitySpec.v` and is stated in the consumer for now so that the
 whole ported prefix does not have to be rebuilt for it.
 
+`Conversion/PCUICRenameConv.v` compiles. Four things moved in it, and one is a
+warning about tactics rather than about the syntax.
+
+A spine is a list of ANNOTATIONS, so `rename_mkApps` and
+`decompose_app_rec_rename` map `map_annot_shift rename shiftn` over it, and
+`isConstruct_app` is a test on the head constructor alone, since a constructor
+node is fully applied and never hides under a spine.
+
+`inds` is gone, so `rename_inds` is deleted; `rename_constructor_body` maps only
+the parameters' length, and `rename_cstr_args` and the last step of
+`rename_cstr_branch_context` shorten accordingly, the latter losing the
+substitution of the block's inductives entirely.
+
+`mkLambda_or_LetIn` threads the body's TYPE and that type's sort, so
+`rename_mkLambda_or_LetIn` carries them, `rename_type_of_lambda_or_LetIn` says
+the type the fold threads commutes with a renaming, and the `it_` versions peel
+the fold with `it_mkLambda_or_LetIn_app` rather than by simplification. The
+`mkProd` version needs one step more: the sort the walk accumulates is
+`sort_of_prod_or_LetIn`, which reads the declaration's own sort.
+
+The tactic warning: rewriting with the POINTWISE equality
+`shiftn 1 (shiftn k f) ≐1 shiftn (S k) f` drags in setoid rewriting and ran a
+compile of this file past nine minutes and eight gigabytes. The shift identity
+is now `rename_shiftn_S`, an equation between two renamings, and even that has
+to be given its arguments explicitly, since the repeating form `rw !` of the
+rewrite loops.
+
 ### What the direct induction needs, measured rather than guessed
 
 [`PCUICEndpointTyping.v`](pcuic/theories/PCUICEndpointTyping.v) is the new

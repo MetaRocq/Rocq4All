@@ -900,7 +900,10 @@ Proof using Type.
     change (rename_decl (shiftn #|ctx| f) a :: rename_context f ctx)
       with ([rename_decl (shiftn #|ctx| f) a] ++ rename_context f ctx).
     rw it_mkLambda_or_LetIn_app /=.
-    rw !rename_shiftn_S rename_type_of_lambda_or_LetIn /= rename_mkLambda_or_LetIn //.
+    (* The two shifts are given explicitly: the repeating form [rw !] of this
+       rewrite loops. *)
+    rw (rename_shiftn_S f #|ctx| T) (rename_shiftn_S f #|ctx| t).
+    rw rename_type_of_lambda_or_LetIn /= rename_mkLambda_or_LetIn //.
 Qed.
 
 Lemma rename_mkProd_or_LetIn f d s t :
@@ -917,8 +920,18 @@ Proof using Type.
   move: s t.
   induction ctx; simpl => s t.
   - now rw shiftn0.
-  - rw /= IHctx rename_context_snoc /snoc /=. f_equal.
-    now rw rename_mkProd_or_LetIn /= shiftn_add; len.
+  (* As for the lambdas, the fold is peeled with [it_mkProd_or_LetIn_app]; the
+     sort the walk accumulates reads only the declarations' sorts, which a
+     renaming leaves alone. *)
+  - change (a :: ctx) with ([a] ++ ctx).
+    rw it_mkProd_or_LetIn_app /= rename_context_snoc0 /snoc /=.
+    rw IHctx.
+    change (rename_decl (shiftn #|ctx| f) a :: rename_context f ctx)
+      with ([rename_decl (shiftn #|ctx| f) a] ++ rename_context f ctx).
+    rw it_mkProd_or_LetIn_app /=.
+    rw (rename_shiftn_S f #|ctx| t) rename_mkProd_or_LetIn
+      /sort_of_prod_or_LetIn /=.
+    destruct (decl_body a) => //.
 Qed.
 
 Lemma rename_wf_predicate mdecl idecl f p :
@@ -1110,7 +1123,9 @@ Proof using Type.
   cbn [rename].
   unfold map_predicate_shift, map_branch_shift; cbn [map].
   f_equal.
-  - f_equal.
+  (* The predicate records the field's SORT, which the renaming leaves alone, so
+     the record's only moving field is still its return type. *)
+  - cbn. f_equal.
     replace (shiftn #|pcontext| f) with (shiftn (#|pcontext| + 0) f)
       by now rw Nat.add_0_r.
     rw rename_shiftnk (rename_ext _ _ (shiftn0 f)).
@@ -1118,6 +1133,9 @@ Proof using Type.
     now rw rename_expand_lets.
   - cbn. do 3 f_equal.
     rw /shiftn hlenb. len.
+    (* the test [shiftn] produces is a [match] on the context's length *)
+    replace (match #|ctx| with 0 => false | S m' => #|ctx| - S #|ctx_args| <=? m' end)
+      with (#|ctx| - S #|ctx_args| <? #|ctx|) by reflexivity.
     destruct (Nat.ltb_spec (#|ctx| - S #|ctx_args|) #|ctx|); [reflexivity|lia].
 Qed.
 
