@@ -30,7 +30,11 @@ below, one level down: a declaration records a sort, so what is well formed has
 to be well formed AT that sort, or the sort is not determined by anything and
 unicity of typing fails for every term the context is used to build. It is left
 for review rather than done because it is a change in `common` that every
-construction of a `wf_local` in the tree has to follow.
+construction of a `wf_local` in the tree has to follow. The size was measured
+rather than guessed: making the two constructors and `on_local_decl` take the
+recorded sort leaves 53 broken blocks in `EnvironmentTyping.v` alone, since the
+whole `All_local_env` machinery, the `_over` variants, the size measures and the
+global-environment layer are all stated through it.
 
 **2026-09-25: `type_App` carries the binder's judgement.** Its first premise was
 `Σ ;;; Γ |- A : tSort sA`; it is now
