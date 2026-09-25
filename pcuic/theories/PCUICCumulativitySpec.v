@@ -336,7 +336,7 @@ Definition is_irrelevant (typing : forall (Σ:global_env_ext) (Γ : context), te
    instantiated [ctx]. Emit one projection per assumption, skipping lets.
    Expand lets in each field type before substituting the preceding
    projections. Longer notes: [proof-commentary.md#pcuiccumulativityspec]. *)
-Fixpoint make_projections ci (c : term) (pparams pindices : list app_annot) puinst
+Fixpoint make_projections ci (c : term) (pparams pindices : list term) puinst
     (pcontext : context) (bctx ctx ctx_args : context) :=
   match ctx_args with
   | [] => []
@@ -479,7 +479,7 @@ Definition cofix_guard := guard CoFix.
 
 Definition destInd (t : term) :=
   match t with
-  | tInd ind u => Some (ind, u)
+  | tInd ind u _ => Some (ind, u)
   | _ => None
   end.
 
@@ -585,7 +585,7 @@ Variant case_side_conditions `{checker_flags} wf_local_fun typing Σ Γ ci p ps 
     (conv_pctx : eq_context_upto_names p.(pcontext) (ind_predicate_context ci.(ci_ind) mdecl idecl))
     (allowed_elim : is_allowed_elimination idecl.(ind_kelim) ps)
     (elim_relevance : isSortRel ps ci.(ci_relevance))
-    (ind_inst : ctx_inst (typing Σ) Γ (map aa_arg (p.(pparams) ++ indices))
+    (ind_inst : ctx_inst (typing Σ) Γ (p.(pparams) ++ indices)
                          (List.rev (subst_instance p.(puinst)
                                                    (ind_params mdecl ,,, ind_indices idecl : context))))
     (not_cofinite : isCoFinite mdecl.(ind_finite) = false)
@@ -634,49 +634,33 @@ Definition case_motive (predctx : context) (p : predicate term) : term :=
     scrutinee.  [case_branch_type_gen] computes the same spine for the same
     application under a branch's binders. *)
 Definition case_type (predctx : context) (p : predicate term)
-    (indices : list app_annot) (c : term) : term :=
+    (indices : list term) (c : term) : term :=
   mkApps (case_motive predctx p)
     (app_spine predctx (Sort.super p.(psort)) (tSort p.(psort))
-       (map aa_arg indices ++ [c])).
+       (indices ++ [c])).
 
-(** The telescope of a constructor's type at instance [u], parameters included,
-    and the conclusion that telescope ends at.  A constructor applied to actual
-    parameters and arguments walks exactly this telescope, and [app_spine]
-    instantiates the parameter declarations as it goes. *)
+(** The telescope of a constructor's type at instance [u], parameters included.
+    A constructor node's arguments instantiate exactly this telescope, and
+    nothing substitutes the block's inductives away: a constructor argument
+    NAMES them. *)
 Definition cstr_telescope ind mdecl (cdecl : constructor_body) u : context :=
-  subst_instance u mdecl.(ind_params) ,,,
-    subst_context (inds (inductive_mind ind) u mdecl.(ind_bodies))
-      #|mdecl.(ind_params)| (subst_instance u cdecl.(cstr_args)).
+  subst_instance u mdecl.(ind_params) ,,, subst_instance u cdecl.(cstr_args).
 
-Definition cstr_conclusion ind mdecl (idecl : one_inductive_body)
-    (cdecl : constructor_body) u : term :=
-  let nargs := #|cdecl.(cstr_args)| in
-  let usort := subst_instance u idecl.(ind_sort) in
-  mkApps (tInd ind u)
-    (app_spine (subst_instance u (mdecl.(ind_params) ,,, idecl.(ind_indices) : context))
-       (Sort.super usort) (tSort usort)
-       (to_extended_list_k mdecl.(ind_params) nargs
-        ++ map (fun t => subst (inds (inductive_mind ind) u mdecl.(ind_bodies))
-                           (#|mdecl.(ind_params)| + nargs) (subst_instance u t))
-             cdecl.(cstr_indices))).
-
-(** The eta expansion of a record value [x] whose type is [mkApps (tInd ind u)
-    params]: the record's constructor applied to those parameters and to the
-    projections of [x].  Each projection node records the instance, the
-    parameters and the sort of its instantiated type, and substituting the
-    instance is what turns a declared [proj_sort] into that sort. *)
+(** The eta expansion of a record value [x] whose type is
+    [tInd ind u params]: the record's constructor, FULLY APPLIED to those
+    parameters and to the projections of [x].  Each projection node records the
+    instance, the parameters and the sort of its instantiated type, and
+    substituting the instance is what turns a declared [proj_sort] into that
+    sort. *)
 Definition record_projections ind mdecl (idecl : one_inductive_body) u
-    (params : list app_annot) (x : term) : list term :=
+    (params : list term) (x : term) : list term :=
   mapi (fun i pdecl =>
           tProj (mkProjection ind mdecl.(ind_npars) i) u params
             (subst_instance u pdecl.(proj_sort)) x)
        idecl.(ind_projs).
 
-Definition record_eta ind mdecl idecl cdecl u (params : list app_annot) (x : term) : term :=
-  mkApps (tConstruct ind 0 u)
-    (app_spine (cstr_telescope ind mdecl cdecl u) (subst_instance u idecl.(ind_sort))
-       (cstr_conclusion ind mdecl idecl cdecl u)
-       (map aa_arg params ++ record_projections ind mdecl idecl u params x)).
+Definition record_eta ind mdecl idecl cdecl u (params : list term) (x : term) : term :=
+  tConstruct ind 0 u (params ++ record_projections ind mdecl idecl u params x).
 
 (** * Definition of cumulativity and conversion relations *)
 Local Unset Elimination Schemes.
