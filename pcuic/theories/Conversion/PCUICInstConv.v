@@ -996,59 +996,68 @@ Proof.
   - len. apply (wf_branch_length wfb).
   - rw -(declared_minductive_ind_npars decli).
     apply (wf_predicate_length_pars wfp).
-  - f_equal.
-    rw inst_mkApps map_app map_map_compose.
-    rw (wf_branch_length wfb).
+  (* The branch's type is an application of a COMPUTED spine, so instantiating
+     it instantiates the motive, the telescope the spine walks and the
+     arguments. *)
+  - rw (wf_branch_length wfb) inst_mkApps inst_app_spine /=.
     f_equal.
-    * rw /ptm' /ptm !lift_it_mkLambda_or_LetIn !inst_it_mkLambda_or_LetIn.
-      rw !lift_rename. f_equal.
-      ++ rw /p'. len.
-        epose proof (inst_context_lift f #|cstr_args cdecl| 0).
-        rw Nat.add_0_r in H.
-        rw H.
-        rw /ptm. rw up_0.
-        rw (inst_case_predicate_context decli) //.
-      ++ rw /p' case_predicate_context_length //.
-         { now apply inst_wf_predicate. }
-        rw Nat.add_0_r. simpl.
-        len. rw !up_Upn -Upn_Upn. rw - !lift_rename.
-        rw Nat.add_comm inst_lift.
-        rw /ptm case_predicate_context_length //.
-    * rw /= inst_mkApps /=. f_equal.
-      ++ rw !map_map_compose /id.
-        generalize (declared_constructor_closed_indices decli).
-        apply forallb_map_spec => t clt.
-        rw !up_Upn.
-        rw /expand_lets /expand_lets_k.
-        rw -inst_subst_instance. len.
-        rw inst_subst map_rev List.length_rev. f_equal.
-        rw inst_subst. rw (wf_predicate_length_pars wfp).
-        rw (declared_minductive_ind_npars decli).
-        rw -{2}(context_assumptions_subst_instance (puinst p) (ind_params mdecl)).
-        setoid_rewrite <- up_Upn at 1.
-        rw inst_closed_extended_subst.
-        { rw closedn_subst_instance_context.
-          apply (declared_inductive_closed_params decli). }
-        f_equal. len. rw - !Upn_Upn.
-        rw (Nat.add_comm _ (context_assumptions _)) inst_lift.
-        f_equal. rw Nat.add_comm inst_subst.
-        rw inst_inds. f_equal.
-        rw - Upn_Upn. len.
-        rw inst_closed ?closedn_subst_instance //.
-        { eapply closed_upwards; tea; lia. }
-        etransitivity.
-        { eapply inst_ext. intros x.
-          rw -(Upn_subst_instance _ _ _ _). reflexivity. }
-        rw inst_closed ?closedn_subst_instance //.
-        { eapply closed_upwards; tea; lia. }
-      ++ unfold id. f_equal. f_equal.
-        rw map_app map_map_compose.
-        rw map_map_compose.
-        setoid_rewrite up_Upn. len.
-        f_equal.
-        { apply map_ext. intros. now sigma. }
-        rw inst_to_extended_list.
-        now rw /to_extended_list /to_extended_list_k reln_fold.
+    (* the motive, lifted over the constructor's arguments *)
+    * rw /ptm' /ptm /case_motive lift_it_mkLambda_or_LetIn.
+      rw lift_it_mkLambda_or_LetIn inst_it_mkLambda_or_LetIn. len.
+      rw /pctx' /p' -(inst_case_predicate_context decli) //.
+      rw /pctx /=.
+      epose proof (inst_context_lift f #|cstr_args cdecl| 0) as H.
+      rw Nat.add_0_r in H. setoid_rewrite (up_0 f) in H. rw -H.
+      (* what is left is the return type, under the predicate context *)
+      f_equal. len.
+      rw case_predicate_context_length //.
+      cbn. rw !up_Upn -Upn_Upn.
+      rw (Nat.add_comm #|pcontext p| #|cstr_args cdecl|) inst_lift //.
+    * f_equal.
+      (* the telescope: the predicate context, lifted *)
+      + len.
+        rw -/(case_predicate_context ci mdecl idecl (inst_predicate f p))
+          -(inst_case_predicate_context decli) //.
+        epose proof (inst_context_lift f #|cstr_args cdecl| 0) as H.
+        rw Nat.add_0_r in H. setoid_rewrite (up_0 f) in H. now rw -H.
+      + rw map_app /=. len. f_equal.
+        (* the indices: each declared index is CLOSED under the parameters and
+           the constructor's arguments, so the substitution passes through it
+           on both sides.  Nothing substitutes the block's inductives away. *)
+        ++ rw !map_map_compose /id.
+          generalize (declared_constructor_closed_indices decli).
+          apply forallb_map_spec => t clt.
+          rw !up_Upn.
+          rw /expand_lets /expand_lets_k.
+          rw -inst_subst_instance. len.
+          rw inst_subst map_rev List.length_rev. f_equal.
+          rw (wf_predicate_length_pars wfp) (declared_minductive_ind_npars decli).
+          replace (t@[puinst p].[fun x : nat =>
+                     ((⇑^(#|ind_params mdecl| + #|cstr_args cdecl|) f) x)@[puinst p]])
+            with (t@[puinst p]).
+          2:{ symmetry. etransitivity.
+              { eapply inst_ext. intros x. rw -(Upn_subst_instance _ _ _ _).
+                reflexivity. }
+              rw inst_closed ?closedn_subst_instance //. }
+          rw -Upn_Upn inst_closed //.
+          rw -(context_assumptions_subst_instance (puinst p) (ind_params mdecl))
+             -(subst_instance_length (puinst p) (ind_params mdecl))
+             -/(expand_lets_k (ind_params mdecl)@[puinst p] #|cstr_args cdecl|
+                  t@[puinst p]).
+          epose proof (closedn_expand_lets_eq 0 (ind_params mdecl)@[puinst p]
+                         #|cstr_args cdecl| t@[puinst p]) as He.
+          forward He.
+          { rw closedn_subst_instance_context.
+            apply (declared_inductive_closed_params decli). }
+          rw Nat.add_0_l in He. rw He closedn_subst_instance. len.
+          rw Nat.add_comm //.
+        (* the scrutinee: a saturated constructor NODE, whose arguments are the
+           lifted parameters and the arguments' own variables *)
+        ++ unfold id. f_equal. f_equal.
+          rw map_app !map_map_compose. len. f_equal.
+          { apply map_ext => x. rw up_Upn. now sigma. }
+          rw up_Upn inst_to_extended_list.
+          now rw /to_extended_list /to_extended_list_k reln_fold.
 Qed.
 
 #[global]
