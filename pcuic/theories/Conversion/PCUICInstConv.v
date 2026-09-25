@@ -43,17 +43,19 @@ Proof.
     + intros l n; cbn. now rw IHbb.
 Qed.
 
+(* A constructor's type is CLOSED and names its block, so nothing is
+   substituted for the block's inductives: only the parameters' length. *)
 Definition inst_constructor_body mdecl f c :=
-  map_constructor_body #|mdecl.(ind_params)| #|mdecl.(ind_bodies)|
-   (fun k => inst  (up k f)) c.
+  map_constructor_body #|mdecl.(ind_params)| (fun k => inst (up k f)) c.
 
 Definition rigid_head t :=
   match t with
   | tVar _
   | tSort _
   | tConst _ _
-  | tInd _ _
-  | tConstruct _ _ _ => true
+  (* the two saturated nodes carry their arguments *)
+  | tInd _ _ _
+  | tConstruct _ _ _ _ => true
   | _ => false
   end.
 
@@ -93,13 +95,8 @@ Proof.
   now rw subst_context_inst_context Upn_0.
 Qed.
 
-Lemma inst_mkApps f l σ : (mkApps f l).[σ] = mkApps f.[σ] (map (inst σ) l).
-Proof.
-  induction l in f |- *; simpl; [auto|]. rw IHl.
-  now autorewrite with sigma.
-Qed.
-#[global]
-Hint Rewrite inst_mkApps : sigma.
+(* [inst_mkApps] is DROPPED here: a spine is a list of ANNOTATIONS, and
+   PCUICSigmaCalculus.v already states and registers the lemma in that shape. *)
 
 Lemma lift0_inst n t : lift0 n t = t.[↑^n].
 Proof. by rw lift_rename rename_inst lift_renaming_0 -ren_shiftk. Qed.
@@ -154,7 +151,8 @@ Hint Rewrite subst10_inst : sigma.
 Lemma inst_closed0 σ t : closedn 0 t -> t.[σ] = t.
 Proof. intros. rw -{2}[t](inst_closed σ 0) //. now sigma. Qed.
 
-Lemma mapi_context_eqP_onctx_k_spec {P : nat -> term -> Type} {k} {ctx} {f g : nat -> term -> term} :
+Lemma mapi_context_eqP_onctx_k_spec {P : nat -> term -> Type} {k}
+  {ctx : context} {f g : nat -> term -> term} :
   onctx_k P k ctx ->
   (forall i x, P (i + k) x -> f i x = g i x) ->
   mapi_context f ctx = mapi_context g ctx.
@@ -179,11 +177,9 @@ Proof.
   apply: term_closedn_list_ind; simpl in |- *; intros; try easy ;
     try (try rw H; try rw H0 ; try rw H1 ; easy);
     try solve [f_equal; solve_all].
-  - f_equal; eauto.
-    eapply H0; eauto. intros. eapply up_ext_closed; eauto.
-  - f_equal; eauto. now eapply H0, (up_ext_closed _ 1).
-  - f_equal; eauto.
-    now eapply H1, (up_ext_closed _ 1).
+  (* One goal per annotated node, each with one field under its binder, so the
+     same step serves for all four. *)
+  1-4: f_equal; eauto using up_ext_closed.
   - destruct X as [ppars pret].
     f_equal; eauto.
     * unfold test_predicate in *. simpl in *. solve_all.
@@ -332,33 +328,28 @@ Lemma inst_subst_instance :
 Proof.
   intros u t σ.
   rw /subst_instance /=.
-  induction t in σ |- * using term_forall_list_ind.
-  all: try solve [
-    simpl ;
-    rw ?IHt ?IHt1 ?IHt2 ;
-    easy
-  ].
-  all: simpl. all: auto.
-  all: autorewrite with map.
-  all: try solve [ f_equal ; eauto ; solve_all ; eauto ].
-  all: try now rw IHt1; sigma; rw-IHt2 -?IHt3 ?Up_subst_instance.
-  - simpl. rw IHt. f_equal.
-    * unfold map_predicate, inst_predicate; destruct p; simpl; f_equal; solve_all;
-      now rw upn_subst_instance.
+  (* Every node commutes field by field, so one step serves for all of them
+     apart from the case, whose predicate and branches need their maps
+     unfolded. *)
+  induction t in σ |- * using term_forall_list_ind; simpl; auto;
+    autorewrite with map;
+    try solve [f_equal; eauto; solve_all; eauto;
+               now rw ?Up_subst_instance ?upn_subst_instance].
+  - rw IHt. f_equal.
+    * rw /inst_predicate /map_predicate /=. f_equal; solve_all;
+        now rw upn_subst_instance.
     * red in X0; solve_all.
-      unfold inst_branch, map_branch. simpl in *.
+      rw /inst_branch /map_branch /=.
       f_equal; solve_all; now rw upn_subst_instance.
-  - f_equal. solve_all.
-    now rw upn_subst_instance.
-  - f_equal; solve_all.
-    now rw upn_subst_instance.
 Qed.
 
+(* A definition of a mutual block records the sort of its type, and so does the
+   declaration [fix_context] makes of it. *)
 Lemma map_vass_map_def_inst g l s :
-  (mapi (fun i (d : def term) => vass (dname d) (lift0 i (dtype d)))
+  (mapi (fun i (d : def sort term) => vass (dname d) (dsort d) (lift0 i (dtype d)))
         (map (map_def (inst s) g) l)) =
   (mapi (fun i d => map_decl (inst (⇑^i s)) d)
-        (mapi (fun i (d : def term) => vass (dname d) (lift0 i (dtype d))) l)).
+        (mapi (fun i (d : def sort term) => vass (dname d) (dsort d) (lift0 i (dtype d))) l)).
 Proof.
   rw mapi_mapi mapi_map. apply mapi_ext.
   intros. unfold map_decl, vass; simpl; f_equal.
@@ -367,7 +358,7 @@ Proof.
 Qed.
 
 Lemma inst_fix_context:
-  forall (mfix : list (def term)) s,
+  forall (mfix : list (def sort term)) s,
     fix_context (map (map_def (inst s) (inst (⇑^#|mfix| s))) mfix) =
     inst_context s (fix_context mfix).
 Proof.
@@ -379,7 +370,7 @@ Proof.
 Qed.
 
 Lemma inst_fix_context_up :
-  forall (mfix : list (def term)) s,
+  forall (mfix : list (def sort term)) s,
     fix_context (map (map_def (inst s) (inst (up #|mfix| s))) mfix) =
     inst_context s (fix_context mfix).
 Proof.
@@ -406,41 +397,74 @@ Lemma inst_predicate_preturn f p :
   preturn (inst_predicate f p).
 Proof. rw -up_Upn. reflexivity. Qed.
 
-Lemma inst_mkLambda_or_LetIn f d t :
-  inst f (mkLambda_or_LetIn d t) =
-  mkLambda_or_LetIn (inst_decl f d) (inst (⇑ f) t).
+(* [⇑^(S k)] and [⇑ (⇑^k)] agree pointwise; stated as an equation between two
+   substitutions, since rewriting with the pointwise equality itself drags in
+   setoid rewriting and is ruinously slow. *)
+Lemma inst_Upn_S f k t : inst (⇑^(S k) f) t = inst (⇑ (⇑^k f)) t.
+Proof. exact (inst_ext _ _ (Upn_S f k) t). Qed.
+
+(* An annotated [tLambda] records its codomain, so [mkLambda_or_LetIn] threads
+   the body's TYPE and that type's sort along with the body; a substitution
+   leaves the sorts alone. *)
+Lemma inst_mkLambda_or_LetIn f d T s t :
+  inst f (mkLambda_or_LetIn d T s t) =
+  mkLambda_or_LetIn (inst_decl f d) (inst (⇑ f) T) s (inst (⇑ f) t).
 Proof.
-  destruct d as [na [] ty]; rw /= /mkLambda_or_LetIn /=; f_equal; now rw up_Up.
+  destruct d as [na [] ty ds]; rw /= /mkLambda_or_LetIn /=; f_equal; now rw up_Up.
 Qed.
 
-Lemma inst_it_mkLambda_or_LetIn f ctx t :
-  inst f (it_mkLambda_or_LetIn ctx t) =
-  it_mkLambda_or_LetIn (inst_context f ctx) (inst (⇑^#|ctx| f) t).
+Lemma inst_type_of_lambda_or_LetIn f d T s :
+  type_of_lambda_or_LetIn (inst_decl f d) (inst (⇑ f) T, s)
+  = (inst f (type_of_lambda_or_LetIn d (T, s)).1,
+     (type_of_lambda_or_LetIn d (T, s)).2).
 Proof.
-  move: t.
-  induction ctx; simpl => t.
-  - now rw Upn_0.
-  - rw /= IHctx inst_context_snoc /snoc /=. f_equal.
-    now rw inst_mkLambda_or_LetIn /=; sigma.
+  destruct d as [na [b|] ty ds]; rw /type_of_lambda_or_LetIn /=.
+  - f_equal. now rw subst10_inst.
+  (* [f_equal] first: rewriting [up_Up] in the pair itself is ruinously slow. *)
+  - f_equal. now rw up_Up.
+Qed.
+
+Lemma inst_it_mkLambda_or_LetIn f ctx T s t :
+  inst f (it_mkLambda_or_LetIn ctx T s t) =
+  it_mkLambda_or_LetIn (inst_context f ctx) (inst (⇑^#|ctx| f) T) s
+    (inst (⇑^#|ctx| f) t).
+Proof.
+  move: T s t.
+  induction ctx; simpl => T s t.
+  - now rw !Upn_0.
+  - change (a :: ctx) with ([a] ++ ctx).
+    rw it_mkLambda_or_LetIn_app /= inst_context_snoc0 /snoc /=.
+    rw IHctx.
+    change (map_decl (inst (⇑^#|ctx| f)) a :: inst_context f ctx)
+      with ([map_decl (inst (⇑^#|ctx| f)) a] ++ inst_context f ctx).
+    rw it_mkLambda_or_LetIn_app /=.
+    rw (inst_Upn_S f #|ctx| T) (inst_Upn_S f #|ctx| t).
+    rw inst_type_of_lambda_or_LetIn /= inst_mkLambda_or_LetIn //.
 Qed.
 
 (* Not in upstream: the [mkProd_or_LetIn] mirror of the two lemmas above. *)
-Lemma inst_mkProd_or_LetIn f d t :
-  inst f (mkProd_or_LetIn d t) =
-  mkProd_or_LetIn (inst_decl f d) (inst (⇑ f) t).
+Lemma inst_mkProd_or_LetIn f d s t :
+  inst f (mkProd_or_LetIn d s t) =
+  mkProd_or_LetIn (inst_decl f d) s (inst (⇑ f) t).
 Proof.
-  destruct d as [na [] ty]; rw /= /mkProd_or_LetIn /=; f_equal; now rw up_Up.
+  destruct d as [na [] ty ds]; rw /= /mkProd_or_LetIn /=; f_equal; now rw up_Up.
 Qed.
 
-Lemma inst_it_mkProd_or_LetIn f ctx t :
-  inst f (it_mkProd_or_LetIn ctx t) =
-  it_mkProd_or_LetIn (inst_context f ctx) (inst (⇑^#|ctx| f) t).
+Lemma inst_it_mkProd_or_LetIn f ctx s t :
+  inst f (it_mkProd_or_LetIn ctx s t) =
+  it_mkProd_or_LetIn (inst_context f ctx) s (inst (⇑^#|ctx| f) t).
 Proof.
-  move: t.
-  induction ctx; simpl => t.
+  move: s t.
+  induction ctx; simpl => s t.
   - now rw Upn_0.
-  - rw /= IHctx inst_context_snoc /snoc /=. f_equal.
-    now rw inst_mkProd_or_LetIn /=; sigma.
+  - change (a :: ctx) with ([a] ++ ctx).
+    rw it_mkProd_or_LetIn_app /= inst_context_snoc0 /snoc /=.
+    rw IHctx.
+    change (map_decl (inst (⇑^#|ctx| f)) a :: inst_context f ctx)
+      with ([map_decl (inst (⇑^#|ctx| f)) a] ++ inst_context f ctx).
+    rw it_mkProd_or_LetIn_app /=.
+    rw (inst_Upn_S f #|ctx| t) inst_mkProd_or_LetIn /sort_of_prod_or_LetIn /=.
+    destruct (decl_body a) => //.
 Qed.
 
 Lemma inst_reln f ctx n acc :
@@ -568,10 +592,14 @@ Proof.
       now rw (declared_minductive_ind_npars decli).
     * rw /map_decl /= /subst_decl /map_decl /=.
       f_equal. len. rw -map_rev.
-      rw subst_instance_mkApps.
+      (* The declaration's type is the saturated [tInd] NODE of the block, so
+         what has to be shown is the equality of its ARGUMENTS, one by one, and
+         each is closed under the parameters and the indices. *)
+      f_equal.
+      rw !map_map_compose. apply map_ext_in => x hx.
       rw !subst_inst inst_assoc.
       eapply (inst_ext_closed _ _ (context_assumptions (ind_params mdecl) + #|ind_indices idecl|)).
-      + intros x hx.
+      + intros y hy.
         rw Upn_compose subst_consn_compose. sigma.
         rw Upn_subst_consn_lt; len.
         { rw ?(wf_predicate_length_pars wfp).
@@ -579,10 +607,13 @@ Proof.
         rw Upn_subst_consn_lt //; len.
         { rw ?(wf_predicate_length_pars wfp).
           rw (declared_minductive_ind_npars decli). lia. }
-      + rw closedn_mkApps /=.
-        rw subst_instance_to_extended_list.
-        relativize (_ + _); [eapply closedn_to_extended_list|].
-        now len.
+      + rw closedn_subst_instance.
+        move: (closedn_to_extended_list
+                 (smash_context [] (ind_params mdecl),,,
+                  expand_lets_ctx (ind_params mdecl) (ind_indices idecl))) => /forallb_All hall.
+        eapply All_In in hall; [|exact hx].
+        destruct hall as [hclx].
+        relativize (_ + _); [exact hclx|]. now len.
 Qed.
 
 Lemma inst_wf_predicate mdecl idecl f p :
@@ -607,10 +638,11 @@ Proof.
   intros h. solve_all.
 Qed.
 
-Lemma inst_closed_decl k f d : closed_decl k d -> map_decl (inst (up k f)) d = d.
+Lemma inst_closed_decl k f (d : context_decl) :
+  closed_decl k d -> map_decl (inst (up k f)) d = d.
 Proof.
   rw /map_decl.
-  destruct d as [? [] ?] => /=.
+  destruct d as [? [] ? ?] => /=.
   - move/andP=> [] clt clty.
     rw up_Upn !inst_closed //.
   - move=> clt. rw !up_Upn !inst_closed //.
@@ -627,14 +659,16 @@ Proof.
     apply alli_fold_context_k => i d cldecl.
     rw inst_closed_decl //.
     red; rw -cldecl; lia_f_equal.
+  (* The indices are closed under the parameters and the arguments, at the very
+     bound the substitution shifts by, and the stored type is CLOSED. *)
   + solve_all. rw up_Upn inst_closed //.
-    red. rw -H. lia_f_equal.
   + now rw up_Upn inst_closed.
 Qed.
 
+(* The arguments are substituted under the PARAMETERS alone. *)
 Lemma inst_cstr_args mdecl f cdecl :
   cstr_args (inst_constructor_body mdecl f cdecl) =
-  inst_context (up (#|mdecl.(ind_params)| + #|ind_bodies mdecl|) f) (cstr_args cdecl).
+  inst_context (up #|mdecl.(ind_params)| f) (cstr_args cdecl).
 Proof.
   simpl. unfold inst_context.
   apply fold_context_k_ext => i t.
@@ -681,12 +715,8 @@ Proof.
   now rw inst_lift Upn_Upn.
 Qed.
 
-Lemma inst_inds f ind pu bodies : map (inst f) (inds ind pu bodies) = inds ind pu bodies.
-Proof.
-  unfold inds.
-  induction #|bodies|; simpl; auto. f_equal.
-  apply IHn.
-Qed.
+(* [inst_inds] is DELETED: [inds] is gone with the substitution of a block's
+   inductives, since a constructor's type is closed and names its block. *)
 
 Lemma closed_ctx_args n bctx ctx :
   #|bctx| = #|ctx| ->
@@ -718,11 +748,15 @@ Lemma inst_context_subst_instance f u Γ :
   inst_context (subst_instance u ∘ f) (subst_instance u Γ) =
   subst_instance u (inst_context f Γ).
 Proof.
-  unfold inst_context.
-  rw fold_context_k_map // [subst_instance _ _]map_fold_context_k.
-  apply fold_context_k_ext => k x.
-  rw Upn_subst_instance.
-  now rw inst_subst_instance.
+  (* A declaration records a SORT, so substituting an instance in a context maps
+     the sorts too ([map_context_su]) and the generic fold/map interchange
+     lemmas, which are about [map_context], no longer apply. *)
+  rw /inst_context /subst_instance /subst_instance_context /map_context_su.
+  rw !fold_context_k_alt map_mapi mapi_map.
+  apply mapi_ext => i d. len.
+  rw /map_decl /map_decl_su /=. f_equal.
+  - destruct (decl_body d) => //=. rw Upn_subst_instance. now rw inst_subst_instance.
+  - rw Upn_subst_instance. now rw inst_subst_instance.
 Qed.
 
 Lemma inst_inst_case_context f pars puinst ctx :
@@ -760,9 +794,10 @@ Proof.
   rw inst_closed_extended_subst //. f_equal.
   rw -up_Upn up_up Nat.add_comm. len.
   rw inst_context_lift. f_equal.
-  rw inst_context_subst_k inst_inds /=; len.
-  setoid_rewrite <-Nat.add_assoc. f_equal.
-  setoid_rewrite <-up_up. now repeat setoid_rewrite up_Upn.
+  (* What is left is the substitution in the arguments under the parameters,
+     since the block's inductives are no longer substituted away. *)
+  rw /inst_context. apply fold_context_k_ext => i t.
+  now rw !up_Upn Upn_Upn.
 Qed.
 
 Lemma closedn_ctx_cstr_branch_context {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {c mdecl idecl cdecl} :
@@ -774,9 +809,9 @@ Proof.
   apply (closedn_ctx_expand_lets 0).
   rw closedn_ctx_app.
   rw (declared_inductive_closed_params cl) /=.
-  eapply (closedn_ctx_subst 0) => /=; len.
-  { rw Nat.add_comm (declared_constructor_closed_args cl) //. }
-  eapply closed_inds.
+  (* The arguments are closed under the parameters outright: there is no
+     substitution of the block's inductives left to peel. *)
+  exact (declared_constructor_closed_args cl).
 Qed.
 
 Lemma inst_case_branch_context_gen {cf} {Σ : global_env_ext} {wfΣ : wf Σ} {ind i idecl mdecl f p bctx cdecl} :
@@ -815,15 +850,137 @@ Proof.
   f_equal. - now apply Hx. - now apply IHl.
 Qed.
 
+(* The telescope maps, moved up from the end of the file: the COMPUTED spine
+   of a case branch's type walks a telescope, so they are needed here. *)
+Definition inst_telescope r (Γ : context) :=
+  mapi (fun i => map_decl (inst (up i r))) Γ.
+
+Lemma inst_subst_telescope f s Γ :
+  inst_telescope f (subst_telescope s 0 Γ) =
+  subst_telescope (map (inst f) s) 0
+    (inst_telescope (⇑^#|s| f) Γ).
+Proof using Type.
+  rw /inst_telescope /subst_telescope.
+  rw !mapi_compose. apply mapi_ext => k' d.
+  rw !compose_map_decl; apply map_decl_ext => t'.
+  rw Nat.add_0_r. rw !up_Upn.
+  now rw inst_subst.
+Qed.
+
+Instance inst_telescope_ext : Proper (`≐1` ==> `≐1`) inst_telescope.
+Proof using Type.
+  intros f g Hfg Γ.
+  rw /inst_telescope. apply mapi_ext => n x.
+  now rw Hfg.
+Qed.
+
+Lemma inst_telescope_upn0 f Γ : inst_telescope (⇑^0 f) Γ = inst_telescope f Γ.
+Proof using Type. now sigma. Qed.
+
+Lemma inst_telescope_cons f d Γ :
+  inst_telescope f (d :: Γ) = inst_decl f d :: inst_telescope (⇑^1 f) Γ.
+Proof using Type.
+  rw /inst_telescope mapi_cons /inst_decl.
+  f_equal; sigma => //.
+  apply mapi_ext => i x. now rw -up_Upn up_up Nat.add_1_r.
+Qed.
+
+Lemma inst_context_telescope r Γ : List.rev (inst_context r Γ) = inst_telescope r (List.rev Γ).
+Proof using Type.
+  rw !inst_context_alt /inst_telescope.
+  rw mapi_rev.
+  f_equal. apply mapi_ext => k' d.
+  apply map_decl_ext => t. sigma. lia_f_equal.
+Qed.
+
+(** ** A substitution and a COMPUTED spine
+
+   An application's annotations are not given but computed by [app_spine] from
+   the telescope the head's type presents, so instantiating such an application
+   instantiates the telescope, the type the walk ends at and the arguments.
+   [app_spine_tel] walks the telescope outermost declaration first, carrying the
+   arguments taken so far in [σ], and one declaration is consumed per element of
+   [σ]; that is why the telescope is instantiated at [⇑^(#|σ| + i)] and why the
+   two depths below are 0 and 1, as in [closedn_app_spine_tel]. *)
+
+(* The sorts a walk accumulates read the declarations' own sorts and whether
+   they are lets, neither of which a substitution changes. *)
+Lemma it_sort_of_prod_mapi (g : nat -> term -> term) Δ s :
+  it_sort_of_prod (mapi (fun i => map_decl (g i)) Δ) s = it_sort_of_prod Δ s.
+Proof using Type.
+  rw /it_sort_of_prod /mapi.
+  generalize 0 as k. induction Δ as [|d Δ ih] in s |- * => k //=.
+  rw ih /sort_of_prod_or_LetIn /map_decl /=.
+  now destruct (decl_body d).
+Qed.
+
+Lemma it_sort_of_prod_rev_mapi (g : nat -> term -> term) Δ s :
+  it_sort_of_prod (List.rev (mapi (fun i => map_decl (g i)) Δ)) s
+  = it_sort_of_prod (List.rev Δ) s.
+Proof using Type.
+  revert s. induction Δ as [|d Δ ih] using rev_ind => s //=.
+  rw mapi_app !rev_app_distr /= /sort_of_prod_or_LetIn /map_decl /=.
+  destruct (decl_body d) => /=; apply ih.
+Qed.
+
+Lemma inst_app_spine_tel f Δt s T σ args :
+  map (map_annot_shift inst up f) (app_spine_tel Δt s T σ args) =
+  app_spine_tel (mapi (fun i => map_decl (inst (⇑^(#|σ| + i) f))) Δt) s
+    (inst (⇑^(#|σ| + #|Δt|) f) T) (map (inst f) σ) (map (inst f) args).
+Proof using Type.
+  induction Δt as [|d Δt ih] in σ, args |- * => //=.
+  destruct d as [na [b|] ty ds] => /=.
+  (* A let consumes no argument; its body joins the substitution. *)
+  - rw mapi_rec_Sk (ih (subst0 σ b :: σ) args) /=.
+    f_equal.
+    + apply mapi_ext => i x. now rw Nat.add_succ_r.
+    + now rw Nat.add_succ_r.
+    + f_equal. rw Nat.add_0_r. now rw inst_subst0.
+  - destruct args as [|a args'] => //=.
+    rw mapi_rec_Sk.
+    assert (etel : mapi_rec (fun (n : nat) (x : context_decl) =>
+                               map_decl (inst (⇑^(#|σ| + S n) f)) x) Δt 0
+                 = mapi (fun i : nat => map_decl (inst (⇑^(#|a :: σ| + i) f))) Δt).
+    { apply mapi_ext => i x. cbn. now rw Nat.add_succ_r. }
+    rw etel (ih (a :: σ) args') /=.
+    f_equal.
+    + rw /map_annot_shift /=. f_equal.
+      (* the sorts the walk accumulates are unchanged *)
+      ++ now rw it_sort_of_prod_rev_mapi.
+      (* the domain is substituted at depth 0 *)
+      ++ rw Nat.add_0_r. now rw inst_subst0.
+      (* the codomain lives under this node's binder, hence depth 1 *)
+      ++ rw up_Upn inst_subst /=. f_equal.
+         rw inst_it_mkProd_or_LetIn.
+         rw -(List.rev_involutive (inst_context (⇑^1 (⇑^#|σ| f)) (List.rev Δt)))
+           inst_context_telescope List.rev_involutive /inst_telescope.
+         f_equal.
+         * f_equal. apply mapi_ext => i x. apply map_decl_ext => t.
+           rw !up_Upn -!Upn_Upn. do 2 f_equal. lia.
+         * len. rw -!Upn_Upn. do 2 f_equal. lia.
+    + now rw Nat.add_succ_r.
+Qed.
+
+Lemma inst_app_spine f Δ s T args :
+  map (map_annot_shift inst up f) (app_spine Δ s T args) =
+  app_spine (inst_context f Δ) s (inst (⇑^#|Δ| f) T) (map (inst f) args).
+Proof using Type.
+  rw /app_spine inst_app_spine_tel /=.
+  rw inst_context_telescope /inst_telescope List.length_rev. f_equal.
+  apply mapi_ext => i x. apply map_decl_ext => t. now rw up_Upn.
+Qed.
+
 Lemma inst_case_branch_type {cf} {Σ : global_env_ext} {wfΣ : wf Σ} f (ci : case_info) i mdecl idecl p br cdecl :
   declared_constructor Σ (ci.(ci_ind), i) mdecl idecl cdecl ->
   wf_predicate mdecl idecl p ->
   wf_branch cdecl br ->
   let pctx := case_predicate_context ci mdecl idecl p in
-  let ptm := it_mkLambda_or_LetIn pctx (preturn p) in
+  (* the motive abstracts the return type over the predicate context, and
+     records the predicate's own sort *)
+  let ptm := case_motive pctx p in
   let p' := inst_predicate f p in
   let pctx' := case_predicate_context ci mdecl idecl p' in
-  let ptm' := it_mkLambda_or_LetIn pctx' (preturn p') in
+  let ptm' := case_motive pctx' p' in
   case_branch_type ci mdecl idecl
      (inst_predicate f p)
      (inst_branch f br)
@@ -831,7 +988,9 @@ Lemma inst_case_branch_type {cf} {Σ : global_env_ext} {wfΣ : wf Σ} f (ci : ca
   map_pair (inst_context f) (inst (up #|bcontext br| f))
   (case_branch_type ci mdecl idecl p br ptm i cdecl).
 Proof.
-  intros decli wfp wfb ptm p' ptm'.
+  (* five [let]s now: the two predicate contexts, the two motives and the
+     instantiated predicate *)
+  intros decli wfp wfb pctx ptm p' pctx' ptm'.
   rw /case_branch_type /case_branch_type_gen /map_pair /=.
   rw (inst_case_branch_context_gen decli) //.
   - len. apply (wf_branch_length wfb).
@@ -1761,47 +1920,6 @@ Qed.
 Lemma addnP_xpredT n : addnP n xpredT ≐1 xpredT.
 Proof using Type.
   now rw /addnP.
-Qed.
-
-Definition inst_telescope r Γ :=
-  mapi (fun i => map_decl (inst (up i r))) Γ.
-
-Lemma inst_subst_telescope f s Γ :
-  inst_telescope f (subst_telescope s 0 Γ) =
-  subst_telescope (map (inst f) s) 0
-    (inst_telescope (⇑^#|s| f) Γ).
-Proof using Type.
-  rw /inst_telescope /subst_telescope.
-  rw !mapi_compose. apply mapi_ext => k' d.
-  rw !compose_map_decl; apply map_decl_ext => t'.
-  rw Nat.add_0_r. rw !up_Upn.
-  now rw inst_subst.
-Qed.
-
-Instance inst_telescope_ext : Proper (`≐1` ==> `≐1`) inst_telescope.
-Proof using Type.
-  intros f g Hfg Γ.
-  rw /inst_telescope. apply mapi_ext => n x.
-  now rw Hfg.
-Qed.
-
-Lemma inst_telescope_upn0 f Γ : inst_telescope (⇑^0 f) Γ = inst_telescope f Γ.
-Proof using Type. now sigma. Qed.
-
-Lemma inst_telescope_cons f d Γ :
-  inst_telescope f (d :: Γ) = inst_decl f d :: inst_telescope (⇑^1 f) Γ.
-Proof using Type.
-  rw /inst_telescope mapi_cons /inst_decl.
-  f_equal; sigma => //.
-  apply mapi_ext => i x. now rw -up_Upn up_up Nat.add_1_r.
-Qed.
-
-Lemma inst_context_telescope r Γ : List.rev (inst_context r Γ) = inst_telescope r (List.rev Γ).
-Proof using Type.
-  rw !inst_context_alt /inst_telescope.
-  rw mapi_rev.
-  f_equal. apply mapi_ext => k' d.
-  apply map_decl_ext => t. sigma. lia_f_equal.
 Qed.
 
 End Sigma.
