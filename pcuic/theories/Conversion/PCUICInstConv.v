@@ -1000,7 +1000,10 @@ Proof.
      it instantiates the motive, the telescope the spine walks and the
      arguments. *)
   - rw (wf_branch_length wfb) inst_mkApps inst_app_spine /=.
-    f_equal.
+    (* the first [f_equal] splits the PAIR, whose context component the rewrite
+       above has already settled; the second splits the application into its
+       head and its spine *)
+    f_equal. f_equal.
     (* the motive, lifted over the constructor's arguments *)
     * rw /ptm' /ptm /case_motive lift_it_mkLambda_or_LetIn.
       rw lift_it_mkLambda_or_LetIn inst_it_mkLambda_or_LetIn. len.
@@ -1061,7 +1064,8 @@ Proof.
 Qed.
 
 #[global]
-Instance map_def_ext {A B} : Proper (`≐1` ==> `≐1` ==> `≐1`) (@map_def A B).
+(* [def] records the sort of its type, so [map_def] takes that parameter too. *)
+Instance map_def_ext {S A B} : Proper (`≐1` ==> `≐1` ==> `≐1`) (@map_def S A B).
 Proof.
   intros f g Hfg f' g' Hfg' x.
   unfold map_def; destruct x; simpl.
@@ -1077,21 +1081,24 @@ Proof.
   induction t in Γ |- *. all: simpl; try (rw ?app_nil_r; reflexivity).
   - simpl.
     now rw decompose_prod_assum_ctx.
-  - specialize (IHt2 (Γ ,, vass na t1)).
+  (* a declaration records the sort of its type *)
+  - specialize (IHt2 (Γ ,, vass na sA t1)).
     rw inst_context_snoc /= in IHt2.
     rewrite <-up_Upn in IHt2.
     simpl. now rw up_up IHt2.
-  - specialize (IHt3 (Γ ,, vdef na t1 t2)).
+  - specialize (IHt3 (Γ ,, vdef na sB t1 t2)).
     rw inst_context_snoc /= in IHt3.
     simpl. rewrite <- up_Upn in IHt3.
     simpl. now rw up_up IHt3.
 Qed.
 
-Lemma decompose_prod_assum_mkApps ctx ind u args :
-  decompose_prod_assum ctx (mkApps (tInd ind u) args) = (ctx, mkApps (tInd ind u) args).
+(* An inductive type is a fully applied NODE, so there is no spine to see
+   through. *)
+Lemma decompose_prod_assum_tInd ctx ind u args :
+  decompose_prod_assum ctx (tInd ind u args) = (ctx, tInd ind u args).
 Proof.
-  apply (decompose_prod_assum_it_mkProd ctx []).
-  now rw is_ind_app_head_mkApps.
+  apply (decompose_prod_assum_it_mkProd ctx [] (Sort.type0)).
+  apply is_ind_app_head_tInd.
 Qed.
 
 Lemma inst_app_context f Γ Δ :
@@ -1128,7 +1135,7 @@ Proof.
     + simpl. rw Nat.sub_succ -IHΓ; simpl in *; (lia || congruence).
 Qed.
 
-Lemma inst_check_one_fix f (mfix : mfixpoint term) d x :
+Lemma inst_check_one_fix f (mfix : mfixpoint) d x :
   check_one_fix d = Some x ->
   check_one_fix (map_def (inst f) (inst (up #|mfix| f)) d) = Some x.
 Proof.
@@ -1154,13 +1161,12 @@ Proof.
     (context_assumptions c - S rarg) in hnth' by lia.
   rw /= nth_error_inst_context /= hnth /= in hnth'. noconf hnth'.
   simpl.
-  destruct decompose_app eqn:da. len.
-  destruct t0 => /= //.
-  eapply decompose_app_inv in da. rw da.
-  rw inst_mkApps. simpl. rw decompose_app_mkApps //.
+  (* [check_one_fix] MATCHES the argument's type, since an inductive type is a
+     fully applied node, and a substitution leaves that head alone. *)
+  destruct (decl_type c0) => //=.
 Qed.
 
-Lemma inst_check_one_cofix f (mfix : mfixpoint term) d x :
+Lemma inst_check_one_cofix f (mfix : mfixpoint) d x :
   check_one_cofix d = Some x ->
   check_one_cofix (map_def (inst f) (inst (up #|mfix| f)) d) = Some x.
 Proof.
@@ -1169,12 +1175,10 @@ Proof.
   rw up_0. intros ->.
   destruct decompose_prod_assum.
   destruct decompose_prod_assum eqn:dp.
-  destruct decompose_app eqn:da.
-  destruct (decompose_app t0) eqn:da'.
-  destruct t1 => /= //.
-  eapply decompose_app_inv in da. subst t.
-  simp sigma in dp. rw decompose_prod_assum_mkApps /= in dp.
-  noconf dp. rw decompose_app_mkApps // in da'. noconf da' => //.
+  (* As in [check_one_fix]: the conclusion is MATCHED, and a substitution leaves
+     a node's head inductive alone. *)
+  destruct t eqn:ht => /= //.
+  simp sigma in dp. rw decompose_prod_assum_tInd in dp. noconf dp => //.
 Qed.
 
 Lemma inst_wf_fixpoint Σ f mfix :
@@ -1357,24 +1361,26 @@ Proof.
 Qed.
 
 
+(* A spine is a list of ANNOTATIONS, so what a substitution maps over it is
+   [map_annot_shift inst up]. *)
 Lemma decompose_app_inst :
   forall f t u l,
     decompose_app t = (u, l) ->
     rigid_head u ->
-    decompose_app (inst f t) = (inst f u, map (inst f) l).
+    decompose_app (inst f t) = (inst f u, map (map_annot_shift inst up f) l).
 Proof.
   assert (aux : forall f t u l acc,
     decompose_app_rec t acc = (u, l) ->
     rigid_head u ->
-    decompose_app_rec (inst f t) (map (inst f) acc) =
-    (inst f u, map (inst f) l)
+    decompose_app_rec (inst f t) (map (map_annot_shift inst up f) acc) =
+    (inst f u, map (map_annot_shift inst up f) l)
   ).
   { intros f t u l acc h.
     induction t in acc, h |- *.
     all: simpl in *; try solve [ inversion h ; reflexivity ].
     * noconf h => /= //.
-    * simpl. intros ru. simpl in h. specialize IHt1 with (1 := h).
-      now apply IHt1.
+    * simpl. intros ru. simpl in h. specialize IHt3 with (1 := h).
+      now apply IHt3.
   }
   intros f t u l.
   unfold decompose_app.
@@ -1386,14 +1392,9 @@ Lemma isConstruct_app_inst :
     isConstruct_app t ->
     isConstruct_app (inst f t).
 Proof.
-  intros t f h.
-  unfold isConstruct_app in *.
-  case_eq (decompose_app t). intros u l e.
-  apply decompose_app_inst with (f := f) in e as e'.
-  * destruct (decompose_app t); simpl in *. destruct t0 => /= //. noconf e.
-    now rw e'.
-  * rw e in h. simpl in h.
-    destruct u => //.
+  (* [isConstruct_app] is a test on the HEAD CONSTRUCTOR, since a constructor
+     node is fully applied and never hides under a spine. *)
+  intros t f. destruct t => //.
 Qed.
 
 Lemma is_constructor_inst :
@@ -1458,8 +1459,10 @@ Lemma inst_ext_cond (P : nat -> bool) s s' :
 Proof.
   intros Hs t Ht. revert P s s' Hs Ht.
   elim t using term_forall_list_ind; cbn in |- *; intros; try easy.
-  8-9: rw /test_def in Ht.
-  1-5,7-9,10:
+  (* Three goals more than before: the two saturated nodes and the fixpoints
+     moved, since a projection now carries its scrutinee's parameters. *)
+  10-11: rw /test_def in Ht.
+  1-7,9-12:
     try rw H; try rw H0 ; try rw H1 ; try easy ;
     solve [f_equal; solve_all; eauto using up_ext_cond].
 
@@ -1505,7 +1508,8 @@ Lemma on_free_vars_inst (P Q : nat -> bool) s t :
 Proof.
   intros Hs Ht.
   induction t in P, Q, s, Hs, Ht |- * using term_forall_list_ind ; cbn in |- *; intros ; try easy.
-  7-8: rw /= /test_def in Ht |- *.
+  (* the fixpoints have moved by three goals, as in [inst_ext_cond] *)
+  10-11: rw /= /test_def in Ht |- *.
 
   all:
     cbn in Ht ;
@@ -1585,9 +1589,11 @@ Proof using Type.
   - eapply usubst_ext; eauto.
 Qed.
 
-Lemma usubst_Up {Γ Δ σ na A} :
+(* A declaration records the sort of its type, which a substitution leaves
+   alone. *)
+Lemma usubst_Up {Γ Δ σ na s A} :
   usubst Γ σ Δ ->
-  usubst (Γ ,, vass na A) (⇑ σ) (Δ ,, vass na A.[σ]).
+  usubst (Γ ,, vass na s A) (⇑ σ) (Δ ,, vass na s A.[σ]).
 Proof.
   intros h [|n] decl e.
     * simpl in *. inversion e. subst. clear e. simpl => //.
@@ -1614,10 +1620,10 @@ Proof.
       now rw inst_assoc.
 Defined.
 
-Lemma closed_subst_Up {Γ Δ σ na A} :
+Lemma closed_subst_Up {Γ Δ σ na s A} :
   closed_subst Γ σ Δ ->
   is_open_term Δ A.[σ] ->
-  closed_subst (Γ ,, vass na A) (⇑ σ) (Δ ,, vass na A.[σ]).
+  closed_subst (Γ ,, vass na s A) (⇑ σ) (Δ ,, vass na s A.[σ]).
 Proof using Type.
   intros [HΔ h] HAσ; repeat split.
   - rw on_free_vars_ctx_snoc. solve_all.
@@ -1632,9 +1638,9 @@ Proof using Type.
 Qed.
 
 
-Lemma usubst_Up' {Γ Δ σ na t A} :
+Lemma usubst_Up' {Γ Δ σ na s t A} :
   usubst Γ σ Δ ->
-  usubst (Γ ,, vdef na t A) (⇑ σ) (Δ ,, vdef na t.[σ] A.[σ]).
+  usubst (Γ ,, vdef na s t A) (⇑ σ) (Δ ,, vdef na s t.[σ] A.[σ]).
 Proof using Type.
   intros h [|n] decl e.
     * simpl in *. inversion e. subst. clear e. simpl.
@@ -1664,11 +1670,11 @@ Proof using Type.
       now rw inst_assoc.
 Qed.
 
-Lemma closed_subst_Up' {Γ Δ σ na t A} :
+Lemma closed_subst_Up' {Γ Δ σ na s t A} :
   closed_subst Γ σ Δ ->
   is_open_term Δ A.[σ] ->
   is_open_term Δ t.[σ] ->
-  closed_subst (Γ ,, vdef na t A) (⇑ σ) (Δ ,, vdef na t.[σ] A.[σ]).
+  closed_subst (Γ ,, vdef na s t A) (⇑ σ) (Δ ,, vdef na s t.[σ] A.[σ]).
 Proof using Type.
   intros [HΔ h] HAσ Htσ; repeat split.
   - rw on_free_vars_ctx_snoc; solve_all.
@@ -1754,38 +1760,38 @@ Proof using Type.
 Qed.
 
 
-Lemma usubst_up_vass {Γ Δ σ na A} :
+Lemma usubst_up_vass {Γ Δ σ na s A} :
   usubst Γ σ Δ ->
-  usubst (Γ ,, vass na A) (up 1 σ) (Δ ,, vass na A.[σ]).
+  usubst (Γ ,, vass na s A) (up 1 σ) (Δ ,, vass na s A.[σ]).
 Proof using Type.
   intros H HA.
   eapply usubst_ext; [eapply usubst_Up; tea|].
   now rw up_Upn; sigma.
 Qed.
 
-Lemma closed_subst_up_vass {Γ Δ σ na A} :
+Lemma closed_subst_up_vass {Γ Δ σ na s A} :
   closed_subst Γ σ Δ ->
   is_open_term Δ A.[σ] ->
-  closed_subst (Γ ,, vass na A) (up 1 σ) (Δ ,, vass na A.[σ]).
+  closed_subst (Γ ,, vass na s A) (up 1 σ) (Δ ,, vass na s A.[σ]).
 Proof using Type.
   intros H HA.
   eapply closed_subst_ext; [eapply closed_subst_Up; tea|].
   now rw up_Upn; sigma.
 Qed.
 
-Lemma usubst_up_vdef {Γ Δ σ na t A} :
+Lemma usubst_up_vdef {Γ Δ σ na s t A} :
   usubst Γ σ Δ ->
-  usubst (Γ ,, vdef na t A) (up 1 σ) (Δ ,, vdef na t.[σ] A.[σ]).
+  usubst (Γ ,, vdef na s t A) (up 1 σ) (Δ ,, vdef na s t.[σ] A.[σ]).
 Proof using Type.
   intros H. eapply usubst_ext; [eapply usubst_Up'; tea|].
   now rw up_Upn; sigma.
 Qed.
 
-Lemma closed_subst_up_vdef {Γ Δ σ na t A} :
+Lemma closed_subst_up_vdef {Γ Δ σ na s t A} :
   closed_subst Γ σ Δ ->
   is_open_term Δ A.[σ] ->
   is_open_term Δ t.[σ] ->
-  closed_subst (Γ ,, vdef na t A) (up 1 σ) (Δ ,, vdef na t.[σ] A.[σ]).
+  closed_subst (Γ ,, vdef na s t A) (up 1 σ) (Δ ,, vdef na s t.[σ] A.[σ]).
 Proof using Type.
   intros H Ha Ht.
   eapply closed_subst_ext; [eapply closed_subst_Up'; tea|].
@@ -1846,14 +1852,26 @@ Proof using Type.
     + inversion a. constructor.
     + inversion a. subst. simpl. constructor.
       all: eauto.
+  (* The two saturated nodes: their variance is compared at the length of their
+     OWN arguments, which a substitution does not change. *)
+  - simpl. constructor.
+    + rw length_map. assumption.
+    + solve_all.
+  - simpl. constructor.
+    + rw length_map. assumption.
+    + solve_all.
   - simpl. constructor. all: eauto.
-  * rw /inst_predicate.
-    destruct X; destruct e as [? [? [? [ectx ?]]]].
-    rw (All2_length ectx). red.
-    intuition auto; simpl; solve_all.
-  * unfold eq_branches, eq_branch in *; solve_all.
-    rw (All2_length a2).
-    now eapply b1.
+    * rw /inst_predicate.
+      destruct X; destruct e as [? [? [? [ectx ?]]]].
+      (* the predicate records its sort, so the context equality has moved one
+         component down *)
+      rw (All2_length p1.1). red.
+      intuition auto; simpl; solve_all.
+    * unfold eq_branches, eq_branch in *; solve_all.
+      rw (All2_length a2).
+      now eapply b1.
+  (* A projection carries the parameters of its scrutinee's type. *)
+  - simpl. constructor; eauto. solve_all.
   - simpl. constructor.
     apply All2_length in e as eq. rewrite <- eq.
     generalize #|m|. intro k. unfold eq_mfixpoint in *.
