@@ -805,9 +805,19 @@ block of `Conversion/` to just after `PCUICValidity.v`.
 
 `Typing/PCUICRenameTyp.v` compiles, which carries the simultaneous renaming of
 typing and typed conversion through all forty of their rules. Six files of the
-block remain: `Typing/PCUICWeakeningTyp.v`, `PCUICSubslet.v`,
-`Typing/PCUICInstTyp.v`, `PCUICSubstitution.v`,
-`Typing/PCUICContextConversionTyp.v` and `Typing/PCUICSubstCongr.v`.
+block remained after it, and four of them are now done as well:
+`Typing/PCUICWeakeningTyp.v` needed no change at all, `PCUICSubslet.v` needed
+the sort each declaration of a substitution list records, `PCUICSubstitution.v`
+needed it in its two one-declaration corollaries, and
+`Typing/PCUICInstTyp.v` follows the renaming file rule by rule, with the same
+three commutation lemmas restated for substitutions. What is left is
+`Typing/PCUICContextConversionTyp.v` and `Typing/PCUICSubstCongr.v`, and the
+first of them is blocked on a decision recorded in
+[`TO_REVIEW.md`](TO_REVIEW.md): `wf_local` does not pin the sort a declaration
+records, so `cumul_ctx_pb_refl` cannot build the comparison that
+`All_decls_alpha_pb` asks for at that sort. The fix is one constructor premise
+in `All_local_env`, in `common`, and every construction of a `wf_local` in the
+tree follows it.
 
 One premise had to be added on the way, and it is the typing counterpart of the
 finding that `cumul_App` already paid for. `type_App` took
