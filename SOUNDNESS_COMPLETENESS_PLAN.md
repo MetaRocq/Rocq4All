@@ -322,6 +322,45 @@ repairs, among them `declared_inductive_closed_type`, which now meets the
 using it and no longer do, and `PCUICGuardCondition.v` dropped the one axiom
 that mentions `red1`.
 
+### Endpoint typing by a direct induction
+
+Once the port reaches it, `Conversion/PCUICCumulTyping.v` should be rewritten.
+Today `cumul_typing` is proved by a well-founded induction on
+`cumul_size`, through `GapsBelow`, and it consumes four inputs that come from
+normalization: type constructor injectivity (`hInj`), let-freeness of the
+inductive and constructor telescopes, sort coherence and the parameter
+subslet. With the annotated syntax most of that is no longer needed, because
+every congruence now carries the premises of the corresponding `type_*` rule,
+so each case of a plain induction on `cumulSpec0` builds the two endpoint
+typings out of the premises it already has: `cumul_App` carries the sortings
+of the domain and of the codomain, `cumul_Lambda` and `cumul_LetIn` carry the
+sorting of the codomain and of the let's body type, `cumul_beta` and
+`cumul_zeta` carry all four premises of the redex's typing, and the eta rules
+and `cumul_PI` carry both endpoints outright. `typing_cumulSpec0_ind` of
+`PCUICCumulSize.v` is the principle to run it on, since `type_Cumul` and the
+typing premises of conversion are what make the two relations mutual.
+
+What the annotation does NOT give for free is the typing of an iota or a
+projection REDUCT. There the rule hands over the typing of the scrutinee
+`mkApps (tConstruct ci c u) args`, and the reduct needs a substitution along
+the constructor's declared telescope. Inverting the scrutinee's typing now
+returns the annotations of its own spine, one `A_i` and `B_i` per node,
+without an existential; but relating those to the declared telescope still
+means splitting a conversion between two products, which is injectivity. The
+annotated way out is to SATURATE the two rules: give `cumul_iota_rel` and
+`cumul_proj` a premise that walks the constructor's argument spine along the
+constructor's telescope, exactly as `case_side_conditions` already carries a
+`ctx_inst` for the parameters and the indices of the predicate. That premise
+is what `type_Case` would need anyway to state the same fact about a
+scrutinee, and it is the one place where the criterion for the annotation (a
+node carries what its rule speaks about) has not yet been applied to a
+reduction rule.
+
+If that works, `PCUICBoundedEndpoint.v`, `PCUICBoundedIota.v`,
+`PCUICBoundedProj.v` and the injectivity input of `cumul_typing` all leave the
+dependency graph of Property 1, which is a large part of what the port would
+otherwise have to carry.
+
 `closedn_app_spine` is the first lemma about a COMPUTED spine, and it is the
 shape to expect for the rest of the port. An application's annotations are not
 given but computed by `app_spine` from the telescope the head's type presents,
