@@ -882,6 +882,70 @@ Section CheckerFlags.
     destruct d as [na [b|] ty ds]; cbn; rtoProp; intuition auto.
   Qed.
 
+  (** And the other direction, which the readers that BUILD a type out of a
+      context need.  It has to be given the sort as well, since the fold puts one
+      on every node it makes, and a sort the fold computes is well formed as soon
+      as the declarations' and the body's are: that is
+      [wf_sortb_it_sort_of_prod], and the [pcuic] hints for [Sort.sort_of_product]
+      are what make it hold. *)
+  Lemma wf_sortb_it_sort_of_prod {Σ Γ s} :
+    wf_ctx_universes Σ Γ -> wf_sortb Σ s -> wf_sortb Σ (it_sort_of_prod Γ s).
+  Proof using Type.
+    induction Γ as [|d Γ ih] in s |- *; cbn; auto.
+    rw /wf_ctx_universes /= /wf_decl_universes /on_decl_universes
+       /sort_of_prod_or_LetIn.
+    move=> /andP[] hd hΓ hs. apply ih => //.
+    destruct d as [na [b|] ty ds]; cbn in hd |- * => //.
+    move: hd => /andP[] _ hds.
+    rw /wf_sortb in hs hds |- *. to_wfu. eauto with pcuic.
+  Qed.
+
+  Lemma wf_universes_it_mkProd_or_LetIn {Σ Γ s T} :
+    wf_ctx_universes Σ Γ -> wf_sortb Σ s -> wf_universes Σ T ->
+    wf_universes Σ (it_mkProd_or_LetIn Γ s T).
+  Proof using Type.
+    induction Γ as [|d Γ ih] in s, T |- *; cbn; auto.
+    rw /wf_ctx_universes /= => /andP[] hd hΓ hs hT.
+    rw it_mkProd_or_LetIn_cons. apply ih => //.
+    1:{ rw /sort_of_prod_or_LetIn.
+        move: hd; rw /wf_decl_universes /on_decl_universes.
+        destruct d as [na [b|] ty ds]; cbn => /andP[] _ hds => //.
+        rw /wf_sortb in hs hds |- *. to_wfu. eauto with pcuic. }
+    rw /mkProd_or_LetIn.
+    move: hd; rw /wf_decl_universes /on_decl_universes.
+    destruct d as [na [b|] ty ds]; cbn.
+    1:{ move=> /and3P[] hb hty hds. rtoProp; repeat split => //. }
+    move=> /andP[] hty hds. rtoProp; repeat split => //.
+  Qed.
+
+  (** The lambda builder threads the TYPE of the term it abstracts as well as
+      that type's sort, so this one takes both. *)
+  Lemma wf_universes_it_mkLambda_or_LetIn {Σ Γ T s t} :
+    wf_ctx_universes Σ Γ -> wf_universes Σ T -> wf_sortb Σ s ->
+    wf_universes Σ t ->
+    wf_universes Σ (it_mkLambda_or_LetIn Γ T s t).
+  Proof using cf.
+    induction Γ as [|d Γ ih] in T, s, t |- *; cbn; auto.
+    rw /wf_ctx_universes /= => /andP[] hd hΓ hT hs ht.
+    rw it_mkLambda_or_LetIn_cons. apply ih => //.
+    (* the type of the abstraction, which is the product or the zeta reduct *)
+    - rw /type_of_lambda_or_LetIn.
+      move: hd; rw /wf_decl_universes /on_decl_universes.
+      destruct d as [na [b|] ty ds]; cbn.
+      1:{ move=> /and3P[] hb hty hds.
+          rw -/(wf_universes _ _) wf_universes_subst //. now constructor. }
+      move=> /andP[] hty hds. rtoProp; repeat split => //.
+    - rw /type_of_lambda_or_LetIn.
+      move: hd; rw /wf_decl_universes /on_decl_universes.
+      destruct d as [na [b|] ty ds]; cbn => // /andP[] hty hds.
+      rw /wf_sortb in hs hds |- *. to_wfu. eauto with pcuic.
+    - rw /mkLambda_or_LetIn.
+      move: hd; rw /wf_decl_universes /on_decl_universes.
+      destruct d as [na [b|] ty ds]; cbn.
+      1:{ move=> /and3P[] hb hty hds. rtoProp; repeat split => //. }
+      move=> /andP[] hty hds. rtoProp; repeat split => //.
+  Qed.
+
   Lemma wf_extended_subst Σ Γ n :
     wf_ctx_universes Σ Γ ->
     All (fun t : term => wf_universes Σ t) (extended_subst Γ n).
@@ -892,6 +956,40 @@ Section CheckerFlags.
     now rw wf_universes_lift. eauto.
     move=> /andP []; rw /wf_decl_universes /= => wfty wfΓ.
     constructor; eauto.
+  Qed.
+
+  (** Expanding a context's lets substitutes its extended substitution into a
+      lifted term, so it leaves a term's universes alone. *)
+  Lemma wf_universes_expand_lets Σ Γ t :
+    wf_ctx_universes Σ Γ ->
+    wf_universes Σ (expand_lets Γ t) = wf_universes Σ t.
+  Proof using cf.
+    intro hΓ. rw /expand_lets /expand_lets_k.
+    rw wf_universes_subst; [now apply wf_extended_subst|].
+    now rw wf_universes_lift.
+  Qed.
+
+  (** A context's universes under an instance, which is [wf_universes_inst] on
+      each of a declaration's three components. *)
+  Lemma wf_ctx_universes_inst {Σ : global_env_ext} univs Δ u :
+    wf Σ ->
+    on_udecl_prop Σ.1 univs ->
+    wf_instance Σ u ->
+    wf_ctx_universes (Σ.1, univs) Δ ->
+    wf_ctx_universes Σ (subst_instance u Δ).
+  Proof using Type.
+    intros wfΣ ond cu.
+    rw /wf_ctx_universes /subst_instance /subst_instance_context /map_context_su
+       forallb_map.
+    apply forallb_impl => d _.
+    rw /wf_decl_universes /on_decl_universes /map_decl_su /=.
+    move=> /and3P[] hb hty hds. apply/and3P; split.
+    - destruct d.(decl_body) => //=. now eapply wf_universes_inst.
+    - now eapply wf_universes_inst.
+    - move: hds. rw /wf_sortb. to_wfu.
+      destruct Σ as [Σ0 φ]; cbn in *.
+      move=> hds. to_wfu.
+      now eapply (wf_sort_subst_instance_sort (Σ0, univs) φ).
   Qed.
 
   Lemma closedu_compare_decls k Γ Δ :
@@ -906,6 +1004,80 @@ Section CheckerFlags.
      of [app_annot] now.  Its one reader was
      [closed_ind_predicate_context] below, and the type it looks at is a
      saturated [tInd] node rather than a spine, so it reads the node. *)
+
+  (* ======================================================================= *)
+  (** ** Application spines                                                   *)
+  (*                                                                           *)
+  (*  A spine is a list of ANNOTATIONS now, each carrying a domain, a codomain  *)
+  (*  and their two sorts beside the argument, so the universes of an           *)
+  (*  application are those of its head together with those of every            *)
+  (*  annotation.  The two lemmas below are what a COMPUTED application needs,  *)
+  (*  and the type of a match is one: [app_spine] reads its annotations off the  *)
+  (*  telescope the head's type presents, so they are well formed as soon as    *)
+  (*  that telescope, its sort and its conclusion are.                          *)
+  (* ======================================================================= *)
+
+  Definition on_annot_universes (fu : Universe.t -> bool)
+      (fc : nat -> term -> bool) (a : app_annot) :=
+    [&& Sort.on_sort fu true a.(aa_sdom), Sort.on_sort fu true a.(aa_scod),
+        on_universes fu fc a.(aa_dom), on_universes fu fc a.(aa_cod)
+      & on_universes fu fc a.(aa_arg)].
+
+  Definition wf_annot_universes Σ := on_annot_universes (wf_universeb Σ) closedu.
+
+  Lemma wf_universes_mkApps Σ f args :
+    wf_universes Σ (mkApps f args)
+    = wf_universes Σ f && forallb (wf_annot_universes Σ) args.
+  Proof using Type.
+    induction args as [|a args ih] in f |- *; cbn.
+    1: now rw andb_true_r.
+    rw -/(wf_universes _ _) ih /mkApp /wf_universes /wf_annot_universes
+       /on_annot_universes /=.
+    ring.
+  Qed.
+
+  Lemma wf_universes_app_spine_tel {Σ Δt s T σ args} :
+    wf_ctx_universes Σ Δt -> wf_sortb Σ s -> wf_universes Σ T ->
+    All (fun t => wf_universes Σ t) σ ->
+    All (fun t => wf_universes Σ t) args ->
+    forallb (wf_annot_universes Σ) (app_spine_tel Δt s T σ args).
+  Proof using cf.
+    induction Δt as [|d Δt ih] in T, s, σ, args |- *; cbn; auto.
+    rw /wf_ctx_universes /= => /andP[] hd hΔ hs hT hσ hargs.
+    move: hd; rw /wf_decl_universes /on_decl_universes.
+    destruct d as [na [b|] ty ds]; cbn.
+    (* a let consumes no argument and contributes its own body *)
+    1:{ move=> /and3P[] hb hty hds. apply ih => //.
+        constructor => //. rw -/(wf_universes _ _) wf_universes_subst //. }
+    move=> /andP[] hty hds.
+    destruct args as [|a args] => //=.
+    (* the [wf_ctx_universes] of the remaining telescope, read in either order *)
+    assert (hrev : wf_ctx_universes Σ (List.rev Δt))
+      by (rw /wf_ctx_universes forallb_rev; exact hΔ).
+    depelim hargs.
+    rw /wf_annot_universes /on_annot_universes /mk_app_annot /=.
+    apply/andP; split.
+    1:{ apply/and5P; split.
+        (* the binder's own sort, then the sort of the residual product *)
+        - exact hds.
+        - exact (wf_sortb_it_sort_of_prod hrev hs).
+        (* the domain and the codomain, both under the arguments taken so far *)
+        - rw -/(wf_universes _ _) wf_universes_subst //.
+        - rw -/(wf_universes _ _) wf_universes_subst //.
+          exact (wf_universes_it_mkProd_or_LetIn hrev hs hT).
+        - exact i. }
+    apply ih => //. now constructor.
+  Qed.
+
+  Corollary wf_universes_app_spine {Σ Δ s T args} :
+    wf_ctx_universes Σ Δ -> wf_sortb Σ s -> wf_universes Σ T ->
+    All (fun t => wf_universes Σ t) args ->
+    forallb (wf_annot_universes Σ) (app_spine Δ s T args).
+  Proof using cf.
+    intros hΔ hs hT hargs. rw /app_spine.
+    apply wf_universes_app_spine_tel => //; try constructor.
+    rw /wf_ctx_universes forallb_rev. exact hΔ.
+  Qed.
 
   Lemma closedu_abstract_instance univs : closedu_instance #|abstract_instance univs| (abstract_instance univs).
   Proof using Type.
@@ -1181,19 +1353,6 @@ Section CheckerFlags.
   (* [closedu_inds] is DROPPED with [wf_universes_inds]: there is no arities
      substitution to be closed. *)
 
-  (** WHAT IS PROVED AND WHAT IS NOT.  Nine of the eleven typing cases are
-      closed: the judgement and the context, a variable, the sort, the two
-      binders and the application, a constant, a fully applied inductive type,
-      a projection and the two fixpoints.  The two that remain are a fully
-      applied CONSTRUCTOR and a match, and both are open for the same reason:
-      their conclusion type is computed from the declaration rather than read off
-      the node.  [cstr_node_type] applies the declared conclusion to the
-      parameters the node carries and to [cstr_node_indices], and [case_type]
-      applies the motive to the indices and the scrutinee, so each needs the
-      universes of a computed argument list, which the walk over the node's own
-      arguments does not give directly.  That is the piece to write next, and it
-      is the only thing between this file and the chain to
-      [typing_univ_instance_congr_decl]. *)
   Theorem wf_types :
     env_prop (fun Σ Γ t T => wf_universes Σ t && wf_universes Σ T)
       (fun Σ _ j => lift_wfbu_term (wf_universes Σ) (wf_sortb Σ) j)
@@ -1263,8 +1422,110 @@ Section CheckerFlags.
         apply/andP; split.
         1:{ apply All_forallb. eapply All_prod in X2; [|exact X0]. solve_all. }
         eapply nth_error_all in X0; tea. cbn in X0. now move/andP: X0 => []. }
-    (* STILL OPEN: the fully applied constructor and the match, as the comment
-       on the statement explains. *)
+    (* A fully applied CONSTRUCTOR.  Its type is computed: the parameters the
+       node carries, followed by [cstr_node_indices], the declared indices at
+       the node's instance with the arguments substituted.  The declaration's
+       own well-formedness supplies the three pieces that computation reads,
+       and it supplies them through [cstr_eq]: the constructor's type is the
+       parameters, then its arguments, then a conclusion which is a saturated
+       [tInd] node carrying the indices. *)
+    1:{ assert (hargs : All (fun t => wf_universes Σ t) args).
+        { clear -X0. induction X0; try constructor; auto.
+          now move/andP: (snd t0) => []. }
+        assert (hcu : wf_instance Σ u) by (now eapply consistent_instance_ext_wf).
+        assert (hu : forallb (wf_universeb Σ) u)
+          by (rw wf_universeb_instance_forall; now apply/wf_instanceP).
+        pose proof (onc := declared_constructor_inv wf_universes_weaken
+                             wf_universes_weaken_arities wf X isdecl).
+        destruct onc as [cs [hnth onc]].
+        move: (on_ctype onc) => /andP[] /andP[] _ hcty _.
+        rw (cstr_eq onc) in hcty.
+        move: (wf_universes_it_mkProd_or_LetIn_inv hcty) => /andP[] hpars.
+        move/wf_universes_it_mkProd_or_LetIn_inv => /andP[] hcargs hconcl.
+        (* the declared indices, read off the conclusion's [tInd] node *)
+        cbn in hconcl. move: hconcl => /andP[] _.
+        rw forallb_app => /andP[] _ hcind.
+        pose proof (isdecl' := isdecl).
+        unshelve eapply declared_constructor_to_gen in isdecl'; eauto.
+        have ond : on_udecl_prop Σ.1 (ind_universes mdecl)
+          by exact (weaken_lookup_on_global_env' Σ.1 _ _ wf
+                      (proj1 (proj1 isdecl'))).
+        (* the telescope the arguments run along, at the node's instance *)
+        assert (htel : wf_ctx_universes Σ (cstr_telescope ind mdecl cdecl u)).
+        { rw /cstr_telescope /app_context /wf_ctx_universes forallb_app.
+          apply/andP; split;
+            apply (wf_ctx_universes_inst (ind_universes mdecl)) => //. }
+        assert (hcind' : All (fun t => wf_universes Σ t)
+                           (subst_instance u (cstr_indices cdecl))).
+        { apply forallb_All in hcind. rw /subst_instance /subst_instance_list.
+          apply All_map. eapply All_impl; tea. cbn. intros t ht.
+          now eapply wf_universes_inst. }
+        assert (hind : All (fun t => wf_universes Σ t)
+                         (cstr_node_indices ind mdecl cdecl u args)).
+        { rw /cstr_node_indices. apply All_map. eapply All_impl; tea. cbn.
+          intros t ht.
+          rw wf_universes_subst; [now apply All_rev|].
+          now rw wf_universes_expand_lets. }
+        apply/and3P; split.
+        - rw hu. now apply All_forallb.
+        - exact hu.
+        - rw forallb_app. apply/andP; split; apply All_forallb;
+            [now apply All_firstn|exact hind]. }
+    (* A match.  Its type is computed too: the motive, which abstracts the
+       return type over the predicate context, applied along the spine that
+       context presents.  [wf_universes_mkApps], [wf_universes_app_spine] and
+       the lambda builder are what read those annotations, and every input they
+       ask for is a premise of the rule.  The predicate's and the branches'
+       contexts are compared to the DECLARED ones, so their [closedu] tests go
+       through the declaration, as in the legacy proof. *)
+    pose proof (oib := declared_inductive_inv wf_universes_weaken
+                         wf_universes_weaken_arities wf X isdecl).
+    move: (onArity oib) => /andP[] /andP[] _ hty _.
+    rw (ind_arity_eq oib) in hty.
+    move: (wf_universes_it_mkProd_or_LetIn_inv hty) => /andP[] hpars.
+    move/wf_universes_it_mkProd_or_LetIn_inv => /andP[] hinds _.
+    pose proof (isdecl' := isdecl).
+    unshelve eapply declared_inductive_to_gen in isdecl'; eauto.
+    have ond : on_udecl_prop Σ.1 (ind_universes mdecl)
+      by exact (weaken_lookup_on_global_env' Σ.1 _ _ wf (proj1 isdecl')).
+    pose proof (clpars := wf_ctx_universes_closed ond hpars).
+    pose proof (clinds := wf_ctx_universes_closed ond hinds).
+    cbn in H6. move: H6 => /andP[] hpu. rw forallb_app => /andP[] hpp hpi.
+    apply/andP; split.
+    1:{ apply/and5P; split.
+        - exact hpu.
+        - rw heq_pindices hpp hpi //.
+        - rw (consistent_instance_length H2).
+          erewrite closedu_compare_decls; [|exact X0].
+          now apply (closed_ind_predicate_context (Σ := Σ.1) isdecl).
+        - rw heq_psort. cbn in H8. rw H8 //.
+        - have wfbrctx : All (fun cdecl =>
+              closedu_ctx #|polymorphic_instance (ind_universes mdecl)|
+                (cstr_args cdecl)) (ind_ctors idecl).
+          { pose proof (onc := onConstructors oib).
+            clear -wf ond onc. red in onc. solve_all.
+            move: (on_ctype X) => /andP[] /andP[] _ wfty _.
+            rw (cstr_eq X) in wfty.
+            move: (wf_universes_it_mkProd_or_LetIn_inv wfty) => /andP[] _.
+            move/wf_universes_it_mkProd_or_LetIn_inv => /andP[] clargs _.
+            now apply (wf_ctx_universes_closed ond clargs). }
+          rw (consistent_instance_length H2). solve_all.
+          rw /test_branch. apply/andP; split; [|exact H10].
+          erewrite closedu_compare_decls; [|exact a0].
+          rw /cstr_branch_context. apply closedu_expand_lets_ctx.
+          now rw clpars a. }
+    assert (hpctx : wf_ctx_universes Σ (case_predicate_context ci mdecl idecl p)).
+    { move: H4. rw /wf_ctx_universes /app_context forallb_app => /andP[] h _.
+      exact h. }
+    cbn in H8.
+    assert (hps : wf_sortb Σ (psort p)) by (rw heq_psort; exact H8).
+    assert (hsup : wf_sortb Σ (Sort.super (psort p))).
+    { move: hps. rw /wf_sortb. to_wfu. move=> h. to_wfu. eauto with pcuic. }
+    rw /case_type wf_universes_mkApps.
+    apply/andP; split.
+    1:{ rw /case_motive. apply wf_universes_it_mkLambda_or_LetIn => //. }
+    apply wf_universes_app_spine => //.
+    apply All_app_inv; [now apply forallb_All|now constructor].
 Qed.
 
   Lemma typing_wf_universes {Σ : global_env_ext} {Γ t T} :
