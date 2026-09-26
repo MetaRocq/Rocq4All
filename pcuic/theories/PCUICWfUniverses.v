@@ -820,9 +820,16 @@ Section CheckerFlags.
     eapply In_unfold_var. exists k; split; eauto.
   Qed.
 
-  Definition on_decl_universes (fu : Universe.t -> bool) (fc : nat -> term -> bool) d :=
-      option_default (on_universes fu fc) d.(decl_body) true &&
-      on_universes fu fc d.(decl_type).
+  (* A declaration RECORDS the sort of its type, and [mkProd_or_LetIn] puts that
+     sort on the binder node it builds, so it is a universe of the declaration
+     and is checked here.  Without it [wf_universes_it_mkProd_or_LetIn] cannot
+     hold: the fold's result carries sorts that the context alone would not have
+     accounted for. *)
+  Definition on_decl_universes (fu : Universe.t -> bool) (fc : nat -> term -> bool)
+      (d : context_decl) :=
+      [&& option_default (on_universes fu fc) d.(decl_body) true,
+          on_universes fu fc d.(decl_type)
+        & Sort.on_sort fu true d.(decl_sort)].
 
   Definition wf_decl_universes Σ := on_decl_universes (wf_universeb Σ) closedu.
 
