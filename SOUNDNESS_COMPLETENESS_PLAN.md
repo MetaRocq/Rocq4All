@@ -1219,10 +1219,34 @@ imports the ported prefix and nothing else. `conv_subst0` is a corollary of
 projection-validity layer, moved to `PCUICValidityFull.v` beside its sibling
 `validity_proj_of_ind_params`.
 
-What remains before `cumul_typing` is to discharge `ept_App`'s three hypotheses
-at its call site, now that `context_cumulativity_typing`, `substitution` and
-`typing_subst_congr` are all proved, and to carry the same treatment through the
-congruences of `PCUICEndpointTyping.v` that are not yet written.
+`PCUICEndpointTyping.v` has moved to just after `Typing/PCUICSubstCongr.v` and
+`ept_App`'s three hypotheses are DISCHARGED there rather than assumed: context
+conversion for typing is `ept_dom_conv`, substitution for typing is
+`substitution0`, and substitution congruence at one hole is `ept_subst0_cong`.
+The file now has no hypothesis of any kind. `ept_Prod` and `ept_Lambda` are
+proved on the same three, so all three binder congruences are closed.
+
+Three small lemmas carry them. `ept_vass_conv` moves the binder's judgement to a
+converted domain and, because `eq_binder_annot` is equality of relevances and
+`wf_local` now types a declaration at the sort it records, to the other binder
+NAME as well, which `cumul_Prod` and `cumul_Lambda` need and `cumul_App` does
+not. `ept_dom_cc` builds the two facts `context_cumulativity_typing` asks for,
+namely `cumul_ctx Σ (Γ ,, vass na' s A') (Γ ,, vass na s A)` and the target's
+well-formedness, reading the domain's conversion right to left because
+`cumul_ctx` relates the smaller context to the larger one. `ept_subst0_cong`
+composes `conv_subst0` with `conv_subslet_subst_conv` at the single declaration
+`[vass na s A]`, which is the two halves of substituting both an argument's
+conversion and the codomain's.
+
+What remains for `cumul_typing` is the other congruences (`cumul_LetIn`,
+`cumul_Ind`, `cumul_Construct`, `cumul_Const`, `cumul_Case`, `cumul_Proj`,
+`cumul_Fix`, `cumul_CoFix`) and the REDUCT of each computation rule. The three
+proved congruences are the archetypes for the first group, with one wrinkle at
+`cumul_LetIn`: substituting the let's body is not a `well_subst` into the other
+side's `vdef`, so that case has to go through `typing_subst_congr_list2` at a
+one-entry `conv_subslet2`, which is exactly what the two-context half of
+`Typing/PCUICSubstCongr.v` relates. The reducts are the cases the annotation does
+not give for free, and they are what `PCUICOpenStatementsCore.v` already names.
 
 ## 2. Prove completeness using unary normalization
 
