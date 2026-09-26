@@ -1300,12 +1300,17 @@ of the ported prefix (`subst_instance_lift`, `subst_instance_subst`,
 three `map_def_su` counterparts of `BasicAst`'s `map_def` specifications, which
 those cases rewrite with and which now sit in `PCUICAst.v`.
 
-### What `PCUICWfUniverses.v` still owes, measured 2026-09-26
+### `PCUICWfUniverses.v` is ported, 2026-09-26
 
-With the traversal repaired the file has 65 blocks compiling and 20 holes, and
-they are not one cascade any more. They split five ways, and the split decides
-how much of the file the chain to `typing_univ_instance_congr_decl` actually
-needs.
+The file compiles, `wf_types` and its three corollaries are closed, and
+`typing_wf_sort` is kernel-checked on the guard-checking axiom and the primitive
+types alone. It has moved in `_RocqProject.in` to just after
+`PCUICEndpointTyping.v`, so the green prefix is one file longer and the chain to
+`typing_univ_instance_congr_decl` now starts at
+`Conversion/PCUICUnivSubstitutionConv.v`.
+
+The twenty holes the measurement found split five ways, and the split is worth
+keeping, since the same five kinds recur in every file of the chain.
 
 Four are the traversal lemmas themselves (`on_universes_lift`,
 `on_universes_subst` and their `wf_universes` corollaries), and they are done:
@@ -1327,10 +1332,8 @@ Three speak about notions this branch does not have: `wf_universes_inds` and
 `arities_context`. A fully applied constructor names its own block instead of
 binding it in a context of arities, so these three go rather than move.
 
-The last is the environment property `wf_types`, and it is now nine of its
-eleven typing cases: the judgement and the context, a variable, the sort, the two
-binders and the application, a constant, a fully applied inductive type, a
-projection and the two fixpoints. Three things carried them. `declared_*_inv`
+The last is the environment property `wf_types`, and all eleven of its typing
+cases are proved. Three things carried the first nine. `declared_*_inv`
 takes a second weakening hypothesis in this branch, between the two ARITIES
 environments, and for `wf_universes` it is the ambient one, since `arities_env`
 adds a declaration and no universe while the levels a term is checked against
@@ -1341,23 +1344,46 @@ direction of the dropped equation. And the two fixpoint cases read a
 definition's recorded sort off `on_def_type`, which types the definition's type
 at it.
 
-The two open cases are the fully applied CONSTRUCTOR and the match, and both are
-open for one reason: their conclusion type is COMPUTED from the declaration
-rather than read off the node. `cstr_node_type` applies the declared conclusion
-to the parameters the node carries and to `cstr_node_indices`, and `case_type`
-applies the motive to the indices and the scrutinee, so each needs the universes
-of a computed argument list, which the walk over the node's own arguments does
-not give directly.
+The last two cases, the fully applied CONSTRUCTOR and the match, are the ones the
+annotation changed, and they changed in the same way: the node's type is
+COMPUTED from the declaration rather than read off the node, so each needs the
+universes of a computed list.
 
-The measurement says how much of the file the chain needs: `Conversion/PCUICUnivSubstitutionConv.v`,
-`Typing/PCUICUnivSubstitutionTyp.v` and `Typing/PCUICUnivInstanceCongr.v` refer
-to exactly seven names of `PCUICWfUniverses.v` between them, and six are small
-universe facts that already compile (`subset_levels`, `not_var_global_levels`,
-`In_subst_instance`, the two `monomorphic_level_notin_*` and `wf_sort_super`).
-The seventh is `typing_wf_sort`, which is a corollary of `wf_types` and has one
-use, in `PCUICUnivInstanceCongr.wfsort_ui`. So those two cases of `wf_types` are
-the only part of the file that the three congruences need beyond what is already
-green, and the file has no other hole.
+For the constructor, `cstr_node_type` is the declared conclusion with the
+parameters the node carries in front and `cstr_node_indices` behind, and those
+indices are the declared ones at the node's instance with the arguments
+substituted through `expand_lets`. One field of `on_constructor` supplies all
+three pieces: `cstr_eq` presents the constructor's type as the parameters, then
+its arguments, then a conclusion which is itself a saturated `tInd` node, so two
+uses of `wf_universes_it_mkProd_or_LetIn_inv` give the parameter context, the
+argument context and, off that node, the declared indices. Instantiating them is
+`wf_universes_inst` and its context-level companion `wf_ctx_universes_inst`, and
+the substitution is `wf_universes_expand_lets`, which is
+`wf_extended_subst` composed with substitution and lifting.
+
+For the match, `case_type` is the motive applied along the spine the predicate
+context presents, so it needs the universes of a SPINE, which the annotation
+turned into a list of `app_annot`. Three new lemmas read it:
+`wf_universes_mkApps`, at the annotated shape, whose per-annotation test is
+`wf_annot_universes`; `wf_universes_app_spine`, which says that the annotations
+`app_spine` computes are well formed as soon as the telescope, its sort and its
+conclusion are, and which is where `wf_sortb_it_sort_of_prod` and the forward
+direction of the product builder are used; and
+`wf_universes_it_mkLambda_or_LetIn` for the motive itself. Every input those ask
+for is a premise of `type_Case`: the predicate context comes from its
+`wf_local`, the return type and its sort from the return premise, the indices
+and the scrutinee from the scrutinee's type. The two `closedu` tests, on the
+predicate's context and on each branch's, still go through the declaration, as
+in the legacy proof, and the branch one is now simply
+`closedu_expand_lets_ctx`, since `cstr_branch_context` no longer substitutes
+`inds`.
+
+The chain reads exactly seven names of this file:
+`Conversion/PCUICUnivSubstitutionConv.v`,
+`Typing/PCUICUnivSubstitutionTyp.v` and `Typing/PCUICUnivInstanceCongr.v` use
+six small universe facts (`subset_levels`, `not_var_global_levels`,
+`In_subst_instance`, the two `monomorphic_level_notin_*` and `wf_sort_super`)
+and `typing_wf_sort`, which is now available.
 
 ## 2. Prove completeness using unary normalization
 

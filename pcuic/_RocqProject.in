@@ -57,6 +57,7 @@ theories/PCUICSubstitution.v
 theories/Typing/PCUICContextConversionTyp.v
 theories/Typing/PCUICSubstCongr.v
 theories/PCUICEndpointTyping.v
+theories/PCUICWfUniverses.v
 theories/PCUICValidity.v
 theories/Conversion/PCUICSortRelevance.v
 theories/Conversion/PCUICTypeShape.v
@@ -128,7 +129,6 @@ theories/Conversion/PCUICAlgoConvSpineTests.v
 theories/Conversion/PCUICFixContext.v
 
 theories/Conversion/PCUICWhnfTypeShape.v
-theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/PCUICAbstractInstance.v
