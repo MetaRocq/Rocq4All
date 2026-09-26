@@ -1044,19 +1044,22 @@ Proof.
     + eapply iht. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
 
   (* T5. type_LetIn.  The let is typed by its zeta reduct, so the conclusion
-     type is a substitution, and the declaration records the sort. *)
-  - intros Γ na b B t A s X ht iht P Δ f hf.
+     type is a substitution; the declaration records the sort, and the body's
+     type is sorted beside the body, as the codomain is at T4. *)
+  - intros Γ na b B t A s sA X hA ihA ht iht P Δ f hf.
     assert (HA : lift_typing0 (typing Σ Δ)
                    (Judge (Some (rename f b)) (rename f B) (Some s)
                       (Some na.(binder_relevance))))
       by exact (lt_rename (j := Judge (Some b) B (Some s) (Some na.(binder_relevance))) X hf).
+    assert (hren : renaming (shiftnP 1 (shiftnP #|Γ| P)) Σ (Γ ,, vdef na s b B)
+                     (Δ ,, vdef na s (rename f b) (rename f B)) (shiftn 1 f)).
+    { eapply renaming_vdef. 2: eassumption.
+      constructor; [apply hf|].
+      exact HA. }
     cbn. eapply meta_conv.
     + econstructor; tea.
-      eapply iht.
-      eapply renaming_extP. { now rw -(shiftnP_add 1). }
-      eapply renaming_vdef. 2: eassumption.
-      constructor; [apply hf|].
-      exact HA.
+      * eapply ihA. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
+      * eapply iht. eapply renaming_extP. { now rw -(shiftnP_add 1). } exact hren.
     + now rw rename_subst10.
 
   (* T6. type_App.  The domain's premise is the BINDER's judgement, which is
@@ -1150,7 +1153,7 @@ Proof.
     + exact (cbt_rename isdecl wfp Hbrty hf).
 
   (* T11. type_Proj *)
-  - intros Γ pr c u mdecl idecl cdecl pdecl args sp isdecl hc ihc e hs ihs
+  - intros Γ pr c u mdecl idecl cdecl pdecl args sp isdecl hc ihc e hpars hs ihs
       P Δ f hf.
     (* the conclusion type commutes with the renaming; the rule's sort premise
        is transported by the same equation *)
@@ -1168,6 +1171,17 @@ Proof.
       * (* the scrutinee's type is a fully applied NODE *)
         exact (ihc _ _ _ hf).
       * rw length_map. assumption.
+      * (* the node's parameters, walked down the declared ones, which are
+           closed and so are left alone by the renaming *)
+        revert hpars.
+        rw -{2}[subst_instance _ _](rename_closedn_ctx f 0).
+        { rw closedn_subst_instance_context.
+          exact (declared_inductive_closed_params (proj1 (proj1 isdecl))). }
+        rw rename_context_telescope rename_telescope_shiftn0.
+        intro c0. exact (ctx_inst_conj_map Σ _ (Δ := Δ) c0
+                           (fun t T _ ht => ht _ _ _ hf)
+                           eq_refl (rename_telescope_cons f)
+                           (fun a Ξ => rename_subst_telescope f [a] Ξ)).
       * specialize (ihs _ _ _ hf). cbn in ihs. rw e0 in ihs. exact ihs.
     + exact (eq_sym e0).
 

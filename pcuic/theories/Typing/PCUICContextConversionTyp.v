@@ -70,13 +70,14 @@ Qed.
 (** Reflexivity on a well-formed context, and the one-declaration extension it
     is built from. *)
 Lemma cumul_pb_decls_refl {pb Δ decl} :
-  lift_typing0 (typing Σ Δ) (j_decl decl) ->
+  lift_typing0 (typing Σ Δ) (j_decl_s decl (Some decl.(decl_sort))) ->
   All_decls_alpha_pb pb (cumul_typed Σ Δ) decl decl.
 Proof using Type.
   (* the declaration records the sort its two types are compared at, and
-     [wf_local] types it AT that sort *)
+     [wf_local] types it AT that sort, so the judgement's universe field pins
+     the sort the typing hands back *)
   destruct decl as [na [b|] ty ds]; intros (Htm & s & Hty & e & _); cbn in *;
-    destruct Hty as [Hty e]; cbn in e; subst.
+    subst s.
   - eapply all_decls_alpha_vdef.
     + reflexivity.
     + split; [now apply cumul_spec_refl|exact Htm].
@@ -88,10 +89,10 @@ Qed.
 
 Lemma cumul_ctx_pb_refl {pb Γ} : wf_local Σ Γ -> cumul_ctx_pb pb Σ Γ Γ.
 Proof using Type.
-  induction 1 as [|Γ0 na ty wfΓ0 ih hj|Γ0 na b ty wfΓ0 ih hj];
+  induction 1 as [|Γ0 na s ty wfΓ0 ih hj|Γ0 na s b ty wfΓ0 ih hj];
     constructor; try assumption.
-  - exact (cumul_pb_decls_refl (decl := vass na _ _) hj).
-  - exact (cumul_pb_decls_refl (decl := vdef na _ _ _) hj).
+  - exact (cumul_pb_decls_refl (decl := vass na s ty) hj).
+  - exact (cumul_pb_decls_refl (decl := vdef na s b ty) hj).
 Qed.
 
 (** The [Conv] specialisation: a converted context is in particular a
@@ -409,13 +410,15 @@ Proof using wfΣ.
     destruct (cc_snoc_all (decl := vass na s1 A) h w HA) as [wext hext].
     exact (type_Lambda Σ Γ' na A t B s1 s2 HA (ihB _ hext wext) (iht _ hext wext)).
 
-  (* T5. type_LetIn: the let is typed by its zeta reduct *)
-  - intros Γ na b B t A s X ht iht Γ' h w.
+  (* T5. type_LetIn: the let is typed by its zeta reduct, and it sorts the
+     body's type, which the node records *)
+  - intros Γ na b B t A s sA X hA ihA ht iht Γ' h w.
     assert (HA : lift_typing0 (typing Σ Γ')
                    (Judge (Some b) B (Some s) (Some na.(binder_relevance))))
       by exact (lt_cc X h w).
     destruct (cc_snoc_all (decl := vdef na s b B) h w HA) as [wext hext].
-    exact (type_LetIn Σ Γ' na b B t A s HA (iht _ hext wext)).
+    exact (type_LetIn Σ Γ' na b B t A s sA HA (ihA _ hext wext)
+             (iht _ hext wext)).
 
   (* T6. type_App.  The domain's premise is the BINDER's judgement, which is
      what rebuilds the context the codomain is typed in. *)
@@ -452,10 +455,11 @@ Proof using wfΣ.
     + exact (csc_cc Hside h w).
     + exact (cbt_cc Hbrty h w).
 
-  (* T11. type_Proj *)
-  - intros Γ pr c u mdecl idecl cdecl pdecl args sp isdecl hc ihc e hs ihs Γ' h w.
+  (* T11. type_Proj.  The node's parameters are walked, as at T8 and T9. *)
+  - intros Γ pr c u mdecl idecl cdecl pdecl args sp isdecl hc ihc e hpars hs ihs
+      Γ' h w.
     exact (type_Proj Σ Γ' pr c u mdecl idecl cdecl pdecl args sp isdecl
-             (ihc _ h w) e (ihs _ h w)).
+             (ihc _ h w) e (ctx_inst_cc hpars h w) (ihs _ h w)).
 
   (* T12. type_Fix *)
   - intros Γ mfix n decl wfΓ guard hdecl hmfixt hmfixb wffixctx wffix Γ' h w.
@@ -859,7 +863,8 @@ Proof using wfΣ.
   - split; [exact w|exact h].
   - apply All_local_rel_tip in wΞ as [wΞ hj].
     destruct (ih wΞ) as [w' h'].
-    assert (hj' : lift_typing0 (typing Σ (Γ' ,,, Ξ)) (j_decl d)).
+    assert (hj' : lift_typing0 (typing Σ (Γ' ,,, Ξ))
+                    (j_decl_s d (Some d.(decl_sort)))).
     { eapply lift_typing_impl; [exact hj|].
       intros t T ht. exact (context_cumulativity_typing h' w' ht). }
     exact (cc_snoc_all h' w' hj').
