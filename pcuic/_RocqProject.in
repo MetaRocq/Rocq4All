@@ -31,7 +31,6 @@ theories/Syntax/PCUICViews.v
 theories/PCUICEquality.v
 theories/PCUICContextSubst.v
 theories/PCUICSigmaCalculus.v
-theories/PCUICReduction.v
 theories/PCUICCumulativitySpec.v
 theories/PCUICTyping.v
 theories/PCUICCumulSize.v
@@ -58,6 +57,8 @@ theories/Typing/PCUICContextConversionTyp.v
 theories/Typing/PCUICSubstCongr.v
 theories/PCUICEndpointTyping.v
 theories/PCUICWfUniverses.v
+theories/Conversion/PCUICUnivSubstitutionConv.v
+theories/PCUICReduction.v
 theories/PCUICValidity.v
 theories/Conversion/PCUICSortRelevance.v
 theories/Conversion/PCUICTypeShape.v
@@ -129,7 +130,6 @@ theories/Conversion/PCUICAlgoConvSpineTests.v
 theories/Conversion/PCUICFixContext.v
 
 theories/Conversion/PCUICWhnfTypeShape.v
-theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
 theories/PCUICAbstractInstance.v
 theories/PCUICRecordEta.v
