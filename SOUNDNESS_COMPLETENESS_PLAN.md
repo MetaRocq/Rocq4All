@@ -1248,6 +1248,35 @@ one-entry `conv_subslet2`, which is exactly what the two-context half of
 `Typing/PCUICSubstCongr.v` relates. The reducts are the cases the annotation does
 not give for free, and they are what `PCUICOpenStatementsCore.v` already names.
 
+### `PCUICWfUniverses.v` measured, 2026-09-26
+
+The remaining congruences each need one layer the port has not reached:
+`cumul_Const`, `cumul_Ind` and `cumul_Construct` need
+`typing_univ_instance_congr_decl`, `cumul_Proj` needs the projection-validity
+layer (the right endpoint asks for `c'` at `tInd ... u args'`, and the only route
+from `args` is `cumul_Ind` over the inductive's TELESCOPE while the rule's walk is
+over `ind_params` alone, so it needs the record's index list to be empty, which is
+an `on_declared_projection` invariant), and `cumul_Case` needs the case-predicate
+layer. The first of those chains starts at `PCUICWfUniverses.v`, and running it
+through the compiler rather than reading its import list gives this:
+
+**50 of its blocks already compile, and 39 fail, but about thirty of the failures
+are one cascade.** The root is the single definition `on_universes`, whose
+traversal still matches `tApp` at two arguments where the annotated node has
+seven. Every `wf_universes`, `wf_ctx_universes` and `on_universes` reference below
+it then fails to resolve, which accounts for roughly twenty holes on its own.
+
+A second cluster of about eleven holes is `Σ is already used`, a binder clash
+between the section variable and the lemmas' own `Σ`, and is a rename.
+
+What is left after those two is small and genuinely new: `wf_sortb` and its
+`reflect` lemma, the `inds` and `arities_context` references (both moved or
+renamed by the port), `closedu_mkApps` taking a `list app_annot` where it took a
+`list term`, and `closedu_abstract_instance`'s `LevelExprSet.for_all_spec`
+unification. So the file is a traversal repair plus a rename plus five items, not
+1294 lines of rewriting, which is what the measured route predicts and the reason
+to take it rather than estimating from the import list.
+
 ## 2. Prove completeness using unary normalization
 
 `DeepNormalizationIn` supplies one finite derivation for each well-typed
