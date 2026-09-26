@@ -764,15 +764,17 @@ Proof.
     + eapply ihB; [exact wfext|now eapply well_subst_Up].
     + eapply iht; [exact wfext|now eapply well_subst_Up].
 
-  (* T5. type_LetIn: the let is typed by its zeta reduct *)
-  - intros Γ na b B t A s X ht iht Δ σ hΔ hσ.
+  (* T5. type_LetIn: the let is typed by its zeta reduct, and the body's type
+     is sorted beside the body, as the codomain is at T4 *)
+  - intros Γ na b B t A s sA X hA ihA ht iht Δ σ hΔ hσ.
     assert (HA : lift_typing0 (typing Σ Δ)
                    (Judge (Some b.[σ]) B.[σ] (Some s) (Some na.(binder_relevance))))
       by exact (lt_inst (j := Judge (Some b) B (Some s) (Some na.(binder_relevance))) X hΔ hσ).
     assert (wfext : wf_local Σ (Δ ,, vdef na s b.[σ] B.[σ]))
       by (constructor; [exact hΔ|exact HA]).
     sigma. econstructor; tea.
-    eapply iht; [exact wfext|now eapply well_subst_Up'].
+    + eapply ihA; [exact wfext|now eapply well_subst_Up'].
+    + eapply iht; [exact wfext|now eapply well_subst_Up'].
 
   (* T6. type_App.  The domain's premise is the BINDER's judgement, which is
      what rebuilds the context the codomain is typed in. *)
@@ -861,8 +863,9 @@ Proof.
     + exact (cbt_inst isdecl wfp Hbrty hΔ hσ).
 
   (* T11. type_Proj *)
-  - intros Γ pr c u mdecl idecl cdecl pdecl args sp isdecl hc ihc e hs ihs
+  - intros Γ pr c u mdecl idecl cdecl pdecl args sp isdecl hc ihc e hpars hs ihs
       Δ σ hΔ hσ.
+    pose proof (isdecl0 := isdecl).
     (* the conclusion type commutes with the substitution; the rule's sort
        premise is transported by the same equation *)
     assert (e0 : (subst0 (c :: List.rev args) (proj_type pdecl)@[u]).[σ]
@@ -879,6 +882,17 @@ Proof.
       * (* the scrutinee's type is a fully applied NODE *)
         exact (ihc _ _ hΔ hσ).
       * rw length_map. assumption.
+      * (* the node's parameters, walked down the declared ones, which are
+           closed and so are left alone by the substitution *)
+        revert hpars.
+        rw -{2}[subst_instance _ _](inst_closedn_ctx σ 0).
+        { rw closedn_subst_instance_context.
+          exact (declared_inductive_closed_params (proj1 (proj1 isdecl0))). }
+        rw inst_context_telescope inst_telescope_upn0.
+        intro c0. exact (ctx_inst_conj_map Σ _ (Δ := Δ) c0
+                           (fun t T _ ht => ht _ _ hΔ hσ)
+                           eq_refl (inst_telescope_cons σ)
+                           (fun a Ξ => inst_subst_telescope σ [a] Ξ)).
       * specialize (ihs _ _ hΔ hσ). cbn in ihs. rw e0 in ihs. exact ihs.
     + exact (eq_sym e0).
 

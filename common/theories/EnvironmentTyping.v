@@ -324,8 +324,13 @@ Module EnvTyping (T : Term) (E : EnvironmentSig T) (TU : TermUtils T E).
   Abbreviation on_local_decl P Γ d :=
     (P Γ (j_decl_s d (Some d.(decl_sort)))) (only parsing).
 
+  (* A [def] RECORDS the sort of its type, as a declaration does, so what is
+     well formed has to be well formed AT that sort: [fix_context] builds a
+     [vass] out of it, and [cumul_mfixpoint] compares two definitions' types AT
+     the sort they share.  Without this the recorded sort is constrained by
+     nothing.  Same criterion as [on_local_decl] above. *)
   Definition on_def_type (P : context -> judgment -> Type) Γ (d : def Sort.t term) :=
-    P Γ (TypRel d.(dtype) d.(dname).(binder_relevance)).
+    P Γ (TypUnivRel d.(dtype) d.(dsort) d.(dname).(binder_relevance)).
 
   Definition on_def_body (P : context -> judgment -> Type) types Γ (d : def Sort.t term) :=
     P (Γ ,,, types) (TermTypRel d.(dbody) (lift0 #|types| d.(dtype)) d.(dname).(binder_relevance)).
