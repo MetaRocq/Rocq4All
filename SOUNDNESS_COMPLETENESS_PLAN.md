@@ -1385,6 +1385,54 @@ six small universe facts (`subset_levels`, `not_var_global_levels`,
 `In_subst_instance`, the two `monomorphic_level_notin_*` and `wf_sort_super`)
 and `typing_wf_sort`, which is now available.
 
+### `Conversion/PCUICUnivSubstitutionConv.v` is ported, 2026-09-26
+
+The file compiles, and the measurement it started from is worth keeping: 99 of
+its blocks compiled before anything was touched, and 35 failed. The universe
+algebra, which is most of the file (valuations, constraints, satisfiability,
+consistency and the `SubstUnivPreserving` instances), is untouched by the
+annotation. What failed is what speaks about SYNTAX, and it failed in four
+groups.
+
+Sixteen of the 35 were two instance declarations. `UnivSubst (def A)` is
+`UnivSubst (def sort term)` with `map_def_su`, and `UnivSubst (predicate term)`
+takes the function for `psort` that `map_predicate` now asks for; fixing those
+two lines resolved every hole that mentioned an mfixpoint or a predicate. The
+same kind of change carries the DECLARATION maps: the instances for
+`constructor_body`, `projection_body` and the two inductive bodies now apply the
+sort function to every sort field, which is `map_context_su` for a constructor's
+arguments and an inductive's parameters and indices, and `fu` for an inductive's
+own sort, for the sort of its arity and for a projection's `proj_sort`. This is
+the question the `dsort` repair settled one level down, and it is recorded in
+[`TO_REVIEW.md`](TO_REVIEW.md) beside it.
+
+A second group is the three context rebuilders. `map_fold_context_k` was stated
+for a context of terms; it is replaced by `map_context_su_fold_context_k`, which
+says that the map an instance makes commutes with the fold that rebuilds a
+context as soon as it commutes on the terms, and which serves `subst_context`,
+`lift_context` and, in its `mapi` form, `subst_telescope`.
+
+A third group is four lemmas the annotation makes SIMPLER or empty.
+`isConstruct_app_subst_instance` is now `destruct t`, because a constructor node
+is saturated and the test reads the node instead of decomposing a spine; the two
+`check_one_*` lemmas lose their spine step for the same reason;
+`subst_instance_inds` goes with `inds`; and the head of an application node is
+its function field, so `subst_instance_decompose_app_rec` recurses on the third
+induction hypothesis.
+
+What is genuinely new is the SPINE of a computed application, and it is what the
+type of a match needs: `subst_instance_app_spine` says that an instance passes
+through `app_spine`, which it does because it passes through the two context
+builders and through `it_sort_of_prod`, the sort the product fold computes. With
+it, `subst_instance_case_branch_type` goes through, restated through
+`case_motive` rather than through `it_mkLambda_or_LetIn` directly, since the
+motive is what records the sorts of the nodes it builds.
+
+`PCUICReduction.v` was DROPPED from this file's import list, and moved below the
+frontier in `_RocqProject.in`: it is the legacy reduction theory, stated for the
+unannotated syntax and out of this branch, nothing in the ported prefix reads it,
+and this file did not either.
+
 ## 2. Prove completeness using unary normalization
 
 `DeepNormalizationIn` supplies one finite derivation for each well-typed
