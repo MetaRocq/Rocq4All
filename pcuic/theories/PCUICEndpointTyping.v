@@ -17,25 +17,34 @@
     outright, and so is the redex of every computation rule, which is the LEFT
     endpoint of those rules.
 
-    The three BINDER congruences, [ept_App], [ept_Prod] and [ept_Lambda], are
-    proved outright as well.  They are what the measurement was made on, and
-    their three inputs are now DISCHARGED here rather than assumed, the file
-    having moved to just after [Typing/PCUICSubstCongr.v]: context conversion
-    for typing is [ept_dom_conv], substitution for typing is
-    [PCUICSubstitution.substitution0], and substitution congruence for
-    [cumulSpec0] at one hole is [ept_subst0_cong].  Nothing here is a hypothesis
-    any more, and nothing comes from normalization.
+    SIX of the eight congruences are proved outright as well, and none of them
+    is a hypothesis any more: the file has moved to just after
+    [Typing/PCUICSubstCongr.v], so the three inputs the measurement identified
+    are DISCHARGED here.  Context conversion for typing is [ept_dom_conv],
+    substitution for typing is [PCUICSubstitution.substitution0], and
+    substitution congruence for [cumulSpec0] at one hole is [ept_subst0_cong].
+    The three binder congruences [ept_App], [ept_Prod] and [ept_Lambda] rest on
+    those; [ept_LetIn] cannot, for the reason its own comment gives, and goes
+    through [PCUICSubstCongr.typing_subst_congr_list2] at a one-entry
+    [conv_subslet2]; [ept_Fix] and [ept_CoFix] mirror their typing rules on both
+    mfixpoints and need only the sort [on_def_type] now records.
 
-    STILL TO WRITE: the remaining congruences ([cumul_LetIn], [cumul_Ind],
-    [cumul_Construct], [cumul_Const], [cumul_Case], [cumul_Proj], [cumul_Fix]
-    and [cumul_CoFix]) and the REDUCT of each computation rule, which the
-    annotation does not give for free, the rule handing over the scrutinee's
-    typing and the reduct being a substitution along it.  [cumul_typing] is
-    therefore still not stated: the three lemmas below are the archetypes the
-    rest follow, and [ept_LetIn] in particular should go through
-    [PCUICSubstCongr.typing_subst_congr_list2] at a one-entry [conv_subslet2],
-    which is what relates a substitution into [vdef na s t ty] with one into
-    [vdef na' s t' ty']. *)
+    STILL TO WRITE.  Two groups, and each is held up by one thing.
+
+    [cumul_Const], [cumul_Ind] and [cumul_Construct] relate two UNIVERSE
+    INSTANCES of the same declaration, and their conclusion is at the LEFT
+    instance, so the right endpoint's declared type has to travel from [u'] to
+    [u].  That is [Typing/PCUICUnivInstanceCongr.typing_univ_instance_congr_decl],
+    which the port has not reached; it is the only thing those three need, and
+    nothing in the block replaces it.
+
+    [cumul_Case] and [cumul_Proj], and the REDUCT of each computation rule, are
+    the cases the annotation does not give for free: the rule hands over the
+    scrutinee's typing and the reduct is a substitution along it.  Those are the
+    obligations [PCUICOpenStatementsCore.v] already names.
+
+    [cumul_typing] is therefore still not stated, so that nothing here claims to
+    be closed. *)
 
 From Stdlib Require Import ssreflect ssrbool.
 From Equations Require Import Equations.
@@ -407,6 +416,165 @@ Proof using wfΣ.
       eapply type_Cumul; [exact ht'|exact hB'|exact cB].
   - eapply type_Prod; [exact hj|exact hB].
   - eapply cumul_Sym. eapply cumul_Prod; [exact eqna|exact hj|exact cA|exact cB].
+Qed.
+
+(* ------------------------------------------------------------------------- *)
+(** *** The let congruence                                                    *)
+(*                                                                           *)
+(*  A let cannot follow the [vass] pattern.  Its body is SUBSTITUTED into the *)
+(*  conclusion's type, and a [subslet] entry for a [vdef] IS the             *)
+(*  declaration's body, so no [well_subst] sends the left context to the      *)
+(*  right one's body.  The gap between [codom {0 := t}] and                   *)
+(*  [codom' {0 := t'}] is therefore closed in two steps: the codomain's own   *)
+(*  conversion substituted along [t], and then the SAME term substituted      *)
+(*  along two related substitutions into two DIFFERENT contexts, which is     *)
+(*  what [conv_subslet2] and [typing_subst_congr_list2] relate.               *)
+(* ------------------------------------------------------------------------- *)
+
+(** The two [vdef] contexts a let congruence compares.  As at [ept_dom_cc] the
+    conversions are read right to left, and the body's is carried to the LEFT
+    declaration's type, which is the converted one. *)
+Lemma ept_vdef_cc {Γ} {na na' : aname} {s t t' A A'} :
+  eq_binder_annot na na' ->
+  lift_typing typing Σ Γ (Judge (Some t) A (Some s) (Some na.(binder_relevance))) ->
+  Σ ;;; Γ |- A' : tSort s -> Σ ;;; Γ |- t' : A ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+  cumulSpec0 typing Σ Γ Conv t t' A ->
+  (cumul_ctx Σ (Γ ,, vdef na' s t' A') (Γ ,, vdef na s t A)
+   × wf_local Σ (Γ ,, vdef na' s t' A'))%type.
+Proof using wfΣ.
+  intros eqna hj hA' ht' cA ct.
+  destruct hj as [ht (s0 & hA & e & hrel)]. cbn in ht, hA, e. subst s0.
+  pose proof (wfΓ := typing_wf_local hA).
+  assert (ht'' : Σ ;;; Γ |- t' : A')
+    by (eapply type_Cumul; [exact ht'|exact hA'|exact cA]).
+  assert (ct' : cumulSpec0 typing Σ Γ Conv t' t A').
+  { eapply cumul_Cumul; [|exact hA'|exact cA].
+    eapply cumul_Sym. exact ct. }
+  split.
+  - constructor; [exact (cumul_ctx_pb_refl wfΓ)|].
+    eapply all_decls_alpha_vdef.
+    + now symmetry.
+    + (* the body's conversion, at the LEFT declaration's type *)
+      split; [exact ct'|]. eapply type_Cumul; [exact ht|exact hA'|exact cA].
+    + split; [|exact hA]. eapply cumul_Sym. exact cA.
+  - apply (All_local_env_snoc wfΓ). cbn.
+    rw /eq_binder_annot in eqna. rw -eqna.
+    exact (ht'', (s; (hA', (conj eq_refl hrel)))).
+Qed.
+
+Lemma ept_LetIn {Γ} {na na' : aname} {s s2 t t' A A' u u' B B'} :
+  eq_binder_annot na na' ->
+  lift_typing typing Σ Γ (Judge (Some t) A (Some s) (Some na.(binder_relevance))) ->
+  cumulSpec0 typing Σ Γ Conv t t' A ->
+  ept Γ t t' A ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+  ept Γ A A' (tSort s) ->
+  cumulSpec0 typing Σ (Γ ,, vdef na s t A) Conv B B' (tSort s2) ->
+  ept (Γ ,, vdef na s t A) B B' (tSort s2) ->
+  ept (Γ ,, vdef na s t A) u u' B ->
+  ept Γ (tLetIn na s t A u B) (tLetIn na' s t' A' u' B') (B {0 := t}).
+Proof using wfΣ.
+  intros eqna hj ct [ht ht'] cA [hA hA'] cB [hB hB'] [hu hu'].
+  destruct (ept_vdef_cc eqna hj hA' ht' cA ct) as [hcc wf'].
+  pose proof (wfΓ := typing_wf_local hA).
+  pose proof (wfext := typing_wf_local hB).
+  (* the subslet that instantiates the let on the LEFT *)
+  pose proof (hsl := subslet_def_tip (na := na) (sT := s) ht).
+  split; [now eapply type_LetIn|].
+  eapply type_Cumul with (A := B' {0 := t'}) (s := s2).
+  - eapply type_LetIn.
+    + destruct hj as [_ (s0 & _ & e & hrel)]. cbn in e. subst s0.
+      rw /eq_binder_annot in eqna. rw -eqna.
+      refine (_, (s; (hA', (conj eq_refl hrel)))).
+      eapply type_Cumul; [exact ht'|exact hA'|exact cA].
+    + exact (context_cumulativity_typing hcc wf' hB').
+    + refine (context_cumulativity_typing hcc wf' _).
+      eapply type_Cumul; [exact hu'|exact hB'|exact cB].
+  - exact (substitution (Δ := []) hsl hB).
+  - eapply cumul_Sym.
+    eapply cumul_Trans; [exact (wf_local_closed_context wfΓ)| |].
+    + (* the codomain's own conversion, instantiated at [t] *)
+      exact (conv_subslet_subst_conv (Ξ := [vdef na s t A]) (s := [t])
+               wfΓ wfext hsl cB).
+    + (* the SAME codomain, at two related substitutions into two contexts.
+         The constructor's entries are the declaration's bodies substituted, so
+         the relation is built at that shape and normalised afterwards. *)
+      assert (hsl2 : conv_subslet2 (Σ := Σ) Γ [subst0 [] t] [subst0 [] t']
+                       [vdef na s t A] [vdef na' s t' A']).
+      { refine (conv_subslet2_def Γ [] [] [] [] na na' s s A A' t t'
+                  (conv_subslet2_nil Γ) _ _ _); rw !subst_empty.
+        - exact ht.
+        - eapply type_Cumul; [exact ht'|exact hA'|exact cA].
+        - exact ct. }
+      rw !subst_empty in hsl2.
+      exact (typing_subst_congr_list2 (Δ := [vdef na s t A])
+               (Δ' := [vdef na' s t' A']) wfΓ wf' hcc hsl2 hB').
+Qed.
+
+(* ------------------------------------------------------------------------- *)
+(** *** The two fixpoint congruences                                         *)
+(*                                                                           *)
+(*  [cumul_Fix] and [cumul_CoFix] mirror their typing rules on BOTH           *)
+(*  mfixpoints, so each endpoint is its own [type_Fix].  The two conclusion   *)
+(*  types differ, being the two definitions' declared types, and              *)
+(*  [cumul_mfixpoint] compares exactly those, at the sort the definition      *)
+(*  records; [on_def_type] now sorts a definition's type AT that sort, so the *)
+(*  [type_Cumul] that brings the right endpoint over has its sort to hand.    *)
+(* ------------------------------------------------------------------------- *)
+
+(** The declared type of one definition of a well formed mfixpoint, at the sort
+    the definition records. *)
+Lemma ept_dtype_sorting {Γ mfix idx decl} :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  nth_error mfix idx = Some decl ->
+  Σ ;;; Γ |- decl.(dtype) : tSort decl.(dsort).
+Proof using Type.
+  intros hty hnth.
+  eapply nth_error_all in hnth; [|exact hty].
+  destruct hnth as [_ (s0 & hdty & e & _)]. cbn in hdty, e. subst s0. exact hdty.
+Qed.
+
+Lemma ept_Fix {Γ mfix mfix' idx decl} :
+  nth_error mfix idx = Some decl ->
+  wf_local Σ Γ ->
+  fix_guard Σ Γ mfix -> fix_guard Σ Γ mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
+  wf_fixpoint Σ mfix -> wf_fixpoint Σ mfix' ->
+  cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) Γ mfix mfix' ->
+  ept Γ (tFix mfix idx) (tFix mfix' idx) decl.(dtype).
+Proof using wfΣ.
+  intros hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 hwf1 hwf2 hmf.
+  split; [now eapply type_Fix|].
+  destruct (All2_nth_error_Some _ _ hmf hnth) as [decl' [hnth' hd]].
+  eapply type_Cumul with (A := decl'.(dtype)) (s := decl.(dsort)).
+  - now eapply type_Fix.
+  - exact (ept_dtype_sorting hty1 hnth).
+  - eapply cumul_Sym. exact hd.1.
+Qed.
+
+Lemma ept_CoFix {Γ mfix mfix' idx decl} :
+  nth_error mfix idx = Some decl ->
+  wf_local Σ Γ ->
+  cofix_guard Σ Γ mfix -> cofix_guard Σ Γ mfix' ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
+  wf_cofixpoint Σ mfix -> wf_cofixpoint Σ mfix' ->
+  cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A) Γ mfix mfix' ->
+  ept Γ (tCoFix mfix idx) (tCoFix mfix' idx) decl.(dtype).
+Proof using wfΣ.
+  intros hnth wfΓ g1 g2 hty1 hbod1 hty2 hbod2 hwf1 hwf2 hmf.
+  split; [now eapply type_CoFix|].
+  destruct (All2_nth_error_Some _ _ hmf hnth) as [decl' [hnth' hd]].
+  eapply type_Cumul with (A := decl'.(dtype)) (s := decl.(dsort)).
+  - now eapply type_CoFix.
+  - exact (ept_dtype_sorting hty1 hnth).
+  - eapply cumul_Sym. exact hd.1.
 Qed.
 
 End EndpointTyping.
