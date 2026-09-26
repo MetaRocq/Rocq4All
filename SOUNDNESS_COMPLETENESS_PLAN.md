@@ -1277,6 +1277,88 @@ unification. So the file is a traversal repair plus a rename plus five items, no
 1294 lines of rewriting, which is what the measured route predicts and the reason
 to take it rather than estimating from the import list.
 
+### A definition's sort was not moving under a universe instance, 2026-09-26
+
+Repairing the traversal turned up a gap in the port itself rather than in the
+file. `on_universes` checks a definition's `dsort`, because a definition records
+the sort of its type and `on_def_type` types the type AT that sort, and the
+`tFix` case of `wf_universes_inst` is then unprovable: `subst_instance` mapped an
+mfixpoint with `map_def`, which carries `dsort` across untouched, so the
+instantiated fixpoint still records a sort of the DECLARATION's universes.
+`closedu` had the matching hole, testing a definition with `test_def`, which does
+not look at `dsort` either.
+
+Both are now the sort-aware forms, and the reasoning is the one the annotation
+already applies to declarations, where `subst_instance_decl` is `map_decl_su`
+with a comment saying why. Without the repair `closedu_subst_instance` is false
+outright, and universe substitution for typing could not reach `type_Fix`, whose
+instantiated premise has to be `dtype@[u] : tSort (dsort@[u])`. Lifting,
+substitution, `closedn` and `noccur_between` keep plain `map_def` and `test_def`,
+since a sort carries no de Bruijn variable. The cost is one case in five proofs
+of the ported prefix (`subst_instance_lift`, `subst_instance_subst`,
+`shift_subst_instance`, `rename_subst_instance`, `inst_subst_instance`) and the
+three `map_def_su` counterparts of `BasicAst`'s `map_def` specifications, which
+those cases rewrite with and which now sit in `PCUICAst.v`.
+
+### What `PCUICWfUniverses.v` still owes, measured 2026-09-26
+
+With the traversal repaired the file has 65 blocks compiling and 20 holes, and
+they are not one cascade any more. They split five ways, and the split decides
+how much of the file the chain to `typing_univ_instance_congr_decl` actually
+needs.
+
+Four are the traversal lemmas themselves (`on_universes_lift`,
+`on_universes_subst` and their `wf_universes` corollaries), and they are done:
+each case is the induction hypotheses of the node's terms, with the new
+`tInd`, `tConstruct` and `tProj` argument lists closed by `solve_all` and the
+predicate, the branches and the two mfixpoints walked by hand.
+
+Five are mechanical: two `Proof using` clauses that now have to name `cf` and
+`Σ`, and three `move/andP` steps on `lift_wfbu_term`, whose shape changed.
+
+Five have a new signature rather than a new proof: `wf_universes_mkApps` and
+`closedu_mkApps` because a spine is a `list app_annot`, the two
+`it_mk*_or_LetIn` lemmas because both builders now thread the sorts they put on
+the nodes they build, and `wf_projs` because `projs` takes the parameters and
+their sorts.
+
+Three speak about notions this branch does not have: `wf_universes_inds` and
+`closedu_inds` are about `inds`, and `wf_universes_local_ctx_smash` is about
+`arities_context`. A fully applied constructor names its own block instead of
+binding it in a context of arities, so these three go rather than move.
+
+The last is the environment property `wf_types`, and it is now nine of its
+eleven typing cases: the judgement and the context, a variable, the sort, the two
+binders and the application, a constant, a fully applied inductive type, a
+projection and the two fixpoints. Three things carried them. `declared_*_inv`
+takes a second weakening hypothesis in this branch, between the two ARITIES
+environments, and for `wf_universes` it is the ambient one, since `arities_env`
+adds a declaration and no universe while the levels a term is checked against
+are the environment's `universes` field: that is `wf_universes_weaken_arities`,
+proved by `exact`. The declared sort of an inductive comes out of the arity's own
+well-formedness through `wf_universes_it_mkProd_or_LetIn_inv`, the surviving
+direction of the dropped equation. And the two fixpoint cases read a
+definition's recorded sort off `on_def_type`, which types the definition's type
+at it.
+
+The two open cases are the fully applied CONSTRUCTOR and the match, and both are
+open for one reason: their conclusion type is COMPUTED from the declaration
+rather than read off the node. `cstr_node_type` applies the declared conclusion
+to the parameters the node carries and to `cstr_node_indices`, and `case_type`
+applies the motive to the indices and the scrutinee, so each needs the universes
+of a computed argument list, which the walk over the node's own arguments does
+not give directly.
+
+The measurement says how much of the file the chain needs: `Conversion/PCUICUnivSubstitutionConv.v`,
+`Typing/PCUICUnivSubstitutionTyp.v` and `Typing/PCUICUnivInstanceCongr.v` refer
+to exactly seven names of `PCUICWfUniverses.v` between them, and six are small
+universe facts that already compile (`subset_levels`, `not_var_global_levels`,
+`In_subst_instance`, the two `monomorphic_level_notin_*` and `wf_sort_super`).
+The seventh is `typing_wf_sort`, which is a corollary of `wf_types` and has one
+use, in `PCUICUnivInstanceCongr.wfsort_ui`. So those two cases of `wf_types` are
+the only part of the file that the three congruences need beyond what is already
+green, and the file has no other hole.
+
 ## 2. Prove completeness using unary normalization
 
 `DeepNormalizationIn` supplies one finite derivation for each well-typed
