@@ -2,9 +2,9 @@
 (** Deep normal forms for the fully annotated syntax. *)
 
 From MetaRocq.Utils Require Import utils.
-From MetaRocq.Common Require Import config.
+From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
-  PCUICAnnotatedValidity.
+  PCUICAnnotatedValidity PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
 
 Set Default Goal Selector "!".
@@ -12,8 +12,8 @@ Local Open Scope type_scope.
 
 (** [annotated_nf] reifies every annotation stored in a normal term.  In
     particular the sorts on products, lambdas, applications and projections
-    are part of the resulting [normal_form].  Applications, cases and
-    projections are normal only when their head is neutral. *)
+    are part of the resulting [normal_form].  A case can retain a normal
+    constructor scrutinee when its irrelevant comparison guard fails. *)
 Inductive annotated_nf : term -> normal_form -> Type :=
 | anf_ne t n : annotated_ne t n -> annotated_nf t n
 | anf_sort s : annotated_nf (tSort s) (nfSort s)
@@ -46,7 +46,7 @@ with annotated_ne : term -> normal_form -> Type :=
 | ane_case ci p c brs nargs nctx nret nc nbrs :
     annotated_terms (p.(pparams) ++ p.(pindices)) nargs ->
     annotated_context p.(pcontext) nctx -> annotated_nf p.(preturn) nret ->
-    annotated_ne c nc -> annotated_branches brs nbrs ->
+    annotated_nf c nc -> annotated_branches brs nbrs ->
     annotated_ne (tCase ci p c brs)
       (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
         (normal_instance p.(puinst)) nargs nctx nret nbrs nc nfNil)
@@ -96,6 +96,85 @@ Combined Scheme annotated_normal_mutind from annotated_nf_ind', annotated_ne_ind
   annotated_terms_ind', annotated_context_ind', annotated_branches_ind',
   annotated_defs_ind'.
 
+(** The motive and branch type are computed from the annotations of the
+    predicate and from the declared inductive telescope. *)
+Definition case_predicate_term ci mdecl idecl (p : predicate term) :=
+  case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p.
+
+Definition case_result_type ci mdecl idecl p indices c :=
+  case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p indices c.
+
+Definition case_branch_result ci mdecl idecl p br cdecl :=
+  case_branch_type ci.(ci_ind) mdecl idecl p br
+    (case_predicate_term ci mdecl idecl p) 0 cdecl.
+
+Definition case_comparison_left ci mdecl idecl p br cdecl indices c :=
+  lift0 #|(case_branch_result ci mdecl idecl p br cdecl).1|
+    (case_result_type ci mdecl idecl p indices c).
+
+(** All declaration and typing information required by an irrelevant
+    singleton elimination is fixed before testing the two deep type forms. *)
+Record irrelevant_case_data {cf : checker_flags} (Σ : global_env_ext)
+    (Γ : context) (ci : case_info) (p : predicate term) (c : term)
+    (brs : list (branch term)) : Type := {
+  ic_mdecl : mutual_inductive_body;
+  ic_idecl : one_inductive_body;
+  ic_cdecl : constructor_body;
+  ic_branch : branch term;
+  ic_sort : sort;
+  ic_declared : declared_inductive Σ ci.(ci_ind) ic_mdecl ic_idecl;
+  ic_relevance : ic_idecl.(ind_relevance) = Irrelevant;
+  ic_elimination : forall s, is_allowed_elimination ic_idecl.(ind_kelim) s;
+  ic_scrutinee : typing Σ Γ c
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)));
+  ic_irrelevant : is_irrelevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)));
+  ic_one_constructor : ic_idecl.(ind_ctors) = [ic_cdecl];
+  ic_one_branch : brs = [ic_branch];
+  ic_case_typing : typing Σ Γ (tCase ci p c brs)
+    (case_result_type ci ic_mdecl ic_idecl p p.(pindices) c);
+  ic_context_wf : wf_local Σ
+    (Γ ,,, (case_branch_result ci ic_mdecl ic_idecl p ic_branch ic_cdecl).1);
+  ic_left_typing : typing Σ
+    (Γ ,,, (case_branch_result ci ic_mdecl ic_idecl p ic_branch ic_cdecl).1)
+    (case_comparison_left ci ic_mdecl ic_idecl p ic_branch ic_cdecl p.(pindices) c)
+    (tSort ic_sort);
+  ic_right_typing : typing Σ
+    (Γ ,,, (case_branch_result ci ic_mdecl ic_idecl p ic_branch ic_cdecl).1)
+    (case_branch_result ci ic_mdecl ic_idecl p ic_branch ic_cdecl).2
+    (tSort ic_sort)
+}.
+
+Arguments ic_mdecl {cf Σ Γ ci p c brs} _.
+Arguments ic_idecl {cf Σ Γ ci p c brs} _.
+Arguments ic_cdecl {cf Σ Γ ci p c brs} _.
+Arguments ic_branch {cf Σ Γ ci p c brs} _.
+Arguments ic_sort {cf Σ Γ ci p c brs} _.
+
+Section IrrelevantCase.
+Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}
+  {ci : case_info} {p : predicate term} {c : term}
+  {brs : list (branch term)}.
+Context (d : irrelevant_case_data Σ Γ ci p c brs).
+
+Definition ic_context :=
+  Γ ,,, (case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+    d.(ic_branch) d.(ic_cdecl)).1.
+Definition ic_left := case_comparison_left ci d.(ic_mdecl) d.(ic_idecl) p
+  d.(ic_branch) d.(ic_cdecl) p.(pindices) c.
+Definition ic_right := (case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+  d.(ic_branch) d.(ic_cdecl)).2.
+Definition ic_reduct :=
+  let cbty := case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+    d.(ic_branch) d.(ic_cdecl) in
+  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+  let arguments := List.rev (make_projections ci_br c p.(pparams) p.(pindices)
+    p.(puinst) p.(pcontext)
+    (cstr_branch_context ci.(ci_ind) d.(ic_mdecl) d.(ic_cdecl))
+    cbty.1 cbty.1) in
+  iota_red 0 p arguments d.(ic_branch).
+End IrrelevantCase.
+
 (** All mutually recursive normalization judgments share one index, as in
     the normalization development for the unannotated syntax.  Application
     spines contain [app_annot] entries and fixpoint definitions contain their
@@ -130,8 +209,9 @@ Inductive deep_term_form (t : term) (n nA : normal_form) (s : sort) : Type :=
 Section Derivations.
 Context {cf : checker_flags} (Σ : global_env_ext).
 
-(** The operational layer uses the annotations already present on the node;
-    reduction never reconstructs or guesses an annotation. *)
+(** The operational layer uses the annotations on the node.  The matches
+    generated by irrelevant iota read their annotations from the declared
+    constructor telescope. *)
 Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_beta Γ na sA sB A B na' sA' sB' A' B' b a :
     normal_derivation (nj_step Γ
@@ -144,11 +224,23 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_delta Γ c decl body u :
     declared_constant Σ c decl -> decl.(cst_body) = Some body ->
     normal_derivation (nj_step Γ (tConst c u) body@[u])
-| dn_iota Γ ci k u args p brs br :
+| dn_iota Γ ci k u args p brs br mdecl idecl T :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    typing Σ Γ (tConstruct ci.(ci_ind) k u args)
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+    typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
     nth_error brs k = Some br ->
+    #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
     normal_derivation (nj_step Γ
       (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
       (iota_red ci.(ci_npar) p args br))
+| dn_iota_irrel Γ ci p c brs
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
+    normal_derivation (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
+    normal_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
+    normal_form_eqb Σ nl nr = true ->
+    normal_derivation (nj_step Γ (tCase ci p c brs) (ic_reduct d))
 | dn_proj Γ p u pars s args arg :
     nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
     normal_derivation (nj_step Γ
@@ -157,7 +249,9 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_step Γ f f') ->
     normal_derivation (nj_step Γ (tApp na sA sB A B f a)
       (tApp na sA sB A B f' a))
-| dn_step_case Γ ci p c c' brs :
+| dn_step_case Γ ci p c c' brs T mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant -> typing Σ Γ c T ->
     normal_derivation (nj_step Γ c c') ->
     normal_derivation (nj_step Γ (tCase ci p c brs) (tCase ci p c' brs))
 | dn_step_proj Γ p u pars s c c' :
@@ -178,8 +272,23 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_whne_app Γ na sA sB A B f a :
     normal_derivation (nj_whne Γ f) ->
     normal_derivation (nj_whne Γ (tApp na sA sB A B f a))
-| dn_whne_case Γ ci p c brs :
+| dn_whne_case Γ ci p c brs T mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant -> typing Σ Γ c T ->
     normal_derivation (nj_whne Γ c) ->
+    normal_derivation (nj_whne Γ (tCase ci p c brs))
+| dn_whne_case_irrel Γ ci p c brs
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr :
+    normal_derivation (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
+    normal_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
+    normal_form_eqb Σ nl nr = false ->
+    normal_derivation (nj_whne Γ (tCase ci p c brs))
+| dn_whne_case_empty Γ ci p c brs mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Irrelevant ->
+    idecl.(ind_ctors) = [] -> brs = [] ->
+    typing Σ Γ c
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
     normal_derivation (nj_whne Γ (tCase ci p c brs))
 | dn_whne_proj Γ p u pars s c :
     normal_derivation (nj_whne Γ c) ->
@@ -288,6 +397,22 @@ Definition deep_branches {cf : checker_flags} Σ Γ brs n :=
   @normal_derivation cf Σ (nj_branches Γ brs n).
 Definition deep_mfix {cf : checker_flags} Σ Γ Ξ defs n :=
   @normal_derivation cf Σ (nj_mfix Γ Ξ defs n).
+
+(** The same pair of deep type forms decides whether an irrelevant singleton
+    case takes its iota step or remains weak-head neutral.  The scrutinee is
+    not normalized to make this decision. *)
+Definition irrelevant_case_guard_decision {cf : checker_flags}
+    (Σ : global_env_ext) (Γ : context) ci p c brs
+    (d : irrelevant_case_data Σ Γ ci p c brs) nl nr
+    (hl : deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort))
+    (hr : deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort)) :
+  whred1 Σ Γ (tCase ci p c brs) (ic_reduct d) +
+  whne Σ Γ (tCase ci p c brs).
+Proof.
+  destruct (normal_form_eqb Σ nl nr) eqn:h.
+  - left. eapply dn_iota_irrel; eassumption.
+  - right. eapply dn_whne_case_irrel; eassumption.
+Defined.
 
 Definition normalization_boundary {cf : checker_flags} Σ j : Type :=
   match j with
