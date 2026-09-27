@@ -1132,6 +1132,32 @@ Global Instance subst_instance_predicate : UnivSubst (predicate term)
   := fun u => map_predicate (subst_instance u) (subst_instance u)
                 (subst_instance u) (subst_instance u) id.
 
+(** The motive of a match and the type of a match, which is that motive applied
+    along the spine the predicate context presents.  Both record the sorts they
+    put on the nodes they build, which is why they are stated here rather than
+    left to [substu]. *)
+Lemma subst_instance_case_motive u predctx p :
+  (case_motive predctx p)@[u]
+  = case_motive predctx@[u] p@[u].
+Proof.
+  rw /case_motive subst_instance_it_mkLambda_or_LetIn /=.
+  f_equal. apply subst_instance_univ_super.
+Qed.
+
+Lemma subst_instance_case_type u predctx p indices c :
+  (case_type predctx p indices c)@[u]
+  = case_type predctx@[u] p@[u] (List.map (subst_instance u) indices) c@[u].
+Proof.
+  rw /case_type subst_instance_mkApps subst_instance_case_motive.
+  f_equal.
+  etransitivity;
+    [exact (subst_instance_app_spine u predctx (Sort.super (psort p))
+              (tSort (psort p)) (indices ++ [c]))|].
+  do 2 f_equal.
+  1: apply subst_instance_univ_super.
+  rw /subst_instance /= /subst_instance_list map_app //.
+Qed.
+
 Lemma fix_subst_instance_subst u mfix :
   subst_instance u (fix_subst mfix) = fix_subst (subst_instance u mfix).
 Proof.
@@ -1186,6 +1212,50 @@ Lemma subst_instance_app_ctx u (L1 L2 : context) :
 Proof.
   rw /app_context. now apply subst_instance_app.
 Qed.
+
+(** ** The telescopes and the node types a DECLARATION computes
+
+    A saturated node's type is a function of the node, computed from the
+    declaration, so an instance reaches it through that computation: the
+    telescopes its arguments run along, and, for a constructor, the indices of
+    the [tInd] node its type is. *)
+
+Lemma subst_instance_ind_telescope u ui mdecl idecl :
+  (ind_telescope mdecl idecl ui)@[u] = ind_telescope mdecl idecl ui@[u].
+Proof. rw /ind_telescope. apply subst_instance_two_context. Qed.
+
+Lemma subst_instance_cstr_telescope u ui ind mdecl cdecl :
+  (cstr_telescope ind mdecl cdecl ui)@[u] = cstr_telescope ind mdecl cdecl ui@[u].
+Proof.
+  rw /cstr_telescope subst_instance_app_ctx.
+  now rw !subst_instance_two_context.
+Qed.
+
+Lemma subst_instance_cstr_node_indices u ui ind mdecl cdecl args :
+  List.map (subst_instance u) (cstr_node_indices ind mdecl cdecl ui args)
+  = cstr_node_indices ind mdecl cdecl ui@[u] (List.map (subst_instance u) args).
+Proof.
+  rw /cstr_node_indices !map_map_compose.
+  apply map_ext => x.
+  etransitivity; [exact (subst_instance_subst u _ (List.rev args) 0)|].
+  f_equal.
+  1:{ rw /subst_instance /= /subst_instance_list map_rev //. }
+  etransitivity;
+    [exact (expand_lets_subst_instance u (cstr_telescope ind mdecl cdecl ui) _)|].
+  rw subst_instance_cstr_telescope.
+  f_equal. apply subst_instance_two.
+Qed.
+
+Lemma subst_instance_cstr_node_type u ui ind mdecl cdecl args :
+  (cstr_node_type ind mdecl cdecl ui args)@[u]
+  = cstr_node_type ind mdecl cdecl ui@[u] (List.map (subst_instance u) args).
+Proof.
+  rw /cstr_node_type /=. cbn. f_equal.
+  rw map_app. f_equal.
+  1: now rw firstn_map.
+  apply subst_instance_cstr_node_indices.
+Qed.
+
 
 (** Every SORT a declaration records moves under a universe instance, as the
     sorts of a [tFix]'s definitions and of a context's declarations do, so each
@@ -1846,6 +1916,29 @@ Proof.
     rw subst_instance_lift subst_instance_subst.
     now rw subst_instance_expand_lets.
   - now len.
+Qed.
+
+(** The eta expansion of a record value is a constructor NODE applied to the
+    parameters and to the projections of the value, and each projection records
+    the instance, the parameters and the sort of its instantiated type: the
+    instance therefore reaches all three, and the recorded sort by composing two
+    instances. *)
+Lemma subst_instance_record_projections u ind mdecl idecl ui params x :
+  List.map (subst_instance u) (record_projections ind mdecl idecl ui params x)
+  = record_projections ind mdecl idecl ui@[u]
+      (List.map (subst_instance u) params) x@[u].
+Proof.
+  rw /record_projections map_mapi. apply mapi_ext => i pdecl.
+  cbn. f_equal. apply subst_instance_univ_two.
+Qed.
+
+Lemma subst_instance_record_eta u ind mdecl idecl cdecl ui params x :
+  (record_eta ind mdecl idecl cdecl ui params x)@[u]
+  = record_eta ind mdecl idecl cdecl ui@[u]
+      (List.map (subst_instance u) params) x@[u].
+Proof.
+  rw /record_eta. cbn. f_equal.
+  rw map_app. f_equal. apply subst_instance_record_projections.
 Qed.
 
 (** The shape [cumul_iota_irrel] and [cumul_η_record] need, where
