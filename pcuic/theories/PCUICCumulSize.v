@@ -181,7 +181,7 @@ Section CumulSize.
                  S (mx (lift_typing_size (tsize Σ Γ) _ lt)
                     (mx (tsize _ _ _ _ h) (tsize _ _ _ _ hB)))
     (* 19 *) | cumul_rel _ _ _ w _ _ => S (All_local_env_size (tsize Σ) _ w)
-    (* 20 *) | cumul_iota_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    (* 20 *) | cumul_iota_rel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
                     Ht Hrel _ Hcargs _ Hret Hside Hbrty _ _ =>
                  S (mx (tsize _ _ _ _ Ht)
                     (mx (is_relevant_size tsize Hrel)
@@ -1415,6 +1415,7 @@ Section CombinedInd.
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        cmp_universe_instance (compare_universe Σ Conv) u p.(puinst) ->
         idecl.(ind_relevance) = Relevant ->
         Σ ;;; Γ |- tConstruct ci.(ci_ind) c u args
                 : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->

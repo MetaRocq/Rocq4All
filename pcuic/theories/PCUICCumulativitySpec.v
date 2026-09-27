@@ -1009,6 +1009,10 @@ Inductive cumulSpec0 {cf : checker_flags}
     let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
     let ptm := case_motive predctx p in
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    (* The branch is instantiated at the predicate's universe instance.
+       Compare it with the constructor's stored instance before identifying
+       the constructor in the branch result with the actual scrutinee. *)
+    cmp_universe_instance (compare_universe Σ Conv) u p.(puinst) ->
     (* The DECLARED relevance, beside the relevance of the scrutinee's type
        below.  [is_relevant] gives a sort the type inhabits; recovering the
        declaration's own sort from it needs the arity spine, which is not
@@ -1447,6 +1451,7 @@ Section CumulSpec0IndAll.
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        cmp_universe_instance (compare_universe Σ Conv) u p.(puinst) ->
         idecl.(ind_relevance) = Relevant ->
         typing Σ Γ (tConstruct ci.(ci_ind) c u args)
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
@@ -1630,7 +1635,7 @@ Section CumulSpec0IndAll.
       | na A t a B sA sB Hj Hbod HB                             (* 18 zeta    *)
       | n body d Hwf Hnth Hbody                                 (* 19 rel     *)
       | ci mdecl idecl cdecl n ui args p ps brs br indices
-          predctx ptm Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+          predctx ptm Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
           Hret Hside Hbrty Hbr Hlen                             (* 20 iota_rel*)
       | ci mdecl idecl cdecl indices c p ps brs br s
           predctx ptm Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
@@ -1780,7 +1785,7 @@ Section CumulSpec0IndAll.
     (* 18 *) - exact (Xzeta Γ pb na A t a B sA sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).
     (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl cdecl n ui args p ps brs br
-                        indices Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+                        indices Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                         Hret Hside Hbrty Hbr Hlen).
     (* 21 *) - exact (Xiotairrel Γ pb ci mdecl idecl cdecl indices c p ps brs
                         br s Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
@@ -2027,6 +2032,7 @@ Section ConvSpec0IndAll.
         let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
         let ptm := case_motive predctx p in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        cmp_universe_instance (compare_universe Σ Conv) u p.(puinst) ->
         idecl.(ind_relevance) = Relevant ->
         typing Σ Γ (tConstruct ci.(ci_ind) c u args)
           (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
@@ -2254,10 +2260,10 @@ Section ConvSpec0IndAll.
       - intros Γ pb i body decl Hwf Hnth Hbody e; subst pb.
         exact (Xrel Γ i body decl Hwf Hnth Hbody).
       - intros Γ pb ci mdecl idecl cdecl c u args p ps brs br indices predctx ptm
-               Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+               Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                Hret Hside Hbrty Hbr Hlen e; subst pb.
         exact (Xiotarel Γ ci mdecl idecl cdecl c u args p ps brs br indices
-                 Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+                 Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                  Hret Hside Hbrty Hbr Hlen).
       - intros Γ pb ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
                Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr cbty Hconv
@@ -2551,6 +2557,7 @@ Section CumulSpec0Rect.
         let ptm := case_motive predctx p in
         forall
           (Hdecl : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+          (Hui : cmp_universe_instance (compare_universe Σ Conv) u p.(puinst))
           (Hindrel : idecl.(ind_relevance) = Relevant)
           (Ht : typing Σ Γ (tConstruct ci.(ci_ind) c u args)
                   (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)))
@@ -2573,7 +2580,7 @@ Section CumulSpec0Rect.
           (Hlen : #|args| =
                     (ci.(ci_npar) + context_assumptions br.(bcontext))%nat),
         P _ _ _ _ _ (@cumul_iota_rel cf typing Σ Γ pb ci mdecl idecl cdecl c u
-                       args p ps brs br indices Hdecl Hindrel Ht Hrel
+                       args p ps brs br indices Hdecl Hui Hindrel Ht Hrel
                        Hcd Hcargs Hnode Hret Hside Hbrty Hbr Hlen)) ->
 
     (* 21. cumul_iota_irrel *)
@@ -2730,7 +2737,7 @@ Section CumulSpec0Rect.
       | na A t a B sA sB Hj Hbod HB
       | n body d Hwf Hnth Hbody
       | ci mdecl idecl cdecl n ui args p ps brs br indices
-          predctx ptm Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+          predctx ptm Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
           Hret Hside Hbrty Hbr Hlen
       | ci mdecl idecl cdecl indices c p ps brs br s
           predctx ptm Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr
@@ -2875,7 +2882,7 @@ Section CumulSpec0Rect.
     (* 18 *) - exact (Xzeta Γ pb na A t a B sA sB Hj Hbod HB).
     (* 19 *) - exact (Xrel Γ pb n body d Hwf Hnth Hbody).
     (* 20 *) - exact (Xiotarel Γ pb ci mdecl idecl cdecl n ui args p ps brs br
-                        indices Hdecl Hindrel Ht Hrel Hcd Hcargs Hnode
+                        indices Hdecl Hui Hindrel Ht Hrel Hcd Hcargs Hnode
                         Hret Hside Hbrty Hbr Hlen).
     (* 21 *) - exact (Xiotairrel Γ pb ci mdecl idecl cdecl indices c p ps brs
                         br s Hdecl Hindrel Helim Ht Hirr Hret Hside Hbrty Hcd Hbr

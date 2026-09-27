@@ -858,7 +858,7 @@ Proof using All.
 
   (* C20. cumul_iota_rel *)
   - intros Γ pb ci mdecl idecl cdecl cnum ui args p ps brs br indices predctx ptm
-      isdecl hindrel ht iht hrel hnthc args_inst hnodety hret ihret Hside Hbrty
+      isdecl hui hindrel ht iht hrel hnthc args_inst hnodety hret ihret Hside Hbrty
       hnth hlen u univs cu.
     pose proof Hside as Hside0.
     destruct Hside0 as [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst
@@ -872,6 +872,10 @@ Proof using All.
        iota_red_subst_instance.
     eapply cumul_iota_rel.
     + exact isdecl.
+    + apply precompose_subst_instance.
+      eapply cmp_universe_instance_impl; [|exact hui].
+      apply eq_universe_subst_instance.
+      now eapply consistent_instance_valid_constraints with (Σ := Σ.1) (φ := Σ.2).
     + exact hindrel.
     (* the scrutinee is a constructor NODE and its type a saturated [tInd] *)
     + specialize (iht _ _ cu). cbn in iht. rw map_app in iht. exact iht.

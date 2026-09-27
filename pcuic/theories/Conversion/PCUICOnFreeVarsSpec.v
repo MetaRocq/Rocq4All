@@ -764,7 +764,7 @@ Proof.
   (* The rule now names the constructor's declaration, walks its telescope and
      states what the node's type is, since the scrutinee is a saturated node. *)
   - intros Γ pb ci mdecl idecl cdecl c u args p ps brs br indices predctx ptm
-      hdecl hindrel ht hrel hnthc hci hnode hret hside hbrty hnth hlen hΓ.
+      hdecl hui hindrel ht hrel hnthc hci hnode hret hside hbrty hnth hlen hΓ.
     destruct (Hty _ _ _ hΓ ht) as [hctor hind].
     (* both the scrutinee and its type are saturated NODES *)
     assert (hargs : forallb (on_free_vars (shiftnP #|Γ| xpred0)) args) by exact hctor.

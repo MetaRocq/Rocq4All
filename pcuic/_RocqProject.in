@@ -65,6 +65,9 @@ theories/PCUICTelescopeWf.v
 theories/PCUICCtxInst.v
 theories/PCUICEndpointTyping.v
 theories/PCUICAnnotatedSpine.v
+theories/PCUICAnnotatedBeta.v
+theories/PCUICBranchInstantiation.v
+theories/PCUICIrrelevantFields.v
 theories/PCUICAnnotatedValidity.v
 theories/PCUICCaseInstantiation.v
 theories/PCUICReduction.v
