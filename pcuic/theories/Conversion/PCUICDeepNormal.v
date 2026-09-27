@@ -3,98 +3,12 @@
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedValidity PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
-
-(** [annotated_nf] reifies every annotation stored in a normal term.  In
-    particular the sorts on products, lambdas, applications and projections
-    are part of the resulting [normal_form].  A case can retain a normal
-    constructor scrutinee when its irrelevant comparison guard fails. *)
-Inductive annotated_nf : term -> normal_form -> Type :=
-| anf_ne t n : annotated_ne t n -> annotated_nf t n
-| anf_sort s : annotated_nf (tSort s) (nfSort s)
-| anf_prod na sA sB A B nA nB :
-    annotated_nf A nA -> annotated_nf B nB ->
-    annotated_nf (tProd na sA sB A B)
-      (nfProd na.(binder_relevance) sA sB nA nB)
-| anf_lambda na sA sB A B t nA nB nt :
-    annotated_nf A nA -> annotated_nf B nB -> annotated_nf t nt ->
-    annotated_nf (tLambda na sA sB A B t)
-      (nfLambda na.(binder_relevance) sA sB nA nB nt)
-| anf_ind i u args nargs :
-    annotated_terms args nargs ->
-    annotated_nf (tInd i u args) (nfInd i (normal_instance u) nargs)
-| anf_construct i k u args nargs :
-    annotated_terms args nargs ->
-    annotated_nf (tConstruct i k u args)
-      (nfConstruct i k (normal_instance u) nargs)
-| anf_cofix mfix idx ndefs :
-    annotated_defs mfix ndefs ->
-    annotated_nf (tCoFix mfix idx) (nfCoFix idx ndefs nfNil)
-with annotated_ne : term -> normal_form -> Type :=
-| ane_rel i : annotated_ne (tRel i) (nfRel i)
-| ane_const c u : annotated_ne (tConst c u) (nfConst c (normal_instance u))
-| ane_app na sA sB A B f a nA nB nf na' :
-    annotated_nf A nA -> annotated_nf B nB -> annotated_ne f nf ->
-    annotated_nf a na' ->
-    annotated_ne (tApp na sA sB A B f a)
-      (nfApp na.(binder_relevance) sA sB nf nA nB na')
-| ane_case ci p c brs nargs nctx nret nc nbrs :
-    annotated_terms (p.(pparams) ++ p.(pindices)) nargs ->
-    annotated_context p.(pcontext) nctx -> annotated_nf p.(preturn) nret ->
-    annotated_nf c nc -> annotated_branches brs nbrs ->
-    annotated_ne (tCase ci p c brs)
-      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
-        (normal_instance p.(puinst)) nargs nctx nret nbrs nc nfNil)
-| ane_proj p u params s c nparams nc :
-    annotated_terms params nparams -> annotated_ne c nc ->
-    annotated_ne (tProj p u params s c)
-      (nfProj p (normal_instance u) nparams s nc)
-| ane_fix mfix idx ndefs :
-    annotated_defs mfix ndefs ->
-    annotated_ne (tFix mfix idx) (nfFix idx ndefs nfNil)
-with annotated_terms : list term -> normal_form -> Type :=
-| anfs_nil : annotated_terms [] nfNil
-| anfs_cons t ts nt nts :
-    annotated_nf t nt -> annotated_terms ts nts ->
-    annotated_terms (t :: ts) (nfCons nt nts)
-with annotated_context : context -> normal_form -> Type :=
-| anfc_nil : annotated_context [] nfNil
-| anfc_ass na s A Γ nA nΓ :
-    annotated_nf A nA -> annotated_context Γ nΓ ->
-    annotated_context (vass na s A :: Γ)
-      (nfCons (nfAssum na.(binder_relevance) nA) nΓ)
-| anfc_def na s b A Γ nb nA nΓ :
-    annotated_nf b nb -> annotated_nf A nA -> annotated_context Γ nΓ ->
-    annotated_context (vdef na s b A :: Γ)
-      (nfCons (nfDef na.(binder_relevance) nA nb) nΓ)
-with annotated_branches : list (branch term) -> normal_form -> Type :=
-| anfb_nil : annotated_branches [] nfNil
-| anfb_cons br brs nctx nb nbrs :
-    annotated_context br.(bcontext) nctx -> annotated_nf br.(bbody) nb ->
-    annotated_branches brs nbrs ->
-    annotated_branches (br :: brs) (nfCons (nfBranch nctx nfNil nb) nbrs)
-with annotated_defs : mfixpoint -> normal_form -> Type :=
-| anfd_nil : annotated_defs [] nfNil
-| anfd_cons d ds nty nb nds :
-    annotated_nf d.(dtype) nty -> annotated_nf d.(dbody) nb ->
-    annotated_defs ds nds ->
-    annotated_defs (d :: ds)
-      (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) nty nb) nds).
-
-Scheme annotated_nf_ind' := Induction for annotated_nf Sort Prop
-with annotated_ne_ind' := Induction for annotated_ne Sort Prop
-with annotated_terms_ind' := Induction for annotated_terms Sort Prop
-with annotated_context_ind' := Induction for annotated_context Sort Prop
-with annotated_branches_ind' := Induction for annotated_branches Sort Prop
-with annotated_defs_ind' := Induction for annotated_defs Sort Prop.
-Combined Scheme annotated_normal_mutind from annotated_nf_ind', annotated_ne_ind',
-  annotated_terms_ind', annotated_context_ind', annotated_branches_ind',
-  annotated_defs_ind'.
 
 (** The motive and branch type are computed from the annotations of the
     predicate and from the declared inductive telescope. *)
@@ -195,16 +109,17 @@ Inductive normalization_judgment : Type :=
 | nj_neutral (Γ : context) (t : term) (n : normal_form) (A : term) (s : sort)
 | nj_spine (Γ : context) (T : term) (args : list app_annot)
     (n : normal_form) (T' : term)
+| nj_args (Γ : context) (args : list term) (Δ : context) (n : normal_form)
 | nj_context (Γ Δ : context) (n : normal_form)
-| nj_branches (Γ : context) (brs : list (branch term)) (n : normal_form)
+| nj_branches (Γ : context) (ci : case_info) (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) (p : predicate term) (k : nat)
+    (ctors : list constructor_body) (brs : list (branch term)) (n : normal_form)
 | nj_mfix (Γ Ξ : context) (defs : mfixpoint) (n : normal_form).
 
 Derive NoConfusion for normalization_judgment.
 
-Inductive deep_term_form (t : term) (n nA : normal_form) (s : sort) : Type :=
-| deep_term_proof : Sort.is_prop s = true -> n = nfProof nA ->
-    deep_term_form t n nA s
-| deep_term_reified : annotated_nf t n -> deep_term_form t n nA s.
+Definition isFixApp (t : term) : bool :=
+  match head t with tFix _ _ => true | _ => false end.
 
 Section Derivations.
 Context {cf : checker_flags} (Σ : global_env_ext).
@@ -241,10 +156,53 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
     normal_form_eqb Σ nl nr = true ->
     normal_derivation (nj_step Γ (tCase ci p c brs) (ic_reduct d))
-| dn_proj Γ p u pars s args arg :
-    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+| dn_cofix_case Γ ci p mfix idx args narg fn brs T mdecl idecl :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T ->
+    typing Σ Γ (tCase ci p (mkApps fn args) brs) T ->
+    unfold_cofix mfix idx = Some (narg, fn) ->
     normal_derivation (nj_step Γ
-      (tProj p u pars s (tConstruct p.(proj_ind) 0 u args)) arg)
+      (tCase ci p (mkApps (tCoFix mfix idx) args) brs)
+      (tCase ci p (mkApps fn args) brs))
+| dn_cofix_proj Γ p u pars s mfix idx args narg fn T :
+    typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
+    typing Σ Γ (tProj p u pars s (mkApps fn args)) T ->
+    unfold_cofix mfix idx = Some (narg, fn) ->
+    normal_derivation (nj_step Γ
+      (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+      (tProj p u pars s (mkApps fn args)))
+| dn_proj Γ p u pars s args u' arg T mdecl idecl cdecl pdecl :
+    typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+    typing Σ Γ arg T ->
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    ctx_inst (typing Σ) Γ args
+      (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+    cstr_node_type p.(proj_ind) mdecl cdecl u args =
+      tInd p.(proj_ind) u pars ->
+    normal_derivation (nj_step Γ
+      (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg)
+| dn_fix Γ mfix idx args narg fn a Targ T :
+    typing Σ Γ (mkApps (tFix mfix idx) args) T ->
+    unfold_fix mfix idx = Some (narg, fn) ->
+    is_constructor narg (map aa_arg args) = true ->
+    nth_error args narg = Some a ->
+    typing Σ Γ a.(aa_arg) Targ ->
+    is_relevant typing Σ Γ Targ ->
+    normal_derivation (nj_step Γ
+      (mkApps (tFix mfix idx) args) (mkApps fn args))
+| dn_fix_arg Γ mfix idx pre a suffix a' narg fn Targ :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    #|pre| = narg ->
+    typing Σ Γ a.(aa_arg) Targ ->
+    is_relevant typing Σ Γ Targ ->
+    normal_derivation (nj_step Γ a.(aa_arg) a') ->
+    normal_derivation (nj_step Γ
+      (mkApps (tFix mfix idx) (pre ++ a :: suffix))
+      (mkApps (tFix mfix idx)
+        (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+          a.(aa_dom) a.(aa_cod) a' :: suffix)))
 | dn_step_app Γ na sA sB A B f f' a :
     normal_derivation (nj_step Γ f f') ->
     normal_derivation (nj_step Γ (tApp na sA sB A B f a)
@@ -270,7 +228,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     declared_constant Σ c decl -> decl.(cst_body) = None ->
     normal_derivation (nj_whne Γ (tConst c u))
 | dn_whne_app Γ na sA sB A B f a :
-    normal_derivation (nj_whne Γ f) ->
+    normal_derivation (nj_whne Γ f) -> isFixApp f = false ->
     normal_derivation (nj_whne Γ (tApp na sA sB A B f a))
 | dn_whne_case Γ ci p c brs T mdecl idecl :
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
@@ -293,8 +251,23 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_whne_proj Γ p u pars s c :
     normal_derivation (nj_whne Γ c) ->
     normal_derivation (nj_whne Γ (tProj p u pars s c))
-| dn_whne_fix Γ mfix idx :
+| dn_whne_fix_undef Γ mfix idx :
     unfold_fix mfix idx = None -> normal_derivation (nj_whne Γ (tFix mfix idx))
+| dn_whne_fix_short Γ mfix idx args narg fn :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    nth_error (map aa_arg args) narg = None ->
+    normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args))
+| dn_whne_fix_stuck Γ mfix idx args narg fn a :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    nth_error (map aa_arg args) narg = Some a ->
+    normal_derivation (nj_whne Γ a) ->
+    normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args))
+| dn_whne_fix_irrel Γ mfix idx args narg fn a Targ :
+    unfold_fix mfix idx = Some (narg, fn) ->
+    nth_error args narg = Some a ->
+    typing Σ Γ a.(aa_arg) Targ ->
+    is_irrelevant typing Σ Γ Targ ->
+    normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args))
 
 | dn_whnf_ne Γ t : normal_derivation (nj_whne Γ t) -> normal_derivation (nj_whnf Γ t)
 | dn_whnf_sort Γ s : normal_derivation (nj_whnf Γ (tSort s))
@@ -318,32 +291,244 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_red_term Γ t t' A s)
 
 (** Deep type normalization first exposes a weak-head representative and then
-    reifies all of its stored annotations. *)
+    recursively normalizes the components prescribed by its shape. *)
 | dn_type_red Γ A A' nA s :
     normal_derivation (nj_red_type Γ A A' s) ->
     normal_derivation (nj_type_whnf Γ A' nA s) ->
     normal_derivation (nj_type Γ A nA s)
-| dn_type_whnf Γ A nA s :
-    typing Σ Γ A (tSort s) -> normal_derivation (nj_whnf Γ A) ->
-    annotated_nf A nA -> normal_derivation (nj_type_whnf Γ A nA s)
+| dn_type_sort Γ s S :
+    typing Σ Γ (tSort s) (tSort S) ->
+    normal_sort_eqb Σ S (Sort.super s) = true ->
+    normal_derivation (nj_type_whnf Γ (tSort s) (nfSort s) S)
+| dn_type_prod Γ na sA sB A B S nA nB :
+    typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation (nj_type_whnf Γ (tProd na sA sB A B)
+      (nfProd na.(binder_relevance) sA sB nA nB) S)
+| dn_type_ind Γ i u args mdecl idecl S nargs :
+    declared_inductive Σ i mdecl idecl ->
+    typing Σ Γ (tInd i u args) (tSort S) ->
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+    normal_derivation (nj_args Γ args
+      (List.rev (ind_telescope mdecl idecl u)) nargs) ->
+    normal_derivation (nj_type_whnf Γ (tInd i u args)
+      (nfInd i (normal_instance u) nargs) S)
+| dn_type_neutral Γ A nA s s' S :
+    typing Σ Γ A (tSort s) -> normal_derivation (nj_whne Γ A) ->
+    normal_derivation (nj_neutral Γ A nA (tSort s') S) ->
+    normal_sort_eqb Σ s s' = true ->
+    normal_derivation (nj_type_whnf Γ A nA s)
 
 | dn_normal_red Γ t t' A A' n nA s :
     normal_derivation (nj_red_type Γ A A' s) ->
     normal_derivation (nj_red_term Γ t t' A' s) ->
     normal_derivation (nj_normal_whnf Γ t' n A' nA s) ->
+    Sort.is_prop s = false ->
     normal_derivation (nj_normal Γ t n A nA s)
-| dn_normal_whnf Γ t n A nA s :
-    normal_derivation (nj_type_whnf Γ A nA s) -> typing Σ Γ t A ->
-    normal_derivation (nj_whnf Γ t) -> deep_term_form t n nA s ->
-    normal_derivation (nj_normal_whnf Γ t n A nA s)
 | dn_normal_proof Γ t A nA :
     typing Σ Γ t A -> normal_derivation (nj_type Γ A nA sProp) ->
     normal_derivation (nj_normal Γ t (nfProof nA) A nA sProp)
+| dn_normal_sort Γ s S U :
+    typing Σ Γ (tSort s) (tSort S) ->
+    normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S (Sort.super s) = true ->
+    normal_derivation (nj_normal_whnf Γ (tSort s) (nfSort s)
+      (tSort S) (nfSort S) U)
+| dn_normal_prod Γ na sA sB A B S U nA nB :
+    typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+    normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation (nj_normal_whnf Γ (tProd na sA sB A B)
+      (nfProd na.(binder_relevance) sA sB nA nB)
+      (tSort S) (nfSort S) U)
+| dn_normal_fun Γ na sA sB f A B S nA nB nf :
+    typing Σ Γ f (tProd na sA sB A B) ->
+    typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation (nj_normal (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0))
+      nf B nB sB) ->
+    normal_derivation (nj_normal_whnf Γ f
+      (nfLambda na.(binder_relevance) sA sB nA nB nf)
+      (tProd na sA sB A B)
+      (nfProd na.(binder_relevance) sA sB nA nB) S)
+| dn_normal_ind Γ i u args mdecl idecl S U nargs :
+    declared_inductive Σ i mdecl idecl ->
+    typing Σ Γ (tInd i u args) (tSort S) ->
+    normal_derivation (nj_type_whnf Γ (tSort S) (nfSort S) U) ->
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+    normal_derivation (nj_args Γ args
+      (List.rev (ind_telescope mdecl idecl u)) nargs) ->
+    normal_derivation (nj_normal_whnf Γ (tInd i u args)
+      (nfInd i (normal_instance u) nargs) (tSort S) (nfSort S) U)
+| dn_normal_construct Γ i k u args mdecl idecl cdecl v params
+    nI s nargs nT sT :
+    declared_constructor Σ (i, k) mdecl idecl cdecl ->
+    idecl.(ind_projs) = [] ->
+    typing Σ Γ (tConstruct i k u args) (tInd i v params) ->
+    normal_derivation (nj_type_whnf Γ (tInd i v params) nI s) ->
+    normal_derivation (nj_args Γ args
+      (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
+    normal_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
+    normal_form_eqb Σ nI nT = true ->
+    normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
+      (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
+| dn_normal_record Γ t p mdecl idecl cdecl pdecl u params
+    nI s nargs :
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    typing Σ Γ t (tInd p.(proj_ind) u params) ->
+    normal_derivation (nj_type_whnf Γ (tInd p.(proj_ind) u params) nI s) ->
+    normal_derivation (nj_args Γ
+      (params ++ record_projections p.(proj_ind) mdecl idecl u params t)
+      (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) nargs) ->
+    normal_derivation (nj_normal_whnf Γ t
+      (nfConstruct p.(proj_ind) 0 (normal_instance u) nargs)
+      (tInd p.(proj_ind) u params) nI s)
+| dn_normal_cofix Γ mfix idx decl args i u params mdecl idecl
+    nds nargs T nI s nT sT :
+    nth_error mfix idx = Some decl ->
+    declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = [] ->
+    typing Σ Γ (mkApps (tCoFix mfix idx) args) (tInd i u params) ->
+    normal_derivation (nj_type_whnf Γ (tInd i u params) nI s) ->
+    normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
+    normal_derivation (nj_spine Γ decl.(dtype) args nargs T) ->
+    normal_derivation (nj_type Γ T nT sT) ->
+    normal_form_eqb Σ nI nT = true ->
+    normal_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
+      (nfCoFix idx nds nargs) (tInd i u params) nI s)
+| dn_normal_neutral Γ t A n nA s A' nA' s' :
+    typing Σ Γ t A -> normal_derivation (nj_type_whnf Γ A nA s) ->
+    (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+    (forall i u args mdecl idecl, A = tInd i u args ->
+      declared_inductive Σ i mdecl idecl -> idecl.(ind_projs) = []) ->
+    normal_derivation (nj_neutral Γ t n A' s') ->
+    normal_derivation (nj_type Γ A' nA' s') ->
+    normal_form_eqb Σ nA nA' = true ->
+    normal_derivation (nj_normal_whnf Γ t n A nA s)
 
-| dn_neutral Γ t n A s :
-    typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
-    normal_derivation (nj_whne Γ t) -> annotated_ne t n ->
-    normal_derivation (nj_neutral Γ t n A s)
+| dn_neutral_rel Γ i decl s :
+    nth_error Γ i = Some decl ->
+    normal_derivation (nj_whne Γ (tRel i)) ->
+    typing Σ Γ (lift0 (S i) decl.(decl_type)) (tSort s) ->
+    normal_derivation (nj_neutral Γ (tRel i) (nfRel i)
+      (lift0 (S i) decl.(decl_type)) s)
+| dn_neutral_const Γ c u decl s :
+    declared_constant Σ c decl ->
+    typing Σ Γ (tConst c u) decl.(cst_type)@[u] ->
+    normal_derivation (nj_whne Γ (tConst c u)) ->
+    typing Σ Γ decl.(cst_type)@[u] (tSort s) ->
+    normal_derivation (nj_neutral Γ (tConst c u)
+      (nfConst c (normal_instance u)) decl.(cst_type)@[u] s)
+| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg :
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
+    isFixApp f = false ->
+    normal_derivation (nj_neutral Γ f nf (tProd na sA sB A B) S) ->
+    normal_derivation (nj_type Γ A nA sA) ->
+    normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
+    normal_derivation (nj_normal Γ a narg A nA sA) ->
+    normal_derivation (nj_neutral Γ (tApp na sA sB A B f a)
+      (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+      (B{0 := a}) sB)
+| dn_neutral_proj Γ p u params s c mdecl idecl cdecl pdecl
+    sr nI nparams nc nfield :
+    declared_projection Σ p mdecl idecl cdecl pdecl ->
+    #|params| = mdecl.(ind_npars) ->
+    normal_derivation (nj_whne Γ (tProj p u params s c)) ->
+    normal_derivation (nj_type Γ (tInd p.(proj_ind) u params) nI sr) ->
+    normal_derivation (nj_args Γ params
+      (List.rev (subst_instance u (ind_params mdecl : context))) nparams) ->
+    normal_derivation (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr) ->
+    normal_derivation (nj_type Γ
+      (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) nfield s) ->
+    normal_derivation (nj_neutral Γ (tProj p u params s c)
+      (nfProj p (normal_instance u) nparams s nc)
+      (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) s)
+| dn_neutral_case Γ ci p c brs mdecl idecl ps si sI
+    nparams nctx nret nbs nc nI Tc nTc :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_relevance) = Relevant ->
+    typing Σ Γ (tCase ci p c brs)
+      (case_result_type ci mdecl idecl p p.(pindices) c) ->
+    normal_derivation (nj_whne Γ (tCase ci p c brs)) ->
+    normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) nparams) ->
+    normal_derivation (nj_context Γ
+      (case_predicate_context ci.(ci_ind) mdecl idecl p) nctx) ->
+    normal_derivation (nj_type
+      (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+      p.(preturn) nret ps) ->
+    normal_derivation (nj_branches Γ ci mdecl idecl p 0
+      idecl.(ind_ctors) brs nbs) ->
+    normal_derivation (nj_type_whnf Γ
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sI) ->
+    normal_derivation (nj_neutral Γ c nc Tc si) ->
+    normal_derivation (nj_type Γ Tc nTc si) ->
+    normal_form_eqb Σ nI nTc = true ->
+    normal_derivation (nj_neutral Γ (tCase ci p c brs)
+      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+        (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil)
+      (case_result_type ci mdecl idecl p p.(pindices) c) ps)
+| dn_neutral_case_irrel Γ ci p c brs
+    (d : irrelevant_case_data Σ Γ ci p c brs)
+    nl nr nparams nctx nret nbs nc nI ps :
+    normal_derivation (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
+    normal_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
+    normal_form_eqb Σ nl nr = false ->
+    normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
+    normal_derivation (nj_context Γ
+      (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p) nctx) ->
+    normal_derivation (nj_type
+      (Γ ,,, case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p)
+      p.(preturn) nret ps) ->
+    normal_derivation (nj_branches Γ ci d.(ic_mdecl) d.(ic_idecl) p 0
+      [d.(ic_cdecl)] [d.(ic_branch)] nbs) ->
+    normal_derivation (nj_normal Γ c nc
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sProp) ->
+    normal_derivation (nj_neutral Γ (tCase ci p c brs)
+      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+        (normal_instance p.(puinst)) nparams nctx nret nbs nc
+        (nfCons nl (nfCons nr nfNil)))
+      (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p p.(pindices) c) ps)
+| dn_neutral_case_empty Γ ci p c mdecl idecl ps
+    nparams nctx nret nc nI :
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    idecl.(ind_ctors) = [] -> idecl.(ind_relevance) = Irrelevant ->
+    typing Σ Γ (tCase ci p c [])
+      (case_result_type ci mdecl idecl p p.(pindices) c) ->
+    normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) nparams) ->
+    normal_derivation (nj_context Γ
+      (case_predicate_context ci.(ci_ind) mdecl idecl p) nctx) ->
+    normal_derivation (nj_type
+      (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+      p.(preturn) nret ps) ->
+    normal_derivation (nj_normal Γ c nc
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sProp) ->
+    normal_derivation (nj_neutral Γ (tCase ci p c [])
+      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+        (normal_instance p.(puinst)) nparams nctx nret nfNil nc nfNil)
+      (case_result_type ci mdecl idecl p p.(pindices) c) ps)
+| dn_neutral_fix Γ mfix idx decl args A nds nargs s :
+    nth_error mfix idx = Some decl ->
+    typing Σ Γ (mkApps (tFix mfix idx) args) A ->
+    typing Σ Γ A (tSort s) ->
+    normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args)) ->
+    normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
+    normal_derivation (nj_spine Γ decl.(dtype) args nargs A) ->
+    normal_derivation (nj_neutral Γ (mkApps (tFix mfix idx) args)
+      (nfFix idx nds nargs) A s)
+| dn_neutral_red Γ t A A' s n :
+    normal_derivation (nj_neutral Γ t n A s) ->
+    normal_derivation (nj_red_type Γ A A' s) ->
+    typing Σ Γ A' (tSort s) ->
+    normal_derivation (nj_neutral Γ t n A' s)
 
 | dn_spine_nil Γ T : normal_derivation (nj_spine Γ T [] nfNil T)
 | dn_spine_cons Γ a args nA nB narg nargs T' :
@@ -355,14 +540,65 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_spine Γ
       (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
       (a :: args)
-      (nfCons (nfArg a.(aa_name).(binder_relevance) nA nB narg) nargs) T')
+      (nfCons (nfArg a.(aa_name).(binder_relevance)
+        a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
+| dn_spine_let Γ na sB b B T U args nargs T' :
+    normal_derivation (nj_spine Γ (T{0 := b}) args nargs T') ->
+    normal_derivation (nj_spine Γ (tLetIn na sB b B T U) args nargs T')
+| dn_spine_step Γ T U s args nargs T' :
+    typing Σ Γ T (tSort s) ->
+    normal_derivation (nj_step Γ T U) ->
+    cumulSpec0 typing Σ Γ Conv T U (tSort s) ->
+    normal_derivation (nj_spine Γ U args nargs T') ->
+    normal_derivation (nj_spine Γ T args nargs T')
 
-| dn_context Γ Δ nΔ : annotated_context Δ nΔ ->
-    normal_derivation (nj_context Γ Δ nΔ)
-| dn_branches Γ brs nbs : annotated_branches brs nbs ->
-    normal_derivation (nj_branches Γ brs nbs)
-| dn_mfix Γ Ξ defs ndefs : annotated_defs defs ndefs ->
-    normal_derivation (nj_mfix Γ Ξ defs ndefs).
+(* Saturated inductive and constructor nodes carry plain arguments, so their
+   normal forms follow the declared telescope, including let entries. *)
+| dn_args_nil Γ : normal_derivation (nj_args Γ [] [] nfNil)
+| dn_args_ass Γ na s A a args Δ nA na' nargs :
+    normal_derivation (nj_type Γ A nA s) ->
+    normal_derivation (nj_normal Γ a na' A nA s) ->
+    normal_derivation (nj_args Γ args (subst_telescope [a] 0 Δ) nargs) ->
+    normal_derivation (nj_args Γ (a :: args) (vass na s A :: Δ)
+      (nfCons na' nargs))
+| dn_args_def Γ na s b A args Δ nargs :
+    normal_derivation (nj_args Γ args (subst_telescope [b] 0 Δ) nargs) ->
+    normal_derivation (nj_args Γ args (vdef na s b A :: Δ) nargs)
+
+| dn_context_nil Γ : normal_derivation (nj_context Γ [] nfNil)
+| dn_context_assum Γ Δ na s A nΔ nA :
+    normal_derivation (nj_context Γ Δ nΔ) ->
+    normal_derivation (nj_type (Γ ,,, Δ) A nA s) ->
+    normal_derivation (nj_context Γ (vass na s A :: Δ)
+      (nfCons (nfAssum na.(binder_relevance) s nA) nΔ))
+| dn_context_def Γ Δ na s b A nΔ nA nb :
+    normal_derivation (nj_context Γ Δ nΔ) ->
+    normal_derivation (nj_type (Γ ,,, Δ) A nA s) ->
+    normal_derivation (nj_normal (Γ ,,, Δ) b nb A nA s) ->
+    normal_derivation (nj_context Γ (vdef na s b A :: Δ)
+      (nfCons (nfDef na.(binder_relevance) s nA nb) nΔ))
+| dn_branches_nil Γ ci mdecl idecl p k :
+    normal_derivation (nj_branches Γ ci mdecl idecl p k [] [] nfNil)
+| dn_branches_cons Γ ci mdecl idecl p k cdecl ctors br brs
+    s nctx nty nb nbs :
+    let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br
+      (case_predicate_term ci mdecl idecl p) k cdecl in
+    normal_derivation (nj_context Γ cbty.1 nctx) ->
+    normal_derivation (nj_type (Γ ,,, cbty.1) cbty.2 nty s) ->
+    normal_derivation (nj_normal (Γ ,,, cbty.1) br.(bbody) nb cbty.2 nty s) ->
+    normal_derivation (nj_branches Γ ci mdecl idecl p (S k) ctors brs nbs) ->
+    normal_derivation (nj_branches Γ ci mdecl idecl p k
+      (cdecl :: ctors) (br :: brs)
+      (nfCons (nfBranch nctx nty nb) nbs))
+| dn_mfix_nil Γ Ξ : normal_derivation (nj_mfix Γ Ξ [] nfNil)
+| dn_mfix_cons Γ Ξ d ds nty nty_lift nb nds :
+    normal_derivation (nj_type Γ d.(dtype) nty d.(dsort)) ->
+    normal_derivation (nj_normal (Γ ,,, Ξ) d.(dbody) nb
+      (lift0 #|Ξ| d.(dtype)) nty_lift d.(dsort)) ->
+    normal_derivation (nj_mfix Γ Ξ ds nds) ->
+    normal_derivation (nj_mfix Γ Ξ (d :: ds)
+      (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg)
+        d.(dsort) nty nb) nds)).
 
 Derive Signature for normal_derivation.
 End Derivations.
@@ -387,14 +623,16 @@ Definition deep_neutral {cf : checker_flags} Σ Γ t n A s :=
   @normal_derivation cf Σ (nj_neutral Γ t n A s).
 Definition deep_spine {cf : checker_flags} Σ Γ T args n T' :=
   @normal_derivation cf Σ (nj_spine Γ T args n T').
+Definition deep_args {cf : checker_flags} Σ Γ args Δ n :=
+  @normal_derivation cf Σ (nj_args Γ args Δ n).
 Definition deep_red_type {cf : checker_flags} Σ Γ A A' s :=
   @normal_derivation cf Σ (nj_red_type Γ A A' s).
 Definition deep_red_term {cf : checker_flags} Σ Γ t t' A s :=
   @normal_derivation cf Σ (nj_red_term Γ t t' A s).
 Definition deep_context {cf : checker_flags} Σ Γ Δ n :=
   @normal_derivation cf Σ (nj_context Γ Δ n).
-Definition deep_branches {cf : checker_flags} Σ Γ brs n :=
-  @normal_derivation cf Σ (nj_branches Γ brs n).
+Definition deep_branches {cf : checker_flags} Σ Γ ci mdecl idecl p k ctors brs n :=
+  @normal_derivation cf Σ (nj_branches Γ ci mdecl idecl p k ctors brs n).
 Definition deep_mfix {cf : checker_flags} Σ Γ Ξ defs n :=
   @normal_derivation cf Σ (nj_mfix Γ Ξ defs n).
 
@@ -424,10 +662,9 @@ Definition normalization_boundary {cf : checker_flags} Σ j : Type :=
 Lemma normal_derivation_boundary {cf : checker_flags} Σ j
     (h : normal_derivation Σ j) : normalization_boundary Σ j.
 Proof.
-  induction h; cbn [normalization_boundary] in *; try exact tt.
-  - eapply dn_type_red; eassumption.
-  - assumption.
-  - assumption.
+  induction h; cbn [normalization_boundary] in *; try exact tt;
+    unfold deep_type, deep_type_whnf in *;
+    eauto using dn_type_red, dn_type_sort, dn_type_prod, dn_type_ind.
 Qed.
 
 Lemma deep_normal_boundary {cf : checker_flags} Σ Γ t n A nA s :
