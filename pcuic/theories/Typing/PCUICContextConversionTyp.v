@@ -581,7 +581,7 @@ Proof using wfΣ.
   (* C13. cumul_Case *)
   - intros Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
       predctx ptm predctx' ptm'
-      isdecl hret ihret Hside Hbrty hret' ihret' Hside' Hbrty'
+      isdecl hsort hret ihret Hside Hbrty hret' ihret' Hside' Hbrty'
       hp hcc ihcc hbrs Γ' h w.
     pose proof Hside as Hside0.
     destruct Hside0 as [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst iscof].
@@ -604,6 +604,7 @@ Proof using wfΣ.
       exact wfbrctx. }
     eapply cumul_Case.
     + exact isdecl.
+    + exact hsort.
     + exact (ihret _ hp' wp').
     + exact (csc_cc Hside h w).
     + exact (cbt_cc Hbrty h w).
@@ -803,6 +804,9 @@ Proof using wfΣ.
     + exact (iht _ h w).
     + exact (ihu _ h w).
     + exact (ic _ h w).
+  - intros Γ pb t u A ht iht hu ihu heq Γ' hctx hwf.
+    eapply cumul_Alpha; [exact (iht _ hctx hwf)|exact (ihu _ hctx hwf)|exact heq].
+
 Qed.
 
 (** ** The convenient corollaries *)

@@ -2006,3 +2006,57 @@ Proof.
 Qed.
 
 End InstancesAgree.
+
+(** Syntactic equality transports all stored sort annotations. The empty
+    lookup fixes every global instance comparison to pointwise equality. *)
+Lemma eq_term_subst_instances {cf : checker_flags}
+  (Ru : conv_pb -> Universe.t -> Universe.t -> Prop)
+  (Rs : conv_pb -> sort -> sort -> Prop) φ' ui ui' :
+  (forall u v, Ru Conv u v -> eq_universe φ' u@[ui] v@[ui']) ->
+  (forall s s', Rs Conv s s' -> eq_sort φ' s@[ui] s'@[ui']) ->
+  forall t t' napp,
+  eq_term_upto_univ_napp empty_global_env Ru Rs Conv napp t t' ->
+  eq_term_upto_univ_napp empty_global_env (compare_universe φ')
+    (compare_sort φ') Conv napp t@[ui] t'@[ui'].
+Proof.
+  intros hu hs.
+  assert (hi : forall u v,
+    cmp_universe_instance (Ru Conv) u v ->
+    cmp_universe_instance (eq_universe φ') u@[ui] v@[ui']).
+  { intros u v h. induction h; cbn; constructor; auto. }
+  intros t. induction t using term_forall_list_ind; intros t' napp h;
+    dependent destruction h; cbn.
+  all: try solve [constructor; first [assumption |
+    match goal with H : ?R Conv ?s ?s' |- _ => exact (hs s s' H) end |
+    match goal with H : cmp_universe_instance (?R Conv) ?u ?v |- _ => exact (hi u v H) end |
+    eauto]].
+  - constructor. solve_all.
+  - constructor; [now apply hi|solve_all].
+  - constructor; [now apply hi|solve_all].
+  - constructor; [|eauto|].
+    + destruct X as [hp [hind [hctx hret]]].
+      destruct e as [ep [eind [es [eu [ectx eret]]]]].
+      repeat split; cbn; eauto; solve_all.
+    + unfold eq_branches, eq_branch in *. solve_all.
+  - constructor; eauto; solve_all.
+    all: match goal with H : ?R Conv ?s ?s' |- _ => exact (hs s s' H) end.
+  - constructor. unfold eq_mfixpoint in *. solve_all.
+    all: match goal with H : ?R Conv ?s ?s' |- _ => exact (hs s s' H) end.
+  - constructor. unfold eq_mfixpoint in *. solve_all.
+    all: match goal with H : ?R Conv ?s ?s' |- _ => exact (hs s s' H) end.
+  - constructor. depelim o; constructor; cbn in X; intuition eauto; solve_all.
+    all: try match goal with H : ?R Conv ?u ?v |- _ => exact (hu u v H) end.
+all: cbn; solve_all.
+Qed.
+
+Lemma eq_term_univ_instances {cf : checker_flags} φ t u u' :
+  cmp_universe_instance (compare_universe φ Conv) u u' ->
+  eq_term empty_global_env φ t@[u] t@[u'].
+Proof.
+  intro h.
+  eapply (eq_term_subst_instances (fun _ => @Logic.eq Universe.t)
+    (fun _ => @Logic.eq sort)).
+  - intros x y ->. now eapply eq_universe_SubstUnivPreserving.
+  - intros x y ->. now eapply (compare_sort_substu _ Conv).
+  - reflexivity.
+Qed.
