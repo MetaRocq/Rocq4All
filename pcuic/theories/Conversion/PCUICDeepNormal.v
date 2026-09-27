@@ -95,39 +95,239 @@ Combined Scheme annotated_normal_mutind from annotated_nf_ind', annotated_ne_ind
   annotated_terms_ind', annotated_context_ind', annotated_branches_ind',
   annotated_defs_ind'.
 
-(** A deep type normal form is a typed type together with a convertible,
-    syntactically deep-normal representative. *)
-Record deep_type {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
-    (A : term) (nA : normal_form) (s : sort) : Type := {
-  deep_type_typing : typing Σ Γ A (tSort s);
-  deep_type_term : term;
-  deep_type_conversion : cumulSpec0 typing Σ Γ Conv A deep_type_term (tSort s);
-  deep_type_reification : annotated_nf deep_type_term nA
-}.
+(** All mutually recursive normalization judgments share one index, as in
+    the normalization development for the unannotated syntax.  Application
+    spines contain [app_annot] entries and fixpoint definitions contain their
+    stored sorts. *)
+Inductive normalization_judgment : Type :=
+| nj_step (Γ : context) (t u : term)
+| nj_red (Γ : context) (t u : term)
+| nj_red_type (Γ : context) (A A' : term) (s : sort)
+| nj_red_term (Γ : context) (t t' A : term) (s : sort)
+| nj_whne (Γ : context) (t : term)
+| nj_whnf (Γ : context) (t : term)
+| nj_type (Γ : context) (A : term) (nA : normal_form) (s : sort)
+| nj_type_whnf (Γ : context) (A : term) (nA : normal_form) (s : sort)
+| nj_normal (Γ : context) (t : term) (n : normal_form)
+    (A : term) (nA : normal_form) (s : sort)
+| nj_normal_whnf (Γ : context) (t : term) (n : normal_form)
+    (A : term) (nA : normal_form) (s : sort)
+| nj_neutral (Γ : context) (t : term) (n : normal_form) (A : term) (s : sort)
+| nj_spine (Γ : context) (T : term) (args : list app_annot)
+    (n : normal_form) (T' : term)
+| nj_context (Γ Δ : context) (n : normal_form)
+| nj_branches (Γ : context) (brs : list (branch term)) (n : normal_form)
+| nj_mfix (Γ Ξ : context) (defs : mfixpoint) (n : normal_form).
+
+Derive NoConfusion for normalization_judgment.
 
 Inductive deep_term_form (t : term) (n nA : normal_form) (s : sort) : Type :=
 | deep_term_proof : Sort.is_prop s = true -> n = nfProof nA ->
     deep_term_form t n nA s
 | deep_term_reified : annotated_nf t n -> deep_term_form t n nA s.
 
-(** The corresponding notion for an inhabitant retains the normal form of its
-    type as part of the index. *)
-Record deep_normal {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
-    (t : term) (n : normal_form) (A : term) (nA : normal_form) (s : sort) : Type := {
-  deep_normal_type : deep_type Σ Γ A nA s;
-  deep_normal_typing : typing Σ Γ t A;
-  deep_normal_term : term;
-  deep_normal_conversion : cumulSpec0 typing Σ Γ Conv t deep_normal_term A;
-  deep_normal_reification : deep_term_form deep_normal_term n nA s
-}.
+Section Derivations.
+Context {cf : checker_flags} (Σ : global_env_ext).
+
+(** The operational layer uses the annotations already present on the node;
+    reduction never reconstructs or guesses an annotation. *)
+Inductive normal_derivation : normalization_judgment -> Type :=
+| dn_beta Γ na sA sB A B na' sA' sB' A' B' b a :
+    normal_derivation (nj_step Γ
+      (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (b{0 := a}))
+| dn_zeta Γ na sB b B t T :
+    normal_derivation (nj_step Γ (tLetIn na sB b B t T) (t{0 := b}))
+| dn_rel Γ i body :
+    option_map decl_body (nth_error Γ i) = Some (Some body) ->
+    normal_derivation (nj_step Γ (tRel i) (lift0 (S i) body))
+| dn_delta Γ c decl body u :
+    declared_constant Σ c decl -> decl.(cst_body) = Some body ->
+    normal_derivation (nj_step Γ (tConst c u) body@[u])
+| dn_iota Γ ci k u args p brs br :
+    nth_error brs k = Some br ->
+    normal_derivation (nj_step Γ
+      (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+      (iota_red ci.(ci_npar) p args br))
+| dn_proj Γ p u pars s args arg :
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    normal_derivation (nj_step Γ
+      (tProj p u pars s (tConstruct p.(proj_ind) 0 u args)) arg)
+| dn_step_app Γ na sA sB A B f f' a :
+    normal_derivation (nj_step Γ f f') ->
+    normal_derivation (nj_step Γ (tApp na sA sB A B f a)
+      (tApp na sA sB A B f' a))
+| dn_step_case Γ ci p c c' brs :
+    normal_derivation (nj_step Γ c c') ->
+    normal_derivation (nj_step Γ (tCase ci p c brs) (tCase ci p c' brs))
+| dn_step_proj Γ p u pars s c c' :
+    normal_derivation (nj_step Γ c c') ->
+    normal_derivation (nj_step Γ (tProj p u pars s c) (tProj p u pars s c'))
+
+| dn_red_refl Γ t : normal_derivation (nj_red Γ t t)
+| dn_red_step Γ t u v :
+    normal_derivation (nj_step Γ t u) -> normal_derivation (nj_red Γ u v) ->
+    normal_derivation (nj_red Γ t v)
+
+| dn_whne_rel Γ i :
+    option_map decl_body (nth_error Γ i) = Some None ->
+    normal_derivation (nj_whne Γ (tRel i))
+| dn_whne_const Γ c u decl :
+    declared_constant Σ c decl -> decl.(cst_body) = None ->
+    normal_derivation (nj_whne Γ (tConst c u))
+| dn_whne_app Γ na sA sB A B f a :
+    normal_derivation (nj_whne Γ f) ->
+    normal_derivation (nj_whne Γ (tApp na sA sB A B f a))
+| dn_whne_case Γ ci p c brs :
+    normal_derivation (nj_whne Γ c) ->
+    normal_derivation (nj_whne Γ (tCase ci p c brs))
+| dn_whne_proj Γ p u pars s c :
+    normal_derivation (nj_whne Γ c) ->
+    normal_derivation (nj_whne Γ (tProj p u pars s c))
+| dn_whne_fix Γ mfix idx :
+    unfold_fix mfix idx = None -> normal_derivation (nj_whne Γ (tFix mfix idx))
+
+| dn_whnf_ne Γ t : normal_derivation (nj_whne Γ t) -> normal_derivation (nj_whnf Γ t)
+| dn_whnf_sort Γ s : normal_derivation (nj_whnf Γ (tSort s))
+| dn_whnf_prod Γ na sA sB A B : normal_derivation (nj_whnf Γ (tProd na sA sB A B))
+| dn_whnf_lambda Γ na sA sB A B t :
+    normal_derivation (nj_whnf Γ (tLambda na sA sB A B t))
+| dn_whnf_ind Γ i u args : normal_derivation (nj_whnf Γ (tInd i u args))
+| dn_whnf_construct Γ i k u args :
+    normal_derivation (nj_whnf Γ (tConstruct i k u args))
+| dn_whnf_cofix Γ mfix idx : normal_derivation (nj_whnf Γ (tCoFix mfix idx))
+
+| dn_red_type Γ A A' s :
+    typing Σ Γ A (tSort s) -> normal_derivation (nj_red Γ A A') ->
+    normal_derivation (nj_whnf Γ A') ->
+    cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+    normal_derivation (nj_red_type Γ A A' s)
+| dn_red_term Γ t t' A s :
+    typing Σ Γ A (tSort s) -> typing Σ Γ t A ->
+    normal_derivation (nj_red Γ t t') -> normal_derivation (nj_whnf Γ t') ->
+    cumulSpec0 typing Σ Γ Conv t t' A ->
+    normal_derivation (nj_red_term Γ t t' A s)
+
+(** Deep type normalization first exposes a weak-head representative and then
+    reifies all of its stored annotations. *)
+| dn_type_red Γ A A' nA s :
+    normal_derivation (nj_red_type Γ A A' s) ->
+    normal_derivation (nj_type_whnf Γ A' nA s) ->
+    normal_derivation (nj_type Γ A nA s)
+| dn_type_whnf Γ A nA s :
+    typing Σ Γ A (tSort s) -> normal_derivation (nj_whnf Γ A) ->
+    annotated_nf A nA -> normal_derivation (nj_type_whnf Γ A nA s)
+
+| dn_normal_red Γ t t' A A' n nA s :
+    normal_derivation (nj_red_type Γ A A' s) ->
+    normal_derivation (nj_red_term Γ t t' A' s) ->
+    normal_derivation (nj_normal_whnf Γ t' n A' nA s) ->
+    normal_derivation (nj_normal Γ t n A nA s)
+| dn_normal_whnf Γ t n A nA s :
+    normal_derivation (nj_type_whnf Γ A nA s) -> typing Σ Γ t A ->
+    normal_derivation (nj_whnf Γ t) -> deep_term_form t n nA s ->
+    normal_derivation (nj_normal_whnf Γ t n A nA s)
+| dn_normal_proof Γ t A nA :
+    typing Σ Γ t A -> normal_derivation (nj_type Γ A nA sProp) ->
+    normal_derivation (nj_normal Γ t (nfProof nA) A nA sProp)
+
+| dn_neutral Γ t n A s :
+    typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
+    normal_derivation (nj_whne Γ t) -> annotated_ne t n ->
+    normal_derivation (nj_neutral Γ t n A s)
+
+| dn_spine_nil Γ T : normal_derivation (nj_spine Γ T [] nfNil T)
+| dn_spine_cons Γ a args nA nB narg nargs T' :
+    normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+      a.(aa_cod) nB a.(aa_scod)) ->
+    normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
+    normal_derivation (nj_spine Γ (a.(aa_cod){0 := a.(aa_arg)}) args nargs T') ->
+    normal_derivation (nj_spine Γ
+      (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
+      (a :: args)
+      (nfCons (nfArg a.(aa_name).(binder_relevance) nA nB narg) nargs) T')
+
+| dn_context Γ Δ nΔ : annotated_context Δ nΔ ->
+    normal_derivation (nj_context Γ Δ nΔ)
+| dn_branches Γ brs nbs : annotated_branches brs nbs ->
+    normal_derivation (nj_branches Γ brs nbs)
+| dn_mfix Γ Ξ defs ndefs : annotated_defs defs ndefs ->
+    normal_derivation (nj_mfix Γ Ξ defs ndefs).
+
+Derive Signature for normal_derivation.
+End Derivations.
+
+Definition whred1 {cf : checker_flags} Σ Γ t u :=
+  @normal_derivation cf Σ (nj_step Γ t u).
+Definition whred {cf : checker_flags} Σ Γ t u :=
+  @normal_derivation cf Σ (nj_red Γ t u).
+Definition whne {cf : checker_flags} Σ Γ t :=
+  @normal_derivation cf Σ (nj_whne Γ t).
+Definition whnf {cf : checker_flags} Σ Γ t :=
+  @normal_derivation cf Σ (nj_whnf Γ t).
+Definition deep_type {cf : checker_flags} Σ Γ A nA s :=
+  @normal_derivation cf Σ (nj_type Γ A nA s).
+Definition deep_type_whnf {cf : checker_flags} Σ Γ A nA s :=
+  @normal_derivation cf Σ (nj_type_whnf Γ A nA s).
+Definition deep_normal {cf : checker_flags} Σ Γ t n A nA s :=
+  @normal_derivation cf Σ (nj_normal Γ t n A nA s).
+Definition deep_normal_whnf {cf : checker_flags} Σ Γ t n A nA s :=
+  @normal_derivation cf Σ (nj_normal_whnf Γ t n A nA s).
+Definition deep_neutral {cf : checker_flags} Σ Γ t n A s :=
+  @normal_derivation cf Σ (nj_neutral Γ t n A s).
+Definition deep_spine {cf : checker_flags} Σ Γ T args n T' :=
+  @normal_derivation cf Σ (nj_spine Γ T args n T').
+Definition deep_red_type {cf : checker_flags} Σ Γ A A' s :=
+  @normal_derivation cf Σ (nj_red_type Γ A A' s).
+Definition deep_red_term {cf : checker_flags} Σ Γ t t' A s :=
+  @normal_derivation cf Σ (nj_red_term Γ t t' A s).
+Definition deep_context {cf : checker_flags} Σ Γ Δ n :=
+  @normal_derivation cf Σ (nj_context Γ Δ n).
+Definition deep_branches {cf : checker_flags} Σ Γ brs n :=
+  @normal_derivation cf Σ (nj_branches Γ brs n).
+Definition deep_mfix {cf : checker_flags} Σ Γ Ξ defs n :=
+  @normal_derivation cf Σ (nj_mfix Γ Ξ defs n).
+
+Definition normalization_boundary {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_normal Γ _ _ A nA s => deep_type Σ Γ A nA s
+  | nj_normal_whnf Γ _ _ A nA s => deep_type_whnf Σ Γ A nA s
+  | _ => unit
+  end.
+
+Lemma normal_derivation_boundary {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_boundary Σ j.
+Proof.
+  induction h; cbn [normalization_boundary] in *; try exact tt.
+  - eapply dn_type_red; eassumption.
+  - assumption.
+  - assumption.
+Qed.
 
 Lemma deep_normal_boundary {cf : checker_flags} Σ Γ t n A nA s :
   deep_normal Σ Γ t n A nA s -> deep_type Σ Γ A nA s.
-Proof. intro h. exact (deep_normal_type Σ Γ t n A nA s h). Qed.
+Proof. exact (normal_derivation_boundary Σ (nj_normal Γ t n A nA s)). Qed.
+
+Lemma deep_normal_whnf_boundary {cf : checker_flags} Σ Γ t n A nA s :
+  deep_normal_whnf Σ Γ t n A nA s -> deep_type_whnf Σ Γ A nA s.
+Proof. exact (normal_derivation_boundary Σ (nj_normal_whnf Γ t n A nA s)). Qed.
+
+Definition normalization_type_sorting {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_red_type Γ A _ s | nj_type Γ A _ s | nj_type_whnf Γ A _ s =>
+      typing Σ Γ A (tSort s)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_sorting {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_type_sorting Σ j.
+Proof.
+  induction h; cbn [normalization_type_sorting] in *; try exact tt; assumption.
+Qed.
 
 Lemma deep_type_has_type {cf : checker_flags} Σ Γ A nA s :
   deep_type Σ Γ A nA s -> typing Σ Γ A (tSort s).
-Proof. intro h. exact (deep_type_typing Σ Γ A nA s h). Qed.
+Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A nA s)). Qed.
 
 (** This is the only normalization hypothesis used by completeness. *)
 Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
