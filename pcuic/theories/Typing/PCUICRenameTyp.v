@@ -1396,7 +1396,7 @@ Proof.
 
   (* C13. cumul_Case *)
   - intros Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
-      predctx ptm predctx' ptm' isdecl
+      predctx ptm predctx' ptm' isdecl hsort
       hret ihret Hside Hbrty hret' ihret' Hside' Hbrty'
       hp hcc ihcc hbrs P Δ f hf hΓ.
     pose proof Hside as Hside0.
@@ -1463,6 +1463,7 @@ Proof.
     rw -/predctx.
     eapply cumul_Case.
     + exact isdecl.
+    + exact hsort.
     + rw -epctx.
       cbn. relativize (shiftn #|p.(pcontext)| f).
       1: exact (ihret _ _ _ hrenpctx).
@@ -1921,6 +1922,11 @@ Proof.
     + exact (ihu _ _ _ hf).
     + specialize (ic _ _ _ hf hΓ).
       rw !rename_record_eta in ic. exact ic.
+  - intros Γ pb t u A ht iht hu ihu heq P Δ f hf hΓ.
+    eapply cumul_Alpha.
+    + exact (iht _ _ _ hf).
+    + exact (ihu _ _ _ hf).
+    + now apply eq_term_upto_univ_rename.
   Unshelve. all: exact wfΣ.
 Qed.
 

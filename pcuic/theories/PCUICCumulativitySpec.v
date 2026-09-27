@@ -511,7 +511,12 @@ Definition isCoFinite (r : recursivity_kind) :=
 Definition check_recursivity_kind
   (lookup: kername -> option global_decl) ind r :=
   match lookup ind with
-  | Some (InductiveDecl mib) => ReflectEq.eqb mib.(ind_finite) r
+  | Some (InductiveDecl mib) =>
+      (* Recursive definitions also require a completed block. In particular,
+         an unfinished arity must not acquire an eliminator through [tFix]. *)
+      ReflectEq.eqb mib.(ind_finite) r &&
+      forallb (fun idecl => is_allowed_elimination idecl.(ind_kelim) sProp)
+        mib.(ind_bodies)
   | _ => false
   end.
 
@@ -884,6 +889,9 @@ Inductive cumulSpec0 {cf : checker_flags}
     (* mirrors type_Case: without these, mdecl/idecl -- hence predctx, ptm and
        the type in the conclusion -- are arbitrary, and brs is never typed. *)
     declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    (* The motive and application annotations store this sort on each side.
+       Comparing the return terms does not itself compare these annotations. *)
+    compare_sort Σ Conv ps ps' ->
     typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
     case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
                          typing Σ Γ ci p ps mdecl idecl indices predctx ->
@@ -1180,6 +1188,15 @@ Inductive cumulSpec0 {cf : checker_flags}
          : tInd ind univ args ->
     Σ ;;; Γ ⊢ t ≤s[pb] u : tInd ind univ args
 
+(** Syntactic congruence modulo universes, including the sort annotations
+    stored on nodes. Both terms are checked at the comparison's type. This
+    permits semantically equal annotations without identifying their syntax. *)
+| cumul_Alpha : forall t u A,
+    typing Σ Γ t A ->
+    typing Σ Γ u A ->
+    eq_term empty_global_env Σ t u ->
+    Σ ;;; Γ ⊢ t ≤s[pb] u : A
+
 where " Σ ;;; Γ ⊢ t ≤s[ pb ] u : A" := (@cumulSpec0 _ _ Σ Γ pb t u A) : type_scope.
 Derive Signature for cumulSpec0.
 
@@ -1338,6 +1355,7 @@ Section CumulSpec0IndAll.
         let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
         let ptm' := case_motive predctx' p' in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        compare_sort Σ Conv ps ps' ->
         typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
         case_side_conditions
           (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
@@ -1565,12 +1583,16 @@ Section CumulSpec0IndAll.
                  (tInd ind univ args) ->
         P Γ pb t u (tInd ind univ args)) ->
 
+    (forall Γ pb t u A,
+        typing Σ Γ t A -> typing Σ Γ u A -> eq_term empty_global_env Σ t u ->
+        P Γ pb t u A) ->
+
     forall Γ pb t u A (Xlast : cumulS Γ pb t u A), P Γ pb t u A.
   Proof.
     intros Xtrans Xsym Xrefl Xcumul Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixcase Xcofixproj Xdelta Xprojc XPI
-           Xetafun Xetarecord.
+           Xetafun Xetarecord Xalpha.
     (* [fix aux 6] introduces the six leading binders itself, taking their
        names from the goal (cf. PCUICInduction.v:49, PCUICWcbvEval.v:451). *)
     fix aux 6.
@@ -1596,7 +1618,7 @@ Section CumulSpec0IndAll.
           Hna Hj Ht Hty Hcod Hu                                 (* 12 LetIn   *)
       | ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
           predctx ptm predctx' ptm'
-          Hdecl Hret Hside Hbrty Hret' Hside' Hbrty' Hp Hc Hbrs
+          Hdecl Hsort Hret Hside Hbrty Hret' Hside' Hbrty' Hp Hc Hbrs
                                                                 (* 13 Case    *)
       | pr c c' ui mdecl idecl cdecl pdecl args args' s
           Hdecl Hnpars Hs Hargs Hc                              (* 14 Proj    *)
@@ -1625,6 +1647,7 @@ Section CumulSpec0IndAll.
       | na t u A B sA sB Hj HB Ht Hu Hrec                       (* 28 eta_fun *)
       | t u pr mdecl idecl cdecl pdecl univ args Hdecl
           ind Ht Hu Hrec                                        (* 29 eta_rec *)
+      | t u A Ht Hu Heq
       ].
 
     (*  1 *) - exact (Xtrans Γ pb t u v A Hctx
@@ -1676,7 +1699,7 @@ Section CumulSpec0IndAll.
                         Hna Hj Ht (aux _ _ _ _ _ Ht) Hty (aux _ _ _ _ _ Hty)
                         Hcod (aux _ _ _ _ _ Hcod) Hu (aux _ _ _ _ _ Hu)).
     (* 13 *) - refine (Xcase Γ pb ci p p' ps ps' c c' brs brs' typs indices
-                         indices' mdecl idecl Hdecl Hret Hside Hbrty
+                         indices' mdecl idecl Hdecl Hsort Hret Hside Hbrty
                          Hret' Hside' Hbrty'
                          _ Hc (aux _ _ _ _ _ Hc) _).
                { (* cumul_predicate at the conjoined relation *)
@@ -1776,6 +1799,7 @@ Section CumulSpec0IndAll.
                         (aux _ _ _ _ _ Hrec)).
     (* 29 *) - exact (Xetarecord Γ pb t u pr mdecl idecl cdecl pdecl univ args
                         Hdecl Ht Hu Hrec (aux _ _ _ _ _ Hrec)).
+    (* 30 *) - exact (Xalpha Γ pb t u A Ht Hu Heq).
   Defined.
 
 End CumulSpec0IndAll.
@@ -1913,6 +1937,7 @@ Section ConvSpec0IndAll.
         let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
         let ptm' := case_motive predctx' p' in
         declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+        compare_sort Σ Conv ps ps' ->
         typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
         case_side_conditions
           (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
@@ -2136,12 +2161,16 @@ Section ConvSpec0IndAll.
         P Γ t u (tInd ind univ args)) ->
 
 
+    (forall Γ t u A,
+        typing Σ Γ t A -> typing Σ Γ u A -> eq_term empty_global_env Σ t u ->
+        P Γ t u A) ->
+
     forall Γ t u A (Xlast : convS Γ t u A), P Γ t u A.
   Proof.
     intros Xtrans Xsym Xrefl Xcumul Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixcase Xcofixproj Xdelta Xprojc XPI
-           Xetafun Xetarecord.
+           Xetafun Xetarecord Xalpha.
     assert (aux : forall Γ pb t u A,
                @cumulSpec0 cf typing Σ Γ pb t u A -> pb = Conv -> P Γ t u A).
     { apply (cumulSpec0_ind_all typing Σ
@@ -2191,10 +2220,10 @@ Section ConvSpec0IndAll.
                  Hu (IHu eq_refl)).
       - intros Γ pb ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
                predctx ptm predctx' ptm'
-               Hdecl Hret Hside Hbrty Hret' Hside' Hbrty'
+               Hdecl Hsort Hret Hside Hbrty Hret' Hside' Hbrty'
                Hp Hc IHc Hbrs e; subst pb.
         refine (Xcase Γ ci p p' ps ps' c c' brs brs' typs indices indices'
-                  mdecl idecl Hdecl Hret Hside Hbrty Hret' Hside' Hbrty'
+                  mdecl idecl Hdecl Hsort Hret Hside Hbrty Hret' Hside' Hbrty'
                   _ Hc (IHc eq_refl) _).
         { refine (cumul_predicate_impl Hp _).
           intros Δ x y B [h ih]. exact (h, ih eq_refl). }
@@ -2259,7 +2288,9 @@ Section ConvSpec0IndAll.
       - intros Γ pb t u p mdecl idecl cdecl pdecl univ args Hdecl ind Ht Hu
                Hrec IHrec e; subst pb.
         exact (Xetarecord Γ t u p mdecl idecl cdecl pdecl univ args Hdecl Ht Hu
-                 Hrec (IHrec eq_refl)). }
+                 Hrec (IHrec eq_refl)).
+      - intros Γ pb t u A Ht Hu Heq e; subst pb.
+        exact (Xalpha Γ t u A Ht Hu Heq). }
     intros Γ t u A H. exact (aux Γ Conv t u A H eq_refl).
   Defined.
 
@@ -2406,6 +2437,7 @@ Section CumulSpec0Rect.
         let ptm' := case_motive predctx' p' in
         forall
           (Hdecl : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+          (Hsort : compare_sort Σ Conv ps ps')
           (Hret : typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps))
           (Hside : case_side_conditions
                      (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
@@ -2432,7 +2464,7 @@ Section CumulSpec0Rect.
         cumul_branches_dep Hbrs PConv ->
         P _ _ _ _ _ (@cumul_Case cf typing Σ Γ pb ci p p' ps ps' c c'
                        brs brs' typs indices indices' mdecl idecl
-                       Hdecl Hret Hside Hbrty Hret' Hside' Hbrty'
+                       Hdecl Hsort Hret Hside Hbrty Hret' Hside' Hbrty'
                        Hp Hc Hbrs)) ->
 
     (* 14. cumul_Proj *)
@@ -2657,12 +2689,16 @@ Section CumulSpec0Rect.
         P _ _ _ _ _ (@cumul_η_record cf typing Σ Γ pb t u p mdecl idecl cdecl
                        pdecl univ args Hdecl Ht Hu Hrec)) ->
 
+    (forall Γ pb t u A (Ht : typing Σ Γ t A) (Hu : typing Σ Γ u A)
+        (Heq : eq_term empty_global_env Σ t u),
+        P _ _ _ _ _ (@cumul_Alpha cf typing Σ Γ pb t u A Ht Hu Heq)) ->
+
     forall Γ pb t u A (Xlast : cumulS Γ pb t u A), P Γ pb t u A Xlast.
   Proof.
     intros Xtrans Xsym Xrefl Xcumul Xind Xconstruct Xsort Xconst Xapp Xlambda
            Xprod Xletin Xcase Xproj Xfix Xcofix Xbeta Xzeta Xrel Xiotarel
            Xiotairrel Xunfoldfix Xcofixcase Xcofixproj Xdelta Xprojc XPI
-           Xetafun Xetarecord.
+           Xetafun Xetarecord Xalpha.
     fix aux 6.
     intros Γ pb t u A Xlast.
     move aux at top.
@@ -2683,7 +2719,7 @@ Section CumulSpec0Rect.
       | na na' t t' ty ty' codom codom' s s2 u u' Hna Hj Ht Hty Hcod Hu
       | ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
           predctx ptm predctx' ptm'
-          Hdecl Hret Hside Hbrty Hret' Hside' Hbrty' Hp Hc Hbrs
+          Hdecl Hsort Hret Hside Hbrty Hret' Hside' Hbrty' Hp Hc Hbrs
       | pr c c' ui mdecl idecl cdecl pdecl args args' s
           Hdecl Hnpars Hs Hargs Hc
       | mfix mfix' idx d Hnth Hwf Hg Hg' Hty1 Hbod1 Hty2 Hbod2
@@ -2710,6 +2746,7 @@ Section CumulSpec0Rect.
       | na t u A B sA sB Hj HB Ht Hu Hrec
       | t u pr mdecl idecl cdecl pdecl univ args Hdecl
           ind Ht Hu Hrec
+      | t u A Ht Hu Heq
       ].
 
     (*  1 *) - exact (Xtrans Γ pb t u v A Hctx Htu Huv
@@ -2759,7 +2796,7 @@ Section CumulSpec0Rect.
                         (aux _ _ _ _ _ Hty) (aux _ _ _ _ _ Hcod)
                         (aux _ _ _ _ _ Hu)).
     (* 13 *) - refine (Xcase Γ pb ci p p' ps ps' c c' brs brs' typs indices
-                         indices' mdecl idecl Hdecl Hret Hside Hbrty
+                         indices' mdecl idecl Hdecl Hsort Hret Hside Hbrty
                          Hret' Hside' Hbrty' Hp Hc Hbrs
                          _ (aux _ _ _ _ _ Hc) _).
                { (* cumul_predicate_dep *)
@@ -2857,6 +2894,7 @@ Section CumulSpec0Rect.
                         (aux _ _ _ _ _ Hrec)).
     (* 29 *) - exact (Xetarecord Γ pb t u pr mdecl idecl cdecl pdecl univ args
                         Hdecl Ht Hu Hrec (aux _ _ _ _ _ Hrec)).
+    (* 30 *) - exact (Xalpha Γ pb t u A Ht Hu Heq).
   Defined.
 
 End CumulSpec0Rect.
@@ -2891,5 +2929,5 @@ Proof.
     | eapply cumul_beta | eapply cumul_zeta | eapply cumul_rel | eapply cumul_iota_rel
     | eapply cumul_iota_irrel | eapply cumul_fix | eapply cumul_cofix_case
     | eapply cumul_cofix_proj | eapply cumul_delta | eapply cumul_proj | eapply cumul_PI
-    | eapply cumul_η_fun | eapply cumul_η_record ]; eauto.
+    | eapply cumul_η_fun | eapply cumul_η_record | eapply cumul_Alpha ]; eauto.
 Qed.
