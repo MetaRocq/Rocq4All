@@ -1433,6 +1433,46 @@ frontier in `_RocqProject.in`: it is the legacy reduction theory, stated for the
 unannotated syntax and out of this branch, nothing in the ported prefix reads it,
 and this file did not either.
 
+### `Typing/PCUICUnivSubstitutionTyp.v` is ported, 2026-09-27
+
+The file compiles, `Print Assumptions` on both declaration-level corollaries
+reports only the axioms the whole project carries (the primitive types and the
+guard-checker interface), and it now sits in the ported prefix just after
+`Conversion/PCUICUnivSubstitutionConv.v`. What it delivers is
+`typing_cumulSpec0_subst_instance`, the mutual induction over the 43 rules of
+typing and of `cumulSpec0` saying that a consistent universe instance transports
+a derivation, together with `typing_subst_instance`, `cumulSpec0_subst_instance`,
+`wf_local_subst_instance` and their three `_decl` forms.
+
+Three things in the port are worth recording, because each is a consequence of
+the annotation rather than a detail of the script.
+
+The walks a rule carries move with the instance, and they need their own lemmas.
+`ctx_inst_su` and `cumul_ctx_inst_su` are local to this file and say that a
+`ctx_inst` (respectively a `cumul_ctx_inst`) against a telescope survives an
+instance. The shared `ctx_inst_conj_map` cannot serve here: its cons step demands
+`map_decl h` for the map it is given, and an instance applies `map_decl_su`, since
+a declaration's recorded sort moves too. Both proofs go by induction with
+`subst_instance_subst_telescope` for the step that consumes one argument.
+
+The SORTS a node records are what make the two computed-type rules work.
+`cumul_iota_rel` carries the equation that the constructor node's declared type
+IS the type the scrutinee is used at, and transporting it is
+`subst_instance_cstr_node_type` read backwards, then the rule's own equation; the
+same shape appears in `cumul_proj`. In both places `/=` is NOT enough to finish:
+`subst_instance` is a class projection, so `simpl` will not unfold it at the
+`tInd` node the equation produces, and the two constants have to be named, as
+`cbn [subst_instance subst_instance_constr]`. That is the only place in the file
+where the ssreflect simplification switch had to be replaced by a `cbn` with an
+explicit list.
+
+A projection node records its instance, its parameters and the sort of its
+instantiated type, so the three rules that mention `tProj` bind three more
+variables than they used to. `cumul_cofix_proj` is where this bit: its
+introduction pattern silently shifted every later name by three, and the error
+surfaced far away, as a type mismatch on a variable that had been given another
+variable's name.
+
 ## 2. Prove completeness using unary normalization
 
 `DeepNormalizationIn` supplies one finite derivation for each well-typed
