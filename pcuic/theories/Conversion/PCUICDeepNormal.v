@@ -428,6 +428,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_neutral_app Γ na sA sB A B f a S nf nA nB narg :
     normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
     isFixApp f = false ->
+    lift_typing typing Σ Γ (j_vass_s na A sA) ->
     normal_derivation (nj_neutral Γ f nf (tProd na sA sB A B) S) ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
@@ -446,6 +447,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr) ->
     normal_derivation (nj_type Γ
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) nfield s) ->
+    compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s ->
     normal_derivation (nj_neutral Γ (tProj p u params s c)
       (nfProj p (normal_instance u) nparams s nc)
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) s)
@@ -691,6 +693,44 @@ Qed.
 Lemma deep_type_has_type {cf : checker_flags} Σ Γ A nA s :
   deep_type Σ Γ A nA s -> typing Σ Γ A (tSort s).
 Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A nA s)). Qed.
+
+Definition normalization_typing {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_normal Γ t _ A _ _ | nj_normal_whnf Γ t _ A _ _ => typing Σ Γ t A
+  | nj_neutral Γ t _ A _ => typing Σ Γ t A
+  | nj_args Γ args Δ _ => ctx_inst (typing Σ) Γ args Δ
+  | _ => unit
+  end.
+
+Lemma normal_derivation_typing {cf : checker_flags} (Σ : global_env_ext)
+    j (h : normal_derivation Σ j) : normalization_typing Σ j.
+Proof.
+  induction h; cbn [normalization_typing] in *; try exact tt; try assumption.
+  - inversion h1; subst. inversion h2; subst.
+    eapply type_Cumul; [eassumption | eassumption |].
+    eapply cumul_Sym. eassumption.
+  - eapply type_Rel; [eapply typing_wf_local; eassumption | eassumption].
+  - eapply type_App.
+    + exact l.
+    + exact (normal_derivation_type_sorting Σ _ h4).
+    + exact IHh2.
+    + exact IHh5.
+  - eapply type_Proj; try eassumption.
+    exact (normal_derivation_type_sorting Σ _ h5).
+  - exact (@ic_case_typing cf Σ Γ ci p c brs d).
+  - inversion h2; subst.
+    eapply type_Cumul; [exact IHh1 | exact t0 | eassumption].
+  - constructor.
+  - econstructor; eassumption.
+  - econstructor; eassumption.
+Qed.
+
+Theorem deep_normal_soundness {cf : checker_flags} (Σ : global_env_ext)
+    Γ t n A nA s :
+  deep_normal Σ Γ t n A nA s -> typing Σ Γ t A.
+Proof.
+  exact (normal_derivation_typing Σ (nj_normal Γ t n A nA s)).
+Qed.
 
 (** Normalize any typed term together with its type.  The sort is returned
     with the derivation rather than requested from the caller. *)
