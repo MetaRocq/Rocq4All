@@ -1406,7 +1406,7 @@ Proof.
 
   (* C20. cumul_iota_rel *)
   - intros Γ pb ci mdecl idecl cdecl cnum u args p ps brs br indices predctx ptm
-      isdecl hindrel ht iht hrel hnthc ctxi enode hret ihret Hside Hbrty hnth hlen
+      isdecl hui hindrel ht iht hrel hnthc ctxi enode hret ihret Hside Hbrty hnth hlen
       Δ σ hΔ hσ hΓ.
     pose proof Hside as Hside0.
     destruct Hside0 as [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst iscof].
@@ -1444,6 +1444,7 @@ Proof.
     rw (inst_iota_red σ p ci.(ci_npar) args br hskip hclbctx).
     eapply cumul_iota_rel.
     + exact isdecl.
+    + exact hui.
     + exact hindrel.
     + specialize (iht _ _ hΔ hσ). rw /= map_app in iht. exact iht.
     + pose proof (is_relevant_conj_map Σ _ (Δ := Δ) (Σ' := Σ) (Q := typing) hrel

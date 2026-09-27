@@ -702,13 +702,14 @@ Proof using wfΣ.
   (* C20. cumul_iota_rel: the scrutinee is a constructor NODE, so the rule
      carries the walk over its arguments and the equation pinning its type *)
   - intros Γ pb ci mdecl idecl cdecl cnum u args p ps brs br indices predctx ptm
-      isdecl hindrel ht iht hrel hnthc ctxi enode hret ihret Hside Hbrty hnth hlen
+      isdecl hui hindrel ht iht hrel hnthc ctxi enode hret ihret Hside Hbrty hnth hlen
       Γ' h w.
     pose proof Hside as Hside0.
     destruct Hside0 as [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst iscof].
     destruct (wfl_cc wfpctx h w) as [wp' hp'].
     eapply cumul_iota_rel.
     + exact isdecl.
+    + exact hui.
     + exact hindrel.
     + exact (iht _ h w).
     + exact (is_relevant_cc hrel h w).

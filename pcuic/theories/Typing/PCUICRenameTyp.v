@@ -1736,7 +1736,7 @@ Proof.
      declared type is the scrutinee's type travels through the renaming with
      [rename_cstr_node_type]. *)
   - intros Γ pb ci mdecl idecl cdecl cnum u args p ps brs br indices predctx ptm
-      isdecl hindrel ht iht hrel hnthc ctxi enode hret ihret Hside Hbrty hnth hlen
+      isdecl hui hindrel ht iht hrel hnthc ctxi enode hret ihret Hside Hbrty hnth hlen
       P Δ f hf hΓ.
     pose proof Hside as Hside0.
     destruct Hside0 as [eq_npars wfp cup wfpctx conv_pctx isallowed Her ind_inst iscof].
@@ -1777,6 +1777,7 @@ Proof.
     rw (rename_iota_red f p ci.(ci_npar) args br hskip hclbctx).
     eapply cumul_iota_rel.
     + exact isdecl.
+    + exact hui.
     + exact hindrel.
     + specialize (iht _ _ _ hf). rw /= map_app in iht. exact iht.
     + pose proof (is_relevant_conj_map Σ _ (Δ := Δ) (Σ' := Σ) (Q := typing) hrel
