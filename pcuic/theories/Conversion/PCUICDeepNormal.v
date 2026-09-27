@@ -329,10 +329,14 @@ Lemma deep_type_has_type {cf : checker_flags} Σ Γ A nA s :
   deep_type Σ Γ A nA s -> typing Σ Γ A (tSort s).
 Proof. exact (normal_derivation_type_sorting Σ (nj_type Γ A nA s)). Qed.
 
-(** This is the only normalization hypothesis used by completeness. *)
+(** Normalize an arbitrary inhabitant together with its type.  Both typing
+    premises are explicit: the term may be any well-typed term, while its
+    assigned type must have a sort.  The result contains the normal form of
+    the type and the normal form of the term at that type. *)
 Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
-  deep_type_normalization_in : forall Γ A s, typing Σ Γ A (tSort s) ->
-    { nA : normal_form & deep_type Σ Γ A nA s }
+  deep_type_normalization_in : forall Γ t A s,
+    typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
+    { nA : normal_form & { n : normal_form & deep_normal Σ Γ t n A nA s } }
 }.
 
-Arguments deep_type_normalization_in {cf Σ _ Γ A s} _.
+Arguments deep_type_normalization_in {cf Σ _ Γ t A s} _ _.
