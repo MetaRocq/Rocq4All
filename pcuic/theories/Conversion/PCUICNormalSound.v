@@ -10,7 +10,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICProofSubstitution
   PCUICInstTyp PCUICInstDef PCUICLiftSubst PCUICSigmaCalculus
   PCUICWeakeningTyp PCUICCtxInst PCUICAnnotatedProjection
-  PCUICProjectionConversion PCUICRenameTyp PCUICAnnotatedBeta PCUICSubstCongr
+  PCUICProjectionConversion PCUICRenameDef PCUICRenameTyp
+  PCUICAnnotatedBeta PCUICSubstCongr
   PCUICContextSubst PCUICSubslet.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
@@ -4449,6 +4450,34 @@ Proof.
   induction X as [|d X ih]; [constructor|].
   constructor; [|exact ih].
   destruct d as [na [b|] T sd]; cbn; repeat split; reflexivity.
+Qed.
+
+(** A typing derivation reads the names, the bodies and the types of a
+    context, and never a sort annotation: [urenaming] is the witness, since it
+    compares exactly those three fields.  So the identity renaming carries a
+    derivation from a context to one that differs only in its annotations. *)
+Lemma urenaming_sorts_eq (P : nat -> bool) {Δ Δ' : context} :
+  ctx_sorts_eq Δ Δ' -> urenaming P Δ Δ' ren_id.
+Proof.
+  intros h i decl _ hnth.
+  destruct (All2_nth_error_Some _ _ h hnth) as [decl' [hnth' [en [eb et]]]].
+  exists decl'. split; [exact hnth'|].
+  unfold ren_id. repeat split.
+  - rw en. apply eq_binder_annot_refl.
+  - rw et. now apply rename_ext.
+  - destruct decl as [na [b|] T sd]; cbn in eb |- *; [|exact I].
+    rw -eb. cbn. now f_equal.
+Qed.
+
+Lemma typing_sorts_eq {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Δ Δ' t T} :
+  ctx_sorts_eq Δ Δ' -> wf_local Σ Δ' -> typing Σ Δ t T -> typing Σ Δ' t T.
+Proof.
+  intros he hw ht.
+  pose proof (h := typing_rename (Σ := Σ) (f := ren_id) hw
+    (urenaming_sorts_eq _ he) ht).
+  assert (e : forall x, rename ren_id x = x) by (intro x; apply rename_ren_id).
+  now rw !e in h.
 Qed.
 
 Lemma ctx_sorts_eq_subst_telescope ss k Ξ Ξ' :
