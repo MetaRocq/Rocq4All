@@ -5309,6 +5309,26 @@ Proof.
     cret es).
 Qed.
 
+(** Inversion for a neutral fixed point.  One rule builds this node, so no
+    side condition is needed to pin it down: the form determines the index,
+    and the derivation hands back the block, the definition the index selects
+    and the spine of arguments. *)
+Lemma normal_derivation_neutral_fix_inv {cf : checker_flags}
+    {Σ : global_env_ext} {Γ t idx nds nargs T s} :
+  normal_derivation Σ (nj_neutral Γ t (nfFix idx nds nargs) T s) ->
+  ∑ mfix decl args A',
+    t = mkApps (tFix mfix idx) args ×
+    nth_error mfix idx = Some decl ×
+    typing Σ Γ (mkApps (tFix mfix idx) args) A' ×
+    deep_mfix Σ Γ (fix_context mfix) mfix nds ×
+    deep_spine Σ Γ decl.(dtype) args nargs A'.
+Proof.
+  intro h. dependent induction h; eauto; try congruence.
+  injection H; intros; subst.
+  exists mfix, decl, args, A.
+  refine (eq_refl, (_, (_, (_, _)))); eassumption.
+Qed.
+
 (** Inversion for the empty rule.  It is the mirror of the one above: the
     relevance of the declared inductive is what tells the two rules apart,
     and here it rules out the relevant one. *)
