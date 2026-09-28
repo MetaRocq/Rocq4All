@@ -5379,6 +5379,60 @@ Fixpoint mfix_comparison_sound {cf : checker_flags}
   | _ => Empty_set
   end.
 
+(** Two block walks whose normal forms agree compare definition by
+    definition, which is what [cumul_mfixpoint] asks of a block.  The declared
+    types are compared in the ambient contexts and the bodies under the
+    block's own context, whose bridge is a parameter: [fix_context] is
+    computed from the very list being compared, so building that bridge does
+    not belong to this walk. *)
+Theorem deep_mfix_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Ξ Ξ' :
+  forall mfix mfix' nds nds',
+  normal_ctx_bridge Σ Γ Δ ->
+  normal_ctx_bridge Σ (Γ ,,, Ξ) (Δ ,,, Ξ') ->
+  deep_mfix Σ Γ Ξ mfix nds ->
+  deep_mfix Σ Δ Ξ' mfix' nds' ->
+  normal_form_eqb Σ nds nds' = true ->
+  mfix_comparison_sound Σ nds ->
+  All2 (fun d d' =>
+    cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
+    cumulSpec0 typing Σ (Γ ,,, Ξ) Conv d.(dbody) d'.(dbody)
+      (lift0 #|Ξ| d.(dtype)) ×
+    d.(rarg) = d'.(rarg) ×
+    eq_binder_annot d.(dname) d'.(dname) ×
+    compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+Proof.
+  induction mfix as [|d ds ih];
+    intros mfix' nds nds' hm hmΞ hL hR e hsound.
+  - pose proof ((normal_derivation_mfix_inv Σ _ hL).1 eq_refl) as ->.
+    destruct mfix' as [|d' ds']; [constructor|].
+    destruct ((normal_derivation_mfix_inv Σ _ hR).2 d' ds' eq_refl)
+      as [nty' [ntyl' [nb' [nds0' [-> _]]]]].
+    discriminate e.
+  - destruct ((normal_derivation_mfix_inv Σ _ hL).2 d ds eq_refl)
+      as [nty [ntyl [nb [nds0 [-> [hty [hbody hrest]]]]]]].
+    destruct mfix' as [|d' ds'].
+    + pose proof ((normal_derivation_mfix_inv Σ _ hR).1 eq_refl) as ->.
+      discriminate e.
+    + destruct ((normal_derivation_mfix_inv Σ _ hR).2 d' ds' eq_refl)
+        as [nty' [ntyl' [nb' [nds0' [-> [hty' [hbody' hrest']]]]]]].
+      cbn [normal_form_eqb] in e.
+      apply andb_true_iff in e as [e0 eTail].
+      apply andb_true_iff in e0 as [e1 eBody].
+      apply andb_true_iff in e1 as [e2 eType].
+      apply andb_true_iff in e2 as [e3 eSort].
+      apply andb_true_iff in e3 as [eRel eRarg].
+      apply eqb_eq in eRel. apply eqb_eq in eRarg.
+      cbn [mfix_comparison_sound] in hsound.
+      destruct hsound as [hTy [hBody hrestSound]].
+      constructor; [|exact (ih ds' nds0 nds0' hm hmΞ hrest hrest' eTail
+        hrestSound)].
+      refine (hTy Γ Δ _ _ nty' _ _ hm hty hty' eType, (_, (eRarg, (eRel, _)))).
+      * exact (hBody (Γ ,,, Ξ) (Δ ,,, Ξ') _ _ _ _ nb' ntyl ntyl' _ _ _
+          hmΞ hbody hbody' eBody (normal_derivation_typing Σ _ hbody)).
+      * now apply normal_sort_eqb_spec.
+Qed.
+
 (** Inversion for the empty rule.  It is the mirror of the one above: the
     relevance of the declared inductive is what tells the two rules apart,
     and here it rules out the relevant one. *)
