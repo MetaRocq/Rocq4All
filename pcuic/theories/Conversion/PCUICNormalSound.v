@@ -4714,6 +4714,58 @@ Proof.
     conv_subslet2_retype_right heq hss)).
 Qed.
 
+(** Inversion for a neutral case.  Two rules build a case node whose tests are
+    empty, and they fix opposite relevances for the declared inductive, so the
+    relevant one is pinned by that equation. *)
+Lemma normal_derivation_neutral_case_inv {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ t ind npar r pso ni nparams nctx nret nbs nc
+     T s md id} :
+  declared_inductive Σ ind md id ->
+  id.(ind_relevance) = Relevant ->
+  normal_derivation Σ (nj_neutral Γ t
+    (nfCase ind npar r pso ni nparams nctx nret nbs nc nfNil) T s) ->
+  ∑ ci p c brs md' id' si sI nI Tc nTc,
+    t = tCase ci p c brs ×
+    ci.(ci_ind) = ind × ci.(ci_npar) = npar × ci.(ci_relevance) = r ×
+    p.(psort) = pso × ni = normal_instance p.(puinst) ×
+    declared_inductive Σ ci.(ci_ind) md' id' ×
+    typing Σ Γ (tCase ci p c brs)
+      (case_result_type ci md' id' p p.(pindices) c) ×
+    typing Σ Γ c
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ×
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p s
+      md' id' p.(pindices)
+      (case_predicate_context ci.(ci_ind) md' id' p) ×
+    case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p s
+      md' id' (case_predicate_term ci md' id' p) brs ×
+    deep_args Σ Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope md' id' p.(puinst))) nparams ×
+    deep_context Σ Γ (case_predicate_context ci.(ci_ind) md' id' p) nctx ×
+    deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
+      p.(preturn) nret s ×
+    deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs ×
+    normal_derivation Σ (nj_neutral Γ c nc Tc si) ×
+    deep_type_whnf Σ Γ
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sI ×
+    deep_type Σ Γ Tc nTc si ×
+    normal_form_eqb Σ nI nTc = true.
+Proof.
+  intros hd hrel h. dependent induction h; eauto; try congruence.
+  - injection H; intros; subst.
+    exists ci, p, c, brs, mdecl, idecl, si, sI, nI, Tc, nTc.
+    exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl,
+      (d, (t, (t0, (c0, (c1, (h2, (h3, (h4, (h5, (h7, (h6, (h8, e0)))))))))))))))))).
+  - (* The empty-branch rule builds a case at an irrelevant inductive, which
+       the relevance hypothesis rules out. *)
+    exfalso.
+    pose proof hd as hd1. pose proof d as hd2.
+    unshelve eapply declared_inductive_to_gen in hd1; tea.
+    unshelve eapply declared_inductive_to_gen in hd2; tea.
+    injection H; intros; subst.
+    destruct (declared_inductive_inj hd1 hd2) as [_ ->]. congruence.
+Qed.
+
 (** The forms that may stand where a type is compared: the neutral ones, and
     the sorts, products and inductives. *)
 Definition type_form_nf (n : normal_form) : bool :=
