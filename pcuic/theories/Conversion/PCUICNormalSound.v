@@ -5677,7 +5677,19 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     branches_comparison_sound Σ nbs ->
     neutral_nf nc = true -> sound_form Σ nc ->
     sound_form Σ (nfCase ind npar r pso (normal_instance u)
-      nparams nctx nret nbs nc nfNil).
+      nparams nctx nret nbs nc nfNil)
+(* The rule for an inductive without constructors.  Its scrutinee is a proof,
+   so what its comparison needs of it is the normal soundness and not the
+   neutral one, and there are no branches to compare. *)
+| sf_case_empty ind npar r pso u nparams nctx nret nc md id :
+    declared_inductive Σ ind md id ->
+    id.(ind_relevance) = Irrelevant ->
+    args_comparison_sound Σ nparams ->
+    context_comparison_sound Σ nctx ->
+    DeepTypeContextComparisonAt Σ nret ->
+    sound_form Σ nc ->
+    sound_form Σ (nfCase ind npar r pso (normal_instance u)
+      nparams nctx nret nfNil nc nfNil).
 
 (** The three conclusions are proved together because the application step
     needs the neutral comparison of the head and the normal comparison of the
@@ -5694,7 +5706,9 @@ Proof.
     |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs
     |p u params spj scrut hparams hneu hScrut IHscrut
     |cind cnpar cr cpso cu cnparams cnctx cnret cnbs cnc cmd cid
-     hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc].
+     hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc
+    |eind enpar er epso eu enparams enctx enret enc emd eid
+     hde hrele hparamse hctxe hrete hScrute IHscrute].
   - split; [|split].
     + intro hneu.
       destruct n; cbn [normal_atom neutral_nf] in eAtom, hneu; try discriminate.
@@ -5769,6 +5783,20 @@ Proof.
       exact (deep_type_of_neutral_context_sound wfΣ
         (nfCase cind cnpar cr cpso (normal_instance cu)
            cnparams cnctx cnret cnbs cnc nfNil) eq_refl hNeutral).
+  - assert (hNeutral : DeepNeutralContextComparisonAt Σ
+      (nfCase eind enpar er epso (normal_instance eu)
+         enparams enctx enret nfNil enc nfNil)).
+    { exact (deep_neutral_case_empty_context_comparison wfΣ eind enpar er epso
+        eu enparams enctx enret enc emd eid hde hrele hparamse hctxe hrete
+        IHscrute.2.1). }
+    split; [intros _; exact hNeutral|split].
+    + exact (deep_normal_of_neutral_context_sound wfΣ
+        (nfCase eind enpar er epso (normal_instance eu)
+           enparams enctx enret nfNil enc nfNil) eq_refl hNeutral).
+    + intros _.
+      exact (deep_type_of_neutral_context_sound wfΣ
+        (nfCase eind enpar er epso (normal_instance eu)
+           enparams enctx enret nfNil enc nfNil) eq_refl hNeutral).
 Qed.
 
 Theorem deep_normal_app_comparison_step
