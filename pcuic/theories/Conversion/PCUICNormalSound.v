@@ -1038,6 +1038,21 @@ Proof.
     cbn [neutral_nf_property neutral_nf] in hn. discriminate hn.
 Qed.
 
+(** A weak-head type whose form is neutral is a neutral judgment at a sort,
+    up to the sort the type derivation records. *)
+Lemma deep_type_whnf_neutral_inv {cf : checker_flags}
+    {Σ : global_env_ext} Γ T n S :
+  neutral_nf n = true ->
+  deep_type_whnf Σ Γ T n S ->
+  ∑ s' U,
+    normal_derivation Σ (nj_neutral Γ T n (tSort s') U) ×
+    normal_sort_eqb Σ S s' = true.
+Proof.
+  intros hn h. unfold deep_type_whnf in h.
+  depelim h; cbn [neutral_nf] in hn; try discriminate hn.
+  exists s', S0. split; assumption.
+Qed.
+
 Lemma normal_instance_injective u v :
   normal_instance u = normal_instance v -> u = v.
 Proof.
@@ -2467,6 +2482,17 @@ Proof.
       [exact hm|exact hA|exact hB|exact e|exact hat].
 Qed.
 
+(** The syntactic way into the type comparison, for the forms whose shape
+    already determines it. *)
+Lemma structural_type_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) n :
+  structural_type_form Σ n -> DeepTypeContextComparisonAt Σ n.
+Proof.
+  intros hFrag Γ Δ A B m S S' hm hA hB e.
+  exact (deep_type_structural_context_sound wfΣ Γ Δ A B n m S S'
+    hm hA hB e hFrag).
+Qed.
+
 Theorem deep_normal_proof_retype_structural_type {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ)
     Γ t u A B p q nA mA sa sb T :
@@ -3781,6 +3807,77 @@ Proof.
     A B s s' hDomain hCodomain hFunction hArgument hm ht hu e).
 Qed.
 
+(** The inductive case at the type level, with the right instance recovered
+    from the comparison rather than given. *)
+Theorem deep_type_ind_args_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) i u n :
+  args_comparison_sound Σ n ->
+  DeepTypeContextComparisonAt Σ (nfInd i (normal_instance u) n).
+Proof.
+  intros hat Γ Δ A B m S S' hm hA hB e.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [ei eInst].
+  apply eqb_eq in ei. subst name.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  exact (deep_type_ind_args_context_sound wfΣ Γ Δ A B i u v n m2 S S'
+    hm hA hB e hat).
+Qed.
+
+(** A neutral comparison also settles the type judgment: a type whose form is
+    neutral reduces to a neutral at a sort, and the sort the type derivation
+    records is the one the conversion is retyped at. *)
+Theorem deep_type_of_neutral_context_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) n :
+  neutral_nf n = true ->
+  DeepNeutralContextComparisonAt Σ n ->
+  DeepTypeContextComparisonAt Σ n.
+Proof.
+  intros hn hNeutral Γ Δ A B m S S' hm hA hB e.
+  unfold deep_type in hA. depelim hA.
+  eapply (deep_type_reduction_comparison_step wfΣ hm hA1 hA2 hB e).
+  intros Δ0 X p R hm0 hX ep.
+  destruct (deep_type_whnf_neutral_inv Γ A' n S hn hA2)
+    as [sL [UL [hNL eL]]].
+  destruct (deep_type_whnf_neutral_inv Δ0 X p R
+    (neutral_nf_eqb Σ n p hn ep) hX) as [sR [UR [hNR eR]]].
+  pose proof (hNeutral Γ Δ0 A' X (tSort sL) (tSort sR) UL UR p
+    hm0 hNL hNR ep) as cMid.
+  exact (normal_conversion_retype_sort wfΣ
+    (normal_derivation_type_sorting Σ _ hA2) cMid).
+Qed.
+
+(** A product type compared from the comparisons of its components, which is
+    the type-level counterpart of the abstraction case. *)
+Theorem deep_type_product_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) r sa sb nDom nCod :
+  DeepTypeContextComparisonAt Σ nDom ->
+  DeepTypeContextComparisonAt Σ nCod ->
+  DeepTypeContextComparisonAt Σ (nfProd r sa sb nDom nCod).
+Proof.
+  intros hDomain hCodomain Γ Δ A B m S S' hm hA hB e.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  destruct (deep_type_reduction_certificate Σ Γ A
+    (nfProd r sa sb nDom nCod) S hA) as [A' [hr hAwh]].
+  eapply (deep_type_reduction_comparison_step wfΣ hm hr hAwh hB e).
+  intros Δ1 X p R hm1 hX ep.
+  destruct p; cbn [normal_form_eqb] in ep; try discriminate.
+  destruct (deep_type_whnf_product_inv Γ A' r sa sb nDom nCod S hAwh)
+    as [na [Dom [Cod [-> [er [hProd [eS [hDom hCod]]]]]]]].
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwCod.
+  pose proof (All_local_env_tip hwCod).2 as hj.
+  eapply (deep_type_product_whnf_comparison_step wfΣ hm1 hj hProd
+    hDom hCod eS hX).
+  - now rw er.
+  - intros Δ2 Y q U hm2 hY eqY.
+    exact (hDomain Γ Δ2 Dom Y q sa U hm2 hDom hY eqY).
+  - intros Δ2 Y q U hm2 hY eqY.
+    exact (hCodomain (Γ ,, vass na sa Dom) Δ2 Cod Y q sb U
+      hm2 hCod hY eqY).
+Qed.
+
 (** An inductive node compared as a term: both sides reduce to a fully applied
     inductive, and the comparison of the two as types carries over. *)
 Theorem deep_normal_ind_args_context_comparison {cf : checker_flags}
@@ -3814,10 +3911,11 @@ Proof.
 Qed.
 
 (** A product compared as a term, by the same route. *)
-Theorem deep_normal_product_structural_context_comparison
+Theorem deep_normal_product_context_comparison
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     r sa sb nDom nCod :
-  structural_type_form Σ nDom -> structural_type_form Σ nCod ->
+  DeepTypeContextComparisonAt Σ nDom ->
+  DeepTypeContextComparisonAt Σ nCod ->
   DeepNormalContextComparisonAt Σ (nfProd r sa sb nDom nCod).
 Proof.
   intros hDom hCod Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
@@ -3833,12 +3931,20 @@ Proof.
     S s nDom nCod hW) as hA.
   pose proof (deep_normal_whnf_product_as_type Σ Δ na'
     domain_sort codomain_sort Dom' Cod' S' s' m1 m2 hW') as hB.
-  pose proof (deep_type_product_whnf_structural_components_sound wfΣ
+  pose proof (deep_type_product_context_comparison wfΣ
+    na.(binder_relevance) sa sb nDom nCod hDom hCod
     Γ Δ (tProd na sa sb Dom Cod)
     (tProd na' domain_sort codomain_sort Dom' Cod')
-    na.(binder_relevance) na'.(binder_relevance)
-    sa sb domain_sort codomain_sort nDom nCod m1 m2 S S'
-    hm hA hB e hDom hCod) as cProd.
+    (nfProd na'.(binder_relevance) domain_sort codomain_sort m1 m2) S S'
+    hm
+    (deep_type_whnf_to_type Σ Γ (tProd na sa sb Dom Cod)
+      (nfProd na.(binder_relevance) sa sb nDom nCod) S
+      (dn_whnf_prod Σ Γ na sa sb Dom Cod) hA)
+    (deep_type_whnf_to_type Σ Δ
+      (tProd na' domain_sort codomain_sort Dom' Cod')
+      (nfProd na'.(binder_relevance) domain_sort codomain_sort m1 m2) S'
+      (dn_whnf_prod Σ Δ na' domain_sort codomain_sort Dom' Cod') hB)
+    e) as cProd.
   exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w
     (tProd na sa sb Dom Cod)
     (tProd na' domain_sort codomain_sort Dom' Cod')
@@ -3898,17 +4004,16 @@ Proof.
     (typing_unique_path wfΣ Γ t A T htA hT) cProof).
 Qed.
 
-Theorem deep_normal_proof_structural_context_sound {cf : checker_flags}
+Theorem deep_normal_proof_context_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) p :
-  structural_type_form Σ p ->
+  DeepTypeContextComparisonAt Σ p ->
   DeepNormalContextComparisonAt Σ (nfProof p).
 Proof.
   intros hp Γ Δ t u A B m nA mA s s' T hm ht hu e hT.
   destruct m; cbn [normal_form_eqb] in e; try discriminate.
   pose proof (normal_derivation_proof_type Σ _ ht p eq_refl) as hA.
   pose proof (normal_derivation_proof_type Σ _ hu m eq_refl) as hB.
-  pose proof (deep_type_structural_context_sound wfΣ Γ Δ A B p m
-    sProp sProp hm hA hB e hp) as cAB.
+  pose proof (hp Γ Δ A B m sProp sProp hm hA hB e) as cAB.
   exact (deep_normal_proof_context_retype_of_type_conv wfΣ Γ Δ t u A B
     p m nA mA s s' T hm ht hu cAB hT).
 Qed.
@@ -3994,44 +4099,57 @@ Proof.
     TL TR T S S' hm hrF hrG cMid hT).
 Qed.
 
+(** The forms that may stand where a type is compared: the neutral ones, and
+    the sorts, products and inductives. *)
+Definition type_form_nf (n : normal_form) : bool :=
+  match n with
+  | nfSort _ | nfProd _ _ _ _ _ | nfInd _ _ _ => true
+  | _ => neutral_nf n
+  end.
+
 (** The forms whose comparison is sound in bridged contexts and at unrelated
-    types.  An application's argument and an abstraction's body are themselves
-    only required to be in the fragment, so nested applications, abstractions,
-    proofs and atoms are all covered; the head of an application is kept
-    neutral by its own side condition. *)
+    types.  A component is only required to be compared soundly in its own
+    right, so nested applications, abstractions, products, inductives,
+    constructors, proofs and atoms are all covered; the head of an application
+    is kept neutral by its own side condition. *)
 Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     : normal_form -> Type :=
 | sf_atom n atom : normal_atom n = Some atom -> sound_form Σ n
-| sf_proof p : structural_type_form Σ p -> sound_form Σ (nfProof p)
+| sf_proof p : DeepTypeContextComparisonAt Σ p -> sound_form Σ (nfProof p)
 | sf_app r sa sb head dom cod arg :
     neutral_nf head = true -> sound_form Σ head ->
-    structural_type_form Σ dom -> structural_type_form Σ cod ->
+    DeepTypeContextComparisonAt Σ dom ->
+    DeepTypeContextComparisonAt Σ cod ->
     sound_form Σ arg ->
     sound_form Σ (nfApp r sa sb head dom cod arg)
 | sf_lambda r sa sb dom cod body :
-    structural_type_form Σ dom -> structural_type_form Σ cod ->
+    DeepTypeContextComparisonAt Σ dom ->
+    DeepTypeContextComparisonAt Σ cod ->
     sound_form Σ body ->
     sound_form Σ (nfLambda r sa sb dom cod body)
 | sf_prod r sa sb dom cod :
-    structural_type_form Σ dom -> structural_type_form Σ cod ->
+    DeepTypeContextComparisonAt Σ dom ->
+    DeepTypeContextComparisonAt Σ cod ->
     sound_form Σ (nfProd r sa sb dom cod)
 | sf_ind i u args : args_comparison_sound Σ args ->
     sound_form Σ (nfInd i (normal_instance u) args)
 | sf_construct i k u args : k <> 0 -> args_comparison_sound Σ args ->
     sound_form Σ (nfConstruct i k (normal_instance u) args).
 
-(** The two conclusions are proved together because the application step needs
-    the neutral comparison of the head and the normal comparison of the
-    argument at the same time. *)
+(** The three conclusions are proved together because the application step
+    needs the neutral comparison of the head and the normal comparison of the
+    argument at the same time, and a component in type position needs the type
+    comparison of a form the same induction establishes. *)
 Theorem sound_form_context_sound {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) n (h : sound_form Σ n) :
   (neutral_nf n = true -> DeepNeutralContextComparisonAt Σ n) ×
-  DeepNormalContextComparisonAt Σ n.
+  DeepNormalContextComparisonAt Σ n ×
+  (type_form_nf n = true -> DeepTypeContextComparisonAt Σ n).
 Proof.
   induction h as [n atom eAtom|p hp|r sa sb head dom cod arg hneu hHead IHhead
     hDom hCod hArg IHarg|r sa sb dom cod body hDom hCod hBody IHbody
     |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs].
-  - split.
+  - split; [|split].
     + intro hneu.
       destruct n; cbn [normal_atom neutral_nf] in eAtom, hneu; try discriminate.
       * exact (deep_neutral_rel_context_comparison wfΣ index).
@@ -4042,43 +4160,45 @@ Proof.
     + intros Γ Δ t w A B m nA mA sa sb T hm ht hw eq hT.
       exact (deep_normal_atomic_context_retype wfΣ Γ Δ t w A B n m nA mA
         sa sb T hm ht hw eq (existT _ atom eAtom) hT).
-  - split.
+    + intros _ Γ Δ A B m S S' hm hA hB eq.
+      exact (deep_type_atomic_context_comparison_sound wfΣ Γ Δ A B n m S S'
+        hm hA hB eq (existT _ atom eAtom)).
+  - split; [|split].
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
-    + exact (deep_normal_proof_structural_context_sound wfΣ p hp).
+    + exact (deep_normal_proof_context_comparison wfΣ p hp).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
   - assert (hNeutral : DeepNeutralContextComparisonAt Σ
       (nfApp r sa sb head dom cod arg)).
-    { eapply (deep_neutral_app_context_comparison_step wfΣ);
-        [| |exact (IHhead.1 hneu)|exact IHarg.2].
-      - intros Γ0 Δ0 X Y q R U hm hX hY eqY.
-        exact (deep_type_structural_context_sound wfΣ Γ0 Δ0 X Y
-          dom q R U hm hX hY eqY hDom).
-      - intros Γ0 Δ0 X Y q R U hm hX hY eqY.
-        exact (deep_type_structural_context_sound wfΣ Γ0 Δ0 X Y
-          cod q R U hm hX hY eqY hCod). }
-    split; [intros _; exact hNeutral|].
-    exact (deep_normal_of_neutral_context_sound wfΣ
-      (nfApp r sa sb head dom cod arg) eq_refl hNeutral).
-  - split.
+    { exact (deep_neutral_app_context_comparison_step wfΣ
+        r sa sb head dom cod arg hDom hCod (IHhead.1 hneu) IHarg.2.1). }
+    split; [intros _; exact hNeutral|split].
+    + exact (deep_normal_of_neutral_context_sound wfΣ
+        (nfApp r sa sb head dom cod arg) eq_refl hNeutral).
+    + intros _.
+      exact (deep_type_of_neutral_context_sound wfΣ
+        (nfApp r sa sb head dom cod arg) eq_refl hNeutral).
+  - split; [|split].
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
-    + eapply (deep_normal_lambda_context_comparison_step wfΣ);
-        [| |exact IHbody.2].
-      * intros Γ0 Δ0 X Y q R U hm hX hY eqY.
-        exact (deep_type_structural_context_sound wfΣ Γ0 Δ0 X Y
-          dom q R U hm hX hY eqY hDom).
-      * intros Γ0 Δ0 X Y q R U hm hX hY eqY.
-        exact (deep_type_structural_context_sound wfΣ Γ0 Δ0 X Y
-          cod q R U hm hX hY eqY hCod).
-  - split.
+    + exact (deep_normal_lambda_context_comparison_step wfΣ
+        r sa sb dom cod body hDom hCod IHbody.2.1).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
+  - split; [|split].
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
-    + exact (deep_normal_product_structural_context_comparison wfΣ
+    + exact (deep_normal_product_context_comparison wfΣ
         r sa sb dom cod hDom hCod).
-  - split.
+    + intros _.
+      exact (deep_type_product_context_comparison wfΣ
+        r sa sb dom cod hDom hCod).
+  - split; [|split].
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
     + exact (deep_normal_ind_args_context_comparison wfΣ i u args hargs).
-  - split.
+    + intros _.
+      exact (deep_type_ind_args_context_comparison wfΣ i u args hargs).
+  - split; [|split].
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
     + exact (deep_normal_construct_positive_context_comparison wfΣ
         i k u args hk hargs).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
 Qed.
 
 Theorem deep_normal_app_comparison_step
@@ -4214,7 +4334,7 @@ Proof.
   induction n; intro h; cbn [sound_arg_forms] in h;
     try solve [destruct h]; cbn [args_comparison_sound]; [exact tt|].
   destruct h as [hhead htail].
-  exact ((sound_form_context_sound wfΣ _ hhead).2, IHn2 htail).
+  exact ((sound_form_context_sound wfΣ _ hhead).2.1, IHn2 htail).
 Qed.
 
 (** The fragment of normal forms whose comparison is known to be sound.  The
@@ -4240,7 +4360,7 @@ Proof.
   intros ht hu e hf.
   destruct hf as [n hs|p|r sa sb dom cod p hDom hCod].
   - pose proof (normal_derivation_typing Σ _ ht) as htA.
-    exact ((sound_form_context_sound wfΣ n hs).2 Γ Γ t u A A m nA mA s s' A
+    exact ((sound_form_context_sound wfΣ n hs).2.1 Γ Γ t u A A m nA mA s s' A
       (normal_ctx_bridge_refl (typing_wf_local htA)) ht hu e htA).
   - destruct m; cbn [normal_form_eqb] in e; try discriminate.
     exact (deep_normal_proof_comparison_sound Σ Γ t u A nA mA p m s s' ht hu).
