@@ -1,0 +1,402 @@
+(* Distributed under the terms of the MIT license. *)
+(** Established cases and transport lemmas for deep comparison soundness. *)
+
+From Equations.Prop Require Import DepElim.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumulativitySpec
+  PCUICGlobalEnv PCUICWfUniverses PCUICClosedTyp
+  PCUICEndpointTyping.
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
+  PCUICNormalFormEquality PCUICNormalInjectivity.
+From Stdlib Require Import ssreflect ssrbool.
+
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+
+(** The full comparison theorem to be established: both terms are normalized
+    at the same assigned type, and the finite comparison of their forms is
+    enough for declarative conversion. *)
+Definition DeepNormalComparisonSound {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ t u A n m nA mA s s',
+    deep_normal Σ Γ t n A nA s ->
+    deep_normal Σ Γ u m A mA s' ->
+    normal_form_eqb Σ n m = true ->
+    cumulSpec0 typing Σ Γ Conv t u A.
+
+Definition neutral_nf (n : normal_form) : bool :=
+  match n with
+  | nfRel _ | nfConst _ _ | nfApp _ _ _ _ _ _ _
+  | nfCase _ _ _ _ _ _ _ _ _ _ _
+  | nfProj _ _ _ _ _ | nfFix _ _ _ => true
+  | _ => false
+  end.
+
+Definition neutral_nf_property (j : normalization_judgment) : Type :=
+  match j with nj_neutral _ _ n _ _ => neutral_nf n = true | _ => unit end.
+
+Lemma normal_derivation_neutral_nf {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : neutral_nf_property j.
+Proof. induction h; cbn [neutral_nf_property neutral_nf] in *; auto. Qed.
+
+Lemma neutral_nf_eqb phi n m :
+  neutral_nf n = true -> normal_form_eqb phi n m = true ->
+  neutral_nf m = true.
+Proof. destruct n, m; cbn [neutral_nf normal_form_eqb]; congruence. Qed.
+
+Lemma neutral_nf_eqb_r phi n m :
+  neutral_nf m = true -> normal_form_eqb phi n m = true ->
+  neutral_nf n = true.
+Proof. destruct n, m; cbn [neutral_nf normal_form_eqb]; congruence. Qed.
+
+Fixpoint read_normal_instance (n : normal_form) : option Instance.t :=
+  match n with
+  | nfNil => Some []
+  | nfCons (nfUniverse u) ns =>
+      option_map (cons u) (read_normal_instance ns)
+  | _ => None
+  end.
+
+Lemma read_normal_instance_encode u :
+  read_normal_instance (normal_instance u) = Some u.
+Proof. induction u; cbn; now rw ?IHu. Qed.
+
+Lemma read_normal_instance_decode n u :
+  read_normal_instance n = Some u -> n = normal_instance u.
+Proof.
+  induction n in u |- *; cbn; try discriminate.
+  - intros e. inversion e. reflexivity.
+  - destruct n1; cbn; try discriminate.
+    destruct (read_normal_instance n2) as [us|] eqn:e; cbn; try discriminate.
+    intros h. inversion h; subst. cbn. f_equal. now apply IHn2.
+Qed.
+
+Definition normal_atom (n : normal_form) : option term :=
+  match n with
+  | nfSort s => Some (tSort s)
+  | nfRel i => Some (tRel i)
+  | nfConst c ns => option_map (tConst c) (read_normal_instance ns)
+  | _ => None
+  end.
+
+Lemma normal_instance_eqb_spec phi u v :
+  normal_form_eqb phi (normal_instance u) (normal_instance v) = true <->
+  cmp_universe_instance (eq_universe phi) u v.
+Proof.
+  induction u as [|u us IH] in v |- *; destruct v as [|v vs]; cbn;
+    try (split; intro h; [discriminate|inversion h]).
+  - split; [intro; constructor|intro; reflexivity].
+  - rw andb_true_iff normal_universe_eqb_spec IH.
+    split; [intros [h hs]; now constructor|intro h; inversion h; auto].
+Qed.
+
+Definition neutral_atom_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ t n _ _ => forall a, normal_atom n = Some a -> a = t
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_atom {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : neutral_atom_property j.
+Proof.
+  induction h; cbn [neutral_atom_property normal_atom] in *;
+    try exact tt; try (intros ? ?; discriminate).
+  - intros a ea. now inversion ea.
+  - rw read_normal_instance_encode. intros a ea. now inversion ea.
+  - exact IHh1.
+Qed.
+
+Definition normal_atom_sound {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_red_type Γ A A' s =>
+      typing Σ Γ A (tSort s) × cumulSpec0 typing Σ Γ Conv A A' (tSort s)
+  | nj_red_term Γ t t' A _ =>
+      typing Σ Γ t A × cumulSpec0 typing Σ Γ Conv t t' A
+  | nj_type Γ A n s | nj_type_whnf Γ A n s =>
+      forall a, normal_atom n = Some a ->
+        typing Σ Γ a (tSort s) × cumulSpec0 typing Σ Γ Conv A a (tSort s)
+  | nj_normal Γ t n A _ _ | nj_normal_whnf Γ t n A _ _
+  | nj_neutral Γ t n A _ =>
+      forall a, normal_atom n = Some a ->
+        typing Σ Γ a A × cumulSpec0 typing Σ Γ Conv t a A
+  | _ => unit
+  end.
+
+Section AtomicSoundness.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma sort_eqb_conv {Γ s s'} :
+  wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' ->
+  normal_sort_eqb Σ s s' = true ->
+  cumulSpec0 typing Σ Γ Conv (tSort s) (tSort s')
+    (tSort (Sort.super s')).
+Proof.
+  intros wfΓ ws ws' e.
+  apply cumul_Sort; [exact wfΓ|exact ws|exact ws'|].
+  now apply normal_sort_eqb_spec.
+Qed.
+
+Lemma conv_retype_sort_eqb {Γ pb t u s s'} :
+  wf_local Σ Γ -> wf_sort Σ s -> wf_sort Σ s' ->
+  normal_sort_eqb Σ s s' = true ->
+  cumulSpec0 typing Σ Γ pb t u (tSort s') ->
+  cumulSpec0 typing Σ Γ pb t u (tSort s).
+Proof.
+  intros wfΓ ws ws' e h.
+  eapply cumul_Cumul; [exact h|apply type_Sort; [exact wfΓ|exact ws]|].
+  apply sort_eqb_conv; [exact wfΓ|exact ws'|exact ws|].
+  now apply normal_sort_eqb_sym.
+Qed.
+
+Lemma typing_retype_sort_eqb {Γ t s s'} :
+  wf_sort Σ s -> normal_sort_eqb Σ s s' = true ->
+  typing Σ Γ t (tSort s') -> typing Σ Γ t (tSort s).
+Proof.
+  intros ws e h.
+  pose proof (typing_wf_local h) as wfΓ.
+  pose proof (typing_wf_sort wfΣ h) as ws'.
+  eapply type_Cumul; [exact h|apply type_Sort; [exact wfΓ|exact ws]|].
+  apply sort_eqb_conv; [exact wfΓ|exact ws'|exact ws|].
+  now apply normal_sort_eqb_sym.
+Qed.
+
+Lemma normal_derivation_atom_sound j (h : normal_derivation Σ j) :
+  normal_atom_sound Σ j.
+Proof.
+  induction h; cbn [normal_atom_sound normal_atom] in *;
+    try exact tt; try (intros ? ?; discriminate).
+  all: try (split; assumption).
+  all: try (intros atom eAtom; inversion eAtom; subst;
+    split; [assumption|now apply cumul_Refl]).
+  all: try assumption.
+  - intros a ea. destruct (IHh2 a ea) as [ha hc]. split; [exact ha|].
+    eapply cumul_Trans; [exact (typing_closed_context IHh1.1)|exact IHh1.2|exact hc].
+  - intros a ea. destruct (IHh2 a ea) as [ha hc].
+    pose proof (typing_wf_sort wfΣ t) as ws.
+    pose proof (typing_wf_sort wfΣ ha) as ws'.
+    split.
+    + exact (typing_retype_sort_eqb ws e ha).
+    + exact (conv_retype_sort_eqb (typing_wf_local t) ws ws' e hc).
+  - intros a ea. destruct (IHh3 a ea) as [ha hc]. split.
+    + eapply type_Cumul; [exact ha|exact IHh1.1|].
+      now apply cumul_Sym.
+    + eapply cumul_Cumul; [|exact IHh1.1|now apply cumul_Sym].
+      eapply cumul_Trans; [exact (typing_closed_context IHh2.1)|exact IHh2.2|exact hc].
+  - intros a ea.
+    pose proof (normal_derivation_neutral_atom Σ _ h2 a ea) as ->.
+    split; [exact t0|now apply cumul_Refl].
+  - intros a ea. inversion ea; subst.
+    assert (hr : typing Σ Γ (tRel i) (lift0 (S i) decl.(decl_type))).
+    { apply type_Rel; [exact (typing_wf_local t)|exact e]. }
+    split; [exact hr|now apply cumul_Refl].
+  - rw read_normal_instance_encode. intros a ea. inversion ea; subst.
+    split; [exact t|now apply cumul_Refl].
+  - intros a ea. destruct (IHh1 a ea) as [ha hc]. split.
+    + eapply type_Cumul; [exact ha|exact t0|exact IHh2.2].
+    + eapply cumul_Cumul; [exact hc|exact t0|exact IHh2.2].
+Qed.
+
+Lemma deep_type_atom_sound Γ A n s a :
+  deep_type Σ Γ A n s -> normal_atom n = Some a ->
+  typing Σ Γ a (tSort s) × cumulSpec0 typing Σ Γ Conv A a (tSort s).
+Proof. intros h. exact (normal_derivation_atom_sound _ h a). Qed.
+
+Lemma deep_normal_atom_sound Γ t n A nA s a :
+  deep_normal Σ Γ t n A nA s -> normal_atom n = Some a ->
+  typing Σ Γ a A × cumulSpec0 typing Σ Γ Conv t a A.
+Proof. intros h. exact (normal_derivation_atom_sound _ h a). Qed.
+
+Lemma cumulSpec_sort_eq_at_type Γ t T (ht : typing Σ Γ t T) :
+  forall s s', t = tSort s -> wf_sort Σ s' -> eq_sort Σ s s' ->
+    cumulSpec0 typing Σ Γ Conv t (tSort s') T.
+Proof.
+  induction ht; intros sAtom sAtom' eAtom wAtom eqAtom;
+    try discriminate eAtom.
+  - inversion eAtom; subst sAtom.
+    eapply cumul_Cumul with (A := tSort (Sort.super sAtom'))
+      (s := Sort.super (Sort.super s)).
+    + now apply cumul_Sort.
+    + apply type_Sort; [assumption|now apply wf_sort_super].
+    + apply cumul_Sort; [assumption|now apply wf_sort_super|now apply wf_sort_super|].
+      apply compare_sort_super'. now symmetry.
+  - eapply cumul_Cumul; [exact (IHht1 wfΣ _ _ eAtom wAtom eqAtom)|exact ht2|exact c].
+Qed.
+
+Lemma normal_atoms_eqb_sound Γ nA nB a b T :
+  typing Σ Γ a T -> typing Σ Γ b T ->
+  normal_atom nA = Some a -> normal_atom nB = Some b ->
+  normal_form_eqb Σ nA nB = true ->
+  cumulSpec0 typing Σ Γ Conv a b T.
+Proof.
+  intros ha hb ea eb he.
+  destruct nA, nB; cbn [normal_atom] in ea, eb; try discriminate;
+    inversion ea; inversion eb; subst; cbn [normal_form_eqb] in he;
+    try discriminate.
+  - apply Nat.eqb_eq in he. subst. now apply cumul_Refl.
+  - apply normal_sort_eqb_spec in he.
+    eapply cumulSpec_sort_eq_at_type; [exact ha|reflexivity| |exact he].
+    exact (ept_Sort_wf hb).
+  - apply andb_true_iff in he as [hname hinst].
+    apply eqb_eq in hname. subst name0.
+    destruct (read_normal_instance nA) as [u|] eqn:eu;
+      cbn in ea; try discriminate.
+    destruct (read_normal_instance nB) as [v|] eqn:ev;
+      cbn in eb; try discriminate.
+    inversion ea; inversion eb; subst a b.
+    pose proof (read_normal_instance_decode nA u eu) as ->.
+    pose proof (read_normal_instance_decode nB v ev) as ->.
+    apply normal_instance_eqb_spec in hinst.
+    eapply cumul_Alpha; [exact ha|exact hb|].
+    constructor. exact hinst.
+Qed.
+
+Lemma deep_type_atomic_comparison_sound Γ A B nA nB s a b :
+  deep_type Σ Γ A nA s -> deep_type Σ Γ B nB s ->
+  normal_atom nA = Some a -> normal_atom nB = Some b ->
+  normal_form_eqb Σ nA nB = true ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort s).
+Proof.
+  intros hA hB ea eb he.
+  destruct (deep_type_atom_sound _ _ _ _ _ hA ea) as [ha ca].
+  destruct (deep_type_atom_sound _ _ _ _ _ hB eb) as [hb cb].
+  pose proof (normal_atoms_eqb_sound Γ nA nB a b (tSort s)
+    ha hb ea eb he) as cab.
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact ca|].
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact cab|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_atomic_comparison_sound Γ t u n m A nA mA s s' a b :
+  deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m A mA s' ->
+  normal_atom n = Some a -> normal_atom m = Some b ->
+  normal_form_eqb Σ n m = true ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht hu ea eb he.
+  destruct (deep_normal_atom_sound _ _ _ _ _ _ _ ht ea) as [ha ca].
+  destruct (deep_normal_atom_sound _ _ _ _ _ _ _ hu eb) as [hb cb].
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact ca|].
+  eapply cumul_Trans; [exact (typing_closed_context ha)| |now apply cumul_Sym].
+  exact (normal_atoms_eqb_sound Γ n m a b A ha hb ea eb he).
+Qed.
+
+Lemma deep_red_type_comparison_sound Γ A A' B B' s :
+  normal_derivation Σ (nj_red_type Γ A A' s) ->
+  normal_derivation Σ (nj_red_type Γ B B' s) ->
+  cumulSpec0 typing Σ Γ Conv A' B' (tSort s) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort s).
+Proof.
+  intros hA hB hc.
+  destruct (normal_derivation_atom_sound _ hA) as [tA cA].
+  destruct (normal_derivation_atom_sound _ hB) as [_ cB].
+  eapply cumul_Trans; [exact (typing_closed_context tA)|exact cA|].
+  eapply cumul_Trans; [exact (typing_closed_context tA)|exact hc|].
+  now apply cumul_Sym.
+Qed.
+
+End AtomicSoundness.
+
+Definition normalization_proof_sound {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_normal Γ t n A _ _ => forall p, n = nfProof p ->
+      typing Σ Γ t A × is_irrelevant typing Σ Γ A
+  | nj_normal_whnf _ _ n _ _ _ | nj_neutral _ _ n _ _ =>
+      forall p, n = nfProof p -> False
+  | _ => unit
+  end.
+
+Lemma normal_derivation_proof_sound {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_proof_sound Σ j.
+Proof.
+  induction h; cbn [normalization_proof_sound] in *; try exact tt;
+    try (intros proofNF eProof; discriminate eProof); try assumption.
+  - intros proofNF eProof. exfalso. exact (IHh3 proofNF eProof).
+  - intros p ep. split; [exact t0|].
+    exists sProp. split; [exact (deep_type_has_type Σ Γ A nA sProp h)|reflexivity].
+Qed.
+
+Lemma deep_normal_proof_comparison_sound {cf : checker_flags} Σ Γ t u A nA mA p q s s' :
+  deep_normal Σ Γ t (nfProof p) A nA s ->
+  deep_normal Σ Γ u (nfProof q) A mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht hu.
+  destruct (normal_derivation_proof_sound Σ _ ht _ eq_refl) as [ht' hi].
+  destruct (normal_derivation_proof_sound Σ _ hu _ eq_refl) as [hu' _].
+  now apply cumul_PI.
+Qed.
+
+Lemma normal_instance_eqb_shape phi u n :
+  normal_form_eqb phi (normal_instance u) n = true ->
+  ∑ v, n = normal_instance v.
+Proof.
+  induction u as [|x xs IH] in n |- *; destruct n;
+    cbn [normal_instance normal_form_eqb]; try discriminate.
+  - intro h. exists []. reflexivity.
+  - destruct n1; cbn [normal_form_eqb]; try discriminate.
+    intro he. apply andb_true_iff in he as [_ he].
+    destruct (IH n2 he) as [vs ->]. exists (universe :: vs). reflexivity.
+Qed.
+
+Lemma normal_atom_eqb_shape phi n m a :
+  normal_atom n = Some a -> normal_form_eqb phi n m = true ->
+  ∑ b, normal_atom m = Some b.
+Proof.
+  destruct n, m; cbn [normal_atom normal_form_eqb];
+    intros ha he; try discriminate.
+  all: try (eexists; reflexivity).
+  apply andb_true_iff in he as [_ he].
+  destruct (read_normal_instance n) as [u|] eqn:eu;
+    cbn in ha; try discriminate.
+  pose proof (read_normal_instance_decode n u eu) as ->.
+  destruct (normal_instance_eqb_shape phi u m he) as [v ->].
+  exists (tConst name0 v). cbn [normal_atom]. now rw read_normal_instance_encode.
+Qed.
+
+Theorem deep_normal_comparison_sound_atomic_or_proof
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A n m nA mA s s' :
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ u m A mA s' ->
+  normal_form_eqb Σ n m = true ->
+  ((∑ a, normal_atom n = Some a) + (∑ p, n = nfProof p)) ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht hu he [[a ha]|[p hp]].
+  - destruct (normal_atom_eqb_shape Σ n m a ha he) as [b hb].
+    exact (deep_normal_atomic_comparison_sound wfΣ Γ t u n m A nA mA
+      s s' a b ht hu ha hb he).
+  - subst n. destruct m; cbn [normal_form_eqb] in he; try discriminate.
+    exact (deep_normal_proof_comparison_sound Σ Γ t u A nA mA p m s s' ht hu).
+Qed.
+
+(** A deep type derivation exposes a typed weak-head representative and the
+    conversion from its source.  This certificate is used when the comparison
+    must inspect constructor shape. *)
+Definition type_whnf_certificate {cf : checker_flags} Σ Γ A s : Type :=
+  ∑ B, whred Σ Γ A B × whnf Σ Γ B ×
+    typing Σ Γ B (tSort s) ×
+    cumulSpec0 typing Σ Γ Conv A B (tSort s).
+
+Definition normalization_type_head {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_red_type Γ A B s =>
+      whred Σ Γ A B × whnf Σ Γ B ×
+      cumulSpec0 typing Σ Γ Conv A B (tSort s)
+  | nj_type Γ A _ s => type_whnf_certificate Σ Γ A s
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_head {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_type_head Σ j.
+Proof.
+  induction h; cbn [normalization_type_head] in *; try exact tt.
+  - exact (h1, (h2, c)).
+  - destruct IHh1 as [hr [hw hc]]. exists A'.
+    exact (hr, (hw, (normal_derivation_type_sorting Σ _ h2, hc))).
+Qed.
+
+Lemma deep_type_whnf_certificate {cf : checker_flags} Σ Γ A n s :
+  deep_type Σ Γ A n s -> type_whnf_certificate Σ Γ A s.
+Proof. exact (normal_derivation_type_head Σ (nj_type Γ A n s)). Qed.
