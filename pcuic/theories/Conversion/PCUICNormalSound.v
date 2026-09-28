@@ -8,7 +8,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICGlobalEnv PCUICWfUniverses PCUICClosedTyp
   PCUICEndpointTyping PCUICContextConversionTyp PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICProofSubstitution
-  PCUICInstTyp PCUICInstDef PCUICLiftSubst PCUICSigmaCalculus.
+  PCUICInstTyp PCUICInstDef PCUICLiftSubst PCUICSigmaCalculus
+  PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
@@ -542,6 +543,28 @@ Proof.
     eRel cA cB eSA eSB eS eS').
 Qed.
 
+Lemma normal_ind_comparison_from_args
+    {Γ i u v args args' mdecl idecl S} :
+  wf_local Σ Γ ->
+  declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) v ->
+  typing Σ Γ (tInd i u args) (tSort S) ->
+  normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  cumul_ctx_inst (fun Γ t u A => cumulSpec0 typing Σ Γ Conv t u A)
+    Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
+  cumulSpec0 typing Σ Γ Conv (tInd i u args) (tInd i v args') (tSort S).
+Proof.
+  intros hw hd cu cv ht eS ei ea.
+  pose proof (cumul_Ind typing Σ Γ Conv i u v args args' mdecl idecl
+    hw hd cu cv ei ea) as hc.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hc).1 as hCanonical.
+  eapply conv_retype_sort_eqb; [exact hw|
+    exact (typing_wf_sort wfΣ ht)|exact (typing_wf_sort wfΣ hCanonical)|
+    exact eS|exact hc].
+Qed.
+
 Lemma normal_derivation_atom_sound j (h : normal_derivation Σ j) :
   normal_atom_sound Σ j.
 Proof.
@@ -795,6 +818,23 @@ Proof.
     exists sProp. split; [exact (deep_type_has_type Σ Γ A nA sProp h)|reflexivity].
 Qed.
 
+Definition normalization_proof_type {cf : checker_flags} Σ j : Type :=
+  match j with
+  | nj_normal Γ _ n A _ _ => forall p, n = nfProof p ->
+      deep_type Σ Γ A p sProp
+  | _ => unit
+  end.
+
+Lemma normal_derivation_proof_type {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normalization_proof_type Σ j.
+Proof.
+  induction h; cbn [normalization_proof_type] in *; try exact tt;
+    try (intros p eqp; discriminate eqp).
+  - intros p eqp. exfalso.
+    exact ((normal_derivation_proof_sound Σ _ h3) p eqp).
+  - intros p eqp. now inversion eqp; subst.
+Qed.
+
 Lemma deep_normal_proof_comparison_sound {cf : checker_flags} Σ Γ t u A nA mA p q s s' :
   deep_normal Σ Γ t (nfProof p) A nA s ->
   deep_normal Σ Γ u (nfProof q) A mA s' ->
@@ -906,6 +946,15 @@ Lemma deep_type_whnf_certificate {cf : checker_flags} Σ Γ A n s :
   deep_type Σ Γ A n s -> type_whnf_certificate Σ Γ A s.
 Proof. exact (normal_derivation_type_head Σ (nj_type Γ A n s)). Qed.
 
+Lemma deep_type_reduction_certificate {cf : checker_flags} Σ Γ A n s :
+  deep_type Σ Γ A n s ->
+  ∑ B, normal_derivation Σ (nj_red_type Γ A B s) ×
+    deep_type_whnf Σ Γ B n s.
+Proof.
+  intro h. unfold deep_type in h. depelim h.
+  exists A'. split; assumption.
+Qed.
+
 Lemma deep_type_whnf_product_inv {cf : checker_flags}
     {Σ : global_env_ext} Γ T r sa sb nA nB S :
   deep_type_whnf Σ Γ T (nfProd r sa sb nA nB) S ->
@@ -939,6 +988,105 @@ Proof.
   - exfalso.
     pose proof (normal_derivation_neutral_nf Σ _ h2) as hn.
     cbn [neutral_nf_property neutral_nf] in hn. discriminate hn.
+Qed.
+
+Lemma deep_type_whnf_ind_inv {cf : checker_flags}
+    {Σ : global_env_ext} Γ T i nu nargs S :
+  deep_type_whnf Σ Γ T (nfInd i nu nargs) S ->
+  ∑ u args mdecl idecl,
+    T = tInd i u args × nu = normal_instance u ×
+    declared_inductive Σ i mdecl idecl ×
+    typing Σ Γ (tInd i u args) (tSort S) ×
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
+    deep_args Σ Γ args
+      (List.rev (ind_telescope mdecl idecl u)) nargs.
+Proof.
+  intro h. unfold deep_type_whnf in h.
+  depelim h; try discriminate.
+  - injection H as hi hnu hnargs. subst.
+    exists u, args, mdecl, idecl.
+    split; [reflexivity|]. split; [reflexivity|].
+    split; [exact d|]. split; [exact t|]. split; [exact e|exact h].
+  - exfalso.
+    pose proof (normal_derivation_neutral_nf Σ _ h2) as hn.
+    cbn [neutral_nf_property neutral_nf] in hn. discriminate hn.
+Qed.
+
+Lemma normal_instance_injective u v :
+  normal_instance u = normal_instance v -> u = v.
+Proof.
+  intro h. apply (f_equal read_normal_instance) in h.
+  now rw !read_normal_instance_encode in h; inversion h.
+Qed.
+
+Lemma deep_type_ind_source {cf : checker_flags}
+    {Σ : global_env_ext} Γ A i u nargs S :
+  deep_type Σ Γ A (nfInd i (normal_instance u) nargs) S ->
+  ∑ args mdecl idecl,
+    normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ×
+    declared_inductive Σ i mdecl idecl ×
+    typing Σ Γ (tInd i u args) (tSort S) ×
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
+    deep_args Σ Γ args
+      (List.rev (ind_telescope mdecl idecl u)) nargs.
+Proof.
+  intro h.
+  destruct (deep_type_reduction_certificate Σ Γ A _ S h) as [B [hr hw]].
+  destruct (deep_type_whnf_ind_inv Γ B i (normal_instance u) nargs S hw)
+    as [v [args [mdecl [idecl [-> [eu [hd [ht [e ha]]]]]]]]].
+  apply normal_instance_injective in eu. subst v.
+  exists args, mdecl, idecl.
+  split; [exact hr|]. split; [exact hd|].
+  split; [exact ht|]. split; [exact e|exact ha].
+Qed.
+
+Lemma typing_ind_origin {cf : checker_flags} {Σ : global_env_ext}
+    {Γ t T} (h : typing Σ Γ t T) :
+  forall i u args, t = tInd i u args ->
+    ∑ md id, declared_inductive Σ i md id ×
+      consistent_instance_ext Σ md.(ind_universes) u.
+Proof.
+  induction h; intros i0 u0 args0 eqt; try discriminate eqt.
+  - noconf eqt. exists mdecl, idecl. exact (d, c).
+  - exact (IHh1 _ _ _ eqt).
+Qed.
+
+Lemma typing_construct_origin {cf : checker_flags} {Σ : global_env_ext}
+    {Γ t T} (h : typing Σ Γ t T) :
+  forall i k u args, t = tConstruct i k u args ->
+    ∑ md id cd, declared_constructor Σ (i, k) md id cd ×
+      consistent_instance_ext Σ md.(ind_universes) u.
+Proof.
+  induction h; intros i0 k0 u0 args0 eqt; try discriminate eqt.
+  - noconf eqt. exists mdecl, idecl, cdecl. exact (d, c).
+  - exact (IHh1 _ _ _ _ eqt).
+Qed.
+
+Lemma deep_type_ind_source_consistent {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ A i u nargs S :
+  deep_type Σ Γ A (nfInd i (normal_instance u) nargs) S ->
+  ∑ args mdecl idecl,
+    normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ×
+    declared_inductive Σ i mdecl idecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    typing Σ Γ (tInd i u args) (tSort S) ×
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
+    deep_args Σ Γ args
+      (List.rev (ind_telescope mdecl idecl u)) nargs.
+Proof.
+  intro h.
+  destruct (deep_type_ind_source Γ A i u nargs S h)
+    as [args [md [id [hr [hd [ht [e ha]]]]]]].
+  destruct (typing_ind_origin ht i u args eq_refl)
+    as [md' [id' [hd' cu]]].
+  pose proof hd as hdg. pose proof hd' as hdg'.
+  unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
+  destruct (declared_inductive_inj hdg hdg') as [hmd hid].
+  subst md' id'.
+  exists args, md, id.
+  split; [exact hr|]. split; [exact hd|].
+  split; [exact cu|]. split; [exact ht|].
+  split; [exact e|exact ha].
 Qed.
 
 Lemma deep_type_sort_whnf_comparison_step
@@ -1012,4 +1160,2423 @@ Proof.
   pose proof (normal_conversion_retype_sort wfΣ hB'Γ cB'B) as cB'Br.
   eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cAA'|].
   eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cA'B'|exact cB'Br].
+Qed.
+
+(** The inductive congruence consumes a relation between the two complete
+    argument spines.  Their recursive comparison is a separate mutual
+    obligation because arguments are terms at dependent types. *)
+Lemma normal_ind_reduction_comparison_from_args
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ A B i u v S S' mdecl idecl args args'} :
+  declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) v ->
+  normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ->
+  normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ->
+  normal_derivation Σ (nj_red_type Γ B (tInd i v args') S') ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  cumul_ctx_inst (fun Γ t u A => cumulSpec0 typing Σ Γ Conv t u A)
+    Γ args args' (List.rev (ind_telescope mdecl idecl u)) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hd cu cv eS hRedA hRedB ei ea.
+  apply normal_instance_eqb_spec in ei.
+  pose proof (normal_derivation_atom_sound wfΣ _ hRedA) as [hAT cAA'].
+  pose proof (normal_derivation_atom_sound wfΣ _ hRedB) as [_ cBB'].
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cAA').2 as hA'T.
+  pose proof (normal_ind_comparison_from_args wfΣ
+    (typing_wf_local hAT) hd cu cv hA'T eS ei ea) as cA'B'.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cA'B').2 as hB'T.
+  assert (cB'B : cumulSpec0 typing Σ Γ Conv (tInd i v args') B (tSort S'))
+    by now apply cumul_Sym.
+  pose proof (normal_conversion_retype_sort wfΣ hB'T cB'B) as cB'Br.
+  eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cAA'|].
+  eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cA'B'|exact cB'Br].
+Qed.
+
+Definition normal_args_nil_property
+    (j : normalization_judgment) : Type :=
+  match j with
+  | nj_args _ args _ n => args = [] -> n = nfNil
+  | _ => unit
+  end.
+
+Lemma normal_derivation_args_nil {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normal_args_nil_property j.
+Proof.
+  induction h; cbn [normal_args_nil_property] in *; try exact tt.
+  - intro e. reflexivity.
+  - intro e. discriminate e.
+  - exact IHh.
+Qed.
+
+Lemma deep_args_nil_form {cf : checker_flags} Σ Γ Δ n :
+  deep_args Σ Γ [] Δ n -> n = nfNil.
+Proof. intro h. exact (normal_derivation_args_nil Σ _ h eq_refl). Qed.
+
+Definition normal_args_nil_inv_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_args _ args _ n => n = nfNil -> args = []
+  | _ => unit
+  end.
+
+Lemma normal_derivation_args_nil_inv {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normal_args_nil_inv_property j.
+Proof.
+  induction h; cbn [normal_args_nil_inv_property] in *; try exact tt.
+  - intro e. reflexivity.
+  - intro e. discriminate e.
+  - exact IHh.
+Qed.
+
+Lemma deep_args_nil_args {cf : checker_flags} Σ Γ args Δ :
+  deep_args Σ Γ args Δ nfNil -> args = [].
+Proof. intro h. exact (normal_derivation_args_nil_inv Σ _ h eq_refl). Qed.
+
+Lemma cumul_ctx_inst_empty {cf : checker_flags} {Σ : global_env_ext}
+    Γ Δ :
+  ctx_inst (typing Σ) Γ [] Δ ->
+  cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
+    Γ [] [] Δ.
+Proof.
+  intro h. depind h.
+  - constructor.
+  - constructor. exact IHh.
+Qed.
+
+Definition normal_args_cons_property {cf : checker_flags}
+    (Σ : global_env_ext) (j : normalization_judgment) : Type :=
+  match j with
+  | nj_args Γ args _ n =>
+      forall a rest, args = a :: rest ->
+        ∑ na nrest A nA s Ξ,
+          n = nfCons na nrest ×
+          deep_type Σ Γ A nA s ×
+          deep_normal Σ Γ a na A nA s ×
+          deep_args Σ Γ rest Ξ nrest
+  | _ => unit
+  end.
+
+Lemma normal_derivation_args_cons {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normal_args_cons_property Σ j.
+Proof.
+  induction h; cbn [normal_args_cons_property] in *; try exact tt.
+  - intros a rest e. discriminate e.
+  - intros a0 rest e. injection e as <- <-.
+    exists na', nargs, A, nA, s, (subst_telescope [a] 0 Δ).
+    split; [reflexivity|]. split; [exact h1|].
+    split; [exact h2|exact h3].
+  - exact IHh.
+Qed.
+
+Lemma deep_args_cons_inv {cf : checker_flags} Σ Γ a rest Δ n :
+  deep_args Σ Γ (a :: rest) Δ n ->
+  ∑ na nrest A nA s Ξ,
+    n = nfCons na nrest ×
+    deep_type Σ Γ A nA s ×
+    deep_normal Σ Γ a na A nA s ×
+    deep_args Σ Γ rest Ξ nrest.
+Proof. intro h. exact (normal_derivation_args_cons Σ _ h a rest eq_refl). Qed.
+
+Definition normal_arg_pair {cf : checker_flags}
+    (Σ : global_env_ext) (Γ : context) (a b : term) : Type :=
+  ∑ A B na nb nA nB sa sb,
+    deep_normal Σ Γ a na A nA sa ×
+    deep_normal Σ Γ b nb B nB sb ×
+    normal_form_eqb Σ na nb = true.
+
+Definition NormalArgPairSound {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ a b T, normal_arg_pair Σ Γ a b ->
+    typing Σ Γ a T -> cumulSpec0 typing Σ Γ Conv a b T.
+
+Lemma deep_normal_common_atom_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B n m nA mA sa sb atom T :
+  deep_normal Σ Γ t n A nA sa ->
+  deep_normal Σ Γ u m B mA sb ->
+  normal_atom n = Some atom -> normal_atom m = Some atom ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu en em hT.
+  destruct (deep_normal_atom_sound wfΣ Γ t n A nA sa atom ht en)
+    as [hAtomA cta].
+  destruct (deep_normal_atom_sound wfΣ Γ u m B mA sb atom hu em)
+    as [hAtomB cua].
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cta).1 as htA.
+  pose proof (conversion_along_cumul_path Γ Conv t atom A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ctaT).2 as hAtomT.
+  pose proof (conversion_along_cumul_path Γ Conv u atom B T
+    (typing_unique_path wfΣ Γ atom B T hAtomB hAtomT) cua) as cuaT.
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact ctaT|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_common_atom_context_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ t u A B n m nA mA sa sb atom T :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t n A nA sa ->
+  deep_normal Σ Δ u m B mA sb ->
+  normal_atom n = Some atom -> normal_atom m = Some atom ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros hm ht hu en em hT.
+  destruct (deep_normal_atom_sound wfΣ Γ t n A nA sa atom ht en)
+    as [hAtomA cta].
+  destruct (deep_normal_atom_sound wfΣ Δ u m B mA sb atom hu em)
+    as [hAtomB cua].
+  pose proof (normal_ctx_bridge_typing wfΣ hm hAtomB) as hAtomBΓ.
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cua) as cuaΓ.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cta).1 as htA.
+  pose proof (conversion_along_cumul_path Γ Conv t atom A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ctaT).2 as hAtomT.
+  pose proof (conversion_along_cumul_path Γ Conv u atom B T
+    (typing_unique_path wfΣ Γ atom B T hAtomBΓ hAtomT) cuaΓ) as cuaT.
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact ctaT|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_rel_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B nA mA sa sb i j T :
+  deep_normal Σ Γ t (nfRel i) A nA sa ->
+  deep_normal Σ Γ u (nfRel j) B mA sb ->
+  normal_form_eqb Σ (nfRel i) (nfRel j) = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu e hT.
+  cbn [normal_form_eqb] in e. apply Nat.eqb_eq in e. subst j.
+  eapply (deep_normal_common_atom_retype wfΣ Γ t u A B
+    (nfRel i) (nfRel i) nA mA sa sb (tRel i) T);
+    [exact ht|exact hu|reflexivity|reflexivity|exact hT].
+Qed.
+
+Lemma deep_normal_rel_context_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ t u A B nA mA sa sb i j T :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfRel i) A nA sa ->
+  deep_normal Σ Δ u (nfRel j) B mA sb ->
+  normal_form_eqb Σ (nfRel i) (nfRel j) = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros hm ht hu e hT.
+  cbn [normal_form_eqb] in e. apply Nat.eqb_eq in e. subst j.
+  eapply (deep_normal_common_atom_context_retype wfΣ Γ Δ t u A B
+    (nfRel i) (nfRel i) nA mA sa sb (tRel i) T);
+    [exact hm|exact ht|exact hu|reflexivity|reflexivity|exact hT].
+Qed.
+
+Lemma deep_normal_sort_context_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ t u A B nA mA sa sb s s' T :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfSort s) A nA sa ->
+  deep_normal Σ Δ u (nfSort s') B mA sb ->
+  normal_form_eqb Σ (nfSort s) (nfSort s') = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros hm ht hu e hT.
+  destruct (deep_normal_atom_sound wfΣ Γ t (nfSort s) A nA sa
+    (tSort s) ht eq_refl) as [hSortA cta].
+  destruct (deep_normal_atom_sound wfΣ Δ u (nfSort s') B mA sb
+    (tSort s') hu eq_refl) as [hSortB cua].
+  pose proof (normal_ctx_bridge_typing wfΣ hm hSortB) as hSortBΓ.
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cua) as cuaΓ.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cta).1 as htA.
+  pose proof (conversion_along_cumul_path Γ Conv t (tSort s) A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ctaT).2 as hSortT.
+  cbn [normal_form_eqb] in e. apply normal_sort_eqb_spec in e.
+  pose proof (cumulSpec_sort_eq_at_type wfΣ Γ (tSort s) T hSortT
+    s s' eq_refl (ept_Sort_wf hSortBΓ) e) as cSort.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cSort).2 as hSort'T.
+  pose proof (conversion_along_cumul_path Γ Conv u (tSort s') B T
+    (typing_unique_path wfΣ Γ (tSort s') B T hSortBΓ hSort'T) cuaΓ)
+    as cuaT.
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact ctaT|].
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact cSort|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_sort_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B nA mA sa sb s s' T :
+  deep_normal Σ Γ t (nfSort s) A nA sa ->
+  deep_normal Σ Γ u (nfSort s') B mA sb ->
+  normal_form_eqb Σ (nfSort s) (nfSort s') = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu e hT.
+  destruct (deep_normal_atom_sound wfΣ Γ t (nfSort s) A nA sa
+    (tSort s) ht eq_refl) as [hSortA cta].
+  destruct (deep_normal_atom_sound wfΣ Γ u (nfSort s') B mA sb
+    (tSort s') hu eq_refl) as [hSortB cua].
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cta).1 as htA.
+  pose proof (conversion_along_cumul_path Γ Conv t (tSort s) A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ctaT).2 as hSortT.
+  cbn [normal_form_eqb] in e.
+  apply normal_sort_eqb_spec in e.
+  pose proof (cumulSpec_sort_eq_at_type wfΣ Γ (tSort s) T hSortT
+    s s' eq_refl (ept_Sort_wf hSortB) e)
+    as cSort.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cSort).2 as hSort'T.
+  pose proof (conversion_along_cumul_path Γ Conv u (tSort s') B T
+    (typing_unique_path wfΣ Γ (tSort s') B T hSortB hSort'T) cua) as cuaT.
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact ctaT|].
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact cSort|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_const_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A B nA mA sa sb c u v T :
+  deep_normal Σ Γ t (nfConst c (normal_instance u)) A nA sa ->
+  deep_normal Σ Γ w (nfConst c (normal_instance v)) B mA sb ->
+  normal_form_eqb Σ (nfConst c (normal_instance u))
+    (nfConst c (normal_instance v)) = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t w T.
+Proof.
+  intros ht hw e hT.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [_ ei].
+  apply normal_instance_eqb_spec in ei.
+  assert (eu : normal_atom (nfConst c (normal_instance u)) = Some (tConst c u))
+    by (cbn [normal_atom]; now rw read_normal_instance_encode).
+  assert (ev : normal_atom (nfConst c (normal_instance v)) = Some (tConst c v))
+    by (cbn [normal_atom]; now rw read_normal_instance_encode).
+  destruct (deep_normal_atom_sound wfΣ Γ t _ A nA sa (tConst c u) ht eu)
+    as [hConstA cta].
+  destruct (deep_normal_atom_sound wfΣ Γ w _ B mA sb (tConst c v) hw ev)
+    as [hConstB cwb].
+  destruct (ept_Const_consistent hConstA) as [declA [hdA cu]].
+  destruct (ept_Const_consistent hConstB) as [declB [hdB cv]].
+  pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_constant_to_gen in hdAg, hdBg; tea.
+  pose proof (declared_constant_inj declA declB hdAg hdBg) as eqd.
+  subst declB.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cta).1 as htA.
+  pose proof (conversion_along_cumul_path Γ Conv t (tConst c u) A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ctaT).2 as hConstT.
+  assert (cConst : cumulSpec0 typing Σ Γ Conv
+      (tConst c u) (tConst c v) declA.(cst_type)@[u]).
+  { eapply cumul_Const; [exact (typing_wf_local hConstT)|exact hdA|
+      exact cu|exact cv|exact ei]. }
+  pose proof (conversion_along_cumul_path Γ Conv (tConst c u)
+    (tConst c v) _ T
+    (typing_unique_path wfΣ Γ (tConst c u) _ T
+      (cumul_typing wfΣ _ _ _ _ _ cConst).1 hConstT) cConst) as cConstT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cConstT).2 as hConstVT.
+  pose proof (conversion_along_cumul_path Γ Conv w (tConst c v) B T
+    (typing_unique_path wfΣ Γ (tConst c v) B T hConstB hConstVT) cwb) as cwbT.
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact ctaT|].
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact cConstT|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_const_context_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ t w A B nA mA sa sb c u v T :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfConst c (normal_instance u)) A nA sa ->
+  deep_normal Σ Δ w (nfConst c (normal_instance v)) B mA sb ->
+  normal_form_eqb Σ (nfConst c (normal_instance u))
+    (nfConst c (normal_instance v)) = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t w T.
+Proof.
+  intros hm ht hw e hT.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [_ ei].
+  apply normal_instance_eqb_spec in ei.
+  assert (eu : normal_atom (nfConst c (normal_instance u)) = Some (tConst c u))
+    by (cbn [normal_atom]; now rw read_normal_instance_encode).
+  assert (ev : normal_atom (nfConst c (normal_instance v)) = Some (tConst c v))
+    by (cbn [normal_atom]; now rw read_normal_instance_encode).
+  destruct (deep_normal_atom_sound wfΣ Γ t _ A nA sa (tConst c u) ht eu)
+    as [hConstA cta].
+  destruct (deep_normal_atom_sound wfΣ Δ w _ B mA sb (tConst c v) hw ev)
+    as [hConstB cwb].
+  destruct (ept_Const_consistent hConstA) as [declA [hdA cu]].
+  destruct (ept_Const_consistent hConstB) as [declB [hdB cv]].
+  pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_constant_to_gen in hdAg, hdBg; tea.
+  pose proof (declared_constant_inj declA declB hdAg hdBg) as eqd.
+  subst declB.
+  pose proof (normal_ctx_bridge_typing wfΣ hm hConstB) as hConstBΓ.
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cwb) as cwbΓ.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cta).1 as htA.
+  pose proof (conversion_along_cumul_path Γ Conv t (tConst c u) A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cta) as ctaT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ctaT).2 as hConstT.
+  assert (cConst : cumulSpec0 typing Σ Γ Conv
+      (tConst c u) (tConst c v) declA.(cst_type)@[u]).
+  { eapply cumul_Const; [exact (typing_wf_local hConstT)|exact hdA|
+      exact cu|exact cv|exact ei]. }
+  pose proof (conversion_along_cumul_path Γ Conv (tConst c u)
+    (tConst c v) _ T
+    (typing_unique_path wfΣ Γ (tConst c u) _ T
+      (cumul_typing wfΣ _ _ _ _ _ cConst).1 hConstT) cConst) as cConstT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cConstT).2 as hConstVT.
+  pose proof (conversion_along_cumul_path Γ Conv w (tConst c v) B T
+    (typing_unique_path wfΣ Γ (tConst c v) B T hConstBΓ hConstVT) cwbΓ)
+    as cwbT.
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact ctaT|].
+  eapply cumul_Trans; [exact (typing_closed_context hT)|exact cConstT|].
+  now apply cumul_Sym.
+Qed.
+
+Theorem deep_normal_atomic_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A B n m nA mA sa sb T :
+  deep_normal Σ Γ t n A nA sa ->
+  deep_normal Σ Γ w m B mA sb ->
+  normal_form_eqb Σ n m = true ->
+  (∑ atom, normal_atom n = Some atom) ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t w T.
+Proof.
+  intros ht hw e [atom ha] hT.
+  destruct (normal_atom_eqb_shape Σ n m atom ha e) as [atom' hb].
+  destruct n, m; cbn [normal_atom] in ha, hb; try discriminate;
+    cbn [normal_form_eqb] in e; try discriminate.
+  - eapply (deep_normal_rel_retype wfΣ); eassumption.
+  - eapply (deep_normal_sort_retype wfΣ); eassumption.
+  - destruct (read_normal_instance n) as [u|] eqn:eu;
+      cbn in ha; try discriminate.
+    destruct (read_normal_instance m) as [v|] eqn:ev;
+      cbn in hb; try discriminate.
+    apply read_normal_instance_decode in eu, ev. subst n m.
+    apply andb_true_iff in e as [ec ei].
+    apply eqb_eq in ec. subst name0.
+    eapply (deep_normal_const_retype wfΣ); [exact ht|exact hw| |exact hT].
+    cbn [normal_form_eqb]. now rw eqb_refl.
+Qed.
+
+Theorem deep_normal_atomic_context_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ t w A B n m nA mA sa sb T :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t n A nA sa ->
+  deep_normal Σ Δ w m B mA sb ->
+  normal_form_eqb Σ n m = true ->
+  (∑ atom, normal_atom n = Some atom) ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t w T.
+Proof.
+  intros hm ht hw e [atom ha] hT.
+  destruct (normal_atom_eqb_shape Σ n m atom ha e) as [atom' hb].
+  destruct n, m; cbn [normal_atom] in ha, hb; try discriminate;
+    cbn [normal_form_eqb] in e; try discriminate.
+  - eapply (deep_normal_rel_context_retype wfΣ); eassumption.
+  - eapply (deep_normal_sort_context_retype wfΣ); eassumption.
+  - destruct (read_normal_instance n) as [u|] eqn:eu;
+      cbn in ha; try discriminate.
+    destruct (read_normal_instance m) as [v|] eqn:ev;
+      cbn in hb; try discriminate.
+    apply read_normal_instance_decode in eu, ev. subst n m.
+    apply andb_true_iff in e as [ec ei].
+    apply eqb_eq in ec. subst name0.
+    eapply (deep_normal_const_context_retype wfΣ);
+      [exact hm|exact ht|exact hw| |exact hT].
+    cbn [normal_form_eqb]. now rw eqb_refl.
+Qed.
+
+Lemma deep_normal_proof_retype_of_type_conv {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B p q nA mA sa sb T :
+  deep_normal Σ Γ t (nfProof p) A nA sa ->
+  deep_normal Σ Γ u (nfProof q) B mA sb ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort sProp) ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu cAB hT.
+  pose proof (normal_derivation_proof_type Σ _ ht p eq_refl) as hA.
+  destruct (normal_derivation_proof_sound Σ _ ht p eq_refl) as [htA hiA].
+  destruct (normal_derivation_proof_sound Σ _ hu q eq_refl) as [huB hiB].
+  assert (huA : typing Σ Γ u A).
+  { eapply type_Cumul; [exact huB|
+      exact (deep_type_has_type Σ Γ A p sProp hA)|].
+    now apply cumul_Sym. }
+  assert (cProof : cumulSpec0 typing Σ Γ Conv t u A)
+    by now apply cumul_PI.
+  exact (conversion_along_cumul_path Γ Conv t u A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cProof).
+Qed.
+
+Theorem deep_normal_proof_retype_atomic_type {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B p q nA mA sa sb T :
+  deep_normal Σ Γ t (nfProof p) A nA sa ->
+  deep_normal Σ Γ u (nfProof q) B mA sb ->
+  normal_form_eqb Σ p q = true ->
+  (∑ atom, normal_atom p = Some atom) ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu e ha hT.
+  pose proof (normal_derivation_proof_type Σ _ ht p eq_refl) as hA.
+  pose proof (normal_derivation_proof_type Σ _ hu q eq_refl) as hB.
+  pose proof (deep_type_comparison_sound_atomic wfΣ Γ A B p q
+    sProp sProp hA hB e ha) as cAB.
+  exact (deep_normal_proof_retype_of_type_conv wfΣ Γ t u A B p q
+    nA mA sa sb T ht hu cAB hT).
+Qed.
+
+Fixpoint atomic_arg_forms (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons head tail =>
+      (∑ atom, normal_atom head = Some atom) × atomic_arg_forms tail
+  | _ => Empty_set
+  end.
+
+Definition normal_atomic_arg_pair {cf : checker_flags}
+    (Σ : global_env_ext) (Γ : context) (a b : term) : Type :=
+  ∑ A B na nb nA nB sa sb,
+    deep_normal Σ Γ a na A nA sa ×
+    deep_normal Σ Γ b nb B nB sb ×
+    normal_form_eqb Σ na nb = true ×
+    (∑ atom, normal_atom na = Some atom).
+
+Lemma deep_args_atomic_pairwise {cf : checker_flags}
+    Σ Γ args args' Δ Δ' n m :
+  deep_args Σ Γ args Δ n ->
+  deep_args Σ Γ args' Δ' m ->
+  normal_form_eqb Σ n m = true ->
+  atomic_arg_forms n ->
+  All2 (normal_atomic_arg_pair Σ Γ) args args'.
+Proof.
+  induction args as [|a rest ih] in args', Δ, Δ', n, m |- *;
+    intros hn hm e hat; destruct args' as [|b rest'].
+  - constructor.
+  - pose proof (deep_args_nil_form Σ Γ Δ n hn) as ->.
+    destruct (deep_args_cons_inv Σ Γ b rest' Δ' m hm)
+      as [nb [mb [B [mB [sb [Ξ [-> _]]]]]]].
+    discriminate e.
+  - pose proof (deep_args_nil_form Σ Γ Δ' m hm) as ->.
+    destruct (deep_args_cons_inv Σ Γ a rest Δ n hn)
+      as [na [ma [A [nA [sa [Ξ [-> _]]]]]]].
+    discriminate e.
+  - destruct (deep_args_cons_inv Σ Γ a rest Δ n hn)
+      as [na [nrest [A [nA [sa [Ξ [-> [_ [ha hrest]]]]]]]]].
+    destruct (deep_args_cons_inv Σ Γ b rest' Δ' m hm)
+      as [nb [mrest [B [nB [sb [Ξ' [-> [_ [hb hrest']]]]]]]]].
+    cbn [normal_form_eqb] in e.
+    apply andb_true_iff in e as [eh et].
+    cbn [atomic_arg_forms] in hat. destruct hat as [hat hatrest].
+    constructor.
+    + exists A, B, na, nb, nA, nB, sa, sb.
+      exact (ha, (hb, (eh, hat))).
+    + exact (ih rest' Ξ Ξ' nrest mrest hrest hrest' et hatrest).
+Qed.
+
+Lemma normal_atomic_arg_pair_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ a b T :
+  normal_atomic_arg_pair Σ Γ a b ->
+  typing Σ Γ a T -> cumulSpec0 typing Σ Γ Conv a b T.
+Proof.
+  intros [A [B [na [nb [nA [nB [sa [sb [ha [hb [e hat]]]]]]]]]]] hT.
+  exact (deep_normal_atomic_retype wfΣ Γ a b A B na nb nA nB sa sb T
+    ha hb e hat hT).
+Qed.
+
+Lemma deep_args_pairwise {cf : checker_flags} Σ Γ args args' Δ Δ' n m :
+  deep_args Σ Γ args Δ n ->
+  deep_args Σ Γ args' Δ' m ->
+  normal_form_eqb Σ n m = true ->
+  All2 (normal_arg_pair Σ Γ) args args'.
+Proof.
+  induction args as [|a rest ih] in args', Δ, Δ', n, m |- *;
+    intros hn hm e; destruct args' as [|b rest'].
+  - constructor.
+  - pose proof (deep_args_nil_form Σ Γ Δ n hn) as ->.
+    destruct (deep_args_cons_inv Σ Γ b rest' Δ' m hm)
+      as [nb [mb [B [mB [sb [Ξ [-> _]]]]]]].
+    discriminate e.
+  - pose proof (deep_args_nil_form Σ Γ Δ' m hm) as ->.
+    destruct (deep_args_cons_inv Σ Γ a rest Δ n hn)
+      as [na [ma [A [nA [sa [Ξ [-> _]]]]]]].
+    discriminate e.
+  - destruct (deep_args_cons_inv Σ Γ a rest Δ n hn)
+      as [na [nrest [A [nA [sa [Ξ [-> [_ [ha hrest]]]]]]]]].
+    destruct (deep_args_cons_inv Σ Γ b rest' Δ' m hm)
+      as [nb [mrest [B [nB [sb [Ξ' [-> [_ [hb hrest']]]]]]]]].
+    cbn [normal_form_eqb] in e.
+    apply andb_true_iff in e as [eh et].
+    constructor.
+    + exists A, B, na, nb, nA, nB, sa, sb.
+      exact (ha, (hb, eh)).
+    + exact (ih rest' Ξ Ξ' nrest mrest hrest hrest' et).
+Qed.
+
+Lemma cumul_ctx_inst_of_normal_arg_pairs {cf : checker_flags}
+    {Σ : global_env_ext} Γ args args' Δ :
+  ctx_inst (typing Σ) Γ args Δ ->
+  All2 (normal_arg_pair Σ Γ) args args' ->
+  (forall a b T, normal_arg_pair Σ Γ a b ->
+    typing Σ Γ a T -> cumulSpec0 typing Σ Γ Conv a b T) ->
+  cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
+    Γ args args' Δ.
+Proof.
+  intros hc hp hs. induction hc in args' , hp |- *.
+  - depelim hp. constructor.
+  - depelim hp. constructor.
+    + eapply hs; eassumption.
+    + exact (IHhc _ hp).
+  - constructor. exact (IHhc _ hp).
+Qed.
+
+Lemma cumul_ctx_inst_of_atomic_arg_pairs {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ args args' Δ :
+  ctx_inst (typing Σ) Γ args Δ ->
+  All2 (normal_atomic_arg_pair Σ Γ) args args' ->
+  cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
+    Γ args args' Δ.
+Proof.
+  intros hc hp. induction hc in args', hp |- *.
+  - depelim hp. constructor.
+  - depelim hp. constructor.
+    + eapply (normal_atomic_arg_pair_sound wfΣ); eassumption.
+    + exact (IHhc _ hp).
+  - constructor. exact (IHhc _ hp).
+Qed.
+
+Lemma normal_constructor_atomic_args_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ i k u v args args' mdecl idecl cdecl n m :
+  wf_local Σ Γ ->
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) v ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  deep_args Σ Γ args (List.rev (cstr_telescope i mdecl cdecl u)) n ->
+  deep_args Σ Γ args' (List.rev (cstr_telescope i mdecl cdecl v)) m ->
+  normal_form_eqb Σ n m = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args')
+    (cstr_node_type i mdecl cdecl u args).
+Proof.
+  intros hw hd cu cv ei ha hb en hat.
+  apply normal_instance_eqb_spec in ei.
+  eapply cumul_Construct; [exact hw|exact hd|exact cu|exact cv|exact ei|].
+  exact (cumul_ctx_inst_of_atomic_arg_pairs wfΣ Γ args args'
+    (List.rev (cstr_telescope i mdecl cdecl u))
+    (normal_derivation_typing Σ _ ha)
+    (deep_args_atomic_pairwise Σ Γ args args' _ _ n m ha hb en hat)).
+Qed.
+
+Theorem normal_constructor_atomic_args_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ i k u v args args' mdecl idecl cdecl n m A :
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) v ->
+  typing Σ Γ (tConstruct i k u args) A ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  deep_args Σ Γ args (List.rev (cstr_telescope i mdecl cdecl u)) n ->
+  deep_args Σ Γ args' (List.rev (cstr_telescope i mdecl cdecl v)) m ->
+  normal_form_eqb Σ n m = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args') A.
+Proof.
+  intros hd cu cv ht ei ha hb en hat.
+  pose proof (normal_constructor_atomic_args_sound wfΣ Γ i k u v
+    args args' mdecl idecl cdecl n m (typing_wf_local ht)
+    hd cu cv ei ha hb en hat) as hc.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hc).1 as hCanonical.
+  exact (conversion_along_cumul_path Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args')
+    (cstr_node_type i mdecl cdecl u args) A
+    (typing_unique_path wfΣ Γ _ _ _ hCanonical ht) hc).
+Qed.
+
+Theorem normal_constructor_comparison_step {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ i k u v args args' mdecl idecl cdecl n m A :
+  NormalArgPairSound Σ ->
+  declared_constructor Σ (i, k) mdecl idecl cdecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  consistent_instance_ext Σ mdecl.(ind_universes) v ->
+  typing Σ Γ (tConstruct i k u args) A ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  deep_args Σ Γ args (List.rev (cstr_telescope i mdecl cdecl u)) n ->
+  deep_args Σ Γ args' (List.rev (cstr_telescope i mdecl cdecl v)) m ->
+  normal_form_eqb Σ n m = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args') A.
+Proof.
+  intros hPair hd cu cv ht ei ha hb en.
+  apply normal_instance_eqb_spec in ei.
+  pose proof (cumul_ctx_inst_of_normal_arg_pairs Γ args args'
+    (List.rev (cstr_telescope i mdecl cdecl u))
+    (normal_derivation_typing Σ _ ha)
+    (deep_args_pairwise Σ Γ args args' _ _ n m ha hb en) (hPair Γ)) as ea.
+  pose proof (cumul_Construct typing Σ Γ Conv i k u v args args'
+    mdecl idecl cdecl (typing_wf_local ht) hd cu cv ei ea) as hc.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hc).1 as hCanonical.
+  exact (conversion_along_cumul_path Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args')
+    (cstr_node_type i mdecl cdecl u args) A
+    (typing_unique_path wfΣ Γ _ _ _ hCanonical ht) hc).
+Qed.
+
+(** The inductive comparison exposes corresponding normalized arguments
+    before any dependent type transport is attempted. *)
+Lemma deep_type_ind_comparison_data {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ A B i u v n m S S' :
+  deep_type Σ Γ A (nfInd i (normal_instance u) n) S ->
+  deep_type Σ Γ B (nfInd i (normal_instance v) m) S' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  ∑ args args' md id,
+    normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ×
+    normal_derivation Σ (nj_red_type Γ B (tInd i v args') S') ×
+    declared_inductive Σ i md id ×
+    consistent_instance_ext Σ md.(ind_universes) u ×
+    consistent_instance_ext Σ md.(ind_universes) v ×
+    normal_sort_eqb Σ S id.(ind_sort)@[u] = true ×
+    deep_args Σ Γ args (List.rev (ind_telescope md id u)) n ×
+    deep_args Σ Γ args' (List.rev (ind_telescope md id v)) m ×
+    cmp_universe_instance (compare_universe Σ Conv) u v ×
+    All2 (normal_arg_pair Σ Γ) args args'.
+Proof.
+  intros hA hB e.
+  destruct (deep_type_ind_source_consistent wfΣ Γ A i u n S hA)
+    as [args [md [id [hrA [hdA [cu [_ [eS ha]]]]]]]].
+  destruct (deep_type_ind_source_consistent wfΣ Γ B i v m S' hB)
+    as [args' [md' [id' [hrB [hdB [cv [_ [_ hb]]]]]]]].
+  pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_inductive_to_gen in hdAg, hdBg; tea.
+  destruct (declared_inductive_inj hdAg hdBg) as [hmd hid].
+  subst md' id'.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [e0 en].
+  apply andb_true_iff in e0 as [_ ei].
+  apply normal_instance_eqb_spec in ei.
+  exists args, args', md, id.
+  split; [exact hrA|]. split; [exact hrB|].
+  split; [exact hdA|]. split; [exact cu|]. split; [exact cv|].
+  split; [exact eS|].
+  split; [exact ha|]. split; [exact hb|].
+  split; [exact ei|exact (deep_args_pairwise Σ Γ _ _ _ _ _ _ ha hb en)].
+Qed.
+
+Theorem deep_type_ind_comparison_sound_of_args {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ A B i u v n m S S' :
+  deep_type Σ Γ A (nfInd i (normal_instance u) n) S ->
+  deep_type Σ Γ B (nfInd i (normal_instance v) m) S' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  (forall args args' md id,
+    declared_inductive Σ i md id ->
+    deep_args Σ Γ args (List.rev (ind_telescope md id u)) n ->
+    deep_args Σ Γ args' (List.rev (ind_telescope md id v)) m ->
+    All2 (normal_arg_pair Σ Γ) args args' ->
+    cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
+      Γ args args' (List.rev (ind_telescope md id u))) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hA hB e hArgs.
+  destruct (deep_type_ind_comparison_data wfΣ Γ A B i u v n m S S' hA hB e)
+    as [args [args' [md [id [hrA [hrB [hd [cu [cv [eS [ha [hb [ei hp]]]]]]]]]]]]].
+  eapply (normal_ind_reduction_comparison_from_args wfΣ hd cu cv eS hrA hrB).
+  - apply normal_instance_eqb_spec. exact ei.
+  - exact (hArgs args args' md id hd ha hb hp).
+Qed.
+
+Theorem deep_type_ind_comparison_sound_of_pairs {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    (hPair : NormalArgPairSound Σ) Γ A B i u v n m S S' :
+  deep_type Σ Γ A (nfInd i (normal_instance u) n) S ->
+  deep_type Σ Γ B (nfInd i (normal_instance v) m) S' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hA hB e.
+  eapply (deep_type_ind_comparison_sound_of_args wfΣ Γ A B i u v n m S S'
+    hA hB e).
+  intros args args' md id hd ha hb hp.
+  exact (cumul_ctx_inst_of_normal_arg_pairs Γ args args'
+    (List.rev (ind_telescope md id u))
+    (normal_derivation_typing Σ _ ha) hp (hPair Γ)).
+Qed.
+
+Theorem deep_type_ind_atomic_args_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ A B i u v n m S S' :
+  deep_type Σ Γ A (nfInd i (normal_instance u) n) S ->
+  deep_type Σ Γ B (nfInd i (normal_instance v) m) S' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hA hB e hat.
+  assert (en : normal_form_eqb Σ n m = true).
+  { cbn [normal_form_eqb] in e.
+    now apply andb_true_iff in e as [_ en]. }
+  eapply (deep_type_ind_comparison_sound_of_args wfΣ Γ A B i u v
+    n m S S' hA hB e).
+  intros args args' md id hd ha hb hp.
+  exact (cumul_ctx_inst_of_atomic_arg_pairs wfΣ Γ args args'
+    (List.rev (ind_telescope md id u))
+    (normal_derivation_typing Σ _ ha)
+    (deep_args_atomic_pairwise Σ Γ args args' _ _ n m ha hb en hat)).
+Qed.
+
+Theorem deep_normal_proof_retype_ind_atomic_args {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A B i u v n m nA mA sa sb T :
+  deep_normal Σ Γ t (nfProof (nfInd i (normal_instance u) n)) A nA sa ->
+  deep_normal Σ Γ w (nfProof (nfInd i (normal_instance v) m)) B mA sb ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t w T.
+Proof.
+  intros ht hw e hat hT.
+  pose proof (normal_derivation_proof_type Σ _ ht _ eq_refl) as hA.
+  pose proof (normal_derivation_proof_type Σ _ hw _ eq_refl) as hB.
+  pose proof (deep_type_ind_atomic_args_sound wfΣ Γ A B i u v n m
+    sProp sProp hA hB e hat) as cAB.
+  exact (deep_normal_proof_retype_of_type_conv wfΣ Γ t w A B
+    (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m)
+    nA mA sa sb T ht hw cAB hT).
+Qed.
+
+Theorem deep_type_ind_nil_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ A B i u v S S' :
+  deep_type Σ Γ A (nfInd i (normal_instance u) nfNil) S ->
+  deep_type Σ Γ B (nfInd i (normal_instance v) nfNil) S' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) nfNil)
+    (nfInd i (normal_instance v) nfNil) = true ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hA hB e.
+  eapply (deep_type_ind_comparison_sound_of_args wfΣ Γ A B i u v
+    nfNil nfNil S S' hA hB e).
+  intros args args' md id hd ha hb hp.
+  pose proof (deep_args_nil_args Σ Γ args _ ha) as ->.
+  pose proof (deep_args_nil_args Σ Γ args' _ hb) as ->.
+  exact (cumul_ctx_inst_empty Γ _ (normal_derivation_typing Σ _ ha)).
+Qed.
+
+Theorem deep_normal_proof_retype_ind_nil {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A B i u v nA mA sa sb T :
+  deep_normal Σ Γ t (nfProof (nfInd i (normal_instance u) nfNil)) A nA sa ->
+  deep_normal Σ Γ w (nfProof (nfInd i (normal_instance v) nfNil)) B mA sb ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) nfNil)
+    (nfInd i (normal_instance v) nfNil) = true ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t w T.
+Proof.
+  intros ht hw e hT.
+  pose proof (normal_derivation_proof_type Σ _ ht _ eq_refl) as hA.
+  pose proof (normal_derivation_proof_type Σ _ hw _ eq_refl) as hB.
+  pose proof (deep_type_ind_nil_comparison_sound wfΣ Γ A B i u v
+    sProp sProp hA hB e) as cAB.
+  exact (deep_normal_proof_retype_of_type_conv wfΣ Γ t w A B
+    (nfInd i (normal_instance u) nfNil)
+    (nfInd i (normal_instance v) nfNil)
+    nA mA sa sb T ht hw cAB hT).
+Qed.
+
+Lemma deep_type_rel_context_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B i j S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfRel i) S ->
+  deep_type Σ Δ B (nfRel j) S' ->
+  normal_form_eqb Σ (nfRel i) (nfRel j) = true ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e. cbn [normal_form_eqb] in e.
+  apply Nat.eqb_eq in e. subst j.
+  destruct (deep_type_atom_sound wfΣ Γ A _ S (tRel i) hA eq_refl)
+    as [ha ca].
+  destruct (deep_type_atom_sound wfΣ Δ B _ S' (tRel i) hB eq_refl)
+    as [_ cb].
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cb) as cbΓ.
+  assert (cBsym : cumulSpec0 typing Σ Γ Conv (tRel i) B (tSort S'))
+    by now apply cumul_Sym.
+  pose proof (normal_conversion_retype_sort wfΣ ha cBsym) as cbr.
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact ca|exact cbr].
+Qed.
+
+Lemma deep_type_sort_context_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B a b S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfSort a) S ->
+  deep_type Σ Δ B (nfSort b) S' ->
+  normal_form_eqb Σ (nfSort a) (nfSort b) = true ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB eAB.
+  pose proof (normal_derivation_sort_index Σ _ hA) as eA.
+  pose proof (normal_derivation_sort_index Σ _ hB) as eB.
+  cbn [normal_sort_index_property] in eA, eB.
+  assert (eSuper : normal_sort_eqb Σ (Sort.super a) (Sort.super b) = true).
+  { apply normal_sort_eqb_spec, compare_sort_super'.
+    cbn [normal_form_eqb] in eAB.
+    now apply normal_sort_eqb_spec. }
+  assert (eSS' : normal_sort_eqb Σ S S' = true).
+  { eapply normal_sort_eqb_trans; [exact eA|].
+    eapply normal_sort_eqb_trans; [exact eSuper|].
+    now apply normal_sort_eqb_sym. }
+  destruct (deep_type_atom_sound wfΣ Γ A _ S (tSort a) hA eq_refl)
+    as [ha ca].
+  destruct (deep_type_atom_sound wfΣ Δ B _ S' (tSort b) hB eq_refl)
+    as [hb cb].
+  pose proof (normal_ctx_bridge_typing wfΣ hm hb) as hbΓ.
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cb) as cbΓ.
+  pose proof (typing_wf_sort wfΣ ha) as wS.
+  pose proof (typing_wf_sort wfΣ hbΓ) as wS'.
+  pose proof (typing_retype_sort_eqb wfΣ wS eSS' hbΓ) as hb'.
+  pose proof (normal_atoms_eqb_sound wfΣ Γ (nfSort a) (nfSort b)
+    (tSort a) (tSort b) (tSort S) ha hb' eq_refl eq_refl eAB) as cab.
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact ca|].
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact cab|].
+  apply cumul_Sym.
+  exact (conv_retype_sort_eqb (typing_wf_local hbΓ) wS wS'
+    eSS' cbΓ).
+Qed.
+
+Lemma deep_type_const_context_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B c u v S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfConst c (normal_instance u)) S ->
+  deep_type Σ Δ B (nfConst c (normal_instance v)) S' ->
+  normal_form_eqb Σ (nfConst c (normal_instance u))
+    (nfConst c (normal_instance v)) = true ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [_ eInst].
+  apply normal_instance_eqb_spec in eInst.
+  destruct (normal_derivation_const_origin Σ _ hA u
+    (read_normal_instance_encode u)) as [declA [dA hCanonA]].
+  destruct (normal_derivation_const_origin Σ _ hB v
+    (read_normal_instance_encode v)) as [declB [dB hCanonB]].
+  pose proof dA as dAg. pose proof dB as dBg.
+  unshelve eapply declared_constant_to_gen in dAg, dBg; tea.
+  pose proof (declared_constant_inj declA declB dAg dBg) as heq.
+  subst declB.
+  pose proof (ept_Const_consistent hCanonA) as [declA' [dA' cu]].
+  pose proof (ept_Const_consistent hCanonB) as [declB' [dB' cv]].
+  assert (ea : declA' = declA).
+  { unshelve eapply declared_constant_to_gen in dA'; tea.
+    unshelve eapply declared_constant_to_gen in dA; tea.
+    eapply declared_constant_inj; eassumption. }
+  assert (eb : declB' = declA).
+  { unshelve eapply declared_constant_to_gen in dB'; tea.
+    unshelve eapply declared_constant_to_gen in dB; tea.
+    eapply declared_constant_inj; eassumption. }
+  subst declA' declB'.
+  assert (eAtomA : normal_atom (nfConst c (normal_instance u)) =
+    Some (tConst c u)) by (cbn [normal_atom]; now rw read_normal_instance_encode).
+  assert (eAtomB : normal_atom (nfConst c (normal_instance v)) =
+    Some (tConst c v)) by (cbn [normal_atom]; now rw read_normal_instance_encode).
+  destruct (deep_type_atom_sound wfΣ Γ A _ S (tConst c u) hA eAtomA)
+    as [ha ca].
+  destruct (deep_type_atom_sound wfΣ Δ B _ S' (tConst c v) hB eAtomB)
+    as [_ cb].
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cb) as cbΓ.
+  assert (hConst : cumulSpec0 typing Σ Γ Conv (tConst c u) (tConst c v)
+    declA.(cst_type)@[u]).
+  { eapply cumul_Const; [exact (typing_wf_local ha)|exact dA|
+      exact cu|exact cv|exact eInst]. }
+  pose proof (conversion_along_cumul_path Γ Conv (tConst c u) (tConst c v)
+    _ (tSort S) (typing_unique_path wfΣ Γ (tConst c u) _ _ hCanonA ha)
+    hConst) as hConstS.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hConstS).2 as hvS.
+  assert (cBsym : cumulSpec0 typing Σ Γ Conv (tConst c v) B (tSort S'))
+    by now apply cumul_Sym.
+  pose proof (normal_conversion_retype_sort wfΣ hvS cBsym) as cbr.
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact ca|].
+  eapply cumul_Trans; [exact (typing_closed_context ha)|exact hConstS|exact cbr].
+Qed.
+
+Theorem deep_type_atomic_context_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B n m S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A n S ->
+  deep_type Σ Δ B m S' ->
+  normal_form_eqb Σ n m = true ->
+  (∑ atom, normal_atom n = Some atom) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e [atom ha].
+  destruct (normal_atom_eqb_shape Σ n m atom ha e) as [atom' hb].
+  destruct n, m; cbn [normal_atom] in ha, hb; try discriminate;
+    cbn [normal_form_eqb] in e; try discriminate.
+  - eapply (deep_type_rel_context_comparison_sound wfΣ); eassumption.
+  - eapply (deep_type_sort_context_comparison_sound wfΣ); eassumption.
+  - destruct (read_normal_instance n) as [u|] eqn:eu;
+      cbn in ha; try discriminate.
+    destruct (read_normal_instance m) as [v|] eqn:ev;
+      cbn in hb; try discriminate.
+    apply read_normal_instance_decode in eu, ev. subst n m.
+    apply andb_true_iff in e as [ec ei].
+    apply eqb_eq in ec. subst name0.
+    eapply (deep_type_const_context_comparison_sound wfΣ);
+      [exact hm|exact hA|exact hB|].
+    cbn [normal_form_eqb]. now rw eqb_refl.
+Qed.
+
+Theorem deep_type_product_whnf_atomic_components_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B r r' sa sb sa' sb' nDom nCod mDom mCod S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type_whnf Σ Γ A (nfProd r sa sb nDom nCod) S ->
+  deep_type_whnf Σ Δ B (nfProd r' sa' sb' mDom mCod) S' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  (∑ atom, normal_atom nDom = Some atom) ->
+  (∑ atom, normal_atom nCod = Some atom) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e hatDom hatCod.
+  destruct (deep_type_whnf_product_inv Γ A r sa sb nDom nCod S hA)
+    as [na [Dom [Cod [-> [er [hProd [eS [hDom hCod]]]]]]]].
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwCod.
+  pose proof (All_local_env_tip hwCod).2 as hj.
+  eapply (deep_type_product_whnf_comparison_step wfΣ hm hj hProd
+    hDom hCod eS hB).
+  - now rw er.
+  - intros Δ0 X n s hm0 hX ex.
+    exact (deep_type_atomic_context_comparison_sound wfΣ Γ Δ0 Dom X
+      nDom n sa s hm0 hDom hX ex hatDom).
+  - intros Δ0 X n s hm0 hX ex.
+    exact (deep_type_atomic_context_comparison_sound wfΣ
+      (Γ ,, vass na sa Dom) Δ0 Cod X nCod n sb s
+      hm0 hCod hX ex hatCod).
+Qed.
+
+Theorem deep_type_product_atomic_components_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B r r' sa sb sa' sb' nDom nCod mDom mCod S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfProd r sa sb nDom nCod) S ->
+  deep_type Σ Δ B (nfProd r' sa' sb' mDom mCod) S' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  (∑ atom, normal_atom nDom = Some atom) ->
+  (∑ atom, normal_atom nCod = Some atom) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e hatDom hatCod.
+  destruct (deep_type_reduction_certificate Σ Γ A _ S hA)
+    as [A' [hr hAwh]].
+  eapply (deep_type_reduction_comparison_step wfΣ hm hr hAwh hB e).
+  intros Δ0 X p R hm0 hX ep.
+  destruct p; cbn [normal_form_eqb] in ep; try discriminate.
+  eapply (deep_type_product_whnf_atomic_components_sound wfΣ);
+    [exact hm0|exact hAwh|exact hX|exact ep|exact hatDom|exact hatCod].
+Qed.
+
+Theorem deep_normal_proof_retype_product_atomic_components
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B r r' sa sb sa' sb' nDom nCod mDom mCod nA mA s s' T :
+  deep_normal Σ Γ t
+    (nfProof (nfProd r sa sb nDom nCod)) A nA s ->
+  deep_normal Σ Γ u
+    (nfProof (nfProd r' sa' sb' mDom mCod)) B mA s' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  (∑ atom, normal_atom nDom = Some atom) ->
+  (∑ atom, normal_atom nCod = Some atom) ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu e hatDom hatCod hT.
+  pose proof (normal_derivation_proof_type Σ _ ht _ eq_refl) as hA.
+  pose proof (normal_derivation_proof_type Σ _ hu _ eq_refl) as hB.
+  pose proof (typing_wf_local (deep_type_has_type Σ Γ A _ sProp hA)) as hw.
+  pose proof (deep_type_product_atomic_components_sound wfΣ Γ Γ A B
+    r r' sa sb sa' sb' nDom nCod mDom mCod sProp sProp
+    (normal_ctx_bridge_refl hw) hA hB e hatDom hatCod) as cAB.
+  exact (deep_normal_proof_retype_of_type_conv wfΣ Γ t u A B
+    (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod)
+    nA mA s s' T ht hu cAB hT).
+Qed.
+
+Definition normal_atomic_arg_pair_context {cf : checker_flags}
+    (Σ : global_env_ext) (Γ Δ : context) (a b : term) : Type :=
+  ∑ A B na nb nA nB sa sb,
+    deep_normal Σ Γ a na A nA sa ×
+    deep_normal Σ Δ b nb B nB sb ×
+    normal_form_eqb Σ na nb = true ×
+    (∑ atom, normal_atom na = Some atom).
+
+Lemma deep_args_atomic_pairwise_context {cf : checker_flags}
+    Σ Γ Δ args args' Ξ Ξ' n m :
+  deep_args Σ Γ args Ξ n ->
+  deep_args Σ Δ args' Ξ' m ->
+  normal_form_eqb Σ n m = true ->
+  atomic_arg_forms n ->
+  All2 (normal_atomic_arg_pair_context Σ Γ Δ) args args'.
+Proof.
+  induction args as [|a rest ih] in args', Ξ, Ξ', n, m |- *;
+    intros hn hm e hat; destruct args' as [|b rest'].
+  - constructor.
+  - pose proof (deep_args_nil_form Σ Γ Ξ n hn) as ->.
+    destruct (deep_args_cons_inv Σ Δ b rest' Ξ' m hm)
+      as [nb [mb [B [mB [sb [Θ [-> _]]]]]]].
+    discriminate e.
+  - pose proof (deep_args_nil_form Σ Δ Ξ' m hm) as ->.
+    destruct (deep_args_cons_inv Σ Γ a rest Ξ n hn)
+      as [na [ma [A [nA [sa [Θ [-> _]]]]]]].
+    discriminate e.
+  - destruct (deep_args_cons_inv Σ Γ a rest Ξ n hn)
+      as [na [nrest [A [nA [sa [Θ [-> [_ [ha hrest]]]]]]]]].
+    destruct (deep_args_cons_inv Σ Δ b rest' Ξ' m hm)
+      as [nb [mrest [B [nB [sb [Θ' [-> [_ [hb hrest']]]]]]]]].
+    cbn [normal_form_eqb] in e.
+    apply andb_true_iff in e as [eh et].
+    cbn [atomic_arg_forms] in hat. destruct hat as [hat hatrest].
+    constructor.
+    + exists A, B, na, nb, nA, nB, sa, sb.
+      exact (ha, (hb, (eh, hat))).
+    + exact (ih rest' Θ Θ' nrest mrest hrest hrest' et hatrest).
+Qed.
+
+Lemma normal_atomic_arg_pair_context_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ a b T :
+  normal_ctx_bridge Σ Γ Δ ->
+  normal_atomic_arg_pair_context Σ Γ Δ a b ->
+  typing Σ Γ a T -> cumulSpec0 typing Σ Γ Conv a b T.
+Proof.
+  intros hm [A [B [na [nb [nA [nB [sa [sb
+    [ha [hb [e hat]]]]]]]]]]] hT.
+  exact (deep_normal_atomic_context_retype wfΣ Γ Δ a b A B
+    na nb nA nB sa sb T hm ha hb e hat hT).
+Qed.
+
+Lemma cumul_ctx_inst_of_atomic_arg_pairs_context {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ args args' Ξ :
+  normal_ctx_bridge Σ Γ Δ ->
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (normal_atomic_arg_pair_context Σ Γ Δ) args args' ->
+  cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
+    Γ args args' Ξ.
+Proof.
+  intros hm hc hp. induction hc in args', hp |- *.
+  - depelim hp. constructor.
+  - depelim hp. constructor.
+    + eapply (normal_atomic_arg_pair_context_sound wfΣ Γ Δ); eassumption.
+    + exact (IHhc _ hp).
+  - constructor. exact (IHhc _ hp).
+Qed.
+
+Lemma normal_ind_context_reduction_comparison_from_args
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ Δ A B i u v S S' md id args args'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_inductive Σ i md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  consistent_instance_ext Σ md.(ind_universes) v ->
+  normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
+  normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ->
+  normal_derivation Σ (nj_red_type Δ B (tInd i v args') S') ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
+    Γ args args' (List.rev (ind_telescope md id u)) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hd cu cv eS hRedA hRedB ei ea.
+  apply normal_instance_eqb_spec in ei.
+  pose proof (normal_derivation_atom_sound wfΣ _ hRedA) as [hAT cAA'].
+  pose proof (normal_derivation_atom_sound wfΣ _ hRedB) as [_ cBB'].
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cBB') as cBB'Γ.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cAA').2 as hA'T.
+  pose proof (normal_ind_comparison_from_args wfΣ
+    (typing_wf_local hAT) hd cu cv hA'T eS ei ea) as cA'B'.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cA'B').2 as hB'T.
+  assert (cB'B : cumulSpec0 typing Σ Γ Conv (tInd i v args') B (tSort S'))
+    by now apply cumul_Sym.
+  pose proof (normal_conversion_retype_sort wfΣ hB'T cB'B) as cB'Br.
+  eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cAA'|].
+  eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cA'B'|exact cB'Br].
+Qed.
+
+Theorem deep_type_ind_atomic_args_context_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B i u v n m S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfInd i (normal_instance u) n) S ->
+  deep_type Σ Δ B (nfInd i (normal_instance v) m) S' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e hat.
+  destruct (deep_type_ind_source_consistent wfΣ Γ A i u n S hA)
+    as [args [md [id [hrA [hdA [cu [_ [eS ha]]]]]]]].
+  destruct (deep_type_ind_source_consistent wfΣ Δ B i v m S' hB)
+    as [args' [md' [id' [hrB [hdB [cv [_ [_ hb]]]]]]]].
+  pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_inductive_to_gen in hdAg, hdBg; tea.
+  destruct (declared_inductive_inj hdAg hdBg) as [hmd hid].
+  subst md' id'.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [e0 eArgs].
+  apply andb_true_iff in e0 as [_ eInst].
+  pose proof (deep_args_atomic_pairwise_context Σ Γ Δ args args'
+    _ _ n m ha hb eArgs hat) as hp.
+  pose proof (cumul_ctx_inst_of_atomic_arg_pairs_context wfΣ Γ Δ
+    args args' (List.rev (ind_telescope md id u)) hm
+    (normal_derivation_typing Σ _ ha) hp) as ea.
+  exact (normal_ind_context_reduction_comparison_from_args wfΣ
+    hm hdA cu cv eS hrA hrB eInst ea).
+Qed.
+
+Definition normal_type_head_fragment (n : normal_form) : Type :=
+  (∑ atom, normal_atom n = Some atom) +
+  (∑ i u args,
+    n = nfInd i (normal_instance u) args × atomic_arg_forms args).
+
+Theorem deep_type_head_fragment_context_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B n m S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A n S ->
+  deep_type Σ Δ B m S' ->
+  normal_form_eqb Σ n m = true ->
+  normal_type_head_fragment n ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e [hat|[i [u [args [-> hat]]]]].
+  - exact (deep_type_atomic_context_comparison_sound wfΣ
+      Γ Δ A B n m S S' hm hA hB e hat).
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    pose proof e as eCopy.
+    apply andb_true_iff in eCopy as [e0 eArgs].
+    apply andb_true_iff in e0 as [ei eInst].
+    apply eqb_eq in ei. subst.
+    destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+    eapply (deep_type_ind_atomic_args_context_sound wfΣ);
+      [exact hm|exact hA|exact hB|exact e|exact hat].
+Qed.
+
+Theorem deep_type_product_whnf_head_components_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B r r' sa sb sa' sb' nDom nCod mDom mCod S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type_whnf Σ Γ A (nfProd r sa sb nDom nCod) S ->
+  deep_type_whnf Σ Δ B (nfProd r' sa' sb' mDom mCod) S' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  normal_type_head_fragment nDom ->
+  normal_type_head_fragment nCod ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e hDomFrag hCodFrag.
+  destruct (deep_type_whnf_product_inv Γ A r sa sb nDom nCod S hA)
+    as [na [Dom [Cod [-> [er [hProd [eS [hDom hCod]]]]]]]].
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwCod.
+  pose proof (All_local_env_tip hwCod).2 as hj.
+  eapply (deep_type_product_whnf_comparison_step wfΣ hm hj hProd
+    hDom hCod eS hB).
+  - now rw er.
+  - intros Δ0 X n s hm0 hX ex.
+    exact (deep_type_head_fragment_context_sound wfΣ Γ Δ0 Dom X
+      nDom n sa s hm0 hDom hX ex hDomFrag).
+  - intros Δ0 X n s hm0 hX ex.
+    exact (deep_type_head_fragment_context_sound wfΣ
+      (Γ ,, vass na sa Dom) Δ0 Cod X nCod n sb s
+      hm0 hCod hX ex hCodFrag).
+Qed.
+
+Theorem deep_type_product_head_components_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B r r' sa sb sa' sb' nDom nCod mDom mCod S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A (nfProd r sa sb nDom nCod) S ->
+  deep_type Σ Δ B (nfProd r' sa' sb' mDom mCod) S' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  normal_type_head_fragment nDom ->
+  normal_type_head_fragment nCod ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e hDomFrag hCodFrag.
+  destruct (deep_type_reduction_certificate Σ Γ A _ S hA)
+    as [A' [hr hAwh]].
+  eapply (deep_type_reduction_comparison_step wfΣ hm hr hAwh hB e).
+  intros Δ0 X p R hm0 hX ep.
+  destruct p; cbn [normal_form_eqb] in ep; try discriminate.
+  eapply (deep_type_product_whnf_head_components_sound wfΣ);
+    [exact hm0|exact hAwh|exact hX|exact ep|
+      exact hDomFrag|exact hCodFrag].
+Qed.
+
+Fixpoint structural_type_form (n : normal_form) : Type :=
+  match n with
+  | nfRel _ | nfSort _ => unit
+  | nfConst _ inst => ∑ u, inst = normal_instance u
+  | nfInd _ inst args =>
+      (∑ u, inst = normal_instance u) × atomic_arg_forms args
+  | nfProd _ _ _ dom cod =>
+      structural_type_form dom × structural_type_form cod
+  | _ => Empty_set
+  end.
+
+Theorem deep_type_structural_context_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B n m S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A n S ->
+  deep_type Σ Δ B m S' ->
+  normal_form_eqb Σ n m = true ->
+  structural_type_form n ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  revert Γ Δ A B m S S'.
+  induction n; intros Γ0 Δ0 A0 B0 m0 S0 S0' hm hA hB e hFrag;
+    cbn [structural_type_form] in hFrag;
+    try solve [destruct hFrag].
+  - eapply (deep_type_atomic_context_comparison_sound wfΣ);
+      [exact hm|exact hA|exact hB|exact e|].
+    exists (tRel index). reflexivity.
+  - eapply (deep_type_atomic_context_comparison_sound wfΣ);
+      [exact hm|exact hA|exact hB|exact e|].
+    exists (tSort s). reflexivity.
+  - destruct hFrag as [hDom hCod].
+    destruct m0; cbn [normal_form_eqb] in e; try discriminate.
+    destruct (deep_type_reduction_certificate Σ Γ0 A0 _ S0 hA)
+      as [A' [hr hAwh]].
+    eapply (deep_type_reduction_comparison_step wfΣ hm hr hAwh hB e).
+    intros Δ1 X p R hm1 hX ep.
+    destruct p; cbn [normal_form_eqb] in ep; try discriminate.
+    destruct (deep_type_whnf_product_inv Γ0 A' r domain_sort codomain_sort
+      n1 n2 S0 hAwh)
+      as [na [Dom [Cod [-> [er [hProd [eS [hDom' hCod']]]]]]]].
+    pose proof (typing_wf_local (deep_type_has_type Σ
+      (Γ0 ,, vass na domain_sort Dom) Cod n2 codomain_sort hCod')) as hwCod.
+    pose proof (All_local_env_tip hwCod).2 as hj.
+    eapply (deep_type_product_whnf_comparison_step wfΣ hm1 hj hProd
+      hDom' hCod' eS hX).
+    + now rw er.
+    + intros Δ2 Y q U hm2 hY eqY.
+      exact (IHn1 Γ0 Δ2 Dom Y q domain_sort U hm2 hDom' hY eqY hDom).
+    + intros Δ2 Y q U hm2 hY eqY.
+      exact (IHn2 (Γ0 ,, vass na domain_sort Dom) Δ2 Cod Y q codomain_sort U
+        hm2 hCod' hY eqY hCod).
+  - destruct hFrag as [u ->].
+    eapply (deep_type_atomic_context_comparison_sound wfΣ);
+      [exact hm|exact hA|exact hB|exact e|].
+    exists (tConst name u). cbn [normal_atom].
+    now rw read_normal_instance_encode.
+  - destruct hFrag as [[u ->] hat].
+    destruct m0; cbn [normal_form_eqb] in e; try discriminate.
+    pose proof e as eCopy.
+    apply andb_true_iff in eCopy as [e0 eArgs].
+    apply andb_true_iff in e0 as [ei eInst].
+    apply eqb_eq in ei. subst.
+    destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+    eapply (deep_type_ind_atomic_args_context_sound wfΣ);
+      [exact hm|exact hA|exact hB|exact e|exact hat].
+Qed.
+
+Theorem deep_normal_proof_retype_structural_type {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B p q nA mA sa sb T :
+  deep_normal Σ Γ t (nfProof p) A nA sa ->
+  deep_normal Σ Γ u (nfProof q) B mA sb ->
+  normal_form_eqb Σ p q = true ->
+  structural_type_form p ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu e hp hT.
+  pose proof (normal_derivation_proof_type Σ _ ht _ eq_refl) as hA.
+  pose proof (normal_derivation_proof_type Σ _ hu _ eq_refl) as hB.
+  pose proof (typing_wf_local (deep_type_has_type Σ Γ A p sProp hA)) as hw.
+  pose proof (deep_type_structural_context_sound wfΣ Γ Γ A B p q
+    sProp sProp (normal_ctx_bridge_refl hw) hA hB e hp) as cAB.
+  exact (deep_normal_proof_retype_of_type_conv wfΣ Γ t u A B p q
+    nA mA sa sb T ht hu cAB hT).
+Qed.
+
+Theorem deep_normal_structural_fragment_retype {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A B n m nA mA sa sb T :
+  deep_normal Σ Γ t n A nA sa ->
+  deep_normal Σ Γ u m B mA sb ->
+  normal_form_eqb Σ n m = true ->
+  ((∑ atom, normal_atom n = Some atom) +
+    (∑ p, n = nfProof p × structural_type_form p)) ->
+  typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros ht hu e [hat|[p [-> hp]]] hT.
+  - exact (deep_normal_atomic_retype wfΣ Γ t u A B n m nA mA
+      sa sb T ht hu e hat hT).
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    exact (deep_normal_proof_retype_structural_type wfΣ Γ t u A B p m
+      nA mA sa sb T ht hu e hp hT).
+Qed.
+
+Lemma deep_normal_whnf_product_as_type {cf : checker_flags}
+    (Σ : global_env_ext) Γ na sa sb Dom Cod S U nDom nCod :
+  deep_normal_whnf Σ Γ (tProd na sa sb Dom Cod)
+    (nfProd na.(binder_relevance) sa sb nDom nCod)
+    (tSort S) (nfSort S) U ->
+  deep_type_whnf Σ Γ (tProd na sa sb Dom Cod)
+    (nfProd na.(binder_relevance) sa sb nDom nCod) S.
+Proof.
+  intro h. dependent destruction h; try discriminate.
+  - inversion H; subst. eapply dn_type_prod; eassumption.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Theorem deep_type_product_whnf_structural_components_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ Δ A B r r' sa sb sa' sb' nDom nCod mDom mCod S S' :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type_whnf Σ Γ A (nfProd r sa sb nDom nCod) S ->
+  deep_type_whnf Σ Δ B (nfProd r' sa' sb' mDom mCod) S' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  structural_type_form nDom ->
+  structural_type_form nCod ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hA hB e hDomFrag hCodFrag.
+  destruct (deep_type_whnf_product_inv Γ A r sa sb nDom nCod S hA)
+    as [na [Dom [Cod [-> [er [hProd [eS [hDom hCod]]]]]]]].
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwCod.
+  pose proof (All_local_env_tip hwCod).2 as hj.
+  eapply (deep_type_product_whnf_comparison_step wfΣ hm hj hProd
+    hDom hCod eS hB).
+  - now rw er.
+  - intros Δ0 X n s hm0 hX ex.
+    exact (deep_type_structural_context_sound wfΣ Γ Δ0 Dom X
+      nDom n sa s hm0 hDom hX ex hDomFrag).
+  - intros Δ0 X n s hm0 hX ex.
+    exact (deep_type_structural_context_sound wfΣ
+      (Γ ,, vass na sa Dom) Δ0 Cod X nCod n sb s
+      hm0 hCod hX ex hCodFrag).
+Qed.
+
+Theorem deep_normal_whnf_product_structural_comparison_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na na' sa sb sa' sb' Dom Cod Dom' Cod' S S' U U'
+      nDom nCod mDom mCod :
+  deep_normal_whnf Σ Γ (tProd na sa sb Dom Cod)
+    (nfProd na.(binder_relevance) sa sb nDom nCod)
+    (tSort S) (nfSort S) U ->
+  deep_normal_whnf Σ Γ (tProd na' sa' sb' Dom' Cod')
+    (nfProd na'.(binder_relevance) sa' sb' mDom mCod)
+    (tSort S') (nfSort S') U' ->
+  normal_form_eqb Σ
+    (nfProd na.(binder_relevance) sa sb nDom nCod)
+    (nfProd na'.(binder_relevance) sa' sb' mDom mCod) = true ->
+  structural_type_form nDom ->
+  structural_type_form nCod ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sa sb Dom Cod) (tProd na' sa' sb' Dom' Cod') (tSort S).
+Proof.
+  intros hl hr e hDom hCod.
+  pose proof (deep_normal_whnf_product_as_type Σ Γ na sa sb Dom Cod
+    S U nDom nCod hl) as hA.
+  pose proof (deep_normal_whnf_product_as_type Σ Γ na' sa' sb'
+    Dom' Cod' S' U' mDom mCod hr) as hB.
+  pose proof (typing_wf_local (normal_derivation_typing Σ _ hl)) as hw.
+  exact (deep_type_product_whnf_structural_components_sound wfΣ
+    Γ Γ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+    (normal_ctx_bridge_refl hw) hA hB e hDom hCod).
+Qed.
+
+Lemma deep_normal_whnf_ind_as_type {cf : checker_flags}
+    (Σ : global_env_ext) Γ i u args S U nargs :
+  deep_normal_whnf Σ Γ (tInd i u args)
+    (nfInd i (normal_instance u) nargs)
+    (tSort S) (nfSort S) U ->
+  deep_type_whnf Σ Γ (tInd i u args)
+    (nfInd i (normal_instance u) nargs) S.
+Proof.
+  intro h. dependent destruction h.
+  - inversion H; subst. eapply dn_type_ind; eassumption.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Lemma deep_type_whnf_to_type {cf : checker_flags}
+    (Σ : global_env_ext) Γ T n S :
+  whnf Σ Γ T -> deep_type_whnf Σ Γ T n S ->
+  deep_type Σ Γ T n S.
+Proof.
+  intros hw hn.
+  eapply dn_type_red; [|exact hn].
+  eapply dn_red_type.
+  - exact (normal_derivation_type_sorting Σ _ hn).
+  - apply dn_red_refl.
+  - exact hw.
+  - exact (cumul_Refl typing Σ Γ Conv T (tSort S)
+      (normal_derivation_type_sorting Σ _ hn)).
+Qed.
+
+Theorem deep_normal_whnf_ind_atomic_args_comparison_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ i u v args args' S S' U U' n m :
+  deep_normal_whnf Σ Γ (tInd i u args)
+    (nfInd i (normal_instance u) n) (tSort S) (nfSort S) U ->
+  deep_normal_whnf Σ Γ (tInd i v args')
+    (nfInd i (normal_instance v) m) (tSort S') (nfSort S') U' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv (tInd i u args)
+    (tInd i v args') (tSort S).
+Proof.
+  intros hl hr e hat.
+  pose proof (deep_normal_whnf_ind_as_type Σ Γ i u args S U n hl) as hA.
+  pose proof (deep_normal_whnf_ind_as_type Σ Γ i v args' S' U' m hr) as hB.
+  pose proof (deep_type_whnf_to_type Σ Γ (tInd i u args)
+    (nfInd i (normal_instance u) n) S (dn_whnf_ind Σ Γ i u args) hA)
+    as hA'.
+  pose proof (deep_type_whnf_to_type Σ Γ (tInd i v args')
+    (nfInd i (normal_instance v) m) S' (dn_whnf_ind Σ Γ i v args') hB)
+    as hB'.
+  exact (deep_type_ind_atomic_args_sound wfΣ Γ _ _ i u v n m
+    S S' hA' hB' e hat).
+Qed.
+
+Lemma deep_normal_whnf_product_shape {cf : checker_flags}
+    (Σ : global_env_ext) Γ t A nA s r sa sb nDom nCod :
+  deep_normal_whnf Σ Γ t (nfProd r sa sb nDom nCod) A nA s ->
+  ∑ na Dom Cod S,
+    t = tProd na sa sb Dom Cod ×
+    A = tSort S × nA = nfSort S ×
+    na.(binder_relevance) = r.
+Proof.
+  intro h. dependent destruction h; try discriminate.
+  - injection H as hr hsa hsb hnDom hnCod.
+    subst sa sb nDom nCod.
+    exists na, A0, B, S. repeat split; try reflexivity.
+    now symmetry.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Lemma deep_normal_product_reduction_certificate {cf : checker_flags}
+    (Σ : global_env_ext) Γ t A nA s r sa sb nDom nCod :
+  deep_normal Σ Γ t (nfProd r sa sb nDom nCod) A nA s ->
+  ∑ t' na Dom Cod S,
+    normal_derivation Σ (nj_red_type Γ A (tSort S) s) ×
+    normal_derivation Σ (nj_red_term Γ t t' (tSort S) s) ×
+    t' = tProd na sa sb Dom Cod ×
+    na.(binder_relevance) = r ×
+    deep_normal_whnf Σ Γ t'
+      (nfProd r sa sb nDom nCod) (tSort S) (nfSort S) s.
+Proof.
+  intro h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_product_shape Σ Γ t' A' nA s
+    r sa sb nDom nCod h3)
+    as [na [Dom [Cod [S [et [eA [en er]]]]]]].
+  subst t' A' nA.
+  exists (tProd na sa sb Dom Cod), na, Dom, Cod, S.
+  repeat split; try assumption; reflexivity.
+Qed.
+
+Theorem deep_normal_product_structural_comparison_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A r r' sa sb sa' sb' nDom nCod mDom mCod nA mA s s' :
+  deep_normal Σ Γ t (nfProd r sa sb nDom nCod) A nA s ->
+  deep_normal Σ Γ u (nfProd r' sa' sb' mDom mCod) A mA s' ->
+  normal_form_eqb Σ (nfProd r sa sb nDom nCod)
+    (nfProd r' sa' sb' mDom mCod) = true ->
+  structural_type_form nDom ->
+  structural_type_form nCod ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht hu e hDom hCod.
+  destruct (deep_normal_product_reduction_certificate Σ Γ t A nA s
+    r sa sb nDom nCod ht)
+    as [t' [na [Dom [Cod [S [hrA [hrT [et [er hW]]]]]]]]].
+  destruct (deep_normal_product_reduction_certificate Σ Γ u A mA s'
+    r' sa' sb' mDom mCod hu)
+    as [u' [na' [Dom' [Cod' [S' [hrB [hrU [eu [er' hW']]]]]]]]].
+  subst t' u' r r'.
+  pose proof (deep_normal_whnf_product_structural_comparison_sound wfΣ
+    Γ na na' sa sb sa' sb' Dom Cod Dom' Cod' S S' s s'
+    nDom nCod mDom mCod hW hW' e hDom hCod) as cProd.
+  destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htS cLeft].
+  destruct (normal_derivation_atom_sound wfΣ _ hrU) as [huS cRight].
+  pose proof (normal_derivation_typing Σ _ ht) as htA.
+  pose proof (normal_derivation_typing Σ _ hu) as huA.
+  pose proof (conversion_along_cumul_path Γ Conv t
+    (tProd na' sa' sb' Dom' Cod') (tSort S) A
+    (typing_unique_path wfΣ Γ t _ _ htS htA)
+    (cumul_Trans typing Σ Γ Conv t (tProd na sa sb Dom Cod)
+      (tProd na' sa' sb' Dom' Cod') (tSort S)
+      (typing_closed_context htS) cLeft cProd)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv u
+    (tProd na' sa' sb' Dom' Cod') (tSort S') A
+    (typing_unique_path wfΣ Γ u _ _ huS huA) cRight) as cURight.
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_whnf_ind_shape {cf : checker_flags}
+    (Σ : global_env_ext) Γ t A nA s i u nargs :
+  deep_normal_whnf Σ Γ t (nfInd i (normal_instance u) nargs) A nA s ->
+  ∑ args S,
+    t = tInd i u args × A = tSort S × nA = nfSort S.
+Proof.
+  intro h. dependent destruction h; try discriminate.
+  - injection H as hi hu hnargs.
+    apply normal_instance_injective in hu.
+    subst.
+    exists args, S. repeat split; reflexivity.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Lemma deep_normal_whnf_construct_positive_shape {cf : checker_flags}
+    (Σ : global_env_ext) Γ t A nA s i k u nargs :
+  k <> 0 ->
+  deep_normal_whnf Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ∑ args md id cd,
+    t = tConstruct i k u args ×
+    declared_constructor Σ (i, k) md id cd ×
+    deep_args Σ Γ args (List.rev (cstr_telescope i md cd u)) nargs.
+Proof.
+  intros hk h. dependent destruction h; try discriminate.
+  - injection H as hi hki hu hnargs.
+    apply normal_instance_injective in hu. subst.
+    exists args, mdecl, idecl, cdecl.
+    exact (eq_refl, (d, h2)).
+  - injection H as hi hki hu hnargs. exfalso. exact (hk hki).
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Lemma deep_normal_construct_positive_certificate {cf : checker_flags}
+    (Σ : global_env_ext) Γ t A nA s i k u nargs :
+  k <> 0 ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ∑ args md id cd T,
+    normal_derivation Σ (nj_red_term Γ t (tConstruct i k u args) T s) ×
+    declared_constructor Σ (i, k) md id cd ×
+    deep_args Σ Γ args (List.rev (cstr_telescope i md cd u)) nargs ×
+    typing Σ Γ (tConstruct i k u args) T.
+Proof.
+  intros hk h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_construct_positive_shape Σ Γ t' A' nA s
+    i k u nargs hk h3) as [args [md [id [cd [et [hd ha]]]]]].
+  subst t'.
+  exists args, md, id, cd, A'.
+  exact (h2, (hd, (ha, normal_derivation_typing Σ _ h3))).
+Qed.
+
+Theorem deep_normal_construct_positive_atomic_args_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A i k u v n m nA mA s s' :
+  k <> 0 ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) n) A nA s ->
+  deep_normal Σ Γ w (nfConstruct i k (normal_instance v) m) A mA s' ->
+  normal_form_eqb Σ (nfConstruct i k (normal_instance u) n)
+    (nfConstruct i k (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv t w A.
+Proof.
+  intros hk ht hw e hat.
+  destruct (deep_normal_construct_positive_certificate Σ Γ t A nA s
+    i k u n hk ht) as [args [md [id [cd [TL [hrT [hd [ha htL]]]]]]]].
+  destruct (deep_normal_construct_positive_certificate Σ Γ w A mA s'
+    i k v m hk hw) as [args' [md' [id' [cd' [TR [hrW [hd' [hb htR]]]]]]]].
+  destruct (typing_construct_origin htL i k u args eq_refl)
+    as [mdL [idL [cdL [hdL cu]]]].
+  destruct (typing_construct_origin htR i k v args' eq_refl)
+    as [mdR [idR [cdR [hdR cv]]]].
+  pose proof hd as hdg. pose proof hdL as hdLg.
+  pose proof hd' as hdg'. pose proof hdR as hdRg.
+  unshelve eapply declared_constructor_to_gen in hdg, hdLg, hdg', hdRg; tea.
+  destruct (declared_constructor_inj hdg hdLg) as [eMd [eId eCd]].
+  subst mdL idL cdL.
+  destruct (declared_constructor_inj hdg hdg') as [eMd [eId eCd]].
+  subst md' id' cd'.
+  destruct (declared_constructor_inj hdg hdRg) as [eMd [eId eCd]].
+  subst mdR idR cdR.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [e0 en].
+  apply andb_true_iff in e0 as [_ ei].
+  pose proof (normal_constructor_atomic_args_retype wfΣ Γ i k u v
+    args args' md id cd n m TL hd cu cv htL ei ha hb en hat) as hc.
+  destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htT cT].
+  destruct (normal_derivation_atom_sound wfΣ _ hrW) as [hwT cW].
+  pose proof (normal_derivation_typing Σ _ ht) as htA.
+  pose proof (normal_derivation_typing Σ _ hw) as hwA.
+  pose proof (conversion_along_cumul_path Γ Conv t
+    (tConstruct i k v args') TL A
+    (typing_unique_path wfΣ Γ t _ _ htT htA)
+    (cumul_Trans typing Σ Γ Conv t (tConstruct i k u args)
+      (tConstruct i k v args') TL
+      (typing_closed_context htT) cT hc)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv w
+    (tConstruct i k v args') TR A
+    (typing_unique_path wfΣ Γ w _ _ hwT hwA) cW) as cWRight.
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_ind_reduction_certificate {cf : checker_flags}
+    (Σ : global_env_ext) Γ t A nA s i u nargs :
+  deep_normal Σ Γ t (nfInd i (normal_instance u) nargs) A nA s ->
+  ∑ t' args S,
+    normal_derivation Σ (nj_red_type Γ A (tSort S) s) ×
+    normal_derivation Σ (nj_red_term Γ t t' (tSort S) s) ×
+    t' = tInd i u args ×
+    deep_normal_whnf Σ Γ t'
+      (nfInd i (normal_instance u) nargs) (tSort S) (nfSort S) s.
+Proof.
+  intro h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_ind_shape Σ Γ t' A' nA s i u nargs h3)
+    as [args [S [et [eA en]]]].
+  subst t' A' nA.
+  exists (tInd i u args), args, S.
+  repeat split; try assumption; reflexivity.
+Qed.
+
+Theorem deep_normal_ind_atomic_args_comparison_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A i u v n m nA mA s s' :
+  deep_normal Σ Γ t (nfInd i (normal_instance u) n) A nA s ->
+  deep_normal Σ Γ w (nfInd i (normal_instance v) m) A mA s' ->
+  normal_form_eqb Σ (nfInd i (normal_instance u) n)
+    (nfInd i (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv t w A.
+Proof.
+  intros ht hw e hat.
+  destruct (deep_normal_ind_reduction_certificate Σ Γ t A nA s i u n ht)
+    as [t' [args [S [hrA [hrT [et hW]]]]]].
+  destruct (deep_normal_ind_reduction_certificate Σ Γ w A mA s' i v m hw)
+    as [w' [args' [S' [hrB [hrW [ew hW']]]]]].
+  subst t' w'.
+  pose proof (deep_normal_whnf_ind_atomic_args_comparison_sound wfΣ
+    Γ i u v args args' S S' s s' n m hW hW' e hat) as cInd.
+  destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htS cLeft].
+  destruct (normal_derivation_atom_sound wfΣ _ hrW) as [hwS cRight].
+  pose proof (normal_derivation_typing Σ _ ht) as htA.
+  pose proof (normal_derivation_typing Σ _ hw) as hwA.
+  pose proof (conversion_along_cumul_path Γ Conv t
+    (tInd i v args') (tSort S) A
+    (typing_unique_path wfΣ Γ t _ _ htS htA)
+    (cumul_Trans typing Σ Γ Conv t (tInd i u args)
+      (tInd i v args') (tSort S)
+      (typing_closed_context htS) cLeft cInd)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv w
+    (tInd i v args') (tSort S') A
+    (typing_unique_path wfΣ Γ w _ _ hwS hwA) cRight) as cWRight.
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma deep_normal_whnf_lambda_inv {cf : checker_flags}
+    (Σ : global_env_ext) Γ f T nT S r sa sb nDom nCod nBody :
+  deep_normal_whnf Σ Γ f
+    (nfLambda r sa sb nDom nCod nBody) T nT S ->
+  ∑ na Dom Cod,
+    T = tProd na sa sb Dom Cod ×
+    nT = nfProd r sa sb nDom nCod ×
+    na.(binder_relevance) = r ×
+    typing Σ Γ f (tProd na sa sb Dom Cod) ×
+    typing Σ Γ (tProd na sa sb Dom Cod) (tSort S) ×
+    normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true ×
+    deep_type Σ Γ Dom nDom sa ×
+    deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ×
+    deep_normal Σ (Γ ,, vass na sa Dom)
+      (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+      nBody Cod nCod sb.
+Proof.
+  intro h. dependent destruction h; try discriminate.
+  - injection H as hr hsa hsb hnDom hnCod hnBody.
+    subst r sa sb nDom nCod nBody.
+    exists na, A, B. repeat split; try reflexivity; try assumption.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Theorem deep_normal_whnf_lambda_fragment_body_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g TL TR nTL nTR S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) TL nTL S ->
+  deep_normal_whnf Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) TR nTR S' ->
+  TL = TR ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  ((∑ atom, normal_atom nBody = Some atom) +
+    (∑ p, nBody = nfProof p)) ->
+  cumulSpec0 typing Σ Γ Conv f g TL.
+Proof.
+  intros hl hr eType e hBodyAtom.
+  destruct (deep_normal_whnf_lambda_inv Σ Γ f TL nTL S
+    r sa sb nDom nCod nBody hl)
+    as [na [Dom [Cod [eTL [eNL [er [tf [tPi [eS
+      [hDom [hCod hBody]]]]]]]]]]].
+  destruct (deep_normal_whnf_lambda_inv Σ Γ g TR nTR S'
+    r' sa' sb' mDom mCod mBody hr)
+    as [na' [Dom' [Cod' [eTR [eNR [er' [tg [tPi'
+      [eS' [hDom' [hCod' hBody']]]]]]]]]]].
+  assert (ePi : tProd na sa sb Dom Cod = tProd na' sa' sb' Dom' Cod')
+    by congruence.
+  inversion ePi; subst.
+  rename na' into na, sa' into sa, sb' into sb, Dom' into Dom, Cod' into Cod.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [_ eBody].
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwCod.
+  pose proof (All_local_env_tip hwCod).2 as hj.
+  pose proof (deep_normal_comparison_sound_atomic_or_proof wfΣ
+    (Γ ,, vass na sa Dom)
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0))
+    Cod nBody mBody nCod mCod sb sb
+    hBody hBody' eBody hBodyAtom) as cBody.
+  eapply cumul_η_fun; [exact hj|exact (deep_type_has_type Σ _ _ _ _ hCod)|
+    exact tf|exact tg|exact cBody].
+Qed.
+
+Theorem deep_normal_whnf_lambda_atomic_body_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g TL TR nTL nTR S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) TL nTL S ->
+  deep_normal_whnf Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) TR nTR S' ->
+  TL = TR ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  (∑ atom, normal_atom nBody = Some atom) ->
+  cumulSpec0 typing Σ Γ Conv f g TL.
+Proof.
+  intros hl hr eType e hat.
+  eapply (deep_normal_whnf_lambda_fragment_body_sound wfΣ);
+    [exact hl|exact hr|exact eType|exact e|].
+  left. exact hat.
+Qed.
+
+Lemma deep_normal_lambda_reduction_certificate {cf : checker_flags}
+    (Σ : global_env_ext) Γ f A nA S r sa sb nDom nCod nBody :
+  deep_normal Σ Γ f (nfLambda r sa sb nDom nCod nBody) A nA S ->
+  ∑ f' T,
+    normal_derivation Σ (nj_red_term Γ f f' T S) ×
+    deep_normal_whnf Σ Γ f' (nfLambda r sa sb nDom nCod nBody) T nA S.
+Proof.
+  intro h. unfold deep_normal in h. depelim h; try discriminate.
+  exists t', A'. split; assumption.
+Qed.
+
+Definition normal_lambda_common_reducts {cf : checker_flags}
+    (Σ : global_env_ext) Γ f g S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody nA mA : Type :=
+  ∑ f' g' T,
+    normal_derivation Σ (nj_red_term Γ f f' T S) ×
+    normal_derivation Σ (nj_red_term Γ g g' T S') ×
+    deep_normal_whnf Σ Γ f' (nfLambda r sa sb nDom nCod nBody) T nA S ×
+    deep_normal_whnf Σ Γ g' (nfLambda r' sa' sb' mDom mCod mBody) T mA S'.
+
+Theorem deep_normal_lambda_fragment_body_common_type_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g A nA mA S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  deep_normal Σ Γ f (nfLambda r sa sb nDom nCod nBody) A nA S ->
+  deep_normal Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) A mA S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  ((∑ atom, normal_atom nBody = Some atom) +
+    (∑ p, nBody = nfProof p)) ->
+  normal_lambda_common_reducts Σ Γ f g S S' r r' sa sb sa' sb'
+    nDom nCod nBody mDom mCod mBody nA mA ->
+  cumulSpec0 typing Σ Γ Conv f g A.
+Proof.
+  intros hf hg e hat [f' [g' [T [hrF [hrG [hF hG]]]]]].
+  pose proof (deep_normal_whnf_lambda_fragment_body_sound wfΣ
+    Γ f' g' T T nA mA S S' r r' sa sb sa' sb'
+    nDom nCod nBody mDom mCod mBody hF hG eq_refl e hat) as cMid.
+  destruct (normal_derivation_atom_sound wfΣ _ hrF) as [tfT cF].
+  destruct (normal_derivation_atom_sound wfΣ _ hrG) as [tgT cG].
+  pose proof (normal_derivation_typing Σ _ hf) as tfA.
+  pose proof (normal_derivation_typing Σ _ hg) as tgA.
+  pose proof (conversion_along_cumul_path Γ Conv f g' T A
+    (typing_unique_path wfΣ Γ f _ _ tfT tfA)
+    (cumul_Trans typing Σ Γ Conv f f' g' T
+      (typing_closed_context tfT) cF cMid)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv g g' T A
+    (typing_unique_path wfΣ Γ g _ _ tgT tgA) cG) as cGRight.
+  eapply cumul_Trans; [exact (typing_closed_context tfA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma normal_eta_body_typing {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na sa sb Dom Cod nCod f :
+  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+  typing Σ Γ f (tProd na sa sb Dom Cod) ->
+  typing Σ (Γ ,, vass na sa Dom)
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod)
+      (lift0 1 f) (tRel 0)) Cod.
+Proof.
+  intros hCod hf.
+  pose proof (deep_type_has_type Σ _ _ _ _ hCod) as tCod.
+  pose proof (typing_wf_local tCod) as hw.
+  pose proof (weakening_typing (wfΣ := wfΣ)
+    (Γ := Γ) (Γ' := [vass na sa Dom])
+    (Γ'' := [vass na sa Dom]) hw tCod) as tCodLift.
+  cbn in tCodLift.
+  pose proof (All_local_env_tip (typing_wf_local tCodLift)).2 as hjLift.
+  pose proof (weakening Σ Γ [vass na sa Dom] f
+    (tProd na sa sb Dom Cod) wfΣ hw hf) as hfLift.
+  cbn in hfLift.
+  pose proof (type_Rel Σ _ 0 (vass na sa Dom) hw eq_refl) as hRel.
+  cbn in hRel.
+  assert (eCod : (lift 1 1 Cod){0 := tRel 0} = Cod).
+  { unfold subst1. change 1 with (Datatypes.S 0) at 2.
+    rw (subst_reli_lift_id 0 0 Cod (le_n 0)). apply lift0_id. }
+  replace Cod with ((lift 1 1 Cod){0 := tRel 0}) at 2 by now rw eCod.
+  eapply type_App; [exact hjLift|exact tCodLift|exact hfLift|exact hRel].
+Qed.
+
+Lemma normal_eta_app_component_transport {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na sa sb Dom Dom' Cod Cod' nCod g :
+  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+  typing Σ Γ g (tProd na sa sb Dom Cod) ->
+  cumulSpec0 typing Σ Γ Conv Dom Dom' (tSort sa) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv Cod Cod' (tSort sb) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0))
+    (tApp na sa sb (lift0 1 Dom') (lift 1 1 Cod') (lift0 1 g) (tRel 0)) Cod.
+Proof.
+  intros hCod hg cDom cCod.
+  pose proof (deep_type_has_type Σ _ _ _ _ hCod) as tCod.
+  pose proof (typing_wf_local tCod) as hw.
+  pose proof (weakening_typing (wfΣ := wfΣ)
+    (Γ := Γ) (Γ' := [vass na sa Dom])
+    (Γ'' := [vass na sa Dom]) hw tCod) as tCodLift.
+  cbn in tCodLift.
+  pose proof (All_local_env_tip (typing_wf_local tCodLift)).2 as hjLift.
+  pose proof (weakening Σ Γ [vass na sa Dom] g
+    (tProd na sa sb Dom Cod) wfΣ hw hg) as hgLift.
+  cbn in hgLift.
+  pose proof (type_Rel Σ _ 0 (vass na sa Dom) hw eq_refl) as hRel.
+  cbn in hRel.
+  pose proof (weakening_cumulSpec0_0 (wfΣ := wfΣ)
+    (Γ' := [vass na sa Dom]) hw (typing_closed_context hg) cDom)
+    as cDomLift.
+  cbn in cDomLift.
+  pose proof (weakening_cumulSpec0 (wfΣ := wfΣ)
+    (Γ := Γ) (Γ' := [vass na sa Dom])
+    (Γ'' := [vass na sa Dom]) hw (typing_closed_context tCod) cCod)
+    as cCodLift.
+  cbn in cCodLift.
+  assert (eCod : (lift 1 1 Cod){0 := tRel 0} = Cod).
+  { unfold subst1. change 1 with (Datatypes.S 0) at 2.
+    rw (subst_reli_lift_id 0 0 Cod (le_n 0)). apply lift0_id. }
+  replace Cod with ((lift 1 1 Cod){0 := tRel 0}) at 2 by now rw eCod.
+  eapply cumul_App; [exact hjLift|exact cDomLift|exact cCodLift|
+    exact (cumul_Refl typing Σ _ Conv _ _ hgLift)|
+    exact (cumul_Refl typing Σ _ Conv _ _ hRel)].
+Qed.
+
+Lemma normal_eta_app_annotation_alpha {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na na' sa sb sa' sb' Dom Dom' Cod Cod' nCod g :
+  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv Cod Cod' (tSort sb) ->
+  eq_binder_annot na na' ->
+  normal_sort_eqb Σ sa sa' = true ->
+  normal_sort_eqb Σ sb sb' = true ->
+  typing Σ (Γ ,, vass na sa Dom)
+    (tApp na sa sb (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0)) Cod ->
+  typing Σ (Γ ,, vass na sa Dom)
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0)) Cod' ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0))
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0)) Cod.
+Proof.
+  intros hCod cCod er eSA eSB hInter hActual.
+  assert (hActualCod : typing Σ (Γ ,, vass na sa Dom)
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0)) Cod).
+  { eapply type_Cumul; [exact hActual|
+      exact (deep_type_has_type Σ _ _ _ _ hCod)|].
+    now apply cumul_Sym. }
+  eapply cumul_Alpha; [exact hInter|exact hActualCod|].
+  constructor; [exact er|now apply normal_sort_eqb_spec|
+    now apply normal_sort_eqb_spec|reflexivity|reflexivity|
+    reflexivity|reflexivity].
+Qed.
+
+Lemma normal_lambda_eta_from_components {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na na' sa sb sa' sb' Dom Dom' Cod Cod' nCod f g S S' :
+  typing Σ Γ f (tProd na sa sb Dom Cod) ->
+  typing Σ Γ g (tProd na' sa' sb' Dom' Cod') ->
+  typing Σ Γ (tProd na sa sb Dom Cod) (tSort S) ->
+  typing Σ Γ (tProd na' sa' sb' Dom' Cod') (tSort S') ->
+  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+  eq_binder_annot na na' ->
+  normal_sort_eqb Σ sa sa' = true ->
+  normal_sort_eqb Σ sb sb' = true ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true ->
+  normal_sort_eqb Σ S' (Sort.sort_of_product sa' sb') = true ->
+  cumulSpec0 typing Σ Γ Conv Dom Dom' (tSort sa) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv Cod Cod' (tSort sb) ->
+  typing Σ (Γ ,, vass na sa Dom)
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0)) Cod' ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod)
+      (lift0 1 f) (tRel 0))
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
+      (lift0 1 g) (tRel 0)) Cod ->
+  cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb Dom Cod).
+Proof.
+  intros tf tg tPi tPi' hCod er eSA eSB eS eS' cDom cCod
+    tActual cBody.
+  pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hCod)) as hwL.
+  pose proof (All_local_env_tip hwL).2 as hj.
+  pose proof (normal_product_comparison_from_components wfΣ
+    hj tPi tPi' hCod er cDom cCod eSA eSB eS eS') as cPi.
+  assert (tgLeft : typing Σ Γ g (tProd na sa sb Dom Cod)).
+  { eapply type_Cumul; [exact tg|exact tPi|now apply cumul_Sym]. }
+  pose proof (normal_eta_app_component_transport wfΣ Γ na sa sb
+    Dom Dom' Cod Cod' nCod g hCod tgLeft cDom cCod) as cComponents.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cComponents).2 as tIntermediate.
+  pose proof (normal_eta_app_annotation_alpha wfΣ Γ na na'
+    sa sb sa' sb' Dom Dom' Cod Cod' nCod g
+    hCod cCod er eSA eSB tIntermediate tActual) as cAlpha.
+  assert (cCanonical : cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0)) Cod).
+  { pose proof (cumul_typing wfΣ _ _ _ _ _ cBody).1 as tBody.
+    eapply cumul_Trans; [exact (typing_closed_context tBody)|exact cBody|].
+    eapply cumul_Trans; [exact (typing_closed_context tBody)|
+      now apply cumul_Sym|now apply cumul_Sym]. }
+  eapply cumul_η_fun; [exact hj|exact (deep_type_has_type Σ _ _ _ _ hCod)|
+    exact tf|exact tgLeft|exact cCanonical].
+Qed.
+
+Definition DeepTypeContextComparisonAt {cf : checker_flags}
+    (Σ : global_env_ext) (n : normal_form) : Type :=
+  forall Γ Δ A B m S S',
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_type Σ Γ A n S -> deep_type Σ Δ B m S' ->
+    normal_form_eqb Σ n m = true ->
+    cumulSpec0 typing Σ Γ Conv A B (tSort S).
+
+Definition DeepNormalContextComparisonAt {cf : checker_flags}
+    (Σ : global_env_ext) (n : normal_form) : Type :=
+  forall Γ Δ t u A B m nA mA s s' T,
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_normal Σ Γ t n A nA s ->
+    deep_normal Σ Δ u m B mA s' ->
+    normal_form_eqb Σ n m = true ->
+    typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+
+(** The three hypotheses below compare only the domain, codomain, and body
+    subforms of the lambda.  The eta step itself works for every body form. *)
+Theorem deep_normal_whnf_lambda_comparison_step
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g TL TR nTL nTR S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  DeepTypeContextComparisonAt Σ nDom ->
+  DeepTypeContextComparisonAt Σ nCod ->
+  DeepNormalContextComparisonAt Σ nBody ->
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) TL nTL S ->
+  deep_normal_whnf Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) TR nTR S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  cumulSpec0 typing Σ Γ Conv f g TL.
+Proof.
+  intros hDomain hCodomain hBodyCompare hl hr e.
+  destruct (deep_normal_whnf_lambda_inv Σ Γ f TL nTL S
+    r sa sb nDom nCod nBody hl)
+    as [na [Dom [Cod [eTL [eNL [er [tf [tPi [eS
+      [hDom [hCod hBodyL]]]]]]]]]]].
+  destruct (deep_normal_whnf_lambda_inv Σ Γ g TR nTR S'
+    r' sa' sb' mDom mCod mBody hr)
+    as [na' [Dom' [Cod' [eTR [eNR [er' [tg [tPi'
+      [eS' [hDom' [hCod' hBodyR]]]]]]]]]]].
+  subst TL TR nTL nTR r r'.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [ePi eBody].
+  apply andb_true_iff in ePi as [e0 eCod].
+  apply andb_true_iff in e0 as [e1 eDom].
+  apply andb_true_iff in e1 as [e2 eSB].
+  apply andb_true_iff in e2 as [eRel eSA].
+  apply eqb_eq in eRel.
+  pose proof (typing_wf_local tPi) as hwΓ.
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwL.
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na' sa' Dom') Cod' mCod sb' hCod')) as hwR.
+  pose proof (hDomain Γ Γ Dom Dom' mDom sa sa'
+    (normal_ctx_bridge_refl hwΓ) hDom hDom' eDom) as cDom.
+  pose proof (normal_ctx_bridge_vass wfΣ
+    (normal_ctx_bridge_refl hwΓ) hwL hwR eRel cDom eSA) as hmBody.
+  pose proof (hCodomain (Γ ,, vass na sa Dom) (Γ ,, vass na' sa' Dom')
+    Cod Cod' mCod sb sb' hmBody hCod hCod' eCod) as cCod.
+  pose proof (hBodyCompare
+    (Γ ,, vass na sa Dom) (Γ ,, vass na' sa' Dom')
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod') (lift0 1 g) (tRel 0))
+    Cod Cod' mBody nCod mCod sb sb' Cod
+    hmBody hBodyL hBodyR eBody
+    (normal_derivation_typing Σ _ hBodyL)) as cBody.
+  pose proof (normal_ctx_bridge_typing wfΣ hmBody
+    (normal_derivation_typing Σ _ hBodyR)) as tActual.
+  exact (normal_lambda_eta_from_components wfΣ Γ na na'
+    sa sb sa' sb' Dom Dom' Cod Cod' nCod f g S S'
+    tf tg tPi tPi' hCod eRel eSA eSB eS eS' cDom cCod tActual cBody).
+Qed.
+
+Theorem deep_normal_lambda_comparison_step
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g A nA mA S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  DeepTypeContextComparisonAt Σ nDom ->
+  DeepTypeContextComparisonAt Σ nCod ->
+  DeepNormalContextComparisonAt Σ nBody ->
+  deep_normal Σ Γ f (nfLambda r sa sb nDom nCod nBody) A nA S ->
+  deep_normal Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) A mA S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  cumulSpec0 typing Σ Γ Conv f g A.
+Proof.
+  intros hDomain hCodomain hBodyCompare hf hg e.
+  destruct (deep_normal_lambda_reduction_certificate Σ Γ f A nA S
+    r sa sb nDom nCod nBody hf) as [f' [TL [hrF hF]]].
+  destruct (deep_normal_lambda_reduction_certificate Σ Γ g A mA S'
+    r' sa' sb' mDom mCod mBody hg) as [g' [TR [hrG hG]]].
+  pose proof (deep_normal_whnf_lambda_comparison_step wfΣ
+    Γ f' g' TL TR nA mA S S' r r' sa sb sa' sb'
+    nDom nCod nBody mDom mCod mBody
+    hDomain hCodomain hBodyCompare hF hG e) as cMid.
+  destruct (normal_derivation_atom_sound wfΣ _ hrF) as [tfT cF].
+  destruct (normal_derivation_atom_sound wfΣ _ hrG) as [tgT cG].
+  pose proof (normal_derivation_typing Σ _ hf) as tfA.
+  pose proof (normal_derivation_typing Σ _ hg) as tgA.
+  pose proof (conversion_along_cumul_path Γ Conv f g' TL A
+    (typing_unique_path wfΣ Γ f _ _ tfT tfA)
+    (cumul_Trans typing Σ Γ Conv f f' g' TL
+      (typing_closed_context tfT) cF cMid)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv g g' TR A
+    (typing_unique_path wfΣ Γ g _ _ tgT tgA) cG) as cGRight.
+  eapply cumul_Trans; [exact (typing_closed_context tfA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Theorem deep_normal_lambda_structural_components_step
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g A nA mA S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  structural_type_form nDom -> structural_type_form nCod ->
+  DeepNormalContextComparisonAt Σ nBody ->
+  deep_normal Σ Γ f (nfLambda r sa sb nDom nCod nBody) A nA S ->
+  deep_normal Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) A mA S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  cumulSpec0 typing Σ Γ Conv f g A.
+Proof.
+  intros hDomFrag hCodFrag hBody hf hg e.
+  eapply (deep_normal_lambda_comparison_step wfΣ);
+    [| |exact hBody|exact hf|exact hg|exact e].
+  - intros Γ0 Δ0 X Y q R U hm hX hY eqY.
+    exact (deep_type_structural_context_sound wfΣ Γ0 Δ0 X Y
+      nDom q R U hm hX hY eqY hDomFrag).
+  - intros Γ0 Δ0 X Y q R U hm hX hY eqY.
+    exact (deep_type_structural_context_sound wfΣ Γ0 Δ0 X Y
+      nCod q R U hm hX hY eqY hCodFrag).
+Qed.
+
+Theorem deep_normal_whnf_lambda_atomic_general_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g TL TR nTL nTR S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) TL nTL S ->
+  deep_normal_whnf Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) TR nTR S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  structural_type_form nDom -> structural_type_form nCod ->
+  (∑ atom, normal_atom nBody = Some atom) ->
+  cumulSpec0 typing Σ Γ Conv f g TL.
+Proof.
+  intros hl hr e hDomFrag hCodFrag hBodyAtom.
+  destruct (deep_normal_whnf_lambda_inv Σ Γ f TL nTL S
+    r sa sb nDom nCod nBody hl)
+    as [na [Dom [Cod [eTL [eNL [er [tf [tPi [eS
+      [hDom [hCod hBody]]]]]]]]]]].
+  destruct (deep_normal_whnf_lambda_inv Σ Γ g TR nTR S'
+    r' sa' sb' mDom mCod mBody hr)
+    as [na' [Dom' [Cod' [eTR [eNR [er' [tg [tPi'
+      [eS' [hDom' [hCod' hBody']]]]]]]]]]].
+  subst TL TR nTL nTR r r'.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [ePi eBody].
+  pose proof ePi as ePiCopy.
+  apply andb_true_iff in ePiCopy as [e0 eCod].
+  apply andb_true_iff in e0 as [e1 eDom].
+  apply andb_true_iff in e1 as [e2 eSB].
+  apply andb_true_iff in e2 as [eRel eSA].
+  apply eqb_eq in eRel.
+  pose proof (typing_wf_local tPi) as hwΓ.
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwL.
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na' sa' Dom') Cod' mCod sb' hCod')) as hwR.
+  pose proof (All_local_env_tip hwL).2 as hj.
+  pose proof (deep_type_structural_context_sound wfΣ Γ Γ Dom Dom'
+    nDom mDom sa sa' (normal_ctx_bridge_refl hwΓ)
+    hDom hDom' eDom hDomFrag) as cDom.
+  pose proof (normal_ctx_bridge_vass wfΣ
+    (normal_ctx_bridge_refl hwΓ) hwL hwR eRel cDom eSA) as hmBody.
+  pose proof (deep_type_structural_context_sound wfΣ
+    (Γ ,, vass na sa Dom) (Γ ,, vass na' sa' Dom') Cod Cod'
+    nCod mCod sb sb' hmBody hCod hCod' eCod hCodFrag) as cCod.
+  pose proof (deep_normal_atomic_context_retype wfΣ
+    (Γ ,, vass na sa Dom) (Γ ,, vass na' sa' Dom')
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod') (lift0 1 g) (tRel 0))
+    Cod Cod' nBody mBody nCod mCod sb sb' Cod
+    hmBody hBody hBody' eBody hBodyAtom
+    (normal_derivation_typing Σ _ hBody)) as cBody.
+  assert (eProd : normal_form_eqb Σ
+    (nfProd na.(binder_relevance) sa sb nDom nCod)
+    (nfProd na'.(binder_relevance) sa' sb' mDom mCod) = true)
+    by exact ePi.
+  pose proof (deep_type_product_whnf_structural_components_sound wfΣ
+    Γ Γ (tProd na sa sb Dom Cod) (tProd na' sa' sb' Dom' Cod')
+    na.(binder_relevance) na'.(binder_relevance)
+    sa sb sa' sb' nDom nCod mDom mCod S S'
+    (normal_ctx_bridge_refl hwΓ)
+    (dn_type_prod Σ Γ na sa sb Dom Cod S nDom nCod tPi eS hDom hCod)
+    (dn_type_prod Σ Γ na' sa' sb' Dom' Cod' S' mDom mCod
+      tPi' eS' hDom' hCod') eProd hDomFrag hCodFrag) as cPi.
+  assert (tgLeft : typing Σ Γ g (tProd na sa sb Dom Cod)).
+  { eapply type_Cumul; [exact tg|exact tPi|now apply cumul_Sym]. }
+  pose proof (normal_eta_app_component_transport wfΣ Γ na sa sb
+    Dom Dom' Cod Cod' nCod g hCod tgLeft cDom cCod) as cComponents.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cComponents).2 as tIntermediate.
+  pose proof (normal_ctx_bridge_typing wfΣ hmBody
+    (normal_derivation_typing Σ _ hBody')) as tActual.
+  pose proof (normal_eta_app_annotation_alpha wfΣ Γ na na'
+    sa sb sa' sb' Dom Dom' Cod Cod' nCod g
+    hCod cCod eRel eSA eSB tIntermediate tActual) as cAlpha.
+  assert (cCanonical : cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0)) Cod).
+  { eapply cumul_Trans; [exact (typing_closed_context
+      (normal_derivation_typing Σ _ hBody))|exact cBody|].
+    eapply cumul_Trans; [exact (typing_closed_context
+      (normal_derivation_typing Σ _ hBody))|now apply cumul_Sym|].
+    now apply cumul_Sym. }
+  eapply cumul_η_fun; [exact hj|exact (deep_type_has_type Σ _ _ _ _ hCod)|
+    exact tf|exact tgLeft|exact cCanonical].
+Qed.
+
+Theorem deep_normal_lambda_atomic_general_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g A nA mA S S' r r' sa sb sa' sb'
+      nDom nCod nBody mDom mCod mBody :
+  deep_normal Σ Γ f (nfLambda r sa sb nDom nCod nBody) A nA S ->
+  deep_normal Σ Γ g (nfLambda r' sa' sb' mDom mCod mBody) A mA S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod nBody)
+    (nfLambda r' sa' sb' mDom mCod mBody) = true ->
+  structural_type_form nDom -> structural_type_form nCod ->
+  (∑ atom, normal_atom nBody = Some atom) ->
+  cumulSpec0 typing Σ Γ Conv f g A.
+Proof.
+  intros hf hg e hDomFrag hCodFrag hat.
+  destruct (deep_normal_lambda_reduction_certificate Σ Γ f A nA S
+    r sa sb nDom nCod nBody hf) as [f' [TL [hrF hF]]].
+  destruct (deep_normal_lambda_reduction_certificate Σ Γ g A mA S'
+    r' sa' sb' mDom mCod mBody hg) as [g' [TR [hrG hG]]].
+  pose proof (deep_normal_whnf_lambda_atomic_general_sound wfΣ
+    Γ f' g' TL TR nA mA S S' r r' sa sb sa' sb'
+    nDom nCod nBody mDom mCod mBody hF hG e hDomFrag hCodFrag hat)
+    as cMid.
+  destruct (normal_derivation_atom_sound wfΣ _ hrF) as [tfT cF].
+  destruct (normal_derivation_atom_sound wfΣ _ hrG) as [tgT cG].
+  pose proof (normal_derivation_typing Σ _ hf) as tfA.
+  pose proof (normal_derivation_typing Σ _ hg) as tgA.
+  pose proof (conversion_along_cumul_path Γ Conv f g' TL A
+    (typing_unique_path wfΣ Γ f _ _ tfT tfA)
+    (cumul_Trans typing Σ Γ Conv f f' g' TL
+      (typing_closed_context tfT) cF cMid)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv g g' TR A
+    (typing_unique_path wfΣ Γ g _ _ tgT tgA) cG) as cGRight.
+  eapply cumul_Trans; [exact (typing_closed_context tfA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Theorem deep_normal_whnf_lambda_proof_body_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g TL TR nTL nTR S S' r r' sa sb sa' sb'
+      nDom nCod p mDom mCod q :
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod (nfProof p)) TL nTL S ->
+  deep_normal_whnf Σ Γ g (nfLambda r' sa' sb' mDom mCod (nfProof q)) TR nTR S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod (nfProof p))
+    (nfLambda r' sa' sb' mDom mCod (nfProof q)) = true ->
+  structural_type_form nDom -> structural_type_form nCod ->
+  cumulSpec0 typing Σ Γ Conv f g TL.
+Proof.
+  intros hl hr e hDomFrag hCodFrag.
+  destruct (deep_normal_whnf_lambda_inv Σ Γ f TL nTL S
+    r sa sb nDom nCod (nfProof p) hl)
+    as [na [Dom [Cod [eTL [eNL [er [tf [tPi [eS
+      [hDom [hCod hBody]]]]]]]]]]].
+  destruct (deep_normal_whnf_lambda_inv Σ Γ g TR nTR S'
+    r' sa' sb' mDom mCod (nfProof q) hr)
+    as [na' [Dom' [Cod' [eTR [eNR [er' [tg [tPi'
+      [eS' [hDom' [hCod' hBody']]]]]]]]]]].
+  subst TL TR nTL nTR r r'.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [ePi _].
+  pose proof (typing_wf_local tPi) as hwΓ.
+  pose proof (typing_wf_local (deep_type_has_type Σ
+    (Γ ,, vass na sa Dom) Cod nCod sb hCod)) as hwCod.
+  pose proof (All_local_env_tip hwCod).2 as hj.
+  assert (eProd : normal_form_eqb Σ
+    (nfProd na.(binder_relevance) sa sb nDom nCod)
+    (nfProd na'.(binder_relevance) sa' sb' mDom mCod) = true)
+    by exact ePi.
+  pose proof (deep_type_product_whnf_structural_components_sound wfΣ
+    Γ Γ (tProd na sa sb Dom Cod) (tProd na' sa' sb' Dom' Cod')
+    na.(binder_relevance) na'.(binder_relevance)
+    sa sb sa' sb' nDom nCod mDom mCod S S'
+    (normal_ctx_bridge_refl hwΓ)
+    (dn_type_prod Σ Γ na sa sb Dom Cod S nDom nCod tPi eS hDom hCod)
+    (dn_type_prod Σ Γ na' sa' sb' Dom' Cod' S' mDom mCod
+      tPi' eS' hDom' hCod') eProd hDomFrag hCodFrag) as cPi.
+  assert (tgLeft : typing Σ Γ g (tProd na sa sb Dom Cod)).
+  { eapply type_Cumul; [exact tg|exact tPi|now apply cumul_Sym]. }
+  destruct (normal_derivation_proof_sound Σ _ hBody p eq_refl)
+    as [tBody irrCod].
+  pose proof (normal_eta_body_typing wfΣ Γ na sa sb Dom Cod nCod g
+    hCod tgLeft) as tBodyG.
+  assert (cBody : cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+    (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0)) Cod)
+    by now apply cumul_PI.
+  eapply cumul_η_fun; [exact hj|exact (deep_type_has_type Σ _ _ _ _ hCod)|
+    exact tf|exact tgLeft|exact cBody].
+Qed.
+
+Theorem deep_normal_lambda_proof_body_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ f g A nA mA S S' r r' sa sb sa' sb'
+      nDom nCod p mDom mCod q :
+  deep_normal Σ Γ f (nfLambda r sa sb nDom nCod (nfProof p)) A nA S ->
+  deep_normal Σ Γ g (nfLambda r' sa' sb' mDom mCod (nfProof q)) A mA S' ->
+  normal_form_eqb Σ (nfLambda r sa sb nDom nCod (nfProof p))
+    (nfLambda r' sa' sb' mDom mCod (nfProof q)) = true ->
+  structural_type_form nDom -> structural_type_form nCod ->
+  cumulSpec0 typing Σ Γ Conv f g A.
+Proof.
+  intros hf hg e hDomFrag hCodFrag.
+  destruct (deep_normal_lambda_reduction_certificate Σ Γ f A nA S
+    r sa sb nDom nCod (nfProof p) hf) as [f' [TL [hrF hF]]].
+  destruct (deep_normal_lambda_reduction_certificate Σ Γ g A mA S'
+    r' sa' sb' mDom mCod (nfProof q) hg) as [g' [TR [hrG hG]]].
+  pose proof (deep_normal_whnf_lambda_proof_body_sound wfΣ
+    Γ f' g' TL TR nA mA S S' r r' sa sb sa' sb'
+    nDom nCod p mDom mCod q hF hG e hDomFrag hCodFrag) as cMid.
+  destruct (normal_derivation_atom_sound wfΣ _ hrF) as [tfT cF].
+  destruct (normal_derivation_atom_sound wfΣ _ hrG) as [tgT cG].
+  pose proof (normal_derivation_typing Σ _ hf) as tfA.
+  pose proof (normal_derivation_typing Σ _ hg) as tgA.
+  pose proof (conversion_along_cumul_path Γ Conv f g' TL A
+    (typing_unique_path wfΣ Γ f _ _ tfT tfA)
+    (cumul_Trans typing Σ Γ Conv f f' g' TL
+      (typing_closed_context tfT) cF cMid)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv g g' TR A
+    (typing_unique_path wfΣ Γ g _ _ tgT tgA) cG) as cGRight.
+  eapply cumul_Trans; [exact (typing_closed_context tfA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Inductive normal_sound_fragment : normal_form -> Type :=
+| nsf_atom n atom : normal_atom n = Some atom -> normal_sound_fragment n
+| nsf_proof p : normal_sound_fragment (nfProof p)
+| nsf_product r sa sb dom cod :
+    structural_type_form dom -> structural_type_form cod ->
+    normal_sound_fragment (nfProd r sa sb dom cod)
+| nsf_ind i u args : atomic_arg_forms args ->
+    normal_sound_fragment (nfInd i (normal_instance u) args)
+| nsf_construct i k u args : k <> 0 -> atomic_arg_forms args ->
+    normal_sound_fragment (nfConstruct i k (normal_instance u) args)
+| nsf_lambda_proof r sa sb dom cod p :
+    structural_type_form dom -> structural_type_form cod ->
+    normal_sound_fragment (nfLambda r sa sb dom cod (nfProof p))
+| nsf_lambda_atom r sa sb dom cod body :
+    structural_type_form dom -> structural_type_form cod ->
+    (∑ atom, normal_atom body = Some atom) ->
+    normal_sound_fragment (nfLambda r sa sb dom cod body).
+
+Theorem deep_normal_comparison_sound_fragment
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A n m nA mA s s' :
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ u m A mA s' ->
+  normal_form_eqb Σ n m = true ->
+  normal_sound_fragment n ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht hu e hf.
+  destruct hf.
+  - eapply (deep_normal_comparison_sound_atomic_or_proof wfΣ);
+      [exact ht|exact hu|exact e|].
+    left. exists atom. exact e0.
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    exact (deep_normal_proof_comparison_sound Σ Γ t u A nA mA p m s s' ht hu).
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    eapply (deep_normal_product_structural_comparison_sound wfΣ);
+      [exact ht|exact hu|exact e|exact s0|exact s1].
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    pose proof e as eCopy.
+    apply andb_true_iff in eCopy as [e0 eArgs].
+    apply andb_true_iff in e0 as [ei eInst].
+    apply eqb_eq in ei. subst.
+    destruct (normal_instance_eqb_shape Σ u0 _ eInst) as [v ->].
+    eapply (deep_normal_ind_atomic_args_comparison_sound wfΣ);
+      [exact ht|exact hu|exact e|exact a].
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    pose proof e as eCopy.
+    apply andb_true_iff in eCopy as [e0 eArgs].
+    apply andb_true_iff in e0 as [e1 eInst].
+    apply andb_true_iff in e1 as [ei ek].
+    apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst.
+    destruct (normal_instance_eqb_shape Σ u0 _ eInst) as [v ->].
+    eapply (deep_normal_construct_positive_atomic_args_sound wfΣ);
+      [eassumption|exact ht|exact hu|exact e|eassumption].
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    destruct m3; cbn [normal_form_eqb] in e;
+      try solve [rw andb_false_r in e; discriminate e].
+    eapply (deep_normal_lambda_proof_body_sound wfΣ);
+      [exact ht|exact hu|exact e|exact s0|exact s1].
+  - destruct m; cbn [normal_form_eqb] in e; try discriminate.
+    eapply (deep_normal_lambda_atomic_general_sound wfΣ);
+      [exact ht|exact hu|exact e|exact s0|exact s1|exact s2].
 Qed.
