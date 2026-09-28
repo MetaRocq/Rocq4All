@@ -6,7 +6,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumulativitySpec
   PCUICGlobalEnv PCUICWfUniverses PCUICClosedTyp
-  PCUICEndpointTyping.
+  PCUICEndpointTyping PCUICContextConversionTyp PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
@@ -24,6 +24,67 @@ Definition DeepNormalComparisonSound {cf : checker_flags}
     deep_normal Σ Γ u m A mA s' ->
     normal_form_eqb Σ n m = true ->
     cumulSpec0 typing Σ Γ Conv t u A.
+
+(** A comparison under a binder moves the right normalization derivation
+    into the left context.  Keeping declaration bodies fixed is necessary
+    for the reductions of relative variables to agree. *)
+Definition normal_ctx_bodies_eq (Δ Γ : context) : Prop :=
+  forall i, option_map decl_body (nth_error Δ i) =
+    option_map decl_body (nth_error Γ i).
+
+Lemma normal_ctx_bodies_eq_refl {Γ} : normal_ctx_bodies_eq Γ Γ.
+Proof. intro i; reflexivity. Qed.
+
+Lemma normal_ctx_bodies_eq_snoc {Δ Γ d d'} :
+  normal_ctx_bodies_eq Δ Γ -> decl_body d = decl_body d' ->
+  normal_ctx_bodies_eq (Δ ,, d) (Γ ,, d').
+Proof. intros h e [|i]; cbn; [now rw e|exact (h i)]. Qed.
+
+Definition normal_ctx_move {cf : checker_flags} (Σ : global_env_ext)
+    (Δ Γ : context) : Type :=
+  cumul_ctx Σ Δ Γ × wf_local Σ Δ × normal_ctx_bodies_eq Δ Γ.
+
+Lemma normal_ctx_move_refl {cf : checker_flags} {Σ : global_env_ext} {Γ} :
+  wf_local Σ Γ -> normal_ctx_move Σ Γ Γ.
+Proof.
+  intro h. split; [exact (cumul_ctx_pb_refl h)|].
+  split; [exact h|exact normal_ctx_bodies_eq_refl].
+Qed.
+
+Lemma normal_ctx_move_typing {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Δ Γ t A} :
+  normal_ctx_move Σ Δ Γ -> typing Σ Γ t A -> typing Σ Δ t A.
+Proof.
+  intros [hc [hw _]] ht.
+  exact (context_cumulativity_typing hc hw ht).
+Qed.
+
+Lemma normal_ctx_move_cumul {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Δ Γ pb t u A} :
+  normal_ctx_move Σ Δ Γ ->
+  cumulSpec0 typing Σ Γ pb t u A ->
+  cumulSpec0 typing Σ Δ pb t u A.
+Proof.
+  intros [hc [hw _]] h.
+  exact (context_cumulativity_cumulSpec0 hc hw h).
+Qed.
+
+Lemma normal_ctx_move_vass {cf : checker_flags} {Σ : global_env_ext}
+    {Δ Γ na na' s A A'} :
+  normal_ctx_move Σ Δ Γ ->
+  wf_local Σ (Δ ,, vass na' s A') ->
+  eq_binder_annot na' na ->
+  cumulSpec0 typing Σ Δ Conv A' A (tSort s) ->
+  typing Σ Δ A (tSort s) ->
+  normal_ctx_move Σ (Δ ,, vass na' s A') (Γ ,, vass na s A).
+Proof.
+  intros [hc [hw hb]] hw' e hAA' hA. split; [|split].
+  - constructor; [exact hc|].
+    eapply all_decls_alpha_vass; [exact e|].
+    split; [eapply cumulSpec0_change_pb; exact hAA'|exact hA].
+  - exact hw'.
+  - apply normal_ctx_bodies_eq_snoc; [exact hb|reflexivity].
+Qed.
 
 Definition neutral_nf (n : normal_form) : bool :=
   match n with
@@ -159,6 +220,76 @@ Proof.
   eapply type_Cumul; [exact h|apply type_Sort; [exact wfΓ|exact ws]|].
   apply sort_eqb_conv; [exact wfΓ|exact ws'|exact ws|].
   now apply normal_sort_eqb_sym.
+Qed.
+
+Lemma normal_product_components_conv
+    {Γ na na' sA sB A A' B B' S nB} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  eq_binder_annot na na' ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na' sA sB A' B') (tSort S).
+Proof.
+  intros hj hprod hB e cA cB eS.
+  pose proof (deep_type_has_type Σ _ _ _ _ hB) as hBty.
+  pose proof (type_Prod Σ Γ na A B sA sB hj hBty) as hcanonical.
+  pose proof (typing_wf_sort wfΣ hprod) as wS.
+  pose proof (typing_wf_sort wfΣ hcanonical) as wCanonical.
+  eapply conv_retype_sort_eqb; [exact (typing_wf_local hprod)|exact wS|
+    exact wCanonical|exact eS|].
+  now apply cumul_Prod.
+Qed.
+
+(** After component congruence has produced a product with the left sorts,
+    alpha conversion changes the stored sorts to the right ones. *)
+Lemma normal_product_annotation_alpha
+    {Γ na na' sA sA' sB sB' A B S} :
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  typing Σ Γ (tProd na' sA' sB' A B) (tSort S) ->
+  eq_binder_annot na na' ->
+  normal_sort_eqb Σ sA sA' = true ->
+  normal_sort_eqb Σ sB sB' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na' sA' sB' A B) (tSort S).
+Proof.
+  intros ht hu e eA eB.
+  eapply cumul_Alpha; [exact ht|exact hu|].
+  constructor; [exact e|now apply normal_sort_eqb_spec|
+    now apply normal_sort_eqb_spec|reflexivity|reflexivity].
+Qed.
+
+Lemma normal_product_comparison_from_components
+    {Γ na na' sA sA' sB sB' A A' B B' S S' nB} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  typing Σ Γ (tProd na' sA' sB' A' B') (tSort S') ->
+  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  eq_binder_annot na na' ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ->
+  normal_sort_eqb Σ sA sA' = true ->
+  normal_sort_eqb Σ sB sB' = true ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_sort_eqb Σ S' (Sort.sort_of_product sA' sB') = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na' sA' sB' A' B') (tSort S).
+Proof.
+  intros hj hLeft hRight hB e cA cB eA eB eS eS'.
+  pose proof (normal_product_components_conv hj hLeft hB e cA cB eS) as hMid.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hMid).2 as hMidTyped.
+  assert (eSS' : normal_sort_eqb Σ S S' = true).
+  { eapply normal_sort_eqb_trans; [exact eS|].
+    eapply normal_sort_eqb_trans.
+    - exact (normal_sort_eqb_product Σ _ _ _ _ eA eB).
+    - now apply normal_sort_eqb_sym. }
+  pose proof (typing_retype_sort_eqb (typing_wf_sort wfΣ hLeft)
+    eSS' hRight) as hRightTyped.
+  eapply cumul_Trans; [exact (typing_closed_context hLeft)|exact hMid|].
+  exact (normal_product_annotation_alpha hMidTyped hRightTyped eq_refl eA eB).
 Qed.
 
 Lemma normal_derivation_atom_sound j (h : normal_derivation Σ j) :
