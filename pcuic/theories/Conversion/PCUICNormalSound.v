@@ -5087,6 +5087,23 @@ Proof.
   etransitivity; [exact convpctx|]. symmetry. exact convpctx'.
 Qed.
 
+(** A comparison may be read at any type its left side has: the two types are
+    joined by the uniqueness of a term's type, and the comparison travels
+    along that join.  A neutral case needs this twice, once for its scrutinee,
+    whose comparison arrives at the type the walk assigned it rather than at
+    the inductive it is eliminated at, and once for the node itself, whose
+    congruence concludes at the result type rather than at the type the
+    derivation records. *)
+Lemma conversion_retype {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ pb t u A B} :
+  cumulSpec0 typing Σ Γ pb t u A -> typing Σ Γ t B ->
+  cumulSpec0 typing Σ Γ pb t u B.
+Proof.
+  intros h htB.
+  exact (conversion_along_cumul_path Γ pb t u A B
+    (typing_unique_path wfΣ Γ t A B (cumul_typing wfΣ _ _ _ _ _ h).1 htB) h).
+Qed.
+
 (** The case congruence at one context.  Every premise of the congruence is
     either a comparison of a component or data of one of the two sides; the
     only work left is to move the right predicate context's judgements onto
