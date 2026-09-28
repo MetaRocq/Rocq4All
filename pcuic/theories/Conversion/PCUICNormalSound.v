@@ -436,17 +436,18 @@ Proof.
   now apply normal_sort_eqb_sym.
 Qed.
 
-Lemma normal_ctx_bridge_vass {Γ Δ na na' s s' A A'} :
-  normal_ctx_bridge Σ Γ Δ ->
+Lemma normal_ctx_bridge_vass_at {Γ Δ Ξ na na' s s' A A'} :
+  normal_ctx_move Σ Γ Ξ -> normal_ctx_data_eq Δ Ξ -> wf_local Σ Ξ ->
   wf_local Σ (Γ ,, vass na s A) ->
   wf_local Σ (Δ ,, vass na' s' A') ->
   eq_binder_annot na na' ->
   cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
   normal_sort_eqb Σ s s' = true ->
-  normal_ctx_bridge Σ
-    (Γ ,, vass na s A) (Δ ,, vass na' s' A').
+  (normal_ctx_move Σ (Γ ,, vass na s A) (Ξ ,, vass na' s A') ×
+   normal_ctx_data_eq (Δ ,, vass na' s' A') (Ξ ,, vass na' s A') ×
+   wf_local Σ (Ξ ,, vass na' s A'))%type.
 Proof.
-  intros [Ξ [hm [he hwΞ]]] hwL hwR er cA es.
+  intros hm he hwΞ hwL hwR er cA es.
   pose proof (All_local_env_tip hwL).2 as hjL.
   pose proof (All_local_env_tip hwR).2 as hjR.
   pose proof (typing_wf_sort wfΣ (ept_vass_typ hjL)) as ws.
@@ -464,27 +465,43 @@ Proof.
   assert (hwΞ' : wf_local Σ (Ξ ,, vass na' s A')).
   { apply All_local_env_snoc; [exact hwΞ|].
     cbn. exact hjΞ. }
-  exists (Ξ ,, vass na' s A'). split; [|split].
+  split; [|split].
   - eapply normal_ctx_move_vass; [exact hm|exact hwL|exact er|exact cA|].
     exact (cumul_typing wfΣ _ _ _ _ _ cA).2.
   - apply normal_ctx_data_eq_snoc; [exact he|reflexivity|reflexivity].
   - exact hwΞ'.
 Qed.
 
+Lemma normal_ctx_bridge_vass {Γ Δ na na' s s' A A'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  wf_local Σ (Γ ,, vass na s A) ->
+  wf_local Σ (Δ ,, vass na' s' A') ->
+  eq_binder_annot na na' ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+  normal_sort_eqb Σ s s' = true ->
+  normal_ctx_bridge Σ (Γ ,, vass na s A) (Δ ,, vass na' s' A').
+Proof.
+  intros [Ξ [hm [he hwΞ]]] hwL hwR er cA es.
+  exists (Ξ ,, vass na' s A').
+  exact (normal_ctx_bridge_vass_at hm he hwΞ hwL hwR er cA es).
+Qed.
+
 (** The same bridge step for a let declaration.  The two bodies are only
     compared, which is what two contexts computed from compared parameters
     provide. *)
-Lemma normal_ctx_bridge_vdef {Γ Δ na na' s s' b b' A A'} :
-  normal_ctx_bridge Σ Γ Δ ->
+Lemma normal_ctx_bridge_vdef_at {Γ Δ Ξ na na' s s' b b' A A'} :
+  normal_ctx_move Σ Γ Ξ -> normal_ctx_data_eq Δ Ξ -> wf_local Σ Ξ ->
   wf_local Σ (Γ ,, vdef na s b A) ->
   wf_local Σ (Δ ,, vdef na' s' b' A') ->
   eq_binder_annot na na' ->
   cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
   cumulSpec0 typing Σ Γ Conv b b' A ->
   normal_sort_eqb Σ s s' = true ->
-  normal_ctx_bridge Σ (Γ ,, vdef na s b A) (Δ ,, vdef na' s' b' A').
+  (normal_ctx_move Σ (Γ ,, vdef na s b A) (Ξ ,, vdef na' s b' A') ×
+   normal_ctx_data_eq (Δ ,, vdef na' s' b' A') (Ξ ,, vdef na' s b' A') ×
+   wf_local Σ (Ξ ,, vdef na' s b' A'))%type.
 Proof.
-  intros [Ξ [hm [he hwΞ]]] hwL hwR er cA cb es.
+  intros hm he hwΞ hwL hwR er cA cb es.
   pose proof (All_local_env_tip hwL).2 as hjL.
   pose proof (All_local_env_tip hwR).2 as hjR.
   cbn in hjL, hjR.
@@ -503,11 +520,26 @@ Proof.
   { apply All_local_env_snoc; [exact hwΞ|].
     cbn. split; [exact htRΞ|].
     exists s. exact (hARΞs, (conj eq_refl hr')). }
-  exists (Ξ ,, vdef na' s b' A'). split; [|split].
+  split; [|split].
   - exact (normal_ctx_move_vdef wfΣ hm hwL er cb cA
       (cumul_typing wfΣ _ _ _ _ _ cA).2).
   - apply normal_ctx_data_eq_snoc; [exact he|reflexivity|reflexivity].
   - exact hwΞ'.
+Qed.
+
+Lemma normal_ctx_bridge_vdef {Γ Δ na na' s s' b b' A A'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  wf_local Σ (Γ ,, vdef na s b A) ->
+  wf_local Σ (Δ ,, vdef na' s' b' A') ->
+  eq_binder_annot na na' ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+  cumulSpec0 typing Σ Γ Conv b b' A ->
+  normal_sort_eqb Σ s s' = true ->
+  normal_ctx_bridge Σ (Γ ,, vdef na s b A) (Δ ,, vdef na' s' b' A').
+Proof.
+  intros [Ξ [hm [he hwΞ]]] hwL hwR er cA cb es.
+  exists (Ξ ,, vdef na' s b' A').
+  exact (normal_ctx_bridge_vdef_at hm he hwΞ hwL hwR er cA cb es).
 Qed.
 
 Lemma normal_conversion_retype_sort {Γ t u s s'} :
@@ -4244,22 +4276,23 @@ Fixpoint context_comparison_sound {cf : checker_flags}
 
 (** Two contexts whose normal forms agree extend the bridge.  This is what
     lets a comparison go under the binders a case or a fixed point opens. *)
-Theorem deep_context_bridge {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Θ :
+Theorem deep_context_bridge_ext {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Ξ0 Θ :
   forall Θ' nΘ nΘ',
-  normal_ctx_bridge Σ Γ Δ ->
+  normal_ctx_move Σ Γ Ξ0 -> normal_ctx_data_eq Δ Ξ0 -> wf_local Σ Ξ0 ->
   wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ') ->
   deep_context Σ Γ Θ nΘ ->
   deep_context Σ Δ Θ' nΘ' ->
   normal_form_eqb Σ nΘ nΘ' = true ->
   context_comparison_sound Σ nΘ ->
-  normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ').
+  ∑ Ξ, normal_ctx_move Σ (Γ ,,, Θ) (Ξ0 ,,, Ξ) ×
+       normal_ctx_data_eq Θ' Ξ × wf_local Σ (Ξ0 ,,, Ξ).
 Proof.
   induction Θ as [|d Θ ih];
-    intros Θ' nΘ nΘ' hm hwL hwR hL hR e hsound.
+    intros Θ' nΘ nΘ' hm0 he0 hw0 hwL hwR hL hR e hsound.
   - pose proof ((normal_derivation_context_inv Σ _ hL).1 eq_refl) as ->.
     destruct Θ' as [|d' Θ'].
-    + exact hm.
+    + exact (existT _ ([] : context) (hm0, (normal_ctx_data_eq_refl, hw0))).
     + destruct d' as [na' [b'|] A' s'].
       * destruct ((normal_derivation_context_inv Σ _ hR).2.2 na' s' b' A' Θ'
           eq_refl) as [nA' [nb' [nΘ0 [-> _]]]].
@@ -4287,12 +4320,21 @@ Proof.
            destruct hsound as [hTA [hNb hrest]].
            pose proof (All_local_env_tip hwL).1 as hwLΘ.
            pose proof (All_local_env_tip hwR).1 as hwRΘ.
-           pose proof (ih Θ' nΘ0 nΘ0' hm hwLΘ hwRΘ hΘ hΘ' eTail hrest) as hmΘ.
+           destruct (ih Θ' nΘ0 nΘ0' hm0 he0 hw0 hwLΘ hwRΘ hΘ hΘ' eTail hrest)
+             as [Ξ [hmΞ [heΞ hwΞ]]].
+           assert (heF : normal_ctx_data_eq (Δ ,,, Θ') (Ξ0 ,,, Ξ))
+             by (unfold app_context; apply All2_app;
+                 [exact heΞ|exact he0]).
+           assert (hmΘ : normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ'))
+             by (exists (Ξ0 ,,, Ξ); exact (hmΞ, (heF, hwΞ))).
            pose proof (hTA (Γ ,,, Θ) (Δ ,,, Θ') A A' nA' sd sd'
              hmΘ hA hA' eType) as cA.
            pose proof (hNb (Γ ,,, Θ) (Δ ,,, Θ') b b' A A' nb' nA nA' sd sd' A
              hmΘ hb hb' eBody (normal_derivation_typing Σ _ hb)) as cb.
-           exact (normal_ctx_bridge_vdef wfΣ hmΘ hwL hwR eRel cA cb eSort).
+           destruct (normal_ctx_bridge_vdef_at wfΣ hmΞ heF hwΞ hwL hwR eRel
+             cA cb eSort) as [hmStep [_ hwStep]].
+           refine (existT _ (Ξ ,, vdef na' sd b' A') (hmStep, (_, hwStep))).
+           apply normal_ctx_data_eq_snoc; [exact heΞ|reflexivity|reflexivity].
         -- destruct ((normal_derivation_context_inv Σ _ hR).2.1
              na' sd' A' Θ' eq_refl) as [nA' [nΘ0' [-> _]]].
            discriminate e.
@@ -4316,10 +4358,37 @@ Proof.
            destruct hsound as [hTA hrest].
            pose proof (All_local_env_tip hwL).1 as hwLΘ.
            pose proof (All_local_env_tip hwR).1 as hwRΘ.
-           pose proof (ih Θ' nΘ0 nΘ0' hm hwLΘ hwRΘ hΘ hΘ' eTail hrest) as hmΘ.
+           destruct (ih Θ' nΘ0 nΘ0' hm0 he0 hw0 hwLΘ hwRΘ hΘ hΘ' eTail hrest)
+             as [Ξ [hmΞ [heΞ hwΞ]]].
+           assert (heF : normal_ctx_data_eq (Δ ,,, Θ') (Ξ0 ,,, Ξ))
+             by (unfold app_context; apply All2_app;
+                 [exact heΞ|exact he0]).
+           assert (hmΘ : normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ'))
+             by (exists (Ξ0 ,,, Ξ); exact (hmΞ, (heF, hwΞ))).
            pose proof (hTA (Γ ,,, Θ) (Δ ,,, Θ') A A' nA' sd sd'
              hmΘ hA hA' eType) as cA.
-           exact (normal_ctx_bridge_vass wfΣ hmΘ hwL hwR eRel cA eSort).
+           destruct (normal_ctx_bridge_vass_at wfΣ hmΞ heF hwΞ hwL hwR eRel
+             cA eSort) as [hmStep [_ hwStep]].
+           refine (existT _ (Ξ ,, vass na' sd A') (hmStep, (_, hwStep))).
+           apply normal_ctx_data_eq_snoc; [exact heΞ|reflexivity|reflexivity].
+Qed.
+
+Theorem deep_context_bridge {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Θ :
+  forall Θ' nΘ nΘ',
+  normal_ctx_bridge Σ Γ Δ ->
+  wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ') ->
+  deep_context Σ Γ Θ nΘ ->
+  deep_context Σ Δ Θ' nΘ' ->
+  normal_form_eqb Σ nΘ nΘ' = true ->
+  context_comparison_sound Σ nΘ ->
+  normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ').
+Proof.
+  intros Θ' nΘ nΘ' [Ξ0 [hm0 [he0 hw0]]] hwL hwR hL hR e hsound.
+  destruct (deep_context_bridge_ext wfΣ Γ Δ Ξ0 Θ Θ' nΘ nΘ'
+    hm0 he0 hw0 hwL hwR hL hR e hsound) as [Ξ [hmΞ [heΞ hwΞ]]].
+  exists (Ξ0 ,,, Ξ). split; [exact hmΞ|split; [|exact hwΞ]].
+  unfold app_context. apply All2_app; [exact heΞ|exact he0].
 Qed.
 
 (** The branch types the walk visits, in the order it visits them. *)
