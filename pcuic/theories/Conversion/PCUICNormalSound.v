@@ -2858,6 +2858,7 @@ Lemma normal_derivation_neutral_app_inv {cf : checker_flags}
   ∑ na A B f a S,
     t = tApp na sa sb A B f a ×
     na.(binder_relevance) = r ×
+    lift_typing typing Σ Γ (j_vass_s na A sa) ×
     normal_derivation Σ (nj_neutral Γ f nf (tProd na sa sb A B) S) ×
     deep_type Σ Γ A nA sa ×
     deep_type Σ (Γ ,, vass na sa A) B nB sb ×
@@ -2866,7 +2867,101 @@ Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H as er esa esb enf enA enB enarg. subst.
   exists na, A, B, f, a, S.
-  repeat split; try reflexivity; eassumption.
+  refine (eq_refl, (eq_refl, (l, (h2, (h3, (h4, h5)))))).
+Qed.
+
+Lemma normal_app_annotation_alpha {cf : checker_flags}
+    {Σ : global_env_ext} Γ na na' sa sa' sb sb' A B f a T :
+  typing Σ Γ (tApp na sa sb A B f a) T ->
+  typing Σ Γ (tApp na' sa' sb' A B f a) T ->
+  eq_binder_annot na na' ->
+  normal_sort_eqb Σ sa sa' = true ->
+  normal_sort_eqb Σ sb sb' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A B f a) T.
+Proof.
+  intros ht hu en ea eb.
+  eapply cumul_Alpha; [exact ht|exact hu|].
+  eapply eq_App; try reflexivity; [exact en| |].
+  - now apply normal_sort_eqb_spec.
+  - now apply normal_sort_eqb_spec.
+Qed.
+
+Lemma normal_app_comparison_step {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na na' sa sa' sb sb' A A' B B' f g a b T :
+  lift_typing typing Σ Γ (j_vass_s na A sa) ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+  cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
+  cumulSpec0 typing Σ Γ Conv a b A ->
+  typing Σ Γ (tApp na sa sb A B f a) T ->
+  typing Σ Γ (tApp na' sa' sb' A' B' g b) T ->
+  eq_binder_annot na na' ->
+  normal_sort_eqb Σ sa sa' = true ->
+  normal_sort_eqb Σ sb sb' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) T.
+Proof.
+  intros hj cA cB cF cArg ht hu en ea eb.
+  pose proof (cumul_App typing Σ Γ Conv na f g a b A A' B B' sa sb
+    hj cA cB cF cArg) as hStep.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hStep).1 as hCanonical.
+  pose proof (conversion_along_cumul_path Γ Conv
+    (tApp na sa sb A B f a) (tApp na sa sb A' B' g b)
+    (B{0 := a}) T
+    (typing_unique_path wfΣ Γ _ _ _ hCanonical ht) hStep) as hStepT.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hStepT).2 as hMid.
+  pose proof (normal_app_annotation_alpha Γ na na' sa sa' sb sb'
+    A' B' g b T hMid hu en ea eb) as hAlpha.
+  eapply cumul_Trans; [exact (typing_closed_context ht)|exact hStepT|exact hAlpha].
+Qed.
+
+Theorem normal_app_atomic_components_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ na na' sa sa' sb sb' A B f g a b
+      nf mf narg marg nA nB S S' T :
+  lift_typing typing Σ Γ (j_vass_s na A sa) ->
+  normal_derivation Σ (nj_neutral Γ f nf (tProd na sa sb A B) S) ->
+  normal_derivation Σ (nj_neutral Γ g mf (tProd na sa sb A B) S') ->
+  deep_type Σ Γ A nA sa ->
+  deep_type Σ (Γ ,, vass na sa A) B nB sb ->
+  deep_normal Σ Γ a narg A nA sa ->
+  deep_normal Σ Γ b marg A nA sa ->
+  normal_form_eqb Σ nf mf = true ->
+  normal_form_eqb Σ narg marg = true ->
+  (∑ x, normal_atom nf = Some x) ->
+  (∑ x, normal_atom narg = Some x) ->
+  typing Σ Γ (tApp na sa sb A B f a) T ->
+  typing Σ Γ (tApp na' sa' sb' A B g b) T ->
+  eq_binder_annot na na' ->
+  normal_sort_eqb Σ sa sa' = true ->
+  normal_sort_eqb Σ sb sb' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A B g b) T.
+Proof.
+  intros hj hf hg hA hB ha hb ef ea [x hx] hat ht hu en esa esb.
+  destruct (normal_atom_eqb_shape Σ nf mf x hx ef) as [y hy].
+  destruct (normal_derivation_atom_sound wfΣ _ hf x hx) as [tx cfx].
+  destruct (normal_derivation_atom_sound wfΣ _ hg y hy) as [ty cgy].
+  pose proof (normal_atoms_eqb_sound wfΣ Γ nf mf x y
+    (tProd na sa sb A B) tx ty hx hy ef) as cxy.
+  pose proof (cumul_Trans typing Σ Γ Conv f x y
+    (tProd na sa sb A B)
+    (typing_closed_context (normal_derivation_typing Σ _ hf)) cfx cxy) as cfy.
+  pose proof (cumul_Trans typing Σ Γ Conv f y g
+    (tProd na sa sb A B)
+    (typing_closed_context (normal_derivation_typing Σ _ hf)) cfy
+    (cumul_Sym typing Σ Γ Conv g y (tProd na sa sb A B) cgy)) as cfg.
+  pose proof (deep_normal_atomic_retype wfΣ Γ a b A A narg marg
+    nA nA sa sa A ha hb ea hat (normal_derivation_typing Σ _ ha)) as cab.
+  eapply (normal_app_comparison_step wfΣ Γ na na' sa sa' sb sb'
+    A A B B f g a b T);
+    [exact hj|exact (cumul_Refl typing Σ Γ Conv A (tSort sa)
+      (deep_type_has_type Σ _ _ _ _ hA))|
+     exact (cumul_Refl typing Σ (Γ ,, vass na sa A) Conv B (tSort sb)
+       (deep_type_has_type Σ _ _ _ _ hB))|
+     exact cfg|exact cab|exact ht|exact hu|exact en|exact esa|exact esb].
 Qed.
 
 Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
@@ -2916,15 +3011,14 @@ Qed.
 
 Lemma normal_projection_comparison_step {cf : checker_flags}
     {Σ : global_env_ext}
-    Γ p u params params' s c c' md id cd pd nparams nparams' :
+    Γ p u params params' s c c' md id cd pd nparams nparams' Ξ :
   NormalArgPairSound Σ ->
   declared_projection Σ p md id cd pd ->
   #|params| = md.(ind_npars) ->
   typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
   deep_args Σ Γ params
     (List.rev (subst_instance u (ind_params md : context))) nparams ->
-  deep_args Σ Γ params'
-    (List.rev (subst_instance u (ind_params md : context))) nparams' ->
+  deep_args Σ Γ params' Ξ nparams' ->
   normal_form_eqb Σ nparams nparams' = true ->
   cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
   compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
@@ -2987,6 +3081,43 @@ Proof.
     (List.rev (subst_instance v (ind_params md : context)))
     hd hlen hSort ha hb e hat hc hs)
     as hStep.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hStep).1 as hCanon.
+  pose proof (conversion_along_cumul_path Γ Conv
+    (tProj p u params s c) (tProj p u params' s c')
+    (subst0 (c :: List.rev params) pd.(proj_type)@[u]) A
+    (typing_unique_path wfΣ Γ _ _ _ hCanon ht) hStep) as hStepA.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hStepA).2 as hMid.
+  pose proof (normal_projection_annotation_alpha Γ p u v params' s s' c' A
+    hMid hu ei es) as hAlpha.
+  eapply cumul_Trans; [exact (typing_closed_context ht)|exact hStepA|exact hAlpha].
+Qed.
+
+Lemma normal_projection_instance_comparison_step {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ p u v params params' s s' c c' md id cd pd nparams nparams' A :
+  NormalArgPairSound Σ ->
+  declared_projection Σ p md id cd pd ->
+  #|params| = md.(ind_npars) ->
+  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
+  deep_args Σ Γ params
+    (List.rev (subst_instance u (ind_params md : context))) nparams ->
+  deep_args Σ Γ params'
+    (List.rev (subst_instance v (ind_params md : context))) nparams' ->
+  normal_form_eqb Σ nparams nparams' = true ->
+  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
+  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
+  typing Σ Γ (tProj p u params s c) A ->
+  typing Σ Γ (tProj p v params' s' c') A ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  normal_sort_eqb Σ s s' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u params s c) (tProj p v params' s' c') A.
+Proof.
+  intros hPair hd hlen hSort ha hb e hc hs ht hu ei es.
+  pose proof (normal_projection_comparison_step Γ p u params params'
+    s c c' md id cd pd nparams nparams'
+    (List.rev (subst_instance v (ind_params md : context)))
+    hPair hd hlen hSort ha hb e hc hs) as hStep.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hStep).1 as hCanon.
   pose proof (conversion_along_cumul_path Γ Conv
     (tProj p u params s c) (tProj p u params' s c')
