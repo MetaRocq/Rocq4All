@@ -5157,6 +5157,44 @@ Proof.
   - exact ih.
 Qed.
 
+(** The two bundles a case node carries move with the bridge as well.  Neither
+    is a judgement, but what is a judgement inside them is one of the three
+    transports above: the well formedness of a context the node opens, a
+    spine instantiating a telescope, and the typing of a branch's body and
+    type under the branch's own context. *)
+Lemma case_side_conditions_bridge {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ Δ ci p ps md id indices predctx} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Γ ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps md id
+    indices predctx ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    indices predctx.
+Proof.
+  intros hm hwΓ [eqnp wfp cu wfpc convpc ae er ii ncf np ie se].
+  constructor; try assumption.
+  - exact (normal_ctx_bridge_wf_local_app wfΣ predctx hm hwΓ wfpc).
+  - exact (ctx_inst_bridge wfΣ hm ii).
+Qed.
+
+Lemma case_branch_typing_bridge {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ Δ ci p ps md id ptm brs} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Γ ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci p ps md id
+    ptm brs ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    ptm brs.
+Proof.
+  intros hm hwΓ [wfb hbrs].
+  constructor; [exact wfb|].
+  eapply All2i_impl; [exact hbrs|].
+  intros i cdecl br [ebc [hwb [hbody htype]]].
+  cbn in hwb, hbody, htype |- *.
+  refine (ebc, (_, (_, _))).
+  - exact (normal_ctx_bridge_wf_local_app wfΣ _ hm hwΓ hwb).
+  - exact (normal_ctx_bridge_typing_app wfΣ hm hwΓ hwb hbody).
+  - exact (normal_ctx_bridge_typing_app wfΣ hm hwΓ hwb htype).
+Qed.
+
 (** A comparison may be read at any type its left side has: the two types are
     joined by the uniqueness of a term's type, and the comparison travels
     along that join.  A neutral case needs this twice, once for its scrutinee,
