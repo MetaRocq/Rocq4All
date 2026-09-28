@@ -5108,6 +5108,55 @@ Proof.
   intros tm T htm. exact (normal_ctx_data_eq_typing wfΣ hdataF hw' htm).
 Qed.
 
+(** The three transports a bridge gives under a common extension.  A neutral
+    node reads the right side's judgements over the left context, and the
+    ones it reads live under the binders the node opens, so the bridge has to
+    reach past them: the extension moves onto the bridge's own context, which
+    differs from the right base by its annotations alone, and context
+    conversion carries it the rest of the way. *)
+Lemma normal_ctx_bridge_wf_local_app {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Δ} Θ :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Γ ->
+  wf_local Σ (Δ ,,, Θ) -> wf_local Σ (Γ ,,, Θ).
+Proof.
+  intros [Ξ0 [hm0 [he0 hw0]]] hwΓ hw.
+  pose proof (hwΞ := wf_local_data_eq_app wfΣ Θ he0 hw0 hw).
+  exact (context_cumulativity_wf_local (conv_ctx_cumul_ctx (fst hm0))
+    hwΓ hwΞ).1.
+Qed.
+
+Lemma normal_ctx_bridge_typing_app {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Δ Θ t T} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Γ ->
+  wf_local Σ (Δ ,,, Θ) ->
+  typing Σ (Δ ,,, Θ) t T -> typing Σ (Γ ,,, Θ) t T.
+Proof.
+  intros [Ξ0 [hm0 [he0 hw0]]] hwΓ hw ht.
+  pose proof (hwΞ := wf_local_data_eq_app wfΣ Θ he0 hw0 hw).
+  assert (hdataF : normal_ctx_data_eq (Δ ,,, Θ) (Ξ0 ,,, Θ))
+    by (unfold app_context; apply All2_app;
+        [apply normal_ctx_data_eq_refl|exact he0]).
+  pose proof (htΞ := normal_ctx_data_eq_typing wfΣ hdataF hwΞ ht).
+  destruct (context_cumulativity_wf_local (conv_ctx_cumul_ctx (fst hm0))
+    hwΓ hwΞ) as [hwΓΘ hcc].
+  exact (context_cumulativity_typing hcc hwΓΘ htΞ).
+Qed.
+
+(** A spine instantiating a telescope moves with the bridge as well, which is
+    the one premise of the side conditions that is a judgement. *)
+Lemma ctx_inst_bridge {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ Δ args Ξ} :
+  normal_ctx_bridge Σ Γ Δ ->
+  ctx_inst (typing Σ) Δ args Ξ -> ctx_inst (typing Σ) Γ args Ξ.
+Proof.
+  intros hm h.
+  induction h as [|na sd t i inst Ξ' hty h ih|na sd b t inst Ξ' h ih];
+    constructor.
+  - exact (normal_ctx_bridge_typing wfΣ hm hty).
+  - exact ih.
+  - exact ih.
+Qed.
+
 (** A comparison may be read at any type its left side has: the two types are
     joined by the uniqueness of a term's type, and the comparison travels
     along that join.  A neutral case needs this twice, once for its scrutinee,
