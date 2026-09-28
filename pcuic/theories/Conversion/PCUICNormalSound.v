@@ -4794,6 +4794,27 @@ Proof.
     conv_subslet2_retype_right heq hss)).
 Qed.
 
+(** The walk splits a spine along the declared telescope, so its index half
+    lives under the substitution the PARAMETERS make, whereas the predicate
+    context is written with the parameters substituted into the expanded
+    indices.  The two are the same context: expanding the lets of the
+    parameters is what the parameter substitution does to them. *)
+Lemma subst_context_params_expand_lets u (mdecl : mutual_inductive_body)
+    (idecl : one_inductive_body) params sparams :
+  context_assumptions (ind_params mdecl) = #|params| ->
+  context_subst (subst_instance u (ind_params mdecl)) params sparams ->
+  subst_context sparams 0 (subst_instance u (ind_indices idecl)) =
+  subst_context (List.rev params) 0
+    (subst_instance u (expand_lets_ctx (ind_params mdecl) (ind_indices idecl))).
+Proof.
+  intros hnp hsub.
+  assert (hcapars : context_assumptions (subst_instance u (ind_params mdecl))
+    = #|List.rev params|) by (rw List.length_rev -hnp; len).
+  rw (context_subst_subst_extended_subst _ _ _ hsub).
+  rw (subst_context_map_subst_expand_lets _ _ _ hcapars).
+  now rw subst_instance_expand_lets_ctx.
+Qed.
+
 (** Inversion for a neutral case.  Two rules build a case node whose tests are
     empty, and they fix opposite relevances for the declared inductive, so the
     relevant one is pinned by that equation. *)
