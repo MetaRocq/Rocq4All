@@ -5514,7 +5514,22 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
 | sf_proj p u params sp scrutinee :
     args_comparison_sound Σ params ->
     neutral_nf scrutinee = true -> sound_form Σ scrutinee ->
-    sound_form Σ (nfProj p (normal_instance u) params sp scrutinee).
+    sound_form Σ (nfProj p (normal_instance u) params sp scrutinee)
+(* A case carries the declaration it eliminates and its relevance, because
+   the walk that reaches a neutral case is the one the relevant rule builds:
+   the rule for an inductive without constructors normalizes its scrutinee as
+   a normal form at an irrelevant type, not as a neutral one, and so is
+   sound for a different reason. *)
+| sf_case ind npar r pso u nparams nctx nret nbs nc md id :
+    declared_inductive Σ ind md id ->
+    id.(ind_relevance) = Relevant ->
+    args_comparison_sound Σ nparams ->
+    context_comparison_sound Σ nctx ->
+    DeepTypeContextComparisonAt Σ nret ->
+    branches_comparison_sound Σ nbs ->
+    neutral_nf nc = true -> sound_form Σ nc ->
+    sound_form Σ (nfCase ind npar r pso (normal_instance u)
+      nparams nctx nret nbs nc nfNil).
 
 (** The three conclusions are proved together because the application step
     needs the neutral comparison of the head and the normal comparison of the
@@ -5529,7 +5544,9 @@ Proof.
   induction h as [n atom eAtom|p hp|r sa sb head dom cod arg hneu hHead IHhead
     hDom hCod hArg IHarg|r sa sb dom cod body hDom hCod hBody IHbody
     |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs
-    |p u params spj scrut hparams hneu hScrut IHscrut].
+    |p u params spj scrut hparams hneu hScrut IHscrut
+    |cind cnpar cr cpso cu cnparams cnctx cnret cnbs cnc cmd cid
+     hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc].
   - split; [|split].
     + intro hneu.
       destruct n; cbn [normal_atom neutral_nf] in eAtom, hneu; try discriminate.
@@ -5590,6 +5607,20 @@ Proof.
     + intros _.
       exact (deep_type_of_neutral_context_sound wfΣ
         (nfProj p (normal_instance u) params spj scrut) eq_refl hNeutral).
+  - assert (hNeutral : DeepNeutralContextComparisonAt Σ
+      (nfCase cind cnpar cr cpso (normal_instance cu)
+         cnparams cnctx cnret cnbs cnc nfNil)).
+    { exact (deep_neutral_case_context_comparison wfΣ cind cnpar cr cpso cu
+        cnparams cnctx cnret cnbs cnc cmd cid hdc hrelc hparamsc hctxc hretc
+        hbrsc (IHscrutc.1 hneuc)). }
+    split; [intros _; exact hNeutral|split].
+    + exact (deep_normal_of_neutral_context_sound wfΣ
+        (nfCase cind cnpar cr cpso (normal_instance cu)
+           cnparams cnctx cnret cnbs cnc nfNil) eq_refl hNeutral).
+    + intros _.
+      exact (deep_type_of_neutral_context_sound wfΣ
+        (nfCase cind cnpar cr cpso (normal_instance cu)
+           cnparams cnctx cnret cnbs cnc nfNil) eq_refl hNeutral).
 Qed.
 
 Theorem deep_normal_app_comparison_step
