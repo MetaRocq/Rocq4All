@@ -5379,6 +5379,124 @@ Fixpoint mfix_comparison_sound {cf : checker_flags}
   | _ => Empty_set
   end.
 
+(** The half of a block comparison that needs only the ambient bridge: the
+    declared types, the binder annotations and the recorded sorts.  It comes
+    first because it is what BUILDS the bridge for the block's own context,
+    which the comparison of the bodies then needs. *)
+Lemma deep_mfix_types_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Ξ Ξ' :
+  forall mfix mfix' nds nds',
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_mfix Σ Γ Ξ mfix nds ->
+  deep_mfix Σ Δ Ξ' mfix' nds' ->
+  normal_form_eqb Σ nds nds' = true ->
+  mfix_comparison_sound Σ nds ->
+  All2 (fun d d' =>
+    cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
+    eq_binder_annot d.(dname) d'.(dname) ×
+    normal_sort_eqb Σ d.(dsort) d'.(dsort) = true) mfix mfix'.
+Proof.
+  induction mfix as [|d ds ih];
+    intros mfix' nds nds' hm hL hR e hsound.
+  - pose proof ((normal_derivation_mfix_inv Σ _ hL).1 eq_refl) as ->.
+    destruct mfix' as [|d' ds']; [constructor|].
+    destruct ((normal_derivation_mfix_inv Σ _ hR).2 d' ds' eq_refl)
+      as [nty' [ntyl' [nb' [nds0' [-> _]]]]].
+    discriminate e.
+  - destruct ((normal_derivation_mfix_inv Σ _ hL).2 d ds eq_refl)
+      as [nty [ntyl [nb [nds0 [-> [hty [hbody hrest]]]]]]].
+    destruct mfix' as [|d' ds'].
+    + pose proof ((normal_derivation_mfix_inv Σ _ hR).1 eq_refl) as ->.
+      discriminate e.
+    + destruct ((normal_derivation_mfix_inv Σ _ hR).2 d' ds' eq_refl)
+        as [nty' [ntyl' [nb' [nds0' [-> [hty' [hbody' hrest']]]]]]].
+      cbn [normal_form_eqb] in e.
+      apply andb_true_iff in e as [e0 eTail].
+      apply andb_true_iff in e0 as [e1 eBody].
+      apply andb_true_iff in e1 as [e2 eType].
+      apply andb_true_iff in e2 as [e3 eSort].
+      apply andb_true_iff in e3 as [eRel eRarg].
+      apply eqb_eq in eRel.
+      cbn [mfix_comparison_sound] in hsound.
+      destruct hsound as [hTy [_ hrestSound]].
+      constructor; [|exact (ih ds' nds0 nds0' hm hrest hrest' eTail
+        hrestSound)].
+      exact (hTy Γ Δ _ _ nty' _ _ hm hty hty' eType, (eRel, eSort)).
+Qed.
+
+(** A block's context is built by [fix_context], which walks the very list
+    being compared and lifts each declared type past the definitions before
+    it.  So the bridge for it is built one definition at a time, along the
+    list, with the ambient context growing; [Θ] is what has been built so far,
+    and the index the lifting uses is its length. *)
+Lemma fix_context_gen_cons (k : nat) (d : def sort term) (ds : mfixpoint) :
+  fix_context_gen k (d :: ds) =
+  fix_context_gen (S k) ds ++ [vass d.(dname) d.(dsort) (lift0 k d.(dtype))].
+Proof. reflexivity. Qed.
+
+Lemma app_context_fix_context_gen_cons Γ k d ds :
+  Γ ,,, fix_context_gen k (d :: ds) =
+  (Γ ,, vass d.(dname) d.(dsort) (lift0 k d.(dtype)))
+    ,,, fix_context_gen (S k) ds.
+Proof.
+  unfold app_context. rw fix_context_gen_cons. now rw -app_assoc.
+Qed.
+
+Lemma normal_ctx_bridge_fix_context_gen {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ :
+  forall mfix mfix' Θ Θ',
+  normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ') ->
+  wf_local Σ (Γ ,,, Θ ,,, fix_context_gen #|Θ| mfix) ->
+  wf_local Σ (Δ ,,, Θ' ,,, fix_context_gen #|Θ| mfix') ->
+  All2 (fun d d' =>
+    cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
+    eq_binder_annot d.(dname) d'.(dname) ×
+    normal_sort_eqb Σ d.(dsort) d'.(dsort) = true) mfix mfix' ->
+  normal_ctx_bridge Σ (Γ ,,, Θ ,,, fix_context_gen #|Θ| mfix)
+    (Δ ,,, Θ' ,,, fix_context_gen #|Θ| mfix').
+Proof.
+  induction mfix as [|d ds ih];
+    intros mfix' Θ Θ' hm hwL hwR hall.
+  - depelim hall. exact hm.
+  - depelim hall. destruct p as [cty [ename esort]].
+    rw app_context_fix_context_gen_cons in hwL.
+    rw app_context_fix_context_gen_cons in hwR.
+    pose proof (hwdL := wf_local_app_l _ _ _ hwL).
+    pose proof (hwdR := wf_local_app_l _ _ _ hwR).
+    pose proof (hwΓΘ := (All_local_env_tip hwdL).1).
+    pose proof (hwΓ := wf_local_app_l _ _ _ hwΓΘ).
+    (* the comparison of the two declared types stands in the ambient
+       context, so it has to be lifted past the definitions already added *)
+    assert (cty' : cumulSpec0 typing Σ (Γ ,,, Θ) Conv
+      (lift0 #|Θ| d.(dtype)) (lift0 #|Θ| y.(dtype)) (tSort d.(dsort)))
+      by exact (weakening_cumulSpec0_0 (Γ' := Θ) hwΓΘ
+        (wf_local_closed_context hwΓ) cty).
+    pose proof (hmStep := normal_ctx_bridge_vass wfΣ hm hwdL hwdR
+      ename cty' esort).
+    rw !app_context_fix_context_gen_cons.
+    exact (ih l' (Θ ,, vass d.(dname) d.(dsort) (lift0 #|Θ| d.(dtype)))
+      (Θ' ,, vass y.(dname) y.(dsort) (lift0 #|Θ| y.(dtype)))
+      hmStep hwL hwR hall).
+Qed.
+
+(** The bridge for the two blocks' own contexts, which is what the comparison
+    of their bodies is read in. *)
+Theorem normal_ctx_bridge_fix_context {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ mfix mfix' :
+  normal_ctx_bridge Σ Γ Δ ->
+  wf_local Σ (Γ ,,, fix_context mfix) ->
+  wf_local Σ (Δ ,,, fix_context mfix') ->
+  All2 (fun d d' =>
+    cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
+    eq_binder_annot d.(dname) d'.(dname) ×
+    normal_sort_eqb Σ d.(dsort) d'.(dsort) = true) mfix mfix' ->
+  normal_ctx_bridge Σ (Γ ,,, fix_context mfix) (Δ ,,, fix_context mfix').
+Proof.
+  intros hm hwL hwR hall.
+  exact (normal_ctx_bridge_fix_context_gen wfΣ Γ Δ mfix mfix' [] []
+    hm hwL hwR hall).
+Qed.
+
 (** Two block walks whose normal forms agree compare definition by
     definition, which is what [cumul_mfixpoint] asks of a block.  The declared
     types are compared in the ambient contexts and the bodies under the
