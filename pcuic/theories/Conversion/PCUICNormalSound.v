@@ -9,7 +9,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICEndpointTyping PCUICContextConversionTyp PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICProofSubstitution
   PCUICInstTyp PCUICInstDef PCUICLiftSubst PCUICSigmaCalculus
-  PCUICWeakeningTyp.
+  PCUICWeakeningTyp PCUICCtxInst PCUICAnnotatedProjection
+  PCUICProjectionConversion.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
@@ -1826,6 +1828,25 @@ Proof.
   - constructor. exact (IHhc _ hp).
 Qed.
 
+(** The same walk, carrying the typing of both endpoints.  The subslet
+    construction behind the projection rules needs the right instantiation to
+    be typed, not only related to the left one. *)
+Lemma cumul_ctx_inst_typed_of_sound_arg_pairs {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ args args' Ξ :
+  normal_ctx_bridge Σ Γ Δ ->
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (normal_sound_arg_pair Σ Γ Δ) args args' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' Ξ.
+Proof.
+  intros hm hc hp. induction hc in args', hp |- *.
+  - depelim hp. constructor.
+  - depelim hp. constructor.
+    + pose proof (normal_sound_arg_pair_sound Γ Δ i y t hm n t0) as hconv.
+      exact (hconv, (t0, (cumul_typing wfΣ _ _ _ _ _ hconv).2)).
+    + exact (IHhc _ hp).
+  - constructor. exact (IHhc _ hp).
+Qed.
+
 Lemma cumul_ctx_inst_of_sound_arg_pairs {cf : checker_flags}
     {Σ : global_env_ext} Γ Δ args args' Ξ :
   normal_ctx_bridge Σ Γ Δ ->
@@ -2914,73 +2935,42 @@ Qed.
 Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
     {Σ : global_env_ext} {Γ t p ni nparams sp nc T s} :
   normal_derivation Σ (nj_neutral Γ t (nfProj p ni nparams sp nc) T s) ->
-  ∑ u params c md id cd pd sr nI,
+  ∑ u params c md id cd pd sr nI nfield,
     t = tProj p u params sp c ×
     ni = normal_instance u ×
     declared_projection Σ p md id cd pd ×
+    #|params| = md.(ind_npars) ×
     deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr ×
     deep_args Σ Γ params
       (List.rev (subst_instance u (ind_params md : context))) nparams ×
     normal_derivation Σ
-      (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr).
+      (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr) ×
+    deep_type Σ Γ
+      (subst0 (c :: List.rev params) pd.(proj_type)@[u]) nfield sp ×
+    compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) sp.
 Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H as ep ei eparams es enc. subst.
-  exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI.
-  exact (eq_refl, (eq_refl, (d, (h2, (h3, h4))))).
+  exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI, nfield.
+  exact (eq_refl, (eq_refl, (d, (e, (h2, (h3, (h4, (h5, c0)))))))).
 Qed.
 
-Lemma normal_projection_params_step {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ)
-    Γ p u params params' s c c' md id cd pd nparams nparams' Ξ :
-  declared_projection Σ p md id cd pd ->
-  #|params| = md.(ind_npars) ->
-  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
-  deep_args Σ Γ params
-    (List.rev (subst_instance u (ind_params md : context))) nparams ->
-  deep_args Σ Γ params' Ξ nparams' ->
-  normal_form_eqb Σ nparams nparams' = true ->
-  args_comparison_sound Σ nparams ->
-  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
-  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
+Lemma normal_projection_field_instance_conv {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ pd u v c params su sv :
+  cmp_universe_instance (eq_universe Σ) u v ->
+  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort su) ->
+  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort sv) ->
+  eq_sort Σ su sv ->
   cumulSpec0 typing Σ Γ Conv
-    (tProj p u params s c) (tProj p u params' s c')
-    (subst0 (c :: List.rev params) pd.(proj_type)@[u]).
+    (subst0 (c :: List.rev params) pd.(proj_type)@[u])
+    (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort su).
 Proof.
-  intros hd hlen hSort ha hb e hat hc hs.
-  eapply cumul_Proj; [exact hd|exact hlen|exact hSort| |exact hc|exact hs].
-  exact (cumul_ctx_inst_of_sound_arg_pairs Γ Γ params params'
-    (List.rev (subst_instance u (ind_params md : context)))
-    (normal_ctx_bridge_refl (typing_wf_local hSort))
-    (normal_derivation_typing Σ _ ha)
-    (deep_args_sound_pairwise Σ Γ Γ params params' _ _ nparams nparams'
-      ha hb e hat)).
-Qed.
-
-Lemma normal_projection_comparison_step {cf : checker_flags}
-    {Σ : global_env_ext}
-    Γ p u params params' s c c' md id cd pd nparams nparams' Ξ :
-  NormalArgPairSound Σ ->
-  declared_projection Σ p md id cd pd ->
-  #|params| = md.(ind_npars) ->
-  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
-  deep_args Σ Γ params
-    (List.rev (subst_instance u (ind_params md : context))) nparams ->
-  deep_args Σ Γ params' Ξ nparams' ->
-  normal_form_eqb Σ nparams nparams' = true ->
-  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
-  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
-  cumulSpec0 typing Σ Γ Conv
-    (tProj p u params s c) (tProj p u params' s c')
-    (subst0 (c :: List.rev params) pd.(proj_type)@[u]).
-Proof.
-  intros hPair hd hlen hSort ha hb e hc hs.
-  eapply cumul_Proj; [exact hd|exact hlen|exact hSort| |exact hc|exact hs].
-  exact (cumul_ctx_inst_of_normal_arg_pairs Γ params params'
-    (List.rev (subst_instance u (ind_params md : context)))
-    (normal_derivation_typing Σ _ ha)
-    (deep_args_pairwise Σ Γ params params' _ _ nparams nparams' ha hb e)
-    (hPair Γ)).
+  intros hi hu hv hs.
+  pose proof (eq_term_univ_instances Σ pd.(proj_type) u v hi) as he.
+  pose proof (subst_eq_term empty_global_env Σ (c :: List.rev params) 0
+    _ _ he) as hes.
+  exact (normal_conversion_retype_sort wfΣ hu
+    (telescope_type_eq hu hv hs hes)).
 Qed.
 
 Lemma normal_projection_annotation_alpha {cf : checker_flags}
@@ -3000,81 +2990,6 @@ Proof.
   clear ht hu.
   induction params as [|a rest ih]; [constructor|].
   constructor; [reflexivity|exact ih].
-Qed.
-
-Lemma normal_projection_params_instance_step {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ)
-    Γ p u v params params' s s' c c' md id cd pd nparams nparams' A :
-  declared_projection Σ p md id cd pd ->
-  #|params| = md.(ind_npars) ->
-  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
-  deep_args Σ Γ params
-    (List.rev (subst_instance u (ind_params md : context))) nparams ->
-  deep_args Σ Γ params'
-    (List.rev (subst_instance v (ind_params md : context))) nparams' ->
-  normal_form_eqb Σ nparams nparams' = true ->
-  args_comparison_sound Σ nparams ->
-  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
-  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
-  typing Σ Γ (tProj p u params s c) A ->
-  typing Σ Γ (tProj p v params' s' c') A ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
-  normal_sort_eqb Σ s s' = true ->
-  cumulSpec0 typing Σ Γ Conv
-    (tProj p u params s c) (tProj p v params' s' c') A.
-Proof.
-  intros hd hlen hSort ha hb e hat hc hs ht hu ei es.
-  pose proof (normal_projection_params_step wfΣ Γ p u params params'
-    s c c' md id cd pd nparams nparams'
-    (List.rev (subst_instance v (ind_params md : context)))
-    hd hlen hSort ha hb e hat hc hs)
-    as hStep.
-  pose proof (cumul_typing wfΣ _ _ _ _ _ hStep).1 as hCanon.
-  pose proof (conversion_along_cumul_path Γ Conv
-    (tProj p u params s c) (tProj p u params' s c')
-    (subst0 (c :: List.rev params) pd.(proj_type)@[u]) A
-    (typing_unique_path wfΣ Γ _ _ _ hCanon ht) hStep) as hStepA.
-  pose proof (cumul_typing wfΣ _ _ _ _ _ hStepA).2 as hMid.
-  pose proof (normal_projection_annotation_alpha Γ p u v params' s s' c' A
-    hMid hu ei es) as hAlpha.
-  eapply cumul_Trans; [exact (typing_closed_context ht)|exact hStepA|exact hAlpha].
-Qed.
-
-Lemma normal_projection_instance_comparison_step {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ)
-    Γ p u v params params' s s' c c' md id cd pd nparams nparams' A :
-  NormalArgPairSound Σ ->
-  declared_projection Σ p md id cd pd ->
-  #|params| = md.(ind_npars) ->
-  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
-  deep_args Σ Γ params
-    (List.rev (subst_instance u (ind_params md : context))) nparams ->
-  deep_args Σ Γ params'
-    (List.rev (subst_instance v (ind_params md : context))) nparams' ->
-  normal_form_eqb Σ nparams nparams' = true ->
-  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
-  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
-  typing Σ Γ (tProj p u params s c) A ->
-  typing Σ Γ (tProj p v params' s' c') A ->
-  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
-  normal_sort_eqb Σ s s' = true ->
-  cumulSpec0 typing Σ Γ Conv
-    (tProj p u params s c) (tProj p v params' s' c') A.
-Proof.
-  intros hPair hd hlen hSort ha hb e hc hs ht hu ei es.
-  pose proof (normal_projection_comparison_step Γ p u params params'
-    s c c' md id cd pd nparams nparams'
-    (List.rev (subst_instance v (ind_params md : context)))
-    hPair hd hlen hSort ha hb e hc hs) as hStep.
-  pose proof (cumul_typing wfΣ _ _ _ _ _ hStep).1 as hCanon.
-  pose proof (conversion_along_cumul_path Γ Conv
-    (tProj p u params s c) (tProj p u params' s c')
-    (subst0 (c :: List.rev params) pd.(proj_type)@[u]) A
-    (typing_unique_path wfΣ Γ _ _ _ hCanon ht) hStep) as hStepA.
-  pose proof (cumul_typing wfΣ _ _ _ _ _ hStepA).2 as hMid.
-  pose proof (normal_projection_annotation_alpha Γ p u v params' s s' c' A
-    hMid hu ei es) as hAlpha.
-  eapply cumul_Trans; [exact (typing_closed_context ht)|exact hStepA|exact hAlpha].
 Qed.
 
 Lemma deep_normal_whnf_construct_nonrecord_shape {cf : checker_flags}
@@ -4099,6 +4014,113 @@ Proof.
     TL TR T S S' hm hrF hrG cMid hT).
 Qed.
 
+(** A projection node compared across bridged contexts.  The parameters and
+    the scrutinee are compared by their own soundness, the congruence rule
+    settles those two, and the instance and field sort recorded on the node are
+    then transported by the alpha rule, for which the right projection has to
+    be retyped at the left field type. *)
+Theorem deep_neutral_proj_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) p u nparams sp nc :
+  args_comparison_sound Σ nparams ->
+  DeepNeutralContextComparisonAt Σ nc ->
+  DeepNeutralContextComparisonAt Σ (nfProj p (normal_instance u) nparams sp nc).
+Proof.
+  intros hpar hscrut Γ Δ t w A B s s' m hm ht hw e.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eScrut].
+  apply andb_true_iff in e0 as [e1 eSort].
+  apply andb_true_iff in e1 as [e2 eParams].
+  apply andb_true_iff in e2 as [eProj eInst].
+  apply eqb_eq in eProj. subst projection.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (normal_derivation_neutral_proj_inv ht) as
+    [u0 [params [c [md [id [cd [pd [sr [nI [nfield
+      [-> [eu0 [hd [hlen [hI [hargs [hc [hfield hsort]]]]]]]]]]]]]]]]]].
+  apply normal_instance_injective in eu0. subst u0.
+  destruct (normal_derivation_neutral_proj_inv hw) as
+    [v0 [params' [c' [md' [id' [cd' [pd' [sr' [nI' [nfield'
+      [-> [ev0 [hd' [hlen' [hI' [hargs' [hc' [hfield' hsort']]]]]]]]]]]]]]]]]].
+  apply normal_instance_injective in ev0. subst v0.
+  destruct (annotated_projection_unique hd hd') as [-> [-> [-> ->]]].
+  pose proof (hscrut Γ Δ c c' (tInd (proj_ind p) u params)
+    (tInd (proj_ind p) v params') sr sr' m3 hm hc hc' eScrut) as cScrut.
+  pose proof (normal_derivation_typing Σ _ hc) as htc.
+  pose proof (normal_derivation_typing Σ _ hargs) as hiL.
+  pose proof (deep_args_sound_pairwise Σ Γ Δ params params' _ _ nparams m2
+    hargs hargs' eParams hpar) as hpairs.
+  pose proof (cumul_ctx_inst_typed_of_sound_arg_pairs wfΣ Γ Δ params params'
+    _ hm hiL hpairs) as hTyped.
+  cbn [normalization_typing] in htc, hiL.
+  pose proof (ept_cstr_telescope (typing_wf_local htc) (proj1 hd)
+    (annotated_scrutinee_instance (proj1 (proj1 hd)) htc)) as hwpars.
+  assert (hwP : wf_local Σ (Γ ,,, subst_instance u md'.(ind_params))).
+  { unfold cstr_telescope in hwpars. rw app_context_assoc in hwpars.
+    exact (All_local_env_app_inv hwpars).1. }
+  destruct (cumul_ctx_inst_subslet hwP hTyped)
+    as [hiR [ss [ss' [hcs [hcs' hsub2]]]]].
+  pose proof (@cumul_ctx_inst_impl _ (fun Δ0 t0 u0 A0 =>
+    cumulSpec0 typing Σ Δ0 Conv t0 u0 A0) Γ Γ params params' _ hTyped
+    (fun t0 u0 A0 h => h.1)) as hConvArgs.
+  pose proof (projection_scrutinee_right hd hiR hConvArgs htc
+    (cumul_typing wfΣ _ _ _ _ _ cScrut).2) as htcu'.
+  pose proof (deep_type_has_type Σ _ _ _ _ hfield) as hA0sort.
+  assert (cStep : cumulSpec0 typing Σ Γ Conv
+    (tProj p u params sp c) (tProj p u params' sp c')
+    (subst0 (c :: List.rev params) (proj_type pd')@[u])).
+  { eapply cumul_Proj; [exact hd|exact hlen|exact hA0sort|exact hConvArgs|
+      exact cScrut|exact hsort]. }
+  pose proof (declared_projection_sorting hd htcu' hlen' hiR) as hM0su.
+  assert (hM0sp : typing Σ Γ
+    (subst0 (c' :: List.rev params') (proj_type pd')@[u]) (tSort sp)).
+  { eapply (typing_retype_sort_eqb wfΣ);
+      [exact (typing_wf_sort wfΣ hA0sort)| |exact hM0su].
+    apply normal_sort_eqb_spec. now symmetry. }
+  assert (htMid : typing Σ Γ (tProj p u params' sp c')
+    (subst0 (c' :: List.rev params') (proj_type pd')@[u])).
+  { eapply type_Proj; [exact hd|exact htcu'|exact hlen'|exact hiR|
+      exact hM0sp|exact hsort]. }
+  pose proof (normal_ctx_bridge_typing wfΣ hm
+    (deep_type_has_type Σ _ _ _ _ hfield')) as hB0sort.
+  assert (hsu : eq_sort Σ (subst_instance_sort u (proj_sort pd')) field_sort).
+  { etransitivity;
+      [exact (compare_sort_instances_agree (proj_sort pd')
+        (proj1 (normal_instance_eqb_spec Σ u v) eInst))|exact hsort']. }
+  pose proof (normal_projection_field_instance_conv wfΣ Γ pd' u v c' params'
+    (subst_instance_sort u (proj_sort pd')) field_sort
+    (proj1 (normal_instance_eqb_spec Σ u v) eInst) hM0su hB0sort hsu) as cMB.
+  assert (htwΔ : typing Σ Δ (tProj p v params' field_sort c')
+    (subst0 (c' :: List.rev params') (proj_type pd')@[v])).
+  { eapply type_Proj;
+      [exact hd|exact (normal_derivation_typing Σ _ hc')|exact hlen'|
+       exact (normal_derivation_typing Σ _ hargs')|
+       exact (deep_type_has_type Σ _ _ _ _ hfield')|exact hsort']. }
+  assert (htw : typing Σ Γ (tProj p v params' field_sort c')
+    (subst0 (c' :: List.rev params') (proj_type pd')@[u])).
+  { eapply type_Cumul;
+      [exact (normal_ctx_bridge_typing wfΣ hm htwΔ)|exact hM0su|].
+    now apply cumul_Sym. }
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cStep) as [htA0 htMidA0].
+  pose proof (typing_unique_path wfΣ Γ (tProj p u params' sp c')
+    (subst0 (c' :: List.rev params') (proj_type pd')@[u])
+    (subst0 (c :: List.rev params) (proj_type pd')@[u])
+    htMid htMidA0) as hpath.
+  pose proof (typing_along_cumul_path Γ (tProj p v params' field_sort c')
+    _ _ hpath htw) as htwA0.
+  pose proof (normal_projection_annotation_alpha Γ p u v params'
+    sp field_sort c' (subst0 (c :: List.rev params) (proj_type pd')@[u])
+    htMidA0 htwA0 eInst eSort) as cAlpha.
+  pose proof (cumul_Trans typing Σ Γ Conv
+    (tProj p u params sp c) (tProj p u params' sp c')
+    (tProj p v params' field_sort c')
+    (subst0 (c :: List.rev params) (proj_type pd')@[u])
+    (typing_closed_context htA0) cStep cAlpha) as cFull.
+  exact (conversion_along_cumul_path Γ Conv
+    (tProj p u params sp c) (tProj p v params' field_sort c') _ A
+    (typing_unique_path wfΣ Γ (tProj p u params sp c) _ A htA0
+      (normal_derivation_typing Σ _ ht)) cFull).
+Qed.
+
 (** The forms that may stand where a type is compared: the neutral ones, and
     the sorts, products and inductives. *)
 Definition type_form_nf (n : normal_form) : bool :=
@@ -4134,7 +4156,11 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
 | sf_ind i u args : args_comparison_sound Σ args ->
     sound_form Σ (nfInd i (normal_instance u) args)
 | sf_construct i k u args : k <> 0 -> args_comparison_sound Σ args ->
-    sound_form Σ (nfConstruct i k (normal_instance u) args).
+    sound_form Σ (nfConstruct i k (normal_instance u) args)
+| sf_proj p u params sp scrutinee :
+    args_comparison_sound Σ params ->
+    neutral_nf scrutinee = true -> sound_form Σ scrutinee ->
+    sound_form Σ (nfProj p (normal_instance u) params sp scrutinee).
 
 (** The three conclusions are proved together because the application step
     needs the neutral comparison of the head and the normal comparison of the
@@ -4148,7 +4174,8 @@ Theorem sound_form_context_sound {cf : checker_flags}
 Proof.
   induction h as [n atom eAtom|p hp|r sa sb head dom cod arg hneu hHead IHhead
     hDom hCod hArg IHarg|r sa sb dom cod body hDom hCod hBody IHbody
-    |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs].
+    |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs
+    |p u params spj scrut hparams hneu hScrut IHscrut].
   - split; [|split].
     + intro hneu.
       destruct n; cbn [normal_atom neutral_nf] in eAtom, hneu; try discriminate.
@@ -4199,6 +4226,16 @@ Proof.
     + exact (deep_normal_construct_positive_context_comparison wfΣ
         i k u args hk hargs).
     + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
+  - assert (hNeutral : DeepNeutralContextComparisonAt Σ
+      (nfProj p (normal_instance u) params spj scrut)).
+    { exact (deep_neutral_proj_context_comparison wfΣ p u params spj scrut
+        hparams (IHscrut.1 hneu)). }
+    split; [intros _; exact hNeutral|split].
+    + exact (deep_normal_of_neutral_context_sound wfΣ
+        (nfProj p (normal_instance u) params spj scrut) eq_refl hNeutral).
+    + intros _.
+      exact (deep_type_of_neutral_context_sound wfΣ
+        (nfProj p (normal_instance u) params spj scrut) eq_refl hNeutral).
 Qed.
 
 Theorem deep_normal_app_comparison_step
