@@ -10,7 +10,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICProofSubstitution
   PCUICInstTyp PCUICInstDef PCUICLiftSubst PCUICSigmaCalculus
   PCUICWeakeningTyp PCUICCtxInst PCUICAnnotatedProjection
-  PCUICProjectionConversion PCUICRenameTyp PCUICAnnotatedBeta.
+  PCUICProjectionConversion PCUICRenameTyp PCUICAnnotatedBeta PCUICSubstCongr
+  PCUICContextSubst PCUICSubslet.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
@@ -4422,6 +4423,80 @@ Proof.
         exact cBody.
     + exact (ih (S k) brs0 brs0' nbs0 nbs0' hm hrest hrest' eTail hrestSound
         halphaL halphaR).
+Qed.
+
+(** ** Two instantiations of one telescope
+
+    The spine of a case is walked twice, once at each side's universe
+    instance, and the two walks must be related as substitutions.  At an
+    assumption the argument comparison supplies everything the relation asks
+    for, so nothing about the two telescopes is needed beyond their being
+    instantiations of one; a let would additionally need its two bodies
+    compared, which is the remaining generalisation. *)
+Lemma conv_subslet2_instances_aux {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ (tel : context) :
+  assumption_context tel ->
+  forall u v s s' Δ Δ' pars pars' args args',
+  conv_subslet2 (Σ := Σ) Γ s s' Δ Δ' ->
+  context_subst Δ pars s -> context_subst Δ' pars' s' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
+    (subst_telescope s 0 (subst_instance u tel)) ->
+  ctx_inst (typing Σ) Γ args'
+    (subst_telescope s' 0 (subst_instance v tel)) ->
+  ∑ ss ss',
+    context_subst (Δ ,,, List.rev (subst_instance u tel)) (pars ++ args) ss ×
+    context_subst (Δ' ,,, List.rev (subst_instance v tel)) (pars' ++ args') ss' ×
+    conv_subslet2 (Σ := Σ) Γ ss ss'
+      (Δ ,,, List.rev (subst_instance u tel))
+      (Δ' ,,, List.rev (subst_instance v tel)).
+Proof.
+  intro hass. induction tel as [|[na [b|] T sd] tel ih];
+    intros u v s s' Δ Δ' pars pars' args args' hsub hp hp' hc hr.
+  - cbn in hc, hr. depelim hc. depelim hr. cbn. rw !app_nil_r.
+    exists s, s'. exact (hp, (hp', hsub)).
+  - exfalso. depelim hass.
+  - rw subst_telescope_cons in hc. cbn in hc. depelim hc.
+    rw subst_telescope_cons in hr. cbn in hr. depelim hr.
+    match goal with h : typed_cumul _ _ _ _ |- _ =>
+      destruct h as [ca [ha ha']] end.
+    assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')
+      (Δ ,, vass na (subst_instance_sort u sd) T@[u])
+      (Δ' ,, vass na (subst_instance_sort v sd) T@[v])).
+    { econstructor; eassumption. }
+    rw -(subst_app_telescope [i] s 0) in hc.
+    rw -(subst_app_telescope [i'] s' 0) in hr.
+    specialize (ih ltac:(now depelim hass) u v (i :: s) (i' :: s')
+      (Δ ,, vass na (subst_instance_sort u sd) T@[u])
+      (Δ' ,, vass na (subst_instance_sort v sd) T@[v])
+      (pars ++ [i]) (pars' ++ [i']) inst inst'
+      hsub' ltac:(constructor; exact hp) ltac:(constructor; exact hp') hc hr).
+    destruct ih as [ss [ss' [hcs [hcs' hss]]]].
+    exists ss, ss'.
+    rw -!app_assoc in hcs, hcs'. cbn.
+    rw /app_context -!app_assoc. exact (hcs, (hcs', hss)).
+Qed.
+
+(** The walk from its two ends: one telescope, two instances, two argument
+    lists related by the comparison at the left instance. *)
+Theorem conv_subslet2_instances {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ (Θ : context) u v args args' :
+  assumption_context (List.rev Θ) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
+    (List.rev (subst_instance u Θ)) ->
+  ctx_inst (typing Σ) Γ args' (List.rev (subst_instance v Θ)) ->
+  ∑ ss ss',
+    context_subst (subst_instance u Θ) args ss ×
+    context_subst (subst_instance v Θ) args' ss' ×
+    conv_subslet2 (Σ := Σ) Γ ss ss'
+      (subst_instance u Θ) (subst_instance v Θ).
+Proof.
+  intros hass hc hr.
+  pose proof (h := conv_subslet2_instances_aux wfΣ Γ (List.rev Θ) hass
+    u v [] [] [] [] [] [] args args').
+  rw !subst_instance_rev !List.rev_involutive !subst_telescope_empty in h.
+  specialize (h (conv_subslet2_nil Γ) context_subst_nil context_subst_nil
+    hc hr).
+  cbn in h. rw /app_context !app_nil_r in h. exact h.
 Qed.
 
 (** The forms that may stand where a type is compared: the neutral ones, and
