@@ -5212,6 +5212,48 @@ Proof.
     (typing_unique_path wfΣ Γ t A B (cumul_typing wfΣ _ _ _ _ _ h).1 htB) h).
 Qed.
 
+Lemma All2i_All2_forget {A B} {P : nat -> A -> B -> Type}
+    {Q : A -> B -> Type} {n l l'} :
+  All2i P n l l' -> (forall i x y, P i x y -> Q x y) -> All2 Q l l'.
+Proof. intros h f. induction h; constructor; eauto. Qed.
+
+Lemma nfNil_eqb_shape {cf : checker_flags} {Σ : global_env_ext} {n} :
+  normal_form_eqb Σ nfNil n = true -> n = nfNil.
+Proof. intro h. destruct n; cbn in h; try discriminate h. reflexivity. Qed.
+
+Lemma nfCase_eqb_shape {cf : checker_flags} {Σ : global_env_ext}
+    {i np r so u a ctx pr bs c ts n} :
+  normal_form_eqb Σ (nfCase i np r so u a ctx pr bs c ts) n = true ->
+  ∑ i' np' r' so' u' a' ctx' pr' bs' c' ts',
+    n = nfCase i' np' r' so' u' a' ctx' pr' bs' c' ts'.
+Proof.
+  intro h. destruct n; cbn in h; try discriminate h.
+  do 11 eexists. reflexivity.
+Qed.
+
+(** The [Conv] form of the transport of a well formed extension.  The proof of
+    the cumulative one goes through verbatim, since the only step that reads
+    the relation is the one that carries a judgement across it. *)
+Lemma context_conversion_wf_local {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ Γ' Ξ} :
+  conv_ctx Σ Γ' Γ -> wf_local Σ Γ' -> wf_local Σ (Γ ,,, Ξ) ->
+  (wf_local Σ (Γ' ,,, Ξ) × conv_ctx Σ (Γ' ,,, Ξ) (Γ ,,, Ξ))%type.
+Proof.
+  intros h w wΞ.
+  eapply All_local_env_app_inv in wΞ as [_ wΞ].
+  induction Ξ as [|d Ξ ih] in wΞ |- *.
+  - split; [exact w|exact h].
+  - apply All_local_rel_tip in wΞ as [wΞ hj].
+    destruct (ih wΞ) as [w' h'].
+    assert (hj' : lift_typing0 (typing Σ (Γ' ,,, Ξ))
+                    (j_decl_s d (Some d.(decl_sort)))).
+    { eapply lift_typing_impl; [exact hj|].
+      intros tm T ht. exact (context_conversion_typing h' w' ht). }
+    split.
+    + exact (All_local_env_snoc w' hj').
+    + constructor; [exact h'|exact (cumul_pb_decls_refl hj')].
+Qed.
+
 (** The case congruence at one context.  Every premise of the congruence is
     either a comparison of a component or data of one of the two sides; the
     only work left is to move the right predicate context's judgements onto
