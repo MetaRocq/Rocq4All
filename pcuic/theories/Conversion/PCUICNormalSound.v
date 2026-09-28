@@ -4480,6 +4480,57 @@ Proof.
   now rw !e in h.
 Qed.
 
+(** The re-annotated context is well formed.  Its types are those of the right
+    instance, so a derivation moves there by the transfer above; its
+    annotations are those of the left, and the two instances being equal, the
+    two sorts are convertible, so the recorded one types the same type. *)
+Lemma wf_local_subst_instance_at {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) Γ u v Θ :
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ (Γ ,,, subst_instance u Θ) ->
+  wf_local Σ (Γ ,,, subst_instance v Θ) ->
+  wf_local Σ (Γ ,,, subst_instance_at u v Θ).
+Proof.
+  intro hi.
+  induction Θ as [|d Θ ih]; intros hu hv; [exact hv|].
+  cbn in hu, hv |- *.
+  apply All_local_env_tip in hu as [hwu hdu].
+  apply All_local_env_tip in hv as [hwv hdv].
+  pose proof (hw := ih hwu hwv).
+  apply All_local_env_snoc; [exact hw|].
+  assert (hcs : ctx_sorts_eq (Γ ,,, subst_instance v Θ)
+    (Γ ,,, subst_instance_at u v Θ)).
+  { unfold app_context. apply All2_app.
+    - clear. induction Θ as [|d Θ ih]; [constructor|].
+      constructor; [|exact ih].
+      destruct d as [na' [b'|] T' sd']; cbn; repeat split; reflexivity.
+    - clear. induction Γ as [|d Γ ih]; [constructor|].
+      constructor; [|exact ih]. repeat split; reflexivity. }
+  destruct hdu as [hbu [su [hTu [esu hrelu]]]].
+  destruct hdv as [hb [s [hT [es hrel]]]].
+  cbn in hTu, esu, hrelu, hT, es, hrel.
+  rw -esu in hTu. rw -es in hT. rw -es in hrel.
+  destruct d as [na [b|] T sd]; cbn in hb, hTu, hT, hrel |- *.
+  all: assert (ecmp : compare_sort Σ Conv sd@[v] sd@[u])
+    by (symmetry; exact (compare_sort_instances_agree sd hi)).
+  all: pose proof (hT' := typing_sorts_eq wfΣ hcs hw hT);
+       pose proof (wsu := typing_wf_sort wfΣ hTu);
+       pose proof (wfΔ := typing_wf_local hT');
+       assert (hTat : typing Σ (Γ ,,, subst_instance_at u v Θ) T@[v]
+         (tSort sd@[u]))
+         by (eapply type_Cumul;
+               [exact hT'|apply type_Sort; [exact wfΔ|exact wsu]|
+                apply cumul_Sort;
+                  [exact wfΔ|exact (typing_wf_sort wfΣ hT')|exact wsu|
+                   exact ecmp]]).
+  - split; [exact (typing_sorts_eq wfΣ hcs hw hb)|].
+    exists sd@[u]. split; [exact hTat|].
+    split; [reflexivity|destruct sd; cbn in hrel |- *; exact hrel].
+  - split; [exact tt|].
+    exists sd@[u]. split; [exact hTat|].
+    split; [reflexivity|destruct sd; cbn in hrel |- *; exact hrel].
+Qed.
+
 Lemma ctx_sorts_eq_subst_telescope ss k Ξ Ξ' :
   ctx_sorts_eq Ξ Ξ' ->
   ctx_sorts_eq (subst_telescope ss k Ξ) (subst_telescope ss k Ξ').
