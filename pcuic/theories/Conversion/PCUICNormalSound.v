@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICWeakeningTyp PCUICCtxInst PCUICAnnotatedProjection
   PCUICProjectionConversion PCUICRenameDef PCUICRenameTyp
   PCUICAnnotatedBeta PCUICSubstCongr
-  PCUICContextSubst PCUICSubslet.
+  PCUICContextSubst PCUICSubslet PCUICCaseInstantiation.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
@@ -4857,6 +4857,111 @@ Proof.
      (subst_context_params_expand_lets v mdecl idecl params' sparams' hnp' hsp')
      in hs.
   exact hs.
+Qed.
+
+(** The substitution the predicate context asks for, on both sides at once.
+    The walk relates the two spines along the declared telescope; its index
+    half is the substitution for the index part of the predicate context, and
+    the scrutinee extends both, which is the [as] binder the context ends
+    with. *)
+Lemma case_predicate_conv_subslet {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ci p p' mdecl idecl ps ps' c c'} :
+  wf_local Σ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    p.(pindices) (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl
+    idecl p'.(pindices) (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  Σ ;;; Γ |- c' : tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) ->
+  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices))
+    (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+  cumulSpec0 typing Σ Γ Conv c c'
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  ∑ sind sind',
+    context_subst (case_predicate_context ci.(ci_ind) mdecl idecl p)
+      (p.(pindices) ++ [c]) (c :: sind) ×
+    context_subst (case_predicate_context ci.(ci_ind) mdecl idecl p')
+      (p'.(pindices) ++ [c']) (c' :: sind') ×
+    conv_subslet2 (Σ := Σ) Γ (c :: sind) (c' :: sind')
+      (case_predicate_context ci.(ci_ind) mdecl idecl p)
+      (case_predicate_context ci.(ci_ind) mdecl idecl p').
+Proof.
+  intros hwΓ hd hside hside' hc hc' hu hargs hcc.
+  pose proof (hsu := hside). pose proof (hsv := hside').
+  destruct (case_predicate_spine_subst_split (wfΣ := wfΣ) hwΓ hd hside hc)
+    as [na [sd [ty [Δidx [sind [epred [csind [ciind [subind [halpha hty]]]]]]]]]].
+  destruct (case_predicate_spine_subst_split (wfΣ := wfΣ) hwΓ hd hside' hc')
+    as [na' [sd' [ty' [Δidx' [sind' [epred' [csind' [ciind' [subind'
+        [halpha' hty']]]]]]]]]].
+  pose proof (halphaS := halpha). symmetry in halphaS.
+  pose proof (halphaS' := halpha'). symmetry in halphaS'.
+  destruct hsu as [eqnpars wfpred cu wfpctx convpctx allowelim elimrel indinst
+                   notcofin noprojs eqindices eqsort].
+  destruct hsv as [eqnpars' wfpred' cu' wfpctx' convpctx' allowelim' elimrel'
+                   indinst' notcofin' noprojs' eqindices' eqsort'].
+  assert (hnp : context_assumptions (ind_params mdecl) = #|p.(pparams)|).
+  { rw -(declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+    symmetry. exact (proj1 wfpred). }
+  assert (hnp' : context_assumptions (ind_params mdecl) = #|p'.(pparams)|).
+  { rw -(declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hd)).
+    symmetry. exact (proj1 wfpred'). }
+  (* the walk along the declared telescope *)
+  pose proof (hwL := fst (ept_ind_telescope (wfΣ := wfΣ) hwΓ hd cu)).
+  pose proof (hwV := fst (ept_ind_telescope (wfΣ := wfΣ) hwΓ hd cu')).
+  unfold ind_telescope in hwL, hwV.
+  pose proof (hwR := wf_local_subst_instance_at wfΣ Γ p.(puinst) p'.(puinst)
+    (ind_params mdecl ,,, ind_indices idecl) hu hwL hwV).
+  destruct (conv_subslet2_instances wfΣ Γ
+    (ind_params mdecl ,,, ind_indices idecl) p.(puinst) p'.(puinst)
+    (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+    hu hwΓ hwL hwR hargs indinst') as [ss [ss' [hcss [hcss' hss]]]].
+  (* split each spine at the parameters *)
+  pose proof (hcsu := hcss). pose proof (hcsv := hcss').
+  rw !subst_instance_app_ctx /app_context in hcsu, hcsv.
+  destruct (context_subst_app hcsu) as [hidx hpar].
+  destruct (context_subst_app hcsv) as [hidx' hpar'].
+  assert (hcau : context_assumptions (subst_instance p.(puinst)
+    (ind_params mdecl)) = #|p.(pparams)|) by (len; lia).
+  assert (hcav : context_assumptions (subst_instance p'.(puinst)
+    (ind_params mdecl)) = #|p'.(pparams)|) by (len; lia).
+  rw hcau in hidx, hpar. rw hcav in hidx', hpar'.
+  rw (firstn_app_left _ _ _ eq_refl) in hpar.
+  rw (firstn_app_left _ _ _ eq_refl) in hpar'.
+  rw (skipn_all_app_eq _ _ _ eq_refl) in hidx.
+  rw (skipn_all_app_eq _ _ _ eq_refl) in hidx'.
+  assert (hl1 : #|firstn #|subst_instance p.(puinst) (ind_indices idecl)| ss|
+    = #|ind_indices idecl|) by (rw -(context_subst_length hidx); len).
+  assert (hl2 : #|firstn #|subst_instance p'.(puinst) (ind_indices idecl)| ss'|
+    = #|ind_indices idecl|) by (rw -(context_subst_length hidx'); len).
+  (* the index halves of the two substitutions relate *)
+  rw -(firstn_skipn #|subst_instance p.(puinst) (ind_indices idecl)| ss)
+     -(firstn_skipn #|subst_instance p'.(puinst) (ind_indices idecl)| ss')
+     in hss.
+  pose proof (hind := conv_subslet2_indices (Σ := Σ) Γ mdecl idecl
+    p.(puinst) p'.(puinst) p.(pparams) p'.(pparams) _ _ _ _
+    hnp hnp' hl1 hl2 hpar hpar' hss).
+  (* and they are the substitutions the two splits produced *)
+  rw (subst_context_params_expand_lets p.(puinst) mdecl idecl _ _ hnp hpar)
+     in hidx.
+  rw (subst_context_params_expand_lets p'.(puinst) mdecl idecl _ _ hnp' hpar')
+     in hidx'.
+  pose proof (e := context_subst_fun
+    (context_subst_alpha halphaS hidx) csind).
+  pose proof (e' := context_subst_fun
+    (context_subst_alpha halphaS' hidx') csind').
+  rw e e' in hind.
+  pose proof (hia := conv_subslet2_alpha hind halphaS halphaS').
+  exists sind, sind'. rw epred epred'.
+  split; [exact (context_subst_ass _ _ _ _ _ _ _ csind)|].
+  split; [exact (context_subst_ass _ _ _ _ _ _ _ csind')|].
+  refine (conv_subslet2_ass Γ Δidx Δidx' sind sind' na na' sd sd' ty ty' c c'
+    hia _ _ _).
+  - rw hty. exact hc.
+  - rw hty'. exact hc'.
+  - rw hty. exact hcc.
 Qed.
 
 (** Inversion for a neutral case.  Two rules build a case node whose tests are
