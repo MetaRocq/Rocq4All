@@ -5320,14 +5320,64 @@ Lemma normal_derivation_neutral_fix_inv {cf : checker_flags}
     t = mkApps (tFix mfix idx) args ×
     nth_error mfix idx = Some decl ×
     typing Σ Γ (mkApps (tFix mfix idx) args) A' ×
+    fix_guard Σ Γ mfix ×
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+    wf_fixpoint Σ mfix ×
     deep_mfix Σ Γ (fix_context mfix) mfix nds ×
     deep_spine Σ Γ decl.(dtype) args nargs A'.
 Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H; intros; subst.
   exists mfix, decl, args, A.
-  refine (eq_refl, (_, (_, (_, _)))); eassumption.
+  refine (eq_refl, (_, (_, (_, (_, (_, (_, (_, _))))))));
+    eassumption.
 Qed.
+
+(** Inversion for a block walk, keyed on the list of definitions it visits.
+    It is the counterpart, for the third list a node can carry, of the
+    inversions for a context walk and for a branch walk. *)
+Definition normal_mfix_inv_property {cf : checker_flags}
+    (Σ : global_env_ext) (j : normalization_judgment) : Type :=
+  match j with
+  | nj_mfix Γ Ξ defs n =>
+      (defs = [] -> n = nfNil) ×
+      (forall d ds, defs = d :: ds ->
+        ∑ nty nty_lift nb nds,
+          n = nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg)
+            d.(dsort) nty nb) nds ×
+          deep_type Σ Γ d.(dtype) nty d.(dsort) ×
+          deep_normal Σ (Γ ,,, Ξ) d.(dbody) nb
+            (lift0 #|Ξ| d.(dtype)) nty_lift d.(dsort) ×
+          deep_mfix Σ Γ Ξ ds nds)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_mfix_inv {cf : checker_flags} Σ j
+    (h : normal_derivation Σ j) : normal_mfix_inv_property Σ j.
+Proof.
+  induction h; cbn [normal_mfix_inv_property] in *; try exact tt.
+  - split; [reflexivity|intros; discriminate].
+  - split; [intro eq; discriminate eq|].
+    intros d0 ds0 eq. injection eq as <- <-.
+    exists nty, nty_lift, nb, nds.
+    refine (eq_refl, (_, (_, _))); eassumption.
+Qed.
+
+(** A block whose definitions compare: each declared type by its own
+    comparison, each body by the comparison of its normal form.  The sort and
+    the recursive argument a definition records are duplicated data that the
+    congruence compares itself. *)
+Fixpoint mfix_comparison_sound {cf : checker_flags}
+    (Σ : global_env_ext) (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons (nfMfix _ _ _ nty nb) tail =>
+      DeepTypeContextComparisonAt Σ nty ×
+      DeepNormalContextComparisonAt Σ nb ×
+      mfix_comparison_sound Σ tail
+  | _ => Empty_set
+  end.
 
 (** Inversion for the empty rule.  It is the mirror of the one above: the
     relevance of the declared inductive is what tells the two rules apart,
