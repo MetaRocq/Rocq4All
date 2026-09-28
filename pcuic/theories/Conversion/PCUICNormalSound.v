@@ -2869,6 +2869,135 @@ Proof.
   repeat split; try reflexivity; eassumption.
 Qed.
 
+Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
+    {Σ : global_env_ext} {Γ t p ni nparams sp nc T s} :
+  normal_derivation Σ (nj_neutral Γ t (nfProj p ni nparams sp nc) T s) ->
+  ∑ u params c md id cd pd sr nI,
+    t = tProj p u params sp c ×
+    ni = normal_instance u ×
+    declared_projection Σ p md id cd pd ×
+    deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr ×
+    deep_args Σ Γ params
+      (List.rev (subst_instance u (ind_params md : context))) nparams ×
+    normal_derivation Σ
+      (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr).
+Proof.
+  intro h. dependent induction h; eauto; try congruence.
+  injection H as ep ei eparams es enc. subst.
+  exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI.
+  exact (eq_refl, (eq_refl, (d, (h2, (h3, h4))))).
+Qed.
+
+Lemma normal_projection_atomic_params_step {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ p u params params' s c c' md id cd pd nparams nparams' Ξ :
+  declared_projection Σ p md id cd pd ->
+  #|params| = md.(ind_npars) ->
+  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
+  deep_args Σ Γ params
+    (List.rev (subst_instance u (ind_params md : context))) nparams ->
+  deep_args Σ Γ params' Ξ nparams' ->
+  normal_form_eqb Σ nparams nparams' = true ->
+  atomic_arg_forms nparams ->
+  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
+  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u params s c) (tProj p u params' s c')
+    (subst0 (c :: List.rev params) pd.(proj_type)@[u]).
+Proof.
+  intros hd hlen hSort ha hb e hat hc hs.
+  eapply cumul_Proj; [exact hd|exact hlen|exact hSort| |exact hc|exact hs].
+  exact (cumul_ctx_inst_of_atomic_arg_pairs wfΣ Γ params params'
+    (List.rev (subst_instance u (ind_params md : context)))
+    (normal_derivation_typing Σ _ ha)
+    (deep_args_atomic_pairwise Σ Γ params params' _ _ nparams nparams'
+      ha hb e hat)).
+Qed.
+
+Lemma normal_projection_comparison_step {cf : checker_flags}
+    {Σ : global_env_ext}
+    Γ p u params params' s c c' md id cd pd nparams nparams' :
+  NormalArgPairSound Σ ->
+  declared_projection Σ p md id cd pd ->
+  #|params| = md.(ind_npars) ->
+  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
+  deep_args Σ Γ params
+    (List.rev (subst_instance u (ind_params md : context))) nparams ->
+  deep_args Σ Γ params'
+    (List.rev (subst_instance u (ind_params md : context))) nparams' ->
+  normal_form_eqb Σ nparams nparams' = true ->
+  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
+  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u params s c) (tProj p u params' s c')
+    (subst0 (c :: List.rev params) pd.(proj_type)@[u]).
+Proof.
+  intros hPair hd hlen hSort ha hb e hc hs.
+  eapply cumul_Proj; [exact hd|exact hlen|exact hSort| |exact hc|exact hs].
+  exact (cumul_ctx_inst_of_normal_arg_pairs Γ params params'
+    (List.rev (subst_instance u (ind_params md : context)))
+    (normal_derivation_typing Σ _ ha)
+    (deep_args_pairwise Σ Γ params params' _ _ nparams nparams' ha hb e)
+    (hPair Γ)).
+Qed.
+
+Lemma normal_projection_annotation_alpha {cf : checker_flags}
+    {Σ : global_env_ext} Γ p u v params s s' c T :
+  typing Σ Γ (tProj p u params s c) T ->
+  typing Σ Γ (tProj p v params s' c) T ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  normal_sort_eqb Σ s s' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u params s c) (tProj p v params s' c) T.
+Proof.
+  intros ht hu ei es.
+  eapply cumul_Alpha; [exact ht|exact hu|].
+  apply normal_instance_eqb_spec in ei.
+  apply normal_sort_eqb_spec in es.
+  eapply eq_Proj; [exact ei| |exact es|reflexivity].
+  clear ht hu.
+  induction params as [|a rest ih]; [constructor|].
+  constructor; [reflexivity|exact ih].
+Qed.
+
+Lemma normal_projection_atomic_params_instance_step {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ p u v params params' s s' c c' md id cd pd nparams nparams' A :
+  declared_projection Σ p md id cd pd ->
+  #|params| = md.(ind_npars) ->
+  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort s) ->
+  deep_args Σ Γ params
+    (List.rev (subst_instance u (ind_params md : context))) nparams ->
+  deep_args Σ Γ params'
+    (List.rev (subst_instance v (ind_params md : context))) nparams' ->
+  normal_form_eqb Σ nparams nparams' = true ->
+  atomic_arg_forms nparams ->
+  cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
+  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
+  typing Σ Γ (tProj p u params s c) A ->
+  typing Σ Γ (tProj p v params' s' c') A ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  normal_sort_eqb Σ s s' = true ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u params s c) (tProj p v params' s' c') A.
+Proof.
+  intros hd hlen hSort ha hb e hat hc hs ht hu ei es.
+  pose proof (normal_projection_atomic_params_step wfΣ Γ p u params params'
+    s c c' md id cd pd nparams nparams'
+    (List.rev (subst_instance v (ind_params md : context)))
+    hd hlen hSort ha hb e hat hc hs)
+    as hStep.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hStep).1 as hCanon.
+  pose proof (conversion_along_cumul_path Γ Conv
+    (tProj p u params s c) (tProj p u params' s c')
+    (subst0 (c :: List.rev params) pd.(proj_type)@[u]) A
+    (typing_unique_path wfΣ Γ _ _ _ hCanon ht) hStep) as hStepA.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hStepA).2 as hMid.
+  pose proof (normal_projection_annotation_alpha Γ p u v params' s s' c' A
+    hMid hu ei es) as hAlpha.
+  eapply cumul_Trans; [exact (typing_closed_context ht)|exact hStepA|exact hAlpha].
+Qed.
+
 Lemma deep_normal_whnf_construct_nonrecord_shape {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A nA s i k u nargs
     md id cd :
