@@ -5309,6 +5309,52 @@ Proof.
     cret es).
 Qed.
 
+(** Inversion for the empty rule.  It is the mirror of the one above: the
+    relevance of the declared inductive is what tells the two rules apart,
+    and here it rules out the relevant one. *)
+Lemma normal_derivation_neutral_case_empty_inv {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ t ind npar r pso ni nparams nctx nret nc T s md id} :
+  declared_inductive Σ ind md id ->
+  id.(ind_relevance) = Irrelevant ->
+  normal_derivation Σ (nj_neutral Γ t
+    (nfCase ind npar r pso ni nparams nctx nret nfNil nc nfNil) T s) ->
+  ∑ ci p c md' id' nI,
+    t = tCase ci p c [] ×
+    ci.(ci_ind) = ind × ci.(ci_npar) = npar × ci.(ci_relevance) = r ×
+    p.(psort) = pso × ni = normal_instance p.(puinst) ×
+    declared_inductive Σ ci.(ci_ind) md' id' ×
+    id'.(ind_ctors) = [] ×
+    typing Σ Γ (tCase ci p c [])
+      (case_result_type ci md' id' p p.(pindices) c) ×
+    typing Σ Γ c
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ×
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p s
+      md' id' p.(pindices)
+      (case_predicate_context ci.(ci_ind) md' id' p) ×
+    case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p s
+      md' id' (case_predicate_term ci md' id' p) [] ×
+    deep_args Σ Γ (p.(pparams) ++ p.(pindices))
+      (List.rev (ind_telescope md' id' p.(puinst))) nparams ×
+    deep_context Σ Γ (case_predicate_context ci.(ci_ind) md' id' p) nctx ×
+    deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
+      p.(preturn) nret s ×
+    deep_normal Σ Γ c nc
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sProp.
+Proof.
+  intros hd hrel h. dependent induction h; eauto; try congruence.
+  - (* the relevant rule builds its case at a relevant inductive *)
+    exfalso.
+    pose proof hd as hd1. pose proof d as hd2.
+    unshelve eapply declared_inductive_to_gen in hd1; tea.
+    unshelve eapply declared_inductive_to_gen in hd2; tea.
+    injection H; intros; subst.
+    destruct (declared_inductive_inj hd1 hd2) as [_ ->]. congruence.
+  - injection H; intros; subst.
+    exists ci, p, c, mdecl, idecl, nI.
+    refine (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, (_, (_, (_, _))))))))))))))); eassumption.
+Qed.
+
 (** Inversion for a neutral case.  Two rules build a case node whose tests are
     empty, and they fix opposite relevances for the declared inductive, so the
     relevant one is pinned by that equation. *)
