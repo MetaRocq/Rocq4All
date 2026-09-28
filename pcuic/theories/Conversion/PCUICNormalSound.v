@@ -2766,6 +2766,34 @@ Proof.
     discriminate hf.
 Qed.
 
+Lemma deep_normal_whnf_construct_nonrecord_shape {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A nA s i k u nargs
+    md id cd :
+  declared_constructor Σ (i, k) md id cd ->
+  id.(ind_projs) = [] ->
+  deep_normal_whnf Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ∑ args md' id' cd',
+    t = tConstruct i k u args ×
+    declared_constructor Σ (i, k) md' id' cd' ×
+    deep_args Σ Γ args (List.rev (cstr_telescope i md' cd' u)) nargs.
+Proof.
+  intros hd hp h. dependent destruction h; try discriminate.
+  - injection H as hi hki hu hnargs.
+    apply normal_instance_injective in hu. subst.
+    exists args, mdecl, idecl, cdecl.
+    exact (eq_refl, (d, h2)).
+  - injection H as hi hki hu hnargs. subst i k.
+    pose proof hd as hdg.
+    pose proof (declared_projection_constructor' d) as hrec.
+    unshelve eapply declared_constructor_to_gen in hdg, hrec; tea.
+    destruct (declared_constructor_inj hdg hrec) as [_ [hid _]].
+    destruct d as [_ [hproj _]].
+    rw hid in hproj. rw hp in hproj.
+    destruct (proj_arg p); discriminate hproj.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
 Lemma deep_normal_construct_positive_certificate {cf : checker_flags}
     (Σ : global_env_ext) Γ t A nA s i k u nargs :
   k <> 0 ->
@@ -2782,6 +2810,27 @@ Proof.
   subst t'.
   exists args, md, id, cd, A'.
   exact (h2, (hd, (ha, normal_derivation_typing Σ _ h3))).
+Qed.
+
+Lemma deep_normal_construct_nonrecord_certificate {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A nA s i k u nargs
+    md id cd :
+  declared_constructor Σ (i, k) md id cd ->
+  id.(ind_projs) = [] ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ∑ args md' id' cd' T,
+    normal_derivation Σ (nj_red_term Γ t (tConstruct i k u args) T s) ×
+    declared_constructor Σ (i, k) md' id' cd' ×
+    deep_args Σ Γ args (List.rev (cstr_telescope i md' cd' u)) nargs ×
+    typing Σ Γ (tConstruct i k u args) T.
+Proof.
+  intros hd hp h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Γ t' A' nA s
+    i k u nargs md id cd hd hp h3)
+    as [args [md' [id' [cd' [et [hd' ha]]]]]].
+  subst t'.
+  exists args, md', id', cd', A'.
+  exact (h2, (hd', (ha, normal_derivation_typing Σ _ h3))).
 Qed.
 
 Theorem deep_normal_construct_positive_atomic_args_sound
@@ -2818,6 +2867,60 @@ Proof.
   apply andb_true_iff in e0 as [_ ei].
   pose proof (normal_constructor_atomic_args_retype wfΣ Γ i k u v
     args args' md id cd n m TL hd cu cv htL ei ha hb en hat) as hc.
+  destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htT cT].
+  destruct (normal_derivation_atom_sound wfΣ _ hrW) as [hwT cW].
+  pose proof (normal_derivation_typing Σ _ ht) as htA.
+  pose proof (normal_derivation_typing Σ _ hw) as hwA.
+  pose proof (conversion_along_cumul_path Γ Conv t
+    (tConstruct i k v args') TL A
+    (typing_unique_path wfΣ Γ t _ _ htT htA)
+    (cumul_Trans typing Σ Γ Conv t (tConstruct i k u args)
+      (tConstruct i k v args') TL
+      (typing_closed_context htT) cT hc)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv w
+    (tConstruct i k v args') TR A
+    (typing_unique_path wfΣ Γ w _ _ hwT hwA) cW) as cWRight.
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Theorem deep_normal_construct_nonrecord_atomic_args_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A i k u v n m nA mA s s' md id cd :
+  declared_constructor Σ (i, k) md id cd ->
+  id.(ind_projs) = [] ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) n) A nA s ->
+  deep_normal Σ Γ w (nfConstruct i k (normal_instance v) m) A mA s' ->
+  normal_form_eqb Σ (nfConstruct i k (normal_instance u) n)
+    (nfConstruct i k (normal_instance v) m) = true ->
+  atomic_arg_forms n ->
+  cumulSpec0 typing Σ Γ Conv t w A.
+Proof.
+  intros hd hp ht hw e hat.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u n md id cd hd hp ht)
+    as [args [mdL [idL [cdL [TL [hrT [hdL [ha htL]]]]]]]].
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ w A mA s'
+    i k v m md id cd hd hp hw)
+    as [args' [mdR [idR [cdR [TR [hrW [hdR [hb htR]]]]]]]].
+  destruct (typing_construct_origin htL i k u args eq_refl)
+    as [mdL' [idL' [cdL' [hdL' cu]]]].
+  destruct (typing_construct_origin htR i k v args' eq_refl)
+    as [mdR' [idR' [cdR' [hdR' cv]]]].
+  pose proof hdL as hdLg. pose proof hdR as hdRg.
+  pose proof hdL' as hdL'g. pose proof hdR' as hdR'g.
+  unshelve eapply declared_constructor_to_gen in hdLg, hdRg, hdL'g, hdR'g; tea.
+  destruct (declared_constructor_inj hdLg hdL'g) as [eMd [eId eCd]].
+  subst mdL' idL' cdL'.
+  destruct (declared_constructor_inj hdLg hdRg) as [eMd [eId eCd]].
+  subst mdR idR cdR.
+  destruct (declared_constructor_inj hdLg hdR'g) as [eMd [eId eCd]].
+  subst mdR' idR' cdR'.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [e0 en].
+  apply andb_true_iff in e0 as [_ ei].
+  pose proof (normal_constructor_atomic_args_retype wfΣ Γ i k u v
+    args args' mdL idL cdL n m TL hdL cu cv htL ei ha hb en hat) as hc.
   destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htT cT].
   destruct (normal_derivation_atom_sound wfΣ _ hrW) as [hwT cW].
   pose proof (normal_derivation_typing Σ _ ht) as htA.
