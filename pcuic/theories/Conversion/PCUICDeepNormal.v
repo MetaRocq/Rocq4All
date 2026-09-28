@@ -64,6 +64,17 @@ Arguments ic_idecl {cf Σ Γ ci p c brs} _.
 Arguments ic_cdecl {cf Σ Γ ci p c brs} _.
 Arguments ic_branch {cf Σ Γ ci p c brs} _.
 Arguments ic_sort {cf Σ Γ ci p c brs} _.
+Arguments ic_declared {cf Σ Γ ci p c brs} _.
+Arguments ic_relevance {cf Σ Γ ci p c brs} _.
+Arguments ic_elimination {cf Σ Γ ci p c brs} _.
+Arguments ic_scrutinee {cf Σ Γ ci p c brs} _.
+Arguments ic_irrelevant {cf Σ Γ ci p c brs} _.
+Arguments ic_one_constructor {cf Σ Γ ci p c brs} _.
+Arguments ic_one_branch {cf Σ Γ ci p c brs} _.
+Arguments ic_case_typing {cf Σ Γ ci p c brs} _.
+Arguments ic_context_wf {cf Σ Γ ci p c brs} _.
+Arguments ic_left_typing {cf Σ Γ ci p c brs} _.
+Arguments ic_right_typing {cf Σ Γ ci p c brs} _.
 
 Section IrrelevantCase.
 Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}
@@ -493,6 +504,17 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
     normal_derivation (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
     normal_form_eqb Σ nl nr = false ->
+    (* The same premises [type_Case] carries beside the walks, for the same
+       reason as in the two rules that surround this one: [cumul_Case] asks for
+       them on each side, and no inversion of [type_Case] recovers them.  The
+       record [irrelevant_case_data] carries the typing of the node and of the
+       scrutinee, but not these two. *)
+    case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+      d.(ic_mdecl) d.(ic_idecl) p.(pindices)
+      (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p) ->
+    case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+      d.(ic_mdecl) d.(ic_idecl)
+      (case_predicate_term ci d.(ic_mdecl) d.(ic_idecl) p) brs ->
     normal_derivation (nj_args Γ (p.(pparams) ++ p.(pindices))
       (List.rev (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))) nparams) ->
     normal_derivation (nj_context Γ
