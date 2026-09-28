@@ -5087,6 +5087,27 @@ Proof.
   etransitivity; [exact convpctx|]. symmetry. exact convpctx'.
 Qed.
 
+(** A context whose declarations record the same types and bodies is
+    interchangeable under any extension: the identity substitution carries
+    each judgement of the extension across, one declaration at a time. *)
+Lemma wf_local_data_eq_app {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Δ Ξ} Θ :
+  normal_ctx_data_eq Δ Ξ -> wf_local Σ Ξ ->
+  wf_local Σ (Δ ,,, Θ) -> wf_local Σ (Ξ ,,, Θ).
+Proof.
+  intros he hwΞ.
+  induction Θ as [|d Θ ih]; intro hw; [exact hwΞ|].
+  cbn in hw |- *.
+  apply All_local_env_tip in hw as [hwΘ hjd].
+  pose proof (hw' := ih hwΘ).
+  assert (hdataF : normal_ctx_data_eq (Δ ,,, Θ) (Ξ ,,, Θ))
+    by (unfold app_context; apply All2_app;
+        [apply normal_ctx_data_eq_refl|exact he]).
+  apply All_local_env_snoc; [exact hw'|].
+  eapply lift_typing_impl; [exact hjd|].
+  intros tm T htm. exact (normal_ctx_data_eq_typing wfΣ hdataF hw' htm).
+Qed.
+
 (** A comparison may be read at any type its left side has: the two types are
     joined by the uniqueness of a term's type, and the comparison travels
     along that join.  A neutral case needs this twice, once for its scrutinee,
