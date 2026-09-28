@@ -4589,18 +4589,27 @@ Proof.
     injection eb as <-. constructor. exact (IHh _ he).
 Qed.
 
+(** A substitution relation does not read the right context's names or sorts
+    either: its declarations carry them as separate fields. *)
+Lemma ctx_sorts_eq_data_eq {Δ Δ'} :
+  ctx_sorts_eq Δ Δ' -> normal_ctx_data_eq Δ Δ'.
+Proof.
+  intro h. eapply All2_impl; [exact h|].
+  now intros d d' [en [eb et]].
+Qed.
+
 Lemma conv_subslet2_retype_right {cf : checker_flags}
     {Σ : global_env_ext} {Γ ss ss'} {Ξ0 Ξ1 Ξ1' : context} :
-  ctx_sorts_eq Ξ1 Ξ1' ->
+  normal_ctx_data_eq Ξ1 Ξ1' ->
   conv_subslet2 (Σ := Σ) Γ ss ss' Ξ0 Ξ1 ->
   conv_subslet2 (Σ := Σ) Γ ss ss' Ξ0 Ξ1'.
 Proof.
   intros he h. induction h in Ξ1', he |- *.
   - depelim he. constructor.
-  - depelim he. destruct y as [na1 [b1|] T1 sd1]; destruct p as [en [eb et]];
+  - depelim he. destruct y as [na1 [b1|] T1 sd1]; destruct p as [et eb];
       cbn in eb, et; try discriminate eb.
     subst T1. constructor; [exact (IHh _ he)|assumption|assumption|assumption].
-  - depelim he. destruct y as [na1 [b1|] T1 sd1]; destruct p as [en [eb et]];
+  - depelim he. destruct y as [na1 [b1|] T1 sd1]; destruct p as [et eb];
       cbn in eb, et; try discriminate eb.
     injection eb as <-. subst T1.
     constructor; [exact (IHh _ he)|assumption|assumption|assumption].
@@ -4805,7 +4814,7 @@ Proof.
   rw !app_nil_r in hcs, hcs', hss.
   unfold subst_instance_at in heq.
   exact (hcs, (context_subst_sorts_eq _ _ _ _ heq hcs',
-    conv_subslet2_retype_right heq hss)).
+    conv_subslet2_retype_right (ctx_sorts_eq_data_eq heq) hss)).
 Qed.
 
 (** The walk splits a spine along the declared telescope, so its index half
@@ -5007,6 +5016,61 @@ Proof.
   rw (case_predicate_context_eq convpctx) in hret.
   refine (cumul_ctx_inst_impl hargs (fun _ _ _ h => h.1), (hu, (_, hret))).
   etransitivity; [exact convpctx|]. symmetry. exact convpctx'.
+Qed.
+
+(** The case congruence at one context.  Every premise of the congruence is
+    either a comparison of a component or data of one of the two sides; the
+    only work left is to move the right predicate context's judgements onto
+    the context the two comparisons are stated against, which differs from it
+    by its annotations alone. *)
+Lemma case_comparison_assembled {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ci p p' c c' brs brs' mdecl idecl ps ps' typs Ξ} :
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let predctx' := case_predicate_context ci.(ci_ind) mdecl idecl p' in
+  wf_local Σ Γ ->
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  Σ ;;; Γ ,,, predctx |- p.(preturn) : tSort ps ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    p.(pindices) predctx ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    (case_motive predctx p) brs ->
+  Σ ;;; Γ |- c : tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  Σ ;;; Γ ,,, predctx' |- p'.(preturn) : tSort ps' ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl
+    idecl p'.(pindices) predctx' ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl idecl
+    (case_motive predctx' p') brs' ->
+  Σ ;;; Γ |- c' : tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)) ->
+  compare_sort Σ Conv ps ps' -> compare_sort Σ Conv ps' ps ->
+  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices))
+    (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+  cumulSpec0 typing Σ Γ Conv c c'
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  cumul_branches (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+    Γ p brs brs' typs ->
+  cumulSpec0 typing Σ (Γ ,,, predctx) Conv p.(preturn) p'.(preturn)
+    (tSort ps) ->
+  normal_ctx_data_eq predctx' Ξ ->
+  wf_local Σ (Γ ,,, Ξ) ->
+  cumul_ctx Σ (Γ ,,, Ξ) (Γ ,,, predctx) ->
+  cumul_ctx Σ (Γ ,,, predctx) (Γ ,,, Ξ) ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs')
+    (case_type predctx p p.(pindices) c).
+Proof.
+  intros predctx predctx' hwΓ hd hret hside hbr hc hret' hside' hbr' hc'
+    esort es hu hargs cscrut cbrs cret hdata hwΞ hcc hcc2.
+  assert (hdataF : normal_ctx_data_eq (Γ ,,, predctx') (Γ ,,, Ξ))
+    by (unfold app_context; apply All2_app;
+        [exact hdata|exact normal_ctx_data_eq_refl]).
+  pose proof (hretΞ := normal_ctx_data_eq_typing wfΣ hdataF hwΞ hret').
+  destruct (case_predicate_conv_subslet wfΣ hwΓ hd hside hside' hc hc' hu
+    hargs cscrut) as [sind [sind' [hτ [hτ' hsub]]]].
+  exact (case_comparison_step (wfΣ := wfΣ) hd hret hside hbr hc hret' hside'
+    hbr' hc' esort (case_cumul_predicate hside hside' hargs hu cret) cscrut
+    cbrs hτ hτ' (conv_subslet2_retype_right hdata hsub) hretΞ hcc hcc2
+    cret es).
 Qed.
 
 (** Inversion for a neutral case.  Two rules build a case node whose tests are
