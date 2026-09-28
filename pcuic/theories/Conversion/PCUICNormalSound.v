@@ -4815,6 +4815,50 @@ Proof.
   now rw subst_instance_expand_lets_ctx.
 Qed.
 
+(** Splitting the walk at the parameters.  What the walk relates is a
+    substitution for the whole declared telescope; its index half is a
+    substitution for the predicate context, and its parameter half is what the
+    expansion of the parameters' lets consumes. *)
+Lemma conv_subslet2_indices {cf : checker_flags} {Σ : global_env_ext} Γ
+    (mdecl : mutual_inductive_body) (idecl : one_inductive_body)
+    u v params params' sparams sparams' sind sind' :
+  context_assumptions (ind_params mdecl) = #|params| ->
+  context_assumptions (ind_params mdecl) = #|params'| ->
+  #|sind| = #|ind_indices idecl| ->
+  #|sind'| = #|ind_indices idecl| ->
+  context_subst (subst_instance u (ind_params mdecl)) params sparams ->
+  context_subst (subst_instance v (ind_params mdecl)) params' sparams' ->
+  conv_subslet2 (Σ := Σ) Γ (sind ++ sparams) (sind' ++ sparams')
+    (ind_telescope mdecl idecl u) (ind_telescope mdecl idecl v) ->
+  conv_subslet2 (Σ := Σ) Γ sind sind'
+    (subst_context (List.rev params) 0
+       (subst_instance u
+          (expand_lets_ctx (ind_params mdecl) (ind_indices idecl))))
+    (subst_context (List.rev params') 0
+       (subst_instance v
+          (expand_lets_ctx (ind_params mdecl) (ind_indices idecl)))).
+Proof.
+  intros hnp hnp' hl hl' hsp hsp' h.
+  rw /ind_telescope !subst_instance_app_ctx in h.
+  assert (elen : #|subst_instance u (ind_indices idecl)|
+    = #|subst_instance v (ind_indices idecl)|) by (len; lia).
+  pose proof (hs := conv_subslet2_firstn (Σ := Σ) (Γ := Γ)
+    (subst_instance u (ind_params mdecl)) (subst_instance v (ind_params mdecl))
+    (subst_instance u (ind_indices idecl))
+    (subst_instance v (ind_indices idecl)) elen h).
+  assert (e1 : #|subst_instance u (ind_indices idecl)| = #|sind|)
+    by (len; lia).
+  assert (e2 : #|subst_instance v (ind_indices idecl)| = #|sind'|)
+    by (len; lia).
+  rw e1 e2 in hs.
+  rw (firstn_app_left _ _ _ eq_refl) (skipn_all_app_eq _ _ _ eq_refl) in hs.
+  rw (firstn_app_left _ _ _ eq_refl) (skipn_all_app_eq _ _ _ eq_refl) in hs.
+  rw (subst_context_params_expand_lets u mdecl idecl params sparams hnp hsp)
+     (subst_context_params_expand_lets v mdecl idecl params' sparams' hnp' hsp')
+     in hs.
+  exact hs.
+Qed.
+
 (** Inversion for a neutral case.  Two rules build a case node whose tests are
     empty, and they fix opposite relevances for the declared inductive, so the
     relevant one is pinned by that equation. *)
