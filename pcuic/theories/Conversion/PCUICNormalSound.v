@@ -5379,6 +5379,158 @@ Fixpoint mfix_comparison_sound {cf : checker_flags}
   | _ => Empty_set
   end.
 
+(** Inversion for an application spine.  A spine walks its type through
+    weak-head steps until it reaches a product, so what the inversion has to
+    hand back beside the components of the argument it consumes is the means
+    to move the head from the type the walk started at to the type it reached:
+    each step carries the conversion that justifies its change of type, so
+    the composite is a retyping of the head. *)
+Definition normal_spine_inv_property {cf : checker_flags}
+    (Σ : global_env_ext) (j : normalization_judgment) : Type :=
+  match j with
+  | nj_spine Γ T args n A =>
+      (n = nfNil -> args = [] ×
+        (forall g, typing Σ Γ g T -> typing Σ Γ g A)) ×
+      (forall r sa sb nA nB narg rest,
+        n = nfCons (nfArg r sa sb nA nB narg) rest ->
+        ∑ a args0,
+          args = a :: args0 ×
+          r = a.(aa_name).(binder_relevance) ×
+          sa = a.(aa_sdom) × sb = a.(aa_scod) ×
+          deep_type Σ Γ a.(aa_dom) nA a.(aa_sdom) ×
+          deep_type Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+            a.(aa_cod) nB a.(aa_scod) ×
+          deep_normal Σ Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom) ×
+          deep_spine Σ Γ (a.(aa_cod){0 := a.(aa_arg)}) args0 rest A ×
+          (forall g, typing Σ Γ g T ->
+            typing Σ Γ g (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+              a.(aa_dom) a.(aa_cod))))
+  | _ => unit
+  end.
+
+Lemma normal_derivation_spine_inv {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) j
+    (h : normal_derivation Σ j) : normal_spine_inv_property Σ j.
+Proof.
+  induction h; cbn [normal_spine_inv_property] in *; try exact tt.
+  - (* the empty spine *)
+    split; [intros _; exact (eq_refl, fun g hg => hg)|intros; discriminate].
+  - (* one argument consumed *)
+    split; [intro eq; discriminate eq|].
+    intros r sa sb nA' nB' narg' rest eq. injection eq as <- <- <- <- <- <-.
+    exists a, args. subst rest.
+    refine (eq_refl, (eq_refl, (eq_refl, (eq_refl, (_, (_, (_,
+      (_, fun g hg => hg))))))));
+      eassumption.
+  - (* a step of the type, which the head is retyped along *)
+    split.
+    + intros en. destruct (IHh2.1 en) as [eargs hret].
+      refine (eargs, fun g hg => hret g _).
+      eapply type_Cumul; [exact hg|
+        exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
+    + intros r sa sb nA' nB' narg' rest en.
+      destruct (IHh2.2 r sa sb nA' nB' narg' rest en)
+        as [a [args0 [eargs [er [esa [esb [hA [hB [harg [hsp hret]]]]]]]]]].
+      exists a, args0.
+      refine (eargs, (er, (esa, (esb, (hA, (hB, (harg, (hsp, _)))))))).
+      intros g hg. apply hret.
+      eapply type_Cumul; [exact hg|
+        exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
+Qed.
+
+(** A spine whose arguments compare: each argument's domain and codomain by
+    their own comparison, and the argument itself by the comparison of its
+    normal form. *)
+Fixpoint spine_comparison_sound {cf : checker_flags}
+    (Σ : global_env_ext) (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons (nfArg _ _ _ nA nB narg) tail =>
+      DeepTypeContextComparisonAt Σ nA ×
+      DeepTypeContextComparisonAt Σ nB ×
+      DeepNormalContextComparisonAt Σ narg ×
+      spine_comparison_sound Σ tail
+  | _ => Empty_set
+  end.
+
+(** Two spines whose normal forms agree carry a conversion of their two heads
+    along, one application node at a time.  Each step is the application
+    congruence, at the node the left spine records; the annotations the right
+    node carries are brought over by the same alpha step a single application
+    already uses. *)
+Theorem deep_spine_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ :
+  forall nargs nargs' T T' A B args args' f g,
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_spine Σ Γ T args nargs A ->
+  deep_spine Σ Δ T' args' nargs' B ->
+  normal_form_eqb Σ nargs nargs' = true ->
+  spine_comparison_sound Σ nargs ->
+  typing Σ Γ f T -> typing Σ Δ g T' ->
+  cumulSpec0 typing Σ Γ Conv f g T ->
+  cumulSpec0 typing Σ Γ Conv (mkApps f args) (mkApps g args') A.
+Proof.
+  intro nargs. induction nargs;
+    intros nargs' T T' A B args args' f g hm hL hR e hsound htf htg cfg;
+    cbn [spine_comparison_sound] in hsound; try solve [destruct hsound].
+  - (* both spines are exhausted, and the conversion is read at the type the
+       two walks have reached *)
+    destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+    destruct ((normal_derivation_spine_inv wfΣ _ hL).1 eq_refl) as [-> hretL].
+    destruct ((normal_derivation_spine_inv wfΣ _ hR).1 eq_refl) as [-> _].
+    exact (conversion_retype wfΣ cfg (hretL f htf)).
+  - (* one more argument on each side *)
+    destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+    destruct nargs1; try solve [destruct hsound].
+    destruct hsound as [hDom [hCod [hArg hrest]]].
+    destruct nargs'1; cbn [normal_form_eqb] in e; try discriminate.
+    apply andb_true_iff in e as [e0 eTail].
+    apply andb_true_iff in e0 as [e1 eArg].
+    apply andb_true_iff in e1 as [e2 eCod].
+    apply andb_true_iff in e2 as [e3 eDom].
+    apply andb_true_iff in e3 as [e4 eSB].
+    apply andb_true_iff in e4 as [eRel eSA].
+    apply eqb_eq in eRel.
+    destruct ((normal_derivation_spine_inv wfΣ _ hL).2 _ _ _ _ _ _ _ eq_refl)
+      as [a [args0 [-> [erL [esaL [esbL [hAL [hBL [hargL [hspL hretL]]]]]]]]]].
+    destruct ((normal_derivation_spine_inv wfΣ _ hR).2 _ _ _ _ _ _ _ eq_refl)
+      as [b [args0' [-> [erR [esaR [esbR [hAR [hBR [hargR [hspR hretR]]]]]]]]]].
+    subst.
+    cbn [mkApps].
+    (* both heads are retyped at the product their own walk reached *)
+    pose proof (htfP := hretL f htf).
+    pose proof (htgP := hretR g htg).
+    pose proof (cfgP := conversion_retype wfΣ cfg htfP).
+    pose proof (hwL := typing_wf_local (deep_type_has_type Σ _ _ _ _ hBL)).
+    pose proof (hwR := typing_wf_local (deep_type_has_type Σ _ _ _ _ hBR)).
+    pose proof (hjL := (All_local_env_tip hwL).2).
+    pose proof (cA := hDom Γ Δ _ _ _ _ _ hm hAL hAR eDom).
+    pose proof (hmCod := normal_ctx_bridge_vass wfΣ hm hwL hwR erR cA eSA).
+    pose proof (cB := hCod _ _ _ _ _ _ _ hmCod hBL hBR eCod).
+    pose proof (cArg := hArg Γ Δ _ _ _ _ _ _ _ _ _ _ hm hargL hargR eArg
+      (normal_derivation_typing Σ _ hargL)).
+    (* the right node is typed on its own side, and the bridge carries that
+       typing over, which is what the alpha step of the congruence needs *)
+    assert (htgApp : typing Σ Δ (mkApp b g) ((aa_cod b){0 := aa_arg b})).
+    { unfold mkApp. eapply type_App;
+        [exact (All_local_env_tip hwR).2|
+         exact (deep_type_has_type Σ _ _ _ _ hBR)|exact htgP|
+         exact (normal_derivation_typing Σ _ hargR)]. }
+    assert (htfApp : typing Σ Γ (mkApp a f) ((aa_cod a){0 := aa_arg a})).
+    { unfold mkApp. eapply type_App;
+        [exact hjL|exact (deep_type_has_type Σ _ _ _ _ hBL)|exact htfP|
+         exact (normal_derivation_typing Σ _ hargL)]. }
+    pose proof (htgAppΓ := normal_ctx_bridge_typing wfΣ hm htgApp).
+    pose proof (cStep := normal_app_comparison_step_of_result_conv wfΣ Γ
+      (aa_name a) (aa_name b) (aa_sdom a) (aa_sdom b) (aa_scod a) (aa_scod b)
+      (aa_dom a) (aa_dom b) (aa_cod a) (aa_cod b) f g (aa_arg a) (aa_arg b)
+      ((aa_cod a){0 := aa_arg a})
+      hjL (deep_type_has_type Σ _ _ _ _ hBL) cA cB cfgP cArg
+      htfApp htgAppΓ erR eSA eSB).
+    exact (IHnargs2 _ _ _ _ _ _ _ _ _ hm hspL hspR eTail hrest
+      htfApp htgApp cStep).
+Qed.
+
 (** The half of a block comparison that needs only the ambient bridge: the
     declared types, the binder annotations and the recorded sorts.  It comes
     first because it is what BUILDS the bridge for the block's own context,
