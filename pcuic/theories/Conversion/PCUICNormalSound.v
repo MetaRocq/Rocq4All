@@ -501,6 +501,47 @@ Proof.
   exact (normal_product_annotation_alpha hMidTyped hRightTyped eq_refl eA eB).
 Qed.
 
+Lemma normal_product_comparison_step
+    {Γ Δ na na' sA sA' sB sB' A A' B B' S S' nA nA' nB nB'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  typing Σ Δ (tProd na' sA' sB' A' B') (tSort S') ->
+  deep_type Σ Γ A nA sA ->
+  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  deep_type Σ Δ A' nA' sA' ->
+  deep_type Σ (Δ ,, vass na' sA' A') B' nB' sB' ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  normal_sort_eqb Σ S' (Sort.sort_of_product sA' sB') = true ->
+  normal_form_eqb Σ (nfProd na.(binder_relevance) sA sB nA nB)
+    (nfProd na'.(binder_relevance) sA' sB' nA' nB') = true ->
+  (forall Δ0 X n s, normal_ctx_bridge Σ Γ Δ0 ->
+    deep_type Σ Δ0 X n s -> normal_form_eqb Σ nA n = true ->
+    cumulSpec0 typing Σ Γ Conv A X (tSort sA)) ->
+  (forall Δ0 X n s,
+    normal_ctx_bridge Σ (Γ ,, vass na sA A) Δ0 ->
+    deep_type Σ Δ0 X n s -> normal_form_eqb Σ nB n = true ->
+    cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B X (tSort sB)) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na' sA' sB' A' B') (tSort S).
+Proof.
+  intros hm hj hLeft hRight hA hB hA' hB' eS eS' e hDom hCod.
+  cbn [normal_form_eqb] in e.
+  apply andb_true_iff in e as [e0 eB].
+  apply andb_true_iff in e0 as [e1 eA].
+  apply andb_true_iff in e1 as [e2 eSB].
+  apply andb_true_iff in e2 as [eRel eSA].
+  apply eqb_eq in eRel.
+  pose proof (hDom Δ A' nA' sA' hm hA' eA) as cA.
+  pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB)) as hwL.
+  pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hB')) as hwR.
+  pose proof (normal_ctx_bridge_vass hm hwL hwR eRel cA eSA) as hm'.
+  pose proof (hCod _ B' nB' sB' hm' hB' eB) as cB.
+  pose proof (normal_ctx_bridge_typing wfΣ hm hRight) as hRightΓ.
+  exact (normal_product_comparison_from_components hj hLeft hRightΓ hB
+    eRel cA cB eSA eSB eS eS').
+Qed.
+
 Lemma normal_derivation_atom_sound j (h : normal_derivation Σ j) :
   normal_atom_sound Σ j.
 Proof.
@@ -864,3 +905,111 @@ Qed.
 Lemma deep_type_whnf_certificate {cf : checker_flags} Σ Γ A n s :
   deep_type Σ Γ A n s -> type_whnf_certificate Σ Γ A s.
 Proof. exact (normal_derivation_type_head Σ (nj_type Γ A n s)). Qed.
+
+Lemma deep_type_whnf_product_inv {cf : checker_flags}
+    {Σ : global_env_ext} Γ T r sa sb nA nB S :
+  deep_type_whnf Σ Γ T (nfProd r sa sb nA nB) S ->
+  ∑ na A B,
+    T = tProd na sa sb A B ×
+    na.(binder_relevance) = r ×
+    typing Σ Γ (tProd na sa sb A B) (tSort S) ×
+    normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true ×
+    deep_type Σ Γ A nA sa ×
+    deep_type Σ (Γ ,, vass na sa A) B nB sb.
+Proof.
+  intro h. unfold deep_type_whnf in h.
+  depelim h; try discriminate.
+  - injection H as hr hsa hsb hnA hnB.
+    subst sa sb nA nB.
+    exists na, A, B. repeat split; try reflexivity; try eassumption; congruence.
+  - exfalso.
+    pose proof (normal_derivation_neutral_nf Σ _ h2) as hn.
+    cbn [neutral_nf_property neutral_nf] in hn. discriminate hn.
+Qed.
+
+Lemma deep_type_whnf_sort_inv {cf : checker_flags}
+    {Σ : global_env_ext} Γ T s S :
+  deep_type_whnf Σ Γ T (nfSort s) S ->
+  T = tSort s × typing Σ Γ (tSort s) (tSort S) ×
+    normal_sort_eqb Σ S (Sort.super s) = true.
+Proof.
+  intro h. unfold deep_type_whnf in h.
+  depelim h; try discriminate.
+  - injection H as <-. repeat split; try reflexivity; assumption.
+  - exfalso.
+    pose proof (normal_derivation_neutral_nf Σ _ h2) as hn.
+    cbn [neutral_nf_property neutral_nf] in hn. discriminate hn.
+Qed.
+
+Lemma deep_type_sort_whnf_comparison_step
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ Δ B s s' S S'} :
+  typing Σ Γ (tSort s) (tSort S) ->
+  deep_type_whnf Σ Δ B (nfSort s') S' ->
+  normal_form_eqb Σ (nfSort s) (nfSort s') = true ->
+  cumulSpec0 typing Σ Γ Conv (tSort s) B (tSort S).
+Proof.
+  intros hLeft hRight e.
+  destruct (deep_type_whnf_sort_inv Δ B s' S' hRight)
+    as [-> [hRight' _]].
+  cbn [normal_form_eqb] in e.
+  eapply (cumulSpec_sort_eq_at_type wfΣ); [exact hLeft|reflexivity| |].
+  - exact (ept_Sort_wf hRight').
+  - now apply normal_sort_eqb_spec.
+Qed.
+
+Lemma deep_type_product_whnf_comparison_step
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ Δ na sA sB A B S nA nB T r sa sb mA mB S'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  deep_type Σ Γ A nA sA ->
+  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  deep_type_whnf Σ Δ T (nfProd r sa sb mA mB) S' ->
+  normal_form_eqb Σ (nfProd na.(binder_relevance) sA sB nA nB)
+    (nfProd r sa sb mA mB) = true ->
+  (forall Δ0 X n s, normal_ctx_bridge Σ Γ Δ0 ->
+    deep_type Σ Δ0 X n s -> normal_form_eqb Σ nA n = true ->
+    cumulSpec0 typing Σ Γ Conv A X (tSort sA)) ->
+  (forall Δ0 X n s,
+    normal_ctx_bridge Σ (Γ ,, vass na sA A) Δ0 ->
+    deep_type Σ Δ0 X n s -> normal_form_eqb Σ nB n = true ->
+    cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B X (tSort sB)) ->
+  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) T (tSort S).
+Proof.
+  intros hm hj hLeft hA hB eS hRight e hDom hCod.
+  destruct (deep_type_whnf_product_inv Δ T r sa sb mA mB S' hRight)
+    as [na' [A' [B' [-> [er [hRight' [eS' [hA' hB']]]]]]]].
+  eapply (normal_product_comparison_step wfΣ hm hj hLeft hRight'
+    hA hB hA' hB' eS eS'); [|exact hDom|exact hCod].
+  now rw er.
+Qed.
+
+Lemma deep_type_reduction_comparison_step
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ Δ A A' B n m S S'} :
+  normal_ctx_bridge Σ Γ Δ ->
+  normal_derivation Σ (nj_red_type Γ A A' S) ->
+  deep_type_whnf Σ Γ A' n S ->
+  deep_type Σ Δ B m S' ->
+  normal_form_eqb Σ n m = true ->
+  (forall Δ0 X p R, normal_ctx_bridge Σ Γ Δ0 ->
+    deep_type_whnf Σ Δ0 X p R -> normal_form_eqb Σ n p = true ->
+    cumulSpec0 typing Σ Γ Conv A' X (tSort S)) ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort S).
+Proof.
+  intros hm hRed hA' hB e hWhnf.
+  unfold deep_type in hB. depelim hB.
+  pose proof (hWhnf Δ A'0 m S' hm hB2 e) as cA'B'.
+  destruct (normal_derivation_atom_sound wfΣ _ hRed) as [hAT cAA'].
+  destruct (normal_derivation_atom_sound wfΣ _ hB1) as [_ cBB'].
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cBB') as cBB'Γ.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cA'B').2 as hB'Γ.
+  assert (cB'B : cumulSpec0 typing Σ Γ Conv A'0 B (tSort S'))
+    by now apply cumul_Sym.
+  pose proof (normal_conversion_retype_sort wfΣ hB'Γ cB'B) as cB'Br.
+  eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cAA'|].
+  eapply cumul_Trans; [exact (typing_closed_context hAT)|exact cA'B'|exact cB'Br].
+Qed.
