@@ -4964,6 +4964,37 @@ Proof.
   - rw hty. exact hcc.
 Qed.
 
+(** The predicate comparison that [cumul_Case] asks for.  Three of its four
+    components are already at hand: the walk over the declared telescope, the
+    equality of the two instances, and the comparison of the two returns.  The
+    fourth is the syntactic agreement of the two predicate contexts, which
+    both sides inherit from the declaration they cache. *)
+Lemma case_cumul_predicate {cf : checker_flags} {Σ : global_env_ext}
+    {Γ ci p p' mdecl idecl ps ps'} :
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps mdecl idecl
+    p.(pindices) (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' mdecl
+    idecl p'.(pindices) (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (p.(pparams) ++ p.(pindices))
+    (p'.(pparams) ++ p'.(pindices))
+    (List.rev (ind_telescope mdecl idecl p.(puinst))) ->
+  cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst) ->
+  cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+    Conv p.(preturn) p'.(preturn) (tSort ps) ->
+  cumul_predicate (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+    (compare_universe Σ Conv) Γ p p'
+    (List.rev (ind_telescope mdecl idecl p.(puinst))) ps.
+Proof.
+  intros hside hside' hargs hu hret.
+  destruct hside as [eqnpars wfpred cu wfpctx convpctx allowelim elimrel
+                     indinst notcofin noprojs eqindices eqsort].
+  destruct hside' as [eqnpars' wfpred' cu' wfpctx' convpctx' allowelim'
+                      elimrel' indinst' notcofin' noprojs' eqindices' eqsort'].
+  rw (case_predicate_context_eq convpctx) in hret.
+  refine (cumul_ctx_inst_impl hargs (fun _ _ _ h => h.1), (hu, (_, hret))).
+  etransitivity; [exact convpctx|]. symmetry. exact convpctx'.
+Qed.
+
 (** Inversion for a neutral case.  Two rules build a case node whose tests are
     empty, and they fix opposite relevances for the declared inductive, so the
     relevant one is pinned by that equation. *)
