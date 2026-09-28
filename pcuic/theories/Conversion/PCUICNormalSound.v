@@ -6276,6 +6276,119 @@ Proof.
   exact (conversion_retype wfΣ cSpine (normal_derivation_typing Σ _ ht)).
 Qed.
 
+(** The cofixpoint is the fixed point one layer out: its node is a NORMAL
+    form rather than a neutral one, since a cofixpoint applied to a spine is
+    a value at its inductive type, so its comparison begins by reducing both
+    sides to that value.  Only one rule builds the node, and the neutral rule
+    cannot, because no neutral rule produces a cofixpoint form. *)
+Lemma deep_normal_whnf_cofix_shape {cf : checker_flags}
+    {Σ : global_env_ext} {Γ t A nA s idx nds nargs} :
+  deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  ∑ mfix decl args T,
+    t = mkApps (tCoFix mfix idx) args ×
+    nth_error mfix idx = Some decl ×
+    cofix_guard Σ Γ mfix ×
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+    wf_cofixpoint Σ mfix ×
+    deep_mfix Σ Γ (fix_context mfix) mfix nds ×
+    deep_spine Σ Γ decl.(dtype) args nargs T.
+Proof.
+  intro h. dependent destruction h; try discriminate.
+  - injection H; intros; subst.
+    exists mfix, decl, args, T.
+    refine (eq_refl, (_, (_, (_, (_, (_, (_, _))))))); eassumption.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Lemma deep_normal_cofix_certificate {cf : checker_flags}
+    {Σ : global_env_ext} {Γ t A nA s idx nds nargs} :
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  ∑ mfix decl args T TL,
+    normal_derivation Σ
+      (nj_red_term Γ t (mkApps (tCoFix mfix idx) args) TL s) ×
+    nth_error mfix idx = Some decl ×
+    typing Σ Γ (mkApps (tCoFix mfix idx) args) TL ×
+    cofix_guard Σ Γ mfix ×
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+    wf_cofixpoint Σ mfix ×
+    deep_mfix Σ Γ (fix_context mfix) mfix nds ×
+    deep_spine Σ Γ decl.(dtype) args nargs T.
+Proof.
+  intro h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_cofix_shape h3)
+    as [mfix [decl [args [T [-> [hnth [hg [hty [hbod [hwf [hmf hsp]]]]]]]]]]].
+  exists mfix, decl, args, T, A'.
+  refine (h2, (hnth, (normal_derivation_typing Σ _ h3,
+    (hg, (hty, (hbod, (hwf, (hmf, hsp)))))))).
+Qed.
+
+Lemma typing_cofix_block {cf : checker_flags} {Σ : global_env_ext}
+    {Γ mfix idx T} :
+  typing Σ Γ (tCoFix mfix idx) T ->
+  cofix_guard Σ Γ mfix ×
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+  wf_cofixpoint Σ mfix.
+Proof.
+  intro h. depind h.
+  - refine (_, (_, (_, _))); eassumption.
+  - exact IHh1.
+Qed.
+
+(** A cofixpoint node.  Both sides reduce to a block applied to a spine, the
+    two blocks compare definition by definition, and the congruence is
+    carried along the two spines, exactly as at a fixed point; the right
+    block's own premises are again read off a typing the bridge carries
+    over. *)
+Theorem deep_normal_cofix_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) idx nds nargs :
+  mfix_comparison_sound Σ nds ->
+  spine_comparison_sound Σ nargs ->
+  DeepNormalContextComparisonAt Σ (nfCoFix idx nds nargs).
+Proof.
+  intros hdefsS hargsS Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  apply andb_true_iff in e as [e0 eArgs].
+  apply andb_true_iff in e0 as [eIdx eDefs].
+  apply eqb_eq in eIdx. subst index.
+  destruct (deep_normal_cofix_certificate ht) as
+    [mfix [decl [args [TS [TL [hrL [hnth [htL
+      [hgL [htyL [hbodL [hwfL [hmfL hspL]]]]]]]]]]]]].
+  destruct (deep_normal_cofix_certificate hw) as
+    [mfix' [decl' [args' [TS' [TR [hrR [hnth' [htR
+      [hgR [htyR [hbodR [hwfR [hmfR hspR]]]]]]]]]]]]].
+  pose proof (hwΓ := typing_wf_local htL).
+  pose proof (hwΔ := typing_wf_local htR).
+  pose proof (hCoFixR := type_CoFix Σ Δ mfix' idx decl'
+    hwΔ hgR hnth' htyR hbodR hwfR).
+  pose proof (hCoFixRΓ := normal_ctx_bridge_typing wfΣ hm hCoFixR).
+  destruct (typing_cofix_block hCoFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ hwfRΓ]]].
+  pose proof (htypes := deep_mfix_types_comparison wfΣ Γ Δ _ _
+    mfix mfix' nds m1 hm hmfL hmfR eDefs hdefsS).
+  pose proof (hbridge := normal_ctx_bridge_fix_context wfΣ Γ Δ mfix mfix' hm
+    (wf_local_fix_context hwΓ hbodL) (wf_local_fix_context hwΔ hbodR)
+    htypes).
+  pose proof (hblock := deep_mfix_comparison wfΣ Γ Δ
+    (fix_context mfix) (fix_context mfix') mfix mfix' nds m1
+    hm hbridge hmfL hmfR eDefs hdefsS).
+  pose proof (cCoFix := cumul_CoFix typing Σ Γ Conv mfix mfix' idx decl
+    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hblock).
+  pose proof (hHeadL := type_CoFix Σ Γ mfix idx decl
+    hwΓ hgL hnth htyL hbodL hwfL).
+  pose proof (hHeadR := type_CoFix Σ Δ mfix' idx decl'
+    hwΔ hgR hnth' htyR hbodR hwfR).
+  pose proof (cSpine := deep_spine_comparison wfΣ Γ Δ nargs m2
+    decl.(dtype) decl'.(dtype) TS TS' args args'
+    (tCoFix mfix idx) (tCoFix mfix' idx)
+    hm hspL hspR eArgs hargsS hHeadL hHeadR cCoFix).
+  exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w
+    (mkApps (tCoFix mfix idx) args) (mkApps (tCoFix mfix' idx) args')
+    TL TR T s s' hm hrL hrR (conversion_retype wfΣ cSpine htL) hT).
+Qed.
+
 (** The forms that may stand where a type is compared: the neutral ones, and
     the sorts, products and inductives. *)
 Definition type_form_nf (n : normal_form) : bool :=
@@ -6365,7 +6478,14 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
 | sf_fix idx nds nargs :
     mfix_comparison_sound Σ nds ->
     spine_comparison_sound Σ nargs ->
-    sound_form Σ (nfFix idx nds nargs).
+    sound_form Σ (nfFix idx nds nargs)
+(* A cofixpoint applied to a spine.  It asks for the same two things as a
+   fixed point; it is a value at its inductive type rather than a neutral
+   form, which is why its comparison reduces both sides first. *)
+| sf_cofix idx nds nargs :
+    mfix_comparison_sound Σ nds ->
+    spine_comparison_sound Σ nargs ->
+    sound_form Σ (nfCoFix idx nds nargs).
 
 (** The three conclusions are proved together because the application step
     needs the neutral comparison of the head and the normal comparison of the
@@ -6387,7 +6507,8 @@ Proof.
      hde hrele hparamse hctxe hrete hScrute IHscrute
     |iind inpar ir ipso iu inparams inctx inret inbs inc inl inr
      hparamsi hctxi hreti hbrsi hScruti IHscruti
-    |fidx fnds fnargs hdefsf hargsf].
+    |fidx fnds fnargs hdefsf hargsf
+    |cfidx cfnds cfnargs hdefscf hargscf].
   - split; [|split].
     + intro hneu.
       destruct n; cbn [normal_atom neutral_nf] in eAtom, hneu; try discriminate.
@@ -6502,6 +6623,11 @@ Proof.
     + intros _.
       exact (deep_type_of_neutral_context_sound wfΣ
         (nfFix fidx fnds fnargs) eq_refl hNeutral).
+  - split; [|split].
+    + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
+    + exact (deep_normal_cofix_context_comparison wfΣ cfidx cfnds cfnargs
+        hdefscf hargscf).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
 Qed.
 
 Theorem deep_normal_app_comparison_step
