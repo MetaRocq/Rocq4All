@@ -2766,6 +2766,109 @@ Proof.
     discriminate hf.
 Qed.
 
+Definition neutral_certificate_prop {cf : checker_flags}
+    (Σ : global_env_ext) (j : normalization_judgment) : Type :=
+  match j with
+  | nj_normal_whnf Γ t n _ nA _ =>
+      neutral_nf n = true ->
+      ∑ A' nA' s',
+        normal_derivation Σ (nj_neutral Γ t n A' s') ×
+        deep_type Σ Γ A' nA' s' ×
+        normal_form_eqb Σ nA nA' = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_certificate {cf : checker_flags}
+    Σ j (h : normal_derivation Σ j) : neutral_certificate_prop Σ j.
+Proof.
+  induction h; cbn [neutral_certificate_prop] in *;
+    try exact tt;
+    try (intro hn; cbn [neutral_nf] in hn; discriminate hn).
+  intro hn. exists A', nA', s'. exact (h2, (h3, e0)).
+Qed.
+
+Lemma deep_normal_whnf_neutral_certificate {cf : checker_flags}
+    (Σ : global_env_ext) Γ t n A nA s :
+  neutral_nf n = true ->
+  deep_normal_whnf Σ Γ t n A nA s ->
+  ∑ A' nA' s',
+    normal_derivation Σ (nj_neutral Γ t n A' s') ×
+    deep_type Σ Γ A' nA' s' ×
+    normal_form_eqb Σ nA nA' = true.
+Proof. intros hn h. exact (normal_derivation_neutral_certificate Σ _ h hn). Qed.
+
+Lemma deep_normal_neutral_reduction_certificate {cf : checker_flags}
+    (Σ : global_env_ext) Γ t n A nA s :
+  neutral_nf n = true ->
+  deep_normal Σ Γ t n A nA s ->
+  ∑ t' T A' nA' s',
+    normal_derivation Σ (nj_red_term Γ t t' T s) ×
+    normal_derivation Σ (nj_neutral Γ t' n A' s') ×
+    deep_type Σ Γ A' nA' s' ×
+    normal_form_eqb Σ nA nA' = true.
+Proof.
+  intros hn h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_neutral_certificate Σ Γ t' n A' nA s hn h3)
+    as [A'' [nA' [s' [hNeutral [hType eType]]]]].
+  exists t', A', A'', nA', s'.
+  exact (h2, (hNeutral, (hType, eType))).
+Qed.
+
+Lemma deep_normal_neutral_comparison_lift
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t w A n m nA mA s s' :
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ w m A mA s' ->
+  neutral_nf n = true -> neutral_nf m = true ->
+  normal_form_eqb Σ n m = true ->
+  (forall t' w' TL AL AR nAL nAR sAL sAR,
+    normal_derivation Σ (nj_neutral Γ t' n AL sAL) ->
+    normal_derivation Σ (nj_neutral Γ w' m AR sAR) ->
+    deep_type Σ Γ AL nAL sAL ->
+    deep_type Σ Γ AR nAR sAR ->
+    typing Σ Γ t' TL ->
+    normal_form_eqb Σ n m = true ->
+    cumulSpec0 typing Σ Γ Conv t' w' TL) ->
+  cumulSpec0 typing Σ Γ Conv t w A.
+Proof.
+  intros ht hw hn hm e hNeutral.
+  destruct (deep_normal_neutral_reduction_certificate Σ Γ t n A nA s hn ht)
+    as [t' [TL [AL [nAL [sAL [hrT [hL [hAL eAL]]]]]]]].
+  destruct (deep_normal_neutral_reduction_certificate Σ Γ w m A mA s' hm hw)
+    as [w' [TR [AR [nAR [sAR [hrW [hR [hAR eAR]]]]]]]].
+  destruct (normal_derivation_atom_sound wfΣ _ hrT) as [htT cT].
+  destruct (normal_derivation_atom_sound wfΣ _ hrW) as [hwT cW].
+  pose proof (hNeutral t' w' TL AL AR nAL nAR sAL sAR
+    hL hR hAL hAR (cumul_typing wfΣ _ _ _ _ _ cT).2 e) as cMid.
+  pose proof (normal_derivation_typing Σ _ ht) as htA.
+  pose proof (normal_derivation_typing Σ _ hw) as hwA.
+  pose proof (conversion_along_cumul_path Γ Conv t w' TL A
+    (typing_unique_path wfΣ Γ t _ _ htT htA)
+    (cumul_Trans typing Σ Γ Conv t t' w' TL
+      (typing_closed_context htT) cT cMid)) as cToRight.
+  pose proof (conversion_along_cumul_path Γ Conv w w' TR A
+    (typing_unique_path wfΣ Γ w _ _ hwT hwA) cW) as cWRight.
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cToRight|].
+  now apply cumul_Sym.
+Qed.
+
+Lemma normal_derivation_neutral_app_inv {cf : checker_flags}
+    {Σ : global_env_ext} {Γ t r sa sb nf nA nB narg T s} :
+  normal_derivation Σ (nj_neutral Γ t (nfApp r sa sb nf nA nB narg) T s) ->
+  ∑ na A B f a S,
+    t = tApp na sa sb A B f a ×
+    na.(binder_relevance) = r ×
+    normal_derivation Σ (nj_neutral Γ f nf (tProd na sa sb A B) S) ×
+    deep_type Σ Γ A nA sa ×
+    deep_type Σ (Γ ,, vass na sa A) B nB sb ×
+    deep_normal Σ Γ a narg A nA sa.
+Proof.
+  intro h. dependent induction h; eauto; try congruence.
+  injection H as er esa esb enf enA enB enarg. subst.
+  exists na, A, B, f, a, S.
+  repeat split; try reflexivity; eassumption.
+Qed.
+
 Lemma deep_normal_whnf_construct_nonrecord_shape {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A nA s i k u nargs
     md id cd :
