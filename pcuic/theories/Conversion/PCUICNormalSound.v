@@ -122,7 +122,7 @@ Qed.
     conversion from the right context to the left one. *)
 Definition normal_ctx_move {cf : checker_flags} (Σ : global_env_ext)
     (Δ Γ : context) : Type :=
-  cumul_ctx Σ Δ Γ × wf_local Σ Δ.
+  conv_ctx Σ Δ Γ × wf_local Σ Δ.
 
 Lemma normal_ctx_move_refl {cf : checker_flags} {Σ : global_env_ext} {Γ} :
   wf_local Σ Γ -> normal_ctx_move Σ Γ Γ.
@@ -133,7 +133,7 @@ Lemma normal_ctx_move_typing {cf : checker_flags} {Σ : global_env_ext}
   normal_ctx_move Σ Δ Γ -> typing Σ Γ t A -> typing Σ Δ t A.
 Proof.
   intros [hc hw] ht.
-  exact (context_cumulativity_typing hc hw ht).
+  exact (context_conversion_typing hc hw ht).
 Qed.
 
 Lemma normal_ctx_move_cumul {cf : checker_flags} {Σ : global_env_ext}
@@ -143,7 +143,21 @@ Lemma normal_ctx_move_cumul {cf : checker_flags} {Σ : global_env_ext}
   cumulSpec0 typing Σ Δ pb t u A.
 Proof.
   intros [hc hw] h.
-  exact (context_cumulativity_cumulSpec0 hc hw h).
+  exact (context_conversion_cumulSpec0 hc hw h).
+Qed.
+
+(** A move is a CONVERSION of contexts, so it gives a comparison in both
+    directions once both contexts are known to be well formed.  The two are
+    what a substitution congruence asks for: one to carry a judgement to the
+    left context, the other to compare the two substitutions there. *)
+Lemma normal_ctx_move_both {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Δ Γ} :
+  normal_ctx_move Σ Δ Γ -> wf_local Σ Γ ->
+  (cumul_ctx Σ Δ Γ × cumul_ctx Σ Γ Δ)%type.
+Proof.
+  intros [hc hw] hwΓ.
+  exact (conv_ctx_cumul_ctx hc,
+    conv_ctx_cumul_ctx (conv_ctx_sym hw hwΓ hc)).
 Qed.
 
 Lemma normal_ctx_move_vass {cf : checker_flags} {Σ : global_env_ext}
@@ -158,7 +172,7 @@ Proof.
   intros [hc hw] hw' e hAA' hA. split.
   - constructor; [exact hc|].
     eapply all_decls_alpha_vass; [exact e|].
-    split; [eapply cumulSpec0_change_pb; exact hAA'|exact hA].
+    split; [exact hAA'|exact hA].
   - exact hw'.
 Qed.
 
@@ -179,7 +193,7 @@ Proof.
   - constructor; [exact hc|].
     eapply all_decls_alpha_vdef; [exact e| |].
     + split; [exact hbb'|exact (cumul_typing wfΣ _ _ _ _ _ hbb').2].
-    + split; [eapply cumulSpec0_change_pb; exact hAA'|exact hA].
+    + split; [exact hAA'|exact hA].
   - exact hw'.
 Qed.
 
