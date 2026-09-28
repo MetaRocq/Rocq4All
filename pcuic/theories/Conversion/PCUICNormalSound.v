@@ -6193,6 +6193,89 @@ Proof.
   exact (conversion_retype wfΣ cstep (normal_derivation_typing Σ _ ht)).
 Qed.
 
+(** A block's own context is well formed as soon as one of its definitions
+    has a body, and it is the ambient context when the block is empty. *)
+Lemma wf_local_fix_context {cf : checker_flags} {Σ : global_env_ext}
+    {Γ} {mfix : mfixpoint} :
+  wf_local Σ Γ ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  wf_local Σ (Γ ,,, fix_context mfix).
+Proof.
+  intros hwΓ h. destruct mfix as [|d ds]; [exact hwΓ|].
+  depelim h. now eapply lift_typing_wf_local.
+Qed.
+
+(** A fixed point's typing supplies the block's own premises, even when the
+    last rule in its derivation is a change of type.  This is how the right
+    side's premises are read in the LEFT context: the bridge carries a
+    typing over, and the typing carries the premises, which the guard
+    condition and the fixpoint check are not otherwise transportable along. *)
+Lemma typing_fix_block {cf : checker_flags} {Σ : global_env_ext}
+    {Γ mfix idx T} :
+  typing Σ Γ (tFix mfix idx) T ->
+  fix_guard Σ Γ mfix ×
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ×
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
+  wf_fixpoint Σ mfix.
+Proof.
+  intro h. depind h.
+  - refine (_, (_, (_, _))); eassumption.
+  - exact IHh1.
+Qed.
+
+(** A neutral fixed point.  The two blocks compare definition by definition,
+    which is what [cumul_Fix] asks for, and the congruence it builds is then
+    carried along the two spines.  The right block's own premises are read
+    off its typing once the bridge has carried that typing into the left
+    context, since the guard condition and the fixpoint check travel along
+    nothing else. *)
+Theorem deep_neutral_fix_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) idx nds nargs :
+  mfix_comparison_sound Σ nds ->
+  spine_comparison_sound Σ nargs ->
+  DeepNeutralContextComparisonAt Σ (nfFix idx nds nargs).
+Proof.
+  intros hdefsS hargsS Γ Δ t w A B s s' m hm ht hw e.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  apply andb_true_iff in e as [e0 eArgs].
+  apply andb_true_iff in e0 as [eIdx eDefs].
+  apply eqb_eq in eIdx. subst index.
+  destruct (normal_derivation_neutral_fix_inv ht) as
+    [mfix [decl [args [AL [-> [hnth [htL
+      [hgL [htyL [hbodL [hwfL [hmfL hspL]]]]]]]]]]]].
+  destruct (normal_derivation_neutral_fix_inv hw) as
+    [mfix' [decl' [args' [AR [-> [hnth' [htR
+      [hgR [htyR [hbodR [hwfR [hmfR hspR]]]]]]]]]]]].
+  pose proof (hwΓ := typing_wf_local htL).
+  pose proof (hwΔ := typing_wf_local htR).
+  (* the right block's premises, read in the left context *)
+  pose proof (hFixR := type_Fix Σ Δ mfix' idx decl'
+    hwΔ hgR hnth' htyR hbodR hwfR).
+  pose proof (hFixRΓ := normal_ctx_bridge_typing wfΣ hm hFixR).
+  destruct (typing_fix_block hFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ hwfRΓ]]].
+  (* the two blocks, definition by definition *)
+  pose proof (htypes := deep_mfix_types_comparison wfΣ Γ Δ _ _
+    mfix mfix' nds m1 hm hmfL hmfR eDefs hdefsS).
+  pose proof (hbridge := normal_ctx_bridge_fix_context wfΣ Γ Δ mfix mfix' hm
+    (wf_local_fix_context hwΓ hbodL) (wf_local_fix_context hwΔ hbodR)
+    htypes).
+  pose proof (hblock := deep_mfix_comparison wfΣ Γ Δ
+    (fix_context mfix) (fix_context mfix') mfix mfix' nds m1
+    hm hbridge hmfL hmfR eDefs hdefsS).
+  pose proof (cFix := cumul_Fix typing Σ Γ Conv mfix mfix' idx decl
+    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hblock).
+  (* and the congruence is carried along the two spines *)
+  pose proof (hHeadL := type_Fix Σ Γ mfix idx decl
+    hwΓ hgL hnth htyL hbodL hwfL).
+  pose proof (hHeadR := type_Fix Σ Δ mfix' idx decl'
+    hwΔ hgR hnth' htyR hbodR hwfR).
+  pose proof (cSpine := deep_spine_comparison wfΣ Γ Δ nargs m2
+    decl.(dtype) decl'.(dtype) AL AR args args'
+    (tFix mfix idx) (tFix mfix' idx)
+    hm hspL hspR eArgs hargsS hHeadL hHeadR cFix).
+  exact (conversion_retype wfΣ cSpine (normal_derivation_typing Σ _ ht)).
+Qed.
+
 (** The forms that may stand where a type is compared: the neutral ones, and
     the sorts, products and inductives. *)
 Definition type_form_nf (n : normal_form) : bool :=
@@ -6274,7 +6357,15 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     branches_comparison_sound Σ nbs ->
     sound_form Σ nc ->
     sound_form Σ (nfCase ind npar r pso (normal_instance u)
-      nparams nctx nret nbs nc (nfCons nl (nfCons nr nfNil))).
+      nparams nctx nret nbs nc (nfCons nl (nfCons nr nfNil)))
+(* A fixed point stuck on its recursive argument.  Its block and its spine
+   carry the comparisons of their own components, as a case's parameters and
+   branches do; the head of the spine is the block itself, so unlike an
+   application there is no neutral side condition to impose. *)
+| sf_fix idx nds nargs :
+    mfix_comparison_sound Σ nds ->
+    spine_comparison_sound Σ nargs ->
+    sound_form Σ (nfFix idx nds nargs).
 
 (** The three conclusions are proved together because the application step
     needs the neutral comparison of the head and the normal comparison of the
@@ -6295,7 +6386,8 @@ Proof.
     |eind enpar er epso eu enparams enctx enret enc emd eid
      hde hrele hparamse hctxe hrete hScrute IHscrute
     |iind inpar ir ipso iu inparams inctx inret inbs inc inl inr
-     hparamsi hctxi hreti hbrsi hScruti IHscruti].
+     hparamsi hctxi hreti hbrsi hScruti IHscruti
+    |fidx fnds fnargs hdefsf hargsf].
   - split; [|split].
     + intro hneu.
       destruct n; cbn [normal_atom neutral_nf] in eAtom, hneu; try discriminate.
@@ -6400,6 +6492,16 @@ Proof.
         (nfCase iind inpar ir ipso (normal_instance iu)
            inparams inctx inret inbs inc (nfCons inl (nfCons inr nfNil)))
         eq_refl hNeutral).
+  - assert (hNeutral : DeepNeutralContextComparisonAt Σ
+      (nfFix fidx fnds fnargs)).
+    { exact (deep_neutral_fix_context_comparison wfΣ fidx fnds fnargs
+        hdefsf hargsf). }
+    split; [intros _; exact hNeutral|split].
+    + exact (deep_normal_of_neutral_context_sound wfΣ
+        (nfFix fidx fnds fnargs) eq_refl hNeutral).
+    + intros _.
+      exact (deep_type_of_neutral_context_sound wfΣ
+        (nfFix fidx fnds fnargs) eq_refl hNeutral).
 Qed.
 
 Theorem deep_normal_app_comparison_step
