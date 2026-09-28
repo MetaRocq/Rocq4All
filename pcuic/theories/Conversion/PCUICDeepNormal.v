@@ -4,7 +4,7 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumulativitySpec
-  PCUICAnnotatedValidity PCUICCases PCUICGlobalEnv.
+  PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
 
 Set Default Goal Selector "!".
@@ -732,30 +732,12 @@ Proof.
   exact (normal_derivation_typing Σ (nj_normal Γ t n A nA s)).
 Qed.
 
-(** Normalize any typed term together with its type.  The sort is returned
-    with the derivation rather than requested from the caller. *)
-Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext)
-    {wfΣ : wf Σ} := {
-  deep_type_normalization_in : forall Γ t A, typing Σ Γ t A ->
-    { s : sort & { nA : normal_form &
-      { n : normal_form & deep_normal Σ Γ t n A nA s } } }
+(** Normalize any typed term at a supplied sort of its type. *)
+Class DeepNormalizationIn {cf : checker_flags} (Σ : global_env_ext) := {
+  deep_type_normalization_in : forall Γ t A s,
+    typing Σ Γ t A -> typing Σ Γ A (tSort s) ->
+    { nA : normal_form & { n : normal_form &
+      deep_normal Σ Γ t n A nA s } }
 }.
 
-Arguments deep_type_normalization_in {cf Σ wfΣ _ Γ t A} _.
-
-(** Validity discharges the sorting input of a normalizer stated at a fixed
-    sort.  This bridge shows that the simpler interface demands no new
-    normalization principle. *)
-Definition deep_normalization_from_sorted {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ)
-    (normalize : forall Γ t A s, typing Σ Γ t A ->
-      typing Σ Γ A (tSort s) ->
-      { nA : normal_form & { n : normal_form &
-        deep_normal Σ Γ t n A nA s } }) :
-    @DeepNormalizationIn cf Σ wfΣ.
-Proof.
-  constructor. intros Γ t A ht.
-  destruct (annotated_validity (wfΣ := wfΣ) ht) as [s hA].
-  destruct (normalize Γ t A s ht hA) as [nA [n hn]].
-  exact (existT _ s (existT _ nA (existT _ n hn))).
-Defined.
+Arguments deep_type_normalization_in {cf Σ _ Γ t A s} _ _.
