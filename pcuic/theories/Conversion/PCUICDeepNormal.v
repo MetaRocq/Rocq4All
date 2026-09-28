@@ -542,6 +542,15 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     nth_error mfix idx = Some decl ->
     typing Σ Γ (mkApps (tFix mfix idx) args) A ->
     typing Σ Γ A (tSort s) ->
+    (* The premises [type_Fix] carries about the block itself, which
+       [cumul_Fix] asks for on each side.  The typing above is of the
+       APPLICATION, so no inversion of it recovers them, exactly as for a
+       case, and the guard condition and the fixpoint check are transportable
+       along nothing. *)
+    fix_guard Σ Γ mfix ->
+    All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+    All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+    wf_fixpoint Σ mfix ->
     normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args)) ->
     normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
     normal_derivation (nj_spine Γ decl.(dtype) args nargs A) ->
