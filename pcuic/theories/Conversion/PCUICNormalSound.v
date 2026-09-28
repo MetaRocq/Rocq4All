@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICAnnotatedTypingUnique PCUICConversionChain PCUICProofSubstitution
   PCUICInstTyp PCUICInstDef PCUICLiftSubst PCUICSigmaCalculus
   PCUICWeakeningTyp PCUICCtxInst PCUICAnnotatedProjection
-  PCUICProjectionConversion PCUICRenameTyp.
+  PCUICProjectionConversion PCUICRenameTyp PCUICAnnotatedBeta.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
@@ -3011,11 +3011,17 @@ Lemma normal_projection_field_instance_conv {cf : checker_flags}
     (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort su).
 Proof.
   intros hi hu hv hs.
-  pose proof (eq_term_univ_instances Σ pd.(proj_type) u v hi) as he.
-  pose proof (subst_eq_term empty_global_env Σ (c :: List.rev params) 0
-    _ _ he) as hes.
-  exact (normal_conversion_retype_sort wfΣ hu
-    (telescope_type_eq hu hv hs hes)).
+  assert (hv' : typing Σ Γ
+    (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort su)).
+  { eapply type_Cumul;
+      [exact hv|
+       apply type_Sort; [exact (typing_wf_local hu)|
+         exact (typing_wf_sort wfΣ hu)]|].
+    apply cumul_Sort;
+      [exact (typing_wf_local hu)|exact (typing_wf_sort wfΣ hv)|
+       exact (typing_wf_sort wfΣ hu)|now symmetry]. }
+  exact (subst_instance_conv (c :: List.rev params) pd.(proj_type)
+    (tSort su) hi hu hv').
 Qed.
 
 Lemma normal_projection_annotation_alpha {cf : checker_flags}
