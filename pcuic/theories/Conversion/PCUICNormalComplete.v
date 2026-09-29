@@ -2769,3 +2769,645 @@ Definition determinism_property (j : normalization_judgment) : Type :=
   end.
 
 End Complete.
+
+(** Simultaneous weak-head determinism and normal-form uniqueness. *)
+Ltac relevance_clash_det :=
+  exfalso;
+  match goal with
+  | Hd : declared_inductive _ _ _ ?id, Hr : ind_relevance ?id = Relevant,
+    D : irrelevant_case_data _ _ _ _ _ _ |- _ =>
+      exact (relevance_absurd Hd (ic_declared D) Hr (ic_relevance D))
+  end.
+
+Section Det.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma spine_nil_red_local {Γ T n U} :
+  normal_derivation Σ (nj_spine Γ T [] n U) -> whred Σ Γ T U.
+Proof.
+  intro h.
+  remember (nj_spine Γ T [] n U) as j eqn:ej in h.
+  revert T n U ej.
+  induction h; intros T0 n0 U0 ej; noconf ej.
+  - apply dn_red_refl.
+  - eapply dn_red_step; [exact h1|exact (IHh2 _ _ _ eq_refl)].
+Qed.
+
+Theorem normal_derivation_determinism j
+    (h : normal_derivation Σ j) : @determinism_property cf Σ j.
+Proof.
+  induction h; cbn [determinism_property] in *; try exact tt.
+  all: try solve [intro hw; eapply beta_not_whnf; exact hw].
+  all: try solve [intro hw; eapply zeta_not_whnf; exact hw].
+  all: try solve [intro hw; eapply delta_not_whnf; eassumption].
+  all: try solve [intro hw; eapply (fix_contraction_not_whnf wfΣ hNorm hInj);
+    eassumption].
+  all: try solve [intro hw; eapply (fix_argument_not_whnf wfΣ hNorm hInj);
+    eassumption].
+  all: try solve [intro hw; eapply relevant_iota_not_whnf; eassumption].
+  all: try solve [intro hw; eapply (irrelevant_iota_not_whnf_local wfΣ);
+    eassumption].
+  all: try solve [intro hw;
+    eapply (irrelevant_iota_not_whnf_local wfΣ d nl nr);
+    [intros m s' hm; exact (fst (IHh1 m s' hm))|
+     intros m s' hm; exact (fst (IHh2 m s' hm))|
+     exact e|exact hw]].
+  all: try solve [intro hw; eapply relevant_cofix_case_not_whnf; eassumption].
+  all: try solve [intro hw; eapply cofix_projection_not_whnf; exact hw].
+  all: try solve [intro hw; eapply constructor_projection_not_whnf; exact hw].
+  all: try solve [intro hw; eapply application_not_whnf_of_function;
+    [exact IHh|exact hw]].
+  all: try solve [intro hw; eapply relevant_case_not_whnf_of_scrutinee;
+    eassumption].
+  all: try solve [intro hw; eapply projection_not_whnf_of_scrutinee;
+    eassumption].
+  all: try solve [intro hw; depelim hw; depelim hw;
+    try head_absurd; congruence].
+  all: try solve [intros u hu;
+    pose proof (step_not_value_former _ _ _ hu) as hv;
+    discriminate hv].
+  all: try solve [intros u hu; depelim hu; congruence].
+  all: try solve [intros v hns hr hv; depelim hr;
+    [reflexivity|exfalso; eauto]].
+  all: try solve [intros v0 hns hr hv; depelim hr;
+    [exfalso; exact (IHh1 hv)|];
+    pose proof (weak_head_step_unique wfΣ _ _ _ _ h1 hr1) as ->;
+    exact (IHh2 _ hns hr2 hv)].
+  all: try solve [intros w hu; depelim hu;
+    try head_absurd; congruence].
+  all: try solve [intros w hu; depelim hu;
+    pose proof d as dg; pose proof d0 as dg0;
+    unshelve eapply declared_constant_to_gen in dg, dg0; tea;
+    rw (declared_constant_inj _ _ dg dg0) in e; congruence].
+  all: try solve [intros w hu;
+    eapply (irrelevant_case_stuck_no_step_local wfΣ);
+    eassumption].
+  all: try solve [intros w hu;
+    eapply (irrelevant_case_stuck_no_step_local wfΣ d nl nr);
+    [intros m s' hm; exact (fst (IHh1 m s' hm))|
+     intros m s' hm; exact (fst (IHh2 m s' hm))|
+     exact e|exact hu]].
+  all: try solve [intros w hu; depelim hu; try head_absurd;
+    try congruence;
+    try (pose proof (whne_not_value_former _ _ h) as hv; discriminate hv);
+    try (exfalso; eapply IHh; eassumption);
+    try (exfalso; unfold isFixApp in e;
+      rw head_mkApps in e; discriminate e)].
+  1:{ intros w hu; depelim hu; try head_absurd; try congruence.
+      pose proof d as dg. pose proof d0 as dg0.
+      unshelve eapply declared_constant_to_gen in dg, dg0; tea.
+      rw (declared_constant_inj _ _ dg dg0) in e. congruence. }
+  1:{ intros w hu; depelim hu; try head_absurd; try congruence;
+      try (exfalso; eapply IHh; eassumption).
+      all: try (pose proof (whne_not_value_former _ _ h) as hv;
+        discriminate hv).
+      all: apply (f_equal head) in H;
+        rw (head_tapp (mk_app_annot na sA sB A B a) f) head_mkApps in H;
+        unfold isFixApp in e; rw H in e; discriminate e. }
+  1:{ intros w hu; depelim hu; try relevance_clash_det;
+      try head_absurd; try congruence;
+      try (exfalso; eapply IHh; eassumption).
+      all: try (pose proof (whne_not_value_former _ _ h) as hv;
+        discriminate hv).
+      all: try (exfalso; eapply whne_not_mkApps_cofix; eassumption).
+      all: try (exfalso; eapply IHh; eassumption).
+      exact (relevance_absurd wfΣ d (ic_declared d0) e
+        (ic_relevance d0)). }
+  1:{ intros w hu; depelim hu; try head_absurd;
+      try congruence; try relevance_clash_det.
+      all: try (match goal with
+        | D : irrelevant_case_data _ _ _ _ _ ?brs,
+          E : ?brs = [] |- _ =>
+            pose proof (ic_one_branch D) as eb; congruence
+        end).
+      all: exact (relevance_absurd wfΣ d0 d e2 e). }
+  1:{ intros w hu; depelim hu; try head_absurd;
+      try congruence;
+      try (exfalso; eapply IHh; eassumption).
+      all: try (pose proof (whne_not_value_former _ _ h) as hv;
+        discriminate hv).
+      all: try (exfalso; eapply whne_not_mkApps_cofix; eassumption).
+      all: try (exfalso; eapply IHh; eassumption). }
+  1:{ intros w hu; depelim hu; try head_absurd; try congruence.
+      all: match goal with
+        | H : tFix ?mf0 ?ix0 = mkApps (tFix ?mf ?ix) ?xs |- _ =>
+          change (mkApps (tFix mf0 ix0) [] =
+            mkApps (tFix mf ix) xs) in H
+        end;
+        apply mkApps_notApp_inj in H as [he ha];
+        [|reflexivity|reflexivity]; noconf he;
+        cbn in ha; try subst args; try congruence;
+        destruct pre; cbn in ha; discriminate ha. }
+  1:{ intros w hu. exfalso.
+      destruct (normal_derivation_step_fix _ hu _ _ _ _ _ eq_refl e)
+        as [hlt _].
+      rw nth_error_None in e0. len in e0. lia. }
+  1:{ intros w hu. exfalso.
+      destruct (normal_derivation_step_fix_cases _ hu _ _ _ _ _ eq_refl e)
+        as [a0 [hnth [_ hcase]]].
+      rw nth_error_map hnth in e0. cbn in e0. noconf e0.
+      destruct hcase as [hc|[a' hstep]]; [|exact (IHh _ hstep)].
+      unfold is_constructor in hc. rw nth_error_map hnth in hc.
+      cbn in hc.
+      pose proof (whne_not_value_former _ _ h) as hv.
+      pose proof (isConstruct_app_value_former _ hc) as hvt.
+      congruence. }
+  1:{ intros w hu. exfalso.
+      destruct (normal_derivation_step_fix_cases _ hu _ _ _ _ _ eq_refl e)
+        as [a0 [hnth [[Targ' [hT' hrel]] _]]].
+      rw e0 in hnth. noconf hnth.
+      exact (term_relevance_unique wfΣ hNorm hInj hT' t hrel i). }
+  1: exact IHh.
+  1:{ intros A'' s' hr. depelim hr.
+      eapply IHh1; [exact IHh2|eassumption|eassumption]. }
+  1:{ intros t'' s' hr. depelim hr.
+      eapply IHh1; [exact IHh2|eassumption|eassumption]. }
+  1:{ intros m s' hm. depelim hm.
+      assert (A' = A'0) as -> by (eapply IHh1; eassumption).
+      eapply IHh2; eassumption. }
+  1:{ intros m s' hm. depelim hm.
+      - split; [apply normal_form_eqb_refl|].
+        eapply normal_sort_eqb_trans; [exact e|].
+        apply normal_sort_eqb_sym. exact e0.
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tSort _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ intros m s' hm. depelim hm.
+      - destruct (IHh1 _ _ hm1) as [ea _].
+        destruct (IHh2 _ _ hm2) as [eb _].
+        split.
+        + cbn [normal_form_eqb].
+          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          reflexivity.
+        + eapply normal_sort_eqb_trans; [exact e|].
+          apply normal_sort_eqb_sym. exact e0.
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ intros m s' hm. depelim hm.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [<- <-].
+        split.
+        + cbn [normal_form_eqb].
+          rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+          exact (IHh _ hm).
+        + eapply normal_sort_eqb_trans; [exact e|].
+          apply normal_sort_eqb_sym. exact e0.
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_whne _ (tInd _ _ _)) |- _ =>
+          pose proof (whne_not_value_former _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ intros m s'' hm. depelim hm;
+      try (pose proof (whne_not_value_former _ _ h1) as hv;
+        discriminate hv).
+      destruct (IHh2 _ _ _ hm2) as [en ej].
+      pose proof (whred_joinable_tSort ej) as es.
+      subst s'0. split; [exact en|].
+      eapply normal_sort_eqb_trans; [exact e|].
+      apply normal_sort_eqb_sym. exact e0. }
+  1:{ split.
+      - intros m mA s' hm. depelim hm.
+        + assert (A' = A'0) as ea by (eapply IHh1; eassumption).
+          subst A'0.
+          assert (t' = t'0) as et by (eapply IHh2; eassumption).
+          subst t'0.
+          exact (fst IHh3 _ _ _ hm3).
+        + exfalso.
+          pose proof (normal_derivation_type_sorting Σ _ h1) as ts.
+          pose proof (normal_derivation_type_sorting Σ _ hm) as tp.
+          pose proof (sort_is_prop_unique wfΣ hNorm hInj ts tp) as ep.
+          cbn in ep. congruence.
+      - intros mA s' hm. depelim hm.
+        assert (A' = A'0) as ea by (eapply IHh1; eassumption).
+        subst A'0. exact (snd IHh3 _ _ hm2). }
+  1:{ split.
+      - intros m mA s' hm. depelim hm.
+        + exfalso.
+          pose proof (normal_derivation_type_sorting Σ _ h) as tp.
+          pose proof (normal_derivation_type_sorting Σ _ hm1) as ts.
+          pose proof (sort_is_prop_unique wfΣ hNorm hInj tp ts) as ep.
+          cbn in ep. congruence.
+        + destruct (IHh _ _ hm) as [en es].
+          cbn [normal_form_eqb].
+          split; [exact en|split; [exact en|apply normal_sort_eqb_refl]].
+      - intros mA s' hm. exact (IHh _ _ hm). }
+  1:{ split; [|exact IHh].
+      intros m mA s' hm. depelim hm.
+      - destruct (IHh _ _ hm) as [_ es].
+        split; [apply normal_form_eqb_refl|].
+        split; [apply normal_form_eqb_refl|exact es].
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tSort _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ split; [|exact IHh1].
+      intros m mA s' hm. depelim hm.
+      - destruct (IHh2 _ _ hm2) as [ea _].
+        destruct (IHh3 _ _ hm3) as [eb _].
+        destruct (IHh1 _ _ hm1) as [_ es].
+        split.
+        + cbn [normal_form_eqb].
+          rw !eqb_refl !normal_sort_eqb_refl ea eb.
+          reflexivity.
+        + split; [apply normal_form_eqb_refl|exact es].
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ split.
+      - intros m mA s' hm. depelim hm.
+        + destruct (IHh1 _ _ hm1) as [ea _].
+          destruct (IHh2 _ _ hm2) as [eb _].
+          destruct (fst IHh3 _ _ _ hm3) as [ef _].
+          split.
+          * cbn [normal_form_eqb].
+            rw !eqb_refl !normal_sort_eqb_refl ea eb ef.
+            reflexivity.
+          * split.
+            -- cbn [normal_form_eqb].
+               rw !eqb_refl !normal_sort_eqb_refl ea eb.
+               reflexivity.
+            -- eapply normal_sort_eqb_trans; [exact e|].
+               apply normal_sort_eqb_sym. exact e0.
+        + exfalso. exact y.
+      - intros mA s' hm. depelim hm.
+        + destruct (IHh1 _ _ hm1) as [ea _].
+          destruct (IHh2 _ _ hm2) as [eb _].
+          split.
+          * cbn [normal_form_eqb].
+            rw !eqb_refl !normal_sort_eqb_refl ea eb.
+            reflexivity.
+          * eapply normal_sort_eqb_trans; [exact e|].
+            apply normal_sort_eqb_sym. exact e0.
+        + exfalso.
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ hm2)
+            as hv. discriminate hv. }
+  1:{ split; [|exact IHh1].
+      intros m mA s' hm. depelim hm.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [<- <-].
+        destruct (IHh1 _ _ hm1) as [_ es].
+        split.
+        + cbn [normal_form_eqb].
+          rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+          exact (IHh2 _ hm2).
+        + split; [apply normal_form_eqb_refl|exact es].
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tInd _ _ _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ split; [|exact IHh1].
+      intros m mA s' hm. depelim hm.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+        destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+        destruct (IHh1 _ _ hm1) as [en es].
+        split.
+        + cbn [normal_form_eqb].
+          rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+          exact (IHh2 _ hm2).
+        + split; assumption.
+      - exfalso.
+        pose proof (declared_constructor_inductive' d) as dg.
+        pose proof (declared_constructor_inductive' d0) as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
+      - exfalso. head_absurd.
+      - exfalso.
+        match goal with
+        | H : normal_derivation Σ (nj_neutral _ (tConstruct _ _ _ _) _ _ _) |- _ =>
+          pose proof (neutral_not_value_former wfΣ _ _ _ _ _ H) as hv;
+          discriminate hv
+        end. }
+  1:{ split; [|exact IHh1].
+      intros m mA s' hm. depelim hm.
+      - exfalso.
+        pose proof (declared_constructor_inductive' d) as dg.
+        pose proof (declared_constructor_inductive' d0) as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+        destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+        destruct (IHh1 _ _ hm1) as [en es].
+        split.
+        + cbn [normal_form_eqb].
+          rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+          exact (IHh2 _ hm2).
+        + split; assumption.
+      - exfalso.
+        pose proof (declared_constructor_inductive' d) as dg.
+        pose proof d0 as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
+      - exfalso.
+        specialize (e0 ind u params mdecl idecl eq_refl
+          (declared_constructor_inductive' d)).
+        congruence. }
+  1:{ split; [|exact IHh1].
+      intros m mA s' hm. depelim hm.
+      - exfalso. head_absurd.
+      - exfalso.
+        pose proof d as dg.
+        pose proof (declared_constructor_inductive' d0) as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
+      - apply mkApps_notApp_inj in H as [he ha];
+          [|reflexivity|reflexivity].
+        noconf he. subst args0. rw e in e2. noconf e2.
+        destruct (IHh1 _ _ hm1) as [en es].
+        pose proof (IHh2 _ hm2) as ends.
+        destruct (IHh3 _ _ hm3) as [ens _].
+        split.
+        + cbn [normal_form_eqb]. rw !eqb_refl ends ens.
+          reflexivity.
+        + split; assumption.
+      - exfalso.
+        pose proof (normal_derivation_neutral_whne wfΣ hm2) as hw.
+        exact (whne_not_mkApps_cofix _ _ _ _ hw). }
+  1:{ split; [|exact IHh1].
+      intros m mA s'' hm. depelim hm; try contradiction;
+        try (pose proof (neutral_not_value_former wfΣ _ _ _ _ _ h2)
+          as hv; discriminate hv).
+      - exfalso.
+        specialize (e ind u params mdecl idecl eq_refl
+          (declared_constructor_inductive' d)).
+        congruence.
+      - exfalso.
+        pose proof (normal_derivation_neutral_whne wfΣ h2) as hw.
+        exact (whne_not_mkApps_cofix _ _ _ _ hw).
+      - destruct (IHh2 _ _ _ hm2) as [en _].
+        destruct (IHh1 _ _ hm1) as [eA es].
+        split; [exact en|split; assumption]. }
+  1:{ intros m B s' hm.
+      unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tRel i) m B s') as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - rw e in e0. noconf e0.
+        split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
+      - exfalso. head_absurd.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tConst c u) m B s') as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_constant_to_gen in dg, dg0; tea.
+        rw (declared_constant_inj _ _ dg dg0).
+        split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
+      - exfalso. head_absurd.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B0 s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tApp na sA sB A B f a) m B0 s')
+        as j' eqn:ej' in hm.
+      revert m B0 s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - destruct (IHh2 _ _ _ hm2) as [ef _].
+        destruct (IHh3 _ _ hm3) as [ea _].
+        destruct (IHh4 _ _ hm4) as [eb _].
+        destruct (fst IHh5 _ _ _ hm5) as [earg _].
+        split; [|apply whred_joinable_refl].
+        cbn [normal_form_eqb].
+        rw !eqb_refl !normal_sort_eqb_refl ef ea eb earg.
+        reflexivity.
+      - exfalso. symmetry in H. apply (f_equal head) in H.
+        rw (head_tapp (mk_app_annot na sA sB A B a) f)
+          head_mkApps in H.
+        unfold isFixApp in e. rw H in e. discriminate e.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tProj p u params s c) m B s')
+        as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_projection_to_gen in dg, dg0; tea.
+        destruct (declared_projection_inj dg dg0)
+          as [<- [<- [<- <-]]].
+        pose proof (IHh3 _ hm3) as eparams.
+        destruct (IHh4 _ _ _ hm4) as [ec _].
+        split; [|apply whred_joinable_refl].
+        cbn [normal_form_eqb].
+        rw !eqb_refl !normal_sort_eqb_refl
+          (normal_form_eqb_refl _ (normal_instance u)) eparams ec.
+        reflexivity.
+      - exfalso. head_absurd.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tCase ci p c brs) m B s')
+        as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [<- <-].
+        pose proof (IHh2 _ hm2) as ep.
+        pose proof (IHh3 _ hm3) as ecx.
+        destruct (IHh4 _ _ hm4) as [er _].
+        pose proof (IHh5 _ hm5) as ebs.
+        destruct (IHh7 _ _ _ hm7) as [escr _].
+        split; [|apply whred_joinable_refl].
+        cbn [normal_form_eqb].
+        rw !eqb_refl !normal_sort_eqb_refl
+          (normal_form_eqb_refl _ (normal_instance (puinst p)))
+          ep ecx er ebs escr.
+        reflexivity.
+      - exfalso.
+        exact (relevance_absurd wfΣ d (ic_declared d0) e
+          (ic_relevance d0)).
+      - exfalso.
+        pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [_ ->].
+        congruence.
+      - exfalso. head_absurd.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tCase ci p c brs) m B s')
+        as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - exfalso.
+        exact (relevance_absurd wfΣ d0 (ic_declared d) e0
+          (ic_relevance d)).
+      - destruct (ic_components_unique wfΣ d d0)
+          as [[[emd eid] ecd] ebr].
+        rw emd eid in hm3, hm4, hm5.
+        rw emd eid ecd ebr in hm6.
+        rw -(ic_context_unique wfΣ d d0)
+          -(ic_left_unique wfΣ d d0) in hm1.
+        rw -(ic_context_unique wfΣ d d0)
+          -(ic_right_unique wfΣ d d0) in hm2.
+        pose proof (fst (IHh1 _ _ hm1)) as el.
+        pose proof (fst (IHh2 _ _ hm2)) as er.
+        pose proof (IHh3 _ hm3) as ep.
+        pose proof (IHh4 _ hm4) as ecx.
+        pose proof (fst (IHh5 _ _ hm5)) as eret.
+        pose proof (IHh6 _ hm6) as ebs.
+        pose proof (fst (fst IHh7 _ _ _ hm7)) as escr.
+        rw emd eid.
+        split; [|apply whred_joinable_refl].
+        cbn [normal_form_eqb].
+        rw !eqb_refl !normal_sort_eqb_refl
+          (normal_form_eqb_refl _ (normal_instance (puinst p)))
+          ep ecx eret ebs escr el er.
+        reflexivity.
+      - exfalso. pose proof (ic_one_branch d) as eb.
+        congruence.
+      - exfalso. head_absurd.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (tCase ci p c []) m B s')
+        as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej'.
+      - exfalso.
+        exact (relevance_absurd wfΣ d0 d e1 e0).
+      - exfalso. pose proof (ic_one_branch d0) as eb.
+        congruence.
+      - pose proof d as dg. pose proof d0 as dg0.
+        unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+        destruct (declared_inductive_inj dg dg0) as [<- <-].
+        pose proof (IHh1 _ hm1) as ep.
+        pose proof (IHh2 _ hm2) as ecx.
+        destruct (IHh3 _ _ hm3) as [eret _].
+        destruct (fst IHh4 _ _ _ hm4) as [escr _].
+        split; [|apply whred_joinable_refl].
+        cbn [normal_form_eqb].
+        rw !eqb_refl !normal_sort_eqb_refl
+          (normal_form_eqb_refl _ (normal_instance (puinst p)))
+          ep ecx eret escr.
+        reflexivity.
+      - exfalso. head_absurd.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm. unfold deep_neutral in hm.
+      remember (nj_neutral Γ (mkApps (tFix mfix idx) args) m B s')
+        as j' eqn:ej' in hm.
+      revert m B s' ej'.
+      induction hm; intros m2 B2 sB2 ej'; noconf ej';
+        try (exfalso; head_absurd).
+      - exfalso. apply (f_equal head) in H.
+        rw (head_tapp (mk_app_annot na sA sB A0 B a1) f0)
+          head_mkApps in H.
+        unfold isFixApp in e0. rw H in e0. discriminate e0.
+      - apply mkApps_notApp_inj in H as [he ha];
+          [|reflexivity|reflexivity].
+        noconf he. subst args0. rw e in e0. noconf e0.
+        pose proof (IHh2 _ hm2) as eds.
+        destruct (IHh3 _ _ hm3) as [ens ej].
+        split; [|exact ej].
+        cbn [normal_form_eqb]. rw !eqb_refl eds ens.
+        reflexivity.
+      - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
+        split; [exact en|].
+        depelim hm2. exact (whred_joinable_red_r wfΣ hm2_1 ej). }
+  1:{ intros m B s' hm.
+      destruct (IHh1 _ _ _ hm) as [en ej].
+      split; [exact en|].
+      depelim h2. exact (whred_joinable_red_l wfΣ h2_1 ej). }
+  1:{ intros m V hm. unfold deep_spine in hm.
+      remember (nj_spine Γ T [] m V) as j' eqn:ej' in hm.
+      revert m V ej'.
+      induction hm; intros m2 V2 ej'; noconf ej'.
+      - split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
+      - pose proof (normal_derivation_spine_nil_form _ hm2) as ->.
+        split; [apply normal_form_eqb_refl|].
+        exists T'. split; [|apply dn_red_refl].
+        eapply dn_red_step; [exact hm1|].
+        exact (spine_nil_red_local hm2). }
+  1:{ intros m V hm. depelim hm.
+      - destruct (IHh1 _ _ hm1) as [ea _].
+        destruct (IHh2 _ _ hm2) as [eb _].
+        destruct (fst IHh3 _ _ _ hm3) as [earg _].
+        destruct (IHh4 _ _ hm4) as [es ej].
+        split; [|exact ej].
+        cbn [normal_form_eqb].
+        rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
+        reflexivity.
+      - exfalso.
+        pose proof (step_not_value_former _ _ _ hm1) as hv.
+        discriminate hv. }
+  1:{ intros m V hm. depelim hm.
+      - pose proof (normal_derivation_spine_nil_form _ h2) as ->.
+        split; [apply normal_form_eqb_refl|].
+        exists T'. split; [apply dn_red_refl|].
+        eapply dn_red_step; [exact h1|exact (spine_nil_red_local h2)].
+      - exfalso.
+        pose proof (step_not_value_former _ _ _ h1) as hv.
+        discriminate hv.
+      - pose proof (weak_head_step_unique wfΣ _ _ _ _ h1 hm1) as eu.
+        subst U0. exact (IHh2 _ _ hm2). }
+  all: try solve [intros m hm; depelim hm;
+    apply normal_form_eqb_refl].
+  1:{ intros m hm. depelim hm.
+      destruct (fst IHh2 _ _ _ hm2) as [ea _].
+      pose proof (IHh3 _ hm3) as es.
+      cbn [normal_form_eqb]. rw ea es. reflexivity. }
+  1:{ intros m hm. depelim hm.
+      exact (IHh _ hm). }
+  1:{ intros m hm. depelim hm.
+      pose proof (IHh1 _ hm1) as ecx.
+      destruct (IHh2 _ _ hm2) as [ea _].
+      cbn [normal_form_eqb].
+      rw !eqb_refl !normal_sort_eqb_refl ea ecx.
+      reflexivity. }
+  1:{ intros m hm. depelim hm.
+      pose proof (IHh1 _ hm1) as ecx.
+      destruct (IHh2 _ _ hm2) as [ea _].
+      destruct (fst IHh3 _ _ _ hm3) as [eb _].
+      cbn [normal_form_eqb].
+      rw !eqb_refl !normal_sort_eqb_refl ea eb ecx.
+      reflexivity. }
+  1:{ intros m hm. depelim hm.
+      pose proof (IHh1 _ hm1) as ecx.
+      destruct (IHh2 _ _ hm2) as [ety _].
+      destruct (fst IHh3 _ _ _ hm3) as [eb _].
+      pose proof (IHh4 _ hm4) as ebs.
+      cbn [normal_form_eqb].
+      rw ecx ety eb ebs. reflexivity. }
+  1:{ intros m hm. depelim hm.
+      destruct (IHh1 _ _ hm1) as [ety _].
+      destruct (fst IHh2 _ _ _ hm2) as [eb _].
+      pose proof (IHh3 _ hm3) as eds.
+      cbn [normal_form_eqb].
+      rw !eqb_refl !normal_sort_eqb_refl ety eb eds.
+      reflexivity. }
+Qed.
+
+End Det.
