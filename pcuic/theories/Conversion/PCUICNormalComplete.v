@@ -3493,3 +3493,59 @@ Proof.
 Qed.
 
 End ProofIrrelevanceCase.
+
+Section ProductCase.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Lemma deep_type_product_form {Γ na sA sB A B n S} :
+  deep_type Σ Γ (tProd na sA sB A B) n S ->
+  ∑ nA nB,
+    n = nfProd na.(binder_relevance) sA sB nA nB ×
+    deep_type Σ Γ A nA sA ×
+    deep_type Σ (Γ ,, vass na sA A) B nB sB.
+Proof.
+  intro h.
+  destruct (deep_type_reduction_certificate Σ Γ
+    (tProd na sA sB A B) n S h) as [T [hr hw]].
+  unfold deep_red_type in hr. depelim hr.
+  pose proof (red_from_value_former Γ (tProd na sA sB A B) T
+    eq_refl hr1) as eT. subst T.
+  unfold deep_type_whnf in hw. depelim hw.
+  - exists nA, nB. repeat split; try reflexivity; assumption.
+  - exfalso. now apply deep_whne_not_product in hw1.
+Qed.
+
+End ProductCase.
+
+Section ProductComparison.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma complete_product_case
+    {Γ na na' sA sB A A' B B' n m nA mA nB mB S S'} :
+  na.(binder_relevance) = na'.(binder_relevance) ->
+  deep_type Σ Γ A nA sA -> deep_type Σ Γ A' mA sA ->
+  normal_form_eqb Σ nA mA = true ->
+  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  deep_type Σ (Γ ,, vass na' sA A') B' mB sB ->
+  normal_form_eqb Σ nB mB = true ->
+  deep_type Σ Γ (tProd na sA sB A B) n S ->
+  deep_type Σ Γ (tProd na' sA sB A' B') m S' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros er hA hA' eA hB hB' eB h h'.
+  destruct (deep_type_product_form h) as [a [b [-> [ha hb]]]].
+  destruct (deep_type_product_form h') as [a' [b' [-> [ha' hb']]]].
+  pose proof (deep_type_unique wfΣ hNorm hInj ha hA).1 as ea.
+  pose proof (deep_type_unique wfΣ hNorm hInj hA' ha').1 as ea'.
+  pose proof (deep_type_unique wfΣ hNorm hInj hb hB).1 as eb.
+  pose proof (deep_type_unique wfΣ hNorm hInj hB' hb').1 as eb'.
+  cbn [normal_form_eqb].
+  rw er !eqb_refl !normal_sort_eqb_refl.
+  rw (normal_form_eqb_trans _ _ _ _ ea
+    (normal_form_eqb_trans _ _ _ _ eA ea')).
+  exact (normal_form_eqb_trans _ _ _ _ eb
+    (normal_form_eqb_trans _ _ _ _ eB eb')).
+Qed.
+
+End ProductComparison.
