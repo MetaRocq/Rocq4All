@@ -853,13 +853,12 @@ Qed.
 
 (** * A weak-head neutral does not step
 
-    This is the one statement of the group that is not self-contained.
-    [dn_whne_case_irrel] leaves an irrelevant case stuck because the two
-    sides of its branch comparison have DIFFERENT normal forms, and
-    [dn_iota_irrel] contracts the same node because they have the SAME one,
-    so ruling that pair out is uniqueness of normal forms at a subterm.  It
-    is a hypothesis here rather than a lemma because uniqueness needs this
-    statement back, through determinism of weak-head reduction. *)
+    The only overlap needing a uniqueness argument is the irrelevant case:
+    [dn_whne_case_irrel] records unequal branch type forms, while
+    [dn_iota_irrel] contracts when those forms compare equal.  The no-step
+    proof below assumes only consistency of this guard.  Type uniqueness
+    implies guard consistency, and the simultaneous induction can prove
+    it locally from the two type-normalization premises. *)
 Definition TypeNormalUnique : Type :=
   forall Γ A nA mA s s',
     deep_type Σ Γ A nA s ->
@@ -884,16 +883,19 @@ Proof.
     (luniq _ _ hl') (runiq _ _ hr')).
 Qed.
 
-Lemma irrelevant_case_guard_unique (huniq : TypeNormalUnique)
-    {Γ ci p c brs} (d d' : irrelevant_case_data Σ Γ ci p c brs)
-    nl nr nl' nr' :
-  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
-  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
-  deep_type Σ (ic_context d') (ic_left d') nl' d'.(ic_sort) ->
-  deep_type Σ (ic_context d') (ic_right d') nr' d'.(ic_sort) ->
-  normal_form_eqb Σ nl nr = normal_form_eqb Σ nl' nr'.
+Definition IrrelevantCaseGuardConsistent : Type :=
+  forall Γ ci p c brs
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) nl nr nl' nr',
+    deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+    deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+    deep_type Σ (ic_context d') (ic_left d') nl' d'.(ic_sort) ->
+    deep_type Σ (ic_context d') (ic_right d') nr' d'.(ic_sort) ->
+    normal_form_eqb Σ nl nr = normal_form_eqb Σ nl' nr'.
+
+Lemma irrelevant_case_guard_unique (huniq : TypeNormalUnique) :
+    IrrelevantCaseGuardConsistent.
 Proof.
-  intros hl hr hl' hr'.
+  intros Γ ci p c brs d d' nl nr nl' nr' hl hr hl' hr'.
   eapply irrelevant_case_guard_unique_local; [| |exact hl'|exact hr'];
     intros m s' hm;
     eapply huniq; eassumption.
@@ -941,7 +943,8 @@ Definition whne_step_property (j : normalization_judgment) : Type :=
   | _ => unit
   end.
 
-Lemma normal_derivation_whne_no_step (huniq : TypeNormalUnique) j
+Lemma normal_derivation_whne_no_step
+    (hguard : IrrelevantCaseGuardConsistent) j
     (h : normal_derivation Σ j) : whne_step_property j.
 Proof.
   induction h; cbn [whne_step_property] in *; try exact tt.
@@ -991,16 +994,23 @@ Proof.
     rw (declared_constant_inj _ _ dg dg0) in e. congruence.
   - (* the irrelevant case is stuck because the two sides of its branch
        comparison differ, and contracts because they agree *)
-    pose proof (irrelevant_case_guard_unique huniq d0 d
-      _ _ _ _ hu1 hu2 h1 h2) as hg.
+    pose proof (hguard _ _ _ _ _ d0 d _ _ _ _
+      hu1 hu2 h1 h2) as hg.
     congruence.
 Qed.
 
 (** So the weak-head reduction of the previous section is deterministic as
     soon as uniqueness of type normal forms is available. *)
+Corollary whne_no_step_of_guard
+    (hguard : IrrelevantCaseGuardConsistent) : whne_no_step.
+Proof.
+  intros Γ t u h hs.
+  exact (normal_derivation_whne_no_step hguard _ h u hs).
+Qed.
+
 Corollary whne_no_step_of_unique (huniq : TypeNormalUnique) : whne_no_step.
 Proof.
-  intros Γ t u h hs. exact (normal_derivation_whne_no_step huniq _ h u hs).
+  exact (whne_no_step_of_guard (irrelevant_case_guard_unique huniq)).
 Qed.
 
 Corollary red_whnf_unique_of_unique (huniq : TypeNormalUnique) Γ t u v :
@@ -1499,6 +1509,16 @@ Lemma type_unique_of_no_step_term_neutral
 Proof.
   intros Γ A nA mA s s' h hm.
   exact (normal_derivation_type_unique hnf hterm hneutral _ h mA s' hm).
+Qed.
+
+Lemma type_unique_of_guard_term_neutral
+    (hguard : IrrelevantCaseGuardConsistent)
+    (hterm : DeepNormalUnique) (hneutral : NeutralNormalUnique) :
+    TypeNormalUnique.
+Proof.
+  exact (type_unique_of_no_step_term_neutral
+    (whnf_no_step_of_whne (whne_no_step_of_guard hguard))
+    hterm hneutral).
 Qed.
 
 Definition spine_nil_form_property (j : normalization_judgment) : Type :=
