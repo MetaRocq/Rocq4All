@@ -3327,6 +3327,29 @@ Proof.
   - exact (IHh1 _ _ _ eqt).
 Qed.
 
+(** A record's type carries as many parameters as the declaration has, which
+    is what the walk that its own typing records fixes. *)
+Lemma record_params_length {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ind md id u params S} :
+  declared_inductive Σ ind md id ->
+  id.(ind_indices) = [] ->
+  typing Σ Γ (tInd ind u params) (tSort S) ->
+  #|params| = context_assumptions md.(ind_params).
+Proof.
+  intros hd eindices hind.
+  destruct (typing_ind_args hind ind u params eq_refl)
+    as [md' [id' [hd' [cu hpar]]]].
+  pose proof hd as hdg. pose proof hd' as hd'g.
+  unshelve eapply declared_inductive_to_gen in hdg, hd'g; tea.
+  destruct (declared_inductive_inj hdg hd'g) as [-> ->].
+  pose proof (ctx_inst_length hpar) as hlen.
+  rw context_assumptions_rev in hlen.
+  unfold ind_telescope in hlen.
+  rw eindices in hlen.
+  rw /app_context /= context_assumptions_subst_instance in hlen.
+  exact hlen.
+Qed.
+
 (** The eta expansion of a record value is typed at the record's type.  It is
     a constructor node, so [type_Construct] types it at [cstr_node_type], and
     that node type IS the record's type: a record has no indices, so the
@@ -3345,18 +3368,13 @@ Proof.
   intros hd heta hind hci.
   destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
   destruct (typing_ind_args hind ind u params eq_refl)
-    as [md' [id' [hd' [cu hpar]]]].
+    as [md' [id' [hd' [cu _]]]].
   pose proof (proj1 hd) as hdi.
   pose proof hdi as hdig. pose proof hd' as hd'g.
   unshelve eapply declared_inductive_to_gen in hdig, hd'g; tea.
   destruct (declared_inductive_inj hdig hd'g) as [-> ->].
-  (* the parameters are exactly as many as the declaration has *)
-  pose proof (ctx_inst_length hpar) as hlen.
-  rw context_assumptions_rev in hlen.
-  unfold ind_telescope in hlen.
-  rw eindices in hlen.
-  rw /app_context /= context_assumptions_subst_instance in hlen.
-  (* and the constructor contributes no indices *)
+  pose proof (record_params_length wfΣ hdi eindices hind) as hlen.
+  (* the constructor contributes no indices *)
   pose proof (declared_constructor_indices_length (wfΣ := wfΣ) hd) as hidx.
   rw eindices /= in hidx.
   apply length_zero_iff_nil in hidx.
@@ -3366,6 +3384,45 @@ Proof.
   unfold record_eta. rw /cstr_node_type /cstr_node_indices hidx /= in hT.
   rw app_nil_r in hT.
   rw firstn_app_left in hT; [now symmetry|exact hT].
+Qed.
+
+Lemma All2_prefix {A B} {R : A -> B -> Type} {l1 l2 r1 r2} :
+  #|l1| = #|r1| -> All2 R (l1 ++ l2) (r1 ++ r2) -> All2 R l1 r1.
+Proof.
+  induction l1 in r1 |- *; intros hlen h; destruct r1; try discriminate hlen.
+  - constructor.
+  - depelim h. constructor; [assumption|].
+    apply (IHl1 r1); [now injection hlen|assumption].
+Qed.
+
+(** The two record types' PARAMETERS compare.  The walk of an eta expansion
+    runs over the parameters followed by the projections, and the parameters
+    are a prefix of known length on both sides, so the pairwise soundness of
+    that walk restricts to them.  This is what relates the two record types,
+    and so what lets either side be retyped at the other's. *)
+Lemma deep_record_params_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ ind md id u v params params'
+    projsL projsR SL SR :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_inductive Σ ind md id ->
+  id.(ind_indices) = [] ->
+  typing Σ Γ (tInd ind u params) (tSort SL) ->
+  typing Σ Δ (tInd ind v params') (tSort SR) ->
+  All2 (normal_sound_arg_pair Σ Γ Δ) (params ++ projsL) (params' ++ projsR) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ params params'
+    (List.rev (ind_telescope md id u)).
+Proof.
+  intros hm hd eindices hindL hindR hpairs.
+  pose proof (record_params_length wfΣ hd eindices hindL) as hlenL.
+  pose proof (record_params_length wfΣ hd eindices hindR) as hlenR.
+  destruct (typing_ind_args hindL ind u params eq_refl)
+    as [md' [id' [hd' [_ hpar]]]].
+  pose proof hd as hdg. pose proof hd' as hd'g.
+  unshelve eapply declared_inductive_to_gen in hdg, hd'g; tea.
+  destruct (declared_inductive_inj hdg hd'g) as [-> ->].
+  assert (hlen : #|params| = #|params'|) by (rw hlenL hlenR; reflexivity).
+  exact (cumul_ctx_inst_typed_of_sound_arg_pairs wfΣ Γ Δ params params' _
+    hm hpar (All2_prefix hlen hpairs)).
 Qed.
 
 Theorem deep_normal_construct_nonrecord_args_sound
