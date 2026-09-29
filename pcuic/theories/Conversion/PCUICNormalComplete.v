@@ -3714,4 +3714,25 @@ Proof.
   now apply (dn_proj Σ Γ p u pars s args u' arg T mdecl idecl cdecl pdecl).
 Qed.
 
+(** Relevant iota, now that [dn_iota] quantifies the indices the way the
+    conversion rule does.  Its six premises are the six the rule carries. *)
+Lemma complete_iota_rel_case Γ ci k u args p brs br mdecl idecl indices T :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  typing Σ Γ (tConstruct ci.(ci_ind) k u args)
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T ->
+  ComparisonCompleteAt Γ
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T.
+Proof.
+  intros hd hr hc hT hb hl h. apply (comparison_complete_step _ _ _ _ h).
+  now apply (dn_iota Σ Γ ci k u args p brs br mdecl idecl indices T).
+Qed.
+
 End ComparisonStructuralRules.
