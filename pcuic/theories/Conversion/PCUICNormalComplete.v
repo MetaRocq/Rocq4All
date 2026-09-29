@@ -2009,6 +2009,59 @@ Proof.
   exact (hargs _ _ _ _ _ h2 h'2).
 Qed.
 
+Lemma normal_whnf_cofix_unique
+    (hargs : ArgsNormalUnique) (hmfix : MfixNormalUnique)
+    (hspine : SpineNormalUnique)
+    Γ mfix idx args i u params n m nI mI s s' :
+  deep_normal_whnf Σ Γ (mkApps (tCoFix mfix idx) args) n
+    (tInd i u params) nI s ->
+  deep_normal_whnf Σ Γ (mkApps (tCoFix mfix idx) args) m
+    (tInd i u params) mI s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'; try contradiction.
+  all: try (match goal with
+    | H : mkApps (tCoFix _ _) _ = tConstruct _ _ _ _ |- _ =>
+        apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H
+    | H : tConstruct _ _ _ _ = mkApps (tCoFix _ _) _ |- _ =>
+        apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H
+    end).
+  1:{ pose proof d as dg. pose proof d0 as dg0.
+      unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+      destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+      cbn [normal_form_eqb].
+      rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+      exact (hargs _ _ _ _ _ h2 h'2). }
+  1:{ exfalso.
+      pose proof (declared_constructor_inductive' d) as dg.
+      pose proof d0 as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [_ ->].
+      congruence. }
+  1:{ exfalso. pose proof (normal_derivation_neutral_whne h'2) as hw.
+      exact (whne_not_mkApps_cofix _ _ _ _ hw). }
+  all: try (exfalso; match goal with
+    | H : normal_derivation Σ (nj_neutral _ (mkApps (tCoFix _ _) _) _ _ _) |- _ =>
+        pose proof (normal_derivation_neutral_whne H) as hw;
+        exact (whne_not_mkApps_cofix _ _ _ _ hw)
+    end).
+  1:{ exfalso.
+      pose proof d as dg.
+      pose proof (declared_constructor_inductive' d0) as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [_ ->].
+      congruence. }
+  destruct (mkApps_eq_inj H eq_refl eq_refl) as [eh ea].
+  noconf eh. subst args0.
+  destruct (mkApps_eq_inj H0 eq_refl eq_refl) as [eh ea].
+  noconf eh. subst args1.
+  assert (decl = decl0) by congruence. subst decl0.
+  cbn [normal_form_eqb]. rw eqb_refl.
+  rw (hmfix _ _ _ _ _ h2 h'2)
+     (hspine _ _ _ _ _ _ _ h3 h'3).
+  reflexivity.
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
