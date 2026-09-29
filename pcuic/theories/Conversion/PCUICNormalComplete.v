@@ -1017,6 +1017,58 @@ Proof.
   all: try head_absurd.
 Qed.
 
+Lemma beta_not_whnf Γ na sa sb A B na' sa' sb' A' B' b a :
+  whnf Σ Γ (tApp na sa sb A B (tLambda na' sa' sb' A' B' b) a) -> False.
+Proof.
+  intro hw. depelim hw. depelim hw.
+  all: try (pose proof (whne_not_value_former _ _ hw) as hv;
+    discriminate hv).
+  all: try head_absurd.
+Qed.
+
+Lemma zeta_not_whnf Γ na sb b B t T :
+  whnf Σ Γ (tLetIn na sb b B t T) -> False.
+Proof.
+  intro hw. depelim hw. depelim hw.
+  all: try head_absurd.
+Qed.
+
+Lemma application_whnf_function Γ na sa sb A B f a :
+  whnf Σ Γ (tApp na sa sb A B f a) -> whnf Σ Γ f.
+Proof.
+  intro hw. depelim hw. depelim hw.
+  - exact (dn_whnf_ne Σ Γ f hw).
+  - pose proof (mkApps_tApp_inj (tFix mfix idx) args
+      (mk_app_annot na sa sb A B a) f eq_refl (eq_sym H)) as [-> _].
+    apply dn_whnf_ne. eapply dn_whne_fix_short; [exact e|].
+    apply nth_error_None. apply nth_error_None in e0.
+    rw length_map in e0. rw length_map removelast_length. lia.
+  - pose proof (mkApps_tApp_inj (tFix mfix idx) args
+      (mk_app_annot na sa sb A B a) f eq_refl (eq_sym H)) as [-> _].
+    destruct (nth_error (removelast args) narg) as [a1|] eqn:ea1.
+    + pose proof (nth_error_removelast ea1) as ea.
+      rw nth_error_map ea in e0. cbn in e0. noconf e0.
+      apply dn_whnf_ne. eapply dn_whne_fix_stuck; [exact e| |exact hw].
+      rw nth_error_map ea1. reflexivity.
+    + apply dn_whnf_ne. eapply dn_whne_fix_short; [exact e|].
+      rw nth_error_map ea1. reflexivity.
+  - pose proof (mkApps_tApp_inj (tFix mfix idx) args
+      (mk_app_annot na sa sb A B a) f eq_refl (eq_sym H)) as [-> _].
+    destruct (nth_error (removelast args) narg) as [a1|] eqn:ea1.
+    + pose proof (nth_error_removelast ea1) as ea.
+      rw ea in e0. noconf e0.
+      apply dn_whnf_ne. eapply dn_whne_fix_irrel; eassumption.
+    + apply dn_whnf_ne. eapply dn_whne_fix_short; [exact e|].
+      rw nth_error_map ea1. reflexivity.
+Qed.
+
+Lemma application_not_whnf_of_function Γ na sa sb A B f a :
+  (whnf Σ Γ f -> False) ->
+  whnf Σ Γ (tApp na sa sb A B f a) -> False.
+Proof.
+  intros hf hw. exact (hf (application_whnf_function _ _ _ _ _ _ _ _ hw)).
+Qed.
+
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
