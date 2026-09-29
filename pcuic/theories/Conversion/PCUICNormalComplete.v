@@ -51,6 +51,39 @@ Proof.
   intro h. depelim h; try reflexivity; apply value_former_mkApps_fix.
 Qed.
 
+(** The same for a cofixpoint applied to a spine, which the two case and
+    projection unfoldings match their scrutinee against.  It cannot be read
+    off the term's own constructor, since with a nonempty spine the term IS
+    an application, so it is read off the HEAD, and the application rule is
+    the one case that needs the induction hypothesis. *)
+Definition head_cofix (t : term) : bool :=
+  match head t with tCoFix _ _ => true | _ => false end.
+
+Definition step_head_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step _ t _ => head_cofix t = false
+  | _ => unit
+  end.
+
+Lemma normal_derivation_step_head_not_cofix j (h : normal_derivation Σ j) :
+  step_head_property j.
+Proof.
+  induction h; cbn [step_head_property] in *; try exact tt.
+  all: unfold head_cofix in *.
+  all: rw ?head_tapp ?head_mkApps; try reflexivity.
+  (* the application congruence is the one case that recurses *)
+  rw (head_tapp (mk_app_annot na sA sB A B a) f). exact IHh.
+Qed.
+
+Lemma step_not_mkApps_cofix Γ mfix idx args u :
+  normal_derivation Σ (nj_step Γ (mkApps (tCoFix mfix idx) args) u) -> False.
+Proof.
+  intro h.
+  pose proof (normal_derivation_step_head_not_cofix _ h) as hh.
+  cbn [step_head_property] in hh. unfold head_cofix in hh.
+  rw head_mkApps in hh. cbn in hh. discriminate hh.
+Qed.
+
 End StepValues.
 
 Section Complete.
