@@ -29,6 +29,12 @@ Definition value_former (t : term) : bool :=
   | _ => false
   end.
 
+(** A constructor application is a value: in this syntax a constructor is
+    fully applied, so [isConstruct_app] tests the node itself. *)
+Lemma isConstruct_app_value_former t :
+  isConstruct_app t = true -> value_former t = true.
+Proof. destruct t; try discriminate; reflexivity. Qed.
+
 Lemma value_former_head t : value_former t = true -> head t = t.
 Proof. destruct t; try discriminate; reflexivity. Qed.
 
@@ -269,9 +275,10 @@ Definition fix_cases_property (j : normalization_judgment) : Type :=
         t = mkApps (tFix mfix idx) args ->
         unfold_fix mfix idx = Some (narg, fn) ->
         ∑ a, (nth_error args narg = Some a) *
-          (((is_constructor narg (map aa_arg args) = true) *
-            (∑ Targ, typing Σ Γ a.(aa_arg) Targ * is_relevant typing Σ Γ Targ))
-           + (∑ a', normal_derivation Σ (nj_step Γ a.(aa_arg) a')))
+          ((∑ Targ, (typing Σ Γ a.(aa_arg) Targ)
+                    * is_relevant typing Σ Γ Targ) *
+           ((is_constructor narg (map aa_arg args) = true)
+            + (∑ a', normal_derivation Σ (nj_step Γ a.(aa_arg) a'))))
   | _ => unit
   end.
 
@@ -286,8 +293,9 @@ Proof.
     noconf he.
     assert (eu : narg = narg' /\ fn = fn') by (rw hunf in e; now noconf e).
     destruct eu as [-> ->].
-    exists a. split; [exact e1|]. left. split; [exact e0|].
-    exists Targ. split; [exact t0|exact i].
+    exists a. split; [exact e1|]. split.
+    + exists Targ. split; [exact t0|exact i].
+    + left. exact e0.
   - (* the argument congruence names the step *)
     apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
     noconf he.
@@ -296,15 +304,16 @@ Proof.
     exists a. split.
     + rw nth_error_app_ge; [lia|].
       replace (narg' - #|pre|) with 0 by lia. reflexivity.
-    + right. exists a'. exact h.
+    + split; [exists Targ; split; [exact t|exact i]|].
+      right. exists a'. exact h.
   - (* the shorter spine already reaches the recursive argument *)
     destruct args' as [|x args'] using rev_ind; [discriminate hargs|clear IHargs'].
     rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
     destruct (normal_derivation_step_fix _ h _ _ _ _ _ eq_refl hunf) as [hlt _].
-    destruct (IHh _ _ _ _ _ eq_refl hunf) as [a [hnth hcase]].
+    destruct (IHh _ _ _ _ _ eq_refl hunf) as [a [hnth [hrel hcase]]].
     exists a. split; [rw nth_error_app_lt; [lia|exact hnth]|].
-    destruct hcase as [[hc hT]|hstep]; [left|right; exact hstep].
-    split; [|exact hT].
+    split; [exact hrel|].
+    destruct hcase as [hc|hstep]; [left|right; exact hstep].
     unfold is_constructor in *.
     rw map_app nth_error_app_lt; [len; lia|]. exact hc.
 Qed.
@@ -749,6 +758,129 @@ Proof.
   intros [s [hs hr]] [s' [hs' hr']].
   pose proof (compare_sort_relevance _ _ _ (sort_of_type_unique hs hs')) as e.
   congruence.
+Qed.
+
+
+
+(** Along a chain, consecutive steps share their middle point, so the sorts
+    the steps are indexed by all compare; hence the sorts of the two ends
+    compare, even though the ends are not sorts themselves. *)
+Lemma chain_sort_indices {Γ A B s s'} :
+  Chain Σ Γ A B -> typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s') ->
+  compare_sort Σ Conv s s'.
+Proof.
+  intro ch. induction ch as [A|A X B [r st] ch IH] in s, s' |- *; intros hA hB.
+  - exact (sort_of_type_unique hA hB).
+  - destruct (cumul_typing wfΣ Γ Conv _ _ _ st) as [hAr hXr].
+    etransitivity; [exact (sort_of_type_unique hA hAr)|].
+    exact (IH _ _ hXr hB).
+Qed.
+
+(** Relevance is therefore a property of a TERM and not of the type it is
+    read at, which is the form the fixpoint rules need: [dn_fix] fixes the
+    recursive argument's type as relevant and [dn_whne_fix_irrel] fixes it
+    as irrelevant, but the two rules need not name the same type. *)
+Lemma term_relevance_unique {Γ t A B} :
+  typing Σ Γ t A -> typing Σ Γ t B ->
+  is_relevant typing Σ Γ A -> is_irrelevant typing Σ Γ B -> False.
+Proof.
+  intros ht ht' [s [hs hr]] [s' [hs' hr']].
+  pose proof (chain_sort_indices (typing_unique wfΣ Γ t A B ht ht') hs hs') as c.
+  pose proof (compare_sort_relevance _ _ _ c) as e. congruence.
+Qed.
+
+(** * A weak-head neutral does not step
+
+    This is the one statement of the group that is not self-contained.
+    [dn_whne_case_irrel] leaves an irrelevant case stuck because the two
+    sides of its branch comparison have DIFFERENT normal forms, and
+    [dn_iota_irrel] contracts the same node because they have the SAME one,
+    so ruling that pair out is uniqueness of normal forms at a subterm.  It
+    is a hypothesis here rather than a lemma because uniqueness needs this
+    statement back, through determinism of weak-head reduction. *)
+Definition TypeNormalUnique : Type :=
+  forall Γ A nA mA s s',
+    normal_derivation Σ (nj_type Γ A nA s) ->
+    normal_derivation Σ (nj_type Γ A mA s') ->
+    normal_form_eqb Σ nA mA = true.
+
+Definition whne_step_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_whne Γ t => forall u, normal_derivation Σ (nj_step Γ t u) -> False
+  | _ => unit
+  end.
+
+Lemma normal_derivation_whne_no_step (huniq : TypeNormalUnique) j
+    (h : normal_derivation Σ j) : whne_step_property j.
+Proof.
+  induction h; cbn [whne_step_property] in *; try exact tt.
+  all: intros w hu.
+  (* the three fixpoint neutrals are settled BEFORE the inversion, because
+     the application congruence hides the fixpoint rule one spine down and
+     carries none of its premises *)
+  9:{ exfalso.
+      destruct (normal_derivation_step_fix _ hu _ _ _ _ _ eq_refl e) as [hlt _].
+      rw nth_error_None in e0. len in e0. lia. }
+  9:{ exfalso.
+      destruct (normal_derivation_step_fix_cases _ hu _ _ _ _ _ eq_refl e)
+        as [a0 [hnth [_ hcase]]].
+      rw nth_error_map hnth in e0. cbn in e0. noconf e0.
+      destruct hcase as [hc|[a' hstep]]; [|exact (IHh _ hstep)].
+      unfold is_constructor in hc. rw nth_error_map hnth in hc. cbn in hc.
+      pose proof (whne_not_value_former _ _ h) as hv.
+      pose proof (isConstruct_app_value_former _ hc) as hvt. congruence. }
+  9:{ exfalso.
+      destruct (normal_derivation_step_fix_cases _ hu _ _ _ _ _ eq_refl e)
+        as [a0 [hnth [[Targ' [hT' hrel]] _]]].
+      rw e0 in hnth. noconf hnth.
+      exact (term_relevance_unique hT' t hrel i). }
+  all: depelim hu.
+  all: try (exfalso; match goal with
+    | W : normal_derivation Σ (nj_whne _ _) |- _ =>
+        pose proof (whne_not_value_former _ _ W) as hw; discriminate hw
+    end).
+  all: try relevance_clash.
+  all: try (now eapply whne_not_mkApps_cofix; eassumption).
+  all: try congruence.
+  all: try (now eapply IHh; eassumption).
+  all: try head_absurd.
+  all: try (exfalso; apply (f_equal head) in H;
+    rw (head_tapp (mk_app_annot na sA sB A B a) f) head_mkApps in H;
+    unfold isFixApp in e; rw H in e; discriminate e).
+  all: try (exact (relevance_absurd d0 d e2 e)).
+  all: try (match goal with
+    | D : irrelevant_case_data _ _ _ _ _ ?brs, E : ?brs = [] |- _ =>
+        pose proof (ic_one_branch D) as eb; congruence
+    end).
+  all: try (exfalso; apply (f_equal head) in H; rw head_mkApps in H; cbn in H;
+    noconf H; congruence).
+  - (* two lookups of one constant *)
+    pose proof d as dg. pose proof d0 as dg0.
+    unshelve eapply declared_constant_to_gen in dg, dg0; tea.
+    rw (declared_constant_inj _ _ dg dg0) in e. congruence.
+  - (* the irrelevant case is stuck because the two sides of its branch
+       comparison differ, and contracts because they agree *)
+    rw (ic_context_unique d0 d) (ic_left_unique d0 d) in hu1.
+    rw (ic_context_unique d0 d) (ic_right_unique d0 d) in hu2.
+    pose proof (huniq _ _ _ _ _ _ h1 hu1) as enl.
+    pose proof (huniq _ _ _ _ _ _ h2 hu2) as enr.
+    rw (normal_form_eqb_compat _ _ _ _ _ enl enr) in e. congruence.
+Qed.
+
+(** So the weak-head reduction of the previous section is deterministic as
+    soon as uniqueness of type normal forms is available. *)
+Corollary whne_no_step_of_unique (huniq : TypeNormalUnique) : whne_no_step.
+Proof.
+  intros Γ t u h hs. exact (normal_derivation_whne_no_step huniq _ h u hs).
+Qed.
+
+Corollary red_whnf_unique_of_unique (huniq : TypeNormalUnique) Γ t u v :
+  normal_derivation Σ (nj_red Γ t u) -> normal_derivation Σ (nj_whnf Γ u) ->
+  normal_derivation Σ (nj_red Γ t v) -> normal_derivation Σ (nj_whnf Γ v) ->
+  u = v.
+Proof.
+  exact (red_whnf_unique (whnf_no_step_of_whne (whne_no_step_of_unique huniq))
+    Γ t u v).
 Qed.
 
 (** A term has at most one deep normal form, up to the comparison.  Needed
