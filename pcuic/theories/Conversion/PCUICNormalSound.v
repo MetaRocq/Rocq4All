@@ -366,6 +366,7 @@ Proof.
     split; [intros [h hs]; now constructor|intro h; inversion h; auto].
 Qed.
 
+
 Definition neutral_atom_property (j : normalization_judgment) : Type :=
   match j with
   | nj_neutral _ t n _ _ => forall a, normal_atom n = Some a -> a = t
@@ -3489,6 +3490,150 @@ Proof.
   intros ? ? ? h. exact h.1.
 Qed.
 
+(** A projection of the same scrutinee can be read with either presentation
+    of its record type.  This is the annotation transport needed before the
+    record eta rule, whose two expansions use one common presentation. *)
+Lemma record_projection_realign {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) Γ p md id cd pd u v params params' x T :
+  declared_projection Σ p md id cd pd ->
+  #|params| = md.(ind_npars) ->
+  #|params'| = md.(ind_npars) ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  ctx_inst (typing Σ) Γ params
+    (List.rev (subst_instance u md.(ind_params))) ->
+  ctx_inst (typing Σ) Γ params'
+    (List.rev (subst_instance v md.(ind_params))) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ params params'
+    (List.rev (subst_instance u md.(ind_params))) ->
+  typing Σ Γ x (tInd p.(proj_ind) u params) ->
+  typing Σ Γ x (tInd p.(proj_ind) v params') ->
+  typing Σ Γ
+    (tProj p u params (subst_instance_sort u pd.(proj_sort)) x) T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u params (subst_instance_sort u pd.(proj_sort)) x)
+    (tProj p v params' (subst_instance_sort v pd.(proj_sort)) x) T.
+Proof.
+  intros hd hlen hlen' eInst hparU hparV hTyped hxU hxV hT.
+  pose proof (ept_cstr_telescope (typing_wf_local hxU) (proj1 hd)
+    (annotated_scrutinee_instance (proj1 (proj1 hd)) hxU)) as hwpars.
+  assert (hwP : wf_local Σ (Γ ,,, subst_instance u md.(ind_params))).
+  { unfold cstr_telescope in hwpars. rw app_context_assoc in hwpars.
+    exact (All_local_env_app_inv hwpars).1. }
+  destruct (cumul_ctx_inst_subslet hwP hTyped) as [hparU' _].
+  pose proof (@cumul_ctx_inst_impl _ (fun Δ t0 u0 A0 =>
+    cumulSpec0 typing Σ Δ Conv t0 u0 A0) Γ Γ params params' _ hTyped
+    (fun t0 u0 A0 h => h.1)) as hConvArgs.
+  pose proof (projection_scrutinee_right hd hparU' hConvArgs hxU hxU)
+    as hxU'.
+  set (su := subst_instance_sort u pd.(proj_sort)).
+  set (sv := subst_instance_sort v pd.(proj_sort)).
+  pose proof (declared_projection_sorting hd hxU hlen hparU) as hSortU.
+  pose proof (declared_projection_sorting hd hxU' hlen' hparU') as hSortU'.
+  pose proof (declared_projection_sorting hd hxV hlen' hparV) as hSortV.
+  assert (cStep : cumulSpec0 typing Σ Γ Conv
+    (tProj p u params su x) (tProj p u params' su x)
+    (subst0 (x :: List.rev params) pd.(proj_type)@[u])).
+  { eapply cumul_Proj; [exact hd|exact hlen|exact hSortU|exact hConvArgs|
+      apply cumul_Refl; exact hxU|reflexivity]. }
+  assert (hMid : typing Σ Γ (tProj p u params' su x)
+    (subst0 (x :: List.rev params') pd.(proj_type)@[u])).
+  { eapply type_Proj; [exact hd|exact hxU'|exact hlen'|exact hparU'|
+      exact hSortU'|reflexivity]. }
+  assert (hRight : typing Σ Γ (tProj p v params' sv x)
+    (subst0 (x :: List.rev params') pd.(proj_type)@[v])).
+  { eapply type_Proj; [exact hd|exact hxV|exact hlen'|exact hparV|
+      exact hSortV|reflexivity]. }
+  pose proof (proj1 (normal_instance_eqb_spec Σ u v) eInst) as hInst.
+  assert (hSortEq : eq_sort Σ su sv)
+    by exact (compare_sort_instances_agree pd.(proj_sort) hInst).
+  pose proof (normal_projection_field_instance_conv wfΣ Γ pd u v x params'
+    su sv hInst hSortU' hSortV hSortEq) as cField.
+  assert (hRightU : typing Σ Γ (tProj p v params' sv x)
+    (subst0 (x :: List.rev params') pd.(proj_type)@[u])).
+  { eapply type_Cumul; [exact hRight|exact hSortU'|].
+    now apply cumul_Sym. }
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cStep).2 as hMidAtLeft.
+  pose proof (typing_unique_path wfΣ Γ (tProj p u params' su x)
+    (subst0 (x :: List.rev params') pd.(proj_type)@[u])
+    (subst0 (x :: List.rev params) pd.(proj_type)@[u])
+    hMid hMidAtLeft) as hPath.
+  pose proof (typing_along_cumul_path Γ (tProj p v params' sv x)
+    _ _ hPath hRightU) as hRightAtLeft.
+  assert (eSort : normal_sort_eqb Σ su sv = true).
+  { apply normal_sort_eqb_spec. exact hSortEq. }
+  pose proof (normal_projection_annotation_alpha Γ p u v params'
+    su sv x _ hMidAtLeft hRightAtLeft eInst eSort) as cAlpha.
+  pose proof (cumul_Trans typing Σ Γ Conv _ _ _ _
+    (typing_closed_context hT) cStep cAlpha) as cFull.
+  exact (conversion_along_cumul_path Γ Conv _ _ _ T
+    (typing_unique_path wfΣ Γ _ _ T
+      (cumul_typing wfΣ _ _ _ _ _ cFull).1 hT) cFull).
+Qed.
+
+Lemma record_params_reverse {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) Γ params params' Ξ :
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ params params' Ξ ->
+  All2 (fun b a => forall T, typing Σ Γ b T ->
+    cumulSpec0 typing Σ Γ Conv b a T) params' params.
+Proof.
+  intro h. pose proof (cumul_ctx_inst_All2 h) as hp. clear h.
+  induction hp as [|a b rest rest' [A [c _]] hp ih].
+  - constructor.
+  - constructor; [|exact ih].
+    intros T hb. pose proof (cumul_Sym typing Σ Γ Conv _ _ _ c) as cs.
+    exact (conversion_along_cumul_path Γ Conv _ _ _ T
+      (typing_unique_path wfΣ Γ _ _ T
+        (cumul_typing wfΣ _ _ _ _ _ cs).1 hb) cs).
+Qed.
+
+Lemma record_mapi_pairwise {A} {f g : nat -> A -> term}
+    {R : term -> term -> Type} {n} {l : list A} :
+  Alli (fun i x => R (f i x) (g i x)) n l ->
+  All2 R (mapi_rec f l n) (mapi_rec g l n).
+Proof. induction 1; cbn; constructor; auto. Qed.
+
+Lemma record_projections_reverse {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) Γ ind md id cd u v params params' x :
+  declared_constructor Σ (ind, 0) md id cd ->
+  #|params| = md.(ind_npars) ->
+  #|params'| = md.(ind_npars) ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  ctx_inst (typing Σ) Γ params
+    (List.rev (subst_instance u md.(ind_params))) ->
+  ctx_inst (typing Σ) Γ params'
+    (List.rev (subst_instance v md.(ind_params))) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ params params'
+    (List.rev (subst_instance u md.(ind_params))) ->
+  typing Σ Γ x (tInd ind u params) ->
+  typing Σ Γ x (tInd ind v params') ->
+  All2 (fun b a => forall T, typing Σ Γ b T ->
+    cumulSpec0 typing Σ Γ Conv b a T)
+    (PCUICCumulativitySpec.record_projections ind md id v params' x)
+    (PCUICCumulativitySpec.record_projections ind md id u params x).
+Proof.
+  intros hd hlen hlen' eInst hparU hparV hTyped hxU hxV.
+  unfold PCUICCumulativitySpec.record_projections, mapi.
+  apply record_mapi_pairwise.
+  apply forall_nth_error_Alli. intros i pd hi. cbn [Nat.add].
+  set (p := mkProjection ind md.(ind_npars) i).
+  assert (hdp : declared_projection Σ p md id cd pd).
+  { split; [exact hd|split; [exact hi|reflexivity]]. }
+  pose proof (declared_projection_sorting hdp hxU hlen hparU) as hSort.
+  assert (hSortRefl : compare_sort Σ Conv
+    (subst_instance_sort u pd.(proj_sort))
+    (subst_instance_sort u pd.(proj_sort))) by reflexivity.
+  pose proof (type_Proj Σ Γ p x u md id cd pd params
+    (subst_instance_sort u pd.(proj_sort))
+    hdp hxU hlen hparU hSort hSortRefl) as hProj.
+  pose proof (record_projection_realign wfΣ Γ p md id cd pd u v
+    params params' x _ hdp hlen hlen' eInst hparU hparV hTyped
+    hxU hxV hProj) as c.
+  intros T hb. pose proof (cumul_Sym typing Σ Γ Conv _ _ _ c) as cs.
+  exact (conversion_along_cumul_path Γ Conv _ _ _ T
+    (typing_unique_path wfΣ Γ _ _ T
+      (cumul_typing wfΣ _ _ _ _ _ cs).1 hb) cs).
+Qed.
+
 (** A record with NO fields, which is eta for unit.  Its expansion is the
     constructor applied to the parameters alone and does not mention the
     scrutinee at all, so the premise the eta rule asks for is reflexivity and
@@ -3562,6 +3707,114 @@ Proof.
     (record_eta ind md id cd u params t')
     (record_eta ind md id cd u params w') (tInd ind u params)).
   { rw -eEta. apply cumul_Refl. exact hEtaL. }
+  pose proof (cumul_η_record typing Σ Γ Conv t' w' ind md id cd u params
+    hd heta htL htW cPrem) as cEta.
+  exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w t' w'
+    (tInd ind u params) (tInd ind v params') T s s' hm hrT hrW cEta hT).
+Qed.
+
+Theorem deep_normal_record_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) ind u n md id cd :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  args_comparison_sound Σ n ->
+  DeepNormalContextComparisonAt Σ (nfConstruct ind 0 (normal_instance u) n).
+Proof.
+  intros hd heta hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [e1 eInst].
+  apply andb_true_iff in e1 as [ei ek].
+  apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst name constructor.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (deep_normal_record_certificate wfΣ Γ t A nA s ind u n md id cd
+    hd heta ht)
+    as [t' [params [mdL [idL [cdL [hrT [hdL [htL [htyL hargsL]]]]]]]]].
+  destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind v m2 md id cd
+    hd heta hw)
+    as [w' [params' [mdR [idR [cdR [hrW [hdR [htR [htyR hargsR]]]]]]]]].
+  pose proof hd as hdg. pose proof hdL as hdLg. pose proof hdR as hdRg.
+  unshelve eapply declared_constructor_to_gen in hdg, hdLg, hdRg; tea.
+  destruct (declared_constructor_inj hdg hdLg) as [eM [eI eC]].
+  subst mdL idL cdL.
+  destruct (declared_constructor_inj hdg hdRg) as [eM [eI eC]].
+  subst mdR idR cdR.
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  pose proof (normal_derivation_type_sorting Σ _ htyL) as hindL.
+  pose proof (normal_derivation_type_sorting Σ _ htyR) as hindR.
+  cbn [normalization_type_sorting] in hindL, hindR.
+  pose proof (deep_args_sound_pairwise Σ Γ Δ _ _ _ _ n m2
+    hargsL hargsR eArgs hat) as hpairs.
+  pose proof (deep_record_params_comparison wfΣ Γ Δ ind md id u v
+    params params' _ _ s s' hm (proj1 hd) eindices hindL hindR hpairs)
+    as hparcmp.
+  pose proof (proj1 (normal_instance_eqb_spec Σ _ _) eInst) as hu.
+  destruct (typing_ind_args hindL ind u params eq_refl)
+    as [mdA [idA [hdA [cu hpar]]]].
+  destruct (typing_ind_args hindR ind v params' eq_refl)
+    as [mdB [idB [hdB [cv hparVΔ]]]].
+  pose proof (proj1 hd) as hdi.
+  pose proof hdi as hdig. pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_inductive_to_gen in hdig, hdAg, hdBg; tea.
+  destruct (declared_inductive_inj hdig hdAg) as [-> ->].
+  destruct (declared_inductive_inj hdig hdBg) as [-> ->].
+  pose proof (normal_ctx_bridge_typing wfΣ hm htR) as htRΓ.
+  pose proof (record_scrutinee_retype wfΣ Γ ind md id u v params params' w'
+    hdi cu cv hu hpar hparcmp htRΓ) as htW.
+  pose proof (record_params_length wfΣ hdi eindices hindL) as hlenL.
+  pose proof (record_params_length wfΣ hdi eindices hindR) as hlenR.
+  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ)
+    (proj1 hdi)) as hnpars.
+  rw -hnpars in hlenL hlenR.
+  pose proof hparcmp as hparcmpP.
+  pose proof hpar as hparU.
+  pose proof (normal_ctx_bridge_ctx_inst wfΣ hm hparVΔ) as hparV.
+  unfold ind_telescope in hparcmpP, hparU, hparV.
+  rw eindices /= in hparcmpP hparU hparV.
+  pose proof (record_params_reverse wfΣ Γ params params' _ hparcmpP)
+    as hParBack.
+  pose proof (record_projections_reverse wfΣ Γ ind md id cd u v
+    params params' w' hd hlenL hlenR eInst hparU hparV hparcmpP
+    htW htRΓ) as hProjBack.
+  assert (hAdjust : All2
+    (fun b a => forall U, typing Σ Γ b U -> cumulSpec0 typing Σ Γ Conv b a U)
+    (params' ++ PCUICCumulativitySpec.record_projections ind md id v params' w')
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params w')).
+  { apply All2_app; assumption. }
+  assert (hAligned : All2
+    (fun a b => forall U, typing Σ Γ a U -> cumulSpec0 typing Σ Γ Conv a b U)
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params t')
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params w')).
+  { eapply All2_trans'; [|exact hpairs|exact hAdjust].
+    intros a b c [hab hbc] U ha.
+    pose proof (normal_sound_arg_pair_sound Γ Δ a b U hm hab ha) as cab.
+    pose proof (hbc U (cumul_typing wfΣ _ _ _ _ _ cab).2) as cbc.
+    exact (cumul_Trans typing Σ Γ Conv a b c U
+      (typing_closed_context ha) cab cbc). }
+  pose proof (normal_derivation_typing Σ _ hargsL) as hciL.
+  cbn [normalization_typing] in hciL.
+  pose proof (typing_record_eta wfΣ hd heta hindL hciL) as hEtaL.
+  pose proof (cumul_ctx_inst_of_conv_pairs wfΣ Γ _ _ _ hciL hAligned)
+    as hCtorArgs.
+  assert (cPrem : cumulSpec0 typing Σ Γ Conv
+    (record_eta ind md id cd u params t')
+    (record_eta ind md id cd u params w') (tInd ind u params)).
+  { unfold record_eta.
+    assert (cCtor : cumulSpec0 typing Σ Γ Conv
+      (tConstruct ind 0 u
+        (params ++ PCUICCumulativitySpec.record_projections ind md id u params t'))
+      (tConstruct ind 0 u
+        (params ++ PCUICCumulativitySpec.record_projections ind md id u params w'))
+      (cstr_node_type ind md cd u
+        (params ++ PCUICCumulativitySpec.record_projections ind md id u params t'))).
+    { eapply cumul_Construct; [exact (typing_wf_local hEtaL)|exact hd|
+        exact cu|exact cu|reflexivity|].
+      eapply cumul_ctx_inst_impl; [exact hCtorArgs|].
+      intros ? ? ? h. exact h.1. }
+    exact (conversion_along_cumul_path Γ Conv _ _ _ _
+      (typing_unique_path wfΣ Γ _ _ _
+        (cumul_typing wfΣ _ _ _ _ _ cCtor).1 hEtaL) cCtor). }
   pose proof (cumul_η_record typing Σ Γ Conv t' w' ind md id cd u params
     hd heta htL htW cPrem) as cEta.
   exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w t' w'
@@ -6812,6 +7065,14 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     id.(ind_projs) = [] ->
     args_comparison_sound Σ args ->
     sound_form Σ (nfConstruct ind 0 (normal_instance u) args)
+(* General records use the normalization rule's complete constructor spine.
+   Their projections are compared after realigning the two record type
+   presentations, then the record eta rule folds the expansions. *)
+| sf_record ind u args md id cd :
+    declared_constructor Σ (ind, 0) md id cd ->
+    eta_record id = true ->
+    args_comparison_sound Σ args ->
+    sound_form Σ (nfConstruct ind 0 (normal_instance u) args)
 | sf_proj p u params sp scrutinee :
     args_comparison_sound Σ params ->
     neutral_nf scrutinee = true -> sound_form Σ scrutinee ->
@@ -6889,6 +7150,7 @@ Proof.
     |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs
     |ni nk nu nargs nmd nid ncd hdn hpn hargsn
     |ri ru rargs rmd rid rcd hdr hetar hprojsr hargsr
+    |ri ru rargs rmd rid rcd hdr hetar hargsr
     |p u params spj scrut hparams hneu hScrut IHscrut
     |cind cnpar cr cpso cu cnparams cnctx cnret cnbs cnc cmd cid
      hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc
@@ -6957,6 +7219,11 @@ Proof.
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
     + exact (deep_normal_record_unit_context_comparison wfΣ
         ri ru rargs rmd rid rcd hdr hetar hprojsr hargsr).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
+  - split; [|split].
+    + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
+    + exact (deep_normal_record_context_comparison wfΣ
+        ri ru rargs rmd rid rcd hdr hetar hargsr).
     + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
   - assert (hNeutral : DeepNeutralContextComparisonAt Σ
       (nfProj p (normal_instance u) params spj scrut)).
@@ -7199,10 +7466,8 @@ Proof.
       [exact ht|exact hu|exact e|exact hDom|exact hCod].
 Qed.
 
-(** The first constructor of an inductive that is not a record used to be
-    reachable only here, as a disjunct beside the fragment.  It is now a
-    clause of [sound_form], so this disjunction has collapsed: the extra case
-    is [nsf_sound] applied to [sf_construct_nonrecord]. *)
+(** The first constructors of nonrecords and records are clauses of
+    [sound_form], so they enter this fragment through [nsf_sound]. *)
 Definition normal_sound_fragment_in {cf : checker_flags}
     (Σ : global_env_ext) (n : normal_form) : Type :=
   normal_sound_fragment Σ n.
