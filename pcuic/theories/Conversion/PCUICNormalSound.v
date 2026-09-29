@@ -1929,6 +1929,21 @@ Qed.
     telescope prescribes once the preceding LEFT arguments are substituted
     into it, which is the type the walk itself gives the left argument, so the
     relation is asked for at whatever type its left side has. *)
+(** A telescope walk crosses the bridge, since it is built from typings and
+    nothing else.  The realignment of a record's expansion needs the RIGHT
+    side's walk in the LEFT context. *)
+Lemma normal_ctx_bridge_ctx_inst {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ Δ args Ξ} :
+  normal_ctx_bridge Σ Γ Δ ->
+  ctx_inst (typing Σ) Δ args Ξ ->
+  ctx_inst (typing Σ) Γ args Ξ.
+Proof.
+  intros hm hc. induction hc.
+  - constructor.
+  - constructor; [exact (normal_ctx_bridge_typing wfΣ hm t0)|exact IHhc].
+  - constructor. exact IHhc.
+Qed.
+
 Lemma cumul_ctx_inst_of_conv_pairs {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ args args' Ξ :
   ctx_inst (typing Σ) Γ args Ξ ->
