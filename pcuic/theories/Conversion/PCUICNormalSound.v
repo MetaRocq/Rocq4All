@@ -21,17 +21,6 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** The full comparison theorem to be established: both terms are normalized
-    at the same assigned type, and the finite comparison of their forms is
-    enough for declarative conversion. *)
-Definition DeepNormalComparisonSound {cf : checker_flags}
-    (Σ : global_env_ext) : Type :=
-  forall Γ t u A n m nA mA s s',
-    deep_normal Σ Γ t n A nA s ->
-    deep_normal Σ Γ u m A mA s' ->
-    normal_form_eqb Σ n m = true ->
-    cumulSpec0 typing Σ Γ Conv t u A.
-
 (** A comparison under a binder moves the right normalization derivation
     into the left context. *)
 (** Identity substitutions only inspect declaration types and bodies.  The
@@ -5812,11 +5801,18 @@ Proof.
       [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
 Qed.
 
+(** Deep comparison soundness, unrestricted: both terms normalized at the
+    same assigned type, and the finite comparison of their forms is enough
+    for declarative conversion. *)
 Theorem deep_normal_comparison_sound
-    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) :
-    DeepNormalComparisonSound Σ.
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    Γ t u A n m nA mA s s' :
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ u m A mA s' ->
+  normal_form_eqb Σ n m = true ->
+  cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
-  intros Γ t u A n m nA mA s s' ht hu e.
+  intros ht hu e.
   pose proof (normal_derivation_comparison_sound wfΣ _ ht) as hs.
   pose proof (normal_derivation_typing Σ _ ht) as hT.
   exact (hs Γ Γ t u A A m nA mA s s' A
