@@ -672,11 +672,18 @@ Proof.
 Qed.
 
 (** A sort does not reduce, so a reduction out of one is the empty one. *)
+Lemma red_from_value_former Γ t u :
+  value_former t = true -> whred Σ Γ t u -> u = t.
+Proof.
+  intros hv h. depelim h; [reflexivity|].
+  exfalso. pose proof (step_not_value_former _ _ _ h1) as hs.
+  congruence.
+Qed.
+
 Lemma red_from_sort {Γ s X} :
   whred Σ Γ (tSort s) X -> X = tSort s.
 Proof.
-  intro h. depelim h; [reflexivity|].
-  exfalso. pose proof (step_not_value_former _ _ _ h1) as hv. discriminate hv.
+  intro h. exact (red_from_value_former Γ (tSort s) X eq_refl h).
 Qed.
 
 (** The weak-head normal form of a type, with the conversion to it read at
@@ -1069,6 +1076,18 @@ Proof.
        end).
 Qed.
 
+Lemma type_sort_unique Γ s n m S S' :
+  deep_type Σ Γ (tSort s) n S ->
+  deep_type Σ Γ (tSort s) m S' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h. depelim h'.
+  depelim h1. depelim h'1.
+  pose proof (red_from_sort h1_1) as ->.
+  pose proof (red_from_sort h'1_1) as ->.
+  exact (type_whnf_sort_unique _ _ _ _ _ _ h2 h'2).
+Qed.
+
 Lemma type_whnf_product_unique (huniq : TypeNormalUnique)
     Γ na sA sB A B n m S S' :
   deep_type_whnf Σ Γ (tProd na sA sB A B) n S ->
@@ -1084,6 +1103,21 @@ Proof.
   cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
   rw (huniq _ _ _ _ _ _ h1 h'1) (huniq _ _ _ _ _ _ h2 h'2).
   reflexivity.
+Qed.
+
+Lemma type_product_unique (huniq : TypeNormalUnique)
+    Γ na sA sB A B n m S S' :
+  deep_type Σ Γ (tProd na sA sB A B) n S ->
+  deep_type Σ Γ (tProd na sA sB A B) m S' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h. depelim h'. depelim h1. depelim h'1.
+  pose proof (red_from_value_former Γ (tProd na sA sB A B) A'
+    eq_refl h1_1) as ->.
+  pose proof (red_from_value_former Γ (tProd na sA sB A B) A'0
+    eq_refl h'1_1) as ->.
+  exact (type_whnf_product_unique huniq _ _ _ _ _ _ _ _ _ _
+    h2 h'2).
 Qed.
 
 Definition ArgsNormalUnique : Type :=
@@ -1243,6 +1277,20 @@ Proof.
   destruct (declared_inductive_inj dg dg0) as [<- <-].
   cbn [normal_form_eqb]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
   exact (hargs _ _ _ _ _ h h').
+Qed.
+
+Lemma type_ind_unique (hargs : ArgsNormalUnique)
+    Γ i u args n m S S' :
+  deep_type Σ Γ (tInd i u args) n S ->
+  deep_type Σ Γ (tInd i u args) m S' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h. depelim h'. depelim h1. depelim h'1.
+  pose proof (red_from_value_former Γ (tInd i u args) A'
+    eq_refl h1_1) as ->.
+  pose proof (red_from_value_former Γ (tInd i u args) A'0
+    eq_refl h'1_1) as ->.
+  exact (type_whnf_ind_unique hargs _ _ _ _ _ _ _ _ h2 h'2).
 Qed.
 
 Definition NeutralNormalUnique : Type :=
