@@ -3669,4 +3669,49 @@ Proof.
   now apply (dn_delta Σ Γ c decl body u).
 Qed.
 
+(** Three more reductions whose operational rule and conversion rule already
+    ask for exactly the same premises, so the step is the rule's own data. *)
+Lemma complete_fix_case Γ mfix idx args narg fn arg Targ T :
+  typing Σ Γ (mkApps (tFix mfix idx) args) T ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  is_constructor narg (map aa_arg args) = true ->
+  nth_error args narg = Some arg ->
+  typing Σ Γ arg.(aa_arg) Targ -> is_relevant typing Σ Γ Targ ->
+  cumulSpec0 typing Σ Γ Conv (mkApps (tFix mfix idx) args) (mkApps fn args) T ->
+  ComparisonCompleteAt Γ (mkApps (tFix mfix idx) args) (mkApps fn args) T.
+Proof.
+  intros hT e ec en ha hr h. apply (comparison_complete_step _ _ _ _ h).
+  now apply (dn_fix Σ Γ mfix idx args narg fn arg Targ T).
+Qed.
+
+Lemma complete_cofix_proj_case Γ p u pars s mfix idx args narg fn T :
+  typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
+  typing Σ Γ (tProj p u pars s (mkApps fn args)) T ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  cumulSpec0 typing Σ Γ Conv (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+    (tProj p u pars s (mkApps fn args)) T ->
+  ComparisonCompleteAt Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+    (tProj p u pars s (mkApps fn args)) T.
+Proof.
+  intros h1 h2 e h. apply (comparison_complete_step _ _ _ _ h).
+  now apply (dn_cofix_proj Σ Γ p u pars s mfix idx args narg fn T).
+Qed.
+
+Lemma complete_proj_case Γ p u pars s args u' arg T mdecl idecl cdecl pdecl :
+  typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+  typing Σ Γ arg T ->
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  ctx_inst (typing Σ) Γ args
+    (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+  cstr_node_type p.(proj_ind) mdecl cdecl u args = tInd p.(proj_ind) u pars ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg T ->
+  ComparisonCompleteAt Γ
+    (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg T.
+Proof.
+  intros h1 h2 hn hd hc he h. apply (comparison_complete_step _ _ _ _ h).
+  now apply (dn_proj Σ Γ p u pars s args u' arg T mdecl idecl cdecl pdecl).
+Qed.
+
 End ComparisonStructuralRules.
