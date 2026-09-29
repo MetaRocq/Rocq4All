@@ -866,6 +866,39 @@ Definition TypeNormalUnique : Type :=
     deep_type Σ Γ A mA s' ->
     normal_form_eqb Σ nA mA = true.
 
+Lemma irrelevant_case_guard_unique_local
+    {Γ ci p c brs} (d d' : irrelevant_case_data Σ Γ ci p c brs)
+    nl nr nl' nr' :
+  (forall m s', deep_type Σ (ic_context d) (ic_left d) m s' ->
+    normal_form_eqb Σ nl m = true) ->
+  (forall m s', deep_type Σ (ic_context d) (ic_right d) m s' ->
+    normal_form_eqb Σ nr m = true) ->
+  deep_type Σ (ic_context d') (ic_left d') nl' d'.(ic_sort) ->
+  deep_type Σ (ic_context d') (ic_right d') nr' d'.(ic_sort) ->
+  normal_form_eqb Σ nl nr = normal_form_eqb Σ nl' nr'.
+Proof.
+  intros luniq runiq hl' hr'.
+  rw (ic_context_unique d' d) (ic_left_unique d' d) in hl'.
+  rw (ic_context_unique d' d) (ic_right_unique d' d) in hr'.
+  exact (normal_form_eqb_compat _ _ _ _ _
+    (luniq _ _ hl') (runiq _ _ hr')).
+Qed.
+
+Lemma irrelevant_case_guard_unique (huniq : TypeNormalUnique)
+    {Γ ci p c brs} (d d' : irrelevant_case_data Σ Γ ci p c brs)
+    nl nr nl' nr' :
+  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+  deep_type Σ (ic_context d') (ic_left d') nl' d'.(ic_sort) ->
+  deep_type Σ (ic_context d') (ic_right d') nr' d'.(ic_sort) ->
+  normal_form_eqb Σ nl nr = normal_form_eqb Σ nl' nr'.
+Proof.
+  intros hl hr hl' hr'.
+  eapply irrelevant_case_guard_unique_local; [| |exact hl'|exact hr'];
+    intros m s' hm;
+    eapply huniq; eassumption.
+Qed.
+
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
@@ -922,11 +955,9 @@ Proof.
     rw (declared_constant_inj _ _ dg dg0) in e. congruence.
   - (* the irrelevant case is stuck because the two sides of its branch
        comparison differ, and contracts because they agree *)
-    rw (ic_context_unique d0 d) (ic_left_unique d0 d) in hu1.
-    rw (ic_context_unique d0 d) (ic_right_unique d0 d) in hu2.
-    pose proof (huniq _ _ _ _ _ _ h1 hu1) as enl.
-    pose proof (huniq _ _ _ _ _ _ h2 hu2) as enr.
-    rw (normal_form_eqb_compat _ _ _ _ _ enl enr) in e. congruence.
+    pose proof (irrelevant_case_guard_unique huniq d0 d
+      _ _ _ _ hu1 hu2 h1 h2) as hg.
+    congruence.
 Qed.
 
 (** So the weak-head reduction of the previous section is deterministic as
