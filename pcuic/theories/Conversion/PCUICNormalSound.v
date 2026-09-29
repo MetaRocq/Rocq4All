@@ -3425,6 +3425,34 @@ Proof.
     hm hpar (All2_prefix hlen hpairs)).
 Qed.
 
+(** The right scrutinee, retyped at the LEFT record type.  The two types are
+    related by the inductive congruence, at the sort the left one is typed at,
+    which is why the congruence is taken in that direction: taken the other
+    way it would conclude at the right instance's sort and the two sorts would
+    then have to be identified across the instance comparison. *)
+Lemma record_scrutinee_retype {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) Γ ind md id u v params params' x :
+  declared_inductive Σ ind md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  consistent_instance_ext Σ md.(ind_universes) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  ctx_inst (typing Σ) Γ params (List.rev (ind_telescope md id u)) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ params params'
+    (List.rev (ind_telescope md id u)) ->
+  typing Σ Γ x (tInd ind v params') ->
+  typing Σ Γ x (tInd ind u params).
+Proof.
+  intros hd cu cv euv hpar hargs hx.
+  pose proof (typing_wf_local hx) as hwΓ.
+  pose proof (type_Ind Σ Γ ind u params md id hwΓ hd cu hpar) as hindL.
+  eapply type_Cumul; [exact hx|exact hindL|].
+  apply cumul_Sym.
+  eapply cumul_Ind; try eassumption.
+  (* [typed_cumul] carries the two endpoint typings beside the conversion *)
+  eapply cumul_ctx_inst_impl; [exact hargs|].
+  intros ? ? ? h. exact h.1.
+Qed.
+
 Theorem deep_normal_construct_nonrecord_args_sound
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     Γ t w A i k u v n m nA mA s s' md id cd :
