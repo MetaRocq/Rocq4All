@@ -152,6 +152,68 @@ Proof.
     rw (heq hc') mkApps_app. reflexivity.
 Qed.
 
+(** The companion statement for the OTHER fixpoint rule.  Stepping the
+    recursive argument overlaps with [dn_step_app] the same way, and this
+    time the two derivations really do contract the same redex at different
+    spine lengths, so again the reducts have to be computed and not told
+    apart.  Uniqueness of the inner step is taken as a hypothesis: in the
+    determinism proof below it is exactly the induction hypothesis. *)
+Definition fix_arg_step_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t v =>
+      forall mfix idx pre a suffix narg fn a',
+        t = mkApps (tFix mfix idx) (pre ++ a :: suffix) ->
+        unfold_fix mfix idx = Some (narg, fn) ->
+        #|pre| = narg ->
+        normal_derivation Σ (nj_step Γ a.(aa_arg) a') ->
+        (forall w, normal_derivation Σ (nj_step Γ a.(aa_arg) w) -> w = a') ->
+        v = mkApps (tFix mfix idx)
+              (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+                 a.(aa_dom) a.(aa_cod) a' :: suffix)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_step_fix_arg j (h : normal_derivation Σ j) :
+  fix_arg_step_property j.
+Proof.
+  induction h; cbn [fix_arg_step_property] in *; try exact tt.
+  all: intros mfix' idx' pre' a'' suffix' narg' fn' a3 hargs hunf hpre hstep huniq.
+  all: try fix_head_absurd.
+  - (* the contraction: the recursive argument is a constructor, so a value *)
+    exfalso.
+    apply mkApps_notApp_inj in hargs as [he ->]; [| reflexivity | reflexivity].
+    noconf he.
+    assert (eu : narg = narg' /\ fn = fn') by (rw hunf in e; now noconf e).
+    destruct eu as [-> ->].
+    unfold is_constructor in e0.
+    replace (nth_error (map aa_arg (pre' ++ a'' :: suffix')) narg')
+      with (Some a''.(aa_arg)) in e0.
+    2:{ rw map_app nth_error_app_ge; [len; lia|].
+        replace (narg' - #|map aa_arg pre'|) with 0 by (len; lia).
+        reflexivity. }
+    pose proof (step_not_value_former _ _ _ hstep) as hv.
+    destruct a''.(aa_arg); try discriminate e0; discriminate hv.
+  - (* two argument steps: equal spine lengths align the two splittings *)
+    apply mkApps_notApp_inj in hargs as [he hl]; [| reflexivity | reflexivity].
+    noconf he.
+    assert (eu : narg = narg' /\ fn = fn') by (rw hunf in e; now noconf e).
+    destruct eu as [-> ->].
+    apply app_inj_length_l in hl as [-> hl]; [|lia].
+    noconf hl. now rw (huniq _ h).
+  - (* the congruence: the same redex seen at a shorter spine *)
+    destruct suffix' as [|y suf] using rev_ind; [|clear IHsuf].
+    + (* nothing left of the recursive argument: the function cannot step *)
+      exfalso.
+      rw mkApps_app in hargs. cbn in hargs.
+      unfold mkApp in hargs. noconf hargs.
+      destruct (normal_derivation_step_fix _ h _ _ _ _ _ eq_refl hunf) as [hlt _].
+      lia.
+    + rw app_comm_cons app_assoc mkApps_app in hargs. cbn in hargs.
+      unfold mkApp in hargs. noconf hargs.
+      rw (IHh _ _ _ _ _ _ _ _ eq_refl hunf hpre hstep huniq).
+      rw app_comm_cons app_assoc. symmetry. now rw mkApps_app.
+Qed.
+
 End StepValues.
 
 Section Complete.
