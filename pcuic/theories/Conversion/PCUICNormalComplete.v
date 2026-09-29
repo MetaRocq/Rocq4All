@@ -2062,6 +2062,56 @@ Proof.
   reflexivity.
 Qed.
 
+Lemma normal_whnf_record_unique (hargs : ArgsNormalUnique)
+    Γ t i u params n m nI mI s s' md id cd
+    (drec : declared_constructor Σ (i, 0) md id cd)
+    (erec : eta_record id = true) :
+  deep_normal_whnf Σ Γ t n (tInd i u params) nI s ->
+  deep_normal_whnf Σ Γ t m (tInd i u params) mI s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h.
+  1:{ exfalso.
+      pose proof (declared_constructor_inductive' drec) as dg.
+      pose proof (declared_constructor_inductive' d) as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [_ ->].
+      congruence. }
+  2:{ exfalso.
+      pose proof (declared_constructor_inductive' drec) as dg.
+      pose proof d as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [_ ->].
+      congruence. }
+  2:{ exfalso.
+      specialize (e i u params md id eq_refl
+        (declared_constructor_inductive' drec)).
+      congruence. }
+  depelim h'; try contradiction.
+  1:{ exfalso.
+      pose proof (declared_constructor_inductive' drec) as dg.
+      pose proof (declared_constructor_inductive' d0) as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [_ ->].
+      congruence. }
+  2:{ exfalso.
+      pose proof (declared_constructor_inductive' drec) as dg.
+      pose proof d0 as dg0.
+      unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+      destruct (declared_inductive_inj dg dg0) as [_ ->].
+      congruence. }
+  2:{ exfalso.
+      specialize (e0 i u params md id eq_refl
+        (declared_constructor_inductive' drec)).
+      congruence. }
+  pose proof d as dg. pose proof d0 as dg0.
+  unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+  destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+  cbn [normal_form_eqb].
+  rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+  exact (hargs _ _ _ _ _ h2 h'2).
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
