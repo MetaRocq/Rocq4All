@@ -1924,6 +1924,27 @@ Qed.
 (** The same walk, carrying the typing of both endpoints.  The subslet
     construction behind the projection rules needs the right instantiation to
     be typed, not only related to the left one. *)
+(** The walk over a telescope, upgraded from typing to comparison by a
+    pairwise relation on the arguments.  Each pair is compared at the type the
+    telescope prescribes once the preceding LEFT arguments are substituted
+    into it, which is the type the walk itself gives the left argument, so the
+    relation is asked for at whatever type its left side has. *)
+Lemma cumul_ctx_inst_of_conv_pairs {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ args args' Ξ :
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (fun a b => forall T, typing Σ Γ a T ->
+    cumulSpec0 typing Σ Γ Conv a b T) args args' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' Ξ.
+Proof.
+  intros hc hp. induction hc in args', hp |- *.
+  - depelim hp. constructor.
+  - depelim hp. constructor.
+    + pose proof (c _ t0) as hconv.
+      exact (hconv, (t0, (cumul_typing wfΣ _ _ _ _ _ hconv).2)).
+    + exact (IHhc _ hp).
+  - constructor. exact (IHhc _ hp).
+Qed.
+
 Lemma cumul_ctx_inst_typed_of_sound_arg_pairs {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ args args' Ξ :
   normal_ctx_bridge Σ Γ Δ ->
