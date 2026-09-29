@@ -3,11 +3,12 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**2026-09-29: completeness of the deep comparison needs a unicity-of-typing
-fragment, and nothing in the tree supplies it.** Proving that a term has at
-most one deep normal form requires that a type has at most one sort, at least
-up to `Sort.is_prop` and up to `isSortRel`. Two independent rule pairs make
-that necessary, and neither can be told apart by any syntactic means.
+**2026-09-29: completeness of the deep comparison rests on relevance being
+well defined, and that is reachable from the inputs already granted.**
+Proving that a term has at most one deep normal form requires that a type has
+at most one sort, up to `compare_sort Conv` and hence up to `Sort.is_prop` and
+`isSortRel`. Two independent rule pairs make it necessary, and neither can be
+told apart by any syntactic means.
 
 The first pair is `dn_normal_proof` and `dn_normal_red`. A term is read as a
 proof when its type lives in `sProp` and is read through its weak-head normal
@@ -19,22 +20,27 @@ no arguments.
 The second pair is `dn_fix` and `dn_whne_fix_irrel`. A fixpoint application
 contracts when its recursive argument has a relevant type and is stuck when
 that type is irrelevant, and `is_relevant` and `is_irrelevant` are both
-existentials over the sort, so without unicity both can hold and the
+existentials over the sort, so without uniqueness both can hold and the
 weak-head step of a neutral is not even well defined.
 
-Fixing the sort in the statement does not help, because the sorts at which
-subterms are normalized are not always determined by the syntax:
-`dn_branches_cons` chooses the sort of the branch type existentially, and
-`dn_neutral_case` chooses the predicate's sort. Adding those sorts as indices
-of `nj_branches` would push the problem one level out to `nj_neutral`, whose
-sort has to stay free because `dn_neutral_red` changes the type.
+Fixing the sort in the uniqueness statement does not avoid this, because the
+sorts at which subterms are normalized are not always determined by the
+syntax: `dn_branches_cons` chooses the sort of the branch type existentially
+and `dn_neutral_case` chooses the predicate's sort. Adding those sorts as
+indices of `nj_branches` would only push the problem out to `nj_neutral`,
+whose sort has to stay free because `dn_neutral_red` changes the type.
 
-This is left for review rather than decided here, since it would be a third
-open input beside normalization and Property 1. The alternative is to prove
-it, and there is a reason to expect that to be the intended path: the
-annotated syntax was introduced so that typing would be unique, so the sort
-fragment of unicity is the theorem the annotations exist for, not a new
-assumption.
+This is NOT a new open input. Unicity of typing for the annotated syntax is
+already proved, as `typing_unique` in `PCUICAnnotatedTypingUnique.v`: any two
+types of one term are joined by a `Chain` of `cumulSpec0` steps. What is left
+is to read a comparison of sorts off a chain whose endpoints are sorts, and
+that is available from the two inputs completeness already has.
+`property1_sort` in `PCUICNormalInjectivity.v` turns one conversion between
+two weak-head normal sorts into `compare_sort`, and `DeepNormalizationIn`
+supplies the weak-head normal form of each intermediate type of the chain
+together with the conversion to it, which `dn_red_type` carries as a premise.
+`Legacy/PCUICRelevanceUnique.v` is prior art for the same argument, but it
+runs on the older development's assumptions rather than on these two.
 
 **2026-09-29: record eta is keyed on being a record, not on declaring a
 projection, so it covers the zero-field case.** `cumul_η_record` and
