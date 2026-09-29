@@ -1219,14 +1219,6 @@ Proof.
     (typing_unique_path wfΣ Γ t TL T htTL hT) cTWTL).
 Qed.
 
-Fixpoint atomic_arg_forms (n : normal_form) : Type :=
-  match n with
-  | nfNil => unit
-  | nfCons head tail =>
-      (∑ atom, normal_atom head = Some atom) × atomic_arg_forms tail
-  | _ => Empty_set
-  end.
-
 (** An argument of a spine is compared against its counterpart under the
     comparison soundness of its own normal form, so a spine may hold any form
     for which that is established rather than only atoms. *)
@@ -1619,18 +1611,6 @@ Proof.
   exact (normal_ind_context_reduction_comparison_from_args wfΣ
     hm hdA cu cv eS hrA hrB eInst ea).
 Qed.
-
-Fixpoint structural_type_form {cf : checker_flags}
-    (Σ : global_env_ext) (n : normal_form) : Type :=
-  match n with
-  | nfRel _ | nfSort _ => unit
-  | nfConst _ inst => ∑ u, inst = normal_instance u
-  | nfInd _ inst args =>
-      (∑ u, inst = normal_instance u) × args_comparison_sound Σ args
-  | nfProd _ _ _ dom cod =>
-      structural_type_form Σ dom × structural_type_form Σ cod
-  | _ => Empty_set
-  end.
 
 Lemma deep_normal_whnf_product_as_type {cf : checker_flags}
     (Σ : global_env_ext) Γ na sa sb Dom Cod S U nDom nCod :
@@ -5773,28 +5753,6 @@ Proof.
         hdefscf hargscf).
     + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
 Qed.
-
-(** Spines all of whose components are in the fragment.  This is the syntactic
-    way to meet [args_comparison_sound], which only asks for the comparison
-    soundness of each component. *)
-Fixpoint sound_arg_forms {cf : checker_flags}
-    (Σ : global_env_ext) (n : normal_form) : Type :=
-  match n with
-  | nfNil => unit
-  | nfCons head tail => sound_form Σ head × sound_arg_forms Σ tail
-  | _ => Empty_set
-  end.
-
-(** The fragment of normal forms whose comparison is known to be sound.  The
-    application and abstraction cases delegate to [sound_form], so a body or an
-    argument may be any form of that fragment rather than an atom. *)
-Inductive normal_sound_fragment {cf : checker_flags} (Σ : global_env_ext)
-    : normal_form -> Type :=
-| nsf_sound n : sound_form Σ n -> normal_sound_fragment Σ n
-| nsf_proof p : normal_sound_fragment Σ (nfProof p)
-| nsf_lambda_proof r sa sb dom cod p :
-    structural_type_form Σ dom -> structural_type_form Σ cod ->
-    normal_sound_fragment Σ (nfLambda r sa sb dom cod (nfProof p)).
 
 (** All normalization judgments expose the component comparisons needed by
     their enclosing rule.  In particular, a normal derivation supplies its
