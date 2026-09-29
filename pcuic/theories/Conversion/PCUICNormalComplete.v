@@ -468,6 +468,60 @@ Lemma weak_head_step_unique Γ t u v :
   normal_derivation Σ (nj_step Γ t v) -> u = v.
 Proof. intro h. exact (normal_derivation_step_unique _ h v). Qed.
 
+(** * Weak-head reduction to a normal form is deterministic
+
+    The second fact.  It is stated over the assumption that a weak-head
+    normal form does not step, because that assumption is not available
+    yet: it is proved only by the induction of the next section, which in
+    turn uses this lemma.  On a value former the assumption is already
+    discharged by [step_not_value_former], so what it really asks about is
+    a neutral. *)
+Definition whne_no_step : Type :=
+  forall Γ t u, normal_derivation Σ (nj_whne Γ t) ->
+    normal_derivation Σ (nj_step Γ t u) -> False.
+
+Definition whnf_no_step : Type :=
+  forall Γ t u, normal_derivation Σ (nj_whnf Γ t) ->
+    normal_derivation Σ (nj_step Γ t u) -> False.
+
+Lemma whnf_no_step_of_whne : whne_no_step -> whnf_no_step.
+Proof.
+  intros hne Γ t u h hs. depelim h; [now eapply hne|..].
+  all: pose proof (step_not_value_former _ _ _ hs) as hv; discriminate hv.
+Qed.
+
+Definition red_whnf_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_red Γ t u =>
+      normal_derivation Σ (nj_whnf Γ u) ->
+      forall v, normal_derivation Σ (nj_red Γ t v) ->
+        normal_derivation Σ (nj_whnf Γ v) -> u = v
+  | _ => unit
+  end.
+
+Lemma normal_derivation_red_whnf (hnf : whnf_no_step) j
+    (h : normal_derivation Σ j) : red_whnf_property j.
+Proof.
+  induction h; cbn [red_whnf_property] in *; try exact tt.
+  - (* the empty reduction: the other one cannot have taken a step *)
+    intros hw x hx hwx. depelim hx; [reflexivity|].
+    exfalso. exact (hnf _ _ _ hw hx1).
+  - (* a step: determinism aligns the two, and the tails agree *)
+    intros hw x hx hwx. depelim hx.
+    + exfalso. exact (hnf _ _ _ hwx h1).
+    + rw (weak_head_step_unique _ _ _ _ h1 hx1) in IHh2.
+      exact (IHh2 hw _ hx2 hwx).
+Qed.
+
+Lemma red_whnf_unique (hnf : whnf_no_step) Γ t u v :
+  normal_derivation Σ (nj_red Γ t u) -> normal_derivation Σ (nj_whnf Γ u) ->
+  normal_derivation Σ (nj_red Γ t v) -> normal_derivation Σ (nj_whnf Γ v) ->
+  u = v.
+Proof.
+  intros h hw h' hw'.
+  exact (normal_derivation_red_whnf hnf _ h hw v h' hw').
+Qed.
+
 (** A term has at most one deep normal form, up to the comparison.  Needed
     at [cumul_Refl], where the two derivations normalize the same term, and
     at every congruence, where a component's two normalizations are not the
