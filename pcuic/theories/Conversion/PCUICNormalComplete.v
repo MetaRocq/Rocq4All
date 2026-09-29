@@ -8,7 +8,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
-  PCUICClosedTyp.
+  PCUICClosedTyp PCUICIrrelevantFields.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound.
@@ -3755,6 +3755,107 @@ Lemma complete_cofix_case_case Γ ci p mfix idx args narg fn brs T mdecl idecl :
 Proof.
   intros hd hr h1 h2 e h. apply (comparison_complete_step _ _ _ _ h).
   now apply (dn_cofix_case Σ Γ ci p mfix idx args narg fn brs T mdecl idecl).
+Qed.
+
+(** The record [dn_iota_irrel] asks for, assembled from the premises the
+    conversion rule carries.  All but two fields are premises outright.  The
+    two are the singleton conditions: an irrelevant inductive eliminating
+    into every sort is a singleton proposition, which is
+    [irrelevant_ind_singleton], and the branches then walk a one element
+    constructor list, so there is one of them. *)
+Definition irrelevant_case_data_of_rule
+    {Γ ci mdecl idecl cdecl c p ps brs br s}
+    (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p)
+    (ptm := case_motive predctx p)
+    (cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl)
+    (hd : declared_inductive Σ ci.(ci_ind) mdecl idecl)
+    (hr : idecl.(ind_relevance) = Irrelevant)
+    (hel : forall s', is_allowed_elimination idecl.(ind_kelim) s')
+    (hc : typing Σ Γ c
+            (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (hirr : is_irrelevant typing Σ Γ
+            (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (hret : typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps))
+    (hside : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+               mdecl idecl p.(pindices) predctx)
+    (hbrs : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+              mdecl idecl ptm brs)
+    (hres : typing Σ Γ (case_type predctx p p.(pindices) c) (tSort ps))
+    (hcd : nth_error idecl.(ind_ctors) 0 = Some cdecl)
+    (hbr : nth_error brs 0 = Some br)
+    (hleft : typing Σ (Γ ,,, cbty.1)
+               (lift0 #|cbty.1| (case_type predctx p p.(pindices) c)) (tSort s))
+    (hright : typing Σ (Γ ,,, cbty.1) cbty.2 (tSort s))
+  : irrelevant_case_data Σ Γ ci p c brs.
+Proof.
+  unshelve refine {| ic_mdecl := mdecl; ic_idecl := idecl; ic_cdecl := cdecl;
+                     ic_branch := br; ic_sort := s;
+                     ic_declared := hd; ic_relevance := hr;
+                     ic_elimination := hel; ic_scrutinee := hc;
+                     ic_irrelevant := hirr;
+                     ic_left_typing := hleft; ic_right_typing := hright |}.
+  - exact (@irrelevant_ind_singleton cf Σ wfΣ _ _ _ _ hd hr hel hcd).
+  - (* one constructor, so one branch *)
+    pose proof (@irrelevant_ind_singleton cf Σ wfΣ _ _ _ _ hd hr hel hcd)
+      as hctors.
+    destruct hbrs as [_ hwalk].
+    apply All2i_length in hwalk. rw hctors in hwalk. cbn in hwalk.
+    destruct brs as [|b0 [|b1 bs]]; cbn in hwalk, hbr;
+      [discriminate hbr|now injection hbr as <-|discriminate hwalk].
+  - exact (type_Case Σ Γ ci p c brs p.(pindices) ps mdecl idecl
+             hd hret hc hside hbrs hres).
+  - exact (typing_wf_local hleft).
+Defined.
+
+(** Irrelevant iota.  The machine reduces a case on a proposition when the
+    return type and the branch type have the same normal form, and that is
+    what the rule's guard, a conversion between those two types, says once
+    the comparison is complete at them.  So the case is the step again, and
+    the induction hypothesis the rule needs is the guard's, taken here in the
+    form the type level uses, as at [complete_product_case]. *)
+Lemma complete_iota_irrel_case
+    {Γ ci mdecl idecl cdecl indices c p ps brs br s nl nr}
+    (predctx := case_predicate_context ci.(ci_ind) mdecl idecl p)
+    (ptm := case_motive predctx p)
+    (cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl)
+    (ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant)
+    (get_proj := fun x => List.rev (make_projections ci_br x p.(pparams)
+                   p.(pindices) p.(puinst) p.(pcontext)
+                   (cstr_branch_context ci.(ci_ind) mdecl cdecl) cbty.1 cbty.1)) :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Irrelevant ->
+  (forall s', is_allowed_elimination idecl.(ind_kelim) s') ->
+  typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  is_irrelevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+    mdecl idecl indices predctx ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+    mdecl idecl ptm brs ->
+  typing Σ Γ (case_type predctx p indices c) (tSort ps) ->
+  nth_error idecl.(ind_ctors) 0 = Some cdecl ->
+  nth_error brs 0 = Some br ->
+  (* the guard, at the comparison the induction supplies for it *)
+  deep_type Σ (Γ ,,, cbty.1)
+    (lift0 #|cbty.1| (case_type predctx p indices c)) nl s ->
+  deep_type Σ (Γ ,,, cbty.1) cbty.2 nr s ->
+  normal_form_eqb Σ nl nr = true ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (iota_red 0 p (get_proj c) br)
+    (case_type predctx p indices c) ->
+  ComparisonCompleteAt Γ (tCase ci p c brs) (iota_red 0 p (get_proj c) br)
+    (case_type predctx p indices c).
+Proof.
+  intros hd hr hel hc hirr hret hside hbrs hres hcd hbr hl hrt eg hconv.
+  apply (comparison_complete_step _ _ _ _ hconv).
+  (* the indices the node stores ARE the ones the scrutinee is typed at *)
+  pose proof hside as hside'. destruct hside' as [_ _ _ _ _ _ _ _ _ _ eidx _].
+  subst indices.
+  exact (dn_iota_irrel Σ Γ ci p c brs
+    (irrelevant_case_data_of_rule hd hr hel hc hirr hret hside hbrs hres
+       hcd hbr (deep_type_has_type Σ _ _ _ _ hl)
+       (deep_type_has_type Σ _ _ _ _ hrt))
+    nl nr hl hrt eg).
 Qed.
 
 End ComparisonStructuralRules.
