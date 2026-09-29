@@ -3453,6 +3453,85 @@ Proof.
   intros ? ? ? h. exact h.1.
 Qed.
 
+(** A record with NO fields, which is eta for unit.  Its expansion is the
+    constructor applied to the parameters alone and does not mention the
+    scrutinee at all, so the premise the eta rule asks for is reflexivity and
+    the two expansions need no realigning.  What the two sides still have to
+    agree on is the record TYPE, and that is what the comparison of their
+    parameters and the retyping give. *)
+Theorem deep_normal_record_unit_context_comparison {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) ind u n md id cd :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  id.(ind_projs) = [] ->
+  args_comparison_sound Σ n ->
+  DeepNormalContextComparisonAt Σ (nfConstruct ind 0 (normal_instance u) n).
+Proof.
+  intros hd heta hprojs hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [e1 eInst].
+  apply andb_true_iff in e1 as [ei ek].
+  apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst name constructor.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (deep_normal_record_certificate wfΣ Γ t A nA s ind u n md id cd
+    hd heta ht)
+    as [t' [params [mdL [idL [cdL [hrT [hdL [htL [htyL hargsL]]]]]]]]].
+  destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind v m2 md id cd
+    hd heta hw)
+    as [w' [params' [mdR [idR [cdR [hrW [hdR [htR [htyR hargsR]]]]]]]]].
+  pose proof hd as hdg. pose proof hdL as hdLg. pose proof hdR as hdRg.
+  unshelve eapply declared_constructor_to_gen in hdg, hdLg, hdRg; tea.
+  destruct (declared_constructor_inj hdg hdLg) as [eM [eI eC]].
+  subst mdL idL cdL.
+  destruct (declared_constructor_inj hdg hdRg) as [eM [eI eC]].
+  subst mdR idR cdR.
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  pose proof (normal_derivation_type_sorting Σ _ htyL) as hindL.
+  pose proof (normal_derivation_type_sorting Σ _ htyR) as hindR.
+  cbn [normalization_type_sorting] in hindL, hindR.
+  (* with no projections the two walks run over the parameters alone *)
+  pose proof (deep_args_sound_pairwise Σ Γ Δ _ _ _ _ n m2
+    hargsL hargsR eArgs hat) as hpairs.
+  unfold PCUICCumulativitySpec.record_projections in hpairs.
+  rw hprojs /= !app_nil_r in hpairs.
+  pose proof (deep_record_params_comparison wfΣ Γ Δ ind md id u v
+    params params' [] [] s s' hm (proj1 hd) eindices hindL hindR) as hparcmp.
+  rw !app_nil_r in hparcmp.
+  specialize (hparcmp hpairs).
+  pose proof (proj1 (normal_instance_eqb_spec Σ _ _) eInst) as hu.
+  destruct (typing_ind_args hindL ind u params eq_refl)
+    as [mdA [idA [hdA [cu hpar]]]].
+  destruct (typing_ind_args hindR ind v params' eq_refl)
+    as [mdB [idB [hdB [cv _]]]].
+  pose proof (proj1 hd) as hdi.
+  pose proof hdi as hdig. pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_inductive_to_gen in hdig, hdAg, hdBg; tea.
+  destruct (declared_inductive_inj hdig hdAg) as [-> ->].
+  destruct (declared_inductive_inj hdig hdBg) as [-> ->].
+  (* both scrutinees at ONE record type, which is what the eta rule wants *)
+  pose proof (normal_ctx_bridge_typing wfΣ hm htR) as htRΓ.
+  pose proof (record_scrutinee_retype wfΣ Γ ind md id u v params params' w'
+    hdi cu cv hu hpar hparcmp htRΓ) as htW.
+  pose proof (normal_derivation_typing Σ _ hargsL) as hciL.
+  cbn [normalization_typing] in hciL.
+  pose proof (typing_record_eta wfΣ hd heta hindL hciL) as hEtaL.
+  (* the expansion does not mention the scrutinee, so the two coincide *)
+  assert (eEta : record_eta ind md id cd u params t'
+               = record_eta ind md id cd u params w').
+  { unfold record_eta, PCUICCumulativitySpec.record_projections.
+    rw hprojs. reflexivity. }
+  assert (cPrem : cumulSpec0 typing Σ Γ Conv
+    (record_eta ind md id cd u params t')
+    (record_eta ind md id cd u params w') (tInd ind u params)).
+  { rw -eEta. apply cumul_Refl. exact hEtaL. }
+  pose proof (cumul_η_record typing Σ Γ Conv t' w' ind md id cd u params
+    hd heta htL htW cPrem) as cEta.
+  exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w t' w'
+    (tInd ind u params) (tInd ind v params') T s s' hm hrT hrW cEta hT).
+Qed.
+
 Theorem deep_normal_construct_nonrecord_args_sound
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     Γ t w A i k u v n m nA mA s s' md id cd :
@@ -6688,6 +6767,15 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     eta_record id = false ->
     args_comparison_sound Σ args ->
     sound_form Σ (nfConstruct i k (normal_instance u) args)
+(* A record with NO fields, which is eta for unit.  Its expansion is the
+   constructor applied to the parameters alone, so the eta rule's premise is
+   reflexivity and the two sides have only their record TYPE to agree on. *)
+| sf_record_unit ind u args md id cd :
+    declared_constructor Σ (ind, 0) md id cd ->
+    eta_record id = true ->
+    id.(ind_projs) = [] ->
+    args_comparison_sound Σ args ->
+    sound_form Σ (nfConstruct ind 0 (normal_instance u) args)
 | sf_proj p u params sp scrutinee :
     args_comparison_sound Σ params ->
     neutral_nf scrutinee = true -> sound_form Σ scrutinee ->
@@ -6764,6 +6852,7 @@ Proof.
     hDom hCod hArg IHarg|r sa sb dom cod body hDom hCod hBody IHbody
     |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs
     |ni nk nu nargs nmd nid ncd hdn hpn hargsn
+    |ri ru rargs rmd rid rcd hdr hetar hprojsr hargsr
     |p u params spj scrut hparams hneu hScrut IHscrut
     |cind cnpar cr cpso cu cnparams cnctx cnret cnbs cnc cmd cid
      hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc
@@ -6827,6 +6916,11 @@ Proof.
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
     + exact (deep_normal_construct_nonrecord_context_comparison wfΣ
         ni nk nu nargs nmd nid ncd hdn hpn hargsn).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
+  - split; [|split].
+    + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
+    + exact (deep_normal_record_unit_context_comparison wfΣ
+        ri ru rargs rmd rid rcd hdr hetar hprojsr hargsr).
     + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
   - assert (hNeutral : DeepNeutralContextComparisonAt Σ
       (nfProj p (normal_instance u) params spj scrut)).
