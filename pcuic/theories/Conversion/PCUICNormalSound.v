@@ -12,7 +12,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICCumul
   PCUICWeakeningTyp PCUICCtxInst PCUICAnnotatedProjection
   PCUICProjectionConversion PCUICRenameDef PCUICRenameTyp
   PCUICAnnotatedBeta PCUICSubstCongr
-  PCUICContextSubst PCUICSubslet PCUICCaseInstantiation.
+  PCUICContextSubst PCUICSubslet PCUICCaseInstantiation PCUICIrrelevantIota.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
@@ -3241,6 +3241,75 @@ Proof.
   exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w
     (tConstruct i k u args) (tConstruct i k v args') TL TR T s s'
     hm hrT hrW hc hT).
+Qed.
+
+(** What [eta_record] says, unpacked: one constructor, no indices, and every
+    field projected. *)
+Lemma eta_record_inv {id : one_inductive_body} :
+  eta_record id = true ->
+  ∑ cd, id.(ind_ctors) = [cd] × id.(ind_indices) = [] ×
+    #|id.(ind_projs)| = context_assumptions cd.(cstr_args).
+Proof.
+  unfold eta_record.
+  destruct id.(ind_ctors) as [|cd [|cd' cs]]; try discriminate.
+  destruct id.(ind_indices) as [|d Δ]; try discriminate.
+  intro e. apply Nat.eqb_eq in e.
+  exists cd. exact (eq_refl, (eq_refl, e)).
+Qed.
+
+(** The walk an inductive node's typing carries, which is what fixes the
+    number of its parameters. *)
+Lemma typing_ind_args {cf : checker_flags} {Σ : global_env_ext}
+    {Γ t T} (h : typing Σ Γ t T) :
+  forall i u args, t = tInd i u args ->
+    ∑ md id, declared_inductive Σ i md id ×
+      consistent_instance_ext Σ md.(ind_universes) u ×
+      ctx_inst (typing Σ) Γ args (List.rev (ind_telescope md id u)).
+Proof.
+  induction h; intros i0 u0 args0 eqt; try discriminate eqt.
+  - noconf eqt. exists mdecl, idecl. exact (d, (c, c0)).
+  - exact (IHh1 _ _ _ eqt).
+Qed.
+
+(** The eta expansion of a record value is typed at the record's type.  It is
+    a constructor node, so [type_Construct] types it at [cstr_node_type], and
+    that node type IS the record's type: a record has no indices, so the
+    constructor contributes none, and the parameters it records are the ones
+    the walk already instantiated. *)
+Lemma typing_record_eta {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ ind md id cd u params t S} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  typing Σ Γ (tInd ind u params) (tSort S) ->
+  ctx_inst (typing Σ) Γ
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params t)
+    (List.rev (cstr_telescope ind md cd u)) ->
+  typing Σ Γ (record_eta ind md id cd u params t) (tInd ind u params).
+Proof.
+  intros hd heta hind hci.
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  destruct (typing_ind_args hind ind u params eq_refl)
+    as [md' [id' [hd' [cu hpar]]]].
+  pose proof (proj1 hd) as hdi.
+  pose proof hdi as hdig. pose proof hd' as hd'g.
+  unshelve eapply declared_inductive_to_gen in hdig, hd'g; tea.
+  destruct (declared_inductive_inj hdig hd'g) as [-> ->].
+  (* the parameters are exactly as many as the declaration has *)
+  pose proof (ctx_inst_length hpar) as hlen.
+  rw context_assumptions_rev in hlen.
+  unfold ind_telescope in hlen.
+  rw eindices in hlen.
+  rw /app_context /= context_assumptions_subst_instance in hlen.
+  (* and the constructor contributes no indices *)
+  pose proof (declared_constructor_indices_length (wfΣ := wfΣ) hd) as hidx.
+  rw eindices /= in hidx.
+  apply length_zero_iff_nil in hidx.
+  pose proof (type_Construct Σ Γ ind 0 u
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params t)
+    md id cd (typing_wf_local hind) hd cu hci) as hT.
+  unfold record_eta. rw /cstr_node_type /cstr_node_indices hidx /= in hT.
+  rw app_nil_r in hT.
+  rw firstn_app_left in hT; [now symmetry|exact hT].
 Qed.
 
 Theorem deep_normal_construct_nonrecord_args_sound
