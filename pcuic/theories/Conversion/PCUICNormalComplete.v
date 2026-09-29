@@ -3411,3 +3411,30 @@ Proof.
 Qed.
 
 End Det.
+
+Section DeterminismConsequences.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Theorem deep_type_unique {Γ A n m s s'} :
+  deep_type Σ Γ A n s -> deep_type Σ Γ A m s' ->
+  normal_form_eqb Σ n m = true × normal_sort_eqb Σ s s' = true.
+Proof.
+  intros h h'. exact (normal_derivation_determinism wfΣ hNorm hInj _ h _ _ h').
+Qed.
+
+Theorem deep_normal_unique {Γ t n m A nA mA s s'} :
+  deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ t m A mA s' ->
+  normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
+    × normal_sort_eqb Σ s s' = true.
+Proof.
+  intros h h'. exact ((normal_derivation_determinism wfΣ hNorm hInj _ h).1 _ _ _ h').
+Qed.
+
+Theorem deep_whnf_nostep {Γ t u} :
+  whnf Σ Γ t -> whred1 Σ Γ t u -> False.
+Proof.
+  intros h. exact (normal_derivation_determinism wfΣ hNorm hInj _ h u).
+Qed.
+
+End DeterminismConsequences.
