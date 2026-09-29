@@ -585,6 +585,71 @@ Proof.
   exact (normal_derivation_red_whnf hnf _ h hw v h' hw').
 Qed.
 
+(** A local form of reduction determinism is needed by the simultaneous
+    uniqueness induction.  That induction knows that its particular two
+    endpoints cannot step, before it has established [whnf_no_step] for every
+    derivation. *)
+Definition red_unique_local_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_red Γ t u =>
+      (forall w, normal_derivation Σ (nj_step Γ u w) -> False) ->
+      forall v, normal_derivation Σ (nj_red Γ t v) ->
+      (forall w, normal_derivation Σ (nj_step Γ v w) -> False) -> u = v
+  | _ => unit
+  end.
+
+Lemma normal_derivation_red_unique_local j
+    (h : normal_derivation Σ j) : red_unique_local_property j.
+Proof.
+  induction h; cbn [red_unique_local_property] in *; try exact tt.
+  - intros hu v hv hnv. depelim hv; [reflexivity|].
+    exfalso. exact (hu _ hv1).
+  - intros hu x hv hnv. depelim hv.
+    + exfalso. exact (hnv _ h1).
+    + rw (weak_head_step_unique _ _ _ _ h1 hv1) in IHh2.
+      exact (IHh2 hu x hv2 hnv).
+Qed.
+
+Lemma red_whnf_unique_local Γ t u v :
+  normal_derivation Σ (nj_red Γ t u) ->
+  (forall w, normal_derivation Σ (nj_step Γ u w) -> False) ->
+  normal_derivation Σ (nj_red Γ t v) ->
+  (forall w, normal_derivation Σ (nj_step Γ v w) -> False) ->
+  u = v.
+Proof.
+  intros h hu hv hnv.
+  exact (normal_derivation_red_unique_local _ h hu v hv hnv).
+Qed.
+
+Lemma red_type_representative_unique_local Γ A X Y s s' :
+  normal_derivation Σ (nj_red_type Γ A X s) ->
+  (forall w, normal_derivation Σ (nj_step Γ X w) -> False) ->
+  normal_derivation Σ (nj_red_type Γ A Y s') ->
+  (forall w, normal_derivation Σ (nj_step Γ Y w) -> False) -> X = Y.
+Proof.
+  intros h hn h' hn'. depelim h. depelim h'.
+  eapply red_whnf_unique_local; eassumption.
+Qed.
+
+Lemma red_term_representative_unique_local Γ t X Y A B s s' :
+  normal_derivation Σ (nj_red_term Γ t X A s) ->
+  (forall w, normal_derivation Σ (nj_step Γ X w) -> False) ->
+  normal_derivation Σ (nj_red_term Γ t Y B s') ->
+  (forall w, normal_derivation Σ (nj_step Γ Y w) -> False) -> X = Y.
+Proof.
+  intros h hn h' hn'. depelim h. depelim h'.
+  eapply red_whnf_unique_local; eassumption.
+Qed.
+
+Lemma red_type_representative_unique_of_no_step (hnf : whnf_no_step)
+    Γ A X Y s s' :
+  normal_derivation Σ (nj_red_type Γ A X s) ->
+  normal_derivation Σ (nj_red_type Γ A Y s') -> X = Y.
+Proof.
+  intros h h'. depelim h. depelim h'.
+  eapply red_whnf_unique; eassumption.
+Qed.
+
 
 (** * Two sorts of one type agree
 
@@ -883,6 +948,27 @@ Proof.
     Γ t u v).
 Qed.
 
+(** The representatives chosen by the two reduction judgments are fixed by
+    their source.  These are the facts used when comparing the recursive
+    normalizations after two derivations have exposed their heads. *)
+Lemma red_type_representative_unique (huniq : TypeNormalUnique)
+    Γ A X Y s s' :
+  normal_derivation Σ (nj_red_type Γ A X s) ->
+  normal_derivation Σ (nj_red_type Γ A Y s') -> X = Y.
+Proof.
+  intros h h'. depelim h. depelim h'.
+  eapply red_whnf_unique_of_unique; eassumption.
+Qed.
+
+Lemma red_term_representative_unique (huniq : TypeNormalUnique)
+    Γ t X Y A B s s' :
+  normal_derivation Σ (nj_red_term Γ t X A s) ->
+  normal_derivation Σ (nj_red_term Γ t Y B s') -> X = Y.
+Proof.
+  intros h h'. depelim h. depelim h'.
+  eapply red_whnf_unique_of_unique; eassumption.
+Qed.
+
 (** A term has at most one deep normal form, up to the comparison.  Needed
     at [cumul_Refl], where the two derivations normalize the same term, and
     at every congruence, where a component's two normalizations are not the
@@ -895,6 +981,315 @@ Definition DeepNormalUnique : Type :=
     deep_normal Σ Γ t n A nA s ->
     deep_normal Σ Γ t m A mA s' ->
     normal_form_eqb Σ n m = true.
+
+Lemma type_whnf_sort_unique Γ s n m S S' :
+  normal_derivation Σ (nj_type_whnf Γ (tSort s) n S) ->
+  normal_derivation Σ (nj_type_whnf Γ (tSort s) m S') ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'; try apply normal_form_eqb_refl.
+  all: try (match goal with
+       | H : normal_derivation Σ (nj_whne _ (tSort _)) |- _ =>
+           pose proof (whne_not_value_former _ _ H) as hv;
+           discriminate hv
+       end).
+Qed.
+
+Lemma type_whnf_product_unique (huniq : TypeNormalUnique)
+    Γ na sA sB A B n m S S' :
+  normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) n S) ->
+  normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) m S') ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'.
+  all: try (match goal with
+       | H : normal_derivation Σ (nj_whne _ (tProd _ _ _ _ _)) |- _ =>
+           pose proof (whne_not_value_former _ _ H) as hv;
+           discriminate hv
+       end).
+  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
+  rw (huniq _ _ _ _ _ _ h1 h'1) (huniq _ _ _ _ _ _ h2 h'2).
+  reflexivity.
+Qed.
+
+Definition ArgsNormalUnique : Type :=
+  forall Γ args Δ n m,
+    normal_derivation Σ (nj_args Γ args Δ n) ->
+    normal_derivation Σ (nj_args Γ args Δ m) ->
+    normal_form_eqb Σ n m = true.
+
+Definition args_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_args Γ args Δ n =>
+      forall m, normal_derivation Σ (nj_args Γ args Δ m) ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_args_unique (hterm : DeepNormalUnique) j
+    (h : normal_derivation Σ j) : args_unique_property j.
+Proof.
+  induction h; cbn [args_unique_property] in *; try exact tt.
+  - intros m hm. depelim hm. apply normal_form_eqb_refl.
+  - intros m hm. depelim hm. cbn [normal_form_eqb].
+    rw (hterm _ _ _ _ _ _ _ _ _ h2 hm2) (IHh3 _ hm3).
+    reflexivity.
+  - intros m hm. depelim hm. exact (IHh _ hm).
+Qed.
+
+Lemma args_unique_of_term_unique (hterm : DeepNormalUnique) : ArgsNormalUnique.
+Proof.
+  intros Γ args Δ n m h hm.
+  exact (normal_derivation_args_unique hterm _ h m hm).
+Qed.
+
+Definition ContextNormalUnique : Type :=
+  forall Γ Δ n m,
+    normal_derivation Σ (nj_context Γ Δ n) ->
+    normal_derivation Σ (nj_context Γ Δ m) ->
+    normal_form_eqb Σ n m = true.
+
+Definition context_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_context Γ Δ n =>
+      forall m, normal_derivation Σ (nj_context Γ Δ m) ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_context_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) j
+    (h : normal_derivation Σ j) : context_unique_property j.
+Proof.
+  induction h; cbn [context_unique_property] in *; try exact tt.
+  - intros m hm. depelim hm. apply normal_form_eqb_refl.
+  - intros m hm. depelim hm. cbn [normal_form_eqb].
+    rw !eqb_refl !normal_sort_eqb_refl.
+    rw (htype _ _ _ _ _ _ h2 hm2) (IHh1 _ hm1). reflexivity.
+  - intros m hm. depelim hm. cbn [normal_form_eqb].
+    rw eqb_refl normal_sort_eqb_refl.
+    rw (htype _ _ _ _ _ _ h2 hm2)
+       (hterm _ _ _ _ _ _ _ _ _ h3 hm3) (IHh1 _ hm1).
+    reflexivity.
+Qed.
+
+Lemma context_unique_of_type_term_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) :
+    ContextNormalUnique.
+Proof.
+  intros Γ Δ n m h hm.
+  exact (normal_derivation_context_unique htype hterm _ h m hm).
+Qed.
+
+Definition BranchesNormalUnique : Type :=
+  forall Γ ci md id p k ctors brs n m,
+    normal_derivation Σ (nj_branches Γ ci md id p k ctors brs n) ->
+    normal_derivation Σ (nj_branches Γ ci md id p k ctors brs m) ->
+    normal_form_eqb Σ n m = true.
+
+Definition branches_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_branches Γ ci md id p k ctors brs n =>
+      forall m, normal_derivation Σ
+        (nj_branches Γ ci md id p k ctors brs m) ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_branches_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    (hctx : ContextNormalUnique) j (h : normal_derivation Σ j) :
+    branches_unique_property j.
+Proof.
+  induction h; cbn [branches_unique_property] in *; try exact tt.
+  - intros m hm. depelim hm. apply normal_form_eqb_refl.
+  - intros m hm. depelim hm. cbn [normal_form_eqb].
+    rw (hctx _ _ _ _ h1 hm1)
+       (htype _ _ _ _ _ _ h2 hm2)
+       (hterm _ _ _ _ _ _ _ _ _ h3 hm3) (IHh4 _ hm4).
+    reflexivity.
+Qed.
+
+Lemma branches_unique_of_type_term_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) :
+    BranchesNormalUnique.
+Proof.
+  intros Γ ci md id p k ctors brs n m h hm.
+  exact (normal_derivation_branches_unique htype hterm
+    (context_unique_of_type_term_unique htype hterm) _ h m hm).
+Qed.
+
+Definition MfixNormalUnique : Type :=
+  forall Γ Ξ defs n m,
+    normal_derivation Σ (nj_mfix Γ Ξ defs n) ->
+    normal_derivation Σ (nj_mfix Γ Ξ defs m) ->
+    normal_form_eqb Σ n m = true.
+
+Definition mfix_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_mfix Γ Ξ defs n =>
+      forall m, normal_derivation Σ (nj_mfix Γ Ξ defs m) ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_mfix_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) j
+    (h : normal_derivation Σ j) : mfix_unique_property j.
+Proof.
+  induction h; cbn [mfix_unique_property] in *; try exact tt.
+  - intros m hm. depelim hm. apply normal_form_eqb_refl.
+  - intros m hm. depelim hm. cbn [normal_form_eqb].
+    rw !eqb_refl !normal_sort_eqb_refl.
+    rw (htype _ _ _ _ _ _ h1 hm1)
+       (hterm _ _ _ _ _ _ _ _ _ h2 hm2) (IHh3 _ hm3).
+    reflexivity.
+Qed.
+
+Lemma mfix_unique_of_type_term_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) : MfixNormalUnique.
+Proof.
+  intros Γ Ξ defs n m h hm.
+  exact (normal_derivation_mfix_unique htype hterm _ h m hm).
+Qed.
+
+Lemma type_whnf_ind_unique (hargs : ArgsNormalUnique)
+    Γ i u args n m S S' :
+  normal_derivation Σ (nj_type_whnf Γ (tInd i u args) n S) ->
+  normal_derivation Σ (nj_type_whnf Γ (tInd i u args) m S') ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'.
+  all: try (match goal with
+       | H : normal_derivation Σ (nj_whne _ (tInd _ _ _)) |- _ =>
+           pose proof (whne_not_value_former _ _ H) as hv;
+           discriminate hv
+       end).
+  pose proof d as dg. pose proof d0 as dg0.
+  unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+  destruct (declared_inductive_inj dg dg0) as [<- <-].
+  cbn [normal_form_eqb]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+  exact (hargs _ _ _ _ _ h h').
+Qed.
+
+Definition NeutralNormalUnique : Type :=
+  forall Γ t A B n m s s',
+    normal_derivation Σ (nj_neutral Γ t n A s) ->
+    normal_derivation Σ (nj_neutral Γ t m B s') ->
+    normal_form_eqb Σ n m = true.
+
+Definition type_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_type Γ A n s =>
+      forall m s', normal_derivation Σ (nj_type Γ A m s') ->
+        normal_form_eqb Σ n m = true
+  | nj_type_whnf Γ A n s =>
+      forall m s', normal_derivation Σ (nj_type_whnf Γ A m s') ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_unique
+    (hnf : whnf_no_step) (hterm : DeepNormalUnique)
+    (hneutral : NeutralNormalUnique) j
+    (h : normal_derivation Σ j) : type_unique_property j.
+Proof.
+  induction h; cbn [type_unique_property] in *; try exact tt.
+  - intros m s' hm. depelim hm.
+    pose proof (red_type_representative_unique_of_no_step hnf
+      _ _ _ _ _ _ h1 hm1) as ->.
+    exact (IHh2 _ _ hm2).
+  - intros m s' hm. exact (type_whnf_sort_unique _ _ _ _ _ _
+      (dn_type_sort Σ Γ s S t e) hm).
+  - intros m s' hm. depelim hm.
+    + cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
+      rw (IHh1 _ _ hm1) (IHh2 _ _ hm2). reflexivity.
+    + exfalso. pose proof (whne_not_value_former _ _ hm1) as hv.
+      discriminate hv.
+  - intros m s' hm. exact (type_whnf_ind_unique
+      (args_unique_of_term_unique hterm) _ _ _ _ _ _ _ _
+      (dn_type_ind Σ Γ i u args mdecl idecl S nargs d t e h) hm).
+  - intros m s0 hm. depelim hm.
+    + exfalso. match goal with
+      | H : normal_derivation Σ (nj_whne _ _) |- _ =>
+          pose proof (whne_not_value_former _ _ H) as hv
+      end. discriminate hv.
+    + exfalso. match goal with
+      | H : normal_derivation Σ (nj_whne _ _) |- _ =>
+          pose proof (whne_not_value_former _ _ H) as hv
+      end. discriminate hv.
+    + exfalso. match goal with
+      | H : normal_derivation Σ (nj_whne _ _) |- _ =>
+          pose proof (whne_not_value_former _ _ H) as hv
+      end. discriminate hv.
+    + exact (hneutral _ _ _ _ _ _ _ _ h2 hm2).
+Qed.
+
+Lemma type_unique_of_no_step_term_neutral
+    (hnf : whnf_no_step) (hterm : DeepNormalUnique)
+    (hneutral : NeutralNormalUnique) : TypeNormalUnique.
+Proof.
+  intros Γ A nA mA s s' h hm.
+  exact (normal_derivation_type_unique hnf hterm hneutral _ h mA s' hm).
+Qed.
+
+Definition spine_nil_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_spine _ _ [] n _ => n = nfNil
+  | _ => unit
+  end.
+
+Lemma normal_derivation_spine_nil_form j (h : normal_derivation Σ j) :
+    spine_nil_form_property j.
+Proof.
+  induction h; cbn [spine_nil_form_property] in *; try exact tt.
+  - reflexivity.
+  - exact IHh2.
+Qed.
+
+Definition SpineNormalUnique : Type :=
+  forall Γ T args n m X Y,
+    normal_derivation Σ (nj_spine Γ T args n X) ->
+    normal_derivation Σ (nj_spine Γ T args m Y) ->
+    normal_form_eqb Σ n m = true.
+
+Definition spine_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_spine Γ T args n X =>
+      forall m Y, normal_derivation Σ (nj_spine Γ T args m Y) ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_spine_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) j
+    (h : normal_derivation Σ j) : spine_unique_property j.
+Proof.
+  induction h; cbn [spine_unique_property] in *; try exact tt.
+  - intros m Y hm. pose proof (normal_derivation_spine_nil_form _ hm) as ->.
+    apply normal_form_eqb_refl.
+  - intros m Y hm. depelim hm.
+    + cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+      rw (htype _ _ _ _ _ _ h1 hm1) (htype _ _ _ _ _ _ h2 hm2)
+         (hterm _ _ _ _ _ _ _ _ _ h3 hm3) (IHh4 _ _ hm4).
+      reflexivity.
+    + exfalso. pose proof (step_not_value_former _ _ _ hm1) as hv.
+      discriminate hv.
+  - intros m Y hm. depelim hm.
+    + pose proof (normal_derivation_spine_nil_form _ h2) as ->.
+      apply normal_form_eqb_refl.
+    + exfalso. pose proof (step_not_value_former _ _ _ h1) as hv.
+      discriminate hv.
+    + rw (weak_head_step_unique _ _ _ _ h1 hm1) in IHh2.
+      exact (IHh2 _ _ hm2).
+Qed.
+
+Lemma spine_unique_of_type_term_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) : SpineNormalUnique.
+Proof.
+  intros Γ T args n m X Y h hm.
+  exact (normal_derivation_spine_unique htype hterm _ h m Y hm).
+Qed.
 
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
