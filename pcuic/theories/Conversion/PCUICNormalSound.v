@@ -7466,11 +7466,80 @@ Proof.
       [exact ht|exact hu|exact e|exact hDom|exact hCod].
 Qed.
 
-(** The first constructors of nonrecords and records are clauses of
-    [sound_form], so they enter this fragment through [nsf_sound]. *)
+(** The old fragment name is retained for clients.  The unrestricted theorem
+    below derives the required comparison directly from normalization. *)
 Definition normal_sound_fragment_in {cf : checker_flags}
     (Σ : global_env_ext) (n : normal_form) : Type :=
   normal_sound_fragment Σ n.
+
+(** All normalization judgments expose the component comparisons needed by
+    their enclosing rule.  In particular, a normal derivation supplies its
+    own context comparison, so no separate fragment witness is required. *)
+Definition normal_comparison_property {cf : checker_flags}
+    (Σ : global_env_ext) (j : normalization_judgment) : Type :=
+  match j with
+  | nj_type _ _ n _ | nj_type_whnf _ _ n _ => DeepTypeContextComparisonAt Σ n
+  | nj_normal _ _ n _ _ _ | nj_normal_whnf _ _ n _ _ _ =>
+      DeepNormalContextComparisonAt Σ n
+  | nj_neutral _ _ n _ _ => DeepNeutralContextComparisonAt Σ n
+  | nj_args _ _ _ n => args_comparison_sound Σ n
+  | nj_spine _ _ _ n _ => spine_comparison_sound Σ n
+  | nj_context _ _ n => context_comparison_sound Σ n
+  | nj_branches _ _ _ _ _ _ _ _ n => branches_comparison_sound Σ n
+  | nj_mfix _ _ _ n => mfix_comparison_sound Σ n
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) j
+    (h : normal_derivation Σ j) : normal_comparison_property Σ j.
+Proof.
+  induction h; cbn [normal_comparison_property] in *; try exact tt; try assumption.
+  all: try solve [eauto 7 using
+    deep_type_product_context_comparison,
+    deep_type_ind_args_context_comparison,
+    deep_type_of_neutral_context_sound,
+    deep_normal_proof_context_comparison,
+    deep_normal_product_context_comparison,
+    deep_normal_lambda_context_comparison_step,
+    deep_normal_ind_args_context_comparison,
+    deep_normal_construct_nonrecord_context_comparison,
+    deep_normal_record_context_comparison,
+    deep_normal_cofix_context_comparison,
+    deep_normal_of_neutral_context_sound,
+    deep_neutral_rel_context_comparison,
+    deep_neutral_const_context_comparison,
+    deep_neutral_app_context_comparison_step,
+    deep_neutral_proj_context_comparison,
+    deep_neutral_case_context_comparison,
+    deep_neutral_case_irrel_context_comparison,
+    deep_neutral_case_empty_context_comparison,
+    deep_neutral_fix_context_comparison].
+  all: try solve [cbn [spine_comparison_sound args_comparison_sound
+      context_comparison_sound branches_comparison_sound mfix_comparison_sound];
+    repeat split; assumption].
+  - pose proof (sound_form_context_sound wfΣ (nfSort s)
+      (@sf_atom cf Σ (nfSort s) (tSort s) eq_refl)) as hs.
+    exact (snd (snd hs) eq_refl).
+  - eapply (deep_type_of_neutral_context_sound wfΣ);
+      [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
+  - pose proof (sound_form_context_sound wfΣ (nfSort s)
+      (@sf_atom cf Σ (nfSort s) (tSort s) eq_refl)) as hs.
+    exact (fst (snd hs)).
+  - eapply (deep_normal_of_neutral_context_sound wfΣ);
+      [exact (normal_derivation_neutral_nf Σ _ h2)|exact IHh2].
+Qed.
+
+Theorem deep_normal_comparison_sound
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) :
+    DeepNormalComparisonSound Σ.
+Proof.
+  intros Γ t u A n m nA mA s s' ht hu e.
+  pose proof (normal_derivation_comparison_sound wfΣ _ ht) as hs.
+  pose proof (normal_derivation_typing Σ _ ht) as hT.
+  exact (hs Γ Γ t u A A m nA mA s s' A
+    (normal_ctx_bridge_refl (typing_wf_local hT)) ht hu e hT).
+Qed.
 
 Theorem deep_normal_comparison_sound_fragment_in
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -7478,8 +7547,7 @@ Theorem deep_normal_comparison_sound_fragment_in
   deep_normal Σ Γ t n A nA s ->
   deep_normal Σ Γ u m A mA s' ->
   normal_form_eqb Σ n m = true ->
-  normal_sound_fragment_in Σ n ->
   cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
-  exact (deep_normal_comparison_sound_fragment wfΣ Γ t u A n m nA mA s s').
+  exact (deep_normal_comparison_sound wfΣ Γ t u A n m nA mA s s').
 Qed.
