@@ -3199,6 +3199,62 @@ Proof.
     hm hrT hrW hc hT).
 Qed.
 
+(** Inversion for the record rule.  A constructor node at a record can only
+    have been built by it, since the plain constructor rule asks for the
+    inductive NOT to be a record and no neutral rule builds a constructor
+    form. *)
+Lemma deep_normal_whnf_record_shape {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A nA s ind u nargs md id cd :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  deep_normal_whnf Σ Γ t (nfConstruct ind 0 (normal_instance u) nargs) A nA s ->
+  ∑ params md' id' cd',
+    A = tInd ind u params ×
+    declared_constructor Σ (ind, 0) md' id' cd' ×
+    typing Σ Γ t (tInd ind u params) ×
+    deep_type_whnf Σ Γ (tInd ind u params) nA s ×
+    deep_args Σ Γ
+      (params ++ PCUICCumulativitySpec.record_projections ind md' id' u params t)
+      (List.rev (cstr_telescope ind md' cd' u)) nargs.
+Proof.
+  intros hd heta h. dependent destruction h; try discriminate.
+  - (* the plain constructor rule asks for the inductive not to be a record *)
+    exfalso.
+    injection H as hi hki hu hnargs. subst i k.
+    pose proof hd as hdg. pose proof d as hdg'.
+    unshelve eapply declared_constructor_to_gen in hdg, hdg'; tea.
+    destruct (declared_constructor_inj hdg hdg') as [_ [hid _]].
+    rw -hid in heta. rw e in heta. discriminate heta.
+  - injection H as hi hu hnargs.
+    apply normal_instance_injective in hu. subst.
+    exists params, mdecl, idecl, cdecl.
+    refine (eq_refl, (_, (_, (_, _)))); eassumption.
+  - pose proof (normal_derivation_neutral_nf Σ _ h2) as hf.
+    discriminate hf.
+Qed.
+
+Lemma deep_normal_record_certificate {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) Γ t A nA s ind u nargs md id cd :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  deep_normal Σ Γ t (nfConstruct ind 0 (normal_instance u) nargs) A nA s ->
+  ∑ t' params md' id' cd',
+    normal_derivation Σ (nj_red_term Γ t t' (tInd ind u params) s) ×
+    declared_constructor Σ (ind, 0) md' id' cd' ×
+    typing Σ Γ t' (tInd ind u params) ×
+    deep_type_whnf Σ Γ (tInd ind u params) nA s ×
+    deep_args Σ Γ
+      (params ++ PCUICCumulativitySpec.record_projections ind md' id' u params t')
+      (List.rev (cstr_telescope ind md' cd' u)) nargs.
+Proof.
+  intros hd heta h. unfold deep_normal in h. depelim h; try discriminate.
+  destruct (deep_normal_whnf_record_shape wfΣ Γ t' A' nA s ind u nargs
+    md id cd hd heta h3)
+    as [params [md' [id' [cd' [-> [hd' [ht' [hty hargs]]]]]]]].
+  exists t', params, md', id', cd'.
+  refine (h2, (hd', (ht', (hty, hargs)))).
+Qed.
+
 (** The same across bridged contexts, for a constructor of an inductive that
     is not a record.  The index is unconstrained here: what rules out the
     record rule is the declaration, not [k <> 0]. *)
