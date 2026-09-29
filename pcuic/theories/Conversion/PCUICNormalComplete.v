@@ -2188,6 +2188,49 @@ Proof.
     _ h m mA s' hm).
 Qed.
 
+Definition normal_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_normal Γ t n A nA s =>
+      forall m mA s', deep_normal Σ Γ t m A mA s' ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_normal_unique
+    (htype : TypeNormalUnique) (hwhnf : NormalWhnfUnique) j
+    (h : normal_derivation Σ j) : normal_unique_property j.
+Proof.
+  induction h; cbn [normal_unique_property] in *; try exact tt.
+  all: intros candidate candidateA candidateSort hc; depelim hc.
+  1:{ assert (A' = A'0) as ea
+        by (eapply red_type_representative_unique; eassumption).
+      subst A'0.
+      assert (t' = t'0) as et
+        by (eapply red_term_representative_unique; eassumption).
+      subst t'0.
+      exact (hwhnf _ _ _ _ _ _ _ _ _ h3 hc3). }
+  1:{ exfalso.
+      pose proof (normal_derivation_type_sorting Σ _ h1) as ts.
+      pose proof (normal_derivation_type_sorting Σ _ hc) as tp.
+      pose proof (sort_is_prop_unique ts tp) as ep.
+      cbn in ep. congruence. }
+  1:{ exfalso.
+      pose proof (normal_derivation_type_sorting Σ _ h) as tp.
+      pose proof (normal_derivation_type_sorting Σ _ hc1) as ts.
+      pose proof (sort_is_prop_unique tp ts) as ep.
+      cbn in ep. congruence. }
+  cbn [normal_form_eqb].
+  exact (htype _ _ _ _ _ _ h hc).
+Qed.
+
+Lemma normal_unique_of_type_whnf_unique
+    (htype : TypeNormalUnique) (hwhnf : NormalWhnfUnique) :
+    DeepNormalUnique.
+Proof.
+  intros Γ t A n m nA mA s s' h hm.
+  exact (normal_derivation_normal_unique htype hwhnf _ h m mA s' hm).
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
