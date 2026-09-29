@@ -6,7 +6,7 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICCumulativitySpec.
+  PCUICCumulativitySpec PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
@@ -134,6 +134,41 @@ Definition WeakHeadStepUnique : Type :=
     normal_derivation Σ (nj_step Γ t u) ->
     normal_derivation Σ (nj_step Γ t v) ->
     u = v.
+
+(** The two case contractions fix opposite relevances for the inductive they
+    eliminate, so identifying the two declarations rules one of them out. *)
+Lemma relevance_absurd {ind md id md' id'} :
+  declared_inductive Σ ind md id -> declared_inductive Σ ind md' id' ->
+  id.(ind_relevance) = Relevant -> id'.(ind_relevance) = Irrelevant -> False.
+Proof.
+  intros hd hd' hr hr'.
+  pose proof hd as hdg. pose proof hd' as hdg'.
+  unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
+  destruct (declared_inductive_inj hdg hdg') as [_ ->].
+  rw hr in hr'. discriminate hr'.
+Qed.
+
+(** Two applications of one contraction to a single node agree, because the
+    data each carries is a function of the node.  For an irrelevant case
+    that is not immediate: the reduct is built from the declared block, its
+    constructor and the branch, and the record pins all three. *)
+Lemma ic_reduct_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_reduct d = ic_reduct d'.
+Proof.
+  pose proof (ic_declared d) as hd. pose proof (ic_declared d') as hd'.
+  pose proof hd as hdg. pose proof hd' as hdg'.
+  unshelve eapply declared_inductive_to_gen in hdg, hdg'; tea.
+  destruct (declared_inductive_inj hdg hdg') as [eMd eId].
+  pose proof (ic_one_constructor d) as ec. pose proof (ic_one_constructor d') as ec'.
+  rw eId ec in ec'. injection ec' as eCd.
+  pose proof (ic_one_branch d) as eb. pose proof (ic_one_branch d') as eb'.
+  (* [brs] occurs in the type of both records, so the two equations are
+     composed rather than rewritten with *)
+  assert (eBr : ic_branch d = ic_branch d')
+    by (pose proof (eq_trans (eq_sym eb) eb') as ee; now injection ee).
+  unfold ic_reduct. rw -eMd eCd eBr. reflexivity.
+Qed.
 
 (** Inducting on the first derivation and inverting the second leaves, after
     [step_not_value_former] and the head argument above have run, five kinds
