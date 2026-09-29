@@ -21,8 +21,6 @@ From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
-(** A comparison under a binder moves the right normalization derivation
-    into the left context. *)
 (** Identity substitutions only inspect declaration types and bodies.  The
     stored sort is checked by [wf_local] in the target context. *)
 Definition normal_ctx_data_eq (Γ Δ : context) : Type :=
