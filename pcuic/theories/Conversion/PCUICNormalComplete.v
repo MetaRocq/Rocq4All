@@ -3590,4 +3590,46 @@ Proof.
      exact (hright _ _ _ _ _ _ hnu hv)].
 Qed.
 
+(** Every REDUCTION rule of the conversion is settled at once.  A
+    normalization of [t] begins by reducing it to weak-head normal form, and
+    that reduction has to begin with the step to [u], since the step
+    relation is deterministic.  So the two sides reach the same weak-head
+    normal form, and the derivation for [t] can be rebuilt as one for [u]
+    with the same normal form. *)
+Lemma comparison_complete_step Γ t u A :
+  cumulSpec0 typing Σ Γ Conv t u A ->
+  whred1 Σ Γ t u -> ComparisonCompleteAt Γ t u A.
+Proof.
+  intros hconv hstep n m nA mA s s' ht hu.
+  pose proof (hAs := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ ht)).
+  pose proof (hAs' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hu)).
+  pose proof (hpp := sort_is_prop_unique wfΣ hNorm hInj hAs hAs').
+  destruct (Sort.is_prop s) eqn:hp.
+  (* at a proposition neither side is read through its head *)
+  1:{ exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym hpp) ht hu). }
+  unfold deep_normal in ht. depelim ht; [|cbn in hp; discriminate hp].
+  rename t' into w.
+  unfold deep_red_term in ht2. depelim ht2.
+  (* the reduction of [t] cannot stop before the step, and its first step
+     is the step, so its tail reduces [u] to the same normal form *)
+  assert (hru : whred Σ Γ u w).
+  { depelim ht2_1.
+    - exfalso. exact (deep_whnf_nostep wfΣ hNorm hInj ht2_2 hstep).
+    - assert (ev : u = u0) by (eapply weak_head_step_unique; eassumption).
+      subst u0. exact ht2_1_2. }
+  (* the conversion is read at the reduced type, where the two reductions
+     and the step compose *)
+  pose proof ht1 as ht1'. unfold deep_red_type in ht1'. depelim ht1'.
+  pose proof (tcp_cons t1 c0 (tcp_refl A')) as hpath.
+  pose proof (conversion_along_cumul_path Γ Conv t u A A' hpath hconv) as hconv'.
+  pose proof (cumul_typing wfΣ Γ Conv t u A' hconv').2 as htu.
+  pose proof (cumul_Trans typing Σ Γ Conv u t w A' (typing_closed_context t1)
+    (cumul_Sym typing Σ Γ Conv t u A' hconv') c) as hcu.
+  exact (deep_normal_unique wfΣ hNorm hInj
+    (dn_normal_red Σ Γ u w A A' n nA s ht1
+      (dn_red_term Σ Γ u w A' s t1 htu hru ht2_2 hcu) ht3 e) hu).1.
+Qed.
+
 End ComparisonStructuralRules.
