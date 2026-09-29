@@ -2112,6 +2112,28 @@ Proof.
   exact (hargs _ _ _ _ _ h2 h'2).
 Qed.
 
+Lemma normal_whnf_neutral_unique (hneutral : NeutralNormalUnique)
+    Γ t A n m mA s' B r :
+  deep_neutral Σ Γ t n B r ->
+  (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+  (forall i u args md id, A = tInd i u args ->
+    declared_inductive Σ i md id -> eta_record id = false) ->
+  deep_normal_whnf Σ Γ t m A mA s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hn hp he hm. depelim hm; try contradiction.
+  all: try (pose proof (neutral_not_value_former _ _ _ _ _ hn) as hv;
+    discriminate hv).
+  all: try (exfalso;
+    pose proof (normal_derivation_neutral_whne hn) as hw;
+    exact (whne_not_mkApps_cofix _ _ _ _ hw)).
+  - exfalso.
+    specialize (he ind u params mdecl idecl eq_refl
+      (declared_constructor_inductive' d)).
+    congruence.
+  - exact (hneutral _ _ _ _ _ _ _ _ hn hm2).
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
