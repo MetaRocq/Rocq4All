@@ -1835,6 +1835,77 @@ Proof.
   exact (normal_derivation_neutral_unique htype hterm _ h m B s' hm).
 Qed.
 
+Definition neutral_whne_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral Γ t _ _ _ => normal_derivation Σ (nj_whne Γ t)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_whne {j} (h : normal_derivation Σ j) :
+  neutral_whne_property j.
+Proof using wfΣ.
+  induction h; cbn [neutral_whne_property] in *; try exact tt; try assumption.
+  2:{ eapply dn_whne_case_empty; try eassumption; reflexivity. }
+  eapply dn_whne_case_irrel; eassumption.
+Qed.
+
+Lemma normal_whnf_sort_unique Γ s S n m nS mS U V :
+  deep_normal_whnf Σ Γ (tSort s) n (tSort S) nS U ->
+  deep_normal_whnf Σ Γ (tSort s) m (tSort S) mS V ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'; try apply normal_form_eqb_refl.
+  all: try (match goal with
+       | H : whne Σ _ (tSort _) |- _ =>
+           pose proof (whne_not_value_former _ _ H) as hv;
+           discriminate hv
+       end).
+  all: match goal with
+       | H : normal_derivation Σ (nj_neutral _ (tSort _) _ _ _) |- _ =>
+           pose proof (normal_derivation_neutral_whne H) as hw;
+           pose proof (whne_not_value_former _ _ hw) as hv;
+           discriminate hv
+       end.
+Qed.
+
+Lemma normal_whnf_product_unique (htype : TypeNormalUnique)
+    Γ na sA sB A B S n m nS mS U V :
+  deep_normal_whnf Σ Γ (tProd na sA sB A B) n (tSort S) nS U ->
+  deep_normal_whnf Σ Γ (tProd na sA sB A B) m (tSort S) mS V ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'.
+  all: try (match goal with
+       | H : normal_derivation Σ (nj_neutral _ (tProd _ _ _ _ _) _ _ _) |- _ =>
+           pose proof (normal_derivation_neutral_whne H) as hw;
+           pose proof (whne_not_value_former _ _ hw) as hv;
+           discriminate hv
+       end).
+  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
+  rw (htype _ _ _ _ _ _ h2 h'2) (htype _ _ _ _ _ _ h3 h'3).
+  reflexivity.
+Qed.
+
+Lemma normal_whnf_ind_unique (hargs : ArgsNormalUnique)
+    Γ i u args S n m nS mS U V :
+  deep_normal_whnf Σ Γ (tInd i u args) n (tSort S) nS U ->
+  deep_normal_whnf Σ Γ (tInd i u args) m (tSort S) mS V ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'.
+  all: try (match goal with
+       | H : normal_derivation Σ (nj_neutral _ (tInd _ _ _) _ _ _) |- _ =>
+           pose proof (normal_derivation_neutral_whne H) as hw;
+           pose proof (whne_not_value_former _ _ hw) as hv;
+           discriminate hv
+       end).
+  pose proof d as dg. pose proof d0 as dg0.
+  unshelve eapply declared_inductive_to_gen in dg, dg0; tea.
+  destruct (declared_inductive_inj dg dg0) as [<- <-].
+  cbn [normal_form_eqb]. rw eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+  exact (hargs _ _ _ _ _ h2 h'2).
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
