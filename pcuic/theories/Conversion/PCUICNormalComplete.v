@@ -944,6 +944,24 @@ Proof.
       luniq runiq eguard hw).
 Qed.
 
+Lemma irrelevant_case_stuck_no_step_local
+    {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs)
+    nl nr :
+  (forall m s', deep_type Σ (ic_context d) (ic_left d) m s' ->
+    normal_form_eqb Σ nl m = true) ->
+  (forall m s', deep_type Σ (ic_context d) (ic_right d) m s' ->
+    normal_form_eqb Σ nr m = true) ->
+  normal_form_eqb Σ nl nr = false ->
+  forall u, whred1 Σ Γ (tCase ci p c brs) u -> False.
+Proof.
+  intros luniq runiq eguard u hs. depelim hs.
+  all: try relevance_clash.
+  all: try head_absurd.
+  pose proof (irrelevant_case_guard_unique_local d d0
+    nl nr nl0 nr0 luniq runiq hs1 hs2) as eg.
+  congruence.
+Qed.
+
 Lemma relevant_iota_not_whnf
     Γ ci p k u args brs md id :
   declared_inductive Σ ci.(ci_ind) md id ->
