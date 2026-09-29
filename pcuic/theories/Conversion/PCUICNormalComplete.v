@@ -68,7 +68,7 @@ Section StepValues.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
 Lemma step_not_value_former Γ t u :
-  normal_derivation Σ (nj_step Γ t u) -> value_former t = false.
+  whred1 Σ Γ t u -> value_former t = false.
 Proof.
   intro h. depelim h; try reflexivity; apply value_former_mkApps_fix.
 Qed.
@@ -98,7 +98,7 @@ Proof.
 Qed.
 
 Lemma step_not_mkApps_cofix Γ mfix idx args u :
-  normal_derivation Σ (nj_step Γ (mkApps (tCoFix mfix idx) args) u) -> False.
+  whred1 Σ Γ (mkApps (tCoFix mfix idx) args) u -> False.
 Proof.
   intro h.
   pose proof (normal_derivation_step_head_not_cofix _ h) as hh.
@@ -128,11 +128,11 @@ Proof.
 Qed.
 
 Lemma whne_not_value_former Γ t :
-  normal_derivation Σ (nj_whne Γ t) -> value_former t = false.
+  whne Σ Γ t -> value_former t = false.
 Proof. intro h. exact (fst (normal_derivation_whne_value _ h)). Qed.
 
 Lemma whne_not_mkApps_cofix Γ mfix idx args :
-  normal_derivation Σ (nj_whne Γ (mkApps (tCoFix mfix idx) args)) -> False.
+  whne Σ Γ (mkApps (tCoFix mfix idx) args) -> False.
 Proof.
   intro h.
   pose proof (snd (normal_derivation_whne_value _ h)) as hh.
@@ -214,8 +214,8 @@ Definition fix_arg_step_property (j : normalization_judgment) : Type :=
         t = mkApps (tFix mfix idx) (pre ++ a :: suffix) ->
         unfold_fix mfix idx = Some (narg, fn) ->
         #|pre| = narg ->
-        normal_derivation Σ (nj_step Γ a.(aa_arg) a') ->
-        (forall w, normal_derivation Σ (nj_step Γ a.(aa_arg) w) -> w = a') ->
+        whred1 Σ Γ a.(aa_arg) a' ->
+        (forall w, whred1 Σ Γ a.(aa_arg) w -> w = a') ->
         v = mkApps (tFix mfix idx)
               (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
                  a.(aa_dom) a.(aa_cod) a' :: suffix)
@@ -278,7 +278,7 @@ Definition fix_cases_property (j : normalization_judgment) : Type :=
           ((∑ Targ, (typing Σ Γ a.(aa_arg) Targ)
                     * is_relevant typing Σ Γ Targ) *
            ((is_constructor narg (map aa_arg args) = true)
-            + (∑ a', normal_derivation Σ (nj_step Γ a.(aa_arg) a'))))
+            + (∑ a', whred1 Σ Γ a.(aa_arg) a')))
   | _ => unit
   end.
 
@@ -472,7 +472,7 @@ Ltac cofix_spine_inj :=
 
 Definition step_unique_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_step Γ t u => forall v, normal_derivation Σ (nj_step Γ t v) -> u = v
+  | nj_step Γ t u => forall v, whred1 Σ Γ t v -> u = v
   | _ => unit
   end.
 
@@ -505,8 +505,8 @@ Proof.
     rw (declared_constant_inj _ _ dg dg0) in e. rw e in e0. now noconf e0.
   - (* the application congruence against the fixpoint contraction: put the
        congruence back together and let the spine lemma read the reduct *)
-    assert (hfull : normal_derivation Σ (nj_step Γ (tApp na sA sB A B f a)
-        (tApp na sA sB A B f' a))) by now constructor.
+    assert (hfull : whred1 Σ Γ (tApp na sA sB A B f a)
+        (tApp na sA sB A B f' a)) by now constructor.
     exact (snd (normal_derivation_step_fix _ hfull _ _ _ _ _ H e) e0).
   - (* the application congruence against the argument congruence: either the
        shorter spine no longer reaches the recursive argument, and then it
@@ -518,17 +518,15 @@ Proof.
       lia.
     + rw app_comm_cons app_assoc mkApps_app in H. cbn in H.
       unfold mkApp in H. noconf H.
-      assert (hshort : normal_derivation Σ (nj_step Γ
-          (mkApps (tFix mfix idx) (pre ++ a0 :: suf))
+      assert (hshort : whred1 Σ Γ (mkApps (tFix mfix idx) (pre ++ a0 :: suf))
           (mkApps (tFix mfix idx) (pre ++ mk_app_annot a0.(aa_name)
-             a0.(aa_sdom) a0.(aa_scod) a0.(aa_dom) a0.(aa_cod) a' :: suf))))
+             a0.(aa_sdom) a0.(aa_scod) a0.(aa_dom) a0.(aa_cod) a' :: suf)))
         by (eapply dn_fix_arg; eassumption).
       rw (IHh _ hshort) app_comm_cons app_assoc. symmetry. now rw mkApps_app.
 Qed.
 
 Lemma weak_head_step_unique Γ t u v :
-  normal_derivation Σ (nj_step Γ t u) ->
-  normal_derivation Σ (nj_step Γ t v) -> u = v.
+  whred1 Σ Γ t u -> whred1 Σ Γ t v -> u = v.
 Proof. intro h. exact (normal_derivation_step_unique _ h v). Qed.
 
 (** * Weak-head reduction to a normal form is deterministic
@@ -540,12 +538,10 @@ Proof. intro h. exact (normal_derivation_step_unique _ h v). Qed.
     discharged by [step_not_value_former], so what it really asks about is
     a neutral. *)
 Definition whne_no_step : Type :=
-  forall Γ t u, normal_derivation Σ (nj_whne Γ t) ->
-    normal_derivation Σ (nj_step Γ t u) -> False.
+  forall Γ t u, whne Σ Γ t -> whred1 Σ Γ t u -> False.
 
 Definition whnf_no_step : Type :=
-  forall Γ t u, normal_derivation Σ (nj_whnf Γ t) ->
-    normal_derivation Σ (nj_step Γ t u) -> False.
+  forall Γ t u, whnf Σ Γ t -> whred1 Σ Γ t u -> False.
 
 Lemma whnf_no_step_of_whne : whne_no_step -> whnf_no_step.
 Proof.
@@ -556,9 +552,9 @@ Qed.
 Definition red_whnf_property (j : normalization_judgment) : Type :=
   match j with
   | nj_red Γ t u =>
-      normal_derivation Σ (nj_whnf Γ u) ->
-      forall v, normal_derivation Σ (nj_red Γ t v) ->
-        normal_derivation Σ (nj_whnf Γ v) -> u = v
+      whnf Σ Γ u ->
+      forall v, whred Σ Γ t v ->
+        whnf Σ Γ v -> u = v
   | _ => unit
   end.
 
@@ -577,8 +573,8 @@ Proof.
 Qed.
 
 Lemma red_whnf_unique (hnf : whnf_no_step) Γ t u v :
-  normal_derivation Σ (nj_red Γ t u) -> normal_derivation Σ (nj_whnf Γ u) ->
-  normal_derivation Σ (nj_red Γ t v) -> normal_derivation Σ (nj_whnf Γ v) ->
+  whred Σ Γ t u -> whnf Σ Γ u ->
+  whred Σ Γ t v -> whnf Σ Γ v ->
   u = v.
 Proof.
   intros h hw h' hw'.
@@ -592,9 +588,9 @@ Qed.
 Definition red_unique_local_property (j : normalization_judgment) : Type :=
   match j with
   | nj_red Γ t u =>
-      (forall w, normal_derivation Σ (nj_step Γ u w) -> False) ->
-      forall v, normal_derivation Σ (nj_red Γ t v) ->
-      (forall w, normal_derivation Σ (nj_step Γ v w) -> False) -> u = v
+      (forall w, whred1 Σ Γ u w -> False) ->
+      forall v, whred Σ Γ t v ->
+      (forall w, whred1 Σ Γ v w -> False) -> u = v
   | _ => unit
   end.
 
@@ -611,10 +607,10 @@ Proof.
 Qed.
 
 Lemma red_whnf_unique_local Γ t u v :
-  normal_derivation Σ (nj_red Γ t u) ->
-  (forall w, normal_derivation Σ (nj_step Γ u w) -> False) ->
-  normal_derivation Σ (nj_red Γ t v) ->
-  (forall w, normal_derivation Σ (nj_step Γ v w) -> False) ->
+  whred Σ Γ t u ->
+  (forall w, whred1 Σ Γ u w -> False) ->
+  whred Σ Γ t v ->
+  (forall w, whred1 Σ Γ v w -> False) ->
   u = v.
 Proof.
   intros h hu hv hnv.
@@ -622,20 +618,20 @@ Proof.
 Qed.
 
 Lemma red_type_representative_unique_local Γ A X Y s s' :
-  normal_derivation Σ (nj_red_type Γ A X s) ->
-  (forall w, normal_derivation Σ (nj_step Γ X w) -> False) ->
-  normal_derivation Σ (nj_red_type Γ A Y s') ->
-  (forall w, normal_derivation Σ (nj_step Γ Y w) -> False) -> X = Y.
+  deep_red_type Σ Γ A X s ->
+  (forall w, whred1 Σ Γ X w -> False) ->
+  deep_red_type Σ Γ A Y s' ->
+  (forall w, whred1 Σ Γ Y w -> False) -> X = Y.
 Proof.
   intros h hn h' hn'. depelim h. depelim h'.
   eapply red_whnf_unique_local; eassumption.
 Qed.
 
 Lemma red_term_representative_unique_local Γ t X Y A B s s' :
-  normal_derivation Σ (nj_red_term Γ t X A s) ->
-  (forall w, normal_derivation Σ (nj_step Γ X w) -> False) ->
-  normal_derivation Σ (nj_red_term Γ t Y B s') ->
-  (forall w, normal_derivation Σ (nj_step Γ Y w) -> False) -> X = Y.
+  deep_red_term Σ Γ t X A s ->
+  (forall w, whred1 Σ Γ X w -> False) ->
+  deep_red_term Σ Γ t Y B s' ->
+  (forall w, whred1 Σ Γ Y w -> False) -> X = Y.
 Proof.
   intros h hn h' hn'. depelim h. depelim h'.
   eapply red_whnf_unique_local; eassumption.
@@ -643,8 +639,8 @@ Qed.
 
 Lemma red_type_representative_unique_of_no_step (hnf : whnf_no_step)
     Γ A X Y s s' :
-  normal_derivation Σ (nj_red_type Γ A X s) ->
-  normal_derivation Σ (nj_red_type Γ A Y s') -> X = Y.
+  deep_red_type Σ Γ A X s ->
+  deep_red_type Σ Γ A Y s' -> X = Y.
 Proof.
   intros h h'. depelim h. depelim h'.
   eapply red_whnf_unique; eassumption.
@@ -676,7 +672,7 @@ Qed.
 
 (** A sort does not reduce, so a reduction out of one is the empty one. *)
 Lemma red_from_sort {Γ s X} :
-  normal_derivation Σ (nj_red Γ (tSort s) X) -> X = tSort s.
+  whred Σ Γ (tSort s) X -> X = tSort s.
 Proof.
   intro h. depelim h; [reflexivity|].
   exfalso. pose proof (step_not_value_former _ _ _ h1) as hv. discriminate hv.
@@ -687,7 +683,7 @@ Qed.
     at a type, so a type is normalized as a term at its sort, and the sort
     of a sort is never [sProp], which is what rules out the proof rule. *)
 Lemma type_whnf_at {Γ A s} (hA : typing Σ Γ A (tSort s)) :
-  ∑ A', normal_derivation Σ (nj_whnf Γ A') *
+  ∑ A', whnf Σ Γ A' *
         cumulSpec0 typing Σ Γ Conv A A' (tSort s).
 Proof.
   assert (hS : typing Σ Γ (tSort s) (tSort (Sort.super s))).
@@ -711,7 +707,7 @@ Qed.
 (** Property 1 at a sort: a weak-head normal type convertible to a sort is
     one, and the two sorts are comparable. *)
 Lemma whnf_conv_sort {Γ X s0 r} :
-  normal_derivation Σ (nj_whnf Γ X) ->
+  whnf Σ Γ X ->
   cumulSpec0 typing Σ Γ Conv (tSort s0) X (tSort r) ->
   ∑ sx, (X = tSort sx) * compare_sort Σ Conv s0 sx.
 Proof.
@@ -865,13 +861,13 @@ Qed.
     statement back, through determinism of weak-head reduction. *)
 Definition TypeNormalUnique : Type :=
   forall Γ A nA mA s s',
-    normal_derivation Σ (nj_type Γ A nA s) ->
-    normal_derivation Σ (nj_type Γ A mA s') ->
+    deep_type Σ Γ A nA s ->
+    deep_type Σ Γ A mA s' ->
     normal_form_eqb Σ nA mA = true.
 
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_whne Γ t => forall u, normal_derivation Σ (nj_step Γ t u) -> False
+  | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
   | _ => unit
   end.
 
@@ -940,8 +936,8 @@ Proof.
 Qed.
 
 Corollary red_whnf_unique_of_unique (huniq : TypeNormalUnique) Γ t u v :
-  normal_derivation Σ (nj_red Γ t u) -> normal_derivation Σ (nj_whnf Γ u) ->
-  normal_derivation Σ (nj_red Γ t v) -> normal_derivation Σ (nj_whnf Γ v) ->
+  whred Σ Γ t u -> whnf Σ Γ u ->
+  whred Σ Γ t v -> whnf Σ Γ v ->
   u = v.
 Proof.
   exact (red_whnf_unique (whnf_no_step_of_whne (whne_no_step_of_unique huniq))
@@ -953,8 +949,8 @@ Qed.
     normalizations after two derivations have exposed their heads. *)
 Lemma red_type_representative_unique (huniq : TypeNormalUnique)
     Γ A X Y s s' :
-  normal_derivation Σ (nj_red_type Γ A X s) ->
-  normal_derivation Σ (nj_red_type Γ A Y s') -> X = Y.
+  deep_red_type Σ Γ A X s ->
+  deep_red_type Σ Γ A Y s' -> X = Y.
 Proof.
   intros h h'. depelim h. depelim h'.
   eapply red_whnf_unique_of_unique; eassumption.
@@ -962,8 +958,8 @@ Qed.
 
 Lemma red_term_representative_unique (huniq : TypeNormalUnique)
     Γ t X Y A B s s' :
-  normal_derivation Σ (nj_red_term Γ t X A s) ->
-  normal_derivation Σ (nj_red_term Γ t Y B s') -> X = Y.
+  deep_red_term Σ Γ t X A s ->
+  deep_red_term Σ Γ t Y B s' -> X = Y.
 Proof.
   intros h h'. depelim h. depelim h'.
   eapply red_whnf_unique_of_unique; eassumption.
@@ -983,8 +979,8 @@ Definition DeepNormalUnique : Type :=
     normal_form_eqb Σ n m = true.
 
 Lemma type_whnf_sort_unique Γ s n m S S' :
-  normal_derivation Σ (nj_type_whnf Γ (tSort s) n S) ->
-  normal_derivation Σ (nj_type_whnf Γ (tSort s) m S') ->
+  deep_type_whnf Σ Γ (tSort s) n S ->
+  deep_type_whnf Σ Γ (tSort s) m S' ->
   normal_form_eqb Σ n m = true.
 Proof.
   intros h h'. depelim h; depelim h'; try apply normal_form_eqb_refl.
@@ -997,8 +993,8 @@ Qed.
 
 Lemma type_whnf_product_unique (huniq : TypeNormalUnique)
     Γ na sA sB A B n m S S' :
-  normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) n S) ->
-  normal_derivation Σ (nj_type_whnf Γ (tProd na sA sB A B) m S') ->
+  deep_type_whnf Σ Γ (tProd na sA sB A B) n S ->
+  deep_type_whnf Σ Γ (tProd na sA sB A B) m S' ->
   normal_form_eqb Σ n m = true.
 Proof.
   intros h h'. depelim h; depelim h'.
@@ -1014,14 +1010,14 @@ Qed.
 
 Definition ArgsNormalUnique : Type :=
   forall Γ args Δ n m,
-    normal_derivation Σ (nj_args Γ args Δ n) ->
-    normal_derivation Σ (nj_args Γ args Δ m) ->
+    deep_args Σ Γ args Δ n ->
+    deep_args Σ Γ args Δ m ->
     normal_form_eqb Σ n m = true.
 
 Definition args_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_args Γ args Δ n =>
-      forall m, normal_derivation Σ (nj_args Γ args Δ m) ->
+      forall m, deep_args Σ Γ args Δ m ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1045,14 +1041,14 @@ Qed.
 
 Definition ContextNormalUnique : Type :=
   forall Γ Δ n m,
-    normal_derivation Σ (nj_context Γ Δ n) ->
-    normal_derivation Σ (nj_context Γ Δ m) ->
+    deep_context Σ Γ Δ n ->
+    deep_context Σ Γ Δ m ->
     normal_form_eqb Σ n m = true.
 
 Definition context_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_context Γ Δ n =>
-      forall m, normal_derivation Σ (nj_context Γ Δ m) ->
+      forall m, deep_context Σ Γ Δ m ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1083,15 +1079,14 @@ Qed.
 
 Definition BranchesNormalUnique : Type :=
   forall Γ ci md id p k ctors brs n m,
-    normal_derivation Σ (nj_branches Γ ci md id p k ctors brs n) ->
-    normal_derivation Σ (nj_branches Γ ci md id p k ctors brs m) ->
+    deep_branches Σ Γ ci md id p k ctors brs n ->
+    deep_branches Σ Γ ci md id p k ctors brs m ->
     normal_form_eqb Σ n m = true.
 
 Definition branches_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_branches Γ ci md id p k ctors brs n =>
-      forall m, normal_derivation Σ
-        (nj_branches Γ ci md id p k ctors brs m) ->
+      forall m, deep_branches Σ Γ ci md id p k ctors brs m ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1121,14 +1116,14 @@ Qed.
 
 Definition MfixNormalUnique : Type :=
   forall Γ Ξ defs n m,
-    normal_derivation Σ (nj_mfix Γ Ξ defs n) ->
-    normal_derivation Σ (nj_mfix Γ Ξ defs m) ->
+    deep_mfix Σ Γ Ξ defs n ->
+    deep_mfix Σ Γ Ξ defs m ->
     normal_form_eqb Σ n m = true.
 
 Definition mfix_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_mfix Γ Ξ defs n =>
-      forall m, normal_derivation Σ (nj_mfix Γ Ξ defs m) ->
+      forall m, deep_mfix Σ Γ Ξ defs m ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1155,8 +1150,8 @@ Qed.
 
 Lemma type_whnf_ind_unique (hargs : ArgsNormalUnique)
     Γ i u args n m S S' :
-  normal_derivation Σ (nj_type_whnf Γ (tInd i u args) n S) ->
-  normal_derivation Σ (nj_type_whnf Γ (tInd i u args) m S') ->
+  deep_type_whnf Σ Γ (tInd i u args) n S ->
+  deep_type_whnf Σ Γ (tInd i u args) m S' ->
   normal_form_eqb Σ n m = true.
 Proof.
   intros h h'. depelim h; depelim h'.
@@ -1174,17 +1169,17 @@ Qed.
 
 Definition NeutralNormalUnique : Type :=
   forall Γ t A B n m s s',
-    normal_derivation Σ (nj_neutral Γ t n A s) ->
-    normal_derivation Σ (nj_neutral Γ t m B s') ->
+    deep_neutral Σ Γ t n A s ->
+    deep_neutral Σ Γ t m B s' ->
     normal_form_eqb Σ n m = true.
 
 Definition type_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_type Γ A n s =>
-      forall m s', normal_derivation Σ (nj_type Γ A m s') ->
+      forall m s', deep_type Σ Γ A m s' ->
         normal_form_eqb Σ n m = true
   | nj_type_whnf Γ A n s =>
-      forall m s', normal_derivation Σ (nj_type_whnf Γ A m s') ->
+      forall m s', deep_type_whnf Σ Γ A m s' ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1249,14 +1244,14 @@ Qed.
 
 Definition SpineNormalUnique : Type :=
   forall Γ T args n m X Y,
-    normal_derivation Σ (nj_spine Γ T args n X) ->
-    normal_derivation Σ (nj_spine Γ T args m Y) ->
+    deep_spine Σ Γ T args n X ->
+    deep_spine Σ Γ T args m Y ->
     normal_form_eqb Σ n m = true.
 
 Definition spine_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_spine Γ T args n X =>
-      forall m Y, normal_derivation Σ (nj_spine Γ T args m Y) ->
+      forall m Y, deep_spine Σ Γ T args m Y ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
