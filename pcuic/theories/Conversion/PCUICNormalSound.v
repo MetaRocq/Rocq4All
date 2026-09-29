@@ -3199,6 +3199,50 @@ Proof.
     hm hrT hrW hc hT).
 Qed.
 
+(** The same across bridged contexts, for a constructor of an inductive that
+    is not a record.  The index is unconstrained here: what rules out the
+    record rule is the declaration, not [k <> 0]. *)
+Theorem deep_normal_construct_nonrecord_context_comparison
+    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) i k u n md id cd :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  args_comparison_sound Σ n ->
+  DeepNormalContextComparisonAt Σ (nfConstruct i k (normal_instance u) n).
+Proof.
+  intros hd0 hp hat Γ Δ t w A B m nA mA s s' T hm ht hw e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [e1 eInst].
+  apply andb_true_iff in e1 as [ei ek].
+  apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst name constructor.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u n md id cd hd0 hp ht)
+    as [args [mdL [idL [cdL [TL [hrT [hd [ha htL]]]]]]]].
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Δ w B mA s'
+    i k v m2 md id cd hd0 hp hw)
+    as [args' [mdR [idR [cdR [TR [hrW [hd' [hb htR]]]]]]]].
+  destruct (typing_construct_origin htL i k u args eq_refl)
+    as [mdL' [idL' [cdL' [hdL' cu]]]].
+  destruct (typing_construct_origin htR i k v args' eq_refl)
+    as [mdR' [idR' [cdR' [hdR' cv]]]].
+  pose proof hd as hdg. pose proof hd' as hdg'.
+  pose proof hdL' as hdL'g. pose proof hdR' as hdR'g.
+  unshelve eapply declared_constructor_to_gen in hdg, hdg', hdL'g, hdR'g; tea.
+  destruct (declared_constructor_inj hdg hdL'g) as [eMd [eId eCd]].
+  subst mdL' idL' cdL'.
+  destruct (declared_constructor_inj hdg hdg') as [eMd [eId eCd]].
+  subst mdR idR cdR.
+  destruct (declared_constructor_inj hdg hdR'g) as [eMd [eId eCd]].
+  subst mdR' idR' cdR'.
+  pose proof (normal_constructor_args_retype wfΣ Γ Δ i k u v
+    args args' mdL idL cdL n m2 TL hm hd cu cv htL eInst ha hb eArgs hat) as hc.
+  exact (deep_normal_context_conversion_of_reducts wfΣ Γ Δ t w
+    (tConstruct i k u args) (tConstruct i k v args') TL TR T s s'
+    hm hrT hrW hc hT).
+Qed.
+
 Theorem deep_normal_construct_nonrecord_args_sound
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     Γ t w A i k u v n m nA mA s s' md id cd :
@@ -6425,6 +6469,15 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     sound_form Σ (nfInd i (normal_instance u) args)
 | sf_construct i k u args : k <> 0 -> args_comparison_sound Σ args ->
     sound_form Σ (nfConstruct i k (normal_instance u) args)
+(* The constructor of an inductive that is NOT a record, at any index.  What
+   rules out the record rule here is the declaration and not [k <> 0], so
+   this covers the first constructor as well, which the clause above cannot
+   reach. *)
+| sf_construct_nonrecord i k u args md id cd :
+    declared_constructor Σ (i, k) md id cd ->
+    eta_record id = false ->
+    args_comparison_sound Σ args ->
+    sound_form Σ (nfConstruct i k (normal_instance u) args)
 | sf_proj p u params sp scrutinee :
     args_comparison_sound Σ params ->
     neutral_nf scrutinee = true -> sound_form Σ scrutinee ->
@@ -6500,6 +6553,7 @@ Proof.
   induction h as [n atom eAtom|p hp|r sa sb head dom cod arg hneu hHead IHhead
     hDom hCod hArg IHarg|r sa sb dom cod body hDom hCod hBody IHbody
     |r sa sb dom cod hDom hCod|i u args hargs|i k u args hk hargs
+    |ni nk nu nargs nmd nid ncd hdn hpn hargsn
     |p u params spj scrut hparams hneu hScrut IHscrut
     |cind cnpar cr cpso cu cnparams cnctx cnret cnbs cnc cmd cid
      hdc hrelc hparamsc hctxc hretc hbrsc hneuc hScrutc IHscrutc
@@ -6558,6 +6612,11 @@ Proof.
     + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
     + exact (deep_normal_construct_positive_context_comparison wfΣ
         i k u args hk hargs).
+    + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
+  - split; [|split].
+    + intro hneu. cbn [neutral_nf] in hneu. discriminate hneu.
+    + exact (deep_normal_construct_nonrecord_context_comparison wfΣ
+        ni nk nu nargs nmd nid ncd hdn hpn hargsn).
     + intro hneu. cbn [type_form_nf neutral_nf] in hneu. discriminate hneu.
   - assert (hNeutral : DeepNeutralContextComparisonAt Σ
       (nfProj p (normal_instance u) params spj scrut)).
@@ -6800,13 +6859,13 @@ Proof.
       [exact ht|exact hu|exact e|exact hDom|exact hCod].
 Qed.
 
+(** The first constructor of an inductive that is not a record used to be
+    reachable only here, as a disjunct beside the fragment.  It is now a
+    clause of [sound_form], so this disjunction has collapsed: the extra case
+    is [nsf_sound] applied to [sf_construct_nonrecord]. *)
 Definition normal_sound_fragment_in {cf : checker_flags}
     (Σ : global_env_ext) (n : normal_form) : Type :=
-  normal_sound_fragment Σ n +
-  (∑ i k u args md id cd,
-    n = nfConstruct i k (normal_instance u) args ×
-    declared_constructor Σ (i, k) md id cd ×
-    eta_record id = false × args_comparison_sound Σ args).
+  normal_sound_fragment Σ n.
 
 Theorem deep_normal_comparison_sound_fragment_in
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -6817,17 +6876,5 @@ Theorem deep_normal_comparison_sound_fragment_in
   normal_sound_fragment_in Σ n ->
   cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
-  intros ht hu e [hf|hf].
-  - exact (deep_normal_comparison_sound_fragment wfΣ
-      Γ t u A n m nA mA s s' ht hu e hf).
-  - destruct hf as [i [k [v [args [md [id [cd [-> [hd [hp hat]]]]]]]]]].
-    destruct m; cbn [normal_form_eqb] in e; try discriminate.
-    pose proof e as eCopy.
-    apply andb_true_iff in eCopy as [e0 eArgs].
-    apply andb_true_iff in e0 as [e1 eInst].
-    apply andb_true_iff in e1 as [ei ek].
-    apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst.
-    destruct (normal_instance_eqb_shape Σ v _ eInst) as [v' ->].
-    eapply (deep_normal_construct_nonrecord_args_sound wfΣ);
-      [exact hd|exact hp|exact ht|exact hu|exact e|exact hat].
+  exact (deep_normal_comparison_sound_fragment wfΣ Γ t u A n m nA mA s s').
 Qed.
