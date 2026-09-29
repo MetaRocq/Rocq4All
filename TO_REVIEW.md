@@ -3,6 +3,39 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-09-29: completeness of the deep comparison needs a unicity-of-typing
+fragment, and nothing in the tree supplies it.** Proving that a term has at
+most one deep normal form requires that a type has at most one sort, at least
+up to `Sort.is_prop` and up to `isSortRel`. Two independent rule pairs make
+that necessary, and neither can be told apart by any syntactic means.
+
+The first pair is `dn_normal_proof` and `dn_normal_red`. A term is read as a
+proof when its type lives in `sProp` and is read through its weak-head normal
+form when the sort satisfies `Sort.is_prop s = false`, so a term whose type
+could be given both sorts would have two unrelated normal forms, `nfProof nA`
+and whatever its head prescribes, and `normal_form_eqb` relates those two for
+no arguments.
+
+The second pair is `dn_fix` and `dn_whne_fix_irrel`. A fixpoint application
+contracts when its recursive argument has a relevant type and is stuck when
+that type is irrelevant, and `is_relevant` and `is_irrelevant` are both
+existentials over the sort, so without unicity both can hold and the
+weak-head step of a neutral is not even well defined.
+
+Fixing the sort in the statement does not help, because the sorts at which
+subterms are normalized are not always determined by the syntax:
+`dn_branches_cons` chooses the sort of the branch type existentially, and
+`dn_neutral_case` chooses the predicate's sort. Adding those sorts as indices
+of `nj_branches` would push the problem one level out to `nj_neutral`, whose
+sort has to stay free because `dn_neutral_red` changes the type.
+
+This is left for review rather than decided here, since it would be a third
+open input beside normalization and Property 1. The alternative is to prove
+it, and there is a reason to expect that to be the intended path: the
+annotated syntax was introduced so that typing would be unique, so the sort
+fragment of unicity is the theorem the annotations exist for, not a new
+assumption.
+
 **2026-09-29: record eta is keyed on being a record, not on declaring a
 projection, so it covers the zero-field case.** `cumul_η_record` and
 `dn_normal_record` both opened with `declared_projection`, so neither could
