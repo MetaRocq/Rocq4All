@@ -5817,3 +5817,4 @@ Proof.
     (normal_ctx_bridge_refl (typing_wf_local hT)) ht hu e hT).
 Qed.
 
+Print Assumptions deep_normal_comparison_sound.
