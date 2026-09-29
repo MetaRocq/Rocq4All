@@ -6,7 +6,9 @@ From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICCumulativitySpec PCUICGlobalEnv.
+  PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
+  PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
+  PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
@@ -520,6 +522,150 @@ Lemma red_whnf_unique (hnf : whnf_no_step) Γ t u v :
 Proof.
   intros h hw h' hw'.
   exact (normal_derivation_red_whnf hnf _ h hw v h' hw').
+Qed.
+
+
+(** * Two sorts of one type agree
+
+    [typing_unique] joins any two types of a term by a chain of conversion
+    steps, so the sorts one type can be given are joined by a chain whose
+    endpoints are sorts.  Reading a sort comparison off such a chain is what
+    follows, and it uses both inputs: normalization exposes a weak-head
+    normal form at each intermediate point, and Property 1 says that a
+    weak-head normal type convertible to a sort IS a sort.
+
+    The obstacle is that successive steps of a chain carry different sort
+    indices, and two conversions at different indices do not compose.  What
+    makes them compose is that the two indices are two TYPES OF ONE TERM, so
+    unicity of typing joins them as well, one level up. *)
+Lemma retype_conv_at_sorts {Γ X r s} :
+  typing Σ Γ X (tSort r) -> typing Σ Γ X (tSort s) ->
+  forall pb t u, cumulSpec0 typing Σ Γ pb t u (tSort r) ->
+    cumulSpec0 typing Σ Γ pb t u (tSort s).
+Proof.
+  intros h h' pb t u hc.
+  exact (conversion_along_cumul_path Γ pb t u _ _
+    (typing_unique_path wfΣ Γ X _ _ h h') hc).
+Qed.
+
+(** A sort does not reduce, so a reduction out of one is the empty one. *)
+Lemma red_from_sort {Γ s X} :
+  normal_derivation Σ (nj_red Γ (tSort s) X) -> X = tSort s.
+Proof.
+  intro h. depelim h; [reflexivity|].
+  exfalso. pose proof (step_not_value_former _ _ _ h1) as hv. discriminate hv.
+Qed.
+
+(** The weak-head normal form of a type, with the conversion to it read at
+    the sort the type was normalized at.  Normalization is stated for a term
+    at a type, so a type is normalized as a term at its sort, and the sort
+    of a sort is never [sProp], which is what rules out the proof rule. *)
+Lemma type_whnf_at {Γ A s} (hA : typing Σ Γ A (tSort s)) :
+  ∑ A', normal_derivation Σ (nj_whnf Γ A') *
+        cumulSpec0 typing Σ Γ Conv A A' (tSort s).
+Proof.
+  assert (hS : typing Σ Γ (tSort s) (tSort (Sort.super s))).
+  { apply type_Sort; [exact (typing_wf_local hA)|exact (typing_wf_sort _ hA)]. }
+  destruct (deep_type_normalization_in hA hS) as [nA [n hd]].
+  destruct s; depelim hd.
+  all: match goal with
+       | H : normal_derivation Σ (nj_red_type _ (tSort _) _ _) |- _ =>
+           depelim H
+       end.
+  all: match goal with
+       | H : normal_derivation Σ (nj_red _ (tSort _) _) |- _ =>
+           pose proof (red_from_sort H) as ->
+       end.
+  all: match goal with
+       | H : normal_derivation Σ (nj_red_term _ _ _ _ _) |- _ => depelim H
+       end.
+  all: (exists t'; split; eassumption).
+Qed.
+
+(** Property 1 at a sort: a weak-head normal type convertible to a sort is
+    one, and the two sorts are comparable. *)
+Lemma whnf_conv_sort {Γ X s0 r} :
+  normal_derivation Σ (nj_whnf Γ X) ->
+  cumulSpec0 typing Σ Γ Conv (tSort s0) X (tSort r) ->
+  ∑ sx, (X = tSort sx) * compare_sort Σ Conv s0 sx.
+Proof.
+  intros hw hc.
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ hc) as [h0 hX].
+  pose proof (hInj Γ Conv (tSort s0) X r r r
+    (dn_whnf_sort Σ Γ s0) hw h0 hX hc) as ag.
+  depelim ag.
+  - (* the sort case is the only one a sort on the left allows *)
+    exists s'. split; [reflexivity|exact c].
+  - exfalso. pose proof (whne_not_value_former _ _ w) as hv. discriminate hv.
+Qed.
+
+(** The invariant carried along a chain: the point is convertible to a sort
+    that compares with the one the chain started from. *)
+Definition sort_reach Γ (s0 : sort) (X : term) : Type :=
+  ∑ sx r, (typing Σ Γ X (tSort r)
+           * cumulSpec0 typing Σ Γ Conv X (tSort sx) (tSort r))
+          * compare_sort Σ Conv s0 sx.
+
+Lemma sort_reach_step {Γ s0 X Y} :
+  sort_reach Γ s0 X -> cstep Σ Γ X Y -> sort_reach Γ s0 Y.
+Proof.
+  intros (sx & r & (hXr & hXs) & c0) [s hst].
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ hst) as [hXsort hYsort].
+  (* move the invariant's conversion to the index this step uses *)
+  pose proof (retype_conv_at_sorts hXr hXsort Conv _ _ hXs) as hXs'.
+  destruct (type_whnf_at hYsort) as [Y' [hwY' hYY']].
+  pose proof (typing_closed_context hXsort) as hcl.
+  assert (hc : cumulSpec0 typing Σ Γ Conv (tSort sx) Y' (tSort s)).
+  { exact (cumul_Trans typing Σ Γ Conv (tSort sx) Y Y' (tSort s) hcl
+      (cumul_Trans typing Σ Γ Conv (tSort sx) X Y (tSort s) hcl
+        (cumul_Sym typing Σ Γ Conv X (tSort sx) (tSort s) hXs') hst)
+      hYY'). }
+  destruct (whnf_conv_sort hwY' hc) as [sy [-> csy]].
+  exists sy, s. split; [split|].
+  - exact hYsort.
+  - exact hYY'.
+  - etransitivity; eassumption.
+Qed.
+
+Lemma chain_sort_reach {Γ s0 X Z} :
+  sort_reach Γ s0 X -> Chain Σ Γ X Z -> sort_reach Γ s0 Z.
+Proof.
+  intros hr ch. induction ch as [X|X Y Z st ch IH] in hr |- *.
+  - exact hr.
+  - exact (IH (sort_reach_step hr st)).
+Qed.
+
+(** Hence the endpoints of a chain between sorts compare. *)
+Theorem chain_sorts {Γ s0 S} :
+  Chain Σ Γ (tSort s0) (tSort S) -> compare_sort Σ Conv s0 S.
+Proof.
+  intro ch. depelim ch; [reflexivity|].
+  (* the first step gives the invariant, the rest transports it *)
+  destruct c as [s hst].
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ hst) as [h0 hY].
+  destruct (type_whnf_at hY) as [Y' [hwY' hYY']].
+  assert (hc : cumulSpec0 typing Σ Γ Conv (tSort s0) Y' (tSort s)).
+  { exact (cumul_Trans typing Σ Γ Conv (tSort s0) Y Y' (tSort s)
+      (typing_closed_context h0) hst hYY'). }
+  destruct (whnf_conv_sort hwY' hc) as [sy [-> csy]].
+  assert (hr : sort_reach Γ s0 Y).
+  { exists sy, s. split; [split|exact csy].
+    - exact hY.
+    - exact hYY'. }
+  destruct (chain_sort_reach hr ch) as (sx & r & (hSr & hSx) & c0).
+  (* at the far end the point IS a sort, so one last use of Property 1 *)
+  destruct (whnf_conv_sort (dn_whnf_sort Σ Γ sx) hSx) as [s' [e cS]].
+  noconf e. etransitivity; [exact c0|]. symmetry. exact cS.
+Qed.
+
+(** What the induction on normal derivations needs: a type has at most one
+    sort.  Unicity of typing supplies the chain, and the theorem above reads
+    the comparison off it. *)
+Theorem sort_of_type_unique {Γ A s s'} :
+  typing Σ Γ A (tSort s) -> typing Σ Γ A (tSort s') ->
+  compare_sort Σ Conv s s'.
+Proof.
+  intros h h'. exact (chain_sorts (typing_unique wfΣ Γ A _ _ h h')).
 Qed.
 
 (** A term has at most one deep normal form, up to the comparison.  Needed
