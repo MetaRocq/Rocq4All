@@ -98,6 +98,39 @@ Proof.
   rw head_mkApps in hh. cbn in hh. discriminate hh.
 Qed.
 
+(** A weak-head neutral satisfies the same two facts as a term that steps,
+    and they are needed for the same reason: to tell a contraction apart
+    from the rule that left the term stuck. *)
+Definition whne_value_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_whne _ t => (value_former t = false) * (head_cofix t = false)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_whne_value j (h : normal_derivation Σ j) :
+  whne_value_property j.
+Proof.
+  induction h; cbn [whne_value_property] in *; try exact tt.
+  all: unfold head_cofix in *.
+  all: split; [try reflexivity|].
+  all: rw ?head_tapp ?head_mkApps; try reflexivity.
+  all: try apply value_former_mkApps_fix.
+  (* the application is the one case that recurses *)
+  rw (head_tapp (mk_app_annot na sA sB A B a) f). exact (snd IHh).
+Qed.
+
+Lemma whne_not_value_former Γ t :
+  normal_derivation Σ (nj_whne Γ t) -> value_former t = false.
+Proof. intro h. exact (fst (normal_derivation_whne_value _ h)). Qed.
+
+Lemma whne_not_mkApps_cofix Γ mfix idx args :
+  normal_derivation Σ (nj_whne Γ (mkApps (tCoFix mfix idx) args)) -> False.
+Proof.
+  intro h.
+  pose proof (snd (normal_derivation_whne_value _ h)) as hh.
+  unfold head_cofix in hh. rw head_mkApps in hh. cbn in hh. discriminate hh.
+Qed.
+
 (** * A fixpoint block applied to a spine steps one way only
 
     This is the one overlap that the value argument does not settle.  Nothing
@@ -287,13 +320,16 @@ Proof.
   rw hr in hr'. discriminate hr'.
 Qed.
 
-(** Two applications of one contraction to a single node agree, because the
-    data each carries is a function of the node.  For an irrelevant case
-    that is not immediate: the reduct is built from the declared block, its
-    constructor and the branch, and the record pins all three. *)
-Lemma ic_reduct_unique {Γ ci p c brs}
+(** An [irrelevant_case_data] is not a proposition, but the four components
+    the record derives everything from are a function of the node:
+    [declared_inductive_inj] identifies the two declarations, and the
+    one-constructor and one-branch conditions then pin the constructor and
+    the branch.  Only the sort escapes, and that would need unicity of
+    typing. *)
+Lemma ic_components_unique {Γ ci p c brs}
     (d d' : irrelevant_case_data Σ Γ ci p c brs) :
-  ic_reduct d = ic_reduct d'.
+  (ic_mdecl d' = ic_mdecl d) * (ic_idecl d' = ic_idecl d)
+  * (ic_cdecl d' = ic_cdecl d) * (ic_branch d' = ic_branch d).
 Proof.
   pose proof (ic_declared d) as hd. pose proof (ic_declared d') as hd'.
   pose proof hd as hdg. pose proof hd' as hdg'.
@@ -306,7 +342,41 @@ Proof.
      composed rather than rewritten with *)
   assert (eBr : ic_branch d = ic_branch d')
     by (pose proof (eq_trans (eq_sym eb) eb') as ee; now injection ee).
-  unfold ic_reduct. rw -eMd eCd eBr. reflexivity.
+  now repeat split.
+Qed.
+
+(** Hence everything the two contractions of an irrelevant case compare or
+    produce agrees. *)
+Lemma ic_reduct_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_reduct d = ic_reduct d'.
+Proof.
+  destruct (ic_components_unique d d') as [[[eMd eId] eCd] eBr].
+  unfold ic_reduct. rw eMd eCd eBr. reflexivity.
+Qed.
+
+Lemma ic_context_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_context d = ic_context d'.
+Proof.
+  destruct (ic_components_unique d d') as [[[eMd eId] eCd] eBr].
+  unfold ic_context. rw eMd eId eCd eBr. reflexivity.
+Qed.
+
+Lemma ic_left_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_left d = ic_left d'.
+Proof.
+  destruct (ic_components_unique d d') as [[[eMd eId] eCd] eBr].
+  unfold ic_left. rw eMd eId eCd eBr. reflexivity.
+Qed.
+
+Lemma ic_right_unique {Γ ci p c brs}
+    (d d' : irrelevant_case_data Σ Γ ci p c brs) :
+  ic_right d = ic_right d'.
+Proof.
+  destruct (ic_components_unique d d') as [[[eMd eId] eCd] eBr].
+  unfold ic_right. rw eMd eId eCd eBr. reflexivity.
 Qed.
 
 (** Inducting on the first derivation settles the two fixpoint rules
@@ -398,16 +468,31 @@ Lemma weak_head_step_unique Γ t u v :
   normal_derivation Σ (nj_step Γ t v) -> u = v.
 Proof. intro h. exact (normal_derivation_step_unique _ h v). Qed.
 
-(** A term has at most one deep normal form, up to the comparison.  Needed at
-    [cumul_Refl], where the two derivations normalize the same term, and at
-    every congruence, where a component's two normalizations are not the ones
-    the induction picked.  The choices in a normalization are the reduction
-    it begins with, which the previous statement pins down, and the sort and
-    type form it is read at, which unicity of typing pins down. *)
+(** A term has at most one deep normal form, up to the comparison.  Needed
+    at [cumul_Refl], where the two derivations normalize the same term, and
+    at every congruence, where a component's two normalizations are not the
+    ones the induction picked.  The choices a normalization makes are the
+    reduction it begins with, which [weak_head_step_unique] pins down, and
+    the sort and type form it is read at, which unicity of typing pins
+    down. *)
 Definition DeepNormalUnique : Type :=
   forall Γ t A n m nA mA s s',
     deep_normal Σ Γ t n A nA s ->
     deep_normal Σ Γ t m A mA s' ->
     normal_form_eqb Σ n m = true.
+
+(** Getting there goes through "a weak-head normal form does not step", and
+    that statement is NOT a corollary of determinism: it has to be proved
+    together with uniqueness, in one induction over [normal_derivation].
+
+    The reason is a single pair of rules.  [dn_whne_case_irrel] leaves an
+    irrelevant case stuck because the two sides of its branch comparison
+    have normal forms that [normal_form_eqb] separates, and [dn_iota_irrel]
+    contracts the same node because they have normal forms it identifies.
+    Ruling that out means knowing that [ic_left] and [ic_right] have ONE
+    normal form up to the comparison, which is uniqueness at a subterm.
+    [ic_left_unique] and [ic_right_unique] supply the other half, that the
+    two rules are comparing the same two terms, and
+    [normal_form_eqb_compat] then turns the two verdicts into one. *)
 
 End Complete.
