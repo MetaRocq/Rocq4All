@@ -899,6 +899,42 @@ Proof.
     eapply huniq; eassumption.
 Qed.
 
+Lemma irrelevant_iota_not_whne_local
+    {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs)
+    nl nr :
+  (forall m s', deep_type Σ (ic_context d) (ic_left d) m s' ->
+    normal_form_eqb Σ nl m = true) ->
+  (forall m s', deep_type Σ (ic_context d) (ic_right d) m s' ->
+    normal_form_eqb Σ nr m = true) ->
+  normal_form_eqb Σ nl nr = true ->
+  whne Σ Γ (tCase ci p c brs) -> False.
+Proof.
+  intros luniq runiq eguard hw.
+  depelim hw.
+  all: try (exact (relevance_absurd d0 (ic_declared d) e
+    (ic_relevance d))).
+  all: try (pose proof (ic_one_branch d) as eb; congruence).
+  all: try head_absurd.
+  pose proof (irrelevant_case_guard_unique_local d d0
+    nl nr nl0 nr0 luniq runiq hw1 hw2) as eg.
+  congruence.
+Qed.
+
+Lemma irrelevant_iota_not_whnf_local
+    {Γ ci p c brs} (d : irrelevant_case_data Σ Γ ci p c brs)
+    nl nr :
+  (forall m s', deep_type Σ (ic_context d) (ic_left d) m s' ->
+    normal_form_eqb Σ nl m = true) ->
+  (forall m s', deep_type Σ (ic_context d) (ic_right d) m s' ->
+    normal_form_eqb Σ nr m = true) ->
+  normal_form_eqb Σ nl nr = true ->
+  whnf Σ Γ (tCase ci p c brs) -> False.
+Proof.
+  intros luniq runiq eguard hw. depelim hw.
+  - exact (irrelevant_iota_not_whne_local d nl nr
+      luniq runiq eguard hw).
+Qed.
+
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
