@@ -102,6 +102,26 @@ Definition WeakHeadStepUnique : Type :=
     normal_derivation Σ (nj_step Γ t v) ->
     u = v.
 
+(** Inducting on the first derivation and inverting the second leaves, after
+    [step_not_value_former] and the head argument above have run, five kinds
+    of goal, and nothing else:
+
+    - two applications of ONE rule, where a lookup decides the reduct:
+      [nth_error] of the context, of the constants, of the branches or of the
+      constructor's arguments;
+    - a contraction against the congruence below it, at a scrutinee of the
+      form [mkApps (tCoFix mfix idx) args].  A cofixpoint applied to a spine
+      does not step, but unlike the value formers this needs an induction on
+      the spine, since with a nonempty one the term IS an application;
+    - the relevant case rules against the irrelevant one, told apart by
+      [ind_relevance] once [declared_inductive_inj] identifies the two
+      declarations, which is where [wf] enters;
+    - two spines with the same head, where [mkApps_notApp_inj] aligns them;
+    - two [irrelevant_case_data] for one node, whose reducts must agree.
+      [declared_inductive_inj] identifies the declarations and
+      [ic_one_constructor] and [ic_one_branch] then pin the constructor and
+      the branch, so [ic_reduct] is a function of the node after all. *)
+
 (** A term has at most one deep normal form, up to the comparison.  Needed at
     [cumul_Refl], where the two derivations normalize the same term, and at
     every congruence, where a component's two normalizations are not the ones
