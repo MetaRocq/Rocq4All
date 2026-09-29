@@ -3632,4 +3632,41 @@ Proof.
       (dn_red_term Σ Γ u w A' s t1 htu hru ht2_2 hcu) ht3 e) hu).1.
 Qed.
 
+(** The reduction rules whose weak-head step needs nothing beyond what the
+    conversion rule already names.  [dn_beta] and [dn_zeta] have no premises
+    at all, and the other two ask for the lookup the rule performed. *)
+Lemma complete_beta_case Γ na sA sB A B na' sA' sB' A' B' b a T :
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (b{0 := a}) T ->
+  ComparisonCompleteAt Γ
+    (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (b{0 := a}) T.
+Proof.
+  intro h. apply (comparison_complete_step _ _ _ _ h). constructor.
+Qed.
+
+Lemma complete_zeta_case Γ na sB b B t T U :
+  cumulSpec0 typing Σ Γ Conv (tLetIn na sB b B t T) (t{0 := b}) U ->
+  ComparisonCompleteAt Γ (tLetIn na sB b B t T) (t{0 := b}) U.
+Proof.
+  intro h. apply (comparison_complete_step _ _ _ _ h). constructor.
+Qed.
+
+Lemma complete_rel_case Γ i decl body T :
+  nth_error Γ i = Some decl -> decl.(decl_body) = Some body ->
+  cumulSpec0 typing Σ Γ Conv (tRel i) (lift0 (S i) body) T ->
+  ComparisonCompleteAt Γ (tRel i) (lift0 (S i) body) T.
+Proof.
+  intros hn hb h. apply (comparison_complete_step _ _ _ _ h).
+  apply dn_rel. rw hn. cbn. now rw hb.
+Qed.
+
+Lemma complete_delta_case Γ c decl body u T :
+  declared_constant Σ c decl -> decl.(cst_body) = Some body ->
+  cumulSpec0 typing Σ Γ Conv (tConst c u) body@[u] T ->
+  ComparisonCompleteAt Γ (tConst c u) body@[u] T.
+Proof.
+  intros hd hb h. apply (comparison_complete_step _ _ _ _ h).
+  now apply (dn_delta Σ Γ c decl body u).
+Qed.
+
 End ComparisonStructuralRules.
