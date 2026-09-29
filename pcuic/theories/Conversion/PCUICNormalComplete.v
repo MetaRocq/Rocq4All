@@ -257,6 +257,58 @@ Proof.
       rw app_comm_cons app_assoc. symmetry. now rw mkApps_app.
 Qed.
 
+
+(** Which of the two fixpoint rules a step of a fix application used.  The
+    application congruence hides the rule one spine down, so the premises
+    that tell the two apart have to be propagated out of it; this is what
+    lets a stuck fixpoint be told apart from a reducible one. *)
+Definition fix_cases_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t _ =>
+      forall mfix idx args narg fn,
+        t = mkApps (tFix mfix idx) args ->
+        unfold_fix mfix idx = Some (narg, fn) ->
+        ∑ a, (nth_error args narg = Some a) *
+          (((is_constructor narg (map aa_arg args) = true) *
+            (∑ Targ, typing Σ Γ a.(aa_arg) Targ * is_relevant typing Σ Γ Targ))
+           + (∑ a', normal_derivation Σ (nj_step Γ a.(aa_arg) a')))
+  | _ => unit
+  end.
+
+Lemma normal_derivation_step_fix_cases j (h : normal_derivation Σ j) :
+  fix_cases_property j.
+Proof.
+  induction h; cbn [fix_cases_property] in *; try exact tt.
+  all: intros mfix' idx' args' narg' fn' hargs hunf.
+  all: try head_absurd.
+  - (* the contraction names the argument and its relevance itself *)
+    apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he.
+    assert (eu : narg = narg' /\ fn = fn') by (rw hunf in e; now noconf e).
+    destruct eu as [-> ->].
+    exists a. split; [exact e1|]. left. split; [exact e0|].
+    exists Targ. split; [exact t0|exact i].
+  - (* the argument congruence names the step *)
+    apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he.
+    assert (eu : narg = narg' /\ fn = fn') by (rw hunf in e; now noconf e).
+    destruct eu as [-> ->].
+    exists a. split.
+    + rw nth_error_app_ge; [lia|].
+      replace (narg' - #|pre|) with 0 by lia. reflexivity.
+    + right. exists a'. exact h.
+  - (* the shorter spine already reaches the recursive argument *)
+    destruct args' as [|x args'] using rev_ind; [discriminate hargs|clear IHargs'].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (normal_derivation_step_fix _ h _ _ _ _ _ eq_refl hunf) as [hlt _].
+    destruct (IHh _ _ _ _ _ eq_refl hunf) as [a [hnth hcase]].
+    exists a. split; [rw nth_error_app_lt; [lia|exact hnth]|].
+    destruct hcase as [[hc hT]|hstep]; [left|right; exact hstep].
+    split; [|exact hT].
+    unfold is_constructor in *.
+    rw map_app nth_error_app_lt; [len; lia|]. exact hc.
+Qed.
+
 End StepValues.
 
 (** A contraction and the congruence below it never both apply: the
@@ -666,6 +718,37 @@ Theorem sort_of_type_unique {Γ A s s'} :
   compare_sort Σ Conv s s'.
 Proof.
   intros h h'. exact (chain_sorts (typing_unique wfΣ Γ A _ _ h h')).
+Qed.
+
+
+(** The two forms sort uniqueness is used in.  Each is what separates one
+    pair of rules that would otherwise both apply to the same term. *)
+Lemma compare_sort_relevance pb s s' :
+  compare_sort Σ pb s s' -> relevance_of_sort s = relevance_of_sort s'.
+Proof. destruct pb, s, s'; cbn; try now idtac. Qed.
+
+Lemma compare_sort_is_prop pb s s' :
+  compare_sort Σ pb s s' -> Sort.is_prop s = Sort.is_prop s'.
+Proof. destruct pb, s, s'; cbn; try now idtac. Qed.
+
+(** A term whose type lives in [sProp] is read as a proof and one whose type
+    does not is read through its head, so [dn_normal_proof] and
+    [dn_normal_red] never both apply. *)
+Lemma sort_is_prop_unique {Γ A s s'} :
+  typing Σ Γ A (tSort s) -> typing Σ Γ A (tSort s') ->
+  Sort.is_prop s = Sort.is_prop s'.
+Proof.
+  intros h h'. exact (compare_sort_is_prop _ _ _ (sort_of_type_unique h h')).
+Qed.
+
+(** A fixpoint contracts at a relevant recursive argument and is stuck at an
+    irrelevant one, so [dn_fix] and [dn_whne_fix_irrel] never both apply. *)
+Lemma relevance_not_irrelevance {Γ A} :
+  is_relevant typing Σ Γ A -> is_irrelevant typing Σ Γ A -> False.
+Proof.
+  intros [s [hs hr]] [s' [hs' hr']].
+  pose proof (compare_sort_relevance _ _ _ (sort_of_type_unique hs hs')) as e.
+  congruence.
 Qed.
 
 (** A term has at most one deep normal form, up to the comparison.  Needed
