@@ -1959,6 +1959,56 @@ Proof.
   exact (hargs _ _ _ _ _ h2 h'2).
 Qed.
 
+Lemma normal_whnf_function_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ f na sA sB A B n m nA mA s s' :
+  deep_normal_whnf Σ Γ f n (tProd na sA sB A B) nA s ->
+  deep_normal_whnf Σ Γ f m (tProd na sA sB A B) mA s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'; try contradiction.
+  cbn [normal_form_eqb]. rw eqb_refl !normal_sort_eqb_refl.
+  rw (htype _ _ _ _ _ _ h1 h'1)
+     (htype _ _ _ _ _ _ h2 h'2)
+     (hterm _ _ _ _ _ _ _ _ _ h3 h'3).
+  reflexivity.
+Qed.
+
+Lemma normal_whnf_construct_unique (hargs : ArgsNormalUnique)
+    Γ i k u args ind v params n m nI mI s s' :
+  deep_normal_whnf Σ Γ (tConstruct i k u args) n
+    (tInd ind v params) nI s ->
+  deep_normal_whnf Σ Γ (tConstruct i k u args) m
+    (tInd ind v params) mI s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'. depelim h; depelim h'; try contradiction.
+  all: try (match goal with
+       | H : normal_derivation Σ (nj_neutral _ (tConstruct _ _ _ _) _ _ _) |- _ =>
+           pose proof (neutral_not_value_former _ _ _ _ _ H) as hv;
+           discriminate hv
+       end).
+  all: try head_absurd.
+  1:{ pose proof d as dg. pose proof d0 as dg0.
+      unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+      destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+      cbn [normal_form_eqb].
+      rw !eqb_refl (normal_form_eqb_refl _ (normal_instance u)).
+      exact (hargs _ _ _ _ _ h2 h'2). }
+  all: try (exfalso;
+    pose proof (declared_constructor_inductive' d) as dg;
+    pose proof (declared_constructor_inductive' d0) as dg0;
+    unshelve eapply declared_inductive_to_gen in dg, dg0; tea;
+    destruct (declared_inductive_inj dg dg0) as [_ ->];
+    congruence).
+  pose proof d as dg. pose proof d0 as dg0.
+  unshelve eapply declared_constructor_to_gen in dg, dg0; tea.
+  destruct (declared_constructor_inj dg dg0) as [-> [-> ->]].
+  cbn [normal_form_eqb].
+  rw !eqb_refl (normal_form_eqb_refl _ (normal_instance v)).
+  exact (hargs _ _ _ _ _ h2 h'2).
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
