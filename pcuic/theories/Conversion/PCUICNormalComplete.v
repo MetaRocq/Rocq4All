@@ -42,6 +42,20 @@ Proof.
   rw -eh in e. discriminate e.
 Qed.
 
+(** A node whose head is a fixpoint or a cofixpoint block is not one of the
+    nodes the other rules match on, and with a nonempty spine that cannot be
+    read off the node's own constructor, so the two HEADS are compared. *)
+Ltac head_absurd :=
+  match goal with
+  | H : _ = mkApps (tFix _ _) _ |- _ => apply (f_equal head) in H
+  | H : mkApps (tFix _ _) _ = _ |- _ => apply (f_equal head) in H
+  | H : _ = mkApps (tCoFix _ _) _ |- _ => apply (f_equal head) in H
+  | H : mkApps (tCoFix _ _) _ = _ |- _ => apply (f_equal head) in H
+  end;
+  match goal with
+  | H : head _ = head _ |- _ => rw ?head_mkApps in H; cbn in H; discriminate H
+  end.
+
 Section StepValues.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
@@ -108,18 +122,12 @@ Definition fix_step_property (j : normalization_judgment) : Type :=
   | _ => unit
   end.
 
-Ltac fix_head_absurd :=
-  match goal with
-  | H : _ = mkApps (tFix _ _) _ |- _ =>
-      apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H
-  end.
-
 Lemma normal_derivation_step_fix j (h : normal_derivation Σ j) :
   fix_step_property j.
 Proof.
   induction h; cbn [fix_step_property] in *; try exact tt.
   all: intros mfix' idx' args' narg' fn' hargs hunf.
-  all: try fix_head_absurd.
+  all: try head_absurd.
   - (* the contraction itself: the two spines are the same one *)
     apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
     noconf he. rw hunf in e. noconf e.
@@ -178,7 +186,7 @@ Lemma normal_derivation_step_fix_arg j (h : normal_derivation Σ j) :
 Proof.
   induction h; cbn [fix_arg_step_property] in *; try exact tt.
   all: intros mfix' idx' pre' a'' suffix' narg' fn' a3 hargs hunf hpre hstep huniq.
-  all: try fix_head_absurd.
+  all: try head_absurd.
   - (* the contraction: the recursive argument is a constructor, so a value *)
     exfalso.
     apply mkApps_notApp_inj in hargs as [he ->]; [| reflexivity | reflexivity].
@@ -216,6 +224,18 @@ Qed.
 
 End StepValues.
 
+(** A contraction and the congruence below it never both apply: the
+    congruence asks the very subterm the contraction matched on to step, and
+    that subterm is a value, or a cofixpoint applied to a spine. *)
+Ltac step_absurd :=
+  exfalso;
+  match goal with
+  | H : normal_derivation _ (nj_step _ (mkApps (tCoFix _ _) _) _) |- _ =>
+      exact (step_not_mkApps_cofix _ _ _ _ _ H)
+  | H : normal_derivation _ (nj_step _ _ _) |- _ =>
+      pose proof (step_not_value_former _ _ _ H) as hvf; discriminate hvf
+  end.
+
 Section Complete.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 
@@ -247,23 +267,12 @@ Definition DeepNormalComparisonComplete : Type :=
     cumulSpec0 typing Σ Γ Conv t u A ->
     normal_form_eqb Σ n m = true.
 
-(** * Two facts the induction rests on, to be PROVED here and not assumed *)
+(** * Two facts the induction rests on, PROVED here and not assumed
 
-(** A weak-head step is deterministic.  Every reduction rule of the
-    conversion contracts a redex, and the normalization of that redex begins
-    by contracting it too, so the two meet as soon as the two contractions
-    agree.
-
-    The rules overlap only apparently.  A congruence step asks its subterm to
-    step, and none of the values a contraction rule matches on does; the two
-    case contractions are told apart by the relevance of the declared
-    inductive, which [dn_iota] fixes to [Relevant] and [irrelevant_case_data]
-    to [Irrelevant], so identifying the two declarations needs [wf]. *)
-Definition WeakHeadStepUnique : Type :=
-  forall Γ t u v,
-    normal_derivation Σ (nj_step Γ t u) ->
-    normal_derivation Σ (nj_step Γ t v) ->
-    u = v.
+    The first is that a weak-head step is deterministic.  Every reduction
+    rule of the conversion contracts a redex, and the normalization of that
+    redex begins by contracting it too, so the two meet as soon as the two
+    contractions agree. *)
 
 (** The two case contractions fix opposite relevances for the inductive they
     eliminate, so identifying the two declarations rules one of them out. *)
@@ -300,25 +309,94 @@ Proof.
   unfold ic_reduct. rw -eMd eCd eBr. reflexivity.
 Qed.
 
-(** Inducting on the first derivation and inverting the second leaves, after
-    [step_not_value_former] and the head argument above have run, five kinds
-    of goal, and nothing else:
+(** Inducting on the first derivation settles the two fixpoint rules
+    outright, by the two lemmas of the previous section.  Inverting the
+    second derivation in the remaining cases leaves, after
+    [step_not_value_former] and [step_not_mkApps_cofix] have run, one rule
+    against itself, where a lookup decides the reduct, and the relevant case
+    rules against the irrelevant one, told apart by [ind_relevance] once
+    [declared_inductive_inj] has identified the two declarations, which is
+    where [wf] enters. *)
+(** The two case contractions never both apply: [dn_iota] and [dn_step_case]
+    fix the eliminated inductive to [Relevant] and [irrelevant_case_data] to
+    [Irrelevant], so identifying the two declarations rules one of them out. *)
+Ltac relevance_clash :=
+  exfalso;
+  match goal with
+  | Hd : declared_inductive _ _ _ ?id, Hr : ind_relevance ?id = Relevant,
+    D : irrelevant_case_data _ _ _ _ _ _ |- _ =>
+      exact (relevance_absurd Hd (ic_declared D) Hr (ic_relevance D))
+  end.
 
-    - two applications of ONE rule, where a lookup decides the reduct:
-      [nth_error] of the context, of the constants, of the branches or of the
-      constructor's arguments;
-    - a contraction against the congruence below it, at a scrutinee of the
-      form [mkApps (tCoFix mfix idx) args].  A cofixpoint applied to a spine
-      does not step, but unlike the value formers this needs an induction on
-      the spine, since with a nonempty one the term IS an application;
-    - the relevant case rules against the irrelevant one, told apart by
-      [ind_relevance] once [declared_inductive_inj] identifies the two
-      declarations, which is where [wf] enters;
-    - two spines with the same head, where [mkApps_notApp_inj] aligns them;
-    - two [irrelevant_case_data] for one node, whose reducts must agree.
-      [declared_inductive_inj] identifies the declarations and
-      [ic_one_constructor] and [ic_one_branch] then pin the constructor and
-      the branch, so [ic_reduct] is a function of the node after all. *)
+(** Two cofixpoint unfoldings of one scrutinee: align the spines, and the
+    two [unfold_cofix] equations then agree. *)
+Ltac cofix_spine_inj :=
+  match goal with
+  | H : mkApps (tCoFix _ _) _ = mkApps (tCoFix _ _) _ |- _ =>
+      apply mkApps_notApp_inj in H as [he <-]; [| reflexivity | reflexivity];
+      noconf he
+  end.
+
+Definition step_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t u => forall v, normal_derivation Σ (nj_step Γ t v) -> u = v
+  | _ => unit
+  end.
+
+Lemma normal_derivation_step_unique j (h : normal_derivation Σ j) :
+  step_unique_property j.
+Proof.
+  induction h; cbn [step_unique_property] in *; try exact tt.
+  all: intros v hv.
+  (* the two fixpoint rules read their reduct off the SECOND derivation and
+     need no inversion at all *)
+  10:{ symmetry.
+       exact (snd (normal_derivation_step_fix _ hv _ _ _ _ _ eq_refl e) e0). }
+  10:{ symmetry.
+       exact (normal_derivation_step_fix_arg _ hv _ _ _ _ _ _ _ _
+                eq_refl e e0 h (fun w hw => eq_sym (IHh w hw))). }
+  all: depelim hv.
+  all: try reflexivity.
+  all: try head_absurd.
+  all: try step_absurd.
+  all: try relevance_clash.
+  (* one rule against itself: a lookup, or the induction hypothesis, decides
+     the reduct *)
+  all: try (now f_equal; congruence).
+  all: try (now f_equal; eauto).
+  all: try (now apply ic_reduct_unique).
+  all: try (now cofix_spine_inj; f_equal; congruence).
+  - (* two unfoldings of one constant *)
+    pose proof d as dg. pose proof d0 as dg0.
+    unshelve eapply declared_constant_to_gen in dg, dg0; tea.
+    rw (declared_constant_inj _ _ dg dg0) in e. rw e in e0. now noconf e0.
+  - (* the application congruence against the fixpoint contraction: put the
+       congruence back together and let the spine lemma read the reduct *)
+    assert (hfull : normal_derivation Σ (nj_step Γ (tApp na sA sB A B f a)
+        (tApp na sA sB A B f' a))) by now constructor.
+    exact (snd (normal_derivation_step_fix _ hfull _ _ _ _ _ H e) e0).
+  - (* the application congruence against the argument congruence: either the
+       shorter spine no longer reaches the recursive argument, and then it
+       cannot step, or it does and the induction hypothesis applies to it *)
+    destruct suffix as [|y suf] using rev_ind; [|clear IHsuf].
+    + exfalso.
+      rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+      destruct (normal_derivation_step_fix _ h _ _ _ _ _ eq_refl e) as [hlt _].
+      lia.
+    + rw app_comm_cons app_assoc mkApps_app in H. cbn in H.
+      unfold mkApp in H. noconf H.
+      assert (hshort : normal_derivation Σ (nj_step Γ
+          (mkApps (tFix mfix idx) (pre ++ a0 :: suf))
+          (mkApps (tFix mfix idx) (pre ++ mk_app_annot a0.(aa_name)
+             a0.(aa_sdom) a0.(aa_scod) a0.(aa_dom) a0.(aa_cod) a' :: suf))))
+        by (eapply dn_fix_arg; eassumption).
+      rw (IHh _ hshort) app_comm_cons app_assoc. symmetry. now rw mkApps_app.
+Qed.
+
+Lemma weak_head_step_unique Γ t u v :
+  normal_derivation Σ (nj_step Γ t u) ->
+  normal_derivation Σ (nj_step Γ t v) -> u = v.
+Proof. intro h. exact (normal_derivation_step_unique _ h v). Qed.
 
 (** A term has at most one deep normal form, up to the comparison.  Needed at
     [cumul_Refl], where the two derivations normalize the same term, and at
