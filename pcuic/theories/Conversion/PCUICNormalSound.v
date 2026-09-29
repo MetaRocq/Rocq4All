@@ -199,8 +199,8 @@ Definition DeepNeutralContextComparisonAt {cf : checker_flags}
     (Σ : global_env_ext) (n : normal_form) : Type :=
   forall Γ Δ t u A B s s' m,
     normal_ctx_bridge Σ Γ Δ ->
-    normal_derivation Σ (nj_neutral Γ t n A s) ->
-    normal_derivation Σ (nj_neutral Δ u m B s') ->
+    deep_neutral Σ Γ t n A s ->
+    deep_neutral Σ Δ u m B s' ->
     normal_form_eqb Σ n m = true ->
     cumulSpec0 typing Σ Γ Conv t u A.
 
@@ -770,7 +770,7 @@ Qed.
 
 Lemma deep_type_reduction_certificate {cf : checker_flags} Σ Γ A n s :
   deep_type Σ Γ A n s ->
-  ∑ B, normal_derivation Σ (nj_red_type Γ A B s) ×
+  ∑ B, deep_red_type Σ Γ A B s ×
     deep_type_whnf Σ Γ B n s.
 Proof.
   intro h. unfold deep_type in h. depelim h.
@@ -827,7 +827,7 @@ Lemma deep_type_whnf_neutral_inv {cf : checker_flags}
   neutral_nf n = true ->
   deep_type_whnf Σ Γ T n S ->
   ∑ s' U,
-    normal_derivation Σ (nj_neutral Γ T n (tSort s') U) ×
+    deep_neutral Σ Γ T n (tSort s') U ×
     normal_sort_eqb Σ S s' = true.
 Proof.
   intros hn h. unfold deep_type_whnf in h.
@@ -846,7 +846,7 @@ Lemma deep_type_ind_source {cf : checker_flags}
     {Σ : global_env_ext} Γ A i u nargs S :
   deep_type Σ Γ A (nfInd i (normal_instance u) nargs) S ->
   ∑ args mdecl idecl,
-    normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ×
+    deep_red_type Σ Γ A (tInd i u args) S ×
     declared_inductive Σ i mdecl idecl ×
     typing Σ Γ (tInd i u args) (tSort S) ×
     normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
@@ -889,7 +889,7 @@ Lemma deep_type_ind_source_consistent {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ A i u nargs S :
   deep_type Σ Γ A (nfInd i (normal_instance u) nargs) S ->
   ∑ args mdecl idecl,
-    normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ×
+    deep_red_type Σ Γ A (tInd i u args) S ×
     declared_inductive Σ i mdecl idecl ×
     consistent_instance_ext Σ mdecl.(ind_universes) u ×
     typing Σ Γ (tInd i u args) (tSort S) ×
@@ -945,7 +945,7 @@ Lemma deep_type_reduction_comparison_step
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     {Γ Δ A A' B n m S S'} :
   normal_ctx_bridge Σ Γ Δ ->
-  normal_derivation Σ (nj_red_type Γ A A' S) ->
+  deep_red_type Σ Γ A A' S ->
   deep_type_whnf Σ Γ A' n S ->
   deep_type Σ Δ B m S' ->
   normal_form_eqb Σ n m = true ->
@@ -1183,8 +1183,8 @@ Lemma deep_normal_context_conversion_of_reducts
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     Γ Δ t w t' w' TL TR T s s' :
   normal_ctx_bridge Σ Γ Δ ->
-  normal_derivation Σ (nj_red_term Γ t t' TL s) ->
-  normal_derivation Σ (nj_red_term Δ w w' TR s') ->
+  deep_red_term Σ Γ t t' TL s ->
+  deep_red_term Σ Δ w w' TR s' ->
   cumulSpec0 typing Σ Γ Conv t' w' TL ->
   typing Σ Γ t T ->
   cumulSpec0 typing Σ Γ Conv t w T.
@@ -1544,8 +1544,8 @@ Lemma normal_ind_context_reduction_comparison_from_args
   consistent_instance_ext Σ md.(ind_universes) u ->
   consistent_instance_ext Σ md.(ind_universes) v ->
   normal_sort_eqb Σ S id.(ind_sort)@[u] = true ->
-  normal_derivation Σ (nj_red_type Γ A (tInd i u args) S) ->
-  normal_derivation Σ (nj_red_type Δ B (tInd i v args') S') ->
+  deep_red_type Σ Γ A (tInd i u args) S ->
+  deep_red_type Σ Δ B (tInd i v args') S' ->
   normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
   cumul_ctx_inst (fun Γ t u T => cumulSpec0 typing Σ Γ Conv t u T)
     Γ args args' (List.rev (ind_telescope md id u)) ->
@@ -1663,8 +1663,8 @@ Lemma deep_normal_product_reduction_certificate {cf : checker_flags}
     (Σ : global_env_ext) Γ t A nA s r sa sb nDom nCod :
   deep_normal Σ Γ t (nfProd r sa sb nDom nCod) A nA s ->
   ∑ t' na Dom Cod S,
-    normal_derivation Σ (nj_red_type Γ A (tSort S) s) ×
-    normal_derivation Σ (nj_red_term Γ t t' (tSort S) s) ×
+    deep_red_type Σ Γ A (tSort S) s ×
+    deep_red_term Σ Γ t t' (tSort S) s ×
     t' = tProd na sa sb Dom Cod ×
     na.(binder_relevance) = r ×
     deep_normal_whnf Σ Γ t'
@@ -1719,7 +1719,7 @@ Definition neutral_certificate_prop {cf : checker_flags}
   | nj_normal_whnf Γ t n _ nA _ =>
       neutral_nf n = true ->
       ∑ A' nA' s',
-        normal_derivation Σ (nj_neutral Γ t n A' s') ×
+        deep_neutral Σ Γ t n A' s' ×
         deep_type Σ Γ A' nA' s' ×
         normal_form_eqb Σ nA nA' = true
   | _ => unit
@@ -1739,7 +1739,7 @@ Lemma deep_normal_whnf_neutral_certificate {cf : checker_flags}
   neutral_nf n = true ->
   deep_normal_whnf Σ Γ t n A nA s ->
   ∑ A' nA' s',
-    normal_derivation Σ (nj_neutral Γ t n A' s') ×
+    deep_neutral Σ Γ t n A' s' ×
     deep_type Σ Γ A' nA' s' ×
     normal_form_eqb Σ nA nA' = true.
 Proof. intros hn h. exact (normal_derivation_neutral_certificate Σ _ h hn). Qed.
@@ -1749,8 +1749,8 @@ Lemma deep_normal_neutral_reduction_certificate {cf : checker_flags}
   neutral_nf n = true ->
   deep_normal Σ Γ t n A nA s ->
   ∑ t' T A' nA' s',
-    normal_derivation Σ (nj_red_term Γ t t' T s) ×
-    normal_derivation Σ (nj_neutral Γ t' n A' s') ×
+    deep_red_term Σ Γ t t' T s ×
+    deep_neutral Σ Γ t' n A' s' ×
     deep_type Σ Γ A' nA' s' ×
     normal_form_eqb Σ nA nA' = true.
 Proof.
@@ -1763,12 +1763,12 @@ Qed.
 
 Lemma normal_derivation_neutral_app_inv {cf : checker_flags}
     {Σ : global_env_ext} {Γ t r sa sb nf nA nB narg T s} :
-  normal_derivation Σ (nj_neutral Γ t (nfApp r sa sb nf nA nB narg) T s) ->
+  deep_neutral Σ Γ t (nfApp r sa sb nf nA nB narg) T s ->
   ∑ na A B f a S,
     t = tApp na sa sb A B f a ×
     na.(binder_relevance) = r ×
     lift_typing typing Σ Γ (j_vass_s na A sa) ×
-    normal_derivation Σ (nj_neutral Γ f nf (tProd na sa sb A B) S) ×
+    deep_neutral Σ Γ f nf (tProd na sa sb A B) S ×
     deep_type Σ Γ A nA sa ×
     deep_type Σ (Γ ,, vass na sa A) B nB sb ×
     deep_normal Σ Γ a narg A nA sa.
@@ -1837,7 +1837,7 @@ Qed.
 
 Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
     {Σ : global_env_ext} {Γ t p ni nparams sp nc T s} :
-  normal_derivation Σ (nj_neutral Γ t (nfProj p ni nparams sp nc) T s) ->
+  deep_neutral Σ Γ t (nfProj p ni nparams sp nc) T s ->
   ∑ u params c md id cd pd sr nI nfield,
     t = tProj p u params sp c ×
     ni = normal_instance u ×
@@ -1846,8 +1846,7 @@ Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
     deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr ×
     deep_args Σ Γ params
       (List.rev (subst_instance u (ind_params md : context))) nparams ×
-    normal_derivation Σ
-      (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr) ×
+    deep_neutral Σ Γ c nc (tInd p.(proj_ind) u params) sr ×
     deep_type Σ Γ
       (subst0 (c :: List.rev params) pd.(proj_type)@[u]) nfield sp ×
     compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) sp.
@@ -1934,7 +1933,7 @@ Lemma deep_normal_construct_positive_certificate {cf : checker_flags}
   k <> 0 ->
   deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
   ∑ args md id cd T,
-    normal_derivation Σ (nj_red_term Γ t (tConstruct i k u args) T s) ×
+    deep_red_term Σ Γ t (tConstruct i k u args) T s ×
     declared_constructor Σ (i, k) md id cd ×
     deep_args Σ Γ args (List.rev (cstr_telescope i md cd u)) nargs ×
     typing Σ Γ (tConstruct i k u args) T.
@@ -1954,7 +1953,7 @@ Lemma deep_normal_construct_nonrecord_certificate {cf : checker_flags}
   eta_record id = false ->
   deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
   ∑ args md' id' cd' T,
-    normal_derivation Σ (nj_red_term Γ t (tConstruct i k u args) T s) ×
+    deep_red_term Σ Γ t (tConstruct i k u args) T s ×
     declared_constructor Σ (i, k) md' id' cd' ×
     deep_args Σ Γ args (List.rev (cstr_telescope i md' cd' u)) nargs ×
     typing Σ Γ (tConstruct i k u args) T.
@@ -2049,7 +2048,7 @@ Lemma deep_normal_record_certificate {cf : checker_flags}
   eta_record id = true ->
   deep_normal Σ Γ t (nfConstruct ind 0 (normal_instance u) nargs) A nA s ->
   ∑ t' params md' id' cd',
-    normal_derivation Σ (nj_red_term Γ t t' (tInd ind u params) s) ×
+    deep_red_term Σ Γ t t' (tInd ind u params) s ×
     declared_constructor Σ (ind, 0) md' id' cd' ×
     typing Σ Γ t' (tInd ind u params) ×
     deep_type_whnf Σ Γ (tInd ind u params) nA s ×
@@ -2589,8 +2588,8 @@ Lemma deep_normal_ind_reduction_certificate {cf : checker_flags}
     (Σ : global_env_ext) Γ t A nA s i u nargs :
   deep_normal Σ Γ t (nfInd i (normal_instance u) nargs) A nA s ->
   ∑ t' args S,
-    normal_derivation Σ (nj_red_type Γ A (tSort S) s) ×
-    normal_derivation Σ (nj_red_term Γ t t' (tSort S) s) ×
+    deep_red_type Σ Γ A (tSort S) s ×
+    deep_red_term Σ Γ t t' (tSort S) s ×
     t' = tInd i u args ×
     deep_normal_whnf Σ Γ t'
       (nfInd i (normal_instance u) nargs) (tSort S) (nfSort S) s.
@@ -2632,7 +2631,7 @@ Lemma deep_normal_lambda_reduction_certificate {cf : checker_flags}
     (Σ : global_env_ext) Γ f A nA S r sa sb nDom nCod nBody :
   deep_normal Σ Γ f (nfLambda r sa sb nDom nCod nBody) A nA S ->
   ∑ f' T,
-    normal_derivation Σ (nj_red_term Γ f f' T S) ×
+    deep_red_term Σ Γ f f' T S ×
     deep_normal_whnf Σ Γ f' (nfLambda r sa sb nDom nCod nBody) T nA S.
 Proof.
   intro h. unfold deep_normal in h. depelim h; try discriminate.
@@ -2787,8 +2786,8 @@ Lemma normal_neutral_const_context_sound
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     Γ Δ f g A B s s' c u v :
   normal_ctx_bridge Σ Γ Δ ->
-  normal_derivation Σ (nj_neutral Γ f (nfConst c (normal_instance u)) A s) ->
-  normal_derivation Σ (nj_neutral Δ g (nfConst c (normal_instance v)) B s') ->
+  deep_neutral Σ Γ f (nfConst c (normal_instance u)) A s ->
+  deep_neutral Σ Δ g (nfConst c (normal_instance v)) B s' ->
   normal_form_eqb Σ (nfConst c (normal_instance u))
     (nfConst c (normal_instance v)) = true ->
   cumulSpec0 typing Σ Γ Conv f g A.
@@ -2853,10 +2852,8 @@ Theorem normal_neutral_app_comparison_step
   DeepNeutralContextComparisonAt Σ nf ->
   DeepNormalContextComparisonAt Σ nArg ->
   normal_ctx_bridge Σ Γ Δ ->
-  normal_derivation Σ
-    (nj_neutral Γ t (nfApp r sa sb nf nDom nCod nArg) T s) ->
-  normal_derivation Σ
-    (nj_neutral Δ u (nfApp r' sa' sb' mf mDom mCod mArg) T' s') ->
+  deep_neutral Σ Γ t (nfApp r sa sb nf nDom nCod nArg) T s ->
+  deep_neutral Σ Δ u (nfApp r' sa' sb' mf mDom mCod mArg) T' s' ->
   normal_form_eqb Σ (nfApp r sa sb nf nDom nCod nArg)
     (nfApp r' sa' sb' mf mDom mCod mArg) = true ->
   cumulSpec0 typing Σ Γ Conv t u T.
@@ -4411,7 +4408,7 @@ Qed.
     and the spine of arguments. *)
 Lemma normal_derivation_neutral_fix_inv {cf : checker_flags}
     {Σ : global_env_ext} {Γ t idx nds nargs T s} :
-  normal_derivation Σ (nj_neutral Γ t (nfFix idx nds nargs) T s) ->
+  deep_neutral Σ Γ t (nfFix idx nds nargs) T s ->
   ∑ mfix decl args A',
     t = mkApps (tFix mfix idx) args ×
     nth_error mfix idx = Some decl ×
@@ -4797,8 +4794,8 @@ Lemma normal_derivation_neutral_case_empty_inv {cf : checker_flags}
     {Γ t ind npar r pso ni nparams nctx nret nc T s md id} :
   declared_inductive Σ ind md id ->
   id.(ind_relevance) = Irrelevant ->
-  normal_derivation Σ (nj_neutral Γ t
-    (nfCase ind npar r pso ni nparams nctx nret nfNil nc nfNil) T s) ->
+  deep_neutral Σ Γ t
+    (nfCase ind npar r pso ni nparams nctx nret nfNil nc nfNil) T s ->
   ∑ ci p c md' id' nI,
     t = tCase ci p c [] ×
     ci.(ci_ind) = ind × ci.(ci_npar) = npar × ci.(ci_relevance) = r ×
@@ -4844,8 +4841,8 @@ Lemma normal_derivation_neutral_case_inv {cf : checker_flags}
      T s md id} :
   declared_inductive Σ ind md id ->
   id.(ind_relevance) = Relevant ->
-  normal_derivation Σ (nj_neutral Γ t
-    (nfCase ind npar r pso ni nparams nctx nret nbs nc nfNil) T s) ->
+  deep_neutral Σ Γ t
+    (nfCase ind npar r pso ni nparams nctx nret nbs nc nfNil) T s ->
   ∑ ci p c brs md' id' si sI nI Tc nTc,
     t = tCase ci p c brs ×
     ci.(ci_ind) = ind × ci.(ci_npar) = npar × ci.(ci_relevance) = r ×
@@ -4866,7 +4863,7 @@ Lemma normal_derivation_neutral_case_inv {cf : checker_flags}
     deep_type Σ (Γ ,,, case_predicate_context ci.(ci_ind) md' id' p)
       p.(preturn) nret s ×
     deep_branches Σ Γ ci md' id' p 0 id'.(ind_ctors) brs nbs ×
-    normal_derivation Σ (nj_neutral Γ c nc Tc si) ×
+    deep_neutral Σ Γ c nc Tc si ×
     deep_type_whnf Σ Γ
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sI ×
     deep_type Σ Γ Tc nTc si ×
@@ -4893,9 +4890,9 @@ Qed.
 Lemma normal_derivation_neutral_case_irrel_inv {cf : checker_flags}
     {Σ : global_env_ext}
     {Γ t ind npar r pso ni nparams nctx nret nbs nc nl nr T s} :
-  normal_derivation Σ (nj_neutral Γ t
+  deep_neutral Σ Γ t
     (nfCase ind npar r pso ni nparams nctx nret nbs nc
-      (nfCons nl (nfCons nr nfNil))) T s) ->
+      (nfCons nl (nfCons nr nfNil))) T s ->
   ∑ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nI,
     t = tCase ci p c brs ×
     ci.(ci_ind) = ind × ci.(ci_npar) = npar × ci.(ci_relevance) = r ×
@@ -5380,8 +5377,7 @@ Lemma deep_normal_cofix_certificate {cf : checker_flags}
     {Σ : global_env_ext} {Γ t A nA s idx nds nargs} :
   deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
   ∑ mfix decl args T TL,
-    normal_derivation Σ
-      (nj_red_term Γ t (mkApps (tCoFix mfix idx) args) TL s) ×
+    deep_red_term Σ Γ t (mkApps (tCoFix mfix idx) args) TL s ×
     nth_error mfix idx = Some decl ×
     typing Σ Γ (mkApps (tCoFix mfix idx) args) TL ×
     cofix_guard Σ Γ mfix ×
