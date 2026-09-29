@@ -2632,6 +2632,95 @@ Qed.
     two rules are comparing the same two terms, and
     [normal_form_eqb_compat] then turns the two verdicts into one. *)
 
+(** Inferred types can differ by reduction even when their normal forms
+    agree.  The neutral and spine cases therefore retain a common weak-head
+    reduct as part of the induction hypothesis. *)
+Definition whred_joinable Γ (A B : term) : Type :=
+  ∑ C, whred Σ Γ A C × whred Σ Γ B C.
+
+Lemma whred_trans {Γ t u v} :
+  whred Σ Γ t u -> whred Σ Γ u v -> whred Σ Γ t v.
+Proof.
+  unfold whred. intros h1 h2. remember (nj_red Γ t u) as j eqn:ej.
+  revert t u ej h2.
+  induction h1; intros tt uu ej h2; noconf ej.
+  - exact h2.
+  - eapply dn_red_step; [exact h1_1|exact (IHh1_2 _ _ eq_refl h2)].
+Qed.
+
+Lemma whred_prefix {Γ t u v} :
+  whred Σ Γ t u -> whred Σ Γ t v ->
+  whred Σ Γ u v + whred Σ Γ v u.
+Proof.
+  unfold whred. intros h1. remember (nj_red Γ t u) as j eqn:ej.
+  revert t u v ej.
+  induction h1; intros tt uu vv ej h2; noconf ej.
+  - left. exact h2.
+  - depelim h2.
+    + right. eapply dn_red_step; [exact h1_1|exact h1_2].
+    + pose proof (weak_head_step_unique _ _ _ _ h1_1 h2_1) as e.
+      subst. exact (IHh1_2 _ _ _ eq_refl h2_2).
+Qed.
+
+Lemma whred_joinable_refl {Γ A} : whred_joinable Γ A A.
+Proof. exists A. split; apply dn_red_refl. Qed.
+
+Lemma whred_joinable_sym {Γ A B} :
+  whred_joinable Γ A B -> whred_joinable Γ B A.
+Proof. intros [C [h1 h2]]. exists C. split; assumption. Qed.
+
+Lemma whred_joinable_red_l {Γ A A' B} :
+  whred Σ Γ A A' -> whred_joinable Γ A B ->
+  whred_joinable Γ A' B.
+Proof.
+  intros r [C [h1 h2]]. destruct (whred_prefix r h1) as [h|h].
+  - exists C. split; assumption.
+  - exists A'. split; [apply dn_red_refl|exact (whred_trans h2 h)].
+Qed.
+
+Lemma whred_joinable_red_r {Γ A B B'} :
+  whred Σ Γ B B' -> whred_joinable Γ A B ->
+  whred_joinable Γ A B'.
+Proof.
+  intros r h. apply whred_joinable_sym.
+  apply (whred_joinable_red_l r).
+  now apply whred_joinable_sym.
+Qed.
+
+Lemma whred_joinable_tProd {Γ na sA sB A B na' sA' sB' A' B'} :
+  whred_joinable Γ (tProd na sA sB A B)
+    (tProd na' sA' sB' A' B') ->
+  tProd na sA sB A B = tProd na' sA' sB' A' B'.
+Proof.
+  intros [C [h1 h2]].
+  pose proof (red_from_value_former Γ (tProd na sA sB A B) C
+    eq_refl h1) as e1.
+  pose proof (red_from_value_former Γ (tProd na' sA' sB' A' B') C
+    eq_refl h2) as e2.
+  congruence.
+Qed.
+
+Lemma whred_joinable_tSort {Γ s s'} :
+  whred_joinable Γ (tSort s) (tSort s') -> s = s'.
+Proof.
+  intros [C [h1 h2]].
+  pose proof (red_from_sort h1) as e1.
+  pose proof (red_from_sort h2) as e2.
+  congruence.
+Qed.
+
+Lemma whred_joinable_tInd {Γ i u args i' u' args'} :
+  whred_joinable Γ (tInd i u args) (tInd i' u' args') ->
+  tInd i u args = tInd i' u' args'.
+Proof.
+  intros [C [h1 h2]].
+  pose proof (red_from_value_former Γ (tInd i u args) C
+    eq_refl h1) as e1.
+  pose proof (red_from_value_former Γ (tInd i' u' args') C
+    eq_refl h2) as e2.
+  congruence.
+Qed.
+
 Definition determinism_property (j : normalization_judgment) : Type :=
   match j with
   | nj_step Γ t _ => whnf Σ Γ t -> False
@@ -2644,22 +2733,30 @@ Definition determinism_property (j : normalization_judgment) : Type :=
       forall A'' s', deep_red_type Σ Γ A A'' s' -> A' = A''
   | nj_red_term Γ t t' A _ =>
       forall t'' s', deep_red_term Σ Γ t t'' A s' -> t' = t''
-  | nj_type Γ A n _ =>
+  | nj_type Γ A n s =>
       forall m s', deep_type Σ Γ A m s' -> normal_form_eqb Σ n m = true
-  | nj_type_whnf Γ A n _ =>
-      forall m s', deep_type_whnf Σ Γ A m s' -> normal_form_eqb Σ n m = true
-  | nj_normal Γ t n A _ _ =>
-      forall m mA s', deep_normal Σ Γ t m A mA s' ->
-        normal_form_eqb Σ n m = true
-  | nj_normal_whnf Γ t n A _ _ =>
-      forall m mA s', deep_normal_whnf Σ Γ t m A mA s' ->
-        normal_form_eqb Σ n m = true
-  | nj_neutral Γ t n _ _ =>
+        × normal_sort_eqb Σ s s' = true
+  | nj_type_whnf Γ A n s =>
+      forall m s', deep_type_whnf Σ Γ A m s' ->
+        normal_form_eqb Σ n m = true × normal_sort_eqb Σ s s' = true
+  | nj_normal Γ t n A nA s =>
+      (forall m mA s', deep_normal Σ Γ t m A mA s' ->
+        normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
+        × normal_sort_eqb Σ s s' = true)
+      × (forall mA s', deep_type Σ Γ A mA s' ->
+          normal_form_eqb Σ nA mA = true × normal_sort_eqb Σ s s' = true)
+  | nj_normal_whnf Γ t n A nA s =>
+      (forall m mA s', deep_normal_whnf Σ Γ t m A mA s' ->
+        normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
+        × normal_sort_eqb Σ s s' = true)
+      × (forall mA s', deep_type_whnf Σ Γ A mA s' ->
+          normal_form_eqb Σ nA mA = true × normal_sort_eqb Σ s s' = true)
+  | nj_neutral Γ t n A _ =>
       forall m B s', deep_neutral Σ Γ t m B s' ->
-        normal_form_eqb Σ n m = true
-  | nj_spine Γ T args n _ =>
-      forall m U, deep_spine Σ Γ T args m U ->
-        normal_form_eqb Σ n m = true
+        normal_form_eqb Σ n m = true × whred_joinable Γ A B
+  | nj_spine Γ T args n U =>
+      forall m V, deep_spine Σ Γ T args m V ->
+        normal_form_eqb Σ n m = true × whred_joinable Γ U V
   | nj_args Γ args Δ n =>
       forall m, deep_args Σ Γ args Δ m -> normal_form_eqb Σ n m = true
   | nj_context Γ Δ n =>
