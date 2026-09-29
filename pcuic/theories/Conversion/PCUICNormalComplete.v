@@ -1849,6 +1849,28 @@ Proof using wfΣ.
   eapply dn_whne_case_irrel; eassumption.
 Qed.
 
+Lemma neutral_not_value_former Γ t n A s :
+  deep_neutral Σ Γ t n A s -> value_former t = false.
+Proof.
+  intro h. exact (whne_not_value_former _ _ (normal_derivation_neutral_whne h)).
+Qed.
+
+Definition type_whnf_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_type_whnf Γ A _ _ => whnf Σ Γ A
+  | _ => unit
+  end.
+
+Lemma normal_derivation_type_whnf {j} (h : normal_derivation Σ j) :
+  type_whnf_property j.
+Proof.
+  induction h; cbn [type_whnf_property] in *; try exact tt.
+  - apply dn_whnf_sort.
+  - apply dn_whnf_prod.
+  - apply dn_whnf_ind.
+  - now apply dn_whnf_ne.
+Qed.
+
 Lemma normal_whnf_sort_unique Γ s S n m nS mS U V :
   deep_normal_whnf Σ Γ (tSort s) n (tSort S) nS U ->
   deep_normal_whnf Σ Γ (tSort s) m (tSort S) mS V ->
