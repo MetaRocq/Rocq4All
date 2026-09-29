@@ -84,6 +84,74 @@ Proof.
   rw head_mkApps in hh. cbn in hh. discriminate hh.
 Qed.
 
+(** * A fixpoint block applied to a spine steps one way only
+
+    This is the one overlap that the value argument does not settle.  Nothing
+    stops [dn_step_app] from stepping the function of a fixpoint application,
+    so a fix redex with a nonempty spine steps BOTH by contracting the whole
+    spine and by contracting the shorter one and reapplying the last
+    argument.  The two reducts do agree, but only through
+    [mkApps f (l ++ [x]) = mkApp x (mkApps f l)], so this is a computation
+    and not a discrimination.
+
+    The same induction yields the fact that makes the recursion terminate:
+    a fixpoint application steps only once its recursive argument is there,
+    so the spine is always longer than [narg]. *)
+Definition fix_step_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step _ t v =>
+      forall mfix idx args narg fn,
+        t = mkApps (tFix mfix idx) args ->
+        unfold_fix mfix idx = Some (narg, fn) ->
+        (narg < #|args|) *
+        (is_constructor narg (map aa_arg args) = true -> v = mkApps fn args)
+  | _ => unit
+  end.
+
+Ltac fix_head_absurd :=
+  match goal with
+  | H : _ = mkApps (tFix _ _) _ |- _ =>
+      apply (f_equal head) in H; rw head_mkApps in H; cbn in H; discriminate H
+  end.
+
+Lemma normal_derivation_step_fix j (h : normal_derivation Σ j) :
+  fix_step_property j.
+Proof.
+  induction h; cbn [fix_step_property] in *; try exact tt.
+  all: intros mfix' idx' args' narg' fn' hargs hunf.
+  all: try fix_head_absurd.
+  - (* the contraction itself: the two spines are the same one *)
+    apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he. rw hunf in e. noconf e.
+    split; [|reflexivity].
+    apply nth_error_Some_length in e1. exact e1.
+  - (* stepping the recursive argument: it is a constructor, and so a value *)
+    apply mkApps_notApp_inj in hargs as [he <-]; [| reflexivity | reflexivity].
+    noconf he.
+    assert (eu : narg = narg' /\ fn = fn') by (rw hunf in e; now noconf e).
+    destruct eu as [-> ->].
+    split; [len; lia|].
+    intro hc. exfalso.
+    unfold is_constructor in hc.
+    replace (nth_error (map aa_arg (pre ++ a :: suffix)) narg')
+      with (Some a.(aa_arg)) in hc.
+    2:{ rw map_app nth_error_app_ge; [len; lia|].
+        replace (narg' - #|map aa_arg pre|) with 0 by (len; lia).
+        reflexivity. }
+    pose proof (step_not_value_former _ _ _ h) as hv.
+    destruct a.(aa_arg); try discriminate hc; discriminate hv.
+  - (* the congruence: the shorter spine carries the same contraction *)
+    destruct args' as [|x args'] using rev_ind; [discriminate hargs|clear IHargs'].
+    rw mkApps_app in hargs. cbn in hargs. unfold mkApp in hargs. noconf hargs.
+    destruct (IHh _ _ _ _ _ eq_refl hunf) as [hlt heq].
+    split; [len; lia|].
+    intro hc.
+    assert (hc' : is_constructor narg' (map aa_arg args') = true).
+    { unfold is_constructor in *.
+      rw map_app nth_error_app_lt in hc; [len; lia|]. exact hc. }
+    rw (heq hc') mkApps_app. reflexivity.
+Qed.
+
 End StepValues.
 
 Section Complete.
