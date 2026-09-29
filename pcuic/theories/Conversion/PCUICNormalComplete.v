@@ -2,15 +2,56 @@
 (** Completeness of the deep comparison: the converse of
     [deep_normal_comparison_sound]. *)
 
+From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
+  PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+(** * Values do not step
+
+    Every case of the determinism analysis below needs to know that a
+    contraction rule and a congruence rule cannot both apply, and each time
+    the reason is the same: the congruence asks a subterm to step, and the
+    subterm the contraction matched on is a value.  This says it once. *)
+Definition value_former (t : term) : bool :=
+  match t with
+  | tLambda _ _ _ _ _ _ | tConstruct _ _ _ _ | tSort _
+  | tProd _ _ _ _ _ | tInd _ _ _ | tCoFix _ _ => true
+  | _ => false
+  end.
+
+Lemma value_former_head t : value_former t = true -> head t = t.
+Proof. destruct t; try discriminate; reflexivity. Qed.
+
+(** A fixed point applied to a spine is never one, whatever the spine: its
+    head is the block, and a value former is its own head. *)
+Lemma value_former_mkApps_fix mfix idx args :
+  value_former (mkApps (tFix mfix idx) args) = false.
+Proof.
+  destruct (value_former (mkApps (tFix mfix idx) args)) eqn:e;
+    [exfalso|reflexivity].
+  pose proof (value_former_head _ e) as eh.
+  rw head_mkApps in eh. cbn in eh.
+  rw -eh in e. discriminate e.
+Qed.
+
+Section StepValues.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Lemma step_not_value_former Γ t u :
+  normal_derivation Σ (nj_step Γ t u) -> value_former t = false.
+Proof.
+  intro h. depelim h; try reflexivity; apply value_former_mkApps_fix.
+Qed.
+
+End StepValues.
 
 Section Complete.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
