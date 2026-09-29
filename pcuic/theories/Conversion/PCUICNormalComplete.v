@@ -3549,3 +3549,45 @@ Proof.
 Qed.
 
 End ProductComparison.
+
+Section ComparisonStructuralRules.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Definition ComparisonCompleteAt Γ t u A : Type :=
+  forall n m nA mA s s',
+    deep_normal Σ Γ t n A nA s ->
+    deep_normal Σ Γ u m A mA s' ->
+    normal_form_eqb Σ n m = true.
+
+Lemma comparison_complete_refl Γ t A : ComparisonCompleteAt Γ t t A.
+Proof.
+  intros n m nA mA s s' h h'.
+  exact (deep_normal_unique wfΣ hNorm hInj h h').1.
+Qed.
+
+Lemma comparison_complete_sym Γ t u A :
+  ComparisonCompleteAt Γ t u A -> ComparisonCompleteAt Γ u t A.
+Proof.
+  intros hc n m nA mA s s' h h'.
+  apply normal_form_eqb_sym. exact (hc _ _ _ _ _ _ h' h).
+Qed.
+
+Lemma comparison_complete_trans Γ t u v A :
+  cumulSpec0 typing Σ Γ Conv t u A ->
+  ComparisonCompleteAt Γ t u A ->
+  ComparisonCompleteAt Γ u v A ->
+  ComparisonCompleteAt Γ t v A.
+Proof.
+  intros htu hleft hright n m nA mA s s' ht hv.
+  pose proof (cumul_typing wfΣ Γ Conv t u A htu).2 as hu.
+  pose proof (deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ ht)) as hA.
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ u A s hu hA)
+    as [nuA [nu hnu]].
+  eapply normal_form_eqb_trans;
+    [exact (hleft _ _ _ _ _ _ ht hnu)|
+     exact (hright _ _ _ _ _ _ hnu hv)].
+Qed.
+
+End ComparisonStructuralRules.
