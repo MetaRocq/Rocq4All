@@ -993,6 +993,30 @@ Proof.
   all: try head_absurd.
 Qed.
 
+Lemma relevant_case_not_whnf_of_scrutinee
+    Γ ci p c brs md id :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant ->
+  (whnf Σ Γ c -> False) ->
+  whnf Σ Γ (tCase ci p c brs) -> False.
+Proof.
+  intros hd hr hc hw. depelim hw. depelim hw.
+  all: try (exact (relevance_absurd hd (ic_declared d) hr
+    (ic_relevance d))).
+  all: try (exact (relevance_absurd hd d hr e)).
+  all: try (exact (hc (dn_whnf_ne Σ Γ c hw))).
+  all: try head_absurd.
+Qed.
+
+Lemma projection_not_whnf_of_scrutinee Γ p u pars s c :
+  (whnf Σ Γ c -> False) ->
+  whnf Σ Γ (tProj p u pars s c) -> False.
+Proof.
+  intros hc hw. depelim hw. depelim hw.
+  all: try (exact (hc (dn_whnf_ne Σ Γ c hw))).
+  all: try head_absurd.
+Qed.
+
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
