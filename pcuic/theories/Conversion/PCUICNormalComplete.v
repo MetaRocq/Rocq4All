@@ -10,7 +10,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
   PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
-  PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity.
+  PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
+  PCUICNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -1173,6 +1174,211 @@ Definition NeutralNormalUnique : Type :=
     deep_neutral Σ Γ t m B s' ->
     normal_form_eqb Σ n m = true.
 
+(** The two atomic neutrals carry no recursively normalized components.
+    Reducing their inferred types does not change the comparison form. *)
+Definition neutral_rel_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tRel i) n _ _ => n = nfRel i
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_rel_form j (h : normal_derivation Σ j) :
+    neutral_rel_form_property j.
+Proof.
+  induction h; cbn [neutral_rel_form_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - reflexivity.
+  - exact IHh1.
+Qed.
+
+Definition neutral_const_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tConst c u) n _ _ => n = nfConst c (normal_instance u)
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_const_form j (h : normal_derivation Σ j) :
+    neutral_const_form_property j.
+Proof.
+  induction h; cbn [neutral_const_form_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - reflexivity.
+  - exact IHh1.
+Qed.
+
+Lemma neutral_rel_unique Γ i A B n m s s' :
+  deep_neutral Σ Γ (tRel i) n A s ->
+  deep_neutral Σ Γ (tRel i) m B s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'.
+  rw (normal_derivation_neutral_rel_form _ h)
+    (normal_derivation_neutral_rel_form _ h').
+  apply normal_form_eqb_refl.
+Qed.
+
+Lemma neutral_const_unique Γ c u A B n m s s' :
+  deep_neutral Σ Γ (tConst c u) n A s ->
+  deep_neutral Σ Γ (tConst c u) m B s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'.
+  rw (normal_derivation_neutral_const_form _ h)
+    (normal_derivation_neutral_const_form _ h').
+  apply normal_form_eqb_refl.
+Qed.
+
+Lemma neutral_app_components_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ na sA sB A B a nf nf' nA nA' nB nB' narg narg' :
+  normal_form_eqb Σ nf nf' = true ->
+  deep_type Σ Γ A nA sA -> deep_type Σ Γ A nA' sA ->
+  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  deep_type Σ (Γ ,, vass na sA A) B nB' sB ->
+  deep_normal Σ Γ a narg A nA sA ->
+  deep_normal Σ Γ a narg' A nA' sA ->
+  normal_form_eqb Σ
+    (nfApp na.(binder_relevance) sA sB nf nA nB narg)
+    (nfApp na.(binder_relevance) sA sB nf' nA' nB' narg') = true.
+Proof.
+  intros efn hA hA' hB hB' ha ha'.
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw efn
+     (htype _ _ _ _ _ _ hA hA')
+     (htype _ _ _ _ _ _ hB hB')
+     (hterm _ _ _ _ _ _ _ _ _ ha ha').
+  reflexivity.
+Qed.
+
+Lemma neutral_proj_components_unique
+    (hterm : DeepNormalUnique)
+    Γ p u params s md nparams nparams' nc nc' :
+  deep_args Σ Γ params
+    (List.rev (subst_instance u (ind_params md : context))) nparams ->
+  deep_args Σ Γ params
+    (List.rev (subst_instance u (ind_params md : context))) nparams' ->
+  normal_form_eqb Σ nc nc' = true ->
+  normal_form_eqb Σ
+    (nfProj p (normal_instance u) nparams s nc)
+    (nfProj p (normal_instance u) nparams' s nc') = true.
+Proof.
+  intros hparams hparams' ec.
+  cbn [normal_form_eqb]. rw eqb_refl normal_sort_eqb_refl.
+  rw (normal_form_eqb_refl _ (normal_instance u))
+     (args_unique_of_term_unique hterm _ _ _ _ _ hparams hparams') ec.
+  reflexivity.
+Qed.
+
+(** When the head of an application is not a fixpoint, its neutral form has
+    the application constructor.  The reduction-of-type rule leaves that
+    form untouched. *)
+Definition neutral_app_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tApp na sa sb A B f a) n _ _ =>
+      isFixApp f = false ->
+      ∑ nf nA nB narg,
+        n = nfApp na.(binder_relevance) sa sb nf nA nB narg
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_app_form j (h : normal_derivation Σ j) :
+    neutral_app_form_property j.
+Proof.
+  induction h; cbn [neutral_app_form_property] in *; try exact tt.
+  - intros _. exists nf, nA, nB, narg. reflexivity.
+  - destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn [neutral_app_form_property]; try exact tt.
+    intro hf. exfalso.
+    unfold isFixApp in hf.
+    apply (f_equal head) in em. rw head_mkApps in em. cbn in em.
+    rw (head_tapp (mk_app_annot na sA sB t1_1 t1_2 t1_4) t1_3) in em.
+    rw -em in hf. discriminate hf.
+  - exact IHh1.
+Qed.
+
+Lemma neutral_app_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ na sa sb A B f a n m X Y sx sy :
+  isFixApp f = false ->
+  (forall nf nf' S S',
+    deep_neutral Σ Γ f nf (tProd na sa sb A B) S ->
+    deep_neutral Σ Γ f nf' (tProd na sa sb A B) S' ->
+    normal_form_eqb Σ nf nf' = true) ->
+  deep_neutral Σ Γ (tApp na sa sb A B f a) n X sx ->
+  deep_neutral Σ Γ (tApp na sa sb A B f a) m Y sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hf hfun h h'.
+  destruct (normal_derivation_neutral_app_form _ h hf)
+    as (nf & nA & nB & narg & ->).
+  destruct (normal_derivation_neutral_app_form _ h' hf)
+    as (nf' & nA' & nB' & narg' & ->).
+  destruct (normal_derivation_neutral_app_inv h)
+    as (na0 & A0 & B0 & f0 & a0 & S & he & hr & hl & hfn & hA & hB & ha).
+  destruct (normal_derivation_neutral_app_inv h')
+    as (na1 & A1 & B1 & f1 & a1 & S' & he' & hr' & hl' & hfn' & hA' & hB' & ha').
+  noconf he. noconf he'.
+  eapply (neutral_app_components_unique htype hterm);
+    [exact (hfun _ _ _ _ hfn hfn')|eassumption..].
+Qed.
+
+Definition neutral_proj_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tProj p u params s c) n _ _ =>
+      ∑ nparams nc,
+        n = nfProj p (normal_instance u) nparams s nc
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_proj_form j (h : normal_derivation Σ j) :
+    neutral_proj_form_property j.
+Proof.
+  induction h; cbn [neutral_proj_form_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - exists nparams, nc. reflexivity.
+  - exact IHh1.
+Qed.
+
+Lemma neutral_proj_unique
+    (hterm : DeepNormalUnique)
+    Γ p u params s c n m X Y sx sy :
+  (forall nc nc' sr sr',
+    deep_neutral Σ Γ c nc (tInd p.(proj_ind) u params) sr ->
+    deep_neutral Σ Γ c nc' (tInd p.(proj_ind) u params) sr' ->
+    normal_form_eqb Σ nc nc' = true) ->
+  deep_neutral Σ Γ (tProj p u params s c) n X sx ->
+  deep_neutral Σ Γ (tProj p u params s c) m Y sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hscrut h h'.
+  destruct (normal_derivation_neutral_proj_form _ h)
+    as (nparams & nc & ->).
+  destruct (normal_derivation_neutral_proj_form _ h')
+    as (nparams' & nc' & ->).
+  destruct (normal_derivation_neutral_proj_inv h)
+    as (u0 & params0 & c0 & md & id & cd & pd & sr & nI & nfield &
+        he & ei & hd & hlen & hI & hparams & hc & hfield & hs).
+  destruct (normal_derivation_neutral_proj_inv h')
+    as (u1 & params1 & c1 & md' & id' & cd' & pd' & sr' & nI' & nfield' &
+        he' & ei' & hd' & hlen' & hI' & hparams' & hc' & hfield' & hs').
+  noconf he. noconf he'.
+  pose proof hd as hdg. pose proof hd' as hdg'.
+  unshelve eapply declared_projection_to_gen in hdg, hdg'; tea.
+  destruct (declared_projection_inj hdg hdg') as [<- [<- [<- <-]]].
+  eapply (neutral_proj_components_unique hterm);
+    [eassumption|eassumption|
+      exact (hscrut _ _ _ _ hc hc')].
+Qed.
+
 Definition type_unique_property (j : normalization_judgment) : Type :=
   match j with
   | nj_type Γ A n s =>
@@ -1284,6 +1490,349 @@ Lemma spine_unique_of_type_term_unique
 Proof.
   intros Γ T args n m X Y h hm.
   exact (normal_derivation_spine_unique htype hterm _ h m Y hm).
+Qed.
+
+Lemma neutral_fix_components_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ mfix idx (decl : def sort term) args A B nds nds' nargs nargs' :
+  deep_mfix Σ Γ (fix_context mfix) mfix nds ->
+  deep_mfix Σ Γ (fix_context mfix) mfix nds' ->
+  deep_spine Σ Γ decl.(dtype) args nargs A ->
+  deep_spine Σ Γ decl.(dtype) args nargs' B ->
+  normal_form_eqb Σ (nfFix idx nds nargs) (nfFix idx nds' nargs') = true.
+Proof.
+  intros hdefs hdefs' hargs hargs'.
+  cbn [normal_form_eqb]. rw eqb_refl.
+  rw (mfix_unique_of_type_term_unique htype hterm _ _ _ _ _ hdefs hdefs')
+     (spine_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ hargs hargs').
+  reflexivity.
+Qed.
+
+Definition neutral_fix_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ t n _ _ =>
+      forall mfix idx args, t = mkApps (tFix mfix idx) args ->
+        ∑ nds nargs, n = nfFix idx nds nargs
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_fix_form j (h : normal_derivation Σ j) :
+    neutral_fix_form_property j.
+Proof.
+  induction h; cbn [neutral_fix_form_property] in *; try exact tt.
+  all: intros mfix' idx' args' he.
+  all: try head_absurd.
+  - apply (f_equal head) in he.
+    rw (head_tapp (mk_app_annot na sA sB A B a) f) head_mkApps in he.
+    unfold isFixApp in e. rw he in e. discriminate e.
+  - apply mkApps_notApp_inj in he as [eh _]; [|reflexivity|reflexivity].
+    noconf eh. exists nds, nargs. reflexivity.
+  - exact (IHh1 _ _ _ he).
+Qed.
+
+Lemma neutral_fix_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ mfix idx args n m A B s s' :
+  deep_neutral Σ Γ (mkApps (tFix mfix idx) args) n A s ->
+  deep_neutral Σ Γ (mkApps (tFix mfix idx) args) m B s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'.
+  destruct (normal_derivation_neutral_fix_form _ h _ _ _ eq_refl)
+    as (nds & nargs & ->).
+  destruct (normal_derivation_neutral_fix_form _ h' _ _ _ eq_refl)
+    as (nds' & nargs' & ->).
+  destruct (normal_derivation_neutral_fix_inv h)
+    as (mf & decl & ar & T & he & hdecl & ht & hg & hty & hbody & hw & hdefs & hargs).
+  destruct (normal_derivation_neutral_fix_inv h')
+    as (mf' & decl' & ar' & T' & he' & hdecl' & ht' & hg' & hty' & hbody' & hw' & hdefs' & hargs').
+  apply mkApps_notApp_inj in he as [eh ea]; [|reflexivity|reflexivity].
+  apply mkApps_notApp_inj in he' as [eh' ea']; [|reflexivity|reflexivity].
+  noconf eh. noconf eh'. subst ar ar'.
+  rw hdecl in hdecl'. noconf hdecl'.
+  eapply neutral_fix_components_unique; eassumption.
+Qed.
+
+Definition neutral_case_form_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tCase ci p c brs) n _ _ =>
+      ∑ nparams nctx nret nbs nc tests,
+        n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+          (normal_instance p.(puinst)) nparams nctx nret nbs nc tests
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_case_form j (h : normal_derivation Σ j) :
+    neutral_case_form_property j.
+Proof.
+  induction h; cbn [neutral_case_form_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - exists nparams, nctx, nret, nbs, nc, nfNil. reflexivity.
+  - exists nparams, nctx, nret, nbs, nc, (nfCons nl (nfCons nr nfNil)).
+    reflexivity.
+  - exists nparams, nctx, nret, nfNil, nc, nfNil. reflexivity.
+  - exact IHh1.
+Qed.
+
+Definition neutral_case_relevant_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tCase ci p c brs) n _ _ =>
+      forall md id, declared_inductive Σ ci.(ci_ind) md id ->
+        id.(ind_relevance) = Relevant ->
+        ∑ nparams nctx nret nbs nc,
+          n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+            (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_case_relevant j
+    (h : normal_derivation Σ j) : neutral_case_relevant_property j.
+Proof.
+  induction h; cbn [neutral_case_relevant_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - intros md id hd hr.
+    exists nparams, nctx, nret, nbs, nc. reflexivity.
+  - intros md id hd hr. exfalso.
+    exact (relevance_absurd hd (ic_declared d) hr (ic_relevance d)).
+  - intros md id hd hr. exfalso.
+    exact (relevance_absurd hd d hr e0).
+  - exact IHh1.
+Qed.
+
+Lemma neutral_case_relevant_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ ci p c brs n m A B s s' md id :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant ->
+  (forall nc nc' Tc Tc' si si',
+    deep_neutral Σ Γ c nc Tc si ->
+    deep_neutral Σ Γ c nc' Tc' si' ->
+    normal_form_eqb Σ nc nc' = true) ->
+  deep_neutral Σ Γ (tCase ci p c brs) n A s ->
+  deep_neutral Σ Γ (tCase ci p c brs) m B s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hd hr hscrut h h'.
+  destruct (normal_derivation_neutral_case_relevant _ h _ _ hd hr)
+    as (nparams & nctx & nret & nbs & nc & ->).
+  destruct (normal_derivation_neutral_case_relevant _ h' _ _ hd hr)
+    as (nparams' & nctx' & nret' & nbs' & nc' & ->).
+  destruct (normal_derivation_neutral_case_inv wfΣ hd hr h)
+    as (ci0 & p0 & c0 & brs0 & md0 & id0 & si0 & sI0 & nI0 & Tc0 & nTc0 &
+        he0 & _ & _ & _ & _ & _ & hd0 & _ & _ & _ & _ &
+        hargs0 & hctx0 & hret0 & hbr0 & hc0 & _ & _ & _).
+  destruct (normal_derivation_neutral_case_inv wfΣ hd hr h')
+    as (ci1 & p1 & c1 & brs1 & md1 & id1 & si1 & sI1 & nI1 & Tc1 & nTc1 &
+        he1 & _ & _ & _ & _ & _ & hd1 & _ & _ & _ & _ &
+        hargs1 & hctx1 & hret1 & hbr1 & hc1 & _ & _ & _).
+  noconf he0. noconf he1.
+  pose proof hd0 as hdg0. pose proof hd1 as hdg1.
+  unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
+  destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
+     (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
+     (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
+     (htype _ _ _ _ _ _ hret0 hret1)
+     (branches_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1)
+     (hscrut _ _ _ _ _ _ hc0 hc1).
+  reflexivity.
+Qed.
+
+Definition neutral_case_empty_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral _ (tCase ci p c []) n _ _ =>
+      forall md id, declared_inductive Σ ci.(ci_ind) md id ->
+        id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
+        ∑ nparams nctx nret nc,
+          n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+            (normal_instance p.(puinst)) nparams nctx nret nfNil nc nfNil
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_case_empty j (h : normal_derivation Σ j) :
+    neutral_case_empty_property j.
+Proof.
+  induction h; cbn [neutral_case_empty_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - destruct brs; [|exact tt].
+    intros md id hd hctors hr. exfalso.
+    exact (relevance_absurd d hd e hr).
+  - destruct brs; [|exact tt].
+    intros md id hd hctors hr. exfalso.
+    pose proof (ic_one_branch d) as eb. discriminate eb.
+  - intros md id hd hctors hr.
+    exists nparams, nctx, nret, nc. reflexivity.
+  - exact IHh1.
+Qed.
+
+Lemma neutral_case_empty_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ ci p c n m A B s s' md id :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
+  deep_neutral Σ Γ (tCase ci p c []) n A s ->
+  deep_neutral Σ Γ (tCase ci p c []) m B s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hd hctors hr h h'.
+  destruct (normal_derivation_neutral_case_empty _ h _ _ hd hctors hr)
+    as (nparams & nctx & nret & nc & ->).
+  destruct (normal_derivation_neutral_case_empty _ h' _ _ hd hctors hr)
+    as (nparams' & nctx' & nret' & nc' & ->).
+  destruct (normal_derivation_neutral_case_empty_inv wfΣ hd hr h)
+    as (ci0 & p0 & c0 & md0 & id0 & nI0 & he0 & _ & _ & _ & _ & _ &
+        hd0 & _ & _ & _ & _ & hargs0 & hctx0 & hret0 & hc0).
+  destruct (normal_derivation_neutral_case_empty_inv wfΣ hd hr h')
+    as (ci1 & p1 & c1 & md1 & id1 & nI1 & he1 & _ & _ & _ & _ & _ &
+        hd1 & _ & _ & _ & _ & hargs1 & hctx1 & hret1 & hc1).
+  noconf he0. noconf he1.
+  destruct hc0 as [hreturn0 hnormal0].
+  destruct hc1 as [hreturn1 hnormal1].
+  pose proof hd0 as hdg0. pose proof hd1 as hdg1.
+  unshelve eapply declared_inductive_to_gen in hdg0, hdg1; tea.
+  destruct (declared_inductive_inj hdg0 hdg1) as [<- <-].
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
+     (args_unique_of_term_unique hterm _ _ _ _ _ hctx0 hctx1)
+     (context_unique_of_type_term_unique htype hterm _ _ _ _ hret0 hret1)
+     (htype _ _ _ _ _ _ hreturn0 hreturn1)
+     (hterm _ _ _ _ _ _ _ _ _ hnormal0 hnormal1).
+  reflexivity.
+Qed.
+
+Definition neutral_case_irrel_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral Γ (tCase ci p c brs) n _ _ =>
+      irrelevant_case_data Σ Γ ci p c brs ->
+      ∑ nparams nctx nret nbs nc nl nr,
+        n = nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+          (normal_instance p.(puinst)) nparams nctx nret nbs nc
+          (nfCons nl (nfCons nr nfNil))
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_case_irrel j
+    (h : normal_derivation Σ j) : neutral_case_irrel_property j.
+Proof.
+  induction h; cbn [neutral_case_irrel_property] in *; try exact tt;
+    try (destruct (mkApps (tFix mfix idx) args) eqn:em;
+      cbn; try exact tt; exfalso;
+      apply (f_equal head) in em; rw head_mkApps in em;
+      cbn in em; discriminate em).
+  - intro d'. exfalso.
+    exact (relevance_absurd d (ic_declared d') e (ic_relevance d')).
+  - intro d'.
+    exists nparams, nctx, nret, nbs, nc, nl, nr. reflexivity.
+  - intro d'. exfalso.
+    pose proof (ic_one_branch d') as eb. discriminate eb.
+  - exact IHh1.
+Qed.
+
+Lemma neutral_case_irrel_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    Γ ci p c brs n m A B s s'
+    (d : irrelevant_case_data Σ Γ ci p c brs) :
+  deep_neutral Σ Γ (tCase ci p c brs) n A s ->
+  deep_neutral Σ Γ (tCase ci p c brs) m B s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros h h'.
+  destruct (normal_derivation_neutral_case_irrel _ h d)
+    as (nparams & nctx & nret & nbs & nc & nl & nr & ->).
+  destruct (normal_derivation_neutral_case_irrel _ h' d)
+    as (nparams' & nctx' & nret' & nbs' & nc' & nl' & nr' & ->).
+  destruct (normal_derivation_neutral_case_irrel_inv h)
+    as (ci0 & p0 & c0 & brs0 & d0 & nI0 & he0 & _ & _ & _ & _ & _ &
+        hleft0 & hright0 & _ & _ & hargs0 & hctx0 & hret0 & hbr0 & hc0).
+  destruct (normal_derivation_neutral_case_irrel_inv h')
+    as (ci1 & p1 & c1 & brs1 & d1 & nI1 & he1 & _ & _ & _ & _ & _ &
+        hleft1 & hright1 & _ & _ & hargs1 & hctx1 & hret1 & hbr1 & hc1).
+  noconf he0. noconf he1.
+  destruct (ic_components_unique d0 d1) as [[[emd eid] ecd] ebr].
+  rw emd eid in hargs1.
+  rw emd eid in hctx1.
+  rw emd eid in hret1.
+  rw emd eid ecd ebr in hbr1.
+  rw -(ic_context_unique d0 d1) -(ic_left_unique d0 d1) in hleft1.
+  rw -(ic_context_unique d0 d1) -(ic_right_unique d0 d1) in hright1.
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+  rw (normal_form_eqb_refl _ (normal_instance p.(puinst)))
+     (args_unique_of_term_unique hterm _ _ _ _ _ hargs0 hargs1)
+     (context_unique_of_type_term_unique htype hterm _ _ _ _ hctx0 hctx1)
+     (htype _ _ _ _ _ _ hret0 hret1)
+     (branches_unique_of_type_term_unique htype hterm
+       _ _ _ _ _ _ _ _ _ _ hbr0 hbr1)
+     (hterm _ _ _ _ _ _ _ _ _ hc0 hc1)
+     (htype _ _ _ _ _ _ hleft0 hleft1)
+     (htype _ _ _ _ _ _ hright0 hright1).
+  reflexivity.
+Qed.
+
+Definition neutral_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral Γ t n A s =>
+      forall m B s', deep_neutral Σ Γ t m B s' ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_neutral_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) j
+    (h : normal_derivation Σ j) : neutral_unique_property j.
+Proof.
+  induction h; cbn [neutral_unique_property] in *; try exact tt.
+  - intros m B s' hm. eapply neutral_rel_unique; [econstructor; eassumption|exact hm].
+  - intros m B s' hm. eapply neutral_const_unique; [econstructor; eassumption|exact hm].
+  - intros m B0 s' hm.
+    eapply (neutral_app_unique htype hterm); [exact e| | |exact hm].
+    + intros nf0 nf1 S0 S1 hf0 hf1.
+      eapply normal_form_eqb_trans;
+        [apply normal_form_eqb_sym; exact (IHh2 _ _ _ hf0)|exact (IHh2 _ _ _ hf1)].
+    + eapply dn_neutral_app; eassumption.
+  - intros m B s' hm.
+    eapply (neutral_proj_unique hterm); [| |exact hm].
+    + intros nc0 nc1 sr0 sr1 hc0 hc1.
+      eapply normal_form_eqb_trans;
+        [apply normal_form_eqb_sym; exact (IHh4 _ _ _ hc0)|exact (IHh4 _ _ _ hc1)].
+    + eapply dn_neutral_proj; eassumption.
+  - intros m B s' hm.
+    eapply (neutral_case_relevant_unique htype hterm);
+      [exact d|exact e| | |exact hm].
+    + intros nc0 nc1 Tc0 Tc1 si0 si1 hc0 hc1.
+      eapply normal_form_eqb_trans;
+        [apply normal_form_eqb_sym; exact (IHh7 _ _ _ hc0)|exact (IHh7 _ _ _ hc1)].
+    + eapply dn_neutral_case; eassumption.
+  - intros m B s' hm.
+    eapply (neutral_case_irrel_unique htype hterm Γ ci p c brs
+      _ _ _ _ _ _ d);
+      [eapply dn_neutral_case_irrel; eassumption|exact hm].
+  - intros m B s' hm.
+    eapply (neutral_case_empty_unique htype hterm);
+      [exact d|exact e|exact e0|eapply dn_neutral_case_empty; eassumption|exact hm].
+  - intros m B s' hm.
+    eapply (neutral_fix_unique htype hterm);
+      [eapply dn_neutral_fix; eassumption|exact hm].
+  - intros m B s' hm. exact (IHh1 _ _ _ hm).
+Qed.
+
+Lemma neutral_unique_of_type_term_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique) :
+    NeutralNormalUnique.
+Proof.
+  intros Γ t A B n m s s' h hm.
+  exact (normal_derivation_neutral_unique htype hterm _ h m B s' hm).
 Qed.
 
 (** Getting there goes through "a weak-head normal form does not step", and
