@@ -3438,3 +3438,58 @@ Proof.
 Qed.
 
 End DeterminismConsequences.
+
+Section ConversionConstructorCases.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+Lemma deep_type_sort_form {Γ s n S} :
+  deep_type Σ Γ (tSort s) n S -> n = nfSort s.
+Proof.
+  intro h.
+  destruct (deep_type_reduction_certificate Σ Γ (tSort s) n S h)
+    as [B [hr hw]].
+  unfold deep_red_type in hr. depelim hr.
+  pose proof (red_from_sort hr1) as eB. subst B.
+  unfold deep_type_whnf in hw. depelim hw; try reflexivity;
+    try discriminate.
+  now apply deep_whne_not_sort in hw1.
+Qed.
+
+Lemma complete_sort_case {Γ s s' n m S S'} :
+  compare_sort Σ Conv s s' ->
+  deep_type Σ Γ (tSort s) n S ->
+  deep_type Σ Γ (tSort s') m S' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros e h h'.
+  rw (deep_type_sort_form h) (deep_type_sort_form h').
+  cbn [normal_form_eqb]. now apply normal_sort_eqb_spec.
+Qed.
+
+End ConversionConstructorCases.
+
+Section ProofIrrelevanceCase.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma deep_normal_prop_form {Γ t n A nA s} :
+  deep_normal Σ Γ t n A nA s -> Sort.is_prop s = true -> n = nfProof nA.
+Proof.
+  intros h hp. unfold deep_normal in h. depelim h; congruence.
+Qed.
+
+Lemma complete_proof_case {Γ t u A n m nA mA s s'} :
+  Sort.is_prop s = true -> Sort.is_prop s' = true ->
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ u m A mA s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hp hp' h h'.
+  rw (deep_normal_prop_form h hp) (deep_normal_prop_form h' hp').
+  cbn [normal_form_eqb].
+  exact (deep_type_unique wfΣ hNorm hInj
+    (deep_normal_boundary Σ _ _ _ _ _ _ h)
+    (deep_normal_boundary Σ _ _ _ _ _ _ h')).1.
+Qed.
+
+End ProofIrrelevanceCase.
