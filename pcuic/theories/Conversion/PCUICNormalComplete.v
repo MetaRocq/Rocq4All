@@ -1015,6 +1015,16 @@ Proof.
   exact (normal_derivation_whne_no_step hguard _ h u hs).
 Qed.
 
+Lemma red_from_whnf_of_guard
+    (hguard : IrrelevantCaseGuardConsistent) Γ t u :
+  whnf Σ Γ t -> whred Σ Γ t u -> u = t.
+Proof.
+  intros hw hr. depelim hr; [reflexivity|].
+  exfalso.
+  exact (whnf_no_step_of_whne (whne_no_step_of_guard hguard)
+    _ _ _ hw hr1).
+Qed.
+
 Corollary whne_no_step_of_unique (huniq : TypeNormalUnique) : whne_no_step.
 Proof.
   exact (whne_no_step_of_guard (irrelevant_case_guard_unique huniq)).
@@ -1298,6 +1308,35 @@ Definition NeutralNormalUnique : Type :=
     deep_neutral Σ Γ t n A s ->
     deep_neutral Σ Γ t m B s' ->
     normal_form_eqb Σ n m = true.
+
+Lemma type_whnf_neutral_unique (hneutral : NeutralNormalUnique)
+    Γ A n m s s' :
+  whne Σ Γ A ->
+  deep_type_whnf Σ Γ A n s ->
+  deep_type_whnf Σ Γ A m s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hw h h'. depelim h; depelim h'.
+  all: try (pose proof (whne_not_value_former _ _ hw) as hv;
+    discriminate hv).
+  exact (hneutral _ _ _ _ _ _ _ _ h2 h'2).
+Qed.
+
+Lemma type_neutral_unique
+    (hguard : IrrelevantCaseGuardConsistent)
+    (hneutral : NeutralNormalUnique) Γ A n m s s' :
+  whne Σ Γ A ->
+  deep_type Σ Γ A n s ->
+  deep_type Σ Γ A m s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hw h h'. depelim h. depelim h'. depelim h1. depelim h'1.
+  pose proof (red_from_whnf_of_guard hguard Γ A A'
+    (dn_whnf_ne Σ Γ A hw) h1_1) as ->.
+  pose proof (red_from_whnf_of_guard hguard Γ A A'0
+    (dn_whnf_ne Σ Γ A hw) h'1_1) as ->.
+  exact (type_whnf_neutral_unique hneutral _ _ _ _ _ _ hw h2 h'2).
+Qed.
 
 (** The two atomic neutrals carry no recursively normalized components.
     Reducing their inferred types does not change the comparison form. *)
