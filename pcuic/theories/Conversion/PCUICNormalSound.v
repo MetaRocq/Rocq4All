@@ -1292,11 +1292,9 @@ Qed.
 (** The same walk, carrying the typing of both endpoints.  The subslet
     construction behind the projection rules needs the right instantiation to
     be typed, not only related to the left one. *)
-(** The walk over a telescope, upgraded from typing to comparison by a
-    pairwise relation on the arguments.  Each pair is compared at the type the
-    telescope prescribes once the preceding LEFT arguments are substituted
-    into it, which is the type the walk itself gives the left argument, so the
-    relation is asked for at whatever type its left side has. *)
+(** A telescope walk, upgraded from typing to comparison by a pairwise
+    relation.  Each pair is compared at the type the walk gives its left
+    argument, so the relation is asked for at any such type. *)
 (** A telescope walk crosses the bridge, since it is built from typings and
     nothing else.  The realignment of a record's expansion needs the RIGHT
     side's walk in the LEFT context. *)
@@ -2196,10 +2194,8 @@ Proof.
 Qed.
 
 (** The eta expansion of a record value is typed at the record's type.  It is
-    a constructor node, so [type_Construct] types it at [cstr_node_type], and
-    that node type IS the record's type: a record has no indices, so the
-    constructor contributes none, and the parameters it records are the ones
-    the walk already instantiated. *)
+    a constructor node, and [cstr_node_type] of it is that type: a record has
+    no indices, so the constructor contributes none. *)
 Lemma typing_record_eta {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
     {Γ ind md id cd u params t S} :
   declared_constructor Σ (ind, 0) md id cd ->
@@ -2240,11 +2236,9 @@ Proof.
     apply (IHl1 r1); [now injection hlen|assumption].
 Qed.
 
-(** The two record types' PARAMETERS compare.  The walk of an eta expansion
-    runs over the parameters followed by the projections, and the parameters
-    are a prefix of known length on both sides, so the pairwise soundness of
-    that walk restricts to them.  This is what relates the two record types,
-    and so what lets either side be retyped at the other's. *)
+(** The two record types' PARAMETERS compare: they are a prefix of known
+    length in the walk of each eta expansion, so its pairwise soundness
+    restricts to them. *)
 Lemma deep_record_params_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ ind md id u v params params'
     projsL projsR SL SR :
@@ -2270,11 +2264,9 @@ Proof.
     hm hpar (All2_prefix hlen hpairs)).
 Qed.
 
-(** The right scrutinee, retyped at the LEFT record type.  The two types are
-    related by the inductive congruence, at the sort the left one is typed at,
-    which is why the congruence is taken in that direction: taken the other
-    way it would conclude at the right instance's sort and the two sorts would
-    then have to be identified across the instance comparison. *)
+(** The right scrutinee, retyped at the LEFT record type, by the inductive
+    congruence.  Taken in this direction it concludes at the sort the left
+    type is already typed at; see [deep-normalization.md]. *)
 Lemma record_scrutinee_retype {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : wf Σ) Γ ind md id u v params params' x :
   declared_inductive Σ ind md id ->
@@ -2442,12 +2434,9 @@ Proof.
       (cumul_typing wfΣ _ _ _ _ _ cs).1 hb) cs).
 Qed.
 
-(** A record with NO fields, which is eta for unit.  Its expansion is the
-    constructor applied to the parameters alone and does not mention the
-    scrutinee at all, so the premise the eta rule asks for is reflexivity and
-    the two expansions need no realigning.  What the two sides still have to
-    agree on is the record TYPE, and that is what the comparison of their
-    parameters and the retyping give. *)
+(** A record with NO fields, which is eta for unit.  Its expansion mentions
+    no field, hence not the scrutinee, so the eta rule's premise is
+    reflexivity and only the record TYPE has to be agreed on. *)
 Theorem deep_normal_record_unit_context_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind u n md id cd :
   declared_constructor Σ (ind, 0) md id cd ->
@@ -4519,12 +4508,9 @@ Fixpoint mfix_comparison_sound {cf : checker_flags}
   | _ => Empty_set
   end.
 
-(** Inversion for an application spine.  A spine walks its type through
-    weak-head steps until it reaches a product, so what the inversion has to
-    hand back beside the components of the argument it consumes is the means
-    to move the head from the type the walk started at to the type it reached:
-    each step carries the conversion that justifies its change of type, so
-    the composite is a retyping of the head. *)
+(** Inversion for an application spine.  Beside the argument it consumes it
+    hands back a retyping of the head, composed from the conversion each
+    weak-head step of the type carries. *)
 Definition normal_spine_inv_property {cf : checker_flags}
     (Σ : global_env_ext) (j : normalization_judgment) : Type :=
   match j with
@@ -4593,11 +4579,9 @@ Fixpoint spine_comparison_sound {cf : checker_flags}
   | _ => Empty_set
   end.
 
-(** Two spines whose normal forms agree carry a conversion of their two heads
-    along, one application node at a time.  Each step is the application
-    congruence, at the node the left spine records; the annotations the right
-    node carries are brought over by the same alpha step a single application
-    already uses. *)
+(** Two spines whose forms agree carry a conversion of their heads along, one
+    node at a time, by the application congruence at the node the left spine
+    records. *)
 Theorem deep_spine_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ :
   forall nargs nargs' T T' A B args args' f g,
@@ -4716,11 +4700,9 @@ Proof.
       exact (hTy Γ Δ _ _ nty' _ _ hm hty hty' eType, (eRel, eSort)).
 Qed.
 
-(** A block's context is built by [fix_context], which walks the very list
-    being compared and lifts each declared type past the definitions before
-    it.  So the bridge for it is built one definition at a time, along the
-    list, with the ambient context growing; [Θ] is what has been built so far,
-    and the index the lifting uses is its length. *)
+(** [fix_context] lifts each declared type past the definitions before it, so
+    its bridge is built one definition at a time; [Θ] is what has been built,
+    and the lifting index is its length. *)
 Lemma fix_context_gen_cons (k : nat) (d : def sort term) (ds : mfixpoint) :
   fix_context_gen k (d :: ds) =
   fix_context_gen (S k) ds ++ [vass d.(dname) d.(dsort) (lift0 k d.(dtype))].
@@ -4789,12 +4771,9 @@ Proof.
     hm hwL hwR hall).
 Qed.
 
-(** Two block walks whose normal forms agree compare definition by
-    definition, which is what [cumul_mfixpoint] asks of a block.  The declared
-    types are compared in the ambient contexts and the bodies under the
-    block's own context, whose bridge is a parameter: [fix_context] is
-    computed from the very list being compared, so building that bridge does
-    not belong to this walk. *)
+(** Two block walks whose forms agree compare definition by definition, which
+    is what [cumul_mfixpoint] asks.  The bridge for the block's own context is
+    a parameter, since [fix_context] is computed from the list compared. *)
 Theorem deep_mfix_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ Ξ Ξ' :
   forall mfix mfix' nds nds',
@@ -4941,11 +4920,9 @@ Proof.
     destruct (declared_inductive_inj hd1 hd2) as [_ ->]. congruence.
 Qed.
 
-(** Inversion for a neutral case that carries two test forms.  Only the rule
-    for an irrelevant singleton elimination builds a case node whose tests are
-    not empty, so the form alone pins it down, with no side condition: the
-    derivation hands back the irrelevant-case data the node was built from,
-    which carries the declarations and the typing of the node itself. *)
+(** Inversion for a neutral case carrying two test forms.  Only the
+    irrelevant singleton rule leaves the tests non-empty, so the form alone
+    pins it down and hands back its [irrelevant_case_data]. *)
 Lemma normal_derivation_neutral_case_irrel_inv {cf : checker_flags}
     {Σ : global_env_ext}
     {Γ t ind npar r pso ni nparams nctx nret nbs nc nl nr T s} :
@@ -5200,13 +5177,10 @@ Proof.
   exact (conversion_retype wfΣ cstep (normal_derivation_typing Σ _ ht)).
 Qed.
 
-(** A neutral case that carries its two test forms.  It is the relevant case
-    with two substitutions: the declarations are read off the irrelevant-case
-    data each side carries rather than off a hypothesis, and the scrutinee
-    stands at an irrelevant type, so what its comparison needs of it is the
-    normal soundness and not the neutral one.  The tests themselves are
-    duplicated data that the congruence does not look at: they only decide
-    that neither side took its iota step. *)
+(** A neutral case carrying its two test forms.  The relevant case with two
+    substitutions: the declarations come from each side's data, and the
+    scrutinee is at an irrelevant type, so its comparison is the normal one.
+    The tests are asked nothing; the congruence does not read them. *)
 Theorem deep_neutral_case_irrel_context_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) ind npar rel pso ui
     nparams nctx nret nbs nc nl nr :
@@ -5345,11 +5319,9 @@ Proof.
   depelim h. now eapply lift_typing_wf_local.
 Qed.
 
-(** A fixed point's typing supplies the block's own premises, even when the
-    last rule in its derivation is a change of type.  This is how the right
-    side's premises are read in the LEFT context: the bridge carries a
-    typing over, and the typing carries the premises, which the guard
-    condition and the fixpoint check are not otherwise transportable along. *)
+(** A fixed point's typing supplies the block's own premises, through any
+    trailing change of type.  It is how the right side's premises reach the
+    left context, the guard condition travelling along nothing else. *)
 Lemma typing_fix_block {cf : checker_flags} {Σ : global_env_ext}
     {Γ mfix idx T} :
   typing Σ Γ (tFix mfix idx) T ->
@@ -5363,12 +5335,9 @@ Proof.
   - exact IHh1.
 Qed.
 
-(** A neutral fixed point.  The two blocks compare definition by definition,
-    which is what [cumul_Fix] asks for, and the congruence it builds is then
-    carried along the two spines.  The right block's own premises are read
-    off its typing once the bridge has carried that typing into the left
-    context, since the guard condition and the fixpoint check travel along
-    nothing else. *)
+(** A neutral fixed point: the two blocks compare definition by definition,
+    and [cumul_Fix] is then carried along the two spines.  The right block's
+    premises come from its typing, which the bridge does carry over. *)
 Theorem deep_neutral_fix_context_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) idx nds nargs :
   mfix_comparison_sound Σ nds ->
@@ -5416,11 +5385,9 @@ Proof.
   exact (conversion_retype wfΣ cSpine (normal_derivation_typing Σ _ ht)).
 Qed.
 
-(** The cofixpoint is the fixed point one layer out: its node is a NORMAL
-    form rather than a neutral one, since a cofixpoint applied to a spine is
-    a value at its inductive type, so its comparison begins by reducing both
-    sides to that value.  Only one rule builds the node, and the neutral rule
-    cannot, because no neutral rule produces a cofixpoint form. *)
+(** A cofixpoint applied to a spine is a VALUE at its inductive type, so its
+    node is a normal form.  Only one rule builds it: no neutral rule produces
+    a cofixpoint form. *)
 Lemma deep_normal_whnf_cofix_shape {cf : checker_flags}
     {Σ : global_env_ext} {Γ t A nA s idx nds nargs} :
   deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
@@ -5478,11 +5445,8 @@ Proof.
   - exact IHh1.
 Qed.
 
-(** A cofixpoint node.  Both sides reduce to a block applied to a spine, the
-    two blocks compare definition by definition, and the congruence is
-    carried along the two spines, exactly as at a fixed point; the right
-    block's own premises are again read off a typing the bridge carries
-    over. *)
+(** A cofixpoint node.  The fixed point's argument after reducing both sides
+    to their value, and transported back along those reductions. *)
 Theorem deep_normal_cofix_context_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) idx nds nargs :
   mfix_comparison_sound Σ nds ->
@@ -5622,13 +5586,9 @@ Inductive sound_form {cf : checker_flags} (Σ : global_env_ext)
     sound_form Σ nc ->
     sound_form Σ (nfCase ind npar r pso (normal_instance u)
       nparams nctx nret nfNil nc nfNil)
-(* The rule for an irrelevant singleton elimination, whose node keeps the two
-   type forms its guard compared.  Nothing is asked of those two, since the
-   congruence does not look at them: they only record that neither side took
-   its iota step.  The scrutinee stands at an irrelevant type, as in the rule
-   above, so it is the normal soundness that its comparison needs; the single
-   branch is compared like any other.  No declaration hypothesis is needed
-   because the node's own derivation carries one on each side. *)
+(* The irrelevant singleton rule, whose node keeps the two type forms its
+   guard compared.  Those are asked nothing; the scrutinee is at an
+   irrelevant type, as above, so its comparison is the normal one. *)
 | sf_case_irrel ind npar r pso u nparams nctx nret nbs nc nl nr :
     args_comparison_sound Σ nparams ->
     context_comparison_sound Σ nctx ->
