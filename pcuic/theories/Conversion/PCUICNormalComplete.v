@@ -1069,6 +1069,107 @@ Proof.
   intros hf hw. exact (hf (application_whnf_function _ _ _ _ _ _ _ _ hw)).
 Qed.
 
+Lemma delta_not_whnf Γ c u decl body :
+  declared_constant Σ c decl -> decl.(cst_body) = Some body ->
+  whnf Σ Γ (tConst c u) -> False.
+Proof.
+  intros hd hb hw. depelim hw. depelim hw.
+  all: try head_absurd.
+  pose proof hd as dg. pose proof d as dg0.
+  unshelve eapply declared_constant_to_gen in dg, dg0; tea.
+  rw (declared_constant_inj _ _ dg dg0) in hb. congruence.
+Qed.
+
+Lemma fix_contraction_not_whnf Γ mfix idx args narg fn a Targ :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  is_constructor narg (map aa_arg args) = true ->
+  nth_error args narg = Some a ->
+  typing Σ Γ a.(aa_arg) Targ ->
+  is_relevant typing Σ Γ Targ ->
+  whnf Σ Γ (mkApps (tFix mfix idx) args) -> False.
+Proof.
+  intros hunf hcon hnth harg hrel hw. depelim hw.
+  all: try (depelim hw).
+  all: try head_absurd.
+  all: try discriminate.
+  - apply (f_equal head) in H.
+    rw head_mkApps (head_tapp (mk_app_annot na sA sB A B a0) f) in H.
+    unfold isFixApp in e. rw -H in e. discriminate e.
+  - replace (tFix mfix0 idx0) with (mkApps (tFix mfix0 idx0) []) in H
+      by reflexivity.
+    apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. subst args. rw nth_error_nil in hnth. discriminate hnth.
+  - apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. try subst args0. rw hunf in e. noconf e.
+    rw nth_error_map hnth in e0. discriminate e0.
+  - apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. try subst args0. rw hunf in e. noconf e.
+    rw nth_error_map hnth in e0. noconf e0.
+    unfold is_constructor in hcon. rw nth_error_map hnth in hcon.
+    cbn in hcon.
+    pose proof (whne_not_value_former _ _ hw) as hv.
+    pose proof (isConstruct_app_value_former _ hcon) as hc.
+    congruence.
+  - apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. try subst args0. rw hunf in e. noconf e.
+    rw hnth in e0. noconf e0.
+    exact (term_relevance_unique harg t hrel i).
+Qed.
+
+Lemma fix_argument_not_whnf Γ mfix idx pre a suffix narg fn Targ :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  #|pre| = narg ->
+  typing Σ Γ a.(aa_arg) Targ ->
+  is_relevant typing Σ Γ Targ ->
+  (whnf Σ Γ a.(aa_arg) -> False) ->
+  whnf Σ Γ (mkApps (tFix mfix idx) (pre ++ a :: suffix)) -> False.
+Proof.
+  intros hunf hpre harg hrel hstep hw. depelim hw.
+  all: try (depelim hw).
+  all: try head_absurd.
+  all: try discriminate.
+  - apply (f_equal head) in H.
+    rw head_mkApps (head_tapp (mk_app_annot na sA sB A B a0) f) in H.
+    unfold isFixApp in e. rw -H in e. discriminate e.
+  - replace (tFix mfix0 idx0) with (mkApps (tFix mfix0 idx0) []) in H
+      by reflexivity.
+    apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    destruct pre; discriminate ha.
+  - apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. try subst args0. rw hunf in e. noconf e.
+    rw -ha in e0.
+    replace (nth_error (map aa_arg (pre ++ a :: suffix)) narg)
+      with (Some a.(aa_arg)) in e0.
+    2:{ rw map_app nth_error_app_ge; [len; lia|].
+        replace (narg - #|map aa_arg pre|) with 0 by (len; lia).
+        reflexivity. }
+    discriminate e0.
+  - apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. try subst args0. rw hunf in e. noconf e.
+    rw -ha in e0.
+    replace (nth_error (map aa_arg (pre ++ a :: suffix)) narg)
+      with (Some a.(aa_arg)) in e0.
+    2:{ rw map_app nth_error_app_ge; [len; lia|].
+        replace (narg - #|map aa_arg pre|) with 0 by (len; lia).
+        reflexivity. }
+    noconf e0. exact (hstep (dn_whnf_ne Σ Γ _ hw)).
+  - apply mkApps_notApp_inj in H as [he ha];
+      [|reflexivity|reflexivity].
+    noconf he. try subst args0. rw hunf in e. noconf e.
+    rw -ha in e0.
+    replace (nth_error (pre ++ a :: suffix) narg) with (Some a) in e0.
+    2:{ rw nth_error_app_ge; [lia|]. rw hpre Nat.sub_diag.
+        reflexivity. }
+    noconf e0. exact (term_relevance_unique harg t hrel i).
+Qed.
+
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
@@ -2512,5 +2613,44 @@ Qed.
     [ic_left_unique] and [ic_right_unique] supply the other half, that the
     two rules are comparing the same two terms, and
     [normal_form_eqb_compat] then turns the two verdicts into one. *)
+
+Definition determinism_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_step Γ t _ => whnf Σ Γ t -> False
+  | nj_whne Γ t | nj_whnf Γ t =>
+      forall u, whred1 Σ Γ t u -> False
+  | nj_red Γ t u =>
+      forall v, (forall w, whred1 Σ Γ u w -> False) ->
+        whred Σ Γ t v -> whnf Σ Γ v -> u = v
+  | nj_red_type Γ A A' _ =>
+      forall A'' s', deep_red_type Σ Γ A A'' s' -> A' = A''
+  | nj_red_term Γ t t' A _ =>
+      forall t'' s', deep_red_term Σ Γ t t'' A s' -> t' = t''
+  | nj_type Γ A n _ =>
+      forall m s', deep_type Σ Γ A m s' -> normal_form_eqb Σ n m = true
+  | nj_type_whnf Γ A n _ =>
+      forall m s', deep_type_whnf Σ Γ A m s' -> normal_form_eqb Σ n m = true
+  | nj_normal Γ t n A _ _ =>
+      forall m mA s', deep_normal Σ Γ t m A mA s' ->
+        normal_form_eqb Σ n m = true
+  | nj_normal_whnf Γ t n A _ _ =>
+      forall m mA s', deep_normal_whnf Σ Γ t m A mA s' ->
+        normal_form_eqb Σ n m = true
+  | nj_neutral Γ t n _ _ =>
+      forall m B s', deep_neutral Σ Γ t m B s' ->
+        normal_form_eqb Σ n m = true
+  | nj_spine Γ T args n _ =>
+      forall m U, deep_spine Σ Γ T args m U ->
+        normal_form_eqb Σ n m = true
+  | nj_args Γ args Δ n =>
+      forall m, deep_args Σ Γ args Δ m -> normal_form_eqb Σ n m = true
+  | nj_context Γ Δ n =>
+      forall m, deep_context Σ Γ Δ m -> normal_form_eqb Σ n m = true
+  | nj_branches Γ ci md id p k ctors brs n =>
+      forall m, deep_branches Σ Γ ci md id p k ctors brs m ->
+        normal_form_eqb Σ n m = true
+  | nj_mfix Γ Ξ defs n =>
+      forall m, deep_mfix Σ Γ Ξ defs m -> normal_form_eqb Σ n m = true
+  end.
 
 End Complete.
