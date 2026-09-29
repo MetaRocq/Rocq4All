@@ -944,6 +944,55 @@ Proof.
       luniq runiq eguard hw).
 Qed.
 
+Lemma relevant_iota_not_whnf
+    Γ ci p k u args brs md id :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant ->
+  whnf Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) ->
+  False.
+Proof.
+  intros hd hr hw. depelim hw.
+  depelim hw.
+  all: try (pose proof (whne_not_value_former _ _ hw) as hv;
+    discriminate hv).
+  all: try (exact (relevance_absurd hd (ic_declared d) hr
+    (ic_relevance d))).
+  all: try (exact (relevance_absurd hd d hr e)).
+  all: try head_absurd.
+Qed.
+
+Lemma constructor_projection_not_whnf Γ p u pars s u' args :
+  whnf Σ Γ (tProj p u pars s
+    (tConstruct p.(proj_ind) 0 u' args)) -> False.
+Proof.
+  intro hw. depelim hw. depelim hw.
+  all: try (pose proof (whne_not_value_former _ _ hw) as hv;
+    discriminate hv).
+  all: try head_absurd.
+Qed.
+
+Lemma cofix_projection_not_whnf Γ p u pars s mfix idx args :
+  whnf Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) -> False.
+Proof.
+  intro hw. depelim hw. depelim hw.
+  all: try (now eapply whne_not_mkApps_cofix; eassumption).
+  all: try head_absurd.
+Qed.
+
+Lemma relevant_cofix_case_not_whnf
+    Γ ci p mfix idx args brs md id :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant ->
+  whnf Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) -> False.
+Proof.
+  intros hd hr hw. depelim hw. depelim hw.
+  all: try (now eapply whne_not_mkApps_cofix; eassumption).
+  all: try (exact (relevance_absurd hd (ic_declared d) hr
+    (ic_relevance d))).
+  all: try (exact (relevance_absurd hd d hr e)).
+  all: try head_absurd.
+Qed.
+
 Definition whne_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne Γ t => forall u, whred1 Σ Γ t u -> False
