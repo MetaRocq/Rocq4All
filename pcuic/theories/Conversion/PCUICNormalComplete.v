@@ -2134,6 +2134,60 @@ Proof.
   - exact (hneutral _ _ _ _ _ _ _ _ hn hm2).
 Qed.
 
+Definition NormalWhnfUnique : Type :=
+  forall Γ t A n m nA mA s s',
+    deep_normal_whnf Σ Γ t n A nA s ->
+    deep_normal_whnf Σ Γ t m A mA s' ->
+    normal_form_eqb Σ n m = true.
+
+Definition normal_whnf_unique_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_normal_whnf Γ t n A nA s =>
+      forall m mA s', deep_normal_whnf Σ Γ t m A mA s' ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma normal_derivation_normal_whnf_unique
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    (hneutral : NeutralNormalUnique) j
+    (h : normal_derivation Σ j) : normal_whnf_unique_property j.
+Proof.
+  induction h; cbn [normal_whnf_unique_property] in *; try exact tt.
+  all: intros candidate candidateA candidateSort hc.
+  - eapply normal_whnf_sort_unique;
+      [eapply dn_normal_sort; eassumption|exact hc].
+  - eapply normal_whnf_product_unique;
+      [exact htype|eapply dn_normal_prod; eassumption|exact hc].
+  - eapply normal_whnf_function_unique;
+      [exact htype|exact hterm|eapply dn_normal_fun; eassumption|exact hc].
+  - eapply normal_whnf_ind_unique;
+      [exact (args_unique_of_term_unique hterm)|
+       eapply dn_normal_ind; eassumption|exact hc].
+  - eapply normal_whnf_construct_unique;
+      [exact (args_unique_of_term_unique hterm)|
+       eapply dn_normal_construct; eassumption|exact hc].
+  - eapply normal_whnf_record_unique;
+      [exact (args_unique_of_term_unique hterm)|exact d|exact e|
+       eapply dn_normal_record; eassumption|exact hc].
+  - eapply normal_whnf_cofix_unique;
+      [exact (args_unique_of_term_unique hterm)|
+       exact (mfix_unique_of_type_term_unique htype hterm)|
+       exact (spine_unique_of_type_term_unique htype hterm)|
+       eapply dn_normal_cofix; eassumption|exact hc].
+  - eapply normal_whnf_neutral_unique;
+      [exact hneutral|exact h2|exact y|exact e|exact hc].
+Qed.
+
+Lemma normal_whnf_unique_of_type_term_neutral
+    (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
+    (hneutral : NeutralNormalUnique) : NormalWhnfUnique.
+Proof.
+  intros Γ t A n m nA mA s s' h hm.
+  exact (normal_derivation_normal_whnf_unique htype hterm hneutral
+    _ h m mA s' hm).
+Qed.
+
 (** Getting there goes through "a weak-head normal form does not step", and
     that statement is NOT a corollary of determinism: it has to be proved
     together with uniqueness, in one induction over [normal_derivation].
