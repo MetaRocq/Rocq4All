@@ -1861,7 +1861,9 @@ Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H as ep ei eparams es enc. subst.
   exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI, nfield.
-  exact (eq_refl, (eq_refl, (d, (e, (h2, (h3, (h4, (h5, c0)))))))).
+  (* the rule also carries the instance's consistency, which this statement
+     leaves out: its consumers read it off the scrutinee's typing *)
+  refine (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, _)))))))); eassumption.
 Qed.
 
 Lemma normal_projection_field_instance_conv {cf : checker_flags}
@@ -2308,16 +2310,21 @@ Proof.
     (subst0 (x :: List.rev params) pd.(proj_type)@[u])).
   { eapply cumul_Proj;
       [exact hd|apply compare_sort_refl|exact (typing_wf_sort wfΣ hSortU)
+      |apply cmp_universe_instance_refl; intro z; reflexivity
+      |exact (annotated_scrutinee_instance (proj1 (proj1 hd)) hxU)
+      |exact (annotated_scrutinee_instance (proj1 (proj1 hd)) hxU)
       |exact hlen|exact hSortU|exact hConvArgs|
       apply cumul_Refl; exact hxU|reflexivity]. }
   assert (hMid : typing Σ Γ (tProj p u params' su x)
     (subst0 (x :: List.rev params') pd.(proj_type)@[u])).
-  { eapply type_Proj; [exact hd|exact hxU'|exact hlen'|exact hparU'|
-      exact hSortU'|reflexivity]. }
+  { eapply type_Proj;
+      [exact hd|exact (annotated_scrutinee_instance (proj1 (proj1 hd)) hxU')
+      |exact hxU'|exact hlen'|exact hparU'|exact hSortU'|reflexivity]. }
   assert (hRight : typing Σ Γ (tProj p v params' sv x)
     (subst0 (x :: List.rev params') pd.(proj_type)@[v])).
-  { eapply type_Proj; [exact hd|exact hxV|exact hlen'|exact hparV|
-      exact hSortV|reflexivity]. }
+  { eapply type_Proj;
+      [exact hd|exact (annotated_scrutinee_instance (proj1 (proj1 hd)) hxV)
+      |exact hxV|exact hlen'|exact hparV|exact hSortV|reflexivity]. }
   pose proof (proj1 (normal_instance_eqb_spec Σ u v) eInst) as hInst.
   assert (hSortEq : eq_sort Σ su sv)
     by exact (compare_sort_instances_agree pd.(proj_sort) hInst).
@@ -2399,7 +2406,8 @@ Proof.
     (subst_instance_sort u pd.(proj_sort))) by reflexivity.
   pose proof (type_Proj Σ Γ p x u md id cd pd params
     (subst_instance_sort u pd.(proj_sort))
-    hdp hxU hlen hparU hSort hSortRefl) as hProj.
+    hdp (annotated_scrutinee_instance (proj1 (proj1 hdp)) hxU)
+    hxU hlen hparU hSort hSortRefl) as hProj.
   pose proof (record_projection_realign wfΣ Γ p md id cd pd u v
     params params' x _ hdp hlen hlen' eInst hparU hparV hTyped
     hxU hxV hProj) as c.
@@ -3274,6 +3282,9 @@ Proof.
     (subst0 (c :: List.rev params) (proj_type pd')@[u])).
   { eapply cumul_Proj;
       [exact hd|apply compare_sort_refl|exact (typing_wf_sort wfΣ hA0sort)
+      |apply cmp_universe_instance_refl; intro z; reflexivity
+      |exact (annotated_scrutinee_instance (proj1 (proj1 hd)) htc)
+      |exact (annotated_scrutinee_instance (proj1 (proj1 hd)) htc)
       |exact hlen|exact hA0sort|exact hConvArgs|exact cScrut|exact hsort]. }
   pose proof (declared_projection_sorting hd htcu' hlen' hiR) as hM0su.
   assert (hM0sp : typing Σ Γ
@@ -3283,8 +3294,9 @@ Proof.
     apply normal_sort_eqb_spec. now symmetry. }
   assert (htMid : typing Σ Γ (tProj p u params' sp c')
     (subst0 (c' :: List.rev params') (proj_type pd')@[u])).
-  { eapply type_Proj; [exact hd|exact htcu'|exact hlen'|exact hiR|
-      exact hM0sp|exact hsort]. }
+  { eapply type_Proj;
+      [exact hd|exact (annotated_scrutinee_instance (proj1 (proj1 hd)) htcu')
+      |exact htcu'|exact hlen'|exact hiR|exact hM0sp|exact hsort]. }
   pose proof (normal_ctx_bridge_typing wfΣ hm
     (deep_type_has_type Σ _ _ _ _ hfield')) as hB0sort.
   assert (hsu : eq_sort Σ (subst_instance_sort u (proj_sort pd')) field_sort).
@@ -3297,7 +3309,10 @@ Proof.
   assert (htwΔ : typing Σ Δ (tProj p v params' field_sort c')
     (subst0 (c' :: List.rev params') (proj_type pd')@[v])).
   { eapply type_Proj;
-      [exact hd|exact (normal_derivation_typing Σ _ hc')|exact hlen'|
+      [exact hd
+      |exact (annotated_scrutinee_instance (proj1 (proj1 hd))
+                (normal_derivation_typing Σ _ hc'))
+      |exact (normal_derivation_typing Σ _ hc')|exact hlen'|
        exact (normal_derivation_typing Σ _ hargs')|
        exact (deep_type_has_type Σ _ _ _ _ hfield')|exact hsort']. }
   assert (htw : typing Σ Γ (tProj p v params' field_sort c')
