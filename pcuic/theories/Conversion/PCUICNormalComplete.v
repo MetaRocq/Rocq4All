@@ -4226,18 +4226,82 @@ Proof.
   eapply cumul_proj; eassumption.
 Qed.
 
+(** * Stability of a type's normal form under a conversion of the context
+
+    This is the one thing the BINDING congruences need that nothing here
+    supplies.  [dn_type_prod] hands over its codomain derivation in the
+    context the product itself binds, so the two products of [cumul_Prod]
+    hand over theirs in two DIFFERENT contexts, while the rule's induction
+    hypothesis lives in the left one alone.  Normalizing the right codomain in
+    the left context recovers a derivation the hypothesis can speak about, and
+    what is then missing is exactly that the two normal forms of that one term
+    in the two contexts agree.
+
+    It is stated for one declaration, which is all a binder changes, and it is
+    what [cumul_Lambda], [cumul_LetIn] and the two fixpoint congruences will
+    ask for as well.  Neither normalization nor Property 1 supplies it here:
+    moving a derivation moves the weak head steps inside it, and among those
+    is [dn_iota_irrel], whose guard has to be shown to keep its verdict in the
+    moved context.  The same statement was an explicit assumption of the
+    development for the unannotated syntax, where the only proof of it went
+    through completeness of the type comparison, which is what this induction
+    is establishing. *)
+Definition DeepTypeVassMove : Type :=
+  forall Γ na na' s A A' B n m sB,
+    eq_binder_annot na na' ->
+    cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+    deep_type Σ (Γ ,, vass na s A) B n sB ->
+    deep_type Σ (Γ ,, vass na' s A') B m sB ->
+    normal_form_eqb Σ n m = true.
+
+Lemma rule_Prod (hmove : DeepTypeVassMove) : forall Γ na na' a a' b b' s1 s2,
+  eq_binder_annot na na' ->
+  lift_typing typing Σ Γ (j_vass_s na a s1) ->
+  cumulSpec0 typing Σ Γ Conv a a' (tSort s1) ->
+  ComparisonCompleteAt Γ a a' (tSort s1) ->
+  cumulSpec0 typing Σ (Γ ,, vass na s1 a) Conv b b' (tSort s2) ->
+  ComparisonCompleteAt (Γ ,, vass na s1 a) b b' (tSort s2) ->
+  ComparisonCompleteAt Γ (tProd na s1 s2 a b) (tProd na' s1 s2 a' b')
+    (tSort (Sort.sort_of_product s1 s2)).
+Proof.
+  intros Γ na na' a a' b b' s1 s2 ena _ hca ihca hcb ihcb n m nA mA σ σ' hn hm.
+  (* the two products, read as types *)
+  pose proof (ha := deep_normal_sort_type hn).
+  pose proof (hb := deep_normal_sort_type hm).
+  (* the two comparisons the induction supplies, at the type level *)
+  pose proof (ta := type_comparison_complete_of_conv hca ihca).
+  pose proof (tb := type_comparison_complete_of_conv hcb ihcb).
+  destruct (deep_type_product_form ha) as [n1 [n2 [en [h1 h2]]]].
+  destruct (deep_type_product_form hb) as [m1 [m2 [em [g1 g2]]]].
+  (* a third derivation of the RIGHT codomain, in the LEFT context, which is
+     the only context the codomain hypothesis speaks about *)
+  destruct (cumul_typing wfΣ (Γ ,, vass na s1 a) Conv b b' (tSort s2) hcb)
+    as [_ hb'].
+  pose proof (hS := type_Sort Σ (Γ ,, vass na s1 a) s2 (typing_wf_local hb')
+    (typing_wf_sort wfΣ hb')).
+  destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,, vass na s1 a) b'
+    (tSort s2) (Sort.super s2) hb' hS) as [nb'S [m2' hm2']].
+  pose proof (g2' := deep_normal_sort_type hm2').
+  eapply (complete_product_case wfΣ hNorm hInj);
+    [exact ena|exact h1|exact g1|exact (ta _ _ _ _ h1 g1)
+    |exact h2|exact g2
+    |exact (normal_form_eqb_trans _ _ _ _ (tb _ _ _ _ h2 g2')
+              (hmove Γ na na' s1 a a' b' m2' m2 s2 ena hca g2' g2))
+    |exact ha|exact hb].
+Qed.
+
 (** * The induction
 
     Fifteen of the thirty cases are the lemmas above.  The other fifteen are
     the parameters, and their statements are the ones [convSpec0_ind_all]
     prescribes, read off the application rather than restated here, so that
     what is outstanding cannot drift from what the induction needs. *)
-Definition comparison_complete_all
-    Xcumul Xind Xconstruct Xconst Xapp Xlambda Xprod Xletin Xcase Xproj
+Definition comparison_complete_all (hmove : DeepTypeVassMove)
+    Xcumul Xind Xconstruct Xconst Xapp Xlambda Xletin Xcase Xproj
     Xfix Xcofix Xetafun Xetarecord Xalpha :=
   convSpec0_ind_all typing Σ ComparisonCompleteAt
     rule_Trans rule_Sym rule_Refl Xcumul Xind Xconstruct rule_Sort Xconst
-    Xapp Xlambda Xprod Xletin Xcase Xproj Xfix Xcofix
+    Xapp Xlambda (rule_Prod hmove) Xletin Xcase Xproj Xfix Xcofix
     rule_beta rule_zeta rule_rel rule_iota_rel rule_iota_irrel rule_fix
     rule_cofix_case rule_cofix_proj rule_delta rule_proj rule_PI
     Xetafun Xetarecord Xalpha.
