@@ -1960,28 +1960,30 @@ Proof.
   refine (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, _)))))))); eassumption.
 Qed.
 
+(** A projection's field type at the two instances the two nodes record.  This
+    is [PCUICAnnotatedProjection.projection_field_instance_conv], the universe
+    instance congruence for the DECLARED field type under the two substitutions
+    the fields before it make, read off the scrutinee's typing: the right
+    instance's scrutinee and parameter walk are reached from the left ones by
+    [projection_scrutinee_instance]. *)
 Lemma normal_projection_field_instance_conv {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) Γ pd u v c params su sv :
-  cmp_universe_instance (eq_universe Σ) u v ->
-  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) (tSort su) ->
-  typing Σ Γ (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort sv) ->
-  eq_sort Σ su sv ->
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ p md id cd pd u v c params} :
+  declared_projection Σ p md id cd pd ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  consistent_instance_ext Σ md.(ind_universes) v ->
+  Σ ;;; Γ |- c : tInd p.(proj_ind) u params ->
+  #|params| = md.(ind_npars) ->
+  ctx_inst (typing Σ) Γ params (List.rev (subst_instance u md.(ind_params))) ->
   cumulSpec0 typing Σ Γ Conv
     (subst0 (c :: List.rev params) pd.(proj_type)@[u])
-    (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort su).
+    (subst0 (c :: List.rev params) pd.(proj_type)@[v])
+    (tSort (subst_instance_sort u pd.(proj_sort))).
 Proof.
-  intros hi hu hv hs.
-  assert (hv' : typing Σ Γ
-    (subst0 (c :: List.rev params) pd.(proj_type)@[v]) (tSort su)).
-  { eapply type_Cumul;
-      [exact hv|
-       apply type_Sort; [exact (typing_wf_local hu)|
-         exact (typing_wf_sort wfΣ hu)]|].
-    apply cumul_Sort;
-      [exact (typing_wf_local hu)|exact (typing_wf_sort wfΣ hv)|
-       exact (typing_wf_sort wfΣ hu)|now symmetry]. }
-  exact (subst_instance_conv (c :: List.rev params) pd.(proj_type)
-    (tSort su) hi hu hv').
+  intros hd hi hv hcu hlen hip.
+  pose proof (hu := annotated_scrutinee_instance (proj1 (proj1 hd)) hcu).
+  destruct (projection_scrutinee_instance hd hi hu hv (typing_wf_local hcu)
+              (cumul_ctx_inst_refl_typed hip) hcu) as [hcv hipv].
+  exact (declared_projection_instance_conv hd hu hv hi hcu hcv hlen hip hipv).
 Qed.
 
 Lemma normal_projection_annotation_alpha {cf : checker_flags}
@@ -2441,8 +2443,9 @@ Proof.
   pose proof (proj1 (normal_instance_eqb_spec Σ u v) eInst) as hInst.
   assert (hSortEq : eq_sort Σ su sv)
     by exact (compare_sort_instances_agree pd.(proj_sort) hInst).
-  pose proof (normal_projection_field_instance_conv wfΣ Γ pd u v x params'
-    su sv hInst hSortU' hSortV hSortEq) as cField.
+  pose proof (normal_projection_field_instance_conv wfΣ hd hInst
+    (annotated_scrutinee_instance (proj1 (proj1 hd)) hxV) hxU' hlen' hparU')
+    as cField.
   assert (hRightU : typing Σ Γ (tProj p v params' sv x)
     (subst0 (x :: List.rev params') pd.(proj_type)@[u])).
   { eapply type_Cumul; [exact hRight|exact hSortU'|].
@@ -3417,9 +3420,11 @@ Proof.
   { etransitivity;
       [exact (compare_sort_instances_agree (proj_sort pd')
         (proj1 (normal_instance_eqb_spec Σ u v) eInst))|exact hsort']. }
-  pose proof (normal_projection_field_instance_conv wfΣ Γ pd' u v c' params'
-    (subst_instance_sort u (proj_sort pd')) field_sort
-    (proj1 (normal_instance_eqb_spec Σ u v) eInst) hM0su hB0sort hsu) as cMB.
+  pose proof (normal_projection_field_instance_conv wfΣ hd
+    (proj1 (normal_instance_eqb_spec Σ u v) eInst)
+    (annotated_scrutinee_instance (proj1 (proj1 hd))
+       (normal_derivation_typing Σ _ hc'))
+    htcu' hlen' hiR) as cMB.
   assert (htwΔ : typing Σ Δ (tProj p v params' field_sort c')
     (subst0 (c' :: List.rev params') (proj_type pd')@[v])).
   { eapply type_Proj;

@@ -248,7 +248,7 @@ well formedness across.
 PROVED.** The endpoint typing the admissibility proof leans on itself builds
 conversions with `cumul_Alpha`, and four of the ten places in the build that did,
 `ept_decl_type_conv`, `subst_instance_conv`, `telescope_type_eq` and
-`normal_instance_conv`, are instances of
+`normal_instance_conv`, were instances of
 
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
     Σ ;;; Γ |- t : A ->
@@ -308,8 +308,9 @@ constructor's typing in `PCUICBranchInstantiation.v`. It is worth being clear
 that these six were never instances of the universe instance congruence: two
 DIFFERENT sorts that happen to compare are not one sort at two instances.
 
-The four that are instances of it are `ept_decl_type_conv`,
-`telescope_type_eq`, `subst_instance_conv` and `normal_instance_conv`.
+The four that were instances of it are `ept_decl_type_conv`,
+`telescope_type_eq`, `subst_instance_conv` and `normal_instance_conv`; only
+`telescope_type_eq` is left.
 
 **The first of the four is done.** `ept_decl_type_conv` already carried the
 declaration, so it now reads the congruence off
@@ -396,23 +397,48 @@ so the lemma has to be stated over a prefix. `alpha_inst_subst_ctx_cc` and
 context relation premises they used to be handed, from `ctx_instances_cc`; their
 two call sites pass `ept_ind_telescope_decl` and `ept_cstr_telescope_decl`.
 
-**What is left.** Two sites, both `subst_instance_conv`, both the field type of
-a projection: one in
-[`PCUICProjectionConversion.v`](pcuic/theories/PCUICProjectionConversion.v) and
-one in `normal_projection_field_instance_conv`. They are
-`subst_instance_conv_decl` with `ss` the scrutinee and the reversed parameters,
-and what they need is the declared typing of `proj_type` in the projection
-context at the block's OWN universes. The tree does not have it: the only
-typing of a field type it knows, `declared_projection_sorting`, is derived
-indirectly, by reading `projection_prefix_subslet` back through
-`annotated_projection_inversion`, and so is stated at an instance already
-applied. Getting the declared one means either reading it out of
-`on_projection` directly or running `declared_projection_sorting` itself in
-`(Σ.1, ind_universes md)` at the abstract instance, which is the same lemma
-with `wf (Σ.1, ind_universes md)`, the abstract instance's consistency and
-`subst_instance_id` supplied. Then `telescope_type_eq`'s one user closes with
-the `conv_subslet2` the walk now returns, and the rule itself can be deleted
-from `PCUICCumulativitySpec.v` together with its case in the induction
+**The projection's field type is done, and it does not need the abstract
+instance.** The two remaining `subst_instance_conv` sites both compared one
+field type at the two instances two projection nodes record. The obstacle was
+that the tree knows no typing of `proj_type` at the block's own universes: the
+one it has, `declared_projection_sorting`, is read back out of
+`projection_prefix_subslet` through `annotated_projection_inversion` and is
+therefore already at an applied instance. Going after the declared typing of
+`proj_type` itself would have meant the abstract instance, its consistency in
+`(Σ.1, ind_universes md)` and the identity of substituting it, none of which the
+annotated tree has.
+
+None of that is needed, because `proj_type` is not the term whose congruence is
+wanted. `instantiate_projection_type` already says that instantiating a field's
+projection type is instantiating the DECLARED field, the assumption the
+constructor's smashed arguments hold at that position, under the projections of
+the fields before it. That field is declared, so
+`annotated_wf_smash` over `ept_cstr_telescope_decl` types it at the block's own
+universes, and `projection_field_data` in
+[`PCUICAnnotatedProjection.v`](pcuic/theories/PCUICAnnotatedProjection.v) is
+what the global environment says about it.
+
+What the two instances then differ in is the SUBSTITUTION, not only the
+instance: the fields before this one contribute their own projection nodes, at
+`u` on the left and at `v` on the right. `subst_instance_conv_decl2` in
+[`Typing/PCUICUnivInstanceCongr.v`](pcuic/theories/Typing/PCUICUnivInstanceCongr.v)
+is the congruence under two substitutions related by a `conv_subslet2`, which is
+the instance congruence under the left substitution followed by the substitution
+congruence at the right instance, exactly as the telescope walk does it. The
+relation between the two substitutions is `projection_prefix_conv_subslet2`,
+built one field at a time: its step is the projection node's own congruence,
+`cumul_Proj`, and its base is the two instantiations of the declared parameters,
+which `conv_subslet2_instances_decl` gives and `annotated_conv_subslet2_smash`
+smashes. `declared_projection_instance_conv` reads the whole thing off a
+`declared_projection`.
+
+**What is left.** One site, `telescope_type_eq` in
+[`PCUICCtxInst.v`](pcuic/theories/PCUICCtxInst.v), used once, by `ept_Construct`'s
+comparison of the two constructor conclusion types. Its shape is
+`subst_instance_conv_decl2`'s: it wants the declared typing of `cstr_concl` over
+`ind_params ,,, cstr_args` and the `conv_subslet2` that
+`ctx_inst_instances_aux` now returns. Once it goes, the rule itself can be
+deleted from `PCUICCumulativitySpec.v` together with its case in the induction
 principles, in `PCUICCumulSize`, and in the six transports that carry it
 vacuously.
 

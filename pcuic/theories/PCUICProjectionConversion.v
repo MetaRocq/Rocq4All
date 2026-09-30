@@ -322,7 +322,6 @@ Proof using wfΣ.
       [exact hd|exact (annotated_scrutinee_instance (proj1 (proj1 hd)) hc)
       |exact hc|exact hlen|exact hi|exact hs|exact hsort].
   - pose proof (htsort := declared_projection_sorting hd hc hlen hi).
-    pose proof (htsort' := declared_projection_sorting hd hc' hlen' hi').
     pose proof (htconv := projection_type_conversion hd hc hc' hlen hlen' hi hi'
       (cumul_ctx_inst_impl hargs (fun _ _ _ h => h.1)) hpars hcc).
     pose proof (ws := typing_wf_sort wfΣ hs).
@@ -340,15 +339,11 @@ Proof using wfΣ.
     assert (esortU : compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort))
                        (subst_instance_sort u' pd.(proj_sort)))
       by (apply (compare_sort_substu _ Conv); exact hui).
-    assert (htsortU'l : Σ ;;; Γ |-
-      subst0 (c' :: List.rev args') pd.(proj_type)@[u']
-        : tSort (subst_instance_sort u pd.(proj_sort)))
-      by exact (typing_sort_move wsdU' wsd (compare_sort_sym' esortU)
-                  (typing_wf_local hc) htsortU').
-    pose proof (cInst := subst_instance_conv (c' :: List.rev args')
-                           pd.(proj_type)
-                           (tSort (subst_instance_sort u pd.(proj_sort)))
-                           hui htsort' htsortU'l).
+    (* the declared field type at the two instances: the fields before this one
+       record the instance too, so the two substitutions differ and the
+       congruence is read under both of them *)
+    pose proof (cInst := declared_projection_instance_conv hd hu hu' hui
+                           hc' hc'' hlen' hi' hi'').
     assert (cFull : cumulSpec0 typing Σ Γ Conv
       (subst0 (c :: List.rev args) pd.(proj_type)@[u])
       (subst0 (c' :: List.rev args') pd.(proj_type)@[u'])

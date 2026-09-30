@@ -1205,7 +1205,40 @@ Proof using wfΣ.
     cbn in h. exact h.
 Qed.
 
-(** With no substitution at all: the shape [normal_instance_conv] has. *)
+(** Two SUBSTITUTIONS, related as the two instantiations of the declared
+    context they fill.  A consumer that walks a declared context at both
+    instances at once meets this shape rather than the one above: a projection's
+    field type stands under the projections of the fields before it, and those
+    record the instance, so the two substitutions differ.  The two steps are
+    the instance congruence under the left substitution and the SUBSTITUTION
+    congruence at the right instance, read in the left context.
+
+    The declared type is at a sort, which is what makes the second step
+    available: the right instance's term has to be read at the LEFT type, and
+    [decl_type_at_left] does that by a sort move. *)
+Theorem subst_instance_conv_decl2 {Γ Δ ss ss' X sd c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- X : tSort sd ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  conv_subslet2 (Σ := Σ) Γ ss ss' Δ@[u] Δ@[v] ->
+  @cumulSpec0 cf typing Σ Γ Conv (subst0 ss X@[u]) (subst0 ss' X@[v])
+    (tSort sd@[u]).
+Proof using wfΣ.
+  intros look hX cu cv hcmp wfΓ hsub.
+  pose proof (hcmpS := hcmp). symmetry in hcmpS.
+  destruct (ctx_instances_cc look (typing_wf_local hX) cv cu hcmpS wfΓ)
+    as [wv ccv].
+  eapply cumul_Trans; [exact (wf_local_closed_context wfΓ)| |].
+  - exact (subst_instance_conv_decl look hX cu cv hcmp wfΓ
+             (conv_subslet2_left hsub)).
+  - exact (typing_subst_congr_list2 wfΓ wv ccv hsub
+             (decl_type_at_left look hX cu cv hcmp wfΓ)).
+Qed.
+
+(** With no substitution at all: the shape [normal_instance_conv] had. *)
 Corollary instance_conv_decl {Γ X A c decl u v} :
   lookup_env Σ.1 c = Some decl ->
   (Σ.1, universes_decl_of_decl decl) ;;; [] |- X : A ->
