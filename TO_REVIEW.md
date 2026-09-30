@@ -95,6 +95,47 @@ terms REDUCE and not about which comparisons a congruence allows, and the
 weak head machine and the deep normalization rules would have to move with
 it, so it is left for its own pass.
 
+**2026-09-30: the projection node's INSTANCE cannot be unshared without a
+premise on `type_Proj`.** The pass that compares a projection's stored
+universe instance, the last annotation `cumul_Proj` shares while `eq_Proj`
+compares it, was started and rolled back. The rule and all the plumbing are
+mechanical, along the lines of the sort pass:
+
+    | cumul_Proj : forall p c c' u u' ... ,
+        declared_projection Σ p mdecl idecl cdecl pdecl ->
+        cmp_universe_instance (compare_universe Σ Conv) u u' ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u ->
+        consistent_instance_ext Σ mdecl.(ind_universes) u' -> ...
+        Σ ;;; Γ ⊢ tProj p u args s c ≤s[pb] tProj p u' args' s' c' : ...
+
+The two consistency premises are not optional. Typing the right node by
+`type_Proj` needs the scrutinee at `tInd p.(proj_ind) u' args'`, and the only
+way there from `c' : tInd p.(proj_ind) u args` is `cumul_Ind`, which carries
+`consistent_instance_ext` for each of its two instances, as `cumul_Const`
+does and for the same reason: an instance comparison does not give
+declaredness of either side.
+
+Adding it to `type_Proj` was tried, and the criterion propagates one level
+further: `PCUICDeepNormal.v`'s projection case rebuilds a `type_Proj` from a
+normal derivation, and `dn_neutral_proj` has no consistency premise either,
+although its normal form records the instance as `normal_instance u`. So the
+premise belongs on that rule too, by the same criterion, and then on whatever
+builds a `dn_neutral_proj`. The change is therefore three rules deep, not one,
+and the rest of it is still to do; the tree is at the commit and builds.
+
+What blocks the pass is that `type_Proj` does NOT carry that premise. It
+reads the instance off the scrutinee's type, so a derivation of
+`Σ ;;; Γ |- tProj p u args s c : _` does not hand over
+`consistent_instance_ext Σ mdecl.(ind_universes) u`, and the congruence
+cannot then be built from it: `PCUICSubstCongr.v`, whose induction is over
+TYPING, needs exactly that at its projection case. Two ways out, and it is a
+decision about the typing rules rather than about conversion. Either
+`type_Proj` gains the premise, which is what `type_Ind`, `type_Construct` and
+`type_Const` each carry for the instance they record and what the annotation
+criterion asks for, since the node stores the instance its rule speaks about;
+or a validity-style lemma recovers an instance's consistency from
+`c : tInd ind u args`, which is an inversion this tree does not have.
+
 **2026-09-30 (status after the two passes above): the product case of
 `cumul_Alpha`'s admissibility is PROVED, the rule is not yet redundant.** The
 case that the analysis below showed to be unreachable is now a short
