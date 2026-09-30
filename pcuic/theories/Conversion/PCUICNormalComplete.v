@@ -4254,6 +4254,57 @@ Definition DeepTypeVassMove : Type :=
     deep_type Σ (Γ ,, vass na' s A') B m sB ->
     normal_form_eqb Σ n m = true.
 
+(** The move is not WEAKER than the case it serves.  Reading the two contexts
+    as the domains of two PRODUCTS over one common codomain turns it into the
+    comparison of those two products, whose codomain premise is reflexivity.
+    With [rule_Prod] below, which goes the other way, the two are therefore
+    inter-derivable: isolating the move names the content of the binding
+    congruences, and lets five of them share one statement, but it does not
+    reduce the problem to anything weaker than the theorem itself. *)
+Lemma deep_type_vass_move_of_prod :
+  (forall Γ na na' s sB A A' B,
+     TypeComparisonCompleteAt Γ (tProd na s sB A B) (tProd na' s sB A' B)) ->
+  DeepTypeVassMove.
+Proof.
+  intros hprod Γ na na' s A A' B n m sB ena hconv h g.
+  destruct (cumul_typing wfΣ Γ Conv A A' (tSort s) hconv) as [hA hA'].
+  pose proof (hB := deep_type_has_type Σ _ _ _ _ h).
+  pose proof (hB' := deep_type_has_type Σ _ _ _ _ g).
+  (* the two declarations are well formed, which is what [type_Prod] wants *)
+  pose proof (hwf := typing_wf_local hB).
+  pose proof (hwf' := typing_wf_local hB').
+  depelim hwf. depelim hwf'.
+  pose proof (hP := type_Prod Σ Γ na A B s sB l hB).
+  pose proof (hP' := type_Prod Σ Γ na' A' B s sB l0 hB').
+  pose proof (hS := type_Sort Σ Γ s (typing_wf_local hA)
+    (typing_wf_sort wfΣ hA)).
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ A (tSort s)
+    (Sort.super s) hA hS) as [nAS [nA hnA]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ A' (tSort s)
+    (Sort.super s) hA' hS) as [mAS [mA hmA]].
+  (* each product is in weak head normal form already, so its type normal
+     form is the shape rule applied to the domain and to the codomain, and
+     the codomain's is the derivation the move was asked about *)
+  assert (dP : deep_type Σ Γ (tProd na s sB A B)
+                 (nfProd na.(binder_relevance) s sB nA n)
+                 (Sort.sort_of_product s sB)).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hP|apply dn_red_refl|apply dn_whnf_prod|].
+      now apply cumul_Refl.
+    - eapply dn_type_prod; [exact hP|apply normal_sort_eqb_refl
+        |exact (deep_normal_sort_type hnA)|exact h]. }
+  assert (dP' : deep_type Σ Γ (tProd na' s sB A' B)
+                 (nfProd na'.(binder_relevance) s sB mA m)
+                 (Sort.sort_of_product s sB)).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hP'|apply dn_red_refl|apply dn_whnf_prod|].
+      now apply cumul_Refl.
+    - eapply dn_type_prod; [exact hP'|apply normal_sort_eqb_refl
+        |exact (deep_normal_sort_type hmA)|exact g]. }
+  pose proof (e := hprod Γ na na' s sB A A' B _ _ _ _ dP dP').
+  cbn in e. move/andP: e => [] _ e. exact e.
+Qed.
+
 Lemma rule_Prod (hmove : DeepTypeVassMove) : forall Γ na na' a a' b b' s1 s2,
   eq_binder_annot na na' ->
   lift_typing typing Σ Γ (j_vass_s na a s1) ->
