@@ -240,20 +240,59 @@ instantiate, so the relation is read at the cached contexts by two
 comparison looks at. `PCUICProofSubstitution.wf_local_alpha_context` moves the
 well formedness across.
 
-**Admissible is not yet removable.** The endpoint typing this proof leans on
-itself builds conversions with `cumul_Alpha`, and every use of the rule in the
-tree, in `ept_decl_type_conv`, `subst_instance_conv`, `telescope_type_eq`,
-`normal_instance_conv` and the iota branch instantiation, is an instance of the
-universe instance congruence
+**The residual dependency is the universe instance congruence, and it is now
+PROVED.** The endpoint typing the admissibility proof leans on itself builds
+conversions with `cumul_Alpha`, and every use of the rule in the tree, in
+`ept_decl_type_conv`, `subst_instance_conv`, `telescope_type_eq`,
+`normal_instance_conv` and the iota branch instantiation, is an instance of
 
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
-    Σ ;;; Γ ⊢ t@[u] ≤s[Conv] t@[u'] : T@[u]
+    Σ ;;; Γ |- t : A ->
+    Σ ;;; Γ@[u] ⊢ t@[u] ≤s[Conv] t@[u'] : A@[u]
 
-So deleting the rule needs that congruence proved independently, by induction
-on typing with one conversion congruence per typing rule, which is what the
-note on `type_Prim` in `PCUICTyping.v` already asks for. Until then the two
-results coexist: the rule stays, and the admissibility theorem says it adds
-nothing that the congruences do not already give.
+[`Typing/PCUICUnivInstanceCongr.v`](pcuic/theories/Typing/PCUICUnivInstanceCongr.v)
+proves it by induction on the typing derivation with one congruence of
+`cumulSpec0` per typing rule, so the derivation it builds names `cumul_Alpha`
+nowhere; `typing_univ_instance_congr_decl` is the form the consumers want, at a
+declaration's own universe context. Three things about it are worth the
+expert's eye.
+
+The induction is `typing_cumulSpec0_ind` with `unit` for the motive on
+conversions, which is [`Typing/PCUICUnivSubstitutionTyp.v`](pcuic/theories/Typing/PCUICUnivSubstitutionTyp.v)'s
+shape: the recursion only ever goes through typing. One case does transport a
+conversion the input derivation already held, `type_Cumul`'s, by
+`cumulSpec0_subst_instance`, so if that one used the rule the output does too.
+What the theorem claims is exactly what the elimination needs: the congruence
+adds no use of its own.
+
+The annotated syntax is what makes the proof shorter than it would otherwise
+be. Each congruence states the RIGHT node's sorts and instances as premises,
+and those are the substituted premises at `u'`, which `typing_subst_instance`
+supplies; the two annotations are compared by `compare_sort_substu` and
+`subst_equal_inst_inst`. Nothing appeals to validity, because a binder node
+records the sort of its codomain and its rule sorts it, so the sort the
+congruence wants is already a premise. The legacy unannotated proof needed
+validity for `cumul_Lambda` and `cumul_LetIn`.
+
+Two congruences state the right node's premises in the LEFT context: a fixed
+point, which types both blocks in one context, and a match, which carries the
+right node retyped at the left node's result type. Both go through
+`ctx_conv_ui`, the relation between `Γ@[u]` and `Γ@[u']`, which the induction's
+own hypothesis for `wf_local` supplies. The annotated `cumul_ctx_pb` COMPARES a
+declaration's recorded sort, so the two instantiations relate directly; the
+relation over an un-annotated context would have had to keep that sort fixed,
+which is the detour [`Conversion/PCUICAlphaCase.v`](pcuic/theories/Conversion/PCUICAlphaCase.v)
+makes through `subst_instance_at` because `conv_ctx_rel` does keep it fixed.
+The match's endpoint premise is the induction hypothesis for the rule's own
+sorting of `case_type`, read backwards.
+
+**What deleting `cumul_Alpha` still needs.** The five consumers do not yet call
+the congruence, and they cannot be rewired as they stand: `subst_instance_conv`
+and `normal_instance_conv` take the two SUBSTITUTED typings and no derivation of
+the term they instantiate, whereas the congruence needs that term typed at the
+declaration's universes. Each use site has to be restated to carry it, which is
+where it comes from in every case. That is the remaining step, and it is
+mechanical rather than mathematical.
 
 **2026-09-29: record eta is keyed on being a record, not on declaring a
 projection, so it covers the zero-field case.** `cumul_η_record` and
