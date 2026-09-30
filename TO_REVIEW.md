@@ -144,13 +144,15 @@ instantiations of the projected field type are then related by
 unsharing this annotation makes that congruence a lemma the development NEEDS,
 not one it merely uses.
 
-**2026-09-30: `cumul_Alpha` is ADMISSIBLE in fifteen of its sixteen cases.**
+**2026-09-30: `cumul_Alpha` is ADMISSIBLE.**
 [`PCUICAlphaAdmissible.v`](pcuic/theories/PCUICAlphaAdmissible.v) derives the
-rule's conclusion from the other rules of `cumulSpec0`; the file mentions
-`cumul_Alpha` nowhere. `cumul_Alpha_admissible` is the rule's own shape, two
-endpoints at one type, and it takes exactly one hypothesis,
-`AlphaCaseStatement`, which is the one case still open. Three things about the
-proof are worth the expert's eye.
+rule's conclusion from the other rules of `cumulSpec0` in fifteen of the
+sixteen cases; the file mentions `cumul_Alpha` nowhere. The match is stated
+there as `AlphaCaseStatement` and discharged in
+[`Conversion/PCUICAlphaCase.v`](pcuic/theories/Conversion/PCUICAlphaCase.v),
+whose `cumul_Alpha_admissible_closed` is the rule's own shape, two endpoints at
+one type, with no hypothesis left. Three things about the induction are worth
+the expert's eye.
 
 The induction is on the left TERM, by `term_forall_list_ind`, and not on the
 `eq_term` derivation: the derivation's nested occurrences, those under `All2`
@@ -183,48 +185,60 @@ context. The two blocks needed one lemma of their own, `alpha_fix_context_cc`:
 `fix_context`s are related one definition at a time, each declared type's
 comparison lifted past the definitions before it.
 
-The one open case is the MATCH, and its route is now mapped. `cumul_Case`
-carries the RIGHT node retyped at the LEFT node's result type, and
-`case_comparison_step` in `PCUICAnnotatedBeta.v` already assembles the whole
-congruence from the component comparisons plus a context `Ξ` with
-
-    conv_subslet2 Γ (c :: sind) (c' :: sind') predctx Ξ
-    Σ ;;; Γ ,,, Ξ |- p'.(preturn) : tSort ps'
-    cumul_ctx Σ (Γ ,,, Ξ) (Γ ,,, predctx)   and its converse.
-
-Taking `Ξ := predctx'` makes the first two premises the right side's own data,
-so the only thing missing is the two-way context relation between the two
-predicate contexts, and the same for each branch context. Four pieces:
-
-1. **The instance congruence at CONTEXT level.** `predctx` is
-   `subst_context (List.rev p.(pparams)) 0 (subst_instance p.(puinst) Θ)` up to
-   binder names, with `Θ` the declared `ind_predicate_context`, so the two
-   contexts differ by a substitution AND by an instance. There is no
-   `conv_ctx_rel (Γ ,,, Θ@[u]) Θ@[u] Θ@[u']`; each declaration needs
-   `T@[u] ≤s[Conv] T@[u'] : tSort sd@[u]`, which today only
-   `subst_instance_conv` gives, that is only `cumul_Alpha`. `wf_local_subst_instance_at`
-   in `PCUICNormalSound.v` supplies the typings that lemma asks for.
-2. **The substitution congruence at context level** is already there:
-   `conv_ctx_rel_subst` in `PCUICSubstCongr.v` takes a `conv_subslet2` of the two
-   parameter lists and a `conv_ctx_rel` of the two bodies and substitutes;
-   `conv_subslet2_instances` in `PCUICNormalSound.v` builds the former from the
-   parameter walk, and `conv_ctx_rel_to_cumul_ctx` and its `_rev` variant turn
-   the result into the two `cumul_ctx`.
-3. **The branches.** `cumul_branches` compares the two bodies in the LEFT
-   branch context at the LEFT branch type, so each branch needs the same
-   context relation over `bcontext` and the right body carried across it.
-4. **Placement.** The helpers named above live in `PCUICNormalSound.v`, which is
-   downstream of `PCUICAlphaAdmissible.v`. Either they move upstream, which is
-   where they belong since they are about the case congruence and not about
-   normal forms, or the case lemma and the closed corollary live in a file after
-   `PCUICNormalSound.v`.
-
-So the remaining work is one genuinely new lemma, (1), plus three assemblies,
-and it needs its own sitting: it is comparable in size to the fifteen cases that
-are done.
-
 The projection case closed with the pass above: with the instance compared,
 `alpha_Proj` reads every premise of `cumul_Proj` off the two typings.
+
+The MATCH is the case that needed a file of its own, and what it needed is a
+CONTEXT relation. `cumul_Case` carries the right node retyped at the left
+node's result type, and `case_comparison_step` in `PCUICAnnotatedBeta.v`
+assembles the congruence from the component comparisons plus a context `Ξ` with
+`conv_subslet2 Γ (c :: sind) (c' :: sind') predctx Ξ`, the right return type
+read in `Γ ,,, Ξ`, and `cumul_ctx Σ (Γ ,,, Ξ) (Γ ,,, predctx)` both ways.
+Taking `Ξ := predctx'` makes the first two the right side's own data, so
+everything reduces to relating the two predicate contexts, and each pair of
+branch contexts, by conversion. Four things about that relation are worth the
+expert's eye.
+
+The two contexts are ONE declared context instantiated twice, at two parameter
+lists and at two universe instances, and the relation is built by factoring
+those two differences apart. `conv_ctx_rel` in `PCUICSubstCongr.v` keeps a
+declaration's sort FIXED, so it cannot relate `Θ@[u]` to `Θ@[u']` directly; the
+middle context is `subst_instance_at u u' Θ`, which carries the right
+instance's types beside the LEFT instance's sorts. From the left context to it,
+the sorts agree and `conv_ctx_rel_subst` applies, which is the substitution
+congruence and takes the two parameter lists as a `conv_subslet2`; from it to
+the right context, nothing but the sorts differs, and they are compared by
+`compare_sort_instances_agree`. The per-declaration comparison the first step
+consumes is `normal_instance_conv`, the universe instance congruence, and
+`wf_local_subst_instance_at` supplies the typings it asks for. Both live in
+`PCUICNormalSound.v`, which is why the file sits after it.
+
+The predicate context's `as` BINDER is not an instance of that pattern, because
+its type is not declared relative to the parameters alone: it is the inductive
+applied to the extended list of the smashed parameters and the expanded
+indices, and the tree has no well formedness for the declared
+`ind_predicate_context` over the smashed parameters. The binder is therefore
+peeled off and related on its own. Under the parameter substitution its two
+types are SATURATED `tInd` nodes, so `cumul_Ind` relates them, and the walk
+that congruence asks for is the node's own parameter comparisons weakened past
+the index block followed by that block's variables, which the two sides share.
+`case_predicate_head_args` is the computation that exhibits those arguments; it
+is `PCUICCaseInstantiation.case_predicate_head_subst` stopped one substitution
+earlier.
+
+The index block, and a branch context, need no such treatment. Writing the
+index block with the parameter substitution applied to the DECLARED indices
+rather than to the expanded ones, which `subst_context_params_expand_lets`
+says is the same context, puts it in the general pattern with
+`ept_ind_telescope` for the well formedness; a branch context is the same with
+`ept_cstr_telescope` and the constructor's arguments.
+
+The binder NAMES are handled at the ends. A predicate and a branch each cache
+the declared context up to names, and it is the cached one the typing rules
+instantiate, so the relation is read at the cached contexts by two
+`eq_context_upto_names` steps, whose declarations differ in nothing a
+comparison looks at. `PCUICProofSubstitution.wf_local_alpha_context` moves the
+well formedness across.
 
 **Admissible is not yet removable.** The endpoint typing this proof leans on
 itself builds conversions with `cumul_Alpha`, and every use of the rule in the
