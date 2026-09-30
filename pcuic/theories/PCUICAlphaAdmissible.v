@@ -13,9 +13,13 @@
     annotations build, while the statement is indexed by an arbitrary type of
     that same node, and uniqueness of typing connects the two.
 
-    Fifteen of the sixteen cases are proved.  The match is the one that is
-    left, as [AlphaCaseStatement]; the projection closed once [cumul_Proj]
-    stopped sharing the node's universe instance.
+    Fifteen of the sixteen cases are proved here.  The match is stated as
+    [AlphaCaseStatement] and discharged in
+    [Conversion/PCUICAlphaCase.v], which is downstream because the relation
+    between the two predicate contexts is built from lemmas that live there;
+    [PCUICAlphaCase.cumul_Alpha_admissible_closed] is this file's corollary
+    with no hypothesis left.  The projection closed once [cumul_Proj] stopped
+    sharing the node's universe instance.
 
     The induction holds [pb] at [Conv] on the [eq_term] side.  [pb] is a
     non-uniform parameter of [eq_term_upto_univ_napp], so it is generalized by
@@ -779,7 +783,7 @@ Definition alpha_pred (t : term) :=
       (compare_sort Σ) Conv napp t u ->
     alpha_ih t u.
 
-(** ** The one case that is still open
+(** ** The one case proved elsewhere
 
     It is stated as the other cases are proved, with the induction hypotheses
     for the node's subterms explicit, so that discharging it is proving a lemma
@@ -789,8 +793,9 @@ Definition alpha_pred (t : term) :=
     retyped at the LEFT node's result type, which [cumul_Case] carries as a
     premise: the two result types are the same motive applied to two compared
     spines, and relating them asks for the two predicate CONTEXTS to be
-    related by conversion, which no lemma of the tree yet gives.  See
-    [TO_REVIEW.md]. *)
+    related by conversion.  That relation is built in
+    [Conversion/PCUICAlphaCase.v], from the substitution congruence and the
+    universe instance congruence, and this statement is discharged there. *)
 Definition AlphaCaseStatement :=
   forall Γ pb ci p p' c c' brs brs' T T',
     tCasePredProp alpha_pred alpha_pred p -> alpha_pred c ->
@@ -882,8 +887,9 @@ Proof using All.
 Qed.
 
 (** [cumul_Alpha]'s own shape: the two endpoints at ONE type.  The rule is
-    therefore redundant as soon as the two statements above are discharged,
-    and every use of it in the tree can be replaced by this corollary. *)
+    therefore redundant as soon as the statement above is discharged, which
+    [Conversion/PCUICAlphaCase.v] does, and every use of it in the tree can be
+    replaced by this corollary. *)
 Corollary cumul_Alpha_admissible (hCase : AlphaCaseStatement) {Γ pb t u A} :
   Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
   eq_term empty_global_env Σ t u ->
