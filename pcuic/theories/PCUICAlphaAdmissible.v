@@ -27,7 +27,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICUnivSubst PCUICEquality PCUICCases PCUICCumulativitySpec PCUICTyping
-  PCUICGlobalEnv PCUICWfUniverses PCUICContextConversionTyp
+  PCUICGlobalEnv PCUICWfUniverses PCUICContextConversionTyp PCUICWeakeningTyp
+  PCUICClosed PCUICOnFreeVars PCUICClosedConv PCUICClosedTyp
   PCUICEndpointTyping PCUICCtxInst PCUICAnnotatedValidity
   PCUICConversionChain PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique.
 
@@ -286,6 +287,89 @@ Proof using Type.
   intros [_ (s0 & hB & e & _)]. cbn in e. subst s0. exact hB.
 Qed.
 
+
+(** ** The two blocks
+
+    [cumul_mfixpoint] compares the two bodies in the LEFT block's own context,
+    while the right block's bodies arrive in the RIGHT one.  The two contexts
+    are the [fix_context]s of the two blocks, and they are related declaration
+    by declaration by the comparison of the declared types, each lifted past
+    the definitions that precede it. *)
+
+(** Two local copies.  The tree proves both in [PCUICNormalSound.v], which is
+    downstream of this file, and each is a line of context bookkeeping. *)
+Lemma alpha_wf_local_fix_context {Γ} {mfix : mfixpoint} :
+  wf_local Σ Γ ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  wf_local Σ (Γ ,,, fix_context mfix).
+Proof using Type.
+  intros hwΓ h. destruct mfix as [|d ds]; [exact hwΓ|].
+  depelim h. now eapply lift_typing_wf_local.
+Qed.
+
+Lemma alpha_app_context_fix_context_gen_cons Γ k d ds :
+  Γ ,,, fix_context_gen k (d :: ds) =
+  (Γ ,, vass d.(dname) d.(dsort) (lift0 k d.(dtype)))
+    ,,, fix_context_gen (S k) ds.
+Proof using Type.
+  unfold app_context, fix_context_gen. cbn. now rw -app_assoc.
+Qed.
+
+(** One definition at a time, from the outermost in: [Θ] is the part of the
+    block's context already built, and it is also the index the next declared
+    type is lifted by. *)
+Lemma alpha_fix_context_cc_gen Γ :
+  forall mfix mfix' Θ Θ',
+  cumul_ctx Σ (Γ ,,, Θ) (Γ ,,, Θ') ->
+  wf_local Σ (Γ ,,, Θ ,,, fix_context_gen #|Θ| mfix) ->
+  All2 (fun d d' =>
+    (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+    × (Σ ;;; Γ |- d'.(dtype) : tSort d.(dsort))
+    × eq_binder_annot d.(dname) d'.(dname)
+    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+  cumul_ctx Σ (Γ ,,, Θ ,,, fix_context_gen #|Θ| mfix)
+              (Γ ,,, Θ' ,,, fix_context_gen #|Θ| mfix').
+Proof using wfΣ.
+  induction mfix as [|d ds ih]; intros mfix' Θ Θ' hcc hwL hall.
+  - depelim hall. exact hcc.
+  - depelim hall. destruct p as (cty & hty' & ename & esort).
+    rw alpha_app_context_fix_context_gen_cons in hwL.
+    pose proof (hwdL := wf_local_app_l _ _ _ hwL).
+    pose proof (hwΓΘ := (All_local_env_tip hwdL).1).
+    pose proof (hwΓ := wf_local_app_l _ _ _ hwΓΘ).
+    assert (hclΓ : is_closed_context Γ) by exact (wf_local_closed_context hwΓ).
+    (* the two declared types are compared in the ambient context, so the
+       comparison and the right type's sorting are lifted past [Θ] *)
+    assert (cty' : cumulSpec0 typing Σ (Γ ,,, Θ) Conv
+      (lift0 #|Θ| d.(dtype)) (lift0 #|Θ| y.(dtype)) (tSort d.(dsort)))
+      by exact (weakening_cumulSpec0_0 (Γ' := Θ) hwΓΘ hclΓ cty).
+    assert (hty'' : Σ ;;; Γ ,,, Θ |- lift0 #|Θ| y.(dtype) : tSort d.(dsort))
+      by exact (weakening Σ Γ Θ _ _ wfΣ hwΓΘ hty').
+    rw !alpha_app_context_fix_context_gen_cons.
+    refine (ih l' (Θ ,, vass d.(dname) d.(dsort) (lift0 #|Θ| d.(dtype)))
+              (Θ' ,, vass y.(dname) y.(dsort) (lift0 #|Θ| y.(dtype)))
+              _ hwL hall).
+    constructor; [exact hcc|].
+    (* the context relation is at [Cumul], as [cumul_ctx] is *)
+    eapply all_decls_alpha_vass;
+      [exact ename|exact esort|exact (conv_to_pb cty', hty'')].
+Qed.
+
+Lemma alpha_fix_context_cc {Γ mfix mfix'} :
+  wf_local Σ (Γ ,,, fix_context mfix) ->
+  All2 (fun d d' =>
+    (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+    × (Σ ;;; Γ |- d'.(dtype) : tSort d.(dsort))
+    × eq_binder_annot d.(dname) d'.(dname)
+    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+  cumul_ctx Σ (Γ ,,, fix_context mfix) (Γ ,,, fix_context mfix').
+Proof using wfΣ.
+  intros hwL hall.
+  pose proof (hwΓ := wf_local_app_l _ _ _ hwL).
+  exact (alpha_fix_context_cc_gen Γ mfix mfix' [] []
+           (cumul_ctx_pb_refl hwΓ) hwL hall).
+Qed.
+
 (** ** Sorts *)
 
 Lemma alpha_Sort {Γ pb s s' A B} :
@@ -443,6 +527,90 @@ Proof using wfΣ.
   eapply conv_retarget; [|exact hl].
   eapply cumul_LetIn; try eassumption.
   exact (typing_wf_sort wfΣ hB').
+Qed.
+
+
+(** The comparison of two blocks, definition by definition.  The declared types
+    are compared at the sort the LEFT definition records, and the bodies in the
+    LEFT block's own context, which is where the right bodies are carried. *)
+Lemma alpha_mfixpoint {Γ mfix mfix'} :
+  wf_local Σ Γ ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix') Γ) mfix' ->
+  All2 (fun d d' =>
+    alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
+    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
+    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+  cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+    (compare_sort Σ Conv) Γ mfix mfix'.
+Proof using wfΣ.
+  intros wfΓ hty1 hbod1 hty2 hbod2 hall.
+  (* the declared types, compared at the sort the left definition records *)
+  pose proof (hmix := All2_All_mix_right hty2 (All2_All_mix_left hty1 hall)).
+  assert (htypes : All2 (fun d d' =>
+      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+      × (Σ ;;; Γ |- d'.(dtype) : tSort d.(dsort))
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix').
+  { eapply All2_impl; [exact hmix|].
+    intros d d' ((jty & ihty & _ & _ & ename & esort) & jty').
+    destruct jty as [_ (s0 & hdty & e & _)]. cbn in hdty, e. subst s0.
+    destruct jty' as [_ (s1 & hdty' & e' & _)]. cbn in hdty', e'. subst s1.
+    pose proof (c := ihty Γ Conv (tSort d.(dsort)) (tSort d'.(dsort)) hdty hdty').
+    exact (c, (snd (cumul_typing wfΣ Γ Conv _ _ _ c), (ename, esort))). }
+  (* the two blocks' own contexts, related by those comparisons *)
+  pose proof (hwfix := alpha_wf_local_fix_context wfΓ hbod1).
+  pose proof (hcc := alpha_fix_context_cc hwfix htypes).
+  (* the bodies, in the left block's context *)
+  pose proof (hmixb := All2_All_mix_right hbod2 (All2_All_mix_left hbod1 hall)).
+  eapply All2_impl; [exact (All2_prod _ _ _ _ hmixb htypes)|].
+  intros d d' (((jbod & (_ & ihbod & hrarg & ename & esort)) & jbod') & ctypes).
+  pose proof (hbody := unlift_TermTyp jbod).
+  pose proof (hbody' := unlift_TermTyp jbod').
+  refine (fst ctypes, (_, (hrarg, (ename, esort)))).
+  exact (ihbod (Γ ,,, fix_context mfix) Conv _ _ hbody
+           (context_cumulativity_typing hcc hwfix hbody')).
+Qed.
+
+(** ** Fixed and cofixed points
+
+    Both congruences mirror their typing rule on BOTH blocks, so every premise
+    but the comparison is read off one side's own typing: the guard condition
+    and [wf_fixpoint] are not transportable along conversion, which is why the
+    rules ask for them twice. *)
+
+Lemma alpha_Fix {Γ pb mfix mfix' idx T T'} :
+  All2 (fun d d' =>
+    alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
+    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
+    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+  Σ ;;; Γ |- tFix mfix idx : T -> Σ ;;; Γ |- tFix mfix' idx : T' ->
+  cumulSpec0 typing Σ Γ pb (tFix mfix idx) (tFix mfix' idx) T.
+Proof using wfΣ.
+  intros hall hl hr.
+  destruct (inversion_tFix hl) as (decl & wfΓ & g1 & hnth & hty1 & hbod1 & hwf1).
+  destruct (inversion_tFix hr) as (decl' & _ & g2 & _ & hty2 & hbod2 & hwf2).
+  eapply conv_retarget; [|exact hl].
+  eapply cumul_Fix; try eassumption.
+  exact (alpha_mfixpoint wfΓ hty1 hbod1 hty2 hbod2 hall).
+Qed.
+
+Lemma alpha_CoFix {Γ pb mfix mfix' idx T T'} :
+  All2 (fun d d' =>
+    alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
+    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
+    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ->
+  Σ ;;; Γ |- tCoFix mfix idx : T -> Σ ;;; Γ |- tCoFix mfix' idx : T' ->
+  cumulSpec0 typing Σ Γ pb (tCoFix mfix idx) (tCoFix mfix' idx) T.
+Proof using wfΣ.
+  intros hall hl hr.
+  destruct (inversion_tCoFix hl) as (decl & wfΓ & g1 & hnth & hty1 & hbod1 & hwf1).
+  destruct (inversion_tCoFix hr) as (decl' & _ & g2 & _ & hty2 & hbod2 & hwf2).
+  eapply conv_retarget; [|exact hl].
+  eapply cumul_CoFix; try eassumption.
+  exact (alpha_mfixpoint wfΓ hty1 hbod1 hty2 hbod2 hall).
 Qed.
 
 End AlphaAdmissible.
