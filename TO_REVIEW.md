@@ -209,9 +209,12 @@ the sorts agree and `conv_ctx_rel_subst` applies, which is the substitution
 congruence and takes the two parameter lists as a `conv_subslet2`; from it to
 the right context, nothing but the sorts differs, and they are compared by
 `compare_sort_instances_agree`. The per-declaration comparison the first step
-consumes is `normal_instance_conv`, the universe instance congruence, and
-`wf_local_subst_instance_at` supplies the typings it asks for. Both live in
-`PCUICNormalSound.v`, which is why the file sits after it.
+consumes is `instance_conv_decl_ctx`, the universe instance congruence read in
+the declared context, so `alpha_inst_ctx_rel` carries the declaration and the
+two instances' consistency rather than the two instantiations' well formedness,
+and derives the latter from `ctx_instances_cc`. `subst_instance_at` and
+`wf_local_subst_instance_at` still live in `PCUICNormalSound.v`, which is why
+the file sits after it.
 
 The predicate context's `as` BINDER is not an instance of that pattern, because
 its type is not declared relative to the parameters alone: it is the inductive
@@ -230,8 +233,9 @@ The index block, and a branch context, need no such treatment. Writing the
 index block with the parameter substitution applied to the DECLARED indices
 rather than to the expanded ones, which `subst_context_params_expand_lets`
 says is the same context, puts it in the general pattern with
-`ept_ind_telescope` for the well formedness; a branch context is the same with
-`ept_cstr_telescope` and the constructor's arguments.
+`ept_ind_telescope_decl` for the well formedness at the block's own universes; a
+branch context is the same with `ept_cstr_telescope_decl` and the constructor's
+arguments.
 
 The binder NAMES are handled at the ends. A predicate and a branch each cache
 the declared context up to names, and it is the cached one the typing rules
@@ -242,7 +246,7 @@ well formedness across.
 
 **The residual dependency is the universe instance congruence, and it is now
 PROVED.** The endpoint typing the admissibility proof leans on itself builds
-conversions with `cumul_Alpha`, and four of the ten places in the build that do,
+conversions with `cumul_Alpha`, and four of the ten places in the build that did,
 `ept_decl_type_conv`, `subst_instance_conv`, `telescope_type_eq` and
 `normal_instance_conv`, are instances of
 
@@ -296,12 +300,13 @@ and the scrutinee comparison in
 [`PCUICBranchInstantiation.v`](pcuic/theories/PCUICBranchInstantiation.v). Their
 two nodes have the SAME subterms, so `cumul_Prod`, `cumul_App`, `cumul_Proj`,
 `cumul_Const` and `cumul_Construct` give them with reflexivity everywhere the
-congruence asks for a comparison. `PCUICAlphaAdmissible.v` already packages
-exactly these, as `alpha_Prod`, `alpha_App`, `alpha_Proj` and `alpha_Const`, and
-it is upstream of all six, so the rewiring there is a substitution of lemma
-names once the four below are done. It is worth being clear that these six were
-never instances of the universe instance congruence: two DIFFERENT sorts that
-happen to compare are not one sort at two instances.
+congruence asks for a comparison. All six are now rewritten that way, so no
+annotation-alpha site names the rule any more; the projection one reads the two
+instances' consistency off `annotated_projection_inversion`, which was extended
+to return it, and the constructor one off a new inversion of a saturated
+constructor's typing in `PCUICBranchInstantiation.v`. It is worth being clear
+that these six were never instances of the universe instance congruence: two
+DIFFERENT sorts that happen to compare are not one sort at two instances.
 
 The four that are instances of it are `ept_decl_type_conv`,
 `telescope_type_eq`, `subst_instance_conv` and `normal_instance_conv`.
@@ -352,26 +357,64 @@ two constructor conclusion types. Before the rewriting that presents them as
 `cstr_node_type`, that comparison is `subst0 s' (cstr_concl ...)@[u]` against
 the same at `u'`, which is `subst_instance_conv_decl`'s shape exactly, so what
 it wants is the declared typing of `cstr_concl` over `ind_params ,,, cstr_args`
-plus a bridge between `s'` and the substitution the walk at `u'` builds. The
-bridge is the final `conv_subslet2` of `ctx_inst_instances_aux`, which the aux
-constructs and then throws away: returning it is the next step, and it also
-gives `conv_subslet2_instances` without `subst_instance_conv`.
+plus a bridge between `s'` and the substitution the walk at `u'` builds. That
+bridge now exists, see below, so this is the one remaining mechanical step.
 
-**What is left.** `subst_instance_conv` and `normal_instance_conv` are
-`subst_instance_conv_decl` and `instance_conv_decl` with the declaration
-DROPPED from the statement, so rewiring them is threading `lookup_env` and the
-declared typing back through their call sites, which is where the term comes
-from in each case. One of those typings is not yet a lemma of the tree: a
-projection's field type is typed at the block's universes by `on_projection`,
-and nothing reads that off a `declared_projection` yet. `telescope_type_eq` is the one that is not mechanical: its
-consumers transport a `ctx_inst` from a declared telescope at one instance to
-the same telescope at another, and a LET in the telescope makes the two
-substitutions diverge, so the walk needs both the instance congruence and the
-two-substitution congruence at once. That is the shape
-`conv_subslet2_instances_aux` in `PCUICNormalSound.v` already has; the step is
-to port it upstream onto `subst_instance_conv_decl` and to read both the
-telescope transport and that lemma off the port. Until then the rule stays, and
-the admissibility theorem is relative to it through endpoint typing.
+**The walk now returns its two substitutions, and the second walk with them.**
+`ctx_inst_instances_aux` in [`PCUICCtxInst.v`](pcuic/theories/PCUICCtxInst.v)
+was generalised to take the two argument lists related along the LEFT
+instantiation, as a `cumul_ctx_inst` of `typed_cumul`, and to return three
+things at once: the right walk, the two `context_subst` facts, and the
+`conv_subslet2` between the two substitutions it built along the way. The walk
+never needed the right instantiation's spine as an input, because each argument
+is retyped from the comparison the left walk carries. `ctx_inst_instances` is
+now the same-arguments corollary, through a reflexive `cumul_ctx_inst`, and
+`conv_subslet2_instances_decl` is the general one.
+
+That single lemma replaces the whole of
+`conv_subslet2_instances_aux`/`conv_subslet2_instances` in
+[`Conversion/PCUICNormalSound.v`](pcuic/theories/Conversion/PCUICNormalSound.v),
+about 140 lines, and with them the `subst_instance_at` detour those two needed:
+`ctx_instances_cc` compares the recorded sorts instead of forcing them equal, so
+the middle context that carried the left instance's annotations is not needed at
+all. Both consumers, `case_predicate_conv_subslet` there and
+`alpha_case_params_conv_subslet` in
+[`Conversion/PCUICAlphaCase.v`](pcuic/theories/Conversion/PCUICAlphaCase.v),
+already had a `declared_inductive`, so they pass `ept_ind_lookup` and
+`ept_ind_telescope_decl` and nothing else changes.
+
+**`normal_instance_conv` is gone.** Its only user was `alpha_inst_ctx_rel`, the
+context-level congruence in `PCUICAlphaCase.v`, and that lemma now takes the
+declaration: `lookup_env`, the declared `wf_local` of `Δ0 ,,, Θ`, and the two
+instances' consistency. Each declaration's two comparisons are then
+`instance_conv_decl_ctx`, `ept_decl_typing` and `decl_type_at_left` or
+`decl_term_at_left`, read at the declared context and weakened into the ambient
+one. The outer block `Δ0` is what makes this work: a declared index block or a
+declared argument block is well formed over the parameters and never on its own,
+so the lemma has to be stated over a prefix. `alpha_inst_subst_ctx_cc` and
+`alpha_inst_ctx_cc` take the same data and derive all six well formedness and
+context relation premises they used to be handed, from `ctx_instances_cc`; their
+two call sites pass `ept_ind_telescope_decl` and `ept_cstr_telescope_decl`.
+
+**What is left.** Two sites, both `subst_instance_conv`, both the field type of
+a projection: one in
+[`PCUICProjectionConversion.v`](pcuic/theories/PCUICProjectionConversion.v) and
+one in `normal_projection_field_instance_conv`. They are
+`subst_instance_conv_decl` with `ss` the scrutinee and the reversed parameters,
+and what they need is the declared typing of `proj_type` in the projection
+context at the block's OWN universes. The tree does not have it: the only
+typing of a field type it knows, `declared_projection_sorting`, is derived
+indirectly, by reading `projection_prefix_subslet` back through
+`annotated_projection_inversion`, and so is stated at an instance already
+applied. Getting the declared one means either reading it out of
+`on_projection` directly or running `declared_projection_sorting` itself in
+`(Σ.1, ind_universes md)` at the abstract instance, which is the same lemma
+with `wf (Σ.1, ind_universes md)`, the abstract instance's consistency and
+`subst_instance_id` supplied. Then `telescope_type_eq`'s one user closes with
+the `conv_subslet2` the walk now returns, and the rule itself can be deleted
+from `PCUICCumulativitySpec.v` together with its case in the induction
+principles, in `PCUICCumulSize`, and in the six transports that carry it
+vacuously.
 
 **2026-09-29: record eta is keyed on being a record, not on declaring a
 projection, so it covers the zero-field case.** `cumul_η_record` and
