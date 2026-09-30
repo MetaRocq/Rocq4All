@@ -8,7 +8,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
-  PCUICClosedTyp PCUICIrrelevantFields.
+  PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound.
@@ -3972,5 +3972,274 @@ Proof.
   intro hconv. pose proof (cumul_typing wfΣ Γ Conv A B (tSort s) hconv) as [hA hB].
   exact (type_comparison_complete_at hA hB).
 Qed.
+
+(** * The cases of the induction, in the shape the principle consumes
+
+    [ComparisonCompleteAt] is the motive, and [Conv] is the only comparison
+    mode it can have: at [Cumul] two sorts related by [leq_sort] have
+    DIFFERENT normal forms, so the statement is simply false there.  That is
+    why the [Conv]-only principle [convSpec0_ind_all] is the one to use. *)
+Lemma rule_Trans : forall Γ t u v A,
+  on_free_vars_ctx xpred0 Γ ->
+  cumulSpec0 typing Σ Γ Conv t u A -> ComparisonCompleteAt Γ t u A ->
+  cumulSpec0 typing Σ Γ Conv u v A -> ComparisonCompleteAt Γ u v A ->
+  ComparisonCompleteAt Γ t v A.
+Proof.
+  intros Γ t u v A _ htu ihtu _ ihuv.
+  exact (comparison_complete_trans Γ t u v A htu ihtu ihuv).
+Qed.
+
+Lemma rule_Sym : forall Γ t u A,
+  cumulSpec0 typing Σ Γ Conv t u A -> ComparisonCompleteAt Γ t u A ->
+  ComparisonCompleteAt Γ u t A.
+Proof. intros Γ t u A _ ih. exact (comparison_complete_sym Γ t u A ih). Qed.
+
+Lemma rule_Refl : forall Γ t A,
+  typing Σ Γ t A -> ComparisonCompleteAt Γ t t A.
+Proof. intros Γ t A _. exact (comparison_complete_refl Γ t A). Qed.
+
+(** Two sorts, read as types by the bridge. *)
+Lemma rule_Sort : forall Γ s s',
+  All_local_env (lift_typing1 (typing Σ)) Γ -> wf_sort Σ s -> wf_sort Σ s' ->
+  compare_sort Σ Conv s s' ->
+  ComparisonCompleteAt Γ (tSort s) (tSort s') (tSort (Sort.super s')).
+Proof.
+  intros Γ s s' _ _ _ e n m nA mA σ σ' hn hm.
+  exact (complete_sort_case e (deep_normal_sort_type hn)
+    (deep_normal_sort_type hm)).
+Qed.
+
+(** Proof irrelevance: the type's sort is a proposition on both readings. *)
+Lemma irrelevant_sort_is_prop {s : sort} :
+  isSortRel s Irrelevant -> Sort.is_prop s = true.
+Proof. destruct s; cbn; [reflexivity|intro e; discriminate e]. Qed.
+
+Lemma rule_PI : forall Γ t u A,
+  typing Σ Γ t A -> typing Σ Γ u A -> is_irrelevant typing Σ Γ A ->
+  ComparisonCompleteAt Γ t u A.
+Proof.
+  intros Γ t u A ht hu [s [hs hr]] n m nA mA σ σ' hn hm.
+  pose proof (hAn := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hAm := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (ep := irrelevant_sort_is_prop hr).
+  apply (complete_proof_case wfΣ hNorm hInj
+    (eq_trans (sort_is_prop_unique wfΣ hNorm hInj hAn hs) ep)
+    (eq_trans (sort_is_prop_unique wfΣ hNorm hInj hAm hs) ep) hn hm).
+Qed.
+
+(** The ten reductions.  Each builds its own rule to feed
+    [comparison_complete_step] and then is the case lemma proved above. *)
+Lemma rule_beta : forall Γ na A t a B sA sB,
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
+  typing Σ (Γ ,, vass na sA A) t B ->
+  typing Σ Γ a A ->
+  ComparisonCompleteAt Γ (tApp na sA sB A B (tLambda na sA sB A B t) a)
+    (t {0 := a}) (B {0 := a}).
+Proof.
+  intros Γ na A t a B sA sB hj hB ht ha.
+  apply complete_beta_case. eapply cumul_beta; eassumption.
+Qed.
+
+Lemma rule_zeta : forall Γ na A t a B sA sB,
+  lift_typing typing Σ Γ
+    (Judge (Some a) A (Some sA) (Some na.(binder_relevance))) ->
+  typing Σ (Γ ,, vdef na sA a A) t B ->
+  typing Σ (Γ ,, vdef na sA a A) B (tSort sB) ->
+  ComparisonCompleteAt Γ (tLetIn na sA a A t B) (t {0 := a}) (B {0 := a}).
+Proof.
+  intros Γ na A t a B sA sB hj ht hB.
+  apply complete_zeta_case. eapply cumul_zeta; eassumption.
+Qed.
+
+Lemma rule_rel : forall Γ i body decl,
+  All_local_env (lift_typing1 (typing Σ)) Γ ->
+  nth_error Γ i = Some decl -> decl.(decl_body) = Some body ->
+  ComparisonCompleteAt Γ (tRel i) (lift0 (S i) body)
+    (lift0 (S i) decl.(decl_type)).
+Proof.
+  intros Γ i body decl hw hn hb.
+  eapply complete_rel_case; [exact hn|exact hb|].
+  eapply cumul_rel; eassumption.
+Qed.
+
+Lemma rule_iota_rel : forall Γ ci mdecl idecl cdecl c u args p ps brs br indices,
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := case_motive predctx p in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  PCUICEquality.cmp_universe_instance (compare_universe Σ Conv) u p.(puinst) ->
+  idecl.(ind_relevance) = Relevant ->
+  typing Σ Γ (tConstruct ci.(ci_ind) c u args)
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  is_relevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  nth_error idecl.(ind_ctors) c = Some cdecl ->
+  ctx_inst (typing Σ) Γ args
+    (List.rev (cstr_telescope ci.(ci_ind) mdecl cdecl p.(puinst))) ->
+  cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+    = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices) ->
+  typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
+  case_side_conditions
+    (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl indices predctx ->
+  case_branch_typing
+    (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl ptm brs ->
+  typing Σ Γ
+    (case_type predctx p indices (tConstruct ci.(ci_ind) c u args)) (tSort ps) ->
+  nth_error brs c = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  ComparisonCompleteAt Γ (tCase ci p (tConstruct ci.(ci_ind) c u args) brs)
+    (iota_red ci.(ci_npar) p args br)
+    (case_type predctx p indices (tConstruct ci.(ci_ind) c u args)).
+Proof.
+  intros Γ ci mdecl idecl cdecl c u args p ps brs br indices predctx ptm
+    hd hui hrel hc hirr hcd hcargs hnode hret hside hbrs hres hbr hlen.
+  eapply complete_iota_rel_case;
+    [exact hd|exact hrel|exact hc| |exact hbr|exact hlen|].
+  - exact (type_Case Σ Γ ci p (tConstruct ci.(ci_ind) c u args) brs indices ps
+             mdecl idecl hd hret hc hside hbrs hres).
+  - eapply cumul_iota_rel; eassumption.
+Qed.
+
+Lemma rule_iota_irrel : forall Γ ci mdecl idecl cdecl indices c p ps brs br s,
+  let predctx := case_predicate_context ci.(ci_ind) mdecl idecl p in
+  let ptm := case_motive predctx p in
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Irrelevant ->
+  (forall s', is_allowed_elimination idecl.(ind_kelim) s') ->
+  typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  is_irrelevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+  typing Σ (Γ ,,, predctx) p.(preturn) (tSort ps) ->
+  case_side_conditions
+    (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl indices predctx ->
+  case_branch_typing
+    (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+    typing Σ Γ ci p ps mdecl idecl ptm brs ->
+  typing Σ Γ (case_type predctx p indices c) (tSort ps) ->
+  nth_error (idecl.(ind_ctors)) 0 = Some cdecl ->
+  nth_error brs 0 = Some br ->
+  let cbty := case_branch_type ci.(ci_ind) mdecl idecl p br ptm 0 cdecl in
+  cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv
+    (lift0 #|cbty.1| (case_type predctx p indices c)) cbty.2 (tSort s) ->
+  ComparisonCompleteAt (Γ ,,, cbty.1)
+    (lift0 #|cbty.1| (case_type predctx p indices c)) cbty.2 (tSort s) ->
+  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+  let get_proj x := List.rev (make_projections ci_br x p.(pparams) p.(pindices)
+                      p.(puinst) p.(pcontext)
+                      (cstr_branch_context ci.(ci_ind) mdecl cdecl)
+                      cbty.1 cbty.1) in
+  ComparisonCompleteAt Γ (tCase ci p c brs) (iota_red 0 p (get_proj c) br)
+    (case_type predctx p indices c).
+Proof.
+  intros Γ ci mdecl idecl cdecl indices c p ps brs br s predctx ptm
+    hd hr hel hc hirr hret hside hbrs hres hcd hbr cbty hguard ihguard
+    ci_br get_proj.
+  (* the guard's two endpoints, normalized at the sort the rule reads them
+     at and bridged to the type layer the machine's rule wants *)
+  destruct (cumul_typing wfΣ (Γ ,,, cbty.1) Conv _ _ (tSort s) hguard)
+    as [hL hR].
+  pose proof (hS := type_Sort Σ (Γ ,,, cbty.1) s (typing_wf_local hL)
+    (typing_wf_sort wfΣ hL)).
+  destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,,, cbty.1) _ (tSort s)
+    (Sort.super s) hL hS) as [nLS [nl hnl]].
+  destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,,, cbty.1) _ (tSort s)
+    (Sort.super s) hR hS) as [nRS [nr hnr]].
+  eapply (complete_iota_irrel_case (nl := nl) (nr := nr));
+    [exact hd|exact hr|exact hel|exact hc|exact hirr|exact hret|exact hside
+    |exact hbrs|exact hres|exact hcd|exact hbr
+    |exact (deep_normal_sort_type hnl)|exact (deep_normal_sort_type hnr)
+    |exact (ihguard _ _ _ _ _ _ hnl hnr)|].
+  eapply cumul_iota_irrel; eassumption.
+Qed.
+
+Lemma rule_fix : forall Γ mfix idx args narg fn arg Targ T,
+  typing Σ Γ (mkApps (tFix mfix idx) args) T ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  is_constructor narg (map aa_arg args) = true ->
+  nth_error args narg = Some arg ->
+  typing Σ Γ arg.(aa_arg) Targ ->
+  is_relevant typing Σ Γ Targ ->
+  ComparisonCompleteAt Γ (mkApps (tFix mfix idx) args) (mkApps fn args) T.
+Proof.
+  intros Γ mfix idx args narg fn arg Targ T ht he hc hn ha hr.
+  eapply complete_fix_case; [exact ht|exact he|exact hc|exact hn|exact ha
+    |exact hr|].
+  eapply cumul_fix; eassumption.
+Qed.
+
+Lemma rule_cofix_case : forall Γ ip mdecl idecl p mfix idx args narg fn brs T,
+  declared_inductive Σ ip.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  typing Σ Γ (tCase ip p (mkApps (tCoFix mfix idx) args) brs) T ->
+  typing Σ Γ (tCase ip p (mkApps fn args) brs) T ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  ComparisonCompleteAt Γ (tCase ip p (mkApps (tCoFix mfix idx) args) brs)
+    (tCase ip p (mkApps fn args) brs) T.
+Proof.
+  intros Γ ip mdecl idecl p mfix idx args narg fn brs T hd hr h1 h2 he.
+  eapply complete_cofix_case_case; [exact hd|exact hr|exact h1|exact h2
+    |exact he|].
+  eapply cumul_cofix_case; eassumption.
+Qed.
+
+Lemma rule_cofix_proj : forall Γ p u pars s mfix idx args narg fn T,
+  typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
+  typing Σ Γ (tProj p u pars s (mkApps fn args)) T ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  ComparisonCompleteAt Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+    (tProj p u pars s (mkApps fn args)) T.
+Proof.
+  intros Γ p u pars s mfix idx args narg fn T h1 h2 he.
+  eapply complete_cofix_proj_case; [exact h1|exact h2|exact he|].
+  eapply cumul_cofix_proj; eassumption.
+Qed.
+
+Lemma rule_delta : forall Γ c decl body (isdecl : declared_constant Σ c decl) u,
+  typing Σ Γ (tConst c u) (decl.(cst_type)@[u]) ->
+  decl.(cst_body) = Some body ->
+  ComparisonCompleteAt Γ (tConst c u) (body@[u]) (decl.(cst_type)@[u]).
+Proof.
+  intros Γ c decl body isdecl u ht hb.
+  eapply complete_delta_case; [exact isdecl|exact hb|].
+  eapply cumul_delta; eassumption.
+Qed.
+
+Lemma rule_proj : forall Γ p u pars s mdecl idecl cdecl pdecl args u' arg T,
+  typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+  typing Σ Γ arg T ->
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  ctx_inst (typing Σ) Γ args
+    (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
+  cstr_node_type p.(proj_ind) mdecl cdecl u args = tInd p.(proj_ind) u pars ->
+  ComparisonCompleteAt Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args))
+    arg T.
+Proof.
+  intros Γ p u pars s mdecl idecl cdecl pdecl args u' arg T h1 h2 hn hd hci he.
+  eapply complete_proj_case; [exact h1|exact h2|exact hn|exact hd|exact hci
+    |exact he|].
+  eapply cumul_proj; eassumption.
+Qed.
+
+(** * The induction
+
+    Fifteen of the thirty cases are the lemmas above.  The other fifteen are
+    the parameters, and their statements are the ones [convSpec0_ind_all]
+    prescribes, read off the application rather than restated here, so that
+    what is outstanding cannot drift from what the induction needs. *)
+Definition comparison_complete_all
+    Xcumul Xind Xconstruct Xconst Xapp Xlambda Xprod Xletin Xcase Xproj
+    Xfix Xcofix Xetafun Xetarecord Xalpha :=
+  convSpec0_ind_all typing Σ ComparisonCompleteAt
+    rule_Trans rule_Sym rule_Refl Xcumul Xind Xconstruct rule_Sort Xconst
+    Xapp Xlambda Xprod Xletin Xcase Xproj Xfix Xcofix
+    rule_beta rule_zeta rule_rel rule_iota_rel rule_iota_irrel rule_fix
+    rule_cofix_case rule_cofix_proj rule_delta rule_proj rule_PI
+    Xetafun Xetarecord Xalpha.
 
 End ComparisonStructuralRules.
