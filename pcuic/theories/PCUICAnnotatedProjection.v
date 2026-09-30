@@ -208,6 +208,9 @@ Lemma annotated_projection_inversion {Γ p u pars s c T} :
   Σ ;;; Γ |- tProj p u pars s c : T ->
   ∑ md id cd pd,
     declared_projection Σ p md id cd pd ×
+    (* the node records the instance, and [type_Proj] asks for it to be
+       declared, which a congruence for the node asks for on both sides *)
+    consistent_instance_ext Σ md.(ind_universes) u ×
     (Σ ;;; Γ |- c : tInd p.(proj_ind) u pars) ×
     (#|pars| = md.(ind_npars)) ×
     ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u md.(ind_params))) ×
@@ -218,10 +221,11 @@ Lemma annotated_projection_inversion {Γ p u pars s c T} :
 Proof using Type.
   clear wfΣ. intro ht. depind ht.
   - exists mdecl, idecl, cdecl, pdecl.
-    refine (_, (_, (_, (_, (_, (_, fun t h => h)))))); eassumption.
+    refine (_, (_, (_, (_, (_, (_, (_, fun t h => h))))))); eassumption.
   - destruct IHht1
-      as [md [id [cd [pd [hd [hc [hlen [hi [hs [hcompat hr]]]]]]]]]].
-    exists md, id, cd, pd. refine (hd, (hc, (hlen, (hi, (hs, (hcompat, _)))))).
+      as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
+    exists md, id, cd, pd.
+    refine (hd, (cu, (hc, (hlen, (hi, (hs, (hcompat, _))))))).
     intros t h. eapply type_Cumul; [exact (hr _ h)|exact ht2|exact c].
 Qed.
 
@@ -289,7 +293,8 @@ Proof using wfΣ.
   { rw (proj2 (proj2 hd)). destruct p; reflexivity. }
   rw ep in hs.
   destruct (annotated_subslet_head hs) as [T ht].
-  destruct (annotated_projection_inversion ht) as [md' [id' [cd' [pd' [hd' [_ [_ [_ [hpt [_ _]]]]]]]]]].
+  destruct (annotated_projection_inversion ht)
+    as [md' [id' [cd' [pd' [hd' [_ [_ [_ [_ [hpt [_ _]]]]]]]]]]].
   destruct (annotated_projection_unique hd hd') as [-> [-> [-> ->]]]. exact hpt.
 Qed.
 

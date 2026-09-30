@@ -313,6 +313,31 @@ Proof using Type.
   - constructor. exact ih.
 Qed.
 
+(** A walk compared with itself: every argument is related to itself by
+    reflexivity, which is what a congruence with unchanged arguments wants. *)
+Lemma cumul_ctx_inst_refl {Γ args Ξ} :
+  ctx_inst (typing Σ) Γ args Ξ ->
+  cumul_ctx_inst (fun Δ t w A => cumulSpec0 typing Σ Δ Conv t w A) Γ args args Ξ.
+Proof using Type.
+  induction 1 as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih];
+    [constructor| |].
+  - eapply cumul_ctx_inst_ass; [|exact ih].
+    exact (cumul_Refl typing Σ _ Conv i t hi).
+  - eapply cumul_ctx_inst_def. exact ih.
+Qed.
+
+(** The same walk carrying its endpoints' typings, which is the form a
+    transport along the two universe instances consumes. *)
+Lemma cumul_ctx_inst_refl_typed {Γ args Ξ} :
+  ctx_inst (typing Σ) Γ args Ξ -> cumul_ctx_inst typed_cumul Γ args args Ξ.
+Proof using Type.
+  induction 1 as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih];
+    [constructor| |].
+  - eapply cumul_ctx_inst_ass; [|exact ih].
+    exact (cumul_Refl typing Σ _ Conv i t hi, (hi, hi)).
+  - eapply cumul_ctx_inst_def. exact ih.
+Qed.
+
 (** Consume the telescope from its outer end, extending two substitutions.
     In the right substitution every dependent argument type is transported
     along the preceding argument comparisons. A let contributes its body on
@@ -447,14 +472,23 @@ Context {c : kername} {decl : global_decl} {u v : Instance.t}
         {Γ : context} (wfΓ : wf_local Σ Γ).
 
 Lemma ctx_inst_instances_aux (tel : context) :
-  forall (Δ : context) (s s' args : list term),
+  forall (Δ : context) (s s' pars pars' args args' : list term),
     wf_local (Σ.1, universes_decl_of_decl decl) (Δ ,,, List.rev tel) ->
     conv_subslet2 (Σ := Σ) Γ s s' Δ@[u] Δ@[v] ->
-    ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel@[u]) ->
-    ctx_inst (typing Σ) Γ args (subst_telescope s' 0 tel@[v]).
+    context_subst Δ@[u] pars s -> context_subst Δ@[v] pars' s' ->
+    cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
+      (subst_telescope s 0 tel@[u]) ->
+    ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel@[v]) ×
+    ∑ ss ss',
+      context_subst (Δ@[u] ,,, List.rev tel@[u]) (pars ++ args) ss ×
+      context_subst (Δ@[v] ,,, List.rev tel@[v]) (pars' ++ args') ss' ×
+      conv_subslet2 (Σ := Σ) Γ ss ss'
+        (Δ@[u] ,,, List.rev tel@[u]) (Δ@[v] ,,, List.rev tel@[v]).
 Proof using All.
-  induction tel as [|d tel0 ih]; intros Δ s s' args hwd hsub hc.
-  - cbn in hc |- *. depelim hc. constructor.
+  induction tel as [|d tel0 ih];
+    intros Δ s s' pars pars' args args' hwd hsub hp hp' hc.
+  - cbn in hc |- *. depelim hc. cbn. rw !app_nil_r.
+    split; [constructor|]. exists s, s'. exact (hp, (hp', hsub)).
   - (* the declared context, split at the declaration being consumed *)
     assert (hwd' : wf_local (Σ.1, universes_decl_of_decl decl)
               ((Δ ,, d) ,,, List.rev tel0)).
@@ -469,7 +503,8 @@ Proof using All.
     pose proof (hsl := conv_subslet2_left hsub).
     pose proof (hsr := conv_subslet2_right hsub).
     rw subst_instance_context_cons subst_telescope_cons in hc.
-    rw subst_instance_context_cons subst_telescope_cons.
+    rw !subst_instance_context_cons.
+    rw subst_telescope_cons.
     destruct d as [na [b|] ty sd]; cbn in hjd |- *; cbn in hc.
     + (* a let: it consumes no argument and contributes its own body *)
       destruct hjd as [hb (s0 & hty & es & rel)]. cbn in hb, hty, es. subst s0.
@@ -495,13 +530,22 @@ Proof using All.
                 ((Δ ,, vdef na sd b ty)@[u]) ((Δ ,, vdef na sd b ty)@[v])).
       { rw !subst_instance_context_cons. cbn.
         exact (conv_subslet2_def Γ _ _ _ _ na na _ _ _ _ _ _ hsub hbu hbv cbd). }
-      constructor.
-      rw -(subst_app_telescope [subst0 s' b@[v]] s' 0 tel0@[v]).
       rw -(subst_app_telescope [subst0 s b@[u]] s 0 tel0@[u]) in hc.
-      exact (ih (Δ ,, vdef na sd b ty) _ _ _ hwd' hsub' hc).
-    + (* an assumption: the argument is the same on both sides, retyped *)
+      destruct (ih (Δ ,, vdef na sd b ty) _ _ pars pars' args args'
+                  hwd' hsub'
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp)
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp')
+                  hc)
+        as [hr' [ss [ss' [h1 [h2 h3]]]]].
+      rw !subst_instance_context_cons /app_context in h1, h2, h3.
+      split.
+      * constructor.
+        rw -(subst_app_telescope [subst0 s' b@[v]] s' 0 tel0@[v]). exact hr'.
+      * exists ss, ss'. rw -!app_assoc. exact (h1, (h2, h3)).
+    + (* an assumption: each side keeps its own argument, retyped *)
       destruct hjd as [_ (s0 & hty & es & rel)]. cbn in hty, es. subst s0.
-      depelim hc.
+      depelim hc. destruct t0 as [ca [ha ha']].
+      cbn in ca, ha, ha'.
       assert (cty : cumulSpec0 typing Σ Γ Conv (subst0 s ty@[u])
                       (subst0 s' ty@[v]) (subst0 s (tSort sd@[u]))).
       { eapply cumul_Trans; [exact hcl| |].
@@ -519,17 +563,45 @@ Proof using All.
             [exact wfΓ|exact (wfsort_decl look hty cv)
             |exact (wfsort_decl look hty cu)|].
           symmetry. exact (sort_decl hcmp). }
-      assert (hiv : Σ ;;; Γ |- i : subst0 s' ty@[v]).
-      { eapply type_Cumul; [exact t0|exact htyv'|exact cty]. }
-      assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i :: s')
+      assert (hiv : Σ ;;; Γ |- i' : subst0 s' ty@[v]).
+      { eapply type_Cumul; [exact ha'|exact htyv'|exact cty]. }
+      assert (hsub' : conv_subslet2 (Σ := Σ) Γ (i :: s) (i' :: s')
                 ((Δ ,, vass na sd ty)@[u]) ((Δ ,, vass na sd ty)@[v])).
       { rw !subst_instance_context_cons. cbn.
-        refine (conv_subslet2_ass Γ _ _ _ _ na na _ _ _ _ i i hsub t0 hiv _).
-        exact (cumul_Refl typing Σ Γ Conv i (subst0 s ty@[u]) t0). }
-      constructor; [exact hiv|].
-      rw -(subst_app_telescope [i] s' 0 tel0@[v]).
+        exact (conv_subslet2_ass Γ _ _ _ _ na na _ _ _ _ i i'
+                 hsub ha hiv ca). }
       rw -(subst_app_telescope [i] s 0 tel0@[u]) in hc.
-      exact (ih (Δ ,, vass na sd ty) _ _ _ hwd' hsub' hc).
+      destruct (ih (Δ ,, vass na sd ty) _ _ (pars ++ [i]) (pars' ++ [i'])
+                  inst inst' hwd' hsub'
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp)
+                  ltac:(rw subst_instance_context_cons; cbn; constructor; exact hp')
+                  hc)
+        as [hr' [ss [ss' [h1 [h2 h3]]]]].
+      rw !subst_instance_context_cons /app_context in h1, h2, h3.
+      rw -!app_assoc in h1, h2.
+      split.
+      * constructor; [exact hiv|].
+        rw -(subst_app_telescope [i'] s' 0 tel0@[v]). exact hr'.
+      * exists ss, ss'. rw -!app_assoc. exact (h1, (h2, h3)).
+Qed.
+
+(** The walk from its two ends: one declared context, two instances, and two
+    argument lists related along the left instantiation.  The right walk and
+    the relation between the two substitutions both come out of it. *)
+Theorem conv_subslet2_instances_decl {Θ args args'} :
+  wf_local (Σ.1, universes_decl_of_decl decl) Θ ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (List.rev Θ@[u]) ->
+  ctx_inst (typing Σ) Γ args' (List.rev Θ@[v]) ×
+  ∑ ss ss',
+    context_subst Θ@[u] args ss × context_subst Θ@[v] args' ss' ×
+    conv_subslet2 (Σ := Σ) Γ ss ss' Θ@[u] Θ@[v].
+Proof using All.
+  intros hw hc.
+  pose proof (h := ctx_inst_instances_aux (List.rev Θ) []
+    [] [] [] [] args args').
+  rw !subst_telescope_empty -!rev_subst_instance !List.rev_involutive in h.
+  cbn in h. rw !app_context_nil_l in h.
+  exact (h hw (conv_subslet2_nil Γ) context_subst_nil context_subst_nil hc).
 Qed.
 
 Theorem ctx_inst_instances {Θ args} :
@@ -538,10 +610,7 @@ Theorem ctx_inst_instances {Θ args} :
   ctx_inst (typing Σ) Γ args (List.rev Θ@[v]).
 Proof using All.
   intros hw hc.
-  pose proof (h := ctx_inst_instances_aux (List.rev Θ) [] [] [] args).
-  rw !subst_telescope_empty -!rev_subst_instance !List.rev_involutive in h.
-  refine (h _ (conv_subslet2_nil Γ) hc).
-  rw app_context_nil_l. exact hw.
+  exact (fst (conv_subslet2_instances_decl hw (cumul_ctx_inst_refl_typed hc))).
 Qed.
 
 End TelescopeInstances.

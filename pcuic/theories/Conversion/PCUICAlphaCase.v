@@ -34,6 +34,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICNormalSound.
+(* Qualified: [Legacy/Typing] holds a file of the same name, for the
+   unannotated syntax, and a short [Require] would be ambiguous. *)
+From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -158,57 +161,56 @@ Qed.
 
 (** ** The universe instance congruence, at context level
 
-    Two instantiations of one declared context, the right one's sorts
+    Two instantiations of one DECLARED context, the right one's sorts
     re-annotated at the LEFT instance: a declaration comparison is indexed by
     ONE sort, which both declarations must record, so the two instantiations
     are comparable only after that re-annotation, and moving from there to the
     right instance is [ctx_data_cmp_at].
 
-    Each declaration's comparison is [normal_instance_conv], the instance
-    congruence.  That is the only place this file names [cumul_Alpha]'s
-    consequences directly, and it is the same appeal [subst_instance_conv]
-    makes everywhere else in the tree. *)
-Lemma alpha_inst_ctx_rel {Γ u v} (Θ : context) :
+    Each declaration's comparison is [PCUICUnivInstanceCongr.instance_conv_decl_ctx],
+    the universe instance congruence read in the declared context.  That
+    congruence is proved by induction on typing, one case per typing rule, so
+    nothing here appeals to a rule of [cumulSpec0] that the declaration's own
+    judgement does not already supply.
+
+    The context comes with an outer block [Δ0] that the declaration is well
+    formed over: a declared index block or a declared argument block is well
+    formed over the parameters, never on its own. *)
+Lemma alpha_inst_ctx_rel {Γ Δ0 c decl u v} (Θ : context) :
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) (Δ0 ,,, Θ) ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
   cmp_universe_instance (compare_universe Σ Conv) u v ->
-  wf_local Σ (Γ ,,, Θ@[u]) -> wf_local Σ (Γ ,,, Θ@[v]) ->
-  conv_ctx_rel (Σ := Σ) Γ (Θ@[u]) (subst_instance_at u v Θ).
+  wf_local Σ Γ ->
+  conv_ctx_rel (Σ := Σ) (Γ ,,, Δ0@[u]) (Θ@[u]) (subst_instance_at u v Θ).
 Proof using wfΣ.
-  intro hi.
-  induction Θ as [|d Θ ih]; intros hu hv; [constructor|].
-  rw subst_instance_context_cons in hu, hv.
-  apply All_local_env_tip in hu as [hwu hdu].
-  apply All_local_env_tip in hv as [hwv hdv].
-  pose proof (ihh := ih hwu hwv).
-  pose proof (wfΓ := (All_local_env_app_inv hwu).1).
-  pose proof (hwAt := wf_local_subst_instance_at wfΣ Γ u v Θ hi hwu hwv).
-  pose proof (hcc := ctx_rel_to_ctx_pb (pb := Cumul) wfΓ ihh).
-  assert (hsorts : ctx_sorts_eq (Γ ,,, Θ@[v]) (Γ ,,, subst_instance_at u v Θ))
-    by exact (ctx_sorts_eq_app (ctx_sorts_eq_at_rev Θ) ctx_sorts_eq_refl).
-  cbn. constructor; [exact ihh|].
-  destruct hdu as [hbu (su & hTu & esu & _)].
-  destruct hdv as [hbv (sv & hTv & esv & _)].
-  destruct d as [na [b|] T sd]; cbn in hbu, hTu, esu, hbv, hTv, esv |- *;
-    subst su sv.
-  all: pose proof (wsu := typing_wf_sort wfΣ hTu).
-  all: pose proof (wsv := typing_wf_sort wfΣ hTv).
-  all: assert (ecmp : compare_sort Σ Conv (subst_instance_sort v sd)
-                        (subst_instance_sort u sd))
-    by (symmetry; exact (compare_sort_instances_agree sd hi)).
-  all: pose proof (hTvL := context_cumulativity_typing hcc hwu
-                     (typing_sorts_eq wfΣ hsorts hwAt hTv)).
-  all: pose proof (hTvL' := typing_sort_move wsv wsu ecmp hwu hTvL).
-  all: pose proof (cT := normal_instance_conv (Γ ,,, Θ@[u]) T
-                     (tSort (subst_instance_sort u sd)) hi hTu hTvL').
+  intros look hw cu cv hcmp wfΓ.
+  induction Θ as [|d Θ ih]; [constructor|].
+  destruct (All_local_env_tip hw) as [hwΘ hjd].
+  pose proof (ihh := ih hwΘ).
+  rw subst_instance_context_cons. cbn. constructor; [exact ihh|].
+  destruct d as [na [b|] ty sd]; cbn in hjd |- *.
   - (* a definition: its body is at the declaration's own type *)
-    pose proof (hbvL := context_cumulativity_typing hcc hwu
-                  (typing_sorts_eq wfΣ hsorts hwAt hbv)).
-    assert (hbvL' : Σ ;;; Γ ,,, Θ@[u] |- b@[v] : T@[u]).
-    { eapply type_Cumul; [exact hbvL|exact hTu|now apply cumul_Sym]. }
-    pose proof (cb := normal_instance_conv (Γ ,,, Θ@[u]) b T@[u] hi hbu hbvL').
+    destruct hjd as [hb (s0 & hty & es & _)]. cbn in hb, hty, es. subst s0.
+    pose proof (hTu := ept_decl_typing look hty cu wfΓ).
+    pose proof (hTv := decl_type_at_left look hty cu cv hcmp wfΓ).
+    pose proof (cT := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
+    pose proof (hbu := ept_decl_typing look hb cu wfΓ).
+    pose proof (hbv := decl_term_at_left look hb hty cu cv hcmp wfΓ).
+    pose proof (cb := instance_conv_decl_ctx look hb cu cv hcmp wfΓ).
+    cbn in hTu, hTv, cT, hbu, hbv, cb.
+    rw subst_instance_app_ctx app_context_assoc in hTu, hTv, cT, hbu, hbv, cb.
     eapply all_decls_alpha_vdef;
-      [reflexivity|reflexivity|exact ((cb, hbu), hbvL')|exact ((cT, hTu), hTvL')].
-  - eapply all_decls_alpha_vass;
-      [reflexivity|reflexivity|exact ((cT, hTu), hTvL')].
+      [reflexivity|reflexivity|exact ((cb, hbu), hbv)|exact ((cT, hTu), hTv)].
+  - destruct hjd as [_ (s0 & hty & es & _)]. cbn in hty, es. subst s0.
+    pose proof (hTu := ept_decl_typing look hty cu wfΓ).
+    pose proof (hTv := decl_type_at_left look hty cu cv hcmp wfΓ).
+    pose proof (cT := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
+    cbn in hTu, hTv, cT.
+    rw subst_instance_app_ctx app_context_assoc in hTu, hTv, cT.
+    eapply all_decls_alpha_vass;
+      [reflexivity|reflexivity|exact ((cT, hTu), hTv)].
 Qed.
 
 Lemma ctx_data_cmp_subst {ss k Ξ Ξ'} :
@@ -232,57 +234,52 @@ Qed.
     re-annotated middle context: the SUBSTITUTION congruence carries the left
     one to it, since the two record the same sorts, and the sorts alone
     separate it from the right one. *)
-Theorem alpha_inst_subst_ctx_cc {Γ Δ Δ' ss ss' u v} (Θ : context) :
+Theorem alpha_inst_subst_ctx_cc {Γ Δ0 ss ss' c decl u v} (Θ : context) :
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) (Δ0 ,,, Θ) ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
   cmp_universe_instance (compare_universe Σ Conv) u v ->
-  wf_local Σ Γ -> wf_local Σ (Γ ,,, Δ) -> wf_local Σ (Γ ,,, Δ') ->
-  wf_local Σ (Γ ,,, Δ ,,, Θ@[u]) ->
-  wf_local Σ (Γ ,,, Δ' ,,, Θ@[v]) ->
-  cumul_ctx Σ (Γ ,,, Δ) (Γ ,,, Δ') ->
-  cumul_ctx Σ (Γ ,,, Δ') (Γ ,,, Δ) ->
-  conv_subslet2 (Σ := Σ) Γ ss ss' Δ Δ' ->
+  wf_local Σ Γ ->
+  conv_subslet2 (Σ := Σ) Γ ss ss' Δ0@[u] Δ0@[v] ->
   conv_ctx Σ (Γ ,,, subst_context ss 0 (Θ@[u]))
              (Γ ,,, subst_context ss' 0 (Θ@[v])).
 Proof using wfΣ.
-  intros hi wfΓ hwΔ hwΔ' hwuΔ hwvΔ' hccΔ hccΔ' hsub.
+  intros look hw cu cv hcmp wfΓ hsub.
+  pose proof (hcmpS := hcmp). symmetry in hcmpS.
+  pose proof (hwΔ0 := (All_local_env_app_inv hw).1).
+  (* the outer block at each instance, and the relation between the two *)
+  destruct (ctx_instances_cc look hwΔ0 cu cv hcmp wfΓ) as [hwΔ hccΔ].
+  destruct (ctx_instances_cc look hwΔ0 cv cu hcmpS wfΓ) as [hwΔ' hccΔ'].
+  (* the whole declared context at each instance *)
+  pose proof (hwuΔ := (ctx_instances_cc look hw cu cv hcmp wfΓ).1).
+  pose proof (hwvΔ' := (ctx_instances_cc look hw cv cu hcmpS wfΓ).1).
+  rw subst_instance_app_ctx app_context_assoc in hwuΔ.
+  rw subst_instance_app_ctx app_context_assoc in hwvΔ'.
   (* both instantiations of the declared context, over the LEFT parameters *)
   pose proof (hwvΔ := (context_cumulativity_wf_local hccΔ hwΔ hwvΔ').1).
-  pose proof (hwAt := wf_local_subst_instance_at wfΣ (Γ ,,, Δ) u v Θ hi
+  pose proof (hwAt := wf_local_subst_instance_at wfΣ (Γ ,,, Δ0@[u]) u v Θ hcmp
                         hwuΔ hwvΔ).
-  pose proof (hrel := alpha_inst_ctx_rel (Γ := Γ ,,, Δ) Θ hi hwuΔ hwvΔ).
+  pose proof (hrel := alpha_inst_ctx_rel (Γ := Γ) (Δ0 := Δ0) Θ
+                        look hw cu cv hcmp wfΓ).
   (* the substitution congruence, which the shared sorts make available *)
-  pose proof (hrels := conv_ctx_rel_subst (Σ := Σ) (Δ := Δ) (Δ' := Δ')
+  pose proof (hrels := conv_ctx_rel_subst (Σ := Σ)
+                         (Δ := Δ0@[u]) (Δ' := Δ0@[v])
                          (ss := ss) (ss' := ss')
                          (Θ@[u]) (subst_instance_at u v Θ)
                          wfΓ hwΔ hwΔ' hwuΔ hwAt hccΔ' hsub hrel).
   (* the three contexts are well formed, which transitivity asks for *)
   pose proof (hwAt' := (context_cumulativity_wf_local hccΔ' hwΔ' hwAt).1).
-  pose proof (hwC := @substitution_wf_local _ _ wfΣ Γ Δ ss (Θ@[u])
+  pose proof (hwC := @substitution_wf_local _ _ wfΣ Γ Δ0@[u] ss (Θ@[u])
                        (conv_subslet2_left hsub) hwuΔ).
-  pose proof (hwM := @substitution_wf_local _ _ wfΣ Γ Δ' ss'
+  pose proof (hwM := @substitution_wf_local _ _ wfΣ Γ Δ0@[v] ss'
                        (subst_instance_at u v Θ)
                        (conv_subslet2_right hsub) hwAt').
   eapply conv_ctx_trans; [exact hwC|exact hwM|
     exact (ctx_rel_to_ctx_pb (pb := Conv) wfΓ hrels)|].
   exact (ctx_data_cmp_cc
-    (ctx_data_cmp_app (ctx_data_cmp_subst (ctx_data_cmp_at Θ hi))
+    (ctx_data_cmp_app (ctx_data_cmp_subst (ctx_data_cmp_at Θ hcmp))
        ctx_data_cmp_refl) hwM).
-Qed.
-
-(** Both directions between the two instantiations, as a context conversion:
-    the middle context is well formed, which is what transitivity asks for, and
-    symmetry is available once both ends are. *)
-Corollary alpha_inst_ctx_cc {Γ u v} (Θ : context) :
-  cmp_universe_instance (compare_universe Σ Conv) u v ->
-  wf_local Σ (Γ ,,, Θ@[u]) -> wf_local Σ (Γ ,,, Θ@[v]) ->
-  conv_ctx Σ (Γ ,,, Θ@[u]) (Γ ,,, Θ@[v]).
-Proof using wfΣ.
-  intros hi hu hv.
-  pose proof (wfΓ := (All_local_env_app_inv hu).1).
-  pose proof (hwAt := wf_local_subst_instance_at wfΣ Γ u v Θ hi hu hv).
-  eapply conv_ctx_trans; [exact hu|exact hwAt|
-    exact (ctx_rel_to_ctx_pb (pb := Conv) wfΓ (alpha_inst_ctx_rel Θ hi hu hv))|].
-  exact (ctx_data_cmp_cc
-    (ctx_data_cmp_app (ctx_data_cmp_at Θ hi) ctx_data_cmp_refl) hwAt).
 Qed.
 
 (** The outer block of a substitution relation over two blocks.  It is the
@@ -352,21 +349,16 @@ Lemma alpha_case_params_conv_subslet {Γ ind md id u v pars pars' pidx pidx'} :
   context_assumptions (ind_params md) = #|pars'| ->
   cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ (pars ++ pidx) (pars' ++ pidx')
     (List.rev (ind_telescope md id u)) ->
-  ctx_inst (typing Σ) Γ (pars' ++ pidx') (List.rev (ind_telescope md id v)) ->
   ∑ sp sp',
     context_subst ((ind_params md)@[u]) pars sp ×
     context_subst ((ind_params md)@[v]) pars' sp' ×
     conv_subslet2 (Σ := Σ) Γ sp sp' ((ind_params md)@[u]) ((ind_params md)@[v]).
 Proof using wfΣ.
-  intros wfΓ hd cu cv hi hnp hnp' hargs hr.
-  pose proof (hwL := fst (ept_ind_telescope (wfΣ := wfΣ) wfΓ hd cu)).
-  pose proof (hwV := fst (ept_ind_telescope (wfΣ := wfΣ) wfΓ hd cv)).
-  unfold ind_telescope in hwL, hwV, hargs, hr.
-  pose proof (hwR := wf_local_subst_instance_at wfΣ Γ u v
-    (ind_params md ,,, ind_indices id) hi hwL hwV).
-  destruct (conv_subslet2_instances wfΣ Γ (ind_params md ,,, ind_indices id)
-    u v (pars ++ pidx) (pars' ++ pidx') hi wfΓ hwL hwR hargs hr)
-    as [ss [ss' [hcss [hcss' hss]]]].
+  intros wfΓ hd cu cv hi hnp hnp' hargs.
+  unfold ind_telescope in hargs.
+  destruct (conv_subslet2_instances_decl (ept_ind_lookup hd) cu cv hi wfΓ
+    (ept_ind_telescope_decl hd) hargs)
+    as [_ [ss [ss' [hcss [hcss' hss]]]]].
   rw !subst_instance_app_ctx /app_context in hcss, hcss', hss.
   destruct (context_subst_app hcss) as [hidx hpar].
   destruct (context_subst_app hcss') as [hidx' hpar'].
@@ -412,18 +404,8 @@ Proof using wfΣ.
   intros wfΓ hd cu cv hi hnp hnp' hsp hsp' hsub.
   rw -(subst_context_params_expand_lets u md id pars sp hnp hsp)
      -(subst_context_params_expand_lets v md id pars' sp' hnp' hsp').
-  pose proof (hwL := fst (ept_ind_telescope (wfΣ := wfΣ) wfΓ hd cu)).
-  pose proof (hwV := fst (ept_ind_telescope (wfΣ := wfΣ) wfΓ hd cv)).
-  unfold ind_telescope in hwL, hwV.
-  rw subst_instance_app_ctx app_context_assoc in hwL.
-  rw subst_instance_app_ctx app_context_assoc in hwV.
-  pose proof (hwPu := (All_local_env_app_inv hwL).1).
-  pose proof (hwPv := (All_local_env_app_inv hwV).1).
-  pose proof (hccP := alpha_inst_ctx_cc (Γ := Γ) (ind_params md) hi hwPu hwPv).
-  refine (alpha_inst_subst_ctx_cc (ind_indices id) hi wfΓ hwPu hwPv hwL hwV
-            _ _ hsub).
-  - exact (conv_ctx_cumul_ctx hccP).
-  - exact (conv_ctx_cumul_ctx (conv_ctx_sym hwPu hwPv hccP)).
+  exact (alpha_inst_subst_ctx_cc (Δ0 := ind_params md) (ind_indices id)
+           (ept_ind_lookup hd) (ept_ind_telescope_decl hd) cu cv hi wfΓ hsub).
 Qed.
 
 (** ** Comparing a spine at one context
@@ -601,17 +583,9 @@ Proof using wfΣ.
   rw -(subst_context_params_expand_lets_gen u md (cstr_args cd) pars sp hnp hsp)
      -(subst_context_params_expand_lets_gen v md (cstr_args cd) pars' sp'
          hnp' hsp').
-  pose proof (hwL := ept_cstr_telescope wfΓ hd cu).
-  pose proof (hwV := ept_cstr_telescope wfΓ hd cv).
-  rw /cstr_telescope app_context_assoc in hwL, hwV.
-  rw app_context_assoc in hwV.
-  pose proof (hwPu := (All_local_env_app_inv hwL).1).
-  pose proof (hwPv := (All_local_env_app_inv hwV).1).
-  pose proof (hccP := alpha_inst_ctx_cc (Γ := Γ) (ind_params md) hi hwPu hwPv).
-  refine (alpha_inst_subst_ctx_cc (cstr_args cd) hi wfΓ hwPu hwPv hwL hwV
-            _ _ hsub).
-  - exact (conv_ctx_cumul_ctx hccP).
-  - exact (conv_ctx_cumul_ctx (conv_ctx_sym hwPu hwPv hccP)).
+  exact (alpha_inst_subst_ctx_cc (Δ0 := ind_params md) (cstr_args cd)
+           (ept_ind_lookup (proj1 hd)) (ept_cstr_telescope_decl hd)
+           cu cv hi wfΓ hsub).
 Qed.
 
 (** ** The names the node caches
@@ -908,7 +882,7 @@ Proof using wfΣ.
                          (ctx_inst_args_typed indinst') hcmp).
   pose proof (cscrut := ihc 0 c' ec Γ Conv _ _ hc hc').
   destruct (alpha_case_params_conv_subslet wfΓ hd cu cu' euinst hnp hnp'
-              hargs indinst') as [sp [sp' [hsp [hsp' hsub]]]].
+              hargs) as [sp [sp' [hsp [hsp' hsub]]]].
   destruct (All_app (ctx_inst_args_typed indinst)) as [htypars _].
   destruct (All_app (ctx_inst_args_typed indinst')) as [htypars' _].
   assert (hpars : All2 (fun a a' => ∑ A, (Σ ;;; Γ |- a : A)
