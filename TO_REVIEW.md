@@ -242,9 +242,9 @@ well formedness across.
 
 **The residual dependency is the universe instance congruence, and it is now
 PROVED.** The endpoint typing the admissibility proof leans on itself builds
-conversions with `cumul_Alpha`, and every use of the rule in the tree, in
-`ept_decl_type_conv`, `subst_instance_conv`, `telescope_type_eq`,
-`normal_instance_conv` and the iota branch instantiation, is an instance of
+conversions with `cumul_Alpha`, and four of the ten places in the build that do,
+`ept_decl_type_conv`, `subst_instance_conv`, `telescope_type_eq` and
+`normal_instance_conv`, are instances of
 
     cmp_universe_instance (compare_universe Σ Conv) u u' ->
     Σ ;;; Γ |- t : A ->
@@ -286,13 +286,62 @@ makes through `subst_instance_at` because `conv_ctx_rel` does keep it fixed.
 The match's endpoint premise is the induction hypothesis for the rule's own
 sorting of `case_type`, read backwards.
 
-**What deleting `cumul_Alpha` still needs.** The five consumers do not yet call
-the congruence, and they cannot be rewired as they stand: `subst_instance_conv`
-and `normal_instance_conv` take the two SUBSTITUTED typings and no derivation of
-the term they instantiate, whereas the congruence needs that term typed at the
-declaration's universes. Each use site has to be restated to carry it, which is
-where it comes from in every case. That is the remaining step, and it is
-mechanical rather than mathematical.
+**The other six uses are not instances of it, and want nothing new.** They
+relate two copies of ONE node that differ only in the annotations they store,
+which is ANNOTATION alpha, and each is its node's own congruence:
+`normal_product_annotation_alpha`, `normal_app_annotation_alpha`,
+`normal_projection_annotation_alpha` and the two atomic and eta sites in
+[`Conversion/PCUICNormalSound.v`](pcuic/theories/Conversion/PCUICNormalSound.v),
+and the scrutinee comparison in
+[`PCUICBranchInstantiation.v`](pcuic/theories/PCUICBranchInstantiation.v). Their
+two nodes have the SAME subterms, so `cumul_Prod`, `cumul_App`, `cumul_Proj`,
+`cumul_Const` and `cumul_Construct` give them with reflexivity everywhere the
+congruence asks for a comparison. `PCUICAlphaAdmissible.v` already packages
+exactly these, as `alpha_Prod`, `alpha_App`, `alpha_Proj` and `alpha_Const`, and
+it is upstream of all six, so the rewiring there is a substitution of lemma
+names once the four below are done. It is worth being clear that these six were
+never instances of the universe instance congruence: two DIFFERENT sorts that
+happen to compare are not one sort at two instances.
+
+The four that are instances of it are `ept_decl_type_conv`,
+`telescope_type_eq`, `subst_instance_conv` and `normal_instance_conv`.
+
+**The first of the four is done.** `ept_decl_type_conv` already carried the
+declaration, so it now reads the congruence off
+`PCUICUnivInstanceCongr.instance_conv_decl` and nothing else changes.
+
+**The tool the other three want.** The congruence is stated in the DECLARED
+context, while a consumer meets the term under a substitution: a projection's
+field type under the scrutinee and the parameters, a telescope's declaration
+under the arguments consumed so far. `subst_instance_conv_decl` in
+[`Typing/PCUICUnivInstanceCongr.v`](pcuic/theories/Typing/PCUICUnivInstanceCongr.v)
+closes that gap once and for all,
+
+    lookup_env Σ.1 c = Some decl ->
+    (Σ.1, universes_decl_of_decl decl) ;;; Δ |- X : A ->
+    subslet Σ Γ ss Δ@[u] ->
+    Σ ;;; Γ ⊢ subst0 ss X@[u] ≤s[Conv] subst0 ss X@[v] : subst0 ss A@[u]
+
+since a term typed at a declaration's universes is closed over the declared
+context, so the ambient context is only weakened into and the substitution is
+`substitution_cumulSpec0_0`. `instance_conv_decl` is the case with no
+substitution.
+
+**What is left.** `subst_instance_conv` and `normal_instance_conv` are
+`subst_instance_conv_decl` and `instance_conv_decl` with the declaration
+DROPPED from the statement, so rewiring them is threading `lookup_env` and the
+declared typing back through their call sites, which is where the term comes
+from in each case. One of those typings is not yet a lemma of the tree: a
+projection's field type is typed at the block's universes by `on_projection`,
+and nothing reads that off a `declared_projection` yet. `telescope_type_eq` is the one that is not mechanical: its
+consumers transport a `ctx_inst` from a declared telescope at one instance to
+the same telescope at another, and a LET in the telescope makes the two
+substitutions diverge, so the walk needs both the instance congruence and the
+two-substitution congruence at once. That is the shape
+`conv_subslet2_instances_aux` in `PCUICNormalSound.v` already has; the step is
+to port it upstream onto `subst_instance_conv_decl` and to read both the
+telescope transport and that lemma off the port. Until then the rule stays, and
+the admissibility theorem is relative to it through endpoint typing.
 
 **2026-09-29: record eta is keyed on being a record, not on declaring a
 projection, so it covers the zero-field case.** `cumul_η_record` and

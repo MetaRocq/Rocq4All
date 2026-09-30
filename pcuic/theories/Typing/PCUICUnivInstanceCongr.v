@@ -8,10 +8,12 @@
       Σ ;;; Γ |- t : A ->
       Σ ;;; Γ@[u] ⊢ t@[u] ≤s[Conv] t@[u'] : A@[u]
 
-    This is the statement the tree has so far taken from [cumul_Alpha]: every
-    use of that rule, in [ept_decl_type_conv], [subst_instance_conv],
-    [telescope_type_eq], [normal_instance_conv] and the iota branch
-    instantiation, is an instance of it.  It is proved here INDEPENDENTLY, by
+    This is the statement the tree has so far taken from [cumul_Alpha] wherever
+    it relates one term at two instances, which is [ept_decl_type_conv],
+    [subst_instance_conv], [telescope_type_eq] and [normal_instance_conv].  The
+    rule's other uses relate two copies of ONE node differing only in the
+    annotations they store, and those are their nodes' own congruences, not
+    instances of this.  It is proved here INDEPENDENTLY, by
     induction on the typing derivation with one congruence of [cumulSpec0] per
     typing rule, so that nothing below depends on the rule it replaces; see
     [TO_REVIEW.md].
@@ -54,7 +56,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICWeakeningEnv PCUICWeakeningEnvConv PCUICWeakeningEnvTyp
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
   PCUICWfUniverses PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
-  PCUICContextConversionTyp PCUICRenameTyp.
+  PCUICContextConversionTyp PCUICRenameTyp PCUICSubslet PCUICSubstitution
+  PCUICSubstCongr.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -948,10 +951,9 @@ End UnivInstanceCongr.
 
 (** ** At a declaration's universes
 
-    The form every use of [cumul_Alpha] in the tree is an instance of: the term
-    is stored in a declaration, so it is typed at that declaration's OWN
-    universe context, and [wf_ext_wk] for that context comes from the global
-    environment rather than being assumed. *)
+    The form the consumers meet: the term is stored in a declaration, so it is
+    typed at that declaration's OWN universe context, and [wf_ext_wk] for that
+    context comes from the global environment rather than being assumed. *)
 Lemma typing_univ_instance_congr_decl {cf : checker_flags}
   (Σ : global_env_ext) Γ t A c decl u u' :
   wf Σ.1 ->
@@ -969,3 +971,68 @@ Proof.
   split; [exact wfΣ|].
   eapply weaken_lookup_on_global_env'; tea.
 Qed.
+
+(** ** The form the consumers take it in
+
+    A declaration's term reaches a judgement under a SUBSTITUTION: a
+    projection's field type under the scrutinee and the parameters, a
+    telescope's declaration under the arguments consumed so far.  The
+    congruence is stated in the declared context, so getting there is the
+    ambient context's weakening followed by that substitution, and both are
+    available because the term is typed at the declaration's universes: it is
+    closed over the declared context. *)
+Section SubstInstanceConv.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma wf_local_decl_instance {Δ c decl u} :
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) Δ ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  wf_local Σ Δ@[u].
+Proof using wfΣ.
+  intros look hw cu.
+  exact (wf_local_subst_instance_decl Σ Δ c decl u wfΣ look hw cu).
+Qed.
+
+Theorem subst_instance_conv_decl {Γ Δ ss X A c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- X : A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  subslet Σ Γ ss Δ@[u] ->
+  @cumulSpec0 cf typing Σ Γ Conv
+    (subst0 ss X@[u]) (subst0 ss X@[v]) (subst0 ss A@[u]).
+Proof using wfΣ.
+  intros look hX cu cv hcmp wfΓ hsub.
+  pose proof (hc := typing_univ_instance_congr_decl Σ Δ X A c decl u v
+                      wfΣ look hX cu cv hcmp).
+  pose proof (hwΔ := wf_local_decl_instance look (typing_wf_local hX) cu).
+  assert (hclX : closedn #|Δ@[u]| X@[u]).
+  { rw closedn_subst_instance. len. exact (subject_closed hX). }
+  assert (hclX' : closedn #|Δ@[u]| X@[v]).
+  { rw closedn_subst_instance. len. exact (subject_closed hX). }
+  assert (hclA : closedn #|Δ@[u]| A@[u]).
+  { rw closedn_subst_instance. len. exact (type_closed hX). }
+  pose proof (hw := cumulSpec0_weaken_ctx wfΓ hwΔ hclX hclX' hclA hc).
+  exact (substitution_cumulSpec0_0 hsub (wf_local_weaken wfΓ hwΔ) hw).
+Qed.
+
+(** With no substitution at all: the shape [normal_instance_conv] has. *)
+Corollary instance_conv_decl {Γ X A c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; [] |- X : A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  @cumulSpec0 cf typing Σ Γ Conv X@[u] X@[v] A@[u].
+Proof using wfΣ.
+  intros look hX cu cv hcmp wfΓ.
+  pose proof (h := subst_instance_conv_decl (Γ := Γ) (ss := []) look hX cu cv
+                     hcmp wfΓ (emptyslet _ _)).
+  now rw !subst_empty in h.
+Qed.
+
+End SubstInstanceConv.
