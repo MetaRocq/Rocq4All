@@ -61,6 +61,7 @@ theories/Typing/PCUICSubstCongr.v
 theories/PCUICWfUniverses.v
 theories/Conversion/PCUICUnivSubstitutionConv.v
 theories/Typing/PCUICUnivSubstitutionTyp.v
+theories/Typing/PCUICUnivInstanceCongr.v
 theories/PCUICFixTyping.v
 theories/PCUICTelescopeWf.v
 theories/PCUICCtxInst.v
