@@ -3976,10 +3976,10 @@ Qed.
 
 (** * The cases of the induction, in the shape the principle consumes
 
-    [ComparisonCompleteAt] is the motive, and [Conv] is the only comparison
-    mode it can have: at [Cumul] two sorts related by [leq_sort] have
-    DIFFERENT normal forms, so the statement is simply false there.  That is
-    why the [Conv]-only principle [convSpec0_ind_all] is the one to use. *)
+    [ComparisonCompleteAt] is the motive. The goal is stated at [Conv], so
+    [convSpec0_ind_all] supplies exactly its recursive premises, including
+    the comparison of the two types in [cumul_Cumul]. The current spec uses
+    universe equality at both comparison modes. *)
 Lemma rule_Trans : forall Γ t u v A,
   on_free_vars_ctx xpred0 Γ ->
   cumulSpec0 typing Σ Γ Conv t u A -> ComparisonCompleteAt Γ t u A ->
@@ -4359,18 +4359,191 @@ Qed.
 
 (** * The induction
 
-    Fifteen of the thirty cases are the lemmas above.  The other fifteen are
+    Fifteen of the twenty-nine cases are the lemmas above.  The other fourteen are
     the parameters, and their statements are the ones [convSpec0_ind_all]
     prescribes, read off the application rather than restated here, so that
     what is outstanding cannot drift from what the induction needs. *)
 Definition comparison_complete_all (hmove : DeepTypeVassMove)
     Xcumul Xind Xconstruct Xconst Xapp Xlambda Xletin Xcase Xproj
-    Xfix Xcofix Xetafun Xetarecord Xalpha :=
+    Xfix Xcofix Xetafun Xetarecord :=
   convSpec0_ind_all typing Σ ComparisonCompleteAt
     rule_Trans rule_Sym rule_Refl Xcumul Xind Xconstruct rule_Sort Xconst
     Xapp Xlambda (rule_Prod hmove) Xletin Xcase Xproj Xfix Xcofix
     rule_beta rule_zeta rule_rel rule_iota_rel rule_iota_irrel rule_fix
     rule_cofix_case rule_cofix_proj rule_delta rule_proj rule_PI
-    Xetafun Xetarecord Xalpha.
+    Xetafun Xetarecord.
 
 End ComparisonStructuralRules.
+
+(** Function eta comparison at weak-head normal endpoints. *)
+Section FunctionEtaComparison.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma whred_from_whnf {Γ t u} :
+  whred Σ Γ t u -> whnf Σ Γ t -> u = t.
+Proof.
+  intros r hw. unfold whred in r. depelim r; [reflexivity|].
+  exfalso. exact (deep_whnf_nostep wfΣ hNorm hInj hw r1).
+Qed.
+
+Lemma deep_normal_function_form {Γ f n na sA sB A B nP S} :
+  deep_normal Σ Γ f n (tProd na sA sB A B) nP S ->
+  whnf Σ Γ f -> Sort.is_prop S = false ->
+  ∑ nA nB nf,
+    n = nfLambda na.(binder_relevance) sA sB nA nB nf ×
+    deep_type Σ Γ A nA sA ×
+    deep_type Σ (Γ ,, vass na sA A) B nB sB ×
+    deep_normal Σ (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0))
+      nf B nB sB.
+Proof.
+  intros h hw hp. unfold deep_normal in h. depelim h.
+  - unfold deep_red_type in h1. depelim h1.
+    pose proof (red_from_value_former Γ (tProd na sA sB A B) A'
+      eq_refl h1_1) as eA. subst A'.
+    unfold deep_red_term in h2. depelim h2.
+    pose proof (whred_from_whnf h2_1 hw) as ef. subst t'.
+    depelim h3.
+    + do 3 eexists. repeat split; try reflexivity; eassumption.
+    + contradiction.
+  - discriminate hp.
+Qed.
+Lemma complete_function_eta_whnf {Γ na sA sB A B f g} :
+  whnf Σ Γ f -> whnf Σ Γ g ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vass na sA A)
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0))
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 g) (tRel 0)) B ->
+  @ComparisonCompleteAt cf Σ Γ f g (tProd na sA sB A B).
+Proof.
+  intros hwf hwg hc n m nP mP S S' hn hm.
+  pose proof (deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)) as hP.
+  pose proof (deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)) as hP'.
+  pose proof (sort_is_prop_unique wfΣ hNorm hInj hP hP') as eprop.
+  destruct (Sort.is_prop S) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - destruct (deep_normal_function_form hn hwf hp)
+      as [nA [nB [nf [-> [hA [hB hf]]]]]].
+    destruct (deep_normal_function_form hm hwg (eq_sym eprop))
+      as [mA [mB [ng [-> [gA [gB hg]]]]]].
+    pose proof (deep_type_unique wfΣ hNorm hInj hA gA).1 as ea.
+    pose proof (deep_type_unique wfΣ hNorm hInj hB gB).1 as eb.
+    pose proof (hc _ _ _ _ _ _ hf hg) as ec.
+    cbn [normal_form_eqb].
+    rw !eqb_refl !normal_sort_eqb_refl ea eb ec. reflexivity.
+Qed.
+End FunctionEtaComparison.
+
+(** Changing between expected types that reduce to sorts. *)
+Section SortTypeChange.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma whnf_reduct_unique {Γ t u v} :
+  whred Σ Γ t u -> whnf Σ Γ u ->
+  whred Σ Γ t v -> whnf Σ Γ v -> u = v.
+Proof.
+  intros r hu r' hv.
+  exact (normal_derivation_determinism wfΣ hNorm hInj _ r v
+    (fun w hw => deep_whnf_nostep wfΣ hNorm hInj hu hw) r' hv).
+Qed.
+
+Lemma deep_normal_sort_reduct_type {Γ t n A nA S s} :
+  whred Σ Γ A (tSort s) -> deep_normal Σ Γ t n A nA S ->
+  deep_type Σ Γ t n s.
+Proof.
+  intros r h. unfold deep_normal in h. depelim h.
+  - unfold deep_red_type in h1. depelim h1.
+    pose proof (whnf_reduct_unique r (dn_whnf_sort Σ Γ s) h1_1 h1_2) as eA.
+    subst A'.
+    unfold deep_red_term in h2. depelim h2.
+    eapply dn_type_red.
+    + eapply dn_red_type; eassumption.
+    + exact (deep_normal_whnf_sort_type wfΣ h3).
+  - unfold deep_type in h. depelim h.
+    unfold deep_red_type in h1. depelim h1.
+    pose proof (whnf_reduct_unique r (dn_whnf_sort Σ Γ s) h1_1 h1_2) as eA.
+    subst A'. depelim h2.
+    + pose proof (normal_sort_eqb_prop_l e) as es.
+      destruct s; discriminate es.
+    + exfalso. exact (deep_whne_not_sort Σ _ _ h2_1).
+Qed.
+
+Lemma type_comparison_of_sort_reduct {Γ t u A s r} :
+  whred Σ Γ A (tSort s) ->
+  cumulSpec0 typing Σ Γ Conv t u A ->
+  typing Σ Γ A (tSort r) ->
+  @ComparisonCompleteAt cf Σ Γ t u A ->
+  @TypeComparisonCompleteAt cf Σ Γ t u.
+Proof.
+  intros rA hc hA ih n m S S' ht hu.
+  destruct (cumul_typing wfΣ Γ Conv t u A hc) as [htt huu].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ t A r htt hA)
+    as [ntA [nt hnt]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ u A r huu hA)
+    as [nuA [nu hnu]].
+  pose proof (deep_type_unique wfΣ hNorm hInj ht
+    (deep_normal_sort_reduct_type rA hnt)).1 as et.
+  pose proof (deep_type_unique wfΣ hNorm hInj
+    (deep_normal_sort_reduct_type rA hnu) hu).1 as eu.
+  exact (normal_form_eqb_trans _ _ _ _ et
+    (normal_form_eqb_trans _ _ _ _ (ih _ _ _ _ _ _ hnt hnu) eu)).
+Qed.
+
+Lemma comparison_complete_cumul_sort_reducts {Γ t u A B sA sB r} :
+  whred Σ Γ A (tSort sA) -> whred Σ Γ B (tSort sB) ->
+  cumulSpec0 typing Σ Γ Conv t u A ->
+  @ComparisonCompleteAt cf Σ Γ t u A ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort r) ->
+  @ComparisonCompleteAt cf Σ Γ t u B.
+Proof.
+  intros rA rB hc ih hAB n m nB mB S S' ht hu.
+  pose proof (cumul_typing wfΣ Γ Conv A B (tSort r) hAB).1 as hA.
+  exact (type_comparison_of_sort_reduct rA hc hA ih _ _ _ _
+    (deep_normal_sort_reduct_type rB ht)
+    (deep_normal_sort_reduct_type rB hu)).
+Qed.
+Lemma sort_reduct_of_conversion {Γ A B r sB} :
+  cumulSpec0 typing Σ Γ Conv A B (tSort r) ->
+  whred Σ Γ B (tSort sB) -> ∑ sA, whred Σ Γ A (tSort sA).
+Proof.
+  intros hc rB.
+  destruct (cumul_typing wfΣ Γ Conv A B (tSort r) hc) as [hA hB].
+  pose proof (type_Sort Σ Γ r (typing_wf_local hA)
+    (typing_wf_sort wfΣ hA)) as hR.
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ A (tSort r)
+    (Sort.super r) hA hR) as [nAS [nA hnA]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ B (tSort r)
+    (Sort.super r) hB hR) as [nBS [nB hnB]].
+  destruct (deep_type_reduction_certificate Σ Γ A nA r
+    (deep_normal_sort_type wfΣ hnA)) as [X [drA hwA]].
+  destruct (deep_type_reduction_certificate Σ Γ B nB r
+    (deep_normal_sort_type wfΣ hnB)) as [Y [drB hwB]].
+  unfold deep_red_type in drA, drB. depelim drA. depelim drB.
+  pose proof (whnf_reduct_unique rB (dn_whnf_sort Σ Γ sB) drB1 drB2) as eY.
+  subst Y.
+  assert (hBX : cumulSpec0 typing Σ Γ Conv B X (tSort r)).
+  { eapply cumul_Trans; [exact (typing_closed_context hA)| |exact c].
+    now apply cumul_Sym. }
+  assert (hSX : cumulSpec0 typing Σ Γ Conv (tSort sB) X (tSort r)).
+  { eapply cumul_Trans; [exact (typing_closed_context hA)| |exact hBX].
+    now apply cumul_Sym. }
+  destruct (whnf_conv_sort wfΣ hInj drA2 hSX) as [sA [eX _]].
+  subst X. exists sA. exact drA1.
+Qed.
+
+Lemma comparison_complete_cumul_at_sort {Γ t u A B r sB} :
+  whred Σ Γ B (tSort sB) ->
+  cumulSpec0 typing Σ Γ Conv t u A ->
+  @ComparisonCompleteAt cf Σ Γ t u A ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort r) ->
+  @ComparisonCompleteAt cf Σ Γ t u B.
+Proof.
+  intros rB hc ih hAB.
+  destruct (sort_reduct_of_conversion hAB rB) as [sA rA].
+  exact (comparison_complete_cumul_sort_reducts rA rB hc ih hAB).
+Qed.
+
+End SortTypeChange.
