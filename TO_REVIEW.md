@@ -95,14 +95,14 @@ terms REDUCE and not about which comparisons a congruence allows, and the
 weak head machine and the deep normalization rules would have to move with
 it, so it is left for its own pass.
 
-**2026-09-30: the projection node's INSTANCE cannot be unshared without a
-premise on `type_Proj`.** The pass that compares a projection's stored
-universe instance, the last annotation `cumul_Proj` shares while `eq_Proj`
-compares it, was started and rolled back. The rule and all the plumbing are
-mechanical, along the lines of the sort pass:
+**2026-09-30: the projection node's INSTANCE is COMPARED, and the pass is one
+rule deep.** `cumul_Proj` shared the scrutinee's universe instance while
+`eq_Proj` compares it, which was the last annotation any rule shared. It now
+takes two:
 
     | cumul_Proj : forall p c c' u u' ... ,
         declared_projection Σ p mdecl idecl cdecl pdecl ->
+        compare_sort Σ Conv s s' -> wf_sort Σ s' ->
         cmp_universe_instance (compare_universe Σ Conv) u u' ->
         consistent_instance_ext Σ mdecl.(ind_universes) u ->
         consistent_instance_ext Σ mdecl.(ind_universes) u' -> ...
@@ -111,38 +111,46 @@ mechanical, along the lines of the sort pass:
 The two consistency premises are not optional. Typing the right node by
 `type_Proj` needs the scrutinee at `tInd p.(proj_ind) u' args'`, and the only
 way there from `c' : tInd p.(proj_ind) u args` is `cumul_Ind`, which carries
-`consistent_instance_ext` for each of its two instances, as `cumul_Const`
-does and for the same reason: an instance comparison does not give
-declaredness of either side.
+`consistent_instance_ext` for each of its two instances, as `cumul_Const` does
+and for the same reason: an instance comparison does not give declaredness of
+either side.
 
-Adding it to `type_Proj` was tried, and the criterion propagates one level
-further: `PCUICDeepNormal.v`'s projection case rebuilds a `type_Proj` from a
-normal derivation, and `dn_neutral_proj` has no consistency premise either,
-although its normal form records the instance as `normal_instance u`. So the
-premise belongs on that rule too, by the same criterion, and then on whatever
-builds a `dn_neutral_proj`. The change is therefore three rules deep, not one,
-and the rest of it is still to do; the tree is at the commit and builds.
+`type_Proj` gains the premise for the instance it records. It is REDUNDANT:
+`annotated_scrutinee_instance` in `PCUICAnnotatedProjection.v` already recovers
+it from the scrutinee's typing through validity, which is what an earlier note
+here said the tree did not have. It is carried anyway because
+`PCUICSubstCongr.v` builds the projection congruence by induction on
+`type_Proj` and sits BELOW validity, so nothing else there can supply what
+`cumul_Proj` now asks. The criterion is the one `type_Ind`, `type_Construct`
+and `type_Const` already follow: a rule says that the instance its node
+records is declared.
 
-What blocks the pass is that `type_Proj` does NOT carry that premise. It
-reads the instance off the scrutinee's type, so a derivation of
-`Σ ;;; Γ |- tProj p u args s c : _` does not hand over
-`consistent_instance_ext Σ mdecl.(ind_universes) u`, and the congruence
-cannot then be built from it: `PCUICSubstCongr.v`, whose induction is over
-TYPING, needs exactly that at its projection case. Two ways out, and it is a
-decision about the typing rules rather than about conversion. Either
-`type_Proj` gains the premise, which is what `type_Ind`, `type_Construct` and
-`type_Const` each carry for the instance they record and what the annotation
-criterion asks for, since the node stores the instance its rule speaks about;
-or a validity-style lemma recovers an instance's consistency from
-`c : tInd ind u args`, which is an inversion this tree does not have.
+`dn_neutral_proj` gains the same premise, and the choice is worth a ruling. The
+alternative was to let `PCUICDeepNormal.v` reach for validity, which would make
+`normal_derivation_typing`, today a `wf`-free result, depend on `wf Σ` and drag
+validity under the normalization layer. Against that, a premise on a rule that
+the normalization ASSUMPTION produces makes the assumption ask for more, even
+though the extra fact follows from the typing it already presupposes. The
+premise was chosen: the normal form records the instance as `nfProj`'s
+`normal_instance u`, so the rule saying it is declared is the same criterion
+again, and only three sites in the tree mention that constructor.
 
-**2026-09-30: `cumul_Alpha` is ADMISSIBLE in fourteen of its sixteen cases.**
+The proof work was `ept_Proj`. The right node is typed at its OWN instance, so
+`projection_scrutinee_instance` carries the scrutinee to `tInd ind u' args'` by
+`cumul_Ind` and transports the argument walk across the two instantiations of
+the declared telescope, exactly as `ept_Ind` does for a saturated node. The two
+instantiations of the projected field type are then related by
+`subst_instance_conv`, which is an instance of the universe instance congruence:
+unsharing this annotation makes that congruence a lemma the development NEEDS,
+not one it merely uses.
+
+**2026-09-30: `cumul_Alpha` is ADMISSIBLE in fifteen of its sixteen cases.**
 [`PCUICAlphaAdmissible.v`](pcuic/theories/PCUICAlphaAdmissible.v) derives the
 rule's conclusion from the other rules of `cumulSpec0`; the file mentions
 `cumul_Alpha` nowhere. `cumul_Alpha_admissible` is the rule's own shape, two
-endpoints at one type, and it takes exactly two hypotheses,
-`AlphaCaseStatement` and `AlphaProjStatement`, which are the two cases still
-open. Three things about the proof are worth the expert's eye.
+endpoints at one type, and it takes exactly one hypothesis,
+`AlphaCaseStatement`, which is the one case still open. Three things about the
+proof are worth the expert's eye.
 
 The induction is on the left TERM, by `term_forall_list_ind`, and not on the
 `eq_term` derivation: the derivation's nested occurrences, those under `All2`
@@ -175,22 +183,19 @@ context. The two blocks needed one lemma of their own, `alpha_fix_context_cc`:
 `fix_context`s are related one definition at a time, each declared type's
 comparison lifted past the definitions before it.
 
-The two open cases, and what each needs:
+The one open case is the MATCH. `cumul_Case` carries the RIGHT node retyped at
+the LEFT node's result type. The two result types are one motive applied to two
+compared spines, so relating them asks for the two predicate CONTEXTS to be
+related by conversion, which no lemma of the tree gives: the case-congruence
+assembly (`case_predicate_conv_subslet`, `case_cumul_predicate`,
+`conv_subslet2_instances`) sits in `PCUICNormalSound.v` and gets the two
+contexts from a normalization bridge, which supplies syntactic data equality
+rather than conversion. Closing this case means moving that assembly upstream of
+`PCUICAlphaAdmissible.v` and proving the predicate contexts conv-related from
+the parameter comparisons.
 
-- **A match.** `cumul_Case` carries the RIGHT node retyped at the LEFT node's
-  result type. The two result types are one motive applied to two compared
-  spines, so relating them asks for the two predicate CONTEXTS to be related by
-  conversion, which no lemma of the tree gives: the case-congruence assembly
-  (`case_predicate_conv_subslet`, `case_cumul_predicate`,
-  `conv_subslet2_instances`) sits in `PCUICNormalSound.v` and gets the two
-  contexts from a normalization bridge, which supplies syntactic data equality
-  rather than conversion. Closing this case means moving that assembly upstream
-  of `PCUICAlphaAdmissible.v` and proving the predicate contexts conv-related
-  from the parameter comparisons.
-- **A projection.** `cumul_Proj` still SHARES the node's universe instance
-  while `eq_Proj` compares it, so no rule relates two projections recording
-  different instances. That is the three-rules-deep pass described above:
-  `type_Proj`, then `dn_neutral_proj`, then `cumul_Proj`.
+The projection case closed with the pass above: with the instance compared,
+`alpha_Proj` reads every premise of `cumul_Proj` off the two typings.
 
 **Admissible is not yet removable.** The endpoint typing this proof leans on
 itself builds conversions with `cumul_Alpha`, and every use of the rule in the
