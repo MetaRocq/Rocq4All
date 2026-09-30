@@ -270,8 +270,9 @@ Proof using wfΣ.
     pose proof (hi' := (cumul_ctx_inst_subslet hwu hargs').1).
     assert (hargs'' : ctx_inst (typing Σ) Γ args'
       (List.rev (ind_telescope md id u'))).
-    { eapply ctx_inst_telescope_eq; [|exact hwu|exact hwu'|exact hi'].
-      apply ept_telescope_univ_eq. exact hui. }
+    { unfold ind_telescope in hi' |- *.
+      exact (ctx_inst_instances (ept_ind_lookup (proj1 (proj1 hd))) hu hu' hui
+               hw (ept_ind_telescope_decl (proj1 (proj1 hd))) hi'). }
     rw (htel u') in hargs''. exact hargs''.
 Qed.
 

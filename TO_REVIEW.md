@@ -327,6 +327,36 @@ context, so the ambient context is only weakened into and the substitution is
 `substitution_cumulSpec0_0`. `instance_conv_decl` is the case with no
 substitution.
 
+**The telescope transport is done.** `ctx_instances_cc` relates the two
+instantiations of a declared context as a typed context relation, which the
+annotated syntax makes direct: a declaration records the sort of its type and
+`cumul_ctx_pb` COMPARES that sort, so no re-annotation is needed. On top of it,
+`ctx_inst_instances` in [`PCUICCtxInst.v`](pcuic/theories/PCUICCtxInst.v)
+transports a spine from a declared telescope at one instance to the same
+telescope at any equal one. The two walks consume the SAME arguments, but a let
+in the telescope contributes its own body, at one instance on the left and the
+other on the right, so the substitutions diverge and the walk carries a
+`conv_subslet2` between them; each argument is retyped in two steps, the
+instance congruence under the left substitution and then
+`typing_subst_congr_list2` for the substitution at the right instance.
+`ept_Ind`, `ept_Construct` and the projection's argument walk now call it, and
+the old `eq_term`-based walk, with `telescope_decl_eq` and
+`ept_telescope_univ_eq`, is deleted. What makes this possible is
+`ept_ind_telescope_decl` and `ept_cstr_telescope_decl`, the declared telescopes'
+well formedness at the declaration's OWN universes, which is
+`ept_ind_telescope` and `ept_cstr_telescope` with the instantiation step
+dropped.
+
+`telescope_type_eq` survives with ONE user, `ept_Construct`'s comparison of the
+two constructor conclusion types. Before the rewriting that presents them as
+`cstr_node_type`, that comparison is `subst0 s' (cstr_concl ...)@[u]` against
+the same at `u'`, which is `subst_instance_conv_decl`'s shape exactly, so what
+it wants is the declared typing of `cstr_concl` over `ind_params ,,, cstr_args`
+plus a bridge between `s'` and the substitution the walk at `u'` builds. The
+bridge is the final `conv_subslet2` of `ctx_inst_instances_aux`, which the aux
+constructs and then throws away: returning it is the next step, and it also
+gives `conv_subslet2_instances` without `subst_instance_conv`.
+
 **What is left.** `subst_instance_conv` and `normal_instance_conv` are
 `subst_instance_conv_decl` and `instance_conv_decl` with the declaration
 DROPPED from the statement, so rewiring them is threading `lookup_env` and the

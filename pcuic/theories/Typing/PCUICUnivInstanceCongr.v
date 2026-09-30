@@ -57,7 +57,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTactics PCUICCase
   PCUICClosedConv PCUICClosedTyp PCUICOnFreeVarsSpec
   PCUICWfUniverses PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
   PCUICContextConversionTyp PCUICRenameTyp PCUICSubslet PCUICSubstitution
-  PCUICSubstCongr.
+  PCUICSubstCongr PCUICWeakeningTyp.
 
 From Equations Require Import Equations.
 From Equations.Prop Require Import DepElim.
@@ -1017,6 +1017,192 @@ Proof using wfΣ.
   { rw closedn_subst_instance. len. exact (type_closed hX). }
   pose proof (hw := cumulSpec0_weaken_ctx wfΓ hwΔ hclX hclX' hclA hc).
   exact (substitution_cumulSpec0_0 hsub (wf_local_weaken wfΓ hwΔ) hw).
+Qed.
+
+(** ** Reading a declaration's own judgement in the ambient context *)
+
+Lemma ept_decl_typing {Γ Δ t T c decl u} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- t : T ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ ,,, Δ@[u] |- t@[u] : T@[u].
+Proof using wfΣ.
+  intros look ht cu wfΓ.
+  exact (weaken_ctx (Γ := Δ@[u]) Γ wfΓ
+           (typing_subst_instance_decl Σ Δ t T c decl u wfΣ look ht cu)).
+Qed.
+
+Lemma wfsort_decl {Δ ty sd c decl u} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- ty : tSort sd ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  wf_sort Σ sd@[u].
+Proof using wfΣ.
+  intros look ht cu.
+  exact (typing_wf_sort wfΣ
+           (typing_subst_instance_decl Σ Δ ty (tSort sd) c decl u wfΣ look ht cu)).
+Qed.
+
+Lemma sort_decl {sd u v} :
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  compare_sort Σ Conv sd@[u] sd@[v].
+Proof using cf Σ. intro h. now eapply (compare_sort_substu _ Conv). Qed.
+
+Lemma lt_ui_decl {Γ Δ j c decl u} :
+  lookup_env Σ.1 c = Some decl ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  wf_local Σ Γ ->
+  lift_typing1 (typing (Σ.1, universes_decl_of_decl decl)) Δ j ->
+  lift_typing0 (typing Σ (Γ ,,, Δ@[u]))
+    (Judge (option_map (subst_instance u) j.(j_term))
+           (subst_instance u j.(j_typ))
+           (option_map (subst_instance_sort u) j.(j_univ))
+           j.(j_rel)).
+Proof using wfΣ.
+  intros look cu wfΓ X. destruct j as [tm ty univ rel]; cbn.
+  eapply lift_typing_mapu
+    with (f := subst_instance u) (fu := subst_instance_sort u).
+  - eapply lift_typing_impl; [exact X|].
+    intros t T ht. exact (ept_decl_typing look ht cu wfΓ).
+  - reflexivity.
+  - intros r s. exact (relevance_subst_opt u r s).
+Qed.
+
+(** The congruence read in the DECLARED context, weakened by the ambient one.
+    This is what a context relation between two instantiations needs at each
+    declaration, and what the walk along a telescope needs before it
+    substitutes. *)
+Lemma instance_conv_decl_ctx {Γ Δ X A c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- X : A ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  @cumulSpec0 cf typing Σ (Γ ,,, Δ@[u]) Conv X@[u] X@[v] A@[u].
+Proof using wfΣ.
+  intros look hX cu cv hcmp wfΓ.
+  pose proof (hc := typing_univ_instance_congr_decl Σ Δ X A c decl u v
+                      wfΣ look hX cu cv hcmp).
+  pose proof (hwΔ := wf_local_decl_instance look (typing_wf_local hX) cu).
+  assert (hclX : closedn #|Δ@[u]| X@[u]).
+  { rw closedn_subst_instance. len. exact (subject_closed hX). }
+  assert (hclX' : closedn #|Δ@[u]| X@[v]).
+  { rw closedn_subst_instance. len. exact (subject_closed hX). }
+  assert (hclA : closedn #|Δ@[u]| A@[u]).
+  { rw closedn_subst_instance. len. exact (type_closed hX). }
+  exact (cumulSpec0_weaken_ctx wfΓ hwΔ hclX hclX' hclA hc).
+Qed.
+
+(** ** The two instantiations of a declared context
+
+    A declaration records the sort of its type, and a typed context relation
+    COMPARES that sort, so the two instantiations relate directly: no
+    re-annotation is needed, which is the detour a relation keeping the sort
+    fixed has to make.  Only one direction is proved; the other is this one at
+    the two instances SWAPPED, since the hypothesis on them is symmetric. *)
+Lemma ctx_instances_cc {Γ Δ c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  wf_local (Σ.1, universes_decl_of_decl decl) Δ ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  (wf_local Σ (Γ ,,, Δ@[u])
+   × cumul_ctx Σ (Γ ,,, Δ@[u]) (Γ ,,, Δ@[v]))%type.
+Proof using wfΣ.
+  intros look hw cu cv hcmp wfΓ.
+  induction hw using All_local_env_ind1;
+    [split; [exact wfΓ|exact (cumul_ctx_pb_refl wfΓ)]|].
+  destruct IHhw as [w ih].
+  rw !subst_instance_cons. split.
+  { apply All_local_env_snoc; [exact w|].
+    exact (lt_ui_decl look cu wfΓ X). }
+  constructor; [exact ih|].
+  destruct decl0 as [na [b|] ty sd]; cbn in X |- *; rename X into hj.
+  - (* a let-bound declaration *)
+    destruct hj as [hb (s0 & hty & es & rel)]. cbn in hb, hty, es. subst s0.
+    pose proof (cty := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
+    cbn in cty.
+    assert (htyv : Σ ;;; Γ ,,, Γ0@[u] |- ty@[v] : tSort sd@[u]).
+    { eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+      - eapply context_cumulativity_typing; [exact ih|exact w|].
+        exact (ept_decl_typing look hty cv wfΓ).
+      - apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
+      - apply cumul_Sort; [exact w| | |].
+        + exact (wfsort_decl look hty cv).
+        + exact (wfsort_decl look hty cu).
+        + cbn. symmetry. exact (sort_decl hcmp). }
+    eapply all_decls_alpha_vdef; [reflexivity|exact (sort_decl hcmp)| |].
+    + split; [exact (instance_conv_decl_ctx look hb cu cv hcmp wfΓ)|].
+      eapply type_Cumul with (A := ty@[v]) (s := sd@[u]).
+      * eapply context_cumulativity_typing; [exact ih|exact w|].
+        exact (ept_decl_typing look hb cv wfΓ).
+      * exact (ept_decl_typing look hty cu wfΓ).
+      * eapply cumul_Sym. exact cty.
+    + split; [now apply cumul_conv_pb|exact htyv].
+  - (* an assumption *)
+    destruct hj as [_ (s0 & hty & es & rel)]. cbn in hty, es. subst s0.
+    eapply all_decls_alpha_vass; [reflexivity|exact (sort_decl hcmp)|].
+    split.
+    + apply (cumul_conv_pb (pb := Cumul)).
+      pose proof (h := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
+      cbn in h. exact h.
+    + eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+      * eapply context_cumulativity_typing; [exact ih|exact w|].
+        exact (ept_decl_typing look hty cv wfΓ).
+      * apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
+      * apply cumul_Sort; [exact w| | |].
+        { exact (wfsort_decl look hty cv). }
+        { exact (wfsort_decl look hty cu). }
+        cbn. symmetry. exact (sort_decl hcmp).
+Qed.
+
+(** The right instantiation of a declaration, read in the LEFT context.  A
+    congruence states its premises there, and so does the walk along a
+    telescope before it substitutes. *)
+Lemma decl_type_at_left {Γ Δ ty sd c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- ty : tSort sd ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ ,,, Δ@[u] |- ty@[v] : tSort sd@[u].
+Proof using wfΣ.
+  intros look hty cu cv hcmp wfΓ.
+  destruct (ctx_instances_cc look (typing_wf_local hty) cu cv hcmp wfΓ)
+    as [w ih].
+  eapply type_Cumul with (A := tSort sd@[v]) (s := Sort.super sd@[u]).
+  - eapply context_cumulativity_typing; [exact ih|exact w|].
+    exact (ept_decl_typing look hty cv wfΓ).
+  - apply type_Sort; [exact w|]. exact (wfsort_decl look hty cu).
+  - apply cumul_Sort;
+      [exact w|exact (wfsort_decl look hty cv)|exact (wfsort_decl look hty cu)|].
+    symmetry. exact (sort_decl hcmp).
+Qed.
+
+Lemma decl_term_at_left {Γ Δ b ty sd c decl u v} :
+  lookup_env Σ.1 c = Some decl ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- b : ty ->
+  (Σ.1, universes_decl_of_decl decl) ;;; Δ |- ty : tSort sd ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) u ->
+  consistent_instance_ext Σ (universes_decl_of_decl decl) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  wf_local Σ Γ ->
+  Σ ;;; Γ ,,, Δ@[u] |- b@[v] : ty@[u].
+Proof using wfΣ.
+  intros look hb hty cu cv hcmp wfΓ.
+  destruct (ctx_instances_cc look (typing_wf_local hty) cu cv hcmp wfΓ)
+    as [w ih].
+  eapply type_Cumul with (A := ty@[v]) (s := sd@[u]).
+  - eapply context_cumulativity_typing; [exact ih|exact w|].
+    exact (ept_decl_typing look hb cv wfΓ).
+  - exact (ept_decl_typing look hty cu wfΓ).
+  - eapply cumul_Sym.
+    pose proof (h := instance_conv_decl_ctx look hty cu cv hcmp wfΓ).
+    cbn in h. exact h.
 Qed.
 
 (** With no substitution at all: the shape [normal_instance_conv] has. *)
