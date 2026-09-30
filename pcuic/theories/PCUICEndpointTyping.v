@@ -37,6 +37,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICUnivSubstitutionTyp
   PCUICWfUniverses PCUICUnivSubstitutionConv PCUICCtxInst PCUICTelescopeWf
   PCUICUnfinishedInductives PCUICCompletion PCUICContextSubst.
+(* Qualified: [Legacy/Typing] holds a file of the same name, for the
+   unannotated syntax, and a short [Require] would be ambiguous. *)
+From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
 
 Set Default Goal Selector "!".
 
@@ -341,11 +344,14 @@ Proof using wfΣ.
   pose proof (ws' := typing_wf_sort wfΣ hright).
   assert (cs : compare_sort Σ Conv s@[u'] s@[u]).
   { eapply (compare_sort_substu _ Conv). now symmetry. }
-  eapply cumul_Alpha; [|exact hleft|].
-  - eapply type_Cumul; [exact hright| |].
-    + exact (type_Sort Σ Γ s@[u] hw ws).
-    + now apply cumul_Sort.
-  - apply eq_term_univ_instances. now symmetry.
+  (* the universe instance congruence, at the declaration's own universes;
+     the term is stored there, so [instance_conv_decl] applies with no
+     substitution and the ambient context is only weakened into *)
+  pose proof (cg := instance_conv_decl (Γ := Γ) hd ht hu' hu
+                      ltac:(now symmetry) hw).
+  eapply cumul_Cumul; [exact cg| |].
+  - exact (type_Sort Σ Γ s@[u] hw ws).
+  - now apply cumul_Sort.
 Qed.
 
 Lemma ept_Const {Γ c decl u u'} :
