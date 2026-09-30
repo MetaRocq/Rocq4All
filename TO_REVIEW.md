@@ -183,16 +183,45 @@ context. The two blocks needed one lemma of their own, `alpha_fix_context_cc`:
 `fix_context`s are related one definition at a time, each declared type's
 comparison lifted past the definitions before it.
 
-The one open case is the MATCH. `cumul_Case` carries the RIGHT node retyped at
-the LEFT node's result type. The two result types are one motive applied to two
-compared spines, so relating them asks for the two predicate CONTEXTS to be
-related by conversion, which no lemma of the tree gives: the case-congruence
-assembly (`case_predicate_conv_subslet`, `case_cumul_predicate`,
-`conv_subslet2_instances`) sits in `PCUICNormalSound.v` and gets the two
-contexts from a normalization bridge, which supplies syntactic data equality
-rather than conversion. Closing this case means moving that assembly upstream of
-`PCUICAlphaAdmissible.v` and proving the predicate contexts conv-related from
-the parameter comparisons.
+The one open case is the MATCH, and its route is now mapped. `cumul_Case`
+carries the RIGHT node retyped at the LEFT node's result type, and
+`case_comparison_step` in `PCUICAnnotatedBeta.v` already assembles the whole
+congruence from the component comparisons plus a context `Ξ` with
+
+    conv_subslet2 Γ (c :: sind) (c' :: sind') predctx Ξ
+    Σ ;;; Γ ,,, Ξ |- p'.(preturn) : tSort ps'
+    cumul_ctx Σ (Γ ,,, Ξ) (Γ ,,, predctx)   and its converse.
+
+Taking `Ξ := predctx'` makes the first two premises the right side's own data,
+so the only thing missing is the two-way context relation between the two
+predicate contexts, and the same for each branch context. Four pieces:
+
+1. **The instance congruence at CONTEXT level.** `predctx` is
+   `subst_context (List.rev p.(pparams)) 0 (subst_instance p.(puinst) Θ)` up to
+   binder names, with `Θ` the declared `ind_predicate_context`, so the two
+   contexts differ by a substitution AND by an instance. There is no
+   `conv_ctx_rel (Γ ,,, Θ@[u]) Θ@[u] Θ@[u']`; each declaration needs
+   `T@[u] ≤s[Conv] T@[u'] : tSort sd@[u]`, which today only
+   `subst_instance_conv` gives, that is only `cumul_Alpha`. `wf_local_subst_instance_at`
+   in `PCUICNormalSound.v` supplies the typings that lemma asks for.
+2. **The substitution congruence at context level** is already there:
+   `conv_ctx_rel_subst` in `PCUICSubstCongr.v` takes a `conv_subslet2` of the two
+   parameter lists and a `conv_ctx_rel` of the two bodies and substitutes;
+   `conv_subslet2_instances` in `PCUICNormalSound.v` builds the former from the
+   parameter walk, and `conv_ctx_rel_to_cumul_ctx` and its `_rev` variant turn
+   the result into the two `cumul_ctx`.
+3. **The branches.** `cumul_branches` compares the two bodies in the LEFT
+   branch context at the LEFT branch type, so each branch needs the same
+   context relation over `bcontext` and the right body carried across it.
+4. **Placement.** The helpers named above live in `PCUICNormalSound.v`, which is
+   downstream of `PCUICAlphaAdmissible.v`. Either they move upstream, which is
+   where they belong since they are about the case congruence and not about
+   normal forms, or the case lemma and the closed corollary live in a file after
+   `PCUICNormalSound.v`.
+
+So the remaining work is one genuinely new lemma, (1), plus three assemblies,
+and it needs its own sitting: it is comparable in size to the fifteen cases that
+are done.
 
 The projection case closed with the pass above: with the instance compared,
 `alpha_Proj` reads every premise of `cumul_Proj` off the two typings.
