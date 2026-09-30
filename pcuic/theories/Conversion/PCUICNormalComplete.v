@@ -3858,4 +3858,119 @@ Proof.
     nl nr hl hrt eg).
 Qed.
 
+(** * A type normalized as a term is a normalized type
+
+    Normalization is stated for a term at a sort of its type, so a TYPE is
+    normalized by reading it as a term at its own sort.  What the machine
+    wants of a type is [deep_type], and the two judgments agree: the weak
+    head normal forms a term at a sort can take are exactly the ones a type
+    takes, and at a NEUTRAL the inferred type, which need not be a sort
+    outright, is re-indexed along its own reduction by [dn_neutral_red].
+
+    This is what keeps the induction to ONE motive.  A conversion between two
+    types is a conversion at a sort, so the term layer settles the type layer
+    too, and the two layers do not have to be carried as a pair. *)
+Lemma normal_sort_eqb_prop_l {s} :
+  normal_sort_eqb Σ sProp s = true -> s = sProp.
+Proof.
+  rw normal_sort_eqb_spec. intro e.
+  destruct s; cbn in e; [reflexivity|contradiction].
+Qed.
+
+Lemma deep_normal_whnf_sort_type {Γ t n S nS s'} :
+  deep_normal_whnf Σ Γ t n (tSort S) nS s' -> deep_type_whnf Σ Γ t n S.
+Proof.
+  intro h. unfold deep_normal_whnf in h.
+  remember (tSort S) as A eqn:eA. depelim h; try discriminate eA.
+  - (* a sort *) noconf eA. eapply dn_type_sort; eassumption.
+  - (* a product *) noconf eA. eapply dn_type_prod; eassumption.
+  - (* an applied inductive *) noconf eA. eapply dn_type_ind; eassumption.
+  - (* a neutral.  Its expected type normalizes to its own sort, so the
+       recorded normal form is a sort, and then so is the normal form of the
+       type the neutral was inferred at. *)
+    noconf eA.
+    match goal with hty : normal_derivation Σ (nj_type_whnf _ (tSort _) _ _) |- _ =>
+      pose proof hty as hty'; depelim hty'
+    end.
+    2:{ exfalso. match goal with
+        | hw : normal_derivation Σ (nj_whne _ (tSort _)) |- _ =>
+            exact (deep_whne_not_sort Σ _ _ hw) end. }
+    destruct nA'; cbn in e0; try discriminate e0.
+    unfold deep_type in h3. depelim h3.
+    depelim h3_2.
+    all: try (exfalso; match goal with H : nfSort _ = _ |- _ => discriminate H end).
+    2:{ exfalso.
+        match goal with hn : normal_derivation Σ (nj_neutral _ _ _ _ _) |- _ =>
+          pose proof (normal_derivation_neutral_nf Σ _ hn) as hnf end.
+        cbn in hnf. discriminate hnf. }
+    eapply dn_type_neutral.
+    + exact t1.
+    + exact (normal_derivation_neutral_whne wfΣ h2).
+    + eapply dn_neutral_red; eassumption.
+    + match goal with H : nfSort _ = nfSort _ |- _ => injection H as <- end.
+      eassumption.
+Qed.
+
+Lemma deep_normal_sort_type {Γ t n S nS s'} :
+  deep_normal Σ Γ t n (tSort S) nS s' -> deep_type Σ Γ t n S.
+Proof.
+  intro h. unfold deep_normal in h.
+  remember (tSort S) as A eqn:eA. depelim h.
+  - (* read through the head: the reduction out of a sort is the empty one,
+       so the term's own reduction is a reduction OF A TYPE at that sort *)
+    subst A.
+    depelim h1.
+    pose proof (red_from_sort h1_1) as ->.
+    depelim h2.
+    eapply dn_type_red.
+    + eapply dn_red_type; eassumption.
+    + exact (deep_normal_whnf_sort_type h3).
+  - (* a proof: its type would be a sort living in [sProp], and none does *)
+    exfalso. subst A.
+    unfold deep_type in h. depelim h.
+    depelim h1.
+    pose proof (red_from_sort h1_1) as ->.
+    depelim h2.
+    2:{ exact (deep_whne_not_sort Σ _ _ h2_1). }
+    pose proof (normal_sort_eqb_prop_l e) as ep.
+    destruct S; discriminate ep.
+Qed.
+
+(** The type layer of the comparison, which is what the machine's guards and
+    the type-level congruences read.  It follows from the term layer at a
+    sort by normalizing both sides there and bridging. *)
+Definition TypeComparisonCompleteAt Γ A B : Type :=
+  forall nA nB s s',
+    deep_type Σ Γ A nA s -> deep_type Σ Γ B nB s' ->
+    normal_form_eqb Σ nA nB = true.
+
+Lemma type_comparison_complete_at {Γ A B s} :
+  typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s) ->
+  ComparisonCompleteAt Γ A B (tSort s) -> TypeComparisonCompleteAt Γ A B.
+Proof.
+  intros hA hB hc nA nB σ σ' h h'.
+  pose proof (hS := type_Sort Σ Γ s (typing_wf_local hA)
+    (typing_wf_sort wfΣ hA)).
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ A (tSort s)
+    (Sort.super s) hA hS) as [mS [m hm]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ B (tSort s)
+    (Sort.super s) hB hS) as [mS' [m' hm']].
+  pose proof (ea := (deep_type_unique wfΣ hNorm hInj h
+    (deep_normal_sort_type hm)).1).
+  pose proof (eb := (deep_type_unique wfΣ hNorm hInj
+    (deep_normal_sort_type hm') h').1).
+  exact (normal_form_eqb_trans _ _ _ _ ea
+    (normal_form_eqb_trans _ _ _ _ (hc _ _ _ _ _ _ hm hm') eb)).
+Qed.
+
+(** And its instance at a conversion, which is the form every type-level case
+    consumes: the rule's own premise supplies the two typings. *)
+Lemma type_comparison_complete_of_conv {Γ A B s} :
+  cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+  ComparisonCompleteAt Γ A B (tSort s) -> TypeComparisonCompleteAt Γ A B.
+Proof.
+  intro hconv. pose proof (cumul_typing wfΣ Γ Conv A B (tSort s) hconv) as [hA hB].
+  exact (type_comparison_complete_at hA hB).
+Qed.
+
 End ComparisonStructuralRules.
