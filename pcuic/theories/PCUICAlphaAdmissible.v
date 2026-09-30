@@ -613,4 +613,239 @@ Proof using wfΣ.
   exact (alpha_mfixpoint wfΓ hty1 hbod1 hty2 hbod2 hall).
 Qed.
 
+
+(** ** The saturated nodes
+
+    An inductive type and a constructor carry their arguments, and the two
+    lists are compared along the telescope the declaration gives, at the LEFT
+    node's instance: that is the very walk [type_Ind] and [type_Construct]
+    make, so the left walk drives the comparison and the right one is only
+    asked for the well typedness of each of its arguments. *)
+
+(** [eq_term] reads variance in the EMPTY environment, where no inductive is
+    declared, so its instance comparison is pointwise at [Conv].  Inductive
+    cumulativity is out of scope, which is what [cumulSpec0] also assumes. *)
+Lemma alpha_global_instance {cmp_universe pb gr napp u u'} :
+  cmp_global_instance empty_global_env cmp_universe pb gr napp u u' ->
+  cmp_universe_instance (cmp_universe Conv) u u'.
+Proof using Type.
+  unfold cmp_global_instance_gen.
+  rw (global_variance_empty gr napp empty_global_env eq_refl). exact (fun h => h).
+Qed.
+
+Lemma ctx_inst_args_typed {Γ args Δ} :
+  ctx_inst (typing Σ) Γ args Δ ->
+  All (fun a => ∑ A, Σ ;;; Γ |- a : A) args.
+Proof using Type.
+  induction 1 as [|na s t i inst Δ0 hi hc ih|na s b t inst Δ0 hc ih];
+    [constructor|constructor; [exists t; exact hi|exact ih]|exact ih].
+Qed.
+
+Lemma alpha_ctx_inst {Γ args args' Δ} :
+  ctx_inst (typing Σ) Γ args Δ ->
+  All (fun a => ∑ A, Σ ;;; Γ |- a : A) args' ->
+  All2 alpha_ih args args' ->
+  cumul_ctx_inst (fun Δ0 t u A => cumulSpec0 typing Σ Δ0 Conv t u A)
+    Γ args args' Δ.
+Proof using Type.
+  intro h. revert args'.
+  induction h as [|na s t i inst Δ0 hi hc ih|na s b t inst Δ0 hc ih];
+    intros args' hall2 hih.
+  - depelim hih. constructor.
+  - depelim hih. depelim hall2. destruct s0 as (A & hy).
+    eapply cumul_ctx_inst_ass;
+      [exact (a Γ Conv t A hi hy)|exact (ih _ hall2 hih)].
+  - eapply cumul_ctx_inst_def. exact (ih _ hall2 hih).
+Qed.
+
+Lemma alpha_Ind {Γ pb i u u' args args' T T'} :
+  cmp_global_instance empty_global_env (compare_universe Σ) Conv
+    (IndRef i) #|args| u u' ->
+  All2 alpha_ih args args' ->
+  Σ ;;; Γ |- tInd i u args : T -> Σ ;;; Γ |- tInd i u' args' : T' ->
+  cumulSpec0 typing Σ Γ pb (tInd i u args) (tInd i u' args') T.
+Proof using wfΣ.
+  intros eui hih hl hr.
+  destruct (inversion_tInd hl) as (md & id & wfΓ & hdecl & cons & hci).
+  destruct (inversion_tInd hr) as (md' & id' & _ & hdecl' & cons' & hci').
+  assert (e : md' = md × id' = id).
+  { unshelve eapply declared_inductive_to_gen in hdecl; tea.
+    unshelve eapply declared_inductive_to_gen in hdecl'; tea.
+    destruct (declared_inductive_inj hdecl' hdecl) as [-> ->]. now split. }
+  destruct e as [-> ->].
+  eapply conv_retarget; [|exact hl].
+  eapply cumul_Ind;
+    [exact wfΓ|exact hdecl|exact cons|exact cons'
+    |exact (alpha_global_instance eui)
+    |exact (alpha_ctx_inst hci (ctx_inst_args_typed hci') hih)].
+Qed.
+
+Lemma alpha_Construct {Γ pb i k u u' args args' T T'} :
+  cmp_global_instance empty_global_env (compare_universe Σ) Conv
+    (ConstructRef i k) #|args| u u' ->
+  All2 alpha_ih args args' ->
+  Σ ;;; Γ |- tConstruct i k u args : T ->
+  Σ ;;; Γ |- tConstruct i k u' args' : T' ->
+  cumulSpec0 typing Σ Γ pb (tConstruct i k u args) (tConstruct i k u' args') T.
+Proof using wfΣ.
+  intros eui hih hl hr.
+  destruct (inversion_tConstruct hl) as (md & id & cd & wfΓ & hdecl & cons & hci).
+  destruct (inversion_tConstruct hr) as (md' & id' & cd' & _ & hdecl' & cons' & hci').
+  assert (e : md' = md × id' = id × cd' = cd).
+  { unshelve eapply declared_constructor_to_gen in hdecl; tea.
+    unshelve eapply declared_constructor_to_gen in hdecl'; tea.
+    destruct (declared_constructor_inj hdecl' hdecl) as [-> [-> ->]].
+    now repeat split. }
+  destruct e as [-> [-> ->]].
+  eapply conv_retarget; [|exact hl].
+  eapply cumul_Construct;
+    [exact wfΓ|exact hdecl|exact cons|exact cons'
+    |exact (alpha_global_instance eui)
+    |exact (alpha_ctx_inst hci (ctx_inst_args_typed hci') hih)].
+Qed.
+
+
+(** ** What the induction hands to a node
+
+    [eq_term] compares an application's head at [S napp], so the predicate
+    quantifies the count.  Nothing here reads it: variance is looked up in the
+    EMPTY environment, where it is [AllEqual] whatever the count. *)
+Definition alpha_pred (t : term) :=
+  forall napp u,
+    eq_term_upto_univ_napp empty_global_env (compare_universe Σ)
+      (compare_sort Σ) Conv napp t u ->
+    alpha_ih t u.
+
+(** ** The two cases that are still open
+
+    They are stated as the other cases are proved, with the induction
+    hypotheses for the node's subterms explicit, so that discharging one is
+    proving a lemma of that exact shape and consumers lose the hypothesis. *)
+
+(** A match.  What it needs beyond the comparisons below is the RIGHT node
+    retyped at the LEFT node's result type, which [cumul_Case] carries as a
+    premise: the two result types are the same motive applied to two compared
+    spines, and relating them asks for the two predicate CONTEXTS to be
+    related by conversion, which no lemma of the tree yet gives.  See
+    [TO_REVIEW.md]. *)
+Definition AlphaCaseStatement :=
+  forall Γ pb ci p p' c c' brs brs' T T',
+    tCasePredProp alpha_pred alpha_pred p -> alpha_pred c ->
+    tCaseBrsProp alpha_pred brs ->
+    eq_predicate (fun x y => eq_term empty_global_env Σ x y)
+      (compare_universe Σ Conv) (compare_sort Σ Conv) p p' ->
+    eq_term empty_global_env Σ c c' ->
+    eq_branches (fun x y => eq_term empty_global_env Σ x y) brs brs' ->
+    Σ ;;; Γ |- tCase ci p c brs : T ->
+    Σ ;;; Γ |- tCase ci p' c' brs' : T' ->
+    cumulSpec0 typing Σ Γ pb (tCase ci p c brs) (tCase ci p' c' brs') T.
+
+(** A projection.  [eq_Proj] compares the two nodes' universe INSTANCES while
+    [cumul_Proj] shares one, so no rule of [cumulSpec0] relates two
+    projections that record different instances, and this case is blocked on
+    unsharing that annotation.  See [TO_REVIEW.md]. *)
+Definition AlphaProjStatement :=
+  forall Γ pb pr u u' pars pars' s s' c c' T T',
+    All alpha_pred pars -> alpha_pred c ->
+    cmp_universe_instance (compare_universe Σ Conv) u u' ->
+    All2 (eq_term empty_global_env Σ) pars pars' ->
+    compare_sort Σ Conv s s' ->
+    eq_term empty_global_env Σ c c' ->
+    Σ ;;; Γ |- tProj pr u pars s c : T ->
+    Σ ;;; Γ |- tProj pr u' pars' s' c' : T' ->
+    cumulSpec0 typing Σ Γ pb
+      (tProj pr u pars s c) (tProj pr u' pars' s' c') T.
+
+
+
+(** Zipping the induction hypotheses of a list with its comparison. *)
+Lemma alpha_All2_ih {args args'} :
+  All alpha_pred args ->
+  All2 (eq_term empty_global_env Σ) args args' ->
+  All2 alpha_ih args args'.
+Proof using Type.
+  intros hp hq. eapply All2_impl; [exact (All2_All_mix_left hp hq)|].
+  intros x y (h1 & h2). exact (h1 0 y h2).
+Qed.
+
+Lemma alpha_All2_mfix {mfix mfix'} :
+  tFixProp alpha_pred alpha_pred mfix ->
+  eq_mfixpoint (eq_term empty_global_env Σ) (compare_sort Σ Conv) mfix mfix' ->
+  All2 (fun d d' =>
+    alpha_ih d.(dtype) d'.(dtype) × alpha_ih d.(dbody) d'.(dbody)
+    × d.(rarg) = d'.(rarg) × eq_binder_annot d.(dname) d'.(dname)
+    × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+Proof using Type.
+  intros hp hq. eapply All2_impl; [exact (All2_All_mix_left hp hq)|].
+  intros d d' ((ihty & ihbod) & (ety & ebod & erarg & ename & esort)).
+  exact (ihty 0 _ ety, (ihbod 0 _ ebod, (erarg, (ename, esort)))).
+Qed.
+
+(** ** The induction *)
+
+Theorem alpha_admissible_pred
+    (hCase : AlphaCaseStatement) (hProj : AlphaProjStatement) :
+  forall t, alpha_pred t.
+Proof using All.
+  intro t. induction t using PCUICInduction.term_forall_list_ind;
+    intros napp v he Γ pb A B hl hr.
+  - depelim he. exact (cumul_spec_refl _ _ _ _ _ _ hl).
+  - exact (False_rect _ (typing_tVar_absurd hl)).
+  - exact (False_rect _ (typing_tEvar_absurd hl)).
+  - depelim he. exact (alpha_Sort c hl hr).
+  - depelim he.
+    eapply alpha_Prod; [eassumption|eassumption|eassumption| | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply alpha_Lambda;
+      [eassumption|eassumption|eassumption| | | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+    + exact (IHt3 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply alpha_LetIn; [eassumption|eassumption| | | | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+    + exact (IHt3 _ _ ltac:(eassumption)).
+    + exact (IHt4 _ _ ltac:(eassumption)).
+  - depelim he.
+    eapply alpha_App;
+      [eassumption|eassumption|eassumption| | | | |exact hl|exact hr].
+    + exact (IHt1 _ _ ltac:(eassumption)).
+    + exact (IHt2 _ _ ltac:(eassumption)).
+    + exact (IHt3 _ _ ltac:(eassumption)).
+    + exact (IHt4 _ _ ltac:(eassumption)).
+  - depelim he. exact (alpha_Const ltac:(eassumption) hl hr).
+  - depelim he.
+    exact (alpha_Ind ltac:(eassumption) (alpha_All2_ih X ltac:(eassumption)) hl hr).
+  - depelim he.
+    exact (alpha_Construct ltac:(eassumption)
+             (alpha_All2_ih X ltac:(eassumption)) hl hr).
+  - depelim he. destruct X as (ihpars & ihindices & ihpctx & ihret).
+    eapply hCase;
+      [| |exact X0|eassumption|eassumption|eassumption|exact hl|exact hr].
+    + exact (ihpars, (ihindices, (ihpctx, ihret))).
+    + exact IHt.
+  - depelim he.
+    eapply hProj; [exact X|exact IHt|eassumption|eassumption|eassumption
+                  |eassumption|exact hl|exact hr].
+  - depelim he. exact (alpha_Fix (alpha_All2_mfix X ltac:(eassumption)) hl hr).
+  - depelim he. exact (alpha_CoFix (alpha_All2_mfix X ltac:(eassumption)) hl hr).
+  - exact (False_rect _ (typing_tPrim_absurd hl)).
+Qed.
+
+(** [cumul_Alpha]'s own shape: the two endpoints at ONE type.  The rule is
+    therefore redundant as soon as the two statements above are discharged,
+    and every use of it in the tree can be replaced by this corollary. *)
+Corollary cumul_Alpha_admissible
+    (hCase : AlphaCaseStatement) (hProj : AlphaProjStatement) {Γ pb t u A} :
+  Σ ;;; Γ |- t : A -> Σ ;;; Γ |- u : A ->
+  eq_term empty_global_env Σ t u ->
+  cumulSpec0 typing Σ Γ pb t u A.
+Proof using All.
+  intros hl hr he.
+  exact (alpha_admissible_pred hCase hProj t 0 u he Γ pb A A hl hr).
+Qed.
+
 End AlphaAdmissible.
