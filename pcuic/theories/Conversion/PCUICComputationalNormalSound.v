@@ -1502,8 +1502,24 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
      by [annotated_ind_is_relevant]. *)
   | dn_iota _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
   (* Iota at an irrelevant inductive: the conversion between the node's result
-     type and the branch's type, of which the rule's equality of normal forms is
-     the algorithmic form. *)
+     type and the branch's type.  This is the one side condition that is NOT
+     bookkeeping.  It is the SEMANTIC form of the rule's own reduction guard,
+     and the rule carries the ALGORITHMIC form, namely that the two types have
+     the same normal form.  Bridging the two is comparison soundness for the
+     computational relation, which this file has only for atomic forms
+     ([deep_type_atomic_comparison_sound]); the certificate relation has it in
+     full, as [PCUICNormalSound.deep_normal_comparison_sound], but that proof
+     reads the typing premises off the derivation, which is exactly what the
+     computational rules dropped.  Two routes would close it, and each needs one
+     named theorem.  Refine a computational derivation of a well-typed input into
+     a certificate, and the certificate proof applies as it stands; this is the
+     harder direction and at [dn_iota] it already needs [Property1] to recover
+     the instance comparison from the two typings.  Or forget a certificate into
+     a computational derivation, which is easy, and add DETERMINISM of the
+     computational relation, so that the normal form the rule records is the one
+     normalization produces; the computational rules were made syntactically
+     exclusive with that in view, and the certificate relation's determinism is
+     already proved in [PCUICNormalComplete].  See [TO_REVIEW.md]. *)
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
       cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
         (tSort d.(ic_sort))
