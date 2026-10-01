@@ -1511,15 +1511,18 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
      full, as [PCUICNormalSound.deep_normal_comparison_sound], but that proof
      reads the typing premises off the derivation, which is exactly what the
      computational rules dropped.  Two routes would close it, and each needs one
-     named theorem.  Refine a computational derivation of a well-typed input into
-     a certificate, and the certificate proof applies as it stands; this is the
-     harder direction and at [dn_iota] it already needs [Property1] to recover
-     the instance comparison from the two typings.  Or forget a certificate into
-     a computational derivation, which is easy, and add DETERMINISM of the
-     computational relation, so that the normal form the rule records is the one
-     normalization produces; the computational rules were made syntactically
-     exclusive with that in view, and the certificate relation's determinism is
-     already proved in [PCUICNormalComplete].  See [TO_REVIEW.md]. *)
+     named theorem, and BOTH turn out to be closed.  Refining a computational
+     derivation of a well-typed input into a certificate has to re-derive a typing
+     for every sub-derivation.  Forgetting a certificate into a computational
+     derivation, and using the determinism [PCUICDeepNormalDeterminism] now proves
+     outright, fails for the opposite reason: the computational rules are in places
+     STRONGER, since [dn_neutral_app] and [dn_spine_cons] normalize a type that the
+     certificate rules only constrain through a typing premise, so forgetting would
+     have to normalize those types and match their forms, which is the completeness
+     direction.  The two relations are connected by a map in neither direction, and
+     the bridge has to be the computational relation's own comparison soundness,
+     carrying the input's typing as a hypothesis the way the theorem below does.
+     See [TO_REVIEW.md]. *)
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
       cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
         (tSort d.(ic_sort))
