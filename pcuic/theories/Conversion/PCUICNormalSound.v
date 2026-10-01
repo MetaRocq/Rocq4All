@@ -19,6 +19,11 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalFormEquality PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
 
+(** These existing proofs concern the typing-certified relation.
+    Computational normalization is defined independently in [PCUICDeepNormal]. *)
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
+Import TypingCertificates.
+
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -217,7 +222,7 @@ Definition neutral_nf_property (j : normalization_judgment) : Type :=
   match j with nj_neutral _ _ n _ _ => neutral_nf n = true | _ => unit end.
 
 Lemma normal_derivation_neutral_nf {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : neutral_nf_property j.
+    (h : certified_derivation Σ j) : neutral_nf_property j.
 Proof. induction h; cbn [neutral_nf_property neutral_nf] in *; auto. Qed.
 
 Lemma neutral_nf_eqb phi n m :
@@ -234,12 +239,12 @@ Definition normal_sort_index_property {cf : checker_flags}
   end.
 
 Lemma normal_derivation_sort_index {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_sort_index_property Σ j.
+    (h : certified_derivation Σ j) : normal_sort_index_property Σ j.
 Proof.
   induction h; cbn [normal_sort_index_property] in *; try exact tt;
     try assumption.
   all: try (destruct nA; cbn in *; try exact tt;
-    exfalso; match goal with hn : normal_derivation _ (nj_neutral _ _ (nfSort _) _ _) |- _ =>
+    exfalso; match goal with hn : certified_derivation _ (nj_neutral _ _ (nfSort _) _ _) |- _ =>
       pose proof (normal_derivation_neutral_nf _ _ hn) as hf;
       cbn [neutral_nf_property neutral_nf] in hf; discriminate hf end).
 Qed.
@@ -279,7 +284,7 @@ Definition normal_const_origin {cf : checker_flags} (Σ : global_env_ext)
   end.
 
 Lemma normal_derivation_const_origin {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_const_origin Σ j.
+    (h : certified_derivation Σ j) : normal_const_origin Σ j.
 Proof.
   induction h; cbn [normal_const_origin] in *; try exact tt;
     try assumption.
@@ -316,7 +321,7 @@ Definition neutral_atom_property (j : normalization_judgment) : Type :=
   end.
 
 Lemma normal_derivation_neutral_atom {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : neutral_atom_property j.
+    (h : certified_derivation Σ j) : neutral_atom_property j.
 Proof.
   induction h; cbn [neutral_atom_property normal_atom] in *;
     try exact tt; try (intros ? ?; discriminate).
@@ -673,7 +678,7 @@ Proof.
     exact eS|exact hc].
 Qed.
 
-Lemma normal_derivation_atom_sound j (h : normal_derivation Σ j) :
+Lemma normal_derivation_atom_sound j (h : certified_derivation Σ j) :
   normal_atom_sound Σ j.
 Proof.
   induction h; cbn [normal_atom_sound normal_atom] in *;
@@ -784,7 +789,7 @@ Definition normalization_proof_sound {cf : checker_flags} Σ j : Type :=
   end.
 
 Lemma normal_derivation_proof_sound {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normalization_proof_sound Σ j.
+    (h : certified_derivation Σ j) : normalization_proof_sound Σ j.
 Proof.
   induction h; cbn [normalization_proof_sound] in *; try exact tt;
     try (intros proofNF eProof; discriminate eProof); try assumption.
@@ -801,7 +806,7 @@ Definition normalization_proof_type {cf : checker_flags} Σ j : Type :=
   end.
 
 Lemma normal_derivation_proof_type {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normalization_proof_type Σ j.
+    (h : certified_derivation Σ j) : normalization_proof_type Σ j.
 Proof.
   induction h; cbn [normalization_proof_type] in *; try exact tt;
     try (intros p eqp; discriminate eqp).
@@ -1045,7 +1050,7 @@ Definition normal_args_nil_property
   end.
 
 Lemma normal_derivation_args_nil {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_args_nil_property j.
+    (h : certified_derivation Σ j) : normal_args_nil_property j.
 Proof.
   induction h; cbn [normal_args_nil_property] in *; try exact tt.
   - intro e. reflexivity.
@@ -1071,7 +1076,7 @@ Definition normal_args_cons_property {cf : checker_flags}
   end.
 
 Lemma normal_derivation_args_cons {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_args_cons_property Σ j.
+    (h : certified_derivation Σ j) : normal_args_cons_property Σ j.
 Proof.
   induction h; cbn [normal_args_cons_property] in *; try exact tt.
   - intros a rest e. discriminate e.
@@ -1795,7 +1800,7 @@ Definition neutral_certificate_prop {cf : checker_flags}
   end.
 
 Lemma normal_derivation_neutral_certificate {cf : checker_flags}
-    Σ j (h : normal_derivation Σ j) : neutral_certificate_prop Σ j.
+    Σ j (h : certified_derivation Σ j) : neutral_certificate_prop Σ j.
 Proof.
   induction h; cbn [neutral_certificate_prop] in *;
     try exact tt;
@@ -3486,7 +3491,7 @@ Definition normal_context_inv_property {cf : checker_flags}
   end.
 
 Lemma normal_derivation_context_inv {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_context_inv_property Σ j.
+    (h : certified_derivation Σ j) : normal_context_inv_property Σ j.
 Proof.
   induction h; cbn [normal_context_inv_property] in *; try exact tt.
   - split; [reflexivity|].
@@ -3674,7 +3679,7 @@ Definition normal_branches_inv_property {cf : checker_flags}
   end.
 
 Lemma normal_derivation_branches_inv {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_branches_inv_property Σ j.
+    (h : certified_derivation Σ j) : normal_branches_inv_property Σ j.
 Proof.
   induction h; cbn [normal_branches_inv_property] in *; try exact tt.
   - split; [intros _; exact (eq_refl, eq_refl)|intros; discriminate].
@@ -4374,7 +4379,7 @@ Definition normal_mfix_inv_property {cf : checker_flags}
   end.
 
 Lemma normal_derivation_mfix_inv {cf : checker_flags} Σ j
-    (h : normal_derivation Σ j) : normal_mfix_inv_property Σ j.
+    (h : certified_derivation Σ j) : normal_mfix_inv_property Σ j.
 Proof.
   induction h; cbn [normal_mfix_inv_property] in *; try exact tt.
   - split; [reflexivity|intros; discriminate].
@@ -4430,7 +4435,7 @@ Definition normal_spine_inv_property {cf : checker_flags}
 
 Lemma normal_derivation_spine_inv {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) j
-    (h : normal_derivation Σ j) : normal_spine_inv_property Σ j.
+    (h : certified_derivation Σ j) : normal_spine_inv_property Σ j.
 Proof.
   induction h; cbn [normal_spine_inv_property] in *; try exact tt.
   - (* the empty spine *)
@@ -5673,7 +5678,7 @@ Definition normal_comparison_property {cf : checker_flags}
 
 Lemma normal_derivation_comparison_sound {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) j
-    (h : normal_derivation Σ j) : normal_comparison_property Σ j.
+    (h : certified_derivation Σ j) : normal_comparison_property Σ j.
 Proof.
   induction h; cbn [normal_comparison_property] in *; try exact tt; try assumption.
   all: try solve [eauto 7 using

@@ -8,6 +8,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICEquality PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal.
 
+(** These existing proofs concern the typing-certified relation.
+    Computational normalization is defined independently in [PCUICDeepNormal]. *)
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
+Import TypingCertificates.
+
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
