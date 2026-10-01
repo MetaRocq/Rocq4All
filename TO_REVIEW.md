@@ -37,6 +37,37 @@ satisfiable because `dn_neutral_red` can bring the head's type to its weak head
 normal form first. That asymmetry is the one place where the two rules differ,
 and the rule comments say so.
 
+**The same pass over the certificates.** `Conversion/PCUICNormalCertificate.v`
+had the same gaps, and worse in two places, since its neutral application and
+neutral projection relate the sub-derivation's type to the node's stored one
+through a typing premise alone, with no normal form comparison. Eight rules are
+tightened there, the same seven kinds plus the sort of a neutral TYPE:
+`dn_neutral_app` (the head's type is a product, at the product sort the node's
+two stored sorts build), `dn_neutral_proj` and `dn_neutral_case` (the scrutinee's
+type is an applied inductive, at a comparable sort), `dn_normal_construct`,
+`dn_normal_cofix` and `dn_normal_neutral` (equal forms, so comparable sorts),
+`dn_neutral_rel` (the sort the declaration records) and `dn_type_neutral` (the
+sort of `tSort s'` is its successor).
+
+The premises are appended at the end of each rule so that the positional
+hypothesis names the big inductions of `PCUICNormalComplete.v` rely on do not
+shift. Three places still had to change, and two of them were positional
+references that the extra equations renumbered, `rw e in e2` and `exact e0`; they
+are now written with a goal match or `eassumption`, which is what they should
+have been. The third is the one genuine construction, `deep_normal_whnf_sort_type`
+building a `dn_type_neutral`, and the fact it needs for the new premise is
+exactly the one `dn_type_sort` carries for that same type, which is the evidence
+that the strengthened rule is still reachable.
+
+The evidence differs between the two files, and it is worth being clear about
+it. For the computational relation the regression examples construct a
+derivation, so the tightened rules are shown satisfiable on a concrete term. For
+the certificates nothing constructs a derivation from scratch; what the build
+shows is that the new premises are consistent with every derivation the existing
+proofs take apart and put back together. `DeepNormalizationIn` is stated over the
+certificates, so it is now a slightly stronger assumption, with that weaker
+evidence behind it.
+
 **2026-10-01: computational iota/cofix reduct typing.**
 `Conversion/PCUICComputationalReductionTyping.v` derives reduct typing from
 source typing at the caller's assigned type. Cofix projection reduction is

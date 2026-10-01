@@ -2964,7 +2964,7 @@ Proof.
       pose proof (whred_joinable_tSort ej) as es.
       subst s'0. split; [exact en|].
       eapply normal_sort_eqb_trans; [exact e|].
-      apply normal_sort_eqb_sym. exact e0. }
+      apply normal_sort_eqb_sym. eassumption. }
   1:{ split.
       - intros m mA s' hm. depelim hm.
         + assert (A' = A'0) as ea by (eapply IHh1; eassumption).
@@ -3125,7 +3125,12 @@ Proof.
         congruence.
       - apply mkApps_notApp_inj in H as [he ha];
           [|reflexivity|reflexivity].
-        noconf he. subst args0. rw e in e2. noconf e2.
+        noconf he. subst args0.
+        (* the two derivations select the same definition of the block *)
+        match goal with
+        | hx : nth_error mfix idx = Some ?d |- _ =>
+            rw e in hx; noconf hx
+        end.
         destruct (IHh1 _ _ hm1) as [en es].
         pose proof (IHh2 _ hm2) as ends.
         destruct (IHh3 _ _ hm3) as [ens _].
@@ -3155,7 +3160,10 @@ Proof.
       remember (nj_neutral Γ (tRel i) m B s') as j' eqn:ej' in hm.
       revert m B s' ej'.
       induction hm; intros m2 B2 sB2 ej'; noconf ej'.
-      - rw e in e0. noconf e0.
+      - (* both derivations read the SAME declaration out of the context *)
+        match goal with
+        | hx : nth_error Γ i = Some ?d |- _ => rw e in hx; noconf hx
+        end.
         split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
       - exfalso. head_absurd.
       - destruct (IHhm1 _ _ _ eq_refl) as [en ej].
@@ -3882,6 +3890,9 @@ Proof.
     + exact (normal_derivation_neutral_whne wfΣ h2).
     + eapply dn_neutral_red; eassumption.
     + match goal with H : nfSort _ = nfSort _ |- _ => injection H as <- end.
+      eassumption.
+    + (* the sort of the sort the neutral stands at, which [dn_type_sort]
+         carries for that very type *)
       eassumption.
 Qed.
 
