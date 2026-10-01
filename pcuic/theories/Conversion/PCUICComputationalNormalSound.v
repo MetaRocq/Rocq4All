@@ -10,7 +10,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound.
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
+  PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -215,6 +216,30 @@ Proof.
   eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hc|].
   apply (matching_beta_step_comparison_sound wfΣ).
   exact (cumul_typing wfΣ _ _ _ _ _ hc).2.
+Qed.
+
+(** Beta with COMPARED annotations, which is what a well typed redex has: the
+    application and the lambda each store their own, and typing makes the two
+    products convertible rather than identical.  The component comparisons are
+    the injectivity obligation, and [Property1] discharges it. *)
+Lemma beta_step_comparison_injective {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Γ na sA sB A B na' sA' sB' A' B' b a T} :
+  typing Σ Γ (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a) (subst1 a 0 b) T.
+Proof.
+  intro ht.
+  destruct (inversion_App_parts ht) as [hj [hB [hf ha]]].
+  destruct (annotated_lambda_parts hf) as [hj' [hB' _]].
+  destruct (property1_product_injective hInj Γ na na' sA sA' sB sB' A A' B B'
+    (Sort.sort_of_product sA sB) (Sort.sort_of_product sA' sB')
+    (Sort.sort_of_product sA sB)
+    (type_Prod Σ Γ na A B sA sB hj hB)
+    (type_Prod Σ Γ na' A' B' sA' sB' hj' hB')
+    (beta_annotations_product_comparison wfΣ ht))
+    as [en [ca [wa [cb [wb [cA cB]]]]]].
+  exact (beta_step_comparison_from_annotations wfΣ ht en ca wa cb wb cA cB).
 Qed.
 
 Lemma beta_step_comparison_equal_types {cf : checker_flags}
@@ -430,9 +455,12 @@ Qed.
 Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
     {j} (h : normal_derivation Σ j) : Type :=
   match h with
-  | dn_beta _ na sA sB A B na' sA' sB' A' B' _ _ =>
-      eq_binder_annot na na' × normal_sort_eqb Σ sA sA' = true ×
-      normal_sort_eqb Σ sB sB' = true × A = A' × B = B'
+  (* Beta needs no side condition.  The application and the lambda each store
+     their own annotation and typing makes the two products convertible, so the
+     binder, the two sorts and the two TYPES are all compared rather than
+     forced; [beta_step_comparison_injective] reads the comparisons off the
+     redex's typing through [Property1]. *)
+  | dn_beta _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_zeta _ _ _ _ _ _ _ | dn_rel _ _ _ _ | dn_delta _ _ _ _ _ _ _
   | dn_fix _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_fix_arg _ _ _ _ _ _ _ _ _ _ _ _ ha => elementary_reduction ha
@@ -452,13 +480,13 @@ Definition reduction_comparison_sound {cf : checker_flags} Σ j : Type :=
   end.
 
 Lemma normal_derivation_elementary_reduction_sound {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) j (h : normal_derivation Σ j) :
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    j (h : normal_derivation Σ j) :
   elementary_reduction h -> reduction_comparison_sound Σ j.
 Proof.
   induction h; cbn [elementary_reduction reduction_comparison_sound] in *;
     try solve [intros []].
-  - intros [en [esa [esb [eA eB]]]]. subst A' B'.
-    intros Ty ht. eapply beta_step_comparison_equal_types; eassumption.
+  - intros _ Ty ht. exact (beta_step_comparison_injective wfΣ hInj ht).
   - intros _ Ty ht. exact (let_step_comparison_sound wfΣ ht).
   - intros _ Ty ht. eapply rel_step_comparison_sound; eassumption.
   - intros _ Ty ht. eapply constant_step_comparison_sound; eassumption.
@@ -478,13 +506,13 @@ Proof.
 Qed.
 
 Theorem elementary_whred_sound {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ t u T}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t u T}
     (hr : whred Σ Γ t u) :
   elementary_reduction hr -> typing Σ Γ t T ->
   typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intros he ht.
-  pose proof (normal_derivation_elementary_reduction_sound wfΣ _ hr he T ht) as hc.
+  pose proof (normal_derivation_elementary_reduction_sound wfΣ hInj _ hr he T ht) as hc.
   exact ((cumul_typing wfΣ _ _ _ _ _ hc).2, hc).
 Qed.
 
@@ -498,7 +526,7 @@ Fixpoint normal_reduction_check {cf : checker_flags} {Σ : global_env_ext}
   end.
 
 Lemma deep_type_atomic_trace_sound {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ t n s T a}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t n s T a}
     (hn : deep_type Σ Γ t n s) :
   normal_reduction_check hn -> typing Σ Γ t T -> normal_atom n = Some a ->
   cumulSpec0 typing Σ Γ Conv t a T.
@@ -515,12 +543,12 @@ Proof.
   end.
   match goal with
   | hr : normal_derivation _ (nj_red _ _ _) |- _ =>
-    exact (normal_derivation_elementary_reduction_sound wfΣ _ hr he T ht)
+    exact (normal_derivation_elementary_reduction_sound wfΣ hInj _ hr he T ht)
   end.
 Qed.
 
 Theorem deep_type_atomic_comparison_sound {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ A B n m s s' T a b}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ A B n m s s' T a b}
     (hn : deep_type Σ Γ A n s) (hm : deep_type Σ Γ B m s') :
   normal_reduction_check hn -> normal_reduction_check hm ->
   typing Σ Γ A T -> typing Σ Γ B T ->
@@ -528,8 +556,8 @@ Theorem deep_type_atomic_comparison_sound {cf : checker_flags}
   normal_form_eqb Σ n m = true -> cumulSpec0 typing Σ Γ Conv A B T.
 Proof.
   intros en em ht hu ea eb e.
-  pose proof (deep_type_atomic_trace_sound wfΣ hn en ht ea) as hta.
-  pose proof (deep_type_atomic_trace_sound wfΣ hm em hu eb) as hub.
+  pose proof (deep_type_atomic_trace_sound wfΣ hInj hn en ht ea) as hta.
+  pose proof (deep_type_atomic_trace_sound wfΣ hInj hm em hu eb) as hub.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hta).2 as ha.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hub).2 as hb.
   eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hta|].
@@ -539,7 +567,7 @@ Proof.
 Qed.
 
 Lemma deep_normal_atomic_trace_sound {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ t n A nA s T a}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t n A nA s T a}
     (hn : deep_normal Σ Γ t n A nA s) :
   normal_reduction_check hn -> typing Σ Γ t T -> normal_atom n = Some a ->
   cumulSpec0 typing Σ Γ Conv t a T.
@@ -556,7 +584,7 @@ Proof.
     end.
     match goal with
     | hr : normal_derivation _ (nj_red _ _ _) |- _ =>
-      exact (normal_derivation_elementary_reduction_sound wfΣ _ hr he T ht)
+      exact (normal_derivation_elementary_reduction_sound wfΣ hInj _ hr he T ht)
     end.
   - cbn [normal_atom]. intros _ _ ea. discriminate ea.
 Qed.
@@ -564,7 +592,8 @@ Qed.
 (** Atomic comparison, including the checked reductions to the atomic
     endpoints. Typing of the endpoints comes from declarative conversion. *)
 Theorem deep_normal_atomic_comparison_sound {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ t u A B n m nA nB s s' T a b}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Γ t u A B n m nA nB s s' T a b}
     (hn : deep_normal Σ Γ t n A nA s)
     (hm : deep_normal Σ Γ u m B nB s') :
   normal_reduction_check hn -> normal_reduction_check hm ->
@@ -573,8 +602,8 @@ Theorem deep_normal_atomic_comparison_sound {cf : checker_flags}
   normal_form_eqb Σ n m = true -> cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intros en em ht hu ea eb e.
-  pose proof (deep_normal_atomic_trace_sound wfΣ hn en ht ea) as hta.
-  pose proof (deep_normal_atomic_trace_sound wfΣ hm em hu eb) as hub.
+  pose proof (deep_normal_atomic_trace_sound wfΣ hInj hn en ht ea) as hta.
+  pose proof (deep_normal_atomic_trace_sound wfΣ hInj hm em hu eb) as hub.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hta).2 as ha.
   pose proof (cumul_typing wfΣ _ _ _ _ _ hub).2 as hb.
   eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local ht))|exact hta|].

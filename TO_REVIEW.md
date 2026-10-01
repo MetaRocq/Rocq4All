@@ -88,8 +88,8 @@ instances comparable and never identical, so the COMPARED form is the right one;
 `iota_reduct_typing_aligned`, which assumes them equal, stays as the degenerate
 corollary it already was.
 
-**Finding, not fixed: `elementary_reduction` forces a beta redex's two stored
-TYPES to be identical.** Its beta case compares the binder annotation with
+**Fixed, see the 2026-10-01 entry above: `elementary_reduction` forced a beta
+redex's two stored TYPES to be identical.** Its beta case compares the binder annotation with
 `eq_binder_annot` and the two sorts with `normal_sort_eqb`, which is right, and
 then asks `A = A'` and `B = B'`. A well typed redex
 `tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a` has its two products
@@ -138,13 +138,30 @@ refutation file is kept, as the regression test it has become: the same two
 products now have an agreement, built with `dtca_Prod` directly, and the file
 also records that they are a pair `Property1` is asked about.
 
-This unblocks the beta case of `elementary_reduction` recorded above: the two
-conversions `A ≈ A'` and `B ≈ B'` that `beta_step_comparison_from_annotations`
-wants are now obtainable from the redex's typing through
-`property1_product_left`, at the price of giving
-`Conversion/PCUICComputationalNormalSound.v` a `Property1` hypothesis, which it
-currently does without by design. That is a choice about what the computational
-soundness layer may assume, so it is left for its own change.
+**And with it, `elementary_reduction`'s beta case.** The side condition is gone:
+beta is now `unit`, so EVERY beta step the computational relation takes is
+covered. The application and the lambda each store their own annotation and
+typing makes the two products convertible, so the binder, the two sorts and the
+two TYPES are all compared rather than forced, where the check used to ask
+`A = A'` and `B = B'`. `beta_step_comparison_injective` reads the comparisons off
+the redex's typing: `beta_annotations_product_comparison` gives the conversion of
+the two products from uniqueness of typing, and `property1_product_injective`
+takes it apart. That last lemma is the new product-injectivity interface in
+`Conversion/PCUICNormalInjectivity.v`, with the two weak head normality premises
+discharged, since a product is weak head normal; it keeps the certificate
+relation's `whnf` inside that file.
+
+The price is that `Conversion/PCUICComputationalNormalSound.v` now takes
+`Property1 Σ` as a hypothesis, in
+`normal_derivation_elementary_reduction_sound`, `elementary_whred_sound` and the
+two atomic comparison theorems. The file's discipline is unchanged, since typing
+was always a hypothesis of its semantic results and never a premise of the
+relation, and `Print Assumptions` still reports only the primitive axioms and
+proof irrelevance, Property 1 being a hypothesis rather than an axiom. What this
+buys is that the restriction `elementary_reduction` expresses is now exactly
+"this reduction uses no iota, no irrelevant iota, no cofix unfolding and no
+projection contraction", with nothing said about the annotations a beta redex
+happens to carry.
 
 **Also fixed: the generated `_RocqProject` was stale, so `make` was not checking
 three files.** `PCUICComputationalNormalSound.v`,
