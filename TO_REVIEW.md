@@ -3,6 +3,29 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-01: computational iota/cofix reduct typing.**
+`Conversion/PCUICComputationalReductionTyping.v` derives reduct typing from
+source typing at the caller's assigned type. Cofix projection reduction is
+proved for dependent fields and arbitrary assigned types and stored sorts:
+an induction over preceding record projections constructs the substitutions
+needed to compare the source and unfolded field types. It does not assume
+conversion between a bare cofixpoint and its unfolding or typing of the reduct.
+
+Relevant iota recovers the constructor's argument telescope from typing and
+transports it to the predicate's universe instance using the normalizer's
+instance comparison check. Its remaining structural premise requires the
+constructor's computed conclusion at that instance to equal the predicate's
+family with its parameters and indices. Irrelevant iota recovers its typing
+premises from the source and the semantic comparison of its existing guard;
+proving that guard from computational comparison remains open.
+
+Cofix case reduct typing is proved when the return omits the scrutinee binder
+(`preturn = lift0 1 R`); it may still mention indices and ambient variables.
+A closed-return corollary is also provided. The fully dependent cofix case and
+relevant iota with merely convertible constructor/predicate conclusions remain
+open. These results leave `normal_derivation` typing-free, add no axiom or
+admitted proof, and do not establish unrestricted comparison soundness.
+
 **2026-10-01: computational comparison soundness, established cases.**
 `Conversion/PCUICComputationalNormalSound.v` states semantic results about
 `PCUICDeepNormal.normal_derivation`, with input typing hypotheses outside the
@@ -27,10 +50,10 @@ the two annotated products. The missing argument must extract domain and
 codomain agreement from this comparison. The existing Property 1 statement
 shares stored product sorts syntactically, whereas the current declarative
 product congruence compares them; it cannot directly cover all these nodes.
-Projection and case reductions additionally require reconstructing the typed
-constructor telescope and the declarative reduction rule's endpoint typings.
-The new file does not assume these obligations or use the certified comparison
-theorem to disguise them. It adds no axiom or admitted proof.
+The reduct-typing results described above cover cofix projections and some
+iota/cofix cases; unrestricted reduction reconstruction remains open. The
+computational soundness file does not assume these obligations or use the
+certified comparison theorem to disguise them. It adds no axiom or admitted proof.
 
 **2026-10-01: computational normalization has no typing premises.**
 `Conversion/PCUICDeepNormal.v` now defines `normal_derivation` independently of
