@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
   PCUICEndpointTyping PCUICBranchInstantiation PCUICIrrelevantIota
-  PCUICWeakeningEnvTyp.
+  PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
   PCUICNormalInjectivity.
@@ -1076,6 +1076,170 @@ Proof.
     [exact (wf_local_closed_context hw)|exact ccase|rw -eiota; exact ciota].
 Qed.
 
+Lemma conv_subslet_head_comparison {cf : checker_flags} {Σ : global_env_ext}
+    {Γ a b ss ss' Δ} :
+  conv_subslet (Σ := Σ) Γ (a :: ss) (b :: ss') Δ ->
+  ∑ T, cumulSpec0 typing Σ Γ Conv a b T.
+Proof. intro h. depelim h; eexists; eassumption. Qed.
+
+
+(** The cofix-projection development, moved here from
+    [PCUICComputationalReductionTyping]: the check's [dn_cofix_proj] case is
+    discharged by [cofix_projection_reduct_typing], so it needs no side
+    condition at all. *)
+Section CofixProjections.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context {Γ : context} {ind : inductive} {md : mutual_inductive_body}
+  {id : one_inductive_body} {cd : constructor_body} {u : Instance.t}
+  {pars : list term} {mfix : mfixpoint} {idx narg : nat} {fn : term}
+  {args : list app_annot}.
+Let c := mkApps (tCoFix mfix idx) args.
+Let c' := mkApps fn args.
+Context (hd : declared_constructor Σ (ind, 0) md id cd).
+Context (hps : on_projections md ind.(inductive_mind) ind.(inductive_ind)
+  id id.(ind_indices) cd).
+Context (hu : consistent_instance_ext Σ md.(ind_universes) u).
+Context (hc : typing Σ Γ c (tInd ind u pars)).
+Context (hlen : #|pars| = md.(ind_npars)).
+Context (hip : ctx_inst (typing Σ) Γ pars (List.rev (subst_instance u md.(ind_params)))).
+Context (eu : unfold_cofix mfix idx = Some (narg, fn)).
+Let fields := smash_context [] (md.(ind_params) ,,, cd.(cstr_args)).
+Let nfields := context_assumptions cd.(cstr_args).
+Let rprojs x k := record_projections ind md.(ind_npars) u pars
+  (map (fun pd => subst_instance_sort u pd.(proj_sort)) id.(ind_projs)) x k.
+
+(** Earlier fields justify the change of scrutinee in the next field's type.
+    No unfolding conversion for the bare cofixpoint is assumed. *)
+Lemma cofix_projection_prefix_comparison k : k <= nfields ->
+  conv_subslet (Σ := Σ) Γ (rprojs c k ++ List.rev pars)
+    (rprojs c' k ++ List.rev pars)
+    (subst_instance u (skipn (nfields - k) fields)).
+Proof.
+  pose proof (unfold_cofix_apps_typing hc eu) as hc'.
+  induction k as [|k ih]; intro hk.
+  - cbn [rprojs record_projections app]. rw Nat.sub_0_r.
+    unfold fields, nfields. rw projection_parameters_suffix.
+    apply conv_subslet_refl. exact (projection_parameters_subslet hd hps hu hc hlen hip).
+  - specialize (ih ltac:(lia)).
+    assert (hplen : #|id.(ind_projs)| = nfields) by exact (on_projs_all _ _ _ _ _ _ hps).
+    destruct (nth_error id.(ind_projs) k) as [pd|] eqn:hpd.
+    2:{ apply nth_error_None in hpd. lia. }
+    destruct (projection_field_data (c := c) hd hps hlen hpd ltac:(lia))
+      as [na [A [hfield hinst]]].
+    change (nth_error fields (nfields - S k) = Some (vass na pd.(proj_sort) A)) in hfield.
+    destruct (projection_field_data (c := c') hd hps hlen hpd ltac:(lia))
+      as [na' [A' [hfield' hinst']]].
+    rw hfield in hfield'. inversion hfield'; subst na' A'.
+    assert (hskip : skipn (nfields - S k) fields =
+      vass na pd.(proj_sort) A :: skipn (nfields - k) fields).
+    { rw (annotated_skipn_nth _ _ _ hfield). f_equal. f_equal. lia. }
+    pose proof (projection_prefix_subslet hd hps hu hc hlen hip (S k) hk) as hsl.
+    pose proof (projection_prefix_subslet hd hps hu hc' hlen hip (S k) hk) as hsr.
+    rw hskip in hsl, hsr.
+    cbn [subst_instance subst_instance_context map_context_su] in hsl, hsr.
+    cbn [record_projections] in hsl, hsr.
+    rw nth_error_map hpd in hsl, hsr. cbn [option_map app] in hsl, hsr.
+    pose proof (annotated_subslet_ass_head hsl) as htl.
+    pose proof (annotated_subslet_ass_head hsr) as htr.
+    pose proof (projection_fields_wf hd hps hu hc hlen hip) as hw.
+    assert (hn : nth_error (Γ ,,, subst_instance u fields) (nfields - S k) =
+      Some (vass na (subst_instance_sort u pd.(proj_sort)) A@[u])).
+    { rw nth_error_app_lt; [rw subst_instance_length; exact (nth_error_Some_length hfield)|].
+      change (nth_error (map (subst_instance u) fields) (nfields - S k) =
+        Some (vass na (subst_instance_sort u pd.(proj_sort)) A@[u])).
+      now rw nth_error_map hfield. }
+    pose proof (All_local_env_nth_error hw hn) as hj.
+    assert (hsuffix : skipn (S (nfields - S k)) (Γ ,,, subst_instance u fields) =
+      Γ ,,, subst_instance u (skipn (nfields - k) fields)).
+    { unfold app_context. rw skipn_app.
+      assert (hnlen : S (nfields - S k) <= #|subst_instance u fields|).
+      { rw subst_instance_length. pose proof (nth_error_Some_length hfield). lia. }
+      rw (proj2 (Nat.sub_0_le _ _) hnlen). cbn [skipn].
+      change (skipn (S (nfields - S k)) (map (subst_instance u) fields) ++ Γ =
+        map (subst_instance u) (skipn (nfields - k) fields) ++ Γ).
+      rw -map_skipn. f_equal. f_equal. f_equal. lia. }
+    rw hsuffix in hj.
+    pose proof (typing_subst_congr_list (typing_wf_local hc) ih (unlift_TypUniv hj)) as cty.
+    cbn [subst] in cty.
+    assert (hdp : declared_projection Σ (mkProjection ind md.(ind_npars) k) md id cd pd)
+      by exact (conj hd (conj hpd eq_refl)).
+    assert (hsort : typing Σ Γ (subst0 (c :: List.rev pars) pd.(proj_type)@[u])
+      (tSort (subst_instance_sort u pd.(proj_sort))))
+      by exact (declared_projection_sorting hdp hc hlen hip).
+    rw -(hinst u hu) -(hinst' u hu) in cty.
+    pose proof (conversion_retype wfΣ cty hsort) as cty'.
+    assert (hright : typing Σ Γ
+      (tProj (mkProjection ind md.(ind_npars) k) u pars
+        (subst_instance_sort u pd.(proj_sort)) c')
+      (subst0 (c :: List.rev pars) pd.(proj_type)@[u])).
+    { eapply type_Cumul; [exact (declared_projection_typing hdp hc' hlen hip)|exact hsort|].
+      now apply cumul_Sym. }
+    assert (hnode : cumulSpec0 typing Σ Γ Conv
+      (tProj (mkProjection ind md.(ind_npars) k) u pars
+        (subst_instance_sort u pd.(proj_sort)) c)
+      (tProj (mkProjection ind md.(ind_npars) k) u pars
+        (subst_instance_sort u pd.(proj_sort)) c')
+      (subst0 (c :: List.rev pars) pd.(proj_type)@[u])).
+    { eapply cumul_cofix_proj;
+        [exact (declared_projection_typing hdp hc hlen hip)|exact hright|exact eu]. }
+    rw (hinst u hu) in hnode.
+    rw hskip. cbn [subst_instance subst_instance_context map_context_su].
+    unfold rprojs. cbn [record_projections]. rw nth_error_map hpd. cbn [option_map app].
+    eapply conv_subslet_ass; [exact ih|exact htl|exact htr|exact hnode].
+Qed.
+
+End CofixProjections.
+
+(** Dependent cofix projection reduction preserves the caller's assigned
+    type, including converted assignments and converted sort annotations. *)
+Theorem cofix_projection_reduct_typing {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ p u pars s mfix idx args narg fn T} :
+  typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  typing Σ Γ (tProj p u pars s (mkApps fn args)) T.
+Proof.
+  intros ht eu.
+  destruct (annotated_projection_inversion ht)
+    as [md [id [cd [pd [hd [cu [hc [hlen [hi [hs [hcompat hr]]]]]]]]]]].
+  pose proof (unfold_cofix_apps_typing hc eu) as hc'.
+  destruct (on_declared_projection hd) as [[_ _] [[[_ hps] hbound] _]].
+  pose proof (cofix_projection_prefix_comparison (wfΣ := wfΣ)
+    (proj1 hd) hps cu hc hlen hi eu (S p.(proj_arg)) ltac:(lia)) as hprefix.
+  cbn [record_projections] in hprefix.
+  rw nth_error_map (proj1 (proj2 hd)) in hprefix. cbn [option_map app] in hprefix.
+  assert (ep : mkProjection p.(proj_ind) md.(ind_npars) p.(proj_arg) = p).
+  { rw (proj2 (proj2 hd)). destruct p; reflexivity. }
+  rw ep in hprefix.
+  destruct (conv_subslet_head_comparison hprefix) as [U hnode].
+  pose proof (declared_projection_typing hd hc hlen hi) as hl.
+  pose proof (conversion_retype wfΣ hnode hl) as hnode'.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hnode').2 as hright_left.
+  pose proof (declared_projection_typing hd hc' hlen hi) as hright_right.
+  pose proof (declared_projection_sorting hd hc' hlen hi) as hsort_right.
+  assert (hsort_right' : typing Σ Γ
+    (subst0 (mkApps fn args :: List.rev pars) pd.(proj_type)@[u]) (tSort s)).
+  { eapply type_Cumul; [exact hsort_right| |].
+    - apply type_Sort; [exact (typing_wf_local hc)|exact (typing_wf_sort wfΣ hs)].
+    - apply cumul_Sort; [exact (typing_wf_local hc)
+      |exact (typing_wf_sort wfΣ hsort_right)|exact (typing_wf_sort wfΣ hs)|exact hcompat]. }
+  pose proof (typing_types_comparison wfΣ hright_right hright_left hsort_right') as ctype.
+  apply hr. eapply type_Cumul; [|exact hs|exact ctype].
+  eapply type_Proj; eassumption.
+Qed.
+
+Theorem cofix_projection_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ p u pars s mfix idx args narg fn T} :
+  typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
+  unfold_cofix mfix idx = Some (narg, fn) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u pars s (mkApps (tCoFix mfix idx) args))
+    (tProj p u pars s (mkApps fn args)) T.
+Proof.
+  intros ht eu. eapply cumul_cofix_proj;
+    [exact ht|exact (cofix_projection_reduct_typing wfΣ ht eu)|exact eu].
+Qed.
+
+
 (** The check carried by the reduction cases established below.  It is empty
     on every rule whose specification counterpart the reduction itself
     determines, beta and the delta family among them: an application and the
@@ -1108,15 +1272,18 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
       cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
         (tSort d.(ic_sort))
-  (* Cofix under a case or a projection: the reduct's typing, which
-     [cumul_cofix_case] and [cumul_cofix_proj] carry as a premise because
-     recovering it means ruling out a relevant cofixpoint scrutinee. *)
+  (* Cofix under a case: the reduct's typing, which [cumul_cofix_case] carries
+     as a premise.  For a motive that depends on the scrutinee it is not a
+     retyping lemma at all but a VACUITY statement, since nothing converts a
+     cofixpoint application with its unfolding outside an eliminator; see
+     [TO_REVIEW.md]. *)
   | dn_cofix_case Γ ci p mfix idx args narg fn brs mdecl idecl _ _ _ =>
       forall T, typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T ->
         typing Σ Γ (tCase ci p (mkApps fn args) brs) T
-  | dn_cofix_proj Γ p u pars s mfix idx args narg fn _ =>
-      forall T, typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
-        typing Σ Γ (tProj p u pars s (mkApps fn args)) T
+  (* Cofix under a projection needs nothing: the record's own projections
+     justify the change of scrutinee field by field, which is
+     [cofix_projection_reduct_typing]. *)
+  | dn_cofix_proj _ _ _ _ _ _ _ _ _ _ _ => unit
   (* Projection of a constructor: the projected argument's typing at the
      node's own type, and nothing else.  The equation of [cumul_proj] is
      discharged by aligning the constructor's parameters with the node's, which
@@ -1158,8 +1325,11 @@ Proof.
     eapply (irrelevant_iota_step_comparison_sound wfΣ); eassumption.
   - intros hre Ty ht. eapply cumul_cofix_case;
       [eassumption|eassumption|exact ht|exact (hre Ty ht)|eassumption].
-  - intros hre Ty ht. eapply cumul_cofix_proj;
-      [exact ht|exact (hre Ty ht)|eassumption].
+  - intros _ Ty ht.
+    match goal with eu : unfold_cofix _ _ = Some _ |- _ =>
+      eapply cumul_cofix_proj;
+        [exact ht|exact (cofix_projection_reduct_typing wfΣ ht eu)|exact eu]
+    end.
   - intros hre Ty ht. eapply (proj_step_comparison_injective wfΣ hInj);
       [eassumption|eassumption|exact ht|exact (hre Ty ht)].
   - intros _ Ty ht. eapply fix_step_comparison_sound; eassumption.
