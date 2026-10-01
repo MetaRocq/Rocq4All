@@ -3,6 +3,37 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-01: computational normalization has no typing premises.**
+`Conversion/PCUICDeepNormal.v` now defines `normal_derivation` independently of
+`PCUICTyping`. Its constructors and auxiliary records contain no `typing`,
+`lift_typing`, `wf_local`, typed `ctx_inst`, or `cumulSpec0` premises.
+Applications, projections, and fix/cofix spines normalize the inferred type
+and compare it with the normalized stored annotation. The incoming type remains
+free, preserving the converted-annotation repair, but it must pass this explicit
+comparison. Declaration lookup, universe consistency, binder relevance, case
+shape constraints, and fix/cofix guards remain explicit constraints.
+
+Fix reduction and stuckness use the recursive argument annotation's stored
+sort to determine relevance. Case contexts, arguments, return types, and
+branches are processed recursively; `normal_case_constraints` contains the
+remaining structural side conditions. Let entries in argument telescopes also
+normalize their stored type and body before substitution.
+
+The computational relation assumes well-typed inputs externally; in particular
+proof erasure does not validate the erased term. The old unconditional typing
+and comparison proofs do **not** automatically apply to this relation. The
+previous relation is preserved as `TypingCertificates.certified_derivation`
+in `Conversion/PCUICNormalCertificate.v`, and `PCUICNormalInjectivity.v`,
+`PCUICNormalSound.v`, and `PCUICNormalComplete.v` explicitly select that namespace.
+Transferring their semantic results to computational derivations remains work.
+No new axiom or admitted proof was added to bridge the two relations.
+
+`Conversion/PCUICNormalDerivationTests.v` checks that the computational import
+alone does not expose `typing` or the old unconditional soundness theorem.
+It constructs the deep normal form of the original converted-function
+application, using only universe constraints and computational derivations,
+without normalization-existence or Property 1 assumptions.
+
 **2026-10-01: `DeepNormalizationIn` was INCONSISTENT, and the repair is to read
 a neutral sub-derivation at ITS OWN type.** The inconsistency was machine
 checked: `DeepNormalizationIn Σ` and `wf Σ` alone proved `False`, with no appeal
