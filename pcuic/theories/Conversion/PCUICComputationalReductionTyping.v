@@ -25,40 +25,10 @@ Lemma conv_subslet_head_comparison {cf : checker_flags} {Σ : global_env_ext}
   ∑ T, cumulSpec0 typing Σ Γ Conv a b T.
 Proof. intro h. depelim h; eexists; eassumption. Qed.
 
-Lemma constructor_telescope_typing {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ind k u args T md id cd} :
-  declared_constructor Σ (ind, k) md id cd ->
-  typing Σ Γ (tConstruct ind k u args) T ->
-  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd u)).
-Proof.
-  intros hd ht. depind ht.
-  - assert (mdecl = md /\ idecl = id /\ cdecl = cd) as [-> [-> ->]].
-    { pose proof hd as hg. pose proof d as hg'.
-      unshelve eapply declared_constructor_to_gen in hg; tea.
-      unshelve eapply declared_constructor_to_gen in hg'; tea.
-      pose proof (declared_constructor_inj hg' hg). intuition congruence. }
-    assumption.
-  - eauto.
-Qed.
-
-(** Transport the recovered constructor telescope across compared instances. *)
-Lemma constructor_telescope_at_compared_instance {cf : checker_flags}
-    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ind k u v args T md id cd} :
-  declared_constructor Σ (ind, k) md id cd ->
-  typing Σ Γ (tConstruct ind k u args) T ->
-  consistent_instance_ext Σ md.(ind_universes) v ->
-  cmp_universe_instance (compare_universe Σ Conv) u v ->
-  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd v)).
-Proof.
-  intros hd ht hv he.
-  pose proof (constructor_telescope_typing wfΣ hd ht) as ha.
-  unfold cstr_telescope in ha |- *.
-  rw -subst_instance_app_ctx in ha.
-  rw -subst_instance_app_ctx.
-  exact (ctx_inst_instances (ept_ind_lookup (proj1 hd))
-    (constructor_instance_consistent hd ht) hv he (typing_wf_local ht)
-    (ept_cstr_telescope_decl hd) ha).
-Qed.
+(** [constructor_telescope_typing] and
+    [constructor_telescope_at_compared_instance] moved to
+    [PCUICComputationalNormalSound], where the iota and projection comparisons
+    need them; they are in scope through [Import ComputationalSoundness]. *)
 
 (** The computational instance check permits semantically equal universes.
     The constructor conclusion must still align with the predicate's family;

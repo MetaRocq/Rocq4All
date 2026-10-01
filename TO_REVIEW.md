@@ -3,6 +3,61 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-01: weak head reduction soundness now covers every step rule.**
+`Conversion/PCUICComputationalNormalSound.v` proved its reduction soundness
+under a check, `elementary_reduction`, that returned `Empty_set` on the four
+eliminators, so iota at a relevant inductive, iota at an irrelevant one, the
+cofix unfoldings under a case and under a projection, and the projection of a
+constructor were simply not covered. The check now has a case for each of them,
+and `normal_derivation_elementary_reduction_sound` proves the comparison in all
+of them. Its only assumptions are the development's standard guard checker
+axioms, with `Property1` and well-formedness of the environment as hypotheses,
+as before.
+
+What each new case carries is exactly the premises of the specification rule
+that neither the reduction rule nor the typing of the redex supplies, and
+nothing more. Everything else is derived: the declaration agreement, the
+predicate's typing, the case side conditions, the branch typing, the sorting of
+the computed result type, and the walk over the constructor's arguments at the
+instance the ELIMINATOR records, which is transported from the scrutinee's own
+instance by the two lemmas moved up from
+`Conversion/PCUICComputationalReductionTyping.v` for that purpose.
+
+Four kinds of residual premise remain, and they are worth a decision.
+
+The first is an EQUATION, `cstr_node_type ... = tInd ...`, in `cumul_iota_rel`
+and in `cumul_proj`. It says that the constructor node's declared type at the
+eliminator's instance IS the type the scrutinee is used at, and it is what
+splits the constructor's arguments into the predicate's parameters and pins the
+indices the motive is applied to. Typing supplies it only up to conversion,
+since the scrutinee is typed both at `cstr_node_type` and at the applied
+inductive the eliminator reads. This is the same family as the note below on
+`cumul_beta` and `cumul_zeta`, which still require a redex's own annotations to
+agree with each other: in all four rules a reduction rule is stated with an
+equality where the typed conversion it is meant to justify only has a
+comparison. They should be decided together.
+
+The second is the relevance of the scrutinee's TYPE, `is_relevant` in
+`cumul_iota_rel` and `is_irrelevant` in `cumul_iota_irrel`. The declared
+relevance is already on both reduction rules, and recovering the judgement from
+it needs the inductive's arity spine to be read off the declaration. The
+completeness development takes the same premise, so this is a lemma waiting to
+be proved rather than a question about the rules.
+
+The third is the reduct's typing for the two cofix unfoldings, which
+`cumul_cofix_case` and `cumul_cofix_proj` carry as premises because recovering
+it means ruling out a relevant cofixpoint scrutinee, which needs normalization.
+The check states it as a retyping, `forall T, typing redex T -> typing reduct
+T`, which is the shape the downstream file already proves:
+`cofix_projection_reduct_typing` discharges the projection case outright, and
+`cofix_case_reduct_typing_nondependent_return` the case case for a return that
+does not depend on the scrutinee.
+
+The fourth is the projected argument's typing at the projection node's own
+type, which no lemma supplies yet; the field's type has to be read off the
+constructor's telescope the way `cofix_projection_prefix_comparison` reads the
+record's projections.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
