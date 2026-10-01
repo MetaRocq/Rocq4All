@@ -4345,7 +4345,7 @@ Lemma normal_derivation_neutral_fix_inv {cf : checker_flags}
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
     wf_fixpoint Σ mfix ×
     deep_mfix Σ Γ (fix_context mfix) mfix nds ×
-    deep_spine Σ Γ decl.(dtype) args nargs A'.
+    deep_spine Σ Γ (tFix mfix idx) decl.(dtype) args nargs A'.
 Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H; intros; subst.
@@ -4400,12 +4400,13 @@ Fixpoint mfix_comparison_sound {cf : checker_flags}
   end.
 
 (** Inversion for an application spine.  Beside the argument it consumes it
-    hands back a retyping of the head, composed from the conversion each
-    weak-head step of the type carries. *)
+    hands back the typing of the HEAD at the product the node stores, which is
+    the premise the step carries; the incoming type of the walk need only be
+    convertible to that product. *)
 Definition normal_spine_inv_property {cf : checker_flags}
     (Σ : global_env_ext) (j : normalization_judgment) : Type :=
   match j with
-  | nj_spine Γ T args n A =>
+  | nj_spine Γ h T args n A =>
       (n = nfNil -> args = [] ×
         (forall g, typing Σ Γ g T -> typing Σ Γ g A)) ×
       (forall r sa sb nA nB narg rest,
@@ -4418,10 +4419,12 @@ Definition normal_spine_inv_property {cf : checker_flags}
           deep_type Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
             a.(aa_cod) nB a.(aa_scod) ×
           deep_normal Σ Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom) ×
-          deep_spine Σ Γ (a.(aa_cod){0 := a.(aa_arg)}) args0 rest A ×
-          (forall g, typing Σ Γ g T ->
-            typing Σ Γ g (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
-              a.(aa_dom) a.(aa_cod))))
+          deep_spine Σ Γ
+            (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+              h a.(aa_arg))
+            (a.(aa_cod){0 := a.(aa_arg)}) args0 rest A ×
+          (Σ ;;; Γ |- h : tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+              a.(aa_dom) a.(aa_cod)))
   | _ => unit
   end.
 
@@ -4436,23 +4439,8 @@ Proof.
     split; [intro eq; discriminate eq|].
     intros r sa sb nA' nB' narg' rest eq. injection eq as <- <- <- <- <- <-.
     exists a, args. subst rest.
-    refine (eq_refl, (eq_refl, (eq_refl, (eq_refl, (_, (_, (_,
-      (_, fun g hg => hg))))))));
+    refine (eq_refl, (eq_refl, (eq_refl, (eq_refl, (_, (_, (_, (_, _))))))));
       eassumption.
-  - (* a step of the type, which the head is retyped along *)
-    split.
-    + intros en. destruct (IHh2.1 en) as [eargs hret].
-      refine (eargs, fun g hg => hret g _).
-      eapply type_Cumul; [exact hg|
-        exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
-    + intros r sa sb nA' nB' narg' rest en.
-      destruct (IHh2.2 r sa sb nA' nB' narg' rest en)
-        as [a [args0 [eargs [er [esa [esb [hA [hB [harg [hsp hret]]]]]]]]]].
-      exists a, args0.
-      refine (eargs, (er, (esa, (esb, (hA, (hB, (harg, (hsp, _)))))))).
-      intros g hg. apply hret.
-      eapply type_Cumul; [exact hg|
-        exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
 Qed.
 
 (** A spine whose arguments compare: each argument's domain and codomain by
@@ -4477,8 +4465,8 @@ Theorem deep_spine_comparison {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) Γ Δ :
   forall nargs nargs' T T' A B args args' f g,
   normal_ctx_bridge Σ Γ Δ ->
-  deep_spine Σ Γ T args nargs A ->
-  deep_spine Σ Δ T' args' nargs' B ->
+  deep_spine Σ Γ f T args nargs A ->
+  deep_spine Σ Δ g T' args' nargs' B ->
   normal_form_eqb Σ nargs nargs' = true ->
   spine_comparison_sound Σ nargs ->
   typing Σ Γ f T -> typing Σ Δ g T' ->
@@ -4512,9 +4500,10 @@ Proof.
       as [b [args0' [-> [erR [esaR [esbR [hAR [hBR [hargR [hspR hretR]]]]]]]]]].
     subst.
     cbn [mkApps].
-    (* both heads are retyped at the product their own walk reached *)
-    pose proof (htfP := hretL f htf).
-    pose proof (htgP := hretR g htg).
+    (* each head is typed at the product its own node stores, which the step
+       carries as a premise *)
+    pose proof (htfP := hretL).
+    pose proof (htgP := hretR).
     pose proof (cfgP := conversion_retype wfΣ cfg htfP).
     pose proof (hwL := typing_wf_local (deep_type_has_type Σ _ _ _ _ hBL)).
     pose proof (hwR := typing_wf_local (deep_type_has_type Σ _ _ _ _ hBR)).
@@ -5290,7 +5279,7 @@ Lemma deep_normal_whnf_cofix_shape {cf : checker_flags}
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
     wf_cofixpoint Σ mfix ×
     deep_mfix Σ Γ (fix_context mfix) mfix nds ×
-    deep_spine Σ Γ decl.(dtype) args nargs T.
+    deep_spine Σ Γ (tCoFix mfix idx) decl.(dtype) args nargs T.
 Proof.
   intro h. dependent destruction h; try discriminate.
   - injection H; intros; subst.
@@ -5312,7 +5301,7 @@ Lemma deep_normal_cofix_certificate {cf : checker_flags}
     All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ×
     wf_cofixpoint Σ mfix ×
     deep_mfix Σ Γ (fix_context mfix) mfix nds ×
-    deep_spine Σ Γ decl.(dtype) args nargs T.
+    deep_spine Σ Γ (tCoFix mfix idx) decl.(dtype) args nargs T.
 Proof.
   intro h. unfold deep_normal in h. depelim h; try discriminate.
   destruct (deep_normal_whnf_cofix_shape h3)
@@ -5675,7 +5664,7 @@ Definition normal_comparison_property {cf : checker_flags}
       DeepNormalContextComparisonAt Σ n
   | nj_neutral _ _ n _ _ => DeepNeutralContextComparisonAt Σ n
   | nj_args _ _ _ n => args_comparison_sound Σ n
-  | nj_spine _ _ _ n _ => spine_comparison_sound Σ n
+  | nj_spine _ _ _ _ n _ => spine_comparison_sound Σ n
   | nj_context _ _ n => context_comparison_sound Σ n
   | nj_branches _ _ _ _ _ _ _ _ n => branches_comparison_sound Σ n
   | nj_mfix _ _ _ n => mfix_comparison_sound Σ n
