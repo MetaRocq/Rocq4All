@@ -454,11 +454,21 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     typing Σ Γ decl.(cst_type)@[u] (tSort s) ->
     normal_derivation (nj_neutral Γ (tConst c u)
       (nfConst c (normal_instance u)) decl.(cst_type)@[u] s)
-| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg :
+(* The head is neutral at the type ITS OWN head declares, and this node stores a
+   product that typing only makes CONVERTIBLE to that one, since [f]'s
+   derivation may end in [type_Cumul].  So the head's judgement is read at its
+   own type [Tf] and the stored product enters through the typing premise
+   [type_App] carries, which is what rebuilding the node's typing needs.
+   Demanding the two to be the same term is what made [DeepNormalizationIn]
+   inconsistent: the difference can sit in the product's CODOMAIN, where no
+   weak-head step acts, so [dn_neutral_red] cannot bridge it.  See
+   [TO_REVIEW.md]. *)
+| dn_neutral_app Γ na sA sB A B f a S nf nA nB narg Tf :
     normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
     isFixApp f = false ->
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
-    normal_derivation (nj_neutral Γ f nf (tProd na sA sB A B) S) ->
+    typing Σ Γ f (tProd na sA sB A B) ->
+    normal_derivation (nj_neutral Γ f nf Tf S) ->
     normal_derivation (nj_type Γ A nA sA) ->
     normal_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     normal_derivation (nj_normal Γ a narg A nA sA) ->
@@ -466,7 +476,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (nfApp na.(binder_relevance) sA sB nf nA nB narg)
       (B{0 := a}) sB)
 | dn_neutral_proj Γ p u params s c mdecl idecl cdecl pdecl
-    sr nI nparams nc nfield :
+    sr nI nparams nc nfield Tc src :
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     (* The normal form records the instance, as [nfProj]'s [normal_instance u],
        so this rule says what that instance is: a declared one.  [type_Proj]
@@ -478,7 +488,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ (tInd p.(proj_ind) u params) nI sr) ->
     normal_derivation (nj_args Γ params
       (List.rev (subst_instance u (ind_params mdecl : context))) nparams) ->
-    normal_derivation (nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr) ->
+    (* As at the application: the scrutinee is neutral at the type its own head
+       declares, and this node stores an instance and a parameter list that
+       typing only makes convertible to it, so the stored type enters through
+       the premise [type_Proj] carries. *)
+    typing Σ Γ c (tInd p.(proj_ind) u params) ->
+    normal_derivation (nj_neutral Γ c nc Tc src) ->
     normal_derivation (nj_type Γ
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) nfield s) ->
     compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s ->
@@ -790,7 +805,9 @@ Proof.
   - eapply type_App.
     + exact l.
     + exact (normal_derivation_type_sorting Σ _ h4).
-    + exact IHh2.
+    + (* the head at the product this node STORES, which the rule carries as a
+         typing premise: its neutral judgement is at its own type *)
+      eassumption.
     + exact IHh5.
   - (* [type_Proj] asks for the scrutinee's instance to be declared, and
        [dn_neutral_proj] now carries it, so nothing here needs validity. *)

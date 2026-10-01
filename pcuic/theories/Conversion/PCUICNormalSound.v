@@ -1833,19 +1833,20 @@ Qed.
 Lemma normal_derivation_neutral_app_inv {cf : checker_flags}
     {Σ : global_env_ext} {Γ t r sa sb nf nA nB narg T s} :
   deep_neutral Σ Γ t (nfApp r sa sb nf nA nB narg) T s ->
-  ∑ na A B f a S,
+  ∑ na A B f a S Tf,
     t = tApp na sa sb A B f a ×
     na.(binder_relevance) = r ×
     lift_typing typing Σ Γ (j_vass_s na A sa) ×
-    deep_neutral Σ Γ f nf (tProd na sa sb A B) S ×
+    (Σ ;;; Γ |- f : tProd na sa sb A B) ×
+    deep_neutral Σ Γ f nf Tf S ×
     deep_type Σ Γ A nA sa ×
     deep_type Σ (Γ ,, vass na sa A) B nB sb ×
     deep_normal Σ Γ a narg A nA sa.
 Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H as er esa esb enf enA enB enarg. subst.
-  exists na, A, B, f, a, S.
-  refine (eq_refl, (eq_refl, (l, (h2, (h3, (h4, h5)))))).
+  exists na, A, B, f, a, S, Tf.
+  refine (eq_refl, (eq_refl, (l, (_, (h2, (h3, (h4, h5))))))); eassumption.
 Qed.
 
 (** An application node's four premises, read off its typing. *)
@@ -1939,7 +1940,7 @@ Qed.
 Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
     {Σ : global_env_ext} {Γ t p ni nparams sp nc T s} :
   deep_neutral Σ Γ t (nfProj p ni nparams sp nc) T s ->
-  ∑ u params c md id cd pd sr nI nfield,
+  ∑ u params c md id cd pd sr nI nfield Tc src,
     t = tProj p u params sp c ×
     ni = normal_instance u ×
     declared_projection Σ p md id cd pd ×
@@ -1947,17 +1948,18 @@ Lemma normal_derivation_neutral_proj_inv {cf : checker_flags}
     deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr ×
     deep_args Σ Γ params
       (List.rev (subst_instance u (ind_params md : context))) nparams ×
-    deep_neutral Σ Γ c nc (tInd p.(proj_ind) u params) sr ×
+    (Σ ;;; Γ |- c : tInd p.(proj_ind) u params) ×
+    deep_neutral Σ Γ c nc Tc src ×
     deep_type Σ Γ
       (subst0 (c :: List.rev params) pd.(proj_type)@[u]) nfield sp ×
     compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) sp.
 Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H as ep ei eparams es enc. subst.
-  exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI, nfield.
+  exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI, nfield, Tc, src.
   (* the rule also carries the instance's consistency, which this statement
      leaves out: its consumers read it off the scrutinee's typing *)
-  refine (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, _)))))))); eassumption.
+  refine (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, (_, _))))))))); eassumption.
 Qed.
 
 (** A projection's field type at the two instances the two nodes record.  This
@@ -2996,10 +2998,8 @@ Theorem normal_neutral_app_comparison_step
   cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intros hDomain hCodomain hFunction hArgument hm hl hr e.
-  destruct (normal_derivation_neutral_app_inv hl)
-    as [na [A [B [f [a [S [-> [er [hj [hf [hA [hB ha]]]]]]]]]]]].
-  destruct (normal_derivation_neutral_app_inv hr)
-    as [na' [A' [B' [g [b [S' [-> [er' [hj' [hg [hA' [hB' hb]]]]]]]]]]]].
+  destruct (normal_derivation_neutral_app_inv hl) as [na [A [B [f [a [S [Tf [-> [er [hj [hft [hf [hA [hB ha]]]]]]]]]]]]]].
+  destruct (normal_derivation_neutral_app_inv hr) as [na' [A' [B' [g [b [S' [Tg [-> [er' [hj' [hgt [hg [hA' [hB' hb]]]]]]]]]]]]]].
   cbn [normal_form_eqb] in e.
   apply andb_true_iff in e as [e0 eArg].
   apply andb_true_iff in e0 as [e0 eCod].
@@ -3018,15 +3018,18 @@ Proof.
   pose proof (normal_ctx_bridge_vass wfΣ hm hwL hwR en cA eSA) as hmCod.
   pose proof (hCodomain (Γ ,, vass na sa A) (Δ ,, vass na' sa' A')
     B B' mCod sb sb' hmCod hB hB' eCod) as cB.
-  pose proof (hFunction Γ Δ f g (tProd na sa sb A B)
-    (tProd na' sa' sb' A' B') S S' mf hm hf hg eFn) as cF.
+  (* The two heads are compared at their OWN types, which the nodes' stored
+     products need only be convertible to, so the comparison is retyped at the
+     left node's product; unicity of typing up to conversion is what connects
+     the two. *)
+  pose proof (hFunction Γ Δ f g Tf Tg S S' mf hm hf hg eFn) as cF0.
+  pose proof (conversion_retype wfΣ cF0 hft) as cF.
   pose proof (hArgument Γ Δ a b A A' mArg nDom mDom
     sa sa' A hm ha hb eArg (normal_derivation_typing Σ _ ha)) as cArg.
   assert (huOwnΔ : typing Σ Δ
     (tApp na' sa' sb' A' B' g b) (B'{0 := b})).
   { eapply type_App; [exact hj'|exact (deep_type_has_type Σ _ _ _ _ hB')|
-      exact (normal_derivation_typing Σ _ hg)|
-      exact (normal_derivation_typing Σ _ hb)]. }
+      exact hgt|exact (normal_derivation_typing Σ _ hb)]. }
   pose proof (normal_ctx_bridge_typing wfΣ hm huOwnΔ) as huOwn.
   exact (normal_app_comparison_step_of_result_conv wfΣ Γ na na'
     sa sa' sb sb' A A' B B' f g a b T
@@ -3364,17 +3367,18 @@ Proof.
   apply eqb_eq in eProj. subst projection.
   destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
   destruct (normal_derivation_neutral_proj_inv ht) as
-    [u0 [params [c [md [id [cd [pd [sr [nI [nfield
-      [-> [eu0 [hd [hlen [hI [hargs [hc [hfield hsort]]]]]]]]]]]]]]]]]].
+    [u0 [params [c [md [id [cd [pd [sr [nI [nfield [Tc [src [-> [eu0 [hd [hlen [hI [hargs [hct [hc [hfield hsort]]]]]]]]]]]]]]]]]]]]].
   apply normal_instance_injective in eu0. subst u0.
   destruct (normal_derivation_neutral_proj_inv hw) as
-    [v0 [params' [c' [md' [id' [cd' [pd' [sr' [nI' [nfield'
-      [-> [ev0 [hd' [hlen' [hI' [hargs' [hc' [hfield' hsort']]]]]]]]]]]]]]]]]].
+    [v0 [params' [c' [md' [id' [cd' [pd' [sr' [nI' [nfield' [Tc' [src' [-> [ev0 [hd' [hlen' [hI' [hargs' [hct' [hc' [hfield' hsort']]]]]]]]]]]]]]]]]]]]].
   apply normal_instance_injective in ev0. subst v0.
   destruct (annotated_projection_unique hd hd') as [-> [-> [-> ->]]].
-  pose proof (hscrut Γ Δ c c' (tInd (proj_ind p) u params)
-    (tInd (proj_ind p) v params') sr sr' m3 hm hc hc' eScrut) as cScrut.
-  pose proof (normal_derivation_typing Σ _ hc) as htc.
+  (* The two scrutinees are compared at their OWN types, which the nodes'
+     stored inductive types need only be convertible to, so the comparison is
+     retyped at the left node's. *)
+  pose proof (hscrut Γ Δ c c' Tc Tc' src src' m3 hm hc hc' eScrut) as cScrut0.
+  pose proof (conversion_retype wfΣ cScrut0 hct) as cScrut.
+  pose proof hct as htc.
   pose proof (normal_derivation_typing Σ _ hargs) as hiL.
   pose proof (deep_args_sound_pairwise Σ Γ Δ params params' _ _ nparams m2
     hargs hargs' eParams hpar) as hpairs.
@@ -3423,15 +3427,15 @@ Proof.
   pose proof (normal_projection_field_instance_conv wfΣ hd
     (proj1 (normal_instance_eqb_spec Σ u v) eInst)
     (annotated_scrutinee_instance (proj1 (proj1 hd))
-       (normal_derivation_typing Σ _ hc'))
+       hct')
     htcu' hlen' hiR) as cMB.
   assert (htwΔ : typing Σ Δ (tProj p v params' field_sort c')
     (subst0 (c' :: List.rev params') (proj_type pd')@[v])).
   { eapply type_Proj;
       [exact hd
       |exact (annotated_scrutinee_instance (proj1 (proj1 hd))
-                (normal_derivation_typing Σ _ hc'))
-      |exact (normal_derivation_typing Σ _ hc')|exact hlen'|
+                hct')
+      |exact hct'|exact hlen'|
        exact (normal_derivation_typing Σ _ hargs')|
        exact (deep_type_has_type Σ _ _ _ _ hfield')|exact hsort']. }
   assert (htw : typing Σ Γ (tProj p v params' field_sort c')

@@ -87,5 +87,4 @@ theories/Conversion/PCUICNormalInjectivity.v
 theories/Conversion/PCUICNormalSound.v
 theories/Conversion/PCUICAlphaCase.v
 theories/Conversion/PCUICNormalComplete.v
-theories/Conversion/PCUICDeepNormalizationObstruction.v
 theories/PCUICCaseInstantiation.v

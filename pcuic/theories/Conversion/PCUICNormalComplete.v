@@ -1714,9 +1714,11 @@ Lemma neutral_app_unique
     (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
     Γ na sa sb A B f a n m X Y sx sy :
   isFixApp f = false ->
-  (forall nf nf' S S',
-    deep_neutral Σ Γ f nf (tProd na sa sb A B) S ->
-    deep_neutral Σ Γ f nf' (tProd na sa sb A B) S' ->
+  (* The head is neutral at the type ITS OWN head declares, which the two
+     derivations need not agree on, so the hypothesis quantifies both. *)
+  (forall nf nf' Tf Tf' S S',
+    deep_neutral Σ Γ f nf Tf S ->
+    deep_neutral Σ Γ f nf' Tf' S' ->
     normal_form_eqb Σ nf nf' = true) ->
   deep_neutral Σ Γ (tApp na sa sb A B f a) n X sx ->
   deep_neutral Σ Γ (tApp na sa sb A B f a) m Y sy ->
@@ -1728,12 +1730,12 @@ Proof.
   destruct (normal_derivation_neutral_app_form _ h' hf)
     as (nf' & nA' & nB' & narg' & ->).
   destruct (normal_derivation_neutral_app_inv h)
-    as (na0 & A0 & B0 & f0 & a0 & S & he & hr & hl & hfn & hA & hB & ha).
+    as (na0 & A0 & B0 & f0 & a0 & S & Tf & he & hr & hl & hft & hfn & hA & hB & ha).
   destruct (normal_derivation_neutral_app_inv h')
-    as (na1 & A1 & B1 & f1 & a1 & S' & he' & hr' & hl' & hfn' & hA' & hB' & ha').
+    as (na1 & A1 & B1 & f1 & a1 & S' & Tf' & he' & hr' & hl' & hft' & hfn' & hA' & hB' & ha').
   noconf he. noconf he'.
   eapply (neutral_app_components_unique htype hterm);
-    [exact (hfun _ _ _ _ hfn hfn')|eassumption..].
+    [exact (hfun _ _ _ _ _ _ hfn hfn')|eassumption..].
 Qed.
 
 Definition neutral_proj_form_property (j : normalization_judgment) : Type :=
@@ -1759,9 +1761,10 @@ Qed.
 Lemma neutral_proj_unique
     (hterm : DeepNormalUnique)
     Γ p u params s c n m X Y sx sy :
-  (forall nc nc' sr sr',
-    deep_neutral Σ Γ c nc (tInd p.(proj_ind) u params) sr ->
-    deep_neutral Σ Γ c nc' (tInd p.(proj_ind) u params) sr' ->
+  (* As at the application: the scrutinee is neutral at its own type. *)
+  (forall nc nc' Tc Tc' sr sr',
+    deep_neutral Σ Γ c nc Tc sr ->
+    deep_neutral Σ Γ c nc' Tc' sr' ->
     normal_form_eqb Σ nc nc' = true) ->
   deep_neutral Σ Γ (tProj p u params s c) n X sx ->
   deep_neutral Σ Γ (tProj p u params s c) m Y sy ->
@@ -1773,18 +1776,18 @@ Proof.
   destruct (normal_derivation_neutral_proj_form _ h')
     as (nparams' & nc' & ->).
   destruct (normal_derivation_neutral_proj_inv h)
-    as (u0 & params0 & c0 & md & id & cd & pd & sr & nI & nfield &
-        he & ei & hd & hlen & hI & hparams & hc & hfield & hs).
+    as (u0 & params0 & c0 & md & id & cd & pd & sr & nI & nfield & Tc & src &
+        he & ei & hd & hlen & hI & hparams & hct & hc & hfield & hs).
   destruct (normal_derivation_neutral_proj_inv h')
-    as (u1 & params1 & c1 & md' & id' & cd' & pd' & sr' & nI' & nfield' &
-        he' & ei' & hd' & hlen' & hI' & hparams' & hc' & hfield' & hs').
+    as (u1 & params1 & c1 & md' & id' & cd' & pd' & sr' & nI' & nfield' & Tc' & src' &
+        he' & ei' & hd' & hlen' & hI' & hparams' & hct' & hc' & hfield' & hs').
   noconf he. noconf he'.
   pose proof hd as hdg. pose proof hd' as hdg'.
   unshelve eapply declared_projection_to_gen in hdg, hdg'; tea.
   destruct (declared_projection_inj hdg hdg') as [<- [<- [<- <-]]].
   eapply (neutral_proj_components_unique hterm);
     [eassumption|eassumption|
-      exact (hscrut _ _ _ _ hc hc')].
+      exact (hscrut _ _ _ _ _ _ hc hc')].
 Qed.
 
 Definition type_unique_property (j : normalization_judgment) : Type :=
@@ -2215,13 +2218,13 @@ Proof.
   - intros m B s' hm. eapply neutral_const_unique; [econstructor; eassumption|exact hm].
   - intros m B0 s' hm.
     eapply (neutral_app_unique htype hterm); [exact e| | |exact hm].
-    + intros nf0 nf1 S0 S1 hf0 hf1.
+    + intros nf0 nf1 Tf0 Tf1 S0 S1 hf0 hf1.
       eapply normal_form_eqb_trans;
         [apply normal_form_eqb_sym; exact (IHh2 _ _ _ hf0)|exact (IHh2 _ _ _ hf1)].
     + eapply dn_neutral_app; eassumption.
   - intros m B s' hm.
     eapply (neutral_proj_unique hterm); [| |exact hm].
-    + intros nc0 nc1 sr0 sr1 hc0 hc1.
+    + intros nc0 nc1 Tc0 Tc1 sr0 sr1 hc0 hc1.
       eapply normal_form_eqb_trans;
         [apply normal_form_eqb_sym; exact (IHh4 _ _ _ hc0)|exact (IHh4 _ _ _ hc1)].
     + eapply dn_neutral_proj; eassumption.
