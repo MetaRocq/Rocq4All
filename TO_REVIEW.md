@@ -367,6 +367,42 @@ walk have to be peeled TOGETHER: `comp_args_cons_parts` is one inversion of
 both, which is what makes the type and the sort it returns the ones the
 derivation records rather than merely another presentation of them.
 
+**2026-10-01: the projection node, the three case nodes, and the two levels
+they needed.** The neutral judgement's remaining nodes except the fixed point,
+with the context and branch levels built on the way.
+
+The context level extends the BRIDGE rather than producing a conversion: two
+contexts whose forms agree let a comparison go under the binders a case opens,
+and the typings each declaration needs are the ones the two contexts' own well
+formedness carries, so it asks for nothing the certificate version does not.
+The branch level compares each body under the bridge its own branch context
+opens, and takes the typings in the shape `case_branch_typing` carries them,
+which is exactly what a case node's typing hands over.
+
+The four nodes read every typing they need off their own node's typing,
+`annotated_projection_inversion` and `annotated_case_parts`, where a
+certificate reads them off the derivation, and the assembly is the certificate
+development's, `normal_app_comparison_step_of_result_conv` for an application
+and `case_comparison_assembled` for a case, both of which take only
+comparisons and typings.
+
+Two findings. First, the two nodes at an IRRELEVANT inductive, the case on an
+inductive without constructors and the irrelevant singleton case, need nothing
+of their scrutinee's normal form: the scrutinee stands at an irrelevant
+inductive, so the two scrutinees are compared by PROOF IRRELEVANCE once the
+right one is retyped at the left's inductive type, which the parameter
+comparison gives through `cumul_Ind`. The certificate versions pass the
+scrutinee's normal comparison only because they have it.
+
+Second, a node's recorded sort and a typing's sort agree only up to the sort
+comparison, not on the nose: a branch's recorded sort is compared to the
+predicate's, and the one place that reads a recorded sort is proof
+irrelevance, which needs only that the sort is propositional. So the normal
+and weak-head properties now ask for `comp_sorted_at`, a typing at SOME sort
+comparable to the recorded one, which every consumer can supply and which the
+abstraction node turns back into a typing at the recorded sort using the sort's
+well formedness that its own rule carries.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
