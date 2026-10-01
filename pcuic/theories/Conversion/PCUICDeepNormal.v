@@ -315,6 +315,8 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (nfInd i (normal_instance u) nargs) S)
 | dn_type_neutral Γ A nA s s' S :
     wf_sort Σ s ->
+    (* The neutral stands at [tSort s'], whose own sort is its successor. *)
+    normal_sort_eqb Σ S (Sort.super s') = true ->
     normal_derivation (nj_whne Γ A) ->
     normal_derivation (nj_neutral Γ A nA (tSort s') S) ->
     normal_sort_eqb Σ s s' = true ->
@@ -375,6 +377,9 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
     normal_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
     normal_form_eqb Σ nI nT = true ->
+    (* The stored type and the computed one have equal forms, so their sorts
+       compare. *)
+    normal_sort_eqb Σ s sT = true ->
     normal_derivation (nj_normal_whnf Γ (tConstruct i k u args)
       (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
 (* Eta for a record, and the criterion is that the inductive IS a record,
@@ -404,9 +409,14 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
     normal_derivation (nj_type Γ T nT sT) ->
     normal_form_eqb Σ nI nT = true ->
+    (* As at a constructor node: equal forms, so comparable sorts. *)
+    normal_sort_eqb Σ s sT = true ->
     normal_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
+    (* The stored type and the inferred one have equal normal forms, so their
+       sorts compare too. *)
+    normal_sort_eqb Σ s s' = true ->
     normal_derivation (nj_type_whnf Γ A nA s) ->
     (match A with tProd _ _ _ _ _ => False | _ => True end) ->
     (forall i u args mdecl idecl, A = tInd i u args ->
@@ -416,7 +426,10 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_form_eqb Σ nA nA' = true ->
     normal_derivation (nj_normal_whnf Γ t n A nA s)
 | dn_neutral_rel Γ i decl s nA :
-    nth_error Γ i = Some decl -> normal_derivation (nj_whne Γ (tRel i)) ->
+    nth_error Γ i = Some decl ->
+    (* The declaration records the sort of its type, and lifting keeps it. *)
+    normal_sort_eqb Σ s decl.(decl_sort) = true ->
+    normal_derivation (nj_whne Γ (tRel i)) ->
     normal_derivation (nj_type Γ (lift0 (S i) decl.(decl_type)) nA s) ->
     normal_derivation (nj_neutral Γ (tRel i) (nfRel i)
       (lift0 (S i) decl.(decl_type)) s)
@@ -430,6 +443,14 @@ Inductive normal_derivation : normalization_judgment -> Type :=
 | dn_neutral_app Γ na sA sB A B f a S nf nA nB narg Tf nTf :
     normal_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
     isFixApp f = false -> isSortRel sA na.(binder_relevance) ->
+    (* The head is applied, so the type its own judgement stands at is a
+       PRODUCT, and that type's sort is the product sort the annotation's two
+       sorts build.  Neither is forced to be the node's own product, which is
+       what the comparison of the two normal forms below says instead; a head
+       whose type is let-headed is brought to this shape by [dn_neutral_red]. *)
+    (match Tf with tProd _ _ _ _ _ => True | _ => False end) ->
+    wf_sort Σ S ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
     normal_derivation (nj_neutral Γ f nf Tf S) ->
     normal_derivation (nj_type Γ Tf nTf S) ->
     normal_derivation (nj_type Γ A nA sA) ->
@@ -448,6 +469,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_type Γ (tInd p.(proj_ind) u params) nI sr) ->
     normal_derivation (nj_args Γ params
       (List.rev (subst_instance u (ind_params mdecl : context))) nparams) ->
+    (* The scrutinee is projected from, so the type its own judgement stands at
+       is an applied INDUCTIVE at a sort comparable to the stored one; which
+       inductive, instance and parameters is what the comparison of the two
+       normal forms below says. *)
+    (match Tc with tInd _ _ _ => True | _ => False end) ->
+    normal_sort_eqb Σ src sr = true ->
     normal_derivation (nj_neutral Γ c nc Tc src) ->
     normal_derivation (nj_type Γ Tc nTc src) ->
     normal_form_eqb Σ nI nTc = true ->
@@ -475,6 +502,11 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       idecl.(ind_ctors) brs nbs) ->
     normal_derivation (nj_type_whnf Γ
       (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sI) ->
+    (* As at a projection: the scrutinee is matched on, so the type its own
+       judgement stands at is an applied INDUCTIVE at a sort comparable to the
+       one the predicate's instance and parameters build. *)
+    (match Tc with tInd _ _ _ => True | _ => False end) ->
+    normal_sort_eqb Σ si sI = true ->
     normal_derivation (nj_neutral Γ c nc Tc si) ->
     normal_derivation (nj_type Γ Tc nTc si) ->
     normal_form_eqb Σ nI nTc = true ->
@@ -542,6 +574,12 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     normal_derivation (nj_neutral Γ t n A' s)
 | dn_spine_nil Γ h T : normal_derivation (nj_spine Γ h T [] nfNil T)
 | dn_spine_cons Γ h a args nA nB narg nargs T' T nT sT :
+    (* The incoming type's sort is the product sort this step's annotation
+       builds.  Unlike [dn_neutral_app] the type itself is NOT required to be a
+       product, because a spine starts at a definition's declared type, which
+       may be let-headed, and nothing re-indexes a spine's incoming type. *)
+    normal_sort_eqb Σ sT
+      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
     normal_derivation (nj_type Γ T nT sT) ->
     isSortRel a.(aa_sdom) a.(aa_name).(binder_relevance) ->
     normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->

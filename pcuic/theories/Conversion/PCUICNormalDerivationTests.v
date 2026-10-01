@@ -67,6 +67,7 @@ Lemma test_head : deep_neutral Σ test_Γ (tRel 1) (nfRel 1) test_P test_PS.
 Proof.
   eapply dn_neutral_rel with (decl := vass test_na test_PS test_P).
   - reflexivity.
+  - apply normal_sort_eqb_refl.
   - apply dn_whne_rel. reflexivity.
   - apply test_inferred_type.
 Qed.
@@ -79,11 +80,13 @@ Proof.
   - apply dn_red_term; [apply dn_red_refl|].
     apply dn_whnf_ne. apply dn_whne_rel. reflexivity.
   - eapply dn_normal_neutral.
+    + apply normal_sort_eqb_refl.
     + apply test_domain_whnf.
     + exact I.
     + intros i u args mdecl idecl e. discriminate e.
     + eapply dn_neutral_rel with (decl := vass test_na test_U (tSort sProp)).
       * reflexivity.
+      * apply normal_sort_eqb_refl.
       * apply dn_whne_rel. reflexivity.
       * apply test_domain.
     + apply test_domain.
@@ -101,6 +104,11 @@ Proof.
   - apply dn_whne_app; [apply dn_whne_rel; reflexivity|reflexivity].
   - reflexivity.
   - reflexivity.
+  (* the head's type IS a product, and its sort IS the product sort the
+     application's two stored sorts build *)
+  - exact I.
+  - exact hPS.
+  - apply normal_sort_eqb_refl.
   - apply test_head.
   - apply test_inferred_type.
   - apply test_domain.
@@ -118,6 +126,7 @@ Proof.
     apply dn_whnf_ne. apply dn_whne_app;
       [apply dn_whne_rel; reflexivity|reflexivity].
   - eapply dn_normal_neutral.
+    + apply normal_sort_eqb_refl.
     + apply test_domain_whnf.
     + exact I.
     + intros i u args mdecl idecl e. discriminate e.
