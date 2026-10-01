@@ -2779,8 +2779,8 @@ Qed.
 
 Lemma normal_eta_app_component_transport {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ)
-    Γ na sa sb Dom Dom' Cod Cod' nCod g :
-  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+    Γ na sa sb Dom Dom' Cod Cod' g :
+  typing Σ (Γ ,, vass na sa Dom) Cod (tSort sb) ->
   typing Σ Γ g (tProd na sa sb Dom Cod) ->
   cumulSpec0 typing Σ Γ Conv Dom Dom' (tSort sa) ->
   cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv Cod Cod' (tSort sb) ->
@@ -2788,8 +2788,7 @@ Lemma normal_eta_app_component_transport {cf : checker_flags}
     (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 g) (tRel 0))
     (tApp na sa sb (lift0 1 Dom') (lift 1 1 Cod') (lift0 1 g) (tRel 0)) Cod.
 Proof.
-  intros hCod hg cDom cCod.
-  pose proof (deep_type_has_type Σ _ _ _ _ hCod) as tCod.
+  intros tCod hg cDom cCod.
   pose proof (typing_wf_local tCod) as hw.
   pose proof (weakening_typing (wfΣ := wfΣ)
     (Γ := Γ) (Γ' := [vass na sa Dom])
@@ -2819,13 +2818,13 @@ Proof.
     exact (cumul_Refl typing Σ _ Conv _ _ hgLift)|
     exact (cumul_Refl typing Σ _ Conv _ _ hRel)].
   - exact (typing_wf_sort wfΣ (unlift_TypUniv hjLift)).
-  - exact (typing_wf_sort wfΣ (deep_type_has_type Σ _ _ _ _ hCod)).
+  - exact (typing_wf_sort wfΣ tCod).
 Qed.
 
 Lemma normal_eta_app_annotation_alpha {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ)
-    Γ na na' sa sb sa' sb' Dom Dom' Cod Cod' nCod g :
-  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+    Γ na na' sa sb sa' sb' Dom Dom' Cod Cod' g :
+  typing Σ (Γ ,, vass na sa Dom) Cod (tSort sb) ->
   cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv Cod Cod' (tSort sb) ->
   eq_binder_annot na na' ->
   normal_sort_eqb Σ sa sa' = true ->
@@ -2842,12 +2841,11 @@ Lemma normal_eta_app_annotation_alpha {cf : checker_flags}
     (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
       (lift0 1 g) (tRel 0)) Cod.
 Proof.
-  intros hCod cCod er eSA eSB hInter hActual.
+  intros tCod cCod er eSA eSB hInter hActual.
   assert (hActualCod : typing Σ (Γ ,, vass na sa Dom)
     (tApp na' sa' sb' (lift0 1 Dom') (lift 1 1 Cod')
       (lift0 1 g) (tRel 0)) Cod).
-  { eapply type_Cumul; [exact hActual|
-      exact (deep_type_has_type Σ _ _ _ _ hCod)|].
+  { eapply type_Cumul; [exact hActual|exact tCod|].
     now apply cumul_Sym. }
   (* the two nodes differ in their annotations alone, which is the
      application's own congruence *)
@@ -2858,12 +2856,12 @@ Qed.
 
 Lemma normal_lambda_eta_from_components {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ)
-    Γ na na' sa sb sa' sb' Dom Dom' Cod Cod' nCod f g S S' :
+    Γ na na' sa sb sa' sb' Dom Dom' Cod Cod' f g S S' :
   typing Σ Γ f (tProd na sa sb Dom Cod) ->
   typing Σ Γ g (tProd na' sa' sb' Dom' Cod') ->
   typing Σ Γ (tProd na sa sb Dom Cod) (tSort S) ->
   typing Σ Γ (tProd na' sa' sb' Dom' Cod') (tSort S') ->
-  deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ->
+  typing Σ (Γ ,, vass na sa Dom) Cod (tSort sb) ->
   eq_binder_annot na na' ->
   normal_sort_eqb Σ sa sa' = true ->
   normal_sort_eqb Σ sb sb' = true ->
@@ -2883,18 +2881,17 @@ Lemma normal_lambda_eta_from_components {cf : checker_flags}
 Proof.
   intros tf tg tPi tPi' hCod er eSA eSB eS eS' cDom cCod
     tActual cBody.
-  pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hCod)) as hwL.
+  pose proof (typing_wf_local hCod) as hwL.
   pose proof (All_local_env_tip hwL).2 as hj.
   pose proof (normal_product_comparison_from_components wfΣ
-    hj tPi tPi' (deep_type_has_type Σ _ _ _ _ hCod)
-    er cDom cCod eSA eSB eS eS') as cPi.
+    hj tPi tPi' hCod er cDom cCod eSA eSB eS eS') as cPi.
   assert (tgLeft : typing Σ Γ g (tProd na sa sb Dom Cod)).
   { eapply type_Cumul; [exact tg|exact tPi|now apply cumul_Sym]. }
   pose proof (normal_eta_app_component_transport wfΣ Γ na sa sb
-    Dom Dom' Cod Cod' nCod g hCod tgLeft cDom cCod) as cComponents.
+    Dom Dom' Cod Cod' g hCod tgLeft cDom cCod) as cComponents.
   pose proof (cumul_typing wfΣ _ _ _ _ _ cComponents).2 as tIntermediate.
   pose proof (normal_eta_app_annotation_alpha wfΣ Γ na na'
-    sa sb sa' sb' Dom Dom' Cod Cod' nCod g
+    sa sb sa' sb' Dom Dom' Cod Cod' g
     hCod cCod er eSA eSB tIntermediate tActual) as cAlpha.
   assert (cCanonical : cumulSpec0 typing Σ (Γ ,, vass na sa Dom) Conv
     (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
@@ -2903,7 +2900,7 @@ Proof.
     eapply cumul_Trans; [exact (typing_closed_context tBody)|exact cBody|].
     eapply cumul_Trans; [exact (typing_closed_context tBody)|
       now apply cumul_Sym|now apply cumul_Sym]. }
-  eapply cumul_η_fun; [exact hj|exact (deep_type_has_type Σ _ _ _ _ hCod)|
+  eapply cumul_η_fun; [exact hj|exact hCod|
     exact tf|exact tgLeft|exact cCanonical].
 Qed.
 
@@ -3324,8 +3321,9 @@ Proof.
   pose proof (normal_ctx_bridge_typing wfΣ hm tg) as tgΓ.
   pose proof (normal_ctx_bridge_typing wfΣ hm tPi') as tPiΓ.
   exact (normal_lambda_eta_from_components wfΣ Γ na na'
-    sa sb sa' sb' Dom Dom' Cod Cod' nCod f g S S'
-    tf tgΓ tPi tPiΓ hCod eRel eSA eSB eS eS' cDom cCod tActual cBody).
+    sa sb sa' sb' Dom Dom' Cod Cod' f g S S'
+    tf tgΓ tPi tPiΓ (deep_type_has_type Σ _ _ _ _ hCod)
+    eRel eSA eSB eS eS' cDom cCod tActual cBody).
 Qed.
 
 Theorem deep_normal_lambda_context_comparison_step

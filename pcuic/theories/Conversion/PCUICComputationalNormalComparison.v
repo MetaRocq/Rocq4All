@@ -30,7 +30,9 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCases
   PCUICWfUniverses PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICGlobalEnv
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
-  PCUICConversionChain PCUICEndpointTyping PCUICClosedTyp PCUICTelescopeWf.
+  PCUICConversionChain PCUICEndpointTyping PCUICClosedTyp PCUICTelescopeWf
+  PCUICSigmaCalculus.
+From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
   PCUICNormalInjectivity PCUICComputationalNormalSound.
@@ -72,14 +74,35 @@ Definition CompNormalComparisonAt (n : normal_form) : Type :=
     normal_form_eqb Σ n m = true ->
     typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
 
-Definition CompNeutralComparisonAt (n : normal_form) : Type :=
-  forall Γ Δ t u A B s s' m,
+(** The weak-head layer of the normal judgement, asked exactly what the
+    normal layer is: the reduction bridge below is what connects them. *)
+Definition CompWhnfComparisonAt (n : normal_form) : Type :=
+  forall Γ Δ t u A B m nA mA s s' T,
     normal_ctx_bridge Σ Γ Δ ->
-    deep_neutral Σ Γ t n A s -> deep_neutral Σ Δ u m B s' ->
+    deep_normal_whnf Σ Γ t n A nA s -> deep_normal_whnf Σ Δ u m B mA s' ->
     typing Σ Γ A (tSort s) -> typing Σ Δ B (tSort s') ->
     typing Σ Γ t A -> typing Σ Δ u B ->
     normal_form_eqb Σ n m = true ->
-    cumulSpec0 typing Σ Γ Conv t u A.
+    typing Σ Γ t T -> cumulSpec0 typing Σ Γ Conv t u T.
+
+(** A neutral node is asked less than a normal one, and this is where the
+    computational relation departs from the certificate development.  A
+    certificate's neutral node carries the typing of its own stored type, so its
+    comparison concludes there; a computational one carries nothing, and every
+    neutral rule reads what it needs off the TERM's typing by inversion, exactly
+    as the reduction layer does.  So the property takes a target type for each
+    side and concludes at the left one, and a consumer passes whichever type it
+    has a typing for.  That is also what lets a normal node use it: the stored
+    type of the node and the type of the neutral under it agree only up to
+    conversion, and a computational derivation does not prove that, so the
+    consumer never has to mention the neutral's own type. *)
+Definition CompNeutralComparisonAt (n : normal_form) : Type :=
+  forall Γ Δ t u A B s s' m T T',
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_neutral Σ Γ t n A s -> deep_neutral Σ Δ u m B s' ->
+    normal_form_eqb Σ n m = true ->
+    typing Σ Γ t T -> typing Σ Δ u T' ->
+    cumulSpec0 typing Σ Γ Conv t u T.
 
 (** ** What the relation says about its own forms
 
@@ -318,8 +341,437 @@ Proof.
   rw er. exact ep.
 Qed.
 
+(** ** The term level
+
+    The nodes below follow the same plan as the type level: an inversion that
+    extracts the node's parts with no typing, the typings read off the
+    hypotheses, and a relation-independent core to build the conversion. *)
+
+(** A weak-head normal form is never a proof: the proof rule concludes at the
+    normal judgement, not at the weak-head one.  This is what lets an inversion
+    at a form other than [nfProof] discard the proof rule, and an inversion at
+    [nfProof] discard the reduction rule. *)
+Definition comp_proof_prop (j : normalization_judgment) : Type :=
+  match j with
+  | nj_normal Γ t n A nA s => forall p, n = nfProof p ->
+      deep_type Σ Γ A p sProp × nA = p × s = sProp
+  | nj_normal_whnf _ _ n _ _ _ | nj_neutral _ _ n _ _ =>
+      forall p, n = nfProof p -> False
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_proof {j} (h : normal_derivation Σ j) :
+  comp_proof_prop j.
+Proof.
+  induction h; cbn [comp_proof_prop] in *; try exact tt;
+    try (intros ? ?; congruence); try assumption.
+  intros q eq0. injection eq0 as eq1. subst q.
+  exact (h, (eq_refl, eq_refl)).
+Qed.
+
+Definition proof_form (n : normal_form) : bool :=
+  match n with nfProof _ => true | _ => false end.
+
+Lemma comp_not_proof_eqb {n m} :
+  proof_form n = false -> normal_form_eqb Σ n m = true ->
+  proof_form m = false.
+Proof. destruct n, m; cbn [proof_form normal_form_eqb]; congruence. Qed.
+
+Lemma comp_nfProof_eqb_shape {p m} :
+  normal_form_eqb Σ (nfProof p) m = true -> ∑ q, m = nfProof q.
+Proof.
+  destruct m; cbn [normal_form_eqb]; try discriminate.
+  intros _. eexists. reflexivity.
+Qed.
+
+(** ** The reduction bridge at the term level
+
+    A normal node at a form other than [nfProof] reduces its type and its term
+    and then normalizes the reduct.  The term's reduction is sound at ANY type
+    the term has, since the reduction layer never looks at one, so the reduct's
+    typing comes from the type's reduction and the hypotheses alone. *)
+Lemma comp_deep_normal_red_inv {Γ t n A nA s} :
+  proof_form n = false ->
+  deep_normal Σ Γ t n A nA s ->
+  ∑ t' A', deep_red_type Σ Γ A A' s × deep_red_term Σ Γ t t' A' s ×
+    deep_normal_whnf Σ Γ t' n A' nA s.
+Proof.
+  intros hn h. unfold deep_normal in h. depelim h.
+  - eexists; eexists. split; [eassumption|]. split; eassumption.
+  - cbn [proof_form] in hn. discriminate hn.
+Qed.
+
+Lemma comp_deep_red_term_conv {Γ t t' A s T} :
+  deep_red_term Σ Γ t t' A s -> typing Σ Γ t T ->
+  typing Σ Γ t' T × cumulSpec0 typing Σ Γ Conv t t' T.
+Proof.
+  intro h. unfold deep_red_term in h. depelim h. intro ht.
+  match goal with
+  | hr : normal_derivation _ (nj_red _ _ _) |- _ =>
+    exact (whred_comparison_sound wfΣ hInj hGuard hProj hr ht)
+  end.
+Qed.
+
+(** The triangle the two reductions close.  This is the certificate
+    development's [deep_normal_context_conversion_of_reducts] with the two
+    reductions' soundness supplied rather than read off certificates, so the
+    body is the same and mentions no relation. *)
+Lemma comp_conversion_of_reducts {Γ Δ t u t' u' TL TR T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  typing Σ Γ t TL -> cumulSpec0 typing Σ Γ Conv t t' TL ->
+  typing Σ Δ u TR -> cumulSpec0 typing Σ Δ Conv u u' TR ->
+  cumulSpec0 typing Σ Γ Conv t' u' TL ->
+  typing Σ Γ t T ->
+  cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros hm htTL cT huTR cW cMid hT.
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cW) as cWΓ.
+  pose proof (cumul_Trans typing Σ Γ Conv t t' u' TL
+    (typing_closed_context htTL) cT cMid) as cTW'.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cTW').2 as hu'TL.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cWΓ).2 as hu'TR.
+  pose proof (conversion_along_cumul_path Γ Conv u u' TR TL
+    (typing_unique_path wfΣ Γ u' TR TL hu'TR hu'TL) cWΓ) as cWTL.
+  pose proof (cumul_Trans typing Σ Γ Conv t u' u TL
+    (typing_closed_context htTL) cTW'
+    (cumul_Sym typing Σ Γ Conv u u' TL cWTL)) as cTWTL.
+  exact (conversion_along_cumul_path Γ Conv t u TL T
+    (typing_unique_path wfΣ Γ t TL T htTL hT) cTWTL).
+Qed.
+
+Theorem comp_normal_of_whnf {n} :
+  proof_form n = false ->
+  CompWhnfComparisonAt n -> CompNormalComparisonAt n.
+Proof.
+  intros hn hW Γ Δ t u A B m nA mA s s' T hm hnt hnu hA hB htA huB e hT.
+  pose proof (comp_not_proof_eqb hn e) as hm'.
+  destruct (comp_deep_normal_red_inv hn hnt) as [t' [A' [hrA [hrT hWt]]]].
+  destruct (comp_deep_normal_red_inv hm' hnu) as [u' [B' [hrB [hrU hWu]]]].
+  destruct (comp_deep_red_type_conv hrA hA) as [hA' cAA'].
+  destruct (comp_deep_red_type_conv hrB hB) as [hB' cBB'].
+  assert (htA' : typing Σ Γ t A')
+    by (eapply type_Cumul; [exact htA|exact hA'|exact cAA']).
+  assert (huB' : typing Σ Δ u B')
+    by (eapply type_Cumul; [exact huB|exact hB'|exact cBB']).
+  destruct (comp_deep_red_term_conv hrT htA') as [ht' ctt'].
+  destruct (comp_deep_red_term_conv hrU huB') as [hu' cuu'].
+  pose proof (hW Γ Δ t' u' A' B' m nA mA s s' A'
+    hm hWt hWu hA' hB' ht' hu' e ht') as cMid.
+  exact (comp_conversion_of_reducts hm htA' ctt' huB' cuu' cMid hT).
+Qed.
+
+(** ** The proof node
+
+    Two proofs of two propositions with equal forms.  The propositions are
+    compared by the type level, the right proof is retyped at the left
+    proposition, and proof irrelevance concludes. *)
+Theorem comp_normal_proof_comparison {p} :
+  CompTypeComparisonAt p -> CompNormalComparisonAt (nfProof p).
+Proof.
+  intros hp Γ Δ t u A B m nA mA s s' T hm hnt hnu hA hB htA huB e hT.
+  destruct (comp_nfProof_eqb_shape e) as [q ->].
+  destruct (normal_derivation_comp_proof hnt p eq_refl) as [hAp [enA es]].
+  destruct (normal_derivation_comp_proof hnu q eq_refl) as [hBq [emA es']].
+  subst s s'.
+  cbn [normal_form_eqb] in e.
+  pose proof (hp Γ Δ A B q sProp sProp hm hAp hBq hA hB e) as cAB.
+  pose proof (normal_ctx_bridge_typing wfΣ hm huB) as huBΓ.
+  assert (huA : typing Σ Γ u A).
+  { eapply type_Cumul; [exact huBΓ|exact hA|now apply cumul_Sym]. }
+  assert (hirr : is_irrelevant typing Σ Γ A).
+  { exists sProp. split; [exact hA|reflexivity]. }
+  assert (cProof : cumulSpec0 typing Σ Γ Conv t u A)
+    by now apply cumul_PI.
+  exact (conversion_along_cumul_path Γ Conv t u A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cProof).
+Qed.
+
+(** ** A sort as a term *)
+Lemma comp_deep_normal_whnf_sort_inv {Γ t a A nA s} :
+  deep_normal_whnf Σ Γ t (nfSort a) A nA s ->
+  ∑ S, (t = tSort a) × (A = tSort S) × (nA = nfSort S) ×
+    normal_sort_eqb Σ S (Sort.super a) = true.
+Proof.
+  intro h. unfold deep_normal_whnf in h. depelim h; try discriminate.
+  - match goal with H : nfSort _ = nfSort _ |- _ => injection H as eA end.
+    subst a. exists S. repeat split; try reflexivity. assumption.
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfSort _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_sort_comparison {a} : CompWhnfComparisonAt (nfSort a).
+Proof.
+  intros Γ Δ t u A B m nA mA s s' T hm ht hu hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct (comp_deep_normal_whnf_sort_inv ht) as [S [-> [-> [-> eS]]]].
+  destruct (comp_deep_normal_whnf_sort_inv hu) as [S' [-> [-> [-> eS']]]].
+  assert (eSuper : normal_sort_eqb Σ (Sort.super a) (Sort.super s0) = true).
+  { apply normal_sort_eqb_spec, compare_sort_super'.
+    now apply normal_sort_eqb_spec. }
+  assert (eSS' : normal_sort_eqb Σ S S' = true).
+  { eapply normal_sort_eqb_trans; [exact eS|].
+    eapply normal_sort_eqb_trans; [exact eSuper|].
+    now apply normal_sort_eqb_sym. }
+  pose proof (normal_ctx_bridge_typing wfΣ hm huB) as huBΓ.
+  pose proof (typing_wf_sort wfΣ htA) as wS.
+  pose proof (typing_retype_sort_eqb wfΣ wS eSS' huBΓ) as huS.
+  pose proof (normal_atoms_eqb_sound wfΣ Γ (nfSort a) (nfSort s0)
+    (tSort a) (tSort s0) (tSort S) htA huS eq_refl eq_refl e) as cab.
+  exact (conversion_along_cumul_path Γ Conv (tSort a) (tSort s0) (tSort S) T
+    (typing_unique_path wfΣ Γ (tSort a) (tSort S) T htA hT) cab).
+Qed.
+
+(** ** A product as a term
+
+    Its comparison is the type level's, carried to the term judgement: the
+    product's own sort is the type both sides are normalized at, and the node
+    holds exactly the parts the type rule holds. *)
+Lemma comp_deep_type_of_whnf {Γ A n S} :
+  whnf Σ Γ A -> deep_type_whnf Σ Γ A n S -> deep_type Σ Γ A n S.
+Proof.
+  intros hw h.
+  eapply dn_type_red; [eapply dn_red_type; [apply dn_red_refl|exact hw]|exact h].
+Qed.
+
+Lemma comp_deep_normal_whnf_prod_inv {Γ t r sa sb nD nC A nA s} :
+  deep_normal_whnf Σ Γ t (nfProd r sa sb nD nC) A nA s ->
+  ∑ na Dom Cod S,
+    (t = tProd na sa sb Dom Cod) × (na.(binder_relevance) = r) ×
+    (A = tSort S) × (nA = nfSort S) ×
+    isSortRel sa na.(binder_relevance) ×
+    normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true ×
+    deep_type Σ Γ Dom nD sa ×
+    deep_type Σ (Γ ,, vass na sa Dom) Cod nC sb.
+Proof.
+  intro h. unfold deep_normal_whnf in h. depelim h; try discriminate.
+  - match goal with
+    | H : nfProd _ _ _ _ _ = nfProd _ _ _ _ _ |- _ =>
+      injection H as er esa esb eD eC
+    end.
+    subst r sa sb nD nC.
+    exists na, A0, B, S.
+    exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (e, (e0, (h2, h3))))))).
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfProd _ _ _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_product_comparison {r sa sb nD nC} :
+  CompTypeComparisonAt nD -> CompTypeComparisonAt nC ->
+  CompWhnfComparisonAt (nfProd r sa sb nD nC).
+Proof.
+  intros hDom hCod Γ Δ t u A B m nA mA s s' T hm ht hu hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct (comp_deep_normal_whnf_prod_inv ht)
+    as [na [Dom [Cod [S [-> [er [-> [-> [hrel [eS [hD hC]]]]]]]]]]].
+  destruct (comp_deep_normal_whnf_prod_inv hu)
+    as [na' [Dom' [Cod' [S' [-> [er' [-> [-> [hrel' [eS' [hD' hC']]]]]]]]]]].
+  subst r r0.
+  pose proof (typing_wf_sort wfΣ htA) as wS.
+  pose proof (typing_wf_sort wfΣ huB) as wS'.
+  assert (hAt : deep_type Σ Γ (tProd na sa sb Dom Cod)
+    (nfProd na.(binder_relevance) sa sb nD nC) S).
+  { apply comp_deep_type_of_whnf; [apply dn_whnf_prod|].
+    eapply dn_type_prod; [exact wS|exact hrel|exact eS|exact hD|exact hC]. }
+  assert (hBt : deep_type Σ Δ (tProd na' domain_sort codomain_sort Dom' Cod')
+    (nfProd na'.(binder_relevance) domain_sort codomain_sort m1 m2) S').
+  { apply comp_deep_type_of_whnf; [apply dn_whnf_prod|].
+    eapply dn_type_prod; [exact wS'|exact hrel'|exact eS'|exact hD'|exact hC']. }
+  pose proof (comp_type_product_comparison hDom hCod Γ Δ
+    (tProd na sa sb Dom Cod)
+    (tProd na' domain_sort codomain_sort Dom' Cod')
+    (nfProd na'.(binder_relevance) domain_sort codomain_sort m1 m2) S S'
+    hm hAt hBt htA huB e) as cProd.
+  exact (conversion_along_cumul_path Γ Conv (tProd na sa sb Dom Cod)
+    (tProd na' domain_sort codomain_sort Dom' Cod') (tSort S) T
+    (typing_unique_path wfΣ Γ (tProd na sa sb Dom Cod) (tSort S) T htA hT)
+    cProd).
+Qed.
+
+(** ** A neutral term
+
+    The neutral property concludes at whichever type its consumer has a typing
+    for, so the node passes its own stored type and never has to relate it to
+    the type the neutral derivation carries. *)
+Lemma comp_deep_normal_whnf_neutral_inv {Γ t n A nA s} :
+  neutral_nf n = true -> deep_normal_whnf Σ Γ t n A nA s ->
+  ∑ A' s', deep_neutral Σ Γ t n A' s'.
+Proof.
+  intros hn h. unfold deep_normal_whnf in h.
+  depelim h; cbn [neutral_nf] in hn; try discriminate hn.
+  exists A', s'. assumption.
+Qed.
+
+Theorem comp_whnf_of_neutral {n} :
+  neutral_nf n = true -> CompNeutralComparisonAt n -> CompWhnfComparisonAt n.
+Proof.
+  intros hn hNe Γ Δ t u A B m nA mA s s' T hm ht hu hA hB htA huB e hT.
+  destruct (comp_deep_normal_whnf_neutral_inv hn ht) as [AL [sL hL]].
+  destruct (comp_deep_normal_whnf_neutral_inv
+    (neutral_nf_eqb Σ n m hn e) hu) as [AR [sR hR]].
+  pose proof (hNe Γ Δ t u AL AR sL sR m A B hm hL hR e htA huB) as cMid.
+  exact (conversion_along_cumul_path Γ Conv t u A T
+    (typing_unique_path wfΣ Γ t A T htA hT) cMid).
+Qed.
+
+(** ** Eta for functions
+
+    The node holds a function in weak-head normal form at a product, and what
+    it normalizes is the function's ETA EXPANSION in the extended context.  The
+    certificate development reads that expansion's typing off its derivation;
+    here it is built from the function's own typing, which is what
+    [comp_eta_expansion_typing] does. *)
+Lemma comp_subst_rel0_lift_id (M : term) : (lift 1 1 M) {0 := tRel 0} = M.
+Proof.
+  unfold subst1. change 1 with (Datatypes.S 0) at 2.
+  rw (subst_reli_lift_id 0 0 M (le_n 0)). apply lift0_id.
+Qed.
+
+Lemma comp_eta_expansion_typing {Γ na sA sB Dom Cod f S} :
+  typing Σ Γ (tProd na sA sB Dom Cod) (tSort S) ->
+  typing Σ Γ f (tProd na sA sB Dom Cod) ->
+  typing Σ (Γ ,, vass na sA Dom)
+    (tApp na sA sB (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0)) Cod.
+Proof.
+  intros hPi hf.
+  pose proof (inversion_Prod_codom hPi) as tCod.
+  pose proof (typing_wf_local tCod) as hw.
+  pose proof (weakening_typing (wfΣ := wfΣ) (Γ := Γ)
+    (Γ' := [vass na sA Dom]) (Γ'' := [vass na sA Dom]) hw tCod) as tCodLift.
+  cbn in tCodLift.
+  pose proof (All_local_env_tip (typing_wf_local tCodLift)).2 as hjLift.
+  pose proof (weakening Σ Γ [vass na sA Dom] f (tProd na sA sB Dom Cod)
+    wfΣ hw hf) as hfLift.
+  cbn in hfLift.
+  pose proof (type_Rel Σ _ 0 (vass na sA Dom) hw eq_refl) as hRel.
+  cbn in hRel.
+  pose proof (type_App Σ (Γ ,, vass na sA Dom) (lift0 1 f) na
+    (lift0 1 Dom) (lift 1 1 Cod) sA sB (tRel 0)
+    hjLift tCodLift hfLift hRel) as happ.
+  rw comp_subst_rel0_lift_id in happ. exact happ.
+Qed.
+
+Lemma comp_deep_normal_whnf_lambda_inv {Γ f r sa sb nDom nCod nBody T nT S} :
+  deep_normal_whnf Σ Γ f (nfLambda r sa sb nDom nCod nBody) T nT S ->
+  ∑ na Dom Cod,
+    (T = tProd na sa sb Dom Cod) × (nT = nfProd r sa sb nDom nCod) ×
+    (na.(binder_relevance) = r) ×
+    normal_sort_eqb Σ S (Sort.sort_of_product sa sb) = true ×
+    deep_type Σ Γ Dom nDom sa ×
+    deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ×
+    deep_normal Σ (Γ ,, vass na sa Dom)
+      (tApp na sa sb (lift0 1 Dom) (lift 1 1 Cod) (lift0 1 f) (tRel 0))
+      nBody Cod nCod sb.
+Proof.
+  intro h. unfold deep_normal_whnf in h. depelim h; try discriminate.
+  - match goal with
+    | H : nfLambda _ _ _ _ _ _ = nfLambda _ _ _ _ _ _ |- _ =>
+      injection H as er esa esb eD eC eB
+    end.
+    subst r sa sb nDom nCod nBody.
+    exists na, A, B.
+    exact (eq_refl, (eq_refl, (eq_refl, (e0, (h2, (h3, h4)))))).
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfLambda _ _ _ _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_lambda_comparison {r sa sb nDom nCod nBody} :
+  CompTypeComparisonAt nDom -> CompTypeComparisonAt nCod ->
+  CompNormalComparisonAt nBody ->
+  CompWhnfComparisonAt (nfLambda r sa sb nDom nCod nBody).
+Proof.
+  intros hDomain hCodomain hBody
+    Γ Δ f g A B m nA mA s s' T hm hl hr hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct (comp_deep_normal_whnf_lambda_inv hl)
+    as [na [Dom [Cod [-> [-> [er [eS [hDom [hCod hBodyL]]]]]]]]].
+  destruct (comp_deep_normal_whnf_lambda_inv hr)
+    as [na' [Dom' [Cod' [-> [-> [er' [eS' [hDom' [hCod' hBodyR]]]]]]]]].
+  subst r r0.
+  apply andb_true_iff in e as [ePi eBody].
+  apply andb_true_iff in ePi as [e0 eCod].
+  apply andb_true_iff in e0 as [e1 eDom].
+  apply andb_true_iff in e1 as [e2 eSB].
+  apply andb_true_iff in e2 as [eRel eSA].
+  apply eqb_eq in eRel.
+  pose proof (inversion_Prod_codom hA) as tCod.
+  pose proof (inversion_Prod_codom hB) as tCod'.
+  pose proof (typing_wf_local tCod) as hwL.
+  pose proof (typing_wf_local tCod') as hwR.
+  pose proof (All_local_env_tip hwL).2 as hj.
+  pose proof (All_local_env_tip hwR).2 as hj'.
+  pose proof (hDomain Γ Δ Dom Dom' _ _ _ hm hDom hDom'
+    (ept_vass_typ hj) (ept_vass_typ hj') eDom) as cDom.
+  assert (eRel' : eq_binder_annot na na').
+  { unfold eq_binder_annot. congruence. }
+  pose proof (normal_ctx_bridge_vass wfΣ hm hwL hwR eRel' cDom eSA) as hmBody.
+  pose proof (hCodomain _ _ Cod Cod' _ _ _ hmBody hCod hCod' tCod tCod' eCod)
+    as cCod.
+  pose proof (comp_eta_expansion_typing hA htA) as tBodyL.
+  pose proof (comp_eta_expansion_typing hB huB) as tBodyR.
+  pose proof (hBody _ _ _ _ Cod Cod' _ _ _ _ _ Cod
+    hmBody hBodyL hBodyR tCod tCod' tBodyL tBodyR eBody tBodyL) as cBody.
+  pose proof (normal_ctx_bridge_typing wfΣ hmBody tBodyR) as tActual.
+  pose proof (normal_ctx_bridge_typing wfΣ hm huB) as tgΓ.
+  pose proof (normal_ctx_bridge_typing wfΣ hm hB) as tPiΓ.
+  pose proof (normal_lambda_eta_from_components wfΣ Γ na na' sa sb _ _
+    Dom Dom' Cod Cod' f g s s' htA tgΓ hA tPiΓ tCod
+    eRel' eSA eSB eS eS' cDom cCod tActual cBody) as cFin.
+  exact (conversion_along_cumul_path Γ Conv f g (tProd na sa sb Dom Cod) T
+    (typing_unique_path wfΣ Γ f (tProd na sa sb Dom Cod) T htA hT) cFin).
+Qed.
+
+(** ** The term level, assembled for the nodes it covers *)
+Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
+Proof.
+  apply comp_normal_of_whnf; [reflexivity|exact comp_whnf_sort_comparison].
+Qed.
+
+Corollary comp_normal_product_comparison {r sa sb nD nC} :
+  CompTypeComparisonAt nD -> CompTypeComparisonAt nC ->
+  CompNormalComparisonAt (nfProd r sa sb nD nC).
+Proof.
+  intros hD hC. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_product_comparison hD hC)].
+Qed.
+
+Corollary comp_normal_lambda_comparison {r sa sb nDom nCod nBody} :
+  CompTypeComparisonAt nDom -> CompTypeComparisonAt nCod ->
+  CompNormalComparisonAt nBody ->
+  CompNormalComparisonAt (nfLambda r sa sb nDom nCod nBody).
+Proof.
+  intros hD hC hB. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_lambda_comparison hD hC hB)].
+Qed.
+
+Corollary comp_normal_of_neutral {n} :
+  neutral_nf n = true -> CompNeutralComparisonAt n ->
+  CompNormalComparisonAt n.
+Proof.
+  intros hn hNe. apply comp_normal_of_whnf;
+    [destruct n; cbn [neutral_nf] in hn; try discriminate hn; reflexivity|].
+  exact (comp_whnf_of_neutral hn hNe).
+Qed.
+
 End Comparison.
 End ComputationalComparison.
 
 Print Assumptions ComputationalComparison.comp_type_sort_comparison.
 Print Assumptions ComputationalComparison.comp_type_product_comparison.
+Print Assumptions ComputationalComparison.comp_normal_of_whnf.
+Print Assumptions ComputationalComparison.comp_normal_proof_comparison.
+Print Assumptions ComputationalComparison.comp_normal_sort_comparison.
+Print Assumptions ComputationalComparison.comp_normal_product_comparison.
+Print Assumptions ComputationalComparison.comp_normal_lambda_comparison.
+Print Assumptions ComputationalComparison.comp_normal_of_neutral.
