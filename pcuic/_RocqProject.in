@@ -91,6 +91,7 @@ theories/Conversion/PCUICProductSortAgreement.v
 theories/Conversion/PCUICNormalSound.v
 theories/Conversion/PCUICComputationalNormalSound.v
 theories/Conversion/PCUICComputationalReductionTyping.v
+theories/Conversion/PCUICComputationalNormalComparison.v
 theories/Conversion/PCUICAlphaCase.v
 theories/Conversion/PCUICNormalComplete.v
 theories/PCUICCaseInstantiation.v

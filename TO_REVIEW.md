@@ -240,6 +240,51 @@ is now redundant. Both are kept, the rule because it is the step a weak head
 machine takes and because it would become live again if a case on a coinductive
 were ever allowed, which Rocq permits and this specification does not.
 
+**2026-10-01: the computational relation's own comparison soundness, type
+level.** The missing theorem above now has a file,
+`Conversion/PCUICComputationalNormalComparison.v`, and the interface it needs
+changed two things in `PCUICComputationalNormalSound.v`.
+
+The per-derivation check is gone from the interface. `elementary_reduction`
+returned `Empty_set` on every judgement that reduces nothing, which made the
+reading "every reduction this derivation performs is elementary" unusable as a
+universally quantified lemma; it now returns `unit` there, which is what the
+check means, and the two premises it does not discharge are stated once as
+properties of the environment. `IrrelevantIotaGuardConversion` is the
+conversion the irrelevant singleton rule compares its two type presentations
+with, and `ProjectedFieldRetyping` is the typing of a projected field at the
+projection node's type. `normal_derivation_elementary` then proves the check
+for EVERY derivation from those two, so `whred_comparison_sound` and the atomic
+comparisons carry no side condition of their own. The guard is therefore no
+longer an interface detail of the reduction layer but one named assumption, and
+it is an instance of the very theorem being built: its two sides are normalized
+in the same context at the same sort and their forms agree, so what remains in
+order to discharge it is the typing of those two sides, read off the case
+node's own typing. The projection premise has nothing to do with
+normalization and is read off the constructor's telescope.
+
+The new file follows the certificate architecture, a property per judgement
+indexed by the normal FORM, one step theorem per node, and a recursion on the
+form, with typing as a hypothesis of each property. Proved: the reduction
+bridge `comp_type_reduction_step`, which is where the two relations genuinely
+differ, since the certificate reads a representative's typing off the
+derivation while here it comes from the reduction being sound; the sort node;
+and the product node, with the context bridge step that compares two codomains
+in two DIFFERENT extended contexts. The two remaining type nodes are the
+applied inductive and the neutral one, and both wait on the term and neutral
+levels.
+
+Two things were shared rather than copied. The context bridge of
+`PCUICNormalSound.v` mentions no relation, so it is used as it stands. Its
+product cores `normal_product_components_conv` and
+`normal_product_comparison_from_components` took a certificate derivation only
+in order to read a typing off it, and now take that typing, so both
+developments call them. The judgement-level readings could not be shared: the
+two relations' judgement TYPES are distinct inductives, so
+`comp_neutral_nf_property` and `comp_sort_index_property` are restated, while
+`neutral_nf` itself, a function on forms, is reused.
+
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used

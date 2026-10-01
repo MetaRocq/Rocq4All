@@ -515,10 +515,10 @@ Proof.
 Qed.
 
 Lemma normal_product_components_conv
-    {Γ na na' sA sB A A' B B' S nB} :
+    {Γ na na' sA sB A A' B B' S} :
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
   typing Σ Γ (tProd na sA sB A B) (tSort S) ->
-  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
   eq_binder_annot na na' ->
   cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
   cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ->
@@ -526,8 +526,7 @@ Lemma normal_product_components_conv
   cumulSpec0 typing Σ Γ Conv
     (tProd na sA sB A B) (tProd na' sA sB A' B') (tSort S).
 Proof.
-  intros hj hprod hB e cA cB eS.
-  pose proof (deep_type_has_type Σ _ _ _ _ hB) as hBty.
+  intros hj hprod hBty e cA cB eS.
   pose proof (type_Prod Σ Γ na A B sA sB hj hBty) as hcanonical.
   pose proof (typing_wf_sort wfΣ hprod) as wS.
   pose proof (typing_wf_sort wfΣ hcanonical) as wCanonical.
@@ -586,11 +585,11 @@ Proof.
 Qed.
 
 Lemma normal_product_comparison_from_components
-    {Γ na na' sA sA' sB sB' A A' B B' S S' nB} :
+    {Γ na na' sA sA' sB sB' A A' B B' S S'} :
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
   typing Σ Γ (tProd na sA sB A B) (tSort S) ->
   typing Σ Γ (tProd na' sA' sB' A' B') (tSort S') ->
-  deep_type Σ (Γ ,, vass na sA A) B nB sB ->
+  typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
   eq_binder_annot na na' ->
   cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
   cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ->
@@ -652,8 +651,8 @@ Proof.
   pose proof (normal_ctx_bridge_vass hm hwL hwR eRel cA eSA) as hm'.
   pose proof (hCod _ B' nB' sB' hm' hB' eB) as cB.
   pose proof (normal_ctx_bridge_typing wfΣ hm hRight) as hRightΓ.
-  exact (normal_product_comparison_from_components hj hLeft hRightΓ hB
-    eRel cA cB eSA eSB eS eS').
+  exact (normal_product_comparison_from_components hj hLeft hRightΓ
+    (deep_type_has_type Σ _ _ _ _ hB) eRel cA cB eSA eSB eS eS').
 Qed.
 
 Lemma normal_ind_comparison_from_args
@@ -2887,7 +2886,8 @@ Proof.
   pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ hCod)) as hwL.
   pose proof (All_local_env_tip hwL).2 as hj.
   pose proof (normal_product_comparison_from_components wfΣ
-    hj tPi tPi' hCod er cDom cCod eSA eSB eS eS') as cPi.
+    hj tPi tPi' (deep_type_has_type Σ _ _ _ _ hCod)
+    er cDom cCod eSA eSB eS eS') as cPi.
   assert (tgLeft : typing Σ Γ g (tProd na sa sb Dom Cod)).
   { eapply type_Cumul; [exact tg|exact tPi|now apply cumul_Sym]. }
   pose proof (normal_eta_app_component_transport wfΣ Γ na sa sb

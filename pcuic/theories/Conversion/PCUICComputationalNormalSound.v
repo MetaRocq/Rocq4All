@@ -1557,7 +1557,11 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_step_case _ _ _ _ _ _ _ _ _ _ hc => elementary_reduction hc
   | dn_red_refl _ _ => unit
   | dn_red_step _ _ _ _ htu huv => elementary_reduction htu × elementary_reduction huv
-  | _ => Empty_set
+  (* Every rule that concludes a step or a reduction is listed above, so what
+     the default covers is the judgements that reduce nothing.  Those carry no
+     residual premise, which is why the check reads as the premises of the
+     reductions a derivation performs, trivial when it performs none. *)
+  | _ => unit
   end.
 
 Definition reduction_comparison_sound {cf : checker_flags} Σ j : Type :=
@@ -1573,7 +1577,7 @@ Lemma normal_derivation_elementary_reduction_sound {cf : checker_flags}
   elementary_reduction h -> reduction_comparison_sound Σ j.
 Proof.
   induction h; cbn [elementary_reduction reduction_comparison_sound] in *;
-    try solve [intros []].
+    try solve [intros _; exact tt].
   - intros _ Ty ht. exact (beta_step_comparison_injective wfΣ hInj ht).
   - intros _ Ty ht. exact (let_step_comparison_sound wfΣ ht).
   - intros _ Ty ht. eapply rel_step_comparison_sound; eassumption.
@@ -1617,6 +1621,66 @@ Proof.
   exact ((cumul_typing wfΣ _ _ _ _ _ hc).2, hc).
 Qed.
 
+(** The two premises [elementary_reduction] leaves open, stated once as
+    properties of the environment so that no consumer restates them.
+
+    The first is the conversion the irrelevant singleton rule compares its two
+    type presentations with.  It is an instance of the type comparison this
+    development is heading for: the two sides are normalized in the SAME
+    context and at the same sort and their forms agree, which is exactly the
+    hypothesis of comparison soundness, so what remains in order to discharge
+    it is the typing of the two sides at that sort, read off the case node's
+    own typing.
+
+    The second is the typing of a projected field at the projection node's
+    type.  It is read off the constructor's telescope the way
+    [projections_subslet] does and has nothing to do with normalization. *)
+Definition IrrelevantIotaGuardConversion {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr,
+    normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
+    normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
+    normal_form_eqb Σ nl nr = true ->
+    cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+      (tSort d.(ic_sort)).
+
+Definition ProjectedFieldRetyping {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ p u pars s args u' arg,
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+    forall T,
+      typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+      typing Σ Γ arg T.
+
+(** Once the environment has those two properties, every reduction a
+    derivation performs is elementary, so the consumers below carry no check
+    of their own. *)
+Lemma normal_derivation_elementary {cf : checker_flags} {Σ : global_env_ext}
+    (hGuard : IrrelevantIotaGuardConversion Σ)
+    (hProj : ProjectedFieldRetyping Σ)
+    {j} (h : normal_derivation Σ j) : elementary_reduction h.
+Proof.
+  induction h; cbn [elementary_reduction]; try exact tt.
+  all: try solve [eapply hGuard; eassumption].
+  all: try solve [intros T ht; eapply hProj; eassumption].
+  all: try solve [split; assumption].
+  all: assumption.
+Qed.
+
+(** Weak-head reduction is sound for conversion, with no side condition. *)
+Theorem whred_comparison_sound {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ)
+    (hGuard : IrrelevantIotaGuardConversion Σ)
+    (hProj : ProjectedFieldRetyping Σ) {Γ t u T}
+    (hr : whred Σ Γ t u) :
+  typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intro ht.
+  exact (elementary_whred_sound wfΣ hInj hr
+    (normal_derivation_elementary hGuard hProj hr) ht).
+Qed.
+
 Fixpoint normal_reduction_check {cf : checker_flags} {Σ : global_env_ext}
     {j} (h : normal_derivation Σ j) : Type :=
   match h with
@@ -1625,6 +1689,17 @@ Fixpoint normal_reduction_check {cf : checker_flags} {Σ : global_env_ext}
   | dn_normal_red _ _ _ _ _ _ _ _ _ hr _ _ => normal_reduction_check hr
   | _ => unit
   end.
+
+Lemma normal_derivation_reduction_check {cf : checker_flags}
+    {Σ : global_env_ext}
+    (hGuard : IrrelevantIotaGuardConversion Σ)
+    (hProj : ProjectedFieldRetyping Σ)
+    {j} (h : normal_derivation Σ j) : normal_reduction_check h.
+Proof.
+  induction h; cbn [normal_reduction_check]; try exact tt.
+  all: try solve [apply (normal_derivation_elementary hGuard hProj)].
+  all: assumption.
+Qed.
 
 Lemma deep_type_atomic_trace_sound {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t n s T a}
