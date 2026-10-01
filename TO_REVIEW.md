@@ -80,13 +80,32 @@ What is left in the check is the reduct's typing for the two cofix unfoldings
 type, which means reading that type off the constructor's telescope the way
 `projections_subslet` does.
 
-One residual premise is of a different kind, and it is a lemma waiting to be
-proved rather than a question. The reduct's typing for the two cofix unfoldings
-is a premise of `cumul_cofix_case` and `cumul_cofix_proj` because recovering it
-means ruling out a relevant cofixpoint scrutinee, which needs normalization; the
-check states it as a retyping, which `cofix_projection_reduct_typing` discharges
-outright and `cofix_case_reduct_typing_nondependent_return` discharges for a
-return that does not depend on the scrutinee.
+**The cofix projection reduct typing is discharged too.**
+`cofix_projection_reduct_typing` already proved it unconditionally: a record's
+own projections justify the change of scrutinee field by field, each step being
+`cumul_cofix_proj` at a smaller field. It only lived downstream of the check, so
+it has moved up and `dn_cofix_proj`'s case is now empty as well.
+
+**One premise remains, and it is the only place the check needs more than
+`Property1`.** A `case_type` reads the scrutinee as the last argument of the
+motive's spine, so when the motive depends on it, the reduct's result type is
+convertible to the redex's only through a conversion between the two
+SCRUTINEES, and nothing relates a cofixpoint application with its unfolding
+outside an eliminator: `cumul_cofix_case` and `cumul_cofix_proj` are the only
+cofix rules, record eta would do it but `case_side_conditions` rules out a
+record scrutinee, and `cumul_PI` needs an irrelevant type while the rule demands
+a relevant inductive. So the premise is really the statement that such a redex
+does not exist, which is true: `case_side_conditions` forbids a CoFinite
+scrutinee family while `wf_cofixpoint` forces the cofixpoint's conclusion family
+to be CoFinite. Ruling it out means identifying the two families across the
+application spine, and `Property1` only speaks about types already in weak head
+normal form, so bringing the cofixpoint's declared type there needs
+normalization, which this file deliberately does not assume. The check therefore
+keeps the premise in the weakest useful form, a retyping, which
+`cofix_case_reduct_typing_nondependent_return` discharges for a return that does
+not depend on the scrutinee, exactly the case where the conversion is not
+needed. Proving the vacuity from `DeepNormalizationIn` would retire the premise
+and would also show `cumul_cofix_case` to be a dead rule.
 
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying

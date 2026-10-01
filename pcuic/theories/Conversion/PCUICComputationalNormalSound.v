@@ -1273,10 +1273,26 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
       cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
         (tSort d.(ic_sort))
   (* Cofix under a case: the reduct's typing, which [cumul_cofix_case] carries
-     as a premise.  For a motive that depends on the scrutinee it is not a
-     retyping lemma at all but a VACUITY statement, since nothing converts a
-     cofixpoint application with its unfolding outside an eliminator; see
-     [TO_REVIEW.md]. *)
+     as a premise.  This is the ONE case that needs more than [Property1], and
+     the reason is sharp.  A [case_type] reads the scrutinee as the last
+     argument of the motive's spine, so for a motive that depends on it the
+     reduct's result type is convertible to the redex's only through a
+     conversion between the two SCRUTINEES, and nothing relates a cofixpoint
+     application with its unfolding outside an eliminator: [cumul_cofix_case]
+     and [cumul_cofix_proj] are the only cofix rules, record eta would do it but
+     [case_side_conditions] rules out a record scrutinee ([no_eta]), and
+     [cumul_PI] needs an irrelevant type while this rule demands a relevant
+     inductive.  So the premise is really the statement that such a redex does
+     not exist: [case_side_conditions] forbids a CoFinite scrutinee family
+     ([not_cofinite]) while [wf_cofixpoint] forces the cofixpoint's conclusion
+     family to be CoFinite.  Ruling it out means identifying the two families
+     across the application spine, and [Property1] only speaks about types
+     already in weak head normal form, so bringing the cofixpoint's declared
+     type there needs normalization.  That is why the premise stays, and the
+     check states it in the weakest useful form, as a retyping: downstream
+     [cofix_case_reduct_typing_nondependent_return] discharges it for a return
+     that does not depend on the scrutinee, which is exactly the case where the
+     conversion above is not needed. *)
   | dn_cofix_case Γ ci p mfix idx args narg fn brs mdecl idecl _ _ _ =>
       forall T, typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T ->
         typing Σ Γ (tCase ci p (mkApps fn args) brs) T
