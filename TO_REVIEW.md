@@ -176,12 +176,38 @@ a typing and an `is_relevant`, so it stays syntactic. The one place the
 computational relation needs more care is that a cofixpoint applied to a spine is
 weak head normal without being a value former.
 
-What remains is the simultaneous uniqueness induction, which proves
-`DeepNormalUnique`, `TypeNormalUnique`, `NeutralNormalUnique` and the rest
-together, and which is where `DeepNormalizationIn` and `Property1` enter, on the
-certificate side too. The relation-independent helpers are duplicated between the
-two files for now, deliberately; they come back together when the port finishes,
-since the certificate facts will then follow from the computational ones. Two
+**The simultaneous uniqueness induction is in, and it assumes nothing.**
+`normal_derivation_determinism` proves all the judgements' uniqueness together,
+and `deep_type_unique`, `deep_normal_unique`, `deep_whnf_nostep` and
+`deep_red_whnf_unique` are its consequences: a term and a type have at most one
+deep normal form, and a weak head normal form does not step.
+`Print Assumptions` on each lists the guard checker axiom alone.
+
+That is the headline. The certificate counterparts take `DeepNormalizationIn` AND
+`Property1`, because that development reads its sorts off typing premises and
+needs unicity of typing to compare them, and because it reads a fixpoint
+argument's relevance off its TYPE. The computational rules carry every sort as an
+annotation they compare for themselves, and the relevance on the annotation, so
+the whole development is syntactic and needs neither. Determinism of the
+computational relation is therefore a stronger result than the one it was ported
+from, which also means it cannot be obtained by forgetting the certificate one.
+
+Three differences between the relations surfaced while porting, each handled
+where it arises and commented there: a cofixpoint applied to a spine is weak head
+normal in the computational relation but has no such rule in the certified one;
+the computational rules for eta, for a record, for a neutral application and for a
+spine step carry one derivation more than their certificate counterparts, which
+shifts every induction hypothesis in those cases; and the computational
+`dn_normal_neutral` orders its equations differently, so the premise forbidding a
+record type is now selected by shape rather than by name.
+
+What remains of route 2 is the use of all this: forget a certificate into a
+computational derivation, which is the easy direction, and conclude that the
+normal form the irrelevant iota rule records is the one normalization produces, so
+that `PCUICNormalSound.deep_normal_comparison_sound` applies. The
+relation-independent helpers are still duplicated between the two files,
+deliberately; they come back together when that step is done, since the
+certificate facts will then follow from the computational ones. Two
 consequences for the specification: `cumul_cofix_case` is a provably DEAD rule,
 since it has no well-typed instance, and `cofix_case_reduct_typing_nondependent_return`
 is now redundant. Both are kept, the rule because it is the step a weak head
