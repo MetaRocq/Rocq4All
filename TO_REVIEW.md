@@ -64,23 +64,29 @@ the relevance of the scrutinee's type transports because two applied inductives
 of the same block at the same instance have the SAME head type, which does not
 read the arguments.
 
-What is left in the check is one premise per eliminator, and each is a lemma
-waiting to be proved rather than a question about the rules: the relevance or
-irrelevance of the scrutinee's type (see below), the reduct's typing for the two
-cofix unfoldings (see below), and, for `dn_proj`, the projected field's typing at
-the node's own type, which means reading that type off the constructor's
-telescope the way `projections_subslet` does.
+**The relevance premises are proved too**, so `dn_iota`'s case of the check is
+now empty and `dn_iota_irrel`'s is the guard conversion alone. The comment on
+`cumul_iota_rel` was right that recovering the DECLARATION's sort from
+`is_relevant` needs the arity spine, but the direction the rules need is the
+other one, and it needs nothing: `annotated_ind_node_sort` says the principal
+sort of `tInd i u args` is the declared sort at the node's instance and does not
+read the arguments, `relevance_subst_eq` says substituting an instance does not
+change a sort's relevance, and `ind_relevance_compat` ties the declaration's
+relevance to its sort. `annotated_ind_is_relevant` and
+`annotated_ind_is_irrelevant` are the two readings.
 
-Three residual premises are of a different kind and are lemmas waiting to be
-proved, not questions. `is_relevant` and `is_irrelevant` of the scrutinee's type
-in the two iota rules need the inductive's arity spine read off the declaration;
-the completeness development takes the same premise. The reduct's typing for the
-two cofix unfoldings is a premise of `cumul_cofix_case` and `cumul_cofix_proj`
-because recovering it means ruling out a relevant cofixpoint scrutinee, which
-needs normalization; the check states it as a retyping, which
-`cofix_projection_reduct_typing` discharges outright and
-`cofix_case_reduct_typing_nondependent_return` discharges for a return that does
-not depend on the scrutinee.
+What is left in the check is the reduct's typing for the two cofix unfoldings
+(see below) and, for `dn_proj`, the projected field's typing at the node's own
+type, which means reading that type off the constructor's telescope the way
+`projections_subslet` does.
+
+One residual premise is of a different kind, and it is a lemma waiting to be
+proved rather than a question. The reduct's typing for the two cofix unfoldings
+is a premise of `cumul_cofix_case` and `cumul_cofix_proj` because recovering it
+means ruling out a relevant cofixpoint scrutinee, which needs normalization; the
+check states it as a retyping, which `cofix_projection_reduct_typing` discharges
+outright and `cofix_case_reduct_typing_nondependent_return` discharges for a
+return that does not depend on the scrutinee.
 
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying

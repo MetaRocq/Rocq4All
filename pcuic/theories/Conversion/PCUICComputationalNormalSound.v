@@ -489,15 +489,64 @@ Proof.
     (ept_cstr_telescope_decl hd) ha).
 Qed.
 
+(** The principal sort of an applied inductive node is the DECLARATION's own
+    sort at the instance the node records, and it does not read the node's
+    arguments. *)
+Lemma annotated_ind_node_sort {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ i u args mdecl idecl T} :
+  declared_inductive Σ i mdecl idecl ->
+  typing Σ Γ (tInd i u args) T ->
+  typing Σ Γ (tInd i u args) (tSort idecl.(ind_sort)@[u]).
+Proof.
+  intros hd ht.
+  destruct (typing_principal ht) as [A [hhead [hA _]]].
+  rw (head_type_unique wfΣ hhead (head_Ind Σ Γ i u args mdecl idecl hd)) in hA.
+  exact hA.
+Qed.
+
+(** The relevance the declaration records IS the relevance of the node's type,
+    which is what [cumul_iota_rel] and [cumul_iota_irrel] ask for.  The arity
+    spine is not needed for this direction: the node's principal sort is the
+    declared sort at the node's instance, substituting an instance does not
+    change a sort's relevance ([relevance_subst_eq]), and the declaration's
+    relevance agrees with its sort by [ind_relevance_compat]. *)
+Lemma annotated_ind_declared_relevance {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ i u args mdecl idecl T r} :
+  declared_inductive Σ i mdecl idecl ->
+  idecl.(ind_relevance) = r ->
+  typing Σ Γ (tInd i u args) T ->
+  ∑ s, typing Σ Γ (tInd i u args) (tSort s) × isSortRel s r.
+Proof.
+  intros hd hr ht.
+  exists idecl.(ind_sort)@[u]. split; [exact (annotated_ind_node_sort wfΣ hd ht)|].
+  rw relevance_subst_eq -hr.
+  exact (ind_relevance_compat (on_declared_inductive hd).2).
+Qed.
+
+Lemma annotated_ind_is_relevant {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ i u args mdecl idecl T} :
+  declared_inductive Σ i mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  typing Σ Γ (tInd i u args) T ->
+  is_relevant typing Σ Γ (tInd i u args).
+Proof. exact (annotated_ind_declared_relevance wfΣ). Qed.
+
+Lemma annotated_ind_is_irrelevant {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ i u args mdecl idecl T} :
+  declared_inductive Σ i mdecl idecl ->
+  idecl.(ind_relevance) = Irrelevant ->
+  typing Σ Γ (tInd i u args) T ->
+  is_irrelevant typing Σ Γ (tInd i u args).
+Proof. exact (annotated_ind_declared_relevance wfΣ). Qed.
+
 (** Iota at a relevant inductive.  A branch is read at the PREDICATE's
     instance, so the walk over the constructor's arguments is transported there
     from the instance the scrutinee records, which the reduction rule only
-    compares with it.  Two premises of [cumul_iota_rel] are supplied neither by
-    the reduction nor by the redex's typing: the relevance of the scrutinee's
-    type AS A TYPE, which needs the inductive's arity spine to be read off the
-    declaration, and the equation saying that the constructor node's declared
-    type IS the type the scrutinee is used at, which is what splits the
-    arguments into the predicate's parameters and pins the motive's indices. *)
+    compares with it.  The one premise of [cumul_iota_rel] left over is the
+    equation saying that the constructor node's declared type IS the type the
+    scrutinee is used at, which is what splits the arguments into the
+    predicate's parameters and pins the motive's indices;
+    [iota_step_comparison_injective] below discharges that too. *)
 Lemma iota_step_comparison_sound {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ)
     {Γ ci k u args p brs br mdecl idecl cdecl T} :
@@ -507,8 +556,6 @@ Lemma iota_step_comparison_sound {cf : checker_flags}
   #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
   normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
   nth_error idecl.(ind_ctors) k = Some cdecl ->
-  is_relevant typing Σ Γ
-    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
   cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
     = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
   typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
@@ -516,7 +563,7 @@ Lemma iota_step_comparison_sound {cf : checker_flags}
     (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
     (iota_red ci.(ci_npar) p args br) T.
 Proof.
-  intros hd hrel hbr hlen eu hcd hirl enode ht.
+  intros hd hrel hbr hlen eu hcd enode ht.
   pose proof (proj1 (normal_instance_eqb_spec Σ _ _) eu) as hu.
   destruct (annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs hb]]]]]]].
   assert (md = mdecl /\ id = idecl) as [-> ->].
@@ -528,6 +575,8 @@ Proof.
     by (destruct hs; assumption).
   pose proof (constructor_telescope_at_compared_instance wfΣ
     (conj hd hcd) hc hv hu) as hargs.
+  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_ind_is_relevant wfΣ hd hrel hI) as hirl.
   pose proof (case_type_sorting hdi hp hs hc) as hsort.
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply cumul_iota_rel; [exact hd|exact hu|exact hrel|exact hc|exact hirl
@@ -535,23 +584,22 @@ Proof.
     |exact hbr|exact hlen].
 Qed.
 
-(** Iota at an irrelevant inductive.  The reduction rule checks that the
-    node's result type and the branch's type have the SAME normal form; the
-    specification rule asks for the conversion between them, and for the
-    scrutinee's type to be irrelevant as a TYPE, which again needs the arity
-    spine.  Everything else is read off the redex's typing and off the
-    declaration data the reduction rule already carries. *)
+(** Iota at an irrelevant inductive.  The one premise the reduction does not
+    carry is the conversion between the node's result type and the branch's
+    type, of which the rule's equality of normal forms is the algorithmic form.
+    Everything else is read off the redex's typing and off the declaration data
+    the reduction rule already carries, the irrelevance of the scrutinee's TYPE
+    included: [annotated_ind_is_irrelevant] reads it off the declared
+    relevance the rule carries. *)
 Lemma irrelevant_iota_step_comparison_sound {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ci p c brs T}
     (d : irrelevant_case_data Σ Γ ci p c brs) :
-  is_irrelevant typing Σ Γ
-    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
   cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
     (tSort d.(ic_sort)) ->
   typing Σ Γ (tCase ci p c brs) T ->
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d) T.
 Proof.
-  intros hirl hguard ht.
+  intros hguard ht.
   destruct (annotated_case_parts ht) as [ps [md [id [hd [hp [hc [hs hb]]]]]]].
   assert (md = d.(ic_mdecl) /\ id = d.(ic_idecl)) as [-> ->].
   { pose proof hd as hg. pose proof (ic_declared d) as hg'.
@@ -563,6 +611,9 @@ Proof.
   assert (hbr : nth_error brs 0 = Some d.(ic_branch))
     by exact (f_equal (fun bs => nth_error bs 0) (ic_one_branch d)).
   pose proof (case_type_sorting hd hp hs hc) as hsort.
+  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_ind_is_irrelevant wfΣ (ic_declared d)
+    (ic_relevance d) hI) as hirl.
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply cumul_iota_irrel; [exact (ic_declared d)|exact (ic_relevance d)
     |exact (ic_elimination d)|exact hc|exact hirl|exact hp|exact hs|exact hb
@@ -853,13 +904,11 @@ Theorem iota_step_comparison_injective {cf : checker_flags}
   nth_error brs k = Some br ->
   #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
   normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
-  is_relevant typing Σ Γ
-    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
   typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
   cumulSpec0 typing Σ Γ Conv (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
     (iota_red ci.(ci_npar) p args br) T.
 Proof.
-  intros hd hrel hbr hlen eu hirl ht.
+  intros hd hrel hbr hlen eu ht.
   destruct (annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs hb]]]]]]].
   assert (md = mdecl /\ id = idecl) as [-> ->].
   { pose proof hdi as hg'. pose proof hd as hg.
@@ -1011,29 +1060,12 @@ Proof.
       |rw epc; exact (PCUICContextConversionTyp.cumul_ctx_pb_refl wfpctx)
       |rw epc; exact (PCUICContextConversionTyp.cumul_ctx_pb_refl wfpctx)
       |apply cumul_Refl; exact hp|apply compare_sort_refl]. }
-  (* the scrutinee's type is relevant at the new indices too: both applied
-     inductives have the SAME head type, which does not read the arguments *)
-  destruct hirl as [sr [hsr hrelsr]].
-  destruct (typing_principal hsr) as [S [hhS [hSp chS]]].
-  assert (eS : S = tSort idecl.(ind_sort)@[p.(puinst)])
-    by exact (head_type_unique wfΣ hhS (head_Ind Σ Γ ci.(ci_ind) p.(puinst)
-      (p.(pparams) ++ p.(pindices)) mdecl idecl hd)).
-  destruct (typing_principal hBs) as [S2 [hhS2 [hS2p chS2]]].
-  assert (eS2 : S2 = tSort idecl.(ind_sort)@[p.(puinst)])
-    by exact (head_type_unique wfΣ hhS2 (head_Ind Σ Γ ci.(ci_ind) p.(puinst)
-      (p.(pparams) ++ nidx) mdecl idecl hd)).
-  rw eS in hSp. rw eS2 in hS2p.
-  assert (hirl' : is_relevant typing Σ Γ
-      (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)))).
-  { exists sr. split; [|exact hrelsr].
-    eapply typing_along_cumul_path;
-      [exact (typing_unique_path wfΣ _ _ _ _ hSp hsr)|exact hS2p]. }
   assert (hlen' : #|p'.(pparams) ++ List.skipn n args|
     = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat).
   { cbn. rw length_app length_skipn hnp. lia. }
   pose proof (cumul_typing wfΣ _ _ _ _ _ ccase).2 as ht'.
   pose proof (iota_step_comparison_sound wfΣ hd hrel hbr hlen'
-    (normal_form_eqb_refl Σ (normal_instance p'.(puinst))) (proj2 hdc) hirl'
+    (normal_form_eqb_refl Σ (normal_instance p'.(puinst))) (proj2 hdc)
     (cstr_node_type_aligned ci.(ci_ind) mdecl cdecl p'.(puinst) p'.(pparams)
       (List.skipn n args) hnp) ht') as ciota.
   assert (eiota : iota_red ci.(ci_npar) p' (p.(pparams) ++ List.skipn n args) br
@@ -1063,22 +1095,19 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_beta _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_zeta _ _ _ _ _ _ _ | dn_rel _ _ _ _ | dn_delta _ _ _ _ _ _ _
   | dn_fix _ _ _ _ _ _ _ _ _ _ _ => unit
-  (* Iota at a relevant inductive: the relevance of the scrutinee's TYPE, and
-     nothing else.  The equation of [cumul_iota_rel] is discharged by aligning
-     the constructor's parameters with the predicate's and the predicate's
-     indices with the ones the aligned node computes, which is
-     [iota_step_comparison_injective]. *)
-  | dn_iota Γ ci k u args p brs br mdecl idecl _ _ _ _ _ =>
-      is_relevant typing Σ Γ
-        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
-  (* Iota at an irrelevant inductive: the irrelevance of the scrutinee's TYPE,
-     and the conversion between the node's result type and the branch's type,
-     of which the rule's equality of normal forms is the algorithmic form. *)
+  (* Iota at a relevant inductive needs nothing: the equation of
+     [cumul_iota_rel] is discharged by aligning the constructor's parameters
+     with the predicate's and the predicate's indices with the ones the aligned
+     node computes, which is [iota_step_comparison_injective], and the relevance
+     of the scrutinee's TYPE is read off the declared relevance the rule carries
+     by [annotated_ind_is_relevant]. *)
+  | dn_iota _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
+  (* Iota at an irrelevant inductive: the conversion between the node's result
+     type and the branch's type, of which the rule's equality of normal forms is
+     the algorithmic form. *)
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
-      is_irrelevant typing Σ Γ
-        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
-      × cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
-          (tSort d.(ic_sort))
+      cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+        (tSort d.(ic_sort))
   (* Cofix under a case or a projection: the reduct's typing, which
      [cumul_cofix_case] and [cumul_cofix_proj] carry as a premise because
      recovering it means ruling out a relevant cofixpoint scrutinee. *)
@@ -1123,9 +1152,9 @@ Proof.
   - intros _ Ty ht. exact (let_step_comparison_sound wfΣ ht).
   - intros _ Ty ht. eapply rel_step_comparison_sound; eassumption.
   - intros _ Ty ht. eapply constant_step_comparison_sound; eassumption.
-  - intros hirl Ty ht.
+  - intros _ Ty ht.
     eapply (iota_step_comparison_injective wfΣ hInj); eassumption.
-  - intros [hirl hguard] Ty ht.
+  - intros hguard Ty ht.
     eapply (irrelevant_iota_step_comparison_sound wfΣ); eassumption.
   - intros hre Ty ht. eapply cumul_cofix_case;
       [eassumption|eassumption|exact ht|exact (hre Ty ht)|eassumption].
