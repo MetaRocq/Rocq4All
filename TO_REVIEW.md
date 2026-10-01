@@ -3,60 +3,74 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
-**2026-10-01: weak head reduction soundness now covers every step rule.**
-`Conversion/PCUICComputationalNormalSound.v` proved its reduction soundness
-under a check, `elementary_reduction`, that returned `Empty_set` on the four
-eliminators, so iota at a relevant inductive, iota at an irrelevant one, the
-cofix unfoldings under a case and under a projection, and the projection of a
-constructor were simply not covered. The check now has a case for each of them,
-and `normal_derivation_elementary_reduction_sound` proves the comparison in all
-of them. Its only assumptions are the development's standard guard checker
-axioms, with `Property1` and well-formedness of the environment as hypotheses,
-as before.
+**2026-10-01: a reduction rule's equations are a normal form, and weak head
+reduction soundness now covers every step rule.** Two things, the second
+deciding the question the first exposed.
 
-What each new case carries is exactly the premises of the specification rule
-that neither the reduction rule nor the typing of the redex supplies, and
-nothing more. Everything else is derived: the declaration agreement, the
-predicate's typing, the case side conditions, the branch typing, the sorting of
-the computed result type, and the walk over the constructor's arguments at the
-instance the ELIMINATOR records, which is transported from the scrutinee's own
-instance by the two lemmas moved up from
-`Conversion/PCUICComputationalReductionTyping.v` for that purpose.
+`Conversion/PCUICComputationalNormalSound.v` proved reduction soundness under a
+check, `elementary_reduction`, that returned `Empty_set` on the four
+eliminators, so iota at a relevant inductive, iota at an irrelevant one, the two
+cofix unfoldings and the projection of a constructor were not covered at all.
+Each now has a case and `normal_derivation_elementary_reduction_sound` proves
+the comparison for all of them, under the development's standard guard checker
+axioms with `Property1` and well-formedness as hypotheses. Each case carries
+exactly the premises of the specification rule that neither the reduction rule
+nor the redex's typing supplies; everything else is derived, including the walk
+over the constructor's arguments at the instance the ELIMINATOR records, which
+`constructor_telescope_at_compared_instance` transports from the scrutinee's
+own.
 
-Four kinds of residual premise remain, and they are worth a decision.
+**The decision.** `cumul_beta` shares the application's annotation with the
+lambda's, and `cumul_iota_rel` and `cumul_proj` ask for the constructor node's
+declared type to BE the type the eliminator reads. Typing supplies all three
+only up to conversion, so each looks like a restriction on which terms reduce.
+It is not one, and the equations STAY. In each case the general redex is reached
+from the aligned one by the NODE CONGRUENCES, whose premises are comparisons,
+and the reduct is LITERALLY unchanged by the alignment: beta substitutes the
+argument the application carries, and iota and a projection read only the
+arguments PAST the parameters, while a branch's context is instantiated at the
+PREDICATE's parameters and never at the constructor's. `iota_red_parameters_free`
+and `nth_error_parameters_free` are that fact, machine checked, and
+`beta_step_comparison_injective` is the whole argument carried out for beta.
 
-The first is an EQUATION, `cstr_node_type ... = tInd ...`, in `cumul_iota_rel`
-and in `cumul_proj`. It says that the constructor node's declared type at the
-eliminator's instance IS the type the scrutinee is used at, and it is what
-splits the constructor's arguments into the predicate's parameters and pins the
-indices the motive is applied to. Typing supplies it only up to conversion,
-since the scrutinee is typed both at `cstr_node_type` and at the applied
-inductive the eliminator reads. This is the same family as the note below on
-`cumul_beta` and `cumul_zeta`, which still require a redex's own annotations to
-agree with each other: in all four rules a reduction rule is stated with an
-equality where the typed conversion it is meant to justify only has a
-comparison. They should be decided together.
+Keeping the equations is what keeps each rule's endpoint typing unconditional,
+which matters because `cumul_typing` is proved upstream of `Property1` and of
+normalization: relaxing the equation to a conversion would make splitting a
+constructor's arguments into the predicate's parameters an injectivity argument,
+and `PCUICEndpointTyping.v` cannot have one. Injectivity belongs where
+`Property1` is in scope, so the general case is a theorem of the soundness file,
+not a premise of the rule. `cumul_zeta` has nothing of this kind to decide: a
+`tLetIn` node carries one copy of each annotation, so the earlier note pairing
+it with `cumul_beta` was wrong.
 
-The second is the relevance of the scrutinee's TYPE, `is_relevant` in
-`cumul_iota_rel` and `is_irrelevant` in `cumul_iota_irrel`. The declared
-relevance is already on both reduction rules, and recovering the judgement from
-it needs the inductive's arity spine to be read off the declaration. The
-completeness development takes the same premise, so this is a lemma waiting to
-be proved rather than a question about the rules.
+The projection case is carried out: `proj_step_comparison_injective` proves the
+comparison for a constructor whose parameters are only CONVERTIBLE to the
+node's, so the check's `dn_proj` case no longer mentions the equation. There the
+alignment is the parameters alone, since a projectable inductive has no indices
+(`on_projs_noidx`) and `record_cstr_indices_nil` reads that off the
+declaration. `property1_ind_injective` supplies the comparisons,
+`cumul_ctx_inst_of_All2` turns them into the walk `cumul_Construct` wants, and
+`nth_error_parameters_free` says the reduct is the same term.
 
-The third is the reduct's typing for the two cofix unfoldings, which
-`cumul_cofix_case` and `cumul_cofix_proj` carry as premises because recovering
-it means ruling out a relevant cofixpoint scrutinee, which needs normalization.
-The check states it as a retyping, `forall T, typing redex T -> typing reduct
-T`, which is the shape the downstream file already proves:
-`cofix_projection_reduct_typing` discharges the projection case outright, and
-`cofix_case_reduct_typing_nondependent_return` the case case for a return that
-does not depend on the scrutinee.
+For iota the same route needs one more step: the alignment must also re-index
+the PREDICATE, which is legitimate and should be cheap, because
+`cumul_predicate` compares `pparams ++ pindices` along the declared telescope,
+exactly the walk `property1_ind_injective` returns, and `iota_red` reads
+`pparams` and `puinst` but never `pindices`. What remains beyond that is the
+reduct's own typing, which for a projection stayed a premise of the check and
+which for iota means reading a field's type off the constructor's telescope the
+way `projections_subslet` does.
 
-The fourth is the projected argument's typing at the projection node's own
-type, which no lemma supplies yet; the field's type has to be read off the
-constructor's telescope the way `cofix_projection_prefix_comparison` reads the
-record's projections.
+Three residual premises are of a different kind and are lemmas waiting to be
+proved, not questions. `is_relevant` and `is_irrelevant` of the scrutinee's type
+in the two iota rules need the inductive's arity spine read off the declaration;
+the completeness development takes the same premise. The reduct's typing for the
+two cofix unfoldings is a premise of `cumul_cofix_case` and `cumul_cofix_proj`
+because recovering it means ruling out a relevant cofixpoint scrutinee, which
+needs normalization; the check states it as a retyping, which
+`cofix_projection_reduct_typing` discharges outright and
+`cofix_case_reduct_typing_nondependent_return` discharges for a return that does
+not depend on the scrutinee.
 
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
@@ -491,13 +505,14 @@ the step under the left name and then patch the name AND the two sorts with the
 alpha rule; the congruence now carries the name, so the patch is left with the
 sorts alone.
 
-Deliberately NOT touched: `cumul_beta` and `cumul_zeta` still require a
-redex's own annotations to agree with each other, so
-`tApp na sA sB A B (tLambda na' sA sB A B t) a` does not beta reduce when the
-two names differ, although it is well typed. That is a question about which
-terms REDUCE and not about which comparisons a congruence allows, and the
-weak head machine and the deep normalization rules would have to move with
-it, so it is left for its own pass.
+Deliberately NOT touched: `cumul_beta` requires the redex's own two
+annotations to agree, so `tApp na sA sB A B (tLambda na' sA sB A B t) a` does
+not match it although it is well typed. That is a question about which terms
+REDUCE and not about which comparisons a congruence allows, and it is decided
+in the 2026-10-01 entry at the top: the equation stays, because the mismatched
+redex is reached from the matching one by the application and lambda
+congruences and the reduct is unchanged. `cumul_zeta` was listed here too, in
+error: a `tLetIn` node carries one copy of each annotation.
 
 **2026-09-30: the projection node's INSTANCE is COMPARED, and the pass is one
 rule deep.** `cumul_Proj` shared the scrutinee's universe instance while

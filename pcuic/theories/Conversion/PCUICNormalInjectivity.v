@@ -236,4 +236,29 @@ Proof.
   exact (en, (ca, (wa, (cb, (wb, (sa.2.2, sb.2.2)))))).
 Qed.
 
+(** Injectivity of an applied inductive, with the two weak head normality
+    premises discharged: a [tInd] node IS weak head normal.  The walk it
+    returns compares the two argument lists along the inductive's telescope,
+    which is what a consumer that has to align a constructor's parameters with
+    an eliminator's needs. *)
+Lemma property1_ind_injective Γ i u u' args args' r r' S :
+  typing Σ Γ (tInd i u args) (tSort r) ->
+  typing Σ Γ (tInd i u' args') (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv (tInd i u args) (tInd i u' args') (tSort S) ->
+  ∑ mdecl idecl,
+    declared_inductive Σ i mdecl idecl ×
+      consistent_instance_ext Σ mdecl.(ind_universes) u ×
+      consistent_instance_ext Σ mdecl.(ind_universes) u' ×
+      cmp_universe_instance (compare_universe Σ Conv) u u' ×
+      cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+        Γ args args' (List.rev (ind_telescope mdecl idecl u)).
+Proof.
+  intros ht ht' hc.
+  destruct (property1_ind_left Γ Conv i u args (tInd i u' args') r r' S
+    (dn_whnf_ind _ _ _ _ _) (dn_whnf_ind _ _ _ _ _) ht ht' hc)
+    as [u0 [args0 [md [id [e [hd [cu [cu' [ce cw]]]]]]]]].
+  injection e as e1 e2. subst u0 args0.
+  exists md, id. exact (hd, (cu, (cu', (ce, cw)))).
+Qed.
+
 End Property1Consequences.

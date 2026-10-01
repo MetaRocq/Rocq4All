@@ -10,7 +10,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
-  PCUICEndpointTyping PCUICBranchInstantiation.
+  PCUICEndpointTyping PCUICBranchInstantiation PCUICIrrelevantIota
+  PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
   PCUICNormalInjectivity.
@@ -603,6 +604,215 @@ Proof.
     [exact ht|exact harg|exact e|exact hd|exact hargs|exact enode].
 Qed.
 
+(** * Why the eliminators' equations are a normal form and not a restriction
+
+    [cumul_beta] shares the application's annotation with the lambda's, and
+    [cumul_iota_rel] and [cumul_proj] ask for the constructor node's declared
+    type to BE the type the eliminator reads.  Typing supplies all three only
+    up to conversion, so each looks like a restriction on which terms reduce.
+    It is not one.  In each case the general redex is reached from the aligned
+    one by the NODE CONGRUENCES, whose premises are comparisons, and the reduct
+    is LITERALLY unchanged by the alignment:
+
+    - beta substitutes the argument the application carries, so aligning the
+      lambda's annotation with the application's leaves [t{0 := a}] alone.
+      This is proved: [beta_step_comparison_injective] above.
+    - iota and a projection read only the arguments PAST the parameters, and a
+      branch's context is built from the PREDICATE's parameters, never from the
+      constructor's.  [iota_red_parameters_free] and
+      [nth_error_parameters_free] below are that fact.
+
+    So the equations stay in the specification, where they keep the rules'
+    endpoint typing unconditional, and the general case is a THEOREM proved
+    from [Property1], which is where an injectivity argument belongs.  The
+    pieces of that theorem are collected here.  [cumul_zeta] has nothing of the
+    kind to decide: a [tLetIn] node carries one copy of each annotation. *)
+
+(** A two-sided telescope walk, built from a one-sided one and a pointwise
+    comparison of the two argument lists.  Each comparison is taken in the
+    retypable form, so it can be read at the telescope's own type for that
+    argument, which is the type the walk demands. *)
+Definition retypable_conv {cf : checker_flags} (Σ : global_env_ext) Γ t t' : Type :=
+  forall A, typing Σ Γ t A -> cumulSpec0 typing Σ Γ Conv t t' A.
+
+Lemma cumul_ctx_inst_of_All2 {cf : checker_flags} {Σ : global_env_ext}
+    {Γ args args' Ξ} :
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (retypable_conv Σ Γ) args args' ->
+  cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ args args' Ξ.
+Proof.
+  intro h.
+  induction h as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih] in args' |- *;
+    intro ha.
+  - depelim ha. constructor.
+  - depelim ha. constructor; [now auto|now auto].
+  - constructor. now auto.
+Qed.
+
+(** The converse reading: comparisons recovered from a walk come at the
+    telescope's type, and are read at any type the left argument has. *)
+Lemma cumul_ctx_inst_All2_retypable {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ args args' Ξ} :
+  cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ args args' Ξ ->
+  All2 (retypable_conv Σ Γ) args args'.
+Proof.
+  intro h. eapply All2_impl; [exact (cumul_ctx_inst_All2 h)|].
+  intros t t' [A hc] B hB. exact (conversion_retype wfΣ hc hB).
+Qed.
+
+Lemma All2_retypable_refl {cf : checker_flags} {Σ : global_env_ext} {Γ} args :
+  All2 (retypable_conv Σ Γ) args args.
+Proof.
+  induction args as [|a args ih]; constructor; [|exact ih].
+  intros A hA. now apply cumul_Refl.
+Qed.
+
+(** [iota_red] reads only the arguments past the parameters, and the branch's
+    context is instantiated at the PREDICATE's parameters, so replacing a
+    constructor's parameters by the predicate's leaves the reduct alone. *)
+Lemma iota_red_parameters_free npar p pars args br :
+  #|pars| = npar ->
+  iota_red npar p (pars ++ List.skipn npar args) br = iota_red npar p args br.
+Proof.
+  intro e. unfold iota_red.
+  now rw (skipn_all_app_eq npar pars (List.skipn npar args) (eq_sym e)).
+Qed.
+
+(** The same fact for a projection: the projected field sits past the
+    parameters. *)
+Lemma nth_error_parameters_free {A : Type} npars k (pars args : list A) :
+  #|pars| = npars ->
+  nth_error (pars ++ List.skipn npars args) (npars + k) = nth_error args (npars + k).
+Proof.
+  intro e.
+  rw (nth_error_app_ge pars (List.skipn npars args) (npars + k) ltac:(lia)).
+  rw e. replace (npars + k - npars) with k by lia.
+  now rw nth_error_skipn.
+Qed.
+
+(** An argument list whose parameters are the eliminator's satisfies the
+    equation the specification rules ask for, with the indices the node itself
+    computes. *)
+Lemma cstr_node_type_aligned ind mdecl cdecl u pars rest :
+  #|pars| = context_assumptions mdecl.(ind_params) ->
+  cstr_node_type ind mdecl cdecl u (pars ++ rest)
+    = tInd ind u (pars ++ cstr_node_indices ind mdecl cdecl u (pars ++ rest)).
+Proof.
+  intro e. unfold cstr_node_type.
+  now rw (firstn_app_left (context_assumptions mdecl.(ind_params)) pars rest
+    (eq_sym e)).
+Qed.
+
+(** A projectable inductive has no indices, so a constructor of a record has
+    none either and its node type is the inductive applied to the parameters
+    alone. *)
+Lemma record_cstr_indices_nil {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {p mdecl idecl cdecl pdecl} :
+  declared_projection Σ p mdecl idecl cdecl pdecl -> cdecl.(cstr_indices) = [].
+Proof.
+  intro hd.
+  destruct (on_declared_projection hd) as [[_ _] [[[_ hps] _] _]].
+  pose proof (on_projs_noidx _ _ _ _ _ _ hps) as hnoidx.
+  pose proof (declared_constructor_indices_length
+    (declared_projection_constructor' hd)) as hlen.
+  assert (ei : idecl.(ind_indices) = [])
+    by (destruct idecl.(ind_indices); [reflexivity|discriminate hnoidx]).
+  rw ei /= in hlen.
+  destruct cdecl.(cstr_indices); [reflexivity|discriminate hlen].
+Qed.
+
+(** The equation [cumul_proj] asks for, once the constructor's parameters are
+    the projection node's. *)
+Lemma cstr_node_type_record_aligned {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {p mdecl idecl cdecl pdecl u pars rest} :
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  #|pars| = mdecl.(ind_npars) ->
+  cstr_node_type p.(proj_ind) mdecl cdecl u (pars ++ rest)
+    = tInd p.(proj_ind) u pars.
+Proof.
+  intros hd hlen.
+  assert (hpars : #|pars| = context_assumptions mdecl.(ind_params)).
+  { rw hlen.
+    pose proof (on_declared_inductive
+      (proj1 (declared_projection_constructor' hd))) as [oi _].
+    exact (eq_sym (onNpars oi)). }
+  rw (cstr_node_type_aligned p.(proj_ind) mdecl cdecl u pars rest hpars).
+  rw /cstr_node_indices (record_cstr_indices_nil wfΣ hd) /= app_nil_r.
+  reflexivity.
+Qed.
+
+(** Projection of a constructor whose parameters are only CONVERTIBLE to the
+    node's, which is all a well-typed redex gives: the general case of
+    [proj_step_comparison_sound].  The constructor's parameters are aligned with
+    the node's by [cumul_Construct], whose premises are the comparisons
+    [Property1] reads off the two types the scrutinee has, and the projected
+    field sits past the parameters, so the reduct is the SAME term on both
+    sides.  This is why the equation in [cumul_proj] is a normal form of the
+    rule and not a restriction on which terms reduce. *)
+Theorem proj_step_comparison_injective {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Γ p u pars s args u' arg T} :
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+  typing Σ Γ arg T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg T.
+Proof.
+  intros e eu ht harg.
+  destruct (annotated_projection_inversion ht)
+    as [md [id [cd [pd [hd [cu [hc [hlen [hip [hsf [hcompat hr]]]]]]]]]]].
+  pose proof (declared_projection_constructor' hd) as hdc.
+  pose proof (constructor_instance_consistent hdc hc) as cu'.
+  set (n := context_assumptions md.(ind_params)).
+  (* the constructor's own node type, read off its principal typing *)
+  destruct (typing_principal hc) as [A [hhead [hA ch]]].
+  assert (eA : A = tInd p.(proj_ind) u' (List.firstn n args)).
+  { rw (head_type_unique wfΣ hhead
+      (head_Construct Σ Γ p.(proj_ind) 0 u' args md id cd hdc)).
+    rw /cstr_node_type /cstr_node_indices (record_cstr_indices_nil wfΣ hd) /=
+      app_nil_r. reflexivity. }
+  rw eA in hA. rw eA in ch.
+  pose proof (annotated_validity hA) as [rA hAs].
+  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
+  (* [Property1] compares the two argument lists along the declared telescope *)
+  destruct (property1_ind_injective hInj Γ p.(proj_ind) u' u
+    (List.firstn n args) pars rA rI rA hAs hI ccmp)
+    as [md1 [id1 [hd1 [cu1 [cu2 [ce cw]]]]]].
+  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw) as ha.
+  pose proof (All2_app _ _ _ _ _ _ _ ha
+    (All2_retypable_refl (Σ := Σ) (Γ := Γ) (List.skipn n args))) as ha'.
+  rw firstn_skipn in ha'.
+  pose proof (cumul_ctx_inst_of_All2 (constructor_telescope_typing wfΣ hdc hc)
+    ha') as hcw.
+  assert (hal : cumulSpec0 typing Σ Γ Conv (tConstruct p.(proj_ind) 0 u' args)
+      (tConstruct p.(proj_ind) 0 u (pars ++ List.skipn n args))
+      (tInd p.(proj_ind) u pars)).
+  { eapply conversion_retype; [exact wfΣ| |exact hc].
+    eapply cumul_Construct;
+      [exact (typing_wf_local hc)|exact hdc|exact cu'|exact cu| |exact hcw].
+    apply (normal_instance_eqb_spec Σ). exact (normal_form_eqb_sym Σ _ _ eu). }
+  pose proof (projection_scrutinee_comparison_sound wfΣ ht
+    (fun B hB => conversion_retype wfΣ hal hB)) as hscr.
+  (* the aligned redex satisfies the equation, and reduces to the same term *)
+  assert (enpars : #|pars| = p.(proj_npars))
+    by (rw hlen; exact (proj2 (proj2 hd))).
+  assert (en : n = p.(proj_npars)).
+  { pose proof (on_declared_inductive (proj1 hdc)) as [oi _].
+    rw /n (onNpars oi). exact (proj2 (proj2 hd)). }
+  assert (e' : nth_error (pars ++ List.skipn n args)
+      (p.(proj_npars) + p.(proj_arg)) = Some arg).
+  { rw en (nth_error_parameters_free p.(proj_npars) p.(proj_arg) pars args enpars).
+    exact e. }
+  eapply cumul_Trans;
+    [exact (wf_local_closed_context (typing_wf_local ht))|exact hscr|].
+  eapply (proj_step_comparison_sound wfΣ);
+    [exact e'|apply normal_form_eqb_refl|exact hd
+    |exact (cstr_node_type_record_aligned wfΣ hd hlen)
+    |exact (cumul_typing wfΣ _ _ _ _ _ hscr).2|exact harg].
+Qed.
+
 (** The check carried by the reduction cases established below.  It is empty
     on every rule whose specification counterpart the reduction itself
     determines, beta and the delta family among them: an application and the
@@ -649,17 +859,14 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_cofix_proj Γ p u pars s mfix idx args narg fn _ =>
       forall T, typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
         typing Σ Γ (tProj p u pars s (mkApps fn args)) T
-  (* Projection of a constructor: the declaration and the equation pinning the
-     constructor node's declared type, as at iota, and the projected
-     argument's typing at the node's own type. *)
+  (* Projection of a constructor: the projected argument's typing at the
+     node's own type, and nothing else.  The equation of [cumul_proj] is
+     discharged by aligning the constructor's parameters with the node's, which
+     is [proj_step_comparison_injective]. *)
   | dn_proj Γ p u pars s args u' arg _ _ =>
-      (∑ mdecl idecl cdecl pdecl,
-        declared_projection Σ p mdecl idecl cdecl pdecl
-        × cstr_node_type p.(proj_ind) mdecl cdecl u args
-            = tInd p.(proj_ind) u pars)
-      × (forall T,
-          typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
-          typing Σ Γ arg T)
+      forall T,
+        typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+        typing Σ Γ arg T
   | dn_fix_arg _ _ _ _ _ _ _ _ _ _ _ _ ha => elementary_reduction ha
   | dn_step_app _ _ _ _ _ _ _ _ _ hf => elementary_reduction hf
   | dn_step_proj _ _ _ _ _ _ _ hc => elementary_reduction hc
@@ -695,9 +902,8 @@ Proof.
       [eassumption|eassumption|exact ht|exact (hre Ty ht)|eassumption].
   - intros hre Ty ht. eapply cumul_cofix_proj;
       [exact ht|exact (hre Ty ht)|eassumption].
-  - intros [[mdecl [idecl [cdecl [pdecl [hd enode]]]]] hre] Ty ht.
-    eapply (proj_step_comparison_sound wfΣ);
-      [eassumption|eassumption|exact hd|exact enode|exact ht|exact (hre Ty ht)].
+  - intros hre Ty ht. eapply (proj_step_comparison_injective wfΣ hInj);
+      [eassumption|eassumption|exact ht|exact (hre Ty ht)].
   - intros _ Ty ht. eapply fix_step_comparison_sound; eassumption.
   - intros he Ty ht. apply (mkApps_argument_comparison_sound wfΣ ht).
     exact (IHh he).
@@ -828,3 +1034,4 @@ Print Assumptions ComputationalSoundness.normal_derivation_elementary_reduction_
 Print Assumptions ComputationalSoundness.deep_normal_atomic_comparison_sound.
 Print Assumptions ComputationalSoundness.deep_type_atomic_comparison_sound.
 Print Assumptions ComputationalSoundness.elementary_whred_sound.
+Print Assumptions ComputationalSoundness.proj_step_comparison_injective.
