@@ -43,23 +43,33 @@ not a premise of the rule. `cumul_zeta` has nothing of this kind to decide: a
 `tLetIn` node carries one copy of each annotation, so the earlier note pairing
 it with `cumul_beta` was wrong.
 
-The projection case is carried out: `proj_step_comparison_injective` proves the
-comparison for a constructor whose parameters are only CONVERTIBLE to the
-node's, so the check's `dn_proj` case no longer mentions the equation. There the
-alignment is the parameters alone, since a projectable inductive has no indices
-(`on_projs_noidx`) and `record_cstr_indices_nil` reads that off the
-declaration. `property1_ind_injective` supplies the comparisons,
+Both cases are carried out, so neither `cstr_node_type` equation appears in the
+check any more. `proj_step_comparison_injective` and
+`iota_step_comparison_injective` prove the comparison for a constructor whose
+parameters are only CONVERTIBLE to the eliminator's, which is all a well-typed
+redex gives. `property1_ind_injective` supplies the argument comparisons,
 `cumul_ctx_inst_of_All2` turns them into the walk `cumul_Construct` wants, and
-`nth_error_parameters_free` says the reduct is the same term.
+`iota_red_parameters_free` and `nth_error_parameters_free` say the reduct is the
+same term.
 
-For iota the same route needs one more step: the alignment must also re-index
-the PREDICATE, which is legitimate and should be cheap, because
-`cumul_predicate` compares `pparams ++ pindices` along the declared telescope,
-exactly the walk `property1_ind_injective` returns, and `iota_red` reads
-`pparams` and `puinst` but never `pindices`. What remains beyond that is the
-reduct's own typing, which for a projection stayed a premise of the check and
-which for iota means reading a field's type off the constructor's telescope the
-way `projections_subslet` does.
+For a projection the alignment is the parameters alone, since a projectable
+inductive has no indices (`on_projs_noidx`) and `record_cstr_indices_nil` reads
+that off the declaration. For iota it also re-indexes the PREDICATE, which is
+legitimate because `cumul_predicate` compares `pparams ++ pindices` along the
+declared telescope, exactly the walk `property1_ind_injective` returns, and
+`iota_red` reads `pparams` and `puinst` but never `pindices`. Changing
+`pindices` alone leaves the predicate context and the motive untouched, so every
+other premise of `case_comparison_step` is the one the original node carries, and
+the relevance of the scrutinee's type transports because two applied inductives
+of the same block at the same instance have the SAME head type, which does not
+read the arguments.
+
+What is left in the check is one premise per eliminator, and each is a lemma
+waiting to be proved rather than a question about the rules: the relevance or
+irrelevance of the scrutinee's type (see below), the reduct's typing for the two
+cofix unfoldings (see below), and, for `dn_proj`, the projected field's typing at
+the node's own type, which means reading that type off the constructor's
+telescope the way `projections_subslet` does.
 
 Three residual premises are of a different kind and are lemmas waiting to be
 proved, not questions. `is_relevant` and `is_irrelevant` of the scrutinee's type

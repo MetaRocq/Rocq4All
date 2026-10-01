@@ -624,9 +624,11 @@ Qed.
 
     So the equations stay in the specification, where they keep the rules'
     endpoint typing unconditional, and the general case is a THEOREM proved
-    from [Property1], which is where an injectivity argument belongs.  The
-    pieces of that theorem are collected here.  [cumul_zeta] has nothing of the
-    kind to decide: a [tLetIn] node carries one copy of each annotation. *)
+    from [Property1], which is where an injectivity argument belongs:
+    [beta_step_comparison_injective] above,
+    [proj_step_comparison_injective] and [iota_step_comparison_injective]
+    below.  [cumul_zeta] has nothing of the kind to decide: a [tLetIn] node
+    carries one copy of each annotation. *)
 
 (** A two-sided telescope walk, built from a one-sided one and a pointwise
     comparison of the two argument lists.  Each comparison is taken in the
@@ -701,6 +703,25 @@ Proof.
   intro e. unfold cstr_node_type.
   now rw (firstn_app_left (context_assumptions mdecl.(ind_params)) pars rest
     (eq_sym e)).
+Qed.
+
+(** The same walk with both endpoints typed, which is the form the
+    substitution machinery of [cumul_ctx_inst_subslet] consumes. *)
+Lemma cumul_ctx_inst_typed_of_All2 {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ args args' Ξ} :
+  ctx_inst (typing Σ) Γ args Ξ ->
+  All2 (retypable_conv Σ Γ) args args' ->
+  cumul_ctx_inst (@typed_cumul cf Σ) Γ args args' Ξ.
+Proof.
+  intro h.
+  induction h as [|na sd t i inst Ξ' hi h ih|na sd b t inst Ξ' h ih] in args' |- *;
+    intro ha.
+  - depelim ha. constructor.
+  - depelim ha. constructor; [|now auto].
+    match goal with r : retypable_conv _ _ _ _ |- _ =>
+      pose proof (r t hi) as hcv end.
+    exact (hcv, (hi, (cumul_typing wfΣ _ _ _ _ _ hcv).2)).
+  - constructor. now auto.
 Qed.
 
 (** A projectable inductive has no indices, so a constructor of a record has
@@ -813,6 +834,216 @@ Proof.
     |exact (cumul_typing wfΣ _ _ _ _ _ hscr).2|exact harg].
 Qed.
 
+(** Iota at a relevant inductive whose constructor's parameters are only
+    CONVERTIBLE to the predicate's, which is all a well-typed redex gives: the
+    general case of [iota_step_comparison_sound].  Two alignments are needed and
+    the reduct sees neither.  The constructor's parameters are aligned with the
+    predicate's by [cumul_Construct], and the PREDICATE's indices are aligned
+    with the ones the aligned constructor node computes, by [cumul_Case]:
+    [cumul_predicate] compares [pparams ++ pindices] along the declared
+    telescope, which is the walk [Property1] returns, and [iota_red] reads
+    [pparams] and [puinst] but never [pindices].  Changing [pindices] alone also
+    leaves the predicate context and the motive alone, so every other premise of
+    the case congruence is the one the original node carries. *)
+Theorem iota_step_comparison_injective {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+    {Γ ci k u args p brs br mdecl idecl T} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
+  is_relevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T.
+Proof.
+  intros hd hrel hbr hlen eu hirl ht.
+  destruct (annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs hb]]]]]]].
+  assert (md = mdecl /\ id = idecl) as [-> ->].
+  { pose proof hdi as hg'. pose proof hd as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  destruct (inversion_tConstruct_decl hc) as (md0 & id0 & cdecl & hdc & cu0).
+  assert (md0 = mdecl /\ id0 = idecl) as [-> ->].
+  { pose proof (proj1 hdc) as hg'. pose proof hd as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  set (n := context_assumptions mdecl.(ind_params)).
+  (* the constructor's own node type, read off its principal typing *)
+  destruct (typing_principal hc) as [A [hhead [hA ch]]].
+  assert (eA : A = cstr_node_type ci.(ci_ind) mdecl cdecl u args)
+    by exact (head_type_unique wfΣ hhead
+      (head_Construct Σ Γ ci.(ci_ind) k u args mdecl idecl cdecl hdc)).
+  rw eA in hA. rw eA in ch.
+  pose proof (annotated_validity hA) as [rA hAs].
+  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
+  assert (eC : cstr_node_type ci.(ci_ind) mdecl cdecl u args
+    = tInd ci.(ci_ind) u (List.firstn n args
+        ++ cstr_node_indices ci.(ci_ind) mdecl cdecl u args)) by reflexivity.
+  rw eC in hAs. rw eC in ccmp.
+  (* [Property1] compares the constructor's parameters with the predicate's *)
+  destruct (property1_ind_injective hInj Γ ci.(ci_ind) u p.(puinst)
+    (List.firstn n args ++ cstr_node_indices ci.(ci_ind) mdecl cdecl u args)
+    (p.(pparams) ++ p.(pindices)) rA rI rA hAs hI ccmp)
+    as [md1 [id1 [hd1 [cu1 [cu2 [ce cw]]]]]].
+  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw) as ha0.
+  assert (hnp : #|p.(pparams)| = n).
+  { destruct hs as [enpars wfpr _ _ _ _ _ _ _ _ _ _].
+    pose proof (on_declared_inductive hd) as [oi _].
+    rw /n (onNpars oi). exact (proj1 wfpr). }
+  assert (hnargs : n <= #|args|).
+  { pose proof hs as hs0. destruct hs0 as [enpars _ _ _ _ _ _ _ _ _ _ _].
+    pose proof (on_declared_inductive hd) as [oi _].
+    rw /n (onNpars oi) enpars. lia. }
+  assert (hfn : #|List.firstn n args| = n) by (rw length_firstn; lia).
+  assert (heqp : #|List.firstn n args| = #|p.(pparams)|)
+    by (rw hfn hnp; reflexivity).
+  destruct (All2_app_inv _ _ _ _ _ _ _ heqp ha0) as [hapar haidx].
+  assert (cup : consistent_instance_ext Σ mdecl.(ind_universes) p.(puinst))
+    by (destruct hs; assumption).
+  (* align the constructor's parameters with the predicate's *)
+  pose proof (All2_app _ _ _ _ _ _ _ hapar
+    (All2_retypable_refl (Σ := Σ) (Γ := Γ) (List.skipn n args))) as ha'.
+  rw firstn_skipn in ha'.
+  pose proof (cumul_ctx_inst_of_All2
+    (constructor_telescope_typing wfΣ hdc hc) ha') as hcw.
+  assert (hal : cumulSpec0 typing Σ Γ Conv (tConstruct ci.(ci_ind) k u args)
+      (tConstruct ci.(ci_ind) k p.(puinst) (p.(pparams) ++ List.skipn n args))
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))).
+  { eapply conversion_retype; [exact wfΣ| |exact hc].
+    eapply cumul_Construct;
+      [exact (typing_wf_local hc)|exact hdc|exact cu0|exact cup|exact ce
+      |exact hcw]. }
+  pose proof (cumul_typing wfΣ _ _ _ _ _ hal).2 as hc'.
+  destruct (typing_principal hc') as [A2 [hhead2 [hA2 ch2]]].
+  assert (eA2 : A2 = cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst)
+      (p.(pparams) ++ List.skipn n args))
+    by exact (head_type_unique wfΣ hhead2
+      (head_Construct Σ Γ ci.(ci_ind) k p.(puinst)
+        (p.(pparams) ++ List.skipn n args) mdecl idecl cdecl hdc)).
+  rw eA2 in hA2.
+  rw (cstr_node_type_aligned ci.(ci_ind) mdecl cdecl p.(puinst) p.(pparams)
+    (List.skipn n args) hnp) in hA2.
+  pose proof (annotated_validity hA2) as [rB hBs].
+  pose proof (typing_types_comparison wfΣ hc' hA2 hI) as ccmp2.
+  clear hhead eA ch hA eC hAs ccmp cw ha0 heqp hapar ha' hcw hhead2 ch2 eA2
+    hfn hnargs.
+  clear A A2 md1 id1 hd1 cu1 cu2 rA.
+  (* the predicate's indices, aligned with the ones the aligned node computes *)
+  set (nidx := cstr_node_indices ci.(ci_ind) mdecl cdecl p.(puinst)
+    (p.(pparams) ++ List.skipn n args)).
+  destruct (property1_ind_injective hInj Γ ci.(ci_ind) p.(puinst) p.(puinst)
+    (p.(pparams) ++ p.(pindices)) (p.(pparams) ++ nidx) rI rB rI hI hBs ccmp2)
+    as [md2 [id2 [hd2 [cu3 [cu4 [ce2 cw2]]]]]].
+  assert (md2 = mdecl /\ id2 = idecl) as [-> ->].
+  { pose proof hd2 as hg'. pose proof hd as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  pose proof (typing_wf_local hc) as hw.
+  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw2) as ha2.
+  destruct (All2_app_inv _ _ _ _ _ _ _
+    (eq_refl : #|p.(pparams)| = #|p.(pparams)|) ha2) as [hapar2 haidx2].
+  pose proof hs as hs0.
+  destruct hs0 as [enpars wfpr consp wfpctx convpctx allowelim elimrel indinst
+    notcofin noeta eqindices eqsort].
+  assert (encp : n = ci.(ci_npar)).
+  { pose proof (on_declared_inductive hd) as [oi _].
+    rw /n (onNpars oi). exact enpars. }
+  pose proof (cumul_ctx_inst_subslet (ept_ind_telescope hw hd cup).1
+    (cumul_ctx_inst_typed_of_All2 wfΣ indinst ha2)) as [indinst' _].
+  clear haidx hdi eqindices cu3 cu4 hd2 ce2 ha2 hapar2 ccmp2 cw2.
+  (* only [pindices] changes, so the predicate context and the motive stay *)
+  set (p' := mk_predicate p.(pparams) nidx p.(psort) p.(puinst) p.(pcontext)
+    p.(preturn)).
+  assert (epc : case_predicate_context ci.(ci_ind) mdecl idecl p'
+    = case_predicate_context ci.(ci_ind) mdecl idecl p) by reflexivity.
+  assert (emot : case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p') p'
+    = case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p)
+    by (rw epc; reflexivity).
+  assert (hs' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p'
+      ps mdecl idecl nidx (case_predicate_context ci.(ci_ind) mdecl idecl p')).
+  { constructor; try assumption; reflexivity. }
+  assert (hp' : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')
+    p'.(preturn) (tSort ps)) by exact hp.
+  assert (hb' : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps
+      mdecl idecl
+      (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p') p') brs).
+  { pose proof hb as hb0. destruct hb0 as [hwbrs hbrsty].
+    constructor; [exact hwbrs|exact hbrsty]. }
+  assert (hc'' : typing Σ Γ (tConstruct ci.(ci_ind) k p'.(puinst)
+      (p'.(pparams) ++ List.skipn n args))
+    (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))))
+    by exact hA2.
+  pose proof (cumul_ctx_inst_of_All2 indinst (All2_app _ _ _ _ _ _ _
+    (All2_retypable_refl (Σ := Σ) (Γ := Γ) p.(pparams)) haidx2)) as cpredw.
+  assert (cpred : cumul_predicate
+      (fun Γ0 t v A => cumulSpec0 typing Σ Γ0 Conv t v A)
+      (compare_universe Σ Conv) Γ p p'
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) ps).
+  { unfold cumul_predicate. repeat split.
+    - exact cpredw.
+    - apply cmp_universe_instance_refl. intro z. reflexivity.
+    - reflexivity.
+    - apply cumul_Refl. rw -(case_predicate_context_eq convpctx). exact hp. }
+  pose proof (All2_app _ _ _ _ _ _ _
+    (All2_retypable_refl (Σ := Σ) (Γ := Γ) p.(pparams)) haidx2) as ha2'.
+  pose proof (cumul_ctx_inst_typed_of_All2 wfΣ indinst ha2') as cpredwt.
+  destruct (case_predicate_conv_subslet wfΣ hw hd hs hs' hc hc''
+    ltac:(apply cmp_universe_instance_refl; intro z; reflexivity) cpredwt hal)
+    as [sind [sind' [hcs [hcs' hsub2]]]].
+  destruct (case_branches_comparison_refl hb) as [typs cbrs].
+  assert (ccase : cumulSpec0 typing Σ Γ Conv
+      (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+      (tCase ci p' (tConstruct ci.(ci_ind) k p.(puinst)
+        (p.(pparams) ++ List.skipn n args)) brs) T).
+  { eapply (conversion_retype wfΣ); [|exact ht].
+    eapply (case_comparison_step (wfΣ := wfΣ)
+      (Ξ := case_predicate_context ci.(ci_ind) mdecl idecl p'));
+      [exact hd|exact hp|exact hs|exact hb|exact hc|exact hp'|exact hs'
+      |exact hb'|exact hc''|apply compare_sort_refl|exact cpred|exact hal
+      |exact cbrs|exact hcs|exact hcs'|exact hsub2|exact hp'
+      |rw epc; exact (PCUICContextConversionTyp.cumul_ctx_pb_refl wfpctx)
+      |rw epc; exact (PCUICContextConversionTyp.cumul_ctx_pb_refl wfpctx)
+      |apply cumul_Refl; exact hp|apply compare_sort_refl]. }
+  (* the scrutinee's type is relevant at the new indices too: both applied
+     inductives have the SAME head type, which does not read the arguments *)
+  destruct hirl as [sr [hsr hrelsr]].
+  destruct (typing_principal hsr) as [S [hhS [hSp chS]]].
+  assert (eS : S = tSort idecl.(ind_sort)@[p.(puinst)])
+    by exact (head_type_unique wfΣ hhS (head_Ind Σ Γ ci.(ci_ind) p.(puinst)
+      (p.(pparams) ++ p.(pindices)) mdecl idecl hd)).
+  destruct (typing_principal hBs) as [S2 [hhS2 [hS2p chS2]]].
+  assert (eS2 : S2 = tSort idecl.(ind_sort)@[p.(puinst)])
+    by exact (head_type_unique wfΣ hhS2 (head_Ind Σ Γ ci.(ci_ind) p.(puinst)
+      (p.(pparams) ++ nidx) mdecl idecl hd)).
+  rw eS in hSp. rw eS2 in hS2p.
+  assert (hirl' : is_relevant typing Σ Γ
+      (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices)))).
+  { exists sr. split; [|exact hrelsr].
+    eapply typing_along_cumul_path;
+      [exact (typing_unique_path wfΣ _ _ _ _ hSp hsr)|exact hS2p]. }
+  assert (hlen' : #|p'.(pparams) ++ List.skipn n args|
+    = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat).
+  { cbn. rw length_app length_skipn hnp. lia. }
+  pose proof (cumul_typing wfΣ _ _ _ _ _ ccase).2 as ht'.
+  pose proof (iota_step_comparison_sound wfΣ hd hrel hbr hlen'
+    (normal_form_eqb_refl Σ (normal_instance p'.(puinst))) (proj2 hdc) hirl'
+    (cstr_node_type_aligned ci.(ci_ind) mdecl cdecl p'.(puinst) p'.(pparams)
+      (List.skipn n args) hnp) ht') as ciota.
+  assert (eiota : iota_red ci.(ci_npar) p' (p.(pparams) ++ List.skipn n args) br
+    = iota_red ci.(ci_npar) p args br).
+  { rw encp (iota_red_parameters_free ci.(ci_npar) p' p.(pparams) args br
+      ltac:(rw hnp; exact encp)). reflexivity. }
+  eapply cumul_Trans;
+    [exact (wf_local_closed_context hw)|exact ccase|rw -eiota; exact ciota].
+Qed.
+
 (** The check carried by the reduction cases established below.  It is empty
     on every rule whose specification counterpart the reduction itself
     determines, beta and the delta family among them: an application and the
@@ -832,16 +1063,14 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_beta _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_zeta _ _ _ _ _ _ _ | dn_rel _ _ _ _ | dn_delta _ _ _ _ _ _ _
   | dn_fix _ _ _ _ _ _ _ _ _ _ _ => unit
-  (* Iota at a relevant inductive: the constructor declaration the reduction
-     leaves implicit, the relevance of the scrutinee's TYPE, and the equation
-     pinning the constructor node's declared type.  See
-     [iota_step_comparison_sound]. *)
+  (* Iota at a relevant inductive: the relevance of the scrutinee's TYPE, and
+     nothing else.  The equation of [cumul_iota_rel] is discharged by aligning
+     the constructor's parameters with the predicate's and the predicate's
+     indices with the ones the aligned node computes, which is
+     [iota_step_comparison_injective]. *)
   | dn_iota Γ ci k u args p brs br mdecl idecl _ _ _ _ _ =>
-      ∑ cdecl, nth_error idecl.(ind_ctors) k = Some cdecl
-        × is_relevant typing Σ Γ
-            (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
-        × cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
-            = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))
+      is_relevant typing Σ Γ
+        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
   (* Iota at an irrelevant inductive: the irrelevance of the scrutinee's TYPE,
      and the conversion between the node's result type and the branch's type,
      of which the rule's equality of normal forms is the algorithmic form. *)
@@ -894,8 +1123,8 @@ Proof.
   - intros _ Ty ht. exact (let_step_comparison_sound wfΣ ht).
   - intros _ Ty ht. eapply rel_step_comparison_sound; eassumption.
   - intros _ Ty ht. eapply constant_step_comparison_sound; eassumption.
-  - intros [cdecl [hcd [hirl enode]]] Ty ht.
-    eapply (iota_step_comparison_sound wfΣ); eassumption.
+  - intros hirl Ty ht.
+    eapply (iota_step_comparison_injective wfΣ hInj); eassumption.
   - intros [hirl hguard] Ty ht.
     eapply (irrelevant_iota_step_comparison_sound wfΣ); eassumption.
   - intros hre Ty ht. eapply cumul_cofix_case;
@@ -1035,3 +1264,4 @@ Print Assumptions ComputationalSoundness.deep_normal_atomic_comparison_sound.
 Print Assumptions ComputationalSoundness.deep_type_atomic_comparison_sound.
 Print Assumptions ComputationalSoundness.elementary_whred_sound.
 Print Assumptions ComputationalSoundness.proj_step_comparison_injective.
+Print Assumptions ComputationalSoundness.iota_step_comparison_injective.
