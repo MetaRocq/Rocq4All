@@ -103,34 +103,58 @@ INJECTIVITY, which the file deliberately does without. So this is blocked on the
 next finding, and it is an incompleteness of the soundness result rather than an
 unsoundness.
 
-**Finding, not fixed: `deep_type_ctor_agree`'s product case SHARES the two
-products' stored sorts, and that probably refutes Property 1.** `dtca_Prod` in
-`Conversion/PCUICNormalInjectivity.v` concludes
+**Fixed, and the refutation is machine checked: `deep_type_ctor_agree`'s
+product case now COMPARES the two products' stored sorts.** `dtca_Prod` in
+`Conversion/PCUICNormalInjectivity.v` used to conclude
 `deep_type_ctor_agree Σ Γ pb (tProd na sA sB A B) (tProd na' sA sB A' B')`, one
-`sA` and one `sB` for both sides, and `property1_product_left` passes that on as
-`Y = tProd na' sA sB A' B'`. Its comment says the sorts are shared "as in
-`cumul_Prod`", which was true when it was written and is not any more: the
-2026-09-30 pass made `cumul_Prod` take a second sort for each annotation and
-COMPARE them. So two convertible well typed products may carry syntactically
-distinct, comparable sorts, and for such a pair no constructor of
-`deep_type_ctor_agree` applies: `dtca_Prod` forces the sorts equal and `dtca_ne`
-wants both sides neutral, which a product is not. `Property1` asserts the
-agreement for every conversion between two weak head normal types, so it is
-false at any `Σ` whose universe context identifies two distinct sorts, which is
-the same shape of refutation the deleted obstruction file had for
-`DeepNormalizationIn`. This is NOT machine checked: exhibiting it needs a `Σ`
-with a constraint making two syntactically distinct sorts `Conv`-equal, where the
-`cumul_Alpha` counterexample only needed a let.
+`sA` and one `sB` for both sides. Its comment said the sorts were shared "as in
+`cumul_Prod`", which stopped being true when the 2026-09-30 pass gave
+`cumul_Prod` a second sort for each annotation and a `compare_sort` premise
+between them. So two convertible well typed products could carry syntactically
+distinct comparable sorts, and no constructor applied to that pair: `dtca_Prod`
+forced the sorts equal and `dtca_ne` wants both sides neutral, which a product
+is not.
 
-The repair is to mirror `cumul_Prod`: give `dtca_Prod` a second domain sort and a
-second codomain sort with `compare_sort Σ Conv` between them, and let the two
-`sconv` premises stand at the LEFT side's. Nothing outside
-`PCUICNormalInjectivity.v` touches `deep_type_ctor_agree` or the three agreement
-lemmas, but `property1_product_left` is consumed through `whnf_conv_sort` and
-friends in `PCUICNormalComplete.v`, which currently get the two sorts' identity
-for free from the inversion and would have to carry the comparison instead.
-Because `Property1` is one of the two assumptions the whole completeness layer
-rests on, that pass is left for its own change rather than folded into this one.
+`Property1` was therefore FALSE, and
+[`Conversion/PCUICProductSortAgreement.v`](pcuic/theories/Conversion/PCUICProductSortAgreement.v)
+proved it: from two distinct sorts that `compare_sort Σ Conv` relates, it builds
+a context whose only entry has type `tSort s1`, so `tRel 0` is a domain at `s1`
+and, after one `type_Cumul`, at `s2`; the two products over it are weak head
+normal, each typed at its own product sort, and convertible by `cumul_Prod`. The
+theorem was `Property1 Σ -> False`. Nothing about universes had to be
+constructed: the two sorts and their comparison are hypotheses, which is the
+honest form, since what the refutation says is that Property 1 cannot hold in any
+environment admitting such a pair, and every environment whose constraints
+identify two distinct levels admits one.
+
+`dtca_Prod` now mirrors `cumul_Prod` exactly: a second domain sort and a second
+codomain sort, `compare_sort Σ Conv` and `wf_sort` for each, and the two `sconv`
+premises at the LEFT side's sorts. `deep_product_agreement`,
+`deep_product_agreement_left` and `property1_product_left` return the two
+comparisons instead of the sorts' identity. Nothing outside
+`PCUICNormalInjectivity.v` consumes them, so the repair cost nothing downstream,
+which also means the shape `dtca_Prod` forced was never relied on. The
+refutation file is kept, as the regression test it has become: the same two
+products now have an agreement, built with `dtca_Prod` directly, and the file
+also records that they are a pair `Property1` is asked about.
+
+This unblocks the beta case of `elementary_reduction` recorded above: the two
+conversions `A ≈ A'` and `B ≈ B'` that `beta_step_comparison_from_annotations`
+wants are now obtainable from the redex's typing through
+`property1_product_left`, at the price of giving
+`Conversion/PCUICComputationalNormalSound.v` a `Property1` hypothesis, which it
+currently does without by design. That is a choice about what the computational
+soundness layer may assume, so it is left for its own change.
+
+**Also fixed: the generated `_RocqProject` was stale, so `make` was not checking
+three files.** `PCUICComputationalNormalSound.v`,
+`PCUICComputationalReductionTyping.v` and the new file were listed in
+`_RocqProject.in` but not in the generated `_RocqProject`, which predated them,
+so the build never compiled them and would not have noticed if they broke. The
+generated file and `Makefile.rocq` are regenerated, with the rocq-dev binary,
+and `make` now covers every file the project lists. `configure.sh` cannot be run
+for this, since it resolves `rocq` from `PATH`, which is the 9.1.1 binary, and it
+removes the generated makefiles first.
 
 **2026-10-01: computational iota/cofix reduct typing.**
 `Conversion/PCUICComputationalReductionTyping.v` derives reduct typing from

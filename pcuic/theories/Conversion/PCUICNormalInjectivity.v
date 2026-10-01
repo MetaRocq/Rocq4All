@@ -40,12 +40,19 @@ Inductive deep_type_ctor_agree {cf : checker_flags} (Σ : global_env_ext)
 | dtca_Sort s s' :
     wf_sort Σ s -> wf_sort Σ s' -> compare_sort Σ pb s s' ->
     deep_type_ctor_agree Σ Γ pb (tSort s) (tSort s')
-| dtca_Prod na na' sA sB A A' B B' :
+(* The two products' stored sorts are COMPARED, exactly as [cumul_Prod]
+   compares them.  Sharing them, which this rule used to do, made [Property1]
+   false: [cumul_Prod] relates two products carrying distinct comparable sorts,
+   and then no constructor here applied, since [dtca_ne] wants both sides
+   neutral.  See [PCUICProductSortAgreement] and [TO_REVIEW.md]. *)
+| dtca_Prod na na' sA sA' sB sB' A A' B B' :
     eq_binder_annot na na' ->
+    compare_sort Σ Conv sA sA' -> wf_sort Σ sA' ->
+    compare_sort Σ Conv sB sB' -> wf_sort Σ sB' ->
     sconv Σ Γ A A' sA ->
     sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB ->
     deep_type_ctor_agree Σ Γ pb
-      (tProd na sA sB A B) (tProd na' sA sB A' B')
+      (tProd na sA sB A B) (tProd na' sA' sB' A' B')
 | dtca_Ind i u u' args args' mdecl idecl :
     declared_inductive Σ i mdecl idecl ->
     consistent_instance_ext Σ mdecl.(ind_universes) u ->
@@ -109,27 +116,33 @@ Proof.
 Qed.
 
 Lemma deep_product_agreement {cf : checker_flags}
-    {Σ Γ pb na na' sA sB A A' B B'} :
+    {Σ Γ pb na na' sA sA' sB sB' A A' B B'} :
   deep_type_ctor_agree Σ Γ pb
-    (tProd na sA sB A B) (tProd na' sA sB A' B') ->
-  eq_binder_annot na na' × sconv Σ Γ A A' sA ×
+    (tProd na sA sB A B) (tProd na' sA' sB' A' B') ->
+  eq_binder_annot na na' ×
+    compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
+    compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
+    sconv Σ Γ A A' sA ×
     sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB.
 Proof.
   intro h. dependent destruction h.
-  - exact (e, (s, s0)).
+  - exact (e, (c, (w, (c0, (w0, (s, s0)))))).
   - exfalso. now eapply deep_whne_not_product.
 Qed.
 
 Lemma deep_product_agreement_left {cf : checker_flags}
     {Σ Γ pb na sA sB A B Y} :
   deep_type_ctor_agree Σ Γ pb (tProd na sA sB A B) Y ->
-  ∑ na' A' B',
-    (Y = tProd na' sA sB A' B') × eq_binder_annot na na' ×
+  ∑ na' sA' sB' A' B',
+    (Y = tProd na' sA' sB' A' B') × eq_binder_annot na na' ×
+      compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
+      compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
       sconv Σ Γ A A' sA ×
       sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB.
 Proof.
   intro h. dependent destruction h.
-  - exists na', A', B'. exact (eq_refl, (e, (s, s0))).
+  - exists na', sA', sB', A', B'.
+    exact (eq_refl, (e, (c, (w, (c0, (w0, (s, s0))))))).
   - exfalso. now eapply deep_whne_not_product.
 Qed.
 
@@ -170,8 +183,10 @@ Lemma property1_product_left Γ pb na sA sB A B Y r r' S :
   typing Σ Γ (tProd na sA sB A B) (tSort r) ->
   typing Σ Γ Y (tSort r') ->
   cumulSpec0 typing Σ Γ pb (tProd na sA sB A B) Y (tSort S) ->
-  ∑ na' A' B',
-    (Y = tProd na' sA sB A' B') × eq_binder_annot na na' ×
+  ∑ na' sA' sB' A' B',
+    (Y = tProd na' sA' sB' A' B') × eq_binder_annot na na' ×
+      compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
+      compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
       sconv Σ Γ A A' sA ×
       sconv_pb Σ (Γ ,, vass na sA A) pb B B' sB.
 Proof.
