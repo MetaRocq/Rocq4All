@@ -9,8 +9,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICWfUniverses PCUICClosedTyp PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICGlobalEnv
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
-  PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
+  PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
+  PCUICEndpointTyping PCUICBranchInstantiation.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
+  PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
   PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
@@ -448,10 +450,167 @@ Proof.
     |exact cc|exact hbr|exact hendpoint].
 Qed.
 
-(** A structural check for the reduction cases established below.  Its
-    beta check compares stored types literally and compares binder relevance
-    and sorts with the same comparisons as normal forms; it contains no typing
-    judgments. The unrestricted computational relation remains unchanged. *)
+(** The walk over a constructor's arguments, read off its typing.  The iota
+    and projection comparisons need that walk at the instance the ELIMINATOR
+    records, while the reduction rules only compare the two instances. *)
+Lemma constructor_telescope_typing {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ind k u args T md id cd} :
+  declared_constructor Σ (ind, k) md id cd ->
+  typing Σ Γ (tConstruct ind k u args) T ->
+  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd u)).
+Proof.
+  intros hd ht. depind ht.
+  - assert (mdecl = md /\ idecl = id /\ cdecl = cd) as [-> [-> ->]].
+    { pose proof hd as hg. pose proof d as hg'.
+      unshelve eapply declared_constructor_to_gen in hg; tea.
+      unshelve eapply declared_constructor_to_gen in hg'; tea.
+      pose proof (declared_constructor_inj hg' hg). intuition congruence. }
+    assumption.
+  - eauto.
+Qed.
+
+(** Transport the recovered constructor telescope across compared instances. *)
+Lemma constructor_telescope_at_compared_instance {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ind k u v args T md id cd} :
+  declared_constructor Σ (ind, k) md id cd ->
+  typing Σ Γ (tConstruct ind k u args) T ->
+  consistent_instance_ext Σ md.(ind_universes) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd v)).
+Proof.
+  intros hd ht hv he.
+  pose proof (constructor_telescope_typing wfΣ hd ht) as ha.
+  unfold cstr_telescope in ha |- *.
+  rw -subst_instance_app_ctx in ha.
+  rw -subst_instance_app_ctx.
+  exact (ctx_inst_instances (ept_ind_lookup (proj1 hd))
+    (constructor_instance_consistent hd ht) hv he (typing_wf_local ht)
+    (ept_cstr_telescope_decl hd) ha).
+Qed.
+
+(** Iota at a relevant inductive.  A branch is read at the PREDICATE's
+    instance, so the walk over the constructor's arguments is transported there
+    from the instance the scrutinee records, which the reduction rule only
+    compares with it.  Two premises of [cumul_iota_rel] are supplied neither by
+    the reduction nor by the redex's typing: the relevance of the scrutinee's
+    type AS A TYPE, which needs the inductive's arity spine to be read off the
+    declaration, and the equation saying that the constructor node's declared
+    type IS the type the scrutinee is used at, which is what splits the
+    arguments into the predicate's parameters and pins the motive's indices. *)
+Lemma iota_step_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ ci k u args p brs br mdecl idecl cdecl T} :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+  idecl.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
+  nth_error idecl.(ind_ctors) k = Some cdecl ->
+  is_relevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+    = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)) ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T.
+Proof.
+  intros hd hrel hbr hlen eu hcd hirl enode ht.
+  pose proof (proj1 (normal_instance_eqb_spec Σ _ _) eu) as hu.
+  destruct (annotated_case_parts ht) as [ps [md [id [hdi [hp [hc [hs hb]]]]]]].
+  assert (md = mdecl /\ id = idecl) as [-> ->].
+  { pose proof hdi as hg'. pose proof hd as hg.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg' hg). intuition congruence. }
+  assert (hv : consistent_instance_ext Σ mdecl.(ind_universes) p.(puinst))
+    by (destruct hs; assumption).
+  pose proof (constructor_telescope_at_compared_instance wfΣ
+    (conj hd hcd) hc hv hu) as hargs.
+  pose proof (case_type_sorting hdi hp hs hc) as hsort.
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_iota_rel; [exact hd|exact hu|exact hrel|exact hc|exact hirl
+    |exact hcd|exact hargs|exact enode|exact hp|exact hs|exact hb|exact hsort
+    |exact hbr|exact hlen].
+Qed.
+
+(** Iota at an irrelevant inductive.  The reduction rule checks that the
+    node's result type and the branch's type have the SAME normal form; the
+    specification rule asks for the conversion between them, and for the
+    scrutinee's type to be irrelevant as a TYPE, which again needs the arity
+    spine.  Everything else is read off the redex's typing and off the
+    declaration data the reduction rule already carries. *)
+Lemma irrelevant_iota_step_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ci p c brs T}
+    (d : irrelevant_case_data Σ Γ ci p c brs) :
+  is_irrelevant typing Σ Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+    (tSort d.(ic_sort)) ->
+  typing Σ Γ (tCase ci p c brs) T ->
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d) T.
+Proof.
+  intros hirl hguard ht.
+  destruct (annotated_case_parts ht) as [ps [md [id [hd [hp [hc [hs hb]]]]]]].
+  assert (md = d.(ic_mdecl) /\ id = d.(ic_idecl)) as [-> ->].
+  { pose proof hd as hg. pose proof (ic_declared d) as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg hg'). intuition congruence. }
+  assert (hcd : nth_error d.(ic_idecl).(ind_ctors) 0 = Some d.(ic_cdecl))
+    by (rw (ic_one_constructor d); reflexivity).
+  assert (hbr : nth_error brs 0 = Some d.(ic_branch))
+    by exact (f_equal (fun bs => nth_error bs 0) (ic_one_branch d)).
+  pose proof (case_type_sorting hd hp hs hc) as hsort.
+  eapply conversion_retype; [exact wfΣ| |exact ht].
+  eapply cumul_iota_irrel; [exact (ic_declared d)|exact (ic_relevance d)
+    |exact (ic_elimination d)|exact hc|exact hirl|exact hp|exact hs|exact hb
+    |exact hsort|exact hcd|exact hbr|exact hguard].
+Qed.
+
+(** Projection of a constructor.  As at iota, the field's type is read off the
+    PROJECTION node's instance while the scrutinee's typing walks the
+    constructor's arguments at its own, so the walk is transported.  The
+    equation pinning the constructor node's declared type, and the typing of
+    the projected argument at the node's type, are the two premises of
+    [cumul_proj] that remain. *)
+Lemma proj_step_comparison_sound {cf : checker_flags}
+    {Σ : global_env_ext} (wfΣ : wf Σ)
+    {Γ p u pars s args u' arg mdecl idecl cdecl pdecl T} :
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
+  declared_projection Σ p mdecl idecl cdecl pdecl ->
+  cstr_node_type p.(proj_ind) mdecl cdecl u args = tInd p.(proj_ind) u pars ->
+  typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+  typing Σ Γ arg T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg T.
+Proof.
+  intros e eu hd enode ht harg.
+  pose proof (proj1 (normal_instance_eqb_spec Σ _ _)
+    (normal_form_eqb_sym Σ _ _ eu)) as hu.
+  destruct (annotated_projection_inversion ht)
+    as [md [id [cd [pd [hd' [cu [hc _]]]]]]].
+  assert (md = mdecl /\ id = idecl /\ cd = cdecl /\ pd = pdecl)
+    as [-> [-> [-> ->]]].
+  { pose proof hd as hg. pose proof hd' as hg'.
+    unshelve eapply declared_projection_to_gen in hg; tea.
+    unshelve eapply declared_projection_to_gen in hg'; tea.
+    pose proof (declared_projection_inj hg' hg). intuition congruence. }
+  pose proof (constructor_telescope_at_compared_instance wfΣ
+    (declared_projection_constructor' hd) hc cu hu) as hargs.
+  eapply cumul_proj;
+    [exact ht|exact harg|exact e|exact hd|exact hargs|exact enode].
+Qed.
+
+(** The check carried by the reduction cases established below.  It is empty
+    on every rule whose specification counterpart the reduction itself
+    determines, beta and the delta family among them: an application and the
+    lambda under it each store their own annotation and typing makes the two
+    products convertible, so nothing has to be checked there.  On the four
+    eliminators it carries exactly the premises of the specification rule that
+    neither the reduction nor the redex's typing supplies, which are listed at
+    each case below.  The unrestricted computational relation is unchanged. *)
 Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
     {j} (h : normal_derivation Σ j) : Type :=
   match h with
@@ -463,6 +622,44 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_beta _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
   | dn_zeta _ _ _ _ _ _ _ | dn_rel _ _ _ _ | dn_delta _ _ _ _ _ _ _
   | dn_fix _ _ _ _ _ _ _ _ _ _ _ => unit
+  (* Iota at a relevant inductive: the constructor declaration the reduction
+     leaves implicit, the relevance of the scrutinee's TYPE, and the equation
+     pinning the constructor node's declared type.  See
+     [iota_step_comparison_sound]. *)
+  | dn_iota Γ ci k u args p brs br mdecl idecl _ _ _ _ _ =>
+      ∑ cdecl, nth_error idecl.(ind_ctors) k = Some cdecl
+        × is_relevant typing Σ Γ
+            (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+        × cstr_node_type ci.(ci_ind) mdecl cdecl p.(puinst) args
+            = tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))
+  (* Iota at an irrelevant inductive: the irrelevance of the scrutinee's TYPE,
+     and the conversion between the node's result type and the branch's type,
+     of which the rule's equality of normal forms is the algorithmic form. *)
+  | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
+      is_irrelevant typing Σ Γ
+        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+      × cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+          (tSort d.(ic_sort))
+  (* Cofix under a case or a projection: the reduct's typing, which
+     [cumul_cofix_case] and [cumul_cofix_proj] carry as a premise because
+     recovering it means ruling out a relevant cofixpoint scrutinee. *)
+  | dn_cofix_case Γ ci p mfix idx args narg fn brs mdecl idecl _ _ _ =>
+      forall T, typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T ->
+        typing Σ Γ (tCase ci p (mkApps fn args) brs) T
+  | dn_cofix_proj Γ p u pars s mfix idx args narg fn _ =>
+      forall T, typing Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) T ->
+        typing Σ Γ (tProj p u pars s (mkApps fn args)) T
+  (* Projection of a constructor: the declaration and the equation pinning the
+     constructor node's declared type, as at iota, and the projected
+     argument's typing at the node's own type. *)
+  | dn_proj Γ p u pars s args u' arg _ _ =>
+      (∑ mdecl idecl cdecl pdecl,
+        declared_projection Σ p mdecl idecl cdecl pdecl
+        × cstr_node_type p.(proj_ind) mdecl cdecl u args
+            = tInd p.(proj_ind) u pars)
+      × (forall T,
+          typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+          typing Σ Γ arg T)
   | dn_fix_arg _ _ _ _ _ _ _ _ _ _ _ _ ha => elementary_reduction ha
   | dn_step_app _ _ _ _ _ _ _ _ _ hf => elementary_reduction hf
   | dn_step_proj _ _ _ _ _ _ _ hc => elementary_reduction hc
@@ -490,6 +687,17 @@ Proof.
   - intros _ Ty ht. exact (let_step_comparison_sound wfΣ ht).
   - intros _ Ty ht. eapply rel_step_comparison_sound; eassumption.
   - intros _ Ty ht. eapply constant_step_comparison_sound; eassumption.
+  - intros [cdecl [hcd [hirl enode]]] Ty ht.
+    eapply (iota_step_comparison_sound wfΣ); eassumption.
+  - intros [hirl hguard] Ty ht.
+    eapply (irrelevant_iota_step_comparison_sound wfΣ); eassumption.
+  - intros hre Ty ht. eapply cumul_cofix_case;
+      [eassumption|eassumption|exact ht|exact (hre Ty ht)|eassumption].
+  - intros hre Ty ht. eapply cumul_cofix_proj;
+      [exact ht|exact (hre Ty ht)|eassumption].
+  - intros [[mdecl [idecl [cdecl [pdecl [hd enode]]]]] hre] Ty ht.
+    eapply (proj_step_comparison_sound wfΣ);
+      [eassumption|eassumption|exact hd|exact enode|exact ht|exact (hre Ty ht)].
   - intros _ Ty ht. eapply fix_step_comparison_sound; eassumption.
   - intros he Ty ht. apply (mkApps_argument_comparison_sound wfΣ ht).
     exact (IHh he).
