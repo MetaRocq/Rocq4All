@@ -261,4 +261,50 @@ Proof.
   exists md, id. exact (hd, (cu, (cu', (ce, cw)))).
 Qed.
 
+(** A product and an applied inductive are never convertible: both are weak head
+    normal, so [Property1] applies, and no case of [deep_type_ctor_agree]
+    relates the two formers.  The two orientations are what an arity walk needs
+    when the declared chain runs out of binders, or has one too many. *)
+Lemma property1_prod_not_ind Γ na sA sB A B i u l r r' S :
+  typing Σ Γ (tProd na sA sB A B) (tSort r) ->
+  typing Σ Γ (tInd i u l) (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) (tInd i u l) (tSort S) ->
+  False.
+Proof.
+  intros ht ht' hc.
+  destruct (property1_product_left Γ Conv na sA sB A B (tInd i u l) r r' S
+    (dn_whnf_prod _ _ _ _ _ _ _) (dn_whnf_ind _ _ _ _ _) ht ht' hc)
+    as [na' [sA' [sB' [A' [B' [e _]]]]]].
+  discriminate e.
+Qed.
+
+Lemma property1_ind_not_prod Γ i u l na sA sB A B r r' S :
+  typing Σ Γ (tInd i u l) (tSort r) ->
+  typing Σ Γ (tProd na sA sB A B) (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv (tInd i u l) (tProd na sA sB A B) (tSort S) ->
+  False.
+Proof.
+  intros ht ht' hc.
+  destruct (property1_ind_left Γ Conv i u l (tProd na sA sB A B) r r' S
+    (dn_whnf_ind _ _ _ _ _) (dn_whnf_prod _ _ _ _ _ _ _) ht ht' hc)
+    as [u' [l' [md [id [e _]]]]].
+  discriminate e.
+Qed.
+
+(** Two convertible applied inductives are applications of the SAME inductive,
+    which is the step that identifies a cofixpoint's declared family with the
+    one its application is used at. *)
+Lemma property1_ind_same Γ i j u u' l l' r r' S :
+  typing Σ Γ (tInd i u l) (tSort r) ->
+  typing Σ Γ (tInd j u' l') (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv (tInd i u l) (tInd j u' l') (tSort S) ->
+  i = j.
+Proof.
+  intros ht ht' hc.
+  destruct (property1_ind_left Γ Conv i u l (tInd j u' l') r r' S
+    (dn_whnf_ind _ _ _ _ _) (dn_whnf_ind _ _ _ _ _) ht ht' hc)
+    as [u0 [l0 [md [id [e _]]]]].
+  now injection e as e1 e2.
+Qed.
+
 End Property1Consequences.

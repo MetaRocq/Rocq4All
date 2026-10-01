@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
   PCUICEndpointTyping PCUICBranchInstantiation PCUICIrrelevantIota
-  PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash.
+  PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash PCUICSubslet.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
   PCUICNormalInjectivity.
@@ -1240,6 +1240,241 @@ Proof.
 Qed.
 
 
+(** * A case on a cofixpoint application is never well typed
+
+    The premise [cumul_cofix_case] carries, the reduct's typing, is really the
+    statement that its redex does not exist, because for a motive that depends on
+    the scrutinee nothing converts a cofixpoint application with its unfolding.
+    That statement needs only [Property1]: [case_side_conditions] forbids a
+    CoFinite scrutinee family while [wf_cofixpoint] forces a cofixpoint's
+    conclusion family to be CoFinite, and the two families are identified by
+    walking the application spine with product injectivity.  No normalization is
+    needed, because every type the walk compares is a product or an applied
+    inductive, and both are already in weak head normal form; a let in the
+    declared arity is removed by zeta before the comparison, which is why the
+    chain's LENGTH is the walk's induction measure. *)
+
+(** A type read as a chain of binders ending in an applied inductive of the
+    block [kn].  Substituting into the chain changes neither its length nor the
+    block, which is what lets the walk carry it under each argument. *)
+Inductive arity_concl (kn : kername) : nat -> term -> Type :=
+| arity_ind n i u l :
+    i.(inductive_mind) = kn -> arity_concl kn n (tInd i u l)
+| arity_prod n na sA sB A B :
+    arity_concl kn n B -> arity_concl kn (S n) (tProd na sA sB A B)
+| arity_let n na sB b B t T :
+    arity_concl kn n t -> arity_concl kn (S n) (tLetIn na sB b B t T).
+Derive Signature for arity_concl.
+
+Lemma arity_concl_subst {kn n t} :
+  arity_concl kn n t -> forall s k, arity_concl kn n (subst s k t).
+Proof.
+  induction 1; intros s k; cbn; econstructor; eauto.
+Qed.
+
+(** [check_one_cofix] reads the conclusion with [decompose_prod_assum], whose
+    result is the chain above. *)
+Lemma arity_concl_of_decompose A : forall i0 u0 l0,
+  (decompose_prod_assum [] A).2 = tInd i0 u0 l0 ->
+  ∑ n, arity_concl i0.(inductive_mind) n A.
+Proof.
+  induction A; intros i0 u0 l0 h; cbn in h;
+    try (exists 0; inversion h; subst; now econstructor).
+  - (* tProd *)
+    rw decompose_prod_assum_ctx in h.
+    destruct (decompose_prod_assum [] A2) as [ctx' t']. cbn in h.
+    destruct (IHA2 i0 u0 l0 h) as [n hn].
+    exists (S n). now econstructor.
+  - (* tLetIn *)
+    rw decompose_prod_assum_ctx in h.
+    destruct (decompose_prod_assum [] A3) as [ctx' t']. cbn in h.
+    destruct (IHA3 i0 u0 l0 h) as [n hn].
+    exists (S n). now econstructor.
+Qed.
+
+(** What [wf_cofixpoint] says about one definition of the block: its declared
+    type concludes in a family whose block is declared CoFinite. *)
+Lemma wf_cofixpoint_arity {cf : checker_flags} {Σ : global_env_ext}
+    {mfix idx decl} :
+  wf_cofixpoint Σ mfix -> nth_error mfix idx = Some decl ->
+  ∑ kn n mib, arity_concl kn n decl.(dtype)
+    × lookup_env Σ kn = Some (InductiveDecl mib)
+    × mib.(ind_finite) = CoFinite.
+Proof.
+  unfold wf_cofixpoint, wf_cofixpoint_gen.
+  destruct (map_option_out (map check_one_cofix mfix)) as [[|kn kns]|] eqn:eo;
+    intro hw; try discriminate hw.
+  intro hn.
+  apply andb_true_iff in hw. destruct hw as [hall hrec].
+  (* the definition's own check agrees with the block's *)
+  assert (hone : check_one_cofix decl = Some kn).
+  { assert (hmap : nth_error (map check_one_cofix mfix) idx
+      = Some (check_one_cofix decl)) by (rw nth_error_map hn; reflexivity).
+    destruct (All2_nth_error_Some idx _ (map_option_Some _ _ _ eo) hmap)
+      as [kn' [ek hck]].
+    rw hck. f_equal.
+    destruct idx as [|j]; cbn in ek; [now inversion ek|].
+    pose proof (forallb_nth_error _ _ j hall) as hb. rw ek in hb. cbn in hb.
+    symmetry. now apply ReflectEq.eqb_eq. }
+  (* the conclusion is an applied inductive of that block *)
+  unfold check_one_cofix in hone. destruct decl as [na ty bo ra sd]. cbn in hone |- *.
+  destruct (decompose_prod_assum [] ty) as [ctx cl] eqn:ed. cbn in hone.
+  destruct cl; try discriminate hone.
+  match goal with i : inductive |- _ => destruct i as [mind k] end.
+  cbn in hone. inversion hone as [ekn]. subst kn.
+  destruct (arity_concl_of_decompose ty (mkInd mind k) _ _
+    ltac:(rw ed; reflexivity)) as [n hn'].
+  (* and its block is declared CoFinite *)
+  unfold check_recursivity_kind in hrec.
+  destruct (lookup_env Σ mind) as [[|mib]|] eqn:el; try discriminate hrec.
+  apply andb_true_iff in hrec. destruct hrec as [hfin _].
+  exists mind, n, mib. cbn in hn' |- *.
+  split; [exact hn'|]. split; [exact el|]. now apply ReflectEq.eqb_eq.
+Qed.
+
+
+(** Peel one product off an arity, with [Property1].  A let is removed by zeta
+    first, which is why the chain's LENGTH is the measure: the zeta step keeps
+    the chain's shape and drops one binder. *)
+Lemma arity_concl_prod_peel {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) {kn} n :
+  forall Γ A' na sA sB A B r r' S,
+  arity_concl kn n A' ->
+  typing Σ Γ A' (tSort r) ->
+  typing Σ Γ (tProd na sA sB A B) (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv (tProd na sA sB A B) A' (tSort S) ->
+  ∑ m B'', arity_concl kn m B''
+    × cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B'' (tSort sB)
+    × typing Σ (Γ ,, vass na sA A) B'' (tSort sB).
+Proof.
+  induction n as [|n ih]; intros Γ A' na sA sB A B r r' S ha hA hP hc; depelim ha.
+  - exfalso. eapply (property1_prod_not_ind hInj); eassumption.
+  - exfalso. eapply (property1_prod_not_ind hInj); eassumption.
+  - (* the chain's next binder is a product: this is product injectivity *)
+    match goal with hd : arity_concl _ _ ?B0 |- _ =>
+      destruct (property1_product_injective hInj Γ na _ sA _ sB _ A _ B B0
+        r' r S hP hA hc) as [en [ca [wa [cb [wb [cA cB]]]]]];
+      exists n, B0 end.
+    split; [eassumption|]. split; [exact cB|].
+    exact (cumul_typing wfΣ _ _ _ _ _ cB).2.
+  - (* a let in the chain: zeta it away and recurse at the shorter chain *)
+    match goal with
+    | hd : arity_concl _ _ _, hl : typing _ _ (tLetIn _ _ ?b _ _ _) _ |- _ =>
+      pose proof (arity_concl_subst hd [b] 0) as hsub0
+    end.
+    pose proof (let_step_comparison_sound wfΣ hA) as czeta.
+    pose proof (conversion_retype wfΣ czeta
+      (cumul_typing wfΣ _ _ _ _ _ hc).2) as czeta'.
+    eapply ih;
+      [exact hsub0|exact (cumul_typing wfΣ _ _ _ _ _ czeta').2|exact hP|].
+    eapply cumul_Trans;
+      [exact (wf_local_closed_context (typing_wf_local hA))|exact hc|exact czeta'].
+Qed.
+
+(** The end of the walk: an arity convertible to an applied inductive is an
+    application of that inductive's own block. *)
+Lemma arity_concl_ind_head {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) {kn} n :
+  forall Γ A' j u l r r' S,
+  arity_concl kn n A' ->
+  typing Σ Γ A' (tSort r) ->
+  typing Σ Γ (tInd j u l) (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv (tInd j u l) A' (tSort S) ->
+  j.(inductive_mind) = kn.
+Proof.
+  induction n as [|n ih]; intros Γ A' j u l r r' S ha hA hI hc; depelim ha.
+  - rw (property1_ind_same hInj Γ j _ u _ l _ r' r S hI hA hc). eassumption.
+  - rw (property1_ind_same hInj Γ j _ u _ l _ r' r S hI hA hc). eassumption.
+  - exfalso. eapply (property1_ind_not_prod hInj); eassumption.
+  - match goal with
+    | hd : arity_concl _ _ _, hl : typing _ _ (tLetIn _ _ ?b _ _ _) _ |- _ =>
+      pose proof (arity_concl_subst hd [b] 0) as hsub0
+    end.
+    pose proof (let_step_comparison_sound wfΣ hA) as czeta.
+    pose proof (conversion_retype wfΣ czeta
+      (cumul_typing wfΣ _ _ _ _ _ hc).2) as czeta'.
+    eapply ih;
+      [exact hsub0|exact (cumul_typing wfΣ _ _ _ _ _ czeta').2|exact hI|].
+    eapply cumul_Trans;
+      [exact (wf_local_closed_context (typing_wf_local hA))|exact hc|exact czeta'].
+Qed.
+
+(** The walk itself: each argument of the spine consumes one binder of the
+    arity, and the arity travels under the argument by substitution. *)
+Lemma mkApps_arity_concl {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) {kn} args :
+  forall Γ f T A' n r,
+  typing Σ Γ (mkApps f args) T ->
+  typing Σ Γ f A' -> typing Σ Γ A' (tSort r) -> arity_concl kn n A' ->
+  ∑ m B' rB, arity_concl kn m B' × typing Σ Γ B' (tSort rB)
+    × cumulSpec0 typing Σ Γ Conv T B' (tSort rB).
+Proof.
+  induction args as [|a args ih]; intros Γ f T A' n r ht hf hA ha; cbn in ht.
+  - pose proof (annotated_validity ht) as [rT hT].
+    pose proof (typing_types_comparison wfΣ ht hf hT) as c.
+    exists n, A', rT. split; [exact ha|].
+    split; [exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
+  - destruct (annotated_mkApps_head ht) as [U hU].
+    destruct (inversion_App_parts hU) as [hj [hB [hf' ha']]].
+    pose proof (annotated_validity hf') as [rP hP].
+    pose proof (typing_types_comparison wfΣ hf' hf hP) as cPA.
+    destruct (arity_concl_prod_peel wfΣ hInj n Γ A' _ _ _ _ _ r rP rP
+      ha hA hP cPA) as [m [B'' [hm [cB hB'']]]].
+    assert (hsl : subslet Σ Γ [a.(aa_arg)]
+      [vass a.(aa_name) a.(aa_sdom) a.(aa_dom)]).
+    { constructor; [constructor|]. rw subst_empty. exact ha'. }
+    pose proof (conv_subslet_subst_conv
+      (Ξ := [vass a.(aa_name) a.(aa_sdom) a.(aa_dom)])
+      (typing_wf_local hf) (typing_wf_local hB) hsl cB) as cBs.
+    cbn in cBs.
+    assert (hnew : typing Σ Γ (mkApp a f) (a.(aa_cod){0 := a.(aa_arg)}))
+      by (eapply type_App; eassumption).
+    assert (hnew' : typing Σ Γ (mkApp a f) (subst0 [a.(aa_arg)] B'')).
+    { eapply type_Cumul;
+        [exact hnew|exact (cumul_typing wfΣ _ _ _ _ _ cBs).2|exact cBs]. }
+    exact (ih Γ (mkApp a f) T (subst0 [a.(aa_arg)] B'') m a.(aa_scod) ht hnew'
+      (cumul_typing wfΣ _ _ _ _ _ cBs).2 (arity_concl_subst hm [a.(aa_arg)] 0)).
+Qed.
+
+Lemma inversion_CoFix_decl {cf : checker_flags} {Σ : global_env_ext}
+    {Γ mfix idx T} :
+  typing Σ Γ (tCoFix mfix idx) T ->
+  ∑ decl, nth_error mfix idx = Some decl × wf_cofixpoint Σ mfix.
+Proof.
+  intro h. depind h; [|eauto]. exists decl. split; assumption.
+Qed.
+
+(** A case on a cofixpoint application is never well typed: the eliminator
+    demands a scrutinee family that is not CoFinite, the cofixpoint's declared
+    arity concludes in one that is, and the walk above identifies the two. *)
+Theorem cofix_case_scrutinee_absurd {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ ci p mfix idx args brs T} :
+  typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T -> False.
+Proof.
+  intro ht.
+  destruct (annotated_case_parts ht) as [ps [md [id [hd [hp [hc [hs hb]]]]]]].
+  destruct (annotated_mkApps_head hc) as [U hU].
+  destruct (inversion_CoFix_decl hU) as [decl [edecl hwf]].
+  destruct (typing_principal hU) as [A0 [hhead [hA0 _]]].
+  assert (eA0 : A0 = decl.(dtype))
+    by exact (head_type_unique wfΣ hhead (head_CoFix Σ Γ mfix idx decl edecl)).
+  rw eA0 in hA0.
+  pose proof (annotated_validity hA0) as [rD hD].
+  destruct (wf_cofixpoint_arity hwf edecl)
+    as [kn [n [mib [harity [elook efin]]]]].
+  destruct (mkApps_arity_concl wfΣ hInj args Γ (tCoFix mfix idx) _
+    decl.(dtype) n rD hc hA0 hD harity) as [m [B' [rB [hm [hB' cTB]]]]].
+  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (arity_concl_ind_head wfΣ hInj m Γ B' ci.(ci_ind) p.(puinst)
+    (p.(pparams) ++ p.(pindices)) rB rI rB hm hB' hI cTB) as emind.
+  assert (enc : isCoFinite md.(ind_finite) = false) by (destruct hs; assumption).
+  pose proof (proj1 hd) as hmd.
+  unshelve eapply declared_minductive_to_gen in hmd; tea.
+  unfold declared_minductive_gen in hmd.
+  rw emind in hmd. rw elook in hmd. injection hmd as emd. subst mib.
+  rw efin in enc. discriminate enc.
+Qed.
+
 (** The check carried by the reduction cases established below.  It is empty
     on every rule whose specification counterpart the reduction itself
     determines, beta and the delta family among them: an application and the
@@ -1272,30 +1507,19 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
       cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
         (tSort d.(ic_sort))
-  (* Cofix under a case: the reduct's typing, which [cumul_cofix_case] carries
-     as a premise.  This is the ONE case that needs more than [Property1], and
-     the reason is sharp.  A [case_type] reads the scrutinee as the last
+  (* Cofix under a case needs nothing either, but for a different reason: its
+     redex is never well typed.  A [case_type] reads the scrutinee as the last
      argument of the motive's spine, so for a motive that depends on it the
      reduct's result type is convertible to the redex's only through a
      conversion between the two SCRUTINEES, and nothing relates a cofixpoint
-     application with its unfolding outside an eliminator: [cumul_cofix_case]
-     and [cumul_cofix_proj] are the only cofix rules, record eta would do it but
-     [case_side_conditions] rules out a record scrutinee ([no_eta]), and
-     [cumul_PI] needs an irrelevant type while this rule demands a relevant
-     inductive.  So the premise is really the statement that such a redex does
-     not exist: [case_side_conditions] forbids a CoFinite scrutinee family
-     ([not_cofinite]) while [wf_cofixpoint] forces the cofixpoint's conclusion
-     family to be CoFinite.  Ruling it out means identifying the two families
-     across the application spine, and [Property1] only speaks about types
-     already in weak head normal form, so bringing the cofixpoint's declared
-     type there needs normalization.  That is why the premise stays, and the
-     check states it in the weakest useful form, as a retyping: downstream
-     [cofix_case_reduct_typing_nondependent_return] discharges it for a return
-     that does not depend on the scrutinee, which is exactly the case where the
-     conversion above is not needed. *)
-  | dn_cofix_case Γ ci p mfix idx args narg fn brs mdecl idecl _ _ _ =>
-      forall T, typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T ->
-        typing Σ Γ (tCase ci p (mkApps fn args) brs) T
+     application with its unfolding outside an eliminator.  What does hold is
+     that no such redex exists, by [cofix_case_scrutinee_absurd]: the eliminator
+     demands a scrutinee family that is not CoFinite and the cofixpoint's
+     declared arity concludes in one that is.  The rule is therefore vacuous
+     here, and it is kept because it is the step a weak head machine takes and
+     because it would become live again if a case on a coinductive were ever
+     allowed. *)
+  | dn_cofix_case _ _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
   (* Cofix under a projection needs nothing: the record's own projections
      justify the change of scrutinee field by field, which is
      [cofix_projection_reduct_typing]. *)
@@ -1339,8 +1563,8 @@ Proof.
     eapply (iota_step_comparison_injective wfΣ hInj); eassumption.
   - intros hguard Ty ht.
     eapply (irrelevant_iota_step_comparison_sound wfΣ); eassumption.
-  - intros hre Ty ht. eapply cumul_cofix_case;
-      [eassumption|eassumption|exact ht|exact (hre Ty ht)|eassumption].
+  - intros _ Ty ht. exfalso.
+    exact (cofix_case_scrutinee_absurd wfΣ hInj ht).
   - intros _ Ty ht.
     match goal with eu : unfold_cofix _ _ = Some _ |- _ =>
       eapply cumul_cofix_proj;
@@ -1480,3 +1704,4 @@ Print Assumptions ComputationalSoundness.deep_type_atomic_comparison_sound.
 Print Assumptions ComputationalSoundness.elementary_whred_sound.
 Print Assumptions ComputationalSoundness.proj_step_comparison_injective.
 Print Assumptions ComputationalSoundness.iota_step_comparison_injective.
+Print Assumptions ComputationalSoundness.cofix_case_scrutinee_absurd.

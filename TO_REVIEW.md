@@ -86,26 +86,40 @@ own projections justify the change of scrutinee field by field, each step being
 `cumul_cofix_proj` at a smaller field. It only lived downstream of the check, so
 it has moved up and `dn_cofix_proj`'s case is now empty as well.
 
-**One premise remains, and it is the only place the check needs more than
-`Property1`.** A `case_type` reads the scrutinee as the last argument of the
-motive's spine, so when the motive depends on it, the reduct's result type is
-convertible to the redex's only through a conversion between the two
-SCRUTINEES, and nothing relates a cofixpoint application with its unfolding
-outside an eliminator: `cumul_cofix_case` and `cumul_cofix_proj` are the only
-cofix rules, record eta would do it but `case_side_conditions` rules out a
-record scrutinee, and `cumul_PI` needs an irrelevant type while the rule demands
-a relevant inductive. So the premise is really the statement that such a redex
-does not exist, which is true: `case_side_conditions` forbids a CoFinite
-scrutinee family while `wf_cofixpoint` forces the cofixpoint's conclusion family
-to be CoFinite. Ruling it out means identifying the two families across the
-application spine, and `Property1` only speaks about types already in weak head
-normal form, so bringing the cofixpoint's declared type there needs
-normalization, which this file deliberately does not assume. The check therefore
-keeps the premise in the weakest useful form, a retyping, which
-`cofix_case_reduct_typing_nondependent_return` discharges for a return that does
-not depend on the scrutinee, exactly the case where the conversion is not
-needed. Proving the vacuity from `DeepNormalizationIn` would retire the premise
-and would also show `cumul_cofix_case` to be a dead rule.
+**The cofix case premise is retired too, by a vacuity proof.** A `case_type`
+reads the scrutinee as the last argument of the motive's spine, so when the
+motive depends on it the reduct's result type is convertible to the redex's only
+through a conversion between the two SCRUTINEES, and nothing relates a
+cofixpoint application with its unfolding outside an eliminator:
+`cumul_cofix_case` and `cumul_cofix_proj` are the only cofix rules, record eta
+would do it but `case_side_conditions` rules out a record scrutinee, and
+`cumul_PI` needs an irrelevant type while the rule demands a relevant inductive.
+What does hold is that no such redex exists, and `cofix_case_scrutinee_absurd`
+proves it: `case_side_conditions` forbids a CoFinite scrutinee family while
+`wf_cofixpoint` forces a cofixpoint's declared arity to conclude in one that is
+CoFinite, and the two families are identified by walking the application spine.
+
+An earlier entry said that walk needs normalization, because `Property1` speaks
+only about types already in weak head normal form. That was wrong, and the
+correction is the interesting part: every type the walk compares is a product or
+an applied inductive, and both are ALREADY in weak head normal form. The walk
+carries the cofixpoint's declared arity as `arity_concl`, a chain of binders
+ending in an applied inductive; `arity_concl_prod_peel` peels one binder per
+argument with product injectivity, a let in the chain being removed by zeta
+first, which is why the chain's length is the measure; the chain travels under
+each argument by substitution, which changes neither its length nor its family;
+and `arity_concl_ind_head` closes the walk against the type the eliminator reads.
+`Property1` is the only assumption used, so `DeepNormalizationIn` is not needed
+after all.
+
+`elementary_reduction` is therefore `unit` on every reduction rule except two,
+where it carries a genuine semantic obligation rather than a bookkeeping one: the
+guard conversion of irrelevant iota, and the projected field's typing. Two
+consequences for the specification: `cumul_cofix_case` is a provably DEAD rule,
+since it has no well-typed instance, and `cofix_case_reduct_typing_nondependent_return`
+is now redundant. Both are kept, the rule because it is the step a weak head
+machine takes and because it would become live again if a case on a coinductive
+were ever allowed, which Rocq permits and this specification does not.
 
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
