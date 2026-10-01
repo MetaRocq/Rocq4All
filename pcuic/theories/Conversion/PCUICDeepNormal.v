@@ -118,7 +118,10 @@ Inductive normalization_judgment : Type :=
 | nj_normal_whnf (Γ : context) (t : term) (n : normal_form)
     (A : term) (nA : normal_form) (s : sort)
 | nj_neutral (Γ : context) (t : term) (n : normal_form) (A : term) (s : sort)
-| nj_spine (Γ : context) (T : term) (args : list app_annot)
+(* The spine carries the HEAD it applies, because each step needs the typing of
+   the partial application at the product that step's annotation stores; see
+   [dn_spine_cons]. *)
+| nj_spine (Γ : context) (h : term) (T : term) (args : list app_annot)
     (n : normal_form) (T' : term)
 | nj_args (Γ : context) (args : list term) (Δ : context) (n : normal_form)
 | nj_context (Γ Δ : context) (n : normal_form)
@@ -426,7 +429,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     wf_cofixpoint Σ mfix ->
     normal_derivation (nj_type_whnf Γ (tInd i u params) nI s) ->
     normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
-    normal_derivation (nj_spine Γ decl.(dtype) args nargs T) ->
+    normal_derivation (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
     normal_derivation (nj_type Γ T nT sT) ->
     normal_form_eqb Σ nI nT = true ->
     normal_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
@@ -613,7 +616,7 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     wf_fixpoint Σ mfix ->
     normal_derivation (nj_whne Γ (mkApps (tFix mfix idx) args)) ->
     normal_derivation (nj_mfix Γ (fix_context mfix) mfix nds) ->
-    normal_derivation (nj_spine Γ decl.(dtype) args nargs A) ->
+    normal_derivation (nj_spine Γ (tFix mfix idx) decl.(dtype) args nargs A) ->
     normal_derivation (nj_neutral Γ (mkApps (tFix mfix idx) args)
       (nfFix idx nds nargs) A s)
 | dn_neutral_red Γ t A A' s n :
@@ -622,29 +625,37 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     typing Σ Γ A' (tSort s) ->
     normal_derivation (nj_neutral Γ t n A' s)
 
-| dn_spine_nil Γ T : normal_derivation (nj_spine Γ T [] nfNil T)
-| dn_spine_cons Γ a args nA nB narg nargs T' :
+| dn_spine_nil Γ h T : normal_derivation (nj_spine Γ h T [] nfNil T)
+(* The incoming type is the one the HEAD is typed at, and this step's node
+   stores a product that typing only makes CONVERTIBLE to it, since the head's
+   derivation may end in [type_Cumul].  So the two are separate premises and
+   neither is forced to be the other: this is [dn_neutral_app]'s repair, read
+   along a spine.  Demanding the incoming type to BE the product is what left a
+   fix or cofix application without a normal form, because the difference can
+   sit in a codomain, where no weak-head step acts.  The RESULT type is still
+   the one the annotations determine, which is what keeps a neutral's type
+   determined by its term.  See [TO_REVIEW.md]. *)
+| dn_spine_cons Γ h a args nA nB narg nargs T' T :
+    typing Σ Γ h T ->
+    typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
+                    a.(aa_dom) a.(aa_cod)) ->
     normal_derivation (nj_type Γ a.(aa_dom) nA a.(aa_sdom)) ->
     normal_derivation (nj_type (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
       a.(aa_cod) nB a.(aa_scod)) ->
     normal_derivation (nj_normal Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom)) ->
-    normal_derivation (nj_spine Γ (a.(aa_cod){0 := a.(aa_arg)}) args nargs T') ->
     normal_derivation (nj_spine Γ
-      (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
+      (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+        h a.(aa_arg))
+      (a.(aa_cod){0 := a.(aa_arg)}) args nargs T') ->
+    normal_derivation (nj_spine Γ h T
       (a :: args)
       (nfCons (nfArg a.(aa_name).(binder_relevance)
         a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
-(* A spine whose type is a LET takes the step below: [dn_zeta] is the
-   weak-head step of a let, so a separate rule for it would only repeat this
-   one, and repeat it WITHOUT the two premises that justify the change of
-   type. Those are what a comparison of two spines needs, since it has to
-   carry the conversion of the two heads from one type to the next. *)
-| dn_spine_step Γ T U s args nargs T' :
-    typing Σ Γ T (tSort s) ->
-    normal_derivation (nj_step Γ T U) ->
-    cumulSpec0 typing Σ Γ Conv T U (tSort s) ->
-    normal_derivation (nj_spine Γ U args nargs T') ->
-    normal_derivation (nj_spine Γ T args nargs T')
+(* There is no rule re-indexing a spine's incoming type: the free incoming type
+   above subsumes the weak-head step that used to do it, including the step of a
+   LET, and leaving it out is what keeps a spine's RESULT exactly the type its
+   annotations determine, hence a fix or cofix node's type determined by its
+   term. *)
 
 (* Saturated inductive and constructor nodes carry plain arguments, so their
    normal forms follow the declared telescope, including let entries. *)
@@ -715,8 +726,8 @@ Definition deep_normal_whnf {cf : checker_flags} Σ Γ t n A nA s :=
   @normal_derivation cf Σ (nj_normal_whnf Γ t n A nA s).
 Definition deep_neutral {cf : checker_flags} Σ Γ t n A s :=
   @normal_derivation cf Σ (nj_neutral Γ t n A s).
-Definition deep_spine {cf : checker_flags} Σ Γ T args n T' :=
-  @normal_derivation cf Σ (nj_spine Γ T args n T').
+Definition deep_spine {cf : checker_flags} Σ Γ h T args n T' :=
+  @normal_derivation cf Σ (nj_spine Γ h T args n T').
 Definition deep_args {cf : checker_flags} Σ Γ args Δ n :=
   @normal_derivation cf Σ (nj_args Γ args Δ n).
 Definition deep_red_type {cf : checker_flags} Σ Γ A A' s :=

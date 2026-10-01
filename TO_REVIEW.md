@@ -56,20 +56,48 @@ retype the sub-comparison at the node's stored type with `conversion_retype`,
 and the two uniqueness hypotheses quantify the sub-term's type, as the case
 rule's already did.
 
-**What is left, and it is the same defect.** `dn_spine_cons` asks each step of
-a fix or cofix spine for exactly the product built from the application node's
-own `app_annot`, and `dn_neutral_fix` and `dn_normal_cofix` start the walk at
-`decl.(dtype)`. Typing gives only convertibility at the start AND at every
-intermediate step, so the same counterexample shape applies, with a fix whose
-declared type has a let in a codomain. No counterexample is exhibited yet. The
-premise relaxation used here does not transfer, because a spine has no typing
-premise to lean on and its RESULT type is what `dn_neutral_fix` uses as the
-node's type, so relaxing the links makes that type non-determined and runs into
-the determinism layer after all. Repairing the spine therefore needs the
-decision the first attempt ran into: what invariant replaces weak head
-joinability. Until then, `DeepNormalizationIn` should be presumed too strong for
-fix and cofix applications whose declared type's products are not reached from
-the nodes' annotations by weak head steps.
+**The fix and cofix spine, repaired the same way.** The spine had the same
+defect twice over: `dn_spine_cons` asked each step for exactly the product built
+from the application node's own `app_annot`, and `dn_neutral_fix` and
+`dn_normal_cofix` started the walk at `decl.(dtype)`. Typing gives only
+convertibility at the start AND at every intermediate step, since each partial
+application's type comes from the previous node's annotation while the next node
+stores its own.
+
+The repair is the one above, read along a spine, and it needs one new index:
+`nj_spine` now carries the HEAD it applies, because each step's premise is the
+typing of the partial application at the product that step's annotation stores,
+which is `type_App`'s own premise. So `dn_spine_cons` takes a FREE incoming type
+`T` with `typing Σ Γ h T` beside
+`typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))`,
+and its recursive premise walks the extended application at
+`a.(aa_cod){0 := a.(aa_arg)}`. The two walks that start a spine pass their head,
+`tFix mfix idx` and `tCoFix mfix idx`, and keep `decl.(dtype)` as the incoming
+type, which is now only required to be a type of that head.
+
+What makes this safe is that the RESULT type is untouched: it is still exactly
+the type the annotations determine, because only the INCOMING type of a step is
+free and the recursive premise's is pinned. A fix or cofix node's type is
+therefore still determined by its term, which is what the determinism layer of
+`Conversion/PCUICNormalComplete.v` needs, and that layer did not have to change.
+
+`dn_spine_step`, which re-indexed a spine's incoming type along a weak-head
+step, is DELETED: the free incoming type subsumes it, including the step of a
+let. Removing it makes the spine walk deterministic in the strong sense, so the
+three places that used to refute or align the other walk's step
+(`step_not_value_former`, `weak_head_step_unique`, and `spine_nil_red_local`,
+which is deleted) collapse to a `depelim`, and the spine's contribution to the
+weak-head joinability invariant becomes reflexivity.
+
+**No defect of this shape is left.** The three rules that identified a node's
+stored type with a sub-derivation's inferred type by syntactic equality were
+`dn_neutral_app`, `dn_neutral_proj` and `dn_spine_cons`, and all three now read
+the sub-derivation at its own type. `dn_neutral_case` was already written that
+way. What has NOT been done is to exhibit, as the deleted obstruction file did
+for the application, a machine checked derivation showing a repaired example
+really has a deep normal form; the evidence is structural, that every premise of
+the repaired rules is about the node's own annotation or is a typing the
+corresponding typing rule already carries.
 
 **2026-09-30: the congruences COMPARE
 their stored sorts.** `cumul_App`, `cumul_Lambda`, `cumul_Prod`,

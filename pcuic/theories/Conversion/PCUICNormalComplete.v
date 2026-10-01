@@ -1857,7 +1857,7 @@ Qed.
 
 Definition spine_nil_form_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_spine _ _ [] n _ => n = nfNil
+  | nj_spine _ _ _ [] n _ => n = nfNil
   | _ => unit
   end.
 
@@ -1866,19 +1866,18 @@ Lemma normal_derivation_spine_nil_form j (h : normal_derivation Σ j) :
 Proof.
   induction h; cbn [spine_nil_form_property] in *; try exact tt.
   - reflexivity.
-  - exact IHh2.
 Qed.
 
 Definition SpineNormalUnique : Type :=
-  forall Γ T args n m X Y,
-    deep_spine Σ Γ T args n X ->
-    deep_spine Σ Γ T args m Y ->
+  forall Γ h T T' args n m X Y,
+    deep_spine Σ Γ h T args n X ->
+    deep_spine Σ Γ h T' args m Y ->
     normal_form_eqb Σ n m = true.
 
 Definition spine_unique_property (j : normalization_judgment) : Type :=
   match j with
-  | nj_spine Γ T args n X =>
-      forall m Y, deep_spine Σ Γ T args m Y ->
+  | nj_spine Γ h _ args n X =>
+      forall T' m Y, deep_spine Σ Γ h T' args m Y ->
         normal_form_eqb Σ n m = true
   | _ => unit
   end.
@@ -1888,29 +1887,23 @@ Lemma normal_derivation_spine_unique
     (h : normal_derivation Σ j) : spine_unique_property j.
 Proof.
   induction h; cbn [spine_unique_property] in *; try exact tt.
-  - intros m Y hm. pose proof (normal_derivation_spine_nil_form _ hm) as ->.
+  - intros U m Y hm. pose proof (normal_derivation_spine_nil_form _ hm) as ->.
     apply normal_form_eqb_refl.
-  - intros m Y hm. depelim hm.
-    + cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
-      rw (htype _ _ _ _ _ _ h1 hm1) (htype _ _ _ _ _ _ h2 hm2)
-         (hterm _ _ _ _ _ _ _ _ _ h3 hm3) (IHh4 _ _ hm4).
-      reflexivity.
-    + exfalso. pose proof (step_not_value_former _ _ _ hm1) as hv.
-      discriminate hv.
-  - intros m Y hm. depelim hm.
-    + pose proof (normal_derivation_spine_nil_form _ h2) as ->.
-      apply normal_form_eqb_refl.
-    + exfalso. pose proof (step_not_value_former _ _ _ h1) as hv.
-      discriminate hv.
-    + rw (weak_head_step_unique _ _ _ _ h1 hm1) in IHh2.
-      exact (IHh2 _ _ hm2).
+  - (* The two walks consume the SAME annotation, since they consume the same
+       list, and nothing re-indexes a spine's incoming type, so the other walk
+       takes the same rule at this step. *)
+    intros U m Y hm. depelim hm.
+    cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
+    rw (htype _ _ _ _ _ _ h2 hm1) (htype _ _ _ _ _ _ h3 hm2)
+       (hterm _ _ _ _ _ _ _ _ _ h4 hm3) (IHh4 _ _ _ hm4).
+    reflexivity.
 Qed.
 
 Lemma spine_unique_of_type_term_unique
     (htype : TypeNormalUnique) (hterm : DeepNormalUnique) : SpineNormalUnique.
 Proof.
-  intros Γ T args n m X Y h hm.
-  exact (normal_derivation_spine_unique htype hterm _ h m Y hm).
+  intros Γ h0 T T' args n m X Y h hm.
+  exact (normal_derivation_spine_unique htype hterm _ h T' m Y hm).
 Qed.
 
 Lemma neutral_fix_components_unique
@@ -1918,15 +1911,15 @@ Lemma neutral_fix_components_unique
     Γ mfix idx (decl : def sort term) args A B nds nds' nargs nargs' :
   deep_mfix Σ Γ (fix_context mfix) mfix nds ->
   deep_mfix Σ Γ (fix_context mfix) mfix nds' ->
-  deep_spine Σ Γ decl.(dtype) args nargs A ->
-  deep_spine Σ Γ decl.(dtype) args nargs' B ->
+  deep_spine Σ Γ (tFix mfix idx) decl.(dtype) args nargs A ->
+  deep_spine Σ Γ (tFix mfix idx) decl.(dtype) args nargs' B ->
   normal_form_eqb Σ (nfFix idx nds nargs) (nfFix idx nds' nargs') = true.
 Proof.
   intros hdefs hdefs' hargs hargs'.
   cbn [normal_form_eqb]. rw eqb_refl.
   rw (mfix_unique_of_type_term_unique htype hterm _ _ _ _ _ hdefs hdefs')
      (spine_unique_of_type_term_unique htype hterm
-       _ _ _ _ _ _ _ hargs hargs').
+       _ _ _ _ _ _ _ _ _ hargs hargs').
   reflexivity.
 Qed.
 
@@ -2448,7 +2441,7 @@ Proof.
   assert (decl = decl0) by congruence. subst decl0.
   cbn [normal_form_eqb]. rw eqb_refl.
   rw (hmfix _ _ _ _ _ h2 h'2)
-     (hspine _ _ _ _ _ _ _ h3 h'3).
+     (hspine _ _ _ _ _ _ _ _ _ h3 h'3).
   reflexivity.
 Qed.
 
@@ -2757,8 +2750,8 @@ Definition determinism_property (j : normalization_judgment) : Type :=
   | nj_neutral Γ t n A _ =>
       forall m B s', deep_neutral Σ Γ t m B s' ->
         normal_form_eqb Σ n m = true × whred_joinable Γ A B
-  | nj_spine Γ T args n U =>
-      forall m V, deep_spine Σ Γ T args m V ->
+  | nj_spine Γ h T args n U =>
+      forall m V, deep_spine Σ Γ h T args m V ->
         normal_form_eqb Σ n m = true × whred_joinable Γ U V
   | nj_args Γ args Δ n =>
       forall m, deep_args Σ Γ args Δ m -> normal_form_eqb Σ n m = true
@@ -2785,17 +2778,6 @@ Ltac relevance_clash_det :=
 Section Det.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
-
-Lemma spine_nil_red_local {Γ T n U} :
-  normal_derivation Σ (nj_spine Γ T [] n U) -> whred Σ Γ T U.
-Proof.
-  intro h.
-  remember (nj_spine Γ T [] n U) as j eqn:ej in h.
-  revert T n U ej.
-  induction h; intros T0 n0 U0 ej; noconf ej.
-  - apply dn_red_refl.
-  - eapply dn_red_step; [exact h1|exact (IHh2 _ _ _ eq_refl)].
-Qed.
 
 Theorem normal_derivation_determinism j
     (h : normal_derivation Σ j) : @determinism_property cf Σ j.
@@ -3344,38 +3326,21 @@ Proof.
       destruct (IHh1 _ _ _ hm) as [en ej].
       split; [exact en|].
       depelim h2. exact (whred_joinable_red_l wfΣ h2_1 ej). }
-  1:{ intros m V hm. unfold deep_spine in hm.
-      remember (nj_spine Γ T [] m V) as j' eqn:ej' in hm.
-      revert m V ej'.
-      induction hm; intros m2 V2 ej'; noconf ej'.
-      - split; [apply normal_form_eqb_refl|apply whred_joinable_refl].
-      - pose proof (normal_derivation_spine_nil_form _ hm2) as ->.
-        split; [apply normal_form_eqb_refl|].
-        exists T'. split; [|apply dn_red_refl].
-        eapply dn_red_step; [exact hm1|].
-        exact (spine_nil_red_local hm2). }
+  (* [dn_spine_nil]: the other walk on an empty list is the same rule, so the
+     two results are the incoming type itself. *)
   1:{ intros m V hm. depelim hm.
-      - destruct (IHh1 _ _ hm1) as [ea _].
-        destruct (IHh2 _ _ hm2) as [eb _].
-        destruct (fst IHh3 _ _ _ hm3) as [earg _].
-        destruct (IHh4 _ _ hm4) as [es ej].
-        split; [|exact ej].
-        cbn [normal_form_eqb].
-        rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
-        reflexivity.
-      - exfalso.
-        pose proof (step_not_value_former _ _ _ hm1) as hv.
-        discriminate hv. }
+      split; [apply normal_form_eqb_refl|apply whred_joinable_refl]. }
+  (* [dn_spine_cons]: the two walks consume the same annotation, since they
+     consume the same list and nothing re-indexes a spine's incoming type. *)
   1:{ intros m V hm. depelim hm.
-      - pose proof (normal_derivation_spine_nil_form _ h2) as ->.
-        split; [apply normal_form_eqb_refl|].
-        exists T'. split; [apply dn_red_refl|].
-        eapply dn_red_step; [exact h1|exact (spine_nil_red_local h2)].
-      - exfalso.
-        pose proof (step_not_value_former _ _ _ h1) as hv.
-        discriminate hv.
-      - pose proof (weak_head_step_unique wfΣ _ _ _ _ h1 hm1) as eu.
-        subst U0. exact (IHh2 _ _ hm2). }
+      destruct (IHh1 _ _ hm1) as [ea _].
+      destruct (IHh2 _ _ hm2) as [eb _].
+      destruct (fst IHh3 _ _ _ hm3) as [earg _].
+      destruct (IHh4 _ _ hm4) as [es ej].
+      split; [|exact ej].
+      cbn [normal_form_eqb].
+      rw !eqb_refl !normal_sort_eqb_refl ea eb earg es.
+      reflexivity. }
   all: try solve [intros m hm; depelim hm;
     apply normal_form_eqb_refl].
   1:{ intros m hm. depelim hm.
