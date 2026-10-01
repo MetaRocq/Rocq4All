@@ -171,6 +171,13 @@ Inductive normal_derivation : normalization_judgment -> Type :=
     idecl.(ind_relevance) = Relevant ->
     nth_error brs k = Some br ->
     #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+    (* The scrutinee records its own universe instance and the predicate records
+       the one the branches are read at.  [type_Case] and [type_Construct] make
+       the two COMPARABLE, never identical, and the reduct is typable at the
+       node's type only because they are: see
+       [PCUICComputationalReductionTyping.iota_reduct_typing_checked_instance],
+       whose hypothesis this is. *)
+    normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true ->
     normal_derivation (nj_step Γ
       (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
       (iota_red ci.(ci_npar) p args br))
@@ -194,6 +201,10 @@ Inductive normal_derivation : normalization_judgment -> Type :=
       (tProj p u pars s (mkApps fn args)))
 | dn_proj Γ p u pars s args u' arg :
     nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    (* As at iota: the projection node records one instance and the constructor
+       under it another, and typing makes them comparable, which is what types
+       the projected argument at the node's field type. *)
+    normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
     normal_derivation (nj_step Γ
       (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg)
 | dn_fix Γ mfix idx args narg fn a :

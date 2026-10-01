@@ -68,6 +68,70 @@ proofs take apart and put back together. `DeepNormalizationIn` is stated over th
 certificates, so it is now a slightly stronger assumption, with that weaker
 evidence behind it.
 
+**2026-10-01: the same pass over the computational soundness files, two fixes
+and two findings.** Checking
+`Conversion/PCUICComputationalNormalSound.v` and
+`Conversion/PCUICComputationalReductionTyping.v` for the imprecision the rule
+files had turned up two loose rules and two places where an annotation is still
+FORCED rather than compared.
+
+**Fixed: `dn_iota` and `dn_proj` ignored an instance they should compare.** A
+case node's predicate records the instance the branches are read at and the
+scrutinee records its own; `dn_iota` related the two in no way at all, so the
+step fired for any pair. The same at `dn_proj`, between the projection node's
+instance and the constructor's. What makes this a defect and not generality is
+that the reduct is then not typable at the node's type:
+`iota_reduct_typing_checked_instance` needs exactly
+`normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst)) = true`, and
+that premise is now on the rule. `type_Case` with `type_Construct` makes the two
+instances comparable and never identical, so the COMPARED form is the right one;
+`iota_reduct_typing_aligned`, which assumes them equal, stays as the degenerate
+corollary it already was.
+
+**Finding, not fixed: `elementary_reduction` forces a beta redex's two stored
+TYPES to be identical.** Its beta case compares the binder annotation with
+`eq_binder_annot` and the two sorts with `normal_sort_eqb`, which is right, and
+then asks `A = A'` and `B = B'`. A well typed redex
+`tApp na sA sB A B (tLambda na' sA' sB' A' B' b) a` has its two products
+CONVERTIBLE, by `type_App` on the application and
+`annotated_lambda_principal_typing` on the lambda, so redexes whose stored
+domains are convertible but unequal are outside the check and
+`elementary_whred_sound` says nothing about them. The lemma that would close it
+exists, `beta_step_comparison_from_annotations`, and takes the two conversions
+`A ≈ A'` and `B ≈ B'`; getting them from the redex's typing is exactly product
+INJECTIVITY, which the file deliberately does without. So this is blocked on the
+next finding, and it is an incompleteness of the soundness result rather than an
+unsoundness.
+
+**Finding, not fixed: `deep_type_ctor_agree`'s product case SHARES the two
+products' stored sorts, and that probably refutes Property 1.** `dtca_Prod` in
+`Conversion/PCUICNormalInjectivity.v` concludes
+`deep_type_ctor_agree Σ Γ pb (tProd na sA sB A B) (tProd na' sA sB A' B')`, one
+`sA` and one `sB` for both sides, and `property1_product_left` passes that on as
+`Y = tProd na' sA sB A' B'`. Its comment says the sorts are shared "as in
+`cumul_Prod`", which was true when it was written and is not any more: the
+2026-09-30 pass made `cumul_Prod` take a second sort for each annotation and
+COMPARE them. So two convertible well typed products may carry syntactically
+distinct, comparable sorts, and for such a pair no constructor of
+`deep_type_ctor_agree` applies: `dtca_Prod` forces the sorts equal and `dtca_ne`
+wants both sides neutral, which a product is not. `Property1` asserts the
+agreement for every conversion between two weak head normal types, so it is
+false at any `Σ` whose universe context identifies two distinct sorts, which is
+the same shape of refutation the deleted obstruction file had for
+`DeepNormalizationIn`. This is NOT machine checked: exhibiting it needs a `Σ`
+with a constraint making two syntactically distinct sorts `Conv`-equal, where the
+`cumul_Alpha` counterexample only needed a let.
+
+The repair is to mirror `cumul_Prod`: give `dtca_Prod` a second domain sort and a
+second codomain sort with `compare_sort Σ Conv` between them, and let the two
+`sconv` premises stand at the LEFT side's. Nothing outside
+`PCUICNormalInjectivity.v` touches `deep_type_ctor_agree` or the three agreement
+lemmas, but `property1_product_left` is consumed through `whnf_conv_sort` and
+friends in `PCUICNormalComplete.v`, which currently get the two sorts' identity
+for free from the inversion and would have to carry the comparison instead.
+Because `Property1` is one of the two assumptions the whole completeness layer
+rests on, that pass is left for its own change rather than folded into this one.
+
 **2026-10-01: computational iota/cofix reduct typing.**
 `Conversion/PCUICComputationalReductionTyping.v` derives reduct typing from
 source typing at the caller's assigned type. Cofix projection reduction is
