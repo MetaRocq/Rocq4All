@@ -3,6 +3,121 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-01: `DeepNormalizationIn` is INCONSISTENT as stated, and the repair
+is to re-index a neutral's type along a CONVERSION rather than along weak head
+reduction.**
+[`Conversion/PCUICDeepNormalizationObstruction.v`](pcuic/theories/Conversion/PCUICDeepNormalizationObstruction.v)
+proves `False` from `DeepNormalizationIn Σ` and `wf Σ` alone, with no appeal to
+Property 1 and none to comparison completeness. Every completeness result in
+`Conversion/PCUICNormalComplete.v` is stated under that assumption, so all of
+them are currently vacuous. This is the first thing to fix. Note also that the
+file is listed in `_RocqProject.in` but the generated `_RocqProject` and
+`Makefile.rocq` predate it, so `make` does not check it; `./configure.sh` has
+to be re-run.
+
+**The defect is a class, not one rule.** Three rules identify a node's STORED
+type annotation with a subderivation's INFERRED type by syntactic equality,
+where typing gives only convertibility, because a subterm's derivation may end
+in `type_Cumul`:
+
+* `dn_neutral_app` asks the head for `nj_neutral Γ f nf (tProd na sA sB A B) S`
+  at exactly the product the application node stores. This is the case the file
+  exhibits: with `f : (X : Prop) -> (let Y := Type in Prop)` the node may store
+  `(X : Prop) -> Prop`, and `dn_neutral_rel` offers the head only at its
+  declared type.
+* `dn_neutral_proj` asks the scrutinee for
+  `nj_neutral Γ c nc (tInd p.(proj_ind) u params) sr` at exactly the instance
+  and the parameters the projection node stores. Same shape, with the
+  difference inside an inductive's arguments instead of a product's codomain.
+* `dn_spine_cons` asks each step for exactly the product built from the node's
+  own `app_annot`, and `dn_neutral_fix` and `dn_normal_cofix` start the walk at
+  `decl.(dtype)`. Same shape again, at every step of a fix or cofix spine.
+
+Only the first is exhibited as a machine checked counterexample; the other two
+are the same rule shape and should be assumed broken until shown otherwise.
+
+The single escape the judgment offers is `dn_neutral_red`, which re-indexes a
+neutral along `nj_red_type`, that is along WEAK HEAD reduction. Weak head
+reduction cannot act under a binder, so it never reaches a product's codomain,
+and it does not act inside the arguments of an applied inductive. That is
+exactly the gap.
+
+**The repair.** Re-index along a conversion whose two sides deep normalize to
+the same form. This is not a new device: it is the comparison that
+`dn_normal_neutral`, `dn_neutral_case`, `dn_normal_construct` and
+`dn_normal_cofix` already make between a stored and an inferred type, by
+`normal_form_eqb`. Replace `dn_neutral_red` by
+
+    | dn_neutral_conv Γ t A A' nA nA' s n :
+        normal_derivation (nj_neutral Γ t n A s) ->
+        typing Σ Γ A' (tSort s) ->
+        cumulSpec0 typing Σ Γ Conv A A' (tSort s) ->
+        normal_derivation (nj_type Γ A nA s) ->
+        normal_derivation (nj_type Γ A' nA' s) ->
+        normal_form_eqb Σ nA nA' = true ->
+        normal_derivation (nj_neutral Γ t n A' s)
+
+and add the same rule for the spine, which has no re-indexing rule at all:
+
+    | dn_spine_conv Γ T T' args nargs R nT nT' s :
+        normal_derivation (nj_spine Γ T args nargs R) ->
+        cumulSpec0 typing Σ Γ Conv T' T (tSort s) ->
+        normal_derivation (nj_type Γ T nT s) ->
+        normal_derivation (nj_type Γ T' nT' s) ->
+        normal_form_eqb Σ nT nT' = true ->
+        normal_derivation (nj_spine Γ T' args nargs R)
+
+`dn_neutral_conv` subsumes `dn_neutral_red`, since `dn_red_type` already
+carries the conversion; the two extra premises are the normal forms of the two
+types. Applied at the head of `dn_neutral_app` and at the scrutinee of
+`dn_neutral_proj` it closes both of those, and `dn_spine_conv` applied at each
+recursive position closes the spine walk. On the file's own example the two
+products both normalize to `nfProd Relevant U U (nfSort sProp) (nfSort sProp)`,
+since the codomain's `let` is a weak head redex once the codomain is reached as
+a type of its own, so the repair does unblock precisely that term.
+
+**Why this shape and not another.** The annotation stays COMPARED and is never
+forced, which is the rule the annotated syntax follows everywhere else. The
+change adds a PREMISE to a rule and records nothing new in a normal form, so it
+does not reopen the `nfProj` ruling of section 2: no comparator is made to
+demand equality of forms that the two SIDES of a conversion hold only up to
+conversion.
+
+**What it costs, in proof and in assumption.** In proof, little. The
+construction side is three lines in `Conversion/PCUICNormalComplete.v`, at
+`dn_neutral_app`, `dn_neutral_proj` and the one use of `dn_neutral_red`; the
+last has both types' normal forms in hand and closes the new premises with
+`normal_form_eqb_refl`. The destruction side is cheap because the inductions
+over `normal_derivation` are written with `try exact tt; try assumption` and a
+handful of explicit bullets: in `normal_derivation_typing` the bullet for
+`dn_neutral_red` currently inverts `nj_red_type` to recover the conversion, and
+with `dn_neutral_conv` the conversion is a premise, so the bullet gets shorter.
+
+In assumption, the cost should be stated plainly. `DeepNormalizationIn` now
+also demands that the pairs of convertible types these rules meet have EQUAL
+deep normal forms. That is not a new kind of demand, since the four rules named
+above already make it, and it is a consequence of confluence of PCUIC's
+reduction, which this development assumes normalization rather than proving. If
+it is judged too strong, the alternative is to let `dn_neutral_app` read the
+head's OWN product and normalize the argument at the head's domain, dropping
+the node's annotation from the walk entirely; that needs no demand at all,
+because the annotation is then matched only where `dn_normal_neutral` already
+compares a stored type with an inferred one, but it rewrites the application's
+soundness so that the annotation comparison `cumul_App` asks for comes from
+unicity of typing instead of from the walk. The first repair is the smaller
+change and is recommended.
+
+**What becomes of the obstruction file.** Its two inversion lemmas,
+`normal_derivation_rel_inferred_red` and `normal_derivation_rel_app_head`, are
+what makes the counterexample go through, and the first is exactly the statement
+the repair falsifies: it says a neutral `tRel`'s inferred type is a weak head
+REDUCT of the declared type, and after the repair it is a convertible type with
+the same normal form. So the file stops compiling, by design. Keep the example
+terms and the typing derivations, which are the useful part, and restate the
+theorem as what it has become: that the application is typed and DOES have a
+deep normal form under the repaired rules, which turns a refutation into a
+regression test.
+
 **2026-09-30: the congruences COMPARE
 their stored sorts.** `cumul_App`, `cumul_Lambda`, `cumul_Prod`,
 `cumul_LetIn` and `cumul_Proj` now take a second sort for each annotation and
