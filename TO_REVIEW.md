@@ -201,13 +201,39 @@ shifts every induction hypothesis in those cases; and the computational
 `dn_normal_neutral` orders its equations differently, so the premise forbidding a
 record type is now selected by shape rather than by name.
 
-What remains of route 2 is the use of all this: forget a certificate into a
-computational derivation, which is the easy direction, and conclude that the
-normal form the irrelevant iota rule records is the one normalization produces, so
-that `PCUICNormalSound.deep_normal_comparison_sound` applies. The
-relation-independent helpers are still duplicated between the two files,
-deliberately; they come back together when that step is done, since the
-certificate facts will then follow from the computational ones. Two
+**Route 2 does not finish, and the reason is worth recording.** Its last step
+was to be the easy one: forget a certificate into a computational derivation, so
+that determinism identifies the normal form the irrelevant iota rule records with
+the one normalization produces, and
+`PCUICNormalSound.deep_normal_comparison_sound` then applies. That forgetting is
+NOT available, and the earlier precision passes are why. The computational rules
+are in places STRONGER than the certificate ones: `dn_neutral_app` normalizes the
+head's type and compares its form with the product the annotation stores, where
+the certificate rule says the same thing with a typing premise, and
+`dn_spine_cons` does the same for a step's incoming type. Forgetting a certificate
+derivation would therefore have to normalize those extra types and prove their
+forms match, which is the completeness direction and lives downstream.
+
+Refining a computational derivation into a certificate is no better: it has to
+re-derive a typing for every sub-derivation. So the two relations are now
+connected by a map in NEITHER direction, and the irrelevant iota guard cannot be
+retired by passing through the certified comparison soundness at all.
+
+Two shapes remain. One is to give the computational relation its own comparison
+soundness, which is NOT a port of `PCUICNormalSound`: that development builds its
+conversions with rules that need typing premises and reads them off the
+certificates, so the computational version must take the input's typing as a
+hypothesis and propagate it, exactly as `normal_derivation_elementary_reduction_sound`
+already does. The other is to retire the certified relation in favour of the
+computational one, which determinism now makes plausible, since what the
+certificates were for is the soundness and completeness proofs and those would
+move with it.
+
+Until then the guard stays as the check's side condition, which is the honest
+interface: the reduction rule checks a decidable guard, the specification rule
+carries the semantic one, and bridging them is that missing theorem. The
+relation-independent helpers stay duplicated between the two files for the same
+reason. Two
 consequences for the specification: `cumul_cofix_case` is a provably DEAD rule,
 since it has no well-typed instance, and `cofix_case_reduct_typing_nondependent_return`
 is now redundant. Both are kept, the rule because it is the step a weak head
