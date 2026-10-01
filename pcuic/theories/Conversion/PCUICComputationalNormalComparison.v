@@ -31,7 +31,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICWfUniverses PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICGlobalEnv
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
   PCUICConversionChain PCUICEndpointTyping PCUICClosedTyp PCUICTelescopeWf
-  PCUICSigmaCalculus.
+  PCUICSigmaCalculus PCUICCtxInst PCUICSubslet PCUICSubstitution
+  PCUICContextSubst.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
@@ -869,6 +870,239 @@ Proof.
     eRel' eSA eSB).
 Qed.
 
+(** ** The argument level
+
+    An argument list is walked along a TELESCOPE, and each argument is compared
+    by the comparison soundness of its own form.  What the certificate reads off
+    each argument's derivation, the typing of the argument and the sorting of
+    its type at the sort the telescope's declaration records, has to be supplied
+    here, and [ctx_inst] does not carry the sortings: its predicate does not see
+    the declaration's sort.  So the walk below carries both, and it is what a
+    consumer builds from the declared telescope it eliminates. *)
+Inductive comp_args_typing (Γ : context) : list term -> context -> Type :=
+| cat_nil : comp_args_typing Γ [] []
+| cat_ass na s A a args Δ :
+    typing Σ Γ A (tSort s) -> typing Σ Γ a A ->
+    comp_args_typing Γ args (subst_telescope [a] 0 Δ) ->
+    comp_args_typing Γ (a :: args) (vass na s A :: Δ)
+| cat_def na s b A args Δ :
+    comp_args_typing Γ args (subst_telescope [b] 0 Δ) ->
+    comp_args_typing Γ args (vdef na s b A :: Δ).
+Derive Signature for comp_args_typing.
+
+(** Forgetting the sortings gives back the walk the congruences ask for. *)
+Lemma comp_args_typing_ctx_inst {Γ args Ξ} :
+  comp_args_typing Γ args Ξ -> ctx_inst (typing Σ) Γ args Ξ.
+Proof.
+  intro h. induction h.
+  - constructor.
+  - constructor; [eassumption|exact IHh].
+  - constructor. exact IHh.
+Qed.
+
+(** The walk a consumer builds: a declared telescope's own well formedness
+    supplies each declaration's sorting, and the instantiation supplies the
+    arguments' typings.  The bookkeeping is the one [PCUICCtxInst] uses for
+    telescopes, a substitution accumulated as the telescope is consumed from
+    its outer end. *)
+Lemma comp_args_typing_aux (tel : context) :
+  forall Γ Δ ss args,
+    wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ->
+    subslet Σ Γ ss Δ ->
+    ctx_inst (typing Σ) Γ args (subst_telescope ss 0 tel) ->
+    comp_args_typing Γ args (subst_telescope ss 0 tel).
+Proof.
+  induction tel as [|[na [b|] T sd] tel ih];
+    intros Γ Δ ss args hw hsub hc.
+  - cbn in hc |- *. depelim hc. constructor.
+  - rw subst_telescope_cons in hc. cbn in hc. depelim hc.
+    cbn in hw. rw /app_context -app_assoc in hw.
+    assert (hwhead : wf_local Σ (Γ ,,, Δ ,, vdef na sd b T)).
+    { exact (All_local_env_app_inv hw).1. }
+    destruct (All_local_env_tip hwhead) as [hwΔ hj].
+    pose proof (unlift_TermTyp hj) as hwb.
+    pose proof (substitution (Δ := []) hsub hwb) as hbs. cbn in hbs.
+    assert (hsub' : subslet Σ Γ (subst0 ss b :: ss) (Δ ,, vdef na sd b T)).
+    { constructor; eassumption. }
+    rw -(subst_app_telescope [subst0 ss b] ss 0 tel) in hc.
+    pose proof (ih Γ (Δ ,, vdef na sd b T) (subst0 ss b :: ss) args hw hsub' hc)
+      as ihres.
+    rw subst_telescope_cons. cbn. constructor.
+    rw -(subst_app_telescope [subst0 ss b] ss 0 tel). exact ihres.
+  - rw subst_telescope_cons in hc. cbn in hc. depelim hc.
+    cbn in hw. rw /app_context -app_assoc in hw.
+    assert (hwhead : wf_local Σ (Γ ,,, Δ ,, vass na sd T)).
+    { exact (All_local_env_app_inv hw).1. }
+    destruct (All_local_env_tip hwhead) as [hwΔ hj].
+    destruct hj as [_ (sd' & hT & es & rel)]. cbn in es. subst sd'.
+    pose proof (substitution (Δ := []) hsub hT) as hTs. cbn in hTs.
+    assert (hsub' : subslet Σ Γ (i :: ss) (Δ ,, vass na sd T)).
+    { constructor; eassumption. }
+    rw -(subst_app_telescope [i] ss 0 tel) in hc.
+    pose proof (ih Γ (Δ ,, vass na sd T) (i :: ss) inst hw hsub' hc) as ihres.
+    rw subst_telescope_cons. cbn. constructor; [exact hTs|eassumption|].
+    rw -(subst_app_telescope [i] ss 0 tel). exact ihres.
+Qed.
+
+Lemma comp_args_typing_of_ctx_inst {Γ Ξ args} :
+  wf_local Σ (Γ ,,, Ξ) ->
+  ctx_inst (typing Σ) Γ args (List.rev Ξ) ->
+  comp_args_typing Γ args (List.rev Ξ).
+Proof.
+  intros hw hc.
+  pose proof (comp_args_typing_aux (List.rev Ξ) Γ [] [] args) as h.
+  rw subst_telescope_empty List.rev_involutive in h.
+  cbn in h. apply h; [exact hw| |exact hc]. constructor.
+Qed.
+
+(** The two telescopes the eliminators walk, as instances of that
+    construction.  A node's own typing is what supplies the instantiation, so
+    this is all a consumer needs besides it. *)
+Corollary comp_args_typing_ind_telescope {Γ i mdecl idecl u args} :
+  wf_local Σ Γ -> declared_inductive Σ i mdecl idecl ->
+  consistent_instance_ext Σ mdecl.(ind_universes) u ->
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope mdecl idecl u)) ->
+  comp_args_typing Γ args (List.rev (ind_telescope mdecl idecl u)).
+Proof.
+  intros hw hd hu hc.
+  exact (comp_args_typing_of_ctx_inst (ept_ind_telescope hw hd hu).1 hc).
+Qed.
+
+Corollary comp_args_typing_cstr_telescope {Γ i k md id cd u args} :
+  wf_local Σ Γ -> declared_constructor Σ (i, k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope i md cd u)) ->
+  comp_args_typing Γ args (List.rev (cstr_telescope i md cd u)).
+Proof.
+  intros hw hd hu hc.
+  exact (comp_args_typing_of_ctx_inst (ept_cstr_telescope hw hd hu) hc).
+Qed.
+
+(** The form of an argument list is a list of forms, one per argument, each of
+    which has to be compared soundly in its own right. *)
+Fixpoint comp_args_comparison_sound (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons head tail =>
+      CompNormalComparisonAt head × comp_args_comparison_sound tail
+  | _ => Empty_set
+  end.
+
+Definition comp_args_nil_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_args _ args _ n => args = [] -> n = nfNil
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_args_nil {j} (h : normal_derivation Σ j) :
+  comp_args_nil_property j.
+Proof.
+  induction h; cbn [comp_args_nil_property] in *; try exact tt.
+  - intros _. reflexivity.
+  - intro enil. discriminate enil.
+  - exact IHh3.
+Qed.
+
+Lemma comp_args_nil_form {Γ Ξ n} : deep_args Σ Γ [] Ξ n -> n = nfNil.
+Proof. intro h. exact (normal_derivation_comp_args_nil h eq_refl). Qed.
+
+(** The joint inversion of the derivation and the walk at a non-empty argument
+    list.  The two are peeled TOGETHER, so the type and the sort the walk
+    supplies are the ones the derivation records, which is what the normal
+    comparison of the argument needs.  Letting the telescope hold definitions
+    is why this is one inversion and not two: a definition consumes a
+    declaration without consuming an argument, in both walks at once. *)
+Definition comp_args_cons_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_args Γ args Ξ n =>
+      forall a rest, args = a :: rest -> comp_args_typing Γ args Ξ ->
+        ∑ nhead nrest A nA s Ξ',
+          (n = nfCons nhead nrest) ×
+          deep_normal Σ Γ a nhead A nA s ×
+          typing Σ Γ A (tSort s) × typing Σ Γ a A ×
+          deep_args Σ Γ rest Ξ' nrest × comp_args_typing Γ rest Ξ'
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_args_cons {j} (h : normal_derivation Σ j) :
+  comp_args_cons_property j.
+Proof.
+  induction h; cbn [comp_args_cons_property] in *; try exact tt.
+  - intros a rest ea. discriminate ea.
+  - intros a0 rest ea hw. injection ea as <- <-. depelim hw.
+    exists na', nargs, A, nA, s, (subst_telescope [a] 0 Δ).
+    exact (eq_refl, (h2, (t, (t0, (h3, hw))))).
+  - intros a rest ea hw. depelim hw. exact (IHh3 a rest ea hw).
+Qed.
+
+Lemma comp_args_cons_parts {Γ args Ξ n a rest} :
+  args = a :: rest ->
+  deep_args Σ Γ args Ξ n -> comp_args_typing Γ args Ξ ->
+  ∑ nhead nrest A nA s Ξ',
+    (n = nfCons nhead nrest) ×
+    deep_normal Σ Γ a nhead A nA s ×
+    typing Σ Γ A (tSort s) × typing Σ Γ a A ×
+    deep_args Σ Γ rest Ξ' nrest × comp_args_typing Γ rest Ξ'.
+Proof.
+  intros ea h hw.
+  exact (normal_derivation_comp_args_cons h a rest ea hw).
+Qed.
+
+(** The walk: two argument lists whose forms agree are compared pairwise, each
+    pair at any type its left member has. *)
+Theorem comp_args_pairwise {Γ Δ args args' Ξ Ξ' n m} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_args Σ Γ args Ξ n -> deep_args Σ Δ args' Ξ' m ->
+  normal_form_eqb Σ n m = true ->
+  comp_args_comparison_sound n ->
+  comp_args_typing Γ args Ξ -> comp_args_typing Δ args' Ξ' ->
+  All2 (fun a b => forall T, typing Σ Γ a T ->
+    cumulSpec0 typing Σ Γ Conv a b T) args args'.
+Proof.
+  induction args as [|a rest ih] in args', Ξ, Ξ', n, m |- *;
+    intros hm hn hn' e hsound hw hw'; destruct args' as [|b rest'].
+  - constructor.
+  - exfalso.
+    pose proof (comp_args_nil_form hn) as ->.
+    destruct (comp_args_cons_parts eq_refl hn' hw')
+      as [nb [mrest [B [mB [sb [Θ' [-> _]]]]]]].
+    discriminate e.
+  - exfalso.
+    pose proof (comp_args_nil_form hn') as ->.
+    destruct (comp_args_cons_parts eq_refl hn hw)
+      as [na [nrest [A [nA [sa [Θ [-> _]]]]]]].
+    discriminate e.
+  - destruct (comp_args_cons_parts eq_refl hn hw)
+      as [na [nrest [A [nA [sa [Θ [-> [ha [hAs [haA [hrest hwrest]]]]]]]]]]].
+    destruct (comp_args_cons_parts eq_refl hn' hw')
+      as [nb [mrest [B [mB [sb [Θ' [-> [hb [hBs [hbB [hrest' hwrest']]]]]]]]]]].
+    cbn [normal_form_eqb] in e.
+    apply andb_true_iff in e as [eh et].
+    cbn [comp_args_comparison_sound] in hsound.
+    destruct hsound as [hhead htail].
+    constructor.
+    + intros T hT.
+      exact (hhead Γ Δ a b A B nb nA mB sa sb T hm ha hb hAs hBs haA hbB eh hT).
+    + exact (ih rest' Θ Θ' nrest mrest hm hrest hrest' et htail hwrest hwrest').
+Qed.
+
+(** The two forms the congruences want, built with the certificate
+    development's assemblers, which take only a walk and a pairwise relation and
+    so needed no change. *)
+Corollary comp_args_cumul_ctx_inst {Γ Δ args args' Ξ Ξ' n m} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_args Σ Γ args Ξ n -> deep_args Σ Δ args' Ξ' m ->
+  normal_form_eqb Σ n m = true ->
+  comp_args_comparison_sound n ->
+  comp_args_typing Γ args Ξ -> comp_args_typing Δ args' Ξ' ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' Ξ.
+Proof.
+  intros hm hn hn' e hsound hw hw'.
+  exact (cumul_ctx_inst_of_conv_pairs wfΣ Γ args args' Ξ
+    (comp_args_typing_ctx_inst hw)
+    (comp_args_pairwise hm hn hn' e hsound hw hw')).
+Qed.
+
 (** ** The term level, assembled for the nodes it covers *)
 Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
 Proof.
@@ -915,3 +1149,6 @@ Print Assumptions ComputationalComparison.comp_normal_of_neutral.
 Print Assumptions ComputationalComparison.comp_neutral_rel_comparison.
 Print Assumptions ComputationalComparison.comp_neutral_const_comparison.
 Print Assumptions ComputationalComparison.comp_neutral_app_comparison.
+Print Assumptions ComputationalComparison.comp_args_pairwise.
+Print Assumptions ComputationalComparison.comp_args_cumul_ctx_inst.
+Print Assumptions ComputationalComparison.comp_args_typing_of_ctx_inst.
