@@ -114,7 +114,36 @@ after all.
 
 `elementary_reduction` is therefore `unit` on every reduction rule except two,
 where it carries a genuine semantic obligation rather than a bookkeeping one: the
-guard conversion of irrelevant iota, and the projected field's typing. Two
+guard conversion of irrelevant iota, and the projected field's typing.
+
+**The irrelevant iota guard is of a different kind from everything retired
+above, and it has not been proved.** It is the SEMANTIC form of the rule's own
+reduction guard, while the reduction rule carries the ALGORITHMIC form, that the
+node's result type and the branch's type have the same normal form. Bridging the
+two is comparison soundness for the computational relation, which this file has
+only for atomic forms (`deep_type_atomic_comparison_sound`). The certificate
+relation has it in full, `PCUICNormalSound.deep_normal_comparison_sound`, but
+that proof reads the typing premises off the derivation, which is precisely what
+the computational rules dropped, so it does not transfer. Two routes close it and
+each needs one named theorem:
+
+- refine a computational derivation of a well-typed input into a certificate, and
+  the certificate proof applies unchanged. This is the harder direction, and the
+  rules are not in a subset relation either way: at `dn_iota` the computational
+  rule wants the two instances compared as normal forms, which the certificate
+  supplies only through its typings and `Property1`.
+- forget a certificate into a computational derivation, which is easy, and add
+  DETERMINISM of the computational relation, so that the normal form the rule
+  records is the one normalization produces. The computational rules were made
+  syntactically exclusive with exactly this in view (`dn_iota`, `dn_iota_irrel`
+  and `dn_cofix_case` are told apart by the declared relevance alone), and the
+  certificate relation's determinism is already proved in `PCUICNormalComplete`.
+
+Either way this is the file's main remaining theorem rather than a gap in the
+check, and it would give the computational relation its full comparison soundness
+at the same time. The remaining `dn_proj` premise is smaller and independent: the
+projected field's type read off the constructor's telescope, the way
+`projections_subslet` does it. Two
 consequences for the specification: `cumul_cofix_case` is a provably DEAD rule,
 since it has no well-typed instance, and `cofix_case_reduct_typing_nondependent_return`
 is now redundant. Both are kept, the rule because it is the step a weak head
