@@ -175,7 +175,12 @@ Qed.
 
 (** A closed return makes both dependent applications reduce to the same
     return term. This discharges cofix-case typing without assuming a
-    conversion between the cofixpoint and its unfolding. *)
+    conversion between the cofixpoint and its unfolding.  Both of these are now
+    redundant: [ComputationalSoundness.cofix_case_scrutinee_absurd] shows that a
+    case on a cofixpoint application is never well typed at all.  They are kept
+    because they say something about the motive rather than about the scrutinee's
+    family, and would survive a specification that allowed a case on a
+    coinductive. *)
 Theorem cofix_case_reduct_typing_closed_return {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ci p mfix idx args narg fn brs T} :
   typing Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) T ->
