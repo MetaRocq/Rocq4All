@@ -322,6 +322,24 @@ certificate derivation only in order to read the codomain's typing off it:
 `normal_eta_app_component_transport`, `normal_eta_app_annotation_alpha` and
 `normal_lambda_eta_from_components`.
 
+**2026-10-01: the neutral level, the three nodes that are not blocked.** A
+variable, a constant and an application, out of nine. The six that are left, a
+projection, the three case nodes and a fixed point, all consume the argument,
+spine, context, branches or mfix levels, which are a level of their own and are
+not built yet.
+
+Two things are worth recording. `dn_neutral_red` needs no node of its own: it
+changes the type a neutral judgement records and leaves the term and the form
+alone, and the property concludes at a TARGET type rather than at the recorded
+one, so each inversion simply walks through it. And the application's
+construction is the certificate's
+`normal_app_comparison_step_of_result_conv`, used as it stands: it takes only
+component comparisons and typings, so the only difference is where the typings
+come from, `inversion_App_parts` on the node's own typing instead of the
+derivation. The head is compared by the neutral property at the product the
+node's typing gives it, and the argument by the normal property at the
+annotation's domain, which is also where the certificate reads them.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used

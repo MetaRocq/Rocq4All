@@ -732,6 +732,143 @@ Proof.
     (typing_unique_path wfΣ Γ f (tProd na sa sb Dom Cod) T htA hT) cFin).
 Qed.
 
+(** ** The neutral level
+
+    Three of the nine neutral nodes: a variable, a constant and an application.
+    The six that are left, a projection, the three case nodes and a fixed point,
+    all consume the argument, spine, context, branches or mfix levels, which are
+    a level of their own and are not built yet.
+
+    [dn_neutral_red] needs no node of its own.  It changes the type a neutral
+    judgement records and leaves the term and the form alone, and the property
+    concludes at a target type rather than at the recorded one, so each
+    inversion below simply walks through it. *)
+Definition comp_neutral_atom_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral Γ t n A s =>
+      (forall i, n = nfRel i -> t = tRel i) ×
+      (forall c nu, n = nfConst c nu ->
+        ∑ u, (t = tConst c u) × (nu = normal_instance u))
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_neutral_atom {j} (h : normal_derivation Σ j) :
+  comp_neutral_atom_property j.
+Proof.
+  induction h; cbn [comp_neutral_atom_property] in *; try exact tt.
+  all: try (split; intros; congruence).
+  all: try assumption.
+  split; [intros ? ec; congruence|].
+  intros cc nn ec. injection ec as ec1 ec2. subst cc nn.
+  exists u. exact (eq_refl, eq_refl).
+Qed.
+
+Theorem comp_neutral_rel_comparison {i} : CompNeutralComparisonAt (nfRel i).
+Proof.
+  intros Γ Δ t u A B s s' m T T' hm ht hu e htT huT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  apply Nat.eqb_eq in e. subst index.
+  pose proof ((normal_derivation_comp_neutral_atom ht).1 i eq_refl) as et.
+  pose proof ((normal_derivation_comp_neutral_atom hu).1 i eq_refl) as eu.
+  subst t u. now apply cumul_Refl.
+Qed.
+
+Theorem comp_neutral_const_comparison {c nu} :
+  CompNeutralComparisonAt (nfConst c nu).
+Proof.
+  intros Γ Δ t u A B s s' m T T' hm ht hu e htT huT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  apply andb_true_iff in e as [ec ei].
+  apply eqb_eq in ec. subst name.
+  destruct ((normal_derivation_comp_neutral_atom ht).2 c nu eq_refl)
+    as [uu [-> ->]].
+  destruct ((normal_derivation_comp_neutral_atom hu).2 c m eq_refl)
+    as [vv [-> ->]].
+  apply normal_instance_eqb_spec in ei.
+  destruct (ept_Const_consistent htT) as [declU [hdU cu]].
+  destruct (ept_Const_consistent huT) as [declV [hdV cv]].
+  assert (declV = declU) as ->.
+  { pose proof hdU as hdUg. pose proof hdV as hdVg.
+    unshelve eapply declared_constant_to_gen in hdUg, hdVg; tea.
+    exact (declared_constant_inj declV declU hdVg hdUg). }
+  assert (hCu : typing Σ Γ (tConst c uu) declU.(cst_type)@[uu]).
+  { eapply type_Const; [exact (typing_wf_local htT)|exact hdU|exact cu]. }
+  assert (cConst : cumulSpec0 typing Σ Γ Conv (tConst c uu) (tConst c vv)
+    declU.(cst_type)@[uu]).
+  { eapply cumul_Const; [exact (typing_wf_local htT)|exact hdU|exact cu|
+      exact cv|exact ei]. }
+  exact (conversion_along_cumul_path Γ Conv (tConst c uu) (tConst c vv)
+    declU.(cst_type)@[uu] T
+    (typing_unique_path wfΣ Γ (tConst c uu) declU.(cst_type)@[uu] T hCu htT)
+    cConst).
+Qed.
+
+Lemma comp_neutral_app_inv {Γ t r sa sb nf nDom nCod nArg T s} :
+  deep_neutral Σ Γ t (nfApp r sa sb nf nDom nCod nArg) T s ->
+  ∑ na Dom Cod f a S Tf,
+    (t = tApp na sa sb Dom Cod f a) × (na.(binder_relevance) = r) ×
+    deep_neutral Σ Γ f nf Tf S ×
+    deep_type Σ Γ Dom nDom sa ×
+    deep_type Σ (Γ ,, vass na sa Dom) Cod nCod sb ×
+    deep_normal Σ Γ a nArg Dom nDom sa.
+Proof.
+  intro h. unfold deep_neutral in h.
+  dependent induction h; eauto; try congruence.
+  match goal with
+  | H : nfApp _ _ _ _ _ _ _ = nfApp _ _ _ _ _ _ _ |- _ =>
+    injection H as er esa esb enf enD enC enA
+  end.
+  subst r sa sb nf nDom nCod nArg.
+  exists na, A, B, f, a, S, Tf.
+  refine (eq_refl, (eq_refl, (_, (_, (_, _))))); eassumption.
+Qed.
+
+(** An application: its two annotation types, its head and its argument are
+    each compared by their own property, and the construction is the certificate
+    development's, which takes only comparisons and typings.  The typings come
+    from inverting the node's typing, where a certificate reads them off the
+    derivation. *)
+Theorem comp_neutral_app_comparison {r sa sb nf nDom nCod nArg} :
+  CompTypeComparisonAt nDom -> CompTypeComparisonAt nCod ->
+  CompNeutralComparisonAt nf -> CompNormalComparisonAt nArg ->
+  CompNeutralComparisonAt (nfApp r sa sb nf nDom nCod nArg).
+Proof.
+  intros hDomain hCodomain hFun hArgument
+    Γ Δ t u A B s s' m T T' hm ht hu e htT huT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct (comp_neutral_app_inv ht)
+    as [na [Dom [Cod [f [a [S [Tf [-> [er [hfN [hDomN [hCodN hArgN]]]]]]]]]]]].
+  destruct (comp_neutral_app_inv hu)
+    as [na' [Dom' [Cod' [g [b [S0 [Tg
+      [-> [er' [hgN [hDomN' [hCodN' hArgN']]]]]]]]]]]].
+  subst r r0.
+  apply andb_true_iff in e as [e0 eArg].
+  apply andb_true_iff in e0 as [e1 eCod].
+  apply andb_true_iff in e1 as [e2 eDom].
+  apply andb_true_iff in e2 as [e3 eFun].
+  apply andb_true_iff in e3 as [e4 eSB].
+  apply andb_true_iff in e4 as [eRel eSA].
+  apply eqb_eq in eRel.
+  destruct (inversion_App_parts htT) as (hj & hBty & hfT & haT).
+  destruct (inversion_App_parts huT) as (hj' & hBty' & hgT & hbT).
+  pose proof (hDomain Γ Δ Dom Dom' _ _ _ hm hDomN hDomN'
+    (ept_vass_typ hj) (ept_vass_typ hj') eDom) as cA.
+  assert (eRel' : eq_binder_annot na na').
+  { unfold eq_binder_annot. congruence. }
+  pose proof (normal_ctx_bridge_vass wfΣ hm (typing_wf_local hBty)
+    (typing_wf_local hBty') eRel' cA eSA) as hmCod.
+  pose proof (hCodomain _ _ Cod Cod' _ _ _ hmCod hCodN hCodN' hBty hBty' eCod)
+    as cB.
+  pose proof (hFun Γ Δ f g Tf Tg S S0 _ _ _ hm hfN hgN eFun hfT hgT) as cF.
+  pose proof (hArgument Γ Δ a b Dom Dom' _ _ _ _ _ Dom hm hArgN hArgN'
+    (ept_vass_typ hj) (ept_vass_typ hj') haT hbT eArg haT) as cArg.
+  pose proof (type_App Σ Δ g na' Dom' Cod' _ _ b hj' hBty' hgT hbT) as huOwn.
+  pose proof (normal_ctx_bridge_typing wfΣ hm huOwn) as huOwnΓ.
+  exact (normal_app_comparison_step_of_result_conv wfΣ Γ na na' sa _ sb _
+    Dom Dom' Cod Cod' f g a b T hj hBty cA cB cF cArg htT huOwnΓ
+    eRel' eSA eSB).
+Qed.
+
 (** ** The term level, assembled for the nodes it covers *)
 Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
 Proof.
@@ -775,3 +912,6 @@ Print Assumptions ComputationalComparison.comp_normal_sort_comparison.
 Print Assumptions ComputationalComparison.comp_normal_product_comparison.
 Print Assumptions ComputationalComparison.comp_normal_lambda_comparison.
 Print Assumptions ComputationalComparison.comp_normal_of_neutral.
+Print Assumptions ComputationalComparison.comp_neutral_rel_comparison.
+Print Assumptions ComputationalComparison.comp_neutral_const_comparison.
+Print Assumptions ComputationalComparison.comp_neutral_app_comparison.
