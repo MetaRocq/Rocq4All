@@ -3,6 +3,40 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-01: a precision pass over the computational rules.** Moving the
+typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
+less than the typing rules force, because a variable that a typing premise used
+to pin was left free. Nine rules are tightened, all with premises the regression
+examples discharge by reflexivity.
+
+A SORT that no premise constrained is now compared to the one the node's data
+builds. In `dn_neutral_app` the head's type's sort is `Sort.sort_of_product sA
+sB`, the product sort the application's two stored sorts build, and it is now
+also asked to be well formed. In `dn_spine_cons` the incoming type's sort is the
+product sort that step's annotation builds. In `dn_type_neutral` the sort of
+`tSort s'` is its successor. In `dn_neutral_rel` the sort is the one the
+DECLARATION records, `decl.(decl_sort)`, which is the annotated syntax's own
+discipline: a recorded annotation is compared, never ignored. Where two types
+are already required to have equal normal forms, their sorts now compare too:
+`dn_normal_neutral`, `dn_neutral_proj`, `dn_neutral_case`,
+`dn_normal_construct` and `dn_normal_cofix`.
+
+A SHAPE that the node's elimination forces is now stated. In `dn_neutral_app`
+the head is applied, so the type its own judgement stands at is a product, and
+in `dn_neutral_proj` and `dn_neutral_case` the scrutinee's is an applied
+inductive. These are side conditions in the style `dn_normal_neutral` already
+uses, so they cost no new variables; WHICH product or inductive is still left to
+the comparison of the two normal forms, which is what keeps a node's stored type
+free to be merely convertible to the one its sub-derivation stands at.
+
+`dn_spine_cons` deliberately does NOT get the shape condition. A spine starts at
+a definition's declared type, which may be let-headed, and nothing re-indexes a
+spine's incoming type, so demanding a product there would make a fix or cofix
+application unnormalizable again. At a neutral application the demand is
+satisfiable because `dn_neutral_red` can bring the head's type to its weak head
+normal form first. That asymmetry is the one place where the two rules differ,
+and the rule comments say so.
+
 **2026-10-01: computational iota/cofix reduct typing.**
 `Conversion/PCUICComputationalReductionTyping.v` derives reduct typing from
 source typing at the caller's assigned type. Cofix projection reduction is
