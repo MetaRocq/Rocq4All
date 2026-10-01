@@ -3,6 +3,35 @@
 See [PLAN.md](PLAN.md) for the current assumptions and completed work. The
 dated entries below also preserve earlier stages of the development.
 
+**2026-10-01: computational comparison soundness, established cases.**
+`Conversion/PCUICComputationalNormalSound.v` states semantic results about
+`PCUICDeepNormal.normal_derivation`, with input typing hypotheses outside the
+computational relation. Its checked proofs cover atomic weak-head comparison,
+proof erasure at an explicitly sorted proposition, zeta, local definitions,
+constant unfolding, beta with identical stored types and compared binder
+relevance/sorts, beta from explicit annotation comparisons, fix unfolding,
+recursive-argument reduction, application congruence, and scrutinee congruence
+for projections and dependent cases. `elementary_whred_sound` proves both
+conversion and preservation of typing for composition of these steps. Atomic
+term and type comparison cover these reduction traces through the structural
+`normal_reduction_check`.
+These checks contain no typing or conversion premises. They are sufficient
+conditions for the proved cases, not changes to computational normalization.
+
+The unrestricted comparison soundness theorem is still unproved. In
+particular, `dn_beta` permits application and lambda annotations to differ;
+input typing produces a conversion chain between their product types. The
+new `chain_comparison_at_sort` retypes such a chain at the source sort, and
+`beta_annotations_product_comparison` obtains a declarative comparison between
+the two annotated products. The missing argument must extract domain and
+codomain agreement from this comparison. The existing Property 1 statement
+shares stored product sorts syntactically, whereas the current declarative
+product congruence compares them; it cannot directly cover all these nodes.
+Projection and case reductions additionally require reconstructing the typed
+constructor telescope and the declarative reduction rule's endpoint typings.
+The new file does not assume these obligations or use the certified comparison
+theorem to disguise them. It adds no axiom or admitted proof.
+
 **2026-10-01: computational normalization has no typing premises.**
 `Conversion/PCUICDeepNormal.v` now defines `normal_derivation` independently of
 `PCUICTyping`. Its constructors and auxiliary records contain no `typing`,
