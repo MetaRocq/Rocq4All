@@ -143,7 +143,30 @@ Either way this is the file's main remaining theorem rather than a gap in the
 check, and it would give the computational relation its full comparison soundness
 at the same time. The remaining `dn_proj` premise is smaller and independent: the
 projected field's type read off the constructor's telescope, the way
-`projections_subslet` does it. Two
+`projections_subslet` does it.
+
+**The second route is started.** `Conversion/PCUICDeepNormalDeterminism.v` ports
+the determinism development of `PCUICNormalComplete` from the certified relation
+to the computational one, and the first two layers are in:
+`weak_head_step_unique`, that a weak head STEP is deterministic, and
+`red_whnf_unique` with its local form, that reduction to a weak head normal form
+is. Nothing there mentions typing. The certificate proofs read a certificate's
+typing premises in exactly one place, the relevance of a fixpoint's recursive
+argument, and the computational rules record that relevance on the annotation
+instead, so the layer is purely syntactic; `wf` is needed only to identify two
+declarations of one inductive, which is what tells the relevant case contraction
+from the irrelevant one.
+
+What remains of the port is the simultaneous uniqueness induction, the staging of
+which is already visible in `PCUICNormalComplete`: the per-judgement properties
+for arguments, contexts, branches and fixpoint blocks, then types and spines, then
+the one big induction, with `TypeNormalUnique` feeding
+`IrrelevantCaseGuardConsistent` feeding `whne_no_step`. That is where
+`DeepNormalizationIn` and `Property1` enter, on the certificate side too, so the
+computational version will assume them as well. The relation-independent helpers
+are duplicated between the two files for now, deliberately; they come back
+together when the port finishes, since the certificate facts will then follow from
+the computational ones. Two
 consequences for the specification: `cumul_cofix_case` is a provably DEAD rule,
 since it has no well-typed instance, and `cofix_case_reduct_typing_nondependent_return`
 is now redundant. Both are kept, the rule because it is the step a weak head
