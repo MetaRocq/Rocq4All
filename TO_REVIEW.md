@@ -285,6 +285,43 @@ two relations' judgement TYPES are distinct inductives, so
 `neutral_nf` itself, a function on forms, is reused.
 
 
+**2026-10-01: the term level of that comparison soundness.** The normal
+judgement is split into itself and its weak-head layer, joined by
+`comp_normal_of_whnf`, and five of its ten nodes are proved: proof
+irrelevance, a sort as a term, a product as a term, eta for functions, and a
+neutral term. The four that are left, an applied inductive, a constructor,
+record eta and a cofixpoint, all wait on the argument and spine levels, and the
+neutral level itself is still to be done.
+
+The bridge is simpler than the certificate one. A reduction is sound at ANY
+type the term has, since the reduction layer never looks at one, so the term's
+reduction is run at the stored type and the type's reduction is used only to
+retype the term at the reduct of its type. The triangle the two sides'
+reductions close is then the certificate development's, with the two
+reductions' soundness supplied instead of read off certificates.
+
+The one design decision is the SHAPE of the neutral property. A certificate's
+neutral node carries the typing of its own stored type, so its comparison
+concludes there; a computational one carries no typing, and every neutral rule
+reads what it needs off the TERM's typing by inversion, exactly as the
+reduction layer does. So the computational property takes a target type for
+each side and concludes at the left one, and a consumer passes whichever type
+it has a typing for. That is also what lets a normal node use it: the type a
+normal node stores and the type the neutral under it carries agree only up to
+conversion, and no computational derivation proves that, so with target types
+the consumer never has to mention the neutral's own type at all.
+
+Eta for functions is where a typing has to be BUILT rather than read. The node
+normalizes the function's eta expansion, and the certificate reads that
+expansion's typing off its derivation; `comp_eta_expansion_typing` builds it
+from the function's own typing by weakening and the application rule, with
+`(lift 1 1 Cod){0 := tRel 0} = Cod` as the step that says the application node
+records the lifted codomain. Three further cores of `PCUICNormalSound.v`
+became relation-independent the same way as the product ones, since they took a
+certificate derivation only in order to read the codomain's typing off it:
+`normal_eta_app_component_transport`, `normal_eta_app_annotation_alpha` and
+`normal_lambda_eta_from_components`.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
