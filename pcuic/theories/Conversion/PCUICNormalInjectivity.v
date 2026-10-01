@@ -212,4 +212,28 @@ Proof.
   exact (deep_ind_agreement_left
     (hInj Γ pb _ _ r r' S w w' ht ht' hc)).
 Qed.
+(** Injectivity of the product former, with the two weak head normality
+    premises discharged: a product IS weak head normal.  This is the shape a
+    consumer that already holds two products wants, and it keeps the
+    certificate's [whnf] inside this file. *)
+Lemma property1_product_injective Γ na na' sA sA' sB sB' A A' B B' r r' S :
+  typing Σ Γ (tProd na sA sB A B) (tSort r) ->
+  typing Σ Γ (tProd na' sA' sB' A' B') (tSort r') ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na' sA' sB' A' B') (tSort S) ->
+  eq_binder_annot na na' ×
+    compare_sort Σ Conv sA sA' × wf_sort Σ sA' ×
+    compare_sort Σ Conv sB sB' × wf_sort Σ sB' ×
+    cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ×
+    cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB).
+Proof.
+  intros ht ht' hc.
+  destruct (property1_product_left Γ Conv na sA sB A B
+    (tProd na' sA' sB' A' B') r r' S
+    (dn_whnf_prod _ _ _ _ _ _ _) (dn_whnf_prod _ _ _ _ _ _ _) ht ht' hc)
+    as [na0 [sA0 [sB0 [A0 [B0 [e [en [ca [wa [cb [wb [sa sb]]]]]]]]]]]].
+  injection e as e1 e2 e3 e4 e5. subst na0 sA0 sB0 A0 B0.
+  exact (en, (ca, (wa, (cb, (wb, (sa.2.2, sb.2.2)))))).
+Qed.
+
 End Property1Consequences.
