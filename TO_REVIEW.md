@@ -157,16 +157,31 @@ instead, so the layer is purely syntactic; `wf` is needed only to identify two
 declarations of one inductive, which is what tells the relevant case contraction
 from the irrelevant one.
 
-What remains of the port is the simultaneous uniqueness induction, the staging of
-which is already visible in `PCUICNormalComplete`: the per-judgement properties
-for arguments, contexts, branches and fixpoint blocks, then types and spines, then
-the one big induction, with `TypeNormalUnique` feeding
-`IrrelevantCaseGuardConsistent` feeding `whne_no_step`. That is where
-`DeepNormalizationIn` and `Property1` enter, on the certificate side too, so the
-computational version will assume them as well. The relation-independent helpers
-are duplicated between the two files for now, deliberately; they come back
-together when the port finishes, since the certificate facts will then follow from
-the computational ones. Two
+The per-judgement uniqueness properties are in as well, each a short induction
+conditional on the uniqueness of what its premises normalize: arguments,
+contexts, branches and fixpoint blocks, plus the three type formers (sort,
+product, applied inductive) and the fixpoint case analysis. On top of them the
+chain `TypeNormalUnique` to `IrrelevantCaseGuardConsistent` to `whne_no_step` to
+`red_whnf_unique_of_unique` is complete, which settles the one overlap the value
+argument does not: `dn_whne_case_irrel` records unequal branch type forms while
+`dn_iota_irrel` contracts when they compare equal, and uniqueness of type normal
+forms makes the two answers agree.
+
+Two places show the computational relation to be BETTER behaved than the
+certified one, both because its rules record relevance on the annotation instead
+of taking a typing. Telling the stuck fixpoint from the reducible one is a direct
+clash of `Relevant` with `Irrelevant`, where the certificate proof needs
+`term_relevance_unique`; and `fix_cases_property` returns `isSortRel` rather than
+a typing and an `is_relevant`, so it stays syntactic. The one place the
+computational relation needs more care is that a cofixpoint applied to a spine is
+weak head normal without being a value former.
+
+What remains is the simultaneous uniqueness induction, which proves
+`DeepNormalUnique`, `TypeNormalUnique`, `NeutralNormalUnique` and the rest
+together, and which is where `DeepNormalizationIn` and `Property1` enter, on the
+certificate side too. The relation-independent helpers are duplicated between the
+two files for now, deliberately; they come back together when the port finishes,
+since the certificate facts will then follow from the computational ones. Two
 consequences for the specification: `cumul_cofix_case` is a provably DEAD rule,
 since it has no well-typed instance, and `cofix_case_reduct_typing_nondependent_return`
 is now redundant. Both are kept, the rule because it is the step a weak head
