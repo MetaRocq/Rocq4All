@@ -343,6 +343,8 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     typing Σ Γ A (tSort s) -> certified_derivation (nj_whne Γ A) ->
     certified_derivation (nj_neutral Γ A nA (tSort s') S) ->
     normal_sort_eqb Σ s s' = true ->
+    (* The neutral stands at [tSort s'], whose own sort is its successor. *)
+    normal_sort_eqb Σ S (Sort.super s') = true ->
     certified_derivation (nj_type_whnf Γ A nA s)
 
 | dn_normal_red Γ t t' A A' n nA s :
@@ -401,6 +403,8 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (List.rev (cstr_telescope i mdecl cdecl u)) nargs) ->
     certified_derivation (nj_type Γ (cstr_node_type i mdecl cdecl u args) nT sT) ->
     normal_form_eqb Σ nI nT = true ->
+    (* Equal forms, so comparable sorts. *)
+    normal_sort_eqb Σ s sT = true ->
     certified_derivation (nj_normal_whnf Γ (tConstruct i k u args)
       (nfConstruct i k (normal_instance u) nargs) (tInd i v params) nI s)
 (* Eta for a record, and the criterion is that the inductive IS a record,
@@ -437,6 +441,8 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_spine Γ (tCoFix mfix idx) decl.(dtype) args nargs T) ->
     certified_derivation (nj_type Γ T nT sT) ->
     normal_form_eqb Σ nI nT = true ->
+    (* As at a constructor node: equal forms, so comparable sorts. *)
+    normal_sort_eqb Σ s sT = true ->
     certified_derivation (nj_normal_whnf Γ (mkApps (tCoFix mfix idx) args)
       (nfCoFix idx nds nargs) (tInd i u params) nI s)
 | dn_normal_neutral Γ t A n nA s A' nA' s' :
@@ -447,12 +453,16 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_neutral Γ t n A' s') ->
     certified_derivation (nj_type Γ A' nA' s') ->
     normal_form_eqb Σ nA nA' = true ->
+    (* Equal forms, so comparable sorts. *)
+    normal_sort_eqb Σ s s' = true ->
     certified_derivation (nj_normal_whnf Γ t n A nA s)
 
 | dn_neutral_rel Γ i decl s :
     nth_error Γ i = Some decl ->
     certified_derivation (nj_whne Γ (tRel i)) ->
     typing Σ Γ (lift0 (S i) decl.(decl_type)) (tSort s) ->
+    (* The declaration records the sort of its type, and lifting keeps it. *)
+    normal_sort_eqb Σ s decl.(decl_sort) = true ->
     certified_derivation (nj_neutral Γ (tRel i) (nfRel i)
       (lift0 (S i) decl.(decl_type)) s)
 | dn_neutral_const Γ c u decl s :
@@ -480,6 +490,12 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ A nA sA) ->
     certified_derivation (nj_type (Γ ,, vass na sA A) B nB sB) ->
     certified_derivation (nj_normal Γ a narg A nA sA) ->
+    (* The head is applied, so the type its own judgement stands at is a
+       PRODUCT, and that type's sort is the product sort the node's two stored
+       sorts build.  Which product is left to the typing premise above: that is
+       what keeps the stored one free to be merely convertible to it. *)
+    (match Tf with tProd _ _ _ _ _ => True | _ => False end) ->
+    normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
     certified_derivation (nj_neutral Γ (tApp na sA sB A B f a)
       (nfApp na.(binder_relevance) sA sB nf nA nB narg)
       (B{0 := a}) sB)
@@ -505,6 +521,11 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) nfield s) ->
     compare_sort Σ Conv (subst_instance_sort u pdecl.(proj_sort)) s ->
+    (* As at the application: the scrutinee is projected from, so the type its
+       own judgement stands at is an applied INDUCTIVE, at a sort comparable to
+       the one the stored instance and parameters build. *)
+    (match Tc with tInd _ _ _ => True | _ => False end) ->
+    normal_sort_eqb Σ src sr = true ->
     certified_derivation (nj_neutral Γ (tProj p u params s c)
       (nfProj p (normal_instance u) nparams s nc)
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) s)
@@ -540,6 +561,10 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_neutral Γ c nc Tc si) ->
     certified_derivation (nj_type Γ Tc nTc si) ->
     normal_form_eqb Σ nI nTc = true ->
+    (* As at a projection: the scrutinee is matched on, so its own type is an
+       applied INDUCTIVE at a comparable sort. *)
+    (match Tc with tInd _ _ _ => True | _ => False end) ->
+    normal_sort_eqb Σ si sI = true ->
     certified_derivation (nj_neutral Γ (tCase ci p c brs)
       (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
         (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil)
