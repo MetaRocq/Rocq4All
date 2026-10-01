@@ -340,6 +340,33 @@ derivation. The head is compared by the neutral property at the product the
 node's typing gives it, and the argument by the normal property at the
 annotation's domain, which is also where the certificate reads them.
 
+**2026-10-01: the argument level.** An argument list is walked along a
+TELESCOPE, and each argument is compared by the comparison soundness of its own
+form. The walk is `comp_args_pairwise`, and its output is an `All2` of
+conversions, each at any type its left member has, which the certificate
+development's `cumul_ctx_inst_of_conv_pairs` turns into the walk the
+congruences want without any change, since it takes only an instantiation and a
+pairwise relation.
+
+What the computational relation does not carry is, as everywhere, the typings.
+Each argument's comparison needs the typing of the argument and the SORTING of
+its type at the sort the telescope's declaration records, and `ctx_inst` cannot
+supply the second: its predicate does not see the declaration's sort. So the
+level carries its own walk, `comp_args_typing`, which holds both, and
+`comp_args_typing_of_ctx_inst` builds it from a declared telescope's own well
+formedness and an instantiation, with the substitution accumulated as the
+telescope is consumed from its outer end, which is the bookkeeping
+`PCUICCtxInst` already uses. The two telescopes the eliminators walk are
+instances of it, `comp_args_typing_ind_telescope` and
+`comp_args_typing_cstr_telescope`, so a consumer needs nothing beyond its own
+node's typing.
+
+One detail decided the shape. A telescope may hold DEFINITIONS, which consume a
+declaration without consuming an argument, so the derivation and the typing
+walk have to be peeled TOGETHER: `comp_args_cons_parts` is one inversion of
+both, which is what makes the type and the sort it returns the ones the
+derivation records rather than merely another presentation of them.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
