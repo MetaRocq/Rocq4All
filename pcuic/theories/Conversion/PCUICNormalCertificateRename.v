@@ -118,6 +118,13 @@ Proof.
   rw Nat.add_0_r. now rw rename_subst.
 Qed.
 
+(** A two-list walk at a cons, inverted.  [All2] is in [Type], so this
+    eliminates into the derivations the walk's facts are consumed by, which
+    the [Prop]-valued [Forall2] the records carry does not. *)
+Lemma all2_cons_inv {A B} {R : A -> B -> Type} {x l y l'} :
+  All2 R (x :: l) (y :: l') -> R x y × All2 R l l'.
+Proof. intro h. depelim h. split; assumption. Qed.
+
 Section Facts.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -2054,4 +2061,326 @@ Proof.
   - cbn [rename] in hnc. rw map_app in hnc. exact hnc.
 Qed.
 
+(* --------------------------------------------------------------------- *)
+(** ** What the induction reads off its own premises                     *)
+
+(** The extension of the renaming by a whole context, read off a derivation
+    that lives under it, as [nren_vass_of] reads one off a single binder. *)
+Lemma nren_ctx_of {XI A nA s} :
+  certified_derivation Σ (nj_type (Γ ,,, XI) A nA s) ->
+  nren (Σ := Σ) (Γ ,,, XI) (Δ ,,, rename_context g XI) (shiftn #|XI| g).
+Proof.
+  intro h.
+  exact (nren_app XI hr (typing_wf_local (deep_type_has_type Σ _ _ _ _ h))).
+  Unshelve.
+  (* the two irrelevant-match rules leave their renaming shelved *)
+  all: exact hr.
+Qed.
+
+Lemma nren_ctx_of_normal {XI t n A nA s} :
+  certified_derivation Σ (nj_normal (Γ ,,, XI) t n A nA s) ->
+  nren (Σ := Σ) (Γ ,,, XI) (Δ ,,, rename_context g XI) (shiftn #|XI| g).
+Proof.
+  intro h.
+  exact (nren_app XI hr (typing_wf_local
+    (normal_derivation_typing Σ (nj_normal (Γ ,,, XI) t n A nA s) h))).
+  Unshelve.
+  (* the two irrelevant-match rules leave their renaming shelved *)
+  all: exact hr.
+Qed.
+
+(** A normal form that is neutral at its own type.  The two side conditions
+    are tests on the type's head constructor, which a renaming preserves. *)
+Lemma ren_normal_neutral {t A n nA s A' nA' s'} :
+  typing Σ Γ t A ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g A) (rename_nf g nA) s) ->
+  (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+  (forall i u args md id, A = tInd i u args ->
+     declared_inductive Σ i md id -> eta_record id = false) ->
+  certified_derivation Σ (nj_neutral Δ (rename g t) (rename_nf g n)
+    (rename g A') s') ->
+  certified_derivation Σ (nj_type Δ (rename g A') (rename_nf g nA') s') ->
+  normal_form_eqb Σ nA nA' = true ->
+  normal_sort_eqb Σ s s' = true ->
+  certified_derivation Σ (nj_normal_whnf Δ (rename g t) (rename_nf g n)
+    (rename g A) (rename_nf g nA) s).
+Proof.
+  intros ht hA hprod heta hn hA' hnf hss.
+  eapply dn_normal_neutral;
+    [exact (nren_typing hr ht)|exact hA| | |exact hn|exact hA'| |exact hss].
+  - destruct A; cbn; try exact I. exact hprod.
+  - intros i u args md id e hd. destruct A; cbn in e; try discriminate e.
+    inversion e; subst. exact (heta _ _ _ md id eq_refl hd).
+  - rw (rename_nf_eqb (global_ext_constraints Σ) g nA nA' (fst (snd hr))).
+    exact hnf.
+  Unshelve.
+  (* the two irrelevant-match rules leave their renaming shelved *)
+  all: exact hr.
+Qed.
+
 End More.
+
+(* ===================================================================== *)
+(** * The induction                                                       *)
+(* ===================================================================== *)
+
+(** Every rule is now a lemma, so the induction is bookkeeping: each case
+    applies its own lemma to the induction hypotheses, moved along the
+    renaming the rule's premises live at.  Two databases do the moving: the
+    rules themselves, and the three ways a renaming extends to a context,
+    which is what a binding premise asks for.
+
+    One case is not bookkeeping.  A branch walk carries no typing premise, so
+    nothing in [nj_branches] says that its constructors are declared or that
+    its branches are well formed, and [case_branch_type] does not commute with
+    a renaming without those facts.  [nj_rename_goal] therefore asks for them
+    at that judgement and nowhere else, and the three rules that start a walk
+    discharge them from the two side-condition records they carry. *)
+
+Section DerivationRename.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Definition nj_rename_goal (Δ : context) (f : nat -> nat)
+    (j : normalization_judgment) : Type :=
+  match j with
+  | nj_branches _ ci md id p k ctors brs _ =>
+      wf_predicate md id p ->
+      (forall i cd, nth_error ctors i = Some cd ->
+         declared_constructor Σ (ci.(ci_ind), k + i) md id cd) ->
+      All2 wf_branch ctors brs ->
+      certified_derivation Σ (nj_rename Δ f j)
+  | _ => certified_derivation Σ (nj_rename Δ f j)
+  end.
+
+Create HintDb certrename.
+#[local] Hint Resolve ren_delta
+  ren_rel
+  ren_cofix_case
+  ren_cofix_proj
+  ren_whne_case
+  ren_whne_case_empty
+  ren_whne_fix_short
+  ren_whne_fix_stuck
+  ren_whne_fix_irrel
+  ren_type_ind
+  ren_normal_ind
+  ren_normal_construct
+  ren_neutral_proj
+  ren_type_prod
+  ren_normal_prod
+  ren_context_assum
+  ren_context_def
+  ren_args_ass
+  ren_args_def
+  ren_mfix_cons
+  ren_neutral_rel
+  ren_neutral_const
+  ren_whne_case_irrel
+  ren_iota_irrel
+  ren_fix
+  ren_fix_arg
+  ren_type_neutral
+  ren_normal_fun
+  ren_normal_record
+  ren_neutral_red
+  ren_iota
+  ren_proj
+  ren_spine_cons
+  ren_neutral_app
+  ren_whne_rel
+  ren_whne_app
+  ren_whne_fix_undef
+  ren_branches_cons
+  ren_neutral_fix
+  ren_normal_cofix
+  ren_neutral_case
+  ren_neutral_case_empty
+  ren_neutral_case_irrel
+  : certrename.
+Create HintDb certnren.
+#[local] Hint Resolve nren_vass_of nren_app nren_snoc rename_case_data_nren
+  nren_ctx_of nren_ctx_of_normal typing_wf_local : certnren.
+#[local] Hint Resolve nren_vass_of nren_app nren_snoc rename_case_data_nren
+  nren_ctx_of nren_ctx_of_normal typing_wf_local : certrename.
+
+Ltac ren_prelude hr :=
+  repeat match goal with
+  | H : cumulSpec0 typing _ _ _ _ _ _, T : typing _ _ _ _ |- _ =>
+      apply (nren_cumul hr T) in H
+  end;
+  repeat match goal with H : typing _ _ _ _ |- _ => apply (nren_typing hr) in H end;
+  repeat match goal with
+  | IH : forall DD gg, nren _ DD gg -> _ |- _ => specialize (IH _ _ hr)
+  end;
+  cbn [rename map rename_nf nj_rename nj_rename_goal] in *.
+
+Theorem certified_derivation_rename {j} (h : certified_derivation Σ j) :
+  forall Δ f, nren (Σ := Σ) (nj_ctx j) Δ f -> nj_rename_goal Δ f j.
+Proof.
+  induction h; intros Θ ff hr;
+    cbn [nj_ctx nj_rename nj_rename_goal] in *.
+  all: try solve [ren_prelude hr; econstructor; eauto].
+  all: try solve [cbn [rename]; rw rename_subst10; econstructor].
+  all: try solve [eauto 6 with certrename].
+  all: try solve [eapply (ren_normal_neutral hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_rel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_delta hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_iota hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_iota_irrel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_cofix_case hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_cofix_proj hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_proj hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_fix hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_fix_arg hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_rel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_app hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_case hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_case_irrel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_case_empty hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_fix_undef hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_fix_short hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_fix_stuck hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_whne_fix_irrel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_type_prod hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_type_ind hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_type_neutral hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_normal_prod hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_normal_fun hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_normal_ind hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_normal_construct hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_normal_record hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_normal_cofix hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_rel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_const hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_app hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_proj hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_case hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_case_irrel hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_case_empty hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_fix hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_neutral_red hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_spine_cons hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_args_ass hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_args_def hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_context_assum hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_context_def hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_branches_cons hr); eauto 6 with certnren].
+  all: try solve [eapply (ren_mfix_cons hr); eauto 6 with certnren].
+  1:{ (* dn_neutral_case *)
+      eapply (ren_neutral_case hr).
+      - exact d.
+      - exact e.
+      - exact t.
+      - exact t0.
+      - exact c0.
+      - exact c1.
+      - exact (IHh1 _ _ hr).
+      - exact (IHh2 _ _ hr).
+      - exact (IHh3 _ _ hr).
+      - exact (IHh4 _ _ (nren_ctx_of hr h4)).
+      - refine (IHh5 _ _ hr (case_side_wf_predicate c0) _
+                  (Forall2_All2 _ _ (case_branch_wf_branches c1))).
+        intros i cd hnth. split; [exact d|exact hnth].
+      - exact (IHh6 _ _ hr).
+      - exact (IHh7 _ _ hr).
+      - exact (IHh8 _ _ hr).
+      - exact e0.
+      - exact y.
+      - exact e1. }
+  1:{ (* dn_neutral_case_irrel *)
+      eapply (ren_neutral_case_irrel hr d).
+      - exact (IHh1 _ _ (rename_case_data_nren hr d)).
+      - exact (IHh2 _ _ (rename_case_data_nren hr d)).
+      - exact e.
+      - exact c0.
+      - exact c1.
+      - exact (IHh3 _ _ hr).
+      - exact (IHh4 _ _ hr).
+      - exact (IHh5 _ _ (nren_ctx_of hr h5)).
+      - refine (IHh6 _ _ hr (case_side_wf_predicate c0) _ _).
+        + intros i cd hnth. destruct i as [|i]; cbn in hnth.
+          * injection hnth as e2. rw -e2. exact (ic_declared_constructor d).
+          * rw nth_error_nil in hnth. discriminate hnth.
+        + constructor; [exact (ic_wf_branch d)|constructor].
+      - exact (IHh7 _ _ hr). }
+  1:{ (* dn_context_def *)
+      exact (ren_context_def (IHh1 _ _ hr) (IHh2 _ _ (nren_ctx_of hr h2))
+               (IHh3 _ _ (nren_ctx_of hr h2))). }
+  1:{ (* dn_branches_cons *)
+      intros wfp hdc wfb.
+      pose proof (hcd := hdc 0 cdecl eq_refl). rw Nat.add_0_r in hcd.
+      pose proof (hw := all2_cons_inv wfb).
+      assert (elen : #|br.(bcontext)|
+        = #|(case_branch_type ci.(ci_ind) mdecl idecl p br
+               (case_predicate_term ci mdecl idecl p) k cdecl).1|)
+        by exact (case_branch_at_len (fst hw)).
+      eapply (ren_branches_cons hcd wfp (fst hw)).
+      - exact (IHh1 _ _ hr).
+      - rw elen. exact (IHh2 _ _ (nren_ctx_of hr h2)).
+      - rw elen. exact (IHh3 _ _ (nren_ctx_of_normal hr h3)).
+      - refine (IHh4 _ _ hr wfp _ (snd hw)).
+        intros i cd hnth. pose proof (hh := hdc (S i) cd hnth).
+        rw Nat.add_succ_comm. exact hh. }
+  Unshelve.
+  (* the two irrelevant-match rules leave their renaming shelved *)
+  all: exact hr.
+Qed.
+End DerivationRename.
+
+(* ===================================================================== *)
+(** * Weakening: the renaming a context extension is                      *)
+(* ===================================================================== *)
+
+Section Weakening.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+Lemma lift_renaming_injective n : injective (lift_renaming n 0).
+Proof. intros i j. rw /lift_renaming /=. lia. Qed.
+
+(** A context extension IS a renaming, and the two components [urenaming]
+    does not carry hold of it for the same reason: the declaration a variable
+    resolves to is literally the one it resolved to before. *)
+Lemma nren_weaken {Γ Ξ} : wf_local Σ (Γ ,,, Ξ) ->
+  nren (Σ := Σ) Γ (Γ ,,, Ξ) (lift_renaming #|Ξ| 0).
+Proof.
+  intro wf. split; [split; [exact wf|]|split; [|split]].
+  - pose proof (u := PCUICWeakeningConv.weakening_renaming_P xpredT Γ [] Ξ).
+    cbn in u. exact u.
+  - exact (lift_renaming_injective #|Ξ|).
+  - intros i h. rw /lift_renaming /=.
+    rw nth_error_app_ge; [lia|].
+    replace (#|Ξ| + i - #|Ξ|) with i by lia. exact h.
+  - intro i. rw /lift_renaming /=.
+    rw nth_error_app_ge; [lia|].
+    replace (#|Ξ| + i - #|Ξ|) with i by lia. reflexivity.
+Qed.
+
+Lemma deep_type_lift {Γ Ξ A nA s} : wf_local Σ (Γ ,,, Ξ) ->
+  deep_type Σ Γ A nA s ->
+  deep_type Σ (Γ ,,, Ξ) (lift0 #|Ξ| A)
+    (rename_nf (lift_renaming #|Ξ| 0) nA) s.
+Proof.
+  intros wf h. rw /deep_type lift_rename.
+  exact (certified_derivation_rename h _ _ (nren_weaken wf)).
+Qed.
+
+Lemma whred_lift {Γ Ξ t u} : wf_local Σ (Γ ,,, Ξ) ->
+  whred Σ Γ t u -> whred Σ (Γ ,,, Ξ) (lift0 #|Ξ| t) (lift0 #|Ξ| u).
+Proof.
+  intros wf h. rw /whred !lift_rename.
+  exact (certified_derivation_rename h _ _ (nren_weaken wf)).
+Qed.
+
+(** The one-declaration case: what a binding congruence of the completeness
+    proof asks for, since it compares two bodies under one new binder. *)
+Corollary whred_lift1 {Γ dd t u} : wf_local Σ (Γ ,, dd) ->
+  whred Σ Γ t u -> whred Σ (Γ ,, dd) (lift0 1 t) (lift0 1 u).
+Proof. exact (@whred_lift Γ [dd] t u). Qed.
+
+Corollary deep_type_lift1 {Γ dd A nA s} : wf_local Σ (Γ ,, dd) ->
+  deep_type Σ Γ A nA s ->
+  deep_type Σ (Γ ,, dd) (lift0 1 A)
+    (rename_nf (lift_renaming 1 0) nA) s.
+Proof. exact (@deep_type_lift Γ [dd] A nA s). Qed.
+
+End Weakening.
