@@ -1124,4 +1124,108 @@ Proof.
   - pose proof (h := nren_typing hr hs). cbn in h. rw ety in h. exact h.
 Qed.
 
+(** The two rules an irrelevant match has.  Both read the record's two type
+    derivations and the comparison of their forms, and both travel by
+    [rename_case_data]: the record goes across, the two sides go with it, and
+    the comparison is invariant because the renaming is injective. *)
+Lemma ren_whne_case_irrel {ci p c brs}
+    (d : irrelevant_case_data Σ Γ ci p c brs) {nl nr} :
+  certified_derivation Σ (nj_type (ic_context (rename_case_data hr d))
+    (rename (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                        d.(ic_branch) d.(ic_cdecl)).1| g) (ic_left d))
+    (rename_nf (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                           d.(ic_branch) d.(ic_cdecl)).1| g) nl)
+    d.(ic_sort)) ->
+  certified_derivation Σ (nj_type (ic_context (rename_case_data hr d))
+    (rename (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                        d.(ic_branch) d.(ic_cdecl)).1| g) (ic_right d))
+    (rename_nf (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                           d.(ic_branch) d.(ic_cdecl)).1| g) nr)
+    d.(ic_sort)) ->
+  normal_form_eqb Σ nl nr = false ->
+  certified_derivation Σ (nj_whne Δ (rename g (tCase ci p c brs))).
+Proof.
+  intros hl hrr he. cbn [rename].
+  eapply (dn_whne_case_irrel Σ Δ ci _ _ _ (rename_case_data hr d)).
+  - rw rename_case_data_left rename_case_data_sort. exact hl.
+  - rw rename_case_data_right rename_case_data_sort. exact hrr.
+  - rw (rename_nf_eqb (global_ext_constraints Σ) _ nl nr
+          (shiftn_injective _ _ (fst (snd hr)))).
+    exact he.
+Qed.
+
+Lemma ren_iota_irrel {ci p c brs}
+    (d : irrelevant_case_data Σ Γ ci p c brs) {nl nr} :
+  certified_derivation Σ (nj_type (ic_context (rename_case_data hr d))
+    (rename (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                        d.(ic_branch) d.(ic_cdecl)).1| g) (ic_left d))
+    (rename_nf (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                           d.(ic_branch) d.(ic_cdecl)).1| g) nl)
+    d.(ic_sort)) ->
+  certified_derivation Σ (nj_type (ic_context (rename_case_data hr d))
+    (rename (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                        d.(ic_branch) d.(ic_cdecl)).1| g) (ic_right d))
+    (rename_nf (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                           d.(ic_branch) d.(ic_cdecl)).1| g) nr)
+    d.(ic_sort)) ->
+  normal_form_eqb Σ nl nr = true ->
+  certified_derivation Σ (nj_step Δ (rename g (tCase ci p c brs))
+    (rename g (ic_reduct d))).
+Proof.
+  intros hl hrr he.
+  rw (@rename_case_data_reduct cf Σ wfΣ Γ Δ g hr ci p c brs d).
+  cbn [rename].
+  eapply (dn_iota_irrel Σ Δ ci _ _ _ (rename_case_data hr d)).
+  - rw rename_case_data_left rename_case_data_sort. exact hl.
+  - rw rename_case_data_right rename_case_data_sort. exact hrr.
+  - rw (rename_nf_eqb (global_ext_constraints Σ) _ nl nr
+          (shiftn_injective _ _ (fst (snd hr)))).
+    exact he.
+Qed.
+
+(** Unfolding a fixpoint, and stepping inside its structural argument.  The
+    spine is renamed argument by argument, so the lookup at the structural
+    position and the constructor test on it are the same after the renaming. *)
+Lemma ren_fix {mfix idx args narg fn a Targ T} :
+  typing Σ Γ (mkApps (tFix mfix idx) args) T ->
+  unfold_fix mfix idx = Some (narg, fn) ->
+  is_constructor narg (map aa_arg args) = true ->
+  nth_error args narg = Some a ->
+  typing Σ Γ a.(aa_arg) Targ ->
+  is_relevant typing Σ Γ Targ ->
+  certified_derivation Σ (nj_step Δ (rename g (mkApps (tFix mfix idx) args))
+    (rename g (mkApps fn args))).
+Proof.
+  intros ht he hc hn ha hrel. rw !rename_mkApps. cbn [rename].
+  eapply dn_fix.
+  - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
+  - eapply rename_unfold_fix. exact he.
+  - rw map_aa_arg_rename. rw -is_constructor_rename. exact hc.
+  - rw nth_error_map hn //.
+  - exact (nren_typing hr ha).
+  - exact (is_relevant_nren hr hrel).
+Qed.
+
+Lemma ren_fix_arg {mfix idx pre a suffix a' narg fn Targ} :
+  unfold_fix mfix idx = Some (narg, fn) ->
+  #|pre| = narg ->
+  typing Σ Γ a.(aa_arg) Targ ->
+  is_relevant typing Σ Γ Targ ->
+  certified_derivation Σ (nj_step Δ (rename g a.(aa_arg)) (rename g a')) ->
+  certified_derivation Σ (nj_step Δ
+    (rename g (mkApps (tFix mfix idx) (pre ++ a :: suffix)))
+    (rename g (mkApps (tFix mfix idx)
+      (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod)
+        a.(aa_dom) a.(aa_cod) a' :: suffix)))).
+Proof.
+  intros he hl ha hrel hstep. rw !rename_mkApps !map_app. cbn [rename map].
+  eapply (dn_fix_arg _ _ _ _ _ (map_annot_shift rename shiftn g a) _
+            (rename g a')).
+  - eapply rename_unfold_fix. exact he.
+  - rw length_map. exact hl.
+  - exact (nren_typing hr ha).
+  - exact (is_relevant_nren hr hrel).
+  - exact hstep.
+Qed.
+
 End More.
