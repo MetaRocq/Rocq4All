@@ -44,7 +44,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
   PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality
-  PCUICWeakeningEnv PCUICWeakeningEnvTyp.
+  PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
   PCUICInstConv PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
@@ -100,6 +100,22 @@ Definition nj_rename (Δ : context) (f : nat -> nat)
         (map (map_def (rename f) (rename (shiftn #|Ξ| f))) defs)
         (rename_nf_mfix #|Ξ| f n)
   end.
+
+(** A telescope's tail is substituted as each argument is consumed, so the
+    renaming of a substituted telescope is the substitution of the renamed
+    arguments into the telescope renamed one level further in.  This is the
+    renaming counterpart of [PCUICInstConv.inst_subst_telescope], and it
+    belongs beside [rename_subst] upstream; it is here so that adding it does
+    not rebuild the half of the tree below [PCUICRenameConv.v]. *)
+Lemma rename_subst_telescope f s Ξ :
+  rename_telescope f (subst_telescope s 0 Ξ) =
+  subst_telescope (map (rename f) s) 0 (rename_telescope (shiftn #|s| f) Ξ).
+Proof.
+  rw /rename_telescope /subst_telescope.
+  rw !mapi_compose. apply mapi_ext => k' dd.
+  rw !compose_map_decl; apply map_decl_ext => t'.
+  rw Nat.add_0_r. now rw rename_subst.
+Qed.
 
 Section Facts.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
@@ -257,6 +273,23 @@ Proof.
   destruct (Nat.ltb_spec (#|(case_branch_result ci mdecl idecl p br cdecl).1| + i)
     #|(case_branch_result ci mdecl idecl p br cdecl).1|); [lia|].
   do 2 f_equal. lia.
+Qed.
+
+(** An argument walk travels along a renaming: each argument's typing moves by
+    [nren_typing], and the tail's telescope by [rename_subst_telescope].  The
+    projection rule and both argument rules read this. *)
+Lemma ctx_inst_nren {Γ Δ f args Ξ} : nren (Σ := Σ) Γ Δ f ->
+  ctx_inst (typing Σ) Γ args Ξ ->
+  ctx_inst (typing Σ) Δ (map (rename f) args) (rename_telescope f Ξ).
+Proof.
+  intros hr X.
+  induction X as [|na s t i inst Ξ' hty X ih|na s b t inst Ξ' X ih].
+  - constructor.
+  - rw rename_telescope_cons /rename_decl /=. constructor.
+    + exact (nren_typing hr hty).
+    + rw -(rename_subst_telescope f [i] Ξ'). exact ih.
+  - rw rename_telescope_cons /rename_decl /=. constructor.
+    rw -(rename_subst_telescope f [b] Ξ'). exact ih.
 Qed.
 
 End Commutations.
