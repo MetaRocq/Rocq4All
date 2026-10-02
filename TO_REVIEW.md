@@ -483,6 +483,58 @@ reduction residuals by ONE induction, where the guard's instance at a
 type sub-derivations. The typings of the guard's two sides at its sort come from
 the case node's typing, which is what `PCUICIrrelevantIota` computes.
 
+**2026-10-02: the guard is NOT retired, and the obstacle is a circularity, not
+a missing lemma.** Comparison soundness for the computational relation is
+exactly the theorem the guard needs: the guard's two sides are normalized in one
+context at one sort and their forms agree, which is its hypothesis. Using it is
+nevertheless circular, for two reasons that compound.
+
+The comparison property quantifies over an ARBITRARY right-hand derivation, and
+its proof reduces that derivation to a weak-head form, so it needs the right
+derivation's reductions to be sound, which is where a guard obligation can sit.
+That obligation is about a derivation nobody has bounded, so it cannot come from
+an induction on the left derivation. And subject reduction for the irrelevant
+iota step is itself one of the things the guard buys: the step's reduct is typed
+only through `cumul_iota_irrel`, whose last premise IS the guard. So the guard is
+needed to run the reductions that the proof of the guard would have to run.
+
+There is a way out, and it has a measure. At a `dn_iota_irrel` node the two type
+derivations the guard speaks about are SUB-derivations of that node, so a single
+induction can discharge the guard there from its own induction hypotheses,
+provided the comparison property carries the right-hand derivation's residuals as
+a hypothesis rather than assuming them globally. That means one fixpoint
+collecting the residuals of every reduction a derivation performs, the three
+properties and the five walks taking the right derivation's residuals, and every
+inversion returning the residuals of the parts it hands back. It is a structural
+change to the whole file, not a lemma, and it is what remains.
+
+One preparatory step is taken. The guard branch of `elementary_reduction`, and
+`IrrelevantIotaGuardConversion` with it, now carry the CASE NODE's typing, which
+the reduction soundness has in hand wherever the guard is used. The type
+comparison asks for the sortings of the guard's two sides at the sort the NODE
+records, and that typing is half of where they come from: it sorts the two sides
+at the predicate's sort, and what is then needed is that the sort a type
+derivation records is comparable to any sort its type has. That is a second
+lemma, about the relation and not about the guard: the type rules pin the
+recorded sort at every node, to the successor at a sort, to the product sort at a
+product, to the declaration's sort at an applied inductive and to the neutral's
+own at a neutral one, so a derivation of a well-typed type records a sort that
+the type has. It is blocked by the same thing: its reduction case needs the
+reduct to be typed, which is subject reduction for the step, which for irrelevant
+iota is the guard again. So the three of them, the comparison property, the
+residuals of a derivation's reductions and the soundness of the recorded sort,
+have to be proved by ONE induction. That is the shape of the remaining work, and
+it is the same induction in all three cases, which is the reason to do it once.
+
+A direct route was also considered and is closed. One might hope to prove the
+guard from proof irrelevance: the scrutinee and the constructor applied to the
+branch's projections are both terms of an irrelevant inductive, so they are
+convertible, and the two instantiations of the return type would follow. They are
+convertible only at the SAME type, and the two types differ in their INDICES,
+the scrutinee's own against the ones computed from its projections. Making those
+agree is an eta law for proofs, which the theory does not have; testing whether
+they agree is precisely what the rule's guard does.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
