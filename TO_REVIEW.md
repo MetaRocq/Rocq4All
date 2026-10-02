@@ -454,6 +454,35 @@ of the reduction layer: it is a piece of bookkeeping about a declared record,
 not an assumption about the theory, and the node carries it in its type so that
 nothing hides it.
 
+**2026-10-02: the assembly, and what is left to retire the guard.** One
+induction over the derivation now feeds every node the comparisons of its own
+components, and `comp_deep_normal_comparison_sound` is comparison soundness for
+the computational relation: two terms normalized at the same type whose forms
+agree are convertible. What the certificate development reads off its
+derivations, the typing of each side and the sorting of their common type, is
+supplied by the consumer, which is the whole difference between the two.
+
+No form recursion was needed. The certificate's `sound_form` exists because its
+atomic cases are reached through it; here the derivation induction applies each
+node theorem directly, and only four cases are not an application of one: a
+neutral form read as a type or at the weak-head layer, where the form's
+neutrality is read off the sub-derivation, record eta, which carries its named
+bookkeeping, and the bridge from the weak-head layer to the normal judgement,
+where the form has to be seen not to be a proof.
+
+The theorem depends on three things beside well-formedness and `Property1`: the
+irrelevant iota guard and the projected field's retyping, which are the
+reduction layer's two residual premises, and `RecordEtaInstantiation`. The
+guard's retirement now has a definite shape. Its conversion is an instance of
+this very theorem, since its two sides are normalized in one context at one sort
+with equal forms, so what is left is to thread the case node's typing through
+the guard branch of `elementary_reduction`, which the reduction soundness
+already has in hand, and then to prove the comparison property and the
+reduction residuals by ONE induction, where the guard's instance at a
+`dn_iota_irrel` node is discharged from the induction hypotheses of its own two
+type sub-derivations. The typings of the guard's two sides at its sort come from
+the case node's typing, which is what `PCUICIrrelevantIota` computes.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
