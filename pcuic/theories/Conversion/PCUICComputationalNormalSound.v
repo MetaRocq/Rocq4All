@@ -8,7 +8,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCases PCUICFixTyping
   PCUICWfUniverses PCUICClosedTyp PCUICLiftSubst PCUICUnivSubst PCUICTyping PCUICGlobalEnv
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
-  PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
+  PCUICAnnotatedSpine PCUICAnnotatedTypingBoundary PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
   PCUICConversionBoundary PCUICBranchInstantiation PCUICIrrelevantIota
   PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash PCUICSubslet
@@ -111,7 +111,7 @@ Lemma let_step_comparison_sound {cf : checker_flags}
   cumulSpec0 typing Σ Γ Conv (tLetIn na sA a A t B) (subst1 a 0 t) T.
 Proof.
   intro ht. destruct (annotated_let_body ht) as [hj hb].
-  pose proof (annotated_validity hb) as [sB hB].
+  pose proof (annotated_typing_boundary hb) as [sB hB].
   eapply conversion_retype; [exact wfΣ| |exact ht].
   eapply cumul_zeta; eassumption.
 Qed.
@@ -576,7 +576,7 @@ Proof.
     by (destruct hs; assumption).
   pose proof (constructor_telescope_at_compared_instance wfΣ
     (conj hd hcd) hc hv hu) as hargs.
-  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (annotated_ind_is_relevant wfΣ hd hrel hI) as hirl.
   pose proof (case_type_sorting hdi hp hs hc) as hsort.
   eapply conversion_retype; [exact wfΣ| |exact ht].
@@ -612,7 +612,7 @@ Proof.
   assert (hbr : nth_error brs 0 = Some d.(ic_branch))
     by exact (f_equal (fun bs => nth_error bs 0) (ic_one_branch d)).
   pose proof (case_type_sorting hd hp hs hc) as hsort.
-  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (annotated_ind_is_irrelevant wfΣ (ic_declared d)
     (ic_relevance d) hI) as hirl.
   eapply conversion_retype; [exact wfΣ| |exact ht].
@@ -846,8 +846,8 @@ Proof.
     rw /cstr_node_type /cstr_node_indices (record_cstr_indices_nil wfΣ hd) /=
       app_nil_r. reflexivity. }
   rw eA in hA. rw eA in ch.
-  pose proof (annotated_validity hA) as [rA hAs].
-  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_typing_boundary hA) as [rA hAs].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
   (* [Property1] compares the two argument lists along the declared telescope *)
   destruct (property1_ind_injective hInj Γ p.(proj_ind) u' u
@@ -929,8 +929,8 @@ Proof.
     by exact (head_type_unique wfΣ hhead
       (head_Construct Σ Γ ci.(ci_ind) k u args mdecl idecl cdecl hdc)).
   rw eA in hA. rw eA in ch.
-  pose proof (annotated_validity hA) as [rA hAs].
-  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_typing_boundary hA) as [rA hAs].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
   assert (eC : cstr_node_type ci.(ci_ind) mdecl cdecl u args
     = tInd ci.(ci_ind) u (List.firstn n args
@@ -979,7 +979,7 @@ Proof.
   rw eA2 in hA2.
   rw (cstr_node_type_aligned ci.(ci_ind) mdecl cdecl p.(puinst) p.(pparams)
     (List.skipn n args) hnp) in hA2.
-  pose proof (annotated_validity hA2) as [rB hBs].
+  pose proof (annotated_typing_boundary hA2) as [rB hBs].
   pose proof (typing_types_comparison wfΣ hc' hA2 hI) as ccmp2.
   clear hhead eA ch hA eC hAs ccmp cw ha0 heqp hapar ha' hcw hhead2 ch2 eA2
     hfn hnargs.
@@ -1412,13 +1412,13 @@ Lemma mkApps_arity_concl {cf : checker_flags} {Σ : global_env_ext}
     × cumulSpec0 typing Σ Γ Conv T B' (tSort rB).
 Proof.
   induction args as [|a args ih]; intros Γ f T A' n r ht hf hA ha; cbn in ht.
-  - pose proof (annotated_validity ht) as [rT hT].
+  - pose proof (annotated_typing_boundary ht) as [rT hT].
     pose proof (typing_types_comparison wfΣ ht hf hT) as c.
     exists n, A', rT. split; [exact ha|].
     split; [exact (cumul_typing wfΣ _ _ _ _ _ c).2|exact c].
   - destruct (annotated_mkApps_head ht) as [U hU].
     destruct (inversion_App_parts hU) as [hj [hB [hf' ha']]].
-    pose proof (annotated_validity hf') as [rP hP].
+    pose proof (annotated_typing_boundary hf') as [rP hP].
     pose proof (typing_types_comparison wfΣ hf' hf hP) as cPA.
     destruct (arity_concl_prod_peel wfΣ hInj n Γ A' _ _ _ _ _ r rP rP
       ha hA hP cPA) as [m [B'' [hm [cB hB'']]]].
@@ -1461,12 +1461,12 @@ Proof.
   assert (eA0 : A0 = decl.(dtype))
     by exact (head_type_unique wfΣ hhead (head_CoFix Σ Γ mfix idx decl edecl)).
   rw eA0 in hA0.
-  pose proof (annotated_validity hA0) as [rD hD].
+  pose proof (annotated_typing_boundary hA0) as [rD hD].
   destruct (wf_cofixpoint_arity hwf edecl)
     as [kn [n [mib [harity [elook efin]]]]].
   destruct (mkApps_arity_concl wfΣ hInj args Γ (tCoFix mfix idx) _
     decl.(dtype) n rD hc hA0 hD harity) as [m [B' [rB [hm [hB' cTB]]]]].
-  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (arity_concl_ind_head wfΣ hInj m Γ B' ci.(ci_ind) p.(puinst)
     (p.(pparams) ++ p.(pindices)) rB rI rB hm hB' hI cTB) as emind.
   assert (enc : isCoFinite md.(ind_finite) = false) by (destruct hs; assumption).
@@ -1815,8 +1815,8 @@ Proof.
     rw /cstr_node_type /cstr_node_indices (record_cstr_indices_nil wfΣ hd) /=
       app_nil_r. reflexivity. }
   rw eA in hA. rw eA in ch.
-  pose proof (annotated_validity hA) as [rA hAs].
-  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (annotated_typing_boundary hA) as [rA hAs].
+  pose proof (annotated_typing_boundary hc) as [rI hI].
   pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
   (* [Property1] compares the two argument lists along the declared telescope *)
   destruct (property1_ind_injective hInj Γ p.(proj_ind) u' u

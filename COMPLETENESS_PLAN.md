@@ -2343,7 +2343,7 @@ requires only `wfΣ` and the two existing declaration restrictions. Its
 parameter telescope is an input, so identifying its residual type needs
 only a syntactic telescope built from the same argument list. The new
 `assumption_context_prod_telescope` constructs that telescope by induction
-on the context. Instance consistency follows from validity and
+on the context. Instance consistency follows from the typing boundary and
 `ind_spine_inversion`. There is no need to normalize the record type or
 recover a typed parameter substitution here. The interface regression
 `record_projection_telescope_without_normalization` checks this signature.

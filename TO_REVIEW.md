@@ -1067,18 +1067,18 @@ either side.
 
 `type_Proj` gains the premise for the instance it records. It is REDUNDANT:
 `annotated_scrutinee_instance` in `PCUICAnnotatedProjection.v` already recovers
-it from the scrutinee's typing through validity, which is what an earlier note
+it from the scrutinee's typing through the typing boundary, which is what an earlier note
 here said the tree did not have. It is carried anyway because
 `PCUICSubstCongr.v` builds the projection congruence by induction on
-`type_Proj` and sits BELOW validity, so nothing else there can supply what
+`type_Proj` and sits BELOW the typing boundary, so nothing else there can supply what
 `cumul_Proj` now asks. The criterion is the one `type_Ind`, `type_Construct`
 and `type_Const` already follow: a rule says that the instance its node
 records is declared.
 
 `dn_neutral_proj` gains the same premise, and the choice is worth a ruling. The
-alternative was to let `PCUICDeepNormal.v` reach for validity, which would make
+alternative was to let `PCUICDeepNormal.v` reach for the typing boundary, which would make
 `normal_derivation_typing`, today a `wf`-free result, depend on `wf Σ` and drag
-validity under the normalization layer. Against that, a premise on a rule that
+the typing boundary under the normalization layer. Against that, a premise on a rule that
 the normalization ASSUMPTION produces makes the assumption ask for more, even
 though the extra fact follows from the typing it already presupposes. The
 premise was chosen: the normal form records the instance as `nfProj`'s
@@ -1223,10 +1223,10 @@ The annotated syntax is what makes the proof shorter than it would otherwise
 be. Each congruence states the RIGHT node's sorts and instances as premises,
 and those are the substituted premises at `u'`, which `typing_subst_instance`
 supplies; the two annotations are compared by `compare_sort_substu` and
-`subst_equal_inst_inst`. Nothing appeals to validity, because a binder node
+`subst_equal_inst_inst`. Nothing appeals to the typing boundary, because a binder node
 records the sort of its codomain and its rule sorts it, so the sort the
 congruence wants is already a premise. The legacy unannotated proof needed
-validity for `cumul_Lambda` and `cumul_LetIn`.
+the typing boundary for `cumul_Lambda` and `cumul_LetIn`.
 
 Two congruences state the right node's premises in the LEFT context: a fixed
 point, which types both blocks in one context, and a match, which carries the
@@ -1612,7 +1612,7 @@ and the two let nodes being compared carry `A.[σ]` and `A.[σ']`. `cumul_LetIn`
 therefore asks for `codom ≤s[Conv] codom' : tSort s2`, as it must: without that
 premise nothing would constrain the right endpoint's copy of the annotation, and
 the rule would be unsound. Only a typing premise on `type_LetIn` supplies the
-induction hypothesis that comparison needs. Validity does not: it gives
+induction hypothesis that comparison needs. The typing boundary does not: it gives
 `Σ ;;; Γ ,, vdef na s b B |- A : tSort s2`, which is the sorting and not the
 comparison, and it is not reachable from this file in any case, since
 `PCUICValidity.v` sits outside the block the direct conversion boundary rests on.
@@ -1626,7 +1626,7 @@ about an annotation it records because its own conclusion did not need it, and
 there too the congruence that has to compare the annotation could not be built
 without it. The criterion both cases settle on is that every annotation a node
 carries has to be TYPED by the rule that builds the node, not merely
-well-formed in some derivation that validity could recover.
+well-formed in some derivation that the typing boundary could recover.
 
 The cost is one field in the two induction principles of `PCUICTyping.v` and in
 `typing_cumulSpec0_ind` of `PCUICCumulSize.v`, both size functions, and one
@@ -1665,8 +1665,8 @@ cannot produce that comparison from an existentially quantified sort. A `def`
 records a sort for the same reason a declaration does, and the criterion has to
 apply to both.
 
-The payoff is that `Typing/PCUICSubstCongr.v` no longer imports validity, and
-with it the whole projection-validity layer. Its import list is now the ported
+The payoff is that `Typing/PCUICSubstCongr.v` no longer imports the typing boundary, and
+with it the whole projection-typing-boundary layer. Its import list is now the ported
 prefix and nothing beyond it, which is what the block through this file was
 measured to be. Two theorems moved to keep it that way. `conv_subst0`, the
 one-hole case, was proved on its own by exposing the substitution as a beta
@@ -1784,7 +1784,7 @@ binder's relevance. `type_App` does not, which is why the typing rule has no suc
 premise and why the omission was easy to miss; and the relevance cannot be
 recovered from the context either, because `wf_local` stores a declaration's sort
 existentially, so it gives some sort for `A` and the relevance of THAT sort, not
-of `sA`. The alternative was to sort the left product by validity and invert its
+of `sA`. The alternative was to sort the left product by the typing boundary and invert its
 typing, which costs `PCUICValidity.v` and an inversion lemma for one premise.
 
 **2026-09-25: iota and projection carry the constructor's walk, in place of
@@ -2826,7 +2826,7 @@ is the file's global residues and `DeepTypeAgree`.
 **2026-09-16: `fix_arg_ind_type` is proved, and the relevance correction is
 closed.** The recursive argument of a well typed fixpoint application has the
 inductive type the guard condition named. It is `fix_arg_ind_type_of_inj` in
-section 17 of PCUICInjectivity.v, from `telescope_chain_app` and validity, and
+section 17 of PCUICInjectivity.v, from `telescope_chain_app` and the typing boundary, and
 from nothing else.
 
 The point is that the guard condition never looks at the application.
@@ -2852,7 +2852,7 @@ at position `rarg` of the smashed whole. The declaration is an assumption, so
 the head of the substitution is the typing of the supplied argument, at the
 very inductive `check_one_fix` named.
 
-Validity, `fix_arg_ind_type` and `telescope_chain_app` are all applied as
+The typing boundary, `fix_arg_ind_type` and `telescope_chain_app` are all applied as
 theorems in that file, so `ind_relevance_certificate_of_inj` and
 `fix_relevance_defined_closed` cost the file's global residues, and
 `fix_relevance_certificate_closed` costs `relevance_exclusive` on top. The relevance correction introduces nothing that
@@ -2880,7 +2880,7 @@ consumer, `PCUICAlgoConvComplete.v`, `relevance_exclusive` is already assumed,
 for `case_relevance_of_is_relevant`, which is the same bridge at the match.
 
 So the relevance correction is now fully accounted for. Of its three
-residues, `ind_relevance_certificate` is proved from Property 1 and validity,
+residues, `ind_relevance_certificate` is proved from Property 1 and the typing boundary,
 `fix_relevance_defined` is proved from `fix_arg_ind_type`, and
 `fix_relevance_certificate` is proved from `relevance_exclusive` and
 `fix_arg_ind_type`. Nothing new is open; what remains is
@@ -2891,7 +2891,7 @@ structural obligation of PCUICConstructSpine.v rather than a new one.
 **2026-09-16: `ind_relevance_certificate` is proved.** An applied inductive
 whose declaration announces `Relevant` is a relevant type. It is
 `ind_relevance_certificate_of_inj` in PCUICInjectivity.v, from the injectivity
-of the type constructors and validity, and from nothing else; it was the
+of the type constructors and the typing boundary, and from nothing else; it was the
 residue the relevance correction left behind, since `red1`'s `red_iota_rel`
 still asks for the semantic certificate that `wh_iota` no longer carries.
 
@@ -2907,7 +2907,7 @@ The rest is two small walks and one shape argument. A telescope with an
 assumption left weak head reduces to a PRODUCT, and `chain_shape` says a chain
 preserves the head shape, so a telescope chain-connected to a SORT has no
 assumption left. With only lets left it reduces to the declared sort itself, a
-sort being closed and so untouched by the substitutions. Validity supplies the
+sort being closed and so untouched by the substitutions. The typing boundary supplies the
 one sorting the walk starts from.
 
 So the relevance correction now costs two residues rather than three, and the
@@ -3439,7 +3439,7 @@ Each was acted on; the log number is where the reasoning is.
 - **`type_Prim` commented out** (16), because `cumulSpec0` has no congruence
   for primitives, so it was the one typing rule with no matching conversion
   rule. `typing` now has fourteen rules.
-- **Saturating `type_Proj` makes validity a THEOREM** (120), your idea.
+- **Saturating `type_Proj` makes the typing boundary a THEOREM** (120), your idea.
   `type_Proj` gains the premise
   `Σ ;;; Γ |- subst0 (c :: List.rev args) pdecl.(proj_type)@[u] : tSort s`,
   and one rule suffices: no mutual induction is needed.
@@ -3519,7 +3519,7 @@ Each was acted on; the log number is where the reasoning is.
 - **Sort-pinning for `cumul_Lambda` and `cumul_LetIn`** (5), removing an appeal
   to uniqueness of sorts.
 - **`cumul_App`'s paranoid premise** (6), `Σ ;;; Γ |- tProd na A B : tSort s`,
-  which `type_App` carries precisely so that validity is not needed.
+  which `type_App` carries precisely so that the typing boundary is not needed.
 - **The two defects of `cumul_iota_irrel`** (7, 12), and with them
   `make_projections`; the let-free premise on the rule is gone.
 - **`cumul_iota_irrel` carries its elimination premise** (131, 132),
@@ -3555,7 +3555,7 @@ Each was acted on; the log number is where the reasoning is.
   carries.
 - **The redex and congruence rules carry their body's or codomain's sort**
   (117, 118, 119): `cumul_beta`, `cumul_zeta`, `cumul_Lambda`, `cumul_LetIn`,
-  `cumul_Proj`. After these, no case of `cumulSpec0_typing` reads validity
+  `cumul_Proj`. After these, no case of `cumulSpec0_typing` reads the typing boundary
   directly.
 - **`cumul_cofix_case` is GONE: typing admits no instance of it.** The
   specification now has one cofix rule, `cumul_cofix_proj`, and `cumulSpec0`
@@ -3657,7 +3657,7 @@ What is proved from it (logs 181 to 193) is listed in section 5.
 
 The last such entry before this one, dated 2026-09-10 and now in the history
 at `eb88a8f0`, said that everything was blocked on one cluster: "**inversion**
-(injectivity of the type constructors), **validity**, and **uniqueness of
+(injectivity of the type constructors), **the typing boundary**, and **uniqueness of
 types**". Two of those three have moved.
 
 **Inversion is now assumed, once, and named.** `PCUICInjectivity.v` states
@@ -3668,9 +3668,9 @@ Conversion Checker?" (FSCD 2025), transported to a typed and oriented
 conversion and to general inductive types. Logs 180 to 190 record the
 transport and what follows from it.
 
-**Validity's residue is closed.** `telescope_chain_app` is proved, and through
+**The typing boundary's residue is closed.** `telescope_chain_app` is proved, and through
 `PCUICValidityFull.ind_params_of_telescope_chain` so is `IndParamsStatement`,
-which the 2026-09-09 inventory calls "validity's ONE remaining residue"
+which the 2026-09-09 inventory calls "the typing boundary's ONE remaining residue"
 (`vgp`, `vg_ind_params`). It costs neither (O8) nor (O3) nor `letin_sort_inv`.
 
 **Uniqueness of types is untouched.** `hRelUniq` / `RelSortUniqueStatement` is
@@ -3775,7 +3775,7 @@ that file is downstream of all of them.
 
 Seven entries, now six.
 
-- `vgp`, called there "validity's ONE remaining residue": **CLOSED**. It is
+- `vgp`, called there "the typing boundary's ONE remaining residue": **CLOSED**. It is
   `IndParamsStatement`, proved as `ind_params_of_inj` through
   `telescope_chain_app`.
 - `hbeta` and `hCtorParams`, `gaps`, `hNeTypeEq`, `hCoFixReindex`, `hRelExcl`:

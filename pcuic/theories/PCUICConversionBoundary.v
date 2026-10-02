@@ -829,7 +829,7 @@ Qed.
       by [type_Prod] needs the binder's relevance, and [wf_local] stores a
       declaration's sort existentially, so it cannot be read back off the
       context.  The alternative would have been to sort the left product by
-      validity and invert it. *)
+      the typing boundary and invert it. *)
   Lemma conv_boundary_App {Γ} {na na' : aname} {t t' u u' A A' B B' sA sA' sB sB'} :
     eq_binder_annot na na' ->
     compare_sort Σ Conv sA sA' -> wf_sort Σ sA' ->

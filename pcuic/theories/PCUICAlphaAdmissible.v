@@ -37,7 +37,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICUnivSubst PCUICEquality PCUICCases PCUICCumulativitySpec PCUICTyping
   PCUICGlobalEnv PCUICWfUniverses PCUICContextConversionTyp PCUICWeakeningTyp
   PCUICClosed PCUICOnFreeVars PCUICClosedConv PCUICClosedTyp
-  PCUICConversionBoundary PCUICCtxInst PCUICAnnotatedValidity
+  PCUICConversionBoundary PCUICCtxInst PCUICAnnotatedTypingBoundary
   PCUICConversionChain PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique.
 
 Set Default Goal Selector "!".

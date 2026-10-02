@@ -8,7 +8,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICUnivSubst PCUICUnivSubstitutionConv PCUICUnivSubstitutionTyp
   PCUICGlobalEnv PCUICWeakeningEnvTyp PCUICConversionBoundary PCUICCtxInst
   PCUICEquality PCUICSubstCongr PCUICWfUniverses
-  PCUICCaseInstantiation PCUICAnnotatedValidity PCUICAnnotatedSmash PCUICSigmaCalculus.
+  PCUICCaseInstantiation PCUICAnnotatedTypingBoundary PCUICAnnotatedSmash PCUICSigmaCalculus.
 (* Qualified: [Legacy/Typing] holds a file of the same name, for the
    unannotated syntax, and a short [Require] would be ambiguous. *)
 From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
@@ -393,7 +393,7 @@ Lemma annotated_scrutinee_instance {Γ ind u args c md id} :
   declared_inductive Σ ind md id -> Σ ;;; Γ |- c : tInd ind u args ->
   consistent_instance_ext Σ md.(ind_universes) u.
 Proof using wfΣ.
-  intros hd hc. destruct (annotated_validity hc) as [s hs].
+  intros hd hc. destruct (annotated_typing_boundary hc) as [s hs].
   exact (annotated_ind_instance hd hs).
 Qed.
 

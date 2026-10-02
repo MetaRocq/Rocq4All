@@ -134,14 +134,14 @@ This module defines the notion of model as a partial function from levels to Z.
   through the valuations).
 
   Altogether, by choosing appropriate initial models (defined in [Models.v]), this allows to decide
-  satisfiability and validity.
+  satisfiability and the typing boundary.
 
   For satisfiabiliy [cls, prems → concl + k|=] we try to find a model of [cls /\ prems → concl + k]
   starting from an initial model m that enables the premises of all the clauses [cls] and [prems]:
   atoms [l + k] are defined such that m[l] >= k, so that the minimal premise value of all
   clauses is actually defined and [>= 0].
 
-  For validity [cls |= prems → concl + k] we try to find a model of [cls] starting
+  For the typing boundary [cls |= prems → concl + k] we try to find a model of [cls] starting
   from an initial model m that enables *only* the premises [prems]:
   atoms [l + k] in [prems] are defined such that m[l] >= k. We then check if, in
   the (minimal) model that is inferred from the clauses [cls], the atom [concl + k] is satisfied.
@@ -309,7 +309,7 @@ This module provides an instantiation of the deciders for universe checking,
   into constraints on expressions where k ∈ 𝐙.
   The checking algorithm on partial models is sound and complete for
   entailment in the Horn Clauses system, which is equivalent to the equational theory
-  of the free semilattice (InitialSemilattice) which itself implies validity
+  of the free semilattice (InitialSemilattice) which itself implies the typing boundary
   of le/eq constraints over universes in [𝐙+∞] and [𝐙], but is *not* equivalent to
   it (see counterexamples in [Deciders]).
   To get a sound and complete algorithm for [𝐙], we use satisfiability checking of
@@ -369,7 +369,7 @@ Original source comment at line 2668:
 The inverse of [conv_spine_conv_subslet2_gen]: a [conv_subslet2] over two
     let-free telescopes, plus the LEFT side's own [arity_spine], is the
     congruence.  The two hypotheses divide the work exactly: the [arity_spine]
-    supplies every sort premise, so nothing about validity is needed here, and
+    supplies every sort premise, so nothing about the typing boundary is needed here, and
     the relation supplies every argument conversion, at the type the LEFT
     telescope prescribes.  The accumulator is the one that lemma uses, the
     already-consumed OUTER part of the telescope.
@@ -1352,7 +1352,7 @@ Original source comment at line 729:
     [cumul_mkApps_conv_arity_spine] applies the predicate to both.
 ```
 
-## `pcuic/theories/PCUICValidity.v` — Validity of types read from global declarations is handled separately.
+## `pcuic/theories/PCUICValidity.v` — The typing boundary of types read from global declarations is handled separately.
 
 Original source comment at line 135:
 
@@ -1967,7 +1967,7 @@ The valution here is in 𝐙 + ∞:
   - clauses max (∞, ...) >= x are trivially valid.
   - clauses max ... >= ∞ are invalid.
 
-  This corresponds  the fact that validity checking does compute
+  This corresponds  the fact that typing-boundary checking does compute
   all the "downward" consequences of its premises (say [x, y]),
   but will not consider unrelated max(v, x) expressions if [v] is
   not entailed by [x] or [y].
@@ -2095,7 +2095,7 @@ Original source comment at line 2:
 Deep normalization as a function on well typed terms.
 
    [DeepNormalizationIn] supplies, for a term typed at a type whose sort is
-   known, a normal form of the term and one of its type. Validity supplies
+   known, a normal form of the term and one of its type. The typing boundary supplies
    the sort, so [deep_normalize] needs a typing derivation and nothing else.
    Uniqueness of normal forms makes the result independent of the derivation,
    and [normal_derivation_to_conv] turns equal normal forms back into a
@@ -2192,7 +2192,7 @@ This is the new normalization assumption, stated independently of
     including the recursive normalization calls needed by irrelevant iota.
     Types and inhabitants have separate operations, as in the artifact's
     normalization judgments. The term operation returns both normal forms.
-    Explicit sortings avoid assuming validity of typing at this stage.
+    Explicit sortings avoid assuming the typing boundary of typing at this stage.
     This asserts existence of normal forms only. In particular, it does not
     assume that declaratively convertible terms have equal normal forms.
     Type-constructor injectivity (Property 1) is a separate hypothesis,
@@ -2947,7 +2947,7 @@ Original source comment at line 607:
     type along both at once.
 ```
 
-## `pcuic/theories/PCUICValidity.v` — Global-declaration rules require a separate validity argument.
+## `pcuic/theories/PCUICValidity.v` — Global-declaration rules require a separate typing-boundary argument.
 
 Original source comment at line 112:
 
@@ -2960,7 +2960,7 @@ Original source comment at line 112:
     [Typing/PCUICUnivSubstitutionTyp.v]), [type_Case] and [type_Proj] need the
     spine machinery (was [PCUICArities.v], [PCUICSpine.v], [PCUICInductives.v]).
     They are exactly the terms with the following head formers, so the whole
-    residue is one statement: validity at those five heads.
+    residue is one statement: the typing boundary at those five heads.
 ```
 
 ## `pcuic/theories/PCUICValidity.v` — Invert a well-typed let-in declaration in subject position.
@@ -2990,7 +2990,7 @@ Original source comment at line 72:
     its [arity_spine_conv] constructor (the codomain here is reached on the
     nose, never up to cumulativity, because [type_Case]'s codomain is a sort)
     and plus, in each binder case, the typing witness that this branch's
-    [type_App] and [type_Cumul] demand.  Upstream recovers those from validity,
+    [type_App] and [type_Cumul] demand.  Upstream recovers those from the typing boundary,
     which is exactly what is being proved; here they are carried in the
     relation and produced by its introduction lemma below.
 ```
@@ -3011,7 +3011,7 @@ Original source comment at line 27:
     threading them is unnecessary and the existential suffices.
 ```
 
-## `pcuic/theories/PCUICValidityDecl.v` — Read inductive arity validity from its declaration.
+## `pcuic/theories/PCUICValidityDecl.v` — Read inductive arity the typing boundary from its declaration.
 
 Original source comment at line 62:
 

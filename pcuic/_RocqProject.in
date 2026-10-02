@@ -72,7 +72,7 @@ theories/PCUICBranchInstantiation.v
 theories/PCUICIrrelevantFields.v
 theories/PCUICProofSubstitution.v
 theories/PCUICIrrelevantIota.v
-theories/PCUICAnnotatedValidity.v
+theories/PCUICAnnotatedTypingBoundary.v
 theories/PCUICAnnotatedSmash.v
 theories/PCUICAnnotatedProjection.v
 theories/PCUICProjectionConversion.v
