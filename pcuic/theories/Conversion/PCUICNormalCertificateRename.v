@@ -292,6 +292,55 @@ Proof.
     rw -(rename_subst_telescope f [b] Ξ'). exact ih.
 Qed.
 
+(** The declared telescopes an argument walk runs over are closed, so a
+    renaming leaves them alone.  Four rules pass one of them to [nj_args] and
+    want it back unchanged on the renamed side. *)
+Lemma closed_ind_telescope {ind md id u} :
+  declared_inductive Σ ind md id -> closed_ctx (ind_telescope md id u).
+Proof.
+  intro hd. rw /ind_telescope closedn_subst_instance_context.
+  exact (declared_inductive_closed_pars_indices hd).
+Qed.
+
+Lemma closed_ind_params {ind md id} :
+  declared_inductive Σ ind md id -> closed_ctx (ind_params md).
+Proof.
+  intro hd. pose proof (h := declared_inductive_closed_pars_indices hd).
+  rw closedn_ctx_app in h. move/andP: h => [] hp _. exact hp.
+Qed.
+
+Lemma closed_cstr_telescope {ind md id cd u} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  closed_ctx (cstr_telescope ind md cd u).
+Proof.
+  intro hd. rw /cstr_telescope.
+  pose proof (hc := declared_constructor_closed hd).
+  move/andP: hc => [] hc _. move/andP: hc => [] hargs _.
+  rw closedn_ctx_app !closedn_subst_instance_context. len.
+  apply/andP. split.
+  - exact (closed_ind_params (proj1 hd)).
+  - exact hargs.
+Qed.
+
+Lemma rename_closed_telescope f {Ξ} :
+  closed_ctx Ξ -> rename_telescope f (List.rev Ξ) = List.rev Ξ.
+Proof.
+  intro hc. rw -rename_context_telescope. f_equal.
+  rw -{2}(rename_closedn_ctx f 0 Ξ hc) shiftn0 //.
+Qed.
+
+Corollary rename_ind_telescope f {ind md id u} :
+  declared_inductive Σ ind md id ->
+  rename_telescope f (List.rev (ind_telescope md id u))
+    = List.rev (ind_telescope md id u).
+Proof. intro hd. exact (rename_closed_telescope f (closed_ind_telescope hd)). Qed.
+
+Corollary rename_cstr_telescope f {ind md id cd u} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  rename_telescope f (List.rev (cstr_telescope ind md cd u))
+    = List.rev (cstr_telescope ind md cd u).
+Proof. intro hd. exact (rename_closed_telescope f (closed_cstr_telescope hd)). Qed.
+
 End Commutations.
 
 (* ===================================================================== *)
