@@ -523,14 +523,42 @@ soundness on sub-derivations. The third piece the previous plan anticipated,
 soundness of the sort a type derivation records, is not needed at all once the
 rule's sort is the predicate's.
 
-`comp_deep_normal_comparison_sound` now depends on well-formedness, `Property1`,
-`RecordEtaInstantiation` and the typing of a projected field
-(`ProjectedFieldRetyping`), and on nothing about conversion. The last of those
-speaks of no normalization: it says that the field a projection selects from a
-constructor has the type the projection node is used at, which is what
-`projections_subslet` computes. `IrrelevantIotaGuardConversion` survives only
-for the consumers that still want a reduction's soundness without holding the
-derivation's residuals, `whred_comparison_sound` among them.
+`comp_deep_normal_comparison_sound` now depends on well-formedness, `Property1`
+and `RecordEtaInstantiation`, and on nothing about conversion.
+`IrrelevantIotaGuardConversion` survives as a named statement only for the
+consumers that are below comparison soundness and want a reduction's soundness
+without holding the derivation's residuals; it is itself proved, as
+`comp_irrelevant_iota_guard_conversion`, so nothing in the development assumes
+it.
+
+**2026-10-02: the projected field's retyping is retired too, and it is a
+subject reduction proof.** It was the reduction layer's other residual: the rule
+`cumul_proj` carries the typing of the projected field at the projection's type
+as a premise, so a consumer of a derivation it did not build had to assume it.
+`PCUICProjectionConversion.projected_field_typing` proves it, and
+`projected_field_retyping` carries it to an arbitrary redex. Nothing about
+normalization enters, only the constructor's own telescope.
+
+It is not a one-field argument, which is why it was left for last. The `k`-th
+field's declared type is instantiated by the PROJECTIONS of the scrutinee for
+the fields before it, while the constructor's arguments instantiate the same
+telescope by the ARGUMENTS, so the two agree only once the earlier projections
+are known to be the earlier arguments, and in a TYPED conversion knowing that
+means having typed those earlier fields. The induction on the field index
+therefore carries the whole relation between the two substitutions, as a
+`conv_subslet` between the projections and the arguments over the smashed
+telescope, and each step closes one field with `cumul_proj` at the type the
+steps before it have aligned. The argument's typing at the field's own type is
+then `type_Cumul` along `typing_subst_congr_list` of that relation, which is the
+congruence of substitution the file already had for the two-instance case.
+
+A general redex is brought to that shape by the alignment
+`proj_step_comparison_injective` already used: its constructor's parameters and
+instance are replaced by the projection node's, whose premises are the
+comparisons `Property1` reads off the two types the scrutinee has, and the
+projected field sits past the parameters, so the field is the same term. So
+`projected_field_retyping` takes well-formedness and `Property1` and nothing
+else.
 
 A direct route to the guard was also considered and is closed. One might hope to
 prove it from proof irrelevance: the scrutinee and the constructor applied to

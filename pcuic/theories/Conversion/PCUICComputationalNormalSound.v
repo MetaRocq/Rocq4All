@@ -11,7 +11,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
   PCUICEndpointTyping PCUICBranchInstantiation PCUICIrrelevantIota
-  PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash PCUICSubslet.
+  PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash PCUICSubslet
+  PCUICProjectionConversion.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
   PCUICDeepNormal PCUICNormalFormEquality PCUICNormalSound
   PCUICNormalInjectivity.
@@ -1755,19 +1756,14 @@ Proof.
 Qed.
 
 (** The two premises [elementary_reduction] leaves open, stated once as
-    properties of the environment so that no consumer restates them.
-
-    The first is the conversion the irrelevant singleton rule compares its two
-    type presentations with.  It is an instance of the type comparison this
-    development is heading for: the two sides are normalized in the SAME
-    context and at the same sort and their forms agree, which is exactly the
-    hypothesis of comparison soundness, so what remains in order to discharge
-    it is the typing of the two sides at that sort, read off the case node's
-    own typing.
-
-    The second is the typing of a projected field at the projection node's
-    type.  It is read off the constructor's telescope the way
-    [projections_subslet] does and has nothing to do with normalization. *)
+    properties of the environment so that no consumer restates them.  Both are
+    now THEOREMS, so a consumer of this file that holds a derivation's
+    residuals needs neither: the projected field's retyping is proved just
+    below, and the irrelevant iota guard is proved by the comparison soundness
+    of [PCUICComputationalNormalComparison], where the two derivations the
+    guard speaks about are sub-derivations of the node that performs the step.
+    They stay as named statements for the consumers that are below those
+    proofs. *)
 Definition IrrelevantIotaGuardConversion {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
   forall Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr,
@@ -1791,17 +1787,94 @@ Definition ProjectedFieldRetyping {cf : checker_flags}
       typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
       typing Σ Γ arg T.
 
-(** Once the environment has those two properties, every reduction a
-    derivation performs is elementary, so the consumers below carry no check
-    of their own. *)
+(** The projected field, typed at the projection's type.
+
+    This is the one premise of [cumul_proj] that speaks of neither conversion
+    nor normalization, and [PCUICProjectionConversion] proves it for a redex
+    whose constructor node carries the projection's own instance and
+    parameters.  A general redex is brought to that shape by the alignment
+    [proj_step_comparison_injective] uses, whose premises are the comparisons
+    [Property1] reads off the two types the scrutinee has, and the projected
+    field sits past the parameters, so the field is the SAME term on both
+    sides. *)
+Theorem projected_field_retyping {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) : ProjectedFieldRetyping Σ.
+Proof.
+  intros Γ p u pars s args u' arg e eu T ht.
+  destruct (annotated_projection_inversion ht)
+    as [md [id [cd [pd [hd [cu [hc [hlen [hip [hsf [hcompat hr]]]]]]]]]]].
+  pose proof (declared_projection_constructor' hd) as hdc.
+  pose proof (constructor_instance_consistent hdc hc) as cu'.
+  set (n := context_assumptions md.(ind_params)).
+  (* the constructor's own node type, read off its principal typing *)
+  destruct (typing_principal hc) as [A [hhead [hA ch]]].
+  assert (eA : A = tInd p.(proj_ind) u' (List.firstn n args)).
+  { rw (head_type_unique wfΣ hhead
+      (head_Construct Σ Γ p.(proj_ind) 0 u' args md id cd hdc)).
+    rw /cstr_node_type /cstr_node_indices (record_cstr_indices_nil wfΣ hd) /=
+      app_nil_r. reflexivity. }
+  rw eA in hA. rw eA in ch.
+  pose proof (annotated_validity hA) as [rA hAs].
+  pose proof (annotated_validity hc) as [rI hI].
+  pose proof (chain_comparison_at_sort wfΣ ch hAs) as ccmp.
+  (* [Property1] compares the two argument lists along the declared telescope *)
+  destruct (property1_ind_injective hInj Γ p.(proj_ind) u' u
+    (List.firstn n args) pars rA rI rA hAs hI ccmp)
+    as [md1 [id1 [hd1 [cu1 [cu2 [ce cw]]]]]].
+  pose proof (cumul_ctx_inst_All2_retypable wfΣ cw) as ha.
+  pose proof (All2_app _ _ _ _ _ _ _ ha
+    (All2_retypable_refl (Σ := Σ) (Γ := Γ) (List.skipn n args))) as ha'.
+  rw firstn_skipn in ha'.
+  pose proof (cumul_ctx_inst_of_All2 (constructor_telescope_typing wfΣ hdc hc)
+    ha') as hcw.
+  assert (hal : cumulSpec0 typing Σ Γ Conv (tConstruct p.(proj_ind) 0 u' args)
+      (tConstruct p.(proj_ind) 0 u (pars ++ List.skipn n args))
+      (tInd p.(proj_ind) u pars)).
+  { eapply conversion_retype; [exact wfΣ| |exact hc].
+    eapply cumul_Construct;
+      [exact (typing_wf_local hc)|exact hdc|exact cu'|exact cu| |exact hcw].
+    apply (normal_instance_eqb_spec Σ). exact (normal_form_eqb_sym Σ _ _ eu). }
+  (* the aligned redex, at the same type as the original *)
+  pose proof (projection_scrutinee_comparison_sound wfΣ ht
+    (fun B hB => conversion_retype wfΣ hal hB)) as hscr.
+  pose proof (htA := (cumul_typing wfΣ _ _ _ _ _ hscr).2).
+  pose proof (hcA := (cumul_typing wfΣ _ _ _ _ _ hal).2).
+  destruct (annotated_projection_inversion htA)
+    as [md2 [id2 [cd2 [pd2 [hd2 [_ [_ [_ [_ [_ [_ hr2]]]]]]]]]]].
+  destruct (annotated_projection_unique hd2 hd) as [-> [-> [-> ->]]].
+  (* the data the field lemma wants, all of it about the aligned redex *)
+  destruct (on_declared_projection hd) as [[_ _] [[[_ hps] _] _]].
+  assert (en : n = md.(ind_npars)).
+  { pose proof (on_declared_inductive (proj1 hdc)) as [oi _].
+    rw /n (onNpars oi). reflexivity. }
+  assert (hargpars :
+    List.firstn md.(ind_npars) (pars ++ List.skipn n args) = pars).
+  { rw -hlen firstn_app Nat.sub_diag firstn_all /=. now rw app_nil_r. }
+  assert (ep : p.(proj_npars) = md.(ind_npars))
+    by exact (eq_sym (proj2 (proj2 hd))).
+  assert (e' : nth_error (pars ++ List.skipn n args)
+      (md.(ind_npars) + p.(proj_arg)) = Some arg).
+  { rw en (nth_error_parameters_free md.(ind_npars) p.(proj_arg) pars args
+      hlen) -ep. exact e. }
+  pose proof (hwalk := constructor_telescope_typing wfΣ hdc hcA).
+  pose proof (hnode := cstr_node_type_record_aligned wfΣ hd hlen
+    (u := u) (rest := List.skipn n args)).
+  exact (hr2 arg (projected_field_typing hdc hps cu hcA hlen hip hwalk hnode
+    hargpars (proj1 (proj2 hd)) e').1).
+Qed.
+
+(** Once the environment has the guard, every reduction a derivation performs
+    is elementary: the projected field's retyping is the theorem above, so no
+    consumer carries it. *)
 Lemma normal_derivation_elementary {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ)
     (hGuard : IrrelevantIotaGuardConversion Σ)
-    (hProj : ProjectedFieldRetyping Σ)
     {j} (h : normal_derivation Σ j) : elementary_reduction h.
 Proof.
   induction h; cbn [elementary_reduction]; try exact tt.
   all: try solve [intros T ht; eapply hGuard; eassumption].
-  all: try solve [intros T ht; eapply hProj; eassumption].
+  all: try solve [intros T ht;
+    eapply (projected_field_retyping wfΣ hInj); eassumption].
   all: try solve [split; assumption].
   all: assumption.
 Qed.
@@ -1809,14 +1882,13 @@ Qed.
 (** Weak-head reduction is sound for conversion, with no side condition. *)
 Theorem whred_comparison_sound {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : wf Σ) (hInj : Property1 Σ)
-    (hGuard : IrrelevantIotaGuardConversion Σ)
-    (hProj : ProjectedFieldRetyping Σ) {Γ t u T}
+    (hGuard : IrrelevantIotaGuardConversion Σ) {Γ t u T}
     (hr : whred Σ Γ t u) :
   typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   intro ht.
   exact (elementary_whred_sound wfΣ hInj hr
-    (normal_derivation_elementary hGuard hProj hr) ht).
+    (normal_derivation_elementary wfΣ hInj hGuard hr) ht).
 Qed.
 
 Theorem comp_residuals_whred_sound {cf : checker_flags} {Σ : global_env_ext}
@@ -1838,13 +1910,12 @@ Fixpoint normal_reduction_check {cf : checker_flags} {Σ : global_env_ext}
   end.
 
 Lemma normal_derivation_reduction_check {cf : checker_flags}
-    {Σ : global_env_ext}
+    {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
     (hGuard : IrrelevantIotaGuardConversion Σ)
-    (hProj : ProjectedFieldRetyping Σ)
     {j} (h : normal_derivation Σ j) : normal_reduction_check h.
 Proof.
   induction h; cbn [normal_reduction_check]; try exact tt.
-  all: try solve [apply (normal_derivation_elementary hGuard hProj)].
+  all: try solve [apply (normal_derivation_elementary wfΣ hInj hGuard)].
   all: assumption.
 Qed.
 
