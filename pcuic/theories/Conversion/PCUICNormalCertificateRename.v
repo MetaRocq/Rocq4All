@@ -13,11 +13,12 @@
     component of a judgement travels by, and that is the design content: a term
     by [rename], a normal form by [rename_nf], a context form by
     [rename_nf_ctx], a block's form by [rename_nf_mfix] at the block's length,
-    an application spine's annotations by [rename_app_annot], which shifts the
-    codomain alone since it lives under the binder the domain introduces, and a
-    telescope by [rename_telescope], because the tail of a telescope is not a
-    context extension and its declarations are not in scope for one another the
-    way a context's are.
+    an application spine's annotations by [map_annot_shift rename shiftn], which
+    shifts the codomain alone since it lives under the binder the domain
+    introduces and which is the form the existing [rename_app_spine] is stated
+    with, and a telescope by [rename_telescope], because the tail of a telescope
+    is not a context extension and its declarations are not in scope for one
+    another the way a context's are.
 
     What is NOT here is the induction
 
@@ -44,18 +45,11 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
   PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality.
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
-  PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
+  PCUICInstConv PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 Import TypingCertificates.
 
 Set Default Goal Selector "!".
-
-(** The annotation an application spine stores, renamed.  Its codomain lives
-    under the binder its domain introduces, so that one field alone is shifted. *)
-Definition rename_app_annot (f : nat -> nat) (a : app_annot) : app_annot :=
-  {| aa_name := a.(aa_name); aa_sdom := a.(aa_sdom); aa_scod := a.(aa_scod);
-     aa_dom := rename f a.(aa_dom); aa_cod := rename (shiftn 1 f) a.(aa_cod);
-     aa_arg := rename f a.(aa_arg) |}.
 
 Definition nj_ctx (j : normalization_judgment) : context :=
   match j with
@@ -91,7 +85,8 @@ Definition nj_rename (Δ : context) (f : nat -> nat)
   | nj_neutral _ t n A s =>
       nj_neutral Δ (rename f t) (rename_nf f n) (rename f A) s
   | nj_spine _ h T args n T' =>
-      nj_spine Δ (rename f h) (rename f T) (map (rename_app_annot f) args)
+      nj_spine Δ (rename f h) (rename f T)
+        (map (map_annot_shift rename shiftn f) args)
         (rename_nf f n) (rename f T')
   | nj_args _ args Ξ n =>
       nj_args Δ (map (rename f) args) (rename_telescope f Ξ) (rename_nf f n)
@@ -138,3 +133,65 @@ Proof.
 Qed.
 
 End Facts.
+
+(* ===================================================================== *)
+(** * What the rules read off renamed syntax                              *)
+(* ===================================================================== *)
+
+Section Commutations.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** The declared types a rule looks up are closed, so renaming leaves them
+    alone.  Each rule that performs a lookup reads one of these. *)
+Lemma rename_closed_ind_type f ind mdecl idecl u :
+  declared_inductive Σ ind mdecl idecl ->
+  rename f (idecl.(ind_type)@[u]) = idecl.(ind_type)@[u].
+Proof.
+  intro hd. apply rename_closed. rw closedn_subst_instance.
+  exact (declared_inductive_closed_type Σ mdecl ind idecl wfΣ hd).
+Qed.
+
+Lemma rename_closed_type_of_constructor f c mdecl idecl cdecl u :
+  declared_constructor Σ c mdecl idecl cdecl ->
+  rename f (type_of_constructor mdecl cdecl c u)
+    = type_of_constructor mdecl cdecl c u.
+Proof. intro hd. apply rename_closed. exact (declared_constructor_closed_type hd). Qed.
+
+(** A projection's declared type is closed under the parameters and the
+    scrutinee, so renaming it is renaming that substitution's arguments. *)
+Lemma rename_proj_type f p mdecl idecl cdecl pdecl c args u :
+  declared_projection Σ p mdecl idecl cdecl pdecl -> #|args| = mdecl.(ind_npars) ->
+  rename f (subst0 (c :: List.rev args) pdecl.(proj_type)@[u]) =
+  subst0 (rename f c :: List.rev (map (rename f) args)) pdecl.(proj_type)@[u].
+Proof.
+  intros hd hl. rw rename_subst0 /= map_rev. f_equal.
+  rw List.length_rev hl. apply rename_closedn.
+  rw closedn_subst_instance. exact (declared_projection_closed_type hd).
+Qed.
+
+(** The predicate's own term and the type a match concludes at commute with the
+    renaming, which is what the neutral case rules need in order to rebuild
+    their conclusion type. *)
+Lemma rename_case_predicate_term f ci mdecl idecl p :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> wf_predicate mdecl idecl p ->
+  rename f (case_predicate_term ci mdecl idecl p) =
+  case_predicate_term ci mdecl idecl (rename_predicate f p).
+Proof.
+  intros hd wfp. rw /case_predicate_term rename_it_mkLambda_or_LetIn.
+  rw (rename_case_predicate_context hd wfp).
+  rw case_predicate_context_length //.
+Qed.
+
+Lemma rename_case_result_type f ci mdecl idecl p indices c :
+  declared_inductive Σ ci.(ci_ind) mdecl idecl -> wf_predicate mdecl idecl p ->
+  rename f (case_result_type ci mdecl idecl p indices c) =
+  case_result_type ci mdecl idecl (rename_predicate f p)
+    (map (rename f) indices) (rename f c).
+Proof.
+  intros hd wfp. rw /case_result_type /case_type rename_mkApps.
+  rw (rename_case_predicate_term f ci mdecl idecl p hd wfp).
+  rw rename_app_spine (rename_case_predicate_context hd wfp) /=.
+  rw map_app /=. reflexivity.
+Qed.
+
+End Commutations.
