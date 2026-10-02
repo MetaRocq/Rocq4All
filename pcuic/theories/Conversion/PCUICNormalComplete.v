@@ -2,17 +2,17 @@
 (** Completeness of the deep comparison: the converse of
     [deep_normal_comparison_sound].
 
-    Where this stands.  [comparison_complete_ten] at the end of this file
-    closes eighteen of the twenty-eight cases of [convSpec0_ind_all], namely
+    Where this stands.  [comparison_complete_nine] at the end of this file
+    closes nineteen of the twenty-eight cases of [convSpec0_ind_all], namely
     every REDUCTION rule, the structural rules, sorts, proof irrelevance,
     products given [DeepTypeVassMove], the change of type given
-    [DeepNormalRetype], and now abstraction and function eta.  The ten that
-    remain are parameters, and they are exactly the CONGRUENCES: [Xind],
-    [Xconstruct], [Xconst], [Xapp], [Xletin], [Xcase], [Xproj], [Xfix],
-    [Xcofix], [Xetarecord].  ([comparison_complete_all] is the raw
-    application of the induction and still takes all twelve.)
+    [DeepNormalRetype], abstraction, function eta, and the let given
+    [DeepNormalZeta].  The nine that remain are parameters, and they are
+    exactly the CONGRUENCES: [Xind], [Xconstruct], [Xconst], [Xapp], [Xcase],
+    [Xproj], [Xfix], [Xcofix], [Xetarecord].  ([comparison_complete_all] is
+    the raw application of the induction and still takes all twelve.)
 
-    They are not ten separate problems.  A handful of facts about
+    They are not nine separate problems.  A handful of facts about
     normalization derivations are missing, and each congruence waits on one
     of them.
 
@@ -33,9 +33,20 @@
       binder and then pushing it under the application.
 
     - Transport along a SUBSTITUTION.  [Xletin] is the one case that needs
-      one.  A let zeta-reduces, so its form is the form of [u{0 := t}] read in
-      [Γ], while the rule's hypothesis compares [u] under [vdef na s t ty];
-      relating the two means instantiating a normalization, not weakening it.
+      one, and [rule_LetIn] below does the case given [DeepNormalZeta].  A let
+      zeta-reduces, so each side's form is its reduct's, which
+      [complete_letin_zeta] supplies from the weak-head machinery; what is
+      left is to compare [u{0 := t}] with [u'{0 := t'}] knowing that [u] and
+      [u'] compare under [vdef na s t ty].  Two things are packed into that,
+      and this is why a substitution transport alone would NOT close the case:
+      a form read under the declaration has to be carried out to the
+      substituted body, and the two sides substitute DIFFERENT definitions, so
+      the form has to be a congruence in the definition as well.  Note also
+      that the premise cannot simply be moved to [vass na s ty], which would
+      reduce the case to [Xapp] and [rule_Lambda] with nothing new: the
+      conversion rule mirrors [type_LetIn], which types a let's body under
+      [vdef], so the body may use the definition and a [vass] premise would
+      change the theory.
 
     - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
       blocks whose bodies are normalized each in its own fix context, and the
@@ -64,7 +75,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
   PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars PCUICLiftSubst
-  PCUICSigmaCalculus.
+  PCUICSigmaCalculus PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound.
@@ -4842,14 +4853,109 @@ Proof.
     rw !eqb_refl !normal_sort_eqb_refl ea eb ec. reflexivity.
 Qed.
 
-(** The induction with the two cases the renaming transport closes supplied.
-    Ten parameters remain, and none of them is a transport along a context
-    extension any more. *)
-Definition comparison_complete_ten
+
+(* --------------------------------------------------------------------- *)
+(** ** The let congruence, reduced to one fact about zeta              *)
+
+(** A let steps by zeta, with nothing to check. *)
+Lemma whred_zeta {Γ na s b B u C} :
+  whred Σ Γ (tLetIn na s b B u C) (u {0 := b}).
+Proof. eapply dn_red_step; [apply dn_zeta|apply dn_red_refl]. Qed.
+
+(** So a let's own normal form is the form of its zeta reduct, read at
+    whatever type the two derivations are given at.  This is the half of the
+    let congruence the weak-head machinery supplies. *)
+Lemma complete_letin_zeta {Γ na s b B u C T n m nC mC o o'} :
+  deep_normal Σ Γ (tLetIn na s b B u C) n T nC o ->
+  deep_normal Σ Γ (u {0 := b}) m T mC o' ->
+  normal_form_eqb Σ n m = true.
+Proof. exact (deep_normal_whred_form wfΣ hNorm hInj whred_zeta). Qed.
+
+(** The other half, which is what [Xletin] waits on.  Neither of the two
+    things it packs is a weakening, which is why the renaming transport does
+    not reach this case.  A form read under [vdef na s b B] has to be carried
+    out to the SUBSTITUTED body, since a let's own form is its zeta reduct's;
+    and the two sides substitute DIFFERENT definitions, so the form has to be
+    a congruence in the definition as well, which the comparison of the two
+    definitions is there to feed.  Building the first half alone would not
+    close the case. *)
+Definition DeepNormalZeta : Type :=
+  forall Γ na s b b' B u u' C,
+    cumulSpec0 typing Σ Γ Conv b b' B ->
+    @ComparisonCompleteAt cf Σ Γ b b' B ->
+    @ComparisonCompleteAt cf Σ (Γ ,, vdef na s b B) u u' C ->
+    @ComparisonCompleteAt cf Σ Γ (u {0 := b}) (u' {0 := b'}) (C {0 := b}).
+
+(** The let congruence.  Each side zeta-reduces, and the reduct of each is
+    normalized at the type the node's own derivation uses: the left one
+    because [cumul_zeta] applies to the rule's premises outright, the right
+    one because its own typing inverts to the premises [cumul_zeta] asks for
+    and the two types it then carries are joined by uniqueness of typing. *)
+Lemma rule_LetIn (hzeta : DeepNormalZeta) :
+  forall Γ na na' t t' ty ty' codom codom' s s' s2 u u',
+  eq_binder_annot na na' ->
+  compare_sort Σ Conv s s' -> wf_sort Σ s' ->
+  lift_typing typing Σ Γ
+    (Judge (Some t) ty (Some s) (Some na.(binder_relevance))) ->
+  cumulSpec0 typing Σ Γ Conv t t' ty ->
+  @ComparisonCompleteAt cf Σ Γ t t' ty ->
+  cumulSpec0 typing Σ Γ Conv ty ty' (tSort s) ->
+  @ComparisonCompleteAt cf Σ Γ ty ty' (tSort s) ->
+  cumulSpec0 typing Σ (Γ ,, vdef na s t ty) Conv codom codom' (tSort s2) ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vdef na s t ty) codom codom' (tSort s2) ->
+  cumulSpec0 typing Σ (Γ ,, vdef na s t ty) Conv u u' codom ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vdef na s t ty) u u' codom ->
+  @ComparisonCompleteAt cf Σ Γ (tLetIn na s t ty u codom)
+    (tLetIn na' s' t' ty' u' codom') (codom {0 := t}).
+Proof.
+  intros Γ na na' t t' ty ty' codom codom' s s' s2 u u'
+         ena es ws hj hct ihct hcty ihcty hccod ihccod hcu ihcu
+         n m nP mP S S' hn hm.
+  (* the type both sides are normalized at, and its sorting *)
+  pose proof (hTS := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  (* the LEFT reduct: [cumul_zeta] at the rule's own premises *)
+  destruct (cumul_typing wfΣ (Γ ,, vdef na s t ty) Conv u u' codom hcu)
+    as [hu _].
+  destruct (cumul_typing wfΣ (Γ ,, vdef na s t ty) Conv codom codom'
+              (tSort s2) hccod) as [hcod _].
+  assert (zl : cumulSpec0 typing Σ Γ Conv (tLetIn na s t ty u codom)
+                 (u {0 := t}) (codom {0 := t}))
+    by (eapply cumul_zeta; eassumption).
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ zl) as [_ hredl].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ (u {0 := t})
+              (codom {0 := t}) S hredl hTS) as [mC1 [m1 hz1]].
+  (* the RIGHT reduct: its own typing inverts to what [cumul_zeta] asks for *)
+  pose proof (hTm := deep_normal_soundness Σ _ _ _ _ _ _ hm).
+  destruct (inversion_tLetIn hTm) as [sT' [hj' [hcod' hu']]].
+  assert (zr : cumulSpec0 typing Σ Γ Conv (tLetIn na' s' t' ty' u' codom')
+                 (u' {0 := t'}) (codom' {0 := t'}))
+    by (eapply cumul_zeta; eassumption).
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ zr) as [hletr hredr].
+  pose proof (hredr' := typing_along_cumul_path Γ (u' {0 := t'})
+    (codom' {0 := t'}) (codom {0 := t})
+    (typing_unique_path wfΣ Γ (tLetIn na' s' t' ty' u' codom')
+       (codom' {0 := t'}) (codom {0 := t}) hletr hTm) hredr).
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ (u' {0 := t'})
+              (codom {0 := t}) S hredr' hTS) as [mC2 [m2 hz2]].
+  (* the three comparisons *)
+  pose proof (e1 := complete_letin_zeta hn hz1).
+  pose proof (e2 := complete_letin_zeta hm hz2).
+  pose proof (e3 := hzeta Γ na s t t' ty u u' codom hct ihct ihcu
+    _ _ _ _ _ _ hz1 hz2).
+  exact (normal_form_eqb_trans _ _ _ _ e1
+    (normal_form_eqb_trans _ _ _ _ e3 (normal_form_eqb_sym _ _ _ e2))).
+Qed.
+
+(** The induction with the cases the renaming transport closes supplied and
+    the let congruence reduced to [DeepNormalZeta].  Nine congruences remain,
+    and none of them is a transport along a context extension any more. *)
+Definition comparison_complete_nine
     (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
-    Xind Xconstruct Xconst Xapp Xletin Xcase Xproj Xfix Xcofix Xetarecord :=
+    (hzeta : DeepNormalZeta)
+    Xind Xconstruct Xconst Xapp Xcase Xproj Xfix Xcofix Xetarecord :=
   comparison_complete_all wfΣ hNorm hInj hmove hretype
-    Xind Xconstruct Xconst Xapp rule_Lambda Xletin Xcase Xproj
+    Xind Xconstruct Xconst Xapp rule_Lambda (rule_LetIn hzeta) Xcase Xproj
     Xfix Xcofix rule_Etafun Xetarecord.
 
 End BindingCongruences.
