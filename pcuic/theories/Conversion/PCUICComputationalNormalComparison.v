@@ -2983,6 +2983,99 @@ Proof.
     [reflexivity|exact (comp_whnf_record_comparison hEta hd heta hat)].
 Qed.
 
+(** ** A neutral type
+
+    A type whose form is neutral is a neutral judgement at a sort, and the
+    neutral property concludes at whichever type its consumer has a typing for,
+    which here is the sort the type judgement records. *)
+Theorem comp_type_of_neutral {n} :
+  neutral_nf n = true -> CompNeutralComparisonAt n -> CompTypeComparisonAt n.
+Proof.
+  intros hn hNeutral Γ Δ A B m S S' hm hA hB htA htB e.
+  destruct (comp_deep_type_split hA) as [A' [hRedA hA'whnf]].
+  destruct (comp_deep_red_type_conv hRedA htA) as [htA' cAA'].
+  eapply (comp_type_reduction_step hm hRedA hA'whnf hB htA htB e).
+  intros Δ0 X p R hm0 hX htX ep.
+  destruct (comp_deep_type_whnf_neutral_inv hn hA'whnf) as [sL [UL [hNL _]]].
+  destruct (comp_deep_type_whnf_neutral_inv
+    (neutral_nf_eqb Σ n p hn ep) hX) as [sR [UR [hNR _]]].
+  exact (hNeutral Γ Δ0 A' X (tSort sL) (tSort sR) UL UR p
+    (tSort S) (tSort R) hm0 hNL hNR ep htA' htX).
+Qed.
+
+(** ** The assembly
+
+    Every judgement of the computational relation exposes the comparison its
+    enclosing rule needs, so one induction over the derivation feeds each node
+    the properties of its own components.  The weak-head layer and the normal
+    judgement are distinguished here, since the bridge between them is a
+    theorem rather than an identity. *)
+Definition comp_comparison_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_type _ _ n _ | nj_type_whnf _ _ n _ => CompTypeComparisonAt n
+  | nj_normal _ _ n _ _ _ => CompNormalComparisonAt n
+  | nj_normal_whnf _ _ n _ _ _ => CompWhnfComparisonAt n
+  | nj_neutral _ _ n _ _ => CompNeutralComparisonAt n
+  | nj_args _ _ _ n => comp_args_comparison_sound n
+  | nj_spine _ _ _ _ n _ => comp_spine_comparison_sound n
+  | nj_context _ _ n => comp_context_comparison_sound n
+  | nj_branches _ _ _ _ _ _ _ _ n => comp_branches_comparison_sound n
+  | nj_mfix _ _ _ n => comp_mfix_comparison_sound n
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_comparison_sound
+    (hEta : RecordEtaInstantiation) {j} (h : normal_derivation Σ j) :
+  comp_comparison_property j.
+Proof.
+  induction h; cbn [comp_comparison_property] in *; try exact tt;
+    try assumption.
+  all: try solve [cbn [comp_spine_comparison_sound comp_args_comparison_sound
+      comp_context_comparison_sound comp_branches_comparison_sound
+      comp_mfix_comparison_sound]; repeat split; assumption].
+  all: try solve [eauto 7 using comp_type_sort_comparison,
+    comp_type_product_comparison, comp_type_ind_comparison,
+    comp_normal_proof_comparison, comp_whnf_sort_comparison,
+    comp_whnf_product_comparison, comp_whnf_lambda_comparison,
+    comp_whnf_ind_comparison, comp_whnf_cofix_comparison,
+    comp_whnf_construct_comparison, comp_neutral_rel_comparison,
+    comp_neutral_const_comparison, comp_neutral_app_comparison,
+    comp_neutral_proj_comparison, comp_neutral_case_comparison,
+    comp_neutral_case_empty_comparison, comp_neutral_case_irrel_comparison,
+    comp_neutral_fix_comparison].
+  (* a neutral form read as a type *)
+  1:{ eapply comp_type_of_neutral; [|exact IHh2].
+      exact (normal_derivation_comp_neutral_nf h2). }
+  (* the bridge from the weak-head layer to the normal judgement *)
+  1:{ apply comp_normal_of_whnf; [|exact IHh3].
+      destruct n; cbn [proof_form]; try reflexivity.
+      exfalso. exact (normal_derivation_comp_proof h3 _ eq_refl). }
+  (* record eta, whose bookkeeping is the named statement *)
+  1:{ exact (comp_whnf_record_comparison hEta d e IHh3). }
+  (* a neutral form at the weak-head layer *)
+  eapply comp_whnf_of_neutral; [|exact IHh2].
+  exact (normal_derivation_comp_neutral_nf h2).
+Qed.
+
+(** Comparison soundness for the computational relation.  The two terms are
+    normalized at the same type and their forms agree; what the certificate
+    development reads off its derivations, the typing of each side and the
+    sorting of their common type, is supplied here. *)
+Theorem comp_deep_normal_comparison_sound
+    (hEta : RecordEtaInstantiation) {Γ t u A n m nA mA s s'} :
+  deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m A mA s' ->
+  normal_form_eqb Σ n m = true ->
+  comp_sorted_at Γ A s -> comp_sorted_at Γ A s' ->
+  typing Σ Γ t A -> typing Σ Γ u A ->
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  intros ht hu e hAs hAs' htA huA.
+  pose proof (normal_derivation_comp_comparison_sound hEta ht) as hs.
+  exact (hs Γ Γ t u A A m nA mA s s' A
+    (normal_ctx_bridge_refl (typing_wf_local htA)) ht hu hAs hAs' htA huA
+    e htA).
+Qed.
+
 (** ** The term level, assembled for the nodes it covers *)
 Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
 Proof.
@@ -3046,3 +3139,6 @@ Print Assumptions ComputationalComparison.comp_normal_ind_comparison.
 Print Assumptions ComputationalComparison.comp_normal_construct_comparison.
 Print Assumptions ComputationalComparison.comp_normal_cofix_comparison.
 Print Assumptions ComputationalComparison.comp_normal_record_comparison.
+Print Assumptions ComputationalComparison.comp_type_of_neutral.
+Print Assumptions ComputationalComparison.normal_derivation_comp_comparison_sound.
+Print Assumptions ComputationalComparison.comp_deep_normal_comparison_sound.
