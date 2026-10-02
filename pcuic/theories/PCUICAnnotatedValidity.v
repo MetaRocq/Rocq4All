@@ -1,10 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
 (** Validity follows from the annotations and declaration checking, without
-    conversion endpoint typing or normalization. *)
+    the conversion boundary or normalization. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICCumulativitySpec PCUICEndpointTyping PCUICAnnotatedSpine
+  PCUICCumulativitySpec PCUICConversionBoundary PCUICAnnotatedSpine
   PCUICWeakeningTyp PCUICWeakeningEnvTyp PCUICSubstitution PCUICWfUniverses
   PCUICGlobalEnv PCUICUnivSubstitutionTyp.
 From Equations Require Import Equations.
@@ -30,15 +30,15 @@ Proof.
   - exists sB. exact (substitution0 ht1 ht3).
   - pose proof (ond := on_declared_constant wfΣ d).
     destruct ond as [_ [s [hs _]]]. cbn in hs.
-    exists s@[u]. eapply (ept_decl_sorting (decl := ConstantDecl decl) (c := cst)); [assumption| |exact hs|exact c].
+    exists s@[u]. eapply (conv_boundary_decl_sorting (decl := ConstantDecl decl) (c := cst)); [assumption| |exact hs|exact c].
     unshelve eapply declared_constant_to_gen in d; tea.
   - match goal with hw : wf_local _ _ |- _ =>
-      destruct (ept_ind_telescope hw d c) as [_ hs] end.
+      destruct (conv_boundary_ind_telescope hw d c) as [_ hs] end.
     exists (Sort.super idecl.(ind_sort)@[u]). now apply type_Sort.
-  - exists idecl.(ind_sort)@[u]. now eapply ept_cstr_type_sorting.
+  - exists idecl.(ind_sort)@[u]. now eapply conv_boundary_cstr_type_sorting.
   - exists ps. now eapply case_type_sorting.
   - exists s. exact ht2.
-  - exists decl.(dsort). eapply ept_dtype_sorting; eassumption.
-  - exists decl.(dsort). eapply ept_dtype_sorting; eassumption.
+  - exists decl.(dsort). eapply conv_boundary_dtype_sorting; eassumption.
+  - exists decl.(dsort). eapply conv_boundary_dtype_sorting; eassumption.
   - exists s. exact ht2.
 Qed.

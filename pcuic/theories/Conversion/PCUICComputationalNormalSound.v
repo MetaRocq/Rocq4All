@@ -10,7 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique
   PCUICAnnotatedSpine PCUICAnnotatedValidity PCUICConversionChain
   PCUICAnnotatedProjection PCUICCtxInst PCUICAnnotatedBeta PCUICRenameTyp
-  PCUICEndpointTyping PCUICBranchInstantiation PCUICIrrelevantIota
+  PCUICConversionBoundary PCUICBranchInstantiation PCUICIrrelevantIota
   PCUICWeakeningEnvTyp PCUICSubstCongr PCUICAnnotatedSmash PCUICSubslet
   PCUICProjectionConversion.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
@@ -40,7 +40,7 @@ Proof.
 Qed.
 
 (** Heterogeneous conversion chains can be read at the source's sort.
-    Endpoint typing and type uniqueness provide each retyping step. *)
+    The conversion boundary and type uniqueness provide each retyping step. *)
 Lemma chain_comparison_at_sort {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Γ A B s} :
   Chain Σ Γ A B -> typing Σ Γ A (tSort s) ->
@@ -485,9 +485,9 @@ Proof.
   unfold cstr_telescope in ha |- *.
   rw -subst_instance_app_ctx in ha.
   rw -subst_instance_app_ctx.
-  exact (ctx_inst_instances (ept_ind_lookup (proj1 hd))
+  exact (ctx_inst_instances (conv_boundary_ind_lookup (proj1 hd))
     (constructor_instance_consistent hd ht) hv he (typing_wf_local ht)
-    (ept_cstr_telescope_decl hd) ha).
+    (conv_boundary_cstr_telescope_decl hd) ha).
 Qed.
 
 (** The principal sort of an applied inductive node is the DECLARATION's own
@@ -675,7 +675,7 @@ Qed.
       [nth_error_parameters_free] below are that fact.
 
     So the equations stay in the specification, where they keep the rules'
-    endpoint typing unconditional, and the general case is a THEOREM proved
+    conversion boundary unconditional, and the general case is a THEOREM proved
     from [Property1], which is where an injectivity argument belongs:
     [beta_step_comparison_injective] above,
     [proj_step_comparison_injective] and [iota_step_comparison_injective]
@@ -1005,7 +1005,7 @@ Proof.
   assert (encp : n = ci.(ci_npar)).
   { pose proof (on_declared_inductive hd) as [oi _].
     rw /n (onNpars oi). exact enpars. }
-  pose proof (cumul_ctx_inst_subslet (ept_ind_telescope hw hd cup).1
+  pose proof (cumul_ctx_inst_subslet (conv_boundary_ind_telescope hw hd cup).1
     (cumul_ctx_inst_typed_of_All2 wfΣ indinst ha2)) as [indinst' _].
   clear haidx hdi eqindices cu3 cu4 hd2 ce2 ha2 hapar2 ccmp2 cw2.
   (* only [pindices] changes, so the predicate context and the motive stay *)

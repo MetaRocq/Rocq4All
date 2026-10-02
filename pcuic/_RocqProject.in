@@ -65,7 +65,7 @@ theories/Typing/PCUICUnivInstanceCongr.v
 theories/PCUICFixTyping.v
 theories/PCUICTelescopeWf.v
 theories/PCUICCtxInst.v
-theories/PCUICEndpointTyping.v
+theories/PCUICConversionBoundary.v
 theories/PCUICAnnotatedSpine.v
 theories/PCUICAnnotatedBeta.v
 theories/PCUICBranchInstantiation.v

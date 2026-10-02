@@ -5,7 +5,7 @@
    [proof-commentary.md#pcuicsubstcongr].
 
    The import list is the ported prefix and nothing beyond it: this file is the
-   last of the block the direct endpoint typing of [PCUICEndpointTyping.v]
+   last of the block the direct conversion boundary of [PCUICConversionBoundary.v]
    needs, so it may not reach past itself.  In particular it no longer uses
    validity, which the [tLetIn] case used to call: the body's type is an
    annotation the node carries, so [type_LetIn] sorts it and the induction

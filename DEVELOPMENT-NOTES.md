@@ -6,7 +6,7 @@ The current dependency order for conversion soundness and completeness is in
 [SOUNDNESS_COMPLETENESS_PLAN.md](SOUNDNESS_COMPLETENESS_PLAN.md).
 
 The binary normalization field was removed on 2026-09-18. Property 1 and
-endpoint typing are explicit hypotheses; completeness has additional open
+conversion boundary are explicit hypotheses; completeness has additional open
 comparison and inversion obligations. See the current table at the start of
 `PLAN.md`; the milestone descriptions below predate this change.
 
