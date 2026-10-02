@@ -1492,21 +1492,37 @@ That equality is the theorem to prove.
 The live development is `Conversion/PCUICNormalComplete.v`, not the
 `PCUICNormalDeep.v` the numbered steps below were written against, and that
 file's own header now carries the detailed account. In summary:
-`comparison_complete_all` closes sixteen of the twenty-eight cases of
+`comparison_complete_ten` closes eighteen of the twenty-eight cases of
 `convSpec0_ind_all`, which is every reduction rule plus the structural rules,
-sorts, proof irrelevance, products given `DeepTypeVassMove`, and the change of
+sorts, proof irrelevance, products given `DeepTypeVassMove`, the change of
 type given `DeepNormalRetype`, the statement that a term's deep normal form
-does not depend on which of two convertible types it is read at. The twelve
-that remain are the congruences, and they wait on three facts about
-normalization derivations rather than on twelve separate arguments: transport
-across a context extension, which is also what `DeepTypeVassMove` is and which
-the live tree has no lemma for at all; invariance under a change of universe
-instance that `cmp_universe_instance` relates; and the move of an argument
-walk's derivations to the other side's telescope types, which is
-`DeepNormalRetype` at each position. The first of the three is the one with a
-precedent to port: `Legacy/Conversion/PCUICNormalRename.v` proves renaming for
-the retired relation, including invariance of `normal_form_eqb` under an
-injective renaming.
+does not depend on which of two convertible types it is read at, and now
+abstraction and function eta. (`comparison_complete_all` is the raw
+application of the induction and still takes all twelve congruences as
+parameters.)
+
+The transport across a context extension, which the binding congruences were
+waiting on, is now proved: `Conversion/PCUICNormalCertificateRename.v` carries
+every one of the seventy-two judgement forms along a renaming that `nren`
+admits, in `certified_derivation_rename`, and reads off `whred_lift1` and
+`deep_type_lift1` for one new declaration. With it, `rule_Lambda` and
+`rule_Etafun` close `Xlambda` and `Xetafun`: both sides of either rule are
+normalized at the left product, so the domain, the codomain and the eta-long
+body are compared in one context and at one type, and
+`deep_normal_whred_form` identifies the form read at a weak-head reduct with
+the form read before it.
+
+Ten congruences remain, and they wait on four things rather than on ten
+separate arguments. A transport along a substitution, for `Xletin` alone,
+since a let's form is the form of its zeta reduct in the outer context while
+the rule's hypothesis compares the body under a `vdef`. A transport along a
+convertible context, for `Xfix` and `Xcofix`, whose two blocks are normalized
+each in its own fix context; `DeepTypeVassMove` is the one-binder shape of
+that, which is why it is a uniqueness fact and not a transport. Invariance
+under a change of universe instance that `cmp_universe_instance` relates, for
+`Xconst`, `Xind` and `Xconstruct`. And the move of an argument walk's
+derivations to the other side's telescope types, which is `DeepNormalRetype`
+at each position, for `Xind`, `Xconstruct`, `Xproj` and `Xcase`.
 
 The numbered steps below are kept for the shape of the argument; their file
 names and obligation records refer to the retired development.
