@@ -3495,6 +3495,19 @@ Each was acted on; the log number is where the reasoning is.
   normalizing the field type, which supplies the sort; only the normal form
   it builds changed, so `DeepNormalizationIn` is as strong as before.
   Soundness only used the record type and the neutral (`cumul_Proj`).
+- **`cumul_LetIn` keeps its `vdef` premise** (2026-10-02). The completeness
+  proof's let case was the only one that did not fall to the renaming
+  transport, and the reason is the shape of this rule: it compares the two
+  bodies under `vdef na s t ty`, while a let's normal form is its zeta
+  reduct's, read outside. Moving the premise to `vass na s ty` would have
+  reduced the case to the application congruence with nothing new, so the
+  alternative was considered and rejected: the rule mirrors `type_LetIn`,
+  which types a let's body under `vdef`, so the body may use the definition
+  and a `vass` premise would relate strictly fewer terms, which is a change
+  to the theory rather than to a proof. The case is therefore done modulo one
+  named fact, `DeepNormalZeta` in `Conversion/PCUICNormalComplete.v`, which
+  says that two bodies comparable under the declaration stay comparable once
+  each is substituted by its own definition.
 
 ## 3. The changes themselves
 
