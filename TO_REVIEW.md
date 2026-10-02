@@ -470,70 +470,76 @@ neutrality is read off the sub-derivation, record eta, which carries its named
 bookkeeping, and the bridge from the weak-head layer to the normal judgement,
 where the form has to be seen not to be a proof.
 
-The theorem depends on three things beside well-formedness and `Property1`: the
-irrelevant iota guard and the projected field's retyping, which are the
-reduction layer's two residual premises, and `RecordEtaInstantiation`. The
-guard's retirement now has a definite shape. Its conversion is an instance of
-this very theorem, since its two sides are normalized in one context at one sort
-with equal forms, so what is left is to thread the case node's typing through
-the guard branch of `elementary_reduction`, which the reduction soundness
-already has in hand, and then to prove the comparison property and the
-reduction residuals by ONE induction, where the guard's instance at a
-`dn_iota_irrel` node is discharged from the induction hypotheses of its own two
-type sub-derivations. The typings of the guard's two sides at its sort come from
-the case node's typing, which is what `PCUICIrrelevantIota` computes.
+At that stage the theorem depended on three things beside well-formedness and
+`Property1`: the irrelevant iota guard and the projected field's retyping, which
+are the reduction layer's two residual premises, and `RecordEtaInstantiation`.
+The guard is since retired; see the entry below.
 
-**2026-10-02: the guard is NOT retired, and the obstacle is a circularity, not
-a missing lemma.** Comparison soundness for the computational relation is
-exactly the theorem the guard needs: the guard's two sides are normalized in one
-context at one sort and their forms agree, which is its hypothesis. Using it is
-nevertheless circular, for two reasons that compound.
+**2026-10-02: the guard IS retired, and what it cost is one sort in the
+relation.** Comparison soundness for the computational relation is exactly the
+theorem the irrelevant iota guard needs: the guard's two sides are normalized in
+one context at one sort and their forms agree, which is its hypothesis. Using it
+looked circular, because the comparison property quantifies over an arbitrary
+right-hand derivation whose reductions can carry guard obligations of their own,
+and because subject reduction for the irrelevant iota step is itself bought by
+the guard, `cumul_iota_irrel`'s last premise being the guard. The way out is a
+measure: at a `dn_iota_irrel` node the two type derivations the guard speaks
+about are SUB-derivations of that node.
 
-The comparison property quantifies over an ARBITRARY right-hand derivation, and
-its proof reduces that derivation to a weak-head form, so it needs the right
-derivation's reductions to be sound, which is where a guard obligation can sit.
-That obligation is about a derivation nobody has bounded, so it cannot come from
-an induction on the left derivation. And subject reduction for the irrelevant
-iota step is itself one of the things the guard buys: the step's reduct is typed
-only through `cumul_iota_irrel`, whose last premise IS the guard. So the guard is
-needed to run the reductions that the proof of the guard would have to run.
+Taking it needed two changes, one structural and one in the relation.
 
-There is a way out, and it has a measure. At a `dn_iota_irrel` node the two type
-derivations the guard speaks about are SUB-derivations of that node, so a single
-induction can discharge the guard there from its own induction hypotheses,
-provided the comparison property carries the right-hand derivation's residuals as
-a hypothesis rather than assuming them globally. That means one fixpoint
-collecting the residuals of every reduction a derivation performs, the three
-properties and the five walks taking the right derivation's residuals, and every
-inversion returning the residuals of the parts it hands back. It is a structural
-change to the whole file, not a lemma, and it is what remains.
+The structural one is that every property and every walk now takes the
+RESIDUALS of the derivations it speaks about, that is the premises the
+reductions inside them leave open, collected by a fixpoint `comp_residuals` over
+all 73 constructors, and every inversion returns the residuals of the parts it
+hands back. Inversions are therefore stated with the normal FORM as a variable
+plus an equation, so that dependent elimination substitutes the derivation
+instead of leaving a transport, and the one place where a sub-derivation has to
+be restated at another shape, the branch walk of the irrelevant case node,
+carries its residual along an equation of judgements
+(`comp_residuals_transport`).
 
-One preparatory step is taken. The guard branch of `elementary_reduction`, and
-`IrrelevantIotaGuardConversion` with it, now carry the CASE NODE's typing, which
-the reduction soundness has in hand wherever the guard is used. The type
-comparison asks for the sortings of the guard's two sides at the sort the NODE
-records, and that typing is half of where they come from: it sorts the two sides
-at the predicate's sort, and what is then needed is that the sort a type
-derivation records is comparable to any sort its type has. That is a second
-lemma, about the relation and not about the guard: the type rules pin the
-recorded sort at every node, to the successor at a sort, to the product sort at a
-product, to the declaration's sort at an applied inductive and to the neutral's
-own at a neutral one, so a derivation of a well-typed type records a sort that
-the type has. It is blocked by the same thing: its reduction case needs the
-reduct to be typed, which is subject reduction for the step, which for irrelevant
-iota is the guard again. So the three of them, the comparison property, the
-residuals of a derivation's reductions and the soundness of the recorded sort,
-have to be proved by ONE induction. That is the shape of the remaining work, and
-it is the same induction in all three cases, which is the reason to do it once.
+The change in the relation is that the three rules about an irrelevant
+singleton case, the iota step and the two neutral ones, normalize their two
+tested types AT THE PREDICATE'S SORT, and `irrelevant_case_data` no longer
+stores a sort of its own. A sort the rules were free to choose is a sort nothing
+relates to a typing of the two tested types, so the guard's conversion was
+unobtainable from the two normalizations: a derivation of this relation carries
+no typing, and a type can be typed at several sorts. At the predicate's sort the
+case node's own typing sorts both sides, the left one by weakening the result
+type's sorting along the branch's context and the right one as a premise of
+`case_branch_typing`, and `comp_irrelevant_iota_guard_sorts` computes exactly
+that. Nothing in the development constructs this record, so the change touched
+only statements, in `PCUICDeepNormal.v`, `PCUICDeepNormalDeterminism.v` and the
+two computational files.
 
-A direct route was also considered and is closed. One might hope to prove the
-guard from proof irrelevance: the scrutinee and the constructor applied to the
-branch's projections are both terms of an irrelevant inductive, so they are
-convertible, and the two instantiations of the return type would follow. They are
-convertible only at the SAME type, and the two types differ in their INDICES,
-the scrutinee's own against the ones computed from its projections. Making those
-agree is an eta law for proofs, which the theory does not have; testing whether
-they agree is precisely what the rule's guard does.
+With both in place, `normal_derivation_comp_residuals` proves by one induction
+that every residual a derivation collects holds, the guard branch from the
+comparison soundness of the node's own two type derivations and the induction's
+own hypotheses for their residuals. So the two theorems are proved in sequence
+rather than simultaneously: comparison soundness CONSUMES residuals as
+hypotheses, the residual induction SUPPLIES them and may call comparison
+soundness on sub-derivations. The third piece the previous plan anticipated,
+soundness of the sort a type derivation records, is not needed at all once the
+rule's sort is the predicate's.
+
+`comp_deep_normal_comparison_sound` now depends on well-formedness, `Property1`,
+`RecordEtaInstantiation` and the typing of a projected field
+(`ProjectedFieldRetyping`), and on nothing about conversion. The last of those
+speaks of no normalization: it says that the field a projection selects from a
+constructor has the type the projection node is used at, which is what
+`projections_subslet` computes. `IrrelevantIotaGuardConversion` survives only
+for the consumers that still want a reduction's soundness without holding the
+derivation's residuals, `whred_comparison_sound` among them.
+
+A direct route to the guard was also considered and is closed. One might hope to
+prove it from proof irrelevance: the scrutinee and the constructor applied to
+the branch's projections are both terms of an irrelevant inductive, so they are
+convertible, and the two instantiations of the return type would follow. They
+are convertible only at the SAME type, and the two types differ in their
+INDICES, the scrutinee's own against the ones computed from its projections.
+Making those agree is an eta law for proofs, which the theory does not have;
+testing whether they agree is precisely what the rule's guard does.
 
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying

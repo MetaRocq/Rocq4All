@@ -595,7 +595,7 @@ Lemma irrelevant_iota_step_comparison_sound {cf : checker_flags}
     {Σ : global_env_ext} (wfΣ : wf Σ) {Γ ci p c brs T}
     (d : irrelevant_case_data Σ Γ ci p c brs) :
   cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
-    (tSort d.(ic_sort)) ->
+    (tSort p.(psort)) ->
   typing Σ Γ (tCase ci p c brs) T ->
   cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (ic_reduct d) T.
 Proof.
@@ -1526,7 +1526,7 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
       forall T, typing Σ Γ (tCase ci p c brs) T ->
         cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
-          (tSort d.(ic_sort))
+          (tSort p.(psort))
   (* Cofix under a case needs nothing either, but for a different reason: its
      redex is never well typed.  A [case_type] reads the scrutinee as the last
      argument of the motive's spine, so for a motive that depends on it the
@@ -1564,6 +1564,137 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
      reductions a derivation performs, trivial when it performs none. *)
   | _ => unit
   end.
+
+(** The residual premises of every reduction a derivation performs, ANYWHERE
+    inside it.  [elementary_reduction] collects those of the reductions a step
+    or a reduction judgement performs; this walks the whole derivation, which
+    is what a consumer of a derivation it did not build needs, and what lets
+    the guard be discharged by the same induction that proves comparison
+    soundness: at an irrelevant iota node the two type derivations the guard
+    speaks about are sub-derivations of that node. *)
+Fixpoint comp_residuals {cf : checker_flags} {Σ : global_env_ext}
+    {j} (h : normal_derivation Σ j) : Type :=
+  match h with
+  | dn_beta _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_zeta _ _ _ _ _ _ _ => unit
+  | dn_rel _ _ _ _ => unit
+  | dn_delta _ _ _ _ _ _ _ => unit
+  | dn_iota _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_iota_irrel Γ ci p c brs d nl nr hL hR _ =>
+      (forall T, typing Σ Γ (tCase ci p c brs) T ->
+        cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+          (tSort p.(psort)))
+      × comp_residuals hL × comp_residuals hR
+  | dn_cofix_case _ _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_cofix_proj _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_proj Γ p u pars s args u' arg _ _ =>
+      forall T,
+        typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
+        typing Σ Γ arg T
+  | dn_fix _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_fix_arg _ _ _ _ _ _ _ _ _ _ _ _ h4 => comp_residuals h4
+  | dn_step_app _ _ _ _ _ _ _ _ _ h1 => comp_residuals h1
+  | dn_step_case _ _ _ _ _ _ _ _ _ _ h3 => comp_residuals h3
+  | dn_step_proj _ _ _ _ _ _ _ h1 => comp_residuals h1
+  | dn_red_refl _ _ => unit
+  | dn_red_step _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
+  | dn_whne_rel _ _ _ => unit
+  | dn_whne_const _ _ _ _ _ _ => unit
+  | dn_whne_app _ _ _ _ _ _ _ _ h1 _ => comp_residuals h1
+  | dn_whne_case _ _ _ _ _ _ _ _ _ h3 => comp_residuals h3
+  | dn_whne_case_irrel _ _ _ _ _ _ _ _ h1 h2 _ =>
+      comp_residuals h1 × comp_residuals h2
+  | dn_whne_case_empty _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_whne_proj _ _ _ _ _ _ h1 => comp_residuals h1
+  | dn_whne_fix_undef _ _ _ _ => unit
+  | dn_whne_fix_short _ _ _ _ _ _ _ _ => unit
+  | dn_whne_fix_stuck _ _ _ _ _ _ _ _ _ h3 => comp_residuals h3
+  | dn_whne_fix_irrel _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_whnf_ne _ _ h1 => comp_residuals h1
+  | dn_whnf_sort _ _ => unit
+  | dn_whnf_prod _ _ _ _ _ _ => unit
+  | dn_whnf_lambda _ _ _ _ _ _ _ => unit
+  | dn_whnf_ind _ _ _ _ => unit
+  | dn_whnf_construct _ _ _ _ _ => unit
+  | dn_whnf_cofix _ _ _ => unit
+  | dn_whnf_cofix_app _ _ _ _ => unit
+  | dn_red_type _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
+  | dn_red_term _ _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
+  | dn_type_red _ _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
+  | dn_type_sort _ _ _ _ _ _ => unit
+  | dn_type_prod _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 =>
+      comp_residuals h4 × comp_residuals h5
+  | dn_type_ind _ _ _ _ _ _ _ _ _ _ _ _ h5 => comp_residuals h5
+  | dn_type_neutral _ _ _ _ _ _ _ _ h3 h4 _ =>
+      comp_residuals h3 × comp_residuals h4
+  | dn_normal_red _ _ _ _ _ _ _ _ h1 h2 h3 _ =>
+      comp_residuals h1 × comp_residuals h2 × comp_residuals h3
+  | dn_normal_proof _ _ _ _ h1 => comp_residuals h1
+  | dn_normal_sort _ _ _ _ _ h2 _ => comp_residuals h2
+  | dn_normal_prod _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 =>
+      comp_residuals h2 × comp_residuals h4 × comp_residuals h5
+  | dn_normal_fun _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ h5 h6 h7 =>
+      comp_residuals h1 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7
+  | dn_normal_ind _ _ _ _ _ _ _ _ _ _ _ h3 _ h5 =>
+      comp_residuals h3 × comp_residuals h5
+  | dn_normal_construct _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 _ _ =>
+      comp_residuals h4 × comp_residuals h5 × comp_residuals h6
+  | dn_normal_record _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 =>
+      comp_residuals h2 × comp_residuals h4 × comp_residuals h5
+  | dn_normal_cofix _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h6 h7 h8 h9 _ _ =>
+      comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9
+  | dn_normal_neutral _ _ _ _ _ _ _ _ _ _ h2 _ _ h5 h6 _ =>
+      comp_residuals h2 × comp_residuals h5 × comp_residuals h6
+  | dn_neutral_rel _ _ _ _ _ _ _ h3 h4 =>
+      comp_residuals h3 × comp_residuals h4
+  | dn_neutral_const _ _ _ _ _ _ _ _ h3 h4 =>
+      comp_residuals h3 × comp_residuals h4
+  | dn_neutral_app _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 _ _ _ _ _ h7 h8 h9 h10 _ h12 =>
+      comp_residuals h1 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h10 × comp_residuals h12
+  | dn_neutral_proj _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 _ _ h9 h10 _ h12 _ =>
+      comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h9 × comp_residuals h10 × comp_residuals h12
+  | dn_neutral_case _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 h7 h8 h9 _ _ h12 h13 _ =>
+      comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9 × comp_residuals h12 × comp_residuals h13
+  | dn_neutral_case_irrel _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h1 h2 _ _ h5 h6 h7 h8 h9 =>
+      comp_residuals h1 × comp_residuals h2 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8 × comp_residuals h9
+  | dn_neutral_case_empty _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h5 h6 h7 h8 =>
+      comp_residuals h5 × comp_residuals h6 × comp_residuals h7 × comp_residuals h8
+  | dn_neutral_fix _ _ _ _ _ _ _ _ _ _ _ _ _ h4 h5 h6 h7 =>
+      comp_residuals h4 × comp_residuals h5 × comp_residuals h6 × comp_residuals h7
+  | dn_neutral_red _ _ _ _ _ _ h1 h2 => comp_residuals h1 × comp_residuals h2
+  | dn_spine_nil _ _ _ => unit
+  | dn_spine_cons _ _ _ _ _ _ _ _ _ _ _ _ _ h2 _ h4 h5 _ h7 h8 =>
+      comp_residuals h2 × comp_residuals h4 × comp_residuals h5 × comp_residuals h7 × comp_residuals h8
+  | dn_args_nil _ => unit
+  | dn_args_ass _ _ _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
+      comp_residuals h2 × comp_residuals h3 × comp_residuals h4
+  | dn_args_def _ _ _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
+      comp_residuals h2 × comp_residuals h3 × comp_residuals h4
+  | dn_context_nil _ => unit
+  | dn_context_assum _ _ _ _ _ _ _ _ h2 h3 =>
+      comp_residuals h2 × comp_residuals h3
+  | dn_context_def _ _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
+      comp_residuals h2 × comp_residuals h3 × comp_residuals h4
+  | dn_branches_nil _ _ _ _ _ _ => unit
+  | dn_branches_cons _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ h3 h4 h5 h6 =>
+      comp_residuals h3 × comp_residuals h4 × comp_residuals h5 × comp_residuals h6
+  | dn_mfix_nil _ _ => unit
+  | dn_mfix_cons _ _ _ _ _ _ _ _ _ h2 h3 h4 =>
+      comp_residuals h2 × comp_residuals h3 × comp_residuals h4
+  end.
+
+(** What the reduction layer consumes, read off the walk. *)
+Lemma comp_residuals_elementary {cf : checker_flags} {Σ : global_env_ext}
+    {j} (h : normal_derivation Σ j) :
+  comp_residuals h -> elementary_reduction h.
+Proof.
+  induction h; cbn [comp_residuals elementary_reduction] in *; try exact tt.
+  all: try solve [intros [h1 h2]; exact (IHh1 h1, IHh2 h2)].
+  all: try solve [intro hx; auto].
+  all: try solve [intro hx; exact hx].
+  1:{ intros [hg _]. exact hg. }
+  intros [ha hb]. exact (IHh1 ha, IHh2 hb).
+Qed.
 
 Definition reduction_comparison_sound {cf : checker_flags} Σ j : Type :=
   match j with
@@ -1640,8 +1771,8 @@ Qed.
 Definition IrrelevantIotaGuardConversion {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
   forall Γ ci p c brs (d : irrelevant_case_data Σ Γ ci p c brs) nl nr,
-    normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
-    normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
+    normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl p.(psort)) ->
+    normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr p.(psort)) ->
     normal_form_eqb Σ nl nr = true ->
     (* The case node's own typing, which the reduction soundness has in hand
        wherever this is used.  It is what the two sides' sortings at the guard's
@@ -1649,7 +1780,7 @@ Definition IrrelevantIotaGuardConversion {cf : checker_flags}
        statement is in the weakest form a discharge can use. *)
     forall T, typing Σ Γ (tCase ci p c brs) T ->
       cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
-        (tSort d.(ic_sort)).
+        (tSort p.(psort)).
 
 Definition ProjectedFieldRetyping {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
@@ -1688,6 +1819,15 @@ Proof.
     (normal_derivation_elementary hGuard hProj hr) ht).
 Qed.
 
+Theorem comp_residuals_whred_sound {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hInj : Property1 Σ) {Γ t u T} (hr : whred Σ Γ t u) :
+  comp_residuals hr -> typing Σ Γ t T ->
+  typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  intros hres ht.
+  exact (elementary_whred_sound wfΣ hInj hr (comp_residuals_elementary hr hres) ht).
+Qed.
+
 Fixpoint normal_reduction_check {cf : checker_flags} {Σ : global_env_ext}
     {j} (h : normal_derivation Σ j) : Type :=
   match h with
@@ -1706,6 +1846,19 @@ Proof.
   induction h; cbn [normal_reduction_check]; try exact tt.
   all: try solve [apply (normal_derivation_elementary hGuard hProj)].
   all: assumption.
+Qed.
+
+(** The same check, from the residuals a derivation carries rather than from
+    the environment's two properties. *)
+Lemma comp_residuals_reduction_check {cf : checker_flags}
+    {Σ : global_env_ext} {j} (h : normal_derivation Σ j) :
+  comp_residuals h -> normal_reduction_check h.
+Proof.
+  induction h; cbn [normal_reduction_check comp_residuals] in *;
+    try solve [intros _; exact tt].
+  all: try solve [intros [r1 r2]; exact (comp_residuals_elementary _ r1)].
+  all: try solve [intros [r1 r2]; exact (IHh1 r1)].
+  intros [r1 [r2 r3]]. exact (IHh2 r2).
 Qed.
 
 Lemma deep_type_atomic_trace_sound {cf : checker_flags}
