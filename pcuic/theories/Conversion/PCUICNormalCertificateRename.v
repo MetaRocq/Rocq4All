@@ -140,6 +140,24 @@ Lemma nf_len_mfix {Γ Ξ defs n} :
   certified_derivation Σ (nj_mfix Γ Ξ defs n) -> nf_len n = #|defs|.
 Proof. intro h. exact (certified_derivation_nf_len h). Qed.
 
+(** The depth at which an irrelevant match's two tests live: the context of
+    its single branch, which the branches walk records. *)
+Lemma certified_derivation_tests_depth {j} (h : certified_derivation Σ j) :
+  match j with
+  | nj_branches _ ci md id p k (cd :: _) (br :: _) n =>
+      nf_tests_depth n
+      = #|(case_branch_type ci.(ci_ind) md id p br
+             (case_predicate_term ci md id p) k cd).1|
+  | _ => True
+  end.
+Proof.
+  induction h; cbn; auto.
+  match goal with
+  | hc : certified_derivation Σ (nj_context _ _ _) |- _ =>
+      exact (nf_len_context hc)
+  end.
+Qed.
+
 (** Whether a head is a fixpoint application is a test on the head alone, and
     renaming does not change which constructor a head is. *)
 Lemma head_tApp na sa sb A B t u : head (tApp na sa sb A B t u) = head t.
@@ -1741,6 +1759,299 @@ Proof.
   - rw (rename_nf_eqb (global_ext_constraints Σ) g nI nT (fst (snd hr))).
     exact hnf.
   - exact hss.
+Qed.
+
+(* --------------------------------------------------------------------- *)
+(** ** The three neutral match rules                                     *)
+
+(** Plain typing paired with the renaming statement about it.  The pair is the
+    motive the induction of [PCUICRenameTyp] carries, and its second half is
+    that induction's own conclusion, so the pair costs nothing here. *)
+Lemma ren_conj_of {TT t T} : Σ ;;; TT |- t : T ->
+  (Σ ;;; TT |- t : T) * @rename_typing_pred cf Σ TT t T.
+Proof.
+  intro h. split; [exact h|]. intros P TT' f hf. exact (typing_rename_P hf h).
+Qed.
+
+(** The two side-condition records of [type_Case], moved along a plain
+    renaming.  [csc_rename] and [cbt_rename] do the work; they are stated for
+    the conjoined motive, so all that is left is to supply its second half. *)
+Lemma csc_nren {ci p ps md id ind} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id ind
+    (case_predicate_context ci.(ci_ind) md id p) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci
+    (rename_predicate g p) ps md id (map (rename g) ind)
+    (case_predicate_context ci.(ci_ind) md id (rename_predicate g p)).
+Proof.
+  intros hd H.
+  refine (csc_rename (P := xpredT) hd _ (nren_renaming hr)).
+  destruct H. econstructor; tea.
+  - eapply All_local_env_impl; [eassumption|].
+    intros TT j hj. eapply lift_typing_impl; [exact hj|].
+    intros t T ht. exact (ren_conj_of ht).
+  - eapply ctx_inst_impl; [eassumption|].
+    intros t T ht. exact (ren_conj_of ht).
+Qed.
+
+Lemma cbt_nren {ci p ps md id brs} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  wf_predicate md id p ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    (case_predicate_term ci md id p) brs ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Δ ci
+    (rename_predicate g p) ps md id
+    (case_predicate_term ci md id (rename_predicate g p))
+    (map (rename_branch g) brs).
+Proof.
+  intros hd wfp H.
+  refine (cbt_rename (P := xpredT) hd wfp _ (nren_renaming hr)).
+  destruct H as [wfbrs hbrs]. econstructor; [exact wfbrs|].
+  eapply All2i_impl; [exact hbrs|]. cbn.
+  intros i cd br (hctx & hwf & hbod & hbty).
+  split; [exact hctx|]. split.
+  - eapply All_local_env_impl; [exact hwf|].
+    intros TT j hj. eapply lift_typing_impl; [exact hj|].
+    intros t T ht. exact (ren_conj_of ht).
+  - split; [exact (ren_conj_of hbod)|exact (ren_conj_of hbty)].
+Qed.
+
+(** A neutral match at a relevant inductive.  The node's type is the motive
+    applied to the indices and the scrutinee, and the walks under it are read
+    at the predicate context, whose length the normal form records. *)
+Lemma ren_neutral_case {ci p c brs md id ps si sI nparams nctx nret nbs nc
+                        nI Tc nTc} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant ->
+  typing Σ Γ (tCase ci p c brs)
+    (case_result_type ci md id p p.(pindices) c) ->
+  typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    p.(pindices) (case_predicate_context ci.(ci_ind) md id p) ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    (case_predicate_term ci md id p) brs ->
+  certified_derivation Σ (nj_whne Δ (rename g (tCase ci p c brs))) ->
+  certified_derivation Σ (nj_args Δ (map (rename g) (p.(pparams) ++ p.(pindices)))
+    (rename_telescope g (List.rev (ind_telescope md id p.(puinst))))
+    (rename_nf g nparams)) ->
+  certified_derivation Σ (nj_context Δ
+    (rename_context g (case_predicate_context ci.(ci_ind) md id p))
+    (rename_nf_ctx g nctx)) ->
+  certified_derivation Σ (nj_type
+    (Δ ,,, rename_context g (case_predicate_context ci.(ci_ind) md id p))
+    (rename (shiftn #|case_predicate_context ci.(ci_ind) md id p| g) p.(preturn))
+    (rename_nf (shiftn #|case_predicate_context ci.(ci_ind) md id p| g) nret)
+    ps) ->
+  certified_derivation Σ (nj_branches Δ ci md id (rename_predicate g p) 0
+    id.(ind_ctors) (map (rename_branch g) brs) (rename_nf g nbs)) ->
+  certified_derivation Σ (nj_type_whnf Δ
+    (rename g (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (rename_nf g nI) sI) ->
+  certified_derivation Σ (nj_neutral Δ (rename g c) (rename_nf g nc)
+    (rename g Tc) si) ->
+  certified_derivation Σ (nj_type Δ (rename g Tc) (rename_nf g nTc) si) ->
+  normal_form_eqb Σ nI nTc = true ->
+  (match Tc with tInd _ _ _ => True | _ => False end) ->
+  normal_sort_eqb Σ si sI = true ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tCase ci p c brs))
+    (rename_nf g (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc nfNil))
+    (rename g (case_result_type ci md id p p.(pindices) c)) ps).
+Proof.
+  intros hd hrel ht htc hcsc hcbt hwhne hargs hctx hret hbrs hI hnc hnTc
+         hnf hind hss.
+  pose proof (wfp := case_side_wf_predicate hcsc).
+  assert (elen : nf_len nctx = #|p.(pcontext)|).
+  { pose proof (h := nf_len_context hctx).
+    rw nf_len_rename_ctx rename_context_length in h.
+    rw h (case_predicate_context_length (ci := ci) wfp) //. }
+  rw rename_nf_case rename_nf_normal_instance elen.
+  rw (rename_case_result_type g ci md id p p.(pindices) c hd wfp).
+  cbn [rename rename_nf].
+  eapply (dn_neutral_case Σ Δ ci (rename_predicate g p) (rename g c)
+            (map (rename_branch g) brs) md id ps).
+  - exact hd.
+  - exact hrel.
+  - pose proof (h := nren_typing hr ht).
+    rw (rename_case_result_type g ci md id p p.(pindices) c hd wfp) in h.
+    cbn [rename] in h. exact h.
+  - pose proof (h := nren_typing hr htc). cbn [rename] in h.
+    rw map_app in h. exact h.
+  - exact (csc_nren hd hcsc).
+  - exact (cbt_nren hd wfp hcbt).
+  - cbn [rename] in hwhne. exact hwhne.
+  - rw map_app (rename_ind_telescope g hd) in hargs. exact hargs.
+  - rw (rename_case_predicate_context hd wfp) in hctx. exact hctx.
+  - rw (rename_case_predicate_context hd wfp)
+       (case_predicate_context_length (ci := ci) wfp) in hret.
+    exact hret.
+  - exact hbrs.
+  - cbn [rename] in hI. rw map_app in hI. exact hI.
+  - exact hnc.
+  - exact hnTc.
+  - rw (rename_nf_eqb (global_ext_constraints Σ) g nI nTc (fst (snd hr))).
+    exact hnf.
+  - destruct Tc; cbn in hind |- *; exact hind.
+  - exact hss.
+Qed.
+
+(** A neutral match at an inductive with no constructors.  There are no
+    branches, so the only walks are the ones the predicate carries. *)
+Lemma ren_neutral_case_empty {ci p c md id ps nparams nctx nret nc nI} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_ctors) = [] -> id.(ind_relevance) = Irrelevant ->
+  typing Σ Γ (tCase ci p c [])
+    (case_result_type ci md id p p.(pindices) c) ->
+  typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    p.(pindices) (case_predicate_context ci.(ci_ind) md id p) ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+    (case_predicate_term ci md id p) [] ->
+  certified_derivation Σ (nj_args Δ (map (rename g) (p.(pparams) ++ p.(pindices)))
+    (rename_telescope g (List.rev (ind_telescope md id p.(puinst))))
+    (rename_nf g nparams)) ->
+  certified_derivation Σ (nj_context Δ
+    (rename_context g (case_predicate_context ci.(ci_ind) md id p))
+    (rename_nf_ctx g nctx)) ->
+  certified_derivation Σ (nj_type
+    (Δ ,,, rename_context g (case_predicate_context ci.(ci_ind) md id p))
+    (rename (shiftn #|case_predicate_context ci.(ci_ind) md id p| g) p.(preturn))
+    (rename_nf (shiftn #|case_predicate_context ci.(ci_ind) md id p| g) nret)
+    ps) ->
+  certified_derivation Σ (nj_normal Δ (rename g c) (rename_nf g nc)
+    (rename g (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (rename_nf g nI) sProp) ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tCase ci p c []))
+    (rename_nf g (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nfNil nc nfNil))
+    (rename g (case_result_type ci md id p p.(pindices) c)) ps).
+Proof.
+  intros hd hctors hrel ht htc hcsc hcbt hargs hctx hret hnc.
+  pose proof (wfp := case_side_wf_predicate hcsc).
+  assert (elen : nf_len nctx = #|p.(pcontext)|).
+  { pose proof (h := nf_len_context hctx).
+    rw nf_len_rename_ctx rename_context_length in h.
+    rw h (case_predicate_context_length (ci := ci) wfp) //. }
+  rw rename_nf_case rename_nf_normal_instance elen.
+  rw (rename_case_result_type g ci md id p p.(pindices) c hd wfp).
+  cbn [rename rename_nf map].
+  eapply (dn_neutral_case_empty Σ Δ ci (rename_predicate g p) (rename g c)
+            md id ps).
+  - exact hd.
+  - exact hctors.
+  - exact hrel.
+  - pose proof (h := nren_typing hr ht).
+    rw (rename_case_result_type g ci md id p p.(pindices) c hd wfp) in h.
+    cbn [rename map] in h. exact h.
+  - pose proof (h := nren_typing hr htc). cbn [rename] in h.
+    rw map_app in h. exact h.
+  - exact (csc_nren hd hcsc).
+  - pose proof (h := cbt_nren hd wfp hcbt). cbn [map] in h. exact h.
+  - rw map_app (rename_ind_telescope g hd) in hargs. exact hargs.
+  - rw (rename_case_predicate_context hd wfp) in hctx. exact hctx.
+  - rw (rename_case_predicate_context hd wfp)
+       (case_predicate_context_length (ci := ci) wfp) in hret.
+    exact hret.
+  - cbn [rename] in hnc. rw map_app in hnc. exact hnc.
+Qed.
+
+(** A neutral match at an irrelevant inductive with one constructor: it is
+    neutral because the two sides of its iota comparison differ.  The two
+    tests sit at the depth of the single branch's context, which is the depth
+    the branches walk records and the depth the record's comparison is
+    stated at. *)
+Lemma ren_neutral_case_irrel {ci p c brs}
+    (d : irrelevant_case_data Σ Γ ci p c brs)
+    {nl nr nparams nctx nret nbs nc nI ps} :
+  certified_derivation Σ (nj_type (ic_context (rename_case_data hr d))
+    (rename (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                        d.(ic_branch) d.(ic_cdecl)).1| g) (ic_left d))
+    (rename_nf (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                           d.(ic_branch) d.(ic_cdecl)).1| g) nl)
+    d.(ic_sort)) ->
+  certified_derivation Σ (nj_type (ic_context (rename_case_data hr d))
+    (rename (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                        d.(ic_branch) d.(ic_cdecl)).1| g) (ic_right d))
+    (rename_nf (shiftn #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+                           d.(ic_branch) d.(ic_cdecl)).1| g) nr)
+    d.(ic_sort)) ->
+  normal_form_eqb Σ nl nr = false ->
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+    d.(ic_mdecl) d.(ic_idecl) p.(pindices)
+    (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p) ->
+  case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+    d.(ic_mdecl) d.(ic_idecl)
+    (case_predicate_term ci d.(ic_mdecl) d.(ic_idecl) p) brs ->
+  certified_derivation Σ (nj_args Δ (map (rename g) (p.(pparams) ++ p.(pindices)))
+    (rename_telescope g (List.rev
+      (ind_telescope d.(ic_mdecl) d.(ic_idecl) p.(puinst))))
+    (rename_nf g nparams)) ->
+  certified_derivation Σ (nj_context Δ
+    (rename_context g
+      (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p))
+    (rename_nf_ctx g nctx)) ->
+  certified_derivation Σ (nj_type
+    (Δ ,,, rename_context g
+      (case_predicate_context ci.(ci_ind) d.(ic_mdecl) d.(ic_idecl) p))
+    (rename (shiftn #|case_predicate_context ci.(ci_ind) d.(ic_mdecl)
+                       d.(ic_idecl) p| g) p.(preturn))
+    (rename_nf (shiftn #|case_predicate_context ci.(ci_ind) d.(ic_mdecl)
+                          d.(ic_idecl) p| g) nret) ps) ->
+  certified_derivation Σ (nj_branches Δ ci d.(ic_mdecl) d.(ic_idecl)
+    (rename_predicate g p) 0 [d.(ic_cdecl)]
+    (map (rename_branch g) [d.(ic_branch)]) (rename_nf g nbs)) ->
+  certified_derivation Σ (nj_normal Δ (rename g c) (rename_nf g nc)
+    (rename g (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (rename_nf g nI) sProp) ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tCase ci p c brs))
+    (rename_nf g (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) nparams nctx nret nbs nc
+      (nfCons nl (nfCons nr nfNil))))
+    (rename g (case_result_type ci d.(ic_mdecl) d.(ic_idecl) p p.(pindices) c))
+    ps).
+Proof.
+  intros hl hrr he hcsc hcbt hargs hctx hret hbrs hnc.
+  pose proof (hd := d.(ic_declared)).
+  pose proof (wfp := case_side_wf_predicate hcsc).
+  pose proof (wfb := ic_wf_branch d).
+  assert (elen : nf_len nctx = #|p.(pcontext)|).
+  { pose proof (h := nf_len_context hctx).
+    rw nf_len_rename_ctx rename_context_length in h.
+    rw h (case_predicate_context_length (ci := ci) wfp) //. }
+  (* the tests sit at the single branch's context, whose length the branches
+     walk records and which the renaming leaves as long as it was *)
+  assert (edep : nf_tests_depth nbs
+    = #|(case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p
+           d.(ic_branch) d.(ic_cdecl)).1|).
+  { pose proof (h := certified_derivation_tests_depth hbrs).
+    cbn [map] in h. rw nf_tests_depth_rename in h.
+    rw h -(case_branch_at_len (ci := ci) (md := d.(ic_mdecl))
+             (id := d.(ic_idecl)) (p := rename_predicate g p) (k := 0)
+             (cd := d.(ic_cdecl)) (rename_wf_branch _ g _ wfb)).
+    rw /case_branch_result.
+    rw -(case_branch_at_len (ci := ci) (md := d.(ic_mdecl))
+           (id := d.(ic_idecl)) (p := p) (k := 0)
+           (cd := d.(ic_cdecl)) wfb) //. }
+  rw rename_nf_case rename_nf_normal_instance elen edep.
+  rw (rename_case_result_type g ci d.(ic_mdecl) d.(ic_idecl) p
+        p.(pindices) c hd wfp).
+  cbn [rename rename_nf].
+  eapply (dn_neutral_case_irrel Σ Δ ci (rename_predicate g p) (rename g c)
+            (map (rename_branch g) brs) (rename_case_data hr d)).
+  - rw rename_case_data_left rename_case_data_sort. exact hl.
+  - rw rename_case_data_right rename_case_data_sort. exact hrr.
+  - rw (rename_nf_eqb (global_ext_constraints Σ) _ nl nr
+          (shiftn_injective _ _ (fst (snd hr)))).
+    exact he.
+  - exact (csc_nren hd hcsc).
+  - exact (cbt_nren hd wfp hcbt).
+  - rw map_app (rename_ind_telescope g hd) in hargs. exact hargs.
+  - rw (rename_case_predicate_context hd wfp) in hctx. exact hctx.
+  - rw (rename_case_predicate_context hd wfp)
+       (case_predicate_context_length (ci := ci) wfp) in hret.
+    exact hret.
+  - cbn [map] in hbrs. exact hbrs.
+  - cbn [rename] in hnc. rw map_app in hnc. exact hnc.
 Qed.
 
 End More.
