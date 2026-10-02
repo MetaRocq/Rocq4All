@@ -849,7 +849,7 @@ Inductive cumulSpec0 {cf : checker_flags}
    annotation, and a universe instance moves it, so two nodes at equal
    universes carry sorts that are equal and not identical. The conclusion is
    still indexed by ONE type, the one the LEFT node's annotations build, and
-   the right node is retyped at it by the rule's endpoint typing.
+   the right node is retyped at it by the rule's conversion boundary.
    [All_decls_alpha_pb] compares a declaration's sort for the same reason.
 
    A binder ANNOTATION is not shared anywhere: every rule that pairs two
@@ -1098,7 +1098,7 @@ Inductive cumulSpec0 {cf : checker_flags}
        constructor node's declared type at that instance IS the type the
        scrutinee is used at: that equation is what splits [args] into the
        predicate's parameters and pins the indices the motive is applied to.
-       Together they are what makes this rule's endpoint typing provable without
+       Together they are what makes this rule's conversion boundary provable without
        normalization. *)
     nth_error idecl.(ind_ctors) c = Some cdecl ->
     ctx_inst (typing Σ) Γ args

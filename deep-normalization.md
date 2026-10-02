@@ -5,7 +5,7 @@ section 4.1 and Figure 4 of [Consolidating Equality in a Proof Irrelevant
 Universe](https://inria.hal.science/hal-05688985v1/document).
 `PCUICAlgoConv.v` now uses this presentation for algorithmic conversion.
 `DeepNormalizationIn` supplies unary normalization only. Property 1 is an
-explicit hypothesis. Endpoint typing and type-comparison completeness remain
+explicit hypothesis. Conversion boundary and type-comparison completeness remain
 separate obligations of the conversion assembly; see the
 [current assumption inventory](PLAN.md#current-assumptions-after-removing-binary-normalization-2026-09-18).
 `coincidence` is conditional on those obligations and the declaration restrictions.
@@ -175,7 +175,7 @@ Uniqueness for a fixed term remains proved separately. Soundness and the
 explicit completeness obligation identify the operational test with the
 conversion premise of `cumul_iota_irrel`.
 
-## Conversion endpoint typing
+## Conversion conversion boundary
 
 `PCUICNormalCumulTyping.v` and the public wrappers in `PCUICCumulTyping.v`
 now take `CumulTypingStatement Σ` explicitly. Unary normalization does not
@@ -489,7 +489,7 @@ specification of an algorithm, not yet an executable total conversion checker.
 ## Soundness and initial completeness proofs
 
 The progress notes below retain intermediate proof interfaces. The current
-assembled theorems are described in [PLAN.md](PLAN.md): endpoint typing and
+assembled theorems are described in [PLAN.md](PLAN.md): conversion boundary and
 record telescopes are now supplied internally, and the old typing-gap records
 have been removed. References below to those gaps describe the earlier stages.
 
@@ -522,7 +522,7 @@ concatenate the raw sequence with the target's normalization and use
 declarative conversions. Local test consistency is used precisely by this
 uniqueness argument.
 
-`red_typed` already carries the two endpoint typings, so
+`red_typed` already carries the two conversion boundaries, so
 `reduction_sound_from_normalization` discharges the reduction premise
 of the outer mutual proof. That proof now has the weaker interface
 `ReductionSound`; the original `HeadSound` entry points remain
@@ -655,7 +655,7 @@ sortings along its resulting component chains. Simply dropping this
 decoration would add those typing gaps to the beta proof's assumptions.
 `chain_product_injectivity_of_typed_paths` proves the converse bridge under
 the same hypotheses, so these interfaces are interderivable once
-specification endpoint typing is available.
+specification conversion boundary is available.
 The existing `PCUICInjectivity.chain_tProd_inj_of_inj`
 additionally takes `Whred1CumulSpecAtStatement`, whose beta instance is the
 very obligation being discharged here. Using that route to claim soundness
@@ -696,7 +696,7 @@ interface, this proof has two explicit remaining premises:
   `Conversion/PCUICNormalDet.irrelevant_case_test_consistent`.
   Its use does not require arbitrary raw-step soundness or sort alignment.
 - `cumul_typing_gaps Σ`: the existing premise of `cumulSpec0_typing`, used
-  to obtain each edge's endpoint typings and the component sortings needed
+  to obtain each edge's conversion boundaries and the component sortings needed
   for context transport. The circular discharge recorded in `TO_REVIEW.md`
   section 1b remains unresolved.
 
