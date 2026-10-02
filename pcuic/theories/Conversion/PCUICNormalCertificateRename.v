@@ -43,7 +43,8 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
-  PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality.
+  PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality
+  PCUICWeakeningEnv PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
   PCUICInstConv PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
@@ -194,4 +195,245 @@ Proof.
   rw map_app /=. reflexivity.
 Qed.
 
+(** A branch's result, which is a CONTEXT and a type in it.  The declared
+    constructor body is closed, so the renaming leaves it alone and only the
+    branch's own context and body move. *)
+Lemma rename_case_branch_result f ci mdecl idecl p br cdecl :
+  declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl ->
+  wf_predicate mdecl idecl p -> wf_branch cdecl br ->
+  case_branch_result ci mdecl idecl (rename_predicate f p) (rename_branch f br)
+    cdecl =
+  map_pair (rename_context f) (rename (shiftn #|bcontext br| f))
+    (case_branch_result ci mdecl idecl p br cdecl).
+Proof.
+  intros hd wfp wfb.
+  rw /case_branch_result /case_predicate_term.
+  rw -{1}(rename_closed_constructor_body mdecl cdecl f
+            (declared_constructor_closed hd)).
+  exact (rename_case_branch_type f ci 0 mdecl idecl p br cdecl hd wfp wfb).
+Qed.
+
+Corollary rename_case_branch_context f ci mdecl idecl p br cdecl :
+  declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl ->
+  wf_predicate mdecl idecl p -> wf_branch cdecl br ->
+  (case_branch_result ci mdecl idecl (rename_predicate f p)
+     (rename_branch f br) cdecl).1
+  = rename_context f (case_branch_result ci mdecl idecl p br cdecl).1.
+Proof.
+  intros hd wfp wfb. rw (rename_case_branch_result f ci mdecl idecl p br cdecl
+    hd wfp wfb) //.
+Qed.
+
+Corollary rename_case_branch_length f ci mdecl idecl p br cdecl :
+  declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl ->
+  wf_predicate mdecl idecl p -> wf_branch cdecl br ->
+  #|(case_branch_result ci mdecl idecl (rename_predicate f p)
+       (rename_branch f br) cdecl).1|
+  = #|(case_branch_result ci mdecl idecl p br cdecl).1|.
+Proof.
+  intros hd wfp wfb.
+  rw (rename_case_branch_context f ci mdecl idecl p br cdecl hd wfp wfb).
+  now rw rename_context_length.
+Qed.
+
+(** The left side of the comparison an irrelevant match performs: the node's
+    own result type, lifted over the branch's context, which is where the two
+    sides are compared.  The renaming of a [lift0] over that context is the
+    renaming of what is lifted, shifted by its length. *)
+Lemma rename_case_comparison_left f ci mdecl idecl p br cdecl indices c :
+  declared_constructor Σ (ci.(ci_ind), 0) mdecl idecl cdecl ->
+  wf_predicate mdecl idecl p -> wf_branch cdecl br ->
+  rename (shiftn #|(case_branch_result ci mdecl idecl p br cdecl).1| f)
+    (case_comparison_left ci mdecl idecl p br cdecl indices c)
+  = case_comparison_left ci mdecl idecl (rename_predicate f p)
+      (rename_branch f br) cdecl (map (rename f) indices) (rename f c).
+Proof.
+  intros hd wfp wfb.
+  rw /case_comparison_left.
+  rw (rename_case_branch_length f ci mdecl idecl p br cdecl hd wfp wfb).
+  rw -(rename_case_result_type f ci mdecl idecl p indices c (proj1 hd) wfp).
+  rw !lift0_rename !rename_compose. apply rename_ext. intro i.
+  rw /shiftn /rshiftk.
+  destruct (Nat.ltb_spec (#|(case_branch_result ci mdecl idecl p br cdecl).1| + i)
+    #|(case_branch_result ci mdecl idecl p br cdecl).1|); [lia|].
+  do 2 f_equal. lia.
+Qed.
+
 End Commutations.
+
+(* ===================================================================== *)
+(** * The record an irrelevant match carries, transported                 *)
+(* ===================================================================== *)
+
+Section CaseData.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** The two side-condition records of [type_Case] each carry a
+    well-formedness fact outright; naming the projections keeps the inversion
+    below independent of the names a dependent induction invents. *)
+Lemma case_side_wf_predicate {wfl ty Σ' Γ ci p ps md id ind pctx} :
+  case_side_conditions wfl ty Σ' Γ ci p ps md id ind pctx -> wf_predicate md id p.
+Proof. intro h. destruct h as [_ wfp _ _ _ _ _ _ _ _ _ _]. exact wfp. Qed.
+
+Lemma case_branch_wf_branches {wfl ty Σ' Γ ci p ps md id ptm brs} :
+  case_branch_typing wfl ty Σ' Γ ci p ps md id ptm brs -> wf_branches id brs.
+Proof. intro h. destruct h as [wfb _]. exact wfb. Qed.
+
+(** What a well typed match knows about its predicate and its branches.  Both
+    facts are premises of [type_Case], and a conversion of the result type does
+    not touch them. *)
+Lemma case_typing_wf {Γ ci p c brs T} :
+  typing Σ Γ (tCase ci p c brs) T ->
+  ∑ mdecl idecl, declared_inductive Σ ci.(ci_ind) mdecl idecl ×
+    wf_predicate mdecl idecl p × wf_branches idecl brs.
+Proof.
+  intro h. depind h.
+  - eexists; eexists; split; [eassumption|split];
+      [ eapply case_side_wf_predicate; eassumption
+      | eapply case_branch_wf_branches; eassumption ].
+  - exact (IHh1 wfΣ).
+Qed.
+
+(** Taking the equation as an ARGUMENT rather than rewriting with it keeps the
+    dependency of the case record on its branch list out of the way. *)
+Lemma forall2_singleton_inv {A B} {R : A -> B -> Prop} {x l y} :
+  Forall2 R [x] l -> l = [y] -> R x y.
+Proof. intros h e. subst l. inversion h as [|? ? ? ? r _]. exact r. Qed.
+
+Section OneCase.
+Context {Γ Δ : context} {f : nat -> nat} (hr : nren (Σ := Σ) Γ Δ f).
+Context {ci : case_info} {p : predicate term} {c : term}
+  {brs : list (branch term)}.
+Context (d : irrelevant_case_data Σ Γ ci p c brs).
+
+Abbreviation md := d.(ic_mdecl).
+Abbreviation id := d.(ic_idecl).
+Abbreviation cd := d.(ic_cdecl).
+Abbreviation br := d.(ic_branch).
+
+(** The record's own data, read back as the facts the commutations ask for. *)
+Lemma ic_wf_predicate : wf_predicate md id p.
+Proof.
+  destruct (case_typing_wf d.(ic_case_typing)) as (md' & id' & hd' & wfp & _).
+  assert (he : md' = md /\ id' = id).
+  { pose proof (hd1 := hd'). pose proof (hd2 := d.(ic_declared)).
+    unshelve eapply declared_inductive_to_gen in hd1; tea.
+    unshelve eapply declared_inductive_to_gen in hd2; tea.
+    exact (declared_inductive_inj hd2 hd1). }
+  destruct he as [-> ->]. exact wfp.
+Qed.
+
+Lemma ic_declared_constructor :
+  declared_constructor Σ (ci.(ci_ind), 0) md id cd.
+Proof. split; [exact d.(ic_declared)|]. rw d.(ic_one_constructor) //. Qed.
+
+Lemma ic_wf_branch : wf_branch cd br.
+Proof.
+  destruct (case_typing_wf d.(ic_case_typing)) as (md' & id' & hd' & _ & wfb).
+  assert (he : md' = md /\ id' = id).
+  { pose proof (hd1 := hd'). pose proof (hd2 := d.(ic_declared)).
+    unshelve eapply declared_inductive_to_gen in hd1; tea.
+    unshelve eapply declared_inductive_to_gen in hd2; tea.
+    exact (declared_inductive_inj hd2 hd1). }
+  destruct he as [-> ->].
+  unfold wf_branches in wfb.
+  rw d.(ic_one_constructor) in wfb.
+  exact (forall2_singleton_inv wfb d.(ic_one_branch)).
+Qed.
+
+(** The branch's own context and the result's context have the same length,
+    which is the shift the record's two typing fields are read at. *)
+Lemma ic_branch_len :
+  #|br.(bcontext)| = #|(case_branch_result ci md id p br cd).1|.
+Proof.
+  rw /case_branch_result case_branch_type_fst.
+  now rw (case_branch_context_length ic_wf_branch).
+Qed.
+
+Lemma ic_rename_branch_result :
+  case_branch_result ci md id (rename_predicate f p) (rename_branch f br) cd =
+  map_pair (rename_context f)
+    (rename (shiftn #|(case_branch_result ci md id p br cd).1| f))
+    (case_branch_result ci md id p br cd).
+Proof.
+  rw -ic_branch_len.
+  exact (rename_case_branch_result f ci md id p br cd
+           ic_declared_constructor ic_wf_predicate ic_wf_branch).
+Qed.
+
+(** The renaming extended over the branch's context, which is where the two
+    sides of the comparison live. *)
+Lemma ic_nren_branch :
+  nren (Σ := Σ) (Γ ,,, (case_branch_result ci md id p br cd).1)
+    (Δ ,,, rename_context f (case_branch_result ci md id p br cd).1)
+    (shiftn #|(case_branch_result ci md id p br cd).1| f).
+Proof. exact (nren_app _ hr d.(ic_context_wf)). Qed.
+
+Definition rename_case_data :
+  irrelevant_case_data Σ Δ ci (rename_predicate f p) (rename f c)
+    (map (rename_branch f) brs).
+Proof.
+  pose proof (wfp := ic_wf_predicate).
+  pose proof (hdc := ic_declared_constructor).
+  pose proof (wfb := ic_wf_branch).
+  pose proof (ectx := rename_case_branch_context f ci md id p br cd hdc wfp wfb).
+  pose proof (hrb := ic_nren_branch).
+  refine {| ic_mdecl := md; ic_idecl := id; ic_cdecl := cd;
+            ic_branch := rename_branch f br; ic_sort := d.(ic_sort) |}.
+  - exact d.(ic_declared).
+  - exact d.(ic_relevance).
+  - exact d.(ic_elimination).
+  - pose proof (h := nren_typing hr d.(ic_scrutinee)).
+    cbn in h |- *. rw map_app in h. exact h.
+  - destruct d.(ic_irrelevant) as [s0 [hs hrel]].
+    pose proof (h := nren_typing hr hs). cbn in h |- *.
+    rw map_app in h. exists s0. exact (h, hrel).
+  - exact d.(ic_one_constructor).
+  - exact (f_equal (map (rename_branch f)) d.(ic_one_branch)).
+  - pose proof (h := nren_typing hr d.(ic_case_typing)).
+    rw (rename_case_result_type f ci md id p p.(pindices) c
+          d.(ic_declared) wfp) in h.
+    cbn in h |- *. exact h.
+  - rw ectx. exact (fst (fst hrb)).
+  - rw ectx.
+    pose proof (h := nren_typing hrb d.(ic_left_typing)).
+    rw (rename_case_comparison_left f ci md id p br cd p.(pindices) c
+          hdc wfp wfb) in h.
+    cbn in h |- *. exact h.
+  - rw ic_rename_branch_result /map_pair /=.
+    exact (nren_typing hrb d.(ic_right_typing)).
+Defined.
+
+(** What the two irrelevant-case rules read off the transported record.  Each
+    is a definitional unfolding, which is why [rename_case_data] is
+    transparent. *)
+Lemma rename_case_data_context :
+  ic_context rename_case_data
+  = Δ ,,, rename_context f (case_branch_result ci md id p br cd).1.
+Proof. rw /ic_context ic_rename_branch_result /map_pair //. Qed.
+
+Lemma rename_case_data_sort : ic_sort rename_case_data = ic_sort d.
+Proof. reflexivity. Qed.
+
+Lemma rename_case_data_left :
+  ic_left rename_case_data
+  = rename (shiftn #|(case_branch_result ci md id p br cd).1| f) (ic_left d).
+Proof.
+  rw /ic_left /=.
+  exact (eq_sym (rename_case_comparison_left f ci md id p br cd p.(pindices) c
+          ic_declared_constructor ic_wf_predicate ic_wf_branch)).
+Qed.
+
+Lemma rename_case_data_right :
+  ic_right rename_case_data
+  = rename (shiftn #|(case_branch_result ci md id p br cd).1| f) (ic_right d).
+Proof. rw /ic_right ic_rename_branch_result /map_pair //. Qed.
+
+Lemma rename_case_data_nren :
+  nren (Σ := Σ) (ic_context d) (ic_context rename_case_data)
+    (shiftn #|(case_branch_result ci md id p br cd).1| f).
+Proof. rw rename_case_data_context. exact ic_nren_branch. Qed.
+
+End OneCase.
+
+End CaseData.
