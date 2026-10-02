@@ -20,13 +20,24 @@
     for a case's predicate; the length of a block for each definition's body;
     and the depth of the single branch of an irrelevant match for its two
     tests.  [Legacy/Conversion/PCUICNormalRename.v] does the same for the
-    retired relation, on a [normal_form] that carried fewer annotations. *)
+    retired relation, on a [normal_form] that carried fewer annotations.
+
+    The second section is the renaming a derivation may be moved along, [nren].
+    It says nothing about derivations either: a derivation's typing premises and
+    conversion decorations travel by [typing_rename_P] and [cumulSpec0_rename],
+    which is what its first component supplies, and the two further components
+    are what the normalization rules read.  The induction over
+    [certified_derivation] itself comes later, in a file that may name the
+    relation. *)
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
-  PCUICSigmaCalculus PCUICRenameDef PCUICEquality.
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms.
+  PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
+  PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality.
+From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
+  PCUICNormalForms.
+From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 
 Set Default Goal Selector "!".
 
@@ -394,3 +405,120 @@ Proof.
   intro hf.
   exact (fst (rename_nf_eqb_gen phi (S (nf_size n)) n ltac:(lia) f m hf)).
 Qed.
+
+(* ===================================================================== *)
+(** * The renaming a derivation may be moved along                        *)
+(* ===================================================================== *)
+
+Section RenamingHypothesis.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** A renaming that normalization derivations follow: a typing renaming, which
+    moves the typing premises and the conversion decorations; injective, which
+    keeps the outcome of the tests of irrelevant matches; and one that keeps
+    assumptions assumptions, since [urenaming] lets an assumption be renamed to
+    a definition while [dn_whne_rel] is blocked exactly on assumptions. *)
+Definition nren (Γ Δ : context) (f : nat -> nat) : Type :=
+  renaming xpredT Σ Γ Δ f × injective f ×
+  (forall i, option_map decl_body (nth_error Γ i) = Some None ->
+     option_map decl_body (nth_error Δ (f i)) = Some None).
+
+Lemma nren_renaming {Γ Δ f} : nren Γ Δ f -> renaming (shiftnP #|Γ| xpredT) Σ Γ Δ f.
+Proof.
+  intros [[w u] _]. split; [exact w|].
+  eapply urenaming_ext; [..|exact u]; [now rw shiftnP_xpredT|reflexivity].
+Qed.
+
+Lemma nren_typing {Γ Δ f t A} : nren Γ Δ f ->
+  typing Σ Γ t A -> typing Σ Δ (rename f t) (rename f A).
+Proof. intros h. exact (typing_rename_P (nren_renaming h)). Qed.
+
+Lemma nren_cumul {Γ Δ f pb t u A B} : nren Γ Δ f -> typing Σ Γ B A ->
+  cumulSpec0 typing Σ Γ pb t u A ->
+  cumulSpec0 typing Σ Δ pb (rename f t) (rename f u) (rename f A).
+Proof.
+  intros h hB. apply (cumulSpec0_rename (nren_renaming h)).
+  exact (wf_local_closed_context (typing_wf_local hB)).
+Qed.
+
+Lemma nren_ext {Γ Δ f g} : f ≐1 g -> nren Γ Δ f -> nren Γ Δ g.
+Proof.
+  intros e [[w u] [hi hb]]. split; [split; [exact w|]|split].
+  - eapply urenaming_ext; [..|exact u]; [reflexivity|exact e].
+  - intros i j. rw -!e. apply hi.
+  - intros i. rw -e. apply hb.
+Qed.
+
+Lemma nren_snoc {Γ Δ f d} : nren Γ Δ f -> wf_local Σ (Γ ,, d) ->
+  nren (Γ ,, d) (Δ ,, map_decl (rename f) d) (shiftn 1 f).
+Proof.
+  intros h w. pose proof h as [[wΔ u] [hi hb]].
+  assert (wd : wf_local Σ (Δ ,, map_decl (rename f) d)).
+  { apply All_local_env_tip in w as [_ hj].
+    apply All_local_env_snoc; [exact wΔ|].
+    eapply lift_typing_map with (j := j_decl_s _ (Some _)) => //.
+    eapply lift_typing_impl; [exact hj|]; intros t T HT; now eapply nren_typing. }
+  split; [split; [exact wd|]|split].
+  - destruct d as [na [b|] ty].
+    + eapply urenaming_ext; [..|eapply urenaming_vdef; exact u];
+        [now rw shiftnP_xpredT|reflexivity].
+    + eapply urenaming_ext; [..|eapply urenaming_vass; exact u];
+        [now rw shiftnP_xpredT|reflexivity].
+  - now apply shiftn_injective.
+  - intros [|i]; rw /shiftn /=.
+    + destruct d as [na [b|] ty]; cbn; congruence.
+    + replace (S i - 1) with i by lia. apply hb.
+Qed.
+
+Lemma nren_app {Γ Δ f} Ξ : nren Γ Δ f -> wf_local Σ (Γ ,,, Ξ) ->
+  nren (Γ ,,, Ξ) (Δ ,,, rename_context f Ξ) (shiftn #|Ξ| f).
+Proof.
+  intros h. induction Ξ as [|d Ξ ih]; intros w.
+  - cbn. eapply nren_ext; [|exact h]. intro i; now rw shiftn0.
+  - rw rename_context_snoc0. cbn [length].
+    apply All_local_env_tip in w as w'.
+    specialize (ih (fst w')).
+    eapply nren_ext; [|exact (nren_snoc (d := d) ih w)].
+    intro i. rw shiftn_add. reflexivity.
+Qed.
+
+(** Renaming binders alone is a renaming, which is what moves a derivation
+    between two contexts that differ only in the names its declarations carry. *)
+Lemma nren_alpha {Γ Γ'} : wf_local Σ Γ' -> eq_context_upto_names Γ Γ' ->
+  nren Γ Γ' ren_id.
+Proof.
+  intros w h. split; [split; [exact w|]|split].
+  - intros i decl _ e.
+    destruct (All2_nth_error_Some _ _ h e) as (decl' & e' & r).
+    exists decl'. split; [exact e'|].
+    destruct r; cbn; (split; [assumption|]); split; reflexivity.
+  - intros i j e. exact e.
+  - intros i e.
+    destruct (nth_error Γ i) as [decl|] eqn:en; [|discriminate e].
+    destruct (All2_nth_error_Some _ _ h en) as (decl' & e' & r).
+    unfold ren_id. rw e'. destruct r; cbn in e |- *; [reflexivity|discriminate e].
+Qed.
+
+Lemma wf_local_alpha {Γ Γ'} : eq_context_upto_names Γ Γ' -> wf_local Σ Γ ->
+  wf_local Σ Γ'.
+Proof.
+  induction 1 as [|d d' Γ0 Γ0' r h IH]; intro w; [exact w|].
+  destruct (All_local_env_tip w) as [w0 hj].
+  pose proof (w0' := IH w0).
+  assert (tr : forall t T, typing Σ Γ0 t T -> typing Σ Γ0' t T).
+  { intros t T HT. pose proof (ht := nren_typing (nren_alpha w0' h) HT).
+    rw !(rename_ren_id _) in ht. exact ht. }
+  apply All_local_env_snoc; [exact w0'|].
+  destruct r; cbn in hj |- *;
+    match goal with H : eq_binder_annot ?x ?y |- _ =>
+      assert (hr : x.(binder_relevance) = y.(binder_relevance)) by exact H end;
+    rw -hr; eapply lift_typing_impl; try exact hj; exact tr.
+Qed.
+
+End RenamingHypothesis.
+
+(** A universe instance carries no de Bruijn index, so renaming leaves the form
+    that records it alone.  Every rule that stores an instance reads this. *)
+Lemma rename_nf_normal_instance f u :
+  rename_nf f (normal_instance u) = normal_instance u.
+Proof. induction u; cbn; congruence. Qed.
