@@ -20,9 +20,11 @@
     guard's conversion compares two types that the stepping node itself
     normalizes, at the predicate's sort, so comparison soundness at those two
     sub-derivations proves it, and every inversion hands out the residuals of
-    the parts it returns in order to feed that induction.  The one statement
-    left open is the typing of a projected field, which speaks of no
-    normalization at all.
+    the parts it returns in order to feed that induction.  The reduction
+    layer's other residual, the typing of a projected field, is
+    [projected_field_retyping], proved from the constructor's own telescope.
+    So nothing here is assumed about conversion: what the theorems take beside
+    well-formedness is [Property1] and [RecordEtaInstantiation].
 
     The cores of the certificate development that build a conversion out of
     component conversions and typings are reused rather than copied, since they
@@ -56,12 +58,11 @@ Import ComputationalSoundness.
 Section Comparison.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ) (hInj : Property1 Σ).
-(** The irrelevant iota guard is NOT assumed here: it is discharged by the
-    same induction that proves comparison soundness, since the two types it
-    compares are normalized by the node that performs the step.  What is left
-    open is the typing of a projected field, which speaks of no
-    normalization. *)
-Context (hProj : ProjectedFieldRetyping Σ).
+(** Neither residual premise of the reduction layer is assumed here.  The
+    irrelevant iota guard is discharged by the same induction that proves
+    comparison soundness, since the two types it compares are normalized by the
+    node that performs the step; the typing of a projected field is
+    [projected_field_retyping], which speaks of no normalization at all. *)
 
 (** ** The properties, indexed by the form
 
@@ -3390,8 +3391,8 @@ Proof.
   1:{ refine (_, (IHh1, IHh2)).
       exact (comp_irrelevant_iota_guard d h1 h2
         (normal_derivation_comp_comparison_sound hEta h1) IHh1 IHh2 e). }
-  (* a projected field, the one statement left open *)
-  intros T ht. eapply hProj; eassumption.
+  (* a projected field: the constructor's own walk types it *)
+  intros T ht. eapply (projected_field_retyping wfΣ hInj); eassumption.
 Qed.
 
 (** Comparison soundness for the computational relation.  The two terms are
@@ -3412,6 +3413,27 @@ Proof.
     (normal_ctx_bridge_refl (typing_wf_local htA)) ht hu hAs hAs' htA huA
     e htA (normal_derivation_comp_residuals hEta ht)
     (normal_derivation_comp_residuals hEta hu)).
+Qed.
+
+(** Both named statements of the reduction layer, as theorems.  A consumer
+    below comparison soundness takes them as hypotheses; here they are
+    discharged, so nothing in this development assumes either. *)
+Theorem comp_irrelevant_iota_guard_conversion (hEta : RecordEtaInstantiation) :
+  IrrelevantIotaGuardConversion Σ.
+Proof.
+  intros Γ ci p c brs d nl nr hL hR e T ht.
+  exact (comp_irrelevant_iota_guard d hL hR
+    (normal_derivation_comp_comparison_sound hEta hL)
+    (normal_derivation_comp_residuals hEta hL)
+    (normal_derivation_comp_residuals hEta hR) e T ht).
+Qed.
+
+Theorem comp_whred_comparison_sound (hEta : RecordEtaInstantiation)
+    {Γ t u T} (hr : whred Σ Γ t u) :
+  typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
+Proof.
+  exact (comp_residuals_whred_sound wfΣ hInj hr
+    (normal_derivation_comp_residuals hEta hr)).
 Qed.
 
 (** ** The term level, assembled for the nodes it covers *)
@@ -3482,3 +3504,5 @@ Print Assumptions ComputationalComparison.normal_derivation_comp_comparison_soun
 Print Assumptions ComputationalComparison.comp_irrelevant_iota_guard.
 Print Assumptions ComputationalComparison.normal_derivation_comp_residuals.
 Print Assumptions ComputationalComparison.comp_deep_normal_comparison_sound.
+Print Assumptions ComputationalComparison.comp_irrelevant_iota_guard_conversion.
+Print Assumptions ComputationalComparison.comp_whred_comparison_sound.
