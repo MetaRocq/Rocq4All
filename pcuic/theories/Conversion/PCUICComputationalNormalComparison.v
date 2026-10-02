@@ -42,7 +42,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICConversionChain PCUICConversionBoundary PCUICClosedTyp PCUICTelescopeWf
   PCUICSigmaCalculus PCUICCtxInst PCUICSubslet PCUICSubstitution
   PCUICContextSubst PCUICAnnotatedProjection PCUICProjectionConversion
-  PCUICAnnotatedValidity PCUICAnnotatedSpine.
+  PCUICAnnotatedTypingBoundary PCUICAnnotatedSpine.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp PCUICRenameTyp
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
@@ -2078,7 +2078,7 @@ Proof.
   { eapply conv_ctx_trans; [exact hwLp|exact hwΞ|exact (fst hmΞ)|].
     apply conv_ctx_sym; [exact hwΓΞ|exact hwΞ|exact hccΞ]. }
   (* the scrutinees are compared by irrelevance, which the declaration gives *)
-  destruct (annotated_validity htcL) as [sI hI].
+  destruct (annotated_typing_boundary htcL) as [sI hI].
   pose proof (annotated_ind_node_sort wfΣ hdL hI) as hIsort.
   pose proof (annotated_ind_is_irrelevant wfΣ hdL hrel hI) as hirr.
   pose proof (@cumul_ctx_inst_impl _ (fun Δ0 t0 u0 A0 =>
@@ -2301,7 +2301,7 @@ Proof.
     dL.(ic_idecl) p p2 dL.(ic_idecl).(ind_ctors) 0 brs brs2 nbs nbs2
     hbrsL hbrsR hm resbrsL resbrsR eBrs hbrsS hbcL hbcR hbtyL hbtyR).
   (* the scrutinees, by irrelevance *)
-  destruct (annotated_validity htcL) as [sI hI].
+  destruct (annotated_typing_boundary htcL) as [sI hI].
   pose proof (annotated_ind_node_sort wfΣ hdL hI) as hIsort.
   pose proof (annotated_ind_is_irrelevant wfΣ hdL dL.(ic_relevance) hI)
     as hirr.
@@ -3164,9 +3164,9 @@ Proof.
   destruct (declared_constructor_inj hdg hdLg) as [-> [-> ->]].
   destruct (declared_constructor_inj hdg hdRg) as [-> [-> ->]].
   destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
-  (* the two record types are sorted, by validity of the two scrutinees *)
-  destruct (annotated_validity htA) as [SL hindL].
-  destruct (annotated_validity huB) as [SR hindR].
+  (* the two record types are sorted, by the typing boundary of the two scrutinees *)
+  destruct (annotated_typing_boundary htA) as [SL hindL].
+  destruct (annotated_typing_boundary huB) as [SR hindR].
   pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
   destruct (typing_ind_args hindL ind u params eq_refl)
     as [mdA [idA [hdA [cu hpar]]]].

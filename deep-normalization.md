@@ -106,7 +106,7 @@ soundness, completeness or determinism assumption. In particular:
 
 Some rules carry explicit sorting premises, including the sorting of the
 expected universe in the term rules for types. These keep universe levels
-explicit and avoid depending on the deferred validity theorem.
+explicit and avoid depending on the deferred typing-boundary theorem.
 
 `normal_derivation_source_typing` in `PCUICNormalSound.v` now also proves
 the source-typing boundary for **all** term and neutral normalization rules.
@@ -547,7 +547,7 @@ known prefix of that telescope. It handles both the explicit deep let rule
 and an operational zeta step, without requiring an assumption-only context.
 
 `deep_ind_params_subslet_at` applies this extraction to a sorted inductive
-application. With the existing validity theorem,
+application. With the existing typing-boundary theorem,
 `deep_ind_params_subslet` proves the full `IndParamsStatement` from `wf Σ`
 and `DeepNormalizationIn Σ` alone. No test consistency, constructor
 injectivity, conversion-chain lemma, or specification-boundary premise is
@@ -571,7 +571,7 @@ soundness. Their hypotheses remain explicit:
 
 [`PCUICAlgoConvRecord.v`](pcuic/theories/Conversion/PCUICAlgoConvRecord.v)
 proves record-eta congruence from those two telescope facts. It derives
-inductive-spine inversion from the existing validity theorem and proves
+inductive-spine inversion from the existing typing-boundary theorem and proves
 `prod_telescope_conv_spine`, including the let case. Application congruence
 then uses the shared `cumul_spine_App` lemma. The former separate
 `record_eta_ctor_spine` hypothesis is eliminated.
@@ -886,7 +886,7 @@ normal forms.
 
 No new axiom or admitted proof is introduced. `Print Assumptions` reports
 inherited Rocq primitive assumptions, `guard_checking`, and, for proofs using
-global validity or context conversion, the existing `guard_checking_correct`
+global the typing boundary or context conversion, the existing `guard_checking_correct`
 axiom. Open mathematical obligations remain visible theorem parameters;
 they are not discharged by this axiom audit.
 

@@ -685,7 +685,7 @@ right node's product by `type_Prod` does need it, and `wf_local` stores a
 declaration's sort existentially, so the relevance cannot be read back off the
 context. `cumul_App` therefore gained the premise, which its two sibling
 congruences `cumul_Prod` and `cumul_Lambda` already had. The alternative, sorting
-the left product by validity and inverting it, would have pulled in
+the left product by the typing boundary and inverting it, would have pulled in
 `PCUICValidity.v` and an inversion lemma for one premise.
 
 So the answer to what the direct induction costs is: the block from
@@ -1211,7 +1211,7 @@ definition's type at an existentially quantified sort, while a definition record
 one. It is the same criterion that gave `type_App` the binder's judgement and
 `wf_local` the declaration's sort, and it now holds at every node.
 
-Validity is not a way round it. In the `tLetIn` case it gives the SORTING of the
+The typing boundary is not a way round it. In the `tLetIn` case it gives the SORTING of the
 body's type and not the comparison of the two substituted copies, which is what
 `cumul_LetIn` asks for; and going round `cumul_LetIn` through `cumul_zeta` and
 transitivity leaves the two zeta reducts at `(A{0 := b}).[σ]` and
@@ -1219,12 +1219,12 @@ transitivity leaves the two zeta reducts at `(A{0 := b}).[σ]` and
 comparison again.
 
 What this bought is that the block needs nothing beyond itself, as the
-measurement predicted. `Typing/PCUICSubstCongr.v` used to reach validity for the
+measurement predicted. `Typing/PCUICSubstCongr.v` used to reach the typing boundary for the
 `tLetIn` case and `PCUICWfUniverses.v` for `conv_subst0`'s `wf_sort`; it now
 imports the ported prefix and nothing else. `conv_subst0` is a corollary of
 `typing_subst_congr_list` at a substitution list of length one, and
 `conv_subst_proj_of_ind_params`, whose other two ingredients are theorems of the
-projection-validity layer, moved to `PCUICValidityFull.v` beside its sibling
+projection-typing-boundary layer, moved to `PCUICValidityFull.v` beside its sibling
 `validity_proj_of_ind_params`.
 
 `PCUICConversionBoundary.v` has moved to just after `Typing/PCUICSubstCongr.v` and
@@ -1260,7 +1260,7 @@ not give for free, and they are what `PCUICOpenStatementsCore.v` already names.
 
 The remaining congruences each need one layer the port has not reached:
 `cumul_Const`, `cumul_Ind` and `cumul_Construct` need
-`typing_univ_instance_congr_decl`, `cumul_Proj` needs the projection-validity
+`typing_univ_instance_congr_decl`, `cumul_Proj` needs the projection-the typing boundary
 layer (the right endpoint asks for `c'` at `tInd ... u args'`, and the only route
 from `args` is `cumul_Ind` over the inductive's TELESCOPE while the rule's walk is
 over `ind_params` alone, so it needs the record's index list to be empty, which is

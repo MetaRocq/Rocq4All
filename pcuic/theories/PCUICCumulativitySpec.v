@@ -877,7 +877,7 @@ Inductive cumulSpec0 {cf : checker_flags}
        the right-hand head at it, and [type_Prod] does need it.  It cannot be
        read back off the context either, since [wf_local] stores a
        declaration's sort existentially.  Without this premise the case would
-       have to sort the left product by validity and invert it. *)
+       have to sort the left product by the typing boundary and invert it. *)
     lift_typing typing Σ Γ (j_vass_s na A sA) ->
     Σ ;;; Γ ⊢ A ≤s[Conv] A' : tSort sA ->
     Σ ;;; Γ ,, vass na sA A ⊢ B ≤s[Conv] B' : tSort sB ->

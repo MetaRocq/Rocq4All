@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Validity follows from the annotations and declaration checking, without
+(** The typing boundary follows from the annotations and declaration checking, without
     the conversion boundary or normalization. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -11,7 +11,7 @@ From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 
-Theorem annotated_validity {cf : checker_flags} {Σ : global_env_ext}
+Theorem annotated_typing_boundary {cf : checker_flags} {Σ : global_env_ext}
     {wfΣ : wf Σ} {Γ t T} :
   Σ ;;; Γ |- t : T -> ∑ s, Σ ;;; Γ |- T : tSort s.
 Proof.
