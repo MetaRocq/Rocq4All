@@ -1,0 +1,396 @@
+(* Distributed under the terms of the MIT license. *)
+(** Renaming deep normal forms, and invariance of their comparison.
+
+    This is the first layer of the renaming transport the completeness proof
+    of [PCUICNormalComplete.v] needs: a binding congruence compares two bodies
+    under two declarations, so the reduction and the normalization of a body
+    have to be weakened along [lift0 1], and the comparison the irrelevant
+    iota rule performs has to keep its outcome when that happens.  Nothing
+    here mentions [certified_derivation]: it is the combinatorics of
+    [normal_form] alone, which is why it needs no typing and no environment.
+
+    The renaming is INJECTIVE throughout.  A renaming that merged two
+    variables would identify two [nfRel] forms the comparator distinguishes,
+    and the neutrality side condition of the irrelevant iota rule is a
+    comparison that came out FALSE, so it would stop being neutral.
+
+    The shifts follow the binders the forms record: one for a product's
+    codomain, a lambda's codomain and body, an application's and an argument's
+    codomain; the length of a context form for a branch's type and body and
+    for a case's predicate; the length of a block for each definition's body;
+    and the depth of the single branch of an irrelevant match for its two
+    tests.  [Legacy/Conversion/PCUICNormalRename.v] does the same for the
+    retired relation, on a [normal_form] that carried fewer annotations. *)
+From Stdlib Require Import ssreflect ssrbool.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
+  PCUICSigmaCalculus PCUICRenameDef PCUICEquality.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalForms.
+
+Set Default Goal Selector "!".
+
+(** The length of a [nfCons] list, which is the number of declarations a
+    context form carries and the number of definitions a block carries. *)
+Fixpoint nf_len (n : normal_form) : nat :=
+  match n with
+  | nfCons _ tl => S (nf_len tl)
+  | _ => 0
+  end.
+
+(** The depth at which the tests of an irrelevant match live: the context of
+    its single branch. *)
+Definition nf_tests_depth (brs : normal_form) : nat :=
+  match brs with
+  | nfCons (nfBranch ctx _ _) _ => nf_len ctx
+  | _ => 0
+  end.
+
+Fixpoint rename_nf (f : nat -> nat) (n : normal_form) {struct n} : normal_form :=
+  match n with
+  | nfProof a => nfProof (rename_nf f a)
+  | nfRel i => nfRel (f i)
+  | nfSort s => nfSort s
+  | nfProd r sa sb a b =>
+      nfProd r sa sb (rename_nf f a) (rename_nf (shiftn 1 f) b)
+  | nfLambda r sa sb a b t =>
+      nfLambda r sa sb (rename_nf f a) (rename_nf (shiftn 1 f) b)
+        (rename_nf (shiftn 1 f) t)
+  | nfConst c u => nfConst c (rename_nf f u)
+  | nfInd i u a => nfInd i (rename_nf f u) (rename_nf f a)
+  | nfConstruct i k u a => nfConstruct i k (rename_nf f u) (rename_nf f a)
+  | nfApp r sa sb g a b t =>
+      nfApp r sa sb (rename_nf f g) (rename_nf f a) (rename_nf (shiftn 1 f) b)
+        (rename_nf f t)
+  | nfCase i np r ps u a ctx p bs c ts =>
+      nfCase i np r ps (rename_nf f u) (rename_nf f a)
+        ((fix rctx (l : normal_form) : normal_form :=
+            match l with
+            | nfCons x tl =>
+                nfCons (match x with
+                        | nfAssum r' s' t => nfAssum r' s'
+                            (rename_nf (shiftn (nf_len tl) f) t)
+                        | nfDef r' s' t b => nfDef r' s'
+                            (rename_nf (shiftn (nf_len tl) f) t)
+                            (rename_nf (shiftn (nf_len tl) f) b)
+                        | x => rename_nf f x
+                        end) (rctx tl)
+            | x => rename_nf f x
+            end) ctx)
+        (rename_nf (shiftn (nf_len ctx) f) p)
+        (rename_nf f bs) (rename_nf f c)
+        (rename_nf (shiftn (nf_tests_depth bs) f) ts)
+  | nfProj pr u pars fs c =>
+      nfProj pr (rename_nf f u) (rename_nf f pars) fs (rename_nf f c)
+  | nfFix i ds a =>
+      nfFix i
+        ((fix rmfix (l : normal_form) : normal_form :=
+            match l with
+            | nfCons x tl =>
+                nfCons (match x with
+                        | nfMfix r' k rs t b => nfMfix r' k rs (rename_nf f t)
+                            (rename_nf (shiftn (nf_len ds) f) b)
+                        | x => rename_nf f x
+                        end) (rmfix tl)
+            | x => rename_nf f x
+            end) ds)
+        (rename_nf f a)
+  | nfCoFix i ds a =>
+      nfCoFix i
+        ((fix rmfix (l : normal_form) : normal_form :=
+            match l with
+            | nfCons x tl =>
+                nfCons (match x with
+                        | nfMfix r' k rs t b => nfMfix r' k rs (rename_nf f t)
+                            (rename_nf (shiftn (nf_len ds) f) b)
+                        | x => rename_nf f x
+                        end) (rmfix tl)
+            | x => rename_nf f x
+            end) ds)
+        (rename_nf f a)
+  | nfMfix r k rs t b => nfMfix r k rs (rename_nf f t) (rename_nf f b)
+  | nfBranch ctx t b =>
+      nfBranch
+        ((fix rctx (l : normal_form) : normal_form :=
+            match l with
+            | nfCons x tl =>
+                nfCons (match x with
+                        | nfAssum r' s' t => nfAssum r' s'
+                            (rename_nf (shiftn (nf_len tl) f) t)
+                        | nfDef r' s' t b => nfDef r' s'
+                            (rename_nf (shiftn (nf_len tl) f) t)
+                            (rename_nf (shiftn (nf_len tl) f) b)
+                        | x => rename_nf f x
+                        end) (rctx tl)
+            | x => rename_nf f x
+            end) ctx)
+        (rename_nf (shiftn (nf_len ctx) f) t) (rename_nf (shiftn (nf_len ctx) f) b)
+  | nfAssum r s t => nfAssum r s (rename_nf f t)
+  | nfDef r s t b => nfDef r s (rename_nf f t) (rename_nf f b)
+  | nfUniverse u => nfUniverse u
+  | nfArg r sa sb a b t =>
+      nfArg r sa sb (rename_nf f a) (rename_nf (shiftn 1 f) b) (rename_nf f t)
+  | nfNil => nfNil
+  | nfCons a b => nfCons (rename_nf f a) (rename_nf f b)
+  end.
+
+Definition rename_nf_decl (f : nat -> nat) (k : nat) (x : normal_form) : normal_form :=
+  match x with
+  | nfAssum r' s' t => nfAssum r' s' (rename_nf (shiftn k f) t)
+  | nfDef r' s' t b =>
+      nfDef r' s' (rename_nf (shiftn k f) t) (rename_nf (shiftn k f) b)
+  | x => rename_nf f x
+  end.
+
+Definition rename_nf_ctx (f : nat -> nat) : normal_form -> normal_form :=
+  fix rctx (l : normal_form) : normal_form :=
+    match l with
+    | nfCons x tl => nfCons (rename_nf_decl f (nf_len tl) x) (rctx tl)
+    | x => rename_nf f x
+    end.
+
+Definition rename_nf_def (m : nat) (f : nat -> nat) (x : normal_form) : normal_form :=
+  match x with
+  | nfMfix r' k rs t b =>
+      nfMfix r' k rs (rename_nf f t) (rename_nf (shiftn m f) b)
+  | x => rename_nf f x
+  end.
+
+Definition rename_nf_mfix (m : nat) (f : nat -> nat) : normal_form -> normal_form :=
+  fix rmfix (l : normal_form) : normal_form :=
+    match l with
+    | nfCons x tl => nfCons (rename_nf_def m f x) (rmfix tl)
+    | x => rename_nf f x
+    end.
+
+Lemma rename_nf_case f i np r ps u a ctx p bs c ts :
+  rename_nf f (nfCase i np r ps u a ctx p bs c ts) =
+  nfCase i np r ps (rename_nf f u) (rename_nf f a) (rename_nf_ctx f ctx)
+    (rename_nf (shiftn (nf_len ctx) f) p) (rename_nf f bs) (rename_nf f c)
+    (rename_nf (shiftn (nf_tests_depth bs) f) ts).
+Proof. reflexivity. Qed.
+
+Lemma rename_nf_branch f ctx t b :
+  rename_nf f (nfBranch ctx t b) =
+  nfBranch (rename_nf_ctx f ctx) (rename_nf (shiftn (nf_len ctx) f) t)
+    (rename_nf (shiftn (nf_len ctx) f) b).
+Proof. reflexivity. Qed.
+
+Lemma rename_nf_fix f i ds a :
+  rename_nf f (nfFix i ds a) = nfFix i (rename_nf_mfix (nf_len ds) f ds) (rename_nf f a).
+Proof. reflexivity. Qed.
+
+Lemma rename_nf_cofix f i ds a :
+  rename_nf f (nfCoFix i ds a) =
+  nfCoFix i (rename_nf_mfix (nf_len ds) f ds) (rename_nf f a).
+Proof. reflexivity. Qed.
+
+Fixpoint nf_size (n : normal_form) : nat :=
+  match n with
+  | nfProof a => S (nf_size a)
+  | nfProd _ _ _ a b => S (nf_size a + nf_size b)
+  | nfLambda _ _ _ a b t => S (nf_size a + nf_size b + nf_size t)
+  | nfConst _ u => S (nf_size u)
+  | nfInd _ u a => S (nf_size u + nf_size a)
+  | nfConstruct _ _ u a => S (nf_size u + nf_size a)
+  | nfApp _ _ _ g a b t => S (nf_size g + nf_size a + nf_size b + nf_size t)
+  | nfCase _ _ _ _ u a ctx p bs c ts =>
+      S (nf_size u + nf_size a + nf_size ctx + nf_size p + nf_size bs
+         + nf_size c + nf_size ts)
+  | nfProj _ u pars _ c => S (nf_size u + nf_size pars + nf_size c)
+  | nfFix _ ds a | nfCoFix _ ds a => S (nf_size ds + nf_size a)
+  | nfMfix _ _ _ t b => S (nf_size t + nf_size b)
+  | nfBranch ctx t b => S (nf_size ctx + nf_size t + nf_size b)
+  | nfAssum _ _ t => S (nf_size t)
+  | nfDef _ _ t b => S (nf_size t + nf_size b)
+  | nfArg _ _ _ a b t => S (nf_size a + nf_size b + nf_size t)
+  | nfCons a b => S (nf_size a + nf_size b)
+  | _ => 1
+  end.
+
+Definition injective (f : nat -> nat) := forall i j, f i = f j -> i = j.
+
+Lemma shiftn_injective k f : injective f -> injective (shiftn k f).
+Proof.
+  intros hf i j. rw /shiftn.
+  destruct (Nat.ltb_spec i k), (Nat.ltb_spec j k); intros e; try lia.
+  assert (e' : f (i - k) = f (j - k)) by lia.
+  apply hf in e'. lia.
+Qed.
+
+Lemma nf_eqb_len phi n m : normal_form_eqb phi n m = true -> nf_len n = nf_len m.
+Proof.
+  induction n in m |- *; destruct m; cbn; try congruence.
+  move/andP => [_ h]. f_equal. now apply IHn2.
+Qed.
+
+Lemma nf_len_rename_ctx f l : nf_len (rename_nf_ctx f l) = nf_len l.
+Proof. induction l; cbn; auto. f_equal. exact IHl2. Qed.
+
+Lemma nf_len_rename_mfix m f l : nf_len (rename_nf_mfix m f l) = nf_len l.
+Proof. induction l; cbn; auto. f_equal. exact IHl2. Qed.
+
+Lemma nf_tests_depth_rename f bs :
+  nf_tests_depth (rename_nf f bs) = nf_tests_depth bs.
+Proof.
+  destruct bs; cbn; auto. destruct bs1; cbn; auto.
+  exact (nf_len_rename_ctx f bs1_1).
+Qed.
+
+Lemma nf_tests_depth_eqb phi bs bs' :
+  normal_form_eqb phi bs bs' = true -> nf_tests_depth bs = nf_tests_depth bs'.
+Proof.
+  destruct bs, bs'; cbn; try congruence.
+  move/andP => [h _]. destruct bs1, bs'1; cbn in *; try congruence.
+  move/andP: h => [/andP [h _] _]. now apply (nf_eqb_len phi).
+Qed.
+
+Lemma nf_eqb_nfRel_rename phi f (hf : injective f) i j :
+  normal_form_eqb phi (nfRel (f i)) (nfRel (f j))
+    = normal_form_eqb phi (nfRel i) (nfRel j).
+Proof.
+  cbn. destruct (eqb_spec i j) as [e|e], (eqb_spec (f i) (f j)) as [e'|e'];
+    subst; auto.
+  - congruence.
+  - apply hf in e'. contradiction.
+Qed.
+
+Lemma rename_nf_ctx_cons f x tl :
+  rename_nf_ctx f (nfCons x tl)
+    = nfCons (rename_nf_decl f (nf_len tl) x) (rename_nf_ctx f tl).
+Proof. reflexivity. Qed.
+
+Lemma rename_nf_mfix_cons j f x tl :
+  rename_nf_mfix j f (nfCons x tl)
+    = nfCons (rename_nf_def j f x) (rename_nf_mfix j f tl).
+Proof. reflexivity. Qed.
+
+Lemma nf_size_pos n : 0 < nf_size n.
+Proof. destruct n; cbn; lia. Qed.
+
+Lemma nf_eqb_len_false phi n m :
+  nf_len n <> nf_len m -> normal_form_eqb phi n m = false.
+Proof.
+  intro ne. destruct (normal_form_eqb phi n m) eqn:h; [|reflexivity].
+  exfalso. apply ne. exact (nf_eqb_len _ _ _ h).
+Qed.
+
+Lemma nf_eqb_rename_ctx_false phi f x y :
+  nf_len x <> nf_len y ->
+  normal_form_eqb phi (rename_nf_ctx f x) (rename_nf_ctx f y) = false.
+Proof. intro ne. apply nf_eqb_len_false. rw !nf_len_rename_ctx. exact ne. Qed.
+
+Lemma nf_eqb_rename_mfix_false phi j j' f x y :
+  nf_len x <> nf_len y ->
+  normal_form_eqb phi (rename_nf_mfix j f x) (rename_nf_mfix j' f y) = false.
+Proof. intro ne. apply nf_eqb_len_false. rw !nf_len_rename_mfix. exact ne. Qed.
+
+Lemma nf_eqb_tests_depth_false phi n m :
+  nf_tests_depth n <> nf_tests_depth m -> normal_form_eqb phi n m = false.
+Proof.
+  intro ne. destruct (normal_form_eqb phi n m) eqn:h; [|reflexivity].
+  exfalso. apply ne. exact (nf_tests_depth_eqb _ _ _ h).
+Qed.
+
+Lemma rename_nf_eqb_gen phi k :
+  forall n, nf_size n < k -> forall f m, injective f ->
+  (normal_form_eqb phi (rename_nf f n) (rename_nf f m) = normal_form_eqb phi n m)
+  × (normal_form_eqb phi (rename_nf_ctx f n) (rename_nf_ctx f m)
+       = normal_form_eqb phi n m)
+  × (forall j, normal_form_eqb phi (rename_nf_mfix j f n) (rename_nf_mfix j f m)
+       = normal_form_eqb phi n m).
+Proof.
+  induction k as [|k IH]; intros n hn f m hf; [cbn in hn; lia|].
+  assert (hfs : forall j, injective (shiftn j f)) by (intro; now apply shiftn_injective).
+  assert (main : normal_form_eqb phi (rename_nf f n) (rename_nf f m)
+                   = normal_form_eqb phi n m).
+  { destruct n, m;
+      rw ?rename_nf_case ?rename_nf_branch ?rename_nf_fix ?rename_nf_cofix;
+      cbn [rename_nf]; try reflexivity.
+    all: cbn [nf_size] in hn.
+    all: try rw nf_eqb_nfRel_rename //.
+    all: cbn [normal_form_eqb].
+    all: repeat match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+          rw (fst (IH x ltac:(lia) g y ltac:(auto)))
+      | |- context [normal_form_eqb ?ph (rename_nf_ctx ?g ?x) (rename_nf_ctx ?g ?y)] =>
+          rw (fst (snd (IH x ltac:(lia) g y ltac:(auto))))
+      end.
+    all: try reflexivity.
+    (* The three shapes whose inner shift is the LENGTH of a sub-form: the two
+       blocks, a branch's context, and a case's predicate context.  Equal
+       lengths let the induction hypothesis through; different ones make both
+       sides false, since a comparison of two forms of different length is. *)
+    all: try match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf_mfix (nf_len ?x) ?g ?x)
+                                       (rename_nf_mfix (nf_len ?y) ?g ?y)] =>
+          destruct (Nat.eq_dec (nf_len x) (nf_len y)) as [elen|nelen];
+          [ rw elen (snd (snd (IH x ltac:(lia) g y hf)) (nf_len y))
+          | rw (nf_eqb_len_false ph _ _ nelen)
+               (nf_eqb_rename_mfix_false ph _ _ g _ _ nelen) ]
+      end.
+    all: try match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf (shiftn (nf_len ?x) ?g) _)
+                                       (rename_nf (shiftn (nf_len ?y) ?g) _)] =>
+          destruct (Nat.eq_dec (nf_len x) (nf_len y)) as [elen|nelen];
+          [ rw elen | rw (nf_eqb_len_false ph _ _ nelen) ]
+      end.
+    all: repeat match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+          rw (fst (IH x ltac:(lia) g y ltac:(auto)))
+      end.
+    (* and the one whose shift is the depth of a case's tests *)
+    all: try match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf (shiftn (nf_tests_depth ?x) ?g) _)
+                                       (rename_nf (shiftn (nf_tests_depth ?y) ?g) _)] =>
+          destruct (Nat.eq_dec (nf_tests_depth x) (nf_tests_depth y)) as [edep|nedep];
+          [ rw edep | rw (nf_eqb_tests_depth_false ph _ _ nedep) ]
+      end.
+    all: repeat match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+          rw (fst (IH x ltac:(lia) g y ltac:(auto)))
+      end.
+    all: try reflexivity.
+    all: rw ?andb_false_l ?andb_false_r //. }
+  split; [exact main|split].
+  - destruct n; try (destruct m; [..|rw rename_nf_ctx_cons; cbn; reflexivity]; exact main).
+    destruct m; try (rw rename_nf_ctx_cons; cbn; reflexivity).
+    rw !rename_nf_ctx_cons. cbn [normal_form_eqb nf_size] in hn |- *.
+    destruct (Nat.eq_dec (nf_len n2) (nf_len m2)) as [e|ne].
+    2:{ rw (nf_eqb_len_false phi _ _ ne) (nf_eqb_rename_ctx_false phi f _ _ ne).
+        rw !andb_false_r //. }
+    rw e (fst (snd (IH n2 ltac:(lia) f m2 hf))). f_equal.
+    pose proof (nf_size_pos n2).
+    destruct n1, m1; cbn [rename_nf_decl];
+      try (refine (fst (IH _ _ f _ hf)); cbn [nf_size] in hn |- *; lia);
+      cbn [rename_nf normal_form_eqb nf_size] in hn |- *; try reflexivity.
+    all: repeat match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+          rw (fst (IH x ltac:(lia) g y ltac:(auto)))
+      end.
+    all: reflexivity.
+  - intro j.
+    destruct n; try (destruct m; [..|rw rename_nf_mfix_cons; cbn; reflexivity]; exact main).
+    destruct m; try (rw rename_nf_mfix_cons; cbn; reflexivity).
+    rw !rename_nf_mfix_cons. cbn [normal_form_eqb nf_size] in hn |- *.
+    rw (snd (snd (IH n2 ltac:(lia) f m2 hf)) j). f_equal.
+    pose proof (nf_size_pos n2).
+    destruct n1, m1; cbn [rename_nf_def];
+      try (refine (fst (IH _ _ f _ hf)); cbn [nf_size] in hn |- *; lia);
+      cbn [rename_nf normal_form_eqb nf_size] in hn |- *; try reflexivity.
+    all: repeat match goal with
+      | |- context [normal_form_eqb ?ph (rename_nf ?g ?x) (rename_nf ?g ?y)] =>
+          rw (fst (IH x ltac:(lia) g y ltac:(auto)))
+      end.
+    all: reflexivity.
+Qed.
+
+(** Comparison of normal forms is invariant under an injective renaming.  The
+    injectivity is what keeps [nfRel] apart: a renaming that merged two
+    variables would identify two forms the comparator distinguishes. *)
+Theorem rename_nf_eqb phi f n m : injective f ->
+  normal_form_eqb phi (rename_nf f n) (rename_nf f m) = normal_form_eqb phi n m.
+Proof.
+  intro hf.
+  exact (fst (rename_nf_eqb_gen phi (S (nf_size n)) n ltac:(lia) f m hf)).
+Qed.

@@ -82,6 +82,7 @@ theories/PCUICAlphaAdmissible.v
 theories/Conversion/PCUICAlgoTyping.v
 theories/Conversion/PCUICNormalForms.v
 theories/Conversion/PCUICNormalFormEquality.v
+theories/Conversion/PCUICNormalRenaming.v
 theories/Conversion/PCUICDeepNormal.v
 theories/Conversion/PCUICNormalDerivationTests.v
 theories/Conversion/PCUICDeepNormalDeterminism.v
