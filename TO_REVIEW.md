@@ -523,8 +523,9 @@ soundness on sub-derivations. The third piece the previous plan anticipated,
 soundness of the sort a type derivation records, is not needed at all once the
 rule's sort is the predicate's.
 
-`comp_deep_normal_comparison_sound` now depends on well-formedness, `Property1`
-and `RecordEtaInstantiation`, and on nothing about conversion.
+`comp_deep_normal_comparison_sound` depends at that point on well-formedness,
+`Property1` and `RecordEtaInstantiation`, and on nothing about conversion; the
+last of those is retired below.
 `IrrelevantIotaGuardConversion` survives as a named statement only for the
 consumers that are below comparison soundness and want a reduction's soundness
 without holding the derivation's residuals; it is itself proved, as
@@ -568,6 +569,41 @@ are convertible only at the SAME type, and the two types differ in their
 INDICES, the scrutinee's own against the ones computed from its projections.
 Making those agree is an eta law for proofs, which the theory does not have;
 testing whether they agree is precisely what the rule's guard does.
+
+**2026-10-02: record eta's instantiation is retired, and with it the last
+hypothesis of comparison soundness.** The record eta node compares two record
+values through their expansions, which are constructor NODES applied to the
+parameters and to the projections, so typing one asks for the walk of the
+constructor's telescope that those arguments make. The certificate relation
+never needs it, because its argument walk carries that instantiation as a typing
+premise; the computational walk carries none, so the node had the walk as a
+named hypothesis.
+
+It is a theorem. The projections' own typings are exactly what
+`projection_prefix_subslet` builds, by induction over the fields, but as a
+SUBSTITUTION FOR THE SMASHED context, which is where a projection's declared
+type lives. Reading such a substitution back as a telescope walk is the general
+`ctx_inst_of_smash`: its induction peels the OUTERMOST declaration, because that
+is the telescope's first and the smashed context's last, so an assumption there
+is read off `subslet_app_inv` and the two agree, while a LET is the one
+declaration the smashing removes, and the walk's step for it has to be rebuilt
+from the let's own typing, which is what the `wf_local` premise supplies. The
+other direction, a walk read as a smashed substitution, was already
+`annotated_subslet_smash`, and the two run the same equations backwards.
+
+What is left is bookkeeping about the two orders: a walk's arguments are the
+parameters and then the projections in INCREASING order, while a projection's
+substitution is the projections in decreasing order and then the reversed
+parameters, which is `record_projections_rev`. The record with NO field is
+covered separately, since the environment declares projections only for a record
+that has one: there `eta_record` forces the constructor to have no field either,
+the smashing of its arguments adds nothing, and the parameters' own substitution
+is the whole of it. That is the case eta for unit needs.
+
+So `comp_deep_normal_comparison_sound` now takes well-formedness and
+`Property1`, and nothing else. All three of the statements it used to assume are
+theorems: `comp_record_eta_instantiation`, `comp_irrelevant_iota_guard_conversion`
+and `projected_field_retyping`.
 
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying

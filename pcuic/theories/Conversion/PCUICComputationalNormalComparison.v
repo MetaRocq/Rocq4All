@@ -23,8 +23,8 @@
     the parts it returns in order to feed that induction.  The reduction
     layer's other residual, the typing of a projected field, is
     [projected_field_retyping], proved from the constructor's own telescope.
-    So nothing here is assumed about conversion: what the theorems take beside
-    well-formedness is [Property1] and [RecordEtaInstantiation].
+    So nothing here is assumed: what the theorems take beside well-formedness
+    is [Property1].
 
     The cores of the certificate development that build a conversion out of
     component conversions and typings are reused rather than copied, since they
@@ -3058,16 +3058,15 @@ Qed.
 (** ** Record eta
 
     The node compares two record values through their expansions, which are
-    constructor nodes applied to the parameters and the projections.  One piece
-    of bookkeeping is missing from the branch and is named here rather than
-    assumed silently: that a record value's eta expansion walks its
-    constructor's telescope.  The certificate development never needs it,
-    because its argument walk carries that instantiation as a typing premise;
-    the computational walk carries none, and the projections' own typings are
-    available as a SUBSLET over the smashed fields
-    ([PCUICAnnotatedProjection.projection_prefix_subslet]), so what remains is
-    to turn that subslet into the telescope walk.  Every consumer of this node
-    will discharge it once that is done. *)
+    constructor nodes applied to the parameters and the projections, so typing
+    one asks for the walk of the constructor's telescope that its arguments
+    make.  The certificate development never needs it, because its argument
+    walk carries that instantiation as a typing premise; the computational walk
+    carries none.  It is a theorem:
+    [PCUICAnnotatedProjection.record_eta_instantiation] reads the projections'
+    own typings, which come as a substitution for the SMASHED fields, back as a
+    telescope walk.  The statement is still named here, since the node is
+    stated at it, and discharged just below. *)
 Definition RecordEtaInstantiation : Type :=
   forall Γ ind md id cd u params x S,
     declared_constructor Σ (ind, 0) md id cd ->
@@ -3077,6 +3076,29 @@ Definition RecordEtaInstantiation : Type :=
     ctx_inst (typing Σ) Γ
       (params ++ PCUICCumulativitySpec.record_projections ind md id u params x)
       (List.rev (cstr_telescope ind md cd u)).
+
+(** And it holds: the record's own type gives the parameters' walk and their
+    number, and the expansion's projections are the substitution the declared
+    projections already carry. *)
+Theorem comp_record_eta_instantiation : RecordEtaInstantiation.
+Proof.
+  intros Γ ind md id cd u params x S hd heta hind hx.
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  destruct (typing_ind_args hind ind u params eq_refl)
+    as [md' [id' [hd' [cu hpar]]]].
+  pose proof (hdi := proj1 hd).
+  pose proof hdi as hdig. pose proof hd' as hd'g.
+  unshelve eapply declared_inductive_to_gen in hdig, hd'g; tea.
+  destruct (declared_inductive_inj hdig hd'g) as [-> ->].
+  assert (hlen : #|params| = md.(ind_npars)).
+  { rw (record_params_length wfΣ hdi eindices hind).
+    symmetry.
+    exact (declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 hdi)). }
+  assert (hip : ctx_inst (typing Σ) Γ params
+    (List.rev (subst_instance u md.(ind_params)))).
+  { unfold ind_telescope in hpar. rw eindices /= in hpar. exact hpar. }
+  exact (record_eta_instantiation hd heta cu hx hlen hip).
+Qed.
 
 Lemma comp_deep_normal_whnf_record_inv {Γ t n A nA s}
     (h : deep_normal_whnf Σ Γ t n A nA s) :
@@ -3117,13 +3139,12 @@ Proof.
 Qed.
 
 Theorem comp_whnf_record_comparison {ind u nargs md id cd} :
-  RecordEtaInstantiation ->
   declared_constructor Σ (ind, 0) md id cd ->
   eta_record id = true ->
   comp_args_comparison_sound nargs ->
   CompWhnfComparisonAt (nfConstruct ind 0 (normal_instance u) nargs).
 Proof.
-  intros hEta hd heta hat
+  intros hd heta hat
     Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT hresL hresR.
   destruct m; cbn [normal_form_eqb] in e; try discriminate e.
   pose proof e as eCopy.
@@ -3157,8 +3178,10 @@ Proof.
   destruct (declared_inductive_inj hdig hdAg) as [-> ->].
   destruct (declared_inductive_inj hdig hdBg) as [-> ->].
   (* the arguments of the two expansions, pairwise *)
-  pose proof (hciL := hEta Γ ind md id cdR u params t SL hd heta hindL htA).
-  pose proof (hciR := hEta Δ ind md id cdR v params' w SR hd heta hindR huB).
+  pose proof (hciL := comp_record_eta_instantiation Γ ind md id cdR u params t
+    SL hd heta hindL htA).
+  pose proof (hciR := comp_record_eta_instantiation Δ ind md id cdR v params' w
+    SR hd heta hindR huB).
   pose proof (hpairs := comp_args_pairwise hargsL hargsR hm eArgs hat
     (comp_args_typing_cstr_telescope (typing_wf_local htA) hd cu hciL)
     (comp_args_typing_cstr_telescope (typing_wf_local huB) hd cv hciR)
@@ -3228,14 +3251,13 @@ Proof.
 Qed.
 
 Corollary comp_normal_record_comparison {ind u nargs md id cd} :
-  RecordEtaInstantiation ->
   declared_constructor Σ (ind, 0) md id cd ->
   eta_record id = true ->
   comp_args_comparison_sound nargs ->
   CompNormalComparisonAt (nfConstruct ind 0 (normal_instance u) nargs).
 Proof.
-  intros hEta hd heta hat. apply comp_normal_of_whnf;
-    [reflexivity|exact (comp_whnf_record_comparison hEta hd heta hat)].
+  intros hd heta hat. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_record_comparison hd heta hat)].
 Qed.
 
 (** ** A neutral type
@@ -3342,8 +3364,7 @@ Definition comp_comparison_property (j : normalization_judgment) : Type :=
   end.
 
 Lemma normal_derivation_comp_comparison_sound
-    (hEta : RecordEtaInstantiation) {j} (h : normal_derivation Σ j) :
-  comp_comparison_property j.
+    {j} (h : normal_derivation Σ j) : comp_comparison_property j.
 Proof.
   induction h; cbn [comp_comparison_property] in *; try exact tt;
     try assumption.
@@ -3368,7 +3389,7 @@ Proof.
       destruct n; cbn [proof_form]; try reflexivity.
       exfalso. exact (normal_derivation_comp_proof h3 _ eq_refl). }
   (* record eta, whose bookkeeping is the named statement *)
-  1:{ exact (comp_whnf_record_comparison hEta d e IHh3). }
+  1:{ exact (comp_whnf_record_comparison d e IHh3). }
   (* a neutral form at the weak-head layer *)
   eapply comp_whnf_of_neutral; [|exact IHh2].
   exact (normal_derivation_comp_neutral_nf h2).
@@ -3382,15 +3403,15 @@ Qed.
     induction's own hypotheses.  This is what retires the guard: the
     assumption is replaced by an induction that uses the node's own
     components. *)
-Lemma normal_derivation_comp_residuals (hEta : RecordEtaInstantiation)
-    {j} (h : normal_derivation Σ j) : comp_residuals h.
+Lemma normal_derivation_comp_residuals {j} (h : normal_derivation Σ j) :
+  comp_residuals h.
 Proof.
   induction h; cbn [comp_residuals] in *; try exact tt;
     try solve [repeat split; assumption].
   (* the irrelevant iota guard, from the node's own two type derivations *)
   1:{ refine (_, (IHh1, IHh2)).
       exact (comp_irrelevant_iota_guard d h1 h2
-        (normal_derivation_comp_comparison_sound hEta h1) IHh1 IHh2 e). }
+        (normal_derivation_comp_comparison_sound h1) IHh1 IHh2 e). }
   (* a projected field: the constructor's own walk types it *)
   intros T ht. eapply (projected_field_retyping wfΣ hInj); eassumption.
 Qed.
@@ -3400,7 +3421,7 @@ Qed.
     development reads off its derivations, the typing of each side and the
     sorting of their common type, is supplied here. *)
 Theorem comp_deep_normal_comparison_sound
-    (hEta : RecordEtaInstantiation) {Γ t u A n m nA mA s s'} :
+    {Γ t u A n m nA mA s s'} :
   deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m A mA s' ->
   normal_form_eqb Σ n m = true ->
   comp_sorted_at Γ A s -> comp_sorted_at Γ A s' ->
@@ -3408,32 +3429,30 @@ Theorem comp_deep_normal_comparison_sound
   cumulSpec0 typing Σ Γ Conv t u A.
 Proof.
   intros ht hu e hAs hAs' htA huA.
-  pose proof (normal_derivation_comp_comparison_sound hEta ht) as hs.
+  pose proof (normal_derivation_comp_comparison_sound ht) as hs.
   exact (hs Γ Γ t u A A m nA mA s s' A
     (normal_ctx_bridge_refl (typing_wf_local htA)) ht hu hAs hAs' htA huA
-    e htA (normal_derivation_comp_residuals hEta ht)
-    (normal_derivation_comp_residuals hEta hu)).
+    e htA (normal_derivation_comp_residuals ht)
+    (normal_derivation_comp_residuals hu)).
 Qed.
 
 (** Both named statements of the reduction layer, as theorems.  A consumer
     below comparison soundness takes them as hypotheses; here they are
     discharged, so nothing in this development assumes either. *)
-Theorem comp_irrelevant_iota_guard_conversion (hEta : RecordEtaInstantiation) :
-  IrrelevantIotaGuardConversion Σ.
+Theorem comp_irrelevant_iota_guard_conversion : IrrelevantIotaGuardConversion Σ.
 Proof.
   intros Γ ci p c brs d nl nr hL hR e T ht.
   exact (comp_irrelevant_iota_guard d hL hR
-    (normal_derivation_comp_comparison_sound hEta hL)
-    (normal_derivation_comp_residuals hEta hL)
-    (normal_derivation_comp_residuals hEta hR) e T ht).
+    (normal_derivation_comp_comparison_sound hL)
+    (normal_derivation_comp_residuals hL)
+    (normal_derivation_comp_residuals hR) e T ht).
 Qed.
 
-Theorem comp_whred_comparison_sound (hEta : RecordEtaInstantiation)
-    {Γ t u T} (hr : whred Σ Γ t u) :
+Theorem comp_whred_comparison_sound {Γ t u T} (hr : whred Σ Γ t u) :
   typing Σ Γ t T -> typing Σ Γ u T × cumulSpec0 typing Σ Γ Conv t u T.
 Proof.
   exact (comp_residuals_whred_sound wfΣ hInj hr
-    (normal_derivation_comp_residuals hEta hr)).
+    (normal_derivation_comp_residuals hr)).
 Qed.
 
 (** ** The term level, assembled for the nodes it covers *)
