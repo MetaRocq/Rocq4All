@@ -300,6 +300,37 @@ Lemma forall2_singleton_inv {A B} {R : A -> B -> Prop} {x l y} :
   Forall2 R [x] l -> l = [y] -> R x y.
 Proof. intros h e. subst l. inversion h as [|? ? ? ? r _]. exact r. Qed.
 
+(** The premises of [type_Case], recovered.  A conversion of the result type
+    leaves all of them alone, which is the second case of the induction. *)
+Lemma case_typing_inv {Γ ci p c brs T} :
+  typing Σ Γ (tCase ci p c brs) T ->
+  ∑ indices ps mdecl idecl,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl
+    × typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+        p.(preturn) (tSort ps)
+    × typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices))
+    × case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+        mdecl idecl indices (case_predicate_context ci.(ci_ind) mdecl idecl p)
+    × case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps
+        mdecl idecl
+        (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p) brs.
+Proof.
+  intro h. depind h.
+  - do 4 eexists. refine (_, (_, (_, (_, _)))). all: eassumption.
+  - exact (IHh1 wfΣ).
+Qed.
+
+(** A branch's context agrees with the constructor's up to binder names, which
+    is what the projections the irrelevant reduct emits are indexed by. *)
+Lemma case_branch_alpha {wfl ty Σ' Γ ci p ps md id ptm brs} :
+  case_branch_typing wfl ty Σ' Γ ci p ps md id ptm brs ->
+  All2i (fun i cd br => eq_context_upto_names br.(bcontext)
+                          (cstr_branch_context ci md cd)) 0 id.(ind_ctors) brs.
+Proof.
+  intro h. destruct h as [_ hall].
+  eapply All2i_impl; [exact hall|]. intros i cd br hb. exact (fst hb).
+Qed.
+
 Section OneCase.
 Context {Γ Δ : context} {f : nat -> nat} (hr : nren (Σ := Σ) Γ Δ f).
 Context {ci : case_info} {p : predicate term} {c : term}
@@ -339,6 +370,48 @@ Proof.
   unfold wf_branches in wfb.
   rw d.(ic_one_constructor) in wfb.
   exact (forall2_singleton_inv wfb d.(ic_one_branch)).
+Qed.
+
+(** The branch's context agrees with the constructor's up to names, and is
+    closed under the predicate's parameters.  The first indexes the projections
+    the reduct emits; the second is what [rename_iota_red] asks for. *)
+Lemma ic_alpha :
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd).
+Proof.
+  destruct (case_typing_inv d.(ic_case_typing))
+    as (indices & ps & md' & id' & hd' & _ & _ & _ & hbt).
+  assert (he : md' = md /\ id' = id).
+  { pose proof (hd1 := hd'). pose proof (hd2 := d.(ic_declared)).
+    unshelve eapply declared_inductive_to_gen in hd1; tea.
+    unshelve eapply declared_inductive_to_gen in hd2; tea.
+    exact (declared_inductive_inj hd2 hd1). }
+  destruct he as [-> ->].
+  pose proof (hall := case_branch_alpha hbt).
+  pose proof (ec := f_equal (fun l => nth_error l 0) d.(ic_one_constructor)
+                : nth_error id.(ind_ctors) 0 = Some cd).
+  pose proof (eb := f_equal (fun l => nth_error l 0) d.(ic_one_branch)
+                : nth_error brs 0 = Some br).
+  exact (All2i_nth_error hall ec eb).
+Qed.
+
+Lemma ic_closed_bctx : closedn_ctx #|p.(pparams)| br.(bcontext).
+Proof.
+  destruct (case_typing_inv d.(ic_case_typing))
+    as (indices & ps & md' & id' & hd' & hret & hsc & hside & hbt).
+  assert (hpi : forallb (on_free_vars (shiftnP #|Γ| xpred0))
+                  (p.(pparams) ++ indices)).
+  { pose proof (type_is_open_term hsc) as h. move: h. cbn. trivial. }
+  rw forallb_app in hpi. move/andP: hpi => [] hpars _.
+  destruct (case_open_facts_typing
+              (wf_local_closed_context (typing_wf_local hsc)) hd' hret
+              hside hbt hpars)
+    as [_ _ hbrsf _ _].
+  pose proof (eb := f_equal (fun l => nth_error l 0) d.(ic_one_branch)
+                : nth_error brs 0 = Some br).
+  pose proof (hbr := nth_error_all eb hbrsf).
+  move/andP: hbr => [] hbctx _.
+  rw closedn_ctx_on_free_vars.
+  now rw test_context_k_closed_on_free_vars_ctx in hbctx.
 Qed.
 
 (** The branch's own context and the result's context have the same length,
@@ -428,6 +501,39 @@ Lemma rename_case_data_right :
   ic_right rename_case_data
   = rename (shiftn #|(case_branch_result ci md id p br cd).1| f) (ic_right d).
 Proof. rw /ic_right ic_rename_branch_result /map_pair //. Qed.
+
+(** The reduct an irrelevant match contracts to.  It is an [iota_red] whose
+    arguments are the projections of the scrutinee, so the commutation is
+    [rename_iota_red] over [rename_make_projections_ctx], and what lets the
+    latter apply is that the branch's context agrees with the constructor's. *)
+Lemma rename_case_data_reduct :
+  rename f (ic_reduct d) = ic_reduct rename_case_data.
+Proof.
+  assert (hcbctxlen : #|cstr_branch_context ci.(ci_ind) md cd|
+                    = #|(case_branch_result ci md id p br cd).1|).
+  { exact (eq_trans (eq_sym (All2_length ic_alpha)) ic_branch_len). }
+  assert (hskip : #|skipn 0 (List.rev (make_projections
+            (mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant) c
+            p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
+            (cstr_branch_context ci.(ci_ind) md cd)
+            (case_branch_result ci md id p br cd).1
+            (case_branch_result ci md id p br cd).1))|
+          = context_assumptions br.(bcontext)).
+  { rw skipn_0.
+    exact (make_projections_case_branch_length ci.(ci_ind) md id cd p br
+             (case_predicate_term ci md id p)
+             (mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant) c ic_alpha). }
+  rw /ic_reduct /=.
+  rw (rename_iota_red f p 0 _ br hskip ic_closed_bctx).
+  f_equal. rw map_rev.
+  rw (rename_make_projections_ctx f
+        (mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant) c
+        p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
+        (cstr_branch_context ci.(ci_ind) md cd) _ hcbctxlen).
+  rw -(rename_case_branch_context f ci md id p br cd
+         ic_declared_constructor ic_wf_predicate ic_wf_branch).
+  reflexivity.
+Qed.
 
 Lemma rename_case_data_nren :
   nren (Σ := Σ) (ic_context d) (ic_context rename_case_data)
