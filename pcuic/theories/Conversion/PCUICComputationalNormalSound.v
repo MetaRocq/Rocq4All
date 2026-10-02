@@ -1524,8 +1524,9 @@ Fixpoint elementary_reduction {cf : checker_flags} {Σ : global_env_ext}
      carrying the input's typing as a hypothesis the way the theorem below does.
      See [TO_REVIEW.md]. *)
   | dn_iota_irrel Γ ci p c brs d nl nr _ _ _ =>
-      cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
-        (tSort d.(ic_sort))
+      forall T, typing Σ Γ (tCase ci p c brs) T ->
+        cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+          (tSort d.(ic_sort))
   (* Cofix under a case needs nothing either, but for a different reason: its
      redex is never well typed.  A [case_type] reads the scrutinee as the last
      argument of the motive's spine, so for a motive that depends on it the
@@ -1585,7 +1586,8 @@ Proof.
   - intros _ Ty ht.
     eapply (iota_step_comparison_injective wfΣ hInj); eassumption.
   - intros hguard Ty ht.
-    eapply (irrelevant_iota_step_comparison_sound wfΣ); eassumption.
+    eapply (irrelevant_iota_step_comparison_sound wfΣ);
+      [exact (hguard Ty ht)|exact ht].
   - intros _ Ty ht. exfalso.
     exact (cofix_case_scrutinee_absurd wfΣ hInj ht).
   - intros _ Ty ht.
@@ -1641,8 +1643,13 @@ Definition IrrelevantIotaGuardConversion {cf : checker_flags}
     normal_derivation Σ (nj_type (ic_context d) (ic_left d) nl d.(ic_sort)) ->
     normal_derivation Σ (nj_type (ic_context d) (ic_right d) nr d.(ic_sort)) ->
     normal_form_eqb Σ nl nr = true ->
-    cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
-      (tSort d.(ic_sort)).
+    (* The case node's own typing, which the reduction soundness has in hand
+       wherever this is used.  It is what the two sides' sortings at the guard's
+       sort come from, and those are what the type comparison asks for, so the
+       statement is in the weakest form a discharge can use. *)
+    forall T, typing Σ Γ (tCase ci p c brs) T ->
+      cumulSpec0 typing Σ (ic_context d) Conv (ic_left d) (ic_right d)
+        (tSort d.(ic_sort)).
 
 Definition ProjectedFieldRetyping {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
@@ -1662,7 +1669,7 @@ Lemma normal_derivation_elementary {cf : checker_flags} {Σ : global_env_ext}
     {j} (h : normal_derivation Σ j) : elementary_reduction h.
 Proof.
   induction h; cbn [elementary_reduction]; try exact tt.
-  all: try solve [eapply hGuard; eassumption].
+  all: try solve [intros T ht; eapply hGuard; eassumption].
   all: try solve [intros T ht; eapply hProj; eassumption].
   all: try solve [split; assumption].
   all: assumption.
