@@ -309,8 +309,8 @@ Proof.
   rw closedn_ctx_app in h. move/andP: h => [] hp _. exact hp.
 Qed.
 
-Lemma closed_cstr_telescope {ind md id cd u} :
-  declared_constructor Σ (ind, 0) md id cd ->
+Lemma closed_cstr_telescope {ind k md id cd u} :
+  declared_constructor Σ (ind, k) md id cd ->
   closed_ctx (cstr_telescope ind md cd u).
 Proof.
   intro hd. rw /cstr_telescope.
@@ -335,8 +335,8 @@ Corollary rename_ind_telescope f {ind md id u} :
     = List.rev (ind_telescope md id u).
 Proof. intro hd. exact (rename_closed_telescope f (closed_ind_telescope hd)). Qed.
 
-Corollary rename_cstr_telescope f {ind md id cd u} :
-  declared_constructor Σ (ind, 0) md id cd ->
+Corollary rename_cstr_telescope f {ind k md id cd u} :
+  declared_constructor Σ (ind, k) md id cd ->
   rename_telescope f (List.rev (cstr_telescope ind md cd u))
     = List.rev (cstr_telescope ind md cd u).
 Proof. intro hd. exact (rename_closed_telescope f (closed_cstr_telescope hd)). Qed.
@@ -778,3 +778,162 @@ Proof.
 Qed.
 
 End Cases.
+
+Section Lengths.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+(** An argument walk consumes one argument per assumption of its telescope,
+    which is what the node types read off it. *)
+Lemma certified_derivation_args_length {j} (h : certified_derivation Σ j) :
+  match j with
+  | nj_args _ args Ξ _ => #|args| = context_assumptions Ξ
+  | _ => True
+  end.
+Proof.
+  induction h; cbn in *; auto.
+  all: match goal with
+       | ih : #|_| = context_assumptions (subst_telescope _ _ _) |- _ =>
+           rw context_assumptions_subst_telescope in ih; lia
+       end.
+Qed.
+
+Lemma nj_args_length {Γ args Ξ n} :
+  certified_derivation Σ (nj_args Γ args Ξ n) ->
+  #|args| = context_assumptions Ξ.
+Proof. intro h. exact (certified_derivation_args_length h). Qed.
+
+End Lengths.
+
+Section More.
+Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+Context {Γ Δ : context} {g : nat -> nat} (hr : nren (Σ := Σ) Γ Δ g).
+
+Corollary rename_ind_params_telescope {ind md id u} :
+  declared_inductive Σ ind md id ->
+  rename_telescope g (List.rev (subst_instance u (md.(ind_params) : context)))
+    = List.rev (subst_instance u (md.(ind_params) : context)).
+Proof.
+  intro hd. apply rename_closed_telescope.
+  rw closedn_subst_instance_context. exact (closed_ind_params hd).
+Qed.
+
+(** The extension of the renaming by one assumption, read off the derivation
+    that lives under it.  Every binding rule asks for exactly this. *)
+Lemma nren_vass_of {na s A B nB sB} :
+  certified_derivation Σ (nj_type (Γ ,, vass na s A) B nB sB) ->
+  nren (Σ := Σ) (Γ ,, vass na s A) (Δ ,, vass na s (rename g A)) (shiftn 1 g).
+Proof.
+  intro h.
+  exact (nren_snoc hr (typing_wf_local (deep_type_has_type Σ _ _ _ _ h))).
+Qed.
+
+(** An applied inductive, as a type and as a value.  Its declared telescope is
+    closed, so the argument walk runs over the same telescope on both sides, and
+    the instance the form records is untouched. *)
+Lemma ren_type_ind {i u args md id S nargs} :
+  declared_inductive Σ i md id ->
+  typing Σ Γ (tInd i u args) (tSort S) ->
+  normal_sort_eqb Σ S (id.(ind_sort))@[u] = true ->
+  certified_derivation Σ (nj_args Δ (map (rename g) args)
+    (rename_telescope g (List.rev (ind_telescope md id u))) (rename_nf g nargs)) ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g (tInd i u args))
+    (rename_nf g (nfInd i (normal_instance u) nargs)) S).
+Proof.
+  intros hd ht hs hargs. cbn [rename rename_nf]. rw rename_nf_normal_instance.
+  rw (rename_ind_telescope g hd) in hargs.
+  eapply dn_type_ind; [exact hd| |exact hs|exact hargs].
+  pose proof (h := nren_typing hr ht). cbn in h. exact h.
+Qed.
+
+Lemma ren_normal_ind {i u args md id S U nargs} :
+  declared_inductive Σ i md id ->
+  typing Σ Γ (tInd i u args) (tSort S) ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g (tSort S))
+    (rename_nf g (nfSort S)) U) ->
+  normal_sort_eqb Σ S (id.(ind_sort))@[u] = true ->
+  certified_derivation Σ (nj_args Δ (map (rename g) args)
+    (rename_telescope g (List.rev (ind_telescope md id u))) (rename_nf g nargs)) ->
+  certified_derivation Σ (nj_normal_whnf Δ (rename g (tInd i u args))
+    (rename_nf g (nfInd i (normal_instance u) nargs))
+    (rename g (tSort S)) (rename_nf g (nfSort S)) U).
+Proof.
+  intros hd ht hS hs hargs. cbn [rename rename_nf] in *.
+  rw rename_nf_normal_instance.
+  rw (rename_ind_telescope g hd) in hargs.
+  eapply dn_normal_ind; [exact hd| |exact hS|exact hs|exact hargs].
+  pose proof (h := nren_typing hr ht). cbn in h. exact h.
+Qed.
+
+(** A constructor node: both its own telescope and the type its node builds
+    travel, the first because it is closed and the second by
+    [rename_cstr_node_type]. *)
+Lemma ren_normal_construct {i k u args md id cd v params nI s nargs nT sT} :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  typing Σ Γ (tConstruct i k u args) (tInd i v params) ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g (tInd i v params))
+    (rename_nf g nI) s) ->
+  certified_derivation Σ (nj_args Δ (map (rename g) args)
+    (rename_telescope g (List.rev (cstr_telescope i md cd u))) (rename_nf g nargs)) ->
+  certified_derivation Σ (nj_type Δ (rename g (cstr_node_type i md cd u args))
+    (rename_nf g nT) sT) ->
+  normal_form_eqb Σ nI nT = true ->
+  normal_sort_eqb Σ s sT = true ->
+  certified_derivation Σ (nj_normal_whnf Δ (rename g (tConstruct i k u args))
+    (rename_nf g (nfConstruct i k (normal_instance u) nargs))
+    (rename g (tInd i v params)) (rename_nf g nI) s).
+Proof.
+  intros hd heta ht hI hargs hT hnf hss. cbn [rename rename_nf] in *.
+  rw rename_nf_normal_instance.
+  rw (rename_cstr_telescope g hd) in hargs.
+  assert (hlen : #|args| = context_assumptions (cstr_telescope i md cd u)).
+  { pose proof (hl := nj_args_length hargs).
+    rw length_map context_assumptions_rev in hl. exact hl. }
+  rw (rename_cstr_node_type g hd hlen) in hT.
+  eapply dn_normal_construct;
+    [exact hd|exact heta| |exact hI|exact hargs|exact hT| |exact hss].
+  - pose proof (h := nren_typing hr ht). cbn in h. exact h.
+  - rw (rename_nf_eqb (global_ext_constraints Σ) g nI nT (fst (snd hr))).
+    exact hnf.
+Qed.
+
+(** A neutral projection.  Its parameter telescope is the inductive's
+    parameters, which are closed, and its conclusion type is the declared
+    projection type under the parameters and the scrutinee, which
+    [rename_proj_type] moves. *)
+Lemma ren_neutral_proj {pr u params s c md id cd pd sr nI nparams nc nfield Tc src} :
+  declared_projection Σ pr md id cd pd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  #|params| = md.(ind_npars) ->
+  certified_derivation Σ (nj_whne Δ (rename g (tProj pr u params s c))) ->
+  certified_derivation Σ (nj_type Δ (rename g (tInd pr.(proj_ind) u params))
+    (rename_nf g nI) sr) ->
+  certified_derivation Σ (nj_args Δ (map (rename g) params)
+    (rename_telescope g (List.rev (subst_instance u (md.(ind_params) : context))))
+    (rename_nf g nparams)) ->
+  typing Σ Γ c (tInd pr.(proj_ind) u params) ->
+  certified_derivation Σ (nj_neutral Δ (rename g c) (rename_nf g nc)
+    (rename g Tc) src) ->
+  certified_derivation Σ (nj_type Δ
+    (rename g (subst0 (c :: List.rev params) pd.(proj_type)@[u]))
+    (rename_nf g nfield) s) ->
+  compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
+  (match Tc with tInd _ _ _ => True | _ => False end) ->
+  normal_sort_eqb Σ src sr = true ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tProj pr u params s c))
+    (rename_nf g (nfProj pr (normal_instance u) nparams s nc))
+    (rename g (subst0 (c :: List.rev params) pd.(proj_type)@[u])) s).
+Proof.
+  intros hd hcu hlen hne hI hparams ht hc hfield hcmp hTc hss.
+  rw (rename_proj_type g pr md id cd pd c params u hd hlen) in hfield |- *.
+  cbn [rename rename_nf] in *. rw rename_nf_normal_instance.
+  rw (rename_ind_params_telescope (u := u) (proj1 (proj1 hd))) in hparams.
+  eapply dn_neutral_proj;
+    [exact hd|exact hcu| |exact hne|exact hI|exact hparams| |exact hc
+    |exact hfield|exact hcmp| |exact hss].
+  - rw length_map //.
+  - exact (nren_typing hr ht).
+  - destruct Tc; try contradiction hTc. exact I.
+Qed.
+
+End More.
