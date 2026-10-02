@@ -1487,6 +1487,30 @@ variable's name.
 term; it does not say that convertible terms normalize to equal results.
 That equality is the theorem to prove.
 
+### Where it stands, 2026-10-02
+
+The live development is `Conversion/PCUICNormalComplete.v`, not the
+`PCUICNormalDeep.v` the numbered steps below were written against, and that
+file's own header now carries the detailed account. In summary:
+`comparison_complete_all` closes sixteen of the twenty-eight cases of
+`convSpec0_ind_all`, which is every reduction rule plus the structural rules,
+sorts, proof irrelevance, products given `DeepTypeVassMove`, and the change of
+type given `DeepNormalRetype`, the statement that a term's deep normal form
+does not depend on which of two convertible types it is read at. The twelve
+that remain are the congruences, and they wait on three facts about
+normalization derivations rather than on twelve separate arguments: transport
+across a context extension, which is also what `DeepTypeVassMove` is and which
+the live tree has no lemma for at all; invariance under a change of universe
+instance that `cmp_universe_instance` relates; and the move of an argument
+walk's derivations to the other side's telescope types, which is
+`DeepNormalRetype` at each position. The first of the three is the one with a
+precedent to port: `Legacy/Conversion/PCUICNormalRename.v` proves renaming for
+the retired relation, including invariance of `normal_form_eqb` under an
+injective renaming.
+
+The numbered steps below are kept for the shape of the argument; their file
+names and obligation records refer to the retired development.
+
 1. Discharge the simulation and presentation fields of
    `ClosureObligations` in
    [`PCUICNormalDeep.v`](pcuic/theories/Conversion/PCUICNormalDeep.v).
