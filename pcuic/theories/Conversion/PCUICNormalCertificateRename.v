@@ -676,7 +676,7 @@ Lemma ren_rel {i body} :
                             (rename g (lift0 (S i) body))).
 Proof.
   intro e. cbn [rename].
-  destruct hr as [[wD u] [hi hb]].
+  destruct hr as [[wD u] [hi [hb _]]].
   destruct (nth_error Γ i) as [decl|] eqn:hn; cbn in e; [|discriminate e].
   destruct (u i decl eq_refl hn) as [decl' [hn' [_ [_ hbody]]]].
   injection e as e. rw e in hbody. cbn in hbody.
@@ -934,6 +934,194 @@ Proof.
   - rw length_map //.
   - exact (nren_typing hr ht).
   - destruct Tc; try contradiction hTc. exact I.
+Qed.
+
+(** A product, as a type and as a value.  Its codomain lives under the binder
+    its domain introduces, so the codomain's derivation arrives renamed one
+    level further in, which is what the form records too. *)
+Lemma ren_type_prod {na sA sB A B S nA nB} :
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
+  certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
+    (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g (tProd na sA sB A B))
+    (rename_nf g (nfProd na.(binder_relevance) sA sB nA nB)) S).
+Proof.
+  intros ht hs hA hB. cbn [rename rename_nf].
+  eapply dn_type_prod; [|exact hs|exact hA|exact hB].
+  pose proof (h := nren_typing hr ht). cbn in h. exact h.
+Qed.
+
+Lemma ren_normal_prod {na sA sB A B S U nA nB} :
+  typing Σ Γ (tProd na sA sB A B) (tSort S) ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g (tSort S))
+    (rename_nf g (nfSort S)) U) ->
+  normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
+  certified_derivation Σ (nj_type (Δ ,, vass na sA (rename g A))
+    (rename (shiftn 1 g) B) (rename_nf (shiftn 1 g) nB) sB) ->
+  certified_derivation Σ (nj_normal_whnf Δ (rename g (tProd na sA sB A B))
+    (rename_nf g (nfProd na.(binder_relevance) sA sB nA nB))
+    (rename g (tSort S)) (rename_nf g (nfSort S)) U).
+Proof.
+  intros ht hS hs hA hB. cbn [rename rename_nf] in *.
+  eapply dn_normal_prod; [|exact hS|exact hs|exact hA|exact hB].
+  pose proof (h := nren_typing hr ht). cbn in h. exact h.
+Qed.
+
+(** A context, declaration by declaration.  The form's own shifts are read off
+    its length, and a context form's length is the length of the context it
+    normalizes, so the two agree after the renaming. *)
+Lemma ren_context_assum {Ξ na s A nΞ nA} :
+  certified_derivation Σ (nj_context Δ (rename_context g Ξ)
+    (rename_nf_ctx g nΞ)) ->
+  certified_derivation Σ (nj_type (Δ ,,, rename_context g Ξ)
+    (rename (shiftn #|Ξ| g) A) (rename_nf (shiftn #|Ξ| g) nA) s) ->
+  certified_derivation Σ (nj_context Δ (rename_context g (vass na s A :: Ξ))
+    (rename_nf_ctx g (nfCons (nfAssum na.(binder_relevance) s nA) nΞ))).
+Proof.
+  intros hΞ hA.
+  assert (elen : nf_len nΞ = #|Ξ|).
+  { pose proof (h := nf_len_context hΞ).
+    rw nf_len_rename_ctx rename_context_length in h. exact h. }
+  rw rename_context_snoc0 rename_nf_ctx_cons /rename_nf_decl elen /=.
+  eapply dn_context_assum; [exact hΞ|exact hA].
+Qed.
+
+Lemma ren_context_def {Ξ na s b A nΞ nA nb} :
+  certified_derivation Σ (nj_context Δ (rename_context g Ξ)
+    (rename_nf_ctx g nΞ)) ->
+  certified_derivation Σ (nj_type (Δ ,,, rename_context g Ξ)
+    (rename (shiftn #|Ξ| g) A) (rename_nf (shiftn #|Ξ| g) nA) s) ->
+  certified_derivation Σ (nj_normal (Δ ,,, rename_context g Ξ)
+    (rename (shiftn #|Ξ| g) b) (rename_nf (shiftn #|Ξ| g) nb)
+    (rename (shiftn #|Ξ| g) A) (rename_nf (shiftn #|Ξ| g) nA) s) ->
+  certified_derivation Σ (nj_context Δ
+    (rename_context g (vdef na s b A :: Ξ))
+    (rename_nf_ctx g (nfCons (nfDef na.(binder_relevance) s nA nb) nΞ))).
+Proof.
+  intros hΞ hA hb.
+  assert (elen : nf_len nΞ = #|Ξ|).
+  { pose proof (h := nf_len_context hΞ).
+    rw nf_len_rename_ctx rename_context_length in h. exact h. }
+  rw rename_context_snoc0 rename_nf_ctx_cons /rename_nf_decl elen /=.
+  eapply dn_context_def; [exact hΞ|exact hA|exact hb].
+Qed.
+
+(** Renaming past a lift over a context of the same length is the lift of the
+    renaming.  The block rule reads this. *)
+Lemma rename_lift0_shiftn n f t :
+  rename (shiftn n f) (lift0 n t) = lift0 n (rename f t).
+Proof.
+  rw !lift0_rename !rename_compose. apply rename_ext. intro i.
+  rw /shiftn /rshiftk.
+  destruct (Nat.ltb_spec (n + i) n); [lia|]. do 2 f_equal. lia.
+Qed.
+
+(** An argument walk, argument by argument.  A let consumes no argument and
+    contributes its body to the substitution the tail is taken under. *)
+Lemma ren_args_ass {na s A a args Ξ nA na' nargs} :
+  certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) s) ->
+  certified_derivation Σ (nj_normal Δ (rename g a) (rename_nf g na')
+    (rename g A) (rename_nf g nA) s) ->
+  certified_derivation Σ (nj_args Δ (map (rename g) args)
+    (rename_telescope g (subst_telescope [a] 0 Ξ)) (rename_nf g nargs)) ->
+  certified_derivation Σ (nj_args Δ (map (rename g) (a :: args))
+    (rename_telescope g (vass na s A :: Ξ)) (rename_nf g (nfCons na' nargs))).
+Proof.
+  intros hA ha hargs.
+  rw (rename_subst_telescope g [a] Ξ) in hargs. cbn in hargs.
+  rw rename_telescope_cons /rename_decl /=.
+  eapply dn_args_ass; [exact hA|exact ha|exact hargs].
+Qed.
+
+Lemma ren_args_def {na s b A args Ξ nargs} :
+  certified_derivation Σ (nj_args Δ (map (rename g) args)
+    (rename_telescope g (subst_telescope [b] 0 Ξ)) (rename_nf g nargs)) ->
+  certified_derivation Σ (nj_args Δ (map (rename g) args)
+    (rename_telescope g (vdef na s b A :: Ξ)) (rename_nf g nargs)).
+Proof.
+  intro hargs.
+  rw (rename_subst_telescope g [b] Ξ) in hargs. cbn in hargs.
+  rw rename_telescope_cons /rename_decl /=.
+  eapply dn_args_def. exact hargs.
+Qed.
+
+(** A block of definitions.  Each body lives under the block's own context, so
+    its type is the definition's type lifted over it, and the renaming of that
+    lift is the lift of the renaming. *)
+Lemma ren_mfix_cons {Ξ d ds nty nty_lift nb nds} :
+  certified_derivation Σ (nj_type Δ (rename g d.(dtype)) (rename_nf g nty)
+    d.(dsort)) ->
+  certified_derivation Σ (nj_normal (Δ ,,, rename_context g Ξ)
+    (rename (shiftn #|Ξ| g) d.(dbody)) (rename_nf (shiftn #|Ξ| g) nb)
+    (rename (shiftn #|Ξ| g) (lift0 #|Ξ| d.(dtype)))
+    (rename_nf (shiftn #|Ξ| g) nty_lift) d.(dsort)) ->
+  certified_derivation Σ (nj_mfix Δ (rename_context g Ξ)
+    (map (map_def (rename g) (rename (shiftn #|Ξ| g))) ds)
+    (rename_nf_mfix #|Ξ| g nds)) ->
+  certified_derivation Σ (nj_mfix Δ (rename_context g Ξ)
+    (map (map_def (rename g) (rename (shiftn #|Ξ| g))) (d :: ds))
+    (rename_nf_mfix #|Ξ| g
+      (nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg) d.(dsort) nty nb)
+        nds))).
+Proof.
+  intros hty hb hds.
+  rw rename_nf_mfix_cons /rename_nf_def /=.
+  rw rename_lift0_shiftn in hb.
+  eapply (dn_mfix_cons _ _ _ (map_def (rename g) (rename (shiftn #|Ξ| g)) d));
+    [exact hty| |exact hds].
+  cbn [map_def dtype dbody dsort dname rarg].
+  rw rename_context_length. exact hb.
+Qed.
+
+(** A neutral variable at its declared type.  The declaration the renaming
+    sends it to carries the renamed type and the SAME recorded sort, which is
+    the component [nren] has for exactly this rule. *)
+Lemma ren_neutral_rel {i decl s} :
+  nth_error Γ i = Some decl ->
+  certified_derivation Σ (nj_whne Δ (rename g (tRel i))) ->
+  typing Σ Γ (lift0 (S i) decl.(decl_type)) (tSort s) ->
+  normal_sort_eqb Σ s decl.(decl_sort) = true ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tRel i))
+    (rename_nf g (nfRel i)) (rename g (lift0 (S i) decl.(decl_type))) s).
+Proof.
+  intros hn hne ht hs.
+  pose proof (hty := nren_typing hr ht). cbn in hty.
+  pose proof hr as [[wD u] [hi [hb hsort]]].
+  destruct (u i decl eq_refl hn) as [decl' [hn' [_ [hdty _]]]].
+  assert (esort : decl.(decl_sort) = decl'.(decl_sort)).
+  { pose proof (h := hsort i). rw hn hn' in h. now injection h. }
+  assert (elift : rename g (lift0 (S i) decl.(decl_type))
+                = lift0 (S (g i)) decl'.(decl_type)).
+  { rw !lift0_rename -hdty rename_compose. apply rename_ext.
+    intro x. reflexivity. }
+  cbn [rename rename_nf] in *. rw elift in hty |- *.
+  eapply dn_neutral_rel; [exact hn'|exact hne|exact hty|].
+  rw -esort. exact hs.
+Qed.
+
+(** A neutral constant.  Its declared type is closed, so the renaming is the
+    identity on it. *)
+Lemma ren_neutral_const {c u decl s} :
+  declared_constant Σ c decl ->
+  typing Σ Γ (tConst c u) decl.(cst_type)@[u] ->
+  certified_derivation Σ (nj_whne Δ (rename g (tConst c u))) ->
+  typing Σ Γ decl.(cst_type)@[u] (tSort s) ->
+  certified_derivation Σ (nj_neutral Δ (rename g (tConst c u))
+    (rename_nf g (nfConst c (normal_instance u)))
+    (rename g decl.(cst_type)@[u]) s).
+Proof.
+  intros hd ht hne hs.
+  assert (ety : rename g (subst_instance u decl.(cst_type))
+              = subst_instance u decl.(cst_type)).
+  { apply rename_closed. rw closedn_subst_instance.
+    exact (declared_constant_closed_type hd). }
+  cbn [rename rename_nf] in *. rw rename_nf_normal_instance ety.
+  eapply dn_neutral_const; [exact hd| |exact hne|].
+  - pose proof (h := nren_typing hr ht). cbn in h. rw ety in h. exact h.
+  - pose proof (h := nren_typing hr hs). cbn in h. rw ety in h. exact h.
 Qed.
 
 End More.
