@@ -33,7 +33,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICEquality PCUICAstUtils PCUICCas
   PCUICConversionChain PCUICEndpointTyping PCUICClosedTyp PCUICTelescopeWf
   PCUICSigmaCalculus PCUICCtxInst PCUICSubslet PCUICSubstitution
   PCUICContextSubst PCUICAnnotatedProjection PCUICProjectionConversion
-  PCUICAnnotatedValidity.
+  PCUICAnnotatedValidity PCUICAnnotatedSpine.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp PCUICRenameTyp
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv
@@ -2119,6 +2119,340 @@ Proof.
   exact (conversion_retype wfΣ cstep htT).
 Qed.
 
+(** ** The spine level
+
+    A spine carries a conversion of its two heads along, one application at a
+    time.  The certificate's rule carries the typing of the head at the product
+    its step stores; the computational rule does not, and that typing is
+    recovered from the typing of the WHOLE application instead, by
+    [annotated_mkApps_head] and [inversion_App_parts].  This is also why the
+    walk is given the application's typing rather than the head's: the type a
+    spine ends at is the node's recorded one, and nothing says the application
+    is typed there. *)
+Fixpoint comp_spine_comparison_sound (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons (nfArg _ _ _ nA nB narg) tail =>
+      CompTypeComparisonAt nA × CompTypeComparisonAt nB ×
+      CompNormalComparisonAt narg × comp_spine_comparison_sound tail
+  | _ => Empty_set
+  end.
+
+Definition comp_spine_inv_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_spine Γ h T args n A =>
+      ((n = nfNil -> args = [] × A = T) ×
+       (forall r sa sb nA nB narg rest,
+        n = nfCons (nfArg r sa sb nA nB narg) rest ->
+        ∑ a args0,
+          (args = a :: args0) ×
+          (r = a.(aa_name).(binder_relevance)) ×
+          (sa = a.(aa_sdom)) × (sb = a.(aa_scod)) ×
+          deep_type Σ Γ a.(aa_dom) nA a.(aa_sdom) ×
+          deep_type Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+            a.(aa_cod) nB a.(aa_scod) ×
+          deep_normal Σ Γ a.(aa_arg) narg a.(aa_dom) nA a.(aa_sdom) ×
+          deep_spine Σ Γ
+            (tApp a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
+              h a.(aa_arg))
+            (a.(aa_cod){0 := a.(aa_arg)}) args0 rest A))%type
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_spine_inv {j} (h : normal_derivation Σ j) :
+  comp_spine_inv_property j.
+Proof.
+  induction h; cbn [comp_spine_inv_property] in *; try exact tt.
+  - split; [intros _; exact (eq_refl, eq_refl)|intros; discriminate].
+  - split; [intro eq0; discriminate eq0|].
+    intros r sa sb nA' nB' narg' rest eq0.
+    injection eq0 as <- <- <- <- <- <-.
+    exists a, args. subst rest.
+    refine (eq_refl, (eq_refl, (eq_refl, (eq_refl, (_, (_, (_, _)))))));
+      eassumption.
+Qed.
+
+Theorem comp_spine_comparison Γ Δ :
+  forall nargs nargs' T T' A B args args' f g T0 T0' Tf,
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_spine Σ Γ f T args nargs A ->
+  deep_spine Σ Δ g T' args' nargs' B ->
+  normal_form_eqb Σ nargs nargs' = true ->
+  comp_spine_comparison_sound nargs ->
+  typing Σ Γ (mkApps f args) T0 ->
+  typing Σ Δ (mkApps g args') T0' ->
+  cumulSpec0 typing Σ Γ Conv f g Tf ->
+  cumulSpec0 typing Σ Γ Conv (mkApps f args) (mkApps g args') T0.
+Proof.
+  intro nargs. induction nargs;
+    intros nargs' T T' A B args args' f g T0 T0' Tf
+      hm hL hR e hsound htL0 htR0 cfg;
+    cbn [comp_spine_comparison_sound] in hsound; try solve [destruct hsound].
+  - destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+    destruct ((normal_derivation_comp_spine_inv hL).1 eq_refl) as [-> _].
+    destruct ((normal_derivation_comp_spine_inv hR).1 eq_refl) as [-> _].
+    cbn [mkApps] in htL0 |- *.
+    exact (conversion_retype wfΣ cfg htL0).
+  - destruct nargs'; cbn [normal_form_eqb] in e; try discriminate.
+    destruct nargs1; try solve [destruct hsound].
+    destruct hsound as [hDom [hCod [hArg hrest]]].
+    destruct nargs'1; cbn [normal_form_eqb] in e; try discriminate.
+    apply andb_true_iff in e as [e0 eTail].
+    apply andb_true_iff in e0 as [e1 eArg].
+    apply andb_true_iff in e1 as [e2 eCod].
+    apply andb_true_iff in e2 as [e3 eDom].
+    apply andb_true_iff in e3 as [e4 eSB].
+    apply andb_true_iff in e4 as [eRel eSA].
+    apply eqb_eq in eRel.
+    destruct ((normal_derivation_comp_spine_inv hL).2 _ _ _ _ _ _ _ eq_refl)
+      as [a [args0 [-> [erL [esaL [esbL [hAL [hBL [hargL hspL]]]]]]]]].
+    destruct ((normal_derivation_comp_spine_inv hR).2 _ _ _ _ _ _ _ eq_refl)
+      as [b [args0' [-> [erR [esaR [esbR [hAR [hBR [hargR hspR]]]]]]]]].
+    subst.
+    cbn [mkApps] in htL0, htR0 |- *.
+    (* each head is typed at the product its own node stores, which the
+       application's typing supplies *)
+    destruct (annotated_mkApps_head htL0) as [UL hUL].
+    destruct (annotated_mkApps_head htR0) as [UR hUR].
+    unfold mkApp in hUL, hUR.
+    destruct (inversion_App_parts hUL) as (hjL & hBtyL & htfP & hargTyL).
+    destruct (inversion_App_parts hUR) as (hjR & hBtyR & htgP & hargTyR).
+    pose proof (cfgP := conversion_retype wfΣ cfg htfP).
+    pose proof (hwL := typing_wf_local hBtyL).
+    pose proof (hwR := typing_wf_local hBtyR).
+    pose proof (cA := hDom Γ Δ _ _ _ _ _ hm hAL hAR
+      (ept_vass_typ hjL) (ept_vass_typ hjR) eDom).
+    pose proof (hmCod := normal_ctx_bridge_vass wfΣ hm hwL hwR erR cA eSA).
+    pose proof (cB := hCod _ _ _ _ _ _ _ hmCod hBL hBR hBtyL hBtyR eCod).
+    pose proof (cArg := hArg Γ Δ _ _ _ _ _ _ _ _ _ _ hm hargL hargR
+      (comp_sorted_at_here (ept_vass_typ hjL))
+      (comp_sorted_at_here (ept_vass_typ hjR))
+      hargTyL hargTyR eArg hargTyL).
+    assert (htfApp : typing Σ Γ (mkApp a f) ((aa_cod a){0 := aa_arg a})).
+    { unfold mkApp. eapply type_App;
+        [exact hjL|exact hBtyL|exact htfP|exact hargTyL]. }
+    assert (htgApp : typing Σ Δ (mkApp b g) ((aa_cod b){0 := aa_arg b})).
+    { unfold mkApp. eapply type_App;
+        [exact hjR|exact hBtyR|exact htgP|exact hargTyR]. }
+    pose proof (htgAppΓ := normal_ctx_bridge_typing wfΣ hm htgApp).
+    pose proof (cStep := normal_app_comparison_step_of_result_conv wfΣ Γ
+      (aa_name a) (aa_name b) (aa_sdom a) (aa_sdom b) (aa_scod a) (aa_scod b)
+      (aa_dom a) (aa_dom b) (aa_cod a) (aa_cod b) f g (aa_arg a) (aa_arg b)
+      ((aa_cod a){0 := aa_arg a})
+      hjL hBtyL cA cB cfgP cArg htfApp htgAppΓ erR eSA eSB).
+    exact (IHnargs2 _ _ _ _ _ _ _ _ _ _ _ _ hm hspL hspR eTail hrest
+      htL0 htR0 cStep).
+Qed.
+
+(** ** The block level
+
+    The declared types are compared in the ambient context and the bodies in
+    the block's own, so the types come first: their comparison is what BUILDS
+    the bridge the bodies are compared under.  The typings are the ones a
+    fixed point's typing carries for its block. *)
+Fixpoint comp_mfix_comparison_sound (n : normal_form) : Type :=
+  match n with
+  | nfNil => unit
+  | nfCons (nfMfix _ _ _ nty nb) tail =>
+      CompTypeComparisonAt nty × CompNormalComparisonAt nb ×
+      comp_mfix_comparison_sound tail
+  | _ => Empty_set
+  end.
+
+Definition comp_mfix_inv_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_mfix Γ Ξ defs n =>
+      ((defs = [] -> n = nfNil) ×
+       (forall d ds, defs = d :: ds ->
+        ∑ nty nty_lift nb nds,
+          (n = nfCons (nfMfix d.(dname).(binder_relevance) d.(rarg)
+            d.(dsort) nty nb) nds) ×
+          deep_type Σ Γ d.(dtype) nty d.(dsort) ×
+          deep_normal Σ (Γ ,,, Ξ) d.(dbody) nb
+            (lift0 #|Ξ| d.(dtype)) nty_lift d.(dsort) ×
+          deep_mfix Σ Γ Ξ ds nds))%type
+  | _ => unit
+  end.
+
+Lemma normal_derivation_comp_mfix_inv {j} (h : normal_derivation Σ j) :
+  comp_mfix_inv_property j.
+Proof.
+  induction h; cbn [comp_mfix_inv_property] in *; try exact tt.
+  - split; [reflexivity|intros; discriminate].
+  - split; [intro eq0; discriminate eq0|].
+    intros d0 ds0 eq0. injection eq0 as <- <-.
+    exists nty, nty_lift, nb, nds.
+    refine (eq_refl, (_, (_, _))); eassumption.
+Qed.
+
+Lemma comp_mfix_types_comparison Γ Δ Ξ Ξ' :
+  forall mfix mfix' nds nds',
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_mfix Σ Γ Ξ mfix nds ->
+  deep_mfix Σ Δ Ξ' mfix' nds' ->
+  normal_form_eqb Σ nds nds' = true ->
+  comp_mfix_comparison_sound nds ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Δ) mfix' ->
+  All2 (fun d d' =>
+    cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
+    eq_binder_annot d.(dname) d'.(dname) ×
+    normal_sort_eqb Σ d.(dsort) d'.(dsort) = true) mfix mfix'.
+Proof.
+  induction mfix as [|d ds ih];
+    intros mfix' nds nds' hm hL hR e hsound htyL htyR.
+  - pose proof ((normal_derivation_comp_mfix_inv hL).1 eq_refl) as ->.
+    destruct mfix' as [|d' ds']; [constructor|].
+    destruct ((normal_derivation_comp_mfix_inv hR).2 d' ds' eq_refl)
+      as [nty' [ntyl' [nb' [nds0' [-> _]]]]].
+    discriminate e.
+  - destruct ((normal_derivation_comp_mfix_inv hL).2 d ds eq_refl)
+      as [nty [ntyl [nb [nds0 [-> [hty [hbody hrest]]]]]]].
+    destruct mfix' as [|d' ds'].
+    + pose proof ((normal_derivation_comp_mfix_inv hR).1 eq_refl) as ->.
+      discriminate e.
+    + destruct ((normal_derivation_comp_mfix_inv hR).2 d' ds' eq_refl)
+        as [nty' [ntyl' [nb' [nds0' [-> [hty' [hbody' hrest']]]]]]].
+      cbn [normal_form_eqb] in e.
+      apply andb_true_iff in e as [e0 eTail].
+      apply andb_true_iff in e0 as [e1 eBody].
+      apply andb_true_iff in e1 as [e2 eType].
+      apply andb_true_iff in e2 as [e3 eSort].
+      apply andb_true_iff in e3 as [eRel eRarg].
+      apply eqb_eq in eRel.
+      cbn [comp_mfix_comparison_sound] in hsound.
+      destruct hsound as [hTy [_ hrestSound]].
+      depelim htyL. depelim htyR.
+      destruct o as [_ (sL0 & hdtyL & eL0 & _)]. cbn in hdtyL, eL0. subst sL0.
+      destruct o0 as [_ (sR0 & hdtyR & eR0 & _)]. cbn in hdtyR, eR0. subst sR0.
+      constructor;
+        [|exact (ih ds' nds0 nds0' hm hrest hrest' eTail hrestSound htyL htyR)].
+      exact (hTy Γ Δ _ _ nty' _ _ hm hty hty' hdtyL hdtyR eType,
+        (eRel, eSort)).
+Qed.
+
+Theorem comp_mfix_comparison Γ Δ Ξ Ξ' :
+  forall mfix mfix' nds nds',
+  normal_ctx_bridge Σ Γ Δ ->
+  normal_ctx_bridge Σ (Γ ,,, Ξ) (Δ ,,, Ξ') ->
+  deep_mfix Σ Γ Ξ mfix nds ->
+  deep_mfix Σ Δ Ξ' mfix' nds' ->
+  normal_form_eqb Σ nds nds' = true ->
+  comp_mfix_comparison_sound nds ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Δ) mfix' ->
+  All (on_def_body (lift_typing1 (typing Σ)) Ξ Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) Ξ' Δ) mfix' ->
+  All2 (fun d d' =>
+    cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ×
+    cumulSpec0 typing Σ (Γ ,,, Ξ) Conv d.(dbody) d'.(dbody)
+      (lift0 #|Ξ| d.(dtype)) ×
+    d.(rarg) = d'.(rarg) ×
+    eq_binder_annot d.(dname) d'.(dname) ×
+    compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix'.
+Proof.
+  induction mfix as [|d ds ih];
+    intros mfix' nds nds' hm hmΞ hL hR e hsound htyL htyR hbodL hbodR.
+  - pose proof ((normal_derivation_comp_mfix_inv hL).1 eq_refl) as ->.
+    destruct mfix' as [|d' ds']; [constructor|].
+    destruct ((normal_derivation_comp_mfix_inv hR).2 d' ds' eq_refl)
+      as [nty' [ntyl' [nb' [nds0' [-> _]]]]].
+    discriminate e.
+  - destruct ((normal_derivation_comp_mfix_inv hL).2 d ds eq_refl)
+      as [nty [ntyl [nb [nds0 [-> [hty [hbody hrest]]]]]]].
+    destruct mfix' as [|d' ds'].
+    + pose proof ((normal_derivation_comp_mfix_inv hR).1 eq_refl) as ->.
+      discriminate e.
+    + destruct ((normal_derivation_comp_mfix_inv hR).2 d' ds' eq_refl)
+        as [nty' [ntyl' [nb' [nds0' [-> [hty' [hbody' hrest']]]]]]].
+      cbn [normal_form_eqb] in e.
+      apply andb_true_iff in e as [e0 eTail].
+      apply andb_true_iff in e0 as [e1 eBody].
+      apply andb_true_iff in e1 as [e2 eType].
+      apply andb_true_iff in e2 as [e3 eSort].
+      apply andb_true_iff in e3 as [eRel eRarg].
+      apply eqb_eq in eRel. apply eqb_eq in eRarg.
+      cbn [comp_mfix_comparison_sound] in hsound.
+      destruct hsound as [hTy [hBody hrestSound]].
+      depelim htyL. depelim htyR. depelim hbodL. depelim hbodR.
+      destruct o as [_ (sL0 & hdtyL & eL0 & _)]. cbn in hdtyL, eL0. subst sL0.
+      destruct o0 as [_ (sR0 & hdtyR & eR0 & _)]. cbn in hdtyR, eR0. subst sR0.
+      pose proof (unlift_TermTyp o1) as hbL. cbn in hbL.
+      pose proof (unlift_TermTyp o2) as hbR. cbn in hbR.
+      pose proof (weakening Σ Γ Ξ d.(dtype) (tSort d.(dsort)) wfΣ
+        (typing_wf_local hbL) hdtyL) as hliftL. cbn in hliftL.
+      pose proof (weakening Σ Δ Ξ' d'.(dtype) (tSort d'.(dsort)) wfΣ
+        (typing_wf_local hbR) hdtyR) as hliftR. cbn in hliftR.
+      constructor;
+        [|exact (ih ds' nds0 nds0' hm hmΞ hrest hrest' eTail hrestSound
+            htyL htyR hbodL hbodR)].
+      refine (hTy Γ Δ _ _ nty' _ _ hm hty hty' hdtyL hdtyR eType,
+        (_, (eRarg, (eRel, _)))).
+      * exact (hBody (Γ ,,, Ξ) (Δ ,,, Ξ') _ _ _ _ nb' ntyl ntyl' _ _ _
+          hmΞ hbody hbody'
+          (comp_sorted_at_here hliftL) (comp_sorted_at_here hliftR)
+          hbL hbR eBody hbL).
+      * now apply normal_sort_eqb_spec.
+Qed.
+
+(** ** The fixed point node *)
+Lemma comp_neutral_fix_inv {Γ t idx nds nargs T s} :
+  deep_neutral Σ Γ t (nfFix idx nds nargs) T s ->
+  ∑ mfix decl args A',
+    (t = mkApps (tFix mfix idx) args) ×
+    nth_error mfix idx = Some decl ×
+    deep_mfix Σ Γ (fix_context mfix) mfix nds ×
+    deep_spine Σ Γ (tFix mfix idx) decl.(dtype) args nargs A'.
+Proof.
+  intro h. unfold deep_neutral in h.
+  dependent induction h; eauto; try congruence.
+  injection H; intros; subst.
+  exists mfix, decl, args, A.
+  refine (eq_refl, (_, (_, _))); eassumption.
+Qed.
+
+Theorem comp_neutral_fix_comparison {idx nds nargs} :
+  comp_mfix_comparison_sound nds ->
+  comp_spine_comparison_sound nargs ->
+  CompNeutralComparisonAt (nfFix idx nds nargs).
+Proof.
+  intros hdefsS hargsS Γ Δ t w A B s s' m T T' hm ht hw e htT hwT'.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  apply andb_true_iff in e as [e0 eArgs].
+  apply andb_true_iff in e0 as [eIdx eDefs].
+  apply eqb_eq in eIdx. subst index.
+  destruct (comp_neutral_fix_inv ht) as
+    [mfix [decl [args [AL [-> [hnth [hmfL hspL]]]]]]].
+  destruct (comp_neutral_fix_inv hw) as
+    [mfix' [decl' [args' [AR [-> [hnth' [hmfR hspR]]]]]]].
+  (* the two blocks' premises, from the two nodes' typings *)
+  destruct (annotated_mkApps_head htT) as [UL hFixL].
+  destruct (annotated_mkApps_head hwT') as [UR hFixR].
+  destruct (typing_fix_block hFixL) as [hgL [htyL [hbodL hwfL]]].
+  destruct (typing_fix_block hFixR) as [hgR [htyR [hbodR hwfR]]].
+  pose proof (hwΓ := typing_wf_local htT).
+  pose proof (hwΔ := typing_wf_local hwT').
+  pose proof (hFixRΓ := normal_ctx_bridge_typing wfΣ hm
+    (type_Fix Σ Δ mfix' idx decl' hwΔ hgR hnth' htyR hbodR hwfR)).
+  destruct (typing_fix_block hFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ hwfRΓ]]].
+  (* the two blocks, definition by definition *)
+  pose proof (htypes := comp_mfix_types_comparison Γ Δ _ _
+    mfix mfix' nds m1 hm hmfL hmfR eDefs hdefsS htyL htyR).
+  pose proof (hbridge := normal_ctx_bridge_fix_context wfΣ Γ Δ mfix mfix' hm
+    (wf_local_fix_context hwΓ hbodL) (wf_local_fix_context hwΔ hbodR)
+    htypes).
+  pose proof (hblock := comp_mfix_comparison Γ Δ
+    (fix_context mfix) (fix_context mfix') mfix mfix' nds m1
+    hm hbridge hmfL hmfR eDefs hdefsS htyL htyR hbodL hbodR).
+  pose proof (cFix := cumul_Fix typing Σ Γ Conv mfix mfix' idx decl
+    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hblock).
+  (* and the congruence is carried along the two spines *)
+  exact (comp_spine_comparison Γ Δ nargs m2
+    decl.(dtype) decl'.(dtype) AL AR args args'
+    (tFix mfix idx) (tFix mfix' idx) T T' _
+    hm hspL hspR eArgs hargsS htT hwT' cFix).
+Qed.
+
 (** ** The term level, assembled for the nodes it covers *)
 Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
 Proof.
@@ -2174,3 +2508,6 @@ Print Assumptions ComputationalComparison.comp_branches_comparison.
 Print Assumptions ComputationalComparison.comp_neutral_case_comparison.
 Print Assumptions ComputationalComparison.comp_neutral_case_empty_comparison.
 Print Assumptions ComputationalComparison.comp_neutral_case_irrel_comparison.
+Print Assumptions ComputationalComparison.comp_spine_comparison.
+Print Assumptions ComputationalComparison.comp_mfix_comparison.
+Print Assumptions ComputationalComparison.comp_neutral_fix_comparison.
