@@ -2453,6 +2453,536 @@ Proof.
     hm hspL hspR eArgs hargsS htT hwT' cFix).
 Qed.
 
+(** ** The applied inductive, as a type and as a term
+
+    Its arguments are compared by the argument level, and the walk the
+    congruence wants is the one the node's own typing records.  The node stores
+    the declaration, the instance's consistency and the sort equation, so what
+    is read off the typing is only the instantiation. *)
+Lemma comp_deep_type_whnf_ind_inv {Γ T i nu nargs S} :
+  deep_type_whnf Σ Γ T (nfInd i nu nargs) S ->
+  ∑ u args mdecl idecl,
+    (T = tInd i u args) × (nu = normal_instance u) ×
+    declared_inductive Σ i mdecl idecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
+    deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs.
+Proof.
+  intro h. unfold deep_type_whnf in h.
+  depelim h; try discriminate.
+  - match goal with
+    | H : nfInd _ _ _ = nfInd _ _ _ |- _ => injection H as ei enu enargs
+    end.
+    subst nu nargs i.
+    exists u, args, mdecl, idecl.
+    exact (eq_refl, (eq_refl, (d, (c, (e, h))))).
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfInd _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_type_ind_comparison {i u nargs} :
+  comp_args_comparison_sound nargs ->
+  CompTypeComparisonAt (nfInd i (normal_instance u) nargs).
+Proof.
+  intros hat Γ Δ A B m S S' hm hA hB htA htB e.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [ei eInst].
+  apply eqb_eq in ei. subst name.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (comp_deep_type_split hA) as [A' [hRedA hA'whnf]].
+  destruct (comp_deep_type_split hB) as [B' [hRedB hB'whnf]].
+  destruct (comp_deep_red_type_conv hRedA htA) as [htA' cAA'].
+  destruct (comp_deep_red_type_conv hRedB htB) as [htB' cBB'].
+  destruct (comp_deep_type_whnf_ind_inv hA'whnf)
+    as [u0 [args [mdL [idL [-> [eu0 [hdL [cuL [eSL hargsL]]]]]]]]].
+  apply normal_instance_injective in eu0. subst u0.
+  destruct (comp_deep_type_whnf_ind_inv hB'whnf)
+    as [v0 [args' [mdR [idR [-> [ev0 [hdR [cuR [eSR hargsR]]]]]]]]].
+  apply normal_instance_injective in ev0. subst v0.
+  destruct (typing_ind_args htA' i u args eq_refl)
+    as [mdL' [idL' [hdL' [cuL' hiL]]]].
+  assert (mdL' = mdL /\ idL' = idL) as [-> ->].
+  { pose proof hdL' as hx. unshelve eapply declared_inductive_to_gen in hx; tea.
+    pose proof hdL as hy. unshelve eapply declared_inductive_to_gen in hy; tea.
+    pose proof (declared_inductive_inj hx hy). intuition congruence. }
+  destruct (typing_ind_args htB' i v args' eq_refl)
+    as [mdR' [idR' [hdR' [cuR' hiR]]]].
+  assert (mdR' = mdR /\ idR' = idR) as [-> ->].
+  { pose proof hdR' as hx. unshelve eapply declared_inductive_to_gen in hx; tea.
+    pose proof hdR as hy. unshelve eapply declared_inductive_to_gen in hy; tea.
+    pose proof (declared_inductive_inj hx hy). intuition congruence. }
+  assert (mdR = mdL /\ idR = idL) as [-> ->].
+  { pose proof hdL as hx. unshelve eapply declared_inductive_to_gen in hx; tea.
+    pose proof hdR as hy. unshelve eapply declared_inductive_to_gen in hy; tea.
+    pose proof (declared_inductive_inj hy hx). intuition congruence. }
+  pose proof (hargs := comp_args_cumul_ctx_inst hm hargsL hargsR eArgs hat
+    (comp_args_typing_ind_telescope (typing_wf_local htA') hdL cuL hiL)
+    (comp_args_typing_ind_telescope (typing_wf_local htB') hdR cuR hiR)).
+  pose proof (@cumul_ctx_inst_impl _ (fun Δ0 t0 u0 A0 =>
+    cumulSpec0 typing Σ Δ0 Conv t0 u0 A0) Γ Γ _ _ _ hargs
+    (fun t0 u0 A0 hx => hx.1)) as hargsPlain.
+  pose proof (cMid := normal_ind_comparison_from_args wfΣ
+    (typing_wf_local htA') hdL cuL cuR htA' eSL
+    (proj1 (normal_instance_eqb_spec Σ u v) eInst) hargsPlain).
+  pose proof (normal_ctx_bridge_cumul wfΣ hm cBB') as cBB'Γ.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cMid).2 as htB'Γ.
+  assert (cB'B : cumulSpec0 typing Σ Γ Conv (tInd i v args') B (tSort S'))
+    by now apply cumul_Sym.
+  pose proof (normal_conversion_retype_sort wfΣ htB'Γ cB'B) as cB'Br.
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cAA'|].
+  eapply cumul_Trans; [exact (typing_closed_context htA)|exact cMid|
+    exact cB'Br].
+Qed.
+
+Lemma comp_deep_normal_whnf_ind_inv {Γ t i nu nargs A nA s} :
+  deep_normal_whnf Σ Γ t (nfInd i nu nargs) A nA s ->
+  ∑ u args mdecl idecl S,
+    (t = tInd i u args) × (nu = normal_instance u) ×
+    (A = tSort S) × (nA = nfSort S) ×
+    declared_inductive Σ i mdecl idecl ×
+    consistent_instance_ext Σ mdecl.(ind_universes) u ×
+    normal_sort_eqb Σ S idecl.(ind_sort)@[u] = true ×
+    deep_args Σ Γ args (List.rev (ind_telescope mdecl idecl u)) nargs.
+Proof.
+  intro h. unfold deep_normal_whnf in h.
+  depelim h; try discriminate.
+  - match goal with
+    | H : nfInd _ _ _ = nfInd _ _ _ |- _ => injection H as ei enu enargs
+    end.
+    subst nu nargs i.
+    exists u, args, mdecl, idecl, S.
+    exact (eq_refl, (eq_refl, (eq_refl, (eq_refl, (d, (c, (e, h2))))))).
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfInd _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_ind_comparison {i u nargs} :
+  comp_args_comparison_sound nargs ->
+  CompWhnfComparisonAt (nfInd i (normal_instance u) nargs).
+Proof.
+  intros hat Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  destruct (comp_deep_normal_whnf_ind_inv ht)
+    as [u0 [args [mdL [idL [S [-> [eu0 [-> [-> [hdL [cuL [eSL hargsL]]]]]]]]]]]].
+  apply normal_instance_injective in eu0. subst u0.
+  destruct (comp_deep_normal_whnf_ind_inv hw)
+    as [v [args' [mdR [idR [S' [-> [-> [-> [-> [hdR [cuR [eSR hargsR]]]]]]]]]]]].
+  apply andb_true_iff in e as [e0 eArgs].
+  apply andb_true_iff in e0 as [eInd eInst].
+  apply eqb_eq in eInd. subst name.
+  assert (hAt : deep_type Σ Γ (tInd i u args)
+    (nfInd i (normal_instance u) nargs) S).
+  { apply comp_deep_type_of_whnf; [apply dn_whnf_ind|].
+    eapply dn_type_ind; [exact hdL|exact cuL|exact (typing_wf_sort wfΣ htA)
+      |exact eSL|exact hargsL]. }
+  assert (hBt : deep_type Σ Δ (tInd i v args')
+    (nfInd i (normal_instance v) m2) S').
+  { apply comp_deep_type_of_whnf; [apply dn_whnf_ind|].
+    eapply dn_type_ind; [exact hdR|exact cuR|exact (typing_wf_sort wfΣ huB)
+      |exact eSR|exact hargsR]. }
+  assert (e : normal_form_eqb Σ (nfInd i (normal_instance u) nargs)
+    (nfInd i (normal_instance v) m2) = true).
+  { cbn [normal_form_eqb]. now rw eqb_refl eInst eArgs. }
+  pose proof (comp_type_ind_comparison hat Γ Δ (tInd i u args) (tInd i v args')
+    (nfInd i (normal_instance v) m2) S S' hm hAt hBt htA huB e) as cInd.
+  exact (conversion_along_cumul_path Γ Conv (tInd i u args) (tInd i v args')
+    (tSort S) T
+    (typing_unique_path wfΣ Γ (tInd i u args) (tSort S) T htA hT) cInd).
+Qed.
+
+Corollary comp_normal_ind_comparison {i u nargs} :
+  comp_args_comparison_sound nargs ->
+  CompNormalComparisonAt (nfInd i (normal_instance u) nargs).
+Proof.
+  intro hat. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_ind_comparison hat)].
+Qed.
+
+(** ** The cofixpoint node
+
+    A cofixpoint applied to a spine is a value at its inductive type, so this
+    is the fixed point's argument at the weak-head layer: the two blocks compare
+    definition by definition and the congruence is carried along the two
+    spines. *)
+Lemma comp_deep_normal_whnf_cofix_inv {Γ t idx nds nargs A nA s} :
+  deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  ∑ mfix decl args TS,
+    (t = mkApps (tCoFix mfix idx) args) ×
+    nth_error mfix idx = Some decl ×
+    deep_mfix Σ Γ (fix_context mfix) mfix nds ×
+    deep_spine Σ Γ (tCoFix mfix idx) decl.(dtype) args nargs TS.
+Proof.
+  intro h. unfold deep_normal_whnf in h.
+  depelim h; try discriminate.
+  - match goal with
+    | H : nfCoFix _ _ _ = nfCoFix _ _ _ |- _ => injection H as eidx eds eas
+    end.
+    subst nds nargs idx.
+    exists mfix, decl, args, T.
+    refine (eq_refl, (_, (_, _))); eassumption.
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_cofix_comparison {idx nds nargs} :
+  comp_mfix_comparison_sound nds ->
+  comp_spine_comparison_sound nargs ->
+  CompWhnfComparisonAt (nfCoFix idx nds nargs).
+Proof.
+  intros hdefsS hargsS Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  apply andb_true_iff in e as [e0 eArgs].
+  apply andb_true_iff in e0 as [eIdx eDefs].
+  apply eqb_eq in eIdx. subst index.
+  destruct (comp_deep_normal_whnf_cofix_inv ht)
+    as [mfix [decl [args [TS [-> [hnth [hmfL hspL]]]]]]].
+  destruct (comp_deep_normal_whnf_cofix_inv hw)
+    as [mfix' [decl' [args' [TS' [-> [hnth' [hmfR hspR]]]]]]].
+  destruct (annotated_mkApps_head htA) as [UL hCoL].
+  destruct (annotated_mkApps_head huB) as [UR hCoR].
+  destruct (typing_cofix_block hCoL) as [hgL [htyL [hbodL hwfL]]].
+  destruct (typing_cofix_block hCoR) as [hgR [htyR [hbodR hwfR]]].
+  pose proof (hwΓ := typing_wf_local htA).
+  pose proof (hwΔ := typing_wf_local huB).
+  pose proof (hCoFixRΓ := normal_ctx_bridge_typing wfΣ hm
+    (type_CoFix Σ Δ mfix' idx decl' hwΔ hgR hnth' htyR hbodR hwfR)).
+  destruct (typing_cofix_block hCoFixRΓ) as [hgRΓ [htyRΓ [hbodRΓ hwfRΓ]]].
+  pose proof (htypes := comp_mfix_types_comparison Γ Δ _ _
+    mfix mfix' nds m1 hm hmfL hmfR eDefs hdefsS htyL htyR).
+  pose proof (hbridge := normal_ctx_bridge_fix_context wfΣ Γ Δ mfix mfix' hm
+    (wf_local_fix_context hwΓ hbodL) (wf_local_fix_context hwΔ hbodR)
+    htypes).
+  pose proof (hblock := comp_mfix_comparison Γ Δ
+    (fix_context mfix) (fix_context mfix') mfix mfix' nds m1
+    hm hbridge hmfL hmfR eDefs hdefsS htyL htyR hbodL hbodR).
+  pose proof (cCoFix := cumul_CoFix typing Σ Γ Conv mfix mfix' idx decl
+    hnth hwΓ hgL hgRΓ htyL hbodL htyRΓ hbodRΓ hwfL hwfRΓ hblock).
+  exact (comp_spine_comparison Γ Δ nargs m2
+    decl.(dtype) decl'.(dtype) TS TS' args args'
+    (tCoFix mfix idx) (tCoFix mfix' idx) T B _
+    hm hspL hspR eArgs hargsS hT huB cCoFix).
+Qed.
+
+Corollary comp_normal_cofix_comparison {idx nds nargs} :
+  comp_mfix_comparison_sound nds ->
+  comp_spine_comparison_sound nargs ->
+  CompNormalComparisonAt (nfCoFix idx nds nargs).
+Proof.
+  intros hd hs. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_cofix_comparison hd hs)].
+Qed.
+
+(** ** The constructor node
+
+    The arguments are compared by the argument level along the constructor's
+    telescope, and [cumul_Construct] concludes at the type the node's
+    declaration computes, which uniqueness of typing carries to the type the
+    consumer asks for.  The instantiation the walk needs is the one the node's
+    typing records, which [constructor_telescope_typing] reads off it. *)
+Lemma comp_deep_normal_whnf_construct_inv {Γ t i k u nargs A nA s md id cd} :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  deep_normal_whnf Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  ∑ args md' id' cd',
+    (t = tConstruct i k u args) ×
+    declared_constructor Σ (i, k) md' id' cd' ×
+    deep_args Σ Γ args (List.rev (cstr_telescope i md' cd' u)) nargs.
+Proof.
+  intros hd0 hp h. unfold deep_normal_whnf in h.
+  depelim h; try discriminate.
+  - match goal with
+    | H : nfConstruct _ _ _ _ = nfConstruct _ _ _ _ |- _ =>
+      injection H as ei ek enu enargs
+    end.
+    subst nargs i k.
+    apply normal_instance_injective in enu. subst u.
+    exists args, mdecl, idecl, cdecl.
+    refine (eq_refl, (_, _)); eassumption.
+  - (* the record rule builds the same form, and the declaration's eta flag
+       tells the two apart *)
+    exfalso.
+    match goal with
+    | H : nfConstruct _ _ _ _ = nfConstruct _ _ _ _ |- _ =>
+      injection H as ei ek enu enargs
+    end.
+    subst.
+    pose proof hd0 as hx. pose proof d as hy.
+    unshelve eapply declared_constructor_to_gen in hx; tea.
+    unshelve eapply declared_constructor_to_gen in hy; tea.
+    destruct (declared_constructor_inj hx hy) as [_ [-> _]]. congruence.
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfConstruct _ _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_construct_comparison {i k u nargs md id cd} :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  comp_args_comparison_sound nargs ->
+  CompWhnfComparisonAt (nfConstruct i k (normal_instance u) nargs).
+Proof.
+  intros hd0 hp hat Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [e1 eInst].
+  apply andb_true_iff in e1 as [ei ek].
+  apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst name constructor.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (comp_deep_normal_whnf_construct_inv hd0 hp ht)
+    as [args [mdL [idL [cdL [-> [hdL hargsL]]]]]].
+  destruct (comp_deep_normal_whnf_construct_inv hd0 hp hw)
+    as [args' [mdR [idR [cdR [-> [hdR hargsR]]]]]].
+  (* the declarations are the one the hypothesis names *)
+  pose proof hd0 as hd0g. pose proof hdL as hdLg. pose proof hdR as hdRg.
+  unshelve eapply declared_constructor_to_gen in hd0g; tea.
+  unshelve eapply declared_constructor_to_gen in hdLg; tea.
+  unshelve eapply declared_constructor_to_gen in hdRg; tea.
+  destruct (declared_constructor_inj hd0g hdLg) as [-> [-> ->]].
+  destruct (declared_constructor_inj hd0g hdRg) as [-> [-> ->]].
+  (* the two instantiations, from the two nodes' typings *)
+  destruct (typing_construct_origin htA i k u args eq_refl)
+    as [mdL' [idL' [cdL' [hdL' cuL]]]].
+  destruct (typing_construct_origin huB i k v args' eq_refl)
+    as [mdR' [idR' [cdR' [hdR' cuR]]]].
+  assert (mdL' = md /\ idL' = id /\ cdL' = cdR) as [-> [-> ->]].
+  { pose proof hdL' as hx.
+    unshelve eapply declared_constructor_to_gen in hx; tea.
+    destruct (declared_constructor_inj hdLg hx) as [? [? ?]]. intuition. }
+  assert (mdR' = md /\ idR' = id /\ cdR' = cdR) as [-> [-> ->]].
+  { pose proof hdR' as hx.
+    unshelve eapply declared_constructor_to_gen in hx; tea.
+    destruct (declared_constructor_inj hdLg hx) as [? [? ?]]. intuition. }
+  pose proof (hiL := constructor_telescope_typing wfΣ hdL htA).
+  pose proof (hiR := constructor_telescope_typing wfΣ hdR huB).
+  pose proof (hargs := comp_args_cumul_ctx_inst hm hargsL hargsR eArgs hat
+    (comp_args_typing_cstr_telescope (typing_wf_local htA) hdL cuL hiL)
+    (comp_args_typing_cstr_telescope (typing_wf_local huB) hdR cuR hiR)).
+  pose proof (@cumul_ctx_inst_impl _ (fun Δ0 t0 u0 A0 =>
+    cumulSpec0 typing Σ Δ0 Conv t0 u0 A0) Γ Γ _ _ _ hargs
+    (fun t0 u0 A0 hx => hx.1)) as hargsPlain.
+  assert (cNode : cumulSpec0 typing Σ Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args')
+    (cstr_node_type i md cdR u args)).
+  { eapply cumul_Construct;
+      [exact (typing_wf_local htA)|exact hdL|exact cuL|exact cuR
+      |exact (proj1 (normal_instance_eqb_spec Σ u v) eInst)|exact hargsPlain]. }
+  pose proof (cumul_typing wfΣ _ _ _ _ _ cNode).1 as hCanonical.
+  exact (conversion_along_cumul_path Γ Conv
+    (tConstruct i k u args) (tConstruct i k v args')
+    (cstr_node_type i md cdR u args) T
+    (typing_unique_path wfΣ Γ _ _ _ hCanonical hT) cNode).
+Qed.
+
+Corollary comp_normal_construct_comparison {i k u nargs md id cd} :
+  declared_constructor Σ (i, k) md id cd ->
+  eta_record id = false ->
+  comp_args_comparison_sound nargs ->
+  CompNormalComparisonAt (nfConstruct i k (normal_instance u) nargs).
+Proof.
+  intros hd0 hp hat. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_construct_comparison hd0 hp hat)].
+Qed.
+
+(** ** Record eta
+
+    The node compares two record values through their expansions, which are
+    constructor nodes applied to the parameters and the projections.  One piece
+    of bookkeeping is missing from the branch and is named here rather than
+    assumed silently: that a record value's eta expansion walks its
+    constructor's telescope.  The certificate development never needs it,
+    because its argument walk carries that instantiation as a typing premise;
+    the computational walk carries none, and the projections' own typings are
+    available as a SUBSLET over the smashed fields
+    ([PCUICAnnotatedProjection.projection_prefix_subslet]), so what remains is
+    to turn that subslet into the telescope walk.  Every consumer of this node
+    will discharge it once that is done. *)
+Definition RecordEtaInstantiation : Type :=
+  forall Γ ind md id cd u params x S,
+    declared_constructor Σ (ind, 0) md id cd ->
+    eta_record id = true ->
+    typing Σ Γ (tInd ind u params) (tSort S) ->
+    typing Σ Γ x (tInd ind u params) ->
+    ctx_inst (typing Σ) Γ
+      (params ++ PCUICCumulativitySpec.record_projections ind md id u params x)
+      (List.rev (cstr_telescope ind md cd u)).
+
+Lemma comp_deep_normal_whnf_record_inv {Γ t ind u nargs A nA s md id cd} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  deep_normal_whnf Σ Γ t (nfConstruct ind 0 (normal_instance u) nargs) A nA s ->
+  ∑ params md' id' cd',
+    (A = tInd ind u params) ×
+    declared_constructor Σ (ind, 0) md' id' cd' ×
+    deep_args Σ Γ
+      (params ++ PCUICCumulativitySpec.record_projections ind md' id' u params t)
+      (List.rev (cstr_telescope ind md' cd' u)) nargs.
+Proof.
+  intros hd0 heta h. unfold deep_normal_whnf in h.
+  depelim h; try discriminate.
+  - (* the non-record constructor rule, ruled out by the eta flag *)
+    exfalso.
+    match goal with
+    | H : nfConstruct _ _ _ _ = nfConstruct _ _ _ _ |- _ =>
+      injection H as ei ek enu enargs
+    end.
+    subst.
+    pose proof hd0 as hx. pose proof d as hy.
+    unshelve eapply declared_constructor_to_gen in hx; tea.
+    unshelve eapply declared_constructor_to_gen in hy; tea.
+    destruct (declared_constructor_inj hx hy) as [_ [-> _]]. congruence.
+  - match goal with
+    | H : nfConstruct _ _ _ _ = nfConstruct _ _ _ _ |- _ =>
+      injection H as ei enu enargs
+    end.
+    subst nargs ind.
+    apply normal_instance_injective in enu. subst u.
+    exists params, mdecl, idecl, cdecl.
+    refine (eq_refl, (_, _)); eassumption.
+  - exfalso.
+    match goal with
+    | hn : normal_derivation _ (nj_neutral _ _ (nfConstruct _ _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_comp_neutral_nf hn) as hf
+    end.
+    cbn [comp_neutral_nf_property neutral_nf] in hf. discriminate hf.
+Qed.
+
+Theorem comp_whnf_record_comparison {ind u nargs md id cd} :
+  RecordEtaInstantiation ->
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  comp_args_comparison_sound nargs ->
+  CompWhnfComparisonAt (nfConstruct ind 0 (normal_instance u) nargs).
+Proof.
+  intros hEta hd heta hat
+    Γ Δ t w A B m nA mA s s' T hm ht hw hA hB htA huB e hT.
+  destruct m; cbn [normal_form_eqb] in e; try discriminate e.
+  pose proof e as eCopy.
+  apply andb_true_iff in eCopy as [e0 eArgs].
+  apply andb_true_iff in e0 as [e1 eInst].
+  apply andb_true_iff in e1 as [ei ek].
+  apply eqb_eq in ei. apply Nat.eqb_eq in ek. subst name constructor.
+  destruct (normal_instance_eqb_shape Σ u _ eInst) as [v ->].
+  destruct (comp_deep_normal_whnf_record_inv hd heta ht)
+    as [params [mdL [idL [cdL [-> [hdL hargsL]]]]]].
+  destruct (comp_deep_normal_whnf_record_inv hd heta hw)
+    as [params' [mdR [idR [cdR [-> [hdR hargsR]]]]]].
+  pose proof hd as hdg. pose proof hdL as hdLg. pose proof hdR as hdRg.
+  unshelve eapply declared_constructor_to_gen in hdg, hdLg, hdRg; tea.
+  destruct (declared_constructor_inj hdg hdLg) as [-> [-> ->]].
+  destruct (declared_constructor_inj hdg hdRg) as [-> [-> ->]].
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  (* the two record types are sorted, by validity of the two scrutinees *)
+  destruct (annotated_validity htA) as [SL hindL].
+  destruct (annotated_validity huB) as [SR hindR].
+  pose proof (hu := proj1 (normal_instance_eqb_spec Σ _ _) eInst).
+  destruct (typing_ind_args hindL ind u params eq_refl)
+    as [mdA [idA [hdA [cu hpar]]]].
+  destruct (typing_ind_args hindR ind v params' eq_refl)
+    as [mdB [idB [hdB [cv hparVΔ]]]].
+  pose proof (proj1 hd) as hdi.
+  pose proof hdi as hdig. pose proof hdA as hdAg. pose proof hdB as hdBg.
+  unshelve eapply declared_inductive_to_gen in hdig, hdAg, hdBg; tea.
+  destruct (declared_inductive_inj hdig hdAg) as [-> ->].
+  destruct (declared_inductive_inj hdig hdBg) as [-> ->].
+  (* the arguments of the two expansions, pairwise *)
+  pose proof (hciL := hEta Γ ind md id cdR u params t SL hd heta hindL htA).
+  pose proof (hciR := hEta Δ ind md id cdR v params' w SR hd heta hindR huB).
+  pose proof (hpairs := comp_args_pairwise hm hargsL hargsR eArgs hat
+    (comp_args_typing_cstr_telescope (typing_wf_local htA) hd cu hciL)
+    (comp_args_typing_cstr_telescope (typing_wf_local huB) hd cv hciR)).
+  (* their parameter prefix is the parameter comparison *)
+  pose proof (record_params_length wfΣ hdi eindices hindL) as hlenL.
+  pose proof (record_params_length wfΣ hdi eindices hindR) as hlenR.
+  assert (hlen : #|params| = #|params'|) by (rw hlenL hlenR; reflexivity).
+  pose proof (hparcmp := cumul_ctx_inst_of_conv_pairs wfΣ Γ params params' _
+    hpar (All2_prefix hlen hpairs)).
+  pose proof (htRΓ := normal_ctx_bridge_typing wfΣ hm huB).
+  pose proof (record_scrutinee_retype wfΣ Γ ind md id u v params params' w
+    hdi cu cv hu hpar hparcmp htRΓ) as htW.
+  pose proof (declared_minductive_ind_npars (wfΣ := wfΣ)
+    (proj1 hdi)) as hnpars.
+  rw -hnpars in hlenL hlenR.
+  pose proof hparcmp as hparcmpP.
+  pose proof hpar as hparU.
+  pose proof (normal_ctx_bridge_ctx_inst wfΣ hm hparVΔ) as hparV.
+  unfold ind_telescope in hparcmpP, hparU, hparV.
+  rw eindices /= in hparcmpP hparU hparV.
+  pose proof (record_params_reverse wfΣ Γ params params' _ hparcmpP)
+    as hParBack.
+  pose proof (record_projections_reverse wfΣ Γ ind md id cdR u v
+    params params' w hd hlenL hlenR eInst hparU hparV hparcmpP
+    htW htRΓ) as hProjBack.
+  assert (hAdjust : All2
+    (fun b a => forall U, typing Σ Γ b U -> cumulSpec0 typing Σ Γ Conv b a U)
+    (params' ++ PCUICCumulativitySpec.record_projections ind md id v params' w)
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params w)).
+  { apply All2_app; assumption. }
+  assert (hAligned : All2
+    (fun a b => forall U, typing Σ Γ a U -> cumulSpec0 typing Σ Γ Conv a b U)
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params t)
+    (params ++ PCUICCumulativitySpec.record_projections ind md id u params w)).
+  { eapply All2_trans'; [|exact hpairs|exact hAdjust].
+    intros a b c [hab hbc] U ha.
+    pose proof (hab U ha) as cab.
+    pose proof (hbc U (cumul_typing wfΣ _ _ _ _ _ cab).2) as cbc.
+    exact (cumul_Trans typing Σ Γ Conv a b c U
+      (typing_closed_context ha) cab cbc). }
+  pose proof (typing_record_eta wfΣ hd heta hindL hciL) as hEtaL.
+  pose proof (cumul_ctx_inst_of_conv_pairs wfΣ Γ _ _ _ hciL hAligned)
+    as hCtorArgs.
+  assert (cPrem : cumulSpec0 typing Σ Γ Conv
+    (record_eta ind md id cdR u params t)
+    (record_eta ind md id cdR u params w) (tInd ind u params)).
+  { unfold record_eta.
+    assert (cCtor : cumulSpec0 typing Σ Γ Conv
+      (tConstruct ind 0 u
+        (params ++ PCUICCumulativitySpec.record_projections ind md id u params t))
+      (tConstruct ind 0 u
+        (params ++ PCUICCumulativitySpec.record_projections ind md id u params w))
+      (cstr_node_type ind md cdR u
+        (params ++ PCUICCumulativitySpec.record_projections ind md id u params t))).
+    { eapply cumul_Construct; [exact (typing_wf_local hEtaL)|exact hd|
+        exact cu|exact cu|reflexivity|].
+      eapply cumul_ctx_inst_impl; [exact hCtorArgs|].
+      intros ? ? ? hx. exact hx.1. }
+    exact (conversion_along_cumul_path Γ Conv _ _ _ _
+      (typing_unique_path wfΣ Γ _ _ _
+        (cumul_typing wfΣ _ _ _ _ _ cCtor).1 hEtaL) cCtor). }
+  pose proof (cumul_η_record typing Σ Γ Conv t w ind md id cdR u params
+    hd heta htA htW cPrem) as cEta.
+  exact (conversion_along_cumul_path Γ Conv t w (tInd ind u params) T
+    (typing_unique_path wfΣ Γ t (tInd ind u params) T htA hT) cEta).
+Qed.
+
+Corollary comp_normal_record_comparison {ind u nargs md id cd} :
+  RecordEtaInstantiation ->
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  comp_args_comparison_sound nargs ->
+  CompNormalComparisonAt (nfConstruct ind 0 (normal_instance u) nargs).
+Proof.
+  intros hEta hd heta hat. apply comp_normal_of_whnf;
+    [reflexivity|exact (comp_whnf_record_comparison hEta hd heta hat)].
+Qed.
+
 (** ** The term level, assembled for the nodes it covers *)
 Corollary comp_normal_sort_comparison {a} : CompNormalComparisonAt (nfSort a).
 Proof.
@@ -2511,3 +3041,8 @@ Print Assumptions ComputationalComparison.comp_neutral_case_irrel_comparison.
 Print Assumptions ComputationalComparison.comp_spine_comparison.
 Print Assumptions ComputationalComparison.comp_mfix_comparison.
 Print Assumptions ComputationalComparison.comp_neutral_fix_comparison.
+Print Assumptions ComputationalComparison.comp_type_ind_comparison.
+Print Assumptions ComputationalComparison.comp_normal_ind_comparison.
+Print Assumptions ComputationalComparison.comp_normal_construct_comparison.
+Print Assumptions ComputationalComparison.comp_normal_cofix_comparison.
+Print Assumptions ComputationalComparison.comp_normal_record_comparison.
