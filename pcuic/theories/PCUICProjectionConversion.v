@@ -392,31 +392,6 @@ End ProjectionEndpoints.
     the two substitutions, and each step closes one field with [cumul_proj] at
     the type the steps before it have aligned. *)
 
-Lemma firstn_S_app {A : Type} (l : list A) n x :
-  nth_error l n = Some x -> List.firstn (S n) l = List.firstn n l ++ [x].
-Proof.
-  induction l in n |- *; destruct n; cbn; try discriminate.
-  - now intros [= ->].
-  - intro h. now rw (IHl n h).
-Qed.
-
-Lemma rev_firstn_S {A : Type} (l : list A) n x :
-  nth_error l n = Some x ->
-  List.rev (List.firstn (S n) l) = x :: List.rev (List.firstn n l).
-Proof.
-  intro h. rw (firstn_S_app l n x h) rev_app_distr. reflexivity.
-Qed.
-
-Lemma skipn_rev_firstn {A : Type} (l : list A) n :
-  n <= #|l| -> List.skipn n (List.rev l) = List.rev (List.firstn (#|l| - n) l).
-Proof.
-  intro hn.
-  assert (hlen : n = #|List.rev (List.skipn (#|l| - n) l)|).
-  { len. rw length_skipn. lia. }
-  rw -{1}(firstn_skipn (#|l| - n) l) rev_app_distr.
-  exact (skipn_all_app_eq n _ _ hlen).
-Qed.
-
 Section ProjectedFields.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 Context {Γ : context} {ind : inductive} {md : mutual_inductive_body}
