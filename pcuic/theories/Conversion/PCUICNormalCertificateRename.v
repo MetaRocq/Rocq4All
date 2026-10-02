@@ -44,7 +44,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICLiftSubst
   PCUICCases PCUICSigmaCalculus PCUICRenameDef PCUICTyping PCUICCumulativitySpec
   PCUICGlobalEnv PCUICOnFreeVars PCUICClosed PCUICClosedTyp PCUICEquality
-  PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICCtxInst.
+  PCUICWeakeningEnv PCUICWeakeningEnvTyp PCUICCtxInst PCUICGuardCondition
+  PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICRenameConv PCUICWeakeningConv
   PCUICInstConv PCUICNormalForms PCUICNormalRenaming PCUICNormalCertificate.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
@@ -1529,6 +1530,217 @@ Lemma ren_whne_fix_undef {mfix idx} :
 Proof.
   intro e. cbn [rename]. apply dn_whne_fix_undef.
   move: e. rw /unfold_fix nth_error_map. destruct nth_error => //.
+Qed.
+
+(* --------------------------------------------------------------------- *)
+(** ** A branch, and a block of definitions                              *)
+
+(** A branch's type at an ARBITRARY index, which [dn_branches_cons] walks.
+    [rename_case_branch_result] is this at index zero; the underlying
+    commutation was general in the index all along. *)
+Lemma rename_case_branch_at {ci md id p br k cd} :
+  declared_constructor Σ (ci.(ci_ind), k) md id cd ->
+  wf_predicate md id p -> wf_branch cd br ->
+  case_branch_type ci.(ci_ind) md id (rename_predicate g p) (rename_branch g br)
+    (case_predicate_term ci md id (rename_predicate g p)) k cd
+  = map_pair (rename_context g) (rename (shiftn #|br.(bcontext)| g))
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_predicate_term ci md id p) k cd).
+Proof.
+  intros hd wfp wfb.
+  rw /case_predicate_term.
+  rw -{1}(rename_closed_constructor_body md cd g
+            (declared_constructor_closed hd)).
+  exact (rename_case_branch_type g ci k md id p br cd hd wfp wfb).
+Qed.
+
+Lemma case_branch_at_len {ci md id p br k cd} :
+  wf_branch cd br ->
+  #|br.(bcontext)| = #|(case_branch_type ci.(ci_ind) md id p br
+                         (case_predicate_term ci md id p) k cd).1|.
+Proof.
+  intro wfb. rw case_branch_type_fst.
+  now rw (case_branch_context_length wfb).
+Qed.
+
+(** One branch of a case.  Its context and its type are the branch's result at
+    that index, and the three derivations under it are read at the length of
+    that context, which is the length of the branch's own. *)
+Lemma ren_branches_cons {ci md id p k cd ctors br brs s nctx nty nb nbs} :
+  declared_constructor Σ (ci.(ci_ind), k) md id cd ->
+  wf_predicate md id p -> wf_branch cd br ->
+  certified_derivation Σ (nj_context Δ
+    (rename_context g (case_branch_type ci.(ci_ind) md id p br
+      (case_predicate_term ci md id p) k cd).1) (rename_nf_ctx g nctx)) ->
+  certified_derivation Σ (nj_type
+    (Δ ,,, rename_context g (case_branch_type ci.(ci_ind) md id p br
+      (case_predicate_term ci md id p) k cd).1)
+    (rename (shiftn #|br.(bcontext)| g)
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_predicate_term ci md id p) k cd).2)
+    (rename_nf (shiftn #|br.(bcontext)| g) nty) s) ->
+  certified_derivation Σ (nj_normal
+    (Δ ,,, rename_context g (case_branch_type ci.(ci_ind) md id p br
+      (case_predicate_term ci md id p) k cd).1)
+    (rename (shiftn #|br.(bcontext)| g) br.(bbody))
+    (rename_nf (shiftn #|br.(bcontext)| g) nb)
+    (rename (shiftn #|br.(bcontext)| g)
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_predicate_term ci md id p) k cd).2)
+    (rename_nf (shiftn #|br.(bcontext)| g) nty) s) ->
+  certified_derivation Σ (nj_branches Δ ci md id (rename_predicate g p) (S k)
+    ctors (map (rename_branch g) brs) (rename_nf g nbs)) ->
+  certified_derivation Σ (nj_branches Δ ci md id (rename_predicate g p) k
+    (cd :: ctors) (map (rename_branch g) (br :: brs))
+    (rename_nf g (nfCons (nfBranch nctx nty nb) nbs))).
+Proof.
+  intros hd wfp wfb hctx hty hbody hrest.
+  assert (elen : nf_len nctx = #|br.(bcontext)|).
+  { pose proof (h := nf_len_context hctx).
+    rw nf_len_rename_ctx rename_context_length in h.
+    rw h -(case_branch_at_len (ci := ci) (md := md) (id := id) (p := p)
+             (k := k) (cd := cd) wfb) //. }
+  cbn [rename_nf map].
+  rw elen.
+  eapply dn_branches_cons;
+    [rw (rename_case_branch_at hd wfp wfb) /map_pair /=; exact hctx
+    |rw (rename_case_branch_at hd wfp wfb) /map_pair /=; exact hty
+    |rw (rename_case_branch_at hd wfp wfb) /map_pair /=; exact hbody
+    |exact hrest].
+Qed.
+
+(** The premises a block carries about itself.  A definition's type is read in
+    the ambient context and its body under the block's own, so the second
+    travels along the renaming extended by that context, whose
+    well-formedness the premise itself supplies. *)
+Lemma nren_on_def_type {mfix} :
+  wf_local Σ Γ ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Δ) (rename_mfix mfix g).
+Proof.
+  intros hw X. rw /rename_mfix. apply All_map.
+  eapply All_impl; [exact X|]. intros d hd. rw /on_def_type /= in hd |- *.
+  exact (nren_lt_vass hd).
+Qed.
+
+Lemma nren_on_def_body {mfix} :
+  wf_local Σ Γ ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ))
+         (fix_context (rename_mfix mfix g)) Δ) (rename_mfix mfix g).
+Proof.
+  intros hw X.
+  pose proof (hwf := alpha_wf_local_fix_context (mfix := mfix) hw X).
+  pose proof (hre := nren_app (fix_context mfix) hr hwf).
+  rw /rename_mfix rename_fix_context. apply All_map.
+  eapply All_impl; [exact X|]. intros d hd. rw /on_def_body /= in hd |- *.
+  rw -(fix_context_length mfix) rename_context_length
+     -(rename_lift0_shiftn #|fix_context mfix| g d.(dtype)).
+  refine (lift_typing_map
+            (P := typing Σ (Δ ,,, rename_context g (fix_context mfix)))
+            (rename (shiftn #|fix_context mfix| g))
+            (j_vdef d.(dname) d.(dbody) (lift0 #|fix_context mfix| d.(dtype)))
+            _ _).
+  - eapply lift_typing_impl; [exact hd|]. intros t T HT.
+    now eapply (nren_typing hre).
+  - intro u. reflexivity.
+Qed.
+
+(** A neutral fixpoint application: the block's own premises travel by the
+    three lemmas above and by the guard checker's renaming contract, and the
+    spine is read at the definition's declared type. *)
+Lemma ren_neutral_fix {mfix idx decl args A nds nargs s} :
+  wf_local Σ Γ ->
+  nth_error mfix idx = Some decl ->
+  typing Σ Γ (mkApps (tFix mfix idx) args) A ->
+  typing Σ Γ A (tSort s) ->
+  fix_guard Σ Γ mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  wf_fixpoint Σ mfix ->
+  certified_derivation Σ (nj_whne Δ
+    (rename g (mkApps (tFix mfix idx) args))) ->
+  certified_derivation Σ (nj_mfix Δ (rename_context g (fix_context mfix))
+    (map (map_def (rename g) (rename (shiftn #|fix_context mfix| g))) mfix)
+    (rename_nf_mfix #|fix_context mfix| g nds)) ->
+  certified_derivation Σ (nj_spine Δ (rename g (tFix mfix idx))
+    (rename g decl.(dtype)) (map (map_annot_shift rename shiftn g) args)
+    (rename_nf g nargs) (rename g A)) ->
+  certified_derivation Σ (nj_neutral Δ
+    (rename g (mkApps (tFix mfix idx) args))
+    (rename_nf g (nfFix idx nds nargs)) (rename g A) s).
+Proof.
+  intros hw hnth ht hA hguard hdty hdbo hwff hne hmfix hsp.
+  assert (elen : nf_len nds = #|mfix|).
+  { pose proof (h := nf_len_mfix hmfix).
+    rw nf_len_rename_mfix length_map in h. exact h. }
+  rw rename_mkApps in hne |- *. cbn [rename rename_nf] in *. rw elen.
+  eapply (dn_neutral_fix _ _ _ _ (map_def (rename g)
+            (rename (shiftn #|mfix| g)) decl)).
+  - rw nth_error_map hnth //.
+  - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
+  - pose proof (h := nren_typing hr hA). cbn in h. exact h.
+  - exact (fix_guard_rename _ _ _ _ _ _ (snd (fst hr)) hguard).
+  - exact (nren_on_def_type hw hdty).
+  - exact (nren_on_def_body hw hdbo).
+  - now eapply rename_wf_fixpoint.
+  - exact hne.
+  - rw (fix_context_length mfix) in hmfix.
+    rw /rename_mfix rename_fix_context. exact hmfix.
+  - cbn [map_def dtype]. exact hsp.
+Qed.
+
+(** A cofixpoint application at an inductive type.  The same block premises as
+    the fixpoint rule, and the node's own type compared with the one the spine
+    arrives at, a comparison the renaming leaves alone. *)
+Lemma ren_normal_cofix {mfix idx decl args i u params md id nds nargs T nI s nT sT} :
+  wf_local Σ Γ ->
+  nth_error mfix idx = Some decl ->
+  declared_inductive Σ i md id -> eta_record id = false ->
+  typing Σ Γ (mkApps (tCoFix mfix idx) args) (tInd i u params) ->
+  cofix_guard Σ Γ mfix ->
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ->
+  wf_cofixpoint Σ mfix ->
+  certified_derivation Σ (nj_type_whnf Δ (rename g (tInd i u params))
+    (rename_nf g nI) s) ->
+  certified_derivation Σ (nj_mfix Δ (rename_context g (fix_context mfix))
+    (map (map_def (rename g) (rename (shiftn #|fix_context mfix| g))) mfix)
+    (rename_nf_mfix #|fix_context mfix| g nds)) ->
+  certified_derivation Σ (nj_spine Δ (rename g (tCoFix mfix idx))
+    (rename g decl.(dtype)) (map (map_annot_shift rename shiftn g) args)
+    (rename_nf g nargs) (rename g T)) ->
+  certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
+  normal_form_eqb Σ nI nT = true ->
+  normal_sort_eqb Σ s sT = true ->
+  certified_derivation Σ (nj_normal_whnf Δ
+    (rename g (mkApps (tCoFix mfix idx) args))
+    (rename_nf g (nfCoFix idx nds nargs))
+    (rename g (tInd i u params)) (rename_nf g nI) s).
+Proof.
+  intros hw hnth hd heta ht hguard hdty hdbo hwfc hI hmfix hsp hT hnf hss.
+  assert (elen : nf_len nds = #|mfix|).
+  { pose proof (h := nf_len_mfix hmfix).
+    rw nf_len_rename_mfix length_map in h. exact h. }
+  rw rename_mkApps. cbn [rename rename_nf] in *. rw elen.
+  eapply (dn_normal_cofix _ _ _ _ (map_def (rename g)
+            (rename (shiftn #|mfix| g)) decl)).
+  - rw nth_error_map hnth //.
+  - exact hd.
+  - exact heta.
+  - pose proof (h := nren_typing hr ht). rw rename_mkApps in h. cbn in h. exact h.
+  - exact (cofix_guard_rename _ _ _ _ _ _ (snd (fst hr)) hguard).
+  - exact (nren_on_def_type hw hdty).
+  - exact (nren_on_def_body hw hdbo).
+  - now eapply rename_wf_cofixpoint.
+  - exact hI.
+  - rw (fix_context_length mfix) in hmfix.
+    rw /rename_mfix rename_fix_context. exact hmfix.
+  - cbn [map_def dtype]. exact hsp.
+  - exact hT.
+  - rw (rename_nf_eqb (global_ext_constraints Σ) g nI nT (fst (snd hr))).
+    exact hnf.
+  - exact hss.
 Qed.
 
 End More.
