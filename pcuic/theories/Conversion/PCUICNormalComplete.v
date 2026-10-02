@@ -2,33 +2,46 @@
 (** Completeness of the deep comparison: the converse of
     [deep_normal_comparison_sound].
 
-    Where this stands.  [comparison_complete_all] below closes sixteen of the
-    twenty-eight cases of [convSpec0_ind_all], namely every REDUCTION rule,
-    the structural rules, sorts, proof irrelevance, products given
-    [DeepTypeVassMove], and the change of type given [DeepNormalRetype].  The
-    twelve that remain are parameters, and they are exactly the CONGRUENCES:
-    [Xind], [Xconstruct], [Xconst], [Xapp], [Xlambda], [Xletin], [Xcase],
-    [Xproj], [Xfix], [Xcofix], [Xetafun], [Xetarecord].
+    Where this stands.  [comparison_complete_ten] at the end of this file
+    closes eighteen of the twenty-eight cases of [convSpec0_ind_all], namely
+    every REDUCTION rule, the structural rules, sorts, proof irrelevance,
+    products given [DeepTypeVassMove], the change of type given
+    [DeepNormalRetype], and now abstraction and function eta.  The ten that
+    remain are parameters, and they are exactly the CONGRUENCES: [Xind],
+    [Xconstruct], [Xconst], [Xapp], [Xletin], [Xcase], [Xproj], [Xfix],
+    [Xcofix], [Xetarecord].  ([comparison_complete_all] is the raw
+    application of the induction and still takes all twelve.)
 
-    They are not twelve separate problems.  Three facts about normalization
-    derivations are missing, and each congruence waits on one of them.
+    They are not ten separate problems.  A handful of facts about
+    normalization derivations are missing, and each congruence waits on one
+    of them.
 
-    - Transport across a CONTEXT extension.  A binding congruence compares two
-      bodies under two declarations, and the normalization of a body reduces
-      under the binder, so the reduction of the head has to be weakened along
-      [lift0 1].  That is what [Xlambda], [Xletin], [Xfix], [Xcofix] and
-      [Xetafun] wait on, and it is also what [DeepTypeVassMove] is.  For
-      [Xetafun] the rest is already here: [complete_function_eta_whnf] closes
-      the case once both sides are in weak-head normal form, and what is left
-      is to push the head's reduction under the application.  The transport
-      itself is now available:
-      [Conversion/PCUICNormalCertificateRename.v] proves
-      [certified_derivation_rename], every judgement along a renaming that
-      [nren] admits, and reads off [whred_lift1] and [deep_type_lift1], which
-      are the one-declaration weakenings these five cases ask for.  Note that
-      [DeepTypeVassMove] is a different statement: it says that the SAME
-      type has comparable forms in two convertible contexts, which is a
-      uniqueness fact and not a transport.
+    - Transport across a CONTEXT EXTENSION.  A binding congruence compares two
+      bodies under two declarations, and a normalization reduces under the
+      binder, so the reduction of a head has to be weakened along [lift0 1].
+      [Conversion/PCUICNormalCertificateRename.v] supplies that:
+      [certified_derivation_rename] carries every judgement along a renaming
+      that [nren] admits, and [whred_lift1] is its one-declaration case.  With
+      it [rule_Lambda] and [rule_Etafun] below close [Xlambda] and [Xetafun].
+      What makes those two cases work is that both sides of either rule are
+      normalized at the LEFT product, so the domain, the codomain and the
+      eta-long body are compared in one context and at one type, and
+      [deep_normal_whred_form] identifies the form read at a weak-head reduct
+      with the form read before it: for [Xlambda] the reduct is the
+      abstraction's own body, reached by a beta step, and for [Xetafun] it is
+      the head's own reduct, reached by weakening that reduction under the
+      binder and then pushing it under the application.
+
+    - Transport along a SUBSTITUTION.  [Xletin] is the one case that needs
+      one.  A let zeta-reduces, so its form is the form of [u{0 := t}] read in
+      [Γ], while the rule's hypothesis compares [u] under [vdef na s t ty];
+      relating the two means instantiating a normalization, not weakening it.
+
+    - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
+      blocks whose bodies are normalized each in its own fix context, and the
+      two fix contexts carry convertible but different types.
+      [DeepTypeVassMove] is the one-binder shape of what they ask for, which
+      is why it is a uniqueness fact and not a transport.
 
     - Invariance under a change of UNIVERSE INSTANCE that
       [cmp_universe_instance] relates.  [Xconst] has no induction hypothesis
@@ -50,7 +63,8 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
-  PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars.
+  PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars PCUICLiftSubst
+  PCUICSigmaCalculus.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound.
@@ -58,7 +72,8 @@ From Stdlib Require Import ssreflect ssrbool.
 
 (** These existing proofs concern the typing-certified relation.
     Computational normalization is defined independently in [PCUICDeepNormal]. *)
-From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
+  PCUICNormalCertificateRename.
 Import TypingCertificates.
 
 Set Default Goal Selector "!".
@@ -4587,3 +4602,254 @@ Proof.
 Qed.
 
 End SortTypeChange.
+
+(* ===================================================================== *)
+(** * Weak-head expansion, and the two binding congruences it closes      *)
+(* ===================================================================== *)
+
+Section WeakHeadExpansion.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+(** A reduction of an application's head is a reduction of the application:
+    [whred_trans] above composes the steps that [dn_step_app] lifts. *)
+Lemma whred_app {Γ na sA sB A B f f' a} :
+  whred Σ Γ f f' ->
+  whred Σ Γ (tApp na sA sB A B f a) (tApp na sA sB A B f' a).
+Proof.
+  unfold whred. intro h. remember (nj_red Γ f f') as j eqn:ej.
+  revert f f' ej. induction h; intros ff ff' ej; noconf ej.
+  - apply dn_red_refl.
+  - eapply dn_red_step;
+      [apply dn_step_app; exact h1|exact (IHh2 _ _ eq_refl)].
+Qed.
+
+(** The two halves of a reduction to weak-head normal form. *)
+Lemma deep_red_term_parts {Γ t t' A s} :
+  deep_red_term Σ Γ t t' A s -> whred Σ Γ t t' * whnf Σ Γ t'.
+Proof.
+  intro h. unfold deep_red_term in h. depelim h. split.
+  - match goal with hh : certified_derivation Σ (nj_red _ _ _) |- _ => exact hh end.
+  - match goal with hh : certified_derivation Σ (nj_whnf _ _) |- _ => exact hh end.
+Qed.
+
+(** A normalization reduces to weak-head normal form first, so a derivation
+    splits into that reduction and the normal form read at its reduct. *)
+Lemma deep_normal_reduction_certificate {Γ t n A nA s} :
+  deep_normal Σ Γ t n A nA s -> Sort.is_prop s = false ->
+  ∑ A' t', (deep_red_type Σ Γ A A' s * deep_red_term Σ Γ t t' A' s)
+    * deep_normal_whnf Σ Γ t' n A' nA s.
+Proof.
+  intros h hp. unfold deep_normal in h. depelim h; [|discriminate hp].
+  exists A', t'. split; [split|]; assumption.
+Qed.
+
+(** The point of the two: a normal form read after a weak-head reduction is
+    the one read before it.  Both normalizations reduce to a weak-head normal
+    form, those reducts are unique, and the forms read at a common reduct
+    agree. *)
+Theorem deep_normal_whred_form {Γ t t' n m A nA mA s s'} :
+  whred Σ Γ t t' ->
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Γ t' m A mA s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros r h h'.
+  pose proof (hA := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ h)).
+  pose proof (hA' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ h')).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hA hA').
+  destruct (Sort.is_prop s) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) h h').
+  - destruct (deep_normal_reduction_certificate h hp)
+      as [A1 [u [[hrA hrt] hw]]].
+    destruct (deep_normal_reduction_certificate h' (eq_sym eprop))
+      as [A2 [v [[hrA' hrt'] hw']]].
+    (* the type's weak-head reduct is the same on both sides *)
+    pose proof (eA := normal_derivation_determinism wfΣ hNorm hInj _ hrA A2 s' hrA').
+    subst A2.
+    (* and so is the term's, since the left side reduces to the right one *)
+    destruct (deep_red_term_parts hrt) as [ru hu].
+    destruct (deep_red_term_parts hrt') as [rv hv].
+    pose proof (euv := whnf_reduct_unique wfΣ hNorm hInj ru hu
+      (whred_trans r rv) hv).
+    subst v.
+    exact (((normal_derivation_determinism wfΣ hNorm hInj _ hw).1 m mA s' hw').1).
+Qed.
+
+End WeakHeadExpansion.
+
+(* ===================================================================== *)
+(** * The two binding congruences the weakening closes                    *)
+(* ===================================================================== *)
+
+Section BindingCongruences.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+(** Substituting the variable an eta expansion introduces back into the body
+    it was lifted over leaves the body alone. *)
+Lemma subst_rel0_lift_id (M : term) : (lift 1 1 M) {0 := tRel 0} = M.
+Proof.
+  unfold subst1. change 1 with (S 0) at 2.
+  rw (subst_reli_lift_id 0 0 M (le_n 0)). apply lift0_id.
+Qed.
+
+(** The eta-long body of an ABSTRACTION beta-reduces to the abstraction's own
+    body: the variable the expansion introduces is substituted for the one the
+    lift moved over. *)
+Lemma lambda_eta_body_step {Γ na sA sB A B nb sa sb a b v} :
+  whred Σ Γ (tApp na sA sB A B (lift0 1 (tLambda nb sa sb a b v)) (tRel 0)) v.
+Proof.
+  cbn [lift]. eapply dn_red_step; [|apply dn_red_refl].
+  pose proof (h := dn_beta Σ Γ na sA sB A B nb sa sb
+    (lift 1 0 a) (lift 1 1 b) (lift 1 1 v) (tRel 0)).
+  rw subst_rel0_lift_id in h. exact h.
+Qed.
+
+(** An abstraction, which is weak-head normal, so its normal form is read at
+    the node itself.  Both sides are normalized at the LEFT product, so the
+    domain, the codomain and the eta-long body are compared in one context and
+    at one type, and the eta-long body of each side reduces to its own body,
+    which is what the rule's third hypothesis compares. *)
+Lemma rule_Lambda :
+  forall Γ na na' ty ty' codom codom' s s' s2 s2' t t',
+  eq_binder_annot na na' ->
+  compare_sort Σ Conv s s' -> wf_sort Σ s' ->
+  compare_sort Σ Conv s2 s2' -> wf_sort Σ s2' ->
+  lift_typing typing Σ Γ (j_vass_s na ty s) ->
+  cumulSpec0 typing Σ Γ Conv ty ty' (tSort s) ->
+  @ComparisonCompleteAt cf Σ Γ ty ty' (tSort s) ->
+  cumulSpec0 typing Σ (Γ ,, vass na s ty) Conv codom codom' (tSort s2) ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vass na s ty) codom codom' (tSort s2) ->
+  cumulSpec0 typing Σ (Γ ,, vass na s ty) Conv t t' codom ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vass na s ty) t t' codom ->
+  @ComparisonCompleteAt cf Σ Γ (tLambda na s s2 ty codom t)
+    (tLambda na' s' s2' ty' codom' t') (tProd na s s2 ty codom).
+Proof.
+  intros Γ na na' ty ty' codom codom' s s' s2 s2' t t'
+         ena es ws es2 ws2 hj hcty ihcty hccod ihccod hct ihct
+         n m nP mP S S' hn hm.
+  pose proof (hP := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hP' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hP hP').
+  destruct (Sort.is_prop S) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - destruct (deep_normal_function_form wfΣ hNorm hInj hn
+                (dn_whnf_lambda Σ Γ na s s2 ty codom t) hp)
+      as [nA [nB [nf [-> [hA [hB hf]]]]]].
+    destruct (deep_normal_function_form wfΣ hNorm hInj hm
+                (dn_whnf_lambda Σ Γ na' s' s2' ty' codom' t') (eq_sym eprop))
+      as [mA [mB [ng [-> [gA [gB hg]]]]]].
+    (* the two bodies, normalized at the codomain the LEFT product carries *)
+    destruct (cumul_typing wfΣ (Γ ,, vass na s ty) Conv t t' codom hct)
+      as [hTt hTt'].
+    destruct (cumul_typing wfΣ (Γ ,, vass na s ty) Conv codom codom'
+                (tSort s2) hccod) as [hTcod _].
+    destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,, vass na s ty) t
+                codom s2 hTt hTcod) as [nb1 [n1 hn1]].
+    destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,, vass na s ty) t'
+                codom s2 hTt' hTcod) as [mb1 [m1 hm1]].
+    pose proof (e1 := deep_normal_whred_form wfΣ hNorm hInj
+      lambda_eta_body_step hf hn1).
+    pose proof (e2 := deep_normal_whred_form wfΣ hNorm hInj
+      lambda_eta_body_step hg hm1).
+    pose proof (e3 := ihct _ _ _ _ _ _ hn1 hm1).
+    pose proof (ea := (deep_type_unique wfΣ hNorm hInj hA gA).1).
+    pose proof (eb := (deep_type_unique wfΣ hNorm hInj hB gB).1).
+    pose proof (ec := normal_form_eqb_trans _ _ _ _ e1
+      (normal_form_eqb_trans _ _ _ _ e3
+        (normal_form_eqb_sym _ _ _ e2))).
+    cbn [normal_form_eqb].
+    rw !eqb_refl !normal_sort_eqb_refl ea eb ec. reflexivity.
+Qed.
+
+(** The eta rule.  A side is NOT assumed weak-head normal here, so each one's
+    normal form is read at its weak-head reduct, and relating that to what the
+    rule's hypothesis compares is exactly pushing the head's reduction under
+    the binder and then under the application: [whred_lift1] and
+    [whred_app]. *)
+Lemma deep_normal_function_form_red {Γ f n na sA sB A B nP S} :
+  deep_normal Σ Γ f n (tProd na sA sB A B) nP S ->
+  Sort.is_prop S = false ->
+  ∑ f' nA nB nf,
+    whred Σ Γ f f' *
+    (n = nfLambda na.(binder_relevance) sA sB nA nB nf) *
+    deep_type Σ Γ A nA sA *
+    deep_type Σ (Γ ,, vass na sA A) B nB sB *
+    deep_normal Σ (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f') (tRel 0))
+      nf B nB sB.
+Proof.
+  intros h hp. unfold deep_normal in h. depelim h; [|discriminate hp].
+  unfold deep_red_type in h1. depelim h1.
+  pose proof (red_from_value_former Γ
+    (tProd na sA sB A B) A' eq_refl h1_1) as eA. subst A'.
+  unfold deep_red_term in h2. depelim h2.
+  depelim h3.
+  - exists t'. do 3 eexists.
+    repeat split; try reflexivity; eassumption.
+  - contradiction.
+Qed.
+
+Lemma rule_Etafun :
+  forall Γ na t u A B sA sB,
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
+  typing Σ Γ t (tProd na sA sB A B) ->
+  typing Σ Γ u (tProd na sA sB A B) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) B ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vass na sA A)
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) B ->
+  @ComparisonCompleteAt cf Σ Γ t u (tProd na sA sB A B).
+Proof.
+  intros Γ na t u A B sA sB hj hB ht hu hcapp ihapp n m nP mP S S' hn hm.
+  pose proof (hP := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hP' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hP hP').
+  destruct (Sort.is_prop S) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - destruct (deep_normal_function_form_red hn hp)
+      as [t1 [nA [nB [nf [[[[rt ->] hA] hB1] hf]]]]].
+    destruct (deep_normal_function_form_red hm (eq_sym eprop))
+      as [u1 [mA [mB [ng [[[[ru ->] gA] gB] hg]]]]].
+    pose proof (wfext := typing_wf_local hB).
+    destruct (cumul_typing wfΣ (Γ ,, vass na sA A) Conv _ _ B hcapp)
+      as [hat hau].
+    destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,, vass na sA A) _
+                B sB hat hB) as [nB2 [n1 hn1]].
+    destruct (@deep_type_normalization_in cf Σ hNorm (Γ ,, vass na sA A) _
+                B sB hau hB) as [mB2 [m1 hm1]].
+    pose proof (e1 := deep_normal_whred_form wfΣ hNorm hInj
+      (whred_app (whred_lift1 wfext rt)) hn1 hf).
+    pose proof (e2 := deep_normal_whred_form wfΣ hNorm hInj
+      (whred_app (whred_lift1 wfext ru)) hm1 hg).
+    pose proof (e3 := ihapp _ _ _ _ _ _ hn1 hm1).
+    pose proof (ea := (deep_type_unique wfΣ hNorm hInj hA gA).1).
+    pose proof (eb := (deep_type_unique wfΣ hNorm hInj hB1 gB).1).
+    pose proof (ec := normal_form_eqb_trans _ _ _ _
+      (normal_form_eqb_sym _ _ _ e1)
+      (normal_form_eqb_trans _ _ _ _ e3 e2)).
+    cbn [normal_form_eqb].
+    rw !eqb_refl !normal_sort_eqb_refl ea eb ec. reflexivity.
+Qed.
+
+(** The induction with the two cases the renaming transport closes supplied.
+    Ten parameters remain, and none of them is a transport along a context
+    extension any more. *)
+Definition comparison_complete_ten
+    (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
+    Xind Xconstruct Xconst Xapp Xletin Xcase Xproj Xfix Xcofix Xetarecord :=
+  comparison_complete_all wfΣ hNorm hInj hmove hretype
+    Xind Xconstruct Xconst Xapp rule_Lambda Xletin Xcase Xproj
+    Xfix Xcofix rule_Etafun Xetarecord.
+
+End BindingCongruences.
