@@ -300,6 +300,22 @@ Lemma forall2_singleton_inv {A B} {R : A -> B -> Prop} {x l y} :
   Forall2 R [x] l -> l = [y] -> R x y.
 Proof. intros h e. subst l. inversion h as [|? ? ? ? r _]. exact r. Qed.
 
+(** The relevance premises travel by the typing of the sort they name: the
+    sort itself is not touched by a renaming. *)
+Lemma is_relevant_nren {Γ Δ f T} : nren (Σ := Σ) Γ Δ f ->
+  is_relevant typing Σ Γ T -> is_relevant typing Σ Δ (rename f T).
+Proof.
+  intros hr [s [hs hrel]]. exists s. split; [|exact hrel].
+  pose proof (h := nren_typing hr hs). cbn in h. exact h.
+Qed.
+
+Lemma is_irrelevant_nren {Γ Δ f T} : nren (Σ := Σ) Γ Δ f ->
+  is_irrelevant typing Σ Γ T -> is_irrelevant typing Σ Δ (rename f T).
+Proof.
+  intros hr [s [hs hrel]]. exists s. split; [|exact hrel].
+  pose proof (h := nren_typing hr hs). cbn in h. exact h.
+Qed.
+
 (** The premises of [type_Case], recovered.  A conversion of the result type
     leaves all of them alone, which is the second case of the induction. *)
 Lemma case_typing_inv {Γ ci p c brs T} :
