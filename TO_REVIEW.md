@@ -426,6 +426,34 @@ read off by `typing_fix_block`; the lifted type's sorting at the sort the
 definition records is the ambient one weakened, since `on_def_body` sorts the
 lifted type at a sort of its own.
 
+**2026-10-02: the four remaining term nodes, and the one piece of bookkeeping
+the branch does not have.** The applied inductive, as a type and as a term, the
+constructor, the cofixpoint and record eta. With the type level's inductive node
+the type level is complete as well, so every node of every judgement is now
+proved, modulo one named statement.
+
+Three of the four are the levels below them applied: the inductive compares its
+arguments along the declared telescope and concludes with `cumul_Ind`, the
+constructor the same along the constructor's telescope with `cumul_Construct`,
+and the cofixpoint is the fixed point's argument at the weak-head layer, its
+block compared definition by definition and the congruence carried along the
+two spines.
+
+Record eta needs one thing the branch does not have. The two record values are
+compared through their eta expansions, which are constructor nodes applied to
+the parameters and the projections, so the expansion's arguments have to WALK
+the constructor's telescope. A certificate's argument judgement carries that
+walk as a typing premise; a computational one carries none. The projections'
+own typings are available as a subslet over the SMASHED fields,
+`PCUICAnnotatedProjection.projection_prefix_subslet`, and what is missing is
+only the step from that subslet to the telescope walk, for which the branch has
+the telescope-to-smash direction (`annotated_subslet_smash`) and not its
+converse. Rather than leave the node unproved, the statement is named,
+`RecordEtaInstantiation`, in the same discipline as the two residual premises
+of the reduction layer: it is a piece of bookkeeping about a declared record,
+not an assumption about the theory, and the node carries it in its type so that
+nothing hides it.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
