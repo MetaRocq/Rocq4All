@@ -20,11 +20,15 @@
       [Xetafun] wait on, and it is also what [DeepTypeVassMove] is.  For
       [Xetafun] the rest is already here: [complete_function_eta_whnf] closes
       the case once both sides are in weak-head normal form, and what is left
-      is to push the head's reduction under the application.  The live tree
-      has no renaming or weakening lemma for [certified_derivation] at all;
-      [Legacy/Conversion/PCUICNormalRename.v] has one for the retired
-      relation, including invariance of [normal_form_eqb] under an injective
-      renaming, which is the part the irrelevant-iota rule needs.
+      is to push the head's reduction under the application.  The transport
+      itself is now available:
+      [Conversion/PCUICNormalCertificateRename.v] proves
+      [certified_derivation_rename], every judgement along a renaming that
+      [nren] admits, and reads off [whred_lift1] and [deep_type_lift1], which
+      are the one-declaration weakenings these five cases ask for.  Note that
+      [DeepTypeVassMove] is a different statement: it says that the SAME
+      type has comparable forms in two convertible contexts, which is a
+      uniqueness fact and not a transport.
 
     - Invariance under a change of UNIVERSE INSTANCE that
       [cmp_universe_instance] relates.  [Xconst] has no induction hypothesis
