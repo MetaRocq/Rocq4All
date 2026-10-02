@@ -403,6 +403,29 @@ comparable to the recorded one, which every consumer can supply and which the
 abstraction node turns back into a typing at the recorded sort using the sort's
 well formedness that its own rule carries.
 
+**2026-10-02: the fixed point node, and the spine and block levels.** The
+neutral judgement is now complete: all nine of its nodes are proved.
+
+The spine level is where the computational rule's missing typing shows most
+clearly. The certificate's spine step carries the typing of the head at the
+product the step stores; the computational one carries only the comparison of
+the incoming type's form with that product. So the walk is given the typing of
+the WHOLE application instead, and recovers each step's head typing from it with
+`annotated_mkApps_head` and `inversion_App_parts`, which also supply the
+binder judgement, the codomain's sorting and the argument's typing that the
+application congruence needs. Giving the walk the application's typing rather
+than the head's has a second reason: a spine ends at the type its node records,
+and nothing says the application is typed there, so the walk carries the type
+its CONSUMER has a typing for and concludes the conversion there.
+
+The block level compares the declared types in the ambient context and the
+bodies in the block's own, in that order, because the types' comparison is what
+builds the bridge the bodies are compared under. Its typings are the ones a
+fixed point's typing carries for its block, `on_def_type` and `on_def_body`,
+read off by `typing_fix_block`; the lifted type's sorting at the sort the
+definition records is the ambient one weakened, since `on_def_body` sorts the
+lifted type at a sort of its own.
+
 **2026-10-01: a precision pass over the computational rules.** Moving the
 typing premises out of `Conversion/PCUICDeepNormal.v` left several rules saying
 less than the typing rules force, because a variable that a typing premise used
