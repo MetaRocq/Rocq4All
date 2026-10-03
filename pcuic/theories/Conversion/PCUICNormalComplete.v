@@ -12,9 +12,9 @@
     form renaming reflects the result back into the original context. The
     observer permits different convertible domains and their compared sorts,
     which also proves retyping without assuming comparison completeness.
-    The former general [Property2] is refuted by the proof-variable
-    counterexample at the end of this file; its proof-type comparisons are
-    unnecessary for the observer.
+    Both neutral injectivity contracts require relevant certified type sorts.
+    The proof-variable counterexample at the end of this file refutes their
+    former unguarded version, which also compared raw forms of proofs.
 
     The remainder of this file contains the type-comparison bridge,
     context movement, retyping, substitution, case comparison, and annotation
@@ -3847,10 +3847,11 @@ Proof.
       |apply compare_sort_refl|exact (wf_sort_super (Σ := Σ) (u := sProp) I)|exact hjl|exact hABl| | |exact hcl].
     - apply cumul_Refl. exact hPropl.
     - apply cumul_Refl. exact hf. }
+  assert (hU : isSortRel U Relevant) by reflexivity.
   pose proof (ee := happ (Γ ,, dd)
     (tApp na s U (lift0 1 A) (tSort sProp) (tRel 0) (lift0 1 t))
     (tApp na s' U (lift0 1 B) (tSort sProp) (tRel 0) (lift0 1 u))
-    _ _ _ _ _ _ _ eq_refl eq_refl hneL hneR hobs hL hR).
+    _ _ _ _ _ _ _ eq_refl eq_refl hneL hneR hobs hL hR hU hU).
   cbn [normal_form_eqb] in ee.
   move/andP: ee => [_ ee].
   rw rename_nf_eqb in ee; [apply lift_renaming_injective|exact ee].
@@ -4178,10 +4179,22 @@ End SubstitutionCounterexample.
 Section NeutralInjectivityCounterexample.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
+(** The former neutral injectivity contract omitted relevance guards.
+    It is retained only to check the proof-irrelevance counterexample. *)
+Definition unrestricted_neutral_injectivity : Type :=
+  forall Γ x y T n m Tx Ty sx sy,
+    whne Σ Γ x -> whne Σ Γ y ->
+    cumulSpec0 typing Σ Γ Conv x y T ->
+    deep_neutral Σ Γ x n Tx sx ->
+    deep_neutral Σ Γ y m Ty sy ->
+    normal_form_eqb Σ n m = true.
+
 (** Raw neutral forms distinguish two proof variables, but declarative
-    proof irrelevance converts them. General [Property2] was therefore too
-    strong. The application-at-a-universe restriction avoids this case. *)
-Lemma property2_proof_irrelevance_counterexample : Property2 Σ -> False.
+    proof irrelevance converts them. The repaired [Property2] and
+    [Property2App] exclude this pair: its two certified sorts are [sProp],
+    whose relevance is [Irrelevant]. *)
+Lemma unrestricted_neutral_injectivity_counterexample :
+  unrestricted_neutral_injectivity -> False.
 Proof.
   intro hne.
   set (naP := {| binder_name := nAnon; binder_relevance := Relevant |}).

@@ -6,7 +6,7 @@
     convertible weak-head normal types agree, and the agreement records what
     the corresponding congruence of [cumulSpec0] records.  [Property2] is
     injectivity for NEUTRALS, after Lennon-Bertrand: two convertible neutrals
-    have comparable normal forms AS NEUTRALS.  Nothing in the first implies
+    at relevant types have comparable normal forms AS NEUTRALS.  Nothing in the first implies
     the second, and the reason is visible in [dtca_ne], the case of the
     agreement where both sides are neutral: it records only that they are
     neutral and convertible, because the type-constructor analysis never looks
@@ -110,7 +110,12 @@ Definition Property1 {cf : checker_flags} (Σ : global_env_ext) : Type :=
     judgements stand at, which need not be the same type: a neutral's
     judgement carries whichever type its head's spine arrives at, and
     [dn_neutral_red] moves it along a reduction of that type.  So this
-    statement is about the two terms, not about a type they share. *)
+    statement is about the two terms, not about a type they share.
+
+    Both certified type sorts must be relevant. Proof irrelevance converts
+    proof variables with distinct raw neutral forms, so injectivity must not
+    apply to neutrals at proof types. These guards use the sorts already
+    carried by the derivations, without requesting another typing judgment. *)
 Definition DeepNeutralInjStatement {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
   forall Γ x y T n m Tx Ty sx sy,
@@ -118,6 +123,7 @@ Definition DeepNeutralInjStatement {cf : checker_flags}
     cumulSpec0 typing Σ Γ Conv x y T ->
     deep_neutral Σ Γ x n Tx sx ->
     deep_neutral Σ Γ y m Ty sy ->
+    isSortRel sx Relevant -> isSortRel sy Relevant ->
     normal_form_eqb Σ n m = true.
 
 Definition Property2 {cf : checker_flags} (Σ : global_env_ext) : Type :=
@@ -128,7 +134,8 @@ Definition Property2 {cf : checker_flags} (Σ : global_env_ext) : Type :=
     must be a sort. This is sufficient for the fresh-function observer, whose
     result is [Prop]. In particular, no comparison of raw neutral forms at
     proof types or negative types is assumed. The two certified derivations
-    may still use different types.
+    may still use different types; both of their type sorts must be relevant,
+    exactly as in [Property2].
 
     This is distinct from declarative application injectivity, whose
     conclusion is conversion of the head and argument source terms. *)
@@ -140,17 +147,18 @@ Definition DeepNeutralAppInjStatement {cf : checker_flags}
     cumulSpec0 typing Σ Γ Conv x y (tSort r) ->
     deep_neutral Σ Γ x n Tx sx ->
     deep_neutral Σ Γ y m Ty sy ->
+    isSortRel sx Relevant -> isSortRel sy Relevant ->
     normal_form_eqb Σ n m = true.
 
 Definition Property2App {cf : checker_flags} (Σ : global_env_ext) : Type :=
   DeepNeutralAppInjStatement Σ.
 
-(** The former assumption supplies the restricted one. *)
+(** Relevant neutral injectivity supplies its application restriction. *)
 Lemma property2_application {cf : checker_flags} (Σ : global_env_ext) :
   Property2 Σ -> Property2App Σ.
 Proof.
-  intros hne Γ x y r n m Tx Ty sx sy _ _ hx hy hc hn hm.
-  exact (hne Γ x y (tSort r) n m Tx Ty sx sy hx hy hc hn hm).
+  intros hne Γ x y r n m Tx Ty sx sy _ _ hx hy hc hn hm hrx hry.
+  exact (hne Γ x y (tSort r) n m Tx Ty sx sy hx hy hc hn hm hrx hry).
 Qed.
 
 Lemma deep_whne_not_sort {cf : checker_flags} Σ Γ s :

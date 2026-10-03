@@ -1509,18 +1509,28 @@ common-type theorem is its specialization.
 
 Only application nodes need certified neutral injectivity: `Property2App`
 requires both sources to satisfy `isApp = true` and their common comparison
-type to be a sort. Thus no raw neutral comparison at proof or negative types
-is assumed. No injectivity premise for neutral variables, constants, cases,
-projections, or fixpoint nodes is used.
-The old general `Property2` remains available as a historical statement, and
-`property2_application` proves its implication to `Property2App`. It is,
-however, incompatible with proof irrelevance:
-`property2_proof_irrelevance_counterexample` proves `Property2 Σ -> False`.
-In the context `P : Prop, x : P, y : P`, proof irrelevance converts `x` and
-`y`, but their raw neutral forms are `nfRel 1` and `nfRel 0`. This
-counterexample needs no normalization or type-constructor injectivity
-assumption. `Property2App` excludes it by requiring a universe comparison
-type; this exclusion does not constitute a proof of `Property2App`.
+type to be a sort. Both it and general `Property2` require
+`isSortRel sx Relevant` and `isSortRel sy Relevant`, where `sx` and `sy` are
+already carried by the two certified neutral derivations. No extra typing
+judgment is requested. The observer satisfies both guards because its result
+type is `Prop`, whose sort is `Sort.super sProp` and is relevant. The sorts of
+the observed arguments themselves may still be irrelevant.
+
+Thus no raw neutral comparison at proof types is assumed. The application
+contract also excludes negative comparison types. No separate injectivity
+premise for variables, constants, cases, projections, or fixpoint nodes is
+used. `property2_application` proves that repaired general `Property2`
+supplies `Property2App` with the same relevance guards.
+
+The former neutral contract without relevance guards is retained as
+`unrestricted_neutral_injectivity` solely for its checked counterexample:
+`unrestricted_neutral_injectivity_counterexample` proves that it implies
+`False`. In the context `P : Prop, x : P, y : P`, proof irrelevance converts
+`x` and `y`, but their raw neutral forms are `nfRel 1` and `nfRel 0`. Both
+certified type sorts are `sProp`, so the repaired contracts' relevance guards
+reject the pair. This counterexample needs no normalization or type-constructor
+injectivity assumption. It refutes the old unguarded contract, not the repaired
+`Property2` or `Property2App`; those remain hypotheses of the development.
 
 This restricted statement still compares certified normal forms. It is not
 [Lennon-Bertrand's declarative application injectivity](https://drops.dagstuhl.de/storage/00lipics/lipics-vol337-fscd2025/LIPIcs.FSCD.2025.27/LIPIcs.FSCD.2025.27.pdf#page=6),
