@@ -1,6 +1,6 @@
-# Soundness and completeness from Property 1
+# Soundness and completeness development
 
-The intended dependency order is:
+The original research target was:
 
 ```text
 well-formed environment + Property 1
@@ -1487,366 +1487,63 @@ variable's name.
 term; it does not say that convertible terms normalize to equal results.
 That equality is the theorem to prove.
 
-### Where it stands, 2026-10-03
+### Completed certified comparison, 2026-10-03
 
-The live development is `Conversion/PCUICNormalComplete.v`.
-`deep_normal_comparison_complete` now proves the full certified comparison
-completeness statement from `wf Σ`, `DeepNormalizationIn`, `Property1`, and
-`Property2`. Its signature has no context movement, retyping, substitution,
-case completeness, or constant/fix/cofix congruence premise.
+[`PCUICNormalComplete.v`](pcuic/theories/Conversion/PCUICNormalComplete.v)
+proves `deep_normal_comparison_complete` under `wf Σ`,
+`DeepNormalizationIn`, `Property1`, and `Property2`. No context transport,
+retyping, substitution, case completeness, or congruence callback is assumed.
+The theorem concerns the certified relation from `PCUICNormalCertificate`;
+computational normalization is independently defined in `PCUICDeepNormal`.
+Normalization existence and both injectivity properties remain assumptions.
 
-The key is the existing strength of `Property2`: it compares *deep neutral*
-forms, including their recursively normalized arguments. Put the two terms
-inside neutral applications of a fresh variable of type `A -> Prop`. For
-normalizations at a different convertible type `B`, retype that same variable
-to `B -> Prop`, retaining each argument's original stored sort. Application
-congruence relates the two neutral sources; certified renaming weakens the
-supplied argument normalizations into the extended context. `Property2`
-compares their neutral forms, and the last component of `nfApp` gives equality
-of the renamed argument forms. `rename_nf_eqb` reflects this equality back.
-`comparison_complete_observe` proves this heterogeneous version directly;
-`comparison_complete_by_observation` and `deep_normal_comparison_complete`
-specialize it to the public common-type statement. This does not prove
-`Property1`, `Property2`, or normalization existence; they remain assumptions.
-In particular, proving `Property2` through general comparison completeness
-and then using this theorem would still be circular.
+The proof observes the supplied normalizations as arguments to a fresh
+neutral variable of type `A -> Prop`. For a normalization at a different
+convertible type `B`, the same variable is retyped to `B -> Prop`. Each
+argument retains its own stored sort. Certified renaming weakens the supplied
+derivations into that common extended context. Application congruence relates
+the two sources, and `Property2` compares their deep neutral forms, including
+their argument forms. `rename_nf_eqb` cancels weakening.
+`comparison_complete_observe` gives this heterogeneous statement; the public
+common-type theorem is its specialization.
 
-The five previously open properties are now proved:
+`Property2` is strong enough to observe arbitrary normalized arguments.
+This proof does not establish neutral injectivity itself. Proving `Property2`
+through general comparison completeness and then using this theorem would
+still be circular.
 
-- `deep_type_vass_move` compares two products with one common codomain,
-  extracting the codomain forms through type comparison completeness.
-- `deep_normal_retype` is the observer theorem for a term compared with itself.
+The transport and annotation consequences are proved directly:
+
+- `deep_type_vass_move` compares products with a common codomain and extracts
+  the codomain forms.
+- `deep_normal_retype` observes a term compared with itself.
 - `deep_normal_subst` uses typed substitution and substitution congruence for
-  assumptions. Definitions use let congruence followed by the two zeta
-  equations; the right substituend need only be convertible to the definition.
-- `deep_case_irrel` uses the source case-node comparison directly.
-- `deep_case_iota` compares the reducts through the source-node comparison and
-  their certified reductions, then wraps their non-propositional weak-head
-  normalizations as deep normalizations.
+  assumptions. Definitions use let congruence and the two zeta equations.
+- `deep_case_irrel` specializes the source-node comparison.
+- `deep_case_iota` transports the source comparison through certified
+  reductions and compares the non-propositional reduct normalizations.
+- `deep_normal_app_annot` and `deep_normal_proj_annot` use declarative node
+  congruence and the public completeness theorem. They no longer require a
+  separate retyping premise or induction hypotheses for the annotations.
 
-`DeepCaseIota` is corrected to carry the node conversion, both
-`deep_red_term` certificates, and the two non-propositional sort constraints.
-Its former statement supplied only raw reduction traces, did not relate the
-two predicates, and permitted un-erased `deep_normal_whnf` proof forms.
-The both-moving branch of `rule_Case` already has all the added evidence;
-its node conversion is retyped to the certificates' common result type.
-No declarative rule or computational normalization constructor is changed.
+The substitution contract requires a typed substitution that respects the
+left declaration and semantic comparisons of the arguments and bodies.
+Completeness induction hypotheses are unnecessary. The checked
+`deep_normal_subst_unrestricted_counterexample` is retained: in
+`P : Prop, Q : Prop, R := Q : Prop`, replacing the definition `R` by unrelated
+`P` turns equally normalizing bodies `R` and `Q` into distinct proposition
+*types*. Proof erasure does not identify these types.
 
-The earlier induction assembly is retained: `comparison_complete_three`
-supplies twenty-five of the twenty-eight callbacks and now supplies all five
-properties internally. Its historical constant/fix/cofix callbacks are not
-premises of the new full completeness theorem. The notes below record the
-construction of the earlier assembly.
+The iota contract retains the node conversion, both `deep_red_term`
+certificates, and the two non-propositional sort constraints. The scrutinee
+and branch induction hypotheses, raw traces, and constructor bookkeeping are
+unnecessary. Bare `deep_normal_whnf` forms do not erase proofs, which is why
+the non-propositional constraint is essential to this reduct comparison.
 
-The transport across a context extension, which the binding congruences were
-waiting on, is now proved: `Conversion/PCUICNormalCertificateRename.v` carries
-every one of the seventy-two judgement forms along a renaming that `nren`
-admits, in `certified_derivation_rename`, and reads off `whred_lift1` and
-`deep_type_lift1` for one new declaration. With it, `rule_Lambda` and
-`rule_Etafun` close `Xlambda` and `Xetafun`: both sides of either rule are
-normalized at the left product, so the domain, the codomain and the eta-long
-body are compared in one context and at one type, and
-`deep_normal_whred_form` identifies the form read at a weak-head reduct with
-the form read before it.
-
-`Xletin` and `Xapp` are now done too, by `rule_LetIn` and `rule_App`, modulo
-named facts. Each side of the let rule zeta-reduces, and `complete_letin_zeta`
-supplies from the same weak-head machinery that a let's form is its reduct's;
-an application is the eta expansion of its head with the argument substituted
-for the variable, and `complete_eta_bodies` supplies that comparing two heads
-at a product IS comparing their expansions, because normalization at a product
-type is eta-long. What is left in both is `DeepNormalSubst`: two bodies that
-compare under a declaration stay comparable once comparable terms are
-substituted for it. Two things are packed into it, which is why a substitution
-transport alone would not have closed either case: a form read under the
-declaration has to be carried out to the substituted body, and the two sides
-substitute different terms, so the form has to be a congruence in what is
-substituted as well. `Xletin`'s premise cannot instead be moved to `vass na s
-ty`, which would reduce it to `Xapp` and `rule_Lambda` with nothing new,
-because the conversion rule mirrors `type_LetIn`, which types a let's body
-under `vdef`; a `vass` premise would change the theory. That is recorded in
-TO_REVIEW.md.
-
-`Xapp` needs one thing more, and it is particular to the annotated syntax.
-Factoring the case through the substitution compares the two heads and the two
-arguments inside the LEFT node, so what is left over is that the node's own
-annotations are inert: `DeepNormalAppAnnot` says that an application whose head
-and argument are fixed has comparable forms under two comparable annotation
-sets. That is the whole of what separates `rule_App` from the subterm
-congruence.
-
-The neutral form lemma that the application congruence's leftover asks for is
-now proved: `complete_of_neutral` says that two convertible neutrals have
-comparable normal forms at a common type. It is where injectivity gets its
-second half. `Property2` in `Conversion/PCUICNormalInjectivity.v`, also
-Lennon-Bertrand's, says that two convertible neutrals have comparable normal
-forms AS NEUTRALS, and the lemma propagates that through the two shapes where
-a neutral's normal form is not its neutral form, which are the two eta rules.
-
-The induction is on the LEFT normal derivation, and that is where the record
-case comes from. At a product the eta body's derivation is a premise of the
-rule that built the form; at an eta-record the expansion's argument walk is,
-and each position of that walk carries the field's own type and the
-projection's own normalization. An induction on the type reaches the first but
-not the second, since a record's field types appear nowhere in its own type's
-derivation; the walk is where they are. The motive therefore covers
-`nj_normal`, `nj_normal_whnf` and `nj_args`, the walk's statement comparing
-two walks whose argument lists are related positionwise by `nf_arg_rel`:
-either the same term, as a record expansion's parameters are, or two
-convertible neutrals, as its projections are.
-
-The eta-record case's own obligation is discharged:
-`record_projections_conv` proves that the projections of two convertible
-neutrals are convertible, which is `cumul_Proj` at each position. What that
-rule asks for about the block is what the record's declaration and the
-scrutinee's own type supply: the projection is declared because a record's
-single constructor is, the parameter count is the inductive's because an
-eta-record has no indices, and the instantiated projection type is sorted by
-`declared_projection_sorting`. Note that `cumul_Proj` does not ask for the
-parameters' substitution, only for their walk, which `cumul_ctx_inst_refl`
-gives since the two sides carry the same parameters.
-
-The second obligation is discharged too. `args_subst_move` moves a walk
-between two instantiations of one telescope by convertible substitutions,
-which is what the two walks of a congruence need, since they consume
-comparable but different arguments and so each one's tail telescope is a
-different instantiation of the same thing. It is stated for two pointwise
-convertible substitution LISTS and proved by induction on the telescope, each
-position's field types being related by `typing_subst_congr_list` of
-`Typing/PCUICSubstCongr.v` and each argument being normalized afresh at the
-new field type and compared by `DeepNormalRetype`. Nothing is transported,
-which is why `DeepNormalRetype` is all it costs.
-
-Two pieces of bookkeeping made it work. `subst_telescope_cons_subst` says that
-consuming one argument of a telescope already under a substitution is the same
-as extending that substitution, which is `subst_app_simpl` at each entry; and
-`wf_tele` states a telescope's own well-formedness in the order a telescope is
-consumed, each declaration sorted where it stands and the tail one binder
-further in, which is what keeps the induction free of list surgery. The
-walk branch of the neutral form lemma's motive therefore carries the
-telescope UNSUBSTITUTED, together with the substitution that produced the
-one the walk runs over, so that the well-formedness never has to be
-substituted either.
-
-`complete_of_neutral` now rests on nothing of its own: `wf Σ`,
-`DeepNormalizationIn`, `Property1`, `Property2` and `DeepNormalRetype`, all of
-which the completeness development already assumes.
-
-The enabling structural fact is `whne_app_of_whne`: a neutral applied to a
-neutral argument is neutral, which for a fixpoint application means that the
-new argument may be the structural one and is then the one that is stuck.
-
-With it, the annotation bridge `DeepNormalAppAnnot` is settled whenever the
-head reduces to an abstraction, where both nodes contract to the same term,
-and whenever it reduces to a neutral that is not a fixpoint application, where
-both nodes are neutral. The fixpoint application is what is left: the two
-nodes contract to two terms that still differ in the last annotation of the
-spine, so the bridge recurs with nothing smaller.
-
-`Xcase` is now done as well, by `rule_Case`, modulo two named facts. It is
-the first congruence whose two sides may differ on whether the node reduces
-at all, and the whole of it is that question. `case_whred_inv` inverts a
-weak-head reduction out of a case node at a relevant inductive: of the four
-step rules whose subject is a case, iota at an irrelevant scrutinee clashes
-with the relevance that the irrelevant case data records, and the cofix rule
-is rejected by `cofix_case_scrutinee_absurd` applied to the typing the rule
-itself carries, so the reduction walks the scrutinee and then either stops at
-a case node or fires iota once the scrutinee reaches a constructor. Read at a
-weak-head normal form, that is `case_whnf_reduct`, and a case node in
-weak-head normal form is neutral because no value former has the shape of a
-case.
-
-Of the four combinations, three are proved. Neither side moving costs
-nothing: both reducts are neutral, so `complete_of_whne_at_reducts` compares
-the forms by injectivity of neutrals, and no premise about the predicate, the
-branches or the scrutinee is used. One side moving and the other not is
-impossible: one scrutinee's weak-head normal form is then a constructor and
-the other's is neutral, and the scrutinees' own induction hypothesis says
-their forms are comparable, which `scrutinee_construct_form` and
-`scrutinee_neutral_form` refute. Both of those rest on the no-confusion
-argument of this session: a constructor's normalization reads its own index
-and instance, a neutral's reads one of the six neutral forms and none of them
-is a constructor's, and eta at a record, which would read a constructor's
-form off any term at all, is ruled out by the match's own `no_eta` side
-condition. They also need the scrutinee's type not to be a proposition,
-which `relevant_ind_sorting_not_prop` gets from the declared relevance
-through `ind_relevance_compat`, since a type's sortings agree on being a
-proposition.
-
-What is left are the two halves named as obligations. `DeepCaseIota` is the
-case where both sides move: both scrutinees reach the same constructor, since
-their forms are comparable, so both nodes iota-reduce and what remains is to
-compare two branch bodies instantiated by two argument lists, which is
-`DeepNormalSubst` for a LIST of declarations rather than one. `DeepCaseIrrel`
-is the irrelevant inductive, where the node does not walk its scrutinee at
-all, since `dn_step_case` asks for the relevance: the node is either neutral,
-by `dn_whne_case_irrel` or `dn_whne_case_empty`, or it reduces by
-`dn_iota_irrel` to the one branch's body, and the two sides may genuinely
-disagree on which, because the data each carries is its own. That
-disagreement is what the irrelevant iota guard is about, so the obligation is
-where that guard belongs rather than in the four-way analysis.
-
-`Xproj` now has its rule lemma, `rule_Proj`, and is wired into
-`comparison_complete_six`. That projection checkpoint supplies twenty-two
-of the twenty-eight induction cases. The newer `comparison_complete_three`
-assembly also proves record eta, inductive, and constructor congruence; the
-remaining transport and case obligations remain explicit in its signature.
-Projection annotation invariance is now proved rather than assumed. It does not establish unrestricted
-completeness.
-
-The projection proof reads the scrutinees' induction hypothesis at one field
-of their record eta expansions. A declared projection supplies an eta-record,
-so `normal_whnf_record_form` now handles any weak-head normal form at that
-record type, including constructors and cofixpoints; its old neutral-only
-premise was unnecessary. `deep_args_nth` extracts comparable normal forms of
-the selected projections from the two expansion walks. Their assigned types
-may differ from the projection congruence's result type, so
-`deep_normal_retype_path` combines uniqueness of typing with
-`DeepNormalRetype` along the resulting typed conversion chain. Scrutinee
-reductions are lifted through the projection by `whred_proj`.
-
-The propositional-scrutinee case requires no additional premise.
-`declared_projection_prop_sort` proves that a propositional record's declared
-projection sorts are propositional: singleton elimination gives
-`irrelevant_constructor_fields`, smashing and parameter substitution preserve
-assumption sorts, and `on_proj_sort` identifies the projection's stored sort.
-The proof permits local definitions in constructor and parameter telescopes.
-This replaces the interrupted session's proposed `DeepProjPropField` premise.
-
-`DeepNormalProjAnnot` is now proved by `deep_normal_proj_annot`.
-The proof first pairs the weak-head reduction traces of two differently
-annotated projections of the same scrutinee. `projection_step_shapes` exposes
-three possible contractions: stepping the scrutinee, selecting a constructor
-field, or unfolding a cofixpoint. Scrutinee-step determinism identifies the
-first pair, the constructor argument lookup identifies the selected field,
-and cofix unfolding identifies the third pair. The mixed cases are impossible
-because a constructor or cofix scrutinee cannot itself step.
-
-`projection_reductions_pair_aux` extends that comparison along the whole left
-trace. If a constructor field is selected, the two remaining source terms
-coincide and their weak-head normal endpoints coincide by determinism. If the
-traces keep their projection nodes, the endpoints are neutral projections.
-`projection_same_scrutinee_complete` then compares the forms at equal endpoints
-by normal-form uniqueness, and at neutral endpoints by
-`complete_of_whne_at_reducts`.
-
-Finally, the typing of the supplied normalizations recovers both nodes'
-instance consistency and the projection type's sorting. `cumul_Proj` constructs
-the annotation comparison of the two source nodes, and `conversion_retype`
-moves it to their common assigned type. The trace comparison supplies its
-completeness without calling `rule_Proj`, `comparison_complete_six`, or general
-comparison completeness. The parameter comparisons' completeness components
-are not used: their semantic conversions suffice.
-
-`rule_Proj` and `comparison_complete_six` no longer take
-`DeepNormalProjAnnot` as an open premise. The annotation proof uses `wf Σ`,
-`DeepNormalizationIn`, `Property1`, `Property2`, and the existing
-`DeepNormalRetype` premise. These are already inputs to the completeness
-assembly; no new axiom, admitted proof, declarative rule, or normalization
-premise was added.
-
-`comparison_complete_three` now supplies twenty-five of the twenty-eight
-induction cases. Only `Xconst`, `Xfix`, and `Xcofix` remain as congruence
-parameters of that historical assembly. The five named premises
-`DeepTypeVassMove`, `DeepNormalRetype`, `DeepNormalSubst`, `DeepCaseIota`, and
-`DeepCaseIrrel` are now supplied by proved theorems. The public
-`deep_normal_comparison_complete` theorem takes none of these callbacks.
-
-`DeepNormalAppAnnot` is now proved by `deep_normal_app_annot` and supplied
-internally by `comparison_complete_three`. The proof does not call `rule_App`
-or substitution completeness. `whnf_app_annot` proves that weak-head
-normality survives a change of the outer annotations, including fixpoints
-that are short, stuck, or blocked by an irrelevant recursive argument.
-`application_step_shapes` splits a step into beta, a function step, a
-fixpoint contraction at the last argument, or a step in that argument.
-Fixpoint contractions earlier in the spine are recovered as function steps
-using typing inversion of the source application.
-
-`application_steps_pair` compares two actual steps. Beta gives identical
-reducts; the other cases preserve a common updated function and argument.
-The mixed cases are impossible because a lambda or constructor cannot step,
-and a fixpoint function cannot step before its recursive argument exists.
-`application_reductions_pair_aux` extends this pairing along the left trace.
-The endpoints either coincide or are both neutral applications.
-`application_same_subterms_complete` compares equal endpoints by determinism
-and neutral endpoints by `complete_of_whne_at_reducts`. The source nodes'
-conversion is built with `cumul_App` from their typing and the supplied
-semantic annotation comparisons; the annotation completeness hypotheses are
-unnecessary. As with projection annotation invariance, this uses the existing
-`DeepNormalRetype` premise, `wf Σ`, `DeepNormalizationIn`, `Property1`, and
-`Property2`, with no new assumption.
-
-The old `DeepNormalSubst` signature was false: it accepted arbitrary
-substitution into a local definition. The checked theorem
-`deep_normal_subst_unrestricted_counterexample` refutes that old statement.
-In the well-formed context `P : Prop, Q : Prop, R := Q : Prop`, `R` and `Q`
-normalize equally. Substituting `P` for `R` gives the distinct forms of `P`
-and `Q`. These are proposition *types*, normalized at `tSort sProp`; proof
-erasure does not identify them. The argument comparison is reflexive, and
-the bodies are also declaratively convertible, so neither of those facts
-repairs the missing compatibility with the definition.
-
-`DeepNormalSubst` now requires `subslet Σ Γ [u] [dd]` for the left
-substitution and the semantic conversion of the two bodies. The former
-forces a local definition to be substituted by its own body and types an
-assumption's substituend at its declared type. The latter provides body
-typing rather than allowing a vacuous completeness hypothesis on ill-typed
-bodies. Both premises are supplied by the existing let and application
-congruence data. `eta_bodies_conversion` supplies the application's body
-conversion. No computational normalization constructor gains a typing
-premise. The corrected substitution property is now proved by
-`deep_normal_subst`.
-
-The new proofs proceed as follows:
-
-- `comparison_complete_at_types` reads an induction hypothesis at its original
-  type and compares normalizations at other assigned types by typing uniqueness
-  paths and `DeepNormalRetype`.
-- `args_complete` compares walks under two convertible substitutions of one
-  telescope. `args_instances_complete` also permits two related universe
-  instances. Both consume different arguments and preserve local definitions;
-  a let contributes its separately instantiated body to each substitution.
-- `comparison_complete_record_eta` compares a term with its record eta
-  expansion. Projections of the expansion contract to the original projections,
-  which reduce with the term's weak-head reduction. The argument comparisons
-  therefore follow from reduction invariance. `rule_Etarecord` then applies the
-  existing induction hypothesis to the two eta expansions.
-- `rule_Ind` compares inductive argument walks at the two instances. Each
-  normalization is first read as a deep type at its assigned sort.
-- `rule_Construct` covers both ordinary constructors and eta records. Ordinary
-  constructors use the universe argument comparison. For records,
-  `projection_constructor_normal_form` reads a projected field's form from
-  its selected argument. A non-propositional projection's certified reduction
-  must start with that selection; proof irrelevance handles the propositional
-  case. Thus field comparisons use the constructor arguments' existing
-  induction hypotheses, without calling constructor completeness recursively.
-
-No new normalization premise, axiom, admitted proof, or conversion rule is
-introduced. Constant, fix, and cofix congruence are covered by the direct
-observer completeness theorem; the older induction assembly retains their
-callbacks for its historical decomposition.
-
-The numbered steps below are kept for the shape of the argument; their file
-names and obligation records refer to the retired development.
-
-1. Discharge the simulation and presentation fields of
-   `ClosureObligations` in
-   [`PCUICNormalDeep.v`](pcuic/theories/Conversion/PCUICNormalDeep.v).
-   Prove stability of the irrelevant-case test when substitution changes its
-   outcome, and handle stuck cases and fixpoints under eliminator spines.
-2. Discharge `KOpenObligation` and finish the closure lemma: related closures
-   have equal normal forms. Use induction on the supplied normalization
-   derivation, including the neutral-type inference and context-transport
-   cases. Do not use `DeepTypeComparisonComplete` or a theorem derived from it.
-3. Induct on `cumulSpec0` with conversion boundary from step 1. Computation
-   rules use normalization determinism; congruences use the closure lemma;
-   irrelevant iota uses the induction hypothesis for its guard comparison.
-   Obtain `DeepTypeComparisonComplete`, then apply the existing term and
-   inversion bridges to remove that hypothesis from `complete_closed`.
-
-The detailed case analysis and checked partial closure development are in
-[`COMPLETENESS_PLAN.md`](COMPLETENESS_PLAN.md). Completion means both public
-theorems have the dependency signatures above, no added axiom or admitted
-proof, and the full Rocq build and safe-checker regressions pass. Check the
-compiled signatures as well as `Print Assumptions`: a Section hypothesis can
-become an ordinary theorem parameter.
+The obsolete staged assemblies (`comparison_complete_all`, and the
+`comparison_complete_eight` through `comparison_complete_three` chain), their
+specialized congruence proofs, and the annotation trace-pairing machinery have
+been removed. Determinism, reduction invariance, the type-comparison bridge,
+and the checked substitution counterexample remain. No conversion rule or
+computational normalization constructor is changed, and no axiom or admitted
+proof is added.

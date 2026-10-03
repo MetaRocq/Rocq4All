@@ -1,5 +1,16 @@
 # Plan to finish conversion completeness
 
+**Current certified development (2026-10-03):**
+[`PCUICNormalComplete.v`](pcuic/theories/Conversion/PCUICNormalComplete.v)
+proves `deep_normal_comparison_complete` from `wf Σ`,
+`DeepNormalizationIn`, `Property1`, and `Property2`. The transport and
+annotation properties are proved consequences, and the obsolete staged
+completeness assemblies have been removed. See
+[`SOUNDNESS_COMPLETENESS_PLAN.md`](SOUNDNESS_COMPLETENESS_PLAN.md#completed-certified-comparison-2026-10-03)
+for the current proof and its assumptions. The plan below records the earlier
+spec-only development; its proposed Property-1-only signature is not the
+signature of the current theorem.
+
 Baseline: `de78a4b4` on `Rocq4Lean-spec-only`, 2026-09-18.
 This is an implementation plan; the independent completeness proof is still
 open. The closure lemma of section 3 is the main mathematical work; it is a
