@@ -1,9 +1,8 @@
 # Plan toward a certified conversion and type checker
 
-The forward implementation plan is in
-[`COMPLETENESS_PLAN.md`](COMPLETENESS_PLAN.md). It targets an independent
-comparison-completeness proof while retaining unary normalization,
-Property 1, and the explicit conversion-boundary obligation.
+The current certified comparison-completeness result is described below.
+[`COMPLETENESS_PLAN.md`](COMPLETENESS_PLAN.md) preserves the earlier research
+plan and distinguishes its proposed signature from the current theorem.
 
 ## Certified comparison completeness (2026-10-03)
 
@@ -14,13 +13,15 @@ completeness or transport premise. The existing neutral injectivity assumption
 observes arbitrary normalized arguments in applications of a fresh neutral
 function; cancelling weakening yields their comparison. Context movement,
 retyping, substitution, irrelevant cases, and the corrected iota obligation
-are consequences and are supplied internally by the older induction assembly.
+are consequences of that theorem. The unused staged induction assemblies and
+specialized congruence proofs have been removed.
 
-The iota completeness contract now includes the source-node comparison,
-certified reduction evidence, and non-propositional sort constraints, all
-already available at its caller. This changes no conversion rule or
-computational normalization constructor. The theorem concerns the certified
-relation. Normalization existence and both injectivity properties remain
+The iota completeness contract retains the source-node comparison,
+certified reduction evidence, and non-propositional sort constraints.
+Substitution and annotation invariance no longer take redundant completeness
+induction hypotheses; annotation invariance also drops the retyping premise.
+This changes no conversion rule or computational normalization constructor.
+The theorem concerns the certified relation. Normalization existence and both injectivity properties remain
 assumptions; the dated entries below describe earlier developments.
 
 ## Conversion-completeness bridges (2026-09-18)
