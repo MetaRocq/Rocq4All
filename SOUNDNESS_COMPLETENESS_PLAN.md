@@ -1544,17 +1544,31 @@ comparable normal forms at a common type. It is where injectivity gets its
 second half. `Property2` in `Conversion/PCUICNormalInjectivity.v`, also
 Lennon-Bertrand's, says that two convertible neutrals have comparable normal
 forms AS NEUTRALS, and the lemma propagates that through the two shapes where
-a neutral's normal form is not its neutral form: at a product the form is
-eta-long, and the comparison descends to the two expansions one binder in,
-which is why the induction runs on the type's own normalization, each step
-peeling one product off it; at an eta-record the form is the constructor
-applied to the projections, and that case is parameterized by
-`DeepNormalRecordEta`, because each of its positions compares a projection of
-one neutral with the same projection of the other, which is the lemma again at
-the field's type and not a sub-derivation of anything. The enabling structural
-fact is `whne_app_of_whne`: a neutral applied to a neutral argument is
-neutral, which for a fixpoint application means that the new argument may be
-the structural one and is then the one that is stuck.
+a neutral's normal form is not its neutral form, which are the two eta rules.
+
+The induction is on the LEFT normal derivation, and that is where the record
+case comes from. At a product the eta body's derivation is a premise of the
+rule that built the form; at an eta-record the expansion's argument walk is,
+and each position of that walk carries the field's own type and the
+projection's own normalization. An induction on the type reaches the first but
+not the second, since a record's field types appear nowhere in its own type's
+derivation; the walk is where they are. The motive therefore covers
+`nj_normal`, `nj_normal_whnf` and `nj_args`, the walk's statement comparing
+two walks whose argument lists are related positionwise by `nf_arg_rel`:
+either the same term, as a record expansion's parameters are, or two
+convertible neutrals, as its projections are.
+
+Two facts are left over, and both are smaller than the case they replace.
+`DeepArgsSubstMove` is `DeepNormalRetype` one level up, at a walk rather than
+at a term: a walk's tail telescope is instantiated by the argument already
+consumed, and the two walks consume comparable but different arguments, so one
+derivation has to move. `DeepProjConv` is `cumul_Proj` at each position of a
+record's expansion, so it is a congruence obligation about the premises that
+rule carries and not a fact about normalization.
+
+The enabling structural fact is `whne_app_of_whne`: a neutral applied to a
+neutral argument is neutral, which for a fixpoint application means that the
+new argument may be the structural one and is then the one that is stuck.
 
 With it, the annotation bridge `DeepNormalAppAnnot` is settled whenever the
 head reduces to an abstraction, where both nodes contract to the same term,
