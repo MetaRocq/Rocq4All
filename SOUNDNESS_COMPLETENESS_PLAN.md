@@ -1558,13 +1558,27 @@ two walks whose argument lists are related positionwise by `nf_arg_rel`:
 either the same term, as a record expansion's parameters are, or two
 convertible neutrals, as its projections are.
 
-Two facts are left over, and both are smaller than the case they replace.
+The eta-record case's own obligation is discharged:
+`record_projections_conv` proves that the projections of two convertible
+neutrals are convertible, which is `cumul_Proj` at each position. What that
+rule asks for about the block is what the record's declaration and the
+scrutinee's own type supply: the projection is declared because a record's
+single constructor is, the parameter count is the inductive's because an
+eta-record has no indices, and the instantiated projection type is sorted by
+`declared_projection_sorting`. Note that `cumul_Proj` does not ask for the
+parameters' substitution, only for their walk, which `cumul_ctx_inst_refl`
+gives since the two sides carry the same parameters.
+
+One fact is left over, and it is smaller than the case it replaces.
 `DeepArgsSubstMove` is `DeepNormalRetype` one level up, at a walk rather than
 at a term: a walk's tail telescope is instantiated by the argument already
 consumed, and the two walks consume comparable but different arguments, so one
-derivation has to move. `DeepProjConv` is `cumul_Proj` at each position of a
-record's expansion, so it is a congruence obligation about the premises that
-rule carries and not a fact about normalization.
+derivation has to move between two convertible telescopes. The way to it is
+to generalize the statement to two pointwise convertible SUBSTITUTIONS and
+induct on the walk, the field types then being related by the substitution
+congruence of `Typing/PCUICSubstCongr.v` and each argument's derivation being
+normalized afresh at the other field type and compared by
+`DeepNormalRetype`.
 
 The enabling structural fact is `whne_app_of_whne`: a neutral applied to a
 neutral argument is neutral, which for a fixpoint application means that the
