@@ -2368,7 +2368,7 @@ modules remain, each with at least one active consumer of its content.
 all active import closures, their build entries, and the unreferenced root
 `oldLoopChecking.v`. The 16 retained legacy modules still support active code.
 Retained proof statements and bodies are unchanged; source comments and
-historical links were updated. See [the cleanup inventory](DEVELOPMENT-NOTES.md#unused-legacy-sources-removed).
+historical links were updated. See [the development overview](DEVELOPMENT-NOTES.md).
 
 **2026-09-17: the conversion boundary.** Removed `cumul_typing_gaps`,
 `deep_cumul_typing_gaps`, and their unused adapters. The public
