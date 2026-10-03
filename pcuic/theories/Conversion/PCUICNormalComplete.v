@@ -4955,10 +4955,17 @@ Proof. exact (deep_normal_whred_form wfΣ hNorm hInj whred_zeta). Qed.
     DIFFERENT terms, so the form has to be a congruence in what is
     substituted as well, which the comparison of those two terms is there to
     feed.  Building the first half alone would not close either case. *)
+(** The left substitution must respect the declaration.  In particular a
+    definition is substituted by its body, not by an unrelated term.  The
+    body conversion also supplies its typing; comparison completeness alone
+    can be vacuous for ill-typed bodies.  The unrestricted former statement
+    is refuted by [deep_normal_subst_unrestricted_counterexample] below. *)
 Definition DeepNormalSubst : Type :=
   forall Γ (dd : context_decl) A u u' x x' C,
+    PCUICSubslet.subslet Σ Γ [u] [dd] ->
     cumulSpec0 typing Σ Γ Conv u u' A ->
     @ComparisonCompleteAt cf Σ Γ u u' A ->
+    cumulSpec0 typing Σ (Γ ,, dd) Conv x x' C ->
     @ComparisonCompleteAt cf Σ (Γ ,, dd) x x' C ->
     @ComparisonCompleteAt cf Σ Γ (x {0 := u}) (x' {0 := u'}) (C {0 := u}).
 
@@ -5017,8 +5024,11 @@ Proof.
   (* the three comparisons *)
   pose proof (e1 := complete_letin_zeta hn hz1).
   pose proof (e2 := complete_letin_zeta hm hz2).
+  assert (hsl : PCUICSubslet.subslet Σ Γ [t] [vdef na s t ty]).
+  { apply PCUICSubslet.subslet_def_tip.
+    exact (cumul_typing wfΣ Γ Conv t t' ty hct).1. }
   pose proof (e3 := hsubst Γ (vdef na s t ty) ty t t' u u' codom
-    hct ihct ihcu
+    hsl hct ihct hcu ihcu
     _ _ _ _ _ _ hz1 hz2).
   exact (normal_form_eqb_trans _ _ _ _ e1
     (normal_form_eqb_trans _ _ _ _ e3 (normal_form_eqb_sym _ _ _ e2))).
@@ -5120,6 +5130,39 @@ Definition DeepNormalAppAnnot : Type :=
     @ComparisonCompleteAt cf Σ Γ (tApp na sA sB A B f a)
       (tApp na' sA' sB' A' B' f a) T.
 
+Lemma eta_bodies_conversion {Γ na sA sB A B f g} :
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  typing Σ (Γ ,, vass na sA A) B (tSort sB) ->
+  cumulSpec0 typing Σ Γ Conv f g (tProd na sA sB A B) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0))
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 g) (tRel 0)) B.
+Proof.
+  intros hj hB hc.
+  pose proof (wfext := typing_wf_local hB).
+  pose proof (hP := type_Prod Σ Γ na A B sA sB hj hB).
+  pose proof (hPl := weakening Σ Γ [vass na sA A] _ _ wfΣ wfext hP). cbn [lift] in hPl.
+  destruct (inversion_tProd hPl) as [hjl hBl].
+  pose proof (hf := (cumul_typing wfΣ Γ Conv f g _ hc).1).
+  pose proof (hcl := nren_cumul (nren_weaken (Ξ := [vass na sA A]) wfext) hf hc).
+  rw -!lift_rename in hcl. cbn [lift] in hcl.
+  pose proof (hrel0 := type_Rel Σ (Γ ,, vass na sA A) 0 (vass na sA A)
+    wfext eq_refl).
+  assert (hcapp : cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0))
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 g) (tRel 0))
+    ((lift 1 1 B) {0 := tRel 0})).
+  { eapply cumul_App;
+      [reflexivity|apply compare_sort_refl
+      |exact (typing_wf_sort wfΣ (unlift_TypUniv hjl))
+      |apply compare_sort_refl|exact (typing_wf_sort wfΣ hBl)
+      |exact hjl| | |exact hcl|].
+    - apply cumul_Refl. exact (unlift_TypUniv hjl).
+    - apply cumul_Refl. exact hBl.
+    - apply cumul_Refl. exact hrel0. }
+  rw subst_rel0_lift_id in hcapp. exact hcapp.
+Qed.
+
 (** The application congruence.  It factors into the two:
     the subterms, through the eta expansions of the two heads and
     [DeepNormalSubst] at the binder they introduce, and then the node's own
@@ -5164,7 +5207,11 @@ Proof.
     { rw (sort_is_prop_unique wfΣ hNorm hInj hBu hTS). exact hp. }
     pose proof (hP := type_Prod Σ Γ na A B sA sB hj hB).
     pose proof (heta := complete_eta_bodies hpB hP ht ht' iht).
-    pose proof (hmid := hsubst Γ (vass na sA A) A u u' _ _ B hcu ihu heta).
+    assert (hsl : PCUICSubslet.subslet Σ Γ [u] [vass na sA A]).
+    { apply PCUICSubslet.subslet_ass_tip. exact hu. }
+    pose proof (hetac := eta_bodies_conversion hj hB hct).
+    pose proof (hmid := hsubst Γ (vass na sA A) A u u' _ _ B
+      hsl hcu ihu hetac heta).
     rw !subst_eta_app in hmid.
     (* the middle node, typed at the type the two derivations use *)
     pose proof (hmid0 := type_App Σ Γ t' na A B sA sB u' hj hB ht' hu').
@@ -7775,3 +7822,113 @@ Definition comparison_complete_three
   comparison_complete_four wfΣ hNorm hInj hne hmove hretype hsubst hannot
     hiota hirrel (rule_Construct wfΣ hNorm hInj hretype) Xconst Xfix Xcofix.
 End ConstructorWiring.
+
+(** The unrestricted substitution premise was false, even for well-typed
+    bodies.  In [P : Prop, Q : Prop, R := Q : Prop], [R] and [Q] compare.
+    Substituting [P] for [R] makes their forms [nfRel 1] and [nfRel 0].
+    The typed-substitution premise of [DeepNormalSubst] rejects precisely
+    this replacement of a definition by a term other than its body. *)
+Section SubstitutionCounterexample.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Definition subst_counterexample_na : aname := {| binder_name := nAnon; binder_relevance := Relevant |}.
+Definition subst_counterexample_U := Sort.super sProp.
+Definition subst_counterexample_d := vass subst_counterexample_na subst_counterexample_U (tSort sProp).
+Definition subst_counterexample_Γ := [subst_counterexample_d; subst_counterexample_d].
+Definition subst_counterexample_dd := vdef subst_counterexample_na subst_counterexample_U (tRel 0) (tSort sProp).
+
+Lemma subst_counterexample_wf_ass Γ : wf_local Σ Γ -> wf_local Σ (Γ ,, subst_counterexample_d).
+Proof.
+  intro hw. apply localenv_cons_abs; [exact hw|].
+  split; [exact tt|]. exists subst_counterexample_U. split.
+  - apply type_Sort; [exact hw|exact I].
+  - split; reflexivity.
+Qed.
+
+Lemma subst_counterexample_wf : wf_local Σ subst_counterexample_Γ.
+Proof. apply subst_counterexample_wf_ass. apply subst_counterexample_wf_ass. constructor. Qed.
+
+Lemma subst_counterexample_wf_def : wf_local Σ (subst_counterexample_Γ ,, subst_counterexample_dd).
+Proof.
+  apply localenv_cons_def; [exact subst_counterexample_wf|].
+  split.
+  - exact (type_Rel Σ subst_counterexample_Γ 0 subst_counterexample_d subst_counterexample_wf eq_refl).
+  - exists subst_counterexample_U. split.
+    + exact (type_Sort Σ subst_counterexample_Γ sProp subst_counterexample_wf I).
+    + split; reflexivity.
+Qed.
+
+Lemma subst_counterexample_body_conversion :
+  cumulSpec0 typing Σ (subst_counterexample_Γ ,, subst_counterexample_dd) Conv
+    (tRel 0) (tRel 1) (tSort sProp).
+Proof.
+  exact (cumul_rel typing Σ (subst_counterexample_Γ ,, subst_counterexample_dd) Conv
+    0 (tRel 0) subst_counterexample_dd subst_counterexample_wf_def eq_refl eq_refl).
+Qed.
+
+Lemma subst_counterexample_incoherent :
+  PCUICSubslet.subslet Σ subst_counterexample_Γ [tRel 1] [subst_counterexample_dd] -> False.
+Proof. intro h. depelim h. discriminate H. Qed.
+
+Lemma subst_counterexample_rel_normal Γ i :
+  wf_local Σ Γ -> nth_error Γ i = Some subst_counterexample_d ->
+  deep_normal Σ Γ (tRel i) (nfRel i) (tSort sProp) (nfSort sProp) subst_counterexample_U.
+Proof.
+  intros hw hi.
+  pose proof (hs := type_Sort Σ Γ sProp hw I).
+  pose proof (ht := type_Rel Σ Γ i subst_counterexample_d hw hi).
+  cbn [subst_counterexample_d lift] in ht.
+  assert (hne : whne Σ Γ (tRel i)).
+  { apply dn_whne_rel. rw hi. reflexivity. }
+  assert (hA : deep_type Σ Γ (tSort sProp) (nfSort sProp) subst_counterexample_U).
+  { eapply dn_type_red.
+    - apply dn_red_type; [exact hs|apply dn_red_refl|apply dn_whnf_sort|].
+      apply cumul_Refl. exact hs.
+    - apply dn_type_sort; [exact hs|apply normal_sort_eqb_refl]. }
+  eapply dn_normal_red.
+  - apply dn_red_type; [exact hs|apply dn_red_refl|apply dn_whnf_sort|].
+    apply cumul_Refl. exact hs.
+  - apply dn_red_term; [exact hs|exact ht|apply dn_red_refl|apply dn_whnf_ne; exact hne|].
+    apply cumul_Refl. exact ht.
+  - eapply dn_normal_neutral.
+    + exact ht.
+    + apply dn_type_sort; [exact hs|apply normal_sort_eqb_refl].
+    + exact I.
+    + intros; discriminate.
+    + eapply dn_neutral_rel; [exact hi|exact hne|exact hs|apply normal_sort_eqb_refl].
+    + exact hA.
+    + apply normal_form_eqb_refl.
+    + apply normal_sort_eqb_refl.
+  - reflexivity.
+Qed.
+
+(** This is the old statement, preserved only to check its counterexample. *)
+Definition unrestricted_normal_substitution : Type :=
+  forall Γ (dd : context_decl) A u u' x x' C,
+    cumulSpec0 typing Σ Γ Conv u u' A ->
+    @ComparisonCompleteAt cf Σ Γ u u' A ->
+    @ComparisonCompleteAt cf Σ (Γ ,, dd) x x' C ->
+    @ComparisonCompleteAt cf Σ Γ (x {0 := u}) (x' {0 := u'}) (C {0 := u}).
+
+Lemma deep_normal_subst_unrestricted_counterexample :
+  unrestricted_normal_substitution -> False.
+Proof.
+  intro hsubst.
+  assert (hbody : @ComparisonCompleteAt cf Σ (subst_counterexample_Γ ,, subst_counterexample_dd)
+    (tRel 0) (tRel 1) (tSort sProp)).
+  { intros n m nA mA s s' hn hm.
+    eapply (deep_normal_whred_form wfΣ hNorm hInj); [|exact hn|exact hm].
+    eapply dn_red_step; [|apply dn_red_refl].
+    exact (dn_rel Σ (subst_counterexample_Γ ,, subst_counterexample_dd) 0 (tRel 0) eq_refl). }
+  pose proof (hu := type_Rel Σ subst_counterexample_Γ 1 subst_counterexample_d subst_counterexample_wf eq_refl).
+  cbn [subst_counterexample_d lift] in hu.
+  pose proof (hcomp := hsubst subst_counterexample_Γ subst_counterexample_dd (tSort sProp)
+    (tRel 1) (tRel 1) (tRel 0) (tRel 1) (tSort sProp)
+    (cumul_Refl typing Σ _ Conv _ _ hu)
+    (comparison_complete_refl wfΣ hNorm hInj _ _ _) hbody).
+  pose proof (hn := subst_counterexample_rel_normal subst_counterexample_Γ 1 subst_counterexample_wf eq_refl).
+  pose proof (hm := subst_counterexample_rel_normal subst_counterexample_Γ 0 subst_counterexample_wf eq_refl).
+  pose proof (e := hcomp _ _ _ _ _ _ hn hm).
+  discriminate e.
+Qed.
+End SubstitutionCounterexample.
