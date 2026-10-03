@@ -1711,9 +1711,33 @@ premise was added.
 
 `comparison_complete_three` now supplies twenty-five of the twenty-eight
 induction cases. Only `Xconst`, `Xfix`, and `Xcofix` remain as congruence
-parameters. The six named premises `DeepTypeVassMove`, `DeepNormalRetype`,
-`DeepNormalSubst`, `DeepNormalAppAnnot`, `DeepCaseIota`, and `DeepCaseIrrel`
-are still open; this is not unrestricted completeness.
+parameters. The five named premises `DeepTypeVassMove`, `DeepNormalRetype`,
+`DeepNormalSubst`, `DeepCaseIota`, and `DeepCaseIrrel` remain open;
+this is not unrestricted completeness.
+
+`DeepNormalAppAnnot` is now proved by `deep_normal_app_annot` and supplied
+internally by `comparison_complete_three`. The proof does not call `rule_App`
+or substitution completeness. `whnf_app_annot` proves that weak-head
+normality survives a change of the outer annotations, including fixpoints
+that are short, stuck, or blocked by an irrelevant recursive argument.
+`application_step_shapes` splits a step into beta, a function step, a
+fixpoint contraction at the last argument, or a step in that argument.
+Fixpoint contractions earlier in the spine are recovered as function steps
+using typing inversion of the source application.
+
+`application_steps_pair` compares two actual steps. Beta gives identical
+reducts; the other cases preserve a common updated function and argument.
+The mixed cases are impossible because a lambda or constructor cannot step,
+and a fixpoint function cannot step before its recursive argument exists.
+`application_reductions_pair_aux` extends this pairing along the left trace.
+The endpoints either coincide or are both neutral applications.
+`application_same_subterms_complete` compares equal endpoints by determinism
+and neutral endpoints by `complete_of_whne_at_reducts`. The source nodes'
+conversion is built with `cumul_App` from their typing and the supplied
+semantic annotation comparisons; the annotation completeness hypotheses are
+unnecessary. As with projection annotation invariance, this uses the existing
+`DeepNormalRetype` premise, `wf Σ`, `DeepNormalizationIn`, `Property1`, and
+`Property2`, with no new assumption.
 
 The old `DeepNormalSubst` signature was false: it accepted arbitrary
 substitution into a local definition. The checked theorem
@@ -1734,7 +1758,7 @@ bodies. Both premises are supplied by the existing let and application
 congruence data. `eta_bodies_conversion` supplies the application's body
 conversion. No computational normalization constructor gains a typing
 premise. The corrected substitution property itself remains unproved;
-this correction does not discharge any of the six properties.
+this correction did not discharge the substitution property.
 
 The new proofs proceed as follows:
 
@@ -1762,7 +1786,7 @@ The new proofs proceed as follows:
 
 No new normalization premise, axiom, admitted proof, or conversion rule is
 introduced. Constant body instance invariance and fix/cofix context comparison
-remain open alongside the six named premises above.
+remain open alongside the five named premises above.
 
 The numbered steps below are kept for the shape of the argument; their file
 names and obligation records refer to the retired development.
