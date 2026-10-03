@@ -2,22 +2,26 @@
 (** Completeness of the deep comparison: the converse of
     [deep_normal_comparison_sound].
 
-    Where this stands.  [comparison_complete_six] at the end of this file
-    closes twenty-two of the twenty-eight cases of [convSpec0_ind_all],
+    Where this stands.  [comparison_complete_three] at the end of this file
+    closes twenty-five of the twenty-eight cases of [convSpec0_ind_all],
     namely every REDUCTION rule, the structural rules, sorts, proof
     irrelevance, products given [DeepTypeVassMove], the change of type given
     [DeepNormalRetype], abstraction, function eta, the let given
     [DeepNormalSubst], the application given that and [DeepNormalAppAnnot],
     the MATCH given [DeepCaseIota] and [DeepCaseIrrel], and the PROJECTION
-    using the proved [deep_normal_proj_annot]. The six remaining congruences
-    are parameters:
-    [Xind], [Xconstruct], [Xconst], [Xfix], [Xcofix], [Xetarecord].
+    using the proved [deep_normal_proj_annot], and record eta via
+    [comparison_complete_record_eta], inductives via [rule_Ind], and
+    constructors via [rule_Construct]. The three remaining congruences are
+    parameters: [Xconst], [Xfix], [Xcofix].
+    ([comparison_complete_four] still takes [Xconstruct] as a parameter.)
+    ([comparison_complete_five] still takes [Xind] as a parameter.)
+    ([comparison_complete_six] still takes [Xetarecord] as a parameter.)
     ([comparison_complete_seven] still takes [Xproj] as a parameter,
     [comparison_complete_eight] takes [Xcase] as a parameter as well, and
     [comparison_complete_all] is the raw application of the induction and
     still takes all twelve.)
 
-    They are not six separate problems.  A handful of facts about
+    They are not three separate problems.  A handful of facts about
     normalization derivations are missing, and each congruence waits on one
     of them.
 
@@ -7088,3 +7092,686 @@ Definition comparison_complete_six
     Xfix Xcofix Xetarecord.
 
 End ProjectionWiring.
+
+(** Argument comparisons remain valid when the two walks assign different
+    types to their arguments.  Retyping uses typing uniqueness paths; the
+    induction hypotheses are always applied at their original types. *)
+Section ArgumentComparisonCompleteness.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma comparison_complete_at_types (hretype : @DeepNormalRetype cf Σ)
+    {Γ a b T A B n m nA nB s s'} :
+  cumulSpec0 typing Σ Γ Conv a b T ->
+  @ComparisonCompleteAt cf Σ Γ a b T ->
+  deep_normal Σ Γ a n A nA s -> deep_normal Σ Γ b m B nB s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hc ih ha hb.
+  destruct (cumul_typing wfΣ Γ Conv a b T hc) as [hat hbt].
+  destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary hat)
+    as [r hT].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ a T r hat hT)
+    as [nT [na hna]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ b T r hbt hT)
+    as [mT [nb hnb]].
+  destruct (typing_unique_path wfΣ Γ a A T
+    (normal_derivation_typing Σ _ ha) hat) as [ca hca].
+  destruct (typing_unique_path wfΣ Γ b T B hbt
+    (normal_derivation_typing Σ _ hb)) as [cb hcb].
+  eapply normal_form_eqb_trans.
+  - exact (deep_normal_retype_path wfΣ hNorm hInj hretype ca hca
+      _ _ _ _ _ _ ha hna).
+  - eapply normal_form_eqb_trans.
+    + exact (ih _ _ _ _ _ _ hna hnb).
+    + exact (deep_normal_retype_path wfΣ hNorm hInj hretype cb hcb
+        _ _ _ _ _ _ hnb hb).
+Qed.
+
+Definition complete_arg_pair Γ a b : Type :=
+  ∑ T, cumulSpec0 typing Σ Γ Conv a b T ×
+    @ComparisonCompleteAt cf Σ Γ a b T.
+
+Lemma args_complete (hretype : @DeepNormalRetype cf Σ)
+    (Γ : context) (Ξ : context) :
+  forall Δ ss ss' args args' n m,
+    wf_local Σ Γ ->
+    conv_subslet (Σ := Σ) Γ ss ss' Δ ->
+    wf_tele Σ (Γ ,,, Δ) Ξ ->
+    All2 (complete_arg_pair Γ) args args' ->
+    deep_args Σ Γ args (subst_telescope ss 0 Ξ) n ->
+    deep_args Σ Γ args' (subst_telescope ss' 0 Ξ) m ->
+    normal_form_eqb Σ n m = true.
+Proof.
+  induction Ξ as [|d Ξ ih]; intros Δ ss ss' args args' n m hwG hss hwt hall hl hr.
+  - rw /subst_telescope /= in hl, hr. depelim hl. depelim hr. reflexivity.
+  - depelim hwt.
+    + rw (subst_telescope_cons ss 0 (vass na s A) Ξ) in hl.
+      rw (subst_telescope_cons ss' 0 (vass na s A) Ξ) in hr.
+      cbn [map_decl decl_name decl_sort decl_body decl_type] in hl, hr.
+      depelim hl. depelim hr. depelim hall.
+      destruct c as [T [hc hic]].
+      pose proof (eh := comparison_complete_at_types hretype hc hic hl2 hr2).
+      rw (subst_telescope_cons_subst ss a Ξ) in hl3.
+      rw (subst_telescope_cons_subst ss' a0 Ξ) in hr3.
+      pose proof (hat := normal_derivation_typing Σ _ hl2).
+      pose proof (hbt := normal_derivation_typing Σ _ hr2).
+      assert (hss2 : conv_subslet (Σ := Σ) Γ (a :: ss) (a0 :: ss')
+        (Δ ,, vass na s A)).
+      { eapply conv_subslet_ass; [exact hss|exact hat|exact hbt|].
+        exact (conversion_retype wfΣ hc hat). }
+      cbn [normal_form_eqb]. rw eh.
+      exact (ih (Δ ,, vass na s A) (a :: ss) (a0 :: ss') _ _ _ _
+        hwG hss2 hwt hall hl3 hr3).
+    + rw (subst_telescope_cons ss 0 (vdef na s b A) Ξ) in hl.
+      rw (subst_telescope_cons ss' 0 (vdef na s b A) Ξ) in hr.
+      cbn [map_decl decl_name decl_sort decl_body decl_type] in hl, hr.
+      depelim hl. depelim hr.
+      rw (subst_telescope_cons_subst ss (subst0 ss b) Ξ) in hl.
+      rw (subst_telescope_cons_subst ss' (subst0 ss' b) Ξ) in hr.
+      pose proof (hconvA := typing_subst_congr_list hwG hss t0).
+      pose proof (hconvb := typing_subst_congr_list hwG hss t).
+      pose proof (hbl := (cumul_typing wfΣ Γ Conv _ _ _ hconvb).1).
+      pose proof (hbr := (cumul_typing wfΣ Γ Conv _ _ _ hconvb).2).
+      pose proof (hA' := (cumul_typing wfΣ Γ Conv _ _ _ hconvA).2).
+      assert (hss2 : conv_subslet (Σ := Σ) Γ
+        (subst0 ss b :: ss) (subst0 ss' b :: ss') (Δ ,, vdef na s b A)).
+      { eapply conv_subslet_def; [exact hss|exact hbl| |exact hconvb].
+        exact (type_Cumul Σ Γ _ _ _ s hbr hA' hconvA). }
+      exact (ih (Δ ,, vdef na s b A) _ _ _ _ _ _ hwG hss2 hwt hall hl hr).
+Qed.
+Lemma complete_arg_pairs_of_ctx_inst {Γ args args' Ξ} :
+  cumul_ctx_inst (fun Δ a b T => cumulSpec0 typing Σ Δ Conv a b T ×
+    @ComparisonCompleteAt cf Σ Δ a b T) Γ args args' Ξ ->
+  All2 (complete_arg_pair Γ) args args'.
+Proof.
+  induction 1.
+  - constructor.
+  - constructor; [eexists; eassumption|assumption].
+  - assumption.
+Qed.
+End ArgumentComparisonCompleteness.
+
+(** Record eta completeness.  Projecting an eta expansion contracts to the
+    original projection.  The argument walks therefore compare by reduction
+    invariance, including their dependent field types. *)
+Section RecordEtaCompleteness.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma record_eta_projection_step {Γ ind md id cd u pars x pd k s}
+    (hd : declared_constructor Σ (ind, 0) md id cd)
+    (heta : eta_record id = true)
+    (hu : consistent_instance_ext Σ md.(ind_universes) u)
+    (hx : typing Σ Γ x (tInd ind u pars))
+    (hs : typing Σ Γ (tInd ind u pars) (tSort s))
+    (hlen : #|pars| = md.(ind_npars))
+    (hip : ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]))
+    (hk : nth_error id.(ind_projs) k = Some pd) :
+  ∑ T, cumulSpec0 typing Σ Γ Conv
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) (record_eta ind md id cd u pars x))
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) x) T ×
+    whred1 Σ Γ
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) (record_eta ind md id cd u pars x))
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) x).
+Proof.
+  pose proof (hw := PCUICAnnotatedProjection.record_eta_instantiation
+    (wfΣ := wfΣ) hd heta hu hx hlen hip).
+  pose proof (he := typing_record_eta wfΣ hd heta hs hw).
+  assert (hdp : declared_projection Σ (mkProjection ind md.(ind_npars) k) md id cd pd)
+    by exact (conj hd (conj hk eq_refl)).
+  pose proof (ht := PCUICAnnotatedProjection.declared_projection_typing
+    (wfΣ := wfΣ) hdp he hlen hip).
+  pose proof (en := @nth_error_record_projection ind md id u pars x k pd hlen hk).
+  assert (ha : typing Σ Γ
+    (tProj (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort)) x)
+    (subst0 (record_eta ind md id cd u pars x :: List.rev pars) pd.(proj_type)@[u])).
+  { eapply (PCUICComputationalNormalSound.ComputationalSoundness.projected_field_retyping
+      wfΣ hInj Γ (mkProjection ind md.(ind_npars) k) u pars
+      (subst_instance_sort u pd.(proj_sort))
+      (pars ++ record_projections ind md id u pars x) u _ en
+      (normal_form_eqb_refl Σ _) _ ht). }
+  assert (hnode : cstr_node_type ind md cd u
+      (pars ++ record_projections ind md id u pars x) = tInd ind u pars).
+  { pose proof (hi := PCUICIrrelevantIota.declared_constructor_indices_length (wfΣ := wfΣ) hd).
+    rw (eta_record_no_indices heta) /= in hi.
+    apply length_zero_iff_nil in hi.
+    rw /cstr_node_type /cstr_node_indices hi /= app_nil_r.
+    rw firstn_app_left; [symmetry; rw -(declared_minductive_ind_npars (proj1 (proj1 hd))); exact hlen|reflexivity]. }
+  eexists. split.
+  - eapply cumul_proj; [exact ht|exact ha|exact en|exact hdp|exact hw|exact hnode].
+  - eapply dn_proj; [exact ht|exact ha|exact en|exact hdp|exact hw|exact hnode].
+Qed.
+Lemma record_eta_projection_pairs {Γ ind md id cd u pars x w s}
+    (hd : declared_constructor Σ (ind, 0) md id cd)
+    (heta : eta_record id = true)
+    (hu : consistent_instance_ext Σ md.(ind_universes) u)
+    (hx : typing Σ Γ x (tInd ind u pars))
+    (hs : typing Σ Γ (tInd ind u pars) (tSort s))
+    (hlen : #|pars| = md.(ind_npars))
+    (hip : ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]))
+    (rc : whred Σ Γ x w)
+    (hcw : cumulSpec0 typing Σ Γ Conv x w (tInd ind u pars)) :
+  All2 (@complete_arg_pair cf Σ Γ)
+    (pars ++ record_projections ind md id u pars (record_eta ind md id cd u pars x))
+    (pars ++ record_projections ind md id u pars w).
+Proof.
+  apply All2_app.
+  - exact (complete_arg_pairs_of_ctx_inst
+      (cumul_ctx_inst_refl_complete wfΣ hNorm hInj hip)).
+  - rw /record_projections. apply all2_mapi_nth.
+    intros k pd hk.
+    destruct (record_eta_projection_step hd heta hu hx hs hlen hip hk)
+      as [T [hc1 hr1]].
+    pose proof (hc2 := record_projection_conv wfΣ hd hk hlen hip hu hx hcw).
+    pose proof (hc2' := conversion_retype wfΣ hc2
+      (cumul_typing wfΣ Γ Conv _ _ T hc1).2).
+    exists T. split.
+    + eapply cumul_Trans; [exact (wf_local_closed_context (typing_wf_local hx))
+      |exact hc1|exact hc2'].
+    + intros n m nA mA sA sB hn hm.
+      exact (deep_normal_whred_form wfΣ hNorm hInj
+        (dn_red_step Σ Γ _ _ _ hr1 (whred_proj rc)) hn hm).
+Qed.
+
+Lemma comparison_complete_record_eta (hretype : @DeepNormalRetype cf Σ)
+    {Γ ind md id cd u pars x}
+    (hd : declared_constructor Σ (ind, 0) md id cd)
+    (heta : eta_record id = true)
+    (hx : typing Σ Γ x (tInd ind u pars)) :
+  @ComparisonCompleteAt cf Σ Γ x (record_eta ind md id cd u pars x)
+    (tInd ind u pars).
+Proof.
+  intros n m nA mA s s' hn hm.
+  pose proof (hs := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hs' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  destruct (Sort.is_prop s) eqn:hp.
+  { assert (hp' : Sort.is_prop s' = true).
+    { rw -(sort_is_prop_unique wfΣ hNorm hInj hs hs'). exact hp. }
+    exact (complete_proof_case wfΣ hNorm hInj hp hp' hn hm). }
+  pose proof (hp' := sort_is_prop_unique wfΣ hNorm hInj hs' hs).
+  rw hp in hp'.
+  destruct (deep_normal_reduction_certificate hn hp)
+    as [A1 [w [[hrA hrt] hw]]].
+  destruct (deep_normal_reduction_certificate hm hp')
+    as [A2 [z [[hrA' hrt'] hz]]].
+  pose proof (ea := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hrA)) (dn_whnf_ind Σ Γ ind u pars)).
+  subst A1.
+  pose proof (ea' := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hrA')) (dn_whnf_ind Σ Γ ind u pars)).
+  subst A2.
+  pose proof (ez := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_term_parts hrt'))
+    (dn_whnf_construct Σ Γ ind 0 u (pars ++ record_projections ind md id u pars x))).
+  subst z.
+  destruct (normal_whnf_record_form wfΣ (proj1 hd) heta hw)
+    as [cd1 [nargs [[hcd1 en] ha]]].
+  destruct (normal_whnf_record_form wfΣ (proj1 hd) heta hz)
+    as [cd2 [margs [[hcd2 em] hb]]].
+  pose proof (hcd := proj2 hd).
+  rw hcd in hcd1, hcd2. injection hcd1 as e1. injection hcd2 as e2.
+  subst cd1 cd2 n m.
+  destruct (inversion_tInd hs) as [md' [id' [hwΓ [hd' [hu hip]]]]].
+  pose proof (hd1 := proj1 hd). pose proof (hd2 := hd').
+  unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+  destruct (declared_inductive_inj hd1 hd2) as [emd eid]. subst md' id'.
+  rw /ind_telescope (eta_record_no_indices heta) in hip.
+  pose proof (hl0 := ctx_inst_length hip).
+  rw context_assumptions_rev context_assumptions_subst_instance
+    -(declared_minductive_ind_npars (proj1 (proj1 hd))) in hl0.
+  pose proof (hcw := (normal_derivation_atom_sound wfΣ _ hrt).2).
+  pose proof (hall := record_eta_projection_pairs hd heta hu hx hs hl0 hip
+    (fst (deep_red_term_parts hrt)) hcw).
+  cbn [normal_form_eqb]. rw !eqb_refl !normal_form_eqb_refl /=.
+  apply normal_form_eqb_sym.
+  eapply (args_complete wfΣ hNorm hInj hretype Γ
+    (List.rev (cstr_telescope ind md cd u)) [] [] []).
+  - exact hwΓ.
+  - constructor.
+  - exact (wf_tele_cstr wfΣ hwΓ hd hu).
+  - exact hall.
+  - rw subst_telescope_empty. exact hb.
+  - rw subst_telescope_empty. exact ha.
+Qed.
+Lemma rule_Etarecord (hretype : @DeepNormalRetype cf Σ)
+    Γ t v ind md id cd u pars :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  typing Σ Γ t (tInd ind u pars) ->
+  typing Σ Γ v (tInd ind u pars) ->
+  cumulSpec0 typing Σ Γ Conv
+    (record_eta ind md id cd u pars t) (record_eta ind md id cd u pars v)
+    (tInd ind u pars) ->
+  @ComparisonCompleteAt cf Σ Γ
+    (record_eta ind md id cd u pars t) (record_eta ind md id cd u pars v)
+    (tInd ind u pars) ->
+  @ComparisonCompleteAt cf Σ Γ t v (tInd ind u pars).
+Proof.
+  intros hd heta ht hv hc ih n m nA mA s s' hn hm.
+  pose proof (hs := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ hc) as [het hev].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ _ _ s het hs)
+    as [nEA [ne hne]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ _ _ s hev hs)
+    as [mEA [me hme]].
+  eapply normal_form_eqb_trans.
+  - exact (comparison_complete_record_eta hretype hd heta ht
+      _ _ _ _ _ _ hn hne).
+  - eapply normal_form_eqb_trans.
+    + exact (ih _ _ _ _ _ _ hne hme).
+    + apply normal_form_eqb_sym.
+      exact (comparison_complete_record_eta hretype hd heta hv
+        _ _ _ _ _ _ hm hme).
+Qed.
+End RecordEtaCompleteness.
+
+Section RecordEtaWiring.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+Definition comparison_complete_five
+    (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
+    (hsubst : @DeepNormalSubst cf Σ) (hannot : @DeepNormalAppAnnot cf Σ)
+    (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
+    Xind Xconstruct Xconst Xfix Xcofix :=
+  comparison_complete_six wfΣ hNorm hInj hne hmove hretype hsubst hannot
+    hiota hirrel Xind Xconstruct Xconst Xfix Xcofix
+    (rule_Etarecord wfΣ hNorm hInj hretype).
+End RecordEtaWiring.
+
+From MetaRocq.PCUIC Require Import PCUICUnivSubst PCUICSubstitution.
+From MetaRocq.PCUIC.Typing Require Import PCUICUnivInstanceCongr.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
+
+(** Comparing declared telescopes at related universe instances.  Definitions
+    contribute their own instantiated bodies to the two substitutions. *)
+Section UniverseArgumentCompleteness.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Context (hretype : @DeepNormalRetype cf Σ).
+Context {c : kername} {decl : global_decl} {u v : Instance.t}
+        (look : lookup_env Σ.1 c = Some decl)
+        (cu : consistent_instance_ext Σ (universes_decl_of_decl decl) u)
+        (cv : consistent_instance_ext Σ (universes_decl_of_decl decl) v)
+        (hcmp : cmp_universe_instance (compare_universe Σ Conv) u v)
+        {Γ : context} (wfΓ : wf_local Σ Γ).
+
+Lemma args_instances_complete (Ξ : context) :
+  forall Δ ss ss' args args' n m,
+    wf_tele (Σ.1, universes_decl_of_decl decl) Δ Ξ ->
+    conv_subslet2 (Σ := Σ) Γ ss ss' Δ@[u] Δ@[v] ->
+    All2 (@complete_arg_pair cf Σ Γ) args args' ->
+    deep_args Σ Γ args (subst_telescope ss 0 Ξ@[u]) n ->
+    deep_args Σ Γ args' (subst_telescope ss' 0 Ξ@[v]) m ->
+    normal_form_eqb Σ n m = true.
+Proof.
+  induction Ξ as [|d Ξ ih]; intros Δ ss ss' args args' n m hwt hss hall hl hr.
+  - rw /subst_telescope /= in hl, hr. depelim hl. depelim hr. reflexivity.
+  - depelim hwt.
+    + rw subst_instance_context_cons subst_telescope_cons in hl.
+      rw subst_instance_context_cons subst_telescope_cons in hr.
+      cbn [map_decl decl_name decl_sort decl_body decl_type subst_instance] in hl, hr.
+      depelim hl. depelim hr. depelim hall.
+      destruct c0 as [T [hc hic]].
+      pose proof (eh := comparison_complete_at_types wfΣ hNorm hInj hretype hc hic hl2 hr2).
+      rw (subst_telescope_cons_subst ss a Ξ@[u]) in hl3.
+      rw (subst_telescope_cons_subst ss' a0 Ξ@[v]) in hr3.
+      pose proof (hat := normal_derivation_typing Σ _ hl2).
+      pose proof (hbt := normal_derivation_typing Σ _ hr2).
+      assert (hss2 : conv_subslet2 (Σ := Σ) Γ (a :: ss) (a0 :: ss')
+        (Δ ,, vass na s A)@[u] (Δ ,, vass na s A)@[v]).
+      { rw !subst_instance_context_cons. cbn.
+        eapply conv_subslet2_ass; [exact hss|exact hat|exact hbt|].
+        exact (conversion_retype wfΣ hc hat). }
+      cbn [normal_form_eqb]. rw eh.
+      exact (ih (Δ ,, vass na s A) (a :: ss) (a0 :: ss') _ _ _ _
+        hwt hss2 hall hl3 hr3).
+    + rw subst_instance_context_cons subst_telescope_cons in hl.
+      rw subst_instance_context_cons subst_telescope_cons in hr.
+      cbn [map_decl decl_name decl_sort decl_body decl_type subst_instance] in hl, hr.
+      depelim hl. depelim hr.
+      rw (subst_telescope_cons_subst ss (subst0 ss b@[u]) Ξ@[u]) in hl.
+      rw (subst_telescope_cons_subst ss' (subst0 ss' b@[v]) Ξ@[v]) in hr.
+      destruct (ctx_instances_cc (wfΣ := wfΣ) look (typing_wf_local t)
+        cv cu ltac:(now symmetry) wfΓ) as [wv ccv].
+      pose proof (hsl := conv_subslet2_left hss).
+      pose proof (hsr := conv_subslet2_right hss).
+      assert (cbd : cumulSpec0 typing Σ Γ Conv (subst0 ss b@[u])
+        (subst0 ss' b@[v]) (subst0 ss A@[u])).
+      { eapply cumul_Trans; [exact (wf_local_closed_context wfΓ)| |].
+        - exact (subst_instance_conv_decl (wfΣ := wfΣ) look t cu cv hcmp wfΓ hsl).
+        - exact (typing_subst_congr_list2 wfΓ wv ccv hss
+            (decl_term_at_left (wfΣ := wfΣ) look t t0 cu cv hcmp wfΓ)). }
+      pose proof (hbl := substitution (Δ := []) hsl
+        (conv_boundary_decl_typing (wfΣ := wfΣ) look t cu wfΓ)).
+      pose proof (hbr := substitution (Δ := []) hsr
+        (conv_boundary_decl_typing (wfΣ := wfΣ) look t cv wfΓ)).
+      assert (hss2 : conv_subslet2 (Σ := Σ) Γ
+        (subst0 ss b@[u] :: ss) (subst0 ss' b@[v] :: ss')
+        (Δ ,, vdef na s b A)@[u] (Δ ,, vdef na s b A)@[v]).
+      { rw !subst_instance_context_cons. cbn.
+        eapply conv_subslet2_def; [exact hss|exact hbl|exact hbr|exact cbd]. }
+      exact (ih (Δ ,, vdef na s b A) _ _ _ _ _ _ hwt hss2 hall hl hr).
+Qed.
+End UniverseArgumentCompleteness.
+
+Section InductiveCompleteness.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma deep_type_ind_form {Γ i u args n s md id} :
+  declared_inductive Σ i md id ->
+  deep_type Σ Γ (tInd i u args) n s ->
+  ∑ nargs, (n = nfInd i (normal_instance u) nargs) ×
+    deep_args Σ Γ args (List.rev (ind_telescope md id u)) nargs.
+Proof.
+  intros hd hn. unfold deep_type in hn. depelim hn.
+  pose proof (ea := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hn1)) (dn_whnf_ind Σ Γ i u args)).
+  subst A'. depelim hn2.
+  - pose proof (hd1 := hd). pose proof (hd2 := d).
+    unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+    destruct (declared_inductive_inj hd1 hd2) as [emd eid].
+    subst mdecl idecl. exists nargs. split; [reflexivity|assumption].
+  - exfalso. exact (deep_whne_not_ind Σ _ _ _ _ hn2_1).
+Qed.
+Lemma rule_Ind (hretype : @DeepNormalRetype cf Σ)
+    Γ i u v args args' md id :
+  wf_local Σ Γ -> declared_inductive Σ i md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  consistent_instance_ext Σ md.(ind_universes) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  cumul_ctx_inst (fun Δ a b T => cumulSpec0 typing Σ Δ Conv a b T ×
+    @ComparisonCompleteAt cf Σ Δ a b T) Γ args args'
+    (List.rev (ind_telescope md id u)) ->
+  @ComparisonCompleteAt cf Σ Γ (tInd i u args) (tInd i v args')
+    (tSort id.(ind_sort)@[u]).
+Proof.
+  intros hwΓ hd cu cv hcmp hargs n m nA mA s s' hn hm.
+  destruct (deep_type_ind_form hd (deep_normal_sort_type wfΣ hn))
+    as [nargs [en ha]].
+  destruct (deep_type_ind_form hd (deep_normal_sort_type wfΣ hm))
+    as [margs [em hb]].
+  subst n m.
+  pose proof (hall := complete_arg_pairs_of_ctx_inst hargs).
+  cbn [normal_form_eqb]. rw eqb_refl.
+  rw ((proj2 (normal_instance_eqb_spec Σ u v)) hcmp) /=.
+  eapply (args_instances_complete wfΣ hNorm hInj hretype (conv_boundary_ind_lookup (wfΣ := wfΣ) hd)
+    cu cv hcmp hwΓ (List.rev (md.(ind_params) ,,, id.(ind_indices))) [] [] []).
+  - apply wf_tele_of_wf_local. rw List.rev_involutive app_context_nil_l.
+    exact (conv_boundary_ind_telescope_decl (wfΣ := wfΣ) hd).
+  - constructor.
+  - exact hall.
+  - rw subst_telescope_empty. rw /ind_telescope
+      -subst_instance_rev in ha. exact ha.
+  - rw subst_telescope_empty. rw /ind_telescope
+      -subst_instance_rev in hb. exact hb.
+Qed.
+End InductiveCompleteness.
+
+Section InductiveWiring.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+Definition comparison_complete_four
+    (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
+    (hsubst : @DeepNormalSubst cf Σ) (hannot : @DeepNormalAppAnnot cf Σ)
+    (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
+    Xconstruct Xconst Xfix Xcofix :=
+  comparison_complete_five wfΣ hNorm hInj hne hmove hretype hsubst hannot
+    hiota hirrel (rule_Ind wfΣ hNorm hInj hretype) Xconstruct Xconst Xfix Xcofix.
+End InductiveWiring.
+
+(** Constructor completeness includes eta records.  A projection of a
+    constructor reads the corresponding argument form: its certified trace
+    must select that argument, unless proof irrelevance already settles the
+    comparison. *)
+Section ConstructorCompleteness.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
+
+Lemma projection_constructor_step_target {Γ p u pars sr v args a Y} :
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some a ->
+  whred1 Σ Γ (tProj p u pars sr (tConstruct p.(proj_ind) 0 v args)) Y ->
+  Y = a.
+Proof.
+  intros ha h.
+  destruct (projection_step_shapes h)
+    as [[[d [rd ex]]|[w [aa [a0 [ec [ha0 ex]]]]]]|[mf [idx [sp [narg [fn [ec [eu ex]]]]]]]].
+  - exfalso. pose proof (step_not_value_former _ _ _ rd). discriminate.
+  - noconf ec. congruence.
+  - exfalso. exact (mkApps_cofix_not_construct ec).
+Qed.
+
+Lemma projection_constructor_normal_form {Γ p u pars sr v args a A n nA s} :
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some a ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  deep_normal Σ Γ (tProj p u pars sr (tConstruct p.(proj_ind) 0 v args)) n A nA s ->
+  ∑ na nAa, deep_normal Σ Γ a na A nAa s × (normal_form_eqb Σ n na = true).
+Proof.
+  intros ha eu hn.
+  pose proof (ht := normal_derivation_typing Σ _ hn).
+  pose proof (hs := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hat := PCUICComputationalNormalSound.ComputationalSoundness.projected_field_retyping
+    wfΣ hInj Γ p u pars sr args v a ha eu A ht).
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ a A s hat hs)
+    as [nAa [na hna]].
+  exists na, nAa. split; [exact hna|].
+  destruct (Sort.is_prop s) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp hp hn hna).
+  - destruct (deep_normal_reduction_certificate hn hp)
+      as [A1 [X [[hrA hrt] hw]]].
+    destruct (deep_red_term_parts hrt) as [rc hwX].
+    unfold whred in rc. depelim rc.
+    + exfalso. pose proof (hv := whne_not_value_former _ _
+        (projection_whnf_whne hwX)). discriminate hv.
+    + pose proof (ey := projection_constructor_step_target ha rc1).
+      subst u0.
+      exact (deep_normal_whred_form wfΣ hNorm hInj
+        (dn_red_step Σ Γ _ _ _ rc1 (dn_red_refl Σ Γ a)) hn hna).
+Qed.
+
+Lemma comparison_complete_projection_constructors (hretype : @DeepNormalRetype cf Σ)
+    {Γ p u pars sr v v' args args' a a' T} :
+  nth_error args (p.(proj_npars) + p.(proj_arg)) = Some a ->
+  nth_error args' (p.(proj_npars) + p.(proj_arg)) = Some a' ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v) = true ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance v') = true ->
+  @complete_arg_pair cf Σ Γ a a' ->
+  @ComparisonCompleteAt cf Σ Γ
+    (tProj p u pars sr (tConstruct p.(proj_ind) 0 v args))
+    (tProj p u pars sr (tConstruct p.(proj_ind) 0 v' args')) T.
+Proof.
+  intros ha ha' eu eu' [B [hc ih]] n m nA mA s s' hn hm.
+  destruct (projection_constructor_normal_form ha eu hn) as [na [nAa [hna en]]].
+  destruct (projection_constructor_normal_form ha' eu' hm) as [nb [nAb [hnb em]]].
+  eapply normal_form_eqb_trans; [exact en|].
+  eapply normal_form_eqb_trans.
+  - exact (comparison_complete_at_types wfΣ hNorm hInj hretype hc ih hna hnb).
+  - exact (normal_form_eqb_sym Σ _ _ em).
+Qed.
+Lemma normal_whnf_construct_args {Γ i k u args n v params nA s md id cd} :
+  declared_constructor Σ (i,k) md id cd -> eta_record id = false ->
+  deep_normal_whnf Σ Γ (tConstruct i k u args) n (tInd i v params) nA s ->
+  ∑ nargs, (n = nfConstruct i k (normal_instance u) nargs) ×
+    deep_args Σ Γ args (List.rev (cstr_telescope i md cd u)) nargs.
+Proof.
+  intros hd he hn. unfold deep_normal_whnf in hn. depelim hn.
+  - pose proof (hd1 := hd). pose proof (hd2 := d).
+    unshelve eapply declared_constructor_to_gen in hd1, hd2; tea.
+    destruct (declared_constructor_inj hd1 hd2) as [emd [eid ecd]].
+    subst mdecl idecl cdecl. exists nargs. split; [reflexivity|assumption].
+  - exfalso. exact (declared_inductive_eta_clash wfΣ (proj1 hd) (proj1 d) he e).
+  - exfalso. eapply mkApps_cofix_not_construct; eassumption.
+  - exfalso. eapply deep_neutral_construct_absurd; eassumption.
+Qed.
+Lemma record_constructor_projection_pairs (hretype : @DeepNormalRetype cf Σ)
+    {Γ ind md id cd u v pars args args'} :
+  declared_constructor Σ (ind,0) md id cd -> eta_record id = true ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  #|pars| = md.(ind_npars) ->
+  ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]) ->
+  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd u)) ->
+  typing Σ Γ (tConstruct ind 0 u args) (tInd ind u pars) ->
+  cumulSpec0 typing Σ Γ Conv (tConstruct ind 0 u args) (tConstruct ind 0 v args')
+    (tInd ind u pars) ->
+  All2 (@complete_arg_pair cf Σ Γ) args args' ->
+  All2 (@complete_arg_pair cf Σ Γ)
+    (pars ++ record_projections ind md id u pars (tConstruct ind 0 u args))
+    (pars ++ record_projections ind md id u pars (tConstruct ind 0 v args')).
+Proof.
+  intros hd heta cu hcmp hlen hip hctx hx hcctor hall.
+  apply All2_app.
+  - exact (complete_arg_pairs_of_ctx_inst
+      (cumul_ctx_inst_refl_complete wfΣ hNorm hInj hip)).
+  - rw /record_projections. apply all2_mapi_nth.
+    intros k pd hk.
+    pose proof (hla := ctx_inst_length hctx).
+    rw context_assumptions_rev /cstr_telescope context_assumptions_app
+      !context_assumptions_subst_instance
+      -(declared_minductive_ind_npars (proj1 (proj1 hd))) in hla.
+    pose proof (hfields := PCUICAnnotatedProjection.record_eta_fields hd heta).
+    pose proof (hbound := nth_error_Some_length hk).
+    destruct (nth_error args (md.(ind_npars) + k)) as [a|] eqn:ha.
+    2:{ apply nth_error_None in ha. lia. }
+    destruct (All2_nth_error_Some (md.(ind_npars) + k) a hall ha)
+      as [a' [ha' hab]].
+    exists (subst0 (tConstruct ind 0 u args :: List.rev pars) pd.(proj_type)@[u]).
+    split.
+    + exact (record_projection_conv wfΣ hd hk hlen hip cu hx hcctor).
+    + eapply (comparison_complete_projection_constructors hretype
+        (p := mkProjection ind md.(ind_npars) k));
+        [exact ha|exact ha'|exact (normal_form_eqb_refl Σ _)
+        |exact ((proj2 (normal_instance_eqb_spec Σ u v)) hcmp)|exact hab].
+Qed.
+
+Lemma eta_record_constructor_index {ind k md id cd} :
+  declared_constructor Σ (ind,k) md id cd -> eta_record id = true -> k = 0.
+Proof.
+  intros [_ hk] he. unfold eta_record in he.
+  destruct (ind_ctors id) as [|cd0 [|cd1 cds]] eqn:ec; try discriminate he.
+  destruct k; [reflexivity|]. cbn in hk. rw nth_error_nil in hk. discriminate hk.
+Qed.
+
+Lemma rule_Construct (hretype : @DeepNormalRetype cf Σ)
+    Γ i k u v args args' md id cd :
+  wf_local Σ Γ -> declared_constructor Σ (i,k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  consistent_instance_ext Σ md.(ind_universes) v ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  cumul_ctx_inst (fun Δ a b T => cumulSpec0 typing Σ Δ Conv a b T ×
+    @ComparisonCompleteAt cf Σ Δ a b T) Γ args args'
+    (List.rev (cstr_telescope i md cd u)) ->
+  @ComparisonCompleteAt cf Σ Γ (tConstruct i k u args) (tConstruct i k v args')
+    (cstr_node_type i md cd u args).
+Proof.
+  intros hwΓ hd cu cv hcmp hargs n m nA mA s s' hn hm.
+  pose proof (hs := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hs' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  destruct (Sort.is_prop s) eqn:hp.
+  { assert (hp' : Sort.is_prop s' = true).
+    { rw -(sort_is_prop_unique wfΣ hNorm hInj hs hs'). exact hp. }
+    exact (complete_proof_case wfΣ hNorm hInj hp hp' hn hm). }
+  pose proof (hp' := sort_is_prop_unique wfΣ hNorm hInj hs' hs). rw hp in hp'.
+  destruct (deep_normal_reduction_certificate hn hp)
+    as [A1 [X [[hrA hrt] hw]]].
+  destruct (deep_normal_reduction_certificate hm hp')
+    as [A2 [Y [[hrA' hrt'] hw']]].
+  pose proof (ea := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hrA)) (dn_whnf_ind Σ Γ i u
+      (firstn (context_assumptions md.(ind_params)) args ++ cstr_node_indices i md cd u args))).
+  subst A1.
+  pose proof (ea' := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hrA')) (dn_whnf_ind Σ Γ i u
+      (firstn (context_assumptions md.(ind_params)) args ++ cstr_node_indices i md cd u args))).
+  subst A2.
+  pose proof (ex := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_term_parts hrt)) (dn_whnf_construct Σ Γ i k u args)).
+  pose proof (ey := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_term_parts hrt')) (dn_whnf_construct Σ Γ i k v args')).
+  subst X Y.
+  pose proof (hall := complete_arg_pairs_of_ctx_inst hargs).
+  destruct (eta_record id) eqn:heta.
+  - pose proof (ek := eta_record_constructor_index hd heta). subst k.
+    destruct (normal_whnf_record_form wfΣ (proj1 hd) heta hw)
+      as [cd1 [nargs [[hcd1 en] ha]]].
+    destruct (normal_whnf_record_form wfΣ (proj1 hd) heta hw')
+      as [cd2 [margs [[hcd2 em] hb]]].
+    pose proof (hcd := proj2 hd). rw hcd in hcd1, hcd2.
+    injection hcd1 as e1. injection hcd2 as e2. subst cd1 cd2 n m.
+    set (pars := firstn (context_assumptions md.(ind_params)) args ++ cstr_node_indices i md cd u args) in *.
+    destruct (inversion_tInd hs) as [md' [id' [_ [hd' [_ hip]]]]].
+    pose proof (hd1 := proj1 hd). pose proof (hd2 := hd').
+    unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+    destruct (declared_inductive_inj hd1 hd2) as [emd eid]. subst md' id'.
+    rw /ind_telescope (eta_record_no_indices heta) in hip.
+    pose proof (hl0 := ctx_inst_length hip).
+    rw context_assumptions_rev context_assumptions_subst_instance in hl0.
+    assert (hlen : #|pars| = md.(ind_npars)).
+    { transitivity (context_assumptions md.(ind_params)); [exact hl0|].
+      symmetry. exact (declared_minductive_ind_npars (proj1 (proj1 hd))). }
+    change (ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u])) in hip.
+    pose proof (hsem := cumul_ctx_inst_impl hargs
+      (cumul' := fun Δ a b T => cumulSpec0 typing Σ Δ Conv a b T)
+      (fun a b T h => fst h)).
+    assert (hcctor : cumulSpec0 typing Σ Γ Conv (tConstruct i 0 u args)
+      (tConstruct i 0 v args') (tInd i u pars)).
+    { eapply cumul_Construct; eassumption. }
+    pose proof (htyped := cumul_ctx_inst_impl hargs
+      (cumul' := typed_cumul (Σ := Σ))
+      (fun a b T h => (fst h, cumul_typing wfΣ Γ Conv a b T (fst h)))).
+    pose proof (hctx := cumul_ctx_inst_left htyped).
+    pose proof (hpairs := record_constructor_projection_pairs hretype hd heta cu hcmp
+      hlen hip hctx (normal_derivation_typing Σ _ hn) hcctor hall).
+    cbn [normal_form_eqb]. rw !eqb_refl !normal_form_eqb_refl /=.
+    eapply (args_complete wfΣ hNorm hInj hretype Γ
+      (List.rev (cstr_telescope i md cd u)) [] [] []).
+    + exact hwΓ.
+    + constructor.
+    + exact (wf_tele_cstr wfΣ hwΓ hd cu).
+    + exact hpairs.
+    + rw subst_telescope_empty. exact ha.
+    + rw subst_telescope_empty. exact hb.
+  - destruct (normal_whnf_construct_args hd heta hw) as [nargs [en ha]].
+    destruct (normal_whnf_construct_args hd heta hw') as [margs [em hb]].
+    subst n m. cbn [normal_form_eqb]. rw !eqb_refl.
+    rw ((proj2 (normal_instance_eqb_spec Σ u v)) hcmp) /=.
+    eapply (args_instances_complete wfΣ hNorm hInj hretype
+      (conv_boundary_ind_lookup (wfΣ := wfΣ) (proj1 hd)) cu cv hcmp hwΓ
+      (List.rev (md.(ind_params) ,,, cd.(cstr_args))) [] [] []).
+    + apply wf_tele_of_wf_local. rw List.rev_involutive app_context_nil_l.
+      exact (conv_boundary_cstr_telescope_decl (wfΣ := wfΣ) hd).
+    + constructor.
+    + exact hall.
+    + rw subst_telescope_empty. rw /cstr_telescope
+        -subst_instance_app_ctx -subst_instance_rev in ha. exact ha.
+    + rw subst_telescope_empty. rw /cstr_telescope
+        -subst_instance_app_ctx -subst_instance_rev in hb. exact hb.
+Qed.
+End ConstructorCompleteness.
+
+Section ConstructorWiring.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+Definition comparison_complete_three
+    (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
+    (hsubst : @DeepNormalSubst cf Σ) (hannot : @DeepNormalAppAnnot cf Σ)
+    (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
+    Xconst Xfix Xcofix :=
+  comparison_complete_four wfΣ hNorm hInj hne hmove hretype hsubst hannot
+    hiota hirrel (rule_Construct wfΣ hNorm hInj hretype) Xconst Xfix Xcofix.
+End ConstructorWiring.

@@ -1651,10 +1651,11 @@ disagreement is what the irrelevant iota guard is about, so the obligation is
 where that guard belongs rather than in the four-way analysis.
 
 `Xproj` now has its rule lemma, `rule_Proj`, and is wired into
-`comparison_complete_six`. This assembly supplies twenty-two of the
-twenty-eight induction cases, with the remaining transport and case
-obligations explicit in its signature. Projection annotation invariance is now
-proved rather than assumed. It does not establish unrestricted
+`comparison_complete_six`. That projection checkpoint supplies twenty-two
+of the twenty-eight induction cases. The newer `comparison_complete_three`
+assembly also proves record eta, inductive, and constructor congruence; the
+remaining transport and case obligations remain explicit in its signature.
+Projection annotation invariance is now proved rather than assumed. It does not establish unrestricted
 completeness.
 
 The projection proof reads the scrutinees' induction hypothesis at one field
@@ -1708,11 +1709,39 @@ are not used: their semantic conversions suffice.
 assembly; no new axiom, admitted proof, declarative rule, or normalization
 premise was added.
 
-Six congruences remain as induction parameters: `Xind`, `Xconstruct`,
-`Xconst`, `Xfix`, `Xcofix`, and `Xetarecord`. The context transport for `Xfix`
-and `Xcofix`, universe-instance invariance for `Xconst`, `Xind`, and
-`Xconstruct`, and argument-walk comparison for `Xind` and `Xconstruct` remain
-open alongside the existing substitution, annotation, and case obligations.
+`comparison_complete_three` now supplies twenty-five of the twenty-eight
+induction cases. Only `Xconst`, `Xfix`, and `Xcofix` remain as congruence
+parameters. The six named premises `DeepTypeVassMove`, `DeepNormalRetype`,
+`DeepNormalSubst`, `DeepNormalAppAnnot`, `DeepCaseIota`, and `DeepCaseIrrel`
+are still open; this is not unrestricted completeness.
+
+The new proofs proceed as follows:
+
+- `comparison_complete_at_types` reads an induction hypothesis at its original
+  type and compares normalizations at other assigned types by typing uniqueness
+  paths and `DeepNormalRetype`.
+- `args_complete` compares walks under two convertible substitutions of one
+  telescope. `args_instances_complete` also permits two related universe
+  instances. Both consume different arguments and preserve local definitions;
+  a let contributes its separately instantiated body to each substitution.
+- `comparison_complete_record_eta` compares a term with its record eta
+  expansion. Projections of the expansion contract to the original projections,
+  which reduce with the term's weak-head reduction. The argument comparisons
+  therefore follow from reduction invariance. `rule_Etarecord` then applies the
+  existing induction hypothesis to the two eta expansions.
+- `rule_Ind` compares inductive argument walks at the two instances. Each
+  normalization is first read as a deep type at its assigned sort.
+- `rule_Construct` covers both ordinary constructors and eta records. Ordinary
+  constructors use the universe argument comparison. For records,
+  `projection_constructor_normal_form` reads a projected field's form from
+  its selected argument. A non-propositional projection's certified reduction
+  must start with that selection; proof irrelevance handles the propositional
+  case. Thus field comparisons use the constructor arguments' existing
+  induction hypotheses, without calling constructor completeness recursively.
+
+No new normalization premise, axiom, admitted proof, or conversion rule is
+introduced. Constant body instance invariance and fix/cofix context comparison
+remain open alongside the six named premises above.
 
 The numbered steps below are kept for the shape of the argument; their file
 names and obligation records refer to the retired development.
