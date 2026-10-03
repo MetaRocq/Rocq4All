@@ -7,7 +7,7 @@
     namely every REDUCTION rule, the structural rules, sorts, proof
     irrelevance, products given [DeepTypeVassMove], the change of type given
     [DeepNormalRetype], abstraction, function eta, the let given
-    [DeepNormalSubst], the application given that and [DeepNormalAppAnnot],
+    [DeepNormalSubst], the application given that and the proved [deep_normal_app_annot],
     the MATCH given [DeepCaseIota] and [DeepCaseIrrel], and the PROJECTION
     using the proved [deep_normal_proj_annot], and record eta via
     [comparison_complete_record_eta], inductives via [rule_Ind], and
@@ -6747,6 +6747,225 @@ Proof.
   rw hs (hpd hbody). reflexivity.
 Qed.
 
+(** Weak-head normality depends on the function and argument, not on the
+    application's stored binder, sorts, domain or codomain. This includes
+    stuck and irrelevant fixpoints: their recursive argument is unchanged. *)
+Lemma whnf_app_annot {Γ na sa sb A B na' sa' sb' A' B' f a} :
+  whnf Σ Γ (tApp na sa sb A B f a) ->
+  whnf Σ Γ (tApp na' sa' sb' A' B' f a).
+Proof.
+  intro hw. depelim hw. depelim hw.
+  - apply dn_whnf_ne. eapply dn_whne_app; eassumption.
+  - destruct args as [|x args] using rev_ind; [discriminate H|clear IHargs].
+    rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+    apply dn_whnf_ne. rw mkApps_snoc_app.
+    eapply dn_whne_fix_short; [exact e|].
+    rw map_app /= in e0. rw map_app /=. exact e0.
+  - destruct args as [|x args] using rev_ind; [discriminate H|clear IHargs].
+    rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+    apply dn_whnf_ne. rw mkApps_snoc_app.
+    eapply dn_whne_fix_stuck; [exact e| |exact hw].
+    rw map_app /= in e0. rw map_app /=. exact e0.
+  - destruct args as [|x args] using rev_ind; [discriminate H|clear IHargs].
+    rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+    apply dn_whnf_ne. rw mkApps_snoc_app.
+    destruct (lt_dec narg #|args|) as [hlt|hge].
+    + rw nth_error_app_lt in e0; [exact hlt|].
+      eapply dn_whne_fix_irrel; [exact e| |exact t|exact i].
+      rw nth_error_app_lt; [exact hlt|exact e0].
+    + rw nth_error_app_ge in e0; [lia|].
+      destruct (narg - #|args|) as [|[|k]] eqn:en; cbn in e0; try discriminate.
+      noconf e0.
+      eapply dn_whne_fix_irrel with (a := mk_app_annot na' sa' sb' A' B' x.(aa_arg)); [exact e| |exact t|exact i].
+      rw nth_error_app_ge; [lia|].
+      rw en. reflexivity.
+Qed.
+(** Expose the last application in a fixpoint spine. A contraction below
+    that last node is a function step; the remaining fixpoint rules act at
+    the final argument. *)
+Lemma application_step_shapes {Γ na sa sb A B f a X} :
+  whred1 Σ Γ (tApp na sa sb A B f a) X ->
+  (∑ na0 sa0 sb0 A0 B0 b,
+     (f = tLambda na0 sa0 sb0 A0 B0 b) × (X = b{0 := a})) +
+  (∑ g, whred1 Σ Γ f g × (X = tApp na sa sb A B g a)) +
+  (∑ mf idx args fn,
+     (f = mkApps (tFix mf idx) args) ×
+     (unfold_fix mf idx = Some (#|args|, fn)) ×
+     (is_constructor #|args| (map aa_arg (args ++ [mk_app_annot na sa sb A B a])) = true) ×
+     (X = tApp na sa sb A B (mkApps fn args) a)) +
+  (∑ mf idx args fn a',
+     (f = mkApps (tFix mf idx) args) ×
+     (unfold_fix mf idx = Some (#|args|, fn)) ×
+     whred1 Σ Γ a a' × (X = tApp na sa sb A B f a')).
+Proof.
+  intro h. unfold whred1 in h. depelim h.
+  all: try solve [exfalso; head_absurd].
+  - left; left; left. do 6 eexists. split; reflexivity.
+  - destruct args as [|x args] using rev_ind; [discriminate H|clear IHargs].
+    rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+    pose proof (hlt := nth_error_Some_length e1).
+    rw length_app /= in hlt.
+    destruct (lt_dec narg #|args|) as [hpre|hlast].
+    + left; left; right. exists (mkApps fn args). split.
+      * rw mkApps_app in t. cbn in t. unfold mkApp in t. eapply dn_fix.
+        -- exact (inversion_tApp t).2.2.1.
+        -- exact e.
+        -- unfold is_constructor in *. rw map_app nth_error_app_lt in e0;
+             [now rw length_map|exact e0].
+        -- rw nth_error_app_lt in e1; [exact hpre|exact e1].
+        -- exact t0.
+        -- exact i.
+      * rw mkApps_app. reflexivity.
+    + assert (en : narg = #|args|) by lia. subst narg.
+      left; right. do 4 eexists. split; [reflexivity|].
+      split; [exact e|]. split; [exact e0|]. rw mkApps_app. reflexivity.
+  - destruct suffix as [|x suffix] using rev_ind; [|clear IHsuffix].
+    + rw mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+      right. do 5 eexists. split; [reflexivity|].
+      split; [now rw e0|]. split; [exact h|]. rw mkApps_app. reflexivity.
+    + rw app_comm_cons app_assoc mkApps_app in H. cbn in H. unfold mkApp in H. noconf H.
+      left; left; right.
+      exists (mkApps (tFix mfix idx)
+        (pre ++ mk_app_annot a0.(aa_name) a0.(aa_sdom) a0.(aa_scod)
+          a0.(aa_dom) a0.(aa_cod) a' :: suffix)). split.
+      * eapply dn_fix_arg; eassumption.
+      * rw app_comm_cons app_assoc mkApps_app. reflexivity.
+  - left; left; right. eexists. split; [exact h|reflexivity].
+Qed.
+(** Actual steps with different outer annotations either beta-reduce to
+    the same body, or preserve the same updated function and argument. *)
+Lemma application_steps_pair {Γ na sa sb A B na' sa' sb' A' B' f a X Y} :
+  whred1 Σ Γ (tApp na sa sb A B f a) X ->
+  whred1 Σ Γ (tApp na' sa' sb' A' B' f a) Y ->
+  (X = Y) + (∑ g b, (X = tApp na sa sb A B g b) ×
+                         (Y = tApp na' sa' sb' A' B' g b)).
+Proof.
+  intros h h'.
+  destruct (application_step_shapes h)
+    as [[[[na0 [sa0 [sb0 [A0 [B0 [b [ef ex]]]]]]]|[g [rg ex]]]|[mf [idx [args [fn [ef [eu [hc ex]]]]]]]]|[mf [idx [args [fn [b [ef [eu [rb ex]]]]]]]]];
+  destruct (application_step_shapes h')
+    as [[[[na1 [sa1 [sb1 [A1 [B1 [b' [ef' ey]]]]]]]|[g' [rg' ey]]]|[mf' [idx' [args' [fn' [ef' [eu' [hc' ey]]]]]]]]|[mf' [idx' [args' [fn' [b' [ef' [eu' [rb' ey]]]]]]]]].
+  - left. subst f. noconf ef'. congruence.
+  - exfalso. subst f. pose proof (step_not_value_former _ _ _ rg'); discriminate.
+  - exfalso. subst f. head_absurd.
+  - exfalso. subst f. head_absurd.
+  - exfalso. subst f. pose proof (step_not_value_former _ _ _ rg); discriminate.
+  - right. exists g, a. split; [exact ex|].
+    rw (weak_head_step_unique wfΣ _ _ _ _ rg' rg) in ey. exact ey.
+  - exfalso. subst f.
+    destruct (normal_derivation_step_fix _ rg _ _ _ _ _ eq_refl eu') as [hlt _]. lia.
+  - exfalso. subst f.
+    destruct (normal_derivation_step_fix _ rg _ _ _ _ _ eq_refl eu') as [hlt _]. lia.
+  - exfalso. subst f. head_absurd.
+  - exfalso. subst f.
+    destruct (normal_derivation_step_fix _ rg' _ _ _ _ _ eq_refl eu) as [hlt _]. lia.
+  - subst f. apply mkApps_notApp_inj in ef' as [eh esp]; [|reflexivity|reflexivity].
+    noconf eh. subst args'. assert (efn : fn = fn') by congruence. subst fn'.
+    right. eexists _, a. split; eassumption.
+  - exfalso. unfold is_constructor in hc.
+    rw map_app /= -(length_map aa_arg args) nth_error_snoc_eq in hc.
+    pose proof (step_not_value_former _ _ _ rb') as hv.
+    destruct a; discriminate hc || discriminate hv.
+  - exfalso. subst f. head_absurd.
+  - exfalso. subst f.
+    destruct (normal_derivation_step_fix _ rg' _ _ _ _ _ eq_refl eu) as [hlt _]. lia.
+  - exfalso. unfold is_constructor in hc'.
+    rw map_app /= -(length_map aa_arg args') nth_error_snoc_eq in hc'.
+    pose proof (step_not_value_former _ _ _ rb) as hv.
+    destruct a; discriminate hc' || discriminate hv.
+  - right. exists f, b. split; [exact ex|].
+    rw (weak_head_step_unique wfΣ _ _ _ _ rb' rb) in ey. exact ey.
+Qed.
+Lemma application_whnf_ne {Γ na sa sb A B f a} :
+  whnf Σ Γ (tApp na sa sb A B f a) -> whne Σ Γ (tApp na sa sb A B f a).
+Proof. intro h. unfold whnf in h. depelim h. exact h. Qed.
+
+(** Compare existing traces, without constructing a new typed fixpoint
+    contraction. Equal endpoints use determinism; application endpoints
+    that are weak-head normal are neutral. *)
+Lemma application_reductions_pair_aux {j} (h : certified_derivation Σ j) :
+  match j return Type with
+  | nj_red Γ t X =>
+      forall na sa sb A B f a na' sa' sb' A' B' Y,
+      t = tApp na sa sb A B f a -> whnf Σ Γ X ->
+      whred Σ Γ (tApp na' sa' sb' A' B' f a) Y -> whnf Σ Γ Y ->
+      (X = Y) + (whne Σ Γ X × whne Σ Γ Y)
+  | _ => unit
+  end.
+Proof.
+  induction h; try exact tt.
+  - intros na sa sb A B f a na' sa' sb' A' B' Y et hX rY hY. subst t.
+    pose proof (hw := whnf_app_annot (na' := na') (sa' := sa') (sb' := sb')
+      (A' := A') (B' := B') hX).
+    pose proof (ey := whred_from_whnf wfΣ hNorm hInj rY hw). subst Y.
+    right. split; apply application_whnf_ne; assumption.
+  - intros na sa sb A B f a na' sa' sb' A' B' Y et hX rY hY. subst t.
+    unfold whred in rY. depelim rY.
+    + exfalso.
+      pose proof (hw := whnf_app_annot (na' := na) (sa' := sa) (sb' := sb)
+        (A' := A) (B' := B) hY).
+      exact (deep_whnf_nostep wfΣ hNorm hInj hw h1).
+    + destruct (application_steps_pair h1 rY1) as [euv|[g [b [eu ev]]]].
+      * left. subst u.
+        eapply red_whnf_unique_local; [exact wfΣ|exact h2| |exact rY2|].
+        -- intros w hw. exact (deep_whnf_nostep wfΣ hNorm hInj hX hw).
+        -- intros w hw. exact (deep_whnf_nostep wfΣ hNorm hInj hY hw).
+      * subst u u0.
+        exact (IHh2 na sa sb A B g b na' sa' sb' A' B' _ eq_refl hX rY2 hY).
+Qed.
+
+Lemma application_same_subterms_complete (hretype : @DeepNormalRetype cf Σ)
+    {Γ na sa sb A B na' sa' sb' A' B' f a T} :
+  cumulSpec0 typing Σ Γ Conv (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' f a) T ->
+  ComparisonCompleteAt (Σ := Σ) Γ (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' f a) T.
+Proof.
+  intros hc n m nA mA s s' hn hm.
+  pose proof (hA := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hA' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hA hA').
+  destruct (Sort.is_prop s) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - destruct (deep_normal_reduction_certificate hn hp)
+      as [A1 [X [[hrA hrt] hw]]].
+    destruct (deep_normal_reduction_certificate hm (eq_sym eprop))
+      as [A2 [Y [[hrA2 hrt2] hw2]]].
+    pose proof (eA := normal_derivation_determinism wfΣ hNorm hInj _ hrA
+      A2 s' hrA2). subst A2.
+    destruct (deep_red_term_parts hrt) as [rX hX].
+    destruct (deep_red_term_parts hrt2) as [rY hY].
+    destruct (application_reductions_pair_aux rX na sa sb A B f a na' sa' sb' A' B' Y
+      eq_refl hX rY hY) as [eXY|[hXne hYne]].
+    + subst Y.
+      exact ((normal_derivation_determinism wfΣ hNorm hInj _ hw).1
+        _ _ _ hw2).1.
+    + exact (complete_of_whne_at_reducts hretype
+        hc hrt hrt2 hw hw2 hXne hYne).
+Qed.
+
+(** Declarative application congruence supplies conversion of the nodes.
+    Trace comparison then proves annotation invariance independently of the
+    application completeness rule and substitution transport. *)
+Lemma deep_normal_app_annot (hretype : @DeepNormalRetype cf Σ) : @DeepNormalAppAnnot cf Σ.
+Proof.
+  intros Γ na na' sa sa' sb sb' A A' B B' f a T ena esa esb hcA ihA hcB ihB
+    n m nA mA s s' hn hm.
+  pose proof (ht := deep_normal_soundness Σ _ _ _ _ _ _ hn).
+  pose proof (ht' := deep_normal_soundness Σ _ _ _ _ _ _ hm).
+  destruct (inversion_tApp ht) as [hj [hB [hf ha]]].
+  destruct (inversion_tApp ht') as [hj' [hB' [hf' ha']]].
+  assert (hc : cumulSpec0 typing Σ Γ Conv
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' f a) (B{0 := a})).
+  { eapply cumul_App;
+      [exact ena|exact esa|exact (typing_wf_sort wfΣ (unlift_TypUniv hj'))
+      |exact esb|exact (typing_wf_sort wfΣ hB')|exact hj|exact hcA|exact hcB| |].
+    - apply cumul_Refl. exact hf.
+    - apply cumul_Refl. exact ha. }
+  exact (application_same_subterms_complete hretype
+    (conversion_retype wfΣ hc ht) _ _ _ _ _ _ hn hm).
+Qed.
+
 (** The node's ANNOTATIONS are inert, for a projection.  A projection records
     its instance, its parameters and its field's sort, and its normal form
     records all three; the two sides of the congruence carry merely comparable
@@ -7816,10 +8035,11 @@ Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 
 
 Definition comparison_complete_three
     (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
-    (hsubst : @DeepNormalSubst cf Σ) (hannot : @DeepNormalAppAnnot cf Σ)
+    (hsubst : @DeepNormalSubst cf Σ)
     (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
     Xconst Xfix Xcofix :=
-  comparison_complete_four wfΣ hNorm hInj hne hmove hretype hsubst hannot
+  comparison_complete_four wfΣ hNorm hInj hne hmove hretype hsubst
+    (deep_normal_app_annot wfΣ hNorm hInj hne hretype)
     hiota hirrel (rule_Construct wfΣ hNorm hInj hretype) Xconst Xfix Xcofix.
 End ConstructorWiring.
 
