@@ -3,8 +3,11 @@
 **Current certified development (2026-10-03):**
 [`PCUICNormalComplete.v`](pcuic/theories/Conversion/PCUICNormalComplete.v)
 proves `deep_normal_comparison_complete` from `wf Σ`,
-`DeepNormalizationIn`, `Property1`, and `Property2`. The transport and
-annotation properties are proved consequences, and the obsolete staged
+`DeepNormalizationIn`, `Property1`, and `Property2App`. The transport and
+annotation properties are proved consequences. Certified injectivity is
+required only for neutral application nodes compared at a universe; the general
+`Property2` implies this restriction, but is itself refuted by the checked
+proof-variable counterexample under proof irrelevance. The obsolete staged
 completeness assemblies have been removed. See
 [`SOUNDNESS_COMPLETENESS_PLAN.md`](SOUNDNESS_COMPLETENESS_PLAN.md#completed-certified-comparison-2026-10-03)
 for the current proof and its assumptions. The plan below records the earlier

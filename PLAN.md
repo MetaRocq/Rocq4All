@@ -8,21 +8,24 @@ plan and distinguishes its proposed signature from the current theorem.
 
 [`PCUICNormalComplete.v`](pcuic/theories/Conversion/PCUICNormalComplete.v)
 now proves `deep_normal_comparison_complete` under `wf Σ`,
-`DeepNormalizationIn`, `Property1`, and `Property2`, with no additional
-completeness or transport premise. The existing neutral injectivity assumption
-observes arbitrary normalized arguments in applications of a fresh neutral
+`DeepNormalizationIn`, `Property1`, and `Property2App`, with no additional
+completeness or transport premise. Certified neutral injectivity is needed
+only for application nodes compared at a universe. This assumption observes arbitrary normalized arguments in applications of a fresh neutral
 function; cancelling weakening yields their comparison. Context movement,
 retyping, substitution, irrelevant cases, and the corrected iota obligation
 are consequences of that theorem. The unused staged induction assemblies and
-specialized congruence proofs have been removed.
+specialized congruence proofs have been removed. The former general
+`Property2` is refuted by a checked proof-variable counterexample: declarative
+proof irrelevance identifies variables with distinct raw neutral forms. The
+universe restriction excludes this counterexample.
 
 The iota completeness contract retains the source-node comparison,
 certified reduction evidence, and non-propositional sort constraints.
 Substitution and annotation invariance no longer take redundant completeness
 induction hypotheses; annotation invariance also drops the retyping premise.
 This changes no conversion rule or computational normalization constructor.
-The theorem concerns the certified relation. Normalization existence and both injectivity properties remain
-assumptions; the dated entries below describe earlier developments.
+The theorem concerns the certified relation. Normalization existence,
+type-constructor injectivity, and application injectivity remain assumptions; the dated entries below describe earlier developments.
 
 ## Conversion-completeness bridges (2026-09-18)
 
