@@ -112,6 +112,11 @@ From Stdlib Require Import ssreflect ssrbool.
     Computational normalization is defined independently in [PCUICDeepNormal]. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalRenaming PCUICNormalCertificateRename.
+(** Required without importing: the file is about the computational
+    normalization and its names would shadow the certified ones.  Only
+    [cofix_case_scrutinee_absurd], which rejects a case node whose scrutinee
+    is a cofixpoint application, is wanted here. *)
+From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 Import TypingCertificates.
 
 Set Default Goal Selector "!".
@@ -5215,6 +5220,14 @@ Inductive wf_tele {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
     wf_tele Σ Γ (vdef na s b A :: Ξ).
 Derive Signature for wf_tele.
 
+(** A case node in weak-head normal form is neutral.  No value former has
+    the shape of a case, so the only weak-head normal form rule that can
+    conclude at one is the rule for neutrals. *)
+Lemma whnf_case_whne {cf : checker_flags} {Σ : global_env_ext}
+    {Γ ci p c brs} :
+  whnf Σ Γ (tCase ci p c brs) -> whne Σ Γ (tCase ci p c brs).
+Proof. intro h. depelim h. assumption. Qed.
+
 Section NeutralForm.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
@@ -5841,4 +5854,179 @@ Proof.
   exact (neutral_form_aux hretype hn y m mA s1 T hx hy hc hm).
 Qed.
 
+(** A congruence whose two sides are STUCK is free.  If the weak-head normal
+    form of each side is neutral, then injectivity of neutrals compares the
+    forms read at those two reducts, and the forms read at the sides
+    themselves are those same ones, since a normalization reduces to weak-head
+    normal form before reading anything.  Nothing about the subterms is
+    used: this is the half of a congruence that costs nothing. *)
+Lemma complete_of_whne_reducts (hretype : @DeepNormalRetype cf Σ) {Γ x y T} :
+  cumulSpec0 typing Σ Γ Conv x y T ->
+  (forall x1 A s, deep_red_term Σ Γ x x1 A s -> whne Σ Γ x1) ->
+  (forall y1 A s, deep_red_term Σ Γ y y1 A s -> whne Σ Γ y1) ->
+  ComparisonCompleteAt (Σ := Σ) Γ x y T.
+Proof.
+  intros hc hxne hyne n m nA mA s s' hn hm.
+  pose proof (hA := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hA' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hA hA').
+  destruct (Sort.is_prop s) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - destruct (deep_normal_reduction_certificate hn hp)
+      as [A1 [x1 [[hrA hrt] hw]]].
+    destruct (deep_normal_reduction_certificate hm (eq_sym eprop))
+      as [A2 [y1 [[hrA2 hrt2] hw2]]].
+    (* the type's weak-head reduct is the same on both sides *)
+    pose proof (eA := normal_derivation_determinism wfΣ hNorm hInj _ hrA
+      A2 s' hrA2).
+    subst A2.
+    (* each side converts to its own reduct, at that common type *)
+    pose proof (sx := normal_derivation_atom_sound wfΣ _ hrt).
+    pose proof (sy := normal_derivation_atom_sound wfΣ _ hrt2).
+    (* so the two reducts are convertible, by way of the two sides *)
+    pose proof (hcA := conversion_along_cumul_path Γ Conv x y T A1
+      (typing_unique_path wfΣ Γ x T A1
+         (cumul_typing wfΣ Γ Conv x y T hc).1 (fst sx)) hc).
+    assert (hcr : cumulSpec0 typing Σ Γ Conv x1 y1 A1).
+    { pose proof (hcl := wf_local_closed_context (typing_wf_local (fst sx))).
+      eapply cumul_Trans; [exact hcl| |].
+      - eapply cumul_Sym. exact (snd sx).
+      - eapply cumul_Trans; [exact hcl|exact hcA|exact (snd sy)]. }
+    exact (neutral_form_aux hretype hw y1 m mA s' A1
+      (hxne x1 A1 s hrt) (hyne y1 A1 s' hrt2) hcr hw2).
+Qed.
+
 End NeutralForm.
+
+(** * The case congruence
+
+    A case node is the largest node of the syntax, and its congruence is the
+    one with the most ways to go.  Everything here is organised around one
+    question: what can a weak-head reduction out of a case node do? *)
+(** A fixpoint application is not a case node.  Two of the step rules read
+    their subject as [mkApps (tFix _ _) args], and the equation they leave
+    behind when the subject is a case has to be refuted by hand, since
+    [mkApps] is a function and not a constructor. *)
+Lemma mkApps_fix_not_case {mfix idx args ci p c brs} :
+  tCase ci p c brs = mkApps (tFix mfix idx) args -> False.
+Proof.
+  destruct args as [|a l] using rev_ind; cbn; [discriminate|].
+  rw mkApps_app. cbn. discriminate.
+Qed.
+
+Section CaseCongruence.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+(** One inductive cannot be both relevant and irrelevant.  Every rule that
+    takes an irrelevant case apart carries its own declaration of the
+    inductive, so ruling those rules out at a relevant inductive is this
+    one-line clash. *)
+Lemma declared_inductive_relevance_clash {ind md id md' id'} :
+  declared_inductive Σ ind md id -> declared_inductive Σ ind md' id' ->
+  id.(ind_relevance) = Relevant -> id'.(ind_relevance) = Irrelevant -> False.
+Proof.
+  intros h1 h2 e1 e2.
+  unshelve eapply declared_inductive_to_gen in h1, h2; tea.
+  destruct (declared_inductive_inj h1 h2) as [emd eid]. congruence.
+Qed.
+
+(** Only four step rules have a case as their subject: the scrutinee steps,
+    iota fires, iota at an irrelevant scrutinee fires, or a cofix in the
+    scrutinee unfolds.  At a RELEVANT inductive the third is ruled out by the
+    relevance recorded in the irrelevant case data, and the fourth by
+    [cofix_case_scrutinee_absurd], which rejects the typing the rule carries.
+    So such a reduction walks the scrutinee and then either stops at a case
+    node or fires iota once the scrutinee has reached a constructor. *)
+Lemma case_whred_inv {j} (h : certified_derivation Σ j) :
+  match j return Type with
+  | nj_red Γ t X =>
+      forall ci p c brs md id,
+        t = tCase ci p c brs ->
+        declared_inductive Σ ci.(ci_ind) md id ->
+        id.(ind_relevance) = Relevant ->
+        (∑ c2, whred Σ Γ c c2 × (X = tCase ci p c2 brs))
+        + (∑ k u args br,
+             whred Σ Γ c (tConstruct ci.(ci_ind) k u args)
+             × nth_error brs k = Some br
+             × whred Σ Γ (iota_red ci.(ci_npar) p args br) X)
+  | _ => unit
+  end.
+Proof.
+  induction h; try exact tt.
+  (* dn_red_refl: the node has not moved *)
+  - intros ci p c brs md id e hd hrel.
+    left. exists c. split; [apply dn_red_refl|exact e].
+  (* dn_red_step: inspect the first step *)
+  - intros ci p c brs md id e hd hrel. subst t.
+    depelim h1.
+    (* the two fixpoint rules read the node as an application, which a case
+       node is not *)
+    all: try solve [exfalso;
+      match goal with
+      | H : tCase _ _ _ _ = mkApps (tFix _ _) _ |- _ =>
+          exact (mkApps_fix_not_case H)
+      end].
+    (* dn_iota *)
+    + right. eexists _, _, _, _. split; [|split].
+      * apply dn_red_refl.
+      * eassumption.
+      * exact h2.
+    (* dn_iota_irrel: the inductive would have to be irrelevant *)
+    + exfalso.
+      exact (declared_inductive_relevance_clash hd (ic_declared d) hrel
+        (ic_relevance d)).
+    (* dn_cofix_case: a cofix cannot be the scrutinee of a typed case *)
+    + exfalso. refine (PCUICComputationalNormalSound.ComputationalSoundness.cofix_case_scrutinee_absurd
+        wfΣ hInj _). eassumption.
+    (* dn_step_case: the scrutinee stepped *)
+    + match goal with
+      | hs : certified_derivation Σ (nj_step _ _ ?cc) |- _ =>
+          destruct (IHh2 ci p cc brs md id eq_refl hd hrel)
+            as [[c2 [r2 e2]]|[k [u [args [br [r2 [enth r3]]]]]]]
+      end.
+      * left. exists c2. split; [|exact e2].
+        eapply dn_red_step; [|exact r2]. eassumption.
+      * right. exists k, u, args, br. split; [|split]; [|exact enth|exact r3].
+        eapply dn_red_step; [|exact r2]. eassumption.
+Qed.
+
+(** The same analysis read at a weak-head normal form.  A case node in
+    weak-head normal form is neutral, and at a relevant inductive its
+    scrutinee is then neutral too. *)
+Lemma case_whnf_reduct {Γ ci p c brs md id X} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  whred Σ Γ (tCase ci p c brs) X -> whnf Σ Γ X ->
+  (∑ c2, whred Σ Γ c c2 × whne Σ Γ c2 × (X = tCase ci p c2 brs))
+  + (∑ k u args br,
+       whred Σ Γ c (tConstruct ci.(ci_ind) k u args)
+       × nth_error brs k = Some br
+       × whred Σ Γ (iota_red ci.(ci_npar) p args br) X).
+Proof.
+  intros hd hrel r hw.
+  destruct (case_whred_inv r ci p c brs md id eq_refl hd hrel)
+    as [[c2 [r2 e2]]|hio]; [|right; exact hio].
+  left. exists c2. split; [exact r2|]. subst X.
+  pose proof (hwne := whnf_case_whne hw).
+  depelim hwne.
+  (* the three neutral fixpoint rules read the node as an application *)
+  all: try solve [exfalso;
+    match goal with
+    | H : tCase _ _ _ _ = mkApps (tFix _ _) _ |- _ =>
+        exact (mkApps_fix_not_case H)
+    end].
+  (* dn_whne_case: the scrutinee is neutral, which is what we wanted *)
+  - split; [assumption|reflexivity].
+  (* dn_whne_case_irrel, dn_whne_case_empty: the inductive would have to be
+     irrelevant *)
+  - exfalso.
+    exact (declared_inductive_relevance_clash hd (ic_declared d) hrel
+      (ic_relevance d)).
+  - exfalso.
+    eapply declared_inductive_relevance_clash; [exact hd| |exact hrel|];
+      eassumption.
+Qed.
+
+End CaseCongruence.
