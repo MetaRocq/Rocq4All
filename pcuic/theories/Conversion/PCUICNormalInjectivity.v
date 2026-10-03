@@ -12,7 +12,13 @@
     neutral and convertible, because the type-constructor analysis never looks
     inside a neutral.
 
-    They are kept as two definitions rather than one pair so that the hundred
+    [Property2App] restricts the second statement to application nodes. It
+    suffices for certified comparison completeness: the argument forms are
+    observed through applications of a fresh neutral function. This is a
+    certified normal-form statement, rather than declarative injectivity of
+    the application's subterms.
+
+    They are kept as separate definitions so that the hundred
     or so places that already pass [Property1] along do not have to project
     out of it; a consumer that needs both takes both. *)
 
@@ -116,6 +122,36 @@ Definition DeepNeutralInjStatement {cf : checker_flags}
 
 Definition Property2 {cf : checker_flags} (Σ : global_env_ext) : Type :=
   DeepNeutralInjStatement Σ.
+
+(** Application-only certified neutral injectivity at a universe. Both
+    source terms must be application nodes, and their common comparison type
+    must be a sort. This is sufficient for the fresh-function observer, whose
+    result is [Prop]. In particular, no comparison of raw neutral forms at
+    proof types or negative types is assumed. The two certified derivations
+    may still use different types.
+
+    This is distinct from declarative application injectivity, whose
+    conclusion is conversion of the head and argument source terms. *)
+Definition DeepNeutralAppInjStatement {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ x y r n m Tx Ty sx sy,
+    isApp x = true -> isApp y = true ->
+    whne Σ Γ x -> whne Σ Γ y ->
+    cumulSpec0 typing Σ Γ Conv x y (tSort r) ->
+    deep_neutral Σ Γ x n Tx sx ->
+    deep_neutral Σ Γ y m Ty sy ->
+    normal_form_eqb Σ n m = true.
+
+Definition Property2App {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  DeepNeutralAppInjStatement Σ.
+
+(** The former assumption supplies the restricted one. *)
+Lemma property2_application {cf : checker_flags} (Σ : global_env_ext) :
+  Property2 Σ -> Property2App Σ.
+Proof.
+  intros hne Γ x y r n m Tx Ty sx sy _ _ hx hy hc hn hm.
+  exact (hne Γ x y (tSort r) n m Tx Ty sx sy hx hy hc hn hm).
+Qed.
 
 Lemma deep_whne_not_sort {cf : checker_flags} Σ Γ s :
   whne Σ Γ (tSort s) -> False.

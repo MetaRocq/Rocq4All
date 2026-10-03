@@ -1491,26 +1491,44 @@ That equality is the theorem to prove.
 
 [`PCUICNormalComplete.v`](pcuic/theories/Conversion/PCUICNormalComplete.v)
 proves `deep_normal_comparison_complete` under `wf Σ`,
-`DeepNormalizationIn`, `Property1`, and `Property2`. No context transport,
+`DeepNormalizationIn`, `Property1`, and `Property2App`. No context transport,
 retyping, substitution, case completeness, or congruence callback is assumed.
 The theorem concerns the certified relation from `PCUICNormalCertificate`;
 computational normalization is independently defined in `PCUICDeepNormal`.
-Normalization existence and both injectivity properties remain assumptions.
+Normalization existence and type-constructor and application injectivity remain assumptions.
 
 The proof observes the supplied normalizations as arguments to a fresh
 neutral variable of type `A -> Prop`. For a normalization at a different
 convertible type `B`, the same variable is retyped to `B -> Prop`. Each
 argument retains its own stored sort. Certified renaming weakens the supplied
 derivations into that common extended context. Application congruence relates
-the two sources, and `Property2` compares their deep neutral forms, including
-their argument forms. `rename_nf_eqb` cancels weakening.
+the two sources, and `Property2App` compares the deep neutral application
+forms, including their argument forms. `rename_nf_eqb` cancels weakening.
 `comparison_complete_observe` gives this heterogeneous statement; the public
 common-type theorem is its specialization.
 
-`Property2` is strong enough to observe arbitrary normalized arguments.
-This proof does not establish neutral injectivity itself. Proving `Property2`
-through general comparison completeness and then using this theorem would
-still be circular.
+Only application nodes need certified neutral injectivity: `Property2App`
+requires both sources to satisfy `isApp = true` and their common comparison
+type to be a sort. Thus no raw neutral comparison at proof or negative types
+is assumed. No injectivity premise for neutral variables, constants, cases,
+projections, or fixpoint nodes is used.
+The old general `Property2` remains available as a historical statement, and
+`property2_application` proves its implication to `Property2App`. It is,
+however, incompatible with proof irrelevance:
+`property2_proof_irrelevance_counterexample` proves `Property2 Σ -> False`.
+In the context `P : Prop, x : P, y : P`, proof irrelevance converts `x` and
+`y`, but their raw neutral forms are `nfRel 1` and `nfRel 0`. This
+counterexample needs no normalization or type-constructor injectivity
+assumption. `Property2App` excludes it by requiring a universe comparison
+type; this exclusion does not constitute a proof of `Property2App`.
+
+This restricted statement still compares certified normal forms. It is not
+[Lennon-Bertrand's declarative application injectivity](https://drops.dagstuhl.de/storage/00lipics/lipics-vol337-fscd2025/LIPIcs.FSCD.2025.27/LIPIcs.FSCD.2025.27.pdf#page=6),
+which recovers conversion of source heads and arguments. Those two source arguments are
+already convertible in the observer, so declarative injectivity alone cannot
+replace its certified comparison step. The current proof does not establish
+`Property2App`; deriving it through this completeness theorem and then using
+it as the theorem's premise would still be circular.
 
 The transport and annotation consequences are proved directly:
 

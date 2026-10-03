@@ -2,16 +2,19 @@
 (** Completeness of comparison for the typing-certified deep normal forms.
 
     [deep_normal_comparison_complete] proves the full statement under [wf Σ],
-    [DeepNormalizationIn], [Property1] and [Property2]. It takes no context
+    [DeepNormalizationIn], [Property1] and [Property2App]. It takes no context
     movement, retyping, substitution, case, or congruence completeness premise.
 
-    The proof uses the strength of [Property2]: two normalizations can be
-    placed in neutral applications of a fresh function. The neutral forms
+    The proof uses the strength of [Property2App]: two normalizations can be
+    placed in neutral applications of a fresh function, compared at a universe. The neutral forms
     contain their argument forms, so neutral injectivity compares those forms.
     Weakening supplies the two argument derivations, and injectivity of normal
     form renaming reflects the result back into the original context. The
     observer permits different convertible domains and their compared sorts,
     which also proves retyping without assuming comparison completeness.
+    The former general [Property2] is refuted by the proof-variable
+    counterexample at the end of this file; its proof-type comparisons are
+    unnecessary for the observer.
 
     The remainder of this file contains the type-comparison bridge,
     context movement, retyping, substitution, case comparison, and annotation
@@ -3739,9 +3742,9 @@ End TransportStatements.
 Section NeutralObservationCompleteness.
 
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (happ : Property2App Σ).
 
-(** [Property2] already observes arbitrary normalized arguments. The fresh
+(** [Property2App] already observes arbitrary normalized arguments. The fresh
     variable has type [A -> Prop]; on the right it is retyped to [B -> Prop].
     The applications stay neutral even when their arguments are reducible,
     functions, eta-records, or proofs. Only the supplied argument derivations
@@ -3844,7 +3847,10 @@ Proof.
       |apply compare_sort_refl|exact (wf_sort_super (Σ := Σ) (u := sProp) I)|exact hjl|exact hABl| | |exact hcl].
     - apply cumul_Refl. exact hPropl.
     - apply cumul_Refl. exact hf. }
-  pose proof (ee := hne _ _ _ _ _ _ _ _ _ _ hneL hneR hobs hL hR).
+  pose proof (ee := happ (Γ ,, dd)
+    (tApp na s U (lift0 1 A) (tSort sProp) (tRel 0) (lift0 1 t))
+    (tApp na s' U (lift0 1 B) (tSort sProp) (tRel 0) (lift0 1 u))
+    _ _ _ _ _ _ _ eq_refl eq_refl hneL hneR hobs hL hR).
   cbn [normal_form_eqb] in ee.
   move/andP: ee => [_ ee].
   rw rename_nf_eqb in ee; [apply lift_renaming_injective|exact ee].
@@ -4009,7 +4015,7 @@ End NeutralObservationCompleteness.
 Section AnnotationInvariance.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
-Context (hne : Property2 Σ).
+Context (happ : Property2App Σ).
 
 Lemma deep_normal_app_annot : @DeepNormalAppAnnot cf Σ.
 Proof.
@@ -4026,7 +4032,7 @@ Proof.
       |exact esb|exact (typing_wf_sort wfΣ hB')|exact hj|exact hcA|exact hcB| |].
     - apply cumul_Refl. exact hf.
     - apply cumul_Refl. exact ha. }
-  exact (deep_normal_comparison_complete wfΣ hNorm hInj hne
+  exact (deep_normal_comparison_complete wfΣ hNorm hInj happ
     _ _ _ _ _ _ _ _ _ _ hn hm (conversion_retype wfΣ hc ht)).
 Qed.
 
@@ -4052,7 +4058,7 @@ Proof.
   { eapply cumul_Proj; try eassumption.
     - exact (typing_wf_sort wfΣ hsort').
     - apply cumul_Refl. exact hx. }
-  exact (deep_normal_comparison_complete wfΣ hNorm hInj hne
+  exact (deep_normal_comparison_complete wfΣ hNorm hInj happ
     _ _ _ _ _ _ _ _ _ _ hn hm (conversion_retype wfΣ hconv ht)).
 Qed.
 
@@ -4168,3 +4174,63 @@ Proof.
   discriminate e.
 Qed.
 End SubstitutionCounterexample.
+
+Section NeutralInjectivityCounterexample.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+
+(** Raw neutral forms distinguish two proof variables, but declarative
+    proof irrelevance converts them. General [Property2] was therefore too
+    strong. The application-at-a-universe restriction avoids this case. *)
+Lemma property2_proof_irrelevance_counterexample : Property2 Σ -> False.
+Proof.
+  intro hne.
+  set (naP := {| binder_name := nAnon; binder_relevance := Relevant |}).
+  set (naI := {| binder_name := nAnon; binder_relevance := Irrelevant |}).
+  set (dP := vass naP (Sort.super sProp) (tSort sProp)).
+  set (dx := vass naI sProp (tRel 0)).
+  set (dy := vass naI sProp (tRel 1)).
+  set (ΓP := [dP]).
+  set (Γx := dx :: ΓP).
+  set (Γy := dy :: Γx).
+  assert (hwP : wf_local Σ ΓP).
+  { apply localenv_cons_abs; [constructor|].
+    split; [exact tt|]. exists (Sort.super sProp). split.
+    - apply type_Sort; [constructor|exact I].
+    - split; reflexivity. }
+  assert (hP : typing Σ ΓP (tRel 0) (tSort sProp)).
+  { exact (type_Rel Σ ΓP 0 dP hwP eq_refl). }
+  assert (hwx : wf_local Σ Γx).
+  { apply localenv_cons_abs; [exact hwP|].
+    split; [exact tt|]. exists sProp. split; [exact hP|].
+    split; reflexivity. }
+  assert (hPx : typing Σ Γx (tRel 1) (tSort sProp)).
+  { exact (type_Rel Σ Γx 1 dP hwx eq_refl). }
+  assert (hwy : wf_local Σ Γy).
+  { apply localenv_cons_abs; [exact hwx|].
+    split; [exact tt|]. exists sProp. split; [exact hPx|].
+    split; reflexivity. }
+  assert (hPy : typing Σ Γy (tRel 2) (tSort sProp)).
+  { exact (type_Rel Σ Γy 2 dP hwy eq_refl). }
+  assert (hx : typing Σ Γy (tRel 1) (tRel 2)).
+  { exact (type_Rel Σ Γy 1 dx hwy eq_refl). }
+  assert (hy : typing Σ Γy (tRel 0) (tRel 2)).
+  { exact (type_Rel Σ Γy 0 dy hwy eq_refl). }
+  assert (hnx : whne Σ Γy (tRel 1)).
+  { apply dn_whne_rel. reflexivity. }
+  assert (hny : whne Σ Γy (tRel 0)).
+  { apply dn_whne_rel. reflexivity. }
+  assert (nx : deep_neutral Σ Γy (tRel 1) (nfRel 1) (tRel 2) sProp).
+  { eapply dn_neutral_rel with (decl := dx);
+      [reflexivity|exact hnx|exact hPy|apply normal_sort_eqb_refl]. }
+  assert (ny : deep_neutral Σ Γy (tRel 0) (nfRel 0) (tRel 2) sProp).
+  { eapply dn_neutral_rel with (decl := dy);
+      [reflexivity|exact hny|exact hPy|apply normal_sort_eqb_refl]. }
+  assert (hc : cumulSpec0 typing Σ Γy Conv (tRel 1) (tRel 0) (tRel 2)).
+  { apply cumul_PI; [exact hx|exact hy|].
+    exists sProp. split; [exact hPy|reflexivity]. }
+  pose proof (e := hne Γy (tRel 1) (tRel 0) (tRel 2)
+    (nfRel 1) (nfRel 0) (tRel 2) (tRel 2) sProp sProp hnx hny hc nx ny).
+  discriminate e.
+Qed.
+
+End NeutralInjectivityCounterexample.
