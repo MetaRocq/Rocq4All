@@ -1569,16 +1569,31 @@ eta-record has no indices, and the instantiated projection type is sorted by
 parameters' substitution, only for their walk, which `cumul_ctx_inst_refl`
 gives since the two sides carry the same parameters.
 
-One fact is left over, and it is smaller than the case it replaces.
-`DeepArgsSubstMove` is `DeepNormalRetype` one level up, at a walk rather than
-at a term: a walk's tail telescope is instantiated by the argument already
-consumed, and the two walks consume comparable but different arguments, so one
-derivation has to move between two convertible telescopes. The way to it is
-to generalize the statement to two pointwise convertible SUBSTITUTIONS and
-induct on the walk, the field types then being related by the substitution
-congruence of `Typing/PCUICSubstCongr.v` and each argument's derivation being
-normalized afresh at the other field type and compared by
-`DeepNormalRetype`.
+The second obligation is discharged too. `args_subst_move` moves a walk
+between two instantiations of one telescope by convertible substitutions,
+which is what the two walks of a congruence need, since they consume
+comparable but different arguments and so each one's tail telescope is a
+different instantiation of the same thing. It is stated for two pointwise
+convertible substitution LISTS and proved by induction on the telescope, each
+position's field types being related by `typing_subst_congr_list` of
+`Typing/PCUICSubstCongr.v` and each argument being normalized afresh at the
+new field type and compared by `DeepNormalRetype`. Nothing is transported,
+which is why `DeepNormalRetype` is all it costs.
+
+Two pieces of bookkeeping made it work. `subst_telescope_cons_subst` says that
+consuming one argument of a telescope already under a substitution is the same
+as extending that substitution, which is `subst_app_simpl` at each entry; and
+`wf_tele` states a telescope's own well-formedness in the order a telescope is
+consumed, each declaration sorted where it stands and the tail one binder
+further in, which is what keeps the induction free of list surgery. The
+walk branch of the neutral form lemma's motive therefore carries the
+telescope UNSUBSTITUTED, together with the substitution that produced the
+one the walk runs over, so that the well-formedness never has to be
+substituted either.
+
+`complete_of_neutral` now rests on nothing of its own: `wf Σ`,
+`DeepNormalizationIn`, `Property1`, `Property2` and `DeepNormalRetype`, all of
+which the completeness development already assumes.
 
 The enabling structural fact is `whne_app_of_whne`: a neutral applied to a
 neutral argument is neutral, which for a fixpoint application means that the
