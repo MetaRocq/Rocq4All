@@ -10,14 +10,17 @@ plan and distinguishes its proposed signature from the current theorem.
 now proves `deep_normal_comparison_complete` under `wf Σ`,
 `DeepNormalizationIn`, `Property1`, and `Property2App`, with no additional
 completeness or transport premise. Certified neutral injectivity is needed
-only for application nodes compared at a universe. This assumption observes arbitrary normalized arguments in applications of a fresh neutral
-function; cancelling weakening yields their comparison. Context movement,
+only for application nodes compared at a universe, with both certified type
+sorts relevant. This assumption observes arbitrary normalized arguments in
+applications of a fresh neutral function; cancelling weakening yields their comparison. Context movement,
 retyping, substitution, irrelevant cases, and the corrected iota obligation
 are consequences of that theorem. The unused staged induction assemblies and
-specialized congruence proofs have been removed. The former general
-`Property2` is refuted by a checked proof-variable counterexample: declarative
-proof irrelevance identifies variables with distinct raw neutral forms. The
-universe restriction excludes this counterexample.
+specialized congruence proofs have been removed. Both `Property2` and
+`Property2App` now require `isSortRel sx Relevant` and `isSortRel sy Relevant`
+for the two certified type sorts. The old unguarded neutral statement is
+refuted by a checked proof-variable counterexample: declarative proof
+irrelevance identifies variables with distinct raw neutral forms. The
+relevance guards exclude this counterexample.
 
 The iota completeness contract retains the source-node comparison,
 certified reduction evidence, and non-propositional sort constraints.
