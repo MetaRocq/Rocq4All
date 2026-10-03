@@ -1,134 +1,26 @@
 (* Distributed under the terms of the MIT license. *)
-(** Completeness of the deep comparison: the converse of
-    [deep_normal_comparison_sound].
+(** Completeness of comparison for the typing-certified deep normal forms.
 
-    Where this stands.  [comparison_complete_three] at the end of this file
-    closes twenty-five of the twenty-eight cases of [convSpec0_ind_all],
-    namely every REDUCTION rule, the structural rules, sorts, proof
-    irrelevance, products given [DeepTypeVassMove], the change of type given
-    [DeepNormalRetype], abstraction, function eta, the let given
-    [DeepNormalSubst], the application given that and the proved [deep_normal_app_annot],
-    the MATCH given [DeepCaseIota] and [DeepCaseIrrel], and the PROJECTION
-    using the proved [deep_normal_proj_annot], and record eta via
-    [comparison_complete_record_eta], inductives via [rule_Ind], and
-    constructors via [rule_Construct]. The three remaining congruences are
-    parameters: [Xconst], [Xfix], [Xcofix].
-    ([comparison_complete_four] still takes [Xconstruct] as a parameter.)
-    ([comparison_complete_five] still takes [Xind] as a parameter.)
-    ([comparison_complete_six] still takes [Xetarecord] as a parameter.)
-    ([comparison_complete_seven] still takes [Xproj] as a parameter,
-    [comparison_complete_eight] takes [Xcase] as a parameter as well, and
-    [comparison_complete_all] is the raw application of the induction and
-    still takes all twelve.)
+    [deep_normal_comparison_complete] proves the full statement under [wf Σ],
+    [DeepNormalizationIn], [Property1] and [Property2]. It takes no context
+    movement, retyping, substitution, case, or congruence completeness premise.
 
-    They are not three separate problems.  A handful of facts about
-    normalization derivations are missing, and each congruence waits on one
-    of them.
+    The proof uses the strength of [Property2]: two normalizations can be
+    placed in neutral applications of a fresh function. The neutral forms
+    contain their argument forms, so neutral injectivity compares those forms.
+    Weakening supplies the two argument derivations, and injectivity of normal
+    form renaming reflects the result back into the original context. The
+    observer permits different convertible domains and their compared sorts,
+    which also proves retyping without assuming comparison completeness.
 
-    - Transport across a CONTEXT EXTENSION.  A binding congruence compares two
-      bodies under two declarations, and a normalization reduces under the
-      binder, so the reduction of a head has to be weakened along [lift0 1].
-      [Conversion/PCUICNormalCertificateRename.v] supplies that:
-      [certified_derivation_rename] carries every judgement along a renaming
-      that [nren] admits, and [whred_lift1] is its one-declaration case.  With
-      it [rule_Lambda] and [rule_Etafun] below close [Xlambda] and [Xetafun].
-      What makes those two cases work is that both sides of either rule are
-      normalized at the LEFT product, so the domain, the codomain and the
-      eta-long body are compared in one context and at one type, and
-      [deep_normal_whred_form] identifies the form read at a weak-head reduct
-      with the form read before it: for [Xlambda] the reduct is the
-      abstraction's own body, reached by a beta step, and for [Xetafun] it is
-      the head's own reduct, reached by weakening that reduction under the
-      binder and then pushing it under the application.
+    The earlier derivation-by-derivation development is retained below.
+    [comparison_complete_three] supplies its five transport/case properties
+    using the proved theorems and keeps only the constant/fix/cofix callbacks.
+    The full theorem is independent of those callbacks and of that assembly.
 
-    - Transport along a SUBSTITUTION.  [Xletin] and [Xapp] need one, and
-      [rule_LetIn] and [rule_App] below do both cases given
-      [DeepNormalSubst].  A let zeta-reduces, so each side's form is its
-      reduct's, which [complete_letin_zeta] supplies from the weak-head
-      machinery; and an application is the eta expansion of its head with the
-      argument substituted for the variable, which [complete_eta_bodies]
-      supplies, since normalization at a product type is eta-long and so
-      comparing two heads there IS comparing their expansions.  What is left
-      in both is to compare two bodies substituted by two comparable terms,
-      knowing that the bodies compare under the declaration.  Two things are
-      packed into that, and this is why a substitution transport alone would
-      NOT close either case: a form read under the declaration has to be
-      carried out to the substituted body, and the two sides substitute
-      DIFFERENT terms, so the form has to be a congruence in what is
-      substituted as well.  Note also that [Xletin]'s premise cannot simply be
-      moved to [vass na s ty], which would reduce it to [Xapp] and
-      [rule_Lambda] with nothing new: the conversion rule mirrors
-      [type_LetIn], which types a let's body under [vdef], so the body may use
-      the definition and a [vass] premise would change the theory.
-
-    - The node's own ANNOTATIONS.  This one is particular to the annotated
-      syntax, where an application node carries its binder, its two sorts and
-      its domain and codomain, and where the two sides of a congruence carry
-      merely COMPARABLE ones.  Factoring [Xapp] through the substitution above
-      compares the two heads and the two arguments inside the LEFT node, so
-      what is left over is that the node's annotations are inert:
-      [DeepNormalAppAnnot] says that an application whose head and argument
-      are fixed has comparable forms under two comparable annotation sets.
-      That is the whole of what separates [rule_App] from the subterm
-      congruence.  [complete_of_neutral] at the end of this file is the tool
-      for it: two convertible neutrals have comparable normal forms at a
-      common type, given [Property2] and the two facts its own comment names.
-      It settles the annotation bridge whenever the head reduces to an
-      abstraction, where both nodes contract to the same term, and whenever
-      it reduces to a neutral that is not a fixpoint application, where both
-      nodes are neutral.  A fixpoint application is what is left: the two
-      nodes contract to two terms that still differ in the last annotation of
-      the spine, so the bridge recurs with nothing smaller.
-
-    - Whether the node REDUCES at all.  The match is the first congruence
-      whose two sides may differ on that, and the analysis is [rule_Case].
-      At a relevant inductive [case_whnf_reduct] leaves only two
-      possibilities: the node is still a case, and then it is neutral, or the
-      scrutinee reached a constructor and iota fired.  Neither side moving is
-      free, by [complete_of_whne_at_reducts]; one side moving and the other
-      not is impossible, since the scrutinees' own induction hypothesis would
-      have to compare a constructor's form with a neutral's, which
-      [scrutinee_construct_form] and [scrutinee_neutral_form] refute; and
-      both moving is [DeepCaseIota], the comparison of two branch bodies
-      instantiated by two argument lists, which is [DeepNormalSubst] for a
-      LIST of declarations rather than one.  At an irrelevant inductive the
-      node does not walk its scrutinee at all, and then the two sides may
-      genuinely disagree on whether they reduce, since the data each carries
-      is its own; that is what the irrelevant iota guard is about, and
-      [DeepCaseIrrel] is that half.
-
-    - A projection's RECORD EXPANSION.  [rule_Proj] reads the scrutinees'
-      induction hypothesis at the field's position in their eta expansions.
-      [deep_args_nth] exposes the compared projection forms there, and
-      [deep_normal_retype_path] connects their assigned types to the type of
-      the congruence. [declared_projection_prop_sort] settles propositional
-      scrutinees directly from the declaration, including constructor lets.
-      [deep_normal_proj_annot] proves annotation invariance by pairing reduction
-      traces: both sides reach one common term or two neutral projections.
-      The neutral comparison uses [Property2] and [DeepNormalRetype], without
-      projection completeness.
-
-    - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
-      blocks whose bodies are normalized each in its own fix context, and the
-      two fix contexts carry convertible but different types.
-      [DeepTypeVassMove] is the one-binder shape of what they ask for, which
-      is why it is a uniqueness fact and not a transport.
-
-    - Invariance under a change of UNIVERSE INSTANCE that
-      [cmp_universe_instance] relates.  [Xconst] has no induction hypothesis
-      at all: at a constant without a body both sides are neutral and the
-      rule's premise is the whole of it, but at a constant WITH one the two
-      sides unfold to the same body at two instances, and nothing here says
-      their normal forms agree.  [Xind] and [Xconstruct] need it for their two
-      telescopes.
-
-    - Argument WALKS.  [Xind], [Xconstruct] and [Xproj] compare two [nj_args]
-      walks over telescopes instantiated by their own arguments, so the right
-      side's derivations have to be moved to the left side's types.
-      [DeepNormalRetype] does that at each position, given the conversion
-      between the two types, which the walk's own premises supply.  The match
-      needs it too, through the neutral form lemma, which compares two
-      neutrals' argument walks. *)
+    This is the certified relation imported from [PCUICNormalCertificate].
+    Computational normalization remains independently defined in
+    [PCUICDeepNormal]; its constructors gain no typing premise here. *)
 
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -6359,6 +6251,12 @@ Qed.
     argument lists.  The scrutinees' comparison and the branches' comparison
     are what that should rest on, by a substitution of a LIST of arguments of
     the kind [DeepNormalSubst] performs for one declaration. *)
+(** The source-node comparison and certified reductions are essential: bare
+    [whred] traces carry no conversion evidence, and the former statement
+    imposed no relation between the two predicates. Non-propositional sorts
+    are essential too: [deep_normal_whnf] alone does not erase proofs. All
+    these premises are already available in the both-moving branch of
+    [rule_Case]. *)
 Definition DeepCaseIota : Type :=
   forall Γ ci p p' c c' brs brs' typs indices k u u' args args' br br'
          A X Y n m nA mA s s',
@@ -6373,6 +6271,10 @@ Definition DeepCaseIota : Type :=
     nth_error brs k = Some br -> nth_error brs' k = Some br' ->
     whred Σ Γ (iota_red ci.(ci_npar) p args br) X ->
     whred Σ Γ (iota_red ci.(ci_npar) p' args' br') Y ->
+    cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs') A ->
+    deep_red_term Σ Γ (tCase ci p c brs) X A s ->
+    deep_red_term Σ Γ (tCase ci p' c' brs') Y A s' ->
+    Sort.is_prop s = false -> Sort.is_prop s' = false ->
     deep_normal_whnf Σ Γ X n A nA s ->
     deep_normal_whnf Σ Γ Y m A mA s' ->
     normal_form_eqb Σ n m = true.
@@ -6510,7 +6412,9 @@ Proof.
     destruct (normal_form_eqb_construct_index eforms) as [ek _].
     subst k'.
     exact (hiota Γ ci p p' c c' brs brs' typs indices k u u' args args' br br'
-      A1 X Y n m nA mA s s' hcc ihc hbrs rk rk' enth enth' rio rio' hw hw2).
+      A1 X Y n m nA mA s s' hcc ihc hbrs rk rk' enth enth' rio rio'
+      (conversion_retype wfΣ hnode (normal_derivation_atom_sound wfΣ _ hrt).1)
+      hrt hrt2 hp (eq_sym eprop) hw hw2).
 Qed.
 
 (** * The projection congruence
@@ -8029,18 +7933,291 @@ Proof.
 Qed.
 End ConstructorCompleteness.
 
+Section NeutralObservationCompleteness.
+
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+(** [Property2] already observes arbitrary normalized arguments. The fresh
+    variable has type [A -> Prop]; on the right it is retyped to [B -> Prop].
+    The applications stay neutral even when their arguments are reducible,
+    functions, eta-records, or proofs. Only the supplied argument derivations
+    are weakened; no new normalization existence premise is needed. *)
+Lemma comparison_complete_observe {Γ t u A B r n m nA nB s s'} :
+  cumulSpec0 typing Σ Γ Conv A B (tSort r) ->
+  cumulSpec0 typing Σ Γ Conv t u A ->
+  deep_normal Σ Γ t n A nA s -> deep_normal Σ Γ u m B nB s' ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hAB hc hn hm.
+  pose proof (hAn := deep_normal_boundary Σ _ _ _ _ _ _ hn).
+  pose proof (hBn := deep_normal_boundary Σ _ _ _ _ _ _ hm).
+  pose proof (hA := deep_type_has_type Σ _ _ _ _ hAn).
+  pose proof (hB := deep_type_has_type Σ _ _ _ _ hBn).
+  pose proof (hwΓ := typing_wf_local hA).
+  pose proof (es := chain_sort_indices wfΣ hNorm hInj
+    (chain_cons (r; hAB) (chain_nil Σ Γ B)) hA hB).
+  pose proof (hABs := conversion_retype wfΣ hAB hA).
+  set (na := {| binder_name := nAnon; binder_relevance := relevance_of_sort s |}).
+  set (U := Sort.super sProp).
+  set (P := tProd na s U A (tSort sProp)).
+  set (P' := tProd na s' U B (tSort sProp)).
+  set (S := Sort.sort_of_product s U).
+  set (fn := {| binder_name := nAnon; binder_relevance := relevance_of_sort S |}).
+  set (dd := vass fn S P).
+  assert (hj : lift_typing typing Σ Γ (j_vass_s na A s)).
+  { split; [exact tt|]. exists s. split; [exact hA|]. split; reflexivity. }
+  assert (hwA : wf_local Σ (Γ ,, vass na s A)).
+  { apply localenv_cons_abs; assumption. }
+  pose proof (hProp := type_Sort Σ (Γ ,, vass na s A) sProp hwA I).
+  pose proof (hP := type_Prod Σ Γ na A (tSort sProp) s U hj hProp).
+  assert (hPP' : cumulSpec0 typing Σ Γ Conv P P' (tSort S)).
+  { eapply cumul_Prod;
+      [reflexivity|exact es|exact (typing_wf_sort wfΣ hB)
+      |apply compare_sort_refl|exact (wf_sort_super (Σ := Σ) (u := sProp) I)|exact hj|exact hABs|].
+    apply cumul_Refl. exact hProp. }
+  assert (hw : wf_local Σ (Γ ,, dd)).
+  { apply localenv_cons_abs; [exact hwΓ|].
+    split; [exact tt|]. exists S. split; [exact hP|]. split; reflexivity. }
+  pose proof (hr := nren_weaken (Ξ := [dd]) hw).
+  pose proof (htn := certified_derivation_rename hn _ _ hr).
+  pose proof (hum := certified_derivation_rename hm _ _ hr).
+  pose proof (hAl := certified_derivation_rename hAn _ _ hr).
+  pose proof (hBl := certified_derivation_rename hBn _ _ hr).
+  pose proof (hcl := nren_cumul hr (deep_normal_soundness Σ _ _ _ _ _ _ hn) hc).
+  pose proof (hABl := nren_cumul hr hA hABs).
+  rw -!lift_rename in htn, hum, hAl, hBl, hcl, hABl.
+  cbn in htn, hum, hAl, hBl, hcl, hABl.
+  rw -!lift_rename in htn, hum, hAl, hBl.
+  pose proof (hf := type_Rel Σ (Γ ,, dd) 0 dd hw eq_refl).
+  pose proof (hPl := weakening Σ Γ [dd] _ _ wfΣ hw hP).
+  pose proof (hPP'l := nren_cumul hr hP hPP').
+  rw -!lift_rename in hPP'l.
+  cbn [lift P P'] in hPP'l, hPl, hf.
+  pose proof (hf' := type_Cumul Σ (Γ ,, dd) (tRel 0) _ _ S hf
+    (cumul_typing wfΣ _ Conv _ _ _ hPP'l).2 hPP'l).
+  assert (hne0 : deep_neutral Σ (Γ ,, dd) (tRel 0) (nfRel 0) (lift0 1 P) S).
+  { eapply dn_neutral_rel with (decl := dd); [reflexivity|apply dn_whne_rel; reflexivity
+      |exact hPl|apply normal_sort_eqb_refl]. }
+  destruct (inversion_tProd hPl) as [hjl hPropl].
+  assert (hPropn : deep_type Σ ((Γ ,, dd) ,, vass na s (lift0 1 A))
+    (tSort sProp) (nfSort sProp) U).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hPropl|apply dn_red_refl|apply dn_whnf_sort|].
+      apply cumul_Refl. exact hPropl.
+    - eapply dn_type_sort; [exact hPropl|apply normal_sort_eqb_refl]. }
+  destruct (inversion_tProd (cumul_typing wfΣ _ Conv _ _ _ hPP'l).2)
+    as [hj'l hProp'l].
+  assert (hPropn' : deep_type Σ ((Γ ,, dd) ,, vass na s' (lift0 1 B))
+    (tSort sProp) (nfSort sProp) U).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hProp'l|apply dn_red_refl|apply dn_whnf_sort|].
+      apply cumul_Refl. exact hProp'l.
+    - eapply dn_type_sort; [exact hProp'l|apply normal_sort_eqb_refl]. }
+  assert (hneL : whne Σ (Γ ,, dd)
+    (tApp na s U (lift0 1 A) (tSort sProp) (tRel 0) (lift0 1 t))).
+  { apply dn_whne_app; [apply dn_whne_rel; reflexivity|reflexivity]. }
+  assert (hneR : whne Σ (Γ ,, dd)
+    (tApp na s' U (lift0 1 B) (tSort sProp) (tRel 0) (lift0 1 u))).
+  { apply dn_whne_app; [apply dn_whne_rel; reflexivity|reflexivity]. }
+  assert (hL : deep_neutral Σ (Γ ,, dd)
+    (tApp na s U (lift0 1 A) (tSort sProp) (tRel 0) (lift0 1 t))
+    (nfApp na.(binder_relevance) s U (nfRel 0) (rename_nf (lift_renaming 1 0) nA)
+      (nfSort sProp) (rename_nf (lift_renaming 1 0) n)) (tSort sProp) U).
+  { eapply dn_neutral_app; [exact hneL|reflexivity|exact hjl|exact hf|exact hne0
+      |exact hAl|exact hPropn|exact htn|exact I|apply normal_sort_eqb_refl]. }
+  assert (hR : deep_neutral Σ (Γ ,, dd)
+    (tApp na s' U (lift0 1 B) (tSort sProp) (tRel 0) (lift0 1 u))
+    (nfApp na.(binder_relevance) s' U (nfRel 0) (rename_nf (lift_renaming 1 0) nB)
+      (nfSort sProp) (rename_nf (lift_renaming 1 0) m)) (tSort sProp) U).
+  { eapply dn_neutral_app; [exact hneR|reflexivity|exact hj'l|exact hf'|exact hne0
+      |exact hBl|exact hPropn'|exact hum|exact I|].
+    apply normal_sort_eqb_spec. apply compare_sort_product'; [exact es|apply compare_sort_refl]. }
+  assert (hobs : cumulSpec0 typing Σ (Γ ,, dd) Conv
+    (tApp na s U (lift0 1 A) (tSort sProp) (tRel 0) (lift0 1 t))
+    (tApp na s' U (lift0 1 B) (tSort sProp) (tRel 0) (lift0 1 u)) (tSort sProp)).
+  { eapply cumul_App;
+      [reflexivity|exact es|exact (typing_wf_sort wfΣ hB)
+      |apply compare_sort_refl|exact (wf_sort_super (Σ := Σ) (u := sProp) I)|exact hjl|exact hABl| | |exact hcl].
+    - apply cumul_Refl. exact hPropl.
+    - apply cumul_Refl. exact hf. }
+  pose proof (ee := hne _ _ _ _ _ _ _ _ _ _ hneL hneR hobs hL hR).
+  cbn [normal_form_eqb] in ee.
+  move/andP: ee => [_ ee].
+  rw rename_nf_eqb in ee; [apply lift_renaming_injective|exact ee].
+Qed.
+(** This proof does not use any of the completeness induction's callbacks
+    or transport properties. Its only comparison oracle is [Property2]. *)
+Theorem comparison_complete_by_observation : @DeepNormalComparisonComplete cf Σ.
+Proof.
+  intros Γ t u A n m nA mA s s' hn hm hc.
+  eapply comparison_complete_observe; [|exact hc|exact hn|exact hm].
+  apply cumul_Refl. exact (deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+Qed.
+
+Lemma deep_normal_retype : @DeepNormalRetype cf Σ.
+Proof.
+  intros Γ t A B r n m nA nB s s' hAB hn hm.
+  eapply comparison_complete_observe; [exact hAB| |exact hn|exact hm].
+  apply cumul_Refl. exact (deep_normal_soundness Σ _ _ _ _ _ _ hn).
+Qed.
+
+Lemma type_comparison_complete_of_conversion {Γ A B r} :
+  cumulSpec0 typing Σ Γ Conv A B (tSort r) ->
+  @TypeComparisonCompleteAt cf Σ Γ A B.
+Proof.
+  intro hc. destruct (cumul_typing wfΣ Γ Conv A B _ hc) as [hA hB].
+  eapply type_comparison_complete_at; [exact wfΣ|exact hNorm|exact hInj
+    |exact hA|exact hB|].
+  intros n m nA mA s s' hn hm.
+  exact (comparison_complete_by_observation _ _ _ _ _ _ _ _ _ _ hn hm hc).
+Qed.
+
+Lemma deep_type_vass_move : @DeepTypeVassMove cf Σ.
+Proof.
+  intros Γ na na' s s' A A' B n m sB sB' ena es esB hc h g.
+  pose proof (hB := deep_type_has_type Σ _ _ _ _ h).
+  pose proof (hB' := deep_type_has_type Σ _ _ _ _ g).
+  pose proof (hwf := typing_wf_local hB).
+  pose proof (hwf' := typing_wf_local hB').
+  depelim hwf. depelim hwf'.
+  pose proof (hA := unlift_TypUniv l).
+  pose proof (hA' := unlift_TypUniv l0).
+  pose proof (hP := type_Prod Σ Γ na A B s sB l hB).
+  pose proof (hP' := type_Prod Σ Γ na' A' B s' sB' l0 hB').
+  assert (hPP' : cumulSpec0 typing Σ Γ Conv
+    (tProd na s sB A B) (tProd na' s' sB' A' B) (tSort (Sort.sort_of_product s sB))).
+  { eapply cumul_Prod; [exact ena|exact es|exact (typing_wf_sort wfΣ hA')
+      |exact esB|exact (typing_wf_sort wfΣ hB')|exact l|exact hc|].
+    apply cumul_Refl. exact hB. }
+  pose proof (hS := type_Sort Σ Γ s (typing_wf_local hA) (typing_wf_sort wfΣ hA)).
+  pose proof (hS' := type_Sort Σ Γ s' (typing_wf_local hA') (typing_wf_sort wfΣ hA')).
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ A (tSort s)
+    (Sort.super s) hA hS) as [nAS [nA hnA]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ A' (tSort s')
+    (Sort.super s') hA' hS') as [mAS [mA hmA]].
+  assert (dP : deep_type Σ Γ (tProd na s sB A B)
+                 (nfProd na.(binder_relevance) s sB nA n)
+                 (Sort.sort_of_product s sB)).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hP|apply dn_red_refl|apply dn_whnf_prod|].
+      apply cumul_Refl. exact hP.
+    - eapply dn_type_prod; [exact hP|apply normal_sort_eqb_refl
+        |exact (deep_normal_sort_type wfΣ hnA)|exact h]. }
+  assert (dP' : deep_type Σ Γ (tProd na' s' sB' A' B)
+                 (nfProd na'.(binder_relevance) s' sB' mA m)
+                 (Sort.sort_of_product s' sB')).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hP'|apply dn_red_refl|apply dn_whnf_prod|].
+      apply cumul_Refl. exact hP'.
+    - eapply dn_type_prod; [exact hP'|apply normal_sort_eqb_refl
+        |exact (deep_normal_sort_type wfΣ hmA)|exact g]. }
+  pose proof (e := type_comparison_complete_of_conversion hPP' _ _ _ _ dP dP').
+  cbn [normal_form_eqb] in e. move/andP: e => [_ e]. exact e.
+Qed.
+
+Lemma deep_case_irrel : @DeepCaseIrrel cf Σ.
+Proof.
+  intros Γ ci p p' c c' brs brs' md id A n m nA mA s s' hd hirr hc hn hm.
+  exact (comparison_complete_by_observation _ _ _ _ _ _ _ _ _ _ hn hm hc).
+Qed.
+(** Semantic substitution supplies the comparison after substitution, then
+    the observer theorem compares the given forms. A definition is handled
+    through let congruence and the two zeta equations, permitting the right
+    substituend to be convertible to, rather than literally, its body. *)
+Lemma deep_normal_subst : @DeepNormalSubst cf Σ.
+Proof.
+  intros Γ dd A u u' x x' C hs hcu ihu hxx ihx.
+  destruct (cumul_typing wfΣ Γ Conv u u' A hcu) as [huA hu'A].
+  destruct (cumul_typing wfΣ (Γ ,, dd) Conv x x' C hxx) as [hx hx'].
+  pose proof (hwΓ := typing_wf_local huA).
+  pose proof (hwExt := typing_wf_local hx).
+  destruct (PCUICSubslet.subslet_nth_error (decl := dd) (n := 0) hs eq_refl)
+    as [v [ev [hu eh]]].
+  cbn in ev. noconf ev. cbn in hu. rw subst_empty in hu.
+  pose proof (hcuD := conversion_along_cumul_path Γ Conv u u' A dd.(decl_type)
+    (typing_unique_path wfΣ Γ u A dd.(decl_type) huA hu) hcu).
+  destruct (cumul_typing wfΣ Γ Conv u u' _ hcuD) as [_ hu'].
+  assert (hsub : cumulSpec0 typing Σ Γ Conv (x{0 := u}) (x'{0 := u'}) (C{0 := u})).
+  { destruct dd as [na [b|] D sd].
+    - cbn in eh. rw subst_empty in eh. subst b.
+      destruct (All_local_env_tip hwExt) as [_ hj].
+      destruct (PCUICAnnotatedTypingBoundary.annotated_typing_boundary hx) as [sc hC].
+      assert (hlet : cumulSpec0 typing Σ Γ Conv
+        (tLetIn na sd u D x C) (tLetIn na sd u' D x' C) (C{0 := u})).
+      { eapply cumul_LetIn; [reflexivity|apply compare_sort_refl
+          |exact (typing_wf_sort wfΣ (unlift_TypUniv hj))|exact hj|exact hcuD| | |exact hxx].
+        - apply cumul_Refl. exact (unlift_TypUniv hj).
+        - apply cumul_Refl. exact hC. }
+      assert (zl : cumulSpec0 typing Σ Γ Conv (tLetIn na sd u D x C) (x{0 := u}) (C{0 := u})).
+      { eapply cumul_zeta; eassumption. }
+      pose proof (hlet' := (cumul_typing wfΣ Γ Conv _ _ _ hlet).2).
+      destruct (inversion_tLetIn hlet') as [sc' [hj' [hC' hbody']]].
+      assert (zr : cumulSpec0 typing Σ Γ Conv
+        (tLetIn na sd u' D x' C) (x'{0 := u'}) (C{0 := u'})).
+      { eapply cumul_zeta; eassumption. }
+      eapply cumul_Trans; [exact (wf_local_closed_context hwΓ)| |].
+      + apply cumul_Sym. exact zl.
+      + eapply cumul_Trans; [exact (wf_local_closed_context hwΓ)|exact hlet|].
+        exact (conversion_retype wfΣ zr hlet').
+    - assert (hss : conv_subslet (Σ := Σ) Γ [u] [u'] [vass na sd D]).
+      { eapply conv_subslet_ass; [constructor| | |]; rw subst_empty; assumption. }
+      pose proof (hleft := substitution_cumulSpec0_0 hs hwExt hxx).
+      pose proof (hright := typing_subst_congr_list hwΓ hss hx').
+      eapply cumul_Trans; [exact (wf_local_closed_context hwΓ)|exact hleft|exact hright]. }
+  intros n m nC mC s s' hn hm.
+  exact (comparison_complete_by_observation _ _ _ _ _ _ _ _ _ _ hn hm hsub).
+Qed.
+Lemma deep_normal_of_nonprop_whnf {Γ t n A nA s} :
+  Sort.is_prop s = false -> whnf Σ Γ t ->
+  deep_normal_whnf Σ Γ t n A nA s -> deep_normal Σ Γ t n A nA s.
+Proof.
+  intros hp hw hn.
+  pose proof (hty := normal_derivation_typing Σ _ hn).
+  pose proof (hA := deep_normal_whnf_boundary Σ _ _ _ _ _ _ hn).
+  pose proof (hAs := normal_derivation_type_sorting Σ _ hA).
+  pose proof (hwA := normal_derivation_type_whnf hA).
+  eapply dn_normal_red; [| |exact hn|exact hp].
+  - eapply dn_red_type; [exact hAs|apply dn_red_refl|exact hwA|].
+    apply cumul_Refl. exact hAs.
+  - eapply dn_red_term; [exact hAs|exact hty|apply dn_red_refl|exact hw|].
+    apply cumul_Refl. exact hty.
+Qed.
+
+Lemma deep_case_iota : @DeepCaseIota cf Σ.
+Proof.
+  intros Γ ci p p' c c' brs brs' typs indices k u u' args args' br br'
+    A X Y n m nA mA s s' hcc ihc hbrs rc rc' hb hb' rx ry
+    hnode hrt hrt' hp hp' hn hm.
+  destruct (normal_derivation_atom_sound wfΣ _ hrt) as [ht cx].
+  destruct (normal_derivation_atom_sound wfΣ _ hrt') as [ht' cy].
+  assert (hc : cumulSpec0 typing Σ Γ Conv X Y A).
+  { eapply cumul_Trans; [exact (typing_closed_context ht)| |].
+    - apply cumul_Sym. exact cx.
+    - eapply cumul_Trans; [exact (typing_closed_context ht)|exact hnode|exact cy]. }
+  pose proof (hX := (deep_red_term_parts hrt).2).
+  pose proof (hY := (deep_red_term_parts hrt').2).
+  exact (comparison_complete_by_observation _ _ _ _ _ _ _ _ _ _
+    (deep_normal_of_nonprop_whnf hp hX hn) (deep_normal_of_nonprop_whnf hp' hY hm) hc).
+Qed.
+
+Theorem deep_normal_comparison_complete : @DeepNormalComparisonComplete cf Σ.
+Proof. exact comparison_complete_by_observation. Qed.
+End NeutralObservationCompleteness.
+
 Section ConstructorWiring.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
 
-Definition comparison_complete_three
-    (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
-    (hsubst : @DeepNormalSubst cf Σ)
-    (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
-    Xconst Xfix Xcofix :=
-  comparison_complete_four wfΣ hNorm hInj hne hmove hretype hsubst
+Definition comparison_complete_three Xconst Xfix Xcofix :=
+  let hretype := deep_normal_retype wfΣ hNorm hInj hne in
+  comparison_complete_four wfΣ hNorm hInj hne
+    (deep_type_vass_move wfΣ hNorm hInj hne) hretype
+    (deep_normal_subst wfΣ hNorm hInj hne)
     (deep_normal_app_annot wfΣ hNorm hInj hne hretype)
-    hiota hirrel (rule_Construct wfΣ hNorm hInj hretype) Xconst Xfix Xcofix.
+    (deep_case_iota wfΣ hNorm hInj hne) (deep_case_irrel wfΣ hNorm hInj hne)
+    (rule_Construct wfΣ hNorm hInj hretype) Xconst Xfix Xcofix.
 End ConstructorWiring.
 
 (** The unrestricted substitution premise was false, even for well-typed

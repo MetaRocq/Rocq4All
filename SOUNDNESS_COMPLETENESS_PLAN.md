@@ -1489,18 +1489,54 @@ That equality is the theorem to prove.
 
 ### Where it stands, 2026-10-03
 
-The live development is `Conversion/PCUICNormalComplete.v`, not the
-`PCUICNormalDeep.v` the numbered steps below were written against, and that
-file's own header now carries the detailed account. In summary:
-`comparison_complete_seven` closes twenty-one of the twenty-eight cases of
-`convSpec0_ind_all`, which is every reduction rule plus the structural rules,
-sorts, proof irrelevance, products given `DeepTypeVassMove`, the change of
-type given `DeepNormalRetype`, the statement that a term's deep normal form
-does not depend on which of two convertible types it is read at, abstraction,
-function eta, the let given `DeepNormalSubst`, the application given that
-and `DeepNormalAppAnnot`, and the match given `DeepCaseIota` and
-`DeepCaseIrrel`. (`comparison_complete_all` is the raw application of the
-induction and still takes all twelve congruences as parameters.)
+The live development is `Conversion/PCUICNormalComplete.v`.
+`deep_normal_comparison_complete` now proves the full certified comparison
+completeness statement from `wf Σ`, `DeepNormalizationIn`, `Property1`, and
+`Property2`. Its signature has no context movement, retyping, substitution,
+case completeness, or constant/fix/cofix congruence premise.
+
+The key is the existing strength of `Property2`: it compares *deep neutral*
+forms, including their recursively normalized arguments. Put the two terms
+inside neutral applications of a fresh variable of type `A -> Prop`. For
+normalizations at a different convertible type `B`, retype that same variable
+to `B -> Prop`, retaining each argument's original stored sort. Application
+congruence relates the two neutral sources; certified renaming weakens the
+supplied argument normalizations into the extended context. `Property2`
+compares their neutral forms, and the last component of `nfApp` gives equality
+of the renamed argument forms. `rename_nf_eqb` reflects this equality back.
+`comparison_complete_observe` proves this heterogeneous version directly;
+`comparison_complete_by_observation` and `deep_normal_comparison_complete`
+specialize it to the public common-type statement. This does not prove
+`Property1`, `Property2`, or normalization existence; they remain assumptions.
+In particular, proving `Property2` through general comparison completeness
+and then using this theorem would still be circular.
+
+The five previously open properties are now proved:
+
+- `deep_type_vass_move` compares two products with one common codomain,
+  extracting the codomain forms through type comparison completeness.
+- `deep_normal_retype` is the observer theorem for a term compared with itself.
+- `deep_normal_subst` uses typed substitution and substitution congruence for
+  assumptions. Definitions use let congruence followed by the two zeta
+  equations; the right substituend need only be convertible to the definition.
+- `deep_case_irrel` uses the source case-node comparison directly.
+- `deep_case_iota` compares the reducts through the source-node comparison and
+  their certified reductions, then wraps their non-propositional weak-head
+  normalizations as deep normalizations.
+
+`DeepCaseIota` is corrected to carry the node conversion, both
+`deep_red_term` certificates, and the two non-propositional sort constraints.
+Its former statement supplied only raw reduction traces, did not relate the
+two predicates, and permitted un-erased `deep_normal_whnf` proof forms.
+The both-moving branch of `rule_Case` already has all the added evidence;
+its node conversion is retyped to the certificates' common result type.
+No declarative rule or computational normalization constructor is changed.
+
+The earlier induction assembly is retained: `comparison_complete_three`
+supplies twenty-five of the twenty-eight callbacks and now supplies all five
+properties internally. Its historical constant/fix/cofix callbacks are not
+premises of the new full completeness theorem. The notes below record the
+construction of the earlier assembly.
 
 The transport across a context extension, which the binding congruences were
 waiting on, is now proved: `Conversion/PCUICNormalCertificateRename.v` carries
@@ -1711,9 +1747,10 @@ premise was added.
 
 `comparison_complete_three` now supplies twenty-five of the twenty-eight
 induction cases. Only `Xconst`, `Xfix`, and `Xcofix` remain as congruence
-parameters. The five named premises `DeepTypeVassMove`, `DeepNormalRetype`,
-`DeepNormalSubst`, `DeepCaseIota`, and `DeepCaseIrrel` remain open;
-this is not unrestricted completeness.
+parameters of that historical assembly. The five named premises
+`DeepTypeVassMove`, `DeepNormalRetype`, `DeepNormalSubst`, `DeepCaseIota`, and
+`DeepCaseIrrel` are now supplied by proved theorems. The public
+`deep_normal_comparison_complete` theorem takes none of these callbacks.
 
 `DeepNormalAppAnnot` is now proved by `deep_normal_app_annot` and supplied
 internally by `comparison_complete_three`. The proof does not call `rule_App`
@@ -1757,8 +1794,8 @@ typing rather than allowing a vacuous completeness hypothesis on ill-typed
 bodies. Both premises are supplied by the existing let and application
 congruence data. `eta_bodies_conversion` supplies the application's body
 conversion. No computational normalization constructor gains a typing
-premise. The corrected substitution property itself remains unproved;
-this correction did not discharge the substitution property.
+premise. The corrected substitution property is now proved by
+`deep_normal_subst`.
 
 The new proofs proceed as follows:
 
@@ -1785,8 +1822,9 @@ The new proofs proceed as follows:
   induction hypotheses, without calling constructor completeness recursively.
 
 No new normalization premise, axiom, admitted proof, or conversion rule is
-introduced. Constant body instance invariance and fix/cofix context comparison
-remain open alongside the five named premises above.
+introduced. Constant, fix, and cofix congruence are covered by the direct
+observer completeness theorem; the older induction assembly retains their
+callbacks for its historical decomposition.
 
 The numbered steps below are kept for the shape of the argument; their file
 names and obligation records refer to the retired development.

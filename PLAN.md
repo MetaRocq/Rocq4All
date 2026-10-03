@@ -5,6 +5,24 @@ The forward implementation plan is in
 comparison-completeness proof while retaining unary normalization,
 Property 1, and the explicit conversion-boundary obligation.
 
+## Certified comparison completeness (2026-10-03)
+
+[`PCUICNormalComplete.v`](pcuic/theories/Conversion/PCUICNormalComplete.v)
+now proves `deep_normal_comparison_complete` under `wf Σ`,
+`DeepNormalizationIn`, `Property1`, and `Property2`, with no additional
+completeness or transport premise. The existing neutral injectivity assumption
+observes arbitrary normalized arguments in applications of a fresh neutral
+function; cancelling weakening yields their comparison. Context movement,
+retyping, substitution, irrelevant cases, and the corrected iota obligation
+are consequences and are supplied internally by the older induction assembly.
+
+The iota completeness contract now includes the source-node comparison,
+certified reduction evidence, and non-propositional sort constraints, all
+already available at its caller. This changes no conversion rule or
+computational normalization constructor. The theorem concerns the certified
+relation. Normalization existence and both injectivity properties remain
+assumptions; the dated entries below describe earlier developments.
+
 ## Conversion-completeness bridges (2026-09-18)
 
 [`PCUICNormalComparison.v`](pcuic/theories/Conversion/PCUICNormalComparison.v)
