@@ -3640,7 +3640,20 @@ to injectivity rests on it. The rules that changed after first landing:
 
 ---
 
-## 4. The one assumption everything now rests on
+## 4. The injectivity everything now rests on
+
+**Added 2026-10-03: injectivity has a second half.** The completeness proof's
+neutral form lemma, `complete_of_neutral` in
+`Conversion/PCUICNormalComplete.v`, needs more than injectivity of the type
+constructors, and the extra half is also Lennon-Bertrand's: two convertible
+NEUTRALS have comparable normal forms as neutrals. It is stated once, as
+`DeepNeutralInjStatement` in `Conversion/PCUICNormalInjectivity.v`, and named
+`Property2` beside `Property1` there. Nothing in the first half implies it,
+and the reason is visible in `dtca_ne`, the case of the type-constructor
+agreement where both sides are neutral: it records only that they are neutral
+and convertible, because that analysis never looks inside a neutral. The two
+are kept as two definitions rather than one pair so that the hundred or so
+places that already pass `Property1` along do not have to project out of it.
 
 Since 180, injectivity and no-confusion of the TYPE CONSTRUCTORS is stated
 once, as `TypeCtorInjStatement` in `pcuic/theories/PCUICInjectivity.v`. It is
