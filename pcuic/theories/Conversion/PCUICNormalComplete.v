@@ -1,27 +1,18 @@
 (* Distributed under the terms of the MIT license. *)
-(** Completeness of comparison for the typing-certified deep normal forms.
+(** Comparison completeness for certified deep normal forms.
 
-    [deep_normal_comparison_complete] proves the full statement under [wf Σ],
-    [DeepNormalizationIn], [Property1] and [Property2App]. It takes no context
-    movement, retyping, substitution, case, or congruence completeness premise.
+    [deep_normal_comparison_complete] assumes [wf Σ], [DeepNormalizationIn],
+    [Property1], and [Property2App]. Convertible terms normalized at a common
+    type have equal forms under [normal_form_eqb].
 
-    The proof uses the strength of [Property2App]: two normalizations can be
-    placed in neutral applications of a fresh function, compared at a universe. The neutral forms
-    contain their argument forms, so neutral injectivity compares those forms.
-    Weakening supplies the two argument derivations, and injectivity of normal
-    form renaming reflects the result back into the original context. The
-    observer permits different convertible domains and their compared sorts,
-    which also proves retyping without assuming comparison completeness.
-    Both neutral injectivity contracts require relevant certified type sorts,
-    excluding raw comparisons of proofs.
+    The proof compares applications of a fresh neutral function to the two
+    terms. Their argument forms are compared by [Property2App], and injective
+    renaming reflects that comparison into the original context. The observer
+    also handles distinct convertible types.
 
-    The remainder of this file contains the type-comparison bridge,
-    context movement, retyping, substitution, case comparison, and annotation
-    invariance as consequences of the direct completeness theorem.
-
-    This is the certified relation imported from [PCUICNormalCertificate].
-    Computational normalization remains independently defined in
-    [PCUICDeepNormal]; its constructors gain no typing premise here. *)
+    The file proves normalization uniqueness, reduction invariance, context
+    transport, substitution, case comparison, and annotation invariance.
+    The normalization judgments are those of [TypingCertificates]. *)
 
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -33,9 +24,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICSigmaCalculus PCUICAlphaAdmissible PCUICCtxInst PCUICEquality
   PCUICContextSubst PCUICConversionBoundary PCUICAnnotatedSmash PCUICSubstitution.
 From MetaRocq.PCUIC Require PCUICAnnotatedProjection.
-(** Required without importing, for [on_declared_inductive] alone. *)
+
 From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
-(** And for [annotated_typing_boundary], the sorting of a term's type. *)
+
 From MetaRocq.PCUIC Require PCUICAnnotatedTypingBoundary.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
@@ -43,14 +34,9 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 
-(** These existing proofs concern the typing-certified relation.
-    Computational normalization is defined independently in [PCUICDeepNormal]. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalRenaming PCUICNormalCertificateRename.
-(** Required without importing: the file is about the computational
-    normalization and its names would shadow the certified ones.  Only
-    [cofix_case_scrutinee_absurd], which rejects a case node whose scrutinee
-    is a cofixpoint application, is wanted here. *)
+
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 Import TypingCertificates.
 
@@ -59,10 +45,8 @@ Local Open Scope type_scope.
 
 (** * Values do not step
 
-    Every case of the determinism analysis below needs to know that a
-    contraction rule and a congruence rule cannot both apply, and each time
-    the reason is the same: the congruence asks a subterm to step, and the
-    subterm the contraction matched on is a value.  This says it once. *)
+    Contraction and congruence rules are separated by showing that a value
+    cannot take the subterm step required by the congruence. *)
 Definition value_former (t : term) : bool :=
   match t with
   | tLambda _ _ _ _ _ _ | tConstruct _ _ _ _ | tSort _
@@ -79,8 +63,8 @@ Proof. destruct t; try discriminate; reflexivity. Qed.
 Lemma value_former_head t : value_former t = true -> head t = t.
 Proof. destruct t; try discriminate; reflexivity. Qed.
 
-(** A fixed point applied to a spine is never one, whatever the spine: its
-    head is the block, and a value former is its own head. *)
+(** A fixpoint applied to a spine has a fixpoint head and is not a value
+    former. *)
 Lemma value_former_mkApps_fix mfix idx args :
   value_former (mkApps (tFix mfix idx) args) = false.
 Proof.
@@ -91,9 +75,8 @@ Proof.
   rw -eh in e. discriminate e.
 Qed.
 
-(** A node whose head is a fixpoint or a cofixpoint block is not one of the
-    nodes the other rules match on, and with a nonempty spine that cannot be
-    read off the node's own constructor, so the two HEADS are compared. *)
+(** Fixpoint and cofixpoint heads distinguish their applications from
+    value formers, including applications with nonempty spines. *)
 Ltac head_absurd :=
   match goal with
   | H : _ = mkApps (tFix _ _) _ |- _ => apply (f_equal head) in H
@@ -114,11 +97,9 @@ Proof.
   intro h. depelim h; try reflexivity; apply value_former_mkApps_fix.
 Qed.
 
-(** The same for a cofixpoint applied to a spine, which the two case and
-    projection unfoldings match their scrutinee against.  It cannot be read
-    off the term's own constructor, since with a nonempty spine the term IS
-    an application, so it is read off the HEAD, and the application rule is
-    the one case that needs the induction hypothesis. *)
+(** A cofixpoint application cannot step before an eliminating case or
+    projection exposes it. The application case uses the induction hypothesis
+    for its head. *)
 Definition head_cofix (t : term) : bool :=
   match head t with tCoFix _ _ => true | _ => false end.
 
@@ -147,9 +128,8 @@ Proof.
   rw head_mkApps in hh. cbn in hh. discriminate hh.
 Qed.
 
-(** A weak-head neutral satisfies the same two facts as a term that steps,
-    and they are needed for the same reason: to tell a contraction apart
-    from the rule that left the term stuck. *)
+(** Weak-head neutrals are separated from value formers and cofixpoint
+    applications to distinguish stuck terms from contraction redexes. *)
 Definition whne_value_property (j : normalization_judgment) : Type :=
   match j with
   | nj_whne _ t => (value_former t = false) * (head_cofix t = false)
@@ -180,19 +160,12 @@ Proof.
   unfold head_cofix in hh. rw head_mkApps in hh. cbn in hh. discriminate hh.
 Qed.
 
-(** * A fixpoint block applied to a spine steps one way only
+(** * Determinism of fixpoint application
 
-    This is the one overlap that the value argument does not settle.  Nothing
-    stops [dn_step_app] from stepping the function of a fixpoint application,
-    so a fix redex with a nonempty spine steps BOTH by contracting the whole
-    spine and by contracting the shorter one and reapplying the last
-    argument.  The two reducts do agree, but only through
-    [mkApps f (l ++ [x]) = mkApp x (mkApps f l)], so this is a computation
-    and not a discrimination.
-
-    The same induction yields the fact that makes the recursion terminate:
-    a fixpoint application steps only once its recursive argument is there,
-    so the spine is always longer than [narg]. *)
+    A fixpoint application can contract directly or through its shorter
+    function spine. Both reductions agree by the [mkApps] decomposition at
+    the last argument. A contraction requires the recursive argument to be
+    present, so the spine length exceeds [narg]. *)
 Definition fix_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_step _ t v =>
@@ -242,12 +215,9 @@ Proof.
     rw (heq hc') mkApps_app. reflexivity.
 Qed.
 
-(** The companion statement for the OTHER fixpoint rule.  Stepping the
-    recursive argument overlaps with [dn_step_app] the same way, and this
-    time the two derivations really do contract the same redex at different
-    spine lengths, so again the reducts have to be computed and not told
-    apart.  Uniqueness of the inner step is taken as a hypothesis: in the
-    determinism proof below it is exactly the induction hypothesis. *)
+(** Stepping a fixpoint's recursive argument agrees with application
+    congruence on a shorter spine. Uniqueness of the argument step is supplied
+    by the induction hypothesis. *)
 Definition fix_arg_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_step Γ t v =>
@@ -304,11 +274,8 @@ Proof.
       rw app_comm_cons app_assoc. symmetry. now rw mkApps_app.
 Qed.
 
-
-(** Which of the two fixpoint rules a step of a fix application used.  The
-    application congruence hides the rule one spine down, so the premises
-    that tell the two apart have to be propagated out of it; this is what
-    lets a stuck fixpoint be told apart from a reducible one. *)
+(** Propagate the fixpoint contraction or recursive-argument step through
+    application congruence. This distinguishes reducible and stuck fixpoints. *)
 Definition fix_cases_property (j : normalization_judgment) : Type :=
   match j with
   | nj_step Γ t _ =>
@@ -381,11 +348,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ).
 Context (hInj : Property1 Σ).
 
-(** The goal.  Both normalizations are HYPOTHESES, so nothing here asserts
-    that normal forms exist; what it asserts is that the comparison the
-    algorithm runs cannot answer no to a conversion.  With
-    [deep_normal_comparison_sound] this makes [normal_form_eqb] decide
-    conversion on terms that normalize. *)
+(** Convertible terms normalized at the same assigned type have equal
+    normal forms. Both normalization derivations are supplied by the caller. *)
 Definition DeepNormalComparisonComplete : Type :=
   forall Γ t u A n m nA mA s s',
     deep_normal Σ Γ t n A nA s ->
@@ -408,12 +372,9 @@ Proof.
   rw hr in hr'. discriminate hr'.
 Qed.
 
-(** An [irrelevant_case_data] is not a proposition, but the four components
-    the record derives everything from are a function of the node:
-    [declared_inductive_inj] identifies the two declarations, and the
-    one-constructor and one-branch conditions then pin the constructor and
-    the branch.  Only the sort escapes, and that would need unicity of
-    typing. *)
+(** An irrelevant case node determines its inductive declaration,
+    constructor, and branch by lookup and the singleton conditions. Its sort
+    is handled separately by typing uniqueness. *)
 Lemma ic_components_unique {Γ ci p c brs}
     (d d' : irrelevant_case_data Σ Γ ci p c brs) :
   (ic_mdecl d' = ic_mdecl d) * (ic_idecl d' = ic_idecl d)
@@ -467,14 +428,9 @@ Proof.
   unfold ic_right. rw eMd eId eCd eBr. reflexivity.
 Qed.
 
-(** Inducting on the first derivation settles the two fixpoint rules
-    outright, by the two lemmas of the previous section.  Inverting the
-    second derivation in the remaining cases leaves, after
-    [step_not_value_former] and [step_not_mkApps_cofix] have run, one rule
-    against itself, where a lookup decides the reduct, and the relevant case
-    rules against the irrelevant one, told apart by [ind_relevance] once
-    [declared_inductive_inj] has identified the two declarations, which is
-    where [wf] enters. *)
+(** Step determinism follows by induction. Lookups determine constant and
+    constructor reducts, fixpoint spines determine their unfoldings, and the
+    inductive relevance separates the two case contractions. *)
 (** The two case contractions never both apply: [dn_iota] and [dn_step_case]
     fix the eliminated inductive to [Relevant] and [irrelevant_case_data] to
     [Irrelevant], so identifying the two declarations rules one of them out. *)
@@ -506,8 +462,7 @@ Lemma normal_derivation_step_unique j (h : certified_derivation Σ j) :
 Proof.
   induction h; cbn [step_unique_property] in *; try exact tt.
   all: intros v hv.
-  (* the two fixpoint rules read their reduct off the SECOND derivation and
-     need no inversion at all *)
+  (* The fixpoint spine lemmas identify the reduct of the second derivation. *)
   10:{ symmetry.
        exact (snd (normal_derivation_step_fix _ hv _ _ _ _ _ eq_refl e) e0). }
   10:{ symmetry.
@@ -554,14 +509,10 @@ Lemma weak_head_step_unique Γ t u v :
   whred1 Σ Γ t u -> whred1 Σ Γ t v -> u = v.
 Proof. intro h. exact (normal_derivation_step_unique _ h v). Qed.
 
-(** * Weak-head reduction to a normal form is deterministic
+(** * Determinism of reduction to weak-head normal form
 
-    The second fact.  It is stated over the assumption that a weak-head
-    normal form does not step, because that assumption is not available
-    yet: it is proved only by the induction of the next section, which in
-    turn uses this lemma.  On a value former the assumption is already
-    discharged by [step_not_value_former], so what it really asks about is
-    a neutral. *)
+    Step determinism aligns the reductions. The no-step hypotheses on their
+    endpoints rule out a nonempty reduction after either endpoint is reached. *)
 Definition whne_no_step : Type :=
   forall Γ t u, whne Σ Γ t -> whred1 Σ Γ t u -> False.
 
@@ -606,10 +557,8 @@ Proof.
   exact (normal_derivation_red_whnf hnf _ h hw v h' hw').
 Qed.
 
-(** A local form of reduction determinism is needed by the simultaneous
-    uniqueness induction.  That induction knows that its particular two
-    endpoints cannot step, before it has established [whnf_no_step] for every
-    derivation. *)
+(** The simultaneous uniqueness induction uses no-step hypotheses for its
+    particular endpoints. *)
 Definition red_unique_local_property (j : normalization_judgment) : Type :=
   match j with
   | nj_red Γ t u =>
@@ -671,20 +620,12 @@ Proof.
   eapply red_whnf_unique; eassumption.
 Qed.
 
+(** * Sort coherence
 
-(** * Two sorts of one type agree
-
-    [typing_unique] joins any two types of a term by a chain of conversion
-    steps, so the sorts one type can be given are joined by a chain whose
-    endpoints are sorts.  Reading a sort comparison off such a chain is what
-    follows, and it uses both inputs: normalization exposes a weak-head
-    normal form at each intermediate point, and Property 1 says that a
-    weak-head normal type convertible to a sort IS a sort.
-
-    The obstacle is that successive steps of a chain carry different sort
-    indices, and two conversions at different indices do not compose.  What
-    makes them compose is that the two indices are two TYPES OF ONE TERM, so
-    unicity of typing joins them as well, one level up. *)
+    Typing uniqueness connects the sorts of a type by a conversion chain.
+    Normalization exposes intermediate weak-head forms, and [Property1]
+    identifies forms convertible to sorts. Typing uniqueness also aligns the
+    sort indices used by successive steps of the chain. *)
 Lemma retype_conv_at_sorts {Γ X r s} :
   typing Σ Γ X (tSort r) -> typing Σ Γ X (tSort s) ->
   forall pb t u, cumulSpec0 typing Σ Γ pb t u (tSort r) ->
@@ -710,10 +651,9 @@ Proof.
   intro h. exact (red_from_value_former Γ (tSort s) X eq_refl h).
 Qed.
 
-(** The weak-head normal form of a type, with the conversion to it read at
-    the sort the type was normalized at.  Normalization is stated for a term
-    at a type, so a type is normalized as a term at its sort, and the sort
-    of a sort is never [sProp], which is what rules out the proof rule. *)
+(** Normalize a type at its assigned sort and retain the conversion to its
+    weak-head form. The sort of a sort is relevant, so this normalization
+    follows the type structure. *)
 Lemma type_whnf_at {Γ A s} (hA : typing Σ Γ A (tSort s)) :
   ∑ A', whnf Σ Γ A' *
         cumulSpec0 typing Σ Γ Conv A A' (tSort s).
@@ -807,14 +747,13 @@ Proof.
     - exact hY.
     - exact hYY'. }
   destruct (chain_sort_reach hr ch) as (sx & r & (hSr & hSx) & c0).
-  (* at the far end the point IS a sort, so one last use of Property 1 *)
+  (* Apply [Property1] at the final sort endpoint. *)
   destruct (whnf_conv_sort (dn_whnf_sort Σ Γ sx) hSx) as [s' [e cS]].
   noconf e. etransitivity; [exact c0|]. symmetry. exact cS.
 Qed.
 
-(** What the induction on normal derivations needs: a type has at most one
-    sort.  Unicity of typing supplies the chain, and the theorem above reads
-    the comparison off it. *)
+(** The sorts assigned to one type compare by typing uniqueness and sort
+    coherence along the resulting conversion chain. *)
 Theorem sort_of_type_unique {Γ A s s'} :
   typing Σ Γ A (tSort s) -> typing Σ Γ A (tSort s') ->
   compare_sort Σ Conv s s'.
@@ -822,9 +761,7 @@ Proof.
   intros h h'. exact (chain_sorts (typing_unique wfΣ Γ A _ _ h h')).
 Qed.
 
-
-(** The two forms sort uniqueness is used in.  Each is what separates one
-    pair of rules that would otherwise both apply to the same term. *)
+(** Sort and relevance coherence separate competing normalization rules. *)
 Lemma compare_sort_relevance pb s s' :
   compare_sort Σ pb s s' -> relevance_of_sort s = relevance_of_sort s'.
 Proof. destruct pb, s, s'; cbn; try now idtac. Qed.
@@ -853,8 +790,6 @@ Proof.
   congruence.
 Qed.
 
-
-
 (** Along a chain, consecutive steps share their middle point, so the sorts
     the steps are indexed by all compare; hence the sorts of the two ends
     compare, even though the ends are not sorts themselves. *)
@@ -869,10 +804,9 @@ Proof.
     exact (IH _ _ hXr hB).
 Qed.
 
-(** Relevance is therefore a property of a TERM and not of the type it is
-    read at, which is the form the fixpoint rules need: [dn_fix] fixes the
-    recursive argument's type as relevant and [dn_whne_fix_irrel] fixes it
-    as irrelevant, but the two rules need not name the same type. *)
+(** Relevance agrees across the types assigned to a term. This separates
+    fixpoint contraction at a relevant recursive argument from a stuck
+    fixpoint at an irrelevant argument. *)
 Lemma term_relevance_unique {Γ t A B} :
   typing Σ Γ t A -> typing Σ Γ t B ->
   is_relevant typing Σ Γ A -> is_irrelevant typing Σ Γ B -> False.
@@ -1224,9 +1158,8 @@ Lemma normal_derivation_whne_no_step
 Proof.
   induction h; cbn [whne_step_property] in *; try exact tt.
   all: intros w hu.
-  (* the three fixpoint neutrals are settled BEFORE the inversion, because
-     the application congruence hides the fixpoint rule one spine down and
-     carries none of its premises *)
+  (* Handle fixpoint neutrals before inversion exposes the outer application
+     congruence. *)
   9:{ exfalso.
       destruct (normal_derivation_step_fix _ hu _ _ _ _ _ eq_refl e) as [hlt _].
       rw nth_error_None in e0. len in e0. lia. }
@@ -1328,13 +1261,9 @@ Proof.
   eapply red_whnf_unique_of_unique; eassumption.
 Qed.
 
-(** A term has at most one deep normal form, up to the comparison.  Needed
-    at [cumul_Refl], where the two derivations normalize the same term, and
-    at every congruence, where a component's two normalizations are not the
-    ones the induction picked.  The choices a normalization makes are the
-    reduction it begins with, which [weak_head_step_unique] pins down, and
-    the sort and type form it is read at, which unicity of typing pins
-    down. *)
+(** Normalizations of the same term at the same assigned type compare equal.
+    Step determinism aligns their reductions, and typing uniqueness aligns
+    their sorts and type forms. *)
 Definition DeepNormalUnique : Type :=
   forall Γ t A n m nA mA s s',
     deep_normal Σ Γ t n A nA s ->
@@ -1738,8 +1667,8 @@ Lemma neutral_app_unique
     (htype : TypeNormalUnique) (hterm : DeepNormalUnique)
     Γ na sa sb A B f a n m X Y sx sy :
   isFixApp f = false ->
-  (* The head is neutral at the type ITS OWN head declares, which the two
-     derivations need not agree on, so the hypothesis quantifies both. *)
+  (* The head derivations may infer different types, so the hypothesis
+     quantifies over both. *)
   (forall nf nf' Tf Tf' S S',
     deep_neutral Σ Γ f nf Tf S ->
     deep_neutral Σ Γ f nf' Tf' S' ->
@@ -1913,9 +1842,7 @@ Proof.
   induction h; cbn [spine_unique_property] in *; try exact tt.
   - intros U m Y hm. pose proof (normal_derivation_spine_nil_form _ hm) as ->.
     apply normal_form_eqb_refl.
-  - (* The two walks consume the SAME annotation, since they consume the same
-       list, and nothing re-indexes a spine's incoming type, so the other walk
-       takes the same rule at this step. *)
+  - (* Both walks consume the same list of annotations, so their rules align. *)
     intros U m Y hm. depelim hm.
     cbn [normal_form_eqb]. rw !eqb_refl !normal_sort_eqb_refl.
     rw (htype _ _ _ _ _ _ h2 hm1) (htype _ _ _ _ _ _ h3 hm2)
@@ -2638,19 +2565,11 @@ Proof.
   exact (normal_derivation_normal_unique htype hwhnf _ h m mA s' hm).
 Qed.
 
-(** Getting there goes through "a weak-head normal form does not step", and
-    that statement is NOT a corollary of determinism: it has to be proved
-    together with uniqueness, in one induction over [certified_derivation].
-
-    The reason is a single pair of rules.  [dn_whne_case_irrel] leaves an
-    irrelevant case stuck because the two sides of its branch comparison
-    have normal forms that [normal_form_eqb] separates, and [dn_iota_irrel]
-    contracts the same node because they have normal forms it identifies.
-    Ruling that out means knowing that [ic_left] and [ic_right] have ONE
-    normal form up to the comparison, which is uniqueness at a subterm.
-    [ic_left_unique] and [ic_right_unique] supply the other half, that the
-    two rules are comparing the same two terms, and
-    [normal_form_eqb_compat] then turns the two verdicts into one. *)
+(** Weak-head no-step and normalization uniqueness are proved together by
+    induction on [certified_derivation]. For irrelevant cases, uniqueness of
+    the branch type forms makes the stuck and contracting guards exclusive.
+    [ic_left_unique], [ic_right_unique], and [normal_form_eqb_compat] align the
+    two comparisons. *)
 
 (** Inferred types can differ by reduction even when their normal forms
     agree.  The neutral and spine cases therefore retain a common weak-head
@@ -3179,7 +3098,7 @@ Proof.
       remember (nj_neutral Γ (tRel i) m B s') as j' eqn:ej' in hm.
       revert m B s' ej'.
       induction hm; intros m2 B2 sB2 ej'; noconf ej'.
-      - (* both derivations read the SAME declaration out of the context *)
+      - (* Both derivations select the same context declaration. *)
         match goal with
         | hx : nth_error Γ i = Some ?d |- _ => rw e in hx; noconf hx
         end.
@@ -3449,7 +3368,6 @@ Proof.
   intros h hp. unfold deep_normal in h. depelim h; congruence.
 Qed.
 
-
 Lemma complete_proof_case {Γ t u A n m nA mA s s'} :
   Sort.is_prop s = true -> Sort.is_prop s' = true ->
   deep_normal Σ Γ t n A nA s ->
@@ -3463,7 +3381,6 @@ Proof.
     (deep_normal_boundary Σ _ _ _ _ _ _ h)
     (deep_normal_boundary Σ _ _ _ _ _ _ h')).1.
 Qed.
-
 
 End ProofIrrelevanceCase.
 
@@ -3483,7 +3400,6 @@ Proof.
   exact (deep_normal_unique wfΣ hNorm hInj h h').1.
 Qed.
 
-
 (** Normalizing a type as a term at a sort produces its deep type form. *)
 Lemma normal_sort_eqb_prop_l {s} :
   normal_sort_eqb Σ sProp s = true -> s = sProp.
@@ -3491,7 +3407,6 @@ Proof.
   rw normal_sort_eqb_spec. intro e.
   destruct s; cbn in e; [reflexivity|contradiction].
 Qed.
-
 
 Lemma deep_normal_whnf_sort_type {Γ t n S nS s'} :
   deep_normal_whnf Σ Γ t n (tSort S) nS s' -> deep_type_whnf Σ Γ t n S.
@@ -3530,14 +3445,13 @@ Proof.
       eassumption.
 Qed.
 
-
 Lemma deep_normal_sort_type {Γ t n S nS s'} :
   deep_normal Σ Γ t n (tSort S) nS s' -> deep_type Σ Γ t n S.
 Proof.
   intro h. unfold deep_normal in h.
   remember (tSort S) as A eqn:eA. depelim h.
   - (* read through the head: the reduction out of a sort is the empty one,
-       so the term's own reduction is a reduction OF A TYPE at that sort *)
+       so the term's own reduction is a reduction of A type at that sort *)
     subst A.
     depelim h1.
     pose proof (red_from_sort h1_1) as ->.
@@ -3555,7 +3469,6 @@ Proof.
     pose proof (normal_sort_eqb_prop_l e) as ep.
     destruct S; discriminate ep.
 Qed.
-
 
 Definition TypeComparisonCompleteAt Γ A B : Type :=
   forall nA nB s s',
@@ -3580,7 +3493,6 @@ Proof.
   exact (normal_form_eqb_trans _ _ _ _ ea
     (normal_form_eqb_trans _ _ _ _ (hc _ _ _ _ _ _ hm hm') eb)).
 Qed.
-
 
 End ComparisonInterfaces.
 
@@ -3629,11 +3541,8 @@ Proof.
     (fun w hw => deep_whnf_nostep wfΣ hNorm hInj hu hw) r' hv).
 Qed.
 
-
-(** The point of the two: a normal form read after a weak-head reduction is
-    the one read before it.  Both normalizations reduce to a weak-head normal
-    form, those reducts are unique, and the forms read at a common reduct
-    agree. *)
+(** Weak-head reduction preserves the deep normal form: both derivations
+    reach the same weak-head reduct and compare equal at that reduct. *)
 Theorem deep_normal_whred_form {Γ t t' n m A nA mA s s'} :
   whred Σ Γ t t' ->
   deep_normal Σ Γ t n A nA s ->
@@ -3703,9 +3612,9 @@ Definition DeepNormalAppAnnot : Type :=
     @ComparisonCompleteAt cf Σ Γ (tApp na sA sB A B f a)
       (tApp na' sA' sB' A' B' f a) T.
 
-(** Certified reductions retain the source-node comparison. Propositional
-    terms are compared by erased deep forms rather than un-erased weak-head
-    forms, so this reduct comparison requires non-propositional sorts. *)
+(** Certified case reductions transport source conversion to the reducts.
+    Comparing their raw weak-head forms requires non-propositional type sorts;
+    proof terms use erased deep forms. *)
 Definition DeepCaseIota : Type :=
   forall Γ ci p p' c c' brs brs' A X Y n m nA mA s s',
     cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs') A ->
@@ -3743,11 +3652,10 @@ Section NeutralObservationCompleteness.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (happ : Property2App Σ).
 
-(** [Property2App] already observes arbitrary normalized arguments. The fresh
-    variable has type [A -> Prop]; on the right it is retyped to [B -> Prop].
-    The applications stay neutral even when their arguments are reducible,
-    functions, eta-records, or proofs. Only the supplied argument derivations
-    are weakened; no new normalization existence premise is needed. *)
+(** Observe the forms through a fresh variable of type [A -> Prop], retyped
+    to [B -> Prop] on the right. Weakening supplies both argument derivations.
+    The application results have a relevant type sort, including when the
+    arguments themselves are proofs. *)
 Lemma comparison_complete_observe {Γ t u A B r n m nA nB s s'} :
   cumulSpec0 typing Σ Γ Conv A B (tSort r) ->
   cumulSpec0 typing Σ Γ Conv t u A ->
@@ -4036,7 +3944,6 @@ Proof.
     _ _ _ _ _ _ _ _ _ _ hn hm (conversion_retype wfΣ hc ht)).
 Qed.
 
-
 Lemma deep_normal_proj_annot : @DeepNormalProjAnnot cf Σ.
 Proof.
   intros Γ pr md id cd pd u v pars pars' sr sr' x T hd hu hpars hs.
@@ -4061,6 +3968,5 @@ Proof.
   exact (deep_normal_comparison_complete wfΣ hNorm hInj happ
     _ _ _ _ _ _ _ _ _ _ hn hm (conversion_retype wfΣ hconv ht)).
 Qed.
-
 
 End AnnotationInvariance.

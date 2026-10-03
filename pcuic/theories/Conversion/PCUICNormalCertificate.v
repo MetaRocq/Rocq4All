@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Deep normal forms for the fully annotated syntax. *)
+(** Certified deep normalization for the fully annotated syntax. *)
 
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -7,10 +7,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCumul
   PCUICCases PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Export PCUICNormalForms.
 
-(** Compatibility for the previous, typing-certified relation.
-    These certificates are not the computational [PCUICDeepNormal.normal_derivation].
-    The existing comparison proofs still concern this relation; transferring
-    them to computational derivations requires a separate correctness proof. *)
+(** The [TypingCertificates] namespace contains normalization judgments
+    with typing evidence for their source terms, types, and components. *)
 Module TypingCertificates.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -472,15 +470,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     typing Σ Γ decl.(cst_type)@[u] (tSort s) ->
     certified_derivation (nj_neutral Γ (tConst c u)
       (nfConst c (normal_instance u)) decl.(cst_type)@[u] s)
-(* The head is neutral at the type ITS OWN head declares, and this node stores a
-   product that typing only makes CONVERTIBLE to that one, since [f]'s
-   derivation may end in [type_Cumul].  So the head's judgement is read at its
-   own type [Tf] and the stored product enters through the typing premise
-   [type_App] carries, which is what rebuilding the node's typing needs.
-   Demanding the two to be the same term is what made [DeepNormalizationIn]
-   inconsistent: the difference can sit in the product's CODOMAIN, where no
-   weak-head step acts, so [dn_neutral_red] cannot bridge it.  See
-   [TO_REVIEW.md]. *)
+(* Normalize the head at its inferred product type [Tf]. The stored product
+   supplies the application's typing and may be convertible to that inferred
+   type. The result type is determined by the annotations. *)
 | dn_neutral_app Γ na sA sB A B f a S nf nA nB narg Tf :
     certified_derivation (nj_whne Γ (tApp na sA sB A B f a)) ->
     isFixApp f = false ->
@@ -656,15 +648,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_neutral Γ t n A' s)
 
 | dn_spine_nil Γ h T : certified_derivation (nj_spine Γ h T [] nfNil T)
-(* The incoming type is the one the HEAD is typed at, and this step's node
-   stores a product that typing only makes CONVERTIBLE to it, since the head's
-   derivation may end in [type_Cumul].  So the two are separate premises and
-   neither is forced to be the other: this is [dn_neutral_app]'s repair, read
-   along a spine.  Demanding the incoming type to BE the product is what left a
-   fix or cofix application without a normal form, because the difference can
-   sit in a codomain, where no weak-head step acts.  The RESULT type is still
-   the one the annotations determine, which is what keeps a neutral's type
-   determined by its term.  See [TO_REVIEW.md]. *)
+(* The incoming head type and the stored product annotation have separate
+   typing premises. Each spine step computes its result type from the
+   annotated codomain and argument. *)
 | dn_spine_cons Γ h a args nA nB narg nargs T' T :
     typing Σ Γ h T ->
     typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
@@ -681,11 +667,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (a :: args)
       (nfCons (nfArg a.(aa_name).(binder_relevance)
         a.(aa_sdom) a.(aa_scod) nA nB narg) nargs) T')
-(* There is no rule re-indexing a spine's incoming type: the free incoming type
-   above subsumes the weak-head step that used to do it, including the step of a
-   LET, and leaving it out is what keeps a spine's RESULT exactly the type its
-   annotations determine, hence a fix or cofix node's type determined by its
-   term. *)
+(* A spine's result type is determined by its application annotations. *)
 
 (* Saturated inductive and constructor nodes carry plain arguments, so their
    normal forms follow the declared telescope, including let entries. *)
