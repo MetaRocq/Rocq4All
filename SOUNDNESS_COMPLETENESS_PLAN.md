@@ -1492,14 +1492,14 @@ That equality is the theorem to prove.
 The live development is `Conversion/PCUICNormalComplete.v`, not the
 `PCUICNormalDeep.v` the numbered steps below were written against, and that
 file's own header now carries the detailed account. In summary:
-`comparison_complete_nine` closes nineteen of the twenty-eight cases of
+`comparison_complete_eight` closes twenty of the twenty-eight cases of
 `convSpec0_ind_all`, which is every reduction rule plus the structural rules,
 sorts, proof irrelevance, products given `DeepTypeVassMove`, the change of
 type given `DeepNormalRetype`, the statement that a term's deep normal form
 does not depend on which of two convertible types it is read at, abstraction,
-function eta, and the let given `DeepNormalZeta`.
-(`comparison_complete_all` is the raw application of the induction and still
-takes all twelve congruences as parameters.)
+function eta, the let given `DeepNormalSubst`, and the application given that
+and `DeepNormalAppAnnot`. (`comparison_complete_all` is the raw application
+of the induction and still takes all twelve congruences as parameters.)
 
 The transport across a context extension, which the binding congruences were
 waiting on, is now proved: `Conversion/PCUICNormalCertificateRename.v` carries
@@ -1512,20 +1512,33 @@ body are compared in one context and at one type, and
 `deep_normal_whred_form` identifies the form read at a weak-head reduct with
 the form read before it.
 
-`Xletin` is now done too, by `rule_LetIn`, modulo one named fact. Each side
-of the rule zeta-reduces, and `complete_letin_zeta` supplies from the same
-weak-head machinery that a let's form is its reduct's; what is left is
-`DeepNormalZeta`, the comparison of `u{0 := t}` with `u'{0 := t'}` given that
-`u` and `u'` compare under `vdef na s t ty`. Two things are packed into it,
-which is why a substitution transport alone would not have closed the case: a
-form read under the declaration has to be carried out to the substituted
-body, and the two sides substitute different definitions, so the form has to
-be a congruence in the definition as well. The premise cannot simply be moved
-to `vass na s ty`, which would reduce the case to `Xapp` and `rule_Lambda`
-with nothing new, because the conversion rule mirrors `type_LetIn`, which
-types a let's body under `vdef`; a `vass` premise would change the theory.
+`Xletin` and `Xapp` are now done too, by `rule_LetIn` and `rule_App`, modulo
+named facts. Each side of the let rule zeta-reduces, and `complete_letin_zeta`
+supplies from the same weak-head machinery that a let's form is its reduct's;
+an application is the eta expansion of its head with the argument substituted
+for the variable, and `complete_eta_bodies` supplies that comparing two heads
+at a product IS comparing their expansions, because normalization at a product
+type is eta-long. What is left in both is `DeepNormalSubst`: two bodies that
+compare under a declaration stay comparable once comparable terms are
+substituted for it. Two things are packed into it, which is why a substitution
+transport alone would not have closed either case: a form read under the
+declaration has to be carried out to the substituted body, and the two sides
+substitute different terms, so the form has to be a congruence in what is
+substituted as well. `Xletin`'s premise cannot instead be moved to `vass na s
+ty`, which would reduce it to `Xapp` and `rule_Lambda` with nothing new,
+because the conversion rule mirrors `type_LetIn`, which types a let's body
+under `vdef`; a `vass` premise would change the theory. That is recorded in
+TO_REVIEW.md.
 
-Nine congruences remain, and they wait on three things rather than on nine
+`Xapp` needs one thing more, and it is particular to the annotated syntax.
+Factoring the case through the substitution compares the two heads and the two
+arguments inside the LEFT node, so what is left over is that the node's own
+annotations are inert: `DeepNormalAppAnnot` says that an application whose head
+and argument are fixed has comparable forms under two comparable annotation
+sets. That is the whole of what separates `rule_App` from the subterm
+congruence.
+
+Eight congruences remain, and they wait on three things rather than on eight
 separate arguments. A transport along a convertible context, for `Xfix` and
 `Xcofix`, whose two blocks are normalized each in its own fix context;
 `DeepTypeVassMove` is the one-binder shape of that, which is why it is a
