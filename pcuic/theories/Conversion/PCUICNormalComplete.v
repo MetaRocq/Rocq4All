@@ -2,17 +2,18 @@
 (** Completeness of the deep comparison: the converse of
     [deep_normal_comparison_sound].
 
-    Where this stands.  [comparison_complete_nine] at the end of this file
-    closes nineteen of the twenty-eight cases of [convSpec0_ind_all], namely
+    Where this stands.  [comparison_complete_eight] at the end of this file
+    closes twenty of the twenty-eight cases of [convSpec0_ind_all], namely
     every REDUCTION rule, the structural rules, sorts, proof irrelevance,
     products given [DeepTypeVassMove], the change of type given
-    [DeepNormalRetype], abstraction, function eta, and the let given
-    [DeepNormalZeta].  The nine that remain are parameters, and they are
-    exactly the CONGRUENCES: [Xind], [Xconstruct], [Xconst], [Xapp], [Xcase],
+    [DeepNormalRetype], abstraction, function eta, the let given
+    [DeepNormalSubst], and the application given that and
+    [DeepNormalAppAnnot].  The eight that remain are parameters, and they are
+    exactly the CONGRUENCES: [Xind], [Xconstruct], [Xconst], [Xcase],
     [Xproj], [Xfix], [Xcofix], [Xetarecord].  ([comparison_complete_all] is
     the raw application of the induction and still takes all twelve.)
 
-    They are not nine separate problems.  A handful of facts about
+    They are not eight separate problems.  A handful of facts about
     normalization derivations are missing, and each congruence waits on one
     of them.
 
@@ -32,21 +33,36 @@
       the head's own reduct, reached by weakening that reduction under the
       binder and then pushing it under the application.
 
-    - Transport along a SUBSTITUTION.  [Xletin] is the one case that needs
-      one, and [rule_LetIn] below does the case given [DeepNormalZeta].  A let
-      zeta-reduces, so each side's form is its reduct's, which
-      [complete_letin_zeta] supplies from the weak-head machinery; what is
-      left is to compare [u{0 := t}] with [u'{0 := t'}] knowing that [u] and
-      [u'] compare under [vdef na s t ty].  Two things are packed into that,
-      and this is why a substitution transport alone would NOT close the case:
-      a form read under the declaration has to be carried out to the
-      substituted body, and the two sides substitute DIFFERENT definitions, so
-      the form has to be a congruence in the definition as well.  Note also
-      that the premise cannot simply be moved to [vass na s ty], which would
-      reduce the case to [Xapp] and [rule_Lambda] with nothing new: the
-      conversion rule mirrors [type_LetIn], which types a let's body under
-      [vdef], so the body may use the definition and a [vass] premise would
-      change the theory.
+    - Transport along a SUBSTITUTION.  [Xletin] and [Xapp] need one, and
+      [rule_LetIn] and [rule_App] below do both cases given
+      [DeepNormalSubst].  A let zeta-reduces, so each side's form is its
+      reduct's, which [complete_letin_zeta] supplies from the weak-head
+      machinery; and an application is the eta expansion of its head with the
+      argument substituted for the variable, which [complete_eta_bodies]
+      supplies, since normalization at a product type is eta-long and so
+      comparing two heads there IS comparing their expansions.  What is left
+      in both is to compare two bodies substituted by two comparable terms,
+      knowing that the bodies compare under the declaration.  Two things are
+      packed into that, and this is why a substitution transport alone would
+      NOT close either case: a form read under the declaration has to be
+      carried out to the substituted body, and the two sides substitute
+      DIFFERENT terms, so the form has to be a congruence in what is
+      substituted as well.  Note also that [Xletin]'s premise cannot simply be
+      moved to [vass na s ty], which would reduce it to [Xapp] and
+      [rule_Lambda] with nothing new: the conversion rule mirrors
+      [type_LetIn], which types a let's body under [vdef], so the body may use
+      the definition and a [vass] premise would change the theory.
+
+    - The node's own ANNOTATIONS.  This one is particular to the annotated
+      syntax, where an application node carries its binder, its two sorts and
+      its domain and codomain, and where the two sides of a congruence carry
+      merely COMPARABLE ones.  Factoring [Xapp] through the substitution above
+      compares the two heads and the two arguments inside the LEFT node, so
+      what is left over is that the node's annotations are inert:
+      [DeepNormalAppAnnot] says that an application whose head and argument
+      are fixed has comparable forms under two comparable annotation sets.
+      That is the whole of what separates [rule_App] from the subterm
+      congruence.
 
     - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
       blocks whose bodies are normalized each in its own fix context, and the
@@ -76,6 +92,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
   PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars PCUICLiftSubst
   PCUICSigmaCalculus PCUICAlphaAdmissible.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound.
@@ -4871,27 +4888,29 @@ Lemma complete_letin_zeta {Γ na s b B u C T n m nC mC o o'} :
   normal_form_eqb Σ n m = true.
 Proof. exact (deep_normal_whred_form wfΣ hNorm hInj whred_zeta). Qed.
 
-(** The other half, which is what [Xletin] waits on.  Neither of the two
-    things it packs is a weakening, which is why the renaming transport does
-    not reach this case.  A form read under [vdef na s b B] has to be carried
-    out to the SUBSTITUTED body, since a let's own form is its zeta reduct's;
-    and the two sides substitute DIFFERENT definitions, so the form has to be
-    a congruence in the definition as well, which the comparison of the two
-    definitions is there to feed.  Building the first half alone would not
-    close the case. *)
-Definition DeepNormalZeta : Type :=
-  forall Γ na s b b' B u u' C,
-    cumulSpec0 typing Σ Γ Conv b b' B ->
-    @ComparisonCompleteAt cf Σ Γ b b' B ->
-    @ComparisonCompleteAt cf Σ (Γ ,, vdef na s b B) u u' C ->
-    @ComparisonCompleteAt cf Σ Γ (u {0 := b}) (u' {0 := b'}) (C {0 := b}).
+(** The other half, which is what [Xletin] waits on, stated at an arbitrary
+    declaration because the application congruence below needs it too.
+    Neither of the two things it packs is a weakening, which is why the
+    renaming transport does not reach either case.  A form read under the
+    declaration has to be carried out to the SUBSTITUTED body, since a let's
+    own form is its zeta reduct's and an application is its head's eta
+    expansion with the argument substituted; and the two sides substitute
+    DIFFERENT terms, so the form has to be a congruence in what is
+    substituted as well, which the comparison of those two terms is there to
+    feed.  Building the first half alone would not close either case. *)
+Definition DeepNormalSubst : Type :=
+  forall Γ (dd : context_decl) A u u' x x' C,
+    cumulSpec0 typing Σ Γ Conv u u' A ->
+    @ComparisonCompleteAt cf Σ Γ u u' A ->
+    @ComparisonCompleteAt cf Σ (Γ ,, dd) x x' C ->
+    @ComparisonCompleteAt cf Σ Γ (x {0 := u}) (x' {0 := u'}) (C {0 := u}).
 
 (** The let congruence.  Each side zeta-reduces, and the reduct of each is
     normalized at the type the node's own derivation uses: the left one
     because [cumul_zeta] applies to the rule's premises outright, the right
     one because its own typing inverts to the premises [cumul_zeta] asks for
     and the two types it then carries are joined by uniqueness of typing. *)
-Lemma rule_LetIn (hzeta : DeepNormalZeta) :
+Lemma rule_LetIn (hsubst : DeepNormalSubst) :
   forall Γ na na' t t' ty ty' codom codom' s s' s2 u u',
   eq_binder_annot na na' ->
   compare_sort Σ Conv s s' -> wf_sort Σ s' ->
@@ -4941,21 +4960,178 @@ Proof.
   (* the three comparisons *)
   pose proof (e1 := complete_letin_zeta hn hz1).
   pose proof (e2 := complete_letin_zeta hm hz2).
-  pose proof (e3 := hzeta Γ na s t t' ty u u' codom hct ihct ihcu
+  pose proof (e3 := hsubst Γ (vdef na s t ty) ty t t' u u' codom
+    hct ihct ihcu
     _ _ _ _ _ _ hz1 hz2).
   exact (normal_form_eqb_trans _ _ _ _ e1
     (normal_form_eqb_trans _ _ _ _ e3 (normal_form_eqb_sym _ _ _ e2))).
 Qed.
 
-(** The induction with the cases the renaming transport closes supplied and
-    the let congruence reduced to [DeepNormalZeta].  Nine congruences remain,
-    and none of them is a transport along a context extension any more. *)
-Definition comparison_complete_nine
+
+(* --------------------------------------------------------------------- *)
+(** ** The application congruence                                        *)
+
+(** Normalization at a product type is eta-long, so comparing two terms there
+    IS comparing their eta expansions.  This reads the second off the first,
+    which is the direction the application congruence needs: the expansions
+    live under the binder, where the rule's own hypotheses compare the
+    domain and the codomain. *)
+Lemma complete_eta_bodies {Γ na sA sB A B t t'} :
+  Sort.is_prop sB = false ->
+  typing Σ Γ (tProd na sA sB A B) (tSort (Sort.sort_of_product sA sB)) ->
+  typing Σ Γ t (tProd na sA sB A B) ->
+  typing Σ Γ t' (tProd na sA sB A B) ->
+  @ComparisonCompleteAt cf Σ Γ t t' (tProd na sA sB A B) ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vass na sA A)
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
+    (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t') (tRel 0)) B.
+Proof.
+  intros hp hP ht ht' ih n m nB1 mB1 o o' hn hm.
+  (* the product's own sort is not [Prop], since the codomain's is not *)
+  assert (hpP : Sort.is_prop (Sort.sort_of_product sA sB) = false).
+  { destruct (Sort.is_prop (Sort.sort_of_product sA sB)) eqn:e => //.
+    rw (is_prop_sort_prod sA sB e) in hp. discriminate hp. }
+  pose proof (wfext := typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ hn)).
+  (* the two heads, normalized at the product *)
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ t
+              (tProd na sA sB A B) (Sort.sort_of_product sA sB) ht hP)
+    as [nPt [nt hnt]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ t'
+              (tProd na sA sB A B) (Sort.sort_of_product sA sB) ht' hP)
+    as [mPt [mt hmt]].
+  destruct (deep_normal_function_form_red hnt hpP)
+    as [t1 [nA [nB [nb [[[[rt ent] hA] hB] hf]]]]].
+  destruct (deep_normal_function_form_red hmt hpP)
+    as [t1' [mA [mB [mb [[[[rt' emt] gA] gB] hg]]]]].
+  (* the comparison of the two eta-long forms gives the two bodies' *)
+  pose proof (e := ih _ _ _ _ _ _ hnt hmt).
+  rw ent emt in e. cbn [normal_form_eqb] in e.
+  move/andP: e => [_ eb].
+  (* each body is read at the head's REDUCT, so the head's reduction is
+     weakened under the binder and pushed under the application *)
+  pose proof (e1 := deep_normal_whred_form wfΣ hNorm hInj
+    (whred_app (whred_lift1 wfext rt)) hn hf).
+  pose proof (e2 := deep_normal_whred_form wfΣ hNorm hInj
+    (whred_app (whred_lift1 wfext rt')) hm hg).
+  exact (normal_form_eqb_trans _ _ _ _ e1
+    (normal_form_eqb_trans _ _ _ _ eb (normal_form_eqb_sym _ _ _ e2))).
+Qed.
+
+(** Substituting the argument back into an eta expansion rebuilds the
+    application: the domain and the head were lifted over the binder and the
+    codomain over it at depth one, so each loses its lift, and the variable
+    becomes the argument. *)
+Lemma subst_eta_app {na sA sB A B f a} :
+  (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) {0 := a}
+  = tApp na sA sB A B f a.
+Proof.
+  rw /subst1 /=.
+  rw (simpl_subst_k [a] A 0 1 eq_refl) (simpl_subst_k [a] B 1 1 eq_refl)
+     (simpl_subst_k [a] f 0 1 eq_refl) lift0_id //.
+Qed.
+
+(** Transitivity of the comparison through a middle term that is TYPED rather
+    than converted: the middle term is normalized afresh at the common type. *)
+Lemma comparison_trans_of_typing {Γ x y z T} :
+  typing Σ Γ y T ->
+  @ComparisonCompleteAt cf Σ Γ x y T ->
+  @ComparisonCompleteAt cf Σ Γ y z T ->
+  @ComparisonCompleteAt cf Σ Γ x z T.
+Proof.
+  intros hy h1 h2 n m nT mT o o' hx hz.
+  pose proof (hT := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hx)).
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ y T o hy hT)
+    as [nyT [ny hny]].
+  exact (normal_form_eqb_trans _ _ _ _ (h1 _ _ _ _ _ _ hx hny)
+          (h2 _ _ _ _ _ _ hny hz)).
+Qed.
+
+(** The node's ANNOTATIONS are inert: an application whose head and argument
+    are fixed has comparable forms under two comparable annotation sets.  This
+    is the part of the application congruence that is not a congruence in the
+    subterms, and it is specific to the annotated syntax, where a node carries
+    its binder, its two sorts and its domain and codomain. *)
+Definition DeepNormalAppAnnot : Type :=
+  forall Γ na na' sA sA' sB sB' A A' B B' f a T,
+    eq_binder_annot na na' ->
+    compare_sort Σ Conv sA sA' -> compare_sort Σ Conv sB sB' ->
+    cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
+    @ComparisonCompleteAt cf Σ Γ A A' (tSort sA) ->
+    cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ->
+    @ComparisonCompleteAt cf Σ (Γ ,, vass na sA A) B B' (tSort sB) ->
+    @ComparisonCompleteAt cf Σ Γ (tApp na sA sB A B f a)
+      (tApp na' sA' sB' A' B' f a) T.
+
+(** The application congruence.  It factors into the two:
+    the subterms, through the eta expansions of the two heads and
+    [DeepNormalSubst] at the binder they introduce, and then the node's own
+    annotations, through [DeepNormalAppAnnot]. *)
+Lemma rule_App (hsubst : DeepNormalSubst) (hannot : DeepNormalAppAnnot) :
+  forall Γ na na' t t' u u' A A' B B' sA sA' sB sB',
+  eq_binder_annot na na' ->
+  compare_sort Σ Conv sA sA' -> wf_sort Σ sA' ->
+  compare_sort Σ Conv sB sB' -> wf_sort Σ sB' ->
+  lift_typing typing Σ Γ (j_vass_s na A sA) ->
+  cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ->
+  @ComparisonCompleteAt cf Σ Γ A A' (tSort sA) ->
+  cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ->
+  @ComparisonCompleteAt cf Σ (Γ ,, vass na sA A) B B' (tSort sB) ->
+  cumulSpec0 typing Σ Γ Conv t t' (tProd na sA sB A B) ->
+  @ComparisonCompleteAt cf Σ Γ t t' (tProd na sA sB A B) ->
+  cumulSpec0 typing Σ Γ Conv u u' A ->
+  @ComparisonCompleteAt cf Σ Γ u u' A ->
+  @ComparisonCompleteAt cf Σ Γ (tApp na sA sB A B t u)
+    (tApp na' sA' sB' A' B' t' u') (B {0 := u}).
+Proof.
+  intros Γ na na' t t' u u' A A' B B' sA sA' sB sB'
+         ena esA wsA' esB wsB' hj hcA ihA hcB ihB hct iht hcu ihu
+         n m nP mP S S' hn hm.
+  destruct (cumul_typing wfΣ Γ Conv u u' A hcu) as [hu hu'].
+  destruct (cumul_typing wfΣ (Γ ,, vass na sA A) Conv B B' (tSort sB) hcB)
+    as [hB _].
+  destruct (cumul_typing wfΣ Γ Conv t t' (tProd na sA sB A B) hct)
+    as [ht ht'].
+  pose proof (hsubB := conv_subst0 hB hu hu' hcu).
+  destruct (cumul_typing wfΣ Γ Conv _ _ _ hsubB) as [hBu _].
+  pose proof (hTS := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hTS' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hTS hTS').
+  destruct (Sort.is_prop S) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - (* the codomain's sort is not [Prop] either, so the heads' forms at the
+       product are the eta-long ones *)
+    assert (hpB : Sort.is_prop sB = false).
+    { rw (sort_is_prop_unique wfΣ hNorm hInj hBu hTS). exact hp. }
+    pose proof (hP := type_Prod Σ Γ na A B sA sB hj hB).
+    pose proof (heta := complete_eta_bodies hpB hP ht ht' iht).
+    pose proof (hmid := hsubst Γ (vass na sA A) A u u' _ _ B hcu ihu heta).
+    rw !subst_eta_app in hmid.
+    (* the middle node, typed at the type the two derivations use *)
+    pose proof (hmid0 := type_App Σ Γ t' na A B sA sB u' hj hB ht' hu').
+    assert (hrev : cumulSpec0 typing Σ Γ Conv (B {0 := u'}) (B {0 := u})
+                     (tSort sB)) by (eapply cumul_Sym; exact hsubB).
+    pose proof (hmidty := typing_along_cumul_path Γ
+      (tApp na sA sB A B t' u') (B {0 := u'}) (B {0 := u})
+      (tcp_cons hBu hrev (tcp_refl _)) hmid0).
+    refine (comparison_trans_of_typing hmidty hmid
+              (hannot Γ na na' sA sA' sB sB' A A' B B' t' u' (B {0 := u})
+                 ena esA esB hcA ihA hcB ihB)
+              _ _ _ _ _ _ hn hm).
+Qed.
+
+(** The induction with the cases the renaming transport closes supplied, the
+    let and the application congruences reduced to [DeepNormalSubst] and, for
+    the node's own annotations, [DeepNormalAppAnnot].  Eight congruences
+    remain. *)
+Definition comparison_complete_eight
     (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
-    (hzeta : DeepNormalZeta)
-    Xind Xconstruct Xconst Xapp Xcase Xproj Xfix Xcofix Xetarecord :=
+    (hsubst : DeepNormalSubst) (hannot : DeepNormalAppAnnot)
+    Xind Xconstruct Xconst Xcase Xproj Xfix Xcofix Xetarecord :=
   comparison_complete_all wfΣ hNorm hInj hmove hretype
-    Xind Xconstruct Xconst Xapp rule_Lambda (rule_LetIn hzeta) Xcase Xproj
-    Xfix Xcofix rule_Etafun Xetarecord.
+    Xind Xconstruct Xconst (rule_App hsubst hannot) rule_Lambda
+    (rule_LetIn hsubst) Xcase Xproj Xfix Xcofix rule_Etafun Xetarecord.
 
 End BindingCongruences.
