@@ -1487,19 +1487,20 @@ variable's name.
 term; it does not say that convertible terms normalize to equal results.
 That equality is the theorem to prove.
 
-### Where it stands, 2026-10-02
+### Where it stands, 2026-10-03
 
 The live development is `Conversion/PCUICNormalComplete.v`, not the
 `PCUICNormalDeep.v` the numbered steps below were written against, and that
 file's own header now carries the detailed account. In summary:
-`comparison_complete_eight` closes twenty of the twenty-eight cases of
+`comparison_complete_seven` closes twenty-one of the twenty-eight cases of
 `convSpec0_ind_all`, which is every reduction rule plus the structural rules,
 sorts, proof irrelevance, products given `DeepTypeVassMove`, the change of
 type given `DeepNormalRetype`, the statement that a term's deep normal form
 does not depend on which of two convertible types it is read at, abstraction,
-function eta, the let given `DeepNormalSubst`, and the application given that
-and `DeepNormalAppAnnot`. (`comparison_complete_all` is the raw application
-of the induction and still takes all twelve congruences as parameters.)
+function eta, the let given `DeepNormalSubst`, the application given that
+and `DeepNormalAppAnnot`, and the match given `DeepCaseIota` and
+`DeepCaseIrrel`. (`comparison_complete_all` is the raw application of the
+induction and still takes all twelve congruences as parameters.)
 
 The transport across a context extension, which the binding congruences were
 waiting on, is now proved: `Conversion/PCUICNormalCertificateRename.v` carries
@@ -1606,7 +1607,50 @@ both nodes are neutral. The fixpoint application is what is left: the two
 nodes contract to two terms that still differ in the last annotation of the
 spine, so the bridge recurs with nothing smaller.
 
-Eight congruences remain, and they wait on three things rather than on eight
+`Xcase` is now done as well, by `rule_Case`, modulo two named facts. It is
+the first congruence whose two sides may differ on whether the node reduces
+at all, and the whole of it is that question. `case_whred_inv` inverts a
+weak-head reduction out of a case node at a relevant inductive: of the four
+step rules whose subject is a case, iota at an irrelevant scrutinee clashes
+with the relevance that the irrelevant case data records, and the cofix rule
+is rejected by `cofix_case_scrutinee_absurd` applied to the typing the rule
+itself carries, so the reduction walks the scrutinee and then either stops at
+a case node or fires iota once the scrutinee reaches a constructor. Read at a
+weak-head normal form, that is `case_whnf_reduct`, and a case node in
+weak-head normal form is neutral because no value former has the shape of a
+case.
+
+Of the four combinations, three are proved. Neither side moving costs
+nothing: both reducts are neutral, so `complete_of_whne_at_reducts` compares
+the forms by injectivity of neutrals, and no premise about the predicate, the
+branches or the scrutinee is used. One side moving and the other not is
+impossible: one scrutinee's weak-head normal form is then a constructor and
+the other's is neutral, and the scrutinees' own induction hypothesis says
+their forms are comparable, which `scrutinee_construct_form` and
+`scrutinee_neutral_form` refute. Both of those rest on the no-confusion
+argument of this session: a constructor's normalization reads its own index
+and instance, a neutral's reads one of the six neutral forms and none of them
+is a constructor's, and eta at a record, which would read a constructor's
+form off any term at all, is ruled out by the match's own `no_eta` side
+condition. They also need the scrutinee's type not to be a proposition,
+which `relevant_ind_sorting_not_prop` gets from the declared relevance
+through `ind_relevance_compat`, since a type's sortings agree on being a
+proposition.
+
+What is left are the two halves named as obligations. `DeepCaseIota` is the
+case where both sides move: both scrutinees reach the same constructor, since
+their forms are comparable, so both nodes iota-reduce and what remains is to
+compare two branch bodies instantiated by two argument lists, which is
+`DeepNormalSubst` for a LIST of declarations rather than one. `DeepCaseIrrel`
+is the irrelevant inductive, where the node does not walk its scrutinee at
+all, since `dn_step_case` asks for the relevance: the node is either neutral,
+by `dn_whne_case_irrel` or `dn_whne_case_empty`, or it reduces by
+`dn_iota_irrel` to the one branch's body, and the two sides may genuinely
+disagree on which, because the data each carries is its own. That
+disagreement is what the irrelevant iota guard is about, so the obligation is
+where that guard belongs rather than in the four-way analysis.
+
+Seven congruences remain, and they wait on three things rather than on seven
 separate arguments. A transport along a convertible context, for `Xfix` and
 `Xcofix`, whose two blocks are normalized each in its own fix context;
 `DeepTypeVassMove` is the one-binder shape of that, which is why it is a
@@ -1614,7 +1658,7 @@ uniqueness fact and not a transport. Invariance under a change of universe
 instance that `cmp_universe_instance` relates, for `Xconst`, `Xind` and
 `Xconstruct`. And the move of an argument walk's derivations to the other
 side's telescope types, which is `DeepNormalRetype` at each position, for
-`Xind`, `Xconstruct`, `Xproj` and `Xcase`.
+`Xind`, `Xconstruct` and `Xproj`.
 
 The numbered steps below are kept for the shape of the argument; their file
 names and obligation records refer to the retired development.

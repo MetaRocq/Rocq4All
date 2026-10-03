@@ -2,16 +2,18 @@
 (** Completeness of the deep comparison: the converse of
     [deep_normal_comparison_sound].
 
-    Where this stands.  [comparison_complete_eight] at the end of this file
-    closes twenty of the twenty-eight cases of [convSpec0_ind_all], namely
-    every REDUCTION rule, the structural rules, sorts, proof irrelevance,
-    products given [DeepTypeVassMove], the change of type given
+    Where this stands.  [comparison_complete_seven] at the end of this file
+    closes twenty-one of the twenty-eight cases of [convSpec0_ind_all],
+    namely every REDUCTION rule, the structural rules, sorts, proof
+    irrelevance, products given [DeepTypeVassMove], the change of type given
     [DeepNormalRetype], abstraction, function eta, the let given
-    [DeepNormalSubst], and the application given that and
-    [DeepNormalAppAnnot].  The eight that remain are parameters, and they are
-    exactly the CONGRUENCES: [Xind], [Xconstruct], [Xconst], [Xcase],
-    [Xproj], [Xfix], [Xcofix], [Xetarecord].  ([comparison_complete_all] is
-    the raw application of the induction and still takes all twelve.)
+    [DeepNormalSubst], the application given that and [DeepNormalAppAnnot],
+    and the MATCH given [DeepCaseIota] and [DeepCaseIrrel].  The seven that
+    remain are parameters, and they are congruences: [Xind], [Xconstruct],
+    [Xconst], [Xproj], [Xfix], [Xcofix], [Xetarecord].
+    ([comparison_complete_eight] takes [Xcase] as a parameter as well, and
+    [comparison_complete_all] is the raw application of the induction and
+    still takes all twelve.)
 
     They are not eight separate problems.  A handful of facts about
     normalization derivations are missing, and each congruence waits on one
@@ -72,6 +74,23 @@
       nodes contract to two terms that still differ in the last annotation of
       the spine, so the bridge recurs with nothing smaller.
 
+    - Whether the node REDUCES at all.  The match is the first congruence
+      whose two sides may differ on that, and the analysis is [rule_Case].
+      At a relevant inductive [case_whnf_reduct] leaves only two
+      possibilities: the node is still a case, and then it is neutral, or the
+      scrutinee reached a constructor and iota fired.  Neither side moving is
+      free, by [complete_of_whne_at_reducts]; one side moving and the other
+      not is impossible, since the scrutinees' own induction hypothesis would
+      have to compare a constructor's form with a neutral's, which
+      [scrutinee_construct_form] and [scrutinee_neutral_form] refute; and
+      both moving is [DeepCaseIota], the comparison of two branch bodies
+      instantiated by two argument lists, which is [DeepNormalSubst] for a
+      LIST of declarations rather than one.  At an irrelevant inductive the
+      node does not walk its scrutinee at all, and then the two sides may
+      genuinely disagree on whether they reduce, since the data each carries
+      is its own; that is what the irrelevant iota guard is about, and
+      [DeepCaseIrrel] is that half.
+
     - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
       blocks whose bodies are normalized each in its own fix context, and the
       two fix contexts carry convertible but different types.
@@ -86,11 +105,13 @@
       their normal forms agree.  [Xind] and [Xconstruct] need it for their two
       telescopes.
 
-    - Argument WALKS.  [Xind], [Xconstruct], [Xproj] and [Xcase] compare two
-      [nj_args] walks over telescopes instantiated by their own arguments, so
-      the right side's derivations have to be moved to the left side's types.
+    - Argument WALKS.  [Xind], [Xconstruct] and [Xproj] compare two [nj_args]
+      walks over telescopes instantiated by their own arguments, so the right
+      side's derivations have to be moved to the left side's types.
       [DeepNormalRetype] does that at each position, given the conversion
-      between the two types, which the walk's own premises supply. *)
+      between the two types, which the walk's own premises supply.  The match
+      needs it too, through the neutral form lemma, which compares two
+      neutrals' argument walks. *)
 
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -5230,6 +5251,34 @@ Lemma whnf_case_whne {cf : checker_flags} {Σ : global_env_ext}
   whnf Σ Γ (tCase ci p c brs) -> whne Σ Γ (tCase ci p c brs).
 Proof. intro h. depelim h. assumption. Qed.
 
+
+(** * The case congruence
+
+    A case node is the largest node of the syntax, and its congruence is the
+    one with the most ways to go.  Everything below is organised around one
+    question: what can a weak-head reduction out of a case node do?  Two
+    refutations about [mkApps] come first, since the step rules that read
+    their subject as an application leave their equations behind. *)
+
+(** A fixpoint application is not a case node.  Two of the step rules read
+    their subject as [mkApps (tFix _ _) args], and the equation they leave
+    behind when the subject is a case has to be refuted by hand, since
+    [mkApps] is a function and not a constructor. *)
+Lemma mkApps_fix_not_case {mfix idx args ci p c brs} :
+  tCase ci p c brs = mkApps (tFix mfix idx) args -> False.
+Proof.
+  destruct args as [|a l] using rev_ind; cbn; [discriminate|].
+  rw mkApps_app. cbn. discriminate.
+Qed.
+
+(** Nor is a cofixpoint application a constructor, for the same reason. *)
+Lemma mkApps_cofix_not_construct {mfix idx args i k u aa} :
+  tConstruct i k u aa = mkApps (tCoFix mfix idx) args -> False.
+Proof.
+  destruct args as [|a l] using rev_ind; cbn; [discriminate|].
+  rw mkApps_app. cbn. discriminate.
+Qed.
+
 Section NeutralForm.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
@@ -5916,36 +5965,6 @@ Proof.
       (hxne x1 A1 s hrt) (hyne y1 A1 s' hrt2)).
 Qed.
 
-End NeutralForm.
-
-(** * The case congruence
-
-    A case node is the largest node of the syntax, and its congruence is the
-    one with the most ways to go.  Everything here is organised around one
-    question: what can a weak-head reduction out of a case node do? *)
-(** A fixpoint application is not a case node.  Two of the step rules read
-    their subject as [mkApps (tFix _ _) args], and the equation they leave
-    behind when the subject is a case has to be refuted by hand, since
-    [mkApps] is a function and not a constructor. *)
-Lemma mkApps_fix_not_case {mfix idx args ci p c brs} :
-  tCase ci p c brs = mkApps (tFix mfix idx) args -> False.
-Proof.
-  destruct args as [|a l] using rev_ind; cbn; [discriminate|].
-  rw mkApps_app. cbn. discriminate.
-Qed.
-
-(** Nor is a cofixpoint application a constructor, for the same reason. *)
-Lemma mkApps_cofix_not_construct {mfix idx args i k u aa} :
-  tConstruct i k u aa = mkApps (tCoFix mfix idx) args -> False.
-Proof.
-  destruct args as [|a l] using rev_ind; cbn; [discriminate|].
-  rw mkApps_app. cbn. discriminate.
-Qed.
-
-Section CaseCongruence.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
-
 (** One inductive cannot be both relevant and irrelevant.  Every rule that
     takes an irrelevant case apart carries its own declaration of the
     inductive, so ruling those rules out at a relevant inductive is this
@@ -6232,4 +6251,201 @@ Proof.
   exact (normal_whnf_neutral_not_construct hd hrec hx hw).
 Qed.
 
-End CaseCongruence.
+(** * The case congruence, assembled
+
+    The two sides' normalizations reduce to weak-head normal forms, and
+    [case_whnf_reduct] says what those can be at a relevant inductive: the
+    node is still a case, hence neutral, or the scrutinee reached a
+    constructor and iota fired.  Four combinations, and three of them are
+    settled here.
+
+    - Neither side moved.  Both reducts are neutral and the two sides are
+      convertible, so [complete_of_whne_at_reducts] compares the forms by
+      injectivity of neutrals.  Nothing about the predicate, the branches or
+      the scrutinee is used: a stuck congruence is free.
+    - One side moved and the other did not.  Then one scrutinee's weak-head
+      normal form is a constructor and the other's is neutral, and the
+      scrutinees' own induction hypothesis says their forms are comparable,
+      which [scrutinee_construct_form] and [scrutinee_neutral_form] refute.
+    - Both sides moved.  That is the iota case, and it is what
+      [DeepCaseIota] below is. *)
+
+(** The iota half.  Both scrutinees reach a constructor, and the same one,
+    since their forms are comparable; so both nodes iota-reduce and what is
+    left to compare are the two branch bodies instantiated by the two
+    argument lists.  The scrutinees' comparison and the branches' comparison
+    are what that should rest on, by a substitution of a LIST of arguments of
+    the kind [DeepNormalSubst] performs for one declaration. *)
+Definition DeepCaseIota : Type :=
+  forall Γ ci p p' c c' brs brs' typs indices k u u' args args' br br'
+         A X Y n m nA mA s s',
+    cumulSpec0 typing Σ Γ Conv c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    @ComparisonCompleteAt cf Σ Γ c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    cumul_branches (fun Δ t v B => cumulSpec0 typing Σ Δ Conv t v B
+      × @ComparisonCompleteAt cf Σ Δ t v B) Γ p brs brs' typs ->
+    whred Σ Γ c (tConstruct ci.(ci_ind) k u args) ->
+    whred Σ Γ c' (tConstruct ci.(ci_ind) k u' args') ->
+    nth_error brs k = Some br -> nth_error brs' k = Some br' ->
+    whred Σ Γ (iota_red ci.(ci_npar) p args br) X ->
+    whred Σ Γ (iota_red ci.(ci_npar) p' args' br') Y ->
+    deep_normal_whnf Σ Γ X n A nA s ->
+    deep_normal_whnf Σ Γ Y m A mA s' ->
+    normal_form_eqb Σ n m = true.
+
+(** The irrelevant half.  At an irrelevant inductive a case node does not
+    walk its scrutinee at all: [dn_step_case] asks for the relevance.  It is
+    either neutral, by [dn_whne_case_irrel] or [dn_whne_case_empty], or it
+    reduces by [dn_iota_irrel] to the one branch's body.  The two sides can
+    disagree on which, since the data each carries is its own, and that is
+    what the irrelevant iota guard is about, so this obligation is where that
+    guard belongs rather than in the four-way analysis above.  The
+    computational relation's own guard is proved, as
+    [comp_irrelevant_iota_guard_conversion] of
+    [Conversion/PCUICComputationalNormalComparison.v], which is where to look
+    when discharging this. *)
+Definition DeepCaseIrrel : Type :=
+  forall Γ ci p p' c c' brs brs' md id A n m nA mA s s',
+    declared_inductive Σ ci.(ci_ind) md id ->
+    id.(ind_relevance) = Irrelevant ->
+    cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs') A ->
+    deep_normal Σ Γ (tCase ci p c brs) n A nA s ->
+    deep_normal Σ Γ (tCase ci p' c' brs') m A mA s' ->
+    normal_form_eqb Σ n m = true.
+
+Lemma rule_Case (hretype : @DeepNormalRetype cf Σ)
+    (hiota : DeepCaseIota) (hirrel : DeepCaseIrrel) :
+  forall Γ ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl,
+    declared_inductive Σ ci.(ci_ind) mdecl idecl ->
+    compare_sort Σ Conv ps ps' ->
+    typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p)
+      p.(preturn) (tSort ps) ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p ps mdecl idecl indices
+      (case_predicate_context ci.(ci_ind) mdecl idecl p) ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p ps mdecl idecl
+      (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p) p) brs ->
+    typing Σ Γ
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p indices c)
+      (tSort ps) ->
+    typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) mdecl idecl p')
+      p'.(preturn) (tSort ps') ->
+    case_side_conditions (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p' ps' mdecl idecl indices'
+      (case_predicate_context ci.(ci_ind) mdecl idecl p') ->
+    case_branch_typing (fun Σ Γ => All_local_env (lift_typing1 (typing Σ)) Γ)
+      typing Σ Γ ci p' ps' mdecl idecl
+      (case_motive (case_predicate_context ci.(ci_ind) mdecl idecl p') p') brs' ->
+    cumul_predicate (fun Δ t v B => cumulSpec0 typing Σ Δ Conv t v B
+        × @ComparisonCompleteAt cf Σ Δ t v B)
+      (compare_universe Σ Conv) Γ p p'
+      (List.rev (ind_telescope mdecl idecl p.(puinst))) ps ->
+    cumulSpec0 typing Σ Γ Conv c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    @ComparisonCompleteAt cf Σ Γ c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ indices)) ->
+    cumul_branches (fun Δ t v B => cumulSpec0 typing Σ Δ Conv t v B
+      × @ComparisonCompleteAt cf Σ Δ t v B) Γ p brs brs' typs ->
+    typing Σ Γ (tCase ci p' c' brs')
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p indices c) ->
+    @ComparisonCompleteAt cf Σ Γ (tCase ci p c brs) (tCase ci p' c' brs')
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p indices c).
+Proof.
+  intros Γ ci p p' ps ps' c c' brs brs' typs indices indices' mdecl idecl
+    hd esort hret hside hbr htype hret' hside' hbr' hpred hcc ihc hbrs htype'.
+  (* the node conversion, rebuilt from the rule's own premises *)
+  assert (hnode : cumulSpec0 typing Σ Γ Conv (tCase ci p c brs)
+      (tCase ci p' c' brs')
+      (case_type (case_predicate_context ci.(ci_ind) mdecl idecl p) p indices c)).
+  { eapply cumul_Case; try eassumption.
+    - exact (cumul_predicate_impl hpred (fun Δ t v B h => fst h)).
+    - exact (cumul_branches_impl hbrs (fun Δ t v B h => fst h)). }
+  intros n m nA mA s s' hn hm.
+  pose proof (hTS := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hTS' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hTS hTS').
+  destruct (Sort.is_prop s) eqn:hp.
+  { exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm). }
+  (* the declared relevance decides whether the node walks its scrutinee *)
+  destruct (idecl.(ind_relevance)) eqn:hrel.
+  2:{ exact (hirrel Γ ci p p' c c' brs brs' mdecl idecl _ n m nA mA s s'
+        hd hrel hnode hn hm). }
+  (* both sides reduce to a weak-head normal form, at one type *)
+  destruct (deep_normal_reduction_certificate hn hp)
+    as [A1 [X [[hrA hrt] hw]]].
+  destruct (deep_normal_reduction_certificate hm (eq_sym eprop))
+    as [A2 [Y [[hrA2 hrt2] hw2]]].
+  pose proof (eA := normal_derivation_determinism wfΣ hNorm hInj _ hrA
+    A2 s' hrA2).
+  subst A2.
+  destruct (deep_red_term_parts hrt) as [rX hX].
+  destruct (deep_red_term_parts hrt2) as [rY hY].
+  (* the match is not on a record, and the scrutinee's type is the one the
+     side conditions instantiate *)
+  pose proof (hside0 := hside).
+  destruct hside0 as [enpars wfpred cons0 wfpctx convpctx allowelim
+    elimrel indinst notcofin noeta indeq sorteq].
+  destruct (cumul_typing wfΣ Γ Conv c c' _ hcc) as [hc1 hc2].
+  pose proof (hindsort := type_Ind Σ Γ ci.(ci_ind) p.(puinst)
+    (p.(pparams) ++ indices) mdecl idecl (typing_wf_local hc1) hd cons0 indinst).
+  destruct (deep_type_normalization_in hc1 hindsort) as [nT0 [n0 hn0]].
+  destruct (deep_type_normalization_in hc2 hindsort) as [nT1 [n1 hn1]].
+  pose proof (eforms := ihc n0 n1 nT0 nT1 _ _ hn0 hn1).
+  (* and now the four combinations *)
+  destruct (case_whnf_reduct hd hrel rX hX)
+    as [[c2 [rc2 [hc2ne eX]]]|[k [u [args [br [rk [enth rio]]]]]]];
+  destruct (case_whnf_reduct hd hrel rY hY)
+    as [[c2' [rc2' [hc2ne' eY]]]|[k' [u' [args' [br' [rk' [enth' rio']]]]]]].
+  (* neither side moved *)
+  - subst X Y.
+    exact (complete_of_whne_at_reducts hretype hnode hrt hrt2 hw hw2
+      (whnf_case_whne hX) (whnf_case_whne hY)).
+  (* the right side moved and the left did not *)
+  - exfalso.
+    destruct (scrutinee_construct_form hd hrel noeta hn1 rk') as [nargs' en1].
+    subst n1.
+    destruct (normal_form_eqb_construct_inv
+      (normal_form_eqb_sym Σ _ _ eforms)) as [i2 [k2 [nu2 [na2 en0]]]].
+    exact (scrutinee_neutral_form hd hrel noeta hn0 rc2 hc2ne
+      i2 k2 nu2 na2 en0).
+  (* the left side moved and the right did not *)
+  - exfalso.
+    destruct (scrutinee_construct_form hd hrel noeta hn0 rk) as [nargs en0].
+    subst n0.
+    destruct (normal_form_eqb_construct_inv eforms)
+      as [i2 [k2 [nu2 [na2 en1]]]].
+    exact (scrutinee_neutral_form hd hrel noeta hn1 rc2' hc2ne'
+      i2 k2 nu2 na2 en1).
+  (* both sides moved: the same constructor, by the scrutinees' forms *)
+  - destruct (scrutinee_construct_form hd hrel noeta hn0 rk) as [nargs en0].
+    destruct (scrutinee_construct_form hd hrel noeta hn1 rk') as [nargs' en1].
+    subst n0 n1.
+    destruct (normal_form_eqb_construct_index eforms) as [ek _].
+    subst k'.
+    exact (hiota Γ ci p p' c c' brs brs' typs indices k u u' args args' br br'
+      A1 X Y n m nA mA s s' hcc ihc hbrs rk rk' enth enth' rio rio' hw hw2).
+Qed.
+
+End NeutralForm.
+
+(** The case congruence wired in, leaving seven of the twelve as
+    parameters. *)
+Section CaseWiring.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+Definition comparison_complete_seven
+    (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
+    (hsubst : @DeepNormalSubst cf Σ) (hannot : @DeepNormalAppAnnot cf Σ)
+    (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
+    Xind Xconstruct Xconst Xproj Xfix Xcofix Xetarecord :=
+  comparison_complete_eight wfΣ hNorm hInj hmove hretype hsubst hannot
+    Xind Xconstruct Xconst
+    (rule_Case wfΣ hNorm hInj hne hretype hiota hirrel)
+    Xproj Xfix Xcofix Xetarecord.
+
+End CaseWiring.
