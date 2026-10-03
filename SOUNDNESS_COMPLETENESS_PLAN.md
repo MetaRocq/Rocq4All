@@ -1652,8 +1652,9 @@ where that guard belongs rather than in the four-way analysis.
 
 `Xproj` now has its rule lemma, `rule_Proj`, and is wired into
 `comparison_complete_six`. This assembly supplies twenty-two of the
-twenty-eight induction cases, with the remaining annotation and transport
-obligations explicit in its signature. It does not establish unrestricted
+twenty-eight induction cases, with the remaining transport and case
+obligations explicit in its signature. Projection annotation invariance is now
+proved rather than assumed. It does not establish unrestricted
 completeness.
 
 The projection proof reads the scrutinees' induction hypothesis at one field
@@ -1675,15 +1676,37 @@ assumption sorts, and `on_proj_sort` identifies the projection's stored sort.
 The proof permits local definitions in constructor and parameter telescopes.
 This replaces the interrupted session's proposed `DeepProjPropField` premise.
 
-`DeepNormalProjAnnot` remains an open obligation. It compares one projection
-of a fixed scrutinee with two compared universe instances, parameter lists,
-and stored sorts. The eta expansion uses the declaration's sort and the
-left scrutinee's instance/parameters, whereas the original two nodes carry
-their own annotations. The rule lemma bridges those differences through this
-premise. It is a restriction of projection completeness to annotation changes,
-not a proved transport or a new axiom; the scrutinee congruence itself and its
-field selection are proved. The development's computational and certified
-relations and the declarative rules are unchanged.
+`DeepNormalProjAnnot` is now proved by `deep_normal_proj_annot`.
+The proof first pairs the weak-head reduction traces of two differently
+annotated projections of the same scrutinee. `projection_step_shapes` exposes
+three possible contractions: stepping the scrutinee, selecting a constructor
+field, or unfolding a cofixpoint. Scrutinee-step determinism identifies the
+first pair, the constructor argument lookup identifies the selected field,
+and cofix unfolding identifies the third pair. The mixed cases are impossible
+because a constructor or cofix scrutinee cannot itself step.
+
+`projection_reductions_pair_aux` extends that comparison along the whole left
+trace. If a constructor field is selected, the two remaining source terms
+coincide and their weak-head normal endpoints coincide by determinism. If the
+traces keep their projection nodes, the endpoints are neutral projections.
+`projection_same_scrutinee_complete` then compares the forms at equal endpoints
+by normal-form uniqueness, and at neutral endpoints by
+`complete_of_whne_at_reducts`.
+
+Finally, the typing of the supplied normalizations recovers both nodes'
+instance consistency and the projection type's sorting. `cumul_Proj` constructs
+the annotation comparison of the two source nodes, and `conversion_retype`
+moves it to their common assigned type. The trace comparison supplies its
+completeness without calling `rule_Proj`, `comparison_complete_six`, or general
+comparison completeness. The parameter comparisons' completeness components
+are not used: their semantic conversions suffice.
+
+`rule_Proj` and `comparison_complete_six` no longer take
+`DeepNormalProjAnnot` as an open premise. The annotation proof uses `wf Σ`,
+`DeepNormalizationIn`, `Property1`, `Property2`, and the existing
+`DeepNormalRetype` premise. These are already inputs to the completeness
+assembly; no new axiom, admitted proof, declarative rule, or normalization
+premise was added.
 
 Six congruences remain as induction parameters: `Xind`, `Xconstruct`,
 `Xconst`, `Xfix`, `Xcofix`, and `Xetarecord`. The context transport for `Xfix`

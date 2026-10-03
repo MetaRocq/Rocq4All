@@ -9,7 +9,8 @@
     [DeepNormalRetype], abstraction, function eta, the let given
     [DeepNormalSubst], the application given that and [DeepNormalAppAnnot],
     the MATCH given [DeepCaseIota] and [DeepCaseIrrel], and the PROJECTION
-    given [DeepNormalProjAnnot].  The six remaining congruences are parameters:
+    using the proved [deep_normal_proj_annot]. The six remaining congruences
+    are parameters:
     [Xind], [Xconstruct], [Xconst], [Xfix], [Xcofix], [Xetarecord].
     ([comparison_complete_seven] still takes [Xproj] as a parameter,
     [comparison_complete_eight] takes [Xcase] as a parameter as well, and
@@ -98,8 +99,10 @@
       [deep_normal_retype_path] connects their assigned types to the type of
       the congruence. [declared_projection_prop_sort] settles propositional
       scrutinees directly from the declaration, including constructor lets.
-      [DeepNormalProjAnnot] remains explicit: it compares the same projection
-      and scrutinee with different, compared instance/parameter/sort annotations.
+      [deep_normal_proj_annot] proves annotation invariance by pairing reduction
+      traces: both sides reach one common term or two neutral projections.
+      The neutral comparison uses [Property2] and [DeepNormalRetype], without
+      projection completeness.
 
     - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
       blocks whose bodies are normalized each in its own fix context, and the
@@ -6710,6 +6713,160 @@ Definition DeepNormalProjAnnot : Type :=
     @ComparisonCompleteAt cf Σ Γ (tProj pr uu pars sr x)
       (tProj pr uu' pars' sr' x) T.
 
+(** Changing the node's annotations preserves its contraction shape. The
+    only possibilities are a scrutinee step, selecting a constructor field,
+    and unfolding a cofixpoint in the scrutinee. *)
+Lemma projection_step_shapes {Γ p u pars sr c X} :
+  whred1 Σ Γ (tProj p u pars sr c) X ->
+  (∑ d, whred1 Σ Γ c d × (X = tProj p u pars sr d)) +
+  (∑ v aa a, (c = tConstruct p.(proj_ind) 0 v aa) ×
+     (nth_error aa (p.(proj_npars) + p.(proj_arg)) = Some a) × (X = a)) +
+  (∑ mf idx spine narg fn, (c = mkApps (tCoFix mf idx) spine) ×
+     (unfold_cofix mf idx = Some (narg, fn)) ×
+     (X = tProj p u pars sr (mkApps fn spine))).
+Proof.
+  intro h. unfold whred1 in h. depelim h.
+  all: try solve [exfalso; head_absurd].
+  all: try solve [right; do 5 eexists; repeat split; eassumption || reflexivity].
+  all: try solve [left; right; do 3 eexists; repeat split; eassumption || reflexivity].
+  all: try solve [left; left; eexists; split; [eassumption|reflexivity]].
+Qed.
+(** Two steps of differently annotated projections of the same scrutinee
+    either select one common field or retain the same updated scrutinee. *)
+Lemma projection_steps_pair {Γ p u pars sr v pars' sr' c X Y} :
+  whred1 Σ Γ (tProj p u pars sr c) X ->
+  whred1 Σ Γ (tProj p v pars' sr' c) Y ->
+  (X = Y) + (∑ d, (X = tProj p u pars sr d) ×
+                    (Y = tProj p v pars' sr' d)).
+Proof.
+  intros h h'.
+  destruct (projection_step_shapes h)
+    as [[[d [rd ex]]|[w [aa [a [ec [ha ex]]]]]]|[mf [idx [sp [narg [fn [ec [eu ex]]]]]]]];
+  destruct (projection_step_shapes h')
+    as [[[d' [rd' ey]]|[w' [aa' [a' [ec' [ha' ey]]]]]]|[mf' [idx' [sp' [narg' [fn' [ec' [eu' ey]]]]]]]].
+  - right. exists d. split; [exact ex|].
+    rw (weak_head_step_unique wfΣ _ _ _ _ rd' rd) in ey. exact ey.
+  - exfalso. subst c. pose proof (step_not_value_former _ _ _ rd); discriminate.
+  - exfalso. subst c. exact (step_not_mkApps_cofix _ _ _ _ _ rd).
+  - exfalso. subst c. pose proof (step_not_value_former _ _ _ rd'); discriminate.
+  - left. subst c. noconf ec'. congruence.
+  - exfalso. subst c. exact (mkApps_cofix_not_construct ec').
+  - exfalso. subst c. exact (step_not_mkApps_cofix _ _ _ _ _ rd').
+  - exfalso. subst c. exact (mkApps_cofix_not_construct (eq_sym ec')).
+  - subst c. apply mkApps_notApp_inj in ec' as [eh esp];
+      [|reflexivity|reflexivity].
+    noconf eh. subst sp'.
+    assert (efn : fn = fn') by congruence. subst fn'.
+    right. eexists. split; eassumption.
+Qed.
+
+Lemma projection_whnf_whne {Γ p u pars sr c} :
+  whnf Σ Γ (tProj p u pars sr c) -> whne Σ Γ c.
+Proof.
+  intro h. unfold whnf in h. depelim h. unfold whne in h. depelim h.
+  all: try solve [exfalso; head_absurd].
+  assumption.
+Qed.
+
+(** Pair complete reduction traces by induction on the left trace. Once a
+    field is selected the terms coincide; otherwise both endpoints are neutral
+    projections. This comparison does not build any new typed contraction. *)
+Lemma projection_reductions_pair_aux {j} (h : certified_derivation Σ j) :
+  match j return Type with
+  | nj_red Γ t X =>
+      forall p u pars sr c v pars' sr' Y,
+      t = tProj p u pars sr c -> whnf Σ Γ X ->
+      whred Σ Γ (tProj p v pars' sr' c) Y -> whnf Σ Γ Y ->
+      (X = Y) + (whne Σ Γ X × whne Σ Γ Y)
+  | _ => unit
+  end.
+Proof.
+  induction h; try exact tt.
+  - intros p u pars sr c v pars' sr' Y et hX rY hY. subst t.
+    pose proof (hc := projection_whnf_whne hX).
+    assert (hw : whnf Σ Γ (tProj p v pars' sr' c))
+      by (apply dn_whnf_ne; apply dn_whne_proj; exact hc).
+    pose proof (ey := whred_from_whnf wfΣ hNorm hInj rY hw). subst Y.
+    right. split; apply dn_whne_proj; exact hc.
+  - intros p u0 pars sr c v0 pars' sr' Y et hX rY hY. subst t.
+    unfold whred in rY. depelim rY.
+    + exfalso.
+      pose proof (hc := projection_whnf_whne hY).
+      eapply (deep_whnf_nostep wfΣ hNorm hInj); [|exact h1].
+      apply dn_whnf_ne; apply dn_whne_proj; exact hc.
+    + destruct (projection_steps_pair h1 rY1) as [euv|[d [eu ev]]].
+      * left. subst u.
+        eapply red_whnf_unique_local; [exact wfΣ|exact h2| |exact rY2|].
+        -- intros w hw. exact (deep_whnf_nostep wfΣ hNorm hInj hX hw).
+        -- intros w hw. exact (deep_whnf_nostep wfΣ hNorm hInj hY hw).
+      * subst u u1.
+        exact (IHh2 p u0 pars sr d v0 pars' sr' _ eq_refl hX rY2 hY).
+Qed.
+
+(** Equal endpoints compare by uniqueness. Neutral endpoints compare by
+    [complete_of_whne_at_reducts], which is independent of [rule_Proj]. *)
+Lemma projection_same_scrutinee_complete (hretype : @DeepNormalRetype cf Σ)
+    {Γ p u pars sr v pars' sr' c T} :
+  cumulSpec0 typing Σ Γ Conv (tProj p u pars sr c) (tProj p v pars' sr' c) T ->
+  ComparisonCompleteAt (Σ := Σ) Γ (tProj p u pars sr c) (tProj p v pars' sr' c) T.
+Proof.
+  intros hc n m nA mA s s' hn hm.
+  pose proof (hA := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hA' := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+  pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hA hA').
+  destruct (Sort.is_prop s) eqn:hp.
+  - exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+  - destruct (deep_normal_reduction_certificate hn hp)
+      as [A1 [X [[hrA hrt] hw]]].
+    destruct (deep_normal_reduction_certificate hm (eq_sym eprop))
+      as [A2 [Y [[hrA2 hrt2] hw2]]].
+    pose proof (eA := normal_derivation_determinism wfΣ hNorm hInj _ hrA
+      A2 s' hrA2). subst A2.
+    destruct (deep_red_term_parts hrt) as [rX hX].
+    destruct (deep_red_term_parts hrt2) as [rY hY].
+    destruct (projection_reductions_pair_aux rX p u pars sr c v pars' sr' Y
+      eq_refl hX rY hY) as [eXY|[hXne hYne]].
+    + subst Y.
+      exact ((normal_derivation_determinism wfΣ hNorm hInj _ hw).1
+        _ _ _ hw2).1.
+    + exact (complete_of_whne_at_reducts hretype
+        hc hrt hrt2 hw hw2 hXne hYne).
+Qed.
+
+(** Annotation invariance follows by constructing the node's declarative
+    annotation comparison and applying the trace comparison above. Parameter
+    completeness is unnecessary here: the supplied semantic comparisons suffice. *)
+Lemma deep_normal_proj_annot (hretype : @DeepNormalRetype cf Σ) :
+  DeepNormalProjAnnot.
+Proof.
+  intros Γ pr md id cd pd u v pars pars' sr sr' x T hd hu hpars hs.
+  intros n m nA mA s s' hn hm.
+  pose proof (ht := deep_normal_soundness Σ _ _ _ _ _ _ hn).
+  pose proof (ht' := deep_normal_soundness Σ _ _ _ _ _ _ hm).
+  destruct (PCUICAnnotatedProjection.annotated_projection_inversion ht)
+    as [md0 [id0 [cd0 [pd0 [hd0 [cu [hx [hlen [hi [hsort [hcompat hr]]]]]]]]]]].
+  destruct (PCUICAnnotatedProjection.annotated_projection_inversion ht')
+    as [md1 [id1 [cd1 [pd1 [hd1 [cv [hx' [hlen' [hi' [hsort' [hcompat' hr']]]]]]]]]]].
+  pose proof hd as hg. pose proof hd0 as hg0. pose proof hd1 as hg1.
+  unshelve eapply declared_projection_to_gen in hg, hg0, hg1; tea.
+  destruct (declared_projection_inj hg hg0) as [emd0 [eid0 [ecd0 epd0]]].
+  destruct (declared_projection_inj hg hg1) as [emd1 [eid1 [ecd1 epd1]]].
+  subst md0 id0 cd0 pd0 md1 id1 cd1 pd1.
+  pose proof (hplain := cumul_ctx_inst_impl
+    (cumul' := fun Δ t v B => cumulSpec0 typing Σ Δ Conv t v B)
+    hpars (fun t v B h => fst h)).
+  assert (hconv : cumulSpec0 typing Σ Γ Conv
+    (tProj pr u pars sr x) (tProj pr v pars' sr' x)
+    (subst0 (x :: List.rev pars) pd.(proj_type)@[u])).
+  { eapply cumul_Proj; try eassumption.
+    - exact (typing_wf_sort wfΣ hsort').
+    - apply cumul_Refl. exact hx. }
+  exact (projection_same_scrutinee_complete hretype
+    (conversion_retype wfΣ hconv ht) _ _ _ _ _ _ hn hm).
+Qed.
+
 (** The projection congruence.  Both scrutinees are normalized at the LEFT
     scrutinee's type, which is a record type, so both forms are eta-expanded
     and the scrutinees' induction hypothesis compares the two expansions
@@ -6718,8 +6875,7 @@ Definition DeepNormalProjAnnot : Type :=
     normal forms, so the comparison of the forms read there is the comparison
     the congruence asks for, up to the node's own annotations and up to the
     type each form is read at. *)
-Lemma rule_Proj (hretype : @DeepNormalRetype cf Σ)
-    (hannot : DeepNormalProjAnnot) :
+Lemma rule_Proj (hretype : @DeepNormalRetype cf Σ) :
   forall Γ pr c c' u u' md id cd pd args args' s s',
     declared_projection Σ pr md id cd pd ->
     compare_sort Σ Conv s s' -> wf_sort Σ s' ->
@@ -6738,6 +6894,7 @@ Lemma rule_Proj (hretype : @DeepNormalRetype cf Σ)
       (tProj pr u' args' s' c')
       (subst0 (c :: List.rev args) pd.(proj_type)@[u]).
 Proof.
+  pose proof (hannot := deep_normal_proj_annot hretype).
   intros Γ pr c c' u u' md id cd pd args args' s s'
     hd esort wfs' einst cons0 cons1 hlen htype hpars hcc ihc esortp.
   intros n m nA mA s0 s1 hn hm.
@@ -6914,8 +7071,8 @@ Definition comparison_complete_seven
 
 End CaseWiring.
 
-(** The projection congruence wired in, leaving six congruences and the
-    explicit projection-annotation comparison as parameters. *)
+(** The projection congruence wired in, with annotation invariance proved
+    and six congruences remaining as parameters. *)
 Section ProjectionWiring.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
@@ -6924,11 +7081,10 @@ Definition comparison_complete_six
     (hmove : @DeepTypeVassMove cf Σ) (hretype : @DeepNormalRetype cf Σ)
     (hsubst : @DeepNormalSubst cf Σ) (hannot : @DeepNormalAppAnnot cf Σ)
     (hiota : @DeepCaseIota cf Σ) (hirrel : @DeepCaseIrrel cf Σ)
-    (hprojannot : @DeepNormalProjAnnot cf Σ)
     Xind Xconstruct Xconst Xfix Xcofix Xetarecord :=
   comparison_complete_seven wfΣ hNorm hInj hne hmove hretype hsubst hannot
     hiota hirrel Xind Xconstruct Xconst
-    (rule_Proj wfΣ hNorm hInj hretype hprojannot)
+    (rule_Proj wfΣ hNorm hInj hne hretype)
     Xfix Xcofix Xetarecord.
 
 End ProjectionWiring.
