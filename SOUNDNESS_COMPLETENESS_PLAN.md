@@ -1650,15 +1650,46 @@ disagree on which, because the data each carries is its own. That
 disagreement is what the irrelevant iota guard is about, so the obligation is
 where that guard belongs rather than in the four-way analysis.
 
-Seven congruences remain, and they wait on three things rather than on seven
-separate arguments. A transport along a convertible context, for `Xfix` and
-`Xcofix`, whose two blocks are normalized each in its own fix context;
-`DeepTypeVassMove` is the one-binder shape of that, which is why it is a
-uniqueness fact and not a transport. Invariance under a change of universe
-instance that `cmp_universe_instance` relates, for `Xconst`, `Xind` and
-`Xconstruct`. And the move of an argument walk's derivations to the other
-side's telescope types, which is `DeepNormalRetype` at each position, for
-`Xind`, `Xconstruct` and `Xproj`.
+`Xproj` now has its rule lemma, `rule_Proj`, and is wired into
+`comparison_complete_six`. This assembly supplies twenty-two of the
+twenty-eight induction cases, with the remaining annotation and transport
+obligations explicit in its signature. It does not establish unrestricted
+completeness.
+
+The projection proof reads the scrutinees' induction hypothesis at one field
+of their record eta expansions. A declared projection supplies an eta-record,
+so `normal_whnf_record_form` now handles any weak-head normal form at that
+record type, including constructors and cofixpoints; its old neutral-only
+premise was unnecessary. `deep_args_nth` extracts comparable normal forms of
+the selected projections from the two expansion walks. Their assigned types
+may differ from the projection congruence's result type, so
+`deep_normal_retype_path` combines uniqueness of typing with
+`DeepNormalRetype` along the resulting typed conversion chain. Scrutinee
+reductions are lifted through the projection by `whred_proj`.
+
+The propositional-scrutinee case requires no additional premise.
+`declared_projection_prop_sort` proves that a propositional record's declared
+projection sorts are propositional: singleton elimination gives
+`irrelevant_constructor_fields`, smashing and parameter substitution preserve
+assumption sorts, and `on_proj_sort` identifies the projection's stored sort.
+The proof permits local definitions in constructor and parameter telescopes.
+This replaces the interrupted session's proposed `DeepProjPropField` premise.
+
+`DeepNormalProjAnnot` remains an open obligation. It compares one projection
+of a fixed scrutinee with two compared universe instances, parameter lists,
+and stored sorts. The eta expansion uses the declaration's sort and the
+left scrutinee's instance/parameters, whereas the original two nodes carry
+their own annotations. The rule lemma bridges those differences through this
+premise. It is a restriction of projection completeness to annotation changes,
+not a proved transport or a new axiom; the scrutinee congruence itself and its
+field selection are proved. The development's computational and certified
+relations and the declarative rules are unchanged.
+
+Six congruences remain as induction parameters: `Xind`, `Xconstruct`,
+`Xconst`, `Xfix`, `Xcofix`, and `Xetarecord`. The context transport for `Xfix`
+and `Xcofix`, universe-instance invariance for `Xconst`, `Xind`, and
+`Xconstruct`, and argument-walk comparison for `Xind` and `Xconstruct` remain
+open alongside the existing substitution, annotation, and case obligations.
 
 The numbered steps below are kept for the shape of the argument; their file
 names and obligation records refer to the retired development.
