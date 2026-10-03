@@ -99,7 +99,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
   PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars PCUICLiftSubst
-  PCUICSigmaCalculus PCUICAlphaAdmissible.
+  PCUICSigmaCalculus PCUICAlphaAdmissible PCUICCtxInst PCUICEquality.
+From MetaRocq.PCUIC Require PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
@@ -5144,6 +5145,25 @@ Definition comparison_complete_eight
 
 End BindingCongruences.
 
+(** Two [mapi]s over one list, related position by position, with the position
+    available to the relation. *)
+Lemma all2_mapi_rec_nth {X Y Z} (f : nat -> X -> Y) (g : nat -> X -> Z)
+    (R : Y -> Z -> Type) (l : list X) (k : nat) :
+  (forall i a, nth_error l i = Some a -> R (f (Nat.add k i) a) (g (Nat.add k i) a)) ->
+  All2 R (mapi_rec f l k) (mapi_rec g l k).
+Proof.
+  induction l as [|a l ih] in k |- *; cbn; intro h; [constructor|].
+  constructor.
+  - rw -(Nat.add_0_r k). exact (h 0 a eq_refl).
+  - apply ih. intros i b hb. rw Nat.add_succ_comm. exact (h (S i) b hb).
+Qed.
+
+Lemma all2_mapi_nth {X Y Z} (f : nat -> X -> Y) (g : nat -> X -> Z)
+    (R : Y -> Z -> Type) (l : list X) :
+  (forall i a, nth_error l i = Some a -> R (f i a) (g i a)) ->
+  All2 R (mapi f l) (mapi g l).
+Proof. intro h. exact (all2_mapi_rec_nth f g R l 0 h). Qed.
+
 (* ===================================================================== *)
 (** * The neutral form lemma                                             *)
 (* ===================================================================== *)
@@ -5370,9 +5390,11 @@ Qed.
     already consumed, and the two walks of a congruence consume comparable but
     different arguments, so one of the two derivations has to move.
 
-    [DeepProjConv] is [cumul_Proj] at each position of a record's expansion,
-    so it is a congruence obligation about the premises that rule carries and
-    not a fact about normalization. *)
+    The eta-record case's own obligation, that the projections of two
+    convertible neutrals are convertible, is no longer a parameter:
+    [record_projections_conv] below is [cumul_Proj] at each position, and what
+    that rule asks for about the block is what the record's declaration and
+    the scrutinee's own type supply. *)
 
 Definition nf_arg_rel (Γ : context) (a b : term) : Type :=
   (a = b) + ((whne Σ Γ a * whne Σ Γ b) *
@@ -5386,16 +5408,79 @@ Definition DeepArgsSubstMove : Type :=
     ∑ n', deep_args Σ Γ args (subst_telescope [a] 0 Ξ) n' *
             (normal_form_eqb Σ n n' = true).
 
-Definition DeepProjConv : Type :=
-  forall Γ x y T ind md id u params,
-    whne Σ Γ x -> whne Σ Γ y ->
-    typing Σ Γ x (tInd ind u params) ->
-    typing Σ Γ y (tInd ind u params) ->
-    cumulSpec0 typing Σ Γ Conv x y T ->
-    declared_inductive Σ ind md id -> eta_record id = true ->
-    All2 (nf_arg_rel Γ)
-      (record_projections ind md id u params x)
-      (record_projections ind md id u params y).
+(** A record has no indices, so the arguments of its type are its parameters
+    alone. *)
+Lemma eta_record_no_indices {id} : eta_record id = true -> id.(ind_indices) = [].
+Proof.
+  rw /eta_record. destruct (ind_ctors id) as [|cd0 [|??]] => //.
+  destruct (ind_indices id) => //.
+Qed.
+
+(** One projection of two convertible scrutinees.  This is [cumul_Proj], and
+    what the rule asks for about the block is what the record's declaration
+    and the scrutinee's own type supply. *)
+Lemma record_projection_conv {Γ x y ind md id cd u params pd k} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  nth_error id.(ind_projs) k = Some pd ->
+  #|params| = md.(ind_npars) ->
+  ctx_inst (typing Σ) Γ params
+    (List.rev (subst_instance u md.(ind_params))) ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  typing Σ Γ x (tInd ind u params) ->
+  cumulSpec0 typing Σ Γ Conv x y (tInd ind u params) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tProj (mkProjection ind md.(ind_npars) k) u params
+       (subst_instance_sort u pd.(proj_sort)) x)
+    (tProj (mkProjection ind md.(ind_npars) k) u params
+       (subst_instance_sort u pd.(proj_sort)) y)
+    (subst0 (x :: List.rev params) pd.(proj_type)@[u]).
+Proof.
+  intros hd hk hlen hip hu hx hcc.
+  assert (hd0 : declared_projection Σ
+    (mkProjection ind md.(ind_npars) k) md id cd pd)
+    by exact (conj hd (conj hk eq_refl)).
+  eapply cumul_Proj;
+    [exact hd0|apply compare_sort_refl| | |exact hu|exact hu|exact hlen| |
+     exact (cumul_ctx_inst_refl hip)|exact hcc|reflexivity].
+  - exact (typing_wf_sort wfΣ (PCUICAnnotatedProjection.declared_projection_sorting hd0 hx hlen hip)).
+  - apply cmp_universe_instance_refl. intro z. reflexivity.
+  - exact (PCUICAnnotatedProjection.declared_projection_sorting hd0 hx hlen hip).
+Qed.
+
+(** All the projections at once, which is what the eta-record case of the
+    neutral form lemma asks for. *)
+Lemma record_projections_conv {Γ x y ind md id cd u params sr T} :
+  declared_constructor Σ (ind, 0) md id cd ->
+  eta_record id = true ->
+  typing Σ Γ (tInd ind u params) (tSort sr) ->
+  whne Σ Γ x -> whne Σ Γ y ->
+  typing Σ Γ x (tInd ind u params) ->
+  typing Σ Γ y (tInd ind u params) ->
+  cumulSpec0 typing Σ Γ Conv x y T ->
+  All2 (nf_arg_rel Γ)
+    (record_projections ind md id u params x)
+    (record_projections ind md id u params y).
+Proof.
+  intros hd hrec hPs hwx hwy hx hy hc.
+  destruct (inversion_tInd hPs) as [md' [id' [hwf [hdi [hu hip]]]]].
+  pose proof (hd1 := proj1 hd). pose proof (hd2 := hdi).
+  unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+  destruct (declared_inductive_inj hd1 hd2) as [emd eid]. subst md' id'.
+  rw /ind_telescope (eta_record_no_indices hrec) in hip.
+  pose proof (hlen0 := ctx_inst_length hip).
+  rw context_assumptions_rev context_assumptions_subst_instance in hlen0.
+  pose proof (hnp := declared_minductive_ind_npars (proj1 hdi)).
+  assert (hlen : #|params| = md.(ind_npars)) by (rw hlen0 hnp //).
+  pose proof (hcc := conversion_along_cumul_path Γ Conv x y T
+    (tInd ind u params)
+    (typing_unique_path wfΣ Γ x T (tInd ind u params)
+       (cumul_typing wfΣ Γ Conv x y T hc).1 hx) hc).
+  rw /record_projections. apply all2_mapi_nth.
+  intros i pd hpd. right. split.
+  - split; [now apply dn_whne_proj|now apply dn_whne_proj].
+  - exists (subst0 (x :: List.rev params) pd.(proj_type)@[u]).
+    exact (record_projection_conv hd hpd hlen hip hu hx hcc).
+Qed.
 
 Definition neutral_form_prop (j : normalization_judgment) : Type :=
   match j return Type with
@@ -5419,7 +5504,7 @@ Definition neutral_form_prop (j : normalization_judgment) : Type :=
   | _ => unit
   end.
 
-Lemma neutral_form_aux (hmove : DeepArgsSubstMove) (hproj : DeepProjConv) {j}
+Lemma neutral_form_aux (hmove : DeepArgsSubstMove) {j}
     (h : certified_derivation Σ j) : neutral_form_prop j.
 Proof.
   induction h; cbn [neutral_form_prop]; try exact tt.
@@ -5526,8 +5611,8 @@ Proof.
     refine (IHh2 _ ny _ hay).
     apply All2_app.
     + apply All2_refl. intro a. exact (inl eq_refl).
-    + exact (hproj Γ t y T0 ind mdecl idecl u params hx hy t0 hyT hc
-               (proj1 d) e).
+    + exact (record_projections_conv d e
+               (normal_derivation_type_sorting Σ _ h1) hx hy t0 hyT hc).
   - intros y m mA s' T0 hx hy hc hm. exfalso. now eapply whne_not_mkApps_cofix.
   (* dn_normal_neutral: the form IS the neutral form, which [Property2]
      compares *)
@@ -5552,7 +5637,7 @@ Proof.
 Qed.
 
 (** The neutral form lemma, read off the induction. *)
-Theorem complete_of_neutral (hmove : DeepArgsSubstMove) (hproj : DeepProjConv)
+Theorem complete_of_neutral (hmove : DeepArgsSubstMove)
     {Γ x y T A n m nA mA s0 s1} :
   whne Σ Γ x -> whne Σ Γ y ->
   cumulSpec0 typing Σ Γ Conv x y T ->
@@ -5561,7 +5646,7 @@ Theorem complete_of_neutral (hmove : DeepArgsSubstMove) (hproj : DeepProjConv)
   normal_form_eqb Σ n m = true.
 Proof.
   intros hx hy hc hn hm.
-  exact (neutral_form_aux hmove hproj hn y m mA s1 T hx hy hc hm).
+  exact (neutral_form_aux hmove hn y m mA s1 T hx hy hc hm).
 Qed.
 
 End NeutralForm.
