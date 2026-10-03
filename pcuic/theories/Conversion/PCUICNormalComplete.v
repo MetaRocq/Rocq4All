@@ -102,6 +102,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICSigmaCalculus PCUICAlphaAdmissible PCUICCtxInst PCUICEquality
   PCUICContextSubst PCUICConversionBoundary.
 From MetaRocq.PCUIC Require PCUICAnnotatedProjection.
+(** Required without importing, for [on_declared_inductive] alone. *)
+From MetaRocq.PCUIC.Typing Require PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
@@ -5854,6 +5856,34 @@ Proof.
   exact (neutral_form_aux hretype hn y m mA s1 T hx hy hc hm).
 Qed.
 
+(** The neutral form lemma read at two REDUCTS.  This is the shape the
+    congruences use: each side's normalization reduces to a weak-head normal
+    form before reading anything, so what has to be compared are the forms
+    read at those two reducts, and when both reducts are neutral the
+    comparison is injectivity of neutrals.  The two sides' conversion is
+    carried to the common type by the conversion each reduction is. *)
+Lemma complete_of_whne_at_reducts (hretype : @DeepNormalRetype cf Σ)
+    {Γ x y T A X Y n m nA mA s s'} :
+  cumulSpec0 typing Σ Γ Conv x y T ->
+  deep_red_term Σ Γ x X A s -> deep_red_term Σ Γ y Y A s' ->
+  deep_normal_whnf Σ Γ X n A nA s -> deep_normal_whnf Σ Γ Y m A mA s' ->
+  whne Σ Γ X -> whne Σ Γ Y ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hc hrt hrt2 hw hw2 hX hY.
+  pose proof (sx := normal_derivation_atom_sound wfΣ _ hrt).
+  pose proof (sy := normal_derivation_atom_sound wfΣ _ hrt2).
+  pose proof (hcA := conversion_along_cumul_path Γ Conv x y T A
+    (typing_unique_path wfΣ Γ x T A
+       (cumul_typing wfΣ Γ Conv x y T hc).1 (fst sx)) hc).
+  assert (hcr : cumulSpec0 typing Σ Γ Conv X Y A).
+  { pose proof (hcl := wf_local_closed_context (typing_wf_local (fst sx))).
+    eapply cumul_Trans; [exact hcl| |].
+    - eapply cumul_Sym. exact (snd sx).
+    - eapply cumul_Trans; [exact hcl|exact hcA|exact (snd sy)]. }
+  exact (neutral_form_aux hretype hw Y m mA s' A hX hY hcr hw2).
+Qed.
+
 (** A congruence whose two sides are STUCK is free.  If the weak-head normal
     form of each side is neutral, then injectivity of neutrals compares the
     forms read at those two reducts, and the forms read at the sides
@@ -5882,20 +5912,8 @@ Proof.
     pose proof (eA := normal_derivation_determinism wfΣ hNorm hInj _ hrA
       A2 s' hrA2).
     subst A2.
-    (* each side converts to its own reduct, at that common type *)
-    pose proof (sx := normal_derivation_atom_sound wfΣ _ hrt).
-    pose proof (sy := normal_derivation_atom_sound wfΣ _ hrt2).
-    (* so the two reducts are convertible, by way of the two sides *)
-    pose proof (hcA := conversion_along_cumul_path Γ Conv x y T A1
-      (typing_unique_path wfΣ Γ x T A1
-         (cumul_typing wfΣ Γ Conv x y T hc).1 (fst sx)) hc).
-    assert (hcr : cumulSpec0 typing Σ Γ Conv x1 y1 A1).
-    { pose proof (hcl := wf_local_closed_context (typing_wf_local (fst sx))).
-      eapply cumul_Trans; [exact hcl| |].
-      - eapply cumul_Sym. exact (snd sx).
-      - eapply cumul_Trans; [exact hcl|exact hcA|exact (snd sy)]. }
-    exact (neutral_form_aux hretype hw y1 m mA s' A1
-      (hxne x1 A1 s hrt) (hyne y1 A1 s' hrt2) hcr hw2).
+    exact (complete_of_whne_at_reducts hretype hc hrt hrt2 hw hw2
+      (hxne x1 A1 s hrt) (hyne y1 A1 s' hrt2)).
 Qed.
 
 End NeutralForm.
@@ -5911,6 +5929,14 @@ End NeutralForm.
     [mkApps] is a function and not a constructor. *)
 Lemma mkApps_fix_not_case {mfix idx args ci p c brs} :
   tCase ci p c brs = mkApps (tFix mfix idx) args -> False.
+Proof.
+  destruct args as [|a l] using rev_ind; cbn; [discriminate|].
+  rw mkApps_app. cbn. discriminate.
+Qed.
+
+(** Nor is a cofixpoint application a constructor, for the same reason. *)
+Lemma mkApps_cofix_not_construct {mfix idx args i k u aa} :
+  tConstruct i k u aa = mkApps (tCoFix mfix idx) args -> False.
 Proof.
   destruct args as [|a l] using rev_ind; cbn; [discriminate|].
   rw mkApps_app. cbn. discriminate.
@@ -6027,6 +6053,183 @@ Proof.
   - exfalso.
     eapply declared_inductive_relevance_clash; [exact hd| |exact hrel|];
       eassumption.
+Qed.
+
+(** * No confusion between a constructor and a neutral
+
+    The mixed case of the case congruence, where one scrutinee reaches a
+    constructor and the other is stuck, is refuted by the scrutinees' own
+    induction hypothesis: it says the two forms are comparable, and a
+    constructor's form is comparable with nothing but another constructor's.
+    What follows is that argument, in pieces. *)
+
+Lemma declared_inductive_eta_clash {ind md id md' id'} :
+  declared_inductive Σ ind md id -> declared_inductive Σ ind md' id' ->
+  eta_record id = false -> eta_record id' = true -> False.
+Proof.
+  intros h1 h2 e1 e2.
+  unshelve eapply declared_inductive_to_gen in h1, h2; tea.
+  destruct (declared_inductive_inj h1 h2) as [emd eid]. congruence.
+Qed.
+
+Lemma whne_construct_absurd {Γ i k u args} :
+  whne Σ Γ (tConstruct i k u args) -> False.
+Proof.
+  intro h. pose proof (hv := whne_not_value_former _ _ h). discriminate hv.
+Qed.
+
+Lemma deep_neutral_construct_absurd {Γ i k u args n A s} :
+  deep_neutral Σ Γ (tConstruct i k u args) n A s -> False.
+Proof.
+  intro h.
+  pose proof (hv := neutral_not_value_former wfΣ _ _ _ _ _ h). discriminate hv.
+Qed.
+
+(** None of the six neutral rules reads a constructor's form. *)
+Lemma neutral_form_not_construct {j} (h : certified_derivation Σ j) :
+  match j return Type with
+  | nj_neutral _ _ n _ _ =>
+      forall i k nu nargs, n = nfConstruct i k nu nargs -> False
+  | _ => unit
+  end.
+Proof.
+  induction h; try exact tt; intros i0 k0 nu0 nargs0 eq0.
+  all: try discriminate eq0.
+  all: eauto.
+Qed.
+
+(** A constructor's normalization reads its own index and instance.  Eta at a
+    record would read the record's constructor instead, whatever the term is,
+    and that is what the eta hypothesis rules out. *)
+Lemma normal_whnf_construct_form {Γ i kk uu aa n v params nA s md id} :
+  declared_inductive Σ i md id -> eta_record id = false ->
+  deep_normal_whnf Σ Γ (tConstruct i kk uu aa) n (tInd i v params) nA s ->
+  ∑ nargs, n = nfConstruct i kk (normal_instance uu) nargs.
+Proof.
+  intros hd hrec hc. unfold deep_normal_whnf in hc. depelim hc.
+  all: try solve [eexists; reflexivity].
+  all: try solve [exfalso;
+    eapply declared_inductive_eta_clash; [exact hd|exact (proj1 d)|exact hrec|eassumption]].
+  all: try solve [exfalso; eapply mkApps_cofix_not_construct; eassumption].
+  all: try solve [exfalso; eapply deep_neutral_construct_absurd; eassumption].
+Qed.
+
+(** A neutral's does not. *)
+Lemma normal_whnf_neutral_not_construct {Γ y m i v params mA s md id} :
+  declared_inductive Σ i md id -> eta_record id = false -> whne Σ Γ y ->
+  deep_normal_whnf Σ Γ y m (tInd i v params) mA s ->
+  forall i' k' nu' nargs', m = nfConstruct i' k' nu' nargs' -> False.
+Proof.
+  intros hd hrec hy h. unfold deep_normal_whnf in h. depelim h.
+  (* the value formers: a neutral is none of them *)
+  all: try solve [intros i' k' nu' nargs' eq0; exfalso;
+    pose proof (hv := whne_not_value_former _ _ hy); discriminate hv].
+  (* what is left is eta at a record, a cofixpoint application, and the rule
+     that reads the form off a neutral derivation *)
+  - intros i' k' nu' nargs' eq0. exfalso.
+    exact (declared_inductive_eta_clash hd (proj1 d) hrec e).
+  - intros i' k' nu' nargs' eq0. exfalso.
+    now eapply whne_not_mkApps_cofix; eassumption.
+  - intros i' k' nu' nargs' eq0.
+    exact (neutral_form_not_construct h2 i' k' nu' nargs' eq0).
+Qed.
+
+Lemma normal_form_eqb_construct_inv {i k nu nargs m} :
+  normal_form_eqb Σ (nfConstruct i k nu nargs) m = true ->
+  ∑ i' k' nu' nargs', m = nfConstruct i' k' nu' nargs'.
+Proof.
+  destruct m; cbn; intro h; try discriminate h. now do 4 eexists.
+Qed.
+
+Lemma normal_form_eqb_construct_index {i k nu na i' k' nu' na'} :
+  normal_form_eqb Σ (nfConstruct i k nu na) (nfConstruct i' k' nu' na') = true ->
+  (k = k') × (normal_form_eqb Σ nu nu' = true) × (normal_form_eqb Σ na na' = true).
+Proof.
+  cbn. intro h.
+  move: h. rw 3!andb_true_iff. intros [[[hi hk] hu] ha].
+  split; [|split; [exact hu|exact ha]].
+  now apply eqb_eq in hk.
+Qed.
+
+(** A relevant inductive's sort is not a proposition, so a scrutinee at one
+    normalizes through the weak-head machinery rather than by proof
+    irrelevance.  The declared relevance pins the declared sort, and the
+    sorting the normalization carries agrees with the declared one because a
+    type's sortings agree on being a proposition. *)
+Lemma relevant_ind_sorting_not_prop {Γ i uu pars md id s0} :
+  declared_inductive Σ i md id -> id.(ind_relevance) = Relevant ->
+  typing Σ Γ (tInd i uu pars) (tSort s0) -> Sort.is_prop s0 = false.
+Proof.
+  intros hd hrel hs.
+  destruct (inversion_tInd hs) as [md' [id' [hwf [hd' [hcons hinst]]]]].
+  pose proof (hd1 := hd). pose proof (hd2 := hd').
+  unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+  destruct (declared_inductive_inj hd1 hd2) as [emd eid]. subst md' id'.
+  pose proof (hind := type_Ind Σ Γ i uu pars md id hwf hd' hcons hinst).
+  pose proof (eq0 := sort_is_prop_unique wfΣ hNorm hInj hind hs).
+  rw -eq0.
+  pose proof (hcompat := ind_relevance_compat
+    (PCUICWeakeningEnvTyp.on_declared_inductive hd).2).
+  rw hrel in hcompat.
+  destruct (ind_sort id); cbn in hcompat |- *; try discriminate hcompat.
+  reflexivity.
+Qed.
+
+Lemma deep_red_type_parts {Γ A A' s} :
+  deep_red_type Σ Γ A A' s -> whred Σ Γ A A' * whnf Σ Γ A'.
+Proof.
+  intro h. unfold deep_red_type in h. depelim h. split.
+  - match goal with hh : certified_derivation Σ (nj_red _ _ _) |- _ => exact hh end.
+  - match goal with hh : certified_derivation Σ (nj_whnf _ _) |- _ => exact hh end.
+Qed.
+
+(** The form a scrutinee's normalization reads when its weak-head normal form
+    is a constructor: the constructor's own. *)
+Lemma scrutinee_construct_form {Γ c i uu pars md id k u args n0 nT0 s0} :
+  declared_inductive Σ i md id -> id.(ind_relevance) = Relevant ->
+  eta_record id = false ->
+  deep_normal Σ Γ c n0 (tInd i uu pars) nT0 s0 ->
+  whred Σ Γ c (tConstruct i k u args) ->
+  ∑ nargs, n0 = nfConstruct i k (normal_instance u) nargs.
+Proof.
+  intros hd hrel hrec hn r.
+  pose proof (hTS := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hp := relevant_ind_sorting_not_prop hd hrel hTS).
+  destruct (deep_normal_reduction_certificate hn hp) as [A1 [x [[hrA hrt] hw]]].
+  pose proof (eA := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hrA)) (dn_whnf_ind Σ Γ i uu pars)).
+  subst A1.
+  pose proof (ex := whnf_reduct_unique wfΣ hNorm hInj
+    (fst (deep_red_term_parts hrt)) (snd (deep_red_term_parts hrt))
+    r (dn_whnf_construct Σ Γ i k u args)).
+  subst x.
+  exact (normal_whnf_construct_form hd hrec hw).
+Qed.
+
+(** And when it is neutral, the form is not a constructor's.  Together the two
+    say that the two scrutinees of a case congruence reach weak-head normal
+    forms of the same kind, since their forms are comparable. *)
+Lemma scrutinee_neutral_form {Γ c i uu pars md id x n0 nT0 s0} :
+  declared_inductive Σ i md id -> id.(ind_relevance) = Relevant ->
+  eta_record id = false ->
+  deep_normal Σ Γ c n0 (tInd i uu pars) nT0 s0 ->
+  whred Σ Γ c x -> whne Σ Γ x ->
+  forall i' k' nu' na', n0 = nfConstruct i' k' nu' na' -> False.
+Proof.
+  intros hd hrel hrec hn r hx.
+  pose proof (hTS := deep_type_has_type Σ _ _ _ _
+    (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+  pose proof (hp := relevant_ind_sorting_not_prop hd hrel hTS).
+  destruct (deep_normal_reduction_certificate hn hp) as [A1 [y [[hrA hrt] hw]]].
+  pose proof (eA := whred_from_whnf wfΣ hNorm hInj
+    (fst (deep_red_type_parts hrA)) (dn_whnf_ind Σ Γ i uu pars)).
+  subst A1.
+  pose proof (ey := whnf_reduct_unique wfΣ hNorm hInj
+    (fst (deep_red_term_parts hrt)) (snd (deep_red_term_parts hrt))
+    r (dn_whnf_ne Σ Γ x hx)).
+  subst y.
+  exact (normal_whnf_neutral_not_construct hd hrec hx hw).
 Qed.
 
 End CaseCongruence.
