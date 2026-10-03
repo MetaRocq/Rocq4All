@@ -1715,6 +1715,27 @@ parameters. The six named premises `DeepTypeVassMove`, `DeepNormalRetype`,
 `DeepNormalSubst`, `DeepNormalAppAnnot`, `DeepCaseIota`, and `DeepCaseIrrel`
 are still open; this is not unrestricted completeness.
 
+The old `DeepNormalSubst` signature was false: it accepted arbitrary
+substitution into a local definition. The checked theorem
+`deep_normal_subst_unrestricted_counterexample` refutes that old statement.
+In the well-formed context `P : Prop, Q : Prop, R := Q : Prop`, `R` and `Q`
+normalize equally. Substituting `P` for `R` gives the distinct forms of `P`
+and `Q`. These are proposition *types*, normalized at `tSort sProp`; proof
+erasure does not identify them. The argument comparison is reflexive, and
+the bodies are also declaratively convertible, so neither of those facts
+repairs the missing compatibility with the definition.
+
+`DeepNormalSubst` now requires `subslet Σ Γ [u] [dd]` for the left
+substitution and the semantic conversion of the two bodies. The former
+forces a local definition to be substituted by its own body and types an
+assumption's substituend at its declared type. The latter provides body
+typing rather than allowing a vacuous completeness hypothesis on ill-typed
+bodies. Both premises are supplied by the existing let and application
+congruence data. `eta_bodies_conversion` supplies the application's body
+conversion. No computational normalization constructor gains a typing
+premise. The corrected substitution property itself remains unproved;
+this correction does not discharge any of the six properties.
+
 The new proofs proceed as follows:
 
 - `comparison_complete_at_types` reads an induction hypothesis at its original
