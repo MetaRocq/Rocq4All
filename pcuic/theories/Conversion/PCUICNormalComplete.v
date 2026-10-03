@@ -99,7 +99,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICGlobalEnv PCUICConversionChain
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
   PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars PCUICLiftSubst
-  PCUICSigmaCalculus PCUICAlphaAdmissible PCUICCtxInst PCUICEquality.
+  PCUICSigmaCalculus PCUICAlphaAdmissible PCUICCtxInst PCUICEquality
+  PCUICContextSubst PCUICConversionBoundary.
 From MetaRocq.PCUIC Require PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
@@ -5186,6 +5187,34 @@ Proof. intro h. exact (all2_mapi_rec_nth f g R l 0 h). Qed.
     term, as a record expansion's parameters are, or two convertible
     neutrals, as its projections are. *)
 
+(** Consuming one argument of a telescope already under a substitution is the
+    same as extending that substitution: the [i]-th entry's two substitutions
+    compose by [subst_app_simpl]. *)
+Lemma subst_telescope_cons_subst ss a Ξ :
+  subst_telescope [a] 0 (subst_telescope ss 1 Ξ) = subst_telescope (a :: ss) 0 Ξ.
+Proof.
+  rw /subst_telescope mapi_compose. apply mapi_ext => i d.
+  rw compose_map_decl. apply map_decl_ext => t.
+  rw Nat.add_0_r -(subst_app_simpl [a] ss i t) //.
+Qed.
+
+(** A telescope's own well-formedness, in the order a telescope is consumed:
+    each declaration's type is sorted where it stands, and the tail stands one
+    binder further in.  Stating it this way rather than as [wf_local] of the
+    reversed list is what keeps the walk's induction free of list surgery. *)
+Inductive wf_tele {cf : checker_flags} (Σ : global_env_ext) (Γ : context)
+  : context -> Type :=
+| wt_nil : wf_tele Σ Γ []
+| wt_ass na s A Ξ :
+    typing Σ Γ A (tSort s) ->
+    wf_tele Σ (Γ ,, vass na s A) Ξ ->
+    wf_tele Σ Γ (vass na s A :: Ξ)
+| wt_def na s b A Ξ :
+    typing Σ Γ b A -> typing Σ Γ A (tSort s) ->
+    wf_tele Σ (Γ ,, vdef na s b A) Ξ ->
+    wf_tele Σ Γ (vdef na s b A :: Ξ).
+Derive Signature for wf_tele.
+
 Section NeutralForm.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
@@ -5383,30 +5412,124 @@ Proof.
     congruence.
 Qed.
 
-(** The two facts the lemma below is parameterized by.
+(** Nothing below is a parameter any more.  The two obligations the eta-record
+    case used to carry are discharged here.
 
-    [DeepArgsSubstMove] is [DeepNormalRetype] one level up, at a WALK rather
-    than at a term: a walk's tail telescope is instantiated by the argument
-    already consumed, and the two walks of a congruence consume comparable but
-    different arguments, so one of the two derivations has to move.
+    [record_projections_conv] is [cumul_Proj] at each position of a record's
+    expansion, and what that rule asks for about the block is what the
+    record's declaration and the scrutinee's own type supply.
 
-    The eta-record case's own obligation, that the projections of two
-    convertible neutrals are convertible, is no longer a parameter:
-    [record_projections_conv] below is [cumul_Proj] at each position, and what
-    that rule asks for about the block is what the record's declaration and
-    the scrutinee's own type supply. *)
+    [args_subst_move] moves a walk between two instantiations of one telescope
+    by convertible substitutions, which is what the two walks of a congruence
+    need: they consume comparable but DIFFERENT arguments, so each one's tail
+    telescope is a different instantiation of the same thing.  It is
+    [DeepNormalRetype] one level up, at a walk rather than at a term, and
+    [DeepNormalRetype] is all it costs: nothing is transported, each position
+    being normalized afresh at the new field type. *)
 
 Definition nf_arg_rel (Γ : context) (a b : term) : Type :=
   (a = b) + ((whne Σ Γ a * whne Σ Γ b) *
              ∑ Ta, cumulSpec0 typing Σ Γ Conv a b Ta).
 
 
-Definition DeepArgsSubstMove : Type :=
-  forall Γ args a a' Ta Ξ n,
-    cumulSpec0 typing Σ Γ Conv a a' Ta ->
-    deep_args Σ Γ args (subst_telescope [a'] 0 Ξ) n ->
-    ∑ n', deep_args Σ Γ args (subst_telescope [a] 0 Ξ) n' *
+(** A telescope's well-formedness, read off the [wf_local] of the context it
+    reverses to.  This is the one place the list surgery happens. *)
+Lemma wf_tele_of_wf_local (Ξ : context) :
+  forall Γ, wf_local Σ (Γ ,,, List.rev Ξ) -> wf_tele Σ Γ Ξ.
+Proof.
+  induction Ξ as [|d Ξ ih]; intros Γ hw; [constructor|].
+  cbn [List.rev] in hw. rw /app_context -app_assoc in hw.
+  pose proof (hwd := (All_local_env_app_inv hw).1).
+  pose proof (hj := (All_local_env_tip hwd).2).
+  destruct d as [na [b|] A sd].
+  - exact (wt_def Σ Γ na sd b A Ξ (fst hj) (unlift_TypUniv hj) (ih _ hw)).
+  - exact (wt_ass Σ Γ na sd A Ξ (unlift_TypUniv hj) (ih _ hw)).
+Qed.
+
+Corollary wf_tele_cstr {Γ ind md id cd u k} :
+  wf_local Σ Γ -> declared_constructor Σ (ind, k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  wf_tele Σ Γ (List.rev (cstr_telescope ind md cd u)).
+Proof.
+  intros hw hd hu. apply wf_tele_of_wf_local. rw List.rev_involutive.
+  exact (conv_boundary_cstr_telescope hw hd hu).
+Qed.
+
+(** A walk moves between two instantiations of one telescope by convertible
+    substitutions.  Nothing is transported: each position is normalized afresh
+    at the new field type, and [DeepNormalRetype] says that the form it gets
+    there is the form it had at the old one.  This is what the two walks of a
+    congruence need, since they consume comparable but DIFFERENT arguments and
+    so arrive at two different instantiations of the same telescope. *)
+Lemma args_subst_move (hretype : @DeepNormalRetype cf Σ)
+    (Γ : context) (Ξ : context) :
+  forall Δ ss ss' args n,
+    wf_local Σ Γ ->
+    conv_subslet (Σ := Σ) Γ ss ss' Δ ->
+    wf_tele Σ (Γ ,,, Δ) Ξ ->
+    deep_args Σ Γ args (subst_telescope ss' 0 Ξ) n ->
+    ∑ n', deep_args Σ Γ args (subst_telescope ss 0 Ξ) n' *
             (normal_form_eqb Σ n n' = true).
+Proof.
+  induction Ξ as [|d Ξ ih]; intros Δ ss ss' args n hwG hss hwt hw.
+  - rw /subst_telescope /= in hw |- *. depelim hw.
+    exists nfNil. split; [constructor|reflexivity].
+  - depelim hwt.
+    + (* an assumption: the walk consumes an argument *)
+      rw (subst_telescope_cons ss' 0 (vass na s A) Ξ) in hw.
+      cbn [map_decl decl_name decl_sort decl_body decl_type] in hw.
+      depelim hw.
+      rw (subst_telescope_cons_subst ss' a Ξ) in hw3.
+      pose proof (hconv := typing_subst_congr_list hwG hss t).
+      pose proof (hA := (cumul_typing wfΣ Γ Conv _ _ _ hconv).1).
+      assert (hrev : cumulSpec0 typing Σ Γ Conv (subst0 ss' A) (subst0 ss A)
+        (tSort s)) by (eapply cumul_Sym; exact hconv).
+      pose proof (hargT := normal_derivation_typing Σ _ hw2).
+      pose proof (hargT' := type_Cumul Σ Γ _ _ _ s hargT hA hrev).
+      destruct (@deep_type_normalization_in cf Σ hNorm Γ a (subst0 ss A) s
+                  hargT' hA) as [nA1 [n1 hn1]].
+      pose proof (eargs := hretype Γ a (subst0 ss' A) (subst0 ss A) s
+        _ _ _ _ _ _ hrev hw2 hn1).
+      assert (hss2 : conv_subslet (Σ := Σ) Γ (a :: ss) (a :: ss')
+                       (Δ ,, vass na s A)).
+      { eapply conv_subslet_ass; [exact hss|exact hargT'|exact hargT|].
+        apply cumul_Refl. exact hargT'. }
+      destruct (ih (Δ ,, vass na s A) (a :: ss) (a :: ss') args0 nargs
+                  hwG hss2 hwt hw3) as [n2 [hw4 e2]].
+      exists (nfCons n1 n2).
+      rw (subst_telescope_cons ss 0 (vass na s A) Ξ).
+      cbn [map_decl decl_name decl_sort decl_body decl_type].
+      split.
+      * eapply dn_args_ass;
+          [exact (deep_normal_boundary Σ _ _ _ _ _ _ hn1)|exact hn1|].
+        rw (subst_telescope_cons_subst ss a Ξ). exact hw4.
+      * cbn [normal_form_eqb]. rw eargs e2 //.
+    + (* a let: the walk skips it, and the substitution grows by its body *)
+      rw (subst_telescope_cons ss' 0 (vdef na s b A) Ξ) in hw.
+      cbn [map_decl decl_name decl_sort decl_body decl_type] in hw.
+      depelim hw.
+      rw (subst_telescope_cons_subst ss' (subst0 ss' b) Ξ) in hw.
+      pose proof (hconvA := typing_subst_congr_list hwG hss t0).
+      pose proof (hconvb := typing_subst_congr_list hwG hss t).
+      pose proof (hA := (cumul_typing wfΣ Γ Conv _ _ _ hconvA).1).
+      pose proof (hbl := (cumul_typing wfΣ Γ Conv _ _ _ hconvb).1).
+      pose proof (hbr := (cumul_typing wfΣ Γ Conv _ _ _ hconvb).2).
+      pose proof (hA' := (cumul_typing wfΣ Γ Conv _ _ _ hconvA).2).
+      assert (hss2 : conv_subslet (Σ := Σ) Γ
+                       (subst0 ss b :: ss) (subst0 ss' b :: ss')
+                       (Δ ,, vdef na s b A)).
+      { eapply conv_subslet_def; [exact hss|exact hbl| |exact hconvb].
+        exact (type_Cumul Σ Γ _ _ _ s hbr hA' hconvA). }
+      destruct (ih (Δ ,, vdef na s b A) (subst0 ss b :: ss)
+                  (subst0 ss' b :: ss') args n hwG hss2 hwt hw)
+        as [n2 [hw3 e2]].
+      exists n2.
+      rw (subst_telescope_cons ss 0 (vdef na s b A) Ξ).
+      cbn [map_decl decl_name decl_sort decl_body decl_type].
+      split; [|exact e2].
+      eapply dn_args_def.
+      rw (subst_telescope_cons_subst ss (subst0 ss b) Ξ). exact hw3.
+Qed.
 
 (** A record has no indices, so the arguments of its type are its parameters
     alone. *)
@@ -5497,14 +5620,17 @@ Definition neutral_form_prop (j : normalization_judgment) : Type :=
         deep_normal_whnf Σ Γ y m A mA s' ->
         normal_form_eqb Σ n m = true
   | nj_args Γ args Ξ n =>
-      forall args' n',
+      forall Δ0 ss Ξ1 args' n',
+        Ξ = subst_telescope ss 0 Ξ1 ->
+        conv_subslet (Σ := Σ) Γ ss ss Δ0 ->
+        wf_tele Σ (Γ ,,, Δ0) Ξ1 ->
         All2 (nf_arg_rel Γ) args args' ->
         deep_args Σ Γ args' Ξ n' ->
         normal_form_eqb Σ n n' = true
   | _ => unit
   end.
 
-Lemma neutral_form_aux (hmove : DeepArgsSubstMove) {j}
+Lemma neutral_form_aux (hretype : @DeepNormalRetype cf Σ) {j}
     (h : certified_derivation Σ j) : neutral_form_prop j.
 Proof.
   induction h; cbn [neutral_form_prop]; try exact tt.
@@ -5608,7 +5734,15 @@ Proof.
     subst cd'.
     cbn [normal_form_eqb].
     rw !eqb_refl !normal_form_eqb_refl /=.
-    refine (IHh2 _ ny _ hay).
+    pose proof (hPs := normal_derivation_type_sorting Σ _ h1).
+    destruct (inversion_tInd hPs) as [md' [id' [_ [hdi [hu _]]]]].
+    assert (hu' : consistent_instance_ext Σ mdecl.(ind_universes) u).
+    { pose proof (hd1 := proj1 d). pose proof (hd2 := hdi).
+      unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+      destruct (declared_inductive_inj hd1 hd2) as [emd _]. subst. exact hu. }
+    refine (IHh2 [] [] (List.rev (cstr_telescope ind mdecl cdecl u)) _ ny
+              (eq_sym (subst_telescope_empty 0 _)) (conv_subslet_nil Γ)
+              (wf_tele_cstr (typing_wf_local t0) d hu') _ hay).
     apply All2_app.
     + apply All2_refl. intro a. exact (inl eq_refl).
     + exact (record_projections_conv d e
@@ -5620,24 +5754,82 @@ Proof.
     destruct (normal_whnf_of_whne hy y e hm) as [Ay [sy hny]].
     exact (hne Γ t y0 T0 n m A' Ay s' sy hx hy hc h2 hny).
   (* the three walk rules *)
-  - intros args' n' hall hr. depelim hall. depelim hr. reflexivity.
-  - intros args' n' hall hr.
+  - intros Δ0 ss Ξ1 args' n' eΞ hss hwt hall hr.
+    depelim hall. depelim hr. reflexivity.
+  - intros Δ0 ss Ξ1 args' n' eΞ hss hwt hall hr.
+    pose proof (hwG := typing_wf_local (normal_derivation_typing Σ _ h2)).
+    destruct Ξ1 as [|d0 Ξ2];
+      [rw /subst_telescope /= in eΞ; discriminate eΞ|].
+    rw (subst_telescope_cons ss 0 d0 Ξ2) in eΞ.
+    pose proof (eh := f_equal (List.hd d0) eΞ).
+    pose proof (et := f_equal (@List.tl context_decl) eΞ).
+    cbn [List.hd List.tl] in eh, et.
+    depelim hwt.
+    2:{ exfalso. pose proof (eb := f_equal decl_body eh). discriminate eb. }
+    pose proof (eA := f_equal decl_type eh).
+    cbn [decl_type map_decl vass] in eA. subst Δ. subst A.
     depelim hall. depelim hr.
+    pose proof (hat := normal_derivation_typing Σ _ h2).
+    pose proof (hyt := normal_derivation_typing Σ _ hr2).
+    assert (hrefl : conv_subslet (Σ := Σ) Γ (a :: ss) (a :: ss)
+                      (Δ0 ,, vass na0 s0 A0)).
+    { eapply conv_subslet_ass; [exact hss|exact hat|exact hat|].
+      apply cumul_Refl. exact hat. }
     destruct n as [->|[[hwa hwb] [Ta hcv]]].
     + pose proof (e1 := (deep_normal_unique wfΣ hNorm hInj h2 hr2).1).
-      pose proof (e2 := IHh3 _ _ hall hr3).
+      pose proof (e2 := IHh3 (Δ0 ,, vass na0 s0 A0) (_ :: ss) _ _ nargs0
+        (subst_telescope_cons_subst ss _ _) hrefl hwt hall hr3).
       cbn [normal_form_eqb]. rw e1 e2 //.
     + pose proof (e1 := IHh2 _ _ _ _ Ta hwa hwb hcv hr2).
-      destruct (hmove Γ l' a y Ta Δ nargs0 hcv hr3) as [n2 [hr4 e3]].
-      pose proof (e2 := IHh3 _ _ hall hr4).
+      assert (hcvA : cumulSpec0 typing Σ Γ Conv a y (subst0 ss A0)).
+      { exact (conversion_along_cumul_path Γ Conv a y Ta (subst0 ss A0)
+          (typing_unique_path wfΣ Γ a Ta (subst0 ss A0)
+             (cumul_typing wfΣ Γ Conv a y Ta hcv).1 hat) hcv). }
+      assert (hss2 : conv_subslet (Σ := Σ) Γ (a :: ss) (y :: ss)
+                       (Δ0 ,, vass na0 s0 A0)).
+      { eapply conv_subslet_ass;
+          [exact hss|exact hat|exact hyt|exact hcvA]. }
+      pose proof (hr3' := hr3).
+      rw (subst_telescope_cons_subst ss y Ξ2) in hr3'.
+      destruct (args_subst_move hretype Γ _
+                  (Δ0 ,, vass na0 s0 A0) (a :: ss) (y :: ss) l' nargs0
+                  hwG hss2 hwt hr3') as [n2 [hr4 e3]].
+      rw -(subst_telescope_cons_subst ss a Ξ2) in hr4.
+      pose proof (e2 := IHh3 (Δ0 ,, vass na0 s0 A0) (a :: ss) _ _ n2
+        (subst_telescope_cons_subst ss a _) hrefl hwt hall hr4).
       cbn [normal_form_eqb].
       rw e1 (normal_form_eqb_trans _ _ _ _ e2
                (normal_form_eqb_sym _ _ _ e3)) //.
-  - intros args' n' hall hr. depelim hr. eapply IHh; eassumption.
+  - intros Δ0 ss Ξ1 args' n' eΞ hss hwt hall hr.
+    destruct Ξ1 as [|d0 Ξ2];
+      [rw /subst_telescope /= in eΞ; discriminate eΞ|].
+    rw (subst_telescope_cons ss 0 d0 Ξ2) in eΞ.
+    pose proof (eh := f_equal (List.hd d0) eΞ).
+    pose proof (et := f_equal (@List.tl context_decl) eΞ).
+    cbn [List.hd List.tl] in eh, et.
+    depelim hwt.
+    1:{ exfalso. pose proof (eb := f_equal decl_body eh). discriminate eb. }
+    pose proof (eA := f_equal decl_type eh).
+    pose proof (eb := f_equal decl_body eh).
+    cbn [decl_type decl_body map_decl vdef] in eA, eb.
+    injection eb as eb'. subst Δ. subst A. subst b.
+    depelim hr.
+    pose proof (hwG := (All_local_env_app_inv (typing_wf_local t)).1).
+    pose proof (hconvA := typing_subst_congr_list hwG hss t0).
+    pose proof (hconvb := typing_subst_congr_list hwG hss t).
+    pose proof (hbl := (cumul_typing wfΣ Γ Conv _ _ _ hconvb).1).
+    assert (hss2 : conv_subslet (Σ := Σ) Γ
+                     (subst0 ss b0 :: ss) (subst0 ss b0 :: ss)
+                     (Δ0 ,, vdef na0 s0 b0 A0)).
+    { eapply conv_subslet_def; [exact hss|exact hbl|exact hbl|].
+      apply cumul_Refl. exact hbl. }
+    exact (IHh (Δ0 ,, vdef na0 s0 b0 A0) (subst0 ss b0 :: ss) _ args' n'
+      (subst_telescope_cons_subst ss (subst0 ss b0) _)
+      hss2 hwt hall hr).
 Qed.
 
 (** The neutral form lemma, read off the induction. *)
-Theorem complete_of_neutral (hmove : DeepArgsSubstMove)
+Theorem complete_of_neutral (hretype : @DeepNormalRetype cf Σ)
     {Γ x y T A n m nA mA s0 s1} :
   whne Σ Γ x -> whne Σ Γ y ->
   cumulSpec0 typing Σ Γ Conv x y T ->
@@ -5646,7 +5838,7 @@ Theorem complete_of_neutral (hmove : DeepArgsSubstMove)
   normal_form_eqb Σ n m = true.
 Proof.
   intros hx hy hc hn hm.
-  exact (neutral_form_aux hmove hn y m mA s1 T hx hy hc hm).
+  exact (neutral_form_aux hretype hn y m mA s1 T hx hy hc hm).
 Qed.
 
 End NeutralForm.
