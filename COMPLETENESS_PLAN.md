@@ -7,9 +7,8 @@ proves `deep_normal_comparison_complete` from `wf Σ`,
 annotation properties are proved consequences. Certified injectivity is
 required only for neutral application nodes compared at a universe, with both
 certified type sorts relevant. General `Property2` has the same relevance
-guards and implies this restriction. The checked proof-variable counterexample
-refutes the old unguarded statement under proof irrelevance. The obsolete staged
-completeness assemblies have been removed. See
+guards and implies this restriction. The obsolete counterexamples, legacy
+contracts, and staged completeness assemblies have been removed. See
 [`SOUNDNESS_COMPLETENESS_PLAN.md`](SOUNDNESS_COMPLETENESS_PLAN.md#completed-certified-comparison-2026-10-03)
 for the current proof and its assumptions. The plan below records the earlier
 spec-only development; its proposed Property-1-only signature is not the

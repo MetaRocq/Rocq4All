@@ -17,10 +17,8 @@ retyping, substitution, irrelevant cases, and the corrected iota obligation
 are consequences of that theorem. The unused staged induction assemblies and
 specialized congruence proofs have been removed. Both `Property2` and
 `Property2App` now require `isSortRel sx Relevant` and `isSortRel sy Relevant`
-for the two certified type sorts. The old unguarded neutral statement is
-refuted by a checked proof-variable counterexample: declarative proof
-irrelevance identifies variables with distinct raw neutral forms. The
-relevance guards exclude this counterexample.
+for the two certified type sorts, excluding raw comparisons of proofs.
+The obsolete counterexamples and their legacy contracts have been removed.
 
 The iota completeness contract retains the source-node comparison,
 certified reduction evidence, and non-propositional sort constraints.

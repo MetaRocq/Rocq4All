@@ -1522,16 +1522,6 @@ premise for variables, constants, cases, projections, or fixpoint nodes is
 used. `property2_application` proves that repaired general `Property2`
 supplies `Property2App` with the same relevance guards.
 
-The former neutral contract without relevance guards is retained as
-`unrestricted_neutral_injectivity` solely for its checked counterexample:
-`unrestricted_neutral_injectivity_counterexample` proves that it implies
-`False`. In the context `P : Prop, x : P, y : P`, proof irrelevance converts
-`x` and `y`, but their raw neutral forms are `nfRel 1` and `nfRel 0`. Both
-certified type sorts are `sProp`, so the repaired contracts' relevance guards
-reject the pair. This counterexample needs no normalization or type-constructor
-injectivity assumption. It refutes the old unguarded contract, not the repaired
-`Property2` or `Property2App`; those remain hypotheses of the development.
-
 This restricted statement still compares certified normal forms. It is not
 [Lennon-Bertrand's declarative application injectivity](https://drops.dagstuhl.de/storage/00lipics/lipics-vol337-fscd2025/LIPIcs.FSCD.2025.27/LIPIcs.FSCD.2025.27.pdf#page=6),
 which recovers conversion of source heads and arguments. Those two source arguments are
@@ -1556,11 +1546,8 @@ The transport and annotation consequences are proved directly:
 
 The substitution contract requires a typed substitution that respects the
 left declaration and semantic comparisons of the arguments and bodies.
-Completeness induction hypotheses are unnecessary. The checked
-`deep_normal_subst_unrestricted_counterexample` is retained: in
-`P : Prop, Q : Prop, R := Q : Prop`, replacing the definition `R` by unrelated
-`P` turns equally normalizing bodies `R` and `Q` into distinct proposition
-*types*. Proof erasure does not identify these types.
+Completeness induction hypotheses are unnecessary. A substitution for a
+local definition must use its declared body.
 
 The iota contract retains the node conversion, both `deep_red_term`
 certificates, and the two non-propositional sort constraints. The scrutinee
@@ -1571,7 +1558,8 @@ the non-propositional constraint is essential to this reduct comparison.
 The obsolete staged assemblies (`comparison_complete_all`, and the
 `comparison_complete_eight` through `comparison_complete_three` chain), their
 specialized congruence proofs, and the annotation trace-pairing machinery have
-been removed. Determinism, reduction invariance, the type-comparison bridge,
-and the checked substitution counterexample remain. No conversion rule or
+been removed, together with the obsolete substitution and neutral-injectivity
+counterexamples and their legacy contracts. Determinism, reduction invariance,
+and the type-comparison bridge remain. No conversion rule or
 computational normalization constructor is changed, and no axiom or admitted
 proof is added.
