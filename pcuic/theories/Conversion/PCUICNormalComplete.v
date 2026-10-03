@@ -62,7 +62,15 @@
       [DeepNormalAppAnnot] says that an application whose head and argument
       are fixed has comparable forms under two comparable annotation sets.
       That is the whole of what separates [rule_App] from the subterm
-      congruence.
+      congruence.  [complete_of_neutral] at the end of this file is the tool
+      for it: two convertible neutrals have comparable normal forms at a
+      common type.  It settles the annotation bridge whenever the head
+      reduces to an abstraction, where both nodes contract to the same term,
+      and whenever it reduces to a neutral that is not a fixpoint
+      application, where both nodes are neutral.  A fixpoint application is
+      what is left: the two nodes contract to two terms that still differ in
+      the last annotation of the spine, so the bridge recurs with nothing
+      smaller.
 
     - Transport along a CONVERTIBLE CONTEXT.  [Xfix] and [Xcofix] compare two
       blocks whose bodies are normalized each in its own fix context, and the
@@ -92,7 +100,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICWfUniverses
   PCUICClosedTyp PCUICIrrelevantFields PCUICOnFreeVars PCUICLiftSubst
   PCUICSigmaCalculus PCUICAlphaAdmissible.
-From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr PCUICWeakeningTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalForms PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound.
@@ -101,7 +109,7 @@ From Stdlib Require Import ssreflect ssrbool.
 (** These existing proofs concern the typing-certified relation.
     Computational normalization is defined independently in [PCUICDeepNormal]. *)
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
-  PCUICNormalCertificateRename.
+  PCUICNormalRenaming PCUICNormalCertificateRename.
 Import TypingCertificates.
 
 Set Default Goal Selector "!".
@@ -5135,3 +5143,393 @@ Definition comparison_complete_eight
     (rule_LetIn hsubst) Xcase Xproj Xfix Xcofix rule_Etafun Xetarecord.
 
 End BindingCongruences.
+
+(* ===================================================================== *)
+(** * The neutral form lemma                                             *)
+(* ===================================================================== *)
+
+(** Two CONVERTIBLE neutrals have comparable normal forms at a common type.
+    [Property2], injectivity for neutrals, compares the two NEUTRAL forms;
+    what this adds is that the comparison survives the two shapes where a
+    neutral's normal form is not its neutral form, namely the two eta rules.
+    At a product the form is eta-long and the comparison descends to the two
+    expansions, one binder in, which is why the induction is on the TYPE's own
+    normalization: each step peels one product off it.  At an eta-record the
+    form is the constructor applied to the projections, and that case is
+    parameterized, for the reason its own comment gives. *)
+
+Section NeutralForm.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (hne : Property2 Σ).
+
+(** Weakening by one declaration, with the length already computed. *)
+Lemma weaken1 {Γ dd t T} :
+  wf_local Σ (Γ ,, dd) -> typing Σ Γ t T ->
+  typing Σ (Γ ,, dd) (lift0 1 t) (lift0 1 T).
+Proof. intros hw ht. exact (weakening Σ Γ [dd] t T wfΣ hw ht). Qed.
+
+Lemma nren_weaken1 {Γ dd} :
+  wf_local Σ (Γ ,, dd) -> nren (Σ := Σ) Γ (Γ ,, dd) (lift_renaming 1 0).
+Proof. intro hw. exact (nren_weaken (Ξ := [dd]) hw). Qed.
+
+(** Looking a spine's structural position up after one more argument. *)
+Lemma nth_error_snoc_eq {X} (l : list X) (x : X) :
+  nth_error (l ++ [x]) #|l| = Some x.
+Proof. induction l as [|y l ih]; cbn; [reflexivity|exact ih]. Qed.
+
+Lemma nth_error_snoc_lt {X} (l : list X) (x : X) n :
+  n < #|l| -> nth_error (l ++ [x]) n = nth_error l n.
+Proof.
+  induction l as [|y l ih] in n |- *; cbn; [lia|].
+  destruct n as [|n]; [reflexivity|]. intro hn. apply ih. lia.
+Qed.
+
+Lemma nth_error_snoc_gt {X} (l : list X) (x : X) n :
+  #|l| < n -> nth_error (l ++ [x]) n = None.
+Proof.
+  induction l as [|y l ih] in n |- *; cbn.
+  - destruct n as [|[|n]]; cbn; [lia|reflexivity|reflexivity].
+  - destruct n as [|n]; [lia|]. intro hn. apply ih. lia.
+Qed.
+
+(** Applying a spine's head once more appends one annotation to the spine. *)
+Lemma mkApps_snoc_app {na sA sB A B f args a} :
+  tApp na sA sB A B (mkApps f args) a
+  = mkApps f (args ++ [mk_app_annot na sA sB A B a]).
+Proof. rw mkApps_app //. Qed.
+
+(** A neutral applied to a neutral argument is neutral.  The only rule that
+    cares which neutral the head is, is the fixpoint's: an application may
+    reach the structural position, and then the new argument is the one that
+    has to be stuck, which is exactly the hypothesis.  The typing premise is
+    there for [dn_whne_fix_undef], whose head is a fixpoint with no such
+    definition and so is not typable. *)
+Lemma whne_app_aux {j} (h : certified_derivation Σ j) :
+  match j return Type with
+  | nj_whne Γ f =>
+      forall na sA sB A B a T,
+        typing Σ Γ f T -> whne Σ Γ a ->
+        whne Σ Γ (tApp na sA sB A B f a)
+  | _ => unit
+  end.
+Proof.
+  induction h; cbn; try exact tt.
+  (* dn_whne_rel *)
+  - intros na sA sB A B a T ht ha. apply dn_whne_app; [|reflexivity].
+    now apply dn_whne_rel.
+  (* dn_whne_const *)
+  - intros na sA sB A B a T ht ha. apply dn_whne_app; [|reflexivity].
+    eapply dn_whne_const; eassumption.
+  (* dn_whne_app *)
+  - intros na0 sA0 sB0 A0 B0 a0 T0 ht ha. apply dn_whne_app.
+    + eapply dn_whne_app; eassumption.
+    + rw /isFixApp (head_tapp (mk_app_annot na sA sB A B a) f). exact e.
+  (* dn_whne_case *)
+  - intros na sA sB A B a0 T0 ht ha. apply dn_whne_app; [|reflexivity].
+    eapply dn_whne_case; eassumption.
+  (* dn_whne_case_irrel *)
+  - intros na sA sB A B a T ht ha. apply dn_whne_app; [|reflexivity].
+    eapply dn_whne_case_irrel; eassumption.
+  (* dn_whne_case_empty *)
+  - intros na sA sB A B a T ht ha. apply dn_whne_app; [|reflexivity].
+    eapply dn_whne_case_empty; eassumption.
+  (* dn_whne_proj *)
+  - intros na sA sB A B a T ht ha. apply dn_whne_app; [|reflexivity].
+    now apply dn_whne_proj.
+  (* dn_whne_fix_undef: not typable *)
+  - intros na sA sB A B a T ht ha.
+    destruct (inversion_tFix ht) as [decl [_ [_ [hnth _]]]].
+    exfalso. move: e. rw /unfold_fix hnth //.
+  (* dn_whne_fix_short: the new argument may be the structural one *)
+  - intros na0 sA0 sB0 A0 B0 a0 T0 ht ha.
+    rw mkApps_snoc_app.
+    pose proof (hl := e0). apply nth_error_None in hl. rw length_map in hl.
+    destruct (Nat.eq_dec narg #|args|) as [->|hdiff].
+    + eapply dn_whne_fix_stuck; [exact e| |exact ha].
+      rw map_app /= -(length_map aa_arg args) nth_error_snoc_eq //.
+    + eapply dn_whne_fix_short; [exact e|].
+      rw map_app /= nth_error_snoc_gt //. rw length_map. lia.
+  (* dn_whne_fix_stuck *)
+  - intros na0 sA0 sB0 A0 B0 a1 T0 ht ha.
+    rw mkApps_snoc_app.
+    eapply dn_whne_fix_stuck; [exact e| |exact h].
+    pose proof (hl := nth_error_Some_length e0). rw length_map in hl.
+    rw map_app /= nth_error_snoc_lt; [rw length_map; lia|exact e0].
+  (* dn_whne_fix_irrel *)
+  - intros na0 sA0 sB0 A0 B0 a1 T0 ht ha.
+    rw mkApps_snoc_app.
+    eapply dn_whne_fix_irrel; [exact e| |exact t|exact i].
+    rw nth_error_snoc_lt; [exact (nth_error_Some_length e0)|exact e0].
+Qed.
+
+Lemma whne_app_of_whne {Γ na sA sB A B f a T} :
+  typing Σ Γ f T -> whne Σ Γ f -> whne Σ Γ a ->
+  whne Σ Γ (tApp na sA sB A B f a).
+Proof. intros ht hf ha. exact (whne_app_aux hf na sA sB A B a T ht ha). Qed.
+
+(** At a weak-head normal type that is neither a product nor an eta-record,
+    a neutral's normal form IS its neutral form: the eta rules are exactly the
+    two the side conditions rule out, and every other rule builds a value. *)
+Lemma normal_whnf_of_whne {Γ x n A nA s} :
+  whne Σ Γ x ->
+  (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+  (forall i u args md id, A = tInd i u args ->
+     declared_inductive Σ i md id -> eta_record id = false) ->
+  deep_normal_whnf Σ Γ x n A nA s ->
+  ∑ A' s', deep_neutral Σ Γ x n A' s'.
+Proof.
+  intros hx hprod heta h. unfold deep_normal_whnf in h. depelim h.
+  - exfalso. now eapply deep_whne_not_sort.
+  - exfalso. now eapply deep_whne_not_product.
+  - contradiction.
+  - exfalso. now eapply deep_whne_not_ind.
+  - exfalso. pose proof (hv := whne_not_value_former _ _ hx). discriminate hv.
+  - exfalso. pose proof (he := heta _ _ _ _ _ eq_refl (proj1 d)).
+    congruence.
+  - exfalso. now eapply whne_not_mkApps_cofix.
+  - exists A', s'. assumption.
+Qed.
+
+(** The base shape: both normal forms are the two neutral forms, and
+    [Property2] compares those. *)
+Lemma neutral_form_base {Γ x y T n m A nA' mA' s0 s1} :
+  whne Σ Γ x -> whne Σ Γ y ->
+  cumulSpec0 typing Σ Γ Conv x y T ->
+  (match A with tProd _ _ _ _ _ => False | _ => True end) ->
+  (forall i u args md id, A = tInd i u args ->
+     declared_inductive Σ i md id -> eta_record id = false) ->
+  deep_normal_whnf Σ Γ x n A nA' s0 ->
+  deep_normal_whnf Σ Γ y m A mA' s1 ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hx hy hc hprod heta hn hm.
+  destruct (normal_whnf_of_whne hx hprod heta hn) as [Ax [sx hnx]].
+  destruct (normal_whnf_of_whne hy hprod heta hm) as [Ay [sy hny]].
+  exact (hne Γ x y T n m Ax Ay sx sy hx hy hc hnx hny).
+Qed.
+
+(** At a product type a neutral's weak-head normal form is the eta-long one:
+    the only other rule, [dn_normal_neutral], rules a product out. *)
+Lemma normal_whnf_fun_form {Γ f n na sA sB A B nP S} :
+  whne Σ Γ f ->
+  deep_normal_whnf Σ Γ f n (tProd na sA sB A B) nP S ->
+  ∑ nA nB nf,
+    (n = nfLambda na.(binder_relevance) sA sB nA nB nf) *
+    deep_type Σ Γ A nA sA *
+    deep_type Σ (Γ ,, vass na sA A) B nB sB *
+    deep_normal Σ (Γ ,, vass na sA A)
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) nf B nB sB.
+Proof.
+  intros hf h. unfold deep_normal_whnf in h. depelim h.
+  - do 3 eexists. repeat split; try reflexivity; eassumption.
+  - contradiction.
+Qed.
+
+(** At an eta-record type a neutral's weak-head normal form is the record's
+    constructor applied to the parameters and to the neutral's projections. *)
+Lemma normal_whnf_record_form {Γ x n i u params nI s md id} :
+  whne Σ Γ x ->
+  declared_inductive Σ i md id -> eta_record id = true ->
+  deep_normal_whnf Σ Γ x n (tInd i u params) nI s ->
+  ∑ cd nargs,
+    (nth_error id.(ind_ctors) 0 = Some cd) *
+    (n = nfConstruct i 0 (normal_instance u) nargs) *
+    deep_args Σ Γ (params ++ record_projections i md id u params x)
+      (List.rev (cstr_telescope i md cd u)) nargs.
+Proof.
+  intros hx hd hrec h. unfold deep_normal_whnf in h. depelim h.
+  - exfalso. pose proof (hv := whne_not_value_former _ _ hx). discriminate hv.
+  - (* the real case *)
+    pose proof (hd1 := proj1 d). pose proof (hd2 := hd).
+    unshelve eapply declared_inductive_to_gen in hd1, hd2; tea.
+    destruct (declared_inductive_inj hd1 hd2) as [emd eid].
+    subst mdecl idecl.
+    exists cdecl, nargs.
+    split; [split; [exact (proj2 d)|reflexivity]|assumption].
+  - exfalso. now eapply whne_not_mkApps_cofix.
+  - exfalso.
+    match goal with
+    | hcond : forall _ _ _ _ _, _ = tInd _ _ _ -> _ |- _ =>
+        pose proof (he := hcond _ _ _ _ _ eq_refl hd)
+    end.
+    congruence.
+Qed.
+
+(** What the record case waits on: the two eta expansions' argument walks.
+    The walk's types are instantiated by the arguments already consumed, so
+    the two walks run at DIFFERENT types, and each of its positions compares a
+    projection of one neutral with the same projection of the other, which is
+    this lemma again at the FIELD's type.  That is not a sub-derivation of the
+    type's own normalization, so the induction below does not reach it. *)
+Definition DeepNormalRecordEta : Type :=
+  forall Γ x y T i u params md id cd nx ny,
+    whne Σ Γ x -> whne Σ Γ y ->
+    cumulSpec0 typing Σ Γ Conv x y T ->
+    declared_inductive Σ i md id -> eta_record id = true ->
+    nth_error id.(ind_ctors) 0 = Some cd ->
+    deep_args Σ Γ (params ++ record_projections i md id u params x)
+      (List.rev (cstr_telescope i md cd u)) nx ->
+    deep_args Σ Γ (params ++ record_projections i md id u params y)
+      (List.rev (cstr_telescope i md cd u)) ny ->
+    normal_form_eqb Σ nx ny = true.
+
+(** The neutral form lemma: two convertible neutrals have comparable normal
+    forms at a common type.  [Property2] does the work at a type whose
+    weak-head normal form is neither a product nor an eta-record, where the
+    normal form IS the neutral form; the other two shapes are eta-long, and
+    the induction is on the TYPE's own normalization, which is what peels one
+    product off at each step. *)
+Definition neutral_form_prop (j : normalization_judgment) : Type :=
+  match j return Type with
+  | nj_type Γ A _ _ =>
+      forall x y T n m nA' mA' s0 s1,
+        whne Σ Γ x -> whne Σ Γ y ->
+        cumulSpec0 typing Σ Γ Conv x y T ->
+        deep_normal Σ Γ x n A nA' s0 ->
+        deep_normal Σ Γ y m A mA' s1 ->
+        normal_form_eqb Σ n m = true
+  | nj_type_whnf Γ A _ _ =>
+      forall x y T n m nA' mA' s0 s1,
+        whne Σ Γ x -> whne Σ Γ y ->
+        cumulSpec0 typing Σ Γ Conv x y T ->
+        deep_normal_whnf Σ Γ x n A nA' s0 ->
+        deep_normal_whnf Σ Γ y m A mA' s1 ->
+        normal_form_eqb Σ n m = true
+  | _ => unit
+  end.
+
+Lemma neutral_form_aux (hrec : DeepNormalRecordEta) {j}
+    (h : certified_derivation Σ j) : neutral_form_prop j.
+Proof.
+  induction h; cbn [neutral_form_prop]; try exact tt.
+  (* dn_type_red: both normalizations reduce the type to the same weak-head
+     normal form, and neither term moves, being neutral *)
+  - intros x y T n m nA' mA' s0 s1 hx hy hc hn hm.
+    pose proof (hTS := deep_type_has_type Σ _ _ _ _
+      (deep_normal_boundary Σ _ _ _ _ _ _ hn)).
+    pose proof (hTS' := deep_type_has_type Σ _ _ _ _
+      (deep_normal_boundary Σ _ _ _ _ _ _ hm)).
+    pose proof (eprop := sort_is_prop_unique wfΣ hNorm hInj hTS hTS').
+    destruct (Sort.is_prop s0) eqn:hp.
+    + exact (complete_proof_case wfΣ hNorm hInj hp (eq_sym eprop) hn hm).
+    + destruct (deep_normal_reduction_certificate hn hp)
+        as [A1 [x1 [[hrA hrt] hw]]].
+      destruct (deep_normal_reduction_certificate hm (eq_sym eprop))
+        as [A2 [y1 [[hrA2 hrt2] hw2]]].
+      pose proof (e1 := normal_derivation_determinism wfΣ hNorm hInj _ h1
+        A1 s0 hrA).
+      pose proof (e2 := normal_derivation_determinism wfΣ hNorm hInj _ h1
+        A2 s1 hrA2).
+      subst A1 A2.
+      destruct (deep_red_term_parts hrt) as [rx _].
+      destruct (deep_red_term_parts hrt2) as [ry _].
+      pose proof (ex := whred_from_whnf wfΣ hNorm hInj rx
+        (dn_whnf_ne Σ Γ x hx)).
+      pose proof (ey := whred_from_whnf wfΣ hNorm hInj ry
+        (dn_whnf_ne Σ Γ y hy)).
+      subst x1 y1.
+      exact (IHh2 x y T n m nA' mA' s0 s1 hx hy hc hw hw2).
+  (* dn_type_sort *)
+  - intros x y T n m nA' mA' s0 s1 hx hy hc hn hm.
+    refine (neutral_form_base (A := tSort s) hx hy hc I _ hn hm).
+    intros i u args md id eA _. discriminate eA.
+  (* dn_type_prod: both forms are eta-long, and the two eta bodies are
+     compared by the induction hypothesis at the codomain *)
+  - intros x y T n m nA' mA' s0 s1 hx hy hc hn hm.
+    pose proof (hxP := normal_derivation_typing Σ _ hn).
+    pose proof (hyP := normal_derivation_typing Σ _ hm).
+    destruct (normal_whnf_fun_form hx hn) as [nA1 [nB1 [nb [[[-> hA1] hB1] hb]]]].
+    destruct (normal_whnf_fun_form hy hm) as [mA1 [mB1 [mb [[[-> gA1] gB1] gb]]]].
+    pose proof (wfext := typing_wf_local (deep_normal_soundness Σ _ _ _ _ _ _ hb)).
+    (* the lifted product, inverted: the eta node's own two judgements *)
+    pose proof (hPl := weaken1 wfext t). cbn [lift] in hPl.
+    destruct (inversion_tProd hPl) as [hjl hBl].
+    pose proof (hxl := weaken1 wfext hxP).
+    pose proof (hyl := weaken1 wfext hyP).
+    cbn [lift] in hxl, hyl.
+    pose proof (hrel0 := type_Rel Σ (Γ ,, vass na sA A) 0 (vass na sA A)
+      wfext eq_refl).
+    cbn [decl_type vass] in hrel0.
+    (* the two eta bodies are neutral *)
+    assert (hxw : whne Σ (Γ ,, vass na sA A) (lift0 1 x)).
+    { rw /whne lift_rename.
+      exact (certified_derivation_rename hx (Γ ,, vass na sA A)
+        (lift_renaming 1 0) (nren_weaken1 wfext)). }
+    assert (hyw : whne Σ (Γ ,, vass na sA A) (lift0 1 y)).
+    { rw /whne lift_rename.
+      exact (certified_derivation_rename hy (Γ ,, vass na sA A)
+        (lift_renaming 1 0) (nren_weaken1 wfext)). }
+    assert (hr0 : whne Σ (Γ ,, vass na sA A) (tRel 0))
+      by (apply dn_whne_rel; reflexivity).
+    pose proof (hax := whne_app_of_whne (na := na) (sA := sA) (sB := sB)
+      (A := lift0 1 A) (B := lift 1 1 B) hxl hxw hr0).
+    pose proof (hay := whne_app_of_whne (na := na) (sA := sA) (sB := sB)
+      (A := lift0 1 A) (B := lift 1 1 B) hyl hyw hr0).
+    (* and convertible, the head's conversion travelling by the weakening *)
+    pose proof (hxT := (cumul_typing wfΣ Γ Conv x y T hc).1).
+    pose proof (hcP := conversion_along_cumul_path Γ Conv x y T
+      (tProd na sA sB A B)
+      (typing_unique_path wfΣ Γ x T (tProd na sA sB A B) hxT hxP) hc).
+    pose proof (hcl := nren_cumul (nren_weaken1 wfext) hxP hcP).
+    rw -!lift_rename in hcl. cbn [lift] in hcl.
+    assert (hcapp : cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 x) (tRel 0))
+      (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 y) (tRel 0))
+      ((lift 1 1 B) {0 := tRel 0})).
+    { eapply cumul_App;
+        [reflexivity|apply compare_sort_refl
+        |exact (typing_wf_sort wfΣ (unlift_TypUniv hjl))
+        |apply compare_sort_refl|exact (typing_wf_sort wfΣ hBl)
+        |exact hjl| | |exact hcl|].
+      - apply cumul_Refl. exact (unlift_TypUniv hjl).
+      - apply cumul_Refl. exact hBl.
+      - apply cumul_Refl. exact hrel0. }
+    rw subst_rel0_lift_id in hcapp.
+    pose proof (eb := IHh2 _ _ B nb mb nB1 mB1 sB sB hax hay hcapp hb gb).
+    pose proof (eA := (deep_type_unique wfΣ hNorm hInj hA1 gA1).1).
+    pose proof (eB := (deep_type_unique wfΣ hNorm hInj hB1 gB1).1).
+    cbn [normal_form_eqb].
+    rw !eqb_refl !normal_sort_eqb_refl eA eB eb //.
+  (* dn_type_ind *)
+  - intros x y T n m nA' mA' s0 s1 hx hy hc hn hm.
+    destruct (eta_record idecl) eqn:hrc.
+    + destruct (normal_whnf_record_form hx d hrc hn)
+        as [cd [nx [[hcd ->] hax]]].
+      destruct (normal_whnf_record_form hy d hrc hm)
+        as [cd' [ny [[hcd' ->] hay]]].
+      rw hcd in hcd'. injection hcd' as ecd. subst cd'.
+      cbn [normal_form_eqb].
+      rw !eqb_refl !normal_form_eqb_refl /=.
+      exact (hrec Γ x y T i u args mdecl idecl cd nx ny hx hy hc d hrc
+               hcd hax hay).
+    + refine (neutral_form_base (A := tInd i u args) hx hy hc I _ hn hm).
+      intros i0 u0 args0 md id eA hd. injection eA as e3 e4 e5. subst i0.
+      unshelve eapply declared_inductive_to_gen in hd, d; tea.
+      rw -(proj2 (declared_inductive_inj hd d)). exact hrc.
+  (* dn_type_neutral *)
+  - intros x y T n m nA' mA' s0 s1 hx hy hc hn hm.
+    refine (neutral_form_base (A := A) hx hy hc _ _ hn hm).
+    + destruct A; try exact I. exfalso. now eapply deep_whne_not_product.
+    + intros i u args md id eA hd. subst A.
+      exfalso. now eapply deep_whne_not_ind.
+Admitted.
+
+(** The neutral form lemma, read off the induction: two CONVERTIBLE neutrals
+    have comparable normal forms at a common type.  [Property2] supplies the
+    comparison of the two neutral forms, and the induction propagates it
+    through the eta-long shapes, which is where a neutral's normal form is not
+    its neutral form. *)
+Theorem complete_of_neutral (hrec : DeepNormalRecordEta)
+    {Γ x y T A n m nA mA s0 s1} :
+  whne Σ Γ x -> whne Σ Γ y ->
+  cumulSpec0 typing Σ Γ Conv x y T ->
+  deep_normal Σ Γ x n A nA s0 ->
+  deep_normal Σ Γ y m A mA s1 ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros hx hy hc hn hm.
+  exact (neutral_form_aux hrec (deep_normal_boundary Σ _ _ _ _ _ _ hn)
+           x y T n m nA mA s0 s1 hx hy hc hn hm).
+Qed.
+
+End NeutralForm.

@@ -1538,6 +1538,31 @@ and argument are fixed has comparable forms under two comparable annotation
 sets. That is the whole of what separates `rule_App` from the subterm
 congruence.
 
+The neutral form lemma that the application congruence's leftover asks for is
+now proved: `complete_of_neutral` says that two convertible neutrals have
+comparable normal forms at a common type. It is where injectivity gets its
+second half. `Property2` in `Conversion/PCUICNormalInjectivity.v`, also
+Lennon-Bertrand's, says that two convertible neutrals have comparable normal
+forms AS NEUTRALS, and the lemma propagates that through the two shapes where
+a neutral's normal form is not its neutral form: at a product the form is
+eta-long, and the comparison descends to the two expansions one binder in,
+which is why the induction runs on the type's own normalization, each step
+peeling one product off it; at an eta-record the form is the constructor
+applied to the projections, and that case is parameterized by
+`DeepNormalRecordEta`, because each of its positions compares a projection of
+one neutral with the same projection of the other, which is the lemma again at
+the field's type and not a sub-derivation of anything. The enabling structural
+fact is `whne_app_of_whne`: a neutral applied to a neutral argument is
+neutral, which for a fixpoint application means that the new argument may be
+the structural one and is then the one that is stuck.
+
+With it, the annotation bridge `DeepNormalAppAnnot` is settled whenever the
+head reduces to an abstraction, where both nodes contract to the same term,
+and whenever it reduces to a neutral that is not a fixpoint application, where
+both nodes are neutral. The fixpoint application is what is left: the two
+nodes contract to two terms that still differ in the last annotation of the
+spine, so the bridge recurs with nothing smaller.
+
 Eight congruences remain, and they wait on three things rather than on eight
 separate arguments. A transport along a convertible context, for `Xfix` and
 `Xcofix`, whose two blocks are normalized each in its own fix context;

@@ -1,5 +1,20 @@
 (* Distributed under the terms of the MIT license. *)
-(** Property 1 for weak-head normal types in the fully annotated syntax. *)
+(** The injectivity the metatheory rests on, in the fully annotated syntax.
+
+    It has two halves, and they are about the two things a weak-head normal
+    term can be.  [Property1] is injectivity of the TYPE CONSTRUCTORS: two
+    convertible weak-head normal types agree, and the agreement records what
+    the corresponding congruence of [cumulSpec0] records.  [Property2] is
+    injectivity for NEUTRALS, after Lennon-Bertrand: two convertible neutrals
+    have comparable normal forms AS NEUTRALS.  Nothing in the first implies
+    the second, and the reason is visible in [dtca_ne], the case of the
+    agreement where both sides are neutral: it records only that they are
+    neutral and convertible, because the type-constructor analysis never looks
+    inside a neutral.
+
+    They are kept as two definitions rather than one pair so that the hundred
+    or so places that already pass [Property1] along do not have to project
+    out of it; a consumer that needs both takes both. *)
 
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -78,6 +93,29 @@ Definition DeepTypeCtorInjStatement {cf : checker_flags}
 
 Definition Property1 {cf : checker_flags} (Σ : global_env_ext) : Type :=
   DeepTypeCtorInjStatement Σ.
+
+(** Injectivity for neutrals, after Lennon-Bertrand.  A normalization reads a
+    neutral's form off its head and its arguments, so this says that two
+    convertible neutrals are read the same way: it is what turns a congruence's
+    conversion premise into the comparison of two neutral forms, which is what
+    a normalization at an eta-long type then propagates.
+
+    The two normal forms are read at the types the two neutrals' own
+    judgements stand at, which need not be the same type: a neutral's
+    judgement carries whichever type its head's spine arrives at, and
+    [dn_neutral_red] moves it along a reduction of that type.  So this
+    statement is about the two terms, not about a type they share. *)
+Definition DeepNeutralInjStatement {cf : checker_flags}
+    (Σ : global_env_ext) : Type :=
+  forall Γ x y T n m Tx Ty sx sy,
+    whne Σ Γ x -> whne Σ Γ y ->
+    cumulSpec0 typing Σ Γ Conv x y T ->
+    deep_neutral Σ Γ x n Tx sx ->
+    deep_neutral Σ Γ y m Ty sy ->
+    normal_form_eqb Σ n m = true.
+
+Definition Property2 {cf : checker_flags} (Σ : global_env_ext) : Type :=
+  DeepNeutralInjStatement Σ.
 
 Lemma deep_whne_not_sort {cf : checker_flags} Σ Γ s :
   whne Σ Γ (tSort s) -> False.
