@@ -53,7 +53,10 @@ For certified derivations, this uses the four completeness assumptions.
 For computational `normal_derivation`, the theorem additionally requires
 source typings, type sortings, and `ComputationalNormalCertification`.
 This last contract transfers the supplied computational forms to certified
-derivations and remains an explicit assumption.
+derivations and remains an explicit assumption. The checked projection
+obstruction in the same file shows a mismatch in this contract: certified
+projection reduction requires literal parameter alignment, whereas
+computational projection reduction permits convertible parameters.
 
 ## Renaming and context transport
 
