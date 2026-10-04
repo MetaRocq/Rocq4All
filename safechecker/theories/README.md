@@ -91,3 +91,45 @@ normalization, acceptance and rejection through the proof-producing checker,
 separation of
 propositional families, proof propositions and binder relevance, and failed
 verdicts. [`PCUICErrors.v`](PCUICErrors.v) provides general checker error types.
+
+
+## Bidirectional annotation recovery
+
+[`TemplateBidirectional.v`](TemplateBidirectional.v) defines inference, checking,
+sort exposure and product/inductive exposure on Template terms, following the
+judgment structure of
+[MetaRocq's bidirectional typing](https://github.com/MetaRocq/metarocq/blob/c8cd46054518193103c3bb33aa6e15c7f489e72c/pcuic/theories/Bidirectional/BDTyping.v).
+Auxiliary judgments recover contexts, argument telescopes, branches and recursive
+definitions. Rules cover the constructors with active PCUIC typing rules,
+including cases, projections, fixpoints and cofixpoints. Casts are checked and
+removed. Bare inductive and constructor heads can be eta expanded over their
+declaration telescopes; partial applications then use ordinary application
+checking. Saturated heads can be recovered directly.
+
+`annotation_recovery` proves that every successful derivation produces a typed
+PCUIC term in a well-formed annotated context. The recovered term's typing is a
+conclusion, not an input certificate. Relevance is checked against the recovered
+sort. The checking rule takes sorting certificates for the inferred and expected
+types and uses the existing safe conversion checker. Sort and head exposure use
+computational reduction certificates whose typing preservation is proved under
+`wf Σ` and `Property1 Σ`.
+
+`annotation_readback` records the input changes in `template_adaptation`: erasing
+the recovered term preserves the input syntax up to recursively checked cast
+removal and global-head eta expansion. This relation records syntax changes; it
+does not assert independent Template declarative conversion.
+`recover_annotations` returns the annotated term, its typing proof and its
+readback trace. `recover_for_conversion` additionally packages a
+`typed_translation` for the safe conversion interface.
+
+These are inductive elaboration judgments, not an executable function searching
+for derivations. The module does not prove that independently Template-typed
+terms always admit a derivation: an independent Template typing theory is not
+present in this repository. It works over an already annotated global environment
+and local context. Primitive values have no active PCUIC typing rules here and
+are consequently outside this recovery specification. The existing normalization
+and comparison dependencies remain explicit parameters.
+
+[`TemplateBidirectionalTests.v`](TemplateBidirectionalTests.v) constructs
+annotation recovery derivations for an identity, an application, checked cast
+removal and unary inductive eta expansion, and verifies their PCUIC typing.
