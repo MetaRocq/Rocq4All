@@ -160,6 +160,18 @@ checks of their component types and bodies as induction hypotheses. They do
 not assert completeness of the entire fuel-bounded search. Once inference
 succeeds at an expected type, checking succeeds and retains its annotations.
 
+[`TemplateMetadataCompleteness.v`](TemplateMetadataCompleteness.v) removes the
+recursive validation hypotheses for already annotated, well-typed PCUIC
+terms. `validate_annotations_complete` proves that every such term passes
+metadata validation at every sufficiently large fuel value. The bound is
+independent of the certificate supplied for the local context. The proof uses
+induction over typing derivations and covers all active constructors, including
+cases, projections, fixpoints and cofixpoints.
+`validate_annotated_context_complete` gives the corresponding result for local
+contexts. `validation_settings` collects the existing normalization,
+injectivity, comparison and guard decision parameters; no additional
+completeness hypothesis is required for these theorems.
+
 `template_guard_compatibility` is the explicit condition on a source guard:
 it must be preserved by the declaration and definition adaptations recorded
 in the readback relation. Under this condition, the kernel guard decision
@@ -170,7 +182,8 @@ Completeness against independent Template typing is not established. The
 repository still needs an independent Template typing and conversion theory
 matching this fork, followed by a proof that every source typing derivation
 has a successful annotation search with sufficient fuel. The component
-completeness lemmas and explicit guard condition are available for that proof.
+completeness lemmas, metadata fuel bounds and explicit guard condition are
+available for that proof.
 
 [`TemplateAnnotationSearchTests.v`](TemplateAnnotationSearchTests.v) evaluates
 inference on variables, lambdas, applications, let bindings and checked casts
