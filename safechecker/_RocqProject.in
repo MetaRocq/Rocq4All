@@ -4,3 +4,5 @@
 -R ../pcuic/theories MetaRocq.PCUIC
 
 theories/PCUICErrors.v
+theories/PCUICSafeConversion.v
+theories/PCUICSafeConversionTests.v

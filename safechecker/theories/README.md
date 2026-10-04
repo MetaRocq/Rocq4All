@@ -1,44 +1,50 @@
-# Safe checker status
+# Safe conversion
 
-This branch provides certified comparison and checking components. The complete
-checker is still unfinished: `PCUICSafeChecker.check_type` remains a parameter.
-See [the implementation plan](../../PLAN.md) for the remaining work.
+[`PCUICSafeConversion.v`](PCUICSafeConversion.v) compares two well-typed PCUIC
+terms at a common assigned type, keeping their unannotated Template translations
+as the public views. Its proof-producing success/error interface follows
+[MetaRocq's safe conversion checker](https://github.com/MetaRocq/metarocq/blob/c8cd46054518193103c3bb33aa6e15c7f489e72c/safechecker/theories/PCUICSafeConversion.v).
 
-| File | Implemented component |
-| --- | --- |
-| [PCUICConversionFragment.v](Legacy/PCUICConversionFragment.v) | Boolean validation of the inductive and constructor telescope restrictions, with acceptance and rejection proofs. |
-| [PCUICConversionDecision.v](Legacy/PCUICConversionDecision.v) | Certified conversion verdicts from normalization witnesses; a wrapper checks the declaration restrictions first. |
-| [PCUICCheckInferredType.v](Legacy/PCUICCheckInferredType.v) | Checking an expected type after inference, with a typing certificate on acceptance and a refutation of typing on rejection. |
-| [PCUICConversionDecisionTests.v](Legacy/PCUICConversionDecisionTests.v) | Proof-erasure, proposition-separation and rejection regression proofs. |
-| [PCUICWfEnv.v](Legacy/PCUICWfEnv.v) | Abstract environment API, including certified boolean universe and guard operations. |
-| [PCUICErrors.v](PCUICErrors.v) | Error and result types. |
-| [PCUICSafeChecker.v](Legacy/PCUICSafeChecker.v) | The existing checker interface, still using legacy normalization. |
+## Entry points
 
-The finite comparison functions compute from the supplied normal forms. Their
-correctness uses well-formedness, `DeepNormalizationIn` and the checked telescope
-restrictions. Soundness and completeness now use those same assumptions;
-`coincidence_checked_telescopes` takes the boolean declaration certificate.
-Cofixpoint type shape is derived from `wf_cofixpoint`, including lets.
+- `isconv_normalized` compares supplied computational normalization witnesses.
+- `isconv_template` takes two Template terms with checked PCUIC annotation sources
+  and a constructive normalization procedure.
+- `isconv_term` translates two typed PCUIC terms and calls `isconv_template`.
+- `conversion_answer` returns the boolean verdict.
 
-`compare_typed_terms` and `check_inferred_type` obtain normal forms from the
-computational fields of `DeepNormalizationIn`. They require a supplied normalizer;
-an abstract normalization instance alone is not a standalone executable.
-`check_inferred_type` also requires an inferred type and its typing certificate.
+Success contains `cumulSpec0 typing Σ Γ Conv t u A` evidence. Failure contains a
+refutation of that conversion, both translated terms, and both comparison forms.
+`isconv_term_iff` and `isconv_template_iff` prove the equivalence between acceptance
+and conversion. `isconv_term_answer_independent` proves independence from the
+normalization procedure and the typing certificates for the same source terms. The input typing certificates are supplied by the caller; this
+module does not infer or check their types.
 
-Fix/cofix guards are an explicit supplied dependency. The caller provides
-`abstract_env_guard` through `abstract_env_impl`, together with
-`abstract_env_guard_correct`, which certifies equivalence to the specification's
-`guard` predicate for the represented environment. This covers both acceptance
-and rejection; implementing a concrete guard procedure is outside the checker
-plan.
+The normalizer must return `normalization_result`: term and type normal forms,
+with a `PCUICDeepNormal.normal_derivation` certificate. This computational
+inductive relation has no typing premises. The comparator retains relevance,
+proposition types, eta information, and universe comparison under the environment
+constraints. Comparing raw Template syntax would lose information needed by this
+specification.
 
-These components do not replace the strategy: its intended machine uses
-ordinary weak-head comparison and deep normalization for the irrelevant-case
-test. That machine, type inference, and a concrete environment implementation
-remain to be implemented. `None` from `check_normalized_conversion` reports
-unsupported declarations; `Some false` reports non-conversion.
+## Requirements and scope
 
-OCaml extraction currently hits the installed Rocq development version's
-limitation on sort-polymorphic `Prop` instances. The same failure occurs when
-extracting the existing normal-form comparator alone. Rocq builds and the
-regression proofs pass; an extracted standalone checker is not available yet.
+The typed entry point obtains the type's sort from `annotated_typing_boundary`.
+Acceptance requires `wf Σ` and `Property1 Σ`. Certified rejection also uses the
+existing completeness assumptions `TypingCertificates.DeepNormalizationIn Σ`
+and `Property2App Σ`.
+
+`normalization_function` is an explicit function argument. This module introduces
+no normalization axiom and does not implement that procedure. A closed executable
+still needs a concrete normalizer that constructs computational derivations.
+
+The verdict concerns the retained, checked PCUIC sources. Template currently has
+syntax and translation support, with no independent declarative typing or
+conversion theory. This API therefore operates on certified translations;
+conversion of arbitrary unannotated Template terms, or independence from distinct
+PCUIC sources with the same erasure, is not asserted.
+
+[`PCUICSafeConversionTests.v`](PCUICSafeConversionTests.v) checks sort
+normalization, acceptance and rejection through the proof-producing checker, separation of
+propositional families, proof propositions and binder relevance, and failed
+verdicts. [`PCUICErrors.v`](PCUICErrors.v) provides general checker error types.
