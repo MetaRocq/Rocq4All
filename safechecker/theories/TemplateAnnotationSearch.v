@@ -30,6 +30,11 @@ Defined.
 Definition when_verified {X : Type} (test : bool) (next : test = true -> option X) : option X.
 Proof. destruct test; [exact (next eq_refl)|exact None]. Defined.
 
+(** Read optional data before using its lookup certificate. *)
+Definition from_some {X Y : Type} (reading : option X)
+    (next : forall value, reading = Some value -> option Y) : option Y.
+Proof. destruct reading as [value|]; [exact (next value eq_refl)|exact None]. Defined.
+
 (** This function reads the type determined by the node's annotations. It does
     not validate an arbitrary annotated term. Its correctness lemma requires
     typing, and returns typing at the computed principal type. *)
@@ -684,14 +689,16 @@ Definition check_case_shape ci (p : predicate term) md id :
     option (case_annotation_constraints (Σ := Σ) ci p p.(psort) md id p.(pindices)).
 Proof.
   destruct (Nat.eq_dec md.(ind_npars) ci.(ci_npar)) as [npars|different]; [|exact None].
-  destruct (wf_predicateb md id p) eqn:wfp; [|exact None].
+  refine (when_verified (wf_predicateb md id p) _). intro wfp.
   pose proof (pred := elimP (wf_predicateP md id p) wfp).
   destruct (instance_dec (Σ := Σ) md.(ind_universes) p.(puinst)) as [instance|invalid]; [|exact None].
   destruct (context_names_dec p.(pcontext) (ind_predicate_context ci.(ci_ind) md id)) as [names|invalid]; [|exact None].
-  destruct (is_allowed_elimination id.(ind_kelim) p.(psort)) eqn:elim; [|exact None].
+  refine (when_verified (is_allowed_elimination id.(ind_kelim) p.(psort)) _). intro elim.
   destruct (Classes.eq_dec (relevance_of_sort p.(psort)) ci.(ci_relevance)) as [rel|invalid]; [|exact None].
-  destruct (isCoFinite md.(ind_finite)) eqn:finite; [exact None|].
-  destruct (eta_record id) eqn:eta; [exact None|].
+  refine (when_verified (negb (isCoFinite md.(ind_finite))) _). intro finite_test.
+  assert (finite : isCoFinite md.(ind_finite) = false) by now apply negb_true_iff.
+  refine (when_verified (negb (eta_record id)) _). intro eta_test.
+  assert (eta : eta_record id = false) by now apply negb_true_iff.
   refine (Some _). constructor; assumption || reflexivity.
 Defined.
 End CaseShapeChecking.
@@ -798,7 +805,7 @@ Proof.
   | tFix ds n => _
   | tCoFix ds n => _
   | _ => None end).
-  - destruct (nth_error Γ n) as [d|] eqn:lookup; [|exact None].
+  - refine (from_some (nth_error Γ n) _). intros d lookup.
     refine (Some (existT _ (lift0 (S n) d.(decl_type)) _)). now eapply type_Rel.
   - destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [valid|invalid]; [|exact None].
     refine (Some (existT _ (tSort (Sort.super s)) _)). now apply type_Sort.
@@ -839,12 +846,12 @@ Proof.
     destruct (V Γ hwΓ a) as [inferred_a|]; [|exact None].
     destruct (C hA inferred_a) as [ha|]; [|exact None].
     refine (Some (existT _ (subst0 [a] B) _)). now eapply type_App.
-  - destruct (lookup_constant Σ c) as [decl|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_constant Σ c) _). intros decl lookup.
     assert (hd : declared_constant Σ c decl).
     { apply declared_constant_from_gen. now apply lookup_constant_declared_gen. }
     destruct (instance_dec (Σ := Σ) decl.(cst_universes) u) as [hu|invalid]; [|exact None].
     refine (Some (existT _ decl.(cst_type)@[u] _)). now eapply type_Const.
-  - destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_inductive Σ ind) _). intros [md id] lookup.
     assert (hd : declared_inductive Σ ind md id).
     { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
     destruct (instance_dec (Σ := Σ) md.(ind_universes) u) as [hu|invalid]; [|exact None].
@@ -853,7 +860,7 @@ Proof.
     { rw List.rev_involutive. exact (conv_boundary_ind_telescope (wfΣ := wfΣ) hwΓ hd hu).1. }
     destruct (Args #|Δ| Γ hwΓ (List.rev Δ) hwΔ args) as [typed|]; [|exact None].
     refine (Some (existT _ (tSort id.(ind_sort)@[u]) _)). now eapply type_Ind.
-  - destruct (lookup_constructor Σ ind k) as [[[md id] cd]|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_constructor Σ ind k) _). intros [[md id] cd] lookup.
     assert (hd : declared_constructor Σ (ind,k) md id cd).
     { apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen. }
     destruct (instance_dec (Σ := Σ) md.(ind_universes) u) as [hu|invalid]; [|exact None].
@@ -862,7 +869,7 @@ Proof.
     { rw List.rev_involutive. exact (conv_boundary_cstr_telescope (wfΣ := wfΣ) hwΓ hd hu). }
     destruct (Args #|Δ| Γ hwΓ (List.rev Δ) hwΔ args) as [typed|]; [|exact None].
     refine (Some (existT _ (cstr_node_type ind md cd u args) _)). now eapply type_Construct.
-  - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_inductive Σ ci.(ci_ind)) _). intros [md id] lookup.
     assert (hd : declared_inductive Σ ci.(ci_ind) md id).
     { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
     destruct (check_case_shape (Σ := Σ) ci p md id) as [shape|]; [|exact None].
@@ -888,7 +895,7 @@ Proof.
     eapply type_Case; [exact hd|exact hret|exact hc|exact side| |].
     + now constructor.
     + exact (case_type_sorting (wfΣ := wfΣ) hd hret side hc).
-  - destruct (lookup_projection Σ p) as [[[[md id] cd] pd]|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_projection Σ p) _). intros [[[md id] cd] pd] lookup.
     destruct (Nat.eq_dec md.(ind_npars) p.(proj_npars)) as [npars|invalid]; [|exact None].
     assert (hd : declared_projection Σ p md id cd pd).
     { apply declared_projection_from_gen. eapply lookup_projection_declared_gen; eassumption. }
@@ -907,7 +914,7 @@ Proof.
     { rw List.rev_involutive. exact (inductive_parameters_wf wfΣ hwΓ (proj1 (proj1 hd)) hu). }
     destruct (Args #|P| Γ hwΓ (List.rev P) hwP args) as [typedPars|]; [|exact None].
     destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [validSort|invalid]; [|exact None].
-    destruct (normal_sort_eqb Σ (subst_instance_sort u pd.(proj_sort)) s) eqn:equal; [|exact None].
+    refine (when_verified (normal_sort_eqb Σ (subst_instance_sort u pd.(proj_sort)) s) _). intro equal.
     pose proof (hT := declared_projection_sorting (wfΣ := wfΣ) hd hc length typedPars).
     pose proof (hT' := align_type_sort wfΣ hT validSort equal).
     refine (Some (existT _ (subst0 (c :: List.rev args) pd.(proj_type)@[u]) _)).
@@ -917,15 +924,15 @@ Proof.
     destruct (validate_definitions wfΣ hInj hNorm hApp normalize conversion_budget head_fuel V
       Γ hwΓ (fix_context ds) hwΞ ds) as [[types bodies]|]; [|exact None].
     destruct (guard_decision Fix Γ ds) as [guarded|invalid]; [|exact None].
-    destruct (nth_error ds n) as [d|] eqn:lookup; [|exact None].
-    destruct (wf_fixpoint Σ ds) eqn:wfFix; [|exact None].
+    refine (from_some (nth_error ds n) _). intros d lookup.
+    refine (when_verified (wf_fixpoint Σ ds) _). intro wfFix.
     refine (Some (existT _ d.(dtype) _)). now eapply type_Fix.
   - destruct (W Γ hwΓ (fix_context ds)) as [hwΞ|]; [|exact None].
     destruct (validate_definitions wfΣ hInj hNorm hApp normalize conversion_budget head_fuel V
       Γ hwΓ (fix_context ds) hwΞ ds) as [[types bodies]|]; [|exact None].
     destruct (guard_decision CoFix Γ ds) as [guarded|invalid]; [|exact None].
-    destruct (nth_error ds n) as [d|] eqn:lookup; [|exact None].
-    destruct (wf_cofixpoint Σ ds) eqn:wfFix; [|exact None].
+    refine (from_some (nth_error ds n) _). intros d lookup.
+    refine (when_verified (wf_cofixpoint Σ ds) _). intro wfFix.
     refine (Some (existT _ d.(dtype) _)). now eapply type_CoFix.
 Defined.
 End KernelMetadataSearch.
