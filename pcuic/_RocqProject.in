@@ -96,4 +96,5 @@ theories/Conversion/PCUICComputationalReductionTyping.v
 theories/Conversion/PCUICComputationalNormalComparison.v
 theories/Conversion/PCUICAlphaCase.v
 theories/Conversion/PCUICNormalComplete.v
+theories/Conversion/PCUICNormalComparisonEquivalence.v
 theories/PCUICCaseInstantiation.v
