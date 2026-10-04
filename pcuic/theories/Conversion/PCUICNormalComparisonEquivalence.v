@@ -81,8 +81,6 @@ Qed.
 
 End Equivalence.
 
-Print Assumptions certified_normal_comparison_iff.
-Print Assumptions normal_derivation_comparison_iff.
 
 (** A computational projection step can be certified from source typing.
     The source and constructor instances are compared, and parameters may be
@@ -113,5 +111,3 @@ Proof.
     exact (normal_form_eqb_sym Σ _ _ eu).
   - exact eu.
 Qed.
-
-Print Assumptions certify_computational_projection_step.

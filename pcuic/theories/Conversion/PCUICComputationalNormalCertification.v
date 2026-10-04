@@ -724,5 +724,3 @@ Proof.
   exact (ComputationalCertification.computational_derivation_certification
     wfΣ hInj hn hA ht).
 Qed.
-
-Print Assumptions computational_normal_certification.
