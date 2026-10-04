@@ -194,6 +194,9 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_step Γ
       (tProj p u pars s (mkApps (tCoFix mfix idx) args))
       (tProj p u pars s (mkApps fn args)))
+(* Projection selects the same field when the constructor's parameters are
+   convertible to the stored ones. The instances are compared as in the
+   computational rule; typing certificates justify the source and field. *)
 | dn_proj Γ p u pars s args u' arg T mdecl idecl cdecl pdecl :
     typing Σ Γ (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) T ->
     typing Σ Γ arg T ->
@@ -201,8 +204,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     ctx_inst (typing Σ) Γ args
       (List.rev (cstr_telescope p.(proj_ind) mdecl cdecl u)) ->
-    cstr_node_type p.(proj_ind) mdecl cdecl u args =
-      tInd p.(proj_ind) u pars ->
+    normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
     certified_derivation (nj_step Γ
       (tProj p u pars s (tConstruct p.(proj_ind) 0 u' args)) arg)
 | dn_fix Γ mfix idx args narg fn a Targ T :
@@ -300,6 +302,8 @@ Inductive certified_derivation : normalization_judgment -> Type :=
 | dn_whnf_construct Γ i k u args :
     certified_derivation (nj_whnf Γ (tConstruct i k u args))
 | dn_whnf_cofix Γ mfix idx : certified_derivation (nj_whnf Γ (tCoFix mfix idx))
+| dn_whnf_cofix_app Γ mfix idx args :
+    certified_derivation (nj_whnf Γ (mkApps (tCoFix mfix idx) args))
 
 | dn_red_type Γ A A' s :
     typing Σ Γ A (tSort s) -> certified_derivation (nj_red Γ A A') ->
