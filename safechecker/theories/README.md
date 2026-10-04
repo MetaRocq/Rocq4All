@@ -56,6 +56,14 @@ correctness, `isconv_term_view_agrees` proves agreement with the deep checker, a
 `isconv_term_view_budget_independent` proves that changing the budget cannot
 change the boolean verdict. Errors retain the original translated input terms.
 
+`isconv_translated_terms_view_iff` states the translated-term specification
+explicitly: checking `translate_typed ht` against `translate_typed hu` succeeds
+exactly when `cumulSpec0 typing Σ Γ Conv t u A` holds. `isconv_view_at_iff`
+gives the same result with a supplied type sort, and
+`isconv_term_view_rejection_iff` characterizes rejection as a refutation of
+`cumulSpec0`. These use `<~>` (maps in both directions), since declarative
+conversion contains evidence in `Type`.
+
 [`PCUICSafeConversionViewTests.v`](PCUICSafeConversionViewTests.v) checks fast
 acceptance with an arbitrary normalization backend left unevaluated, shallow
 reduction targets, preservation of binder bodies and arguments, the distinction

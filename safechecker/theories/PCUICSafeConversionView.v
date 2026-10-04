@@ -270,6 +270,33 @@ Proof.
   - exfalso. exact (no hc).
 Qed.
 
+(** Equivalence also holds when the caller supplies the sort of the common
+    type instead of recovering it through typing validity. *)
+Theorem isconv_view_at_iff budget normalize {Γ t u A s}
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
+    (hAs : typing Σ Γ A (tSort s)) :
+  (conversion_answer (isconv_view_at budget normalize ht hu hAs) = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  split; [apply conversion_result_sound|].
+  intro hc. destruct (isconv_view_at budget normalize ht hu hAs) as [yes|e no]; cbn.
+  - reflexivity.
+  - exfalso. exact (no hc).
+Qed.
+
+(** Rejection is exactly the absence of declarative conversion, rather than
+    exhaustion of the optimization budget or failure of a shallow check. *)
+Theorem isconv_term_view_rejection_iff budget normalize {Γ t u A}
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u A) :
+  (conversion_answer (isconv_term_view budget normalize ht hu) = false) <~>
+  (cumulSpec0 typing Σ Γ Conv t u A -> False).
+Proof.
+  split; [apply conversion_result_rejects|].
+  intro no. destruct (isconv_term_view budget normalize ht hu) as [yes|e rejected]; cbn.
+  - exfalso. exact (no yes).
+  - reflexivity.
+Qed.
+
 Theorem isconv_template_view_iff budget normalize {Γ A v w}
     (left : typed_translation (Σ := Σ) Γ A v)
     (right : typed_translation (Σ := Σ) Γ A w) :
@@ -279,6 +306,16 @@ Proof.
   exact (isconv_term_view_iff budget normalize
     left.(translation_typing) right.(translation_typing)).
 Qed.
+
+(** Fully expanded specification for the Template translations of two
+    well-typed PCUIC terms. The right side is the original [cumulSpec0]
+    judgment, with no intermediate conversion alias. *)
+Theorem isconv_translated_terms_view_iff budget normalize {Γ t u A}
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u A) :
+  (conversion_answer (isconv_template_view budget normalize
+    (translate_typed ht) (translate_typed hu)) = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof. exact (isconv_term_view_iff budget normalize ht hu). Qed.
 
 Theorem isconv_term_view_agrees budget normalize {Γ t u A}
     (ht : typing Σ Γ t A) (hu : typing Σ Γ u A) :
