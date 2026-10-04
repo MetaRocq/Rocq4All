@@ -1417,25 +1417,20 @@ Proof.
   - rw !length_map. exact hlen.
 Qed.
 
-(** The projection of a constructor.  The walk over the constructor's
-    arguments travels by [ctx_inst_nren] over a telescope the renaming fixes,
-    and the equation between the node's type and the scrutinee's is renamed by
-    [rename_cstr_node_type]. *)
+(** The constructor telescope travels by [ctx_inst_nren]. Renaming preserves
+    the universe instances compared by the projection rule. *)
 Lemma ren_proj {pr u pars s u' args arg T md id cd pd} :
   typing Σ Γ (tProj pr u pars s (tConstruct pr.(proj_ind) 0 u' args)) T ->
   typing Σ Γ arg T ->
   nth_error args (pr.(proj_npars) + pr.(proj_arg)) = Some arg ->
   declared_projection Σ pr md id cd pd ->
   ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope pr.(proj_ind) md cd u)) ->
-  cstr_node_type pr.(proj_ind) md cd u args = tInd pr.(proj_ind) u pars ->
+  normal_form_eqb Σ (normal_instance u) (normal_instance u') = true ->
   certified_derivation Σ (nj_step Δ
     (rename g (tProj pr u pars s (tConstruct pr.(proj_ind) 0 u' args)))
     (rename g arg)).
 Proof.
-  intros ht harg hnth hd hci enode.
-  assert (hlen : #|args| = context_assumptions
-                             (cstr_telescope pr.(proj_ind) md cd u)).
-  { rw (ctx_inst_length hci) context_assumptions_rev //. }
+  intros ht harg hnth hd hci eu.
   cbn [rename].
   eapply dn_proj.
   - pose proof (h := nren_typing hr ht). cbn in h. exact h.
@@ -1444,7 +1439,7 @@ Proof.
   - exact hd.
   - rw -(rename_cstr_telescope g (proj1 hd)).
     exact (ctx_inst_nren hr hci).
-  - rw -(rename_cstr_node_type g (proj1 hd) hlen) enode //.
+  - exact eu.
 Qed.
 
 (** A binder's judgement travels by the typing inside it; a renaming fixes
@@ -2221,6 +2216,7 @@ Proof.
     cbn [nj_ctx nj_rename nj_rename_goal] in *.
   all: try solve [ren_prelude hr; econstructor; eauto].
   all: try solve [cbn [rename]; rw rename_subst10; econstructor].
+  all: try solve [rw rename_mkApps; cbn [rename]; apply dn_whnf_cofix_app].
   all: try solve [eauto 6 with certrename].
   all: try solve [eapply (ren_normal_neutral hr); eauto 6 with certnren].
   all: try solve [eapply (ren_rel hr); eauto 6 with certnren].

@@ -12,6 +12,8 @@
 The computational relation reads structural information and normalized
 annotations. Source typing is supplied to its correctness theorems. The
 certified relation records typing evidence in its derivations.
+Both relations recognize cofixpoints applied to arguments as weak-head
+normal forms.
 
 ## Proof erasure and relevance
 
@@ -53,10 +55,10 @@ For certified derivations, this uses the four completeness assumptions.
 For computational `normal_derivation`, the theorem additionally requires
 source typings, type sortings, and `ComputationalNormalCertification`.
 This last contract transfers the supplied computational forms to certified
-derivations and remains an explicit assumption. The checked projection
-obstruction in the same file shows a mismatch in this contract: certified
-projection reduction requires literal parameter alignment, whereas
-computational projection reduction permits convertible parameters.
+derivations and remains an explicit assumption.
+`certify_computational_projection_step` proves the projection step of this
+bridge from source typing, `wf Σ`, and `Property1`. Both reduction relations
+compare universe instances and permit convertible parameters.
 
 ## Renaming and context transport
 

@@ -522,7 +522,8 @@ Definition whnf_no_step : Type :=
 Lemma whnf_no_step_of_whne : whne_no_step -> whnf_no_step.
 Proof.
   intros hne Γ t u h hs. depelim h; [now eapply hne|..].
-  all: pose proof (step_not_value_former _ _ _ hs) as hv; discriminate hv.
+  all: try (pose proof (step_not_value_former _ _ _ hs) as hv; discriminate hv).
+  exact (step_not_mkApps_cofix _ _ _ _ _ hs).
 Qed.
 
 Definition red_whnf_property (j : normalization_judgment) : Type :=
@@ -898,6 +899,7 @@ Lemma irrelevant_iota_not_whnf_local
   whnf Σ Γ (tCase ci p c brs) -> False.
 Proof.
   intros luniq runiq eguard hw. depelim hw.
+  all: try head_absurd.
   - exact (irrelevant_iota_not_whne_local d nl nr
       luniq runiq eguard hw).
 Qed.
@@ -927,7 +929,7 @@ Lemma relevant_iota_not_whnf
   whnf Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) ->
   False.
 Proof.
-  intros hd hr hw. depelim hw.
+  intros hd hr hw. depelim hw; try head_absurd.
   depelim hw.
   all: try (pose proof (whne_not_value_former _ _ hw) as hv;
     discriminate hv).
@@ -941,7 +943,7 @@ Lemma constructor_projection_not_whnf Γ p u pars s u' args :
   whnf Σ Γ (tProj p u pars s
     (tConstruct p.(proj_ind) 0 u' args)) -> False.
 Proof.
-  intro hw. depelim hw. depelim hw.
+  intro hw. depelim hw; try head_absurd. depelim hw.
   all: try (pose proof (whne_not_value_former _ _ hw) as hv;
     discriminate hv).
   all: try head_absurd.
@@ -950,7 +952,7 @@ Qed.
 Lemma cofix_projection_not_whnf Γ p u pars s mfix idx args :
   whnf Σ Γ (tProj p u pars s (mkApps (tCoFix mfix idx) args)) -> False.
 Proof.
-  intro hw. depelim hw. depelim hw.
+  intro hw. depelim hw; try head_absurd. depelim hw.
   all: try (now eapply whne_not_mkApps_cofix; eassumption).
   all: try head_absurd.
 Qed.
@@ -961,7 +963,7 @@ Lemma relevant_cofix_case_not_whnf
   id.(ind_relevance) = Relevant ->
   whnf Σ Γ (tCase ci p (mkApps (tCoFix mfix idx) args) brs) -> False.
 Proof.
-  intros hd hr hw. depelim hw. depelim hw.
+  intros hd hr hw. depelim hw; try head_absurd. depelim hw.
   all: try (now eapply whne_not_mkApps_cofix; eassumption).
   all: try (exact (relevance_absurd hd (ic_declared d) hr
     (ic_relevance d))).
@@ -976,7 +978,7 @@ Lemma relevant_case_not_whnf_of_scrutinee
   (whnf Σ Γ c -> False) ->
   whnf Σ Γ (tCase ci p c brs) -> False.
 Proof.
-  intros hd hr hc hw. depelim hw. depelim hw.
+  intros hd hr hc hw. depelim hw; try head_absurd. depelim hw.
   all: try (exact (relevance_absurd hd (ic_declared d) hr
     (ic_relevance d))).
   all: try (exact (relevance_absurd hd d hr e)).
@@ -988,7 +990,7 @@ Lemma projection_not_whnf_of_scrutinee Γ p u pars s c :
   (whnf Σ Γ c -> False) ->
   whnf Σ Γ (tProj p u pars s c) -> False.
 Proof.
-  intros hc hw. depelim hw. depelim hw.
+  intros hc hw. depelim hw; try head_absurd. depelim hw.
   all: try (exact (hc (dn_whnf_ne Σ Γ c hw))).
   all: try head_absurd.
 Qed.
@@ -996,7 +998,7 @@ Qed.
 Lemma beta_not_whnf Γ na sa sb A B na' sa' sb' A' B' b a :
   whnf Σ Γ (tApp na sa sb A B (tLambda na' sa' sb' A' B' b) a) -> False.
 Proof.
-  intro hw. depelim hw. depelim hw.
+  intro hw. depelim hw; try head_absurd. depelim hw.
   all: try (pose proof (whne_not_value_former _ _ hw) as hv;
     discriminate hv).
   all: try head_absurd.
@@ -1005,14 +1007,18 @@ Qed.
 Lemma zeta_not_whnf Γ na sb b B t T :
   whnf Σ Γ (tLetIn na sb b B t T) -> False.
 Proof.
-  intro hw. depelim hw. depelim hw.
+  intro hw. depelim hw; try head_absurd. depelim hw.
   all: try head_absurd.
 Qed.
 
 Lemma application_whnf_function Γ na sa sb A B f a :
   whnf Σ Γ (tApp na sa sb A B f a) -> whnf Σ Γ f.
 Proof.
-  intro hw. depelim hw. depelim hw.
+  intro hw. depelim hw.
+  2:{ pose proof (mkApps_tApp_inj (tCoFix mfix idx) args
+        (mk_app_annot na sa sb A B a) f eq_refl (eq_sym H)) as [-> _].
+      apply dn_whnf_cofix_app. }
+  depelim hw.
   - exact (dn_whnf_ne Σ Γ f hw).
   - pose proof (mkApps_tApp_inj (tFix mfix idx) args
       (mk_app_annot na sa sb A B a) f eq_refl (eq_sym H)) as [-> _].
@@ -1049,7 +1055,7 @@ Lemma delta_not_whnf Γ c u decl body :
   declared_constant Σ c decl -> decl.(cst_body) = Some body ->
   whnf Σ Γ (tConst c u) -> False.
 Proof.
-  intros hd hb hw. depelim hw. depelim hw.
+  intros hd hb hw. depelim hw; try head_absurd. depelim hw.
   all: try head_absurd.
   pose proof hd as dg. pose proof d as dg0.
   unshelve eapply declared_constant_to_gen in dg, dg0; tea.
@@ -2750,11 +2756,12 @@ Proof.
     eassumption].
   all: try solve [intro hw; eapply projection_not_whnf_of_scrutinee;
     eassumption].
-  all: try solve [intro hw; depelim hw; depelim hw;
+  all: try solve [intro hw; depelim hw; try head_absurd; depelim hw;
     try head_absurd; congruence].
   all: try solve [intros u hu;
     pose proof (step_not_value_former _ _ _ hu) as hv;
     discriminate hv].
+  all: try solve [intros u hu; exact (step_not_mkApps_cofix _ _ _ _ _ hu)].
   all: try solve [intros u hu; depelim hu; congruence].
   all: try solve [intros v hns hr hv; depelim hr;
     [reflexivity|exfalso; eauto]].
