@@ -12,3 +12,4 @@ theories/TemplateBidirectional.v
 theories/TemplateBidirectionalTests.v
 theories/TemplateAnnotationSearch.v
 theories/TemplateAnnotationSearchTests.v
+theories/TemplateAnnotationCompleteness.v
