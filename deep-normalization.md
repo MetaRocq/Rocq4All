@@ -53,9 +53,11 @@ cumulSpec0 typing Σ Γ Conv t u A
 
 For certified derivations, this uses the four completeness assumptions.
 For computational `normal_derivation`, the theorem additionally requires
-source typings, type sortings, and `ComputationalNormalCertification`.
-This last contract transfers the supplied computational forms to certified
-derivations and remains an explicit assumption.
+source typings and type sortings.
+[PCUICComputationalNormalCertification.v](pcuic/theories/Conversion/PCUICComputationalNormalCertification.v)
+proves `ComputationalNormalCertification` by induction on the computational
+derivation under `wf Σ` and `Property1`. It recovers the typing evidence for
+certified derivations while preserving both supplied normal forms.
 `certify_computational_projection_step` proves the projection step of this
 bridge from source typing, `wf Σ`, and `Property1`. Both reduction relations
 compare universe instances and permit convertible parameters.
