@@ -41,6 +41,20 @@ The completeness theorem is in
 See [the assumptions overview](PLAN.md#assumptions) for the foundational
 contracts.
 
+[PCUICNormalComparisonEquivalence.v](pcuic/theories/Conversion/PCUICNormalComparisonEquivalence.v)
+states both directions together using the type-valued equivalence `<~>`:
+
+```coq
+(normal_form_eqb Σ n m = true) <~>
+cumulSpec0 typing Σ Γ Conv t u A
+```
+
+For certified derivations, this uses the four completeness assumptions.
+For computational `normal_derivation`, the theorem additionally requires
+source typings, type sortings, and `ComputationalNormalCertification`.
+This last contract transfers the supplied computational forms to certified
+derivations and remains an explicit assumption.
+
 ## Renaming and context transport
 
 [PCUICNormalRenaming.v](pcuic/theories/Conversion/PCUICNormalRenaming.v)
