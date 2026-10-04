@@ -6,3 +6,5 @@
 theories/PCUICErrors.v
 theories/PCUICSafeConversion.v
 theories/PCUICSafeConversionTests.v
+theories/PCUICSafeConversionView.v
+theories/PCUICSafeConversionViewTests.v
