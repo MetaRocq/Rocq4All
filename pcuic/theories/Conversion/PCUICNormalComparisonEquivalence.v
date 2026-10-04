@@ -8,9 +8,8 @@
     [normal_derivation_comparison_iff] states the equivalence for the
     computational [normal_derivation]. Besides well-formedness,
     normalization existence, [Property1], and [Property2App], its completeness
-    direction assumes [ComputationalNormalCertification]: a well-typed
-    computational normalization can be certified with the same forms.
-    This bridge remains an explicit hypothesis.
+    direction uses [computational_normal_certification] to recover certified
+    derivations with the same forms from the supplied typing evidence.
     [certify_computational_projection_step] certifies computational projection
     reduction from source typing, including convertible parameters.
 
@@ -26,22 +25,10 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGloba
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound PCUICNormalComplete PCUICComputationalNormalSound
-  PCUICComputationalNormalComparison.
+  PCUICComputationalNormalComparison PCUICComputationalNormalCertification.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
-
-(** Certification preserves both the term form and its recorded type form.
-    Source typing and sorting are external premises of the computational
-    relation. This contract does not assert normalization existence. *)
-Definition ComputationalNormalCertification
-    {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ t A n nA s,
-    typing Σ Γ t A ->
-    typing Σ Γ A (tSort s) ->
-    PCUICDeepNormal.normal_derivation Σ
-      (PCUICDeepNormal.nj_normal Γ t n A nA s) ->
-    TypingCertificates.deep_normal Σ Γ t n A nA s.
 
 Section Equivalence.
 Context {cf : checker_flags} {Σ : global_env_ext}.
@@ -65,9 +52,8 @@ Qed.
 
 (** Equivalence for two well-typed terms and their supplied computational
     normalizations. The stored type sorts are justified by the two sorting
-    premises. The certification bridge is required for completeness. *)
+    premises. Certification is obtained from well-formedness and [Property1]. *)
 Theorem normal_derivation_comparison_iff
-    (hCert : ComputationalNormalCertification Σ)
     {Γ t u A n m nA mA s s'}
     (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
     (hAs : typing Σ Γ A (tSort s))
@@ -89,8 +75,8 @@ Proof.
     + exact hu.
   - exact (deep_normal_comparison_complete wfΣ hNorm hInj hApp
       Γ t u A n m nA mA s s'
-      (hCert Γ t A n nA s ht hAs hn)
-      (hCert Γ u A m mA s' hu hAs' hm)).
+      (computational_normal_certification wfΣ hInj Γ t A n nA s ht hAs hn)
+      (computational_normal_certification wfΣ hInj Γ u A m mA s' hu hAs' hm)).
 Qed.
 
 End Equivalence.
