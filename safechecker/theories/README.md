@@ -122,13 +122,47 @@ does not assert independent Template declarative conversion.
 readback trace. `recover_for_conversion` additionally packages a
 `typed_translation` for the safe conversion interface.
 
-These are inductive elaboration judgments, not an executable function searching
-for derivations. The module does not prove that independently Template-typed
-terms always admit a derivation: an independent Template typing theory is not
-present in this repository. It works over an already annotated global environment
-and local context. Primitive values have no active PCUIC typing rules here and
-are consequently outside this recovery specification. The existing normalization
-and comparison dependencies remain explicit parameters.
+[`TemplateAnnotationSearch.v`](TemplateAnnotationSearch.v) supplies executable
+inference and checking over the active constructors. `infer_template` constructs
+annotations, `check_template` checks an already annotated expected type, and
+`search_for_conversion` packages a checked result for the safe conversion
+interface. No typing certificate for the input term is required. Missing sorts
+are read from the inferred type's annotations; typing-boundary proofs justify
+these readings without supplying the computed fields. `validate_annotations`
+checks cached metadata, contexts, branches, fixpoints and cofixpoints.
+
+Inference exposes visible type heads before reducing and uses the certified
+normalizer for other heads. Checking tests syntactic equality before conversion.
+Arguments are checked along dependent telescopes, substituting both arguments
+and let-bound declarations. Saturated inductive and constructor applications
+are recovered directly. Casts are checked and removed, and bare global heads
+are eta expanded over their declaration telescopes. Cases and recursive
+functions reconstruct their cached declarations and then validate the resulting
+annotated term. Successful searches include PCUIC typing and a
+`template_adaptation` readback proof; `inference_search_sound` and
+`checking_search_sound` expose those guarantees.
+
+The checker uses this fork's rules: the checker flag selects Prop or SProp,
+relevance follows the selected sort, and type changes use conversion. Primitive
+values have no active PCUIC typing rules and cannot be recovered. Global
+environments and local contexts must already be annotated and well formed.
+The normalization and comparison dependencies remain explicit parameters. The
+kernel guard predicate is abstract, so checking recursive definitions also
+requires a decision procedure for that predicate. Search fuel bounds recursive
+inference and metadata validation. An unsuccessful search is not a proof of
+untypability; increasing the fuel can change its outcome.
+
+Completeness against independent Template typing is not established. The
+repository still lacks an independent Template typing and conversion theory
+matching this fork, including a relation between Template guards and the kernel
+guards after cast removal and eta expansion. The executable search's typing
+certificates establish soundness, not that every independently Template-typed
+input has a successful search.
+
+[`TemplateAnnotationSearchTests.v`](TemplateAnnotationSearchTests.v) evaluates
+inference on variables, lambdas, applications, let bindings and checked casts
+with abstract normalizer and guard backends. It also checks missing variables,
+fuel exhaustion, relevance rejection and the exclusive Prop/SProp flag.
 
 [`TemplateBidirectionalTests.v`](TemplateBidirectionalTests.v) constructs
 annotation recovery derivations for an identity, an application, checked cast

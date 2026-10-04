@@ -311,7 +311,7 @@ Defined.
 Lemma recovered_product_codom {Γ na sA sB A B U}
     (ht : typing Σ Γ (tProd na sA sB A B) U) :
   typing Σ (Γ ,, vass na sA A) B (tSort sB).
-Proof. depind ht; eauto. Qed.
+Proof using Type. clear wfΣ hInj hNorm hApp normalize conversion_budget. depind ht; eauto. Qed.
 
 Definition recovery_statement (j : elaboration_judgment) : Type :=
   match j with

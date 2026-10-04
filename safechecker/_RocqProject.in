@@ -10,3 +10,5 @@ theories/PCUICSafeConversionView.v
 theories/PCUICSafeConversionViewTests.v
 theories/TemplateBidirectional.v
 theories/TemplateBidirectionalTests.v
+theories/TemplateAnnotationSearch.v
+theories/TemplateAnnotationSearchTests.v
