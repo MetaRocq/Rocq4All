@@ -25,6 +25,11 @@ Proof.
   - right. intro h. pose proof (introT spec h) as contra. discriminate contra.
 Defined.
 
+(** Continue after a successful boolean test, passing its verification only
+    to the certificate-producing continuation. *)
+Definition when_verified {X : Type} (test : bool) (next : test = true -> option X) : option X.
+Proof. destruct test; [exact (next eq_refl)|exact None]. Defined.
+
 (** This function reads the type determined by the node's annotations. It does
     not validate an arbitrary annotated term. Its correctness lemma requires
     typing, and returns typing at the computed principal type. *)
@@ -177,19 +182,29 @@ Proof.
   end red).
 Defined.
 
+(** A type reader supplies data separately from its correctness certificates.
+    Head exposure works for any such reader, including [principal_type]. *)
+Definition certified_reader_sort (head_fuel : nat) {Γ t} (reading : option term)
+    (correct : forall T, reading = Some T -> typing Σ Γ t T) :
+    option ({ s : sort & typing Σ Γ t (tSort s) }).
+Proof.
+  destruct reading as [T|]; [|exact None].
+  pose proof (hT := correct T eq_refl).
+  destruct (certified_type_head wfΣ normalize head_fuel hT) as [u red].
+  exact (match u as u0 return whred Σ Γ T u0 -> option ({ s : sort & typing Σ Γ t (tSort s) }) with
+  | tSort s => fun red => Some (existT _ s (transport_reduced_type hT red))
+  | _ => fun _ => None end red).
+Defined.
+
 (** Read the assigned type's sort from its annotations. Typing boundaries are
     used only to justify that reading, never to choose the returned sort. *)
 Definition computed_assigned_sort (head_fuel : nat) {Γ t A} (ht : typing Σ Γ t A) :
     option ({ s : sort & typing Σ Γ A (tSort s) }).
 Proof.
-  destruct (principal_type Σ Γ A) as [T|] eqn:computed; [|exact None].
-  assert (hT : typing Σ Γ A T).
-  { destruct (annotated_typing_boundary (wfΣ := wfΣ) ht) as [s hA].
-    exact (principal_type_typing wfΣ hA computed). }
-  destruct (certified_type_head wfΣ normalize head_fuel hT) as [u red].
-  exact (match u as u0 return whred Σ Γ T u0 -> option ({ s : sort & typing Σ Γ A (tSort s) }) with
-  | tSort s => fun red => Some (existT _ s (transport_reduced_type hT red))
-  | _ => fun _ => None end red).
+  refine (certified_reader_sort head_fuel (principal_type Σ Γ A) _).
+  intros T computed.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) ht) as [s hA].
+  exact (principal_type_typing wfΣ hA computed).
 Defined.
 
 Definition inferred_term (Γ : context) (raw : Ast.term) : Type :=
@@ -267,7 +282,7 @@ Proof.
   - assert (ha : typing Σ Γ t A) by now rw -same.
     exact (Some (existT _ t (ha, readback))).
   - destruct (computed_assigned_sort wfΣ hInj normalize head_fuel ht) as [[sI hI']|]; [|exact None].
-    destruct (normal_sort_eqb Σ sI s) eqn:equal; [|exact None].
+    refine (when_verified (normal_sort_eqb Σ sI s) _). intro equal.
     pose proof (hIA := align_type_sort hI' (typing_wf_sort wfΣ expected) equal).
     destruct (isconv_term_view wfΣ hInj hNorm hApp conversion_budget normalize hIA expected)
       as [conv|error no]; [|exact None].
@@ -584,7 +599,7 @@ Proof.
   destruct (Classes.eq_dec s' s) as [same|different].
   - refine (Some _). now rw -same.
   - destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [valid|invalid]; [|exact None].
-    destruct (normal_sort_eqb Σ s' s) eqn:equal; [|exact None].
+    refine (when_verified (normal_sort_eqb Σ s' s) _). intro equal.
     exact (Some (align_type_sort wfΣ ht valid equal)).
 Defined.
 

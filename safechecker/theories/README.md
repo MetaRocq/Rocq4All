@@ -152,12 +152,25 @@ requires a decision procedure for that predicate. Search fuel bounds recursive
 inference and metadata validation. An unsuccessful search is not a proof of
 untypability; increasing the fuel can change its outcome.
 
+[`TemplateAnnotationCompleteness.v`](TemplateAnnotationCompleteness.v) proves
+completeness of sort and product exposure, inferred-term checking, and the
+metadata checks used for contexts, dependent arguments, recursive definitions
+and case branches. The metadata traversal lemmas take successful recursive
+checks of their component types and bodies as induction hypotheses. They do
+not assert completeness of the entire fuel-bounded search. Once inference
+succeeds at an expected type, checking succeeds and retains its annotations.
+
+`template_guard_compatibility` is the explicit condition on a source guard:
+it must be preserved by the declaration and definition adaptations recorded
+in the readback relation. Under this condition, the kernel guard decision
+cannot reject the recovered definitions. This hypothesis concerns guards;
+it supplies neither typing certificates nor successful search results.
+
 Completeness against independent Template typing is not established. The
-repository still lacks an independent Template typing and conversion theory
-matching this fork, including a relation between Template guards and the kernel
-guards after cast removal and eta expansion. The executable search's typing
-certificates establish soundness, not that every independently Template-typed
-input has a successful search.
+repository still needs an independent Template typing and conversion theory
+matching this fork, followed by a proof that every source typing derivation
+has a successful annotation search with sufficient fuel. The component
+completeness lemmas and explicit guard condition are available for that proof.
 
 [`TemplateAnnotationSearchTests.v`](TemplateAnnotationSearchTests.v) evaluates
 inference on variables, lambdas, applications, let bindings and checked casts
