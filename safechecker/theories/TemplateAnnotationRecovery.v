@@ -5,7 +5,8 @@
     Recovery covers every constructor of that judgment, including mutual
     fixpoints and cofixpoints.  Its result is typed at the reference type and
     convertible to the reference term; readback records cast removal and
-    eta expansion. *)
+    eta expansion. The public entry points instantiate the syntax normalizer;
+    their termination argument supplies bounds for that evaluator. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping
@@ -13,7 +14,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComplete.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
-From MetaRocq.SafeChecker Require Import PCUICSafeConversionView
+From MetaRocq.SafeChecker Require Import PCUICSafeConversionView PCUICNormalization
   TemplateBidirectional TemplateAnnotationSearch TemplateAnnotationCompleteness
   TemplateMetadataCompleteness TemplateElaborationCompleteness
   TemplateFixpointCompleteness TemplateRecursiveIntegration.
@@ -26,10 +27,26 @@ Local Open Scope type_scope.
 Section Recovery.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hApp : Property2App Σ) (normalize : normalization_function (Σ := Σ))
-  (conversion_budget head_fuel : nat)
+  (hApp : Property2App Σ) (conversion_budget head_fuel : nat)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (compatible : annotation_recursive_compatibility (Σ := Σ)).
+  (terminates : normalization_termination wfΣ guards).
+
+Local Definition normalize : normalization_function (Σ := Σ) :=
+  normalization_from_termination wfΣ guards terminates.
+
+(** The public search uses the syntax evaluator. The termination argument
+    supplies fuel bounds; it supplies no normal forms or derivations. *)
+Definition infer_template_annotations fuel Γ (hwΓ : wf_local Σ Γ) raw :
+    option (inferred_term (Σ := Σ) Γ raw) :=
+  infer_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    guards fuel Γ hwΓ raw.
+
+Definition check_template_annotations fuel {Γ} (hwΓ : wf_local Σ Γ) raw {A s}
+    (expected : typing Σ Γ A (tSort s)) : option (checked_term (Σ := Σ) Γ raw A) :=
+  check_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    guards fuel hwΓ raw expected.
+
+Context (compatible : annotation_recursive_compatibility (Σ := Σ)).
 
 (** An inference derivation suffices to check the recovered term at its
     reference type, even if inference chooses a different convertible type. *)
@@ -39,8 +56,7 @@ Theorem annotation_recovery_complete {Γ raw t A s}
     (expected : typing Σ Γ A (tSort s)) :
   eventually (fun fuel =>
     {result : checked_term (Σ := Σ) Γ raw A &
-      (check_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
-        guards fuel hwΓ raw expected = Some result) *
+      (check_template_annotations fuel hwΓ raw expected = Some result) *
       cumulSpec0 typing Σ Γ Conv t result.π1 A}).
 Proof.
   destruct (infer_annotation_complete wfΣ hInj hNorm hApp normalize conversion_budget
@@ -49,7 +65,7 @@ Proof.
   destruct (complete fuel enough) as [inferred [found agreement]].
   destruct (check_reconstructed_term wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
     expected inferred agreement) as [result [checked subjects]].
-  exists result. split; [|exact subjects]. unfold check_template. now rw found.
+  exists result. split; [|exact subjects]. unfold check_template_annotations, check_template. now rw found.
 Qed.
 
 (** Completeness computes a sufficient fuel bound.  Neither fuel nor a
@@ -59,8 +75,7 @@ Definition recover_template_annotations {Γ raw t A}
       (ej_infer Γ raw t A)) (hwΓ : wf_local Σ Γ) :
   {s & {expected : typing Σ Γ A (tSort s) &
     {fuel : nat & {result : checked_term (Σ := Σ) Γ raw A &
-      (check_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
-        guards fuel hwΓ raw expected = Some result) *
+      (check_template_annotations fuel hwΓ raw expected = Some result) *
       cumulSpec0 typing Σ Γ Conv t result.π1 A}}}}.
 Proof.
   pose proof (typed := annotation_recovery wfΣ hInj hNorm hApp normalize

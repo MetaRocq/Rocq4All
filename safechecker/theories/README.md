@@ -204,9 +204,32 @@ available for that proof.
 
 [`TemplateAnnotationSearchTests.v`](TemplateAnnotationSearchTests.v) evaluates
 inference on variables, lambdas, applications, let bindings and checked casts
-with abstract normalizer and guard backends. It also checks missing variables,
+through the concrete recovery interface, with fuel bounds and guard decisions
+as parameters. It also checks missing variables,
 fuel exhaustion, relevance rejection and the exclusive Prop/SProp flag.
 
 [`TemplateBidirectionalTests.v`](TemplateBidirectionalTests.v) constructs
 annotation recovery derivations for an identity, an application, checked cast
 removal and unary inductive eta expansion, and verifies their PCUIC typing.
+
+
+## Concrete annotation recovery
+
+[`TemplateAnnotationRecovery.v`](TemplateAnnotationRecovery.v) uses
+`normalization_from_termination wfΣ guards terminates` throughout recovery.
+Its public entry points take no arbitrary `normalization_function` argument:
+
+- `infer_template_annotations` searches for annotations and an inferred type.
+- `check_template_annotations` checks annotations at an expected type.
+- `recover_template_annotations` obtains a sufficient search bound from a
+  reference annotation derivation and returns a certified reconstruction.
+
+The recovery completeness and reconstruction conversion theorems use this
+same concrete evaluator. The component proofs remain generic so they can be
+instantiated with it.
+
+`terminates : normalization_termination wfΣ guards` supplies a successful
+normalization fuel bound for each well-typed input. It does not supply normal
+forms. Proving this bound remains necessary to remove that hypothesis.
+`DeepNormalizationIn` remains a comparison metatheory hypothesis, alongside
+`Property1`, `Property2App` and the recursive compatibility condition.
