@@ -464,7 +464,7 @@ Context (infer : forall Γ, wf_local Σ Γ -> forall raw,
 Definition infer_inductive_head Γ (hwΓ : wf_local Σ Γ) ind inst :
     option (inferred_term (Σ := Σ) Γ (Ast.tInd ind inst)).
 Proof.
-  destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
+  refine (from_some (lookup_inductive Σ ind) _). intros [md id] lookup.
   assert (hd : declared_inductive Σ ind md id).
   { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
   destruct (instance_dec (Σ := Σ) md.(ind_universes) inst) as [hu|invalid]; [|exact None].
@@ -493,7 +493,7 @@ Defined.
 Definition infer_constructor_head Γ (hwΓ : wf_local Σ Γ) ind k inst :
     option (inferred_term (Σ := Σ) Γ (Ast.tConstruct ind k inst)).
 Proof.
-  destruct (lookup_constructor Σ ind k) as [[[md id] cd]|] eqn:lookup; [|exact None].
+  refine (from_some (lookup_constructor Σ ind k) _). intros [[md id] cd] lookup.
   assert (hd : declared_constructor Σ (ind, k) md id cd).
   { apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen. }
   destruct (instance_dec (Σ := Σ) md.(ind_universes) inst) as [hu|invalid]; [|exact None].
