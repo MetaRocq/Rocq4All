@@ -3,7 +3,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes UnivConstraintType.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalForms.
-From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICNormalization.
+From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICNormalization TemplateAnnotationSearch.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -93,6 +93,14 @@ Proof. vm_compute. reflexivity. Qed.
 
 Example deep_beta : computed_form 5 [] norm_identity_app norm_B Sort.type0 =
   Some (nfConstruct norm_bool 1 nfNil nfNil).
+Proof. vm_compute. reflexivity. Qed.
+
+(** Recovery's head-exposure fallback can read the computed certificate. *)
+Example concrete_head_extraction :
+  match normalize 5 [] norm_identity_app norm_B Sort.type0 with
+  | Some out => match normal_head out.(normalization_derivation) eq_refl with
+      | existT u _ => u = norm_true end
+  | None => False end.
 Proof. vm_compute. reflexivity. Qed.
 
 Example head_iota : computed_head_view 10 []
