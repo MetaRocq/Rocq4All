@@ -523,7 +523,7 @@ Proof.
   | Ast.tInd ind inst => _
   | Ast.tConstruct ind k inst => _
   | _ => None end).
-  - destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_inductive Σ ind) _). intros [md id] lookup.
     assert (hd : declared_inductive Σ ind md id).
     { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
     destruct (instance_dec (Σ := Σ) md.(ind_universes) inst) as [hu|invalid]; [|exact None].
@@ -535,7 +535,7 @@ Proof.
     refine (Some (existT _ (tInd ind inst args) (existT _ (tSort id.(ind_sort)@[inst]) (_, _)))).
     + now eapply type_Ind.
     + apply adapt_apps; [apply adapt_refl|exact readargs].
-  - destruct (lookup_constructor Σ ind k) as [[[md id] cd]|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_constructor Σ ind k) _). intros [[md id] cd] lookup.
     assert (hd : declared_constructor Σ (ind, k) md id cd).
     { apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen. }
     destruct (instance_dec (Σ := Σ) md.(ind_universes) inst) as [hu|invalid]; [|exact None].
@@ -1135,7 +1135,7 @@ Proof.
   | Ast.tFix ds n => _
   | Ast.tCoFix ds n => _
   | _ => None end).
-  - destruct (nth_error Γ n) as [d|] eqn:lookup; [|exact None].
+  - refine (from_some (nth_error Γ n) _). intros d lookup.
     refine (Some (existT _ (tRel n) (existT _ (lift0 (S n) d.(decl_type)) (_, adapt_refl _)))).
     now eapply type_Rel.
   - destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [valid|invalid]; [|exact None].
@@ -1180,14 +1180,20 @@ Proof.
     + now eapply type_LetIn.
     + now apply adapt_let.
   - exact (infer_application wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ rawf rawargs).
-  - destruct (lookup_constant Σ c) as [decl|] eqn:lookup; [|exact None].
+  - refine (from_some (lookup_constant Σ c) _). intros decl lookup.
     assert (hd : declared_constant Σ c decl).
     { apply declared_constant_from_gen. now apply lookup_constant_declared_gen. }
     destruct (instance_dec (Σ := Σ) decl.(cst_universes) u) as [hu|invalid]; [|exact None].
     refine (Some (existT _ (tConst c u) (existT _ decl.(cst_type)@[u] (_, adapt_refl _)))).
     now eapply type_Const.
-  - exact (infer_inductive_head wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ind u).
-  - exact (infer_constructor_head wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ind k u).
+  - destruct (infer_saturated_application wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      I Γ hwΓ (Ast.tInd ind u) []) as [saturated|].
+    + exact (Some saturated).
+    + exact (infer_inductive_head wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ind u).
+  - destruct (infer_saturated_application wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      I Γ hwΓ (Ast.tConstruct ind k u) []) as [saturated|].
+    + exact (Some saturated).
+    + exact (infer_constructor_head wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ind k u).
   - exact (infer_case wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
       (validate_annotations wfΣ hInj hNorm hApp normalize conversion_budget head_fuel guard_decision fuel) Γ hwΓ ci p c brs).
   - exact (infer_projection wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
