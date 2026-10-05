@@ -12,7 +12,8 @@ From MetaRocq.PCUIC Require Import PCUICCaseInstantiation PCUICSubslet PCUICSubs
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
   TemplateCaseTyping TemplateAnnotationCompleteness TemplateMetadataCompleteness TemplateElaborationCompleteness
-  TemplateGlobalHeadCompleteness TemplateGlobalApplicationCompleteness TemplateCaseCompleteness.
+  TemplateGlobalHeadCompleteness TemplateGlobalApplicationCompleteness TemplateCaseCompleteness
+  TemplateProjectionCompleteness.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Template Require Ast.
 From Equations Require Import Equations.
@@ -490,9 +491,9 @@ Proof.
 Qed.
 End UniformCaseRecovery.
 
-(** Cases and global heads may occur recursively in binders, casts,
+(** Cases, projections and global heads may occur recursively in binders, casts,
     application spines, predicates, scrutinees and branch bodies. Recursive
-    definitions and projections are outside this fragment. *)
+    definitions are outside this fragment. *)
 Fixpoint case_fragment (raw : Ast.term) : bool :=
   match raw with
   | Ast.tRel _ | Ast.tSort _ | Ast.tConst _ _ | Ast.tInd _ _ | Ast.tConstruct _ _ _ => true
@@ -500,6 +501,7 @@ Fixpoint case_fragment (raw : Ast.term) : bool :=
   | Ast.tProd _ A B | Ast.tLambda _ A B => case_fragment A && case_fragment B
   | Ast.tLetIn _ value A body => case_fragment value && case_fragment A && case_fragment body
   | Ast.tApp head args => case_fragment head && List.forallb case_fragment args
+  | Ast.tProj _ c => case_fragment c
   | Ast.tCase _ p c brs =>
       List.forallb case_fragment p.(Ast.pparams) && case_fragment p.(Ast.preturn) &&
       case_fragment c && List.forallb (fun br => case_fragment br.(Ast.bbody)) brs
@@ -595,6 +597,11 @@ Proof.
   - intros fragment hw. eapply uniform_reconstruction_Construct; [exact d|exact c| |].
     + exact (annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation hw).
     + apply IHderivation; [|exact hw]. destruct rawargs; cbn in fragment |- *; exact fragment.
+  - intros fragment hw.
+    pose proof (scrutineeTyping := annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation1 hw).
+    pose proof (projectionType := annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation3 hw).
+    eapply uniform_reconstruction_Proj; try eassumption.
+    now apply IHderivation1.
   - intros fragment hw. eapply annotation_inductive_eta_complete; eassumption.
   - intros fragment hw. eapply annotation_constructor_eta_complete; eassumption.
   - intros fragment hw.
