@@ -47,15 +47,23 @@ syntax fragment's completeness theorem.
 [TemplateCaseCompleteness.v](safechecker/theories/TemplateCaseCompleteness.v)
 proves scrutinee head agreement, recovery of declaration caches, and branch
 recovery with convertible bodies. For a fixed predicate, branch recovery has
-a sufficient fuel bound derived from declaration typing and recursive body
-completeness. The recovered body comparisons also supply the PCUIC case
-congruence premises.
+a sufficient fuel bound derived from typing and recursive body completeness.
+Predicate and branch contexts are transported across convertible parameters
+and universe instances. `reconstructed_case_conversion` also transports the
+dependent result type and derives agreement of the return sorts from return
+conversion; it permits different parameters, indices, returns and scrutinees.
+
+[TemplateCaseTyping.v](safechecker/theories/TemplateCaseTyping.v) derives
+instantiated index and constructor contexts from declared telescope typing and
+checked parameters, including parameter lets. Branch recovery uses these
+constructor-context certificates directly.
 
 Case inference constructs a PCUIC `type_Case` certificate from the checks made
 during recovery. It retains the typings of parameters and exposed scrutinee
 indices, checks them against the recovered telescope, and checks branch bodies
 at their expected dependent types. The assembled case is not recursively
-revalidated. Predicate contexts, branch contexts, and expected branch types
-still use metadata validation. Completing the general case theorem requires
-transport across reconstructed predicates and bounds for these remaining
-checks in converted contexts.
+revalidated. Predicate contexts and expected branch types still use metadata
+validation. Completing the general executable case theorem requires replacing
+these remaining traversals with certificates for the predicate's scrutinee
+binder and the motive's application to constructor indices and the constructor
+node. Case analysis remains outside `annotation_global_fragment_complete`.

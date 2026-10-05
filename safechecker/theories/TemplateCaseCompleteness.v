@@ -3,12 +3,13 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCases PCUICEquality
-  PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICWfUniverses PCUICCtxInst PCUICConversionBoundary.
+  PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICAnnotatedBeta PCUICWfUniverses PCUICCtxInst
+  PCUICConversionBoundary PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComplete
-  PCUICComputationalNormalSound.
-From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
+  PCUICComputationalNormalSound PCUICAlphaCase PCUICNormalSound.
+From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICContextConversionTyp.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
-  TemplateAnnotationCompleteness TemplateMetadataCompleteness TemplateElaborationCompleteness
+  TemplateCaseTyping TemplateAnnotationCompleteness TemplateMetadataCompleteness TemplateElaborationCompleteness
   TemplateGlobalHeadCompleteness TemplateGlobalApplicationCompleteness.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Template Require Ast.
@@ -191,29 +192,37 @@ Proof.
 Qed.
 
 Definition typed_branch_inference_ready Γ (ci : case_info) md id p ptm i input : Type :=
+  let raw := input.(input_raw_branch) in
   let br := input.(input_reference_branch) in
   let cbty := case_branch_type ci.(ci_ind) md id p br ptm i input.(input_constructor) in
-  branch_inference_ready Γ ci.(ci_ind) md id p ptm i input *
+  ((raw.(Ast.bcontext) = map decl_name br.(bcontext)) *
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md input.(input_constructor))) *
   (typing Σ (Γ ,,, cbty.1) cbty.2 (tSort p.(psort)) *
-    validation_available validate (Γ ,,, cbty.1) cbty.2).
+    validation_available validate (Γ ,,, cbty.1) cbty.2) *
+  (forall hwΔ, {inferred & (infer (Γ ,,, cbty.1) hwΔ raw.(Ast.bbody) = Some inferred) *
+    cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv br.(bbody) inferred.π1 cbty.2}).
 
 (** Expected branch types are checked before the body is inferred. The
     returned certificate types the recovered body at that expected type. *)
 Lemma recover_typed_branches_complete Γ ci md id p ptm inputs i
     (ready : Alli (typed_branch_inference_ready Γ ci md id p ptm) i inputs)
+    (context_certificates : All (constructor_context_certificate (Σ := Σ) Γ ci.(ci_ind) md p)
+      (map input_constructor inputs))
     (hwΓ : wf_local Σ Γ) :
   {result & (recover_typed_branches wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
       infer validate Γ hwΓ ci md id p ptm i (map input_constructor inputs)
-      (map input_raw_branch inputs) = Some result) *
+      (map input_raw_branch inputs) context_certificates = Some result) *
     All2i (branch_reconstruction_agreement Γ ci.(ci_ind) md id p ptm) i inputs result.π1}.
 Proof.
-  induction inputs as [|[cd raw br] inputs ih] in i, ready |- *.
+  induction inputs as [|[cd raw br] inputs ih] in i, ready, context_certificates |- *.
   - eexists. split; [reflexivity|constructor].
   - depelim ready. match goal with h : typed_branch_inference_ready _ _ _ _ _ _ _ _ |- _ =>
-      destruct h as [[[[names cache] contexts] bodies] [hT type_ready]]
+      destruct h as [[[names cache] [hT type_ready]] bodies]
     end.
     pose proof (restored := recover_context_cache names cache).
     cbn [recover_typed_branches List.map input_constructor input_raw_branch].
+    destruct (split_case_certificates cd (map input_constructor inputs) context_certificates)
+      as [context_rule rest_rules].
     revert restored. cbn [input_reference_branch input_raw_branch input_constructor] in *.
     intro restored.
     destruct (Classes.eq_dec raw.(Ast.bcontext)
@@ -225,14 +234,24 @@ Proof.
       (cstr_branch_context ci.(ci_ind) md cd)) as [cached|invalid].
     2: { exfalso. apply invalid. now rw restored. }
     revert checked cached. rw restored. intros checked cached.
-    destruct (contexts hwΓ) as [hwΔ accepted]. rw accepted.
+    pose (hwΔ := context_rule {| bcontext := br.(bcontext); bbody := tRel 0 |} cached).
     destruct (sort_metadata_at_complete wfΣ hInj hNorm normalize head_fuel validate
-      hwΔ hT (type_ready hwΔ)) as [sorted sorting]. rw sorting.
-    destruct (bodies hwΔ) as [[body [A [ht readback]]] [found compared]]. rw found.
+      hwΔ hT (type_ready hwΔ)) as [sorted sorting].
+    change (sort_metadata_at wfΣ hInj normalize head_fuel validate
+      (Γ ,,, (case_branch_type ci.(ci_ind) md id p
+        {| bcontext := br.(bcontext); bbody := tRel 0 |} ptm i cd).1)
+      hwΔ (case_branch_type ci.(ci_ind) md id p
+        {| bcontext := br.(bcontext); bbody := tRel 0 |} ptm i cd).2 p.(psort) = Some sorted) in sorting.
+    unfold hwΔ in sorting. rw sorting.
+    destruct (bodies hwΔ) as [[body [A [ht readback]]] [found compared]].
+    change (infer (Γ ,,, (case_branch_type ci.(ci_ind) md id p
+      {| bcontext := br.(bcontext); bbody := tRel 0 |} ptm i cd).1) hwΔ raw.(Ast.bbody) =
+      Some (existT _ body (existT _ A (ht, readback)))) in found.
+    unfold hwΔ in found. rw found.
     destruct (check_metadata_inferred_complete wfΣ hInj hNorm hApp normalize conversion_budget
       head_fuel sorted (existT _ A ht) (cumul_typing wfΣ _ Conv _ _ _ compared).2)
       as [hb checkedbody]. rw checkedbody.
-    destruct (ih (S i) ready) as [[brs [readbrs typedbrs]] [success comparisons]]. rw success.
+    destruct (ih (S i) ready rest_rules) as [[brs [readbrs typedbrs]] [success comparisons]]. rw success.
     eexists. split; [reflexivity|]. constructor; [|exact comparisons].
     split; [reflexivity|exact compared].
 Qed.
@@ -277,44 +296,39 @@ Definition eventual_branch_input Γ (ci : case_info) md id p ptm i input : Type 
 
 Lemma eventual_branch_input_ready Γ ci md id p ptm i input
     (source : eventual_branch_input Γ ci md id p ptm i input) :
-  eventually (fun fuel => typed_branch_inference_ready wfΣ hInj hNorm hApp normalize
-    conversion_budget head_fuel (infer fuel) (configured_validation settings fuel)
+  eventually (fun fuel => typed_branch_inference_ready (infer fuel) (configured_validation settings fuel)
     Γ ci md id p ptm i input).
 Proof.
   destruct source as [[[names cache] hT] bodies].
-  destruct (validate_annotated_context_complete settings (typing_wf_local hT))
-    as [context_bound contexts].
   destruct (validate_annotations_complete settings hT) as [type_bound types].
   destruct bodies as [body_bound bodies].
-  exists (Nat.max context_bound (Nat.max type_bound body_bound)). intros fuel enough.
+  exists (Nat.max type_bound body_bound). intros fuel enough.
   split.
-  - repeat split; try assumption.
-    + intros hwΓ. apply contexts. lia.
-    + apply bodies. lia.
-  - split; [exact hT|]. apply types. lia.
+  - split; [exact (names, cache)|]. split; [exact hT|]. apply types. lia.
+  - apply bodies. lia.
 Qed.
 
 (** For a fixed predicate, declaration typing and recursive body completeness
     provide all validation bounds; no validation-success hypothesis is needed. *)
 Theorem recover_typed_branches_eventual Γ ci md id p ptm inputs i
     (source : Alli (eventual_branch_input Γ ci md id p ptm) i inputs) :
-  eventually (fun fuel => forall hwΓ,
+  eventually (fun fuel => forall context_certificates hwΓ,
     {result & (recover_typed_branches wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
         (infer fuel) (configured_validation settings fuel) Γ hwΓ ci md id p ptm i
-        (map input_constructor inputs) (map input_raw_branch inputs) = Some result) *
+        (map input_constructor inputs) (map input_raw_branch inputs) context_certificates = Some result) *
       All2i (branch_reconstruction_agreement (Σ := Σ) Γ ci.(ci_ind) md id p ptm)
         i inputs result.π1}).
 Proof.
   assert (ready : Alli (fun i input => eventually (fun fuel =>
-    typed_branch_inference_ready wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
-      (infer fuel) (configured_validation settings fuel) Γ ci md id p ptm i input)) i inputs).
+    typed_branch_inference_ready (infer fuel) (configured_validation settings fuel)
+      Γ ci md id p ptm i input)) i inputs).
   { eapply Alli_impl; [exact source|]. intros n input complete.
     exact (eventual_branch_input_ready _ _ _ _ _ _ _ _ complete). }
   destruct (eventually_alli _ _ _ ready) as [bound complete].
-  exists bound. intros fuel enough hwΓ.
+  exists bound. intros fuel enough context_certificates hwΓ.
   exact (recover_typed_branches_complete wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
     (infer fuel) (configured_validation settings fuel) Γ ci md id p ptm inputs i
-    (complete fuel enough) hwΓ).
+    (complete fuel enough) context_certificates hwΓ).
 Qed.
 End EventualBranches.
 
@@ -382,3 +396,127 @@ Proof.
       declared hret hc side right sorted).
 Qed.
 End CaseBranchConversion.
+
+Section PredicateTransport.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+Lemma reconstructed_predicate_context_conversion {Γ ci md id p p' ps ps'}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (left : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+      p.(pindices) (case_predicate_context ci.(ci_ind) md id p))
+    (right : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' md id
+      p'.(pindices) (case_predicate_context ci.(ci_ind) md id p'))
+    (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+    (arguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst)))) :
+  conv_ctx Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    (Γ ,,, case_predicate_context ci.(ci_ind) md id p').
+Proof.
+  destruct left as [np pred cu hw cache elim rel typed fin eta indices sort].
+  destruct right as [np' pred' cu' hw' cache' elim' rel' typed' fin' eta' indices' sort'].
+  pose proof (hwΓ := (All_local_env_app_inv hw).1).
+  assert (count : context_assumptions md.(ind_params) = #|p.(pparams)|).
+  { rw -(declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 declared)).
+    symmetry. exact (proj1 pred). }
+  assert (count' : context_assumptions md.(ind_params) = #|p'.(pparams)|).
+  { rw -(declared_minductive_ind_npars (wfΣ := wfΣ) (proj1 declared)).
+    symmetry. exact (proj1 pred'). }
+  destruct (alpha_case_params_conv_subslet (wfΣ := wfΣ) hwΓ declared cu cu' instances
+    count count' arguments) as [sp [sp' [sub [sub' compared]]]].
+  pose proof (parts := cumul_ctx_inst_All2 arguments).
+  pose proof (prefix := All2_firstn _ _ _ _ _ #|p.(pparams)| parts).
+  rw (firstn_app_left _ _ _ eq_refl) in prefix.
+  assert (same_count : #|p.(pparams)| = #|p'.(pparams)|) by lia.
+  rw same_count (firstn_app_left _ _ _ eq_refl) in prefix.
+  assert (parameters : All2 (fun a a' => ∑ A, typing Σ Γ a A *
+      cumulSpec0 typing Σ Γ Conv a a' A) p.(pparams) p'.(pparams)).
+  { eapply All2_impl; [exact prefix|]. intros a a' [A [conv [ha ha']]].
+    exists A. exact (ha, conv). }
+  rw (case_predicate_context_eq cache) (case_predicate_context_eq cache') in hw, hw' |- *.
+  exact (alpha_predicate_ctx_cc_names (wfΣ := wfΣ) hwΓ declared cu cu' instances
+    count count' sub sub' compared parameters cache cache' hw hw').
+Qed.
+
+(** Branch-context transport needs only the constructor declaration and the
+    checked parameter walks. Its well-formedness certificates are derived,
+    rather than supplied by metadata validation. *)
+Lemma reconstructed_branch_context_conversion {Γ ind k md id cd p p' br br'}
+    (hwΓ : wf_local Σ Γ) (declared : declared_constructor Σ (ind, k) md id cd)
+    (instance : consistent_instance_ext Σ md.(ind_universes) p.(puinst))
+    (instance' : consistent_instance_ext Σ md.(ind_universes) p'.(puinst))
+    (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+    (parameters : ctx_inst (typing Σ) Γ p.(pparams)
+      (List.rev (subst_instance p.(puinst) md.(ind_params))))
+    (parameters' : ctx_inst (typing Σ) Γ p'.(pparams)
+      (List.rev (subst_instance p'.(puinst) md.(ind_params))))
+    (arguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))))
+    (cache : eq_context_upto_names br.(bcontext) (cstr_branch_context ind md cd))
+    (cache' : eq_context_upto_names br'.(bcontext) (cstr_branch_context ind md cd)) :
+  conv_ctx Σ (Γ ,,, case_branch_context ind md p (forget_types br.(bcontext)) cd)
+    (Γ ,,, case_branch_context ind md p' (forget_types br'.(bcontext)) cd).
+Proof.
+  assert (count : context_assumptions md.(ind_params) = #|p.(pparams)|).
+  { pose proof (bound := ctx_inst_length parameters).
+    now rw context_assumptions_rev context_assumptions_subst_instance in bound. }
+  assert (count' : context_assumptions md.(ind_params) = #|p'.(pparams)|).
+  { pose proof (bound := ctx_inst_length parameters').
+    now rw context_assumptions_rev context_assumptions_subst_instance in bound. }
+  destruct (alpha_case_params_conv_subslet (wfΣ := wfΣ) hwΓ (proj1 declared)
+    instance instance' instances count count' arguments) as [sp [sp' [sub [sub' compared]]]].
+  pose proof (hw := recovered_constructor_context_wf wfΣ (p := p) hwΓ declared instance parameters cache).
+  pose proof (hw' := recovered_constructor_context_wf wfΣ (p := p') hwΓ declared instance' parameters' cache').
+  rw (case_branch_context_eq cache) (case_branch_context_eq cache') in hw, hw' |- *.
+  exact (alpha_branch_ctx_cc_names (wfΣ := wfΣ) hwΓ declared instance instance' instances
+    count count' sub sub' compared cache cache' hw hw').
+Qed.
+
+(** The result type is transported too: dependent motives may change their
+    parameters, indices, scrutinee, return term and stored universe sort. *)
+Theorem reconstructed_case_conversion (hInj : Property1 Σ)
+    (hNorm : TypingCertificates.DeepNormalizationIn Σ) Γ ci p p' c c' brs brs' md id ps ps' types
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (hret : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p) p.(preturn) (tSort ps))
+    (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+      p.(pindices) (case_predicate_context ci.(ci_ind) md id p))
+    (branches : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p) brs)
+    (hc : typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (hret' : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p') p'.(preturn) (tSort ps'))
+    (side' : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' md id
+      p'.(pindices) (case_predicate_context ci.(ci_ind) md id p'))
+    (branches' : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p' ps' md id
+      (case_motive (case_predicate_context ci.(ci_ind) md id p') p') brs')
+    (hc' : typing Σ Γ c' (tInd ci.(ci_ind) p'.(puinst) (p'.(pparams) ++ p'.(pindices))))
+    (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+    (arguments : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))))
+    (returns : cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      Conv p.(preturn) p'.(preturn) (tSort ps))
+    (scrutinees : cumulSpec0 typing Σ Γ Conv c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+    (bodies : cumul_branches (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+      Γ p brs brs' types) :
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs')
+    (case_type (case_predicate_context ci.(ci_ind) md id p) p p.(pindices) c).
+Proof.
+  pose proof (contexts := reconstructed_predicate_context_conversion declared side side' instances arguments).
+  pose proof (hw := typing_wf_local hret).
+  pose proof (hw' := typing_wf_local hret').
+  pose proof (right_return_left := context_cumulativity_typing (wfΣ := wfΣ)
+    (conv_ctx_cumul_ctx contexts) hw hret').
+  pose proof (sorts := reconstructed_domain_sort wfΣ hInj hNorm returns right_return_left).
+  destruct (case_predicate_conv_subslet wfΣ (typing_wf_local hc) declared side side' hc hc'
+    instances arguments scrutinees) as [sind [sind' [sub [sub' compared]]]].
+  exact (case_comparison_step (wfΣ := wfΣ)
+    (Ξ := case_predicate_context ci.(ci_ind) md id p')
+    declared hret side branches hc hret' side' branches' hc' sorts
+    (case_cumul_predicate side side' arguments instances returns) scrutinees bodies
+    sub sub' compared hret'
+    (conv_ctx_cumul_ctx (conv_ctx_sym hw hw' contexts)) (conv_ctx_cumul_ctx contexts)
+    returns ltac:(now symmetry)).
+Qed.
+End PredicateTransport.

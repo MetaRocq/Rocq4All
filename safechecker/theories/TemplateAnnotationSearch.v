@@ -9,7 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalInjectivity PCUICNormalCertificate PCUICComputationalNormalComparison.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICSafeConversionView
-  TemplateBidirectional.
+  TemplateBidirectional TemplateCaseTyping.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From Equations Require Import Equations.
@@ -1098,7 +1098,9 @@ Defined.
 
 Fixpoint recover_typed_branches Γ (hwΓ : wf_local Σ Γ) (ci : case_info)
     (md : mutual_inductive_body) (id : one_inductive_body) (p : predicate term)
-    ptm i (cds : list constructor_body) (raws : list (Ast.branch Ast.term)) {struct cds} :
+    ptm i (cds : list constructor_body) (raws : list (Ast.branch Ast.term))
+    (context_certificates : All (constructor_context_certificate (Σ := Σ) Γ ci.(ci_ind) md p) cds)
+    {struct cds} :
     option ({brs : list (branch term) &
       All2 (fun b b' => (Ast.bcontext b = Ast.bcontext b') *
         template_adaptation (Ast.bbody b) (Ast.bbody b')) raws
@@ -1108,18 +1110,19 @@ Proof.
   destruct cds as [|cd cds].
   - destruct raws; [|exact None]. refine (Some (existT _ [] (_, _))); constructor.
   - destruct raws as [|raw raws]; [exact None|].
+    destruct (split_case_certificates cd cds context_certificates) as [context_rule rest_rules].
     pose (cache := map2 set_binder_name raw.(Ast.bcontext) (cstr_branch_context ci.(ci_ind) md cd)).
     destruct (Classes.eq_dec raw.(Ast.bcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
     destruct (context_names_dec cache (cstr_branch_context ci.(ci_ind) md cd)) as [cached|invalid]; [|exact None].
     pose (br := {| bcontext := cache; bbody := tRel 0 |}).
     pose (cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd).
-    destruct (contexts Γ hwΓ cbty.1) as [hwΔ|]; [|exact None].
+    pose proof (hwΔ := context_rule br cached).
     destruct (sort_metadata_at wfΣ hInj normalize head_fuel validate
       (Γ ,,, cbty.1) hwΔ cbty.2 p.(psort)) as [hT|]; [|exact None].
     destruct (infer (Γ ,,, cbty.1) hwΔ raw.(Ast.bbody)) as [[body [A [ht readback]]]|]; [|exact None].
     destruct (check_metadata_inferred wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
       hT (existT _ A ht)) as [hb|]; [|exact None].
-    destruct (recover_typed_branches Γ hwΓ ci md id p ptm (S i) cds raws)
+    destruct (recover_typed_branches Γ hwΓ ci md id p ptm (S i) cds raws rest_rules)
       as [[brs [tail typed]]|]; [|exact None].
     refine (Some (existT _ ({| bcontext := cache; bbody := body |} :: brs) (_, _))).
     + constructor; [exact (names, readback)|exact tail].
@@ -1176,7 +1179,8 @@ Proof.
     hInd (existT _ I hc)) as [checkedc|]; [|exact None].
   pose (predctx := case_predicate_context ci.(ci_ind) md id p).
   destruct (recover_typed_branches Γ hwΓ ci md id p (case_motive predctx p) 0
-    id.(ind_ctors) rawbrs) as [[brs [readbrs typedBrs]]|]; [|exact None].
+    id.(ind_ctors) rawbrs (recovered_constructor_context_certificates wfΣ (p := p) hwΓ hd hu typedParams))
+    as [[brs [readbrs typedBrs]]|]; [|exact None].
   destruct (decide_reflected (wf_branchesP id brs)) as [wfBrs|invalid]; [|exact None].
   assert (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort)
     md id p.(pindices) predctx).
