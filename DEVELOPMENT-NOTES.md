@@ -43,3 +43,19 @@ normalization and conversion assumptions are unchanged.
 
 Case analysis, projections, fixpoints, and cofixpoints remain outside this
 syntax fragment's completeness theorem.
+
+[TemplateCaseCompleteness.v](safechecker/theories/TemplateCaseCompleteness.v)
+proves scrutinee head agreement, recovery of declaration caches, and branch
+recovery with convertible bodies. For a fixed predicate, branch recovery has
+a sufficient fuel bound derived from declaration typing and recursive body
+completeness. The recovered body comparisons also supply the PCUIC case
+congruence premises.
+
+Case inference constructs a PCUIC `type_Case` certificate from the checks made
+during recovery. It retains the typings of parameters and exposed scrutinee
+indices, checks them against the recovered telescope, and checks branch bodies
+at their expected dependent types. The assembled case is not recursively
+revalidated. Predicate contexts, branch contexts, and expected branch types
+still use metadata validation. Completing the general case theorem requires
+transport across reconstructed predicates and bounds for these remaining
+checks in converted contexts.

@@ -17,3 +17,4 @@ theories/TemplateMetadataCompleteness.v
 theories/TemplateElaborationCompleteness.v
 theories/TemplateGlobalHeadCompleteness.v
 theories/TemplateGlobalApplicationCompleteness.v
+theories/TemplateCaseCompleteness.v

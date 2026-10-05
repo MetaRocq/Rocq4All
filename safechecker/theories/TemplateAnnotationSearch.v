@@ -5,7 +5,7 @@ From MetaRocq.Common Require Import config BasicAst Universes UniversesDec uGrap
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICConversionBoundary
   PCUICAnnotatedCumulTyping PCUICAnnotatedSpine PCUICWfUniverses PCUICCtxInst
-  PCUICSubstitution PCUICSubslet PCUICEquality PCUICCases PCUICAnnotatedProjection.
+  PCUICSubstitution PCUICSubslet PCUICEquality PCUICCases PCUICAnnotatedProjection PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalInjectivity PCUICNormalCertificate PCUICComputationalNormalComparison.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICSafeConversionView
@@ -653,6 +653,75 @@ Proof.
 Defined.
 End MetadataChecking.
 
+(** Retain the typings already supplied by a dependent argument walk. *)
+Definition argument_certificates {cf : checker_flags} {Σ Γ args Δ}
+    (typed : ctx_inst (typing Σ) Γ args Δ) :
+    All (metadata_result (Σ := Σ) Γ) args.
+Proof.
+  induction typed.
+  - constructor.
+  - constructor; [now eexists|exact IHtyped].
+  - exact IHtyped.
+Defined.
+
+Lemma typed_inductive_arguments {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ind u args T md id}
+    (declared : declared_inductive Σ ind md id) (typed : typing Σ Γ (tInd ind u args) T) :
+  ctx_inst (typing Σ) Γ args (List.rev (ind_telescope md id u)).
+Proof.
+  depind typed.
+  - assert (same : mdecl = md /\ idecl = id).
+    { pose proof declared as left. pose proof d as right.
+      unshelve eapply declared_inductive_to_gen in left; tea.
+      unshelve eapply declared_inductive_to_gen in right; tea.
+      exact (declared_inductive_inj left right). }
+    destruct same as [-> ->]. assumption.
+  - eauto.
+Qed.
+
+Section KnownArguments.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hApp : Property2App Σ) (normalize : normalization_function (Σ := Σ))
+  (conversion_budget head_fuel : nat).
+
+Definition split_argument_certificates Γ arg args
+    (certificates : All (metadata_result (Σ := Σ) Γ) (arg :: args)) :
+    metadata_result (Σ := Σ) Γ arg * All (metadata_result (Σ := Σ) Γ) args :=
+  match certificates in All _ terms return
+    match terms with
+    | [] => unit
+    | head :: tail => metadata_result (Σ := Σ) Γ head * All (metadata_result (Σ := Σ) Γ) tail
+    end
+  with
+  | All_nil => tt
+  | All_cons _ _ head tail => (head, tail)
+  end.
+
+(** Check existing argument certificates against another telescope. In
+    particular, exposed scrutinee indices are never recursively revalidated. *)
+Fixpoint check_argument_certificates (fuel : nat) Γ (hwΓ : wf_local Σ Γ) Δ
+    (hwΔ : wf_local Σ (Γ ,,, List.rev Δ)) args
+    (certificates : All (metadata_result (Σ := Σ) Γ) args) {struct fuel} :
+    option (ctx_inst (typing Σ) Γ args Δ).
+Proof.
+  destruct Δ as [|[na [b|] A sd] Δ].
+  - destruct args; [exact (Some (ctx_inst_nil _ _))|exact None].
+  - destruct fuel as [|fuel]; [exact None|].
+    destruct (check_argument_certificates fuel Γ hwΓ (subst_telescope [b] 0 Δ)
+      (telescope_definition_context wfΣ hwΔ) args certificates) as [tail|]; [|exact None].
+    refine (Some _). now constructor.
+  - destruct fuel as [|fuel]; [exact None|]. destruct args as [|arg args]; [exact None|].
+    destruct (split_argument_certificates Γ arg args certificates) as [inferred rest].
+    pose proof (hA := unlift_TypUniv (All_local_env_tip (telescope_head hwΔ)).2).
+    destruct (check_metadata_inferred wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      hA inferred) as [ha|]; [|exact None].
+    destruct (check_argument_certificates fuel Γ hwΓ (subst_telescope [arg] 0 Δ)
+      (telescope_argument_context wfΣ hwΔ ha) args rest) as [tail|]; [|exact None].
+    refine (Some _). now constructor.
+Defined.
+End KnownArguments.
+
 Definition declaration_key (d : context_decl) :=
   (d.(decl_name).(binder_relevance), d.(decl_body), d.(decl_type), d.(decl_sort)).
 
@@ -1027,10 +1096,42 @@ Proof.
     constructor; [exact (names, readback)|exact tail].
 Defined.
 
+Fixpoint recover_typed_branches Γ (hwΓ : wf_local Σ Γ) (ci : case_info)
+    (md : mutual_inductive_body) (id : one_inductive_body) (p : predicate term)
+    ptm i (cds : list constructor_body) (raws : list (Ast.branch Ast.term)) {struct cds} :
+    option ({brs : list (branch term) &
+      All2 (fun b b' => (Ast.bcontext b = Ast.bcontext b') *
+        template_adaptation (Ast.bbody b) (Ast.bbody b')) raws
+        (map (fun b => {| Ast.bcontext := map decl_name b.(bcontext); Ast.bbody := trans b.(bbody) |}) brs) *
+      All2i (metadata_branch_condition (Σ := Σ) Γ ci p p.(psort) md id ptm) i cds brs}).
+Proof.
+  destruct cds as [|cd cds].
+  - destruct raws; [|exact None]. refine (Some (existT _ [] (_, _))); constructor.
+  - destruct raws as [|raw raws]; [exact None|].
+    pose (cache := map2 set_binder_name raw.(Ast.bcontext) (cstr_branch_context ci.(ci_ind) md cd)).
+    destruct (Classes.eq_dec raw.(Ast.bcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
+    destruct (context_names_dec cache (cstr_branch_context ci.(ci_ind) md cd)) as [cached|invalid]; [|exact None].
+    pose (br := {| bcontext := cache; bbody := tRel 0 |}).
+    pose (cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd).
+    destruct (contexts Γ hwΓ cbty.1) as [hwΔ|]; [|exact None].
+    destruct (sort_metadata_at wfΣ hInj normalize head_fuel validate
+      (Γ ,,, cbty.1) hwΔ cbty.2 p.(psort)) as [hT|]; [|exact None].
+    destruct (infer (Γ ,,, cbty.1) hwΔ raw.(Ast.bbody)) as [[body [A [ht readback]]]|]; [|exact None].
+    destruct (check_metadata_inferred wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      hT (existT _ A ht)) as [hb|]; [|exact None].
+    destruct (recover_typed_branches Γ hwΓ ci md id p ptm (S i) cds raws)
+      as [[brs [tail typed]]|]; [|exact None].
+    refine (Some (existT _ ({| bcontext := cache; bbody := body |} :: brs) (_, _))).
+    + constructor; [exact (names, readback)|exact tail].
+    + constructor; [exact (cached, (hwΔ, (hb, hT)))|exact typed].
+Defined.
+
 Definition infer_case Γ (hwΓ : wf_local Σ Γ) ci (rawp : Ast.predicate Ast.term) rawc rawbrs :
     option (inferred_term (Σ := Σ) Γ (Ast.tCase ci rawp rawc rawbrs)).
 Proof.
-  destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+  refine (from_some (lookup_inductive Σ ci.(ci_ind)) _). intros [md id] lookup.
+  assert (hd : declared_inductive Σ ci.(ci_ind) md id).
+  { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
   destruct (infer Γ hwΓ rawc) as [[c [I [hc readc]]]|]; [|exact None].
   destruct (certified_type_head wfΣ normalize head_fuel hc) as [head red].
   refine (match head as head0 return whred Σ Γ I head0 ->
@@ -1038,7 +1139,17 @@ Proof.
   | tInd ind u args => fun red => _
   | _ => fun _ => None end red).
   destruct (Classes.eq_dec ind ci.(ci_ind)) as [same|different]; [|exact None].
-  destruct (recover_terms Γ hwΓ rawp.(Ast.pparams)) as [[params readparams]|]; [|exact None].
+  subst ind.
+  pose proof (headtyped := transport_reduced_type wfΣ hInj hc red).
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) headtyped) as [heads headsorted].
+  pose (headarguments := argument_certificates (typed_inductive_arguments wfΣ hd headsorted)).
+  destruct (instance_dec (Σ := Σ) md.(ind_universes) rawp.(Ast.puinst)) as [hu|invalid]; [|exact None].
+  pose (partel := subst_instance rawp.(Ast.puinst) md.(ind_params)).
+  assert (hwPars : wf_local Σ (Γ ,,, List.rev (List.rev partel))).
+  { rw List.rev_involutive. exact (inductive_parameters_wf wfΣ hwΓ hd hu). }
+  destruct (walk_arguments wfΣ hInj hNorm hApp normalize conversion_budget head_fuel infer
+    #|partel| Γ hwΓ (List.rev partel) hwPars rawp.(Ast.pparams))
+    as [[params [typedParams readparams]]|]; [|exact None].
   pose (cache := map2 set_binder_name rawp.(Ast.pcontext) (ind_predicate_context ci.(ci_ind) md id)).
   destruct (Classes.eq_dec rawp.(Ast.pcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
   pose (Δ := case_predicate_context_gen ci.(ci_ind) md id params rawp.(Ast.puinst) (map decl_name cache)).
@@ -1047,9 +1158,35 @@ Proof.
   destruct (expose_sort wfΣ hInj normalize head_fuel inferredret) as [[ret [ps [hret readret]]]|]; [|exact None].
   pose (p := {| puinst := rawp.(Ast.puinst); pparams := params; pcontext := cache;
     preturn := ret; psort := ps; pindices := List.skipn ci.(ci_npar) args |}).
-  destruct (recover_branches Γ hwΓ ci.(ci_ind) md p id.(ind_ctors) rawbrs) as [[brs readbrs]|]; [|exact None].
-  refine (certify_adaptation Γ hwΓ (Ast.tCase ci rawp rawc rawbrs) (tCase ci p c brs) _).
-  apply adapt_case; [reflexivity|exact names|exact readparams|exact readret|exact readc|exact readbrs].
+  destruct (check_case_shape (Σ := Σ) ci p md id) as [shape|]; [|exact None].
+  pose (tel := ind_telescope md id p.(puinst)).
+  assert (hwTel : wf_local Σ (Γ ,,, List.rev (List.rev tel))).
+  { rw List.rev_involutive. exact (conv_boundary_ind_telescope (wfΣ := wfΣ) hwΓ hd
+      (recovery_case_instance ci p p.(psort) md id p.(pindices) shape)).1. }
+  pose (certificates := All_app_inv (metadata_result (Σ := Σ) Γ) params
+    (List.skipn ci.(ci_npar) args) (argument_certificates typedParams) (All_skipn headarguments)).
+  destruct (check_argument_certificates wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    #|tel| Γ hwΓ (List.rev tel) hwTel (p.(pparams) ++ p.(pindices)) certificates)
+    as [typedArgs|]; [|exact None].
+  assert (hInd : typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+    (tSort id.(ind_sort)@[p.(puinst)])).
+  { eapply type_Ind; [exact hwΓ|exact hd|exact
+      (recovery_case_instance ci p p.(psort) md id p.(pindices) shape)|exact typedArgs]. }
+  destruct (check_metadata_inferred wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    hInd (existT _ I hc)) as [checkedc|]; [|exact None].
+  pose (predctx := case_predicate_context ci.(ci_ind) md id p).
+  destruct (recover_typed_branches Γ hwΓ ci md id p (case_motive predctx p) 0
+    id.(ind_ctors) rawbrs) as [[brs [readbrs typedBrs]]|]; [|exact None].
+  destruct (decide_reflected (wf_branchesP id brs)) as [wfBrs|invalid]; [|exact None].
+  assert (side : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort)
+    md id p.(pindices) predctx).
+  { destruct shape. constructor; assumption. }
+  refine (Some (existT _ (tCase ci p c brs) (existT _ (case_type predctx p p.(pindices) c) (_, _)))).
+  - refine (type_Case Σ Γ ci p c brs p.(pindices) p.(psort) md id hd _ checkedc side _ _).
+    + exact hret.
+    + now constructor.
+    + exact (case_type_sorting (wfΣ := wfΣ) (p := p) hd hret side checkedc).
+  - apply adapt_case; [reflexivity|exact names|exact readparams|exact readret|exact readc|exact readbrs].
 Defined.
 
 Definition definition_readback (d : TemplateBasicAst.def Ast.term) (d' : TemplateBasicAst.def Ast.term) :=
