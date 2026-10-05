@@ -19,3 +19,4 @@ theories/TemplateElaborationCompleteness.v
 theories/TemplateGlobalHeadCompleteness.v
 theories/TemplateGlobalApplicationCompleteness.v
 theories/TemplateCaseCompleteness.v
+theories/TemplateCaseIntegration.v
