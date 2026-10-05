@@ -76,9 +76,26 @@ Acceptance requires `wf Σ` and `Property1 Σ`. Certified rejection also uses th
 existing completeness assumptions `TypingCertificates.DeepNormalizationIn Σ`
 and `Property2App Σ`.
 
-`normalization_function` is an explicit function argument. This module introduces
-no normalization axiom and does not implement that procedure. A closed executable
-still needs a concrete normalizer that constructs computational derivations.
+[`PCUICNormalization.v`](PCUICNormalization.v) implements
+`normalize_with_fuel wfΣ guards fuel Γ t A s` directly from annotated syntax.
+It computes the type and term forms and constructs their `normal_derivation`
+certificates. It handles beta, zeta, delta, iota, projections, fixpoint and
+cofixpoint unfolding, neutral terms, function and record eta expansion, proof
+erasure, telescopes, branches and recursive blocks. The abstract kernel guard
+requires an explicit decision procedure; normalization itself uses no typing
+certificate or normalization oracle.
+
+Exhausted fuel or failed annotation constraints return `None`, which is
+inconclusive. `isconv_term_with_fuel` compares successfully computed forms and
+returns certified acceptance or rejection under the same comparison hypotheses
+as above. Its type sort is supplied by the caller.
+
+`normalization_from_termination` supplies the total `normalization_function`
+interface when given a bound ensuring success for each well-typed input.
+This termination bound remains an explicit hypothesis: it has not been proved
+from `DeepNormalizationIn`. The bound supplies fuel, not a normal form.
+[`PCUICNormalizationTests.v`](PCUICNormalizationTests.v) exercises the evaluator
+using concrete syntax and metadata.
 
 The verdict concerns the retained, checked PCUIC sources. Template currently has
 syntax and translation support, with no independent declarative typing or
