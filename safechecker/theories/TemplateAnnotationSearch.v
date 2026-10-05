@@ -1207,13 +1207,11 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (infer : forall Γ, wf_local Σ Γ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
-Context (validate : forall Γ, wf_local Σ Γ -> forall t,
-  option (metadata_result (Σ := Σ) Γ t)).
 
 Definition infer_projection Γ (hwΓ : wf_local Σ Γ) p rawc :
     option (inferred_term (Σ := Σ) Γ (Ast.tProj p rawc)).
 Proof.
-  destruct (lookup_projection Σ p) as [[[[md id] cd] pd]|] eqn:lookup; [|exact None].
+  refine (from_some (lookup_projection Σ p) _). intros [[[md id] cd] pd] lookup.
   destruct (Nat.eq_dec md.(ind_npars) p.(proj_npars)) as [npars|invalid]; [|exact None].
   assert (hd : declared_projection Σ p md id cd pd).
   { apply declared_projection_from_gen. eapply lookup_projection_declared_gen; eassumption. }
@@ -1231,8 +1229,10 @@ Proof.
   pose (P := subst_instance u md.(ind_params)).
   assert (hwP : wf_local Σ (Γ ,,, List.rev (List.rev P))).
   { rw List.rev_involutive. exact (inductive_parameters_wf wfΣ hwΓ (proj1 (proj1 hd)) hu). }
-  destruct (validate_arguments wfΣ hInj hNorm hApp normalize conversion_budget head_fuel validate
-    #|P| Γ hwΓ (List.rev P) hwP args) as [typedPars|]; [|exact None].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hc') as [headSort headTyped].
+  pose (certificates := argument_certificates (typed_inductive_arguments wfΣ (proj1 (proj1 hd)) headTyped)).
+  destruct (check_argument_certificates wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    #|P| Γ hwΓ (List.rev P) hwP args certificates) as [typedPars|]; [|exact None].
   refine (Some (existT _ (tProj p u args pd.(proj_sort)@[u] c)
     (existT _ (subst0 (c :: List.rev args) pd.(proj_type)@[u]) (_, _)))).
   - exact (declared_projection_typing (wfΣ := wfΣ) hd hc' length typedPars).
@@ -1535,9 +1535,7 @@ Proof.
     + exact (Some saturated).
     + exact (infer_constructor_head wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ind k u).
   - exact (infer_case wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ci p c brs).
-  - exact (infer_projection wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
-      (validate_annotations wfΣ hInj hNorm hApp normalize conversion_budget head_fuel guard_decision fuel)
-      Γ hwΓ p rawc).
+  - exact (infer_projection wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ p rawc).
   - exact (infer_recursive wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
       (validate_annotations wfΣ hInj hNorm hApp normalize conversion_budget head_fuel guard_decision fuel) Γ hwΓ Fix ds n).
   - exact (infer_recursive wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
