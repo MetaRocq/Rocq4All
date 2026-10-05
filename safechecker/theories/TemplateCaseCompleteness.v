@@ -8,6 +8,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCases PCUICEquality
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComplete
   PCUICComputationalNormalSound PCUICAlphaCase PCUICNormalSound.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp PCUICContextConversionTyp.
+From MetaRocq.PCUIC Require Import PCUICCaseInstantiation PCUICSubslet PCUICSubstitution.
+From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView TemplateBidirectional TemplateAnnotationSearch
   TemplateCaseTyping TemplateAnnotationCompleteness TemplateMetadataCompleteness TemplateElaborationCompleteness
   TemplateGlobalHeadCompleteness TemplateGlobalApplicationCompleteness.
@@ -17,6 +19,33 @@ From Equations Require Import Equations.
 From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+Lemma variable_certificates_complete {cf : checker_flags} {Σ : global_env_ext} Γ args
+    (hwΓ : wf_local Σ Γ)
+    (variables : Forall (fun a => match a with tRel n => n < #|Γ| | _ => False end) args) :
+  {certificates & variable_certificates Γ hwΓ args = Some certificates}.
+Proof.
+  induction args as [|arg args ih]; [eexists; reflexivity|].
+  pose proof (head := Forall_inv variables).
+  pose proof (tail := Forall_inv_tail variables).
+  destruct arg; cbn in head; try contradiction.
+  destruct (nth_error Γ n) as [decl|] eqn:lookup.
+  - cbn [variable_certificates]. eapply from_some_success; [exact lookup|].
+    intro certificate. destruct (ih tail) as [rest success]. rw success.
+    eexists; reflexivity.
+  - apply nth_error_None in lookup. lia.
+Qed.
+
+Lemma index_variable_certificates_complete {cf : checker_flags} {Σ : global_env_ext}
+    Γ params u indices (hw : wf_local Σ (Γ ,,, inst_case_context params u indices)) :
+  {certificates & variable_certificates (Γ ,,, inst_case_context params u indices)
+    hw (to_extended_list indices) = Some certificates}.
+Proof.
+  apply variable_certificates_complete.
+  eapply Forall_impl; [exact (to_extended_list_lift_above indices)|].
+  intros arg [n [-> bound]]. cbn.
+  unfold app_context, inst_case_context. len.
+Qed.
 
 (** Names come from Template; bodies, types and sorts come from the declaration.
     A valid reference cache is recovered exactly by this operation. *)
@@ -85,6 +114,215 @@ Proof.
     rw accepted. eexists. reflexivity.
 Qed.
 End KnownArguments.
+
+Section PredicateCertificates.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
+
+(** The reference predicate supplies its canonical inductive application.
+    Comparing only the parameters transports that application to the new
+    index context, before the scrutinee binder has been constructed. *)
+Lemma reconstructed_predicate_head {Γ ind md id u params params'}
+    (hwΓ : wf_local Σ Γ) (declared : declared_inductive Σ ind md id)
+    (instance : consistent_instance_ext Σ md.(ind_universes) u)
+    (parameters : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ params params'
+      (List.rev (subst_instance u md.(ind_params))))
+    (reference : wf_local Σ
+      (Γ ,,, inst_case_context params u (ind_predicate_context ind md id))) :
+    typing Σ
+      (Γ ,,, inst_case_context params' u (expand_lets_ctx md.(ind_params) id.(ind_indices)))
+      (tInd ind u (map (lift0 #|expand_lets_ctx md.(ind_params) id.(ind_indices)|) params' ++
+        to_extended_list (expand_lets_ctx md.(ind_params) id.(ind_indices))))
+      (tSort id.(ind_sort)@[u]).
+Proof.
+  pose proof (hwPars := (conv_boundary_ind_telescope (wfΣ := wfΣ) hwΓ declared instance).1).
+  unfold ind_telescope in hwPars.
+  change (wf_local Σ (Γ ,,, map (subst_instance u) (md.(ind_params) ,,, id.(ind_indices)))) in hwPars.
+  rw /app_context map_app -app_assoc in hwPars.
+  pose proof (parameter_context := (All_local_env_app_inv hwPars).1).
+  pose proof (left := cumul_ctx_inst_left parameters).
+  destruct (cumul_ctx_inst_subslet (wfΣ := wfΣ) parameter_context parameters)
+    as [right [sp [sp' [sub [sub' compared]]]]].
+  assert (count : context_assumptions md.(ind_params) = #|params|).
+  { pose proof (bound := ctx_inst_length left).
+    now rw context_assumptions_rev context_assumptions_subst_instance in bound. }
+  assert (count' : context_assumptions md.(ind_params) = #|params'|).
+  { pose proof (bound := ctx_inst_length right).
+    now rw context_assumptions_rev context_assumptions_subst_instance in bound. }
+  pose proof (contexts := alpha_case_indices_ctx_cc (wfΣ := wfΣ) hwΓ declared instance instance
+    ltac:(apply cmp_universe_instance_refl; intro z; reflexivity) count count' sub sub' compared).
+  rw inst_case_ind_predicate_context in reference.
+  rw (case_predicate_head_args count (subst_instance_id_mdecl Σ u md instance)) in reference.
+  pose proof (oldhead := wf_local_vass_typ reference).
+  pose (indices := expand_lets_ctx md.(ind_params) id.(ind_indices)).
+  pose (Δ := inst_case_context params' u indices).
+  pose (hwΔ := recovered_index_context_wf wfΣ hwΓ declared instance right).
+  assert (size : #|Δ| = #|indices|) by (unfold Δ, inst_case_context; now len).
+  assert (source : typing Σ (Γ ,,, Δ)
+    (tInd ind u (map (lift0 #|indices|) params ++ to_extended_list indices))
+    (tSort id.(ind_sort)@[u])).
+  { eapply context_cumulativity_typing; [|exact hwΔ|exact oldhead].
+    apply conv_ctx_cumul_ctx.
+    exact (conv_ctx_sym (wfΣ := wfΣ) (typing_wf_local oldhead) hwΔ contexts). }
+  pose proof (walk := typed_inductive_arguments wfΣ declared source).
+  destruct (index_variable_certificates_complete Γ params' u indices hwΔ) as [vars found].
+  pose (lifted := lift_argument_certificates wfΣ Δ hwΔ (argument_certificates right)).
+  assert (typedargs : All (metadata_result (Σ := Σ) (Γ ,,, Δ))
+    (map (lift0 #|indices|) params' ++ to_extended_list indices)).
+  { rw -size. exact (All_app_inv _ _ _ lifted vars). }
+  assert (argcomparisons : All2 (cmp_at (Σ := Σ) (Γ ,,, Δ))
+    (map (lift0 #|indices|) params ++ to_extended_list indices)
+    (map (lift0 #|indices|) params' ++ to_extended_list indices)).
+  { apply All2_app.
+    - rw -size. apply All2_map. eapply All2_impl; [exact (cumul_ctx_inst_All2 parameters)|].
+      intros a a' [A [conversion [typed typed']]].
+      exact (cmp_at_lift (wfΣ := wfΣ) hwΔ typed conversion).
+    - apply All2_same. intro a. exact cmp_at_refl. }
+  pose proof (full := ctx_inst_cmp_at_typed (wfΣ := wfΣ) walk typedargs argcomparisons).
+  pose proof (hwTel := (conv_boundary_ind_telescope (wfΣ := wfΣ) hwΔ declared instance).1).
+  pose proof (arguments := (cumul_ctx_inst_subslet (wfΣ := wfΣ) hwTel full).1).
+  exact (type_Ind Σ (Γ ,,, Δ) ind u _ md id hwΔ declared instance arguments).
+Qed.
+End PredicateCertificates.
+
+Section PredicateCertificateChecking.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hApp : Property2App Σ) (normalize : normalization_function (Σ := Σ))
+  (conversion_budget head_fuel : nat).
+
+Lemma certify_predicate_context_complete Γ (hwΓ : wf_local Σ Γ) ind md id u params cache
+    (declared : declared_inductive Σ ind md id)
+    (instance : consistent_instance_ext Σ md.(ind_universes) u)
+    (parameters : ctx_inst (typing Σ) Γ params (List.rev (subst_instance u md.(ind_params))))
+    (cached : eq_context_upto_names cache (ind_predicate_context ind md id))
+    (head : typing Σ
+      (Γ ,,, inst_case_context params u (expand_lets_ctx md.(ind_params) id.(ind_indices)))
+      (tInd ind u (map (lift0 #|expand_lets_ctx md.(ind_params) id.(ind_indices)|) params ++
+        to_extended_list (expand_lets_ctx md.(ind_params) id.(ind_indices))))
+      (tSort id.(ind_sort)@[u])) :
+    {result & certify_predicate_context wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      Γ hwΓ ind md id u params cache declared instance parameters cached = Some result}.
+Proof.
+  unfold certify_predicate_context.
+  destruct (index_variable_certificates_complete Γ params u
+    (expand_lets_ctx md.(ind_params) id.(ind_indices))
+    (recovered_index_context_wf wfΣ hwΓ declared instance parameters)) as [vars found].
+  rw found.
+  pose proof (arguments := typed_inductive_arguments wfΣ declared head).
+  assert (size : #|inst_case_context params u (expand_lets_ctx md.(ind_params) id.(ind_indices))| =
+    #|expand_lets_ctx md.(ind_params) id.(ind_indices)|) by (unfold inst_case_context; now len).
+  rw -size in arguments.
+  match goal with
+  | |- context [check_argument_certificates _ _ _ _ _ _ _ ?fuel ?Γ ?hwΓ ?tel ?hwTel ?args ?certs] =>
+    destruct (check_argument_certificates_complete wfΣ hInj hNorm hApp normalize
+      conversion_budget head_fuel Γ hwΓ tel args arguments fuel
+      ltac:(now rw List.length_rev) hwTel certs) as [checked success]
+  end.
+  rw success. eexists; reflexivity.
+Qed.
+
+(** The checker bound is the declared telescope length, independent of the
+    sizes of the annotations reconstructed inside parameter terms. *)
+Theorem certify_reconstructed_predicate_context Γ (hwΓ : wf_local Σ Γ) ind md id u
+    reference_params params cache
+    (declared : declared_inductive Σ ind md id)
+    (instance : consistent_instance_ext Σ md.(ind_universes) u)
+    (parameters : ctx_inst (typing Σ) Γ params (List.rev (subst_instance u md.(ind_params))))
+    (compared : cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ reference_params params
+      (List.rev (subst_instance u md.(ind_params))))
+    (cached : eq_context_upto_names cache (ind_predicate_context ind md id))
+    (reference : wf_local Σ
+      (Γ ,,, inst_case_context reference_params u (ind_predicate_context ind md id))) :
+    {result & certify_predicate_context wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      Γ hwΓ ind md id u params cache declared instance parameters cached = Some result}.
+Proof.
+  apply certify_predicate_context_complete.
+  exact (reconstructed_predicate_head wfΣ hwΓ declared instance compared reference).
+Qed.
+End PredicateCertificateChecking.
+
+Lemma typed_constructor_arguments {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) {Γ ind k u args T md id cd}
+    (declared : declared_constructor Σ (ind, k) md id cd)
+    (typed : typing Σ Γ (tConstruct ind k u args) T) :
+  ctx_inst (typing Σ) Γ args (List.rev (cstr_telescope ind md cd u)).
+Proof.
+  depind typed.
+  - assert (same : mdecl = md /\ idecl = id /\ cdecl = cd).
+    { pose proof declared as left. pose proof d as right.
+      unshelve eapply declared_constructor_to_gen in left; tea.
+      unshelve eapply declared_constructor_to_gen in right; tea.
+      destruct (declared_constructor_inj left right) as [same_md [same_id same_cd]].
+      split; [exact same_md|]. split; [exact same_id|exact (eq_sym same_cd)]. }
+    destruct same as [-> [-> ->]]. assumption.
+  - eauto.
+Qed.
+
+Section BranchCertificateChecking.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hApp : Property2App Σ) (normalize : normalization_function (Σ := Σ))
+  (conversion_budget head_fuel : nat).
+
+(** Certificate assembly succeeds whenever the canonical constructor and the
+    motive's argument walk have their intended typings. The only bounds are
+    the lengths of their declared telescopes. *)
+Lemma certify_case_branch_type_complete Γ (hwΓ : wf_local Σ Γ) ind md id p
+    (parameters : ctx_inst (typing Σ) Γ p.(pparams)
+      (List.rev (subst_instance p.(puinst) md.(ind_params))))
+    (instance : consistent_instance_ext Σ md.(ind_universes) p.(puinst))
+    (returns : typing Σ (Γ ,,, case_predicate_context ind md id p) p.(preturn) (tSort p.(psort)))
+    i cd (declared : declared_constructor Σ (ind, i) md id cd)
+    br (cached : eq_context_upto_names br.(bcontext) (cstr_branch_context ind md cd))
+    (hwBranch : wf_local Σ (Γ ,,, case_branch_context ind md p (forget_types br.(bcontext)) cd)) :
+  let Δ := case_branch_context ind md p (forget_types br.(bcontext)) cd in
+  let nargs := #|cd.(cstr_args)| in
+  let indices := map (subst (List.rev p.(pparams)) nargs)
+    (map (expand_lets_k (subst_instance p.(puinst) md.(ind_params)) nargs)
+      (map (subst_instance p.(puinst)) cd.(cstr_indices))) in
+  let constructor := tConstruct ind i p.(puinst)
+    (map (lift0 nargs) p.(pparams) ++ to_extended_list cd.(cstr_args)) in
+  typing Σ (Γ ,,, Δ) constructor
+    (tInd ind p.(puinst) (map (lift0 nargs) p.(pparams) ++ indices)) ->
+  ctx_inst (typing Σ) (Γ ,,, Δ) (indices ++ [constructor])
+    (List.rev (lift_context nargs 0 (case_predicate_context ind md id p))) ->
+  {result & certify_case_branch_type wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    Γ hwΓ ind md id p parameters instance returns i cd declared br cached hwBranch = Some result}.
+Proof.
+  intros Δ nargs indices constructor typedConstructor typedSpine.
+  assert (length : #|Δ| = nargs).
+  { unfold Δ. rw (case_branch_context_eq cached) inst_case_branch_context_length.
+    pose proof (size := All2_length cached). now rw cstr_branch_context_length in size. }
+  assert (variables : Forall (fun a => match a with tRel n => n < #|Γ ,,, Δ| | _ => False end)
+    (to_extended_list cd.(cstr_args))).
+  { eapply Forall_impl; [exact (to_extended_list_lift_above cd.(cstr_args))|].
+    intros a [n [-> bound]]. cbn. unfold app_context. rw length_app length. lia. }
+  unfold certify_case_branch_type.
+  destruct (variable_certificates_complete (Γ ,,, Δ) (to_extended_list cd.(cstr_args))
+    hwBranch variables) as [certificates found]. rw found.
+  pose proof (ctorArguments := typed_constructor_arguments wfΣ declared typedConstructor).
+  match goal with
+  | |- context [check_argument_certificates _ _ _ _ _ _ _ ?fuel ?Γ ?hwΓ ?tel ?hwTel ?args ?certs] =>
+    destruct (check_argument_certificates_complete wfΣ hInj hNorm hApp normalize
+      conversion_budget head_fuel Γ hwΓ tel args ctorArguments fuel
+      ltac:(now rw List.length_rev) hwTel certs) as [checked success]
+  end.
+  rw success.
+  match goal with
+  | |- context [check_metadata_inferred _ _ _ _ _ _ _ ?expected ?inferred] =>
+    destruct (check_metadata_inferred_complete wfΣ hInj hNorm hApp normalize conversion_budget
+      head_fuel expected inferred typedConstructor) as [typed accepted]
+  end.
+  rw accepted.
+  match goal with
+  | |- context [check_argument_certificates _ _ _ _ _ _ _ ?fuel ?Γ ?hwΓ ?tel ?hwTel ?args ?certs] =>
+    destruct (check_argument_certificates_complete wfΣ hInj hNorm hApp normalize
+      conversion_budget head_fuel Γ hwΓ tel args typedSpine fuel
+      ltac:(now rw List.length_rev) hwTel certs) as [checkedSpine spineAccepted]
+  end.
+  rw spineAccepted. eexists; reflexivity.
+Qed.
+End BranchCertificateChecking.
 
 Section Scrutinee.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -202,22 +440,34 @@ Definition typed_branch_inference_ready Γ (ci : case_info) md id p ptm i input 
   (forall hwΔ, {inferred & (infer (Γ ,,, cbty.1) hwΔ raw.(Ast.bbody) = Some inferred) *
     cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv br.(bbody) inferred.π1 cbty.2}).
 
-(** Expected branch types are checked before the body is inferred. The
-    returned certificate types the recovered body at that expected type. *)
-Lemma recover_typed_branches_complete Γ ci md id p ptm inputs i
-    (ready : Alli (typed_branch_inference_ready Γ ci md id p ptm) i inputs)
+Definition certified_branch_inference_ready Γ (ci : case_info) md id p ptm
+    (sort_branches : branch_type_checker (Σ := Σ) Γ ci.(ci_ind) md id p ptm) i input : Type :=
+  let raw := input.(input_raw_branch) in
+  let br := input.(input_reference_branch) in
+  let cd := input.(input_constructor) in
+  let placeholder := {| bcontext := br.(bcontext); bbody := tRel 0 |} in
+  let cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd in
+  ((raw.(Ast.bcontext) = map decl_name br.(bcontext)) *
+    eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd)) *
+  (forall cached hwΔ, {sorted & sort_branches i cd placeholder cached hwΔ = Some sorted}) *
+  (forall hwΔ, {inferred & (infer (Γ ,,, cbty.1) hwΔ raw.(Ast.bbody) = Some inferred) *
+    cumulSpec0 typing Σ (Γ ,,, cbty.1) Conv br.(bbody) inferred.π1 cbty.2}).
+
+Lemma recover_certified_branches_complete Γ ci md id p ptm inputs i
+    (sort_branches : branch_type_checker (Σ := Σ) Γ ci.(ci_ind) md id p ptm)
+    (ready : Alli (certified_branch_inference_ready Γ ci md id p ptm sort_branches) i inputs)
     (context_certificates : All (constructor_context_certificate (Σ := Σ) Γ ci.(ci_ind) md p)
       (map input_constructor inputs))
     (hwΓ : wf_local Σ Γ) :
   {result & (recover_typed_branches wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
-      infer validate Γ hwΓ ci md id p ptm i (map input_constructor inputs)
-      (map input_raw_branch inputs) context_certificates = Some result) *
+      infer Γ hwΓ ci md id p ptm i (map input_constructor inputs)
+      (map input_raw_branch inputs) context_certificates sort_branches = Some result) *
     All2i (branch_reconstruction_agreement Γ ci.(ci_ind) md id p ptm) i inputs result.π1}.
 Proof.
   induction inputs as [|[cd raw br] inputs ih] in i, ready, context_certificates |- *.
   - eexists. split; [reflexivity|constructor].
-  - depelim ready. match goal with h : typed_branch_inference_ready _ _ _ _ _ _ _ _ |- _ =>
-      destruct h as [[[names cache] [hT type_ready]] bodies]
+  - depelim ready. match goal with h : certified_branch_inference_ready _ _ _ _ _ _ _ _ _ |- _ =>
+      destruct h as [[[names cache] sorting] bodies]
     end.
     pose proof (restored := recover_context_cache names cache).
     cbn [recover_typed_branches List.map input_constructor input_raw_branch].
@@ -235,14 +485,8 @@ Proof.
     2: { exfalso. apply invalid. now rw restored. }
     revert checked cached. rw restored. intros checked cached.
     pose (hwΔ := context_rule {| bcontext := br.(bcontext); bbody := tRel 0 |} cached).
-    destruct (sort_metadata_at_complete wfΣ hInj hNorm normalize head_fuel validate
-      hwΔ hT (type_ready hwΔ)) as [sorted sorting].
-    change (sort_metadata_at wfΣ hInj normalize head_fuel validate
-      (Γ ,,, (case_branch_type ci.(ci_ind) md id p
-        {| bcontext := br.(bcontext); bbody := tRel 0 |} ptm i cd).1)
-      hwΔ (case_branch_type ci.(ci_ind) md id p
-        {| bcontext := br.(bcontext); bbody := tRel 0 |} ptm i cd).2 p.(psort) = Some sorted) in sorting.
-    unfold hwΔ in sorting. rw sorting.
+    destruct (sorting cached hwΔ) as [sorted accepted].
+    unfold hwΔ in accepted. rw accepted.
     destruct (bodies hwΔ) as [[body [A [ht readback]]] [found compared]].
     change (infer (Γ ,,, (case_branch_type ci.(ci_ind) md id p
       {| bcontext := br.(bcontext); bbody := tRel 0 |} ptm i cd).1) hwΔ raw.(Ast.bbody) =
@@ -254,6 +498,28 @@ Proof.
     destruct (ih (S i) ready rest_rules) as [[brs [readbrs typedbrs]] [success comparisons]]. rw success.
     eexists. split; [reflexivity|]. constructor; [|exact comparisons].
     split; [reflexivity|exact compared].
+Qed.
+
+(** Expected branch types are checked before the body is inferred. The
+    returned certificate types the recovered body at that expected type. *)
+Lemma recover_typed_branches_complete Γ ci md id p ptm inputs i
+    (ready : Alli (typed_branch_inference_ready Γ ci md id p ptm) i inputs)
+    (context_certificates : All (constructor_context_certificate (Σ := Σ) Γ ci.(ci_ind) md p)
+      (map input_constructor inputs))
+    (hwΓ : wf_local Σ Γ) :
+  {result & (recover_typed_branches wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      infer Γ hwΓ ci md id p ptm i (map input_constructor inputs)
+      (map input_raw_branch inputs) context_certificates
+      (metadata_branch_type_checker wfΣ hInj normalize head_fuel validate Γ ci.(ci_ind) md id p ptm) = Some result) *
+    All2i (branch_reconstruction_agreement Γ ci.(ci_ind) md id p ptm) i inputs result.π1}.
+Proof.
+  apply recover_certified_branches_complete.
+  eapply Alli_impl; [exact ready|]. intros n input [[names [hT types]] bodies].
+  unfold certified_branch_inference_ready. split; [|exact bodies].
+  split; [exact names|]. intros cached hwΔ.
+  unfold metadata_branch_type_checker.
+  exact (sort_metadata_at_complete wfΣ hInj hNorm normalize head_fuel validate
+    hwΔ hT (types hwΔ)).
 Qed.
 End Branches.
 
@@ -314,8 +580,10 @@ Theorem recover_typed_branches_eventual Γ ci md id p ptm inputs i
     (source : Alli (eventual_branch_input Γ ci md id p ptm) i inputs) :
   eventually (fun fuel => forall context_certificates hwΓ,
     {result & (recover_typed_branches wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
-        (infer fuel) (configured_validation settings fuel) Γ hwΓ ci md id p ptm i
-        (map input_constructor inputs) (map input_raw_branch inputs) context_certificates = Some result) *
+        (infer fuel) Γ hwΓ ci md id p ptm i
+        (map input_constructor inputs) (map input_raw_branch inputs) context_certificates
+        (metadata_branch_type_checker wfΣ hInj normalize head_fuel (configured_validation settings fuel)
+          Γ ci.(ci_ind) md id p ptm) = Some result) *
       All2i (branch_reconstruction_agreement (Σ := Σ) Γ ci.(ci_ind) md id p ptm)
         i inputs result.π1}).
 Proof.
