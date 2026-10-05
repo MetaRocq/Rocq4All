@@ -146,6 +146,46 @@ Proof.
     (reconstructed_domain_sort domains sorted)). exact relevance.
 Qed.
 
+(** The body is searched in the recovered domain context, while the reference
+    derivation uses its original domain context. *)
+Lemma recovered_assumption_context {Γ Γ' na A A' s s'}
+    (contexts : conv_ctx Σ Γ' Γ)
+    (domains : cumulSpec0 typing Σ Γ' Conv A A' (tSort s))
+    (sorted : typing Σ Γ' A' (tSort s')) :
+  conv_ctx Σ (Γ' ,, vass na s' A') (Γ ,, vass na s A).
+Proof.
+  pose proof (sorts := reconstructed_domain_sort domains sorted).
+  pose proof (reverse := cumul_Sym typing Σ Γ' Conv A A' (tSort s) domains).
+  eapply reconstruction_context_assumption; [exact wfΣ|exact contexts|reflexivity| |].
+  - now symmetry.
+  - exact (retype_conv_at_sorts wfΣ
+      (cumul_typing wfΣ Γ' Conv A A' (tSort s) domains).2 sorted Conv A' A reverse).
+Qed.
+
+Lemma reconstructed_product_conversion
+    {Γ na sA sA' sB sB' A A' B B'}
+    (old_domain : typing Σ Γ A (tSort sA))
+    (new_domain : typing Σ Γ A' (tSort sA'))
+    (relevance : isSortRel sA na.(binder_relevance))
+    (domains : cumulSpec0 typing Σ Γ Conv A A' (tSort sA))
+    (new_codom : typing Σ (Γ ,, vass na sA' A') B' (tSort sB'))
+    (codomains : cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB)) :
+  cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na sA' sB' A' B') (tSort (Sort.sort_of_product sA sB)).
+Proof.
+  pose proof (sorts := reconstructed_domain_sort domains new_domain).
+  pose proof (old_decl := recovered_assumption old_domain relevance).
+  pose proof (wfΓ := typing_wf_local old_domain).
+  pose proof (wf_old := localenv_cons_abs wfΓ old_decl).
+  pose proof (contexts := reconstruction_context_assumption wfΣ
+    (cumul_ctx_pb_refl wfΓ) (eq_binder_annot_refl na) sorts domains).
+  pose proof (new_codom_old := context_conversion_typing (wfΣ := wfΣ) contexts wf_old new_codom).
+  pose proof (codom_sorts := reconstructed_domain_sort codomains new_codom_old).
+  eapply cumul_Prod; try eassumption; try reflexivity.
+  - exact (typing_wf_sort wfΣ new_domain).
+  - exact (typing_wf_sort wfΣ new_codom).
+Qed.
+
 (** Body agreement supplies the comparison of the stored codomain. Thus
     lambda reconstruction requires no separate codomain agreement hypothesis. *)
 Lemma reconstructed_lambda_conversion
@@ -179,6 +219,57 @@ Proof.
   - exact (typing_wf_sort wfΣ new_codom).
 Qed.
 End BinderAgreement.
+
+Section DefinitionAgreement.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+
+Lemma recovered_definition_context {Γ Γ' na A A' b b' s s'}
+    (contexts : conv_ctx Σ Γ' Γ)
+    (domains : cumulSpec0 typing Σ Γ' Conv A A' (tSort s))
+    (values : cumulSpec0 typing Σ Γ' Conv b b' A)
+    (sorted : typing Σ Γ' A' (tSort s')) :
+  conv_ctx Σ (Γ' ,, vdef na s' b' A') (Γ ,, vdef na s b A).
+Proof.
+  pose proof (sorts := reconstructed_domain_sort wfΣ hInj hNorm domains sorted).
+  pose proof (reverse_types := cumul_Sym typing Σ Γ' Conv A A' (tSort s) domains).
+  pose proof (reverse_values := cumul_Sym typing Σ Γ' Conv b b' A values).
+  eapply reconstruction_context_definition; [exact wfΣ|exact contexts|reflexivity| | |].
+  - now symmetry.
+  - eapply cumul_Cumul; [exact reverse_values| |exact domains].
+    exact (cumul_typing wfΣ Γ' Conv A A' (tSort s) domains).2.
+  - exact (retype_conv_at_sorts wfΣ
+      (cumul_typing wfΣ Γ' Conv A A' (tSort s) domains).2 sorted Conv A' A reverse_types).
+Qed.
+
+Lemma reconstructed_let_conversion
+    {Γ na sA sA' sB A A' B B' value value' body body'}
+    (old_domain : typing Σ Γ A (tSort sA))
+    (new_domain : typing Σ Γ A' (tSort sA'))
+    (relevance : isSortRel sA na.(binder_relevance))
+    (domains : cumulSpec0 typing Σ Γ Conv A A' (tSort sA))
+    (values : cumulSpec0 typing Σ Γ Conv value value' A)
+    (old_codom : typing Σ (Γ ,, vdef na sA value A) B (tSort sB))
+    (bodies : cumulSpec0 typing Σ (Γ ,, vdef na sA value A) Conv body body' B)
+    (new_body : typing Σ (Γ ,, vdef na sA' value' A') body' B') :
+  cumulSpec0 typing Σ Γ Conv
+    (tLetIn na sA value A body B) (tLetIn na sA' value' A' body' B') (subst0 [value] B).
+Proof.
+  pose proof (sorts := reconstructed_domain_sort wfΣ hInj hNorm domains new_domain).
+  pose proof (old_value := (cumul_typing wfΣ Γ Conv value value' A values).1).
+  pose proof (old_decl := recovered_definition old_domain relevance old_value).
+  pose proof (wfΓ := typing_wf_local old_domain).
+  pose proof (wf_old := localenv_cons_def wfΓ old_decl).
+  pose proof (contexts := reconstruction_context_definition wfΣ
+    (cumul_ctx_pb_refl wfΓ) (eq_binder_annot_refl na) sorts values domains).
+  pose proof (new_body_old := context_conversion_typing (wfΣ := wfΣ) contexts wf_old new_body).
+  pose proof (codomains := chain_conversion_at_sort wfΣ
+    (typing_unique wfΣ _ body' B B'
+      (cumul_typing wfΣ _ Conv body body' B bodies).2 new_body_old) old_codom).
+  eapply cumul_LetIn; try eassumption; try reflexivity.
+  exact (typing_wf_sort wfΣ new_domain).
+Qed.
+End DefinitionAgreement.
 
 Section SearchAgreement.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
@@ -296,6 +387,50 @@ Proof.
   destruct checked as [a' [ha' read_a']].
   eexists. split; [reflexivity|].
   exact (reconstructed_application_conversion wfΣ hInj heads' checked_agreement hf').
+Qed.
+Theorem apply_append_argument_complete
+    {Γ rawf rawa f a na sA sB A B} (hwΓ : wf_local Σ Γ)
+    (initial : inferred_term (Σ := Σ) Γ rawf) prefixargs
+    (prefix : inferred_term (Σ := Σ) Γ (Ast.mkApps rawf prefixargs))
+    (argument : inferred_term (Σ := Σ) Γ rawa)
+    (prefix_success : apply_arguments wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      infer Γ hwΓ rawf initial prefixargs = Some prefix)
+    (heads : cumulSpec0 typing Σ Γ Conv f prefix.π1 (tProd na sA sB A B))
+    (arguments : cumulSpec0 typing Σ Γ Conv a argument.π1 A)
+    (argument_success : infer Γ hwΓ rawa = Some argument) :
+  {result & (apply_arguments wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      infer Γ hwΓ rawf initial (prefixargs ++ [rawa]) = Some result) *
+    cumulSpec0 typing Σ Γ Conv (tApp na sA sB A B f a) result.π1 (subst0 [a] B)}.
+Proof.
+  induction prefixargs as [|first rest ih] in rawf, initial, prefix, prefix_success, heads |- *.
+  - cbn [apply_arguments] in prefix_success.
+    injection prefix_success as same. subst prefix.
+    exact (apply_single_argument_complete hwΓ initial argument heads arguments argument_success).
+  - cbn [apply_arguments] in prefix_success.
+    destruct (expose_product wfΣ hInj normalize head_fuel initial)
+      as [[f0 [na0 [sA0 [sB0 [A0 [B0 [[[hf0 hA0] hB0] readf0]]]]]]]|] eqn:exposed;
+      [|discriminate prefix_success].
+    destruct (infer Γ hwΓ first) as [first_inferred|] eqn:first_success;
+      [|discriminate prefix_success].
+    destruct (check_inferred wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      (unlift_TypUniv hA0) first_inferred) as [[a0 [ha0 reada0]]|] eqn:first_checked;
+      [|discriminate prefix_success].
+    match type of prefix_success with
+    | context [apply_arguments _ _ _ _ _ _ _ _ _ _ ?newraw ?newhead rest] =>
+      destruct (apply_arguments wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+        infer Γ hwΓ newraw newhead rest) as [inner_prefix|] eqn:inner_success;
+        [|discriminate prefix_success]
+    end.
+    destruct inner_prefix as [t [T [ht readback]]].
+    injection prefix_success as same. subst prefix.
+    cbn [List.app apply_arguments]. rw exposed first_success first_checked.
+    match goal with
+    | |- context [apply_arguments _ _ _ _ _ _ _ _ _ _ ?newraw ?newhead (rest ++ [rawa])] =>
+      destruct (ih newraw newhead (existT _ t (existT _ T (ht, readback))) inner_success heads)
+        as [result [success agreement]]
+    end.
+    rw success. destruct result as [t' [T' [ht' readback']]].
+    eexists. split; [reflexivity|exact agreement].
 Qed.
 End SingleApplication.
 
@@ -570,6 +705,349 @@ Proof.
   eexists. split; [reflexivity|exact checked_agreement].
 Qed.
 
+(** Application nodes produced by the derivation have a head outside an
+    application node and a nonempty argument list. *)
+Definition application_shape (raw : Ast.term) : Type :=
+  match raw with
+  | Ast.tApp f args => (Ast.isApp f = false) * (0 < #|args|)
+  | _ => unit
+  end.
+
+Definition application_shape_statement (j : elaboration_judgment) : Type :=
+  match j with
+  | ej_infer _ raw _ _ | ej_check _ raw _ _ | ej_sort _ raw _ _
+  | ej_product _ raw _ _ _ _ _ _ | ej_inductive _ raw _ _ _ _ => application_shape raw
+  | _ => unit
+  end.
+
+Lemma annotation_application_shape {j}
+    (derivation : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget j) :
+  application_shape_statement j.
+Proof.
+  induction derivation; cbn [application_shape_statement application_shape] in *;
+    try exact tt; try assumption.
+  - destruct rawf; cbn [Ast.mkApps application_shape] in *;
+      try (split; [reflexivity|cbn; lia]).
+    destruct IHderivation1 as [head arguments]. split; [exact head|].
+    rw List.length_app. cbn. lia.
+  - destruct rawargs; cbn [Ast.mkApps application_shape];
+      [exact tt|split; [reflexivity|cbn; lia]].
+  - destruct rawargs; cbn [Ast.mkApps application_shape];
+      [exact tt|split; [reflexivity|cbn; lia]].
+Qed.
+
+(** This classifier describes source syntax, without introducing typing or
+    conversion rules. Applications may have any nonempty argument spine. *)
+Fixpoint core_fragment (raw : Ast.term) : bool :=
+  match raw with
+  | Ast.tRel _ | Ast.tSort _ | Ast.tConst _ _ => true
+  | Ast.tCast t _ A => core_fragment t && core_fragment A
+  | Ast.tProd _ A B | Ast.tLambda _ A B => core_fragment A && core_fragment B
+  | Ast.tLetIn _ value A body => core_fragment value && core_fragment A && core_fragment body
+  | Ast.tApp f args => core_fragment f && List.forallb core_fragment args
+  | _ => false
+  end.
+
+Lemma core_application_inputs rawf rawa :
+  core_fragment (Ast.mkApps rawf [rawa]) = true ->
+  core_fragment rawf = true /\ core_fragment rawa = true.
+Proof.
+  destruct rawf; cbn [Ast.mkApps core_fragment]; rw ?List.forallb_app;
+    cbn; repeat rw andb_true_iff; intuition congruence.
+Qed.
+
+Lemma when_verified_result {X : Type} test next (result : X)
+    (found : when_verified test next = Some result) :
+  {proof : test = true & next proof = Some result}.
+Proof. destruct test; [now exists eq_refl|discriminate found]. Qed.
+
+Lemma saturated_core_application_none infer Γ (hwΓ : wf_local Σ Γ) rawf rawargs
+    (supported : core_fragment rawf = true) :
+  infer_saturated_application wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    infer Γ hwΓ rawf rawargs = None.
+Proof. destruct rawf; try reflexivity; discriminate supported. Qed.
+
+Lemma search_single_core_application_complete fuel
+    {Γ rawf rawa f a na sA sB A B} (hwΓ : wf_local Σ Γ)
+    (canonical : Ast.isApp rawf = false) (supported : core_fragment rawf = true)
+    (head : inferred_term (Σ := Σ) Γ rawf)
+    (argument : inferred_term (Σ := Σ) Γ rawa)
+    (head_success : search fuel Γ hwΓ rawf = Some head)
+    (heads : cumulSpec0 typing Σ Γ Conv f head.π1 (tProd na sA sB A B))
+    (arguments : cumulSpec0 typing Σ Γ Conv a argument.π1 A)
+    (argument_success : search fuel Γ hwΓ rawa = Some argument) :
+  inference_agreement Γ (Ast.mkApps rawf [rawa])
+    (tApp na sA sB A B f a) (subst0 [a] B) (S fuel) hwΓ.
+Proof.
+  assert (same : Ast.mkApps rawf [rawa] = Ast.tApp rawf [rawa]).
+  { destruct rawf; cbn in canonical; try discriminate; reflexivity. }
+  destruct (apply_single_argument_complete wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    (search fuel) hwΓ head argument heads arguments argument_success) as [result [success agreement]].
+  unfold inference_agreement. rw same. cbn [infer_template]. unfold infer_application.
+  apply when_verified_complete; [now rw canonical|]. intro certificate.
+  cbn [fst snd].
+  rw (saturated_core_application_none (search fuel) Γ hwΓ rawf [rawa] supported) head_success success.
+  destruct result as [t [T [ht readback]]].
+  eexists. split; [reflexivity|exact agreement].
+Qed.
+
+Lemma search_append_core_application_complete fuel
+    {Γ rawhead rawargs rawa f a na sA sB A B} (hwΓ : wf_local Σ Γ)
+    (canonical : Ast.isApp rawhead = false) (nonempty : 0 < #|rawargs|)
+    (supported : core_fragment rawhead = true)
+    (prefix : inference_agreement Γ (Ast.tApp rawhead rawargs) f (tProd na sA sB A B) (S fuel) hwΓ)
+    (argument : inferred_term (Σ := Σ) Γ rawa)
+    (arguments : cumulSpec0 typing Σ Γ Conv a argument.π1 A)
+    (argument_success : search fuel Γ hwΓ rawa = Some argument) :
+  inference_agreement Γ (Ast.tApp rawhead (rawargs ++ [rawa]))
+    (tApp na sA sB A B f a) (subst0 [a] B) (S fuel) hwΓ.
+Proof.
+  destruct prefix as [prefix [prefix_success heads]].
+  destruct rawargs as [|first rest]; [cbn in nonempty; lia|].
+  cbn [infer_template] in prefix_success. unfold infer_application in prefix_success.
+  destruct (when_verified_result _ _ _ prefix_success) as [certificate prefix_found].
+  cbn [fst snd] in prefix_found.
+  rw (saturated_core_application_none (search fuel) Γ hwΓ rawhead (first :: rest) supported) in prefix_found.
+  destruct (search fuel Γ hwΓ rawhead) as [head|] eqn:head_success; [|discriminate prefix_found].
+  destruct (apply_arguments wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    (search fuel) Γ hwΓ rawhead head (first :: rest)) as [[t [T [ht readback]]]|] eqn:walked;
+    [|discriminate prefix_found].
+  injection prefix_found as same. subst prefix.
+  destruct (apply_append_argument_complete wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    (search fuel) hwΓ head (first :: rest) (existT _ t (existT _ T (ht, readback)))
+    argument walked heads arguments argument_success) as [result [success agreement]].
+  unfold inference_agreement. cbn [infer_template]. unfold infer_application.
+  apply when_verified_complete; [now rw canonical|]. intro certificate'.
+  cbn [List.app fst snd].
+  rw (saturated_core_application_none (search fuel) Γ hwΓ rawhead (first :: rest ++ [rawa]) supported)
+    head_success success.
+  destruct result as [t' [T' [ht' readback']]].
+  eexists. split; [reflexivity|exact agreement].
+Qed.
+
+(** A single bound works in every converted context. This lets a binder body
+    use the context chosen by domain inference at the current fuel value. *)
+Definition uniform_reconstruction Γ raw t A : Type :=
+  eventually (fun fuel => forall Γ', conv_ctx Σ Γ' Γ -> forall hwΓ',
+    inference_agreement Γ' raw t A fuel hwΓ').
+
+Lemma uniform_reconstruction_eventual {Γ raw t A}
+    (complete : uniform_reconstruction Γ raw t A) : eventual_reconstruction Γ raw t A.
+Proof.
+  intros Γ' contexts. destruct complete as [bound success].
+  exists bound. intros fuel enough hwΓ'. exact (success fuel enough Γ' contexts hwΓ').
+Qed.
+
+Lemma uniform_reconstruction_retype {Γ raw t A B}
+    (complete : uniform_reconstruction Γ raw t A) (typed : typing Σ Γ t B) :
+  uniform_reconstruction Γ raw t B.
+Proof.
+  destruct complete as [bound success]. exists bound. intros fuel enough Γ' contexts hwΓ'.
+  destruct (success fuel enough Γ' contexts hwΓ') as [result [found subjects]].
+  exists result. split; [exact found|].
+  eapply (reconstructed_subject_retype wfΣ); [exact subjects|].
+  exact (context_conversion_typing (wfΣ := wfΣ) contexts hwΓ' typed).
+Qed.
+
+Lemma uniform_reconstruction_Rel {Γ n decl} (hwΓ : wf_local Σ Γ)
+    (lookup : nth_error Γ n = Some decl) :
+  uniform_reconstruction Γ (Ast.tRel n) (tRel n) (lift0 (S n) decl.(decl_type)).
+Proof.
+  exists 1. intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel; [lia|]. apply search_rel_complete.
+  eapply context_conversion_typing; [exact contexts|exact hwΓ'|].
+  now eapply type_Rel.
+Qed.
+
+Lemma uniform_reconstruction_Sort Γ s (valid : wf_sort Σ s) :
+  uniform_reconstruction Γ (Ast.tSort s) (tSort s) (tSort (Sort.super s)).
+Proof.
+  exists 1. intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel; [lia|]. now apply search_sort_complete.
+Qed.
+
+Lemma uniform_reconstruction_Const Γ c u decl
+    (declared : declared_constant Σ c decl)
+    (instance : consistent_instance_ext Σ decl.(cst_universes) u) :
+  uniform_reconstruction Γ (Ast.tConst c u) (tConst c u) decl.(cst_type)@[u].
+Proof.
+  exists 1. intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel; [lia|]. now apply search_const_complete.
+Qed.
+
+Lemma uniform_reconstruction_Cast {Γ rawt rawA kind t A s}
+    (type_complete : uniform_reconstruction Γ rawA A (tSort s))
+    (term_complete : uniform_reconstruction Γ rawt t A) :
+  uniform_reconstruction Γ (Ast.tCast rawt kind rawA) t A.
+Proof.
+  destruct type_complete as [type_bound types].
+  destruct term_complete as [term_bound terms].
+  exists (S (Nat.max type_bound term_bound)). intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel as [|fuel]; [lia|].
+  destruct (types fuel ltac:(lia) Γ' contexts hwΓ') as [inferredA [type_success type_agreement]].
+  destruct (terms fuel ltac:(lia) Γ' contexts hwΓ') as [inferredt [term_success term_agreement]].
+  destruct (expose_reconstructed_sort wfΣ hInj hNorm normalize head_fuel
+    inferredA type_agreement) as [sorted [sort_success [sorted_agreement sorts]]].
+  destruct sorted as [A' [s' [hA' readA']]].
+  destruct (check_reconstructed_cast wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    hA' sorted_agreement inferredt term_agreement) as [checked [check_success checked_agreement]].
+  unfold inference_agreement. cbn [infer_template].
+  rw type_success sort_success term_success check_success.
+  destruct checked as [t' [ht' readt']].
+  eexists. split; [reflexivity|exact checked_agreement].
+Qed.
+
+Lemma uniform_reconstruction_Prod {Γ na rawA rawB A B sA sB}
+    (relevance : isSortRel sA na.(binder_relevance))
+    (domain_complete : uniform_reconstruction Γ rawA A (tSort sA))
+    (codomain_complete : uniform_reconstruction (Γ ,, vass na sA A) rawB B (tSort sB)) :
+  uniform_reconstruction Γ (Ast.tProd na rawA rawB)
+    (tProd na sA sB A B) (tSort (Sort.sort_of_product sA sB)).
+Proof.
+  destruct domain_complete as [domain_bound domains].
+  destruct codomain_complete as [codomain_bound codomains].
+  exists (S (Nat.max domain_bound codomain_bound)). intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel as [|fuel]; [lia|].
+  destruct (domains fuel ltac:(lia) Γ' contexts hwΓ') as [inferredA [domain_success domain_agreement]].
+  destruct (expose_reconstructed_sort wfΣ hInj hNorm normalize head_fuel inferredA domain_agreement)
+    as [[A' [sA' [hA' readA']]] [sort_success [sorted_agreement sorts]]].
+  cbn in sorted_agreement, sorts.
+  pose proof (hA := (cumul_typing wfΣ Γ' Conv A A' (tSort sA) sorted_agreement).1).
+  pose proof (new_relevance := reconstructed_domain_relevance wfΣ hInj hNorm sorted_agreement hA' relevance).
+  unfold inference_agreement. cbn [infer_template]. rw domain_success sort_success.
+  destruct (Classes.eq_dec (relevance_of_sort sA') na.(binder_relevance)) as [rel|rejected];
+    [|exfalso; exact (rejected new_relevance)].
+  pose (hw_new := localenv_cons_abs hwΓ' (recovered_assumption hA' rel)).
+  pose proof (body_contexts := recovered_assumption_context wfΣ hInj hNorm (na := na) contexts sorted_agreement hA').
+  destruct (codomains fuel ltac:(lia) (Γ' ,, vass na sA' A') body_contexts hw_new)
+    as [inferredB [codomain_success codomain_agreement]].
+  destruct (expose_reconstructed_sort wfΣ hInj hNorm normalize head_fuel inferredB codomain_agreement)
+    as [[B' [sB' [hB' readB']]] [codomain_sort_success [sorted_codomains codomain_sorts]]].
+  rw codomain_success codomain_sort_success.
+  eexists. split; [reflexivity|].
+  pose proof (old_decl := recovered_assumption hA relevance).
+  pose proof (wf_old := localenv_cons_abs hwΓ' old_decl).
+  pose proof (same_contexts := reconstruction_context_assumption wfΣ
+    (cumul_ctx_pb_refl hwΓ') (eq_binder_annot_refl na) sorts sorted_agreement).
+  eapply (reconstructed_product_conversion wfΣ hInj hNorm); try eassumption.
+  exact (context_conversion_cumulSpec0 (wfΣ := wfΣ) same_contexts wf_old sorted_codomains).
+Qed.
+
+Lemma uniform_reconstruction_Lambda {Γ na rawA rawbody A body B sA sB}
+    (relevance : isSortRel sA na.(binder_relevance))
+    (old_codom : typing Σ (Γ ,, vass na sA A) B (tSort sB))
+    (domain_complete : uniform_reconstruction Γ rawA A (tSort sA))
+    (body_complete : uniform_reconstruction (Γ ,, vass na sA A) rawbody body B) :
+  uniform_reconstruction Γ (Ast.tLambda na rawA rawbody)
+    (tLambda na sA sB A B body) (tProd na sA sB A B).
+Proof.
+  destruct domain_complete as [domain_bound domains].
+  destruct body_complete as [body_bound bodies].
+  exists (S (Nat.max domain_bound body_bound)). intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel as [|fuel]; [lia|].
+  destruct (domains fuel ltac:(lia) Γ' contexts hwΓ') as [inferredA [domain_success domain_agreement]].
+  destruct (expose_reconstructed_sort wfΣ hInj hNorm normalize head_fuel inferredA domain_agreement)
+    as [[A' [sA' [hA' readA']]] [sort_success [sorted_agreement sorts]]].
+  cbn in sorted_agreement, sorts.
+  pose proof (hA := (cumul_typing wfΣ Γ' Conv A A' (tSort sA) sorted_agreement).1).
+  pose proof (new_relevance := reconstructed_domain_relevance wfΣ hInj hNorm sorted_agreement hA' relevance).
+  unfold inference_agreement. cbn [infer_template]. rw domain_success sort_success.
+  destruct (Classes.eq_dec (relevance_of_sort sA') na.(binder_relevance)) as [rel|rejected];
+    [|exfalso; exact (rejected new_relevance)].
+  pose (hw_new := localenv_cons_abs hwΓ' (recovered_assumption hA' rel)).
+  pose proof (body_contexts := recovered_assumption_context wfΣ hInj hNorm (na := na) contexts sorted_agreement hA').
+  destruct (bodies fuel ltac:(lia) (Γ' ,, vass na sA' A') body_contexts hw_new)
+    as [[body' [B' [hbody' readbody']]] [body_success body_agreement]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hbody') as [r hB'].
+  destruct (computed_assigned_sort_complete wfΣ hInj hNorm normalize head_fuel hbody' hB')
+    as [[sB' hB'sorted] [codomain_sort_success codomain_sorts]].
+  rw body_success codomain_sort_success.
+  eexists. split; [reflexivity|].
+  pose proof (old_decl := recovered_assumption hA relevance).
+  pose proof (wf_old := localenv_cons_abs hwΓ' old_decl).
+  pose proof (same_contexts := reconstruction_context_assumption wfΣ
+    (cumul_ctx_pb_refl hwΓ') (eq_binder_annot_refl na) sorts sorted_agreement).
+  pose proof (reference_contexts := reconstruction_context_assumption wfΣ
+    contexts (eq_binder_annot_refl na) ltac:(reflexivity) (cumul_Refl typing Σ Γ' Conv A (tSort sA) hA)).
+  eapply (reconstructed_lambda_conversion wfΣ hInj hNorm); try eassumption.
+  - exact (context_conversion_typing (wfΣ := wfΣ) reference_contexts wf_old old_codom).
+  - exact (context_conversion_cumulSpec0 (wfΣ := wfΣ) same_contexts wf_old body_agreement).
+Qed.
+
+Lemma uniform_reconstruction_LetIn {Γ na rawvalue rawA rawbody value A body B sA sB}
+    (relevance : isSortRel sA na.(binder_relevance))
+    (old_codom : typing Σ (Γ ,, vdef na sA value A) B (tSort sB))
+    (domain_complete : uniform_reconstruction Γ rawA A (tSort sA))
+    (value_complete : uniform_reconstruction Γ rawvalue value A)
+    (body_complete : uniform_reconstruction (Γ ,, vdef na sA value A) rawbody body B) :
+  uniform_reconstruction Γ (Ast.tLetIn na rawvalue rawA rawbody)
+    (tLetIn na sA value A body B) (subst0 [value] B).
+Proof.
+  destruct domain_complete as [domain_bound domains].
+  destruct value_complete as [value_bound values].
+  destruct body_complete as [body_bound bodies].
+  exists (S (Nat.max domain_bound (Nat.max value_bound body_bound))).
+  intros fuel enough Γ' contexts hwΓ'. destruct fuel as [|fuel]; [lia|].
+  destruct (domains fuel ltac:(lia) Γ' contexts hwΓ') as [inferredA [domain_success domain_agreement]].
+  destruct (expose_reconstructed_sort wfΣ hInj hNorm normalize head_fuel inferredA domain_agreement)
+    as [[A' [sA' [hA' readA']]] [sort_success [sorted_agreement sorts]]].
+  cbn in sorted_agreement, sorts.
+  pose proof (hA := (cumul_typing wfΣ Γ' Conv A A' (tSort sA) sorted_agreement).1).
+  pose proof (new_relevance := reconstructed_domain_relevance wfΣ hInj hNorm sorted_agreement hA' relevance).
+  unfold inference_agreement. cbn [infer_template]. rw domain_success sort_success.
+  destruct (Classes.eq_dec (relevance_of_sort sA') na.(binder_relevance)) as [rel|rejected];
+    [|exfalso; exact (rejected new_relevance)].
+  destruct (values fuel ltac:(lia) Γ' contexts hwΓ') as [inferred_value [value_success value_agreement]].
+  destruct (check_reconstructed_cast wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    hA' sorted_agreement inferred_value value_agreement)
+    as [[value' [hvalue' readvalue']] [check_success checked_agreement]].
+  rw value_success check_success.
+  pose (hw_new := localenv_cons_def hwΓ' (recovered_definition hA' rel hvalue')).
+  pose proof (body_contexts := recovered_definition_context wfΣ hInj hNorm (na := na)
+    contexts sorted_agreement checked_agreement hA').
+  destruct (bodies fuel ltac:(lia) (Γ' ,, vdef na sA' value' A') body_contexts hw_new)
+    as [[body' [B' [hbody' readbody']]] [body_success body_agreement]].
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) hbody') as [r hB'].
+  destruct (computed_assigned_sort_complete wfΣ hInj hNorm normalize head_fuel hbody' hB')
+    as [[sB' hB'sorted] [codomain_sort_success codomain_sorts]].
+  rw body_success codomain_sort_success.
+  eexists. split; [reflexivity|].
+  pose proof (hvalue := (cumul_typing wfΣ Γ' Conv value value' A checked_agreement).1).
+  pose proof (old_decl := recovered_definition hA relevance hvalue).
+  pose proof (wf_old := localenv_cons_def hwΓ' old_decl).
+  pose proof (same_contexts := reconstruction_context_definition wfΣ
+    (cumul_ctx_pb_refl hwΓ') (eq_binder_annot_refl na) sorts checked_agreement sorted_agreement).
+  pose proof (reference_contexts := reconstruction_context_definition wfΣ
+    contexts (eq_binder_annot_refl na) ltac:(reflexivity)
+    (cumul_Refl typing Σ Γ' Conv value A hvalue) (cumul_Refl typing Σ Γ' Conv A (tSort sA) hA)).
+  eapply (reconstructed_let_conversion wfΣ hInj hNorm); try eassumption.
+  - exact (context_conversion_typing (wfΣ := wfΣ) reference_contexts wf_old old_codom).
+  - exact (context_conversion_cumulSpec0 (wfΣ := wfΣ) same_contexts wf_old body_agreement).
+Qed.
+
+Lemma uniform_reconstruction_App {Γ rawf rawa f a na sA sB A B}
+    (shape : application_shape rawf) (supported : core_fragment rawf = true)
+    (head_complete : uniform_reconstruction Γ rawf f (tProd na sA sB A B))
+    (argument_complete : uniform_reconstruction Γ rawa a A) :
+  uniform_reconstruction Γ (Ast.mkApps rawf [rawa])
+    (tApp na sA sB A B f a) (subst0 [a] B).
+Proof.
+  destruct head_complete as [head_bound heads].
+  destruct argument_complete as [argument_bound arguments].
+  exists (S (Nat.max head_bound argument_bound)). intros fuel enough Γ' contexts hwΓ'.
+  destruct fuel as [|fuel]; [lia|].
+  destruct (arguments fuel ltac:(lia) Γ' contexts hwΓ') as [argument [argument_success argument_agreement]].
+  destruct (Ast.isApp rawf) eqn:app.
+  - destruct rawf; cbn in app; try discriminate app.
+    destruct shape as [canonical nonempty].
+    cbn [core_fragment] in supported. apply andb_true_iff in supported as [head_supported arguments_supported].
+    cbn [Ast.mkApps].
+    eapply search_append_core_application_complete; try eassumption.
+    exact (heads (S fuel) ltac:(lia) Γ' contexts hwΓ').
+  - destruct (heads fuel ltac:(lia) Γ' contexts hwΓ') as [head [head_success head_agreement]].
+    eapply search_single_core_application_complete; eassumption.
+Qed.
+
 (** This syntax fragment already includes non-reflexive type checks and nested
     cast removal. It imposes no typing or conversion rules of its own. *)
 Fixpoint cast_fragment (raw : Ast.term) : bool :=
@@ -630,6 +1108,82 @@ Proof.
     Γ (cumul_ctx_pb_refl hwΓ)) as [bound complete].
   exists bound. intros fuel enough.
   destruct (complete fuel enough hwΓ) as [inferred [found agreement]].
+  destruct (check_reconstructed_term wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    expected inferred agreement) as [result [checked subjects]].
+  exists result. split; [|exact subjects].
+  unfold check_template. now rw found.
+Qed.
+Definition core_fragment_reconstruction (j : elaboration_judgment) : Type :=
+  match j with
+  | ej_infer Γ raw t A | ej_check Γ raw t A =>
+      core_fragment raw = true -> wf_local Σ Γ -> uniform_reconstruction Γ raw t A
+  | ej_sort Γ raw t s =>
+      core_fragment raw = true -> wf_local Σ Γ -> uniform_reconstruction Γ raw t (tSort s)
+  | ej_product Γ raw t na sA sB A B =>
+      core_fragment raw = true -> wf_local Σ Γ ->
+        uniform_reconstruction Γ raw t (tProd na sA sB A B)
+  | _ => unit
+  end.
+
+Theorem annotation_core_fragment_complete {j}
+    (derivation : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget j) :
+  core_fragment_reconstruction j.
+Proof.
+  induction derivation; cbn [core_fragment_reconstruction core_fragment] in *;
+    try exact tt; try (intros fragment hw; discriminate fragment).
+  - intros fragment hw. now apply uniform_reconstruction_Rel.
+  - intros fragment hw. now apply uniform_reconstruction_Sort.
+  - intros fragment hw. apply andb_true_iff in fragment as [domain_fragment codomain_fragment].
+    pose proof (hA := annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation1 hw).
+    pose proof (hw_body := localenv_cons_abs hw (recovered_assumption hA e)).
+    eapply uniform_reconstruction_Prod; [exact e|now apply IHderivation1|now apply IHderivation2].
+  - intros fragment hw. apply andb_true_iff in fragment as [domain_fragment body_fragment].
+    pose proof (hA := annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation1 hw).
+    pose proof (hw_body := localenv_cons_abs hw (recovered_assumption hA e)).
+    eapply uniform_reconstruction_Lambda; [exact e| |now apply IHderivation1|now apply IHderivation2].
+    exact (annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation3 hw_body).
+  - intros fragment hw. apply andb_true_iff in fragment as [head_fragment body_fragment].
+    apply andb_true_iff in head_fragment as [value_fragment domain_fragment].
+    pose proof (hA := annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation1 hw).
+    pose proof (hvalue := annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation2 hw).
+    pose proof (hw_body := localenv_cons_def hw (recovered_definition hA e hvalue)).
+    eapply uniform_reconstruction_LetIn;
+      [exact e| |now apply IHderivation1|now apply IHderivation2|now apply IHderivation3].
+    exact (annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation4 hw_body).
+  - intros fragment hw. destruct (core_application_inputs rawf rawa fragment) as [head_fragment argument_fragment].
+    eapply uniform_reconstruction_App; [|exact head_fragment|now apply IHderivation1|now apply IHderivation2].
+    exact (annotation_application_shape derivation1).
+  - intros fragment hw. apply andb_true_iff in fragment as [term_fragment type_fragment].
+    eapply uniform_reconstruction_Cast; [now apply IHderivation1|now apply IHderivation2].
+  - intros fragment hw. now apply uniform_reconstruction_Const.
+  - intros fragment hw. destruct rawargs; discriminate fragment.
+  - intros fragment hw. destruct rawargs; discriminate fragment.
+  - intros fragment hw. eapply uniform_reconstruction_retype; [now apply IHderivation|].
+    eapply (transport_reduced_type wfΣ hInj); [|exact w].
+    exact (annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation hw).
+  - intros fragment hw. eapply uniform_reconstruction_retype; [now apply IHderivation|].
+    eapply (transport_reduced_type wfΣ hInj); [|exact w].
+    exact (annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation hw).
+  - intros fragment hw. eapply uniform_reconstruction_retype; [now apply IHderivation|].
+    eapply type_Cumul;
+      [exact (annotation_recovery wfΣ hInj hNorm hApp normalize conversion_budget derivation hw)
+      |exact hexpected|].
+    exact ((isconv_term_view_iff wfΣ hInj hNorm hApp conversion_budget normalize
+      hinferred hexpected).1 e).
+Qed.
+
+Theorem check_core_fragment_complete {Γ raw t A s}
+    (derivation : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget
+      (ej_check Γ raw t A)) (supported : core_fragment raw = true)
+    (hwΓ : wf_local Σ Γ) (expected : typing Σ Γ A (tSort s)) :
+  eventually (fun fuel =>
+    {result & (check_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+        guards fuel hwΓ raw expected = Some result) *
+      cumulSpec0 typing Σ Γ Conv t result.π1 A}).
+Proof.
+  destruct (annotation_core_fragment_complete derivation supported hwΓ) as [bound complete].
+  exists bound. intros fuel enough.
+  destruct (complete fuel enough Γ (cumul_ctx_pb_refl hwΓ) hwΓ) as [inferred [found agreement]].
   destruct (check_reconstructed_term wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
     expected inferred agreement) as [result [checked subjects]].
   exists result. split; [|exact subjects].
