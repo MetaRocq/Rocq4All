@@ -553,10 +553,11 @@ Defined.
 Definition infer_application Γ (hwΓ : wf_local Σ Γ) rawf rawargs :
     option (inferred_term (Σ := Σ) Γ (Ast.tApp rawf rawargs)).
 Proof.
-  destruct (Ast.isApp rawf) eqn:app; [exact None|].
+  refine (when_verified (negb (Ast.isApp rawf)) _). intro canonical.
+  apply negb_true_iff in canonical.
   destruct rawargs as [|arg rawargs]; [exact None|].
   assert (same : Ast.mkApps rawf (arg :: rawargs) = Ast.tApp rawf (arg :: rawargs)).
-  { unfold Ast.mkApps. destruct rawf; cbn in app; try discriminate; reflexivity. }
+  { unfold Ast.mkApps. destruct rawf; cbn in canonical; try discriminate; reflexivity. }
   destruct (infer_saturated_application Γ hwΓ rawf (arg :: rawargs))
     as [[t [A [ht readback]]]|].
   - refine (Some (existT _ t (existT _ A (ht, _)))). now rw -same.
