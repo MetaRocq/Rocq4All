@@ -12,7 +12,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalInjectivity PCUICNormalCertificate PCUICComputationalNormalComparison.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICSafeConversionView
-  TemplateBidirectional TemplateCaseTyping.
+  TemplateBidirectional TemplateCaseTyping TemplateRecursiveTyping.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.Template Require Ast AstUtils TemplateBasicAst.
 From Equations Require Import Equations.
@@ -1406,41 +1406,69 @@ Definition definition_type_readback (raw : TemplateBasicAst.def Ast.term) (d : d
     template_adaptation (TemplateBasicAst.dtype raw) (trans d.(dtype))).
 
 Fixpoint recover_definition_types Γ (hwΓ : wf_local Σ Γ) raws :
-    option ({ds : mfixpoint & All2 definition_type_readback raws ds}).
+    option ({ds : mfixpoint & All2 definition_type_readback raws ds *
+      All (on_def_type (lift_typing1 (typing Σ)) Γ) ds}).
 Proof.
   destruct raws as [|raw raws].
-  - exact (Some (existT _ [] All2_nil)).
+  - refine (Some (existT _ [] (_, _))); constructor.
   - destruct (infer Γ hwΓ raw.(TemplateBasicAst.dtype)) as [inferred|]; [|exact None].
     destruct (expose_sort wfΣ hInj normalize head_fuel inferred) as [[A [s [hA readA]]]|]; [|exact None].
-    destruct (recover_definition_types Γ hwΓ raws) as [[ds tail]|]; [|exact None].
+    destruct (Classes.eq_dec (relevance_of_sort s) raw.(TemplateBasicAst.dname).(binder_relevance))
+      as [rel|invalid]; [|exact None].
+    destruct (recover_definition_types Γ hwΓ raws) as [[ds [tail typed]]|]; [|exact None].
     refine (Some (existT _ ({| dname := raw.(TemplateBasicAst.dname); dtype := A;
-      dsort := s; dbody := tRel 0; rarg := raw.(TemplateBasicAst.rarg) |} :: ds) _)).
-    constructor; [exact (eq_refl, (eq_refl, readA))|exact tail].
+      dsort := s; dbody := tRel 0; rarg := raw.(TemplateBasicAst.rarg) |} :: ds) (_, _))).
+    + constructor; [exact (eq_refl, (eq_refl, readA))|exact tail].
+    + constructor; [exact (recovered_assumption hA rel)|exact typed].
 Defined.
 
 Fixpoint recover_definition_bodies Γ (hwΓ : wf_local Σ Γ) Ξ (hwΞ : wf_local Σ (Γ ,,, Ξ))
-    raws ds (types : All2 definition_type_readback raws ds) {struct types} :
-    option ({out : mfixpoint & All2 definition_readback raws (map translate_definition out)}).
+    raws ds (types : All2 definition_type_readback raws ds)
+    (typed : All (on_def_type (lift_typing1 (typing Σ)) Γ) ds) {struct types} :
+    option ({out : mfixpoint & All2 definition_readback raws (map translate_definition out) *
+      (All2 recursive_signature ds out *
+        (All (on_def_type (lift_typing1 (typing Σ)) Γ) out *
+         All (on_def_body (lift_typing1 (typing Σ)) Ξ Γ) out))}).
 Proof.
   destruct types as [|raw d raws ds [names [arguments readA]] tail].
-  - exact (Some (existT _ [] All2_nil)).
-  - destruct (infer (Γ ,,, Ξ) hwΞ raw.(TemplateBasicAst.dbody)) as [[body [A [ht readbody]]]|]; [|exact None].
-    destruct (recover_definition_bodies Γ hwΓ Ξ hwΞ raws ds tail) as [[out readout]|]; [|exact None].
+  - refine (Some (existT _ [] (_, (_, (_, _))))); constructor.
+  - destruct (recursive_types_split d ds typed) as [typedHead typedTail].
+    pose (hA := recursive_lifted_type wfΣ hwΞ typedHead).
+    destruct (infer (Γ ,,, Ξ) hwΞ raw.(TemplateBasicAst.dbody)) as [[body [A [ht readbody]]]|]; [|exact None].
+    destruct (check_metadata_inferred wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+      hA (existT _ A ht)) as [hb|]; [|exact None].
+    destruct (recover_definition_bodies Γ hwΓ Ξ hwΞ raws ds tail typedTail)
+      as [[out [readout [same [outTypes outBodies]]]]|]; [|exact None].
     refine (Some (existT _ ({| dname := d.(dname); dtype := d.(dtype); dsort := d.(dsort);
-      dbody := body; rarg := d.(rarg) |} :: out) _)).
-    constructor; [exact (names, (arguments, (readA, readbody)))|exact readout].
+      dbody := body; rarg := d.(rarg) |} :: out) (_, (_, (_, _))))).
+    + constructor; [exact (names, (arguments, (readA, readbody)))|exact readout].
+    + constructor; [repeat split; reflexivity|exact same].
+    + constructor; [exact typedHead|exact outTypes].
+    + constructor; [exact (recovered_body hA (recursive_declaration_relevance typedHead) hb)|exact outBodies].
 Defined.
 
-Definition infer_recursive Γ (hwΓ : wf_local Σ Γ) kind raws n :
+Definition infer_recursive (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
+    Γ (hwΓ : wf_local Σ Γ) kind raws n :
     option (inferred_term (Σ := Σ) Γ
       (match kind with Fix => Ast.tFix raws n | CoFix => Ast.tCoFix raws n end)).
 Proof.
-  destruct (recover_definition_types Γ hwΓ raws) as [[ds types]|]; [|exact None].
-  destruct (contexts Γ hwΓ (fix_context ds)) as [hwΞ|]; [|exact None].
-  destruct (recover_definition_bodies Γ hwΓ (fix_context ds) hwΞ raws ds types) as [[out readback]|]; [|exact None].
+  destruct (recover_definition_types Γ hwΓ raws) as [[ds [types typed]]|]; [|exact None].
+  pose (hwΞ := recursive_context_certificate wfΣ Γ ds typed hwΓ).
+  destruct (recover_definition_bodies Γ hwΓ (fix_context ds) hwΞ raws ds types typed)
+    as [[out [readback [same [outTypes outBodies]]]]|]; [|exact None].
+  assert (bodies : All (on_def_body (lift_typing1 (typing Σ)) (fix_context out) Γ) out).
+  { now rw -(recursive_signature_context ds out same). }
+  destruct (guard_decision kind Γ out) as [guarded|invalid]; [|exact None].
+  refine (from_some (nth_error out n) _). intros d lookup.
   destruct kind.
-  - refine (certify_adaptation Γ hwΓ (Ast.tFix raws n) (tFix out n) _). now apply adapt_fix.
-  - refine (certify_adaptation Γ hwΓ (Ast.tCoFix raws n) (tCoFix out n) _). now apply adapt_cofix.
+  - refine (when_verified (wf_fixpoint Σ out) _). intro valid.
+    refine (Some (existT _ (tFix out n) (existT _ d.(dtype) (_, _)))).
+    + now eapply type_Fix.
+    + now apply adapt_fix.
+  - refine (when_verified (wf_cofixpoint Σ out) _). intro valid.
+    refine (Some (existT _ (tCoFix out n) (existT _ d.(dtype) (_, _)))).
+    + now eapply type_CoFix.
+    + now apply adapt_cofix.
 Defined.
 End CompoundSearch.
 
@@ -1536,10 +1564,8 @@ Proof.
     + exact (infer_constructor_head wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ind k u).
   - exact (infer_case wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ ci p c brs).
   - exact (infer_projection wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I Γ hwΓ p rawc).
-  - exact (infer_recursive wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
-      (validate_annotations wfΣ hInj hNorm hApp normalize conversion_budget head_fuel guard_decision fuel) Γ hwΓ Fix ds n).
-  - exact (infer_recursive wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I
-      (validate_annotations wfΣ hInj hNorm hApp normalize conversion_budget head_fuel guard_decision fuel) Γ hwΓ CoFix ds n).
+  - exact (infer_recursive wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I guard_decision Γ hwΓ Fix ds n).
+  - exact (infer_recursive wfΣ hInj hNorm hApp normalize conversion_budget head_fuel I guard_decision Γ hwΓ CoFix ds n).
 Defined.
 End TemplateSearch.
 
