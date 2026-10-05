@@ -14,3 +14,4 @@ theories/TemplateAnnotationSearch.v
 theories/TemplateAnnotationSearchTests.v
 theories/TemplateAnnotationCompleteness.v
 theories/TemplateMetadataCompleteness.v
+theories/TemplateElaborationCompleteness.v
