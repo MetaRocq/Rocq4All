@@ -327,5 +327,45 @@ Theorem check_annotation_complete {Γ raw t A s}
         guards fuel hwΓ raw expected = Some result) * cumulSpec0 typing Σ Γ Conv t result.π1 A}).
 Proof. exact (check_recursive_fragment_complete derivation (annotation_derivation_supported derivation) hwΓ expected). Qed.
 
-End RecursiveFragment.
+(** Cofixpoint recovery from a mutually annotated block.  The recursive context
+    and block derivations also cover recursive occurrences inside the bodies. *)
+Theorem infer_cofixpoint_complete {Γ raw ds n d}
+    (context : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget
+      (ej_context Γ (fix_context ds)))
+    (definitions : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget
+      (ej_mfix Γ (fix_context ds) raw ds))
+    (productive : cofix_guard Σ Γ ds) (selected : nth_error ds n = Some d)
+    (wellformed : wf_cofixpoint Σ ds) (hwΓ : wf_local Σ Γ) :
+  eventually (fun fuel =>
+    {result & (infer_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+        guards fuel Γ hwΓ (Ast.tCoFix raw n) = Some result) *
+      cumulSpec0 typing Σ Γ Conv (tCoFix ds n) result.π1 d.(dtype)}).
+Proof.
+  apply infer_annotation_complete.
+  eapply annotate_CoFix; eassumption.
+Qed.
 
+(** The recovered cofixpoint can also be checked at its declared type. *)
+Theorem check_cofixpoint_complete {Γ raw ds n d s}
+    (context : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget
+      (ej_context Γ (fix_context ds)))
+    (definitions : annotation_derivation wfΣ hInj hNorm hApp normalize conversion_budget
+      (ej_mfix Γ (fix_context ds) raw ds))
+    (productive : cofix_guard Σ Γ ds) (selected : nth_error ds n = Some d)
+    (wellformed : wf_cofixpoint Σ ds) (hwΓ : wf_local Σ Γ)
+    (expected : typing Σ Γ d.(dtype) (tSort s)) :
+  eventually (fun fuel =>
+    {result & (check_template wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+        guards fuel hwΓ (Ast.tCoFix raw n) expected = Some result) *
+      cumulSpec0 typing Σ Γ Conv (tCoFix ds n) result.π1 d.(dtype)}).
+Proof.
+  destruct (infer_cofixpoint_complete context definitions productive selected wellformed hwΓ)
+    as [bound complete].
+  exists bound. intros fuel enough.
+  destruct (complete fuel enough) as [inferred [found agreement]].
+  destruct (check_reconstructed_term wfΣ hInj hNorm hApp normalize conversion_budget head_fuel
+    expected inferred agreement) as [result [checked subjects]].
+  exists result. split; [|exact subjects]. unfold check_template. now rw found.
+Qed.
+
+End RecursiveFragment.
