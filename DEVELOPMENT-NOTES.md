@@ -20,16 +20,26 @@ assumptions.
 proves executable recovery completeness for saturated inductive and constructor
 heads, given completeness of their argument premises. The argument walk allows
 convertible reconstructions and transports dependent domains through the two
-substitution prefixes, including local definitions. Argument completeness is
-proved for the core syntax and can also be assembled from other proved
-inference completeness results.
+substitution prefixes, including local definitions.
 
 Bare inductive and constructor heads are complete with fuel at least two.
 Their proofs use the existing annotation derivation and cover both eta
-expansion and direct saturation of telescopes without assumptions. No
-independent Template typing or conversion theory is introduced.
+expansion and direct saturation of telescopes without assumptions.
 
-These head results are modular. The general application completeness proof
-still needs to reconcile saturation with applications of eta-expanded heads
-before the core fragment theorem can include global heads throughout its
-recursive syntax.
+[TemplateGlobalApplicationCompleteness.v](safechecker/theories/TemplateGlobalApplicationCompleteness.v)
+proves that saturation agrees with applications of eta-expanded heads. Both
+argument walks retain their inferred subjects; typed application congruence
+aligns their caches, and annotated beta reduction identifies the completed
+spine with the saturated node. The executable algorithm is unchanged.
+
+`annotation_global_fragment_complete` proves completeness for variables,
+sorts, constants, casts, products, lambdas, lets, inductive and constructor
+heads, and arbitrary application spines throughout this recursive syntax.
+The theorem also covers checking, sort and product exposure, inductive
+exposure, and telescope arguments. Public inference and checking corollaries
+provide success and conversion agreement for every sufficiently large fuel.
+No independent Template typing or conversion theory is introduced, and the
+normalization and conversion assumptions are unchanged.
+
+Case analysis, projections, fixpoints, and cofixpoints remain outside this
+syntax fragment's completeness theorem.

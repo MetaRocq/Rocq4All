@@ -16,3 +16,4 @@ theories/TemplateAnnotationCompleteness.v
 theories/TemplateMetadataCompleteness.v
 theories/TemplateElaborationCompleteness.v
 theories/TemplateGlobalHeadCompleteness.v
+theories/TemplateGlobalApplicationCompleteness.v
