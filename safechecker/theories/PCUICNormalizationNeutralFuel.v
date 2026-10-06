@@ -481,6 +481,26 @@ Proof.
   apply complete.
 Qed.
 
+Lemma computational_inductive_sort Γ i u args md id n s
+    (reference : deep_type Σ Γ (tInd i u args) n s) :
+  declared_inductive Σ i md id -> normal_sort_eqb Σ s id.(ind_sort)@[u] = true.
+Proof.
+  intro declared.
+  destruct (type_head Γ (tInd i u args) n s reference) as [I' [red normal]].
+  depelim red.
+  assert (endpoint : I' = tInd i u args).
+  { eapply (whred_from_whnf wfΣ); [apply dn_whnf_ind|exact red1]. }
+  subst I'. depelim normal.
+  - pose proof (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared)
+      as declaration.
+    pose proof (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) d)
+      as referenceDeclaration.
+    destruct (declared_inductive_inj declaration referenceDeclaration) as [sameMd sameId].
+    subst. exact e.
+  - pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ normal1) as impossible.
+    discriminate impossible.
+Qed.
+
 Context (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
 Lemma normalize_term_head_neutral_computational_success
@@ -984,4 +1004,139 @@ Proof.
   all: assert (canonical : nonproof = eq_refl) by (apply UIP_dec; decide equality).
   all: rw canonical in succeeds; exact succeeds.
 Defined.
+Lemma computational_type_before_reduction Γ A A' s n
+    (red : deep_red_type Σ Γ A A' s) (normal : deep_type Σ Γ A' n s) :
+  deep_type Σ Γ A n s.
+Proof.
+  destruct (type_head Γ A' n s normal) as [B [next endpoint]].
+  depelim red. depelim next.
+  apply (dn_type_red Σ Γ A B n s); [|exact endpoint].
+  apply dn_red_type; [|exact next2].
+  exact (PCUICDeepNormalDeterminism.whred_trans red1 next1).
+Defined.
+
+Lemma type_head_fuel_from_type_query Γ A s :
+  whnf Σ Γ A -> query_fuel_bound wfΣ guards (task_type Γ A s) ->
+  type_head_fuel_bound wfΣ guards Γ A s.
+Proof.
+  intros normal [fuel [result success]]. destruct fuel as [|fuel]; [discriminate|].
+  change (normalize_type (run_normalization wfΣ guards fuel) Γ A s = Some result) in success.
+  unfold normalize_type in success.
+  destruct (run_normalization wfΣ guards fuel (task_head Γ A)) as [head|]; [|discriminate].
+  assert (endpoint : head.(head_term) = A).
+  { exact (whred_from_whnf wfΣ Γ A _ normal head.(head_reduction)). }
+  destruct head as [B red headNormal cache]. cbn in endpoint, success. subst B.
+  exists fuel.
+  destruct (normalize_type_head (run_normalization wfΣ guards fuel) Γ A s)
+    as [[nf cert]|]; [discriminate|discriminate].
+Defined.
+
+Section NeutralInduction.
+Context
+  (type_leaves : forall Γ A nA s requested,
+    deep_type Σ Γ A nA s -> normal_sort_eqb Σ s requested = true ->
+    query_fuel_bound wfΣ guards (task_type Γ A requested))
+  (term_leaves : forall Γ t n A nA s requested,
+    deep_normal Σ Γ t n A nA s -> normal_sort_eqb Σ s requested = true ->
+    {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t A requested <> None}).
+
+Definition neutral_fuel_statement j : Type :=
+  match j with
+  | nj_neutral Γ t _ A s => forall nA, deep_type Σ Γ A nA s -> forall requested,
+      normal_sort_eqb Σ s requested = true ->
+      query_fuel_bound wfΣ guards (task_neutral Γ t requested)
+  | _ => unit
+  end.
+
+(** Neutral recursion carries the inferred type normalization explicitly.
+    This supplies the application and case result queries; the remaining
+    obligations are type and term leaves, with no neutral termination premise. *)
+Lemma computational_neutral_recursive_fuel j (cert : normal_derivation Σ j) :
+  neutral_fuel_statement j.
+Proof.
+  induction cert; cbn [neutral_fuel_statement] in *; try exact tt.
+  all: intros resultForm resultType requested requestedSort.
+  - assert (assumption : decl.(decl_body) = None).
+    { destruct decl.(decl_body) as [body|] eqn:bodyEq; [|reflexivity].
+      exfalso. eapply (PCUICDeepNormalDeterminism.deep_whnf_nostep wfΣ
+        (dn_whnf_ne Σ Γ (tRel i) cert1)).
+      apply dn_rel. rw e. cbn. exact (f_equal Some bodyEq). }
+    apply (neutral_rel_fuel_from_type wfΣ guards Γ i decl requested e assumption).
+    exact (type_leaves _ _ _ _ _ cert2 e0).
+  - assert (opaque : decl.(cst_body) = None).
+    { destruct decl.(cst_body) as [body|] eqn:bodyEq; [|reflexivity].
+      exfalso. eapply (PCUICDeepNormalDeterminism.deep_whnf_nostep wfΣ
+        (dn_whnf_ne Σ Γ (tConst c u) cert1)).
+      exact (dn_delta Σ Γ c decl body u d bodyEq). }
+    apply (neutral_const_fuel_from_type wfΣ guards Γ c u decl requested d opaque c0).
+    exact (type_leaves _ _ _ _ _ cert2 requestedSort).
+  - eapply (computational_neutral_application_fuel Γ na sA sB A B f a requested
+      nf Tf S nTf nA nB cert1 cert2 cert3 cert4 cert5); try eassumption.
+    + exact (computational_head_fuel_from_type_calls wfΣ guards
+        (fun Γ A n s h => type_leaves Γ A n s s h (normal_sort_eqb_refl Σ s)) _ cert1).
+    + exact (IHcert2 nTf cert3 _ e1).
+    + exact (term_leaves _ _ _ _ _ _ _ cert6 (normal_sort_eqb_refl Σ _)).
+    + exact (type_leaves _ _ _ _ _ cert5 (normal_sort_eqb_refl Σ _)).
+    + exact (type_leaves _ _ _ _ _ resultType (normal_sort_eqb_refl Σ _)).
+  - pose proof (computational_inductive_sort Γ p.(proj_ind) u params
+      mdecl idecl nI sr cert2 (proj1 d)) as storedSort.
+    eapply (computational_neutral_projection_fuel Γ p u params s c mdecl idecl cdecl pdecl
+      requested nI sr nc Tc src nTc cert1 cert2 cert4 cert5); try eassumption.
+    + exact (computational_head_fuel_from_type_calls wfΣ guards
+        (fun Γ A n s h => type_leaves Γ A n s s h (normal_sort_eqb_refl Σ s)) _ cert1).
+    + exact (type_leaves _ _ _ _ _ cert2 storedSort).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert3).
+    + apply (IHcert4 nTc cert5). eapply normal_sort_eqb_trans; eassumption.
+    + exact (type_leaves _ _ _ _ _ cert6 (normal_sort_eqb_refl Σ _)).
+  - pose proof (ncc_sort _ _ _ _ _ _ n) as sortEq. subst ps.
+    pose (stored := lift_computed_type Γ _ nI sI cert6).
+    pose proof (computational_inductive_sort Γ ci.(ci_ind) p.(puinst)
+      (p.(pparams) ++ p.(pindices)) mdecl idecl nI sI stored d) as storedSort.
+    eapply (computational_neutral_relevant_case_fuel Γ ci p c brs mdecl idecl requested
+      nI sI nc Tc si nTc cert1 stored cert7 cert8); try eassumption.
+    + exact (computational_head_fuel_from_type_calls wfΣ guards
+        (fun Γ A n s h => type_leaves Γ A n s s h (normal_sort_eqb_refl Σ s)) _ cert1).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert2).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert3).
+    + exact (type_leaves _ _ _ _ _ cert4 (normal_sort_eqb_refl Σ _)).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert5).
+    + apply type_head_fuel_from_type_query; [apply dn_whnf_ind|].
+      exact (type_leaves _ _ _ _ _ stored storedSort).
+    + apply (IHcert7 nTc cert8). eapply normal_sort_eqb_trans; eassumption.
+    + exact (type_leaves _ _ _ _ _ resultType (normal_sort_eqb_refl Σ _)).
+  - pose proof (ncc_sort _ _ _ _ _ _ n) as sortEq. subst ps.
+    destruct (normalize_with_fuel_bound wfΣ guards _ _ _ _
+      (term_leaves _ _ _ _ _ _ _ cert7 (normal_sort_eqb_refl Σ _)))
+      as [storedFuel [mI [hI [nf [hn [storedSuccess termSuccess]]]]]].
+    eapply (computational_neutral_irrelevant_case_fuel Γ ci p c brs requested d nl nr cert1 cert2 e).
+    + exact (type_leaves _ _ _ _ _ cert1 (normal_sort_eqb_refl Σ _)).
+    + exact (type_leaves _ _ _ _ _ cert2 (normal_sort_eqb_refl Σ _)).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert3).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert4).
+    + exact (type_leaves _ _ _ _ _ cert5 (normal_sort_eqb_refl Σ _)).
+    + rw -d.(ic_one_constructor) -d.(ic_one_branch) in cert6.
+      exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert6).
+    + exists storedFuel, (existT _ mI hI). exact storedSuccess.
+    + exact (type_leaves _ _ _ _ _ resultType (normal_sort_eqb_refl Σ _)).
+  - pose proof (ncc_sort _ _ _ _ _ _ n) as sortEq. subst ps.
+    destruct (normalize_with_fuel_bound wfΣ guards _ _ _ _
+      (term_leaves _ _ _ _ _ _ _ cert4 (normal_sort_eqb_refl Σ _)))
+      as [storedFuel [mI [hI [nf [hn [storedSuccess termSuccess]]]]]].
+    eapply (computational_neutral_empty_case_fuel Γ ci p c mdecl idecl requested d e e0 n).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert1).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert2).
+    + exact (type_leaves _ _ _ _ _ cert3 (normal_sort_eqb_refl Σ _)).
+    + exists storedFuel, (existT _ mI hI). exact storedSuccess.
+    + exact (type_leaves _ _ _ _ _ resultType (normal_sort_eqb_refl Σ _)).
+  - eapply (computational_neutral_fix_fuel Γ mfix idx decl args requested nargs A
+      cert1 cert3 e f i).
+    + exact (computational_head_fuel_from_type_calls wfΣ guards
+        (fun Γ A n s h => type_leaves Γ A n s s h (normal_sort_eqb_refl Σ s)) _ cert1).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert2).
+    + exact (structural_normalization_fuel wfΣ guards type_leaves term_leaves _ cert3 requested).
+    + exact (type_leaves _ _ _ _ _ cert4 requestedSort).
+  - exact (IHcert1 resultForm (computational_type_before_reduction _ _ _ _ _ cert2 resultType)
+      requested requestedSort).
+Defined.
+End NeutralInduction.
 End NeutralFuel.
