@@ -19,6 +19,8 @@ theories/PCUICNormalizationHeadProperties.v
 theories/PCUICNormalizationCompleteness.v
 theories/PCUICNormalizationFuel.v
 theories/PCUICNormalizationHeadFuel.v
+theories/PCUICNormalizationTypeFuel.v
+theories/PCUICNormalizationTermFuel.v
 theories/PCUICNormalizationTests.v
 theories/TemplateAnnotationSearchTests.v
 theories/TemplateAnnotationCompleteness.v
