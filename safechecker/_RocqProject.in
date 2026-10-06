@@ -17,6 +17,7 @@ theories/PCUICNormalization.v
 theories/PCUICNormalizationProperties.v
 theories/PCUICNormalizationHeadProperties.v
 theories/PCUICNormalizationCompleteness.v
+theories/PCUICNormalizationCertificateTypes.v
 theories/PCUICNormalizationFuel.v
 theories/PCUICNormalizationHeadFuel.v
 theories/PCUICNormalizationTypeFuel.v
