@@ -552,6 +552,29 @@ Proof.
     discriminate impossible.
 Defined.
 
+Lemma computational_red_type_at_sort Γ A B s
+    (red : deep_red_type Σ Γ A B s) requested :
+  deep_red_type Σ Γ A B requested.
+Proof. depelim red. exact (dn_red_type Σ Γ A B requested red1 red2). Defined.
+
+Lemma computational_red_term_at_sort Γ t u A s
+    (red : deep_red_term Σ Γ t u A s) requested :
+  deep_red_term Σ Γ t u A requested.
+Proof. depelim red. exact (dn_red_term Σ Γ t u A requested red1 red2). Defined.
+
+(** A successful type query establishes validity of the requested sort.
+    This allows the reference certificate to be used at that equal sort. *)
+Lemma computational_type_whnf_from_query Γ A nA s
+    (reference : deep_type_whnf Σ Γ A nA s) requested :
+  normal_sort_eqb Σ s requested = true ->
+  query_fuel_bound wfΣ guards (task_type Γ A requested) ->
+  deep_type_whnf Σ Γ A nA requested.
+Proof.
+  intros equal [fuel [[form cert] success]].
+  exact (computational_type_whnf_at_sort Γ A nA s reference requested
+    (computed_type_sort_wf _ cert) equal).
+Defined.
+
 (** Function eta expansion uses the domain and codomain certificates already
     stored in the normalized type. The body call needs its own recursive bound;
     no typing or normalization assumption is required for this step. *)
