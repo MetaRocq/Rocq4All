@@ -128,6 +128,18 @@ non-eta types, head and neutral bounds combine into a term bound while
 preserving the supplied type certificate. The corresponding variable and
 opaque-constant term lemmas therefore need no separate term termination
 premise. The declaration-type bounds still have to be proved.
+
+`computational_type_as_sort_term` turns a well-typed computational type
+certificate into a term-normalization certificate at its sort, preserving
+the normal form. Type certificates can also be reindexed at an equal valid
+sort. `typed_type_fuel_from_term_bounds` and its requested-sort variant then
+derive type-query bounds from term bounds.
+`certified_structural_normalization_fuel` uses this bridge to remove the
+separate type-leaf hypothesis for well-typed structural computations.
+Its wrappers cover spines, contexts, argument telescopes, branch lists and
+recursive blocks, obtaining the needed typing certificates from kernel
+typing and computational certification. The term-bound hypothesis remains;
+deriving it from `DeepNormalizationIn` is still required for global termination.
 [`PCUICNormalizationTests.v`](PCUICNormalizationTests.v) exercises the evaluator
 using concrete syntax and metadata.
 
