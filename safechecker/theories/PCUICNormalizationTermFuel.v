@@ -456,6 +456,102 @@ Proof.
   exact (entry_fuel_before_head_reduction Γ t u B s termRed1 termRed2 headBound endpointBound).
 Defined.
 
+(** Types used as terms share the recursive checks of type normalization. *)
+Lemma normalize_term_sort_from_type_head (worker : normalization_worker (Σ := Σ))
+    Γ t S U (hType : deep_type_whnf Σ Γ (tSort S) (nfSort S) U) :
+  isSort t || isProd t || isInd t = true ->
+  normalize_type_head worker Γ t S <> None ->
+  normalize_term_sort wfΣ worker Γ t S U hType <> None.
+Proof.
+  intros shape succeeds. destruct t; cbn [isSort isProd isInd] in shape; try discriminate.
+  all: cbn [normalize_type_head normalize_term_sort] in succeeds |- *.
+  all: repeat first [solve [exfalso; apply succeeds; reflexivity] |
+    progress copy_certificate_checks worker succeeds |
+    match goal with |- context [@Classes.eq_dec ?ty ?eqd ?x ?y] =>
+      destruct (@Classes.eq_dec ty eqd x y) end |
+    match goal with |- when_verified ?test ?next <> None =>
+      apply verified_not_none; [assumption|intro] end].
+Qed.
+
+Lemma computational_sort_type_wf Γ S U
+    (hType : deep_type_whnf Σ Γ (tSort S) (nfSort S) U) : wf_sort Σ S.
+Proof.
+  depelim hType; [exact w|].
+  pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ hType1) as impossible.
+  discriminate impossible.
+Qed.
+
+Lemma normalize_term_head_sort_from_type_head (worker : normalization_worker (Σ := Σ))
+    Γ t S U (hType : deep_type_whnf Σ Γ (tSort S) (nfSort S) U)
+    (normal : whnf Σ Γ t) :
+  isSort t || isProd t || isInd t = true ->
+  normalize_type_head worker Γ t S <> None ->
+  normalize_term_head wfΣ guards worker Γ t (tSort S) (nfSort S) U hType normal <> None.
+Proof.
+  intros shape succeeds. depelim hType.
+  - assert (canonical : e' = eq_refl) by (apply UIP_dec; apply normal_form_syntax_eq_dec).
+    subst e'. cbn in H. subst hType0.
+    cbn [normalize_term_head normalize_term_head_certificate].
+    eapply normalize_term_sort_from_type_head; [exact shape|exact succeeds].
+  - pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ hType1) as impossible.
+    discriminate impossible.
+Qed.
+
+Lemma sort_type_term_fuel Γ t u T S U
+    (typeRed : deep_red_type Σ Γ T (tSort S) U)
+    (hType : deep_type_whnf Σ Γ (tSort S) (nfSort S) U) :
+  whred Σ Γ t u -> whnf Σ Γ u ->
+  isSort u || isProd u || isInd u = true ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  type_head_fuel_bound wfΣ guards Γ u S ->
+  query_fuel_bound wfΣ guards
+    (task_term Γ t T (nfSort S) U (dn_type_red Σ Γ T (tSort S) (nfSort S) U typeRed hType)).
+Proof.
+  intros red normal shape [headFuel [head headSuccess]] [typeFuel typeSuccess].
+  pose (fuel := Nat.max headFuel typeFuel).
+  pose proof (run_normalization_extends wfΣ guards headFuel fuel (Nat.le_max_l _ _)
+    _ _ headSuccess) as headLater.
+  pose proof (type_head_fuel_extends wfΣ guards Γ u S typeFuel fuel (Nat.le_max_r _ _) typeSuccess)
+    as typeLater.
+  assert (endpoint : head.(head_term) = u).
+  { eapply run_normalization_head_endpoint; [exact red|exact normal|exact headLater]. }
+  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
+  destruct U as [| |level]; [discriminate| |].
+  all: change (normalize_nonproof_term wfΣ guards (run_normalization wfΣ guards fuel)
+    Γ t T (nfSort S) _ (dn_type_red Σ Γ T (tSort S) (nfSort S) _ typeRed hType) eq_refl <> None).
+  all: unfold normalize_nonproof_term; cbn [type_head normalized_type_head_certificate].
+  all: rw headLater.
+  all: destruct head as [v reduction whnormal source]; cbn in endpoint |- *; subst v.
+  all: assert (succeeds : normalize_term_head wfΣ guards (run_normalization wfΣ guards fuel)
+    Γ u (tSort S) (nfSort S) _ hType whnormal <> None).
+  all: try solve [eapply normalize_term_head_sort_from_type_head; [exact shape|exact typeLater]].
+  all: destruct (normalize_term_head wfΣ guards (run_normalization wfΣ guards fuel)
+    Γ u (tSort S) (nfSort S) _ hType whnormal) as [[nf cert]|]; [discriminate|contradiction].
+Defined.
+
+Lemma sort_type_entry_fuel Γ t u T S U
+    (typeRed : deep_red_type Σ Γ T (tSort S) U) :
+  whred Σ Γ t u -> whnf Σ Γ u ->
+  isSort u || isProd u || isInd u = true ->
+  query_fuel_bound wfΣ guards (task_type Γ T U) ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  type_head_fuel_bound wfΣ guards Γ u S ->
+  {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t T U <> None}.
+Proof.
+  intros red normal shape [typeFuel [[nT cache] typeSuccess]] head value.
+  depelim cache.
+  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
+    _ _ cache1) as endpoint. subst A'. depelim cache2.
+  - destruct (sort_type_term_fuel Γ t u T S U cache1
+      (dn_type_sort Σ Γ S U w w0 e) red normal shape head value)
+      as [termFuel [[nf cert] termSuccess]].
+    exists (Nat.max typeFuel termFuel).
+    rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t T U _ _ nf cert
+      typeSuccess termSuccess). discriminate.
+  - pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ cache2_1) as impossible.
+    discriminate impossible.
+Defined.
+
 (** Function eta expansion uses the domain and codomain certificates already
     stored in the normalized type. The body call needs its own recursive bound;
     no typing or normalization assumption is required for this step. *)
