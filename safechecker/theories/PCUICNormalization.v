@@ -316,6 +316,21 @@ Proof.
     end).
 Defined.
 
+(** Dispatch an application after its function reaches weak-head form. *)
+Definition normalize_application_endpoint (rec : normalization_worker)
+    Γ na sa sb A B f a (normal : whnf Σ Γ f) :
+    option (computed_head Γ (tApp na sa sb A B f a)).
+Proof.
+  destruct (direct_head_step (Σ := Σ) Γ (tApp na sa sb A B f a)) as [[u step]|].
+  - exact (continue_step rec Γ _ u step.(shallow_derivation)).
+  - destruct (isFixApp f) eqn:isfix.
+    + exact (normalize_recursive_head rec Γ (tApp na sa sb A B f a)).
+    + destruct (neutral_head Γ f normal) as [neutral|].
+      * exact (Some (finished_head _ _ (dn_whnf_ne Σ _ _
+          (dn_whne_app Σ Γ na sa sb A B f a neutral isfix)))).
+      * exact (normalize_recursive_head rec Γ (tApp na sa sb A B f a)).
+Defined.
+
 Definition normalize_application_head (rec : normalization_worker) Γ na sa sb A B f a :
     option (computed_head Γ (tApp na sa sb A B f a)).
 Proof.
@@ -324,15 +339,8 @@ Proof.
   assert (prefix : whred Σ Γ (tApp na sa sb A B f a) (tApp na sa sb A B f' a)).
   { refine (mapped_reduction Γ f f' head.(head_reduction) (fun x => tApp na sa sb A B x a) _).
     intros x y step. now apply dn_step_app. }
-  refine (option_map (prepend_reduction Γ _ _ prefix) _).
-  destruct (direct_head_step (Σ := Σ) Γ (tApp na sa sb A B f' a)) as [[u step]|].
-  - exact (continue_step rec Γ _ u step.(shallow_derivation)).
-  - destruct (isFixApp f') eqn:isfix.
-    + exact (normalize_recursive_head rec Γ (tApp na sa sb A B f' a)).
-    + destruct (neutral_head Γ f' head.(head_normal)) as [neutral|].
-      * exact (Some (finished_head _ _ (dn_whnf_ne Σ _ _
-          (dn_whne_app Σ Γ na sa sb A B f' a neutral isfix)))).
-      * exact (normalize_recursive_head rec Γ (tApp na sa sb A B f' a)).
+  exact (option_map (prepend_reduction Γ _ _ prefix)
+    (normalize_application_endpoint rec Γ na sa sb A B f' a head.(head_normal))).
 Defined.
 
 Definition normalize_projection_other (rec : normalization_worker) Γ p u pars s c
@@ -349,6 +357,24 @@ Proof.
     exact (continue_step rec Γ _ _ (dn_cofix_proj Σ Γ p u pars s ds idx args narg fn unfolding)).
 Defined.
 
+(** Dispatch a projection after its scrutinee reaches weak-head form. *)
+Definition normalize_projection_endpoint (rec : normalization_worker) Γ p u pars s c
+    (normal : whnf Σ Γ c) : option (computed_head Γ (tProj p u pars s c)).
+Proof.
+  refine (match c as c0 return whnf Σ Γ c0 -> option (computed_head Γ (tProj p u pars s c0)) with
+    | tConstruct ind k u' args => fun normal => _
+    | c0 => fun normal => normalize_projection_other rec Γ p u pars s c0 normal
+    end normal).
+  destruct (Classes.eq_dec ind p.(proj_ind)) as [same|bad]; [|exact None].
+  destruct k; [|exact None].
+  destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg|] eqn:selected; [|exact None].
+  refine (when_verified (normal_form_eqb Σ (normal_instance u) (normal_instance u')) _).
+  intro instances.
+  assert (step : whred1 Σ Γ (tProj p u pars s (tConstruct ind 0 u' args)) arg).
+  { subst ind. exact (dn_proj Σ Γ p u pars s args u' arg selected instances). }
+  exact (continue_step rec Γ _ arg step).
+Defined.
+
 Definition normalize_projection_head (rec : normalization_worker) Γ p u pars s c :
     option (computed_head Γ (tProj p u pars s c)).
 Proof.
@@ -357,21 +383,8 @@ Proof.
   assert (prefix : whred Σ Γ (tProj p u pars s c) (tProj p u pars s c')).
   { refine (mapped_reduction Γ c c' head.(head_reduction) (fun x => tProj p u pars s x) _).
     intros x y step. now apply dn_step_proj. }
-  refine (option_map (prepend_reduction Γ _ _ prefix) _).
-  refine (match c' as c0 return whnf Σ Γ c0 -> option (computed_head Γ (tProj p u pars s c0)) with
-    | tConstruct ind k u' args => fun normal => _
-    | c0 => fun normal => normalize_projection_other rec Γ p u pars s c0 normal
-    end head.(head_normal)).
-  destruct (Classes.eq_dec ind p.(proj_ind)) as [same|bad]; [|exact None].
-  destruct k; [|exact None].
-  destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg|] eqn:selected; [|exact None].
-  refine (when_verified (normal_form_eqb Σ (normal_instance u) (normal_instance u')) _).
-  intro instances.
-  (* Keep the identifier rewrite inside the certificate: its equality proof
-     need not reduce for the evaluator to compute the projection. *)
-  assert (step : whred1 Σ Γ (tProj p u pars s (tConstruct ind 0 u' args)) arg).
-  { subst ind. exact (dn_proj Σ Γ p u pars s args u' arg selected instances). }
-  exact (continue_step rec Γ _ arg step).
+  exact (option_map (prepend_reduction Γ _ _ prefix)
+    (normalize_projection_endpoint rec Γ p u pars s c' head.(head_normal))).
 Defined.
 
 Definition normalize_case_other (rec : normalization_worker) Γ ci p c brs md id
