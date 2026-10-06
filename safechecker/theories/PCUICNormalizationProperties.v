@@ -328,12 +328,21 @@ Proof.
   preserve_success w w' ext H.
 Qed.
 
+Lemma normalize_case_endpoint_extends w w' (ext : worker_extends w w')
+    Γ ci p c brs md id declared relevance normal result :
+  normalize_case_endpoint w Γ ci p c brs md id declared relevance normal = Some result ->
+  normalize_case_endpoint w' Γ ci p c brs md id declared relevance normal = Some result.
+Proof.
+  intros H. unfold normalize_case_endpoint, normalize_case_other, continue_step in *.
+  preserve_success w w' ext H.
+Qed.
+
 Lemma normalize_head_extends w w' (ext : worker_extends w w') Γ t result :
   normalize_head w Γ t = Some result -> normalize_head w' Γ t = Some result.
 Proof.
   intros H. unfold normalize_head, normalize_application_head, normalize_application_endpoint, normalize_recursive_head,
     normalize_fix_head, normalize_projection_head, normalize_projection_endpoint, normalize_projection_other,
-    normalize_case_head, normalize_case_other, continue_step in *.
+    normalize_case_head, normalize_case_endpoint, normalize_case_other, normalize_irrelevant_case_head, continue_step in *.
   preserve_success w w' ext H.
 Qed.
 

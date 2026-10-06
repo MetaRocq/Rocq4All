@@ -153,7 +153,7 @@ Proof.
   intro H.
   unfold normalize_head, normalize_application_head, normalize_application_endpoint, normalize_recursive_head,
     normalize_fix_head, normalize_projection_head, normalize_projection_endpoint, normalize_projection_other,
-    normalize_case_head, normalize_case_other in H.
+    normalize_case_head, normalize_case_endpoint, normalize_case_other, normalize_irrelevant_case_head in H.
   prove_head_cache worker H.
   all: cbn [decompose_app decompose_app_rec computational_decomposition computational_decomposition_rec] in H.
   all: prove_head_cache worker H.
