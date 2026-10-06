@@ -140,6 +140,23 @@ Its wrappers cover spines, contexts, argument telescopes, branch lists and
 recursive blocks, obtaining the needed typing certificates from kernel
 typing and computational certification. The term-bound hypothesis remains;
 deriving it from `DeepNormalizationIn` is still required for global termination.
+
+[`PCUICNormalizationHeadFuel.v`](PCUICNormalizationHeadFuel.v) proves head
+fuel bounds for values, neutral applications/projections and applied
+cofixpoints. General application and projection congruence propagate
+successful evaluation backwards using the child reduction's induction
+hypothesis. Dispatch after computing a subterm's head is independent of its
+normality certificate; no equality of certificate objects is assumed.
+
+`elementary_reduction_to_simple_head_fuel` derives fuel by induction through
+beta, let, local-definition, constant-unfolding, constructor projection and
+cofixpoint projection unfolding, including application and projection
+congruence. Traces ending in values, applied cofixpoints or neutral heads built
+from assumptions, opaque constants, applications and projections need no
+endpoint-bound hypothesis. General head completeness still requires case
+reductions and fixpoint argument evaluation. Deriving term bounds from
+`DeepNormalizationIn` also requires closing the inferred-type recursion.
+
 [`PCUICNormalizationTests.v`](PCUICNormalizationTests.v) exercises the evaluator
 using concrete syntax and metadata.
 
