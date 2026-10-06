@@ -10,7 +10,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICWfUniverses
   PCUICCumulativitySpec PCUICAnnotatedTypingUnique PCUICConversionChain
   PCUICAnnotatedTypingBoundary PCUICAnnotatedCumulTyping PCUICLiftSubst
-  PCUICGlobalEnv PCUICCases.
+  PCUICGlobalEnv PCUICCases PCUICConversionBoundary.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalForms
   PCUICNormalFormEquality.
@@ -555,3 +555,92 @@ Proof.
     eapply normalize_term_neutral_typed_success; eauto.
 Qed.
 End NeutralHeadCompleteness.
+
+Section ComputationalTypeTerms.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hInj : Property1 Σ).
+
+Lemma computational_type_whnf_at_sort Γ A n s
+    (cert : deep_type_whnf Σ Γ A n s) requested :
+  wf_sort Σ requested -> normal_sort_eqb Σ s requested = true ->
+  deep_type_whnf Σ Γ A n requested.
+Proof.
+  intros valid equal. depelim cert.
+  - eapply dn_type_sort; [exact w|exact valid|].
+    eapply (normal_sort_eqb_trans Σ requested s _);
+      [apply normal_sort_eqb_sym; exact equal|eassumption].
+  - eapply dn_type_prod; try eassumption.
+    eapply (normal_sort_eqb_trans Σ requested s _);
+      [apply normal_sort_eqb_sym; exact equal|eassumption].
+  - eapply dn_type_ind; [exact d|exact c|exact valid| |exact cert].
+    eapply (normal_sort_eqb_trans Σ requested s _);
+      [apply normal_sort_eqb_sym; exact equal|eassumption].
+  - eapply dn_type_neutral;
+      [exact valid|exact e|exact cert1|exact cert2|].
+    eapply (normal_sort_eqb_trans Σ requested s _);
+      [apply normal_sort_eqb_sym; exact equal|exact e0].
+Defined.
+
+Lemma computational_type_at_sort Γ A n s
+    (cert : deep_type Σ Γ A n s) requested :
+  wf_sort Σ requested -> normal_sort_eqb Σ s requested = true ->
+  deep_type Σ Γ A n requested.
+Proof.
+  intros valid equal. depelim cert. depelim cert1.
+  eapply dn_type_red.
+  - exact (dn_red_type Σ Γ A A' requested cert1_1 cert1_2).
+  - exact (computational_type_whnf_at_sort _ _ _ _ cert2 requested valid equal).
+Defined.
+
+(** A type's computational certificate also certifies its normal form as
+    a term at its sort. Source typing supplies the inferred sort's validity
+    in the neutral case. No normalization-existence hypothesis is used. *)
+Lemma computational_type_whnf_as_sort_term Γ A n s
+    (cert : deep_type_whnf Σ Γ A n s) r :
+  typing Σ Γ A (tSort r) ->
+  deep_normal_whnf Σ Γ A n (tSort s) (nfSort s) (Sort.super s).
+Proof.
+  intro typed.
+  pose proof (computed_type_sort_wf _ cert) as sorted.
+  pose (target := dn_type_sort Σ Γ s (Sort.super s) sorted
+    (wf_sort_super sorted) (normal_sort_eqb_refl Σ (Sort.super s))).
+  depelim cert.
+  - exact (dn_normal_sort Σ Γ s0 s (Sort.super s) w target e).
+  - eapply dn_normal_prod; eassumption.
+  - eapply dn_normal_ind; eassumption.
+  - destruct (PCUICComputationalNormalCertification.ComputationalCertification.computational_derivation_certification
+      wfΣ hInj cert2 (tSort r) typed) as [inferred [inferredSort certified]].
+    pose proof (conv_boundary_Sort_wf inferredSort) as valid.
+    pose (inferredType := dn_type_sort Σ Γ s' S valid
+      (typing_wf_sort wfΣ inferredSort) e).
+    assert (sorts : normal_sort_eqb Σ (Sort.super s) S = true).
+    { eapply (normal_sort_eqb_trans Σ (Sort.super s) (Sort.super s') S).
+      - apply normal_sort_eqb_spec, compare_sort_super'.
+        apply normal_sort_eqb_spec. exact e0.
+      - apply normal_sort_eqb_sym. exact e. }
+    eapply dn_normal_neutral;
+      [exact sorts|exact target|exact I| |exact cert2|
+       exact (lift_computed_type Γ _ _ _ inferredType)|].
+    + intros ind u args md id impossible. discriminate impossible.
+    + exact e0.
+Defined.
+
+Lemma computational_type_as_sort_term Γ A n s
+    (cert : deep_type Σ Γ A n s) r :
+  typing Σ Γ A (tSort r) ->
+  deep_normal Σ Γ A n (tSort s) (nfSort s) (Sort.super s).
+Proof.
+  intro typed. depelim cert.
+  pose proof (PCUICComputationalNormalCertification.ComputationalCertification.computation_type_red_sound
+    wfΣ hInj cert1 typed) as [headTyped conversion].
+  pose proof (computational_type_whnf_as_sort_term _ _ _ _ cert2 r headTyped)
+    as headTerm.
+  depelim cert1.
+  eapply dn_normal_red.
+  - exact (dn_red_type Σ Γ (tSort s) (tSort s) (Sort.super s)
+      (dn_red_refl Σ Γ (tSort s)) (dn_whnf_sort Σ Γ s)).
+  - exact (dn_red_term Σ Γ A A' (tSort s) (Sort.super s) cert1_1 cert1_2).
+  - exact headTerm.
+  - destruct s; reflexivity.
+Defined.
+End ComputationalTypeTerms.
