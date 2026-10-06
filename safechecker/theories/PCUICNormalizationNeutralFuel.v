@@ -335,6 +335,152 @@ Proof.
     as [[nresult hresult]|]; [discriminate|contradiction].
 Qed.
 
+(** The last application annotation determines a spine's result type.
+    Normalizing its arguments does not change that type. *)
+Lemma computational_spine_result_type Γ h T args n A
+    (reference : deep_spine Σ Γ h T args n A) :
+  forall m B, deep_spine Σ Γ h T args m B -> B = A.
+Proof.
+  induction args in h, T, n, A, reference |- *.
+  - intros m B other. depelim reference. depelim other. reflexivity.
+  - intros m B other. depelim reference. depelim other.
+    eapply IHargs; eassumption.
+Qed.
+
+Lemma normalize_case_neutral_empty_success (worker : normalization_worker (Σ := Σ))
+    Γ ci p c md id nI
+    (hI : deep_type Σ Γ
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp)
+    nc (hc : deep_normal Σ Γ c nc
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp) :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_ctors) = [] ->
+  id.(ind_relevance) = Irrelevant -> normal_case_constraints Σ ci p p.(psort) md id ->
+  normalize_case_components worker Γ ci md id p [] <> None ->
+  worker (task_type Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) sSProp) = Some (existT _ nI hI) ->
+  worker (task_term Γ c
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp hI) = Some (existT _ nc hc) ->
+  worker (task_type Γ (case_result_type ci md id p p.(pindices) c) p.(psort)) <> None ->
+  normalize_case_neutral worker Γ ci p c [] <> None.
+Proof.
+  intros declared constructors relevance constraints components stored scrutinee result.
+  assert (lookup : lookup_inductive Σ ci.(ci_ind) = Some (md, id)).
+  { apply declared_inductive_lookup_gen.
+    exact (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared). }
+  destruct (checked_case_constraints_complete ci p md id constraints) as [checked checkSuccess].
+  unfold normalize_case_neutral.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (lookup_inductive Σ ci.(ci_ind)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some (md, id));
+      [exact lookup|intro evidence]
+    end
+  end.
+  cbn beta iota zeta. rw checkSuccess.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (ind_relevance id) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Irrelevant);
+      [exact relevance|intro evidenceRel]
+    end
+  end.
+  cbn beta iota zeta.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (ind_ctors id) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := []);
+      [exact constructors|intro evidenceCtors]
+    end
+  end.
+  cbn beta iota zeta.
+  destruct (normalize_case_components worker Γ ci md id p []) as [data|]; [|contradiction].
+  rw stored scrutinee. unfold finish_neutral.
+  destruct (worker (task_type Γ (case_result_type ci md id p p.(pindices) c) p.(psort)))
+    as [[nresult hresult]|]; [discriminate|contradiction].
+Qed.
+
+Lemma normalize_irrelevant_case_neutral_success
+    (worker : normalization_worker (Σ := Σ)) Γ ci p c brs
+    (data : irrelevant_case_data Σ Γ ci p c brs) nl nr
+    (left : deep_type Σ (ic_context data) (ic_left data) nl p.(psort))
+    (right : deep_type Σ (ic_context data) (ic_right data) nr p.(psort))
+    ml mr (hleft : deep_type Σ (ic_context data) (ic_left data) ml p.(psort))
+    (hright : deep_type Σ (ic_context data) (ic_right data) mr p.(psort)) nI
+    (hI : deep_type Σ Γ
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp)
+    nc (hc : deep_normal Σ Γ c nc
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp) :
+  normal_form_eqb Σ nl nr = false ->
+  worker (task_type (ic_context data) (ic_left data) p.(psort)) = Some (existT _ ml hleft) ->
+  worker (task_type (ic_context data) (ic_right data) p.(psort)) = Some (existT _ mr hright) ->
+  normalize_case_components worker Γ ci data.(ic_mdecl) data.(ic_idecl) p brs <> None ->
+  worker (task_type Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) sSProp) = Some (existT _ nI hI) ->
+  worker (task_term Γ c
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sSProp hI) = Some (existT _ nc hc) ->
+  worker (task_type Γ
+    (case_result_type ci data.(ic_mdecl) data.(ic_idecl) p p.(pindices) c) p.(psort)) <> None ->
+  normalize_irrelevant_case_neutral worker Γ ci p c brs data <> None.
+Proof.
+  intros different leftSuccess rightSuccess components stored scrutinee result.
+  assert (comparison : normal_form_eqb Σ ml mr = false).
+  { rw -(normal_form_eqb_compat Σ nl ml nr mr
+      (PCUICDeepNormalDeterminism.deep_type_unique wfΣ left hleft).1
+      (PCUICDeepNormalDeterminism.deep_type_unique wfΣ right hright).1).
+    exact different. }
+  unfold normalize_irrelevant_case_neutral. rw leftSuccess rightSuccess.
+  apply verified_not_none; [rw comparison; reflexivity|intro differentWitness].
+  destruct (normalize_case_components worker Γ ci data.(ic_mdecl) data.(ic_idecl) p brs)
+    as [computed|]; [|contradiction].
+  rw stored scrutinee. unfold finish_neutral.
+  destruct (worker (task_type Γ
+    (case_result_type ci data.(ic_mdecl) data.(ic_idecl) p p.(pindices) c) p.(psort)))
+    as [[nresult hresult]|]; [discriminate|contradiction].
+Qed.
+
+Lemma normalize_case_neutral_irrelevant_success (worker : normalization_worker (Σ := Σ))
+    Γ ci p c brs (data : irrelevant_case_data Σ Γ ci p c brs) :
+  (forall actual, normalize_irrelevant_case_neutral worker Γ ci p c brs actual <> None) ->
+  normalize_case_neutral worker Γ ci p c brs <> None.
+Proof.
+  intro complete.
+  assert (lookup : lookup_inductive Σ ci.(ci_ind) = Some (data.(ic_mdecl), data.(ic_idecl))).
+  { apply declared_inductive_lookup_gen.
+    exact (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) data.(ic_declared)). }
+  destruct (checked_case_constraints_complete ci p data.(ic_mdecl) data.(ic_idecl)
+    data.(ic_constraints)) as [constraints present].
+  unfold normalize_case_neutral.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (lookup_inductive Σ ci.(ci_ind)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some (data.(ic_mdecl), data.(ic_idecl)));
+      [exact lookup|intro evidence]
+    end
+  end.
+  cbn beta iota zeta. rw present.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern data.(ic_idecl).(ind_relevance) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Irrelevant);
+      [exact data.(ic_relevance)|intro evidenceRel]
+    end
+  end.
+  cbn beta iota zeta.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern data.(ic_idecl).(ind_ctors) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := [data.(ic_cdecl)]);
+      [exact data.(ic_one_constructor)|intro evidenceCtors]
+    end
+  end.
+  cbn beta iota zeta.
+  lazymatch goal with |- context [checked_irrelevant_case _ _ _ _ _ _ _ ?declared ?constraints' ?irrelevant] =>
+    destruct (checked_irrelevant_case_complete Γ ci p c brs data declared constraints' irrelevant)
+      as [actual available]; rw available
+  end.
+  apply complete.
+Qed.
+
 Context (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
 Lemma normalize_term_head_neutral_computational_success
@@ -585,6 +731,214 @@ Proof.
     + rw branchesLater. discriminate.
   - rw scrutineeLater. discriminate.
   - rw resultLater. discriminate.
+Defined.
+
+Lemma normalize_fix_neutral_success (worker : normalization_worker (Σ := Σ))
+    Γ ds idx decl args hint nargs A
+    (original : whne Σ Γ (mkApps (tFix ds idx) args))
+    (reference : deep_spine Σ Γ (tFix ds idx) decl.(dtype) args nargs A) :
+  nth_error ds idx = Some decl -> fix_guard Σ Γ ds -> wf_fixpoint Σ ds ->
+  original_neutral worker Γ (mkApps (tFix ds idx) args) = Some original ->
+  worker (task_mfix Γ (fix_context ds) ds) <> None ->
+  worker (task_spine Γ (tFix ds idx) decl.(dtype) args hint) <> None ->
+  worker (task_type Γ A hint) <> None ->
+  normalize_fix_neutral guards worker Γ (mkApps (tFix ds idx) args) hint <> None.
+Proof.
+  intros selected guarded wellformed source definitions spine result.
+  unfold normalize_fix_neutral.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (decompose_app (mkApps (tFix ds idx) args)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := (tFix ds idx, args));
+      [apply decompose_app_mkApps; reflexivity|intro evidence]
+    end
+  end.
+  cbn beta iota zeta.
+  apply (transport_option_not_none (fun t => computed_neutral Γ t)).
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (nth_error ds idx) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some decl);
+      [exact selected|intro evidenceSelected]
+    end
+  end.
+  cbn beta iota zeta.
+  destruct (guards Fix Γ ds); [|contradiction].
+  apply verified_not_none; [exact wellformed|intro wfWitness].
+  rw source.
+  destruct (worker (task_mfix Γ (fix_context ds) ds)) as [[nds hds]|]; [|contradiction].
+  destruct (worker (task_spine Γ (tFix ds idx) decl.(dtype) args hint))
+    as [[margs [B hspine]]|]; [|contradiction].
+  pose proof (computational_spine_result_type Γ (tFix ds idx) decl.(dtype)
+    args nargs A reference margs B hspine) as endpoint.
+  subst B. destruct (worker (task_type Γ A hint)) as [[nA hA]|]; [discriminate|contradiction].
+Qed.
+
+Lemma computational_neutral_fix_fuel Γ ds idx decl args hint nargs A
+    (original : whne Σ Γ (mkApps (tFix ds idx) args))
+    (reference : deep_spine Σ Γ (tFix ds idx) decl.(dtype) args nargs A) :
+  nth_error ds idx = Some decl -> fix_guard Σ Γ ds -> wf_fixpoint Σ ds ->
+  query_fuel_bound wfΣ guards (task_head Γ (mkApps (tFix ds idx) args)) ->
+  query_fuel_bound wfΣ guards (task_mfix Γ (fix_context ds) ds) ->
+  query_fuel_bound wfΣ guards (task_spine Γ (tFix ds idx) decl.(dtype) args hint) ->
+  query_fuel_bound wfΣ guards (task_type Γ A hint) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ (mkApps (tFix ds idx) args) hint).
+Proof.
+  intros selected guarded wellformed [sourceFuel [sourceHead sourceSuccess]]
+    [definitionsFuel [definitions definitionsSuccess]] [spineFuel [spine spineSuccess]]
+    [resultFuel [result resultSuccess]].
+  destruct (run_original_neutral_complete wfΣ guards sourceFuel Γ
+    (mkApps (tFix ds idx) args) sourceHead original sourceSuccess) as [sourceNeutral sourceCache].
+  pose (fuel := (sourceFuel + definitionsFuel + spineFuel + resultFuel)%nat).
+  assert (sourceLater : original_neutral (run_normalization wfΣ guards fuel)
+    Γ (mkApps (tFix ds idx) args) = Some sourceNeutral).
+  { eapply original_neutral_extends; [|exact sourceCache].
+    apply run_normalization_extends. unfold fuel. lia. }
+  pose proof (run_normalization_extends wfΣ guards definitionsFuel fuel ltac:(unfold fuel; lia)
+    _ _ definitionsSuccess) as definitionsLater.
+  pose proof (run_normalization_extends wfΣ guards spineFuel fuel ltac:(unfold fuel; lia)
+    _ _ spineSuccess) as spineLater.
+  pose proof (run_normalization_extends wfΣ guards resultFuel fuel ltac:(unfold fuel; lia)
+    _ _ resultSuccess) as resultLater.
+  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
+  change (normalize_neutral guards (run_normalization wfΣ guards fuel)
+    Γ (mkApps (tFix ds idx) args) hint <> None).
+  assert (isfix : isFixApp (mkApps (tFix ds idx) args) = true).
+  { unfold isFixApp, PCUICAstUtils.head. rw decompose_app_mkApps; reflexivity. }
+  unfold normalize_neutral. rw isfix.
+  eapply (normalize_fix_neutral_success (run_normalization wfΣ guards fuel)
+    Γ ds idx decl args hint nargs A sourceNeutral reference);
+    [exact selected|exact guarded|exact wellformed|exact sourceLater| | |].
+  - rw definitionsLater. discriminate.
+  - rw spineLater. discriminate.
+  - rw resultLater. discriminate.
+Defined.
+
+(** An irrelevant scrutinee succeeds immediately once its type is computed. *)
+Lemma computational_neutral_empty_case_fuel Γ ci p c md id hint :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_ctors) = [] ->
+  id.(ind_relevance) = Irrelevant -> normal_case_constraints Σ ci p p.(psort) md id ->
+  query_fuel_bound wfΣ guards (task_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope md id p.(puinst)))) ->
+  query_fuel_bound wfΣ guards (task_context Γ (case_predicate_context ci.(ci_ind) md id p)) ->
+  query_fuel_bound wfΣ guards (task_type (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p.(preturn) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_type Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) sSProp) ->
+  query_fuel_bound wfΣ guards
+    (task_type Γ (case_result_type ci md id p p.(pindices) c) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ (tCase ci p c []) hint).
+Proof.
+  intros declared constructors relevance constraints
+    [argsFuel [args argsSuccess]] [contextFuel [context contextSuccess]]
+    [returnFuel [returnType returnSuccess]] [storedFuel [[nI hI] storedSuccess]]
+    [resultFuel [result resultSuccess]].
+  pose (fuel := Datatypes.S (argsFuel + contextFuel + returnFuel + storedFuel + resultFuel)%nat).
+  pose proof (run_normalization_extends wfΣ guards argsFuel fuel ltac:(unfold fuel; lia)
+    _ _ argsSuccess) as argsLater.
+  pose proof (run_normalization_extends wfΣ guards contextFuel fuel ltac:(unfold fuel; lia)
+    _ _ contextSuccess) as contextLater.
+  pose proof (run_normalization_extends wfΣ guards returnFuel fuel ltac:(unfold fuel; lia)
+    _ _ returnSuccess) as returnLater.
+  pose proof (run_normalization_extends wfΣ guards storedFuel fuel ltac:(unfold fuel; lia)
+    _ _ storedSuccess) as storedLater.
+  pose proof (run_normalization_extends wfΣ guards resultFuel fuel ltac:(unfold fuel; lia)
+    _ _ resultSuccess) as resultLater.
+  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
+  change (normalize_neutral guards (run_normalization wfΣ guards fuel)
+    Γ (tCase ci p c []) hint <> None).
+  cbn [normalize_neutral isFixApp PCUICAstUtils.head].
+  eapply (normalize_case_neutral_empty_success (run_normalization wfΣ guards fuel)
+    Γ ci p c md id nI hI (nfProof nI) (dn_normal_proof Σ Γ c _ nI hI));
+    [exact declared|exact constructors|exact relevance|exact constraints| |exact storedLater| |].
+  - apply normalize_case_components_success.
+    + rw argsLater. discriminate.
+    + rw contextLater. discriminate.
+    + rw returnLater. discriminate.
+    + rw constructors. unfold fuel. discriminate.
+  - unfold fuel. reflexivity.
+  - rw resultLater. discriminate.
+Defined.
+
+Lemma computational_neutral_irrelevant_case_fuel Γ ci p c brs hint
+    (data : irrelevant_case_data Σ Γ ci p c brs) nl nr
+    (left : deep_type Σ (ic_context data) (ic_left data) nl p.(psort))
+    (right : deep_type Σ (ic_context data) (ic_right data) nr p.(psort)) :
+  normal_form_eqb Σ nl nr = false ->
+  query_fuel_bound wfΣ guards (task_type (ic_context data) (ic_left data) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_type (ic_context data) (ic_right data) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope data.(ic_mdecl) data.(ic_idecl) p.(puinst)))) ->
+  query_fuel_bound wfΣ guards
+    (task_context Γ (case_predicate_context ci.(ci_ind) data.(ic_mdecl) data.(ic_idecl) p)) ->
+  query_fuel_bound wfΣ guards
+    (task_type (Γ ,,, case_predicate_context ci.(ci_ind) data.(ic_mdecl) data.(ic_idecl) p)
+      p.(preturn) p.(psort)) ->
+  query_fuel_bound wfΣ guards
+    (task_branches Γ ci data.(ic_mdecl) data.(ic_idecl) p 0 data.(ic_idecl).(ind_ctors) brs) ->
+  query_fuel_bound wfΣ guards (task_type Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) sSProp) ->
+  query_fuel_bound wfΣ guards (task_type Γ
+    (case_result_type ci data.(ic_mdecl) data.(ic_idecl) p p.(pindices) c) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ (tCase ci p c brs) hint).
+Proof.
+  intros different [leftFuel [[ml hleft] leftSuccess]] [rightFuel [[mr hright] rightSuccess]]
+    [argsFuel [args argsSuccess]] [contextFuel [context contextSuccess]]
+    [returnFuel [returnType returnSuccess]] [branchesFuel [branches branchesSuccess]]
+    [storedFuel [[nI hI] storedSuccess]] [resultFuel [result resultSuccess]].
+  pose (fuel := Datatypes.S (leftFuel + rightFuel + argsFuel + contextFuel + returnFuel +
+    branchesFuel + storedFuel + resultFuel)%nat).
+  pose proof (run_normalization_extends wfΣ guards leftFuel fuel ltac:(unfold fuel; lia)
+    _ _ leftSuccess) as leftLater.
+  pose proof (run_normalization_extends wfΣ guards rightFuel fuel ltac:(unfold fuel; lia)
+    _ _ rightSuccess) as rightLater.
+  pose proof (run_normalization_extends wfΣ guards argsFuel fuel ltac:(unfold fuel; lia)
+    _ _ argsSuccess) as argsLater.
+  pose proof (run_normalization_extends wfΣ guards contextFuel fuel ltac:(unfold fuel; lia)
+    _ _ contextSuccess) as contextLater.
+  pose proof (run_normalization_extends wfΣ guards returnFuel fuel ltac:(unfold fuel; lia)
+    _ _ returnSuccess) as returnLater.
+  pose proof (run_normalization_extends wfΣ guards branchesFuel fuel ltac:(unfold fuel; lia)
+    _ _ branchesSuccess) as branchesLater.
+  pose proof (run_normalization_extends wfΣ guards storedFuel fuel ltac:(unfold fuel; lia)
+    _ _ storedSuccess) as storedLater.
+  pose proof (run_normalization_extends wfΣ guards resultFuel fuel ltac:(unfold fuel; lia)
+    _ _ resultSuccess) as resultLater.
+  assert (components : normalize_case_components (run_normalization wfΣ guards fuel)
+    Γ ci data.(ic_mdecl) data.(ic_idecl) p brs <> None).
+  { apply normalize_case_components_success.
+    - rw argsLater. discriminate.
+    - rw contextLater. discriminate.
+    - rw returnLater. discriminate.
+    - rw branchesLater. discriminate. }
+  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
+  change (normalize_neutral guards (run_normalization wfΣ guards fuel)
+    Γ (tCase ci p c brs) hint <> None).
+  cbn [normalize_neutral isFixApp PCUICAstUtils.head].
+  apply (normalize_case_neutral_irrelevant_success _ Γ ci p c brs data). intro actual.
+  destruct (PCUICDeepNormalDeterminism.ic_components_unique wfΣ data actual)
+    as [[[mdEq idEq] cdEq] brEq].
+  destruct (run_type_success_transport wfΣ guards fuel _ _ _ _ hleft _ _
+    (PCUICDeepNormalDeterminism.ic_context_unique wfΣ data actual)
+    (PCUICDeepNormalDeterminism.ic_left_unique wfΣ data actual) leftLater)
+    as [hal leftActual].
+  destruct (run_type_success_transport wfΣ guards fuel _ _ _ _ hright _ _
+    (PCUICDeepNormalDeterminism.ic_context_unique wfΣ data actual)
+    (PCUICDeepNormalDeterminism.ic_right_unique wfΣ data actual) rightLater)
+    as [har rightActual].
+  assert (actualLeft : deep_type Σ (ic_context actual) (ic_left actual) nl p.(psort)).
+  { rw -(PCUICDeepNormalDeterminism.ic_context_unique wfΣ data actual)
+      -(PCUICDeepNormalDeterminism.ic_left_unique wfΣ data actual). exact left. }
+  assert (actualRight : deep_type Σ (ic_context actual) (ic_right actual) nr p.(psort)).
+  { rw -(PCUICDeepNormalDeterminism.ic_context_unique wfΣ data actual)
+      -(PCUICDeepNormalDeterminism.ic_right_unique wfΣ data actual). exact right. }
+  eapply (normalize_irrelevant_case_neutral_success (run_normalization wfΣ guards fuel)
+    Γ ci p c brs actual nl nr actualLeft actualRight ml mr hal har nI hI
+    (nfProof nI) (dn_normal_proof Σ Γ c _ nI hI));
+    [exact different|exact leftActual|exact rightActual| |exact storedLater| |].
+  - rw mdEq idEq. exact components.
+  - unfold fuel. reflexivity.
+  - rw mdEq idEq resultLater. discriminate.
 Defined.
 
 Lemma computational_neutral_term_fuel Γ t u A A' nA s
