@@ -259,6 +259,24 @@ Definition continue_step (rec : normalization_worker) Γ t u (step : whred1 Σ �
   | None => None
   end.
 
+(** Dispatch a fixpoint after its recursive argument has reached weak-head form. *)
+Definition normalize_fix_result (rec : normalization_worker) Γ ds idx args narg fn a
+    (unfolding : unfold_fix ds idx = Some (narg, fn))
+    (selected : nth_error args narg = Some a)
+    (rel : isSortRel a.(aa_sdom) Relevant)
+    (normal : whnf Σ Γ a.(aa_arg)) : option (computed_head Γ (mkApps (tFix ds idx) args)).
+Proof.
+  destruct (is_constructor narg (map aa_arg args)) eqn:constructor.
+  - exact (continue_step rec Γ _ _ (dn_fix Σ Γ ds idx args narg fn a
+      unfolding constructor selected rel)).
+  - destruct (neutral_head Γ _ normal) as [neutral|]; [|exact None].
+    assert (selectedTerm : nth_error (map aa_arg args) narg = Some a.(aa_arg)).
+    { rw nth_error_map selected. reflexivity. }
+    exact (Some (finished_head Γ _ (dn_whnf_ne Σ Γ _
+      (dn_whne_fix_stuck Σ Γ ds idx args narg fn a.(aa_arg)
+        unfolding selectedTerm neutral)))).
+Defined.
+
 Definition normalize_fix_head (rec : normalization_worker) Γ ds idx args :
     option (computed_head Γ (mkApps (tFix ds idx) args)).
 Proof.
@@ -288,16 +306,9 @@ Proof.
             suffix y narg fn unfolding prelength rel step). }
         assert (selected' : nth_error args' narg = Some a').
         { unfold args'. rw -prelength nth_error_app2; try lia. rw Nat.sub_diag. reflexivity. }
-        destruct (is_constructor narg (map aa_arg args')) eqn:constructor.
-        -- refine (option_map (prepend_reduction Γ _ _ argred) _).
-           exact (continue_step rec Γ _ _ (dn_fix Σ Γ ds idx args' narg fn a'
-             unfolding constructor selected' rel)).
-        -- destruct (neutral_head Γ _ arg.(head_normal)) as [neutral|]; [|exact None].
-           assert (selectedTerm : nth_error (map aa_arg args') narg = Some arg.(head_term)).
-           { rw nth_error_map selected'. reflexivity. }
-           refine (Some (prepend_reduction Γ _ _ argred (finished_head Γ _ _))).
-           apply dn_whnf_ne. exact (dn_whne_fix_stuck Σ Γ ds idx args' narg fn
-             arg.(head_term) unfolding selectedTerm neutral).
+        exact (option_map (prepend_reduction Γ _ _ argred)
+          (normalize_fix_result rec Γ ds idx args' narg fn a'
+            unfolding selected' rel arg.(head_normal))).
     + assert (absent : nth_error (map aa_arg args) narg = None) by now rw nth_error_map selected.
       exact (Some (finished_head _ _ (dn_whnf_ne Σ _ _
         (dn_whne_fix_short Σ Γ ds idx args narg fn unfolding absent)))).

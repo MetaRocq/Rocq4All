@@ -23,6 +23,15 @@ Lemma option_success_transfer {A B : Type} (left : option A) (right : option B) 
   left <> None -> right <> None.
 Proof. intros complete success. destruct left; [apply (complete a eq_refl)|contradiction]. Qed.
 
+Lemma option_map_not_none_inverse {A B : Type} (f : A -> B) input :
+  option_map f input <> None -> input <> None.
+Proof. destruct input; [discriminate|intro impossible; exfalso; apply impossible; reflexivity]. Qed.
+
+Lemma transport_option_not_none_inverse {I : Type} (P : I -> Type) x y
+    (same : x = y) input :
+  eq_rect_r (fun i => option (P i)) input same <> None -> input <> None.
+Proof. destruct same. exact (fun success => success). Qed.
+
 Lemma verified_not_none {A : Type} test (next : test = true -> option A) :
   test = true -> (forall evidence, next evidence <> None) ->
   TemplateAnnotationSearch.when_verified test next <> None.
@@ -65,8 +74,8 @@ Lemma observed_success_implies {I A : Type} (P : I -> Type) input observed
 Proof. intros same complete success. subst input. exact (complete witness success). Defined.
 
 (** This fragment includes beta, zeta, local-definition, constant-unfolding
-    iota, projection and fixpoint contraction steps, and closes them under application, projection
-    and relevant case congruence. *)
+    iota, projection and fixpoint contraction steps, and closes them under
+    application, projection, relevant case and recursive fixpoint argument congruence. *)
 Fixpoint elementary_reduction_certificate {cf : checker_flags} {Σ : global_env_ext}
     {j} (cert : normal_derivation Σ j) : Type :=
   match cert with
@@ -77,6 +86,7 @@ Fixpoint elementary_reduction_certificate {cf : checker_flags} {Σ : global_env_
   | dn_proj _ _ _ _ _ _ _ _ _ _
   | dn_cofix_proj _ _ _ _ _ _ _ _ _ _ _
   | dn_cofix_case _ _ _ _ _ _ _ _ _ _ _ _ _ _ => unit
+  | dn_fix_arg _ _ _ _ _ _ _ _ _ _ _ _ inner
   | dn_step_app _ _ _ _ _ _ _ _ _ inner
   | dn_step_proj _ _ _ _ _ _ _ inner
   | dn_step_case _ _ _ _ _ _ _ _ _ _ inner => elementary_reduction_certificate inner
@@ -535,6 +545,26 @@ Proof.
   cbn beta iota zeta. apply transport_option_not_none. exact succeeds.
 Qed.
 
+Lemma recursive_fix_head_input (worker : normalization_worker (Σ := Σ)) Γ ds idx args :
+  normalize_recursive_head worker Γ (mkApps (tFix ds idx) args) <> None ->
+  normalize_fix_head worker Γ ds idx args <> None.
+Proof.
+  intro succeeds.
+  destruct (normalize_recursive_head worker Γ (mkApps (tFix ds idx) args))
+    as [result|] eqn:success; [|contradiction].
+  unfold normalize_recursive_head in success.
+  lazymatch type of success with ?F ?witness = Some ?output =>
+    let abstracted := eval pattern (decompose_app (mkApps (tFix ds idx) args)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_success_implies with (next := fn0) (observed := (tFix ds idx, args));
+      [apply decompose_app_mkApps; reflexivity| |exact success]
+    end
+  end.
+  intros evidence present. cbn beta iota zeta in present.
+  apply (transport_option_not_none_inverse (fun t => computed_head Γ t) _ _ evidence _).
+  rw present. discriminate.
+Qed.
+
 Lemma fix_application_head_fuel_from_dispatch Γ na sa sb A B ds idx args a :
   whnf Σ Γ (mkApps (tFix ds idx) args) ->
   {dispatch_fuel : nat & forall fuel, dispatch_fuel <= fuel ->
@@ -593,14 +623,118 @@ Proof.
   exists 0. intros fuel enough. apply complete.
 Defined.
 
-Lemma short_fix_head_success (worker : normalization_worker (Σ := Σ)) Γ ds idx args narg fn :
-  unfold_fix ds idx = Some (narg, fn) -> nth_error args narg = None ->
+(** Successful dispatch either unfolds a constructor argument or records a
+    neutral argument. The outcome depends on its term, not on proof objects. *)
+Definition fix_head_outcome (worker : normalization_worker (Σ := Σ)) Γ fn args a : Type :=
+  match isConstruct_app a.(aa_arg) return Type with
+  | true => worker (task_head Γ (mkApps fn args)) <> None
+  | false => whne Σ Γ a.(aa_arg)
+  end.
+
+Lemma fix_result_outcome (worker : normalization_worker (Σ := Σ))
+    Γ ds idx args narg fn a unfolding selected rel normal result :
+  normalize_fix_result worker Γ ds idx args narg fn a unfolding selected rel normal = Some result ->
+  fix_head_outcome worker Γ fn args a.
+Proof.
+  intro success. unfold normalize_fix_result in success.
+  lazymatch type of success with ?F ?witness = Some ?output =>
+    let abstracted := eval pattern (is_constructor narg (map aa_arg args)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_success_implies with (next := fn0) (input := is_constructor narg (map aa_arg args))
+        (observed := isConstruct_app a.(aa_arg));
+      [unfold is_constructor; rw nth_error_map selected; reflexivity| |exact success]
+    end
+  end.
+  intros evidence present. unfold fix_head_outcome.
+  destruct (isConstruct_app a.(aa_arg)); cbn beta iota zeta in present.
+  - unfold continue_step in present.
+    destruct (worker (task_head Γ (mkApps fn args))) as [head|] eqn:query;
+      [discriminate|discriminate present].
+  - destruct (neutral_head Γ a.(aa_arg) normal) as [neutral|];
+      [exact neutral|discriminate present].
+Defined.
+
+Lemma fix_result_success (worker : normalization_worker (Σ := Σ))
+    Γ ds idx args narg fn a unfolding selected rel normal :
+  fix_head_outcome worker Γ fn args a ->
+  normalize_fix_result worker Γ ds idx args narg fn a unfolding selected rel normal <> None.
+Proof.
+  intro outcome. unfold normalize_fix_result.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (is_constructor narg (map aa_arg args)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (input := is_constructor narg (map aa_arg args))
+        (observed := isConstruct_app a.(aa_arg));
+      [unfold is_constructor; rw nth_error_map selected; reflexivity|intro evidence]
+    end
+  end.
+  unfold fix_head_outcome in outcome.
+  destruct (isConstruct_app a.(aa_arg)); cbn beta iota zeta.
+  - unfold continue_step. apply option_map_not_none. exact outcome.
+  - destruct (neutral_head_complete Γ a.(aa_arg) normal outcome) as [neutral complete].
+    rw complete. discriminate.
+Qed.
+
+Definition updated_fix_argument (a : app_annot) (v : term) :=
+  mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) v.
+
+Lemma fix_dispatch_input (worker : normalization_worker (Σ := Σ))
+    Γ ds idx args narg fn a :
+  unfold_fix ds idx = Some (narg, fn) -> nth_error args narg = Some a ->
+  isSortRel a.(aa_sdom) Relevant -> normalize_fix_head worker Γ ds idx args <> None ->
+  {arg : computed_head Γ a.(aa_arg) &
+    (worker (task_head Γ a.(aa_arg)) = Some arg) *
+    fix_head_outcome worker Γ fn
+      (firstn narg args ++ updated_fix_argument a arg.(head_term) :: skipn (S narg) args)
+      (updated_fix_argument a arg.(head_term))}.
+Proof.
+  intros unfolding selected relevant succeeds.
+  destruct (normalize_fix_head worker Γ ds idx args) as [result|] eqn:success;
+    [|contradiction].
+  unfold normalize_fix_head in success.
+  lazymatch type of success with ?F ?witness = Some ?output =>
+    let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_success_implies with (next := fn0) (observed := Some (narg, fn));
+      [exact unfolding| |exact success]
+    end
+  end.
+  intros evidence present. cbn beta iota zeta in present.
+  lazymatch type of present with ?F ?witness = Some ?output =>
+    let abstracted := eval pattern (nth_error args narg) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_success_implies with (next := fn0) (observed := Some a);
+      [exact selected| |exact present]
+    end
+  end.
+  intros evidence' continued. cbn beta iota zeta in continued.
+  destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Irrelevant) as [irrel|not_irrel];
+    [congruence|].
+  destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Relevant) as [rel|bad];
+    [|contradiction].
+  destruct (worker (task_head Γ a.(aa_arg))) as [arg|] eqn:query;
+    [|discriminate continued].
+  exists arg. split; [reflexivity|].
+  cbn beta iota zeta in continued.
+  lazymatch type of continued with option_map ?mapper ?input = Some _ =>
+    destruct input as [tail|] eqn:tail_success; [|discriminate continued];
+    eapply fix_result_outcome; exact tail_success
+  end.
+Defined.
+
+Lemma fix_dispatch_success (worker : normalization_worker (Σ := Σ))
+    Γ ds idx args narg fn a (arg : computed_head Γ a.(aa_arg)) :
+  unfold_fix ds idx = Some (narg, fn) -> nth_error args narg = Some a ->
+  isSortRel a.(aa_sdom) Relevant -> worker (task_head Γ a.(aa_arg)) = Some arg ->
+  fix_head_outcome worker Γ fn
+    (firstn narg args ++ updated_fix_argument a arg.(head_term) :: skipn (S narg) args)
+    (updated_fix_argument a arg.(head_term)) ->
   normalize_fix_head worker Γ ds idx args <> None.
 Proof.
-  intros unfolding absent. unfold normalize_fix_head.
+  intros unfolding selected relevant success outcome. unfold normalize_fix_head.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
       [exact unfolding|intro evidence]
     end
@@ -608,7 +742,45 @@ Proof.
   cbn beta iota zeta.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (nth_error args narg) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some a);
+      [exact selected|intro evidence']
+    end
+  end.
+  cbn beta iota zeta.
+  destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Irrelevant) as [irrel|not_irrel];
+    [congruence|].
+  destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Relevant) as [rel|bad];
+    [|contradiction].
+  rw success. cbn beta iota zeta. apply option_map_not_none.
+  apply fix_result_success. exact outcome.
+Qed.
+
+Lemma fix_head_outcome_extends w w' (ext : worker_extends w w') Γ fn args a :
+  fix_head_outcome w Γ fn args a -> fix_head_outcome w' Γ fn args a.
+Proof.
+  unfold fix_head_outcome. destruct (isConstruct_app a.(aa_arg)); [|exact (fun neutral => neutral)].
+  intro succeeds. destruct (w (task_head Γ (mkApps fn args))) as [head|] eqn:success;
+    [|contradiction].
+  rw (ext _ _ success). discriminate.
+Qed.
+
+Lemma short_fix_head_success (worker : normalization_worker (Σ := Σ)) Γ ds idx args narg fn :
+  unfold_fix ds idx = Some (narg, fn) -> nth_error args narg = None ->
+  normalize_fix_head worker Γ ds idx args <> None.
+Proof.
+  intros unfolding absent. unfold normalize_fix_head, normalize_fix_result.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
+      [exact unfolding|intro evidence]
+    end
+  end.
+  cbn beta iota zeta.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (nth_error args narg) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := None);
       [exact absent|intro evidence']
     end
@@ -646,10 +818,10 @@ Lemma undefined_fix_head_fuel Γ ds idx :
 Proof.
   intro unfolding. apply (query_fuel_bound_of_success wfΣ guards _ 1).
   change (normalize_head (run_normalization wfΣ guards 0) Γ (tFix ds idx) <> None).
-  cbn [normalize_head direct_head_step]. unfold normalize_fix_head.
+  cbn [normalize_head direct_head_step]. unfold normalize_fix_head, normalize_fix_result.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := None);
       [exact unfolding|intro evidence]
     end
@@ -667,10 +839,10 @@ Proof.
   destruct (nth_error args narg) as [a|] eqn:selected;
     [|exact (short_fix_head_success worker Γ ds idx args narg fn unfolding selected)].
   specialize (irrelevant a eq_refl).
-  unfold normalize_fix_head.
+  unfold normalize_fix_head, normalize_fix_result.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
       [exact unfolding|intro evidence]
     end
@@ -678,7 +850,7 @@ Proof.
   cbn beta iota zeta.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (nth_error args narg) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some a);
       [exact selected|intro evidence']
     end
@@ -737,10 +909,10 @@ Proof.
     pose proof (PCUICDeepNormalDeterminism.isConstruct_app_value_former _ constructor).
     pose proof (PCUICDeepNormalDeterminism.whne_not_value_former Γ t neutral).
     congruence. }
-  unfold normalize_fix_head.
+  unfold normalize_fix_head, normalize_fix_result.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
       [exact unfolding|intro evidence]
     end
@@ -748,7 +920,7 @@ Proof.
   cbn beta iota zeta.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (nth_error args narg) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0)
         (observed := Some (mk_app_annot na sa sb A B t));
       [exact selected|intro evidence']
@@ -760,12 +932,12 @@ Proof.
     [discriminate|].
   destruct (Classes.eq_dec (relevance_of_sort sa) Relevant) as [rel|bad].
   2: { exfalso. destruct sa; cbn in relevant, bad; contradiction. }
-  cbn [aa_arg] in success. rw success. cbn [head_term].
+  cbn [aa_arg] in success. rw success. cbn [head_term]. apply option_map_not_none.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern
       (is_constructor narg (map aa_arg
         (firstn narg args ++ mk_app_annot na sa sb A B t :: skipn (S narg) args))) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := false)
     end
   end.
@@ -796,10 +968,10 @@ Proof.
     mk_app_annot na sa sb A B t :: skipn (S narg) args).
   { pose proof (skipn_nth_error args narg) as split. rw selected in split.
     rw -split. symmetry. apply firstn_skipn. }
-  unfold normalize_fix_head.
+  unfold normalize_fix_head, normalize_fix_result.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_fix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
       [exact unfolding|intro evidence]
     end
@@ -807,7 +979,7 @@ Proof.
   cbn beta iota zeta.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (nth_error args narg) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0)
         (observed := Some (mk_app_annot na sa sb A B t));
       [exact selected|intro evidence']
@@ -819,12 +991,12 @@ Proof.
     [cbn [aa_sdom] in relevant; congruence|].
   destruct (Classes.eq_dec (relevance_of_sort sa) Relevant) as [rel|bad].
   2: { exfalso. cbn [aa_sdom] in relevant. exact (bad relevant). }
-  cbn [aa_arg] in success. rw success. cbn [head_term].
+  cbn [aa_arg] in success. rw success. cbn [head_term]. apply option_map_not_none.
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern
       (is_constructor narg (map aa_arg
         (firstn narg args ++ mk_app_annot na sa sb A B t :: skipn (S narg) args))) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := true)
     end
   end.
@@ -834,7 +1006,7 @@ Proof.
     unfold is_constructor. rw nth_error_map nth_error_app2.
     + rw prelength. lia.
     + rw prelength Nat.sub_diag. cbn [aa_arg]. exact constructor.
-  - intro evidence''. cbn beta iota zeta. apply option_map_not_none.
+  - intro evidence''. cbn beta iota zeta.
     unfold continue_step. apply option_map_not_none.
     rw -splitargs. exact reduct.
 Qed.
@@ -1068,7 +1240,7 @@ Proof.
     [exfalso; exact (PCUICDeepNormalDeterminism.whne_not_mkApps_cofix Γ ds idx args neutral)|].
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (decompose_app (mkApps (tCoFix ds idx) args)) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := (tCoFix ds idx, args));
       [apply decompose_app_mkApps; reflexivity|intro evidence]
     end
@@ -1077,7 +1249,7 @@ Proof.
   apply (transport_option_not_none (fun c => computed_head Γ (tProj p u params s c))).
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_cofix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
       [exact unfolding|intro evidence']
     end
@@ -1481,7 +1653,7 @@ Proof.
     [exfalso; exact (PCUICDeepNormalDeterminism.whne_not_mkApps_cofix Γ ds idx args neutral)|].
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (decompose_app (mkApps (tCoFix ds idx) args)) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := (tCoFix ds idx, args));
       [apply decompose_app_mkApps; reflexivity|intro evidence]
     end
@@ -1490,7 +1662,7 @@ Proof.
   apply (transport_option_not_none (fun c => computed_head Γ (tCase ci p c brs))).
   lazymatch goal with |- ?F ?witness <> None =>
     let abstracted := eval pattern (unfold_cofix ds idx) at 1 in F in
-    lazymatch abstracted with ?fn0 ?input =>
+    lazymatch abstracted with ?fn0 ?input0 =>
       eapply observed_not_none with (next := fn0) (observed := Some (narg, fn));
       [exact unfolding|intro evidence']
     end
@@ -1641,6 +1813,117 @@ Proof.
   destruct (run_normalization wfΣ guards fuel (task_head Γ c)) as [head|] eqn:present;
     [|discriminate success].
   exists fuel, head. exact present.
+Defined.
+
+Lemma minimal_fix_head_input Γ ds idx pre a narg fn :
+  unfold_fix ds idx = Some (narg, fn) -> #|pre| = narg ->
+  isSortRel a.(aa_sdom) Relevant ->
+  query_fuel_bound wfΣ guards (task_head Γ (mkApps (tFix ds idx) (pre ++ [a]))) ->
+  {fuel : nat & {arg : computed_head Γ a.(aa_arg) &
+    (run_normalization wfΣ guards fuel (task_head Γ a.(aa_arg)) = Some arg) *
+    fix_head_outcome (run_normalization wfΣ guards fuel) Γ fn
+      (pre ++ [updated_fix_argument a arg.(head_term)])
+      (updated_fix_argument a arg.(head_term))}}.
+Proof.
+  intros unfolding prelength relevant bound.
+  destruct a as [na sa sb A B t].
+  rw mkApps_app in bound. cbn [mkApps mkApp] in bound.
+  destruct bound as [fuel [result success]].
+  destruct fuel as [|fuel]; [discriminate success|].
+  change (normalize_head (run_normalization wfΣ guards fuel) Γ
+    (tApp na sa sb A B (mkApps (tFix ds idx) pre) t) = Some result) in success.
+  assert (initial : direct_head_step (Σ := Σ) Γ
+    (tApp na sa sb A B (mkApps (tFix ds idx) pre) t) = None).
+  { remember (mkApps (tFix ds idx) pre) as f eqn:same.
+    destruct f; try reflexivity.
+    exfalso. apply (f_equal PCUICAstUtils.head) in same.
+    rw head_mkApps in same. discriminate same. }
+  unfold normalize_head in success. rw initial in success.
+  unfold normalize_application_head in success.
+  destruct (run_normalization wfΣ guards fuel (task_head Γ (mkApps (tFix ds idx) pre)))
+    as [head|] eqn:present; [|discriminate success].
+  assert (absent : nth_error (map aa_arg pre) narg = None).
+  { apply nth_error_None. rw length_map prelength. lia. }
+  assert (endpoint : head.(head_term) = mkApps (tFix ds idx) pre).
+  { eapply run_normalization_head_endpoint;
+      [apply dn_red_refl|apply dn_whnf_ne;
+        exact (dn_whne_fix_short Σ Γ ds idx pre narg fn unfolding absent)|exact present]. }
+  destruct head as [v reduction normal cache].
+  cbn [head_term head_reduction head_normal head_source_neutral] in endpoint, success.
+  subst v. unfold normalize_application_endpoint in success. rw initial in success.
+  lazymatch type of success with option_map ?mapper (?F ?witness) = Some ?output =>
+    let abstracted := eval pattern (isFixApp (mkApps (tFix ds idx) pre)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_success_implies with
+        (next := fun x evidence => option_map mapper (fn0 x evidence))
+        (input := isFixApp (mkApps (tFix ds idx) pre)) (observed := true);
+      [unfold isFixApp; rw head_mkApps; reflexivity| |exact success]
+    end
+  end.
+  intros evidence continued. cbn beta iota zeta in continued.
+  assert (dispatch : normalize_fix_head (run_normalization wfΣ guards fuel) Γ ds idx
+    (pre ++ [mk_app_annot na sa sb A B t]) <> None).
+  { apply recursive_fix_head_input.
+    rw mkApps_app. cbn [mkApps mkApp].
+    lazymatch type of continued with option_map ?mapper ?input0 = Some _ =>
+      apply (option_map_not_none_inverse mapper input0); rw continued; discriminate
+    end. }
+  assert (selected : nth_error (pre ++ [mk_app_annot na sa sb A B t]) narg =
+    Some (mk_app_annot na sa sb A B t)).
+  { rw nth_error_app2; [lia|]. rw prelength Nat.sub_diag. reflexivity. }
+  destruct (fix_dispatch_input (run_normalization wfΣ guards fuel) Γ ds idx
+    (pre ++ [mk_app_annot na sa sb A B t]) narg fn _ unfolding selected relevant dispatch)
+    as [arg [query outcome]].
+  assert (first : firstn narg (pre ++ [mk_app_annot na sa sb A B t]) = pre).
+  { apply firstn_app_left. symmetry. exact prelength. }
+  assert (rest : skipn (S narg) (pre ++ [mk_app_annot na sa sb A B t]) = []).
+  { apply skipn_all2. rw length_app prelength. cbn. lia. }
+  rw first rest in outcome.
+  exists fuel, arg. split; [exact query|exact outcome].
+Defined.
+
+Lemma minimal_fix_argument_congruence_head_fuel Γ ds idx pre a a' narg fn :
+  unfold_fix ds idx = Some (narg, fn) -> #|pre| = narg ->
+  isSortRel a.(aa_sdom) Relevant -> whred Σ Γ a.(aa_arg) a' ->
+  (query_fuel_bound wfΣ guards (task_head Γ a') ->
+    query_fuel_bound wfΣ guards (task_head Γ a.(aa_arg))) ->
+  query_fuel_bound wfΣ guards
+    (task_head Γ (mkApps (tFix ds idx) (pre ++ [updated_fix_argument a a']))) ->
+  query_fuel_bound wfΣ guards (task_head Γ (mkApps (tFix ds idx) (pre ++ [a]))).
+Proof.
+  intros unfolding prelength relevant red backward bound.
+  destruct (minimal_fix_head_input Γ ds idx pre (updated_fix_argument a a') narg fn
+    unfolding prelength relevant bound) as [fuel [arg' [arg_success outcome]]].
+  destruct (backward (existT _ fuel (existT _ arg' arg_success)))
+    as [argfuel [arg success]].
+  assert (endpoint : arg.(head_term) = arg'.(head_term)).
+  { exact (PCUICDeepNormalDeterminism.deep_red_whnf_unique wfΣ
+      arg.(head_reduction) arg.(head_normal)
+      (PCUICDeepNormalDeterminism.whred_trans red arg'.(head_reduction)) arg'.(head_normal)). }
+  assert (dispatch : {base : nat & forall more, base <= more ->
+    normalize_fix_head (run_normalization wfΣ guards more) Γ ds idx (pre ++ [a]) <> None}).
+  { exists (fuel + argfuel)%nat. intros more enough.
+    pose proof (run_normalization_extends wfΣ guards argfuel more ltac:(lia)
+      _ _ success) as argument.
+    pose proof (fix_head_outcome_extends (run_normalization wfΣ guards fuel)
+      (run_normalization wfΣ guards more)
+      (run_normalization_extends wfΣ guards fuel more ltac:(lia)) _ _ _ _ outcome) as later.
+    assert (selected : nth_error (pre ++ [a]) narg = Some a).
+    { rw nth_error_app2; [lia|]. rw prelength Nat.sub_diag. reflexivity. }
+    apply (fix_dispatch_success (run_normalization wfΣ guards more) Γ ds idx
+      (pre ++ [a]) narg fn a arg unfolding selected relevant argument).
+    assert (first : firstn narg (pre ++ [a]) = pre).
+    { apply firstn_app_left. symmetry. exact prelength. }
+    assert (rest : skipn (S narg) (pre ++ [a]) = []).
+    { apply skipn_all2. rw length_app prelength. cbn. lia. }
+    rw first rest endpoint.
+    destruct a. exact later. }
+  assert (absent : nth_error (map aa_arg pre) narg = None).
+  { apply nth_error_None. rw length_map prelength. lia. }
+  pose proof (short_fix_head_fuel Γ ds idx pre narg fn unfolding absent) as prefix.
+  rw mkApps_app. destruct a. cbn [mkApps mkApp].
+  apply fix_application_head_fuel_from_dispatch; [|exact dispatch|exact prefix].
+  apply dn_whnf_ne. exact (dn_whne_fix_short Σ Γ ds idx pre narg fn unfolding absent).
 Defined.
 
 Lemma application_function_head_fuel_nonlambda Γ na sa sb A B f a :
@@ -1827,6 +2110,33 @@ Proof.
         (fun x y step => dn_step_app Σ Γ na sa sb A B x y a step)).
     + exact (application_congruence_head_fuel Γ na sa sb A B f f' a red backward).
     + exact bound.
+Defined.
+
+Lemma fix_argument_congruence_head_fuel Γ ds idx pre a suffix a' narg fn :
+  unfold_fix ds idx = Some (narg, fn) -> #|pre| = narg ->
+  isSortRel a.(aa_sdom) Relevant -> whred Σ Γ a.(aa_arg) a' ->
+  (query_fuel_bound wfΣ guards (task_head Γ a') ->
+    query_fuel_bound wfΣ guards (task_head Γ a.(aa_arg))) ->
+  query_fuel_bound wfΣ guards
+    (task_head Γ (mkApps (tFix ds idx) (pre ++ updated_fix_argument a a' :: suffix))) ->
+  query_fuel_bound wfΣ guards (task_head Γ (mkApps (tFix ds idx) (pre ++ a :: suffix))).
+Proof.
+  intros unfolding prelength relevant red backward bound.
+  assert (spine : forall b, mkApps (tFix ds idx) (pre ++ b :: suffix) =
+    mkApps (mkApps (tFix ds idx) (pre ++ [b])) suffix).
+  { intro b. rw -mkApps_app -app_assoc. reflexivity. }
+  rw spine in bound. rw spine.
+  apply (application_spine_congruence_head_fuel Γ suffix
+    (mkApps (tFix ds idx) (pre ++ [a]))
+    (mkApps (tFix ds idx) (pre ++ [updated_fix_argument a a']))).
+  - destruct a as [na sa sb A B t].
+    exact (mapped_reduction Γ t a' red
+      (fun x => mkApps (tFix ds idx) (pre ++ [mk_app_annot na sa sb A B x]))
+      (fun x y step => dn_fix_arg Σ Γ ds idx pre (mk_app_annot na sa sb A B x)
+        [] y narg fn unfolding prelength relevant step)).
+  - exact (minimal_fix_argument_congruence_head_fuel Γ ds idx pre a a' narg fn
+      unfolding prelength relevant red backward).
+  - exact bound.
 Defined.
 
 Lemma fix_contraction_head_fuel Γ ds idx args narg fn a :
@@ -2017,6 +2327,8 @@ Proof.
   - intro direct. exact (cofix_projection_head_fuel Γ p u pars s mfix idx args narg fn e).
   - intro direct. exact (constructor_projection_head_fuel Γ p u pars s u' args arg e e0).
   - intro direct. exact (fix_contraction_head_fuel Γ mfix idx args narg fn a e e0 e1 e2).
+  - intro direct. exact (fix_argument_congruence_head_fuel Γ mfix idx pre a suffix a' narg fn
+      e e0 e1 (dn_red_step Σ Γ a.(aa_arg) a' a' cert (dn_red_refl Σ Γ a')) (IHcert direct)).
   - intro direct. exact (application_congruence_head_fuel Γ na sA sB A B f f' a
       (dn_red_step Σ Γ f f' f' cert (dn_red_refl Σ Γ f')) (IHcert direct)).
   - intro direct. exact (case_congruence_head_fuel Γ ci p c c' brs mdecl idecl d e
@@ -2062,6 +2374,81 @@ Proof.
   - intro simple. apply value_head_fuel. reflexivity.
   - intro simple. apply value_head_fuel. reflexivity.
   - intro simple. apply cofix_head_fuel.
+Defined.
+
+(** Head evaluation needs type evaluation only for the two guard queries of
+    singleton irrelevant cases. All other recursive head calls are covered
+    by induction on the computational certificate. *)
+Definition head_fuel_statement j : Type :=
+  match j with
+  | nj_step Γ t u | nj_red Γ t u =>
+      query_fuel_bound wfΣ guards (task_head Γ u) ->
+      query_fuel_bound wfΣ guards (task_head Γ t)
+  | nj_whne Γ t | nj_whnf Γ t => query_fuel_bound wfΣ guards (task_head Γ t)
+  | _ => unit
+  end.
+
+Lemma computational_head_fuel_from_type_calls
+    (type_bounds : forall Γ A nA s, deep_type Σ Γ A nA s ->
+      query_fuel_bound wfΣ guards (task_type Γ A s))
+    j (cert : normal_derivation Σ j) : head_fuel_statement j.
+Proof.
+  induction cert; cbn [head_fuel_statement] in *; try exact tt.
+  - intro bound. apply beta_head_fuel. exact bound.
+  - intro bound. apply zeta_head_fuel. exact bound.
+  - destruct (nth_error Γ i) as [decl|] eqn:lookup; [|discriminate e].
+    cbn in e. injection e as defined.
+    exact (rel_definition_head_fuel Γ i decl body lookup defined).
+  - exact (delta_head_fuel Γ c u decl body d e).
+  - exact (iota_head_fuel Γ ci k u args p brs br mdecl idecl d e e0 e1 e2).
+  - exact (iota_irrelevant_head_fuel Γ ci p c brs d nl nr cert1 cert2 e
+      (type_bounds _ _ _ _ cert1) (type_bounds _ _ _ _ cert2)).
+  - exact (cofix_case_head_fuel Γ ci p mfix idx args narg fn brs mdecl idecl d e e0).
+  - exact (cofix_projection_head_fuel Γ p u pars s mfix idx args narg fn e).
+  - exact (constructor_projection_head_fuel Γ p u pars s u' args arg e e0).
+  - exact (fix_contraction_head_fuel Γ mfix idx args narg fn a e e0 e1 e2).
+  - exact (fix_argument_congruence_head_fuel Γ mfix idx pre a suffix a' narg fn
+      e e0 e1 (dn_red_step Σ Γ a.(aa_arg) a' a' cert (dn_red_refl Σ Γ a')) IHcert).
+  - exact (application_congruence_head_fuel Γ na sA sB A B f f' a
+      (dn_red_step Σ Γ f f' f' cert (dn_red_refl Σ Γ f')) IHcert).
+  - exact (case_congruence_head_fuel Γ ci p c c' brs mdecl idecl d e
+      (dn_red_step Σ Γ c c' c' cert (dn_red_refl Σ Γ c')) IHcert).
+  - exact (projection_congruence_head_fuel Γ p u pars s c c'
+      (dn_red_step Σ Γ c c' c' cert (dn_red_refl Σ Γ c')) IHcert).
+  - exact (fun bound => bound).
+  - intro bound. exact (IHcert1 (IHcert2 bound)).
+  - destruct (nth_error Γ i) as [decl|] eqn:lookup; [|discriminate e].
+    cbn in e. injection e as assumption.
+    exact (rel_head_fuel wfΣ guards Γ i decl lookup assumption).
+  - exact (opaque_head_fuel wfΣ guards Γ c u decl d e).
+  - exact (neutral_application_head_fuel Γ na sA sB A B f a cert e IHcert).
+  - exact (neutral_case_head_fuel Γ ci p c brs mdecl idecl d e cert IHcert).
+  - exact (neutral_irrelevant_case_head_fuel Γ ci p c brs d nl nr cert1 cert2 e
+      (type_bounds _ _ _ _ cert1) (type_bounds _ _ _ _ cert2)).
+  - exact (empty_irrelevant_case_head_fuel Γ ci p c brs mdecl idecl d e e0 e1).
+  - exact (neutral_projection_head_fuel Γ p u pars s c cert IHcert).
+  - exact (undefined_fix_head_fuel Γ mfix idx e).
+  - exact (short_fix_head_fuel Γ mfix idx args narg fn e e0).
+  - exact (stuck_fix_head_fuel Γ mfix idx args narg fn a e e0 cert IHcert).
+  - exact (irrelevant_fix_head_fuel Γ mfix idx args narg fn a e e0 e1).
+  - exact IHcert.
+  - apply value_head_fuel. reflexivity.
+  - apply value_head_fuel. reflexivity.
+  - apply value_head_fuel. reflexivity.
+  - apply value_head_fuel. reflexivity.
+  - apply value_head_fuel. reflexivity.
+  - apply value_head_fuel. reflexivity.
+  - apply cofix_head_fuel.
+Defined.
+
+Theorem computational_reduction_head_fuel_from_type_calls
+    (type_bounds : forall Γ A nA s, deep_type Σ Γ A nA s ->
+      query_fuel_bound wfΣ guards (task_type Γ A s))
+    Γ t u (red : whred Σ Γ t u) (normal : whnf Σ Γ u) :
+  query_fuel_bound wfΣ guards (task_head Γ t).
+Proof.
+  exact (computational_head_fuel_from_type_calls type_bounds _ red
+    (computational_head_fuel_from_type_calls type_bounds _ normal)).
 Defined.
 
 Theorem elementary_reduction_to_simple_head_fuel Γ t u

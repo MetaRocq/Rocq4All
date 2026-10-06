@@ -305,7 +305,7 @@ Lemma normalize_recursive_head_extends w w' (ext : worker_extends w w') Γ t res
   normalize_recursive_head w Γ t = Some result ->
   normalize_recursive_head w' Γ t = Some result.
 Proof.
-  intros H. unfold normalize_recursive_head, normalize_fix_head, continue_step in *.
+  intros H. unfold normalize_recursive_head, normalize_fix_head, normalize_fix_result, continue_step in *.
   preserve_success w w' ext H.
 Qed.
 
@@ -315,7 +315,7 @@ Lemma normalize_application_endpoint_extends w w' (ext : worker_extends w w')
   normalize_application_endpoint w' Γ na sa sb A B f a normal = Some result.
 Proof.
   intros H. unfold normalize_application_endpoint, normalize_recursive_head,
-    normalize_fix_head, continue_step in *.
+    normalize_fix_head, normalize_fix_result, continue_step in *.
   preserve_success w w' ext H.
 Qed.
 
@@ -341,7 +341,7 @@ Lemma normalize_head_extends w w' (ext : worker_extends w w') Γ t result :
   normalize_head w Γ t = Some result -> normalize_head w' Γ t = Some result.
 Proof.
   intros H. unfold normalize_head, normalize_application_head, normalize_application_endpoint, normalize_recursive_head,
-    normalize_fix_head, normalize_projection_head, normalize_projection_endpoint, normalize_projection_other,
+    normalize_fix_head, normalize_fix_result, normalize_projection_head, normalize_projection_endpoint, normalize_projection_other,
     normalize_case_head, normalize_case_endpoint, normalize_case_other, normalize_irrelevant_case_head, continue_step in *.
   preserve_success w w' ext H.
 Qed.
