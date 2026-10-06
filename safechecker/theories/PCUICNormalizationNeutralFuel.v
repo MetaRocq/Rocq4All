@@ -992,6 +992,41 @@ Proof.
   all: assert (canonical : nonproof = eq_refl) by (apply UIP_dec; decide equality).
   all: rw canonical in succeeds; exact succeeds.
 Defined.
+(** The entry point compares its computed type cache with the reference
+    form before passing the exact cache certificate to the term task. *)
+Lemma computational_neutral_entry_fuel Γ t u A A' nA s
+    (typeRed : deep_red_type Σ Γ A A' s)
+    (typeNormal : deep_type_whnf Σ Γ A' nA s)
+    n T S nT (reference : deep_neutral Σ Γ u n T S)
+    (typeReference : deep_type Σ Γ T nT S) :
+  Sort.is_sprop s = false -> whred Σ Γ t u ->
+  normal_sort_eqb Σ s S = true -> normal_form_eqb Σ nA nT = true ->
+  (match A' with tProd _ _ _ _ _ => False | _ => True end) ->
+  (forall i ui args md id, A' = tInd i ui args ->
+    declared_inductive Σ i md id -> eta_record id = false) ->
+  query_fuel_bound wfΣ guards (task_type Γ A s) ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ u s) ->
+  {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t A s <> None}.
+Proof.
+  intros nonproof red sorts forms nonproduct nonrecord
+    [typeFuel [[mA cache] typeSuccess]] head neutral.
+  pose proof (PCUICDeepNormalDeterminism.deep_type_unique wfΣ
+    (dn_type_red Σ Γ A A' nA s typeRed typeNormal) cache).1 as cacheForms.
+  depelim cache.
+  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
+    _ _ cache1) as endpoint. subst A'0.
+  assert (computedForms : normal_form_eqb Σ mA nT = true).
+  { eapply normal_form_eqb_trans; [apply normal_form_eqb_sym; exact cacheForms|exact forms]. }
+  destruct (computational_neutral_term_fuel Γ t u A A' mA s cache1 cache2
+    n T S nT reference typeReference nonproof red sorts computedForms nonproduct nonrecord
+    head neutral) as [termFuel [[nf cert] termSuccess]].
+  exists (Nat.max typeFuel termFuel).
+  rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t A s mA
+    (dn_type_red Σ Γ A A' mA s cache1 cache2) nf cert typeSuccess termSuccess).
+  discriminate.
+Defined.
+
 Lemma computational_type_before_reduction Γ A A' s n
     (red : deep_red_type Σ Γ A A' s) (normal : deep_type Σ Γ A' n s) :
   deep_type Σ Γ A n s.
@@ -1127,4 +1162,146 @@ Proof.
       requested requestedSort).
 Defined.
 End NeutralInduction.
+Section TermInduction.
+Context
+  (type_bounds : forall Γ A nA s requested,
+    deep_type Σ Γ A nA s -> normal_sort_eqb Σ s requested = true ->
+    query_fuel_bound wfΣ guards (task_type Γ A requested))
+  (structural_bounds : forall j, normal_derivation Σ j ->
+    structural_fuel_statement wfΣ guards j)
+  (neutral_bounds : forall Γ t n A s nA,
+    deep_neutral Σ Γ t n A s -> deep_type Σ Γ A nA s -> forall requested,
+    normal_sort_eqb Σ s requested = true ->
+    query_fuel_bound wfΣ guards (task_neutral Γ t requested)).
+
+Definition normal_term_fuel_statement j : Type :=
+  match j with
+  | nj_normal Γ t _ A _ s | nj_normal_whnf Γ t _ A _ s =>
+      {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t A s <> None}
+  | _ => unit
+  end.
+
+Local Ltac type_leaf :=
+  eapply type_bounds; [eassumption|apply normal_sort_eqb_refl].
+Local Ltac head_leaf cert :=
+  exact (computational_head_fuel_from_type_calls wfΣ guards
+    (fun Γ A n s h => type_bounds Γ A n s s h (normal_sort_eqb_refl Σ s)) _ cert).
+
+(** Term recursion follows the normal certificate, including its eta body.
+    Type, neutral and structural calls are the remaining task boundaries. *)
+Lemma computational_term_recursive_fuel j (cert : normal_derivation Σ j) :
+  normal_term_fuel_statement j.
+Proof.
+  induction cert; cbn [normal_term_fuel_statement] in *; try exact tt.
+  - eapply reduction_entry_fuel; [exact cert1|exact cert2| | |exact IHcert3].
+    + apply (type_bounds Γ A nA s s
+        (dn_type_red Σ Γ A A' nA s cert1
+          (computational_normal_type_certificate _ cert3)) (normal_sort_eqb_refl Σ s)).
+    + depelim cert2.
+      exact (computational_reduction_head_fuel_from_type_calls wfΣ guards
+        (fun Γ A n s h => type_bounds Γ A n s s h (normal_sort_eqb_refl Σ s))
+        _ _ _ cert2_1 cert2_2).
+  - destruct (type_bounds _ _ _ _ _ cert (normal_sort_eqb_refl Σ _))
+      as [fuel [result success]].
+    apply (normalization_termination_proof wfΣ guards Γ t A).
+    exists fuel. rw success. discriminate.
+  - eapply (sort_type_entry_fuel wfΣ guards Γ (tSort s) (tSort s) (tSort S) S U).
+    + apply dn_red_type; [apply dn_red_refl|apply dn_whnf_sort].
+    + apply dn_red_refl.
+    + apply dn_whnf_sort.
+    + reflexivity.
+    + apply (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert)
+        (normal_sort_eqb_refl Σ _)).
+    + apply value_head_fuel. reflexivity.
+    + exact (type_head_sort_fuel wfΣ guards Γ s S w
+        (computational_sort_type_wf Γ S U cert) e).
+  - eapply (sort_type_entry_fuel wfΣ guards Γ (tProd na sA sB A B) (tProd na sA sB A B)
+      (tSort S) S U).
+    + apply dn_red_type; [apply dn_red_refl|apply dn_whnf_sort].
+    + apply dn_red_refl.
+    + apply dn_whnf_prod.
+    + reflexivity.
+    + apply (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert1)
+        (normal_sort_eqb_refl Σ _)).
+    + apply value_head_fuel. reflexivity.
+    + eapply type_head_product_fuel;
+        [exact (computational_sort_type_wf Γ S U cert1)|exact e|exact e0|type_leaf|type_leaf].
+  - eapply function_entry_fuel_from_body.
+    + apply dn_red_type; [apply dn_red_refl|apply dn_whnf_prod].
+    + apply dn_red_refl.
+    + exact cert1.
+    + apply (type_bounds _ _ _ _ _
+        (lift_computed_type _ _ _ _ (dn_type_prod Σ Γ na sA sB A B S nA nB w e e0 cert2 cert3))
+        (normal_sort_eqb_refl Σ _)).
+    + head_leaf cert1.
+    + exact IHcert4.
+  - eapply (sort_type_entry_fuel wfΣ guards Γ (tInd i u args) (tInd i u args) (tSort S) S U).
+    + apply dn_red_type; [apply dn_red_refl|apply dn_whnf_sort].
+    + apply dn_red_refl.
+    + apply dn_whnf_ind.
+    + reflexivity.
+    + apply (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert1)
+        (normal_sort_eqb_refl Σ _)).
+    + apply value_head_fuel. reflexivity.
+    + eapply type_head_inductive_fuel;
+        [exact d|exact c|exact (computational_sort_type_wf Γ S U cert1)|exact e|].
+      exact (structural_bounds _ cert2).
+  - eapply (constructor_entry_fuel wfΣ guards Γ (tConstruct i k u args)
+      (tInd i v params) i k u args mdecl idecl cdecl v params nI s
+      (dn_red_type Σ Γ (tInd i v params) (tInd i v params) s
+        (dn_red_refl Σ Γ _) (dn_whnf_ind Σ Γ i v params)) cert1 nT sT cert3).
+    + exact d.
+    + exact c.
+    + exact e.
+    + exact e0.
+    + apply dn_red_refl.
+    + apply (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert1)
+        (normal_sort_eqb_refl Σ _)).
+    + apply value_head_fuel. reflexivity.
+    + exact (structural_bounds _ cert2).
+    + apply (type_bounds _ _ _ _ _ cert3). apply normal_sort_eqb_sym. exact e1.
+  - eapply (record_entry_fuel wfΣ guards Γ t t (tInd ind u params)
+      ind u params mdecl idecl cdecl nI s
+      (dn_red_type Σ Γ (tInd ind u params) (tInd ind u params) s
+        (dn_red_refl Σ Γ _) (dn_whnf_ind Σ Γ ind u params)) cert2).
+    + exact d.
+    + exact e.
+    + apply dn_red_refl.
+    + exact cert1.
+    + apply (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert2)
+        (normal_sort_eqb_refl Σ _)).
+    + head_leaf cert1.
+    + exact (structural_bounds _ cert3).
+  - eapply (cofix_entry_fuel wfΣ guards Γ (mkApps (tCoFix mfix idx) args)
+      (tInd i u params) mfix idx decl args i u params mdecl idecl nI s
+      (dn_red_type Σ Γ (tInd i u params) (tInd i u params) s
+        (dn_red_refl Σ Γ _) (dn_whnf_ind Σ Γ i u params)) cert1
+      nargs T nT sT cert3 cert4).
+    + exact d.
+    + exact e0.
+    + exact e.
+    + exact c.
+    + exact i0.
+    + exact e1.
+    + apply dn_red_refl.
+    + apply (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert1)
+        (normal_sort_eqb_refl Σ _)).
+    + apply cofix_head_fuel.
+    + exact (structural_bounds _ cert2).
+    + exact (structural_bounds _ cert3 s).
+    + apply (type_bounds _ _ _ _ _ cert4). apply normal_sort_eqb_sym. exact e2.
+  - pose proof (type_bounds _ _ _ _ _ (lift_computed_type _ _ _ _ cert1)
+      (normal_sort_eqb_refl Σ _)) as typeBound.
+    destruct s as [| |level].
+    { destruct typeBound as [fuel [result success]].
+      apply (normalization_termination_proof wfΣ guards Γ t A).
+      exists fuel. rw success. discriminate. }
+    all: eapply (computational_neutral_entry_fuel Γ t t A A nA _
+      (dn_red_type Σ Γ A A _ (dn_red_refl Σ Γ _) (computed_type_head_whnf _ cert1))
+      cert1 n A' s' nA' cert2 cert3);
+      [reflexivity|apply dn_red_refl|exact e|exact e1|exact y|exact e0|exact typeBound|
+       head_leaf (PCUICDeepNormalDeterminism.normal_derivation_neutral_whne cert2)|
+       apply (neutral_bounds _ _ _ _ _ _ cert2 cert3); apply normal_sort_eqb_sym; exact e].
+Defined.
+End TermInduction.
 End NeutralFuel.
