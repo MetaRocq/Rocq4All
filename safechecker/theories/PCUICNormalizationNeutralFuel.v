@@ -335,18 +335,6 @@ Proof.
     as [[nresult hresult]|]; [discriminate|contradiction].
 Qed.
 
-(** The last application annotation determines a spine's result type.
-    Normalizing its arguments does not change that type. *)
-Lemma computational_spine_result_type Γ h T args n A
-    (reference : deep_spine Σ Γ h T args n A) :
-  forall m B, deep_spine Σ Γ h T args m B -> B = A.
-Proof.
-  induction args in h, T, n, A, reference |- *.
-  - intros m B other. depelim reference. depelim other. reflexivity.
-  - intros m B other. depelim reference. depelim other.
-    eapply IHargs; eassumption.
-Qed.
-
 Lemma normalize_case_neutral_empty_success (worker : normalization_worker (Σ := Σ))
     Γ ci p c md id nI
     (hI : deep_type Σ Γ
