@@ -3,12 +3,13 @@
 From MetaRocq.Utils Require Import utils.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICLiftSubst PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalFormEquality.
 From MetaRocq.PCUIC.Conversion Require PCUICDeepNormalDeterminism.
 From MetaRocq.SafeChecker Require Import PCUICNormalization PCUICNormalizationProperties
   PCUICNormalizationCompleteness PCUICNormalizationFuel PCUICNormalizationHeadFuel
-  PCUICNormalizationTypeFuel PCUICNormalizationTermFuel PCUICNormalizationHeadProperties.
+  PCUICNormalizationTypeFuel PCUICNormalizationTermFuel PCUICNormalizationHeadProperties
+  PCUICSafeConversionView TemplateAnnotationSearch.
 From Stdlib Require Import ssreflect ssrbool Eqdep_dec.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -169,6 +170,171 @@ Proof.
   apply verified_not_none; [exact computedForms|intro typeWitness]. discriminate.
 Qed.
 
+(** Projection and case annotations can request the stored inductive at a
+    different representative of its sort. Type determinism transfers both
+    its sort and its form to that computed request. *)
+Lemma computational_inductive_cache_constraints Γ c I nI sr nc Tc src nTc
+    (storedType : deep_type Σ Γ I nI sr)
+    (reference : deep_neutral Σ Γ c nc Tc src)
+    (referenceType : deep_type Σ Γ Tc nTc src)
+    mI requested (computedType : deep_type Σ Γ I mI requested)
+    (head : computed_neutral (Σ := Σ) Γ c) :
+  (match Tc with tInd _ _ _ => True | _ => False end) ->
+  normal_sort_eqb Σ src sr = true -> normal_form_eqb Σ nI nTc = true ->
+  ({i : inductive & {u : Instance.t & {args : list term &
+    head.(neutral_type) = tInd i u args}}}) *
+  ((normal_sort_eqb Σ head.(neutral_sort) requested = true) *
+   (normal_form_eqb Σ mI head.(neutral_type_form) = true)).
+Proof.
+  intros inductive sorts forms.
+  assert (normal : whnf Σ Γ Tc).
+  { destruct Tc; try contradiction. apply dn_whnf_ind. }
+  pose proof (computed_neutral_type_endpoint Γ c nc Tc src reference normal head) as endpoint.
+  destruct (computational_neutral_cache_agreement Γ c nc Tc src nTc
+    reference referenceType head) as [cacheForms cacheSorts].
+  destruct (PCUICDeepNormalDeterminism.deep_type_unique wfΣ storedType computedType)
+    as [storedForms storedSorts].
+  split.
+  - destruct Tc; try contradiction. do 3 eexists. exact endpoint.
+  - split.
+    + eapply normal_sort_eqb_trans; [apply normal_sort_eqb_sym; exact cacheSorts|].
+      eapply normal_sort_eqb_trans; [exact sorts|exact storedSorts].
+    + eapply normal_form_eqb_trans; [apply normal_form_eqb_sym; exact storedForms|].
+      eapply normal_form_eqb_trans; [exact forms|exact cacheForms].
+Qed.
+
+Lemma normalize_projection_neutral_success (worker : normalization_worker (Σ := Σ))
+    Γ p u params s c md id cd pd
+    (original : whne Σ Γ (tProj p u params s c))
+    nI (hI : deep_type Σ Γ (tInd p.(proj_ind) u params) nI id.(ind_sort)@[u])
+    nparams (hparams : deep_args Σ Γ params
+      (List.rev (subst_instance u (md.(ind_params) : context))) nparams)
+    (head : computed_neutral (Σ := Σ) Γ c)
+    nfield (hfield : deep_type Σ Γ
+      (subst0 (c :: List.rev params) pd.(proj_type)@[u]) nfield s) :
+  declared_projection Σ p md id cd pd ->
+  consistent_instance_ext Σ md.(ind_universes) u -> #|params| = md.(ind_npars) ->
+  ({i : inductive & {u' : Instance.t & {args : list term &
+    head.(neutral_type) = tInd i u' args}}}) ->
+  normal_sort_eqb Σ head.(neutral_sort) id.(ind_sort)@[u] = true ->
+  normal_form_eqb Σ nI head.(neutral_type_form) = true ->
+  compare_sort Σ Conv pd.(proj_sort)@[u] s ->
+  original_neutral worker Γ (tProj p u params s c) = Some original ->
+  worker (task_type Γ (tInd p.(proj_ind) u params) id.(ind_sort)@[u]) = Some (existT _ nI hI) ->
+  worker (task_args Γ params (List.rev (subst_instance u md.(ind_params)))) = Some (existT _ nparams hparams) ->
+  worker (task_neutral Γ c id.(ind_sort)@[u]) = Some head ->
+  worker (task_type Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) s) = Some (existT _ nfield hfield) ->
+  normalize_projection_neutral worker Γ p u params s c <> None.
+Proof.
+  intros declared instance length [i [u' [args shape]]] sorts forms fieldSort source
+    stored parameters scrutinee field.
+  assert (lookup : lookup_projection Σ p = Some (md, id, cd, pd)).
+  { apply declared_projection_lookup_gen.
+    exact (declared_projection_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared). }
+  assert (npars : md.(ind_npars) = p.(proj_npars)) by exact (proj2 (proj2 declared)).
+  unfold normalize_projection_neutral.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (lookup_projection Σ p) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some (md, id, cd, pd));
+      [exact lookup|intro evidence]
+    end
+  end.
+  cbn beta iota zeta.
+  destruct (Nat.eq_dec md.(ind_npars) p.(proj_npars)); [|contradiction].
+  destruct (instance_dec (Σ := Σ) md.(ind_universes) u); [|contradiction].
+  destruct (Nat.eq_dec #|params| md.(ind_npars)); [|contradiction].
+  rw source stored parameters scrutinee.
+  destruct head as [nf T sr nT neutral typeNormal]. cbn in shape, sorts, forms.
+  subst T. cbn beta iota zeta.
+  apply verified_not_none; [exact sorts|intro sortWitness].
+  apply verified_not_none; [exact forms|intro typeWitness].
+  rw field.
+  apply verified_not_none; [now apply normal_sort_eqb_spec|intro fieldWitness]. discriminate.
+Qed.
+
+Lemma normalize_case_components_success (worker : normalization_worker (Σ := Σ))
+    Γ ci md id p brs :
+  worker (task_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope md id p.(puinst)))) <> None ->
+  worker (task_context Γ (case_predicate_context ci.(ci_ind) md id p)) <> None ->
+  worker (task_type (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p.(preturn) p.(psort)) <> None ->
+  worker (task_branches Γ ci md id p 0 id.(ind_ctors) brs) <> None ->
+  normalize_case_components worker Γ ci md id p brs <> None.
+Proof.
+  intros arguments context returnType branches.
+  unfold normalize_case_components.
+  destruct (worker (task_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope md id p.(puinst))))) as [[nargs hargs]|]; [|contradiction].
+  destruct (worker (task_context Γ (case_predicate_context ci.(ci_ind) md id p)))
+    as [[nctx hctx]|]; [|contradiction].
+  destruct (worker (task_type (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p.(preturn) p.(psort))) as [[nret hret]|]; [|contradiction].
+  destruct (worker (task_branches Γ ci md id p 0 id.(ind_ctors) brs))
+    as [[nbs hbs]|]; [discriminate|contradiction].
+Qed.
+
+Lemma normalize_case_neutral_relevant_success (worker : normalization_worker (Σ := Σ))
+    Γ ci p c brs md id nI sr nc Tc src nTc
+    (original : whne Σ Γ (tCase ci p c brs))
+    (storedType : deep_type Σ Γ
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sr)
+    (reference : deep_neutral Σ Γ c nc Tc src)
+    (referenceType : deep_type Σ Γ Tc nTc src) :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  normal_case_constraints Σ ci p p.(psort) md id ->
+  (match Tc with tInd _ _ _ => True | _ => False end) ->
+  normal_sort_eqb Σ src sr = true -> normal_form_eqb Σ nI nTc = true ->
+  original_neutral worker Γ (tCase ci p c brs) = Some original ->
+  normalize_case_components worker Γ ci md id p brs <> None ->
+  normalize_type_head worker Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) id.(ind_sort)@[p.(puinst)] <> None ->
+  worker (task_neutral Γ c id.(ind_sort)@[p.(puinst)]) <> None ->
+  worker (task_type Γ (case_result_type ci md id p p.(pindices) c) p.(psort)) <> None ->
+  normalize_case_neutral worker Γ ci p c brs <> None.
+Proof.
+  intros declared relevance constraints inductive sorts forms source components stored scrutinee result.
+  assert (lookup : lookup_inductive Σ ci.(ci_ind) = Some (md, id)).
+  { apply declared_inductive_lookup_gen.
+    exact (declared_inductive_to_gen (P := lift_typing typing) (wfΣ := wfΣ) declared). }
+  destruct (checked_case_constraints_complete ci p md id constraints) as [checked checkSuccess].
+  unfold normalize_case_neutral.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (lookup_inductive Σ ci.(ci_ind)) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Some (md, id));
+      [exact lookup|intro evidence]
+    end
+  end.
+  cbn beta iota zeta. rw checkSuccess.
+  lazymatch goal with |- ?F ?witness <> None =>
+    let abstracted := eval pattern (ind_relevance id) at 1 in F in
+    lazymatch abstracted with ?fn0 ?input0 =>
+      eapply observed_not_none with (next := fn0) (observed := Relevant);
+      [exact relevance|intro evidenceRel]
+    end
+  end.
+  cbn beta iota zeta. rw source.
+  destruct (normalize_case_components worker Γ ci md id p brs) as [data|]; [|contradiction].
+  destruct (normalize_type_head worker Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) id.(ind_sort)@[p.(puinst)])
+    as [[mI hI]|]; [|contradiction].
+  destruct (worker (task_neutral Γ c id.(ind_sort)@[p.(puinst)])) as [head|]; [|contradiction].
+  destruct (computational_inductive_cache_constraints Γ c
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sr nc Tc src nTc
+    storedType reference referenceType mI id.(ind_sort)@[p.(puinst)]
+    (lift_computed_type Γ _ mI _ hI) head inductive sorts forms)
+    as [[i [u [args shape]]] [cacheSorts cacheForms]].
+  destruct head as [nf T S nT neutral typeNormal]. cbn in shape, cacheSorts, cacheForms.
+  subst T. cbn beta iota zeta.
+  apply verified_not_none; [exact cacheSorts|intro sortWitness].
+  apply verified_not_none; [exact cacheForms|intro typeWitness].
+  unfold finish_neutral.
+  destruct (worker (task_type Γ (case_result_type ci md id p p.(pindices) c) p.(psort)))
+    as [[nresult hresult]|]; [discriminate|contradiction].
+Qed.
+
 Context (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
 Lemma normalize_term_head_neutral_computational_success
@@ -295,6 +461,132 @@ Proof.
     narg harg nresult hresult notfix relevance product sorts forms sourceLater
     functionLater domainLater codomainLater argumentLater resultLater).
 Defined.
+(** Projection fuel combines the recursive queries while checking the cached
+    inductive type against the sort requested by the evaluator. *)
+Lemma computational_neutral_projection_fuel Γ p u params s c md id cd pd hint
+    nI sr nc Tc src nTc
+    (original : whne Σ Γ (tProj p u params s c))
+    (storedType : deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr)
+    (reference : deep_neutral Σ Γ c nc Tc src)
+    (referenceType : deep_type Σ Γ Tc nTc src) :
+  declared_projection Σ p md id cd pd ->
+  consistent_instance_ext Σ md.(ind_universes) u -> #|params| = md.(ind_npars) ->
+  (match Tc with tInd _ _ _ => True | _ => False end) ->
+  normal_sort_eqb Σ src sr = true -> normal_form_eqb Σ nI nTc = true ->
+  compare_sort Σ Conv pd.(proj_sort)@[u] s ->
+  query_fuel_bound wfΣ guards (task_head Γ (tProj p u params s c)) ->
+  query_fuel_bound wfΣ guards
+    (task_type Γ (tInd p.(proj_ind) u params) id.(ind_sort)@[u]) ->
+  query_fuel_bound wfΣ guards
+    (task_args Γ params (List.rev (subst_instance u md.(ind_params)))) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ c id.(ind_sort)@[u]) ->
+  query_fuel_bound wfΣ guards
+    (task_type Γ (subst0 (c :: List.rev params) pd.(proj_type)@[u]) s) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ (tProj p u params s c) hint).
+Proof.
+  intros declared instance length inductive sorts forms fieldSort
+    [sourceFuel [sourceHead sourceSuccess]] [storedFuel [[mI hI] storedSuccess]]
+    [paramsFuel [[nparams hparams] paramsSuccess]]
+    [scrutineeFuel [head scrutineeSuccess]] [fieldFuel [[nfield hfield] fieldSuccess]].
+  destruct (computational_inductive_cache_constraints Γ c
+    (tInd p.(proj_ind) u params) nI sr nc Tc src nTc storedType reference
+    referenceType mI id.(ind_sort)@[u] hI head inductive sorts forms)
+    as [shape [cacheSorts cacheForms]].
+  destruct (run_original_neutral_complete wfΣ guards sourceFuel Γ
+    (tProj p u params s c) sourceHead original sourceSuccess) as [sourceNeutral sourceCache].
+  pose (fuel := (sourceFuel + storedFuel + paramsFuel + scrutineeFuel + fieldFuel)%nat).
+  assert (sourceLater : original_neutral (run_normalization wfΣ guards fuel)
+    Γ (tProj p u params s c) = Some sourceNeutral).
+  { eapply original_neutral_extends; [|exact sourceCache].
+    apply run_normalization_extends. unfold fuel. lia. }
+  pose proof (run_normalization_extends wfΣ guards storedFuel fuel ltac:(unfold fuel; lia)
+    _ _ storedSuccess) as storedLater.
+  pose proof (run_normalization_extends wfΣ guards paramsFuel fuel ltac:(unfold fuel; lia)
+    _ _ paramsSuccess) as paramsLater.
+  pose proof (run_normalization_extends wfΣ guards scrutineeFuel fuel ltac:(unfold fuel; lia)
+    _ _ scrutineeSuccess) as scrutineeLater.
+  pose proof (run_normalization_extends wfΣ guards fieldFuel fuel ltac:(unfold fuel; lia)
+    _ _ fieldSuccess) as fieldLater.
+  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
+  change (normalize_neutral guards (run_normalization wfΣ guards fuel)
+    Γ (tProj p u params s c) hint <> None).
+  cbn [normalize_neutral isFixApp PCUICAstUtils.head].
+  exact (normalize_projection_neutral_success (run_normalization wfΣ guards fuel)
+    Γ p u params s c md id cd pd sourceNeutral mI hI nparams hparams head
+    nfield hfield declared instance length shape cacheSorts cacheForms fieldSort
+    sourceLater storedLater paramsLater scrutineeLater fieldLater).
+Defined.
+
+Lemma computational_neutral_relevant_case_fuel Γ ci p c brs md id hint
+    nI sr nc Tc src nTc
+    (original : whne Σ Γ (tCase ci p c brs))
+    (storedType : deep_type Σ Γ
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) nI sr)
+    (reference : deep_neutral Σ Γ c nc Tc src)
+    (referenceType : deep_type Σ Γ Tc nTc src) :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  normal_case_constraints Σ ci p p.(psort) md id ->
+  (match Tc with tInd _ _ _ => True | _ => False end) ->
+  normal_sort_eqb Σ src sr = true -> normal_form_eqb Σ nI nTc = true ->
+  query_fuel_bound wfΣ guards (task_head Γ (tCase ci p c brs)) ->
+  query_fuel_bound wfΣ guards (task_args Γ (p.(pparams) ++ p.(pindices))
+    (List.rev (ind_telescope md id p.(puinst)))) ->
+  query_fuel_bound wfΣ guards (task_context Γ (case_predicate_context ci.(ci_ind) md id p)) ->
+  query_fuel_bound wfΣ guards (task_type (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p.(preturn) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_branches Γ ci md id p 0 id.(ind_ctors) brs) ->
+  type_head_fuel_bound wfΣ guards Γ
+    (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) id.(ind_sort)@[p.(puinst)] ->
+  query_fuel_bound wfΣ guards (task_neutral Γ c id.(ind_sort)@[p.(puinst)]) ->
+  query_fuel_bound wfΣ guards
+    (task_type Γ (case_result_type ci md id p p.(pindices) c) p.(psort)) ->
+  query_fuel_bound wfΣ guards (task_neutral Γ (tCase ci p c brs) hint).
+Proof.
+  intros declared relevance constraints inductive sorts forms
+    [sourceFuel [sourceHead sourceSuccess]] [argsFuel [args argsSuccess]]
+    [contextFuel [context contextSuccess]] [returnFuel [returnType returnSuccess]]
+    [branchesFuel [branches branchesSuccess]] [storedFuel storedSuccess]
+    [scrutineeFuel [scrutinee scrutineeSuccess]] [resultFuel [result resultSuccess]].
+  destruct (run_original_neutral_complete wfΣ guards sourceFuel Γ
+    (tCase ci p c brs) sourceHead original sourceSuccess) as [sourceNeutral sourceCache].
+  pose (fuel := (sourceFuel + argsFuel + contextFuel + returnFuel + branchesFuel +
+    storedFuel + scrutineeFuel + resultFuel)%nat).
+  assert (sourceLater : original_neutral (run_normalization wfΣ guards fuel)
+    Γ (tCase ci p c brs) = Some sourceNeutral).
+  { eapply original_neutral_extends; [|exact sourceCache].
+    apply run_normalization_extends. unfold fuel. lia. }
+  pose proof (run_normalization_extends wfΣ guards argsFuel fuel ltac:(unfold fuel; lia)
+    _ _ argsSuccess) as argsLater.
+  pose proof (run_normalization_extends wfΣ guards contextFuel fuel ltac:(unfold fuel; lia)
+    _ _ contextSuccess) as contextLater.
+  pose proof (run_normalization_extends wfΣ guards returnFuel fuel ltac:(unfold fuel; lia)
+    _ _ returnSuccess) as returnLater.
+  pose proof (run_normalization_extends wfΣ guards branchesFuel fuel ltac:(unfold fuel; lia)
+    _ _ branchesSuccess) as branchesLater.
+  pose proof (type_head_fuel_extends wfΣ guards _ _ _ storedFuel fuel
+    ltac:(unfold fuel; lia) storedSuccess) as storedLater.
+  pose proof (run_normalization_extends wfΣ guards scrutineeFuel fuel ltac:(unfold fuel; lia)
+    _ _ scrutineeSuccess) as scrutineeLater.
+  pose proof (run_normalization_extends wfΣ guards resultFuel fuel ltac:(unfold fuel; lia)
+    _ _ resultSuccess) as resultLater.
+  apply (query_fuel_bound_of_success wfΣ guards _ (Datatypes.S fuel)).
+  change (normalize_neutral guards (run_normalization wfΣ guards fuel)
+    Γ (tCase ci p c brs) hint <> None).
+  cbn [normalize_neutral isFixApp PCUICAstUtils.head].
+  eapply (normalize_case_neutral_relevant_success
+    (run_normalization wfΣ guards fuel) Γ ci p c brs md id nI sr nc Tc src nTc
+    sourceNeutral storedType reference referenceType);
+    [exact declared|exact relevance|exact constraints|exact inductive|exact sorts|exact forms|
+      exact sourceLater| |exact storedLater| |].
+  - apply normalize_case_components_success.
+    + rw argsLater. discriminate.
+    + rw contextLater. discriminate.
+    + rw returnLater. discriminate.
+    + rw branchesLater. discriminate.
+  - rw scrutineeLater. discriminate.
+  - rw resultLater. discriminate.
+Defined.
+
 Lemma computational_neutral_term_fuel Γ t u A A' nA s
     (typeRed : deep_red_type Σ Γ A A' s)
     (typeNormal : deep_type_whnf Σ Γ A' nA s)
