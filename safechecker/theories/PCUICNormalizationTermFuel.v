@@ -29,6 +29,23 @@ Proof.
     eapply IHargs; eassumption.
 Qed.
 
+(** Every computational term certificate contains enough information to
+    reconstruct a normalization of its stored type. *)
+Definition normal_type_certificate_statement j : Type :=
+  match j with
+  | nj_normal Γ _ _ A nA s => deep_type Σ Γ A nA s
+  | nj_normal_whnf Γ _ _ A nA s => deep_type_whnf Σ Γ A nA s
+  | _ => unit
+  end.
+
+Lemma computational_normal_type_certificate j (cert : normal_derivation Σ j) :
+  normal_type_certificate_statement j.
+Proof.
+  induction cert; cbn [normal_type_certificate_statement] in *; try exact tt.
+  all: eauto using dn_type_red, dn_type_prod.
+  all: econstructor; eassumption.
+Defined.
+
 (** Function eta expansion uses the domain and codomain certificates already
     stored in the normalized type. The body call needs its own recursive bound;
     no typing or normalization assumption is required for this step. *)
@@ -369,6 +386,121 @@ Proof.
   all: destruct (normalize_term_head wfΣ guards (run_normalization wfΣ guards fuel)
     Γ (tConstruct i k u args) (tInd i v params) nI _ hI normal)
     as [[nf cert]|]; [discriminate|contradiction].
+Defined.
+
+(** The entry point must use the certificate returned by its type query.
+    Comparing that certificate with the reference type transfers the cache
+    checks without requiring equality of certificate objects. *)
+Lemma constructor_entry_fuel Γ t A i k u args md id cd v params nI s
+    (typeRed : deep_red_type Σ Γ A (tInd i v params) s)
+    (hI : deep_type_whnf Σ Γ (tInd i v params) nI s) nT sT
+    (referenceType : deep_type Σ Γ (cstr_node_type i md cd u args) nT sT) :
+  declared_constructor Σ (i, k) md id cd -> consistent_instance_ext Σ md.(ind_universes) u ->
+  eta_record id = false -> normal_form_eqb Σ nI nT = true ->
+  whred Σ Γ t (tConstruct i k u args) ->
+  query_fuel_bound wfΣ guards (task_type Γ A s) ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  query_fuel_bound wfΣ guards (task_args Γ args (List.rev (cstr_telescope i md cd u))) ->
+  query_fuel_bound wfΣ guards (task_type Γ (cstr_node_type i md cd u args) s) ->
+  {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t A s <> None}.
+Proof.
+  intros constructor instance noteta forms red [typeFuel [[mI cache] typeSuccess]]
+    head arguments result.
+  pose proof (PCUICDeepNormalDeterminism.deep_type_unique wfΣ
+    (dn_type_red Σ Γ A (tInd i v params) nI s typeRed hI) cache).1 as cacheForms.
+  depelim cache.
+  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
+    _ _ cache1) as endpoint. subst A'.
+  assert (computedForms : normal_form_eqb Σ mI nT = true).
+  { eapply normal_form_eqb_trans; [apply normal_form_eqb_sym; exact cacheForms|exact forms]. }
+  destruct (constructor_term_fuel Γ t A i k u args md id cd v params mI s cache1 cache2
+    nT sT referenceType constructor instance noteta computedForms red head arguments result)
+    as [termFuel [[nf cert] termSuccess]].
+  exists (Nat.max typeFuel termFuel).
+  rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t A s mI
+    (dn_type_red Σ Γ A (tInd i v params) mI s cache1 cache2) nf cert typeSuccess termSuccess).
+  discriminate.
+Defined.
+
+Lemma record_entry_fuel Γ t f A i u params md id cd nI s
+    (typeRed : deep_red_type Σ Γ A (tInd i u params) s)
+    (hI : deep_type_whnf Σ Γ (tInd i u params) nI s) :
+  declared_constructor Σ (i, 0) md id cd -> eta_record id = true ->
+  whred Σ Γ t f -> whnf Σ Γ f ->
+  query_fuel_bound wfΣ guards (task_type Γ A s) ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  query_fuel_bound wfΣ guards (task_args Γ (params ++ record_projections i md id u params f)
+    (List.rev (cstr_telescope i md cd u))) ->
+  {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t A s <> None}.
+Proof.
+  intros constructor eta red normal [typeFuel [[mI cache] typeSuccess]] head arguments.
+  depelim cache.
+  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
+    _ _ cache1) as endpoint. subst A'.
+  destruct (record_term_fuel Γ t f A i u params md id cd mI s cache1 cache2
+    constructor eta red normal head arguments) as [termFuel [[nf cert] termSuccess]].
+  exists (Nat.max typeFuel termFuel).
+  rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t A s mI
+    (dn_type_red Σ Γ A (tInd i u params) mI s cache1 cache2) nf cert typeSuccess termSuccess).
+  discriminate.
+Defined.
+
+Lemma cofix_entry_fuel Γ t A ds idx decl args i u params md id nI s
+    (typeRed : deep_red_type Σ Γ A (tInd i u params) s)
+    (hI : deep_type_whnf Σ Γ (tInd i u params) nI s)
+    nargs T nT sT (reference : deep_spine Σ Γ (tCoFix ds idx) decl.(dtype) args nargs T)
+    (referenceType : deep_type Σ Γ T nT sT) :
+  declared_inductive Σ i md id -> eta_record id = false ->
+  nth_error ds idx = Some decl -> cofix_guard Σ Γ ds -> wf_cofixpoint Σ ds ->
+  normal_form_eqb Σ nI nT = true -> whred Σ Γ t (mkApps (tCoFix ds idx) args) ->
+  query_fuel_bound wfΣ guards (task_type Γ A s) ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  query_fuel_bound wfΣ guards (task_mfix Γ (fix_context ds) ds) ->
+  query_fuel_bound wfΣ guards (task_spine Γ (tCoFix ds idx) decl.(dtype) args s) ->
+  query_fuel_bound wfΣ guards (task_type Γ T s) ->
+  {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t A s <> None}.
+Proof.
+  intros declared noteta selected guarded wellformed forms red
+    [typeFuel [[mI cache] typeSuccess]] head definitions spine result.
+  pose proof (PCUICDeepNormalDeterminism.deep_type_unique wfΣ
+    (dn_type_red Σ Γ A (tInd i u params) nI s typeRed hI) cache).1 as cacheForms.
+  depelim cache.
+  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
+    _ _ cache1) as endpoint. subst A'.
+  assert (computedForms : normal_form_eqb Σ mI nT = true).
+  { eapply normal_form_eqb_trans; [apply normal_form_eqb_sym; exact cacheForms|exact forms]. }
+  destruct (cofix_term_fuel Γ t A ds idx decl args i u params md id mI s cache1 cache2
+    nargs T nT sT reference referenceType declared noteta selected guarded wellformed
+    computedForms red head definitions spine result) as [termFuel [[nf cert] termSuccess]].
+  exists (Nat.max typeFuel termFuel).
+  rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t A s mI
+    (dn_type_red Σ Γ A (tInd i u params) mI s cache1 cache2) nf cert typeSuccess termSuccess).
+  discriminate.
+Defined.
+
+Lemma function_entry_fuel Γ t f T na sa sb A B S
+    (typeRed : deep_red_type Σ Γ T (tProd na sa sb A B) S) :
+  whred Σ Γ t f -> whnf Σ Γ f ->
+  query_fuel_bound wfΣ guards (task_type Γ T S) ->
+  query_fuel_bound wfΣ guards (task_head Γ t) ->
+  (forall mB (hB : deep_type Σ (Γ ,, vass na sa A) B mB sb),
+    query_fuel_bound wfΣ guards
+      (task_term (Γ ,, vass na sa A)
+        (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 f) (tRel 0)) B mB sb hB)) ->
+  {fuel : nat & normalize_with_fuel wfΣ guards fuel Γ t T S <> None}.
+Proof.
+  intros red normal [typeFuel [[mT cache] typeSuccess]] head body.
+  depelim cache.
+  pose proof (PCUICDeepNormalDeterminism.normal_derivation_determinism wfΣ _ typeRed
+    _ _ cache1) as endpoint. subst A'. depelim cache2.
+  - destruct (function_term_fuel Γ t f T na sa sb A B S nA nB w e e0
+      cache2_1 cache2_2 cache1 red normal head (body _ cache2_2))
+      as [termFuel [[nf cert] termSuccess]].
+    exists (Nat.max typeFuel termFuel).
+    rw (normalize_with_fuel_combine wfΣ guards typeFuel termFuel Γ t T S _ _ nf cert
+      typeSuccess termSuccess). discriminate.
+  - pose proof (PCUICDeepNormalDeterminism.whne_not_value_former _ _ cache2_1) as impossible.
+    discriminate impossible.
 Defined.
 
 End TermFuel.
