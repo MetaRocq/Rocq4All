@@ -404,6 +404,39 @@ Proof.
     exact (continue_step rec Γ _ _ (dn_cofix_case Σ Γ ci p ds idx args narg fn brs md id declared relevance unfolding)).
 Defined.
 
+(** Dispatch a relevant case after its scrutinee reaches weak-head form. *)
+Definition normalize_case_endpoint (rec : normalization_worker) Γ ci p c brs md id
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (relevance : id.(ind_relevance) = Relevant) (normal : whnf Σ Γ c) :
+    option (computed_head Γ (tCase ci p c brs)).
+Proof.
+  refine (match c as c0 return whnf Σ Γ c0 -> option (computed_head Γ (tCase ci p c0 brs)) with
+  | tConstruct ind k u args => fun normal => _
+  | c0 => fun normal => normalize_case_other rec Γ ci p c0 brs md id declared relevance normal
+  end normal).
+  destruct (Classes.eq_dec ind ci.(ci_ind)) as [same|bad]; [|exact None].
+  destruct (nth_error brs k) as [br|] eqn:selected; [|exact None].
+  destruct (Nat.eq_dec #|args| (ci.(ci_npar) + context_assumptions br.(bcontext))) as [length|bad]; [|exact None].
+  refine (when_verified (normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst))) _).
+  intro instances.
+  assert (step : whred1 Σ Γ (tCase ci p (tConstruct ind k u args) brs)
+      (iota_red ci.(ci_npar) p args br)).
+  { subst ind. exact (dn_iota Σ Γ ci k u args p brs br md id declared relevance selected length instances). }
+  exact (continue_step rec Γ _ _ step).
+Defined.
+
+(** Compare the two guard types of an irrelevant singleton case. *)
+Definition normalize_irrelevant_case_head (rec : normalization_worker) Γ ci p c brs
+    (data : irrelevant_case_data Σ Γ ci p c brs) : option (computed_head Γ (tCase ci p c brs)).
+Proof.
+  destruct (rec (task_type (ic_context data) (ic_left data) p.(psort))) as [[nl left]|]; [|exact None].
+  destruct (rec (task_type (ic_context data) (ic_right data) p.(psort))) as [[nr right]|]; [|exact None].
+  destruct (normal_form_eqb Σ nl nr) eqn:equal.
+  - exact (continue_step rec Γ _ _ (dn_iota_irrel Σ Γ ci p c brs data nl nr left right equal)).
+  - exact (Some (finished_head _ _ (dn_whnf_ne Σ _ _
+      (dn_whne_case_irrel Σ Γ ci p c brs data nl nr left right equal)))).
+Defined.
+
 Definition normalize_case_head (rec : normalization_worker) Γ ci p c brs :
     option (computed_head Γ (tCase ci p c brs)).
 Proof.
@@ -417,31 +450,14 @@ Proof.
     { refine (mapped_reduction Γ c c' head.(head_reduction) (fun x => tCase ci p x brs) _).
       intros x y step. eapply dn_step_case; eassumption. }
     refine (option_map (prepend_reduction Γ _ _ prefix) _).
-    refine (match c' as c0 return whnf Σ Γ c0 -> option (computed_head Γ (tCase ci p c0 brs)) with
-      | tConstruct ind k u args => fun normal => _
-      | c0 => fun normal => normalize_case_other rec Γ ci p c0 brs md id declared relevance normal
-      end head.(head_normal)).
-    + destruct (Classes.eq_dec ind ci.(ci_ind)) as [same|bad]; [|exact None].
-      destruct (nth_error brs k) as [br|] eqn:selected; [|exact None].
-      destruct (Nat.eq_dec #|args| (ci.(ci_npar) + context_assumptions br.(bcontext))) as [length|bad]; [|exact None].
-      refine (when_verified (normal_form_eqb Σ (normal_instance u) (normal_instance p.(puinst))) _).
-      intro instances.
-      assert (step : whred1 Σ Γ (tCase ci p (tConstruct ind k u args) brs)
-          (iota_red ci.(ci_npar) p args br)).
-      { subst ind. exact (dn_iota Σ Γ ci k u args p brs br md id declared relevance selected length instances). }
-      exact (continue_step rec Γ _ _ step).
+    exact (normalize_case_endpoint rec Γ ci p c' brs md id declared relevance head.(head_normal)).
   - destruct id.(ind_ctors) as [|cd cds] eqn:constructors.
     + destruct brs; [|exact None].
       exact (Some (finished_head _ _ (dn_whnf_ne Σ _ _
         (dn_whne_case_empty Σ Γ ci p c [] md id declared relevance constructors eq_refl)))).
     + destruct (checked_case_constraints ci p md id) as [constraints|]; [|exact None].
       destruct (checked_irrelevant_case Γ ci p c brs md id declared constraints relevance) as [data|]; [|exact None].
-      destruct (rec (task_type (ic_context data) (ic_left data) p.(psort))) as [[nl left]|]; [|exact None].
-      destruct (rec (task_type (ic_context data) (ic_right data) p.(psort))) as [[nr right]|]; [|exact None].
-      destruct (normal_form_eqb Σ nl nr) eqn:equal.
-      * exact (continue_step rec Γ _ _ (dn_iota_irrel Σ Γ ci p c brs data nl nr left right equal)).
-      * exact (Some (finished_head _ _ (dn_whnf_ne Σ _ _
-          (dn_whne_case_irrel Σ Γ ci p c brs data nl nr left right equal)))).
+      exact (normalize_irrelevant_case_head rec Γ ci p c brs data).
 Defined.
 
 Definition normalize_head (rec : normalization_worker) Γ t : option (computed_head Γ t).
