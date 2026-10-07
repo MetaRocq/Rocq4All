@@ -3740,19 +3740,29 @@ Proof.
   assert (hneR : whne Σ (Γ ,, dd)
     (tApp na s' U (lift0 1 B) (tSort Sort.type0) (tRel 0) (lift0 1 u))).
   { apply dn_whne_app; [apply dn_whne_rel; reflexivity|reflexivity]. }
+  assert (hPn : deep_type Σ (Γ ,, dd) (lift0 1 P)
+    (nfProd na.(binder_relevance) s U (rename_nf (lift_renaming 1 0) nA)
+      (nfSort Sort.type0)) S).
+  { eapply dn_type_red.
+    - eapply dn_red_type; [exact hPl|apply dn_red_refl|apply dn_whnf_prod|].
+      apply cumul_Refl. exact hPl.
+    - eapply dn_type_prod; [exact hPl|apply normal_sort_eqb_refl|exact hAl|exact hPropn]. }
   assert (hL : deep_neutral Σ (Γ ,, dd)
     (tApp na s U (lift0 1 A) (tSort Sort.type0) (tRel 0) (lift0 1 t))
     (nfApp na.(binder_relevance) s U (nfRel 0) (rename_nf (lift_renaming 1 0) nA)
       (nfSort Sort.type0) (rename_nf (lift_renaming 1 0) n)) (tSort Sort.type0) U).
-  { eapply dn_neutral_app; [exact hneL|reflexivity|exact hjl|exact hf|exact hne0
-      |exact hAl|exact hPropn|exact htn|exact I|apply normal_sort_eqb_refl]. }
+  { eapply dn_neutral_app; [exact hneL|reflexivity|exact hjl| |exact hne0
+      |exact hAl|exact hPropn|exact htn|exact I|apply normal_sort_eqb_refl|exact hPn].
+    apply cumul_Refl. exact hPl. }
   assert (hR : deep_neutral Σ (Γ ,, dd)
     (tApp na s' U (lift0 1 B) (tSort Sort.type0) (tRel 0) (lift0 1 u))
     (nfApp na.(binder_relevance) s' U (nfRel 0) (rename_nf (lift_renaming 1 0) nB)
       (nfSort Sort.type0) (rename_nf (lift_renaming 1 0) m)) (tSort Sort.type0) U).
-  { eapply dn_neutral_app; [exact hneR|reflexivity|exact hj'l|exact hf'|exact hne0
-      |exact hBl|exact hPropn'|exact hum|exact I|].
-    apply normal_sort_eqb_spec. apply compare_sort_product'; [exact es|apply compare_sort_refl]. }
+  { eapply dn_neutral_app; [exact hneR|reflexivity|exact hj'l| |exact hne0
+      |exact hBl|exact hPropn'|exact hum|exact I| |exact hPn].
+    - apply cumul_Sym. eapply (conversion_retype wfΣ); [apply cumul_Sym; exact hPP'l|].
+      exact (type_Prod Σ (Γ ,, dd) na (lift0 1 B) (tSort Sort.type0) s' U hj'l hProp'l).
+    - apply normal_sort_eqb_spec. apply compare_sort_product'; [exact es|apply compare_sort_refl]. }
   assert (hobs : cumulSpec0 typing Σ (Γ ,, dd) Conv
     (tApp na s U (lift0 1 A) (tSort Sort.type0) (tRel 0) (lift0 1 t))
     (tApp na s' U (lift0 1 B) (tSort Sort.type0) (tRel 0) (lift0 1 u)) (tSort Sort.type0)).

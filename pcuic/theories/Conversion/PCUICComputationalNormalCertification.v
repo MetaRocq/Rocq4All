@@ -534,13 +534,16 @@ Proof.
     - exact (IHh1 _ ht).
     - exact e.
     - exact hj.
-    - exact hf.
+    - apply cumul_Sym. apply (chain_comparison_at_sort wfΣ).
+      + exact (typing_unique wfΣ Γ f _ _ hf hfT).
+      + exact (type_Prod Σ Γ na A B sA sB hj hB).
     - exact hn.
     - exact (IHh4 _ (unlift_TypUniv hj)).2.
     - exact (IHh5 _ hB).2.
     - exact (IHh6 (unlift_TypUniv hj) ha).
     - exact y.
-    - exact e1. }
+    - exact e1.
+    - exact (IHh3 _ hTf).2. }
   1:{ intros T ht.
     destruct (annotated_projection_inversion ht)
       as [md [id [cd [pd [hd [cu [hc [hlen [hip [hs [heq hr]]]]]]]]]]].

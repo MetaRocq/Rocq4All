@@ -6,7 +6,7 @@
     same sort and with the same form. It is an explicit hypothesis of the
     conditional evaluator termination theorem.
 
-    [DeepNormalizationIn] supplies certified forms. Additional inferred-type
+    [DeepNormalizationIn] supplies certified forms. Some inferred-type
     caches required by the computational rules are not premises of the
     original certificate. Their computational existence remains to be proved.
     The theorem below handles sort reindexing. *)

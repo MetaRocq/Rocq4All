@@ -11,6 +11,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCases PCUICGlobalEnv PCUICAnnotatedSpine PCUICAnnotatedProjection
   PCUICAnnotatedTypingBoundary PCUICAnnotatedTypingUnique PCUICWfUniverses
+  PCUICConversionChain
   PCUICCumulativitySpec PCUICLiftSubst PCUICBranchInstantiation
   PCUICConversionBoundary
   PCUICContextSubst PCUICEquality.
@@ -170,15 +171,25 @@ Proof.
       unshelve eapply declared_constant_to_gen in hd'; tea.
       pose proof (declared_constant_inj _ _ hd hd') as same. subst decl0. exact instance.
     + exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert t).
-  - destruct (certified_inferred_product_cache wfΣ hNorm hInj hApp
-      Γ f Tf na sA sB A B nA nB cert3 cert4
-      (C.normal_derivation_typing Σ _ cert2) t) as [nTf [cache agrees]].
+  - pose proof (C.neutral_app_function_typing l cert2 cert4 c) as function.
+    pose proof (type_Prod Σ Γ na A B sA sB l
+      (C.deep_type_has_type Σ _ _ _ _ cert4)) as sortedProduct.
+    assert (product : C.deep_type Σ Γ (tProd na sA sB A B)
+      (nfProd na.(binder_relevance) sA sB nA nB) (Sort.sort_of_product sA sB)).
+    { eapply C.dn_type_red.
+      - eapply C.dn_red_type; [exact sortedProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
+        apply cumul_Refl. exact sortedProduct.
+      - eapply C.dn_type_prod; [exact sortedProduct|apply normal_sort_eqb_refl|exact cert3|exact cert4]. }
+    pose proof (certified_type_chain_agreement wfΣ hNorm hInj hApp Γ Tf _
+      (chain_cons (existT _ (Sort.sort_of_product sA sB) c)
+        (chain_nil Σ Γ (tProd na sA sB A B))) _ _ _ _ cert6 product) as agrees.
     eapply dn_neutral_app; try eassumption.
-    + exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert1
-        (C.normal_derivation_typing Σ _ (C.dn_neutral_app Σ Γ na sA sB A B f a S nf nA nB narg Tf cert1 e l t cert2 cert3 cert4 cert5 y e0))).
+    + apply (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ (B{0 := a}) cert1).
+      eapply type_App; [exact l| |exact function|].
+      * exact (C.deep_type_has_type Σ _ _ _ _ cert4).
+      * exact (C.deep_normal_soundness Σ _ _ _ _ _ _ cert5).
     + exact (computational_lift_relevance l).
-    + exact (typing_wf_sort wfΣ (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert2)).
-    + exact (type_bridge _ _ _ _ _ cache (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert2)).
+    + exact (typing_wf_sort wfΣ (C.deep_type_has_type Σ _ _ _ _ cert6)).
   - destruct (certified_type_normalization wfΣ hNorm Γ Tc src
       (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert4)) as [nTc cache].
     pose proof (certified_type_chain_agreement wfΣ hNorm hInj hApp Γ _ _
