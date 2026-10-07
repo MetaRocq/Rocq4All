@@ -152,10 +152,37 @@ proof terms at distinct assigned propositions, when the left proposition
 form belongs to either supported type fragment. The comparator's proposition
 annotations remain in the statement and are compared by the proof.
 
+## Closed empty SProp case fragment
+
+[PCUICNormalCaseComplete.v](pcuic/theories/Conversion/PCUICNormalCaseComplete.v)
+proves comparison for empty SProp eliminations with different proof
+scrutinees. With a shared predicate, all annotation comparisons follow from
+normalization uniqueness and proof comparison; no restriction is imposed on
+the predicate's normal form.
+
+Predicate return terms may also differ when their left normal form belongs
+to the structural type or neutral spine fragment. Full declarative neutral
+injectivity supplies return conversion from conversion of the cases.
+Parameters, indices, universe instance, stored context and stored sort are
+shared. The proof compares the smaller return forms using the existing
+fragment completeness results; parameter and context comparisons use
+uniqueness, and scrutinee comparisons use proof irrelevance. All child
+comparison obligations are discharged.
+
+`normal_derivation_empty_case_comparison_iff` exports the computational
+comparison/conversion equivalence for type-valued cases with a shared
+predicate. It uses `wf`, normalization and `Property1`.
+`normal_derivation_empty_case_return_comparison_iff` additionally admits
+different return terms and uses `DeclarativeNeutralInjectivity`. Neither uses
+`CertifiedNeutralAppComparison` or a supplied return-conversion hypothesis.
+Only the left source needs explicit universe typing; declarative conversion
+recovers it on the right in the completeness direction. Target normal forms
+are unrestricted.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
-arbitrary arguments and heads, including cases, projections, and stuck
+arbitrary arguments and heads, including general cases, projections, and stuck
 fixpoint spines. Full declarative neutral injectivity now supplies source no-confusion,
 separately from `Property2App`. The remaining work is a joint certificate
 induction that supplies child completeness, handles the other neutral

@@ -17,7 +17,9 @@
     certified derivations using the existing completeness assumptions.
     The structural type-valued and proof fragments instead use full
     declarative neutral injectivity, without the certified comparison
-    contract. Their target normalizations are unrestricted.
+    contract. Empty SProp cases are also covered with a shared predicate,
+    or shared predicate metadata and a supported left return form.
+    Their target normalizations are unrestricted.
 
     Conversion carries evidence in [Type], so [<~>] is the equivalence
     consisting of a function in each direction. *)
@@ -25,10 +27,10 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes.
 From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv
-  PCUICCumulativitySpec PCUICAnnotatedProjection.
+  PCUICCumulativitySpec PCUICAnnotatedProjection PCUICAnnotatedCumulTyping.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalFormEquality PCUICNormalInjectivity
-  PCUICNormalSound PCUICNormalComplete PCUICNormalAppInjectivity
+  PCUICNormalSound PCUICNormalComplete PCUICNormalAppInjectivity PCUICNormalCaseComplete
   PCUICNormalStructuralComplete PCUICComputationalNormalSound
   PCUICComputationalNormalComparison PCUICComputationalNormalCertification.
 
@@ -244,3 +246,119 @@ Proof.
     exact (normal_form_eqb_sym Σ _ _ eu).
   - exact eu.
 Qed.
+
+(** Empty SProp elimination, with arbitrary proof scrutinees. These
+    equivalences do not use the certified comparison contract. *)
+Section EmptyCaseEquivalence.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context (hInj : Property1 Σ).
+
+Theorem certified_empty_case_comparison_iff
+    {Γ ci p c c' n m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (empty : id.(ind_ctors) = []) (irrelevant : id.(ind_relevance) = Irrelevant)
+    (sorted : typing Σ Γ (tCase ci p c []) (tSort R))
+    (left : TypingCertificates.deep_normal Σ Γ (tCase ci p c []) n A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ (tCase ci p c' []) m A mA s') :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c []) (tCase ci p c' []) A.
+Proof.
+  split.
+  - exact (deep_normal_comparison_sound wfΣ _ _ _ _ _ _ _ _ _ _ left right).
+  - intro converted.
+    pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
+    exact (deep_normal_empty_case_proof_scrutinees_comparison wfΣ hNorm hInj
+      declared empty irrelevant sorted
+      (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 left right).
+Qed.
+
+Theorem normal_derivation_empty_case_comparison_iff
+    {Γ ci p c c' n m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (empty : id.(ind_ctors) = []) (irrelevant : id.(ind_relevance) = Irrelevant)
+    (sorted : typing Σ Γ (tCase ci p c []) (tSort R))
+    (ht : typing Σ Γ (tCase ci p c []) A)
+    (hu : typing Σ Γ (tCase ci p c' []) A)
+    (hAs : typing Σ Γ A (tSort s)) (hAs' : typing Σ Γ A (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c []) n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c' []) m A mA s')) :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c []) (tCase ci p c' []) A.
+Proof.
+  exact (certified_empty_case_comparison_iff declared empty irrelevant sorted
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ hu hAs' hm)).
+Qed.
+
+(** Predicate metadata is shared, while the return types may differ.
+    Their comparison is discharged in the supported type-valued fragment. *)
+Theorem certified_empty_case_return_comparison_iff
+    (injective : DeclarativeNeutralInjectivity Σ)
+    {Γ ci p r' c c' np nctx nret nc m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (empty : id.(ind_ctors) = []) (irrelevant : id.(ind_relevance) = Irrelevant)
+    (shape : structural_type_value_form nret)
+    (sorted : typing Σ Γ (tCase ci p c []) (tSort R))
+    (left : TypingCertificates.deep_normal Σ Γ (tCase ci p c [])
+      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+        (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ
+      (tCase ci (predicate_with_return p r') c' []) m A mA s') :
+  (normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c [])
+    (tCase ci (predicate_with_return p r') c' []) A.
+Proof.
+  split.
+  - exact (deep_normal_comparison_sound wfΣ _ _ _ _ _ _ _ _ _ _ left right).
+  - intro converted.
+    pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
+    destruct (deep_normal_empty_case_neutral wfΣ hNorm hInj
+      declared empty irrelevant sorted left) as [T [S neutralLeft]].
+    destruct (deep_normal_empty_case_neutral wfΣ hNorm hInj
+      declared empty irrelevant
+      (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 right) as [T' [S' neutralRight]].
+    pose proof (neutral_case_empty_declarative_return_conversion wfΣ injective
+      declared irrelevant neutralLeft neutralRight
+      convertedAtSort) as returns.
+    destruct shape as [nret canonical|nret neutral].
+    + exact (neutral_case_empty_structural_return_comparison wfΣ hNorm hInj
+        declared empty irrelevant canonical returns neutralLeft neutralRight).
+    + exact (neutral_case_empty_neutral_return_comparison wfΣ hNorm hInj injective
+        declared empty irrelevant neutral returns neutralLeft neutralRight).
+Qed.
+
+Theorem normal_derivation_empty_case_return_comparison_iff
+    (injective : DeclarativeNeutralInjectivity Σ)
+    {Γ ci p r' c c' np nctx nret nc m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (empty : id.(ind_ctors) = []) (irrelevant : id.(ind_relevance) = Irrelevant)
+    (shape : structural_type_value_form nret)
+    (sorted : typing Σ Γ (tCase ci p c []) (tSort R))
+    (ht : typing Σ Γ (tCase ci p c []) A)
+    (hu : typing Σ Γ (tCase ci (predicate_with_return p r') c' []) A)
+    (hAs : typing Σ Γ A (tSort s)) (hAs' : typing Σ Γ A (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c [])
+        (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+          (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci (predicate_with_return p r') c' [])
+        m A mA s')) :
+  (normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) np nctx nret nfNil nc nfNil) m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c [])
+    (tCase ci (predicate_with_return p r') c' []) A.
+Proof.
+  exact (certified_empty_case_return_comparison_iff injective
+    declared empty irrelevant shape sorted
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ hu hAs' hm)).
+Qed.
+
+End EmptyCaseEquivalence.
