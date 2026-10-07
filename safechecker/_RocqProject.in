@@ -27,6 +27,9 @@ theories/PCUICNormalizationNeutralFuel.v
 theories/PCUICNormalizationRecursiveFuel.v
 theories/PCUICNormalizationTotalFuel.v
 theories/PCUICNormalizationTypedValidity.v
+theories/PCUICCertifiedHeadComputation.v
+theories/PCUICCertifiedNormalComputation.v
+theories/PCUICCertifiedNormalizationFuel.v
 theories/PCUICNormalizationTests.v
 theories/TemplateAnnotationSearchTests.v
 theories/TemplateAnnotationCompleteness.v
