@@ -18,8 +18,10 @@
     The structural type-valued and proof fragments instead use full
     declarative neutral injectivity, without the certified comparison
     contract. Empty SProp cases are also covered with a shared predicate,
-    or shared predicate metadata and a supported left return form.
-    Their target normalizations are unrestricted.
+    or shared predicate metadata and a supported left return form. Relevant
+    cases are covered with a shared predicate and supported left scrutinee;
+    branches may be shared or have supported left body forms and shared
+    contexts. Their target normalizations are unrestricted.
 
     Conversion carries evidence in [Type], so [<~>] is the equivalence
     consisting of a function in each direction. *)
@@ -362,3 +364,145 @@ Proof.
 Qed.
 
 End EmptyCaseEquivalence.
+
+(** Relevant cases whose scrutinees are already weak-head neutral. *)
+Section RelevantCaseEquivalence.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context (hInj : Property1 Σ) (injective : DeclarativeNeutralInjectivity Σ).
+
+Theorem certified_relevant_case_comparison_iff
+    {Γ ci p c c' brs np nctx nret nbs nc m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (relevant : id.(ind_relevance) = Relevant)
+    (neutral : TypingCertificates.whne Σ Γ c)
+    (neutral' : TypingCertificates.whne Σ Γ c')
+    (shape : structural_neutral_form nc)
+    (sorted : typing Σ Γ (tCase ci p c brs) (tSort R))
+    (left : TypingCertificates.deep_normal Σ Γ (tCase ci p c brs)
+      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+        (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ (tCase ci p c' brs) m A mA s') :
+  (normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p c' brs) A.
+Proof.
+  split.
+  - exact (deep_normal_comparison_sound wfΣ _ _ _ _ _ _ _ _ _ _ left right).
+  - intro converted.
+    pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
+    destruct (deep_normal_relevant_case_neutral wfΣ hNorm hInj
+      declared relevant neutral sorted left) as [T [S caseLeft]].
+    destruct (deep_normal_relevant_case_neutral wfΣ hNorm hInj
+      declared relevant neutral'
+      (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 right) as [T' [S' caseRight]].
+    eapply (neutral_case_relevant_shared_predicate_comparison wfΣ hNorm hInj injective);
+      [exact declared|exact relevant|exact shape| |exact caseLeft|exact caseRight].
+    exact (injective Γ _ _ _ (dpt_sort Σ Γ R)
+      (normal_derivation_neutral_whne wfΣ caseLeft)
+      (normal_derivation_neutral_whne wfΣ caseRight) convertedAtSort).
+Qed.
+
+Theorem normal_derivation_relevant_case_comparison_iff
+    {Γ ci p c c' brs np nctx nret nbs nc m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (relevant : id.(ind_relevance) = Relevant)
+    (neutral : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ c))
+    (neutral' : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ c'))
+    (shape : structural_neutral_form nc)
+    (sorted : typing Σ Γ (tCase ci p c brs) (tSort R))
+    (ht : typing Σ Γ (tCase ci p c brs) A)
+    (hu : typing Σ Γ (tCase ci p c' brs) A)
+    (hAs : typing Σ Γ A (tSort s)) (hAs' : typing Σ Γ A (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c brs)
+        (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+          (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c' brs) m A mA s')) :
+  (normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p c' brs) A.
+Proof.
+  exact (certified_relevant_case_comparison_iff declared relevant
+    (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral
+      _ (typing_case_scrutinee ht))
+    (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral'
+      _ (typing_case_scrutinee hu)) shape sorted
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ hu hAs' hm)).
+Qed.
+
+(** Branch bodies may differ in the structural type or erased proof
+    fragment; only their stored contexts must be shared. *)
+Theorem certified_relevant_case_branches_comparison_iff
+    {Γ ci p c c' brs brs' np nctx nret nbs nc m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (relevant : id.(ind_relevance) = Relevant)
+    (neutral : TypingCertificates.whne Σ Γ c)
+    (neutral' : TypingCertificates.whne Σ Γ c')
+    (branchContexts : All2 (fun br br' => br.(bcontext) = br'.(bcontext)) brs brs')
+    (branchShape : structural_branch_forms nbs)
+    (shape : structural_neutral_form nc)
+    (sorted : typing Σ Γ (tCase ci p c brs) (tSort R))
+    (left : TypingCertificates.deep_normal Σ Γ (tCase ci p c brs)
+      (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+        (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ (tCase ci p c' brs') m A mA s') :
+  (normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p c' brs') A.
+Proof.
+  split.
+  - exact (deep_normal_comparison_sound wfΣ _ _ _ _ _ _ _ _ _ _ left right).
+  - intro converted.
+    pose proof (conversion_retype wfΣ converted sorted) as convertedAtSort.
+    destruct (deep_normal_relevant_case_neutral wfΣ hNorm hInj
+      declared relevant neutral sorted left) as [T [S caseLeft]].
+    destruct (deep_normal_relevant_case_neutral wfΣ hNorm hInj
+      declared relevant neutral'
+      (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 right) as [T' [S' caseRight]].
+    eapply (neutral_case_relevant_structural_branches_comparison wfΣ hNorm hInj injective);
+      [exact declared|exact relevant|exact shape|exact branchShape|exact branchContexts| |exact caseLeft|exact caseRight].
+    exact (injective Γ _ _ _ (dpt_sort Σ Γ R)
+      (normal_derivation_neutral_whne wfΣ caseLeft)
+      (normal_derivation_neutral_whne wfΣ caseRight) convertedAtSort).
+Qed.
+
+Theorem normal_derivation_relevant_case_branches_comparison_iff
+    {Γ ci p c c' brs brs' np nctx nret nbs nc m A nA mA s s' R md id}
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (relevant : id.(ind_relevance) = Relevant)
+    (neutral : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ c))
+    (neutral' : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ c'))
+    (branchContexts : All2 (fun br br' => br.(bcontext) = br'.(bcontext)) brs brs')
+    (branchShape : structural_branch_forms nbs)
+    (shape : structural_neutral_form nc)
+    (sorted : typing Σ Γ (tCase ci p c brs) (tSort R))
+    (ht : typing Σ Γ (tCase ci p c brs) A)
+    (hu : typing Σ Γ (tCase ci p c' brs') A)
+    (hAs : typing Σ Γ A (tSort s)) (hAs' : typing Σ Γ A (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c brs)
+        (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+          (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (tCase ci p c' brs') m A mA s')) :
+  (normal_form_eqb Σ
+    (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
+      (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true) <~>
+  cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p c' brs') A.
+Proof.
+  exact (certified_relevant_case_branches_comparison_iff declared relevant
+    (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral
+      _ (typing_case_scrutinee ht))
+    (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral'
+      _ (typing_case_scrutinee hu)) branchContexts branchShape shape sorted
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ hu hAs' hm)).
+Qed.
+
+End RelevantCaseEquivalence.
