@@ -1850,7 +1850,8 @@ Proof.
   intro h. dependent induction h; eauto; try congruence.
   injection H as er esa esb enf enA enB enarg. subst.
   exists na, A, B, f, a, S, Tf.
-  refine (eq_refl, (eq_refl, (l, (_, (h2, (h3, (h4, h5))))))); eassumption.
+  refine (eq_refl, (eq_refl, (l, (_, (h2, (h3, (h4, h5))))))).
+  exact (neutral_app_function_typing l h2 h4 c).
 Qed.
 
 (** An application node's four premises, read off its typing. *)

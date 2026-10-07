@@ -1490,14 +1490,15 @@ Proof.
   - pose proof (hh := nren_typing hr hP). cbn in hh. exact hh.
 Qed.
 
-(** A neutral application.  Its conclusion type is the stored codomain under
-    the argument, and the head's own product enters through the typing premise
-    the rule carries, so nothing about the head's type has to be guessed. *)
-Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg Tf} :
+(** Renaming preserves the inferred type certificate and its conversion
+    to the stored product. The conclusion type is the stored codomain under
+    the argument. *)
+Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg Tf nTf} :
   certified_derivation Σ (nj_whne Δ (rename g (tApp na sA sB A B f a))) ->
   isFixApp f = false ->
   lift_typing typing Σ Γ (j_vass_s na A sA) ->
-  typing Σ Γ f (tProd na sA sB A B) ->
+  cumulSpec0 typing Σ Γ Conv Tf (tProd na sA sB A B)
+    (tSort (Sort.sort_of_product sA sB)) ->
   certified_derivation Σ (nj_neutral Δ (rename g f) (rename_nf g nf)
     (rename g Tf) S) ->
   certified_derivation Σ (nj_type Δ (rename g A) (rename_nf g nA) sA) ->
@@ -1507,17 +1508,19 @@ Lemma ren_neutral_app {na sA sB A B f a S nf nA nB narg Tf} :
     (rename g A) (rename_nf g nA) sA) ->
   (match Tf with tProd _ _ _ _ _ => True | _ => False end) ->
   normal_sort_eqb Σ S (Sort.sort_of_product sA sB) = true ->
+  certified_derivation Σ (nj_type Δ (rename g Tf) (rename_nf g nTf) S) ->
   certified_derivation Σ (nj_neutral Δ (rename g (tApp na sA sB A B f a))
     (rename_nf g (nfApp na.(binder_relevance) sA sB nf nA nB narg))
     (rename g (B{0 := a})) sB).
 Proof.
-  intros hne hfix hj hf hhead hA hB harg hTf hs.
+  intros hne hfix hj compatible hhead hA hB harg hTf hs hcache.
   cbn [rename rename_nf] in *. rw rename_subst10.
   eapply dn_neutral_app;
     [exact hne| |exact (nren_lt_vass hj)| |exact hhead|exact hA|exact hB
-    |exact harg| |exact hs].
+    |exact harg| |exact hs|exact hcache].
   - rw isFixApp_rename. exact hfix.
-  - pose proof (hh := nren_typing hr hf). cbn in hh. exact hh.
+  - exact (cumulSpec0_rename (nren_renaming hr)
+      (wf_local_closed_context (lift_typing_wf_local hj)) compatible).
   - destruct Tf; try contradiction hTf. exact I.
 Qed.
 
