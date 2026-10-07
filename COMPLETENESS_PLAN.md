@@ -315,6 +315,35 @@ need normalization and `Property1`, without a certified comparison contract.
 They do not cover arbitrary convertible declaration types or conversion
 between cofixpoint and eta-expanded forms.
 
+## Comparison steps with decreasing induction hypotheses
+
+[PCUICNormalComparisonSteps.v](pcuic/theories/Conversion/PCUICNormalComparisonSteps.v)
+proves the general local steps for products, saturated inductive types,
+proof erasure, functions, argument lists, application spines, and recursive
+blocks. The parent form has size at most `k`; `type_comparison_below` and
+`term_comparison_below` apply only to forms of size strictly less than `k`.
+Thus the lemmas apply when `k` is exactly the parent size, and the parent
+comparison is excluded from their induction hypotheses.
+
+`declarative_mfix_context_bridge` builds the bridge between recursive
+contexts directly from declaration conversions and their well-formedness.
+The block step permits converted declaration types, bodies, and stored sorts.
+The spine step permits converted domain and codomain annotations. The
+argument-list step accepts different telescopes and substitutions. Bare
+fixpoints obtain their declaration conversions from full declarative
+neutral injectivity.
+
+The proof-erasure and function steps allow arbitrary target forms and
+assigned types. The function step recovers the target product using typing
+uniqueness and `Property1`, and compares eta-expanded bodies across converted
+binder contexts. The canonical type-valued term step reads the supplied
+term certificates as type certificates, covering sorts, products, and
+saturated inductives with arbitrary argument forms.
+
+These are proved induction steps. The smaller-form hypotheses have not yet
+been discharged by a joint induction, so these lemmas do not establish the
+unrestricted comparison theorem or remove its existing assumption.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
@@ -322,6 +351,9 @@ arbitrary arguments and heads, including general cases, projections, and stuck
 fixpoint spines. Full declarative neutral injectivity now supplies source no-confusion,
 separately from `Property2App`. The remaining work is a joint certificate
 induction that supplies child completeness, handles the other neutral
-constructors, and transports certificates across converted contexts. The
-general theorem has not yet been proved using only normalization, `Property1`,
+constructors, and transports certificates across converted contexts.
+The concrete kernel also needs canonical positive term injectivity and
+no-confusion for constructors and cofixpoints: `Property1` concerns types,
+and full declarative neutral injectivity concerns two neutral sources.
+The general theorem has not yet been proved using only normalization, `Property1`,
 and `DeclarativeNeutralInjectivity`.
