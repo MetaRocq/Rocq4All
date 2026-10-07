@@ -141,7 +141,7 @@ Proof.
     (certified_spine_input_type_sorting _ _ _ _ _ _ _ cert)).
 Defined.
 
-Context (hApp : Property2App Σ).
+Context (hApp : CertifiedNeutralAppComparison Σ).
 
 (** The cache for the inferred head type passes the comparison with the
     normalized product stored on an application or spine step. *)

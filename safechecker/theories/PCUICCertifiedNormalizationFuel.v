@@ -33,7 +33,7 @@ Defined.
 
 Section CertifiedFuel.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : Property2App Σ)
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : CertifiedNeutralAppComparison Σ)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
 Local Definition type_bridge : CertifiedTypeComputation Σ :=
@@ -75,7 +75,7 @@ End CertifiedFuel.
 (** Certified normalization supplies fuel bounds; the evaluator computes the forms. *)
 Theorem normalization_termination_from_deep_normalization
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
-    (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : Property2App Σ)
+    (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : CertifiedNeutralAppComparison Σ)
     (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}) : normalization_termination wfΣ guards.
 Proof.
   intros Γ t A s typed sorted.
@@ -88,7 +88,7 @@ Defined.
 
 Definition normalization_from_deep_normalization
     {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
-    (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : Property2App Σ)
+    (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : CertifiedNeutralAppComparison Σ)
     (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}) : normalization_function (Σ := Σ) :=
   normalization_from_termination wfΣ guards
     (normalization_termination_from_deep_normalization wfΣ hNorm hInj hApp guards).

@@ -55,7 +55,7 @@ Qed.
 
 Section DeepComputation.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : Property2App Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : CertifiedNeutralAppComparison Σ).
 
 Definition computational_branch_inputs Γ ci md id p k ctors brs : Type :=
   All2i (fun i cd br =>

@@ -2,11 +2,11 @@
 (** Comparison completeness for certified deep normal forms.
 
     [deep_normal_comparison_complete] assumes [wf Σ], [DeepNormalizationIn],
-    [Property1], and [Property2App]. Convertible terms normalized at a common
+    [Property1], and [CertifiedNeutralAppComparison]. Convertible terms normalized at a common
     type have equal forms under [normal_form_eqb].
 
     The proof compares applications of a fresh neutral function to the two
-    terms. Their argument forms are compared by [Property2App], and injective
+    terms. Their argument forms are compared by [CertifiedNeutralAppComparison], and injective
     renaming reflects that comparison into the original context. The observer
     also handles distinct convertible types.
 
@@ -3657,7 +3657,7 @@ End TransportStatements.
 Section NeutralObservationCompleteness.
 
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
-Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (happ : Property2App Σ).
+Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ) (happ : CertifiedNeutralAppComparison Σ).
 
 (** Observe the forms through a fresh variable of type [A -> Type₀], retyped
     to [B -> Type₀] on the right. Weakening supplies both argument derivations.
@@ -3940,7 +3940,7 @@ End NeutralObservationCompleteness.
 Section AnnotationInvariance.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Context (hNorm : DeepNormalizationIn Σ) (hInj : Property1 Σ).
-Context (happ : Property2App Σ).
+Context (happ : CertifiedNeutralAppComparison Σ).
 
 Lemma deep_normal_app_annot : @DeepNormalAppAnnot cf Σ.
 Proof.
