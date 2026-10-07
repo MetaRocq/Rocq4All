@@ -37,6 +37,11 @@ defines:
 - `Property2App`: declarative injectivity for two ordinary neutral
   applications convertible at a universe. Its conclusions are `cumulSpec0`
   conversions of the heads and arguments.
+- `DeclarativeNeutralInjectivity`: source head agreement and component
+  conversion for all neutral node constructors at positive result types.
+  Positive types are universes, relevant non-eta inductive types, and
+  relevant neutral types. Products, eta records, and proof types are excluded
+  because their conversion rules do not preserve raw neutral heads.
 - `CertifiedNeutralAppComparison`: equality of the certified normal forms of
   convertible neutral applications at a universe. This is the contract used
   by the general completeness theorem.
@@ -45,6 +50,19 @@ defines:
 weaker than the certified comparison contract. In particular, it assumes both
 sources are applications and supplies no no-confusion result for other
 neutral heads.
+
+`DeclarativeNeutralInjectivity` implies `Property2App`. Its source relation
+`declarative_neutral_agree` covers variables, opaque constants, applications,
+cases, projections, and bare fixpoints. Applications also describe the
+nodes of stuck fixpoint spines. Neutral application heads are related
+recursively, so `declarative_neutral_fix_head_agreement` also preserves
+the distinction between ordinary applications and fixpoint spines.
+The inversion lemmas recover the matching
+right head and its component conversions, including projection parameters,
+case predicates and branches, and fixpoint declarations.
+`declarative_neutral_injectivity_no_confusion` rules out different head shapes.
+The hypothesis uses weak-head neutrality certificates, as `Property1` does;
+it mentions neither deep normalization certificates nor normal-form equality.
 
 ## Comparison proved without the certified contract
 
@@ -81,11 +99,24 @@ type-valued argument forms. The annotations and target certificates may
 differ. `neutral_app_comparison_from_components` describes the general
 application step when completeness is available for the child certificates.
 
+`neutral_rel_declarative_comparison` and
+`neutral_const_declarative_comparison` prove certified comparison against an
+arbitrary neutral target using full declarative injectivity, without
+normalization or the certified comparison contract.
+`neutral_app_comparison_from_declarative_agreement` proves the application
+step from source head agreement and completeness for its child certificates;
+`neutral_app_comparison_from_full_injectivity` supplies that agreement at any
+positive result type. `neutral_proj_comparison_from_declarative_agreement`
+proves the projection step from parameter and scrutinee child comparisons.
+These steps also cover differing inferred types and convertible annotations.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
 arbitrary arguments and heads, including cases, projections, and stuck
-fixpoint spines. It also requires declarative no-confusion for neutral heads;
-`Property2App` does not state that property. The general theorem has not yet
+fixpoint spines. Full declarative neutral injectivity now supplies source no-confusion,
+separately from `Property2App`. The remaining work is a joint certificate
+induction that supplies child completeness, handles the other neutral
+constructors, and transports certificates across converted contexts. The general theorem has not yet
 been proved using only normalization, `Property1`, and declarative
 `Property2App`.

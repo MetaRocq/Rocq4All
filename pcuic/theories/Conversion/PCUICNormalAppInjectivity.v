@@ -10,7 +10,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICConversionChain
-  PCUICWfUniverses PCUICAlphaAdmissible.
+  PCUICWfUniverses PCUICAlphaAdmissible PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalSound PCUICNormalComplete
   PCUICNormalFormEquality PCUICNormalStructuralComplete.
@@ -19,6 +19,73 @@ From Stdlib Require Import ssreflect ssrbool.
 Import TypingCertificates.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+Section DeclarativeAtomicComparison.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Context (injective : DeclarativeNeutralInjectivity Σ).
+
+(** Atomic heads need only the source agreement, including when reached
+    recursively at a function type through a positive application. *)
+Lemma neutral_rel_agreement_comparison Γ i y n m Tx Ty sx sy :
+  declarative_neutral_agree Σ Γ (tRel i) y ->
+  deep_neutral Σ Γ (tRel i) n Tx sx ->
+  deep_neutral Σ Γ y m Ty sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros agreement left right.
+  pose proof (declarative_neutral_rel_left agreement) as ->.
+  rw (normal_derivation_neutral_rel_form _ left)
+    (normal_derivation_neutral_rel_form _ right).
+  apply normal_form_eqb_refl.
+Qed.
+
+Lemma neutral_const_agreement_comparison Γ c u y n m Tx Ty sx sy :
+  declarative_neutral_agree Σ Γ (tConst c u) y ->
+  deep_neutral Σ Γ (tConst c u) n Tx sx ->
+  deep_neutral Σ Γ y m Ty sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros agreement left right.
+  destruct (declarative_neutral_const_left agreement)
+    as [u' [shape instances]]. subst y.
+  rw (normal_derivation_neutral_const_form _ left)
+    (normal_derivation_neutral_const_form _ right).
+  cbn [normal_form_eqb]. rw eqb_refl.
+  apply normal_instance_eqb_spec. exact instances.
+Qed.
+
+(** Full injectivity permits an arbitrary neutral target: its head and
+    variable index are recovered from the source-level agreement. *)
+Lemma neutral_rel_declarative_comparison Γ i y T n m Tx Ty sx sy :
+  declarative_positive_type Σ Γ T ->
+  whne Σ Γ (tRel i) -> whne Σ Γ y ->
+  cumulSpec0 typing Σ Γ Conv (tRel i) y T ->
+  deep_neutral Σ Γ (tRel i) n Tx sx ->
+  deep_neutral Σ Γ y m Ty sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros positive neutral neutral' converted left right.
+  eapply neutral_rel_agreement_comparison.
+  - exact (injective Γ _ _ T positive neutral neutral' converted).
+  - exact left.
+  - exact right.
+Qed.
+
+Lemma neutral_const_declarative_comparison Γ c u y T n m Tx Ty sx sy :
+  declarative_positive_type Σ Γ T ->
+  whne Σ Γ (tConst c u) -> whne Σ Γ y ->
+  cumulSpec0 typing Σ Γ Conv (tConst c u) y T ->
+  deep_neutral Σ Γ (tConst c u) n Tx sx ->
+  deep_neutral Σ Γ y m Ty sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros positive neutral neutral' converted left right.
+  eapply neutral_const_agreement_comparison.
+  - exact (injective Γ _ _ T positive neutral neutral' converted).
+  - exact left.
+  - exact right.
+Qed.
+End DeclarativeAtomicComparison.
 
 Section DeclarativeApplicationInjectivity.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
@@ -76,6 +143,122 @@ Qed.
 (** Declarative injectivity supplies the component conversions. Completeness
     for the child certificates then proves comparison of the applications,
     including different convertible domain and codomain annotations. *)
+(** Source head agreement supplies every component conversion directly.
+    Child completeness can therefore be applied without certified comparison
+    or application injectivity assumptions. *)
+Lemma neutral_app_comparison_from_declarative_agreement
+    Γ na na' sa sa' sb sb' A A' B B' f g a b n m Tx Ty sx sy :
+  isFixApp f = false -> isFixApp g = false ->
+  declarative_neutral_agree Σ Γ
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) ->
+  deep_neutral Σ Γ (tApp na sa sb A B f a) n Tx sx ->
+  deep_neutral Σ Γ (tApp na' sa' sb' A' B' g b) m Ty sy ->
+  (forall nf mf Tf Tg Sf Sg,
+    deep_neutral Σ Γ f nf Tf Sf -> deep_neutral Σ Γ g mf Tg Sg ->
+    declarative_neutral_agree Σ Γ f g ->
+    cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
+    normal_form_eqb Σ nf mf = true) ->
+  (cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
+    @TypeComparisonCompleteAt cf Σ Γ A A') ->
+  (normal_ctx_bridge Σ (Γ ,, vass na sa A) (Γ ,, vass na' sa' A') ->
+    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+    forall nB mB,
+      deep_type Σ (Γ ,, vass na sa A) B nB sb ->
+      deep_type Σ (Γ ,, vass na' sa' A') B' mB sb' ->
+      normal_form_eqb Σ nB mB = true) ->
+  (cumulSpec0 typing Σ Γ Conv a b A ->
+    forall narg marg nA mA,
+      deep_normal Σ Γ a narg A nA sa ->
+      deep_normal Σ Γ b marg A' mA sa' ->
+      normal_form_eqb Σ narg marg = true) ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros ordinary ordinary' converted left right
+    headComplete domainComplete codomainComplete argComplete.
+  dependent destruction converted.
+  rename e into binders, c into domainSort, c0 into codomainSort,
+    c1 into domains, c2 into codomains, c3 into heads, c4 into args.
+  match goal with h : declarative_neutral_agree Σ Γ f g |- _ =>
+    pose proof h as headAgreement
+  end.
+  assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
+  { apply normal_sort_eqb_spec. exact domainSort. }
+  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
+  { apply normal_sort_eqb_spec. exact codomainSort. }
+  assert (equalBinder : (na.(binder_relevance) == na'.(binder_relevance)) = true).
+  { unfold eq_binder_annot in binders. now rw binders eqb_refl. }
+  destruct (normal_derivation_neutral_app_form _ left ordinary)
+    as [nf [nA [nB [narg shape]]]].
+  destruct (normal_derivation_neutral_app_form _ right ordinary')
+    as [mf [mA [mB [marg shape']]]].
+  subst n m.
+  destruct (normal_derivation_neutral_app_inv left)
+    as (na0 & A0 & B0 & f0 & a0 & Sf & Tf & node & rel & binder & function & head & dom & cod & arg).
+  destruct (normal_derivation_neutral_app_inv right)
+    as (na1 & A1 & B1 & g0 & b0 & Sg & Tg & node' & rel' & binder' & function' & head' & dom' & cod' & arg').
+  noconf node. noconf node'.
+  pose proof (domainComplete domains _ _ _ _ dom dom') as domainEqual.
+  pose proof (normal_ctx_bridge_vass wfΣ
+    (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
+    binders domains equalDomainSort) as contextBridge.
+  pose proof (codomainComplete contextBridge codomains
+    _ _ cod cod') as codomainEqual.
+  pose proof (headComplete _ _ _ _ _ _ head head' headAgreement heads) as headEqual.
+  pose proof (argComplete args _ _ _ _ arg arg') as argumentEqual.
+  cbn [normal_form_eqb].
+  now rw equalBinder equalDomainSort equalCodomainSort
+    domainEqual codomainEqual headEqual argumentEqual.
+Qed.
+
+(** Full source injectivity gives the application step at every positive
+    result type, not only at a universe. *)
+Lemma neutral_app_comparison_from_full_injectivity
+    (injective : DeclarativeNeutralInjectivity Σ)
+    Γ na na' sa sa' sb sb' A A' B B' f g a b T n m Tx Ty sx sy :
+  isFixApp f = false -> isFixApp g = false ->
+  declarative_positive_type Σ Γ T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) T ->
+  deep_neutral Σ Γ (tApp na sa sb A B f a) n Tx sx ->
+  deep_neutral Σ Γ (tApp na' sa' sb' A' B' g b) m Ty sy ->
+  (forall nf mf Tf Tg Sf Sg,
+    deep_neutral Σ Γ f nf Tf Sf -> deep_neutral Σ Γ g mf Tg Sg ->
+    declarative_neutral_agree Σ Γ f g ->
+    cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ->
+    normal_form_eqb Σ nf mf = true) ->
+  (cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ->
+    @TypeComparisonCompleteAt cf Σ Γ A A') ->
+  (normal_ctx_bridge Σ (Γ ,, vass na sa A) (Γ ,, vass na' sa' A') ->
+    cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ->
+    forall nB mB,
+      deep_type Σ (Γ ,, vass na sa A) B nB sb ->
+      deep_type Σ (Γ ,, vass na' sa' A') B' mB sb' ->
+      normal_form_eqb Σ nB mB = true) ->
+  (cumulSpec0 typing Σ Γ Conv a b A ->
+    forall narg marg nA mA,
+      deep_normal Σ Γ a narg A nA sa ->
+      deep_normal Σ Γ b marg A' mA sa' ->
+      normal_form_eqb Σ narg marg = true) ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros ordinary ordinary' positive converted left right
+    headComplete domainComplete codomainComplete argComplete.
+  eapply neutral_app_comparison_from_declarative_agreement.
+  - exact ordinary.
+  - exact ordinary'.
+  - eapply injective; [exact positive| | |exact converted].
+    + exact (normal_derivation_neutral_whne wfΣ left).
+    + exact (normal_derivation_neutral_whne wfΣ right).
+  - exact left.
+  - exact right.
+  - exact headComplete.
+  - exact domainComplete.
+  - exact codomainComplete.
+  - exact argComplete.
+Qed.
+
 Lemma neutral_app_comparison_from_components
     (injective : Property2App Σ)
     Γ na na' sa sa' sb sb' A A' B B' f g a b r n m Tx Ty sx sy :
@@ -143,6 +326,60 @@ Proof.
   cbn [normal_form_eqb].
   now rw equalBinder equalDomainSort equalCodomainSort
     domainEqual codomainEqual headEqual argumentEqual.
+Qed.
+
+(** Projection agreement supplies the declared parameter telescope and
+    the scrutinee conversion. Only comparisons of child certificates remain. *)
+Lemma neutral_proj_comparison_from_declarative_agreement
+    Γ p u u' params params' s s' c c' n m X Y sx sy :
+  declarative_neutral_agree Σ Γ
+    (tProj p u params s c) (tProj p u' params' s' c') ->
+  deep_neutral Σ Γ (tProj p u params s c) n X sx ->
+  deep_neutral Σ Γ (tProj p u' params' s' c') m Y sy ->
+  (forall md id cd pd,
+    declared_projection Σ p md id cd pd ->
+    cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+      Γ params params' (List.rev (subst_instance u (ind_params md : context))) ->
+    forall np mp,
+      deep_args Σ Γ params
+        (List.rev (subst_instance u (ind_params md : context))) np ->
+      deep_args Σ Γ params'
+        (List.rev (subst_instance u' (ind_params md : context))) mp ->
+      normal_form_eqb Σ np mp = true) ->
+  (forall nc mc Tc Tc' sc sc',
+    deep_neutral Σ Γ c nc Tc sc ->
+    deep_neutral Σ Γ c' mc Tc' sc' ->
+    cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u params) ->
+    normal_form_eqb Σ nc mc = true) ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros agreement left right paramsComplete scrutineeComplete.
+  destruct (declarative_neutral_proj_left agreement)
+    as (u0 & params0 & s0 & c0 & mdecl & idecl & cdecl & pdecl &
+      shape0 & declaration & sortComparison & instances & parameters & scrutinees).
+  noconf shape0.
+  destruct (normal_derivation_neutral_proj_form _ left)
+    as [np [nc shape]].
+  destruct (normal_derivation_neutral_proj_form _ right)
+    as [mp [mc shape']]. subst n m.
+  destruct (normal_derivation_neutral_proj_inv left)
+    as (u0 & params0 & c0 & md & id & cd & pd & sr & nI & nfield & Tc & src &
+        node & inst & declared & len & ind & param & ct & scrut & field & sort).
+  destruct (normal_derivation_neutral_proj_inv right)
+    as (u1 & params1 & c1 & md' & id' & cd' & pd' & sr' & nI' & nfield' & Tc' & src' &
+        node' & inst' & declared' & len' & ind' & param' & ct' & scrut' & field' & sort').
+  noconf node. noconf node'.
+  pose proof declaration as dg. pose proof declared as dl. pose proof declared' as dr.
+  unshelve eapply declared_projection_to_gen in dg, dl, dr; tea.
+  destruct (declared_projection_inj dg dl) as [<- [<- [<- <-]]].
+  destruct (declared_projection_inj dg dr) as [<- [<- [<- <-]]].
+  pose proof (paramsComplete _ _ _ _ declaration parameters _ _ param param') as ep.
+  pose proof (scrutineeComplete _ _ _ _ _ _ scrut scrut' scrutinees) as ec.
+  assert (eu : normal_form_eqb Σ (normal_instance u) (normal_instance u') = true).
+  { apply normal_instance_eqb_spec. exact instances. }
+  assert (es : normal_sort_eqb Σ s s' = true).
+  { apply normal_sort_eqb_spec. exact sortComparison. }
+  cbn [normal_form_eqb]. now rw eqb_refl eu ep es ec.
 Qed.
 
 (** Applications with the same head and structural domain, codomain, and
