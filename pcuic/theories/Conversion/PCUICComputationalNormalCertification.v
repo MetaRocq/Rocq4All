@@ -685,7 +685,10 @@ Proof.
     - exact (IHh2 _ (unlift_TypUniv hj)).2.
     - exact (IHh3 _ hB).2.
     - exact (IHh4 (unlift_TypUniv hj) ha).
-    - exact hsp. }
+    - exact hsp.
+    - eassumption.
+    - destruct (annotated_typing_boundary hh) as [s0 sortedT].
+      exact (IHh1 _ sortedT).2. }
   1:{ intro hc. depelim hc. eapply C.dn_args_ass.
     - exact (IHh1 _ t).2.
     - exact (IHh2 t t0).

@@ -1,14 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Type computation required by the certified normalization bridge
+(** * Type computation for certified normalization
 
-    [CertifiedTypeComputationAtIndex] states the remaining obligation: every
-    certified type form must also have a computational derivation, at the
-    same sort and with the same form. It is an explicit hypothesis of the
-    conditional evaluator termination theorem.
-
-    The combined translation reuses the type caches supplied by enclosing
-    certificates. The remaining fresh cache request is for an application spine's incoming type.
-    The lemmas below handle sort reindexing once a computational cache exists. *)
+    The interfaces below express translation at the recorded sort and at any
+    other sort supported by source typing. Structural certificate translation
+    proves both in [PCUICCertifiedNormalComputation]. The lemmas here handle
+    sort reindexing once a computational certificate exists. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICGlobalEnv
