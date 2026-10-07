@@ -450,14 +450,13 @@ Proof.
 Qed.
 
 (** Branch bodies may differ in the structural type or erased proof
-    fragment; only their stored contexts must be shared. *)
+    fragment; their stored contexts may differ in binder names. *)
 Theorem certified_relevant_case_branches_comparison_iff
     {Γ ci p c c' brs brs' np nctx nret nbs nc m A nA mA s s' R md id}
     (declared : declared_inductive Σ ci.(ci_ind) md id)
     (relevant : id.(ind_relevance) = Relevant)
     (neutral : TypingCertificates.whne Σ Γ c)
     (neutral' : TypingCertificates.whne Σ Γ c')
-    (branchContexts : All2 (fun br br' => br.(bcontext) = br'.(bcontext)) brs brs')
     (branchShape : structural_branch_forms nbs)
     (shape : structural_neutral_form nc)
     (sorted : typing Σ Γ (tCase ci p c brs) (tSort R))
@@ -480,7 +479,7 @@ Proof.
       declared relevant neutral'
       (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 right) as [T' [S' caseRight]].
     eapply (neutral_case_relevant_structural_branches_comparison wfΣ hNorm hInj injective);
-      [exact declared|exact relevant|exact shape|exact branchShape|exact branchContexts| |exact caseLeft|exact caseRight].
+      [exact declared|exact relevant|exact shape|exact branchShape| |exact caseLeft|exact caseRight].
     exact (injective Γ _ _ _ (dpt_sort Σ Γ R)
       (normal_derivation_neutral_whne wfΣ caseLeft)
       (normal_derivation_neutral_whne wfΣ caseRight) convertedAtSort).
@@ -492,7 +491,6 @@ Theorem normal_derivation_relevant_case_branches_comparison_iff
     (relevant : id.(ind_relevance) = Relevant)
     (neutral : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ c))
     (neutral' : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ c'))
-    (branchContexts : All2 (fun br br' => br.(bcontext) = br'.(bcontext)) brs brs')
     (branchShape : structural_branch_forms nbs)
     (shape : structural_neutral_form nc)
     (sorted : typing Σ Γ (tCase ci p c brs) (tSort R))
@@ -514,7 +512,7 @@ Proof.
     (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral
       _ (typing_case_scrutinee ht))
     (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral'
-      _ (typing_case_scrutinee hu)) branchContexts branchShape shape sorted
+      _ (typing_case_scrutinee hu)) branchShape shape sorted
     (computational_normal_certification wfΣ hInj _ _ _ _ _ _ ht hAs hn)
     (computational_normal_certification wfΣ hInj _ _ _ _ _ _ hu hAs' hm)).
 Qed.

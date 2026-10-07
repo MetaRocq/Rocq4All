@@ -13,7 +13,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICGlobalEnv PCUICAnnotatedCumulTyping PCUICRenameTyp PCUICWeakeningEnvTyp PCUICEquality.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalSound PCUICNormalComplete
-  PCUICNormalFormEquality PCUICNormalStructuralComplete PCUICNormalAppInjectivity.
+  PCUICNormalFormEquality PCUICNormalStructuralComplete PCUICNormalAppInjectivity
+  PCUICNormalContextComplete.
 From Stdlib Require Import ssreflect ssrbool.
 Import TypingCertificates.
 Set Default Goal Selector "!".
@@ -234,7 +235,6 @@ Theorem structural_branches_comparison
     {Γ ci md id p k ctors brs brs' typs n m} :
   All2i (fun i cd br => eq_context_upto_names br.(bcontext)
     (cstr_branch_context ci.(ci_ind) md cd)) k ctors brs ->
-  All2 (fun br br' => br.(bcontext) = br'.(bcontext)) brs brs' ->
   cumul_branches (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
     Γ p brs brs' typs ->
   structural_branch_forms n ->
@@ -243,36 +243,59 @@ Theorem structural_branches_comparison
   normal_form_eqb Σ n m = true.
 Proof.
   induction ctors as [|cd ctors IH] in k, brs, brs', typs, n, m |- *;
-    intros caches contexts converted shape left right.
+    intros caches converted shape left right.
   - unfold deep_branches in left, right. depelim left. depelim right.
     apply normal_form_eqb_refl.
-  - depelim caches. depelim contexts. depelim converted.
+  - depelim caches. depelim converted.
     unfold deep_branches in left, right. depelim left. depelim right.
     depelim shape; try discriminate.
     inversion H; subst nctx1 nty1 nb1 nbs1; clear H.
     destruct y as [bctx body]. destruct y0 as [bctx' body'].
-    cbn in *. subst bctx'.
-    pose (typeUnique := fun Γ A n m s s'
-      (l : deep_type Σ Γ A n s) (r : deep_type Σ Γ A m s') =>
-      (deep_type_unique wfΣ hNorm hInj l r).1).
-    pose (termUnique := fun Γ t A n m nA mA s s'
-      (l : deep_normal Σ Γ t n A nA s) (r : deep_normal Σ Γ t m A mA s') =>
-      (deep_normal_unique wfΣ hNorm hInj l r).1).
-    pose proof (context_unique_of_type_term_unique typeUnique termUnique
-      _ _ _ _ left1 right1) as ectx.
-    pose proof (deep_type_unique wfΣ hNorm hInj left2 right2) as ety.
+    cbn in *.
+    destruct c as [branchAlpha bodyConverted].
+    assert (rightCache : eq_context_upto_names bctx'
+      (cstr_branch_context ci.(ci_ind) md cd)).
+    { etransitivity; [|exact a].
+      now symmetry. }
+    assert (contextAlpha : eq_context_upto_names
+      (case_branch_type ci.(ci_ind) md id p
+        {| bcontext := bctx; bbody := body |}
+        (case_predicate_term ci md id p) k cd).1
+      (case_branch_type ci.(ci_ind) md id p
+        {| bcontext := bctx'; bbody := body' |}
+        (case_predicate_term ci md id p) k cd).1).
+    { rw !case_branch_type_fst
+        (case_branch_context_eq (p := p)
+          (br := {| bcontext := bctx; bbody := body |}) a)
+        (case_branch_context_eq (p := p)
+          (br := {| bcontext := bctx'; bbody := body' |}) rightCache).
+      apply inst_case_context_alpha. exact branchAlpha. }
+    pose proof (deep_context_alpha_comparison wfΣ hNorm hInj
+      contextAlpha left1 right1) as ectx.
+    assert (extendedAlpha : eq_context_upto_names
+      (Γ ,,, (case_branch_type ci.(ci_ind) md id p
+        {| bcontext := bctx'; bbody := body' |}
+        (case_predicate_term ci md id p) k cd).1)
+      (Γ ,,, (case_branch_type ci.(ci_ind) md id p
+        {| bcontext := bctx; bbody := body |}
+        (case_predicate_term ci md id p) k cd).1)).
+    { apply All2_app; [now symmetry|reflexivity]. }
+    pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ left2)) as wfLeft.
+    pose proof (deep_type_alpha (wfΣ := wfΣ) wfLeft extendedAlpha right2) as rightType.
+    pose proof (deep_normal_alpha (wfΣ := wfΣ) wfLeft extendedAlpha right3) as rightBody.
+    pose proof (deep_type_unique wfΣ hNorm hInj left2 rightType) as ety.
     assert (eb : normal_form_eqb Σ nb nb0 = true).
     { destruct s as [nb bodyShape|proposition].
-      - destruct c as [_ bodyConverted].
-        rw -(case_branch_context_eq (p := p)
+      - rw -(case_branch_context_eq (p := p)
           (br := {| bcontext := bctx; bbody := body |}) a) in bodyConverted.
-        eapply deep_normal_structural_comparison; eassumption.
+        eapply deep_normal_structural_comparison;
+          [exact wfΣ|exact hNorm|exact hInj|exact bodyShape|exact left3|exact rightBody|exact bodyConverted].
       - pose proof (deep_normal_proof_sort left3) as proofSort. subst s0.
         pose proof ety.2 as sorts.
         destruct s1; cbn [normal_sort_eqb] in sorts; try discriminate.
         eapply (complete_proof_case wfΣ hNorm hInj);
-          [| |exact left3|exact right3]. all: reflexivity. }
-    pose proof (IH _ _ _ _ _ _ caches contexts converted shape left4 right4) as erest.
+          [| |exact left3|exact rightBody]. all: reflexivity. }
+    pose proof (IH _ _ _ _ _ _ caches converted shape left4 right4) as erest.
     cbn [normal_form_eqb]. now rw ectx ety.1 eb erest.
 Qed.
 
@@ -339,7 +362,7 @@ Proof.
     (normal_form_eqb_refl _ (normal_instance p.(puinst))) ep ectx eret ebs ec.
 Qed.
 
-(** Different branch bodies are allowed when their contexts are shared and
+(** Different branch bodies are allowed when their contexts agree up to binder names and
     their left forms belong to the supported branch fragment. *)
 Theorem neutral_case_relevant_structural_branches_comparison
     (injective : DeclarativeNeutralInjectivity Σ)
@@ -347,7 +370,6 @@ Theorem neutral_case_relevant_structural_branches_comparison
   declared_inductive Σ ci.(ci_ind) md id ->
   id.(ind_relevance) = Relevant ->
   structural_neutral_form nc -> structural_branch_forms nbs ->
-  All2 (fun br br' => br.(bcontext) = br'.(bcontext)) brs brs' ->
   declarative_neutral_agree Σ Γ (tCase ci p c brs) (tCase ci p c' brs') ->
   deep_neutral Σ Γ (tCase ci p c brs)
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
@@ -357,7 +379,7 @@ Theorem neutral_case_relevant_structural_branches_comparison
     (nfCase ci.(ci_ind) ci.(ci_npar) ci.(ci_relevance) p.(psort)
       (normal_instance p.(puinst)) np nctx nret nbs nc nfNil) m = true.
 Proof.
-  intros declared relevant scrutineeShape branchShape branchContexts agreement left right.
+  intros declared relevant scrutineeShape branchShape agreement left right.
   assert (sortRelevant : isSortRel (id.(ind_sort)@[p.(puinst)]) Relevant).
   { pose proof (ind_relevance_compat (on_declared_inductive declared).2) as rel.
     rw relevant in rel. destruct id.(ind_sort); cbn in *; try discriminate; reflexivity. }
@@ -392,7 +414,7 @@ Proof.
   pose proof (deep_type_unique wfΣ hNorm hInj return0 return2).1 as eret.
   assert (ebs : normal_form_eqb Σ nbs mbs = true).
   { eapply structural_branches_comparison;
-      [|exact branchContexts|exact branchConversions|exact branchShape|exact branches0|exact branches2].
+      [|exact branchConversions|exact branchShape|exact branches0|exact branches2].
     destruct branchTyping0 as [_ branchesTyped].
     eapply All2i_impl; [exact branchesTyped|].
     intros i cd br typed. exact typed.1. }
