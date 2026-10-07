@@ -1,17 +1,18 @@
 (* Distributed under the terms of the MIT license. *)
-(** Comparison steps for types, proofs, functions, arguments, and recursive
-    blocks. The parent size may equal the induction bound; child comparison
+(** Comparison steps for types, proofs, functions, constructors, neutral
+    applications, fixpoints, and cofixpoints. The parent size may equal the induction bound; child comparison
     hypotheses apply only at strictly smaller sizes. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICLiftSubst PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping
-  PCUICWeakeningTyp PCUICClosedTyp PCUICWfUniverses PCUICSigmaCalculus.
+  PCUICWeakeningTyp PCUICClosedTyp PCUICWfUniverses PCUICSigmaCalculus PCUICGlobalEnv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalRenaming PCUICNormalFormEquality
-  PCUICNormalComplete PCUICNormalInjectivity PCUICNormalStructuralComplete.
+  PCUICNormalComplete PCUICNormalInjectivity PCUICNormalStructuralComplete
+  PCUICNormalReductionComplete.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TypingCertificates.
@@ -30,6 +31,13 @@ Definition term_comparison_below {cf : checker_flags} (Σ : global_env_ext) k : 
     normal_ctx_bridge Σ Γ Δ ->
     deep_normal Σ Γ t n A nA s -> deep_normal Σ Δ u m B mA s' ->
     cumulSpec0 typing Σ Γ Conv t u T ->
+    normal_form_eqb Σ n m = true.
+
+Definition neutral_comparison_below {cf : checker_flags} (Σ : global_env_ext) k : Type :=
+  forall n, nf_size n < k -> forall Γ Δ t u A B m s s',
+    normal_ctx_bridge Σ Γ Δ ->
+    deep_neutral Σ Γ t n A s -> deep_neutral Σ Δ u m B s' ->
+    declarative_neutral_agree Σ Γ t u ->
     normal_form_eqb Σ n m = true.
 
 Definition spine_entry_declarative_agreement {cf : checker_flags}
@@ -52,6 +60,71 @@ Proof.
   unfold spine_entry_declarative_agreement. cbn.
   repeat split; try assumption; try reflexivity.
   eexists; eassumption.
+Qed.
+
+
+(** Decomposing source agreement retains conversions of the annotations in
+    each application, as well as agreement of the unapplied heads. *)
+Lemma declarative_agreement_decompose_app_rec {cf : checker_flags} {Σ Γ t u} :
+  declarative_neutral_agree Σ Γ t u ->
+  forall args args', All2 (spine_entry_declarative_agreement Σ Γ) args args' ->
+    declarative_neutral_agree Σ Γ
+      (decompose_app_rec t args).1 (decompose_app_rec u args').1 ×
+    All2 (spine_entry_declarative_agreement Σ Γ)
+      (decompose_app_rec t args).2 (decompose_app_rec u args').2.
+Proof.
+  intro agreement. induction agreement; intros tail tail' tails; cbn;
+    try solve [split; [econstructor; eassumption|exact tails]].
+  apply IHagreement. constructor; [|exact tails].
+  unfold spine_entry_declarative_agreement. cbn.
+  repeat split; try assumption. eexists; eassumption.
+Qed.
+
+Lemma declarative_fix_spine_agreement {cf : checker_flags}
+    {Σ Γ defs defs' idx args args'} :
+  declarative_neutral_agree Σ Γ
+    (mkApps (tFix defs idx) args) (mkApps (tFix defs' idx) args') ->
+  cumul_mfixpoint (fun Ξ t u T => cumulSpec0 typing Σ Ξ Conv t u T)
+    (compare_sort Σ Conv) Γ defs defs' ×
+  All2 (spine_entry_declarative_agreement Σ Γ) args args'.
+Proof.
+  intro agreement.
+  pose proof (declarative_agreement_decompose_app_rec agreement [] []
+    All2_nil) as decomposed.
+  change (declarative_neutral_agree Σ Γ
+    (decompose_app (mkApps (tFix defs idx) args)).1
+    (decompose_app (mkApps (tFix defs' idx) args')).1 ×
+    All2 (spine_entry_declarative_agreement Σ Γ)
+      (decompose_app (mkApps (tFix defs idx) args)).2
+      (decompose_app (mkApps (tFix defs' idx) args')).2) in decomposed.
+  rw !decompose_app_mkApps in decomposed; try reflexivity.
+  destruct decomposed as [heads spines]. cbn in heads, spines.
+  destruct (declarative_neutral_fix_left heads) as (mf & node & blocks).
+  noconf node. exact (blocks, spines).
+Qed.
+
+Lemma declarative_fix_spine_left {cf : checker_flags}
+    {Σ Γ defs idx args u} :
+  declarative_neutral_agree Σ Γ (mkApps (tFix defs idx) args) u ->
+  ∑ defs' args', u = mkApps (tFix defs' idx) args' ×
+    cumul_mfixpoint (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
+      (compare_sort Σ Conv) Γ defs defs' ×
+    All2 (spine_entry_declarative_agreement Σ Γ) args args'.
+Proof.
+  intro agreement.
+  pose proof (declarative_agreement_decompose_app_rec agreement [] []
+    All2_nil) as decomposed.
+  change (declarative_neutral_agree Σ Γ
+    (decompose_app (mkApps (tFix defs idx) args)).1 (decompose_app u).1 ×
+    All2 (spine_entry_declarative_agreement Σ Γ)
+      (decompose_app (mkApps (tFix defs idx) args)).2 (decompose_app u).2)
+    in decomposed.
+  rw (decompose_app_mkApps (tFix defs idx) args eq_refl) in decomposed.
+  destruct decomposed as [heads spines]. cbn in heads, spines.
+  destruct (declarative_neutral_fix_left heads) as (defs' & node & blocks).
+  exists defs', (decompose_app u).2. split; [|exact (blocks, spines)].
+  pose proof (mkApps_decompose_app u) as shape.
+  now rw node in shape.
 Qed.
 
 Section RecursiveComparison.
@@ -638,4 +711,197 @@ Proof.
   - exact (type_ind_declarative_comparison_step injective termsComplete
       bridge leftType rightType convertedAtSort smaller).
 Qed.
+
+(** For non-record constructors, the argument certificates use the declared
+    telescope. Its two instantiations need not have equal annotations. *)
+Theorem construct_nonrecord_declarative_comparison_step
+    {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s'} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
+    Γ args args' (List.rev (cstr_telescope i md cd u)) ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor u' args')
+    (nfConstruct i ctor (normal_instance u') m) B mA s' ->
+  nf_size (nfConstruct i ctor (normal_instance u) n) <= bound ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor (normal_instance u') m) = true.
+Proof.
+  intros termsComplete bridge declaration nonrecord instances agreement
+    left right smaller.
+  destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Γ _ A nA s
+    i ctor u n md id cd declaration nonrecord left)
+    as (ar & mdL & idL & cdL & node & declaredL & formsL).
+  destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Δ _ B mA s'
+    i ctor u' m md id cd declaration nonrecord right)
+    as (ar' & mdR & idR & cdR & node' & declaredR & formsR).
+  noconf node. noconf node'.
+  pose proof declaration as dg.
+  pose proof declaredL as dl. pose proof declaredR as dr.
+  unshelve eapply declared_constructor_to_gen in dg, dl, dr; tea.
+  destruct (declared_constructor_inj dg dl) as [<- [<- <-]].
+  destruct (declared_constructor_inj dg dr) as [<- [<- <-]].
+  pose proof (args_declarative_comparison_step termsComplete bridge
+    (cumul_ctx_inst_All2 agreement) formsL formsR
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  now apply normal_instance_eqb_spec.
+Qed.
+
+(** Cofixpoint block types, bodies, and application annotations may all
+    differ by conversion. Both walks use only smaller child forms. *)
+Theorem cofix_declarative_comparison_step
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
+    {bound Γ Δ defs defs' idx args args' nds mds nargs margs A B nA mA s s'} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  normal_ctx_bridge Σ Γ Δ ->
+  cumul_mfixpoint (fun Ξ t u T => cumulSpec0 typing Σ Ξ Conv t u T)
+    (compare_sort Σ Conv) Γ defs defs' ->
+  All2 (spine_entry_declarative_agreement Σ Γ) args args' ->
+  deep_normal Σ Γ (mkApps (tCoFix defs idx) args)
+    (nfCoFix idx nds nargs) A nA s ->
+  deep_normal Σ Δ (mkApps (tCoFix defs' idx) args')
+    (nfCoFix idx mds margs) B mA s' ->
+  nf_size (nfCoFix idx nds nargs) <= bound ->
+  normal_form_eqb Σ (nfCoFix idx nds nargs) (nfCoFix idx mds margs) = true.
+Proof.
+  intros typesComplete termsComplete bridge blocks spines left right smaller.
+  destruct (deep_normal_cofix_certificate left)
+    as (mf & decl & ar & T & TL & reduced & declared & typed & guard & types & bodies & check & block & spine).
+  destruct (deep_normal_cofix_certificate right)
+    as (mf' & decl' & ar' & T' & TR & reduced' & declared' & typed' & guard' & types' & bodies' & check' & block' & spine').
+  pose proof (whnf_whred_identity wfΣ normalizes injective
+    (dn_whnf_cofix_app Σ Γ defs idx args) (deep_red_term_parts reduced).1) as node.
+  pose proof (whnf_whred_identity wfΣ normalizes injective
+    (dn_whnf_cofix_app Σ Δ defs' idx args') (deep_red_term_parts reduced').1) as node'.
+  apply mkApps_notApp_inj in node as [head arguments]; [|reflexivity|reflexivity].
+  apply mkApps_notApp_inj in node' as [head' arguments']; [|reflexivity|reflexivity].
+  noconf head. noconf head'. subst ar ar'.
+  pose proof (wf_local_fix_context (typing_wf_local typed) bodies) as wfLeft.
+  pose proof (wf_local_fix_context (typing_wf_local typed') bodies') as wfRight.
+  pose proof (mfix_declarative_comparison_step typesComplete termsComplete
+    bridge wfLeft wfRight blocks block block'
+    ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
+  pose proof (spine_declarative_comparison_step typesComplete termsComplete
+    bridge spines spine spine'
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+Qed.
+
+
+(** Ordinary neutral applications compare all four children across the
+    ambient context bridge and the bridge extended by their domains. *)
+Theorem neutral_app_declarative_comparison_step
+    {bound Γ Δ na sa sb Dom Cod f a u n m A B s s'} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  neutral_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  isFixApp f = false ->
+  declarative_neutral_agree Σ Γ (tApp na sa sb Dom Cod f a) u ->
+  deep_neutral Σ Γ (tApp na sa sb Dom Cod f a) n A s ->
+  deep_neutral Σ Δ u m B s' -> nf_size n <= bound ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros typesComplete termsComplete neutralsComplete bridge ordinary
+    agreement left right smaller.
+  destruct (declarative_neutral_app_left agreement)
+    as (na' & sa' & sb' & Dom' & Cod' & g & b & node & names & domSort & codSort &
+      domains & codomains & functions & arguments & heads).
+  subst u.
+  assert (ordinary' : isFixApp g = false).
+  { rw -(declarative_neutral_fix_head_agreement heads). exact ordinary. }
+  destruct (normal_derivation_neutral_app_form _ left ordinary)
+    as (nf & nD & nC & narg & shape).
+  destruct (normal_derivation_neutral_app_form _ right ordinary')
+    as (mf & mD & mC & marg & shape').
+  subst n m.
+  destruct (normal_derivation_neutral_app_inv left)
+    as (na0 & Dom0 & Cod0 & f0 & a0 & Sf & Tf & node & rel & binder & function & head & dom & cod & arg).
+  destruct (normal_derivation_neutral_app_inv right)
+    as (na1 & Dom1 & Cod1 & g0 & b0 & Sg & Tg & node' & rel' & binder' & function' & head' & dom' & cod' & arg').
+  noconf node. noconf node'.
+  assert (domainEqual : normal_form_eqb Σ nD mD = true).
+  { eapply typesComplete;
+      [cbn [nf_size] in smaller; lia|exact bridge|exact dom|exact dom'|exact domains]. }
+  assert (equalDomainSort : normal_sort_eqb Σ sa sa' = true).
+  { now apply normal_sort_eqb_spec. }
+  assert (equalCodomainSort : normal_sort_eqb Σ sb sb' = true).
+  { now apply normal_sort_eqb_spec. }
+  pose proof (normal_ctx_bridge_vass wfΣ bridge
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod))
+    (typing_wf_local (deep_type_has_type Σ _ _ _ _ cod'))
+    names domains equalDomainSort) as extended.
+  assert (codomainEqual : normal_form_eqb Σ nC mC = true).
+  { eapply typesComplete;
+      [cbn [nf_size] in smaller; lia|exact extended|exact cod|exact cod'|exact codomains]. }
+  assert (argumentEqual : normal_form_eqb Σ narg marg = true).
+  { eapply termsComplete;
+      [cbn [nf_size] in smaller; lia|exact bridge|exact arg|exact arg'|exact arguments]. }
+  assert (headEqual : normal_form_eqb Σ nf mf = true).
+  { eapply neutralsComplete;
+      [cbn [nf_size] in smaller; lia|exact bridge|exact head|exact head'|exact heads]. }
+  cbn [normal_form_eqb]. unfold eq_binder_annot in names.
+  now rw names eqb_refl equalDomainSort equalCodomainSort
+    domainEqual codomainEqual headEqual argumentEqual.
+Qed.
+
+
+(** Stuck fixpoint applications use the declaration and annotation
+    conversions recovered from declarative agreement of their sources. *)
+Theorem neutral_fix_spine_declarative_comparison_step
+    {bound Γ Δ defs defs' idx args args' n m A B s s'} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  normal_ctx_bridge Σ Γ Δ ->
+  declarative_neutral_agree Σ Γ
+    (mkApps (tFix defs idx) args) (mkApps (tFix defs' idx) args') ->
+  deep_neutral Σ Γ (mkApps (tFix defs idx) args) n A s ->
+  deep_neutral Σ Δ (mkApps (tFix defs' idx) args') m B s' ->
+  nf_size n <= bound -> normal_form_eqb Σ n m = true.
+Proof.
+  intros typesComplete termsComplete bridge agreement left right smaller.
+  destruct (declarative_fix_spine_agreement agreement) as [blocks spines].
+  destruct (normal_derivation_neutral_fix_form _ left defs idx args eq_refl)
+    as (nds & nargs & shape).
+  destruct (normal_derivation_neutral_fix_form _ right defs' idx args' eq_refl)
+    as (mds & margs & shape').
+  subst n m.
+  destruct (normal_derivation_neutral_fix_inv left)
+    as (mf & decl & ar & T & node & declared & typed & guard & types & bodies & check & block & spine).
+  destruct (normal_derivation_neutral_fix_inv right)
+    as (mf' & decl' & ar' & T' & node' & declared' & typed' & guard' & types' & bodies' & check' & block' & spine').
+  apply mkApps_notApp_inj in node as [head arguments]; [|reflexivity|reflexivity].
+  apply mkApps_notApp_inj in node' as [head' arguments']; [|reflexivity|reflexivity].
+  noconf head. noconf head'. subst ar ar'.
+  pose proof (wf_local_fix_context (typing_wf_local typed) bodies) as wfLeft.
+  pose proof (wf_local_fix_context (typing_wf_local typed') bodies') as wfRight.
+  pose proof (mfix_declarative_comparison_step typesComplete termsComplete
+    bridge wfLeft wfRight blocks block block'
+    ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
+  pose proof (spine_declarative_comparison_step typesComplete termsComplete
+    bridge spines spine spine'
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+Qed.
+
+
+(** Source agreement determines the target fixpoint head and its index;
+    no shape restriction is needed on the right source or normal form. *)
+Theorem neutral_fix_declarative_comparison_step
+    {bound Γ Δ defs idx args u n m A B s s'} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  normal_ctx_bridge Σ Γ Δ ->
+  declarative_neutral_agree Σ Γ (mkApps (tFix defs idx) args) u ->
+  deep_neutral Σ Γ (mkApps (tFix defs idx) args) n A s ->
+  deep_neutral Σ Δ u m B s' ->
+  nf_size n <= bound -> normal_form_eqb Σ n m = true.
+Proof.
+  intros typesComplete termsComplete bridge agreement left right smaller.
+  destruct (declarative_fix_spine_left agreement)
+    as (defs' & args' & shape & blocks & spines).
+  subst u.
+  exact (neutral_fix_spine_declarative_comparison_step
+    typesComplete termsComplete bridge agreement left right smaller).
+Qed.
+
 End RecursiveComparison.
