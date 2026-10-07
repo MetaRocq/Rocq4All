@@ -15,16 +15,21 @@
 
     [certified_normal_comparison_iff] gives the equivalence for supplied
     certified derivations using the existing completeness assumptions.
+    The structural type-valued and proof fragments instead use full
+    declarative neutral injectivity, without the certified comparison
+    contract. Their target normalizations are unrestricted.
 
     Conversion carries evidence in [Type], so [<~>] is the equivalence
     consisting of a function in each direction. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config Universes.
+From Stdlib Require Import ssreflect ssrbool.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGlobalEnv
   PCUICCumulativitySpec PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalFormEquality PCUICNormalInjectivity
-  PCUICNormalSound PCUICNormalComplete PCUICComputationalNormalSound
+  PCUICNormalSound PCUICNormalComplete PCUICNormalAppInjectivity
+  PCUICNormalStructuralComplete PCUICComputationalNormalSound
   PCUICComputationalNormalComparison PCUICComputationalNormalCertification.
 
 Set Default Goal Selector "!".
@@ -81,6 +86,134 @@ Qed.
 
 End Equivalence.
 
+
+(** The type-valued fragment now includes neutral applications rooted at
+    variables or opaque constants, with structural annotations and arguments. *)
+Inductive structural_type_value_form : normal_form -> Type :=
+| stvf_canonical n : structural_type_form n -> structural_type_value_form n
+| stvf_neutral n : structural_neutral_form n -> structural_type_value_form n.
+
+Definition structural_type_value_formb n : bool :=
+  structural_type_formb n || structural_neutral_formb n.
+
+Lemma structural_type_value_formb_sound n :
+  structural_type_value_formb n = true -> structural_type_value_form n.
+Proof.
+  unfold structural_type_value_formb.
+  destruct (structural_type_formb n) eqn:canonical; cbn; intro shape.
+  - constructor. now apply structural_type_formb_sound.
+  - apply stvf_neutral. now apply structural_neutral_formb_sound.
+Qed.
+
+Section DeclarativeStructuralEquivalence.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ).
+Context (hInj : Property1 Σ) (hNeutral : DeclarativeNeutralInjectivity Σ).
+
+(** Unlike the general equivalence above, this theorem uses declarative
+    neutral injectivity instead of the certified comparison contract. Only
+    the left form must belong to the supported fragment. *)
+Theorem certified_structural_type_valued_comparison_iff
+    {Γ t u A n m nA mA s s' R}
+    (shape : structural_type_value_form n)
+    (sorted : typing Σ Γ t (tSort R))
+    (left : TypingCertificates.deep_normal Σ Γ t n A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ u m A mA s') :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  split.
+  - exact (deep_normal_comparison_sound wfΣ Γ t u A n m nA mA s s' left right).
+  - intro converted. destruct shape as [n canonical|n neutral].
+    + exact (deep_normal_structural_comparison wfΣ hNorm hInj
+        canonical left right converted).
+    + exact (structural_neutral_type_valued_comparison wfΣ hNorm hInj hNeutral
+        neutral sorted left right converted).
+Qed.
+
+Theorem normal_derivation_structural_type_valued_comparison_iff
+    {Γ t u A n m nA mA s s' R}
+    (shape : structural_type_value_form n)
+    (sorted : typing Σ Γ t (tSort R))
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
+    (hAs : typing Σ Γ A (tSort s))
+    (hAs' : typing Σ Γ A (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ t n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ u m A mA s')) :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  exact (certified_structural_type_valued_comparison_iff shape sorted
+    (computational_normal_certification wfΣ hInj Γ t A n nA s ht hAs hn)
+    (computational_normal_certification wfΣ hInj Γ u A m mA s' hu hAs' hm)).
+Qed.
+
+(** The supported fragment can be recognized from the computed left form. *)
+Corollary normal_derivation_type_value_formb_comparison_iff
+    {Γ t u A n m nA mA s s' R}
+    (shape : structural_type_value_formb n = true)
+    (sorted : typing Σ Γ t (tSort R))
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
+    (hAs : typing Σ Γ A (tSort s))
+    (hAs' : typing Σ Γ A (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ t n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ u m A mA s')) :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  exact (normal_derivation_structural_type_valued_comparison_iff
+    (structural_type_value_formb_sound n shape) sorted ht hu hAs hAs' hn hm).
+Qed.
+
+(** Proof comparison retains proposition annotations and permits the two
+    certificates to use different, declaratively convertible propositions. *)
+Theorem certified_structural_proof_comparison_iff
+    {Γ t u A B n m nA mA s s'}
+    (shape : structural_type_value_form nA)
+    (proofSort : Sort.is_sprop s = true)
+    (left : TypingCertificates.deep_normal Σ Γ t n A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ u m B mA s') :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  split.
+  - intro equal.
+    exact (normal_derivation_comparison_sound wfΣ _ left
+      Γ Γ t u A B m nA mA s s' A
+      (normal_ctx_bridge_refl (typing_wf_local
+        (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ left)))
+      left right equal (TypingCertificates.deep_normal_soundness Σ _ _ _ _ _ _ left)).
+  - intro converted. destruct shape as [nA canonical|nA neutral].
+    + exact (deep_normal_structural_proof_comparison wfΣ hNorm hInj
+        canonical proofSort left right converted).
+    + exact (structural_neutral_proof_comparison wfΣ hNorm hInj hNeutral
+        neutral proofSort left right converted).
+Qed.
+
+Theorem normal_derivation_structural_proof_comparison_iff
+    {Γ t u A B n m nA mA s s'}
+    (shape : structural_type_value_form nA)
+    (proofSort : Sort.is_sprop s = true)
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u B)
+    (hAs : typing Σ Γ A (tSort s))
+    (hBs : typing Σ Γ B (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ t n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ u m B mA s')) :
+  (normal_form_eqb Σ n m = true) <~>
+  cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  exact (certified_structural_proof_comparison_iff shape proofSort
+    (computational_normal_certification wfΣ hInj Γ t A n nA s ht hAs hn)
+    (computational_normal_certification wfΣ hInj Γ u B m mA s' hu hBs hm)).
+Qed.
+
+End DeclarativeStructuralEquivalence.
 
 (** A computational projection step can be certified from source typing.
     The source and constructor instances are compared, and parameters may be

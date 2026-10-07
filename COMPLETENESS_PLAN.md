@@ -110,6 +110,48 @@ positive result type. `neutral_proj_comparison_from_declarative_agreement`
 proves the projection step from parameter and scrutinee child comparisons.
 These steps also cover differing inferred types and convertible annotations.
 
+## Closed neutral spine fragment
+
+`structural_neutral_form` admits variable and opaque constant heads followed
+by any number of applications, with structural domain and codomain forms.
+Arguments may have structural type forms or may be erased proofs; proof
+annotations are compared using the domain certificates. `structural_neutral_agreement_comparison` proves comparison
+of this fragment by induction on the left form. Its head, annotation, and
+argument comparison obligations are discharged; the target form is arbitrary.
+This uses normalization and `Property1`, without the certified comparison
+contract or an application injectivity hypothesis.
+
+Full declarative neutral injectivity then gives:
+
+- `structural_neutral_type_comparison_complete`: comparison of types in this
+  fragment, including source reductions.
+- `structural_neutral_type_comparison_iff`: equivalence with declarative
+  conversion at the left recorded universe.
+- `structural_neutral_type_chain_comparison`: agreement along a declarative
+  type conversion chain.
+- `structural_neutral_inferred_type_comparison`: agreement of type caches
+  inferred for the same source term.
+- `structural_neutral_type_valued_comparison`: comparison of type-valued term
+  certificates at potentially different assigned types.
+- `structural_neutral_proof_comparison`: comparison of erased proofs at
+  different assigned propositions when the left proposition is a supported
+  neutral spine, including comparison of the retained proposition forms.
+
+[PCUICNormalComparisonEquivalence.v](pcuic/theories/Conversion/PCUICNormalComparisonEquivalence.v)
+exports `normal_derivation_structural_type_valued_comparison_iff` for the
+computational relation. It covers both the canonical structural type fragment
+and these neutral spines, with an arbitrary target certificate. The source has
+an explicit universe typing. Its assumptions are `wf`, normalization,
+`Property1`, and `DeclarativeNeutralInjectivity`; it does not use
+`CertifiedNeutralAppComparison`.
+
+`normal_derivation_type_value_formb_comparison_iff` is the corresponding
+entry point with a boolean recognition check on the computed left form.
+`normal_derivation_structural_proof_comparison_iff` additionally covers
+proof terms at distinct assigned propositions, when the left proposition
+form belongs to either supported type fragment. The comparator's proposition
+annotations remain in the statement and are compared by the proof.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
