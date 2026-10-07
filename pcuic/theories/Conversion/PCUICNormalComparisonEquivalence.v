@@ -39,6 +39,20 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
+(** The certified application contract has the strength of general
+    completeness: fresh observers give one direction, and normalization plus
+    determinism turn general completeness back into neutral comparison. *)
+Theorem certified_application_contract_iff_completeness
+    {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+    (hInj : Property1 Σ) :
+  CertifiedNeutralAppComparison Σ <~> @DeepNormalComparisonComplete cf Σ.
+Proof.
+  split.
+  - exact (deep_normal_comparison_complete wfΣ hNorm hInj).
+  - exact (certified_neutral_app_comparison_of_completeness wfΣ hNorm hInj).
+Qed.
+
 Section Equivalence.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 Context (wfΣ : wf Σ).

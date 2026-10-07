@@ -746,6 +746,47 @@ Proof.
   exact (structural_neutral_type_chain_comparison injective shape typesChain leftType rightType).
 Qed.
 
+(** General comparison completeness compares neutral type values too.
+    Normalization provides term certificates at their common universe;
+    determinism identifies their forms with the supplied neutral forms. *)
+Theorem certified_neutral_universe_comparison_of_completeness
+    (complete : @DeepNormalComparisonComplete cf Σ)
+    {Γ x y r n m Tx Ty sx sy} :
+  whne Σ Γ x -> whne Σ Γ y ->
+  cumulSpec0 typing Σ Γ Conv x y (tSort r) ->
+  deep_neutral Σ Γ x n Tx sx -> deep_neutral Σ Γ y m Ty sy ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros neutral neutral' converted left right.
+  destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
+  pose proof (type_Sort Σ Γ r (typing_wf_local typed)
+    (typing_wf_sort wfΣ typed)) as sorted.
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ x (tSort r) (Sort.super r)
+    typed sorted) as [nS [n' termLeft]].
+  destruct (@deep_type_normalization_in cf Σ hNorm Γ y (tSort r) (Sort.super r)
+    typed' sorted) as [mS [m' termRight]].
+  destruct (deep_type_whne_certificate neutral (deep_normal_sort_type wfΣ termLeft))
+    as [T [S neutralLeft]].
+  destruct (deep_type_whne_certificate neutral' (deep_normal_sort_type wfΣ termRight))
+    as [T' [S' neutralRight]].
+  pose proof (normal_derivation_determinism wfΣ hNorm hInj _ left _ _ _ neutralLeft).1 as en.
+  pose proof (normal_derivation_determinism wfΣ hNorm hInj _ right _ _ _ neutralRight).1 as em.
+  pose proof (complete _ _ _ _ _ _ _ _ _ _ termLeft termRight converted) as compared.
+  eapply normal_form_eqb_trans; [exact en|].
+  eapply normal_form_eqb_trans; [exact compared|].
+  now apply normal_form_eqb_sym.
+Qed.
+
+Theorem certified_neutral_app_comparison_of_completeness
+    (complete : @DeepNormalComparisonComplete cf Σ) :
+  CertifiedNeutralAppComparison Σ.
+Proof.
+  intros Γ x y r n m Tx Ty sx sy app app' neutral neutral' converted
+    left right relevant relevant'.
+  exact (certified_neutral_universe_comparison_of_completeness complete
+    neutral neutral' converted left right).
+Qed.
+
 (** The certified comparison contract implies declarative application
     injectivity. This direction uses comparison soundness for the components. *)
 Theorem property2app_of_certified_comparison
