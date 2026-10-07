@@ -1,6 +1,6 @@
 # Certified comparison completeness
 
-## Main theorem
+## General theorem
 
 [PCUICNormalComplete.v](pcuic/theories/Conversion/PCUICNormalComplete.v)
 proves:
@@ -10,64 +10,82 @@ deep_normal_comparison_complete :
   wf Σ ->
   DeepNormalizationIn Σ ->
   Property1 Σ ->
-  Property2App Σ ->
+  CertifiedNeutralAppComparison Σ ->
   DeepNormalComparisonComplete
 ```
 
-The statement takes two certified normalizations at a common assigned type
-and a declarative conversion between their source terms. It concludes
-`normal_form_eqb Σ n m = true` for their normal forms.
+The statement compares two certified normalizations at a common assigned
+type, given declarative conversion of their source terms. Its conclusion is
+`normal_form_eqb Σ n m = true`.
 
-The heterogeneous theorem `comparison_complete_observe` allows the two
-normalizations to use distinct convertible types.
+`comparison_complete_observe` also permits distinct convertible assigned
+types. It handles structural forms directly and uses a neutral observer for
+the remaining cases. The observer extends the context by a fresh function of
+type `A -> Type₀`, retyped to `B -> Type₀` on the right. Its argument forms
+contain the supplied normal forms. The certified application comparison
+contract compares these forms, and injective renaming returns that comparison
+to the original context. Observer results have a relevant sort, including
+when the arguments are proofs.
 
-## Observer proof
-
-1. Extract the normalized type boundaries and compare their stored sorts.
-2. Extend the context by a fresh variable of type `A -> SProp`, and retype it
-   to `B -> SProp` for the second normalization.
-3. Weaken the supplied normalizations into the extended context and construct
-   their certified neutral application forms.
-4. Apply application congruence to the source terms and `Property2App` to
-   their application forms.
-5. Extract the argument comparison and reflect it through injective renaming.
-
-Both application results have type `Prop`, whose sort is relevant. The
-arguments themselves may have irrelevant type sorts.
-
-## Derived results
-
-| Theorem | Result |
-| --- | --- |
-| `deep_type_vass_move` | Transport codomain type comparison across convertible context assumptions. |
-| `deep_normal_retype` | Preserve normal-form comparison when a term is normalized at convertible types. |
-| `type_comparison_complete_of_conversion` | Compare supplied type forms of convertible types. |
-| `deep_normal_subst` | Preserve comparison under typed, convertible substitutions. |
-| `deep_case_irrel` | Compare normal forms of declaratively convertible irrelevant cases. |
-| `deep_case_iota` | Compare non-propositional reduct forms through certified case reductions. |
-| `deep_normal_app_annot` | Preserve comparison under convertible application annotations. |
-| `deep_normal_proj_annot` | Preserve comparison under convertible projection annotations. |
-
-For substitution, the left substitution must respect the declaration.
-Substituting for a local definition uses its body; the right substituend may
-be convertible to that body.
-
-Case reduct comparison requires source-node conversion, both certified
-reductions, and non-propositional type sorts. Proof terms are compared through
-erased deep forms.
-
-## Foundational contracts
+## Declarative properties
 
 [PCUICNormalInjectivity.v](pcuic/theories/Conversion/PCUICNormalInjectivity.v)
-defines `Property1`, `Property2`, and `Property2App`.
+defines:
 
-Both neutral comparison contracts require `isSortRel sx Relevant` and
-`isSortRel sy Relevant` for the type sorts carried by the two certified
-neutral derivations. `Property2App` additionally restricts the sources to
-application nodes and their common comparison type to a universe.
-`property2_application` derives this restriction from `Property2`.
+- `Property1`: constructor injectivity and no-confusion for sorted weak-head
+  normal types, with declarative conversion of their components.
+- `Property2App`: declarative injectivity for two ordinary neutral
+  applications convertible at a universe. Its conclusions are `cumulSpec0`
+  conversions of the heads and arguments.
+- `CertifiedNeutralAppComparison`: equality of the certified normal forms of
+  convertible neutral applications at a universe. This is the contract used
+  by the general completeness theorem.
 
-The completeness theorem remains conditional on normalization existence,
-`Property1`, and `Property2App`. These contracts describe certified normal-form
-comparison. The normalization relation is defined in
-[PCUICNormalCertificate.v](pcuic/theories/Conversion/PCUICNormalCertificate.v).
+`Property2App` has no normal-form comparison premise or conclusion. It is
+weaker than the certified comparison contract. In particular, it assumes both
+sources are applications and supplies no no-confusion result for other
+neutral heads.
+
+## Comparison proved without the certified contract
+
+[PCUICNormalStructuralComplete.v](pcuic/theories/Conversion/PCUICNormalStructuralComplete.v)
+proves `structural_type_comparison_complete` from `wf Σ` and `Property1`.
+The supported forms are sorts, products whose domain and codomain forms are
+supported, and inductive types without arguments. Only the left certificate
+needs this shape: the target certificate may be arbitrary. Codomains are
+compared across convertible binder contexts. The accompanying
+`structural_type_comparison_iff` gives equivalence with declarative conversion.
+
+`PCUICNormalComplete.v` additionally proves:
+
+- `deep_normal_structural_type`: recover a type certificate from a term
+  certificate with a structural type form.
+- `deep_normal_typed_at_sort`: recover a type certificate when the source has
+  a universe typing, even if the term certificate uses a different assigned
+  type.
+- `deep_normal_structural_comparison`: compare such type-valued terms at
+  arbitrary assigned types.
+- `deep_normal_structural_proof_comparison`: compare erased proofs at distinct
+  assigned types when the left proposition form is structural.
+
+These comparison lemmas require normalization and type-constructor
+injectivity, but not `CertifiedNeutralAppComparison`. The main observer proof uses them
+before invoking its certified comparison contract. SafeChecker's inferred
+cache comparison also selects structural comparison when either cache has a
+supported form.
+
+[PCUICNormalAppInjectivity.v](pcuic/theories/Conversion/PCUICNormalAppInjectivity.v)
+proves `neutral_app_structural_comparison` using declarative `Property2App`
+for applications with the same head and structural domain, codomain, and
+type-valued argument forms. The annotations and target certificates may
+differ. `neutral_app_comparison_from_components` describes the general
+application step when completeness is available for the child certificates.
+
+## Remaining general proof
+
+Removing `CertifiedNeutralAppComparison` still requires comparison of
+arbitrary arguments and heads, including cases, projections, and stuck
+fixpoint spines. It also requires declarative no-confusion for neutral heads;
+`Property2App` does not state that property. The general theorem has not yet
+been proved using only normalization, `Property1`, and declarative
+`Property2App`.
