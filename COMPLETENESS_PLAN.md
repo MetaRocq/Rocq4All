@@ -27,6 +27,24 @@ contract compares these forms, and injective renaming returns that comparison
 to the original context. Observer results have a relevant sort, including
 when the arguments are proofs.
 
+## Strength of the remaining contract
+
+`certified_application_contract_iff_completeness` proves, under `wf`,
+`DeepNormalizationIn` and `Property1`, that
+`CertifiedNeutralAppComparison` is equivalent to
+`DeepNormalComparisonComplete`. The observer gives the forward implication.
+For the converse, normalization at the common universe provides term
+certificates; determinism identifies their forms with the supplied neutral
+certificates, and general completeness compares those term certificates.
+
+Consequently the observer proof does not reduce general completeness to a
+smaller declarative injectivity problem. Proving its remaining certified
+contract requires the strength of the original completeness theorem. The
+closed fragments below do not yet discharge that contract. A general proof
+must establish comparison and context transport together, including
+application arguments and substitutions, rather than invoke the observer to
+obtain those same comparisons.
+
 ## Declarative properties
 
 [PCUICNormalInjectivity.v](pcuic/theories/Conversion/PCUICNormalInjectivity.v)
