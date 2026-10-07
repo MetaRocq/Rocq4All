@@ -13,7 +13,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICWfUniverses PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalSound PCUICNormalComplete
-  PCUICNormalFormEquality.
+  PCUICNormalFormEquality PCUICNormalStructuralComplete.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool.
 Import TypingCertificates.
@@ -143,6 +143,50 @@ Proof.
   cbn [normal_form_eqb].
   now rw equalBinder equalDomainSort equalCodomainSort
     domainEqual codomainEqual headEqual argumentEqual.
+Qed.
+
+(** Applications with the same head and structural domain, codomain, and
+    type-valued argument forms compare using declarative application
+    injectivity. The target certificates and annotations may differ. *)
+Lemma neutral_app_structural_comparison
+    (injective : Property2App Σ)
+    Γ na na' sa sa' sb sb' A A' B B' f a b r
+    nf nA nB narg m Tx Ty sx sy :
+  isFixApp f = false ->
+  structural_type_form nA -> structural_type_form nB ->
+  structural_type_form narg ->
+  cumulSpec0 typing Σ Γ Conv
+    (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' f b) (tSort r) ->
+  deep_neutral Σ Γ (tApp na sa sb A B f a)
+    (nfApp na.(binder_relevance) sa sb nf nA nB narg) Tx sx ->
+  deep_neutral Σ Γ (tApp na' sa' sb' A' B' f b) m Ty sy ->
+  normal_form_eqb Σ (nfApp na.(binder_relevance) sa sb nf nA nB narg) m = true.
+Proof.
+  intros ordinary domainShape codomainShape argumentShape converted left right.
+  destruct (normal_derivation_neutral_app_inv left)
+    as (na0 & A0 & B0 & f0 & a0 & Sf & Tf & node & rel & binder & function & head & dom & cod & arg).
+  noconf node.
+  eapply (neutral_app_comparison_from_components injective);
+    [exact ordinary|exact ordinary|exact converted|exact left|exact right| | | |].
+  - intros nf0 mf0 Tf0 Tg0 Sf0 Sg0 head0 head1 _.
+    exact (normal_derivation_determinism wfΣ hNorm hInj _ head0 _ _ _ head1).1.
+  - intros domains nf0 mf0 s0 s1 dom0 dom1.
+    pose proof (structural_type_comparison_complete wfΣ hInj _ domainShape
+      _ _ _ _ _ _ _ _
+      (normal_ctx_bridge_refl (typing_wf_local (deep_type_has_type Σ _ _ _ _ dom)))
+      dom dom1 domains) as agrees.
+    exact (normal_form_eqb_trans _ _ _ _
+      (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj dom dom0).1) agrees).
+  - intros bridge codomains nf0 mf0 cod0 cod1.
+    pose proof (structural_type_comparison_complete wfΣ hInj _ codomainShape
+      _ _ _ _ _ _ _ _ bridge cod cod1 codomains) as agrees.
+    exact (normal_form_eqb_trans _ _ _ _
+      (normal_form_eqb_sym _ _ _ (deep_type_unique wfΣ hNorm hInj cod cod0).1) agrees).
+  - intros arguments nf0 mf0 nA0 mA0 arg0 arg1.
+    pose proof (deep_normal_structural_comparison wfΣ hNorm hInj
+      argumentShape arg arg1 arguments) as agrees.
+    exact (normal_form_eqb_trans _ _ _ _
+      (normal_form_eqb_sym _ _ _ (deep_normal_unique wfΣ hNorm hInj arg arg0).1) agrees).
 Qed.
 
 (** The certified comparison contract implies declarative application
