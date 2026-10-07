@@ -1,5 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
-(** * Replaying certified weak-head derivations in the syntax evaluator *)
+(** * Conditional evaluator termination from certified normalization
+
+    [normalization_termination_from_certified_type_computation] requires the
+    explicit [CertifiedTypeComputationAtIndex] hypothesis. The associated
+    normalization function runs the syntax evaluator with the proved fuel
+    bound. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
