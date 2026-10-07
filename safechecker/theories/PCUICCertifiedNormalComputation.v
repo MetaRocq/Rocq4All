@@ -1,25 +1,28 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Structural translation of certified deep normalization
 
-    The type bridge supplies additional inferred-type certificates. All other
-    recursive calls follow existing certified premises. Auxiliary walks carry
-    relevance and branch constraints from the enclosing well-typed source. *)
+    Assuming [CertifiedTypeComputation], the type bridge supplies additional
+    inferred-type certificates. All other recursive calls follow existing
+    certified premises. Auxiliary walks carry relevance and branch constraints
+    from the enclosing well-typed source. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCases PCUICGlobalEnv PCUICAnnotatedSpine PCUICAnnotatedProjection
   PCUICAnnotatedTypingBoundary PCUICAnnotatedTypingUnique PCUICWfUniverses
-  PCUICCumulativitySpec PCUICLiftSubst PCUICSubstitution PCUICClosedTyp
-  PCUICBranchInstantiation PCUICConversionBoundary PCUICContextSubst PCUICEquality.
-From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningTyp.
+  PCUICCumulativitySpec PCUICLiftSubst PCUICBranchInstantiation
+  PCUICConversionBoundary
+  PCUICContextSubst PCUICEquality.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound
-  PCUICComputationalNormalSound PCUICComputationalNormalComparison PCUICNormalFormEquality PCUICComputationalNormalCertification.
+  PCUICComputationalNormalSound PCUICComputationalNormalComparison
+  PCUICNormalFormEquality
+  PCUICComputationalNormalCertification.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComplete.
 From MetaRocq.SafeChecker Require Import PCUICCertifiedHeadComputation
   PCUICNormalizationCertificateTypes PCUICNormalizationCompleteness.
-From Stdlib Require Import ssreflect ssrbool Lia.
+From Stdlib Require Import ssreflect ssrbool.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Import ComputationalSoundness ComputationalComparison ComputationalCertification.
@@ -284,18 +287,3 @@ Corollary certified_normal_whnf_computation Γ t n A nA s
   whnf Σ Γ t -> deep_normal_whnf Σ Γ t n A nA s.
 Proof. exact (certified_deep_derivation_computation _ cert). Qed.
 End DeepComputation.
-
-(** Sort coherence handles reindexing separately from computational
-    normalization at the sort already recorded in the certificate. *)
-Lemma certified_type_computation_reindexing
-    {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
-    (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) :
-  CertifiedTypeComputationAtIndex Σ -> CertifiedTypeComputation Σ.
-Proof.
-  intros bridge Γ A n s requested cert sorted.
-  apply (computational_type_at_sort Γ A n s (bridge Γ A n s cert) requested).
-  - exact (typing_wf_sort wfΣ sorted).
-  - apply normal_sort_eqb_spec.
-    exact (PCUICNormalComplete.sort_of_type_unique wfΣ hNorm hInj
-      (C.deep_type_has_type Σ _ _ _ _ cert) sorted).
-Defined.

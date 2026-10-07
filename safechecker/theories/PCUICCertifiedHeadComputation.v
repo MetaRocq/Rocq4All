@@ -1,9 +1,9 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Computational weak-head judgments from certified derivations
 
-    Operational rules are translated by induction on their certificates.
-    The only deep-normalization dependency is the comparison of the two
-    types in an irrelevant singleton case. *)
+    Operational rules are translated by induction on their certificates,
+    assuming [CertifiedTypeComputation]. Irrelevant singleton cases use this
+    hypothesis to translate the deep type forms compared by their guards. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -15,21 +15,12 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalSound
   PCUICComputationalNormalSound PCUICComputationalNormalCertification.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComplete.
+From MetaRocq.SafeChecker Require Export PCUICCertifiedTypeComputation.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Module C := TypingCertificates.
 Import ComputationalSoundness ComputationalCertification.
-
-(** The deep-type contract needed by the reverse bridge. The operational
-    translation below takes this contract as an explicit premise. *)
-Definition CertifiedTypeComputation {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ A n s requested,
-    C.deep_type Σ Γ A n s -> typing Σ Γ A (tSort requested) ->
-    deep_type Σ Γ A n requested.
-
-Definition CertifiedTypeComputationAtIndex {cf : checker_flags} (Σ : global_env_ext) : Type :=
-  forall Γ A n s, C.deep_type Σ Γ A n s -> deep_type Σ Γ A n s.
 
 Section HeadComputation.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
