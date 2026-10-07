@@ -37,7 +37,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGloba
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound PCUICNormalComplete PCUICNormalAppInjectivity PCUICNormalCaseComplete
-  PCUICNormalStructuralComplete PCUICNormalReductionComplete PCUICComputationalNormalSound
+  PCUICNormalStructuralComplete PCUICNormalReductionComplete PCUICNormalCongruenceComplete
+  PCUICComputationalNormalSound
   PCUICComputationalNormalComparison PCUICComputationalNormalCertification.
 
 Set Default Goal Selector "!".
@@ -174,6 +175,66 @@ Proof.
   - intros _. exact (normal_derivation_joinable_comparison terms types ht hu hAs hBs hn hm).1.
 Qed.
 End ReductionEquivalence.
+
+(** Source congruence closes comparisons beneath neutral heads without
+    restricting argument, annotation, predicate, or branch normal forms. *)
+Section NeutralReductionCongruenceEquivalence.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hInj : Property1 Σ).
+
+Theorem certified_neutral_reduction_congruence_comparison
+    {Γ t u A B n m nA mA s s' R R'}
+    (congruence : neutral_reduction_congruence Σ Γ t u)
+    (neutral : TypingCertificates.whne Σ Γ t)
+    (neutral' : TypingCertificates.whne Σ Γ u)
+    (sorted : typing Σ Γ t (tSort R)) (sorted' : typing Σ Γ u (tSort R'))
+    (left : TypingCertificates.deep_normal Σ Γ t n A nA s)
+    (right : TypingCertificates.deep_normal Σ Γ u m B mA s') :
+  normal_form_eqb Σ n m = true.
+Proof.
+  destruct (deep_normal_typed_at_sort wfΣ hNorm hInj left sorted)
+    as [S leftType].
+  destruct (deep_normal_typed_at_sort wfΣ hNorm hInj right sorted')
+    as [S' rightType].
+  destruct (deep_type_whne_certificate wfΣ hNorm hInj neutral leftType)
+    as [T [ST leftNeutral]].
+  destruct (deep_type_whne_certificate wfΣ hNorm hInj neutral' rightType)
+    as [T' [ST' rightNeutral]].
+  exact (neutral_reduction_congruence_comparison wfΣ hNorm hInj
+    congruence _ _ _ _ _ _ leftNeutral rightNeutral).
+Qed.
+
+Theorem normal_derivation_neutral_reduction_congruence_comparison_iff
+    {Γ t u A B n m nA mA s s' R R'}
+    (congruence : neutral_reduction_congruence Σ Γ t u)
+    (neutral : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ t))
+    (neutral' : PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_whne Γ u))
+    (sorted : typing Σ Γ t (tSort R)) (sorted' : typing Σ Γ u (tSort R'))
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u B)
+    (hAs : typing Σ Γ A (tSort s)) (hBs : typing Σ Γ B (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ t n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ u m B mA s')) :
+  (normal_form_eqb Σ n m = true) <~> cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  pose proof (computational_normal_certification wfΣ hInj
+    _ _ _ _ _ _ ht hAs hn) as left.
+  pose proof (computational_normal_certification wfΣ hInj
+    _ _ _ _ _ _ hu hBs hm) as right.
+  split.
+  - intro equal.
+    exact (normal_derivation_comparison_sound wfΣ _ left
+      Γ Γ t u A B m nA mA s s' A
+      (normal_ctx_bridge_refl (typing_wf_local ht)) left right equal ht).
+  - intros _.
+    exact (certified_neutral_reduction_congruence_comparison congruence
+      (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral _ ht)
+      (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral' _ hu)
+      sorted sorted' left right).
+Qed.
+End NeutralReductionCongruenceEquivalence.
 
 
 (** The type-valued fragment now includes neutral applications rooted at

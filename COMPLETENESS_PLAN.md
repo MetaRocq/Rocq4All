@@ -271,6 +271,36 @@ types. Joinability is an explicit restriction on these theorems; arbitrary
 declarative conversion does not imply weak-head joinability, since conversion
 also compares arguments and bodies beneath canonical heads.
 
+## Congruence beneath neutral heads
+
+[PCUICNormalCongruenceComplete.v](pcuic/theories/Conversion/PCUICNormalCongruenceComplete.v)
+proves `neutral_reduction_congruence_comparison` for a source congruence built
+from reflexivity, ordinary applications, projections, and relevant cases.
+Application arguments may change to terms with a common weak-head reduct.
+Domain and codomain annotations are shared, except for binder names, and their
+forms need no structural restriction. Projection parameters are shared.
+Relevant cases share their predicate; branch contexts agree up to names, and
+branch bodies have common reducts in their instantiated stored contexts.
+
+`branches_reduction_congruence_comparison` compares these branch certificates
+with arbitrary body forms. It transports right certificates across binder
+names and then applies the unrestricted joinability theorem. The case step
+compares arbitrary predicate and branch annotations by uniqueness and its
+scrutinees by the congruence induction hypothesis.
+
+`neutral_app_argument_whred_comparison` is a direct consequence: reduction of
+an argument preserves the form of a neutral application even though the
+application does not evaluate its argument at weak head. This handles a
+comparison beneath a head, beyond weak-head joinability of whole terms.
+
+`normal_derivation_neutral_reduction_congruence_comparison_iff` exports the
+comparison/conversion equivalence for computational normalizations of neutral,
+type-valued sources. Assigned types may differ. No normal-form shape
+restriction, certified comparison contract, or declarative neutral
+injectivity hypothesis is required. The source congruence is an explicit
+restriction: it does not cover arbitrary converted annotations, arbitrary
+converted branch bodies, or changed fixpoint spines.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
