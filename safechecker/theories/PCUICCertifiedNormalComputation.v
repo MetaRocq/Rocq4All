@@ -3,7 +3,7 @@
 
     Head and deep judgments are translated in one certificate induction.
     Neutral translations receive their inferred-type cache from the caller.
-    The type bridge supplies the remaining cache for application spines.
+    Application spines carry their incoming-type caches as child certificates.
     Auxiliary walks carry relevance and branch constraints from the source. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -55,8 +55,7 @@ Qed.
 
 Section DeepComputation.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
-  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : Property2App Σ)
-  (type_bridge : CertifiedTypeComputation Σ).
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ) (hApp : Property2App Σ).
 
 Definition computational_branch_inputs Γ ci md id p k ctors brs : Type :=
   All2i (fun i cd br =>
@@ -343,13 +342,21 @@ Proof.
     apply (IHcert1 normal).
     exact (computational_type_before_reduction Γ A A' s normal red cache).
   - apply dn_spine_nil.
-  - destruct (certified_inferred_product_cache wfΣ hNorm hInj hApp
-      Γ h T a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
-      nA nB cert1 cert2 t t0) as [nT [cache agrees]].
-    destruct (annotated_typing_boundary t0) as [r sortedProduct].
+  - destruct (annotated_typing_boundary t0) as [r sortedProduct].
+    pose proof (type_Prod Σ Γ a.(aa_name) a.(aa_dom) a.(aa_cod)
+      a.(aa_sdom) a.(aa_scod) (prod_binder_judgement sortedProduct)
+      (C.deep_type_has_type Σ _ _ _ _ cert2)) as canonicalProduct.
+    assert (productCache : C.deep_type Σ Γ
+      (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod))
+      (nfProd a.(aa_name).(binder_relevance) a.(aa_sdom) a.(aa_scod) nA nB)
+      (Sort.sort_of_product a.(aa_sdom) a.(aa_scod))).
+    { eapply C.dn_type_red.
+      - eapply C.dn_red_type; [exact canonicalProduct|apply C.dn_red_refl|apply C.dn_whnf_prod|].
+        apply cumul_Refl. exact canonicalProduct.
+      - eapply C.dn_type_prod; [exact canonicalProduct|apply normal_sort_eqb_refl|exact cert1|exact cert2]. }
+    pose proof (certified_type_chain_agreement wfΣ hNorm hInj hApp Γ T _
+      (typing_unique wfΣ Γ h _ _ t t0) _ _ _ _ cert5 productCache) as agrees.
     eapply dn_spine_cons; try eassumption.
-    + apply normal_sort_eqb_refl.
-    + exact (type_bridge _ _ _ _ _ cache (C.deep_type_has_type Σ _ _ _ _ cache)).
     + exact (computational_lift_relevance (prod_binder_judgement sortedProduct)).
     + apply IHcert4. eapply type_App.
       * exact (prod_binder_judgement sortedProduct).
@@ -375,6 +382,16 @@ Proof.
     + apply IHcert4. exact normal.
   - apply dn_mfix_nil.
   - depelim normal. eapply dn_mfix_cons; try eassumption. exact (IHcert3 normal).
+Qed.
+
+(** The type-computation contract follows by structural certificate induction. *)
+Corollary certified_type_computation_at_index : CertifiedTypeComputationAtIndex Σ.
+Proof. intros Γ A n s cert. exact (certified_deep_derivation_computation _ cert). Qed.
+
+Corollary certified_type_computation : CertifiedTypeComputation Σ.
+Proof.
+  exact (certified_type_computation_reindexing wfΣ hNorm hInj
+    certified_type_computation_at_index).
 Qed.
 
 Corollary certified_neutral_computation Γ t n A s nA

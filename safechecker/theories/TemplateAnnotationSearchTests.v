@@ -4,7 +4,7 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalInjectivity.
 From MetaRocq.Template Require Ast.
-From MetaRocq.SafeChecker Require Import PCUICSafeConversionView PCUICNormalization TemplateAnnotationSearch
+From MetaRocq.SafeChecker Require Import PCUICSafeConversionView PCUICNormalization PCUICCertifiedNormalizationFuel TemplateAnnotationSearch
   TemplateAnnotationRecovery.
 Set Default Goal Selector "!".
 
@@ -21,11 +21,10 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hNorm : TypingCertificates.DeepNormalizationIn Σ) (hApp : Property2App Σ)
   (budget : nat)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds})
-  (terminates : normalization_termination wfΣ guards)
   (hw : wf_local Σ search_context).
-Local Abbreviation normalize := (normalization_from_termination wfΣ guards terminates).
+Local Abbreviation normalize := (normalization_from_deep_normalization wfΣ hNorm hInj hApp guards).
 Local Abbreviation search :=
-  (infer_template_annotations wfΣ hInj hNorm hApp budget 0 guards terminates).
+  (infer_template_annotations wfΣ hInj hNorm hApp budget 0 guards).
 
 (** Visible heads and reflexive checks evaluate through the concrete search
     interface without requesting a normalization bound or invoking guards. *)

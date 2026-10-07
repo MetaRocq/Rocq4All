@@ -1462,7 +1462,7 @@ Qed.
     product the head is read at, whose codomain lives under the binder its
     domain introduces, and the spine continues at the codomain instantiated by
     the argument, which [rename_subst10] moves. *)
-Lemma ren_spine_cons {h a args nA nB narg nargs T' T} :
+Lemma ren_spine_cons {h a args nA nB narg nargs T' T nT sT} :
   typing Σ Γ h T ->
   typing Σ Γ h (tProd a.(aa_name) a.(aa_sdom) a.(aa_scod)
                     a.(aa_dom) a.(aa_cod)) ->
@@ -1479,17 +1479,20 @@ Lemma ren_spine_cons {h a args nA nB narg nargs T' T} :
     (rename g (a.(aa_cod){0 := a.(aa_arg)}))
     (map (map_annot_shift rename shiftn g) args) (rename_nf g nargs)
     (rename g T')) ->
+  normal_sort_eqb Σ sT
+    (Sort.sort_of_product a.(aa_sdom) a.(aa_scod)) = true ->
+  certified_derivation Σ (nj_type Δ (rename g T) (rename_nf g nT) sT) ->
   certified_derivation Σ (nj_spine Δ (rename g h) (rename g T)
     (map (map_annot_shift rename shiftn g) (a :: args))
     (rename_nf g (nfCons (nfArg a.(aa_name).(binder_relevance)
       a.(aa_sdom) a.(aa_scod) nA nB narg) nargs))
     (rename g T')).
 Proof.
-  intros ht hP hdom hcod harg hsp.
+  intros ht hP hdom hcod harg hsp hs hcache.
   cbn [rename rename_nf map] in hsp |- *.
   rw rename_subst10 in hsp.
   eapply (dn_spine_cons _ _ _ (map_annot_shift rename shiftn g a));
-    [| |exact hdom|exact hcod|exact harg|exact hsp].
+    [| |exact hdom|exact hcod|exact harg|exact hsp|exact hs|exact hcache].
   - exact (nren_typing hr ht).
   - pose proof (hh := nren_typing hr hP). cbn in hh. exact hh.
 Qed.
