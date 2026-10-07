@@ -1,13 +1,15 @@
 (* Distributed under the terms of the MIT license. *)
-(** Comparison beneath neutral applications, projections, and relevant cases.
-    Argument and branch changes are witnessed by joinable weak-head reductions. *)
+(** Comparison beneath neutral applications, projections, relevant cases, and
+    fixpoint spines. Argument, branch, and recursive body changes are witnessed
+    by joinable weak-head reductions. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality PCUICGlobalEnv PCUICCases PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalComplete PCUICNormalInjectivity
-  PCUICNormalContextComplete PCUICNormalReductionComplete PCUICNormalFormEquality.
+  PCUICNormalContextComplete PCUICNormalReductionComplete PCUICNormalFormEquality
+  PCUICNormalFixCongruenceComplete.
 From Stdlib Require Import ssreflect ssrbool.
 Import TypingCertificates.
 Set Default Goal Selector "!".
@@ -26,8 +28,8 @@ Lemma branch_reduction_congruence_refl {cf : checker_flags} Σ Γ p br :
 Proof. split; [reflexivity|apply whred_joinable_refl]. Qed.
 
 (** Shared annotations may contain arbitrary types and terms. Application
-    binders may differ in name. Fixpoint spines are excluded from the
-    application rule because their forms use a separate spine constructor. *)
+    binders may differ in name. Fixpoint spines have their own rule because
+    their forms use a separate spine constructor. *)
 Inductive neutral_reduction_congruence {cf : checker_flags}
     (Σ : global_env_ext) (Γ : context) : term -> term -> Type :=
 | nrc_refl t : neutral_reduction_congruence Σ Γ t t
@@ -46,7 +48,12 @@ Inductive neutral_reduction_congruence {cf : checker_flags}
     declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
     neutral_reduction_congruence Σ Γ c c' ->
     All2 (branch_reduction_congruence Σ Γ p) brs brs' ->
-    neutral_reduction_congruence Σ Γ (tCase ci p c brs) (tCase ci p c' brs').
+    neutral_reduction_congruence Σ Γ (tCase ci p c brs) (tCase ci p c' brs')
+| nrc_fix defs defs' idx args args' :
+    All2 (mfix_entry_reduction_congruence Σ Γ (fix_context defs)) defs defs' ->
+    All2 (spine_entry_reduction_congruence Σ Γ) args args' ->
+    neutral_reduction_congruence Σ Γ
+      (mkApps (tFix defs idx) args) (mkApps (tFix defs' idx) args').
 
 Section CongruenceComparison.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
@@ -207,6 +214,7 @@ Proof.
     exact (IHagreement _ _ _ _ _ _ scrut scrut').
   - eapply neutral_case_reduction_congruence_comparison;
       [exact d|exact e|exact IHagreement|exact a|exact left|exact right].
+  - eapply (neutral_fix_reduction_congruence_comparison wfΣ hNorm hInj); eassumption.
 Qed.
 (** Reduction of an argument is a congruence even though neutral application
     does not reduce its argument at weak head. *)

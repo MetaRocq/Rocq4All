@@ -275,7 +275,8 @@ also compares arguments and bodies beneath canonical heads.
 
 [PCUICNormalCongruenceComplete.v](pcuic/theories/Conversion/PCUICNormalCongruenceComplete.v)
 proves `neutral_reduction_congruence_comparison` for a source congruence built
-from reflexivity, ordinary applications, projections, and relevant cases.
+from reflexivity, ordinary applications, projections, relevant cases, and
+fixpoint spines.
 Application arguments may change to terms with a common weak-head reduct.
 Domain and codomain annotations are shared, except for binder names, and their
 forms need no structural restriction. Projection parameters are shared.
@@ -299,7 +300,20 @@ type-valued sources. Assigned types may differ. No normal-form shape
 restriction, certified comparison contract, or declarative neutral
 injectivity hypothesis is required. The source congruence is an explicit
 restriction: it does not cover arbitrary converted annotations, arbitrary
-converted branch bodies, or changed fixpoint spines.
+converted branch bodies, or arbitrary changes to fixpoint annotations.
+
+[PCUICNormalFixCongruenceComplete.v](pcuic/theories/Conversion/PCUICNormalFixCongruenceComplete.v)
+compares recursive blocks and application spines with shared type annotations
+and common reducts for bodies and arguments. Recursive contexts may differ
+in binder names. The spine comparison allows different incoming and outgoing
+types and different heads: it compares the normalized annotations and
+arguments recorded by the spine judgment. The fixpoint result is integrated
+into the neutral congruence induction. The cofixpoint result covers supplied
+`nfCoFix` forms and is exported as
+`normal_derivation_cofix_reduction_congruence_comparison_iff`. These results
+need normalization and `Property1`, without a certified comparison contract.
+They do not cover arbitrary convertible declaration types or conversion
+between cofixpoint and eta-expanded forms.
 
 ## Remaining general proof
 
