@@ -211,10 +211,12 @@ annotations compare by uniqueness.
 
 `structural_branch_forms` admits structural type-valued branch bodies and
 erased proofs; their context and type forms are unrestricted.
-`structural_branches_comparison` compares different bodies with shared stored
-branch contexts. It uses the typing cache to identify the declarative branch
-context with the normalization context, then compares bodies using structural
-completeness or proof irrelevance. It does not assume child completeness.
+`structural_branches_comparison` compares different bodies whose stored
+branch contexts agree up to binder names, as already required by declarative
+branch conversion. It uses the typing cache to identify the declarative branch
+context with the normalization context, transports certificates across binder
+name changes, then compares bodies using structural completeness or proof
+irrelevance. It does not assume child completeness.
 `neutral_case_relevant_structural_branches_comparison` integrates this result
 with the scrutinee comparison, using the branch conversions provided by
 source case agreement.
@@ -228,6 +230,23 @@ explicit universe typing, and the target normal form is unrestricted.
 These theorems use `wf`, normalization, `Property1`, and
 `DeclarativeNeutralInjectivity`, without `CertifiedNeutralAppComparison`.
 
+## Transport across binder names
+
+[PCUICNormalContextComplete.v](pcuic/theories/Conversion/PCUICNormalContextComplete.v)
+proves transport of type, term, and neutral certificates across
+`eq_context_upto_names`, using certified renaming with the identity map.
+Identity renaming preserves every normal-form constructor, including stored
+contexts and recursive blocks. Normalization uniqueness therefore compares
+type and term forms across these contexts.
+
+`deep_context_alpha_comparison` compares certificates of contexts whose
+corresponding declarations differ only in binder names. Declaration types
+and bodies need no structural restriction. The relevant case comparison
+uses these lemmas and no longer requires identical stored branch contexts.
+This transport preserves declaration types, bodies, sorts, and relevance;
+transport across converted declaration data is still needed for the general
+proof.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
@@ -235,6 +254,6 @@ arbitrary arguments and heads, including general cases, projections, and stuck
 fixpoint spines. Full declarative neutral injectivity now supplies source no-confusion,
 separately from `Property2App`. The remaining work is a joint certificate
 induction that supplies child completeness, handles the other neutral
-constructors, and transports certificates across converted contexts. The general theorem has not yet
-been proved using only normalization, `Property1`, and declarative
-`Property2App`.
+constructors, and transports certificates across converted contexts. The
+general theorem has not yet been proved using only normalization, `Property1`,
+and `DeclarativeNeutralInjectivity`.
