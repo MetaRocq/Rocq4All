@@ -179,6 +179,37 @@ Only the left source needs explicit universe typing; declarative conversion
 recovers it on the right in the completeness direction. Target normal forms
 are unrestricted.
 
+## Closed relevant case fragments
+
+`neutral_case_relevant_shared_predicate_comparison` compares relevant cases
+with a shared predicate and branch terms, and a supported left neutral
+scrutinee form. It permits any number of branches and imposes no restrictions
+on the shared predicate or branch normal forms. Declarative case agreement
+supplies scrutinee conversion. Case typing excludes record eta, and the
+inductive declaration supplies relevance, so full declarative neutral
+injectivity applies at the scrutinee's inductive type. The existing neutral
+spine comparison then discharges the scrutinee obligation. The other
+annotations compare by uniqueness.
+
+`structural_branch_forms` admits structural type-valued branch bodies and
+erased proofs; their context and type forms are unrestricted.
+`structural_branches_comparison` compares different bodies with shared stored
+branch contexts. It uses the typing cache to identify the declarative branch
+context with the normalization context, then compares bodies using structural
+completeness or proof irrelevance. It does not assume child completeness.
+`neutral_case_relevant_structural_branches_comparison` integrates this result
+with the scrutinee comparison, using the branch conversions provided by
+source case agreement.
+
+`normal_derivation_relevant_case_comparison_iff` and
+`normal_derivation_relevant_case_branches_comparison_iff` export the two
+comparison/conversion equivalences. Both scrutinees are already weak-head
+neutral, expressed using the computational relation; source typing recovers
+the corresponding certificates. The predicate is shared, the left source has
+explicit universe typing, and the target normal form is unrestricted.
+These theorems use `wf`, normalization, `Property1`, and
+`DeclarativeNeutralInjectivity`, without `CertifiedNeutralAppComparison`.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
