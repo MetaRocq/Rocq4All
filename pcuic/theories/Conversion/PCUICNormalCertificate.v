@@ -496,7 +496,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
       (nfApp na.(binder_relevance) sA sB nf nA nB narg)
       (B{0 := a}) sB)
 | dn_neutral_proj Γ p u params s c mdecl idecl cdecl pdecl
-    sr nI nparams nc nfield Tc src :
+    sr nI nparams nc nfield Tc src nTc :
     declared_projection Σ p mdecl idecl cdecl pdecl ->
     (* The normal form records the instance, as [nfProj]'s [normal_instance u],
        so this rule says what that instance is: a declared one.  [type_Proj]
@@ -508,11 +508,8 @@ Inductive certified_derivation : normalization_judgment -> Type :=
     certified_derivation (nj_type Γ (tInd p.(proj_ind) u params) nI sr) ->
     certified_derivation (nj_args Γ params
       (List.rev (subst_instance u (ind_params mdecl : context))) nparams) ->
-    (* As at the application: the scrutinee is neutral at the type its own head
-       declares, and this node stores an instance and a parameter list that
-       typing only makes convertible to it, so the stored type enters through
-       the premise [type_Proj] carries. *)
-    typing Σ Γ c (tInd p.(proj_ind) u params) ->
+    (* Connect the inferred scrutinee type to the stored inductive type. *)
+    cumulSpec0 typing Σ Γ Conv Tc (tInd p.(proj_ind) u params) (tSort sr) ->
     certified_derivation (nj_neutral Γ c nc Tc src) ->
     certified_derivation (nj_type Γ
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) nfield s) ->
@@ -522,6 +519,7 @@ Inductive certified_derivation : normalization_judgment -> Type :=
        the one the stored instance and parameters build. *)
     (match Tc with tInd _ _ _ => True | _ => False end) ->
     normal_sort_eqb Σ src sr = true ->
+    certified_derivation (nj_type Γ Tc nTc src) ->
     certified_derivation (nj_neutral Γ (tProj p u params s c)
       (nfProj p (normal_instance u) nparams s nc)
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u]) s)
@@ -838,10 +836,10 @@ Proof.
         exact (normal_derivation_type_sorting Σ _ h4).
       * exact c.
     + exact IHh5.
-  - (* [type_Proj] asks for the scrutinee's instance to be declared, and
-       [dn_neutral_proj] now carries it, so nothing here needs the typing boundary. *)
-    eapply type_Proj; try eassumption.
-    exact (normal_derivation_type_sorting Σ _ h5).
+  - eapply type_Proj; try eassumption.
+    + eapply type_Cumul; [exact IHh4| |eassumption].
+      exact (normal_derivation_type_sorting Σ _ h2).
+    + exact (normal_derivation_type_sorting Σ _ h5).
   - exact (@ic_case_typing cf Σ Γ ci p c brs d).
   - inversion h2; subst.
     eapply type_Cumul; [exact IHh1 | exact t0 | eassumption].
@@ -865,6 +863,20 @@ Proof.
   - exact (normal_derivation_typing Σ _ head).
   - eapply type_Prod; [exact binder|].
     exact (deep_type_has_type Σ _ _ _ _ codomain).
+  - exact compatible.
+Qed.
+
+(** Transport the neutral scrutinee's typing along the stored conversion. *)
+Lemma neutral_proj_scrutinee_typing {cf : checker_flags} {Σ Γ p u params c nc Tc src nI sr} :
+  deep_neutral Σ Γ c nc Tc src ->
+  deep_type Σ Γ (tInd p.(proj_ind) u params) nI sr ->
+  cumulSpec0 typing Σ Γ Conv Tc (tInd p.(proj_ind) u params) (tSort sr) ->
+  typing Σ Γ c (tInd p.(proj_ind) u params).
+Proof.
+  intros head target compatible.
+  eapply type_Cumul.
+  - exact (normal_derivation_typing Σ _ head).
+  - exact (deep_type_has_type Σ _ _ _ _ target).
   - exact compatible.
 Qed.
 

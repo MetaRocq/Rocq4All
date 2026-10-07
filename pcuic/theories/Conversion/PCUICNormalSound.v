@@ -1964,7 +1964,8 @@ Proof.
   exists u, params, c, mdecl, idecl, cdecl, pdecl, sr, nI, nfield, Tc, src.
   (* the rule also carries the instance's consistency, which this statement
      leaves out: its consumers read it off the scrutinee's typing *)
-  refine (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, (_, _))))))))); eassumption.
+  refine (eq_refl, (eq_refl, (_, (_, (_, (_, (_, (_, (_, _))))))))); try eassumption.
+  eapply neutral_proj_scrutinee_typing; eassumption.
 Qed.
 
 (** A projection's field type at the two instances the two nodes record.  This

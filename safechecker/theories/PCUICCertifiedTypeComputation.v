@@ -7,8 +7,7 @@
     conditional evaluator termination theorem.
 
     The combined translation reuses the type caches supplied by enclosing
-    certificates. The remaining fresh cache requests are for a projection's
-    inferred scrutinee type and an application spine's incoming type.
+    certificates. The remaining fresh cache request is for an application spine's incoming type.
     The lemmas below handle sort reindexing once a computational cache exists. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.

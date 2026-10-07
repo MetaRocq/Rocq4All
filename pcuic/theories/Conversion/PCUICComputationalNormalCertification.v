@@ -563,12 +563,15 @@ Proof.
     - exact (IHh1 _ ht).
     - exact (IHh2 _ hI).2.
     - exact (IHh3 (certification_args_typing_of_ctx_inst hwP hip)).
-    - exact hc.
+    - apply cumul_Sym. apply (chain_comparison_at_sort wfΣ).
+      + exact (typing_unique wfΣ Γ c _ _ hc hcTc).
+      + exact (IHh2 _ hI).1.
     - exact hn.
     - exact (IHh6 _ hs).2.
     - exact heq.
     - exact y.
-    - exact e0. }
+    - exact e0.
+    - exact (IHh5 _ hTc).2. }
   1:{ intros T ht.
     destruct (certification_case_parts d n ht) as [hp [hc [hs [hb [hR hcanonical]]]]].
     destruct (annotated_typing_boundary hc) as [s0 hI].
