@@ -329,9 +329,11 @@ comparison is excluded from their induction hypotheses.
 contexts directly from declaration conversions and their well-formedness.
 The block step permits converted declaration types, bodies, and stored sorts.
 The spine step permits converted domain and codomain annotations. The
-argument-list step accepts different telescopes and substitutions. Bare
-fixpoints obtain their declaration conversions from full declarative
-neutral injectivity.
+argument-list step accepts different telescopes and substitutions.
+`declarative_fix_spine_left` recovers the matching fixpoint head, declaration
+conversions, and complete spine from source agreement. The fixpoint step
+permits arbitrary target sources and normal forms. Bare fixpoints also have
+a wrapper obtaining source agreement from full declarative neutral injectivity.
 
 The proof-erasure and function steps allow arbitrary target forms and
 assigned types. The function step recovers the target product using typing
@@ -340,6 +342,15 @@ binder contexts. The canonical type-valued term step reads the supplied
 term certificates as type certificates, covering sorts, products, and
 saturated inductives with arbitrary argument forms.
 
+The ordinary neutral application step compares heads, arguments, domains,
+and codomains across converted contexts. Its `neutral_comparison_below`
+hypothesis, like the type and term hypotheses, has a strict size bound.
+The non-record constructor step compares arbitrary argument forms at
+converted universe instances along the declared telescope. The cofixpoint
+step compares converted recursive blocks and spines across converted
+contexts. These two value steps require matching constructor or cofixpoint
+forms on both sides; they do not derive canonical value no-confusion.
+
 These are proved induction steps. The smaller-form hypotheses have not yet
 been discharged by a joint induction, so these lemmas do not establish the
 unrestricted comparison theorem or remove its existing assumption.
@@ -347,8 +358,10 @@ unrestricted comparison theorem or remove its existing assumption.
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
-arbitrary arguments and heads, including general cases, projections, and stuck
-fixpoint spines. Full declarative neutral injectivity now supplies source no-confusion,
+arbitrary arguments and heads, including general cases and projections.
+Local steps for ordinary applications and stuck fixpoint spines are proved,
+but their induction hypotheses remain to be discharged.
+Full declarative neutral injectivity supplies no-confusion between neutral sources,
 separately from `Property2App`. The remaining work is a joint certificate
 induction that supplies child completeness, handles the other neutral
 constructors, and transports certificates across converted contexts.
