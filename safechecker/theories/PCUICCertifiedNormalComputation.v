@@ -3,7 +3,7 @@
 
     Head and deep judgments are translated in one certificate induction.
     Neutral translations receive their inferred-type cache from the caller.
-    The type bridge supplies the remaining caches for projections and spines.
+    The type bridge supplies the remaining cache for application spines.
     Auxiliary walks carry relevance and branch constraints from the source. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
@@ -267,21 +267,23 @@ Proof.
     + exact (computational_lift_relevance l).
     + exact (typing_wf_sort wfΣ (C.deep_type_has_type Σ _ _ _ _ cert6)).
   - intro outputCache.
-    destruct (certified_type_normalization wfΣ hNorm Γ Tc src
-      (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert4)) as [nTc cache].
+    pose proof (C.neutral_proj_scrutinee_typing cert4 cert2 c1) as typedScrutinee.
+    assert (storedToInferred : cumulSpec0 typing Σ Γ Conv
+      (tInd p.(proj_ind) u params) Tc (tSort sr)).
+    { apply cumul_Sym. exact c1. }
     pose proof (certified_type_chain_agreement wfΣ hNorm hInj hApp Γ _ _
-      (typing_unique wfΣ Γ c _ _ t (C.normal_derivation_typing Σ _ cert4)) _ _ _ _ cert2 cache) as agrees.
-    pose proof (type_bridge _ _ _ _ _ cache
-      (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert4)) as inferredCache.
-    pose proof (IHcert4 nTc inferredCache) as scrutinee.
+      (chain_cons (existT _ sr storedToInferred) (chain_nil Σ Γ Tc))
+      _ _ _ _ cert2 cert6) as agrees.
+    pose proof (IHcert4 nTc IHcert6) as scrutinee.
     assert (typedProjection : typing Σ Γ (tProj p u params s c)
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u])).
-    { eapply type_Proj; [exact d|exact c0|exact t|exact e|
-      exact (C.normal_derivation_typing Σ _ cert3)|exact (C.deep_type_has_type Σ _ _ _ _ cert5)|exact c1]. }
+    { eapply type_Proj; [exact d|exact c0|exact typedScrutinee|exact e|
+      exact (C.normal_derivation_typing Σ _ cert3)|exact (C.deep_type_has_type Σ _ _ _ _ cert5)|exact c2]. }
     eapply dn_neutral_proj; try eassumption.
     + exact (IHcert1 _ typedProjection).
     + apply IHcert3. apply All_rev.
-      pose proof (conv_boundary_cstr_telescope (typing_wf_local t) (declared_projection_constructor' d) c0) as local.
+      pose proof (conv_boundary_cstr_telescope (typing_wf_local typedScrutinee)
+        (declared_projection_constructor' d) c0) as local.
       unfold cstr_telescope in local. rw app_context_assoc in local.
       exact (computational_context_relevances (All_local_env_app_inv local).1).
   - intro cache.

@@ -951,7 +951,7 @@ Qed.
     parameters, which are closed, and its conclusion type is the declared
     projection type under the parameters and the scrutinee, which
     [rename_proj_type] moves. *)
-Lemma ren_neutral_proj {pr u params s c md id cd pd sr nI nparams nc nfield Tc src} :
+Lemma ren_neutral_proj {pr u params s c md id cd pd sr nI nparams nc nfield Tc src nTc} :
   declared_projection Σ pr md id cd pd ->
   consistent_instance_ext Σ md.(ind_universes) u ->
   #|params| = md.(ind_npars) ->
@@ -961,7 +961,7 @@ Lemma ren_neutral_proj {pr u params s c md id cd pd sr nI nparams nc nfield Tc s
   certified_derivation Σ (nj_args Δ (map (rename g) params)
     (rename_telescope g (List.rev (subst_instance u (md.(ind_params) : context))))
     (rename_nf g nparams)) ->
-  typing Σ Γ c (tInd pr.(proj_ind) u params) ->
+  cumulSpec0 typing Σ Γ Conv Tc (tInd pr.(proj_ind) u params) (tSort sr) ->
   certified_derivation Σ (nj_neutral Δ (rename g c) (rename_nf g nc)
     (rename g Tc) src) ->
   certified_derivation Σ (nj_type Δ
@@ -970,19 +970,23 @@ Lemma ren_neutral_proj {pr u params s c md id cd pd sr nI nparams nc nfield Tc s
   compare_sort Σ Conv (subst_instance_sort u pd.(proj_sort)) s ->
   (match Tc with tInd _ _ _ => True | _ => False end) ->
   normal_sort_eqb Σ src sr = true ->
+  certified_derivation Σ (nj_type Γ Tc nTc src) ->
+  certified_derivation Σ (nj_type Δ (rename g Tc) (rename_nf g nTc) src) ->
   certified_derivation Σ (nj_neutral Δ (rename g (tProj pr u params s c))
     (rename_nf g (nfProj pr (normal_instance u) nparams s nc))
     (rename g (subst0 (c :: List.rev params) pd.(proj_type)@[u])) s).
 Proof.
-  intros hd hcu hlen hne hI hparams ht hc hfield hcmp hTc hss.
+  intros hd hcu hlen hne hI hparams compatible hc hfield hcmp hTc hss sourceCache hcache.
   rw (rename_proj_type g pr md id cd pd c params u hd hlen) in hfield |- *.
   cbn [rename rename_nf] in *. rw rename_nf_normal_instance.
   rw (rename_ind_params_telescope (u := u) (proj1 (proj1 hd))) in hparams.
   eapply dn_neutral_proj;
     [exact hd|exact hcu| |exact hne|exact hI|exact hparams| |exact hc
-    |exact hfield|exact hcmp| |exact hss].
+    |exact hfield|exact hcmp| |exact hss|exact hcache].
   - rw length_map //.
-  - exact (nren_typing hr ht).
+  - exact (cumulSpec0_rename (nren_renaming hr)
+      (wf_local_closed_context (typing_wf_local
+        (deep_type_has_type Σ _ _ _ _ sourceCache))) compatible).
   - destruct Tc; try contradiction hTc. exact I.
 Qed.
 
