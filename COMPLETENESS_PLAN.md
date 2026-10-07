@@ -247,6 +247,30 @@ This transport preserves declaration types, bodies, sorts, and relevance;
 transport across converted declaration data is still needed for the general
 proof.
 
+## Reduction and changes of assigned type
+
+[PCUICNormalReductionComplete.v](pcuic/theories/Conversion/PCUICNormalReductionComplete.v)
+proves `deep_type_joinable_comparison` and
+`deep_normal_joinable_comparison` from `wf`, normalization, and `Property1`.
+The latter compares arbitrary term forms, type forms, and their recorded
+sorts when the source terms and assigned types each have a common weak-head
+reduct. It includes erased proofs, function and record expansions,
+constructors, cofixpoints, and arbitrary neutral forms.
+
+`deep_normal_whred_retype` consequently preserves the term form when its
+assigned type reduces. These results use neither declarative neutral
+injectivity nor the certified comparison contract. They follow from
+uniqueness of weak-head endpoints and certificate determinism.
+
+`normal_derivation_joinable_comparison` exports the result for computational
+reduction and normalization derivations. Source typing certifies the
+reduction witnesses, without separately typing their common endpoints.
+`normal_derivation_joinable_comparison_iff` relates comparison to
+`cumulSpec0` under those joinability conditions, including distinct assigned
+types. Joinability is an explicit restriction on these theorems; arbitrary
+declarative conversion does not imply weak-head joinability, since conversion
+also compares arguments and bodies beneath canonical heads.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of

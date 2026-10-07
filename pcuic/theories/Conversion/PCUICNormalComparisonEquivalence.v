@@ -21,7 +21,11 @@
     or shared predicate metadata and a supported left return form. Relevant
     cases are covered with a shared predicate and supported left scrutinee;
     branches may be shared or have supported left body forms and shared
-    contexts. Their target normalizations are unrestricted.
+    contexts up to binder names. Their target normalizations are unrestricted.
+
+    Joinable weak-head reductions compare without a certified comparison
+    contract, even when the assigned types differ and are themselves
+    joinable. These results impose no restriction on the forms.
 
     Conversion carries evidence in [Type], so [<~>] is the equivalence
     consisting of a function in each direction. *)
@@ -33,7 +37,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICGloba
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound PCUICNormalComplete PCUICNormalAppInjectivity PCUICNormalCaseComplete
-  PCUICNormalStructuralComplete PCUICComputationalNormalSound
+  PCUICNormalStructuralComplete PCUICNormalReductionComplete PCUICComputationalNormalSound
   PCUICComputationalNormalComparison PCUICComputationalNormalCertification.
 
 Set Default Goal Selector "!".
@@ -103,6 +107,73 @@ Proof.
 Qed.
 
 End Equivalence.
+
+(** Computational reduction witnesses are certified from source typing;
+    their common endpoints need no separately supplied typing evidence. *)
+Section ReductionEquivalence.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Context (wfΣ : wf Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+  (hInj : Property1 Σ).
+
+Definition computational_whred_joinable Γ t u : Type :=
+  ∑ v, PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_red Γ t v) ×
+    PCUICDeepNormal.normal_derivation Σ (PCUICDeepNormal.nj_red Γ u v).
+
+Lemma certify_computational_joinable {Γ t u A B} :
+  typing Σ Γ t A -> typing Σ Γ u B ->
+  computational_whred_joinable Γ t u -> whred_joinable (Σ := Σ) Γ t u.
+Proof.
+  intros typed typed' [v [left right]]. exists v. split.
+  - exact (ComputationalCertification.computational_derivation_certification
+      wfΣ hInj left _ typed).
+  - exact (ComputationalCertification.computational_derivation_certification
+      wfΣ hInj right _ typed').
+Qed.
+
+Theorem normal_derivation_joinable_comparison
+    {Γ t u A B n m nA mA s s'}
+    (terms : computational_whred_joinable Γ t u)
+    (types : computational_whred_joinable Γ A B)
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u B)
+    (hAs : typing Σ Γ A (tSort s)) (hBs : typing Σ Γ B (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ t n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ u m B mA s')) :
+  normal_form_eqb Σ n m = true × normal_form_eqb Σ nA mA = true
+    × normal_sort_eqb Σ s s' = true.
+Proof.
+  exact (deep_normal_joinable_comparison wfΣ hNorm hInj
+    (certify_computational_joinable ht hu terms)
+    (certify_computational_joinable hAs hBs types)
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ ht hAs hn)
+    (computational_normal_certification wfΣ hInj _ _ _ _ _ _ hu hBs hm)).
+Qed.
+
+Theorem normal_derivation_joinable_comparison_iff
+    {Γ t u A B n m nA mA s s'}
+    (terms : computational_whred_joinable Γ t u)
+    (types : computational_whred_joinable Γ A B)
+    (ht : typing Σ Γ t A) (hu : typing Σ Γ u B)
+    (hAs : typing Σ Γ A (tSort s)) (hBs : typing Σ Γ B (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ t n A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ u m B mA s')) :
+  (normal_form_eqb Σ n m = true) <~> cumulSpec0 typing Σ Γ Conv t u A.
+Proof.
+  split.
+  - intro equal.
+    pose proof (computational_normal_certification wfΣ hInj
+      _ _ _ _ _ _ ht hAs hn) as left.
+    pose proof (computational_normal_certification wfΣ hInj
+      _ _ _ _ _ _ hu hBs hm) as right.
+    exact (normal_derivation_comparison_sound wfΣ _ left
+      Γ Γ t u A B m nA mA s s' A
+      (normal_ctx_bridge_refl (typing_wf_local ht)) left right equal ht).
+  - intros _. exact (normal_derivation_joinable_comparison terms types ht hu hAs hBs hn hm).1.
+Qed.
+End ReductionEquivalence.
 
 
 (** The type-valued fragment now includes neutral applications rooted at
