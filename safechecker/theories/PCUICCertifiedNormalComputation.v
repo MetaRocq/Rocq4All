@@ -1,10 +1,10 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Structural translation of certified deep normalization
 
-    Assuming [CertifiedTypeComputation], the type bridge supplies additional
-    inferred-type certificates. All other recursive calls follow existing
-    certified premises. Auxiliary walks carry relevance and branch constraints
-    from the enclosing well-typed source. *)
+    Head and deep judgments are translated in one certificate induction.
+    Neutral translations receive their inferred-type cache from the caller.
+    The type bridge supplies the remaining caches for projections and spines.
+    Auxiliary walks carry relevance and branch constraints from the source. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -22,8 +22,9 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICComputationalNormalCertification.
 From MetaRocq.PCUIC.Conversion Require PCUICNormalComplete.
 From MetaRocq.SafeChecker Require Import PCUICCertifiedHeadComputation
-  PCUICNormalizationCertificateTypes PCUICNormalizationCompleteness.
-From Stdlib Require Import ssreflect ssrbool.
+  PCUICNormalizationCertificateTypes PCUICNormalizationCompleteness
+  PCUICNormalizationNeutralFuel.
+From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 Import ComputationalSoundness ComputationalComparison ComputationalCertification.
@@ -85,12 +86,20 @@ Proof.
   intros d valid. exact (computational_lift_relevance valid).
 Qed.
 
-Definition computational_type_cache Γ A s (typed : typing Σ Γ A (tSort s)) :
-  {n : normal_form & deep_type Σ Γ A n s}.
+Definition computational_sort_cache Γ s S
+    (typed : typing Σ Γ (tSort s) (tSort S))
+    (equal : normal_sort_eqb Σ S (Sort.super s) = true) :
+    deep_type Σ Γ (tSort s) (nfSort s) S.
 Proof.
-  destruct (certified_type_normalization wfΣ hNorm Γ A s typed) as [n cert].
-  exists n. exact (type_bridge _ _ _ _ _ cert typed).
+  eapply dn_type_red.
+  - eapply dn_red_type; [apply dn_red_refl|apply dn_whnf_sort].
+  - eapply dn_type_sort; [exact (typing_sort_wf wfΣ typed)|
+      exact (typing_wf_sort wfΣ typed)|exact equal].
 Defined.
+
+Lemma computational_red_term_whnf Γ t u A s (red : deep_red_term Σ Γ t u A s) :
+  whnf Σ Γ u.
+Proof. unfold deep_red_term in red. depelim red. assumption. Qed.
 
 Definition certified_deep_computation (j : C.normalization_judgment) : Type :=
   match j with
@@ -98,7 +107,8 @@ Definition certified_deep_computation (j : C.normalization_judgment) : Type :=
   | C.nj_type_whnf Γ A n s => deep_type_whnf Σ Γ A n s
   | C.nj_normal Γ t n A nA s => deep_normal Σ Γ t n A nA s
   | C.nj_normal_whnf Γ t n A nA s => whnf Σ Γ t -> deep_normal_whnf Σ Γ t n A nA s
-  | C.nj_neutral Γ t n A s => deep_neutral Σ Γ t n A s
+  | C.nj_neutral Γ t n A s =>
+      forall nA, deep_type Σ Γ A nA s -> deep_neutral Σ Γ t n A s
   | C.nj_spine Γ h T args n T' => typing Σ Γ h T -> deep_spine Σ Γ h T args n T'
   | C.nj_args Γ args Δ n => All computational_decl_relevance Δ -> deep_args Σ Γ args Δ n
   | C.nj_context Γ Δ n => All computational_decl_relevance Δ -> deep_context Σ Γ Δ n
@@ -107,7 +117,7 @@ Definition certified_deep_computation (j : C.normalization_judgment) : Type :=
       deep_branches Σ Γ ci md id p k ctors brs n
   | C.nj_mfix Γ Ξ ds n =>
       All (fun d => isSortRel d.(dsort) d.(dname).(binder_relevance)) ds -> deep_mfix Σ Γ Ξ ds n
-  | _ => unit
+  | _ => certified_head_computation (Σ := Σ) j
   end.
 
 Lemma computational_case_constraints Γ ci p ps md id indices predctx :
@@ -118,10 +128,74 @@ Proof. intro side. destruct side. constructor; assumption. Qed.
 Lemma certified_deep_derivation_computation j (cert : C.certified_derivation Σ j) :
   certified_deep_computation j.
 Proof.
-  induction cert; cbn [certified_deep_computation] in *; try exact tt.
+  induction cert; cbn [certified_deep_computation certified_head_computation] in *;
+    try exact tt.
+  all: try solve [
+    match goal with
+    | |- forall T, typing _ _ _ T -> whred1 _ _ _ _ => idtac
+    | |- forall T, typing _ _ _ T -> whred _ _ _ _ => idtac
+    | |- forall T, typing _ _ _ T -> whne _ _ _ => idtac
+    | |- forall T, typing _ _ _ T -> whnf _ _ _ => idtac
+    | |- deep_red_type _ _ _ _ _ => idtac
+    | |- deep_red_term _ _ _ _ _ _ => idtac
+    end; intros; econstructor; eauto].
+  all: try (match goal with
+    | |- forall T, typing _ _ _ T -> _ => intros resultType source
+    end).
   all: try (intro normal).
+  - eapply dn_iota; try eassumption.
+    exact (certified_constructor_instance wfΣ hInj _ _ _ _ _ _ _ t).
+  - set (data := computational_case_data wfΣ _ _ _ _ _ d).
+    pose proof (certification_case_data_typing_from_source wfΣ data d.(C.ic_case_typing)) as sorted.
+    change (whred1 Σ Γ (tCase ci p c brs) (ic_reduct data)).
+    eapply dn_iota_irrel with (nl := nl) (nr := nr).
+    + exact (certified_type_computation_at_sort wfΣ hNorm hInj _ _ _ _ _ cert1 IHcert1 sorted.2.2.2.2.1).
+    + exact (certified_type_computation_at_sort wfΣ hNorm hInj _ _ _ _ _ cert2 IHcert2 sorted.2.2.2.2.2).
+    + exact e.
+  - destruct (annotated_mkApps_argument source e1) as [argument sorted].
+    eapply dn_fix; try eassumption.
+    exact (certified_argument_relevance wfΣ hNorm hInj _ _ _ _ t0 argument sorted i).
+  - assert (selected : nth_error (pre ++ a :: suffix) narg = Some a).
+    { rw -e0 nth_error_app2; [lia|]. rw Nat.sub_diag. reflexivity. }
+    destruct (annotated_mkApps_argument source selected) as [argument sorted].
+    eapply dn_fix_arg; try eassumption.
+    + exact (certified_argument_relevance wfΣ hNorm hInj _ _ _ _ t argument sorted i).
+    + exact (IHcert _ argument).
+  - destruct (inversion_App_parts source) as [binder [body [function argument]]].
+    apply dn_step_app. exact (IHcert _ function).
+  - eapply dn_step_case; [exact d|exact e|exact (IHcert _ t)].
+  - destruct (annotated_projection_inversion source) as [md [id [cd [pd [hd [cu [scrutinee rest]]]]]]].
+    apply dn_step_proj. exact (IHcert _ scrutinee).
+  - pose proof (IHcert1 _ source) as step.
+    apply (dn_red_step Σ Γ t u v step).
+    exact (IHcert2 _ (computation_step_sound wfΣ hInj step source).1).
+  - destruct (inversion_App_parts source) as [binder [body [function argument]]].
+    apply dn_whne_app; [exact (IHcert _ function)|exact e].
+  - eapply dn_whne_case; [exact d|exact e|exact (IHcert _ t)].
+  - set (data := computational_case_data wfΣ _ _ _ _ _ d).
+    pose proof (certification_case_data_typing_from_source wfΣ data d.(C.ic_case_typing)) as sorted.
+    eapply dn_whne_case_irrel with (d := data) (nl := nl) (nr := nr).
+    + exact (certified_type_computation_at_sort wfΣ hNorm hInj _ _ _ _ _ cert1 IHcert1 sorted.2.2.2.2.1).
+    + exact (certified_type_computation_at_sort wfΣ hNorm hInj _ _ _ _ _ cert2 IHcert2 sorted.2.2.2.2.2).
+    + exact e.
+  - destruct (annotated_projection_inversion source) as [md [id [cd [pd [hd [cu [scrutinee rest]]]]]]].
+    apply dn_whne_proj. exact (IHcert _ scrutinee).
+  - destruct (nth_error args narg) as [annot|] eqn:selected.
+    + rw nth_error_map selected in e0. noconf e0.
+      destruct (annotated_mkApps_argument source selected) as [argument sorted].
+      eapply dn_whne_fix_stuck; [exact e| |exact (IHcert _ argument)].
+      rw nth_error_map selected. reflexivity.
+    + rw nth_error_map selected in e0. discriminate.
+  - destruct (annotated_mkApps_argument source e0) as [argument sorted].
+    eapply dn_whne_fix_irrel; try eassumption.
+    exact (certified_argument_relevance wfΣ hNorm hInj _ _ _ _ t argument sorted i).
+  - apply dn_whnf_ne. exact (IHcert _ source).
+  - apply dn_red_type; [exact (IHcert1 _ t)|].
+    exact (IHcert2 _ (computation_red_sound wfΣ hInj (IHcert1 _ t) t).1).
+  - apply dn_red_term; [exact (IHcert1 _ t1)|].
+    exact (IHcert2 _ (computation_red_sound wfΣ hInj (IHcert1 _ t1) t1).1).
   - eapply dn_type_red.
-    + exact (certified_red_type_computation wfΣ hNorm hInj type_bridge _ _ _ _ cert1).
+    + exact IHcert1.
     + exact IHcert2.
   - eapply dn_type_sort; [exact (typing_sort_wf wfΣ t)|exact (typing_wf_sort wfΣ t)|exact e].
   - eapply dn_type_prod; [exact (typing_wf_sort wfΣ t)| |exact e|exact IHcert1|exact IHcert2].
@@ -129,15 +203,15 @@ Proof.
   - eapply dn_type_ind; [exact d|exact (annotated_ind_instance d t)|exact (typing_wf_sort wfΣ t)|exact e|].
     apply IHcert. apply All_rev.
     exact (computational_context_relevances (conv_boundary_ind_telescope (typing_wf_local t) d (annotated_ind_instance d t)).1).
-  - eapply dn_type_neutral; [exact (typing_wf_sort wfΣ t)|exact e0| |exact IHcert2|exact e].
-    exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert1 t).
+  - eapply dn_type_neutral; [exact (typing_wf_sort wfΣ t)|exact e0| | |exact e].
+    + exact (IHcert1 _ t).
+    + apply (IHcert2 (nfSort s')).
+      exact (computational_sort_cache Γ s' S
+        (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert2) e0).
   - eapply dn_normal_red.
-    + exact (certified_red_type_computation wfΣ hNorm hInj type_bridge _ _ _ _ cert1).
-    + exact (certified_red_term_computation wfΣ hNorm hInj type_bridge _ _ _ _ _ cert2).
-    + apply IHcert3. depelim cert2.
-      exact (certified_whnf_computation wfΣ hNorm hInj type_bridge _ _ _ cert2_2
-        (computation_red_sound wfΣ hInj
-          (certified_whred_computation wfΣ hNorm hInj type_bridge _ _ _ _ cert2_1 t2) t2).1).
+    + exact IHcert1.
+    + exact IHcert2.
+    + apply IHcert3. exact (computational_red_term_whnf _ _ _ _ _ IHcert2).
     + exact e.
   - apply dn_normal_proof. exact IHcert.
   - eapply dn_normal_sort; [exact (typing_sort_wf wfΣ t)|exact IHcert|exact e].
@@ -158,20 +232,22 @@ Proof.
   - eapply dn_normal_cofix; try eassumption.
     + apply IHcert2. eapply computational_mfix_relevances; eassumption.
     + apply IHcert3. eapply type_CoFix; try eassumption. exact (typing_wf_local t).
-  - eapply dn_normal_neutral; eassumption.
-  - destruct (computational_type_cache _ _ _ t) as [nA cache].
+  - pose proof (IHcert2 nA' IHcert3) as neutral.
+    eapply dn_normal_neutral; eassumption.
+  - intro cache.
     eapply dn_neutral_rel; [exact e|exact e0| |exact cache].
-    exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert
-      (type_Rel Σ Γ i decl (typing_wf_local t) e)).
-  - destruct (computational_type_cache _ _ _ t0) as [nA cache].
+    exact (IHcert _ (type_Rel Σ Γ i decl (typing_wf_local t) e)).
+  - intro cache.
     eapply dn_neutral_const; [exact d| | |exact cache].
     + destruct (inversion_Const_parts t) as [decl0 [d0 instance]].
       pose proof d as hd. pose proof d0 as hd'.
       unshelve eapply declared_constant_to_gen in hd; tea.
       unshelve eapply declared_constant_to_gen in hd'; tea.
       pose proof (declared_constant_inj _ _ hd hd') as same. subst decl0. exact instance.
-    + exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert t).
-  - pose proof (C.neutral_app_function_typing l cert2 cert4 c) as function.
+    + exact (IHcert _ t).
+  - intro cache.
+    pose proof (IHcert2 nTf IHcert6) as head.
+    pose proof (C.neutral_app_function_typing l cert2 cert4 c) as function.
     pose proof (type_Prod Σ Γ na A B sA sB l
       (C.deep_type_has_type Σ _ _ _ _ cert4)) as sortedProduct.
     assert (product : C.deep_type Σ Γ (tProd na sA sB A B)
@@ -184,32 +260,37 @@ Proof.
       (chain_cons (existT _ (Sort.sort_of_product sA sB) c)
         (chain_nil Σ Γ (tProd na sA sB A B))) _ _ _ _ cert6 product) as agrees.
     eapply dn_neutral_app; try eassumption.
-    + apply (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ (B{0 := a}) cert1).
+    + apply (IHcert1 (B{0 := a})).
       eapply type_App; [exact l| |exact function|].
       * exact (C.deep_type_has_type Σ _ _ _ _ cert4).
       * exact (C.deep_normal_soundness Σ _ _ _ _ _ _ cert5).
     + exact (computational_lift_relevance l).
     + exact (typing_wf_sort wfΣ (C.deep_type_has_type Σ _ _ _ _ cert6)).
-  - destruct (certified_type_normalization wfΣ hNorm Γ Tc src
+  - intro outputCache.
+    destruct (certified_type_normalization wfΣ hNorm Γ Tc src
       (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert4)) as [nTc cache].
     pose proof (certified_type_chain_agreement wfΣ hNorm hInj hApp Γ _ _
       (typing_unique wfΣ Γ c _ _ t (C.normal_derivation_typing Σ _ cert4)) _ _ _ _ cert2 cache) as agrees.
+    pose proof (type_bridge _ _ _ _ _ cache
+      (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert4)) as inferredCache.
+    pose proof (IHcert4 nTc inferredCache) as scrutinee.
     assert (typedProjection : typing Σ Γ (tProj p u params s c)
       (subst0 (c :: List.rev params) pdecl.(proj_type)@[u])).
     { eapply type_Proj; [exact d|exact c0|exact t|exact e|
       exact (C.normal_derivation_typing Σ _ cert3)|exact (C.deep_type_has_type Σ _ _ _ _ cert5)|exact c1]. }
     eapply dn_neutral_proj; try eassumption.
-    + exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert1 typedProjection).
+    + exact (IHcert1 _ typedProjection).
     + apply IHcert3. apply All_rev.
       pose proof (conv_boundary_cstr_telescope (typing_wf_local t) (declared_projection_constructor' d) c0) as local.
       unfold cstr_telescope in local. rw app_context_assoc in local.
       exact (computational_context_relevances (All_local_env_app_inv local).1).
-    + exact (type_bridge _ _ _ _ _ cache (certified_neutral_type_sorting wfΣ _ _ _ _ _ cert4)).
-  - assert (constraints : normal_case_constraints Σ ci p ps mdecl idecl).
+  - intro cache.
+    pose proof (IHcert7 nTc IHcert8) as scrutinee.
+    assert (constraints : normal_case_constraints Σ ci p ps mdecl idecl).
     { eapply computational_case_constraints; eassumption. }
     pose proof (ncc_sort _ _ _ _ _ _ constraints) as sortEqual. subst ps.
     eapply dn_neutral_case; try eassumption.
-    + exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert1 t).
+    + exact (IHcert1 _ t).
     + apply IHcert2. apply All_rev.
       pose proof (C.normal_derivation_type_sorting Σ _ cert6) as typedInd.
       exact (computational_context_relevances (conv_boundary_ind_telescope
@@ -218,14 +299,15 @@ Proof.
       exact (computational_context_relevances (typing_wf_local (C.deep_type_has_type Σ _ _ _ _ cert4))).
     + apply IHcert5.
       destruct c1 as [_ inputs]. exact inputs.
-  - set (data := computational_case_data wfΣ _ _ _ _ _ d).
+  - intro cache.
+    set (data := computational_case_data wfΣ _ _ _ _ _ d).
     pose proof (certification_case_data_typing_from_source wfΣ data d.(C.ic_case_typing)) as sorted.
     assert (constraints : normal_case_constraints Σ ci p ps d.(C.ic_mdecl) d.(C.ic_idecl)).
     { eapply computational_case_constraints; eassumption. }
     pose proof (ncc_sort _ _ _ _ _ _ constraints) as sortEqual. subst ps.
     eapply dn_neutral_case_irrel with (d := data); try eassumption.
-    + exact (type_bridge _ _ _ _ _ cert1 sorted.2.2.2.2.1).
-    + exact (type_bridge _ _ _ _ _ cert2 sorted.2.2.2.2.2).
+    + exact (certified_type_computation_at_sort wfΣ hNorm hInj _ _ _ _ _ cert1 IHcert1 sorted.2.2.2.2.1).
+    + exact (certified_type_computation_at_sort wfΣ hNorm hInj _ _ _ _ _ cert2 IHcert2 sorted.2.2.2.2.2).
     + apply IHcert3. apply All_rev.
       exact (computational_context_relevances (conv_boundary_ind_telescope
         (typing_wf_local d.(C.ic_case_typing)) d.(C.ic_declared)
@@ -239,7 +321,8 @@ Proof.
       assert (branch : nth_error brs 0 = Some d.(C.ic_branch)).
       { exact (f_equal (fun bs => nth_error bs 0) d.(C.ic_one_branch)). }
       constructor; [exact (All2i_nth_error inputs ctor branch)|constructor].
-  - assert (constraints : normal_case_constraints Σ ci p ps mdecl idecl).
+  - intro cache.
+    assert (constraints : normal_case_constraints Σ ci p ps mdecl idecl).
     { eapply computational_case_constraints; eassumption. }
     eapply dn_neutral_case_empty; try eassumption.
     + apply IHcert1. apply All_rev.
@@ -247,13 +330,16 @@ Proof.
         (typing_wf_local t) d (annotated_scrutinee_instance d t0)).1).
     + apply IHcert2.
       exact (computational_context_relevances (typing_wf_local (C.deep_type_has_type Σ _ _ _ _ cert3))).
-  - destruct (computational_type_cache _ _ _ t0) as [nA cache].
+  - intro cache.
     eapply dn_neutral_fix; try eassumption.
-    + exact (certified_whne_computation wfΣ hNorm hInj type_bridge _ _ _ cert1 t).
+    + exact (IHcert1 _ t).
     + apply IHcert2. eapply computational_mfix_relevances; eassumption.
     + apply IHcert3. eapply type_Fix; try eassumption. exact (typing_wf_local t).
-  - eapply dn_neutral_red; [exact IHcert1|].
-    exact (certified_red_type_computation wfΣ hNorm hInj type_bridge _ _ _ _ cert2).
+  - intro cache.
+    pose proof IHcert2 as red.
+    eapply dn_neutral_red; [|exact red].
+    apply (IHcert1 normal).
+    exact (computational_type_before_reduction Γ A A' s normal red cache).
   - apply dn_spine_nil.
   - destruct (certified_inferred_product_cache wfΣ hNorm hInj hApp
       Γ h T a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod)
@@ -288,6 +374,11 @@ Proof.
   - apply dn_mfix_nil.
   - depelim normal. eapply dn_mfix_cons; try eassumption. exact (IHcert3 normal).
 Qed.
+
+Corollary certified_neutral_computation Γ t n A s nA
+    (cert : C.deep_neutral Σ Γ t n A s) (cache : deep_type Σ Γ A nA s) :
+    deep_neutral Σ Γ t n A s.
+Proof. exact (certified_deep_derivation_computation _ cert nA cache). Qed.
 
 Corollary certified_normal_computation Γ t n A nA s
     (cert : C.deep_normal Σ Γ t n A nA s) : deep_normal Σ Γ t n A nA s.
