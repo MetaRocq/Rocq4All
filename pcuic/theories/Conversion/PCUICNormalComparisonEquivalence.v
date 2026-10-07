@@ -38,6 +38,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
   PCUICNormalCertificate PCUICNormalFormEquality PCUICNormalInjectivity
   PCUICNormalSound PCUICNormalComplete PCUICNormalAppInjectivity PCUICNormalCaseComplete
   PCUICNormalStructuralComplete PCUICNormalReductionComplete PCUICNormalCongruenceComplete
+  PCUICNormalFixCongruenceComplete
   PCUICComputationalNormalSound
   PCUICComputationalNormalComparison PCUICComputationalNormalCertification.
 
@@ -233,6 +234,38 @@ Proof.
       (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral _ ht)
       (ComputationalCertification.computational_derivation_certification wfΣ hInj neutral' _ hu)
       sorted sorted' left right).
+Qed.
+(** Cofixpoint values with shared annotations and joinable bodies and
+    arguments compare using the certified block and spine judgments. *)
+Theorem normal_derivation_cofix_reduction_congruence_comparison_iff
+    {Γ defs defs' idx args args' nds mds nargs margs A B nA mA s s'}
+    (blocks : All2 (mfix_entry_reduction_congruence Σ Γ (fix_context defs)) defs defs')
+    (spines : All2 (spine_entry_reduction_congruence Σ Γ) args args')
+    (ht : typing Σ Γ (mkApps (tCoFix defs idx) args) A)
+    (hu : typing Σ Γ (mkApps (tCoFix defs' idx) args') B)
+    (hAs : typing Σ Γ A (tSort s)) (hBs : typing Σ Γ B (tSort s'))
+    (hn : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (mkApps (tCoFix defs idx) args)
+        (nfCoFix idx nds nargs) A nA s))
+    (hm : PCUICDeepNormal.normal_derivation Σ
+      (PCUICDeepNormal.nj_normal Γ (mkApps (tCoFix defs' idx) args')
+        (nfCoFix idx mds margs) B mA s')) :
+  (normal_form_eqb Σ (nfCoFix idx nds nargs) (nfCoFix idx mds margs) = true) <~>
+  cumulSpec0 typing Σ Γ Conv
+    (mkApps (tCoFix defs idx) args) (mkApps (tCoFix defs' idx) args') A.
+Proof.
+  pose proof (computational_normal_certification wfΣ hInj
+    _ _ _ _ _ _ ht hAs hn) as left.
+  pose proof (computational_normal_certification wfΣ hInj
+    _ _ _ _ _ _ hu hBs hm) as right.
+  split.
+  - intro equal.
+    exact (normal_derivation_comparison_sound wfΣ _ left
+      Γ Γ _ _ A B _ nA mA s s' A
+      (normal_ctx_bridge_refl (typing_wf_local ht)) left right equal ht).
+  - intros _.
+    exact (normal_cofix_reduction_congruence_comparison wfΣ hNorm hInj
+      blocks spines left right).
 Qed.
 End NeutralReductionCongruenceEquivalence.
 
