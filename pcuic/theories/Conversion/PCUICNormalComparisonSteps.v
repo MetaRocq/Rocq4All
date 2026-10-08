@@ -1006,15 +1006,14 @@ Qed.
 
 (** For non-record constructors, the argument certificates use the declared
     telescope. Its two instantiations need not have equal annotations. *)
-Theorem construct_nonrecord_declarative_comparison_step
+Theorem construct_nonrecord_field_comparison_step
     (injective : Property1 Σ)
     {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
   cumulSpec0 typing Σ Γ Conv
     (tConstruct i ctor u args) (tConstruct i ctor u' args') T ->
-  cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
-    Γ args args' (List.rev (cstr_telescope i md cd u)) ->
+  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args' ->
   deep_normal_whnf Σ Γ (tConstruct i ctor u args)
     (nfConstruct i ctor (normal_instance u) n) A nA s ->
   deep_normal_whnf Σ Δ (tConstruct i ctor u' args')
@@ -1039,10 +1038,32 @@ Proof.
   destruct (declared_constructor_inj dg dl) as [<- [<- <-]].
   destruct (declared_constructor_inj dg dr) as [<- [<- <-]].
   pose proof (args_declarative_comparison_step termsComplete bridge
-    (cumul_ctx_inst_All2 agreement) formsL formsR
+    agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
+Qed.
+
+Theorem construct_nonrecord_declarative_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor u' args') T ->
+  cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
+    Γ args args' (List.rev (cstr_telescope i md cd u)) ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor u' args')
+    (nfConstruct i ctor (normal_instance u') m) B mA s' ->
+  nf_size (nfConstruct i ctor (normal_instance u) n) <= bound ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor (normal_instance u') m) = true.
+Proof.
+  intros termsComplete bridge declaration nonrecord converted agreement left right smaller.
+  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
+    declaration nonrecord converted (cumul_ctx_inst_All2 agreement) left right smaller).
 Qed.
 
 (** A generated discriminator supplies the tag equality needed by the
@@ -1079,8 +1100,8 @@ Proof.
     declaration nonrecord converted agreement left right smaller).
 Qed.
 
-(** For these families the discriminator is built directly from declarations;
-    argument conversion is still needed for the recursive field comparison. *)
+(** Both tags and field conversions are recovered by generated observers
+    from the declarations and constructor conversion. *)
 Theorem unindexed_construct_nonrecord_declarative_comparison_step
     (injective : Property1 Σ)
     {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
@@ -1094,8 +1115,6 @@ Theorem unindexed_construct_nonrecord_declarative_comparison_step
   is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
   cumulSpec0 typing Σ Γ Conv
     (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
-  cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
-    Γ args args' (List.rev (cstr_telescope i md cd u)) ->
   deep_normal_whnf Σ Γ (tConstruct i ctor u args)
     (nfConstruct i ctor (normal_instance u) n) A nA s ->
   deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
@@ -1105,11 +1124,18 @@ Theorem unindexed_construct_nonrecord_declarative_comparison_step
     (nfConstruct i ctor' (normal_instance u') m) = true.
 Proof.
   intros termsComplete bridge declaration nonrecord relevant noParameters noIndices fields
-    finite allowed converted agreement left right smaller.
+    finite allowed converted left right smaller.
   pose proof (unindexed_constructor_tags_equal injective declaration relevant
     noParameters noIndices fields finite nonrecord allowed converted) as tags.
   subst ctor'.
-  exact (construct_nonrecord_declarative_comparison_step injective termsComplete bridge
+  pose proof (observer_tag_elimination_any _ allowed) as unrestricted.
+  assert (fieldElimination : forall field d, nth_error cd.(cstr_args) field = Some d ->
+    is_allowed_elimination id.(ind_kelim) d.(decl_sort)@[u] ×
+    is_allowed_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])).
+  { intros field d atField. rw unrestricted. split; reflexivity. }
+  pose proof (unindexed_constructor_arguments_convert injective declaration relevant
+    noParameters noIndices fields finite nonrecord fieldElimination converted) as agreement.
+  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
     declaration nonrecord converted agreement left right smaller).
 Qed.
 
