@@ -15,7 +15,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalRenaming PCUICNormalFormEquality
   PCUICNormalComplete PCUICNormalInjectivity PCUICNormalStructuralComplete
-  PCUICNormalReductionComplete PCUICNormalValueInjectivity PCUICAlphaCase.
+  PCUICNormalReductionComplete PCUICNormalValueInjectivity PCUICConstructorObserver PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TypingCertificates.
@@ -1043,6 +1043,40 @@ Proof.
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
+Qed.
+
+(** A generated discriminator supplies the tag equality needed by the
+    constructor comparison step. Argument conversion along the declared
+    telescope remains an explicit premise. *)
+Theorem construct_nonrecord_case_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T
+      ci p brs oldT} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  id.(ind_relevance) = Relevant -> ci.(ci_ind) = i ->
+  typing Σ Γ (tCase ci p (tConstruct i ctor u args) brs) oldT ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
+  cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
+    Γ args args' (List.rev (cstr_telescope i md cd u)) ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
+    (nfConstruct i ctor' (normal_instance u') m) B mA s' ->
+  nf_size (nfConstruct i ctor (normal_instance u) n) <= bound ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor' (normal_instance u') m) = true.
+Proof.
+  intros termsComplete bridge declaration nonrecord relevant family
+    typed allowed converted agreement left right smaller.
+  subst i.
+  pose proof (constructor_tags_equal_from_case injective
+    (proj1 declaration) relevant typed allowed converted) as tags.
+  subst ctor'.
+  exact (construct_nonrecord_declarative_comparison_step injective termsComplete bridge
+    declaration nonrecord converted agreement left right smaller).
 Qed.
 
 (** The sort stored in an inductive type certificate establishes relevance
