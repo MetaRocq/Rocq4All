@@ -14,7 +14,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalRenaming PCUICNormalFormEquality
   PCUICNormalComplete PCUICNormalInjectivity PCUICNormalStructuralComplete
-  PCUICNormalReductionComplete PCUICAlphaCase.
+  PCUICNormalReductionComplete PCUICNormalValueInjectivity PCUICAlphaCase.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Import TypingCertificates.
@@ -744,10 +744,12 @@ Qed.
 (** For non-record constructors, the argument certificates use the declared
     telescope. Its two instantiations need not have equal annotations. *)
 Theorem construct_nonrecord_declarative_comparison_step
-    {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s'} :
+    (injective : Property1 Σ)
+    {bound Γ Δ i ctor u u' args args' md id cd n m A B nA mA s s' T} :
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
-  cmp_universe_instance (compare_universe Σ Conv) u u' ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor u' args') T ->
   cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
     Γ args args' (List.rev (cstr_telescope i md cd u)) ->
   deep_normal_whnf Σ Γ (tConstruct i ctor u args)
@@ -758,8 +760,9 @@ Theorem construct_nonrecord_declarative_comparison_step
   normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
     (nfConstruct i ctor (normal_instance u') m) = true.
 Proof.
-  intros termsComplete bridge declaration nonrecord instances agreement
+  intros termsComplete bridge declaration nonrecord converted agreement
     left right smaller.
+  pose proof (converted_constructor_instances wfΣ injective converted) as instances.
   destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Γ _ A nA s
     i ctor u n md id cd declaration nonrecord left)
     as (ar & mdL & idL & cdL & node & declaredL & formsL).
