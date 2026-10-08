@@ -535,29 +535,32 @@ and permission to eliminate into the discriminator's sort, and use `wf Σ`
 and `Property1`.
 
 `unindexed_field_type_observer_typing` constructs a type-valued observer whose
-selected branch returns the type of a field. The field type may depend on
-earlier fields. `unindexed_constructor_field_types_convert` obtains conversion
-of their instantiated types directly from constructor conversion, without
-argument-telescope conversion. The dependent field-value observer is defined;
-`unindexed_field_value_motive_typing`, `unindexed_field_value_selected_branch`,
-and `unindexed_field_value_other_branch` prove its motive and each branch body
-at the nested type observer. Its lifting, substitution, motive-instantiation,
-and selected-field computation lemmas are proved as well. Assembling these
-certificates into the complete case typing derivation and using that derivation
-to recover argument-telescope conversion remain necessary.
+selected branch returns the type of a field, including dependencies on earlier
+fields. `unindexed_constructor_field_types_convert` compares these instantiated
+field types directly from constructor conversion.
 
-For nullary families, `nullary_construct_nonrecord_comparison` closes constructor
-normal-form comparison without recursive comparison, argument conversion, or
-a typed-case premise. `unindexed_construct_nonrecord_declarative_comparison_step`
-handles matching tags for constructors with fields, but still requires their
-argument conversion along the declared telescope.
+`unindexed_field_value_observer_typing` constructs the complete dependent case
+returning the field itself. Its motive is the nested field-type observer;
+beta and iota conversion connect the declared local field variable to that
+motive. `constructor_observer_field_typing` recovers the left field's type,
+recorded sort, and value from constructor typing. These provide the fallback
+type and value in the other branches, without an inhabitant hypothesis.
+`unindexed_constructor_field_values_convert` and
+`unindexed_constructor_arguments_convert` then recover corresponding field
+conversions without assuming argument conversion.
 
-The general discriminator and field-conversion theorems still require a
-typed source case outside the declaration-only construction above.
-Extending declaration-only metadata construction to parameters, indices,
-and local definitions, and constructing dependent field extractors, remain
-necessary for general constructor injectivity. The comparison step still takes
-conversion of constructor arguments along their declared telescope as a premise.
+`unindexed_construct_nonrecord_declarative_comparison_step` now derives both
+constructor tag equality and field conversion. It requires neither a typed
+source case nor conversion along the argument telescope. Its existing tag
+elimination condition implies `IntoAny`, so no extra field-elimination
+hypothesis is required. The recursive term-comparison hypothesis compares the
+smaller field forms. `nullary_construct_nonrecord_comparison` also avoids that
+recursive hypothesis because both spines are empty.
+
+Declaration-only construction still needs extension to parameters, indices,
+and local definitions for general constructor injectivity. Restricted
+elimination and coinductive families require separate arguments. The full
+completeness theorem still takes `CertifiedNeutralAppComparison`.
 
 ## Remaining general proof
 
