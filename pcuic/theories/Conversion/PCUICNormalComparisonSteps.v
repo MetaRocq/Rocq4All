@@ -1079,6 +1079,93 @@ Proof.
     declaration nonrecord converted agreement left right smaller).
 Qed.
 
+(** For these families the discriminator is built directly from declarations;
+    argument conversion is still needed for the recursive field comparison. *)
+Theorem unindexed_construct_nonrecord_declarative_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> id.(ind_indices) = [] ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
+  cumul_ctx_inst (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
+    Γ args args' (List.rev (cstr_telescope i md cd u)) ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
+    (nfConstruct i ctor' (normal_instance u') m) B mA s' ->
+  nf_size (nfConstruct i ctor (normal_instance u) n) <= bound ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor' (normal_instance u') m) = true.
+Proof.
+  intros termsComplete bridge declaration nonrecord relevant noParameters noIndices fields
+    finite allowed converted agreement left right smaller.
+  pose proof (unindexed_constructor_tags_equal injective declaration relevant
+    noParameters noIndices fields finite nonrecord allowed converted) as tags.
+  subst ctor'.
+  exact (construct_nonrecord_declarative_comparison_step injective termsComplete bridge
+    declaration nonrecord converted agreement left right smaller).
+Qed.
+
+(** Nullary constructor comparison needs no recursive comparison premise:
+    the declaration-only discriminator fixes the tag, and both spines are empty. *)
+Theorem nullary_construct_nonrecord_comparison
+    (injective : Property1 Σ)
+    {Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> id.(ind_indices) = [] ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    branchDecl.(cstr_args) = []) ->
+  isCoFinite md.(ind_finite) = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
+    (nfConstruct i ctor' (normal_instance u') m) B mA s' ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor' (normal_instance u') m) = true.
+Proof.
+  intros declaration nonrecord relevant noParameters noIndices noFields finite allowed
+    converted left right.
+  pose proof (nullary_constructor_tags_equal injective declaration relevant
+    noParameters noIndices noFields finite nonrecord allowed converted) as tags.
+  subst ctor'.
+  pose proof (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
+  pose proof (noFields ctor cd (proj2 declaration)) as emptyFields.
+  assert (args = []) as emptyArgs.
+  { pose proof (PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing wfΣ declaration typed) as walk.
+    pose proof (ctx_inst_length walk) as count.
+    rw /cstr_telescope noParameters emptyFields in count. cbn in count.
+    destruct args; [reflexivity|discriminate]. }
+  assert (args' = []) as emptyArgs'.
+  { pose proof (PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing wfΣ declaration typed') as walk.
+    pose proof (ctx_inst_length walk) as count.
+    rw /cstr_telescope noParameters emptyFields in count. cbn in count.
+    destruct args'; [reflexivity|discriminate]. }
+  subst args args'.
+  destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Γ _ A nA s
+    i ctor u n md id cd declaration nonrecord left)
+    as (ar & mdL & idL & cdL & node & declaredL & formsL).
+  destruct (deep_normal_whnf_construct_nonrecord_shape wfΣ Δ _ B mA s'
+    i ctor u' m md id cd declaration nonrecord right)
+    as (ar' & mdR & idR & cdR & node' & declaredR & formsR).
+  noconf node. noconf node'.
+  pose proof (deep_args_nil_form Σ Γ _ n formsL) as ->.
+  pose proof (deep_args_nil_form Σ Δ _ m formsR) as ->.
+  pose proof (converted_constructor_instances wfΣ injective converted) as instances.
+  cbn [normal_form_eqb]. rw !eqb_refl andb_true_r.
+  now apply normal_instance_eqb_spec.
+Qed.
+
 (** The sort stored in an inductive type certificate establishes relevance
     of its declared sort, including at a converted universe instance. *)
 Lemma nonrecord_ind_type_positive {Γ i u args md id n s} :
