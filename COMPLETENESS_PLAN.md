@@ -450,12 +450,41 @@ These composition laws handle an intermediate term whose cofixpoint head
 and component agreements are already known. Recovering this information
 from an arbitrary redex intermediate remains part of head injectivity.
 
-Result-type agreement does not recover constructor tags or field
+Result-type agreement alone does not recover constructor tags or field
 conversions. The constructor comparison step still requires matching tags
 and conversion of the entire constructor argument telescope. Cofixpoint
 index and component injectivity are supplied by the explicitly extended
 `DeclarativeNeutralInjectivity` hypothesis; they have not been derived from
 the concrete kernel rules.
+
+### Constructor injectivity through pattern matching
+
+`converted_constructor_case_results` implements the eliminator argument:
+case congruence compares two matches on convertible constructors, and iota
+on both sides compares their selected branch results. A typing for the left
+match supplies a typing for the right match at the same assigned type.
+`typed_constructor_inductive_instances` derives the universe check needed
+by iota from typing and `Property1`.
+
+`constructor_eliminator_field_conversion` applies this to a branch returning
+one of its assumptions. `iota_red_field` computes the selected field from the
+constructor arguments, so field conversion needs no supplied reduction
+certificate and no neutral-head injectivity. This includes the predecessor
+argument used for natural-number successor injectivity.
+
+`constructor_eliminator_sort_product_no_confusion` instead uses branches
+returning a sort and a product type. `iota_red_constant_branch` computes both
+results, and `Property1` excludes their conversion. This proves the
+type-valued discriminator argument without neutral-head injectivity.
+`constructor_eliminator_neutral_no_confusion` compares the same sort-valued
+branch with a match stuck on a neutral scrutinee; `Property1` separates the
+sort result from the neutral case result.
+
+These lemmas use `wf Σ` and `Property1`, without normalization or certified
+comparison completeness. They require a typed match and its branch metadata;
+constructing the field extractors and type discriminators uniformly from
+general inductive declarations is still needed. The field and constant-branch
+corollaries currently handle branch contexts containing only assumptions.
 
 ## Remaining general proof
 
