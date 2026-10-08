@@ -459,6 +459,25 @@ the concrete kernel rules.
 
 ## Remaining general proof
 
+`conversion_observer_head_agreement` transfers conversion through a typed
+observer application to its certified weak-head results. Its tag and field
+corollaries recover equality of context-variable tags and declarative
+conversion of fields exposed as neutral application arguments. They use
+`wf Σ` and the existing `DeclarativeNeutralInjectivity`, without normalization,
+`Property1`, or certified comparison completeness. Input conversion may use
+any assigned type: application typing supplies the observer's argument type.
+These are local results with explicit reduction witnesses. A general
+constructor-injectivity proof still needs to construct suitable typed
+observers. Restricted elimination and the prohibition on cases over
+coinductive families prevent assuming that such observers always exist.
+
+`cofix_canonical_type_normal_forms_no_confusion` and
+`constructor_canonical_type_normal_forms_no_confusion` exclude conversion
+between a value form and a sort, product, or inductive type form, including
+across converted ambient contexts. The constructor result also covers
+eta-expanded records. These lemmas use `wf Σ` and `Property1`; neither
+normalization nor head injectivity nor child comparison is required.
+
 Removing `CertifiedNeutralAppComparison` still requires comparison of
 arbitrary arguments and heads, including projections, record eta expansion,
 and nonempty irrelevant cases. The relevant case step also needs transport

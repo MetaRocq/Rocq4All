@@ -8,6 +8,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICLiftSubst PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping
+  PCUICAnnotatedTypingBoundary
   PCUICWeakeningTyp PCUICClosedTyp PCUICWfUniverses PCUICSigmaCalculus PCUICGlobalEnv PCUICContextConversionTyp PCUICCases PCUICCtxInst PCUICRenameTyp
   PCUICContextSubst PCUICSubstCongr PCUICSubslet PCUICInstDef PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
@@ -791,6 +792,81 @@ Proof.
     [exact (typing_closed_context typed)|exact convertedAtA|exact rightAtA].
 Qed.
 
+(* A typed observer transfers conversion to its weak-head results. The
+   reduction certificates are witnesses for this particular observer; no
+   existence or completeness principle for observers is assumed. *)
+Lemma conversion_observer_head_agreement
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ na sa sb A B observer a b T U x y X Y sx sy} :
+  typing Σ Γ (tApp na sa sb A B observer a) T ->
+  cumulSpec0 typing Σ Γ Conv a b U ->
+  deep_red_term Σ Γ (tApp na sa sb A B observer a) x X sx ->
+  deep_red_term Σ Γ (tApp na sa sb A B observer b) y Y sy ->
+  declarative_positive_type Σ Γ X ->
+  declarative_opaque_head Σ Γ x -> declarative_opaque_head Σ Γ y ->
+  declarative_neutral_agree Σ Γ x y.
+Proof.
+  intros typed converted reduced reduced' positive opaque opaque'.
+  destruct (inversion_App_parts typed) as [domain [codomain [function argument]]].
+  pose proof
+    (PCUICComputationalNormalSound.ComputationalSoundness.app_argument_comparison_sound
+      wfΣ typed (conversion_retype wfΣ converted argument)) as observed.
+  pose proof (normal_reduct_conversion
+    (normal_ctx_bridge_refl (typing_wf_local typed))
+    reduced reduced' observed) as results.
+  exact (headInjective Γ x y X positive opaque opaque' results).
+Qed.
+
+(** An observer returning distinct context variables distinguishes its
+    inputs. This applies to constructor tags whenever a typed eliminator
+    with these certified reductions is available. *)
+Theorem conversion_observer_tags_equal
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ na sa sb A B observer a b T U i j X Y sx sy} :
+  typing Σ Γ (tApp na sa sb A B observer a) T ->
+  cumulSpec0 typing Σ Γ Conv a b U ->
+  deep_red_term Σ Γ (tApp na sa sb A B observer a) (tRel i) X sx ->
+  deep_red_term Σ Γ (tApp na sa sb A B observer b) (tRel j) Y sy ->
+  declarative_positive_type Σ Γ X ->
+  option_map decl_body (nth_error Γ i) = Some None ->
+  option_map decl_body (nth_error Γ j) = Some None ->
+  i = j.
+Proof.
+  intros typed converted reduced reduced' positive assumptionI assumptionJ.
+  pose proof (conversion_observer_head_agreement headInjective typed converted
+    reduced reduced' positive
+    (doh_neutral Σ Γ _ (dn_whne_rel Σ Γ i assumptionI))
+    (doh_neutral Σ Γ _ (dn_whne_rel Σ Γ j assumptionJ))) as agreement.
+  pose proof (declarative_neutral_rel_left agreement) as same.
+  now injection same.
+Qed.
+
+(** An observer exposing a field as the argument of a neutral application
+    recovers declarative conversion of that field, without comparing deep
+    normal forms. The two result applications may have different cached
+    annotations and function heads. *)
+Theorem conversion_observer_fields_convert
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ na sa sb A B observer a b T U X Y sx sy
+      nf sf rf D C f field ng sg rg E F g field'} :
+  typing Σ Γ (tApp na sa sb A B observer a) T ->
+  cumulSpec0 typing Σ Γ Conv a b U ->
+  deep_red_term Σ Γ (tApp na sa sb A B observer a)
+    (tApp nf sf rf D C f field) X sx ->
+  deep_red_term Σ Γ (tApp na sa sb A B observer b)
+    (tApp ng sg rg E F g field') Y sy ->
+  declarative_positive_type Σ Γ X ->
+  whne Σ Γ (tApp nf sf rf D C f field) ->
+  whne Σ Γ (tApp ng sg rg E F g field') ->
+  cumulSpec0 typing Σ Γ Conv field field' D.
+Proof.
+  intros typed converted reduced reduced' positive neutral neutral'.
+  pose proof (conversion_observer_head_agreement headInjective typed converted
+    reduced reduced' positive
+    (doh_neutral Σ Γ _ neutral) (doh_neutral Σ Γ _ neutral')) as agreement.
+  dependent destruction agreement. assumption.
+Qed.
+
 Lemma normal_lambda_relevant_sort {Γ f A nA S r sa sb nD nC nf} :
   deep_normal Σ Γ f (nfLambda r sa sb nD nC nf) A nA S ->
   Sort.is_sprop S = false.
@@ -985,6 +1061,93 @@ Proof.
   apply normal_sort_eqb_spec in e.
   pose proof (compare_sort_relevance Conv _ _ e) as sorts.
   rewrite <- sorts. destruct s; cbn in relevant; try discriminate; reflexivity.
+Qed.
+
+Lemma cofix_whnf_inductive_type {Γ t idx nds nargs A nA s} :
+  deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  ∑ i u args, A = tInd i u args.
+Proof.
+  intro cert. unfold deep_normal_whnf in cert. depelim cert; try discriminate.
+  - do 3 eexists. reflexivity.
+  - match goal with
+    | H : certified_derivation Σ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
+      discriminate impossible
+    end.
+Qed.
+
+Lemma inductive_typed_term_canonical_type_no_confusion
+    (typeInjective : Property1 Σ)
+    {Γ Δ t u i v args m B mA s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  typing Σ Γ t (tInd i v args) ->
+  canonical_type_head m -> deep_normal Σ Δ u m B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u T -> False.
+Proof.
+  intros bridge leftAtInd shape right converted.
+  destruct (normal_canonical_type_certificate shape right) as [R sortedRight].
+  pose proof (normal_ctx_bridge_typing wfΣ bridge
+    (deep_type_has_type Σ _ _ _ _ sortedRight)) as rightAtSort.
+  destruct (annotated_typing_boundary leftAtInd) as [si sortedInd].
+  destruct (annotated_typing_boundary rightAtSort) as [sr sortedSort].
+  pose proof (converted_types_agree wfΣ typeInjective converted leftAtInd
+    rightAtSort sortedInd sortedSort
+    (dn_whnf_ind Σ Γ i v args) (dn_whnf_sort Σ Γ R)) as agreement.
+  destruct (deep_ind_agreement_left agreement)
+    as (v' & args' & md & id & impossible & rest).
+  discriminate impossible.
+Qed.
+
+(** A cofixpoint value inhabits an inductive family, whereas a sort,
+    product, or inductive type inhabits a universe. Type injectivity keeps
+    these forms separate through arbitrary conversion and context changes. *)
+Theorem cofix_canonical_type_normal_forms_no_confusion
+    (typeInjective : Property1 Σ)
+    {Γ Δ t u idx nds nargs m A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  canonical_type_head m -> deep_normal Σ Δ u m B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u T -> False.
+Proof.
+  intros bridge left shape right converted.
+  unfold deep_normal in left. depelim left; try discriminate.
+  destruct (cofix_whnf_inductive_type left3) as (i & v & args & node).
+  subst A'.
+  destruct (normal_derivation_atom_sound wfΣ _ left2) as [typed reduction].
+  exact (inductive_typed_term_canonical_type_no_confusion typeInjective
+    bridge typed shape right converted).
+Qed.
+
+Lemma constructor_whnf_inductive_type {Γ t i ctor v args A nA s} :
+  deep_normal_whnf Σ Γ t (nfConstruct i ctor v args) A nA s ->
+  ∑ j u params, A = tInd j u params.
+Proof.
+  intro cert. unfold deep_normal_whnf in cert. depelim cert; try discriminate.
+  all: try solve [do 3 eexists; reflexivity].
+  match goal with
+  | H : certified_derivation Σ (nj_neutral _ _ (nfConstruct _ _ _ _) _ _) |- _ =>
+    pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
+    discriminate impossible
+  end.
+Qed.
+
+(** The same exclusion covers constructor forms, including eta-expanded
+    records. It does not require constructor-tag or field injectivity. *)
+Theorem constructor_canonical_type_normal_forms_no_confusion
+    (typeInjective : Property1 Σ)
+    {Γ Δ t u i ctor v args m A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfConstruct i ctor v args) A nA s ->
+  canonical_type_head m -> deep_normal Σ Δ u m B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u T -> False.
+Proof.
+  intros bridge left shape right converted.
+  unfold deep_normal in left. depelim left; try discriminate.
+  destruct (constructor_whnf_inductive_type left3) as (j & u' & params & node).
+  subst A'.
+  destruct (normal_derivation_atom_sound wfΣ _ left2) as [typed reduction].
+  exact (inductive_typed_term_canonical_type_no_confusion typeInjective
+    bridge typed shape right converted).
 Qed.
 
 Lemma cofix_whnf_positive_type {Γ t idx nds nargs A nA s} :
