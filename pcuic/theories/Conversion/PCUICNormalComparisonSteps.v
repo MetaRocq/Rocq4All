@@ -969,6 +969,47 @@ Proof.
   now apply normal_instance_eqb_spec.
 Qed.
 
+(** The sort stored in an inductive type certificate establishes relevance
+    of its declared sort, including at a converted universe instance. *)
+Lemma nonrecord_ind_type_positive {Γ i u args md id n s} :
+  declared_inductive Σ i md id -> eta_record id = false ->
+  Sort.is_sprop s = false -> deep_type_whnf Σ Γ (tInd i u args) n s ->
+  declarative_positive_type Σ Γ (tInd i u args).
+Proof.
+  intros declared nonrecord relevant cert. unfold deep_type_whnf in cert. depelim cert.
+  all: try solve [exfalso; now eapply deep_whne_not_ind].
+  pose proof declared as dg. pose proof d as dg'.
+  unshelve eapply declared_inductive_to_gen in dg, dg'; tea.
+  destruct (declared_inductive_inj dg dg') as [<- <-].
+  eapply dpt_ind; [exact declared|exact nonrecord|].
+  apply normal_sort_eqb_spec in e.
+  pose proof (compare_sort_relevance Conv _ _ e) as sorts.
+  rewrite <- sorts. destruct s; cbn in relevant; try discriminate; reflexivity.
+Qed.
+
+Lemma cofix_whnf_positive_type {Γ t idx nds nargs A nA s} :
+  deep_normal_whnf Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  Sort.is_sprop s = false -> declarative_positive_type Σ Γ A.
+Proof.
+  intros cert relevant. unfold deep_normal_whnf in cert. depelim cert; try discriminate.
+  - eapply nonrecord_ind_type_positive; eassumption.
+  - match goal with
+    | H : certified_derivation Σ (nj_neutral _ _ (nfCoFix _ _ _) _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
+      discriminate impossible
+    end.
+Qed.
+
+Lemma cofix_positive_reduct {Γ t idx nds nargs A nA s} :
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  ∑ t' A', deep_red_term Σ Γ t t' A' s ×
+    declarative_positive_type Σ Γ A'.
+Proof.
+  intro cert. unfold deep_normal in cert. depelim cert; try discriminate.
+  exists t', A'. split; [exact cert2|].
+  exact (cofix_whnf_positive_type cert3 e).
+Qed.
+
 (** At a positive type, a cofixpoint spine retains its opaque head during
     normalization: function eta, record eta, and proof erasure are excluded. *)
 Lemma positive_cofix_whnf_form (injective : Property1 Σ)
@@ -1112,29 +1153,28 @@ Theorem cofix_normal_forms_comparison_from_injectivity
     (headInjective : DeclarativeNeutralInjectivity Σ)
     {bound Γ Δ t u idx idx' nds mds nargs margs A B nA mA s s' T} :
   type_comparison_below Σ bound -> term_comparison_below Σ bound ->
-  normal_ctx_bridge Σ Γ Δ -> declarative_positive_type Σ Γ T ->
+  normal_ctx_bridge Σ Γ Δ ->
   cumulSpec0 typing Σ Γ Conv t u T ->
   deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
   deep_normal Σ Δ u (nfCoFix idx' mds margs) B mA s' ->
   nf_size (nfCoFix idx nds nargs) <= bound ->
   normal_form_eqb Σ (nfCoFix idx nds nargs) (nfCoFix idx' mds margs) = true.
 Proof.
-  intros typesComplete termsComplete bridge positive converted left right smaller.
-  destruct (deep_normal_cofix_certificate left)
-    as (defs & decl & args & R & TL & reduced & declared & typed & guard & types & bodies & check & block & spine).
+  intros typesComplete termsComplete bridge converted left right smaller.
+  unfold deep_normal in left. depelim left; try discriminate.
+  pose proof (cofix_whnf_positive_type left3 e) as positive.
+  destruct (deep_normal_whnf_cofix_shape left3)
+    as (defs & decl & args & R & node & declared & guard & types & bodies & check & block & spine).
+  subst t'.
+  pose proof (normal_derivation_typing Σ _ left3) as typed.
   destruct (deep_normal_cofix_certificate right)
     as (defs' & decl' & args' & R' & TR & reduced' & declared' & typed' & guard' & types' & bodies' & check' & block' & spine').
-  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  destruct (normal_derivation_atom_sound wfΣ _ reduced) as [_ leftReduction].
-  pose proof (conversion_retype wfΣ leftReduction
-    (cumul_typing wfΣ _ _ _ _ _ converted).1) as leftAtT.
-  pose proof (conversion_retype wfΣ headsConverted
-    (cumul_typing wfΣ _ _ _ _ _ leftAtT).2) as headsAtT.
+  pose proof (normal_reduct_conversion bridge left2 reduced' converted) as headsConverted.
   destruct (declarative_cofix_spine_left
     (headInjective Γ _ _ _ positive
-      (doh_cofix Σ Γ defs idx args) (doh_cofix Σ Γ defs' idx' args') headsAtT))
-    as (mf & ar & node & blocks & spines).
-  apply mkApps_notApp_inj in node as [heads arguments]; [|reflexivity|reflexivity].
+      (doh_cofix Σ Γ defs idx args) (doh_cofix Σ Γ defs' idx' args') headsConverted))
+    as (mf & ar & headNode & blocks & spines).
+  apply mkApps_notApp_inj in headNode as [heads arguments]; [|reflexivity|reflexivity].
   noconf heads. subst ar.
   pose proof (wf_local_fix_context (typing_wf_local typed) bodies) as wfLeft.
   pose proof (wf_local_fix_context (typing_wf_local typed') bodies') as wfRight.
@@ -1145,6 +1185,103 @@ Proof.
     bridge spines spine spine'
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+Qed.
+
+
+(** At a positive type, an opaque cofixpoint cannot convert to a neutral
+    head. This is the mixed-head branch of declarative injectivity. *)
+Lemma converted_cofix_not_neutral
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ defs idx args u T} :
+  declarative_positive_type Σ Γ T -> whne Σ Γ u ->
+  cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) args) u T -> False.
+Proof.
+  intros positive neutral converted.
+  destruct (declarative_cofix_spine_left
+    (headInjective Γ _ _ _ positive (doh_cofix Σ Γ defs idx args)
+      (doh_neutral Σ Γ u neutral) converted))
+    as (defs' & args' & node & _). subst u.
+  exact (whne_not_mkApps_cofix _ _ _ _ neutral).
+Qed.
+
+Theorem cofix_neutral_normal_forms_no_confusion
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ t u idx nds nargs m A B nA mA s s' T} :
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  neutral_nf m = true -> deep_normal Σ Γ u m B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u T -> False.
+Proof.
+  intros left neutralForm right converted.
+  unfold deep_normal in left. depelim left; try discriminate.
+  pose proof (cofix_whnf_positive_type left3 e) as positive.
+  destruct (deep_normal_whnf_cofix_shape left3)
+    as (defs & decl & args & R & node & rest). subst t'.
+  destruct (deep_normal_neutral_reduction_certificate Σ _ _ _ _ _ _ neutralForm right)
+    as (u' & T' & B' & mA' & sr & reduced & neutral & rest').
+  pose proof (normal_reduct_conversion
+    (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
+    left2 reduced converted) as headsConverted.
+  exact (converted_cofix_not_neutral headInjective positive
+    (normal_derivation_neutral_whne wfΣ neutral) headsConverted).
+Qed.
+
+(** Function eta cannot change a cofixpoint form into a lambda form,
+    even when the ambient contexts and assigned types differ. *)
+Theorem cofix_lambda_normal_forms_no_confusion
+    (typeInjective : Property1 Σ)
+    {Γ Δ t u idx nds nargs r sa sb nD nC nf A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  deep_normal Σ Δ u (nfLambda r sa sb nD nC nf) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u T -> False.
+Proof.
+  intros bridge left right converted.
+  destruct (cofix_positive_reduct left) as (t' & A' & reduced & positive).
+  destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right)
+    as (u' & B' & reduced' & form).
+  destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
+    as (na & Dom & Cod & node & rest). subst B'.
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  eapply (positive_type_not_product wfΣ typeInjective positive).
+  - exact (cumul_typing wfΣ _ _ _ _ _ headsConverted).2.
+  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+Qed.
+
+Lemma proof_form_type_irrelevant {Γ t p A nA s} :
+  deep_normal Σ Γ t (nfProof p) A nA s -> is_irrelevant typing Σ Γ A.
+Proof.
+  intro cert. unfold deep_normal in cert. depelim cert.
+  - unfold deep_normal_whnf in cert3. depelim cert3; try discriminate.
+    match goal with
+    | H : certified_derivation Σ (nj_neutral _ _ (nfProof _) _ _) |- _ =>
+      pose proof (normal_derivation_neutral_nf Σ _ H) as impossible;
+      discriminate impossible
+    end.
+  - exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|reflexivity].
+Qed.
+
+(** Proof erasure cannot identify a cofixpoint form with a proof form.
+    Relevance is recovered from the certificates and transported through
+    the ambient context bridge and the root conversion. *)
+Theorem cofix_proof_normal_forms_no_confusion
+    (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
+    {Γ Δ t u idx nds nargs p A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  deep_normal Σ Δ u (nfProof p) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t u T -> False.
+Proof.
+  intros bridge left right converted.
+  destruct (cofix_positive_reduct left) as (t' & A' & reduced & positive).
+  destruct (normal_derivation_atom_sound wfΣ _ reduced) as [typed reduction].
+  pose proof (conversion_retype wfΣ converted typed) as convertedAtPositive.
+  pose proof (normal_ctx_bridge_typing wfΣ bridge
+    (deep_normal_soundness Σ _ _ _ _ _ _ right)) as rightTyped.
+  destruct (proof_form_type_irrelevant right) as [sp [sorted irrelevant]].
+  eapply (positive_type_not_irrelevant wfΣ typeInjective normalizes positive).
+  - exact (cumul_typing wfΣ _ _ _ _ _ convertedAtPositive).2.
+  - exact rightTyped.
+  - exists sp. split; [exact (normal_ctx_bridge_typing wfΣ bridge sorted)|exact irrelevant].
 Qed.
 
 (** Ordinary neutral applications compare all four children across the
