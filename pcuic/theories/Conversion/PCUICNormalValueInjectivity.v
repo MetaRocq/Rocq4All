@@ -2,7 +2,9 @@
 (** Information about canonical values obtained from declarative conversion.
     Result-type agreement determines the inductive and universe instance of
     a constructor and compares its parameters and result indices. It does
-    not determine the constructor tag or its fields. Coinductive and
+    not determine the constructor tag or its fields. Typed pattern matches
+    recover field conversion and constructor no-confusion by case congruence,
+    iota, and type injectivity. Coinductive and
     non-record scrutinees retain their elimination restrictions through
     arbitrary declarative conversion. *)
 From Equations.Prop Require Import DepElim.
@@ -11,7 +13,9 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICGlobalEnv PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICAnnotatedTypingBoundary PCUICConversionChain
-  PCUICAnnotatedSpine PCUICAnnotatedProjection PCUICWfUniverses PCUICWeakeningEnvTyp.
+  PCUICAnnotatedSpine PCUICAnnotatedProjection PCUICWfUniverses PCUICWeakeningEnvTyp
+  PCUICCases PCUICSigmaCalculus PCUICLiftSubst PCUICClosedTyp
+  PCUICCaseInstantiation PCUICProjectionConversion.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComplete PCUICNormalSound.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
@@ -19,6 +23,36 @@ From Stdlib Require Import ssreflect ssrbool.
 Import TypingCertificates.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+
+(** A branch returning one of its assumptions computes to the corresponding
+    constructor field. Let-bound branch declarations are excluded here. *)
+Lemma iota_red_field npar p args br n field :
+  assumption_context br.(bcontext) -> br.(bbody) = tRel n ->
+  nth_error (List.rev (List.skipn npar args)) n = Some field ->
+  iota_red npar p args br = field.
+Proof.
+  intros assumptions body selected. unfold iota_red. rw body.
+  rw expand_lets_assumption_context.
+  - unfold inst_case_branch_context, inst_case_context.
+    apply assumption_context_subst_ctx.
+    now apply projection_assumption_context_instance.
+  - rw (subst_rel_eq _ 0 n field n selected eq_refl).
+    now rw lift0_id.
+Qed.
+
+Lemma iota_red_constant_branch npar p args br result :
+  assumption_context br.(bcontext) ->
+  br.(bbody) = lift0 (context_assumptions br.(bcontext)) result ->
+  #|args| = (npar + context_assumptions br.(bcontext))%nat ->
+  iota_red npar p args br = result.
+Proof.
+  intros assumptions body arity. unfold iota_red. rw body.
+  rw expand_lets_assumption_context.
+  - unfold inst_case_branch_context, inst_case_context.
+    apply assumption_context_subst_ctx.
+    now apply projection_assumption_context_instance.
+  - apply simpl_subst_k. rw List.length_rev List.length_skipn. lia.
+Qed.
 
 Section ValueInjectivity.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
@@ -413,6 +447,195 @@ Proof.
   intros declared finite converted.
   rw (converted_constructor_cofix_cofinite declared converted) in finite.
   discriminate finite.
+Qed.
+
+(** Typing a constructor at an inductive instance compares that instance
+    with the constructor's own instance. This supplies the universe check
+    needed by iota from declarative type injectivity. *)
+Lemma typed_constructor_inductive_instances {Γ i k u args v params} :
+  typing Σ Γ (tConstruct i k u args) (tInd i v params) ->
+  cmp_universe_instance (compare_universe Σ Conv) u v.
+Proof.
+  intro typed.
+  destruct (constructor_principal_type typed)
+    as (md & id & cd & declared & principal & path).
+  destruct (annotated_typing_boundary principal) as [s sorted].
+  destruct (annotated_typing_boundary typed) as [r sorted'].
+  pose proof
+    (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
+      wfΣ path sorted) as converted.
+  unfold cstr_node_type in sorted, converted.
+  destruct (property1_ind_injective injective Γ i u v _ _ s r s
+    sorted sorted' converted)
+    as (md' & id' & declaration & consistent & consistent' & instances & arguments).
+  exact instances.
+Qed.
+
+(** Iota's universe check is recovered from typing; it is not an extra
+    premise of the eliminator argument. *)
+Lemma constructor_case_iota {Γ ci p k u args brs br md id T} :
+  declared_inductive Σ ci.(ci_ind) md id ->
+  id.(ind_relevance) = Relevant -> nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (iota_red ci.(ci_npar) p args br) T.
+Proof.
+  intros declared relevant selected arity typed.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts typed)
+    as (ps & md' & id' & declared' & motive & scrutinee & side & branches).
+  pose proof (typed_constructor_inductive_instances scrutinee) as instances.
+  eapply PCUICComputationalNormalSound.ComputationalSoundness.iota_step_comparison_injective;
+    [exact wfΣ|exact injective|exact declared|exact relevant|exact selected|exact arity
+    |now apply normal_instance_eqb_spec|exact typed].
+Qed.
+
+(** Pattern matching preserves conversion of constructor scrutinees.
+    Computing both matches therefore compares the selected branch results.
+    Only the left match needs an explicit typing: congruence types the right
+    match at the same assigned type, including for dependent motives. *)
+Theorem converted_constructor_case_results
+    {Γ ci p k k' u u' args args' brs br br' md id T U} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br -> nth_error brs k' = Some br' ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  #|args'| = (ci.(ci_npar) + context_assumptions br'.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ci.(ci_ind) k u args) (tConstruct ci.(ci_ind) k' u' args') U ->
+  cumulSpec0 typing Σ Γ Conv
+    (iota_red ci.(ci_npar) p args br) (iota_red ci.(ci_npar) p args' br') T.
+Proof.
+  intros declared relevant selected selected' arity arity' typed converted.
+  assert (matches : cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (tCase ci p (tConstruct ci.(ci_ind) k' u' args') brs) T).
+  { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
+      wfΣ typed).
+    intros A atA. exact (conversion_retype wfΣ converted atA). }
+  pose proof (constructor_case_iota declared relevant selected arity typed) as left.
+  pose proof (constructor_case_iota declared relevant selected' arity'
+    (cumul_typing wfΣ _ _ _ _ _ matches).2) as right.
+  eapply cumul_Trans; [exact (typing_closed_context typed)|now apply cumul_Sym|].
+  eapply cumul_Trans; [exact (typing_closed_context typed)|exact matches|exact right].
+Qed.
+
+(** A type-valued discriminator reduces constructor no-confusion to type
+    injectivity. It does not need injectivity for neutral term heads. *)
+Corollary constructor_eliminator_type_agreement
+    {Γ ci p k k' u u' args args' brs br br' md id R U} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br -> nth_error brs k' = Some br' ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  #|args'| = (ci.(ci_npar) + context_assumptions br'.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) (tSort R) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ci.(ci_ind) k u args) (tConstruct ci.(ci_ind) k' u' args') U ->
+  whnf Σ Γ (iota_red ci.(ci_npar) p args br) ->
+  whnf Σ Γ (iota_red ci.(ci_npar) p args' br') ->
+  deep_type_ctor_agree Σ Γ Conv
+    (iota_red ci.(ci_npar) p args br) (iota_red ci.(ci_npar) p args' br').
+Proof.
+  intros declared relevant selected selected' arity arity' typed converted normal normal'.
+  pose proof (converted_constructor_case_results declared relevant selected selected'
+    arity arity' typed converted) as results.
+  destruct (cumul_typing wfΣ _ _ _ _ _ results) as [sorted sorted'].
+  exact (injective Γ Conv _ _ R R R normal normal' sorted sorted' results).
+Qed.
+
+(** A predecessor-style match recovers conversion of a selected field of
+    equal constructors. This uses case congruence and iota directly, with
+    no normal-form comparison or neutral-head injectivity premise. *)
+Corollary constructor_eliminator_field_conversion
+    {Γ ci p k u u' args args' brs br md id T U n field field'} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  #|args'| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) T ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ci.(ci_ind) k u args) (tConstruct ci.(ci_ind) k u' args') U ->
+  assumption_context br.(bcontext) -> br.(bbody) = tRel n ->
+  nth_error (List.rev (List.skipn ci.(ci_npar) args)) n = Some field ->
+  nth_error (List.rev (List.skipn ci.(ci_npar) args')) n = Some field' ->
+  cumulSpec0 typing Σ Γ Conv field field' T.
+Proof.
+  intros declared relevant selected arity arity' typed converted assumptions body fieldAt fieldAt'.
+  pose proof (converted_constructor_case_results declared relevant selected selected
+    arity arity' typed converted) as results.
+  rw (iota_red_field _ _ _ _ _ _ assumptions body fieldAt)
+    (iota_red_field _ _ _ _ _ _ assumptions body fieldAt') in results.
+  exact results.
+Qed.
+
+(** A match returning a sort for one constructor and a product type for
+    another distinguishes those constructors by [Property1]. The branch
+    results are computed here, rather than supplied as reduction witnesses. *)
+Theorem constructor_eliminator_sort_product_no_confusion
+    {Γ ci p k k' u u' args args' brs br br' md id R U Q na sa sb A B} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br -> nth_error brs k' = Some br' ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  #|args'| = (ci.(ci_npar) + context_assumptions br'.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) (tSort R) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ci.(ci_ind) k u args) (tConstruct ci.(ci_ind) k' u' args') U ->
+  assumption_context br.(bcontext) -> assumption_context br'.(bcontext) ->
+  br.(bbody) = lift0 (context_assumptions br.(bcontext)) (tSort Q) ->
+  br'.(bbody) = lift0 (context_assumptions br'.(bcontext)) (tProd na sa sb A B) ->
+  False.
+Proof.
+  intros declared relevant selected selected' arity arity' typed converted
+    assumptions assumptions' body body'.
+  pose proof (converted_constructor_case_results declared relevant selected selected'
+    arity arity' typed converted) as results.
+  rw (iota_red_constant_branch _ _ _ _ _ assumptions body arity)
+    (iota_red_constant_branch _ _ _ _ _ assumptions' body' arity') in results.
+  destruct (cumul_typing wfΣ _ _ _ _ _ results) as [sorted sorted'].
+  pose proof (injective Γ Conv _ _ R R R
+    (dn_whnf_sort Σ Γ Q) (dn_whnf_prod Σ Γ na sa sb A B)
+    sorted sorted' results) as agreement.
+  dependent destruction agreement.
+  now eapply deep_whne_not_sort.
+Qed.
+
+(** On a constructor the discriminator computes to a sort; on a neutral
+    scrutinee it remains a neutral case. Type injectivity separates these
+    results, supplying constructor/neutral no-confusion by the same match. *)
+Theorem constructor_eliminator_neutral_no_confusion
+    {Γ ci p k u args brs br md id R U Q neutral} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  nth_error brs k = Some br ->
+  #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) (tSort R) ->
+  cumulSpec0 typing Σ Γ Conv (tConstruct ci.(ci_ind) k u args) neutral U ->
+  whne Σ Γ neutral -> assumption_context br.(bcontext) ->
+  br.(bbody) = lift0 (context_assumptions br.(bcontext)) (tSort Q) ->
+  False.
+Proof.
+  intros declared relevant selected arity typed converted neutralHead assumptions body.
+  assert (matches : cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (tCase ci p neutral brs) (tSort R)).
+  { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
+      wfΣ typed).
+    intros A atA. exact (conversion_retype wfΣ converted atA). }
+  pose proof (constructor_case_iota declared relevant selected arity typed) as reduced.
+  rw (iota_red_constant_branch _ _ _ _ _ assumptions body arity) in reduced.
+  assert (results : cumulSpec0 typing Σ Γ Conv (tSort Q)
+    (tCase ci p neutral brs) (tSort R)).
+  { eapply cumul_Trans;
+      [exact (typing_closed_context typed)|now apply cumul_Sym|exact matches]. }
+  assert (stuck : whne Σ Γ (tCase ci p neutral brs)).
+  { eapply dn_whne_case;
+      [exact declared|exact relevant|exact (cumul_typing wfΣ _ _ _ _ _ converted).2
+      |exact neutralHead]. }
+  destruct (cumul_typing wfΣ _ _ _ _ _ results) as [sorted sorted'].
+  pose proof (injective Γ Conv _ _ R R R
+    (dn_whnf_sort Σ Γ Q) (dn_whnf_ne Σ Γ _ stuck) sorted sorted' results) as agreement.
+  dependent destruction agreement.
+  now eapply deep_whne_not_sort.
 Qed.
 
 End ValueInjectivity.
