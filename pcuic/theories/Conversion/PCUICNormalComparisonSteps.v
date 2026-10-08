@@ -1141,12 +1141,12 @@ Qed.
 
 (** Nullary constructor comparison needs no recursive comparison premise:
     the declaration-only discriminator fixes the tag, and both spines are empty. *)
-Theorem nullary_construct_nonrecord_comparison
+Theorem indexed_nullary_construct_nonrecord_comparison
     (injective : Property1 Σ)
     {Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
   id.(ind_relevance) = Relevant ->
-  md.(ind_params) = [] -> id.(ind_indices) = [] ->
+  md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
   (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
     branchDecl.(cstr_args) = []) ->
   isCoFinite md.(ind_finite) = false ->
@@ -1160,10 +1160,13 @@ Theorem nullary_construct_nonrecord_comparison
   normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
     (nfConstruct i ctor' (normal_instance u') m) = true.
 Proof.
-  intros declaration nonrecord relevant noParameters noIndices noFields finite allowed
+  intros declaration nonrecord relevant noParameters indices noFields finite allowed
     converted left right.
-  pose proof (nullary_constructor_tags_equal injective declaration relevant
-    noParameters noIndices noFields finite nonrecord allowed converted) as tags.
+  assert (fields : forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)).
+  { intros k branchDecl atBranch. rw (noFields k branchDecl atBranch). constructor. }
+  pose proof (indexed_constructor_tags_equal injective declaration relevant
+    noParameters indices fields finite nonrecord allowed converted) as tags.
   subst ctor'.
   pose proof (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
   pose proof (noFields ctor cd (proj2 declaration)) as emptyFields.
@@ -1190,6 +1193,32 @@ Proof.
   pose proof (converted_constructor_instances wfΣ injective converted) as instances.
   cbn [normal_form_eqb]. rw !eqb_refl andb_true_r.
   now apply normal_instance_eqb_spec.
+Qed.
+
+Theorem nullary_construct_nonrecord_comparison
+    (injective : Property1 Σ)
+    {Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> id.(ind_indices) = [] ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    branchDecl.(cstr_args) = []) ->
+  isCoFinite md.(ind_finite) = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
+    (nfConstruct i ctor' (normal_instance u') m) B mA s' ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor' (normal_instance u') m) = true.
+Proof.
+  intros declaration nonrecord relevant noParameters noIndices noFields finite allowed
+    converted left right.
+  exact (indexed_nullary_construct_nonrecord_comparison injective declaration nonrecord
+    relevant noParameters ltac:(rw noIndices; constructor) noFields finite allowed
+    converted left right).
 Qed.
 
 (** The sort stored in an inductive type certificate establishes relevance
@@ -1497,6 +1526,144 @@ Proof.
   cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
 Qed.
 
+
+(** Generated indexed discriminators distinguish constructor tags after
+    reduction, including across converted ambient contexts. *)
+Theorem indexed_constructor_normal_form_tags_equal
+    (injective : Property1 Σ)
+    {Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd ->
+  declared_constructor Σ (i, k') md id cd' ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ v (nfConstruct i k' (normal_instance u') margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T -> k = k'.
+Proof.
+  intros bridge declared declared' relevant noParameters indices fields finite noEta
+    allowed left right converted.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & rest).
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Δ v B mA s'
+    i k' u' margs md id cd' declared' noEta right)
+    as (args' & mdR & idR & cdR & TR & reduced' & rest').
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  exact (indexed_constructor_tags_equal injective declared relevant noParameters
+    indices fields finite noEta allowed headsConverted).
+Qed.
+
+(** For nullary indexed families the discriminator completes comparison
+    of arbitrary source terms; there are no field comparisons to recurse on. *)
+Theorem indexed_nullary_constructor_normal_forms_comparison
+    (injective : Property1 Σ)
+    {Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd ->
+  declared_constructor Σ (i, k') md id cd' ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    branchDecl.(cstr_args) = []) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ v (nfConstruct i k' (normal_instance u') margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T ->
+  normal_form_eqb Σ (nfConstruct i k (normal_instance u) nargs)
+    (nfConstruct i k' (normal_instance u') margs) = true.
+Proof.
+  intros bridge declared declared' relevant noParameters indices noFields finite noEta
+    allowed left right converted.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & declaredL & formsL & typedL).
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Δ v B mA s'
+    i k' u' margs md id cd' declared' noEta right)
+    as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  assert (fields : forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)).
+  { intros j branchDecl atBranch. rw (noFields j branchDecl atBranch). constructor. }
+  pose proof (indexed_constructor_tags_equal injective declared relevant noParameters
+    indices fields finite noEta allowed headsConverted) as tags.
+  assert (emptyArgs : args = []).
+  { pose proof (PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing
+      wfΣ declared typedL) as walk.
+    pose proof (ctx_inst_length walk) as count.
+    rw /cstr_telescope noParameters (noFields k cd (proj2 declared)) in count.
+    cbn in count. destruct args; [reflexivity|discriminate]. }
+  assert (emptyArgs' : args' = []).
+  { pose proof (PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing
+      wfΣ declared' typedR) as walk.
+    pose proof (ctx_inst_length walk) as count.
+    rw /cstr_telescope noParameters (noFields k' cd' (proj2 declared')) in count.
+    cbn in count. destruct args'; [reflexivity|discriminate]. }
+  subst args args' k'.
+  pose proof (deep_args_nil_form Σ Γ _ nargs formsL) as ->.
+  pose proof (deep_args_nil_form Σ Δ _ margs formsR) as ->.
+  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  cbn [normal_form_eqb]. rw !eqb_refl andb_true_r.
+  now apply normal_instance_eqb_spec.
+Qed.
+
+(** A constructor form cannot coincide with a neutral form when its indexed
+    family admits the generated discriminator. *)
+Theorem indexed_constructor_neutral_normal_forms_no_confusion
+    (injective : Property1 Σ)
+    {Γ t v i k u nargs m md id cd A B nA mA s s' T} :
+  declared_constructor Σ (i, k) md id cd ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  neutral_nf m = true -> deep_normal Σ Γ v m B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T -> False.
+Proof.
+  intros declared relevant noParameters indices fields finite noEta allowed
+    left neutralForm right converted.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & rest).
+  destruct (deep_normal_neutral_reduction_certificate Σ _ _ _ _ _ _ neutralForm right)
+    as (v' & T' & B' & mA' & sr & reduced' & neutral & rest').
+  pose proof (normal_reduct_conversion
+    (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
+    reduced reduced' converted) as headsConverted.
+  exact (indexed_constructor_neutral_distinct injective declared relevant noParameters
+    indices fields finite noEta allowed headsConverted
+    (normal_derivation_neutral_whne wfΣ neutral)).
+Qed.
+
+(** Finite constructor families exclude cofixpoint normal forms, without
+    a case observer or an elimination-sort restriction. *)
+Theorem finite_constructor_cofix_normal_forms_no_confusion
+    (injective : Property1 Σ)
+    {Γ Δ t v i k u nargs idx nds margs md id cd A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ v (nfCoFix idx nds margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T -> False.
+Proof.
+  intros bridge declared finite noEta left right converted.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & rest).
+  destruct (deep_normal_cofix_certificate right)
+    as (defs & decl & args' & R & TR & reduced' & rest').
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  exact (finite_constructor_not_cofix wfΣ injective declared finite headsConverted).
+Qed.
 
 (** At a positive type, an opaque cofixpoint cannot convert to a neutral
     head. This is the mixed-head branch of declarative injectivity. *)
