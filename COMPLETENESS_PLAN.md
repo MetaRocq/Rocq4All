@@ -524,13 +524,33 @@ contexts containing lets. The examples `observer_field_before_let` and
 `observer_field_after_let` check selection on either side of a local definition
 and skip the constructor parameter.
 
-The generated discriminator and field-conversion theorems still require a
-typed source case to supply their metadata.
-Typing the predicate scrutinee binder and the generic constructor applications
-in the branches directly from declarations, and constructing extractors for
-dependent fields, remain necessary for general
-constructor injectivity. The comparison step still takes conversion of the
-constructor arguments along their declared telescope as a premise.
+The declaration-only observer construction now covers parameterless,
+unindexed families whose constructor fields are assumptions.
+`unindexed_case_observer_typing_from_bodies` constructs the case metadata and
+result typing from the declaration and typed branch bodies.
+`unindexed_case_observer_typing` supplies constant branch bodies;
+`unindexed_constructor_tags_equal` and `unindexed_constructor_neutral_distinct`
+therefore need no typed source case. They require finite, nonrecord families
+and permission to eliminate into the discriminator's sort, and use `wf Σ`
+and `Property1`.
+
+`unindexed_field_type_observer_typing` constructs a type-valued observer whose
+selected branch returns the type of a field. The field type may depend on
+earlier fields. Constructing the corresponding dependent observer returning
+the field itself remains necessary.
+
+For nullary families, `nullary_construct_nonrecord_comparison` closes constructor
+normal-form comparison without recursive comparison, argument conversion, or
+a typed-case premise. `unindexed_construct_nonrecord_declarative_comparison_step`
+handles matching tags for constructors with fields, but still requires their
+argument conversion along the declared telescope.
+
+The general discriminator and field-conversion theorems still require a
+typed source case outside the declaration-only construction above.
+Extending declaration-only metadata construction to parameters, indices,
+and local definitions, and constructing dependent field extractors, remain
+necessary for general constructor injectivity. The comparison step still takes
+conversion of constructor arguments along their declared telescope as a premise.
 
 ## Remaining general proof
 
