@@ -376,6 +376,33 @@ These are proved induction steps. The smaller-form hypotheses have not yet
 been discharged by a joint induction, so these lemmas do not establish the
 unrestricted comparison theorem or remove its existing assumption.
 
+## Canonical value result types
+
+[PCUICNormalValueInjectivity.v](pcuic/theories/Conversion/PCUICNormalValueInjectivity.v)
+derives information from unrestricted `cumulSpec0` derivations, including
+transitivity, symmetry, and changes of type:
+
+- `converted_constructor_results` proves equality of the inductive heads,
+  universe-instance conversion, and telescope conversion of the result
+  parameters and computed indices. It uses `wf Σ` and `Property1`.
+- The constructor comparison step now obtains universe-instance conversion
+  from conversion of the whole constructors.
+- `positive_type_not_product` and `positive_type_not_eta_record` exclude
+  function and record eta through changes of assigned type.
+  `positive_type_not_irrelevant` also excludes proof irrelevance, using
+  normalization to establish uniqueness of relevance.
+- `cofix_inductive_type_cofinite` proves that a typed cofixpoint application
+  inhabits a coinductive family. `finite_constructor_not_cofix` consequently
+  excludes conversion of a constructor of a non-coinductive family to a
+  cofixpoint application. Neither lemma needs normalization or a certified
+  normal-form comparison assumption.
+
+Result-type agreement does not recover constructor tags or field
+conversions, nor the index and components of a cofixpoint block. These
+canonical value obligations remain open. In particular, the constructor
+comparison step still requires matching tags and conversion of the entire
+constructor argument telescope.
+
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
