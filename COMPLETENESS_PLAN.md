@@ -356,11 +356,22 @@ argument conversions.
 `cofix_normal_forms_comparison_from_injectivity` proves comparison for
 arbitrary converted source terms whose certified forms are cofixpoints,
 including different ambient contexts and initially different indices. It
-extracts the weak-head representatives, transports their conversion to the
-positive comparison type, and applies the extended declarative injectivity
-hypothesis. `declarative_cofix_spine_left` derives the matching index, block
+extracts the weak-head representatives and derives positivity of the left
+representative's type from its normalization certificate. The theorem no
+longer requires an external positive-type premise. It transports the source
+conversion to these representatives and applies the extended declarative
+injectivity hypothesis. `declarative_cofix_spine_left` derives the matching index, block
 conversion, and all application annotation and argument conversions. The
 recursive comparisons use strictly smaller child forms.
+
+`cofix_neutral_normal_forms_no_confusion` rules out conversion between a
+cofix form and a neutral form in a common ambient context, using the extended
+declarative injectivity hypothesis. `cofix_lambda_normal_forms_no_confusion`
+and `cofix_proof_normal_forms_no_confusion` rule out lambda and proof forms,
+including across converted ambient contexts. The lambda exclusion uses
+`Property1`; the proof exclusion additionally uses normalization to establish
+relevance coherence. These no-confusion results do not assume child
+comparison completeness.
 
 `positive_cofix_normal_form` derives a cofixpoint form from a cofixpoint
 source typed at a positive type. It excludes function eta, record eta, and
