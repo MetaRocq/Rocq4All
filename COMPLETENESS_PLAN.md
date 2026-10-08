@@ -486,6 +486,34 @@ constructing the field extractors and type discriminators uniformly from
 general inductive declarations is still needed. The field and constant-branch
 corollaries currently handle branch contexts containing only assumptions.
 
+[PCUICConstructorObserver.v](pcuic/theories/Conversion/PCUICConstructorObserver.v)
+constructs constant-motive observers by replacing the motive and branch
+bodies of a typed case. `constant_case_observer_typing` proves their typing;
+the new observer's typing is a conclusion, not a premise. It supports
+parameters, indices, and let-bound branch declarations. The requested result
+sort must be allowed by the inductive declaration's elimination policy.
+
+`constructor_case_branch_data` recovers the selected branch and constructor
+argument count from typing. `constant_observer_branch_iota` computes generated
+branches, including those containing lets. `constructor_observer_values_convert`
+then compares their chosen values from conversion of the constructor sources.
+No branch-selection, argument-count, or reduction witnesses are required from
+the caller.
+
+`constructor_tags_equal_from_case` generates a sort/product discriminator and
+derives equality of constructor tags. `constructor_neutral_distinct_from_case`
+generates a constant sort-valued discriminator and excludes conversion of a
+constructor to a neutral. Both use `wf Σ` and `Property1`, without normalization
+or neutral-head injectivity. `construct_nonrecord_case_comparison_step` uses
+the generated discriminator to recover matching tags before comparing the
+constructor argument forms.
+
+These results still require a typed source case to supply its metadata.
+Constructing this metadata directly from arbitrary inductive declarations,
+and constructing extractors for dependent fields, remain necessary for general
+constructor injectivity. The comparison step still takes conversion of the
+constructor arguments along their declared telescope as a premise.
+
 ## Remaining general proof
 
 `conversion_observer_head_agreement` transfers conversion through a typed
