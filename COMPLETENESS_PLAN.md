@@ -524,15 +524,27 @@ contexts containing lets. The examples `observer_field_before_let` and
 `observer_field_after_let` check selection on either side of a local definition
 and skip the constructor parameter.
 
-The declaration-only observer construction now covers parameterless,
-unindexed families whose constructor fields are assumptions.
-`unindexed_case_observer_typing_from_bodies` constructs the case metadata and
-result typing from the declaration and typed branch bodies.
-`unindexed_case_observer_typing` supplies constant branch bodies;
-`unindexed_constructor_tags_equal` and `unindexed_constructor_neutral_distinct`
+The declaration-only constant observer construction covers parameterless,
+indexed families whose index telescope and constructor fields are assumptions.
+`indexed_case_observer_typing_from_bodies` constructs the case metadata and
+result typing from the declaration and typed branch bodies, using each
+constructor's declared indices in its branch predicate.
+`indexed_case_observer_typing` supplies constant branch bodies;
+`indexed_constructor_tags_equal` and `indexed_constructor_neutral_distinct`
 therefore need no typed source case. They require finite, nonrecord families
 and permission to eliminate into the discriminator's sort, and use `wf Σ`
-and `Property1`.
+and `Property1`. The unindexed constant-body construction and tag lemmas
+are specializations of these indexed results.
+
+`indexed_constructor_normal_form_tags_equal` transfers tag equality to
+arbitrary source terms across converted ambient contexts.
+`indexed_constructor_neutral_normal_forms_no_confusion` excludes a neutral
+target form in a common ambient context.
+`indexed_nullary_constructor_normal_forms_comparison` completes comparison
+of arbitrary source terms for nullary indexed families, without a recursive
+comparison hypothesis. `finite_constructor_cofix_normal_forms_no_confusion`
+excludes a cofixpoint target across converted contexts, without an observer
+or an elimination-sort restriction.
 
 `unindexed_field_type_observer_typing` constructs a type-valued observer whose
 selected branch returns the type of a field, including dependencies on earlier
@@ -557,8 +569,9 @@ hypothesis is required. The recursive term-comparison hypothesis compares the
 smaller field forms. `nullary_construct_nonrecord_comparison` also avoids that
 recursive hypothesis because both spines are empty.
 
-Declaration-only construction still needs extension to parameters, indices,
-and local definitions for general constructor injectivity. Restricted
+Declaration-only construction still needs extension to parameters and local
+definitions. Dependent field observers also need extension to indexed families
+for general constructor injectivity. Restricted
 elimination and coinductive families require separate arguments. The full
 completeness theorem still takes `CertifiedNeutralAppComparison`.
 
@@ -595,8 +608,9 @@ cofixpoint sources,
 separately from `Property2App`. The remaining work is a joint certificate
 induction that supplies child completeness, handles the other neutral
 constructors, and transports certificates across converted contexts.
-Constructor tags and fields, and no-confusion between constructors and
-opaque heads, remain open: `Property1` concerns types, while the extended
-head injectivity contract covers neutrals and cofixpoint spines.
+General constructor tags, fields, and no-confusion between constructors and
+opaque heads remain open beyond the observer coverage above: `Property1`
+concerns types, while the extended head injectivity contract covers neutrals
+and cofixpoint spines.
 The general theorem has not yet been proved using only normalization, `Property1`,
 and `DeclarativeNeutralInjectivity`.
