@@ -405,6 +405,21 @@ transitivity, symmetry, and changes of type:
   applications. They use `wf Σ` and `Property1`, without normalization or
   comparison completeness.
 
+`PCUICNormalComparisonSteps` also proves reflexivity, symmetry, and
+transitivity of declarative recursive-block agreement. Symmetry uses the
+target block's type and body typings, which are already premises of cofixpoint
+typing. Transitivity obtains the required context well-formedness from the
+component conversions themselves. It transports the second body conversion
+out of the middle block's recursive context and retypes it at the first
+declaration's type before composing it. Application-spine agreement is also
+transitive, including conversions of cached domains and codomains and of
+arguments compared at different assigned types. These lemmas use `wf Σ`,
+without normalization, `Property1`, or comparison completeness.
+
+These composition laws handle an intermediate term whose cofixpoint head
+and component agreements are already known. Recovering this information
+from an arbitrary redex intermediate remains part of head injectivity.
+
 Result-type agreement does not recover constructor tags or field
 conversions, nor the index and components of a cofixpoint block. These
 canonical value obligations remain open. In particular, the constructor

@@ -178,6 +178,167 @@ Proof.
   now apply normal_sort_eqb_spec.
 Qed.
 
+Lemma declarative_mfix_source_context {Γ defs defs'} :
+  defs <> [] ->
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ defs defs' ->
+  wf_local Σ Γ × wf_local Σ (Γ ,,, fix_context defs).
+Proof.
+  intros nonempty agreement.
+  destruct defs as [|d ds]; [contradiction|].
+  unfold cumul_mfixpoint in agreement. depelim agreement.
+  destruct p as [types [bodies rest]].
+  exact (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ types).1,
+    typing_wf_local (cumul_typing wfΣ _ _ _ _ _ bodies).1).
+Qed.
+
+(** Compose declaration conversions after moving the second body's
+    conversion from the middle block's recursive context to the first's. *)
+Theorem declarative_mfix_agreement_trans {Γ defs middle defs'} :
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ defs middle ->
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ middle defs' ->
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ defs defs'.
+Proof.
+  intros first second.
+  destruct defs as [|d ds].
+  { unfold cumul_mfixpoint in *. depelim first. depelim second. constructor. }
+  assert (nonempty : d :: ds <> []) by discriminate.
+  assert (middleNonempty : middle <> []).
+  { intro empty. subst middle. unfold cumul_mfixpoint in first. depelim first. }
+  destruct (declarative_mfix_source_context nonempty first) as [ambient source].
+  destruct (declarative_mfix_source_context middleNonempty second) as [_ intermediate].
+  pose proof (declarative_mfix_context_bridge
+    (normal_ctx_bridge_refl ambient) source intermediate first) as bridge.
+  unfold cumul_mfixpoint in *.
+  eapply All2_trans'; [|exact first|exact second].
+  intros x y z [[types1 [bodies1 [rarg1 [names1 sorts1]]]]
+    [types2 [bodies2 [rarg2 [names2 sorts2]]]]].
+  assert (types : cumulSpec0 typing Σ Γ Conv x.(dtype) z.(dtype) (tSort x.(dsort))).
+  { eapply cumul_Trans; [exact (wf_local_closed_context ambient)|exact types1|].
+    exact (conversion_retype wfΣ types2 (cumul_typing wfΣ _ _ _ _ _ types1).2). }
+  assert (bodies : cumulSpec0 typing Σ (Γ ,,, fix_context (d :: ds)) Conv
+    x.(dbody) z.(dbody) (lift0 #|fix_context (d :: ds)| x.(dtype))).
+  { eapply cumul_Trans; [exact (wf_local_closed_context source)|exact bodies1|].
+    exact (conversion_retype wfΣ (normal_ctx_bridge_cumul wfΣ bridge bodies2)
+      (cumul_typing wfΣ _ _ _ _ _ bodies1).2). }
+  assert (names : eq_binder_annot x.(dname) z.(dname)).
+  { unfold eq_binder_annot in *. congruence. }
+  assert (sorts : compare_sort Σ Conv x.(dsort) z.(dsort)).
+  { etransitivity; eassumption. }
+  exact (types, (bodies, (eq_trans rarg1 rarg2, (names, sorts)))).
+Qed.
+
+Lemma typed_mfix_body_context {Γ defs} :
+  defs <> [] ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  wf_local Σ (Γ ,,, fix_context defs).
+Proof.
+  intros nonempty bodies. destruct defs as [|d ds]; [contradiction|].
+  inversion bodies as [|x xs typed tail]; subst.
+  exact (typing_wf_local (unlift_TermTyp typed)).
+Qed.
+
+Theorem declarative_mfix_agreement_sym {Γ defs defs'} :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs' ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs') Γ) defs' ->
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ defs defs' ->
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ defs' defs.
+Proof.
+  intros targetTypes targetBodies agreement.
+  destruct defs as [|d ds].
+  { unfold cumul_mfixpoint in *. depelim agreement. constructor. }
+  assert (nonempty : d :: ds <> []) by discriminate.
+  assert (targetNonempty : defs' <> []).
+  { intro empty. subst defs'. unfold cumul_mfixpoint in agreement. depelim agreement. }
+  destruct (declarative_mfix_source_context nonempty agreement) as [ambient source].
+  pose proof (typed_mfix_body_context targetNonempty targetBodies) as target.
+  pose proof (declarative_mfix_context_bridge
+    (normal_ctx_bridge_refl ambient) source target agreement) as bridge.
+  pose proof (All2_All_mix_right targetTypes
+    (All2_All_mix_right targetBodies agreement)) as decorated.
+  unfold cumul_mfixpoint.
+  eapply All2_impl; [exact (All2_sym _ _ _ decorated)|].
+  intros y x [[[types [bodies [rarg [names sorts]]]] typedBody] typedType].
+  assert (reverseTypes : cumulSpec0 typing Σ Γ Conv y.(dtype) x.(dtype) (tSort y.(dsort))).
+  { apply (conversion_retype wfΣ (cumul_Sym typing Σ Γ Conv _ _ _ types)).
+    exact (unlift_TypUniv typedType). }
+  assert (reverseBodies : cumulSpec0 typing Σ (Γ ,,, fix_context defs') Conv
+    y.(dbody) x.(dbody) (lift0 #|fix_context defs'| y.(dtype))).
+  { apply (conversion_retype wfΣ
+      (normal_ctx_bridge_cumul_reverse wfΣ bridge target
+        (cumul_Sym typing Σ (Γ ,,, fix_context (d :: ds)) Conv _ _ _ bodies))).
+    exact (unlift_TermTyp typedBody). }
+  assert (reverseNames : eq_binder_annot y.(dname) x.(dname)).
+  { unfold eq_binder_annot in *. congruence. }
+  assert (reverseSorts : compare_sort Σ Conv y.(dsort) x.(dsort)).
+  { symmetry. exact sorts. }
+  exact (reverseTypes, (reverseBodies, (eq_sym rarg, (reverseNames, reverseSorts)))).
+Qed.
+
+Theorem declarative_mfix_agreement_refl {Γ defs} :
+  All (on_def_type (lift_typing1 (typing Σ)) Γ) defs ->
+  All (on_def_body (lift_typing1 (typing Σ)) (fix_context defs) Γ) defs ->
+  cumul_mfixpoint (fun Ξ t u A => cumulSpec0 typing Σ Ξ Conv t u A)
+    (compare_sort Σ Conv) Γ defs defs.
+Proof.
+  intros types bodies.
+  pose proof (All2_All_mix_right bodies
+    (All2_All_mix_right types (All2_eq_eq defs defs eq_refl))) as decorated.
+  unfold cumul_mfixpoint.
+  eapply All2_impl; [exact decorated|].
+  intros d d' [[same typedType] typedBody]. subst d'.
+  split; [apply cumul_Refl; exact (unlift_TypUniv typedType)|].
+  split; [apply cumul_Refl; exact (unlift_TermTyp typedBody)|].
+  split; [reflexivity|]. split; [reflexivity|]. reflexivity.
+Qed.
+
+Lemma spine_entry_declarative_agreement_trans {Γ a b c} :
+  spine_entry_declarative_agreement Σ Γ a b ->
+  spine_entry_declarative_agreement Σ Γ b c ->
+  spine_entry_declarative_agreement Σ Γ a c.
+Proof.
+  intros [names1 [domainSorts1 [codomainSorts1 [domains1 [codomains1 [T arguments1]]]]]]
+    [names2 [domainSorts2 [codomainSorts2 [domains2 [codomains2 [U arguments2]]]]]].
+  pose proof (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ domains1).1) as ambient.
+  pose proof (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ codomains1).1) as source.
+  pose proof (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ codomains2).1) as intermediate.
+  assert (domainSortEqual : normal_sort_eqb Σ a.(aa_sdom) b.(aa_sdom) = true)
+    by (now apply normal_sort_eqb_spec).
+  pose proof (normal_ctx_bridge_vass wfΣ (normal_ctx_bridge_refl ambient)
+    source intermediate names1 domains1 domainSortEqual) as bridge.
+  assert (domains : cumulSpec0 typing Σ Γ Conv a.(aa_dom) c.(aa_dom) (tSort a.(aa_sdom))).
+  { eapply cumul_Trans; [exact (wf_local_closed_context ambient)|exact domains1|].
+    exact (conversion_retype wfΣ domains2 (cumul_typing wfΣ _ _ _ _ _ domains1).2). }
+  assert (codomains : cumulSpec0 typing Σ (Γ ,, vass a.(aa_name) a.(aa_sdom) a.(aa_dom))
+    Conv a.(aa_cod) c.(aa_cod) (tSort a.(aa_scod))).
+  { eapply cumul_Trans; [exact (wf_local_closed_context source)|exact codomains1|].
+    exact (conversion_retype wfΣ (normal_ctx_bridge_cumul wfΣ bridge codomains2)
+      (cumul_typing wfΣ _ _ _ _ _ codomains1).2). }
+  assert (arguments : cumulSpec0 typing Σ Γ Conv a.(aa_arg) c.(aa_arg) T).
+  { eapply cumul_Trans; [exact (wf_local_closed_context ambient)|exact arguments1|].
+    exact (conversion_retype wfΣ arguments2 (cumul_typing wfΣ _ _ _ _ _ arguments1).2). }
+  unfold spine_entry_declarative_agreement.
+  split; [unfold eq_binder_annot in *; congruence|].
+  split; [etransitivity; eassumption|].
+  split; [etransitivity; eassumption|].
+  split; [exact domains|]. split; [exact codomains|].
+  exists T. exact arguments.
+Qed.
+
+Theorem declarative_spine_agreement_trans {Γ args middle args'} :
+  All2 (spine_entry_declarative_agreement Σ Γ) args middle ->
+  All2 (spine_entry_declarative_agreement Σ Γ) middle args' ->
+  All2 (spine_entry_declarative_agreement Σ Γ) args args'.
+Proof.
+  intros first second. eapply All2_trans'; [|exact first|exact second].
+  intros a b c [left right]. exact (spine_entry_declarative_agreement_trans left right).
+Qed.
+
 Theorem spine_declarative_comparison_step {k Γ Δ args args' h g T U n m V W} :
   type_comparison_below Σ k -> term_comparison_below Σ k ->
   normal_ctx_bridge Σ Γ Δ ->
