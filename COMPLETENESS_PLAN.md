@@ -546,34 +546,40 @@ comparison hypothesis. `finite_constructor_cofix_normal_forms_no_confusion`
 excludes a cofixpoint target across converted contexts, without an observer
 or an elimination-sort restriction.
 
-`unindexed_field_type_observer_typing` constructs a type-valued observer whose
+`indexed_field_type_observer_typing` constructs a type-valued observer whose
 selected branch returns the type of a field, including dependencies on earlier
-fields. `unindexed_constructor_field_types_convert` compares these instantiated
+fields. `indexed_constructor_field_types_convert` compares these instantiated
 field types directly from constructor conversion.
 
-`unindexed_field_value_observer_typing` constructs the complete dependent case
-returning the field itself. Its motive is the nested field-type observer;
-beta and iota conversion connect the declared local field variable to that
-motive. `constructor_observer_field_typing` recovers the left field's type,
-recorded sort, and value from constructor typing. These provide the fallback
-type and value in the other branches, without an inhabitant hypothesis.
-`unindexed_constructor_field_values_convert` and
-`unindexed_constructor_arguments_convert` then recover corresponding field
-conversions without assuming argument conversion.
+`indexed_field_value_observer_typing` constructs the complete dependent case
+returning the field itself. Its motive binds both the indices and the
+scrutinee and returns a nested field-type observer. The substitution and
+application lemmas recover the actual indices and scrutinee from the
+predicate telescope's substitution certificate. Beta and iota conversion
+connect the declared local field variable to that motive.
+`constructor_observer_field_typing` recovers the left field's type, recorded
+sort, and value from constructor typing at any assigned type. These provide
+the fallback type and value in the other branches, without an inhabitant
+hypothesis. `indexed_constructor_field_values_convert` and
+`indexed_constructor_arguments_convert` recover corresponding field
+conversions without assuming argument conversion. The unindexed typing,
+reduction, field-conversion, and argument-conversion theorems specialize
+the indexed results.
 
-`unindexed_construct_nonrecord_declarative_comparison_step` now derives both
+`indexed_construct_nonrecord_declarative_comparison_step` derives both
 constructor tag equality and field conversion. It requires neither a typed
-source case nor conversion along the argument telescope. Its existing tag
-elimination condition implies `IntoAny`, so no extra field-elimination
-hypothesis is required. The recursive term-comparison hypothesis compares the
-smaller field forms. `nullary_construct_nonrecord_comparison` also avoids that
-recursive hypothesis because both spines are empty.
+source case nor conversion along the argument telescope. Its tag elimination
+condition implies `IntoAny`, so no extra field-elimination hypothesis is
+required. `indexed_constructor_normal_forms_comparison_step` applies this
+argument to arbitrary source terms across converted ambient contexts, using
+their reduction certificates. The recursive term-comparison hypothesis
+compares only smaller field forms. Nullary comparison avoids that recursive
+hypothesis because both spines are empty.
 
 Declaration-only construction still needs extension to parameters and local
-definitions. Dependent field observers also need extension to indexed families
-for general constructor injectivity. Restricted
-elimination and coinductive families require separate arguments. The full
-completeness theorem still takes `CertifiedNeutralAppComparison`.
+definitions for general constructor injectivity. Restricted elimination and
+coinductive families require separate arguments. The full completeness
+theorem still takes `CertifiedNeutralAppComparison`.
 
 ## Remaining general proof
 
