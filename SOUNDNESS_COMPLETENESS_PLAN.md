@@ -50,8 +50,8 @@ defines the foundational comparison contracts:
 - `Property2`: certified form comparison for convertible neutrals at relevant types.
 - `Property2App`: declarative conversion of ordinary neutral application heads
   and arguments at a universe.
-- `DeclarativeNeutralInjectivity`: source head agreement between neutrals at
-  positive result types.
+- `DeclarativeNeutralInjectivity`: source head agreement between neutrals and
+  opaque cofixpoint spines at positive result types.
 - `CertifiedNeutralAppComparison`: certified comparison of neutral
   applications at a universe.
 

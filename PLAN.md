@@ -15,8 +15,8 @@ Normalization existence, type-constructor agreement, and certified
 application comparison remain assumptions of the general theorem.
 `Property2App` states declarative conversion of application heads and
 arguments; it does not compare certified forms.
-`DeclarativeNeutralInjectivity` supplies agreement between all neutral heads
-at positive result types. Replacing the certified comparison assumption by
+`DeclarativeNeutralInjectivity` supplies agreement between neutral heads and
+opaque cofixpoint spines at positive result types. Replacing the certified comparison assumption by
 this declarative property is unfinished.
 
 ## Proved results

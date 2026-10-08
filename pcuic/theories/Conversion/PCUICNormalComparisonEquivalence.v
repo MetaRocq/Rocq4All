@@ -578,7 +578,7 @@ Proof.
       (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 right) as [T' [S' caseRight]].
     eapply (neutral_case_relevant_shared_predicate_comparison wfΣ hNorm hInj injective);
       [exact declared|exact relevant|exact shape| |exact caseLeft|exact caseRight].
-    exact (injective Γ _ _ _ (dpt_sort Σ Γ R)
+    exact (declarative_neutral_injectivity injective Γ _ _ _ (dpt_sort Σ Γ R)
       (normal_derivation_neutral_whne wfΣ caseLeft)
       (normal_derivation_neutral_whne wfΣ caseRight) convertedAtSort).
 Qed.
@@ -645,7 +645,7 @@ Proof.
       (cumul_typing wfΣ _ _ _ _ _ convertedAtSort).2 right) as [T' [S' caseRight]].
     eapply (neutral_case_relevant_structural_branches_comparison wfΣ hNorm hInj injective);
       [exact declared|exact relevant|exact shape|exact branchShape| |exact caseLeft|exact caseRight].
-    exact (injective Γ _ _ _ (dpt_sort Σ Γ R)
+    exact (declarative_neutral_injectivity injective Γ _ _ _ (dpt_sort Σ Γ R)
       (normal_derivation_neutral_whne wfΣ caseLeft)
       (normal_derivation_neutral_whne wfΣ caseRight) convertedAtSort).
 Qed.

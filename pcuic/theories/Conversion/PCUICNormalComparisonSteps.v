@@ -129,6 +129,32 @@ Proof.
   now rw node in shape.
 Qed.
 
+(** Cofixpoint application agreement exposes the selected definition,
+    the recursive block, and every application annotation. *)
+Lemma declarative_cofix_spine_left {cf : checker_flags}
+    {Σ Γ defs idx args u} :
+  declarative_neutral_agree Σ Γ (mkApps (tCoFix defs idx) args) u ->
+  ∑ defs' args', u = mkApps (tCoFix defs' idx) args' ×
+    cumul_mfixpoint (fun Ξ t v T => cumulSpec0 typing Σ Ξ Conv t v T)
+      (compare_sort Σ Conv) Γ defs defs' ×
+    All2 (spine_entry_declarative_agreement Σ Γ) args args'.
+Proof.
+  intro agreement.
+  pose proof (declarative_agreement_decompose_app_rec agreement [] []
+    All2_nil) as decomposed.
+  change (declarative_neutral_agree Σ Γ
+    (decompose_app (mkApps (tCoFix defs idx) args)).1 (decompose_app u).1 ×
+    All2 (spine_entry_declarative_agreement Σ Γ)
+      (decompose_app (mkApps (tCoFix defs idx) args)).2 (decompose_app u).2)
+    in decomposed.
+  rw (decompose_app_mkApps (tCoFix defs idx) args eq_refl) in decomposed.
+  destruct decomposed as [heads spines]. cbn in heads, spines.
+  destruct (declarative_neutral_cofix_left heads) as (defs' & node & blocks).
+  exists defs', (decompose_app u).2. split; [|exact (blocks, spines)].
+  pose proof (mkApps_decompose_app u) as shape.
+  now rw node in shape.
+Qed.
+
 (** Declaration conversion in the left ambient context, following each
     telescope from its oldest declaration to its newest declaration. *)
 Definition context_declarative_agreement {cf : checker_flags}
@@ -468,7 +494,7 @@ Theorem neutral_bare_fix_comparison_from_injectivity
 Proof.
   intros typesComplete termsComplete positive neutral neutral' converted left right smaller.
   destruct (declarative_neutral_fix_left
-    (injective Γ _ _ _ positive neutral neutral' converted))
+    (declarative_neutral_injectivity injective Γ _ _ _ positive neutral neutral' converted))
     as [defs' [node blocks]]. subst u.
   exact (neutral_bare_fix_comparison_step typesComplete termsComplete
     (normal_ctx_bridge_refl (typing_wf_local (normal_derivation_typing Σ _ left)))
@@ -943,6 +969,51 @@ Proof.
   now apply normal_instance_eqb_spec.
 Qed.
 
+(** At a positive type, a cofixpoint spine retains its opaque head during
+    normalization: function eta, record eta, and proof erasure are excluded. *)
+Lemma positive_cofix_whnf_form (injective : Property1 Σ)
+    {Γ defs idx args n A nA s T} :
+  declarative_positive_type Σ Γ T ->
+  typing Σ Γ (mkApps (tCoFix defs idx) args) T ->
+  deep_normal_whnf Σ Γ (mkApps (tCoFix defs idx) args) n A nA s ->
+  ∑ nds nargs, n = nfCoFix idx nds nargs.
+Proof.
+  intros positive typed cert. unfold deep_normal_whnf in cert. depelim cert.
+  all: try head_absurd.
+  all: try solve [exfalso; eapply (positive_type_not_product wfΣ injective);
+    eassumption].
+  all: try solve [exfalso; eapply (positive_type_not_eta_record wfΣ injective);
+    [exact positive|eapply declared_constructor_inductive'; eassumption|
+     eassumption|exact typed|eassumption]].
+  all: try solve [exfalso; match goal with
+    | H : certified_derivation Σ (nj_neutral _ (mkApps (tCoFix _ _) _) _ _ _) |- _ =>
+      exact (whne_not_mkApps_cofix _ _ _ _ (normal_derivation_neutral_whne wfΣ H))
+    end].
+  match goal with
+  | node : mkApps (tCoFix _ _) _ = mkApps (tCoFix _ _) _ |- _ =>
+    apply mkApps_notApp_inj in node as [heads spines];
+      [noconf heads|reflexivity|reflexivity]
+  end.
+  do 2 eexists. reflexivity.
+Qed.
+
+Lemma positive_cofix_normal_form
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
+    {Γ defs idx args n A nA s T} :
+  declarative_positive_type Σ Γ T ->
+  typing Σ Γ (mkApps (tCoFix defs idx) args) T ->
+  deep_normal Σ Γ (mkApps (tCoFix defs idx) args) n A nA s ->
+  ∑ nds nargs, n = nfCoFix idx nds nargs.
+Proof.
+  intros positive typed cert. unfold deep_normal in cert. depelim cert.
+  - pose proof (whnf_whred_identity wfΣ normalizes injective
+      (dn_whnf_cofix_app Σ Γ defs idx args) (deep_red_term_parts cert2).1) as node.
+    subst t'. exact (positive_cofix_whnf_form injective positive typed cert3).
+  - exfalso. eapply (positive_type_not_irrelevant wfΣ injective normalizes);
+      [exact positive|exact typed|eassumption|].
+    exists sSProp. split; [exact (deep_type_has_type Σ _ _ _ _ cert)|reflexivity].
+Qed.
+
 (** Cofixpoint block types, bodies, and application annotations may all
     differ by conversion. Both walks use only smaller child forms. *)
 Theorem cofix_declarative_comparison_step
@@ -983,6 +1054,98 @@ Proof.
   cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
 Qed.
 
+
+(** Cofixpoint comparison with an arbitrary target form. Source agreement
+    supplies the selected index, recursive block, and application spine. *)
+Theorem cofix_comparison_from_agreement
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
+    {bound Γ defs idx args u nds nargs m A B nA mA s s' T} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  declarative_positive_type Σ Γ T ->
+  declarative_neutral_agree Σ Γ (mkApps (tCoFix defs idx) args) u ->
+  cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) args) u T ->
+  deep_normal Σ Γ (mkApps (tCoFix defs idx) args)
+    (nfCoFix idx nds nargs) A nA s ->
+  deep_normal Σ Γ u m B mA s' ->
+  nf_size (nfCoFix idx nds nargs) <= bound ->
+  normal_form_eqb Σ (nfCoFix idx nds nargs) m = true.
+Proof.
+  intros typesComplete termsComplete positive agreement converted left right smaller.
+  destruct (declarative_cofix_spine_left agreement)
+    as (defs' & args' & node & blocks & spines). subst u.
+  destruct (positive_cofix_normal_form normalizes injective positive
+    (cumul_typing wfΣ _ _ _ _ _ converted).2 right)
+    as (mds & margs & shape). subst m.
+  exact (cofix_declarative_comparison_step normalizes injective
+    typesComplete termsComplete
+    (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
+    blocks spines left right smaller).
+Qed.
+
+(** The cofixpoint branch of the extended declarative injectivity
+    hypothesis closes comparison once the smaller forms are comparable. *)
+Theorem cofix_comparison_from_injectivity
+    (normalizes : DeepNormalizationIn Σ) (typeInjective : Property1 Σ)
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {bound Γ defs idx args u nds nargs m A B nA mA s s' T} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  declarative_positive_type Σ Γ T ->
+  declarative_opaque_head Σ Γ u ->
+  cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) args) u T ->
+  deep_normal Σ Γ (mkApps (tCoFix defs idx) args)
+    (nfCoFix idx nds nargs) A nA s ->
+  deep_normal Σ Γ u m B mA s' ->
+  nf_size (nfCoFix idx nds nargs) <= bound ->
+  normal_form_eqb Σ (nfCoFix idx nds nargs) m = true.
+Proof.
+  intros typesComplete termsComplete positive opaque converted left right smaller.
+  exact (cofix_comparison_from_agreement normalizes typeInjective
+    typesComplete termsComplete positive
+    (headInjective Γ _ _ _ positive (doh_cofix Σ Γ defs idx args) opaque converted)
+    converted left right smaller).
+Qed.
+
+(** Conversion of arbitrary source terms whose certificates expose cofix
+    forms. The indices, block conversions, and spine conversions are derived
+    from declarative injectivity at the exposed heads. *)
+Theorem cofix_normal_forms_comparison_from_injectivity
+    (headInjective : DeclarativeNeutralInjectivity Σ)
+    {bound Γ Δ t u idx idx' nds mds nargs margs A B nA mA s s' T} :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  normal_ctx_bridge Σ Γ Δ -> declarative_positive_type Σ Γ T ->
+  cumulSpec0 typing Σ Γ Conv t u T ->
+  deep_normal Σ Γ t (nfCoFix idx nds nargs) A nA s ->
+  deep_normal Σ Δ u (nfCoFix idx' mds margs) B mA s' ->
+  nf_size (nfCoFix idx nds nargs) <= bound ->
+  normal_form_eqb Σ (nfCoFix idx nds nargs) (nfCoFix idx' mds margs) = true.
+Proof.
+  intros typesComplete termsComplete bridge positive converted left right smaller.
+  destruct (deep_normal_cofix_certificate left)
+    as (defs & decl & args & R & TL & reduced & declared & typed & guard & types & bodies & check & block & spine).
+  destruct (deep_normal_cofix_certificate right)
+    as (defs' & decl' & args' & R' & TR & reduced' & declared' & typed' & guard' & types' & bodies' & check' & block' & spine').
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  destruct (normal_derivation_atom_sound wfΣ _ reduced) as [_ leftReduction].
+  pose proof (conversion_retype wfΣ leftReduction
+    (cumul_typing wfΣ _ _ _ _ _ converted).1) as leftAtT.
+  pose proof (conversion_retype wfΣ headsConverted
+    (cumul_typing wfΣ _ _ _ _ _ leftAtT).2) as headsAtT.
+  destruct (declarative_cofix_spine_left
+    (headInjective Γ _ _ _ positive
+      (doh_cofix Σ Γ defs idx args) (doh_cofix Σ Γ defs' idx' args') headsAtT))
+    as (mf & ar & node & blocks & spines).
+  apply mkApps_notApp_inj in node as [heads arguments]; [|reflexivity|reflexivity].
+  noconf heads. subst ar.
+  pose proof (wf_local_fix_context (typing_wf_local typed) bodies) as wfLeft.
+  pose proof (wf_local_fix_context (typing_wf_local typed') bodies') as wfRight.
+  pose proof (mfix_declarative_comparison_step typesComplete termsComplete
+    bridge wfLeft wfRight blocks block block'
+    ltac:(cbn [nf_size] in smaller; lia)) as blocksEqual.
+  pose proof (spine_declarative_comparison_step typesComplete termsComplete
+    bridge spines spine spine'
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  cbn [normal_form_eqb]. now rw eqb_refl blocksEqual argumentsEqual.
+Qed.
 
 (** Ordinary neutral applications compare all four children across the
     ambient context bridge and the bridge extended by their domains. *)
@@ -1499,7 +1662,7 @@ Proof.
     pose proof (ind_relevance_compat (on_declared_inductive declared).2) as rel.
     rw relevant in rel. destruct idR.(ind_sort); cbn in *; try discriminate; reflexivity. }
   pose proof (conversion_retype wfΣ scrutinees scrutineeL) as scrutineeConversion.
-  pose proof (injective Γ _ _ _ positive
+  pose proof (declarative_neutral_injectivity injective Γ _ _ _ positive
     (normal_derivation_neutral_whne wfΣ neutralL)
     (normal_derivation_neutral_whne wfΣ neutralR) scrutineeConversion)
     as scrutineeAgreement.

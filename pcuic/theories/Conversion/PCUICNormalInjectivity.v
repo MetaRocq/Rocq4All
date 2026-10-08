@@ -131,7 +131,8 @@ Inductive declarative_positive_type {cf : checker_flags}
 (** Source-level head agreement. Application spines compare their neutral
     heads recursively; other components use declarative conversion; no normalization certificate or boolean normal
     form comparison occurs in this relation. Applications include stuck
-    fixpoint spines, whose bare head is covered by [dna_fix]. *)
+    fixpoint and cofixpoint spines, whose bare heads are covered by
+    [dna_fix] and [dna_cofix]. *)
 Inductive declarative_neutral_agree {cf : checker_flags}
     (Σ : global_env_ext) (Γ : context) : term -> term -> Type :=
 | dna_rel i : declarative_neutral_agree Σ Γ (tRel i) (tRel i)
@@ -171,18 +172,45 @@ Inductive declarative_neutral_agree {cf : checker_flags}
 | dna_fix mfix mfix' idx :
     cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
       (compare_sort Σ Conv) Γ mfix mfix' ->
-    declarative_neutral_agree Σ Γ (tFix mfix idx) (tFix mfix' idx).
+    declarative_neutral_agree Σ Γ (tFix mfix idx) (tFix mfix' idx)
+| dna_cofix mfix mfix' idx :
+    cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix' ->
+    declarative_neutral_agree Σ Γ (tCoFix mfix idx) (tCoFix mfix' idx).
 Derive Signature for declarative_neutral_agree.
 
-(** Full declarative neutral injectivity and no-confusion at positive
-    result types. This is separate from the application-only property. *)
+(** Opaque heads include weak-head neutrals and cofixpoint spines. CoFix
+    belongs here for comparison even though it is a value in normalization. *)
+Inductive declarative_opaque_head {cf : checker_flags}
+    (Σ : global_env_ext) (Γ : context) : term -> Type :=
+| doh_neutral t : whne Σ Γ t -> declarative_opaque_head Σ Γ t
+| doh_cofix defs idx args :
+    declarative_opaque_head Σ Γ (mkApps (tCoFix defs idx) args).
+
+(** Declarative head injectivity and no-confusion at positive result types.
+    The domain includes opaque cofixpoint heads as well as neutrals. This
+    hypothesis supplies cofixpoint block and spine injectivity; it does not
+    assert any equality of computed normal forms. *)
 Definition DeclarativeNeutralInjectivity {cf : checker_flags}
     (Σ : global_env_ext) : Type :=
   forall Γ x y T,
     declarative_positive_type Σ Γ T ->
-    whne Σ Γ x -> whne Σ Γ y ->
+    declarative_opaque_head Σ Γ x -> declarative_opaque_head Σ Γ y ->
     cumulSpec0 typing Σ Γ Conv x y T ->
     declarative_neutral_agree Σ Γ x y.
+
+(** Restriction of opaque-head injectivity to computational neutrals. *)
+Lemma declarative_neutral_injectivity {cf : checker_flags}
+    {Σ} (opaqueInjective : DeclarativeNeutralInjectivity Σ) Γ x y T :
+  declarative_positive_type Σ Γ T ->
+  whne Σ Γ x -> whne Σ Γ y ->
+  cumulSpec0 typing Σ Γ Conv x y T ->
+  declarative_neutral_agree Σ Γ x y.
+Proof.
+  intros positive neutral neutral' converted.
+  exact (opaqueInjective Γ x y T positive
+    (doh_neutral Σ Γ x neutral) (doh_neutral Σ Γ y neutral') converted).
+Qed.
 
 Lemma declarative_neutral_rel_left {cf : checker_flags} {Σ Γ i y} :
   declarative_neutral_agree Σ Γ (tRel i) y -> y = tRel i.
@@ -221,6 +249,7 @@ Definition declarative_neutral_head (t : term) : nat :=
   | tCase _ _ _ _ => 4
   | tProj _ _ _ _ _ => 5
   | tFix _ _ => 6
+  | tCoFix _ _ => 7
   | _ => 0
   end.
 
@@ -286,6 +315,18 @@ Proof.
   exists mfix'. split; [reflexivity|assumption].
 Qed.
 
+(** Cofixpoint agreement fixes the selected definition and compares the
+    recursive block in the left context. *)
+Lemma declarative_neutral_cofix_left {cf : checker_flags} {Σ Γ mfix idx y} :
+  declarative_neutral_agree Σ Γ (tCoFix mfix idx) y ->
+  ∑ mfix', (y = tCoFix mfix' idx) ×
+    cumul_mfixpoint (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A)
+      (compare_sort Σ Conv) Γ mfix mfix'.
+Proof.
+  intro h. dependent destruction h.
+  exists mfix'. split; [reflexivity|assumption].
+Qed.
+
 Lemma declarative_neutral_injectivity_no_confusion {cf : checker_flags}
     {Σ Γ x y T} (injective : DeclarativeNeutralInjectivity Σ) :
   declarative_positive_type Σ Γ T ->
@@ -295,7 +336,7 @@ Lemma declarative_neutral_injectivity_no_confusion {cf : checker_flags}
 Proof.
   intros positive neutral neutral' converted.
   exact (declarative_neutral_head_agreement
-    (injective Γ x y T positive neutral neutral' converted)).
+    (declarative_neutral_injectivity injective Γ x y T positive neutral neutral' converted)).
 Qed.
 
 Lemma declarative_neutral_injectivity_application {cf : checker_flags} Σ :
@@ -303,7 +344,7 @@ Lemma declarative_neutral_injectivity_application {cf : checker_flags} Σ :
 Proof.
   intros injective Γ na na' sa sa' sb sb' A A' B B' f g a b r
     ordinary ordinary' neutral neutral' converted.
-  pose proof (injective Γ _ _ (tSort r) (dpt_sort Σ Γ r)
+  pose proof (declarative_neutral_injectivity injective Γ _ _ (tSort r) (dpt_sort Σ Γ r)
     neutral neutral' converted) as agreement.
   dependent destruction agreement. split; assumption.
 Qed.

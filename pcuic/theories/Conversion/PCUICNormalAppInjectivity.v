@@ -159,7 +159,7 @@ Lemma neutral_rel_declarative_comparison Γ i y T n m Tx Ty sx sy :
 Proof.
   intros positive neutral neutral' converted left right.
   eapply neutral_rel_agreement_comparison.
-  - exact (injective Γ _ _ T positive neutral neutral' converted).
+  - exact (declarative_neutral_injectivity injective Γ _ _ T positive neutral neutral' converted).
   - exact left.
   - exact right.
 Qed.
@@ -174,7 +174,7 @@ Lemma neutral_const_declarative_comparison Γ c u y T n m Tx Ty sx sy :
 Proof.
   intros positive neutral neutral' converted left right.
   eapply neutral_const_agreement_comparison.
-  - exact (injective Γ _ _ T positive neutral neutral' converted).
+  - exact (declarative_neutral_injectivity injective Γ _ _ T positive neutral neutral' converted).
   - exact left.
   - exact right.
 Qed.
@@ -341,7 +341,8 @@ Proof.
   eapply neutral_app_comparison_from_declarative_agreement.
   - exact ordinary.
   - exact ordinary'.
-  - eapply injective; [exact positive| | |exact converted].
+  - eapply (declarative_neutral_injectivity injective);
+      [exact positive| | |exact converted].
     + exact (normal_derivation_neutral_whne wfΣ left).
     + exact (normal_derivation_neutral_whne wfΣ right).
   - exact left.
@@ -590,7 +591,7 @@ Corollary structural_neutral_declarative_comparison
 Proof.
   intros shape positive left right converted.
   eapply structural_neutral_agreement_comparison; [exact shape| |exact left|exact right].
-  exact (injective Γ x y T positive
+  exact (declarative_neutral_injectivity injective Γ x y T positive
     (normal_derivation_neutral_whne wfΣ left)
     (normal_derivation_neutral_whne wfΣ right) converted).
 Qed.

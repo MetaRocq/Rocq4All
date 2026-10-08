@@ -71,16 +71,18 @@ neutral heads.
 
 `DeclarativeNeutralInjectivity` implies `Property2App`. Its source relation
 `declarative_neutral_agree` covers variables, opaque constants, applications,
-cases, projections, and bare fixpoints. Applications also describe the
-nodes of stuck fixpoint spines. Neutral application heads are related
+cases, projections, and bare fixpoints and cofixpoints. Applications also
+describe the nodes of stuck fixpoint and opaque cofixpoint spines. Neutral application heads are related
 recursively, so `declarative_neutral_fix_head_agreement` also preserves
 the distinction between ordinary applications and fixpoint spines.
 The inversion lemmas recover the matching
 right head and its component conversions, including projection parameters,
 case predicates and branches, and fixpoint declarations.
 `declarative_neutral_injectivity_no_confusion` rules out different head shapes.
-The hypothesis uses weak-head neutrality certificates, as `Property1` does;
-it mentions neither deep normalization certificates nor normal-form equality.
+The hypothesis admits weak-head neutrals and opaque cofixpoint spines at
+positive result types. This explicitly extends its former neutral-only domain
+to supply cofixpoint injectivity. It mentions neither deep normalization
+certificates nor normal-form equality.
 
 ## Comparison proved without the certified contract
 
@@ -348,8 +350,25 @@ hypothesis, like the type and term hypotheses, has a strict size bound.
 The non-record constructor step compares arbitrary argument forms at
 converted universe instances along the declared telescope. The cofixpoint
 step compares converted recursive blocks and spines across converted
-contexts. These two value steps require matching constructor or cofixpoint
-forms on both sides; they do not derive canonical value no-confusion.
+contexts. The constructor step still requires matching tags and supplied
+argument conversions.
+
+`cofix_normal_forms_comparison_from_injectivity` proves comparison for
+arbitrary converted source terms whose certified forms are cofixpoints,
+including different ambient contexts and initially different indices. It
+extracts the weak-head representatives, transports their conversion to the
+positive comparison type, and applies the extended declarative injectivity
+hypothesis. `declarative_cofix_spine_left` derives the matching index, block
+conversion, and all application annotation and argument conversions. The
+recursive comparisons use strictly smaller child forms.
+
+`positive_cofix_normal_form` derives a cofixpoint form from a cofixpoint
+source typed at a positive type. It excludes function eta, record eta, and
+proof erasure using normalization and `Property1`.
+`cofix_comparison_from_injectivity` consequently compares a cofixpoint spine
+with an arbitrary target form when the target source is an opaque head.
+Neither result assumes `CertifiedNeutralAppComparison`. Their bounded child
+comparison hypotheses still need the joint certificate induction.
 
 `context_conversion_comparison_step` compares context forms and extends
 an ambient bridge from the kernel's `conv_ctx` relation. It compares each
@@ -421,10 +440,11 @@ and component agreements are already known. Recovering this information
 from an arbitrary redex intermediate remains part of head injectivity.
 
 Result-type agreement does not recover constructor tags or field
-conversions, nor the index and components of a cofixpoint block. These
-canonical value obligations remain open. In particular, the constructor
-comparison step still requires matching tags and conversion of the entire
-constructor argument telescope.
+conversions. The constructor comparison step still requires matching tags
+and conversion of the entire constructor argument telescope. Cofixpoint
+index and component injectivity are supplied by the explicitly extended
+`DeclarativeNeutralInjectivity` hypothesis; they have not been derived from
+the concrete kernel rules.
 
 ## Remaining general proof
 
@@ -435,12 +455,13 @@ to different ambient contexts.
 Local steps for ordinary applications, stuck fixpoint spines, relevant cases
 in a common ambient context, and empty SProp cases are proved,
 but their induction hypotheses remain to be discharged.
-Full declarative neutral injectivity supplies no-confusion between neutral sources,
+Full declarative injectivity supplies no-confusion between neutral and opaque
+cofixpoint sources,
 separately from `Property2App`. The remaining work is a joint certificate
 induction that supplies child completeness, handles the other neutral
 constructors, and transports certificates across converted contexts.
-The concrete kernel also needs canonical positive term injectivity and
-no-confusion for constructors and cofixpoints: `Property1` concerns types,
-and full declarative neutral injectivity concerns two neutral sources.
+Constructor tags and fields, and no-confusion between constructors and
+opaque heads, remain open: `Property1` concerns types, while the extended
+head injectivity contract covers neutrals and cofixpoint spines.
 The general theorem has not yet been proved using only normalization, `Property1`,
 and `DeclarativeNeutralInjectivity`.
