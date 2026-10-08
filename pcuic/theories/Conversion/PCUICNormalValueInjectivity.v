@@ -2,14 +2,16 @@
 (** Information about canonical values obtained from declarative conversion.
     Result-type agreement determines the inductive and universe instance of
     a constructor and compares its parameters and result indices. It does
-    not determine the constructor tag or its fields. *)
+    not determine the constructor tag or its fields. Coinductive and
+    non-record scrutinees retain their elimination restrictions through
+    arbitrary declarative conversion. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICGlobalEnv PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingUnique PCUICAnnotatedTypingBoundary PCUICConversionChain
-  PCUICAnnotatedSpine.
+  PCUICAnnotatedSpine PCUICAnnotatedProjection PCUICWfUniverses PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComplete PCUICNormalSound.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
@@ -130,6 +132,112 @@ Proof.
     (positive_type_relevant positive sorted) irrelevant).
 Qed.
 
+(** A declared primitive projection belongs to an eta record. *)
+Lemma declared_projection_eta_record {p md id cd pd} :
+  declared_projection Σ p md id cd pd -> eta_record id = true.
+Proof.
+  intro declared.
+  destruct (on_declared_projection declared) as [[_ ctors] [[[_ projections] _] _]].
+  pose proof (on_projs_noidx _ _ _ _ _ _ projections) as noIndices.
+  pose proof (on_projs_all _ _ _ _ _ _ projections) as allFields.
+  destruct id.(ind_indices) eqn:indices; cbn in noIndices; [|discriminate].
+  unfold eta_record. rw ctors indices allFields. apply Nat.eqb_refl.
+Qed.
+
+Lemma positive_term_not_projection_scrutinee {Γ c A p u pars s T} :
+  declarative_positive_type Σ Γ A -> typing Σ Γ c A ->
+  typing Σ Γ (tProj p u pars s c) T -> False.
+Proof.
+  intros positive typed projected.
+  destruct (annotated_projection_inversion projected)
+    as [md [id [cd [pd [declared [instance [scrutinee rest]]]]]]].
+  exact (positive_type_not_eta_record positive
+    (declared_constructor_inductive' (declared_projection_constructor' declared))
+    (declared_projection_eta_record declared) typed scrutinee).
+Qed.
+
+(** This exclusion does not require the family to be relevant: it follows
+    from its non-record declaration and uniqueness of the scrutinee's type. *)
+Lemma nonrecord_term_not_projection_scrutinee {Γ c i u args md id p v pars s T} :
+  declared_inductive Σ i md id -> eta_record id = false ->
+  typing Σ Γ c (tInd i u args) -> typing Σ Γ (tProj p v pars s c) T -> False.
+Proof.
+  intros declared nonrecord typed projected.
+  destruct (annotated_projection_inversion projected)
+    as [md' [id' [cd' [pd' [declared' [instance [scrutinee rest]]]]]]].
+  destruct (annotated_typing_boundary typed) as [r sorted].
+  destruct (annotated_typing_boundary scrutinee) as [r' sorted'].
+  pose proof (converted_types_agree
+    (@cumul_Refl cf typing Σ Γ Conv c (tInd i u args) typed)
+    typed scrutinee sorted sorted'
+    (dn_whnf_ind Σ Γ i u args) (dn_whnf_ind Σ Γ p.(proj_ind) v pars)) as agreement.
+  destruct (deep_ind_agreement_left agreement)
+    as [v' [pars' [md0 [id0 [same rest0]]]]].
+  injection same as sameInd sameInstance sameArgs.
+  pose proof (declared_constructor_inductive' (declared_projection_constructor' declared'))
+    as declaredInd'.
+  pose proof (declared_projection_eta_record declared') as eta.
+  cbn in declaredInd'. rw sameInd in declaredInd'.
+  unshelve eapply declared_inductive_to_gen in declared; tea.
+  unshelve eapply declared_inductive_to_gen in declaredInd'; tea.
+  destruct (declared_inductive_inj declared declaredInd') as [sameMd sameId].
+  congruence.
+Qed.
+
+Lemma converted_nonrecord_term_not_projection_scrutinee
+    {Γ c c' i u args md id p v pars s T U} :
+  declared_inductive Σ i md id -> eta_record id = false ->
+  typing Σ Γ c (tInd i u args) ->
+  cumulSpec0 typing Σ Γ Conv c c' U ->
+  typing Σ Γ (tProj p v pars s c') T -> False.
+Proof.
+  intros declared nonrecord typed converted projected.
+  pose proof (conversion_retype wfΣ converted typed) as atInductive.
+  exact (nonrecord_term_not_projection_scrutinee declared nonrecord
+    (cumul_typing wfΣ _ _ _ _ _ atInductive).2 projected).
+Qed.
+
+(** [not_cofinite] rules out a case even when its scrutinee was assigned
+    the coinductive type by conversion. *)
+Lemma cofinite_term_not_case_scrutinee {Γ c i u args md id ci p brs T} :
+  declared_inductive Σ i md id -> md.(ind_finite) = CoFinite ->
+  typing Σ Γ c (tInd i u args) -> typing Σ Γ (tCase ci p c brs) T -> False.
+Proof.
+  intros declared cofinite typed eliminated.
+  destruct (PCUICComputationalNormalSound.ComputationalSoundness.annotated_case_parts eliminated)
+    as [ps [md' [id' [declared' [predicate [scrutinee [sides branches]]]]]]].
+  destruct (annotated_typing_boundary typed) as [r sorted].
+  destruct (annotated_typing_boundary scrutinee) as [r' sorted'].
+  pose proof (converted_types_agree
+    (@cumul_Refl cf typing Σ Γ Conv c (tInd i u args) typed)
+    typed scrutinee sorted sorted'
+    (dn_whnf_ind Σ Γ i u args)
+    (dn_whnf_ind Σ Γ ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))) as agreement.
+  destruct (deep_ind_agreement_left agreement)
+    as [v [params [md0 [id0 [same rest]]]]].
+  injection same as sameInd sameInstance sameArgs.
+  rw sameInd in declared'.
+  assert (notCoFinite : isCoFinite md'.(ind_finite) = false)
+    by (destruct sides; assumption).
+  unshelve eapply declared_inductive_to_gen in declared; tea.
+  unshelve eapply declared_inductive_to_gen in declared'; tea.
+  destruct (declared_inductive_inj declared declared') as [sameMd sameId].
+  rw sameMd cofinite in notCoFinite. discriminate notCoFinite.
+Qed.
+
+Lemma converted_cofinite_term_not_case_scrutinee
+    {Γ c c' i u args md id ci p brs T U} :
+  declared_inductive Σ i md id -> md.(ind_finite) = CoFinite ->
+  typing Σ Γ c (tInd i u args) ->
+  cumulSpec0 typing Σ Γ Conv c c' U ->
+  typing Σ Γ (tCase ci p c' brs) T -> False.
+Proof.
+  intros declared cofinite typed converted eliminated.
+  pose proof (conversion_retype wfΣ converted typed) as atInductive.
+  exact (cofinite_term_not_case_scrutinee declared cofinite
+    (cumul_typing wfΣ _ _ _ _ _ atInductive).2 eliminated).
+Qed.
+
 (** Preserve the declaration and the typing at the constructor's own type
     when stripping trailing changes of type. *)
 Lemma constructor_principal_type {Γ i k u args T} :
@@ -245,6 +353,32 @@ Proof.
   unfold declared_minductive_gen in declaredBlock.
   rw sameBlock lookupBlock in declaredBlock.
   injection declaredBlock as sameBody. now subst mib.
+Qed.
+
+(** No convertible scrutinee of a cofixpoint can make case elimination
+    well typed. A non-record cofixpoint also has no projection eliminator. *)
+Corollary converted_cofix_not_case_scrutinee
+    {Γ defs idx spine c i u args md id ci p brs T U} :
+  declared_inductive Σ i md id ->
+  typing Σ Γ (mkApps (tCoFix defs idx) spine) (tInd i u args) ->
+  cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) spine) c U ->
+  typing Σ Γ (tCase ci p c brs) T -> False.
+Proof.
+  intros declared typed converted eliminated.
+  exact (converted_cofinite_term_not_case_scrutinee declared
+    (cofix_inductive_type_cofinite declared typed) typed converted eliminated).
+Qed.
+
+Corollary converted_nonrecord_cofix_not_projection_scrutinee
+    {Γ defs idx spine c i u args md id p v pars s T U} :
+  declared_inductive Σ i md id -> eta_record id = false ->
+  typing Σ Γ (mkApps (tCoFix defs idx) spine) (tInd i u args) ->
+  cumulSpec0 typing Σ Γ Conv (mkApps (tCoFix defs idx) spine) c U ->
+  typing Σ Γ (tProj p v pars s c) T -> False.
+Proof.
+  intros declared nonrecord typed converted projected.
+  exact (converted_nonrecord_term_not_projection_scrutinee
+    declared nonrecord typed converted projected).
 Qed.
 
 Theorem converted_constructor_cofix_cofinite

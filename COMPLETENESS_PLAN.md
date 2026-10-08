@@ -396,6 +396,14 @@ transitivity, symmetry, and changes of type:
   excludes conversion of a constructor of a non-coinductive family to a
   cofixpoint application. Neither lemma needs normalization or a certified
   normal-form comparison assumption.
+- `declared_projection_eta_record` proves that primitive projections belong
+  to eta records. Non-record scrutinees cannot be projected, and coinductive
+  scrutinees cannot be used in cases. These restrictions persist when the
+  scrutinee is replaced through arbitrary declarative conversion:
+  `converted_cofix_not_case_scrutinee` and
+  `converted_nonrecord_cofix_not_projection_scrutinee` cover cofixpoint
+  applications. They use `wf Σ` and `Property1`, without normalization or
+  comparison completeness.
 
 Result-type agreement does not recover constructor tags or field
 conversions, nor the index and components of a cofixpoint block. These
