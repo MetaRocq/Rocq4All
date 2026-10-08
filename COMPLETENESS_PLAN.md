@@ -536,8 +536,15 @@ and `Property1`.
 
 `unindexed_field_type_observer_typing` constructs a type-valued observer whose
 selected branch returns the type of a field. The field type may depend on
-earlier fields. Constructing the corresponding dependent observer returning
-the field itself remains necessary.
+earlier fields. `unindexed_constructor_field_types_convert` obtains conversion
+of their instantiated types directly from constructor conversion, without
+argument-telescope conversion. The dependent field-value observer is defined;
+`unindexed_field_value_motive_typing`, `unindexed_field_value_selected_branch`,
+and `unindexed_field_value_other_branch` prove its motive and each branch body
+at the nested type observer. Its lifting, substitution, motive-instantiation,
+and selected-field computation lemmas are proved as well. Assembling these
+certificates into the complete case typing derivation and using that derivation
+to recover argument-telescope conversion remain necessary.
 
 For nullary families, `nullary_construct_nonrecord_comparison` closes constructor
 normal-form comparison without recursive comparison, argument conversion, or
