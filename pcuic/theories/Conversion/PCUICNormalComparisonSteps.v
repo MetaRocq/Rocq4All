@@ -1102,6 +1102,43 @@ Qed.
 
 (** Both tags and field conversions are recovered by generated observers
     from the declarations and constructor conversion. *)
+Theorem indexed_construct_nonrecord_declarative_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
+    (nfConstruct i ctor' (normal_instance u') m) B mA s' ->
+  nf_size (nfConstruct i ctor (normal_instance u) n) <= bound ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor' (normal_instance u') m) = true.
+Proof.
+  intros termsComplete bridge declaration nonrecord relevant noParameters indexAssumptions fields
+    finite allowed converted left right smaller.
+  pose proof (indexed_constructor_tags_equal injective declaration relevant
+    noParameters indexAssumptions fields finite nonrecord allowed converted) as tags.
+  subst ctor'.
+  pose proof (observer_tag_elimination_any _ allowed) as unrestricted.
+  assert (fieldElimination : forall field d, nth_error cd.(cstr_args) field = Some d ->
+    is_allowed_elimination id.(ind_kelim) d.(decl_sort)@[u] ×
+    is_allowed_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])).
+  { intros field d atField. rw unrestricted. split; reflexivity. }
+  pose proof (indexed_constructor_arguments_convert injective declaration relevant
+    noParameters indexAssumptions fields finite nonrecord fieldElimination converted) as agreement.
+  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
+    declaration nonrecord converted agreement left right smaller).
+Qed.
+
 Theorem unindexed_construct_nonrecord_declarative_comparison_step
     (injective : Property1 Σ)
     {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
@@ -1125,18 +1162,9 @@ Theorem unindexed_construct_nonrecord_declarative_comparison_step
 Proof.
   intros termsComplete bridge declaration nonrecord relevant noParameters noIndices fields
     finite allowed converted left right smaller.
-  pose proof (unindexed_constructor_tags_equal injective declaration relevant
-    noParameters noIndices fields finite nonrecord allowed converted) as tags.
-  subst ctor'.
-  pose proof (observer_tag_elimination_any _ allowed) as unrestricted.
-  assert (fieldElimination : forall field d, nth_error cd.(cstr_args) field = Some d ->
-    is_allowed_elimination id.(ind_kelim) d.(decl_sort)@[u] ×
-    is_allowed_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])).
-  { intros field d atField. rw unrestricted. split; reflexivity. }
-  pose proof (unindexed_constructor_arguments_convert injective declaration relevant
-    noParameters noIndices fields finite nonrecord fieldElimination converted) as agreement.
-  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
-    declaration nonrecord converted agreement left right smaller).
+  exact (indexed_construct_nonrecord_declarative_comparison_step injective termsComplete bridge
+    declaration nonrecord relevant noParameters ltac:(rw noIndices; constructor) fields
+    finite allowed converted left right smaller).
 Qed.
 
 (** Nullary constructor comparison needs no recursive comparison premise:
@@ -1556,6 +1584,54 @@ Proof.
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
   exact (indexed_constructor_tags_equal injective declared relevant noParameters
     indices fields finite noEta allowed headsConverted).
+Qed.
+
+(** Constructor comparison for arbitrary sources whose certificates expose
+    indexed constructor forms. The declaration supplies tags and field
+    conversions; the induction hypothesis compares only smaller field forms. *)
+Theorem indexed_constructor_normal_forms_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd ->
+  declared_constructor Σ (i, k') md id cd' ->
+  id.(ind_relevance) = Relevant ->
+  md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ v (nfConstruct i k' (normal_instance u') margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T ->
+  nf_size (nfConstruct i k (normal_instance u) nargs) <= bound ->
+  normal_form_eqb Σ (nfConstruct i k (normal_instance u) nargs)
+    (nfConstruct i k' (normal_instance u') margs) = true.
+Proof.
+  intros termsComplete bridge declared declared' relevant noParameters indices fields finite noEta
+    allowed left right converted smaller.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & declaredL & formsL & typedL).
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Δ v B mA s'
+    i k' u' margs md id cd' declared' noEta right)
+    as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  pose proof (indexed_constructor_tags_equal injective declared relevant noParameters
+    indices fields finite noEta allowed headsConverted) as tags.
+  subst k'.
+  pose proof (observer_tag_elimination_any _ allowed) as unrestricted.
+  assert (fieldElimination : forall field d, nth_error cd.(cstr_args) field = Some d ->
+    is_allowed_elimination id.(ind_kelim) d.(decl_sort)@[u] ×
+    is_allowed_elimination id.(ind_kelim) (Sort.super d.(decl_sort)@[u])).
+  { intros field d atField. rw unrestricted. split; reflexivity. }
+  pose proof (indexed_constructor_arguments_convert injective declared relevant noParameters
+    indices fields finite noEta fieldElimination headsConverted) as agreement.
+  pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  now apply normal_instance_eqb_spec.
 Qed.
 
 (** For nullary indexed families the discriminator completes comparison
