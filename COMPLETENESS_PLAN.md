@@ -483,8 +483,8 @@ sort result from the neutral case result.
 These lemmas use `wf Σ` and `Property1`, without normalization or certified
 comparison completeness. They require a typed match and its branch metadata;
 constructing the field extractors and type discriminators uniformly from
-general inductive declarations is still needed. The field and constant-branch
-corollaries currently handle branch contexts containing only assumptions.
+general inductive declarations is still needed. The original field and
+constant-branch corollaries handle branch contexts containing only assumptions.
 
 [PCUICConstructorObserver.v](pcuic/theories/Conversion/PCUICConstructorObserver.v)
 constructs constant-motive observers by replacing the motive and branch
@@ -508,9 +508,27 @@ or neutral-head injectivity. `construct_nonrecord_case_comparison_step` uses
 the generated discriminator to recover matching tags before comparing the
 constructor argument forms.
 
-These results still require a typed source case to supply its metadata.
-Constructing this metadata directly from arbitrary inductive declarations,
-and constructing extractors for dependent fields, remain necessary for general
+`constructor_observer_parameters` recovers the typed parameter spine from a
+constructor typing. `declared_observer_branch_context` and
+`constructor_observer_branch_contexts` derive well-formed instantiated branch
+contexts directly from declarations and that spine, for every constructor in
+the family. `declared_observer_index_context` does the same for the index
+portion of the predicate context. These context lemmas do not require a typed
+source case; both parameter and branch contexts may contain lets.
+
+`observer_branch_field_iota` computes a branch variable selected through
+`to_extended_list`, which skips local definitions. `constructor_case_fields_convert`
+uses it to recover field conversion from a typed case and constructor
+conversion, deriving both argument counts from typing. It supports branch
+contexts containing lets. The examples `observer_field_before_let` and
+`observer_field_after_let` check selection on either side of a local definition
+and skip the constructor parameter.
+
+The generated discriminator and field-conversion theorems still require a
+typed source case to supply their metadata.
+Typing the predicate scrutinee binder and the generic constructor applications
+in the branches directly from declarations, and constructing extractors for
+dependent fields, remain necessary for general
 constructor injectivity. The comparison step still takes conversion of the
 constructor arguments along their declared telescope as a premise.
 

@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-(** Constructing constant-motive case observers from typed case metadata. *)
+(** Constructor observers, their declared contexts, and field computation. *)
 From Equations.Prop Require Import DepElim.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
@@ -8,7 +8,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICEquality
   PCUICWeakeningEnvTyp PCUICWeakeningTyp PCUICWfUniverses PCUICClosedTyp
   PCUICCaseInstantiation PCUICAnnotatedSpine PCUICAnnotatedBeta PCUICIrrelevantIota
   PCUICRenameTyp PCUICCtxInst PCUICSigmaCalculus PCUICBranchInstantiation
-  PCUICAnnotatedCumulTyping.
+  PCUICAnnotatedCumulTyping PCUICConversionBoundary PCUICSubstitution PCUICContextSubst PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalValueInjectivity.
 From MetaRocq.PCUIC.Conversion Require PCUICComputationalNormalSound.
@@ -58,6 +58,54 @@ Proof.
   lia.
 Qed.
 
+(** [to_extended_list] indexes the assumptions of a branch, skipping lets.
+    A branch variable selected this way computes to the corresponding field
+    in the constructor's forward argument list. *)
+Lemma observer_branch_field_iota npar p args br m n field :
+  #|args| = (npar + context_assumptions br.(bcontext))%nat ->
+  nth_error (to_extended_list br.(bcontext)) m = Some (tRel n) ->
+  br.(bbody) = tRel n ->
+  nth_error (List.skipn npar args) m = Some field ->
+  iota_red npar p args br = field.
+Proof.
+  intros arity variable body selected.
+  set (Δ := inst_case_branch_context p br).
+  assert (count : context_assumptions Δ = #|List.skipn npar args|).
+  { unfold Δ, inst_case_branch_context.
+    rw inst_case_context_assumptions List.length_skipn. lia. }
+  pose proof (mk_ctx_subst_spec count) as substitution.
+  assert (variables : to_extended_list Δ = to_extended_list br.(bcontext)).
+  { unfold Δ, inst_case_branch_context, inst_case_context, to_extended_list.
+    rw to_extended_list_k_subst map_subst_instance_to_extended_list_k. reflexivity. }
+  pose proof (f_equal (fun l => nth_error l m)
+    (context_subst_subst_to_extended_list_k substitution)) as fieldSubstitution.
+  fold (to_extended_list Δ) in fieldSubstitution.
+  rw nth_error_map variables variable selected in fieldSubstitution.
+  cbn in fieldSubstitution. injection fieldSubstitution as fieldSubstitution.
+  unfold iota_red. rw body.
+  change (subst (List.rev (List.skipn npar args)) 0 (expand_lets Δ (tRel n)) = field).
+  rw -(context_subst_subst_expand_lets _ _ _ _ 0 substitution).
+  exact fieldSubstitution.
+Qed.
+
+Example observer_field_before_let p parameter field next :
+  let context := [vass observer_tag_name observer_tag_sort (tSort Sort.type0);
+    vdef observer_tag_name observer_tag_sort (tRel 0) (tSort Sort.type0);
+    vass observer_tag_name observer_tag_sort (tSort Sort.type0)] in
+  iota_red 1 p [parameter; field; next] (mk_branch context (tRel 2)) = field.
+Proof.
+  cbn zeta. eapply observer_branch_field_iota with (m := 0); reflexivity.
+Qed.
+
+Example observer_field_after_let p parameter previous field :
+  let context := [vass observer_tag_name observer_tag_sort (tSort Sort.type0);
+    vdef observer_tag_name observer_tag_sort (tRel 0) (tSort Sort.type0);
+    vass observer_tag_name observer_tag_sort (tSort Sort.type0)] in
+  iota_red 1 p [parameter; previous; field] (mk_branch context (tRel 0)) = field.
+Proof.
+  cbn zeta. eapply observer_branch_field_iota with (m := 1); reflexivity.
+Qed.
+
 Lemma observer_mapi_identity {A} (l : list A) : mapi (fun _ x => x) l = l.
 Proof.
   unfold mapi. generalize 0. induction l; intros n; cbn; [reflexivity|now rw IHl].
@@ -73,6 +121,98 @@ Qed.
 
 Section ObserverTyping.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
+
+(** Branch contexts come from the declaration and its parameter instance;
+    their well-formedness does not require an existing case expression. *)
+Lemma declared_observer_branch_context {Γ ind k md id cd u pars} :
+  wf_local Σ Γ ->
+  declared_constructor Σ (ind, k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]) ->
+  wf_local Σ (Γ ,,, inst_case_context pars u (cstr_branch_context ind md cd)).
+Proof.
+  intros wfΓ declared consistent parameters.
+  pose proof (conv_boundary_cstr_telescope wfΓ declared consistent) as wfConstructor.
+  unfold cstr_telescope in wfConstructor.
+  rw app_context_assoc in wfConstructor.
+  pose proof (All_local_env_app_inv wfConstructor).1 as wfParameters.
+  pose proof (ctx_inst_subslet wfParameters parameters) as substitution.
+  pose proof (substitution_wf_local substitution wfConstructor) as wfBranch.
+  pose proof (ctx_inst_context_subst parameters) as parameterSubstitution.
+  assert (arity : #|pars| = context_assumptions md.(ind_params)@[u]).
+  { pose proof (ctx_inst_length parameters) as lengthParameters.
+    now rw context_assumptions_rev in lengthParameters. }
+  assert (instantiated : subst_context (ctx_inst_sub parameters) 0 cd.(cstr_args)@[u] =
+      inst_case_context pars u (cstr_branch_context ind md cd)).
+  { unfold inst_case_context, cstr_branch_context.
+    rw (context_subst_subst_extended_subst _ _ _ parameterSubstitution).
+    rw (subst_context_map_subst_expand_lets _ _ _).
+    - rw List.length_rev. symmetry. exact arity.
+    - now rw subst_instance_expand_lets_ctx. }
+  now rw instantiated in wfBranch.
+Qed.
+
+Lemma constructor_observer_parameters {Γ ind k md id cd u args T} :
+  declared_constructor Σ (ind, k) md id cd ->
+  typing Σ Γ (tConstruct ind k u args) T ->
+  ctx_inst (typing Σ) Γ (firstn md.(ind_npars) args)
+    (List.rev md.(ind_params)@[u]).
+Proof.
+  intros declared typed.
+  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.constructor_telescope_typing
+    wfΣ declared typed) as arguments.
+  unfold cstr_telescope in arguments. rw /app_context rev_app_distr in arguments.
+  destruct (ctx_inst_app_inv arguments) as [parameters fields].
+  clear fields.
+  rw context_assumptions_rev context_assumptions_subst_instance
+    (onNpars (on_declared_inductive (proj1 declared)).1) in parameters.
+  exact parameters.
+Qed.
+
+
+(** All branches of the family use the same parameter spine, even when
+    the scrutinee is built with a different constructor. *)
+Lemma constructor_observer_branch_contexts {Γ ind k md id cd u args T} :
+  declared_constructor Σ (ind, k) md id cd ->
+  typing Σ Γ (tConstruct ind k u args) T ->
+  forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+  wf_local Σ (Γ ,,, inst_case_context (firstn md.(ind_npars) args) u
+    (cstr_branch_context ind md branchDecl)).
+Proof.
+  intros declared typed j branchDecl selected.
+  apply (declared_observer_branch_context (k := j) (id := id));
+    [exact (typing_wf_local typed)|exact (conj (proj1 declared) selected)
+    |exact (constructor_instance_consistent declared typed)
+    |exact (constructor_observer_parameters declared typed)].
+Qed.
+
+(** The index portion of the predicate context is likewise obtained from
+    the declared arity by substituting the typed parameter spine. *)
+Lemma declared_observer_index_context {Γ ind md id u pars} :
+  wf_local Σ Γ ->
+  declared_inductive Σ ind md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]) ->
+  wf_local Σ (Γ ,,, inst_case_context pars u
+    (expand_lets_ctx md.(ind_params) id.(ind_indices))).
+Proof.
+  intros wfΓ declared consistent parameters.
+  pose proof (conv_boundary_ind_telescope wfΓ declared consistent).1 as wfArity.
+  unfold ind_telescope in wfArity. rw subst_instance_app_ctx app_context_assoc in wfArity.
+  pose proof (All_local_env_app_inv wfArity).1 as wfParameters.
+  pose proof (ctx_inst_subslet wfParameters parameters) as substitution.
+  pose proof (substitution_wf_local substitution wfArity) as wfIndices.
+  pose proof (ctx_inst_context_subst parameters) as parameterSubstitution.
+  assert (arity : context_assumptions md.(ind_params)@[u] = #|List.rev pars|).
+  { pose proof (ctx_inst_length parameters) as lengthParameters.
+    rw context_assumptions_rev in lengthParameters.
+    now rw List.length_rev. }
+  unfold inst_case_context.
+  rw (context_subst_subst_extended_subst _ _ _ parameterSubstitution)
+    (subst_context_map_subst_expand_lets _ _ _ arity)
+    -subst_instance_expand_lets_ctx in wfIndices.
+  exact wfIndices.
+Qed.
 
 Lemma observer_tag_payload_typed {Γ} : wf_local Σ Γ -> forall hit,
   typing Σ Γ (observer_tag_payload hit) (tSort observer_tag_sort).
@@ -246,6 +386,40 @@ Proof.
   rw (onNpars (on_declared_inductive declared).1) in arity.
   destruct side as [parameters _ _ _ _ _ _ _ _ _ _ _].
   exists br. split; [exact selected|]. lia.
+Qed.
+
+(** The selected branch can return a field even when earlier declarations
+    are lets. Typing supplies the argument counts on both sides. *)
+Theorem constructor_case_fields_convert (injective : Property1 Σ)
+    {Γ ci p k u u' args args' brs br oldT md id U m n field field'} :
+  declared_inductive Σ ci.(ci_ind) md id -> id.(ind_relevance) = Relevant ->
+  typing Σ Γ (tCase ci p (tConstruct ci.(ci_ind) k u args) brs) oldT ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ci.(ci_ind) k u args) (tConstruct ci.(ci_ind) k u' args') U ->
+  nth_error brs k = Some br ->
+  nth_error (to_extended_list br.(bcontext)) m = Some (tRel n) ->
+  br.(bbody) = tRel n ->
+  nth_error (List.skipn ci.(ci_npar) args) m = Some field ->
+  nth_error (List.skipn ci.(ci_npar) args') m = Some field' ->
+  cumulSpec0 typing Σ Γ Conv field field' oldT.
+Proof.
+  intros declared relevant typed converted selected variable body fieldAt fieldAt'.
+  assert (matches : cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ci.(ci_ind) k u args) brs)
+    (tCase ci p (tConstruct ci.(ci_ind) k u' args') brs) oldT).
+  { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound
+      wfΣ typed).
+    intros A atA. exact (PCUICNormalSound.conversion_retype wfΣ converted atA). }
+  destruct (constructor_case_branch_data typed) as (br0 & selected0 & arity).
+  destruct (constructor_case_branch_data (cumul_typing wfΣ _ _ _ _ _ matches).2)
+    as (br1 & selected1 & arity').
+  assert (br0 = br) by congruence. subst br0.
+  assert (br1 = br) by congruence. subst br1.
+  pose proof (converted_constructor_case_results wfΣ injective declared relevant
+    selected selected arity arity' typed converted) as results.
+  rw (observer_branch_field_iota _ _ _ _ _ _ _ arity variable body fieldAt)
+    (observer_branch_field_iota _ _ _ _ _ _ _ arity' variable body fieldAt') in results.
+  exact results.
 Qed.
 
 Lemma constructor_observer_reduction (injective : Property1 Σ)
