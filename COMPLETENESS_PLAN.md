@@ -351,6 +351,27 @@ step compares converted recursive blocks and spines across converted
 contexts. These two value steps require matching constructor or cofixpoint
 forms on both sides; they do not derive canonical value no-confusion.
 
+`context_conversion_comparison_step` compares context forms and extends
+an ambient bridge from the kernel's `conv_ctx` relation. It compares each
+declaration type and let body in the bridge for that declaration's tail;
+well-formedness of both extended contexts checks the binder relevance.
+
+`predicate_declarative_context_conversion` and
+`branches_declarative_agreement_of_typing` derive instantiated context
+conversions from the kernel's parameter, universe, and branch conversions.
+`branches_cumul_comparison_step` compares arbitrary branch contexts, type
+forms, and body forms using these conversions. Conversion of a branch body
+also supplies conversion of its assigned types by typing uniqueness.
+No additional source comparison assumption is needed for the branch types.
+
+`neutral_case_relevant_declarative_comparison_step` compares relevant cases
+in a common ambient context with different predicates and branch bodies.
+All child forms are unrestricted; declarative neutral injectivity supplies
+agreement of the scrutinees at their positive inductive type.
+`neutral_case_empty_declarative_comparison_step` additionally supports
+converted ambient contexts for empty SProp elimination, comparing the
+proposition forms retained in its erased scrutinees.
+
 These are proved induction steps. The smaller-form hypotheses have not yet
 been discharged by a joint induction, so these lemmas do not establish the
 unrestricted comparison theorem or remove its existing assumption.
@@ -358,8 +379,11 @@ unrestricted comparison theorem or remove its existing assumption.
 ## Remaining general proof
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
-arbitrary arguments and heads, including general cases and projections.
-Local steps for ordinary applications and stuck fixpoint spines are proved,
+arbitrary arguments and heads, including projections, record eta expansion,
+and nonempty irrelevant cases. The relevant case step also needs transport
+to different ambient contexts.
+Local steps for ordinary applications, stuck fixpoint spines, relevant cases
+in a common ambient context, and empty SProp cases are proved,
 but their induction hypotheses remain to be discharged.
 Full declarative neutral injectivity supplies no-confusion between neutral sources,
 separately from `Property2App`. The remaining work is a joint certificate
