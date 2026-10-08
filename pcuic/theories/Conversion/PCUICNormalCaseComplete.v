@@ -209,7 +209,7 @@ Lemma neutral_case_empty_declarative_return_conversion
     Conv p.(preturn) r' (tSort p.(psort)).
 Proof.
   intros declared irrelevant left right converted.
-  pose proof (injective Γ _ _ _ (dpt_sort Σ Γ R)
+  pose proof (declarative_neutral_injectivity injective Γ _ _ _ (dpt_sort Σ Γ R)
     (normal_derivation_neutral_whne wfΣ left)
     (normal_derivation_neutral_whne wfΣ right) converted) as agreement.
   destruct (declarative_neutral_case_left agreement)
