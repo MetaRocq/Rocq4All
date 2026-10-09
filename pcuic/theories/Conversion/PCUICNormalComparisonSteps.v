@@ -10,6 +10,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEqual
   PCUICCumulativitySpec PCUICLiftSubst PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping
   PCUICAnnotatedTypingBoundary
   PCUICWeakeningTyp PCUICClosedTyp PCUICWfUniverses PCUICSigmaCalculus PCUICGlobalEnv PCUICContextConversionTyp PCUICCases PCUICCtxInst PCUICRenameTyp
+  PCUICAnnotatedSpine PCUICCaseInstantiation PCUICSubstitution PCUICClosed
   PCUICContextSubst PCUICSubstCongr PCUICSubslet PCUICInstDef PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICUnivSubstitutionConv.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
@@ -81,6 +82,45 @@ Proof.
   apply IHagreement. constructor; [|exact tails].
   unfold spine_entry_declarative_agreement. cbn.
   repeat split; try assumption. eexists; eassumption.
+Qed.
+
+Lemma observer_app_spine_arguments tel s T σ args :
+  context_assumptions tel = #|args| ->
+  map aa_arg (app_spine_tel tel s T σ args) = args.
+Proof.
+  induction tel as [|[na [b|] A sd] tel ih] in σ, args |- *; cbn.
+  - destruct args; [reflexivity|discriminate].
+  - intro count. now apply ih.
+  - destruct args as [|a args]; [discriminate|].
+    intro count. cbn in count. cbn. f_equal. apply ih. lia.
+Qed.
+
+Lemma observer_whne_mkApps {cf : checker_flags} {Σ : global_env_ext} {Γ f} :
+  whne Σ Γ f -> isFixApp f = false -> forall args, whne Σ Γ (mkApps f args).
+Proof.
+  intros neutral ordinary args. induction args using rev_ind.
+  - exact neutral.
+  - rw mkApps_app. destruct x as [na sa sb A B a]. cbn.
+    apply dn_whne_app; [exact IHargs|].
+    unfold isFixApp in ordinary |- *. now rw head_mkApps.
+Qed.
+
+Lemma observer_declarative_spine_arguments {cf : checker_flags} {Σ : global_env_ext} {Γ f g args args'} :
+  isApp f = false -> isApp g = false ->
+  declarative_neutral_agree Σ Γ (mkApps f args) (mkApps g args') ->
+  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T)
+    (map aa_arg args) (map aa_arg args').
+Proof.
+  intros head head' agreement.
+  pose proof (declarative_agreement_decompose_app_rec agreement [] [] All2_nil) as decomposed.
+  change (declarative_neutral_agree Σ Γ (decompose_app (mkApps f args)).1
+    (decompose_app (mkApps g args')).1 ×
+    All2 (spine_entry_declarative_agreement Σ Γ)
+      (decompose_app (mkApps f args)).2 (decompose_app (mkApps g args')).2) in decomposed.
+  rw (decompose_app_mkApps f args ltac:(now rw head))
+    (decompose_app_mkApps g args' ltac:(now rw head')) in decomposed.
+  apply All2_map. eapply All2_impl; [exact decomposed.2|].
+  intros a b agreementEntry. exact agreementEntry.2.2.2.2.2.
 Qed.
 
 Lemma declarative_fix_spine_agreement {cf : checker_flags}
@@ -1631,6 +1671,290 @@ Proof.
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
   cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  now apply normal_instance_eqb_spec.
+Qed.
+
+(** The generated case exposes all fields to one neutral handler. Source
+    injectivity then compares fields without any normal-form comparison. *)
+Theorem constructor_spine_observer_fields_convert
+    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' pars indices args args' handler U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  #|pars| = md.(ind_npars) -> assumption_context md.(ind_params) ->
+  assumption_context id.(ind_indices) ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  typing Σ Γ (tConstruct ind ctor u args) (tInd ind u (pars ++ indices)) ->
+  typing Σ Γ handler (it_mkProd_or_LetIn
+    (inst_case_context pars u (cstr_branch_context ind md cd))
+    (Sort.super observer_tag_sort) (tSort observer_tag_sort)) ->
+  isApp handler = false -> isFixApp handler = false -> whne Σ Γ handler ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T)
+    (List.skipn md.(ind_npars) args) (List.skipn md.(ind_npars) args').
+Proof.
+  intros declared relevant consistent parameterCount parameters indicesAssumptions fields
+    finite noEta allowed typedConstructor typedHandler head ordinary neutral converted.
+  pose proof (constructor_spine_observer_typing declared consistent parameterCount parameters
+    indicesAssumptions fields finite noEta allowed typedConstructor typedHandler) as observed.
+  set (Δ := inst_case_context pars u (cstr_branch_context ind md cd)) in *.
+  set (ci := mk_case_info ind md.(ind_npars) Relevant).
+  set (p := parameterized_observer_predicate ind md id u pars indices
+    (tSort observer_tag_sort) (Sort.super observer_tag_sort)).
+  set (brs := unindexed_observer_branches_from_bodies ind md id
+    (constructor_spine_observer_body ctor Δ handler)).
+  set (br := mk_branch (cstr_branch_context ind md cd)
+    (constructor_spine_observer_body ctor Δ handler ctor cd)).
+  change (typing Σ Γ (tCase ci p (tConstruct ind ctor u args) brs)
+    (tSort observer_tag_sort)) in observed.
+  assert (atBranch : nth_error brs ctor = Some br).
+  { unfold brs, br, unindexed_observer_branches_from_bodies. now rw nth_error_mapi (proj2 declared). }
+  assert (matches : cumulSpec0 typing Σ Γ Conv
+    (tCase ci p (tConstruct ind ctor u args) brs)
+    (tCase ci p (tConstruct ind ctor u' args') brs) (tSort observer_tag_sort)).
+  { apply (PCUICComputationalNormalSound.ComputationalSoundness.case_scrutinee_comparison_sound wfΣ observed).
+    intros A atA. exact (conversion_retype wfΣ converted atA). }
+  destruct (constructor_case_branch_data observed) as (br0 & atBranch0 & arity).
+  destruct (constructor_case_branch_data (cumul_typing wfΣ _ _ _ _ _ matches).2)
+    as (br1 & atBranch1 & arity').
+  assert (br0 = br) by congruence. subst br0.
+  assert (br1 = br) by congruence. subst br1.
+  assert (cache : cstr_branch_context ind md cd = cd.(cstr_args)).
+  { rw /cstr_branch_context (expand_lets_ctx_assumption_context _ _ parameters). reflexivity. }
+  pose proof (fields ctor cd (proj2 declared)) as fieldAssumptions.
+  change (#|args| = md.(ind_npars) + context_assumptions br.(bcontext))%nat in arity.
+  change (#|args'| = md.(ind_npars) + context_assumptions br.(bcontext))%nat in arity'.
+  assert (count : #|List.skipn md.(ind_npars) args| = #|cd.(cstr_args)|).
+  { rw List.length_skipn. unfold br in arity. cbn in arity.
+    rw cache (observer_assumption_context_length _ fieldAssumptions) in arity. lia. }
+  assert (count' : #|List.skipn md.(ind_npars) args'| = #|cd.(cstr_args)|).
+  { rw List.length_skipn. unfold br in arity'. cbn in arity'.
+    rw cache (observer_assumption_context_length _ fieldAssumptions) in arity'. lia. }
+  pose proof (converted_constructor_case_results wfΣ injective (ci := ci)
+    (proj1 declared) relevant atBranch atBranch arity arity' observed converted) as results.
+  change (cumulSpec0 typing Σ Γ Conv (iota_red md.(ind_npars) p args br)
+    (iota_red md.(ind_npars) p args' br) (tSort observer_tag_sort)) in results.
+  unfold br in results.
+  rw (constructor_spine_observer_branch_iota parameters fieldAssumptions count)
+    (constructor_spine_observer_branch_iota parameters fieldAssumptions count') in results.
+  pose proof (headInjective Γ _ _ _ (dpt_sort Σ Γ observer_tag_sort)
+    (doh_neutral Σ Γ _ (observer_whne_mkApps neutral ordinary _))
+    (doh_neutral Σ Γ _ (observer_whne_mkApps neutral ordinary _)) results) as agreement.
+  pose proof (observer_declarative_spine_arguments head head agreement) as arguments.
+  assert (assumptions : context_assumptions (List.rev Δ) = #|cd.(cstr_args)|).
+  { unfold Δ. rw context_assumptions_rev inst_case_context_assumptions cache.
+    exact (observer_assumption_context_length _ fieldAssumptions). }
+  unfold app_spine in arguments.
+  now rw (observer_app_spine_arguments (List.rev Δ) _ _ []
+      (List.skipn md.(ind_npars) args) ltac:(rw assumptions; symmetry; exact count))
+    (observer_app_spine_arguments (List.rev Δ) _ _ []
+      (List.skipn md.(ind_npars) args') ltac:(rw assumptions; symmetry; exact count')) in arguments.
+Qed.
+
+(** A fresh handler is inhabited by the constant function returning Type₀.
+    Substituting that inhabitant removes the auxiliary context from the field
+    conversions supplied by declarative neutral injectivity. *)
+Theorem parameterized_constructor_arguments_convert
+    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {Γ ind ctor md id cd u u' args args' U} :
+  declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
+  All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args'.
+Proof.
+  intros declared relevant parameters indicesAssumptions fields finite noEta allowed converted.
+  destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
+  destruct (constructor_at_parameterized_family declared typed)
+    as [consistent [parameterCount principal]].
+  set (pars := firstn md.(ind_npars) args) in *.
+  set (indices := cstr_node_indices ind md cd u args) in *.
+  set (Δ := inst_case_context pars u (cstr_branch_context ind md cd)).
+  pose proof (constructor_observer_branch_contexts declared typed ctor cd (proj2 declared)) as wfΔ.
+  change (wf_local Σ (Γ ,,, Δ)) in wfΔ.
+  pose proof (type_Sort Σ (Γ ,,, Δ) observer_tag_sort wfΔ
+    (wf_sort_super (wf_sort_type0 Σ))) as sortedResult.
+  pose proof (type_annotated_prod sortedResult) as sortedHandler.
+  set (H := it_mkProd_or_LetIn Δ (Sort.super observer_tag_sort) (tSort observer_tag_sort)) in *.
+  set (sH := it_sort_of_prod Δ (Sort.super observer_tag_sort)) in *.
+  pose proof (type_annotated_lambda_prod
+    (type_Sort Σ (Γ ,,, Δ) Sort.type0 wfΔ (wf_sort_type0 Σ)) sortedResult) as typedConstant.
+  set (constant := it_mkLambda_or_LetIn Δ (tSort observer_tag_sort)
+    (Sort.super observer_tag_sort) (tSort Sort.type0)) in *.
+  pose proof (typing_wf_local typed) as wfΓ.
+  set (handlerName := {| binder_name := nAnon; binder_relevance := relevance_of_sort sH |}).
+  assert (judge : lift_typing typing Σ Γ (j_vass_s handlerName H sH)).
+  { split; [exact tt|]. exists sH. split; [exact sortedHandler|]. now split. }
+  set (Γh := Γ ,, vass handlerName sH H).
+  assert (wfHandlerContext : wf_local Σ Γh).
+  { exact (localenv_cons_abs wfΓ judge). }
+  assert (closedCache : closedn_ctx #|pars| (cstr_branch_context ind md cd)).
+  { rw /cstr_branch_context (expand_lets_ctx_assumption_context _ _ parameters).
+    assert (parameterLength : #|pars| = #|md.(ind_params)|).
+    { rw parameterCount -(onNpars (on_declared_inductive (proj1 declared)).1).
+      exact (observer_assumption_context_length _ parameters). }
+    rw parameterLength.
+    pose proof (nth_error_all (proj2 declared)
+      (closed_ind_closed_cstrs (declared_minductive_closed (wfΣ := wfΣ) (proj1 (proj1 declared)))
+        (proj1 declared))) as closedConstructor.
+    unfold closed_constructor_body in closedConstructor. rtoProp. tauto. }
+  assert (contextLift : inst_case_context (map (lift0 1) pars) u (cstr_branch_context ind md cd) =
+    lift_context 1 0 Δ).
+  { unfold Δ. symmetry. exact (observer_lift_inst_case_context 1 pars u _ closedCache). }
+  pose proof (type_Rel Σ Γh 0 (vass handlerName sH H) wfHandlerContext eq_refl) as typedHandler.
+  change (typing Σ Γh (tRel 0) (lift0 1 H)) in typedHandler.
+  unfold H in typedHandler. rw lift_it_mkProd_or_LetIn in typedHandler.
+  cbn -[lift_context] in typedHandler. rw -contextLift in typedHandler.
+  pose proof (weakening Σ Γ [vass handlerName sH H] _ _ wfΣ wfHandlerContext principal)
+    as liftedConstructor.
+  change (typing Σ Γh (tConstruct ind ctor u (map (lift0 1) args))
+    (tInd ind u (map (lift0 1) (pars ++ indices)))) in liftedConstructor.
+  rw map_app in liftedConstructor.
+  pose proof (weakening_cumulSpec0_0 (wfΣ := wfΣ) (Γ' := [vass handlerName sH H])
+    wfHandlerContext (typing_closed_context typed) converted) as liftedConversion.
+  change (cumulSpec0 typing Σ Γh Conv
+    (tConstruct ind ctor u (map (lift0 1) args))
+    (tConstruct ind ctor u' (map (lift0 1) args')) (lift0 1 U)) in liftedConversion.
+  pose proof (constructor_spine_observer_fields_convert injective headInjective
+    (pars := map (lift0 1) pars) (indices := map (lift0 1) indices) declared relevant
+    consistent ltac:(now rw length_map) parameters indicesAssumptions fields finite noEta allowed
+    liftedConstructor typedHandler eq_refl eq_refl
+    (dn_whne_rel Σ Γh 0 eq_refl) liftedConversion) as observedFields.
+  rw -!map_skipn in observedFields.
+  apply All2_map_inv in observedFields.
+  assert (fieldConversions : All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T)
+    (List.skipn md.(ind_npars) args) (List.skipn md.(ind_npars) args')).
+  { eapply All2_impl; [exact observedFields|].
+    intros a b [T compared].
+    pose proof (substitution_cumulSpec0_0 (wfΣ := wfΣ)
+      (subslet_ass_tip (na := handlerName) (sT := sH) typedConstant)
+      wfHandlerContext compared) as substituted.
+    rw (simpl_subst_k [constant] a 0 1 eq_refl)
+      (simpl_subst_k [constant] b 0 1 eq_refl) in substituted.
+    eexists. exact substituted. }
+  pose proof (constructor_parameters_convert injective declared declared converted) as parameterConversions.
+  pose proof (All2_app _ _ _ _ _ _ _ parameterConversions fieldConversions) as arguments.
+  now rw !firstn_skipn in arguments.
+Qed.
+
+Theorem parameterized_construct_nonrecord_declarative_comparison_step
+    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {bound Γ Δ i ctor ctor' u u' args args' md id cd n m A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
+  id.(ind_relevance) = Relevant ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  cumulSpec0 typing Σ Γ Conv
+    (tConstruct i ctor u args) (tConstruct i ctor' u' args') T ->
+  deep_normal_whnf Σ Γ (tConstruct i ctor u args)
+    (nfConstruct i ctor (normal_instance u) n) A nA s ->
+  deep_normal_whnf Σ Δ (tConstruct i ctor' u' args')
+    (nfConstruct i ctor' (normal_instance u') m) B mA s' ->
+  nf_size (nfConstruct i ctor (normal_instance u) n) <= bound ->
+  normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
+    (nfConstruct i ctor' (normal_instance u') m) = true.
+Proof.
+  intros termsComplete bridge declaration nonrecord relevant parameters indexAssumptions fields
+    finite allowed converted left right smaller.
+  pose proof (parameterized_constructor_tags_equal injective declaration relevant
+    parameters indexAssumptions fields finite nonrecord allowed converted) as tags.
+  subst ctor'.
+  pose proof (parameterized_constructor_arguments_convert injective headInjective declaration relevant
+    parameters indexAssumptions fields finite nonrecord allowed converted) as agreement.
+  exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
+    declaration nonrecord converted agreement left right smaller).
+Qed.
+
+Theorem parameterized_constructor_normal_forms_comparison_step
+    (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
+    {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd ->
+  declared_constructor Σ (i, k') md id cd' ->
+  id.(ind_relevance) = Relevant ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ v (nfConstruct i k' (normal_instance u') margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T ->
+  nf_size (nfConstruct i k (normal_instance u) nargs) <= bound ->
+  normal_form_eqb Σ (nfConstruct i k (normal_instance u) nargs)
+    (nfConstruct i k' (normal_instance u') margs) = true.
+Proof.
+  intros termsComplete bridge declared declared' relevant parameters indices fields finite noEta
+    allowed left right converted smaller.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & declaredL & formsL & typedL).
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Δ v B mA s'
+    i k' u' margs md id cd' declared' noEta right)
+    as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  pose proof (parameterized_constructor_tags_equal injective declared relevant parameters
+    indices fields finite noEta allowed headsConverted) as tags.
+  subst k'.
+  pose proof (parameterized_constructor_arguments_convert injective headInjective declared relevant
+    parameters indices fields finite noEta allowed headsConverted) as agreement.
+  pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  now apply normal_instance_eqb_spec.
+Qed.
+
+(** Constructors with parameters but no fields compare by type injectivity
+    and the recursive comparison of their parameter forms. *)
+Theorem parameter_only_constructor_normal_forms_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ t v i k k' u u' nargs margs md id cd cd' A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd -> cd.(cstr_args) = [] ->
+  declared_constructor Σ (i, k') md id cd' -> cd'.(cstr_args) = [] ->
+  id.(ind_relevance) = Relevant ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ v (nfConstruct i k' (normal_instance u') margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T ->
+  nf_size (nfConstruct i k (normal_instance u) nargs) <= bound ->
+  normal_form_eqb Σ (nfConstruct i k (normal_instance u) nargs)
+    (nfConstruct i k' (normal_instance u') margs) = true.
+Proof.
+  intros termsComplete bridge declared noFields declared' noFields' relevant parameters indices fields
+    finite noEta allowed left right converted smaller.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & declaredL & formsL & typedL).
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Δ v B mA s'
+    i k' u' margs md id cd' declared' noEta right)
+    as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  pose proof (parameterized_constructor_tags_equal injective declared relevant parameters indices
+    fields finite noEta allowed headsConverted) as tags.
+  pose proof (constructor_parameter_only_arguments_convert injective declared noFields
+    declared' noFields' headsConverted) as agreement.
+  pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
+  subst k'. cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
   now apply normal_instance_eqb_spec.
 Qed.
 
