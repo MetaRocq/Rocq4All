@@ -786,12 +786,22 @@ The fixpoint argument preparation now includes the declared telescope replay:
   domain and term certificates, both strictly smaller than the spine form.
 - `comparison_wf_fixpoint_domain` extracts the syntactic inductive domain
   selected by `wf_fixpoint` in the smashed declared telescope.
+- `comparison_smashed_telescope_inductive` connects a lookup in the reversed
+  smashed telescope to an instantiated telescope path. Its proof tracks
+  substitutions through both products and let bindings, preserving the
+  selected inductive head and universe instance.
+- `comparison_wf_fixpoint_argument_path` specializes that connection to the
+  guard checker and retains its finite-block and nonrecord checks.
+- `comparison_wf_fixpoint_argument_typing` combines the path with certified
+  spine replay to recover the recursive argument's declared inductive typing.
+- `comparison_fixpoint_inductive_checks` reads the declaration's finiteness,
+  absence of record eta, and completed elimination metadata from those checks.
 
-The selector's smashed-telescope lookup still needs to be connected to the
-instantiated telescope path. Then the selected argument's declared inductive
-typing and its existing smaller normal certificate must be combined to
-transport opacity in the stuck fixpoint rule. These are proof obligations;
-the replay results do not yet discharge the fixpoint type successor.
+The smashed-telescope selector connection is proved. The selected argument's
+recovered inductive typing and its existing smaller normal certificate still
+need to be combined to transport opacity in the stuck fixpoint rule. The
+replay results do not yet discharge the fixpoint type successor; the general
+term successor also remains open.
 
 `neutral_universe_comparison_from_children` uses declarative head injectivity
 to obtain source agreement at a universe, then applies the neutral induction.

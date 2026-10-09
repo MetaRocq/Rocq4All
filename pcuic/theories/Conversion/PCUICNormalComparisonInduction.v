@@ -9,7 +9,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICContextConversionTyp
   PCUICAstUtils PCUICWfUniverses PCUICAnnotatedTypingUnique
   PCUICAnnotatedTypingBoundary PCUICConversionChain PCUICSubstitution
-  PCUICSubslet PCUICLiftSubst PCUICAnnotatedSpine.
+  PCUICSubslet PCUICLiftSubst PCUICAnnotatedSpine PCUICClosed.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalComplete PCUICNormalInjectivity
   PCUICNormalRenaming PCUICNormalFormEquality PCUICNormalComparisonSteps
@@ -353,6 +353,95 @@ Lemma instantiated_telescope_argument_lookup {T args k selected A} :
   nth_error args k = Some selected.
 Proof. induction 1; cbn; assumption || reflexivity. Qed.
 
+Lemma comparison_rev_subst_context_lookup (ctx : context) σ k d :
+  nth_error (List.rev ctx) k = Some d ->
+  nth_error (List.rev (subst_context σ 0 ctx)) k =
+    Some (subst_decl σ k d).
+Proof.
+  intro selected.
+  assert (inside : k < #|ctx|).
+  { apply nth_error_Some_length in selected. now rw List.length_rev in selected. }
+  rw (nth_error_rev_inv (subst_context σ 0 ctx) k (ltac:(rw subst_context_length; exact inside))).
+  rw subst_context_length nth_error_subst_context.
+  rw -(nth_error_rev_inv ctx k inside).
+  rw selected. replace (#|ctx| - S (#|ctx| - S k) + 0)%nat with k by lia.
+  reflexivity.
+Qed.
+
+Lemma comparison_subst_let σ k b T :
+  subst σ k (subst [b] k T) = subst (subst σ 0 b :: σ) k T.
+Proof.
+  pose proof (distr_subst_rec T [b] σ 0 k) as composed.
+  cbn [map length] in composed. rw !Nat.add_0_r in composed.
+  rw composed.
+  rw (subst_app_simpl [subst σ 0 b] σ k T).
+  cbn [length]. now replace (1 + k)%nat with (k + 1)%nat by lia.
+Qed.
+
+Lemma comparison_rev_subst_context_lookup_inv (ctx : context) σ k d :
+  nth_error (List.rev (subst_context σ 0 ctx)) k = Some d ->
+  ∑ original, nth_error (List.rev ctx) k = Some original × d = subst_decl σ k original.
+Proof.
+  intro selected.
+  assert (inside : k < #|ctx|).
+  { apply nth_error_Some_length in selected.
+    now rw List.length_rev subst_context_length in selected. }
+  destruct (nth_error (List.rev ctx) k) as [original|] eqn:lookup.
+  - exists original. split; [reflexivity|].
+    pose proof (comparison_rev_subst_context_lookup ctx σ k original lookup) as mapped.
+    congruence.
+  - apply nth_error_None in lookup. rw List.length_rev in lookup. lia.
+Qed.
+
+Lemma comparison_smash_subst σ ctx :
+  smash_context [] (subst_context σ 0 ctx) = subst_context σ 0 (smash_context [] ctx).
+Proof.
+  pose proof (smash_context_subst [] σ 0 ctx) as commutes.
+  now rw subst_context_nil in commutes.
+Qed.
+
+Lemma comparison_smashed_telescope_inductive T :
+  forall σ args k selected d ind u params,
+  nth_error (List.rev (smash_context [] (decompose_prod_assum [] T).1)) k = Some d ->
+  nth_error args k = Some selected ->
+  subst σ k d.(decl_type) = tInd ind u params ->
+  ∑ params', instantiated_telescope_argument (subst σ 0 T) args k selected
+    (tInd ind u params').
+Proof.
+  induction T; intros σ apps slot chosen decl head instance parameters lookup argument domain;
+    cbn [decompose_prod_assum] in lookup; try (destruct slot; discriminate lookup).
+  - rw decompose_prod_assum_ctx in lookup.
+    destruct (decompose_prod_assum [] T2) as [ctx result] eqn:telescope.
+    cbn in lookup. rw smash_context_app_ass List.rev_app_distr in lookup.
+    cbn in lookup. destruct apps as [|a apps];
+      [rw nth_error_nil in argument; discriminate argument|].
+    destruct slot as [|slot]; cbn in argument, lookup.
+    + injection argument as <-. injection lookup as <-. cbn in domain.
+      exists parameters. cbn [subst]. rw domain. constructor.
+    + assert (nextDomain : subst (a.(aa_arg) :: σ) slot decl.(decl_type) =
+          tInd head instance (map (subst [a.(aa_arg)] slot) parameters)).
+      { rw (subst_app_simpl [a.(aa_arg)] σ slot decl.(decl_type)).
+        cbn [length]. replace (slot + 1)%nat with (S slot) by lia.
+        rw domain. reflexivity. }
+      destruct (IHT2 _ _ _ _ _ _ _ _ lookup argument nextDomain) as [params next].
+      exists params. cbn [subst]. apply ita_next.
+      change (instantiated_telescope_argument
+        (subst [a.(aa_arg)] 0 (subst σ 1 T2)) apps slot chosen (tInd head instance params)).
+      rw -(subst_app_simpl [a.(aa_arg)] σ 0 T2). exact next.
+  - rw decompose_prod_assum_ctx in lookup.
+    destruct (decompose_prod_assum [] T3) as [ctx result] eqn:telescope.
+    cbn in lookup. rw smash_context_app_def comparison_smash_subst in lookup.
+    destruct (comparison_rev_subst_context_lookup_inv _ _ _ _ lookup)
+      as [original [raw same]]. subst decl.
+    cbn [subst_decl map_decl] in domain.
+    rw comparison_subst_let in domain.
+    destruct (IHT3 _ _ _ _ _ _ _ _ raw argument domain) as [params next].
+    exists params. cbn [subst]. apply ita_let.
+    change (instantiated_telescope_argument
+      (subst [subst σ 0 T1] 0 (subst σ 1 T3)) apps slot chosen (tInd head instance params)).
+    rw -(subst_app_simpl [subst σ 0 T1] σ 0 T3). exact next.
+Qed.
+
 (** Replaying a certified application along the declared telescope recovers
     typing at its actual substituted domain, not just its stored annotation. *)
 Theorem comparison_spine_declared_argument {T args k selected A} :
@@ -411,6 +500,64 @@ Proof.
     + exact (IH tail eq_refl k selected lookup).
 Qed.
 
+Lemma comparison_wf_fixpoint_selected_checks {defs idx decl mind} :
+  wf_fixpoint Σ defs -> nth_error defs idx = Some decl ->
+  check_one_fix decl = Some mind ->
+  check_recursivity_kind (lookup_env Σ) mind Finite = true ×
+  check_no_projections (lookup_env Σ) mind = true.
+Proof.
+  unfold wf_fixpoint, wf_fixpoint_gen.
+  move/andP => [_ guarded] selected checked.
+  destruct (map_option_out (map check_one_fix defs)) as [checks|] eqn:valid;
+    [|discriminate guarded].
+  destruct checks as [|first rest]; [discriminate guarded|].
+  move/andP: guarded => [/andP [same finite] nonrecord].
+  assert (lookup : nth_error (map check_one_fix defs) idx = Some (check_one_fix decl)).
+  { now rw nth_error_map selected. }
+  destruct (All2_nth_error_Some idx _ (map_option_Some _ _ _ valid) lookup)
+    as [chosen [position value]].
+  rw checked in value. injection value as <-.
+  assert (first = mind) as ->.
+  { destruct idx as [|idx]; cbn in position; [now injection position|].
+    pose proof (forallb_nth_error _ _ idx same) as agrees.
+    rw position in agrees. cbn in agrees. now apply ReflectEq.eqb_eq. }
+  split; assumption.
+Qed.
+
+Lemma comparison_check_one_fix_domain {decl argument ind u params} :
+  nth_error (List.rev (smash_context [] (decompose_prod_assum [] decl.(dtype)).1))
+    decl.(rarg) = Some argument ->
+  argument.(decl_type) = tInd ind u params ->
+  check_one_fix decl = Some ind.(inductive_mind).
+Proof.
+  intros lookup domain. destruct decl as [name ty body recursive sort].
+  cbn [check_one_fix].
+  destruct (decompose_prod_assum [] ty) as [ctx result] eqn:telescope.
+  cbn in lookup. rw telescope in lookup. cbn in lookup |- *.
+  rw lookup domain. destruct ind. reflexivity.
+Qed.
+
+Lemma comparison_fixpoint_inductive_checks {ind md id} :
+  declared_inductive Σ ind md id ->
+  check_recursivity_kind (lookup_env Σ) ind.(inductive_mind) Finite = true ->
+  check_no_projections (lookup_env Σ) ind.(inductive_mind) = true ->
+  md.(ind_finite) = Finite × eta_record id = false ×
+  is_allowed_elimination id.(ind_kelim) sSProp = true.
+Proof.
+  intros declared finite nonrecord.
+  unshelve eapply declared_inductive_to_gen in declared; tea.
+  destruct declared as [lookup body].
+  unfold check_recursivity_kind in finite. rw lookup in finite.
+  move/andP: finite => [kind completed].
+  apply ReflectEq.eqb_eq in kind.
+  unfold check_no_projections in nonrecord. rw lookup in nonrecord.
+  pose proof (forallb_nth_error _ _ ind.(inductive_ind) completed) as elimination.
+  rw body in elimination. cbn in elimination.
+  pose proof (forallb_nth_error _ _ ind.(inductive_ind) nonrecord) as noEta.
+  rw body in noEta. cbn in noEta. apply negb_true_iff in noEta.
+  repeat split; assumption.
+Qed.
+
 (** The guard checker selects an assumption with a syntactic inductive type
     in the smashed declared telescope. Its annotations need no recovery. *)
 Lemma comparison_wf_fixpoint_domain {defs idx decl} :
@@ -436,6 +583,47 @@ Proof.
   destruct argument.(decl_type) eqn:inductive;
     cbn [destInd] in checked; try discriminate checked.
   exists argument, ind, ui, args. split; [reflexivity|exact inductive].
+Qed.
+
+(** The guard's lookup and the application lookup select the same domain
+    after products are instantiated and local definitions are unfolded. *)
+Theorem comparison_wf_fixpoint_argument_path {defs idx decl args selected} :
+  wf_fixpoint Σ defs -> nth_error defs idx = Some decl ->
+  nth_error args decl.(rarg) = Some selected ->
+  ∑ ind u params, instantiated_telescope_argument decl.(dtype) args decl.(rarg)
+    selected (tInd ind u params) ×
+    check_recursivity_kind (lookup_env Σ) ind.(inductive_mind) Finite = true ×
+    check_no_projections (lookup_env Σ) ind.(inductive_mind) = true.
+Proof.
+  intros guarded definition argument.
+  destruct (comparison_wf_fixpoint_domain guarded definition)
+    as [domain [ind [u [params [lookup inductive]]]]].
+  assert (substituted : subst [] decl.(rarg) domain.(decl_type) = tInd ind u params).
+  { now rw subst_empty inductive. }
+  destruct (comparison_smashed_telescope_inductive decl.(dtype) [] args decl.(rarg)
+    selected domain ind u params lookup argument substituted) as [actual path].
+  rw subst_empty in path.
+  pose proof (comparison_check_one_fix_domain lookup inductive) as checked.
+  destruct (comparison_wf_fixpoint_selected_checks guarded definition checked)
+    as [finite nonrecord].
+  exists ind, u, actual. exact (path, (finite, nonrecord)).
+Qed.
+
+(** A certified application supplies typing for the recursive argument at
+    the guard's declared inductive domain, regardless of its stored domain. *)
+Theorem comparison_wf_fixpoint_argument_typing {defs idx decl Γ args selected n B} :
+  wf_fixpoint Σ defs -> nth_error defs idx = Some decl ->
+  nth_error args decl.(rarg) = Some selected ->
+  deep_spine Σ Γ (tFix defs idx) decl.(dtype) args n B ->
+  ∑ ind u params, typing Σ Γ selected.(aa_arg) (tInd ind u params) ×
+    check_recursivity_kind (lookup_env Σ) ind.(inductive_mind) Finite = true ×
+    check_no_projections (lookup_env Σ) ind.(inductive_mind) = true.
+Proof.
+  intros guarded definition argument spine.
+  destruct (comparison_wf_fixpoint_argument_path guarded definition argument)
+    as [ind [u [params [path [finite nonrecord]]]]].
+  exists ind, u, params.
+  exact (comparison_spine_declared_argument path _ _ _ _ spine, (finite, nonrecord)).
 Qed.
 
 (** The guard's two forms are strict children of the case form. Comparing
