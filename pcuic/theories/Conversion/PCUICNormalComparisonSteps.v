@@ -1681,7 +1681,7 @@ Theorem constructor_spine_observer_fields_convert
     {Γ ind ctor md id cd u u' pars indices args args' handler U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
   consistent_instance_ext Σ md.(ind_universes) u ->
-  #|pars| = md.(ind_npars) -> assumption_context md.(ind_params) ->
+  #|pars| = md.(ind_npars) ->
   assumption_context id.(ind_indices) ->
   (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)) ->
@@ -1697,9 +1697,9 @@ Theorem constructor_spine_observer_fields_convert
   All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T)
     (List.skipn md.(ind_npars) args) (List.skipn md.(ind_npars) args').
 Proof.
-  intros declared relevant consistent parameterCount parameters indicesAssumptions fields
+  intros declared relevant consistent parameterCount indicesAssumptions fields
     finite noEta allowed typedConstructor typedHandler head ordinary neutral converted.
-  pose proof (constructor_spine_observer_typing declared consistent parameterCount parameters
+  pose proof (constructor_spine_observer_typing_parameter_lets declared consistent parameterCount
     indicesAssumptions fields finite noEta allowed typedConstructor typedHandler) as observed.
   set (Δ := inst_case_context pars u (cstr_branch_context ind md cd)) in *.
   set (ci := mk_case_info ind md.(ind_npars) Relevant).
@@ -1723,31 +1723,32 @@ Proof.
     as (br1 & atBranch1 & arity').
   assert (br0 = br) by congruence. subst br0.
   assert (br1 = br) by congruence. subst br1.
-  assert (cache : cstr_branch_context ind md cd = cd.(cstr_args)).
-  { rw /cstr_branch_context (expand_lets_ctx_assumption_context _ _ parameters). reflexivity. }
   pose proof (fields ctor cd (proj2 declared)) as fieldAssumptions.
+  assert (cache : context_assumptions (cstr_branch_context ind md cd) = #|cd.(cstr_args)|).
+  { rw (observer_assumption_context_length _ (observer_assumption_context_expand_lets
+      md.(ind_params) cd.(cstr_args) fieldAssumptions)).
+    apply expand_lets_ctx_length. }
   change (#|args| = md.(ind_npars) + context_assumptions br.(bcontext))%nat in arity.
   change (#|args'| = md.(ind_npars) + context_assumptions br.(bcontext))%nat in arity'.
   assert (count : #|List.skipn md.(ind_npars) args| = #|cd.(cstr_args)|).
   { rw List.length_skipn. unfold br in arity. cbn in arity.
-    rw cache (observer_assumption_context_length _ fieldAssumptions) in arity. lia. }
+    rw cache in arity. lia. }
   assert (count' : #|List.skipn md.(ind_npars) args'| = #|cd.(cstr_args)|).
   { rw List.length_skipn. unfold br in arity'. cbn in arity'.
-    rw cache (observer_assumption_context_length _ fieldAssumptions) in arity'. lia. }
+    rw cache in arity'. lia. }
   pose proof (converted_constructor_case_results wfΣ injective (ci := ci)
     (proj1 declared) relevant atBranch atBranch arity arity' observed converted) as results.
   change (cumulSpec0 typing Σ Γ Conv (iota_red md.(ind_npars) p args br)
     (iota_red md.(ind_npars) p args' br) (tSort observer_tag_sort)) in results.
   unfold br in results.
-  rw (constructor_spine_observer_branch_iota parameters fieldAssumptions count)
-    (constructor_spine_observer_branch_iota parameters fieldAssumptions count') in results.
+  rw (constructor_spine_observer_branch_iota_parameter_lets fieldAssumptions count)
+    (constructor_spine_observer_branch_iota_parameter_lets fieldAssumptions count') in results.
   pose proof (headInjective Γ _ _ _ (dpt_sort Σ Γ observer_tag_sort)
     (doh_neutral Σ Γ _ (observer_whne_mkApps neutral ordinary _))
     (doh_neutral Σ Γ _ (observer_whne_mkApps neutral ordinary _)) results) as agreement.
   pose proof (observer_declarative_spine_arguments head head agreement) as arguments.
   assert (assumptions : context_assumptions (List.rev Δ) = #|cd.(cstr_args)|).
-  { unfold Δ. rw context_assumptions_rev inst_case_context_assumptions cache.
-    exact (observer_assumption_context_length _ fieldAssumptions). }
+  { unfold Δ. now rw context_assumptions_rev inst_case_context_assumptions cache. }
   unfold app_spine in arguments.
   now rw (observer_app_spine_arguments (List.rev Δ) _ _ []
       (List.skipn md.(ind_npars) args) ltac:(rw assumptions; symmetry; exact count))
@@ -1762,7 +1763,7 @@ Theorem parameterized_constructor_arguments_convert
     (injective : Property1 Σ) (headInjective : DeclarativeNeutralInjectivity Σ)
     {Γ ind ctor md id cd u u' args args' U} :
   declared_constructor Σ (ind, ctor) md id cd -> id.(ind_relevance) = Relevant ->
-  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  assumption_context id.(ind_indices) ->
   (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)) ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -1771,7 +1772,7 @@ Theorem parameterized_constructor_arguments_convert
     (tConstruct ind ctor u args) (tConstruct ind ctor u' args') U ->
   All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args'.
 Proof.
-  intros declared relevant parameters indicesAssumptions fields finite noEta allowed converted.
+  intros declared relevant indicesAssumptions fields finite noEta allowed converted.
   destruct (cumul_typing wfΣ _ _ _ _ _ converted) as [typed typed'].
   destruct (constructor_at_parameterized_family declared typed)
     as [consistent [parameterCount principal]].
@@ -1797,15 +1798,12 @@ Proof.
   assert (wfHandlerContext : wf_local Σ Γh).
   { exact (localenv_cons_abs wfΓ judge). }
   assert (closedCache : closedn_ctx #|pars| (cstr_branch_context ind md cd)).
-  { rw /cstr_branch_context (expand_lets_ctx_assumption_context _ _ parameters).
-    assert (parameterLength : #|pars| = #|md.(ind_params)|).
-    { rw parameterCount -(onNpars (on_declared_inductive (proj1 declared)).1).
-      exact (observer_assumption_context_length _ parameters). }
-    rw parameterLength.
-    pose proof (nth_error_all (proj2 declared)
-      (closed_ind_closed_cstrs (declared_minductive_closed (wfΣ := wfΣ) (proj1 (proj1 declared)))
-        (proj1 declared))) as closedConstructor.
-    unfold closed_constructor_body in closedConstructor. rtoProp. tauto. }
+  { pose proof (closed_wf_local wfΣ
+      (PCUICConversionBoundary.conv_boundary_cstr_telescope (Γ := []) localenv_nil declared consistent)) as closedTelescope.
+    rw app_context_nil_l /cstr_telescope -subst_instance_app_ctx
+      closedn_subst_instance_context in closedTelescope.
+    rw parameterCount -(onNpars (on_declared_inductive (proj1 declared)).1).
+    exact (closed_ctx_expand_lets _ _ closedTelescope). }
   assert (contextLift : inst_case_context (map (lift0 1) pars) u (cstr_branch_context ind md cd) =
     lift_context 1 0 Δ).
   { unfold Δ. symmetry. exact (observer_lift_inst_case_context 1 pars u _ closedCache). }
@@ -1825,7 +1823,7 @@ Proof.
     (tConstruct ind ctor u' (map (lift0 1) args')) (lift0 1 U)) in liftedConversion.
   pose proof (constructor_spine_observer_fields_convert injective headInjective
     (pars := map (lift0 1) pars) (indices := map (lift0 1) indices) declared relevant
-    consistent ltac:(now rw length_map) parameters indicesAssumptions fields finite noEta allowed
+    consistent ltac:(now rw length_map) indicesAssumptions fields finite noEta allowed
     liftedConstructor typedHandler eq_refl eq_refl
     (dn_whne_rel Σ Γh 0 eq_refl) liftedConversion) as observedFields.
   rw -!map_skipn in observedFields.
@@ -1851,7 +1849,7 @@ Theorem parameterized_construct_nonrecord_declarative_comparison_step
   term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
   declared_constructor Σ (i, ctor) md id cd -> eta_record id = false ->
   id.(ind_relevance) = Relevant ->
-  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  assumption_context id.(ind_indices) ->
   (forall k branchDecl, nth_error id.(ind_ctors) k = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)) ->
   isCoFinite md.(ind_finite) = false ->
@@ -1866,13 +1864,13 @@ Theorem parameterized_construct_nonrecord_declarative_comparison_step
   normal_form_eqb Σ (nfConstruct i ctor (normal_instance u) n)
     (nfConstruct i ctor' (normal_instance u') m) = true.
 Proof.
-  intros termsComplete bridge declaration nonrecord relevant parameters indexAssumptions fields
+  intros termsComplete bridge declaration nonrecord relevant indexAssumptions fields
     finite allowed converted left right smaller.
   pose proof (parameterized_constructor_tags_equal injective declaration relevant
-    parameters indexAssumptions fields finite nonrecord allowed converted) as tags.
+    indexAssumptions fields finite nonrecord allowed converted) as tags.
   subst ctor'.
   pose proof (parameterized_constructor_arguments_convert injective headInjective declaration relevant
-    parameters indexAssumptions fields finite nonrecord allowed converted) as agreement.
+    indexAssumptions fields finite nonrecord allowed converted) as agreement.
   exact (construct_nonrecord_field_comparison_step injective termsComplete bridge
     declaration nonrecord converted agreement left right smaller).
 Qed.
@@ -1884,7 +1882,7 @@ Theorem parameterized_constructor_normal_forms_comparison_step
   declared_constructor Σ (i, k) md id cd ->
   declared_constructor Σ (i, k') md id cd' ->
   id.(ind_relevance) = Relevant ->
-  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  assumption_context id.(ind_indices) ->
   (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)) ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -1896,7 +1894,7 @@ Theorem parameterized_constructor_normal_forms_comparison_step
   normal_form_eqb Σ (nfConstruct i k (normal_instance u) nargs)
     (nfConstruct i k' (normal_instance u') margs) = true.
 Proof.
-  intros termsComplete bridge declared declared' relevant parameters indices fields finite noEta
+  intros termsComplete bridge declared declared' relevant indices fields finite noEta
     allowed left right converted smaller.
   destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
     i k u nargs md id cd declared noEta left)
@@ -1905,11 +1903,11 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  pose proof (parameterized_constructor_tags_equal injective declared relevant parameters
+  pose proof (parameterized_constructor_tags_equal injective declared relevant
     indices fields finite noEta allowed headsConverted) as tags.
   subst k'.
   pose proof (parameterized_constructor_arguments_convert injective headInjective declared relevant
-    parameters indices fields finite noEta allowed headsConverted) as agreement.
+    indices fields finite noEta allowed headsConverted) as agreement.
   pose proof (args_declarative_comparison_step termsComplete bridge agreement formsL formsR
     ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
   pose proof (converted_constructor_instances wfΣ injective headsConverted) as instances.
@@ -1926,7 +1924,7 @@ Theorem parameter_only_constructor_normal_forms_comparison_step
   declared_constructor Σ (i, k) md id cd -> cd.(cstr_args) = [] ->
   declared_constructor Σ (i, k') md id cd' -> cd'.(cstr_args) = [] ->
   id.(ind_relevance) = Relevant ->
-  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  assumption_context id.(ind_indices) ->
   (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)) ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -1938,7 +1936,7 @@ Theorem parameter_only_constructor_normal_forms_comparison_step
   normal_form_eqb Σ (nfConstruct i k (normal_instance u) nargs)
     (nfConstruct i k' (normal_instance u') margs) = true.
 Proof.
-  intros termsComplete bridge declared noFields declared' noFields' relevant parameters indices fields
+  intros termsComplete bridge declared noFields declared' noFields' relevant indices fields
     finite noEta allowed left right converted smaller.
   destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
     i k u nargs md id cd declared noEta left)
@@ -1947,7 +1945,7 @@ Proof.
     i k' u' margs md id cd' declared' noEta right)
     as (args' & mdR & idR & cdR & TR & reduced' & declaredR & formsR & typedR).
   pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
-  pose proof (parameterized_constructor_tags_equal injective declared relevant parameters indices
+  pose proof (parameterized_constructor_tags_equal injective declared relevant indices
     fields finite noEta allowed headsConverted) as tags.
   pose proof (constructor_parameter_only_arguments_convert injective declared noFields
     declared' noFields' headsConverted) as agreement.
@@ -2019,7 +2017,7 @@ Theorem parameterized_constructor_neutral_normal_forms_no_confusion
     {Γ t v i k u nargs m md id cd A B nA mA s s' T} :
   declared_constructor Σ (i, k) md id cd ->
   id.(ind_relevance) = Relevant ->
-  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  assumption_context id.(ind_indices) ->
   (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
     assumption_context branchDecl.(cstr_args)) ->
   isCoFinite md.(ind_finite) = false -> eta_record id = false ->
@@ -2028,7 +2026,7 @@ Theorem parameterized_constructor_neutral_normal_forms_no_confusion
   neutral_nf m = true -> deep_normal Σ Γ v m B mA s' ->
   cumulSpec0 typing Σ Γ Conv t v T -> False.
 Proof.
-  intros declared relevant parameters indices fields finite noEta allowed
+  intros declared relevant indices fields finite noEta allowed
     left neutralForm right converted.
   destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
     i k u nargs md id cd declared noEta left)
@@ -2038,7 +2036,7 @@ Proof.
   pose proof (normal_reduct_conversion
     (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
     reduced reduced' converted) as headsConverted.
-  exact (parameterized_constructor_neutral_distinct injective declared relevant parameters
+  exact (parameterized_constructor_neutral_distinct injective declared relevant
     indices fields finite noEta allowed headsConverted
     (normal_derivation_neutral_whne wfΣ neutral)).
 Qed.
@@ -2061,7 +2059,7 @@ Theorem indexed_constructor_neutral_normal_forms_no_confusion
 Proof.
   intros declared relevant noParameters indices fields finite noEta allowed left neutralForm right converted.
   exact (parameterized_constructor_neutral_normal_forms_no_confusion injective declared relevant
-    ltac:(rw noParameters; constructor) indices fields finite noEta allowed left neutralForm right converted).
+    indices fields finite noEta allowed left neutralForm right converted).
 
 Qed.
 
