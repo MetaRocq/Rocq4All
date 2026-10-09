@@ -157,6 +157,59 @@ Proof.
   rw !relevance_it_sort_of_prod relevance_super. reflexivity.
 Qed.
 
+(** ** An arities-only body
+
+    A constructor's arguments are elaborated in the environment EXTENDED with
+    the block's arities, [arities_env], because a recursive occurrence is a
+    [tInd] node naming the block and that node has to be looked up.  So the
+    arities have to be checked first, as a block of their own with no
+    constructors and no projections, and that is all this is.
+
+    [arities_body] empties the constructors and the projections and sets the
+    eliminations to [IntoNone], so three of [on_ind_body]'s fields become
+    trivial, and the sort condition holds outright: with no constructor there
+    is nothing to be smaller than the inductive's sort, and [IntoNone] is
+    below every elimination. *)
+Definition arity_body (params : context) (indices : context) (s : Sort.t)
+    (name : ident) (kelim : allowed_eliminations) (r : relevance) :
+    one_inductive_body :=
+  {| ind_name := name;
+     ind_indices := indices;
+     ind_sort := s;
+     ind_type := ind_arity params indices s;
+     ind_type_sort := ind_arity_sort params indices s;
+     ind_kelim := kelim;
+     ind_ctors := [];
+     ind_projs := [];
+     ind_relevance := r |}.
+
+Lemma check_ind_sorts_none finite s :
+  check_ind_sorts Σ IntoNone [] finite s.
+Proof.
+  unfold check_ind_sorts.
+  destruct (Sort.to_family s); [reflexivity|reflexivity|constructor].
+Qed.
+
+Lemma on_ind_body_arity {kn mdecl i params indices s name kelim r} :
+  mdecl.(ind_params) = params ->
+  wf_local Σ (params ,,, indices) -> wf_sort Σ s -> isSortRel s r ->
+  on_ind_body (lift_typing typing) Σ kn mdecl i
+    (arities_body (arity_body params indices s name kelim r)).
+Proof.
+  intros eparams hw hs hrel.
+  refine {| ind_arity_eq := _; ind_type_sort_eq := _; onArity := _;
+            ind_cunivs := []; onConstructors := _;
+            onProjections := _; ind_sorts := _;
+            ind_relevance_compat := _ |}.
+  - cbn. rw eparams. reflexivity.
+  - cbn. rw eparams. reflexivity.
+  - exact (arity_on_type_rel hw hs).
+  - exact All2_nil.
+  - exact Logic.I.
+  - exact (check_ind_sorts_none _ _).
+  - exact hrel.
+Qed.
+
 (** ** Telescopes with their sortings
 
     [ctx_inst] types each argument at the telescope's head declaration, and
