@@ -128,9 +128,10 @@ Inductive declarative_positive_type {cf : checker_flags}
     whne Σ Γ A -> typing Σ Γ A (tSort s) ->
     isSortRel s Relevant -> declarative_positive_type Σ Γ A.
 
-(** Source-level head agreement. Application spines compare their neutral
-    heads recursively; other components use declarative conversion; no normalization certificate or boolean normal
-    form comparison occurs in this relation. Applications include stuck
+(** Source-level head agreement. Applications and projections compare their
+    neutral heads recursively; other components use declarative conversion.
+    No normalization certificate or boolean normal-form comparison occurs in
+    this relation. Applications include stuck
     fixpoint and cofixpoint spines, whose bare heads are covered by
     [dna_fix] and [dna_cofix]. *)
 Inductive declarative_neutral_agree {cf : checker_flags}
@@ -167,6 +168,7 @@ Inductive declarative_neutral_agree {cf : checker_flags}
     cumul_ctx_inst (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
       Γ args args' (List.rev (subst_instance u (ind_params mdecl : context))) ->
     cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) u args) ->
+    declarative_neutral_agree Σ Γ c c' ->
     declarative_neutral_agree Σ Γ
       (tProj p u args s c) (tProj p u' args' s' c')
 | dna_fix mfix mfix' idx :
@@ -284,6 +286,15 @@ Proof.
   exists u', args', s', c', mdecl, idecl, cdecl, pdecl.
   repeat first [assumption | reflexivity | split].
 Qed.
+
+(** Projection head agreement recurses through the neutral scrutinee,
+    including when its record type admits eta expansion. *)
+Lemma declarative_neutral_proj_head_agreement {cf : checker_flags}
+    {Σ Γ p u u' args args' s s' c c'} :
+  declarative_neutral_agree Σ Γ
+    (tProj p u args s c) (tProj p u' args' s' c') ->
+  declarative_neutral_agree Σ Γ c c'.
+Proof. intro agreement. dependent destruction agreement. assumption. Qed.
 
 Lemma declarative_neutral_case_left {cf : checker_flags}
     {Σ Γ ci p c brs y} :
