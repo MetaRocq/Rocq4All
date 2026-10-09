@@ -576,6 +576,23 @@ their reduction certificates. The recursive term-comparison hypothesis
 compares only smaller field forms. Nullary comparison avoids that recursive
 hypothesis because both spines are empty.
 
+Parameter metadata is now certified independently of a source case.
+`declared_observer_constructor_telescope_variables` types a generic
+constructor in its complete parameter-and-field telescope;
+`declared_observer_constructor_parameter_instance` substitutes a typed
+parameter spine and leaves the fields as branch variables. Its conclusion
+preserves the declared constructor indices after parameter substitution.
+`declared_observer_field_parameter_instance` types the instantiated dependent
+field type and its corresponding branch variable.
+`declared_observer_predicate_context_parameters` constructs the instantiated
+predicate context from the declared arity and typed parameter spine. These
+results require assumption-only parameters, indices, and fields where used.
+The parameterless constructor and predicate certificates specialize these
+general results.
+
+The case-observer builders still need to assemble these certificates for
+nonempty parameter spines, including lifting parameters through branch
+contexts and applying the motive to each constructor's instantiated indices.
 Declaration-only construction still needs extension to parameters and local
 definitions for general constructor injectivity. Restricted elimination and
 coinductive families require separate arguments. The full completeness
