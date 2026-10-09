@@ -1396,40 +1396,274 @@ Qed.
 Definition constructor_normal_head (n : normal_form) : bool :=
   match n with nfConstruct _ _ _ _ => true | _ => false end.
 
-(** The remaining local successor obligation is restricted to comparisons
-    with a constructor on at least one side. *)
-Definition constructor_term_comparison_below (bound : nat) : Type :=
+(** Constructor certificates retain the declaration and distinguish record
+    eta expansion from ordinary constructor normalization. *)
+Inductive comparison_constructor_shape : normal_form -> Type :=
+| ccs_other n : constructor_normal_head n = false -> comparison_constructor_shape n
+| ccs_nonrecord i k u args md id cd :
+    declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+    comparison_constructor_shape (nfConstruct i k (normal_instance u) args)
+| ccs_record i u args md id cd :
+    declared_constructor Σ (i, 0) md id cd -> eta_record id = true ->
+    comparison_constructor_shape (nfConstruct i 0 (normal_instance u) args).
+Derive Signature for comparison_constructor_shape.
+
+Definition comparison_constructor_shape_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_normal _ _ n _ _ _ | nj_normal_whnf _ _ n _ _ _ => comparison_constructor_shape n
+  | _ => unit
+  end.
+
+Lemma certified_comparison_constructor_shape {j} (h : certified_derivation Σ j) :
+  comparison_constructor_shape_property j.
+Proof.
+  induction h; cbn [comparison_constructor_shape_property] in *; try exact tt.
+  - exact IHh3.
+  - apply ccs_other. reflexivity.
+  - apply ccs_other. reflexivity.
+  - apply ccs_other. reflexivity.
+  - apply ccs_other. reflexivity.
+  - apply ccs_other. reflexivity.
+  - eapply ccs_nonrecord; eassumption.
+  - eapply ccs_record; eassumption.
+  - apply ccs_other. reflexivity.
+  - apply ccs_other. pose proof (normal_derivation_neutral_nf Σ _ h2) as shape.
+    destruct n; cbn [neutral_nf constructor_normal_head] in *; try reflexivity; discriminate shape.
+Qed.
+
+Lemma nonrecord_constructor_whnf_positive_type
+    {Γ t i k u args md id cd A nA s} :
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  Sort.is_sprop s = false ->
+  deep_normal_whnf Σ Γ t (nfConstruct i k (normal_instance u) args) A nA s ->
+  declarative_positive_type Σ Γ A.
+Proof.
+  intros declared nonrecord relevant cert.
+  unfold deep_normal_whnf in cert. depelim cert; try discriminate.
+  - eapply (nonrecord_ind_type_positive wfΣ); [exact (proj1 d)|eassumption|exact relevant|eassumption].
+  - exfalso. injection H as sameInd sameCtor sameInstance sameArgs. subst ind.
+    pose proof (proj1 declared) as di. pose proof (proj1 d) as di'.
+    unshelve eapply declared_inductive_to_gen in di, di'; tea.
+    destruct (declared_inductive_inj di di') as [_ ->]. congruence.
+  - pose proof (normal_derivation_neutral_nf Σ _ cert2) as impossible.
+    discriminate impossible.
+Qed.
+
+Lemma nonrecord_constructor_positive_reduct
+    {Γ t i k u args md id cd A nA s} :
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) args) A nA s ->
+  ∑ t' A', deep_red_term Σ Γ t t' A' s × declarative_positive_type Σ Γ A'.
+Proof.
+  intros declared nonrecord cert. unfold deep_normal in cert. depelim cert; try discriminate.
+  exists t', A'. split; [exact cert2|].
+  exact (nonrecord_constructor_whnf_positive_type declared nonrecord e cert3).
+Qed.
+
+Theorem nonrecord_constructor_proof_normal_forms_no_confusion
+    {Γ Δ t w i k u args md id cd p A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) args) A nA s ->
+  deep_normal Σ Δ w (nfProof p) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T -> False.
+Proof.
+  intros bridge declared nonrecord left right converted.
+  destruct (nonrecord_constructor_positive_reduct declared nonrecord left)
+    as [t' [TL [reduced positive]]].
+  destruct (normal_derivation_atom_sound wfΣ _ reduced) as [typed reduction].
+  pose proof (conversion_retype wfΣ converted typed) as atPositive.
+  destruct (proof_form_type_irrelevant right) as [sp [sorted irrelevant]].
+  eapply (positive_type_not_irrelevant wfΣ injective normalizes positive).
+  - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
+  - exact (normal_ctx_bridge_typing wfΣ bridge (deep_normal_soundness Σ _ _ _ _ _ _ right)).
+  - exists sp. exact (normal_ctx_bridge_typing wfΣ bridge sorted, irrelevant).
+Qed.
+
+Theorem nonrecord_constructor_lambda_normal_forms_no_confusion
+    {Γ Δ t w i k u args md id cd r sa sb dom cod body A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) args) A nA s ->
+  deep_normal Σ Δ w (nfLambda r sa sb dom cod body) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T -> False.
+Proof.
+  intros bridge declared nonrecord left right converted.
+  destruct (nonrecord_constructor_positive_reduct declared nonrecord left)
+    as [t' [TL [redLeft positive]]].
+  destruct (deep_normal_lambda_reduction_certificate Σ _ _ _ _ _ _ _ _ _ _ _ right) as [w' [TR [redRight form]]].
+  destruct (deep_normal_whnf_lambda_inv Σ _ _ _ _ _ _ _ _ _ _ _ form)
+    as [na [Dom [Cod [same rest]]]]. subst TR.
+  pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive.
+  eapply (positive_type_not_product wfΣ injective positive).
+  - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
+  - exact (normal_ctx_bridge_typing wfΣ bridge (normal_derivation_typing Σ _ form)).
+Qed.
+
+Theorem nonrecord_constructor_record_normal_forms_no_confusion
+    {Γ Δ t w i k ui nargs md id cd ind u args mdR idR cdR A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (i, k) md id cd -> eta_record id = false ->
+  declared_constructor Σ (ind, 0) mdR idR cdR -> eta_record idR = true ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance ui) nargs) A nA s ->
+  deep_normal Σ Δ w (nfConstruct ind 0 (normal_instance u) args) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T -> False.
+Proof.
+  intros bridge declared nonrecord declaredR record left right converted.
+  destruct (nonrecord_constructor_positive_reduct declared nonrecord left)
+    as [t' [TL [redLeft positive]]].
+  destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind u args mdR idR cdR
+    declaredR record right)
+    as [w' [params [md' [id' [cd' [redRight [declared' [typed rest]]]]]]]].
+  pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive.
+  eapply (positive_type_not_eta_record wfΣ injective positive (proj1 declaredR) record).
+  - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
+  - exact (normal_ctx_bridge_typing wfΣ bridge typed).
+Qed.
+
+Theorem neutral_record_normal_forms_no_confusion
+    {Γ Δ t w n ind u args md id cd A B nA mA s s' T} :
+  neutral_nf n = true -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Δ w (nfConstruct ind 0 (normal_instance u) args) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T -> False.
+Proof.
+  intros shape bridge declared record left right converted.
+  destruct (comparison_neutral_positive_reduct shape left)
+    as [t' [TL [Tc [si [redLeft [neutral positive]]]]]].
+  destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind u args md id cd
+    declared record right)
+    as [w' [params [md' [id' [cd' [redRight [declared' [typed rest]]]]]]]].
+  pose proof (normal_reduct_conversion wfΣ bridge redLeft redRight converted) as atPositive.
+  eapply (positive_type_not_eta_record wfΣ injective positive (proj1 declared) record).
+  - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
+  - exact (normal_ctx_bridge_typing wfΣ bridge typed).
+Qed.
+
+Theorem cofix_record_normal_forms_no_confusion
+    {Γ Δ t w idx defs nargs ind u args md id cd A B nA mA s s' T} :
+  normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  deep_normal Σ Γ t (nfCoFix idx defs nargs) A nA s ->
+  deep_normal Σ Δ w (nfConstruct ind 0 (normal_instance u) args) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T -> False.
+Proof.
+  intros bridge declared record left right converted.
+  unfold deep_normal in left. depelim left; try discriminate.
+  pose proof (cofix_whnf_positive_type wfΣ left3 e) as positive.
+  destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind u args md id cd
+    declared record right)
+    as [w' [params [md' [id' [cd' [redRight [declared' [typed rest]]]]]]]].
+  pose proof (normal_reduct_conversion wfΣ bridge left2 redRight converted) as atPositive.
+  eapply (positive_type_not_eta_record wfΣ injective positive (proj1 declared) record).
+  - exact (cumul_typing wfΣ _ _ _ _ _ atPositive).2.
+  - exact (normal_ctx_bridge_typing wfΣ bridge typed).
+Qed.
+
+(** The unresolved constructor obligation concerns nonrecord declarations.
+    Record eta comparison is discharged by the ordinary term successor. *)
+Definition nonrecord_constructor_normal_head (n : normal_form) : Prop :=
+  exists i k u args md id cd,
+    n = nfConstruct i k (normal_instance u) args /\
+    declared_constructor Σ (i, k) md id cd /\ eta_record id = false.
+
+Definition nonrecord_constructor_term_comparison_below (bound : nat) : Type :=
   forall n, nf_size n < bound -> forall Γ Δ t u A B m nA mA s s' T,
     normal_ctx_bridge Σ Γ Δ ->
     deep_normal Σ Γ t n A nA s -> deep_normal Σ Δ u m B mA s' ->
     cumulSpec0 typing Σ Γ Conv t u T ->
-    constructor_normal_head n || constructor_normal_head m = true ->
+    nonrecord_constructor_normal_head n + nonrecord_constructor_normal_head m ->
     normal_form_eqb Σ n m = true.
+
+Theorem nonconstructor_record_target_comparison_step
+    {bound Γ Δ t w n ind u args md id cd A B nA mA s s' T} :
+  type_comparison_below Σ (S bound) -> term_comparison_below Σ bound ->
+  constructor_normal_head n = false -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  deep_normal Σ Γ t n A nA s ->
+  deep_normal Σ Δ w (nfConstruct ind 0 (normal_instance u) args) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T -> nf_size n <= bound ->
+  normal_form_eqb Σ n (nfConstruct ind 0 (normal_instance u) args) = true.
+Proof.
+  intros types terms nonconstruct bridge declared record left right converted smaller.
+  pose proof (type_comparison_below_mono (Nat.le_succ_diag_r bound) types) as smallerTypes.
+  destruct (certified_comparison_term_shape left).
+  - eapply (proof_declarative_comparison_step wfΣ normalizes injective);
+      [exact types|exact bridge|exact (comparison_proof_form_sort left)|exact left|exact right|
+       exact converted|lia].
+  - eapply (canonical_type_term_comparison_step wfΣ normalizes injective);
+      [exact smallerTypes|exact terms|eassumption|exact bridge|exact left|exact right|
+       exact converted|exact smaller].
+  - eapply (lambda_declarative_comparison_step wfΣ normalizes injective);
+      [exact smallerTypes|exact terms|exact bridge|exact left|exact right|exact converted|exact smaller].
+  - discriminate nonconstruct.
+  - exfalso. eapply cofix_record_normal_forms_no_confusion; eassumption.
+  - exfalso. eapply neutral_record_normal_forms_no_confusion; eassumption.
+Qed.
 
 Theorem term_comparison_below_successor (heads : DeclarativeNeutralInjectivity Σ) bound :
   type_comparison_below Σ (S bound) -> term_comparison_below Σ bound ->
-  neutral_comparison_below Σ (S bound) -> constructor_term_comparison_below (S bound) ->
+  neutral_comparison_below Σ (S bound) -> nonrecord_constructor_term_comparison_below (S bound) ->
   term_comparison_below Σ (S bound).
 Proof.
   intros types terms neutrals constructors n smaller Γ Δ t u A B m nA mA s s' T
     bridge left right converted.
-  destruct (constructor_normal_head n) eqn:leftConstructor;
-    destruct (constructor_normal_head m) eqn:rightConstructor.
-  all: try solve [eapply constructors; [exact smaller|exact bridge|exact left|exact right|
-    exact converted|now rw leftConstructor rightConstructor]].
-  eapply (nonconstructor_term_comparison_step heads);
-    [exact types|exact terms|exact neutrals| | |exact bridge|exact left|exact right|exact converted|lia].
-  - intros i k ui args same. subst n. discriminate leftConstructor.
-  - intros i k ui args same. subst m. discriminate rightConstructor.
+  destruct (certified_comparison_constructor_shape left) as
+    [n nonconstruct|i k ui args md id cd declared nonrecord|i ui args md id cd declared record].
+  - destruct (certified_comparison_constructor_shape right) as
+      [m nonconstruct'|i k ui args md id cd declared nonrecord|i ui args md id cd declared record].
+    + eapply (nonconstructor_term_comparison_step heads);
+        [exact types|exact terms|exact neutrals| | |exact bridge|exact left|exact right|exact converted|lia].
+      * intros i k ui args same. subst n. discriminate nonconstruct.
+      * intros i k ui args same. subst m. discriminate nonconstruct'.
+    + pose proof (type_comparison_below_mono (Nat.le_succ_diag_r bound) types) as smallerTypes.
+      destruct (certified_comparison_term_shape left).
+      * eapply (proof_declarative_comparison_step wfΣ normalizes injective);
+          [exact types|exact bridge|exact (comparison_proof_form_sort left)|exact left|exact right|
+           exact converted|lia].
+      * eapply (canonical_type_term_comparison_step wfΣ normalizes injective);
+          [exact smallerTypes|exact terms|eassumption|exact bridge|exact left|exact right|
+           exact converted|lia].
+      * eapply (lambda_declarative_comparison_step wfΣ normalizes injective);
+          [exact smallerTypes|exact terms|exact bridge|exact left|exact right|exact converted|lia].
+      * discriminate nonconstruct.
+      * eapply constructors; [exact smaller|exact bridge|exact left|exact right|exact converted|].
+        right. exists i, k, ui, args, md, id, cd. auto.
+      * eapply constructors; [exact smaller|exact bridge|exact left|exact right|exact converted|].
+        right. exists i, k, ui, args, md, id, cd. auto.
+    + eapply nonconstructor_record_target_comparison_step;
+        [exact types|exact terms|exact nonconstruct|exact bridge|exact declared|exact record|
+         exact left|exact right|exact converted|lia].
+  - destruct (certified_comparison_constructor_shape right) as
+      [m nonconstruct'|j l uj args' md' id' cd' declared' nonrecord'|
+       j uj args' md' id' cd' declared' record'].
+    + destruct (certified_comparison_term_shape right).
+      * exfalso. eapply nonrecord_constructor_proof_normal_forms_no_confusion; eassumption.
+      * exfalso. eapply (constructor_canonical_type_normal_forms_no_confusion wfΣ injective);
+          eassumption.
+      * exfalso. eapply nonrecord_constructor_lambda_normal_forms_no_confusion; eassumption.
+      * discriminate nonconstruct'.
+      * eapply constructors; [exact smaller|exact bridge|exact left|exact right|exact converted|].
+        left. exists i, k, ui, args, md, id, cd. auto.
+      * eapply constructors; [exact smaller|exact bridge|exact left|exact right|exact converted|].
+        left. exists i, k, ui, args, md, id, cd. auto.
+    + eapply constructors; [exact smaller|exact bridge|exact left|exact right|exact converted|].
+      left. exists i, k, ui, args, md, id, cd. auto.
+    + exfalso. eapply nonrecord_constructor_record_normal_forms_no_confusion;
+        [exact bridge|exact declared|exact nonrecord|exact declared'|exact record'|
+         exact left|exact right|exact converted].
+  - eapply (record_declarative_comparison_step wfΣ normalizes injective);
+      [exact terms|exact bridge|exact declared|exact record|exact left|exact right|exact converted|lia].
 Qed.
 
 (** At each size, neutrals are proved first, then types, then terms. Only
-    constructor comparisons remain as a local proof obligation. *)
+    nonrecord constructor comparisons remain as a local proof obligation. *)
 Theorem joint_comparison_induction
     (heads : DeclarativeNeutralInjectivity Σ)
     (constructorStep : forall bound,
       type_comparison_below Σ (S bound) -> term_comparison_below Σ bound ->
-      neutral_comparison_below Σ (S bound) -> constructor_term_comparison_below (S bound)) :
+      neutral_comparison_below Σ (S bound) -> nonrecord_constructor_term_comparison_below (S bound)) :
   forall bound, type_comparison_below Σ bound ×
     term_comparison_below Σ bound × neutral_comparison_below Σ bound.
 Proof.
@@ -1481,7 +1715,7 @@ Theorem joint_steps_certified_neutral_app
     (heads : DeclarativeNeutralInjectivity Σ)
     (constructorStep : forall bound,
       type_comparison_below Σ (S bound) -> term_comparison_below Σ bound ->
-      neutral_comparison_below Σ (S bound) -> constructor_term_comparison_below (S bound)) :
+      neutral_comparison_below Σ (S bound) -> nonrecord_constructor_term_comparison_below (S bound)) :
   CertifiedNeutralAppComparison Σ.
 Proof.
   intros Γ x y r n m Tx Ty sx sy app app' neutral neutral' converted

@@ -772,8 +772,8 @@ recursive arguments retain their irrelevant typing there.
 
 `type_comparison_below_successor` now dispatches every type head without a
 fixpoint callback or a restriction on nested heads. The joint induction and
-its certified application corollary retain only constructor comparisons as
-a local proof obligation. No new global hypothesis is used.
+its certified application corollary retain only nonrecord constructor
+comparisons as a local proof obligation. No new global hypothesis is used.
 
 The fixpoint argument preparation now includes the declared telescope replay:
 
@@ -805,7 +805,7 @@ The fixpoint argument preparation now includes the declared telescope replay:
 
 The smashed-telescope selector connection and stuck-fixpoint opacity
 transport are proved and integrated into the unrestricted type successor.
-The remaining term comparison obligation concerns constructor heads.
+The remaining term comparison obligation concerns nonrecord constructor heads.
 
 The term successor now includes these proved steps:
 
@@ -823,14 +823,25 @@ The term successor now includes these proved steps:
 - `nonconstructor_term_comparison_step` combines those results with the
   existing proof, canonical type, lambda, and cofixpoint comparison steps.
   Child forms are unrestricted, including constructors.
-- `term_comparison_below_successor` dispatches all these cases and leaves only
-  `constructor_term_comparison_below`: at least one compared head is a
-  constructor. The joint induction's callback is narrowed to this obligation.
+- `certified_comparison_constructor_shape` retains each constructor's
+  declaration and separates record eta forms from nonrecord constructors.
+- `term_comparison_below_successor` invokes the existing
+  `record_declarative_comparison_step` for record sources. Neutral and
+  cofixpoint sources cannot compare with record targets, by positive type
+  injectivity. Proof, canonical type, and lambda sources use their comparison
+  steps against arbitrary targets, including constructors.
+- Nonrecord constructor sources cannot compare with canonical type, proof,
+  lambda, or record forms. The proof and lambda exclusions use
+  `nonrecord_constructor_positive_reduct`; they require no case observer.
+- The successor leaves `nonrecord_constructor_term_comparison_below` as its
+  local callback. It calls that callback only for two nonrecord constructor
+  forms, or for a nonrecord constructor compared with a neutral or cofixpoint
+  form, in either direction. Record comparisons are fully integrated.
 
 `neutral_universe_comparison_from_children` uses declarative head injectivity
 to obtain source agreement at a universe, then applies the neutral induction.
 `joint_steps_certified_neutral_app` derives `CertifiedNeutralAppComparison`
-when the remaining constructor comparison proof is supplied. It is a conditional
+when the remaining nonrecord constructor comparison proof is supplied. It is a conditional
 theorem; the public completeness theorem still requires the certified
 application contract until that proof is completed. No successor proof is
 postulated.
@@ -856,7 +867,7 @@ across converted ambient contexts. The constructor result also covers
 eta-expanded records. These lemmas use `wf Σ` and `Property1`; neither
 normalization nor head injectivity nor child comparison is required.
 
-Removing `CertifiedNeutralAppComparison` still requires constructor
+Removing `CertifiedNeutralAppComparison` still requires nonrecord constructor
 comparisons in the joint induction. Neutral recursion, the type successor,
 and the other term-head cases are proved. Their smaller term comparisons
 will be discharged when the constructor obligation is closed.
