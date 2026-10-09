@@ -604,11 +604,36 @@ case nor prior conversion of constructor arguments.
 `parameterized_constructor_neutral_normal_forms_no_confusion` applies the
 latter result to arbitrary certified source terms in a common context.
 
-Dependent field observers and argument comparison still need extension to
-nonempty parameter spines. Declaration-only construction also needs support
-for local definitions. Restricted elimination and coinductive families
-require separate arguments. The full completeness theorem still takes
-`CertifiedNeutralAppComparison`.
+`constructor_parameters_convert` recovers the parameter spine directly from
+constructor result types using `Property1`. It needs neither elimination nor
+assumption-only telescopes. `parameterized_field_type_observer_typing` and its
+reduction and comparison lemmas certify parameter substitution into dependent
+field types; the comparison uses a shared parameter spine on both sides.
+
+`constructor_spine_observer_typing` builds a constant-motive case whose
+selected branch applies a shared handler to all constructor fields, respecting
+their dependent telescope. Its iota lemma exposes the actual field spine.
+`constructor_spine_observer_fields_convert` applies declarative neutral
+injectivity to those results. `parameterized_constructor_arguments_convert`
+constructs the handler as a fresh variable and removes that context extension
+by substituting a typed constant function. Its conclusion compares every
+parameter and field in the original context; no handler or prior argument
+conversion is required from the caller. It uses `Property1` and
+`DeclarativeNeutralInjectivity`, without normalization or certified comparison.
+
+`parameterized_construct_nonrecord_declarative_comparison_step` and
+`parameterized_constructor_normal_forms_comparison_step` integrate tag and
+argument injectivity into certified comparison, including converted ambient
+contexts. The recursive premise compares strictly smaller argument forms.
+`parameter_only_constructor_normal_forms_comparison_step` handles constructors
+with parameters and no fields using `Property1` alone, in addition to the
+recursive parameter comparison.
+
+The generated cases require assumption-only parameter, index, and field
+contexts, finite nonrecord families, and large elimination. Declaration-only
+construction still needs support for local definitions. Restricted elimination
+and coinductive families require separate arguments. The full completeness
+theorem still takes `CertifiedNeutralAppComparison`.
 
 ## Remaining general proof
 
