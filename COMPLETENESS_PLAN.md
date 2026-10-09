@@ -725,8 +725,9 @@ by induction on normal-form size. `neutral_declarative_comparison_from_children`
 therefore needs no independent neutral-child comparison hypothesis.
 
 `joint_comparison_induction` proves the induction order at each size:
-first neutrals, then types, then terms. Its two successor proof arguments
-remain to be implemented. The type successor can use neutral comparison at
+first neutrals, then types, then terms. Its pending type argument is now
+restricted to `fix_head_type_comparison_below`; the general term successor
+also remains to be implemented. The type successor can use neutral comparison at
 the current size; the term successor can use both type and neutral comparison
 at that size. Both use term comparison only at smaller sizes.
 
@@ -739,6 +740,9 @@ The type successor is now proved for the following cases:
 - `unguarded_type_comparison_step`: neutral spines built from variables,
   opaque constants, applications, and projections across context bridges.
   Domains, codomains, arguments, and projection parameters are unrestricted.
+- `case_type_comparison_step`: all case rules also compare across context
+  bridges, provided the relevant neutral head contains no fixpoint. This
+  includes singleton SProp cases with nonempty guard tests and empty cases.
 
 For the last case, `normal_ctx_bridge_assumption` preserves assumption
 lookup, and `unguarded_neutral_whne_bridge` transports opacity to the target
@@ -749,9 +753,21 @@ including cases, fixpoints, and cofixpoints. It uses kernel context conversion
 under common telescope extensions and no completeness hypothesis.
 This avoids transporting the entire normalization certificate or its
 assigned type.
-The remaining neutral type cases across different contexts are case and
-fixpoint heads, including applications or projections rooted at those heads.
-Their opacity transport has not been proved.
+`normal_ctx_bridge_same_extension` constructs the bridge under a common
+telescope. Reverse typing and context-well-formedness transport construct
+`irrelevant_case_data_bridge`, preserving the case metadata and the two test
+terms. `irrelevant_case_whne_bridge` normalizes those tests in the target
+context and compares them with their smaller source forms. Boolean comparison
+compatibility preserves their negative guard result.
+
+`certified_neutral_whne_bridge` integrates the three case rules with
+applications and projections. `neutral_head_without_fix` follows neutral
+heads and relevant case scrutinees; erased proof scrutinees impose no recursive
+condition. `type_comparison_below_successor` now dispatches canonical and case
+heads itself, leaving only this predicate's rejected fixpoint heads to its
+local `fixTypes` proof argument. This includes applications, projections, and
+relevant cases containing such a head. Fixpoint opacity transport remains
+unproved; it is not assumed globally.
 
 `neutral_universe_comparison_from_children` uses declarative head injectivity
 to obtain source agreement at a universe, then applies the neutral induction.

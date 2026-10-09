@@ -7,7 +7,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICAnnotatedCumulTyping PCUICContextConversionTyp
-  PCUICAstUtils.
+  PCUICAstUtils PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalSound PCUICNormalComplete PCUICNormalInjectivity
   PCUICNormalRenaming PCUICNormalFormEquality PCUICNormalComparisonSteps
@@ -168,6 +168,118 @@ Proof.
   destruct (context_cumulativity_wf_local
     (conv_ctx_cumul_ctx converted) wfΓ wfMiddle) as [wfLeft extended].
   exact (context_cumulativity_cumulSpec0 extended wfLeft middleComparison).
+Qed.
+
+Lemma comparison_conv_ctx_same_extension {Γ Δ} Θ :
+  wf_local Σ (Γ ,,, Θ) -> conv_ctx Σ Γ Δ ->
+  conv_ctx Σ (Γ ,,, Θ) (Δ ,,, Θ).
+Proof.
+  induction Θ as [|d Θ IH]; cbn [app_context].
+  - intros local converted. exact converted.
+  - intros local converted.
+    destruct (All_local_env_tip local) as [tail declaration].
+    constructor.
+    + exact (IH tail converted).
+    + exact (cumul_pb_decls_refl declaration).
+Qed.
+
+Lemma normal_ctx_bridge_same_extension {Γ Δ} Θ :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ (Δ ,,, Θ) ->
+  normal_ctx_bridge Σ (Γ ,,, Θ) (Δ ,,, Θ).
+Proof.
+  intros [Ξ [[converted wfΓ] [data wfΞ]]] wfRight.
+  pose proof (wf_local_data_eq_app wfΣ Θ data wfΞ wfRight) as wfMiddle.
+  pose proof (context_cumulativity_wf_local
+    (conv_ctx_cumul_ctx converted) wfΓ wfMiddle).1 as wfLeft.
+  exists (Ξ ,,, Θ). split.
+  - exact (comparison_conv_ctx_same_extension Θ wfLeft converted, wfLeft).
+  - split; [|exact wfMiddle].
+    unfold app_context. apply All2_app;
+      [apply normal_ctx_data_eq_refl|exact data].
+Qed.
+
+Lemma normal_ctx_bridge_wf_local_app_reverse {Γ Δ} Θ :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+  wf_local Σ (Γ ,,, Θ) -> wf_local Σ (Δ ,,, Θ).
+Proof.
+  intros [Ξ [[converted wfΓ] [data wfΞ]]] wfΔ wfLeft.
+  pose proof (context_cumulativity_wf_local
+    (conv_ctx_cumul_ctx (conv_ctx_sym wfΓ wfΞ converted)) wfΞ wfLeft).1
+    as wfMiddle.
+  exact (wf_local_data_eq_app wfΣ Θ (normal_ctx_data_eq_sym data) wfΔ wfMiddle).
+Qed.
+
+Lemma normal_ctx_bridge_typing_app_reverse {Γ Δ Θ t T} :
+  normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+  typing Σ (Γ ,,, Θ) t T -> typing Σ (Δ ,,, Θ) t T.
+Proof.
+  intros bridge wfΔ typed.
+  pose proof (normal_ctx_bridge_wf_local_app_reverse Θ bridge wfΔ
+    (typing_wf_local typed)) as wfRight.
+  exact (normal_ctx_bridge_typing_reverse wfΣ
+    (normal_ctx_bridge_same_extension Θ bridge wfRight) wfRight typed).
+Qed.
+
+(** Changing the ambient context preserves the singleton case's metadata.
+    The guard types are then available for normalization in the target. *)
+Definition irrelevant_case_data_bridge {Γ Δ ci p c brs}
+    (bridge : normal_ctx_bridge Σ Γ Δ) (wfΔ : wf_local Σ Δ)
+    (d : irrelevant_case_data Σ Γ ci p c brs) :
+    irrelevant_case_data Σ Δ ci p c brs.
+Proof.
+  refine {| ic_mdecl := ic_mdecl d; ic_idecl := ic_idecl d;
+    ic_cdecl := ic_cdecl d; ic_branch := ic_branch d; ic_sort := ic_sort d;
+    ic_declared := ic_declared d; ic_relevance := ic_relevance d;
+    ic_elimination := ic_elimination d;
+    ic_one_constructor := ic_one_constructor d; ic_one_branch := ic_one_branch d |}.
+  - exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ (ic_scrutinee d)).
+  - destruct (ic_irrelevant d) as [s [typed irrelevant]].
+    exists s. exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ typed, irrelevant).
+  - exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ (ic_case_typing d)).
+  - exact (normal_ctx_bridge_wf_local_app_reverse _ bridge wfΔ (ic_context_wf d)).
+  - exact (normal_ctx_bridge_typing_app_reverse bridge wfΔ (ic_left_typing d)).
+  - exact (normal_ctx_bridge_typing_app_reverse bridge wfΔ (ic_right_typing d)).
+Defined.
+
+Lemma comparison_type_normalization {Γ A s} :
+  typing Σ Γ A (tSort s) -> { n : normal_form & deep_type Σ Γ A n s }.
+Proof.
+  intro typed.
+  pose proof (type_Sort Σ Γ s (typing_wf_local typed)
+    (typing_wf_sort wfΣ typed)) as sorted.
+  destruct (@deep_type_normalization_in cf Σ normalizes Γ A (tSort s) (Sort.super s)
+    typed sorted) as [nS [n normalized]].
+  exists n. exact (deep_normal_sort_type wfΣ normalized).
+Qed.
+
+(** The guard's two forms are strict children of the case form. Comparing
+    each with its target-context normalization preserves a negative test. *)
+Theorem irrelevant_case_whne_bridge
+    {bound Γ Δ ci p c brs nl nr}
+    (d : irrelevant_case_data Σ Γ ci p c brs) :
+  type_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+  deep_type Σ (ic_context d) (ic_left d) nl d.(ic_sort) ->
+  deep_type Σ (ic_context d) (ic_right d) nr d.(ic_sort) ->
+  normal_form_eqb Σ nl nr = false -> nf_size nl < bound -> nf_size nr < bound ->
+  whne Σ Δ (tCase ci p c brs).
+Proof.
+  intros types bridge wfΔ left right unequal smallerLeft smallerRight.
+  pose (d' := irrelevant_case_data_bridge bridge wfΔ d).
+  destruct (comparison_type_normalization (ic_left_typing d')) as [ml left'].
+  destruct (comparison_type_normalization (ic_right_typing d')) as [mr right'].
+  pose proof (normal_ctx_bridge_same_extension
+    (case_branch_result ci d.(ic_mdecl) d.(ic_idecl) p d.(ic_branch) d.(ic_cdecl)).1
+    bridge (ic_context_wf d')) as extended.
+  assert (leftEqual : normal_form_eqb Σ nl ml = true).
+  { eapply types; [exact smallerLeft|exact extended|exact left|exact left'|].
+    apply cumul_spec_refl. exact (ic_left_typing d). }
+  assert (rightEqual : normal_form_eqb Σ nr mr = true).
+  { eapply types; [exact smallerRight|exact extended|exact right|exact right'|].
+    apply cumul_spec_refl. exact (ic_right_typing d). }
+  eapply (dn_whne_case_irrel Σ Δ ci p c brs d' ml mr);
+    [exact left'|exact right'|].
+  rw -(normal_form_eqb_compat Σ nl ml nr mr leftEqual rightEqual).
+  exact unequal.
 Qed.
 
 Lemma normal_ctx_bridge_declarative_agreement {Γ Δ t u} :
@@ -334,6 +446,110 @@ Proof.
     + exact (normal_ctx_bridge_declarative_agreement bridge agreementΔ).
 Qed.
 
+(** Follow the neutral head and relevant case scrutinees. Proof scrutinees
+    are erased, so their internal fixpoints do not affect opacity. *)
+Fixpoint neutral_head_without_fix (n : normal_form) : bool :=
+  match n with
+  | nfRel _ | nfConst _ _ => true
+  | nfApp _ _ _ f _ _ _ => neutral_head_without_fix f
+  | nfProj _ _ _ _ c => neutral_head_without_fix c
+  | nfCase _ _ _ _ _ _ _ _ _ c _ =>
+      if neutral_nf c then neutral_head_without_fix c else true
+  | _ => false
+  end.
+
+Definition neutral_whne_bridge_property (j : normalization_judgment) : Type :=
+  match j with
+  | nj_neutral Γ t n A s =>
+      forall bound, type_comparison_below Σ bound ->
+      forall Δ, normal_ctx_bridge Σ Γ Δ -> wf_local Σ Δ ->
+      neutral_head_without_fix n = true -> nf_size n <= bound -> whne Σ Δ t
+  | _ => unit
+  end.
+
+(** Every case rule preserves opacity across the bridge. A stuck singleton
+    case uses only the comparisons of its smaller guard forms. *)
+Theorem certified_neutral_whne_bridge {j} (h : certified_derivation Σ j) :
+  neutral_whne_bridge_property j.
+Proof.
+  induction h; cbn [neutral_whne_bridge_property] in *; try exact tt.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    eapply (unguarded_neutral_whne_bridge (unf_rel i)); [exact bridge|].
+    eapply dn_neutral_rel; eassumption.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    eapply (unguarded_neutral_whne_bridge (unf_const c u)); [exact bridge|].
+    eapply dn_neutral_const; eassumption.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    cbn [neutral_head_without_fix] in shape.
+    eapply dn_whne_app; [|eassumption].
+    eapply IHh2; try eassumption. cbn [nf_size] in smaller. lia.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    cbn [neutral_head_without_fix] in shape.
+    apply dn_whne_proj.
+    eapply IHh4; try eassumption. cbn [nf_size] in smaller. lia.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    cbn [neutral_head_without_fix] in shape.
+    rw (normal_derivation_neutral_nf Σ _ h7) in shape.
+    eapply dn_whne_case; [eassumption|eassumption| |].
+    + exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ t0).
+    + eapply IHh7; try eassumption. cbn [nf_size] in smaller. lia.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    eapply irrelevant_case_whne_bridge; try eassumption;
+      cbn [nf_size] in smaller; lia.
+  - intros bound types Δ bridge wfΔ shape smaller.
+    eapply dn_whne_case_empty; try eassumption; try reflexivity.
+    exact (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ t0).
+  - intros bound types Δ bridge wfΔ shape smaller.
+    discriminate shape.
+  - exact IHh1.
+Qed.
+
+(** Case heads, including singleton SProp guards, now join variables,
+    constants, applications and projections in the cross-context type step. *)
+Theorem case_type_comparison_step
+    (heads : DeclarativeNeutralInjectivity Σ) {bound Γ Δ A B n m s s' R} :
+  type_comparison_below Σ bound -> neutral_comparison_below Σ (S bound) ->
+  neutral_nf n = true -> neutral_head_without_fix n = true ->
+  normal_ctx_bridge Σ Γ Δ ->
+  deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+  cumulSpec0 typing Σ Γ Conv A B (tSort R) -> nf_size n <= bound ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros types neutrals neutralForm shape bridge left right converted smaller.
+  destruct (deep_type_reduction_certificate Σ Γ A n s left)
+    as [A0 [redLeft headLeft]].
+  destruct (deep_type_reduction_certificate Σ Δ B m s' right)
+    as [B0 [redRight headRight]].
+  pose proof (deep_type_reduct_conversion wfΣ bridge redLeft redRight converted)
+    as headConverted.
+  destruct (deep_type_whnf_neutral_inv Γ A0 n s neutralForm headLeft)
+    as [sn [U [leftNeutral sortEq]]].
+  pose proof (typing_wf_local (deep_type_has_type Σ _ _ _ _ right)) as wfΔ.
+  pose proof (certified_neutral_whne_bridge leftNeutral bound types Δ bridge wfΔ shape smaller)
+    as leftWhneΔ.
+  pose proof (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ headConverted)
+    as headConvertedΔ.
+  pose proof (injective Δ Conv A0 B0 s s' s
+    (dn_whnf_ne Σ Δ A0 leftWhneΔ) (deep_type_red_whnf redRight)
+    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ
+      (normal_derivation_type_sorting Σ _ headLeft))
+    (normal_derivation_type_sorting Σ _ headRight) headConvertedΔ) as agreement.
+  depelim agreement.
+  - exfalso. exact (deep_whne_not_sort Σ _ _ leftWhneΔ).
+  - exfalso. exact (deep_whne_not_product Σ _ _ _ _ _ _ leftWhneΔ).
+  - exfalso. exact (deep_whne_not_ind Σ _ _ _ _ leftWhneΔ).
+  - pose proof (declarative_neutral_injectivity heads Δ A0 B0 (tSort s)
+      (dpt_sort Σ Δ s) leftWhneΔ w0 headConvertedΔ) as agreementΔ.
+    destruct (deep_type_whnf_whne_certificate w0 headRight)
+      as [sm [V rightNeutral]].
+    eapply neutrals.
+    + lia.
+    + exact bridge.
+    + exact leftNeutral.
+    + exact rightNeutral.
+    + exact (normal_ctx_bridge_declarative_agreement bridge agreementΔ).
+Qed.
+
 Definition neutral_comparison_step_property (j : normalization_judgment) : Type :=
   match j with
   | nj_neutral Γ t n A s =>
@@ -419,12 +635,39 @@ Proof.
     Δ u m B s' bridge agreement right ltac:(lia)).
 Qed.
 
-(** The type and term successor steps are the remaining proof obligations.
-    At each size, neutrals are proved first, then types, then terms. *)
+(** Only type forms whose neutral head is rooted at a fixpoint remain in
+    the type successor. Other heads use the proved type comparison steps. *)
+Definition fix_head_type_comparison_below (bound : nat) : Type :=
+  forall n, nf_size n < bound -> neutral_nf n = true ->
+    neutral_head_without_fix n = false ->
+    forall Γ Δ A B m s s' R,
+      normal_ctx_bridge Σ Γ Δ ->
+      deep_type Σ Γ A n s -> deep_type Σ Δ B m s' ->
+      cumulSpec0 typing Σ Γ Conv A B (tSort R) -> normal_form_eqb Σ n m = true.
+
+Theorem type_comparison_below_successor
+    (heads : DeclarativeNeutralInjectivity Σ) bound :
+  type_comparison_below Σ bound -> term_comparison_below Σ bound ->
+  neutral_comparison_below Σ (S bound) ->
+  fix_head_type_comparison_below (S bound) -> type_comparison_below Σ (S bound).
+Proof.
+  intros types terms neutrals fixTypes n smaller Γ Δ A B m s s' R
+    bridge left right converted.
+  destruct (certified_type_shape left) as [canonical|neutralForm].
+  - eapply canonical_type_comparison_step; try eassumption. lia.
+  - destruct (neutral_head_without_fix n) eqn:shape.
+    + eapply (case_type_comparison_step heads); try eassumption. lia.
+    + exact (fixTypes n smaller neutralForm shape Γ Δ A B m s s' R
+        bridge left right converted).
+Qed.
+
+(** At each size, neutrals are proved first, then types, then terms. The
+    pending type argument is restricted to fixpoint heads. *)
 Theorem joint_comparison_induction
-    (typeStep : forall bound,
+    (heads : DeclarativeNeutralInjectivity Σ)
+    (fixTypeStep : forall bound,
       type_comparison_below Σ bound -> term_comparison_below Σ bound ->
-      neutral_comparison_below Σ (S bound) -> type_comparison_below Σ (S bound))
+      neutral_comparison_below Σ (S bound) -> fix_head_type_comparison_below (S bound))
     (termStep : forall bound,
       type_comparison_below Σ (S bound) -> term_comparison_below Σ bound ->
       neutral_comparison_below Σ (S bound) -> term_comparison_below Σ (S bound)) :
@@ -435,7 +678,8 @@ Proof.
   - split; [intros n smaller; lia|].
     split; intros n smaller; lia.
   - pose proof (neutral_comparison_below_successor bound types terms) as nextNeutrals.
-    pose proof (typeStep bound types terms nextNeutrals) as nextTypes.
+    pose proof (type_comparison_below_successor heads bound types terms nextNeutrals
+      (fixTypeStep bound types terms nextNeutrals)) as nextTypes.
     exact (nextTypes, (termStep bound nextTypes terms nextNeutrals, nextNeutrals)).
 Qed.
 
@@ -475,9 +719,9 @@ Qed.
     application contract through the joint induction. *)
 Theorem joint_steps_certified_neutral_app
     (heads : DeclarativeNeutralInjectivity Σ)
-    (typeStep : forall bound,
+    (fixTypeStep : forall bound,
       type_comparison_below Σ bound -> term_comparison_below Σ bound ->
-      neutral_comparison_below Σ (S bound) -> type_comparison_below Σ (S bound))
+      neutral_comparison_below Σ (S bound) -> fix_head_type_comparison_below (S bound))
     (termStep : forall bound,
       type_comparison_below Σ (S bound) -> term_comparison_below Σ bound ->
       neutral_comparison_below Σ (S bound) -> term_comparison_below Σ (S bound)) :
@@ -485,7 +729,7 @@ Theorem joint_steps_certified_neutral_app
 Proof.
   intros Γ x y r n m Tx Ty sx sy app app' neutral neutral' converted
     left right relevant relevant'.
-  destruct (joint_comparison_induction typeStep termStep (nf_size n))
+  destruct (joint_comparison_induction heads fixTypeStep termStep (nf_size n))
     as [types [terms neutrals]].
   exact (neutral_universe_comparison_from_children heads types terms
     neutral neutral' converted left right).
