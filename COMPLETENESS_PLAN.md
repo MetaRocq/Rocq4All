@@ -73,7 +73,8 @@ neutral heads.
 `declarative_neutral_agree` covers variables, opaque constants, applications,
 cases, projections, and bare fixpoints and cofixpoints. Applications also
 describe the nodes of stuck fixpoint and opaque cofixpoint spines. Neutral application heads are related
-recursively, so `declarative_neutral_fix_head_agreement` also preserves
+recursively, and projections retain recursive agreement of neutral scrutinees.
+`declarative_neutral_fix_head_agreement` also preserves
 the distinction between ordinary applications and fixpoint spines.
 The inversion lemmas recover the matching
 right head and its component conversions, including projection parameters,
@@ -638,6 +639,34 @@ definitions in index and field contexts, restricted elimination, and
 coinductive families require further arguments. The full completeness theorem
 still takes `CertifiedNeutralAppComparison`.
 
+## Projection and record eta comparison
+
+`dna_proj` retains recursive declarative agreement of its neutral scrutinees,
+in addition to their conversion and the projection annotation conversions.
+This strengthens `DeclarativeNeutralInjectivity` in the same way that
+`dna_app` retains agreement of application heads. It does not assume
+normal-form equality. `declarative_neutral_proj_head_agreement` extracts the
+recursive premise.
+
+`neutral_proj_declarative_comparison_step` compares projection instances,
+sorts, parameter forms, and neutral scrutinee forms across convertible ambient
+contexts. Parameter and scrutinee comparisons use strict children of the
+projection form. The scrutinee is compared through its neutral certificate,
+without first constructing its record eta normal form.
+
+`record_eta_projections_convert` derives conversion of every generated
+projection by projection congruence, including differing universe instances
+and parameter spines. `record_normal_forms_declarative_comparison_step` uses
+those conversions and parameter conversion to compare the argument forms of
+two record eta expansions. It also covers empty records and permits parameter
+definitions. `record_declarative_comparison_step` recovers the record shape of
+an unrestricted target using `DeepNormalizationIn` and `Property1`, then
+applies that comparison.
+
+These steps require only smaller-child comparison hypotheses; they do not
+use `CertifiedNeutralAppComparison` or a record-injectivity hypothesis. Their
+child hypotheses remain to be supplied by the joint certificate induction.
+
 ## Remaining general proof
 
 `conversion_observer_head_agreement` transfers conversion through a typed
@@ -660,8 +689,8 @@ eta-expanded records. These lemmas use `wf Σ` and `Property1`; neither
 normalization nor head injectivity nor child comparison is required.
 
 Removing `CertifiedNeutralAppComparison` still requires comparison of
-arbitrary arguments and heads, including projections, record eta expansion,
-and nonempty irrelevant cases. The relevant case step also needs transport
+arbitrary arguments and heads, including nonempty irrelevant cases, and
+assembling the projection and record eta steps into the joint induction. The relevant case step also needs transport
 to different ambient contexts.
 Local steps for ordinary applications, stuck fixpoint spines, relevant cases
 in a common ambient context, and empty SProp cases are proved,

@@ -8,7 +8,7 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICEquality
   PCUICCumulativitySpec PCUICLiftSubst PCUICAnnotatedTypingUnique PCUICAnnotatedCumulTyping
-  PCUICAnnotatedTypingBoundary
+  PCUICAnnotatedTypingBoundary PCUICAnnotatedProjection
   PCUICWeakeningTyp PCUICClosedTyp PCUICWfUniverses PCUICSigmaCalculus PCUICGlobalEnv PCUICContextConversionTyp PCUICCases PCUICCtxInst PCUICRenameTyp
   PCUICAnnotatedSpine PCUICCaseInstantiation PCUICSubstitution PCUICClosed
   PCUICContextSubst PCUICSubstCongr PCUICSubslet PCUICInstDef PCUICWeakeningEnvTyp.
@@ -1042,6 +1042,182 @@ Proof.
       bridge leftType rightType convertedAtSort smaller).
   - exact (type_ind_declarative_comparison_step injective termsComplete
       bridge leftType rightType convertedAtSort smaller).
+Qed.
+
+(** Projection congruence compares every field of two record eta expansions,
+    with the instance and parameters each expansion actually records. *)
+Lemma record_eta_projections_convert
+    {Γ ind md id cd u v params params' t w T} :
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  typing Σ Γ t (tInd ind u params) -> typing Σ Γ w (tInd ind v params') ->
+  cmp_universe_instance (compare_universe Σ Conv) u v ->
+  cumul_ctx_inst (fun Ξ a b A => cumulSpec0 typing Σ Ξ Conv a b A)
+    Γ params params' (List.rev md.(ind_params)@[u]) ->
+  cumulSpec0 typing Σ Γ Conv t w T ->
+  All2 (fun a b => ∑ A, cumulSpec0 typing Σ Γ Conv a b A)
+    (PCUICCumulativitySpec.record_projections ind md id u params t)
+    (PCUICCumulativitySpec.record_projections ind md id v params' w).
+Proof.
+  intros declared record left right instances parameters converted.
+  destruct (eta_record_inv record) as [cd0 [constructors [noIndices rest]]].
+  destruct (annotated_typing_boundary left) as [S sorted].
+  destruct (annotated_typing_boundary right) as [S' sorted'].
+  pose proof (record_params_length wfΣ (proj1 declared) noIndices sorted) as count.
+  pose proof (record_params_length wfΣ (proj1 declared) noIndices sorted') as count'.
+  rw (onNpars (on_declared_inductive (proj1 declared)).1) in count, count'.
+  pose proof (declared_observer_inductive_walk (proj1 declared) left) as walk.
+  pose proof (declared_observer_inductive_walk (proj1 declared) right) as walk'.
+  assert (telescope : ind_telescope md id u = md.(ind_params)@[u]).
+  { now rw /ind_telescope noIndices /app_context /=. }
+  assert (telescope' : ind_telescope md id v = md.(ind_params)@[v]).
+  { now rw /ind_telescope noIndices /app_context /=. }
+  rw telescope in walk. rw telescope' in walk'.
+  pose proof (annotated_scrutinee_instance (proj1 declared) left) as consistent.
+  pose proof (annotated_scrutinee_instance (proj1 declared) right) as consistent'.
+  pose proof (conversion_retype wfΣ converted left) as scrutinees.
+  unfold PCUICCumulativitySpec.record_projections, mapi. apply record_mapi_pairwise.
+  apply forall_nth_error_Alli. intros k pd selected. cbn.
+  set (p := mkProjection ind md.(ind_npars) k).
+  assert (projection : declared_projection Σ p md id cd pd).
+  { split; [exact declared|]. split; [exact selected|reflexivity]. }
+  pose proof (declared_projection_sorting projection left count walk) as field.
+  pose proof (declared_projection_sorting projection right count' walk') as field'.
+  exists (subst0 (t :: List.rev params) pd.(proj_type)@[u]).
+  eapply cumul_Proj;
+    [exact projection|exact (compare_sort_instances_agree pd.(proj_sort) instances)
+    |exact (typing_wf_sort wfΣ field')|exact instances|exact consistent|exact consistent'
+    |exact count|exact field|exact parameters|exact scrutinees|reflexivity].
+Qed.
+
+(** Record eta compares parameters and projections, whose term certificates
+    are strict children of the constructor form. No record-value comparison
+    is required to compare one of those children. *)
+Theorem record_normal_forms_declarative_comparison_step
+    (injective : Property1 Σ)
+    {bound Γ Δ t w ind u v nargs margs md id cd A B nA mA s s' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  deep_normal Σ Γ t (nfConstruct ind 0 (normal_instance u) nargs) A nA s ->
+  deep_normal Σ Δ w (nfConstruct ind 0 (normal_instance v) margs) B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t w T ->
+  nf_size (nfConstruct ind 0 (normal_instance u) nargs) <= bound ->
+  normal_form_eqb Σ (nfConstruct ind 0 (normal_instance u) nargs)
+    (nfConstruct ind 0 (normal_instance v) margs) = true.
+Proof.
+  intros termsComplete bridge declared record left right converted smaller.
+  destruct (deep_normal_record_certificate wfΣ Γ t A nA s ind u nargs md id cd declared record left)
+    as (t' & params & mdL & idL & cdL & reduced & declaredL & typed & sorted & arguments).
+  destruct (deep_normal_record_certificate wfΣ Δ w B mA s' ind v margs md id cd declared record right)
+    as (w' & params' & mdR & idR & cdR & reduced' & declaredR & typed' & sorted' & arguments').
+  pose proof declared as dg. pose proof declaredL as dl. pose proof declaredR as dr.
+  unshelve eapply declared_constructor_to_gen in dg, dl, dr; tea.
+  destruct (declared_constructor_inj dg dl) as [<- [<- <-]].
+  destruct (declared_constructor_inj dg dr) as [<- [<- <-]].
+  pose proof (normal_reduct_conversion bridge reduced reduced' converted) as headsConverted.
+  pose proof (normal_ctx_bridge_typing wfΣ bridge typed') as typedHere.
+  pose proof (normal_derivation_type_sorting Σ _ sorted) as sortedLeft.
+  pose proof (normal_ctx_bridge_typing wfΣ bridge
+    (normal_derivation_type_sorting Σ _ sorted')) as sortedRight.
+  pose proof (converted_types_agree wfΣ injective headsConverted typed typedHere
+    sortedLeft sortedRight (dn_whnf_ind Σ Γ ind u params) (dn_whnf_ind Σ Γ ind v params')) as types.
+  destruct (deep_ind_agreement_left types)
+    as (v0 & params0 & md0 & id0 & node & declaration & consistent & consistent' & instances & parameters).
+  noconf node.
+  pose proof (proj1 declared) as di. pose proof declaration as di0.
+  unshelve eapply declared_inductive_to_gen in di, di0; tea.
+  destruct (declared_inductive_inj di di0) as [<- <-].
+  destruct (eta_record_inv record) as [cd0 [constructors [noIndices rest]]].
+  rw /ind_telescope noIndices /app_context /= in parameters.
+  pose proof (record_eta_projections_convert declared record typed typedHere
+    instances parameters headsConverted) as projections.
+  pose proof (All2_app _ _ _ _ _ _ _ (cumul_ctx_inst_All2 parameters) projections) as pairs.
+  pose proof (args_declarative_comparison_step termsComplete bridge pairs arguments arguments'
+    ltac:(cbn [nf_size] in smaller; lia)) as argumentsEqual.
+  cbn [normal_form_eqb]. rw !eqb_refl argumentsEqual andb_true_r.
+  now apply normal_instance_eqb_spec.
+Qed.
+
+Lemma normal_construct_relevant_sort {Γ t ind ctor u args A nA S} :
+  deep_normal Σ Γ t (nfConstruct ind ctor u args) A nA S ->
+  Sort.is_sprop S = false.
+Proof.
+  intro cert. unfold deep_normal in cert. depelim cert; try discriminate; assumption.
+Qed.
+
+Lemma normal_whnf_record_form {Γ t ind u params n nI S md id cd} :
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  deep_normal_whnf Σ Γ t n (tInd ind u params) nI S ->
+  ∑ args, n = nfConstruct ind 0 (normal_instance u) args.
+Proof.
+  intros declared record cert. unfold deep_normal_whnf in cert. depelim cert; try contradiction.
+  - exfalso.
+    pose proof (proj1 declared) as di. pose proof (proj1 d) as di0.
+    unshelve eapply declared_inductive_to_gen in di, di0; tea.
+    destruct (declared_inductive_inj di di0) as [_ ->]. congruence.
+  - eexists. reflexivity.
+  - exfalso.
+    pose proof (proj1 declared) as di. pose proof d as di0.
+    unshelve eapply declared_inductive_to_gen in di, di0; tea.
+    destruct (declared_inductive_inj di di0) as [_ ->]. congruence.
+  - exfalso. specialize (e ind u params md id eq_refl (proj1 declared)). congruence.
+Qed.
+
+(** Type injectivity recovers the record eta form on an unrestricted target.
+    Field comparison then uses only strict children of the supplied form. *)
+Theorem record_declarative_comparison_step
+    (normalizes : DeepNormalizationIn Σ) (injective : Property1 Σ)
+    {bound Γ Δ t w ind u nargs m md id cd A B nA mA S S' T} :
+  term_comparison_below Σ bound -> normal_ctx_bridge Σ Γ Δ ->
+  declared_constructor Σ (ind, 0) md id cd -> eta_record id = true ->
+  deep_normal Σ Γ t (nfConstruct ind 0 (normal_instance u) nargs) A nA S ->
+  deep_normal Σ Δ w m B mA S' ->
+  cumulSpec0 typing Σ Γ Conv t w T ->
+  nf_size (nfConstruct ind 0 (normal_instance u) nargs) <= bound ->
+  normal_form_eqb Σ (nfConstruct ind 0 (normal_instance u) nargs) m = true.
+Proof.
+  intros termsComplete bridge declared record left right converted smaller.
+  pose proof (deep_normal_boundary Σ _ _ _ _ _ _ left) as leftType.
+  pose proof (deep_normal_boundary Σ _ _ _ _ _ _ right) as rightType.
+  pose proof (conversion_retype wfΣ converted
+    (deep_normal_soundness Σ _ _ _ _ _ _ left)) as convertedAtA.
+  pose proof (typing_unique wfΣ Γ w A B
+    (cumul_typing wfΣ _ _ _ _ _ convertedAtA).2
+    (normal_ctx_bridge_typing wfΣ bridge
+      (deep_normal_soundness Σ _ _ _ _ _ _ right))) as sourceTypes.
+  pose proof (chain_sort_indices wfΣ normalizes injective sourceTypes
+    (deep_type_has_type Σ _ _ _ _ leftType)
+    (normal_ctx_bridge_typing wfΣ bridge
+      (deep_type_has_type Σ _ _ _ _ rightType))) as sorts.
+  assert (sameProofSort : Sort.is_sprop S = Sort.is_sprop S').
+  { destruct S, S'; cbn in sorts |- *; tauto. }
+  assert (rightRelevant : Sort.is_sprop S' = false).
+  { rw -sameProofSort. exact (normal_construct_relevant_sort left). }
+  destruct (deep_normal_record_certificate wfΣ Γ t A nA S ind u nargs md id cd declared record left)
+    as (t' & params & mdL & idL & cdL & redLeft & declaredL & typed & sorted & arguments).
+  destruct (deep_normal_reduction_certificate right rightRelevant)
+    as (TR & w' & [typeRedRight redRight] & headRight).
+  pose proof (normal_reduct_conversion bridge redLeft redRight converted) as headConv.
+  pose proof (deep_normal_whnf_boundary Σ _ _ _ _ _ _ headRight) as rightHeadType.
+  pose proof (normal_derivation_type_sorting Σ _ rightHeadType) as rightSorted.
+  pose proof (normal_derivation_type_sorting Σ _ sorted) as leftSorted.
+  pose proof (typing_unique wfΣ Γ w' _ _
+    (cumul_typing wfΣ _ _ _ _ _ headConv).2
+    (normal_ctx_bridge_typing wfΣ bridge
+      (normal_derivation_typing Σ _ headRight))) as headTypes.
+  pose proof (PCUICComputationalNormalSound.ComputationalSoundness.chain_comparison_at_sort
+    wfΣ headTypes leftSorted) as recordConversion.
+  pose proof (typing_wf_local rightSorted) as wfΔ.
+  pose proof (injective Δ Conv _ TR S S' S
+    (dn_whnf_ind Σ Δ ind u params) (deep_type_red_whnf typeRedRight)
+    (normal_ctx_bridge_typing_reverse wfΣ bridge wfΔ leftSorted) rightSorted
+    (normal_ctx_bridge_cumul_reverse wfΣ bridge wfΔ recordConversion)) as agreement.
+  destruct (deep_ind_agreement_left agreement)
+    as (v & params' & md0 & id0 & node & rest).
+  subst TR.
+  destruct (normal_whnf_record_form declared record headRight) as (margs & shape).
+  subst m.
+  exact (record_normal_forms_declarative_comparison_step injective termsComplete bridge
+    declared record left right converted smaller).
 Qed.
 
 (** For non-record constructors, the argument certificates use the declared
@@ -2236,6 +2412,50 @@ Proof.
     domainEqual codomainEqual headEqual argumentEqual.
 Qed.
 
+
+(** Projection comparison follows its neutral scrutinee certificate rather
+    than normalizing that record value through eta expansion. *)
+Theorem neutral_proj_declarative_comparison_step
+    {bound Γ Δ p u params s c y n m A B sx sy} :
+  term_comparison_below Σ bound -> neutral_comparison_below Σ bound ->
+  normal_ctx_bridge Σ Γ Δ ->
+  declarative_neutral_agree Σ Γ (tProj p u params s c) y ->
+  deep_neutral Σ Γ (tProj p u params s c) n A sx ->
+  deep_neutral Σ Δ y m B sy -> nf_size n <= bound ->
+  normal_form_eqb Σ n m = true.
+Proof.
+  intros termsComplete neutralsComplete bridge agreement left right smaller.
+  destruct (declarative_neutral_proj_left agreement)
+    as (u' & params' & s' & c' & md0 & id0 & cd0 & pd0 & node & declaration &
+      sorts & instances & parameters & scrutinees).
+  subst y.
+  pose proof (declarative_neutral_proj_head_agreement agreement) as heads.
+  destruct (normal_derivation_neutral_proj_form _ left) as (np & nc & shape).
+  destruct (normal_derivation_neutral_proj_form _ right) as (mp & mc & shape').
+  subst n m.
+  destruct (normal_derivation_neutral_proj_inv left)
+    as (u0 & params0 & c0 & md & id & cd & pd & sr & nI & nfield & Tc & src &
+      node & inst & declared & len & ind & param & ct & scrut & field & sort).
+  destruct (normal_derivation_neutral_proj_inv right)
+    as (u1 & params1 & c1 & md' & id' & cd' & pd' & sr' & nI' & nfield' & Tc' & src' &
+      node' & inst' & declared' & len' & ind' & param' & ct' & scrut' & field' & sort').
+  noconf node. noconf node'.
+  pose proof declaration as dg. pose proof declared as dl. pose proof declared' as dr.
+  unshelve eapply declared_projection_to_gen in dg, dl, dr; tea.
+  destruct (declared_projection_inj dg dl) as [<- [<- [<- <-]]].
+  destruct (declared_projection_inj dg dr) as [<- [<- [<- <-]]].
+  pose proof (args_declarative_comparison_step termsComplete bridge
+    (cumul_ctx_inst_All2 parameters) param param'
+    ltac:(cbn [nf_size] in smaller; lia)) as parametersEqual.
+  assert (scrutineeEqual : normal_form_eqb Σ nc mc = true).
+  { eapply neutralsComplete;
+      [cbn [nf_size] in smaller; lia|exact bridge|exact scrut|exact scrut'|exact heads]. }
+  assert (instancesEqual : normal_form_eqb Σ (normal_instance u) (normal_instance u') = true).
+  { now apply normal_instance_eqb_spec. }
+  assert (sortsEqual : normal_sort_eqb Σ s s' = true).
+  { now apply normal_sort_eqb_spec. }
+  cbn [normal_form_eqb]. now rw eqb_refl instancesEqual parametersEqual sortsEqual scrutineeEqual.
+Qed.
 
 (** Stuck fixpoint applications use the declaration and annotation
     conversions recovered from declarative agreement of their sources. *)
