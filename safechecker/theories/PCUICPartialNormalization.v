@@ -39,7 +39,7 @@
     https://github.com/TheoWinterhalter/rocq-partial).  It is not in the opam
     repository: clone it and [make install] it into the switch.  Its own opam
     file asks for [rocq-core < 9.3], but it builds unchanged on 9.4+alpha. *)
-From Partial Require Import Util Monad Partial PFix.
+From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec.
@@ -48,6 +48,12 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal
 From MetaRocq.SafeChecker Require Import PCUICSafeConversion PCUICNormalization
   PCUICNormalizationProperties.
 From Stdlib Require Import ssreflect ssrbool Lia.
+
+(** [Partial.Util] redeclares [existT]'s implicit arguments, making the
+    predicate implicit.  An [Arguments] command is a global effect on every
+    file that LOADS this one, and MetaRocq applies [existT] with the predicate
+    explicit, so restore its own convention here. *)
+Arguments existT [A]%_type_scope P%_function_scope x _.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
