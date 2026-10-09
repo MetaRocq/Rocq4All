@@ -112,6 +112,46 @@ Recommended: (3) then (1). The recursive reader is about sixty lines and it is
 the only one of the three that neither weakens a theorem nor duplicates the
 elaborator.
 
+### (3) is done
+
+`read_type_sort` and `expose_type_head` in `TemplateAnnotationSearch.v` are the
+recursive pair. `read_type_sort` reads a type's sort: `principal_type` gives the
+type's own type, `reduce_head` exposes its head, and when shallow reduction is
+not enough the normalizer is called at the sort the reader finds ONE LEVEL UP,
+recurring on the fuel. `expose_type_head` exposes a type's head the same way and
+returns the weak-head form together with `∥ whred * whnf ∥`, so callers no
+longer need a separate whnf lemma. `is_type Γ A := ∥ ∑ s, typing Σ Γ A (tSort s) ∥`
+is the hypothesis both run on: the term inhabits SOME sort, never a given one.
+`certified_type_head`, `normalize_assigned_head`, `certified_reader_sort` and
+`computed_sort` are gone; `computed_assigned_sort` is now one line of the
+reader. The whole computational path compiles.
+
+Note for the next session: `is_type` must be declared `: Prop`, not `: Type`,
+or destructing a squash inside it is refused as an incorrect elimination.
+
+### Restating a completeness theorem: the recipe
+
+Each theorem about the elaborator needs the same four changes, and the second
+is where the thought goes.
+
+1. Replace a record argument by its parts: the squashed payload ABSTRACT (so
+   it matches whatever the definition builds, since `map_squash` is opaque and
+   `sq (ht, readback)` is not convertible with it) plus a certified witness for
+   the reasoning. `check_inferred_complete` and `expose_sort_complete` in
+   `TemplateAnnotationCompleteness.v` are the worked examples.
+2. Add the elaborator's syntactic steps as hypotheses, since they can now fail
+   for a well-typed input: `sorted : computed_assigned_sort ... = Some ...` and
+   `runs : expose_type_head ... = Some ...`, with the real `whred` and `whnf`
+   beside them when the proof needs to see the exposed head.
+   This propagates into the "ready" predicates of the telescope and recursive
+   sections: `validation_available` has to say that validation succeeds AND
+   that its exposure does.
+3. Squash the assumptions at the call sites, `(sq wfΣ)` and so on, and keep the
+   section's own assumptions certified, since the theory reasons with them.
+4. Use `transport_reduced_type_cert` where a real derivation is needed, and
+   `map_squash`/`sq2`–`sq4` where a squashed one must be combined without being
+   cleared.
+
 ## Remaining work, in dependency order
 
 | File | lines | state |
@@ -119,7 +159,8 @@ elaborator.
 | `PCUICSafeConversion.v` | 229 | converted, compiles (in the WIP patch) |
 | `PCUICSafeConversionView.v` | 348 | converted, compiles (in the WIP patch) |
 | `PCUICNormalization.v` (conversion glue only) | 30 | converted (in the WIP patch) |
-| `TemplateAnnotationSearch.v` | 1900 | converted, compiles (in the WIP patch) |
+| `TemplateAnnotationSearch.v` | 1960 | converted with the recursive reader, compiles (in the WIP patch) |
+| `TemplateAnnotationCompleteness.v` | 525 | the head, sort, agreement, checking and metadata sections restated and compiling; telescope, recursive-metadata and search sections to go |
 | `TemplateBidirectional.v` | 499 | converted, compiles: the recovery theorem is propositional now |
 | `PCUICNormalization.v` and the 13 fuel and properties files | ~9000 | converted, compile; `normalization_from_termination` is gone, since no fuel can be read out of a squashed typing |
 | `PCUICPartialNormalization.v`, `PCUICCertifiedNormalizationFuel.v` | 260 | converted, compile |
@@ -142,7 +183,7 @@ cannot compile against each other half converted, so the tree stays red from
 the first file until the last. The work in progress is therefore kept outside
 the branch:
 
-- `git stash` entry "squash sweep WIP 2: computational path converted ..."
+- `git stash` entry "squash sweep WIP 3: recursive sort reader; computational path green"
 - the same diff at `/home/rocq4lean/vendor/metalean-squash-wip.patch`
 
 ## How to tell it worked
