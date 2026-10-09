@@ -19,7 +19,9 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
-  PCUICWfUniverses.
+  PCUICWfUniverses PCUICLiftSubst PCUICContextSubst PCUICSubslet
+  PCUICSubstitution.
+From Equations.Prop Require Import DepElim.
 From Stdlib Require Import ssreflect ssrbool.
 
 Set Default Goal Selector "!".
@@ -155,4 +157,47 @@ Proof.
   rw !relevance_it_sort_of_prod relevance_super. reflexivity.
 Qed.
 
+(** ** Telescopes with their sortings
+
+    [ctx_inst] types each argument at the telescope's head declaration, and
+    the relation itself asks nothing about that declaration being a type.  A
+    checker does: the elaborator checks a raw term against a type whose sort
+    it has to supply.  [wf_tele] is that invariant, stated the way a telescope
+    is consumed, each declaration sorted where it stands and the tail one
+    binder further in. *)
+Inductive wf_tele (Γ : context) : context -> Type :=
+| wt_nil : wf_tele Γ []
+| wt_cons d Ξ :
+    on_local_decl (lift_typing typing Σ) Γ d ->
+    wf_tele (Γ ,, d) Ξ -> wf_tele Γ (d :: Ξ).
+Derive Signature for wf_tele.
+
+Lemma wf_tele_tip {Γ d Ξ} :
+  wf_tele Γ (d :: Ξ) ->
+  on_local_decl (lift_typing typing Σ) Γ d × wf_tele (Γ ,, d) Ξ.
+Proof. intro h. depelim h. split; assumption. Qed.
+
+(** A declaration of the telescope, carried out of the context the
+    substitution covers. *)
+Lemma on_local_decl_subst {Γ Δ0 ss d} :
+  subslet Σ Γ ss Δ0 ->
+  on_local_decl (lift_typing typing Σ) (Γ ,,, Δ0) d ->
+  on_local_decl (lift_typing typing Σ) Γ (map_decl (subst0 ss) d).
+Proof. intros hss hd. exact (lift_typing_subst _ hss hd). Qed.
+
 End Telescope.
+
+(** Consuming one argument of a telescope that is already under a
+    substitution is the same as extending that substitution, which is
+    [subst_app_simpl] at every entry. *)
+Lemma subst_telescope_cons_subst k ss a Ξ :
+  subst_telescope [a] k (subst_telescope ss (S k) Ξ)
+  = subst_telescope (a :: ss) k Ξ.
+Proof.
+  induction Ξ as [|d Ξ ih] in k |- *; [reflexivity|].
+  rw !subst_telescope_cons ih. f_equal.
+  unfold map_decl. cbn. f_equal.
+  - destruct d.(decl_body) as [b|]; cbn; [|reflexivity].
+    f_equal. rw -Nat.add_1_r -(subst_app_simpl [a] ss k b). reflexivity.
+  - rw -Nat.add_1_r -(subst_app_simpl [a] ss k d.(decl_type)). reflexivity.
+Qed.
