@@ -590,13 +590,25 @@ results require assumption-only parameters, indices, and fields where used.
 The parameterless constructor and predicate certificates specialize these
 general results.
 
-The case-observer builders still need to assemble these certificates for
-nonempty parameter spines, including lifting parameters through branch
-contexts and applying the motive to each constructor's instantiated indices.
-Declaration-only construction still needs extension to parameters and local
-definitions for general constructor injectivity. Restricted elimination and
-coinductive families require separate arguments. The full completeness
-theorem still takes `CertifiedNeutralAppComparison`.
+`parameterized_case_observer_typing_from_bodies` assembles these certificates
+for nonempty parameter spines. It lifts parameters through branch contexts
+and applies the motive to each constructor's instantiated indices.
+`parameterized_case_observer_typing` specializes it to constant branch values.
+The parameterless indexed builder is a specialization of this construction.
+
+`parameterized_constructor_tags_equal` and
+`parameterized_constructor_neutral_distinct` derive tag equality and
+constructor-versus-neutral no-confusion for these parameterized families,
+using `Property1` and large elimination. They require neither a typed source
+case nor prior conversion of constructor arguments.
+`parameterized_constructor_neutral_normal_forms_no_confusion` applies the
+latter result to arbitrary certified source terms in a common context.
+
+Dependent field observers and argument comparison still need extension to
+nonempty parameter spines. Declaration-only construction also needs support
+for local definitions. Restricted elimination and coinductive families
+require separate arguments. The full completeness theorem still takes
+`CertifiedNeutralAppComparison`.
 
 ## Remaining general proof
 
