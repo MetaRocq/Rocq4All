@@ -1690,6 +1690,37 @@ Qed.
 
 (** A constructor form cannot coincide with a neutral form when its indexed
     family admits the generated discriminator. *)
+Theorem parameterized_constructor_neutral_normal_forms_no_confusion
+    (injective : Property1 Σ)
+    {Γ t v i k u nargs m md id cd A B nA mA s s' T} :
+  declared_constructor Σ (i, k) md id cd ->
+  id.(ind_relevance) = Relevant ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  (forall j branchDecl, nth_error id.(ind_ctors) j = Some branchDecl ->
+    assumption_context branchDecl.(cstr_args)) ->
+  isCoFinite md.(ind_finite) = false -> eta_record id = false ->
+  is_allowed_elimination id.(ind_kelim) (Sort.super observer_tag_sort) ->
+  deep_normal Σ Γ t (nfConstruct i k (normal_instance u) nargs) A nA s ->
+  neutral_nf m = true -> deep_normal Σ Γ v m B mA s' ->
+  cumulSpec0 typing Σ Γ Conv t v T -> False.
+Proof.
+  intros declared relevant parameters indices fields finite noEta allowed
+    left neutralForm right converted.
+  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
+    i k u nargs md id cd declared noEta left)
+    as (args & mdL & idL & cdL & TL & reduced & rest).
+  destruct (deep_normal_neutral_reduction_certificate Σ _ _ _ _ _ _ neutralForm right)
+    as (v' & T' & B' & mA' & sr & reduced' & neutral & rest').
+  pose proof (normal_reduct_conversion
+    (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
+    reduced reduced' converted) as headsConverted.
+  exact (parameterized_constructor_neutral_distinct injective declared relevant parameters
+    indices fields finite noEta allowed headsConverted
+    (normal_derivation_neutral_whne wfΣ neutral)).
+Qed.
+
+(** A constructor form cannot coincide with a neutral form when its indexed
+    family admits the generated discriminator. *)
 Theorem indexed_constructor_neutral_normal_forms_no_confusion
     (injective : Property1 Σ)
     {Γ t v i k u nargs m md id cd A B nA mA s s' T} :
@@ -1704,19 +1735,10 @@ Theorem indexed_constructor_neutral_normal_forms_no_confusion
   neutral_nf m = true -> deep_normal Σ Γ v m B mA s' ->
   cumulSpec0 typing Σ Γ Conv t v T -> False.
 Proof.
-  intros declared relevant noParameters indices fields finite noEta allowed
-    left neutralForm right converted.
-  destruct (deep_normal_construct_nonrecord_certificate wfΣ Γ t A nA s
-    i k u nargs md id cd declared noEta left)
-    as (args & mdL & idL & cdL & TL & reduced & rest).
-  destruct (deep_normal_neutral_reduction_certificate Σ _ _ _ _ _ _ neutralForm right)
-    as (v' & T' & B' & mA' & sr & reduced' & neutral & rest').
-  pose proof (normal_reduct_conversion
-    (normal_ctx_bridge_refl (typing_wf_local (cumul_typing wfΣ _ _ _ _ _ converted).1))
-    reduced reduced' converted) as headsConverted.
-  exact (indexed_constructor_neutral_distinct injective declared relevant noParameters
-    indices fields finite noEta allowed headsConverted
-    (normal_derivation_neutral_whne wfΣ neutral)).
+  intros declared relevant noParameters indices fields finite noEta allowed left neutralForm right converted.
+  exact (parameterized_constructor_neutral_normal_forms_no_confusion injective declared relevant
+    ltac:(rw noParameters; constructor) indices fields finite noEta allowed left neutralForm right converted).
+
 Qed.
 
 (** Finite constructor families exclude cofixpoint normal forms, without
