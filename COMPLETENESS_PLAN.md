@@ -577,24 +577,24 @@ compares only smaller field forms. Nullary comparison avoids that recursive
 hypothesis because both spines are empty.
 
 Parameter metadata is now certified independently of a source case.
-`declared_observer_constructor_telescope_variables` types a generic
-constructor in its complete parameter-and-field telescope;
-`declared_observer_constructor_parameter_instance` substitutes a typed
-parameter spine and leaves the fields as branch variables. Its conclusion
-preserves the declared constructor indices after parameter substitution.
-`declared_observer_field_parameter_instance` types the instantiated dependent
-field type and its corresponding branch variable.
-`declared_observer_predicate_context_parameters` constructs the instantiated
-predicate context from the declared arity and typed parameter spine. These
-results require assumption-only parameters, indices, and fields where used.
-The parameterless constructor and predicate certificates specialize these
-general results.
+`observer_telescope_parameter_instance` constructs the complete argument walk
+and substitution after instantiating a parameter telescope. Local definitions
+contribute computed substitution entries without consuming arguments.
+`declared_observer_constructor_parameter_lets` types the generic constructor
+in its instantiated branch context, with parameter definitions expanded in
+its indices. `declared_observer_field_parameter_lets` types each dependent
+field type and branch variable; this metadata lemma also permits field
+definitions. `declared_observer_predicate_context_parameter_lets` constructs
+the predicate context from typed parameters and an assumption-only index
+context. The assumption-only constructor and field certificates specialize
+these proofs.
 
-`parameterized_case_observer_typing_from_bodies` assembles these certificates
-for nonempty parameter spines. It lifts parameters through branch contexts
-and applies the motive to each constructor's instantiated indices.
-`parameterized_case_observer_typing` specializes it to constant branch values.
-The parameterless indexed builder is a specialization of this construction.
+`parameterized_case_observer_typing_from_bodies_parameter_lets` assembles these
+certificates for arbitrary parameter telescopes. It lifts parameters through
+branch contexts and applies the motive to each constructor's expanded,
+instantiated indices. `parameterized_case_observer_typing_parameter_lets`
+specializes it to constant branch values. The existing assumption-only and
+parameterless indexed builders specialize this construction.
 
 `parameterized_constructor_tags_equal` and
 `parameterized_constructor_neutral_distinct` derive tag equality and
@@ -610,7 +610,7 @@ assumption-only telescopes. `parameterized_field_type_observer_typing` and its
 reduction and comparison lemmas certify parameter substitution into dependent
 field types; the comparison uses a shared parameter spine on both sides.
 
-`constructor_spine_observer_typing` builds a constant-motive case whose
+`constructor_spine_observer_typing_parameter_lets` builds a constant-motive case whose
 selected branch applies a shared handler to all constructor fields, respecting
 their dependent telescope. Its iota lemma exposes the actual field spine.
 `constructor_spine_observer_fields_convert` applies declarative neutral
@@ -629,11 +629,14 @@ contexts. The recursive premise compares strictly smaller argument forms.
 with parameters and no fields using `Property1` alone, in addition to the
 recursive parameter comparison.
 
-The generated cases require assumption-only parameter, index, and field
-contexts, finite nonrecord families, and large elimination. Declaration-only
-construction still needs support for local definitions. Restricted elimination
-and coinductive families require separate arguments. The full completeness
-theorem still takes `CertifiedNeutralAppComparison`.
+Constructor tag injectivity, argument injectivity, neutral no-confusion, and
+certified comparison support local definitions in parameter telescopes. The
+shared-handler iota computation and weakening certificates preserve their
+computed bodies. Generated cases still require assumption-only index and
+field contexts, finite nonrecord families, and large elimination. Local
+definitions in index and field contexts, restricted elimination, and
+coinductive families require further arguments. The full completeness theorem
+still takes `CertifiedNeutralAppComparison`.
 
 ## Remaining general proof
 
