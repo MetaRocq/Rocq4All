@@ -369,6 +369,35 @@ Proof.
   - apply map_id.
 Qed.
 
+Lemma observer_smash_assumptions {Δ} :
+  assumption_context Δ -> forall acc, smash_context acc Δ = acc ++ Δ.
+Proof.
+  intro assumptions. induction assumptions; intro acc; cbn.
+  - now rw app_nil_r.
+  - rw IHassumptions. now rw -app_assoc.
+Qed.
+
+Lemma observer_parameter_variables_subst {parameters fields args σ} :
+  context_subst parameters args σ ->
+  map (subst σ #|fields|) (to_extended_list (parameters ,,, fields)) =
+    map (lift0 #|fields|) args ++ to_extended_list fields.
+Proof.
+  intro substituted.
+  unfold to_extended_list at 1.
+  rw to_extended_list_k_app_ctx Nat.add_0_r map_app.
+  f_equal.
+  - rw -{2}(Nat.add_0_r #|fields|) to_extended_list_k_lift.
+    transitivity (map (lift0 #|fields|) (map (subst0 σ) (to_extended_list parameters))).
+    + rw !map_map_compose. apply map_ext. intro t. unfold Basics.compose.
+      symmetry. exact (commut_lift_subst_rec t σ #|fields| 0 0 ltac:(lia)).
+    + now rw (context_subst_subst_to_extended_list_k substituted).
+  - transitivity (map (fun t => t) (to_extended_list fields)); [|apply map_id].
+    apply map_ext_in. intros t atT. apply subst_closedn.
+    pose proof (closedn_to_extended_list fields) as closedVariables.
+    exact ((proj1 (@List.forallb_forall term (closedn #|fields|)
+      (to_extended_list fields))) closedVariables t atT).
+Qed.
+
 Section ObserverTyping.
 Context {cf : checker_flags} {Σ : global_env_ext} {wfΣ : wf Σ}.
 
@@ -507,6 +536,27 @@ Proof.
     (observer_assumption_context_instance _ _ assumptions) wfIndices wfΓ).
 Qed.
 
+Lemma declared_observer_inductive_telescope_variables {Γ ind md id u} :
+  wf_local Σ Γ -> declared_inductive Σ ind md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  typing Σ (Γ ,,, ind_telescope md id u)
+    (tInd ind u (to_extended_list (ind_telescope md id u)))
+    (tSort id.(ind_sort)@[u]).
+Proof.
+  intros wfΓ declared consistent parameters indices.
+  assert (assumptions : assumption_context (ind_telescope md id u)).
+  { unfold ind_telescope. apply observer_assumption_context_instance.
+    unfold app_context. now apply assumption_context_app_inv. }
+  pose proof (conv_boundary_ind_telescope (Γ := []) localenv_nil declared consistent).1
+    as wfTelescope.
+  rw app_context_nil_l in wfTelescope.
+  exact (type_Ind Σ (Γ ,,, ind_telescope md id u) ind u
+    (to_extended_list (ind_telescope md id u)) md id
+    (PCUICWeakeningTyp.weaken_wf_local Γ wfΓ wfTelescope) declared consistent
+    (observer_ctx_inst_closed_self assumptions wfTelescope wfΓ)).
+Qed.
+
 Lemma declared_observer_constructor_variables {Γ ind k md id cd u} :
   wf_local Σ Γ -> declared_constructor Σ (ind, k) md id cd ->
   consistent_instance_ext Σ md.(ind_universes) u ->
@@ -546,6 +596,113 @@ Proof.
   now rw subst_instance_length in closedFieldType.
 Qed.
 
+(** A generic constructor inhabits its declared conclusion in the complete
+    parameter and field telescope. *)
+Lemma declared_observer_constructor_telescope_variables {Γ ind k md id cd u} :
+  wf_local Σ Γ -> declared_constructor Σ (ind, k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  assumption_context md.(ind_params) -> assumption_context cd.(cstr_args) ->
+  typing Σ (Γ ,,, cstr_telescope ind md cd u)
+    (tConstruct ind k u (to_extended_list (cstr_telescope ind md cd u)))
+    (cstr_concl ind.(inductive_mind) md ind.(inductive_ind) cd)@[u].
+Proof.
+  intros wfΓ declared consistent parameters fields.
+  assert (assumptions : assumption_context (cstr_telescope ind md cd u)).
+  { unfold cstr_telescope, app_context.
+    apply assumption_context_app_inv;
+      now apply observer_assumption_context_instance. }
+  pose proof (conv_boundary_cstr_telescope (Γ := []) localenv_nil declared consistent) as wfTelescope.
+  rw app_context_nil_l in wfTelescope.
+  pose proof (type_Construct Σ (Γ ,,, cstr_telescope ind md cd u) ind k u
+    (to_extended_list (cstr_telescope ind md cd u)) md id cd
+    (PCUICWeakeningTyp.weaken_wf_local Γ wfΓ wfTelescope) declared consistent
+    (observer_ctx_inst_closed_self assumptions wfTelescope wfΓ)) as typed.
+  assert (substituted : context_subst (cstr_telescope ind md cd u)
+    (to_extended_list (cstr_telescope ind md cd u))
+    (List.rev (to_extended_list (cstr_telescope ind md cd u)))).
+  { apply context_subst_assumption_context; [exact assumptions|].
+    rw /to_extended_list to_extended_list_k_length.
+    symmetry. exact (observer_assumption_context_length _ assumptions). }
+  pose proof (conv_boundary_cstr_conclusion (Γ := []) localenv_nil declared consistent)
+    as conclusion.
+  rw app_context_nil_l in conclusion.
+  pose proof (subject_closed conclusion) as closedConclusion.
+  rw -(cstr_concl_subst consistent substituted)
+    (observer_variables_idsn _ assumptions)
+    (observer_subst_idsn_closed _ _ closedConclusion) in typed.
+  exact typed.
+Qed.
+
+(** Substituting the typed parameters leaves the constructor fields as
+    branch variables and lifts the parameters over those fields. *)
+Lemma declared_observer_constructor_parameter_instance
+    {Γ ind k md id cd u pars} :
+  wf_local Σ Γ -> declared_constructor Σ (ind, k) md id cd ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  assumption_context md.(ind_params) -> assumption_context cd.(cstr_args) ->
+  ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]) ->
+  typing Σ (Γ ,,, inst_case_context pars u (cstr_branch_context ind md cd))
+    (tConstruct ind k u
+      (map (lift0 #|cd.(cstr_args)|) pars ++ to_extended_list cd.(cstr_args)))
+    (tInd ind u (map (lift0 #|cd.(cstr_args)|) pars ++
+      map (subst (List.rev pars) #|cd.(cstr_args)|) cd.(cstr_indices)@[u])).
+Proof.
+  intros wfΓ declared consistent parameterAssumptions fields parameters.
+  pose proof (declared_observer_constructor_telescope_variables wfΓ declared consistent
+    parameterAssumptions fields) as generic.
+  pose proof (typing_wf_local generic) as wfConstructor.
+  unfold cstr_telescope in generic, wfConstructor.
+  rw app_context_assoc in generic, wfConstructor.
+  pose proof (All_local_env_app_inv wfConstructor).1 as wfParameters.
+  pose proof (ctx_inst_subslet wfParameters parameters) as substituted.
+  pose proof (ctx_inst_context_subst parameters) as parameterSubstitution.
+  assert (substitutionEq : ctx_inst_sub parameters = List.rev pars).
+  { eapply context_subst_fun; [exact parameterSubstitution|].
+    apply context_subst_assumption_context;
+      [exact (observer_assumption_context_instance _ _ parameterAssumptions)|].
+    pose proof (ctx_inst_length parameters) as count.
+    rw context_assumptions_rev context_assumptions_subst_instance
+      (observer_assumption_context_length _ parameterAssumptions) in count.
+    rw subst_instance_length. symmetry. exact count. }
+  rw substitutionEq in substituted, parameterSubstitution.
+  pose proof (substitution substituted generic) as instantiated.
+  pose proof (observer_parameter_variables_subst (fields := cd.(cstr_args)@[u])
+    parameterSubstitution) as variables.
+  rw subst_instance_length to_extended_list_subst_instance in variables.
+  rw subst_instance_length in instantiated.
+  change (typing Σ (Γ ,,, subst_context (List.rev pars) 0 cd.(cstr_args)@[u])
+    (tConstruct ind k u
+      (map (subst (List.rev pars) #|cd.(cstr_args)|)
+        (to_extended_list (md.(ind_params)@[u] ,,, cd.(cstr_args)@[u]))))
+    (subst (List.rev pars) #|cd.(cstr_args)|
+      (cstr_concl ind.(inductive_mind) md ind.(inductive_ind) cd)@[u])) in instantiated.
+  rw variables in instantiated.
+  pose proof (context_subst_subst_to_extended_list_k parameterSubstitution) as parameterVariables.
+  change (map (subst0 (List.rev pars)) (to_extended_list md.(ind_params)@[u]) = pars)
+    in parameterVariables.
+  rw to_extended_list_subst_instance in parameterVariables.
+  assert (liftedParameters : map (subst (List.rev pars) #|cd.(cstr_args)|)
+    (to_extended_list_k md.(ind_params) #|cd.(cstr_args)|) =
+      map (lift0 #|cd.(cstr_args)|) pars).
+  { rw -{2}(Nat.add_0_r #|cd.(cstr_args)|) to_extended_list_k_lift.
+    transitivity (map (lift0 #|cd.(cstr_args)|)
+      (map (subst0 (List.rev pars)) (to_extended_list md.(ind_params)))).
+    - rw !map_map_compose. apply map_ext. intro t. unfold Basics.compose.
+      symmetry. exact (commut_lift_subst_rec t (List.rev pars) #|cd.(cstr_args)| 0 0 ltac:(lia)).
+    - now rw parameterVariables. }
+  unfold cstr_concl in instantiated.
+  cbn -[subst_instance_instance abstract_ind_instance to_extended_list_k subst]
+    in instantiated.
+  assert (sameInstance : subst_instance_instance u (abstract_ind_instance md) = u).
+  { exact (subst_instance_id_mdecl Σ u md consistent). }
+  rw sameInstance in instantiated.
+  cbn -[to_extended_list_k subst_instance] in instantiated.
+  rw !map_app PCUICUnivSubst.map_subst_instance_to_extended_list_k liftedParameters in instantiated.
+  unfold inst_case_context, cstr_branch_context.
+  rw (expand_lets_ctx_assumption_context _ _ parameterAssumptions).
+  destruct ind as [mind index]. exact instantiated.
+Qed.
+
 Lemma declared_observer_constructor_indices {Γ ind ctor md id cd u} :
   wf_local Σ Γ -> declared_constructor Σ (ind, ctor) md id cd ->
   consistent_instance_ext Σ md.(ind_universes) u ->
@@ -554,31 +711,17 @@ Lemma declared_observer_constructor_indices {Γ ind ctor md id cd u} :
     (tConstruct ind ctor u (to_extended_list cd.(cstr_args)))
     (tInd ind u cd.(cstr_indices)@[u]).
 Proof.
-  intros wfΓ declared consistent noParameters assumptions.
-  pose proof (declared_observer_constructor_variables wfΓ declared consistent noParameters assumptions)
-    as typed.
-  rw to_extended_list_subst_instance in typed.
-  pose proof (conv_boundary_cstr_conclusion (Γ := []) localenv_nil declared consistent)
-    as conclusion.
-  rw /cstr_telescope noParameters /app_context /= !app_nil_r in conclusion.
-  pose proof (subject_closed conclusion) as closedConclusion.
-  rw subst_instance_length in closedConclusion.
-  assert (substituted : context_subst (cstr_telescope ind md cd u)
-      (to_extended_list cd.(cstr_args)) (List.rev (to_extended_list cd.(cstr_args)))).
-  { rw /cstr_telescope noParameters /app_context /= app_nil_r.
-    apply context_subst_assumption_context;
-      [exact (observer_assumption_context_instance _ _ assumptions)|].
-    rw subst_instance_length /to_extended_list to_extended_list_k_length.
-    symmetry. exact (observer_assumption_context_length _ assumptions). }
-  rw -(cstr_concl_subst consistent substituted) in typed.
-  rw (observer_variables_idsn _ assumptions)
-    (observer_subst_idsn_closed _ _ closedConclusion) in typed.
-  unfold cstr_concl in typed.
-  cbn -[subst_instance_instance abstract_ind_instance to_extended_list_k] in typed.
-  assert (sameInstance : subst_instance_instance u (abstract_ind_instance md) = u).
-  { exact (subst_instance_id_mdecl Σ u md consistent). }
-  rw sameInstance noParameters in typed.
-  destruct ind as [mind index]. cbn [to_extended_list_k reln] in typed |- *. exact typed.
+  intros wfΓ declared consistent noParameters fields.
+  pose proof (declared_observer_constructor_parameter_instance (pars := []) wfΓ declared consistent
+    ltac:(rw noParameters; constructor) fields ltac:(rw noParameters; constructor)) as typed.
+  unfold inst_case_context, cstr_branch_context in typed.
+  rw noParameters (expand_lets_ctx_assumption_context [] _ ltac:(constructor))
+    subst0_context in typed.
+  cbn -[subst_instance subst] in typed.
+  assert (indices : map (subst [] #|cd.(cstr_args)|) cd.(cstr_indices)@[u] = cd.(cstr_indices)@[u]).
+  { transitivity (map (fun t => t) cd.(cstr_indices)@[u]); [|apply map_id].
+    apply map_ext. intro t. apply subst_empty. }
+  now rw indices in typed.
 Qed.
 
 Lemma declared_observer_inductive_walk {Γ ind md id u indices c} :
@@ -602,29 +745,59 @@ Proof.
   now rw lift0_context subst0_context.
 Qed.
 
+(** The predicate context is well formed after instantiating the parameter
+    telescope; its index binders and scrutinee binder come from the arity. *)
+Lemma declared_observer_predicate_context_parameters
+    {Γ ind md id u pars} :
+  wf_local Σ Γ -> declared_inductive Σ ind md id ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  assumption_context md.(ind_params) -> assumption_context id.(ind_indices) ->
+  ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]) ->
+  wf_local Σ (Γ ,,, inst_case_context pars u (ind_predicate_context ind md id)).
+Proof.
+  intros wfΓ declared consistent parameterAssumptions indices parameters.
+  pose proof (declared_observer_inductive_telescope_variables wfΓ declared consistent
+    parameterAssumptions indices) as generic.
+  unfold ind_telescope in generic. rw subst_instance_app_ctx app_context_assoc in generic.
+  pose proof (All_local_env_app_inv (typing_wf_local generic)).1 as wfParameters.
+  pose proof (ctx_inst_subslet wfParameters parameters) as substituted.
+  assert (substitutionEq : ctx_inst_sub parameters = List.rev pars).
+  { eapply context_subst_fun; [exact (ctx_inst_context_subst parameters)|].
+    apply context_subst_assumption_context;
+      [exact (observer_assumption_context_instance _ _ parameterAssumptions)|].
+    pose proof (ctx_inst_length parameters) as count.
+    rw context_assumptions_rev context_assumptions_subst_instance
+      (observer_assumption_context_length _ parameterAssumptions) in count.
+    rw subst_instance_length. symmetry. exact count. }
+  rw substitutionEq in substituted.
+  pose proof (substitution substituted generic) as typedInductive.
+  rw inst_case_ind_predicate_context
+    (expand_lets_ctx_assumption_context _ _ parameterAssumptions)
+    (observer_smash_assumptions parameterAssumptions []).
+  cbn -[subst_instance_instance to_extended_list subst subst_instance].
+  assert (sameInstance : subst_instance_instance u
+    (Instance.of_level_instance (abstract_instance md.(ind_universes))) = u).
+  { exact (subst_instance_id_mdecl Σ u md consistent). }
+  apply localenv_cons_abs; [exact (typing_wf_local typedInductive)|].
+  split; [exact tt|]. exists id.(ind_sort)@[u]. split.
+  - cbn -[subst_instance_instance to_extended_list subst] in typedInductive |- *.
+    rw sameInstance subst_instance_to_extended_list subst_instance_app_ctx.
+    rw subst_instance_length in typedInductive.
+    exact typedInductive.
+  - split; [reflexivity|]. apply relevance_subst.
+    exact (ind_relevance_compat (on_declared_inductive declared).2).
+Qed.
+
 Lemma declared_observer_predicate_context_no_parameters {Γ ind md id u} :
   wf_local Σ Γ -> declared_inductive Σ ind md id ->
   consistent_instance_ext Σ md.(ind_universes) u ->
   md.(ind_params) = [] -> assumption_context id.(ind_indices) ->
   wf_local Σ (Γ ,,, inst_case_context [] u (ind_predicate_context ind md id)).
 Proof.
-  intros wfΓ declared consistent noParameters assumptions.
-  pose proof (declared_observer_inductive_variables wfΓ declared consistent
-    noParameters assumptions) as typedInductive.
-  rw inst_case_ind_predicate_context noParameters observer_expand_lets_nil
-    subst0_context subst_empty.
-  cbn -[subst_instance_instance to_extended_list].
-  assert (sameInstance : subst_instance_instance u
-      (Instance.of_level_instance (abstract_instance md.(ind_universes))) = u).
-  { exact (subst_instance_id_mdecl Σ u md consistent). }
-  rw sameInstance subst_instance_to_extended_list
-    /app_context app_nil_r.
-  apply localenv_cons_abs; [exact (typing_wf_local typedInductive)|].
-  split; [exact tt|]. exists id.(ind_sort)@[u]. split.
-  - rw to_extended_list_subst_instance in typedInductive |- *. exact typedInductive.
-  - split; [reflexivity|].
-    apply relevance_subst.
-    exact (ind_relevance_compat (on_declared_inductive declared).2).
+  intros wfΓ declared consistent noParameters indices.
+  exact (declared_observer_predicate_context_parameters wfΓ declared consistent
+    ltac:(rw noParameters; constructor) indices
+    ltac:(rw noParameters; constructor)).
 Qed.
 
 Lemma unindexed_observer_predicate_context {ind md id u X sx} :
@@ -728,6 +901,51 @@ Proof.
   exact parameters.
 Qed.
 
+
+(** A field keeps its dependencies on earlier fields after substituting
+    parameters. Both its type and the corresponding branch variable are typed. *)
+Lemma declared_observer_field_parameter_instance
+    {Γ ind k md id cd field d u pars} :
+  wf_local Σ Γ -> declared_constructor Σ (ind, k) md id cd ->
+  nth_error cd.(cstr_args) field = Some d ->
+  consistent_instance_ext Σ md.(ind_universes) u ->
+  assumption_context md.(ind_params) -> assumption_context cd.(cstr_args) ->
+  ctx_inst (typing Σ) Γ pars (List.rev md.(ind_params)@[u]) ->
+  let Δ := inst_case_context pars u (cstr_branch_context ind md cd) in
+  let A := subst (List.rev pars) #|cd.(cstr_args)| (lift0 (S field) d.(decl_type)@[u]) in
+  typing Σ (Γ ,,, Δ) A (tSort d.(decl_sort)@[u]) ×
+  typing Σ (Γ ,,, Δ) (tRel field) A.
+Proof.
+  intros wfΓ declared selected consistent parameterAssumptions fields parameters Δ A.
+  pose proof (declared_observer_constructor_parameter_instance wfΓ declared consistent
+    parameterAssumptions fields parameters) as generic.
+  pose proof (typing_wf_local generic) as wfBranch.
+  assert (contextEq : Δ = subst_context (List.rev pars) 0 cd.(cstr_args)@[u]).
+  { unfold Δ, inst_case_context, cstr_branch_context.
+    now rw (expand_lets_ctx_assumption_context _ _ parameterAssumptions). }
+  assert (atField : nth_error (Γ ,,, Δ) field =
+    Some (subst_decl (List.rev pars) (#|cd.(cstr_args)| - S field) (subst_instance u d))).
+  { rw nth_error_app_lt; [|].
+    - rw contextEq subst_context_length subst_instance_length.
+      exact (nth_error_Some_length selected).
+    - rw contextEq nth_error_subst_context subst_instance_length Nat.add_0_r.
+      change (option_map (subst_decl (List.rev pars) (#|cd.(cstr_args)| - S field))
+        (nth_error (map (subst_instance u) cd.(cstr_args)) field) =
+        Some (subst_decl (List.rev pars) (#|cd.(cstr_args)| - S field) (subst_instance u d))).
+      now rw nth_error_map selected. }
+  assert (fieldType : lift0 (S field)
+    (decl_type (subst_decl (List.rev pars) (#|cd.(cstr_args)| - S field) (subst_instance u d))) = A).
+  { change (lift0 (S field)
+      (subst (List.rev pars) (#|cd.(cstr_args)| - S field) d.(decl_type)@[u]) = A).
+    rw (commut_lift_subst_rec _ _ (S field) _ 0 ltac:(lia)).
+    unfold A. f_equal. pose proof (nth_error_Some_length selected). lia. }
+  pose proof (unlift_TypUniv (All_local_env_nth_error_weaken wfΣ wfBranch atField)) as sorted.
+  pose proof (type_Rel Σ _ field _ wfBranch atField) as typed.
+  change (typing Σ (Γ ,,, Δ)
+    (lift0 (S field) (decl_type (subst_decl (List.rev pars)
+      (#|cd.(cstr_args)| - S field) (subst_instance u d)))) (tSort d.(decl_sort)@[u])) in sorted.
+  rw fieldType in sorted, typed. split; assumption.
+Qed.
 
 (** All branches of the family use the same parameter spine, even when
     the scrutinee is built with a different constructor. *)
