@@ -833,15 +833,28 @@ The term successor now includes these proved steps:
 - Nonrecord constructor sources cannot compare with canonical type, proof,
   lambda, or record forms. The proof and lambda exclusions use
   `nonrecord_constructor_positive_reduct`; they require no case observer.
-- The successor leaves `nonrecord_constructor_term_comparison_below` as its
-  local callback. It calls that callback only for two nonrecord constructor
-  forms, or for a nonrecord constructor compared with a neutral or cofixpoint
-  form, in either direction. Record comparisons are fully integrated.
+- `constructor_observer_ready` checks the existing observers' declaration
+  requirements: relevant family, assumption-only indices and fields, finite
+  block, and large elimination. Parameters may contain lets.
+- `observable_constructor_normal_forms_comparison_step` first recovers the
+  common inductive family from type injectivity, then compares tags and fields
+  with the generated observers and strictly smaller term comparisons.
+- `observable_constructor_neutral_bridge_no_confusion` and its reverse cover
+  converted ambient contexts. They move the conversion of the reducts into
+  the neutral certificate's context, so no target size bound or certificate
+  transport is needed.
+- Constructor/cofixpoint comparison is excluded in both directions whenever
+  the constructor family is finite, without observer requirements.
+- The successor leaves `unobserved_constructor_term_comparison_below` as its
+  local callback. Every invocation retains a nonrecord declaration failing
+  `constructor_observer_ready`. Record comparisons and comparisons covered
+  by the generated observers are fully integrated. The constructor/cofixpoint
+  invocations retain a coinductive constructor declaration.
 
 `neutral_universe_comparison_from_children` uses declarative head injectivity
 to obtain source agreement at a universe, then applies the neutral induction.
 `joint_steps_certified_neutral_app` derives `CertifiedNeutralAppComparison`
-when the remaining nonrecord constructor comparison proof is supplied. It is a conditional
+when constructor comparison outside observer coverage is supplied. It is a conditional
 theorem; the public completeness theorem still requires the certified
 application contract until that proof is completed. No successor proof is
 postulated.
@@ -867,8 +880,8 @@ across converted ambient contexts. The constructor result also covers
 eta-expanded records. These lemmas use `wf Σ` and `Property1`; neither
 normalization nor head injectivity nor child comparison is required.
 
-Removing `CertifiedNeutralAppComparison` still requires nonrecord constructor
-comparisons in the joint induction. Neutral recursion, the type successor,
+Removing `CertifiedNeutralAppComparison` still requires constructor
+comparisons outside observer coverage in the joint induction. Neutral recursion, the type successor,
 and the other term-head cases are proved. Their smaller term comparisons
 will be discharged when the constructor obligation is closed.
 Local steps for ordinary applications, stuck fixpoint spines, relevant cases
@@ -879,8 +892,9 @@ cofixpoint sources,
 separately from `Property2App`. The remaining induction work is the general
 constructor comparison step, including comparisons outside the observer
 coverage.
-General constructor tags, fields, and no-confusion between constructors and
-opaque heads remain open beyond the observer coverage above: `Property1`
+The open cases include constructor fields or indices containing lets,
+restricted elimination, and nonrecord coinductive declarations. General tags,
+fields, and no-confusion with opaque heads remain open in those cases: `Property1`
 concerns types, while the extended head injectivity contract covers neutrals
 and cofixpoint spines.
 The general theorem has not yet been proved using only normalization, `Property1`,
