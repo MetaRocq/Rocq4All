@@ -726,8 +726,9 @@ therefore needs no independent neutral-child comparison hypothesis.
 
 `joint_comparison_induction` proves the induction order at each size:
 first neutrals, then types, then terms. The type successor is proved for all
-certified type forms; the general term successor remains to be implemented.
-The type successor can use neutral comparison at
+certified type forms. The term successor is proved when neither compared
+form has a constructor at its head; only comparisons involving constructor
+heads remain as a local proof obligation. The type successor can use neutral comparison at
 the current size; the term successor can use both type and neutral comparison
 at that size. Both use term comparison only at smaller sizes.
 
@@ -771,8 +772,8 @@ recursive arguments retain their irrelevant typing there.
 
 `type_comparison_below_successor` now dispatches every type head without a
 fixpoint callback or a restriction on nested heads. The joint induction and
-its certified application corollary retain only the general term successor
-as a local proof obligation. No new global hypothesis is used.
+its certified application corollary retain only constructor comparisons as
+a local proof obligation. No new global hypothesis is used.
 
 The fixpoint argument preparation now includes the declared telescope replay:
 
@@ -804,12 +805,32 @@ The fixpoint argument preparation now includes the declared telescope replay:
 
 The smashed-telescope selector connection and stuck-fixpoint opacity
 transport are proved and integrated into the unrestricted type successor.
-The general term successor remains open.
+The remaining term comparison obligation concerns constructor heads.
+
+The term successor now includes these proved steps:
+
+- `comparison_neutral_positive_reduct` exposes a neutral certificate together
+  with a positive assigned type at its reduct.
+- `neutral_normal_forms_declarative_comparison_step` compares two neutral term
+  forms across context bridges. The source opacity transport uses its smaller
+  guard forms; target typing supplies a positive type for declarative head
+  injectivity without a size bound on the target's inferred type.
+- The neutral no-confusion lemmas exclude canonical type, function, proof,
+  and cofixpoint forms. `cofix_neutral_bridge_no_confusion` also excludes a
+  neutral target when the source is a cofixpoint, across context bridges.
+- `certified_comparison_term_shape` excludes list and declaration forms from
+  the term-head dispatch.
+- `nonconstructor_term_comparison_step` combines those results with the
+  existing proof, canonical type, lambda, and cofixpoint comparison steps.
+  Child forms are unrestricted, including constructors.
+- `term_comparison_below_successor` dispatches all these cases and leaves only
+  `constructor_term_comparison_below`: at least one compared head is a
+  constructor. The joint induction's callback is narrowed to this obligation.
 
 `neutral_universe_comparison_from_children` uses declarative head injectivity
 to obtain source agreement at a universe, then applies the neutral induction.
 `joint_steps_certified_neutral_app` derives `CertifiedNeutralAppComparison`
-when the general term successor proof is supplied. It is a conditional
+when the remaining constructor comparison proof is supplied. It is a conditional
 theorem; the public completeness theorem still requires the certified
 application contract until that proof is completed. No successor proof is
 postulated.
@@ -835,17 +856,18 @@ across converted ambient contexts. The constructor result also covers
 eta-expanded records. These lemmas use `wf Σ` and `Property1`; neither
 normalization nor head injectivity nor child comparison is required.
 
-Removing `CertifiedNeutralAppComparison` still requires the general term
-successor proof in the joint induction. Neutral recursion and the type
-successor are proved; the term successor must discharge their smaller term
-comparisons.
+Removing `CertifiedNeutralAppComparison` still requires constructor
+comparisons in the joint induction. Neutral recursion, the type successor,
+and the other term-head cases are proved. Their smaller term comparisons
+will be discharged when the constructor obligation is closed.
 Local steps for ordinary applications, stuck fixpoint spines, relevant cases
 across convertible ambient contexts, and both empty and nonempty SProp cases
 are proved, but their induction hypotheses remain to be discharged.
 Full declarative injectivity supplies no-confusion between neutral and opaque
 cofixpoint sources,
 separately from `Property2App`. The remaining induction work is the general
-term successor, including value comparison outside the observer coverage.
+constructor comparison step, including comparisons outside the observer
+coverage.
 General constructor tags, fields, and no-confusion between constructors and
 opaque heads remain open beyond the observer coverage above: `Property1`
 concerns types, while the extended head injectivity contract covers neutrals
