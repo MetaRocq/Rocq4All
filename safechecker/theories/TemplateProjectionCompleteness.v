@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import PCUICEqualityDec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Completeness of projection annotation recovery *)
 From MetaRocq.Utils Require Import utils.
@@ -109,7 +110,7 @@ Proof.
     split; [exact instances|exact (sq arguments)]. }
   destruct facts as [same_ind [instance' [length' [instances arguments']]]].
   subst ind'. cbn -[Classes.eq_dec].
-  destruct (Classes.eq_dec p.(proj_ind) p.(proj_ind)) as [same|different]; [|contradiction].
+  destruct (computable_eq_dec p.(proj_ind) p.(proj_ind)) as [same|different]; [|contradiction].
   assert (identity : same = eq_refl) by (apply UIP_dec; exact Classes.eq_dec).
   subst same. cbn -[instance_dec check_argument_certificates].
   destruct (instance_dec (Σ := Σ) md.(ind_universes) u') as [valid|invalid];

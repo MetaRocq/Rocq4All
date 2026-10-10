@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import PCUICEqualityDec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Completeness of declared inductive and constructor heads *)
 From MetaRocq.Utils Require Import utils.
@@ -241,7 +242,7 @@ Proof.
       as [arguments [success same]]
   end.
   rw success. destruct arguments as [args hargs]. cbn in same.
-  destruct (Classes.eq_dec args (to_extended_list (ind_telescope md id u))) as [equal|different];
+  destruct (computable_eq_dec args (to_extended_list (ind_telescope md id u))) as [equal|different];
     [|exfalso; exact (different same)].
   eexists. split; reflexivity.
 Qed.
@@ -273,7 +274,7 @@ Proof.
       as [arguments [success same]]
   end.
   rw success. destruct arguments as [args hargs]. cbn in same.
-  destruct (Classes.eq_dec args (to_extended_list (cstr_telescope ind md cd u))) as [equal|different];
+  destruct (computable_eq_dec args (to_extended_list (cstr_telescope ind md cd u))) as [equal|different];
     [|exfalso; exact (different same)].
   eexists. split; reflexivity.
 Qed.

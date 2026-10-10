@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import PCUICEqualityDec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Completeness of declaration-certified case recovery *)
 From MetaRocq.Utils Require Import utils.
@@ -453,7 +454,7 @@ Proof.
     split; [exact instances|exact (sq arguments)]. }
   destruct facts as [same_ind [sourceInstance [exposedInstance [instances exposedArguments]]]].
   subst ind0. cbn -[Classes.eq_dec check_metadata_inferred].
-  destruct (Classes.eq_dec ci.(ci_ind) ci.(ci_ind)) as [same|different]; [|contradiction].
+  destruct (computable_eq_dec ci.(ci_ind) ci.(ci_ind)) as [same|different]; [|contradiction].
   assert (identity : same = eq_refl) by (apply UIP_dec; exact Classes.eq_dec).
   subst same. cbn -[instance_dec walk_arguments certify_predicate_context check_metadata_inferred].
   (* the inductive's parameter telescope is read off the squashed walk *)
