@@ -63,3 +63,4 @@ theories/TemplateIndCheck.v
 # template-rocq, which the root Makefile builds first
 theories/TemplateQuoteCheck.v
 theories/TemplateEtaSPropTests.v
+theories/TemplateSortReaderTests.v

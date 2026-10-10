@@ -192,7 +192,7 @@ Defined.
 Lemma super_is_not_sprop s : Sort.is_sprop (Sort.super s) = false.
 Proof. destruct s; reflexivity. Qed.
 
-Context (wfΣ : ∥ wf Σ ∥) (normalize : normalization_function (Σ := Σ)).
+Context (wfΣ : ∥ wf Σ ∥) (normalize : annotation_normalization_function (Σ := Σ)).
 
 (** The sort a sort lives at, which is what the normalizer is called with when
     a TYPE is normalized. *)
@@ -229,7 +229,7 @@ Defined.
 Section Exposure.
 Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
-  (normalize : normalization_function (Σ := Σ)).
+  (normalize : annotation_normalization_function (Σ := Σ)).
 
 Definition transport_reduced_type {Γ t A A'}
     (ht : ∥ typing Σ Γ t A ∥) (red : ∥ whred Σ Γ A A' ∥) : ∥ typing Σ Γ t A' ∥ :=
@@ -239,12 +239,11 @@ Definition transport_reduced_type {Γ t A A'}
 
     A sort is READ from syntax and then justified: no sort is ever taken out
     of a derivation, which is what keeps the derivations erasable.
-    [principal_type] supplies a term's type, [reduce_head] exposes that type's
-    head, and when shallow reduction is not enough the normalizer is called.
-    The normalizer has to be called AT a sort, so exposing a type's head needs
-    that type's own sort, which the reader finds one level up.  The two walks
-    therefore recur into each other, through the fuel, and both terminate
-    whatever the term.
+    [principal_type] supplies a term's type, [reduce_head] tries to expose
+    its sort, and the total head evaluator handles the remaining cases.
+    Its typing witness is propositional, so the evaluator does not need the
+    sort as computational input. Deep normalization can then use the sort
+    returned by this reader.
 
     [is_type] is the hypothesis they run on: the term inhabits SOME sort.  It
     never says which, since that is exactly what the reader computes. *)
@@ -258,11 +257,10 @@ Definition sorted_is_type {Γ A s} (hA : ∥ typing Σ Γ A (tSort s) ∥) :
     is_type Γ A :=
   map_squash (fun h => existT _ s h) hA.
 
-Fixpoint read_type_sort (fuel : nat) (Γ : context) (A : term)
-    (hA : is_type Γ A) {struct fuel} :
+Definition read_type_sort (fuel : nat) (Γ : context) (A : term)
+    (hA : is_type Γ A) :
     option ({ s : sort & ∥ typing Σ Γ A (tSort s) ∥ }).
 Proof.
-  destruct fuel as [|fuel]; [exact None|].
   refine (from_some (principal_type Σ Γ A) _). intros T reading.
   assert (hAT : ∥ typing Σ Γ A T ∥).
   { destruct wfΣ as [w]. destruct hA as [[s hs]].
@@ -276,11 +274,9 @@ Proof.
   | tSort s => fun red => Some (existT _ s (transport_reduced_type hAT (sq red)))
   | _ => fun _ => _
   end red).
-  (* shallow reduction did not expose the sort: normalize, at the sort the
-     reader finds for the type's own type.  Every remaining head is treated
-     the same way. *)
-  all: destruct (read_type_sort fuel Γ T hT) as [[sT hTs]|]; [|exact None].
-  all: destruct (normalize_at_sort wfΣ normalize hTs) as [u' exposed].
+  (* The head evaluator takes the typing witness propositionally. It does
+     not need to read the sort of T before reducing it. *)
+  all: destruct (normalize_annotated_head normalize Γ T hT) as [u' exposed].
   all: refine (match u' as u0 return ∥ whred Σ Γ T u0 * whnf Σ Γ u0 ∥ ->
       option ({ s : sort & ∥ typing Σ Γ A (tSort s) ∥ }) with
   | tSort s => fun e =>
@@ -319,15 +315,9 @@ Definition computed_assigned_sort (head_fuel : nat) {Γ t A}
     option ({ s : sort & ∥ typing Σ Γ A (tSort s) ∥ }) :=
   read_type_sort head_fuel Γ A (is_type_of_typing ht).
 
-(** ** What completeness assumes about the reader
-
-    The reader fails only by running out of fuel while climbing the tower of
-    types of types: [principal_type] answers for every well-typed term, and
-    the normalizer always exposes a head whatever the term.  How deep that
-    tower is for a given term is open, so the completeness theory ASSUMES the
-    reader answers at the fuel it was configured with.  The checker never
-    needs this: when the reader fails it returns [None], which is a failed
-    search and not a claim of untypability. *)
+(** The completeness property of the sort reader, proved from normalization
+    in [TemplateAnnotationCompleteness]. Shallow fuel controls an optimization;
+    the total head evaluator supplies the fallback. *)
 Definition SortReaderComplete (head_fuel : nat) : Type :=
   forall Γ A (hA : is_type Γ A),
     {result & read_type_sort head_fuel Γ A hA = Some result}.
@@ -402,7 +392,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 
 Definition checked_term (Γ : context) (raw : Ast.term) (A : term) : Type :=
   { t : term & ∥ typing Σ Γ t A * template_adaptation raw (trans t) ∥ }.
@@ -595,7 +585,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (infer : forall Γ, ∥ wf_local Σ Γ ∥ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
 
@@ -636,7 +626,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (infer : forall Γ, ∥ wf_local Σ Γ ∥ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
 
@@ -673,7 +663,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (infer : forall Γ, ∥ wf_local Σ Γ ∥ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
 
@@ -806,7 +796,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 
 Definition metadata_result Γ t := { A : term & ∥ typing Σ Γ t A ∥ }.
 Definition metadata_sorted Γ t := { s : sort & ∥ typing Σ Γ t (tSort s) ∥ }.
@@ -996,7 +986,7 @@ Section KnownArguments.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ))
+  (normalize : annotation_normalization_function (Σ := Σ))
   (conversion_budget head_fuel : nat).
 
 Definition split_argument_certificates Γ arg args
@@ -1081,7 +1071,7 @@ Section PredicateCertificates.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ))
+  (normalize : annotation_normalization_function (Σ := Σ))
   (conversion_budget head_fuel : nat).
 
 Definition certify_predicate_context Γ (hwΓ : ∥ wf_local Σ Γ ∥) ind md id u params cache
@@ -1129,7 +1119,7 @@ Section BranchCertificates.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ))
+  (normalize : annotation_normalization_function (Σ := Σ))
   (conversion_budget head_fuel : nat).
 
 (** Assemble a branch result type from the retained motive and declaration
@@ -1247,7 +1237,7 @@ Definition branch_type_checker {cf : checker_flags} {Σ : global_env_ext}
 
 Definition metadata_branch_type_checker {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
-    (normalize : normalization_function (Σ := Σ))
+    (normalize : annotation_normalization_function (Σ := Σ))
     head_fuel (validate : forall Γ, ∥ wf_local Σ Γ ∥ -> forall t,
       option (metadata_result (Σ := Σ) Γ t))
     Γ ind md id p ptm : branch_type_checker (Σ := Σ) Γ ind md id p ptm :=
@@ -1258,7 +1248,7 @@ Definition declared_branch_type_checker {cf : checker_flags} {Σ : global_env_ex
     (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
     (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
     (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-    (normalize : normalization_function (Σ := Σ))
+    (normalize : annotation_normalization_function (Σ := Σ))
     (conversion_budget head_fuel : nat) Γ (hwΓ : ∥ wf_local Σ Γ ∥) ind md id p
     (parameters : ∥ ctx_inst (typing Σ) Γ p.(pparams)
       (List.rev (subst_instance p.(puinst) md.(ind_params))) ∥)
@@ -1334,7 +1324,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (validate : forall Γ, ∥ wf_local Σ Γ ∥ -> forall t,
   option (metadata_result (Σ := Σ) Γ t)).
 Local Abbreviation sorted_at :=
@@ -1410,7 +1400,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 (** The kernel's guard predicate is abstract. A checker must receive a decision
     procedure for that predicate, as it receives a certified normalizer. *)
 Context (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
@@ -1603,7 +1593,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (infer : forall Γ, ∥ wf_local Σ Γ ∥ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
 
@@ -1654,7 +1644,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (infer : forall Γ, ∥ wf_local Σ Γ ∥ -> forall raw,
   option (inferred_term (Σ := Σ) Γ raw)).
 Context (validate : forall Γ, ∥ wf_local Σ Γ ∥ -> forall t,
@@ -1958,7 +1948,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
 Local Abbreviation E := (expose_sort wfΣ hInj normalize head_fuel).
@@ -2062,7 +2052,7 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
-  (normalize : normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
+  (normalize : annotation_normalization_function (Σ := Σ)) (conversion_budget head_fuel : nat).
 Context (guard_decision : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
 
 (** Fuel bounds annotation search and metadata validation. [None] is an
