@@ -22,10 +22,10 @@ Local Open Scope type_scope.
 Section ProjectionCompleteness.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
-  (hComparison : DeclarativeComparisonInjectivity Σ) (normalize : normalization_function (Σ := Σ))
+  (hComparison : DeclarativeComparisonInjectivity Σ) (normalize : annotation_normalization_function (Σ := Σ))
   (conversion_budget head_fuel : nat)
-  (reads : SortReaderComplete (sq wfΣ) (sq hInj) normalize head_fuel)
   (guards : forall kind Γ ds, {guard kind Σ Γ ds} + {~ guard kind Σ Γ ds}).
+Let reads := read_type_sort_total wfΣ hInj hNorm normalize head_fuel.
 Local Abbreviation uniform :=
   (uniform_reconstruction wfΣ hInj hNorm hComparison normalize conversion_budget head_fuel guards).
 
@@ -134,7 +134,7 @@ Proof.
   match goal with
   | |- context [check_argument_certificates _ _ _ _ _ _ _ _ _ _ ?telescope ?hwTel _ ?known] =>
     destruct (answers (check_argument_certificates_complete wfΣ hInj hNorm hComparison normalize
-      conversion_budget head_fuel reads Γ' hwΓ' telescope args' walked
+      conversion_budget head_fuel Γ' hwΓ' telescope args' walked
       #|telescope| ltac:(reflexivity) hwTel known)) as [checkedArguments accepted]
   end.
   rw List.length_rev in accepted. rw accepted.
