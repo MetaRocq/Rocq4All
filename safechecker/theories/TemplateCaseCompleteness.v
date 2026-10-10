@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import PCUICEqualityDec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Completeness of case annotation recovery components *)
 From MetaRocq.Utils Require Import utils.
@@ -1000,7 +1001,7 @@ Proof.
   unfold declared_branch_type_checker.
   eapply from_some_success; [exact lookup|]. intro declaration.
   cbn -[Classes.eq_dec certify_case_branch_type].
-  destruct (Classes.eq_dec ((md, id), cd) ((md, id), cd)) as [same|different].
+  destruct (computable_eq_dec ((md, id), cd) ((md, id), cd)) as [same|different].
   - assert (identity : same = eq_refl) by (apply UIP_dec; exact Classes.eq_dec).
     subst same. cbn. exact (complete _).
   - exfalso. apply different. reflexivity.
@@ -1262,7 +1263,7 @@ Proof.
     cbn [recover_branches List.map input_constructor input_raw_branch].
     revert restored. cbn [input_reference_branch input_raw_branch input_constructor] in *.
     intro restored.
-    destruct (Classes.eq_dec raw.(Ast.bcontext)
+    destruct (computable_eq_dec raw.(Ast.bcontext)
       (map decl_name (map2 set_binder_name raw.(Ast.bcontext) (cstr_branch_context ci md cd))))
       as [checked|invalid].
     2: { exfalso. apply invalid. now rw restored. }
@@ -1333,7 +1334,7 @@ Proof.
       as [context_rule rest_rules].
     revert restored. cbn [input_reference_branch input_raw_branch input_constructor] in *.
     intro restored.
-    destruct (Classes.eq_dec raw.(Ast.bcontext)
+    destruct (computable_eq_dec raw.(Ast.bcontext)
       (map decl_name (map2 set_binder_name raw.(Ast.bcontext) (cstr_branch_context ci.(ci_ind) md cd))))
       as [checked|invalid].
     2: { exfalso. apply invalid. now rw restored. }

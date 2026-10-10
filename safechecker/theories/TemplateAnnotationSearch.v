@@ -1,4 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
+From MetaRocq.SafeChecker Require Import PCUICEqualityDec.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Executable Template annotation recovery and checked PCUIC metadata *)
 From MetaRocq.Utils Require Import utils.
@@ -693,7 +694,7 @@ Proof.
   destruct (walk_arguments wfΣ hInj hNorm hComparison normalize conversion_budget head_fuel infer
     #|Δ| (Γ ,,, Δ) hwΔ (List.rev Δ) hwΔ' (List.map trans args))
     as [[args' hpf]|]; [|exact None].
-  destruct (Classes.eq_dec args' args) as [same|different]; [|exact None].
+  destruct (computable_eq_dec args' args) as [same|different]; [|exact None].
   assert (typedArgs : ∥ ctx_inst (typing Σ) (Γ ,,, Δ) args (List.rev Δ) ∥).
   { rw -same. exact (map_squash fst hpf). }
   pose (T := tSort id.(ind_sort)@[inst]).
@@ -729,7 +730,7 @@ Proof.
   destruct (walk_arguments wfΣ hInj hNorm hComparison normalize conversion_budget head_fuel infer
     #|Δ| (Γ ,,, Δ) hwΔ (List.rev Δ) hwΔ' (List.map trans args))
     as [[args' hpf]|]; [|exact None].
-  destruct (Classes.eq_dec args' args) as [same|different]; [|exact None].
+  destruct (computable_eq_dec args' args) as [same|different]; [|exact None].
   assert (typedArgs : ∥ ctx_inst (typing Σ) (Γ ,,, Δ) args (List.rev Δ) ∥).
   { rw -same. exact (map_squash fst hpf). }
   pose (T := cstr_node_type ind md cd inst args).
@@ -959,6 +960,23 @@ Definition argument_certificates {cf : checker_flags} {Σ : global_env_ext}
   read_argument_certificates wfΣ Γ args
     (distribute_squash args (map_squash argument_certificates_typed typed)).
 
+(** Certificate spines are traversed by transparent functions: the types
+    remain data, while typing proofs stay inside the certificate payloads. *)
+Fixpoint skip_argument_certificates {A} {P : A -> Type} (n : nat) (args : list A)
+    (certificates : All P args) : All P (List.skipn n args).
+Proof.
+  destruct n as [|n]; [exact certificates|].
+  destruct args as [|arg args]; [exact All_nil|].
+  exact (skip_argument_certificates A P n args (All_tl certificates)).
+Defined.
+
+Fixpoint drop_prefix_certificates {A} {P : A -> Type} (prefix suffix : list A)
+    (certificates : All P (prefix ++ suffix)) : All P suffix.
+Proof.
+  destruct prefix as [|arg prefix]; [exact certificates|].
+  exact (drop_prefix_certificates A P prefix suffix (All_tl certificates)).
+Defined.
+
 Lemma typed_inductive_arguments {cf : checker_flags} {Σ : global_env_ext}
     (wfΣ : wf Σ) {Γ ind u args T md id}
     (declared : declared_inductive Σ ind md id) (typed : typing Σ Γ (tInd ind u args) T) :
@@ -1044,6 +1062,19 @@ Proof.
   - constructor.
   - constructor; [|exact ih].
     exists (lift0 #|Δ| A). sq. exact (weakening Σ Γ Δ arg A wfΣ hwΔ typed).
+Defined.
+
+Definition lift_argument_certificates_at {cf : checker_flags} {Σ : global_env_ext}
+    (wfΣ : ∥ wf Σ ∥) {Γ args} Δ (hwΔ : ∥ wf_local Σ (Γ ,,, Δ) ∥)
+    n (length : #|Δ| = n)
+    (certificates : All (metadata_result (Σ := Σ) Γ) args) :
+    All (metadata_result (Σ := Σ) (Γ ,,, Δ)) (map (lift0 n) args).
+Proof.
+  induction certificates as [|arg args [A typed] tail ih]; cbn.
+  - constructor.
+  - constructor; [|exact ih].
+    exists (lift0 n A). rw -length. sq.
+    exact (weakening Σ Γ Δ arg A wfΣ hwΔ typed).
 Defined.
 
 Section PredicateCertificates.
@@ -1143,19 +1174,14 @@ Proof.
     (List.rev (ind_telescope md id p.(puinst))) ∥).
   { sq. exact (typed_inductive_arguments wfΣ (proj1 declared) conclusion). }
   destruct (argument_certificates wfΣ indices_typed) as [all_indices|]; [|exact None].
-  assert (index_certificates : All (metadata_result (Σ := Σ) (Γ ,,, Δ)) indices).
-  { pose proof (certificates := @All_skipn _ _ _ #|p.(pparams)| all_indices).
-    change (All (metadata_result (Σ := Σ) (Γ ,,, Δ))
-      (List.skipn #|p.(pparams)| (map (lift0 nargs) p.(pparams) ++ indices))) in certificates.
-    rw (skipn_all_app_eq #|p.(pparams)| (map (lift0 nargs) p.(pparams)) indices
-      ltac:(now rw length_map)) in certificates. exact certificates. }
+  pose (index_certificates := drop_prefix_certificates
+    (map (lift0 nargs) p.(pparams)) indices all_indices).
   destruct (variable_certificates (Γ ,,, Δ) hwBranch (to_extended_list cd.(cstr_args)))
     as [variables|]; [|exact None].
   destruct (argument_certificates wfΣ parameters) as [params_cert|]; [|exact None].
-  pose (lifted := lift_argument_certificates wfΣ Δ hwBranch params_cert).
-  assert (known : All (metadata_result (Σ := Σ) (Γ ,,, Δ))
-    (map (lift0 nargs) p.(pparams) ++ to_extended_list cd.(cstr_args))).
-  { rw -length. exact (All_app_inv _ _ _ lifted variables). }
+  pose (lifted := lift_argument_certificates_at wfΣ Δ hwBranch nargs length params_cert).
+  pose (known := All_app_inv (metadata_result (Σ := Σ) (Γ ,,, Δ))
+    (map (lift0 nargs) p.(pparams)) (to_extended_list cd.(cstr_args)) lifted variables).
   pose (tel := cstr_telescope ind md cd p.(puinst)).
   assert (hwTel : ∥ wf_local Σ ((Γ ,,, Δ) ,,, List.rev (List.rev tel)) ∥).
   { rw List.rev_involutive. destruct hwBranch as [hwBranch0].
@@ -1243,10 +1269,10 @@ Definition declared_branch_type_checker {cf : checker_flags} {Σ : global_env_ex
 Proof.
   intros i cd br cached hwBranch.
   refine (from_some (lookup_constructor Σ ind i) _). intros [[md' id'] cd'] lookup.
-  destruct (Classes.eq_dec ((md', id'), cd') ((md, id), cd)) as [same|different]; [|exact None].
-  injection same as -> -> ->.
+  destruct (computable_eq_dec ((md', id'), cd') ((md, id), cd)) as [same|different]; [|exact None].
   assert (declared : declared_constructor Σ (ind, i) md id cd).
-  { apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen. }
+  { injection same as em ei ec. subst md' id' cd'.
+    apply declared_constructor_from_gen. now apply lookup_constructor_declared_gen. }
   exact (certify_case_branch_type wfΣ hInj hNorm hComparison normalize conversion_budget head_fuel
     Γ hwΓ ind md id p parameters instance returns i cd declared br cached hwBranch).
 Defined.
@@ -1596,7 +1622,7 @@ Proof.
     option (inferred_term (Σ := Σ) Γ (Ast.tProj p rawc)) with
   | tInd ind u args => fun e => _
   | _ => fun _ => None end exposed).
-  destruct (Classes.eq_dec ind p.(proj_ind)) as [same|different]; [|exact None].
+  destruct (computable_eq_dec ind p.(proj_ind)) as [same|different]; [|exact None].
   assert (hc' : ∥ typing Σ Γ c (tInd p.(proj_ind) u args) ∥).
   { rw -same.
     exact (transport_reduced_type wfΣ hInj (map_squash fst hpf)
@@ -1669,7 +1695,7 @@ Proof.
   - destruct raws; [|exact None]. exact (Some (existT _ [] (sq All2_nil))).
   - destruct raws as [|raw raws]; [exact None|].
     pose (cache := map2 set_binder_name raw.(Ast.bcontext) (cstr_branch_context ci md cd)).
-    destruct (Classes.eq_dec raw.(Ast.bcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
+    destruct (computable_eq_dec raw.(Ast.bcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
     pose (Δ := case_branch_context ci md p (map decl_name cache) cd).
     destruct (contexts Γ hwΓ Δ) as [hwΔ|]; [|exact None].
     destruct (infer (Γ ,,, Δ) hwΔ raw.(Ast.bbody)) as [[body [A hpf]]|]; [|exact None].
@@ -1698,7 +1724,7 @@ Proof.
   - destruct raws as [|raw raws]; [exact None|].
     destruct (split_case_certificates cd cds context_certificates) as [context_rule rest_rules].
     pose (cache := map2 set_binder_name raw.(Ast.bcontext) (cstr_branch_context ci.(ci_ind) md cd)).
-    destruct (Classes.eq_dec raw.(Ast.bcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
+    destruct (computable_eq_dec raw.(Ast.bcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
     destruct (context_names_dec cache (cstr_branch_context ci.(ci_ind) md cd)) as [cached|invalid]; [|exact None].
     pose (br := {| bcontext := cache; bbody := tRel 0 |}).
     pose (cbty := case_branch_type ci.(ci_ind) md id p br ptm i cd).
@@ -1733,10 +1759,10 @@ Proof.
     option (inferred_term (Σ := Σ) Γ (Ast.tCase ci rawp rawc rawbrs)) with
   | tInd ind u args => fun e => _
   | _ => fun _ => None end exposed).
-  destruct (Classes.eq_dec ind ci.(ci_ind)) as [same|different]; [|exact None].
-  subst ind.
-  pose proof (headtyped := transport_reduced_type wfΣ hInj (map_squash fst hpf)
-    (map_squash fst e)).
+  destruct (computable_eq_dec ind ci.(ci_ind)) as [same|different]; [|exact None].
+  assert (headtyped : ∥ typing Σ Γ c (tInd ci.(ci_ind) u args) ∥).
+  { rw -same. exact (transport_reduced_type wfΣ hInj (map_squash fst hpf)
+      (map_squash fst e)). }
   assert (headargs : ∥ ctx_inst (typing Σ) Γ args
     (List.rev (ind_telescope md id u)) ∥).
   { sq. destruct (annotated_typing_boundary (wfΣ := wfΣ) headtyped) as [heads headsorted].
@@ -1752,7 +1778,7 @@ Proof.
   pose proof (typedParams := map_squash fst hparams).
   pose proof (readparams := map_squash snd hparams).
   pose (cache := map2 set_binder_name rawp.(Ast.pcontext) (ind_predicate_context ci.(ci_ind) md id)).
-  destruct (Classes.eq_dec rawp.(Ast.pcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
+  destruct (computable_eq_dec rawp.(Ast.pcontext) (map decl_name cache)) as [names|invalid]; [|exact None].
   destruct (context_names_dec cache (ind_predicate_context ci.(ci_ind) md id)) as [cached|invalid]; [|exact None].
   pose (Δ := case_predicate_context_gen ci.(ci_ind) md id params rawp.(Ast.puinst) (map decl_name cache)).
   destruct (certify_predicate_context wfΣ hInj hNorm hComparison normalize conversion_budget head_fuel
@@ -1773,7 +1799,7 @@ Proof.
       (recovery_case_instance ci p p.(psort) md id p.(pindices) shape)).1) wfΣ). }
   destruct (argument_certificates wfΣ typedParams) as [params_cert|]; [|exact None].
   pose (certificates := All_app_inv (metadata_result (Σ := Σ) Γ) params
-    (List.skipn ci.(ci_npar) args) params_cert (All_skipn headarguments)).
+    (List.skipn ci.(ci_npar) args) params_cert (skip_argument_certificates ci.(ci_npar) args headarguments)).
   destruct (check_argument_certificates wfΣ hInj hNorm hComparison normalize conversion_budget head_fuel
     #|tel| Γ hwΓ (List.rev tel) hwTel (p.(pparams) ++ p.(pindices)) certificates)
     as [typedArgs|]; [|exact None].
