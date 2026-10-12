@@ -295,18 +295,59 @@ branch's type are THE SAME TERM when the shape agrees. The right scrutinee is
 moved to the left's type by `cumul_Ind` over the walk, which is the
 projection's move again, since a scrutinee's type carries the indices.
 
-So `tCase` descends through its scrutinee, its branch bodies, its predicate's
-indices and its predicate's RETURN. What is left of it is a predicate
-differing in its parameters, instance, sort or context names, which changes
-the predicate's CONTEXT and so needs the two contexts related by the
-parameters' comparisons: that is the half `alpha_predicate_ctx_cc_names` and
-`alpha_branch_ctx_cc_names` already prove from a `conv_subslet2` over the
-parameters, which the two sided walk produces, and feeding them needs the walk
-split at the parameters/indices boundary.
+### The differing frame
+
+A predicate's FRAME, the fields a branch's type reads directly, differing is
+now in as well, for branches that are the same list, and it cost almost
+nothing: every brick was already in `PCUICAlphaCase`, and the checker's own
+walk is literally the hypothesis they want.
+
+`alpha_case_params_conv_subslet` splits the walk at the parameters/indices
+boundary and returns the parameters' `conv_subslet2`;
+`alpha_predicate_ctx_cc_names` turns that into the two predicate contexts'
+`conv_ctx`; `case_cumul_predicate` assembles `cumul_predicate` from the walk,
+the instance comparison and the returns' conversion;
+`case_predicate_conv_subslet` and `case_comparison_step` were already general
+in the two predicates. So the checker's new pieces are only
+`case_predicate_ctx_conv` (those three, fed from the node's own side
+conditions) and `case_right_return_frame`, which reads the right return in the
+LEFT predicate context, since a typing moves along a context conversion.
+
+Two things are worth recording. The cached binder names need no decision at
+all: both caches are alpha equal to the DECLARED predicate context, hence to
+each other, which is the only thing `cumul_predicate` asks of them. And the
+BRANCHES are asked to be the same list, because a branch's type reads the
+parameters twice over, through the motive and through the constructor's
+indices, so two different parameter blocks leave the two branch types only
+convertible. A body that is the same term is compared with itself at the LEFT
+branch's type, where the branch typing already puts it, and nothing has to be
+moved.
+
+The view therefore has two match shapes, tried in order: the frames agree and
+the branch BODIES are walked, or the frames differ and the branches are the
+same list. The first is the pair a checker meets when a match is applied to
+two convertible terms; the second is the pair it meets when the same match is
+read back with a reducible parameter.
+
+### What is left of `tCase`
+
+One thing: the two BRANCH types when the parameters differ, which is what
+would let the second shape walk the bodies too. The route is not the spine
+congruence that the return needed, since the two spines now differ in their
+arguments AND in the telescope they are annotated from. It is beta:
+`annotated_beta_telescope` turns the motive applied to its own spine into the
+RETURN substituted by the spine, which also erases every annotation the two
+sides disagree about, and then the two substituted returns are compared by a
+substitution congruence, `typing_subst_congr_list2` for the substitutions and
+the substitution of the returns' own conversion for the terms. The one input
+that is missing is the `conv_subslet2` between the two spine substitutions at
+the two LIFTED predicate contexts, which is the branch's analogue of what
+`case_predicate_conv_subslet` proves for the node itself.
 
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the `tCase` shape where the
-predicate's FRAME differs, for the reason just given; the shapes of `tFix` and `tCoFix` where a type
+predicate's frame differs AND a branch body differs, for the reason just
+given; the shapes of `tFix` and `tCoFix` where a type
 or an annotation differs; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises

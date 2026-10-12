@@ -1737,14 +1737,15 @@ Proof.
   exact (match hside with case_side_info _ _ _ _ _ _ _ w _ _ _ _ => w end).
 Qed.
 
-Definition case_right_parameters {Γ ci ci' p p' c' brs' md id T}
-    (einfo : ci' = ci) (eframe : pred_frame p' = pred_frame p)
+Definition case_right_parameters {Γ ci ci'} {p p' : predicate term}
+    {c' brs' md id T}
+    (einfo : ci' = ci) (einst : p'.(puinst) = p.(puinst))
     (hd : declared_inductive Σ ci.(ci_ind) md id)
     (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥) :
     ∥ ctx_inst (typing Σ) Γ (p'.(pparams) ++ p'.(pindices))
         (List.rev (ind_telescope md id p.(puinst))) ∥.
 Proof.
-  subst ci'. rw -(pred_frame_inst eframe). exact (case_parameters hd hu).
+  subst ci'. rw -einst. exact (case_parameters hd hu).
 Qed.
 
 Definition case_telescope_wf {Γ ci p c brs md id T}
@@ -1780,7 +1781,7 @@ Qed.
     predicate's indices, and the walk over the parameters and indices is what
     relates them, by the inductive congruence. *)
 Definition case_right_scrutinee_moved {Γ ci ci' p p' c c' brs brs' md id T}
-    (einfo : ci' = ci) (eframe : pred_frame p' = pred_frame p)
+    (einfo : ci' = ci) (einst : p'.(puinst) = p.(puinst))
     (hd : declared_inductive Σ ci.(ci_ind) md id)
     (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
     (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
@@ -1801,8 +1802,7 @@ Proof.
   apply sq. eapply type_Cumul; [exact hc'|exact hsort|].
   eapply cumul_Sym. eapply cumul_Ind;
     [exact (typing_wf_local hc)|exact hd|exact cu
-    |exact cu'|exact (instance_comparison_refl (pred_frame_inst eframe))
-    |exact cw].
+    |exact cu'|exact (instance_comparison_refl einst)|exact cw].
 Qed.
 
 (** The predicate's return, its sorting, and the alpha equality its context
@@ -1882,6 +1882,205 @@ Definition case_node_conversion {Γ ci ci' p p' c c' brs brs' md id T}
 Proof.
   subst ci'.
   exact (case_conversion eframe hd ht hu indices scrutinees returns branches).
+Qed.
+
+(** ** A predicate whose FRAME differs
+
+    A branch's type reads the predicate's parameters, instance, sort and
+    context names, and the PARAMETERS move more than that: the predicate's
+    own context is the declared one instantiated with them, so the two nodes'
+    predicate contexts are no longer the same term. They are CONVERTIBLE, and
+    what relates them is the parameters' own comparisons: the walk the node
+    carries runs along the whole telescope, the predicate context is built
+    from the parameters alone, and [alpha_case_params_conv_subslet] splits
+    that walk at the parameters/indices boundary into the substitution
+    relation the two contexts need.
+
+    The cached binder names need no decision at all: both caches are alpha
+    equal to the DECLARED predicate context, hence to each other, which is
+    the only thing [cumul_predicate] asks of them.
+
+    What this shape still waits on is the two BRANCH types, which the
+    parameters move as well, since a branch's type is the motive applied to
+    the constructor's indices and both read the parameters. So it is taken
+    here for branches that are the SAME: a body that is the same term is
+    compared with itself AT THE LEFT branch's type, where it is typed, and
+    nothing has to be moved. *)
+Definition case_npars {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ context_assumptions md.(ind_params) = #|p.(pparams)| ∥.
+Proof.
+  destruct wfΣ as [w]. destruct (case_node_data hd ht) as [[_ [_ [hside _]]]].
+  pose proof (wfpred := match hside with
+    case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end).
+  apply sq. rw -(declared_minductive_ind_npars (wfΣ := w) (proj1 hd)).
+  symmetry. exact (proj1 wfpred).
+Qed.
+
+Definition case_instance_consistent {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ consistent_instance_ext Σ md.(ind_universes) p.(puinst) ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[_ [_ [hside _]]]]. apply sq.
+  exact (match hside with case_side_info _ _ cu _ _ _ _ _ _ _ _ _ => cu end).
+Qed.
+
+(** The two predicate contexts, related. The right node's instance is the
+    left's, so the two contexts instantiate ONE declared context with two
+    parameter blocks, and the relation is the one the walk gives. *)
+Definition case_predicate_ctx_conv {Γ ci p p' c c' brs brs' md id T}
+    (einst : p'.(puinst) = p.(puinst))
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥) :
+    ∥ conv_ctx Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+        (Γ ,,, case_predicate_context ci.(ci_ind) md id p') ∥.
+Proof.
+  destruct wfΣ as [w].
+  destruct (case_node_data hd ht) as [[hret [hc [hside _]]]].
+  destruct (case_node_data hd hu) as [[hret' [hc' [hside' _]]]].
+  destruct (case_npars hd ht) as [hnp]. destruct (case_npars hd hu) as [hnp'].
+  destruct (case_instance_consistent hd ht) as [cu].
+  destruct (case_instance_consistent hd hu) as [cu'].
+  destruct (case_predicate_cache hd ht) as [convpctx].
+  destruct (case_predicate_cache hd hu) as [convpctx'].
+  destruct indices as [hargs].
+  pose proof (wfΓ := typing_wf_local hc).
+  assert (euinst : cmp_universe_instance (compare_universe Σ Conv)
+    p.(puinst) p'.(puinst)) by exact (instance_comparison_refl einst).
+  (* the parameters' own relation, read off the walk *)
+  destruct (alpha_case_params_conv_subslet (wfΣ := w) wfΓ hd cu cu' euinst
+    hnp hnp' hargs) as [sp [sp' [hsp [hsp' hsub]]]].
+  (* and their pointwise conversions, which the walk also reports *)
+  pose proof (hall := cumul_ctx_inst_All2 hargs).
+  assert (elen : #|p.(pparams)| = #|p'.(pparams)|)
+    by (rw -hnp -hnp'; reflexivity).
+  destruct (All2_app_inv _ _ _ _ _ _ _ elen hall) as [hpars0 _].
+  assert (hpars : All2 (fun a a' => ∑ A, (Σ ;;; Γ |- a : A)
+      × cumulSpec0 typing Σ Γ Conv a a' A) p.(pparams) p'.(pparams)).
+  { eapply All2_impl; [exact hpars0|]. intros a a' (A & c0 & hl & _).
+    exists A. exact (hl, c0). }
+  pose proof (epc := case_predicate_context_eq (ci := ci.(ci_ind))
+    (mdecl := md) (idecl := id) (p := p) convpctx).
+  pose proof (epc' := case_predicate_context_eq (ci := ci.(ci_ind))
+    (mdecl := md) (idecl := id) (p := p') convpctx').
+  assert (hwpc : wf_local Σ (Γ ,,, PCUICCases.inst_case_predicate_context p))
+    by (rw -epc; exact (typing_wf_local hret)).
+  assert (hwpc' : wf_local Σ (Γ ,,, PCUICCases.inst_case_predicate_context p'))
+    by (rw -epc'; exact (typing_wf_local hret')).
+  apply sq. rw epc epc'.
+  exact (alpha_predicate_ctx_cc_names (wfΣ := w) (Γ := Γ) (ind := ci.(ci_ind))
+    (md := md) (id := id) (u := p.(puinst)) (v := p'.(puinst))
+    (pars := p.(pparams)) (pars' := p'.(pparams)) (sp := sp) (sp' := sp')
+    (pctx := p.(pcontext)) (pctx' := p'.(pcontext))
+    wfΓ hd cu cu' euinst hnp hnp' hsp hsp' hsub hpars convpctx convpctx'
+    hwpc hwpc').
+Qed.
+
+(** The right node's return, read in the LEFT node's predicate context: the
+    two contexts are convertible, which is all a typing needs to move. *)
+Definition case_right_return_frame {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci) (einst : p'.(puinst) = p.(puinst))
+    (esorts : p'.(psort) = p.(psort))
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥) :
+    ∥ typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+        p'.(preturn) (tSort p.(psort)) ∥.
+Proof.
+  subst ci'. destruct wfΣ as [w].
+  destruct (case_predicate_ctx_conv einst hd ht hu indices) as [ccp].
+  destruct (case_return hd ht) as [hret].
+  destruct (case_return hd hu) as [hret'].
+  apply sq. rw -esorts.
+  exact (context_cumulativity_typing (wfΣ := w) (conv_ctx_cumul_ctx ccp)
+    (typing_wf_local hret) hret').
+Qed.
+
+(** Branches that are the same list: each body is compared with itself, at the
+    left branch's type, where the branch typing puts it. *)
+Definition case_branches_same {Γ ci p c brs brs' md id T}
+    (ebrs : brs' = brs)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ ∑ typs, cumul_branches
+        (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p brs brs' typs ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[_ [_ [_ hbr]]]]. apply sq.
+  rw ebrs. exact (case_branches_refl hbr).
+Qed.
+
+Definition case_frame_conversion {Γ ci p p' c c' brs brs' md id T}
+    (einst : p'.(puinst) = p.(puinst)) (esorts : p'.(psort) = p.(psort))
+    (ebrs : brs' = brs)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c'
+        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥)
+    (returns : ∥ cumulSpec0 typing Σ
+        (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+        p.(preturn) p'.(preturn) (tSort p.(psort)) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs') T ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[hret [hc [hside hbr]]]].
+  destruct (case_node_data hd hu) as [[hret' [hc' [hside' hbr']]]].
+  destruct (case_predicate_ctx_conv einst hd ht hu indices) as [ccp].
+  destruct (case_branches_same ebrs hd ht) as [[typs cbrs]].
+  destruct wfΣ as [w]. destruct ht as [h]. destruct indices as [hargs].
+  destruct scrutinees as [cscrut]. destruct returns as [cret].
+  pose proof (wfΓ := typing_wf_local h).
+  assert (euinst : cmp_universe_instance (compare_universe Σ Conv)
+    p.(puinst) p'.(puinst)) by exact (instance_comparison_refl einst).
+  assert (esort : compare_sort Σ Conv p.(psort) p'.(psort))
+    by (rw esorts; reflexivity).
+  assert (esort' : compare_sort Σ Conv p'.(psort) p.(psort))
+    by (rw esorts; reflexivity).
+  pose proof (cpred := case_cumul_predicate hside hside' hargs euinst cret).
+  destruct (case_predicate_conv_subslet w wfΓ hd hside hside' hc hc' euinst
+    hargs cscrut) as [sind [sind' [hτ [hτ' hsubp]]]].
+  pose proof (hwL := typing_wf_local hret).
+  pose proof (hwR := typing_wf_local hret').
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  refine (case_comparison_step (wfΣ := w)
+    (Ξ := case_predicate_context ci.(ci_ind) md id p')
+    hd hret hside hbr hc hret' hside' hbr' hc' esort cpred cscrut cbrs
+    hτ hτ' hsubp hret'
+    (conv_ctx_cumul_ctx (conv_ctx_sym hwL hwR ccp))
+    (conv_ctx_cumul_ctx ccp) cret esort').
+Qed.
+
+Definition case_frame_node_conversion {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci) (einst : p'.(puinst) = p.(puinst))
+    (esorts : p'.(psort) = p.(psort)) (ebrs : brs' = brs)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c'
+        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥)
+    (returns : ∥ cumulSpec0 typing Σ
+        (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+        p.(preturn) p'.(preturn) (tSort p.(psort)) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tCase ci p c brs) (tCase ci' p' c' brs') T ∥.
+Proof.
+  subst ci'.
+  exact (case_frame_conversion einst esorts ebrs hd ht hu indices scrutinees
+    returns).
 Qed.
 
 (** ** Saturated constructor nodes

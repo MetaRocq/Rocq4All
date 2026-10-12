@@ -559,6 +559,30 @@ Example indices_congruence_skips_normalization
     (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two matches whose predicates differ in their PARAMETERS, by a beta step.
+    The parameters build the predicate's CONTEXT, so the two contexts are no
+    longer the same term: the walk over the parameters and indices relates
+    them, the returns are compared in the left one, and the branches are
+    asked to be the same list, since a branch's type reads the parameters
+    too. *)
+Definition view_box_info : case_info :=
+  {| ci_ind := view_box_ind; ci_npar := 1; ci_relevance := Relevant |}.
+Definition view_box_pred (a : term) : predicate term :=
+  {| pparams := [a]; pindices := []; psort := Sort.type1; puinst := [];
+     pcontext := []; preturn := tSort Sort.type0 |}.
+Example frame_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_box_info (view_box_pred view_beta) (tRel 0) [])
+      (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_box_info (view_box_pred (tRel 0)) (tRel 0) [])
+      (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two matches whose predicates differ in their RETURN, by a beta step. The
     return is the one field of a predicate that reaches a branch's type
     through the MOTIVE, so the two branch types are no longer the same term:
