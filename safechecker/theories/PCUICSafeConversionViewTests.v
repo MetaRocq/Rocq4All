@@ -2,8 +2,9 @@
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 From MetaRocq.Utils Require Import utils.
 From Equations Require Import Equations.
-From MetaRocq.Common Require Import config Universes BasicAst.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
+From MetaRocq.Common Require Import config Universes BasicAst
+  UnivConstraintType uGraph.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect PCUICWfUniverses.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView.
 Set Default Goal Selector "!".
@@ -235,7 +236,7 @@ End EtaBranch.
     at the empty instance is syntactically itself. *)
 Definition view_record_field_body : projection_body :=
   {| proj_name := "field"; proj_relevance := Relevant;
-     proj_type := tSort Sort.type0; proj_sort := sProp |}.
+     proj_type := tSort Sort.type0; proj_sort := Sort.type1 |}.
 Definition view_record_constructor : constructor_body :=
   {| cstr_name := "mk";
      cstr_args := [vass view_name Sort.type1 (tSort Sort.type0)];
@@ -282,7 +283,8 @@ Definition view_record_context : context :=
 (** The projection node exactly as the view builds it: at the declaration's
     parameter count, the type's instance and the type's parameters. *)
 Definition view_record_proj (x : term) :=
-  tProj (mkProjection view_record_ind 0 0) [] [] sProp x.
+  tProj (mkProjection view_record_ind 0 0) [] []
+    (subst_instance [] view_record_field_body.(proj_sort)) x.
 (** A record variable written out as its own eta expansion. *)
 Definition view_record_value :=
   tConstruct view_record_ind 0 [] [view_record_proj (tRel 0)].
@@ -372,6 +374,62 @@ Example case_congruence_skips_normalization
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two projections of the same field whose scrutinees are stuck applications
+    differing in one argument. The projection congruence walks the stored
+    parameters, which this record has none of, and descends to the scrutinees;
+    the application congruence takes it from there. *)
+Definition view_record_scrutinee (a : term) :=
+  tApp view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_record_type
+    (tRel 0) a.
+Definition view_proj_node (c : term) :=
+  tProj (mkProjection view_record_ind 0 0) [] [] Sort.type1 c.
+Example projection_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (view_proj_node (view_record_scrutinee view_beta)) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (view_proj_node (view_record_scrutinee (tRel 0))) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two occurrences of one polymorphic constant at instances that are NOT
+    syntactically equal but are identified by the ambient constraints. This is
+    the only congruence whose instance comparison is the semantic one, so the
+    environment has to carry a constraint for it to decide: syntactically
+    equal instances would make the two terms equal and reflexivity would
+    settle them before any view is consulted. *)
+Definition view_level_a : Level.t := Level.level "viewa".
+Definition view_level_b : Level.t := Level.level "viewb".
+Definition view_univ_a : Universe.t := Universe.make (LevelExpr.make view_level_a).
+Definition view_univ_b : Universe.t := Universe.make (LevelExpr.make view_level_b).
+Definition view_const_kn : kername := (MPfile [], "ViewConstant").
+Definition view_const_env : global_env_ext := empty_ext
+  {| universes := (levels_of_list [view_level_a; view_level_b],
+       constraints_of_list
+         [(view_univ_a, ConstraintType.Eq, view_univ_b)]);
+     declarations := [(view_const_kn,
+       ConstantDecl {| cst_type := tSort Sort.type0; cst_body := None;
+         cst_universes := Polymorphic_ctx ([nNamed "u"],
+           UnivConstraintSet.empty);
+         cst_relevance := Relevant |})];
+     retroknowledge := Retroknowledge.empty |}.
+
+Example constant_congruence_skips_normalization
+    (wfK : ∥ wf view_const_env ∥) (hInjK : ∥ Property1 view_const_env ∥)
+    (hNormK : ∥ TypingCertificates.DeepNormalizationIn view_const_env ∥)
+    (hComparisonK : ∥ DeclarativeComparisonInjectivity view_const_env ∥)
+    (normalizeK : normalization_function (Σ := view_const_env)) {Γ}
+    (ht : ∥ typing view_const_env Γ (tConst view_const_kn [view_univ_a])
+      (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_const_env Γ (tConst view_const_kn [view_univ_b])
+      (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_const_env Γ (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfK hInjK hNormK hComparisonK 1 normalizeK ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
 (** Two STUCK record values do not expand: they convert exactly when their
