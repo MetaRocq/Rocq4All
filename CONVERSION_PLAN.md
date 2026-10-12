@@ -329,20 +329,81 @@ same list. The first is the pair a checker meets when a match is applied to
 two convertible terms; the second is the pair it meets when the same match is
 read back with a reducible parameter.
 
-### What is left of `tCase`
+### The branch types when the parameters differ
 
-One thing: the two BRANCH types when the parameters differ, which is what
-would let the second shape walk the bodies too. The route is not the spine
-congruence that the return needed, since the two spines now differ in their
-arguments AND in the telescope they are annotated from. It is beta:
-`annotated_beta_telescope` turns the motive applied to its own spine into the
-RETURN substituted by the spine, which also erases every annotation the two
-sides disagree about, and then the two substituted returns are compared by a
-substitution congruence, `typing_subst_congr_list2` for the substitutions and
-the substitution of the returns' own conversion for the terms. The one input
-that is missing is the `conv_subslet2` between the two spine substitutions at
-the two LIFTED predicate contexts, which is the branch's analogue of what
-`case_predicate_conv_subslet` proves for the node itself.
+This is the last piece of `tCase`, and the route is the one predicted: BETA,
+not a spine congruence. The two spines differ in their arguments AND in the
+telescope those arguments are annotated from, which is one difference too many
+for a congruence over the application; but the motive applied to its own spine
+REDUCES to the return substituted by that spine
+(`annotated_beta_telescope`), and the reduct has no application node left, so
+no annotation the two sides could disagree about. What is left is two
+substitutions applied to two returns, which is a substitution congruence.
+
+`case_branch_type_params_conv` is that assembly, and it is proved. It takes
+the returns' own conversion, each branch type's sorting, the branch contexts'
+relation, the lifted predicate contexts' relation, and one premise: the
+relation between the two substitutions the two spines make. The chain is
+beta on the left, then the returns' conversion weakened past the branch's
+context and substituted (`substitution_cumulSpec0`), then the same return
+carried from one substitution to the other (`typing_subst_congr_list2`), then
+beta on the right, backwards.
+
+`case_branch_spine_relation` reduces that premise to ONE walk. The two spines'
+substitutions factor through the LEFT telescope: the two argument lists walked
+along it give two related substitutions of it (`cumul_ctx_inst_subslet`), the
+RIGHT list read along each telescope gives two related substitutions because
+the two telescopes are related (`conv_subslet2_of_ctx_rel`, which is one
+declared context instantiated twice by the SAME arguments), and
+`conv_subslet2_trans` composes them at the middle telescope. It also needed
+`conv_ctx_rel_refl`, which the tree did not have.
+
+So all that a differing parameter block still has to supply is the two-sided
+WALK of the branch's spine:
+
+    cumul_ctx_inst typed_cumul (Γ ,,, brctx)
+      (the constructor's indices and node, at the LEFT parameters)
+      (the same, at the RIGHT parameters)
+      (List.rev (lift_context #|cstr_args| 0 predctx))
+
+and the bricks for it are in the tree, in the Template readback's own case
+development, which faces the same two parameter blocks:
+
+- `TemplateCaseTyping.recovered_declaration_term_conversion` is the two sided
+  substitution congruence for ONE declared term beneath #|Θ| binders, which is
+  exactly the shape a branch's index has: the parameters are substituted at the
+  constructor's arity, not at zero.
+- `TemplateCaseTyping.lift_recovered_predicate_context` is the commutation
+  that identifies the branch's telescope, `lift_context n 0 predctx`, with the
+  predicate context at the LIFTED parameters.
+- `TemplateCaseTyping.reconstructed_branch_conclusion_conversion` relates the
+  two scrutinee TYPES, and
+  `TemplateCaseCompleteness.reconstructed_branch_constructor` relates the two
+  constructor NODES and the two branch contexts, both from the parameters'
+  walk alone. The second file imports the view, so the congruence library
+  cannot import it: that one would have to be ported down.
+
+And the walk itself need not be assembled by hand at all, because the
+INJECTIVITY the view already assumes delivers it. `converted_types_agree`
+takes a conversion of two terms and the two types they are typed at, both
+weak head normal and sorted, and returns `deep_type_ctor_agree`; at a
+saturated inductive node that is `dtca_Ind`, whose last field IS a
+`cumul_ctx_inst` of the two argument lists along the declared telescope.
+`PCUICConstructorObserver` reads a constructor's parameters off a conversion
+exactly this way, with `dn_whnf_ind` for the two normality premises and
+`deep_whne_not_ind` to kill the neutral case.
+
+So the walk comes from: the two CONSTRUCTOR nodes' conversion, at the left
+node's type, plus the two nodes' typings at the two scrutinee types. All three
+are what `TemplateCaseCompleteness.reconstructed_branch_constructor` produces
+from the parameters' walk alone. The obstacle is layering, not mathematics:
+that file imports the view, so the congruence library cannot import it, and
+the lemma (with `typed_constructor_arguments` and the certificate lifting it
+uses) would have to move down to a view-independent file such as
+`TemplateCaseTyping`. What then remains is one telescope change, from the
+declared telescope the walk arrives at to the predicate context the spine
+instantiates, which is the two sided form of what `case_predicate_ctx_inst`
+does for the node.
 
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the `tCase` shape where the
