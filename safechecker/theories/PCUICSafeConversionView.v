@@ -213,6 +213,20 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     map bcontext brs' = map bcontext brs ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
+(** Two matches whose predicates differ in their PARAMETERS, and so in their
+    contexts: the two predicate contexts instantiate the declared one with
+    the two parameter blocks, and are therefore only convertible. Everything
+    a branch's type reads moves with them, so this shape asks for the
+    branches to be the same list, and compares the parameters and indices,
+    the two returns and the scrutinees. The cached binder names are not
+    compared at all: both caches are alpha equal to the declared predicate
+    context, hence to each other. *)
+| ViewCaseFrame : forall ci p c brs ci' p' c' brs' md id,
+    t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
+    ci' = ci -> p'.(puinst) = p.(puinst) -> p'.(psort) = p.(psort) ->
+    brs' = brs ->
+    declared_inductive Σ ci.(ci_ind) md id ->
+    conversion_view Γ A t u
 (** Two projection nodes of the same field: the stored PARAMETERS are walked
     along the declared parameter context and the scrutinees are compared. *)
 | ViewProjection : forall p inst pars ps c p' inst' pars' ps' c' md id cd pd,
@@ -258,6 +272,7 @@ Arguments ViewRecord {Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCaseFrame {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProjection {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConst {Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewFix {Γ A t u} _ _ _ _ _ _ _ _.
@@ -359,14 +374,23 @@ Definition congruence_case Γ A ci p c brs ci' p' c' brs' :
     conversion_view Γ A (tCase ci p c brs) (tCase ci' p' c' brs').
 Proof.
   destruct (eqb ci' ci) eqn:einfo; [|exact ViewDeep].
-  destruct (eqb (pred_frame p') (pred_frame p)) eqn:eframe; [|exact ViewDeep].
-  destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
-    [|exact ViewDeep].
   destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup;
     [|exact ViewDeep].
-  refine (ViewCase ci p c brs ci' p' c' brs' md id eq_refl eq_refl
-    (eqb_eq _ _ einfo) (eqb_eq _ _ eframe) (eqb_eq _ _ ebranches) _).
-  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+  assert (declared : declared_inductive Σ ci.(ci_ind) md id).
+  { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
+  destruct (eqb (pred_frame p') (pred_frame p)) eqn:eframe.
+  - destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
+      [|exact ViewDeep].
+    exact (ViewCase ci p c brs ci' p' c' brs' md id eq_refl eq_refl
+      (eqb_eq _ _ einfo) (eqb_eq _ _ eframe) (eqb_eq _ _ ebranches) declared).
+  - (* the frames differ: the parameters are walked instead, which moves the
+       predicate's context, so the branches have to be the same list *)
+    destruct (eqb p'.(puinst) p.(puinst)) eqn:einst; [|exact ViewDeep].
+    destruct (eqb p'.(psort) p.(psort)) eqn:esorts; [|exact ViewDeep].
+    destruct (eqb brs' brs) eqn:ebrs; [|exact ViewDeep].
+    exact (ViewCaseFrame ci p c brs ci' p' c' brs' md id eq_refl eq_refl
+      (eqb_eq _ _ einfo) (eqb_eq _ _ einst) (eqb_eq _ _ esorts)
+      (eqb_eq _ _ ebrs) declared).
 Defined.
 
 Definition congruence_proj Γ A p inst pars ps c p' inst' pars' ps' c' :
@@ -929,6 +953,8 @@ Proof.
      declared instances telescopes
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eframe ebranches
      declared
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts ebrs
+     declared
     |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
      family einst declared sorts ws'
     |knc inst knc' inst' decl left_eq right_eq family declared instances
@@ -1108,11 +1134,13 @@ Proof.
         (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
         (case_telescope_wf wfΣ declared ht)
         (case_parameters wfΣ declared ht)
-        (case_right_parameters wfΣ einfo eframe declared hu)) as [indices|];
+        (case_right_parameters wfΣ einfo (pred_frame_inst eframe) declared hu))
+        as [indices|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee_moved wfΣ einfo eframe declared ht hu
+        (case_right_scrutinee_moved wfΣ einfo (pred_frame_inst eframe)
+          declared ht hu
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices))
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
@@ -1141,6 +1169,39 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (case_node_conversion wfΣ einfo eframe
         declared ht hu indices scrutinees returns branches)).
+  - (* congruence: the two predicates' PARAMETERS differ, which moves their
+       contexts; the branches are the same list *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_telescope Γ
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (S #|List.rev (ind_telescope md id p.(puinst))|)
+        (List.rev (ind_telescope md id p.(puinst)))
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (case_telescope_wf wfΣ declared ht)
+        (case_parameters wfΣ declared ht)
+        (case_right_parameters wfΣ einfo einst declared hu)) as [indices|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (case_scrutinee wfΣ declared ht)
+        (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
+            indices))
+        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
+        p.(psort) p.(preturn) p'.(preturn)
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (fun e => case_returns_refl wfΣ e declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
+        (case_return_sorting wfΣ declared ht)) as [returns|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
+        ebrs declared ht hu indices scrutinees returns)).
   - (* congruence: walk a projection's parameters, then its scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
@@ -1338,6 +1399,7 @@ Arguments ViewRecord {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCaseFrame {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProjection {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConst {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewFix {cf Σ Γ A t u} _ _ _ _ _ _ _ _.
