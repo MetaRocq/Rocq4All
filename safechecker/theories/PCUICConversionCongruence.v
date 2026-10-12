@@ -33,14 +33,17 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICBranchInstantiation PCUICIrrelevantIota PCUICAnnotatedSpine
   PCUICGlobalEnv
   PCUICAnnotatedTypingBoundary
-  PCUICOnFreeVars PCUICSigmaCalculus
+  PCUICOnFreeVars PCUICSigmaCalculus PCUICAnnotatedTypingUnique
+  PCUICCaseInstantiation PCUICAnnotatedCumulTyping
   PCUICEquality.
+From MetaRocq.SafeChecker Require Import PCUICCaseParameters.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp PCUICWeakeningEnvTyp
   PCUICClosedTyp
   PCUICSubstCongr
   PCUICWeakeningTyp
   PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICInstConv
+  PCUICUnivSubstitutionConv
   PCUICAlphaCase PCUICComputationalNormalComparison
   PCUICComputationalNormalCertification PCUICComputationalNormalSound
   PCUICDeepNormal PCUICNormalForms PCUICNormalInjectivity PCUICNormalSound
@@ -1552,6 +1555,38 @@ Proof.
   apply cumul_Sym. exact cbetaR.
 Qed.
 
+
+(** The arguments of two convertible saturated inductive nodes, compared along
+    the declared telescope. This is the INJECTIVITY the view assumes, read at
+    an inductive node: a conversion of two weak head normal types that are
+    both sorted agrees on the type constructor, and for an inductive node that
+    agreement IS the walk over the arguments. *)
+Definition ind_node_conv_walk (w : wf Σ) {Γ ind u args args' md id s s'}
+    (hd : declared_inductive Σ ind md id)
+    (hL : typing Σ Γ (tInd ind u args) (tSort s))
+    (hR : typing Σ Γ (tInd ind u args') (tSort s'))
+    (hconv : cumulSpec0 typing Σ Γ Conv
+      (tInd ind u args) (tInd ind u args') (tSort s)) :
+    ∥ cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ
+        args args' (List.rev (ind_telescope md id u)) ∥.
+Proof.
+  destruct hInj as [inj].
+  pose proof (agreement := inj Γ Conv (tInd ind u args) (tInd ind u args')
+    s s' s (PCUICNormalCertificate.TypingCertificates.dn_whnf_ind Σ Γ ind u args)
+    (PCUICNormalCertificate.TypingCertificates.dn_whnf_ind Σ Γ ind u args') hL hR hconv).
+  apply sq. depelim agreement.
+  - assert (he : mdecl = md /\ idecl = id).
+    { pose proof hd as h1. pose proof d as h2.
+      unshelve eapply declared_inductive_to_gen in h1; tea.
+      unshelve eapply declared_inductive_to_gen in h2; tea.
+      destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+    destruct he as [-> ->]. exact c2.
+  - exfalso. now eapply deep_whne_not_ind.
+Qed.
+
+
+
+
 (** *** The same two branch types, when the RETURN is NOT dependent
 
     The one input the shape above waits on is the relation between the two
@@ -2373,6 +2408,22 @@ Proof.
   exact (match hside with case_side_info _ _ cu _ _ _ _ _ _ _ _ _ => cu end).
 Qed.
 
+(** The parameters alone, split off the walk the node carries. *)
+Definition case_parameters_only {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ ctx_inst (typing Σ) Γ p.(pparams)
+        (List.rev (subst_instance p.(puinst) md.(ind_params))) ∥.
+Proof.
+  destruct (case_parameters hd ht) as [full]. destruct (case_npars hd ht) as [hnp].
+  apply sq.
+  rw /ind_telescope subst_instance_app_ctx /app_context rev_app_distr in full.
+  destruct (ctx_inst_app_inv full) as [dom _].
+  rw context_assumptions_rev context_assumptions_subst_instance hnp
+    (firstn_app_left _ _ _ eq_refl) in dom.
+  exact dom.
+Qed.
+
 (** The two predicate contexts, related. The right node's instance is the
     left's, so the two contexts instantiate ONE declared context with two
     parameter blocks, and the relation is the one the walk gives. *)
@@ -2491,6 +2542,519 @@ Proof.
     (eq_rect _ (fun Δ => wf_local Σ (Γ ,,, Δ)) wR _ (case_branch_context_eq aR))).
 Qed.
 
+(** *** The two spines, related, with no restriction on the RETURN
+
+    The branch's spine is the SAME shape as the node's: the constructor's
+    indices and then the constructor's node, instantiating the predicate
+    context lifted past the branch's own context. And the lifted predicate
+    context IS the predicate context of the predicate whose parameters are
+    lifted ([lift_recovered_predicate_context]). So the relation between the
+    two spines is what [case_predicate_conv_subslet] proves for a node,
+    applied in the BRANCH's context to those two lifted predicates, with the
+    constructor's node for the scrutinee.
+
+    Three of its premises are the branch's own data. The side conditions are
+    the node's, with the parameters lifted and the constructor's indices for
+    the node's ([lifted_side_conditions]). The constructor's node is typed at
+    the lifted predicate's own conclusion, which the spine's split reports
+    ([predicate_spine_subst_split]), so the branch type's sorting is what
+    types it. And the walk comparing the two spines along the DECLARED
+    telescope is read off the two conclusions' conversion by the INJECTIVITY
+    the view already assumes: a conversion of two saturated inductive nodes
+    agrees on their arguments, which is [dtca_Ind]. *)
+Definition branch_indices (ind : inductive) md (p : predicate term) cd :
+    list term :=
+  map (subst (List.rev p.(pparams)) #|cd.(cstr_args)|)
+    (map (expand_lets_k (subst_instance p.(puinst) md.(ind_params))
+            #|cd.(cstr_args)|)
+      (map (subst_instance p.(puinst)) cd.(cstr_indices))).
+
+Definition branch_node (ind : inductive) (p : predicate term) k cd : term :=
+  tConstruct ind k p.(puinst)
+    (map (lift0 #|cd.(cstr_args)|) p.(pparams) ++ to_extended_list cd.(cstr_args)).
+
+Lemma branch_type_spine_args_split ind md (p : predicate term) k cd :
+  branch_type_spine_args ind md p k cd
+  = branch_indices ind md p cd ++ [branch_node ind p k cd].
+Proof. reflexivity. Qed.
+
+Definition lifted_predicate (n : nat) (p : predicate term) (indices : list term) :
+    predicate term :=
+  {| pparams := map (lift0 n) p.(pparams); puinst := p.(puinst);
+     pcontext := p.(pcontext); psort := p.(psort); pindices := indices;
+     preturn := p.(preturn) |}.
+
+Lemma lifted_predicate_context (w : wf Σ) {ci : case_info} {md id}
+    {p : predicate term} {n indices}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (shape : wf_predicate md id p) :
+  case_predicate_context ci.(ci_ind) md id (lifted_predicate n p indices)
+  = lift_context n 0 (case_predicate_context ci.(ci_ind) md id p).
+Proof. rw (lift_recovered_predicate_context w n hd shape). reflexivity. Qed.
+
+Lemma lifted_side_conditions (w : wf Σ) {Γ Δ} {ci : case_info} {md id p cd}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (hside : case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p
+      p.(psort) md id p.(pindices) (case_predicate_context ci.(ci_ind) md id p))
+    (hwΔ : wf_local Σ (Γ ,,, Δ))
+    (walk : ctx_inst (typing Σ) (Γ ,,, Δ)
+      (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+        ++ branch_indices ci.(ci_ind) md p cd)
+      (List.rev (ind_telescope md id p.(puinst))))
+    (hwfptel : wf_local Σ (Γ ,,, Δ ,,, lift_context #|cd.(cstr_args)| 0
+      (case_predicate_context ci.(ci_ind) md id p))) :
+  case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ (Γ ,,, Δ) ci
+    (lifted_predicate #|cd.(cstr_args)| p (branch_indices ci.(ci_ind) md p cd))
+    p.(psort) md id (branch_indices ci.(ci_ind) md p cd)
+    (case_predicate_context ci.(ci_ind) md id
+      (lifted_predicate #|cd.(cstr_args)| p
+        (branch_indices ci.(ci_ind) md p cd))).
+Proof.
+  destruct hside as [enp shape cu wfpctx cache elim rel inst cofin eta eidx es].
+  assert (shape' : wf_predicate md id
+    (lifted_predicate #|cd.(cstr_args)| p (branch_indices ci.(ci_ind) md p cd))).
+  { destruct shape as [epars enames]. split; [|exact enames].
+    cbn. rw length_map. exact epars. }
+  assert (wfpctx' : wf_local Σ (Γ ,,, Δ ,,, case_predicate_context ci.(ci_ind)
+    md id (lifted_predicate #|cd.(cstr_args)| p
+      (branch_indices ci.(ci_ind) md p cd)))).
+  { rw (lifted_predicate_context w hd shape). exact hwfptel. }
+  exact (case_side_info _ _ _ _ _ _ _ _ _ _ _
+    enp shape' cu wfpctx' cache elim rel walk cofin eta eq_refl es).
+Qed.
+
+(** The branch's context is as long as the constructor's arguments. *)
+Lemma case_branch_length {ci : case_info} {md p cd br}
+    (alphaL : eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd)) :
+  #|case_branch_context ci.(ci_ind) md p (forget_types br.(bcontext)) cd|
+  = #|cd.(cstr_args)|.
+Proof.
+  rw (case_branch_context_eq alphaL) /inst_case_branch_context
+    inst_case_context_length.
+  pose proof (All2_length alphaL) as lengths.
+  rw cstr_branch_context_length in lengths. exact lengths.
+Qed.
+
+(** In the branch's own context, the constructor's node type: the inductive at
+    the LIFTED parameters and the constructor's indices, which is the declared
+    conclusion under the parameters' substitution. Its own walk along the
+    declared telescope is what the lifted predicate's side conditions ask
+    for. *)
+Definition branch_conclusion_data (w : wf Σ) {Γ ci p c brs md id T k cd br}
+    (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (alphaL : ∥ eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd) ∥)
+    (hwfL : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd) ∥) :
+    ∥ (typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+          (forget_types br.(bcontext)) cd)
+        (tInd ci.(ci_ind) p.(puinst)
+          (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+            ++ branch_indices ci.(ci_ind) md p cd))
+        (tSort id.(ind_sort)@[p.(puinst)]))
+      × ctx_inst (typing Σ) (Γ ,,, case_branch_context ci.(ci_ind) md p
+          (forget_types br.(bcontext)) cd)
+          (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+            ++ branch_indices ci.(ci_ind) md p cd)
+          (List.rev (ind_telescope md id p.(puinst))) ∥.
+Proof.
+  destruct (case_parameters_only (proj1 hd) ht) as [pars].
+  destruct (case_instance_consistent (proj1 hd) ht) as [cu].
+  destruct (case_node_data (proj1 hd) ht) as [[_ [hc _]]].
+  destruct alphaL as [aL]. destruct hwfL as [wL].
+  pose proof (wfΓ := typing_wf_local hc).
+  pose proof (canonical := recovered_branch_conclusion w wfΓ hd cu pars).
+  assert (hmove : cumul_ctx Σ
+    (Γ ,,, case_branch_context ci.(ci_ind) md p (forget_types br.(bcontext)) cd)
+    (Γ ,,, inst_case_context p.(pparams) p.(puinst)
+      (cstr_branch_context ci.(ci_ind) md cd))).
+  { apply conv_ctx_cumul_ctx. rw (case_branch_context_eq aL).
+    apply alpha_names_cc; [apply inst_case_context_alpha; exact aL|].
+    rw -(case_branch_context_eq aL). exact wL. }
+  pose proof (moved := context_cumulativity_typing (wfΣ := w) hmove wL canonical).
+  apply sq. split; [exact moved|].
+  destruct (typing_ind_args moved _ _ _ eq_refl) as [md' [id' [hd' [cu' walk]]]].
+  assert (he : md' = md /\ id' = id).
+  { pose proof (proj1 hd) as h1. pose proof hd' as h2.
+    unshelve eapply declared_inductive_to_gen in h1; tea.
+    unshelve eapply declared_inductive_to_gen in h2; tea.
+    destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+  destruct he as [-> ->]. exact walk.
+Qed.
+
+(** The constructor's node, typed at the LIFTED predicate's own conclusion.
+    The branch type's sorting gives the spine's walk, the spine's split says
+    which declaration the last argument fills and what its type substitutes
+    to, and the last argument of the walk is the node. *)
+Definition branch_node_typing (w : wf Σ) {Γ} {ci : case_info}
+    {md id p c brs T k cd br}
+    (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (alphaL : ∥ eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd) ∥)
+    (hwfL : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd) ∥)
+    (hwfptel : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd) ∥)
+    (hsortedL : ∥ typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd)
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_motive (case_predicate_context ci.(ci_ind) md id p) p) k cd).2
+      (tSort p.(psort)) ∥) :
+    ∥ typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd) (branch_node ci.(ci_ind) p k cd)
+        (tInd ci.(ci_ind) p.(puinst) (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+          ++ branch_indices ci.(ci_ind) md p cd)) ∥.
+Proof.
+  destruct (branch_conclusion_data w hd ht alphaL hwfL) as [[_ walkInd]].
+  destruct (case_node_data (proj1 hd) ht) as [[_ [hc [hside _]]]].
+  destruct (case_predicate_cache (proj1 hd) ht) as [cache].
+  destruct hwfL as [wL]. destruct hwfptel as [wptel].
+  destruct hsortedL as [sortL].
+  pose proof (side := lifted_side_conditions w (proj1 hd) hside wL walkInd wptel).
+  pose proof (shape := match hside with
+    case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end).
+  pose proof (cu := match hside with
+    case_side_info _ _ c0 _ _ _ _ _ _ _ _ _ => c0 end).
+  (* the spine's walk, off the branch type's sorting *)
+  rw case_branch_type_snd in sortL.
+  assert (walkL : ctx_inst (typing Σ) (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd)
+    (branch_type_spine_args ci.(ci_ind) md p k cd)
+    (List.rev (case_branch_spine_tel ci.(ci_ind) md id p cd))).
+  { eapply ctx_inst_of_app_spine;
+      [exact (branch_type_spine_arity w hd cache)|exact sortL]. }
+  (* what the split says about the last declaration *)
+  destruct (predicate_spine_subst_split (wfΣ := w) wL (proj1 hd)
+    (match side with case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end)
+    cu (match side with case_side_info _ _ _ wp _ _ _ _ _ _ _ _ => wp end)
+    cache walkInd)
+    as [na [sd [ty [Δidx [sind [esplit [hcsidx [hciidx [hsubidx [halpha hty]]]]]]]]]].
+  (* so the walk's last argument is the node, at that type *)
+  rw /case_branch_spine_tel
+    -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+        (indices := branch_indices ci.(ci_ind) md p cd) w (proj1 hd) shape)
+    in walkL.
+  rw esplit /= in walkL.
+  destruct (ctx_inst_app_inv walkL) as [dom rest].
+  rw context_assumptions_rev
+    (context_subst_assumptions_length hcsidx)
+    /branch_type_spine_args
+    (firstn_app_left _ _ _ eq_refl) (skipn_all_app_eq _ _ _ eq_refl) in dom, rest.
+  cbn in rest. depelim rest.
+  rw (context_subst_fun (ctx_inst_context_subst dom) hcsidx) hty in t0.
+  exact (sq t0).
+Qed.
+
+(** The two constructor NODES, compared. Their parameters are the two
+    parameter blocks lifted past the branch's context, so the parameters' own
+    comparisons lift ([cmp_at_lift]); their arguments are the branch context's
+    own variables, the same term on both sides. The congruence reports the
+    conversion at the DECLARED conclusion, and the node is typed at that and
+    at the lifted predicate's conclusion both, so unicity of typing retypes
+    it. *)
+Definition branch_node_conv (w : wf Σ) {Γ} {ci : case_info}
+    {md id p p' c c' brs brs' T k cd br}
+    (einst : p'.(puinst) = p.(puinst))
+    (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (alphaL : ∥ eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd) ∥)
+    (hwfL : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd) ∥)
+    (elenb : #|case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd| = #|cd.(cstr_args)|)
+    (nodeL : ∥ typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd) (branch_node ci.(ci_ind) p k cd)
+        (tInd ci.(ci_ind) p.(puinst) (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+          ++ branch_indices ci.(ci_ind) md p cd)) ∥) :
+    ∥ cumulSpec0 typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd) Conv
+        (branch_node ci.(ci_ind) p k cd) (branch_node ci.(ci_ind) p' k cd)
+        (tInd ci.(ci_ind) p.(puinst) (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+          ++ branch_indices ci.(ci_ind) md p cd)) ∥.
+Proof.
+  destruct (branch_conclusion_data w hd ht alphaL hwfL) as [[hIndL _]].
+  destruct (case_instance_consistent (proj1 hd) ht) as [cu].
+  destruct (case_instance_consistent (proj1 hd) hu) as [cu'].
+  destruct (case_parameters_only (proj1 hd) hu) as [parsR].
+  destruct (case_npars (proj1 hd) ht) as [hnpL].
+  destruct (case_npars (proj1 hd) hu) as [hnpR].
+  destruct indices as [hargs]. destruct hwfL as [wL]. destruct nodeL as [hnodeL].
+  pose proof (hall := cumul_ctx_inst_All2 hargs).
+  assert (elenp : #|p.(pparams)| = #|p'.(pparams)|)
+    by (rw -hnpL -hnpR; reflexivity).
+  destruct (All2_app_inv _ _ _ _ _ _ _ elenp hall) as [hpars _].
+  assert (hcmp : All2 (cmp_at (Σ := Σ)
+      (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd))
+    (map (lift0 #|cd.(cstr_args)|) p.(pparams) ++ to_extended_list cd.(cstr_args))
+    (map (lift0 #|cd.(cstr_args)|) p'.(pparams) ++ to_extended_list cd.(cstr_args))).
+  { apply All2_app.
+    - rw -elenb. apply All2_map. eapply All2_impl; [exact hpars|].
+      intros a a' [A0 [conv [hta hta']]].
+      exact (cmp_at_lift (wfΣ := w) wL hta conv).
+    - apply All2_same. intro a. exact cmp_at_refl. }
+  assert (known : All (fun a => ∑ A0, typing Σ
+      (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd) a A0)
+    (map (lift0 #|cd.(cstr_args)|) p'.(pparams) ++ to_extended_list cd.(cstr_args))).
+  { rw -elenb. apply All_app_inv.
+    - exact (lift_typed_certificates w _ wL (ctx_inst_args_typed parsR)).
+    - exact (to_extended_list_typed _ cd.(cstr_args) (eq_sym elenb) wL). }
+  pose proof (walkL := typed_constructor_arguments w hd hnodeL).
+  pose proof (walk2 := ctx_inst_cmp_at_typed (wfΣ := w) walkL known hcmp).
+  apply sq.
+  eapply cumul_Cumul.
+  - eapply cumul_Construct;
+      [exact wL|exact hd|exact cu|exact cu'
+      |exact (instance_comparison_refl einst)|].
+    eapply cumul_ctx_inst_impl; [exact walk2|]. intros a a' A0 cc. exact cc.1.
+  - exact hIndL.
+  - apply cumul_Sym.
+    exact (ComputationalSoundness.chain_comparison_at_sort w
+      (typing_unique w _ _ _ _ hnodeL
+      (type_Construct Σ _ ci.(ci_ind) k p.(puinst) _ md id cd wL hd cu walkL))
+      hIndL).
+Qed.
+
+(** And the two spines, related, with the RETURN left free. Everything the
+    node's own proof asks for is here: the two lifted predicates' side
+    conditions, the constructor's node for each scrutinee, the walk comparing
+    the two spines along the declared telescope, which INJECTIVITY reads off
+    the two conclusions' conversion, and the two nodes' own conversion. *)
+Definition case_branch_spine_params (w : wf Σ) {Γ} {ci : case_info}
+    {md id p p' c c' brs brs' T k cd br br'}
+    (einst : p'.(puinst) = p.(puinst))
+    (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (alphaL : ∥ eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd) ∥)
+    (alphaR : ∥ eq_context_upto_names br'.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd) ∥)
+    (hwfL : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd) ∥)
+    (hwfR : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p'
+      (forget_types br'.(bcontext)) cd) ∥)
+    (hwfptelL : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd) ∥)
+    (hwfptelR : ∥ wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p'
+      (forget_types br'.(bcontext)) cd
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p' cd) ∥)
+    (hsortedL : ∥ typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd)
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_motive (case_predicate_context ci.(ci_ind) md id p) p) k cd).2
+      (tSort p.(psort)) ∥)
+    (hsortedR : ∥ typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p'
+        (forget_types br'.(bcontext)) cd)
+      (case_branch_type ci.(ci_ind) md id p' br'
+        (case_motive (case_predicate_context ci.(ci_ind) md id p') p') k cd).2
+      (tSort p'.(psort)) ∥) :
+    ∥ (conv_ctx Σ
+         (Γ ,,, case_branch_context ci.(ci_ind) md p
+           (forget_types br.(bcontext)) cd
+           ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
+         (Γ ,,, case_branch_context ci.(ci_ind) md p
+           (forget_types br.(bcontext)) cd
+           ,,, case_branch_spine_tel ci.(ci_ind) md id p' cd))
+      × (forall τL τR,
+        make_context_subst (List.rev (case_branch_spine_tel ci.(ci_ind) md id p cd))
+          (branch_type_spine_args ci.(ci_ind) md p k cd) [] = Some τL ->
+        make_context_subst (List.rev (case_branch_spine_tel ci.(ci_ind) md id p' cd))
+          (branch_type_spine_args ci.(ci_ind) md p' k cd) [] = Some τR ->
+        conv_subslet2 (Σ := Σ)
+          (Γ ,,, case_branch_context ci.(ci_ind) md p
+            (forget_types br.(bcontext)) cd) τL τR
+          (case_branch_spine_tel ci.(ci_ind) md id p cd)
+          (case_branch_spine_tel ci.(ci_ind) md id p' cd)) ∥.
+Proof.
+  destruct (case_branch_ctx_conv (k := k) (cd := cd) einst hd alphaL alphaR
+    hwfL hwfR ht hu indices) as [ccb].
+  destruct (branch_node_typing w hd ht alphaL hwfL hwfptelL hsortedL) as [nodeL].
+  destruct (branch_node_typing w hd hu alphaR hwfR hwfptelR hsortedR) as [nodeR].
+  destruct (branch_conclusion_data w hd ht alphaL hwfL) as [[hIndL walkIndL]].
+  destruct (branch_conclusion_data w hd hu alphaR hwfR) as [[hIndR _]].
+  destruct (case_node_data (proj1 hd) ht) as [[_ [hcL [hsideL _]]]].
+  destruct (case_node_data (proj1 hd) hu) as [[_ [_ [hsideR _]]]].
+  destruct (case_npars (proj1 hd) ht) as [hnpL].
+  destruct (case_npars (proj1 hd) hu) as [hnpR].
+  destruct (case_instance_consistent (proj1 hd) ht) as [cu].
+  destruct (case_instance_consistent (proj1 hd) hu) as [cu'].
+  pose proof (aLc := alphaL).
+  destruct aLc as [aL0].
+  pose proof (nconv := branch_node_conv w einst hd ht hu indices alphaL hwfL
+    (case_branch_length (p := p) (md := md) aL0) (sq nodeL)).
+  destruct indices as [hargs]. destruct alphaL as [aL]. destruct alphaR as [aR].
+  destruct hwfL as [wL]. destruct hwfR as [wR].
+  destruct hwfptelL as [wptelL]. destruct hwfptelR as [wptelR].
+  destruct nconv as [nodeConv].
+  pose proof (wfΓ := typing_wf_local hcL).
+  pose proof (elenb := case_branch_length (p := p) (md := md) aL).
+  assert (euinst : cmp_universe_instance (compare_universe Σ Conv)
+    p.(puinst) p'.(puinst)) by exact (instance_comparison_refl einst).
+  (* the right side's data, read in the LEFT branch context *)
+  pose proof (hIndR' := context_cumulativity_typing (wfΣ := w)
+    (conv_ctx_cumul_ctx ccb) wL hIndR).
+  pose proof (nodeR' := context_cumulativity_typing (wfΣ := w)
+    (conv_ctx_cumul_ctx ccb) wL nodeR).
+  destruct (case_return (proj1 hd) hu) as [hretR].
+  pose proof (wptelR' := weakening_wf_local_eq (wfΣ := w)
+    (Γ' := case_predicate_context ci.(ci_ind) md id p')
+    (typing_wf_local hretR) wL (eq_sym elenb)).
+  destruct (typing_ind_args hIndR' _ _ _ eq_refl)
+    as [md' [id' [hdR [cuR walkIndR]]]].
+  assert (heR : md' = md /\ id' = id).
+  { pose proof (proj1 hd) as h1. pose proof hdR as h2.
+    unshelve eapply declared_inductive_to_gen in h1; tea.
+    unshelve eapply declared_inductive_to_gen in h2; tea.
+    destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+  destruct heR as [-> ->].
+  (* the two conclusions' conversion, from the parameters' substitutions *)
+  destruct (alpha_case_params_conv_subslet (wfΣ := w) wfΓ (proj1 hd) cu cu'
+    euinst hnpL hnpR hargs) as [sp [sp' [hsp [hsp' hsubp]]]].
+  rw einst in hsp'. rw einst in hsubp.
+  pose proof (hconvCanon := reconstructed_branch_conclusion_conversion_sub w
+    wfΓ hd cu hnpL hsp hsp' hsubp).
+  assert (hconv : cumulSpec0 typing Σ
+    (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd) Conv
+    (tInd ci.(ci_ind) p.(puinst)
+      (map (lift0 #|cd.(cstr_args)|) p.(pparams)
+        ++ branch_indices ci.(ci_ind) md p cd))
+    (tInd ci.(ci_ind) p.(puinst)
+      (map (lift0 #|cd.(cstr_args)|) p'.(pparams)
+        ++ branch_indices ci.(ci_ind) md p' cd))
+    (tSort id.(ind_sort)@[p.(puinst)])).
+  { rw /branch_indices einst.
+    eapply context_cumulativity_cumulSpec0; [|exact wL|exact hconvCanon].
+    apply conv_ctx_cumul_ctx. rw (case_branch_context_eq aL).
+    apply alpha_names_cc; [apply inst_case_context_alpha; exact aL|].
+    rw -(case_branch_context_eq aL). exact wL. }
+  (* which injectivity turns into the walk comparing the two spines *)
+  pose proof (hIndR'' := hIndR'). rw einst in hIndR''.
+  destruct (ind_node_conv_walk w (proj1 hd) hIndL hIndR'' hconv) as [hplain].
+  pose proof (hargs2 := cumul_ctx_inst_impl
+    (cumul' := typed_cumul (Σ := Σ)) hplain
+    (fun a a' A0 cc => (cc, cumul_typing w _ Conv a a' A0 cc))).
+  (* the two lifted predicates' side conditions *)
+  pose proof (sideL := lifted_side_conditions w (proj1 hd) hsideL wL walkIndL
+    wptelL).
+  pose proof (sideR := lifted_side_conditions w (proj1 hd) hsideR wL walkIndR
+    wptelR').
+  (* and the node's own relation, at the lifted predicates *)
+  destruct (case_predicate_conv_subslet w wL (proj1 hd) sideL sideR nodeL
+    nodeR' euinst hargs2 nodeConv) as [sindL [sindR [hcsL [hcsR hsubs]]]].
+  (* and the two lifted predicate contexts, related by the same walk *)
+  destruct (case_predicate_cache (proj1 hd) ht) as [cache].
+  destruct (case_predicate_cache (proj1 hd) hu) as [cache'].
+  assert (hnpl : context_assumptions md.(ind_params)
+    = #|map (lift0 #|cd.(cstr_args)|) p.(pparams)|) by (rw length_map; exact hnpL).
+  assert (hnpl' : context_assumptions md.(ind_params)
+    = #|map (lift0 #|cd.(cstr_args)|) p'.(pparams)|)
+    by (rw length_map; exact hnpR).
+  destruct (alpha_case_params_conv_subslet (wfΣ := w) wL (proj1 hd) cu cu'
+    euinst hnpl hnpl' hargs2) as [spl [spl' [hspl [hspl' hsubpl]]]].
+  pose proof (halll := cumul_ctx_inst_All2 hargs2).
+  assert (elenl : #|map (lift0 #|cd.(cstr_args)|) p.(pparams)|
+    = #|map (lift0 #|cd.(cstr_args)|) p'.(pparams)|)
+    by (rw -hnpl -hnpl'; reflexivity).
+  destruct (All2_app_inv _ _ _ _ _ _ _ elenl halll) as [hparsl0 _].
+  assert (hparsl : All2 (fun a a' => ∑ A0,
+      (Σ ;;; Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd |- a : A0)
+      × cumulSpec0 typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd) Conv a a' A0)
+    (map (lift0 #|cd.(cstr_args)|) p.(pparams))
+    (map (lift0 #|cd.(cstr_args)|) p'.(pparams))).
+  { eapply All2_impl; [exact hparsl0|]. intros a a' (A0 & c0 & hl & _).
+    exists A0. exact (hl, c0). }
+  pose proof (epcl := case_predicate_context_eq (ci := ci.(ci_ind)) (mdecl := md)
+    (idecl := id) (p := lifted_predicate #|cd.(cstr_args)| p
+      (branch_indices ci.(ci_ind) md p cd)) cache).
+  pose proof (epcl' := case_predicate_context_eq (ci := ci.(ci_ind)) (mdecl := md)
+    (idecl := id) (p := lifted_predicate #|cd.(cstr_args)| p'
+      (branch_indices ci.(ci_ind) md p' cd)) cache').
+  pose proof (shapeL0 := match hsideL with
+    case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end).
+  pose proof (shapeR0 := match hsideR with
+    case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end).
+  assert (wptelLc : wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd
+      ,,, PCUICCases.inst_case_predicate_context
+            (lifted_predicate #|cd.(cstr_args)| p
+              (branch_indices ci.(ci_ind) md p cd)))).
+  { rw -epcl (lifted_predicate_context (ci := ci) w (proj1 hd) shapeL0).
+    exact wptelL. }
+  assert (wptelRc : wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd
+      ,,, PCUICCases.inst_case_predicate_context
+            (lifted_predicate #|cd.(cstr_args)| p'
+              (branch_indices ci.(ci_ind) md p' cd)))).
+  { rw -epcl' (lifted_predicate_context (ci := ci) w (proj1 hd) shapeR0).
+    exact wptelR'. }
+  pose proof (ccp0 := alpha_predicate_ctx_cc_names (wfΣ := w)
+    (Γ := Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd)
+    (ind := ci.(ci_ind)) (md := md) (id := id)
+    (u := p.(puinst)) (v := p'.(puinst))
+    (pars := map (lift0 #|cd.(cstr_args)|) p.(pparams))
+    (pars' := map (lift0 #|cd.(cstr_args)|) p'.(pparams))
+    (sp := spl) (sp' := spl')
+    (pctx := p.(pcontext)) (pctx' := p'.(pcontext))
+    wL (proj1 hd) cu cu' euinst hnpl hnpl' hspl hspl' hsubpl hparsl
+    cache cache' wptelLc wptelRc).
+  assert (ccp : conv_ctx Σ
+    (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
+    (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p' cd)).
+  { rw /case_branch_spine_tel
+      -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+          (indices := branch_indices ci.(ci_ind) md p cd) w (proj1 hd) shapeL0)
+      -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+          (indices := branch_indices ci.(ci_ind) md p' cd) w (proj1 hd) shapeR0)
+      epcl epcl'.
+    exact ccp0. }
+  apply sq. split; [exact ccp|]. intros τL τR hmL hmR.
+  pose proof (hcτL := make_context_subst_spec _ _ _ hmL).
+  pose proof (hcτR := make_context_subst_spec _ _ _ hmR).
+  rw List.rev_involutive in hcτL. rw List.rev_involutive in hcτR.
+  pose proof (shapeL := match hsideL with
+    case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end).
+  pose proof (shapeR := match hsideR with
+    case_side_info _ wp _ _ _ _ _ _ _ _ _ _ => wp end).
+  rw /case_branch_spine_tel
+    -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+        (indices := branch_indices ci.(ci_ind) md p cd) w (proj1 hd) shapeL)
+    in hcτL.
+  rw /case_branch_spine_tel
+    -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+        (indices := branch_indices ci.(ci_ind) md p' cd) w (proj1 hd) shapeR)
+    in hcτR.
+  rw /case_branch_spine_tel
+    -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+        (indices := branch_indices ci.(ci_ind) md p cd) w (proj1 hd) shapeL)
+    -(lifted_predicate_context (ci := ci) (n := #|cd.(cstr_args)|)
+        (indices := branch_indices ci.(ci_ind) md p' cd) w (proj1 hd) shapeR).
+  rw (context_subst_fun hcτL hcsL) (context_subst_fun hcτR hcsR).
+  exact hsubs.
+Qed.
+
 (** The right node's return, read in the LEFT node's predicate context: the
     two contexts are convertible, which is all a typing needs to move. *)
 Definition case_right_return_frame {Γ ci ci' p p' c c' brs brs' md id T}
@@ -2599,6 +3163,81 @@ Definition case_node_moved {Γ ci ci' p' c' brs' T} (einfo : ci' = ci)
     (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥) :
     ∥ typing Σ Γ (tCase ci p' c' brs') T ∥.
 Proof. subst ci'. exact hu. Qed.
+
+(** The right branch's body, read at the LEFT branch's type, with the RETURN
+    left free: the two branch types are related by the spine relation that
+    injectivity gives, so nothing is asked of the motive. *)
+Definition branch_body_moved_dep {Γ} {ci : case_info}
+    {md id p p' c c' brs brs' T i cdecl br br'}
+    (einst : p'.(puinst) = p.(puinst)) (esorts : p'.(psort) = p.(psort))
+    (hd : ∥ declared_constructor Σ (ci.(ci_ind), i) md id cdecl ∥)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
+    (returns : ∥ cumulSpec0 typing Σ
+        (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+        p.(preturn) p'.(preturn) (tSort p.(psort)) ∥)
+    (judgeL : ∥ branch_judgement Γ ci md id p p.(psort)
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+      i cdecl br ∥)
+    (judgeR : ∥ branch_judgement Γ ci md id p' p'.(psort)
+      (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+      i cdecl br' ∥)
+    (h : ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p' br'
+          (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+          i cdecl).1)
+        br'.(bbody)
+        (case_branch_type ci.(ci_ind) md id p' br'
+          (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+          i cdecl).2 ∥) :
+    ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br
+          (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+          i cdecl).1)
+        br'.(bbody)
+        (case_branch_type ci.(ci_ind) md id p br
+          (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+          i cdecl).2 ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hd as [hdc].
+  pose proof (ccb := case_branch_ctx_conv (k := i) (cd := cdecl) einst hdc
+    (branch_body_typing judgeL).2.2 (branch_body_typing judgeR).2.2
+    (branch_context_wf judgeL) (branch_context_wf judgeR) ht hu indices).
+  destruct (case_return (proj1 hdc) ht) as [hretL].
+  destruct (case_return (proj1 hdc) hu) as [hretR].
+  pose proof (wfbL := branch_context_wf judgeL).
+  pose proof (wfbR := branch_context_wf judgeR).
+  pose proof (alL := (branch_body_typing judgeL).2.2).
+  pose proof (alR := (branch_body_typing judgeR).2.2).
+  pose proof (srtL := (branch_body_typing judgeL).2.1).
+  pose proof (srtR := (branch_body_typing judgeR).2.1).
+  destruct wfbL as [wL]. destruct wfbR as [wR].
+  destruct alL as [aL]. destruct alR as [aR].
+  pose proof (wptelL := weakening_wf_local_eq (wfΣ := w)
+    (Γ' := case_predicate_context ci.(ci_ind) md id p)
+    (typing_wf_local hretL) wL (eq_sym (case_branch_length (p := p) aL))).
+  pose proof (wptelR := weakening_wf_local_eq (wfΣ := w)
+    (Γ' := case_predicate_context ci.(ci_ind) md id p')
+    (typing_wf_local hretR) wR (eq_sym (case_branch_length (p := p') aR))).
+  destruct (case_branch_spine_params w einst hdc ht hu indices
+    (sq aL) (sq aR) (sq wL) (sq wR) (sq wptelL) (sq wptelR) srtL srtR)
+    as [[ccp hsub]].
+  destruct (case_predicate_length (proj1 hdc) ht) as [elenL].
+  destruct (case_predicate_length (proj1 hdc) hu) as [elenR].
+  destruct (case_predicate_cache (proj1 hdc) ht) as [cacheL].
+  destruct (case_predicate_cache (proj1 hdc) hu) as [cacheR].
+  destruct srtL as [sortL]. destruct srtR as [sortR].
+  destruct ccb as [ccb0]. destruct returns as [cret]. destruct h as [hbody].
+  apply sq.
+  pose proof (moved := context_cumulativity_typing (wfΣ := w)
+    (conv_ctx_cumul_ctx ccb0) wL hbody).
+  eapply type_Cumul; [exact moved|exact sortL|].
+  apply cumul_Sym.
+  exact (case_branch_type_params_conv w esorts (eq_trans elenR (eq_sym elenL))
+    hdc cacheL cacheR aL wL (conv_ctx_cumul_ctx ccb0) ccp hretL hretR cret
+    sortL sortR hsub).
+Qed.
 
 Definition case_frame_conversion {Γ ci p p' c c' brs brs' md id T}
     (einst : p'.(puinst) = p.(puinst)) (esorts : p'.(psort) = p.(psort))
