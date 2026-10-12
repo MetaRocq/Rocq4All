@@ -610,6 +610,28 @@ Example frame_body_congruence_skips_normalization
     (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** The same, with a DEPENDENT return: the return READS the predicate's
+    context, so nothing makes the two branch types the same term and they are
+    related only through the relation between the two spines, which the
+    injectivity the view assumes reads off the two constructor nodes' own
+    conclusions. *)
+Definition view_cell_dep_pred (a : term) : predicate term :=
+  {| pparams := [a]; pindices := []; psort := Sort.type1; puinst := [];
+     pcontext := [vass view_name Sort.type1 (tInd view_cell_ind [] [tRel 0])];
+     preturn := tInd view_cell_ind [] [tRel 0] |}.
+Example dependent_frame_body_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_dep_pred view_beta) (tRel 0)
+        [view_branch view_beta]) (tInd view_cell_ind [] [tRel 0]) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_dep_pred (tRel 0)) (tRel 0)
+        [view_branch (tRel 0)]) (tInd view_cell_ind [] [tRel 0]) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tInd view_cell_ind [] [tRel 0]) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two matches whose predicates differ in their PARAMETERS, by a beta step.
     The parameters build the predicate's CONTEXT, so the two contexts are no
     longer the same term: the walk over the parameters and indices relates

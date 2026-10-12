@@ -228,18 +228,13 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
 (** The same, with the branch BODIES walked as well. That needs the two branch
-    types related, which the parameters' difference leaves only convertible,
-    and the one shape where they are is a predicate whose RETURN reads nothing
-    of the predicate's context: the substituted return cannot then see which
-    spine was substituted. That is the common motive, and it is one boolean on
-    the return. *)
+    types related, which the parameters' difference leaves only convertible;
+    the relation holds, and what proves it is the INJECTIVITY this view already
+    assumes, read at the two constructor nodes' own conclusions. *)
 | ViewCaseFrameBody : forall ci p c brs ci' p' c' brs' md id,
     t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
     ci' = ci -> p'.(puinst) = p.(puinst) -> p'.(psort) = p.(psort) ->
     map bcontext brs' = map bcontext brs ->
-    on_free_vars
-      (fun j => #|case_predicate_context ci.(ci_ind) md id p| <=? j)
-      p'.(preturn) ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
 (** Two projection nodes of the same field: the stored PARAMETERS are walked
@@ -288,7 +283,7 @@ Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCaseFrame {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
-Arguments ViewCaseFrameBody {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCaseFrameBody {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProjection {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConst {Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewFix {Γ A t u} _ _ _ _ _ _ _ _.
@@ -411,12 +406,9 @@ Proof.
          nothing of the predicate's context *)
       destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
         [|exact ViewDeep].
-      destruct (on_free_vars
-        (fun j => #|case_predicate_context ci.(ci_ind) md id p| <=? j)
-        p'.(preturn)) eqn:nodep; [|exact ViewDeep].
       exact (ViewCaseFrameBody ci p c brs ci' p' c' brs' md id eq_refl eq_refl
         (eqb_eq _ _ einfo) (eqb_eq _ _ einst) (eqb_eq _ _ esorts)
-        (eqb_eq _ _ ebranches) nodep declared).
+        (eqb_eq _ _ ebranches) declared).
 Defined.
 
 Definition congruence_proj Γ A p inst pars ps c p' inst' pars' ps' c' :
@@ -899,16 +891,13 @@ End CaseBranches.
 
     The same lockstep walk, with the right body moved TWICE: the two branch
     contexts are convertible, which carries its typing, and the two branch
-    types are convertible, which retypes it. The second move is the one that
-    asks for the return to read nothing of the predicate's context. *)
+    types are convertible, which retypes it. The second relation is the one
+    injectivity gives, so the return is left free. *)
 Section CaseBranchesParams.
 Context (Γ : context) (ci : case_info) (md : mutual_inductive_body)
   (id : one_inductive_body) (p p' : predicate term) (c c' : term)
   (brs0 brs0' : list (branch term)) (A : term)
   (einst : p'.(puinst) = p.(puinst)) (esorts : p'.(psort) = p.(psort))
-  (nodep : on_free_vars
-    (fun j => #|case_predicate_context ci.(ci_ind) md id p| <=? j)
-    p'.(preturn))
   (ht : ∥ typing Σ Γ (tCase ci p c brs0) A ∥)
   (hu : ∥ typing Σ Γ (tCase ci p' c' brs0') A ∥)
   (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
@@ -950,8 +939,8 @@ Proof.
       (case_branch_type ci.(ci_ind) md id p br
         (case_motive (case_predicate_context ci.(ci_ind) md id p) p) n cdecl).2
       p.(psort) hbody
-      (branch_body_moved_params wfΣ einst esorts hdecl ht hu indices returns
-        nodep hjudge (all2i_head_squash hright).1
+      (branch_body_moved_dep wfΣ hInj einst esorts hdecl ht hu indices returns
+        hjudge (all2i_head_squash hright).1
         (branch_body_typing (all2i_head_squash hright).1).1)
       hsort) as [bodies|e no]; [|exact None].
     destruct (isconv_branches_params compare (S n) ctors brs brs' etail
@@ -1051,7 +1040,7 @@ Proof.
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts ebrs
      declared
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts
-     ebranches nodep declared
+     ebranches declared
     |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
      family einst declared sorts ws'
     |knc inst knc' inst' decl left_eq right_eq family declared instances
@@ -1332,7 +1321,7 @@ Proof.
         (case_return_sorting wfΣ declared ht)) as [returns|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       destruct (isconv_branches_params Γ ci md id p p' c c' brs brs' A
-        einst esorts nodep ht (case_node_moved einfo hu) indices returns
+        einst esorts ht (case_node_moved einfo hu) indices returns
         (fun Δ a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
         0 id.(ind_ctors) brs brs' ebranches
@@ -1541,7 +1530,7 @@ Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCaseFrame {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
-Arguments ViewCaseFrameBody {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCaseFrameBody {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProjection {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConst {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewFix {cf Σ Γ A t u} _ _ _ _ _ _ _ _.

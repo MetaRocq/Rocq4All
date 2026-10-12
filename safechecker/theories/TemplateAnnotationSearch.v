@@ -1,5 +1,5 @@
 (* Distributed under the terms of the MIT license. *)
-From MetaRocq.SafeChecker Require Import PCUICEqualityDec.
+From MetaRocq.SafeChecker Require Import PCUICEqualityDec PCUICCaseParameters.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Executable Template annotation recovery and checked PCUIC metadata *)
 From MetaRocq.Utils Require Import utils.

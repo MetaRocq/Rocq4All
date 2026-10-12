@@ -404,34 +404,55 @@ and then the branch BODIES are walked as well, with the right body moved twice
 (`branch_body_moved_params`), along the branch contexts' conversion and then
 across the branch types'.
 
-### The walk the dependent shape still needs
+### The walk, and the DEPENDENT shape
 
-And the walk need not be assembled by hand either, because the INJECTIVITY the
-view already assumes delivers it. `converted_types_agree`
-takes a conversion of two terms and the two types they are typed at, both
-weak head normal and sorted, and returns `deep_type_ctor_agree`; at a
-saturated inductive node that is `dtca_Ind`, whose last field IS a
-`cumul_ctx_inst` of the two argument lists along the declared telescope.
-`PCUICConstructorObserver` reads a constructor's parameters off a conversion
-exactly this way, with `dn_whnf_ind` for the two normality premises and
-`deep_whne_not_ind` to kill the neutral case.
+The walk is not assembled by hand: the INJECTIVITY the view already assumes
+delivers it. `ind_node_conv_walk` is that reading. Property1 takes a
+conversion of two weak head normal types that are both sorted and returns
+`deep_type_ctor_agree`; at a saturated inductive node that is `dtca_Ind`,
+whose last field IS the `cumul_ctx_inst` of the two argument lists along the
+declared telescope. `PCUICConstructorObserver` reads a constructor's
+parameters off a conversion exactly this way, with `dn_whnf_ind` for the two
+normality premises and `deep_whne_not_ind` to kill the neutral case.
 
-So the walk comes from: the two CONSTRUCTOR nodes' conversion, at the left
-node's type, plus the two nodes' typings at the two scrutinee types. All three
-are what `TemplateCaseCompleteness.reconstructed_branch_constructor` produces
-from the parameters' walk alone. The obstacle is layering, not mathematics:
-that file imports the view, so the congruence library cannot import it, and
-the lemma (with `typed_constructor_arguments` and the certificate lifting it
-uses) would have to move down to a view-independent file such as
-`TemplateCaseTyping`. What then remains is one telescope change, from the
-declared telescope the walk arrives at to the predicate context the spine
-instantiates, which is the two sided form of what `case_predicate_ctx_inst`
-does for the node.
+What it is applied to is the two CONSTRUCTOR nodes' own conclusions, whose
+conversion comes from the parameters' substitutions alone
+(`reconstructed_branch_conclusion_conversion_sub`): the two conclusions are
+ONE declared term under two parameter substitutions, which is the substitution
+congruence again and not a congruence over an application.
+
+From there the branch's spine relation is the NODE's own proof, applied in the
+branch's context to two LIFTED predicates. `lift_recovered_predicate_context`
+says the branch's telescope IS the predicate context of the predicate whose
+parameters are lifted, `lifted_side_conditions` rebuilds the node's side
+conditions for it, the constructor's node is typed at its conclusion because
+the spine's split (`predicate_spine_subst_split`) says which declaration the
+last argument fills, and `case_predicate_conv_subslet` then relates the two
+spines. `case_branch_spine_params` is that assembly, and it also returns the
+two lifted predicate contexts' own relation, which the branch types'
+conversion needs and which `alpha_predicate_ctx_cc_names` gives from the same
+walk.
+
+So `case_branch_type_params_conv` is now fed, `branch_body_moved_dep` moves a
+branch's body across it, and the view's third shape asks nothing of the
+RETURN: `tCase` descends through every field of a predicate except its
+instance and its sort, which are compared syntactically by design.
+
+The layering had to be fixed for this: the lemmas about the parameters'
+instantiation lived in `TemplateCaseTyping` and `TemplateCaseCompleteness`,
+both of which import the view, so they could not be used by the view's own
+certificate library. They now live in `PCUICCaseParameters`, below both, and
+both import them from there.
+
+`case_branch_type_nodep_conv` stays, although the general route subsumes it
+for the view, because it needs NO injectivity assumption: for a non dependent
+motive the carrying step is an equality and the branch types are related with
+nothing assumed.
 
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
-already takes, so there is nothing to add); the `tCase` shape where the
-predicate's frame differs, a branch body differs AND the return IS dependent,
-for the reason just given; the shapes of `tFix` and `tCoFix` where a type
+already takes, so there is nothing to add); a `tCase` whose two predicates
+differ in their INSTANCE or their SORT, which the view compares
+syntactically; the shapes of `tFix` and `tCoFix` where a type
 or an annotation differs; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
