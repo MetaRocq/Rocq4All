@@ -81,6 +81,22 @@ Definition shallow_proj Γ p inst pars s c c' (h : shallow_step Γ c c') :
   {| shallow_derivation := dn_step_proj Σ Γ p inst pars s c c' h.(shallow_derivation);
      shallow_elementary := h.(shallow_elementary) |}.
 
+(** A step inside a match's SCRUTINEE, which is what exposes its iota. Unlike
+    the projection's iota this one fits the step record: [dn_step_case]
+    inherits its premise from the step it carries, and its two side conditions
+    are a lookup and a relevance, neither of which needs [wf Σ]. The
+    irrelevant case has its own rule and is not taken here. *)
+Definition shallow_case_step Γ ci p brs c c' (h : shallow_step Γ c c') :
+    option (shallow_step Γ (tCase ci p c brs) (tCase ci p c' brs)).
+Proof.
+  destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+  destruct id.(ind_relevance) eqn:relevant; [|exact None].
+  unshelve refine (Some {| shallow_derivation :=
+      dn_step_case Σ Γ ci p c c' brs md id _ relevant h.(shallow_derivation);
+    shallow_elementary := h.(shallow_elementary) |}).
+  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 (** Search the head spine only, preserving domains, codomains, arguments and
     binder bodies. Applications of transparent constants can expose beta. *)
 Fixpoint shallow_head_step Γ (t : term) {struct t} :
@@ -97,6 +113,12 @@ Fixpoint shallow_head_step Γ (t : term) {struct t} :
     | tProj p inst pars s c =>
       match shallow_head_step Γ c with
       | Some (existT c' h) => Some (existT _ _ (shallow_proj Γ p inst pars s c c' h))
+      | None => None end
+    | tCase ci p c brs =>
+      match shallow_head_step Γ c with
+      | Some (existT c' h) =>
+        option_map (fun step => existT _ (tCase ci p c' brs) step)
+          (shallow_case_step Γ ci p brs c c' h)
       | None => None end
     | _ => None end
   end.
@@ -177,6 +199,16 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
     cstr_telescope ind md cd inst' = cstr_telescope ind md cd inst ->
     conversion_view Γ A t u
+(** Two matches that agree on the predicate and on every branch, and differ
+    only in the SCRUTINEE. That is the pair a checker meets when one match is
+    applied to two convertible terms. The general shape wants a walk over the
+    predicate's parameters and indices and another over the branches; this one
+    needs neither. *)
+| ViewCase : forall ci p c brs ci' p' c' brs' md id,
+    t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
+    ci' = ci -> p' = p -> brs' = brs ->
+    declared_inductive Σ ci.(ci_ind) md id ->
+    conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
@@ -191,6 +223,7 @@ Arguments ViewProd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCase {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {Γ A t u}.
 
 Definition shape_view Γ A t u : conversion_view Γ A t u :=
@@ -279,6 +312,23 @@ Proof.
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
+(** The three parts a match stores besides its scrutinee are compared with the
+    BOOLEAN equality: a predicate and a branch each carry a context, whose
+    [eq_dec] is derived through an opaque reflection proof and does not
+    reduce. *)
+Definition congruence_case Γ A ci p c brs ci' p' c' brs' :
+    conversion_view Γ A (tCase ci p c brs) (tCase ci' p' c' brs').
+Proof.
+  destruct (eqb ci' ci) eqn:einfo; [|exact ViewDeep].
+  destruct (eqb p' p) eqn:epred; [|exact ViewDeep].
+  destruct (eqb brs' brs) eqn:ebranches; [|exact ViewDeep].
+  destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup;
+    [|exact ViewDeep].
+  refine (ViewCase ci p c brs ci' p' c' brs' md id eq_refl eq_refl
+    (eqb_eq _ _ einfo) (eqb_eq _ _ epred) (eqb_eq _ _ ebranches) _).
+  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 Definition congruence_view Γ A t u : conversion_view Γ A t u :=
   match t as t0, u as u0 return conversion_view Γ A t0 u0 with
   | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' =>
@@ -289,6 +339,8 @@ Definition congruence_view Γ A t u : conversion_view Γ A t u :=
       congruence_ind Γ A ind inst args ind' inst' args'
   | tConstruct ind k inst args, tConstruct ind' k' inst' args' =>
       congruence_construct Γ A ind k inst args ind' k' inst' args'
+  | tCase ci p c brs, tCase ci' p' c' brs' =>
+      congruence_case Γ A ci p c brs ci' p' c' brs'
   | t0, u0 => shape_view Γ A t0 u0
   end.
 
@@ -590,7 +642,9 @@ Proof.
     |ind inst args ind' inst' args' md id left_eq right_eq family declared
      instances telescopes
     |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
-     declared instances telescopes|].
+     declared instances telescopes
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo epred ebranches
+     declared|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
@@ -750,6 +804,17 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess
         (construct_conversion wfΣ family index declared ht hu instances walk)).
+  - (* congruence: the two matches differ only in the scrutinee *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (case_scrutinee wfΣ declared ht)
+        (case_right_scrutinee wfΣ einfo epred ebranches declared hu)
+        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (case_scrutinee_conversion wfΣ einfo epred ebranches
+        declared ht hu scrutinees)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
@@ -892,4 +957,5 @@ Arguments ViewProd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCase {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {cf Σ Γ A t u}.

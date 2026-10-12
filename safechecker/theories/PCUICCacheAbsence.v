@@ -103,6 +103,15 @@ Proof.
     injection computed as <-. cbn in absent |- *.
     move/andP: absent=> [function argument].
     now rw argument (IHt3 v hstep bodies function eq_refl).
+  - (* a match: the step is inside the SCRUTINEE, and nothing else moves *)
+    destruct (shallow_head_step Γ t) as [[v hstep]|] eqn:headed;
+      cbn in computed; [|discriminate].
+    destruct (shallow_case_step Γ indn p brs t v hstep) as [cased|] eqn:caseStep;
+      cbn in computed; [|discriminate].
+    injection computed as <-. cbn in absent |- *.
+    move/andP: absent=> [rest branches].
+    move/andP: rest=> [prefix scrutinee].
+    now rw prefix branches (IHt v hstep bodies scrutinee eq_refl).
   - destruct (shallow_head_step Γ t) as [[v hstep]|] eqn:headed;
       cbn in computed; [|discriminate].
     injection computed as <-. cbn in absent |- *.
