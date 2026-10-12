@@ -524,6 +524,37 @@ Example cofix_congruence_skips_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two blocks whose declared TYPES differ, by a beta step, and whose bodies
+    differ too. A body is checked under the block's own types, lifted, so the
+    two blocks' CONTEXTS differ as well: the types' comparisons are what
+    relates them, and each body is then read in the left block's context and
+    at the left definition's type. *)
+Definition view_fix_typed_block (ty body : term) : mfixpoint :=
+  [{| dname := view_name; dtype := ty; dbody := body;
+      rarg := 0; dsort := Sort.type0 |}].
+
+Example fix_type_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tFix (view_fix_typed_block view_beta view_beta) 0) view_beta ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tFix (view_fix_typed_block (tRel 0) (tRel 0)) 0) view_beta ∥)
+    (hAs : ∥ typing view_record_env Γ
+      view_beta (tSort Sort.type0) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example cofix_type_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tCoFix (view_fix_typed_block view_beta view_beta) 0) view_beta ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tCoFix (view_fix_typed_block (tRel 0) (tRel 0)) 0) view_beta ∥)
+    (hAs : ∥ typing view_record_env Γ
+      view_beta (tSort Sort.type0) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two saturated nodes of a DEPENDENT inductive whose first arguments differ
     by a beta step. The second parameter's type is the first argument, so the
     two substitutions leave different telescope tails and the walk has to carry

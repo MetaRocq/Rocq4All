@@ -13,7 +13,8 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect PCUICEqua
   PCUICCtxInst
   PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICClosedTyp
   PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICOnFreeVars.
-From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr
+  PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
   PCUICNormalInjectivity PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -261,11 +262,11 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     compared. *)
 | ViewFix : forall mfix idx mfix' idx',
     t = tFix mfix idx -> u = tFix mfix' idx' ->
-    idx' = idx -> map fix_shape mfix = map fix_shape mfix' ->
+    idx' = idx -> map def_frame mfix' = map def_frame mfix ->
     conversion_view Γ A t u
 | ViewCoFix : forall mfix idx mfix' idx',
     t = tCoFix mfix idx -> u = tCoFix mfix' idx' ->
-    idx' = idx -> map fix_shape mfix = map fix_shape mfix' ->
+    idx' = idx -> map def_frame mfix' = map def_frame mfix ->
     conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
@@ -448,18 +449,19 @@ Definition congruence_fix Γ A mfix idx mfix' idx' :
     conversion_view Γ A (tFix mfix idx) (tFix mfix' idx').
 Proof.
   destruct (eq_dec idx' idx) as [eidx|]; [|exact ViewDeep].
-  destruct (eqb (map fix_shape mfix) (map fix_shape mfix')) eqn:shapes;
+  destruct (eqb (map def_frame mfix') (map def_frame mfix)) eqn:frames;
     [|exact ViewDeep].
-  exact (ViewFix mfix idx mfix' idx' eq_refl eq_refl eidx (eqb_eq _ _ shapes)).
+  exact (ViewFix mfix idx mfix' idx' eq_refl eq_refl eidx (eqb_eq _ _ frames)).
 Defined.
 
 Definition congruence_cofix Γ A mfix idx mfix' idx' :
     conversion_view Γ A (tCoFix mfix idx) (tCoFix mfix' idx').
 Proof.
   destruct (eq_dec idx' idx) as [eidx|]; [|exact ViewDeep].
-  destruct (eqb (map fix_shape mfix) (map fix_shape mfix')) eqn:shapes;
+  destruct (eqb (map def_frame mfix') (map def_frame mfix)) eqn:frames;
     [|exact ViewDeep].
-  exact (ViewCoFix mfix idx mfix' idx' eq_refl eq_refl eidx (eqb_eq _ _ shapes)).
+  exact (ViewCoFix mfix idx mfix' idx' eq_refl eq_refl eidx
+    (eqb_eq _ _ frames)).
 Defined.
 
 Definition congruence_view Γ A t u : conversion_view Γ A t u :=
@@ -729,13 +731,18 @@ End PrefixWalk.
 
 (** ** The definitions of a block, compared pairwise
 
-    The two blocks agree on every field but the bodies, so the walk is a plain
-    lockstep recursion on the left list with no measure beyond it: nothing is
-    substituted and the block's context, which the bodies are checked in, is
-    fixed throughout. The shapes are carried as an EQUALITY of the two blocks'
-    field lists rather than as a pairwise relation, because the proof of a
-    decided equality does not compute and so must never be matched on; each
-    step projects the head's and the tail's equations out of it. *)
+    The two blocks agree on their FRAMES, the recursive argument, the sort and
+    the name's relevance, and their declared TYPES and bodies are compared.
+    The walk is a plain lockstep recursion on the left list with no measure
+    beyond it: nothing is substituted. The frames are carried as an EQUALITY
+    of the two blocks' frame lists rather than as a pairwise relation, because
+    the proof of a decided equality does not compute and so must never be
+    matched on; each step projects the head's and the tail's equations out of
+    it.
+
+    It runs in two passes, since a body is checked under the block's own
+    types, lifted: the TYPES first, whose comparisons the two blocks'
+    contexts' relation is built from, and the bodies after. *)
 Section FixpointDefinitions.
 Context (Γ types : context).
 
@@ -745,16 +752,81 @@ Definition definition_comparator : Type :=
     ∥ typing Σ (Γ ,,, types) B (tSort sB) ∥ ->
     conversion_result (∥ cumulSpec0 typing Σ (Γ ,,, types) Conv a b B ∥).
 
-Fixpoint isconv_defs (compare : definition_comparator) (ds ds' : mfixpoint)
-    (shapes : map fix_shape ds = map fix_shape ds')
+(** The first pass: the declared TYPES, compared in the ambient context at
+    the sort the LEFT definition stores. Their comparisons are what the two
+    blocks' CONTEXTS' relation is built from, so they all have to be in hand
+    before any body is looked at. *)
+Definition type_comparator : Type :=
+  forall a b B sB, ∥ typing Σ Γ a B ∥ -> ∥ typing Σ Γ b B ∥ ->
+    ∥ typing Σ Γ B (tSort sB) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
+
+Fixpoint isconv_def_types (compare : type_comparator) (ds ds' : mfixpoint)
+    (frames : map def_frame ds' = map def_frame ds)
     (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
-    (hbodies : ∥ All (on_def_body (lift_typing1 (typing Σ)) types Γ) ds ∥)
-    (hbodies' : ∥ All (on_def_body (lift_typing1 (typing Σ)) types Γ) ds' ∥)
+    (htypes' : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds' ∥)
+    {struct ds} :
+    option (∥ All2 (fun d d' =>
+      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥).
+Proof.
+  destruct ds as [|d ds]; destruct ds' as [|d' ds'].
+  - exact (Some (sq All2_nil)).
+  - exact None.
+  - exact None.
+  - pose proof (ehead := f_equal
+      (fun l => match l with [] => def_frame d' | x :: _ => x end) frames).
+    pose proof (etail := f_equal
+      (fun l => match l with [] => @nil _ | _ :: r => r end) frames).
+    cbn in ehead, etail.
+    pose proof (htype := def_type_typing (head_squash htypes).1).
+    pose proof (htype' := def_type_typing (head_squash htypes').1).
+    destruct (compare d.(dtype) d'.(dtype) (tSort d.(dsort))
+      (Sort.super d.(dsort)) htype (def_type_moved ehead htype')
+      (def_sort_typing wfΣ htype)) as [conv|e no]; [|exact None].
+    destruct (isconv_def_types compare ds ds' etail (head_squash htypes).2
+      (head_squash htypes').2) as [rest|]; [|exact None].
+    refine (Some _).
+    destruct (def_type_relation ehead conv htype') as [c].
+    destruct rest as [r].
+    exact (sq (All2_cons c r)).
+Defined.
+End FixpointDefinitions.
+
+(** ** The bodies of a block, compared pairwise
+
+    The second pass. Each body is compared in the LEFT block's context at the
+    LEFT definition's lifted type, and the right one is moved there twice: the
+    two contexts are convertible, which carries its typing, and the two
+    declared types are convertible, which retypes it. *)
+Section FixpointBodies.
+Context (Γ : context) (mfix mfix' : mfixpoint)
+  (ccfix : ∥ cumul_ctx Σ (Γ ,,, fix_context mfix)
+    (Γ ,,, fix_context mfix') ∥)
+  (hwfix : ∥ wf_local Σ (Γ ,,, fix_context mfix) ∥)
+  (elen : #|fix_context mfix'| = #|fix_context mfix|).
+
+Fixpoint isconv_def_bodies
+    (compare : definition_comparator Γ (fix_context mfix))
+    (ds ds' : mfixpoint)
+    (frames : map def_frame ds' = map def_frame ds)
+    (relation : ∥ All2 (fun d d' =>
+      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥)
+    (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
+    (hbodies : ∥ All (on_def_body (lift_typing1 (typing Σ))
+      (fix_context mfix) Γ) ds ∥)
+    (hbodies' : ∥ All (on_def_body (lift_typing1 (typing Σ))
+      (fix_context mfix') Γ) ds' ∥)
     {struct ds} :
     option (∥ All2 (fun d d' =>
       cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
-      × cumulSpec0 typing Σ (Γ ,,, types) Conv d.(dbody) d'.(dbody)
-          (lift0 #|types| d.(dtype))
+      × cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
+          (lift0 #|fix_context mfix| d.(dtype))
       × d.(rarg) = d'.(rarg)
       × eq_binder_annot d.(dname) d'.(dname)
       × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥).
@@ -764,22 +836,29 @@ Proof.
   - exact None.
   - exact None.
   - pose proof (ehead := f_equal
-      (fun l => match l with [] => fix_shape d | x :: _ => x end) shapes).
+      (fun l => match l with [] => def_frame d' | x :: _ => x end) frames).
     pose proof (etail := f_equal
-      (fun l => match l with [] => @nil _ | _ :: r => r end) shapes).
+      (fun l => match l with [] => @nil _ | _ :: r => r end) frames).
     cbn in ehead, etail.
     pose proof (htype := def_type_typing (head_squash htypes).1).
     pose proof (hbody := def_body_typing (head_squash hbodies).1).
-    destruct (compare d.(dbody) d'.(dbody) (lift0 #|types| d.(dtype)) d.(dsort)
-      hbody (body_type_moved ehead (def_body_typing (head_squash hbodies').1))
+    pose proof (types := map_squash (fun x => x.1)
+      (all2_head_squash relation).1).
+    destruct (compare d.(dbody) d'.(dbody)
+      (lift0 #|fix_context mfix| d.(dtype)) d.(dsort) hbody
+      (def_body_moved wfΣ ehead ccfix hwfix elen htype hbody types
+        (def_body_typing (head_squash hbodies').1))
       (def_lifted_sorting wfΣ hbody htype)) as [conv|e no]; [|exact None].
-    destruct (isconv_defs compare ds ds' etail (head_squash htypes).2
-      (head_squash hbodies).2 (head_squash hbodies').2) as [rest|]; [|exact None].
+    destruct (isconv_def_bodies compare ds ds' etail
+      (all2_head_squash relation).2 (head_squash htypes).2
+      (head_squash hbodies).2 (head_squash hbodies').2) as [rest|];
+      [|exact None].
     refine (Some _).
-    destruct (def_comparison ehead htype conv) as [c]. destruct rest as [r].
+    destruct (def_comparison_types ehead types conv) as [c].
+    destruct rest as [r].
     exact (sq (All2_cons c r)).
 Defined.
-End FixpointDefinitions.
+End FixpointBodies.
 
 
 (** ** The return of a match's predicate
@@ -1044,8 +1123,8 @@ Proof.
     |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
      family einst declared sorts ws'
     |knc inst knc' inst' decl left_eq right_eq family declared instances
-    |mfix idx mfix' idx' left_eq right_eq eidx shapes
-    |mfix idx mfix' idx' left_eq right_eq eidx shapes|].
+    |mfix idx mfix' idx' left_eq right_eq eidx frames
+    |mfix idx mfix' idx' left_eq right_eq eidx frames|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
@@ -1358,32 +1437,48 @@ Proof.
   - (* congruence: one constant at two instances the constraints identify *)
     subst t u.
     exact (ConvSuccess (const_conversion wfΣ family declared ht hu instances)).
-  - (* congruence: compare the two blocks' bodies *)
+  - (* congruence: the two blocks' declared TYPES, then their bodies *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst t u.
-      destruct (isconv_defs Γ (fix_context mfix)
+      destruct (isconv_def_types Γ
         (fun a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
-        mfix mfix' shapes
+        mfix mfix' frames
+        (map_squash fst (fix_block_data wfΣ ht))
+        (map_squash fst (fix_block_data_at wfΣ eidx hu))) as [relation|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_def_bodies Γ mfix mfix'
+        (fix_contexts_conv wfΣ (fix_block_context_wf wfΣ ht) relation)
+        (fix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        mfix mfix' frames relation
         (map_squash fst (fix_block_data wfΣ ht))
         (map_squash snd (fix_block_data wfΣ ht))
-        (block_bodies_moved shapes
-          (map_squash snd (fix_block_data_at wfΣ eidx hu)))) as [defs|];
+        (map_squash snd (fix_block_data_at wfΣ eidx hu))) as [defs|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (fix_conversion wfΣ eidx ht hu defs)).
   - (* congruence: the same for a cofixpoint block *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst t u.
-      destruct (isconv_defs Γ (fix_context mfix)
+      destruct (isconv_def_types Γ
         (fun a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
-        mfix mfix' shapes
+        mfix mfix' frames
+        (map_squash fst (cofix_block_data wfΣ ht))
+        (map_squash fst (cofix_block_data_at wfΣ eidx hu))) as [relation|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_def_bodies Γ mfix mfix'
+        (fix_contexts_conv wfΣ (cofix_block_context_wf wfΣ ht) relation)
+        (cofix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        mfix mfix' frames relation
         (map_squash fst (cofix_block_data wfΣ ht))
         (map_squash snd (cofix_block_data wfΣ ht))
-        (block_bodies_moved shapes
-          (map_squash snd (cofix_block_data_at wfΣ eidx hu)))) as [defs|];
+        (map_squash snd (cofix_block_data_at wfΣ eidx hu))) as [defs|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (cofix_conversion wfΣ eidx ht hu defs)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
