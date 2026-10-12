@@ -208,7 +208,8 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     needs neither. *)
 | ViewCase : forall ci p c brs ci' p' c' brs' md id,
     t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
-    ci' = ci -> p' = p -> map bcontext brs' = map bcontext brs ->
+    ci' = ci -> pred_shape p' = pred_shape p ->
+    map bcontext brs' = map bcontext brs ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
 (** Two projection nodes of the same field: the stored PARAMETERS are walked
@@ -357,13 +358,13 @@ Definition congruence_case Γ A ci p c brs ci' p' c' brs' :
     conversion_view Γ A (tCase ci p c brs) (tCase ci' p' c' brs').
 Proof.
   destruct (eqb ci' ci) eqn:einfo; [|exact ViewDeep].
-  destruct (eqb p' p) eqn:epred; [|exact ViewDeep].
+  destruct (eqb (pred_shape p') (pred_shape p)) eqn:eshape; [|exact ViewDeep].
   destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
     [|exact ViewDeep].
   destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup;
     [|exact ViewDeep].
   refine (ViewCase ci p c brs ci' p' c' brs' md id eq_refl eq_refl
-    (eqb_eq _ _ einfo) (eqb_eq _ _ epred) (eqb_eq _ _ ebranches) _).
+    (eqb_eq _ _ einfo) (eqb_eq _ _ eshape) (eqb_eq _ _ ebranches) _).
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
@@ -626,7 +627,7 @@ Fixpoint isconv_prefix (compare : prefix_comparator) (fuel : nat)
     (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
     (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
     {struct fuel} :
-    option (∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
       Γ args args' (subst_telescope s 0 tel) ∥).
 Proof.
   destruct fuel as [|fuel]; [exact None|].
@@ -662,7 +663,9 @@ Proof.
         (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))) as [rest|];
         [|exact None].
       refine (Some (cumul_ctx_inst_cons_move _)).
-      destruct (cumul_ctx_inst_prefix_move rest) as [r]. destruct conv as [c].
+      destruct (cumul_ctx_inst_prefix_move rest) as [r].
+      destruct (prefix_typed_step ha
+        (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc)) conv) as [c].
       exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
 Defined.
 
@@ -674,8 +677,7 @@ Definition isconv_telescope (compare : prefix_comparator) (fuel : nat)
     (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
     (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
     (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
-    option (∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-      Γ args args' tel ∥) :=
+    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥) :=
   option_map cumul_ctx_inst_empty_move
     (isconv_prefix compare fuel [] tel [] [] args args'
       conv_subslet2_empty hwf
@@ -746,7 +748,8 @@ End FixpointDefinitions.
     recursion that compares the bodies, each in its own branch context. *)
 Section CaseBranches.
 Context (Γ : context) (ci : case_info) (md : mutual_inductive_body)
-  (id : one_inductive_body) (p : predicate term) (ps : sort) (ptm : term).
+  (id : one_inductive_body) (p p' : predicate term) (ptm ptm' : term)
+  (eshape : pred_shape p' = pred_shape p) (eptm : ptm' = ptm).
 
 Definition branch_comparator : Type :=
   forall Δ a b B sB, ∥ typing Σ (Γ ,,, Δ) a B ∥ -> ∥ typing Σ (Γ ,,, Δ) b B ∥ ->
@@ -756,8 +759,10 @@ Definition branch_comparator : Type :=
 Fixpoint isconv_branches (compare : branch_comparator) (n : nat)
     (ctors : list constructor_body) (brs brs' : list (branch term))
     (econtexts : map bcontext brs' = map bcontext brs)
-    (hleft : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p ps ptm) n ctors brs ∥)
-    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p ps ptm) n ctors brs' ∥)
+    (hleft : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p p.(psort) ptm)
+        n ctors brs ∥)
+    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort) ptm')
+        n ctors brs' ∥)
     {struct brs} :
     option (∥ ∑ typs, All3 (cumul_branch
       (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p) brs brs' typs ∥).
@@ -776,9 +781,9 @@ Proof.
     pose proof (hsort := (branch_body_typing (all2i_head_squash hleft).1).2.1).
     pose proof (hcontext := (branch_body_typing (all2i_head_squash hleft).1).2.2).
     destruct (compare _ br.(bbody) br'.(bbody)
-      (case_branch_type ci.(ci_ind) md id p br ptm n cdecl).2 ps
+      (case_branch_type ci.(ci_ind) md id p br ptm n cdecl).2 p.(psort)
       hbody
-      (branch_body_moved ehead
+      (branch_body_moved_shape eshape eptm ehead
         (branch_body_typing (all2i_head_squash hright).1).1)
       hsort) as [bodies|e no]; [|exact None].
     destruct (isconv_branches compare (S n) ctors brs brs' etail
@@ -873,7 +878,7 @@ Proof.
      instances telescopes
     |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
      declared instances telescopes
-    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo epred ebranches
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eshape ebranches
      declared
     |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
      family einst declared sorts ws'
@@ -1022,7 +1027,8 @@ Proof.
            (map_squash snd (ind_right_data wfΣ family declared hu)))) as [walk|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess
-        (ind_conversion wfΣ family declared ht hu instances walk)).
+        (ind_conversion wfΣ family declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
+          (fun _ _ _ d => d.1)) walk))).
   - (* congruence: walk the two constructor nodes' arguments *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
@@ -1039,27 +1045,42 @@ Proof.
         as [walk|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess
-        (construct_conversion wfΣ family index declared ht hu instances walk)).
+        (construct_conversion wfΣ family index declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
+          (fun _ _ _ d => d.1)) walk))).
   - (* congruence: the two matches differ only in the scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst t u.
+      destruct (isconv_telescope Γ
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (S #|List.rev (ind_telescope md id p.(puinst))|)
+        (List.rev (ind_telescope md id p.(puinst)))
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (case_telescope_wf wfΣ declared ht)
+        (case_parameters wfΣ declared ht)
+        (case_right_parameters wfΣ einfo eshape declared hu)) as [indices|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee wfΣ einfo epred declared hu)
+        (case_right_scrutinee_moved wfΣ einfo eshape declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
+            indices))
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
-      destruct (isconv_branches Γ ci md id p p.(psort)
+      destruct (isconv_branches Γ ci md id p p'
         (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+        (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
+        eshape (pred_shape_motive (ci := ci) (md := md) (id := id) eshape)
         (fun Δ a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
         0 id.(ind_ctors) brs brs' ebranches
         (case_branches_judgements (map_squash (fun d => d.2.2.2)
           (case_node_data wfΣ declared ht)))
-        (case_right_branches wfΣ einfo epred declared hu)) as [branches|];
+        (case_right_branches wfΣ einfo declared hu)) as [branches|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
-      exact (ConvSuccess (case_node_conversion wfΣ einfo epred
-        declared ht hu scrutinees branches)).
+      exact (ConvSuccess (case_node_conversion wfΣ einfo eshape
+        declared ht hu indices scrutinees branches)).
   - (* congruence: walk a projection's parameters, then its scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
@@ -1076,11 +1097,13 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (proj_scrutinee wfΣ declared ht)
-        (proj_right_scrutinee wfΣ family einst declared ht hu walk)
+        (proj_right_scrutinee wfΣ family einst declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))
         (proj_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (proj_conversion wfΣ family einst declared ht hu
-        sorts ws' walk scrutinees)).
+        sorts ws' (map_squash (fun w => cumul_ctx_inst_impl w
+          (fun _ _ _ d => d.1)) walk) scrutinees)).
   - (* congruence: one constant at two instances the constraints identify *)
     subst t u.
     exact (ConvSuccess (const_conversion wfΣ family declared ht hu instances)).

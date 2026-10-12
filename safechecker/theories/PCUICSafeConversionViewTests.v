@@ -285,11 +285,29 @@ Definition view_dep_block : mutual_inductive_body :=
      ind_bodies := [view_dep_body]; ind_universes := Monomorphic_ctx;
      ind_variance := None |}.
 
+(** An INDEXED inductive with no constructor, so that a predicate has indices
+    to differ in and no branch to be typed. *)
+Definition view_idx_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewIdx"); inductive_ind := 0 |}.
+Definition view_idx_body : one_inductive_body :=
+  {| ind_name := "ViewIdx";
+     ind_indices := [vass view_name Sort.type1 (tSort Sort.type0)];
+     ind_sort := Sort.type1;
+     ind_type := tProd view_name Sort.type1 Sort.type1
+       (tSort Sort.type0) (tSort Sort.type1);
+     ind_type_sort := Sort.super Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := []; ind_projs := []; ind_relevance := Relevant |}.
+Definition view_idx_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 0; ind_params := [];
+     ind_bodies := [view_idx_body]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+
 Definition view_record_env : global_env_ext := empty_ext
   {| universes := ContextSet.empty;
      declarations := [(view_box_ind.(inductive_mind),
        InductiveDecl view_box_block);
        (view_dep_ind.(inductive_mind), InductiveDecl view_dep_block);
+       (view_idx_ind.(inductive_mind), InductiveDecl view_idx_block);
        (view_record_ind.(inductive_mind),
        InductiveDecl {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
          ind_bodies := [view_record_body]; ind_universes := Monomorphic_ctx;
@@ -513,6 +531,28 @@ Example branch_congruence_skips_normalization
     (hu : ∥ typing view_record_env view_app_context
       (tCase view_case_record_info view_case_record_predicate (tRel 0)
         [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two matches whose PREDICATES differ, in the one field a branch's type does
+    not read: the indices. The walk over the parameters and indices compares
+    them, and the right scrutinee is moved to the left's type along that walk,
+    since the scrutinee's type carries the indices. *)
+Definition view_idx_info : case_info :=
+  {| ci_ind := view_idx_ind; ci_npar := 0; ci_relevance := Relevant |}.
+Definition view_idx_pred (ix : term) : predicate term :=
+  {| pparams := []; pindices := [ix]; psort := Sort.type1; puinst := [];
+     pcontext := []; preturn := tSort Sort.type0 |}.
+Example indices_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_idx_info (view_idx_pred view_beta) (tRel 0) [])
+      (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_idx_info (view_idx_pred (tRel 0)) (tRel 0) [])
+      (tSort Sort.type0) ∥)
     (hAs : ∥ typing view_record_env view_app_context
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer
