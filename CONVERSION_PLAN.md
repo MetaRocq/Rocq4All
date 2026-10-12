@@ -218,15 +218,35 @@ I have not inspected Lean's kernel, so I am not claiming what it does here.
 
 ## 5. Measure before writing code
 
-Three numbers, none of which exist yet:
+Numbers 1 and 2 are now taken, on the build with the three views
+(`res_budget` is the budget `isconv_term_view` is called with, so 0 makes
+every pair fall straight to "normalize both sides and compare"; the examples
+are the quoted environments of `TemplateEtaSPropTests.v`, checked by
+`vm_compute`, and all eight answer `true`):
 
-1. per-example time for `TemplateEtaSPropTests.v`. `Timeout 60` bounds each
-   example, it does not measure it.
-2. the same examples with a large `res_budget` against `res_budget := 0`. That
-   separates the cost of the shallow loop from the cost of the normalizer and
-   says what M1 is worth.
-3. how often `ViewDeep` is reached: make it return an error in a scratch copy
-   and see which tests fail. That is the list M1 has to shorten.
+| example | `res_budget := 100` | `res_budget := 0` |
+| --- | --- | --- |
+| function eta | 0.097 s | 4.61 s |
+| record eta | 0.074 s | 1.78 s |
+| `SProp` transport | 0.003 s | 0.657 s |
+| proof index positivity | 0.118 s | 1.50 s |
+
+So the view loop is worth one to two orders of magnitude on every example
+measured, and the normalizer is what the examples were paying for. Two
+cautions about reading this as the value of M1 and M2:
+
+- it is the value of the WHOLE loop, reduction views included, not of the
+  congruence and eta views alone. Isolating those needs a clean build of the
+  pre-M1 view, which has not been made; the pre-M1 worktree's artifacts are
+  older than its sources, so measuring against them would not be attributable.
+- what IS attributable to the new views is in the tests rather than in a
+  timing: three examples in `PCUICSafeConversionViewTests.v` answer by
+  `reflexivity` against an ARBITRARY normalizer, which no normalizing path
+  can do.
+
+Number 3 is still open: how often `ViewDeep` is reached. Make it return an
+error in a scratch copy and see which tests fail. That is the list the
+remaining congruences have to shorten.
 
 ## 6. Risks
 
