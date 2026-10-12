@@ -119,8 +119,9 @@ unbounded wrapper already exists in the partial normalization layer
 
 ### Milestones
 
-**M1, congruence views. DONE for applications** (`ViewApp`, with its
-preparers and certificate in `PCUICConversionCongruence.v`). A like-headed
+**M1, congruence views. DONE for applications, products and saturated
+inductives** (`ViewApp`, `ViewProd`, `ViewInd`, with their preparers and
+certificates in `PCUICConversionCongruence.v`). A like-headed
 pair recurses on its components at their own types and returns the matching
 `cumul_*` certificate. The annotated syntax is what makes this possible:
 `cumul_App` takes `na na' t t' u u' A A' B B' sA sA' sB sB'`, and those
@@ -129,13 +130,42 @@ re-derived; they are only RETARGETED, since the right node's domain and
 codomain are sorted at the right node's own annotations
 (`app_right_domain` moves a sort, `app_right_codomain` moves a binder).
 
-The application is the node that mattered, because it is the one a stuck head
-accumulates. The other like-headed pairs still fall to `ViewDeep`:
-`tProd`/`tLetIn` (their congruences exist and would be the same shape),
-`tCase`/`tProj`/`tFix`/`tCoFix`, and the saturated `tInd`/`tConstruct`/`tConst`
-nodes, whose congruences compare a context instantiation rather than
-components. The `SProp` case needs no congruence at all: the recursion
-delivers each argument pair to `ViewProof` at its own type.
+The application was the node a stuck head accumulates; the product is the pair
+a checker meets most often; and the saturated inductive is the one the
+`ViewDeep` measurement named, so those three are in. A saturated node is a
+different shape of congruence from the others: its arguments are walked along
+the declared telescope, each comparison at the type the telescope gives it, so
+it needed a two sided walk (`isconv_args`) and one new brick, below.
+
+Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
+already takes, so there is nothing to add), `tCase`, `tProj`, `tFix`, `tCoFix`,
+`tConstruct` and `tConst`. The `SProp` case needs no congruence of its own: the
+recursion delivers each argument pair to `ViewProof` at its own type, which is
+how two of the five examples the measurement named are now settled.
+
+The walk needed one statement the tree did not have: every declaration of a
+telescope has its type sorted AT THE SORT THE DECLARATION STORES, as the walk
+substitutes the earlier arguments. The annotated syntax keeps that sort in the
+declaration, and a term substitution does not touch a sort, so the stored one
+stays right; `sorted_telescope` is that fact in the shape a walk consumes it,
+and `wf_local_sorted_telescope` proves it for a declared telescope by
+induction on the LENGTH, since a substituted telescope is the same length but
+not a subterm.
+
+Two decisions the walk makes are worth recording, because both are places
+where a checker has to choose between generality and reduction. It declines a
+step whose two argument substitutions leave DIFFERENT tails, which is exactly
+a later declaration's type depending on this argument; and it asks for the two
+instances to be SYNTACTICALLY equal, since deciding the comparison modulo the
+constraints would not give the equality of the two telescopes that the walk
+needs. Both decline into the fallback.
+
+One trap, found the hard way and worth not rediscovering: `eq_dec` on a
+`context` does not reduce. Its `ReflectEq context_decl` instance closes the
+reflection obligation with `Qed`, and the `EqDec` derived from it matches on
+that proof, so `vm_compute` gets stuck on a decision that looks decidable.
+Terms, sorts and the empty context are fine; a non-empty context is not. The
+walk therefore uses the BOOLEAN `eqb` and gets the equality from `eqb_eq`.
 
 **M2, the two etas. DONE** (`ViewEta`, `ViewRecord`, `ViewProjLeft`,
 `ViewProjRight`).
@@ -294,9 +324,56 @@ cautions about reading this as the value of M1 and M2:
   `reflexivity` against an ARBITRARY normalizer, which no normalizing path
   can do.
 
-Number 3 is still open: how often `ViewDeep` is reached. Make it return an
-error in a scratch copy and see which tests fail. That is the list the
-remaining congruences have to shorten.
+Number 3 is taken, and it is the useful one. Method: in a scratch copy, every
+call to the deep checker inside the loop returns an unconditional rejection
+(its refutation is an axiom, which is sound to compute with because a
+rejection's proof field is never inspected), then `make -k safechecker`. What
+still compiles is what the view loop decides on its own; what fails is the
+list the remaining congruences have to shorten.
+
+Of the 116 files, 90 recompiled and exactly two failed. One is by design:
+`PCUICPartialNormalizationTests.conversion_backend_computes_beta` sets the
+budget to 0 precisely to exercise the fallback. The other is
+`TemplateEtaSPropTests.v`, where 8 of the 13 checked examples still answer and
+5 do not:
+
+| decided by the views alone | needs the deep checker |
+| --- | --- |
+| `function_eta_is_accepted` | `recovered_inductive_argument_...` |
+| `record_eta_is_accepted` | `recovered_nested_inductive_argument_...` |
+| `sprop_equality_elimination_is_accepted` | `recovered_irrelevant_proof_index_...` |
+| `recovered_application_...` | `..._with_zero_head_budget` |
+| `recovered_nested_application_...` | `..._aliases_are_positive_with_zero_head_budget` |
+| `recovered_application_domain_...` | |
+| `recovered_lambda_...` | |
+| `recovered_let_...` | |
+
+All three examples of `TemplateQuoteCheck.v` answer without the deep checker,
+and every other file in the safechecker compiles unchanged.
+
+The five that failed had one thing in common: what they asked conversion to do
+was compare two SATURATED nodes. `PositivityCacheBox (let unused := _ in A)`
+against `PositivityCacheBox A` is two `tInd` nodes whose arguments differ by a
+zeta step, and `PositivityCacheProofBox (f X)` against
+`PositivityCacheProofBox (proof_index _)` is two `tInd` nodes whose argument is
+an irrelevant proof. The view had no congruence for a saturated node, so it
+could not reach either argument, and the pair went to the normalizer.
+
+So the measurement named the next target instead of guessing it: `cumul_Ind`.
+It is in (`ViewInd`), and the experiment was then re-run on the same corpus:
+
+**Of the 116 files, exactly ONE now fails, and it is the one that exists to
+exercise the fallback** (`conversion_backend_computes_beta`, budget 0).
+`TemplateEtaSPropTests.v` compiles in full with the deep checker unreachable:
+all 13 examples, the five above included. Two of them are settled by
+irrelevance alone, once the arguments are reachable, which is what the claim
+that the `SProp` case needs no congruence of its own amounts to.
+
+So on this corpus the normalizer is no longer on the path of any check. That
+is M4's goal reached for the examples the repository has, and it says nothing
+about a check whose heads genuinely differ and need a delta or iota step: the
+fallback stays, and the next measurement worth taking is one on a corpus large
+enough to reach it.
 
 ## 6. Risks
 

@@ -248,9 +248,29 @@ Definition view_record_body : one_inductive_body :=
      ind_type := tSort Sort.type1; ind_type_sort := Sort.super Sort.type1;
      ind_kelim := Some IntoAny; ind_ctors := [view_record_constructor];
      ind_projs := [view_record_field_body]; ind_relevance := Relevant |}.
+
+(** A one parameter inductive, for the argument walk. Only its parameter
+    context is read, since the telescope of a saturated node is computed from
+    it; the block declares no constructor. *)
+Definition view_box_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewBox"); inductive_ind := 0 |}.
+Definition view_box_body : one_inductive_body :=
+  {| ind_name := "ViewBox"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tProd view_name Sort.type1 Sort.type1
+       (tSort Sort.type0) (tSort Sort.type1);
+     ind_type_sort := Sort.super Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := []; ind_projs := []; ind_relevance := Relevant |}.
+Definition view_box_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 1;
+     ind_params := [vass view_name Sort.type1 (tSort Sort.type0)];
+     ind_bodies := [view_box_body]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+
 Definition view_record_env : global_env_ext := empty_ext
   {| universes := ContextSet.empty;
-     declarations := [(view_record_ind.(inductive_mind),
+     declarations := [(view_box_ind.(inductive_mind),
+       InductiveDecl view_box_block);
+       (view_record_ind.(inductive_mind),
        InductiveDecl {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
          ind_bodies := [view_record_body]; ind_universes := Monomorphic_ctx;
          ind_variance := None |})];
@@ -287,6 +307,22 @@ Example record_eta_skips_normalization
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
+(** Two saturated inductive nodes of the same block, whose one argument
+    differs by a beta step. The view walks the declared telescope and compares
+    the arguments at the parameter's own type, so the step settles the pair and
+    the arbitrary [normalize] is never run. This is the case the ViewDeep
+    measurement named. *)
+Example inductive_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [view_beta]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tRel 0]) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type1) (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two STUCK record values do not expand: they convert exactly when their
     fields do, which is what one deep check on the pair decides, where
     expanding would spend one per field. *)

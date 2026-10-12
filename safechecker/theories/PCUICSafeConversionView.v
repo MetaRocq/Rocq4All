@@ -9,10 +9,10 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 From MetaRocq.Utils Require Import utils.
 From Equations Require Import Equations.
 From MetaRocq.Common Require Import config Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect PCUICEquality
   PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICClosedTyp
   PCUICAnnotatedCumulTyping PCUICWfUniverses.
-From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate
+From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
   PCUICNormalInjectivity PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
@@ -157,6 +157,17 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     declared_constructor Σ (ind, 0) md id cd ->
     eta_record id = true ->
     conversion_view Γ A t u
+(** Two saturated inductive nodes of the same block descend into their
+    arguments, which are walked along the declared telescope. The node's
+    arguments are plain terms, so this is where the measurement said the
+    remaining deep checks were going. *)
+| ViewInd : forall ind inst args ind' inst' args' md id,
+    t = tInd ind inst args -> u = tInd ind' inst' args' ->
+    ind' = ind ->
+    declared_inductive Σ ind md id ->
+    cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
+    ind_telescope md id inst' = ind_telescope md id inst ->
+    conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
@@ -169,6 +180,7 @@ Arguments ViewEta {Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {Γ A t u} _ _ _ _ _ _ _ _ _.
+Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {Γ A t u}.
 
 Definition shape_view Γ A t u : conversion_view Γ A t u :=
@@ -225,12 +237,28 @@ Definition congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod' :
   | None => ViewDeep
   end.
 
+(** Two inductive nodes descend if they name the same declared block and their
+    instances agree modulo the ambient constraints. *)
+Definition congruence_ind Γ A ind inst args ind' inst' args' :
+    conversion_view Γ A (tInd ind inst args) (tInd ind' inst' args').
+Proof.
+  destruct (eq_dec ind' ind) as [family|]; [|exact ViewDeep].
+  destruct (eq_dec inst' inst) as [instances|]; [|exact ViewDeep].
+  destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact ViewDeep].
+  refine (ViewInd ind inst args ind' inst' args' md id eq_refl eq_refl family _
+    (instance_comparison_refl instances)
+    (f_equal (fun i => ind_telescope md id i) instances)).
+  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 Definition congruence_view Γ A t u : conversion_view Γ A t u :=
   match t as t0, u as u0 return conversion_view Γ A t0 u0 with
   | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' =>
       congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
   | tProd na sA sB dom cod, tProd na' sA' sB' dom' cod' =>
       congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod'
+  | tInd ind inst args, tInd ind' inst' args' =>
+      congruence_ind Γ A ind inst args ind' inst' args'
   | t0, u0 => shape_view Γ A t0 u0
   end.
 
@@ -392,6 +420,63 @@ Definition original_error t u (e : conversion_error) : conversion_error :=
      error_left_normal := e.(error_left_normal);
      error_right_normal := e.(error_right_normal) |}.
 
+(** ** The arguments of a saturated node, walked along its telescope
+
+    A plain fixpoint again, taking the comparison as an argument. The measure
+    is fuel: each step substitutes into the tail of the telescope, and a
+    substituted telescope is not a structural subterm of the one it came from,
+    although it is the same length. The caller passes the telescope's length
+    plus one, since reaching the empty telescope is itself a step.
+
+    A step declines when substituting the two arguments leaves DIFFERENT tails,
+    which is where a later declaration's type depends on this argument; the
+    two sides' tails are then related by this argument's own conversion, which
+    the walk does not carry. Arguments that are syntactically equal, which is
+    the common case for a parameter, leave the tails equal. *)
+Section InductiveArguments.
+Context (Γ : context).
+
+Definition argument_comparator : Type :=
+  forall a b B sB, ∥ typing Σ Γ a B ∥ -> ∥ typing Σ Γ b B ∥ ->
+    ∥ typing Σ Γ B (tSort sB) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
+
+Fixpoint isconv_args (compare : argument_comparator) (fuel : nat)
+    (Δ : context) (args args' : list term)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args Δ ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' Δ ∥)
+    (hsorted : ∥ sorted_telescope (Σ := Σ) Γ Δ ∥) {struct fuel} :
+    option (∥ cumul_ctx_inst (fun Ξ a b B => cumulSpec0 typing Σ Ξ Conv a b B)
+      Γ args args' Δ ∥).
+Proof.
+  destruct fuel as [|fuel]; [exact None|].
+  destruct Δ as [|decl Δ].
+  - exact (Some (cumul_ctx_inst_done hleft hright)).
+  - destruct decl as [na [body|] T sd].
+    + (* a let consumes no argument: its value is what the tail substitutes *)
+      destruct (isconv_args compare fuel (subst_telescope [body] 0 Δ) args args'
+        (ctx_inst_def_tail hleft) (ctx_inst_def_tail hright)
+        (sorted_telescope_def_tail hsorted)) as [rest|]; [|exact None].
+      refine (Some _). destruct rest as [r].
+      exact (sq (cumul_ctx_inst_def _ _ na sd body T _ _ _ r)).
+    + destruct args as [|a args]; [exact None|].
+      destruct args' as [|a' args']; [exact None|].
+      (* the BOOLEAN comparison, since a context's [eq_dec] is derived through
+         an opaque reflection proof and does not reduce *)
+      destruct (eqb (subst_telescope [a] 0 Δ) (subst_telescope [a'] 0 Δ))
+        eqn:tails; [|exact None].
+      pose proof (ha := ctx_inst_ass_head hleft).
+      destruct (compare a a' T sd ha (ctx_inst_ass_head hright)
+        (sorted_telescope_type hsorted)) as [conv|e no]; [|exact None].
+      destruct (isconv_args compare fuel (subst_telescope [a] 0 Δ) args args'
+        (ctx_inst_ass_tail hleft)
+        (ctx_inst_move (eqb_eq _ _ tails) (ctx_inst_ass_tail hright))
+        (sorted_telescope_ass_tail hsorted ha)) as [rest|]; [|exact None].
+      refine (Some _). destruct conv as [c]. destruct rest as [r].
+      exact (sq (cumul_ctx_inst_ass _ _ na sd T a a' _ _ _ c r)).
+Defined.
+End InductiveArguments.
+
 (** ** The fields of a record, compared one by one
 
     A plain fixpoint over the declared projections, taking the comparison as an
@@ -469,7 +554,9 @@ Proof.
      left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
     |na sA sB dom cod na' sA' sB' dom' cod'
      left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
-    |ind inst args md id cd type_eq declared record|].
+    |ind inst args md id cd type_eq declared record
+    |ind inst args ind' inst' args' md id left_eq right_eq family declared
+     instances telescopes|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
@@ -597,6 +684,22 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (record_eta_conversion wfΣ declared record ht hu
         (record_fields_all2 fields))).
+  - (* congruence: walk the two inductive nodes' arguments *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_args Γ
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (S #|List.rev (ind_telescope md id inst)|)
+        (List.rev (ind_telescope md id inst)) args args'
+        (map_squash snd (ind_node_data wfΣ declared ht))
+        (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
+           (map_squash snd (ind_right_data wfΣ family declared hu)))
+        (ind_telescope_sorted wfΣ declared ht)) as [walk|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess
+        (ind_conversion wfΣ family declared ht hu instances walk)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
@@ -737,4 +840,5 @@ Arguments ViewEta {cf Σ Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _.
+Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {cf Σ Γ A t u}.
