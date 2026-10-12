@@ -302,6 +302,31 @@ Definition view_idx_block : mutual_inductive_body :=
      ind_bodies := [view_idx_body]; ind_universes := Monomorphic_ctx;
      ind_variance := None |}.
 
+(** A one parameter inductive WITH a constructor, so that one match has both a
+    parameter to differ in and a branch to walk. *)
+Definition view_cell_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewCell"); inductive_ind := 0 |}.
+Definition view_cell_constructor : constructor_body :=
+  {| cstr_name := "cell";
+     cstr_args := [vass view_name Sort.type1 (tRel 0)];
+     cstr_indices := [];
+     cstr_type := tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0)
+       (tProd view_name Sort.type1 Sort.type1 (tRel 0)
+         (tInd view_cell_ind [] [tRel 1]));
+     cstr_arity := 1 |}.
+Definition view_cell_body : one_inductive_body :=
+  {| ind_name := "ViewCell"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tProd view_name Sort.type1 Sort.type1
+       (tSort Sort.type0) (tSort Sort.type1);
+     ind_type_sort := Sort.super Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := [view_cell_constructor]; ind_projs := [];
+     ind_relevance := Relevant |}.
+Definition view_cell_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 1;
+     ind_params := [vass view_name Sort.type1 (tSort Sort.type0)];
+     ind_bodies := [view_cell_body]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+
 Definition view_record_env : global_env_ext := empty_ext
   {| universes := ContextSet.empty;
      declarations := [(view_box_ind.(inductive_mind),
@@ -311,7 +336,8 @@ Definition view_record_env : global_env_ext := empty_ext
        (view_record_ind.(inductive_mind),
        InductiveDecl {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
          ind_bodies := [view_record_body]; ind_universes := Monomorphic_ctx;
-         ind_variance := None |})];
+         ind_variance := None |});
+       (view_cell_ind.(inductive_mind), InductiveDecl view_cell_block)];
      retroknowledge := Retroknowledge.empty |}.
 
 Definition view_record_type := tInd view_record_ind [] [].
@@ -557,6 +583,31 @@ Example indices_congruence_skips_normalization
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two matches whose predicates differ in their PARAMETERS and whose branch
+    BODIES differ too. The branch types are related only because the return
+    reads nothing of the predicate's context: the substituted return cannot
+    see which spine was substituted, so the parameters' difference never
+    leaves the spine. The predicate's context has the scrutinee in it, so the
+    check on the return is not vacuous. *)
+Definition view_cell_info : case_info :=
+  {| ci_ind := view_cell_ind; ci_npar := 1; ci_relevance := Relevant |}.
+Definition view_cell_pred (a : term) : predicate term :=
+  {| pparams := [a]; pindices := []; psort := Sort.type1; puinst := [];
+     pcontext := [vass view_name Sort.type1 (tInd view_cell_ind [] [tRel 0])];
+     preturn := tSort Sort.type0 |}.
+Example frame_body_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_pred view_beta) (tRel 0)
+        [view_branch view_beta]) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_pred (tRel 0)) (tRel 0)
+        [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
 (** Two matches whose predicates differ in their PARAMETERS, by a beta step.

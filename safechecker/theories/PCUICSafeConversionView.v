@@ -12,7 +12,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect PCUICEquality
   PCUICCtxInst
   PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICClosedTyp
-  PCUICAnnotatedCumulTyping PCUICWfUniverses.
+  PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICOnFreeVars.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
   PCUICNormalInjectivity PCUICComputationalNormalSound.
@@ -227,6 +227,21 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     brs' = brs ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
+(** The same, with the branch BODIES walked as well. That needs the two branch
+    types related, which the parameters' difference leaves only convertible,
+    and the one shape where they are is a predicate whose RETURN reads nothing
+    of the predicate's context: the substituted return cannot then see which
+    spine was substituted. That is the common motive, and it is one boolean on
+    the return. *)
+| ViewCaseFrameBody : forall ci p c brs ci' p' c' brs' md id,
+    t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
+    ci' = ci -> p'.(puinst) = p.(puinst) -> p'.(psort) = p.(psort) ->
+    map bcontext brs' = map bcontext brs ->
+    on_free_vars
+      (fun j => #|case_predicate_context ci.(ci_ind) md id p| <=? j)
+      p'.(preturn) ->
+    declared_inductive Σ ci.(ci_ind) md id ->
+    conversion_view Γ A t u
 (** Two projection nodes of the same field: the stored PARAMETERS are walked
     along the declared parameter context and the scrutinees are compared. *)
 | ViewProjection : forall p inst pars ps c p' inst' pars' ps' c' md id cd pd,
@@ -273,6 +288,7 @@ Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCaseFrame {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCaseFrameBody {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProjection {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConst {Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewFix {Γ A t u} _ _ _ _ _ _ _ _.
@@ -387,10 +403,20 @@ Proof.
        predicate's context, so the branches have to be the same list *)
     destruct (eqb p'.(puinst) p.(puinst)) eqn:einst; [|exact ViewDeep].
     destruct (eqb p'.(psort) p.(psort)) eqn:esorts; [|exact ViewDeep].
-    destruct (eqb brs' brs) eqn:ebrs; [|exact ViewDeep].
-    exact (ViewCaseFrame ci p c brs ci' p' c' brs' md id eq_refl eq_refl
-      (eqb_eq _ _ einfo) (eqb_eq _ _ einst) (eqb_eq _ _ esorts)
-      (eqb_eq _ _ ebrs) declared).
+    destruct (eqb brs' brs) eqn:ebrs.
+    + exact (ViewCaseFrame ci p c brs ci' p' c' brs' md id eq_refl eq_refl
+        (eqb_eq _ _ einfo) (eqb_eq _ _ einst) (eqb_eq _ _ esorts)
+        (eqb_eq _ _ ebrs) declared).
+    + (* the bodies differ too: they can be walked when the return reads
+         nothing of the predicate's context *)
+      destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
+        [|exact ViewDeep].
+      destruct (on_free_vars
+        (fun j => #|case_predicate_context ci.(ci_ind) md id p| <=? j)
+        p'.(preturn)) eqn:nodep; [|exact ViewDeep].
+      exact (ViewCaseFrameBody ci p c brs ci' p' c' brs' md id eq_refl eq_refl
+        (eqb_eq _ _ einfo) (eqb_eq _ _ einst) (eqb_eq _ _ esorts)
+        (eqb_eq _ _ ebranches) nodep declared).
 Defined.
 
 Definition congruence_proj Γ A p inst pars ps c p' inst' pars' ps' c' :
@@ -869,6 +895,75 @@ Proof.
 Defined.
 End CaseBranches.
 
+(** ** The branches of a match whose predicates differ in their PARAMETERS
+
+    The same lockstep walk, with the right body moved TWICE: the two branch
+    contexts are convertible, which carries its typing, and the two branch
+    types are convertible, which retypes it. The second move is the one that
+    asks for the return to read nothing of the predicate's context. *)
+Section CaseBranchesParams.
+Context (Γ : context) (ci : case_info) (md : mutual_inductive_body)
+  (id : one_inductive_body) (p p' : predicate term) (c c' : term)
+  (brs0 brs0' : list (branch term)) (A : term)
+  (einst : p'.(puinst) = p.(puinst)) (esorts : p'.(psort) = p.(psort))
+  (nodep : on_free_vars
+    (fun j => #|case_predicate_context ci.(ci_ind) md id p| <=? j)
+    p'.(preturn))
+  (ht : ∥ typing Σ Γ (tCase ci p c brs0) A ∥)
+  (hu : ∥ typing Σ Γ (tCase ci p' c' brs0') A ∥)
+  (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥)
+  (returns : ∥ cumulSpec0 typing Σ
+      (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+      p.(preturn) p'.(preturn) (tSort p.(psort)) ∥).
+
+Fixpoint isconv_branches_params (compare : branch_comparator Γ) (n : nat)
+    (ctors : list constructor_body) (brs brs' : list (branch term))
+    (econtexts : map bcontext brs' = map bcontext brs)
+    (hleft : ∥ All2i (branch_declared (Σ := Σ) Γ ci md id p p.(psort)
+        (case_motive (case_predicate_context ci.(ci_ind) md id p) p))
+        n ctors brs ∥)
+    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort)
+        (case_motive (case_predicate_context ci.(ci_ind) md id p') p'))
+        n ctors brs' ∥)
+    {struct brs} :
+    option (∥ ∑ typs, All3 (cumul_branch
+      (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p) brs brs' typs ∥).
+Proof.
+  destruct brs as [|br brs]; destruct brs' as [|br' brs'].
+  - exact (Some (sq (existT _ [] All3_nil))).
+  - exact None.
+  - exact None.
+  - destruct ctors as [|cdecl ctors]; [exact None|].
+    pose proof (ehead := f_equal
+      (fun l => match l with [] => br.(bcontext) | x :: _ => x end) econtexts).
+    pose proof (etail := f_equal
+      (fun l => match l with [] => @nil _ | _ :: r => r end) econtexts).
+    cbn in ehead, etail.
+    pose proof (hdecl := map_squash fst (all2i_head_squash hleft).1).
+    pose proof (hjudge := map_squash snd (all2i_head_squash hleft).1).
+    pose proof (hbody := (branch_body_typing hjudge).1).
+    pose proof (hsort := (branch_body_typing hjudge).2.1).
+    pose proof (hcontext := (branch_body_typing hjudge).2.2).
+    destruct (compare _ br.(bbody) br'.(bbody)
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_motive (case_predicate_context ci.(ci_ind) md id p) p) n cdecl).2
+      p.(psort) hbody
+      (branch_body_moved_params wfΣ einst esorts hdecl ht hu indices returns
+        nodep hjudge (all2i_head_squash hright).1
+        (branch_body_typing (all2i_head_squash hright).1).1)
+      hsort) as [bodies|e no]; [|exact None].
+    destruct (isconv_branches_params compare (S n) ctors brs brs' etail
+      (all2i_head_squash hleft).2 (all2i_head_squash hright).2) as [rest|];
+      [|exact None].
+    refine (Some _).
+    destruct (branch_comparison wfΣ ehead bodies hcontext) as [cmp].
+    destruct rest as [[typs r]].
+    exact (sq (existT _ (_ :: typs) (All3_cons cmp r))).
+Defined.
+End CaseBranchesParams.
+
 (** ** The fields of a record, compared one by one
 
     A plain fixpoint over the declared projections, taking the comparison as an
@@ -955,6 +1050,8 @@ Proof.
      declared
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts ebrs
      declared
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts
+     ebranches nodep declared
     |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
      family einst declared sorts ws'
     |knc inst knc' inst' decl left_eq right_eq family declared instances
@@ -1201,7 +1298,51 @@ Proof.
         (case_return_sorting wfΣ declared ht)) as [returns|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
-        ebrs declared ht hu indices scrutinees returns)).
+        declared ht hu indices scrutinees returns
+        (case_branches_same wfΣ ebrs declared ht))).
+  - (* congruence: the PARAMETERS differ and the return reads nothing of the
+       predicate's context, so the branch BODIES are walked too *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_telescope Γ
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (S #|List.rev (ind_telescope md id p.(puinst))|)
+        (List.rev (ind_telescope md id p.(puinst)))
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (case_telescope_wf wfΣ declared ht)
+        (case_parameters wfΣ declared ht)
+        (case_right_parameters wfΣ einfo einst declared hu)) as [indices|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (case_scrutinee wfΣ declared ht)
+        (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
+            indices))
+        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
+        p.(psort) p.(preturn) p'.(preturn)
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (fun e => case_returns_refl wfΣ e declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
+        (case_return_sorting wfΣ declared ht)) as [returns|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_branches_params Γ ci md id p p' c c' brs brs' A
+        einst esorts nodep ht (case_node_moved einfo hu) indices returns
+        (fun Δ a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        0 id.(ind_ctors) brs brs' ebranches
+        (case_branches_declared declared
+          (case_branches_judgements (map_squash (fun d => d.2.2.2)
+            (case_node_data wfΣ declared ht))))
+        (case_right_branches wfΣ einfo declared hu)) as [branches|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
+        declared ht hu indices scrutinees returns branches)).
   - (* congruence: walk a projection's parameters, then its scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
@@ -1400,6 +1541,7 @@ Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCaseFrame {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewCaseFrameBody {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProjection {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConst {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewFix {cf Σ Γ A t u} _ _ _ _ _ _ _ _.
