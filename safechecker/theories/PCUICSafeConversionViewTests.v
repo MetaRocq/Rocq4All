@@ -174,6 +174,15 @@ Definition view_eta_expanded := tLambda view_name Sort.type1 Sort.type1
   (tApp view_name Sort.type1 Sort.type1 (lift0 1 view_eta_domain)
     (lift 1 1 (tSort Sort.type0)) (lift0 1 (tRel 0)) (tRel 0)).
 
+(** A projection of a constructor of the projection's own inductive. The field
+    sits past the parameters, so the node selects [tRel 1] out of the
+    constructor's arguments. *)
+Definition view_record_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewRecord"); inductive_ind := 0 |}.
+Definition view_projection : projection := mkProjection view_record_ind 1 0.
+Definition view_proj_redex := tProj view_projection [] [tSort Sort.type0] Sort.type0
+  (tConstruct view_record_ind 0 [] [tSort Sort.type0; tRel 1]).
+
 (** Eta needs nothing of the environment: the branch is taken on the shape of
     the TYPE alone, and the two expansions meet after one beta step. *)
 Section EtaBranch.
@@ -182,6 +191,18 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
 Context (normalize : normalization_function (Σ := Σ)).
+
+(** The projection reduces to the field, which is the right-hand side, and the
+    arbitrary [normalize] is never run. Nothing of the environment is needed:
+    the inductive is matched against the projection's own, the field is
+    selected by its index, and two empty instances compare equal. *)
+Example projection_iota_skips_normalization {A}
+    (ht : ∥ typing Σ view_app_context view_proj_redex A ∥)
+    (hu : ∥ typing Σ view_app_context (tRel 1) A ∥)
+    (hAs : ∥ typing Σ view_app_context A (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
 
 (** At a product type, a variable against its own eta expansion. The view
     expands both sides under the binder, the right expansion's application is

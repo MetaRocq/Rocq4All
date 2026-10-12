@@ -30,14 +30,17 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICWfUniverses PCUICAlphaAdmissible
   PCUICConversionBoundary PCUICTelescopeWf PCUICLiftSubst.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalComparison.
+From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalComparison
+  PCUICComputationalNormalCertification PCUICDeepNormal PCUICNormalForms
+  PCUICNormalInjectivity.
 From Stdlib Require Import ssreflect.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
 Section Congruence.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥).
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
+  (hInj : ∥ Property1 Σ ∥).
 
 (** The two decisions the application view needs.  [decide_reflected] of the
     search layer is downstream of the view, so they are taken here. *)
@@ -316,6 +319,40 @@ Proof.
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   eapply cumul_Prod; try eassumption.
   exact inv.1.
+Qed.
+
+(** ** Projection of a constructor
+
+    The one reduction the shallow step relation cannot carry. A [shallow_step]
+    stores [elementary_reduction], which for this rule is the projected
+    argument's typing at the redex's type, and that is a [Type]: it cannot come
+    out of the squashed [wf Σ] the checker holds, and the step relation is
+    built before that hypothesis is even in scope. So the view stores the
+    syntax, which is all decidable, and the certificate is built here, under
+    the squash, where [wf Σ] and injectivity can be opened.
+
+    [computation_step_sound] gives both halves at once, and it needs no
+    residual premise from the caller: [normal_derivation_comp_residuals] proves
+    every rule's residual, this one included.
+
+    The inductive the constructor stores is kept as its own parameter, with the
+    identification as a premise: deciding it gives an equality whose PROOF does
+    not compute, so rewriting with it in the view would block the view. Here
+    the rewrite is behind [Qed], where nothing computes anyway. *)
+Definition proj_iota_reduct {Γ p inst pars s ind inst' args arg T}
+    (hind : ind = p.(proj_ind))
+    (hnth : nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg)
+    (hinst : normal_form_eqb Σ (normal_instance inst) (normal_instance inst') = true)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s (tConstruct ind 0 inst' args)) T ∥) :
+    ∥ typing Σ Γ arg T
+      × cumulSpec0 typing Σ Γ Conv
+          (tProj p inst pars s (tConstruct ind 0 inst' args)) arg T ∥.
+Proof.
+  subst ind.
+  destruct wfΣ as [w]. destruct hInj as [inj]. destruct ht as [h].
+  apply sq.
+  exact (ComputationalCertification.computation_step_sound w inj
+    (dn_proj Σ Γ p inst pars s args inst' arg hnth hinst) h).
 Qed.
 
 (** ** Eta for functions

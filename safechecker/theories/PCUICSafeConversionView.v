@@ -106,6 +106,24 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
 | ViewProof : ∥ is_irrelevant typing Σ Γ A ∥ -> conversion_view Γ A t u
 | ViewReduceLeft : forall t', shallow_step Γ t t' -> conversion_view Γ A t u
 | ViewReduceRight : forall u', shallow_step Γ u u' -> conversion_view Γ A t u
+(** Projection of a constructor, which the shallow step relation cannot carry:
+    its specification premise is the projected argument's typing, a [Type] that
+    the squashed [wf Σ] cannot yield and that the step record would have to
+    store. The view stores the decidable syntax instead, and the loop builds
+    the certificate under the squash. Only a redex at the TOP of a side is
+    recognized, since a redex under a spine would need the step record. *)
+| ViewProjLeft : forall p inst pars s ind inst' args arg,
+    t = tProj p inst pars s (tConstruct ind 0 inst' args) ->
+    ind = p.(proj_ind) ->
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    normal_form_eqb Σ (normal_instance inst) (normal_instance inst') = true ->
+    conversion_view Γ A t u
+| ViewProjRight : forall p inst pars s ind inst' args arg,
+    u = tProj p inst pars s (tConstruct ind 0 inst' args) ->
+    ind = p.(proj_ind) ->
+    nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg ->
+    normal_form_eqb Σ (normal_instance inst) (normal_instance inst') = true ->
+    conversion_view Γ A t u
 | ViewSort : forall sl sr, t = tSort sl -> u = tSort sr -> conversion_view Γ A t u
 (** At a product type a pair converts as soon as its applications to a fresh
     variable do.  No condition on the two sides: two lambdas expand and then
@@ -135,6 +153,8 @@ Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
 Arguments ViewReduceLeft {Γ A t u} _ _.
 Arguments ViewReduceRight {Γ A t u} _ _.
+Arguments ViewProjLeft {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewProjRight {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewSort {Γ A t u} _ _ _ _.
 Arguments ViewEta {Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
@@ -212,6 +232,52 @@ Definition eta_view Γ A t u : conversion_view Γ A t u :=
   | A0 => congruence_view Γ A0 t u
   end.
 
+(** The projected field, when a side is a projection of a constructor of the
+    projection's own inductive. Everything checked here is syntax, except the
+    universe instances, which are compared modulo the ambient constraints as
+    the reduction rule asks. *)
+Definition proj_iota_left Γ A t u : option (conversion_view Γ A t u).
+Proof.
+  refine (match t as t0 return option (conversion_view Γ A t0 u) with
+  | tProj p inst pars s (tConstruct ind k inst' args) => _
+  | _ => None
+  end).
+  destruct (eq_dec ind p.(proj_ind)) as [same|]; [|exact None].
+  destruct k as [|k]; [|exact None].
+  destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg|] eqn:hnth;
+    [|exact None].
+  destruct (normal_form_eqb Σ (normal_instance inst) (normal_instance inst'))
+    eqn:hinst; [|exact None].
+  exact (Some (ViewProjLeft p inst pars s ind inst' args arg
+    eq_refl same hnth hinst)).
+Defined.
+
+Definition proj_iota_right Γ A t u : option (conversion_view Γ A t u).
+Proof.
+  refine (match u as u0 return option (conversion_view Γ A t u0) with
+  | tProj p inst pars s (tConstruct ind k inst' args) => _
+  | _ => None
+  end).
+  destruct (eq_dec ind p.(proj_ind)) as [same|]; [|exact None].
+  destruct k as [|k]; [|exact None].
+  destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg|] eqn:hnth;
+    [|exact None].
+  destruct (normal_form_eqb Σ (normal_instance inst) (normal_instance inst'))
+    eqn:hinst; [|exact None].
+  exact (Some (ViewProjRight p inst pars s ind inst' args arg
+    eq_refl same hnth hinst)).
+Defined.
+
+(** Iota at a projection comes after the shallow steps and before eta, since
+    it is a reduction: a redex is cheaper to reduce than to decompose. *)
+Definition iota_view Γ A t u : conversion_view Γ A t u :=
+  match proj_iota_left Γ A t u with
+  | Some view => view
+  | None => match proj_iota_right Γ A t u with
+    | Some view => view
+    | None => eta_view Γ A t u end
+  end.
+
 (** A head step first, as a kernel does: congruence is for terms that are
     stuck, and a redex is cheaper to reduce than to decompose. *)
 Definition reduction_view Γ A t u : conversion_view Γ A t u :=
@@ -219,7 +285,7 @@ Definition reduction_view Γ A t u : conversion_view Γ A t u :=
   | Some (existT t' h) => ViewReduceLeft t' h
   | None => match shallow_head_step Γ u with
     | Some (existT u' h) => ViewReduceRight u' h
-    | None => eta_view Γ A t u end
+    | None => iota_view Γ A t u end
   end.
 
 (** Equality is checked before inspecting the type or looking for reductions.
@@ -294,7 +360,10 @@ Fixpoint isconv_view_at (budget : nat) (normalize : normalization_function (Σ :
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 Proof.
   destruct (conversion_viewc hAs t u) as
-    [same|irrel|t' step|u' step|sl sr left_eq right_eq
+    [same|irrel|t' step|u' step
+    |p inst pars ps ind inst' args arg left_eq family selected instances
+    |p inst pars ps ind inst' args arg right_eq family selected instances
+    |sl sr left_eq right_eq
     |na sA sB dom cod type_eq
     |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
      left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
@@ -325,6 +394,38 @@ Proof.
           |exact yes|].
         now apply cumul_Sym.
       * refine (ConvError (original_error t u e) _).
+        intro conv. apply no. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact conv|exact hstep.2].
+  - (* the projected field, on the left *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t.
+      pose proof (hstep := proj_iota_reduct wfΣ hInj family selected instances ht).
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (map_squash fst hstep) hu hAs) as [yes|e no].
+      * apply ConvSuccess. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact hstep.2|exact yes].
+      * refine (ConvError (original_error
+          (tProj p inst pars ps (tConstruct ind 0 inst' args)) u e) _).
+        intro conv. apply no. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) hstep.1)
+          | |exact conv].
+        now apply cumul_Sym.
+  - (* the projected field, on the right *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst u.
+      pose proof (hstep := proj_iota_reduct wfΣ hInj family selected instances hu).
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        ht (map_squash fst hstep) hAs) as [yes|e no].
+      * apply ConvSuccess. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact yes|].
+        now apply cumul_Sym.
+      * refine (ConvError (original_error t
+          (tProj p inst pars ps (tConstruct ind 0 inst' args)) e) _).
         intro conv. apply no. sq.
         eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
           |exact conv|exact hstep.2].
@@ -517,6 +618,8 @@ Arguments ViewReflexive {cf Σ Γ A t u} _.
 Arguments ViewProof {cf Σ Γ A t u} _.
 Arguments ViewReduceLeft {cf Σ Γ A t u} _ _.
 Arguments ViewReduceRight {cf Σ Γ A t u} _ _.
+Arguments ViewProjLeft {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewProjRight {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewSort {cf Σ Γ A t u} _ _ _ _.
 Arguments ViewEta {cf Σ Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
