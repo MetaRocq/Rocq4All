@@ -171,9 +171,31 @@ conditions are a lookup and a relevance. It is not free, though:
 kernel name by case analysis on `shallow_head_step`, so a new case there is a
 new goal to prove.
 
+`tProj` walks its stored parameters along the declared parameter context and
+compares the scrutinees, and the walk's own result is what retypes the right
+scrutinee, since the two sit at types differing in those parameters. `tConst`
+is the one congruence whose instances are compared MODULO the constraints
+rather than decided syntactically, since syntactically equal instances make
+the two terms equal and reflexivity settles them: what it adds is the pair the
+constraints identify, which was delta unfolded before. `tFix` and `tCoFix`
+share everything but the guard and the well formedness of a block, which each
+side's own typing supplies because neither travels along a conversion; they
+take the shape where the two blocks agree on every field but the BODIES, which
+is what makes the block's context the same on both sides.
+
+One pattern recurs in all of them and is worth stating once: whatever the view
+decides is carried as a PREMISE and never rewritten with inside the view,
+because the proof of a decided equality does not compute and a dependent
+rewrite on it blocks the loop. The fixpoint walk shows the sharpest form of
+this: the two blocks' agreement is carried as an equality of their field
+LISTS, not as a pairwise relation, because a pairwise relation would have to
+be matched on to walk it.
+
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
-already takes, so there is nothing to add), `tProj`, `tFix`, `tCoFix` and
-`tConst`, and the shapes of `tCase` where the predicate or a branch differs. The `SProp` case needs no congruence of its own: the
+already takes, so there is nothing to add); the shapes of `tCase` where the
+predicate or a branch differs; the shapes of `tFix` and `tCoFix` where a type
+or an annotation differs; and the dependent cases the walks decline, where a
+later declaration's type depends on an argument being compared. The `SProp` case needs no congruence of its own: the
 recursion delivers each argument pair to `ViewProof` at its own type, which is
 how two of the five examples the measurement named are now settled.
 

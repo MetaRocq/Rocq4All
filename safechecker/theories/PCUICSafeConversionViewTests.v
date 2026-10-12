@@ -432,6 +432,35 @@ Example constant_congruence_skips_normalization
     (isconv_view_at wfK hInjK hNormK hComparisonK 1 normalizeK ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two blocks of definitions agreeing on every field but the bodies, whose
+    one body differs by a beta step. The block's context is the same on both
+    sides, so the walk compares the bodies and nothing else. *)
+Definition view_fix_block (body : term) : mfixpoint :=
+  [{| dname := view_name; dtype := tSort Sort.type0; dbody := body;
+      rarg := 0; dsort := Sort.type1 |}].
+
+Example fix_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tFix (view_fix_block view_beta) 0) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tFix (view_fix_block (tRel 0)) 0) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example cofix_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tCoFix (view_fix_block view_beta) 0) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tCoFix (view_fix_block (tRel 0)) 0) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two STUCK record values do not expand: they convert exactly when their
     fields do, which is what one deep check on the pair decides, where
     expanding would spend one per field. *)
