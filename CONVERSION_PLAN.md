@@ -226,10 +226,14 @@ are the quoted environments of `TemplateEtaSPropTests.v`, checked by
 
 | example | `res_budget := 100` | `res_budget := 0` |
 | --- | --- | --- |
-| function eta | 0.097 s | 4.61 s |
-| record eta | 0.074 s | 1.78 s |
-| `SProp` transport | 0.003 s | 0.657 s |
-| proof index positivity | 0.118 s | 1.50 s |
+| function eta | 0.097 s | 4.51 s |
+| record eta | 0.079 s | 1.77 s |
+| `SProp` transport | 0.003 s | 0.658 s |
+| proof index positivity | 0.118 s | 1.49 s |
+
+Taken on Rocq 9.4+alpha in the `rocq-dev` switch. The same comparison on the
+previous `rocq-dev` gave the same figures to within two percent, so the ratio
+is the checker's, not the toolchain's.
 
 So the view loop is worth one to two orders of magnitude on every example
 measured, and the normalizer is what the examples were paying for. Two
