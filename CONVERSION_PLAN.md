@@ -258,13 +258,20 @@ The CONTEXT half of the same step is not missing:
 the parameters' own relation, which the two sided walk produces. Feeding them
 needs the walk split at the parameters/indices boundary, which is assembly.
 
-There is one sub-shape that the missing theorem does NOT block, because
-`case_branch_type` ignores `pindices`: a predicate differing only in its
-INDICES. It needs two things that exist, the two sided walk in its TYPED form
-(each step already has both typings; the walk currently returns the plain one)
-and the right scrutinee moved along the walk by `cumul_Ind`, exactly as the
-projection's scrutinee is moved. That is the next increment if this shape is
-wanted; the general one waits on the theorem above.
+The sub-shape the missing theorem does NOT block is now in: a predicate
+differing only in its INDICES, which is the one field `case_branch_type`
+ignores. It took exactly what was predicted. The two sided walk returns the
+TYPED form, since `case_predicate_conv_subslet` consumes that and every step
+already had both typings; the three saturated node consumers map down with
+`cumul_ctx_inst_impl`. A `pred_shape` names the five fields a branch's type
+reads, and three lemmas say that the predicate's context, its motive and a
+branch's type are THE SAME TERM when the shape agrees. The right scrutinee is
+moved to the left's type by `cumul_Ind` over the walk, which is the
+projection's move again, since a scrutinee's type carries the indices.
+
+So `tCase` descends through its scrutinee, its branch bodies and its
+predicate's indices. What is left of it is a predicate differing in a field a
+branch's type DOES read, which waits on the motive congruence above.
 
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the `tCase` shape where the

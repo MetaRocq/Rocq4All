@@ -482,6 +482,20 @@ Proof.
   now apply cumul_Sym.
 Qed.
 
+(** A step's component, in the TYPED form the walk now carries: the
+    comparison together with both endpoints' typings at the left's type, which
+    is what [case_predicate_conv_subslet] and the universe instance transports
+    consume. *)
+Definition prefix_typed_step {Γ s T a a'}
+    (ha : ∥ typing Σ Γ a (subst0 s T) ∥)
+    (ha' : ∥ typing Σ Γ a' (subst0 s T) ∥)
+    (conv : ∥ cumulSpec0 typing Σ Γ Conv a a' (subst0 s T) ∥) :
+    ∥ typed_cumul (Σ := Σ) Γ a a' (subst0 s T) ∥.
+Proof.
+  destruct ha as [h]. destruct ha' as [h']. destruct conv as [c].
+  exact (sq (c, (h, h'))).
+Qed.
+
 Definition prefix_extend {Γ Δ s s' T sd a a'} {na : aname}
     (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
     (ha : ∥ typing Σ Γ a (subst0 s T) ∥)
@@ -573,11 +587,9 @@ Definition ctx_inst_empty_move {Γ tel args}
     ∥ ctx_inst (typing Σ) Γ args (subst_telescope [] 0 tel) ∥.
 Proof. rw subst_telescope_empty. exact h. Qed.
 
-Definition cumul_ctx_inst_empty_move {Γ tel args args'}
-    (h : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-        Γ args args' (subst_telescope [] 0 tel) ∥) :
-    ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-        Γ args args' tel ∥.
+Definition cumul_ctx_inst_empty_move {R} {Γ tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args' (subst_telescope [] 0 tel) ∥) :
+    ∥ cumul_ctx_inst R Γ args args' tel ∥.
 Proof. rw subst_telescope_empty in h. exact h. Qed.
 
 Definition conv_subslet2_empty {Γ} :
@@ -589,11 +601,10 @@ Definition ctx_inst_cons_move {Γ s decl tel args}
         (map_decl (subst s 0) decl :: subst_telescope s 1 tel) ∥.
 Proof. rw -subst_telescope_cons. exact h. Qed.
 
-Definition cumul_ctx_inst_cons_move {Γ s decl tel args args'}
-    (h : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-        Γ args args' (map_decl (subst s 0) decl :: subst_telescope s 1 tel) ∥) :
-    ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-        Γ args args' (subst_telescope s 0 (decl :: tel)) ∥.
+Definition cumul_ctx_inst_cons_move {R} {Γ s decl tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args'
+        (map_decl (subst s 0) decl :: subst_telescope s 1 tel) ∥) :
+    ∥ cumul_ctx_inst R Γ args args' (subst_telescope s 0 (decl :: tel)) ∥.
 Proof. rw subst_telescope_cons. exact h. Qed.
 
 Definition ctx_inst_prefix_move {Γ a s tel args}
@@ -605,11 +616,10 @@ Proof.
   rw e. exact h.
 Qed.
 
-Definition cumul_ctx_inst_prefix_move {Γ a s tel args args'}
-    (h : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-        Γ args args' (subst_telescope (a :: s) 0 tel) ∥) :
-    ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
-        Γ args args' (subst_telescope [a] 0 (subst_telescope s 1 tel)) ∥.
+Definition cumul_ctx_inst_prefix_move {R} {Γ a s tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args' (subst_telescope (a :: s) 0 tel) ∥) :
+    ∥ cumul_ctx_inst R Γ args args'
+        (subst_telescope [a] 0 (subst_telescope s 1 tel)) ∥.
 Proof.
   pose proof (e := subst_app_telescope [a] s 0 tel). cbn in e.
   rw -e. exact h.
@@ -985,6 +995,146 @@ Proof.
     |exact cu|exact cu'|exact hlen|exact hsf|exact cw|exact cscrut|exact hcompat].
 Qed.
 
+(** ** A predicate differing only in its indices
+
+    Everything a branch's type reads of the predicate, its parameters,
+    instance, sort and context names and its return, is what this shape keeps
+    equal; the INDICES are the one field [case_branch_type] ignores. So the
+    branch types and contexts stay put, the predicate's context stays put, and
+    what moves is the scrutinee, whose type carries the indices. *)
+Definition pred_shape (p : predicate term) :=
+  (p.(pparams), p.(puinst), p.(psort), p.(pcontext), p.(preturn)).
+
+Definition pred_shape_params {p p'} (e : pred_shape p' = pred_shape p) :
+    p'.(pparams) = p.(pparams) := f_equal (fun x => x.1.1.1.1) e.
+Definition pred_shape_inst {p p'} (e : pred_shape p' = pred_shape p) :
+    p'.(puinst) = p.(puinst) := f_equal (fun x => x.1.1.1.2) e.
+Definition pred_shape_sort {p p'} (e : pred_shape p' = pred_shape p) :
+    p'.(psort) = p.(psort) := f_equal (fun x => x.1.1.2) e.
+Definition pred_shape_context {p p'} (e : pred_shape p' = pred_shape p) :
+    p'.(pcontext) = p.(pcontext) := f_equal (fun x => x.1.2) e.
+Definition pred_shape_return {p p'} (e : pred_shape p' = pred_shape p) :
+    p'.(preturn) = p.(preturn) := f_equal (fun x => x.2) e.
+
+Lemma pred_shape_predicate_context {ci : case_info} {md id p p'}
+    (e : pred_shape p' = pred_shape p) :
+  case_predicate_context ci.(ci_ind) md id p'
+  = case_predicate_context ci.(ci_ind) md id p.
+Proof.
+  unfold case_predicate_context, case_predicate_context_gen,
+    pre_case_predicate_context_gen, inst_case_context.
+  rw (pred_shape_params e) (pred_shape_inst e) (pred_shape_context e).
+  reflexivity.
+Qed.
+
+Lemma pred_shape_motive {ci : case_info} {md id p p'}
+    (e : pred_shape p' = pred_shape p) :
+  case_motive (case_predicate_context ci.(ci_ind) md id p') p'
+  = case_motive (case_predicate_context ci.(ci_ind) md id p) p.
+Proof.
+  unfold case_motive. rw (pred_shape_predicate_context (ci := ci) (md := md)
+    (id := id) e) (pred_shape_return e) (pred_shape_sort e). reflexivity.
+Qed.
+
+Lemma pred_shape_branch_type {ci : case_info} {md id p p' br ptm ptm' i cdecl}
+    (e : pred_shape p' = pred_shape p) (eptm : ptm' = ptm) :
+  case_branch_type ci.(ci_ind) md id p' br ptm' i cdecl
+  = case_branch_type ci.(ci_ind) md id p br ptm i cdecl.
+Proof.
+  unfold case_branch_type, case_branch_type_gen.
+  rw (pred_shape_params e) (pred_shape_inst e) (pred_shape_sort e)
+    (pred_shape_context e) eptm. reflexivity.
+Qed.
+
+(** The branches, when the two nodes agree on every field of the predicate a
+    branch's type reads and on every branch's CONTEXT, and differ only in the
+    bodies. A branch's type reads its context and those fields and not its
+    body, so the two sides' branch contexts and types are the same term and
+    nothing has to be moved. *)
+Definition all2i_head_squash {A B} {R : nat -> A -> B -> Type} {n x y l r}
+    (h : ∥ All2i R n (x :: l) (y :: r) ∥) :
+    ∥ R n x y ∥ × ∥ All2i R (S n) l r ∥.
+Proof.
+  destruct h as [h]. depelim h.
+  match goal with k : R _ x y |- _ => exact (sq k, sq h) end.
+Qed.
+
+(** What the branch typing records for one branch, named so that a walk over
+    the branches can state what it consumes. *)
+Definition branch_judgement Γ (ci : case_info) md id p ps ptm i cdecl br : Type :=
+  eq_context_upto_names br.(bcontext) (cstr_branch_context ci md cdecl)
+  × (wf_local Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+     × (typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+          br.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2
+        × typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+            (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 (tSort ps))).
+
+Definition case_branches_judgements {Γ} {ci : case_info} {md id p ps ptm brs}
+    (h : ∥ case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+        ptm brs ∥) :
+    ∥ All2i (branch_judgement Γ ci md id p ps ptm) 0 id.(ind_ctors) brs ∥.
+Proof. destruct h as [[_ brsty]]. exact (sq brsty). Qed.
+
+Definition branch_body_typing {Γ} {ci : case_info} {md id p ps ptm i cdecl br}
+    (h : ∥ branch_judgement Γ ci md id p ps ptm i cdecl br ∥) :
+    ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+        br.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥
+    × ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+        (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 (tSort ps) ∥
+    × ∥ eq_context_upto_names br.(bcontext)
+        (cstr_branch_context ci md cdecl) ∥.
+Proof.
+  destruct h as [[econtext [_ [hbody hsort]]]].
+  exact (sq hbody, (sq hsort, sq econtext)).
+Qed.
+
+(** The right branch's body, read where the left branch's is. *)
+Definition branch_body_moved {Γ} {ci : case_info} {md id p ptm i cdecl br br'}
+    (econtext : br'.(bcontext) = br.(bcontext))
+    (h : ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br' ptm i cdecl).1)
+        br'.(bbody) (case_branch_type ci.(ci_ind) md id p br' ptm i cdecl).2 ∥) :
+    ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+        br'.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥.
+Proof.
+  unfold case_branch_type, case_branch_type_gen in *.
+  rw econtext in h. exact h.
+Qed.
+
+(** The right branch's body, read where the left branch's is, across BOTH
+    differences: the right node's predicate and the right branch's context.
+    The predicate's indices are the one field the branch type does not read,
+    so the first move is by the shape and the second by the context. *)
+Definition branch_body_moved_shape {Γ} {ci : case_info} {md id p p' ptm ptm' i cdecl br br'}
+    (eshape : pred_shape p' = pred_shape p) (eptm : ptm' = ptm)
+    (econtext : br'.(bcontext) = br.(bcontext))
+    (h : ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p' br' ptm' i cdecl).1)
+        br'.(bbody) (case_branch_type ci.(ci_ind) md id p' br' ptm' i cdecl).2 ∥) :
+    ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
+        br'.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥.
+Proof.
+  rw (pred_shape_branch_type (ci := ci) (md := md) (id := id) (br := br')
+    (i := i) (cdecl := cdecl) eshape eptm) in h.
+  exact (branch_body_moved econtext h).
+Qed.
+
+(** One branch's comparison, from its body's. *)
+Definition branch_comparison {Γ} {ci : case_info} {md id p ptm i cdecl br br'}
+    (econtext : br'.(bcontext) = br.(bcontext))
+    (bodies : ∥ cumulSpec0 typing Σ
+        (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1) Conv
+        br.(bbody) br'.(bbody)
+        (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥)
+    (econtexts : ∥ eq_context_upto_names br.(bcontext)
+        (cstr_branch_context ci md cdecl) ∥) :
+    ∥ cumul_branch (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p br br'
+        (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥.
+Proof.
+  destruct wfΣ as [w]. destruct bodies as [c]. destruct econtexts as [ec].
+  apply sq. split.
+  - rw econtext. exact (eq_context_upto_names_refl _).
+  - rw -(case_branch_context_eq ec). exact c.
+Qed.
+
 (** ** Matches, where only the scrutinee differs
 
     The heaviest rule in the system, taken here in its simplest useful shape:
@@ -1067,122 +1217,63 @@ Proof.
     exact (cumul_Refl typing Σ _ Conv _ _ hbody).
 Qed.
 
-Definition case_conversion {Γ ci p c c' brs brs' md id T}
+Definition case_conversion {Γ ci p p' c c' brs brs' md id T}
+    (eshape : pred_shape p' = pred_shape p)
     (hd : declared_inductive Σ ci.(ci_ind) md id)
     (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
-    (hu : ∥ typing Σ Γ (tCase ci p c' brs') T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
     (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c'
         (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥)
     (branches : ∥ ∑ typs, cumul_branches
         (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p brs brs' typs ∥) :
-    ∥ cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p c' brs') T ∥.
+    ∥ cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p' c' brs') T ∥.
 Proof.
   destruct (case_node_data hd ht) as [[hret [hc [hside hbr]]]].
   destruct (case_node_data hd hu) as [[hret' [hc' [hside' hbr']]]].
   destruct wfΣ as [w]. destruct ht as [h]. destruct scrutinees as [cscrut].
+  destruct indices as [cw]. destruct branches as [[typs cbrs]].
   pose proof (wfΓ := typing_wf_local h).
-  (* the node's own walk over the declared telescope, read off its side
-     conditions, and the two reflexive forms of it *)
-  pose proof (walk := match hside with case_side_info _ _ _ _ _ _ _ w' _ _ _ _ => w' end).
-  pose proof (pctx := match hside with case_side_info _ _ _ _ cp _ _ _ _ _ _ _ => cp end).
+  pose proof (pctx := match hside with
+    case_side_info _ _ _ _ cp _ _ _ _ _ _ _ => cp end).
   pose proof (epc := case_predicate_context_eq (ci := ci.(ci_ind))
     (mdecl := md) (idecl := id) (p := p) pctx).
   assert (euinst : cmp_universe_instance (compare_universe Σ Conv)
-    p.(puinst) p.(puinst)) by reflexivity.
+    p.(puinst) p'.(puinst))
+    by exact (instance_comparison_refl (pred_shape_inst eshape)).
+  assert (esort : compare_sort Σ Conv p.(psort) p'.(psort)).
+  { rw (pred_shape_sort eshape). reflexivity. }
+  assert (esort' : compare_sort Σ Conv p'.(psort) p.(psort)).
+  { rw (pred_shape_sort eshape). reflexivity. }
+  (* the two returns are the same term, in the same context, at the same sort *)
+  assert (cretD : cumulSpec0 typing Σ
+    (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+    p.(preturn) p'.(preturn) (tSort p.(psort))).
+  { rw (pred_shape_return eshape). exact (cumul_Refl typing Σ _ Conv _ _ hret). }
   assert (cret : cumulSpec0 typing Σ
     (Γ ,,, PCUICCases.inst_case_predicate_context p) Conv
-    p.(preturn) p.(preturn) (tSort p.(psort))).
-  { rw -epc. exact (cumul_Refl typing Σ _ Conv _ _ hret). }
+    p.(preturn) p'.(preturn) (tSort p.(psort))).
+  { rw -epc. exact cretD. }
   assert (cpred : cumul_predicate
     (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
-    (compare_universe Σ Conv) Γ p p
+    (compare_universe Σ Conv) Γ p p'
     (List.rev (ind_telescope md id p.(puinst))) p.(psort)).
-  { exact (cumul_ctx_inst_refl walk,
-      (euinst, (eq_context_upto_names_refl _, cret))). }
+  { refine (cumul_ctx_inst_impl cw (fun _ _ _ d => d.1), (euinst, (_, cret))).
+    rw (pred_shape_context eshape). exact (eq_context_upto_names_refl _). }
   destruct (case_predicate_conv_subslet w wfΓ hd hside hside' hc hc' euinst
-    (cumul_ctx_inst_refl_typed walk) cscrut)
-    as [sind [sind' [hτ [hτ' hsubp]]]].
-  destruct branches as [[typs cbrs]].
+    cw cscrut) as [sind [sind' [hτ [hτ' hsubp]]]].
+  (* the predicate's own context reads no index, so the two coincide *)
+  pose proof (epctx := pred_shape_predicate_context (ci := ci) (md := md)
+    (id := id) eshape).
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   refine (case_comparison_step (wfΣ := w)
-    (Ξ := case_predicate_context ci.(ci_ind) md id p)
-    hd hret hside hbr hc hret' hside' hbr' hc' _ cpred cscrut cbrs
-    hτ hτ' hsubp hret' _ _ _ _); try reflexivity.
-  - exact (cumul_ctx_pb_refl (typing_wf_local hret)).
-  - exact (cumul_ctx_pb_refl (typing_wf_local hret)).
-  - exact (cumul_Refl typing Σ _ Conv _ _ hret).
-Qed.
-
-(** The branches, when the two nodes agree on the predicate and on every
-    branch's CONTEXT and differ only in the bodies. A branch's type reads its
-    context and the predicate and not its body, so the two sides' branch
-    contexts and types are then the same term and nothing has to be moved. *)
-Definition all2i_head_squash {A B} {R : nat -> A -> B -> Type} {n x y l r}
-    (h : ∥ All2i R n (x :: l) (y :: r) ∥) :
-    ∥ R n x y ∥ × ∥ All2i R (S n) l r ∥.
-Proof.
-  destruct h as [h]. depelim h.
-  match goal with k : R _ x y |- _ => exact (sq k, sq h) end.
-Qed.
-
-(** What the branch typing records for one branch, named so that a walk over
-    the branches can state what it consumes. *)
-Definition branch_judgement Γ (ci : case_info) md id p ps ptm i cdecl br : Type :=
-  eq_context_upto_names br.(bcontext) (cstr_branch_context ci md cdecl)
-  × (wf_local Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
-     × (typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
-          br.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2
-        × typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
-            (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 (tSort ps))).
-
-Definition case_branches_judgements {Γ} {ci : case_info} {md id p ps ptm brs}
-    (h : ∥ case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
-        ptm brs ∥) :
-    ∥ All2i (branch_judgement Γ ci md id p ps ptm) 0 id.(ind_ctors) brs ∥.
-Proof. destruct h as [[_ brsty]]. exact (sq brsty). Qed.
-
-Definition branch_body_typing {Γ} {ci : case_info} {md id p ps ptm i cdecl br}
-    (h : ∥ branch_judgement Γ ci md id p ps ptm i cdecl br ∥) :
-    ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
-        br.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥
-    × ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
-        (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 (tSort ps) ∥
-    × ∥ eq_context_upto_names br.(bcontext)
-        (cstr_branch_context ci md cdecl) ∥.
-Proof.
-  destruct h as [[econtext [_ [hbody hsort]]]].
-  exact (sq hbody, (sq hsort, sq econtext)).
-Qed.
-
-(** The right branch's body, read where the left branch's is: the two branch
-    contexts and types are the same term once the contexts agree. *)
-Definition branch_body_moved {Γ} {ci : case_info} {md id p ptm i cdecl br br'}
-    (econtext : br'.(bcontext) = br.(bcontext))
-    (h : ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br' ptm i cdecl).1)
-        br'.(bbody) (case_branch_type ci.(ci_ind) md id p br' ptm i cdecl).2 ∥) :
-    ∥ typing Σ (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1)
-        br'.(bbody) (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥.
-Proof.
-  unfold case_branch_type, case_branch_type_gen in *.
-  rw econtext in h. exact h.
-Qed.
-
-(** One branch's comparison, from its body's. *)
-Definition branch_comparison {Γ} {ci : case_info} {md id p ptm i cdecl br br'}
-    (econtext : br'.(bcontext) = br.(bcontext))
-    (bodies : ∥ cumulSpec0 typing Σ
-        (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1) Conv
-        br.(bbody) br'.(bbody)
-        (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥)
-    (econtexts : ∥ eq_context_upto_names br.(bcontext)
-        (cstr_branch_context ci md cdecl) ∥) :
-    ∥ cumul_branch (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p br br'
-        (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥.
-Proof.
-  destruct wfΣ as [w]. destruct bodies as [c]. destruct econtexts as [ec].
-  apply sq. split.
-  - rw econtext. exact (eq_context_upto_names_refl _).
-  - rw -(case_branch_context_eq ec). exact c.
+    (Ξ := case_predicate_context ci.(ci_ind) md id p')
+    hd hret hside hbr hc hret' hside' hbr' hc' esort cpred cscrut cbrs
+    hτ hτ' hsubp hret' _ _ cretD esort').
+  - rw epctx. exact (cumul_ctx_pb_refl (typing_wf_local hret)).
+  - rw epctx. exact (cumul_ctx_pb_refl (typing_wf_local hret)).
 Qed.
 
 (** The scrutinee of each side, at the type the left node's annotations give,
@@ -1200,25 +1291,96 @@ Definition case_right_scrutinee {Γ ci ci' p p' c' brs' md id T}
     ∥ typing Σ Γ c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥.
 Proof. subst ci' p'. exact (case_scrutinee hd hu). Qed.
 
-(** The right node's branch judgements, read at the left node's predicate. *)
-Definition case_right_branches {Γ ci ci' p p' c' brs' md id T}
-    (einfo : ci' = ci) (epred : p' = p)
+(** The parameters and indices of each side, as the walk takes them, and the
+    telescope they walk, well formed. The right node's walk is at its own
+    instance, which the shape makes the left's. *)
+Definition case_parameters {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ ctx_inst (typing Σ) Γ (p.(pparams) ++ p.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[_ [_ [hside _]]]].
+  apply sq.
+  exact (match hside with case_side_info _ _ _ _ _ _ _ w _ _ _ _ => w end).
+Qed.
+
+Definition case_right_parameters {Γ ci ci' p p' c' brs' md id T}
+    (einfo : ci' = ci) (eshape : pred_shape p' = pred_shape p)
     (hd : declared_inductive Σ ci.(ci_ind) md id)
     (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥) :
-    ∥ All2i (branch_judgement Γ ci md id p p.(psort)
-        (case_motive (case_predicate_context ci.(ci_ind) md id p) p))
+    ∥ ctx_inst (typing Σ) Γ (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥.
+Proof.
+  subst ci'. rw -(pred_shape_inst eshape). exact (case_parameters hd hu).
+Qed.
+
+Definition case_telescope_wf {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ wf_local Σ (Γ ,,, List.rev
+        (List.rev (ind_telescope md id p.(puinst)))) ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[_ [hc [hside _]]]].
+  pose proof (cu := match hside with
+    case_side_info _ _ c0 _ _ _ _ _ _ _ _ _ => c0 end).
+  destruct wfΣ as [w].
+  rw List.rev_involutive. apply sq.
+  exact (conv_boundary_ind_telescope (wfΣ := w) (typing_wf_local hc) hd cu).1.
+Qed.
+
+(** The right node's branch judgements, at its OWN predicate: the walk moves
+    each branch as it reaches it, since the move depends on that branch. *)
+Definition case_right_branches {Γ ci ci' p' c' brs' md id T}
+    (einfo : ci' = ci)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥) :
+    ∥ All2i (branch_judgement Γ ci md id p' p'.(psort)
+        (case_motive (case_predicate_context ci.(ci_ind) md id p') p'))
         0 id.(ind_ctors) brs' ∥.
 Proof.
-  subst ci' p'.
+  subst ci'.
   exact (case_branches_judgements (map_squash (fun d => d.2.2.2)
     (case_node_data hd hu))).
 Qed.
 
-Definition case_node_conversion {Γ ci ci' p p' c c' brs brs' md id T}
-    (einfo : ci' = ci) (epred : p' = p)
+(** The right scrutinee, at the LEFT node's type. The two types differ in the
+    predicate's indices, and the walk over the parameters and indices is what
+    relates them, by the inductive congruence. *)
+Definition case_right_scrutinee_moved {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci) (eshape : pred_shape p' = pred_shape p)
     (hd : declared_inductive Σ ci.(ci_ind) md id)
     (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
     (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥) :
+    ∥ typing Σ Γ c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥.
+Proof.
+  subst ci'.
+  destruct (case_node_data hd ht) as [[_ [hc [hside _]]]].
+  destruct (case_node_data hd hu) as [[_ [hc' [hside' _]]]].
+  pose proof (cu := match hside with
+    case_side_info _ _ c0 _ _ _ _ _ _ _ _ _ => c0 end).
+  pose proof (cu' := match hside' with
+    case_side_info _ _ c0 _ _ _ _ _ _ _ _ _ => c0 end).
+  destruct (case_scrutinee_sorting hd ht) as [hsort].
+  destruct wfΣ as [w]. destruct indices as [cw].
+  apply sq. eapply type_Cumul; [exact hc'|exact hsort|].
+  eapply cumul_Sym. eapply cumul_Ind;
+    [exact (typing_wf_local hc)|exact hd|exact cu
+    |exact cu'|exact (instance_comparison_refl (pred_shape_inst eshape))
+    |exact cw].
+Qed.
+
+Definition case_node_conversion {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci) (eshape : pred_shape p' = pred_shape p)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (List.rev (ind_telescope md id p.(puinst))) ∥)
     (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c'
         (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥)
     (branches : ∥ ∑ typs, cumul_branches
@@ -1226,7 +1388,7 @@ Definition case_node_conversion {Γ ci ci' p p' c c' brs brs' md id T}
     ∥ cumulSpec0 typing Σ Γ Conv
         (tCase ci p c brs) (tCase ci' p' c' brs') T ∥.
 Proof.
-  subst ci' p'. exact (case_conversion hd ht hu scrutinees branches).
+  subst ci'. exact (case_conversion eshape hd ht hu indices scrutinees branches).
 Qed.
 
 (** ** Saturated constructor nodes
@@ -1305,11 +1467,10 @@ Proof. subst Δ'. exact h. Qed.
 
 
 (** Both lists are empty once the telescope is. *)
-Definition cumul_ctx_inst_done {Γ args args' }
+Definition cumul_ctx_inst_done {R} {Γ args args'}
     (hleft : ∥ ctx_inst (typing Σ) Γ args [] ∥)
     (hright : ∥ ctx_inst (typing Σ) Γ args' [] ∥) :
-    ∥ cumul_ctx_inst (fun Ξ a b A => cumulSpec0 typing Σ Ξ Conv a b A)
-        Γ args args' [] ∥.
+    ∥ cumul_ctx_inst R Γ args args' [] ∥.
 Proof.
   destruct hleft as [hl]. destruct hright as [hr].
   depelim hl. depelim hr. exact (sq (cumul_ctx_inst_nil _ _)).
