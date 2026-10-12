@@ -492,6 +492,178 @@ Proof.
     [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact instances|exact cw].
 Qed.
 
+(** ** Constants
+
+    The one congruence where the instances must be compared MODULO the
+    constraints rather than decided syntactically: two occurrences of the same
+    constant at syntactically equal instances are the same term, which
+    reflexivity already settles. What this view adds is the pair at instances
+    that are equal only up to the constraints, which until now was delta
+    unfolded and normalized. *)
+Definition const_node_data {Γ c inst decl T}
+    (hd : declared_constant Σ c decl)
+    (ht : ∥ typing Σ Γ (tConst c inst) T ∥) :
+    ∥ wf_local Σ Γ × consistent_instance_ext Σ decl.(cst_universes) inst ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tConst (wfΣ := w) h) as [decl' [wfΓ [hd' cu]]].
+  pose proof hd as h1. pose proof hd' as h2.
+  unshelve eapply declared_constant_to_gen in h1; tea.
+  unshelve eapply declared_constant_to_gen in h2; tea.
+  pose proof (e := declared_constant_inj decl' decl h2 h1). subst decl'.
+  exact (sq (wfΓ, cu)).
+Qed.
+
+Definition const_conversion {Γ c c' inst inst' decl T}
+    (family : c' = c)
+    (hd : declared_constant Σ c decl)
+    (ht : ∥ typing Σ Γ (tConst c inst) T ∥)
+    (hu : ∥ typing Σ Γ (tConst c' inst') T ∥)
+    (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst') :
+    ∥ cumulSpec0 typing Σ Γ Conv (tConst c inst) (tConst c' inst') T ∥.
+Proof.
+  subst c'.
+  destruct (const_node_data hd ht) as [[wfΓ cu]].
+  destruct (const_node_data hd hu) as [[_ cu']].
+  destruct wfΣ as [w]. destruct ht as [h].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_Const; [exact wfΓ|exact hd|exact cu|exact cu'|exact instances].
+Qed.
+
+(** ** Projections
+
+    The node stores the projection, the instance, the PARAMETERS, the field's
+    sort and the scrutinee, so the congruence walks the parameters along the
+    declared parameter context and recurses on the scrutinee. A projection
+    exists only for a record, which has no indices, so that context is the
+    inductive's whole telescope and the sorting brick applies to it unchanged.
+
+    [annotated_projection_inversion] hands over a retargeting function: any
+    term at the node's own result type is at the type the caller asked about,
+    which is what reads the rule's conclusion where it is needed. *)
+Definition proj_node_data {Γ p inst pars s c md id cd pd T}
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥) :
+    ∥ consistent_instance_ext Σ md.(ind_universes) inst
+      × (typing Σ Γ c (tInd p.(proj_ind) inst pars))
+      × (#|pars| = md.(ind_npars))
+      × ctx_inst (typing Σ) Γ pars
+          (List.rev (subst_instance inst md.(ind_params)))
+      × (typing Σ Γ (subst0 (c :: List.rev pars) pd.(proj_type)@[inst]) (tSort s))
+      × compare_sort Σ Conv (subst_instance_sort inst pd.(proj_sort)) s
+      × (forall v, typing Σ Γ v (subst0 (c :: List.rev pars) pd.(proj_type)@[inst]) ->
+          typing Σ Γ v T) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (annotated_projection_inversion h)
+    as [md' [id' [cd' [pd' [hd' [cu [hc [hlen [hip [hsf [hcompat hr]]]]]]]]]]].
+  destruct (annotated_projection_unique (wfΣ := w) hd hd') as [-> [-> [-> ->]]].
+  exact (sq (cu, (hc, (hlen, (hip, (hsf, (hcompat, hr))))))).
+Qed.
+
+Definition proj_telescope_sorted {Γ p inst pars s c md id cd pd T}
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥) :
+    ∥ sorted_telescope Γ (List.rev (subst_instance inst md.(ind_params))) ∥.
+Proof.
+  destruct (proj_node_data hd ht) as [[cu [hc _]]].
+  destruct wfΣ as [w].
+  destruct (on_declared_projection (wfΣ := w) hd) as [[_ _] [[[_ hps] _] _]].
+  assert (eindices : id.(ind_indices) = []).
+  { apply length_zero_iff_nil. exact (on_projs_noidx _ _ _ _ _ _ hps). }
+  pose proof (hw := (conv_boundary_ind_telescope (wfΣ := w) (typing_wf_local hc)
+    (proj1 (proj1 hd)) cu).1).
+  rw /ind_telescope eindices /app_context /= in hw.
+  apply sq. apply (wf_local_sorted_telescope w). rw List.rev_involutive. exact hw.
+Qed.
+
+(** The scrutinee's type is a saturated inductive node, so it is sorted at the
+    block's own sort. *)
+Definition proj_scrutinee_sorting {Γ p inst pars s c md id cd pd T}
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥) :
+    ∥ typing Σ Γ (tInd p.(proj_ind) inst pars)
+        (tSort id.(ind_sort)@[inst]) ∥.
+Proof.
+  destruct (proj_node_data hd ht) as [[_ [hc _]]].
+  destruct wfΣ as [w].
+  destruct (annotated_typing_boundary hc) as [sc hsc].
+  exact (sq (conv_boundary_ind_exact (wfΣ := w) (proj1 (proj1 hd)) hsc)).
+Qed.
+
+Definition proj_scrutinee {Γ p inst pars s c md id cd pd T}
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥) :
+    ∥ typing Σ Γ c (tInd p.(proj_ind) inst pars) ∥ :=
+  map_squash (fun d => d.2.1) (proj_node_data hd ht).
+
+Definition proj_right_data {Γ p p' inst inst' pars s' c' md id cd pd T}
+    (family : p' = p) (einst : inst' = inst)
+    (hd : declared_projection Σ p md id cd pd)
+    (hu : ∥ typing Σ Γ (tProj p' inst' pars s' c') T ∥) :
+    ∥ consistent_instance_ext Σ md.(ind_universes) inst
+      × (typing Σ Γ c' (tInd p.(proj_ind) inst pars))
+      × ctx_inst (typing Σ) Γ pars
+          (List.rev (subst_instance inst md.(ind_params))) ∥.
+Proof.
+  subst p' inst'.
+  destruct (proj_node_data hd hu) as [[cu [hc [_ [hip _]]]]].
+  exact (sq (cu, (hc, hip))).
+Qed.
+
+(** The right scrutinee is typed at the RIGHT node's parameters, and the
+    recursive call needs both endpoints at one type. The parameters' own walk
+    is what moves it: it gives the two scrutinee TYPES' conversion by the
+    inductive congruence, and a record has no indices, so the walk's telescope
+    is the inductive's. *)
+Definition proj_right_scrutinee {Γ p p' inst inst' pars pars' s s' c c' md id cd pd T}
+    (family : p' = p) (einst : inst' = inst)
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥)
+    (hu : ∥ typing Σ Γ (tProj p' inst' pars' s' c') T ∥)
+    (walk : ∥ cumul_ctx_inst (fun Ξ a b B => cumulSpec0 typing Σ Ξ Conv a b B)
+        Γ pars pars' (List.rev (subst_instance inst md.(ind_params))) ∥) :
+    ∥ typing Σ Γ c' (tInd p.(proj_ind) inst pars) ∥.
+Proof.
+  destruct (proj_node_data hd ht) as [[cu [hc _]]].
+  destruct (proj_right_data family einst hd hu) as [[_ [hc' _]]].
+  destruct (proj_scrutinee_sorting hd ht) as [hsort].
+  destruct wfΣ as [w]. destruct walk as [cw].
+  destruct (on_declared_projection (wfΣ := w) hd) as [[_ _] [[[_ hps] _] _]].
+  assert (eindices : id.(ind_indices) = []).
+  { apply length_zero_iff_nil. exact (on_projs_noidx _ _ _ _ _ _ hps). }
+  assert (etel : List.rev (ind_telescope md id inst)
+                 = List.rev (subst_instance inst md.(ind_params))).
+  { now rw /ind_telescope eindices /app_context /=. }
+  apply sq. eapply type_Cumul; [exact hc'|exact hsort|].
+  eapply cumul_Sym. eapply cumul_Ind;
+    [exact (typing_wf_local hc)|exact (proj1 (proj1 hd))|exact cu|exact cu
+    |exact (instance_comparison_refl eq_refl)|rw etel; exact cw].
+Qed.
+
+Definition proj_conversion {Γ p p' inst inst' pars pars' s s' c c' md id cd pd T}
+    (family : p' = p) (einst : inst' = inst)
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥)
+    (hu : ∥ typing Σ Γ (tProj p' inst' pars' s' c') T ∥)
+    (sorts : compare_sort Σ Conv s s') (ws' : wf_sort Σ s')
+    (walk : ∥ cumul_ctx_inst (fun Ξ a b B => cumulSpec0 typing Σ Ξ Conv a b B)
+        Γ pars pars' (List.rev (subst_instance inst md.(ind_params))) ∥)
+    (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c' (tInd p.(proj_ind) inst pars) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tProj p inst pars s c) (tProj p' inst' pars' s' c') T ∥.
+Proof.
+  subst p' inst'.
+  destruct (proj_node_data hd ht) as [[cu [hc [hlen [hip [hsf [hcompat hr]]]]]]].
+  destruct (proj_right_data eq_refl eq_refl hd hu) as [[cu' _]].
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct walk as [cw]. destruct scrutinees as [cscrut].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_Proj;
+    [exact hd|exact sorts|exact ws'|exact (instance_comparison_refl eq_refl)
+    |exact cu|exact cu'|exact hlen|exact hsf|exact cw|exact cscrut|exact hcompat].
+Qed.
+
 (** ** Matches, where only the scrutinee differs
 
     The heaviest rule in the system, taken here in its simplest useful shape:

@@ -209,6 +209,24 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     ci' = ci -> p' = p -> brs' = brs ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
+(** Two projection nodes of the same field: the stored PARAMETERS are walked
+    along the declared parameter context and the scrutinees are compared. *)
+| ViewProjection : forall p inst pars ps c p' inst' pars' ps' c' md id cd pd,
+    t = tProj p inst pars ps c -> u = tProj p' inst' pars' ps' c' ->
+    p' = p -> inst' = inst ->
+    declared_projection Σ p md id cd pd ->
+    compare_sort Σ Conv ps ps' -> wf_sort Σ ps' ->
+    conversion_view Γ A t u
+(** Two occurrences of one constant at instances that agree modulo the
+    constraints. Syntactically equal instances make the two terms equal, which
+    reflexivity settles, so this is the only congruence whose instance
+    comparison is the semantic one. *)
+| ViewConst : forall c inst c' inst' decl,
+    t = tConst c inst -> u = tConst c' inst' ->
+    c' = c ->
+    declared_constant Σ c decl ->
+    cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
+    conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
@@ -224,6 +242,8 @@ Arguments ViewRecord {Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewProjection {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewConst {Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {Γ A t u}.
 
 Definition shape_view Γ A t u : conversion_view Γ A t u :=
@@ -329,6 +349,39 @@ Proof.
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
+Definition congruence_proj Γ A p inst pars ps c p' inst' pars' ps' c' :
+    conversion_view Γ A (tProj p inst pars ps c) (tProj p' inst' pars' ps' c').
+Proof.
+  destruct (eqb p' p) eqn:family; [|exact ViewDeep].
+  destruct (eq_dec inst' inst) as [einst|]; [|exact ViewDeep].
+  destruct (normal_sort_eqb Σ ps ps') eqn:sorts; [|exact ViewDeep].
+  destruct (wf_sort_dec (Σ := Σ) ps') as [ws'|]; [|exact ViewDeep].
+  destruct (lookup_inductive Σ p.(proj_ind)) as [[md id]|] eqn:lookup;
+    [|exact ViewDeep].
+  destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor; [|exact ViewDeep].
+  destruct (nth_error id.(ind_projs) p.(proj_arg)) as [pd|] eqn:field;
+    [|exact ViewDeep].
+  destruct (eq_dec p.(proj_npars) md.(ind_npars)) as [npars|]; [|exact ViewDeep].
+  refine (ViewProjection p inst pars ps c p' inst' pars' ps' c' md id cd pd
+    eq_refl eq_refl (eqb_eq _ _ family) einst _ _ ws').
+  - split; [split; [|exact ctor]|split; [exact field|exact (eq_sym npars)]].
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+  - now apply normal_sort_eqb_spec.
+Defined.
+
+Definition congruence_const Γ A c inst c' inst' :
+    conversion_view Γ A (tConst c inst) (tConst c' inst').
+Proof.
+  destruct (eq_dec c' c) as [family|]; [|exact ViewDeep].
+  destruct (lookup_env Σ c) as [gd|] eqn:lookup; [|exact ViewDeep].
+  destruct gd as [decl|]; [|exact ViewDeep].
+  destruct (normal_form_eqb Σ (normal_instance inst) (normal_instance inst'))
+    eqn:instances; [|exact ViewDeep].
+  refine (ViewConst c inst c' inst' decl eq_refl eq_refl family _ _).
+  - apply declared_constant_from_gen. exact lookup.
+  - now apply (normal_instance_eqb_spec Σ).
+Defined.
+
 Definition congruence_view Γ A t u : conversion_view Γ A t u :=
   match t as t0, u as u0 return conversion_view Γ A t0 u0 with
   | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' =>
@@ -341,6 +394,9 @@ Definition congruence_view Γ A t u : conversion_view Γ A t u :=
       congruence_construct Γ A ind k inst args ind' k' inst' args'
   | tCase ci p c brs, tCase ci' p' c' brs' =>
       congruence_case Γ A ci p c brs ci' p' c' brs'
+  | tProj p inst pars ps c, tProj p' inst' pars' ps' c' =>
+      congruence_proj Γ A p inst pars ps c p' inst' pars' ps' c'
+  | tConst c inst, tConst c' inst' => congruence_const Γ A c inst c' inst'
   | t0, u0 => shape_view Γ A t0 u0
   end.
 
@@ -644,7 +700,10 @@ Proof.
     |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
      declared instances telescopes
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo epred ebranches
-     declared|].
+     declared
+    |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
+     family einst declared sorts ws'
+    |knc inst knc' inst' decl left_eq right_eq family declared instances|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
@@ -815,6 +874,29 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (case_scrutinee_conversion wfΣ einfo epred ebranches
         declared ht hu scrutinees)).
+  - (* congruence: walk a projection's parameters, then its scrutinee *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_args Γ
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (S #|List.rev (subst_instance inst md.(ind_params))|)
+        (List.rev (subst_instance inst md.(ind_params))) pars pars'
+        (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ declared ht))
+        (map_squash (fun d => d.2.2) (proj_right_data wfΣ family einst declared hu))
+        (proj_telescope_sorted wfΣ declared ht)) as [walk|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (proj_scrutinee wfΣ declared ht)
+        (proj_right_scrutinee wfΣ family einst declared ht hu walk)
+        (proj_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (proj_conversion wfΣ family einst declared ht hu
+        sorts ws' walk scrutinees)).
+  - (* congruence: one constant at two instances the constraints identify *)
+    subst t u.
+    exact (ConvSuccess (const_conversion wfΣ family declared ht hu instances)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
@@ -958,4 +1040,6 @@ Arguments ViewRecord {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewCase {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewProjection {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewConst {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {cf Σ Γ A t u}.
