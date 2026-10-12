@@ -148,6 +148,15 @@ Definition view_app_left := tApp view_name Sort.type1 Sort.type1
 Definition view_app_right := tApp view_other_name Sort.type1 Sort.type1
   (tSort Sort.type0) (tSort Sort.type0) (tRel 0) (tRel 1).
 
+(** Two products differing only in a stored binder name, and the sort they
+    live at. *)
+Definition view_prod_left := tProd view_name Sort.type1 Sort.type1
+  (tSort Sort.type0) (tSort Sort.type0).
+Definition view_prod_right := tProd view_other_name Sort.type1 Sort.type1
+  (tSort Sort.type0) (tSort Sort.type0).
+Definition view_prod_sort :=
+  tSort (Sort.sort_of_product Sort.type1 Sort.type1).
+
 (** A context in which both are stuck: the head is a variable without a body,
     so no shallow step applies and the pair reaches the congruence. *)
 Definition view_app_context : context :=
@@ -203,6 +212,19 @@ Context {cf : checker_flags}
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_env ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity view_env ∥).
 Context (normalize : normalization_function (Σ := view_env)).
+
+(** Two products that differ only in a stored binder name, which is the pair a
+    checker meets most often: comparing a function's domain against its
+    argument's type is a conversion between two TYPES. No context is needed,
+    since no component's head is a variable. *)
+Example product_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_env Γ view_prod_left view_prod_sort ∥)
+    (hu : ∥ typing view_env Γ view_prod_right view_prod_sort ∥)
+    (hAs : ∥ typing view_env Γ view_prod_sort
+      (tSort (Sort.super (Sort.sort_of_product Sort.type1 Sort.type1))) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
 
 (** Two stuck applications with the same head: the view descends into the
     four components instead of normalizing. Each component here is reflexive,
