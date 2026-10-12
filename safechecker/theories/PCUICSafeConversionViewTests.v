@@ -323,6 +323,21 @@ Example inductive_congruence_skips_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two saturated constructor nodes of the same constructor, whose one
+    argument differs by a beta step. At a record type this also exercises the
+    eta gate: two constructors need no expansion, since the congruence
+    compares their fields directly. *)
+Example constructor_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tConstruct view_record_ind 0 [] [view_beta]) view_record_type ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tConstruct view_record_ind 0 [] [tRel 0]) view_record_type ∥)
+    (hAs : ∥ typing view_record_env Γ
+      view_record_type (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two STUCK record values do not expand: they convert exactly when their
     fields do, which is what one deep check on the pair decides, where
     expanding would spend one per field. *)

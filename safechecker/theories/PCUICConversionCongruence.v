@@ -30,6 +30,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICWfUniverses PCUICAlphaAdmissible
   PCUICConversionBoundary PCUICTelescopeWf PCUICLiftSubst PCUICAnnotatedProjection
   PCUICSubslet PCUICSubstitution PCUICContextSubst PCUICCtxInst PCUICAnnotatedBeta
+  PCUICBranchInstantiation
   PCUICGlobalEnv
   PCUICAnnotatedTypingBoundary
   PCUICEquality.
@@ -487,6 +488,63 @@ Proof.
   destruct wfΣ as [w]. destruct ht as [h]. destruct walk as [cw].
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   eapply cumul_Ind;
+    [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact instances|exact cw].
+Qed.
+
+(** ** Saturated constructor nodes
+
+    The same walk as for an inductive node, along the constructor's telescope:
+    the block's parameters and the constructor's own arguments. *)
+Definition construct_node_data {Γ ind k inst args md id cd T}
+    (hd : declared_constructor Σ (ind, k) md id cd)
+    (ht : ∥ typing Σ Γ (tConstruct ind k inst args) T ∥) :
+    ∥ consistent_instance_ext Σ md.(ind_universes) inst
+      × ctx_inst (typing Σ) Γ args
+          (List.rev (cstr_telescope ind md cd inst)) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h]. apply sq.
+  exact (constructor_instance_consistent (wfΣ := w) hd h,
+         ComputationalSoundness.constructor_telescope_typing w hd h).
+Qed.
+
+Definition construct_telescope_sorted {Γ ind k inst args md id cd T}
+    (hd : declared_constructor Σ (ind, k) md id cd)
+    (ht : ∥ typing Σ Γ (tConstruct ind k inst args) T ∥) :
+    ∥ sorted_telescope Γ (List.rev (cstr_telescope ind md cd inst)) ∥.
+Proof.
+  destruct (construct_node_data hd ht) as [[cu _]].
+  destruct wfΣ as [w]. destruct ht as [h].
+  apply sq. apply (wf_local_sorted_telescope w).
+  rw List.rev_involutive.
+  exact (conv_boundary_cstr_telescope (wfΣ := w) (typing_wf_local h) hd cu).
+Qed.
+
+Definition construct_right_data {Γ ind ind' k k' inst args md id cd T}
+    (family : ind' = ind) (index : k' = k)
+    (hd : declared_constructor Σ (ind, k) md id cd)
+    (hu : ∥ typing Σ Γ (tConstruct ind' k' inst args) T ∥) :
+    ∥ consistent_instance_ext Σ md.(ind_universes) inst
+      × ctx_inst (typing Σ) Γ args
+          (List.rev (cstr_telescope ind md cd inst)) ∥.
+Proof. subst ind' k'. exact (construct_node_data hd hu). Qed.
+
+Definition construct_conversion {Γ ind ind' k k' inst inst' args args' md id cd T}
+    (family : ind' = ind) (index : k' = k)
+    (hd : declared_constructor Σ (ind, k) md id cd)
+    (ht : ∥ typing Σ Γ (tConstruct ind k inst args) T ∥)
+    (hu : ∥ typing Σ Γ (tConstruct ind' k' inst' args') T ∥)
+    (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst')
+    (walk : ∥ cumul_ctx_inst (fun Ξ a b B => cumulSpec0 typing Σ Ξ Conv a b B)
+        Γ args args' (List.rev (cstr_telescope ind md cd inst)) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tConstruct ind k inst args) (tConstruct ind' k' inst' args') T ∥.
+Proof.
+  subst ind' k'.
+  destruct (construct_node_data hd ht) as [[cu _]].
+  destruct (construct_node_data hd hu) as [[cu' _]].
+  destruct wfΣ as [w]. destruct ht as [h]. destruct walk as [cw].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_Construct;
     [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact instances|exact cw].
 Qed.
 

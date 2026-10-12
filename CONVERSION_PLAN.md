@@ -119,9 +119,9 @@ unbounded wrapper already exists in the partial normalization layer
 
 ### Milestones
 
-**M1, congruence views. DONE for applications, products and saturated
-inductives** (`ViewApp`, `ViewProd`, `ViewInd`, with their preparers and
-certificates in `PCUICConversionCongruence.v`). A like-headed
+**M1, congruence views. DONE for applications, products and the two saturated
+nodes** (`ViewApp`, `ViewProd`, `ViewInd`, `ViewConstruct`, with their
+preparers and certificates in `PCUICConversionCongruence.v`). A like-headed
 pair recurses on its components at their own types and returns the matching
 `cumul_*` certificate. The annotated syntax is what makes this possible:
 `cumul_App` takes `na na' t t' u u' A A' B B' sA sA' sB sB'`, and those
@@ -137,9 +137,17 @@ different shape of congruence from the others: its arguments are walked along
 the declared telescope, each comparison at the type the telescope gives it, so
 it needed a two sided walk (`isconv_args`) and one new brick, below.
 
+`tConstruct` came in behind `tInd` for the price of its data and certificate
+alone, since the walk is generic in the telescope: `cumul_Construct` differs
+from `cumul_Ind` only in walking the constructor's telescope and concluding at
+`cstr_node_type`. It also let the record eta gate be sharpened from "a
+constructor on a side" to "a constructor on EXACTLY one side": two constructor
+nodes need no expansion, since the congruence compares their fields directly
+instead of comparing projections that then have to iota reduce.
+
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
-already takes, so there is nothing to add), `tCase`, `tProj`, `tFix`, `tCoFix`,
-`tConstruct` and `tConst`. The `SProp` case needs no congruence of its own: the
+already takes, so there is nothing to add), `tCase`, `tProj`, `tFix`, `tCoFix`
+and `tConst`. The `SProp` case needs no congruence of its own: the
 recursion delivers each argument pair to `ViewProof` at its own type, which is
 how two of the five examples the measurement named are now settled.
 
