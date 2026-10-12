@@ -183,6 +183,28 @@ side's own typing supplies because neither travels along a conversion; they
 take the shape where the two blocks agree on every field but the BODIES, which
 is what makes the block's context the same on both sides.
 
+The walk over a saturated node's arguments is now TWO SIDED, and that removed
+machinery rather than adding it. Its state is the declared telescope together
+with the prefix already consumed and the two substitutions built from the two
+argument lists, related by `conv_subslet2`; each side's head type is read off
+its OWN substitution, so the two tails stay where they are and only the right
+endpoint's head is moved, by `typing_subst_congr_list2` along the relation the
+earlier comparisons built. Each step extends that relation with its own
+comparison, which is exactly what `conv_subslet2_ass` takes, and a let
+contributes its body on each side while consuming no argument.
+
+What it replaced was the one sided walk, which declined any step whose two
+arguments left DIFFERENT telescope tails, that is, exactly a dependent
+argument. It and the `sorted_telescope` inductive written for it are gone: the
+two sided walk reads each declaration's sorting out of the telescope's
+`wf_local` directly. `tInd`, `tConstruct` and `tProj` all go through it.
+
+Two mechanical facts the code records, since both cost a debugging cycle:
+splitting a substituted telescope at its head is a LEMMA and not a reduction,
+so the walk moves its inputs across it and moves its RESULT back behind `Qed`
+(a transport in the view's own term would hide the option's constructor and
+stall the loop); the same holds for the empty substitution at the start.
+
 One pattern recurs in all of them and is worth stating once: whatever the view
 decides is carried as a PREMISE and never rewritten with inside the view,
 because the proof of a decided equality does not compute and a dependent
@@ -194,8 +216,11 @@ be matched on to walk it.
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the shapes of `tCase` where the
 predicate or a branch differs; the shapes of `tFix` and `tCoFix` where a type
-or an annotation differs; and the dependent cases the walks decline, where a
-later declaration's type depends on an argument being compared. The `SProp` case needs no congruence of its own: the
+or an annotation differs; and record eta's dependent fields. Each of those
+three is now the SAME shape of work as the two sided walk, and each would
+consume the same bricks: `case_comparison_step` already takes its premises
+either way, a block's two contexts are related by the same substitution
+congruence, and a record's fields are a telescope like any other. The `SProp` case needs no congruence of its own: the
 recursion delivers each argument pair to `ViewProof` at its own type, which is
 how two of the five examples the measurement named are now settled.
 

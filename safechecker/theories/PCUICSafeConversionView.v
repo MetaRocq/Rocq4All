@@ -10,8 +10,10 @@ From MetaRocq.Utils Require Import utils.
 From Equations Require Import Equations.
 From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect PCUICEquality
+  PCUICCtxInst
   PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICClosedTyp
   PCUICAnnotatedCumulTyping PCUICWfUniverses.
+From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
   PCUICNormalInjectivity PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
@@ -595,6 +597,89 @@ Definition original_error t u (e : conversion_error) : conversion_error :=
      error_left_normal := e.(error_left_normal);
      error_right_normal := e.(error_right_normal) |}.
 
+(** ** A telescope walked with the two substitutions it builds
+
+    This is the walk without the restriction the one above carries. The state
+    is the DECLARED telescope together with the prefix already consumed and the
+    two substitutions built from the two argument lists, related by
+    [conv_subslet2]. Each side's head type is read off its own substitution, so
+    the two tails stay where they are and only the right endpoint's HEAD is
+    moved, by the substitution congruence along the relation the earlier
+    comparisons built. The relation is extended by each step's own comparison.
+
+    The measure is fuel again: the telescope is consumed one declaration at a
+    time, but what the recursion passes is a substituted telescope. *)
+Section PrefixWalk.
+Context (Γ : context).
+
+Definition prefix_comparator : Type :=
+  forall a b B sB, ∥ typing Σ Γ a B ∥ -> ∥ typing Σ Γ b B ∥ ->
+    ∥ typing Σ Γ B (tSort sB) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
+
+Fixpoint isconv_prefix (compare : prefix_comparator) (fuel : nat)
+    (Δ tel : context) (s s' args args' : list term)
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
+    {struct fuel} :
+    option (∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+      Γ args args' (subst_telescope s 0 tel) ∥).
+Proof.
+  destruct fuel as [|fuel]; [exact None|].
+  destruct tel as [|decl tel].
+  - exact (Some (cumul_ctx_inst_done hleft hright)).
+  - pose proof (hleftc := ctx_inst_cons_move hleft).
+    pose proof (hrightc := ctx_inst_cons_move hright).
+    destruct decl as [na [body|] T sd].
+    + (* a let consumes no argument and contributes its body on each side *)
+      destruct (isconv_prefix compare fuel (Δ ,, vdef na sd body T) tel
+        (subst0 s body :: s) (subst0 s' body :: s') args args'
+        (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
+        (prefix_tail_wf hwf)
+        (ctx_inst_prefix_move (ctx_inst_def_tail hleftc))
+        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))) as [rest|];
+        [|exact None].
+      refine (Some (cumul_ctx_inst_cons_move _)).
+      destruct (cumul_ctx_inst_prefix_move rest) as [r].
+      exact (sq (cumul_ctx_inst_def _ _ na sd (subst s 0 body) (subst s 0 T)
+        _ _ _ r)).
+    + destruct args as [|a args]; [exact None|].
+      destruct args' as [|a' args']; [exact None|].
+      pose proof (hT := prefix_head_sorted hwf).
+      pose proof (ha := ctx_inst_ass_head hleftc).
+      destruct (compare a a' (subst s 0 T) sd ha
+        (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc))
+        (prefix_left_sorting wfΣ hsub hT)) as [conv|e no]; [|exact None].
+      destruct (isconv_prefix compare fuel (Δ ,, vass na sd T) tel
+        (a :: s) (a' :: s') args args'
+        (prefix_extend hsub ha (ctx_inst_ass_head hrightc) conv)
+        (prefix_tail_wf hwf)
+        (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
+        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))) as [rest|];
+        [|exact None].
+      refine (Some (cumul_ctx_inst_cons_move _)).
+      destruct (cumul_ctx_inst_prefix_move rest) as [r]. destruct conv as [c].
+      exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
+Defined.
+
+(** The walk as a declared telescope's consumer: the prefix is empty and the
+    two substitutions start empty, so the two sides' walks are the declared
+    one and nothing needs moving yet. *)
+Definition isconv_telescope (compare : prefix_comparator) (fuel : nat)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
+    option (∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+      Γ args args' tel ∥) :=
+  option_map cumul_ctx_inst_empty_move
+    (isconv_prefix compare fuel [] tel [] [] args args'
+      conv_subslet2_empty hwf
+      (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright)).
+End PrefixWalk.
+
 (** ** The definitions of a block, compared pairwise
 
     The two blocks agree on every field but the bodies, so the walk is a plain
@@ -649,62 +734,6 @@ Proof.
 Defined.
 End FixpointDefinitions.
 
-(** ** The arguments of a saturated node, walked along its telescope
-
-    A plain fixpoint again, taking the comparison as an argument. The measure
-    is fuel: each step substitutes into the tail of the telescope, and a
-    substituted telescope is not a structural subterm of the one it came from,
-    although it is the same length. The caller passes the telescope's length
-    plus one, since reaching the empty telescope is itself a step.
-
-    A step declines when substituting the two arguments leaves DIFFERENT tails,
-    which is where a later declaration's type depends on this argument; the
-    two sides' tails are then related by this argument's own conversion, which
-    the walk does not carry. Arguments that are syntactically equal, which is
-    the common case for a parameter, leave the tails equal. *)
-Section InductiveArguments.
-Context (Γ : context).
-
-Definition argument_comparator : Type :=
-  forall a b B sB, ∥ typing Σ Γ a B ∥ -> ∥ typing Σ Γ b B ∥ ->
-    ∥ typing Σ Γ B (tSort sB) ∥ ->
-    conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
-
-Fixpoint isconv_args (compare : argument_comparator) (fuel : nat)
-    (Δ : context) (args args' : list term)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args Δ ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' Δ ∥)
-    (hsorted : ∥ sorted_telescope (Σ := Σ) Γ Δ ∥) {struct fuel} :
-    option (∥ cumul_ctx_inst (fun Ξ a b B => cumulSpec0 typing Σ Ξ Conv a b B)
-      Γ args args' Δ ∥).
-Proof.
-  destruct fuel as [|fuel]; [exact None|].
-  destruct Δ as [|decl Δ].
-  - exact (Some (cumul_ctx_inst_done hleft hright)).
-  - destruct decl as [na [body|] T sd].
-    + (* a let consumes no argument: its value is what the tail substitutes *)
-      destruct (isconv_args compare fuel (subst_telescope [body] 0 Δ) args args'
-        (ctx_inst_def_tail hleft) (ctx_inst_def_tail hright)
-        (sorted_telescope_def_tail hsorted)) as [rest|]; [|exact None].
-      refine (Some _). destruct rest as [r].
-      exact (sq (cumul_ctx_inst_def _ _ na sd body T _ _ _ r)).
-    + destruct args as [|a args]; [exact None|].
-      destruct args' as [|a' args']; [exact None|].
-      (* the BOOLEAN comparison, since a context's [eq_dec] is derived through
-         an opaque reflection proof and does not reduce *)
-      destruct (eqb (subst_telescope [a] 0 Δ) (subst_telescope [a'] 0 Δ))
-        eqn:tails; [|exact None].
-      pose proof (ha := ctx_inst_ass_head hleft).
-      destruct (compare a a' T sd ha (ctx_inst_ass_head hright)
-        (sorted_telescope_type hsorted)) as [conv|e no]; [|exact None].
-      destruct (isconv_args compare fuel (subst_telescope [a] 0 Δ) args args'
-        (ctx_inst_ass_tail hleft)
-        (ctx_inst_move (eqb_eq _ _ tails) (ctx_inst_ass_tail hright))
-        (sorted_telescope_ass_tail hsorted ha)) as [rest|]; [|exact None].
-      refine (Some _). destruct conv as [c]. destruct rest as [r].
-      exact (sq (cumul_ctx_inst_ass _ _ na sd T a a' _ _ _ c r)).
-Defined.
-End InductiveArguments.
 
 (** ** The fields of a record, compared one by one
 
@@ -926,15 +955,15 @@ Proof.
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst t u.
-      destruct (isconv_args Γ
+      destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
         (S #|List.rev (ind_telescope md id inst)|)
         (List.rev (ind_telescope md id inst)) args args'
+        (ind_telescope_wf wfΣ declared ht)
         (map_squash snd (ind_node_data wfΣ declared ht))
         (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
-           (map_squash snd (ind_right_data wfΣ family declared hu)))
-        (ind_telescope_sorted wfΣ declared ht)) as [walk|];
+           (map_squash snd (ind_right_data wfΣ family declared hu)))) as [walk|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess
         (ind_conversion wfΣ family declared ht hu instances walk)).
@@ -942,15 +971,16 @@ Proof.
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst t u.
-      destruct (isconv_args Γ
+      destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
         (S #|List.rev (cstr_telescope ind md cd inst)|)
         (List.rev (cstr_telescope ind md cd inst)) args args'
+        (construct_telescope_wf wfΣ declared ht)
         (map_squash snd (construct_node_data wfΣ declared ht))
         (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
-           (map_squash snd (construct_right_data wfΣ family index declared hu)))
-        (construct_telescope_sorted wfΣ declared ht)) as [walk|];
+           (map_squash snd (construct_right_data wfΣ family index declared hu))))
+        as [walk|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess
         (construct_conversion wfΣ family index declared ht hu instances walk)).
@@ -969,14 +999,15 @@ Proof.
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst t u.
-      destruct (isconv_args Γ
+      destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
         (S #|List.rev (subst_instance inst md.(ind_params))|)
         (List.rev (subst_instance inst md.(ind_params))) pars pars'
+        (proj_telescope_wf wfΣ declared ht)
         (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ declared ht))
-        (map_squash (fun d => d.2.2) (proj_right_data wfΣ family einst declared hu))
-        (proj_telescope_sorted wfΣ declared ht)) as [walk|];
+        (map_squash (fun d => d.2.2)
+          (proj_right_data wfΣ family einst declared hu))) as [walk|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (proj_scrutinee wfΣ declared ht)
