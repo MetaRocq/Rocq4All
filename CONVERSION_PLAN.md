@@ -265,14 +265,21 @@ are the quoted environments of `TemplateEtaSPropTests.v`, checked by
 
 | example | `res_budget := 100` | `res_budget := 0` |
 | --- | --- | --- |
-| function eta | 0.097 s | 4.51 s |
-| record eta | 0.079 s | 1.77 s |
-| `SProp` transport | 0.003 s | 0.658 s |
-| proof index positivity | 0.118 s | 1.49 s |
+| function eta | 0.097 s | 4.50 s |
+| record eta | 0.003 s | 1.78 s |
+| `SProp` transport | 0.003 s | 0.663 s |
+| proof index positivity | 0.119 s | 1.50 s |
 
 Taken on Rocq 9.4+alpha in the `rocq-dev` switch. The same comparison on the
 previous `rocq-dev` gave the same figures to within two percent, so the ratio
 is the checker's, not the toolchain's.
+
+One row IS attributable to a single change. Before record eta and the
+projection's iota, with the same toolchain and the same budget, the record
+example took 0.079 s; with them it takes 0.003 s. That is the difference
+between reaching the deep checker once and not reaching it at all, and it is
+the same 0.003 s the `SProp` example costs, which is what a pair that never
+leaves the view loop looks like.
 
 So the view loop is worth one to two orders of magnitude on every example
 measured, and the normalizer is what the examples were paying for. Two
