@@ -647,44 +647,6 @@ Qed.
     The guard condition and the well formedness of a block are premises of the
     rule on BOTH sides, and neither is transportable along a conversion: each
     side's own typing is what supplies them. *)
-Definition fix_shape (d : def Sort.t term) :=
-  (d.(dname), d.(dtype), d.(dsort), d.(rarg)).
-
-Lemma map_shape_All2 {ds ds' : mfixpoint} :
-  map fix_shape ds = map fix_shape ds' ->
-  All2 (fun d d' => fix_shape d = fix_shape d') ds ds'.
-Proof.
-  induction ds as [|d ds ih] in ds' |- *; destruct ds' as [|d' ds']; cbn;
-    intro e; try discriminate; [constructor|].
-  pose proof (ehead := f_equal
-    (fun l => match l with [] => fix_shape d | x :: _ => x end) e).
-  pose proof (etail := f_equal
-    (fun l => match l with [] => @nil _ | _ :: r => r end) e).
-  cbn in ehead, etail.
-  constructor; [exact ehead|exact (ih _ etail)].
-Qed.
-
-Lemma shape_fix_context_gen {ds ds' : mfixpoint} :
-  All2 (fun d d' => fix_shape d = fix_shape d') ds ds' ->
-  forall k, mapi_rec (fun i d => vass (dname d) (dsort d) (lift0 i (dtype d))) ds k
-          = mapi_rec (fun i d => vass (dname d) (dsort d) (lift0 i (dtype d))) ds' k.
-Proof.
-  induction 1 as [|d d' ds ds' e all ih]; intro k; cbn; [reflexivity|].
-  unfold fix_shape in e.
-  pose proof (ename := f_equal (fun x => x.1.1.1) e).
-  pose proof (etype := f_equal (fun x => x.1.1.2) e).
-  pose proof (esort := f_equal (fun x => x.1.2) e).
-  cbn in ename, etype, esort.
-  rw ename etype esort. f_equal. exact (ih (S k)).
-Qed.
-
-Lemma shape_fix_context {ds ds' : mfixpoint} :
-  map fix_shape ds = map fix_shape ds' -> fix_context ds = fix_context ds'.
-Proof.
-  intro e. unfold fix_context, fix_context_gen. f_equal.
-  exact (shape_fix_context_gen (map_shape_All2 e) 0).
-Qed.
-
 (** What a definition's two judgements give: its type sorted at the sort the
     definition stores, and its body under the block's context at the lifted
     type. The lifted type's own sorting is the first one weakened, since
@@ -712,11 +674,118 @@ Proof.
   cbn in hl. exact (sq hl).
 Qed.
 
-(** A definition's comparison with itself but for the body: everything else is
-    settled by the two blocks having the same shape. *)
-Definition def_comparison {Γ Δ d d'}
-    (shape : fix_shape d = fix_shape d')
-    (htype : ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥)
+(** ** Two blocks whose declared TYPES differ
+
+    [cumul_mfixpoint] compares the two declared types at the sort the LEFT
+    definition stores, so the types need not be the same term. What the shape
+    above bought by keeping them equal was the two blocks' CONTEXTS: a body is
+    checked under the block's own types, lifted. With the types only
+    convertible the two contexts are only convertible too, and that relation
+    is what [PCUICAlphaAdmissible.alpha_fix_context_cc] proves, declaration by
+    declaration, from the types' own comparisons.
+
+    So the walk over the definitions runs TWICE: once over the types, whose
+    comparisons build the contexts' relation, and then over the bodies, each
+    read in the LEFT block's context and at the LEFT type. *)
+Definition def_frame (d : def Sort.t term) :=
+  (d.(dname).(binder_relevance), d.(dsort), d.(rarg)).
+
+Lemma map_frame_All2 {ds ds' : mfixpoint} :
+  map def_frame ds' = map def_frame ds ->
+  All2 (fun d d' => def_frame d' = def_frame d) ds ds'.
+Proof.
+  induction ds as [|d ds ih] in ds' |- *; destruct ds' as [|d' ds']; cbn;
+    intro e; try discriminate; [constructor|].
+  pose proof (ehead := f_equal
+    (fun l => match l with [] => def_frame d | x :: _ => x end) e).
+  pose proof (etail := f_equal
+    (fun l => match l with [] => @nil _ | _ :: r => r end) e).
+  cbn in ehead, etail.
+  constructor; [exact ehead|exact (ih _ etail)].
+Qed.
+
+Definition def_frame_relevance {d d'} (e : def_frame d' = def_frame d) :
+    eq_binder_annot d.(dname) d'.(dname) :=
+  eq_sym (f_equal (fun x => x.1.1) e).
+Definition def_frame_sort {d d'} (e : def_frame d' = def_frame d) :
+    d'.(dsort) = d.(dsort) := f_equal (fun x => x.1.2) e.
+Definition def_frame_rarg {d d'} (e : def_frame d' = def_frame d) :
+    d'.(rarg) = d.(rarg) := f_equal (fun x => x.2) e.
+
+(** What one definition's types' comparison contributes, in the shape
+    [alpha_fix_context_cc] consumes. *)
+Definition def_type_relation {Γ d d'}
+    (e : def_frame d' = def_frame d)
+    (types : ∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype)
+        (tSort d.(dsort)) ∥)
+    (htype' : ∥ typing Σ Γ d'.(dtype) (tSort d'.(dsort)) ∥) :
+    ∥ (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort) ∥.
+Proof.
+  destruct types as [c]. destruct htype' as [h']. apply sq.
+  refine (c, (_, (def_frame_relevance e, _))).
+  - rw -(def_frame_sort e). exact h'.
+  - rw (def_frame_sort e). reflexivity.
+Qed.
+
+(** The two blocks' contexts, related by those comparisons. *)
+Definition fix_contexts_conv {Γ mfix mfix'}
+    (hwL : ∥ wf_local Σ (Γ ,,, fix_context mfix) ∥)
+    (relation : ∥ All2 (fun d d' =>
+        (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+        × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
+        × eq_binder_annot d.(dname) d'.(dname)
+        × compare_sort Σ Conv d.(dsort) d'.(dsort)) mfix mfix' ∥) :
+    ∥ cumul_ctx Σ (Γ ,,, fix_context mfix) (Γ ,,, fix_context mfix') ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hwL as [wL]. destruct relation as [rel].
+  exact (sq (alpha_fix_context_cc (wfΣ := w) wL rel)).
+Qed.
+
+(** The right definition's body, read in the LEFT block's context and at the
+    LEFT definition's type: the contexts are convertible, which carries the
+    typing, and the two types are convertible, which retypes it. *)
+Definition def_body_moved {Γ mfix mfix' d d'}
+    (e : def_frame d' = def_frame d)
+    (ccfix : ∥ cumul_ctx Σ (Γ ,,, fix_context mfix)
+      (Γ ,,, fix_context mfix') ∥)
+    (hwL : ∥ wf_local Σ (Γ ,,, fix_context mfix) ∥)
+    (elen : #|fix_context mfix'| = #|fix_context mfix|)
+    (htypeL : ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥)
+    (hbodyL : ∥ typing Σ (Γ ,,, fix_context mfix) d.(dbody)
+        (lift0 #|fix_context mfix| d.(dtype)) ∥)
+    (types : ∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype)
+        (tSort d.(dsort)) ∥)
+    (hbody' : ∥ typing Σ (Γ ,,, fix_context mfix') d'.(dbody)
+        (lift0 #|fix_context mfix'| d'.(dtype)) ∥) :
+    ∥ typing Σ (Γ ,,, fix_context mfix) d'.(dbody)
+        (lift0 #|fix_context mfix| d.(dtype)) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ccfix as [cc].
+  pose proof (hsortL := def_lifted_sorting hbodyL htypeL).
+  destruct hwL as [wL]. destruct hsortL as [hsort].
+  destruct htypeL as [hL]. destruct types as [c]. destruct hbody' as [hb].
+  rw elen in hb.
+  pose proof (moved := context_cumulativity_typing (wfΣ := w) cc wL hb).
+  (* the two lifted types, compared in the block's context *)
+  pose proof (hclΓ := wf_local_closed_context (wfΣ := w)
+    (wf_local_app_l Σ _ _ wL)).
+  assert (clift : cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv
+    (lift0 #|fix_context mfix| d.(dtype)) (lift0 #|fix_context mfix| d'.(dtype))
+    (tSort d.(dsort))).
+  { exact (weakening_cumulSpec0_0 (wfΣ := w) (Γ' := fix_context mfix) wL
+      hclΓ c). }
+  apply sq. eapply type_Cumul;
+    [exact moved|exact hsort|apply cumul_Sym; exact clift].
+Qed.
+
+(** A definition's comparison, with the TYPE compared rather than equal. *)
+Definition def_comparison_types {Γ Δ d d'}
+    (e : def_frame d' = def_frame d)
+    (types : ∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype)
+        (tSort d.(dsort)) ∥)
     (bodies : ∥ cumulSpec0 typing Σ (Γ ,,, Δ) Conv
         d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype)) ∥) :
     ∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
@@ -726,17 +795,62 @@ Definition def_comparison {Γ Δ d d'}
       × eq_binder_annot d.(dname) d'.(dname)
       × compare_sort Σ Conv d.(dsort) d'.(dsort) ∥.
 Proof.
-  unfold fix_shape in shape.
-  pose proof (ename := f_equal (fun x => x.1.1.1) shape).
-  pose proof (etype := f_equal (fun x => x.1.1.2) shape).
-  pose proof (esort := f_equal (fun x => x.1.2) shape).
-  pose proof (erarg := f_equal (fun x => x.2) shape).
-  cbn in ename, etype, esort, erarg.
-  destruct htype as [h]. destruct bodies as [c]. apply sq.
-  refine (_, (c, (erarg, (_, _)))).
-  - rw -etype. exact (cumul_Refl typing Σ _ Conv _ _ h).
-  - unfold eq_binder_annot. now rw ename.
-  - rw -esort. reflexivity.
+  destruct types as [ct]. destruct bodies as [cb]. apply sq.
+  refine (ct, (cb, (eq_sym (def_frame_rarg e), (def_frame_relevance e, _)))).
+  rw (def_frame_sort e). reflexivity.
+Qed.
+
+(** The right definition's declared type, read at the LEFT definition's sort,
+    and the sort's own typing, which the recursive call on the two types
+    takes. *)
+Definition def_type_moved {Γ d d'} (e : def_frame d' = def_frame d)
+    (htype' : ∥ typing Σ Γ d'.(dtype) (tSort d'.(dsort)) ∥) :
+    ∥ typing Σ Γ d'.(dtype) (tSort d.(dsort)) ∥.
+Proof. rw -(def_frame_sort e). exact htype'. Qed.
+
+Definition def_sort_typing {Γ d}
+    (htype : ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥) :
+    ∥ typing Σ Γ (tSort d.(dsort)) (tSort (Sort.super d.(dsort))) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct htype as [h]. apply sq.
+  apply type_Sort; [exact (typing_wf_local h)|exact (typing_wf_sort w h)].
+Qed.
+
+(** The head and the tail of a pairwise relation, squashed. *)
+Definition all2_head_squash {A B} {R : A -> B -> Type} {x y l r}
+    (h : ∥ All2 R (x :: l) (y :: r) ∥) : ∥ R x y ∥ × ∥ All2 R l r ∥.
+Proof.
+  destruct h as [h]. depelim h.
+  match goal with k : R x y |- _ => exact (sq k, sq h) end.
+Qed.
+
+(** The block's own context, well formed, and the two blocks' lengths. *)
+Definition fix_block_context_wf {Γ mfix idx T}
+    (ht : ∥ typing Σ Γ (tFix mfix idx) T ∥) :
+    ∥ wf_local Σ (Γ ,,, fix_context mfix) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tFix (wfΣ := w) h)
+    as [_ [wfΓ [_ [_ [_ [bodies _]]]]]].
+  exact (sq (alpha_wf_local_fix_context wfΓ bodies)).
+Qed.
+
+Definition cofix_block_context_wf {Γ mfix idx T}
+    (ht : ∥ typing Σ Γ (tCoFix mfix idx) T ∥) :
+    ∥ wf_local Σ (Γ ,,, fix_context mfix) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tCoFix (wfΣ := w) h)
+    as [_ [wfΓ [_ [_ [_ [bodies _]]]]]].
+  exact (sq (alpha_wf_local_fix_context wfΓ bodies)).
+Qed.
+
+Lemma frames_fix_context_length {ds ds' : mfixpoint} :
+  map def_frame ds' = map def_frame ds ->
+  #|fix_context ds'| = #|fix_context ds|.
+Proof.
+  intro e. rw !fix_context_length.
+  pose proof (l := f_equal (@length _) e). rw !length_map in l. exact l.
 Qed.
 
 (** The two certificates. Each node's own typing supplies its guard and the
@@ -819,26 +933,6 @@ Definition cofix_block_data_at {Γ mfix idx idx' T} (eidx : idx' = idx)
     ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
       × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ∥.
 Proof. subst idx'. exact (cofix_block_data hu). Qed.
-
-(** The right block's bodies, read in the left block's context and at the left
-    block's types, which is what the shapes buy. *)
-Definition block_bodies_moved {Γ mfix mfix'}
-    (shapes : map fix_shape mfix = map fix_shape mfix')
-    (bodies : ∥ All (on_def_body (lift_typing1 (typing Σ))
-        (fix_context mfix') Γ) mfix' ∥) :
-    ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix' ∥.
-Proof. rw (shape_fix_context shapes). exact bodies. Qed.
-
-(** The right definition's body, read at the LEFT definition's type, which the
-    two shapes make the same term. *)
-Definition body_type_moved {Γ types d d'} (shape : fix_shape d = fix_shape d')
-    (h : ∥ typing Σ (Γ ,,, types) d'.(dbody) (lift0 #|types| d'.(dtype)) ∥) :
-    ∥ typing Σ (Γ ,,, types) d'.(dbody) (lift0 #|types| d.(dtype)) ∥.
-Proof.
-  unfold fix_shape in shape.
-  pose proof (etype := f_equal (fun x => x.1.1.2) shape). cbn in etype.
-  rw etype. exact h.
-Qed.
 
 Definition head_squash {A : Type} {P : A -> Type} {x l}
     (h : ∥ All P (x :: l) ∥) : ∥ P x ∥ × ∥ All P l ∥.

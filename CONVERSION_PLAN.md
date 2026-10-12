@@ -449,11 +449,25 @@ for the view, because it needs NO injectivity assumption: for a non dependent
 motive the carrying step is an equality and the branch types are related with
 nothing assumed.
 
+### `tFix` and `tCoFix` with differing types
+
+`cumul_mfixpoint` compares the two declared TYPES at the sort the LEFT
+definition stores, so they never had to be the same term. What keeping them
+equal bought was the two blocks' CONTEXTS: a body is checked under the block's
+own types, lifted. With the types only convertible the contexts are only
+convertible too, and that relation is `alpha_fix_context_cc`, which the alpha
+theorem already proves declaration by declaration from the types' own
+comparisons. So the walk over the definitions runs in two passes, the TYPES
+first and then the bodies, each body read in the left block's context
+(`def_body_moved`, a context move and then a retyping across the two types'
+conversion). The decision is now the two blocks' FRAMES, the recursive
+argument, the sort and the name's relevance, and `fix_shape` with everything
+that read it is gone.
+
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); a `tCase` whose two predicates
 differ in their INSTANCE or their SORT, which the view compares
-syntactically; the shapes of `tFix` and `tCoFix` where a type
-or an annotation differs; and record eta's dependent fields. Each of those
+syntactically; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
 either way, a block's two contexts are related by the same substitution
