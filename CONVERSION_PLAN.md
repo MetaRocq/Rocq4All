@@ -213,9 +213,21 @@ this: the two blocks' agreement is carried as an equality of their field
 LISTS, not as a pairwise relation, because a pairwise relation would have to
 be matched on to walk it.
 
+`tCase` descends through its scrutinee and its branch BODIES. The branches
+needed no context move, for a reason that is a fact about the rule rather than
+about the checker: a branch's type reads its context and the predicate and not
+its body, so with the predicate equal and the contexts equal the two sides'
+branch contexts and types are the same term. What remains of `tCase` is the
+differing PREDICATE, which is the dependent half: the two predicate contexts
+are built from the nodes' own parameters, so they have to be related by the
+parameters' comparisons. The bricks for it are in place, and name each other:
+`alpha_predicate_ctx_cc_names` consumes exactly a `conv_subslet2` over the
+parameters, which the two sided walk now produces, and the right node's return
+is then moved across that relation and retargeted to the left's sort.
+
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
-already takes, so there is nothing to add); the shapes of `tCase` where the
-predicate or a branch differs; the shapes of `tFix` and `tCoFix` where a type
+already takes, so there is nothing to add); the `tCase` shape where the
+predicate differs; the shapes of `tFix` and `tCoFix` where a type
 or an annotation differs; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
