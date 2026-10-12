@@ -61,6 +61,48 @@ Proof. destruct wfΓ as [w]. exact (sq (type_Sort Σ Γ s w ws)). Qed.
 Lemma typing_context {Γ t A} (h : ∥ typing Σ Γ t A ∥) : ∥ wf_local Σ Γ ∥.
 Proof. destruct h as [h0]. exact (sq (typing_wf_local h0)). Qed.
 
+(** ** Retargeting, which every node's right endpoint needs
+
+    A node stores its own annotations, so the right endpoint's parts are typed
+    at the RIGHT node's sorts and under the RIGHT node's binder, while a
+    recursive call needs both endpoints at ONE type. Two moves cover every
+    node, and each node's preparers are then just field extraction:
+
+    - a sort is moved along the comparison the view has already decided;
+    - a binder is moved along the domains' conversion, which is the premise
+      that comparison was for.
+
+    Neither move is available to an untyped conversion, and neither is needed
+    by one. They are the price of comparing stored annotations, and they are
+    paid in [Prop]. *)
+
+Definition retarget_sort {Γ A' sA sA'}
+    (hA' : ∥ typing Σ Γ A' (tSort sA') ∥)
+    (sorts : compare_sort Σ Conv sA sA') (ws : wf_sort Σ sA) :
+    ∥ typing Σ Γ A' (tSort sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hA' as [h].
+  apply sq. eapply typing_sort_move.
+  - exact (typing_wf_sort w h).
+  - exact ws.
+  - now apply compare_sort_sym'.
+  - exact (typing_wf_local h).
+  - exact h.
+Qed.
+
+Definition carry_binder {Γ na na' sA sA' A A' t T}
+    (annots : eq_binder_annot na na') (sortsA : compare_sort Σ Conv sA sA')
+    (hjA : ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥)
+    (hjA' : ∥ lift_typing typing Σ Γ (j_vass_s na' A' sA') ∥)
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥)
+    (ht : ∥ typing Σ (Γ ,, vass na' sA' A') t T ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A) t T ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hjA as [hj]. destruct hjA' as [hj'].
+  destruct domains as [cA]. destruct ht as [h].
+  exact (sq (alpha_vass_typ (wfΣ := w) annots sortsA hj hj' cA h)).
+Qed.
+
 (** ** Applications
 
     Each projection of [inversion_tApp] is a proposition, so the whole
@@ -107,26 +149,15 @@ Proof.
   exact (sq (inversion_tApp (wfΣ := w) h).2.2.2).
 Qed.
 
-(** The right node's domain annotation is sorted by ITS own derivation, at a
-    sort the comparison only says is EQUAL to the left's. The recursive call
-    needs both at one type, so it is moved to the left's sort. *)
+(** The right node's parts, by the two moves. The domain annotation is sorted
+    by the right node's OWN derivation, at a sort the comparison only says is
+    equal to the left's; the codomain lives under the RIGHT binder. *)
 Definition app_right_domain {Γ na' sA' sB' A' B' f' a' T sA}
     (hu : ∥ typing Σ Γ (tApp na' sA' sB' A' B' f' a') T ∥)
     (sorts : compare_sort Σ Conv sA sA') (ws : wf_sort Σ sA) :
-    ∥ typing Σ Γ A' (tSort sA) ∥.
-Proof.
-  destruct wfΣ as [w]. destruct hu as [h].
-  pose proof (hA' := conv_boundary_vass_typ (inversion_tApp (wfΣ := w) h).1).
-  apply sq. eapply typing_sort_move.
-  - exact (typing_wf_sort w hA').
-  - exact ws.
-  - now apply compare_sort_sym'.
-  - exact (typing_wf_local hA').
-  - exact hA'.
-Qed.
+    ∥ typing Σ Γ A' (tSort sA) ∥ :=
+  retarget_sort (app_domain hu) sorts ws.
 
-(** The right node's codomain lives under the RIGHT binder. Carrying it under
-    the left one is what the domains' conversion is for. *)
 Definition app_right_codomain {Γ na na' sA sA' sB sB' A A' B' f' a' T}
     (hu : ∥ typing Σ Γ (tApp na' sA' sB' A' B' f' a') T ∥)
     (hjA : ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥)
@@ -134,19 +165,10 @@ Definition app_right_codomain {Γ na na' sA sA' sB sB' A A' B' f' a' T}
     (sortsA : compare_sort Σ Conv sA sA')
     (sortsB : compare_sort Σ Conv sB sB') (wsB : wf_sort Σ sB)
     (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥) :
-    ∥ typing Σ (Γ ,, vass na sA A) B' (tSort sB) ∥.
-Proof.
-  destruct wfΣ as [w]. destruct hu as [h]. destruct hjA as [hj].
-  destruct domains as [cA].
-  pose proof (inv := inversion_tApp (wfΣ := w) h).
-  pose proof (hB' := alpha_vass_typ (wfΣ := w) annots sortsA hj inv.1 cA inv.2.1).
-  apply sq. eapply typing_sort_move.
-  - exact (typing_wf_sort w hB').
-  - exact wsB.
-  - now apply compare_sort_sym'.
-  - exact (typing_wf_local hB').
-  - exact hB'.
-Qed.
+    ∥ typing Σ (Γ ,, vass na sA A) B' (tSort sB) ∥ :=
+  retarget_sort
+    (carry_binder annots sortsA hjA (app_binder hu) domains (app_codomain hu))
+    sortsB wsB.
 
 (** The right head is typed at the right product. Retyping it at the LEFT one
     is the product congruence, which the domains' and codomains' conversions
@@ -224,6 +246,75 @@ Proof.
   pose proof (inv := inversion_tApp (wfΣ := w) h).
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   eapply cumul_App; try eassumption.
+  exact inv.1.
+Qed.
+
+(** ** Products
+
+    Two products is the pair a checker meets most often, since every
+    application compares a function's domain against its argument's type. The
+    node has two components, and the same two moves put the right one's parts
+    where the recursive calls need them. *)
+
+Definition prod_binder {Γ na sA sB A B T}
+    (ht : ∥ typing Σ Γ (tProd na sA sB A B) T ∥) :
+    ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (inversion_tProd (wfΣ := w) h).1).
+Qed.
+
+Definition prod_domain {Γ na sA sB A B T}
+    (ht : ∥ typing Σ Γ (tProd na sA sB A B) T ∥) :
+    ∥ typing Σ Γ A (tSort sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (conv_boundary_vass_typ (inversion_tProd (wfΣ := w) h).1)).
+Qed.
+
+Definition prod_codomain {Γ na sA sB A B T}
+    (ht : ∥ typing Σ Γ (tProd na sA sB A B) T ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A) B (tSort sB) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (inversion_tProd (wfΣ := w) h).2).
+Qed.
+
+Definition prod_right_domain {Γ na' sA' sB' A' B' T sA}
+    (hu : ∥ typing Σ Γ (tProd na' sA' sB' A' B') T ∥)
+    (sorts : compare_sort Σ Conv sA sA') (ws : wf_sort Σ sA) :
+    ∥ typing Σ Γ A' (tSort sA) ∥ :=
+  retarget_sort (prod_domain hu) sorts ws.
+
+Definition prod_right_codomain {Γ na na' sA sA' sB sB' A A' B' T}
+    (hu : ∥ typing Σ Γ (tProd na' sA' sB' A' B') T ∥)
+    (hjA : ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sA sA')
+    (sortsB : compare_sort Σ Conv sB sB') (wsB : wf_sort Σ sB)
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A) B' (tSort sB) ∥ :=
+  retarget_sort
+    (carry_binder annots sortsA hjA (prod_binder hu) domains (prod_codomain hu))
+    sortsB wsB.
+
+(** The certificate, read at the type the caller asked about: the rule's own
+    conclusion is at the product's computed sort. *)
+Definition prod_conversion {Γ na na' sA sA' sB sB' A A' B B' T}
+    (ht : ∥ typing Σ Γ (tProd na sA sB A B) T ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sA sA') (wsA' : wf_sort Σ sA')
+    (sortsB : compare_sort Σ Conv sB sB') (wsB' : wf_sort Σ sB')
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥)
+    (codomains : ∥ cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tProd na sA sB A B) (tProd na' sA' sB' A' B') T ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct domains as [cA]. destruct codomains as [cB].
+  pose proof (inv := inversion_tProd (wfΣ := w) h).
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_Prod; try eassumption.
   exact inv.1.
 Qed.
 

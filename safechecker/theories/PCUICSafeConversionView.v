@@ -121,6 +121,15 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     compare_sort Σ Conv sA sA' -> wf_sort Σ sA -> wf_sort Σ sA' ->
     compare_sort Σ Conv sB sB' -> wf_sort Σ sB -> wf_sort Σ sB' ->
     conversion_view Γ A t u
+(** Two products descend into domain and codomain.  This is the pair a
+    checker meets most often, since comparing a function's domain against its
+    argument's type is a conversion between two types. *)
+| ViewProd : forall na sA sB dom cod na' sA' sB' dom' cod',
+    t = tProd na sA sB dom cod -> u = tProd na' sA' sB' dom' cod' ->
+    eq_binder_annot na na' ->
+    compare_sort Σ Conv sA sA' -> wf_sort Σ sA -> wf_sort Σ sA' ->
+    compare_sort Σ Conv sB sB' -> wf_sort Σ sB -> wf_sort Σ sB' ->
+    conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
@@ -129,6 +138,7 @@ Arguments ViewReduceRight {Γ A t u} _ _.
 Arguments ViewSort {Γ A t u} _ _ _ _.
 Arguments ViewEta {Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewProd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {Γ A t u}.
 
 Definition shape_view Γ A t u : conversion_view Γ A t u :=
@@ -138,28 +148,61 @@ Definition shape_view Γ A t u : conversion_view Γ A t u :=
     | _ => ViewDeep end
   | _ => ViewDeep end.
 
+(** The decidable part of comparing two binder-carrying nodes' annotations,
+    which [tApp] and [tProd] store in the same shape: the binder annotation,
+    the two sort comparisons, and the well formedness of all four sorts. An
+    equal sort may still mention a level the environment does not declare, so
+    both sides are checked; the unprimed halves are what lets a recursive call
+    sort [tSort sA] on its own. *)
+Definition binder_sorts_agree (na : aname) (sA sB : sort)
+    (na' : aname) (sA' sB' : sort) :
+    option (eq_binder_annot na na' × compare_sort Σ Conv sA sA'
+      × wf_sort Σ sA × wf_sort Σ sA'
+      × compare_sort Σ Conv sB sB' × wf_sort Σ sB × wf_sort Σ sB').
+Proof.
+  destruct (eq_binder_annot_dec na na') as [annots|]; [|exact None].
+  destruct (normal_sort_eqb Σ sA sA') eqn:sortsA; [|exact None].
+  destruct (normal_sort_eqb Σ sB sB') eqn:sortsB; [|exact None].
+  destruct (wf_sort_dec (Σ := Σ) sA) as [wsA|]; [|exact None].
+  destruct (wf_sort_dec (Σ := Σ) sA') as [wsA'|]; [|exact None].
+  destruct (wf_sort_dec (Σ := Σ) sB) as [wsB|]; [|exact None].
+  destruct (wf_sort_dec (Σ := Σ) sB') as [wsB'|]; [|exact None].
+  apply Some. repeat split; try eassumption.
+  - now apply normal_sort_eqb_spec.
+  - now apply normal_sort_eqb_spec.
+Defined.
+
 (** Two applications descend only if the decidable part of the annotation
     comparison holds: the binder annotations, the two sort comparisons, and
     the well formedness of the four sorts.  A sort an equal sort mentions may
     still be undeclared, which is why both sides are checked. *)
-Definition congruence_view Γ A t u : conversion_view Γ A t u.
-Proof.
-  refine (match t as t0, u as u0 return conversion_view Γ A t0 u0 with
-  | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' => _
+Definition congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a' :
+    conversion_view Γ A
+      (tApp na sA sB dom cod f a) (tApp na' sA' sB' dom' cod' f' a') :=
+  match binder_sorts_agree na sA sB na' sA' sB' with
+  | Some (annots, (sortsA, (wsA, (wsA', (sortsB, (wsB, wsB')))))) =>
+      ViewApp na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+        eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB'
+  | None => ViewDeep
+  end.
+
+Definition congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod' :
+    conversion_view Γ A (tProd na sA sB dom cod) (tProd na' sA' sB' dom' cod') :=
+  match binder_sorts_agree na sA sB na' sA' sB' with
+  | Some (annots, (sortsA, (wsA, (wsA', (sortsB, (wsB, wsB')))))) =>
+      ViewProd na sA sB dom cod na' sA' sB' dom' cod'
+        eq_refl eq_refl annots sortsA wsA wsA' sortsB wsB wsB'
+  | None => ViewDeep
+  end.
+
+Definition congruence_view Γ A t u : conversion_view Γ A t u :=
+  match t as t0, u as u0 return conversion_view Γ A t0 u0 with
+  | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' =>
+      congruence_app Γ A na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+  | tProd na sA sB dom cod, tProd na' sA' sB' dom' cod' =>
+      congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod'
   | t0, u0 => shape_view Γ A t0 u0
-  end).
-  destruct (eq_binder_annot_dec na na') as [annots|]; [|exact ViewDeep].
-  destruct (normal_sort_eqb Σ sA sA') eqn:sortsA; [|exact ViewDeep].
-  destruct (normal_sort_eqb Σ sB sB') eqn:sortsB; [|exact ViewDeep].
-  destruct (wf_sort_dec (Σ := Σ) sA) as [wsA|]; [|exact ViewDeep].
-  destruct (wf_sort_dec (Σ := Σ) sA') as [wsA'|]; [|exact ViewDeep].
-  destruct (wf_sort_dec (Σ := Σ) sB) as [wsB|]; [|exact ViewDeep].
-  destruct (wf_sort_dec (Σ := Σ) sB') as [wsB'|]; [|exact ViewDeep].
-  refine (ViewApp na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
-    eq_refl eq_refl annots _ wsA wsA' _ wsB wsB').
-  - now apply normal_sort_eqb_spec.
-  - now apply normal_sort_eqb_spec.
-Defined.
+  end.
 
 (** Eta is tried at a product type before congruence, since a function's
     components are not the node's: the pair may be any two terms. *)
@@ -254,6 +297,8 @@ Proof.
     [same|irrel|t' step|u' step|sl sr left_eq right_eq
     |na sA sB dom cod type_eq
     |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+     left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
+    |na sA sB dom cod na' sA' sB' dom' cod'
      left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
@@ -322,6 +367,23 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
         domains codomains heads arguments)).
+  - (* congruence: descend into the two products *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (prod_domain wfΣ ht) (prod_right_domain wfΣ hu sortsA wsA)
+        (sort_of_sort_typing (typing_context ht) wsA)) as [domains|e no];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (prod_codomain wfΣ ht)
+        (prod_right_codomain wfΣ hu (prod_binder wfΣ ht)
+          annots sortsA sortsB wsB domains)
+        (sort_of_sort_typing (typing_context (prod_codomain wfΣ ht)) wsB))
+        as [codomains|e no];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (prod_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
+        domains codomains)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
@@ -458,4 +520,5 @@ Arguments ViewReduceRight {cf Σ Γ A t u} _ _.
 Arguments ViewSort {cf Σ Γ A t u} _ _ _ _.
 Arguments ViewEta {cf Σ Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewProd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {cf Σ Γ A t u}.
