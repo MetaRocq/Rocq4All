@@ -1352,6 +1352,266 @@ Proof.
     hsorted).
 Qed.
 
+(** *** The two branch types when the PARAMETERS differ
+
+    A branch's type is the motive applied to the constructor's indices and
+    the constructor's node, and the parameters are read by all three: by the
+    motive, through the predicate context it abstracts over, and by the
+    indices and the node themselves. So the two types differ in their head,
+    in the spine's arguments AND in the telescope those arguments are
+    annotated from, which is one difference too many for a spine congruence.
+
+    BETA removes all three at once. The motive applied to its own spine
+    reduces to the RETURN substituted by that spine
+    ([annotated_beta_telescope]), and the reduct has no application node left,
+    so no annotation the two sides could disagree about. What is left is two
+    substitutions applied to two returns, which is a substitution congruence:
+    the returns' own conversion carried through one substitution
+    ([substitution_cumulSpec0]), and then one return carried from one
+    substitution to the other ([typing_subst_congr_list2]).
+
+    The substitutions are the two spines, and their relation is what this
+    takes as a premise: it is the branch's analogue of what
+    [case_predicate_conv_subslet] proves for the node itself. *)
+Definition case_branch_spine_tel (ind : inductive) md id (p : predicate term)
+    (cd : constructor_body) : context :=
+  lift_context #|cd.(cstr_args)| 0 (case_predicate_context ind md id p).
+
+Lemma case_branch_type_params_conv (w : wf Σ) {Γ} {ci : case_info}
+    {md id p p' br br' k cd}
+    (esort : p'.(psort) = p.(psort))
+    (elen : #|case_predicate_context ci.(ci_ind) md id p'|
+      = #|case_predicate_context ci.(ci_ind) md id p|)
+    (hd : declared_constructor Σ (ci.(ci_ind), k) md id cd)
+    (cacheL : eq_context_upto_names p.(pcontext)
+      (ind_predicate_context ci.(ci_ind) md id))
+    (cacheR : eq_context_upto_names p'.(pcontext)
+      (ind_predicate_context ci.(ci_ind) md id))
+    (alphaL : eq_context_upto_names br.(bcontext)
+      (cstr_branch_context ci.(ci_ind) md cd))
+    (hwfbL : wf_local Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd))
+    (* the right branch's context, so that its type can be read in the left *)
+    (ccb : cumul_ctx Σ
+      (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd)
+      (Γ ,,, case_branch_context ci.(ci_ind) md p'
+        (forget_types br'.(bcontext)) cd))
+    (* the two lifted predicate contexts, inside the left branch's *)
+    (ccp : conv_ctx Σ
+      (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd
+        ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
+      (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd
+        ,,, case_branch_spine_tel ci.(ci_ind) md id p' cd))
+    (* the two returns, and their comparison in the LEFT predicate context *)
+    (hretL : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      p.(preturn) (tSort p.(psort)))
+    (hretR : typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p')
+      p'.(preturn) (tSort p'.(psort)))
+    (cret : cumulSpec0 typing Σ
+      (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+      p.(preturn) p'.(preturn) (tSort p.(psort)))
+    (* each branch type's sorting, in its own branch context *)
+    (hsortedL : typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p
+        (forget_types br.(bcontext)) cd)
+      (case_branch_type ci.(ci_ind) md id p br
+        (case_motive (case_predicate_context ci.(ci_ind) md id p) p) k cd).2
+      (tSort p.(psort)))
+    (hsortedR : typing Σ (Γ ,,, case_branch_context ci.(ci_ind) md p'
+        (forget_types br'.(bcontext)) cd)
+      (case_branch_type ci.(ci_ind) md id p' br'
+        (case_motive (case_predicate_context ci.(ci_ind) md id p') p') k cd).2
+      (tSort p'.(psort)))
+    (* and the two spines, related *)
+    (hsub : forall τL τR,
+      make_context_subst (List.rev (case_branch_spine_tel ci.(ci_ind) md id p cd))
+        (branch_type_spine_args ci.(ci_ind) md p k cd) [] = Some τL ->
+      make_context_subst (List.rev (case_branch_spine_tel ci.(ci_ind) md id p' cd))
+        (branch_type_spine_args ci.(ci_ind) md p' k cd) [] = Some τR ->
+      conv_subslet2 (Σ := Σ)
+        (Γ ,,, case_branch_context ci.(ci_ind) md p
+          (forget_types br.(bcontext)) cd) τL τR
+        (case_branch_spine_tel ci.(ci_ind) md id p cd)
+        (case_branch_spine_tel ci.(ci_ind) md id p' cd)) :
+  cumulSpec0 typing Σ
+    (Γ ,,, case_branch_context ci.(ci_ind) md p
+      (forget_types br.(bcontext)) cd) Conv
+    (case_branch_type ci.(ci_ind) md id p br
+      (case_motive (case_predicate_context ci.(ci_ind) md id p) p) k cd).2
+    (case_branch_type ci.(ci_ind) md id p' br'
+      (case_motive (case_predicate_context ci.(ci_ind) md id p') p') k cd).2
+    (tSort p.(psort)).
+Proof.
+  set (n := #|cd.(cstr_args)|) in *.
+  set (predctxL := case_predicate_context ci.(ci_ind) md id p) in *.
+  set (predctxR := case_predicate_context ci.(ci_ind) md id p') in *.
+  set (brctxL := case_branch_context ci.(ci_ind) md p
+    (forget_types br.(bcontext)) cd) in *.
+  (* the branch's context is as long as the constructor's arguments *)
+  assert (lengthBranch : #|brctxL| = n).
+  { rw /brctxL (case_branch_context_eq alphaL) /inst_case_branch_context
+      inst_case_context_length.
+    pose proof (All2_length alphaL) as lengths.
+    rw cstr_branch_context_length in lengths. exact lengths. }
+  (* the right branch type, read in the LEFT branch's context *)
+  pose proof (hsortedR' := context_cumulativity_typing (wfΣ := w) ccb hwfbL
+    hsortedR).
+  (* each side's walk, read back off its sorting *)
+  rw case_branch_type_snd in hsortedL, hsortedR'.
+  assert (walkL : ctx_inst (typing Σ) (Γ ,,, brctxL)
+    (branch_type_spine_args ci.(ci_ind) md p k cd)
+    (List.rev (case_branch_spine_tel ci.(ci_ind) md id p cd))).
+  { eapply ctx_inst_of_app_spine;
+      [exact (branch_type_spine_arity w hd cacheL)|exact hsortedL]. }
+  assert (walkR : ctx_inst (typing Σ) (Γ ,,, brctxL)
+    (branch_type_spine_args ci.(ci_ind) md p' k cd)
+    (List.rev (case_branch_spine_tel ci.(ci_ind) md id p' cd))).
+  { eapply ctx_inst_of_app_spine;
+      [exact (branch_type_spine_arity w hd cacheR)|exact hsortedR']. }
+  (* the two returns, weakened past the branch's context *)
+  assert (hliftL : typing Σ (Γ ,,, brctxL
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
+    (lift n #|predctxL| p.(preturn)) (tSort p.(psort))).
+  { pose proof (h := weakening_typing (wfΣ := w) (Γ := Γ) (Γ' := predctxL)
+      (Γ'' := brctxL) hwfbL hretL).
+    rw lengthBranch in h. exact h. }
+  assert (hliftR : typing Σ (Γ ,,, brctxL
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p' cd)
+    (lift n #|predctxL| p'.(preturn)) (tSort p.(psort))).
+  { pose proof (h := weakening_typing (wfΣ := w) (Γ := Γ) (Γ' := predctxR)
+      (Γ'' := brctxL) hwfbL hretR).
+    rw lengthBranch esort elen in h. exact h. }
+  assert (hsortL : typing Σ (Γ ,,, brctxL
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
+    (tSort p.(psort)) (tSort (Sort.super p.(psort)))).
+  { apply type_Sort; [exact (typing_wf_local hliftL)
+                     |exact (typing_wf_sort w hliftL)]. }
+  assert (hsortR : typing Σ (Γ ,,, brctxL
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p' cd)
+    (tSort p.(psort)) (tSort (Sort.super p.(psort)))).
+  { apply type_Sort; [exact (typing_wf_local hliftR)
+                     |exact (typing_wf_sort w hliftR)]. }
+  (* beta on each side *)
+  destruct (annotated_beta_telescope (wfΣ := w) walkL hliftL hsortL)
+    as [τL [hmL cbetaL]].
+  destruct (annotated_beta_telescope (wfΣ := w) walkR hliftR hsortR)
+    as [τR [hmR cbetaR]].
+  pose proof (hrel := hsub τL τR hmL hmR).
+  pose proof (hsubL := conv_subslet2_left hrel).
+  (* the returns' comparison, weakened and then substituted *)
+  assert (cliftret : cumulSpec0 typing Σ (Γ ,,, brctxL
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd) Conv
+    (lift n #|predctxL| p.(preturn)) (lift n #|predctxL| p'.(preturn))
+    (tSort p.(psort))).
+  { pose proof (h := weakening_cumulSpec0 (wfΣ := w) (Γ := Γ)
+      (Γ' := predctxL) (Γ'' := brctxL) hwfbL
+      (wf_local_closed_context (wfΣ := w) (typing_wf_local hretL)) cret).
+    rw lengthBranch in h. exact h. }
+  assert (csubst1 : cumulSpec0 typing Σ (Γ ,,, brctxL) Conv
+    (subst0 τL (lift n #|predctxL| p.(preturn)))
+    (subst0 τL (lift n #|predctxL| p'.(preturn))) (tSort p.(psort))).
+  { exact (substitution_cumulSpec0 (wfΣ := w) (Δ := []) hsubL
+      (typing_wf_local hliftL) cliftret). }
+  (* and the same return, carried from one substitution to the other *)
+  assert (hmid : typing Σ (Γ ,,, brctxL
+      ,,, case_branch_spine_tel ci.(ci_ind) md id p cd)
+    (lift n #|predctxL| p'.(preturn)) (tSort p.(psort))).
+  { exact (context_cumulativity_typing (wfΣ := w) (conv_ctx_cumul_ctx ccp)
+      (typing_wf_local hliftL) hliftR). }
+  assert (csubst2 : cumulSpec0 typing Σ (Γ ,,, brctxL) Conv
+    (subst0 τL (lift n #|predctxL| p'.(preturn)))
+    (subst0 τR (lift n #|predctxL| p'.(preturn))) (tSort p.(psort))).
+  { exact (typing_subst_congr_list2 (wfΣ := w) hwfbL
+      (typing_wf_local hliftR)
+      (conv_ctx_cumul_ctx (conv_ctx_sym (typing_wf_local hliftL)
+        (typing_wf_local hliftR) ccp))
+      hrel hmid). }
+  (* the two heads, in the shape beta reads them *)
+  assert (eheadL : lift0 n (case_motive predctxL p)
+    = it_mkLambda_or_LetIn (case_branch_spine_tel ci.(ci_ind) md id p cd)
+        (tSort p.(psort)) (Sort.super p.(psort))
+        (lift n #|predctxL| p.(preturn))).
+  { rw /case_motive /case_branch_spine_tel lift_it_mkLambda_or_LetIn
+      Nat.add_0_r. reflexivity. }
+  assert (eheadR : lift0 n (case_motive predctxR p')
+    = it_mkLambda_or_LetIn (case_branch_spine_tel ci.(ci_ind) md id p' cd)
+        (tSort p.(psort)) (Sort.super p.(psort))
+        (lift n #|predctxL| p'.(preturn))).
+  { rw /case_motive /case_branch_spine_tel lift_it_mkLambda_or_LetIn
+      Nat.add_0_r esort elen. reflexivity. }
+  (* and now the chain *)
+  pose proof (hcl := wf_local_closed_context (wfΣ := w) hwfbL).
+  rw !case_branch_type_snd esort eheadL eheadR.
+  eapply cumul_Trans; [exact hcl|exact cbetaL|].
+  eapply cumul_Trans; [exact hcl|exact csubst1|].
+  eapply cumul_Trans; [exact hcl|exact csubst2|].
+  apply cumul_Sym. exact cbetaR.
+Qed.
+
+(** *** The two spines, related
+
+    What [case_branch_type_params_conv] asks for is the relation between the
+    two substitutions the two spines make. It factors into two steps that the
+    tree already proves, glued at the LEFT telescope:
+
+    - the two argument lists, walked along the LEFT telescope, give two
+      substitutions of it that are related ([cumul_ctx_inst_subslet]);
+    - the RIGHT list, read along each telescope, gives two substitutions that
+      are related because the two telescopes are
+      ([conv_subslet2_of_ctx_rel], which is exactly one declared context
+      instantiated twice by the same arguments);
+    - and [conv_subslet2_trans] composes them at the middle telescope.
+
+    So all that a differing parameter block has to supply is ONE walk: the two
+    spines' arguments, compared along the left telescope. *)
+Lemma conv_ctx_rel_refl (w : wf Σ) {Γ} (Ξ : context) :
+  wf_local Σ (Γ ,,, Ξ) -> conv_ctx_rel (Σ := Σ) Γ Ξ Ξ.
+Proof.
+  induction Ξ as [|d Ξ ih]; intro hw; [constructor|].
+  change (wf_local Σ ((Γ ,,, Ξ) ,, d)) in hw.
+  pose proof (hwl := (All_local_env_tip hw).1).
+  pose proof (hj := (All_local_env_tip hw).2).
+  constructor; [exact (ih hwl)|].
+  destruct d as [na [body|] ty sd]; cbn in hj.
+  - eapply all_decls_alpha_vdef; [reflexivity|reflexivity| |].
+    + exact (cumul_Refl typing Σ _ Conv _ _ (vdef_body_typing hj),
+             vdef_body_typing hj, vdef_body_typing hj).
+    + exact (cumul_Refl typing Σ _ Conv _ _ (vdef_type_typing hj),
+             vdef_type_typing hj, vdef_type_typing hj).
+  - eapply all_decls_alpha_vass; [reflexivity|reflexivity|].
+    exact (cumul_Refl typing Σ _ Conv _ _ (conv_boundary_vass_typ hj),
+           conv_boundary_vass_typ hj, conv_boundary_vass_typ hj).
+Qed.
+
+Lemma case_branch_spine_relation (w : wf Σ) {Γ} {tel tel' : context} {args args'} :
+  wf_local Σ Γ ->
+  wf_local Σ (Γ ,,, tel) -> wf_local Σ (Γ ,,, tel') ->
+  conv_ctx_rel (Σ := Σ) Γ tel tel' ->
+  cumul_ctx Σ (Γ ,,, tel') (Γ ,,, tel) ->
+  cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' (List.rev tel) ->
+  forall τ τ',
+    make_context_subst (List.rev tel) args [] = Some τ ->
+    make_context_subst (List.rev tel') args' [] = Some τ' ->
+    conv_subslet2 (Σ := Σ) Γ τ τ' tel tel'.
+Proof.
+  intros wfΓ wf wf' hrel hcc hwalk τ τ' hm hm'.
+  (* the two argument lists along the LEFT telescope *)
+  destruct (cumul_ctx_inst_subslet (wfΣ := w) wf hwalk)
+    as [_ [s [s0 [hcs [hcs0 hleft]]]]].
+  pose proof (hcτ := make_context_subst_spec _ _ _ hm).
+  pose proof (hcτ' := make_context_subst_spec _ _ _ hm').
+  rw List.rev_involutive in hcτ. rw List.rev_involutive in hcτ'.
+  rw (context_subst_fun hcs hcτ) in hleft.
+  (* the RIGHT list along each telescope *)
+  pose proof (hright := conv_subslet2_of_ctx_rel (Σ := Σ) tel tel' wfΓ hrel
+    wf wf' hcc args' s0 τ' hcs0 hcτ' (conv_subslet2_right hleft)).
+  (* and the two, composed at the left telescope *)
+  exact (conv_subslet2_trans (Σ := Σ) tel tel wfΓ (conv_ctx_rel_refl w tel wf)
+    wf wf (cumul_ctx_pb_refl wf) tel' τ s0 τ' hleft hright).
+Qed.
+
 (** ** A predicate differing in its indices and its RETURN
 
     A branch's type reads the predicate's parameters, instance, sort and
