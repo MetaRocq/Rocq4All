@@ -559,6 +559,27 @@ Example indices_congruence_skips_normalization
     (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two matches whose predicates differ in their RETURN, by a beta step. The
+    return is the one field of a predicate that reaches a branch's type
+    through the MOTIVE, so the two branch types are no longer the same term:
+    the walk compares the returns in the predicate's own context and retypes
+    the right branch's body at the left's type across that conversion. *)
+Definition view_case_return_predicate (r : term) : predicate term :=
+  {| pparams := []; pindices := []; psort := Sort.type0; puinst := [];
+     pcontext := []; preturn := r |}.
+Example return_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_case_record_info (view_case_return_predicate view_beta)
+        (tRel 0) [view_branch (tRel 0)]) view_beta ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_case_record_info (view_case_return_predicate (tRel 0))
+        (tRel 0) [view_branch (tRel 0)]) view_beta ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      view_beta (tSort Sort.type0) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two STUCK record values do not expand: they convert exactly when their
     fields do, which is what one deep check on the pair decides, where
     expanding would spend one per field. *)
