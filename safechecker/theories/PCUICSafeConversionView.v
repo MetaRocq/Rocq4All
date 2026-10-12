@@ -201,14 +201,15 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
     cstr_telescope ind md cd inst' = cstr_telescope ind md cd inst ->
     conversion_view Γ A t u
-(** Two matches that agree on the predicate and on every branch, and differ
-    only in the SCRUTINEE. That is the pair a checker meets when one match is
-    applied to two convertible terms. The general shape wants a walk over the
-    predicate's parameters and indices and another over the branches; this one
-    needs neither. *)
+(** Two matches on the same inductive whose predicates agree on their FRAME,
+    the parameters, instance, sort and context names, and whose branches agree
+    on their CONTEXTS. The predicate's indices, its RETURN, the scrutinee and
+    every branch's body may differ: the walk compares the parameters and
+    indices along the declared telescope, the two returns in the predicate's
+    own context, the scrutinees, and the branch bodies. *)
 | ViewCase : forall ci p c brs ci' p' c' brs' md id,
     t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
-    ci' = ci -> pred_shape p' = pred_shape p ->
+    ci' = ci -> pred_frame p' = pred_frame p ->
     map bcontext brs' = map bcontext brs ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
@@ -349,22 +350,22 @@ Proof.
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
-(** The predicate is compared whole and the branches only by their CONTEXTS,
-    so their bodies may differ and the walk compares them. Both comparisons
-    use the BOOLEAN equality: a predicate and a branch context each carry a
-    context, whose [eq_dec] is derived through an opaque reflection proof and
-    does not reduce. *)
+(** The predicate is compared only by its FRAME and the branches only by their
+    CONTEXTS, so the returns and the bodies may differ and the walk compares
+    them. Both comparisons use the BOOLEAN equality: a predicate's frame and a
+    branch context each carry a context, whose [eq_dec] is derived through an
+    opaque reflection proof and does not reduce. *)
 Definition congruence_case Γ A ci p c brs ci' p' c' brs' :
     conversion_view Γ A (tCase ci p c brs) (tCase ci' p' c' brs').
 Proof.
   destruct (eqb ci' ci) eqn:einfo; [|exact ViewDeep].
-  destruct (eqb (pred_shape p') (pred_shape p)) eqn:eshape; [|exact ViewDeep].
+  destruct (eqb (pred_frame p') (pred_frame p)) eqn:eframe; [|exact ViewDeep].
   destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
     [|exact ViewDeep].
   destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup;
     [|exact ViewDeep].
   refine (ViewCase ci p c brs ci' p' c' brs' md id eq_refl eq_refl
-    (eqb_eq _ _ einfo) (eqb_eq _ _ eshape) (eqb_eq _ _ ebranches) _).
+    (eqb_eq _ _ einfo) (eqb_eq _ _ eframe) (eqb_eq _ _ ebranches) _).
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
@@ -739,17 +740,62 @@ Defined.
 End FixpointDefinitions.
 
 
+(** ** The return of a match's predicate
+
+    The two returns are compared in the predicate's own context, at the sort
+    the predicate stores. Returns that are the SAME term are not compared at
+    all: that is the shape a checker meets when a match is applied to two
+    convertible terms, and it must not pay for a call. *)
+Section CaseReturn.
+Context (Γ Δ : context) (ps : sort) (r r' : term).
+
+Definition return_comparator : Type :=
+  forall a b B sB, ∥ typing Σ (Γ ,,, Δ) a B ∥ -> ∥ typing Σ (Γ ,,, Δ) b B ∥ ->
+    ∥ typing Σ (Γ ,,, Δ) B (tSort sB) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ (Γ ,,, Δ) Conv a b B ∥).
+
+Definition isconv_return (compare : return_comparator)
+    (same : r' = r -> ∥ cumulSpec0 typing Σ (Γ ,,, Δ) Conv r r' (tSort ps) ∥)
+    (hL : ∥ typing Σ (Γ ,,, Δ) r (tSort ps) ∥)
+    (hR : ∥ typing Σ (Γ ,,, Δ) r' (tSort ps) ∥)
+    (hs : ∥ typing Σ (Γ ,,, Δ) (tSort ps) (tSort (Sort.super ps)) ∥) :
+    option (∥ cumulSpec0 typing Σ (Γ ,,, Δ) Conv r r' (tSort ps) ∥).
+Proof.
+  destruct (eqb r' r) eqn:ereturn.
+  - exact (Some (same (eqb_eq _ _ ereturn))).
+  - destruct (compare r r' (tSort ps) (Sort.super ps) hL hR hs) as [c|_ _].
+    + exact (Some c).
+    + exact None.
+Defined.
+End CaseReturn.
+
 (** ** The branches of a match, compared pairwise
 
-    The two nodes agree on the predicate and on every branch's CONTEXT and
-    differ only in the bodies. A branch's type reads its context and the
-    predicate and not its body, so the two sides' branch contexts and types
-    are the same term and nothing has to be moved: the walk is a lockstep
-    recursion that compares the bodies, each in its own branch context. *)
+    The two nodes agree on the predicate's frame and on every branch's
+    CONTEXT. A branch's type reads its context and the predicate's frame and
+    not its body, so the two sides' branch contexts are the same term; their
+    TYPES differ only through the predicate's return, so the right branch's
+    body is retyped at the left's type across the conversion the returns give
+    ([branch_body_moved_frame]). The walk itself is a lockstep recursion that
+    compares the bodies, each in its own branch context. *)
 Section CaseBranches.
 Context (Γ : context) (ci : case_info) (md : mutual_inductive_body)
-  (id : one_inductive_body) (p p' : predicate term) (ptm ptm' : term)
-  (eshape : pred_shape p' = pred_shape p) (eptm : ptm' = ptm).
+  (id : one_inductive_body) (p p' : predicate term)
+  (eframe : pred_frame p' = pred_frame p)
+  (cache : ∥ eq_context_upto_names p.(pcontext)
+    (ind_predicate_context ci.(ci_ind) md id) ∥)
+  (hL : ∥ typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p.(preturn) (tSort p.(psort)) ∥)
+  (hR : ∥ typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+    p'.(preturn) (tSort p.(psort)) ∥)
+  (returns : ∥ cumulSpec0 typing Σ
+    (Γ ,,, case_predicate_context ci.(ci_ind) md id p) Conv
+    p.(preturn) p'.(preturn) (tSort p.(psort)) ∥).
+
+Abbreviation left_motive :=
+  (case_motive (case_predicate_context ci.(ci_ind) md id p) p).
+Abbreviation right_motive :=
+  (case_motive (case_predicate_context ci.(ci_ind) md id p') p').
 
 Definition branch_comparator : Type :=
   forall Δ a b B sB, ∥ typing Σ (Γ ,,, Δ) a B ∥ -> ∥ typing Σ (Γ ,,, Δ) b B ∥ ->
@@ -759,10 +805,10 @@ Definition branch_comparator : Type :=
 Fixpoint isconv_branches (compare : branch_comparator) (n : nat)
     (ctors : list constructor_body) (brs brs' : list (branch term))
     (econtexts : map bcontext brs' = map bcontext brs)
-    (hleft : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p p.(psort) ptm)
-        n ctors brs ∥)
-    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort) ptm')
-        n ctors brs' ∥)
+    (hleft : ∥ All2i (branch_declared (Σ := Σ) Γ ci md id p p.(psort)
+        left_motive) n ctors brs ∥)
+    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort)
+        right_motive) n ctors brs' ∥)
     {struct brs} :
     option (∥ ∑ typs, All3 (cumul_branch
       (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p) brs brs' typs ∥).
@@ -777,13 +823,16 @@ Proof.
     pose proof (etail := f_equal
       (fun l => match l with [] => @nil _ | _ :: r => r end) econtexts).
     cbn in ehead, etail.
-    pose proof (hbody := (branch_body_typing (all2i_head_squash hleft).1).1).
-    pose proof (hsort := (branch_body_typing (all2i_head_squash hleft).1).2.1).
-    pose proof (hcontext := (branch_body_typing (all2i_head_squash hleft).1).2.2).
+    pose proof (hdecl := map_squash fst (all2i_head_squash hleft).1).
+    pose proof (hjudge := map_squash snd (all2i_head_squash hleft).1).
+    pose proof (hbody := (branch_body_typing hjudge).1).
+    pose proof (hsort := (branch_body_typing hjudge).2.1).
+    pose proof (hcontext := (branch_body_typing hjudge).2.2).
     destruct (compare _ br.(bbody) br'.(bbody)
-      (case_branch_type ci.(ci_ind) md id p br ptm n cdecl).2 p.(psort)
+      (case_branch_type ci.(ci_ind) md id p br left_motive n cdecl).2 p.(psort)
       hbody
-      (branch_body_moved_shape eshape eptm ehead
+      (branch_body_moved_frame wfΣ eframe ehead hdecl cache hL hR returns
+        hcontext (branch_context_wf hjudge) hsort
         (branch_body_typing (all2i_head_squash hright).1).1)
       hsort) as [bodies|e no]; [|exact None].
     destruct (isconv_branches compare (S n) ctors brs brs' etail
@@ -878,7 +927,7 @@ Proof.
      instances telescopes
     |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
      declared instances telescopes
-    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eshape ebranches
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eframe ebranches
      declared
     |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
      family einst declared sorts ws'
@@ -1059,28 +1108,39 @@ Proof.
         (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
         (case_telescope_wf wfΣ declared ht)
         (case_parameters wfΣ declared ht)
-        (case_right_parameters wfΣ einfo eshape declared hu)) as [indices|];
+        (case_right_parameters wfΣ einfo eframe declared hu)) as [indices|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee_moved wfΣ einfo eshape declared ht hu
+        (case_right_scrutinee_moved wfΣ einfo eframe declared ht hu
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices))
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
-      destruct (isconv_branches Γ ci md id p p'
-        (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
-        (case_motive (case_predicate_context ci.(ci_ind) md id p') p')
-        eshape (pred_shape_motive (ci := ci) (md := md) (id := id) eshape)
+      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
+        p.(psort) p.(preturn) p'.(preturn)
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (fun e => case_returns_refl wfΣ e declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return wfΣ einfo eframe declared hu)
+        (case_return_sorting wfΣ declared ht)) as [returns|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_branches Γ ci md id p p' eframe
+        (case_predicate_cache wfΣ declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return wfΣ einfo eframe declared hu)
+        returns
         (fun Δ a b B sB ha hb hBs =>
            isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
         0 id.(ind_ctors) brs brs' ebranches
-        (case_branches_judgements (map_squash (fun d => d.2.2.2)
-          (case_node_data wfΣ declared ht)))
+        (case_branches_declared declared
+          (case_branches_judgements (map_squash (fun d => d.2.2.2)
+            (case_node_data wfΣ declared ht))))
         (case_right_branches wfΣ einfo declared hu)) as [branches|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
-      exact (ConvSuccess (case_node_conversion wfΣ einfo eshape
-        declared ht hu indices scrutinees branches)).
+      exact (ConvSuccess (case_node_conversion wfΣ einfo eframe
+        declared ht hu indices scrutinees returns branches)).
   - (* congruence: walk a projection's parameters, then its scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).

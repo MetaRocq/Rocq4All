@@ -225,10 +225,10 @@ parameters' comparisons. The bricks for it are in place, and name each other:
 parameters, which the two sided walk now produces, and the right node's return
 is then moved across that relation and retargeted to the left's sort.
 
-### The differing predicate, and the one theorem it is missing
+### The differing predicate, and the theorem it was missing
 
-This shape is blocked, and on a theorem rather than on plumbing, so it is
-worth stating exactly.
+This shape was blocked, and on a theorem rather than on plumbing, so it is
+worth keeping the statement of what was missing.
 
 `cumul_branch` compares two branch bodies in the LEFT branch's context at ONE
 type. Each body is typed at its own branch type, so comparing them needs the
@@ -244,13 +244,39 @@ The relation needed is therefore
          (case_branch_type ci md id p' br' ptm' i cdecl).2
          (tSort p.(psort))
 
-from the predicate's own comparison. Nothing in the tree proves it. The
+from the predicate's own comparison. Nothing in the tree proved it: the
 lemmas about `case_motive` are renaming, instance substitution and
-substitution; there is no congruence for it under conversion. Since the motive
-is `it_mkLambda_or_LetIn predctx p.(preturn)` and a branch type applies it to
-the constructor's indices and node, the missing theorem is a congruence for
-`it_mkLambda_or_LetIn` followed by one for the application spine, which is
-work of the same size as the lemmas in `PCUICAnnotatedBeta`.
+substitution, with no congruence for it under conversion. The missing theorem
+was, as predicted, a congruence for `it_mkLambda_or_LetIn` followed by one for
+the application spine, and that is what it took:
+
+- `it_mkLambda_or_LetIn_conv` abstracts a body's conversion over a context.
+  Every annotation the abstraction stores is the SAME on the two sides, so
+  each step's sort comparisons and domain conversions are reflexivity and only
+  the body's conversion travels; a let step concludes at its zeta reduct,
+  which is what the annotated `tLetIn` records. `it_mkLambda_or_LetIn_conv_prod`
+  retypes that at the product the application walks, since the fold reports
+  its own type and `annotated_lambda_type_prod` relates the two.
+- `cumul_app_spine_sort` carries a conversion of two HEADS along one shared
+  spine whose walk returns a sort, out of `cumul_app_spine_tel`.
+- the spine's own walk is not handed over by the branch judgement, so it is
+  read BACK off the branch type's sorting with `ctx_inst_of_app_spine`: the
+  branch type is an application, and an annotated application records the
+  telescope it walked. Its one arithmetic premise, that the spine carries one
+  argument per index of the inductive plus the scrutinee's slot, is
+  `branch_type_spine_arity`, which is why the walk now carries each branch's
+  `declared_constructor` (`all2i_declared` does that index arithmetic once, so
+  that none of it reaches the checker's recursion).
+
+`case_branch_type_conv` is the relation above, and the view uses it through
+`branch_body_moved_frame`: the right branch's body is retyped at the LEFT
+branch's type by `type_Cumul` across it. So a predicate may now differ in its
+RETURN, and `pred_shape` is replaced by `pred_frame`, the four fields a branch
+type reads directly; the two fields it does not are the indices, which only
+the scrutinee's type carries, and the return, which reaches it through the
+motive alone and therefore only up to conversion. The returns are compared by
+`isconv_return`, which asks for a call only when they are not the same term,
+so the shape where they agree costs exactly what it did before.
 
 The CONTEXT half of the same step is not missing:
 `alpha_branch_ctx_cc_names` relates the two branch contexts, and
@@ -269,13 +295,18 @@ branch's type are THE SAME TERM when the shape agrees. The right scrutinee is
 moved to the left's type by `cumul_Ind` over the walk, which is the
 projection's move again, since a scrutinee's type carries the indices.
 
-So `tCase` descends through its scrutinee, its branch bodies and its
-predicate's indices. What is left of it is a predicate differing in a field a
-branch's type DOES read, which waits on the motive congruence above.
+So `tCase` descends through its scrutinee, its branch bodies, its predicate's
+indices and its predicate's RETURN. What is left of it is a predicate
+differing in its parameters, instance, sort or context names, which changes
+the predicate's CONTEXT and so needs the two contexts related by the
+parameters' comparisons: that is the half `alpha_predicate_ctx_cc_names` and
+`alpha_branch_ctx_cc_names` already prove from a `conv_subslet2` over the
+parameters, which the two sided walk produces, and feeding them needs the walk
+split at the parameters/indices boundary.
 
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the `tCase` shape where the
-predicate differs, for the reason just given; the shapes of `tFix` and `tCoFix` where a type
+predicate's FRAME differs, for the reason just given; the shapes of `tFix` and `tCoFix` where a type
 or an annotation differs; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
