@@ -208,7 +208,7 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     needs neither. *)
 | ViewCase : forall ci p c brs ci' p' c' brs' md id,
     t = tCase ci p c brs -> u = tCase ci' p' c' brs' ->
-    ci' = ci -> p' = p -> brs' = brs ->
+    ci' = ci -> p' = p -> map bcontext brs' = map bcontext brs ->
     declared_inductive Σ ci.(ci_ind) md id ->
     conversion_view Γ A t u
 (** Two projection nodes of the same field: the stored PARAMETERS are walked
@@ -348,16 +348,18 @@ Proof.
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
-(** The three parts a match stores besides its scrutinee are compared with the
-    BOOLEAN equality: a predicate and a branch each carry a context, whose
-    [eq_dec] is derived through an opaque reflection proof and does not
-    reduce. *)
+(** The predicate is compared whole and the branches only by their CONTEXTS,
+    so their bodies may differ and the walk compares them. Both comparisons
+    use the BOOLEAN equality: a predicate and a branch context each carry a
+    context, whose [eq_dec] is derived through an opaque reflection proof and
+    does not reduce. *)
 Definition congruence_case Γ A ci p c brs ci' p' c' brs' :
     conversion_view Γ A (tCase ci p c brs) (tCase ci' p' c' brs').
 Proof.
   destruct (eqb ci' ci) eqn:einfo; [|exact ViewDeep].
   destruct (eqb p' p) eqn:epred; [|exact ViewDeep].
-  destruct (eqb brs' brs) eqn:ebranches; [|exact ViewDeep].
+  destruct (eqb (map bcontext brs') (map bcontext brs)) eqn:ebranches;
+    [|exact ViewDeep].
   destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup;
     [|exact ViewDeep].
   refine (ViewCase ci p c brs ci' p' c' brs' md id eq_refl eq_refl
@@ -735,6 +737,60 @@ Defined.
 End FixpointDefinitions.
 
 
+(** ** The branches of a match, compared pairwise
+
+    The two nodes agree on the predicate and on every branch's CONTEXT and
+    differ only in the bodies. A branch's type reads its context and the
+    predicate and not its body, so the two sides' branch contexts and types
+    are the same term and nothing has to be moved: the walk is a lockstep
+    recursion that compares the bodies, each in its own branch context. *)
+Section CaseBranches.
+Context (Γ : context) (ci : case_info) (md : mutual_inductive_body)
+  (id : one_inductive_body) (p : predicate term) (ps : sort) (ptm : term).
+
+Definition branch_comparator : Type :=
+  forall Δ a b B sB, ∥ typing Σ (Γ ,,, Δ) a B ∥ -> ∥ typing Σ (Γ ,,, Δ) b B ∥ ->
+    ∥ typing Σ (Γ ,,, Δ) B (tSort sB) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ (Γ ,,, Δ) Conv a b B ∥).
+
+Fixpoint isconv_branches (compare : branch_comparator) (n : nat)
+    (ctors : list constructor_body) (brs brs' : list (branch term))
+    (econtexts : map bcontext brs' = map bcontext brs)
+    (hleft : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p ps ptm) n ctors brs ∥)
+    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p ps ptm) n ctors brs' ∥)
+    {struct brs} :
+    option (∥ ∑ typs, All3 (cumul_branch
+      (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p) brs brs' typs ∥).
+Proof.
+  destruct brs as [|br brs]; destruct brs' as [|br' brs'].
+  - exact (Some (sq (existT _ [] All3_nil))).
+  - exact None.
+  - exact None.
+  - destruct ctors as [|cdecl ctors]; [exact None|].
+    pose proof (ehead := f_equal
+      (fun l => match l with [] => br.(bcontext) | x :: _ => x end) econtexts).
+    pose proof (etail := f_equal
+      (fun l => match l with [] => @nil _ | _ :: r => r end) econtexts).
+    cbn in ehead, etail.
+    pose proof (hbody := (branch_body_typing (all2i_head_squash hleft).1).1).
+    pose proof (hsort := (branch_body_typing (all2i_head_squash hleft).1).2.1).
+    pose proof (hcontext := (branch_body_typing (all2i_head_squash hleft).1).2.2).
+    destruct (compare _ br.(bbody) br'.(bbody)
+      (case_branch_type ci.(ci_ind) md id p br ptm n cdecl).2 ps
+      hbody
+      (branch_body_moved ehead
+        (branch_body_typing (all2i_head_squash hright).1).1)
+      hsort) as [bodies|e no]; [|exact None].
+    destruct (isconv_branches compare (S n) ctors brs brs' etail
+      (all2i_head_squash hleft).2 (all2i_head_squash hright).2) as [rest|];
+      [|exact None].
+    refine (Some _).
+    destruct (branch_comparison wfΣ ehead bodies hcontext) as [c].
+    destruct rest as [[typs r]].
+    exact (sq (existT _ (_ :: typs) (All3_cons c r))).
+Defined.
+End CaseBranches.
+
 (** ** The fields of a record, compared one by one
 
     A plain fixpoint over the declared projections, taking the comparison as an
@@ -990,11 +1046,20 @@ Proof.
     + subst t u.
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee wfΣ einfo epred ebranches declared hu)
+        (case_right_scrutinee wfΣ einfo epred declared hu)
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
-      exact (ConvSuccess (case_scrutinee_conversion wfΣ einfo epred ebranches
-        declared ht hu scrutinees)).
+      destruct (isconv_branches Γ ci md id p p.(psort)
+        (case_motive (case_predicate_context ci.(ci_ind) md id p) p)
+        (fun Δ a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        0 id.(ind_ctors) brs brs' ebranches
+        (case_branches_judgements (map_squash (fun d => d.2.2.2)
+          (case_node_data wfΣ declared ht)))
+        (case_right_branches wfΣ einfo epred declared hu)) as [branches|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (case_node_conversion wfΣ einfo epred
+        declared ht hu scrutinees branches)).
   - (* congruence: walk a projection's parameters, then its scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).

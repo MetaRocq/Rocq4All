@@ -495,6 +495,30 @@ Example dependent_arguments_skip_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two matches agreeing on the scrutinee, the predicate and the branch
+    CONTEXTS, whose one branch body differs by a beta step. A branch's type
+    reads its context and the predicate and not its body, so the walk compares
+    the bodies where they stand. *)
+Definition view_case_record_info : case_info :=
+  {| ci_ind := view_record_ind; ci_npar := 0; ci_relevance := Relevant |}.
+Definition view_case_record_predicate : predicate term :=
+  {| pparams := []; pindices := []; psort := Sort.type1; puinst := [];
+     pcontext := []; preturn := tSort Sort.type0 |}.
+Definition view_branch (body : term) : branch term :=
+  {| bcontext := []; bbody := body |}.
+Example branch_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_case_record_info view_case_record_predicate (tRel 0)
+        [view_branch view_beta]) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_case_record_info view_case_record_predicate (tRel 0)
+        [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two STUCK record values do not expand: they convert exactly when their
     fields do, which is what one deep check on the pair decides, where
     expanding would spend one per field. *)
