@@ -112,15 +112,24 @@ Proof.
 Qed.
 End SortComparison.
 
-(** A propositional type that is not a product, so that the eta view, which
-    fires on the type's shape alone, does not claim the pair. *)
+(** An environment whose only content is its universes. Two views read the
+    environment: the congruence decides whether two equal sorts are equal
+    MODULO the ambient constraints and whether each is well formed in them,
+    and record eta looks the type's inductive up. An abstract environment
+    leaves both stuck, so the examples that reach either one fix this. *)
+Definition view_env : global_env_ext := empty_ext
+  {| universes := ContextSet.empty; declarations := [];
+     retroknowledge := Retroknowledge.empty |}.
+
+(** A propositional type that is neither a product nor a declared record, so
+    that neither eta view claims the pair. *)
 Definition view_prop_type := tInd
   {| inductive_mind := (MPfile [], "ViewProp"); inductive_ind := 0 |} [] [].
 
 Section RelevanceViews.
 Context {cf : checker_flags} {Σ : global_env_ext} {A : term}.
 Example prop_proofs_do_not_use_irrelevance
-    (hAs : ∥ typing Σ [] view_prop_type (tSort sProp) ∥) :
+    (hAs : ∥ typing view_env [] view_prop_type (tSort sProp) ∥) :
   conversion_viewc hAs (tRel 0) (tRel 1) = ViewDeep.
 Proof. reflexivity. Qed.
 
@@ -219,13 +228,74 @@ Example function_eta_skips_normalization
 Proof. reflexivity. Qed.
 End EtaBranch.
 
-(** The congruence's decisions read the ambient constraints: whether two equal
-    sorts are equal MODULO them, and whether each is well formed in them. An
-    abstract environment leaves both stuck, so this example fixes one. Nothing
-    of it is used beyond its universes. *)
-Definition view_env : global_env_ext := empty_ext
-  {| universes := ContextSet.empty; declarations := [];
+(** A one-field record, declared by hand. Only the lookup, the constructor
+    count, the eta flag and the projection list are read by the view, so the
+    declaration need not be well formed; the typings are hypotheses, as in
+    every example here. The field's sort is [sProp] so that instantiating it
+    at the empty instance is syntactically itself. *)
+Definition view_record_field_body : projection_body :=
+  {| proj_name := "field"; proj_relevance := Relevant;
+     proj_type := tSort Sort.type0; proj_sort := sProp |}.
+Definition view_record_constructor : constructor_body :=
+  {| cstr_name := "mk";
+     cstr_args := [vass view_name Sort.type1 (tSort Sort.type0)];
+     cstr_indices := [];
+     cstr_type := tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0)
+       (tInd view_record_ind [] []);
+     cstr_arity := 1 |}.
+Definition view_record_body : one_inductive_body :=
+  {| ind_name := "ViewRecord"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tSort Sort.type1; ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny; ind_ctors := [view_record_constructor];
+     ind_projs := [view_record_field_body]; ind_relevance := Relevant |}.
+Definition view_record_env : global_env_ext := empty_ext
+  {| universes := ContextSet.empty;
+     declarations := [(view_record_ind.(inductive_mind),
+       InductiveDecl {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
+         ind_bodies := [view_record_body]; ind_universes := Monomorphic_ctx;
+         ind_variance := None |})];
      retroknowledge := Retroknowledge.empty |}.
+
+Definition view_record_type := tInd view_record_ind [] [].
+Definition view_record_context : context :=
+  [vass view_name Sort.type1 view_record_type].
+(** The projection node exactly as the view builds it: at the declaration's
+    parameter count, the type's instance and the type's parameters. *)
+Definition view_record_proj (x : term) :=
+  tProj (mkProjection view_record_ind 0 0) [] [] sProp x.
+(** A record variable written out as its own eta expansion. *)
+Definition view_record_value :=
+  tConstruct view_record_ind 0 [] [view_record_proj (tRel 0)].
+
+Section RecordBranch.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_record_env ∥) (hInj : ∥ Property1 view_record_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_record_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_record_env ∥).
+Context (normalize : normalization_function (Σ := view_record_env)).
+
+(** A record variable against its own expansion. The view descends into the
+    one field, where the right side is a projection of a constructor, so the
+    field reduces to the left side and the two meet. Eta for records, the
+    projection's iota and reflexivity, with no normal form built. *)
+Example record_eta_skips_normalization
+    (ht : ∥ typing view_record_env view_record_context (tRel 0) view_record_type ∥)
+    (hu : ∥ typing view_record_env view_record_context
+      view_record_value view_record_type ∥)
+    (hAs : ∥ typing view_record_env view_record_context
+      view_record_type (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+(** Two STUCK record values do not expand: they convert exactly when their
+    fields do, which is what one deep check on the pair decides, where
+    expanding would spend one per field. *)
+Example stuck_records_do_not_expand
+    (hAs : ∥ typing view_record_env view_record_context
+      view_record_type (tSort Sort.type1) ∥) :
+  conversion_viewc hAs (tRel 0) (tRel 1) = ViewDeep.
+Proof. reflexivity. Qed.
+End RecordBranch.
 
 Section CongruenceBranch.
 Context {cf : checker_flags}
