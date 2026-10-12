@@ -145,9 +145,35 @@ constructor on a side" to "a constructor on EXACTLY one side": two constructor
 nodes need no expansion, since the congruence compares their fields directly
 instead of comparing projections that then have to iota reduce.
 
+`tCase` is in, in the shape where the two nodes agree on the predicate and on
+every branch and differ only in the SCRUTINEE: the pair a checker meets when
+one match is applied to two convertible terms. That shape needs no walk, since
+the predicate's and the branches' comparisons are reflexivity and there is one
+recursive call. `case_comparison_step` is what discharges the rule's hard
+premise, the RIGHT node read at the LEFT node's result type, which a dependent
+motive makes depend on the predicate, the indices and the scrutinee at once;
+it takes its premises whether they come from reflexivity or from walks, so the
+general shape is an extension rather than a rewrite. Three things the rule's
+own design hands the checker: `case_side_conditions` carries
+`p.(pindices) = indices` and `p.(psort) = ps`, so the node's annotations are
+used and the inversion's existentials are never computed; the predicate's
+return and each branch's body are typed in the DECLARED contexts while
+`cumul_predicate` and `cumul_branch` want the INSTANTIATED ones, which
+`case_predicate_context_eq` and `case_branch_context_eq` bridge; and the three
+stored parts are compared with the boolean `eqb`, since a predicate and a
+branch each carry a context.
+
+The step relation also descends into a match's scrutinee now, which is what
+exposes its iota. Unlike the projection's iota that one fits the step record:
+`dn_step_case` inherits its premise from the step it carries, and its side
+conditions are a lookup and a relevance. It is not free, though:
+`PCUICCacheAbsence.v` proves that a shallow step introduces no occurrence of a
+kernel name by case analysis on `shallow_head_step`, so a new case there is a
+new goal to prove.
+
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
-already takes, so there is nothing to add), `tCase`, `tProj`, `tFix`, `tCoFix`
-and `tConst`. The `SProp` case needs no congruence of its own: the
+already takes, so there is nothing to add), `tProj`, `tFix`, `tCoFix` and
+`tConst`, and the shapes of `tCase` where the predicate or a branch differs. The `SProp` case needs no congruence of its own: the
 recursion delivers each argument pair to `ViewProof` at its own type, which is
 how two of the five examples the measurement named are now settled.
 

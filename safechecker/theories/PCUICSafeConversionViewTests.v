@@ -323,6 +323,21 @@ Example inductive_congruence_skips_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** A step inside a match's scrutinee, which is what exposes its iota. The
+    environment is read for the lookup and the relevance, so this example
+    fixes one; the branches and the predicate are untouched. *)
+Definition view_case_info : case_info :=
+  {| ci_ind := view_box_ind; ci_npar := 1; ci_relevance := Relevant |}.
+Definition view_case_predicate : predicate term :=
+  {| pparams := [tSort Sort.type0]; pindices := []; psort := Sort.type1;
+     puinst := []; pcontext := []; preturn := tSort Sort.type0 |}.
+Example case_scrutinee_step :
+  option_map (fun r => r.π1)
+    (shallow_head_step (Σ := view_record_env) view_app_context
+      (tCase view_case_info view_case_predicate view_beta [])) =
+  Some (tCase view_case_info view_case_predicate (tRel 0) []).
+Proof. reflexivity. Qed.
+
 (** Two saturated constructor nodes of the same constructor, whose one
     argument differs by a beta step. At a record type this also exercises the
     eta gate: two constructors need no expansion, since the congruence
@@ -336,6 +351,27 @@ Example constructor_congruence_skips_normalization {Γ}
       view_record_type (tSort Sort.type1) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two matches agreeing on predicate and branches, whose scrutinees are
+    STUCK applications differing in one argument. The scrutinee step cannot
+    help here, so the match congruence descends to the scrutinees and the
+    application congruence descends from there to the argument, where a beta
+    step settles it. Nothing is normalized. *)
+Definition view_case_scrutinee (a : term) :=
+  tApp view_name Sort.type1 Sort.type1 (tSort Sort.type0)
+    (tInd view_box_ind [] [tSort Sort.type0]) (tRel 0) a.
+Example case_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_case_info view_case_predicate
+        (view_case_scrutinee view_beta) []) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_case_info view_case_predicate
+        (view_case_scrutinee (tRel 0)) []) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
 (** Two STUCK record values do not expand: they convert exactly when their

@@ -34,8 +34,9 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICGlobalEnv
   PCUICAnnotatedTypingBoundary
   PCUICEquality.
-From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp PCUICWeakeningEnvTyp.
-From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalComparison
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp PCUICWeakeningEnvTyp
+  PCUICRenameTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase PCUICComputationalNormalComparison
   PCUICComputationalNormalCertification PCUICComputationalNormalSound
   PCUICDeepNormal PCUICNormalForms PCUICNormalInjectivity PCUICNormalSound
   PCUICConstructorObserver.
@@ -490,6 +491,161 @@ Proof.
   eapply cumul_Ind;
     [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact instances|exact cw].
 Qed.
+
+(** ** Matches, where only the scrutinee differs
+
+    The heaviest rule in the system, taken here in its simplest useful shape:
+    the two nodes agree on the predicate and on every branch, and differ only
+    in the SCRUTINEE. That is the pair a checker meets when one match is
+    applied to two convertible terms, and it needs no walk at all: the
+    predicate's and the branches' comparisons are reflexivity and the single
+    recursive call is on the scrutinees. The general shape wants two walks,
+    over the predicate's parameters and indices along the declared telescope
+    and over the branches along the constructors; [case_comparison_step] takes
+    its premises either way, which is what makes this shape worth having on its
+    own. That lemma is also what discharges the rule's hard premise, the RIGHT
+    node read at the LEFT node's result type, which a dependent motive makes
+    depend on the predicate, the indices and the scrutinee at once.
+
+    [case_side_conditions] carries [p.(pindices) = indices] and
+    [p.(psort) = ps], so the checker uses the node's own annotations and the
+    inversion's existentials are never computed. *)
+Definition case_node_data {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ (typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+         p.(preturn) (tSort p.(psort)))
+      × (typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))))
+      × case_side_conditions (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort)
+          md id p.(pindices) (case_predicate_context ci.(ci_ind) md id p)
+      × case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p p.(psort)
+          md id (case_motive (case_predicate_context ci.(ci_ind) md id p) p) brs ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tCase (wfΣ := w) h)
+    as [md' [id' [indices [ps [hd' [hret [hc [hside [hbr _]]]]]]]]].
+  assert (he : md' = md /\ id' = id).
+  { pose proof hd as h1. pose proof hd' as h2.
+    unshelve eapply declared_inductive_to_gen in h1; tea.
+    unshelve eapply declared_inductive_to_gen in h2; tea.
+    destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+  destruct he as [-> ->].
+  destruct hside as [eq_npars wf_pred cons wf_pctx conv_pctx allowed_elim
+    elim_relevance ind_inst not_cofinite no_eta indices_eq sort_eq].
+  subst indices ps.
+  exact (sq (hret, (hc, (case_side_info _ _ _ _ _ _ _ _ _ _ _
+    eq_npars wf_pred cons wf_pctx conv_pctx allowed_elim elim_relevance
+    ind_inst not_cofinite no_eta eq_refl eq_refl, hbr)))).
+Qed.
+
+(** The scrutinee's type is a saturated inductive node, so it is sorted at the
+    block's own sort, which the checker can compute. *)
+Definition case_scrutinee_sorting {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
+        (tSort id.(ind_sort)@[p.(puinst)]) ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[_ [hc _]]].
+  destruct wfΣ as [w].
+  destruct (annotated_typing_boundary hc) as [s hs].
+  exact (sq (conv_boundary_ind_exact (wfΣ := w) hd hs)).
+Qed.
+
+(** The branches compared with themselves. The types the comparison is indexed
+    by are the ones the branch typing computes, and each branch's body is read
+    in the instantiated context rather than the declared one, which is what
+    [case_branch_context_eq] moves it to. *)
+Definition case_branches_refl {Γ ci p ps md id ptm brs}
+    (hbr : case_branch_typing (fun Σ Γ => wf_local Σ Γ) typing Σ Γ ci p ps md id
+        ptm brs) :
+    ∑ typs, cumul_branches
+      (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) Γ p brs brs typs.
+Proof.
+  destruct hbr as [wf_brs brsty]. clear wf_brs.
+  induction brsty as [|i cdecl br ctors brs' hhead htail ih].
+  - exists []. constructor.
+  - destruct ih as [typs ctail].
+    destruct hhead as [econtext [wfb [hbody hty]]].
+    eexists (_ :: typs).
+    constructor; [|exact ctail].
+    refine (eq_context_upto_names_refl _, _).
+    rw -(case_branch_context_eq econtext).
+    exact (cumul_Refl typing Σ _ Conv _ _ hbody).
+Qed.
+
+Definition case_conversion {Γ ci p c c' brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci p c' brs) T ∥)
+    (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c'
+        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (tCase ci p c' brs) T ∥.
+Proof.
+  destruct (case_node_data hd ht) as [[hret [hc [hside hbr]]]].
+  destruct (case_node_data hd hu) as [[hret' [hc' [hside' hbr']]]].
+  destruct wfΣ as [w]. destruct ht as [h]. destruct scrutinees as [cscrut].
+  pose proof (wfΓ := typing_wf_local h).
+  (* the node's own walk over the declared telescope, read off its side
+     conditions, and the two reflexive forms of it *)
+  pose proof (walk := match hside with case_side_info _ _ _ _ _ _ _ w' _ _ _ _ => w' end).
+  pose proof (pctx := match hside with case_side_info _ _ _ _ cp _ _ _ _ _ _ _ => cp end).
+  pose proof (epc := case_predicate_context_eq (ci := ci.(ci_ind))
+    (mdecl := md) (idecl := id) (p := p) pctx).
+  assert (euinst : cmp_universe_instance (compare_universe Σ Conv)
+    p.(puinst) p.(puinst)) by reflexivity.
+  assert (cret : cumulSpec0 typing Σ
+    (Γ ,,, PCUICCases.inst_case_predicate_context p) Conv
+    p.(preturn) p.(preturn) (tSort p.(psort))).
+  { rw -epc. exact (cumul_Refl typing Σ _ Conv _ _ hret). }
+  assert (cpred : cumul_predicate
+    (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+    (compare_universe Σ Conv) Γ p p
+    (List.rev (ind_telescope md id p.(puinst))) p.(psort)).
+  { exact (cumul_ctx_inst_refl walk,
+      (euinst, (eq_context_upto_names_refl _, cret))). }
+  destruct (case_predicate_conv_subslet w wfΓ hd hside hside' hc hc' euinst
+    (cumul_ctx_inst_refl_typed walk) cscrut)
+    as [sind [sind' [hτ [hτ' hsubp]]]].
+  assert (cbrs : ∑ typs, cumul_branches
+    (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A) Γ p brs brs typs)
+    by exact (case_branches_refl hbr).
+  destruct cbrs as [typs cbrs].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  refine (case_comparison_step (wfΣ := w)
+    (Ξ := case_predicate_context ci.(ci_ind) md id p)
+    hd hret hside hbr hc hret' hside' hbr' hc' _ cpred cscrut cbrs
+    hτ hτ' hsubp hret' _ _ _ _); try reflexivity.
+  - exact (cumul_ctx_pb_refl (typing_wf_local hret)).
+  - exact (cumul_ctx_pb_refl (typing_wf_local hret)).
+  - exact (cumul_Refl typing Σ _ Conv _ _ hret).
+Qed.
+
+(** The scrutinee of each side, at the type the left node's annotations give,
+    and the certificate read at the right node as the caller wrote it. *)
+Definition case_scrutinee {Γ ci p c brs md id T}
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ typing Σ Γ c (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥ :=
+  map_squash (fun d => d.2.1) (case_node_data hd ht).
+
+Definition case_right_scrutinee {Γ ci ci' p p' c' brs brs' md id T}
+    (einfo : ci' = ci) (epred : p' = p) (ebrs : brs' = brs)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥) :
+    ∥ typing Σ Γ c' (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥.
+Proof. subst ci' p' brs'. exact (case_scrutinee hd hu). Qed.
+
+Definition case_scrutinee_conversion {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci) (epred : p' = p) (ebrs : brs' = brs)
+    (hd : declared_inductive Σ ci.(ci_ind) md id)
+    (ht : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (hu : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (scrutinees : ∥ cumulSpec0 typing Σ Γ Conv c c'
+        (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tCase ci p c brs) (tCase ci' p' c' brs') T ∥.
+Proof. subst ci' p' brs'. exact (case_conversion hd ht hu scrutinees). Qed.
 
 (** ** Saturated constructor nodes
 
