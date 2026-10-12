@@ -1,0 +1,282 @@
+(* Distributed under the terms of the MIT license. *)
+(** * Congruence and eta for the conversion view
+
+    The view loop of [PCUICSafeConversionView] could do three things with a
+    pair: conclude it, take a head step, or hand it to the deep checker, which
+    normalizes both sides completely. It could not DESCEND. So two stuck terms
+    with the same head, [P x] against [P y], went to full normalization even
+    when every component was reflexive or irrelevant.
+
+    This file supplies what a descending loop needs, for applications and for
+    eta of functions. Two directions per node:
+
+    - PREPARE: the component typings the recursive calls take. Both endpoints
+      of a call must be typed at ONE type, so the right-hand side's annotation
+      is retyped at the left's sort ([typing_sort_move]) and its codomain is
+      carried into the left binder's context ([alpha_vass_typ]).
+    - ASSEMBLE: the node's certificate from the components' conversions. These
+      mirror [PCUICAlphaAdmissible.alpha_App], which proves the same
+      congruences with the premises coming from an induction on alpha
+      equivalence rather than from a checker's answers.
+
+    Nothing here can report NON-conversion. A component that fails to convert
+    does not refute the node's conversion, since the two sides may still meet
+    after a reduction, so the caller falls back to the deep checker. Congruence
+    is an optimization of the success path, which is the path a checker takes
+    almost always. *)
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import config BasicAst Universes.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
+  PCUICCumulativitySpec PCUICWfUniverses PCUICAlphaAdmissible
+  PCUICConversionBoundary PCUICTelescopeWf PCUICLiftSubst.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
+From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalComparison.
+From Stdlib Require Import ssreflect.
+
+Set Default Goal Selector "!".
+Local Open Scope type_scope.
+
+Section Congruence.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥).
+
+(** The two decisions the application view needs.  [decide_reflected] of the
+    search layer is downstream of the view, so they are taken here. *)
+Definition wf_sort_dec (s : sort) : {wf_sort Σ s} + {~ wf_sort Σ s}.
+Proof.
+  destruct (wf_sortb Σ s) eqn:e.
+  - left. destruct (wf_sort_reflect Σ (s := s)); congruence.
+  - right. destruct (wf_sort_reflect Σ (s := s)); congruence.
+Defined.
+
+Definition eq_binder_annot_dec {A B} (b : binder_annot A) (b' : binder_annot B) :
+    {eq_binder_annot b b'} + {~ eq_binder_annot b b'} :=
+  Classes.eq_dec b.(binder_relevance) b'.(binder_relevance).
+
+(** A sort is typed by its successor wherever the context is well formed. *)
+Lemma sort_of_sort_typing {Γ s} (wfΓ : ∥ wf_local Σ Γ ∥) (ws : wf_sort Σ s) :
+  ∥ typing Σ Γ (tSort s) (tSort (Sort.super s)) ∥.
+Proof. destruct wfΓ as [w]. exact (sq (type_Sort Σ Γ s w ws)). Qed.
+
+(** The context of a typing, as a proposition. *)
+Lemma typing_context {Γ t A} (h : ∥ typing Σ Γ t A ∥) : ∥ wf_local Σ Γ ∥.
+Proof. destruct h as [h0]. exact (sq (typing_wf_local h0)). Qed.
+
+(** ** Applications
+
+    Each projection of [inversion_tApp] is a proposition, so the whole
+    preparation happens under the squash and costs no assumption in the
+    computation. *)
+
+Definition app_binder {Γ na sA sB A B f a T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥) :
+    ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (inversion_tApp (wfΣ := w) h).1).
+Qed.
+
+Definition app_domain {Γ na sA sB A B f a T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥) :
+    ∥ typing Σ Γ A (tSort sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (conv_boundary_vass_typ (inversion_tApp (wfΣ := w) h).1)).
+Qed.
+
+Definition app_codomain {Γ na sA sB A B f a T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A) B (tSort sB) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (inversion_tApp (wfΣ := w) h).2.1).
+Qed.
+
+Definition app_head {Γ na sA sB A B f a T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥) :
+    ∥ typing Σ Γ f (tProd na sA sB A B) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (inversion_tApp (wfΣ := w) h).2.2.1).
+Qed.
+
+Definition app_argument {Γ na sA sB A B f a T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥) :
+    ∥ typing Σ Γ a A ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  exact (sq (inversion_tApp (wfΣ := w) h).2.2.2).
+Qed.
+
+(** The right node's domain annotation is sorted by ITS own derivation, at a
+    sort the comparison only says is EQUAL to the left's. The recursive call
+    needs both at one type, so it is moved to the left's sort. *)
+Definition app_right_domain {Γ na' sA' sB' A' B' f' a' T sA}
+    (hu : ∥ typing Σ Γ (tApp na' sA' sB' A' B' f' a') T ∥)
+    (sorts : compare_sort Σ Conv sA sA') (ws : wf_sort Σ sA) :
+    ∥ typing Σ Γ A' (tSort sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hu as [h].
+  pose proof (hA' := conv_boundary_vass_typ (inversion_tApp (wfΣ := w) h).1).
+  apply sq. eapply typing_sort_move.
+  - exact (typing_wf_sort w hA').
+  - exact ws.
+  - now apply compare_sort_sym'.
+  - exact (typing_wf_local hA').
+  - exact hA'.
+Qed.
+
+(** The right node's codomain lives under the RIGHT binder. Carrying it under
+    the left one is what the domains' conversion is for. *)
+Definition app_right_codomain {Γ na na' sA sA' sB sB' A A' B' f' a' T}
+    (hu : ∥ typing Σ Γ (tApp na' sA' sB' A' B' f' a') T ∥)
+    (hjA : ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sA sA')
+    (sortsB : compare_sort Σ Conv sB sB') (wsB : wf_sort Σ sB)
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A) B' (tSort sB) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hu as [h]. destruct hjA as [hj].
+  destruct domains as [cA].
+  pose proof (inv := inversion_tApp (wfΣ := w) h).
+  pose proof (hB' := alpha_vass_typ (wfΣ := w) annots sortsA hj inv.1 cA inv.2.1).
+  apply sq. eapply typing_sort_move.
+  - exact (typing_wf_sort w hB').
+  - exact wsB.
+  - now apply compare_sort_sym'.
+  - exact (typing_wf_local hB').
+  - exact hB'.
+Qed.
+
+(** The right head is typed at the right product. Retyping it at the LEFT one
+    is the product congruence, which the domains' and codomains' conversions
+    supply. *)
+Definition app_right_head {Γ na na' sA sA' sB sB' A A' B B' f' a' T}
+    (hu : ∥ typing Σ Γ (tApp na' sA' sB' A' B' f' a') T ∥)
+    (hjA : ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥)
+    (hB : ∥ typing Σ (Γ ,, vass na sA A) B (tSort sB) ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sA sA') (wsA' : wf_sort Σ sA')
+    (sortsB : compare_sort Σ Conv sB sB') (wsB' : wf_sort Σ sB')
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥)
+    (codomains : ∥ cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ∥) :
+    ∥ typing Σ Γ f' (tProd na sA sB A B) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hu as [h]. destruct hjA as [hj]. destruct hB as [hB0].
+  destruct domains as [cA]. destruct codomains as [cB].
+  pose proof (inv := inversion_tApp (wfΣ := w) h).
+  assert (products : cumulSpec0 typing Σ Γ Conv
+    (tProd na sA sB A B) (tProd na' sA' sB' A' B')
+    (tSort (Sort.sort_of_product sA sB)))
+    by (eapply cumul_Prod; try eassumption).
+  apply sq. eapply type_Cumul.
+  - exact inv.2.2.1.
+  - eapply type_Prod; [exact hj|exact hB0].
+  - eapply cumul_Sym. exact products.
+Qed.
+
+(** The right argument is typed at the right domain, and the domains' own
+    conversion moves it to the left one. *)
+Definition app_right_argument {Γ na' sA' sB' A A' B' f' a' T sA}
+    (hu : ∥ typing Σ Γ (tApp na' sA' sB' A' B' f' a') T ∥)
+    (hA : ∥ typing Σ Γ A (tSort sA) ∥)
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥) :
+    ∥ typing Σ Γ a' A ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hu as [h]. destruct hA as [hA0].
+  destruct domains as [cA].
+  pose proof (inv := inversion_tApp (wfΣ := w) h).
+  apply sq. eapply type_Cumul.
+  - exact inv.2.2.2.
+  - exact hA0.
+  - eapply cumul_Sym. exact cA.
+Qed.
+
+(** The left product, sorted, which is the type the two heads are compared
+    at. *)
+Definition app_product_sorting {Γ na sA sB A B f a T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥) :
+    ∥ typing Σ Γ (tProd na sA sB A B) (tSort (Sort.sort_of_product sA sB)) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  pose proof (inv := inversion_tApp (wfΣ := w) h).
+  exact (sq (type_Prod Σ Γ na A B sA sB inv.1 inv.2.1)).
+Qed.
+
+(** The certificate. Its own conclusion is at the application's computed type
+    [B{0 := a}]; [conv_retarget] reads it at the type the caller asked about,
+    which is a type of the same left endpoint. *)
+Definition app_conversion {Γ na na' sA sA' sB sB' A A' B B' f f' a a' T}
+    (ht : ∥ typing Σ Γ (tApp na sA sB A B f a) T ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sA sA') (wsA' : wf_sort Σ sA')
+    (sortsB : compare_sort Σ Conv sB sB') (wsB' : wf_sort Σ sB')
+    (domains : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥)
+    (codomains : ∥ cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ∥)
+    (heads : ∥ cumulSpec0 typing Σ Γ Conv f f' (tProd na sA sB A B) ∥)
+    (arguments : ∥ cumulSpec0 typing Σ Γ Conv a a' A ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tApp na sA sB A B f a) (tApp na' sA' sB' A' B' f' a') T ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct domains as [cA]. destruct codomains as [cB].
+  destruct heads as [cf']. destruct arguments as [ca].
+  pose proof (inv := inversion_tApp (wfΣ := w) h).
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_App; try eassumption.
+  exact inv.1.
+Qed.
+
+(** ** Eta for functions
+
+    No syntactic condition on the two sides: at a product type a pair is
+    convertible as soon as its applications to a fresh variable are. So the
+    caller needs no lambda congruence: two lambdas expand, their expansions
+    beta reduce to the two bodies, and the bodies are compared under the
+    binder, which is what a congruence for [tLambda] would have done. *)
+
+Definition eta_binder {Γ na sA sB A B s}
+    (hT : ∥ typing Σ Γ (tProd na sA sB A B) (tSort s) ∥) :
+    ∥ lift_typing typing Σ Γ (j_vass_s na A sA) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hT as [h].
+  exact (sq (inversion_tProd (wfΣ := w) h).1).
+Qed.
+
+Definition eta_codomain {Γ na sA sB A B s}
+    (hT : ∥ typing Σ Γ (tProd na sA sB A B) (tSort s) ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A) B (tSort sB) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hT as [h].
+  exact (sq (inversion_tProd (wfΣ := w) h).2).
+Qed.
+
+(** The expansion's typing is the existing one from the normalizer's eta case:
+    the function is weakened under the binder and applied to [tRel 0], and
+    [(lift 1 1 B){0 := tRel 0}] is [B]. *)
+Definition eta_expansion_typing {Γ na sA sB A B t s}
+    (hT : ∥ typing Σ Γ (tProd na sA sB A B) (tSort s) ∥)
+    (ht : ∥ typing Σ Γ t (tProd na sA sB A B) ∥) :
+    ∥ typing Σ (Γ ,, vass na sA A)
+        (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0)) B ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hT as [hT0]. destruct ht as [ht0].
+  exact (sq (ComputationalComparison.comp_eta_expansion_typing w hT0 ht0)).
+Qed.
+
+Definition eta_fun_conversion {Γ na sA sB A B t u s}
+    (hT : ∥ typing Σ Γ (tProd na sA sB A B) (tSort s) ∥)
+    (ht : ∥ typing Σ Γ t (tProd na sA sB A B) ∥)
+    (hu : ∥ typing Σ Γ u (tProd na sA sB A B) ∥)
+    (bodies : ∥ cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv
+        (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
+        (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) B ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv t u (tProd na sA sB A B) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hT as [hT0]. destruct ht as [ht0].
+  destruct hu as [hu0]. destruct bodies as [c].
+  pose proof (inv := inversion_tProd (wfΣ := w) hT0).
+  apply sq. eapply cumul_η_fun; [exact inv.1|exact inv.2|exact ht0|exact hu0|exact c].
+Qed.
+
+End Congruence.

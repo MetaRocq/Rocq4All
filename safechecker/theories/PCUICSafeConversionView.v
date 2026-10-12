@@ -16,6 +16,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertifi
   PCUICNormalInjectivity PCUICComputationalNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
+From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -106,12 +107,28 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
 | ViewReduceLeft : forall t', shallow_step Γ t t' -> conversion_view Γ A t u
 | ViewReduceRight : forall u', shallow_step Γ u u' -> conversion_view Γ A t u
 | ViewSort : forall sl sr, t = tSort sl -> u = tSort sr -> conversion_view Γ A t u
+(** At a product type a pair converts as soon as its applications to a fresh
+    variable do.  No condition on the two sides: two lambdas expand and then
+    beta reduce, which is the abstraction congruence for free. *)
+| ViewEta : forall na sA sB dom cod, A = tProd na sA sB dom cod ->
+    conversion_view Γ A t u
+(** Two stuck applications descend into their four components.  The stored
+    annotations are compared, which is what the typed congruence needs, and
+    the decidable parts of that comparison are settled here. *)
+| ViewApp : forall na sA sB dom cod f a na' sA' sB' dom' cod' f' a',
+    t = tApp na sA sB dom cod f a -> u = tApp na' sA' sB' dom' cod' f' a' ->
+    eq_binder_annot na na' ->
+    compare_sort Σ Conv sA sA' -> wf_sort Σ sA -> wf_sort Σ sA' ->
+    compare_sort Σ Conv sB sB' -> wf_sort Σ sB -> wf_sort Σ sB' ->
+    conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
 Arguments ViewReduceLeft {Γ A t u} _ _.
 Arguments ViewReduceRight {Γ A t u} _ _.
 Arguments ViewSort {Γ A t u} _ _ _ _.
+Arguments ViewEta {Γ A t u} _ _ _ _ _ _.
+Arguments ViewApp {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {Γ A t u}.
 
 Definition shape_view Γ A t u : conversion_view Γ A t u :=
@@ -121,12 +138,45 @@ Definition shape_view Γ A t u : conversion_view Γ A t u :=
     | _ => ViewDeep end
   | _ => ViewDeep end.
 
+(** Two applications descend only if the decidable part of the annotation
+    comparison holds: the binder annotations, the two sort comparisons, and
+    the well formedness of the four sorts.  A sort an equal sort mentions may
+    still be undeclared, which is why both sides are checked. *)
+Definition congruence_view Γ A t u : conversion_view Γ A t u.
+Proof.
+  refine (match t as t0, u as u0 return conversion_view Γ A t0 u0 with
+  | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' => _
+  | t0, u0 => shape_view Γ A t0 u0
+  end).
+  destruct (eq_binder_annot_dec na na') as [annots|]; [|exact ViewDeep].
+  destruct (normal_sort_eqb Σ sA sA') eqn:sortsA; [|exact ViewDeep].
+  destruct (normal_sort_eqb Σ sB sB') eqn:sortsB; [|exact ViewDeep].
+  destruct (wf_sort_dec (Σ := Σ) sA) as [wsA|]; [|exact ViewDeep].
+  destruct (wf_sort_dec (Σ := Σ) sA') as [wsA'|]; [|exact ViewDeep].
+  destruct (wf_sort_dec (Σ := Σ) sB) as [wsB|]; [|exact ViewDeep].
+  destruct (wf_sort_dec (Σ := Σ) sB') as [wsB'|]; [|exact ViewDeep].
+  refine (ViewApp na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+    eq_refl eq_refl annots _ wsA wsA' _ wsB wsB').
+  - now apply normal_sort_eqb_spec.
+  - now apply normal_sort_eqb_spec.
+Defined.
+
+(** Eta is tried at a product type before congruence, since a function's
+    components are not the node's: the pair may be any two terms. *)
+Definition eta_view Γ A t u : conversion_view Γ A t u :=
+  match A as A0 return conversion_view Γ A0 t u with
+  | tProd na sA sB dom cod => ViewEta na sA sB dom cod eq_refl
+  | A0 => congruence_view Γ A0 t u
+  end.
+
+(** A head step first, as a kernel does: congruence is for terms that are
+    stuck, and a redex is cheaper to reduce than to decompose. *)
 Definition reduction_view Γ A t u : conversion_view Γ A t u :=
   match shallow_head_step Γ t with
   | Some (existT t' h) => ViewReduceLeft t' h
   | None => match shallow_head_step Γ u with
     | Some (existT u' h) => ViewReduceRight u' h
-    | None => shape_view Γ A t u end
+    | None => eta_view Γ A t u end
   end.
 
 (** Equality is checked before inspecting the type or looking for reductions.
@@ -200,7 +250,11 @@ Fixpoint isconv_view_at (budget : nat) (normalize : normalization_function (Σ :
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) {struct budget} :
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 Proof.
-  destruct (conversion_viewc hAs t u) as [same|irrel|t' step|u' step|sl sr left_eq right_eq|].
+  destruct (conversion_viewc hAs t u) as
+    [same|irrel|t' step|u' step|sl sr left_eq right_eq
+    |na sA sB dom cod type_eq
+    |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+     left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
@@ -232,6 +286,42 @@ Proof.
   - subst t u. destruct (check_sort_conversion ht hu) as [hc|].
     + exact (ConvSuccess hc).
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+  - (* eta: compare the two applications to a fresh variable *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst A.
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
+        (eta_codomain wfΣ hAs)) as [bodies|e no].
+      * exact (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies)).
+      * exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+  - (* congruence: descend into the two applications *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (app_domain wfΣ ht) (app_right_domain wfΣ hu sortsA wsA)
+        (sort_of_sort_typing (typing_context ht) wsA)) as [domains|e no];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (app_codomain wfΣ ht)
+        (app_right_codomain wfΣ hu (app_binder wfΣ ht) annots sortsA sortsB wsB domains)
+        (sort_of_sort_typing (typing_context (app_codomain wfΣ ht)) wsB))
+        as [codomains|e no];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (app_head wfΣ ht)
+        (app_right_head wfΣ hu (app_binder wfΣ ht) (app_codomain wfΣ ht)
+          annots sortsA wsA' sortsB wsB' domains codomains)
+        (app_product_sorting wfΣ ht)) as [heads|e no];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (app_argument wfΣ ht)
+        (app_right_argument wfΣ hu (app_domain wfΣ ht) domains)
+        (app_domain wfΣ ht)) as [arguments|e no];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
+        domains codomains heads arguments)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
@@ -366,4 +456,6 @@ Arguments ViewProof {cf Σ Γ A t u} _.
 Arguments ViewReduceLeft {cf Σ Γ A t u} _ _.
 Arguments ViewReduceRight {cf Σ Γ A t u} _ _.
 Arguments ViewSort {cf Σ Γ A t u} _ _ _ _.
+Arguments ViewEta {cf Σ Γ A t u} _ _ _ _ _ _.
+Arguments ViewApp {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {cf Σ Γ A t u}.
