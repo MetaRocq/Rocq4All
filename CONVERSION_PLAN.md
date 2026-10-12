@@ -383,8 +383,31 @@ development, which faces the same two parameter blocks:
   walk alone. The second file imports the view, so the congruence library
   cannot import it: that one would have to be ported down.
 
-And the walk itself need not be assembled by hand at all, because the
-INJECTIVITY the view already assumes delivers it. `converted_types_agree`
+### The shape that needs no walk at all
+
+A predicate whose RETURN reads nothing of the predicate's CONTEXT does not
+need that relation. The substituted return cannot see WHICH substitution was
+applied, because the two substitutions have the same length and every variable
+the return does read lies above them, so the carrying step is an EQUALITY and
+not a conversion. `subst_above_free` is that equality, out of the sigma
+calculus: `subst0_inst` turns both sides into instantiations and
+`inst_ext_cond` compares two substitutions on the variables a term actually
+reads. `case_branch_type_nodep_conv` is the branch types' conversion for that
+shape, and it takes no spine relation.
+
+That is the common motive, a match that does not read its scrutinee or its
+indices, and it is ONE boolean on the return, which is why the view can decide
+it. So `tCase` now has three shapes, tried in order: the frames agree and
+everything is walked; the frames differ and the branches are the same list;
+the frames differ, the branch CONTEXTS agree and the return is not dependent,
+and then the branch BODIES are walked as well, with the right body moved twice
+(`branch_body_moved_params`), along the branch contexts' conversion and then
+across the branch types'.
+
+### The walk the dependent shape still needs
+
+And the walk need not be assembled by hand either, because the INJECTIVITY the
+view already assumes delivers it. `converted_types_agree`
 takes a conversion of two terms and the two types they are typed at, both
 weak head normal and sorted, and returns `deep_type_ctor_agree`; at a
 saturated inductive node that is `dtca_Ind`, whose last field IS a
@@ -407,8 +430,8 @@ does for the node.
 
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the `tCase` shape where the
-predicate's frame differs AND a branch body differs, for the reason just
-given; the shapes of `tFix` and `tCoFix` where a type
+predicate's frame differs, a branch body differs AND the return IS dependent,
+for the reason just given; the shapes of `tFix` and `tCoFix` where a type
 or an annotation differs; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
