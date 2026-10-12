@@ -225,9 +225,50 @@ parameters' comparisons. The bricks for it are in place, and name each other:
 parameters, which the two sided walk now produces, and the right node's return
 is then moved across that relation and retargeted to the left's sort.
 
+### The differing predicate, and the one theorem it is missing
+
+This shape is blocked, and on a theorem rather than on plumbing, so it is
+worth stating exactly.
+
+`cumul_branch` compares two branch bodies in the LEFT branch's context at ONE
+type. Each body is typed at its own branch type, so comparing them needs the
+two branch types related. And `case_branch_type_gen` reads the predicate's
+parameters, instance, sort and context names, and the motive built from its
+RETURN: so any difference in the predicate at all changes every branch type.
+The one field it does not read is `pindices`.
+
+The relation needed is therefore
+
+    conv (Γ ,,, inst_case_branch_context p br)
+         (case_branch_type ci md id p  br  ptm  i cdecl).2
+         (case_branch_type ci md id p' br' ptm' i cdecl).2
+         (tSort p.(psort))
+
+from the predicate's own comparison. Nothing in the tree proves it. The
+lemmas about `case_motive` are renaming, instance substitution and
+substitution; there is no congruence for it under conversion. Since the motive
+is `it_mkLambda_or_LetIn predctx p.(preturn)` and a branch type applies it to
+the constructor's indices and node, the missing theorem is a congruence for
+`it_mkLambda_or_LetIn` followed by one for the application spine, which is
+work of the same size as the lemmas in `PCUICAnnotatedBeta`.
+
+The CONTEXT half of the same step is not missing:
+`alpha_branch_ctx_cc_names` relates the two branch contexts, and
+`alpha_predicate_ctx_cc_names` relates the two predicate contexts, both from
+the parameters' own relation, which the two sided walk produces. Feeding them
+needs the walk split at the parameters/indices boundary, which is assembly.
+
+There is one sub-shape that the missing theorem does NOT block, because
+`case_branch_type` ignores `pindices`: a predicate differing only in its
+INDICES. It needs two things that exist, the two sided walk in its TYPED form
+(each step already has both typings; the walk currently returns the plain one)
+and the right scrutinee moved along the walk by `cumul_Ind`, exactly as the
+projection's scrutinee is moved. That is the next increment if this shape is
+wanted; the general one waits on the theorem above.
+
 Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
 already takes, so there is nothing to add); the `tCase` shape where the
-predicate differs; the shapes of `tFix` and `tCoFix` where a type
+predicate differs, for the reason just given; the shapes of `tFix` and `tCoFix` where a type
 or an annotation differs; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
