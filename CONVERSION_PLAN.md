@@ -137,15 +137,54 @@ nodes, whose congruences compare a context instantiation rather than
 components. The `SProp` case needs no congruence at all: the recursion
 delivers each argument pair to `ViewProof` at its own type.
 
-**M2, the two etas. HALF DONE** (`ViewEta`). The function case is in, and it
-needed no syntactic condition on the two sides at all: at a product type the
-view expands BOTH sides and compares the expansions, so two lambdas are
-covered too (their expansions beta reduce to their bodies, which is the
-abstraction congruence, so no `cumul_Lambda` view is needed). The record case
-is not in: `cumul_η_record` needs the type's head inductive to be looked up as
-a record, and the shallow step relation has no projection-of-constructor case
-to meet the expansion with, so it needs a `dn_proj` step first. It also has to
-cover a record with no projections.
+**M2, the two etas. DONE** (`ViewEta`, `ViewRecord`, `ViewProjLeft`,
+`ViewProjRight`).
+
+The function case needed no syntactic condition on the two sides at all: at a
+product type the view expands BOTH sides and compares the expansions, so two
+lambdas are covered too (their expansions beta reduce to their bodies, which is
+the abstraction congruence, so no `cumul_Lambda` view is needed).
+
+The record case came in three pieces, and the first was the one the plan
+expected: a projection of a constructor had to become a reduction the view can
+take. It could NOT go into the shallow step relation, for a reason worth
+recording: a `shallow_step` stores `elementary_reduction`, which for this rule
+is the projected argument's typing at the redex's type, and that is a `Type`,
+so the squashed `wf Σ` the checker holds cannot produce it, and the step
+relation is built before that hypothesis is in scope at all. So the view stores
+the decidable syntax and the loop builds the certificate under the squash,
+where `computation_step_sound` gives the reduct's typing and the conversion
+together, with no residual premise for the caller to discharge. The
+consequence is that only a redex at the TOP of a side is recognized; one under
+a spine would have to go through the step record.
+
+Then `ViewRecord`, keyed on the type's inductive being a declared record, so a
+record with no fields is covered: the walk over its projections is empty and
+the two expansions are the same constructor node.
+
+Last, the two expansions are `tConstruct` nodes, which the plan read as needing
+a constructor congruence. It does not: `cumul_ctx_inst_of_All2` builds the
+telescope walk out of the LEFT list's `ctx_inst` and a pairwise comparison, and
+`record_eta_instantiation` supplies that walk, so the fields' comparisons are
+all `cumul_Construct` needs. The two expansions share the parameters and the
+instance, which the rule fixes to the type's, so the parameters compare by
+reflexivity.
+
+The view asks for a constructor on one side. Two STUCK record values convert
+exactly when their fields do, which is what one deep check on the pair
+decides, so expanding them would spend one deep check per field where one for
+the pair would do. Against a constructor the expansion pays: the other side's
+projections meet the constructor's fields by iota, which is what the new
+reduction is for.
+
+One case is declined rather than wrong: a field whose two instantiated types
+differ, which happens exactly when the field's type depends on the scrutinee.
+There the two sides' types are related by the EARLIER fields' conversions, and
+the walk does not carry that relation, so the view hands the pair to the deep
+checker. Fields with independent types, and the first field of any record, are
+unaffected. Lifting the restriction means a two-sided version of
+`projection_prefix_conv_subslet2`, which relates the prefixes of two
+scrutinees' projections instead of one scrutinee's at two instances.
 
 **M3, a spine machine.** Replace "take one shallow step, rebuild the node" by
 a zipper over the annotated syntax, so that reducing under a spine does not

@@ -28,11 +28,14 @@ From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICCumulativitySpec PCUICWfUniverses PCUICAlphaAdmissible
-  PCUICConversionBoundary PCUICTelescopeWf PCUICLiftSubst.
-From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
+  PCUICConversionBoundary PCUICTelescopeWf PCUICLiftSubst PCUICAnnotatedProjection
+  PCUICAnnotatedTypingBoundary
+  PCUICEquality.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICComputationalNormalComparison
-  PCUICComputationalNormalCertification PCUICDeepNormal PCUICNormalForms
-  PCUICNormalInjectivity.
+  PCUICComputationalNormalCertification PCUICComputationalNormalSound
+  PCUICDeepNormal PCUICNormalForms PCUICNormalInjectivity PCUICNormalSound
+  PCUICConstructorObserver.
 From Stdlib Require Import ssreflect.
 
 Set Default Goal Selector "!".
@@ -353,6 +356,152 @@ Proof.
   apply sq.
   exact (ComputationalCertification.computation_step_sound w inj
     (dn_proj Σ Γ p inst pars s args inst' arg hnth hinst) h).
+Qed.
+
+(** ** Eta for records
+
+    At a record type a pair converts as soon as its FIELDS do. The rule
+    compares the two eta expansions, and an expansion is a constructor node
+    built from the scrutinee's own projections, so the comparison is the
+    constructor congruence: the arguments are walked along the declared
+    telescope. The two expansions share the parameters and the instance, which
+    the rule fixes to the TYPE's, so the parameters compare by reflexivity and
+    only the fields are the recursion's business.
+
+    The fields arrive in retypable form, which is what the telescope walk
+    wants: each field's comparison has to be read at the type the telescope
+    gives it, not at the type the projection node records. *)
+Definition record_eta_conversion {Γ ind md id cd inst args t u}
+    (hd : declared_constructor Σ (ind, 0) md id cd)
+    (heta : eta_record id = true)
+    (ht : ∥ typing Σ Γ t (tInd ind inst args) ∥)
+    (hu : ∥ typing Σ Γ u (tInd ind inst args) ∥)
+    (fields : ∥ All2 (ComputationalSoundness.retypable_conv Σ Γ)
+        (PCUICCumulativitySpec.record_projections ind md id inst args t)
+        (PCUICCumulativitySpec.record_projections ind md id inst args u) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv t u (tInd ind inst args) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h1]. destruct hu as [h2].
+  destruct fields as [hf].
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  destruct (annotated_typing_boundary h1) as [S sorted].
+  pose proof (count := record_params_length w (proj1 hd) eindices sorted).
+  rw (onNpars (on_declared_inductive (proj1 hd)).1) in count.
+  pose proof (walk := declared_observer_inductive_walk (proj1 hd) h1).
+  assert (telescope : ind_telescope md id inst = md.(ind_params)@[inst]).
+  { now rw /ind_telescope eindices /app_context /=. }
+  rw telescope in walk.
+  pose proof (consistent := annotated_scrutinee_instance (proj1 hd) h1).
+  pose proof (left_walk := record_eta_instantiation (wfΣ := w) hd heta consistent
+    h1 count walk).
+  pose proof (pairs := All2_app _ _ _ _ _ _ _
+    (ComputationalSoundness.All2_retypable_refl (Σ := Σ) (Γ := Γ) args) hf).
+  pose proof (both := ComputationalSoundness.cumul_ctx_inst_of_All2 left_walk pairs).
+  apply sq.
+  eapply cumul_η_record; [exact hd|exact heta|exact h1|exact h2|].
+  eapply (conversion_retype w);
+    [|exact (typing_record_eta w hd heta sorted left_walk)].
+  eapply cumul_Construct;
+    [exact (typing_wf_local h1)|exact hd|exact consistent|exact consistent
+    |reflexivity|exact both].
+Qed.
+
+(** The scrutinee's parameter data, which every field's typing needs: the
+    record type's own typing fixes how many parameters it carries and how they
+    walk the declared parameter context. *)
+Definition record_scrutinee_data {Γ ind md id cd inst args t}
+    (hd : declared_constructor Σ (ind, 0) md id cd) (heta : eta_record id = true)
+    (ht : ∥ typing Σ Γ t (tInd ind inst args) ∥) :
+    ∥ (#|args| = md.(ind_npars))
+      × ctx_inst (typing Σ) Γ args
+          (List.rev (subst_instance inst md.(ind_params))) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (eta_record_inv heta) as [cd0 [ectors [eindices _]]].
+  destruct (annotated_typing_boundary h) as [S sorted].
+  pose proof (count := record_params_length w (proj1 hd) eindices sorted).
+  rw (onNpars (on_declared_inductive (proj1 hd)).1) in count.
+  pose proof (walk := declared_observer_inductive_walk (proj1 hd) h).
+  assert (telescope : ind_telescope md id inst = md.(ind_params)@[inst]).
+  { now rw /ind_telescope eindices /app_context /=. }
+  rw telescope in walk.
+  exact (sq (count, walk)).
+Qed.
+
+(** The [k]-th field of a record value, at the type the projection node
+    records, and that type's own sort. *)
+Definition record_field_typing {Γ ind md id cd pd inst args t k}
+    (hd : declared_constructor Σ (ind, 0) md id cd) (heta : eta_record id = true)
+    (hnth : nth_error id.(ind_projs) k = Some pd)
+    (ht : ∥ typing Σ Γ t (tInd ind inst args) ∥) :
+    ∥ typing Σ Γ
+        (tProj (mkProjection ind md.(ind_npars) k) inst args
+          (subst_instance inst pd.(proj_sort)) t)
+        (subst0 (t :: List.rev args) pd.(proj_type)@[inst]) ∥.
+Proof.
+  destruct (record_scrutinee_data hd heta ht) as [[count walk]].
+  destruct wfΣ as [w]. destruct ht as [h].
+  assert (hproj : declared_projection Σ (mkProjection ind md.(ind_npars) k) md id cd pd).
+  { split; [exact hd|]. split; [exact hnth|reflexivity]. }
+  exact (sq (declared_projection_typing (wfΣ := w) hproj h count walk)).
+Qed.
+
+Definition record_field_sorting {Γ ind md id cd pd inst args t k}
+    (hd : declared_constructor Σ (ind, 0) md id cd) (heta : eta_record id = true)
+    (hnth : nth_error id.(ind_projs) k = Some pd)
+    (ht : ∥ typing Σ Γ t (tInd ind inst args) ∥) :
+    ∥ typing Σ Γ (subst0 (t :: List.rev args) pd.(proj_type)@[inst])
+        (tSort (subst_instance inst pd.(proj_sort))) ∥.
+Proof.
+  destruct (record_scrutinee_data hd heta ht) as [[count walk]].
+  destruct wfΣ as [w]. destruct ht as [h].
+  assert (hproj : declared_projection Σ (mkProjection ind md.(ind_npars) k) md id cd pd).
+  { split; [exact hd|]. split; [exact hnth|reflexivity]. }
+  exact (sq (declared_projection_sorting (wfΣ := w) hproj h count walk)).
+Qed.
+
+(** The right side's field, read at the LEFT side's field type. The two differ
+    only when the field's type depends on the scrutinee, and then they are
+    related by the EARLIER fields' conversions, which the walk does not carry;
+    so the caller decides the equality and declines the node when it fails. *)
+Definition record_field_typing_moved {Γ ind md id cd pd inst args t u k}
+    (hd : declared_constructor Σ (ind, 0) md id cd) (heta : eta_record id = true)
+    (hnth : nth_error id.(ind_projs) k = Some pd)
+    (hu : ∥ typing Σ Γ u (tInd ind inst args) ∥)
+    (heq : subst0 (u :: List.rev args) pd.(proj_type)@[inst]
+         = subst0 (t :: List.rev args) pd.(proj_type)@[inst]) :
+    ∥ typing Σ Γ
+        (tProj (mkProjection ind md.(ind_npars) k) inst args
+          (subst_instance inst pd.(proj_sort)) u)
+        (subst0 (t :: List.rev args) pd.(proj_type)@[inst]) ∥.
+Proof. rw -heq. exact (record_field_typing hd heta hnth hu). Qed.
+
+(** A field's comparison, in the retypable form the telescope walk wants. *)
+Definition retypable_of_conversion {Γ a b T}
+    (conv : ∥ cumulSpec0 typing Σ Γ Conv a b T ∥) :
+    ∥ ComputationalSoundness.retypable_conv Σ Γ a b ∥.
+Proof.
+  destruct wfΣ as [w]. destruct conv as [c].
+  apply sq. intros B hB. exact (conversion_retype w c hB).
+Qed.
+
+(** The field walk, as the expansion congruence wants it: the two expansions
+    read their projections off the same declared list, so an indexed family of
+    comparisons is a pairwise comparison of the two lists. *)
+Definition record_fields_all2 {Γ ind md id inst args t u}
+    (fields : ∥ Alli (fun k pd => ComputationalSoundness.retypable_conv Σ Γ
+        (tProj (mkProjection ind md.(ind_npars) k) inst args
+          (subst_instance inst pd.(proj_sort)) t)
+        (tProj (mkProjection ind md.(ind_npars) k) inst args
+          (subst_instance inst pd.(proj_sort)) u))
+        0 id.(ind_projs) ∥) :
+    ∥ All2 (ComputationalSoundness.retypable_conv Σ Γ)
+        (PCUICCumulativitySpec.record_projections ind md id inst args t)
+        (PCUICCumulativitySpec.record_projections ind md id inst args u) ∥.
+Proof.
+  destruct fields as [h]. apply sq.
+  unfold PCUICCumulativitySpec.record_projections, mapi.
+  exact (record_mapi_pairwise h).
 Qed.
 
 (** ** Eta for functions
