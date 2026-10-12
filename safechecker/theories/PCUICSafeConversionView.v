@@ -202,6 +202,17 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
     cstr_telescope ind md cd inst' = cstr_telescope ind md cd inst ->
     conversion_view Γ A t u
+(** Two lets that agree on their binder's relevance, their stored sort, their
+    BODY and their result type, and whose body MENTIONS the bound variable:
+    the definition and its type are compared, and the step the reduction view
+    would take is declined, because it would copy the definition into every
+    one of those occurrences. The body and the result type are asked to be the
+    same term because the node does not store the sort of the result type, so
+    nothing names the sort a call on either of them would be made at. *)
+| ViewLetIn : forall na sB b B x T na' sB' b' B' x' T',
+    t = tLetIn na sB b B x T -> u = tLetIn na' sB' b' B' x' T' ->
+    eq_binder_annot na na' -> sB' = sB -> x' = x -> T' = T ->
+    conversion_view Γ A t u
 (** Two matches on the same inductive whose predicates agree on their FRAME,
     the parameters, instance, sort and context names, and whose branches agree
     on their CONTEXTS. The predicate's indices, its RETURN, the scrutinee and
@@ -279,6 +290,7 @@ Arguments ViewSort {Γ A t u} _ _ _ _.
 Arguments ViewEta {Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewLetIn {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
@@ -571,12 +583,43 @@ Definition iota_view Γ A t u : conversion_view Γ A t u :=
 
 (** A head step first, as a kernel does: congruence is for terms that are
     stuck, and a redex is cheaper to reduce than to decompose. *)
-Definition reduction_view Γ A t u : conversion_view Γ A t u :=
+Definition reduction_steps_view Γ A t u : conversion_view Γ A t u :=
   match shallow_head_step Γ t with
   | Some (existT t' h) => ViewReduceLeft t' h
   | None => match shallow_head_step Γ u with
     | Some (existT u' h) => ViewReduceRight u' h
     | None => iota_view Γ A t u end
+  end.
+
+(** The one redex a step is NOT cheaper than a congruence for: a let copies
+    its definition into every occurrence of the bound variable, so when there
+    is an occurrence and the two nodes agree on everything the copy would
+    touch, the definition and its type are compared instead. With no
+    occurrence the step deletes the definition, which no congruence beats, and
+    then the step is taken. *)
+Definition congruence_letin Γ A na sB b B x T na' sB' b' B' x' T' :
+    conversion_view Γ A (tLetIn na sB b B x T) (tLetIn na' sB' b' B' x' T').
+Proof.
+  destruct (noccur_between 0 1 x) eqn:unused;
+    [exact (reduction_steps_view Γ A _ _)|].
+  destruct (eqb na'.(binder_relevance) na.(binder_relevance)) eqn:erel;
+    [|exact (reduction_steps_view Γ A _ _)].
+  destruct (eqb sB' sB) eqn:esort;
+    [|exact (reduction_steps_view Γ A _ _)].
+  destruct (eqb x' x) eqn:ebody;
+    [|exact (reduction_steps_view Γ A _ _)].
+  destruct (eqb T' T) eqn:ecodom;
+    [|exact (reduction_steps_view Γ A _ _)].
+  exact (ViewLetIn na sB b B x T na' sB' b' B' x' T' eq_refl eq_refl
+    (eq_sym (eqb_eq _ _ erel)) (eqb_eq _ _ esort) (eqb_eq _ _ ebody)
+    (eqb_eq _ _ ecodom)).
+Defined.
+
+Definition reduction_view Γ A t u : conversion_view Γ A t u :=
+  match t as t0, u as u0 return conversion_view Γ A t0 u0 with
+  | tLetIn na sB b B x T, tLetIn na' sB' b' B' x' T' =>
+      congruence_letin Γ A na sB b B x T na' sB' b' B' x' T'
+  | t0, u0 => reduction_steps_view Γ A t0 u0
   end.
 
 (** Equality is checked before inspecting the type or looking for reductions.
@@ -1114,6 +1157,8 @@ Proof.
      instances telescopes
     |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
      declared instances telescopes
+    |na sB b B x T na' sB' b' B' x' T' left_eq right_eq ename esort ebody
+     ecodom
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eframe ebranches
      declared
     |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts ebrs
@@ -1287,6 +1332,23 @@ Proof.
       exact (ConvSuccess
         (construct_conversion wfΣ family index declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
           (fun _ _ _ d => d.1)) walk))).
+  - (* congruence: the two lets' definitions, rather than a step that would
+       copy them into every occurrence of the bound variable *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (letin_type_typing wfΣ ht)
+        (letin_right_type_typing wfΣ esort hu)
+        (letin_type_sorting wfΣ ht)) as [types|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      destruct (isconv_view_at budget normalize _ _ _ _ _
+        (letin_definition_typing wfΣ ht)
+        (letin_right_definition_moved wfΣ esort ht hu types)
+        (letin_type_typing wfΣ ht)) as [defs|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess (letin_conversion wfΣ ename esort ebody ecodom ht hu
+        defs types)).
   - (* congruence: the two matches differ only in the scrutinee *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
@@ -1620,6 +1682,7 @@ Arguments ViewSort {cf Σ Γ A t u} _ _ _ _.
 Arguments ViewEta {cf Σ Γ A t u} _ _ _ _ _ _.
 Arguments ViewApp {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewLetIn {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.

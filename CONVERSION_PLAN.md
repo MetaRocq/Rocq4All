@@ -464,10 +464,33 @@ conversion). The decision is now the two blocks' FRAMES, the recursive
 argument, the sort and the name's relevance, and `fix_shape` with everything
 that read it is gone.
 
-Still falling to `ViewDeep`: `tLetIn` (a zeta redex, which the reduction view
-already takes, so there is nothing to add); a `tCase` whose two predicates
+### `tLetIn`, where a step is NOT the cheaper route
+
+The plan said a let needs no congruence, since the reduction view already
+takes its zeta step. That was wrong, and in the one way that matters: the step
+COPIES the definition into every occurrence of the bound variable, and the
+comparison then meets the two definitions once per occurrence. So the view now
+tries a congruence first, and takes the step only when the congruence declines.
+
+It declines on two grounds. If the body does NOT mention the variable the step
+deletes the definition, which no congruence beats, so the boolean
+`noccur_between 0 1` on the body is part of the decision. And the shape stops
+at the let's BODY and its result type, which it asks to be the same term:
+`type_LetIn` QUANTIFIES the sort of the result type and the node does not
+store it, unlike `tLambda`, which stores both of its sorts, so nothing names
+the sort a recursive call on the two result types, or on the two bodies, would
+be made at. That is a gap in the annotated syntax rather than in the checker,
+and closing it means giving `tLetIn` the sort its rule quantifies.
+
+What the congruence does compare is the definition and the definition's type,
+each once. `cumul_LetIn` was already general enough to take it: it compares
+the binder annotations and the sorts, and concludes at the let's zeta reduct,
+which is what the node records.
+
+Still falling to `ViewDeep`: a `tCase` whose two predicates
 differ in their INSTANCE or their SORT, which the view compares
-syntactically; and record eta's dependent fields. Each of those
+syntactically; two lets whose bodies or result types differ, for the reason
+just given; and record eta's dependent fields. Each of those
 three is now the SAME shape of work as the two sided walk, and each would
 consume the same bricks: `case_comparison_step` already takes its premises
 either way, a block's two contexts are related by the same substitution

@@ -674,6 +674,91 @@ Proof.
   cbn in hl. exact (sq hl).
 Qed.
 
+(** ** Two lets whose DEFINITION differs
+
+    A let is a zeta redex, so the reduction view would take a step and compare
+    the two reducts. That copies the definition into every occurrence of the
+    bound variable, and the comparison then meets the two definitions once per
+    occurrence. So when the body MENTIONS the variable the congruence is the
+    cheaper route: it compares the definition once, and its type once.
+
+    The shape stops at the let's BODY and its result type, which it asks to be
+    the same term. [type_LetIn] QUANTIFIES the sort of the result type and the
+    node does not store it, unlike [tLambda], which stores both of its sorts,
+    so nothing names the sort a recursive call on the two result types, or on
+    the two bodies, would be made at. *)
+Definition letin_node_data {Γ na sB b B t T U}
+    (ht : ∥ typing Σ Γ (tLetIn na sB b B t T) U ∥) :
+    ∥ (typing Σ Γ b B) × (typing Σ Γ B (tSort sB)) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tLetIn (wfΣ := w) h) as (sT & hj & hT & htt).
+  exact (sq (unlift_TermTyp hj, judge_type_sorting hj)).
+Qed.
+
+Definition letin_definition_typing {Γ na sB b B t T U}
+    (ht : ∥ typing Σ Γ (tLetIn na sB b B t T) U ∥) :
+    ∥ typing Σ Γ b B ∥ := map_squash fst (letin_node_data ht).
+
+Definition letin_type_typing {Γ na sB b B t T U}
+    (ht : ∥ typing Σ Γ (tLetIn na sB b B t T) U ∥) :
+    ∥ typing Σ Γ B (tSort sB) ∥ := map_squash snd (letin_node_data ht).
+
+Definition letin_type_sorting {Γ na sB b B t T U}
+    (ht : ∥ typing Σ Γ (tLetIn na sB b B t T) U ∥) :
+    ∥ typing Σ Γ (tSort sB) (tSort (Sort.super sB)) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct (letin_type_typing ht) as [h]. apply sq.
+  apply type_Sort; [exact (typing_wf_local h)|exact (typing_wf_sort w h)].
+Qed.
+
+(** The right node's declared type, read at the LEFT node's stored sort, and
+    its definition, read at the LEFT node's type. *)
+Definition letin_right_type_typing {Γ na' sB sB' b' B' t' T' U}
+    (esort : sB' = sB)
+    (hu : ∥ typing Σ Γ (tLetIn na' sB' b' B' t' T') U ∥) :
+    ∥ typing Σ Γ B' (tSort sB) ∥.
+Proof. rw -esort. exact (letin_type_typing hu). Qed.
+
+Definition letin_right_definition_moved {Γ na na' sB sB' b b' B B' t t' T T' U U'}
+    (esort : sB' = sB)
+    (ht : ∥ typing Σ Γ (tLetIn na sB b B t T) U ∥)
+    (hu : ∥ typing Σ Γ (tLetIn na' sB' b' B' t' T') U' ∥)
+    (types : ∥ cumulSpec0 typing Σ Γ Conv B B' (tSort sB) ∥) :
+    ∥ typing Σ Γ b' B ∥.
+Proof.
+  destruct wfΣ as [w].
+  destruct (letin_definition_typing hu) as [hb'].
+  destruct (letin_type_typing ht) as [hB].
+  destruct types as [cB].
+  apply sq. eapply type_Cumul; [exact hb'|exact hB|].
+  apply cumul_Sym. exact cB.
+Qed.
+
+Definition letin_conversion {Γ na na' sB sB' b b' B B' x x' T T' U}
+    (ename : eq_binder_annot na na') (esort : sB' = sB)
+    (ebody : x' = x) (ecodom : T' = T)
+    (ht : ∥ typing Σ Γ (tLetIn na sB b B x T) U ∥)
+    (hu : ∥ typing Σ Γ (tLetIn na' sB' b' B' x' T') U ∥)
+    (defs : ∥ cumulSpec0 typing Σ Γ Conv b b' B ∥)
+    (types : ∥ cumulSpec0 typing Σ Γ Conv B B' (tSort sB) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv
+        (tLetIn na sB b B x T) (tLetIn na' sB' b' B' x' T') U ∥.
+Proof.
+  destruct wfΣ as [w]. subst x' T'.
+  destruct (letin_right_type_typing esort hu) as [hB'].
+  destruct ht as [h]. destruct hu as [h'].
+  destruct defs as [cb]. destruct types as [cB].
+  destruct (inversion_tLetIn (wfΣ := w) h) as (sT & hj & hT & htt).
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  subst sB'.
+  eapply cumul_LetIn;
+    [exact ename|reflexivity|exact (typing_wf_sort w hB')
+    |exact hj|exact cb|exact cB
+    |exact (cumul_Refl typing Σ _ Conv _ _ hT)
+    |exact (cumul_Refl typing Σ _ Conv _ _ htt)].
+Qed.
+
 (** ** Two blocks whose declared TYPES differ
 
     [cumul_mfixpoint] compares the two declared types at the sort the LEFT
