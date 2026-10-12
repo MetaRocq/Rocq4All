@@ -524,6 +524,39 @@ Example cofix_congruence_skips_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two lets whose DEFINITION differs, by a beta step, whose body MENTIONS the
+    bound variable. The congruence compares the definition ONCE, where the
+    zeta step the reduction view would otherwise take copies it into every
+    occurrence and the comparison then meets it once per copy. *)
+Definition view_let (definition : term) : term :=
+  tLetIn view_name Sort.type1 definition (tSort Sort.type0)
+    (tRel 0) (tSort Sort.type0).
+Example letin_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (view_let view_beta) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (view_let (tRel 0)) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** A let whose body does NOT mention the bound variable is left to the step,
+    which deletes the definition instead of comparing it. *)
+Example unused_letin_takes_the_step
+    (ht : ∥ typing view_record_env view_app_context
+      (tLetIn view_name Sort.type1 view_beta (tSort Sort.type0)
+        (tSort Sort.type0) (tSort Sort.type1)) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tLetIn view_name Sort.type1 (tRel 0) (tSort Sort.type0)
+        (tSort Sort.type0) (tSort Sort.type1)) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type1) (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two blocks whose declared TYPES differ, by a beta step, and whose bodies
     differ too. A body is checked under the block's own types, lifted, so the
     two blocks' CONTEXTS differ as well: the types' comparisons are what
