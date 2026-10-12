@@ -35,6 +35,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICAnnotatedTypingBoundary
   PCUICEquality.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp PCUICWeakeningEnvTyp
+  PCUICSubstCongr
   PCUICWeakeningTyp
   PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase PCUICComputationalNormalComparison
@@ -72,60 +73,6 @@ Proof. destruct wfΓ as [w]. exact (sq (type_Sort Σ Γ s w ws)). Qed.
 (** The context of a typing, as a proposition. *)
 Lemma typing_context {Γ t A} (h : ∥ typing Σ Γ t A ∥) : ∥ wf_local Σ Γ ∥.
 Proof. destruct h as [h0]. exact (sq (typing_wf_local h0)). Qed.
-
-(** ** Telescopes, as a walk sees them
-
-    A walk over a telescope needs each declaration's type SORTED, at a sort it
-    can compute. The annotated syntax stores that sort IN the declaration, and
-    a term substitution does not touch a sort, so the stored one is still right
-    after the earlier arguments have been substituted. This is that statement
-    in the shape a walk consumes it: the head's sorting now, and the tail's
-    once the head's argument is known. *)
-Inductive sorted_telescope (Γ : context) : context -> Type :=
-| sorted_telescope_nil : sorted_telescope Γ []
-| sorted_telescope_ass (na : aname) sd T Δ :
-    typing Σ Γ T (tSort sd) ->
-    (forall a, typing Σ Γ a T -> sorted_telescope Γ (subst_telescope [a] 0 Δ)) ->
-    sorted_telescope Γ (vass na sd T :: Δ)
-| sorted_telescope_def (na : aname) sd b T Δ :
-    sorted_telescope Γ (subst_telescope [b] 0 Δ) ->
-    sorted_telescope Γ (vdef na sd b T :: Δ).
-Derive Signature for sorted_telescope.
-
-(** A declared telescope is sorted: its declarations are a well formed context,
-    and reversing it is what turns a context into the order a walk takes. The
-    induction is on the LENGTH, since each step substitutes into the tail and a
-    substituted telescope is no shorter. *)
-Lemma wf_local_sorted_telescope_bounded (w : wf Σ) {Γ} n :
-  forall tel, #|tel| <= n -> wf_local Σ (Γ ,,, List.rev tel) ->
-  sorted_telescope Γ tel.
-Proof.
-  induction n as [|n ih]; intros tel hlen hw.
-  - destruct tel as [|decl tel]; [constructor|cbn in hlen; lia].
-  - destruct tel as [|decl tel]; [constructor|].
-    cbn in hlen, hw. rw -app_assoc in hw.
-    change (wf_local Σ ((Γ ,, decl) ,,, List.rev tel)) in hw.
-    pose proof (hdecl := (All_local_env_app_inv hw).1).
-    pose proof (hj := (All_local_env_tip hdecl).2).
-    assert (htail : forall a Δ, subslet Σ Γ [a] [Δ] ->
-      wf_local Σ ((Γ ,, Δ) ,,, List.rev tel) ->
-      sorted_telescope Γ (subst_telescope [a] 0 tel)).
-    { intros a Δ hs hwa. apply ih; [rw subst_telescope_length; lia|].
-      rw rev_subst_telescope.
-      exact (substitution_wf_local (wfΣ := w) hs hwa). }
-    destruct decl as [na [body|] T sd]; cbn in hj.
-    + (* a let consumes no argument: its value is what the tail substitutes *)
-      apply sorted_telescope_def.
-      exact (htail body _ (subslet_def_tip (na := na) (sT := sd) hj.1) hw).
-    + apply sorted_telescope_ass.
-      * exact (conv_boundary_vass_typ hj).
-      * intros a ha.
-        exact (htail a _ (subslet_ass_tip (na := na) (sT := sd) ha) hw).
-Qed.
-
-Lemma wf_local_sorted_telescope (w : wf Σ) {Γ tel} :
-  wf_local Σ (Γ ,,, List.rev tel) -> sorted_telescope Γ tel.
-Proof. exact (wf_local_sorted_telescope_bounded w #|tel| tel (le_n _)). Qed.
 
 (** ** Retargeting, which every node's right endpoint needs
 
@@ -442,17 +389,6 @@ Qed.
 
 (** The declared telescope is a well formed context, so the walk over it has
     every declaration's type sorted at the sort the declaration stores. *)
-Definition ind_telescope_sorted {Γ ind inst args md id T}
-    (hd : declared_inductive Σ ind md id)
-    (ht : ∥ typing Σ Γ (tInd ind inst args) T ∥) :
-    ∥ sorted_telescope Γ (List.rev (ind_telescope md id inst)) ∥.
-Proof.
-  destruct (ind_node_data hd ht) as [[cu walk]].
-  destruct wfΣ as [w]. destruct ht as [h].
-  apply sq. apply (wf_local_sorted_telescope w).
-  rw List.rev_involutive.
-  exact (conv_boundary_ind_telescope (wfΣ := w) (typing_wf_local h) hd cu).1.
-Qed.
 
 (** Two syntactically equal instances compare, which is what the view decides:
     deciding the comparison MODULO the constraints would not give the equality
@@ -491,6 +427,192 @@ Proof.
   apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
   eapply cumul_Ind;
     [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact instances|exact cw].
+Qed.
+
+(** ** Two sided telescope walks, where the arguments differ
+
+    The one sided walks decline a step whose two arguments leave DIFFERENT
+    telescope tails, which is exactly a later declaration's type depending on
+    the argument just compared. This is what removes that restriction.
+
+    The walk keeps the DECLARED telescope together with the two substitutions
+    built so far, related by [conv_subslet2], and reads each side's head type
+    off its own substitution. Then nothing has to be transported except the
+    right endpoint's HEAD, which the substitution congruence moves along the
+    relation the earlier comparisons built; the two tails stay where they are,
+    each under its own substitution. The relation is extended at every step by
+    the comparison the step just made, which is exactly what
+    [conv_subslet2_ass] takes. *)
+Definition prefix_left_sorting {Γ Δ s s' T sd}
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hT : ∥ typing Σ (Γ ,,, Δ) T (tSort sd) ∥) :
+    ∥ typing Σ Γ (subst0 s T) (tSort sd) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hsub as [hs]. destruct hT as [h].
+  pose proof (hl := substitution_prop (wfΣ := w) (Γ := Γ) (Δ := [])
+    (conv_subslet2_left hs)
+    (All_local_env_app_inv (typing_wf_local h)).1 h).
+  cbn in hl. exact (sq hl).
+Qed.
+
+(** The declaration's type under the two substitutions, which the earlier
+    comparisons relate. *)
+Definition prefix_head_conversion {Γ Δ s s' T sd}
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hT : ∥ typing Σ (Γ ,,, Δ) T (tSort sd) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (subst0 s T) (subst0 s' T) (tSort sd) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hsub as [hs]. destruct hT as [h].
+  pose proof (wfΓ := (All_local_env_app_inv (typing_wf_local h)).1).
+  pose proof (hc := typing_subst_congr_list2 (wfΣ := w) (Δ := Δ) (Δ' := Δ)
+    wfΓ (typing_wf_local h) (cumul_ctx_pb_refl (typing_wf_local h)) hs h).
+  cbn in hc. exact (sq hc).
+Qed.
+
+Definition prefix_right_head {Γ Δ s s' T sd a'}
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hT : ∥ typing Σ (Γ ,,, Δ) T (tSort sd) ∥)
+    (h : ∥ typing Σ Γ a' (subst0 s' T) ∥) :
+    ∥ typing Σ Γ a' (subst0 s T) ∥.
+Proof.
+  destruct (prefix_left_sorting hsub hT) as [hleft].
+  destruct (prefix_head_conversion hsub hT) as [hc].
+  destruct wfΣ as [w]. destruct h as [h'].
+  apply sq. eapply type_Cumul; [exact h'|exact hleft|].
+  now apply cumul_Sym.
+Qed.
+
+Definition prefix_extend {Γ Δ s s' T sd a a'} {na : aname}
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (ha : ∥ typing Σ Γ a (subst0 s T) ∥)
+    (ha' : ∥ typing Σ Γ a' (subst0 s' T) ∥)
+    (conv : ∥ cumulSpec0 typing Σ Γ Conv a a' (subst0 s T) ∥) :
+    ∥ conv_subslet2 (Σ := Σ) Γ (a :: s) (a' :: s')
+        (Δ ,, vass na sd T) (Δ ,, vass na sd T) ∥.
+Proof.
+  destruct hsub as [hs]. destruct ha as [h]. destruct ha' as [h'].
+  destruct conv as [c]. apply sq.
+  exact (conv_subslet2_ass Γ Δ Δ s s' na na sd sd T T a a' hs h h' c).
+Qed.
+
+(** The telescope's own bookkeeping, each piece under the squash since what it
+    moves is a derivation. The walk consumes the declared telescope from its
+    outer end, which is the LAST declaration of the reversed context, so a step
+    regroups [Γ ,,, Δ ,,, rev (d :: tel)] as [Γ ,,, (Δ ,, d) ,,, rev tel]. *)
+Definition prefix_head_sorted {Γ Δ tel} {na : aname} {sd T}
+    (h : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev (vass na sd T :: tel)) ∥) :
+    ∥ typing Σ (Γ ,,, Δ) T (tSort sd) ∥.
+Proof.
+  destruct h as [hw]. cbn in hw.
+  rw /app_context -app_assoc in hw.
+  change (wf_local Σ (((Γ ,,, Δ) ,, vass na sd T) ,,, List.rev tel)) in hw.
+  apply sq. exact (conv_boundary_vass_typ
+    (All_local_env_tip (All_local_env_app_inv hw).1).2).
+Qed.
+
+Definition prefix_tail_wf {Γ Δ tel decl}
+    (h : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev (decl :: tel)) ∥) :
+    ∥ wf_local Σ (Γ ,,, (Δ ,, decl) ,,, List.rev tel) ∥.
+Proof.
+  destruct h as [hw]. cbn in hw.
+  rw /app_context -app_assoc in hw. exact (sq hw).
+Qed.
+
+Definition prefix_head_let {Γ Δ tel} {na : aname} {sd body T}
+    (h : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev (vdef na sd body T :: tel)) ∥) :
+    ∥ typing Σ (Γ ,,, Δ) body T ∥.
+Proof.
+  destruct h as [hw]. cbn in hw.
+  rw /app_context -app_assoc in hw.
+  change (wf_local Σ (((Γ ,,, Δ) ,, vdef na sd body T) ,,, List.rev tel)) in hw.
+  apply sq.
+  exact (All_local_env_tip (All_local_env_app_inv hw).1).2.1.
+Qed.
+
+(** A let's body under each substitution, and the two related. Its type comes
+    from the declaration, so this is the same substitution congruence the
+    assumption case uses, applied to the body rather than to an argument. *)
+Definition prefix_let_sides {Γ Δ s s' body T}
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hbody : ∥ typing Σ (Γ ,,, Δ) body T ∥) :
+    ∥ typing Σ Γ (subst0 s body) (subst0 s T)
+      × typing Σ Γ (subst0 s' body) (subst0 s' T)
+      × cumulSpec0 typing Σ Γ Conv (subst0 s body) (subst0 s' body)
+          (subst0 s T) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hsub as [hs]. destruct hbody as [h].
+  pose proof (wfΓ := (All_local_env_app_inv (typing_wf_local h)).1).
+  pose proof (hl := substitution_prop (wfΣ := w) (Γ := Γ) (Δ := [])
+    (conv_subslet2_left hs) wfΓ h).
+  pose proof (hr := substitution_prop (wfΣ := w) (Γ := Γ) (Δ := [])
+    (conv_subslet2_right hs) wfΓ h).
+  pose proof (hc := typing_subst_congr_list2 (wfΣ := w) (Δ := Δ) (Δ' := Δ)
+    wfΓ (typing_wf_local h) (cumul_ctx_pb_refl (typing_wf_local h)) hs h).
+  cbn in hl, hr, hc. exact (sq (hl, (hr, hc))).
+Qed.
+
+Definition prefix_extend_def {Γ Δ s s' body T sd} {na : aname}
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hbody : ∥ typing Σ (Γ ,,, Δ) body T ∥) :
+    ∥ conv_subslet2 (Σ := Σ) Γ (subst0 s body :: s) (subst0 s' body :: s')
+        (Δ ,, vdef na sd body T) (Δ ,, vdef na sd body T) ∥.
+Proof.
+  destruct (prefix_let_sides hsub hbody) as [[hl [hr hc]]].
+  destruct hsub as [hs]. apply sq.
+  exact (conv_subslet2_def Γ Δ Δ s s' na na sd sd T T body body hs hl hr hc).
+Qed.
+
+(** Splitting a substituted telescope at its head is a LEMMA and not a
+    reduction, so both the walk's inputs and its result are moved across it.
+    The result's move has to sit behind [Qed]: a transport in the view's own
+    term would hide the option's constructor and stall the loop. *)
+(** Starting the walk: the empty substitution leaves a telescope alone, which
+    is again a lemma rather than a reduction. *)
+Definition ctx_inst_empty_move {Γ tel args}
+    (h : ∥ ctx_inst (typing Σ) Γ args tel ∥) :
+    ∥ ctx_inst (typing Σ) Γ args (subst_telescope [] 0 tel) ∥.
+Proof. rw subst_telescope_empty. exact h. Qed.
+
+Definition cumul_ctx_inst_empty_move {Γ tel args args'}
+    (h : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ args args' (subst_telescope [] 0 tel) ∥) :
+    ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ args args' tel ∥.
+Proof. rw subst_telescope_empty in h. exact h. Qed.
+
+Definition conv_subslet2_empty {Γ} :
+    ∥ conv_subslet2 (Σ := Σ) Γ [] [] [] [] ∥ := sq (conv_subslet2_nil Γ).
+
+Definition ctx_inst_cons_move {Γ s decl tel args}
+    (h : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 (decl :: tel)) ∥) :
+    ∥ ctx_inst (typing Σ) Γ args
+        (map_decl (subst s 0) decl :: subst_telescope s 1 tel) ∥.
+Proof. rw -subst_telescope_cons. exact h. Qed.
+
+Definition cumul_ctx_inst_cons_move {Γ s decl tel args args'}
+    (h : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ args args' (map_decl (subst s 0) decl :: subst_telescope s 1 tel) ∥) :
+    ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ args args' (subst_telescope s 0 (decl :: tel)) ∥.
+Proof. rw subst_telescope_cons. exact h. Qed.
+
+Definition ctx_inst_prefix_move {Γ a s tel args}
+    (h : ∥ ctx_inst (typing Σ) Γ args
+        (subst_telescope [a] 0 (subst_telescope s 1 tel)) ∥) :
+    ∥ ctx_inst (typing Σ) Γ args (subst_telescope (a :: s) 0 tel) ∥.
+Proof.
+  pose proof (e := subst_app_telescope [a] s 0 tel). cbn in e.
+  rw e. exact h.
+Qed.
+
+Definition cumul_ctx_inst_prefix_move {Γ a s tel args args'}
+    (h : ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ args args' (subst_telescope (a :: s) 0 tel) ∥) :
+    ∥ cumul_ctx_inst (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+        Γ args args' (subst_telescope [a] 0 (subst_telescope s 1 tel)) ∥.
+Proof.
+  pose proof (e := subst_app_telescope [a] s 0 tel). cbn in e.
+  rw -e. exact h.
 Qed.
 
 (** ** Fixpoints and cofixpoints
@@ -775,21 +897,6 @@ Proof.
   exact (sq (cu, (hc, (hlen, (hip, (hsf, (hcompat, hr))))))).
 Qed.
 
-Definition proj_telescope_sorted {Γ p inst pars s c md id cd pd T}
-    (hd : declared_projection Σ p md id cd pd)
-    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥) :
-    ∥ sorted_telescope Γ (List.rev (subst_instance inst md.(ind_params))) ∥.
-Proof.
-  destruct (proj_node_data hd ht) as [[cu [hc _]]].
-  destruct wfΣ as [w].
-  destruct (on_declared_projection (wfΣ := w) hd) as [[_ _] [[[_ hps] _] _]].
-  assert (eindices : id.(ind_indices) = []).
-  { apply length_zero_iff_nil. exact (on_projs_noidx _ _ _ _ _ _ hps). }
-  pose proof (hw := (conv_boundary_ind_telescope (wfΣ := w) (typing_wf_local hc)
-    (proj1 (proj1 hd)) cu).1).
-  rw /ind_telescope eindices /app_context /= in hw.
-  apply sq. apply (wf_local_sorted_telescope w). rw List.rev_involutive. exact hw.
-Qed.
 
 (** The scrutinee's type is a saturated inductive node, so it is sorted at the
     block's own sort. *)
@@ -1049,17 +1156,6 @@ Proof.
          ComputationalSoundness.constructor_telescope_typing w hd h).
 Qed.
 
-Definition construct_telescope_sorted {Γ ind k inst args md id cd T}
-    (hd : declared_constructor Σ (ind, k) md id cd)
-    (ht : ∥ typing Σ Γ (tConstruct ind k inst args) T ∥) :
-    ∥ sorted_telescope Γ (List.rev (cstr_telescope ind md cd inst)) ∥.
-Proof.
-  destruct (construct_node_data hd ht) as [[cu _]].
-  destruct wfΣ as [w]. destruct ht as [h].
-  apply sq. apply (wf_local_sorted_telescope w).
-  rw List.rev_involutive.
-  exact (conv_boundary_cstr_telescope (wfΣ := w) (typing_wf_local h) hd cu).
-Qed.
 
 Definition construct_right_data {Γ ind ind' k k' inst args md id cd T}
     (family : ind' = ind) (index : k' = k)
@@ -1116,24 +1212,8 @@ Definition ctx_inst_move {Γ args Δ Δ'} (e : Δ = Δ')
     ∥ ctx_inst (typing Σ) Γ args Δ ∥.
 Proof. subst Δ'. exact h. Qed.
 
-Definition sorted_telescope_type {Γ na sd T Δ}
-    (h : ∥ sorted_telescope Γ (vass na sd T :: Δ) ∥) :
-    ∥ typing Σ Γ T (tSort sd) ∥.
-Proof. destruct h as [h]. depelim h. apply sq. assumption. Qed.
 
-Definition sorted_telescope_ass_tail {Γ na sd T Δ a}
-    (h : ∥ sorted_telescope Γ (vass na sd T :: Δ) ∥)
-    (ha : ∥ typing Σ Γ a T ∥) :
-    ∥ sorted_telescope Γ (subst_telescope [a] 0 Δ) ∥.
-Proof.
-  destruct h as [h]. destruct ha as [h']. depelim h. apply sq.
-  match goal with k : forall x, typing Σ Γ x _ -> _ |- _ => exact (k _ h') end.
-Qed.
 
-Definition sorted_telescope_def_tail {Γ na sd body T Δ}
-    (h : ∥ sorted_telescope Γ (vdef na sd body T :: Δ) ∥) :
-    ∥ sorted_telescope Γ (subst_telescope [body] 0 Δ) ∥.
-Proof. destruct h as [h]. depelim h. apply sq. assumption. Qed.
 
 (** Both lists are empty once the telescope is. *)
 Definition cumul_ctx_inst_done {Γ args args' }
@@ -1144,6 +1224,48 @@ Definition cumul_ctx_inst_done {Γ args args' }
 Proof.
   destruct hleft as [hl]. destruct hright as [hr].
   depelim hl. depelim hr. exact (sq (cumul_ctx_inst_nil _ _)).
+Qed.
+
+(** Each node's declared telescope, well formed, in the shape the two sided
+    walk consumes: the walk takes the telescope in WALK order and asks for the
+    context it reverses to. *)
+Definition ind_telescope_wf {Γ ind inst args md id T}
+    (hd : declared_inductive Σ ind md id)
+    (ht : ∥ typing Σ Γ (tInd ind inst args) T ∥) :
+    ∥ wf_local Σ (Γ ,,, List.rev (List.rev (ind_telescope md id inst))) ∥.
+Proof.
+  destruct (ind_node_data hd ht) as [[cu _]].
+  destruct wfΣ as [w]. destruct ht as [h].
+  rw List.rev_involutive. apply sq.
+  exact (conv_boundary_ind_telescope (wfΣ := w) (typing_wf_local h) hd cu).1.
+Qed.
+
+Definition construct_telescope_wf {Γ ind k inst args md id cd T}
+    (hd : declared_constructor Σ (ind, k) md id cd)
+    (ht : ∥ typing Σ Γ (tConstruct ind k inst args) T ∥) :
+    ∥ wf_local Σ (Γ ,,, List.rev (List.rev (cstr_telescope ind md cd inst))) ∥.
+Proof.
+  destruct (construct_node_data hd ht) as [[cu _]].
+  destruct wfΣ as [w]. destruct ht as [h].
+  rw List.rev_involutive. apply sq.
+  exact (conv_boundary_cstr_telescope (wfΣ := w) (typing_wf_local h) hd cu).
+Qed.
+
+Definition proj_telescope_wf {Γ p inst pars s c md id cd pd T}
+    (hd : declared_projection Σ p md id cd pd)
+    (ht : ∥ typing Σ Γ (tProj p inst pars s c) T ∥) :
+    ∥ wf_local Σ (Γ ,,, List.rev
+        (List.rev (subst_instance inst md.(ind_params)))) ∥.
+Proof.
+  destruct (proj_node_data hd ht) as [[cu [hc _]]].
+  destruct wfΣ as [w].
+  destruct (on_declared_projection (wfΣ := w) hd) as [[_ _] [[[_ hps] _] _]].
+  assert (eindices : id.(ind_indices) = []).
+  { apply length_zero_iff_nil. exact (on_projs_noidx _ _ _ _ _ _ hps). }
+  pose proof (hw := (conv_boundary_ind_telescope (wfΣ := w) (typing_wf_local hc)
+    (proj1 (proj1 hd)) cu).1).
+  rw /ind_telescope eindices /app_context /= in hw.
+  rw List.rev_involutive. exact (sq hw).
 Qed.
 
 (** ** Eta for records

@@ -267,10 +267,29 @@ Definition view_box_block : mutual_inductive_body :=
      ind_bodies := [view_box_body]; ind_universes := Monomorphic_ctx;
      ind_variance := None |}.
 
+(** An inductive with two parameters whose SECOND type mentions the first, so
+    that substituting two different first arguments leaves two different
+    telescope tails. This is the case the one sided walk declined. *)
+Definition view_dep_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewDep"); inductive_ind := 0 |}.
+Definition view_dep_body : one_inductive_body :=
+  {| ind_name := "ViewDep"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0)
+       (tProd view_name Sort.type0 Sort.type1 (tRel 0) (tSort Sort.type1));
+     ind_type_sort := Sort.super Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := []; ind_projs := []; ind_relevance := Relevant |}.
+Definition view_dep_block : mutual_inductive_body :=
+  {| ind_finite := Finite; ind_npars := 2;
+     ind_params := [vass view_name Sort.type0 (tRel 0);
+                    vass view_name Sort.type1 (tSort Sort.type0)];
+     ind_bodies := [view_dep_body]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+
 Definition view_record_env : global_env_ext := empty_ext
   {| universes := ContextSet.empty;
      declarations := [(view_box_ind.(inductive_mind),
        InductiveDecl view_box_block);
+       (view_dep_ind.(inductive_mind), InductiveDecl view_dep_block);
        (view_record_ind.(inductive_mind),
        InductiveDecl {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
          ind_bodies := [view_record_body]; ind_universes := Monomorphic_ctx;
@@ -459,6 +478,21 @@ Example cofix_congruence_skips_normalization {Γ}
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two saturated nodes of a DEPENDENT inductive whose first arguments differ
+    by a beta step. The second parameter's type is the first argument, so the
+    two substitutions leave different telescope tails and the walk has to carry
+    the relation between them rather than ask for them to agree. *)
+Example dependent_arguments_skip_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tInd view_dep_ind [] [view_beta; tRel 1]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tInd view_dep_ind [] [tRel 0; tRel 1]) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type1) (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
 (** Two STUCK record values do not expand: they convert exactly when their
