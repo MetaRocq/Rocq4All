@@ -119,21 +119,33 @@ unbounded wrapper already exists in the partial normalization layer
 
 ### Milestones
 
-**M1, congruence views.** Add to `conversion_view` one case per like-headed
-pair, recursing on the components at their own types and returning the
-matching `cumul_*` certificate. The annotated syntax is what makes this
-possible: `cumul_App` takes `na na' t t' u u' A A' B B' sA sA' sB sB'`, and
-those annotations are on the node, so the component types do not have to be
-re-derived. `ViewDeep` stays as the fallback. Expected effect: every example
-whose conversion is a congruence over stuck heads stops calling the normalizer,
-including the `SProp` case, where the recursion delivers the argument pair to
-`ViewProof`.
+**M1, congruence views. DONE for applications** (`ViewApp`, with its
+preparers and certificate in `PCUICConversionCongruence.v`). A like-headed
+pair recurses on its components at their own types and returns the matching
+`cumul_*` certificate. The annotated syntax is what makes this possible:
+`cumul_App` takes `na na' t t' u u' A A' B B' sA sA' sB sB'`, and those
+annotations are on the node, so the component types do not have to be
+re-derived; they are only RETARGETED, since the right node's domain and
+codomain are sorted at the right node's own annotations
+(`app_right_domain` moves a sort, `app_right_codomain` moves a binder).
 
-**M2, the two etas.** A view for lambda against non-lambda at a product type
-(`cumul_η_fun`) and for a constructor against a non-constructor at a record
-type (`cumul_η_record`, and it has to cover a record with no projections).
-Both need the type in weak head normal form first, which is what
-`normalize_annotated_head` already provides.
+The application is the node that mattered, because it is the one a stuck head
+accumulates. The other like-headed pairs still fall to `ViewDeep`:
+`tProd`/`tLetIn` (their congruences exist and would be the same shape),
+`tCase`/`tProj`/`tFix`/`tCoFix`, and the saturated `tInd`/`tConstruct`/`tConst`
+nodes, whose congruences compare a context instantiation rather than
+components. The `SProp` case needs no congruence at all: the recursion
+delivers each argument pair to `ViewProof` at its own type.
+
+**M2, the two etas. HALF DONE** (`ViewEta`). The function case is in, and it
+needed no syntactic condition on the two sides at all: at a product type the
+view expands BOTH sides and compares the expansions, so two lambdas are
+covered too (their expansions beta reduce to their bodies, which is the
+abstraction congruence, so no `cumul_Lambda` view is needed). The record case
+is not in: `cumul_η_record` needs the type's head inductive to be looked up as
+a record, and the shallow step relation has no projection-of-constructor case
+to meet the expansion with, so it needs a `dn_proj` step first. It also has to
+cover a record with no projections.
 
 **M3, a spine machine.** Replace "take one shallow step, rebuild the node" by
 a zipper over the annotated syntax, so that reducing under a spine does not
@@ -144,6 +156,31 @@ computed from the telescope rather than stored twice. Keep fuel as the measure.
 **M4, shrink the fallback.** Once M1 to M3 are in, `ViewDeep` should be
 reachable only when the heads genuinely differ and a delta or iota step is
 needed, which is the one place a normal form is still a reasonable answer.
+
+### What M1 and M2 cost, as built
+
+Both views answer, with an ARBITRARY normalizer, pairs that previously reached
+the deep checker; the two examples in `PCUICSafeConversionViewTests.v`
+(`application_congruence_skips_normalization`, budget 1, and
+`function_eta_skips_normalization`, budget 2) hold by `reflexivity`, which is
+the proof that no normal form was built.
+
+Three things decided themselves while writing it:
+
+- A view NEVER has to refute a conversion. A component that fails to convert
+  does not refute the node, since the two sides may still meet after a
+  reduction, so every failing branch falls back to `isconv_term`. That is what
+  removes the inversion obligation from M1: no completeness proof is touched,
+  and the fallback's own completeness still covers the pairs the views decline.
+- The decidable half of the annotation comparison belongs in the view, not in
+  the certificate: `congruence_view` settles the binder annotation, the two
+  sort comparisons and the well formedness of the four sorts, and hands them to
+  `cumul_App` as data. The sort decisions read the ambient constraints, which
+  is why the congruence test has to fix a concrete environment while the eta
+  test does not.
+- The existing `{struct budget}` recursion is enough. None of upstream's
+  `cored`/`dlexprod` well founded machinery is needed, because a declined node
+  costs budget rather than requiring a measure to decrease.
 
 ### What each milestone has to prove
 
