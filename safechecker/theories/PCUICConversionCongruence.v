@@ -35,6 +35,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
   PCUICAnnotatedTypingBoundary
   PCUICEquality.
 From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp PCUICWeakeningEnvTyp
+  PCUICWeakeningTyp
   PCUICRenameTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICAlphaCase PCUICComputationalNormalComparison
   PCUICComputationalNormalCertification PCUICComputationalNormalSound
@@ -491,6 +492,219 @@ Proof.
   eapply cumul_Ind;
     [exact (typing_wf_local h)|exact hd|exact cu|exact cu'|exact instances|exact cw].
 Qed.
+
+(** ** Fixpoints and cofixpoints
+
+    Each node carries a block of definitions, and the rule compares them
+    pairwise: a definition's TYPE at the sort the definition stores, its BODY
+    under the block's own context, and three annotations. This takes the shape
+    where the two blocks agree on everything but the bodies, which is the pair
+    a checker meets when one body has taken a step the other has not. Then the
+    block's context is the same on both sides, the types' and annotations'
+    comparisons are reflexivity, and only the bodies are the recursion's
+    business. The general shape has to carry the two blocks' contexts'
+    relation, since the context a body is checked in is built from the block's
+    own types.
+
+    The guard condition and the well formedness of a block are premises of the
+    rule on BOTH sides, and neither is transportable along a conversion: each
+    side's own typing is what supplies them. *)
+Definition fix_shape (d : def Sort.t term) :=
+  (d.(dname), d.(dtype), d.(dsort), d.(rarg)).
+
+Lemma map_shape_All2 {ds ds' : mfixpoint} :
+  map fix_shape ds = map fix_shape ds' ->
+  All2 (fun d d' => fix_shape d = fix_shape d') ds ds'.
+Proof.
+  induction ds as [|d ds ih] in ds' |- *; destruct ds' as [|d' ds']; cbn;
+    intro e; try discriminate; [constructor|].
+  pose proof (ehead := f_equal
+    (fun l => match l with [] => fix_shape d | x :: _ => x end) e).
+  pose proof (etail := f_equal
+    (fun l => match l with [] => @nil _ | _ :: r => r end) e).
+  cbn in ehead, etail.
+  constructor; [exact ehead|exact (ih _ etail)].
+Qed.
+
+Lemma shape_fix_context_gen {ds ds' : mfixpoint} :
+  All2 (fun d d' => fix_shape d = fix_shape d') ds ds' ->
+  forall k, mapi_rec (fun i d => vass (dname d) (dsort d) (lift0 i (dtype d))) ds k
+          = mapi_rec (fun i d => vass (dname d) (dsort d) (lift0 i (dtype d))) ds' k.
+Proof.
+  induction 1 as [|d d' ds ds' e all ih]; intro k; cbn; [reflexivity|].
+  unfold fix_shape in e.
+  pose proof (ename := f_equal (fun x => x.1.1.1) e).
+  pose proof (etype := f_equal (fun x => x.1.1.2) e).
+  pose proof (esort := f_equal (fun x => x.1.2) e).
+  cbn in ename, etype, esort.
+  rw ename etype esort. f_equal. exact (ih (S k)).
+Qed.
+
+Lemma shape_fix_context {ds ds' : mfixpoint} :
+  map fix_shape ds = map fix_shape ds' -> fix_context ds = fix_context ds'.
+Proof.
+  intro e. unfold fix_context, fix_context_gen. f_equal.
+  exact (shape_fix_context_gen (map_shape_All2 e) 0).
+Qed.
+
+(** What a definition's two judgements give: its type sorted at the sort the
+    definition stores, and its body under the block's context at the lifted
+    type. The lifted type's own sorting is the first one weakened, since
+    lifting does not touch a sort. *)
+Definition def_type_typing {Γ d}
+    (h : ∥ on_def_type (lift_typing1 (typing Σ)) Γ d ∥) :
+    ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥.
+Proof.
+  destruct h as [[_ (s0 & hA & e & _)]]. cbn in e. subst s0. exact (sq hA).
+Qed.
+
+Definition def_body_typing {Γ Δ d}
+    (h : ∥ on_def_body (lift_typing1 (typing Σ)) Δ Γ d ∥) :
+    ∥ typing Σ (Γ ,,, Δ) d.(dbody) (lift0 #|Δ| d.(dtype)) ∥.
+Proof. destruct h as [[hb _]]. exact (sq hb). Qed.
+
+Definition def_lifted_sorting {Γ Δ d}
+    (hbody : ∥ typing Σ (Γ ,,, Δ) d.(dbody) (lift0 #|Δ| d.(dtype)) ∥)
+    (htype : ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥) :
+    ∥ typing Σ (Γ ,,, Δ) (lift0 #|Δ| d.(dtype)) (tSort d.(dsort)) ∥.
+Proof.
+  destruct wfΣ as [w]. destruct hbody as [hb]. destruct htype as [h].
+  pose proof (hl := weakening_typing (wfΣ := w) (Γ := Γ) (Γ' := [])
+    (Γ'' := Δ) (typing_wf_local hb) h).
+  cbn in hl. exact (sq hl).
+Qed.
+
+(** A definition's comparison with itself but for the body: everything else is
+    settled by the two blocks having the same shape. *)
+Definition def_comparison {Γ Δ d d'}
+    (shape : fix_shape d = fix_shape d')
+    (htype : ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥)
+    (bodies : ∥ cumulSpec0 typing Σ (Γ ,,, Δ) Conv
+        d.(dbody) d'.(dbody) (lift0 #|Δ| d.(dtype)) ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
+      × cumulSpec0 typing Σ (Γ ,,, Δ) Conv d.(dbody) d'.(dbody)
+          (lift0 #|Δ| d.(dtype))
+      × d.(rarg) = d'.(rarg)
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort) ∥.
+Proof.
+  unfold fix_shape in shape.
+  pose proof (ename := f_equal (fun x => x.1.1.1) shape).
+  pose proof (etype := f_equal (fun x => x.1.1.2) shape).
+  pose proof (esort := f_equal (fun x => x.1.2) shape).
+  pose proof (erarg := f_equal (fun x => x.2) shape).
+  cbn in ename, etype, esort, erarg.
+  destruct htype as [h]. destruct bodies as [c]. apply sq.
+  refine (_, (c, (erarg, (_, _)))).
+  - rw -etype. exact (cumul_Refl typing Σ _ Conv _ _ h).
+  - unfold eq_binder_annot. now rw ename.
+  - rw -esort. reflexivity.
+Qed.
+
+(** The two certificates. Each node's own typing supplies its guard and the
+    well formedness of its block, neither of which travels along a
+    conversion, and the rule's conclusion is at the selected definition's
+    type, which [conv_retarget] reads where the caller wants it. *)
+Definition fix_conversion {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (ht : ∥ typing Σ Γ (tFix mfix idx) T ∥)
+    (hu : ∥ typing Σ Γ (tFix mfix' idx') T ∥)
+    (defs : ∥ cumul_mfixpoint (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+        (compare_sort Σ Conv) Γ mfix mfix' ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (tFix mfix idx) (tFix mfix' idx') T ∥.
+Proof.
+  subst idx'.
+  destruct wfΣ as [w]. destruct ht as [h]. destruct hu as [h'].
+  destruct defs as [cd].
+  destruct (inversion_tFix (wfΣ := w) h)
+    as [decl [wfΓ [guard [nth [types [bodies wff]]]]]].
+  destruct (inversion_tFix (wfΣ := w) h')
+    as [decl' [_ [guard' [_ [types' [bodies' wff']]]]]].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_Fix;
+    [exact nth|exact wfΓ|exact guard|exact guard'|exact types|exact bodies
+    |exact types'|exact bodies'|exact wff|exact wff'|exact cd].
+Qed.
+
+Definition cofix_conversion {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (ht : ∥ typing Σ Γ (tCoFix mfix idx) T ∥)
+    (hu : ∥ typing Σ Γ (tCoFix mfix' idx') T ∥)
+    (defs : ∥ cumul_mfixpoint (fun Γ0 t u A => cumulSpec0 typing Σ Γ0 Conv t u A)
+        (compare_sort Σ Conv) Γ mfix mfix' ∥) :
+    ∥ cumulSpec0 typing Σ Γ Conv (tCoFix mfix idx) (tCoFix mfix' idx') T ∥.
+Proof.
+  subst idx'.
+  destruct wfΣ as [w]. destruct ht as [h]. destruct hu as [h'].
+  destruct defs as [cd].
+  destruct (inversion_tCoFix (wfΣ := w) h)
+    as [decl [wfΓ [guard [nth [types [bodies wff]]]]]].
+  destruct (inversion_tCoFix (wfΣ := w) h')
+    as [decl' [_ [guard' [_ [types' [bodies' wff']]]]]].
+  apply sq. eapply (conv_retarget (wfΣ := w)); [|exact h].
+  eapply cumul_CoFix;
+    [exact nth|exact wfΓ|exact guard|exact guard'|exact types|exact bodies
+    |exact types'|exact bodies'|exact wff|exact wff'|exact cd].
+Qed.
+
+(** The two blocks' judgements, as the walk over the definitions consumes
+    them: the left block's types and bodies, and the right block's bodies read
+    in the LEFT block's context, which the shapes make the same. *)
+Definition fix_block_data {Γ mfix idx T}
+    (ht : ∥ typing Σ Γ (tFix mfix idx) T ∥) :
+    ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
+      × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tFix (wfΣ := w) h) as [_ [_ [_ [_ [types [bodies _]]]]]].
+  exact (sq (types, bodies)).
+Qed.
+
+Definition cofix_block_data {Γ mfix idx T}
+    (ht : ∥ typing Σ Γ (tCoFix mfix idx) T ∥) :
+    ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
+      × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ∥.
+Proof.
+  destruct wfΣ as [w]. destruct ht as [h].
+  destruct (inversion_tCoFix (wfΣ := w) h) as [_ [_ [_ [_ [types [bodies _]]]]]].
+  exact (sq (types, bodies)).
+Qed.
+
+Definition fix_block_data_at {Γ mfix idx idx' T} (eidx : idx' = idx)
+    (hu : ∥ typing Σ Γ (tFix mfix idx') T ∥) :
+    ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
+      × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ∥.
+Proof. subst idx'. exact (fix_block_data hu). Qed.
+
+Definition cofix_block_data_at {Γ mfix idx idx' T} (eidx : idx' = idx)
+    (hu : ∥ typing Σ Γ (tCoFix mfix idx') T ∥) :
+    ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) mfix
+      × All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix ∥.
+Proof. subst idx'. exact (cofix_block_data hu). Qed.
+
+(** The right block's bodies, read in the left block's context and at the left
+    block's types, which is what the shapes buy. *)
+Definition block_bodies_moved {Γ mfix mfix'}
+    (shapes : map fix_shape mfix = map fix_shape mfix')
+    (bodies : ∥ All (on_def_body (lift_typing1 (typing Σ))
+        (fix_context mfix') Γ) mfix' ∥) :
+    ∥ All (on_def_body (lift_typing1 (typing Σ)) (fix_context mfix) Γ) mfix' ∥.
+Proof. rw (shape_fix_context shapes). exact bodies. Qed.
+
+(** The right definition's body, read at the LEFT definition's type, which the
+    two shapes make the same term. *)
+Definition body_type_moved {Γ types d d'} (shape : fix_shape d = fix_shape d')
+    (h : ∥ typing Σ (Γ ,,, types) d'.(dbody) (lift0 #|types| d'.(dtype)) ∥) :
+    ∥ typing Σ (Γ ,,, types) d'.(dbody) (lift0 #|types| d.(dtype)) ∥.
+Proof.
+  unfold fix_shape in shape.
+  pose proof (etype := f_equal (fun x => x.1.1.2) shape). cbn in etype.
+  rw etype. exact h.
+Qed.
+
+Definition head_squash {A : Type} {P : A -> Type} {x l}
+    (h : ∥ All P (x :: l) ∥) : ∥ P x ∥ × ∥ All P l ∥.
+Proof. destruct h as [h]. depelim h. exact (sq p, sq h). Qed.
 
 (** ** Constants
 
