@@ -168,6 +168,15 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
     cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
     ind_telescope md id inst' = ind_telescope md id inst ->
     conversion_view Γ A t u
+(** Two saturated constructor nodes of the same constructor, walked along its
+    own telescope: the block's parameters and the constructor's arguments. *)
+| ViewConstruct : forall ind k inst args ind' k' inst' args' md id cd,
+    t = tConstruct ind k inst args -> u = tConstruct ind' k' inst' args' ->
+    ind' = ind -> k' = k ->
+    declared_constructor Σ (ind, k) md id cd ->
+    cmp_universe_instance (compare_universe Σ Conv) inst inst' ->
+    cstr_telescope ind md cd inst' = cstr_telescope ind md cd inst ->
+    conversion_view Γ A t u
 | ViewDeep : conversion_view Γ A t u.
 Arguments ViewReflexive {Γ A t u} _.
 Arguments ViewProof {Γ A t u} _.
@@ -181,6 +190,7 @@ Arguments ViewApp {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewProd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewConstruct {Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {Γ A t u}.
 
 Definition shape_view Γ A t u : conversion_view Γ A t u :=
@@ -251,6 +261,24 @@ Proof.
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
+(** Two constructor nodes descend if they name the same constructor of the same
+    declared block and carry the same instance. *)
+Definition congruence_construct Γ A ind k inst args ind' k' inst' args' :
+    conversion_view Γ A
+      (tConstruct ind k inst args) (tConstruct ind' k' inst' args').
+Proof.
+  destruct (eq_dec ind' ind) as [family|]; [|exact ViewDeep].
+  destruct (eq_dec k' k) as [index|]; [|exact ViewDeep].
+  destruct (eq_dec inst' inst) as [instances|]; [|exact ViewDeep].
+  destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact ViewDeep].
+  destruct (nth_error id.(ind_ctors) k) as [cd|] eqn:ctor; [|exact ViewDeep].
+  refine (ViewConstruct ind k inst args ind' k' inst' args' md id cd
+    eq_refl eq_refl family index _ (instance_comparison_refl instances)
+    (f_equal (fun i => cstr_telescope ind md cd i) instances)).
+  split; [|exact ctor].
+  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 Definition congruence_view Γ A t u : conversion_view Γ A t u :=
   match t as t0, u as u0 return conversion_view Γ A t0 u0 with
   | tApp na sA sB dom cod f a, tApp na' sA' sB' dom' cod' f' a' =>
@@ -259,6 +287,8 @@ Definition congruence_view Γ A t u : conversion_view Γ A t u :=
       congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod'
   | tInd ind inst args, tInd ind' inst' args' =>
       congruence_ind Γ A ind inst args ind' inst' args'
+  | tConstruct ind k inst args, tConstruct ind' k' inst' args' =>
+      congruence_construct Γ A ind k inst args ind' k' inst' args'
   | t0, u0 => shape_view Γ A t0 u0
   end.
 
@@ -268,8 +298,10 @@ Definition congruence_view Γ A t u : conversion_view Γ A t u :=
     convert exactly when their fields do, which is what the deep checker
     decides for the pair itself; expanding them instead would send one deep
     check per field where one for the pair would do. So the view asks for a
-    constructor on a side, which is the case the expansion settles: the other
-    side's projections meet the constructor's fields by iota. *)
+    constructor on EXACTLY one side, which is the case the expansion settles:
+    that side's projections meet the constructor's fields by iota. Two
+    constructor nodes need no expansion either, since the constructor
+    congruence compares their fields directly. *)
 Definition record_side (v : term) : bool :=
   match v with tConstruct _ _ _ _ => true | _ => false end.
 
@@ -278,7 +310,7 @@ Definition record_side (v : term) : bool :=
 Definition record_view Γ ind inst args t u :
     conversion_view Γ (tInd ind inst args) t u.
 Proof.
-  destruct (record_side t || record_side u) eqn:expandable;
+  destruct (xorb (record_side t) (record_side u)) eqn:expandable;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
   destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
@@ -556,7 +588,9 @@ Proof.
      left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
     |ind inst args md id cd type_eq declared record
     |ind inst args ind' inst' args' md id left_eq right_eq family declared
-     instances telescopes|].
+     instances telescopes
+    |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
+     declared instances telescopes|].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
@@ -700,6 +734,22 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess
         (ind_conversion wfΣ family declared ht hu instances walk)).
+  - (* congruence: walk the two constructor nodes' arguments *)
+    destruct budget as [|budget].
+    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + subst t u.
+      destruct (isconv_args Γ
+        (fun a b B sB ha hb hBs =>
+           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
+        (S #|List.rev (cstr_telescope ind md cd inst)|)
+        (List.rev (cstr_telescope ind md cd inst)) args args'
+        (map_squash snd (construct_node_data wfΣ declared ht))
+        (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
+           (map_squash snd (construct_right_data wfΣ family index declared hu)))
+        (construct_telescope_sorted wfΣ declared ht)) as [walk|];
+        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+      exact (ConvSuccess
+        (construct_conversion wfΣ family index declared ht hu instances walk)).
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
@@ -841,4 +891,5 @@ Arguments ViewApp {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 Arguments ViewProd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewRecord {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _.
 Arguments ViewInd {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _.
+Arguments ViewConstruct {cf Σ Γ A t u} _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _.
 Arguments ViewDeep {cf Σ Γ A t u}.
