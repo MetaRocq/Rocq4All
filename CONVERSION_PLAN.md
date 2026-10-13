@@ -561,9 +561,12 @@ loop still reconstructs the full term after each step. Keeping the zipper
 across successive steps and deriving application annotations from the
 telescope remain to be done. Keep fuel as the measure.
 
-**M4, shrink the fallback.** Once M1 to M3 are in, `ViewDeep` should be
-reachable only when the heads genuinely differ and a delta or iota step is
-needed, which is the one place a normal form is still a reasonable answer.
+**M4, shrink the fallback.** A finite `isconv_view_at` budget necessarily
+falls back even on matching heads when it reaches zero. Removing that case
+requires a well-founded conversion loop, for example one measured by the
+accessibility evidence already used for normalization. Until then, the
+fallback remains part of the total decision procedure, including when a
+component comparison fails and conversion might still succeed by reduction.
 Inductive and constructor congruence now also accepts distinct universe
 instances when the environment equates them and their instantiated telescopes
 are syntactically equal; tests exercise both paths.
