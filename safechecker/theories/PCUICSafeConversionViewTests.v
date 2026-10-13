@@ -20,11 +20,27 @@ Definition view_zeta := tLetIn view_name Sort.type1
 Section ComputationalViews.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 Definition head_target Γ t := option_map (fun r => r.π1) (shallow_head_step (Σ := Σ) Γ t).
+Definition head_batch_target fuel Γ t :=
+  option_map (fun r => r.π1) (shallow_head_steps (Σ := Σ) fuel Γ t).
 
 Example beta_head_target Γ : head_target Γ view_beta = Some (tRel 0).
 Proof. reflexivity. Qed.
 
 Example zeta_head_target Γ : head_target Γ view_zeta = Some (tRel 0).
+Proof. reflexivity. Qed.
+
+Example two_head_steps_one_search Γ :
+  head_batch_target 2 Γ
+    (tLetIn view_name Sort.type1 view_beta (tSort Sort.type0)
+      (tRel 0) (tSort Sort.type0)) = Some (tRel 0).
+Proof. reflexivity. Qed.
+
+Example two_head_steps_under_one_frame Γ p :
+  head_batch_target 2 Γ
+    (tProj p [] [] Sort.type0
+      (tLetIn view_name Sort.type1 view_beta (tSort Sort.type0)
+        (tRel 0) (tSort Sort.type0))) =
+    Some (tProj p [] [] Sort.type0 (tRel 0)).
 Proof. reflexivity. Qed.
 
 Example lambda_body_is_not_normalized Γ :
@@ -89,6 +105,16 @@ Example beta_left_skips_normalization
     (ht : ∥ typing Σ Γ view_beta A ∥) (hu : ∥ typing Σ Γ (tRel 0) A ∥)
     (hAs : ∥ typing Σ Γ A (tSort Sort.type1) ∥) :
   conversion_answer (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example two_head_steps_use_one_budget
+    (ht : ∥ typing Σ Γ
+      (tLetIn view_name Sort.type1 view_beta (tSort Sort.type0)
+        (tRel 0) (tSort Sort.type0)) A ∥)
+    (hu : ∥ typing Σ Γ (tRel 0) A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
 Example beta_right_skips_normalization

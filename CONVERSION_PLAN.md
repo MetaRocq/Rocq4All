@@ -556,10 +556,16 @@ evaluating its arbitrary deep normalizer.
 
 **M3, a spine machine. IN PROGRESS.** `shallow_head_step_at` now searches with
 an explicit zipper of application, projection and case frames, and
-`lift_frames_step` lifts a certified redex through those frames. The conversion
-loop still reconstructs the full term after each step. Keeping the zipper
-across successive steps and deriving application annotations from the
-telescope remain to be done. Keep fuel as the measure.
+`lift_frames_step` lifts a certified redex through those frames.
+`shallow_head_steps_at` keeps the same frames across consecutive syntactic
+head contractions and packages their certificates as one `whred` derivation.
+The conversion view uses this batch and its soundness follows from
+`comp_whred_comparison_sound`. The small computation tests cover two steps
+at the root and under a projection frame. A contraction that exposes a redex
+in a surrounding frame starts another search; the full term is still rebuilt
+for each contraction's certificate. Deriving application annotations from
+the telescope and a persistent ascent through frames remain to be done.
+Keep fuel as the measure.
 
 **M4, shrink the fallback.** A finite `isconv_view_at` budget necessarily
 falls back even on matching heads when it reaches zero. Removing that case
