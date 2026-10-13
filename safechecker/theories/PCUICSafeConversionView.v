@@ -3,7 +3,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Conversion by a view and shallow reduction
 
     Reflexivity and SProp proof irrelevance conclude immediately. Otherwise
-    the view exposes a computational head step on either side. The shallow
+    the view exposes certified computational head steps on either side. The shallow
     budget bounds this optimization; exhausting it invokes the complete deep
     checker and never reports non-conversion by itself. *)
 From MetaRocq.Utils Require Import utils.
@@ -16,7 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect PCUICEqua
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
-  PCUICNormalInjectivity PCUICComputationalNormalSound.
+  PCUICNormalInjectivity PCUICComputationalNormalSound PCUICComputationalNormalComparison.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
@@ -166,11 +166,66 @@ Definition shallow_head_step Γ (t : term) :
     option ({ u : term & shallow_step Γ t u }) :=
   shallow_head_step_at Γ [] t.
 
+(** Keep the frame stack while several direct head redexes are contracted at
+    the same focus.  The fuel counts contractions, not searches down the
+    spine.  If a contraction exposes a redex in a surrounding frame, the
+    caller can start another search on the resulting term. *)
+Fixpoint shallow_direct_steps_at (fuel : nat) Γ (frames : list shallow_frame)
+    (t : term) :
+    option ({ u : term & whred Σ Γ (plug_frames frames t) u }) :=
+  match fuel with
+  | 0 => None
+  | S fuel =>
+      match direct_head_step Γ t with
+      | None => None
+      | Some (existT t' step) =>
+          match lift_frames_step Γ frames step with
+          | None => None
+          | Some lifted =>
+              match (match t' with
+                     | tLetIn _ _ _ _ _ _ => shallow_direct_steps_at fuel Γ frames t'
+                     | tApp _ _ _ _ _ (tLambda _ _ _ _ _ _) _ =>
+                         shallow_direct_steps_at fuel Γ frames t'
+                     | _ => None
+                     end) with
+              | Some (existT u rest) =>
+                  Some (existT _ u
+                    (dn_red_step Σ Γ _ _ _ lifted.(shallow_derivation) rest))
+              | None => Some (existT _ (plug_frames frames t')
+                  (dn_red_step Σ Γ _ _ _ lifted.(shallow_derivation)
+                    (dn_red_refl Σ Γ _)))
+              end
+          end
+      end
+  end.
+
+Fixpoint shallow_head_steps_at (fuel : nat) Γ (frames : list shallow_frame)
+    (t : term) {struct t} :
+    option ({ u : term & whred Σ Γ (plug_frames frames t) u }) :=
+  match shallow_direct_steps_at fuel Γ frames t with
+  | Some result => Some result
+  | None =>
+      match t as t0 return
+          option ({ u : term & whred Σ Γ (plug_frames frames t0) u }) with
+      | tApp na sA sB A B f a =>
+          shallow_head_steps_at fuel Γ (ShallowApp na sA sB A B a :: frames) f
+      | tProj p inst pars s c =>
+          shallow_head_steps_at fuel Γ (ShallowProj p inst pars s :: frames) c
+      | tCase ci p c brs =>
+          shallow_head_steps_at fuel Γ (ShallowCase ci p brs :: frames) c
+      | _ => None
+      end
+  end.
+
+Definition shallow_head_steps fuel Γ (t : term) :
+    option ({ u : term & whred Σ Γ t u }) :=
+  shallow_head_steps_at fuel Γ [] t.
+
 Inductive conversion_view (Γ : context) (A t u : term) : Type :=
 | ViewReflexive : t = u -> conversion_view Γ A t u
 | ViewProof : ∥ is_irrelevant typing Σ Γ A ∥ -> conversion_view Γ A t u
-| ViewReduceLeft : forall t', shallow_step Γ t t' -> conversion_view Γ A t u
-| ViewReduceRight : forall u', shallow_step Γ u u' -> conversion_view Γ A t u
+| ViewReduceLeft : forall t', whred Σ Γ t t' -> conversion_view Γ A t u
+| ViewReduceRight : forall u', whred Σ Γ u u' -> conversion_view Γ A t u
 (** Projection of a constructor, which the shallow step relation cannot carry:
     its specification premise is the projected argument's typing, a [Type] that
     the squashed [wf Σ] cannot yield and that the step record would have to
@@ -639,12 +694,12 @@ Definition iota_view Γ A t u : conversion_view Γ A t u :=
     | None => eta_view Γ A t u end
   end.
 
-(** A head step first, as a kernel does: congruence is for terms that are
+(** Head steps first, as a kernel does: congruence is for terms that are
     stuck, and a redex is cheaper to reduce than to decompose. *)
 Definition reduction_steps_view Γ A t u : conversion_view Γ A t u :=
-  match shallow_head_step Γ t with
+  match shallow_head_steps 8 Γ t with
   | Some (existT t' h) => ViewReduceLeft t' h
-  | None => match shallow_head_step Γ u with
+  | None => match shallow_head_steps 8 Γ u with
     | Some (existT u' h) => ViewReduceRight u' h
     | None => iota_view Γ A t u end
   end.
@@ -711,6 +766,13 @@ Proof.
   pose proof (ComputationalSoundness.normal_derivation_elementary_reduction_sound
     wfΣ hInj _ h.(shallow_derivation) h.(shallow_elementary) A ht) as hc.
   exact ((cumul_typing wfΣ _ _ _ _ _ hc).2, hc).
+Defined.
+
+Definition shallow_steps_sound {Γ t u A} (h : whred Σ Γ t u)
+    (ht : ∥ typing Σ Γ t A ∥) :
+    ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+  sq. exact (ComputationalComparison.comp_whred_comparison_sound wfΣ hInj h ht).
 Defined.
 
 (** Sorts compare directly under the universe constraints at the canonical
@@ -1171,7 +1233,7 @@ Proof.
   - apply ConvSuccess. sq. apply cumul_PI; assumption.
   - destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
-    + pose proof (hstep := shallow_step_sound step ht).
+    + pose proof (hstep := shallow_steps_sound step ht).
       destruct (isconv_view_at budget normalize _ _ _ _ _
         (map_squash fst hstep) hu hAs) as [yes|e no].
       * apply ConvSuccess. sq.
@@ -1184,7 +1246,7 @@ Proof.
         now apply cumul_Sym.
   - destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
-    + pose proof (hstep := shallow_step_sound step hu).
+    + pose proof (hstep := shallow_steps_sound step hu).
       destruct (isconv_view_at budget normalize _ _ _ _ _
         ht (map_squash fst hstep) hAs) as [yes|e no].
       * apply ConvSuccess. sq.
