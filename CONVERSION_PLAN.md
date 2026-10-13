@@ -565,14 +565,22 @@ at the root and under a projection frame. A contraction that exposes a redex
 in a surrounding frame starts another search; the full term is still rebuilt
 for each contraction's certificate. Deriving application annotations from
 the telescope and a persistent ascent through frames remain to be done.
-Keep fuel as the measure.
+`isconv_term_view` now performs unbounded shallow head reduction on both inputs
+before entering the budgeted congruence loop. Its accessibility comes from
+`DeepNormalizationIn`: a nonproof deep normalization contains a weak-head
+reduction to a weak-head normal term with a deep-normal certificate. Step
+determinism makes every shallow step follow that terminating path. The
+transparent accessibility prefix preserves in-kernel computation without
+making its depth an algorithmic bound. A budget-zero test contracts twelve
+nested lets without calling the deep normalizer.
 
-**M4, shrink the fallback.** A finite `isconv_view_at` budget necessarily
-falls back even on matching heads when it reaches zero. Removing that case
-requires a well-founded conversion loop, for example one measured by the
-accessibility evidence already used for normalization. Until then, the
-fallback remains part of the total decision procedure, including when a
-component comparison fails and conversion might still succeed by reduction.
+**M4, shrink the fallback.** The public entry point no longer spends budget
+on its two initial weak-head reductions. Recursive congruence comparisons in
+`isconv_view_at` still have a finite budget and can fall back on matching
+heads when it reaches zero. Removing that case requires a well-founded
+comparison recursion covering both head steps and structural descent. Until
+then, the fallback remains part of the total decision procedure, including
+when a component comparison fails and conversion might still succeed by reduction.
 Inductive and constructor congruence now also accepts distinct universe
 instances when the environment equates them and their instantiated telescopes
 are syntactically equal; tests exercise both paths.
