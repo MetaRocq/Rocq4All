@@ -488,12 +488,9 @@ which is what the node records.
 
 Still falling to `ViewDeep`: a `tCase` whose two predicates
 differ in their INSTANCE or their SORT, which the view compares
-syntactically; two lets whose bodies or result types differ, for the reason
-just given; and record eta's dependent fields. Each of those
-three is now the SAME shape of work as the two sided walk, and each would
-consume the same bricks: `case_comparison_step` already takes its premises
-either way, a block's two contexts are related by the same substitution
-congruence, and a record's fields are a telescope like any other. The `SProp` case needs no congruence of its own: the
+syntactically; and two lets whose bodies or result types differ, for the
+reason just given. Dependent record fields now use the two sided telescope
+walk. The `SProp` case needs no congruence of its own: the
 recursion delivers each argument pair to `ViewProof` at its own type, which is
 how two of the five examples the measurement named are now settled.
 
@@ -506,13 +503,12 @@ and `wf_local_sorted_telescope` proves it for a declared telescope by
 induction on the LENGTH, since a substituted telescope is the same length but
 not a subterm.
 
-Two decisions the walk makes are worth recording, because both are places
-where a checker has to choose between generality and reduction. It declines a
-step whose two argument substitutions leave DIFFERENT tails, which is exactly
-a later declaration's type depending on this argument; and it asks for the two
-instances to be SYNTACTICALLY equal, since deciding the comparison modulo the
-constraints would not give the equality of the two telescopes that the walk
-needs. Both decline into the fallback.
+The initial one-sided walk declined when two substitutions left different
+tails. The current `isconv_prefix` carries both substitutions and handles
+that dependent case, including record fields. Inductive and constructor
+views accept instances equal under constraints when their instantiated
+telescopes are syntactically equal. If the telescopes differ, the view still
+uses the fallback.
 
 One trap, found the hard way and worth not rediscovering: `eq_dec` on a
 `context` does not reduce. Its `ReflectEq context_decl` instance closes the
@@ -543,32 +539,20 @@ consequence is that only a redex at the TOP of a side is recognized; one under
 a spine would have to go through the step record.
 
 Then `ViewRecord`, keyed on the type's inductive being a declared record, so a
-record with no fields is covered: the walk over its projections is empty and
-the two expansions are the same constructor node.
+record with no fields is covered. Both eta expansions are `tConstruct` nodes.
+`record_eta_instantiation` supplies each expansion's typing along the full
+constructor telescope. `isconv_telescope` compares the two argument lists,
+carrying the conversion of earlier fields into later field types. The resulting
+walk is passed directly to `cumul_Construct` and then `cumul_η_record`.
 
-Last, the two expansions are `tConstruct` nodes, which the plan read as needing
-a constructor congruence. It does not: `cumul_ctx_inst_of_All2` builds the
-telescope walk out of the LEFT list's `ctx_inst` and a pairwise comparison, and
-`record_eta_instantiation` supplies that walk, so the fields' comparisons are
-all `cumul_Construct` needs. The two expansions share the parameters and the
-instance, which the rule fixes to the type's, so the parameters compare by
-reflexivity.
+The view expands against a constructor: the other side's projections then meet
+the constructor's fields by iota. It also expands two stuck values of a record
+with no fields, where eta settles the pair without recursive field checks.
+For records with fields, two stuck values still go to the deep checker so a
+failed comparison does not spend one deep check per field.
 
-The view asks for a constructor on one side. Two STUCK record values convert
-exactly when their fields do, which is what one deep check on the pair
-decides, so expanding them would spend one deep check per field where one for
-the pair would do. Against a constructor the expansion pays: the other side's
-projections meet the constructor's fields by iota, which is what the new
-reduction is for.
-
-One case is declined rather than wrong: a field whose two instantiated types
-differ, which happens exactly when the field's type depends on the scrutinee.
-There the two sides' types are related by the EARLIER fields' conversions, and
-the walk does not carry that relation, so the view hands the pair to the deep
-checker. Fields with independent types, and the first field of any record, are
-unaffected. Lifting the restriction means a two-sided version of
-`projection_prefix_conv_subslet2`, which relates the prefixes of two
-scrutinees' projections instead of one scrutinee's at two instances.
+The dependent two-field record test checks that this path answers without
+evaluating its arbitrary deep normalizer.
 
 **M3, a spine machine. IN PROGRESS.** `shallow_head_step_at` now searches with
 an explicit zipper of application, projection and case frames, and
