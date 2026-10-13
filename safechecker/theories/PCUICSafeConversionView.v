@@ -3,9 +3,10 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 (** * Conversion by a view and shallow reduction
 
     Reflexivity and SProp proof irrelevance conclude immediately. Otherwise
-    the view exposes certified computational head steps on either side. The shallow
-    budget bounds this optimization; exhausting it invokes the complete deep
-    checker and never reports non-conversion by itself. *)
+    the view exposes certified computational head steps on either side. The
+    public entry point first reduces both heads using accessibility from deep
+    normalization. Its structural comparison budget bounds recursive
+    congruence; exhaustion invokes the complete deep checker. *)
 From MetaRocq.Utils Require Import utils.
 From Equations Require Import Equations.
 From MetaRocq.Common Require Import config Universes.
@@ -16,16 +17,119 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICReflect PCUICEqua
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
-  PCUICNormalInjectivity PCUICComputationalNormalSound PCUICComputationalNormalComparison.
+  PCUICNormalInjectivity PCUICComputationalNormalSound PCUICComputationalNormalComparison
+  PCUICDeepNormalDeterminism PCUICNormalComplete PCUICComputationalNormalCertification.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
+From Stdlib Require Import Init.Wf.
 
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
+Module C := TypingCertificates.
 
 Section Views.
 Context {cf : checker_flags} {Σ : global_env_ext}.
+
+(** The nonproof normalization constructor exposes a weak-head reduction and
+    leaves a deep normalization certificate at its weak-head endpoint. *)
+Lemma deep_normal_head_certificate {Γ t n A nA s}
+    (normal : deep_normal Σ Γ t n A nA s)
+    (nonproof : Sort.is_sprop s = false) :
+    {u : term & whred Σ Γ t u * whnf Σ Γ u *
+      {A' : term & deep_normal_whnf Σ Γ u n A' nA s}}.
+Proof.
+  unfold deep_normal in normal. depelim normal; [|discriminate nonproof].
+  match goal with
+  | h : normal_derivation Σ (nj_red_term _ _ _ _ _) |- _ =>
+      depelim h
+  end.
+  exists t'. split; [split; [exact normal2_1|exact normal2_2]|].
+  exists A'. exact normal3.
+Defined.
+
+(** Determinism and the impossibility of stepping from a weak-head normal
+    form turn any certified terminating path into accessibility for every
+    computational weak-head step from its source. *)
+Definition weak_head_accessibility_statement (j : normalization_judgment) :
+    Type :=
+  match j with
+  | nj_red Γ t u => whnf Σ Γ u ->
+      Acc (fun x y => inhabited (whred1 Σ Γ y x)) t
+  | _ => unit
+  end.
+
+Lemma normal_derivation_weak_head_accessible (wfΣ : wf Σ) j
+    (h : normal_derivation Σ j) : weak_head_accessibility_statement j.
+Proof.
+  induction h; cbn [weak_head_accessibility_statement] in *; try exact tt.
+  - intro normal. constructor. intros successor [step].
+    exfalso. exact (PCUICDeepNormalDeterminism.deep_whnf_nostep wfΣ normal step).
+  - intro normal. constructor. intros successor [step].
+    pose proof (PCUICDeepNormalDeterminism.weak_head_step_unique
+      wfΣ _ _ _ _ h1 step) as same.
+    subst successor. exact (IHh2 normal).
+Qed.
+
+Lemma deep_normal_weak_head_accessible (wfΣ : wf Σ) {Γ t n A nA s}
+    (normal : deep_normal Σ Γ t n A nA s)
+    (nonproof : Sort.is_sprop s = false) :
+    Acc (fun x y => inhabited (whred1 Σ Γ y x)) t.
+Proof.
+  destruct (deep_normal_head_certificate normal nonproof)
+    as [u [[red head] [A' deep]]].
+  exact (normal_derivation_weak_head_accessible wfΣ _ red head).
+Qed.
+
+(** The same accessibility can be obtained from the assumed certified
+    normalization, without calling the computational normalizer. *)
+Definition certified_weak_head_accessibility_statement (j : C.normalization_judgment) :
+    Type :=
+  match j with
+  | C.nj_red Γ t u => C.whnf Σ Γ u ->
+      Acc (fun x y => inhabited (C.whred1 Σ Γ y x)) t
+  | _ => unit
+  end.
+
+Lemma certified_derivation_weak_head_accessible
+    (wfΣ : wf Σ) (hNorm : C.DeepNormalizationIn Σ)
+    (hInj : Property1 Σ) j (h : C.certified_derivation Σ j) :
+    certified_weak_head_accessibility_statement j.
+Proof.
+  induction h; cbn [certified_weak_head_accessibility_statement] in *;
+    try exact tt.
+  - intro normal. constructor. intros successor [step].
+    exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj normal step).
+  - intro normal. constructor. intros successor [step].
+    pose proof (PCUICNormalComplete.weak_head_step_unique wfΣ _ _ _ _ h1 step)
+      as same.
+    subst successor. exact (IHh2 normal).
+Qed.
+
+Lemma certified_deep_normal_head {Γ t n A nA s}
+    (normal : C.deep_normal Σ Γ t n A nA s)
+    (nonproof : Sort.is_sprop s = false) :
+    {u : term & C.whred Σ Γ t u * C.whnf Σ Γ u}.
+Proof.
+  unfold C.deep_normal in normal. depelim normal; [|discriminate nonproof].
+  match goal with
+  | h : C.certified_derivation Σ (C.nj_red_term _ _ _ _ _) |- _ =>
+      depelim h
+  end.
+  exists t'. split; assumption.
+Defined.
+
+Lemma certified_normal_weak_head_accessible
+    (wfΣ : wf Σ) (hNorm : C.DeepNormalizationIn Σ)
+    (hInj : Property1 Σ) {Γ t A s}
+    (typed : typing Σ Γ t A) (sorted : typing Σ Γ A (tSort s))
+    (nonproof : Sort.is_sprop s = false) :
+    Acc (fun x y => inhabited (C.whred1 Σ Γ y x)) t.
+Proof.
+  destruct (C.deep_type_normalization_in typed sorted) as [nA [n normal]].
+  destruct (certified_deep_normal_head normal nonproof) as [u [red head]].
+  exact (certified_derivation_weak_head_accessible wfΣ hNorm hInj _ red head).
+Qed.
 
 (** Computational evidence for a shallow step, with the residual condition
     used by the existing reduction soundness theorem. No typing is stored. *)
@@ -768,6 +872,35 @@ Proof.
   exact ((cumul_typing wfΣ _ _ _ _ _ hc).2, hc).
 Defined.
 
+(** This reducer consumes accessibility derived from certified deep
+    normalization. Its execution follows only the shallow step search; the
+    accessibility proof and the certified conversion premises are erased. *)
+Definition typed_head_step_rel Γ A (x y : term) : Prop :=
+  inhabited (C.whred1 Σ Γ y x) /\ inhabited (typing Σ Γ x A).
+
+Fixpoint shallow_head_closure_certified {Γ t A}
+    (typed : ∥ typing Σ Γ t A ∥)
+    (accessible : Acc (typed_head_step_rel Γ A) t)
+    {struct accessible} :
+    { u : term & whred Σ Γ t u * ∥ typing Σ Γ u A ∥ *
+      (shallow_head_step Γ u = None) }.
+Proof.
+  destruct accessible as [later].
+  destruct (shallow_head_step Γ t) as [[u step]|] eqn:computed.
+  - pose (next_typed := map_squash fst (shallow_step_sound step typed)).
+    assert (certified : typed_head_step_rel Γ A u t).
+    { split.
+      - sq. constructor. exact
+        (ComputationalCertification.computational_derivation_certification
+          wfΣ hInj step.(shallow_derivation) A typed).
+      - destruct next_typed as [next]. constructor. exact next. }
+    destruct (@shallow_head_closure_certified Γ u A next_typed (later u certified))
+      as [v [[red typed_v] stopped]].
+    exists v. split; [split|]; [|exact typed_v|exact stopped].
+    exact (dn_red_step Σ Γ t u v step.(shallow_derivation) red).
+  - exists t. split; [split|]; [apply dn_red_refl|exact typed|exact computed].
+Defined.
+
 Definition shallow_steps_sound {Γ t u A} (h : whred Σ Γ t u)
     (ht : ∥ typing Σ Γ t A ∥) :
     ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥.
@@ -801,6 +934,40 @@ Defined.
 
 Context (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+
+Lemma certified_weak_head_accessible_sq {Γ t A s}
+    (typed : ∥ typing Σ Γ t A ∥)
+    (sorted : ∥ typing Σ Γ A (tSort s) ∥)
+    (nonproof : Sort.is_sprop s = false) :
+    Acc (fun x y => inhabited (C.whred1 Σ Γ y x)) t.
+Proof.
+  sq. exact (certified_normal_weak_head_accessible
+    wfΣ hNorm hInj typed sorted nonproof).
+Qed.
+
+Lemma typed_head_accessible_from_cert Γ A t
+    (accessible : Acc (fun x y => inhabited (C.whred1 Σ Γ y x)) t) :
+    Acc (typed_head_step_rel Γ A) t.
+Proof.
+  induction accessible as [t earlier ih]. constructor.
+  intros u [step typed]. exact (ih u step).
+Qed.
+
+Lemma typed_head_well_founded Γ A s
+    (sorted : ∥ typing Σ Γ A (tSort s) ∥)
+    (nonproof : Sort.is_sprop s = false) :
+    well_founded (typed_head_step_rel Γ A).
+Proof.
+  intro t. constructor. intros u [step [typed]].
+  exact (typed_head_accessible_from_cert Γ A u
+    (certified_weak_head_accessible_sq (sq typed) sorted nonproof)).
+Qed.
+
+Definition transparent_typed_head_accessible Γ A s
+    (sorted : ∥ typing Σ Γ A (tSort s) ∥)
+    (nonproof : Sort.is_sprop s = false) t :
+    Acc (typed_head_step_rel Γ A) t :=
+  Acc_intro_generator 1000 (typed_head_well_founded Γ A s sorted nonproof) t.
 
 (** Retain the caller's translated terms in error reports after head reduction. *)
 Definition original_error t u (e : conversion_error) : conversion_error :=
@@ -1611,6 +1778,45 @@ Proof.
   - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
 Defined.
 
+(** Shallow head reduction consumes accessibility from certified
+    normalization. The remaining budget belongs to structural congruence;
+    no numeric bound limits the weak-head reduction on either input. *)
+Definition isconv_view_head_unbounded (budget : nat)
+    (normalize : normalization_function (Σ := Σ))
+    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥)
+    (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+Proof.
+  destruct (Sort.is_sprop s) eqn:proof_sort.
+  - exact (isconv_view_at budget normalize ht hu hAs).
+  - destruct (shallow_head_closure_certified ht
+      (transparent_typed_head_accessible Γ A s hAs proof_sort t))
+      as [t' [[red_t ht'] stopped_t]].
+    destruct (shallow_head_closure_certified hu
+      (transparent_typed_head_accessible Γ A s hAs proof_sort u))
+      as [u' [[red_u hu'] stopped_u]].
+    destruct (isconv_view_at budget normalize ht' hu' hAs) as [yes|e no].
+    + pose proof (left := shallow_steps_sound red_t ht).
+      pose proof (right := shallow_steps_sound red_u hu).
+      apply ConvSuccess. sq.
+      eapply cumul_Trans;
+        [exact (typing_closed_context (wfΣ := wfΣ) ht)|exact left.2|].
+      eapply cumul_Trans;
+        [exact (typing_closed_context (wfΣ := wfΣ) ht')|exact yes|].
+      now apply cumul_Sym.
+    + pose proof (left := shallow_steps_sound red_t ht).
+      pose proof (right := shallow_steps_sound red_u hu).
+      refine (ConvError (original_error t u e) _).
+      intro converted. apply no. sq.
+      eapply cumul_Trans;
+        [exact (typing_closed_context (wfΣ := wfΣ) ht')| |].
+      * now apply cumul_Sym.
+      * eapply cumul_Trans;
+          [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact converted|exact right.2].
+Defined.
+
 (** Check reflexivity even before asking typing validity for the type's sort. *)
 (** The sort of the common type is supplied by the caller: reading it off a
     typing derivation would make that derivation computational. *)
@@ -1621,7 +1827,7 @@ Definition isconv_term_view (budget : nat) (normalize : normalization_function (
 Proof.
   destruct (eq_dec t u) as [same|different].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
-  - exact (isconv_view_at budget normalize ht hu hAs).
+  - exact (isconv_view_head_unbounded budget normalize ht hu hAs).
 Defined.
 
 Definition isconv_template_view (budget : nat) (normalize : normalization_function (Σ := Σ))

@@ -48,10 +48,12 @@ normalize binder bodies, arguments, domains or codomains. Cases, fixpoints,
 constructor projection, structural congruence and transported sort types currently
 use the deep fallback when earlier checks do not conclude.
 
-The budget bounds shallow reduction, so this optimization needs no additional
-termination assumption. Even at zero budget, reflexivity, proof irrelevance and
-sort comparison can succeed directly. Exhaustion invokes deep comparison;
-it does not reject. `isconv_term_view_iff` and `isconv_template_view_iff` prove
+The public entry point reduces both input heads without a numeric limit, using
+accessibility derived from `DeepNormalizationIn`. Its finite budget still bounds
+recursive congruence comparisons. Even at zero budget, reflexivity, proof
+irrelevance and completed head reduction can succeed directly. Exhaustion
+invokes deep comparison; it does not reject. `isconv_term_view_iff` and
+`isconv_template_view_iff` prove
 correctness, `isconv_term_view_agrees` proves agreement with the deep checker, and
 `isconv_term_view_budget_independent` proves that changing the budget cannot
 change the boolean verdict. Errors retain the original translated input terms.

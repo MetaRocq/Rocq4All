@@ -17,6 +17,13 @@ Definition view_beta := tApp view_name Sort.type1 Sort.type1
 Definition view_zeta := tLetIn view_name Sort.type1
   (tRel 0) (tSort Sort.type0) (tRel 0) (tSort Sort.type0).
 
+Fixpoint view_nested_lets (n : nat) : term :=
+  match n with
+  | 0 => tSort Sort.type0
+  | S n => tLetIn view_name (Sort.super Sort.type1) (tSort Sort.type0)
+      (tSort Sort.type1) (view_nested_lets n) (tSort Sort.type1)
+  end.
+
 Section ComputationalViews.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 Definition head_target Γ t := option_map (fun r => r.π1) (shallow_head_step (Σ := Σ) Γ t).
@@ -105,6 +112,24 @@ Example beta_left_skips_normalization
     (ht : ∥ typing Σ Γ view_beta A ∥) (hu : ∥ typing Σ Γ (tRel 0) A ∥)
     (hAs : ∥ typing Σ Γ A (tSort Sort.type1) ∥) :
   conversion_answer (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example unbounded_beta_left_skips_normalization
+    (ht : ∥ typing Σ [vass view_name Sort.type1 (tSort Sort.type0)] view_beta A ∥)
+    (hu : ∥ typing Σ [vass view_name Sort.type1 (tSort Sort.type0)] (tRel 0) A ∥)
+    (hAs : ∥ typing Σ [vass view_name Sort.type1 (tSort Sort.type0)]
+      A (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_term_view wfΣ hInj hNorm hComparison 0 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example unbounded_twelve_zeta_steps_with_zero_budget
+    (ht : ∥ typing Σ [] (view_nested_lets 12) (tSort Sort.type1) ∥)
+    (hu : ∥ typing Σ [] (tSort Sort.type0) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing Σ [] (tSort Sort.type1)
+      (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison 0 normalize
+    ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
 Example two_head_steps_use_one_budget
