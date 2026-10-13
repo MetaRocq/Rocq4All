@@ -800,6 +800,123 @@ Example stuck_records_do_not_expand
 Proof. reflexivity. Qed.
 End RecordBranch.
 
+(** A record whose second field has the first field as its type. Comparing a
+    value with its eta expansion must move that dependent type across the
+    comparison of the first projections. *)
+Definition view_dependent_record_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewDependentRecord"); inductive_ind := 0 |}.
+Definition view_dependent_record_projection0 (c : term) : term :=
+  tProj (mkProjection view_dependent_record_ind 0 0) [] [] Sort.type1 c.
+Definition view_dependent_record_projection1 (c : term) : term :=
+  tProj (mkProjection view_dependent_record_ind 0 1) [] [] Sort.type0 c.
+Definition view_dependent_record_constructor : constructor_body :=
+  {| cstr_name := "mkDependent";
+     cstr_args :=
+       [vass view_name Sort.type0 (tRel 0);
+        vass view_name Sort.type1 (tSort Sort.type0)];
+     cstr_indices := [];
+     cstr_type := tProd view_name Sort.type1 Sort.type0 (tSort Sort.type0)
+       (tProd view_name Sort.type0 Sort.type1 (tRel 0)
+         (tInd view_dependent_record_ind [] []));
+     cstr_arity := 2 |}.
+Definition view_dependent_record_body : one_inductive_body :=
+  {| ind_name := "ViewDependentRecord"; ind_indices := [];
+     ind_sort := Sort.type1; ind_type := tSort Sort.type1;
+     ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny;
+     ind_ctors := [view_dependent_record_constructor];
+     ind_projs :=
+       [{| proj_name := "first"; proj_relevance := Relevant;
+           proj_type := tSort Sort.type0; proj_sort := Sort.type1 |};
+        {| proj_name := "second"; proj_relevance := Relevant;
+           proj_type := view_dependent_record_projection0 (tRel 0);
+           proj_sort := Sort.type0 |}];
+     ind_relevance := Relevant |}.
+Definition view_dependent_record_env : global_env_ext := empty_ext
+  {| universes := ContextSet.empty;
+     declarations :=
+       [(view_dependent_record_ind.(inductive_mind),
+         InductiveDecl
+           {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
+              ind_bodies := [view_dependent_record_body];
+              ind_universes := Monomorphic_ctx; ind_variance := None |})];
+     retroknowledge := Retroknowledge.empty |}.
+Definition view_dependent_record_type :=
+  tInd view_dependent_record_ind [] [].
+Definition view_dependent_record_value :=
+  tConstruct view_dependent_record_ind 0 []
+    [view_dependent_record_projection0 (tRel 0);
+     view_dependent_record_projection1 (tRel 0)].
+
+Section DependentRecordBranch.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_dependent_record_env ∥)
+  (hInj : ∥ Property1 view_dependent_record_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_dependent_record_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_dependent_record_env ∥)
+  (normalize : normalization_function (Σ := view_dependent_record_env)).
+Example dependent_record_eta_skips_normalization
+    (ht : ∥ typing view_dependent_record_env
+      [vass view_name Sort.type1 view_dependent_record_type]
+      (tRel 0) view_dependent_record_type ∥)
+    (hu : ∥ typing view_dependent_record_env
+      [vass view_name Sort.type1 view_dependent_record_type]
+      view_dependent_record_value view_dependent_record_type ∥)
+    (hAs : ∥ typing view_dependent_record_env
+      [vass view_name Sort.type1 view_dependent_record_type]
+      view_dependent_record_type (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+End DependentRecordBranch.
+
+Definition view_empty_record_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewEmptyRecord"); inductive_ind := 0 |}.
+Definition view_empty_record_constructor : constructor_body :=
+  {| cstr_name := "empty"; cstr_args := []; cstr_indices := [];
+     cstr_type := tInd view_empty_record_ind [] []; cstr_arity := 0 |}.
+Definition view_empty_record_body : one_inductive_body :=
+  {| ind_name := "ViewEmptyRecord"; ind_indices := [];
+     ind_sort := Sort.type1; ind_type := tSort Sort.type1;
+     ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny; ind_ctors := [view_empty_record_constructor];
+     ind_projs := []; ind_relevance := Relevant |}.
+Definition view_empty_record_env : global_env_ext := empty_ext
+  {| universes := ContextSet.empty;
+     declarations :=
+       [(view_empty_record_ind.(inductive_mind),
+         InductiveDecl
+           {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
+              ind_bodies := [view_empty_record_body];
+              ind_universes := Monomorphic_ctx; ind_variance := None |})];
+     retroknowledge := Retroknowledge.empty |}.
+Definition view_empty_record_type := tInd view_empty_record_ind [] [].
+
+Section EmptyRecordBranch.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_empty_record_env ∥)
+  (hInj : ∥ Property1 view_empty_record_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_empty_record_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_empty_record_env ∥)
+  (normalize : normalization_function (Σ := view_empty_record_env)).
+Example empty_record_stuck_values_skip_normalization
+    (ht : ∥ typing view_empty_record_env
+      [vass view_name Sort.type1 view_empty_record_type;
+       vass view_name Sort.type1 view_empty_record_type]
+      (tRel 0) view_empty_record_type ∥)
+    (hu : ∥ typing view_empty_record_env
+      [vass view_name Sort.type1 view_empty_record_type;
+       vass view_name Sort.type1 view_empty_record_type]
+      (tRel 1) view_empty_record_type ∥)
+    (hAs : ∥ typing view_empty_record_env
+      [vass view_name Sort.type1 view_empty_record_type;
+       vass view_name Sort.type1 view_empty_record_type]
+      view_empty_record_type (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+End EmptyRecordBranch.
+
 Section CongruenceBranch.
 Context {cf : checker_flags}
   (wfΣ : ∥ wf view_env ∥) (hInj : ∥ Property1 view_env ∥)

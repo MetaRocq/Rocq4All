@@ -558,25 +558,24 @@ Definition congruence_view Γ A t u : conversion_view Γ A t u :=
 
 (** Eta is tried at a product type before congruence, since a function's
     components are not the node's: the pair may be any two terms. *)
-(** Eta is worth taking only against a constructor. Two STUCK record values
-    convert exactly when their fields do, which is what the deep checker
-    decides for the pair itself; expanding them instead would send one deep
-    check per field where one for the pair would do. So the view asks for a
-    constructor on EXACTLY one side, which is the case the expansion settles:
-    that side's projections meet the constructor's fields by iota. Two
-    constructor nodes need no expansion either, since the constructor
-    congruence compares their fields directly. *)
+(** Against one constructor, eta exposes projections that reduce by iota.
+    For a record with no fields, eta also settles two stuck values directly. *)
 Definition record_side (v : term) : bool :=
   match v with tConstruct _ _ _ _ => true | _ => false end.
+
+Definition record_expand (id : one_inductive_body) (t u : term) : bool :=
+  xorb (record_side t) (record_side u) ||
+    (negb (record_side t) && negb (record_side u) &&
+      Nat.eqb #|id.(ind_projs)| 0).
 
 (** A record type, looked up: the inductive must declare one constructor and
     carry the eta flag. Nothing else of the declaration is read here. *)
 Definition record_view Γ ind inst args t u :
     conversion_view Γ (tInd ind inst args) t u.
 Proof.
-  destruct (xorb (record_side t) (record_side u)) eqn:expandable;
-    [|exact (congruence_view Γ (tInd ind inst args) t u)].
   destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup;
+    [|exact (congruence_view Γ (tInd ind inst args) t u)].
+  destruct (record_expand id t u) eqn:expandable;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
   destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
@@ -1134,67 +1133,6 @@ Proof.
 Defined.
 End CaseBranchesParams.
 
-(** ** The fields of a record, compared one by one
-
-    A plain fixpoint over the declared projections, taking the comparison as an
-    argument rather than being mutually recursive with it, so the loop's own
-    budget recursion is untouched.
-
-    A field whose two instantiated types differ is not compared. That happens
-    exactly when the field's type depends on the scrutinee, where the two sides'
-    types are related by the EARLIER fields' conversions, which this walk does
-    not carry; the node is then declined and the pair goes to the deep checker.
-    For a record whose fields have independent types, and for the first field of
-    any record, the two types are equal and nothing is lost. *)
-Section RecordFields.
-Context (Γ : context) (ind : inductive) (md : mutual_inductive_body)
-  (id : one_inductive_body) (cd : constructor_body) (inst : Instance.t)
-  (args : list term) (t u : term)
-  (hd : declared_constructor Σ (ind, 0) md id cd)
-  (heta : eta_record id = true)
-  (ht : ∥ typing Σ Γ t (tInd ind inst args) ∥)
-  (hu : ∥ typing Σ Γ u (tInd ind inst args) ∥).
-
-Definition field_pair (k : nat) (pd : projection_body) : Type :=
-  ComputationalSoundness.retypable_conv Σ Γ
-    (tProj (mkProjection ind md.(ind_npars) k) inst args
-      (subst_instance inst pd.(proj_sort)) t)
-    (tProj (mkProjection ind md.(ind_npars) k) inst args
-      (subst_instance inst pd.(proj_sort)) u).
-
-Definition field_comparator : Type :=
-  forall a b A s, ∥ typing Σ Γ a A ∥ -> ∥ typing Σ Γ b A ∥ ->
-    ∥ typing Σ Γ A (tSort s) ∥ ->
-    conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b A ∥).
-
-Fixpoint record_field_walk (compare : field_comparator) (k : nat)
-    (projs : list projection_body)
-    (facts : forall j pd, nth_error projs j = Some pd ->
-      nth_error id.(ind_projs) (k + j) = Some pd)
-    {struct projs} : option (∥ Alli field_pair k projs ∥).
-Proof.
-  destruct projs as [|pd rest].
-  - exact (Some (sq Alli_nil)).
-  - pose proof (hnth := facts 0 pd eq_refl).
-    rewrite Nat.add_0_r in hnth.
-    destruct (eq_dec (subst0 (u :: List.rev args) pd.(proj_type)@[inst])
-                     (subst0 (t :: List.rev args) pd.(proj_type)@[inst]))
-      as [heq|]; [|exact None].
-    destruct (compare _ _ _ _
-      (record_field_typing wfΣ hd heta hnth ht)
-      (record_field_typing_moved wfΣ hd heta hnth hu heq)
-      (record_field_sorting wfΣ hd heta hnth ht)) as [conv|e no]; [|exact None].
-    assert (facts' : forall j pd', nth_error rest j = Some pd' ->
-      nth_error id.(ind_projs) (S k + j) = Some pd').
-    { intros j pd' found. rewrite Nat.add_succ_comm.
-      exact (facts (S j) pd' found). }
-    destruct (record_field_walk compare (S k) rest facts') as [others|];
-      [|exact None].
-    refine (Some _).
-    destruct (retypable_of_conversion wfΣ conv) as [c]. destruct others as [o].
-    exact (sq (Alli_cons c o)).
-Defined.
-End RecordFields.
 
 Fixpoint isconv_view_at (budget : nat) (normalize : normalization_function (Σ := Σ))
     {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
@@ -1345,17 +1283,23 @@ Proof.
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
       exact (ConvSuccess (prod_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
         domains codomains)).
-  - (* record eta: descend into the fields *)
+  - (* record eta: walk parameters and fields together, so a later field's
+       type may depend on the earlier fields' comparisons *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
     + subst A.
-      destruct (record_field_walk Γ ind md id cd inst args t u declared record
-        ht hu (fun a b B sB ha hb hBs =>
+      destruct (isconv_telescope Γ
+        (fun a b B sB ha hb hBs =>
           isconv_view_at budget normalize _ _ _ _ _ ha hb hBs)
-        0 id.(ind_projs) (fun j pd found => found)) as [fields|];
+        (S #|List.rev (cstr_telescope ind md cd inst)|)
+        (List.rev (cstr_telescope ind md cd inst))
+        (args ++ PCUICCumulativitySpec.record_projections ind md id inst args t)
+        (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
+        (record_eta_telescope_wf wfΣ declared ht)
+        (record_eta_walk wfΣ declared record ht)
+        (record_eta_walk wfΣ declared record hu)) as [walk|];
         [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
-      exact (ConvSuccess (record_eta_conversion wfΣ declared record ht hu
-        (record_fields_all2 fields))).
+      exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht hu walk)).
   - (* congruence: walk the two inductive nodes' arguments *)
     destruct budget as [|budget].
     + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
