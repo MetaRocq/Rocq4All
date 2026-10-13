@@ -100,31 +100,71 @@ Proof.
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
-(** Search the head spine only, preserving domains, codomains, arguments and
-    binder bodies. Applications of transparent constants can expose beta. *)
-Fixpoint shallow_head_step Γ (t : term) {struct t} :
-    option ({ u : term & shallow_step Γ t u }) :=
-  match direct_head_step Γ t with
-  | Some result => Some result
-  | None =>
-    match t as t0 return option ({ u : term & shallow_step Γ t0 u }) with
-    | tApp na sA sB A B f a =>
-      match shallow_head_step Γ f with
-      | Some (existT f' h) =>
-        Some (existT _ _ (shallow_app Γ na sA sB A B f f' a h))
-      | None => None end
-    | tProj p inst pars s c =>
-      match shallow_head_step Γ c with
-      | Some (existT c' h) => Some (existT _ _ (shallow_proj Γ p inst pars s c c' h))
-      | None => None end
-    | tCase ci p c brs =>
-      match shallow_head_step Γ c with
-      | Some (existT c' h) =>
-        option_map (fun step => existT _ (tCase ci p c' brs) step)
-          (shallow_case_step Γ ci p brs c c' h)
-      | None => None end
-    | _ => None end
+(** Frames retain the annotations of a head spine while its focus moves
+    inward. A step is lifted through them only once, after finding the redex. *)
+Inductive shallow_frame : Type :=
+| ShallowApp (na : aname) (sA sB : sort) (A B a : term)
+| ShallowProj (p : projection) (inst : Instance.t) (pars : list term) (s : sort)
+| ShallowCase (ci : case_info) (p : predicate term) (brs : list (branch term)).
+
+Definition plug_frame (frame : shallow_frame) (t : term) : term :=
+  match frame with
+  | ShallowApp na sA sB A B a => tApp na sA sB A B t a
+  | ShallowProj p inst pars s => tProj p inst pars s t
+  | ShallowCase ci p brs => tCase ci p t brs
   end.
+
+Fixpoint plug_frames (frames : list shallow_frame) (t : term) : term :=
+  match frames with
+  | [] => t
+  | frame :: rest => plug_frames rest (plug_frame frame t)
+  end.
+
+Definition lift_frame_step Γ (frame : shallow_frame) {t u}
+    (h : shallow_step Γ t u) :
+    option (shallow_step Γ (plug_frame frame t) (plug_frame frame u)) :=
+  match frame with
+  | ShallowApp na sA sB A B a =>
+      Some (shallow_app Γ na sA sB A B t u a h)
+  | ShallowProj p inst pars s =>
+      Some (shallow_proj Γ p inst pars s t u h)
+  | ShallowCase ci p brs => shallow_case_step Γ ci p brs t u h
+  end.
+
+Fixpoint lift_frames_step Γ (frames : list shallow_frame) {t u}
+    (h : shallow_step Γ t u) {struct frames} :
+    option (shallow_step Γ (plug_frames frames t) (plug_frames frames u)) :=
+  match frames with
+  | [] => Some h
+  | frame :: rest =>
+      match lift_frame_step Γ frame h with
+      | Some lifted => lift_frames_step Γ rest lifted
+      | None => None
+      end
+  end.
+
+Fixpoint shallow_head_step_at Γ (frames : list shallow_frame) (t : term)
+    {struct t} : option ({ u : term & shallow_step Γ (plug_frames frames t) u }) :=
+  match direct_head_step Γ t with
+  | Some (existT t' step) =>
+      option_map (fun lifted => existT _ (plug_frames frames t') lifted)
+        (lift_frames_step Γ frames step)
+  | None =>
+      match t as t0 return
+          option ({ u : term & shallow_step Γ (plug_frames frames t0) u }) with
+      | tApp na sA sB A B f a =>
+          shallow_head_step_at Γ (ShallowApp na sA sB A B a :: frames) f
+      | tProj p inst pars s c =>
+          shallow_head_step_at Γ (ShallowProj p inst pars s :: frames) c
+      | tCase ci p c brs =>
+          shallow_head_step_at Γ (ShallowCase ci p brs :: frames) c
+      | _ => None
+      end
+  end.
+
+Definition shallow_head_step Γ (t : term) :
+    option ({ u : term & shallow_step Γ t u }) :=
+  shallow_head_step_at Γ [] t.
 
 Inductive conversion_view (Γ : context) (A t u : term) : Type :=
 | ViewReflexive : t = u -> conversion_view Γ A t u
@@ -357,36 +397,55 @@ Definition congruence_prod Γ A na sA sB dom cod na' sA' sB' dom' cod' :
   | None => ViewDeep
   end.
 
-(** Two inductive nodes descend if they name the same declared block and their
-    instances agree modulo the ambient constraints. *)
+(** Prefer literal instance equality: it proves both conditions without
+    normalizing the instance or comparing the telescope. *)
+Definition instance_telescope_agree (telescope : Instance.t -> context)
+    (inst inst' : Instance.t) :
+    option (cmp_universe_instance (compare_universe Σ Conv) inst inst'
+      × telescope inst' = telescope inst).
+Proof.
+  destruct (eq_dec inst' inst) as [same|different].
+  - exact (Some (instance_comparison_refl same,
+      f_equal telescope same)).
+  - destruct (normal_form_eqb Σ (normal_instance inst) (normal_instance inst'))
+      eqn:instances; [|exact None].
+    destruct (eqb (telescope inst') (telescope inst)) eqn:telescopes;
+      [|exact None].
+    apply normal_instance_eqb_spec in instances.
+    apply eqb_eq in telescopes.
+    exact (Some (instances, telescopes)).
+Defined.
+
+(** Two inductive nodes descend if they name the same declared block, their
+    instances agree modulo the ambient constraints, and the instantiated
+    argument telescopes are syntactically equal. *)
 Definition congruence_ind Γ A ind inst args ind' inst' args' :
     conversion_view Γ A (tInd ind inst args) (tInd ind' inst' args').
 Proof.
   destruct (eq_dec ind' ind) as [family|]; [|exact ViewDeep].
-  destruct (eq_dec inst' inst) as [instances|]; [|exact ViewDeep].
   destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact ViewDeep].
+  destruct (instance_telescope_agree (ind_telescope md id) inst inst')
+    as [[instances telescopes]|]; [|exact ViewDeep].
   refine (ViewInd ind inst args ind' inst' args' md id eq_refl eq_refl family _
-    (instance_comparison_refl instances)
-    (f_equal (fun i => ind_telescope md id i) instances)).
+    instances telescopes).
   apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
-(** Two constructor nodes descend if they name the same constructor of the same
-    declared block and carry the same instance. *)
+(** Constructor congruence has the same instance and telescope checks. *)
 Definition congruence_construct Γ A ind k inst args ind' k' inst' args' :
     conversion_view Γ A
       (tConstruct ind k inst args) (tConstruct ind' k' inst' args').
 Proof.
   destruct (eq_dec ind' ind) as [family|]; [|exact ViewDeep].
   destruct (eq_dec k' k) as [index|]; [|exact ViewDeep].
-  destruct (eq_dec inst' inst) as [instances|]; [|exact ViewDeep].
   destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact ViewDeep].
   destruct (nth_error id.(ind_ctors) k) as [cd|] eqn:ctor; [|exact ViewDeep].
+  destruct (instance_telescope_agree (cstr_telescope ind md cd) inst inst')
+    as [[instances telescopes]|]; [|exact ViewDeep].
   refine (ViewConstruct ind k inst args ind' k' inst' args' md id cd
-    eq_refl eq_refl family index _ (instance_comparison_refl instances)
-    (f_equal (fun i => cstr_telescope ind md cd i) instances)).
-  split; [|exact ctor].
-  apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+    eq_refl eq_refl family index _ instances telescopes).
+  - split; [|exact ctor].
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
 (** The predicate is compared only by its FRAME and the branches only by their

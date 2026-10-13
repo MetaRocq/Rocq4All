@@ -1,9 +1,8 @@
 # Weak head conversion, and what to do about substitution
 
-Two items from the "closer to Rocq or Lean" list need design before code:
-conversion builds full normal forms, and every reduction step copies a term.
-This is the analysis. Nothing here is implemented yet; the branch holds the
-document so the work can be split.
+This document records the design and implementation history of the conversion
+view. Congruence and eta views are implemented. The complete deep normal form
+checker remains the fallback for cases the view declines.
 
 Everything below was read in this tree. Upstream MetaRocq's reducer and
 conversion are in this repository's own history, deleted by `80081469`
@@ -23,7 +22,8 @@ primary source for what upstream does, not recollection.
   `compare_normalizations = normal_form_eqb` on the two results
   (`PCUICSafeConversion.v`). It builds FULL normal forms of both sides.
 
-The view has five cases (`PCUICSafeConversionView.v`, `conversion_view`):
+The initial view had five cases (`PCUICSafeConversionView.v`,
+`conversion_view`):
 
 | view | fires when |
 | --- | --- |
@@ -33,16 +33,15 @@ The view has five cases (`PCUICSafeConversionView.v`, `conversion_view`):
 | `ViewSort` | both sides are sorts |
 | `ViewDeep` | everything else, which means full normalization |
 
-What is missing from that table is **congruence**. There is no view for two
-terms with the same head, so `P x` against `P y` is not decomposed into
-`P ≡ P` and `x ≡ y`: it goes to `ViewDeep`. That is the concrete reason the
+The table describes the starting point before the congruence work below.
+Without congruence, `P x` against `P y` was not decomposed into
+`P ≡ P` and `x ≡ y`: it went to `ViewDeep`. That was the concrete reason the
 `SProp` irrelevance example needed the normalizer even though `ViewProof`
 exists. `ViewProof` is type-directed and correct, but it can only fire on the
-pair the loop is currently looking at, and nothing ever makes the argument of
-an application be that pair.
+pair the loop is looking at, and no view then made the argument of an
+application be that pair.
 
-So the first thing to fix is not weak head reduction. It is that the loop
-cannot descend.
+Congruence views now make that descent possible.
 
 ## 2. What upstream does
 
@@ -571,15 +570,19 @@ unaffected. Lifting the restriction means a two-sided version of
 `projection_prefix_conv_subslet2`, which relates the prefixes of two
 scrutinees' projections instead of one scrutinee's at two instances.
 
-**M3, a spine machine.** Replace "take one shallow step, rebuild the node" by
-a zipper over the annotated syntax, so that reducing under a spine does not
-rebuild annotations once per step. This is where `PCUICAnnotatedSpine` and
-`app_spine_tel` belong, together with the rule that a spine's annotations are
-computed from the telescope rather than stored twice. Keep fuel as the measure.
+**M3, a spine machine. IN PROGRESS.** `shallow_head_step_at` now searches with
+an explicit zipper of application, projection and case frames, and
+`lift_frames_step` lifts a certified redex through those frames. The conversion
+loop still reconstructs the full term after each step. Keeping the zipper
+across successive steps and deriving application annotations from the
+telescope remain to be done. Keep fuel as the measure.
 
 **M4, shrink the fallback.** Once M1 to M3 are in, `ViewDeep` should be
 reachable only when the heads genuinely differ and a delta or iota step is
 needed, which is the one place a normal form is still a reasonable answer.
+Inductive and constructor congruence now also accepts distinct universe
+instances when the environment equates them and their instantiated telescopes
+are syntactically equal; tests exercise both paths.
 
 ### What M1 and M2 cost, as built
 

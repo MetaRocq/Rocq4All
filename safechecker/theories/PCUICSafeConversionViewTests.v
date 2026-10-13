@@ -49,6 +49,16 @@ Example step_inside_projection_scrutinee Γ p :
     Some (tProj p [] [] Sort.type0 (tRel 0)).
 Proof. reflexivity. Qed.
 
+Example step_through_nested_spine Γ p :
+  head_target Γ
+    (tApp view_name Sort.type1 Sort.type1
+      (tSort Sort.type0) (tSort Sort.type0)
+      (tProj p [] [] Sort.type0 view_zeta) (tRel 0)) =
+    Some (tApp view_name Sort.type1 Sort.type1
+      (tSort Sort.type0) (tSort Sort.type0)
+      (tProj p [] [] Sort.type0 (tRel 0)) (tRel 0)).
+Proof. reflexivity. Qed.
+
 Example local_definition_head_target :
   head_target [vdef view_name Sort.type1 (tSort Sort.type0) (tSort Sort.type1)]
     (tRel 0) = Some (tSort Sort.type0).
@@ -480,6 +490,45 @@ Definition view_const_env : global_env_ext := empty_ext
            UnivConstraintSet.empty);
          cst_relevance := Relevant |})];
      retroknowledge := Retroknowledge.empty |}.
+
+(** The instance names differ, but the environment equates them. These
+    declarations' argument telescopes do not mention the universe variable,
+    so both instantiated telescopes remain literally equal. *)
+Definition view_instance_env : global_env_ext := empty_ext
+  {| universes := (levels_of_list [view_level_a; view_level_b],
+       constraints_of_list [(view_univ_a, ConstraintType.Eq, view_univ_b)]);
+     declarations :=
+       [(view_box_ind.(inductive_mind),
+         InductiveDecl
+           {| ind_finite := Finite; ind_npars := 1;
+              ind_params := view_box_block.(ind_params);
+              ind_bodies := [view_box_body];
+              ind_universes := Polymorphic_ctx ([nNamed "u"],
+                UnivConstraintSet.empty); ind_variance := None |});
+        (view_record_ind.(inductive_mind),
+         InductiveDecl
+           {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
+              ind_bodies := [view_record_body];
+              ind_universes := Polymorphic_ctx ([nNamed "u"],
+                UnivConstraintSet.empty); ind_variance := None |})];
+     retroknowledge := Retroknowledge.empty |}.
+
+Example inductive_instance_constraints_keep_congruence :
+  match congruence_ind (Σ := view_instance_env) [] (tSort Sort.type1)
+    view_box_ind [view_univ_a] [] view_box_ind [view_univ_b] [] with
+  | ViewInd _ _ _ _ _ _ _ _ _ _ _ _ _ _ => true
+  | _ => false
+  end = true.
+Proof. reflexivity. Qed.
+
+Example constructor_instance_constraints_keep_congruence :
+  match congruence_construct (Σ := view_instance_env) [] view_record_type
+    view_record_ind 0 [view_univ_a] []
+    view_record_ind 0 [view_univ_b] [] with
+  | ViewConstruct _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => true
+  | _ => false
+  end = true.
+Proof. reflexivity. Qed.
 
 Example constant_congruence_skips_normalization
     (wfK : ∥ wf view_const_env ∥) (hInjK : ∥ Property1 view_const_env ∥)
