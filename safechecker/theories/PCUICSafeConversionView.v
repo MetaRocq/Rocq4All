@@ -2460,10 +2460,36 @@ Proof.
     cbn [List.In]. auto.
 Qed.
 
+(** A type already in weak-head normal form does not reduce, so a certificate
+    taken at it is a certificate at the SAME type. A value former is one such
+    type. A neutral type is the other, and that is the one a comparison at a
+    variable headed type meets, which is why the retained inversions below ask
+    for weak-head normality rather than for a value former. *)
+Lemma whnf_of_value_former Γ A :
+  PCUICNormalComplete.value_former A = true -> ∥ C.whnf Σ Γ A ∥.
+Proof.
+  destruct A; intro value; try discriminate value; apply sq.
+  all: try exact (C.dn_whnf_sort Σ Γ _).
+  all: try exact (C.dn_whnf_prod Σ Γ _ _ _ _ _).
+  all: try exact (C.dn_whnf_lambda Σ Γ _ _ _ _ _ _).
+  all: try exact (C.dn_whnf_ind Σ Γ _ _ _).
+  all: try exact (C.dn_whnf_construct Σ Γ _ _ _ _).
+  all: try exact (C.dn_whnf_cofix Σ Γ _ _).
+Qed.
+
+Lemma red_from_whnf_type {Γ A A'} (w : wf Σ)
+    (normalizes : TypingCertificates.DeepNormalizationIn Σ)
+    (injective : Property1 Σ) (stable : C.whnf Σ Γ A)
+    (red : C.whred Σ Γ A A') : A' = A.
+Proof.
+  depelim red; [reflexivity|]. exfalso.
+  eapply (deep_whnf_nostep w normalizes injective stable). eassumption.
+Qed.
+
 Lemma retained_value_head Γ t t' A s n nA
     (normal : C.deep_normal Σ Γ t n A nA s)
     (nonproof : Sort.is_sprop s = false)
-    (type_value : PCUICNormalComplete.value_former A = true)
+    (type_value : ∥ C.whnf Σ Γ A ∥)
     (reduction : ∥ C.whred Σ Γ t t' ∥) (head : ∥ C.whnf Σ Γ t' ∥) :
   exists endpoint : C.deep_normal_whnf Σ Γ t' n A nA s,
     comparison_certificate_lt (pack_comparison_certificate endpoint)
@@ -2471,8 +2497,7 @@ Lemma retained_value_head Γ t t' A s n nA
 Proof.
   sq. unfold C.deep_normal in normal. depelim normal; [|discriminate nonproof].
   depelim normal1.
-  pose proof (PCUICNormalComplete.red_from_value_former Γ A A'
-    type_value normal1_1) as same_type. subst A'.
+  pose proof (red_from_whnf_type wfΣ hNorm hInj type_value normal1_1) as same_type. subst A'.
   depelim normal2.
   assert (same_head : t'0 = t').
   { exact (PCUICNormalComplete.whnf_reduct_unique wfΣ hNorm hInj
@@ -2494,7 +2519,7 @@ Lemma retained_ind_args Γ t ind inst args md id S s n nA
       (pack_comparison_certificate normal).
 Proof.
   destruct (retained_value_head Γ t (tInd ind inst args) (tSort S) s n nA
-    normal nonproof eq_refl reduction (sq (C.dn_whnf_ind Σ Γ ind inst args)))
+    normal nonproof ltac:(apply whnf_of_value_former; reflexivity) reduction (sq (C.dn_whnf_ind Σ Γ ind inst args)))
     as [endpoint below].
   pose proof wfΣ as wellformed. destruct wellformed as [wellformed].
   pose proof declared as declared_gen.
@@ -2575,7 +2600,7 @@ Lemma retained_normal_product_types Γ t na sa sb dom cod S s n nT
       (pack_comparison_certificate normal).
 Proof.
   destruct (retained_value_head Γ t (tProd na sa sb dom cod) (tSort S) s n nT
-    normal nonproof eq_refl reduction (sq (C.dn_whnf_prod Σ Γ na sa sb dom cod)))
+    normal nonproof ltac:(apply whnf_of_value_former; reflexivity) reduction (sq (C.dn_whnf_prod Σ Γ na sa sb dom cod)))
     as [endpoint below].
   unfold C.deep_normal_whnf in endpoint. depelim endpoint.
   - do 2 eexists. exists endpoint2, endpoint3. split.
@@ -3304,7 +3329,7 @@ Qed.
 Lemma retained_value_neutral_head Γ t t' A s n nA
     (normal : C.deep_normal Σ Γ t n A nA s)
     (nonproof : Sort.is_sprop s = false)
-    (type_value : PCUICNormalComplete.value_former A = true)
+    (type_value : ∥ C.whnf Σ Γ A ∥)
     (reduction : ∥ C.whred Σ Γ t t' ∥) (neutral : ∥ C.whne Σ Γ t' ∥)
     (nonfunction : match A with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : forall i u args md id, A = tInd i u args ->
@@ -3350,7 +3375,7 @@ Lemma retained_request_neutral_head (p : view_problem) t'
     (reduction : ∥ C.whred Σ p.(problem_context) p.(problem_left) t' ∥)
     (neutral : ∥ C.whne Σ p.(problem_context) t' ∥)
     (type_value : p.(problem_kind) = CompareValue ->
-      PCUICNormalComplete.value_former p.(problem_type) = true)
+      ∥ C.whnf Σ p.(problem_context) p.(problem_type) ∥)
     (nonfunction : p.(problem_kind) = CompareValue ->
       match p.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : p.(problem_kind) = CompareValue ->
@@ -3392,7 +3417,7 @@ Lemma retained_application_components (p : view_problem) na sa sb dom cod f arg
     (neutral : ∥ C.whne Σ p.(problem_context) (tApp na sa sb dom cod f arg) ∥)
     (nonfix : C.isFixApp f = false)
     (type_value : p.(problem_kind) = CompareValue ->
-      PCUICNormalComplete.value_former p.(problem_type) = true)
+      ∥ C.whnf Σ p.(problem_context) p.(problem_type) ∥)
     (nonfunction : p.(problem_kind) = CompareValue ->
       match p.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : p.(problem_kind) = CompareValue ->
@@ -3418,7 +3443,7 @@ Lemma retained_projection_components (parent : view_problem) p inst params ps c 
       (tProj p inst params ps c) ∥)
     (neutral : ∥ C.whne Σ parent.(problem_context) (tProj p inst params ps c) ∥)
     (type_value : parent.(problem_kind) = CompareValue ->
-      PCUICNormalComplete.value_former parent.(problem_type) = true)
+      ∥ C.whnf Σ parent.(problem_context) parent.(problem_type) ∥)
     (nonfunction : parent.(problem_kind) = CompareValue ->
       match parent.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : parent.(problem_kind) = CompareValue ->
@@ -3471,7 +3496,7 @@ Lemma retained_case_requests (parent : view_problem) ci pred c brs
     (reduction : ∥ C.whred Σ parent.(problem_context) parent.(problem_left) (tCase ci pred c brs) ∥)
     (neutral : ∥ C.whne Σ parent.(problem_context) (tCase ci pred c brs) ∥)
     (type_value : parent.(problem_kind) = CompareValue ->
-      PCUICNormalComplete.value_former parent.(problem_type) = true)
+      ∥ C.whnf Σ parent.(problem_context) parent.(problem_type) ∥)
     (nonfunction : parent.(problem_kind) = CompareValue ->
       match parent.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : parent.(problem_kind) = CompareValue ->
@@ -3493,7 +3518,7 @@ Lemma retained_case_components (parent : view_problem) ci pred c brs md id
     (reduction : ∥ C.whred Σ parent.(problem_context) parent.(problem_left) (tCase ci pred c brs) ∥)
     (neutral : ∥ C.whne Σ parent.(problem_context) (tCase ci pred c brs) ∥)
     (type_value : parent.(problem_kind) = CompareValue ->
-      PCUICNormalComplete.value_former parent.(problem_type) = true)
+      ∥ C.whnf Σ parent.(problem_context) parent.(problem_type) ∥)
     (nonfunction : parent.(problem_kind) = CompareValue ->
       match parent.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : parent.(problem_kind) = CompareValue ->
@@ -3542,7 +3567,8 @@ Lemma retained_fix_walks (parent : view_problem) left ds idx args
     (nonproof : Sort.is_sprop parent.(problem_sort) = false)
     (trace : ∥ C.whred Σ parent.(problem_context) parent.(problem_left) left ∥)
     (neutral : ∥ C.whne Σ parent.(problem_context) left ∥)
-    (type_value : parent.(problem_kind) = CompareValue -> PCUICNormalComplete.value_former parent.(problem_type) = true)
+    (type_value : parent.(problem_kind) = CompareValue ->
+      ∥ C.whnf Σ parent.(problem_context) parent.(problem_type) ∥)
     (nonfunction : parent.(problem_kind) = CompareValue ->
       match parent.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : parent.(problem_kind) = CompareValue -> forall i u params md id,
@@ -3562,7 +3588,7 @@ Lemma retained_cofix_walks (parent : view_problem) left ds idx args
     (value_kind : parent.(problem_kind) = CompareValue)
     (nonproof : Sort.is_sprop parent.(problem_sort) = false)
     (trace : ∥ C.whred Σ parent.(problem_context) parent.(problem_left) left ∥)
-    (type_value : PCUICNormalComplete.value_former parent.(problem_type) = true)
+    (type_value : ∥ C.whnf Σ parent.(problem_context) parent.(problem_type) ∥)
     (nonfunction : match parent.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : forall i u params md id, parent.(problem_type) = tInd i u params ->
       declared_inductive Σ i md id -> eta_record id = false) :
@@ -3616,7 +3642,7 @@ Lemma retained_construct_args Γ t ind k inst args md id cd result_inst params s
       (pack_comparison_certificate normal).
 Proof.
   destruct (retained_value_head Γ t (tConstruct ind k inst args)
-    (tInd ind result_inst params) s n nA normal nonproof eq_refl reduction
+    (tInd ind result_inst params) s n nA normal nonproof ltac:(apply whnf_of_value_former; reflexivity) reduction
     (sq (C.dn_whnf_construct Σ Γ ind k inst args))) as [endpoint below].
   pose proof wfΣ as wellformed. destruct wellformed as [wellformed].
   pose proof declared as declared_gen.
@@ -4126,7 +4152,8 @@ Definition isconv_retained_recursive_step
     (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
-    (type_value : p.(problem_kind) = CompareValue -> PCUICNormalComplete.value_former p.(problem_type) = true)
+    (type_value : p.(problem_kind) = CompareValue ->
+      ∥ C.whnf Σ p.(problem_context) p.(problem_type) ∥)
     (nonfunction : p.(problem_kind) = CompareValue ->
       match p.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : p.(problem_kind) = CompareValue -> forall i u params md id,
@@ -4209,7 +4236,8 @@ Definition isconv_retained_neutral_step
     (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
-    (type_value : p.(problem_kind) = CompareValue -> PCUICNormalComplete.value_former p.(problem_type) = true)
+    (type_value : p.(problem_kind) = CompareValue ->
+      ∥ C.whnf Σ p.(problem_context) p.(problem_type) ∥)
     (nonfunction : p.(problem_kind) = CompareValue ->
       match p.(problem_type) with tProd _ _ _ _ _ => False | _ => True end)
     (nonrecord : p.(problem_kind) = CompareValue -> forall i u args md id,
@@ -4726,6 +4754,62 @@ Defined.
 (** The certificate driver retains the source request while head reduction
     changes its visible syntax. Congruence and eta select the corresponding
     normalization premises, even when substitution grows the exposed child. *)
+(** The type heads the retained driver dispatches on: eta needs a product and
+    record eta needs an inductive, and a sort is where two types meet. Every
+    other head is either a visible type redex, which the exposure above steps,
+    or stuck. *)
+Definition dispatched_type_head (A : term) : bool :=
+  match A with
+  | tSort _ | tProd _ _ _ _ _ | tInd _ _ _ => true
+  | _ => false
+  end.
+
+Lemma undispatched_not_product {A : term} :
+  dispatched_type_head A = false ->
+  match A with tProd _ _ _ _ _ => False | _ => True end.
+Proof. destruct A; cbn; intro undispatched; try discriminate undispatched; exact I. Qed.
+
+Lemma undispatched_not_inductive {A : term} :
+  dispatched_type_head A = false ->
+  forall i u args md id, A = tInd i u args ->
+    declared_inductive Σ i md id -> eta_record id = false.
+Proof.
+  destruct A; intro undispatched; try discriminate undispatched.
+  all: intros ind0 inst0 args0 md0 id0 impossible; discriminate impossible.
+Qed.
+
+(** A comparison at a type head the driver does not dispatch on. The retained
+    congruence never reads that head: the order it decreases is the left
+    term's own certificate, and only eta and record eta need the type. So the
+    two retained steps run here exactly as they do for a neutral request, once
+    the type is known to be in weak-head normal form. A type that is not even
+    that is left to the structural driver. *)
+Definition isconv_retained_stuck_step
+    (normalize : normalization_function (Σ := Σ)) (p : view_problem)
+    (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
+    (supported : view_problem_supported p)
+    (nonproof : Sort.is_sprop p.(problem_sort) = false)
+    (undispatched : dispatched_type_head p.(problem_type) = false)
+    {left right}
+    (hl : ∥ typing Σ p.(problem_context) left p.(problem_type) ∥)
+    (hr : ∥ typing Σ p.(problem_context) right p.(problem_type) ∥)
+    (trace : ∥ C.whred Σ p.(problem_context) p.(problem_left) left ∥) :
+    conversion_result (∥ cumulSpec0 typing Σ p.(problem_context) Conv
+      left right p.(problem_type) ∥).
+Proof.
+  pose (fallback := isconv_view_well_founded normalize p.(problem_context)
+    left right p.(problem_type) p.(problem_sort) hl hr p.(problem_type_sorted)).
+  destruct (retained_whnf_head p.(problem_context) p.(problem_type)
+    p.(problem_type_sorted)) as [stable|]; [|exact fallback].
+  destruct (isconv_retained_recursive_step normalize p later supported nonproof
+    (fun _ => stable) (fun _ => undispatched_not_product undispatched)
+    (fun _ => undispatched_not_inductive undispatched) hl hr trace)
+    as [answer|]; [exact answer|].
+  exact (isconv_retained_neutral_step normalize p later supported nonproof
+    (fun _ => stable) (fun _ => undispatched_not_product undispatched)
+    (fun _ => undispatched_not_inductive undispatched) hl hr trace).
+Defined.
+
 Definition retained_view_problem_body
     (normalize : normalization_function (Σ := Σ)) (p : view_problem)
     (recurse : forall q, view_problem_retained_lt q p ->
@@ -4764,20 +4848,22 @@ Proof.
           problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
         later supported nonproof _ _ _ ht' hu' trace).
       all: intro impossible; discriminate impossible. }
+    destruct (dispatched_type_head A) eqn:dispatched.
+    2: { exact (isconv_retained_stuck_step normalize
+      {| problem_context := Γ; problem_left := t; problem_right := u;
+        problem_type := A; problem_sort := s; problem_kind := CompareValue;
+        problem_left_typed := ht; problem_right_typed := hu;
+        problem_type_sorted := hAs |}
+      later supported nonproof dispatched ht' hu' trace). }
     destruct A as [n|id|n xs|s0|na sa sb dom cod|na sa sb dom cod body
       |na sb val ty body out|na sa sb dom cod fn arg|kn inst|ind inst args
       |ind k inst args|ci pred scrut brs|pr inst params ps scrut|ds idx|ds idx|prim].
-    all: tryif lazymatch type of ht' with
-      | ∥ typing _ _ _ (tSort _) ∥ => idtac
-      | ∥ typing _ _ _ (tProd _ _ _ _ _) ∥ => idtac
-      | ∥ typing _ _ _ (tInd _ _ _) ∥ => idtac
-      | _ => fail
-      end then idtac else exact exposed_fallback.
+    all: try discriminate dispatched.
     + destruct (isconv_retained_recursive_step normalize
         {| problem_context := Γ; problem_left := t; problem_right := u;
           problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
           problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
-        later supported nonproof (fun _ => eq_refl) (fun _ => I)
+        later supported nonproof ltac:(intros _; apply whnf_of_value_former; reflexivity) (fun _ => I)
         ltac:(intros _ ni nu np md id impossible declared; discriminate impossible)
         ht' hu' trace) as [answer|]; [exact answer|].
       destruct (congruence_view Γ (tSort s0) t' u') as
@@ -4821,7 +4907,7 @@ Proof.
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
           later supported nonproof _ _ _ ht' hu' trace).
-        -- exact (fun _ => eq_refl).
+        -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
       * subst t' u'.
@@ -4884,7 +4970,7 @@ Proof.
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
           later supported nonproof _ _ _ ht' hu' trace).
-        -- exact (fun _ => eq_refl).
+        -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
       * refine (isconv_retained_neutral_step normalize
@@ -4892,7 +4978,7 @@ Proof.
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
           later supported nonproof _ _ _ ht' hu' trace).
-        -- exact (fun _ => eq_refl).
+        -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
       * refine (isconv_retained_neutral_step normalize
@@ -4900,7 +4986,7 @@ Proof.
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
           later supported nonproof _ _ _ ht' hu' trace).
-        -- exact (fun _ => eq_refl).
+        -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
       * refine (isconv_retained_neutral_step normalize
@@ -4908,7 +4994,7 @@ Proof.
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
           later supported nonproof _ _ _ ht' hu' trace).
-        -- exact (fun _ => eq_refl).
+        -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
     + destruct (lambda_side t' || lambda_side u' || case_side t' || case_side u' || recursive_side t' || recursive_side u') eqn:lambda; [|exact exposed_fallback].
@@ -4948,7 +5034,7 @@ Proof.
           pose proof (lookup_inductive_declared_gen lookup) as expected.
           destruct (declared_inductive_inj expected dg) as [_ ->]; exact record. }
         destruct (isconv_retained_recursive_step normalize parent later supported nonproof
-          (fun _ => eq_refl) (fun _ => I) (fun _ => nonrecord_type) ht' hu' trace)
+          ltac:(intros _; apply whnf_of_value_former; reflexivity) (fun _ => I) (fun _ => nonrecord_type) ht' hu' trace)
           as [answer|]; [exact answer|].
         destruct t' as [n|v|n xs|S|na sa sb D B|na sa sb D B b|na sb b D x T
           |na sa sb D B f arg|kn vi|i vi xs|i k vi xs|ci p c brs|pj vi pars ps c|ds idx|ds idx|prim].
@@ -4962,7 +5048,7 @@ Proof.
               ind inst args eq_refl ht' hu' trace nonproof).
         all: refine (isconv_retained_neutral_step normalize parent later supported nonproof
           _ _ _ ht' hu' trace).
-        all: try exact (fun _ => eq_refl).
+        all: try exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         all: try exact (fun _ => I).
         all: intros _ ni nu npars md' id' same declared.
         all: cbn in same; noconf same.

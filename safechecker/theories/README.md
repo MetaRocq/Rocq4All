@@ -90,8 +90,14 @@ domains, codomains, arguments, declared types and bodies invoke the retained
 driver on smaller certificate premises. No fresh normalization certificate is
 required for a function prefix. The block's types are compared first, then the
 right bodies are moved to the left block's context and lifted types. Guard
-hypotheses remain those already supplied by typing. Unsupported type heads and
-unrecognized reduction states retain the complete fallback. Failure of a component comparison
+hypotheses remain those already supplied by typing. A type head the driver does not dispatch on, a variable headed
+application for instance, keeps the retained congruence as well: the retained
+order measures the left term's certificate and not the type, so only eta and
+record eta need that head. The certificate inversions ask instead that the
+type be in weak-head normal form, which `whnf_of_value_former` supplies for a
+value former and `retained_whnf_head` decides for a neutral one. A type that
+is neither weak-head normal nor a visible redex, and unrecognized reduction
+states, retain the complete fallback. Failure of a component comparison
 also invokes the complete comparator.
 
 `isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
@@ -119,7 +125,10 @@ and empty SProp elimination. Recursive-block tests cover growing fixpoint bodies
 blocked application arguments, cofixpoint bodies and nonrecord constructor
 fields. They also exercise the second definition in mutual fix/cofix blocks,
 nonzero selected indices, two-argument cofixpoint spines, right-side reduction,
-and simultaneous changes to declared types, bodies and arguments. These are
+and simultaneous changes to declared types, bodies and arguments. Two tests
+compare at a variable headed type, one whose children shrink and one whose
+argument grows under reduction, which is the pair that separates the
+structural measure from the retained order. These are
 computation tests parameterized by typing certificates and the existing
 metatheoretic hypotheses; they do not construct those certificates. An arbitrary
 backend stays unevaluated in the fast acceptance tests.
