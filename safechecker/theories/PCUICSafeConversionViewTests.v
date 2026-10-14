@@ -24,6 +24,26 @@ Fixpoint view_nested_lets (n : nat) : term :=
       (tSort Sort.type1) (view_nested_lets n) (tSort Sort.type1)
   end.
 
+Fixpoint view_nested_products (n : nat) (leaf : term) : term :=
+  match n with
+  | 0 => leaf
+  | S n => tProd view_name Sort.type1 Sort.type1
+      (tSort Sort.type0) (view_nested_products n leaf)
+  end.
+
+Fixpoint view_small_products (n index : nat) : term :=
+  match n with
+  | 0 => tRel index
+  | S n => tProd view_name Sort.type0 Sort.type0 (tRel index)
+      (view_small_products n (S index))
+  end.
+
+Definition view_duplicating_type_at (binder : aname) (index : nat) :=
+  tLetIn view_name Sort.type1 (view_small_products 16 index) (tSort Sort.type0)
+    (tProd binder Sort.type0 Sort.type0 (tRel 0) (tRel 1)) (tSort Sort.type0).
+
+Definition view_duplicating_type binder := view_duplicating_type_at binder 0.
+
 Section ComputationalViews.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 Definition head_target Γ t := option_map (fun r => r.π1) (shallow_head_step (Σ := Σ) Γ t).
@@ -132,6 +152,15 @@ Example unbounded_twelve_zeta_steps_with_zero_budget
     ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+Example budget_free_twelve_zeta_steps_skip_normalization
+    (ht : ∥ typing Σ [] (view_nested_lets 12) (tSort Sort.type1) ∥)
+    (hu : ∥ typing Σ [] (tSort Sort.type0) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing Σ [] (tSort Sort.type1)
+      (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 Example two_head_steps_use_one_budget
     (ht : ∥ typing Σ Γ
       (tLetIn view_name Sort.type1 view_beta (tSort Sort.type0)
@@ -228,6 +257,18 @@ Definition view_prod_right := tProd view_other_name Sort.type1 Sort.type1
 Definition view_prod_sort :=
   tSort (Sort.sort_of_product Sort.type1 Sort.type1).
 
+Definition view_duplicating_function (binder : aname) :=
+  tLambda view_name Sort.type1 (Sort.super Sort.type1)
+    (tSort Sort.type0) (tSort Sort.type1)
+    (tLetIn view_name (Sort.super Sort.type1)
+      (view_nested_products 16 (tSort Sort.type0)) (tSort Sort.type1)
+      (tProd binder Sort.type1 Sort.type1 (tRel 0) (tRel 1))
+      (tSort Sort.type1)).
+
+Definition view_duplicating_function_type :=
+  tProd view_name Sort.type1 (Sort.super Sort.type1)
+    (tSort Sort.type0) (tSort Sort.type1).
+
 (** A context in which both are stuck: the head is a variable without a body,
     so no shallow step applies and the pair reaches the congruence. *)
 Definition view_app_context : context :=
@@ -240,6 +281,18 @@ Definition view_app_context : context :=
 Definition view_eta_domain := tSort Sort.type0.
 Definition view_eta_type := tProd view_name Sort.type1 Sort.type1
   view_eta_domain (tSort Sort.type0).
+
+Definition view_higher_function_type :=
+  tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_eta_type.
+
+Definition view_nested_neutral_application binder :=
+  tApp view_name Sort.type1 Sort.type1 (tSort Sort.type0) (tSort Sort.type0)
+    (tApp view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_eta_type
+      (tRel 0) (view_duplicating_type_at binder 1)) (tRel 1).
+
+Definition view_higher_function_context :=
+  [vass view_name Sort.type1 view_higher_function_type;
+   vass view_name Sort.type1 (tSort Sort.type0)].
 Definition view_eta_expanded := tLambda view_name Sort.type1 Sort.type1
   view_eta_domain (tSort Sort.type0)
   (tApp view_name Sort.type1 Sort.type1 (lift0 1 view_eta_domain)
@@ -262,6 +315,13 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
 Context (normalize : normalization_function (Σ := Σ)).
+
+Example distinct_neutral_functions_do_not_eta :
+  match eta_view (Σ := Σ) [] view_eta_type (tRel 0) (tRel 1) with
+  | ViewDeep => true
+  | _ => false
+  end = true.
+Proof. reflexivity. Qed.
 
 (** The projection reduces to the field, which is the right-hand side, and the
     arbitrary [normalize] is never run. Nothing of the environment is needed:
@@ -449,6 +509,47 @@ Example inductive_congruence_skips_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 2 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** The checker entry point performs the same descent after weak-head
+    normalization.  Its backend is abstract, so this equation can compute only
+    when congruence and the beta step settle the comparison. *)
+Example normalized_view_descends_into_inductive_argument {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [view_beta]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tRel 0]) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type1) (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer
+    (isconv_term_view_normalized wfΣ hInj hNorm hComparison normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example normalized_view_iterates_head_steps_inside_argument
+    (ht : ∥ typing view_record_env []
+      (tInd view_box_ind [] [view_nested_lets 12]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env []
+      (tInd view_box_ind [] [tSort Sort.type0]) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env []
+      (tSort Sort.type1) (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer
+    (isconv_term_view_normalized wfΣ hInj hNorm hComparison normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** The argument grows during zeta reduction. It is selected before reduction
+    from the inductive node's retained argument walk. *)
+Example retained_inductive_argument_handles_growth
+    (ht : ∥ typing view_record_env
+      [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tInd view_box_ind [] [view_duplicating_type view_name]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env
+      [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tInd view_box_ind [] [view_duplicating_type view_other_name]) (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env
+      [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tSort Sort.type1) (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** A step inside a match's scrutinee, which is what exposes its iota. The
     environment is read for the lookup and the relevance, so this example
     fixes one; the branches and the predicate are untouched. *)
@@ -509,6 +610,39 @@ Definition view_record_scrutinee (a : term) :=
     (tRel 0) a.
 Definition view_proj_node (c : term) :=
   tProj (mkProjection view_record_ind 0 0) [] [] Sort.type1 c.
+
+(** The scrutinee's argument expands beyond the surrounding projection.
+    Neutral comparison retains the scrutinee certificate rather than trying
+    record eta on its common type. *)
+Example retained_projection_handles_growing_argument
+    (ht : ∥ typing view_record_env view_app_context
+      (view_proj_node (view_record_scrutinee
+        (view_duplicating_type_at view_name 1))) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (view_proj_node (view_record_scrutinee
+        (view_duplicating_type_at view_other_name 1))) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example retained_record_fields_handle_growth
+    (ht : ∥ typing view_record_env
+      [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tConstruct view_record_ind 0 [] [view_duplicating_type view_name])
+      view_record_type ∥)
+    (hu : ∥ typing view_record_env
+      [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tConstruct view_record_ind 0 [] [view_duplicating_type view_other_name])
+      view_record_type ∥)
+    (hAs : ∥ typing view_record_env
+      [vass view_name Sort.type1 (tSort Sort.type0)]
+      view_record_type (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 Example projection_congruence_skips_normalization
     (ht : ∥ typing view_record_env view_app_context
       (view_proj_node (view_record_scrutinee view_beta)) (tSort Sort.type0) ∥)
@@ -849,6 +983,138 @@ Example stuck_records_do_not_expand
       view_record_type (tSort Sort.type1) ∥) :
   conversion_viewc hAs (tRel 0) (tRel 1) = ViewDeep.
 Proof. reflexivity. Qed.
+(** These cases remain stuck while their recursively compared components grow
+    under zeta. An arbitrary backend must remain unevaluated. *)
+Definition view_case_function_context : context :=
+  [vass view_name Sort.type1
+     (tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0)
+       (tInd view_box_ind [] [tSort Sort.type0]));
+   vass view_name Sort.type1 (tSort Sort.type0)].
+
+Example retained_case_scrutinee_handles_growth
+    (ht : ∥ typing view_record_env view_case_function_context
+      (tCase view_case_info view_case_predicate
+        (view_case_scrutinee (view_duplicating_type_at view_name 1)) []) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_case_function_context
+      (tCase view_case_info view_case_predicate
+        (view_case_scrutinee (view_duplicating_type_at view_other_name 1)) []) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_case_function_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Definition view_case_parameter_context : context :=
+  [vass view_name Sort.type1
+     (tInd view_box_ind [] [view_duplicating_type view_name]);
+   vass view_name Sort.type1 (tSort Sort.type0)].
+
+Example retained_case_parameter_handles_growth
+    (ht : ∥ typing view_record_env view_case_parameter_context
+      (tCase view_box_info (view_box_pred (view_duplicating_type_at view_name 1))
+        (tRel 0) []) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_case_parameter_context
+      (tCase view_box_info (view_box_pred (view_duplicating_type_at view_other_name 1))
+        (tRel 0) []) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_case_parameter_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Definition view_case_body_context : context :=
+  [vass view_name Sort.type1 (tInd view_cell_ind [] [tSort Sort.type0]);
+   vass view_name Sort.type1 (tSort Sort.type0)].
+Definition view_case_field_branch (body : term) : branch term :=
+  {| bcontext := [vass view_name Sort.type1 (tRel 0)]; bbody := body |}.
+
+Example retained_case_branch_handles_growth
+    (ht : ∥ typing view_record_env view_case_body_context
+      (tCase view_cell_info (view_cell_pred (tSort Sort.type0)) (tRel 0)
+        [view_case_field_branch (view_duplicating_type view_name)]) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_case_body_context
+      (tCase view_cell_info (view_cell_pred (tSort Sort.type0)) (tRel 0)
+        [view_case_field_branch (view_duplicating_type view_other_name)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_case_body_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Definition view_case_function_type :=
+  tProd view_name Sort.type1 Sort.type1
+    (view_nested_products 16 (tSort Sort.type0))
+    (view_nested_products 16 (tSort Sort.type0)).
+Definition view_case_return_context : context :=
+  [vass view_name Sort.type1 (tInd view_cell_ind [] [tSort Sort.type0]);
+   vass view_name Sort.type1 view_case_function_type].
+Definition view_case_growing_predicate binder : predicate term :=
+  {| pparams := [tSort Sort.type0]; pindices := []; psort := Sort.type1; puinst := [];
+     pcontext := [vass view_name Sort.type1 (tInd view_cell_ind [] [tRel 0])];
+     preturn := tLetIn view_name (Sort.super Sort.type1)
+       (view_nested_products 16 (tSort Sort.type0)) (tSort Sort.type1)
+       (tProd binder Sort.type1 Sort.type1 (tRel 0) (tRel 1)) (tSort Sort.type1) |}.
+
+Example retained_case_return_handles_growth
+    (ht : ∥ typing view_record_env view_case_return_context
+      (tCase view_cell_info (view_case_growing_predicate view_name) (tRel 0)
+        [view_case_field_branch (tRel 2)]) view_case_function_type ∥)
+    (hu : ∥ typing view_record_env view_case_return_context
+      (tCase view_cell_info (view_case_growing_predicate view_other_name) (tRel 0)
+        [view_case_field_branch (tRel 2)]) view_case_function_type ∥)
+    (hAs : ∥ typing view_record_env view_case_return_context
+      view_case_function_type (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Definition view_recursive_domain := tInd view_cell_ind [] [tSort Sort.type0].
+Definition view_fix_growth_type := tProd view_name Sort.type1 Sort.type1
+  view_recursive_domain (tSort Sort.type0).
+Definition view_fix_growth_block binder : mfixpoint :=
+  [{| dname := view_name; dtype := view_fix_growth_type; dsort := Sort.type1; rarg := 0;
+      dbody := tLambda view_name Sort.type1 Sort.type1 view_recursive_domain (tSort Sort.type0)
+        (view_duplicating_type_at binder 2) |}].
+
+(** Eta produces a blocked recursive application. The block's body then grows
+    under zeta, so its retained mfix premise is needed for descent. *)
+Example retained_fix_body_handles_growth
+    (ht : ∥ typing view_record_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tFix (view_fix_growth_block view_name) 0) view_fix_growth_type ∥)
+    (hu : ∥ typing view_record_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tFix (view_fix_growth_block view_other_name) 0) view_fix_growth_type ∥)
+    (hAs : ∥ typing view_record_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      view_fix_growth_type (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Definition view_fix_argument_context : context :=
+  [vass view_name Sort.type1
+     (tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_recursive_domain);
+   vass view_name Sort.type1 (tSort Sort.type0)].
+Definition view_fix_constant_block : mfixpoint :=
+  [{| dname := view_name; dtype := view_fix_growth_type; dsort := Sort.type1; rarg := 0;
+      dbody := tLambda view_name Sort.type1 Sort.type1 view_recursive_domain (tSort Sort.type0)
+        (tRel 3) |}].
+Definition view_fix_growing_argument binder :=
+  tApp view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_recursive_domain
+    (tRel 0) (view_duplicating_type_at binder 1).
+Definition view_fix_applied binder :=
+  tApp view_name Sort.type1 Sort.type1 view_recursive_domain (tSort Sort.type0)
+    (tFix view_fix_constant_block 0) (view_fix_growing_argument binder).
+
+Example retained_fix_spine_argument_handles_growth
+    (ht : ∥ typing view_record_env view_fix_argument_context
+      (view_fix_applied view_name) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_fix_argument_context
+      (view_fix_applied view_other_name) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_fix_argument_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 End RecordBranch.
 
 (** A record whose second field has the first field as its type. Comparing a
@@ -988,9 +1254,62 @@ Example product_congruence_skips_normalization {Γ}
     (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Thirty-two congruence calls followed by forty head contractions. The
+    backend is abstract and the compatibility argument is zero, so neither
+    a recursive allowance nor deep normalization can settle this test. *)
+Example nested_congruence_and_head_steps_with_zero_allowance
+    (ht : ∥ typing view_env []
+      (view_nested_products 32 (view_nested_lets 40)) view_prod_sort ∥)
+    (hu : ∥ typing view_env []
+      (view_nested_products 32 (tSort Sort.type0)) view_prod_sort ∥)
+    (hAs : ∥ typing view_env [] view_prod_sort
+      (tSort (Sort.super (Sort.sort_of_product Sort.type1 Sort.type1))) ∥) :
+  conversion_answer
+    (isconv_view_at wfΣ hInj hNorm hComparison 0 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Zeta duplicates a large type in both eta bodies, making the exposed pair
+    larger than the original pair. Retained certificate descent still selects
+    those bodies; the arbitrary deep backend remains unevaluated. *)
+Example retained_eta_handles_growing_bodies
+    (ht : ∥ typing view_env [] (view_duplicating_function view_name)
+      view_duplicating_function_type ∥)
+    (hu : ∥ typing view_env [] (view_duplicating_function view_other_name)
+      view_duplicating_function_type ∥)
+    (hAs : ∥ typing view_env [] view_duplicating_function_type
+      (tSort (Sort.sort_of_product Sort.type1 (Sort.super Sort.type1))) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example retained_product_domain_handles_growth
+    (ht : ∥ typing view_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tProd view_name Sort.type0 Sort.type0
+        (view_duplicating_type view_name) (tRel 1)) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tProd view_name Sort.type0 Sort.type0
+        (view_duplicating_type view_other_name) (tRel 1)) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Comparison of the inner head retains a neutral certificate instead of
+    eta-expanding it at its product type. Its argument then grows under zeta. *)
+Example retained_neutral_head_handles_growing_argument
+    (ht : ∥ typing view_env view_higher_function_context
+      (view_nested_neutral_application view_name) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_env view_higher_function_context
+      (view_nested_neutral_application view_other_name) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_env view_higher_function_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two stuck applications with the same head: the view descends into the
-    four components instead of normalizing. Each component here is reflexive,
-    so one unit of budget settles the node. *)
+    four components instead of normalizing. Each component here is reflexive. *)
 Example application_congruence_skips_normalization
     (ht : ∥ typing view_env view_app_context view_app_left (tSort Sort.type0) ∥)
     (hu : ∥ typing view_env view_app_context view_app_right (tSort Sort.type0) ∥)
@@ -1000,3 +1319,100 @@ Example application_congruence_skips_normalization
     (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 End CongruenceBranch.
+
+(** Empty SProp elimination remains neutral without inspecting the proof
+    scrutinee. Its scrutinees compare through proof irrelevance. *)
+Definition view_empty_sprop_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewEmptySProp"); inductive_ind := 0 |}.
+Definition view_empty_sprop_body : one_inductive_body :=
+  {| ind_name := "ViewEmptySProp"; ind_indices := []; ind_sort := sSProp;
+     ind_type := tSort sSProp; ind_type_sort := Sort.super sSProp;
+     ind_kelim := Some IntoAny; ind_ctors := []; ind_projs := [];
+     ind_relevance := Irrelevant |}.
+Definition view_empty_sprop_env : global_env_ext := empty_ext
+  {| universes := ContextSet.empty;
+     declarations := [(view_empty_sprop_ind.(inductive_mind),
+       InductiveDecl {| ind_finite := Finite; ind_npars := 0; ind_params := [];
+         ind_bodies := [view_empty_sprop_body]; ind_universes := Monomorphic_ctx;
+         ind_variance := None |})]; retroknowledge := Retroknowledge.empty |}.
+Definition view_empty_sprop_type := tInd view_empty_sprop_ind [] [].
+Definition view_empty_sprop_context : context :=
+  [vass {| binder_name := nAnon; binder_relevance := Irrelevant |} sSProp view_empty_sprop_type;
+   vass {| binder_name := nAnon; binder_relevance := Irrelevant |} sSProp view_empty_sprop_type].
+Definition view_empty_sprop_case (c : term) :=
+  tCase {| ci_ind := view_empty_sprop_ind; ci_npar := 0; ci_relevance := Relevant |}
+    {| pparams := []; pindices := []; psort := Sort.type1; puinst := [];
+       pcontext := []; preturn := tSort Sort.type0 |} c [].
+
+Section EmptySPropCases.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_empty_sprop_env ∥) (hInj : ∥ Property1 view_empty_sprop_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_empty_sprop_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_empty_sprop_env ∥)
+  (normalize : normalization_function (Σ := view_empty_sprop_env)).
+
+Example retained_empty_sprop_case_skips_normalization
+    (ht : ∥ typing view_empty_sprop_env view_empty_sprop_context
+      (view_empty_sprop_case (tRel 0)) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_empty_sprop_env view_empty_sprop_context
+      (view_empty_sprop_case (tRel 1)) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_empty_sprop_env view_empty_sprop_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+End EmptySPropCases.
+
+(** A nonrecord coinductive with one field, for opaque cofixpoint comparison. *)
+Definition view_coind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewCoind"); inductive_ind := 0 |}.
+Definition view_coind_type := tInd view_coind [] [].
+Definition view_coind_constructor : constructor_body :=
+  {| cstr_name := "mkCoind";
+     cstr_args := [vass view_name Sort.type1 (tSort Sort.type0)]; cstr_indices := [];
+     cstr_type := tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_coind_type;
+     cstr_arity := 1 |}.
+Definition view_coind_body : one_inductive_body :=
+  {| ind_name := "ViewCoind"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tSort Sort.type1; ind_type_sort := Sort.super Sort.type1;
+     ind_kelim := Some IntoAny; ind_ctors := [view_coind_constructor]; ind_projs := [];
+     ind_relevance := Relevant |}.
+Definition view_coind_env : global_env_ext := empty_ext
+  {| universes := ContextSet.empty;
+     declarations := [(view_coind.(inductive_mind),
+       InductiveDecl {| ind_finite := CoFinite; ind_npars := 0; ind_params := [];
+         ind_bodies := [view_coind_body]; ind_universes := Monomorphic_ctx;
+         ind_variance := None |})]; retroknowledge := Retroknowledge.empty |}.
+Definition view_cofix_type := tProd view_name Sort.type1 Sort.type1
+  (tSort Sort.type0) view_coind_type.
+Definition view_cofix_growth_block binder : mfixpoint :=
+  [{| dname := view_name; dtype := view_cofix_type; dsort := Sort.type1; rarg := 0;
+      dbody := tLambda view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_coind_type
+        (tConstruct view_coind 0 [] [view_duplicating_type binder]) |}].
+
+Section OpaqueCoFixComparison.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_coind_env ∥) (hInj : ∥ Property1 view_coind_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_coind_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_coind_env ∥)
+  (normalize : normalization_function (Σ := view_coind_env)).
+
+Example retained_nonrecord_constructor_field_handles_growth
+    (ht : ∥ typing view_coind_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tConstruct view_coind 0 [] [view_duplicating_type view_name]) view_coind_type ∥)
+    (hu : ∥ typing view_coind_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      (tConstruct view_coind 0 [] [view_duplicating_type view_other_name]) view_coind_type ∥)
+    (hAs : ∥ typing view_coind_env [vass view_name Sort.type1 (tSort Sort.type0)]
+      view_coind_type (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example retained_cofix_body_handles_growth
+    (ht : ∥ typing view_coind_env [] (tCoFix (view_cofix_growth_block view_name) 0) view_cofix_type ∥)
+    (hu : ∥ typing view_coind_env [] (tCoFix (view_cofix_growth_block view_other_name) 0) view_cofix_type ∥)
+    (hAs : ∥ typing view_coind_env [] view_cofix_type (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+End OpaqueCoFixComparison.
