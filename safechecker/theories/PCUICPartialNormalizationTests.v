@@ -227,6 +227,38 @@ Example distinct_case_scrutinees_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+(** Two different variables at a positive type. The agreement that
+    convertible neutrals have fixes a variable's index, so the pair is refuted
+    by the indices alone. This is the commonest rejection a checker performs. *)
+Definition reject_two_variable_context :=
+  [vass norm_name Sort.type0 norm_B; vass norm_name Sort.type0 norm_B].
+
+Example distinct_variables_rejected_without_normalization
+    (ht : ∥ typing norm_environment reject_two_variable_context (tRel 0) norm_B ∥)
+    (hu : ∥ typing norm_environment reject_two_variable_context (tRel 1) norm_B ∥)
+    (hAs : ∥ typing norm_environment reject_two_variable_context norm_B
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+(** A variable against an application: the two heads are not even of the same
+    shape, which the agreement also fixes. *)
+Definition reject_mixed_context :=
+  [vass norm_name Sort.type0 norm_B; vass norm_name Sort.type0 backend_function_type].
+Definition reject_mixed_application :=
+  tApp norm_name Sort.type0 Sort.type0 norm_B norm_B (tRel 1) (tRel 0).
+
+Example variable_against_application_rejected_without_normalization
+    (ht : ∥ typing norm_environment reject_mixed_context (tRel 0) norm_B ∥)
+    (hu : ∥ typing norm_environment reject_mixed_context reject_mixed_application
+      norm_B ∥)
+    (hAs : ∥ typing norm_environment reject_mixed_context norm_B
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A constructor against itself is still accepted by reflexivity, so the
     rejection does not fire on an equal pair. *)
 Example equal_constructors_still_accepted :
