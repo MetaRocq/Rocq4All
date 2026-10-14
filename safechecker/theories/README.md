@@ -132,15 +132,27 @@ against a product and two incomparable sorts, and claim nothing when either
 side is neutral. `reject_incompatible_heads` is the two halves together, and
 both the deep gate and the retained driver try it.
 
-Two argument walks report their refutations as well. For two saturated
+Argument walks report their refutations as well. For two saturated
 inductive nodes the inverse of the walk is the type former agreement, through
 `ind_node_conv_walk_at` and `ind_node_arguments_moved`; for two matches it is
 the predicate relation's first component, through `neutral_case_parameters`,
 which all three case routes consume. A projection's parameters are the third,
 through `neutral_proj_parameters`, tested against `view_par_ind`, a record
-with one parameter. Two constructors at a nonrecord inductive would need
-constructor injectivity, so that walk still uses the success-only adapter, as
-do the structural driver's own sites, which lack a sorting of the node.
+with one parameter. For two constructors at a nonrecord inductive,
+[`PCUICConstructorComparison.v`](PCUICConstructorComparison.v) proves
+`construct_arguments_conversion_inverse`: conversion of the constructors
+implies conversion of their argument telescopes. Finite families use case
+observers, including the Prop observer for restricted elimination; nonrecord
+coinductive families use the coinductive component of the existing injectivity
+hypothesis. Retyping each argument conversion at the left telescope's type
+handles dependent fields and let declarations. The retained constructor walk
+therefore returns a field refutation directly. The structural driver's
+constructor walk still uses the success-only adapter because it does not
+expose the inductive result type required by this inverse.
+[`PCUICConstructorComparisonTests.v`](PCUICConstructorComparisonTests.v)
+checks rejection for finite, coinductive and restricted Prop families,
+dependent fields and let declarations, preservation of error inputs, and
+acceptance after zeta reduction, with an abstract normalization backend.
 
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a

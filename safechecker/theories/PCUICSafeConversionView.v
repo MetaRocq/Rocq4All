@@ -24,7 +24,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertifi
   PCUICNormalComparisonEquivalence.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
-From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
+From MetaRocq.SafeChecker Require Import PCUICConversionCongruence PCUICConstructorComparison.
 From MetaRocq.SafeChecker Require Export PCUICCertifiedComparisonOrder.
 From Stdlib Require Import Init.Wf Arith.Wf_nat Logic.Eqdep_dec.
 
@@ -4268,21 +4268,6 @@ Definition isconv_retained_telescope_result Γ (parent : view_problem)
   isconv_supported_telescope_result Γ (retained_telescope_support Γ parent)
     (retained_prefix_comparator Γ parent supported later) tel args args' hwf hleft hright covered.
 
-Definition isconv_retained_telescope Γ (parent : view_problem)
-    (supported : view_problem_supported parent)
-    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
-    (tel : context) (args args' : list term)
-    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥)
-    (covered : retained_args_covered parent Γ args tel) :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥) :=
-  match isconv_retained_telescope_result Γ parent supported later
-    tel args args' hwf hleft hright covered with
-  | Some result => conversion_success result
-  | None => None
-  end.
-
 Definition view_problem_body (normalize : normalization_function (Σ := Σ))
     (p : view_problem)
     (later : forall q, view_problem_lt q p -> view_problem_result q) :
@@ -5180,15 +5165,21 @@ Proof.
       [|discriminate type_eq].
     exact (retained_construct_args Γ t ind v_k v_inst v_args v_md v_id v_cd
       result_inst params ns n nA v_declared nonrecord normal (eq_trans relevance nonproof) trace). }
-  destruct (isconv_retained_telescope Γ parent supported later
+  destruct (isconv_retained_telescope_result Γ parent supported later
     (List.rev (cstr_telescope v_ind v_md v_cd v_inst)) v_args v_args'
     (construct_telescope_wf wfΣ v_declared hl)
     (map_squash snd (construct_node_data wfΣ v_declared hl))
     (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym v_telescopes))
       (map_squash snd (construct_right_data wfΣ v_family v_index v_declared hr)))
-    covered) as [walk|]; [|exact fallback].
-  exact (ConvSuccess (construct_conversion wfΣ v_family v_index v_declared hl hr
-    v_instances (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))).
+    covered) as [[walk|e no]|]; [| |exact fallback].
+  - exact (ConvSuccess (construct_conversion wfΣ v_family v_index v_declared hl hr
+      v_instances (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))).
+  - refine (ConvError (original_error
+      (tConstruct v_ind v_k v_inst v_args)
+      (tConstruct v_ind' v_k' v_inst' v_args') e) _).
+    intro converted. apply no.
+    exact (construct_arguments_conversion_inverse wfΣ hInj hNorm hComparison
+      family v_family v_index v_declared nonrecord nonproof hl hr hAs converted).
 Defined.
 
 (** Motive applications expose beta and zeta redexes in the assigned type.
