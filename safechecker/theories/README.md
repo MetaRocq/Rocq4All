@@ -100,6 +100,18 @@ is neither weak-head normal nor a visible redex, and unrecognized reduction
 states, retain the complete fallback. Failure of a component comparison
 also invokes the complete comparator.
 
+A pair can also be refuted without a normal form. Two constructors of the same
+nonrecord inductive at different indices normalize to `nfConstruct` at their
+own index, so `certified_normal_comparison_iff_from_injectivity` turns a
+conversion between them into a contradiction:
+`reject_distinct_constructors` decides that syntactically and
+`isconv_term_or_refute` reports it instead of calling the complete comparator.
+The decision reads the two heads and the environment; the normalization and
+injectivity assumptions appear only in the refutation, which is a proof, so
+nothing is normalized. The complete comparator still answers every other
+declined pair, and a component comparison that fails still invokes it, since a
+failed component does not refute the pair it came from.
+
 `isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
 `isconv_template_view_iff` prove
 correctness, `isconv_term_view_normalized_agrees` and `isconv_term_view_agrees`
