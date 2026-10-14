@@ -658,6 +658,40 @@ stated at a fixed context for that reason. A type that is neither dispatched,
 nor a visible redex, nor weak-head normal, a constant with a body for
 instance, still goes to the structural driver.
 
+### Refutation without a normal form
+
+Replacing the deep comparator inside the driver with an opaque stand-in, so
+that any evaluation reaching it stalls, broke exactly one example in the
+repository: a rejection, `norm_true` against `norm_false`. Every successful
+check was already answered by the views, so refutation was the only path the
+normalizer was still on, and that is what a checker does most often, since
+elaboration discards far more conversions than it keeps.
+
+A rejection's second field is a proof, and the assumed normalization and
+injectivity supply it without computing anything. Two constructors of the same
+nonrecord inductive at different indices normalize to `nfConstruct` at their
+own index, which `construct_normal_form_shape` reads off the certificate's
+only case for that head, and `normal_form_eqb` compares those forms on the
+index. So `certified_normal_comparison_iff_from_injectivity` turns a
+conversion between them into a contradiction.
+`reject_distinct_constructors` decides the shape syntactically, with `eqb`
+rather than the derived `eq_dec`, which does not reduce, and
+`isconv_term_or_refute` reports the refutation in place of the complete
+comparator. The structural driver takes its complete comparator as a
+parameter now, so both drivers route through it. A test with an arbitrary
+backend answers `false` by `reflexivity`, which is the proof that no normal
+form was built.
+
+Re-running the opaque-stand-in measurement leaves one example:
+`view_rejects_distinct_function_bodies`, two constant functions at a function
+type. The view does expand them and the cheap rejection does fire on the two
+bodies, but a congruence whose component comparison FAILS declines to the
+complete comparator rather than propagating the failure, because a failed
+component does not in general refute the pair it came from. For eta it does:
+applying both sides to the fresh variable is `cumul_App` on the conversion
+itself, so that branch could propagate a refutation. That is the next step,
+and it is per congruence rather than general.
+
 **M4, shrink the fallback.** The annotation checker now uses
 `isconv_term_view_normalized`. It reduces both heads through accessibility,
 accepts reflexivity and proof irrelevance immediately, then walks congruence

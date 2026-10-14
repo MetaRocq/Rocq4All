@@ -148,3 +148,40 @@ Example unchecked_cofix_normalization_computes :
   end.
 Proof. vm_compute. reflexivity. Qed.
 End UncheckedGuards.
+
+(** * Rejection by the heads alone
+
+    Two constructors of the same nonrecord inductive at different indices are
+    refuted without building either normal form, so the backend stays
+    unevaluated here: the normalizer is an arbitrary parameter and the answer
+    still computes. This is the one path the earlier measurement found the
+    deep comparator on. *)
+Section CheapRejection.
+#[local] Existing Instance sprop_checker_flags.
+Context (wfΣ : ∥ wf norm_environment ∥)
+  (hInj : ∥ Property1 norm_environment ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn norm_environment ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity norm_environment ∥)
+  (normalize : normalization_function (Σ := norm_environment)).
+Context (typed_true : ∥ typing norm_environment [] norm_true norm_B ∥)
+  (typed_false : ∥ typing norm_environment [] norm_false norm_B ∥)
+  (sorted : ∥ typing norm_environment [] norm_B (tSort Sort.type0) ∥).
+
+Example distinct_constructors_rejected_without_normalization :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize typed_true typed_false sorted) = false.
+Proof. reflexivity. Qed.
+
+(** The same pair in the other order. *)
+Example distinct_constructors_rejected_either_way :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize typed_false typed_true sorted) = false.
+Proof. reflexivity. Qed.
+
+(** A constructor against itself is still accepted by reflexivity, so the
+    rejection does not fire on an equal pair. *)
+Example equal_constructors_still_accepted :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize typed_true typed_true sorted) = true.
+Proof. reflexivity. Qed.
+End CheapRejection.

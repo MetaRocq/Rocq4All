@@ -20,7 +20,8 @@ From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
   PCUICNormalInjectivity PCUICComputationalNormalSound PCUICComputationalNormalComparison
-  PCUICDeepNormalDeterminism PCUICNormalComplete PCUICComputationalNormalCertification.
+  PCUICDeepNormalDeterminism PCUICNormalComplete PCUICComputationalNormalCertification
+  PCUICNormalComparisonEquivalence.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence PCUICComparisonOrder.
@@ -1568,8 +1569,10 @@ Definition typed_view_comparator : Type :=
     ∥ typing Σ Γ A (tSort s) ∥ ->
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 
+(** The complete comparator is a parameter: the driver above passes the one
+    that refutes a pair by its heads before normalizing anything. *)
 Definition isconv_view_step (compare : typed_view_comparator)
-    (normalize : normalization_function (Σ := Σ))
+    (deep : typed_view_comparator)
     {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
@@ -1656,37 +1659,37 @@ Proof.
           |exact conv|exact hstep.2].
   - subst t u. destruct (check_sort_conversion ht hu) as [hc|].
     + exact (ConvSuccess hc).
-    + exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+    + exact (deep _ _ _ _ _ ht hu hAs).
   - (* eta: compare the two applications to a fresh variable *)
     subst A.
       destruct (compare _ _ _ _ _
         (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
         (eta_codomain wfΣ hAs)) as [bodies|e no].
       * exact (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies)).
-      * exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+      * exact (deep _ _ _ _ _ ht hu hAs).
   - (* congruence: descend into the two applications *)
     subst t u.
       destruct (compare _ _ _ _ _
         (app_domain wfΣ ht) (app_right_domain wfΣ hu sortsA wsA)
         (sort_of_sort_typing (typing_context ht) wsA)) as [domains|e no];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (app_codomain wfΣ ht)
         (app_right_codomain wfΣ hu (app_binder wfΣ ht) annots sortsA sortsB wsB domains)
         (sort_of_sort_typing (typing_context (app_codomain wfΣ ht)) wsB))
         as [codomains|e no];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (app_head wfΣ ht)
         (app_right_head wfΣ hu (app_binder wfΣ ht) (app_codomain wfΣ ht)
           annots sortsA wsA' sortsB wsB' domains codomains)
         (app_product_sorting wfΣ ht)) as [heads|e no];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (app_argument wfΣ ht)
         (app_right_argument wfΣ hu (app_domain wfΣ ht) domains)
         (app_domain wfΣ ht)) as [arguments|e no];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
         domains codomains heads arguments)).
   - (* congruence: descend into the two products *)
@@ -1694,14 +1697,14 @@ Proof.
       destruct (compare _ _ _ _ _
         (prod_domain wfΣ ht) (prod_right_domain wfΣ hu sortsA wsA)
         (sort_of_sort_typing (typing_context ht) wsA)) as [domains|e no];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (prod_codomain wfΣ ht)
         (prod_right_codomain wfΣ hu (prod_binder wfΣ ht)
           annots sortsA sortsB wsB domains)
         (sort_of_sort_typing (typing_context (prod_codomain wfΣ ht)) wsB))
         as [codomains|e no];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (prod_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
         domains codomains)).
   - (* record eta: walk parameters and fields together, so a later field's
@@ -1717,7 +1720,7 @@ Proof.
         (record_eta_telescope_wf wfΣ declared ht)
         (record_eta_walk wfΣ declared record ht)
         (record_eta_walk wfΣ declared record hu)) as [walk|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht hu walk)).
   - (* congruence: walk the two inductive nodes' arguments *)
     subst t u.
@@ -1730,7 +1733,7 @@ Proof.
         (map_squash snd (ind_node_data wfΣ declared ht))
         (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
            (map_squash snd (ind_right_data wfΣ family declared hu)))) as [walk|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess
         (ind_conversion wfΣ family declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
           (fun _ _ _ d => d.1)) walk))).
@@ -1746,7 +1749,7 @@ Proof.
         (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
            (map_squash snd (construct_right_data wfΣ family index declared hu))))
         as [walk|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess
         (construct_conversion wfΣ family index declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
           (fun _ _ _ d => d.1)) walk))).
@@ -1757,12 +1760,12 @@ Proof.
         (letin_type_typing wfΣ ht)
         (letin_right_type_typing wfΣ esort hu)
         (letin_type_sorting wfΣ ht)) as [types|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (letin_definition_typing wfΣ ht)
         (letin_right_definition_moved wfΣ esort ht hu types)
         (letin_type_typing wfΣ ht)) as [defs|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (letin_conversion wfΣ ename esort ebody ecodom ht hu
         defs types)).
   - (* congruence: the two matches differ only in the scrutinee *)
@@ -1777,7 +1780,7 @@ Proof.
         (case_parameters wfΣ declared ht)
         (case_right_parameters wfΣ einfo (pred_frame_inst eframe) declared hu))
         as [indices|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
         (case_right_scrutinee_moved wfΣ einfo (pred_frame_inst eframe)
@@ -1785,7 +1788,7 @@ Proof.
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices))
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
         p.(psort) p.(preturn) p'.(preturn)
         (fun a b B sB ha hb hBs =>
@@ -1794,7 +1797,7 @@ Proof.
         (case_return wfΣ declared ht)
         (case_right_return wfΣ einfo eframe declared hu)
         (case_return_sorting wfΣ declared ht)) as [returns|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_branches Γ ci md id p p' eframe
         (case_predicate_cache wfΣ declared ht)
         (case_return wfΣ declared ht)
@@ -1807,7 +1810,7 @@ Proof.
           (case_branches_judgements (map_squash (fun d => d.2.2.2)
             (case_node_data wfΣ declared ht))))
         (case_right_branches wfΣ einfo declared hu)) as [branches|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (case_node_conversion wfΣ einfo eframe
         declared ht hu indices scrutinees returns branches)).
   - (* congruence: the two predicates' PARAMETERS differ, which moves their
@@ -1822,14 +1825,14 @@ Proof.
         (case_telescope_wf wfΣ declared ht)
         (case_parameters wfΣ declared ht)
         (case_right_parameters wfΣ einfo einst declared hu)) as [indices|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
         (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices))
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
         p.(psort) p.(preturn) p'.(preturn)
         (fun a b B sB ha hb hBs =>
@@ -1838,7 +1841,7 @@ Proof.
         (case_return wfΣ declared ht)
         (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
         (case_return_sorting wfΣ declared ht)) as [returns|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
         declared ht hu indices scrutinees returns
         (case_branches_same wfΣ ebrs declared ht))).
@@ -1854,14 +1857,14 @@ Proof.
         (case_telescope_wf wfΣ declared ht)
         (case_parameters wfΣ declared ht)
         (case_right_parameters wfΣ einfo einst declared hu)) as [indices|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (case_scrutinee wfΣ declared ht)
         (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices))
         (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
         p.(psort) p.(preturn) p'.(preturn)
         (fun a b B sB ha hb hBs =>
@@ -1870,7 +1873,7 @@ Proof.
         (case_return wfΣ declared ht)
         (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
         (case_return_sorting wfΣ declared ht)) as [returns|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_branches_params Γ ci md id p p' c c' brs brs' A
         einst esorts ht (case_node_moved einfo hu) indices returns
         (fun Δ a b B sB ha hb hBs =>
@@ -1880,7 +1883,7 @@ Proof.
           (case_branches_judgements (map_squash (fun d => d.2.2.2)
             (case_node_data wfΣ declared ht))))
         (case_right_branches wfΣ einfo declared hu)) as [branches|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
         declared ht hu indices scrutinees returns branches)).
   - (* congruence: walk a projection's parameters, then its scrutinee *)
@@ -1894,13 +1897,13 @@ Proof.
         (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ declared ht))
         (map_squash (fun d => d.2.2)
           (proj_right_data wfΣ family einst declared hu))) as [walk|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (compare _ _ _ _ _
         (proj_scrutinee wfΣ declared ht)
         (proj_right_scrutinee wfΣ family einst declared ht hu
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))
         (proj_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (proj_conversion wfΣ family einst declared ht hu
         sorts ws' (map_squash (fun w => cumul_ctx_inst_impl w
           (fun _ _ _ d => d.1)) walk) scrutinees)).
@@ -1915,7 +1918,7 @@ Proof.
         mfix mfix' frames
         (map_squash fst (fix_block_data wfΣ ht))
         (map_squash fst (fix_block_data_at wfΣ eidx hu))) as [relation|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_def_bodies Γ mfix mfix'
         (fix_contexts_conv wfΣ (fix_block_context_wf wfΣ ht) relation)
         (fix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
@@ -1925,7 +1928,7 @@ Proof.
         (map_squash fst (fix_block_data wfΣ ht))
         (map_squash snd (fix_block_data wfΣ ht))
         (map_squash snd (fix_block_data_at wfΣ eidx hu))) as [defs|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (fix_conversion wfΣ eidx ht hu defs)).
   - (* congruence: the same for a cofixpoint block *)
     subst t u.
@@ -1935,7 +1938,7 @@ Proof.
         mfix mfix' frames
         (map_squash fst (cofix_block_data wfΣ ht))
         (map_squash fst (cofix_block_data_at wfΣ eidx hu))) as [relation|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       destruct (isconv_def_bodies Γ mfix mfix'
         (fix_contexts_conv wfΣ (cofix_block_context_wf wfΣ ht) relation)
         (cofix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
@@ -1945,9 +1948,9 @@ Proof.
         (map_squash fst (cofix_block_data wfΣ ht))
         (map_squash snd (cofix_block_data wfΣ ht))
         (map_squash snd (cofix_block_data_at wfΣ eidx hu))) as [defs|];
-        [|exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs)].
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (cofix_conversion wfΣ eidx ht hu defs)).
-  - exact (isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+  - exact (deep _ _ _ _ _ ht hu hAs).
 Defined.
 
 (** Head reduction carries its operational evidence propositionally. This
@@ -3671,6 +3674,163 @@ Proof.
     discriminate invalid.
 Qed.
 
+
+(** ** Refutation without a normal form
+
+    The view never rejected: a comparison it declined went to the deep
+    comparator, which normalizes both sides and compares the two forms, and
+    that is the one path the measurement still found the normalizer on. But a
+    rejection's second field is a PROOF, and the assumed normalization and
+    injectivity supply it without computing anything. Two constructors of the
+    same nonrecord inductive with different indices normalize to
+    [nfConstruct] at their own index, so the comparison of those forms is
+    false on the index alone, and the equivalence between that comparison and
+    declarative conversion turns a conversion into a contradiction. The
+    decision is the syntactic test; the certificates stay in proof arguments
+    and nothing is normalized. *)
+Lemma construct_normal_form_shape Γ t ind k inst args md id cd result_inst params s n nA
+    (declared : declared_constructor Σ (ind, k) md id cd)
+    (nonrecord : eta_record id = false)
+    (normal : C.deep_normal Σ Γ t n (tInd ind result_inst params) nA s)
+    (nonproof : Sort.is_sprop s = false)
+    (reduction : ∥ C.whred Σ Γ t (tConstruct ind k inst args) ∥) :
+  exists nu nargs, n = nfConstruct ind k nu nargs.
+Proof.
+  destruct (retained_value_head Γ t (tConstruct ind k inst args)
+    (tInd ind result_inst params) s n nA normal nonproof
+    ltac:(apply whnf_of_value_former; reflexivity) reduction
+    (sq (C.dn_whnf_construct Σ Γ ind k inst args))) as [endpoint below].
+  pose proof wfΣ as wellformed. destruct wellformed as [wellformed].
+  pose proof declared as declared_gen.
+  unshelve eapply declared_constructor_to_gen in declared_gen; tea.
+  unfold C.deep_normal_whnf in endpoint. depelim endpoint.
+  - pose proof d as dg. unshelve eapply declared_constructor_to_gen in dg; tea.
+    destruct (declared_constructor_inj declared_gen dg) as [-> [-> ->]].
+    do 2 eexists. reflexivity.
+  - pose proof d as dg. unshelve eapply declared_constructor_to_gen in dg; tea.
+    destruct (declared_inductive_inj (proj1 declared_gen) (proj1 dg)) as [-> ->].
+    congruence.
+  - exfalso. pose proof (f_equal head e') as invalid_head.
+    rewrite head_mkApps in invalid_head. cbn in invalid_head. discriminate invalid_head.
+  - exfalso.
+    match goal with
+    | neutral : C.certified_derivation Σ (C.nj_neutral Γ (tConstruct _ _ _ _) _ _ _) |- _ =>
+      pose proof (PCUICNormalComplete.neutral_not_value_former wellformed _ _ _ _ _ neutral) as invalid
+    end.
+    discriminate invalid.
+Qed.
+
+Lemma eqb_false_neq {A : Type} `{ReflectEq A} (x y : A) :
+  eqb x y = false -> x <> y.
+Proof.
+  intro different. apply neqb. unfold is_true. rewrite different. reflexivity.
+Qed.
+
+Lemma distinct_constructors_refuted {Γ ind left_ind right_ind k k' inst inst' args args'
+    md id cd cd' result_inst params s}
+    (eleft : left_ind = ind) (eright : right_ind = ind)
+    (declared : declared_constructor Σ (ind, k) md id cd)
+    (declared' : declared_constructor Σ (ind, k') md id cd')
+    (nonrecord : eta_record id = false)
+    (different : k <> k')
+    (nonproof : Sort.is_sprop s = false)
+    (hl : ∥ typing Σ Γ (tConstruct left_ind k inst args) (tInd ind result_inst params) ∥)
+    (hr : ∥ typing Σ Γ (tConstruct right_ind k' inst' args') (tInd ind result_inst params) ∥)
+    (hAs : ∥ typing Σ Γ (tInd ind result_inst params) (tSort s) ∥) :
+  ∥ cumulSpec0 typing Σ Γ Conv (tConstruct left_ind k inst args)
+    (tConstruct right_ind k' inst' args') (tInd ind result_inst params) ∥ -> False.
+Proof.
+  subst left_ind right_ind. intro converted.
+  (* the section assumptions are copied rather than destructed: the shape
+     lemma below is itself stated under them *)
+  pose proof wfΣ as wellformed. destruct wellformed as [wellformed].
+  pose proof hInj as injective. destruct injective as [injective].
+  pose proof hNorm as normalizes. destruct normalizes as [normalizes].
+  pose proof hComparison as headInjectivity.
+  destruct headInjectivity as [headInjectivity].
+  destruct converted as [converted]. destruct hAs as [sorted].
+  pose proof hl as typedl. destruct typedl as [typedl].
+  pose proof hr as typedr. destruct typedr as [typedr].
+  destruct (@C.deep_type_normalization_in cf Σ normalizes Γ (tConstruct ind k inst args)
+    (tInd ind result_inst params) s typedl sorted) as [nA [n hn]].
+  destruct (@C.deep_type_normalization_in cf Σ normalizes Γ (tConstruct ind k' inst' args')
+    (tInd ind result_inst params) s typedr sorted) as [mA [m hm]].
+  pose proof ((certified_normal_comparison_iff_from_injectivity wellformed normalizes
+    injective headInjectivity hn hm).2 converted) as equal.
+  destruct (construct_normal_form_shape Γ (tConstruct ind k inst args) ind k inst args
+    md id cd result_inst params s n nA declared nonrecord hn nonproof
+    (sq (C.dn_red_refl Σ Γ (tConstruct ind k inst args)))) as [nu [nargs ->]].
+  destruct (construct_normal_form_shape Γ (tConstruct ind k' inst' args') ind k' inst' args'
+    md id cd' result_inst params s m mA declared' nonrecord hm nonproof
+    (sq (C.dn_red_refl Σ Γ (tConstruct ind k' inst' args')))) as [mu [margs ->]].
+  cbn in equal.
+  apply andb_true_iff in equal as [equal _].
+  apply andb_true_iff in equal as [equal _].
+  apply andb_true_iff in equal as [_ indices].
+  exact (different (eqb_eq _ _ indices)).
+Qed.
+
+(** The comparison forms reported are the two heads: their arguments were
+    never normalized, and the index alone is what refutes the pair. *)
+Definition rejected_constructor_error (ind : inductive) k k' inst inst'
+    (t u : term) : conversion_error :=
+  {| error_left := trans t; error_right := trans u;
+     error_left_normal := nfConstruct ind k (normal_instance inst) nfNil;
+     error_right_normal := nfConstruct ind k' (normal_instance inst') nfNil |}.
+
+Definition reject_distinct_constructors {Γ t u A s} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
+Proof.
+  destruct (Sort.is_sprop s) eqn:sprop; [exact None|].
+  destruct A as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |ind result_inst params|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hl with
+    | ∥ typing _ _ _ (tInd _ _ _) ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct t as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |? ? ?|left_ind k inst args|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hl with
+    | ∥ typing _ _ (tConstruct _ _ _ _) _ ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct u as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |? ? ?|right_ind k' inst' args'|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hr with
+    | ∥ typing _ _ (tConstruct _ _ _ _) _ ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  (* [eqb], not [eq_dec]: the derived decision does not reduce *)
+  destruct (eqb left_ind ind) eqn:eleft; [|exact None].
+  destruct (eqb right_ind ind) eqn:eright; [|exact None].
+  destruct (eqb k k') eqn:esame; [exact None|].
+  destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
+  destruct (eta_record id) eqn:record; [exact None|].
+  destruct (nth_error id.(ind_ctors) k) as [cd|] eqn:ctor; [|exact None].
+  destruct (nth_error id.(ind_ctors) k') as [cd'|] eqn:ctor'; [|exact None].
+  assert (declared : declared_constructor Σ (ind, k) md id cd).
+  { split; [|exact ctor]. apply declared_inductive_from_gen.
+    now apply lookup_inductive_declared_gen. }
+  assert (declared' : declared_constructor Σ (ind, k') md id cd').
+  { split; [|exact ctor']. apply declared_inductive_from_gen.
+    now apply lookup_inductive_declared_gen. }
+  exact (Some (rejected_constructor_error ind k k' inst inst'
+      (tConstruct left_ind k inst args) (tConstruct right_ind k' inst' args'),
+    distinct_constructors_refuted (eqb_eq _ _ eleft) (eqb_eq _ _ eright)
+      declared declared' record (eqb_false_neq _ _ esame) sprop hl hr hAs)).
+Defined.
+
+(** The deep comparator, unless the pair is refuted by its heads alone. *)
+Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
+    {Γ t u A s} (hl : ∥ typing Σ Γ t A ∥) (hr : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥) :=
+  match reject_distinct_constructors hl hr hAs with
+  | Some (error, refutation) => ConvError error refutation
+  | None => isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs
+  end.
+
 Lemma retained_function_whnf_body Γ t na sA sB A B s n nA
     (normal : C.deep_normal_whnf Σ Γ t n (tProd na sA sB A B) nA s) :
   exists nf nB (body : C.deep_normal Σ (Γ ,, vass na sA A)
@@ -3809,9 +3969,10 @@ Proof.
             problem_right_typed := hu'; problem_type_sorted := hAs' |} in
           match lt_dec (view_problem_size q) (view_problem_size p) with
           | left lower => later q lower
-          | right _ => isconv_term wfΣ hInj hNorm hComparison normalize ht' hu' hAs'
+          | right _ => isconv_term_or_refute normalize ht' hu' hAs'
           end) ht hu hAs) : typed_view_comparator).
-  exact (isconv_view_step compare normalize
+  exact (isconv_view_step compare
+    (fun Γ' t' u' A' s' hl hr hBs => isconv_term_or_refute normalize hl hr hBs)
     p.(problem_left_typed) p.(problem_right_typed) p.(problem_type_sorted)).
 Defined.
 
@@ -3992,7 +4153,7 @@ Definition compare_recursive_block (normalize : normalization_function (Σ := Σ
     (covered : recursive_walks_covered parent Γ ds args) : type_comparator Γ.
 Proof.
   intros t u A s ht hu hAs.
-  pose (fallback := isconv_term wfΣ hInj hNorm hComparison normalize ht hu hAs).
+  pose (fallback := isconv_term_or_refute normalize ht hu hAs).
   destruct (congruence_view Γ A t u) as
     [v_same|v_irrel|v_t' v_step|v_u' v_step
     |v_p v_inst v_pars v_ps v_ind v_inst' v_args v_arg v_left_eq v_family v_selected v_instances
@@ -4198,7 +4359,7 @@ Proof.
       (compare_recursive_block normalize p later supported p.(problem_context) mfix args covered)
       left right p.(problem_type) p.(problem_sort) included hl hr p.(problem_type_sorted)) as [yes|].
     + exact (ConvSuccess yes).
-    + exact (isconv_term wfΣ hInj hNorm hComparison normalize hl hr p.(problem_type_sorted)).
+    + exact (isconv_term_or_refute normalize hl hr p.(problem_type_sorted)).
   - destruct p.(problem_kind) eqn:value; [|exact None].
     pose (covered := retained_cofix_walks p left mfix idx args spine value nonproof trace
       (type_value eq_refl) (nonfunction eq_refl) (nonrecord eq_refl)).
@@ -4228,7 +4389,7 @@ Proof.
       (compare_recursive_block normalize p later supported p.(problem_context) mfix args covered)
       left right p.(problem_type) p.(problem_sort) included hl hr p.(problem_type_sorted)) as [yes|].
     + exact (ConvSuccess yes).
-    + exact (isconv_term wfΣ hInj hNorm hComparison normalize hl hr p.(problem_type_sorted)).
+    + exact (isconv_term_or_refute normalize hl hr p.(problem_type_sorted)).
 Defined.
 
 Definition isconv_retained_neutral_step
@@ -4324,7 +4485,7 @@ Proof.
   exact (ConvSuccess (app_conversion wfΣ hl v_annots v_sortsA v_wsA' v_sortsB v_wsB'
     domains codomains heads arguments)).
   - subst left right.
-      pose (case_fallback := isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs).
+      pose (case_fallback := isconv_term_or_refute normalize hl hr hAs).
       destruct (retained_neutral_head_typed (tCase v_ci v_p v_c v_brs) hl)
         as [neutral|]; [|exact case_fallback].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
@@ -4343,7 +4504,7 @@ Proof.
         match retained_branch_position_dec Γ v_ci v_md v_id v_p 0 v_id.(ind_ctors) v_brs q with
         | Some selected => later q (retained_branch_lower parent Γ v_ci v_md v_id v_p 0
             v_id.(ind_ctors) v_brs supported branches_covered q selected)
-        | None => isconv_term wfΣ hInj hNorm hComparison normalize ha hb hBs
+        | None => isconv_term_or_refute normalize ha hb hBs
         end) : branch_comparator Γ).
 
       destruct (isconv_retained_telescope Γ parent supported later
@@ -4390,7 +4551,7 @@ Proof.
       exact (ConvSuccess (case_node_conversion wfΣ v_einfo v_eframe
         v_declared hl hr indices scrutinees returns branches)).
   - subst left right.
-      pose (case_fallback := isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs).
+      pose (case_fallback := isconv_term_or_refute normalize hl hr hAs).
       destruct (retained_neutral_head_typed (tCase v_ci v_p v_c v_brs) hl)
         as [neutral|]; [|exact case_fallback].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
@@ -4409,7 +4570,7 @@ Proof.
         match retained_branch_position_dec Γ v_ci v_md v_id v_p 0 v_id.(ind_ctors) v_brs q with
         | Some selected => later q (retained_branch_lower parent Γ v_ci v_md v_id v_p 0
             v_id.(ind_ctors) v_brs supported branches_covered q selected)
-        | None => isconv_term wfΣ hInj hNorm hComparison normalize ha hb hBs
+        | None => isconv_term_or_refute normalize ha hb hBs
         end) : branch_comparator Γ).
 
       destruct (isconv_retained_telescope Γ parent supported later
@@ -4444,7 +4605,7 @@ Proof.
         v_declared hl hr indices scrutinees returns
         (case_branches_same wfΣ v_ebrs v_declared hl))).
   - subst left right.
-      pose (case_fallback := isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs).
+      pose (case_fallback := isconv_term_or_refute normalize hl hr hAs).
       destruct (retained_neutral_head_typed (tCase v_ci v_p v_c v_brs) hl)
         as [neutral|]; [|exact case_fallback].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
@@ -4463,7 +4624,7 @@ Proof.
         match retained_branch_position_dec Γ v_ci v_md v_id v_p 0 v_id.(ind_ctors) v_brs q with
         | Some selected => later q (retained_branch_lower parent Γ v_ci v_md v_id v_p 0
             v_id.(ind_ctors) v_brs supported branches_covered q selected)
-        | None => isconv_term wfΣ hInj hNorm hComparison normalize ha hb hBs
+        | None => isconv_term_or_refute normalize ha hb hBs
         end) : branch_comparator Γ).
 
       destruct (isconv_retained_telescope Γ parent supported later
@@ -4748,7 +4909,7 @@ Proof.
     pose proof converted as type_conv. destruct type_conv as [type_conv].
     destruct yes as [yes]. apply sq.
     eapply cumul_Cumul; [exact yes|exact initial_sorted|]. now apply cumul_Sym.
-  - exact (Some (isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs)).
+  - exact (Some (isconv_term_or_refute normalize hl hr hAs)).
 Defined.
 
 (** The certificate driver retains the source request while head reduction
