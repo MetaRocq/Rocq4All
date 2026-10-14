@@ -583,15 +583,14 @@ a spine would have to go through the step record.
 Then `ViewRecord`, keyed on the type's inductive being a declared record, so a
 record with no fields is covered. Both eta expansions are `tConstruct` nodes.
 `record_eta_instantiation` supplies each expansion's typing along the full
-constructor telescope. `isconv_telescope` compares the two argument lists,
-carrying the conversion of earlier fields into later field types. The resulting
-walk is passed directly to `cumul_Construct` and then `cumul_η_record`.
+constructor telescope. The telescope result walk compares the two argument
+lists, carrying conversion of earlier fields into later field types. The
+resulting walk is passed to `cumul_Construct` and then `cumul_η_record`.
 
-The view expands against a constructor: the other side's projections then meet
-the constructor's fields by iota. It also expands two stuck values of a record
-with no fields, where eta settles the pair without recursive field checks.
-For records with fields, two stuck values still go to the deep checker so a
-failed comparison does not spend one deep check per field.
+The retained driver expands both neutral and constructor record values.
+Projections of constructors reduce by iota, and an empty record settles the
+pair without recursive field checks. Failed field comparisons propagate
+through the inverse record-eta rule described below.
 
 The dependent two-field record test checks that this path answers without
 evaluating its arbitrary deep normalizer.
@@ -747,16 +746,11 @@ usual, but it is as unreachable as the projection half and for the same
 reason: a fixpoint's type is a product, and a product is not positive. So only
 the cofixpoint arm has a test.
 
-The projection half is sound but not reachable today, and the reason is worth
-recording: a projection's scrutinee lives at a RECORD type, and a record type
-is not `declarative_positive_type`, because eta relates a neutral there to a
-constructor. So nothing in the current toolkit can refute a projection's
-scrutinee, and no test exercises that arm. What would unlock it is neutral
-no-confusion, two neutrals with different heads, which
-`declarative_neutral_injectivity_no_confusion` already proves at a positive
-type; it would also be the most common rejection in a checker. It does not
-extend to record types either, so the projection arm waits on a refutation
-that holds under eta.
+The direct projection-scrutinee propagation still compares that scrutinee
+in neutral mode, at a record type where positivity does not hold. Projection
+rejection is now also checked at the whole positive observation, using the
+recursive head agreement described below. It does not require refuting the
+scrutinee as a separate record-valued conversion.
 
 Each of the three propagations was named by the same measurement, and each one
 closed the example the previous step exposed: the bare constructor pair, then
@@ -765,6 +759,33 @@ an arbitrary backend pin them, which is a sharper statement than the
 corpus-wide instrument, since they name the path rather than the file. The
 corpus is also now small enough that reaching zero says more about the corpus
 than about the checker; a larger one is what the next measurement needs.
+
+### Eta refutations and neutral values
+
+Record eta now has the inverse of its telescope certificate:
+`record_eta_conversion_walk_inverse` uses projection congruence to build
+pointwise conversion, then reads it at each left telescope type. The
+`isconv_prefix_result` and `isconv_retained_prefix_result` walks preserve a
+refuted field through substituted tails and let declarations. Their existing
+success-only adapters serve other congruences; record eta consumes the full
+result and lifts its refutation to the original record pair. Function eta
+already carries the analogous refutation through fresh-variable application.
+
+The retained value driver now expands pairs of neutral functions and records
+too. Its neutral mode still does not restart eta at an application head or a
+projection scrutinee. `neutral_heads_eqb` reads precisely the recursive head
+agreement carried by declarative injectivity, following applications and
+projections; a failed test refutes the entire neutral pair at a positive
+result type before comparing its heads again. This covers projections of
+distinct neutral records and applications of distinct neutral functions.
+It does not assert no-confusion at function or record types: distinct
+functions returning an empty record still compare successfully by eta.
+
+Tests with an abstract deep backend cover both record drivers, function/record
+eta composition, direct projection rejection, neutral function and record
+pairs, dependent telescope prefixes, let declarations, and original error
+inputs. Empty record and empty-record-valued function acceptance guard the
+boundary of the refutation rule.
 
 **M4, shrink the fallback.** The annotation checker now uses
 `isconv_term_view_normalized`. It reduces both heads through accessibility,

@@ -3,7 +3,7 @@
 From Partial Require Import Util Partial PFix.
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PCUICCtxInst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalForms.
 From MetaRocq.SafeChecker Require Import PartialFixpoint PCUICSafeConversionView
@@ -285,4 +285,114 @@ Example equal_constructors_still_accepted :
   conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
     normalize typed_true typed_true sorted) = true.
 Proof. reflexivity. Qed.
+
+(** Eta compares both neutral values, not only a value against a constructor
+    or lambda. A positive observation distinguishes their heads. *)
+Definition eta_record_context :=
+  [vass norm_name Sort.type0 norm_P; vass norm_name Sort.type0 norm_P].
+Definition eta_function_context :=
+  [vass norm_name Sort.type0 backend_function_type;
+   vass norm_name Sort.type0 backend_function_type].
+
+Example neutral_records_rejected_by_eta_without_normalization
+    (ht : ∥ typing norm_environment eta_record_context (tRel 0) norm_P ∥)
+    (hu : ∥ typing norm_environment eta_record_context (tRel 1) norm_P ∥)
+    (hAs : ∥ typing norm_environment eta_record_context norm_P (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example neutral_functions_rejected_by_eta_without_normalization
+    (ht : ∥ typing norm_environment eta_function_context (tRel 0) backend_function_type ∥)
+    (hu : ∥ typing norm_environment eta_function_context (tRel 1) backend_function_type ∥)
+    (hAs : ∥ typing norm_environment eta_function_context
+      backend_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example projections_of_distinct_records_rejected_without_normalization
+    (ht : ∥ typing norm_environment eta_record_context
+      (tProj norm_projection [] [] Sort.type0 (tRel 0)) norm_B ∥)
+    (hu : ∥ typing norm_environment eta_record_context
+      (tProj norm_projection [] [] Sort.type0 (tRel 1)) norm_B ∥)
+    (hAs : ∥ typing norm_environment eta_record_context norm_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Definition eta_record_value field := tConstruct norm_pair 0 [] [field].
+
+Example record_fields_rejected_without_normalization
+    (ht : ∥ typing norm_environment [] (eta_record_value norm_true) norm_P ∥)
+    (hu : ∥ typing norm_environment [] (eta_record_value norm_false) norm_P ∥)
+    (hAs : ∥ typing norm_environment [] norm_P (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_record_fields_rejected_without_normalization
+    (ht : ∥ typing norm_environment [] (eta_record_value norm_true) norm_P ∥)
+    (hu : ∥ typing norm_environment [] (eta_record_value norm_false) norm_P ∥)
+    (hAs : ∥ typing norm_environment [] norm_P (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize [] _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Definition eta_record_function_type :=
+  tProd norm_name Sort.type0 Sort.type0 norm_B norm_P.
+Definition eta_record_function field :=
+  tLambda norm_name Sort.type0 Sort.type0 norm_B norm_P (eta_record_value field).
+
+Example function_and_record_eta_refutations_compose
+    (ht : ∥ typing norm_environment [] (eta_record_function norm_true) eta_record_function_type ∥)
+    (hu : ∥ typing norm_environment [] (eta_record_function norm_false) eta_record_function_type ∥)
+    (hAs : ∥ typing norm_environment [] eta_record_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example record_field_error_reports_record_inputs
+    (ht : ∥ typing norm_environment [] (eta_record_value norm_true) norm_P ∥)
+    (hu : ∥ typing norm_environment [] (eta_record_value norm_false) norm_P ∥)
+    (hAs : ∥ typing norm_environment [] norm_P (tSort Sort.type0) ∥) :
+  (match isconv_term_view_normalized wfΣ hInj hNorm hComparison normalize ht hu hAs with
+   | ConvSuccess _ => None
+   | ConvError e _ => Some (e.(error_left), e.(error_right))
+   end) = Some
+     (PCUICToTemplate.trans (eta_record_value norm_true),
+      PCUICToTemplate.trans (eta_record_value norm_false)).
+Proof. reflexivity. Qed.
+
+(** A failure after a successful dependent prefix must refute the original
+    telescope, rather than only its already-substituted suffix. *)
+Definition eta_dependent_telescope : context :=
+  [vass norm_name Sort.type1 (tSort Sort.type0);
+   vass norm_name Sort.type0 (tRel 0)].
+Definition eta_let_telescope : context :=
+  [vdef norm_name Sort.type0 norm_false norm_B;
+   vass norm_name Sort.type0 norm_B].
+
+Example dependent_field_refutation_survives_prefix
+    (hwf : ∥ wf_local norm_environment (List.rev eta_dependent_telescope) ∥)
+    (hl : ∥ ctx_inst (typing norm_environment) [] [norm_B; norm_true]
+      eta_dependent_telescope ∥)
+    (hr : ∥ ctx_inst (typing norm_environment) [] [norm_B; norm_false]
+      eta_dependent_telescope ∥) :
+  option_map conversion_answer (isconv_telescope_result wfΣ []
+    (fun a b A s ha hb hAs =>
+      isconv_term_view_normalized wfΣ hInj hNorm hComparison normalize ha hb hAs)
+    3 eta_dependent_telescope [norm_B; norm_true] [norm_B; norm_false] hwf hl hr) = Some false.
+Proof. reflexivity. Qed.
+
+Example field_refutation_survives_let_declaration
+    (hwf : ∥ wf_local norm_environment (List.rev eta_let_telescope) ∥)
+    (hl : ∥ ctx_inst (typing norm_environment) [] [norm_true] eta_let_telescope ∥)
+    (hr : ∥ ctx_inst (typing norm_environment) [] [norm_false] eta_let_telescope ∥) :
+  option_map conversion_answer (isconv_telescope_result wfΣ []
+    (fun a b A s ha hb hAs =>
+      isconv_term_view_normalized wfΣ hInj hNorm hComparison normalize ha hb hAs)
+    3 eta_let_telescope [norm_true] [norm_false] hwf hl hr) = Some false.
+Proof. reflexivity. Qed.
+
 End CheapRejection.

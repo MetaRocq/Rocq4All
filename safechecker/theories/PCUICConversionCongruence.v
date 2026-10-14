@@ -1,29 +1,11 @@
 (* Distributed under the terms of the MIT license. *)
 (** * Congruence and eta for the conversion view
 
-    The view loop of [PCUICSafeConversionView] could do three things with a
-    pair: conclude it, take a head step, or hand it to the deep checker, which
-    normalizes both sides completely. It could not DESCEND. So two stuck terms
-    with the same head, [P x] against [P y], went to full normalization even
-    when every component was reflexive or irrelevant.
-
-    This file supplies what a descending loop needs, for applications and for
-    eta of functions. Two directions per node:
-
-    - PREPARE: the component typings the recursive calls take. Both endpoints
-      of a call must be typed at ONE type, so the right-hand side's annotation
-      is retyped at the left's sort ([typing_sort_move]) and its codomain is
-      carried into the left binder's context ([alpha_vass_typ]).
-    - ASSEMBLE: the node's certificate from the components' conversions. These
-      mirror [PCUICAlphaAdmissible.alpha_App], which proves the same
-      congruences with the premises coming from an induction on alpha
-      equivalence rather than from a checker's answers.
-
-    Nothing here can report NON-conversion. A component that fails to convert
-    does not refute the node's conversion, since the two sides may still meet
-    after a reduction, so the caller falls back to the deep checker. Congruence
-    is an optimization of the success path, which is the path a checker takes
-    almost always. *)
+    Component typings put both endpoints of a recursive comparison at one
+    assigned type. Assembly rules build the node's conversion from successful
+    component comparisons. The inverse rules for function and record eta
+    carry conversion back to applications and dependent field telescopes, so
+    refuting one of those components refutes the original pair. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping
@@ -47,7 +29,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICInstConv
   PCUICAlphaCase PCUICComputationalNormalComparison
   PCUICComputationalNormalCertification PCUICComputationalNormalSound
   PCUICDeepNormal PCUICNormalForms PCUICNormalInjectivity PCUICNormalSound
-  PCUICConstructorObserver.
+  PCUICConstructorObserver PCUICNormalComparisonSteps.
 From Equations Require Import Equations.
 From Stdlib Require Import ssreflect Lia.
 
@@ -630,6 +612,43 @@ Proof.
   pose proof (e := subst_app_telescope [a] s 0 tel). cbn in e.
   rw -e. exact h.
 Qed.
+
+(** Inverses for inspecting a converted telescope. Refutations use the same
+    substituted tail as the successful walk. *)
+Definition cumul_ctx_inst_cons_unmove {R} {Γ s decl tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args' (subst_telescope s 0 (decl :: tel)) ∥) :
+    ∥ cumul_ctx_inst R Γ args args'
+      (map_decl (subst s 0) decl :: subst_telescope s 1 tel) ∥.
+Proof. rw subst_telescope_cons in h. exact h. Qed.
+
+Definition cumul_ctx_inst_prefix_unmove {R} {Γ a s tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args'
+      (subst_telescope [a] 0 (subst_telescope s 1 tel)) ∥) :
+    ∥ cumul_ctx_inst R Γ args args' (subst_telescope (a :: s) 0 tel) ∥.
+Proof.
+  pose proof (e := subst_app_telescope [a] s 0 tel). cbn in e.
+  rw -e in h. exact h.
+Qed.
+
+Definition cumul_ctx_inst_empty_unmove {R} {Γ tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args' tel ∥) :
+    ∥ cumul_ctx_inst R Γ args args' (subst_telescope [] 0 tel) ∥.
+Proof. rw subst_telescope_empty. exact h. Qed.
+
+Definition cumul_ctx_inst_ass_component {R} {Γ na sd T tel a b args args'}
+    (h : ∥ cumul_ctx_inst R Γ (a :: args) (b :: args') (vass na sd T :: tel) ∥) :
+    ∥ R Γ a b T ∥.
+Proof. destruct h as [h]. depelim h. now apply sq. Qed.
+
+Definition cumul_ctx_inst_ass_rest {R} {Γ na sd T tel a b args args'}
+    (h : ∥ cumul_ctx_inst R Γ (a :: args) (b :: args') (vass na sd T :: tel) ∥) :
+    ∥ cumul_ctx_inst R Γ args args' (subst_telescope [a] 0 tel) ∥.
+Proof. destruct h as [h]. depelim h. now apply sq. Qed.
+
+Definition cumul_ctx_inst_def_rest {R} {Γ na sd body T tel args args'}
+    (h : ∥ cumul_ctx_inst R Γ args args' (vdef na sd body T :: tel) ∥) :
+    ∥ cumul_ctx_inst R Γ args args' (subst_telescope [body] 0 tel) ∥.
+Proof. destruct h as [h]. depelim h. now apply sq. Qed.
 
 (** ** Fixpoints and cofixpoints
 
@@ -3324,6 +3343,37 @@ Proof.
   eapply cumul_Construct;
     [exact (typing_wf_local h1)|exact hd|exact cu1|exact cu2
     |reflexivity|exact (cumul_ctx_inst_impl cw (fun _ _ _ d => d.1))].
+Qed.
+
+(** Conversion of record values converts every projection. The resulting
+    argument relation is at the left telescope, including dependent fields. *)
+Definition record_eta_conversion_walk_inverse {Γ ind md id cd inst args t u}
+    (hd : declared_constructor Σ (ind, 0) md id cd)
+    (heta : eta_record id = true)
+    (ht : ∥ typing Σ Γ t (tInd ind inst args) ∥)
+    (hu : ∥ typing Σ Γ u (tInd ind inst args) ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv t u (tInd ind inst args) ∥) :
+    ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (args ++ PCUICCumulativitySpec.record_projections ind md id inst args t)
+      (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
+      (List.rev (cstr_telescope ind md cd inst)) ∥.
+Proof.
+  pose proof (record_eta_walk hd heta ht) as left_walk.
+  destruct wfΣ as [w]. destruct ht as [h]. destruct hu as [h'].
+  destruct converted as [conv]. destruct left_walk as [left_walk].
+  pose proof (declared_observer_inductive_walk (proj1 hd) h) as params.
+  destruct (eta_record_inv heta) as [_ [_ [noindices _]]].
+  rw /ind_telescope noindices /app_context /= in params.
+  pose proof (record_eta_projections_convert w hd heta h h'
+    ltac:(reflexivity)
+    (cumul_ctx_inst_refl params) conv) as fields.
+  apply sq. eapply cumul_ctx_inst_of_conv_pairs; [exact w | exact left_walk |].
+  apply All2_app.
+  - apply All2_refl. intros a T typed.
+    exact (cumul_Refl typing Σ Γ Conv a T typed).
+  - eapply All2_impl; [exact fields |].
+    intros a b [T ab] B typed.
+    exact (conv_retarget ab typed).
 Qed.
 
 (** ** Eta for functions

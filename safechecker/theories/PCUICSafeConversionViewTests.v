@@ -1270,6 +1270,26 @@ Example empty_record_stuck_values_skip_normalization
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 1 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
+
+(** Distinct neutral functions returning an empty record are convertible by
+    eta. Comparing their heads directly would incorrectly reject them. *)
+Definition view_empty_record_function_type :=
+  tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0) view_empty_record_type.
+Definition view_empty_record_function_context : context :=
+  [vass view_name Sort.type1 view_empty_record_function_type;
+   vass view_name Sort.type1 view_empty_record_function_type].
+
+Example neutral_functions_to_empty_record_skip_normalization
+    (ht : ∥ typing view_empty_record_env view_empty_record_function_context
+      (tRel 0) view_empty_record_function_type ∥)
+    (hu : ∥ typing view_empty_record_env view_empty_record_function_context
+      (tRel 1) view_empty_record_function_type ∥)
+    (hAs : ∥ typing view_empty_record_env view_empty_record_function_context
+      view_empty_record_function_type (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 End EmptyRecordBranch.
 
 Section CongruenceBranch.

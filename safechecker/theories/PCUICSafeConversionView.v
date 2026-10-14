@@ -803,7 +803,7 @@ Definition record_view Γ ind inst args t u :
 Proof.
   destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
-  destruct (record_expand id t u) eqn:expandable;
+  destruct (record_expand id t u || (record_side t && record_side u)) eqn:expandable;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
   destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor;
     [|exact (congruence_view Γ (tInd ind inst args) t u)].
@@ -1196,31 +1196,34 @@ Definition prefix_comparator : Type :=
     ∥ typing Σ Γ B (tSort sB) ∥ ->
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
 
-Fixpoint isconv_prefix (compare : prefix_comparator) (fuel : nat)
+Fixpoint isconv_prefix_result (compare : prefix_comparator) (fuel : nat)
     (Δ tel : context) (s s' args args' : list term)
     (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
     (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
     (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
     (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
     {struct fuel} :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
-      Γ args args' (subst_telescope s 0 tel) ∥).
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
+      Γ args args' (subst_telescope s 0 tel) ∥)).
 Proof.
   destruct fuel as [|fuel]; [exact None|].
   destruct tel as [|decl tel].
-  - exact (Some (cumul_ctx_inst_done hleft hright)).
+  - exact (Some (ConvSuccess (cumul_ctx_inst_done hleft hright))).
   - pose proof (hleftc := ctx_inst_cons_move hleft).
     pose proof (hrightc := ctx_inst_cons_move hright).
     destruct decl as [na [body|] T sd].
     + (* a let consumes no argument and contributes its body on each side *)
-      destruct (isconv_prefix compare fuel (Δ ,, vdef na sd body T) tel
+      destruct (isconv_prefix_result compare fuel (Δ ,, vdef na sd body T) tel
         (subst0 s body :: s) (subst0 s' body :: s') args args'
         (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
         (prefix_tail_wf hwf)
         (ctx_inst_prefix_move (ctx_inst_def_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))) as [rest|];
-        [|exact None].
-      refine (Some (cumul_ctx_inst_cons_move _)).
+        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))) as [[rest|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (cumul_ctx_inst_prefix_unmove
+             (cumul_ctx_inst_def_rest (cumul_ctx_inst_cons_unmove converted)))
+         |exact None].
+      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
       destruct (cumul_ctx_inst_prefix_move rest) as [r].
       exact (sq (cumul_ctx_inst_def _ _ na sd (subst s 0 body) (subst s 0 T)
         _ _ _ r)).
@@ -1230,19 +1233,38 @@ Proof.
       pose proof (ha := ctx_inst_ass_head hleftc).
       destruct (compare a a' (subst s 0 T) sd ha
         (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc))
-        (prefix_left_sorting wfΣ hsub hT)) as [conv|e no]; [|exact None].
-      destruct (isconv_prefix compare fuel (Δ ,, vass na sd T) tel
+        (prefix_left_sorting wfΣ hsub hT)) as [conv|e no];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (map_squash fst
+             (cumul_ctx_inst_ass_component (cumul_ctx_inst_cons_unmove converted)))].
+      destruct (isconv_prefix_result compare fuel (Δ ,, vass na sd T) tel
         (a :: s) (a' :: s') args args'
         (prefix_extend hsub ha (ctx_inst_ass_head hrightc) conv)
         (prefix_tail_wf hwf)
         (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))) as [rest|];
-        [|exact None].
-      refine (Some (cumul_ctx_inst_cons_move _)).
+        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))) as [[rest|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (cumul_ctx_inst_prefix_unmove
+             (cumul_ctx_inst_ass_rest (cumul_ctx_inst_cons_unmove converted)))
+         |exact None].
+      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
       destruct (cumul_ctx_inst_prefix_move rest) as [r].
       destruct (prefix_typed_step ha
         (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc)) conv) as [c].
       exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
+Defined.
+
+Definition isconv_prefix (compare : prefix_comparator) (fuel : nat)
+    (Δ tel : context) (s s' args args' : list term)
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥) :
+    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
+      Γ args args' (subst_telescope s 0 tel) ∥).
+Proof.
+  destruct (isconv_prefix_result compare fuel Δ tel s s' args args' hsub hwf hleft hright) as [[walk|e no]|];
+    [exact (Some walk)|exact None|exact None].
 Defined.
 
 (** The walk as a declared telescope's consumer: the prefix is empty and the
@@ -1258,6 +1280,23 @@ Definition isconv_telescope (compare : prefix_comparator) (fuel : nat)
     (isconv_prefix compare fuel [] tel [] [] args args'
       conv_subslet2_empty hwf
       (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright)).
+
+Definition isconv_telescope_result (compare : prefix_comparator) (fuel : nat)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)).
+Proof.
+  refine (option_map (fun result =>
+    match result with
+    | ConvSuccess walk => ConvSuccess (cumul_ctx_inst_empty_move walk)
+    | ConvError e no => ConvError e (fun walk => no (cumul_ctx_inst_empty_unmove walk))
+    end)
+    (isconv_prefix_result compare fuel [] tel [] [] args args'
+      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright))).
+Defined.
+
 End PrefixWalk.
 
 (** ** The definitions of a block, compared pairwise
@@ -1715,7 +1754,7 @@ Proof.
   - (* record eta: walk parameters and fields together, so a later field's
        type may depend on the earlier fields' comparisons *)
     subst A.
-      destruct (isconv_telescope Γ
+      destruct (isconv_telescope_result Γ
         (fun a b B sB ha hb hBs =>
           compare _ _ _ _ _ ha hb hBs)
         (S #|List.rev (cstr_telescope ind md cd inst)|)
@@ -1724,8 +1763,10 @@ Proof.
         (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
         (record_eta_telescope_wf wfΣ declared ht)
         (record_eta_walk wfΣ declared record ht)
-        (record_eta_walk wfΣ declared record hu)) as [walk|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
+        (record_eta_walk wfΣ declared record hu)) as [[walk|e no]|];
+        [| refine (ConvError (original_error t u e) _); intro converted;
+           exact (no (record_eta_conversion_walk_inverse wfΣ declared record ht hu converted))
+         |exact (deep _ _ _ _ _ ht hu hAs)].
       exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht hu walk)).
   - (* congruence: walk the two inductive nodes' arguments *)
     subst t u.
@@ -3904,6 +3945,45 @@ Proof.
   injection same as samename. exact (different (eq_sym samename)).
 Qed.
 
+(** Agreement follows application heads and projection scrutinees. This
+    rejects incompatible neutral spines at a positive result type, even when
+    an inner head itself has a function or record type. *)
+Fixpoint neutral_heads_eqb (t u : term) : bool :=
+  match t, u with
+  | tRel i, tRel j => eqb i j
+  | tConst c _, tConst c' _ => eqb c c'
+  | tApp _ _ _ _ _ f _, tApp _ _ _ _ _ g _ => neutral_heads_eqb f g
+  | tProj p _ _ _ c, tProj p' _ _ _ c' => eqb p p' && neutral_heads_eqb c c'
+  | tCase ci _ _ _, tCase ci' _ _ _ => eqb ci ci'
+  | tFix _ i, tFix _ j => eqb i j
+  | tCoFix _ i, tCoFix _ j => eqb i j
+  | _, _ => false
+  end.
+
+Lemma declarative_neutral_heads_agree {Γ t u}
+    (agreement : declarative_neutral_agree Σ Γ t u) :
+    neutral_heads_eqb t u = true.
+Proof.
+  induction agreement; cbn [neutral_heads_eqb];
+    rewrite ?eqb_refl; try reflexivity; assumption.
+Qed.
+
+Lemma incompatible_neutral_heads_refuted {Γ t u T}
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ t ∥) (neutral' : ∥ C.whne Σ Γ u ∥)
+    (different : neutral_heads_eqb t u = false) :
+    ∥ cumulSpec0 typing Σ Γ Conv t u T ∥ -> False.
+Proof.
+  intro converted.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  pose proof (declarative_neutral_heads_agree (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ t u T positive
+    neutral neutral' converted)) as same.
+  rewrite different in same. discriminate.
+Qed.
+
 Definition reject_distinct_neutral_shapes {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
     (hr : ∥ typing Σ Γ u A ∥) :
     option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
@@ -3911,11 +3991,10 @@ Proof.
   destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
   destruct (retained_neutral_head_typed t hl) as [neutral|]; [|exact None].
   destruct (retained_neutral_head_typed u hr) as [neutral'|]; [|exact None].
-  destruct (eqb (declarative_neutral_head t) (declarative_neutral_head u))
+  destruct (neutral_heads_eqb t u)
     eqn:classes; [exact None|].
   exact (Some (shape_rejection_error t u,
-    distinct_neutral_shapes_refuted positive neutral neutral'
-      (eqb_false_neq _ _ classes))).
+    incompatible_neutral_heads_refuted positive neutral neutral' classes)).
 Defined.
 
 Definition reject_distinct_variables {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
@@ -4164,7 +4243,7 @@ Proof.
     cbn [List.In]. auto.
 Qed.
 
-Fixpoint isconv_retained_prefix Γ (parent : view_problem)
+Fixpoint isconv_retained_prefix_result Γ (parent : view_problem)
     (supported : view_problem_supported parent)
     (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
     (fuel : nat)
@@ -4175,18 +4254,18 @@ Fixpoint isconv_retained_prefix Γ (parent : view_problem)
     (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
     (covered : retained_args_covered parent Γ args (subst_telescope s 0 tel))
     {struct fuel} :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
-      Γ args args' (subst_telescope s 0 tel) ∥).
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
+      Γ args args' (subst_telescope s 0 tel) ∥)).
 Proof.
   destruct fuel as [|fuel]; [exact None|].
   destruct tel as [|decl tel].
-  - exact (Some (cumul_ctx_inst_done hleft hright)).
+  - exact (Some (ConvSuccess (cumul_ctx_inst_done hleft hright))).
   - pose proof (hleftc := ctx_inst_cons_move hleft).
     pose proof (hrightc := ctx_inst_cons_move hright).
     pose proof (coveredc := retained_args_cons_move parent Γ s decl tel args covered).
     destruct decl as [na [body|] T sd].
     + (* a let consumes no argument and contributes its body on each side *)
-      destruct (isconv_retained_prefix Γ parent supported later fuel (Δ ,, vdef na sd body T) tel
+      destruct (isconv_retained_prefix_result Γ parent supported later fuel (Δ ,, vdef na sd body T) tel
         (subst0 s body :: s) (subst0 s' body :: s') args args'
         (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
         (prefix_tail_wf hwf)
@@ -4194,9 +4273,12 @@ Proof.
         (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))
         (retained_args_prefix_move parent Γ (subst0 s body) s tel args
           (retained_args_def_tail parent Γ na sd (subst0 s T) (subst0 s body)
-            args (subst_telescope s 1 tel) coveredc))) as [rest|];
-        [|exact None].
-      refine (Some (cumul_ctx_inst_cons_move _)).
+            args (subst_telescope s 1 tel) coveredc))) as [[rest|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (cumul_ctx_inst_prefix_unmove
+             (cumul_ctx_inst_def_rest (cumul_ctx_inst_cons_unmove converted)))
+         |exact None].
+      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
       destruct (cumul_ctx_inst_prefix_move rest) as [r].
       exact (sq (cumul_ctx_inst_def _ _ na sd (subst s 0 body) (subst s 0 T)
         _ _ _ r)).
@@ -4210,8 +4292,11 @@ Proof.
         problem_right_typed := prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc);
         problem_type_sorted := prefix_left_sorting wfΣ hsub hT |}).
       destruct (later q (retained_args_head parent Γ na sd (subst0 s T)
-        a args (subst_telescope s 1 tel) coveredc supported q eq_refl)) as [conv|e no]; [|exact None].
-      destruct (isconv_retained_prefix Γ parent supported later fuel (Δ ,, vass na sd T) tel
+        a args (subst_telescope s 1 tel) coveredc supported q eq_refl)) as [conv|e no];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (map_squash fst
+             (cumul_ctx_inst_ass_component (cumul_ctx_inst_cons_unmove converted)))].
+      destruct (isconv_retained_prefix_result Γ parent supported later fuel (Δ ,, vass na sd T) tel
         (a :: s) (a' :: s') args args'
         (prefix_extend hsub ha (ctx_inst_ass_head hrightc) conv)
         (prefix_tail_wf hwf)
@@ -4219,13 +4304,33 @@ Proof.
         (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))
         (retained_args_prefix_move parent Γ a s tel args
           (retained_args_ass_tail parent Γ na sd (subst0 s T) a args
-            (subst_telescope s 1 tel) coveredc))) as [rest|];
-        [|exact None].
-      refine (Some (cumul_ctx_inst_cons_move _)).
+            (subst_telescope s 1 tel) coveredc))) as [[rest|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (cumul_ctx_inst_prefix_unmove
+             (cumul_ctx_inst_ass_rest (cumul_ctx_inst_cons_unmove converted)))
+         |exact None].
+      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
       destruct (cumul_ctx_inst_prefix_move rest) as [r].
       destruct (prefix_typed_step ha
         (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc)) conv) as [c].
       exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
+Defined.
+
+Definition isconv_retained_prefix Γ (parent : view_problem)
+    (supported : view_problem_supported parent)
+    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
+    (fuel : nat)
+    (Δ tel : context) (s s' args args' : list term)
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
+    (covered : retained_args_covered parent Γ args (subst_telescope s 0 tel)) :
+    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
+      Γ args args' (subst_telescope s 0 tel) ∥).
+Proof.
+  destruct (isconv_retained_prefix_result Γ parent supported later fuel Δ tel s s' args args' hsub hwf hleft hright covered) as [[walk|e no]|];
+    [exact (Some walk)|exact None|exact None].
 Defined.
 
 Definition isconv_retained_telescope Γ (parent : view_problem)
@@ -4240,6 +4345,26 @@ Definition isconv_retained_telescope Γ (parent : view_problem)
 Proof.
   refine (option_map cumul_ctx_inst_empty_move
     (isconv_retained_prefix Γ parent supported later (S #|tel|) [] tel [] [] args args'
+      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright) _)).
+  rewrite subst_telescope_empty. exact covered.
+Defined.
+
+Definition isconv_retained_telescope_result Γ (parent : view_problem)
+    (supported : view_problem_supported parent)
+    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥)
+    (covered : retained_args_covered parent Γ args tel) :
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)).
+Proof.
+  refine (option_map (fun result =>
+    match result with
+    | ConvSuccess walk => ConvSuccess (cumul_ctx_inst_empty_move walk)
+    | ConvError e no => ConvError e (fun walk => no (cumul_ctx_inst_empty_unmove walk))
+    end)
+    (isconv_retained_prefix_result Γ parent supported later (S #|tel|) [] tel [] [] args args'
       conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright) _)).
   rewrite subst_telescope_empty. exact covered.
 Defined.
@@ -5428,6 +5553,8 @@ Proof.
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
       later supported nonproof ht' hu' trace) as [answer|]; [exact answer|].
     pose (exposed_fallback := isconv_view_well_founded normalize Γ t' u' A s ht' hu' hAs).
+    destruct (reject_distinct_neutrals ht' hu') as [[error no]|];
+      [exact (ConvError error no)|].
     destruct kind.
     2: {
       destruct (isconv_retained_recursive_step normalize
@@ -5593,8 +5720,7 @@ Proof.
         -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
-    + destruct (lambda_side t' || lambda_side u' || case_side t' || case_side u' || recursive_side t' || recursive_side u') eqn:lambda; [|exact exposed_fallback].
-    destruct (retained_whnf_head Γ t' ht') as [head|]; [|exact exposed_fallback].
+    + destruct (retained_whnf_head Γ t' ht') as [head|]; [|exact exposed_fallback].
     pose (q := {| problem_context := Γ ,, vass na sa dom;
       problem_left := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 t') (tRel 0);
       problem_right := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 u') (tRel 0);
@@ -5655,8 +5781,6 @@ Proof.
         all: pose proof (lookup_inductive_declared_gen lookup) as expected.
         all: destruct (declared_inductive_inj expected dg) as [_ ->]; exact record. }
 
-      destruct (record_expand id t' u' || (record_side t' && record_side u') || case_side t' || case_side u' || recursive_side t' || recursive_side u')
-        eqn:expandable; [|exact exposed_fallback].
       destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor; [|exact exposed_fallback].
       assert (declared : declared_constructor Σ (ind, 0) md id cd).
       { split; [|exact ctor]. apply declared_inductive_from_gen.
@@ -5673,13 +5797,16 @@ Proof.
       [|discriminate type_eq].
         exact (retained_record_fields Γ t t' ind md id cd inst args ns n nA
           declared record normal (eq_trans relevance nonproof) trace head). }
-      destruct (isconv_retained_telescope Γ parent supported later
+      destruct (isconv_retained_telescope_result Γ parent supported later
         (List.rev (cstr_telescope ind md cd inst))
         (args ++ record_projections ind md id inst args t')
         (args ++ record_projections ind md id inst args u')
         (record_eta_telescope_wf wfΣ declared ht')
         (record_eta_walk wfΣ declared record ht')
-        (record_eta_walk wfΣ declared record hu') covered) as [walk|]; [|exact exposed_fallback].
+        (record_eta_walk wfΣ declared record hu') covered) as [[walk|e no]|];
+        [| refine (ConvError (original_error t' u' e) _); intro converted;
+           exact (no (record_eta_conversion_walk_inverse wfΣ declared record ht' hu' converted))
+         |exact exposed_fallback].
       exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht' hu' walk)).
 
 Defined.

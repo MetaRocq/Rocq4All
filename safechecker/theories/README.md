@@ -51,10 +51,11 @@ The implemented head steps are beta, zeta, local-definition unfolding and
 transparent-constant unfolding and projection iota, including steps in
 application heads and projection scrutinees. They construct certified
 reduction evidence.
-Function eta expands lambdas and terms with case, fixpoint or cofixpoint heads, following the assigned
-product type. Neutral head comparisons keep their neutral mode and do not
-restart eta. Record comparison also exposes the fields of constructors and
-case results at record types.
+The retained driver expands function values at their assigned product type
+and record values at their declared record type, including pairs of neutral
+values. Neutral head comparisons keep their neutral mode and do not restart
+eta. The same retained certificate supplies the smaller applications or fields,
+so expanding a pair of neutral values does not create a recursive cycle.
 
 Every recursive comparison reduces heads without a numeric limit, using
 accessibility derived from `DeepNormalizationIn`, and checks reflexivity after
@@ -97,8 +98,8 @@ record eta need that head. The certificate inversions ask instead that the
 type be in weak-head normal form, which `whnf_of_value_former` supplies for a
 value former and `retained_whnf_head` decides for a neutral one. A type that
 is neither weak-head normal nor a visible redex, and unrecognized reduction
-states, retain the complete fallback. Failure of a component comparison
-also invokes the complete comparator.
+states, retain the complete fallback. Component failures whose refutations
+cannot be lifted to the original pair still invoke the complete comparator.
 
 A pair can also be refuted without a normal form. Two constructors of the same
 nonrecord inductive at different indices normalize to `nfConstruct` at their
@@ -118,11 +119,14 @@ pair.
 
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
-failed component does not in general refute the pair it came from. Two congruences are
-exceptions and propagate. Eta: `eta_fun_conversion_inverse` carries a
-conversion of two functions to a conversion of their expansions, by weakening
-it under the binder and applying the application congruence to the same
-variable, so a refuted pair of bodies refutes the pair itself in both drivers.
+failed component does not in general refute the pair it came from. The
+following inverse rules allow refutations to propagate. Function eta uses `eta_fun_conversion_inverse`:
+weakening and application congruence carry conversion to the fresh-variable
+applications. Record eta uses `record_eta_conversion_walk_inverse`: projection
+congruence carries conversion to the constructor telescope, including dependent
+fields. Both structural and retained telescope walks keep refutations through
+successful prefixes and let declarations. A refuted body or field therefore
+refutes the original functions or records in both drivers.
 A neutral application, match or projection: `neutral_app_components`,
 `neutral_case_scrutinee` and `neutral_proj_scrutinee` read the component
 conversions out of the declarative agreement that
@@ -136,11 +140,14 @@ the definitions they have left, and `compare_recursive_spine` carries the bare
 head's out. A cofixpoint reaches the assumption through `doh_cofix`, the
 opaque head, since a cofixpoint is a value rather than a neutral.
 
-Two of those arms are not reachable yet, for the same reason. A projection's
-scrutinee lives at a record type and a fixpoint's own type is a product, and
-neither is positive, because eta relates a neutral there to a lambda or a
-constructor. So nothing currently refutes such a pair, and only the cofixpoint
-and the match arms have tests.
+`neutral_heads_eqb` follows application heads and projection scrutinees;
+`declarative_neutral_heads_agree` proves that agreement preserves this test.
+At a positive result type this rejects incompatible heads anywhere along that
+spine. In particular it rejects projections of distinct neutral record values,
+and fresh-variable applications of distinct neutral functions whose result is
+positive. The positive-type check is essential: distinct neutral values of an
+empty record are convertible, as are functions returning that record. Tests
+cover both acceptance cases as well as refutation through record fields.
 
 `isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
 `isconv_template_view_iff` prove
