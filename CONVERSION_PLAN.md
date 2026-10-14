@@ -545,7 +545,7 @@ induction on the LENGTH, since a substituted telescope is the same length but
 not a subterm.
 
 The initial one-sided walk declined when two substitutions left different
-tails. The current `isconv_prefix` carries both substitutions and handles
+tails. The current `isconv_prefix_result` carries both substitutions and handles
 that dependent case, including record fields. Inductive and constructor
 views accept instances equal under constraints when their instantiated
 telescopes are syntactically equal. If the telescopes differ, the view still
@@ -833,9 +833,11 @@ type against an inductive is NOT refuted, the decision declines.
 Record eta now has the inverse of its telescope certificate:
 `record_eta_conversion_walk_inverse` uses projection congruence to build
 pointwise conversion, then reads it at each left telescope type. The
-`isconv_prefix_result` and `isconv_retained_prefix_result` walks preserve a
-refuted field through substituted tails and let declarations. Their existing
-success-only adapters serve other congruences; record eta consumes the full
+shared `isconv_prefix_result` walk preserves a refuted field through substituted
+tails and let declarations. It recurses structurally on the declared telescope;
+the retained driver supplies its decrease evidence through a support predicate
+and comparison callback. Its success-only adapters serve other congruences;
+record eta consumes the full
 result and lifts its refutation to the original record pair. Function eta
 already carries the analogous refutation through fresh-variable application.
 
