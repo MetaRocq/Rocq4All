@@ -194,6 +194,21 @@ Example distinct_function_bodies_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+(** Two applications of the same variable to distinct constructors. The
+    argument is refuted, and at a positive type the comparison assumption
+    gives the argument conversion from the pair's, so the refutation travels
+    back out of the application without a normal form. *)
+Example distinct_neutral_arguments_rejected_without_normalization
+    (ht : ∥ typing norm_environment backend_neutral_context
+      (backend_neutral_application norm_true) norm_B ∥)
+    (hu : ∥ typing norm_environment backend_neutral_context
+      (backend_neutral_application norm_false) norm_B ∥)
+    (hAs : ∥ typing norm_environment backend_neutral_context norm_B
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A constructor against itself is still accepted by reflexivity, so the
     rejection does not fire on an equal pair. *)
 Example equal_constructors_still_accepted :
