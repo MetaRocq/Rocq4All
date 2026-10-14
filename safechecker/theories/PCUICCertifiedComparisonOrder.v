@@ -75,7 +75,15 @@ Proof.
   all: cbv beta iota zeta delta
     [comparison_certificate_size certified_derivation_size
       CC.certified_derivation_rec projT1 projT2].
-  all: lia.
+  (* Each child size is a summand; keep the certificate expressions out of
+     arithmetic reification. *)
+  all: apply Nat.lt_succ_r.
+  all: let rec summand_le :=
+    first [apply Nat.le_refl
+          | apply Nat.le_add_r
+          | apply Nat.le_add_l
+          | eapply Nat.le_trans; [| apply Nat.le_add_r]; summand_le] in
+    summand_le.
 Qed.
 
 Definition comparison_certificate_lt (x y : comparison_certificate) : Prop :=
