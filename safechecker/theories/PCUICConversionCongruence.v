@@ -1722,6 +1722,52 @@ Qed.
     an inductive node: a conversion of two weak head normal types that are
     both sorted agrees on the type constructor, and for an inductive node that
     agreement IS the walk over the arguments. *)
+(** The same walk when the two nodes carry different instances, which is what
+    the view's congruence allows, and read at the TYPED relation its argument
+    walk reports. This is the inverse of that walk: a refuted argument refutes
+    the pair of nodes. *)
+Definition ind_node_conv_walk_at (w : wf Σ) {Γ ind u u' args args' md id s s'}
+    (hd : declared_inductive Σ ind md id)
+    (hL : typing Σ Γ (tInd ind u args) (tSort s))
+    (hR : typing Σ Γ (tInd ind u' args') (tSort s'))
+    (hconv : cumulSpec0 typing Σ Γ Conv
+      (tInd ind u args) (tInd ind u' args') (tSort s)) :
+    ∥ cumul_ctx_inst (fun Δ t v A => cumulSpec0 typing Σ Δ Conv t v A) Γ
+        args args' (List.rev (ind_telescope md id u)) ∥.
+Proof.
+  destruct hInj as [inj].
+  pose proof (agreement := inj Γ Conv (tInd ind u args) (tInd ind u' args')
+    s s' s (PCUICNormalCertificate.TypingCertificates.dn_whnf_ind Σ Γ ind u args)
+    (PCUICNormalCertificate.TypingCertificates.dn_whnf_ind Σ Γ ind u' args') hL hR hconv).
+  apply sq. depelim agreement.
+  - assert (he : mdecl = md /\ idecl = id).
+    { pose proof hd as h1. pose proof d as h2.
+      unshelve eapply declared_inductive_to_gen in h1; tea.
+      unshelve eapply declared_inductive_to_gen in h2; tea.
+      destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+    destruct he as [-> ->]. exact c2.
+  - exfalso. now eapply deep_whne_not_ind.
+Qed.
+
+Definition ind_node_arguments_moved {Γ ind ind' u u' args args' md id S}
+    (family : ind' = ind)
+    (hd : declared_inductive Σ ind md id)
+    (hL : ∥ typing Σ Γ (tInd ind u args) (tSort S) ∥)
+    (hR : ∥ typing Σ Γ (tInd ind' u' args') (tSort S) ∥)
+    (hconv : ∥ cumulSpec0 typing Σ Γ Conv
+      (tInd ind u args) (tInd ind' u' args') (tSort S) ∥) :
+    ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
+        (List.rev (ind_telescope md id u)) ∥.
+Proof.
+  subst ind'.
+  pose proof wfΣ as wellformed. destruct wellformed as [w].
+  destruct hL as [hL0]. destruct hR as [hR0]. destruct hconv as [conv].
+  destruct (ind_node_conv_walk_at w hd hL0 hR0 conv) as [plain].
+  apply sq.
+  exact (cumul_ctx_inst_impl (cumul' := typed_cumul (Σ := Σ)) plain
+    (fun a a' A0 cc => (cc, cumul_typing w _ Conv a a' A0 cc))).
+Qed.
+
 Definition ind_node_conv_walk (w : wf Σ) {Γ ind u args args' md id s s'}
     (hd : declared_inductive Σ ind md id)
     (hL : typing Σ Γ (tInd ind u args) (tSort s))

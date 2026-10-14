@@ -760,6 +760,38 @@ corpus-wide instrument, since they name the path rather than the file. The
 corpus is also now small enough that reaching zero says more about the corpus
 than about the checker; a larger one is what the next measurement needs.
 
+### Argument walks that report a refuted component
+
+The telescope walks report refutations, but only record eta consumed them.
+Two more consumers are connected now, each needing the inverse of its own
+walk.
+
+For two saturated inductive NODES the inverse is the type former agreement
+itself: `ind_node_conv_walk_at` is `ind_node_conv_walk` with the two
+instances left free, and `ind_node_arguments_moved` reads its plain relation
+at the typed one the walk reports, through `cumul_typing` for the two
+endpoints' typings. The retained driver's inductive branch sits in the sort
+branch, so the conversion is already at a sort and no retargeting is needed.
+A test rejects two nodes of one inductive whose arguments are distinct
+inductive types: the argument walk refutes them by the type former agreement
+of the previous section, and this inverse carries that back to the nodes.
+
+For two matches the inverse is the predicate relation, whose FIRST component
+is exactly the walk over parameters and indices:
+`declarative_neutral_case_left` hands it over with the declaration, and
+`neutral_case_parameters` identifies that declaration with the view's by
+injectivity. All three case routes consume it. A test rejects two matches
+whose predicates' parameters are distinct inductive types.
+
+Three families are still on the success-only adapters. A projection's
+parameters have their inverse available in the agreement, at exactly the
+walk's telescope, but no fixture here declares a record WITH parameters, so
+wiring it would add an arm no test reaches; that is a fixture change first.
+Two constructors at a nonrecord inductive would need constructor injectivity,
+which is not among the proved inversions. The structural driver's own sites
+need a sorting of the node that its branches do not carry, and they are
+reached only when the retained driver declines.
+
 ### No-confusion for type formers
 
 The other half of no-confusion was the one assumption the view already carried

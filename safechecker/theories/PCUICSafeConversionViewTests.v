@@ -550,6 +550,23 @@ Example retained_inductive_argument_handles_growth
     normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** Two saturated nodes of the same inductive whose arguments are distinct
+    inductive types. The argument walk refutes that pair by the type former
+    agreement, and the inverse of the walk carries the refutation back to the
+    two nodes, so the arbitrary [normalize] is never run even though the
+    answer is a rejection. *)
+Example inductive_arguments_rejected_without_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tInd view_record_ind [] []]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tInd view_box_ind [] [tInd view_record_ind [] []]])
+      (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env Γ (tSort Sort.type1)
+      (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A step inside a match's scrutinee, which is what exposes its iota. The
     environment is read for the lookup and the relevance, so this example
     fixes one; the branches and the predicate are untouched. *)
@@ -908,6 +925,24 @@ Example frame_body_congruence_skips_normalization
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two matches whose predicates' PARAMETERS are distinct inductive types.
+    The parameter walk refutes that pair, and the predicate relation a
+    convertible pair of matches has carries the walk, so the refutation
+    travels back to the two matches. *)
+Example case_parameters_rejected_without_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_pred (tInd view_record_ind [] []))
+        (tRel 0) [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info
+        (view_cell_pred (tInd view_box_ind [] [tInd view_record_ind [] []]))
+        (tRel 0) [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context (tSort Sort.type0)
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
 (** The same, with a DEPENDENT return: the return READS the predicate's
