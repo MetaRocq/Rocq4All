@@ -4248,6 +4248,62 @@ Proof.
   depelim agreement. apply sq. assumption.
 Qed.
 
+(** The agreement for a match also hands back the predicate relation, whose
+    first component is the walk over the parameters and indices the view
+    compares. So a refuted parameter refutes the pair of matches. *)
+Lemma neutral_case_parameters {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci)
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tCase ci p c brs) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tCase ci' p' c' brs') ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv
+      (tCase ci p c brs) (tCase ci' p' c' brs') T ∥) :
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥.
+Proof.
+  subst ci'.
+  pose proof wfΣ as wellformed. destruct wellformed as [w].
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  destruct (declarative_neutral_case_left (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted))
+    as [pr [sc [bs [typs [indices [mdecl [idecl
+      [same [hd2 [sorts [pred [scrut brsrel]]]]]]]]]]]].
+  noconf same.
+  assert (he : mdecl = md /\ idecl = id).
+  { pose proof declared as h1. pose proof hd2 as h2.
+    unshelve eapply declared_inductive_to_gen in h1; tea.
+    unshelve eapply declared_inductive_to_gen in h2; tea.
+    destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+  destruct he as [-> ->].
+  pose proof pred.1 as walk.
+  apply sq.
+  exact (cumul_ctx_inst_impl (cumul' := typed_cumul (Σ := Σ)) walk
+    (fun a a' A0 cc => (cc, cumul_typing w _ Conv a a' A0 cc))).
+Qed.
+
+Definition refute_neutral_case_parameters {Γ ci ci' p p' c c' brs brs' md id T}
+    (einfo : ci' = ci)
+    (declared : declared_inductive Σ ci.(ci_ind) md id)
+    (hr : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (neutral : ∥ C.whne Σ Γ (tCase ci p c brs) ∥)
+    (no : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥ -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv
+      (tCase ci p c brs) (tCase ci' p' c' brs') T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed (tCase ci' p' c' brs') hr)
+    as [neutral'|]; [|exact None].
+  exact (Some (fun converted =>
+    no (neutral_case_parameters einfo declared positive neutral neutral' converted))).
+Defined.
+
 Definition refute_neutral_case {Γ ci ci' p p' c c' brs brs' T}
     (einfo : ci' = ci)
     (hr : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
@@ -5126,13 +5182,19 @@ Proof.
         | None => isconv_term_or_refute normalize ha hb hBs
         end) : branch_comparator Γ).
 
-      destruct (isconv_retained_telescope Γ parent supported later
+      destruct (isconv_retained_telescope_result Γ parent supported later
         (List.rev (ind_telescope v_md v_id v_p.(puinst)))
         (v_p.(pparams) ++ v_p.(pindices)) (v_p'.(pparams) ++ v_p'.(pindices))
         (case_telescope_wf wfΣ v_declared hl)
         (case_parameters wfΣ v_declared hl)
-        (case_right_parameters wfΣ v_einfo (pred_frame_inst v_eframe) v_declared hr) parameters) as [indices|];
-        [|exact case_fallback].
+        (case_right_parameters wfΣ v_einfo (pred_frame_inst v_eframe) v_declared hr)
+        parameters) as [[indices|e no]|];
+        [| exact (match refute_neutral_case_parameters v_einfo v_declared hr neutral no with
+           | Some refutation => ConvError (original_error
+               (tCase v_ci v_p v_c v_brs) (tCase v_ci' v_p' v_c' v_brs') e) refutation
+           | None => case_fallback
+           end)
+         |exact case_fallback].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -5198,13 +5260,19 @@ Proof.
         | None => isconv_term_or_refute normalize ha hb hBs
         end) : branch_comparator Γ).
 
-      destruct (isconv_retained_telescope Γ parent supported later
+      destruct (isconv_retained_telescope_result Γ parent supported later
         (List.rev (ind_telescope v_md v_id v_p.(puinst)))
         (v_p.(pparams) ++ v_p.(pindices)) (v_p'.(pparams) ++ v_p'.(pindices))
         (case_telescope_wf wfΣ v_declared hl)
         (case_parameters wfΣ v_declared hl)
-        (case_right_parameters wfΣ v_einfo v_einst v_declared hr) parameters) as [indices|];
-        [|exact case_fallback].
+        (case_right_parameters wfΣ v_einfo v_einst v_declared hr) parameters)
+as [[indices|e no]|];
+        [| exact (match refute_neutral_case_parameters v_einfo v_declared hr neutral no with
+           | Some refutation => ConvError (original_error
+               (tCase v_ci v_p v_c v_brs) (tCase v_ci' v_p' v_c' v_brs') e) refutation
+           | None => case_fallback
+           end)
+         |exact case_fallback].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -5258,13 +5326,19 @@ Proof.
         | None => isconv_term_or_refute normalize ha hb hBs
         end) : branch_comparator Γ).
 
-      destruct (isconv_retained_telescope Γ parent supported later
+      destruct (isconv_retained_telescope_result Γ parent supported later
         (List.rev (ind_telescope v_md v_id v_p.(puinst)))
         (v_p.(pparams) ++ v_p.(pindices)) (v_p'.(pparams) ++ v_p'.(pindices))
         (case_telescope_wf wfΣ v_declared hl)
         (case_parameters wfΣ v_declared hl)
-        (case_right_parameters wfΣ v_einfo v_einst v_declared hr) parameters) as [indices|];
-        [|exact case_fallback].
+        (case_right_parameters wfΣ v_einfo v_einst v_declared hr) parameters)
+as [[indices|e no]|];
+        [| exact (match refute_neutral_case_parameters v_einfo v_declared hr neutral no with
+           | Some refutation => ConvError (original_error
+               (tCase v_ci v_p v_c v_brs) (tCase v_ci' v_p' v_c' v_brs') e) refutation
+           | None => case_fallback
+           end)
+         |exact case_fallback].
       pose (qS := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
         problem_type := tInd v_ci.(ci_ind) v_p.(puinst) (v_p.(pparams) ++ v_p.(pindices));
         problem_sort := subst_instance_sort v_p.(puinst) v_id.(ind_sort);
@@ -5762,13 +5836,20 @@ Proof.
             declared normal (eq_trans relevance nonproof) trace).
         - cbn in type_eq. noconf type_eq.
           exact (retained_type_ind_args Γ t ind inst args md id s0 n declared type_normal trace). }
-      destruct (isconv_retained_telescope Γ parent supported later
+      destruct (isconv_retained_telescope_result Γ parent supported later
         (List.rev (ind_telescope md id inst)) args args'
         (ind_telescope_wf wfΣ declared ht')
         (map_squash snd (ind_node_data wfΣ declared ht'))
         (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
           (map_squash snd (ind_right_data wfΣ family declared hu'))) covered)
-        as [walk|]; [|exact exposed_fallback].
+        as [[walk|e no]|];
+        [| (* a refuted argument refutes the two nodes: at a sort the type
+              former agreement IS the walk over the arguments *)
+           refine (ConvError (original_error (tInd ind inst args)
+             (tInd ind' inst' args') e) _); intro converted;
+           exact (no (ind_node_arguments_moved wfΣ hInj family declared
+             ht' hu' converted))
+         |exact exposed_fallback].
       exact (ConvSuccess (ind_conversion wfΣ family declared ht' hu' instances
         (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))).
       * refine (isconv_retained_neutral_step normalize

@@ -127,6 +127,15 @@ against a product and two incomparable sorts, and claim nothing when either
 side is neutral. `reject_incompatible_heads` is the two halves together, and
 both the deep gate and the retained driver try it.
 
+Two argument walks report their refutations as well. For two saturated
+inductive nodes the inverse of the walk is the type former agreement, through
+`ind_node_conv_walk_at` and `ind_node_arguments_moved`; for two matches it is
+the predicate relation's first component, through `neutral_case_parameters`,
+which all three case routes consume. A projection's parameters have the same
+inverse available but no fixture declares a parameterized record, and two
+constructors at a nonrecord inductive would need constructor injectivity, so
+those walks still use the success-only adapters.
+
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
 failed component does not in general refute the pair it came from. The
