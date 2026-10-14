@@ -274,6 +274,35 @@ conversion theory. This API therefore operates on certified translations;
 conversion of arbitrary unannotated Template terms, or independence from distinct
 PCUIC sources with the same erasure, is not asserted.
 
+### Which parts are meant to be evaluated
+
+The view's own decisions are built to compute inside Rocq, and the tests say
+so: the examples in
+[`PCUICSafeConversionViewTests.v`](PCUICSafeConversionViewTests.v) and the
+refutation examples in
+[`PCUICPartialNormalizationTests.v`](PCUICPartialNormalizationTests.v) hold by
+`reflexivity` against an ARBITRARY normalization backend, which is only
+possible for a decision that never consults it.
+
+The deep path is not in that class, and the reason is structural rather than a
+question of speed. Its five recursions are guarded by accessibility proofs
+built with `Acc_intro_generator 1000`: `transparent_typed_head_accessible`,
+`isconv_with_heads`, `solve_view_problem`, `retained_view_problem_body` and
+`solve_retained_view_problem`. Reduction unfolds such a proof for a thousand
+levels and then blocks on the opaque well-foundedness argument underneath, so
+in-kernel evaluation does not slow down past that depth in any one of those
+five dimensions, it stops. Extraction is unaffected, since extracted code
+drops the proof arguments altogether, and that is the mode the deep checker is
+intended for.
+
+The backend computation tests do evaluate the deep comparator, with
+`vm_compute` on small concrete terms, and that works today. It is close to the
+edge rather than comfortable: in the measurement recorded in section 5 of
+`CONVERSION_PLAN.md`, making the deep comparator unreachable left those same
+tests exhausting a 16 GB cap instead of failing cleanly. Treat in-kernel
+evaluation of the deep path as something the small fixtures support, not as a
+mode a larger term can rely on.
+
 [`PCUICSafeConversionTests.v`](PCUICSafeConversionTests.v) checks sort
 normalization, acceptance and rejection through the proof-producing checker,
 separation of
