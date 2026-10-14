@@ -12,6 +12,9 @@ Definition ctor_test_name : aname := {| binder_name := nAnon; binder_relevance :
 Definition ctor_test_ind : inductive :=
   {| inductive_mind := (MPfile [], "ConstructorComparison"); inductive_ind := 0 |}.
 Definition ctor_test_type := tInd ctor_test_ind [] [].
+Definition ctor_test_type_alias :=
+  tLetIn ctor_test_name (Sort.super Sort.type1) ctor_test_type (tSort Sort.type1)
+    (tRel 0) (tSort Sort.type1).
 Definition ctor_test_node args := tConstruct ctor_test_ind 0 [] args.
 Definition ctor_test_base : inductive :=
   {| inductive_mind := (MPfile [], "ConstructorField"); inductive_ind := 0 |}.
@@ -61,8 +64,29 @@ Example finite_or_coinductive_constructor_field_refutation :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+Example structural_constructor_field_refutation :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize
+    _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_constructor_at_type_alias
+    (ht_alias : ∥ typing Σ ctor_test_context (ctor_test_node [tRel 0]) ctor_test_type_alias ∥)
+    (hu_alias : ∥ typing Σ ctor_test_context (ctor_test_node [tRel 1]) ctor_test_type_alias ∥)
+    (hAlias : ∥ typing Σ ctor_test_context ctor_test_type_alias (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize
+    _ _ _ _ _ ht_alias hu_alias hAlias) = false.
+Proof. reflexivity. Qed.
+
 Example constructor_error_retains_inputs :
   match isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs with
+  | ConvError e _ => (e.(error_left), e.(error_right))
+  | _ => (trans (tRel 0), trans (tRel 0))
+  end = (trans (ctor_test_node [tRel 0]), trans (ctor_test_node [tRel 1])).
+Proof. reflexivity. Qed.
+
+Example structural_constructor_error_retains_inputs :
+  match isconv_view_well_founded wfΣ hInj hNorm hComparison normalize
+    _ _ _ _ _ ht hu hAs with
   | ConvError e _ => (e.(error_left), e.(error_right))
   | _ => (trans (tRel 0), trans (tRel 0))
   end = (trans (ctor_test_node [tRel 0]), trans (ctor_test_node [tRel 1])).
@@ -101,6 +125,11 @@ Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
 Example dependent_constructor_later_field_refutation :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
+
+Example structural_dependent_constructor_later_field_refutation :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize
+    _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
 End DependentFields.
 
 Definition ctor_test_let_fields :=
@@ -124,6 +153,11 @@ Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
 Example constructor_let_binding_does_not_consume_argument :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
+
+Example structural_constructor_let_binding_does_not_consume_argument :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize
+    _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
 End LetFields.
 
 (** A relevant Prop family whose metadata permits elimination only into Prop. *)
@@ -146,5 +180,10 @@ Context (wfΣ : ∥ wf Σ ∥) (hInj : ∥ Property1 Σ ∥)
 
 Example prop_constructor_field_refutation :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_prop_constructor_field_refutation :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize
+    _ _ _ _ _ ht hu hAs) = false.
 Proof. reflexivity. Qed.
 End RestrictedElimination.
