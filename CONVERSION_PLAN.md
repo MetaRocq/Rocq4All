@@ -682,15 +682,23 @@ parameter now, so both drivers route through it. A test with an arbitrary
 backend answers `false` by `reflexivity`, which is the proof that no normal
 form was built.
 
-Re-running the opaque-stand-in measurement leaves one example:
-`view_rejects_distinct_function_bodies`, two constant functions at a function
-type. The view does expand them and the cheap rejection does fire on the two
-bodies, but a congruence whose component comparison FAILS declines to the
-complete comparator rather than propagating the failure, because a failed
-component does not in general refute the pair it came from. For eta it does:
-applying both sides to the fresh variable is `cumul_App` on the conversion
-itself, so that branch could propagate a refutation. That is the next step,
-and it is per congruence rather than general.
+A congruence whose component comparison FAILS still declines to the complete
+comparator, because a failed component does not in general refute the pair it
+came from. For eta it does, and that branch now propagates:
+`eta_fun_conversion_inverse` carries a conversion of two functions to a
+conversion of their expansions, by weakening it under the binder and applying
+the application congruence to the same variable, so no eta rule is used in
+that direction. Both the structural and the retained eta branches report the
+body's refutation instead of calling the comparator, and a test with an
+arbitrary backend rejects two constant functions whose bodies are distinct
+constructors.
+
+The opaque-stand-in measurement now leaves `view_rejects_distinct_neutral_arguments`:
+`f true` against `f false` with `f` a variable. The argument comparison is
+refuted and the application congruence declines. For two NEUTRAL applications
+the propagation is again valid, and `Property1` with the app injectivity of
+`PCUICNormalAppInjectivity` is what would carry it. That is the next
+congruence, and like eta it is one argument rather than a general rule.
 
 **M4, shrink the fallback.** The annotation checker now uses
 `isconv_term_view_normalized`. It reduces both heads through accessibility,

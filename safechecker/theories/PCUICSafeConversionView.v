@@ -1666,7 +1666,12 @@ Proof.
         (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
         (eta_codomain wfΣ hAs)) as [bodies|e no].
       * exact (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies)).
-      * exact (deep _ _ _ _ _ ht hu hAs).
+      * (* a refuted pair of bodies refutes the pair: the two expansions are
+           the two sides applied to the same variable, so no eta rule and no
+           deep comparison are needed to carry the refutation back *)
+        refine (ConvError (original_error t u e) _).
+        intro converted.
+        exact (no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)).
   - (* congruence: descend into the two applications *)
     subst t u.
       destruct (compare _ _ _ _ _
@@ -5180,7 +5185,9 @@ Proof.
       left. exists sb, nf, nB, body. split; reflexivity. }
     destruct (later q lower) as [bodies|e no].
       * exact (ConvSuccess (eta_fun_conversion wfΣ hAs ht' hu' bodies)).
-      * exact exposed_fallback.
+      * refine (ConvError (original_error t' u' e) _).
+        intro converted.
+        exact (no (eta_fun_conversion_inverse wfΣ hAs ht' hu' converted)).
     + destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact exposed_fallback].
       destruct (eta_record id) eqn:record.
       2: {

@@ -178,6 +178,22 @@ Example distinct_constructors_rejected_either_way :
     normalize typed_false typed_true sorted) = false.
 Proof. reflexivity. Qed.
 
+(** Two constant functions whose bodies are distinct constructors. The view
+    expands both sides, the bodies head reduce to the two constructors, and the
+    refutation travels back through eta: applying both sides to the fresh
+    variable is the application congruence on the conversion itself, so no eta
+    rule and no normal form are needed. *)
+Example distinct_function_bodies_rejected_without_normalization
+    (ht : ∥ typing norm_environment [] (backend_constant_function norm_true)
+      backend_function_type ∥)
+    (hu : ∥ typing norm_environment [] (backend_constant_function norm_false)
+      backend_function_type ∥)
+    (hAs : ∥ typing norm_environment [] backend_function_type
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A constructor against itself is still accepted by reflexivity, so the
     rejection does not fire on an equal pair. *)
 Example equal_constructors_still_accepted :

@@ -3355,6 +3355,51 @@ Proof.
   exact (sq (ComputationalComparison.comp_eta_expansion_typing w hT0 ht0)).
 Qed.
 
+(** The converse direction, which is what lets a REFUTED pair of bodies refute
+    the pair itself. It uses no eta rule: the two expansions are the two
+    functions weakened under the binder and applied to the same variable, so
+    weakening carries the functions' conversion and the application
+    congruence closes it. *)
+Definition eta_fun_conversion_inverse {Γ na sA sB A B t u s}
+    (hT : ∥ typing Σ Γ (tProd na sA sB A B) (tSort s) ∥)
+    (ht : ∥ typing Σ Γ t (tProd na sA sB A B) ∥)
+    (hu : ∥ typing Σ Γ u (tProd na sA sB A B) ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv t u (tProd na sA sB A B) ∥) :
+    ∥ cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv
+        (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
+        (tApp na sA sB (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) B ∥.
+Proof.
+  pose proof (hA := prod_domain hT).
+  pose proof (hB := eta_codomain (sB := sB) hT).
+  pose proof (hbody := eta_expansion_typing hT ht).
+  pose proof wfΣ as wellformed. destruct wellformed as [w].
+  pose proof hT as sorted. destruct sorted as [hT0].
+  pose proof hA as domain. destruct domain as [hA0].
+  pose proof hB as codomain. destruct codomain as [hB0].
+  pose proof converted as moved. destruct moved as [conv].
+  pose proof (hwext := typing_wf_local hB0).
+  pose proof (hwΓ := typing_wf_local hT0).
+  (* the two functions, weakened under the binder *)
+  pose proof (heads := weakening_cumulSpec0_0 (wfΣ := w) (Γ := Γ)
+    (Γ' := [vass na sA A]) hwext (wf_local_closed_context hwΓ) conv).
+  cbn in heads.
+  (* the domain and the codomain, weakened, and the variable *)
+  pose proof (hAlift := weakening_typing (wfΣ := w) (Γ := Γ) (Γ' := [])
+    (Γ'' := [vass na sA A]) hwext hA0).
+  cbn in hAlift.
+  pose proof (hBlift := weakening_typing (wfΣ := w) (Γ := Γ)
+    (Γ' := [vass na sA A]) (Γ'' := [vass na sA A]) hwext hB0).
+  cbn in hBlift.
+  pose proof (hRel := type_Rel Σ (Γ ,, vass na sA A) 0 (vass na sA A) hwext eq_refl).
+  cbn in hRel.
+  exact (app_conversion hbody eq_refl ltac:(reflexivity) (typing_wf_sort w hA0)
+    ltac:(reflexivity) (typing_wf_sort w hB0)
+    (sq (cumul_Refl typing Σ _ Conv _ _ hAlift))
+    (sq (cumul_Refl typing Σ _ Conv _ _ hBlift))
+    (sq heads)
+    (sq (cumul_Refl typing Σ _ Conv _ _ hRel))).
+Qed.
+
 Definition eta_fun_conversion {Γ na sA sB A B t u s}
     (hT : ∥ typing Σ Γ (tProd na sA sB A B) (tSort s) ∥)
     (ht : ∥ typing Σ Γ t (tProd na sA sB A B) ∥)
