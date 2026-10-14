@@ -588,6 +588,36 @@ Example inductive_arguments_rejected_without_normalization {Γ}
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+Example structural_inductive_arguments_rejected_without_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tInd view_record_ind [] []]) (tSort Sort.type1) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tInd view_box_ind [] [tInd view_record_ind [] []]])
+      (tSort Sort.type1) ∥)
+    (hAs : ∥ typing view_record_env Γ (tSort Sort.type1)
+      (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_inductive_arguments_at_type_alias {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tInd view_record_ind [] []]) (tLetIn view_name (Sort.super (Sort.super Sort.type1))
+        (tSort Sort.type1) (tSort (Sort.super Sort.type1))
+        (tRel 0) (tSort (Sort.super Sort.type1))) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tInd view_box_ind [] [tInd view_box_ind [] [tInd view_record_ind [] []]])
+      (tLetIn view_name (Sort.super (Sort.super Sort.type1))
+        (tSort Sort.type1) (tSort (Sort.super Sort.type1))
+        (tRel 0) (tSort (Sort.super Sort.type1))) ∥)
+    (hAs : ∥ typing view_record_env Γ (tLetIn view_name (Sort.super (Sort.super Sort.type1))
+        (tSort Sort.type1) (tSort (Sort.super Sort.type1))
+        (tRel 0) (tSort (Sort.super Sort.type1)))
+      (tSort (Sort.super Sort.type1)) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A step inside a match's scrutinee, which is what exposes its iota. The
     environment is read for the lookup and the relevance, so this example
     fixes one; the branches and the predicate are untouched. *)
@@ -994,6 +1024,18 @@ Example projection_parameters_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+Example structural_projection_parameters_rejected_without_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (view_par_proj [tInd view_record_ind [] []] (tRel 0))
+      view_boxed_record ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (view_par_proj [view_boxed_record] (tRel 0)) view_boxed_record ∥)
+    (hAs : ∥ typing view_record_env view_app_context view_boxed_record
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** Two matches whose predicates' PARAMETERS are distinct inductive types.
     The parameter walk refutes that pair, and the predicate relation a
     convertible pair of matches has carries the walk, so the refutation
@@ -1010,6 +1052,34 @@ Example case_parameters_rejected_without_normalization
       (tSort Sort.type1) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison
     normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_case_parameters_rejected_without_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_pred (tInd view_record_ind [] []))
+        (tRel 0) [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info
+        (view_cell_pred (tInd view_box_ind [] [tInd view_record_ind [] []]))
+        (tRel 0) [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context (tSort Sort.type0)
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_case_parameters_and_branches_rejected_without_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info (view_cell_pred (tInd view_record_ind [] []))
+        (tRel 0) [view_branch (tRel 0)]) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (tCase view_cell_info
+        (view_cell_pred (tInd view_box_ind [] [tInd view_record_ind [] []]))
+        (tRel 0) [view_branch (tRel 1)]) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env view_app_context (tSort Sort.type0)
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
 (** The same, with a DEPENDENT return: the return READS the predicate's
@@ -1373,6 +1443,23 @@ Example empty_record_stuck_values_skip_normalization
     (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+Example structural_empty_record_stuck_values_skip_normalization
+    (ht : ∥ typing view_empty_record_env
+      [vass view_name Sort.type1 view_empty_record_type;
+       vass view_name Sort.type1 view_empty_record_type]
+      (tRel 0) view_empty_record_type ∥)
+    (hu : ∥ typing view_empty_record_env
+      [vass view_name Sort.type1 view_empty_record_type;
+       vass view_name Sort.type1 view_empty_record_type]
+      (tRel 1) view_empty_record_type ∥)
+    (hAs : ∥ typing view_empty_record_env
+      [vass view_name Sort.type1 view_empty_record_type;
+       vass view_name Sort.type1 view_empty_record_type]
+      view_empty_record_type (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Distinct neutral functions returning an empty record are convertible by
     eta. Comparing their heads directly would incorrectly reject them. *)
 Definition view_empty_record_function_type :=
@@ -1519,6 +1606,17 @@ Example retained_empty_sprop_case_skips_normalization
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison
     normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example structural_retained_empty_sprop_case_skips_normalization
+    (ht : ∥ typing view_empty_sprop_env view_empty_sprop_context
+      (view_empty_sprop_case (tRel 0)) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_empty_sprop_env view_empty_sprop_context
+      (view_empty_sprop_case (tRel 1)) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_empty_sprop_env view_empty_sprop_context
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = true.
 Proof. reflexivity. Qed.
 End EmptySPropCases.
 

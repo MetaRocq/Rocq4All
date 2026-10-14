@@ -1101,17 +1101,6 @@ Definition isconv_telescope_result (compare : prefix_comparator)
     (fun _ a b B sB _ _ _ ha hb hBs => compare a b B sB ha hb hBs)
     tel args args' hwf hleft hright I.
 
-Definition isconv_telescope (compare : prefix_comparator)
-    (tel : context) (args args' : list term)
-    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥) :=
-  match isconv_telescope_result compare tel args args' hwf hleft hright with
-  | Some result => conversion_success result
-  | None => None
-  end.
-
 End PrefixWalk.
 
 (** ** The definitions of a block, compared pairwise
@@ -1617,367 +1606,6 @@ Proof.
     problem_type_sorted := sort_of_sort_typing (typing_context (prod_codomain wfΣ hl)) wsB |}).
   destruct (compare qC ltac:(right; reflexivity)) as [codomains|e no]; [|exact (fallback tt)].
   exact (ConvSuccess (prod_conversion wfΣ hl annots sortsA wsA' sortsB wsB' domains codomains)).
-Defined.
-
-(** The complete comparator is a parameter: the driver above passes the one
-    that refutes a pair by its heads before normalizing anything. *)
-Definition isconv_view_step (compare : typed_view_comparator)
-    (deep : typed_view_comparator)
-    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
-    conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
-Proof.
-  destruct (conversion_viewc hAs t u) as
-    [same|irrel|t' step|u' step
-    |p inst pars ps ind inst' args arg left_eq family selected instances
-    |p inst pars ps ind inst' args arg right_eq family selected instances
-    |sl sr left_eq right_eq
-    |na sA sB dom cod type_eq
-    |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
-     left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
-    |na sA sB dom cod na' sA' sB' dom' cod'
-     left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
-    |ind inst args md id cd type_eq declared record
-    |ind inst args ind' inst' args' md id left_eq right_eq family declared
-     instances telescopes
-    |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
-     declared instances telescopes
-    |na sB b B x T na' sB' b' B' x' T' left_eq right_eq ename esort ebody
-     ecodom
-    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eframe ebranches
-     declared
-    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts ebrs
-     declared
-    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts
-     ebranches declared
-    |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
-     family einst declared sorts ws'
-    |knc inst knc' inst' decl left_eq right_eq family declared instances
-    |mfix idx mfix' idx' left_eq right_eq eidx frames
-    |mfix idx mfix' idx' left_eq right_eq eidx frames|].
-  - exact (ConvSuccess (reflexivity_conversion ht same)).
-  - apply ConvSuccess. sq. apply cumul_PI; assumption.
-  - pose proof (hstep := shallow_steps_sound step ht).
-      destruct (compare _ _ _ _ _
-        (map_squash fst hstep) hu hAs) as [yes|e no].
-      * apply ConvSuccess. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact hstep.2|exact yes].
-      * refine (ConvError (original_error t u e) _).
-        intro conv. apply no. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) hstep.1)
-          | |exact conv].
-        now apply cumul_Sym.
-  - pose proof (hstep := shallow_steps_sound step hu).
-      destruct (compare _ _ _ _ _
-        ht (map_squash fst hstep) hAs) as [yes|e no].
-      * apply ConvSuccess. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact yes|].
-        now apply cumul_Sym.
-      * refine (ConvError (original_error t u e) _).
-        intro conv. apply no. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact conv|exact hstep.2].
-  - (* the projected field, on the left *)
-    subst t.
-      pose proof (hstep := proj_iota_reduct wfΣ hInj family selected instances ht).
-      destruct (compare _ _ _ _ _
-        (map_squash fst hstep) hu hAs) as [yes|e no].
-      * apply ConvSuccess. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact hstep.2|exact yes].
-      * refine (ConvError (original_error
-          (tProj p inst pars ps (tConstruct ind 0 inst' args)) u e) _).
-        intro conv. apply no. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) hstep.1)
-          | |exact conv].
-        now apply cumul_Sym.
-  - (* the projected field, on the right *)
-    subst u.
-      pose proof (hstep := proj_iota_reduct wfΣ hInj family selected instances hu).
-      destruct (compare _ _ _ _ _
-        ht (map_squash fst hstep) hAs) as [yes|e no].
-      * apply ConvSuccess. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact yes|].
-        now apply cumul_Sym.
-      * refine (ConvError (original_error t
-          (tProj p inst pars ps (tConstruct ind 0 inst' args)) e) _).
-        intro conv. apply no. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact conv|exact hstep.2].
-  - subst t u. destruct (check_sort_conversion ht hu) as [hc|].
-    + exact (ConvSuccess hc).
-    + exact (deep _ _ _ _ _ ht hu hAs).
-  - (* eta: compare the two applications to a fresh variable *)
-    subst A.
-      destruct (compare _ _ _ _ _
-        (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
-        (eta_codomain wfΣ hAs)) as [bodies|e no].
-      * exact (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies)).
-      * (* a refuted pair of bodies refutes the pair: the two expansions are
-           the two sides applied to the same variable, so no eta rule and no
-           deep comparison are needed to carry the refutation back *)
-        refine (ConvError (original_error t u e) _).
-        intro converted.
-        exact (no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)).
-  - subst t u.
-    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
-    exact (compare_application_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
-      (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
-        q.(problem_right_typed) q.(problem_type_sorted))
-      fallback (fun _ _ => fallback tt) (fun _ _ => fallback tt)).
-  - subst t u.
-    exact (compare_product_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
-      (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
-        q.(problem_right_typed) q.(problem_type_sorted))
-      (fun _ => deep _ _ _ _ _ ht hu hAs)).
-  - (* record eta: walk parameters and fields together, so a later field's
-       type may depend on the earlier fields' comparisons *)
-    subst A.
-      destruct (isconv_telescope_result Γ
-        (fun a b B sB ha hb hBs =>
-          compare _ _ _ _ _ ha hb hBs)
-        (List.rev (cstr_telescope ind md cd inst))
-        (args ++ PCUICCumulativitySpec.record_projections ind md id inst args t)
-        (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
-        (record_eta_telescope_wf wfΣ declared ht)
-        (record_eta_walk wfΣ declared record ht)
-        (record_eta_walk wfΣ declared record hu)) as [[walk|e no]|];
-        [| refine (ConvError (original_error t u e) _); intro converted;
-           exact (no (record_eta_conversion_walk_inverse wfΣ declared record ht hu converted))
-         |exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht hu walk)).
-  - (* congruence: walk the two inductive nodes' arguments *)
-    subst t u.
-      destruct (isconv_telescope Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (List.rev (ind_telescope md id inst)) args args'
-        (ind_telescope_wf wfΣ declared ht)
-        (map_squash snd (ind_node_data wfΣ declared ht))
-        (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
-           (map_squash snd (ind_right_data wfΣ family declared hu)))) as [walk|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess
-        (ind_conversion wfΣ family declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
-          (fun _ _ _ d => d.1)) walk))).
-  - (* congruence: walk the two constructor nodes' arguments *)
-    subst t u.
-      destruct (isconv_telescope_result Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (List.rev (cstr_telescope ind md cd inst)) args args'
-        (construct_telescope_wf wfΣ declared ht)
-        (map_squash snd (construct_node_data wfΣ declared ht))
-        (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
-           (map_squash snd (construct_right_data wfΣ family index declared hu))))
-        as [[walk|e no]|]; [| |exact (deep _ _ _ _ _ ht hu hAs)].
-    + exact (ConvSuccess
-        (construct_conversion wfΣ family index declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
-          (fun _ _ _ d => d.1)) walk))).
-    + destruct (eta_record id) eqn:nonrecord; [exact (deep _ _ _ _ _ ht hu hAs)|].
-      destruct (Sort.is_sprop s) eqn:nonproof; [exact (deep _ _ _ _ _ ht hu hAs)|].
-      refine (ConvError (original_error
-        (tConstruct ind k inst args) (tConstruct ind' k' inst' args') e) _).
-      intro converted. apply no.
-      exact (construct_arguments_conversion_inverse wfΣ hInj hNorm hComparison
-        family index declared nonrecord nonproof ht hu hAs converted).
-  - (* congruence: the two lets' definitions, rather than a step that would
-       copy them into every occurrence of the bound variable *)
-    subst t u.
-      destruct (compare _ _ _ _ _
-        (letin_type_typing wfΣ ht)
-        (letin_right_type_typing wfΣ esort hu)
-        (letin_type_sorting wfΣ ht)) as [types|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (letin_definition_typing wfΣ ht)
-        (letin_right_definition_moved wfΣ esort ht hu types)
-        (letin_type_typing wfΣ ht)) as [defs|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (letin_conversion wfΣ ename esort ebody ecodom ht hu
-        defs types)).
-  - (* congruence: the two matches differ only in the scrutinee *)
-    subst t u.
-      destruct (isconv_telescope Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (List.rev (ind_telescope md id p.(puinst)))
-        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
-        (case_telescope_wf wfΣ declared ht)
-        (case_parameters wfΣ declared ht)
-        (case_right_parameters wfΣ einfo (pred_frame_inst eframe) declared hu))
-        as [indices|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee_moved wfΣ einfo (pred_frame_inst eframe)
-          declared ht hu
-          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
-            indices))
-        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
-        p.(psort) p.(preturn) p'.(preturn)
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (fun e => case_returns_refl wfΣ e declared ht)
-        (case_return wfΣ declared ht)
-        (case_right_return wfΣ einfo eframe declared hu)
-        (case_return_sorting wfΣ declared ht)) as [returns|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_branches Γ ci md id p p' eframe
-        (case_predicate_cache wfΣ declared ht)
-        (case_return wfΣ declared ht)
-        (case_right_return wfΣ einfo eframe declared hu)
-        returns
-        (fun Δ a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        0 id.(ind_ctors) brs brs' ebranches
-        (case_branches_declared declared
-          (case_branches_judgements (map_squash (fun d => d.2.2.2)
-            (case_node_data wfΣ declared ht))))
-        (case_right_branches wfΣ einfo declared hu)) as [branches|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (case_node_conversion wfΣ einfo eframe
-        declared ht hu indices scrutinees returns branches)).
-  - (* congruence: the two predicates' PARAMETERS differ, which moves their
-       contexts; the branches are the same list *)
-    subst t u.
-      destruct (isconv_telescope Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (List.rev (ind_telescope md id p.(puinst)))
-        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
-        (case_telescope_wf wfΣ declared ht)
-        (case_parameters wfΣ declared ht)
-        (case_right_parameters wfΣ einfo einst declared hu)) as [indices|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
-          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
-            indices))
-        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
-        p.(psort) p.(preturn) p'.(preturn)
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (fun e => case_returns_refl wfΣ e declared ht)
-        (case_return wfΣ declared ht)
-        (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
-        (case_return_sorting wfΣ declared ht)) as [returns|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
-        declared ht hu indices scrutinees returns
-        (case_branches_same wfΣ ebrs declared ht))).
-  - (* congruence: the PARAMETERS differ and the return reads nothing of the
-       predicate's context, so the branch BODIES are walked too *)
-    subst t u.
-      destruct (isconv_telescope Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (List.rev (ind_telescope md id p.(puinst)))
-        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
-        (case_telescope_wf wfΣ declared ht)
-        (case_parameters wfΣ declared ht)
-        (case_right_parameters wfΣ einfo einst declared hu)) as [indices|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (case_scrutinee wfΣ declared ht)
-        (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
-          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
-            indices))
-        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
-        p.(psort) p.(preturn) p'.(preturn)
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (fun e => case_returns_refl wfΣ e declared ht)
-        (case_return wfΣ declared ht)
-        (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
-        (case_return_sorting wfΣ declared ht)) as [returns|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_branches_params Γ ci md id p p' c c' brs brs' A
-        einst esorts ht (case_node_moved einfo hu) indices returns
-        (fun Δ a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        0 id.(ind_ctors) brs brs' ebranches
-        (case_branches_declared declared
-          (case_branches_judgements (map_squash (fun d => d.2.2.2)
-            (case_node_data wfΣ declared ht))))
-        (case_right_branches wfΣ einfo declared hu)) as [branches|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
-        declared ht hu indices scrutinees returns branches)).
-  - (* congruence: walk a projection's parameters, then its scrutinee *)
-    subst t u.
-      destruct (isconv_telescope Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        (List.rev (subst_instance inst md.(ind_params))) pars pars'
-        (proj_telescope_wf wfΣ declared ht)
-        (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ declared ht))
-        (map_squash (fun d => d.2.2)
-          (proj_right_data wfΣ family einst declared hu))) as [walk|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (proj_scrutinee wfΣ declared ht)
-        (proj_right_scrutinee wfΣ family einst declared ht hu
-          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))
-        (proj_scrutinee_sorting wfΣ declared ht)) as [scrutinees|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (proj_conversion wfΣ family einst declared ht hu
-        sorts ws' (map_squash (fun w => cumul_ctx_inst_impl w
-          (fun _ _ _ d => d.1)) walk) scrutinees)).
-  - (* congruence: one constant at two instances the constraints identify *)
-    subst t u.
-    exact (ConvSuccess (const_conversion wfΣ family declared ht hu instances)).
-  - (* congruence: the two blocks' declared TYPES, then their bodies *)
-    subst t u.
-      destruct (isconv_def_types Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        mfix mfix' frames
-        (map_squash fst (fix_block_data wfΣ ht))
-        (map_squash fst (fix_block_data_at wfΣ eidx hu))) as [relation|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_def_bodies Γ mfix mfix'
-        (fix_contexts_conv wfΣ (fix_block_context_wf wfΣ ht) relation)
-        (fix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        mfix mfix' frames relation
-        (map_squash fst (fix_block_data wfΣ ht))
-        (map_squash snd (fix_block_data wfΣ ht))
-        (map_squash snd (fix_block_data_at wfΣ eidx hu))) as [defs|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (fix_conversion wfΣ eidx ht hu defs)).
-  - (* congruence: the same for a cofixpoint block *)
-    subst t u.
-      destruct (isconv_def_types Γ
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        mfix mfix' frames
-        (map_squash fst (cofix_block_data wfΣ ht))
-        (map_squash fst (cofix_block_data_at wfΣ eidx hu))) as [relation|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (isconv_def_bodies Γ mfix mfix'
-        (fix_contexts_conv wfΣ (cofix_block_context_wf wfΣ ht) relation)
-        (cofix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
-        (fun a b B sB ha hb hBs =>
-           compare _ _ _ _ _ ha hb hBs)
-        mfix mfix' frames relation
-        (map_squash fst (cofix_block_data wfΣ ht))
-        (map_squash snd (cofix_block_data wfΣ ht))
-        (map_squash snd (cofix_block_data_at wfΣ eidx hu))) as [defs|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (cofix_conversion wfΣ eidx ht hu defs)).
-  - exact (deep _ _ _ _ _ ht hu hAs).
 Defined.
 
 (** Head reduction carries its operational evidence propositionally. This
@@ -3860,11 +3488,11 @@ Definition reject_distinct_neutral_shapes {Γ t u A} (hl : ∥ typing Σ Γ t A 
     (hr : ∥ typing Σ Γ u A ∥) :
     option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
 Proof.
+  destruct (neutral_heads_eqb t u)
+    eqn:classes; [exact None|].
   destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
   destruct (retained_neutral_head_typed t hl) as [neutral|]; [|exact None].
   destruct (retained_neutral_head_typed u hr) as [neutral'|]; [|exact None].
-  destruct (neutral_heads_eqb t u)
-    eqn:classes; [exact None|].
   exact (Some (shape_rejection_error t u,
     incompatible_neutral_heads_refuted positive neutral neutral' classes)).
 Defined.
@@ -4273,6 +3901,439 @@ Definition isconv_retained_telescope_result Γ (parent : view_problem)
     option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)) :=
   isconv_supported_telescope_result Γ (retained_telescope_support Γ parent)
     (retained_prefix_comparator Γ parent supported later) tel args args' hwf hleft hright covered.
+
+(** The complete comparator is a parameter: the driver above passes the one
+    that refutes a pair by its heads before normalizing anything. *)
+Definition isconv_view_step (compare : typed_view_comparator)
+    (deep : typed_view_comparator)
+    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+Proof.
+  destruct (conversion_viewc hAs t u) as
+    [same|irrel|t' step|u' step
+    |p inst pars ps ind inst' args arg left_eq family selected instances
+    |p inst pars ps ind inst' args arg right_eq family selected instances
+    |sl sr left_eq right_eq
+    |na sA sB dom cod type_eq
+    |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+     left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
+    |na sA sB dom cod na' sA' sB' dom' cod'
+     left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
+    |ind inst args md id cd type_eq declared record
+    |ind inst args ind' inst' args' md id left_eq right_eq family declared
+     instances telescopes
+    |ind k inst args ind' k' inst' args' md id cd left_eq right_eq family index
+     declared instances telescopes
+    |na sB b B x T na' sB' b' B' x' T' left_eq right_eq ename esort ebody
+     ecodom
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo eframe ebranches
+     declared
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts ebrs
+     declared
+    |ci p c brs ci' p' c' brs' md id left_eq right_eq einfo einst esorts
+     ebranches declared
+    |pj inst pars ps c pj' inst' pars' ps' c' md id cd pd left_eq right_eq
+     family einst declared sorts ws'
+    |knc inst knc' inst' decl left_eq right_eq family declared instances
+    |mfix idx mfix' idx' left_eq right_eq eidx frames
+    |mfix idx mfix' idx' left_eq right_eq eidx frames|].
+  - exact (ConvSuccess (reflexivity_conversion ht same)).
+  - apply ConvSuccess. sq. apply cumul_PI; assumption.
+  - pose proof (hstep := shallow_steps_sound step ht).
+      destruct (compare _ _ _ _ _
+        (map_squash fst hstep) hu hAs) as [yes|e no].
+      * apply ConvSuccess. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact hstep.2|exact yes].
+      * refine (ConvError (original_error t u e) _).
+        intro conv. apply no. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) hstep.1)
+          | |exact conv].
+        now apply cumul_Sym.
+  - pose proof (hstep := shallow_steps_sound step hu).
+      destruct (compare _ _ _ _ _
+        ht (map_squash fst hstep) hAs) as [yes|e no].
+      * apply ConvSuccess. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact yes|].
+        now apply cumul_Sym.
+      * refine (ConvError (original_error t u e) _).
+        intro conv. apply no. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact conv|exact hstep.2].
+  - (* the projected field, on the left *)
+    subst t.
+      pose proof (hstep := proj_iota_reduct wfΣ hInj family selected instances ht).
+      destruct (compare _ _ _ _ _
+        (map_squash fst hstep) hu hAs) as [yes|e no].
+      * apply ConvSuccess. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact hstep.2|exact yes].
+      * refine (ConvError (original_error
+          (tProj p inst pars ps (tConstruct ind 0 inst' args)) u e) _).
+        intro conv. apply no. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) hstep.1)
+          | |exact conv].
+        now apply cumul_Sym.
+  - (* the projected field, on the right *)
+    subst u.
+      pose proof (hstep := proj_iota_reduct wfΣ hInj family selected instances hu).
+      destruct (compare _ _ _ _ _
+        ht (map_squash fst hstep) hAs) as [yes|e no].
+      * apply ConvSuccess. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact yes|].
+        now apply cumul_Sym.
+      * refine (ConvError (original_error t
+          (tProj p inst pars ps (tConstruct ind 0 inst' args)) e) _).
+        intro conv. apply no. sq.
+        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
+          |exact conv|exact hstep.2].
+  - subst t u. destruct (check_sort_conversion ht hu) as [hc|].
+    + exact (ConvSuccess hc).
+    + exact (deep _ _ _ _ _ ht hu hAs).
+  - (* eta: compare the two applications to a fresh variable *)
+    subst A.
+      destruct (compare _ _ _ _ _
+        (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
+        (eta_codomain wfΣ hAs)) as [bodies|e no].
+      * exact (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies)).
+      * (* a refuted pair of bodies refutes the pair: the two expansions are
+           the two sides applied to the same variable, so no eta rule and no
+           deep comparison are needed to carry the refutation back *)
+        refine (ConvError (original_error t u e) _).
+        intro converted.
+        exact (no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)).
+  - subst t u.
+    destruct (reject_distinct_neutral_shapes ht hu) as [[e no]|];
+      [exact (ConvError e no)|].
+    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
+    exact (compare_application_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
+      (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
+        q.(problem_right_typed) q.(problem_type_sorted))
+      fallback (fun e no => (match retained_neutral_head_typed (tApp na sA sB dom cod f a) ht with
+          | Some neutral => match refute_neutral_app ht hu neutral (fun parts => no (fst parts)) with
+            | Some refutation => ConvError (original_error (tApp na sA sB dom cod f a) (tApp na' sA' sB' dom' cod' f' a') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end))
+      (fun e no => (match retained_neutral_head_typed (tApp na sA sB dom cod f a) ht with
+          | Some neutral => match refute_neutral_app ht hu neutral (fun parts => no (snd parts)) with
+            | Some refutation => ConvError (original_error (tApp na sA sB dom cod f a) (tApp na' sA' sB' dom' cod' f' a') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end))).
+  - subst t u.
+    exact (compare_product_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
+      (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
+        q.(problem_right_typed) q.(problem_type_sorted))
+      (fun _ => deep _ _ _ _ _ ht hu hAs)).
+  - (* record eta: walk parameters and fields together, so a later field's
+       type may depend on the earlier fields' comparisons *)
+    subst A.
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+          compare _ _ _ _ _ ha hb hBs)
+        (List.rev (cstr_telescope ind md cd inst))
+        (args ++ PCUICCumulativitySpec.record_projections ind md id inst args t)
+        (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
+        (record_eta_telescope_wf wfΣ declared ht)
+        (record_eta_walk wfΣ declared record ht)
+        (record_eta_walk wfΣ declared record hu)) as [[walk|e no]|];
+        [| refine (ConvError (original_error t u e) _); intro converted;
+           exact (no (record_eta_conversion_walk_inverse wfΣ declared record ht hu converted))
+         |exact (deep _ _ _ _ _ ht hu hAs)].
+      exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht hu walk)).
+  - (* congruence: walk the two inductive nodes' arguments *)
+    subst t u.
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (List.rev (ind_telescope md id inst)) args args'
+        (ind_telescope_wf wfΣ declared ht)
+        (map_squash snd (ind_node_data wfΣ declared ht))
+        (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
+           (map_squash snd (ind_right_data wfΣ family declared hu)))) as [[walk|e no]|];
+        [|refine (ConvError (original_error (tInd ind inst args) (tInd ind' inst' args') e) _);
+          intro converted; exact (no (ind_node_arguments_moved wfΣ hInj family declared
+            ht hu converted))
+         |exact (deep _ _ _ _ _ ht hu hAs)].
+      exact (ConvSuccess
+        (ind_conversion wfΣ family declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
+          (fun _ _ _ d => d.1)) walk))).
+  - (* congruence: walk the two constructor nodes' arguments *)
+    subst t u.
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (List.rev (cstr_telescope ind md cd inst)) args args'
+        (construct_telescope_wf wfΣ declared ht)
+        (map_squash snd (construct_node_data wfΣ declared ht))
+        (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
+           (map_squash snd (construct_right_data wfΣ family index declared hu))))
+        as [[walk|e no]|]; [| |exact (deep _ _ _ _ _ ht hu hAs)].
+    + exact (ConvSuccess
+        (construct_conversion wfΣ family index declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
+          (fun _ _ _ d => d.1)) walk))).
+    + destruct (eta_record id) eqn:nonrecord; [exact (deep _ _ _ _ _ ht hu hAs)|].
+      destruct (Sort.is_sprop s) eqn:nonproof; [exact (deep _ _ _ _ _ ht hu hAs)|].
+      refine (ConvError (original_error
+        (tConstruct ind k inst args) (tConstruct ind' k' inst' args') e) _).
+      intro converted. apply no.
+      exact (construct_arguments_conversion_inverse wfΣ hInj hNorm hComparison
+        family index declared nonrecord nonproof ht hu hAs converted).
+  - (* congruence: the two lets' definitions, rather than a step that would
+       copy them into every occurrence of the bound variable *)
+    subst t u.
+      destruct (compare _ _ _ _ _
+        (letin_type_typing wfΣ ht)
+        (letin_right_type_typing wfΣ esort hu)
+        (letin_type_sorting wfΣ ht)) as [types|];
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
+      destruct (compare _ _ _ _ _
+        (letin_definition_typing wfΣ ht)
+        (letin_right_definition_moved wfΣ esort ht hu types)
+        (letin_type_typing wfΣ ht)) as [defs|];
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
+      exact (ConvSuccess (letin_conversion wfΣ ename esort ebody ecodom ht hu
+        defs types)).
+  - (* congruence: the two matches differ only in the scrutinee *)
+    subst t u.
+    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (List.rev (ind_telescope md id p.(puinst)))
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (case_telescope_wf wfΣ declared ht)
+        (case_parameters wfΣ declared ht)
+        (case_right_parameters wfΣ einfo (pred_frame_inst eframe) declared hu))
+        as [[indices|e no]|];
+        [|exact (match retained_neutral_head_typed (tCase ci p c brs) ht with
+          | Some neutral => match refute_neutral_case_parameters einfo declared hu neutral no with
+            | Some refutation => ConvError (original_error (tCase ci p c brs) (tCase ci' p' c' brs') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)|exact (fallback tt)].
+      destruct (compare _ _ _ _ _
+        (case_scrutinee wfΣ declared ht)
+        (case_right_scrutinee_moved wfΣ einfo (pred_frame_inst eframe)
+          declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
+            indices))
+        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|e no];
+        [|exact (match retained_neutral_head_typed (tCase ci p c brs) ht with
+          | Some neutral => match refute_neutral_case einfo hu neutral (case_scrutinee wfΣ declared ht) no with
+            | Some refutation => ConvError (original_error (tCase ci p c brs) (tCase ci' p' c' brs') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)].
+      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
+        p.(psort) p.(preturn) p'.(preturn)
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (fun e => case_returns_refl wfΣ e declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return wfΣ einfo eframe declared hu)
+        (case_return_sorting wfΣ declared ht)) as [returns|];
+        [|exact (fallback tt)].
+      destruct (isconv_branches Γ ci md id p p' eframe
+        (case_predicate_cache wfΣ declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return wfΣ einfo eframe declared hu)
+        returns
+        (fun Δ a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        0 id.(ind_ctors) brs brs' ebranches
+        (case_branches_declared declared
+          (case_branches_judgements (map_squash (fun d => d.2.2.2)
+            (case_node_data wfΣ declared ht))))
+        (case_right_branches wfΣ einfo declared hu)) as [branches|];
+        [|exact (fallback tt)].
+      exact (ConvSuccess (case_node_conversion wfΣ einfo eframe
+        declared ht hu indices scrutinees returns branches)).
+  - (* congruence: the two predicates' PARAMETERS differ, which moves their
+       contexts; the branches are the same list *)
+    subst t u.
+    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (List.rev (ind_telescope md id p.(puinst)))
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (case_telescope_wf wfΣ declared ht)
+        (case_parameters wfΣ declared ht)
+        (case_right_parameters wfΣ einfo einst declared hu)) as [[indices|e no]|];
+        [|exact (match retained_neutral_head_typed (tCase ci p c brs) ht with
+          | Some neutral => match refute_neutral_case_parameters einfo declared hu neutral no with
+            | Some refutation => ConvError (original_error (tCase ci p c brs) (tCase ci' p' c' brs') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)|exact (fallback tt)].
+      destruct (compare _ _ _ _ _
+        (case_scrutinee wfΣ declared ht)
+        (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
+            indices))
+        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|e no];
+        [|exact (match retained_neutral_head_typed (tCase ci p c brs) ht with
+          | Some neutral => match refute_neutral_case einfo hu neutral (case_scrutinee wfΣ declared ht) no with
+            | Some refutation => ConvError (original_error (tCase ci p c brs) (tCase ci' p' c' brs') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)].
+      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
+        p.(psort) p.(preturn) p'.(preturn)
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (fun e => case_returns_refl wfΣ e declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
+        (case_return_sorting wfΣ declared ht)) as [returns|];
+        [|exact (fallback tt)].
+      exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
+        declared ht hu indices scrutinees returns
+        (case_branches_same wfΣ ebrs declared ht))).
+  - (* congruence: the PARAMETERS differ and the return reads nothing of the
+       predicate's context, so the branch BODIES are walked too *)
+    subst t u.
+    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (List.rev (ind_telescope md id p.(puinst)))
+        (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+        (case_telescope_wf wfΣ declared ht)
+        (case_parameters wfΣ declared ht)
+        (case_right_parameters wfΣ einfo einst declared hu)) as [[indices|e no]|];
+        [|exact (match retained_neutral_head_typed (tCase ci p c brs) ht with
+          | Some neutral => match refute_neutral_case_parameters einfo declared hu neutral no with
+            | Some refutation => ConvError (original_error (tCase ci p c brs) (tCase ci' p' c' brs') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)|exact (fallback tt)].
+      destruct (compare _ _ _ _ _
+        (case_scrutinee wfΣ declared ht)
+        (case_right_scrutinee_moved wfΣ einfo einst declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
+            indices))
+        (case_scrutinee_sorting wfΣ declared ht)) as [scrutinees|e no];
+        [|exact (match retained_neutral_head_typed (tCase ci p c brs) ht with
+          | Some neutral => match refute_neutral_case einfo hu neutral (case_scrutinee wfΣ declared ht) no with
+            | Some refutation => ConvError (original_error (tCase ci p c brs) (tCase ci' p' c' brs') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)].
+      destruct (isconv_return Γ (case_predicate_context ci.(ci_ind) md id p)
+        p.(psort) p.(preturn) p'.(preturn)
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (fun e => case_returns_refl wfΣ e declared ht)
+        (case_return wfΣ declared ht)
+        (case_right_return_frame wfΣ einfo einst esorts declared ht hu indices)
+        (case_return_sorting wfΣ declared ht)) as [returns|];
+        [|exact (fallback tt)].
+      destruct (isconv_branches_params Γ ci md id p p' c c' brs brs' A
+        einst esorts ht (case_node_moved einfo hu) indices returns
+        (fun Δ a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        0 id.(ind_ctors) brs brs' ebranches
+        (case_branches_declared declared
+          (case_branches_judgements (map_squash (fun d => d.2.2.2)
+            (case_node_data wfΣ declared ht))))
+        (case_right_branches wfΣ einfo declared hu)) as [branches|];
+        [|exact (fallback tt)].
+      exact (ConvSuccess (case_frame_node_conversion wfΣ einfo einst esorts
+        declared ht hu indices scrutinees returns branches)).
+  - (* congruence: walk a projection's parameters, then its scrutinee *)
+    subst t u.
+    destruct (reject_distinct_neutral_shapes ht hu) as [[e no]|];
+      [exact (ConvError e no)|].
+    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
+      destruct (isconv_telescope_result Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        (List.rev (subst_instance inst md.(ind_params))) pars pars'
+        (proj_telescope_wf wfΣ declared ht)
+        (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ declared ht))
+        (map_squash (fun d => d.2.2)
+          (proj_right_data wfΣ family einst declared hu))) as [[walk|e no]|];
+        [|exact (match retained_neutral_head_typed (tProj pj inst pars ps c) ht with
+          | Some neutral => match refute_neutral_proj_parameters family (proj1 (proj1 declared)) hu neutral no with
+            | Some refutation => ConvError (original_error (tProj pj inst pars ps c) (tProj pj' inst' pars' ps' c') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)|exact (fallback tt)].
+      destruct (compare _ _ _ _ _
+        (proj_scrutinee wfΣ declared ht)
+        (proj_right_scrutinee wfΣ family einst declared ht hu
+          (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))
+        (proj_scrutinee_sorting wfΣ declared ht)) as [scrutinees|e no];
+        [|exact (match retained_neutral_head_typed (tProj pj inst pars ps c) ht with
+          | Some neutral => match refute_neutral_proj family hu neutral no with
+            | Some refutation => ConvError (original_error (tProj pj inst pars ps c) (tProj pj' inst' pars' ps' c') e) refutation
+            | None => fallback tt
+            end
+          | None => fallback tt
+          end)].
+      exact (ConvSuccess (proj_conversion wfΣ family einst declared ht hu
+        sorts ws' (map_squash (fun w => cumul_ctx_inst_impl w
+          (fun _ _ _ d => d.1)) walk) scrutinees)).
+  - (* congruence: one constant at two instances the constraints identify *)
+    subst t u.
+    exact (ConvSuccess (const_conversion wfΣ family declared ht hu instances)).
+  - (* congruence: the two blocks' declared TYPES, then their bodies *)
+    subst t u.
+      destruct (isconv_def_types Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        mfix mfix' frames
+        (map_squash fst (fix_block_data wfΣ ht))
+        (map_squash fst (fix_block_data_at wfΣ eidx hu))) as [relation|];
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
+      destruct (isconv_def_bodies Γ mfix mfix'
+        (fix_contexts_conv wfΣ (fix_block_context_wf wfΣ ht) relation)
+        (fix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        mfix mfix' frames relation
+        (map_squash fst (fix_block_data wfΣ ht))
+        (map_squash snd (fix_block_data wfΣ ht))
+        (map_squash snd (fix_block_data_at wfΣ eidx hu))) as [defs|];
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
+      exact (ConvSuccess (fix_conversion wfΣ eidx ht hu defs)).
+  - (* congruence: the same for a cofixpoint block *)
+    subst t u.
+      destruct (isconv_def_types Γ
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        mfix mfix' frames
+        (map_squash fst (cofix_block_data wfΣ ht))
+        (map_squash fst (cofix_block_data_at wfΣ eidx hu))) as [relation|];
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
+      destruct (isconv_def_bodies Γ mfix mfix'
+        (fix_contexts_conv wfΣ (cofix_block_context_wf wfΣ ht) relation)
+        (cofix_block_context_wf wfΣ ht) (frames_fix_context_length frames)
+        (fun a b B sB ha hb hBs =>
+           compare _ _ _ _ _ ha hb hBs)
+        mfix mfix' frames relation
+        (map_squash fst (cofix_block_data wfΣ ht))
+        (map_squash snd (cofix_block_data wfΣ ht))
+        (map_squash snd (cofix_block_data_at wfΣ eidx hu))) as [defs|];
+        [|exact (deep _ _ _ _ _ ht hu hAs)].
+      exact (ConvSuccess (cofix_conversion wfΣ eidx ht hu defs)).
+  - exact (deep _ _ _ _ _ ht hu hAs).
+Defined.
 
 Definition view_problem_body (normalize : normalization_function (Σ := Σ))
     (p : view_problem)
