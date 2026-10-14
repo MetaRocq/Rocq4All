@@ -7,7 +7,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec PC
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalForms.
 From MetaRocq.SafeChecker Require Import PartialFixpoint PCUICSafeConversionView
-  PCUICSafeConversion PCUICNormalizationTests PCUICCertifiedNormalizationFuel
+  PCUICSafeConversion PCUICNormalization PCUICNormalizationTests PCUICCertifiedNormalizationFuel
   PCUICUncheckedGuard.
 Arguments existT [A]%_type_scope P%_function_scope x _.
 Set Default Goal Selector "!".
@@ -114,6 +114,51 @@ Example view_rejects_distinct_product_domains
     (hAs : ∥ typing norm_environment [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison
     normalize ht hu hAs) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** The second branch differs, but the scrutinee selects the shared first branch. *)
+Definition unused_branch_case last := tCase norm_case_info norm_predicate norm_false
+  [{| bcontext := []; bbody := norm_false |}; {| bcontext := []; bbody := last |}].
+
+Example unused_case_branch_does_not_refute
+    (ht : ∥ typing norm_environment [] (unused_branch_case norm_true) norm_B ∥)
+    (hu : ∥ typing norm_environment [] (unused_branch_case norm_false) norm_B ∥)
+    (hAs : ∥ typing norm_environment [] norm_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example structural_later_case_branch_refutation_with_backend
+    (ht : ∥ typing norm_environment [vass norm_name Sort.type0 norm_B]
+      (tCase norm_case_info norm_predicate (tRel 0)
+        [{| bcontext := []; bbody := norm_false |}; {| bcontext := []; bbody := norm_true |}]) norm_B ∥)
+    (hu : ∥ typing norm_environment [vass norm_name Sort.type0 norm_B]
+      (tCase norm_case_info norm_predicate (tRel 0)
+        [{| bcontext := []; bbody := norm_false |}; {| bcontext := []; bbody := norm_false |}]) norm_B ∥)
+    (hAs : ∥ typing norm_environment [vass norm_name Sort.type0 norm_B] norm_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Reduction selects the shared first definition; differences in the unused
+    definition must not refute the resulting constructor applications. *)
+Definition backend_fix_definition body : def sort term :=
+  {| dname := norm_name; dtype := backend_function_type; dsort := Sort.type0; rarg := 0;
+     dbody := tLambda norm_name Sort.type0 Sort.type0 norm_B norm_B body |}.
+Definition backend_mutual_fix last :=
+  [backend_fix_definition norm_false; backend_fix_definition last].
+Definition backend_reducing_fix last := tApp norm_name Sort.type0 Sort.type0 norm_B norm_B
+  (tFix (backend_mutual_fix last) 0) norm_false.
+
+Local Definition backend_fix_head last :=
+  match run_normalization wfΣ guards 20 (task_head [] (backend_reducing_fix last)) with
+  | Some head => Some head.(head_term)
+  | None => None
+  end.
+
+Example reducing_fixpoints_with_different_unused_definitions_have_same_head :
+  (backend_fix_head norm_false, backend_fix_head norm_true) =
+  (Some norm_false, Some norm_false).
 Proof. vm_compute. reflexivity. Qed.
 
 End ConversionBackend.
