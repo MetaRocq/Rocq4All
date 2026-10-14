@@ -616,6 +616,48 @@ transparent accessibility prefix preserves in-kernel computation without
 making its depth an algorithmic bound. A budget-zero test contracts twelve
 nested lets without calling the deep normalizer.
 
+### A type head the driver does not dispatch on
+
+The retained driver reads the comparison's type to pick a view: eta needs a
+product, record eta needs an inductive, and two types meet at a sort. The
+exposure step before it contracts a type that is a visible redex. Everything
+else, a variable headed application, a constant that does not unfold, a
+neutral match or projection, fell to the structural driver, which descends
+only when the exposed pair's maximum syntax size decreases.
+
+That gap was measured rather than guessed. Replacing every deep-comparator
+call inside the driver with an unconditional rejection leaves the whole
+safechecker compiling, so no successful check in the repository needs the
+fallback; making the same stand-in opaque breaks exactly one example, a
+rejection. The shapes the driver still declines therefore had to be probed
+directly, and one pair settled it: the growing argument behind nested neutral
+applications is answered at `tSort`, and the identical pair at
+`tApp _ _ _ _ _ (tRel 0) (tRel 1)` was not, while two stuck applications that
+differ in a stored binder name are answered at that same type. So the residue
+was not congruence at all, it was a child whose head reduction makes it larger
+than the node it sits in, at a type head the retained order was not allowed to
+govern.
+
+The retained congruence never reads the type's head: the order it decreases is
+the LEFT term's own certificate. Only eta and record eta need the type. So the
+two retained steps now run at any undispatched head, with the obligations that
+the type is not a product and not a record inductive discharged from the head
+itself. What the certificate inversion did need was that the type does not
+reduce, so that a premise taken at the certificate's type is a premise at the
+requested type. That condition was stated as "the type is a value former",
+which is exactly the three dispatched heads plus lambdas and constructors; it
+is now stated as "the type is in weak-head normal form", which a neutral type
+also satisfies. `whnf_of_value_former` keeps the old callers, and
+`red_from_whnf_type` replaces `red_from_value_former` in the one inversion that
+consumed the fact.
+
+Deciding that a variable headed type is stuck reads the context, which a
+comparison at a dispatched head never had to do. Two fixtures that compared
+two blocks at a type reducing to `tRel 0` under an abstract context are now
+stated at a fixed context for that reason. A type that is neither dispatched,
+nor a visible redex, nor weak-head normal, a constant with a body for
+instance, still goes to the structural driver.
+
 **M4, shrink the fallback.** The annotation checker now uses
 `isconv_term_view_normalized`. It reduces both heads through accessibility,
 accepts reflexivity and proof irrelevance immediately, then walks congruence
@@ -623,8 +665,9 @@ through retained normalization premises for the connected views, with the
 structural driver for the remaining ones. This settles nested conversions
 without computing deep normal forms when the view succeeds. The optional
 `isconv_view_at` retains an ignored numeric argument for compatibility.
-In the structural fallback, complete deep comparison handles children whose
-exposed size does not decrease. Deep comparison remains part of the total
+Congruence at an undispatched type head is retained too, once the type is
+known to be weak-head normal. In the structural fallback, complete deep
+comparison handles children whose exposed size does not decrease. Deep comparison remains part of the total
 decision procedure, including
 when a component comparison fails and conversion might still succeed by reduction.
 Inductive and constructor congruence now also accepts distinct universe

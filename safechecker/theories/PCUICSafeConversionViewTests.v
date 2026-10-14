@@ -795,28 +795,30 @@ Proof. reflexivity. Qed.
     differ too. A body is checked under the block's own types, lifted, so the
     two blocks' CONTEXTS differ as well: the types' comparisons are what
     relates them, and each body is then read in the left block's context and
-    at the left definition's type. *)
+    at the left definition's type. The context is fixed here because the
+    comparison's own type reduces to a variable, and the driver reads the
+    context to know that a variable headed type does not reduce further. *)
 Definition view_fix_typed_block (ty body : term) : mfixpoint :=
   [{| dname := view_name; dtype := ty; dbody := body;
       rarg := 0; dsort := Sort.type0 |}].
 
-Example fix_type_congruence_skips_normalization {Γ}
-    (ht : ∥ typing view_record_env Γ
+Example fix_type_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
       (tFix (view_fix_typed_block view_beta view_beta) 0) view_beta ∥)
-    (hu : ∥ typing view_record_env Γ
+    (hu : ∥ typing view_record_env view_app_context
       (tFix (view_fix_typed_block (tRel 0) (tRel 0)) 0) view_beta ∥)
-    (hAs : ∥ typing view_record_env Γ
+    (hAs : ∥ typing view_record_env view_app_context
       view_beta (tSort Sort.type0) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
-Example cofix_type_congruence_skips_normalization {Γ}
-    (ht : ∥ typing view_record_env Γ
+Example cofix_type_congruence_skips_normalization
+    (ht : ∥ typing view_record_env view_app_context
       (tCoFix (view_fix_typed_block view_beta view_beta) 0) view_beta ∥)
-    (hu : ∥ typing view_record_env Γ
+    (hu : ∥ typing view_record_env view_app_context
       (tCoFix (view_fix_typed_block (tRel 0) (tRel 0)) 0) view_beta ∥)
-    (hAs : ∥ typing view_record_env Γ
+    (hAs : ∥ typing view_record_env view_app_context
       view_beta (tSort Sort.type0) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 3 normalize ht hu hAs) = true.
@@ -1637,3 +1639,45 @@ Example retained_case_head_accepts_empty_sprop :
     view_empty_sprop_context (view_empty_sprop_case (tRel 0))) = Some true.
 Proof. reflexivity. Qed.
 End RetainedHeadRecognition.
+
+(** * A type head the driver does not dispatch on
+
+    A type whose head is a variable is not a sort, not a product, not an
+    inductive, and not a visible type redex either. Congruence there is still
+    the retained congruence, because the order it decreases is the left term's
+    certificate rather than anything about the type. *)
+Definition view_stuck_type := tApp view_name Sort.type1 Sort.type1
+  (tSort Sort.type0) (tSort Sort.type0) (tRel 0) (tRel 1).
+
+Section StuckTypeHead.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_env ∥) (hInj : ∥ Property1 view_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_env ∥).
+Context (normalize : normalization_function (Σ := view_env)).
+
+(** Two stuck applications differing in a stored binder name. Every child is a
+    subterm, so this one is settled even by the structural driver's size. *)
+Example stuck_type_head_shrinking_congruence
+    (ht : ∥ typing view_env view_app_context view_app_left view_stuck_type ∥)
+    (hu : ∥ typing view_env view_app_context view_app_right view_stuck_type ∥)
+    (hAs : ∥ typing view_env view_app_context view_stuck_type
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** The same pair as the growing argument test above, moved to a variable
+    headed type: the argument's reduct is larger than the node it sits in, so
+    a syntax size cannot carry this descent and the retained premises must. *)
+Example stuck_type_head_growing_argument
+    (ht : ∥ typing view_env view_higher_function_context
+      (view_nested_neutral_application view_name) view_stuck_type ∥)
+    (hu : ∥ typing view_env view_higher_function_context
+      (view_nested_neutral_application view_other_name) view_stuck_type ∥)
+    (hAs : ∥ typing view_env view_higher_function_context view_stuck_type
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+End StuckTypeHead.
