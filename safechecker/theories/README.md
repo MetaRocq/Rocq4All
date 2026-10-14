@@ -131,10 +131,11 @@ Two argument walks report their refutations as well. For two saturated
 inductive nodes the inverse of the walk is the type former agreement, through
 `ind_node_conv_walk_at` and `ind_node_arguments_moved`; for two matches it is
 the predicate relation's first component, through `neutral_case_parameters`,
-which all three case routes consume. A projection's parameters have the same
-inverse available but no fixture declares a parameterized record, and two
-constructors at a nonrecord inductive would need constructor injectivity, so
-those walks still use the success-only adapters.
+which all three case routes consume. A projection's parameters are the third,
+through `neutral_proj_parameters`, tested against `view_par_ind`, a record
+with one parameter. Two constructors at a nonrecord inductive would need
+constructor injectivity, so that walk still uses the success-only adapter, as
+do the structural driver's own sites, which lack a sorting of the node.
 
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a

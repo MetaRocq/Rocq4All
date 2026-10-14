@@ -448,6 +448,35 @@ Definition view_cell_block : mutual_inductive_body :=
      ind_bodies := [view_cell_body]; ind_universes := Monomorphic_ctx;
      ind_variance := None |}.
 
+(** A record WITH a parameter, so that a projection node carries a parameter
+    list for the walk to compare. Eta holds of it: one constructor, no
+    indices, and as many projections as the constructor has assumptions. *)
+Definition view_par_ind : inductive :=
+  {| inductive_mind := (MPfile [], "ViewParRecord"); inductive_ind := 0 |}.
+Definition view_par_field_body : projection_body :=
+  {| proj_name := "parfield"; proj_relevance := Relevant;
+     proj_type := tRel 0; proj_sort := Sort.type0 |}.
+Definition view_par_constructor : constructor_body :=
+  {| cstr_name := "parmk";
+     cstr_args := [vass view_name Sort.type0 (tRel 0)];
+     cstr_indices := [];
+     cstr_type := tProd view_name Sort.type1 Sort.type1 (tSort Sort.type0)
+       (tProd view_name Sort.type0 Sort.type1 (tRel 0)
+         (tInd view_par_ind [] [tRel 1]));
+     cstr_arity := 1 |}.
+Definition view_par_body : one_inductive_body :=
+  {| ind_name := "ViewParRecord"; ind_indices := []; ind_sort := Sort.type1;
+     ind_type := tProd view_name Sort.type1 Sort.type1
+       (tSort Sort.type0) (tSort Sort.type1);
+     ind_type_sort := Sort.super Sort.type1; ind_kelim := Some IntoAny;
+     ind_ctors := [view_par_constructor];
+     ind_projs := [view_par_field_body]; ind_relevance := Relevant |}.
+Definition view_par_block : mutual_inductive_body :=
+  {| ind_finite := BiFinite; ind_npars := 1;
+     ind_params := [vass view_name Sort.type1 (tSort Sort.type0)];
+     ind_bodies := [view_par_body]; ind_universes := Monomorphic_ctx;
+     ind_variance := None |}.
+
 Definition view_record_env : global_env_ext := empty_ext
   {| universes := ContextSet.empty;
      declarations := [(view_box_ind.(inductive_mind),
@@ -458,7 +487,8 @@ Definition view_record_env : global_env_ext := empty_ext
        InductiveDecl {| ind_finite := BiFinite; ind_npars := 0; ind_params := [];
          ind_bodies := [view_record_body]; ind_universes := Monomorphic_ctx;
          ind_variance := None |});
-       (view_cell_ind.(inductive_mind), InductiveDecl view_cell_block)];
+       (view_cell_ind.(inductive_mind), InductiveDecl view_cell_block);
+       (view_par_ind.(inductive_mind), InductiveDecl view_par_block)];
      retroknowledge := Retroknowledge.empty |}.
 
 Definition view_record_type := tInd view_record_ind [] [].
@@ -925,6 +955,29 @@ Example frame_body_congruence_skips_normalization
       (tSort Sort.type0) (tSort Sort.type1) ∥) :
   conversion_answer
     (isconv_view_at wfΣ hInj hNorm hComparison 4 normalize ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+(** Two projections of the same field whose nodes carry distinct PARAMETERS.
+    The agreement for a projection head carries the walk over those
+    parameters, so the walk's refutation travels back to the two nodes. The
+    comparison sits at a nonrecord inductive, which is positive; the record
+    the projections observe is not, which is why the refutation is read at the
+    whole observation rather than at its scrutinee. *)
+Definition view_par_proj (pars : list term) (x : term) :=
+  tProj (mkProjection view_par_ind 1 0) [] pars Sort.type0 x.
+Definition view_boxed_record :=
+  tInd view_box_ind [] [tInd view_record_ind [] []].
+
+Example projection_parameters_rejected_without_normalization
+    (ht : ∥ typing view_record_env view_app_context
+      (view_par_proj [tInd view_record_ind [] []] (tRel 0))
+      view_boxed_record ∥)
+    (hu : ∥ typing view_record_env view_app_context
+      (view_par_proj [view_boxed_record] (tRel 0)) view_boxed_record ∥)
+    (hAs : ∥ typing view_record_env view_app_context view_boxed_record
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
 (** Two matches whose predicates' PARAMETERS are distinct inductive types.
