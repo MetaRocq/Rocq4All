@@ -279,6 +279,54 @@ Example distinct_cofix_bodies_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+(** Two distinct inductive types at a sort. The agreement a convertible pair
+    of weak-head normal types has relates two inductives only at the same
+    inductive, so the pair is refuted by the head alone. *)
+Example distinct_inductives_rejected_without_normalization
+    (ht : ∥ typing norm_environment [] norm_B (tSort Sort.type0) ∥)
+    (hu : ∥ typing norm_environment [] norm_P (tSort Sort.type0) ∥)
+    (hAs : ∥ typing norm_environment [] (tSort Sort.type0)
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+(** An inductive against a product, where no constructor of the agreement
+    applies at all. *)
+Example inductive_against_product_rejected_without_normalization
+    (ht : ∥ typing norm_environment [] norm_B (tSort Sort.type0) ∥)
+    (hu : ∥ typing norm_environment [] backend_function_type
+      (tSort Sort.type0) ∥)
+    (hAs : ∥ typing norm_environment [] (tSort Sort.type0)
+      (tSort Sort.type1) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+(** Two sorts whose universes do not compare. The agreement relates two sorts
+    only when they do, which the decided comparison reads off. *)
+Example incomparable_sorts_rejected_without_normalization
+    (ht : ∥ typing norm_environment [] (tSort Sort.type0)
+      (tSort (Sort.super Sort.type0)) ∥)
+    (hu : ∥ typing norm_environment [] (tSort Sort.type1)
+      (tSort (Sort.super Sort.type0)) ∥)
+    (hAs : ∥ typing norm_environment [] (tSort (Sort.super Sort.type0))
+      (tSort (Sort.super (Sort.super Sort.type0))) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+(** The boundary: the agreement's remaining case is a pair of NEUTRAL types,
+    so a neutral type against an inductive makes no claim and the decision
+    declines rather than refuting. *)
+Example neutral_type_against_inductive_is_not_refuted
+    (ht : ∥ typing norm_environment reject_two_variable_context (tRel 0)
+      (tSort Sort.type0) ∥)
+    (hu : ∥ typing norm_environment reject_two_variable_context norm_B
+      (tSort Sort.type0) ∥) :
+  option_map (fun _ => true) (reject_disagreeing_types hInj ht hu) = None.
+Proof. reflexivity. Qed.
+
 (** A constructor against itself is still accepted by reflexivity, so the
     rejection does not fire on an equal pair. *)
 Example equal_constructors_still_accepted :
