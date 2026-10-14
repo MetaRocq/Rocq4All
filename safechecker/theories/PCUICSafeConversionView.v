@@ -3775,6 +3775,25 @@ Proof.
   exact (different (eqb_eq _ _ indices)).
 Qed.
 
+Definition decide_positive_type Γ (T : term) :
+    option (declarative_positive_type Σ Γ T).
+Proof.
+  destruct T as [?|?|? ?|s0|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |ind u args|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch goal with
+    | |- option (declarative_positive_type _ _ (tSort _)) => idtac
+    | |- option (declarative_positive_type _ _ (tInd _ _ _)) => idtac
+    | _ => fail
+    end then idtac else exact None.
+  - exact (Some (dpt_sort Σ Γ s0)).
+  - destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
+    destruct (eta_record id) eqn:record; [exact None|].
+    destruct (eqb (relevance_of_sort (subst_instance u id.(ind_sort))) Relevant)
+      eqn:relevant; [|exact None].
+    refine (Some (dpt_ind Σ Γ ind u args md id _ record (eqb_eq _ _ relevant))).
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
 (** The comparison forms reported are the two heads: their arguments were
     never normalized, and the index alone is what refutes the pair. *)
 Definition rejected_constructor_error (ind : inductive) k k' inst inst'
@@ -3826,6 +3845,143 @@ Proof.
       declared declared' record (eqb_false_neq _ _ esame) sprop hl hr hAs)).
 Defined.
 
+(** *** Two neutrals that cannot agree
+
+    The same assumption refutes a pair outright. At a positive type two
+    convertible neutrals AGREE declaratively, and the agreement fixes the
+    head's shape, a variable's index and a constant's name. So a pair that
+    differs in any of those is refuted, which is the commonest rejection a
+    checker performs: a variable against an application, or against another
+    variable. *)
+Definition shape_rejection_error (t u : term) : conversion_error :=
+  {| error_left := trans t; error_right := trans u;
+     error_left_normal := nfNil; error_right_normal := nfNil |}.
+
+Lemma distinct_neutral_shapes_refuted {Γ x y T}
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ x ∥) (neutral' : ∥ C.whne Σ Γ y ∥)
+    (different : declarative_neutral_head x <> declarative_neutral_head y) :
+  ∥ cumulSpec0 typing Σ Γ Conv x y T ∥ -> False.
+Proof.
+  intro converted.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  exact (different (declarative_neutral_injectivity_no_confusion
+    (comparison_neutral_injectivity injective) positive neutral neutral' converted)).
+Qed.
+
+Lemma distinct_variables_refuted {Γ i j T}
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tRel i) ∥) (neutral' : ∥ C.whne Σ Γ (tRel j) ∥)
+    (different : i <> j) :
+  ∥ cumulSpec0 typing Σ Γ Conv (tRel i) (tRel j) T ∥ -> False.
+Proof.
+  intro converted.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  pose proof (declarative_neutral_rel_left (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted)) as same.
+  injection same as same. exact (different (eq_sym same)).
+Qed.
+
+Lemma distinct_constants_refuted {Γ c c' u u' T}
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tConst c u) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tConst c' u') ∥)
+    (different : c <> c') :
+  ∥ cumulSpec0 typing Σ Γ Conv (tConst c u) (tConst c' u') T ∥ -> False.
+Proof.
+  intro converted.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  destruct (declarative_neutral_const_left (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted)) as [u'' [same _]].
+  injection same as samename. exact (different (eq_sym samename)).
+Qed.
+
+Definition reject_distinct_neutral_shapes {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
+Proof.
+  destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed t hl) as [neutral|]; [|exact None].
+  destruct (retained_neutral_head_typed u hr) as [neutral'|]; [|exact None].
+  destruct (eqb (declarative_neutral_head t) (declarative_neutral_head u))
+    eqn:classes; [exact None|].
+  exact (Some (shape_rejection_error t u,
+    distinct_neutral_shapes_refuted positive neutral neutral'
+      (eqb_false_neq _ _ classes))).
+Defined.
+
+Definition reject_distinct_variables {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
+Proof.
+  destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
+  destruct t as [i|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hl with
+    | ∥ typing _ _ (tRel _) _ ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct u as [j|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hr with
+    | ∥ typing _ _ (tRel _) _ ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct (eqb i j) eqn:same; [exact None|].
+  destruct (retained_neutral_head_typed (tRel i) hl) as [neutral|]; [|exact None].
+  destruct (retained_neutral_head_typed (tRel j) hr) as [neutral'|]; [|exact None].
+  exact (Some ({| error_left := trans (tRel i); error_right := trans (tRel j);
+      error_left_normal := nfRel i; error_right_normal := nfRel j |},
+    distinct_variables_refuted positive neutral neutral' (eqb_false_neq _ _ same))).
+Defined.
+
+Definition reject_distinct_constants {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
+Proof.
+  destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
+  destruct t as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|c inst
+    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hl with
+    | ∥ typing _ _ (tConst _ _) _ ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct u as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|c' inst'
+    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hr with
+    | ∥ typing _ _ (tConst _ _) _ ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct (eqb c c') eqn:same; [exact None|].
+  destruct (retained_neutral_head_typed (tConst c inst) hl) as [neutral|]; [|exact None].
+  destruct (retained_neutral_head_typed (tConst c' inst') hr) as [neutral'|]; [|exact None].
+  exact (Some ({| error_left := trans (tConst c inst);
+      error_right := trans (tConst c' inst');
+      error_left_normal := nfConst c (normal_instance inst);
+      error_right_normal := nfConst c' (normal_instance inst') |},
+    distinct_constants_refuted positive neutral neutral' (eqb_false_neq _ _ same))).
+Defined.
+
+Definition reject_distinct_neutrals {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)) :=
+  match reject_distinct_neutral_shapes hl hr with
+  | Some refuted => Some refuted
+  | None =>
+      match reject_distinct_variables hl hr with
+      | Some refuted => Some refuted
+      | None => reject_distinct_constants hl hr
+      end
+  end.
+
 (** The deep comparator, unless the pair is refuted by its heads alone. *)
 Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
     {Γ t u A s} (hl : ∥ typing Σ Γ t A ∥) (hr : ∥ typing Σ Γ u A ∥)
@@ -3833,7 +3989,11 @@ Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥) :=
   match reject_distinct_constructors hl hr hAs with
   | Some (error, refutation) => ConvError error refutation
-  | None => isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs
+  | None =>
+      match reject_distinct_neutrals hl hr with
+      | Some (error, refutation) => ConvError error refutation
+      | None => isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs
+      end
   end.
 
 (** ** Refutation through a neutral application
@@ -3843,24 +4003,6 @@ Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
     gives head and argument conversions from the pair's, so a refuted head or
     argument refutes the application. The type's positivity and both sides'
     neutrality are decided; the injectivity appears only in the refutation. *)
-Definition decide_positive_type Γ (T : term) :
-    option (declarative_positive_type Σ Γ T).
-Proof.
-  destruct T as [?|?|? ?|s0|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
-    |ind u args|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
-  all: tryif lazymatch goal with
-    | |- option (declarative_positive_type _ _ (tSort _)) => idtac
-    | |- option (declarative_positive_type _ _ (tInd _ _ _)) => idtac
-    | _ => fail
-    end then idtac else exact None.
-  - exact (Some (dpt_sort Σ Γ s0)).
-  - destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
-    destruct (eta_record id) eqn:record; [exact None|].
-    destruct (eqb (relevance_of_sort (subst_instance u id.(ind_sort))) Relevant)
-      eqn:relevant; [|exact None].
-    refine (Some (dpt_ind Σ Γ ind u args md id _ record (eqb_eq _ _ relevant))).
-    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
-Defined.
 
 Lemma neutral_app_components {Γ na na' sa sa' sb sb' A A' B B' f g a b T}
     (positive : declarative_positive_type Σ Γ T)

@@ -108,7 +108,15 @@ conversion between them into a contradiction:
 `isconv_term_or_refute` reports it instead of calling the complete comparator.
 The decision reads the two heads and the environment; the normalization and
 injectivity assumptions appear only in the refutation, which is a proof, so
-nothing is normalized. The complete comparator still answers every other
+nothing is normalized. Two neutrals are refuted outright when they cannot agree: at a positive type
+the same assumption fixes a neutral head's shape, a variable's index and a
+constant's name, so `reject_distinct_neutral_shapes`,
+`reject_distinct_variables` and `reject_distinct_constants` reject a variable
+against an application, against another variable, and a constant against
+another constant. `isconv_term_or_refute` tries those after the constructor
+pair.
+
+The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
 failed component does not in general refute the pair it came from. Two congruences are
 exceptions and propagate. Eta: `eta_fun_conversion_inverse` carries a

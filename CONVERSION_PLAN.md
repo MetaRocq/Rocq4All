@@ -715,6 +715,20 @@ projection, report that instead of declining. A test rejects two neutral
 matches whose scrutinees are `f true` and `f false`, which is the previous
 propagation feeding this one.
 
+The same assumption also refutes a pair outright, which is the cheapest
+rejection of all. At a positive type two convertible neutrals AGREE
+declaratively, and that agreement fixes the head's shape, a variable's index
+and a constant's name: `declarative_neutral_head` for the shape,
+`declarative_neutral_rel_left` for the index and
+`declarative_neutral_const_left` for the name. So
+`reject_distinct_neutral_shapes`, `reject_distinct_variables` and
+`reject_distinct_constants` refute a variable against an application, a
+variable against another variable, and a constant against another constant,
+and `isconv_term_or_refute` tries them after the constructor pair. Two tests
+with an arbitrary backend cover the first two. A variable against a variable
+is what a checker refutes most often, and it now costs a context lookup and
+two comparisons rather than two deep normal forms.
+
 The projection half is sound but not reachable today, and the reason is worth
 recording: a projection's scrutinee lives at a RECORD type, and a record type
 is not `declarative_positive_type`, because eta relates a neutral there to a
