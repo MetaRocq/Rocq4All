@@ -57,6 +57,14 @@ so expanding a pair of neutral values does not create a recursive cycle.
 Every recursive comparison reduces heads without a numeric limit, using
 accessibility derived from `DeepNormalizationIn`, and checks reflexivity after
 each contraction. The annotation checker uses `isconv_term_view`.
+Both drivers share the head-reduction loop and the typed component comparison
+code for applications and products. Their callbacks supply the recursion
+evidence and decide which component refutations can be propagated. Fixpoint
+and cofixpoint blocks also share the declared-type and body traversals;
+the structural driver projects successful evidence from their results.
+Shared component helpers take fallback computations as thunks. Passing an
+already computed fallback would make `vm_compute` evaluate deep normalization
+even when the fast comparison succeeds.
 The public driver now uses the retained-certificate order in
 `PCUICCertifiedComparisonOrder.v` for application and projection congruence,
 product components, inductive and nonrecord constructor arguments, case
@@ -141,8 +149,12 @@ following inverse rules allow refutations to propagate. Function eta uses `eta_f
 weakening and application congruence carry conversion to the fresh-variable
 applications. Record eta uses `record_eta_conversion_walk_inverse`: projection
 congruence carries conversion to the constructor telescope, including dependent
-fields. Both structural and retained telescope walks keep refutations through
-successful prefixes and let declarations. A refuted body or field therefore
+fields. The structural and retained drivers share one telescope walk, which
+keeps refutations through successful prefixes and let declarations. It recurses
+on the declared telescope without fuel; a propositional support predicate
+supplies the retained driver's decrease proofs to its comparison callback.
+The success-only adapters project from the same result-producing walk.
+A refuted body or field therefore
 refutes the original functions or records in both drivers.
 A neutral application, match or projection: `neutral_app_components`,
 `neutral_case_scrutinee` and `neutral_proj_scrutinee` read the component
@@ -237,6 +249,10 @@ type, term, neutral and recursive-block fuel lemmas.
 
 [`PCUICPartialNormalization.v`](PCUICPartialNormalization.v) uses `rocq-partial`
 to search for successful fuel, doubling the budget after each failed run.
+It shares the search body, graph proofs and definedness interface in
+[`FuelSearch.v`](FuelSearch.v) with the environment and positivity checkers.
+Those checkers use linear search, which can find an isolated successful run;
+the normalizer uses doubling and proves eventual success by monotonicity.
 Install `rocq-partial` in the same opam switch used to build SafeChecker.
 The current `rocq-partial` package requires Rocq 9.2 or newer; switching Rocq
 versions also changes which installed libraries are visible to `rocq`.
@@ -248,6 +264,9 @@ inside Rocq; extraction erases accessibility and definedness proofs.
 
 [`PCUICNormalizationTests.v`](PCUICNormalizationTests.v) exercises the evaluator
 using concrete syntax and metadata.
+[`PCUICNormalizationMeasureTests.v`](PCUICNormalizationMeasureTests.v) keeps
+the separate results about which form and certificate sizes can bound a cache
+comparison; these are not premises of the normalizer.
 
 The verdict concerns the retained, checked PCUIC sources. Template currently has
 syntax and translation support, with no independent declarative typing or

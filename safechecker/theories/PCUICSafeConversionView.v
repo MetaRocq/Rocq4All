@@ -1053,18 +1053,13 @@ Definition original_error t u (e : conversion_error) : conversion_error :=
      error_left_normal := e.(error_left_normal);
      error_right_normal := e.(error_right_normal) |}.
 
-(** ** A telescope walked with the two substitutions it builds
+(** ** Comparing dependent argument lists
 
-    This is the walk without the restriction the one above carries. The state
-    is the DECLARED telescope together with the prefix already consumed and the
-    two substitutions built from the two argument lists, related by
-    [conv_subslet2]. Each side's head type is read off its own substitution, so
-    the two tails stay where they are and only the right endpoint's HEAD is
-    moved, by the substitution congruence along the relation the earlier
-    comparisons built. The relation is extended by each step's own comparison.
-
-    The measure is fuel again: the telescope is consumed one declaration at a
-    time, but what the recursion passes is a substituted telescope. *)
+    The walk consumes the declared telescope structurally and maintains two
+    substitutions related by [conv_subslet2]. A support predicate tracks any
+    evidence needed to justify the comparison callback. Ordinary comparisons
+    use [True]; retained comparisons track smaller normalization certificates.
+    Support is used only in proofs, never to select a computation branch. *)
 Section PrefixWalk.
 Context (Γ : context).
 
@@ -1073,29 +1068,66 @@ Definition prefix_comparator : Type :=
     ∥ typing Σ Γ B (tSort sB) ∥ ->
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
 
-Fixpoint isconv_prefix_result (compare : prefix_comparator) (fuel : nat)
+Record telescope_walk_support : Type := {
+  telescope_covered : list term -> context -> Prop;
+  telescope_ass_tail : forall na sd B a args tel,
+    telescope_covered (a :: args) (vass na sd B :: tel) ->
+    telescope_covered args (subst_telescope [a] 0 tel);
+  telescope_def_tail : forall na sd B b args tel,
+    telescope_covered args (vdef na sd b B :: tel) ->
+    telescope_covered args (subst_telescope [b] 0 tel)
+}.
+
+Definition supported_prefix_comparator (support : telescope_walk_support) : Type :=
+  forall na a b B sB args tel,
+    support.(telescope_covered) (a :: args) (vass na sB B :: tel) ->
+    ∥ typing Σ Γ a B ∥ -> ∥ typing Σ Γ b B ∥ ->
+    ∥ typing Σ Γ B (tSort sB) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
+
+Lemma telescope_covered_cons_move (support : telescope_walk_support) prefix decl tel args :
+  support.(telescope_covered) args (subst_telescope prefix 0 (decl :: tel)) ->
+  support.(telescope_covered) args
+    (map_decl (subst prefix 0) decl :: subst_telescope prefix 1 tel).
+Proof. rewrite <- subst_telescope_cons. exact (fun h => h). Qed.
+
+Lemma telescope_covered_prefix_move (support : telescope_walk_support) a prefix tel args :
+  support.(telescope_covered) args
+    (subst_telescope [a] 0 (subst_telescope prefix 1 tel)) ->
+  support.(telescope_covered) args (subst_telescope (a :: prefix) 0 tel).
+Proof.
+  pose proof (e := subst_app_telescope [a] prefix 0 tel). cbn in e.
+  rewrite e. exact (fun h => h).
+Qed.
+
+Fixpoint isconv_prefix_result (support : telescope_walk_support)
+    (compare : supported_prefix_comparator support)
     (Δ tel : context) (s s' args args' : list term)
     (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
     (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
     (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
     (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
-    {struct fuel} :
+    (covered : support.(telescope_covered) args (subst_telescope s 0 tel))
+    {struct tel} :
     option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
       Γ args args' (subst_telescope s 0 tel) ∥)).
 Proof.
-  destruct fuel as [|fuel]; [exact None|].
   destruct tel as [|decl tel].
   - exact (Some (ConvSuccess (cumul_ctx_inst_done hleft hright))).
   - pose proof (hleftc := ctx_inst_cons_move hleft).
     pose proof (hrightc := ctx_inst_cons_move hright).
+    pose proof (coveredc := telescope_covered_cons_move support s decl tel args covered).
     destruct decl as [na [body|] T sd].
     + (* a let consumes no argument and contributes its body on each side *)
-      destruct (isconv_prefix_result compare fuel (Δ ,, vdef na sd body T) tel
+      destruct (isconv_prefix_result support compare (Δ ,, vdef na sd body T) tel
         (subst0 s body :: s) (subst0 s' body :: s') args args'
         (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
         (prefix_tail_wf hwf)
         (ctx_inst_prefix_move (ctx_inst_def_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))) as [[rest|e no]|];
+        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))
+        (telescope_covered_prefix_move support (subst0 s body) s tel args
+          (support.(telescope_def_tail) na sd (subst0 s T) (subst0 s body)
+            args (subst_telescope s 1 tel) coveredc))) as [[rest|e no]|];
         [| refine (Some (ConvError e _)); intro converted; apply no;
            exact (cumul_ctx_inst_prefix_unmove
              (cumul_ctx_inst_def_rest (cumul_ctx_inst_cons_unmove converted)))
@@ -1108,18 +1140,22 @@ Proof.
       destruct args' as [|a' args']; [exact None|].
       pose proof (hT := prefix_head_sorted hwf).
       pose proof (ha := ctx_inst_ass_head hleftc).
-      destruct (compare a a' (subst s 0 T) sd ha
+      destruct (compare na a a' (subst s 0 T) sd args
+        (subst_telescope s 1 tel) coveredc ha
         (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc))
         (prefix_left_sorting wfΣ hsub hT)) as [conv|e no];
         [| refine (Some (ConvError e _)); intro converted; apply no;
            exact (map_squash fst
              (cumul_ctx_inst_ass_component (cumul_ctx_inst_cons_unmove converted)))].
-      destruct (isconv_prefix_result compare fuel (Δ ,, vass na sd T) tel
+      destruct (isconv_prefix_result support compare (Δ ,, vass na sd T) tel
         (a :: s) (a' :: s') args args'
         (prefix_extend hsub ha (ctx_inst_ass_head hrightc) conv)
         (prefix_tail_wf hwf)
         (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))) as [[rest|e no]|];
+        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))
+        (telescope_covered_prefix_move support a s tel args
+          (support.(telescope_ass_tail) na sd (subst0 s T) a args
+            (subst_telescope s 1 tel) coveredc))) as [[rest|e no]|];
         [| refine (Some (ConvError e _)); intro converted; apply no;
            exact (cumul_ctx_inst_prefix_unmove
              (cumul_ctx_inst_ass_rest (cumul_ctx_inst_cons_unmove converted)))
@@ -1131,38 +1167,15 @@ Proof.
       exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
 Defined.
 
-Definition isconv_prefix (compare : prefix_comparator) (fuel : nat)
-    (Δ tel : context) (s s' args args' : list term)
-    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
-    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥) :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
-      Γ args args' (subst_telescope s 0 tel) ∥).
-Proof.
-  destruct (isconv_prefix_result compare fuel Δ tel s s' args args' hsub hwf hleft hright) as [[walk|e no]|];
-    [exact (Some walk)|exact None|exact None].
-Defined.
-
-(** The walk as a declared telescope's consumer: the prefix is empty and the
-    two substitutions start empty, so the two sides' walks are the declared
-    one and nothing needs moving yet. *)
-Definition isconv_telescope (compare : prefix_comparator) (fuel : nat)
+(** Start the shared walk with empty substitutions. Errors are transported
+    back to the declared telescope, just as successful comparisons are. *)
+Definition isconv_supported_telescope_result
+    (support : telescope_walk_support) (compare : supported_prefix_comparator support)
     (tel : context) (args args' : list term)
     (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
     (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥) :=
-  option_map cumul_ctx_inst_empty_move
-    (isconv_prefix compare fuel [] tel [] [] args args'
-      conv_subslet2_empty hwf
-      (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright)).
-
-Definition isconv_telescope_result (compare : prefix_comparator) (fuel : nat)
-    (tel : context) (args args' : list term)
-    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥)
+    (covered : support.(telescope_covered) args tel) :
     option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)).
 Proof.
   refine (option_map (fun result =>
@@ -1170,9 +1183,36 @@ Proof.
     | ConvSuccess walk => ConvSuccess (cumul_ctx_inst_empty_move walk)
     | ConvError e no => ConvError e (fun walk => no (cumul_ctx_inst_empty_unmove walk))
     end)
-    (isconv_prefix_result compare fuel [] tel [] [] args args'
-      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright))).
+    (isconv_prefix_result support compare [] tel [] [] args args'
+      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright) _)).
+  rewrite subst_telescope_empty. exact covered.
 Defined.
+
+Definition unrestricted_telescope_support : telescope_walk_support :=
+  {| telescope_covered := fun _ _ => True;
+     telescope_ass_tail := fun _ _ _ _ _ _ _ => I;
+     telescope_def_tail := fun _ _ _ _ _ _ _ => I |}.
+
+Definition isconv_telescope_result (compare : prefix_comparator)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)) :=
+  isconv_supported_telescope_result unrestricted_telescope_support
+    (fun _ a b B sB _ _ _ ha hb hBs => compare a b B sB ha hb hBs)
+    tel args args' hwf hleft hright I.
+
+Definition isconv_telescope (compare : prefix_comparator)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
+    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥) :=
+  match isconv_telescope_result compare tel args args' hwf hleft hright with
+  | Some result => conversion_success result
+  | None => None
+  end.
 
 End PrefixWalk.
 
@@ -1190,6 +1230,33 @@ End PrefixWalk.
     It runs in two passes, since a body is checked under the block's own
     types, lifted: the TYPES first, whose comparisons the two blocks'
     contexts' relation is built from, and the bodies after. *)
+(** The first block pass records typing and frame agreement as well as
+    conversion. The second adds body conversion in the left block's context. *)
+Definition definition_type_relation Γ (ds ds' : mfixpoint) : Type :=
+  All2 (fun d d' =>
+      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds'.
+
+Definition definition_body_relation Γ mfix (ds ds' : mfixpoint) : Type :=
+  All2 (fun d d' =>
+      cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
+      × cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
+          (lift0 #|fix_context mfix| d.(dtype))
+      × d.(rarg) = d'.(rarg)
+      × eq_binder_annot d.(dname) d'.(dname)
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds'.
+
+Record definition_walk_support : Type := {
+  definitions_covered : mfixpoint -> Prop;
+  definitions_tail : forall d ds, definitions_covered (d :: ds) -> definitions_covered ds
+}.
+
+Definition unrestricted_definition_support : definition_walk_support :=
+  {| definitions_covered := fun _ => True;
+     definitions_tail := fun _ _ _ => I |}.
+
 Section FixpointDefinitions.
 Context (Γ types : context).
 
@@ -1208,19 +1275,27 @@ Definition type_comparator : Type :=
     ∥ typing Σ Γ B (tSort sB) ∥ ->
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥).
 
-Fixpoint isconv_def_types (compare : type_comparator) (ds ds' : mfixpoint)
+Definition supported_definition_type_comparator (support : definition_walk_support) : Type :=
+  forall (d d' : def sort term) (ds : mfixpoint), support.(definitions_covered) (d :: ds) ->
+    ∥ typing Σ Γ d.(dtype) (tSort d.(dsort)) ∥ ->
+    ∥ typing Σ Γ d'.(dtype) (tSort d.(dsort)) ∥ ->
+    ∥ typing Σ Γ (tSort d.(dsort)) (tSort (Sort.super d.(dsort))) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)) ∥).
+
+Fixpoint isconv_def_types_result (support : definition_walk_support)
+    (compare : supported_definition_type_comparator support)
+    (ds ds' : mfixpoint) (covered : support.(definitions_covered) ds)
     (frames : map def_frame ds' = map def_frame ds)
     (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
     (htypes' : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds' ∥)
     {struct ds} :
-    option (∥ All2 (fun d d' =>
-      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
-      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥).
+    option (∥ definition_type_relation Γ ds ds' ∥
+    + (conversion_error * (∥ All2 (fun d d' =>
+        cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+        ds ds' ∥ -> False))).
 Proof.
   destruct ds as [|d ds]; destruct ds' as [|d' ds'].
-  - exact (Some (sq All2_nil)).
+  - exact (Some (inl (sq All2_nil))).
   - exact None.
   - exact None.
   - pose proof (ehead := f_equal
@@ -1230,15 +1305,32 @@ Proof.
     cbn in ehead, etail.
     pose proof (htype := def_type_typing (head_squash htypes).1).
     pose proof (htype' := def_type_typing (head_squash htypes').1).
-    destruct (compare d.(dtype) d'.(dtype) (tSort d.(dsort))
-      (Sort.super d.(dsort)) htype (def_type_moved ehead htype')
-      (def_sort_typing wfΣ htype)) as [conv|e no]; [|exact None].
-    destruct (isconv_def_types compare ds ds' etail (head_squash htypes).2
-      (head_squash htypes').2) as [rest|]; [|exact None].
-    refine (Some _).
+    destruct (compare d d' ds covered htype (def_type_moved ehead htype')
+      (def_sort_typing wfΣ htype))
+      as [conv|e no];
+      [|exact (Some (inr (e, fun block => no (all2_head_squash block).1)))].
+    destruct (isconv_def_types_result support compare ds ds'
+      (support.(definitions_tail) d ds covered) etail (head_squash htypes).2
+      (head_squash htypes').2) as [[rest|[etail' no]]|];
+      [|exact (Some (inr (etail', fun block => no (all2_head_squash block).2)))
+       |exact None].
+    refine (Some (inl _)).
     destruct (def_type_relation ehead conv htype') as [c].
     destruct rest as [r].
     exact (sq (All2_cons c r)).
+Defined.
+
+Definition isconv_def_types (compare : type_comparator) (ds ds' : mfixpoint)
+    (frames : map def_frame ds' = map def_frame ds)
+    (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
+    (htypes' : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds' ∥)
+    : option (∥ definition_type_relation Γ ds ds' ∥).
+Proof.
+  destruct (isconv_def_types_result unrestricted_definition_support
+    (fun d d' _ _ htype htype' hsort =>
+      compare d.(dtype) d'.(dtype) (tSort d.(dsort)) (Sort.super d.(dsort)) htype htype' hsort)
+    ds ds' I frames htypes htypes') as [[relation|error]|];
+    [exact (Some relation)|exact None|exact None].
 Defined.
 End FixpointDefinitions.
 
@@ -1255,31 +1347,33 @@ Context (Γ : context) (mfix mfix' : mfixpoint)
   (hwfix : ∥ wf_local Σ (Γ ,,, fix_context mfix) ∥)
   (elen : #|fix_context mfix'| = #|fix_context mfix|).
 
-Fixpoint isconv_def_bodies
-    (compare : definition_comparator Γ (fix_context mfix))
+Definition supported_definition_body_comparator (support : definition_walk_support) : Type :=
+  forall (d d' : def sort term) (ds : mfixpoint), support.(definitions_covered) (d :: ds) ->
+    ∥ typing Σ (Γ ,,, fix_context mfix) d.(dbody) (lift0 #|fix_context mfix| d.(dtype)) ∥ ->
+    ∥ typing Σ (Γ ,,, fix_context mfix) d'.(dbody) (lift0 #|fix_context mfix| d.(dtype)) ∥ ->
+    ∥ typing Σ (Γ ,,, fix_context mfix) (lift0 #|fix_context mfix| d.(dtype)) (tSort d.(dsort)) ∥ ->
+    conversion_result (∥ cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
+      (lift0 #|fix_context mfix| d.(dtype)) ∥).
+
+Fixpoint isconv_def_bodies_result (support : definition_walk_support)
+    (compare : supported_definition_body_comparator support)
     (ds ds' : mfixpoint)
+    (covered : support.(definitions_covered) ds)
     (frames : map def_frame ds' = map def_frame ds)
-    (relation : ∥ All2 (fun d d' =>
-      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
-      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥)
+    (relation : ∥ definition_type_relation Γ ds ds' ∥)
     (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
     (hbodies : ∥ All (on_def_body (lift_typing1 (typing Σ))
       (fix_context mfix) Γ) ds ∥)
     (hbodies' : ∥ All (on_def_body (lift_typing1 (typing Σ))
       (fix_context mfix') Γ) ds' ∥)
     {struct ds} :
-    option (∥ All2 (fun d d' =>
-      cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
-      × cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
-          (lift0 #|fix_context mfix| d.(dtype))
-      × d.(rarg) = d'.(rarg)
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥).
+    option (∥ definition_body_relation Γ mfix ds ds' ∥
+    + (conversion_error * (∥ All2 (fun d d' =>
+        cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
+          (lift0 #|fix_context mfix| d.(dtype))) ds ds' ∥ -> False))).
 Proof.
   destruct ds as [|d ds]; destruct ds' as [|d' ds'].
-  - exact (Some (sq All2_nil)).
+  - exact (Some (inl (sq All2_nil))).
   - exact None.
   - exact None.
   - pose proof (ehead := f_equal
@@ -1291,19 +1385,40 @@ Proof.
     pose proof (hbody := def_body_typing (head_squash hbodies).1).
     pose proof (types := map_squash (fun x => x.1)
       (all2_head_squash relation).1).
-    destruct (compare d.(dbody) d'.(dbody)
-      (lift0 #|fix_context mfix| d.(dtype)) d.(dsort) hbody
+    destruct (compare d d' ds covered hbody
       (def_body_moved wfΣ ehead ccfix hwfix elen htype hbody types
         (def_body_typing (head_squash hbodies').1))
-      (def_lifted_sorting wfΣ hbody htype)) as [conv|e no]; [|exact None].
-    destruct (isconv_def_bodies compare ds ds' etail
+      (def_lifted_sorting wfΣ hbody htype)) as [conv|e no];
+      [|exact (Some (inr (e, fun block => no (all2_head_squash block).1)))].
+    destruct (isconv_def_bodies_result support compare ds ds'
+      (support.(definitions_tail) d ds covered) etail
       (all2_head_squash relation).2 (head_squash htypes).2
-      (head_squash hbodies).2 (head_squash hbodies').2) as [rest|];
-      [|exact None].
-    refine (Some _).
+      (head_squash hbodies).2 (head_squash hbodies').2) as [[rest|[etail' no]]|];
+      [|exact (Some (inr (etail', fun block => no (all2_head_squash block).2)))
+       |exact None].
+    refine (Some (inl _)).
     destruct (def_comparison_types ehead types conv) as [c].
     destruct rest as [r].
     exact (sq (All2_cons c r)).
+Defined.
+
+Definition isconv_def_bodies
+    (compare : definition_comparator Γ (fix_context mfix))
+    (ds ds' : mfixpoint)
+    (frames : map def_frame ds' = map def_frame ds)
+    (relation : ∥ definition_type_relation Γ ds ds' ∥)
+    (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
+    (hbodies : ∥ All (on_def_body (lift_typing1 (typing Σ))
+      (fix_context mfix) Γ) ds ∥)
+    (hbodies' : ∥ All (on_def_body (lift_typing1 (typing Σ))
+      (fix_context mfix') Γ) ds' ∥)
+    : option (∥ definition_body_relation Γ mfix ds ds' ∥).
+Proof.
+  destruct (isconv_def_bodies_result unrestricted_definition_support
+    (fun d d' _ _ hbody hbody' hsort =>
+      compare d.(dbody) d'.(dbody) (lift0 #|fix_context mfix| d.(dtype)) d.(dsort) hbody hbody' hsort)
+    ds ds' I frames relation htypes hbodies hbodies') as [[defs|error]|];
+    [exact (Some defs)|exact None|exact None].
 Defined.
 End FixpointBodies.
 
@@ -1485,6 +1600,128 @@ Definition typed_view_comparator : Type :=
     ∥ typing Σ Γ A (tSort s) ∥ ->
     conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 
+(** A neutral head is compared without eta, even when its common type is a
+    product or a record. Its provenance remains the parent's neutral premise. *)
+Inductive comparison_request_kind := CompareValue | CompareNeutral.
+
+Record view_problem : Type := {
+  problem_context : context;
+  problem_left : term;
+  problem_right : term;
+  problem_type : term;
+  problem_sort : sort;
+  problem_kind : comparison_request_kind;
+  problem_left_typed : ∥ typing Σ problem_context problem_left problem_type ∥;
+  problem_right_typed : ∥ typing Σ problem_context problem_right problem_type ∥;
+  problem_type_sorted : ∥ typing Σ problem_context problem_type (tSort problem_sort) ∥
+}.
+
+Definition view_problem_result (p : view_problem) : Type :=
+  conversion_result (∥ cumulSpec0 typing Σ p.(problem_context) Conv
+    p.(problem_left) p.(problem_right) p.(problem_type) ∥).
+
+Definition application_request_component Γ na sa sb dom cod f arg (q : view_problem) : Prop :=
+  (q.(problem_kind), q.(problem_context), q.(problem_left)) = (CompareNeutral, Γ, f)
+  \/ (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
+      (CompareValue, Γ, dom, tSort sa)
+  \/ (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
+      (CompareValue, Γ ,, vass na sa dom, cod, tSort sb)
+  \/ (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type), q.(problem_sort)) =
+      (CompareValue, Γ, arg, dom, sa).
+
+(** Both drivers build the same typed component requests. Only the callback
+    justifying recursion, and the treatment of a refuted component, differ. *)
+Definition compare_application_components
+    {Γ na sa sb dom cod f a na' sa' sb' dom' cod' f' a' T}
+    (hl : ∥ typing Σ Γ (tApp na sa sb dom cod f a) T ∥)
+    (hr : ∥ typing Σ Γ (tApp na' sa' sb' dom' cod' f' a') T ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
+    (sortsB : compare_sort Σ Conv sb sb') (wsB : wf_sort Σ sb) (wsB' : wf_sort Σ sb')
+    (compare : forall q, application_request_component Γ na sa sb dom cod f a q ->
+      view_problem_result q)
+    (fallback : unit -> conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+      (tApp na sa sb dom cod f a) (tApp na' sa' sb' dom' cod' f' a') T ∥))
+    (head_failure : conversion_error ->
+      (∥ cumulSpec0 typing Σ Γ Conv f f' (tProd na sa sb dom cod) ∥ -> False) ->
+      conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+        (tApp na sa sb dom cod f a) (tApp na' sa' sb' dom' cod' f' a') T ∥))
+    (argument_failure : conversion_error ->
+      (∥ cumulSpec0 typing Σ Γ Conv a a' dom ∥ -> False) ->
+      conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+        (tApp na sa sb dom cod f a) (tApp na' sa' sb' dom' cod' f' a') T ∥)) :
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+      (tApp na sa sb dom cod f a) (tApp na' sa' sb' dom' cod' f' a') T ∥).
+Proof.
+  pose (qD := {| problem_context := Γ; problem_left := dom; problem_right := dom';
+    problem_type := tSort sa; problem_sort := Sort.super sa; problem_kind := CompareValue;
+    problem_left_typed := app_domain wfΣ hl;
+    problem_right_typed := app_right_domain wfΣ hr sortsA wsA;
+    problem_type_sorted := sort_of_sort_typing (typing_context hl) wsA |}).
+  destruct (compare qD ltac:(right; left; reflexivity)) as [domains|e no]; [|exact (fallback tt)].
+  pose (qC := {| problem_context := Γ ,, vass na sa dom;
+    problem_left := cod; problem_right := cod';
+    problem_type := tSort sb; problem_sort := Sort.super sb; problem_kind := CompareValue;
+    problem_left_typed := app_codomain wfΣ hl;
+    problem_right_typed := app_right_codomain wfΣ hr (app_binder wfΣ hl) annots
+      sortsA sortsB wsB domains;
+    problem_type_sorted := sort_of_sort_typing (typing_context (app_codomain wfΣ hl)) wsB |}).
+  destruct (compare qC ltac:(right; right; left; reflexivity)) as [codomains|e no]; [|exact (fallback tt)].
+  pose (qH := {| problem_context := Γ; problem_left := f; problem_right := f';
+    problem_type := tProd na sa sb dom cod;
+    problem_sort := Sort.sort_of_product sa sb; problem_kind := CompareNeutral;
+    problem_left_typed := app_head wfΣ hl;
+    problem_right_typed := app_right_head wfΣ hr (app_binder wfΣ hl) (app_codomain wfΣ hl)
+      annots sortsA wsA' sortsB wsB' domains codomains;
+    problem_type_sorted := app_product_sorting wfΣ hl |}).
+  destruct (compare qH ltac:(left; reflexivity)) as [heads|e no]; [|exact (head_failure e no)].
+  pose (qA := {| problem_context := Γ; problem_left := a; problem_right := a';
+    problem_type := dom; problem_sort := sa; problem_kind := CompareValue;
+    problem_left_typed := app_argument wfΣ hl;
+    problem_right_typed := app_right_argument wfΣ hr (app_domain wfΣ hl) domains;
+    problem_type_sorted := app_domain wfΣ hl |}).
+  destruct (compare qA ltac:(right; right; right; reflexivity)) as [arguments|e no];
+    [|exact (argument_failure e no)].
+  exact (ConvSuccess (app_conversion wfΣ hl annots sortsA wsA' sortsB wsB'
+    domains codomains heads arguments)).
+Defined.
+
+Definition product_request_component Γ na sa sb dom cod (q : view_problem) : Prop :=
+  (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
+    (CompareValue, Γ, dom, tSort sa) \/
+  (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
+    (CompareValue, Γ ,, vass na sa dom, cod, tSort sb).
+
+Definition compare_product_components
+    {Γ na sa sb dom cod na' sa' sb' dom' cod' T}
+    (hl : ∥ typing Σ Γ (tProd na sa sb dom cod) T ∥)
+    (hr : ∥ typing Σ Γ (tProd na' sa' sb' dom' cod') T ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
+    (sortsB : compare_sort Σ Conv sb sb') (wsB : wf_sort Σ sb) (wsB' : wf_sort Σ sb')
+    (compare : forall q, product_request_component Γ na sa sb dom cod q -> view_problem_result q)
+    (fallback : unit -> conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+      (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') T ∥)) :
+    conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+      (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') T ∥).
+Proof.
+  pose (qD := {| problem_context := Γ; problem_left := dom; problem_right := dom';
+    problem_type := tSort sa; problem_sort := Sort.super sa; problem_kind := CompareValue;
+    problem_left_typed := prod_domain wfΣ hl;
+    problem_right_typed := prod_right_domain wfΣ hr sortsA wsA;
+    problem_type_sorted := sort_of_sort_typing (typing_context hl) wsA |}).
+  destruct (compare qD ltac:(left; reflexivity)) as [domains|e no]; [|exact (fallback tt)].
+  pose (qC := {| problem_context := Γ ,, vass na sa dom;
+    problem_left := cod; problem_right := cod';
+    problem_type := tSort sb; problem_sort := Sort.super sb; problem_kind := CompareValue;
+    problem_left_typed := prod_codomain wfΣ hl;
+    problem_right_typed := prod_right_codomain wfΣ hr (prod_binder wfΣ hl)
+      annots sortsA sortsB wsB domains;
+    problem_type_sorted := sort_of_sort_typing (typing_context (prod_codomain wfΣ hl)) wsB |}).
+  destruct (compare qC ltac:(right; reflexivity)) as [codomains|e no]; [|exact (fallback tt)].
+  exact (ConvSuccess (prod_conversion wfΣ hl annots sortsA wsA' sortsB wsB' domains codomains)).
+Defined.
+
 (** The complete comparator is a parameter: the driver above passes the one
     that refutes a pair by its heads before normalizing anything. *)
 Definition isconv_view_step (compare : typed_view_comparator)
@@ -1588,53 +1825,23 @@ Proof.
         refine (ConvError (original_error t u e) _).
         intro converted.
         exact (no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)).
-  - (* congruence: descend into the two applications *)
-    subst t u.
-      destruct (compare _ _ _ _ _
-        (app_domain wfΣ ht) (app_right_domain wfΣ hu sortsA wsA)
-        (sort_of_sort_typing (typing_context ht) wsA)) as [domains|e no];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (app_codomain wfΣ ht)
-        (app_right_codomain wfΣ hu (app_binder wfΣ ht) annots sortsA sortsB wsB domains)
-        (sort_of_sort_typing (typing_context (app_codomain wfΣ ht)) wsB))
-        as [codomains|e no];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (app_head wfΣ ht)
-        (app_right_head wfΣ hu (app_binder wfΣ ht) (app_codomain wfΣ ht)
-          annots sortsA wsA' sortsB wsB' domains codomains)
-        (app_product_sorting wfΣ ht)) as [heads|e no];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (app_argument wfΣ ht)
-        (app_right_argument wfΣ hu (app_domain wfΣ ht) domains)
-        (app_domain wfΣ ht)) as [arguments|e no];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
-        domains codomains heads arguments)).
-  - (* congruence: descend into the two products *)
-    subst t u.
-      destruct (compare _ _ _ _ _
-        (prod_domain wfΣ ht) (prod_right_domain wfΣ hu sortsA wsA)
-        (sort_of_sort_typing (typing_context ht) wsA)) as [domains|e no];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      destruct (compare _ _ _ _ _
-        (prod_codomain wfΣ ht)
-        (prod_right_codomain wfΣ hu (prod_binder wfΣ ht)
-          annots sortsA sortsB wsB domains)
-        (sort_of_sort_typing (typing_context (prod_codomain wfΣ ht)) wsB))
-        as [codomains|e no];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess (prod_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
-        domains codomains)).
+  - subst t u.
+    pose (fallback := fun _ : unit => deep _ _ _ _ _ ht hu hAs).
+    exact (compare_application_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
+      (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
+        q.(problem_right_typed) q.(problem_type_sorted))
+      fallback (fun _ _ => fallback tt) (fun _ _ => fallback tt)).
+  - subst t u.
+    exact (compare_product_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
+      (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
+        q.(problem_right_typed) q.(problem_type_sorted))
+      (fun _ => deep _ _ _ _ _ ht hu hAs)).
   - (* record eta: walk parameters and fields together, so a later field's
        type may depend on the earlier fields' comparisons *)
     subst A.
       destruct (isconv_telescope_result Γ
         (fun a b B sB ha hb hBs =>
           compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (cstr_telescope ind md cd inst)|)
         (List.rev (cstr_telescope ind md cd inst))
         (args ++ PCUICCumulativitySpec.record_projections ind md id inst args t)
         (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
@@ -1650,7 +1857,6 @@ Proof.
       destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (ind_telescope md id inst)|)
         (List.rev (ind_telescope md id inst)) args args'
         (ind_telescope_wf wfΣ declared ht)
         (map_squash snd (ind_node_data wfΣ declared ht))
@@ -1665,7 +1871,6 @@ Proof.
       destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (cstr_telescope ind md cd inst)|)
         (List.rev (cstr_telescope ind md cd inst)) args args'
         (construct_telescope_wf wfΣ declared ht)
         (map_squash snd (construct_node_data wfΣ declared ht))
@@ -1696,7 +1901,6 @@ Proof.
       destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (ind_telescope md id p.(puinst))|)
         (List.rev (ind_telescope md id p.(puinst)))
         (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
         (case_telescope_wf wfΣ declared ht)
@@ -1742,7 +1946,6 @@ Proof.
       destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (ind_telescope md id p.(puinst))|)
         (List.rev (ind_telescope md id p.(puinst)))
         (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
         (case_telescope_wf wfΣ declared ht)
@@ -1774,7 +1977,6 @@ Proof.
       destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (ind_telescope md id p.(puinst))|)
         (List.rev (ind_telescope md id p.(puinst)))
         (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
         (case_telescope_wf wfΣ declared ht)
@@ -1814,7 +2016,6 @@ Proof.
       destruct (isconv_telescope Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
-        (S #|List.rev (subst_instance inst md.(ind_params))|)
         (List.rev (subst_instance inst md.(ind_params))) pars pars'
         (proj_telescope_wf wfΣ declared ht)
         (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ declared ht))
@@ -1934,49 +2135,6 @@ Proof.
   - cbn in same. subst t'. exact (ih_right u' right).
 Qed.
 
-(** Check reflexivity after each contraction, before attempting another
-    lookup or unfolding. Both reduction directions use certified accessibility. *)
-Fixpoint compare_head_pair (compare : typed_view_comparator)
-    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥)
-    (accessible : Acc (view_head_pair_rel Γ A) (t, u)) {struct accessible} :
-    conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
-Proof.
-  destruct accessible as [later].
-  destruct (eq_dec t u) as [same|different].
-  - exact (ConvSuccess (reflexivity_conversion ht same)).
-  - destruct (view_head_step t ht) as [[t' [step judgement]]|].
-    + pose (ht' := map_squash fst judgement).
-      assert (lower : view_head_pair_rel Γ A (t', u) (t, u)).
-      { left. split; [destruct step as [h]|destruct ht' as [h]];
-          constructor; exact h. }
-      destruct (@compare_head_pair compare Γ t' u A s ht' hu hAs
-        (later (t', u) lower)) as [yes|e no].
-      * apply ConvSuccess. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-          |exact judgement.2|exact yes].
-      * refine (ConvError (original_error t u e) _).
-        intro converted. apply no. sq.
-        eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) judgement.1)
-          | |exact converted]. now apply cumul_Sym.
-    + destruct (view_head_step u hu) as [[u' [step judgement]]|].
-      * pose (hu' := map_squash fst judgement).
-        assert (lower : view_head_pair_rel Γ A (t, u') (t, u)).
-        { right. split; [reflexivity|].
-          split; [destruct step as [h]|destruct hu' as [h]];
-            constructor; exact h. }
-        destruct (@compare_head_pair compare Γ t u' A s ht hu' hAs
-          (later (t, u') lower)) as [yes|e no].
-        -- apply ConvSuccess. sq.
-           eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-             |exact yes|]. now apply cumul_Sym.
-        -- refine (ConvError (original_error t u e) _).
-           intro converted. apply no. sq.
-           eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
-             |exact converted|exact judgement.2].
-      * exact (compare Γ t u A s ht hu hAs).
-Defined.
-
 (** When both fields are projections of constructors, expose the right
     field before following the left field into its body. This lets the pair
     meet before an unrelated lookup in the surrounding context. *)
@@ -1988,8 +2146,10 @@ Definition projection_pair_right_step {Γ A} (t u : term)
   | _, _ => None
   end.
 
-(** Retain the left reduction path for the certificate descent proof. *)
-Fixpoint compare_head_pair_retained Γ source A s
+(** Both drivers reduce heads through this loop. The retained driver gives
+    projection pairs priority on the right and keeps the left reduction trace
+    for certificate descent. The structural fallback ignores that trace. *)
+Fixpoint compare_head_pair (right_first : bool) Γ source A s
     (compare : forall t u, ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u A ∥ ->
       ∥ C.whred Σ Γ source t ∥ ->
       conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥))
@@ -2002,13 +2162,13 @@ Proof.
   destruct accessible as [later].
   destruct (eq_dec t u) as [same|different].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
-  - destruct (projection_pair_right_step t u hu) as [[u' [step judgement]]|].
+  - destruct (if right_first then projection_pair_right_step t u hu else None) as [[u' [step judgement]]|].
     + pose (hu' := map_squash fst judgement).
       assert (lower : view_head_pair_rel Γ A (t, u') (t, u)).
       { right. split; [reflexivity|].
         split; [destruct step as [h]|destruct hu' as [h]];
           constructor; exact h. }
-      destruct (@compare_head_pair_retained Γ source A s compare t u' ht hu' hAs trace
+      destruct (@compare_head_pair right_first Γ source A s compare t u' ht hu' hAs trace
         (later (t, u') lower)) as [yes|e no].
       * apply ConvSuccess. sq.
         eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
@@ -2025,7 +2185,7 @@ Proof.
         assert (trace' : ∥ C.whred Σ Γ source t' ∥).
         { sq. exact (PCUICNormalComplete.whred_trans trace
             (C.dn_red_step Σ Γ t t' t' step (C.dn_red_refl Σ Γ t'))). }
-        destruct (@compare_head_pair_retained Γ source A s compare t' u ht' hu hAs trace'
+        destruct (@compare_head_pair right_first Γ source A s compare t' u ht' hu hAs trace'
           (later (t', u) lower)) as [yes|e no].
         -- apply ConvSuccess. sq.
           eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
@@ -2040,7 +2200,7 @@ Proof.
           { right. split; [reflexivity|].
             split; [destruct step as [h]|destruct hu' as [h]];
               constructor; exact h. }
-          destruct (@compare_head_pair_retained Γ source A s compare t u' ht hu' hAs trace
+          destruct (@compare_head_pair right_first Γ source A s compare t u' ht hu' hAs trace
             (later (t, u') lower)) as [yes|e no].
           ++ apply ConvSuccess. sq.
              eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
@@ -2063,26 +2223,12 @@ Proof.
     + apply ConvSuccess. sq. apply cumul_PI; try assumption.
       exists s. split; [exact hAs|].
       destruct s; cbn in proof_sort |- *; try discriminate; reflexivity.
-    + exact (compare_head_pair compare ht hu hAs
+    + exact (@compare_head_pair false Γ t A s
+        (fun t' u' ht' hu' _ => compare Γ t' u' A s ht' hu' hAs)
+        t u ht hu hAs (sq (C.dn_red_refl Σ Γ t))
         (Acc_intro_generator 1000
           (view_head_pair_well_founded Γ A s hAs proof_sort) (t, u))).
 Defined.
-
-(** A neutral head is compared without eta, even when its common type is a
-    product or a record. Its provenance remains the parent's neutral premise. *)
-Inductive comparison_request_kind := CompareValue | CompareNeutral.
-
-Record view_problem : Type := {
-  problem_context : context;
-  problem_left : term;
-  problem_right : term;
-  problem_type : term;
-  problem_sort : sort;
-  problem_kind : comparison_request_kind;
-  problem_left_typed : ∥ typing Σ problem_context problem_left problem_type ∥;
-  problem_right_typed : ∥ typing Σ problem_context problem_right problem_type ∥;
-  problem_type_sorted : ∥ typing Σ problem_context problem_type (tSort problem_sort) ∥
-}.
 
 (** The structural fallback supports views whose requests have not yet been
     connected to retained premises, such as comparisons at an unexposed type head. *)
@@ -2094,10 +2240,6 @@ Definition view_problem_lt (p q : view_problem) : Prop :=
 
 Lemma view_problem_well_founded : well_founded view_problem_lt.
 Proof. exact (well_founded_ltof _ view_problem_size). Qed.
-
-Definition view_problem_result (p : view_problem) : Type :=
-  conversion_result (∥ cumulSpec0 typing Σ p.(problem_context) Conv
-    p.(problem_left) p.(problem_right) p.(problem_type) ∥).
 
 Definition view_problem_represents (p : view_problem)
     (certificate : @comparison_certificate cf Σ) : Prop :=
@@ -2300,21 +2442,6 @@ Proof.
   unfold comparison_certificate_child.
   cbv beta iota zeta delta [pack_comparison_certificate comparison_certificate_children].
   cbn [List.In]. auto.
-Qed.
-
-Lemma retained_args_cons_move p Γ prefix decl tel args :
-  retained_args_covered p Γ args (subst_telescope prefix 0 (decl :: tel)) ->
-  retained_args_covered p Γ args
-    (map_decl (subst prefix 0) decl :: subst_telescope prefix 1 tel).
-Proof. rewrite <- subst_telescope_cons. exact (fun h => h). Qed.
-
-Lemma retained_args_prefix_move p Γ a prefix tel args :
-  retained_args_covered p Γ args
-    (subst_telescope [a] 0 (subst_telescope prefix 1 tel)) ->
-  retained_args_covered p Γ args (subst_telescope (a :: prefix) 0 tel).
-Proof.
-  pose proof (e := subst_app_telescope [a] prefix 0 tel). cbn in e.
-  rewrite e. exact (fun h => h).
 Qed.
 
 Lemma retained_record_whnf_fields Γ t ind md id cd inst params s n nA
@@ -2593,14 +2720,25 @@ Proof.
     exact (retained_type_product_types _ _ _ _ _ _ _ _ _ normal trace).
 Qed.
 
-Definition application_request_component Γ na sa sb dom cod f arg (q : view_problem) : Prop :=
-  (q.(problem_kind), q.(problem_context), q.(problem_left)) = (CompareNeutral, Γ, f)
-  \/ (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
-      (CompareValue, Γ, dom, tSort sa)
-  \/ (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type)) =
-      (CompareValue, Γ ,, vass na sa dom, cod, tSort sb)
-  \/ (q.(problem_kind), q.(problem_context), q.(problem_left), q.(problem_type), q.(problem_sort)) =
-      (CompareValue, Γ, arg, dom, sa).
+Lemma retained_product_component_lower (p : view_problem) na sa sb dom cod S
+    (value_kind : p.(problem_kind) = CompareValue)
+    (type_eq : p.(problem_type) = tSort S)
+    (nonproof : Sort.is_sprop p.(problem_sort) = false)
+    (trace : ∥ C.whred Σ p.(problem_context) p.(problem_left) (tProd na sa sb dom cod) ∥)
+    (supported : view_problem_supported p) q
+    (component : product_request_component p.(problem_context) na sa sb dom cod q) :
+    view_problem_retained_lt q p.
+Proof.
+  split; [exact supported|]. intros certificate represented.
+  destruct (retained_product_components p na sa sb dom cod S value_kind type_eq
+    nonproof trace certificate represented) as [nD [nC [domain [codomain [smallerD smallerC]]]]].
+  destruct q as [qΓ qt qu qA qs qkind qht qhu qhAs].
+  destruct component as [shape|shape]; cbn in shape; noconf shape.
+  - exists (pack_comparison_certificate domain). split; [|exact smallerD].
+    right. exists sa. split; [reflexivity|]. exists nD, domain. reflexivity.
+  - exists (pack_comparison_certificate codomain). split; [|exact smallerC].
+    right. exists sb. split; [reflexivity|]. exists nC, codomain. reflexivity.
+Qed.
 
 Definition neutral_application_requests j (normal : C.certified_derivation Σ j) : Prop :=
   match j with
@@ -4313,110 +4451,21 @@ Proof.
     cbn [List.In]. auto.
 Qed.
 
-Fixpoint isconv_retained_prefix_result Γ (parent : view_problem)
-    (supported : view_problem_supported parent)
-    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
-    (fuel : nat)
-    (Δ tel : context) (s s' args args' : list term)
-    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
-    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
-    (covered : retained_args_covered parent Γ args (subst_telescope s 0 tel))
-    {struct fuel} :
-    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
-      Γ args args' (subst_telescope s 0 tel) ∥)).
-Proof.
-  destruct fuel as [|fuel]; [exact None|].
-  destruct tel as [|decl tel].
-  - exact (Some (ConvSuccess (cumul_ctx_inst_done hleft hright))).
-  - pose proof (hleftc := ctx_inst_cons_move hleft).
-    pose proof (hrightc := ctx_inst_cons_move hright).
-    pose proof (coveredc := retained_args_cons_move parent Γ s decl tel args covered).
-    destruct decl as [na [body|] T sd].
-    + (* a let consumes no argument and contributes its body on each side *)
-      destruct (isconv_retained_prefix_result Γ parent supported later fuel (Δ ,, vdef na sd body T) tel
-        (subst0 s body :: s) (subst0 s' body :: s') args args'
-        (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
-        (prefix_tail_wf hwf)
-        (ctx_inst_prefix_move (ctx_inst_def_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))
-        (retained_args_prefix_move parent Γ (subst0 s body) s tel args
-          (retained_args_def_tail parent Γ na sd (subst0 s T) (subst0 s body)
-            args (subst_telescope s 1 tel) coveredc))) as [[rest|e no]|];
-        [| refine (Some (ConvError e _)); intro converted; apply no;
-           exact (cumul_ctx_inst_prefix_unmove
-             (cumul_ctx_inst_def_rest (cumul_ctx_inst_cons_unmove converted)))
-         |exact None].
-      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
-      destruct (cumul_ctx_inst_prefix_move rest) as [r].
-      exact (sq (cumul_ctx_inst_def _ _ na sd (subst s 0 body) (subst s 0 T)
-        _ _ _ r)).
-    + destruct args as [|a args]; [exact None|].
-      destruct args' as [|a' args']; [exact None|].
-      pose proof (hT := prefix_head_sorted hwf).
-      pose proof (ha := ctx_inst_ass_head hleftc).
-      pose (q := {| problem_context := Γ; problem_left := a; problem_right := a';
-        problem_type := subst s 0 T; problem_kind := CompareValue; problem_sort := sd;
-        problem_left_typed := ha;
-        problem_right_typed := prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc);
-        problem_type_sorted := prefix_left_sorting wfΣ hsub hT |}).
-      destruct (later q (retained_args_head parent Γ na sd (subst0 s T)
-        a args (subst_telescope s 1 tel) coveredc supported q eq_refl)) as [conv|e no];
-        [| refine (Some (ConvError e _)); intro converted; apply no;
-           exact (map_squash fst
-             (cumul_ctx_inst_ass_component (cumul_ctx_inst_cons_unmove converted)))].
-      destruct (isconv_retained_prefix_result Γ parent supported later fuel (Δ ,, vass na sd T) tel
-        (a :: s) (a' :: s') args args'
-        (prefix_extend hsub ha (ctx_inst_ass_head hrightc) conv)
-        (prefix_tail_wf hwf)
-        (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
-        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))
-        (retained_args_prefix_move parent Γ a s tel args
-          (retained_args_ass_tail parent Γ na sd (subst0 s T) a args
-            (subst_telescope s 1 tel) coveredc))) as [[rest|e no]|];
-        [| refine (Some (ConvError e _)); intro converted; apply no;
-           exact (cumul_ctx_inst_prefix_unmove
-             (cumul_ctx_inst_ass_rest (cumul_ctx_inst_cons_unmove converted)))
-         |exact None].
-      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
-      destruct (cumul_ctx_inst_prefix_move rest) as [r].
-      destruct (prefix_typed_step ha
-        (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc)) conv) as [c].
-      exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
-Defined.
+Definition retained_telescope_support Γ (parent : view_problem) : telescope_walk_support :=
+  {| telescope_covered := retained_args_covered parent Γ;
+     telescope_ass_tail := retained_args_ass_tail parent Γ;
+     telescope_def_tail := retained_args_def_tail parent Γ |}.
 
-Definition isconv_retained_prefix Γ (parent : view_problem)
+Definition retained_prefix_comparator Γ (parent : view_problem)
     (supported : view_problem_supported parent)
-    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
-    (fuel : nat)
-    (Δ tel : context) (s s' args args' : list term)
-    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
-    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
-    (covered : retained_args_covered parent Γ args (subst_telescope s 0 tel)) :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
-      Γ args args' (subst_telescope s 0 tel) ∥).
+    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q) :
+    supported_prefix_comparator Γ (retained_telescope_support Γ parent).
 Proof.
-  destruct (isconv_retained_prefix_result Γ parent supported later fuel Δ tel s s' args args' hsub hwf hleft hright covered) as [[walk|e no]|];
-    [exact (Some walk)|exact None|exact None].
-Defined.
-
-Definition isconv_retained_telescope Γ (parent : view_problem)
-    (supported : view_problem_supported parent)
-    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
-    (tel : context) (args args' : list term)
-    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
-    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
-    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥)
-    (covered : retained_args_covered parent Γ args tel) :
-    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥).
-Proof.
-  refine (option_map cumul_ctx_inst_empty_move
-    (isconv_retained_prefix Γ parent supported later (S #|tel|) [] tel [] [] args args'
-      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright) _)).
-  rewrite subst_telescope_empty. exact covered.
+  intros na a a' B sd args tel covered ha hb hB.
+  pose (q := {| problem_context := Γ; problem_left := a; problem_right := a';
+    problem_type := B; problem_kind := CompareValue; problem_sort := sd;
+    problem_left_typed := ha; problem_right_typed := hb; problem_type_sorted := hB |}).
+  exact (later q (retained_args_head parent Γ na sd B a args tel covered supported q eq_refl)).
 Defined.
 
 Definition isconv_retained_telescope_result Γ (parent : view_problem)
@@ -4427,17 +4476,24 @@ Definition isconv_retained_telescope_result Γ (parent : view_problem)
     (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
     (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥)
     (covered : retained_args_covered parent Γ args tel) :
-    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)).
-Proof.
-  refine (option_map (fun result =>
-    match result with
-    | ConvSuccess walk => ConvSuccess (cumul_ctx_inst_empty_move walk)
-    | ConvError e no => ConvError e (fun walk => no (cumul_ctx_inst_empty_unmove walk))
-    end)
-    (isconv_retained_prefix_result Γ parent supported later (S #|tel|) [] tel [] [] args args'
-      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright) _)).
-  rewrite subst_telescope_empty. exact covered.
-Defined.
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)) :=
+  isconv_supported_telescope_result Γ (retained_telescope_support Γ parent)
+    (retained_prefix_comparator Γ parent supported later) tel args args' hwf hleft hright covered.
+
+Definition isconv_retained_telescope Γ (parent : view_problem)
+    (supported : view_problem_supported parent)
+    (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥)
+    (covered : retained_args_covered parent Γ args tel) :
+    option (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥) :=
+  match isconv_retained_telescope_result Γ parent supported later
+    tel args args' hwf hleft hright covered with
+  | Some result => conversion_success result
+  | None => None
+  end.
 
 Definition view_problem_body (normalize : normalization_function (Σ := Σ))
     (p : view_problem)
@@ -4604,53 +4660,32 @@ Proof.
   exact (Some (fun converted => no (neutral_cofix_block eidx positive converted))).
 Defined.
 
-Fixpoint isconv_retained_def_types Γ Ξ parent
+Definition retained_definition_support Γ Ξ parent : definition_walk_support :=
+  {| definitions_covered := retained_mfix_covered parent Γ Ξ;
+     definitions_tail := retained_mfix_tail parent Γ Ξ |}.
+
+Definition isconv_retained_def_types Γ Ξ parent
     (supported : view_problem_supported parent)
     (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
     (ds ds' : mfixpoint) (covered : retained_mfix_covered parent Γ Ξ ds)
     (frames : map def_frame ds' = map def_frame ds)
     (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
     (htypes' : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds' ∥)
-    {struct ds} :
-    option (∥ All2 (fun d d' =>
-      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
-      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥
+    : option (∥ definition_type_relation Γ ds ds' ∥
     + (conversion_error * (∥ All2 (fun d d' =>
         cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
         ds ds' ∥ -> False))).
 Proof.
-  destruct ds as [|d ds]; destruct ds' as [|d' ds'].
-  - exact (Some (inl (sq All2_nil))).
-  - exact None.
-  - exact None.
-  - pose proof (ehead := f_equal
-      (fun l => match l with [] => def_frame d' | x :: _ => x end) frames).
-    pose proof (etail := f_equal
-      (fun l => match l with [] => @nil _ | _ :: r => r end) frames).
-    cbn in ehead, etail.
-    pose proof (htype := def_type_typing (head_squash htypes).1).
-    pose proof (htype' := def_type_typing (head_squash htypes').1).
-    pose (q := {| problem_context := Γ; problem_left := d.(dtype); problem_right := d'.(dtype);
-      problem_type := tSort d.(dsort); problem_sort := Sort.super d.(dsort); problem_kind := CompareValue;
-      problem_left_typed := htype; problem_right_typed := def_type_moved ehead htype';
-      problem_type_sorted := def_sort_typing wfΣ htype |}).
-    destruct (later q (retained_mfix_type_lower parent Γ Ξ d ds q supported covered eq_refl))
-      as [conv|e no];
-      [|exact (Some (inr (e, fun block => no (all2_head_squash block).1)))].
-    destruct (isconv_retained_def_types Γ Ξ parent supported later ds ds'
-      (retained_mfix_tail parent Γ Ξ d ds covered) etail (head_squash htypes).2
-      (head_squash htypes').2) as [[rest|[etail' no]]|];
-      [|exact (Some (inr (etail', fun block => no (all2_head_squash block).2)))
-       |exact None].
-    refine (Some (inl _)).
-    destruct (def_type_relation ehead conv htype') as [c].
-    destruct rest as [r].
-    exact (sq (All2_cons c r)).
+  refine (isconv_def_types_result Γ (retained_definition_support Γ Ξ parent)
+    _ ds ds' covered frames htypes htypes').
+  intros d d' rest hcover htype htype' hsort.
+  pose (q := {| problem_context := Γ; problem_left := d.(dtype); problem_right := d'.(dtype);
+    problem_type := tSort d.(dsort); problem_sort := Sort.super d.(dsort); problem_kind := CompareValue;
+    problem_left_typed := htype; problem_right_typed := htype'; problem_type_sorted := hsort |}).
+  exact (later q (retained_mfix_type_lower parent Γ Ξ d rest q supported hcover eq_refl)).
 Defined.
 
-Fixpoint isconv_retained_def_bodies Γ mfix mfix' parent
+Definition isconv_retained_def_bodies Γ mfix mfix' parent
     (supported : view_problem_supported parent)
     (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
     (ccfix : ∥ cumul_ctx Σ (Γ ,,, fix_context mfix) (Γ ,,, fix_context mfix') ∥)
@@ -4659,61 +4694,28 @@ Fixpoint isconv_retained_def_bodies Γ mfix mfix' parent
     (ds ds' : mfixpoint)
     (covered : retained_mfix_covered parent Γ (fix_context mfix) ds)
     (frames : map def_frame ds' = map def_frame ds)
-    (relation : ∥ All2 (fun d d' =>
-      (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
-      × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥)
+    (relation : ∥ definition_type_relation Γ ds ds' ∥)
     (htypes : ∥ All (on_def_type (lift_typing1 (typing Σ)) Γ) ds ∥)
     (hbodies : ∥ All (on_def_body (lift_typing1 (typing Σ))
       (fix_context mfix) Γ) ds ∥)
     (hbodies' : ∥ All (on_def_body (lift_typing1 (typing Σ))
       (fix_context mfix') Γ) ds' ∥)
-    {struct ds} :
-    option (∥ All2 (fun d d' =>
-      cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort))
-      × cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
-          (lift0 #|fix_context mfix| d.(dtype))
-      × d.(rarg) = d'.(rarg)
-      × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥
+    : option (∥ definition_body_relation Γ mfix ds ds' ∥
     + (conversion_error * (∥ All2 (fun d d' =>
         cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
           (lift0 #|fix_context mfix| d.(dtype))) ds ds' ∥ -> False))).
 Proof.
-  destruct ds as [|d ds]; destruct ds' as [|d' ds'].
-  - exact (Some (inl (sq All2_nil))).
-  - exact None.
-  - exact None.
-  - pose proof (ehead := f_equal
-      (fun l => match l with [] => def_frame d' | x :: _ => x end) frames).
-    pose proof (etail := f_equal
-      (fun l => match l with [] => @nil _ | _ :: r => r end) frames).
-    cbn in ehead, etail.
-    pose proof (htype := def_type_typing (head_squash htypes).1).
-    pose proof (hbody := def_body_typing (head_squash hbodies).1).
-    pose proof (types := map_squash (fun x => x.1)
-      (all2_head_squash relation).1).
-    pose (q := {| problem_context := Γ ,,, fix_context mfix;
-      problem_left := d.(dbody); problem_right := d'.(dbody);
-      problem_type := lift0 #|fix_context mfix| d.(dtype); problem_sort := d.(dsort);
-      problem_kind := CompareValue; problem_left_typed := hbody;
-      problem_right_typed := def_body_moved wfΣ ehead ccfix hwfix elen htype hbody types
-        (def_body_typing (head_squash hbodies').1);
-      problem_type_sorted := def_lifted_sorting wfΣ hbody htype |}).
-    destruct (later q (retained_mfix_body_lower parent Γ (fix_context mfix) d ds q
-      supported covered eq_refl)) as [conv|e no];
-      [|exact (Some (inr (e, fun block => no (all2_head_squash block).1)))].
-    destruct (isconv_retained_def_bodies Γ mfix mfix' parent supported later ccfix hwfix elen ds ds'
-      (retained_mfix_tail parent Γ (fix_context mfix) d ds covered) etail
-      (all2_head_squash relation).2 (head_squash htypes).2
-      (head_squash hbodies).2 (head_squash hbodies').2) as [[rest|[etail' no]]|];
-      [|exact (Some (inr (etail', fun block => no (all2_head_squash block).2)))
-       |exact None].
-    refine (Some (inl _)).
-    destruct (def_comparison_types ehead types conv) as [c].
-    destruct rest as [r].
-    exact (sq (All2_cons c r)).
+  refine (isconv_def_bodies_result Γ mfix mfix' ccfix hwfix elen
+    (retained_definition_support Γ (fix_context mfix) parent)
+    _ ds ds' covered frames relation htypes hbodies hbodies').
+  intros d d' rest hcover hbody hbody' hsort.
+  pose (q := {| problem_context := Γ ,,, fix_context mfix;
+    problem_left := d.(dbody); problem_right := d'.(dbody);
+    problem_type := lift0 #|fix_context mfix| d.(dtype); problem_sort := d.(dsort);
+    problem_kind := CompareValue; problem_left_typed := hbody;
+    problem_right_typed := hbody'; problem_type_sorted := hsort |}).
+  exact (later q (retained_mfix_body_lower parent Γ (fix_context mfix) d rest q
+    supported hcover eq_refl)).
 Defined.
 
 Definition compare_recursive_block (normalize : normalization_function (Σ := Σ)) parent
@@ -5008,7 +5010,7 @@ Definition isconv_retained_neutral_step
     conversion_result (∥ cumulSpec0 typing Σ p.(problem_context) Conv left right p.(problem_type) ∥).
 Proof.
   destruct p as [Γ t u A s kind ht hu hAs]. cbn in *.
-  pose (fallback := isconv_view_well_founded normalize Γ left right A s hl hr hAs).
+  pose (fallback := fun _ : unit => isconv_view_well_founded normalize Γ left right A s hl hr hAs).
   destruct (congruence_view Γ A left right) as
     [v_same|v_irrel|v_t' v_step|v_u' v_step
     |v_p v_inst v_pars v_ps v_ind v_inst' v_args v_arg v_left_eq v_family v_selected v_instances
@@ -5042,54 +5044,30 @@ Proof.
     | _ : ?l = tCase _ _ _ _, _ : ?r = tCase _ _ _ _ |- _ => idtac
     | _ : ?l = tProj _ _ _ _ _, _ : ?r = tProj _ _ _ _ _ |- _ => idtac
     | _ => fail
-    end then idtac else exact fallback.
+    end then idtac else exact (fallback tt).
   - subst left right.
-  destruct (C.isFixApp v_f) eqn:nonfix; [exact fallback|].
+  destruct (C.isFixApp v_f) eqn:nonfix; [exact (fallback tt)|].
   destruct (retained_neutral_head_typed (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) hl)
-    as [neutral|]; [|exact fallback].
+    as [neutral|]; [|exact (fallback tt)].
   pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
     problem_type := A; problem_sort := s; problem_kind := kind;
     problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
   pose (select := retained_application_components parent v_na v_sA v_sB v_dom v_cod v_f v_a
     nonproof trace neutral nonfix type_value nonfunction nonrecord supported).
-  pose (qD := {| problem_context := Γ; problem_left := v_dom; problem_right := v_dom';
-    problem_type := tSort v_sA; problem_sort := Sort.super v_sA; problem_kind := CompareValue;
-    problem_left_typed := app_domain wfΣ hl;
-    problem_right_typed := app_right_domain wfΣ hr v_sortsA v_wsA;
-    problem_type_sorted := sort_of_sort_typing (typing_context hl) v_wsA |}).
-  destruct (later qD (select qD ltac:(right; left; reflexivity))) as [domains|e no]; [|exact fallback].
-  pose (qC := {| problem_context := Γ ,, vass v_na v_sA v_dom;
-    problem_left := v_cod; problem_right := v_cod';
-    problem_type := tSort v_sB; problem_sort := Sort.super v_sB; problem_kind := CompareValue;
-    problem_left_typed := app_codomain wfΣ hl;
-    problem_right_typed := app_right_codomain wfΣ hr (app_binder wfΣ hl) v_annots
-      v_sortsA v_sortsB v_wsB domains;
-    problem_type_sorted := sort_of_sort_typing (typing_context (app_codomain wfΣ hl)) v_wsB |}).
-  destruct (later qC (select qC ltac:(right; right; left; reflexivity))) as [codomains|e no]; [|exact fallback].
-  pose (qH := {| problem_context := Γ; problem_left := v_f; problem_right := v_f';
-    problem_type := tProd v_na v_sA v_sB v_dom v_cod;
-    problem_sort := Sort.sort_of_product v_sA v_sB; problem_kind := CompareNeutral;
-    problem_left_typed := app_head wfΣ hl;
-    problem_right_typed := app_right_head wfΣ hr (app_binder wfΣ hl) (app_codomain wfΣ hl)
-      v_annots v_sortsA v_wsA' v_sortsB v_wsB' domains codomains;
-    problem_type_sorted := app_product_sorting wfΣ hl |}).
-  destruct (later qH (select qH ltac:(left; reflexivity))) as [heads|e no];
-    [|exact (match refute_neutral_app hl hr neutral (fun parts => no (fst parts)) with
-      | Some refutation => ConvError (original_error (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) (tApp v_na' v_sA' v_sB' v_dom' v_cod' v_f' v_a') e) refutation
-      | None => fallback
-      end)].
-  pose (qA := {| problem_context := Γ; problem_left := v_a; problem_right := v_a';
-    problem_type := v_dom; problem_sort := v_sA; problem_kind := CompareValue;
-    problem_left_typed := app_argument wfΣ hl;
-    problem_right_typed := app_right_argument wfΣ hr (app_domain wfΣ hl) domains;
-    problem_type_sorted := app_domain wfΣ hl |}).
-  destruct (later qA (select qA ltac:(right; right; right; reflexivity))) as [arguments|e no];
-    [|exact (match refute_neutral_app hl hr neutral (fun parts => no (snd parts)) with
-      | Some refutation => ConvError (original_error (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) (tApp v_na' v_sA' v_sB' v_dom' v_cod' v_f' v_a') e) refutation
-      | None => fallback
-      end)].
-  exact (ConvSuccess (app_conversion wfΣ hl v_annots v_sortsA v_wsA' v_sortsB v_wsB'
-    domains codomains heads arguments)).
+  exact (compare_application_components hl hr v_annots v_sortsA v_wsA v_wsA' v_sortsB v_wsB v_wsB'
+    (fun q component => later q (select q component)) fallback
+    (fun e no => match refute_neutral_app hl hr neutral (fun parts => no (fst parts)) with
+      | Some refutation => ConvError (original_error
+          (tApp v_na v_sA v_sB v_dom v_cod v_f v_a)
+          (tApp v_na' v_sA' v_sB' v_dom' v_cod' v_f' v_a') e) refutation
+      | None => (fallback tt)
+      end)
+    (fun e no => match refute_neutral_app hl hr neutral (fun parts => no (snd parts)) with
+      | Some refutation => ConvError (original_error
+          (tApp v_na v_sA v_sB v_dom v_cod v_f v_a)
+          (tApp v_na' v_sA' v_sB' v_dom' v_cod' v_f' v_a') e) refutation
+      | None => (fallback tt)
+      end)).
   - subst left right.
       pose (case_fallback := isconv_term_or_refute normalize hl hr hAs).
       destruct (retained_neutral_head_typed (tCase v_ci v_p v_c v_brs) hl)
@@ -5310,7 +5288,7 @@ as [[indices|e no]|];
         v_declared hl hr indices scrutinees returns branches)).
   - subst left right.
     destruct (retained_neutral_head_typed (tProj v_pj v_inst v_pars v_ps v_c) hl)
-      as [neutral|]; [|exact fallback].
+      as [neutral|]; [|exact (fallback tt)].
     pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
       problem_type := A; problem_sort := s; problem_kind := kind;
       problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
@@ -5329,9 +5307,9 @@ as [[indices|e no]|];
          | Some refutation => ConvError (original_error
              (tProj v_pj v_inst v_pars v_ps v_c)
              (tProj v_pj' v_inst' v_pars' v_ps' v_c') e) refutation
-         | None => fallback
+         | None => (fallback tt)
          end)
-       |exact fallback].
+       |exact (fallback tt)].
     pose (q := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
       problem_type := tInd v_pj.(proj_ind) v_inst v_pars;
       problem_sort := subst_instance_sort v_inst v_id.(ind_sort); problem_kind := CompareNeutral;
@@ -5344,7 +5322,7 @@ as [[indices|e no]|];
         | Some refutation => ConvError (original_error
             (tProj v_pj v_inst v_pars v_ps v_c)
             (tProj v_pj' v_inst' v_pars' v_ps' v_c') e) refutation
-        | None => fallback
+        | None => (fallback tt)
         end)].
     exact (ConvSuccess (proj_conversion wfΣ v_family v_einst v_declared hl hr v_sorts v_ws'
       (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk) scrutinees)).
@@ -5639,7 +5617,7 @@ Proof.
     [exact (ConvSuccess (reflexivity_conversion ht same))|].
   destruct (Sort.is_sprop s) eqn:nonproof.
   - exact (isconv_view_well_founded normalize Γ t u A s ht hu hAs).
-  - refine (@compare_head_pair_retained Γ t A s _ t u ht hu hAs
+  - refine (@compare_head_pair true Γ t A s _ t u ht hu hAs
       (sq (C.dn_red_refl Σ Γ t))
       (Acc_intro_generator 1000 (view_head_pair_well_founded Γ A s hAs nonproof) (t, u))).
     intros t' u' ht' hu' trace.
@@ -5648,7 +5626,7 @@ Proof.
         problem_type := A; problem_sort := s; problem_kind := kind;
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
       later supported nonproof ht' hu' trace) as [answer|]; [exact answer|].
-    pose (exposed_fallback := isconv_view_well_founded normalize Γ t' u' A s ht' hu' hAs).
+    pose (exposed_fallback := fun _ : unit => isconv_view_well_founded normalize Γ t' u' A s ht' hu' hAs).
     destruct (reject_incompatible_heads ht' hu') as [[error no]|];
       [exact (ConvError error no)|].
     destruct kind.
@@ -5720,7 +5698,7 @@ Proof.
         | left_eq : ?left = tProd _ _ _ _ _, right_eq : ?right = tProd _ _ _ _ _ |- _ => idtac
         | left_eq : ?left = tInd _ _ _, right_eq : ?right = tInd _ _ _ |- _ => idtac
         | _ => fail
-        end then idtac else exact exposed_fallback.
+        end then idtac else exact (exposed_fallback tt).
       * refine (isconv_retained_neutral_step normalize
           {| problem_context := Γ; problem_left := t; problem_right := u;
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
@@ -5733,37 +5711,10 @@ Proof.
         pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
           problem_type := tSort s0; problem_kind := CompareValue; problem_sort := s;
           problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
-        pose (qD := {| problem_context := Γ; problem_left := dom; problem_right := dom';
-          problem_type := tSort sA; problem_kind := CompareValue; problem_sort := Sort.super sA;
-          problem_left_typed := prod_domain wfΣ ht';
-          problem_right_typed := prod_right_domain wfΣ hu' sortsA wsA;
-          problem_type_sorted := sort_of_sort_typing (typing_context ht') wsA |}).
-        assert (domain_lower : view_problem_retained_lt qD parent).
-        { split; [exact supported|]. intros certificate represented.
-          destruct (retained_product_components parent na sA sB dom cod s0
-            eq_refl eq_refl nonproof trace certificate represented)
-            as [nD [nC [domain [codomain [smaller _]]]]].
-          exists (pack_comparison_certificate domain). split; [|exact smaller].
-          right. exists sA. split; [reflexivity|]. exists nD, domain. reflexivity. }
-        destruct (later qD domain_lower) as [domains|e no]; [|exact exposed_fallback].
-        pose (qC := {| problem_context := Γ ,, vass na sA dom;
-          problem_left := cod; problem_right := cod';
-          problem_type := tSort sB; problem_kind := CompareValue; problem_sort := Sort.super sB;
-          problem_left_typed := prod_codomain wfΣ ht';
-          problem_right_typed := prod_right_codomain wfΣ hu' (prod_binder wfΣ ht')
-            annots sortsA sortsB wsB domains;
-          problem_type_sorted := sort_of_sort_typing
-            (typing_context (prod_codomain wfΣ ht')) wsB |}).
-        assert (codomain_lower : view_problem_retained_lt qC parent).
-        { split; [exact supported|]. intros certificate represented.
-          destruct (retained_product_components parent na sA sB dom cod s0
-            eq_refl eq_refl nonproof trace certificate represented)
-            as [nD [nC [domain [codomain [_ smaller]]]]].
-          exists (pack_comparison_certificate codomain). split; [|exact smaller].
-          right. exists sB. split; [reflexivity|]. exists nC, codomain. reflexivity. }
-        destruct (later qC codomain_lower) as [codomains|e no]; [|exact exposed_fallback].
-        exact (ConvSuccess (prod_conversion wfΣ ht' annots sortsA wsA' sortsB wsB'
-          domains codomains)).
+        exact (compare_product_components ht' hu' annots sortsA wsA wsA' sortsB wsB wsB'
+          (fun q component => later q (retained_product_component_lower parent
+            na sA sB dom cod s0 eq_refl eq_refl nonproof trace supported q component))
+          exposed_fallback).
       * subst t' u'.
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := tSort s0; problem_kind := CompareValue; problem_sort := s;
@@ -5788,7 +5739,7 @@ Proof.
              (tInd ind' inst' args') e) _); intro converted;
            exact (no (ind_node_arguments_moved wfΣ hInj family declared
              ht' hu' converted))
-         |exact exposed_fallback].
+         |exact (exposed_fallback tt)].
       exact (ConvSuccess (ind_conversion wfΣ family declared ht' hu' instances
         (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))).
       * refine (isconv_retained_neutral_step normalize
@@ -5823,7 +5774,7 @@ Proof.
         -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
-    + destruct (retained_whnf_head Γ t' ht') as [head|]; [|exact exposed_fallback].
+    + destruct (retained_whnf_head Γ t' ht') as [head|]; [|exact (exposed_fallback tt)].
     pose (q := {| problem_context := Γ ,, vass na sa dom;
       problem_left := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 t') (tRel 0);
       problem_right := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 u') (tRel 0);
@@ -5847,7 +5798,7 @@ Proof.
       * refine (ConvError (original_error t' u' e) _).
         intro converted.
         exact (no (eta_fun_conversion_inverse wfΣ hAs ht' hu' converted)).
-    + destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact exposed_fallback].
+    + destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact (exposed_fallback tt)].
       destruct (eta_record id) eqn:record.
       2: {
         pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
@@ -5884,11 +5835,11 @@ Proof.
         all: pose proof (lookup_inductive_declared_gen lookup) as expected.
         all: destruct (declared_inductive_inj expected dg) as [_ ->]; exact record. }
 
-      destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor; [|exact exposed_fallback].
+      destruct (nth_error id.(ind_ctors) 0) as [cd|] eqn:ctor; [|exact (exposed_fallback tt)].
       assert (declared : declared_constructor Σ (ind, 0) md id cd).
       { split; [|exact ctor]. apply declared_inductive_from_gen.
         now apply lookup_inductive_declared_gen. }
-      destruct (retained_whnf_head Γ t' ht') as [head|]; [|exact exposed_fallback].
+      destruct (retained_whnf_head Γ t' ht') as [head|]; [|exact (exposed_fallback tt)].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := tInd ind inst args; problem_kind := CompareValue; problem_sort := s;
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
@@ -5909,7 +5860,7 @@ Proof.
         (record_eta_walk wfΣ declared record hu') covered) as [[walk|e no]|];
         [| refine (ConvError (original_error t' u' e) _); intro converted;
            exact (no (record_eta_conversion_walk_inverse wfΣ declared record ht' hu' converted))
-         |exact exposed_fallback].
+         |exact (exposed_fallback tt)].
       exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht' hu' walk)).
 
 Defined.

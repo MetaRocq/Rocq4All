@@ -796,6 +796,29 @@ Example cofix_congruence_skips_normalization {Γ}
     (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 
+(** The fallback's success-only block adapters use the same traversals. *)
+Example structural_fix_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tFix (view_fix_block view_beta) 0) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tFix (view_fix_block (tRel 0)) 0) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize Γ _ _ _ _ ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
+Example structural_cofix_congruence_skips_normalization {Γ}
+    (ht : ∥ typing view_record_env Γ
+      (tCoFix (view_fix_block view_beta) 0) (tSort Sort.type0) ∥)
+    (hu : ∥ typing view_record_env Γ
+      (tCoFix (view_fix_block (tRel 0)) 0) (tSort Sort.type0) ∥)
+    (hAs : ∥ typing view_record_env Γ
+      (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer
+    (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize Γ _ _ _ _ ht hu hAs) = true.
+Proof. reflexivity. Qed.
+
 (** Two lets whose DEFINITION differs, by a beta step, whose body MENTIONS the
     bound variable. The congruence compares the definition ONCE, where the
     zeta step the reduction view would otherwise take copies it into every
