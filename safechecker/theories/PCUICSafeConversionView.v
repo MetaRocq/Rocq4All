@@ -4335,6 +4335,80 @@ Proof.
   unfold arguments, decompose_app at 1. cbn [decompose_app_rec]. apply acc.
 Qed.
 
+(** *** Refutation through a recursive block
+
+    The agreement for a fixpoint or a cofixpoint head hands back the whole
+    block relation, so a refuted declared type or body refutes the pair. The
+    two walks below therefore report a refutation of the relation over the
+    definitions they have left, and the head and the tail of that relation are
+    what the two steps of the walk refute. *)
+Lemma neutral_fix_block {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tFix mfix idx) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tFix mfix' idx') ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv (tFix mfix idx) (tFix mfix' idx') T ∥) :
+  ∥ cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix' ∥.
+Proof.
+  subst idx'.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  destruct (declarative_neutral_fix_left (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted)) as [other [same relation]].
+  noconf same. exact (sq relation).
+Qed.
+
+(** A cofixpoint block is not neutral, it is a value; the assumption covers it
+    through the other opaque head, which needs no recognition at all. *)
+Lemma neutral_cofix_block {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (positive : declarative_positive_type Σ Γ T)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv (tCoFix mfix idx) (tCoFix mfix' idx') T ∥) :
+  ∥ cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix' ∥.
+Proof.
+  subst idx'.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct converted as [converted].
+  destruct (declarative_neutral_cofix_left
+    (comparison_neutral_injectivity injective Γ (tCoFix mfix idx) (tCoFix mfix' idx) T
+      positive (doh_cofix Σ Γ mfix idx []) (doh_cofix Σ Γ mfix' idx []) converted))
+    as [other [same relation]].
+  noconf same. exact (sq relation).
+Qed.
+
+Definition refute_neutral_fix {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (hl : ∥ typing Σ Γ (tFix mfix idx) T ∥)
+    (hr : ∥ typing Σ Γ (tFix mfix' idx') T ∥)
+    (no : ∥ cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix' ∥ -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv
+      (tFix mfix idx) (tFix mfix' idx') T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed (tFix mfix idx) hl) as [neutral|]; [|exact None].
+  destruct (retained_neutral_head_typed (tFix mfix' idx') hr) as [neutral'|]; [|exact None].
+  exact (Some (fun converted =>
+    no (neutral_fix_block eidx positive neutral neutral' converted))).
+Defined.
+
+Definition refute_neutral_cofix {Γ mfix mfix' idx idx' T}
+    (eidx : idx' = idx)
+    (hl : ∥ typing Σ Γ (tCoFix mfix idx) T ∥)
+    (hr : ∥ typing Σ Γ (tCoFix mfix' idx') T ∥)
+    (no : ∥ cumul_mfixpoint (fun Δ t u A => cumulSpec0 typing Σ Δ Conv t u A)
+      (compare_sort Σ Conv) Γ mfix mfix' ∥ -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv
+      (tCoFix mfix idx) (tCoFix mfix' idx') T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  exact (Some (fun converted => no (neutral_cofix_block eidx positive converted))).
+Defined.
+
 Fixpoint isconv_retained_def_types Γ Ξ parent
     (supported : view_problem_supported parent)
     (later : forall q, view_problem_retained_lt q parent -> view_problem_result q)
@@ -4347,10 +4421,13 @@ Fixpoint isconv_retained_def_types Γ Ξ parent
       (cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
       × (typing Σ Γ d'.(dtype) (tSort d.(dsort)))
       × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥).
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥
+    + (conversion_error * (∥ All2 (fun d d' =>
+        cumulSpec0 typing Σ Γ Conv d.(dtype) d'.(dtype) (tSort d.(dsort)))
+        ds ds' ∥ -> False))).
 Proof.
   destruct ds as [|d ds]; destruct ds' as [|d' ds'].
-  - exact (Some (sq All2_nil)).
+  - exact (Some (inl (sq All2_nil))).
   - exact None.
   - exact None.
   - pose proof (ehead := f_equal
@@ -4364,11 +4441,15 @@ Proof.
       problem_type := tSort d.(dsort); problem_sort := Sort.super d.(dsort); problem_kind := CompareValue;
       problem_left_typed := htype; problem_right_typed := def_type_moved ehead htype';
       problem_type_sorted := def_sort_typing wfΣ htype |}).
-    destruct (later q (retained_mfix_type_lower parent Γ Ξ d ds q supported covered eq_refl)) as [conv|e no]; [|exact None].
+    destruct (later q (retained_mfix_type_lower parent Γ Ξ d ds q supported covered eq_refl))
+      as [conv|e no];
+      [|exact (Some (inr (e, fun block => no (all2_head_squash block).1)))].
     destruct (isconv_retained_def_types Γ Ξ parent supported later ds ds'
       (retained_mfix_tail parent Γ Ξ d ds covered) etail (head_squash htypes).2
-      (head_squash htypes').2) as [rest|]; [|exact None].
-    refine (Some _).
+      (head_squash htypes').2) as [[rest|[etail' no]]|];
+      [|exact (Some (inr (etail', fun block => no (all2_head_squash block).2)))
+       |exact None].
+    refine (Some (inl _)).
     destruct (def_type_relation ehead conv htype') as [c].
     destruct rest as [r].
     exact (sq (All2_cons c r)).
@@ -4400,10 +4481,13 @@ Fixpoint isconv_retained_def_bodies Γ mfix mfix' parent
           (lift0 #|fix_context mfix| d.(dtype))
       × d.(rarg) = d'.(rarg)
       × eq_binder_annot d.(dname) d'.(dname)
-      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥).
+      × compare_sort Σ Conv d.(dsort) d'.(dsort)) ds ds' ∥
+    + (conversion_error * (∥ All2 (fun d d' =>
+        cumulSpec0 typing Σ (Γ ,,, fix_context mfix) Conv d.(dbody) d'.(dbody)
+          (lift0 #|fix_context mfix| d.(dtype))) ds ds' ∥ -> False))).
 Proof.
   destruct ds as [|d ds]; destruct ds' as [|d' ds'].
-  - exact (Some (sq All2_nil)).
+  - exact (Some (inl (sq All2_nil))).
   - exact None.
   - exact None.
   - pose proof (ehead := f_equal
@@ -4423,13 +4507,15 @@ Proof.
         (def_body_typing (head_squash hbodies').1);
       problem_type_sorted := def_lifted_sorting wfΣ hbody htype |}).
     destruct (later q (retained_mfix_body_lower parent Γ (fix_context mfix) d ds q
-      supported covered eq_refl)) as [conv|e no]; [|exact None].
+      supported covered eq_refl)) as [conv|e no];
+      [|exact (Some (inr (e, fun block => no (all2_head_squash block).1)))].
     destruct (isconv_retained_def_bodies Γ mfix mfix' parent supported later ccfix hwfix elen ds ds'
       (retained_mfix_tail parent Γ (fix_context mfix) d ds covered) etail
       (all2_head_squash relation).2 (head_squash htypes).2
-      (head_squash hbodies).2 (head_squash hbodies').2) as [rest|];
-      [|exact None].
-    refine (Some _).
+      (head_squash hbodies).2 (head_squash hbodies').2) as [[rest|[etail' no]]|];
+      [|exact (Some (inr (etail', fun block => no (all2_head_squash block).2)))
+       |exact None].
+    refine (Some (inl _)).
     destruct (def_comparison_types ehead types conv) as [c].
     destruct rest as [r].
     exact (sq (All2_cons c r)).
@@ -4484,16 +4570,30 @@ Proof.
       destruct (isconv_retained_def_types Γ (fix_context v_mfix) parent supported later
         v_mfix v_mfix' defs_covered v_frames
         (map_squash fst (fix_block_data wfΣ ht))
-        (map_squash fst (fix_block_data_at wfΣ v_eidx hu))) as [relation|];
-        [|exact (fallback)].
+        (map_squash fst (fix_block_data_at wfΣ v_eidx hu))) as [[relation|[e no]]|];
+        [|exact (match refute_neutral_fix v_eidx ht hu
+            (fun block => no (map_squash
+              (fun r => All2_impl r (fun d d' c => c.1)) block)) with
+          | Some refutation => ConvError (original_error
+              (tFix v_mfix v_idx) (tFix v_mfix' v_idx') e) refutation
+          | None => fallback
+          end)
+         |exact (fallback)].
       destruct (isconv_retained_def_bodies Γ v_mfix v_mfix' parent supported later
         (fix_contexts_conv wfΣ (fix_block_context_wf wfΣ ht) relation)
         (fix_block_context_wf wfΣ ht) (frames_fix_context_length v_frames)
         v_mfix v_mfix' defs_covered v_frames relation
         (map_squash fst (fix_block_data wfΣ ht))
         (map_squash snd (fix_block_data wfΣ ht))
-        (map_squash snd (fix_block_data_at wfΣ v_eidx hu))) as [defs|];
-        [|exact (fallback)].
+        (map_squash snd (fix_block_data_at wfΣ v_eidx hu))) as [[defs|[e no]]|];
+        [|exact (match refute_neutral_fix v_eidx ht hu
+            (fun block => no (map_squash
+              (fun r => All2_impl r (fun d d' c => c.2.1)) block)) with
+          | Some refutation => ConvError (original_error
+              (tFix v_mfix v_idx) (tFix v_mfix' v_idx') e) refutation
+          | None => fallback
+          end)
+         |exact (fallback)].
       exact (ConvSuccess (fix_conversion wfΣ v_eidx ht hu defs)).
   - (* congruence: the same for a cofixpoint block *)
     subst t u.
@@ -4505,16 +4605,30 @@ Proof.
       destruct (isconv_retained_def_types Γ (fix_context v_mfix) parent supported later
         v_mfix v_mfix' defs_covered v_frames
         (map_squash fst (cofix_block_data wfΣ ht))
-        (map_squash fst (cofix_block_data_at wfΣ v_eidx hu))) as [relation|];
-        [|exact (fallback)].
+        (map_squash fst (cofix_block_data_at wfΣ v_eidx hu))) as [[relation|[e no]]|];
+        [|exact (match refute_neutral_cofix v_eidx ht hu
+            (fun block => no (map_squash
+              (fun r => All2_impl r (fun d d' c => c.1)) block)) with
+          | Some refutation => ConvError (original_error
+              (tCoFix v_mfix v_idx) (tCoFix v_mfix' v_idx') e) refutation
+          | None => fallback
+          end)
+         |exact (fallback)].
       destruct (isconv_retained_def_bodies Γ v_mfix v_mfix' parent supported later
         (fix_contexts_conv wfΣ (cofix_block_context_wf wfΣ ht) relation)
         (cofix_block_context_wf wfΣ ht) (frames_fix_context_length v_frames)
         v_mfix v_mfix' defs_covered v_frames relation
         (map_squash fst (cofix_block_data wfΣ ht))
         (map_squash snd (cofix_block_data wfΣ ht))
-        (map_squash snd (cofix_block_data_at wfΣ v_eidx hu))) as [defs|];
-        [|exact (fallback)].
+        (map_squash snd (cofix_block_data_at wfΣ v_eidx hu))) as [[defs|[e no]]|];
+        [|exact (match refute_neutral_cofix v_eidx ht hu
+            (fun block => no (map_squash
+              (fun r => All2_impl r (fun d d' c => c.2.1)) block)) with
+          | Some refutation => ConvError (original_error
+              (tCoFix v_mfix v_idx) (tCoFix v_mfix' v_idx') e) refutation
+          | None => fallback
+          end)
+         |exact (fallback)].
       exact (ConvSuccess (cofix_conversion wfΣ v_eidx ht hu defs)).
 Defined.
 
@@ -4550,10 +4664,10 @@ Fixpoint compare_recursive_spine Γ args
     (t u A : term) s (included : forall a, List.In a (arguments t) -> List.In a args)
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) {struct t} :
-    option (∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
 Proof.
   destruct (eq_dec t u) as [same|different].
-  - exact (Some (reflexivity_conversion ht same)).
+  - exact (Some (ConvSuccess (reflexivity_conversion ht same))).
   - destruct t.
     all: tryif lazymatch type of ht with
       | ∥ typing _ _ (tApp _ _ _ _ _ _ _) _ ∥ => idtac
@@ -4584,16 +4698,15 @@ Proof.
         (app_head wfΣ ht)
         (app_right_head wfΣ hu (app_binder wfΣ ht) (app_codomain wfΣ ht)
           annots sortsA wsA' sortsB wsB' domains codomains)
-        (app_product_sorting wfΣ ht)) as [heads|]; [|exact None].
+        (app_product_sorting wfΣ ht)) as [[heads|e no]|]; [|exact None|exact None].
       destruct (compareA annot u4 member (app_argument wfΣ ht)
         (app_right_argument wfΣ hu (app_domain wfΣ ht) domains)
         (app_domain wfΣ ht)) as [arguments|e no]; [|exact None].
-      exact (Some (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
-        domains codomains heads arguments)).
-    + destruct (block (tFix mfix idx) u A s ht hu hAs) as [yes|e no];
-        [exact (Some yes)|exact None].
-    + destruct (block (tCoFix mfix idx) u A s ht hu hAs) as [yes|e no];
-        [exact (Some yes)|exact None].
+      exact (Some (ConvSuccess (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
+        domains codomains heads arguments))).
+    + (* the bare head: its refutation is a refutation of the pair *)
+      exact (Some (block (tFix mfix idx) u A s ht hu hAs)).
+    + exact (Some (block (tCoFix mfix idx) u A s ht hu hAs)).
 Defined.
 
 Definition isconv_retained_recursive_step
@@ -4645,8 +4758,9 @@ Proof.
     { unfold arguments. rewrite spine. exact (fun _ h => h). }
     destruct (compare_recursive_spine p.(problem_context) args compareD compareC compareA
       (compare_recursive_block normalize p later supported p.(problem_context) mfix args covered)
-      left right p.(problem_type) p.(problem_sort) included hl hr p.(problem_type_sorted)) as [yes|].
-    + exact (ConvSuccess yes).
+      left right p.(problem_type) p.(problem_sort) included hl hr p.(problem_type_sorted))
+      as [answer|].
+    + exact answer.
     + exact (isconv_term_or_refute normalize hl hr p.(problem_type_sorted)).
   - destruct p.(problem_kind) eqn:value; [|exact None].
     pose (covered := retained_cofix_walks p left mfix idx args spine value nonproof trace
@@ -4675,8 +4789,9 @@ Proof.
     { unfold arguments. rewrite spine. exact (fun _ h => h). }
     destruct (compare_recursive_spine p.(problem_context) args compareD compareC compareA
       (compare_recursive_block normalize p later supported p.(problem_context) mfix args covered)
-      left right p.(problem_type) p.(problem_sort) included hl hr p.(problem_type_sorted)) as [yes|].
-    + exact (ConvSuccess yes).
+      left right p.(problem_type) p.(problem_sort) included hl hr p.(problem_type_sorted))
+      as [answer|].
+    + exact answer.
     + exact (isconv_term_or_refute normalize hl hr p.(problem_type_sorted)).
 Defined.
 

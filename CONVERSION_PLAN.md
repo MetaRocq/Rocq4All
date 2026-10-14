@@ -729,6 +729,24 @@ with an arbitrary backend cover the first two. A variable against a variable
 is what a checker refutes most often, and it now costs a context lookup and
 two comparisons rather than two deep normal forms.
 
+A recursive block propagates through its definitions. The agreement hands back
+the whole `cumul_mfixpoint` relation, whose element carries each definition's
+declared type conversion and its body conversion, so a refuted type or body
+refutes the pair. Both retained walks now report a refutation of the relation
+over the definitions they have left, `all2_head_squash` projecting the head
+for the current step and the tail for the recursive one, and
+`compare_recursive_spine` carries the bare head's refutation out rather than
+turning it into a decline; its application prefix still declines on a failed
+component. A test rejects two cofixpoint blocks whose bodies are different
+variables, which the variable rejection settles inside the bodies walk.
+
+A cofixpoint is not neutral, it is a value former, so `neutral_cofix_block`
+reaches the assumption through `doh_cofix`, the other opaque head, which needs
+no recognition at all. The fixpoint half goes through the neutral head as
+usual, but it is as unreachable as the projection half and for the same
+reason: a fixpoint's type is a product, and a product is not positive. So only
+the cofixpoint arm has a test.
+
 The projection half is sound but not reachable today, and the reason is worth
 recording: a projection's scrutinee lives at a RECORD type, and a record type
 is not `declarative_positive_type`, because eta relates a neutral there to a
