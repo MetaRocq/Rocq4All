@@ -15,7 +15,7 @@ From MetaRocq.Common Require Import config Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICSize PCUICPosition PCUICReflect PCUICEquality
   PCUICCtxInst PCUICContextSubst PCUICGlobalEnv PCUICConversionBoundary
   PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICClosedTyp
-  PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICOnFreeVars.
+  PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICOnFreeVars PCUICAlphaAdmissible.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
@@ -3896,6 +3896,87 @@ Proof.
     component (neutral_app_components positive neutral neutral' converted))).
 Defined.
 
+(** A neutral match and a neutral projection carry their scrutinee the same
+    way: the agreement's case for the head hands back the scrutinee
+    conversion, at the LEFT node's own scrutinee type for a projection, and at
+    the left predicate's parameters with SOME indices for a match, which
+    [conv_retarget] reads at the type the view compares at. *)
+Lemma neutral_case_scrutinee {Γ ci ci' p p' c c' brs brs' T}
+    (einfo : ci' = ci)
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tCase ci p c brs) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tCase ci' p' c' brs') ∥)
+    (hc : ∥ typing Σ Γ c
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv
+      (tCase ci p c brs) (tCase ci' p' c' brs') T ∥) :
+  ∥ cumulSpec0 typing Σ Γ Conv c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥.
+Proof.
+  subst ci'.
+  pose proof wfΣ as wellformed. destruct wellformed as [w].
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted]. destruct hc as [typed].
+  pose proof (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted) as agreement.
+  depelim agreement. apply sq.
+  eapply (conv_retarget (wfΣ := w)); [eassumption|exact typed].
+Qed.
+
+Lemma neutral_proj_scrutinee {Γ pj pj' inst inst' pars pars' ps ps' c c' T}
+    (family : pj' = pj)
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tProj pj inst pars ps c) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tProj pj' inst' pars' ps' c') ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv (tProj pj inst pars ps c)
+      (tProj pj' inst' pars' ps' c') T ∥) :
+  ∥ cumulSpec0 typing Σ Γ Conv c c' (tInd pj.(proj_ind) inst pars) ∥.
+Proof.
+  subst pj'.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  pose proof (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted) as agreement.
+  depelim agreement. apply sq. assumption.
+Qed.
+
+Definition refute_neutral_case {Γ ci ci' p p' c c' brs brs' T}
+    (einfo : ci' = ci)
+    (hr : ∥ typing Σ Γ (tCase ci' p' c' brs') T ∥)
+    (neutral : ∥ C.whne Σ Γ (tCase ci p c brs) ∥)
+    (hc : ∥ typing Σ Γ c
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥)
+    (no : ∥ cumulSpec0 typing Σ Γ Conv c c'
+      (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))) ∥ -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv
+      (tCase ci p c brs) (tCase ci' p' c' brs') T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed (tCase ci' p' c' brs') hr)
+    as [neutral'|]; [|exact None].
+  exact (Some (fun converted =>
+    no (neutral_case_scrutinee einfo positive neutral neutral' hc converted))).
+Defined.
+
+Definition refute_neutral_proj {Γ pj pj' inst inst' pars pars' ps ps' c c' T}
+    (family : pj' = pj)
+    (hr : ∥ typing Σ Γ (tProj pj' inst' pars' ps' c') T ∥)
+    (neutral : ∥ C.whne Σ Γ (tProj pj inst pars ps c) ∥)
+    (no : ∥ cumulSpec0 typing Σ Γ Conv c c' (tInd pj.(proj_ind) inst pars) ∥ -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv (tProj pj inst pars ps c)
+      (tProj pj' inst' pars' ps' c') T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed (tProj pj' inst' pars' ps' c') hr)
+    as [neutral'|]; [|exact None].
+  exact (Some (fun converted =>
+    no (neutral_proj_scrutinee family positive neutral neutral' converted))).
+Defined.
+
 Lemma retained_function_whnf_body Γ t na sA sB A B s n nA
     (normal : C.deep_normal_whnf Σ Γ t n (tProd na sA sB A B) nA s) :
   exists nf nB (body : C.deep_normal Σ (Γ ,, vass na sA A)
@@ -4598,8 +4679,14 @@ Proof.
             indices));
         problem_type_sorted := (case_scrutinee_sorting wfΣ v_declared hl) |}).
       destruct (later qS (scrutinee qS ltac:(unfold case_scrutinee_component;
-        destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity))) as [scrutinees|];
-        [|exact case_fallback].
+        destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity)))
+        as [scrutinees|e no];
+        [|exact (match refute_neutral_case v_einfo hr neutral
+            (case_scrutinee wfΣ v_declared hl) no with
+          | Some refutation => ConvError (original_error
+              (tCase v_ci v_p v_c v_brs) (tCase v_ci' v_p' v_c' v_brs') e) refutation
+          | None => case_fallback
+          end)].
       pose (qR := {| problem_context := Γ ,,, case_predicate_context v_ci.(ci_ind) v_md v_id v_p;
         problem_left := v_p.(preturn); problem_right := v_p'.(preturn);
         problem_type := tSort v_p.(psort); problem_sort := Sort.super v_p.(psort);
@@ -4663,8 +4750,14 @@ Proof.
             indices));
         problem_type_sorted := (case_scrutinee_sorting wfΣ v_declared hl) |}).
       destruct (later qS (scrutinee qS ltac:(unfold case_scrutinee_component;
-        destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity))) as [scrutinees|];
-        [|exact case_fallback].
+        destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity)))
+        as [scrutinees|e no];
+        [|exact (match refute_neutral_case v_einfo hr neutral
+            (case_scrutinee wfΣ v_declared hl) no with
+          | Some refutation => ConvError (original_error
+              (tCase v_ci v_p v_c v_brs) (tCase v_ci' v_p' v_c' v_brs') e) refutation
+          | None => case_fallback
+          end)].
       pose (qR := {| problem_context := Γ ,,, case_predicate_context v_ci.(ci_ind) v_md v_id v_p;
         problem_left := v_p.(preturn); problem_right := v_p'.(preturn);
         problem_type := tSort v_p.(psort); problem_sort := Sort.super v_p.(psort);
@@ -4717,8 +4810,14 @@ Proof.
             indices));
         problem_type_sorted := (case_scrutinee_sorting wfΣ v_declared hl) |}).
       destruct (later qS (scrutinee qS ltac:(unfold case_scrutinee_component;
-        destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity))) as [scrutinees|];
-        [|exact case_fallback].
+        destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity)))
+        as [scrutinees|e no];
+        [|exact (match refute_neutral_case v_einfo hr neutral
+            (case_scrutinee wfΣ v_declared hl) no with
+          | Some refutation => ConvError (original_error
+              (tCase v_ci v_p v_c v_brs) (tCase v_ci' v_p' v_c' v_brs') e) refutation
+          | None => case_fallback
+          end)].
       pose (qR := {| problem_context := Γ ,,, case_predicate_context v_ci.(ci_ind) v_md v_id v_p;
         problem_left := v_p.(preturn); problem_right := v_p'.(preturn);
         problem_type := tSort v_p.(psort); problem_sort := Sort.super v_p.(psort);
@@ -4762,7 +4861,13 @@ Proof.
       problem_right_typed := proj_right_scrutinee wfΣ v_family v_einst v_declared hl hr
         (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk);
       problem_type_sorted := proj_scrutinee_sorting wfΣ v_declared hl |}).
-    destruct (later q (select q eq_refl)) as [scrutinees|e no]; [|exact fallback].
+    destruct (later q (select q eq_refl)) as [scrutinees|e no];
+      [|exact (match refute_neutral_proj v_family hr neutral no with
+        | Some refutation => ConvError (original_error
+            (tProj v_pj v_inst v_pars v_ps v_c)
+            (tProj v_pj' v_inst' v_pars' v_ps' v_c') e) refutation
+        | None => fallback
+        end)].
     exact (ConvSuccess (proj_conversion wfΣ v_family v_einst v_declared hl hr v_sorts v_ws'
       (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk) scrutinees)).
 

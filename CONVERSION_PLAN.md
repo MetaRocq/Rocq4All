@@ -704,6 +704,28 @@ whose sort is relevant) and the right side has been recognized as neutral as
 the left one already was. Both arms of the retained application congruence
 report that refutation in place of declining.
 
+A neutral match and a neutral projection carry the same argument. The
+agreement's case for a match hands back the scrutinee conversion at the left
+predicate's parameters with SOME indices, which `conv_retarget` reads at the
+type the view compares at; for a projection it hands it back at the node's own
+stored instance and parameters, with no retargeting. So
+`neutral_case_scrutinee` and `neutral_proj_scrutinee` refute the node from a
+refuted scrutinee, and all four scrutinee arms, the three case routes and the
+projection, report that instead of declining. A test rejects two neutral
+matches whose scrutinees are `f true` and `f false`, which is the previous
+propagation feeding this one.
+
+The projection half is sound but not reachable today, and the reason is worth
+recording: a projection's scrutinee lives at a RECORD type, and a record type
+is not `declarative_positive_type`, because eta relates a neutral there to a
+constructor. So nothing in the current toolkit can refute a projection's
+scrutinee, and no test exercises that arm. What would unlock it is neutral
+no-confusion, two neutrals with different heads, which
+`declarative_neutral_injectivity_no_confusion` already proves at a positive
+type; it would also be the most common rejection in a checker. It does not
+extend to record types either, so the projection arm waits on a refutation
+that holds under eta.
+
 Each of the three propagations was named by the same measurement, and each one
 closed the example the previous step exposed: the bare constructor pair, then
 the two constant functions, then `f true` against `f false`. Three tests with
