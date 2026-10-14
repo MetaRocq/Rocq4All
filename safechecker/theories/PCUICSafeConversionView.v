@@ -35,55 +35,6 @@ Module C := TypingCertificates.
 Section Views.
 Context {cf : checker_flags} {Σ : global_env_ext}.
 
-(** The nonproof normalization constructor exposes a weak-head reduction and
-    leaves a deep normalization certificate at its weak-head endpoint. *)
-Lemma deep_normal_head_certificate {Γ t n A nA s}
-    (normal : deep_normal Σ Γ t n A nA s)
-    (nonproof : Sort.is_sprop s = false) :
-    {u : term & whred Σ Γ t u * whnf Σ Γ u *
-      {A' : term & deep_normal_whnf Σ Γ u n A' nA s}}.
-Proof.
-  unfold deep_normal in normal. depelim normal; [|discriminate nonproof].
-  match goal with
-  | h : normal_derivation Σ (nj_red_term _ _ _ _ _) |- _ =>
-      depelim h
-  end.
-  exists t'. split; [split; [exact normal2_1|exact normal2_2]|].
-  exists A'. exact normal3.
-Defined.
-
-(** Determinism and the impossibility of stepping from a weak-head normal
-    form turn any certified terminating path into accessibility for every
-    computational weak-head step from its source. *)
-Definition weak_head_accessibility_statement (j : normalization_judgment) :
-    Type :=
-  match j with
-  | nj_red Γ t u => whnf Σ Γ u ->
-      Acc (fun x y => inhabited (whred1 Σ Γ y x)) t
-  | _ => unit
-  end.
-
-Lemma normal_derivation_weak_head_accessible (wfΣ : wf Σ) j
-    (h : normal_derivation Σ j) : weak_head_accessibility_statement j.
-Proof.
-  induction h; cbn [weak_head_accessibility_statement] in *; try exact tt.
-  - intro normal. constructor. intros successor [step].
-    exfalso. exact (PCUICDeepNormalDeterminism.deep_whnf_nostep wfΣ normal step).
-  - intro normal. constructor. intros successor [step].
-    pose proof (PCUICDeepNormalDeterminism.weak_head_step_unique
-      wfΣ _ _ _ _ h1 step) as same.
-    subst successor. exact (IHh2 normal).
-Qed.
-
-Lemma deep_normal_weak_head_accessible (wfΣ : wf Σ) {Γ t n A nA s}
-    (normal : deep_normal Σ Γ t n A nA s)
-    (nonproof : Sort.is_sprop s = false) :
-    Acc (fun x y => inhabited (whred1 Σ Γ y x)) t.
-Proof.
-  destruct (deep_normal_head_certificate normal nonproof)
-    as [u [[red head] [A' deep]]].
-  exact (normal_derivation_weak_head_accessible wfΣ _ red head).
-Qed.
 
 (** The same accessibility can be obtained from the assumed certified
     normalization, without calling the computational normalizer. *)
@@ -232,19 +183,6 @@ Definition shallow_frame_choice (frame : shallow_frame) : choice :=
   | ShallowCase _ _ _ => case_c
   end.
 
-Lemma shallow_frame_focus_valid frame t :
-  validpos (plug_frame frame t) [shallow_frame_choice frame] = true.
-Proof. destruct frame; reflexivity. Qed.
-
-Lemma shallow_frame_focus_atpos frame t :
-  atpos (plug_frame frame t) [shallow_frame_choice frame] = t.
-Proof. destruct frame; reflexivity. Qed.
-
-Lemma shallow_frame_focus_below_root frame t :
-  posR (exist [shallow_frame_choice frame]
-    (shallow_frame_focus_valid frame t)) (root_pos (plug_frame frame t)).
-Proof. apply immediate_child_posR. Qed.
-
 Fixpoint plug_frames (frames : list shallow_frame) (t : term) : term :=
   match frames with
   | [] => t
@@ -256,33 +194,6 @@ Fixpoint shallow_frames_position (frames : list shallow_frame) : position :=
   | [] => []
   | frame :: rest => shallow_frames_position rest ++ [shallow_frame_choice frame]
   end.
-
-Lemma shallow_frames_focus_atpos frames t :
-  atpos (plug_frames frames t) (shallow_frames_position frames) = t.
-Proof.
-  induction frames as [|frame rest ih] in t |- *; cbn; [reflexivity|].
-  rewrite poscat_atpos, ih. exact (shallow_frame_focus_atpos frame t).
-Qed.
-
-Lemma shallow_frames_focus_valid frames t :
-  validpos (plug_frames frames t) (shallow_frames_position frames) = true.
-Proof.
-  induction frames as [|frame rest ih] in t |- *; cbn; [reflexivity|].
-  apply poscat_valid.
-  - exact (ih (plug_frame frame t)).
-  - rewrite shallow_frames_focus_atpos.
-    exact (shallow_frame_focus_valid frame t).
-Qed.
-
-Lemma shallow_frames_focus_below_root frame rest t :
-  posR
-    (exist (shallow_frames_position (frame :: rest))
-      (shallow_frames_focus_valid (frame :: rest) t))
-    (root_pos (plug_frames (frame :: rest) t)).
-Proof.
-  unfold posR. cbn.
-  destruct (shallow_frames_position rest); constructor.
-Qed.
 
 Definition lift_frame_step Γ (frame : shallow_frame) {t u}
     (h : shallow_step Γ t u) :
@@ -779,14 +690,6 @@ Definition congruence_view Γ A t u : conversion_view Γ A t u :=
     components are not the node's: the pair may be any two terms. *)
 (** Against one constructor, eta exposes projections that reduce by iota.
     For a record with no fields, eta also settles two stuck values directly. *)
-(** Eta exposes case and recursive heads at function types. Applications keep
-    these signals while eta consumes the result's products; neutral head
-    comparison itself does not restart eta. *)
-Definition case_side (t : term) : bool :=
-  match head t with tCase _ _ _ _ => true | _ => false end.
-
-Definition recursive_side (t : term) : bool :=
-  match head t with tFix _ _ | tCoFix _ _ => true | _ => false end.
 
 Definition record_side (v : term) : bool :=
   match v with tConstruct _ _ _ _ => true | _ => false end.
@@ -1041,11 +944,6 @@ Proof.
     (certified_weak_head_accessible_sq (sq typed) sorted nonproof)).
 Qed.
 
-Definition transparent_typed_head_accessible Γ A s
-    (sorted : ∥ typing Σ Γ A (tSort s) ∥)
-    (nonproof : Sort.is_sprop s = false) t :
-    Acc (typed_head_step_rel Γ A) t :=
-  Acc_intro_generator 1000 (typed_head_well_founded Γ A s sorted nonproof) t.
 
 (** Retain the caller's translated terms in error reports after head reduction. *)
 Definition original_error t u (e : conversion_error) : conversion_error :=
@@ -1593,7 +1491,6 @@ Proof.
     exact (sq (existT _ (_ :: typs) (All3_cons cmp r))).
 Defined.
 End CaseBranchesParams.
-
 
 Definition typed_view_comparator : Type :=
   forall Γ t u A s, ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u A ∥ ->
@@ -3913,52 +3810,6 @@ Definition shape_rejection_error (t u : term) : conversion_error :=
   {| error_left := trans t; error_right := trans u;
      error_left_normal := nfNil; error_right_normal := nfNil |}.
 
-Lemma distinct_neutral_shapes_refuted {Γ x y T}
-    (positive : declarative_positive_type Σ Γ T)
-    (neutral : ∥ C.whne Σ Γ x ∥) (neutral' : ∥ C.whne Σ Γ y ∥)
-    (different : declarative_neutral_head x <> declarative_neutral_head y) :
-  ∥ cumulSpec0 typing Σ Γ Conv x y T ∥ -> False.
-Proof.
-  intro converted.
-  pose proof hComparison as injective. destruct injective as [injective].
-  destruct neutral as [neutral]. destruct neutral' as [neutral'].
-  destruct converted as [converted].
-  exact (different (declarative_neutral_injectivity_no_confusion
-    (comparison_neutral_injectivity injective) positive neutral neutral' converted)).
-Qed.
-
-Lemma distinct_variables_refuted {Γ i j T}
-    (positive : declarative_positive_type Σ Γ T)
-    (neutral : ∥ C.whne Σ Γ (tRel i) ∥) (neutral' : ∥ C.whne Σ Γ (tRel j) ∥)
-    (different : i <> j) :
-  ∥ cumulSpec0 typing Σ Γ Conv (tRel i) (tRel j) T ∥ -> False.
-Proof.
-  intro converted.
-  pose proof hComparison as injective. destruct injective as [injective].
-  destruct neutral as [neutral]. destruct neutral' as [neutral'].
-  destruct converted as [converted].
-  pose proof (declarative_neutral_rel_left (declarative_neutral_injectivity
-    (comparison_neutral_injectivity injective) Γ _ _ T positive
-    neutral neutral' converted)) as same.
-  injection same as same. exact (different (eq_sym same)).
-Qed.
-
-Lemma distinct_constants_refuted {Γ c c' u u' T}
-    (positive : declarative_positive_type Σ Γ T)
-    (neutral : ∥ C.whne Σ Γ (tConst c u) ∥)
-    (neutral' : ∥ C.whne Σ Γ (tConst c' u') ∥)
-    (different : c <> c') :
-  ∥ cumulSpec0 typing Σ Γ Conv (tConst c u) (tConst c' u') T ∥ -> False.
-Proof.
-  intro converted.
-  pose proof hComparison as injective. destruct injective as [injective].
-  destruct neutral as [neutral]. destruct neutral' as [neutral'].
-  destruct converted as [converted].
-  destruct (declarative_neutral_const_left (declarative_neutral_injectivity
-    (comparison_neutral_injectivity injective) Γ _ _ T positive
-    neutral neutral' converted)) as [u'' [same _]].
-  injection same as samename. exact (different (eq_sym samename)).
-Qed.
 
 (** Agreement follows application heads and projection scrutinees. This
     rejects incompatible neutral spines at a positive result type, even when
@@ -4012,57 +3863,6 @@ Proof.
     incompatible_neutral_heads_refuted positive neutral neutral' classes)).
 Defined.
 
-Definition reject_distinct_variables {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
-    (hr : ∥ typing Σ Γ u A ∥) :
-    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
-Proof.
-  destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
-  destruct t as [i|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
-    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
-  all: tryif lazymatch type of hl with
-    | ∥ typing _ _ (tRel _) _ ∥ => idtac
-    | _ => fail
-    end then idtac else exact None.
-  destruct u as [j|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
-    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
-  all: tryif lazymatch type of hr with
-    | ∥ typing _ _ (tRel _) _ ∥ => idtac
-    | _ => fail
-    end then idtac else exact None.
-  destruct (eqb i j) eqn:same; [exact None|].
-  destruct (retained_neutral_head_typed (tRel i) hl) as [neutral|]; [|exact None].
-  destruct (retained_neutral_head_typed (tRel j) hr) as [neutral'|]; [|exact None].
-  exact (Some ({| error_left := trans (tRel i); error_right := trans (tRel j);
-      error_left_normal := nfRel i; error_right_normal := nfRel j |},
-    distinct_variables_refuted positive neutral neutral' (eqb_false_neq _ _ same))).
-Defined.
-
-Definition reject_distinct_constants {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
-    (hr : ∥ typing Σ Γ u A ∥) :
-    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
-Proof.
-  destruct (decide_positive_type Γ A) as [positive|]; [|exact None].
-  destruct t as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|c inst
-    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
-  all: tryif lazymatch type of hl with
-    | ∥ typing _ _ (tConst _ _) _ ∥ => idtac
-    | _ => fail
-    end then idtac else exact None.
-  destruct u as [?|?|? ?|?|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|c' inst'
-    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
-  all: tryif lazymatch type of hr with
-    | ∥ typing _ _ (tConst _ _) _ ∥ => idtac
-    | _ => fail
-    end then idtac else exact None.
-  destruct (eqb c c') eqn:same; [exact None|].
-  destruct (retained_neutral_head_typed (tConst c inst) hl) as [neutral|]; [|exact None].
-  destruct (retained_neutral_head_typed (tConst c' inst') hr) as [neutral'|]; [|exact None].
-  exact (Some ({| error_left := trans (tConst c inst);
-      error_right := trans (tConst c' inst');
-      error_left_normal := nfConst c (normal_instance inst);
-      error_right_normal := nfConst c' (normal_instance inst') |},
-    distinct_constants_refuted positive neutral neutral' (eqb_false_neq _ _ same))).
-Defined.
 
 (** *** Two type formers that cannot agree
 
@@ -4138,23 +3938,11 @@ Proof.
     disagreeing_type_formers_refuted different hl hr)).
 Defined.
 
-Definition reject_distinct_neutrals {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
-    (hr : ∥ typing Σ Γ u A ∥) :
-    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)) :=
-  match reject_distinct_neutral_shapes hl hr with
-  | Some refuted => Some refuted
-  | None =>
-      match reject_distinct_variables hl hr with
-      | Some refuted => Some refuted
-      | None => reject_distinct_constants hl hr
-      end
-  end.
-
 (** Both halves of no-confusion, neutral heads and type formers. *)
 Definition reject_incompatible_heads {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
     (hr : ∥ typing Σ Γ u A ∥) :
     option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)) :=
-  match reject_distinct_neutrals hl hr with
+  match reject_distinct_neutral_shapes hl hr with
   | Some refuted => Some refuted
   | None => reject_disagreeing_types hl hr
   end.
