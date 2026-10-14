@@ -1765,7 +1765,7 @@ Proof.
           (fun _ _ _ d => d.1)) walk))).
   - (* congruence: walk the two constructor nodes' arguments *)
     subst t u.
-      destruct (isconv_telescope Γ
+      destruct (isconv_telescope_result Γ
         (fun a b B sB ha hb hBs =>
            compare _ _ _ _ _ ha hb hBs)
         (List.rev (cstr_telescope ind md cd inst)) args args'
@@ -1773,11 +1773,17 @@ Proof.
         (map_squash snd (construct_node_data wfΣ declared ht))
         (ctx_inst_move (f_equal (@List.rev context_decl) (eq_sym telescopes))
            (map_squash snd (construct_right_data wfΣ family index declared hu))))
-        as [walk|];
-        [|exact (deep _ _ _ _ _ ht hu hAs)].
-      exact (ConvSuccess
+        as [[walk|e no]|]; [| |exact (deep _ _ _ _ _ ht hu hAs)].
+    + exact (ConvSuccess
         (construct_conversion wfΣ family index declared ht hu instances (map_squash (fun w => cumul_ctx_inst_impl w
           (fun _ _ _ d => d.1)) walk))).
+    + destruct (eta_record id) eqn:nonrecord; [exact (deep _ _ _ _ _ ht hu hAs)|].
+      destruct (Sort.is_sprop s) eqn:nonproof; [exact (deep _ _ _ _ _ ht hu hAs)|].
+      refine (ConvError (original_error
+        (tConstruct ind k inst args) (tConstruct ind' k' inst' args') e) _).
+      intro converted. apply no.
+      exact (construct_arguments_conversion_inverse wfΣ hInj hNorm hComparison
+        family index declared nonrecord nonproof ht hu hAs converted).
   - (* congruence: the two lets' definitions, rather than a step that would
        copy them into every occurrence of the bound variable *)
     subst t u.
@@ -5179,7 +5185,7 @@ Proof.
       (tConstruct v_ind' v_k' v_inst' v_args') e) _).
     intro converted. apply no.
     exact (construct_arguments_conversion_inverse wfΣ hInj hNorm hComparison
-      family v_family v_index v_declared nonrecord nonproof hl hr hAs converted).
+      v_family v_index v_declared nonrecord nonproof hl hr hAs converted).
 Defined.
 
 (** Motive applications expose beta and zeta redexes in the assigned type.

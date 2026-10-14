@@ -7,11 +7,13 @@
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
-  PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICConversionBoundary.
+  PCUICGlobalEnv PCUICWfUniverses PCUICCtxInst PCUICConversionBoundary
+  PCUICAnnotatedTypingBoundary.
 From MetaRocq.PCUIC.Typing Require Import PCUICWeakeningEnvTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
   PCUICNormalInjectivity PCUICNormalComplete PCUICNormalSound
-  PCUICNormalComparisonSteps PCUICNormalComparisonInduction PCUICComputationalNormalSound.
+  PCUICNormalComparisonSteps PCUICNormalComparisonInduction PCUICComputationalNormalSound
+  PCUICConstructorObserver.
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -24,41 +26,42 @@ Context {cf : checker_flags} {Σ : global_env_ext}
   (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
 
 Lemma construct_arguments_conversion_inverse
-    {Γ ind ind' k k' inst inst' args args' md id cd result_ind result_inst params s}
-    (result_family : result_ind = ind) (family : ind' = ind) (index : k' = k)
+    {Γ ind ind' k k' inst inst' args args' md id cd A s}
+    (family : ind' = ind) (index : k' = k)
     (declared : declared_constructor Σ (ind, k) md id cd)
     (nonrecord : eta_record id = false) (nonproof : Sort.is_sprop s = false)
-    (hl : ∥ typing Σ Γ (tConstruct ind k inst args) (tInd result_ind result_inst params) ∥)
-    (hr : ∥ typing Σ Γ (tConstruct ind' k' inst' args') (tInd result_ind result_inst params) ∥)
-    (sorted : ∥ typing Σ Γ (tInd result_ind result_inst params) (tSort s) ∥)
+    (hl : ∥ typing Σ Γ (tConstruct ind k inst args) A ∥)
+    (hr : ∥ typing Σ Γ (tConstruct ind' k' inst' args') A ∥)
+    (sorted : ∥ typing Σ Γ A (tSort s) ∥)
     (converted : ∥ cumulSpec0 typing Σ Γ Conv
       (tConstruct ind k inst args) (tConstruct ind' k' inst' args')
-      (tInd result_ind result_inst params) ∥) :
+      A ∥) :
     ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
       (List.rev (cstr_telescope ind md cd inst)) ∥.
 Proof.
-  subst result_ind ind' k'.
+  subst ind' k'.
   destruct wfΣ as [wellformed]. destruct hInj as [injective].
   destruct hNorm as [normalizes]. destruct hComparison as [comparison].
   destruct hl as [hl]. destruct hr as [hr]. destruct sorted as [sorted].
   destruct converted as [converted].
-  pose proof (ComputationalSoundness.annotated_ind_node_sort wellformed (proj1 declared) sorted)
-    as principal.
-  pose proof (PCUICConversionBoundary.compare_sort_relevance
-    (sort_of_type_unique wellformed normalizes injective principal sorted)) as same_relevance.
-  rewrite relevance_subst_eq in same_relevance.
+  assert (source_relevant : is_relevant typing Σ Γ A).
+  { exists s. split; [exact sorted|].
+    destruct s; cbn in nonproof |- *; congruence. }
   assert (relevant : id.(ind_relevance) = Relevant).
-  { pose proof (ind_relevance_compat (on_declared_inductive (proj1 declared)).2) as compatible.
-    destruct s; cbn in nonproof; try discriminate;
-      destruct id.(ind_sort), id.(ind_relevance);
-      cbv [relevance_of_family Sort.to_family] in same_relevance, compatible; congruence. }
+  { destruct id.(ind_relevance) eqn:relevance; [reflexivity|].
+    exfalso.
+    destruct (constructor_at_parameterized_family (wfΣ := wellformed) declared hl)
+      as [_ [_ principal]].
+    destruct (annotated_typing_boundary (wfΣ := wellformed) principal) as [sp typed_family].
+    exact (term_relevance_unique wellformed normalizes injective hl principal source_relevant
+      (ComputationalSoundness.annotated_ind_is_irrelevant wellformed
+        (proj1 declared) relevance typed_family)). }
   assert (pairs : All2 (fun a b => ∑ T, cumulSpec0 typing Σ Γ Conv a b T) args args').
   { destruct (isCoFinite md.(ind_finite)) eqn:finite.
     - refine (coinductive_constructor_arguments Σ
         (comparison_coinductive_constructor_injectivity comparison)
         Γ ind k k inst inst' args args' md id cd _ declared finite nonrecord _ converted).2.
-      exists s. split; [exact sorted|].
-      destruct s; cbn in nonproof |- *; congruence.
+      exact source_relevant.
     - pose proof (declared_finite_relevant_constructor_observer_ready wellformed
         declared relevant finite) as ready.
       destruct (constructor_observer_ready_spec md id ready) as [_ [_ [allowed|prop]]].

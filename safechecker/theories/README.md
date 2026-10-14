@@ -145,14 +145,16 @@ implies conversion of their argument telescopes. Finite families use case
 observers, including the Prop observer for restricted elimination; nonrecord
 coinductive families use the coinductive component of the existing injectivity
 hypothesis. Retyping each argument conversion at the left telescope's type
-handles dependent fields and let declarations. The retained constructor walk
-therefore returns a field refutation directly. The structural driver's
-constructor walk still uses the success-only adapter because it does not
-expose the inductive result type required by this inverse.
+handles dependent fields and let declarations. The inverse accepts an arbitrary
+assigned type: principal constructor typing and relevance uniqueness recover
+the declaration's relevance. Both the retained and structural constructor
+walks therefore return a field refutation directly for nonrecord families
+outside SProp.
 [`PCUICConstructorComparisonTests.v`](PCUICConstructorComparisonTests.v)
 checks rejection for finite, coinductive and restricted Prop families,
-dependent fields and let declarations, preservation of error inputs, and
-acceptance after zeta reduction, with an abstract normalization backend.
+dependent fields and let declarations, comparison at a let-bound type alias,
+preservation of error inputs, and acceptance after zeta reduction, with an
+abstract normalization backend.
 
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
