@@ -319,6 +319,30 @@ Proof.
   exact inv.1.
 Qed.
 
+(** Product injectivity also applies when the caller assigns a type convertible
+    to the product's principal sort. *)
+Definition prod_components_conversion_inverse {Γ na na' sA sA' sB sB' A A' B B' T}
+    (ht : ∥ typing Σ Γ (tProd na sA sB A B) T ∥)
+    (hu : ∥ typing Σ Γ (tProd na' sA' sB' A' B') T ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv
+      (tProd na sA sB A B) (tProd na' sA' sB' A' B') T ∥) :
+    (∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ∥) *
+    (∥ cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ∥).
+Proof.
+  assert (components : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sA) ×
+    cumulSpec0 typing Σ (Γ ,, vass na sA A) Conv B B' (tSort sB) ∥).
+  { destruct wfΣ as [w], hInj as [injective], ht as [ht], hu as [hu], converted as [converted].
+    pose proof (left := inversion_tProd (wfΣ := w) ht).
+    pose proof (right := inversion_tProd (wfΣ := w) hu).
+    pose proof (principal := type_Prod Σ Γ na A B sA sB left.1 left.2).
+    pose proof (principal' := type_Prod Σ Γ na' A' B' sA' sB' right.1 right.2).
+    pose proof (parts := property1_product_injective injective Γ na na' sA sA' sB sB'
+      A A' B B' _ _ _ principal principal' (conversion_retype w converted principal)).
+    exact (sq parts.2.2.2.2.2).
+  }
+  split; destruct components as [parts]; apply sq; exact parts.1 || exact parts.2.
+Qed.
+
 (** ** Projection of a constructor
 
     The one reduction the shallow step relation cannot carry. A [shallow_step]
@@ -2025,6 +2049,39 @@ Proof.
   apply sq. split.
   - rw econtext. exact (eq_context_upto_names_refl _).
   - rw -(case_branch_context_eq ec). exact c.
+Qed.
+
+(** Read a declarative branch comparison at the type used by its typing
+    certificate. The comparison's existential type need not be canonical. *)
+Definition branch_body_conversion_inverse
+    {Γ ci md id p ps ptm i cdecl br br' ty}
+    (judge : ∥ branch_judgement Γ ci md id p ps ptm i cdecl br ∥)
+    (converted : ∥ cumul_branch
+      (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p br br' ty ∥) :
+    ∥ cumulSpec0 typing Σ
+      (Γ ,,, (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).1) Conv
+      br.(bbody) br'.(bbody)
+      (case_branch_type ci.(ci_ind) md id p br ptm i cdecl).2 ∥.
+Proof.
+  destruct wfΣ as [w].
+  destruct (branch_body_typing judge).1 as [typed].
+  destruct (branch_body_typing judge).2.2 as [alpha].
+  destruct converted as [[_ converted]]. apply sq.
+  rw -(case_branch_context_eq alpha) in converted.
+  exact (conversion_retype w converted typed).
+Qed.
+
+Definition branch_comparisons_cons_inverse {Γ p br br' brs brs'}
+    (converted : ∥ ∑ typs, cumul_branches
+      (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B)
+      Γ p (br :: brs) (br' :: brs') typs ∥) :
+    (∥ ∑ ty, cumul_branch
+      (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p br br' ty ∥) ×
+    (∥ ∑ typs, cumul_branches
+      (fun Ξ x y B => cumulSpec0 typing Σ Ξ Conv x y B) Γ p brs brs' typs ∥).
+Proof.
+  destruct converted as [[typs converted]]. depelim converted.
+  split; apply sq; eexists; eassumption.
 Qed.
 
 (** ** Matches, where only the scrutinee differs

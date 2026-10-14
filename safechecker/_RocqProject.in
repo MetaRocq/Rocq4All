@@ -19,6 +19,7 @@ theories/PCUICCertifiedComparisonOrderTests.v
 theories/PCUICSafeConversionView.v
 theories/PCUICSafeConversionViewTests.v
 theories/PCUICConstructorComparisonTests.v
+theories/PCUICComponentRefutationTests.v
 theories/PCUICGlobalTelescopeClosure.v
 theories/TemplateBidirectional.v
 theories/TemplateBidirectionalTests.v

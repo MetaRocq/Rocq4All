@@ -157,19 +157,44 @@ preservation of error inputs, and acceptance after zeta reduction, with an
 abstract normalization backend.
 
 Both drivers propagate refutations through inductive arguments, neutral
-application heads and arguments, case parameters and scrutinees, and projection
-parameters and scrutinees. Inductive argument injectivity accepts arbitrary
-assigned types by retyping at the node's principal sort. Neutral refutations
+application domains, codomains, heads and arguments, case parameters, scrutinees,
+returns and branches, and projection parameters and scrutinees. Inductive
+argument injectivity accepts arbitrary assigned types by retyping at the node's principal sort. Neutral refutations
 require the existing neutrality and positive-type checks; otherwise the driver
 uses its complete fallback. Structural tests cover both parameter-changing case
 routes and comparison of inductive nodes at a let-bound type alias.
-Failed application annotations, product components, case motives and branches,
-and structural fix/cofix definitions still use the complete fallback.
+Product domain and codomain failures propagate through `Property1`, including
+dependent codomains in the left binder context and arbitrary assigned types.
+Both recursive block walks preserve failures in declared types and bodies,
+including failures after a successful prefix. Recursive application prefixes
+carry refutations of declarative head agreement; at a positive result type,
+opaque-head injectivity turns these into conversion refutations. Both drivers
+use this path for stuck fixpoint and cofixpoint spines. Bare function-typed
+blocks still need eta before that positive-type test; the retained driver
+performs this expansion. Reducing fixpoint applications and eta records keep
+their reduction and eta paths. Metadata incompatibilities that prevent a
+congruence view retain fallback.
 
-The complete comparator still answers every other
-declined pair, and a component comparison that fails still invokes it, since a
-failed component does not in general refute the pair it came from. The
-following inverse rules allow refutations to propagate. Function eta uses `eta_fun_conversion_inverse`:
+Case return comparison preserves its error and refutation. Both branch walks
+preserve failures through successful prefixes and retype declarative branch
+comparisons at the left branch's checked type. This covers parameter changes
+that move branch contexts. Type exposure also carries a refutation back to the
+original assigned type, so a branch failure is retained when its motive
+application first needs beta or zeta reduction.
+[`PCUICComponentRefutationTests.v`](PCUICComponentRefutationTests.v) checks
+application annotations, product domains and dependent codomains, dependent
+returns, later branch failures, parameter changes, error inputs and VM
+computation with an abstract normalizer. Recursive tests cover first and later
+bodies, unused declaration type changes, multiple application prefixes, spine
+arguments, and function eta. A reducing application with different domain
+annotations remains accepted. The concrete backend tests also check that a
+differing unused case branch does not cause rejection. A concrete head-reduction
+test shows that reducing fixpoint applications with different unused definitions
+reach the same constructor; the opaque-head recognizer declines those redexes.
+
+The complete comparator answers declined pairs and component failures for
+which the view has no applicable inverse rule. Function eta uses
+`eta_fun_conversion_inverse`:
 weakening and application congruence carry conversion to the fresh-variable
 applications. Record eta uses `record_eta_conversion_walk_inverse`: projection
 congruence carries conversion to the constructor telescope, including dependent
@@ -187,9 +212,9 @@ conversions out of the declarative agreement that
 with a relevant sort. So a refuted head or argument refutes the application,
 and a refuted scrutinee refutes the match or the projection. A recursive block: the agreement hands
 back the whole `cumul_mfixpoint` relation, so a refuted declared type or body
-refutes the pair; both retained walks report a refutation of the relation over
-the definitions they have left, and `compare_recursive_spine` carries the bare
-head's out. A cofixpoint reaches the assumption through `doh_cofix`, the
+refutes the pair. The shared block walk reports a refutation of the block
+relation, and `compare_recursive_spine` carries the head-agreement refutation
+through its application prefixes before the positive-type check. A cofixpoint reaches the assumption through `doh_cofix`, the
 opaque head, since a cofixpoint is a value rather than a neutral.
 
 `neutral_heads_eqb` follows application heads and projection scrutinees;
