@@ -209,6 +209,33 @@ Example distinct_neutral_arguments_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+Example structural_distinct_neutral_arguments_rejected_without_normalization
+    (ht : ∥ typing norm_environment backend_neutral_context
+      (backend_neutral_application norm_true) norm_B ∥)
+    (hu : ∥ typing norm_environment backend_neutral_context
+      (backend_neutral_application norm_false) norm_B ∥)
+    (hAs : ∥ typing norm_environment backend_neutral_context norm_B
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_application_error_retains_inputs
+    (ht : ∥ typing norm_environment backend_neutral_context
+      (backend_neutral_application norm_true) norm_B ∥)
+    (hu : ∥ typing norm_environment backend_neutral_context
+      (backend_neutral_application norm_false) norm_B ∥)
+    (hAs : ∥ typing norm_environment backend_neutral_context norm_B
+      (tSort Sort.type0) ∥) :
+  (match isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs with
+   | ConvSuccess _ => None
+   | ConvError e _ => Some (e.(error_left), e.(error_right))
+   end) = Some
+     (PCUICToTemplate.trans (backend_neutral_application norm_true),
+      PCUICToTemplate.trans (backend_neutral_application norm_false)).
+Proof. reflexivity. Qed.
+
 (** A match on a refuted scrutinee. Both nodes are neutral, because a stuck
     scrutinee is what keeps the match from reducing, and at a positive result
     type the agreement hands back the scrutinee conversion, so the refutation
@@ -225,6 +252,17 @@ Example distinct_case_scrutinees_rejected_without_normalization
       (tSort Sort.type0) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison
     normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_distinct_case_scrutinees_rejected_without_normalization
+    (ht : ∥ typing norm_environment backend_neutral_context
+      (reject_case_on (backend_neutral_application norm_true)) norm_B ∥)
+    (hu : ∥ typing norm_environment backend_neutral_context
+      (reject_case_on (backend_neutral_application norm_false)) norm_B ∥)
+    (hAs : ∥ typing norm_environment backend_neutral_context norm_B
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
 (** Two different variables at a positive type. The agreement that
@@ -350,6 +388,16 @@ Example neutral_records_rejected_by_eta_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+Example structural_application_heads_rejected_without_normalization
+    (ht : ∥ typing norm_environment eta_function_context
+      (tApp norm_name Sort.type0 Sort.type0 norm_B norm_B (tRel 0) norm_true) norm_B ∥)
+    (hu : ∥ typing norm_environment eta_function_context
+      (tApp norm_name Sort.type0 Sort.type0 norm_B norm_B (tRel 1) norm_true) norm_B ∥)
+    (hAs : ∥ typing norm_environment eta_function_context norm_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 Example neutral_functions_rejected_by_eta_without_normalization
     (ht : ∥ typing norm_environment eta_function_context (tRel 0) backend_function_type ∥)
     (hu : ∥ typing norm_environment eta_function_context (tRel 1) backend_function_type ∥)
@@ -367,6 +415,16 @@ Example projections_of_distinct_records_rejected_without_normalization
     (hAs : ∥ typing norm_environment eta_record_context norm_B (tSort Sort.type0) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison
     normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_projections_of_distinct_records_rejected_without_normalization
+    (ht : ∥ typing norm_environment eta_record_context
+      (tProj norm_projection [] [] Sort.type0 (tRel 0)) norm_B ∥)
+    (hu : ∥ typing norm_environment eta_record_context
+      (tProj norm_projection [] [] Sort.type0 (tRel 1)) norm_B ∥)
+    (hAs : ∥ typing norm_environment eta_record_context norm_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison
+    normalize _ _ _ _ _ ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
 Definition eta_record_value field := tConstruct norm_pair 0 [] [field].

@@ -156,6 +156,16 @@ dependent fields and let declarations, comparison at a let-bound type alias,
 preservation of error inputs, and acceptance after zeta reduction, with an
 abstract normalization backend.
 
+Both drivers propagate refutations through inductive arguments, neutral
+application heads and arguments, case parameters and scrutinees, and projection
+parameters and scrutinees. Inductive argument injectivity accepts arbitrary
+assigned types by retyping at the node's principal sort. Neutral refutations
+require the existing neutrality and positive-type checks; otherwise the driver
+uses its complete fallback. Structural tests cover both parameter-changing case
+routes and comparison of inductive nodes at a let-bound type alias.
+Failed application annotations, product components, case motives and branches,
+and structural fix/cofix definitions still use the complete fallback.
+
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
 failed component does not in general refute the pair it came from. The
@@ -167,7 +177,6 @@ fields. The structural and retained drivers share one telescope walk, which
 keeps refutations through successful prefixes and let declarations. It recurses
 on the declared telescope without fuel; a propositional support predicate
 supplies the retained driver's decrease proofs to its comparison callback.
-The success-only adapters project from the same result-producing walk.
 A refuted body or field therefore
 refutes the original functions or records in both drivers.
 A neutral application, match or projection: `neutral_app_components`,

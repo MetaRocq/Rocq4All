@@ -1749,20 +1749,23 @@ Proof.
   - exfalso. now eapply deep_whne_not_ind.
 Qed.
 
-Definition ind_node_arguments_moved {Γ ind ind' u u' args args' md id S}
+Definition ind_node_arguments_moved {Γ ind ind' u u' args args' md id A}
     (family : ind' = ind)
     (hd : declared_inductive Σ ind md id)
-    (hL : ∥ typing Σ Γ (tInd ind u args) (tSort S) ∥)
-    (hR : ∥ typing Σ Γ (tInd ind' u' args') (tSort S) ∥)
+    (hL : ∥ typing Σ Γ (tInd ind u args) A ∥)
+    (hR : ∥ typing Σ Γ (tInd ind' u' args') A ∥)
     (hconv : ∥ cumulSpec0 typing Σ Γ Conv
-      (tInd ind u args) (tInd ind' u' args') (tSort S) ∥) :
+      (tInd ind u args) (tInd ind' u' args') A ∥) :
     ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args'
         (List.rev (ind_telescope md id u)) ∥.
 Proof.
   subst ind'.
   pose proof wfΣ as wellformed. destruct wellformed as [w].
   destruct hL as [hL0]. destruct hR as [hR0]. destruct hconv as [conv].
-  destruct (ind_node_conv_walk_at w hd hL0 hR0 conv) as [plain].
+  pose proof (ComputationalSoundness.annotated_ind_node_sort w hd hL0) as principalL.
+  pose proof (ComputationalSoundness.annotated_ind_node_sort w hd hR0) as principalR.
+  destruct (ind_node_conv_walk_at w hd principalL principalR
+    (conversion_retype w conv principalL)) as [plain].
   apply sq.
   exact (cumul_ctx_inst_impl (cumul' := typed_cumul (Σ := Σ)) plain
     (fun a a' A0 cc => (cc, cumul_typing w _ Conv a a' A0 cc))).
