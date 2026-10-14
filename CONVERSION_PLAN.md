@@ -11,12 +11,12 @@ primary source for what upstream does, not recollection.
 
 ## 1. Where the cost is today
 
-`isconv_term` is three layers.
+The annotation checker's conversion path has three layers.
 
 - `isconv_term_view` tries `eq_dec t u`
   (`PCUICSafeConversionView.v`, `isconv_term_view`).
-- `isconv_view_at budget` delegates to a well-founded view loop over
-  `conversion_viewc`; the numeric argument is ignored.
+- `isconv_view_retained` delegates to a well-founded view loop over
+  `conversion_viewc`.
 - Whatever the view cannot place falls to `isconv_term`, and that one is
   `isconv_normalized left right (normalize …) (normalize …)` with
   `compare_normalizations = normal_form_eqb` on the two results
@@ -115,7 +115,6 @@ and they need the type threaded through the machine.
 The view driver no longer consumes a recursive budget. `PCUICPosition.v`
 gives positions for this fork's
 annotated nodes and proves accessibility of valid subterm positions.
-`PCUICComparisonOrder.v` supplies the positional lexicographic order.
 `PCUICCertifiedComparisonOrder.v` proves an unconditional order on retained
 normalization certificates: every recursive premise is smaller, and descent
 through several wrappers remains smaller. Contracting a head step and
@@ -612,7 +611,7 @@ at every recursive comparison. Its accessibility comes from
 reduction to a weak-head normal term with a deep-normal certificate. Step
 determinism makes every shallow step follow that terminating path. The
 transparent accessibility prefix preserves in-kernel computation without
-making its depth an algorithmic bound. A budget-zero test contracts twelve
+making its depth an algorithmic bound. A computation test contracts twelve
 nested lets without calling the deep normalizer.
 
 ### A type head the driver does not dispatch on
@@ -857,12 +856,11 @@ inputs. Empty record and empty-record-valued function acceptance guard the
 boundary of the refutation rule.
 
 **M4, shrink the fallback.** The annotation checker now uses
-`isconv_term_view_normalized`. It reduces both heads through accessibility,
+`isconv_term_view`. It reduces both heads through accessibility,
 accepts reflexivity and proof irrelevance immediately, then walks congruence
 through retained normalization premises for the connected views, with the
 structural driver for the remaining ones. This settles nested conversions
-without computing deep normal forms when the view succeeds. The optional
-`isconv_view_at` retains an ignored numeric argument for compatibility.
+without computing deep normal forms when the view succeeds.
 Congruence at an undispatched type head is retained too, once the type is
 known to be weak-head normal. In the structural fallback, complete deep
 comparison handles children whose exposed size does not decrease. Deep comparison remains part of the total
@@ -876,8 +874,8 @@ are syntactically equal; tests exercise both paths.
 
 Both views answer, with an ARBITRARY normalizer, pairs that previously reached
 the deep checker; the two examples in `PCUICSafeConversionViewTests.v`
-(`application_congruence_skips_normalization`, budget 1, and
-`function_eta_skips_normalization`, budget 2) hold by `reflexivity`, which is
+(`application_congruence_skips_normalization` and
+`function_eta_skips_normalization`) hold by `reflexivity`, which is
 the proof that no normal form was built.
 
 Three things decided themselves while writing it:
@@ -935,9 +933,9 @@ I have not inspected Lean's kernel, so I am not claiming what it does here.
 ## 5. Measure before writing code
 
 The measurements below record the earlier budgeted driver. In the current
-driver the compatibility argument is ignored; zero no longer forces deep
-comparison. Backend computation tests call the deep comparator directly. The
-annotation checker no longer carries a conversion allowance at all: the
+driver there is no numeric argument to force deep comparison. Backend
+computation tests call the deep comparator directly. The annotation checker
+no longer carries a conversion allowance at all: the
 `conversion_budget` parameter and the `res_budget` field named below have been
 removed from the elaboration layer, so the table reads as a record of the
 budgeted driver rather than of a setting that still exists.
