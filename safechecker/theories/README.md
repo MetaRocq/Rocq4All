@@ -115,11 +115,16 @@ exceptions and propagate. Eta: `eta_fun_conversion_inverse` carries a
 conversion of two functions to a conversion of their expansions, by weakening
 it under the binder and applying the application congruence to the same
 variable, so a refuted pair of bodies refutes the pair itself in both drivers.
-A neutral application: `neutral_app_components` reads the head and argument
+A neutral application, match or projection: `neutral_app_components`,
+`neutral_case_scrutinee` and `neutral_proj_scrutinee` read the component
 conversions out of the declarative agreement that
 `DeclarativeNeutralInjectivity` gives at a positive type, which
 `decide_positive_type` recognizes for a sort and for a nonrecord inductive
-with a relevant sort, so a refuted head or argument refutes the application.
+with a relevant sort. So a refuted head or argument refutes the application,
+and a refuted scrutinee refutes the match or the projection. The projection
+arm is not reachable yet: a projection's scrutinee lives at a record type,
+which is not positive because eta relates a neutral there to a constructor,
+so nothing currently refutes such a scrutinee.
 
 `isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
 `isconv_template_view_iff` prove

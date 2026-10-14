@@ -209,6 +209,24 @@ Example distinct_neutral_arguments_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+(** A match on a refuted scrutinee. Both nodes are neutral, because a stuck
+    scrutinee is what keeps the match from reducing, and at a positive result
+    type the agreement hands back the scrutinee conversion, so the refutation
+    of the two applications travels out of the match. *)
+Definition reject_case_on scrutinee :=
+  tCase norm_case_info norm_predicate scrutinee norm_branches.
+
+Example distinct_case_scrutinees_rejected_without_normalization
+    (ht : ∥ typing norm_environment backend_neutral_context
+      (reject_case_on (backend_neutral_application norm_true)) norm_B ∥)
+    (hu : ∥ typing norm_environment backend_neutral_context
+      (reject_case_on (backend_neutral_application norm_false)) norm_B ∥)
+    (hAs : ∥ typing norm_environment backend_neutral_context norm_B
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A constructor against itself is still accepted by reflexivity, so the
     rejection does not fire on an equal pair. *)
 Example equal_constructors_still_accepted :
