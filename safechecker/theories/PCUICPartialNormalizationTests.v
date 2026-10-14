@@ -259,6 +259,26 @@ Example variable_against_application_rejected_without_normalization
     normalize ht hu hAs) = false.
 Proof. reflexivity. Qed.
 
+(** Two cofixpoint blocks whose bodies are different variables. The block
+    relation that a convertible pair of blocks has carries each definition's
+    body conversion, so the walk's refutation of one body refutes the pair. A
+    stream is not a record, so its type is positive and the agreement applies. *)
+Definition reject_cofix_block body : mfixpoint :=
+  [{| dname := norm_name; dtype := norm_S; dsort := Sort.type0;
+      dbody := body; rarg := 0 |}].
+Definition reject_stream_context := [vass norm_name Sort.type0 norm_S].
+
+Example distinct_cofix_bodies_rejected_without_normalization
+    (ht : ∥ typing norm_environment reject_stream_context
+      (tCoFix (reject_cofix_block (tRel 0)) 0) norm_S ∥)
+    (hu : ∥ typing norm_environment reject_stream_context
+      (tCoFix (reject_cofix_block (tRel 1)) 0) norm_S ∥)
+    (hAs : ∥ typing norm_environment reject_stream_context norm_S
+      (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view_normalized wfΣ hInj hNorm hComparison
+    normalize ht hu hAs) = false.
+Proof. reflexivity. Qed.
+
 (** A constructor against itself is still accepted by reflexivity, so the
     rejection does not fire on an equal pair. *)
 Example equal_constructors_still_accepted :

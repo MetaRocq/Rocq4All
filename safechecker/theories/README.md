@@ -129,10 +129,18 @@ conversions out of the declarative agreement that
 `DeclarativeNeutralInjectivity` gives at a positive type, which
 `decide_positive_type` recognizes for a sort and for a nonrecord inductive
 with a relevant sort. So a refuted head or argument refutes the application,
-and a refuted scrutinee refutes the match or the projection. The projection
-arm is not reachable yet: a projection's scrutinee lives at a record type,
-which is not positive because eta relates a neutral there to a constructor,
-so nothing currently refutes such a scrutinee.
+and a refuted scrutinee refutes the match or the projection. A recursive block: the agreement hands
+back the whole `cumul_mfixpoint` relation, so a refuted declared type or body
+refutes the pair; both retained walks report a refutation of the relation over
+the definitions they have left, and `compare_recursive_spine` carries the bare
+head's out. A cofixpoint reaches the assumption through `doh_cofix`, the
+opaque head, since a cofixpoint is a value rather than a neutral.
+
+Two of those arms are not reachable yet, for the same reason. A projection's
+scrutinee lives at a record type and a fixpoint's own type is a product, and
+neither is positive, because eta relates a neutral there to a lambda or a
+constructor. So nothing currently refutes such a pair, and only the cofixpoint
+and the match arms have tests.
 
 `isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
 `isconv_template_view_iff` prove
