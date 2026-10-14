@@ -387,6 +387,17 @@ Definition component_fix_two_apply b arg := tApp component_name Sort.type0 Sort.
   (tApp component_name Sort.type0 Sort.type0 component_B component_function_type
     (tFix (component_fix_two_block b) 0) (tRel 0)) arg.
 
+Definition component_zeta_false := tLetIn component_name Sort.type0 component_false component_B
+  (tRel 0) component_B.
+Definition component_dependent_fix_context :=
+  [vass component_name Sort.type0 component_dependent_function;
+   vass component_name Sort.type0 component_dependent_function].
+Definition component_dependent_fix_block index :=
+  [component_recursive_def component_dependent_function
+    (tLambda component_name Sort.type0 Sort.type0 component_B (component_I (tRel 0))
+      (tApp component_name Sort.type0 Sort.type0 component_B (component_I (tRel 0))
+        (tRel index) (tRel 0)))].
+
 Section RecursiveRefutations.
 #[local] Existing Instance sprop_checker_flags.
 Context (wfΣ : ∥ wf component_recursive_env ∥) (hInj : ∥ Property1 component_recursive_env ∥)
@@ -618,4 +629,79 @@ Example retained_function_fix_body_refutation
     (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = false.
 Proof. reflexivity. Qed.
+
+Example structural_function_fix_body_refutation
+    (ht : ∥ typing component_recursive_env [] (tFix (component_fix_block component_false) 0)
+      component_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix (component_fix_block component_true) 0)
+      component_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_nested_function_fix_body_refutation
+    (ht : ∥ typing component_recursive_env [] (tFix (component_fix_two_block component_false) 0) component_fix_two_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix (component_fix_two_block component_true) 0) component_fix_two_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_fix_two_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_function_cofix_body_refutation
+    (ht : ∥ typing component_recursive_env [] (tCoFix (component_cofix_function_block component_false) 0) component_cofix_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tCoFix (component_cofix_function_block component_true) 0) component_cofix_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_cofix_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_dependent_function_fix_body_refutation
+    (ht : ∥ typing component_recursive_env component_dependent_fix_context (tFix (component_dependent_fix_block 2) 0) component_dependent_function ∥)
+    (hu : ∥ typing component_recursive_env component_dependent_fix_context (tFix (component_dependent_fix_block 3) 0) component_dependent_function ∥)
+    (hs : ∥ typing component_recursive_env component_dependent_fix_context component_dependent_function (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_function_fix_later_body_refutation
+    (ht : ∥ typing component_recursive_env [] (tFix (component_mutual_fix_block component_false) 0) component_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix (component_mutual_fix_block component_true) 0) component_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_function_fix_later_type_refutation
+    (ht : ∥ typing component_recursive_env [] (tFix (component_mutual_fix_block component_false) 0) component_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix component_fix_changed_type 0) component_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
+
+Example structural_function_fix_accepts_zeta
+    (ht : ∥ typing component_recursive_env [] (tFix (component_fix_block component_false) 0)
+      component_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix (component_fix_block component_zeta_false) 0)
+      component_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = true.
+Proof. reflexivity. Qed.
+
+Example structural_function_fix_refutation_preserves_inputs
+    (ht : ∥ typing component_recursive_env [] (tFix (component_fix_block component_false) 0)
+      component_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix (component_fix_block component_true) 0)
+      component_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
+  (match isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs with
+   | ConvSuccess _ => None
+   | ConvError e _ => Some (e.(error_left), e.(error_right))
+   end) = Some (PCUICToTemplate.trans (tFix (component_fix_block component_false) 0),
+               PCUICToTemplate.trans (tFix (component_fix_block component_true) 0)).
+Proof. reflexivity. Qed.
+
+Example structural_function_fix_refutation_computes_in_vm
+    (ht : ∥ typing component_recursive_env [] (tFix (component_fix_block component_false) 0)
+      component_function_type ∥)
+    (hu : ∥ typing component_recursive_env [] (tFix (component_fix_block component_true) 0)
+      component_function_type ∥)
+    (hs : ∥ typing component_recursive_env [] component_function_type (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_view_well_founded wfΣ hInj hNorm hComparison normalize _ _ _ _ _ ht hu hs) = false.
+Proof. vm_compute. reflexivity. Qed.
 End RecursiveRefutations.

@@ -169,9 +169,12 @@ Both recursive block walks preserve failures in declared types and bodies,
 including failures after a successful prefix. Recursive application prefixes
 carry refutations of declarative head agreement; at a positive result type,
 opaque-head injectivity turns these into conversion refutations. Both drivers
-use this path for stuck fixpoint and cofixpoint spines. Bare function-typed
-blocks still need eta before that positive-type test; the retained driver
-performs this expansion. Reducing fixpoint applications and eta records keep
+use this path for stuck fixpoint and cofixpoint spines. Both drivers also
+handle bare function-typed blocks by eta expansion. The structural driver
+traverses visible product codomains and compares the expanded spine directly;
+its recursive callbacks still receive block components rather than the larger
+eta applications. Unexposed result types retain fallback. Reducing fixpoint
+applications and eta records keep
 their reduction and eta paths. Metadata incompatibilities that prevent a
 congruence view retain fallback.
 
@@ -186,7 +189,8 @@ application annotations, product domains and dependent codomains, dependent
 returns, later branch failures, parameter changes, error inputs and VM
 computation with an abstract normalizer. Recursive tests cover first and later
 bodies, unused declaration type changes, multiple application prefixes, spine
-arguments, and function eta. A reducing application with different domain
+arguments, dependent and nested function eta, acceptance after zeta reduction,
+and preservation of error inputs through eta. A reducing application with different domain
 annotations remains accepted. The concrete backend tests also check that a
 differing unused case branch does not cause rejection. A concrete head-reduction
 test shows that reducing fixpoint applications with different unused definitions

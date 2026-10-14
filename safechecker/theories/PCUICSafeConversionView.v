@@ -4213,7 +4213,7 @@ Proof.
     + exact None.
 Defined.
 
-Definition isconv_structural_recursive_step (compare : typed_view_comparator)
+Definition compare_structural_recursive_spine (compare : typed_view_comparator)
     {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
     option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
@@ -4230,6 +4230,41 @@ Proof.
     (compare_structural_recursive_block compare Γ)
     t u A s (fun _ member => member) ht hu hAs) as [answer|]; [|exact None].
   exact (finish_recursive_comparison ht hu answer).
+Defined.
+
+(** Follow visible product codomains before comparing a recursive spine.
+    The spine walk handles the expanded applications directly. Its component
+    callbacks still use the existing structural size checks. *)
+Fixpoint compare_structural_recursive_eta (compare : typed_view_comparator) (A : term)
+    Γ t u s (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) {struct A} :
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
+Proof.
+  destruct A.
+  all: tryif lazymatch type of hAs with
+    | ∥ typing _ _ (tProd _ _ _ _ _) _ ∥ => idtac
+    | _ => fail end then idtac else exact (compare_structural_recursive_spine compare ht hu hAs).
+  destruct (compare_structural_recursive_eta compare A2 (Γ ,, vass na sA A1)
+    (tApp na sA sB (lift0 1 A1) (lift 1 1 A2) (lift0 1 t) (tRel 0))
+    (tApp na sA sB (lift0 1 A1) (lift 1 1 A2) (lift0 1 u) (tRel 0)) sB
+    (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
+    (eta_codomain wfΣ hAs)) as [[bodies|e no]|].
+  - exact (Some (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies))).
+  - refine (Some (ConvError (original_error t u e) _)). intro converted.
+    exact (no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)).
+  - exact None.
+Defined.
+
+Definition isconv_structural_recursive_step (compare : typed_view_comparator)
+    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
+Proof.
+  destruct (match (decompose_app t).1 with tFix _ _ | tCoFix _ _ => true | _ => false end);
+    [|exact None].
+  destruct (retained_opaque_head_typed t ht) as [head|]; [|exact None].
+  destruct (retained_opaque_head_typed u hu) as [head'|]; [|exact None].
+  exact (compare_structural_recursive_eta compare A Γ t u s ht hu hAs).
 Defined.
 
 (** The complete comparator is a parameter: the driver above passes the one
