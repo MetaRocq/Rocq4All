@@ -4322,6 +4322,60 @@ Proof.
     no (neutral_case_scrutinee einfo positive neutral neutral' hc converted))).
 Defined.
 
+(** The agreement for a projection also hands back the walk over the node's
+    PARAMETERS, at the left node's instance, which is the telescope the view
+    compares them along. So a refuted parameter refutes the pair. *)
+Lemma neutral_proj_parameters {Γ pj pj' inst inst' pars pars' ps ps' c c' md id T}
+    (family : pj' = pj)
+    (declared : declared_inductive Σ pj.(proj_ind) md id)
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tProj pj inst pars ps c) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tProj pj' inst' pars' ps' c') ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv (tProj pj inst pars ps c)
+      (tProj pj' inst' pars' ps' c') T ∥) :
+  ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ pars pars'
+      (List.rev (subst_instance inst md.(ind_params))) ∥.
+Proof.
+  subst pj'.
+  pose proof wfΣ as wellformed. destruct wellformed as [w].
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  destruct (declarative_neutral_proj_left (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted))
+    as [u2 [pars2 [ps2 [c2 [mdecl [idecl [cdecl [pdecl
+      [same [hd2 [sorts [instances [walk scrut]]]]]]]]]]]]].
+  noconf same.
+  assert (he : mdecl = md /\ idecl = id).
+  { pose proof declared as h1. pose proof (proj1 (proj1 hd2)) as h2.
+    unshelve eapply declared_inductive_to_gen in h1; tea.
+    unshelve eapply declared_inductive_to_gen in h2; tea.
+    destruct (declared_inductive_inj h2 h1) as [-> ->]. now split. }
+  destruct he as [-> ->].
+  apply sq.
+  exact (cumul_ctx_inst_impl (cumul' := typed_cumul (Σ := Σ)) walk
+    (fun a a' A0 cc => (cc, cumul_typing w _ Conv a a' A0 cc))).
+Qed.
+
+Definition refute_neutral_proj_parameters
+    {Γ pj pj' inst inst' pars pars' ps ps' c c' md id T}
+    (family : pj' = pj)
+    (declared : declared_inductive Σ pj.(proj_ind) md id)
+    (hr : ∥ typing Σ Γ (tProj pj' inst' pars' ps' c') T ∥)
+    (neutral : ∥ C.whne Σ Γ (tProj pj inst pars ps c) ∥)
+    (no : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ pars pars'
+      (List.rev (subst_instance inst md.(ind_params))) ∥ -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv (tProj pj inst pars ps c)
+      (tProj pj' inst' pars' ps' c') T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed (tProj pj' inst' pars' ps' c') hr)
+    as [neutral'|]; [|exact None].
+  exact (Some (fun converted =>
+    no (neutral_proj_parameters family declared positive neutral neutral' converted))).
+Defined.
+
 Definition refute_neutral_proj {Γ pj pj' inst inst' pars pars' ps ps' c c' T}
     (family : pj' = pj)
     (hr : ∥ typing Σ Γ (tProj pj' inst' pars' ps' c') T ∥)
@@ -5387,12 +5441,20 @@ as [[indices|e no]|];
       v_md v_id v_cd v_pd v_declared nonproof trace neutral type_value nonfunction nonrecord supported).
     pose (covered := proj1 components).
     pose (select := proj2 components).
-    destruct (isconv_retained_telescope Γ parent supported later
+    destruct (isconv_retained_telescope_result Γ parent supported later
       (List.rev (subst_instance v_inst v_md.(ind_params))) v_pars v_pars'
       (proj_telescope_wf wfΣ v_declared hl)
       (map_squash (fun d => d.2.2.2.1) (proj_node_data wfΣ v_declared hl))
       (map_squash (fun d => d.2.2) (proj_right_data wfΣ v_family v_einst v_declared hr))
-      covered) as [walk|]; [|exact fallback].
+      covered) as [[walk|e no]|];
+      [| exact (match refute_neutral_proj_parameters v_family
+           (proj1 (proj1 v_declared)) hr neutral no with
+         | Some refutation => ConvError (original_error
+             (tProj v_pj v_inst v_pars v_ps v_c)
+             (tProj v_pj' v_inst' v_pars' v_ps' v_c') e) refutation
+         | None => fallback
+         end)
+       |exact fallback].
     pose (q := {| problem_context := Γ; problem_left := v_c; problem_right := v_c';
       problem_type := tInd v_pj.(proj_ind) v_inst v_pars;
       problem_sort := subst_instance_sort v_inst v_id.(ind_sort); problem_kind := CompareNeutral;

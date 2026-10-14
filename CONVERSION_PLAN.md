@@ -783,14 +783,25 @@ is exactly the walk over parameters and indices:
 injectivity. All three case routes consume it. A test rejects two matches
 whose predicates' parameters are distinct inductive types.
 
-Three families are still on the success-only adapters. A projection's
-parameters have their inverse available in the agreement, at exactly the
-walk's telescope, but no fixture here declares a record WITH parameters, so
-wiring it would add an arm no test reaches; that is a fixture change first.
-Two constructors at a nonrecord inductive would need constructor injectivity,
-which is not among the proved inversions. The structural driver's own sites
-need a sorting of the node that its branches do not carry, and they are
-reached only when the retained driver declines.
+A projection's parameters are the third consumer.
+`declarative_neutral_proj_left` hands back the walk at the left node's
+instance, which is the telescope the view compares along, and
+`neutral_proj_parameters` identifies the declaration with the view's; the
+projection in that agreement is a declared_projection, so the inductive is
+read through two projections of it. Testing it needed a record WITH a
+parameter, which no fixture declared: `view_par_ind` is one, with a single
+parameter, one constructor taking a field at that parameter and one
+projection, so eta holds of it. A test rejects two projections of its field
+whose nodes carry distinct parameters, and it sits at a nonrecord inductive,
+which is positive, since the record the projections observe is not; that is
+why the refutation is read at the whole observation rather than at its
+scrutinee.
+
+Two families are still on the success-only adapters. Two constructors at a
+nonrecord inductive would need constructor injectivity, which is not among the
+proved inversions. The structural driver's own sites need a sorting of the
+node that its branches do not carry, and they are reached only when the
+retained driver declines.
 
 ### No-confusion for type formers
 
