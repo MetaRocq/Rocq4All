@@ -15,8 +15,8 @@ primary source for what upstream does, not recollection.
 
 - `isconv_term_view` tries `eq_dec t u`
   (`PCUICSafeConversionView.v`, `isconv_term_view`).
-- `isconv_view_at budget` runs a view loop,
-  `Fixpoint … {struct budget}`, over `conversion_viewc`.
+- `isconv_view_at budget` delegates to a well-founded view loop over
+  `conversion_viewc`; the numeric argument is ignored.
 - Whatever the view cannot place falls to `isconv_term`, and that one is
   `isconv_normalized left right (normalize …) (normalize …)` with
   `compare_normalizations = normal_form_eqb` on the two results
@@ -108,13 +108,55 @@ and they need the type threaded through the machine.
   `cumul_cofix_proj`, `cumul_proj`; the Lean rules as `cumul_PI`,
   `cumul_η_fun`, `cumul_η_record`; and the plumbing as `cumul_Trans`,
   `cumul_Sym`, `cumul_Refl`, `cumul_Cumul`, `cumul_spine_inst_*`.
-- A recursion measure: `isconv_view_at` is already structural on `budget`.
+- A recursion measure: the public driver uses retained normalization premises
+  for connected congruence and eta views. Its structural fallback uses the
+  maximum syntax size of the exposed pair.
 
-That last point removes upstream's hardest piece. Congruence recursion also
-decreases the budget, so the machine stays a `Fixpoint` on fuel and needs no
-well founded order, no `cored`, no five-fold lexicographic product. The
-unbounded wrapper already exists in the partial normalization layer
-(`FuelSearch.v`, `PartialFixpoint.v`): a bounded loop plus a doubling search.
+The view driver no longer consumes a recursive budget. `PCUICPosition.v`
+gives positions for this fork's
+annotated nodes and proves accessibility of valid subterm positions.
+`PCUICComparisonOrder.v` supplies the positional lexicographic order.
+`PCUICCertifiedComparisonOrder.v` proves an unconditional order on retained
+normalization certificates: every recursive premise is smaller, and descent
+through several wrappers remains smaller. Contracting a head step and
+rebuilding its residual certificate also decreases the measure. The two
+comparison sides use a lexicographic order, while their contexts, types and
+transported typings may change. Function eta bodies and record eta walks are selected premises of
+their parent certificates. `DeepNormalizationIn` supplies accessible starting
+certificates for a well-typed comparison, and the module exposes a recursion
+principle without a fuel parameter.
+
+The public driver normalizes heads at every comparison using accessibility
+from deep normalization, checking reflexivity after each contraction. Retained
+certificates now govern application and projection congruence, product
+components, inductive and nonrecord constructor arguments, case parameters,
+indices, scrutinees, returns and branch bodies, fixpoint and cofixpoint blocks,
+recursive application components, function eta bodies and record eta fields. Requests retain their original left source while head
+reduction changes the visible syntax. Each edge must select a smaller residual
+from every certificate representing its parent; obtaining a fresh normalization
+witness for the child is not a decrease proof. The evaluator uses this relation
+through accessibility, keeping the certificates themselves in proof arguments.
+
+Case branch descent retains the constructor index and predicate through the
+branch walk. Motive beta and zeta reductions expose the assigned type by
+dropping the consumed part of its retained type-reduction certificate. The
+remaining certificate records its original universe sort; typing uniqueness
+aligns its relevance with the requested sort. Relevant stuck cases and empty
+SProp eliminations have computational head views. Irrelevant singleton cases
+whose head status needs a comparison of type forms use complete deep comparison.
+
+Recursive blocks now retain both their definition walk and application spine.
+The spine's function prefixes are traversed structurally; each annotation and
+argument comparison selects a retained premise. At the bare head, declared
+types are compared before bodies, using the existing block conversion rules and
+typing's guard hypotheses. Function eta exposes recursive heads until their
+result type permits the opaque head comparison.
+
+The structural fallback still handles unsupported type heads and other views
+whose child requests have not been connected to retained premises. It descends
+when the exposed child's maximum syntax size decreases and otherwise invokes
+complete deep comparison. There is no numeric recursion limit. In particular,
+let congruence can inspect a definition that zeta normalization omits.
 
 ### Milestones
 
@@ -566,7 +608,7 @@ in a surrounding frame starts another search; the full term is still rebuilt
 for each contraction's certificate. Deriving application annotations from
 the telescope and a persistent ascent through frames remain to be done.
 `isconv_term_view` now performs unbounded shallow head reduction on both inputs
-before entering the budgeted congruence loop. Its accessibility comes from
+at every recursive comparison. Its accessibility comes from
 `DeepNormalizationIn`: a nonproof deep normalization contains a weak-head
 reduction to a weak-head normal term with a deep-normal certificate. Step
 determinism makes every shallow step follow that terminating path. The
@@ -574,12 +616,16 @@ transparent accessibility prefix preserves in-kernel computation without
 making its depth an algorithmic bound. A budget-zero test contracts twelve
 nested lets without calling the deep normalizer.
 
-**M4, shrink the fallback.** The public entry point no longer spends budget
-on its two initial weak-head reductions. Recursive congruence comparisons in
-`isconv_view_at` still have a finite budget and can fall back on matching
-heads when it reaches zero. Removing that case requires a well-founded
-comparison recursion covering both head steps and structural descent. Until
-then, the fallback remains part of the total decision procedure, including
+**M4, shrink the fallback.** The annotation checker now uses
+`isconv_term_view_normalized`. It reduces both heads through accessibility,
+accepts reflexivity and proof irrelevance immediately, then walks congruence
+through retained normalization premises for the connected views, with the
+structural driver for the remaining ones. This settles nested conversions
+without computing deep normal forms when the view succeeds. The optional
+`isconv_view_at` retains an ignored numeric argument for compatibility.
+In the structural fallback, complete deep comparison handles children whose
+exposed size does not decrease. Deep comparison remains part of the total
+decision procedure, including
 when a component comparison fails and conversion might still succeed by reduction.
 Inductive and constructor congruence now also accepts distinct universe
 instances when the environment equates them and their instantiated telescopes
@@ -606,9 +652,10 @@ Three things decided themselves while writing it:
   `cumul_App` as data. The sort decisions read the ambient constraints, which
   is why the congruence test has to fix a concrete environment while the eta
   test does not.
-- The existing `{struct budget}` recursion is enough. None of upstream's
-  `cored`/`dlexprod` well founded machinery is needed, because a declined node
-  costs budget rather than requiring a measure to decrease.
+- The initial implementation used `{struct budget}` recursion. The current
+  public driver follows retained normalization premises, while its structural
+  fallback checks a syntax-size decrease. Head steps use accessibility;
+  a declined node invokes the complete comparator.
 
 ### What each milestone has to prove
 
@@ -645,6 +692,10 @@ Three options, to be chosen with measurements rather than now:
 I have not inspected Lean's kernel, so I am not claiming what it does here.
 
 ## 5. Measure before writing code
+
+The measurements below record the earlier budgeted driver. In the current
+driver the compatibility argument is ignored; zero no longer forces deep
+comparison. Backend computation tests call the deep comparator directly.
 
 Numbers 1 and 2 are now taken, on the build with the three views
 (`res_budget` is the budget `isconv_term_view` is called with, so 0 makes
