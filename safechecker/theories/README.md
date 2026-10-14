@@ -30,14 +30,11 @@ specification.
 ## View-based comparison
 
 [`PCUICSafeConversionView.v`](PCUICSafeConversionView.v) provides
-`isconv_term_view_normalized normalize ht hu`, the entry point used by annotation
-checking. It also provides `isconv_term_view budget normalize ht hu` and
-`isconv_template_view` as compatibility interfaces; their numeric argument is
-ignored.
-`isconv_view_at` additionally accepts the known sort of the common type. The
-elaboration layer carries no conversion allowance at all: annotation checking,
-the validation settings and the elaboration resources have no budget field or
-parameter, and `head_fuel` is the only reduction limit they still supply.
+`isconv_term_view normalize ht hu hAs`, the entry point used by annotation
+checking, and `isconv_template_view` for typed translations. Both take the
+known sort of the common type from the caller's certificate. Recursive
+comparison and head reduction have no numeric limit; `head_fuel` bounds only
+the elaboration layer's shallow head inspection.
 
 The dependent `conversion_view` selects:
 
@@ -59,7 +56,7 @@ so expanding a pair of neutral values does not create a recursive cycle.
 
 Every recursive comparison reduces heads without a numeric limit, using
 accessibility derived from `DeepNormalizationIn`, and checks reflexivity after
-each contraction. The annotation checker uses `isconv_term_view_normalized`.
+each contraction. The annotation checker uses `isconv_term_view`.
 The public driver now uses the retained-certificate order in
 `PCUICCertifiedComparisonOrder.v` for application and projection congruence,
 product components, inductive and nonrecord constructor arguments, case
@@ -169,18 +166,13 @@ positive. The positive-type check is essential: distinct neutral values of an
 empty record are convertible, as are functions returning that record. Tests
 cover both acceptance cases as well as refutation through record fields.
 
-`isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
-`isconv_template_view_iff` prove
-correctness, `isconv_term_view_normalized_agrees` and `isconv_term_view_agrees`
-prove agreement with the deep checker, and
-`isconv_term_view_budget_independent` proves that changing the compatibility
-argument cannot change the boolean verdict. Errors retain the original
-translated input terms.
+`isconv_term_view_iff` and `isconv_template_view_iff` prove correctness;
+`isconv_term_view_agrees` proves agreement with the deep checker. Errors retain
+the original translated input terms.
 
 `isconv_translated_terms_view_iff` states the translated-term specification
 explicitly: checking `translate_typed ht` against `translate_typed hu` succeeds
-exactly when `cumulSpec0 typing Σ Γ Conv t u A` holds. `isconv_view_at_iff`
-gives the same result with a supplied type sort, and
+exactly when `cumulSpec0 typing Σ Γ Conv t u A` holds.
 `isconv_term_view_rejection_iff` characterizes rejection as a refutation of
 `cumulSpec0`. These use `<~>` (maps in both directions), since declarative
 conversion contains evidence in `Type`.

@@ -13,7 +13,6 @@ theories/PCUICSafeConversion.v
 theories/PCUICSafeConversionTests.v
 theories/PCUICCaseParameters.v
 theories/PCUICConversionCongruence.v
-theories/PCUICComparisonOrder.v
 theories/PCUICCertifiedComparisonOrder.v
 theories/PCUICCertifiedComparisonOrderTests.v
 theories/PCUICSafeConversionView.v
