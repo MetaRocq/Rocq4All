@@ -4049,6 +4049,80 @@ Proof.
     distinct_constants_refuted positive neutral neutral' (eqb_false_neq _ _ same))).
 Defined.
 
+(** *** Two type formers that cannot agree
+
+    The other half of no-confusion, and the one the view had never used: at a
+    sort, two weak-head normal types that are convertible have AGREEING
+    constructors, which is exactly what [Property1] supplies. The agreement
+    relates two sorts only when their universes compare, two products, and two
+    inductives only at the same inductive; its remaining case is a pair of
+    neutrals, which is why a type former is required on both sides before any
+    refutation. So distinct inductives, a sort against a product, a product
+    against an inductive and two incomparable sorts are all refuted here. *)
+Definition type_formers_disagree (A B : term) : bool :=
+  match A, B with
+  | tSort s, tSort s' => negb (normal_sort_eqb Σ s s')
+  | tProd _ _ _ _ _, tProd _ _ _ _ _ => false
+  | tInd i _ _, tInd j _ _ => negb (eqb i j)
+  | tSort _, tProd _ _ _ _ _ | tSort _, tInd _ _ _
+  | tProd _ _ _ _ _, tSort _ | tProd _ _ _ _ _, tInd _ _ _
+  | tInd _ _ _, tSort _ | tInd _ _ _, tProd _ _ _ _ _ => true
+  | _, _ => false
+  end.
+
+Lemma type_formers_disagree_value_formers {A B} :
+  type_formers_disagree A B = true ->
+  PCUICNormalComplete.value_former A = true
+  × PCUICNormalComplete.value_former B = true.
+Proof.
+  destruct A, B; intro different; cbn in different; try discriminate different.
+  all: split; reflexivity.
+Qed.
+
+Lemma disagreeing_type_formers_refuted {Γ A B S}
+    (different : type_formers_disagree A B = true)
+    (hA : ∥ typing Σ Γ A (tSort S) ∥) (hB : ∥ typing Σ Γ B (tSort S) ∥) :
+  ∥ cumulSpec0 typing Σ Γ Conv A B (tSort S) ∥ -> False.
+Proof.
+  intro converted.
+  pose proof (type_formers_disagree_value_formers different) as formers.
+  pose proof (whnf_of_value_former Γ A formers.1) as stableA.
+  pose proof (whnf_of_value_former Γ B formers.2) as stableB.
+  pose proof hInj as injective. destruct injective as [injective].
+  destruct hA as [hA0]. destruct hB as [hB0]. destruct converted as [conv].
+  destruct stableA as [stableA]. destruct stableB as [stableB].
+  pose proof (injective Γ Conv A B S S S stableA stableB hA0 hB0 conv) as agreement.
+  depelim agreement.
+  - cbn in different.
+    match goal with
+    | h : compare_sort _ Conv ?s ?s' |- _ =>
+      pose proof (proj2 (normal_sort_eqb_spec _ s s') h) as equal
+    | h : eq_sort _ ?s ?s' |- _ =>
+      pose proof (proj2 (normal_sort_eqb_spec _ s s') h) as equal
+    end.
+    rewrite equal in different. discriminate different.
+  - cbn in different. discriminate different.
+  - cbn in different. rewrite eqb_refl in different. discriminate different.
+  - match goal with h : C.whne Σ Γ A |- _ =>
+      pose proof (PCUICNormalComplete.whne_not_value_former _ _ h) as invalid end.
+    rewrite formers.1 in invalid. discriminate invalid.
+Qed.
+
+Definition reject_disagreeing_types {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)).
+Proof.
+  destruct A as [?|?|? ?|S|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |? ? ?|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch type of hl with
+    | ∥ typing _ _ _ (tSort _) ∥ => idtac
+    | _ => fail
+    end then idtac else exact None.
+  destruct (type_formers_disagree t u) eqn:different; [|exact None].
+  exact (Some (shape_rejection_error t u,
+    disagreeing_type_formers_refuted different hl hr)).
+Defined.
+
 Definition reject_distinct_neutrals {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
     (hr : ∥ typing Σ Γ u A ∥) :
     option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)) :=
@@ -4061,6 +4135,15 @@ Definition reject_distinct_neutrals {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
       end
   end.
 
+(** Both halves of no-confusion, neutral heads and type formers. *)
+Definition reject_incompatible_heads {Γ t u A} (hl : ∥ typing Σ Γ t A ∥)
+    (hr : ∥ typing Σ Γ u A ∥) :
+    option (conversion_error * (∥ cumulSpec0 typing Σ Γ Conv t u A ∥ -> False)) :=
+  match reject_distinct_neutrals hl hr with
+  | Some refuted => Some refuted
+  | None => reject_disagreeing_types hl hr
+  end.
+
 (** The deep comparator, unless the pair is refuted by its heads alone. *)
 Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
     {Γ t u A s} (hl : ∥ typing Σ Γ t A ∥) (hr : ∥ typing Σ Γ u A ∥)
@@ -4069,7 +4152,7 @@ Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
   match reject_distinct_constructors hl hr hAs with
   | Some (error, refutation) => ConvError error refutation
   | None =>
-      match reject_distinct_neutrals hl hr with
+      match reject_incompatible_heads hl hr with
       | Some (error, refutation) => ConvError error refutation
       | None => isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs
       end
@@ -5553,7 +5636,7 @@ Proof.
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
       later supported nonproof ht' hu' trace) as [answer|]; [exact answer|].
     pose (exposed_fallback := isconv_view_well_founded normalize Γ t' u' A s ht' hu' hAs).
-    destruct (reject_distinct_neutrals ht' hu') as [[error no]|];
+    destruct (reject_incompatible_heads ht' hu') as [[error no]|];
       [exact (ConvError error no)|].
     destruct kind.
     2: {

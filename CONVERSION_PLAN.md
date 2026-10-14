@@ -760,6 +760,32 @@ corpus-wide instrument, since they name the path rather than the file. The
 corpus is also now small enough that reaching zero says more about the corpus
 than about the checker; a larger one is what the next measurement needs.
 
+### No-confusion for type formers
+
+The other half of no-confusion was the one assumption the view already carried
+and had never used for refutation. `Property1`, which it assumes as `hInj`,
+says that two weak-head normal SORTED types that are convertible have agreeing
+constructors: `deep_type_ctor_agree` relates two sorts only when their
+universes compare, two products, and two inductives only at the SAME
+inductive. Its remaining case is a pair of neutrals, and that case is the whole
+boundary of the rule, so `type_formers_disagree` claims nothing unless a type
+former stands on both sides.
+
+`disagreeing_type_formers_refuted` needs no decision beyond that syntactic
+test: a sort, a product and an inductive are value formers, so their weak-head
+normality comes from their shape through `whnf_of_value_former`, and the four
+cases of the agreement are discharged by the test, by `normal_sort_eqb_spec`
+for the sorts, by `eqb_refl` for the inductives, and by
+`whne_not_value_former` for the neutral case. `reject_disagreeing_types`
+applies it where the comparison type is a sort, and `reject_incompatible_heads`
+is the pair of halves, neutral heads and type formers, that both the deep gate
+and the retained driver now try.
+
+So distinct inductives, an inductive against a product, and two incomparable
+sorts are refuted without a normal form, where before each cost two deep
+normalizations. A test pins each, and a fourth pins the boundary: a neutral
+type against an inductive is NOT refuted, the decision declines.
+
 ### Eta refutations and neutral values
 
 Record eta now has the inverse of its telescope certificate:

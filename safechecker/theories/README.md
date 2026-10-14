@@ -117,6 +117,16 @@ against an application, against another variable, and a constant against
 another constant. `isconv_term_or_refute` tries those after the constructor
 pair.
 
+Type formers are refuted the same way, from the other assumption. `Property1`
+says two weak-head normal sorted types that are convertible have agreeing
+constructors, which relates two sorts only when their universes compare, two
+products, and two inductives only at the same inductive; its remaining case is
+a pair of neutrals. So `type_formers_disagree` and
+`disagreeing_type_formers_refuted` refute distinct inductives, an inductive
+against a product and two incomparable sorts, and claim nothing when either
+side is neutral. `reject_incompatible_heads` is the two halves together, and
+both the deep gate and the retained driver try it.
+
 The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
 failed component does not in general refute the pair it came from. The
