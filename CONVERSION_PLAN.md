@@ -934,13 +934,12 @@ I have not inspected Lean's kernel, so I am not claiming what it does here.
 
 ## 5. Measure before writing code
 
-The measurements below record the earlier budgeted driver. In the current
-driver there is no numeric argument to force deep comparison. Backend
-computation tests call the deep comparator directly. The annotation checker
-no longer carries a conversion allowance at all: the
-`conversion_budget` parameter and the `res_budget` field named below have been
-removed from the elaboration layer, so the table reads as a record of the
-budgeted driver rather than of a setting that still exists.
+This section has two halves. The first records the BUDGETED driver, which no
+longer exists: the `conversion_budget` parameter and the `res_budget` field
+named below were removed from the elaboration layer, and the current driver
+has no numeric argument to force deep comparison, so those numbers read as
+history and as the record of how `cumul_Ind` was chosen. The second half is
+the measurement on the driver as it stands.
 
 Numbers 1 and 2 are now taken, on the build with the three views
 (`res_budget` is the budget `isconv_term_view` is called with, so 0 makes
@@ -1029,6 +1028,66 @@ is M4's goal reached for the examples the repository has, and it says nothing
 about a check whose heads genuinely differ and need a delta or iota step: the
 fallback stays, and the next measurement worth taking is one on a corpus large
 enough to reach it.
+
+### The measurement on the current driver
+
+Two runs, both on the tree at `dcf78b1c`, both reverted afterwards with a
+clean full build to confirm the tree came back unchanged.
+
+The instrument is cheaper than it was. Every deep call now funnels through
+`isconv_term_or_refute`, so making the deep comparator unreachable is ONE
+edit rather than the forty-six it took before: wrap its single call to
+`isconv_term` in a definition closed by `Qed`, which type-checks everywhere
+and stalls anything that tries to evaluate it.
+
+**Run B, the deep comparator opaque.** `PCUICSafeConversionViewTests.v`
+compiles in full, so all 95 of its examples are answered without the deep
+comparator. `PCUICPartialNormalizationTests.v` aborts, and its failure mode is
+itself a finding: not a clean mismatch but `Fatal error: out of memory`
+against a 16 GB cap, because ten of its thirty-three examples drive a
+CONCRETE backend under `vm_compute` by design and the stuck term blows up. A
+copy with those ten removed compiles clean, so its remaining 23 examples are
+answered without the deep comparator too. Of 118 abstract-backend examples,
+118 are settled by the view alone, and the deep comparator is reached only by
+the ten tests whose purpose is to exercise it.
+
+**Run D, the middle layer opaque.** `isconv_view_well_founded` wrapped the
+same way at all six places it is used. Here the per-example verdict matters,
+so the probe rewrites each `Proof. reflexivity. Qed.` in the view tests into
+`tryif (assert_succeeds reflexivity) then idtac "OK" else idtac "FAILS"`
+followed by `Admitted`, which reports every example in one compile. Ninety
+of the ninety-two examples with that proof shape pass. Exactly two fail:
+`constant_congruence_skips_normalization`, two `tConst` nodes at one constant
+with different universe instances, and
+`retained_empty_sprop_case_skips_normalization`.
+
+So the structural driver is on the computational path for two examples out of
+ninety-two, and in both cases because it OWNS a congruence the retained
+driver does not implement: the constant instance comparison, and the empty
+`SProp` case. That is the reason to keep it. Moving those two congruences up
+would make the layer dead on this corpus, but it would trade a deletion for
+two new retained-order obligations, and the layer is already proved and costs
+nothing when it is not reached.
+
+What the two runs do NOT say: the corpus is this repository's own examples,
+and each was written to demonstrate a path, which biases the result toward
+the view. The honest reading is that on 118 handcrafted pairs the view never
+needs the deep comparator, not a ratio for real code. Three view examples
+have proofs the probe cannot rewrite and were only covered by Run B. The
+rejection tests in `PCUICPartialNormalizationTests.v` were not re-measured
+against the middle-opaque view, which would have cost a dependency rebuild
+for little extra information. Both runs went through the shell under the build
+lock, because the Rocq MCP server in this environment currently fails to load
+its Ltac plugin.
+
+Two consequences for what to build next. The deep comparator's remaining job
+is refutation on real code, since the cheap rejections now cover everything
+in the corpus, which strengthens the case for constructor injectivity, the
+last telescope family without an inverse, and weakens the case for any work
+whose only payoff is saving deep calls on paths the view already covers. And
+the out-of-memory abort is a concrete instance of the evaluation fragility the
+five `Acc_intro_generator 1000` sites describe abstractly: in-kernel
+evaluation of the deep path is not a supported mode, extraction is.
 
 ## 6. Risks
 
