@@ -693,12 +693,24 @@ body's refutation instead of calling the comparator, and a test with an
 arbitrary backend rejects two constant functions whose bodies are distinct
 constructors.
 
-The opaque-stand-in measurement now leaves `view_rejects_distinct_neutral_arguments`:
-`f true` against `f false` with `f` a variable. The argument comparison is
-refuted and the application congruence declines. For two NEUTRAL applications
-the propagation is again valid, and `Property1` with the app injectivity of
-`PCUICNormalAppInjectivity` is what would carry it. That is the next
-congruence, and like eta it is one argument rather than a general rule.
+A neutral application propagates too. `DeclarativeNeutralInjectivity`, which
+`hComparison` already carries, says that two opaque heads convertible at a
+POSITIVE type agree declaratively, and the application case of that agreement
+hands back the head conversion at the left product and the argument
+conversion at the left domain. So `neutral_app_components` turns a refuted
+head or argument into a refutation of the application, once
+`decide_positive_type` has placed the type (a sort, or a nonrecord inductive
+whose sort is relevant) and the right side has been recognized as neutral as
+the left one already was. Both arms of the retained application congruence
+report that refutation in place of declining.
+
+Each of the three propagations was named by the same measurement, and each one
+closed the example the previous step exposed: the bare constructor pair, then
+the two constant functions, then `f true` against `f false`. Three tests with
+an arbitrary backend pin them, which is a sharper statement than the
+corpus-wide instrument, since they name the path rather than the file. The
+corpus is also now small enough that reaching zero says more about the corpus
+than about the checker; a larger one is what the next measurement needs.
 
 **M4, shrink the fallback.** The annotation checker now uses
 `isconv_term_view_normalized`. It reduces both heads through accessibility,

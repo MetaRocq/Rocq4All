@@ -110,11 +110,16 @@ The decision reads the two heads and the environment; the normalization and
 injectivity assumptions appear only in the refutation, which is a proof, so
 nothing is normalized. The complete comparator still answers every other
 declined pair, and a component comparison that fails still invokes it, since a
-failed component does not in general refute the pair it came from. Eta is the
-exception and propagates: `eta_fun_conversion_inverse` carries a conversion of
-two functions to a conversion of their expansions, by weakening it under the
-binder and applying the application congruence to the same variable, so a
-refuted pair of bodies refutes the pair itself in both drivers.
+failed component does not in general refute the pair it came from. Two congruences are
+exceptions and propagate. Eta: `eta_fun_conversion_inverse` carries a
+conversion of two functions to a conversion of their expansions, by weakening
+it under the binder and applying the application congruence to the same
+variable, so a refuted pair of bodies refutes the pair itself in both drivers.
+A neutral application: `neutral_app_components` reads the head and argument
+conversions out of the declarative agreement that
+`DeclarativeNeutralInjectivity` gives at a positive type, which
+`decide_positive_type` recognizes for a sort and for a nonrecord inductive
+with a relevant sort, so a refuted head or argument refutes the application.
 
 `isconv_term_view_iff`, `isconv_term_view_normalized_iff`, and
 `isconv_template_view_iff` prove

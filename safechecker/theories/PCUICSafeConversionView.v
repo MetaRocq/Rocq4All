@@ -3836,6 +3836,66 @@ Definition isconv_term_or_refute (normalize : normalization_function (Σ := Σ))
   | None => isconv_term wfΣ hInj hNorm hComparison normalize hl hr hAs
   end.
 
+(** ** Refutation through a neutral application
+
+    A congruence whose component is refuted cannot in general conclude, but a
+    NEUTRAL application can: at a positive type the comparison assumption
+    gives head and argument conversions from the pair's, so a refuted head or
+    argument refutes the application. The type's positivity and both sides'
+    neutrality are decided; the injectivity appears only in the refutation. *)
+Definition decide_positive_type Γ (T : term) :
+    option (declarative_positive_type Σ Γ T).
+Proof.
+  destruct T as [?|?|? ?|s0|? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ?|? ? ? ? ? ? ?|? ?
+    |ind u args|? ? ? ?|? ? ? ?|? ? ? ? ?|? ?|? ?|?].
+  all: tryif lazymatch goal with
+    | |- option (declarative_positive_type _ _ (tSort _)) => idtac
+    | |- option (declarative_positive_type _ _ (tInd _ _ _)) => idtac
+    | _ => fail
+    end then idtac else exact None.
+  - exact (Some (dpt_sort Σ Γ s0)).
+  - destruct (lookup_inductive Σ ind) as [[md id]|] eqn:lookup; [|exact None].
+    destruct (eta_record id) eqn:record; [exact None|].
+    destruct (eqb (relevance_of_sort (subst_instance u id.(ind_sort))) Relevant)
+      eqn:relevant; [|exact None].
+    refine (Some (dpt_ind Σ Γ ind u args md id _ record (eqb_eq _ _ relevant))).
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
+Lemma neutral_app_components {Γ na na' sa sa' sb sb' A A' B B' f g a b T}
+    (positive : declarative_positive_type Σ Γ T)
+    (neutral : ∥ C.whne Σ Γ (tApp na sa sb A B f a) ∥)
+    (neutral' : ∥ C.whne Σ Γ (tApp na' sa' sb' A' B' g b) ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv
+      (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) T ∥) :
+  ∥ cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ∥ *
+  ∥ cumulSpec0 typing Σ Γ Conv a b A ∥.
+Proof.
+  pose proof hComparison as injective. destruct injective as [injective].
+  destruct neutral as [neutral]. destruct neutral' as [neutral'].
+  destruct converted as [converted].
+  pose proof (declarative_neutral_injectivity
+    (comparison_neutral_injectivity injective) Γ _ _ T positive
+    neutral neutral' converted) as agreement.
+  depelim agreement. split; apply sq; assumption.
+Qed.
+
+Definition refute_neutral_app {Γ na na' sa sa' sb sb' A A' B B' f g a b T}
+    (hl : ∥ typing Σ Γ (tApp na sa sb A B f a) T ∥)
+    (hr : ∥ typing Σ Γ (tApp na' sa' sb' A' B' g b) T ∥)
+    (neutral : ∥ C.whne Σ Γ (tApp na sa sb A B f a) ∥)
+    (component : (∥ cumulSpec0 typing Σ Γ Conv f g (tProd na sa sb A B) ∥ *
+      ∥ cumulSpec0 typing Σ Γ Conv a b A ∥) -> False) :
+    option (∥ cumulSpec0 typing Σ Γ Conv (tApp na sa sb A B f a)
+      (tApp na' sa' sb' A' B' g b) T ∥ -> False).
+Proof.
+  destruct (decide_positive_type Γ T) as [positive|]; [|exact None].
+  destruct (retained_neutral_head_typed (tApp na' sa' sb' A' B' g b) hr)
+    as [neutral'|]; [|exact None].
+  exact (Some (fun converted =>
+    component (neutral_app_components positive neutral neutral' converted))).
+Defined.
+
 Lemma retained_function_whnf_body Γ t na sA sB A B s n nA
     (normal : C.deep_normal_whnf Σ Γ t n (tProd na sA sB A B) nA s) :
   exists nf nB (body : C.deep_normal Σ (Γ ,, vass na sA A)
@@ -4480,13 +4540,21 @@ Proof.
     problem_right_typed := app_right_head wfΣ hr (app_binder wfΣ hl) (app_codomain wfΣ hl)
       v_annots v_sortsA v_wsA' v_sortsB v_wsB' domains codomains;
     problem_type_sorted := app_product_sorting wfΣ hl |}).
-  destruct (later qH (select qH ltac:(left; reflexivity))) as [heads|e no]; [|exact fallback].
+  destruct (later qH (select qH ltac:(left; reflexivity))) as [heads|e no];
+    [|exact (match refute_neutral_app hl hr neutral (fun parts => no (fst parts)) with
+      | Some refutation => ConvError (original_error (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) (tApp v_na' v_sA' v_sB' v_dom' v_cod' v_f' v_a') e) refutation
+      | None => fallback
+      end)].
   pose (qA := {| problem_context := Γ; problem_left := v_a; problem_right := v_a';
     problem_type := v_dom; problem_sort := v_sA; problem_kind := CompareValue;
     problem_left_typed := app_argument wfΣ hl;
     problem_right_typed := app_right_argument wfΣ hr (app_domain wfΣ hl) domains;
     problem_type_sorted := app_domain wfΣ hl |}).
-  destruct (later qA (select qA ltac:(right; right; right; reflexivity))) as [arguments|e no]; [|exact fallback].
+  destruct (later qA (select qA ltac:(right; right; right; reflexivity))) as [arguments|e no];
+    [|exact (match refute_neutral_app hl hr neutral (fun parts => no (snd parts)) with
+      | Some refutation => ConvError (original_error (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) (tApp v_na' v_sA' v_sB' v_dom' v_cod' v_f' v_a') e) refutation
+      | None => fallback
+      end)].
   exact (ConvSuccess (app_conversion wfΣ hl v_annots v_sortsA v_wsA' v_sortsB v_wsB'
     domains codomains heads arguments)).
   - subst left right.
