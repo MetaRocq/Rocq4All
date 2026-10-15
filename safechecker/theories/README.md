@@ -57,6 +57,9 @@ Fixpoint spines inspect their declared recursive argument. Relevant arguments
 take head steps until they expose a constructor, then the fixpoint unfolds;
 the surrounding argument annotations, prefix and suffix are preserved.
 Blocked, unsaturated and irrelevant recursive arguments do not unfold.
+Guarded singleton steps are also found inside the selected recursive argument,
+including later positions and nested fixpoint arguments, without changing
+the argument annotations or the surrounding application spine.
 Cofixpoints unfold when observed through a projection, including applied
 cofixpoints; bare cofixpoints and case scrutinees do not unfold this way.
 The search for one step descends through proper syntax subterms using size
@@ -116,11 +119,21 @@ this guard, so reflexivity, congruence and SProp proof irrelevance can conclude
 without normalizing the match. That comparator's head steps do not call the
 guarded stepper, keeping the definitions acyclic. Its complete fallback can
 normalize the guard itself when needed.
-An accepted guard certifies singleton iota; a failed guard declines the step
-and preserves the complete comparison fallback. Guarded steps lift through
+An accepted guard certifies singleton iota. A failed guard certifies a neutral
+head, so retained congruence can compare the stuck match's components and
+propagate their refutations. Both sides use that recognition, including when
+the match occurs in another neutral head or a blocked recursive argument.
+Case fallbacks remain delayed computations, so VM evaluation does not run
+deep comparison before selecting a fast acceptance or refutation.
+Guarded steps lift through
 application heads, projection scrutinees and relevant case scrutinees, and
 assigned-type exposure also uses them. The certified normal forms used to
 justify the operational step stay under squash and are not evaluated.
+
+The optional [conversion benchmarks](../benchmarks/README.md) time complete
+acceptance and refutation calls, including guarded recursive arguments,
+cofixpoint observations and comparison using the concrete normalization backend.
+Their timing output is separate from the default build.
 
 Blocked fixpoints and opaque cofixpoints retain their recursive-definition and
 application-spine walks. Application prefixes are traversed structurally, while
