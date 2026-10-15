@@ -2019,3 +2019,59 @@ Example retained_eta_at_local_then_constant_type_alias
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hAs) = true.
 Proof. reflexivity. Qed.
 End RetainedTypeAliases.
+
+(** Record eta in the normalizer-free attempt. No normalization function is in
+    scope here. *)
+Section AttemptRecordEta.
+Context {cf : checker_flags}
+  (wfΣ : ∥ wf view_record_env ∥) (hInj : ∥ Property1 view_record_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn view_record_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity view_record_env ∥).
+
+Definition attempt_record_answer {Γ t u} (ht : ∥ typing view_record_env Γ t view_record_type ∥)
+    (hu : ∥ typing view_record_env Γ u view_record_type ∥)
+    (hs : ∥ typing view_record_env Γ view_record_type (tSort Sort.type1) ∥) :=
+  option_map conversion_answer
+    (try_isconv_term_view_congruence wfΣ hInj hNorm hComparison Γ t u
+      view_record_type Sort.type1 ht hu hs).
+
+Definition attempt_record_of (field : term) := tConstruct view_record_ind 0 [] [field].
+
+(** A record variable against its own eta expansion. *)
+Example attempt_record_eta_accepts
+    (ht : ∥ typing view_record_env view_record_context view_record_value view_record_type ∥)
+    (hu : ∥ typing view_record_env view_record_context (tRel 0) view_record_type ∥)
+    (hs : ∥ typing view_record_env view_record_context view_record_type (tSort Sort.type1) ∥) :
+  attempt_record_answer ht hu hs = Some true.
+Proof. reflexivity. Qed.
+
+Example attempt_record_eta_accepts_on_the_right
+    (ht : ∥ typing view_record_env view_record_context (tRel 0) view_record_type ∥)
+    (hu : ∥ typing view_record_env view_record_context view_record_value view_record_type ∥)
+    (hs : ∥ typing view_record_env view_record_context view_record_type (tSort Sort.type1) ∥) :
+  attempt_record_answer ht hu hs = Some true.
+Proof. reflexivity. Qed.
+
+(** Two records whose fields are distinct inductive types: the field is
+    refuted by type no-confusion, and the refutation is carried back through
+    record eta. *)
+Example attempt_record_field_refuted
+    (ht : ∥ typing view_record_env [] (attempt_record_of view_record_type) view_record_type ∥)
+    (hu : ∥ typing view_record_env []
+      (attempt_record_of (tInd view_box_ind [] [view_record_type])) view_record_type ∥)
+    (hs : ∥ typing view_record_env [] view_record_type (tSort Sort.type1) ∥) :
+  attempt_record_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+(** A variable against a constructor whose field is a type former. The field
+    of the variable is a stuck projection, a neutral TYPE, and at a sort a
+    neutral type never converts to an inductive: the agreement Property1 gives
+    relates a neutral only to a neutral. So the attempt refutes the pair. *)
+Example attempt_record_field_against_projection_refuted
+    (ht : ∥ typing view_record_env view_record_context (tRel 0) view_record_type ∥)
+    (hu : ∥ typing view_record_env view_record_context
+      (attempt_record_of view_record_type) view_record_type ∥)
+    (hs : ∥ typing view_record_env view_record_context view_record_type (tSort Sort.type1) ∥) :
+  attempt_record_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+End AttemptRecordEta.

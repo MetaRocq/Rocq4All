@@ -61,9 +61,22 @@ whose binder relevance or stored sorts disagree.
 `try_isconv_term_view_congruence` adds the structural driver's descent in
 attempt shape: `try_view_problem_body` is the size-ordered body of the total
 structural driver with every completion call replaced by `None`, and
-`try_view_step` decides the families carried over so far: products, and
-applications. Every other view is still undecided there. The tests sit in a
-section with no normalization function in scope.
+`try_view_step` decides the families carried over so far: products,
+applications, function eta and record eta. Every other view is still
+undecided there. The tests sit in sections with no normalization function in
+scope.
+
+Both kinds of eta follow the total structural driver. Function eta compares
+the two sides applied to a fresh variable when one side is a lambda, and a
+refuted pair of bodies refutes the pair through `eta_fun_conversion_inverse`.
+Record eta walks parameters and fields with `try_telescope_result`, the
+option-valued counterpart of the telescope walk, which later argument
+families can reuse, and carries a refuted field back through
+`record_eta_conversion_walk_inverse`. Two neutral functions are not expanded:
+the dispatcher only offers eta when a lambda is present, and the size order
+that ties the attempt's recursion would not admit the larger expansions
+anyway. Expanding them needs an order on the type, such as the one the
+recursive-block eta uses, and remains to be done.
 
 Applications are compared in neutral mode along the spine by
 `try_neutral_spine`, the attempt-shaped counterpart of the total driver's

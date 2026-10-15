@@ -2652,4 +2652,64 @@ Example attempt_three_argument_spine_accepts
     (hs : ∥ typing component_env attempt_ternary_context component_B (tSort Sort.type0) ∥) :
   attempt_answer_at ht hu hs = Some true.
 Proof. reflexivity. Qed.
+(** Function eta. [f] and [g] are variables of type [B -> B]. *)
+Definition attempt_lambda (body : term) :=
+  tLambda component_name Sort.type0 Sort.type0 component_B component_B body.
+Definition attempt_two_functions :=
+  [vass component_name Sort.type0 (attempt_arrow component_B component_B);
+   vass component_name Sort.type0 (attempt_arrow component_B component_B)].
+
+(** [fun x => f x] against [f]: the expansion of the lambda beta reduces to
+    the expansion of the variable. *)
+Example attempt_eta_expanded_variable_accepts
+    (ht : ∥ typing component_env attempt_unary_context
+      (attempt_lambda (attempt_app (tRel 1) (tRel 0))) (attempt_arrow component_B component_B) ∥)
+    (hu : ∥ typing component_env attempt_unary_context (tRel 0) (attempt_arrow component_B component_B) ∥)
+    (hs : ∥ typing component_env attempt_unary_context
+      (attempt_arrow component_B component_B) (tSort Sort.type0) ∥) :
+  attempt_answer_at ht hu hs = Some true.
+Proof. reflexivity. Qed.
+
+Example attempt_eta_accepts_after_zeta
+    (ht : ∥ typing component_env attempt_unary_context
+      (attempt_lambda (attempt_app (tRel 1) (attempt_zeta (tRel 0)))) (attempt_arrow component_B component_B) ∥)
+    (hu : ∥ typing component_env attempt_unary_context (tRel 0) (attempt_arrow component_B component_B) ∥)
+    (hs : ∥ typing component_env attempt_unary_context
+      (attempt_arrow component_B component_B) (tSort Sort.type0) ∥) :
+  attempt_answer_at ht hu hs = Some true.
+Proof. reflexivity. Qed.
+
+Example attempt_eta_constant_functions_refuted
+    (ht : ∥ typing component_env [] (attempt_lambda component_true) (attempt_arrow component_B component_B) ∥)
+    (hu : ∥ typing component_env [] (attempt_lambda component_false) (attempt_arrow component_B component_B) ∥)
+    (hs : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥) :
+  attempt_answer_at ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+(** [fun x => g x] against [f]: the bodies are applications of distinct
+    variables at a positive type, and that refutation is carried back
+    through eta. *)
+Example attempt_eta_distinct_variables_refuted
+    (ht : ∥ typing component_env attempt_two_functions
+      (attempt_lambda (attempt_app (tRel 1) (tRel 0))) (attempt_arrow component_B component_B) ∥)
+    (hu : ∥ typing component_env attempt_two_functions (tRel 1) (attempt_arrow component_B component_B) ∥)
+    (hs : ∥ typing component_env attempt_two_functions
+      (attempt_arrow component_B component_B) (tSort Sort.type0) ∥) :
+  attempt_answer_at ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+(** Two functions of two arguments, differing in the second result. *)
+Example attempt_eta_curried_refuted
+    (ht : ∥ typing component_env []
+      (tLambda component_name Sort.type0 Sort.type0 component_B (attempt_arrow component_B component_B)
+        (attempt_lambda component_true))
+      (attempt_arrow component_B (attempt_arrow component_B component_B)) ∥)
+    (hu : ∥ typing component_env []
+      (tLambda component_name Sort.type0 Sort.type0 component_B (attempt_arrow component_B component_B)
+        (attempt_lambda component_false))
+      (attempt_arrow component_B (attempt_arrow component_B component_B)) ∥)
+    (hs : ∥ typing component_env []
+      (attempt_arrow component_B (attempt_arrow component_B component_B)) (tSort Sort.type0) ∥) :
+  attempt_answer_at ht hu hs = Some false.
+Proof. reflexivity. Qed.
 End AttemptCongruence.
