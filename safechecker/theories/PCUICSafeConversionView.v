@@ -7289,6 +7289,48 @@ Proof.
       (C.dn_whnf_ne Σ Γ t (PCUICNormalComplete.normal_derivation_neutral_whne w normal)) actual_step).
 Qed.
 
+(** Reuse the residual certificate after a certified left head step, and
+    transport either comparison verdict back to the original source. *)
+Definition compare_retained_left_step (parent : view_problem)
+    (later : forall q, view_problem_retained_lt q parent -> retained_view_result q)
+    (supported : view_problem_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) u
+    (step : ∥ C.whred1 Σ parent.(problem_context) parent.(problem_left) u ∥)
+    (judgement : ∥ typing Σ parent.(problem_context) u parent.(problem_type) *
+      cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_left) u parent.(problem_type) ∥) :
+    view_problem_result parent.
+Proof.
+  pose (target := map_squash fst judgement).
+  pose (converted := map_squash snd judgement).
+  pose (residual := view_problem_after_left_step parent u target).
+  pose (lower := view_problem_after_left_step_lower parent u target step converted nonproof supported).
+  destruct (retained_value_decision residual eq_refl (later residual lower)) as [yes|e no].
+  - refine (ConvSuccess _).
+    pose proof parent.(problem_left_typed) as source.
+    destruct wfΣ as [w], source as [source], converted as [converted], yes as [yes]. apply sq.
+    eapply cumul_Trans; [exact (typing_closed_context (wfΣ := w) source)|exact converted|exact yes].
+  - refine (ConvError (original_error parent.(problem_left) parent.(problem_right) e) _).
+    intro conversion. apply no.
+    destruct wfΣ as [w], target as [target], converted as [converted], conversion as [conversion]. apply sq.
+    eapply cumul_Trans; [exact (typing_closed_context (wfΣ := w) target)| |exact conversion].
+    now apply cumul_Sym.
+Defined.
+
+(** Direct left contractions resume the retained driver without repeating
+    the search along a neutral spine. Projection steps stay in the paired head
+    loop, which preserves their right-first optimization. *)
+Definition compare_retained_ordinary_source (parent : view_problem)
+    (later : forall q, view_problem_retained_lt q parent -> retained_view_result q)
+    (supported : view_problem_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
+    option (view_problem_result parent).
+Proof.
+  destruct (direct_head_step parent.(problem_context) parent.(problem_left))
+    as [[u step]|]; [|exact None].
+  pose (certified := computational_head_certificate step.(shallow_derivation) parent.(problem_left_typed)).
+  exact (Some (compare_retained_left_step parent later supported nonproof u certified.1 certified.2)).
+Defined.
+
 (** Singleton guards recurse on their retained type certificates. A successful
     guard contracts the source and resumes comparison on its smaller residual. *)
 Definition compare_retained_singleton_source (parent : view_problem)
@@ -7312,19 +7354,8 @@ Proof.
   destruct (retained_value_decision guard_problem eq_refl (later guard_problem lower_guard))
     as [guard|e no]; [|exact None].
   pose (contracted := singleton_contraction_certificate selected ht guard).
-  pose (target := map_squash fst contracted.2).
-  pose (converted := map_squash snd contracted.2).
-  pose (residual := view_problem_after_left_step parent (singleton_reduct selected c) target).
-  pose (lower_residual := view_problem_after_left_step_lower parent _ target contracted.1 converted nonproof supported).
-  destruct (retained_value_decision residual eq_refl (later residual lower_residual)) as [yes|e no].
-  - refine (Some (ConvSuccess _)).
-    destruct wfΣ as [w], ht as [ht], converted as [converted], yes as [yes]. apply sq.
-    eapply cumul_Trans; [exact (typing_closed_context (wfΣ := w) ht)|exact converted|exact yes].
-  - refine (Some (ConvError (original_error (tCase ci pred c brs) v e) _)).
-    intro conversion. apply no.
-    destruct wfΣ as [w], target as [target], converted as [converted], conversion as [conversion]. apply sq.
-    eapply cumul_Trans; [exact (typing_closed_context (wfΣ := w) target)| |exact conversion].
-    now apply cumul_Sym.
+  exact (Some (compare_retained_left_step parent later supported nonproof
+    (singleton_reduct selected c) contracted.1 contracted.2)).
 Defined.
 
 (** Neutral requests retain failures of head agreement even at eta types.
@@ -7342,6 +7373,8 @@ Proof.
   destruct (eq_dec p.(problem_left) p.(problem_right)) as [same|different].
   - exact (RetainedDecision (ConvSuccess (reflexivity_conversion p.(problem_left_typed) same))).
   - destruct (Sort.is_sprop p.(problem_sort)) eqn:nonproof; [exact (fallback tt)|].
+    destruct (compare_retained_ordinary_source p later supported nonproof) as [answer|];
+      [exact (RetainedDecision answer)|].
     destruct (compare_retained_singleton_source p later supported nonproof) as [answer|];
       [exact (RetainedDecision answer)|].
     destruct p.(problem_kind) eqn:kind.
