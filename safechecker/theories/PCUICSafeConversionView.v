@@ -1142,6 +1142,86 @@ Definition isconv_telescope_result (compare : prefix_comparator)
     (fun _ a b B sB _ _ _ ha hb hBs => compare a b B sB ha hb hBs)
     tel args args' hwf hleft hright I.
 
+(** The same walk for an attempt: an undecided component leaves the walk
+    undecided, a refuted one refutes it exactly as above. *)
+Definition attempt_prefix_comparator : Type :=
+  forall a b B sB, ∥ typing Σ Γ a B ∥ -> ∥ typing Σ Γ b B ∥ ->
+    ∥ typing Σ Γ B (tSort sB) ∥ ->
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv a b B ∥)).
+
+Fixpoint try_prefix_result (compare : attempt_prefix_comparator)
+    (Δ tel : context) (s s' args args' : list term)
+    (hsub : ∥ conv_subslet2 (Σ := Σ) Γ s s' Δ Δ ∥)
+    (hwf : ∥ wf_local Σ (Γ ,,, Δ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args (subst_telescope s 0 tel) ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' (subst_telescope s' 0 tel) ∥)
+    {struct tel} :
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ))
+      Γ args args' (subst_telescope s 0 tel) ∥)).
+Proof.
+  destruct tel as [|decl tel].
+  - exact (Some (ConvSuccess (cumul_ctx_inst_done hleft hright))).
+  - pose proof (hleftc := ctx_inst_cons_move hleft).
+    pose proof (hrightc := ctx_inst_cons_move hright).
+    destruct decl as [na [body|] T sd].
+    + destruct (try_prefix_result compare (Δ ,, vdef na sd body T) tel
+        (subst0 s body :: s) (subst0 s' body :: s') args args'
+        (prefix_extend_def wfΣ hsub (prefix_head_let hwf))
+        (prefix_tail_wf hwf)
+        (ctx_inst_prefix_move (ctx_inst_def_tail hleftc))
+        (ctx_inst_prefix_move (ctx_inst_def_tail hrightc))) as [[rest|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (cumul_ctx_inst_prefix_unmove
+             (cumul_ctx_inst_def_rest (cumul_ctx_inst_cons_unmove converted)))
+         | exact None].
+      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
+      destruct (cumul_ctx_inst_prefix_move rest) as [r].
+      exact (sq (cumul_ctx_inst_def _ _ na sd (subst s 0 body) (subst s 0 T)
+        _ _ _ r)).
+    + destruct args as [|a args].
+      { exfalso. destruct hleftc as [missing]. depelim missing. }
+      destruct args' as [|a' args'].
+      { exfalso. destruct hrightc as [missing]. depelim missing. }
+      pose proof (hT := prefix_head_sorted hwf).
+      pose proof (ha := ctx_inst_ass_head hleftc).
+      destruct (compare a a' (subst s 0 T) sd ha
+        (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc))
+        (prefix_left_sorting wfΣ hsub hT)) as [[conv|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (map_squash fst
+             (cumul_ctx_inst_ass_component (cumul_ctx_inst_cons_unmove converted)))
+         | exact None].
+      destruct (try_prefix_result compare (Δ ,, vass na sd T) tel
+        (a :: s) (a' :: s') args args'
+        (prefix_extend hsub ha (ctx_inst_ass_head hrightc) conv)
+        (prefix_tail_wf hwf)
+        (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
+        (ctx_inst_prefix_move (ctx_inst_ass_tail hrightc))) as [[rest|e no]|];
+        [| refine (Some (ConvError e _)); intro converted; apply no;
+           exact (cumul_ctx_inst_prefix_unmove
+             (cumul_ctx_inst_ass_rest (cumul_ctx_inst_cons_unmove converted)))
+         | exact None].
+      refine (Some (ConvSuccess (cumul_ctx_inst_cons_move _))).
+      destruct (cumul_ctx_inst_prefix_move rest) as [r].
+      destruct (prefix_typed_step ha
+        (prefix_right_head wfΣ hsub hT (ctx_inst_ass_head hrightc)) conv) as [c].
+      exact (sq (cumul_ctx_inst_ass _ _ na sd (subst s 0 T) a a' _ _ _ c r)).
+Defined.
+
+Definition try_telescope_result (compare : attempt_prefix_comparator)
+    (tel : context) (args args' : list term)
+    (hwf : ∥ wf_local Σ (Γ ,,, List.rev tel) ∥)
+    (hleft : ∥ ctx_inst (typing Σ) Γ args tel ∥)
+    (hright : ∥ ctx_inst (typing Σ) Γ args' tel ∥) :
+    option (conversion_result (∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ args args' tel ∥)) :=
+  option_map (fun result =>
+    match result with
+    | ConvSuccess walk => ConvSuccess (cumul_ctx_inst_empty_move walk)
+    | ConvError e no => ConvError e (fun walk => no (cumul_ctx_inst_empty_unmove walk))
+    end)
+    (try_prefix_result compare [] tel [] [] args args'
+      conv_subslet2_empty hwf (ctx_inst_empty_move hleft) (ctx_inst_empty_move hright)).
+
 End PrefixWalk.
 
 (** ** The definitions of a block, compared pairwise
@@ -6625,11 +6705,27 @@ Definition try_view_step (compare : typed_view_attempt)
 Proof.
   destruct (try_head_shapes Γ t u A s ht hu hAs) as [answer|]; [exact (Some answer)|].
   destruct (conversion_viewc hAs t u) as
-    [| | | | | |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+    [| | | | |na sA sB dom cod type_eq
+     |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
        left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
      |na sA sB dom cod na' sA' sB' dom' cod'
        left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
-     | | | | | | | | | | | |].
+     |ind inst args md id cd type_eq declared record
+     | | | | | | | | | | |].
+  9: { (* record eta: parameters and fields walked together *)
+       subst A.
+       destruct (try_telescope_result Γ
+         (fun a b B sB ha hb hBs => compare _ _ _ _ _ ha hb hBs)
+         (List.rev (cstr_telescope ind md cd inst))
+         (args ++ PCUICCumulativitySpec.record_projections ind md id inst args t)
+         (args ++ PCUICCumulativitySpec.record_projections ind md id inst args u)
+         (record_eta_telescope_wf wfΣ declared ht)
+         (record_eta_walk wfΣ declared record ht)
+         (record_eta_walk wfΣ declared record hu)) as [[walk|e no]|].
+       - exact (Some (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht hu walk))).
+       - exact (Some (ConvError (original_error t u e)
+           (fun converted => no (record_eta_conversion_walk_inverse wfΣ declared record ht hu converted)))).
+       - exact None. }
   8: { subst t u.
        exact (try_compare_product_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
          (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
@@ -6639,6 +6735,16 @@ Proof.
          (tApp na' sA' sB' dom' cod' f' a') A s ht hu hAs) as [[converted|[e no]]|].
        - exact (Some (ConvSuccess converted)).
        - exact (try_finish_neutral_comparison_using try_isconv_head ht hu hAs (inr (e, no))).
+       - exact None. }
+  6: { (* eta: compare the two sides applied to a fresh variable; a refuted
+          pair of bodies refutes the pair, as in the total driver *)
+       subst A.
+       destruct (compare _ _ _ _ _
+         (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
+         (eta_codomain wfΣ hAs)) as [[bodies|e no]|].
+       - exact (Some (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies))).
+       - exact (Some (ConvError (original_error t u e)
+           (fun converted => no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)))).
        - exact None. }
   all: exact None.
 Defined.
