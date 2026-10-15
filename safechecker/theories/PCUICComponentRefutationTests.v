@@ -2481,4 +2481,49 @@ Example attempt_nested_product_accepts
     (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
   attempt_answer ht hu hs = Some true.
 Proof. reflexivity. Qed.
+(** Products whose stored annotations disagree. The agreement Property1 gives
+    for two products carries the binder's relevance and both stored sorts, so
+    a mismatch refutes the pair by its heads; before, it reached the deep
+    comparator. *)
+Definition attempt_irrelevant_name : aname :=
+  {| binder_name := nAnon; binder_relevance := Irrelevant |}.
+
+Example attempt_product_relevance_refutation
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env []
+      (tProd attempt_irrelevant_name Sort.type0 Sort.type0 component_B component_B)
+      (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+Example attempt_product_domain_sort_refutation
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env []
+      (tProd component_name Sort.type1 Sort.type0 component_B component_B)
+      (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+(** The head-shape attempt alone now decides that pair too, since the
+    refutation is a head shape. *)
+Example attempt_without_congruence_refutes_mismatched_products
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env []
+      (tProd component_name Sort.type1 Sort.type0 component_B component_B)
+      (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer_without_congruence ht hu hs = Some false.
+Proof. reflexivity. Qed.
+(** The bridge from a total attempt to a complete comparator computes on
+    the attempt alone: the totality proof is an arbitrary hypothesis here and
+    is never inspected where the attempt answers. *)
+Example total_comparator_computes_without_its_proof
+    (total : attempt_total (try_isconv_term_view_congruence wfΣ hInj hNorm hComparison))
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] (attempt_arrow component_B attempt_I) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  conversion_answer (total_comparator_of_attempt _ total [] _ _ _ _ ht hu hs) = false.
+Proof. reflexivity. Qed.
 End AttemptCongruence.

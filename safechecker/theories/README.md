@@ -40,9 +40,11 @@ The dependent `conversion_view` selects:
 
 1. Reflexivity of the annotated sources, before sorting or reduction.
 2. Proof irrelevance when the common type is sorted at `SProp`.
-3. A shallow computational step on the left or right, followed by another view.
-4. Sort comparison under the universe constraints, at the canonical right type.
-5. Certified deep comparison as fallback.
+3. Sort comparison under the universe constraints, at the canonical right type.
+4. Certified deep comparison as fallback.
+
+Head reduction is not a view: the certified head step runs in front of the
+drivers, so the view only sees head normal pairs.
 
 ### Comparison without a normalization backend
 
@@ -52,15 +54,34 @@ Neither takes a computational normalizer. Their result is an optional
 certified verdict: `Some (ConvSuccess ...)` accepts, `Some (ConvError ...)`
 rejects, and `None` leaves the comparison undecided. In particular, an
 undecided singleton guard neither contracts the match nor certifies neutrality.
-These attempts currently cover head reduction, reflexivity, SProp irrelevance,
-sort comparison and established head no-confusion. They do not yet provide
-complete congruence and eta comparison.
+These attempts cover head reduction, reflexivity, SProp irrelevance, sort
+comparison and established head no-confusion, which now includes two products
+whose binder relevance or stored sorts disagree.
+
+`try_isconv_term_view_congruence` adds the structural driver's descent in
+attempt shape: `try_view_problem_body` is the size-ordered body of the total
+structural driver with every completion call replaced by `None`, and
+`try_view_step` decides the families carried over so far. The product
+congruence is the first; every other view is still undecided there. Its tests
+sit in a section with no normalization function in scope.
 
 The total `isconv_term_view` interface still supplies a deep comparison
-fallback. Its implementation, `isconv_term_view_using`, now takes a certified
+fallback. Its implementation, `isconv_term_view_using`, takes a certified
 conversion callback, and the computational normalizer is confined to the
 `deep_comparison` adapter. This separation does **not** remove the total
-checker's dependency on that adapter.
+checker's dependency on that adapter. What would remove it is stated as
+`attempt_total`: an attempt that decides every typed comparison. From such a
+proof, `total_comparator_of_attempt` builds the complete comparator to pass
+where `deep_comparison normalize` is passed today, and it computes from the
+attempt alone, since the proof is only consulted in the branch it excludes.
+No attempt is proved total yet.
+
+Two theorems about the callback should not be read as progress toward that.
+`isconv_term_view_using_iff` and `isconv_term_view_using_answer_independent`
+are both corollaries of the result type: a success carries a conversion and a
+failure carries a refutation, so any two callbacks that are themselves correct
+must produce the same verdict. They hold whether or not the callback is ever
+reached, and say nothing about how often it is.
 
 `PCUICCertifiedComparisonOrder.v` also provides a well-founded order on lists
 of retained certificates. Both successful and failed singleton guards split

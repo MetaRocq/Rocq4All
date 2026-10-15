@@ -4046,7 +4046,9 @@ Defined.
 Definition type_formers_disagree (A B : term) : bool :=
   match A, B with
   | tSort s, tSort s' => negb (normal_sort_eqb Σ s s')
-  | tProd _ _ _ _ _, tProd _ _ _ _ _ => false
+  | tProd na sA sB _ _, tProd na' sA' sB' _ _ =>
+      negb (eqb na.(binder_relevance) na'.(binder_relevance)
+        && normal_sort_eqb Σ sA sA' && normal_sort_eqb Σ sB sB')
   | tInd i _ _, tInd j _ _ => negb (eqb i j)
   | tSort _, tProd _ _ _ _ _ | tSort _, tInd _ _ _
   | tProd _ _ _ _ _, tSort _ | tProd _ _ _ _ _, tInd _ _ _
@@ -4085,7 +4087,21 @@ Proof.
       pose proof (proj2 (normal_sort_eqb_spec _ s s') h) as equal
     end.
     rewrite equal in different. discriminate different.
-  - cbn in different. discriminate different.
+  - (* two products agree on the binder's relevance and on both stored sorts *)
+    cbn in different.
+    match goal with h : eq_binder_annot _ _ |- _ =>
+      unfold eq_binder_annot in h; rewrite h in different end.
+    repeat match goal with
+    | h : compare_sort _ Conv ?s ?s' |- _ =>
+      let equal := fresh "equal" in
+      pose proof (proj2 (normal_sort_eqb_spec _ s s') h) as equal;
+      rewrite equal in different; clear h
+    | h : eq_sort _ ?s ?s' |- _ =>
+      let equal := fresh "equal" in
+      pose proof (proj2 (normal_sort_eqb_spec _ s s') h) as equal;
+      rewrite equal in different; clear h
+    end.
+    rewrite eqb_refl in different. discriminate different.
   - cbn in different. rewrite eqb_refl in different. discriminate different.
   - match goal with h : C.whne Σ Γ A |- _ =>
       pose proof (PCUICNormalComplete.whne_not_value_former _ _ h) as invalid end.
@@ -6207,6 +6223,41 @@ Theorem try_isconv_term_view_congruence_correct {Γ t u A s}
   try_isconv_term_view_congruence Γ t u A s ht hu hAs = Some result ->
   (conversion_answer result = true <~> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 Proof. intro computed. apply conversion_result_iff. Qed.
+
+(** ** What removing the normalizer amounts to
+
+    An attempt that decides every typed comparison is a complete comparator,
+    and the totality proof is only consulted in the branch it rules out. So
+    the obligation behind [deep_comparison] is exactly [attempt_total] for a
+    normalizer-free attempt: once proved, [total_comparator_of_attempt] replaces
+    [deep_comparison normalize] wherever the drivers take a completion. The
+    statement is not proved for any attempt yet; it is stated so that the
+    remaining work is one theorem rather than a description. *)
+Definition attempt_total (attempt : typed_view_attempt) : Prop :=
+  forall Γ t u A s (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥), attempt Γ t u A s ht hu hAs <> None.
+
+Definition total_comparator_of_attempt (attempt : typed_view_attempt)
+    (total : attempt_total attempt) : typed_view_comparator :=
+  fun Γ t u A s ht hu hAs =>
+    match attempt Γ t u A s ht hu hAs as o
+      return (o <> None -> conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥))
+    with
+    | Some result => fun _ => result
+    | None => fun undecided => False_rect _ (undecided eq_refl)
+    end (total Γ t u A s ht hu hAs).
+
+(** Where the attempt answers, the comparator built from it gives that answer,
+    whatever the totality proof is. *)
+Lemma total_comparator_of_attempt_answers attempt total {Γ t u A s}
+    (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) result :
+  attempt Γ t u A s ht hu hAs = Some result ->
+  total_comparator_of_attempt attempt total Γ t u A s ht hu hAs = result.
+Proof.
+  intro computed. unfold total_comparator_of_attempt.
+  generalize (total Γ t u A s ht hu hAs). rewrite computed. reflexivity.
+Qed.
 
 Definition guarded_opaque_head_using (compare_guard : typed_view_attempt)
     {Γ A} t (typed : ∥ typing Σ Γ t A ∥) : option (∥ declarative_opaque_head Σ Γ t ∥) :=
@@ -9750,6 +9801,8 @@ Theorem isconv_term_view_using_iff complete {Γ t u A s}
   ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof. apply conversion_result_iff. Qed.
 
+(** A corollary of the result type, like the one above: it holds whether or
+    not the callback is ever reached, so it is not evidence that it is not. *)
 Theorem isconv_term_view_using_answer_independent complete complete' {Γ t u A s}
     (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
     (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
