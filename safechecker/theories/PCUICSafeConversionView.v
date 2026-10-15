@@ -5752,6 +5752,16 @@ Proof.
     exact ((cumul_typing w _ _ _ _ _ conv).2, conv).
 Defined.
 
+Definition head_frame_allows_step (frame : shallow_frame) : bool :=
+  match frame with
+  | ShallowCase ci _ _ =>
+      match lookup_inductive Σ ci.(ci_ind) with
+      | Some (_, id) => match id.(ind_relevance) with Relevant => true | Irrelevant => false end
+      | None => false
+      end
+  | _ => true
+  end.
+
 Definition guarded_head_search_body_using (compare_guard : typed_view_attempt) Γ t
     (later : forall u, size u < size t -> guarded_search_result Γ u) : guarded_search_result Γ t.
 Proof.
@@ -5772,6 +5782,7 @@ Proof.
     | ∥ typing _ _ (tCase ?ci ?p ?c ?brs) _ ∥ =>
         pose (frame := ShallowCase ci p brs); pose (focus := c)
     end.
+  all: refine (if head_frame_allows_step frame then _ else None).
   all: destruct (later focus ltac:(unfold focus; cbn; lia) (head_frame_type frame)
     (head_frame_focus_typing (frame := frame) typed)) as [[u [step judgement]]|]; [|exact None].
   all: exact (option_map (fun lifted => existT _ (plug_frame frame u) lifted)
@@ -5938,6 +5949,330 @@ Definition guarded_opaque_head_using (compare_guard : typed_view_attempt)
       (guarded_neutral_head_typed_using compare_guard t typed)
   end.
 
+(** Guard positions follow the operational head search. A fixpoint's selected
+    argument is included only when it is relevant. *)
+Lemma decompose_app_mkApp f a :
+  decompose_app (mkApp a f) = (head f, arguments f ++ [a]).
+Proof.
+  pose proof (head_tapp a f) as heads.
+  pose proof (arguments_mkApps f [a]) as args.
+  change (arguments (mkApp a f) = arguments f ++ [a]) in args.
+  unfold head, arguments in *. destruct (decompose_app (mkApp a f)), (decompose_app f).
+  cbn in *. congruence.
+Qed.
+
+Lemma stepping_fix_prefix_argument Γ ds idx args narg fn f' a selected
+    (unfolding : unfold_fix ds idx = Some (narg, fn))
+    (step : C.whred1 Σ Γ (mkApps (tFix ds idx) args) f')
+    (at_full : nth_error (args ++ [a]) narg = Some selected) :
+  nth_error args narg = Some selected.
+Proof.
+  destruct (nth_error args narg) as [old|] eqn:at_prefix.
+  - rewrite nth_error_app1 in at_full.
+    + congruence.
+    + exact (nth_error_Some_length at_prefix).
+  - exfalso. destruct wfΣ as [w], hNorm as [hn], hInj as [hi].
+    eapply (PCUICNormalComplete.deep_whnf_nostep w hn hi); [|exact step].
+    apply C.dn_whnf_ne. eapply C.dn_whne_fix_short; [exact unfolding|].
+    now rewrite nth_error_map, at_prefix.
+Qed.
+
+Inductive retained_guard_position (Γ : context) : term -> term -> Prop :=
+| rgp_here ci p c brs : retained_guard_position Γ (tCase ci p c brs) (tCase ci p c brs)
+| rgp_app na sa sb A B f a q : C.isFixApp f = false -> retained_guard_position Γ f q ->
+    retained_guard_position Γ (tApp na sa sb A B f a) q
+| rgp_proj pr inst pars s c q : retained_guard_position Γ c q ->
+    retained_guard_position Γ (tProj pr inst pars s c) q
+| rgp_case ci p c brs md id q : declared_inductive Σ ci.(ci_ind) md id ->
+    id.(ind_relevance) = Relevant -> retained_guard_position Γ c q ->
+    retained_guard_position Γ (tCase ci p c brs) q
+| rgp_fix t ds idx args narg fn a Targ q :
+    decompose_app t = (tFix ds idx, args) ->
+    unfold_fix ds idx = Some (narg, fn) -> nth_error args narg = Some a ->
+    ∥ typing Σ Γ a.(aa_arg) Targ * is_relevant typing Σ Γ Targ ∥ ->
+    retained_guard_position Γ a.(aa_arg) q -> retained_guard_position Γ t q.
+Derive Signature for retained_guard_position.
+
+Lemma retained_guard_position_head Γ t q (located : retained_guard_position Γ t q) :
+  match head t with tCase _ _ _ _ | tProj _ _ _ _ _ | tFix _ _ => True | _ => False end.
+Proof.
+  induction located; try exact I.
+  - pose proof (head_tapp (mk_app_annot na sa sb A B a) f) as heads.
+    change (head (tApp na sa sb A B f a) = head f) in heads. now rewrite heads.
+  - unfold head. match goal with E : decompose_app _ = _ |- _ => rewrite E end. exact I.
+Qed.
+
+(** Avoid the measured search on spines with no possible guard position. *)
+Fixpoint retained_guard_candidate t : bool :=
+  match t with
+  | tCase _ _ _ _ | tFix _ _ => true
+  | tApp _ _ _ _ _ f _ => retained_guard_candidate f
+  | tProj _ _ _ _ c => retained_guard_candidate c
+  | _ => false
+  end.
+Lemma retained_guard_candidate_mkApps f args :
+  retained_guard_candidate (mkApps f args) = retained_guard_candidate f.
+Proof.
+  induction args in f |- *; cbn; [reflexivity|]. rewrite IHargs. destruct a. reflexivity.
+Qed.
+Lemma retained_guard_position_candidate Γ t query
+    (located : retained_guard_position Γ t query) :
+  retained_guard_candidate t = true.
+Proof.
+  induction located; try exact eq_refl; try assumption.
+  rewrite (decompose_app_inv H), retained_guard_candidate_mkApps. reflexivity.
+Qed.
+Lemma retained_guard_position_fix Γ t q (located : retained_guard_position Γ t q) :
+  forall ds idx args, decompose_app t = (tFix ds idx, args) ->
+    exists narg fn a Targ,
+      unfold_fix ds idx = Some (narg, fn) /\ nth_error args narg = Some a /\
+      ∥ typing Σ Γ a.(aa_arg) Targ * is_relevant typing Σ Γ Targ ∥ /\
+      retained_guard_position Γ a.(aa_arg) q.
+Proof.
+  induction located; intros ds' idx' args' spine; try discriminate spine.
+  - exfalso. match goal with E : C.isFixApp _ = false |- _ => rename E into nonfix end.
+    unfold C.isFixApp in nonfix.
+    pose proof (head_tapp (mk_app_annot na sa sb A B a) f) as heads.
+    change (head (tApp na sa sb A B f a) = head f) in heads.
+    unfold head at 1 in heads. rewrite spine in heads. cbn in heads.
+    rewrite <- heads in nonfix. discriminate nonfix.
+  - rewrite H in spine. inversion spine; subst.
+    exists narg, fn, a, Targ. auto.
+Qed.
+
+Definition singleton_spine_bound Γ t bound : Prop :=
+  forall query, retained_guard_position Γ t query -> singleton_guard_bound Γ query bound.
+Lemma singleton_spine_bound_weaken Γ t small large :
+  singleton_spine_bound Γ t small -> small <= large -> singleton_spine_bound Γ t large.
+Proof.
+ intros covered lower query located. eapply singleton_guard_bound_weaken; [exact (covered query located)|exact lower].
+Qed.
+Definition singleton_spine_requests j (normal : C.certified_derivation Σ j) : Prop :=
+  let bound := comparison_certificate_size (pack_comparison_certificate normal) in
+  match j with
+  | C.nj_step Γ t _ | C.nj_whne Γ t | C.nj_whnf Γ t
+  | C.nj_red_type Γ t _ _ | C.nj_red_term Γ t _ _ _
+  | C.nj_type Γ t _ _ | C.nj_neutral Γ t _ _ _ => singleton_spine_bound Γ t bound
+  | C.nj_red Γ t u => forall extra, singleton_spine_bound Γ u extra ->
+      singleton_spine_bound Γ t (bound + extra)
+  | C.nj_normal Γ t _ _ _ s => Sort.is_sprop s = false -> singleton_spine_bound Γ t bound
+  | _ => True
+  end.
+Local Ltac guard_spine_size :=
+  cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
+    certified_derivation_size C.certified_derivation_rec projT1 projT2]; lia.
+Local Ltac inherit_spine_guard :=
+  match goal with
+  | ih : singleton_spine_bound ?G ?t ?small |- singleton_spine_bound ?G ?t ?large =>
+    eapply singleton_spine_bound_weaken; [exact ih|guard_spine_size]
+  end.
+Lemma retained_singleton_spine_requests j (normal : C.certified_derivation Σ j) :
+  singleton_spine_requests j normal.
+Proof.
+  induction normal; cbn [singleton_spine_requests] in *; try exact I.
+  all: try solve [intro impossible; discriminate impossible].
+  all: try solve [inherit_spine_guard].
+  all: try solve [intro nonproof; inherit_spine_guard].
+  all: try solve [intros extra endpoint; inherit_spine_guard].
+  all: try solve [match goal with
+    | path : forall extra, singleton_spine_bound ?G ?u extra -> singleton_spine_bound ?G ?t _,
+      endpoint : singleton_spine_bound ?G ?u _ |- singleton_spine_bound ?G ?t _ =>
+      eapply singleton_spine_bound_weaken; [exact (path _ endpoint)|guard_spine_size]
+    end].
+  all: match goal with
+    | |- singleton_spine_bound _ _ (comparison_certificate_size (pack_comparison_certificate ?cert)) =>
+      pose proof (retained_singleton_guard_requests _ cert) as root
+    end.
+  all: intros query located.
+  all: try solve [pose proof (retained_guard_position_head _ _ _ located) as impossible;
+    rewrite ?head_mkApps in impossible; cbn in impossible; contradiction].
+  all: tryif match goal with located : retained_guard_position _ (mkApps (tFix _ _) _) _ |- _ => idtac end
+    then (match goal with located : retained_guard_position ?G (mkApps (tFix ?ds ?idx) ?args) ?q |- _ =>
+        assert (spine : decompose_app (mkApps (tFix ds idx) args) = (tFix ds idx, args))
+          by (apply decompose_app_mkApps; reflexivity);
+        pose proof (retained_guard_position_fix _ _ _ located ds idx args spine) as selection;
+        clear located spine;
+        destruct selection as [narg0 [fn0 [a0 [Targ0 [unfolding [selected [argument located]]]]]]]
+      end)
+    else depelim located.
+  all: try exact root.
+  all: try solve [match goal with located : retained_guard_position _ _ _ |- _ =>
+    pose proof (retained_guard_position_head _ _ _ located) as impossible;
+    rewrite ?head_mkApps in impossible; cbn in impossible; contradiction end].
+  all: try solve [cbn in *; discriminate].
+  all: try solve [match goal with
+    ih : singleton_spine_bound ?G ?t ?small, pos : retained_guard_position ?G ?t ?q |- singleton_guard_bound ?G ?q _ =>
+      eapply singleton_guard_bound_weaken; [exact (ih q pos)|guard_spine_size]
+    end].
+  all: try match goal with data : C.irrelevant_case_data _ _ _ _ _ _ |- _ =>
+    pose proof data.(C.ic_declared) as data_declared;
+    pose proof data.(C.ic_relevance) as data_irrelevant
+    end.
+  all: try solve [exfalso; destruct wfΣ as [w]; multimatch goal with
+    first : declared_inductive _ _ _ _, second : declared_inductive _ _ _ _ |- _ =>
+      pose proof first as aa; pose proof second as bb;
+      unshelve eapply declared_inductive_to_gen in aa; tea;
+      unshelve eapply declared_inductive_to_gen in bb; tea;
+      destruct (declared_inductive_inj aa bb) as [_ same]; congruence
+    end].
+  all: try rewrite decompose_app_mkApps in * by reflexivity.
+  all: try discriminate.
+  all: try (assert (same : Some (narg0, fn0) = Some (narg, fn)) by congruence;
+    inversion same; subst narg0 fn0; clear same).
+  all: try (assert (same : a0 = a) by congruence; subst a0).
+  all: try solve [congruence].
+  - pose proof e0 as constructor. unfold is_constructor in constructor.
+    rewrite nth_error_map, e1 in constructor. cbn in constructor.
+    pose proof (retained_guard_position_head _ _ _ located) as impossible.
+    exfalso. clear -constructor impossible.
+    destruct a as [an sa sb A B arg]. cbn in constructor, impossible.
+    destruct arg; cbn [isConstruct_app] in constructor, impossible; contradiction || discriminate.
+  - rewrite nth_error_app2 in selected by lia.
+    rewrite <- e0, Nat.sub_diag in selected. cbn in selected. inversion selected; subst a0.
+    eapply singleton_guard_bound_weaken; [exact (IHnormal _ located)|guard_spine_size].
+  - change (decompose_app (mkApp (mk_app_annot na sA sB A B a) f) = (tFix ds idx, args)) in H.
+    rewrite decompose_app_mkApp in H. unfold head, arguments in H.
+    destruct (decompose_app f) as [h prefix] eqn:spine. cbn in H. inversion H; subst h args.
+    pose proof (decompose_app_inv spine) as shape.
+    assert (in_prefix : nth_error prefix narg = Some a0).
+    { eapply stepping_fix_prefix_argument; [exact H0| |exact H1]. now rewrite <- shape. }
+    eapply singleton_guard_bound_weaken; [apply IHnormal|guard_spine_size].
+    exact (rgp_fix Γ f ds idx prefix narg fn a0 Targ query spine H0 in_prefix H2 located).
+  - exfalso. pose proof e as nonfix. unfold C.isFixApp in nonfix.
+    pose proof (head_tapp (mk_app_annot na sA sB A B a) f) as heads.
+    change (head (tApp na sA sB A B f a) = head f) in heads.
+    unfold head at 1 in heads. rewrite H in heads. cbn in heads.
+    rewrite <- heads in nonfix. discriminate nonfix.
+  - cbn in H. noconf H. congruence.
+  - pose proof e0 as missing. rewrite nth_error_map, selected in missing. discriminate missing.
+  - assert (same : a = a0.(aa_arg)).
+    { pose proof e0 as found. rewrite nth_error_map, selected in found. inversion found. reflexivity. }
+    rewrite <- same in located.
+    eapply singleton_guard_bound_weaken; [exact (IHnormal _ located)|guard_spine_size].
+  - destruct argument as [[ha relevant]]. exfalso. destruct wfΣ as [w], hNorm as [hn], hInj as [hi].
+    exact (PCUICNormalComplete.term_relevance_unique w hn hi ha t relevant i).
+Qed.
+
+Lemma singleton_spine_problem_lower (parent : view_problem) {ci pred c brs T}
+    (d : singleton_case_view ci pred brs)
+    (located : retained_guard_position parent.(problem_context) parent.(problem_left) (tCase ci pred c brs))
+    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) T ∥)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_supported parent) :
+  view_problem_retained_lt (singleton_guard_problem d typed) parent.
+Proof.
+  destruct parent as [Γ t u A s kind ht hu hAs]. cbn in *.
+  split; [exact supported|]. intros certificate represented.
+  destruct kind; cbn [view_problem_represents] in represented.
+  - destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [type_eq [n [normal ->]]]]].
+    + apply (singleton_guard_bound_request).
+      exact (retained_singleton_spine_requests _ normal (eq_trans relevance nonproof) _ located).
+    + apply (singleton_guard_bound_request).
+      exact (retained_singleton_spine_requests _ normal _ located).
+  - destruct represented as [n [B [sB [normal ->]]]].
+    apply (singleton_guard_bound_request).
+    exact (retained_singleton_spine_requests _ normal _ located).
+Qed.
+Record retained_guard_query Γ source := {
+  rq_ci : case_info;
+  rq_predicate : predicate term;
+  rq_scrutinee : term;
+  rq_branches : list (branch term);
+  rq_view : singleton_case_view rq_ci rq_predicate rq_branches;
+  rq_type : term;
+  rq_typed : ∥ typing Σ Γ (tCase rq_ci rq_predicate rq_scrutinee rq_branches) rq_type ∥;
+  rq_position : retained_guard_position Γ source (tCase rq_ci rq_predicate rq_scrutinee rq_branches)
+}.
+
+Global Arguments rq_ci {Γ source} _.
+Global Arguments rq_predicate {Γ source} _.
+Global Arguments rq_scrutinee {Γ source} _.
+Global Arguments rq_branches {Γ source} _.
+Global Arguments rq_view {Γ source} _.
+Global Arguments rq_type {Γ source} _.
+Global Arguments rq_typed {Γ source} _.
+Global Arguments rq_position {Γ source} _.
+
+Definition lift_retained_guard_query Γ source focus
+    (lift_position : forall query, retained_guard_position Γ focus query -> retained_guard_position Γ source query)
+    (q : retained_guard_query Γ focus) : retained_guard_query Γ source :=
+  {| rq_ci := q.(rq_ci); rq_predicate := q.(rq_predicate); rq_scrutinee := q.(rq_scrutinee);
+     rq_branches := q.(rq_branches); rq_view := q.(rq_view); rq_type := q.(rq_type);
+     rq_typed := q.(rq_typed); rq_position := lift_position _ q.(rq_position) |}.
+
+Definition find_fix_argument_query Γ t
+    (later : forall u, size u < size t -> forall T, ∥ typing Σ Γ u T ∥ -> option (retained_guard_query Γ u))
+    T (typed : ∥ typing Σ Γ t T ∥) : option (retained_guard_query Γ t).
+Proof.
+  destruct (decompose_app t) as [h args] eqn:spine. destruct h.
+  all: tryif lazymatch goal with
+    | [ spine : decompose_app ?source = (tFix _ _, _) |- _ ] => idtac
+    | _ => fail end then idtac else exact None.
+  destruct (unfold_fix mfix idx) as [[narg fn]|] eqn:unfolding; [|exact None].
+  destruct (nth_error args narg) as [a|] eqn:selected; [|exact None].
+  destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Relevant) as [rel|]; [|exact None].
+  assert (shape : t = mkApps (tFix mfix idx) args).
+  { exact (decompose_app_inv spine). }
+  assert (argument : ∥ typing Σ Γ a.(aa_arg) a.(aa_dom) * typing Σ Γ a.(aa_dom) (tSort a.(aa_sdom)) ∥).
+  { destruct typed as [typed]. apply sq. rewrite shape in typed.
+    exact (ComputationalSoundness.annotated_mkApps_argument typed selected). }
+  assert (smaller : size a.(aa_arg) < size t).
+  { rewrite shape, size_mkApps.
+    pose proof (nth_error_size (annot_size size) selected) as bound.
+    unfold annot_size in bound |- *. lia. }
+  refine (option_map (lift_retained_guard_query Γ t a.(aa_arg) _)
+    (later a.(aa_arg) smaller a.(aa_dom) (map_squash fst argument))).
+  intros query pos. refine (rgp_fix Γ t mfix idx args narg fn a a.(aa_dom) query spine unfolding selected _ pos).
+  destruct argument as [[ha hA]]. exact (sq (ha, existT _ a.(aa_sdom) (hA, rel))).
+Defined.
+
+Definition find_retained_guard_query_body Γ t
+    (later : forall u, size u < size t -> forall T, ∥ typing Σ Γ u T ∥ -> option (retained_guard_query Γ u))
+    T (typed : ∥ typing Σ Γ t T ∥) : option (retained_guard_query Γ t).
+Proof.
+  refine (match t as source return
+    (forall u, size u < size source -> forall U, ∥ typing Σ Γ u U ∥ -> option (retained_guard_query Γ u)) ->
+    ∥ typing Σ Γ source T ∥ -> option (retained_guard_query Γ source) with
+    | tApp na sa sb A B f a => fun later typed => _
+    | tProj pr inst pars s c => fun later typed => _
+    | tCase ci p c brs => fun later typed => _
+    | _ => fun _ _ => None
+    end later typed).
+  - destruct (C.isFixApp f) eqn:nonfix.
+    + exact (find_fix_argument_query Γ _ later T typed).
+    + refine (option_map (lift_retained_guard_query Γ _ f
+        (fun query pos => rgp_app Γ na sa sb A B f a query nonfix pos))
+        (later f _ (head_frame_type (ShallowApp na sa sb A B a))
+          (head_frame_focus_typing (frame := ShallowApp na sa sb A B a) typed))).
+      cbn. lia.
+  - destruct (singleton_case_dec ci p brs) as [selected|].
+    + exact (Some {| rq_ci := ci; rq_predicate := p; rq_scrutinee := c;
+        rq_branches := brs; rq_view := selected; rq_type := T; rq_typed := typed;
+        rq_position := rgp_here Γ ci p c brs |}).
+    + destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+      destruct id.(ind_relevance) eqn:relevance; [|exact None].
+      assert (declared : declared_inductive Σ ci.(ci_ind) md id).
+      { apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen. }
+      refine (option_map (lift_retained_guard_query Γ _ c
+        (fun query pos => rgp_case Γ ci p c brs md id query declared relevance pos))
+        (later c _ (head_frame_type (ShallowCase ci p brs))
+          (head_frame_focus_typing (frame := ShallowCase ci p brs) typed))).
+      cbn. lia.
+  - refine (option_map (lift_retained_guard_query Γ _ c
+      (fun query pos => rgp_proj Γ pr inst pars s c query pos))
+      (later c _ (head_frame_type (ShallowProj pr inst pars s))
+        (head_frame_focus_typing (frame := ShallowProj pr inst pars s) typed))).
+    cbn. lia.
+Defined.
+Definition find_retained_guard_query Γ t T (typed : ∥ typing Σ Γ t T ∥) :
+    option (retained_guard_query Γ t) :=
+  if retained_guard_candidate t then
+    @Fix term (ltof term size) (Acc_intro_generator 1000 (well_founded_ltof term size))
+      (fun source => forall U, ∥ typing Σ Γ source U ∥ -> option (retained_guard_query Γ source))
+      (find_retained_guard_query_body Γ) t T typed
+  else None.
+
+
 Lemma opaque_agreement_refuted {Γ t u A}
     (positive : ∥ declarative_positive_type Σ Γ A ∥)
     (head : ∥ declarative_opaque_head Σ Γ t ∥)
@@ -5976,12 +6311,15 @@ Definition try_finish_retained_view_result_using (compare_guard : typed_view_att
 
 (** Legacy callers require a conversion verdict even when the available
     head mismatch cannot refute conversion at the assigned type. *)
-Definition finish_retained_view_result_using (complete : typed_view_comparator) p
+Definition finish_retained_view_result_with_guards_using (complete : typed_view_comparator) (compare_guard : typed_view_attempt) p
     (result : retained_view_result p) : view_problem_result p :=
-  match try_finish_retained_view_result_using (structural_guard_attempt complete) p result with
+  match try_finish_retained_view_result_using compare_guard p result with
   | Some decision => decision
   | None => complete _ _ _ _ _ p.(problem_left_typed) p.(problem_right_typed) p.(problem_type_sorted)
   end.
+
+Definition finish_retained_view_result_using (complete : typed_view_comparator) :=
+  finish_retained_view_result_with_guards_using complete (structural_guard_attempt complete).
 
 Definition retained_mfix_covered parent Γ Ξ ds : Prop :=
   forall certificate, view_problem_represents parent certificate ->
@@ -6282,8 +6620,8 @@ Qed.
 
 (** Compare the components of a retained neutral without turning failure of
     head agreement into failure of conversion at its possibly eta type. *)
-Definition compare_retained_neutral_step_using
-    (complete : typed_view_comparator) (p : view_problem)
+Definition compare_retained_neutral_step_with_guards
+    (compare_guard : typed_view_attempt) (p : view_problem)
     (later : forall q, view_problem_retained_lt q p -> retained_view_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
@@ -6350,7 +6688,7 @@ Proof.
     | _ => fail end then idtac else exact None.
   - subst left right.
     destruct (C.isFixApp v_f) eqn:nonfix; [exact None|].
-    destruct (guarded_neutral_head_typed_using (structural_guard_attempt complete)
+    destruct (guarded_neutral_head_typed_using compare_guard
       (tApp v_na v_sA v_sB v_dom v_cod v_f v_a) hl) as [neutral|]; [|exact None].
     pose (parent := {| problem_context := Γ;
       problem_left := t; problem_right := u;
@@ -6403,7 +6741,7 @@ Proof.
     exact (Some (inl (app_conversion wfΣ hl v_annots v_sortsA v_wsA' v_sortsB v_wsB'
       domains codomains heads arguments))).
   - subst left right.
-      destruct (guarded_neutral_head_typed_using (structural_guard_attempt complete) (tCase v_ci v_p v_c v_brs) hl)
+      destruct (guarded_neutral_head_typed_using compare_guard (tCase v_ci v_p v_c v_brs) hl)
         as [neutral|]; [|exact None].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := A; problem_sort := s; problem_kind := kind;
@@ -6437,7 +6775,7 @@ Proof.
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices));
         problem_type_sorted := (case_scrutinee_sorting wfΣ v_declared hl) |}).
-      destruct (try_finish_retained_view_result_using (structural_guard_attempt complete) qS
+      destruct (try_finish_retained_view_result_using compare_guard qS
         (later qS (scrutinee qS ltac:(unfold case_scrutinee_component;
         destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity)))) as [decision|]; [|exact None].
       destruct decision as [scrutinees|e no];
@@ -6469,7 +6807,7 @@ Proof.
       exact (Some (inl (case_node_conversion wfΣ v_einfo v_eframe
         v_declared hl hr indices scrutinees returns branches))).
   - subst left right.
-      destruct (guarded_neutral_head_typed_using (structural_guard_attempt complete) (tCase v_ci v_p v_c v_brs) hl)
+      destruct (guarded_neutral_head_typed_using compare_guard (tCase v_ci v_p v_c v_brs) hl)
         as [neutral|]; [|exact None].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := A; problem_sort := s; problem_kind := kind;
@@ -6501,7 +6839,7 @@ as [indices|e no];
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices));
         problem_type_sorted := (case_scrutinee_sorting wfΣ v_declared hl) |}).
-      destruct (try_finish_retained_view_result_using (structural_guard_attempt complete) qS
+      destruct (try_finish_retained_view_result_using compare_guard qS
         (later qS (scrutinee qS ltac:(unfold case_scrutinee_component;
         destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity)))) as [decision|]; [|exact None].
       destruct decision as [scrutinees|e no];
@@ -6521,7 +6859,7 @@ as [indices|e no];
         v_declared hl hr indices scrutinees returns
         (case_branches_same wfΣ v_ebrs v_declared hl)))).
   - subst left right.
-      destruct (guarded_neutral_head_typed_using (structural_guard_attempt complete) (tCase v_ci v_p v_c v_brs) hl)
+      destruct (guarded_neutral_head_typed_using compare_guard (tCase v_ci v_p v_c v_brs) hl)
         as [neutral|]; [|exact None].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := A; problem_sort := s; problem_kind := kind;
@@ -6554,7 +6892,7 @@ as [indices|e no];
           (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1))
             indices));
         problem_type_sorted := (case_scrutinee_sorting wfΣ v_declared hl) |}).
-      destruct (try_finish_retained_view_result_using (structural_guard_attempt complete) qS
+      destruct (try_finish_retained_view_result_using compare_guard qS
         (later qS (scrutinee qS ltac:(unfold case_scrutinee_component;
         destruct v_id.(ind_relevance) eqn:rel; [left|right]; split; reflexivity)))) as [decision|]; [|exact None].
       destruct decision as [scrutinees|e no];
@@ -6583,7 +6921,7 @@ as [indices|e no];
       exact (Some (inl (case_frame_node_conversion wfΣ v_einfo v_einst v_esorts
         v_declared hl hr indices scrutinees returns branches))).
   - subst left right.
-    destruct (guarded_neutral_head_typed_using (structural_guard_attempt complete)
+    destruct (guarded_neutral_head_typed_using compare_guard
       (tProj v_pj v_inst v_pars v_ps v_c) hl) as [neutral|]; [|exact None].
     pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
       problem_type := A; problem_sort := s; problem_kind := kind;
@@ -6620,8 +6958,12 @@ as [indices|e no];
   - subst left right. exact (Some (inl (const_conversion wfΣ v_family v_declared hl hr v_instances))).
 Defined.
 
-Definition compare_retained_neutral_using
-    (complete : typed_view_comparator) (p : view_problem)
+Definition compare_retained_neutral_step_using (complete : typed_view_comparator) :=
+  compare_retained_neutral_step_with_guards (structural_guard_attempt complete).
+Global Arguments compare_retained_neutral_step_using _ _ _ _ _ _ _ _ {left right} _ _ _.
+
+Definition compare_retained_neutral_with_guards
+    (compare_guard : typed_view_attempt) (p : view_problem)
     (later : forall q, view_problem_retained_lt q p -> retained_view_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
@@ -6632,12 +6974,15 @@ Definition compare_retained_neutral_using
     (nonrecord : p.(problem_kind) = CompareValue -> forall i u args md id,
       p.(problem_type) = tInd i u args -> declared_inductive Σ i md id -> eta_record id = false) :
     option (neutral_comparison_result p.(problem_context) p.(problem_left) p.(problem_right) p.(problem_type)) :=
-  compare_retained_neutral_step_using complete p later supported nonproof
+  compare_retained_neutral_step_with_guards compare_guard p later supported nonproof
     type_value nonfunction nonrecord p.(problem_left_typed) p.(problem_right_typed)
     (sq (C.dn_red_refl Σ p.(problem_context) p.(problem_left))).
 
-Definition isconv_retained_neutral_step_using
-    (complete : typed_view_comparator) (p : view_problem)
+Definition compare_retained_neutral_using (complete : typed_view_comparator) :=
+  compare_retained_neutral_with_guards (structural_guard_attempt complete).
+
+Definition isconv_retained_neutral_step_with_guards_using
+    (complete : typed_view_comparator) (compare_guard : typed_view_attempt) (p : view_problem)
     (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
@@ -6653,14 +6998,18 @@ Definition isconv_retained_neutral_step_using
     (trace : ∥ C.whred Σ p.(problem_context) p.(problem_left) left ∥) :
     conversion_result (∥ cumulSpec0 typing Σ p.(problem_context) Conv left right p.(problem_type) ∥).
 Proof.
-  destruct (compare_retained_neutral_step_using complete p
+  destruct (compare_retained_neutral_step_with_guards compare_guard p
     (fun q lower => RetainedDecision (later q lower)) supported nonproof
     type_value nonfunction nonrecord hl hr trace) as [answer|].
-  - destruct (try_finish_neutral_comparison_using (structural_guard_attempt complete)
+  - destruct (try_finish_neutral_comparison_using compare_guard
       hl hr p.(problem_type_sorted) answer) as [decision|];
       [exact decision|exact (isconv_view_well_founded_using complete _ _ _ _ _ hl hr p.(problem_type_sorted))].
   - exact (isconv_view_well_founded_using complete _ _ _ _ _ hl hr p.(problem_type_sorted)).
 Defined.
+
+Definition isconv_retained_neutral_step_using (complete : typed_view_comparator) :=
+  isconv_retained_neutral_step_with_guards_using complete (structural_guard_attempt complete).
+Global Arguments isconv_retained_neutral_step_using _ _ _ _ _ _ _ _ {left right} _ _ _.
 
 Definition isconv_retained_construct_step_using
     (complete : typed_view_comparator) (p : view_problem)
@@ -6868,8 +7217,8 @@ Proof.
       certified_derivation_size C.certified_derivation_rec projT1 projT2]. lia.
 Qed.
 
-Definition expose_retained_problem_type_using
-    (complete : typed_view_comparator) (p : view_problem)
+Definition expose_retained_problem_type_with_guards
+    (compare_guard : typed_view_attempt) (p : view_problem)
     (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
@@ -6882,8 +7231,8 @@ Definition expose_retained_problem_type_using
 Proof.
   destruct p as [Γ t u A s kind ht hu hAs]. cbn in *.
   destruct kind; [|exact None].
-  destruct (guarded_whnf_head_using (structural_guard_attempt complete) Γ left hl) as [head|]; [|exact None].
-  destruct (guarded_head_step_using (structural_guard_attempt complete) Γ A (tSort s) hAs) as [[A1 [step judgement]]|]; [|exact None].
+  destruct (guarded_whnf_head_using compare_guard Γ left hl) as [head|]; [|exact None].
+  destruct (guarded_head_step_using compare_guard Γ A (tSort s) hAs) as [[A1 [step judgement]]|]; [|exact None].
   pose (sorted := map_squash fst judgement).
   pose (converted := map_squash snd judgement).
   assert (ht1 : ∥ typing Σ Γ left A1 ∥).
@@ -6934,6 +7283,10 @@ Proof.
     exact (conversion_retype wellformed converted_at_source typed_at_target).
 Defined.
 
+Definition expose_retained_problem_type_using (complete : typed_view_comparator) :=
+  expose_retained_problem_type_with_guards (structural_guard_attempt complete).
+Global Arguments expose_retained_problem_type_using _ _ _ _ _ {left right} _ _ _.
+
 (** The certificate driver retains the source request while head reduction
     changes its visible syntax. Congruence and eta select the corresponding
     normalization premises, even when substitution grows the exposed child. *)
@@ -6967,8 +7320,8 @@ Qed.
     two retained steps run here exactly as they do for a neutral request, once
     the type is known to be in weak-head normal form. A type that is not even
     that is left to the structural driver. *)
-Definition isconv_retained_stuck_step_using
-    (complete : typed_view_comparator) (p : view_problem)
+Definition isconv_retained_stuck_step_with_guards_using
+    (complete : typed_view_comparator) (compare_guard : typed_view_attempt) (p : view_problem)
     (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
@@ -6982,19 +7335,23 @@ Definition isconv_retained_stuck_step_using
 Proof.
   pose (fallback := isconv_view_well_founded_using complete p.(problem_context)
     left right p.(problem_type) p.(problem_sort) hl hr p.(problem_type_sorted)).
-  destruct (guarded_whnf_head_using (structural_guard_attempt complete) p.(problem_context) p.(problem_type)
+  destruct (guarded_whnf_head_using compare_guard p.(problem_context) p.(problem_type)
     p.(problem_type_sorted)) as [stable|]; [|exact fallback].
   destruct (isconv_retained_recursive_step_using complete p later supported nonproof
     (fun _ => stable) (fun _ => undispatched_not_product undispatched)
     (fun _ => undispatched_not_inductive undispatched) hl hr trace)
     as [answer|]; [exact answer|].
-  exact (isconv_retained_neutral_step_using complete p later supported nonproof
+  exact (isconv_retained_neutral_step_with_guards_using complete compare_guard p later supported nonproof
     (fun _ => stable) (fun _ => undispatched_not_product undispatched)
     (fun _ => undispatched_not_inductive undispatched) hl hr trace).
 Defined.
 
-Definition retained_view_problem_body_using
-    (complete : typed_view_comparator) (p : view_problem)
+Definition isconv_retained_stuck_step_using (complete : typed_view_comparator) :=
+  isconv_retained_stuck_step_with_guards_using complete (structural_guard_attempt complete).
+Global Arguments isconv_retained_stuck_step_using _ _ _ _ _ _ {left right} _ _ _.
+
+Definition retained_view_problem_body_with_guards_using
+    (complete : typed_view_comparator) (compare_guard : typed_view_attempt) (p : view_problem)
     (recurse : forall q, view_problem_retained_lt q p ->
       view_problem_supported q -> view_problem_result q)
     (supported : view_problem_supported p) : view_problem_result p.
@@ -7005,11 +7362,11 @@ Proof.
     [exact (ConvSuccess (reflexivity_conversion ht same))|].
   destruct (Sort.is_sprop s) eqn:nonproof.
   - exact (isconv_view_well_founded_using complete Γ t u A s ht hu hAs).
-  - refine (@compare_head_pair (guarded_head_step_using (structural_guard_attempt complete)) true Γ t A s _ t u ht hu hAs
+  - refine (@compare_head_pair (guarded_head_step_using compare_guard) true Γ t A s _ t u ht hu hAs
       (sq (C.dn_red_refl Σ Γ t))
       (Acc_intro_generator 1000 (view_head_pair_well_founded Γ A s hAs nonproof) (t, u))).
     intros t' u' ht' hu' trace.
-    destruct (expose_retained_problem_type_using complete
+    destruct (expose_retained_problem_type_with_guards compare_guard
       {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := A; problem_sort := s; problem_kind := kind;
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
@@ -7027,14 +7384,14 @@ Proof.
         ltac:(intro impossible; discriminate impossible)
         ltac:(intro impossible; discriminate impossible)
         ltac:(intro impossible; discriminate impossible) ht' hu' trace) as [answer|]; [exact answer|].
-      refine (isconv_retained_neutral_step_using complete
+      refine (isconv_retained_neutral_step_with_guards_using complete compare_guard
         {| problem_context := Γ; problem_left := t; problem_right := u;
           problem_type := A; problem_sort := s; problem_kind := CompareNeutral;
           problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
         later supported nonproof _ _ _ ht' hu' trace).
       all: intro impossible; discriminate impossible. }
     destruct (dispatched_type_head A) eqn:dispatched.
-    2: { exact (isconv_retained_stuck_step_using complete
+    2: { exact (isconv_retained_stuck_step_with_guards_using complete compare_guard
       {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := A; problem_sort := s; problem_kind := CompareValue;
         problem_left_typed := ht; problem_right_typed := hu;
@@ -7087,7 +7444,7 @@ Proof.
         | left_eq : ?left = tInd _ _ _, right_eq : ?right = tInd _ _ _ |- _ => idtac
         | _ => fail
         end then idtac else exact (exposed_fallback tt).
-      * refine (isconv_retained_neutral_step_using complete
+      * refine (isconv_retained_neutral_step_with_guards_using complete compare_guard
           {| problem_context := Γ; problem_left := t; problem_right := u;
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
@@ -7129,7 +7486,7 @@ Proof.
          ].
       exact (ConvSuccess (ind_conversion wfΣ family declared ht' hu' instances
         (map_squash (fun w => cumul_ctx_inst_impl w (fun _ _ _ d => d.1)) walk))).
-      * refine (isconv_retained_neutral_step_using complete
+      * refine (isconv_retained_neutral_step_with_guards_using complete compare_guard
           {| problem_context := Γ; problem_left := t; problem_right := u;
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
@@ -7137,7 +7494,7 @@ Proof.
         -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
-      * refine (isconv_retained_neutral_step_using complete
+      * refine (isconv_retained_neutral_step_with_guards_using complete compare_guard
           {| problem_context := Γ; problem_left := t; problem_right := u;
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
@@ -7145,7 +7502,7 @@ Proof.
         -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
-      * refine (isconv_retained_neutral_step_using complete
+      * refine (isconv_retained_neutral_step_with_guards_using complete compare_guard
           {| problem_context := Γ; problem_left := t; problem_right := u;
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
@@ -7153,7 +7510,7 @@ Proof.
         -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
-      * refine (isconv_retained_neutral_step_using complete
+      * refine (isconv_retained_neutral_step_with_guards_using complete compare_guard
           {| problem_context := Γ; problem_left := t; problem_right := u;
             problem_type := tSort s0; problem_sort := s; problem_kind := CompareValue;
             problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
@@ -7161,7 +7518,7 @@ Proof.
         -- exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         -- exact (fun _ => I).
         -- intros _ ni nu npars nmd nid impossible nd. discriminate impossible.
-    + destruct (guarded_whnf_head_using (structural_guard_attempt complete) Γ t' ht') as [head|]; [|exact (exposed_fallback tt)].
+    + destruct (guarded_whnf_head_using compare_guard Γ t' ht') as [head|]; [|exact (exposed_fallback tt)].
     pose (q := {| problem_context := Γ ,, vass na sa dom;
       problem_left := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 t') (tRel 0);
       problem_right := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 u') (tRel 0);
@@ -7211,7 +7568,7 @@ Proof.
           end then idtac else exact
             (isconv_retained_construct_step_using complete parent later supported eq_refl
               ind inst args eq_refl ht' hu' trace nonproof).
-        all: refine (isconv_retained_neutral_step_using complete parent later supported nonproof
+        all: refine (isconv_retained_neutral_step_with_guards_using complete compare_guard parent later supported nonproof
           _ _ _ ht' hu' trace).
         all: try exact ltac:(intros _; apply whnf_of_value_former; reflexivity).
         all: try exact (fun _ => I).
@@ -7226,7 +7583,7 @@ Proof.
       assert (declared : declared_constructor Σ (ind, 0) md id cd).
       { split; [|exact ctor]. apply declared_inductive_from_gen.
         now apply lookup_inductive_declared_gen. }
-      destruct (guarded_whnf_head_using (structural_guard_attempt complete) Γ t' ht') as [head|]; [|exact (exposed_fallback tt)].
+      destruct (guarded_whnf_head_using compare_guard Γ t' ht') as [head|]; [|exact (exposed_fallback tt)].
       pose (parent := {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := tInd ind inst args; problem_kind := CompareValue; problem_sort := s;
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
@@ -7251,6 +7608,9 @@ Proof.
       exact (ConvSuccess (record_eta_conversion_walk wfΣ declared record ht' hu' walk)).
 
 Defined.
+
+Definition retained_view_problem_body_using (complete : typed_view_comparator) :=
+  retained_view_problem_body_with_guards_using complete (structural_guard_attempt complete).
 
 Definition view_problem_after_left_step (parent : view_problem) u
     (typed : ∥ typing Σ parent.(problem_context) u parent.(problem_type) ∥) : view_problem :=
@@ -7331,67 +7691,188 @@ Proof.
   exact (Some (compare_retained_left_step parent later supported nonproof u certified.1 certified.2)).
 Defined.
 
+(** Retain a certified guard verdict for subsequent head tests. The query
+    includes the context and assigned type; another query uses the caller's
+    guard attempt. Sort annotations do not occur in the conversion verdict. *)
+Definition cached_guard_attempt (query : view_problem) (answer : view_problem_result query)
+    (otherwise : typed_view_attempt) : typed_view_attempt.
+Proof.
+  intros Γ t u A s ht hu hAs.
+  destruct (@eq_dec context (ReflectEq_EqDec eqb_ctx) query.(problem_context) Γ) as [sameΓ|];
+    [|exact (otherwise Γ t u A s ht hu hAs)].
+  destruct (eq_dec query.(problem_left) t) as [sameL|];
+    [|exact (otherwise Γ t u A s ht hu hAs)].
+  destruct (eq_dec query.(problem_right) u) as [sameR|];
+    [|exact (otherwise Γ t u A s ht hu hAs)].
+  destruct (eq_dec query.(problem_type) A) as [sameA|];
+    [|exact (otherwise Γ t u A s ht hu hAs)].
+  destruct answer as [yes|error no].
+  - refine (Some (ConvSuccess _)). subst Γ t u A. exact yes.
+  - refine (Some (ConvError error _)). subst Γ t u A. exact no.
+Defined.
+
 (** Singleton guards recurse on their retained type certificates. A successful
     guard contracts the source and resumes comparison on its smaller residual. *)
-Definition compare_retained_singleton_source (parent : view_problem)
+Definition inspect_retained_guard_source (compare_guard : typed_view_attempt) (parent : view_problem)
     (later : forall q, view_problem_retained_lt q parent -> retained_view_result q)
     (supported : view_problem_supported parent)
     (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
-  option (view_problem_result parent).
+  option (view_problem_result parent + typed_view_attempt).
 Proof.
-  destruct parent as [Γ t v A s kind ht hv hAs].
-  destruct t as [| | | | | | | | | | |ci pred c brs| | | |].
-  all: tryif lazymatch goal with
-    | _ : ∥ typing _ _ (tCase _ _ _ _) _ ∥ |- _ => idtac
-    | _ => fail
-    end then idtac else exact None.
-  destruct (singleton_case_dec ci pred brs) as [selected|]; [|exact None].
-  pose (parent := {| problem_context := Γ; problem_left := tCase ci pred c brs;
-    problem_right := v; problem_type := A; problem_sort := s; problem_kind := kind;
-    problem_left_typed := ht; problem_right_typed := hv; problem_type_sorted := hAs |}).
-  pose (guard_problem := singleton_guard_problem selected ht).
-  pose (lower_guard := singleton_guard_problem_lower parent selected eq_refl ht nonproof supported).
-  destruct (retained_value_decision guard_problem eq_refl (later guard_problem lower_guard))
-    as [guard|e no]; [|exact None].
-  pose (contracted := singleton_contraction_certificate selected ht guard).
-  exact (Some (compare_retained_left_step parent later supported nonproof
-    (singleton_reduct selected c) contracted.1 contracted.2)).
+  destruct (find_retained_guard_query parent.(problem_context) parent.(problem_left)
+    parent.(problem_type) parent.(problem_left_typed)) as [located|]; [|exact None].
+  pose (query := singleton_guard_problem located.(rq_view) located.(rq_typed)).
+  pose (lower := singleton_spine_problem_lower parent located.(rq_view) located.(rq_position)
+    located.(rq_typed) nonproof supported).
+  pose (answer := retained_value_decision query eq_refl (later query lower)).
+  pose (guards := cached_guard_attempt query answer compare_guard).
+  destruct (guarded_head_search_using guards parent.(problem_context) parent.(problem_left)
+    parent.(problem_type) parent.(problem_left_typed)) as [[u [step judgement]]|].
+  - exact (Some (inl (compare_retained_left_step parent later supported nonproof u step judgement))).
+  - exact (Some (inr guards)).
 Defined.
+
+Definition compare_retained_guard_source (parent : view_problem)
+    (later : forall q, view_problem_retained_lt q parent -> retained_view_result q)
+    (supported : view_problem_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) : option (view_problem_result parent) :=
+  match inspect_retained_guard_source try_isconv_head parent later supported nonproof with
+  | Some (inl answer) => Some answer
+  | _ => None
+  end.
+
+
+(** Type guards descend through the source's retained type normalization.
+    Reducing the assigned type preserves the terms being compared. *)
+Lemma retained_type_guard_lower (parent : view_problem) {ci pred c brs T}
+    (d : singleton_case_view ci pred brs)
+    (located : retained_guard_position parent.(problem_context) parent.(problem_type) (tCase ci pred c brs))
+    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) T ∥)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_supported parent) :
+  view_problem_retained_lt (singleton_guard_problem d typed) parent.
+Proof.
+  destruct parent as [Γ t u A s kind ht hu hAs]. cbn in *. subst kind.
+  split; [exact supported|]. intros certificate represented.
+  destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [type_eq [n [normal ->]]]]].
+  - unfold C.deep_normal in normal. depelim normal.
+    + pose proof (retained_singleton_spine_requests _ normal1 _ located) as covered.
+      destruct (singleton_guard_bound_request d typed _ covered) as [guard [rep smaller]].
+      exists guard. split; [exact rep|].
+      unfold comparison_certificate_lt.
+      cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
+        certified_derivation_size C.certified_derivation_rec projT1 projT2] in smaller |- *. lia.
+    + cbn in relevance. congruence.
+  - cbn in type_eq. subst A.
+    pose proof (retained_guard_position_head _ _ _ located) as impossible. contradiction.
+Qed.
+
+Definition view_problem_after_type_step (parent : view_problem) A
+    (left : ∥ typing Σ parent.(problem_context) parent.(problem_left) A ∥)
+    (right : ∥ typing Σ parent.(problem_context) parent.(problem_right) A ∥)
+    (sorted : ∥ typing Σ parent.(problem_context) A (tSort parent.(problem_sort)) ∥) : view_problem :=
+  {| problem_context := parent.(problem_context); problem_left := parent.(problem_left);
+     problem_right := parent.(problem_right); problem_type := A; problem_sort := parent.(problem_sort);
+     problem_kind := CompareValue; problem_left_typed := left; problem_right_typed := right;
+     problem_type_sorted := sorted |}.
+
+Lemma view_problem_after_type_step_lower parent A left right sorted
+    (step : ∥ C.whred1 Σ parent.(problem_context) parent.(problem_type) A ∥)
+    (converted : ∥ cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_type) A
+      (tSort parent.(problem_sort)) ∥)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_supported parent) :
+  view_problem_retained_lt (view_problem_after_type_step parent A left right sorted) parent.
+Proof.
+  destruct parent as [Γ t u B s kind ht hu hBs]. cbn in *. subst kind.
+  split; [exact supported|]. intros certificate represented.
+  destruct step as [step], converted as [converted], sorted as [target], hBs as [source].
+  destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [type_eq [n [normal ->]]]]].
+  - destruct (retained_type_residual Γ t B A ns s n nA normal
+      (eq_trans relevance nonproof) step source target converted) as [residual smaller].
+    exists (pack_comparison_certificate residual). split; [|exact smaller].
+    left. exists ns, n, nA, residual. split; [exact relevance|reflexivity].
+  - cbn in type_eq. subst B.
+    pose proof (PCUICNormalComplete.step_not_value_former _ _ _ step) as impossible.
+    discriminate impossible.
+Qed.
+
+Definition inspect_retained_type_guard (compare_guard : typed_view_attempt)
+    (parent : view_problem)
+    (later : forall q, view_problem_retained_lt q parent -> retained_view_result q)
+    (supported : view_problem_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
+    option (view_problem_result parent + typed_view_attempt).
+Proof.
+  destruct parent.(problem_kind) eqn:value; [|exact None].
+  destruct (guarded_whnf_head_using compare_guard parent.(problem_context) parent.(problem_left)
+    parent.(problem_left_typed)) as [left_head|]; [|exact None].
+  destruct (guarded_whnf_head_using compare_guard parent.(problem_context) parent.(problem_right)
+    parent.(problem_right_typed)) as [right_head|]; [|exact None].
+  destruct (find_retained_guard_query parent.(problem_context) parent.(problem_type)
+    (tSort parent.(problem_sort)) parent.(problem_type_sorted)) as [located|]; [|exact None].
+  destruct located as [ci pred c brs data T typed position].
+  pose (query := singleton_guard_problem data typed).
+  pose (lower := retained_type_guard_lower parent data position
+    typed value nonproof supported).
+  pose (answer := retained_value_decision query eq_refl (later query lower)).
+  pose (guards := cached_guard_attempt query answer compare_guard).
+  destruct (guarded_head_search_using guards parent.(problem_context)
+    parent.(problem_type) (tSort parent.(problem_sort)) parent.(problem_type_sorted))
+    as [[A [step judgement]]|]; [|exact (Some (inr guards))].
+  pose (sorted := map_squash fst judgement).
+  pose (converted := map_squash snd judgement).
+  assert (left : ∥ typing Σ parent.(problem_context) parent.(problem_left) A ∥).
+  { pose proof parent.(problem_left_typed) as [subject].
+    pose proof sorted as [target]. pose proof converted as [conversion]. apply sq.
+    eapply type_Cumul; [exact subject|exact target|exact conversion]. }
+  assert (right : ∥ typing Σ parent.(problem_context) parent.(problem_right) A ∥).
+  { pose proof parent.(problem_right_typed) as [subject].
+    pose proof sorted as [target]. pose proof converted as [conversion]. apply sq.
+    eapply type_Cumul; [exact subject|exact target|exact conversion]. }
+  pose (residual := view_problem_after_type_step parent A left right sorted).
+  pose (smaller := view_problem_after_type_step_lower parent A left right sorted
+    step converted value nonproof supported).
+  destruct (retained_value_decision residual eq_refl (later residual smaller)) as [yes|e no].
+  - refine (Some (inl (ConvSuccess _))).
+    pose proof parent.(problem_left_typed) as [subject].
+    destruct wfΣ as [w], yes as [yes]. apply sq.
+    exact (conversion_retype w yes subject).
+  - refine (Some (inl (ConvError (original_error parent.(problem_left) parent.(problem_right) e) _))).
+    intro conversion. apply no.
+    destruct wfΣ as [w], left as [subject], conversion as [conversion]. apply sq.
+    exact (conversion_retype w conversion subject).
+Defined.
+
 
 (** Neutral requests retain failures of head agreement even at eta types.
     Value requests turn those failures into nonconversion only at positive types. *)
-Definition retained_view_problem_body_with_heads_using
-    (complete : typed_view_comparator) (p : view_problem)
-    (recurse : forall q, view_problem_retained_lt q p ->
-      view_problem_supported q -> retained_view_result q)
-    (supported : view_problem_supported p) : retained_view_result p.
+Definition compare_retained_source_with_guards_using
+    (complete : typed_view_comparator) (compare_guard : typed_view_attempt) (p : view_problem)
+    (later : forall q, view_problem_retained_lt q p -> retained_view_result q)
+    (supported : view_problem_supported p)
+    (nonproof : Sort.is_sprop p.(problem_sort) = false) : retained_view_result p.
 Proof.
-  pose (later := fun q lower => recurse q lower (view_problem_child_supported p q lower)).
   pose (fallback := fun _ : unit => RetainedDecision
-    (retained_view_problem_body_using complete p
-      (fun q lower _ => finish_retained_view_result_using complete q (later q lower)) supported)).
-  destruct (eq_dec p.(problem_left) p.(problem_right)) as [same|different].
-  - exact (RetainedDecision (ConvSuccess (reflexivity_conversion p.(problem_left_typed) same))).
-  - destruct (Sort.is_sprop p.(problem_sort)) eqn:nonproof; [exact (fallback tt)|].
-    destruct (compare_retained_ordinary_source p later supported nonproof) as [answer|];
-      [exact (RetainedDecision answer)|].
-    destruct (compare_retained_singleton_source p later supported nonproof) as [answer|];
-      [exact (RetainedDecision answer)|].
-    destruct p.(problem_kind) eqn:kind.
-    + destruct (guarded_opaque_head_using (structural_guard_attempt complete)
+    (retained_view_problem_body_with_guards_using complete compare_guard p
+      (fun q lower _ => finish_retained_view_result_with_guards_using complete compare_guard q (later q lower)) supported)).
+  destruct p.(problem_kind) eqn:kind.
+    + destruct (guarded_opaque_head_using compare_guard
         p.(problem_left) p.(problem_left_typed)) as [head|]; [|exact (fallback tt)].
-      destruct (guarded_opaque_head_using (structural_guard_attempt complete)
+      destruct (guarded_opaque_head_using compare_guard
         p.(problem_right) p.(problem_right_typed)) as [head'|]; [|exact (fallback tt)].
       destruct (decide_positive_type_typed p.(problem_type_sorted)) as [positive|];
         [|exact (fallback tt)].
-      destruct (compare_retained_neutral_using complete p later supported nonproof
+      destruct (compare_retained_neutral_with_guards compare_guard p later supported nonproof
         (fun _ => proj1 (positive_type_head positive))
         (fun _ => proj1 (proj2 (positive_type_head positive)))
         (fun _ => proj2 (proj2 (positive_type_head positive))))
         as [[yes|[error no]]|]; [| |exact (fallback tt)].
       * exact (RetainedDecision (ConvSuccess yes)).
       * exact (RetainedDecision (ConvError error (opaque_agreement_refuted positive head head' no))).
-    + destruct (compare_retained_neutral_using complete p later supported nonproof
+    + destruct (compare_retained_neutral_with_guards compare_guard p later supported nonproof
         ltac:(intro impossible; rewrite kind in impossible; discriminate impossible)
         ltac:(intro impossible; rewrite kind in impossible; discriminate impossible)
         ltac:(intro impossible; rewrite kind in impossible; discriminate impossible))
@@ -7400,21 +7881,872 @@ Proof.
       * exact (RetainedHeadMismatch kind error no).
 Defined.
 
-Definition solve_retained_view_problem_using (complete : typed_view_comparator) :
-    forall p, view_problem_supported p -> retained_view_result p :=
+Definition compare_retained_at_type_using
+    (complete : typed_view_comparator) (compare_guard : typed_view_attempt) (p : view_problem)
+    (later : forall q, view_problem_retained_lt q p -> retained_view_result q)
+    (supported : view_problem_supported p)
+    (nonproof : Sort.is_sprop p.(problem_sort) = false) : retained_view_result p.
+Proof.
+  destruct (inspect_retained_type_guard compare_guard p later supported nonproof)
+    as [[answer|guards]|].
+  - exact (RetainedDecision answer).
+  - exact (compare_retained_source_with_guards_using complete guards p later supported nonproof).
+  - exact (compare_retained_source_with_guards_using complete compare_guard p later supported nonproof).
+Defined.
+
+Definition retained_view_problem_body_with_heads_and_guards_using
+    (complete : typed_view_comparator) (compare_guard : typed_view_attempt) (p : view_problem)
+    (recurse : forall q, view_problem_retained_lt q p ->
+      view_problem_supported q -> retained_view_result q)
+    (supported : view_problem_supported p) : retained_view_result p.
+Proof.
+  pose (later := fun q lower => recurse q lower (view_problem_child_supported p q lower)).
+  pose (fallback := fun _ : unit => RetainedDecision
+    (retained_view_problem_body_with_guards_using complete compare_guard p
+      (fun q lower _ => finish_retained_view_result_with_guards_using complete compare_guard q (later q lower)) supported)).
+  destruct (eq_dec p.(problem_left) p.(problem_right)) as [same|different].
+  - exact (RetainedDecision (ConvSuccess (reflexivity_conversion p.(problem_left_typed) same))).
+  - destruct (Sort.is_sprop p.(problem_sort)) eqn:nonproof; [exact (fallback tt)|].
+    destruct (compare_retained_ordinary_source p later supported nonproof) as [answer|];
+      [exact (RetainedDecision answer)|].
+    destruct (inspect_retained_guard_source compare_guard
+      p later supported nonproof) as [[answer|cached_guards]|].
+    + exact (RetainedDecision answer).
+    + exact (compare_retained_at_type_using complete cached_guards p later supported nonproof).
+    + exact (compare_retained_at_type_using complete compare_guard
+        p later supported nonproof).
+Defined.
+
+Definition retained_view_problem_body_with_heads_using (complete : typed_view_comparator) :=
+  retained_view_problem_body_with_heads_and_guards_using complete (structural_guard_attempt complete).
+
+Definition solve_retained_view_problem_with_guards_using (complete : typed_view_comparator)
+    (compare_guard : typed_view_attempt) : forall p, view_problem_supported p -> retained_view_result p :=
   @Fix _ view_problem_retained_lt
     (Acc_intro_generator 1000 view_problem_retained_well_founded)
     (fun p => view_problem_supported p -> retained_view_result p)
-    (retained_view_problem_body_with_heads_using complete).
+    (retained_view_problem_body_with_heads_and_guards_using complete compare_guard).
 
-Definition isconv_view_retained_using (complete : typed_view_comparator) :
-    typed_view_comparator :=
+Definition solve_retained_view_problem_using (complete : typed_view_comparator) :=
+  solve_retained_view_problem_with_guards_using complete (structural_guard_attempt complete).
+
+Definition isconv_view_retained_with_guards_using (complete : typed_view_comparator)
+    (compare_guard : typed_view_attempt) : typed_view_comparator :=
   fun Γ t u A s ht hu hAs =>
     let p := {| problem_context := Γ; problem_left := t; problem_right := u;
       problem_type := A; problem_kind := CompareValue; problem_sort := s;
       problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |} in
     retained_value_decision p eq_refl
-      (solve_retained_view_problem_using complete p (view_problem_value_supported p eq_refl)).
+      (solve_retained_view_problem_with_guards_using complete compare_guard p (view_problem_value_supported p eq_refl)).
+
+Definition isconv_view_retained_using (complete : typed_view_comparator) :=
+  isconv_view_retained_with_guards_using complete (structural_guard_attempt complete).
+
+(** Head reduction and singleton guards on both sides retain a pair of
+    certificates. A guard replaces its source certificate with its two type
+    children; ordinary steps replace only the source that took the step. *)
+Definition swap_view_problem (p : view_problem) : view_problem :=
+  {| problem_context := p.(problem_context); problem_left := p.(problem_right);
+     problem_right := p.(problem_left); problem_type := p.(problem_type);
+     problem_sort := p.(problem_sort); problem_kind := p.(problem_kind);
+     problem_left_typed := p.(problem_right_typed); problem_right_typed := p.(problem_left_typed);
+     problem_type_sorted := p.(problem_type_sorted) |}.
+Lemma swap_view_problem_involutive p : swap_view_problem (swap_view_problem p) = p.
+Proof. destruct p; reflexivity. Qed.
+Definition view_problem_forest_represents p certificates : Prop :=
+  exists left right, certificates = [left; right] /\
+    view_problem_represents p left /\ view_problem_represents (swap_view_problem p) right.
+Definition view_problem_forest_supported p :=
+  ∥ { certificates & view_problem_forest_represents p certificates } ∥.
+Definition view_problem_forest_lt := supported_retained_forest_request_lt view_problem_forest_represents.
+Lemma view_problem_forest_well_founded : well_founded view_problem_forest_lt.
+Proof. exact (supported_retained_forest_request_well_founded view_problem_forest_represents). Qed.
+Lemma view_problem_forest_supported_value p (value : p.(problem_kind) = CompareValue) :
+  view_problem_forest_supported p.
+Proof.
+  pose proof (view_problem_value_supported p value) as left.
+  pose proof (view_problem_value_supported (swap_view_problem p) value) as right.
+  destruct left as [[l hl]], right as [[r hr]]. exact (sq (existT _ [l;r] (ex_intro _ l (ex_intro _ r (conj eq_refl (conj hl hr)))))).
+Qed.
+Lemma view_problem_forest_swap p certificates :
+  view_problem_forest_represents p certificates ->
+  view_problem_forest_represents (swap_view_problem p) (List.rev certificates).
+Proof.
+ intros [l [r [-> [hl hr]]]]. exists r, l. split; [reflexivity|]. split; [exact hr|].
+ now rewrite swap_view_problem_involutive.
+Qed.
+Lemma view_problem_forest_swap_lower child parent :
+  view_problem_forest_lt child (swap_view_problem parent) ->
+  view_problem_forest_lt (swap_view_problem child) parent.
+Proof.
+ intros [supported selected]. split.
+ - destruct supported as [[cert represented]].
+   pose proof (view_problem_forest_swap _ _ represented) as reversed.
+   rewrite swap_view_problem_involutive in reversed. exact (sq (existT _ _ reversed)).
+ - intros certificates represented.
+   destruct (selected _ (view_problem_forest_swap _ _ represented)) as [next [rep lower]].
+   pose proof (view_problem_forest_swap _ _ rep) as reversed.
+   destruct rep as [l [r [-> rep]]].
+   destruct represented as [pl [pr [-> parent_rep]]].
+   exists [r;l]. split; [exact reversed|].
+   unfold comparison_forest_lt in *. cbn [comparison_forest_size List.rev List.app] in *. lia.
+Qed.
+
+Lemma singleton_spine_guard_pair (parent : view_problem) {ci pred c brs T}
+    (d : singleton_case_view ci pred brs)
+    (located : retained_guard_position parent.(problem_context) parent.(problem_left) (tCase ci pred c brs))
+    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) T ∥)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) certificate
+    (represented : view_problem_represents parent certificate) :
+  exists left right,
+    view_problem_forest_represents (singleton_guard_problem d typed) [left; right] /\
+    comparison_certificate_size left + comparison_certificate_size right < comparison_certificate_size certificate.
+Proof.
+  assert (covered : singleton_spine_bound parent.(problem_context) parent.(problem_left)
+    (comparison_certificate_size certificate)).
+  { destruct parent as [Γ t u A s kind ht hu hAs]. cbn in *.
+    destruct kind; cbn [view_problem_represents] in represented.
+    - destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [type_eq [n [normal ->]]]]].
+      + exact (retained_singleton_spine_requests _ normal (eq_trans relevance nonproof)).
+      + exact (retained_singleton_spine_requests _ normal).
+    - destruct represented as [n [B [sB [normal ->]]]].
+      exact (retained_singleton_spine_requests _ normal). }
+  destruct (covered _ located d T typed) as [nl [nr [left [right smaller]]]].
+  exists (pack_comparison_certificate left), (pack_comparison_certificate right). split; [|exact smaller].
+  do 2 eexists. split; [reflexivity|]. split; right; exists pred.(psort); split; [reflexivity| |reflexivity|].
+  - exists nl, left. reflexivity.
+  - exists nr, right. reflexivity.
+Qed.
+Lemma singleton_spine_guard_forest_lower (parent : view_problem) {ci pred c brs T}
+    (d : singleton_case_view ci pred brs)
+    (located : retained_guard_position parent.(problem_context) parent.(problem_left) (tCase ci pred c brs))
+    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) T ∥)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) :
+  view_problem_forest_lt (singleton_guard_problem d typed) parent.
+Proof.
+ split; [exact supported|]. intros certificates [l [r [-> [hl hr]]]].
+ destruct (singleton_spine_guard_pair parent d located typed nonproof l hl) as [gl [gr [rep smaller]]].
+ exists [gl;gr]. split; [exact rep|].
+ unfold comparison_forest_lt, comparison_forest_size. cbn. lia.
+Qed.
+Lemma view_problem_forest_parent_swap_lower child parent :
+  view_problem_forest_lt child (swap_view_problem parent) -> view_problem_forest_lt child parent.
+Proof.
+ intros [supported selected]. split.
+ - destruct supported as [[cert represented]].
+   pose proof (view_problem_forest_swap _ _ represented) as reversed.
+   rewrite swap_view_problem_involutive in reversed. exact (sq (existT _ _ reversed)).
+ - intros certificates represented.
+   destruct (selected _ (view_problem_forest_swap _ _ represented)) as [next [rep lower]].
+   exists next. split; [exact rep|]. destruct represented as [l [r [-> represented]]].
+   unfold comparison_forest_lt in *. cbn [comparison_forest_size List.rev List.app] in *. lia.
+Qed.
+Lemma view_problem_forest_left_supported p : view_problem_forest_supported p -> view_problem_supported p.
+Proof.
+ intros [[cert [l [r [shape [hl hr]]]]]]. exact (sq (existT _ l hl)).
+Qed.
+Lemma view_problem_forest_child_supported child parent :
+  view_problem_forest_lt child parent -> view_problem_forest_supported child.
+Proof.
+ intros [[[cert rep]] selected]. destruct (selected cert rep) as [next [rep' smaller]].
+ exact (sq (existT _ next rep')).
+Qed.
+Lemma forest_after_left_step_lower parent u typed
+    (step : ∥ C.whred1 Σ parent.(problem_context) parent.(problem_left) u ∥)
+    (converted : ∥ cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_left) u parent.(problem_type) ∥)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (value : parent.(problem_kind) = CompareValue)
+    (supported : view_problem_forest_supported parent) :
+  view_problem_forest_lt (view_problem_after_left_step parent u typed) parent.
+Proof.
+ pose proof (view_problem_after_left_step_lower parent u typed step converted nonproof
+   (view_problem_forest_left_supported parent supported)) as lower.
+ split; [exact supported|]. intros certificates [l [r [-> [hl hr]]]].
+ destruct lower as [_ lower]. destruct (lower l hl) as [next [rep smaller]].
+ exists [next;r]. split.
+ - exists next, r. split; [reflexivity|]. split; [exact rep|].
+   destruct parent as [Γ t v A s kind ht hu hAs]; cbn in *. subst kind. exact hr.
+ - unfold comparison_forest_lt, comparison_certificate_lt in *. cbn [comparison_forest_size]. lia.
+Qed.
+
+Definition inspect_bilateral_right_guard (otherwise : typed_view_attempt) (parent : view_problem)
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (supported : view_problem_forest_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
+  option (({ u : term & ∥ C.whred1 Σ parent.(problem_context) parent.(problem_right) u ∥ *
+    ∥ typing Σ parent.(problem_context) u parent.(problem_type) *
+      cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_right) u parent.(problem_type) ∥ }) +
+    typed_view_attempt).
+Proof.
+ destruct (find_retained_guard_query parent.(problem_context) parent.(problem_right)
+   parent.(problem_type) parent.(problem_right_typed)) as [found|]; [|exact None].
+ pose (query := singleton_guard_problem found.(rq_view) found.(rq_typed)).
+ assert (lower : view_problem_forest_lt query parent).
+ { apply (view_problem_forest_parent_swap_lower query parent).
+   eapply (singleton_spine_guard_forest_lower (swap_view_problem parent)); [exact found.(rq_position)|exact nonproof|].
+   destruct supported as [[cert represented]]. exact (sq (existT _ _ (view_problem_forest_swap _ _ represented))). }
+ pose (answer := match otherwise query.(problem_context) query.(problem_left) query.(problem_right)
+   query.(problem_type) query.(problem_sort) query.(problem_left_typed) query.(problem_right_typed)
+   query.(problem_type_sorted) with
+   | Some known => known
+   | None => later query eq_refl lower
+   end).
+ pose (guards := cached_guard_attempt query answer otherwise).
+ destruct (guarded_head_search_using guards parent.(problem_context)
+   parent.(problem_right) parent.(problem_type) parent.(problem_right_typed)) as [step|].
+ - exact (Some (inl step)).
+ - exact (Some (inr guards)).
+Defined.
+Definition swap_view_decision p (answer : view_problem_result (swap_view_problem p)) : view_problem_result p.
+Proof.
+ destruct answer as [yes|error no].
+ - apply ConvSuccess. destruct wfΣ as [w], yes as [yes]. apply sq. now apply cumul_Sym.
+ - refine (ConvError {| error_left := trans p.(problem_left); error_right := trans p.(problem_right);
+     error_left_normal := error.(error_right_normal); error_right_normal := error.(error_left_normal) |} _).
+   intros [converted]. apply no. destruct wfΣ as [w]. apply sq. now apply cumul_Sym.
+Defined.
+Definition compare_forest_left_step parent
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (supported : view_problem_forest_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) u
+    (step : ∥ C.whred1 Σ parent.(problem_context) parent.(problem_left) u ∥)
+    (judgement : ∥ typing Σ parent.(problem_context) u parent.(problem_type) *
+      cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_left) u parent.(problem_type) ∥) :
+    view_problem_result parent.
+Proof.
+ pose (target := map_squash fst judgement).
+ pose (converted := map_squash snd judgement).
+ pose (residual := view_problem_after_left_step parent u target).
+ pose (lower := forest_after_left_step_lower parent u target step converted nonproof value supported).
+ destruct (later residual eq_refl lower) as [yes|e no].
+ - refine (ConvSuccess _).
+   pose proof parent.(problem_left_typed) as source.
+   destruct wfΣ as [w], source as [source], converted as [converted], yes as [yes]. apply sq.
+   eapply cumul_Trans; [exact (typing_closed_context (wfΣ := w) source)|exact converted|exact yes].
+ - refine (ConvError (original_error parent.(problem_left) parent.(problem_right) e) _).
+   intro conversion. apply no.
+   destruct wfΣ as [w], target as [target], converted as [converted], conversion as [conversion]. apply sq.
+   eapply cumul_Trans; [exact (typing_closed_context (wfΣ := w) target)| |exact conversion].
+   now apply cumul_Sym.
+Defined.
+Definition compare_forest_right_step parent
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (supported : view_problem_forest_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) u
+    (step : ∥ C.whred1 Σ parent.(problem_context) parent.(problem_right) u ∥)
+    (judgement : ∥ typing Σ parent.(problem_context) u parent.(problem_type) *
+      cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_right) u parent.(problem_type) ∥) :
+    view_problem_result parent.
+Proof.
+ apply swap_view_decision. refine (compare_forest_left_step (swap_view_problem parent) _ value _ nonproof u step judgement).
+ - intros q v lower. apply swap_view_decision.
+   refine (later (swap_view_problem q) v (view_problem_forest_swap_lower q parent lower)).
+ - destruct supported as [[cert represented]]. exact (sq (existT _ _ (view_problem_forest_swap _ _ represented))).
+Defined.
+Definition inspect_bilateral_left_guard (otherwise : typed_view_attempt) parent
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (supported : view_problem_forest_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) :=
+  inspect_bilateral_right_guard otherwise (swap_view_problem parent)
+    (fun q value lower => later q value (view_problem_forest_parent_swap_lower q parent lower))
+    (match supported with sq evidence => sq (existT _ _ (view_problem_forest_swap _ _ (projT2 evidence))) end) nonproof.
+
+Lemma sprop_relevance (s : sort) : Sort.is_sprop s = true -> relevance_of_sort s = Irrelevant.
+Proof. destruct s; cbn; intro eq; try discriminate; reflexivity. Qed.
+Definition function_body_problem (parent : view_problem) na sa sb dom cod
+    (shape : parent.(problem_type) = tProd na sa sb dom cod) : view_problem.
+Proof.
+ refine {| problem_context := parent.(problem_context) ,, vass na sa dom;
+   problem_left := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 parent.(problem_left)) (tRel 0);
+   problem_right := tApp na sa sb (lift0 1 dom) (lift 1 1 cod) (lift0 1 parent.(problem_right)) (tRel 0);
+   problem_type := cod; problem_sort := sb; problem_kind := CompareValue;
+   problem_left_typed := _; problem_right_typed := _; problem_type_sorted := _ |}.
+ - pose proof parent.(problem_left_typed) as typed. pose proof parent.(problem_type_sorted) as sorted.
+   rewrite shape in typed, sorted. exact (eta_expansion_typing wfΣ sorted typed).
+ - pose proof parent.(problem_right_typed) as typed. pose proof parent.(problem_type_sorted) as sorted.
+   rewrite shape in typed, sorted. exact (eta_expansion_typing wfΣ sorted typed).
+ - pose proof parent.(problem_type_sorted) as sorted. rewrite shape in sorted.
+   exact (eta_codomain wfΣ sorted).
+Defined.
+Lemma forest_function_body_lower parent na sa sb dom cod shape
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (left_head : ∥ C.whnf Σ parent.(problem_context) parent.(problem_left) ∥)
+    (right_head : ∥ C.whnf Σ parent.(problem_context) parent.(problem_right) ∥)
+    (supported : view_problem_forest_supported parent) :
+  view_problem_forest_lt (function_body_problem parent na sa sb dom cod shape) parent.
+Proof.
+ split; [exact supported|]. intros certificates [l [r [-> [hl hr]]]].
+ destruct parent as [Γ t u A s kind ht hu hs]. cbn in *. subst A kind.
+ destruct hl as [[sl [nl [nAl [normalL [relL ->]]]]]|[S [impossible rest]]]; [|discriminate impossible].
+ destruct hr as [[sr [nr [nAr [normalR [relR ->]]]]]|[S [impossible rest]]]; [|discriminate impossible].
+ destruct (retained_function_body Γ t t na sa sb dom cod sl nl nAl
+   normalL (eq_trans relL nonproof) (sq (C.dn_red_refl Σ Γ t)) left_head) as [bl [bAl [bodyL smallL]]].
+ destruct (retained_function_body Γ u u na sa sb dom cod sr nr nAr
+   normalR (eq_trans relR nonproof) (sq (C.dn_red_refl Σ Γ u)) right_head) as [br [bAr [bodyR smallR]]].
+ exists [pack_comparison_certificate bodyL; pack_comparison_certificate bodyR]. split.
+ - do 2 eexists. split; [reflexivity|]. split; left.
+   + exists sb, bl, bAl, bodyL. split; reflexivity.
+   + exists sb, br, bAr, bodyR. split; reflexivity.
+ - unfold comparison_forest_lt, comparison_certificate_lt in *.
+   cbn [comparison_forest_size]. rewrite !Nat.add_0_r.
+   exact (Nat.add_lt_mono _ _ _ _ smallL smallR).
+Qed.
+Definition compare_bilateral_function (guards : typed_view_attempt) (parent : view_problem) na sa sb dom cod
+    (shape : parent.(problem_type) = tProd na sa sb dom cod)
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) : option (view_problem_result parent).
+Proof.
+ destruct (guarded_whnf_head_using guards parent.(problem_context)
+   parent.(problem_left) parent.(problem_left_typed)) as [hl|]; [|exact None].
+ destruct (guarded_whnf_head_using guards parent.(problem_context)
+   parent.(problem_right) parent.(problem_right_typed)) as [hr|]; [|exact None].
+ pose (query := function_body_problem parent na sa sb dom cod shape).
+ destruct (later query eq_refl (forest_function_body_lower parent na sa sb dom cod shape value nonproof hl hr supported))
+   as [bodies|error no].
+ - refine (Some (ConvSuccess _)).
+   pose proof parent.(problem_left_typed) as ht. pose proof parent.(problem_right_typed) as hu.
+   pose proof parent.(problem_type_sorted) as hs. rewrite shape in ht, hu, hs.
+   pose proof (eta_fun_conversion wfΣ hs ht hu bodies) as converted.
+   now rewrite <- shape in converted.
+ - refine (Some (ConvError (original_error parent.(problem_left) parent.(problem_right) error) _)).
+   intro converted. apply no.
+   pose proof parent.(problem_left_typed) as ht. pose proof parent.(problem_right_typed) as hu.
+   pose proof parent.(problem_type_sorted) as hs. rewrite shape in ht, hu, hs, converted.
+   exact (eta_fun_conversion_inverse wfΣ hs ht hu converted).
+Defined.
+Definition try_bilateral_function guards parent later value nonproof supported :=
+ match parent.(problem_type) as A return parent.(problem_type) = A -> option (view_problem_result parent) with
+ | tProd na sa sb dom cod => fun shape => compare_bilateral_function guards parent na sa sb dom cod shape
+     later value nonproof supported
+ | _ => fun _ => None
+ end eq_refl.
+Lemma type_spine_guard_pair (parent : view_problem) {ci pred c brs T}
+    (d : singleton_case_view ci pred brs)
+    (located : retained_guard_position parent.(problem_context) parent.(problem_type) (tCase ci pred c brs))
+    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) T ∥)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) certificate
+    (represented : view_problem_represents parent certificate) :
+  exists left right,
+    view_problem_forest_represents (singleton_guard_problem d typed) [left; right] /\
+    comparison_certificate_size left + comparison_certificate_size right < comparison_certificate_size certificate.
+Proof.
+ destruct parent as [Γ t u A s kind ht hu hs]. cbn in *. subst kind.
+ destruct represented as [[ns [n [nA [normal [relevance ->]]]]]|[S [type_eq [n [normal ->]]]]].
+ - unfold C.deep_normal in normal. depelim normal.
+   + pose proof (retained_singleton_spine_requests _ normal1 _ located) as covered.
+     destruct (covered d T typed) as [nl [nr [left [right smaller]]]].
+     exists (pack_comparison_certificate left), (pack_comparison_certificate right). split.
+     * do 2 eexists. split; [reflexivity|]. split; right; exists pred.(psort); split; [reflexivity| |reflexivity|].
+       -- exists nl, left. reflexivity.
+       -- exists nr, right. reflexivity.
+     * cbv beta iota zeta delta [comparison_certificate_size pack_comparison_certificate
+         certified_derivation_size C.certified_derivation_rec projT1 projT2] in smaller |- *. lia.
+   + cbn in relevance. congruence.
+ - cbn in type_eq. subst A.
+   pose proof (retained_guard_position_head _ _ _ located) as impossible. contradiction.
+Qed.
+Lemma type_spine_guard_forest_lower parent {ci pred c brs T}
+    (d : singleton_case_view ci pred brs)
+    (located : retained_guard_position parent.(problem_context) parent.(problem_type) (tCase ci pred c brs))
+    (typed : ∥ typing Σ parent.(problem_context) (tCase ci pred c brs) T ∥)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) :
+  view_problem_forest_lt (singleton_guard_problem d typed) parent.
+Proof.
+ split; [exact supported|]. intros certificates [l [r [-> [hl hr]]]].
+ destruct (type_spine_guard_pair parent d located typed value nonproof l hl) as [gl [gr [rep smaller]]].
+ exists [gl;gr]. split; [exact rep|]. unfold comparison_forest_lt. cbn [comparison_forest_size]. lia.
+Qed.
+Lemma forest_after_type_step_lower (parent : view_problem) A left right sorted
+    (step : ∥ C.whred1 Σ parent.(problem_context) parent.(problem_type) A ∥)
+    (converted : ∥ cumulSpec0 typing Σ parent.(problem_context) Conv parent.(problem_type) A
+      (tSort parent.(problem_sort)) ∥)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) :
+  view_problem_forest_lt (view_problem_after_type_step parent A left right sorted) parent.
+Proof.
+ pose proof (view_problem_forest_left_supported _ supported) as supportL.
+ assert (supportR : view_problem_supported (swap_view_problem parent)).
+ { destruct supported as [[cert rep]]. destruct rep as [l [r [eq [hl hr]]]]. exact (sq (existT _ r hr)). }
+ pose proof (view_problem_after_type_step_lower parent A left right sorted step converted value nonproof supportL) as lowerL.
+ pose proof (view_problem_after_type_step_lower (swap_view_problem parent) A right left sorted
+   step converted value nonproof supportR) as lowerR.
+ split; [exact supported|]. intros certificates [l [r [-> [hl hr]]]].
+ destruct lowerL as [_ lowerL], lowerR as [_ lowerR].
+ destruct (lowerL _ hl) as [nl [repL smallL]], (lowerR _ hr) as [nr [repR smallR]].
+ exists [nl;nr]. split.
+ - exists nl, nr. split; [reflexivity|]. split; [exact repL|exact repR].
+ - unfold comparison_forest_lt, comparison_certificate_lt in *. cbn [comparison_forest_size].
+   rewrite !Nat.add_0_r. exact (Nat.add_lt_mono _ _ _ _ smallL smallR).
+Qed.
+Definition inspect_bilateral_type_guard (compare_guard : typed_view_attempt)
+        (parent : view_problem)
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (supported : view_problem_forest_supported parent)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false) :
+    option (view_problem_result parent + typed_view_attempt).
+Proof.
+ destruct (guarded_whnf_head_using compare_guard parent.(problem_context) parent.(problem_left)
+   parent.(problem_left_typed)) as [left_head|]; [|exact None].
+ destruct (guarded_whnf_head_using compare_guard parent.(problem_context) parent.(problem_right)
+   parent.(problem_right_typed)) as [right_head|]; [|exact None].
+ destruct (find_retained_guard_query parent.(problem_context) parent.(problem_type)
+   (tSort parent.(problem_sort)) parent.(problem_type_sorted)) as [found|]; [|exact None].
+ pose (query := singleton_guard_problem found.(rq_view) found.(rq_typed)).
+ pose (lower := type_spine_guard_forest_lower parent found.(rq_view) found.(rq_position)
+   found.(rq_typed) value nonproof supported).
+ pose (answer := later query eq_refl lower).
+ pose (guards := cached_guard_attempt query answer compare_guard).
+ destruct (guarded_head_search_using guards parent.(problem_context)
+   parent.(problem_type) (tSort parent.(problem_sort)) parent.(problem_type_sorted))
+   as [[A [step judgement]]|]; [|exact (Some (inr guards))].
+ pose (sorted := map_squash fst judgement).
+ pose (converted := map_squash snd judgement).
+ assert (left : ∥ typing Σ parent.(problem_context) parent.(problem_left) A ∥).
+ { pose proof parent.(problem_left_typed) as [subject].
+   pose proof sorted as [target]. pose proof converted as [conversion]. apply sq.
+   eapply type_Cumul; [exact subject|exact target|exact conversion]. }
+ assert (right : ∥ typing Σ parent.(problem_context) parent.(problem_right) A ∥).
+ { pose proof parent.(problem_right_typed) as [subject].
+   pose proof sorted as [target]. pose proof converted as [conversion]. apply sq.
+   eapply type_Cumul; [exact subject|exact target|exact conversion]. }
+ pose (residual := view_problem_after_type_step parent A left right sorted).
+ pose (smaller := forest_after_type_step_lower parent A left right sorted step converted value nonproof supported).
+ destruct (later residual eq_refl smaller) as [yes|error no].
+ - refine (Some (inl (ConvSuccess _))).
+   pose proof parent.(problem_left_typed) as [subject]. destruct wfΣ as [w], yes as [yes]. apply sq.
+   exact (conversion_retype w yes subject).
+ - refine (Some (inl (ConvError (original_error parent.(problem_left) parent.(problem_right) error) _))).
+   intro conversion. apply no.
+   destruct wfΣ as [w], left as [subject], conversion as [conversion]. apply sq.
+   exact (conversion_retype w conversion subject).
+Defined.
+Definition bilateral_ordinary_head_step {Γ A} t (typed : ∥ typing Σ Γ t A ∥) :=
+  match retained_whnf_head Γ t typed with
+  | Some _ => None
+  | None => view_head_step t typed
+  end.
+
+Lemma forest_components_lower (child parent : view_problem)
+    (supported : view_problem_forest_supported parent)
+    (left : view_problem_retained_lt child parent)
+    (right : view_problem_retained_lt (swap_view_problem child) (swap_view_problem parent)) :
+  view_problem_forest_lt child parent.
+Proof.
+ split; [exact supported|]. intros certificates [l [r [-> [hl hr]]]].
+ destruct left as [_ selectL], right as [_ selectR].
+ destruct (selectL l hl) as [l' [hl' smallL]].
+ destruct (selectR r hr) as [r' [hr' smallR]].
+ exists [l';r']. split.
+ - exists l', r'. split; [reflexivity|]. exact (conj hl' hr').
+ - unfold comparison_forest_lt, comparison_certificate_lt in *.
+   cbn [comparison_forest_size]. rewrite !Nat.add_0_r.
+   exact (Nat.add_lt_mono _ _ _ _ smallL smallR).
+Qed.
+
+Definition compare_bilateral_product_codomain (parent : view_problem)
+    na sa sb dom cod cod' S
+    (shape : parent.(problem_type) = tSort S)
+    (left_shape : parent.(problem_left) = tProd na sa sb dom cod)
+    (right_shape : parent.(problem_right) = tProd na sa sb dom cod')
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) : view_problem_result parent.
+Proof.
+ set (Γ := parent.(problem_context)).
+ pose proof parent.(problem_left_typed) as ht. rewrite left_shape, shape in ht.
+ pose proof parent.(problem_right_typed) as hu. rewrite right_shape, shape in hu.
+ assert (traceL : ∥ C.whred Σ Γ parent.(problem_left) (tProd na sa sb dom cod) ∥).
+ { rewrite <- left_shape. exact (sq (C.dn_red_refl Σ Γ _)). }
+ assert (traceR : ∥ C.whred Σ Γ parent.(problem_right) (tProd na sa sb dom cod') ∥).
+ { rewrite <- right_shape. exact (sq (C.dn_red_refl Σ Γ _)). }
+ pose (sorted := prod_codomain wfΣ ht).
+ assert (wellB : wf_sort Σ sb).
+ { destruct wfΣ as [w], sorted as [h]. exact (typing_wf_sort w h). }
+ pose (query := {| problem_context := Γ ,, vass na sa dom; problem_left := cod;
+   problem_right := cod'; problem_type := tSort sb; problem_sort := Sort.super sb;
+   problem_kind := CompareValue; problem_left_typed := prod_codomain wfΣ ht;
+   problem_right_typed := prod_codomain wfΣ hu;
+   problem_type_sorted := sort_of_sort_typing (typing_context (prod_codomain wfΣ ht)) wellB |}).
+ assert (lower : view_problem_forest_lt query parent).
+ { apply (forest_components_lower query parent supported).
+   - exact (retained_product_component_lower parent na sa sb dom cod S
+       value shape nonproof traceL
+       (view_problem_forest_left_supported parent supported) query (or_intror eq_refl)).
+   - exact (retained_product_component_lower (swap_view_problem parent) na sa sb dom cod' S
+       value shape nonproof traceR
+       (ltac:(destruct supported as [[cert represented]]; destruct represented as [l [r [eq [hl hr]]]]; exact (sq (existT _ r hr))))
+       (swap_view_problem query) (or_intror eq_refl)). }
+ destruct (later query eq_refl lower) as [bodies|error no].
+ - apply ConvSuccess. rewrite left_shape, right_shape, shape.
+   assert (wellA : wf_sort Σ sa).
+   { pose proof (prod_domain wfΣ ht) as [h]. destruct wfΣ as [w]. exact (typing_wf_sort w h). }
+   exact (prod_conversion wfΣ ht eq_refl ltac:(reflexivity) wellA
+     ltac:(reflexivity) wellB (reflexivity_conversion (prod_domain wfΣ ht) eq_refl) bodies).
+ - refine (ConvError (original_error (tProd na sa sb dom cod) (tProd na sa sb dom cod') error) _). intro converted. rewrite left_shape, right_shape, shape in converted.
+   exact (no (snd (prod_components_conversion_inverse wfΣ hInj ht hu converted))).
+Defined.
+Definition compare_bilateral_product_domain (parent : view_problem)
+    na sa sb dom dom' cod S
+    (shape : parent.(problem_type) = tSort S)
+    (left_shape : parent.(problem_left) = tProd na sa sb dom cod)
+    (right_shape : parent.(problem_right) = tProd na sa sb dom' cod)
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) : view_problem_result parent.
+Proof.
+ set (Γ := parent.(problem_context)).
+ pose proof parent.(problem_left_typed) as ht. rewrite left_shape, shape in ht.
+ pose proof parent.(problem_right_typed) as hu. rewrite right_shape, shape in hu.
+ assert (traceL : ∥ C.whred Σ Γ parent.(problem_left) (tProd na sa sb dom cod) ∥).
+ { rewrite <- left_shape. exact (sq (C.dn_red_refl Σ Γ _)). }
+ assert (traceR : ∥ C.whred Σ Γ parent.(problem_right) (tProd na sa sb dom' cod) ∥).
+ { rewrite <- right_shape. exact (sq (C.dn_red_refl Σ Γ _)). }
+ assert (wellA : wf_sort Σ sa).
+ { pose proof (prod_domain wfΣ ht) as [h]. destruct wfΣ as [w]. exact (typing_wf_sort w h). }
+ pose (query := {| problem_context := Γ; problem_left := dom;
+   problem_right := dom'; problem_type := tSort sa; problem_sort := Sort.super sa;
+   problem_kind := CompareValue; problem_left_typed := prod_domain wfΣ ht;
+   problem_right_typed := prod_domain wfΣ hu;
+   problem_type_sorted := sort_of_sort_typing (typing_context (prod_domain wfΣ ht)) wellA |}).
+ assert (lower : view_problem_forest_lt query parent).
+ { apply (forest_components_lower query parent supported).
+   - exact (retained_product_component_lower parent na sa sb dom cod S
+       value shape nonproof traceL
+       (view_problem_forest_left_supported parent supported) query (or_introl eq_refl)).
+   - exact (retained_product_component_lower (swap_view_problem parent) na sa sb dom' cod S
+       value shape nonproof traceR
+       (ltac:(destruct supported as [[cert [l [r [eq [hl hr]]]]]]; exact (sq (existT _ r hr))))
+       (swap_view_problem query) (or_introl eq_refl)). }
+ destruct (later query eq_refl lower) as [domains|error no].
+ - apply ConvSuccess. rewrite left_shape, right_shape, shape.
+   assert (wellB : wf_sort Σ sb).
+   { pose proof (prod_codomain wfΣ ht) as [h]. destruct wfΣ as [w]. exact (typing_wf_sort w h). }
+   exact (prod_conversion wfΣ ht eq_refl ltac:(reflexivity) wellA
+     ltac:(reflexivity) wellB domains (reflexivity_conversion (prod_codomain wfΣ ht) eq_refl)).
+ - refine (ConvError (original_error (tProd na sa sb dom cod) (tProd na sa sb dom' cod) error) _).
+   intro converted. rewrite left_shape, right_shape, shape in converted. exact (no (fst (prod_components_conversion_inverse wfΣ hInj ht hu converted))).
+Defined.
+
+Definition try_bilateral_product (parent : view_problem)
+    (later : forall q, q.(problem_kind) = CompareValue -> view_problem_forest_lt q parent -> view_problem_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) : option (view_problem_result parent).
+Proof.
+ refine (match parent.(problem_type) as A return parent.(problem_type) = A -> _ with
+ | tSort s0 => fun shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ refine (match parent.(problem_left) as t return parent.(problem_left) = t -> _ with
+ | tProd na sa sb dom cod => fun left_shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ refine (match parent.(problem_right) as t return parent.(problem_right) = t -> _ with
+ | tProd na' sa' sb' dom' cod' => fun right_shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ destruct (eq_dec (na, sa, sb) (na', sa', sb')) as [same|]; [|exact None].
+ destruct (eq_dec dom dom') as [domains|different].
+ - assert (aligned : parent.(problem_right) = tProd na sa sb dom cod').
+   { injection same as <- <- <-. subst dom'. exact right_shape. }
+   exact (Some (compare_bilateral_product_codomain parent na sa sb dom cod cod' s0
+     shape left_shape aligned later value nonproof supported)).
+ - destruct (eq_dec cod cod') as [codomains|]; [|exact None].
+   assert (aligned : parent.(problem_right) = tProd na sa sb dom' cod).
+   { injection same as <- <- <-. subst cod'. exact right_shape. }
+   exact (Some (compare_bilateral_product_domain parent na sa sb dom dom' cod s0
+     shape left_shape aligned later value nonproof supported)).
+Defined.
+Lemma neutral_application_component_lower (parent : view_problem)
+    na sa sb dom cod f arg
+    (neutral : parent.(problem_kind) = CompareNeutral)
+    (shape : parent.(problem_left) = tApp na sa sb dom cod f arg)
+    (nonfix : C.isFixApp f = false)
+    (supported : view_problem_supported parent) q
+    (component : application_request_component parent.(problem_context) na sa sb dom cod f arg q) :
+  view_problem_retained_lt q parent.
+Proof.
+ split; [exact supported|]. intros certificate represented.
+ destruct parent as [Γ t u A s kind ht hu hs]. cbn in *. subst kind t.
+ destruct represented as [n [T [S [head ->]]]].
+ exact (retained_neutral_application_requests _ head nonfix q component).
+Qed.
+
+Definition compare_bilateral_aligned_application
+    (parent : view_problem) na sa sb dom cod f arg f' arg'
+    (left_shape : parent.(problem_left) = tApp na sa sb dom cod f arg)
+    (right_shape : parent.(problem_right) = tApp na sa sb dom cod f' arg')
+    (select : forall q,
+      application_request_component parent.(problem_context) na sa sb dom cod f arg q ->
+      application_request_component parent.(problem_context) na sa sb dom cod f' arg' (swap_view_problem q) ->
+      view_problem_forest_lt q parent)
+    (later : forall q, view_problem_forest_lt q parent -> retained_view_result q) :
+  neutral_comparison_result parent.(problem_context) parent.(problem_left) parent.(problem_right) parent.(problem_type).
+Proof.
+ set (Γ := parent.(problem_context)).
+ pose proof parent.(problem_left_typed) as ht. rewrite left_shape in ht.
+ pose proof parent.(problem_right_typed) as hu. rewrite right_shape in hu.
+ pose (qH := {| problem_context := Γ; problem_left := f; problem_right := f';
+   problem_type := tProd na sa sb dom cod;
+   problem_sort := Sort.sort_of_product sa sb; problem_kind := CompareNeutral;
+   problem_left_typed := app_head wfΣ ht; problem_right_typed := app_head wfΣ hu;
+   problem_type_sorted := app_product_sorting wfΣ ht |}).
+ destruct (later qH (select qH (or_introl eq_refl) (or_introl eq_refl)))
+   as [[heads|error no]|head_kind error no].
+ 2: { refine (inr (original_error (tApp na sa sb dom cod f arg) (tApp na sa sb dom cod f' arg') error, _)).
+      intro agreement. rewrite left_shape, right_shape in agreement. exact (no (application_head_conversion_of_agreement agreement)). }
+ 2: { refine (inr (original_error (tApp na sa sb dom cod f arg) (tApp na sa sb dom cod f' arg') error, _)).
+      intro agreement. rewrite left_shape, right_shape in agreement. exact (no (fst (snd (recursive_application_components agreement)))). }
+ pose (qA := {| problem_context := Γ; problem_left := arg; problem_right := arg';
+   problem_type := dom; problem_sort := sa; problem_kind := CompareValue;
+   problem_left_typed := app_argument wfΣ ht; problem_right_typed := app_argument wfΣ hu;
+   problem_type_sorted := app_domain wfΣ ht |}).
+ destruct (retained_value_decision qA eq_refl
+   (later qA (select qA (or_intror (or_intror (or_intror eq_refl)))
+     (or_intror (or_intror (or_intror eq_refl)))))) as [arguments|error no].
+ 2: { refine (inr (original_error (tApp na sa sb dom cod f arg) (tApp na sa sb dom cod f' arg') error, _)).
+      intro agreement. rewrite left_shape, right_shape in agreement. exact (no (snd (snd (recursive_application_components agreement)))). }
+ apply inl. rewrite left_shape, right_shape.
+ assert (wellA : wf_sort Σ sa).
+ { pose proof (app_domain wfΣ ht) as [h]. destruct wfΣ as [w]. exact (typing_wf_sort w h). }
+ assert (wellB : wf_sort Σ sb).
+ { pose proof (app_codomain wfΣ ht) as [h]. destruct wfΣ as [w]. exact (typing_wf_sort w h). }
+ exact (app_conversion wfΣ ht eq_refl ltac:(reflexivity) wellA ltac:(reflexivity) wellB
+   (reflexivity_conversion (app_domain wfΣ ht) eq_refl)
+   (reflexivity_conversion (app_codomain wfΣ ht) eq_refl) heads arguments).
+Defined.
+
+Definition try_bilateral_neutral_application (parent : view_problem)
+    (later : forall q, view_problem_forest_lt q parent -> retained_view_result q)
+    (neutral : parent.(problem_kind) = CompareNeutral)
+    (supported : view_problem_forest_supported parent) : option (retained_view_result parent).
+Proof.
+ refine (match parent.(problem_left) as t return parent.(problem_left) = t -> _ with
+ | tApp na sa sb dom cod f arg => fun left_shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ refine (match parent.(problem_right) as t return parent.(problem_right) = t -> _ with
+ | tApp na' sa' sb' dom' cod' f' arg' => fun right_shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ destruct (eq_dec (na, sa, sb, dom, cod) (na', sa', sb', dom', cod')) as [same|]; [|exact None].
+ assert (aligned : parent.(problem_right) = tApp na sa sb dom cod f' arg').
+ { injection same as <- <- <- <- <-. exact right_shape. }
+ destruct (C.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ assert (select : forall q,
+   application_request_component parent.(problem_context) na sa sb dom cod f arg q ->
+   application_request_component parent.(problem_context) na sa sb dom cod f' arg' (swap_view_problem q) ->
+   view_problem_forest_lt q parent).
+ { intros q left right. apply (forest_components_lower q parent supported).
+   - exact (neutral_application_component_lower parent na sa sb dom cod f arg
+       neutral left_shape nonfix (view_problem_forest_left_supported parent supported) q left).
+   - refine (neutral_application_component_lower (swap_view_problem parent) na sa sb dom cod f' arg'
+       neutral aligned nonfix' _ (swap_view_problem q) right).
+     destruct supported as [[cert [l [r [eq [hl hr]]]]]]. exact (sq (existT _ r hr)). }
+ destruct (compare_bilateral_aligned_application parent na sa sb dom cod f arg f' arg'
+   left_shape aligned select later) as [yes|[error no]].
+ - exact (Some (RetainedDecision (ConvSuccess yes))).
+ - exact (Some (RetainedHeadMismatch neutral error no)).
+Defined.
+Definition compare_bilateral_value_application
+    (guards : typed_view_attempt) (parent : view_problem)
+    na sa sb dom cod f arg f' arg'
+    (left_shape : parent.(problem_left) = tApp na sa sb dom cod f arg)
+    (right_shape : parent.(problem_right) = tApp na sa sb dom cod f' arg')
+    (later : forall q, view_problem_forest_lt q parent -> retained_view_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) : option (view_problem_result parent).
+Proof.
+ destruct (C.isFixApp f) eqn:nonfix; [exact None|].
+ destruct (C.isFixApp f') eqn:nonfix'; [exact None|].
+ destruct (decide_positive_type_typed parent.(problem_type_sorted))
+   as [positive|]; [|exact None].
+ pose proof parent.(problem_left_typed) as ht. rewrite left_shape in ht.
+ pose proof parent.(problem_right_typed) as hu. rewrite right_shape in hu.
+ destruct (guarded_neutral_head_typed_using guards _ ht)
+   as [neutralL|]; [|exact None].
+ destruct (guarded_neutral_head_typed_using guards _ hu)
+   as [neutralR|]; [|exact None].
+ pose (positive_head := positive_type_head positive).
+ pose (type_head := proj1 positive_head).
+ pose (nonfunction := proj1 (proj2 positive_head)).
+ pose (nonrecord := proj2 (proj2 positive_head)).
+ assert (traceL : ∥ C.whred Σ parent.(problem_context) parent.(problem_left)
+   (tApp na sa sb dom cod f arg) ∥).
+ { rewrite <- left_shape. exact (sq (C.dn_red_refl Σ _ _)). }
+ assert (traceR : ∥ C.whred Σ parent.(problem_context) parent.(problem_right)
+   (tApp na sa sb dom cod f' arg') ∥).
+ { rewrite <- right_shape. exact (sq (C.dn_red_refl Σ _ _)). }
+ assert (select : forall q,
+   application_request_component parent.(problem_context) na sa sb dom cod f arg q ->
+   application_request_component parent.(problem_context) na sa sb dom cod f' arg' (swap_view_problem q) ->
+   view_problem_forest_lt q parent).
+ { intros q left right. apply (forest_components_lower q parent supported).
+   - exact (retained_application_components parent na sa sb dom cod f arg
+       nonproof traceL neutralL nonfix (fun _ => type_head) (fun _ => nonfunction) (fun _ => nonrecord)
+       (view_problem_forest_left_supported parent supported) q left).
+   - refine (retained_application_components (swap_view_problem parent)
+       na sa sb dom cod f' arg' nonproof traceR neutralR nonfix'
+       (fun _ => type_head) (fun _ => nonfunction) (fun _ => nonrecord) _ (swap_view_problem q) right).
+     destruct supported as [[cert [l [r [eq [hl hr]]]]]]. exact (sq (existT _ r hr)). }
+ destruct (compare_bilateral_aligned_application parent na sa sb dom cod f arg f' arg'
+   left_shape right_shape select later) as [yes|[error no]].
+ - exact (Some (ConvSuccess yes)).
+ - refine (Some (ConvError error _)). intro converted. apply no.
+   destruct positive as [positive].
+   rewrite <- left_shape in neutralL. rewrite <- right_shape in neutralR.
+   exact (neutral_conversion_agreement positive neutralL neutralR converted).
+Defined.
+
+Definition try_bilateral_value_application (guards : typed_view_attempt) (parent : view_problem)
+    (later : forall q, view_problem_forest_lt q parent -> retained_view_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(problem_sort) = false)
+    (supported : view_problem_forest_supported parent) : option (view_problem_result parent).
+Proof.
+ refine (match parent.(problem_left) as t return parent.(problem_left) = t -> _ with
+ | tApp na sa sb dom cod f arg => fun left_shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ refine (match parent.(problem_right) as t return parent.(problem_right) = t -> _ with
+ | tApp na' sa' sb' dom' cod' f' arg' => fun right_shape => _
+ | _ => fun _ => None
+ end eq_refl).
+ destruct (eq_dec (na, sa, sb, dom, cod) (na', sa', sb', dom', cod')) as [same|]; [|exact None].
+ assert (aligned : parent.(problem_right) = tApp na sa sb dom cod f' arg').
+ { injection same as <- <- <- <- <-. exact right_shape. }
+ exact (compare_bilateral_value_application guards parent na sa sb dom cod f arg f' arg'
+   left_shape aligned later value nonproof supported).
+Defined.
+
+Definition bilateral_heads_body
+    (finish : typed_view_attempt -> typed_view_comparator) parent
+    (recurse : forall q, view_problem_forest_lt q parent ->
+      view_problem_forest_supported q -> typed_view_attempt -> retained_view_result q)
+    (value : parent.(problem_kind) = CompareValue)
+    (supported : view_problem_forest_supported parent)
+    (guards : typed_view_attempt) : view_problem_result parent.
+Proof.
+ pose (later_retained := fun retained_guards q lower =>
+   recurse q lower (view_problem_forest_child_supported q parent lower) retained_guards).
+ pose (later := fun retained_guards q v lower =>
+   retained_value_decision q v (later_retained retained_guards q lower)).
+ destruct (eq_dec parent.(problem_left) parent.(problem_right)) as [same|different].
+ - exact (ConvSuccess (reflexivity_conversion parent.(problem_left_typed) same)).
+ - destruct (Sort.is_sprop parent.(problem_sort)) eqn:nonproof.
+   + apply ConvSuccess. pose proof parent.(problem_left_typed) as ht.
+     pose proof parent.(problem_right_typed) as hu. pose proof parent.(problem_type_sorted) as hs.
+     destruct ht as [ht], hu as [hu], hs as [hs]. apply sq. apply cumul_PI; try assumption.
+     exists parent.(problem_sort). exact (hs, sprop_relevance _ nonproof).
+   + pose (finish_heads := fun retained_guards =>
+       match try_head_shapes _ _ _ _ _ parent.(problem_left_typed) parent.(problem_right_typed) parent.(problem_type_sorted) with
+       | Some answer => answer
+       | None => match try_bilateral_function retained_guards parent (later retained_guards)
+           value nonproof supported with
+         | Some answer => answer
+         | None => match try_bilateral_product parent (later retained_guards) value nonproof supported with
+           | Some answer => answer
+           | None => match try_bilateral_value_application retained_guards parent
+               (later_retained retained_guards) value nonproof supported with
+             | Some answer => answer
+             | None => finish retained_guards _ _ _ _ _ parent.(problem_left_typed)
+                 parent.(problem_right_typed) parent.(problem_type_sorted)
+             end
+           end
+         end
+       end).
+     pose (continue := fun retained_guards =>
+       match inspect_bilateral_type_guard retained_guards parent (later retained_guards)
+           value supported nonproof with
+       | Some (inl answer) => answer
+       | Some (inr type_guards) => finish_heads type_guards
+       | None => finish_heads retained_guards
+       end).
+     destruct (bilateral_ordinary_head_step parent.(problem_left) parent.(problem_left_typed))
+       as [[u [step judgement]]|].
+     { exact (compare_forest_left_step parent (later guards) value supported nonproof u step judgement). }
+     destruct (bilateral_ordinary_head_step parent.(problem_right) parent.(problem_right_typed))
+       as [[u [step judgement]]|].
+     { exact (compare_forest_right_step parent (later guards) value supported nonproof u step judgement). }
+     destruct (inspect_bilateral_left_guard guards parent (later guards) supported nonproof)
+       as [[step|left_guards]|].
+     * destruct step as [u [step judgement]]. exact (compare_forest_left_step parent (later guards) value supported nonproof u step judgement).
+     * destruct (inspect_bilateral_right_guard left_guards parent (later left_guards) supported nonproof)
+         as [[[u [step judgement]]|both_guards]|].
+       -- exact (compare_forest_right_step parent (later left_guards) value supported nonproof u step judgement).
+       -- exact (continue both_guards).
+       -- exact (continue left_guards).
+     * destruct (inspect_bilateral_right_guard guards parent (later guards) supported nonproof)
+         as [[[u [step judgement]]|right_guards]|].
+       -- exact (compare_forest_right_step parent (later guards) value supported nonproof u step judgement).
+       -- exact (continue right_guards).
+       -- exact (continue guards).
+Defined.
+Definition bilateral_problems_body
+    (finish : typed_view_attempt -> typed_view_comparator) (parent : view_problem)
+    (recurse : forall q, view_problem_forest_lt q parent ->
+      view_problem_forest_supported q -> typed_view_attempt -> retained_view_result q)
+    (supported : view_problem_forest_supported parent)
+    (guards : typed_view_attempt) : retained_view_result parent.
+Proof.
+ destruct parent.(problem_kind) eqn:kind.
+ - exact (RetainedDecision (bilateral_heads_body finish parent recurse kind supported guards)).
+ - destruct (eq_dec parent.(problem_left) parent.(problem_right)) as [same|different].
+   + exact (RetainedDecision (ConvSuccess (reflexivity_conversion parent.(problem_left_typed) same))).
+   + destruct (neutral_heads_eqb parent.(problem_left) parent.(problem_right)) eqn:heads.
+     2: { refine (RetainedHeadMismatch kind (shape_rejection_error parent.(problem_left) parent.(problem_right)) _).
+          intros [agreement]. pose proof (declarative_neutral_heads_agree agreement) as equal.
+          rewrite heads in equal. discriminate equal. }
+     destruct (try_bilateral_neutral_application parent
+       (fun q lower => recurse q lower (view_problem_forest_child_supported q parent lower) guards)
+       kind supported) as [answer|]; [exact answer|].
+     exact (RetainedDecision (finish guards _ _ _ _ _ parent.(problem_left_typed)
+       parent.(problem_right_typed) parent.(problem_type_sorted))).
+Defined.
+
+Definition solve_bilateral_problems_using (finish : typed_view_attempt -> typed_view_comparator) :=
+ @Fix _ view_problem_forest_lt
+   (Acc_intro_generator 1000 view_problem_forest_well_founded)
+   (fun p => view_problem_forest_supported p -> typed_view_attempt -> retained_view_result p)
+   (bilateral_problems_body finish).
+
+Definition solve_bilateral_heads_using (finish : typed_view_attempt -> typed_view_comparator)
+    parent (value : parent.(problem_kind) = CompareValue)
+    (supported : view_problem_forest_supported parent) (guards : typed_view_attempt) : view_problem_result parent :=
+  retained_value_decision parent value
+    (solve_bilateral_problems_using finish parent supported guards).
+
+Definition guard_attempt_or_else (first otherwise : typed_view_attempt) : typed_view_attempt :=
+  fun Γ t u A s ht hu hAs =>
+    match first Γ t u A s ht hu hAs with
+    | Some answer => Some answer
+    | None => otherwise Γ t u A s ht hu hAs
+    end.
+
+Definition isconv_view_bilateral_using (complete : typed_view_comparator) : typed_view_comparator :=
+  fun Γ t u A s ht hu hAs =>
+    let p := {| problem_context := Γ; problem_left := t; problem_right := u;
+      problem_type := A; problem_kind := CompareValue; problem_sort := s;
+      problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |} in
+    solve_bilateral_heads_using
+      (fun guards => isconv_view_retained_with_guards_using complete
+        (guard_attempt_or_else guards (structural_guard_attempt complete))) p eq_refl
+      (view_problem_forest_supported_value p eq_refl) (fun _ _ _ _ _ _ _ _ => None).
 
 (** Compare reflexive inputs before inspecting their context, type or sort.
     Otherwise reduce heads using certified accessibility and compare their
@@ -7427,7 +8759,7 @@ Proof.
   destruct (eq_dec t u) as [same|different].
   - exact (ConvSuccess (reflexivity_conversion ht same)).
   - destruct (try_sort_conversion ht hu) as [answer|]; [exact answer|].
-    exact (isconv_view_retained_using complete Γ t u A s ht hu hAs).
+    exact (isconv_view_bilateral_using complete Γ t u A s ht hu hAs).
 Defined.
 
 Definition isconv_template_view_using (complete : typed_view_comparator)

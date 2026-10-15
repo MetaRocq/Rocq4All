@@ -1191,11 +1191,371 @@ Example singleton_source_recurses_without_normalization
     problem_right := component_false; problem_type := component_B; problem_sort := Sort.type0;
     problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
     problem_type_sorted := hs |} in
-  match compare_retained_singleton_source wfΣ hInj hNorm hComparison parent
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
       (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
   | Some answer => conversion_answer answer
   | None => false
   end = true.
+Proof. reflexivity. Qed.
+
+Example singleton_application_spine_uses_recursive_guard
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      component_singleton_function_application component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := component_singleton_function_application;
+    problem_right := component_true; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+Example singleton_case_spine_uses_recursive_guard
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_value_case (component_singleton_case component_B component_true) component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_value_case (component_singleton_case component_B component_true) component_true);
+    problem_right := component_true; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+(** Guards in selected fixpoint arguments use the retained request. The
+    abstract handler prevents a fallback to a complete comparison. *)
+
+Example fix_argument_guard_uses_recursive_comparison
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_fix_apply (component_fix_block component_true)
+        (component_singleton_case component_B component_false)) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_fix_apply (component_fix_block component_true)
+        (component_singleton_case component_B component_false));
+    problem_right := component_true; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+
+Example fix_later_argument_guard_uses_recursive_comparison
+    (ht : ∥ typing component_singleton_env [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B]
+      (component_fix_binary_apply component_fix_later_block (tRel 1)
+        (component_singleton_case component_B component_true)) component_B ∥)
+    (hu : ∥ typing component_singleton_env [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B] component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B] component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B];
+    problem_left := (component_fix_binary_apply component_fix_later_block (tRel 1)
+        (component_singleton_case component_B component_true));
+    problem_right := component_true; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+
+Example fix_argument_guard_preserves_suffix_without_normalization
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_fix_binary_apply (component_fix_two_block component_false)
+        (component_singleton_case component_B component_true) component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_false component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_fix_binary_apply (component_fix_two_block component_false)
+        (component_singleton_case component_B component_true) component_true);
+    problem_right := component_false; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+
+Example nested_fix_argument_guard_uses_recursive_comparison
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_fix_apply (component_fix_block component_true)
+        (component_fix_apply (component_fix_block component_false)
+          (component_singleton_case component_B component_true))) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_fix_apply (component_fix_block component_true)
+        (component_fix_apply (component_fix_block component_false)
+          (component_singleton_case component_B component_true)));
+    problem_right := component_true; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+(** These calls exercise the paired well-founded driver itself. Its entire
+    structural continuation is abstract, so no fallback can compute a verdict. *)
+Context (bilateral_finish : typed_view_attempt (Σ := component_singleton_env) ->
+  typed_view_comparator (Σ := component_singleton_env)).
+
+Example bilateral_right_guard_recurses_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context (component_false) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context (component_singleton_case component_B component_false) component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_false); problem_right := (component_singleton_case component_B component_false);
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+
+Example bilateral_both_guards_recurse_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context (component_singleton_case component_B component_false) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context (component_singleton_case component_B component_zeta_false) component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_singleton_case component_B component_false); problem_right := (component_singleton_case component_B component_zeta_false);
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+
+Example bilateral_right_fix_argument_recurses_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context (component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context (component_fix_apply (component_fix_block component_true)
+        (component_singleton_case component_B component_false)) component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (component_true); problem_right := (component_fix_apply (component_fix_block component_true)
+        (component_singleton_case component_B component_false));
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+
+Example bilateral_right_later_fix_argument_recurses_without_backend
+    (ht : ∥ typing component_singleton_env [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B] (component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B] (component_fix_binary_apply component_fix_later_block (tRel 1)
+        (component_singleton_case component_B component_true)) component_B ∥)
+    (hs : ∥ typing component_singleton_env [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B] component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B];
+    problem_left := (component_true); problem_right := (component_fix_binary_apply component_fix_later_block (tRel 1)
+        (component_singleton_case component_B component_true));
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Example bilateral_function_body_right_guard_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tLambda component_name Sort.type0 Sort.type0 component_B component_B (component_false)) component_function_type ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      (tLambda component_name Sort.type0 Sort.type0 component_B component_B (lift0 1 (component_singleton_case component_B component_false))) component_function_type ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context
+      component_function_type (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (tLambda component_name Sort.type0 Sort.type0 component_B component_B (component_false));
+    problem_right := (tLambda component_name Sort.type0 Sort.type0 component_B component_B (lift0 1 (component_singleton_case component_B component_false)));
+    problem_type := component_function_type; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Example bilateral_function_body_both_guards_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tLambda component_name Sort.type0 Sort.type0 component_B component_B (lift0 1 (component_singleton_case component_B component_false))) component_function_type ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      (tLambda component_name Sort.type0 Sort.type0 component_B component_B (lift0 1 (component_singleton_case component_B component_zeta_false))) component_function_type ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context
+      component_function_type (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (tLambda component_name Sort.type0 Sort.type0 component_B component_B (lift0 1 (component_singleton_case component_B component_false)));
+    problem_right := (tLambda component_name Sort.type0 Sort.type0 component_B component_B (lift0 1 (component_singleton_case component_B component_zeta_false)));
+    problem_type := component_function_type; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Example bilateral_assigned_type_guard_and_eta_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      component_identity component_singleton_type_case ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      component_zeta_identity component_singleton_type_case ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context
+      component_singleton_type_case (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := component_identity; problem_right := component_zeta_identity;
+    problem_type := component_singleton_type_case; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Definition component_bilateral_binary_type :=
+  tProd component_name Sort.type0 Sort.type0 component_B component_function_type.
+Definition component_bilateral_application_context :=
+  [vass component_irrelevant_name sSProp component_U;
+   vass component_name Sort.type0 component_bilateral_binary_type].
+Definition component_bilateral_binary_application first second :=
+  tApp component_name Sort.type0 Sort.type0 component_B component_B
+    (tApp component_name Sort.type0 Sort.type0 component_B component_function_type (tRel 1) first) second.
+
+Example bilateral_product_codomain_guard_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_B component_function_type) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_B (lift0 1 component_singleton_type_case)) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := tProd component_name Sort.type0 Sort.type0 component_B component_function_type;
+    problem_right := tProd component_name Sort.type0 Sort.type0 component_B (lift0 1 component_singleton_type_case);
+    problem_type := tSort Sort.type0; problem_sort := Sort.type1; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Example bilateral_product_domain_guard_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_function_type component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_singleton_type_case component_B) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := tProd component_name Sort.type0 Sort.type0 component_function_type component_B;
+    problem_right := tProd component_name Sort.type0 Sort.type0 component_singleton_type_case component_B;
+    problem_type := tSort Sort.type0; problem_sort := Sort.type1; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Example bilateral_product_domain_refutation_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_function_type component_B) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := tProd component_name Sort.type0 Sort.type0 component_B component_B;
+    problem_right := tProd component_name Sort.type0 Sort.type0 component_function_type component_B;
+    problem_type := tSort Sort.type0; problem_sort := Sort.type1; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = false.
+Proof. reflexivity. Qed.
+
+Example bilateral_application_head_and_argument_guards_without_backend
+    (ht : ∥ typing component_singleton_env component_bilateral_application_context
+      (component_bilateral_binary_application component_false component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_bilateral_application_context
+      (component_bilateral_binary_application (component_singleton_case component_B component_false)
+        (component_singleton_case component_B component_true)) component_B ∥)
+    (hs : ∥ typing component_singleton_env component_bilateral_application_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_bilateral_application_context;
+    problem_left := component_bilateral_binary_application component_false component_true;
+    problem_right := component_bilateral_binary_application (component_singleton_case component_B component_false)
+      (component_singleton_case component_B component_true);
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = true.
+Proof. reflexivity. Qed.
+
+Example bilateral_application_head_mismatch_without_backend
+    (ht : ∥ typing component_singleton_env
+      [vass component_name Sort.type0 component_function_type; vass component_name Sort.type0 component_function_type]
+      (tApp component_name Sort.type0 Sort.type0 component_B component_B (tRel 0) component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env
+      [vass component_name Sort.type0 component_function_type; vass component_name Sort.type0 component_function_type]
+      (tApp component_name Sort.type0 Sort.type0 component_B component_B (tRel 1) component_true) component_B ∥)
+    (hs : ∥ typing component_singleton_env
+      [vass component_name Sort.type0 component_function_type; vass component_name Sort.type0 component_function_type]
+      component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := [vass component_name Sort.type0 component_function_type;
+      vass component_name Sort.type0 component_function_type];
+    problem_left := tApp component_name Sort.type0 Sort.type0 component_B component_B (tRel 0) component_true;
+    problem_right := tApp component_name Sort.type0 Sort.type0 component_B component_B (tRel 1) component_true;
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = false.
+Proof. reflexivity. Qed.
+
+Example bilateral_product_codomain_refutation_without_backend
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      (tProd component_name Sort.type0 Sort.type0 component_B component_function_type) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := tProd component_name Sort.type0 Sort.type0 component_B component_B;
+    problem_right := tProd component_name Sort.type0 Sort.type0 component_B component_function_type;
+    problem_type := tSort Sort.type0; problem_sort := Sort.type1; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = false.
+Proof. reflexivity. Qed.
+
+Example bilateral_application_argument_refutation_without_backend
+    (ht : ∥ typing component_singleton_env component_bilateral_application_context
+      (component_bilateral_binary_application component_false component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_bilateral_application_context
+      (component_bilateral_binary_application component_true component_true) component_B ∥)
+    (hs : ∥ typing component_singleton_env component_bilateral_application_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_bilateral_application_context;
+    problem_left := component_bilateral_binary_application component_false component_true;
+    problem_right := component_bilateral_binary_application component_true component_true;
+    problem_type := component_B; problem_sort := Sort.type0; problem_kind := CompareValue;
+    problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hs |} in
+  conversion_answer (solve_bilateral_heads_using wfΣ hInj hNorm hComparison bilateral_finish
+    parent eq_refl (view_problem_forest_supported_value wfΣ hInj hNorm hComparison parent eq_refl)
+    (fun _ _ _ _ _ _ _ _ => None)) = false.
 Proof. reflexivity. Qed.
 
 Example singleton_source_residual_reduces_without_normalization
@@ -1208,7 +1568,7 @@ Example singleton_source_residual_reduces_without_normalization
     problem_right := component_false; problem_type := component_B; problem_sort := Sort.type0;
     problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
     problem_type_sorted := hs |} in
-  match compare_retained_singleton_source wfΣ hInj hNorm hComparison parent
+  match compare_retained_guard_source wfΣ hInj hNorm hComparison parent
       (fun q _ => head_request q) (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
   | Some answer => conversion_answer answer
   | None => false
@@ -1308,6 +1668,29 @@ Example singleton_guard_in_relevant_case_scrutinee
     (hu : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
     (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
+Proof. reflexivity. Qed.
+
+Context (comparison : typed_view_comparator (Σ := component_singleton_env)).
+
+Example assigned_type_guard_recurses_without_normalization
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      component_identity component_singleton_type_case ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context
+      component_zeta_identity component_singleton_type_case ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context
+      component_singleton_type_case (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := component_identity; problem_right := component_zeta_identity;
+    problem_type := component_singleton_type_case; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match inspect_retained_type_guard wfΣ hInj hNorm hComparison (fun _ _ _ _ _ _ _ _ => None) parent
+      (fun q lower => solve_retained_view_problem_using wfΣ hInj hNorm hComparison comparison q
+        (view_problem_child_supported parent q lower))
+      (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some (inl answer) => conversion_answer answer
+  | _ => false
+  end = true.
 Proof. reflexivity. Qed.
 
 Example singleton_assigned_type_exposes_eta
@@ -1457,6 +1840,40 @@ Example stuck_singleton_branch_refutation
 Proof. vm_compute. reflexivity. Qed.
 
 End SingletonGuardEdges.
+
+(** A rejected recursive guard verdict must suffice for both later head
+    tests. The alternative guard handler and comparison backend stay abstract. *)
+Section RetainedRejectedGuard.
+#[local] Existing Instance sprop_checker_flags.
+Context (wfΣ : ∥ wf component_singleton_extra_env ∥) (hInj : ∥ Property1 component_singleton_extra_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_extra_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_extra_env ∥)
+  (otherwise : typed_view_attempt (Σ := component_singleton_extra_env))
+  (complete : typed_view_comparator (Σ := component_singleton_extra_env)).
+
+Example rejected_recursive_guard_is_reused
+    (ht : ∥ typing component_singleton_extra_env component_failed_guard_context
+      component_failed_guard_case (component_I component_true) ∥)
+    (hs : ∥ typing component_singleton_extra_env component_failed_guard_context
+      (component_I component_true) (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_failed_guard_context;
+    problem_left := component_failed_guard_case; problem_right := component_failed_guard_case;
+    problem_type := component_I component_true; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := ht;
+    problem_type_sorted := hs |} in
+  match inspect_retained_guard_source wfΣ hInj hNorm hComparison otherwise parent
+      (fun q lower => solve_retained_view_problem_using wfΣ hInj hNorm hComparison complete q
+        (view_problem_child_supported parent q lower))
+      (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some (inr guard) =>
+      (option_map (fun _ => true) (guarded_case_head_step_using wfΣ hInj hNorm hComparison guard
+         _ _ _ ht),
+       option_map (fun _ => true) (guarded_neutral_head_typed_using wfΣ hInj hNorm hComparison guard
+         component_failed_guard_case ht))
+  | _ => (Some false, None)
+  end = (None, Some true).
+Proof. reflexivity. Qed.
+End RetainedRejectedGuard.
 
 (** These calls have no computational normalization backend in their context. *)
 Fixpoint component_head_beta_chain n :=
