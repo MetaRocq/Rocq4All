@@ -62,6 +62,11 @@ cofixpoints; bare cofixpoints and case scrutinees do not unfold this way.
 The search for one step descends through proper syntax subterms using size
 accessibility. Repeated contractions use the certified weak-head order, so
 neither search imposes a numeric reduction limit.
+Computational head search tests the current node before descending, rather
+than rescanning the whole remaining spine at every prefix. Guarded inspection
+runs ordinary reduction once, then searches the spine for singleton guards
+without repeating the ordinary search. A timed regression inspects a stuck
+chain of 512 projections with an abstract normalization backend.
 The retained driver expands function values at their assigned product type
 and record values at their declared record type, including pairs of neutral
 values. Neutral head comparisons keep their neutral mode and do not restart

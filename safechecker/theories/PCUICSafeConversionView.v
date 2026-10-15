@@ -1659,39 +1659,6 @@ Proof.
     apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
 Defined.
 
-Fixpoint lift_eliminator_frames_step Γ (frames : list shallow_frame) {t u}
-    (step : normal_derivation Σ (nj_step Γ t u)) {struct frames} :
-    option (normal_derivation Σ (nj_step Γ (plug_frames frames t) (plug_frames frames u))) :=
-  match frames with
-  | [] => Some step
-  | frame :: rest =>
-      match lift_eliminator_frame_step Γ frame step with
-      | Some lifted => lift_eliminator_frames_step Γ rest lifted
-      | None => None
-      end
-  end.
-
-Fixpoint eliminator_head_step_at Γ (frames : list shallow_frame) (t : term)
-    {struct t} : option ({ u : term & normal_derivation Σ (nj_step Γ (plug_frames frames t) u) }) :=
-  match direct_eliminator_step Γ t with
-  | Some (existT t' step) =>
-      option_map (fun lifted => existT _ (plug_frames frames t') lifted)
-        (lift_eliminator_frames_step Γ frames step)
-  | None =>
-      match t as t0 return
-          option ({ u : term & normal_derivation Σ (nj_step Γ (plug_frames frames t0) u) }) with
-      | tApp na sa sb A B f a =>
-          eliminator_head_step_at Γ (ShallowApp na sa sb A B a :: frames) f
-      | tProj p inst pars s c =>
-          eliminator_head_step_at Γ (ShallowProj p inst pars s :: frames) c
-      | tCase ci p c brs =>
-          eliminator_head_step_at Γ (ShallowCase ci p brs :: frames) c
-      | _ => None
-      end
-  end.
-
-Definition eliminator_head_step Γ t := eliminator_head_step_at Γ [] t.
-
 (** A single recursive search visits only proper syntax subterms. Repeated
     contractions remain controlled by the certified weak-head order. *)
 Definition computational_head_step_result Γ t :=
@@ -1753,9 +1720,9 @@ Definition recursive_computational_head_body Γ t
     (later : forall u, size u < size t -> computational_head_step_result Γ u) :
     computational_head_step_result Γ t.
 Proof.
-  destruct (shallow_head_step Γ t) as [[u step]|].
+  destruct (direct_head_step Γ t) as [[u step]|].
   - exact (Some (existT _ u step.(shallow_derivation))).
-  - destruct (eliminator_head_step Γ t) as [[u step]|].
+  - destruct (direct_eliminator_step Γ t) as [[u step]|].
     + exact (Some (existT _ u step)).
     + destruct (fix_computational_step Γ t later) as [step|]; [exact (Some step)|].
       destruct t.
@@ -5178,7 +5145,6 @@ Fixpoint guarded_head_search (normalize : normalization_function (Σ := Σ)) Γ 
       ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t u T ∥ }).
 Proof.
   intros T typed.
-  destruct (view_head_step t typed) as [step|]; [exact (Some step)|].
   destruct (guarded_case_head_step normalize Γ t T typed) as [step|]; [exact (Some step)|].
   destruct t.
   all: tryif lazymatch type of typed with
@@ -5200,8 +5166,15 @@ Proof.
     (lift_guarded_head_step (frame := frame) (c := focus) typed step (map_squash snd judgement))).
 Defined.
 
+(** Ordinary reduction searches the spine once. If it finds no step, the
+    guard search walks the same spine without restarting ordinary reduction
+    at each prefix. *)
 Definition guarded_head_step (normalize : normalization_function (Σ := Σ)) : typed_head_stepper :=
-  guarded_head_search normalize.
+  fun Γ t T typed =>
+    match view_head_step t typed with
+    | Some step => Some step
+    | None => guarded_head_search normalize Γ t T typed
+    end.
 
 Definition retained_mfix_covered parent Γ Ξ ds : Prop :=
   forall certificate, view_problem_represents parent certificate ->

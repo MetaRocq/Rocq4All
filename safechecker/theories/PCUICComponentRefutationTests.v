@@ -1023,6 +1023,14 @@ Definition component_observed_apply :=
   tApp component_name Sort.type0 Sort.type0 component_B component_O
     (tCoFix component_observed_function 0) component_true.
 
+Fixpoint component_projection_chain n :=
+  match n with
+  | 0 => tRel 0
+  | S n => tProj (mkProjection component_observed 0 1) [] [] Sort.type0
+      (component_projection_chain n)
+  end.
+Definition component_projection_context := [vass component_name Sort.type0 component_O].
+
 Section ObservedCoFix.
 #[local] Existing Instance sprop_checker_flags.
 Context (wfΣ : ∥ wf component_observed_env ∥) (hInj : ∥ Property1 component_observed_env ∥)
@@ -1087,6 +1095,15 @@ Example case_does_not_unfold_cofix :
       [{| bcontext := [vass component_name Sort.type0 component_O; vass component_name Sort.type0 component_B];
           bbody := tRel 1 |}])) = None.
 Proof. reflexivity. Qed.
+(** A long stuck spine must decline quickly, with the abstract normalization
+    backend left unevaluated. The timeout catches repeated prefix searches. *)
+Example long_neutral_projection_head_search
+    (typed : ∥ typing component_observed_env component_projection_context
+      (component_projection_chain 512) component_O ∥) :
+  option_map (fun _ => true) (guarded_head_step wfΣ hInj hNorm hComparison normalize
+    _ _ _ typed) = None.
+Proof. Timeout 5 vm_compute. reflexivity. Qed.
+
 End ObservedCoFix.
 
 (** Singleton SProp elimination can observe a stuck proof when the branch
