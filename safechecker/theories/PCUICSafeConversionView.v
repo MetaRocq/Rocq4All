@@ -16,6 +16,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICSize PCUICPositio
   PCUICCtxInst PCUICContextSubst PCUICGlobalEnv PCUICConversionBoundary
   PCUICTyping PCUICCumulativitySpec PCUICAnnotatedTypingBoundary PCUICClosedTyp
   PCUICAnnotatedCumulTyping PCUICWfUniverses PCUICOnFreeVars PCUICAlphaAdmissible.
+From MetaRocq.PCUIC Require PCUICAnnotatedProjection.
 From MetaRocq.PCUIC.Typing Require Import PCUICSubstCongr
   PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertificate PCUICNormalSound
@@ -24,7 +25,7 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICDeepNormal PCUICNormalCertifi
   PCUICNormalComparisonEquivalence.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Export PCUICSafeConversion.
-From MetaRocq.SafeChecker Require Import PCUICConversionCongruence PCUICConstructorComparison.
+From MetaRocq.SafeChecker Require Import PCUICConversionCongruence PCUICConstructorComparison PCUICRecursiveEtaOrder.
 From MetaRocq.SafeChecker Require Export PCUICCertifiedComparisonOrder.
 From MetaRocq.PCUIC.Typing Require Import PCUICRenameTyp.
 From Stdlib Require Import Init.Wf Arith.Wf_nat Logic.Eqdep_dec.
@@ -305,9 +306,9 @@ Inductive conversion_view (Γ : context) (A t u : term) : Type :=
 (** Projection of a constructor, which the shallow step relation cannot carry:
     its specification premise is the projected argument's typing, a [Type] that
     the squashed [wf Σ] cannot yield and that the step record would have to
-    store. The view stores the decidable syntax instead, and the loop builds
-    the certificate under the squash. Only a redex at the TOP of a side is
-    recognized, since a redex under a spine would need the step record. *)
+    store. This view stores the decidable syntax instead. The shared head
+    loop also lifts computational eliminator steps through spine frames and
+    certifies them under squash at the outer node. *)
 | ViewProjLeft : forall p inst pars s ind inst' args arg,
     t = tProj p inst pars s (tConstruct ind 0 inst' args) ->
     ind = p.(proj_ind) ->
@@ -1613,43 +1614,201 @@ Proof.
   exact (ConvSuccess (prod_conversion wfΣ hl annots sortsA wsA' sortsB wsB' domains codomains)).
 Defined.
 
-(** Head reduction carries its operational evidence propositionally. This
-    also permits projection iota, whose typing evidence comes from [wfΣ]. *)
-Definition projection_head_certificate {Γ p inst pars s ind inst' args arg A}
-    (family : ind = p.(proj_ind))
-    (selected : nth_error args (p.(proj_npars) + p.(proj_arg)) = Some arg)
-    (instances : normal_form_eqb Σ (normal_instance inst) (normal_instance inst') = true)
-    (typed : ∥ typing Σ Γ (tProj p inst pars s (tConstruct ind 0 inst' args)) A ∥) :
-    ∥ C.whred1 Σ Γ (tProj p inst pars s (tConstruct ind 0 inst' args)) arg ∥.
+(** Eliminator steps carry computational evidence until the full head spine
+    has been rebuilt. Typing of the reduct is recovered at that outer node. *)
+Definition direct_eliminator_step Γ (t : term) :
+    option ({ u : term & normal_derivation Σ (nj_step Γ t u) }).
 Proof.
-  sq. subst ind.
-  exact (ComputationalCertification.computational_derivation_certification
-    wfΣ hInj (dn_proj Σ Γ p inst pars s args inst' arg selected instances) A typed).
-Qed.
-
-Definition view_head_step {Γ A} (t : term) (typed : ∥ typing Σ Γ t A ∥) :
-    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
-      ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
-Proof.
-  destruct (shallow_head_step Γ t) as [[u step]|].
-  - refine (Some (existT _ u (_, shallow_step_sound step typed))).
-    sq. exact (ComputationalCertification.computational_derivation_certification
-      wfΣ hInj step.(shallow_derivation) A typed).
-  - refine (match t as t0 return ∥ typing Σ Γ t0 A ∥ ->
-      option ({ u : term & ∥ C.whred1 Σ Γ t0 u ∥ *
-        ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t0 u A ∥ }) with
-    | tProj p inst pars s (tConstruct ind k inst' args) => fun typed => _
-    | _ => fun _ => None
-    end typed).
-    destruct (eq_dec ind p.(proj_ind)) as [family|]; [|exact None].
+  refine (match t as t0 return
+      option ({ u : term & normal_derivation Σ (nj_step Γ t0 u) }) with
+    | tCase ci p (tConstruct ind k inst args) brs => _
+    | tProj p inst pars s (tConstruct ind k inst' args) => _
+    | _ => None
+    end).
+  - destruct (eq_dec ind ci.(ci_ind)) as [family|]; [|exact None].
+    destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+    destruct id.(ind_relevance) eqn:relevance; [|exact None].
+    destruct (nth_error brs k) as [br|] eqn:selected; [|exact None].
+    destruct (Nat.eq_dec #|args| (ci.(ci_npar) + context_assumptions br.(bcontext)))
+      as [length|]; [|exact None].
+    destruct (normal_form_eqb Σ (normal_instance inst) (normal_instance p.(puinst)))
+      eqn:instances; [|exact None].
+    refine (Some (existT _ (iota_red ci.(ci_npar) p args br) _)).
+    subst ind. eapply dn_iota; try eassumption.
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+  - destruct (eq_dec ind p.(proj_ind)) as [family|]; [|exact None].
     destruct k as [|k]; [|exact None].
     destruct (nth_error args (p.(proj_npars) + p.(proj_arg))) as [arg|]
       eqn:selected; [|exact None].
     destruct (normal_form_eqb Σ (normal_instance inst) (normal_instance inst'))
       eqn:instances; [|exact None].
-    exact (Some (existT _ arg
-      (projection_head_certificate family selected instances typed,
-       proj_iota_reduct wfΣ hInj family selected instances typed))).
+    refine (Some (existT _ arg _)).
+    subst ind. exact (dn_proj Σ Γ p inst pars s args inst' arg selected instances).
+Defined.
+
+Definition lift_eliminator_frame_step Γ (frame : shallow_frame) {t u}
+    (step : normal_derivation Σ (nj_step Γ t u)) :
+    option (normal_derivation Σ (nj_step Γ (plug_frame frame t) (plug_frame frame u))).
+Proof.
+  destruct frame as [na sa sb A B a|p inst pars s|ci p brs]; cbn.
+  - exact (Some (dn_step_app Σ Γ na sa sb A B t u a step)).
+  - exact (Some (dn_step_proj Σ Γ p inst pars s t u step)).
+  - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+    destruct id.(ind_relevance) eqn:relevance; [|exact None].
+    refine (Some (dn_step_case Σ Γ ci p t u brs md id _ relevance step)).
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
+Fixpoint lift_eliminator_frames_step Γ (frames : list shallow_frame) {t u}
+    (step : normal_derivation Σ (nj_step Γ t u)) {struct frames} :
+    option (normal_derivation Σ (nj_step Γ (plug_frames frames t) (plug_frames frames u))) :=
+  match frames with
+  | [] => Some step
+  | frame :: rest =>
+      match lift_eliminator_frame_step Γ frame step with
+      | Some lifted => lift_eliminator_frames_step Γ rest lifted
+      | None => None
+      end
+  end.
+
+Fixpoint eliminator_head_step_at Γ (frames : list shallow_frame) (t : term)
+    {struct t} : option ({ u : term & normal_derivation Σ (nj_step Γ (plug_frames frames t) u) }) :=
+  match direct_eliminator_step Γ t with
+  | Some (existT t' step) =>
+      option_map (fun lifted => existT _ (plug_frames frames t') lifted)
+        (lift_eliminator_frames_step Γ frames step)
+  | None =>
+      match t as t0 return
+          option ({ u : term & normal_derivation Σ (nj_step Γ (plug_frames frames t0) u) }) with
+      | tApp na sa sb A B f a =>
+          eliminator_head_step_at Γ (ShallowApp na sa sb A B a :: frames) f
+      | tProj p inst pars s c =>
+          eliminator_head_step_at Γ (ShallowProj p inst pars s :: frames) c
+      | tCase ci p c brs =>
+          eliminator_head_step_at Γ (ShallowCase ci p brs :: frames) c
+      | _ => None
+      end
+  end.
+
+Definition eliminator_head_step Γ t := eliminator_head_step_at Γ [] t.
+
+(** A single recursive search visits only proper syntax subterms. Repeated
+    contractions remain controlled by the certified weak-head order. *)
+Definition computational_head_step_result Γ t :=
+  option ({ u : term & normal_derivation Σ (nj_step Γ t u) }).
+
+Lemma head_argument_split {A : Type} (args : list A) n a :
+  nth_error args n = Some a -> args = firstn n args ++ a :: skipn (S n) args.
+Proof.
+  induction n in args |- *; destruct args; cbn; intro selected; try discriminate selected.
+  - injection selected as same. now subst.
+  - f_equal. now apply IHn.
+Qed.
+
+Definition fix_computational_step Γ t
+    (later : forall u, size u < size t -> computational_head_step_result Γ u) :
+    computational_head_step_result Γ t.
+Proof.
+  destruct (decompose_app t) as [h args] eqn:spine.
+  destruct h.
+  all: tryif lazymatch goal with
+    | [ spine : decompose_app ?source = (tFix _ _, _) |- _ ] => idtac
+    | _ => fail end then idtac else exact None.
+  destruct (unfold_fix mfix idx) as [[narg fn]|] eqn:unfolding; [|exact None].
+  destruct (nth_error args narg) as [a|] eqn:selected; [|exact None].
+  destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Relevant) as [rel|]; [|exact None].
+  assert (shape : t = mkApps (tFix mfix idx) args).
+  { pose proof (mkApps_decompose_app t) as shape. now rewrite spine in shape. }
+  destruct (is_constructor narg (map aa_arg args)) eqn:constructor.
+  - refine (Some (existT _ (mkApps fn args) _)). rewrite shape.
+    exact (dn_fix Σ Γ mfix idx args narg fn a unfolding constructor selected rel).
+  - assert (smaller : size a.(aa_arg) < size t).
+    { rewrite shape, size_mkApps.
+      pose proof (nth_error_size (annot_size size) selected) as bound.
+      unfold annot_size in bound |- *. lia. }
+    destruct (later a.(aa_arg) smaller) as [[a' step]|]; [|exact None].
+    pose (pre := firstn narg args). pose (suffix := skipn (S narg) args).
+    refine (Some (existT _ (mkApps (tFix mfix idx)
+      (pre ++ mk_app_annot a.(aa_name) a.(aa_sdom) a.(aa_scod) a.(aa_dom) a.(aa_cod) a' :: suffix)) _)).
+    rewrite shape, (head_argument_split args narg a selected).
+    refine (dn_fix_arg Σ Γ mfix idx pre a suffix a' narg fn unfolding _ rel step).
+    unfold pre. rewrite length_firstn.
+    apply Nat.min_l. pose proof (nth_error_Some_length selected). lia.
+Defined.
+
+Definition cofix_projection_step Γ p inst pars s c :
+    computational_head_step_result Γ (tProj p inst pars s c).
+Proof.
+  destruct (decompose_app c) as [h args] eqn:spine. destruct h.
+  all: tryif lazymatch goal with
+    | [ spine : decompose_app ?source = (tCoFix _ _, _) |- _ ] => idtac
+    | _ => fail end then idtac else exact None.
+  destruct (unfold_cofix mfix idx) as [[narg fn]|] eqn:unfolding; [|exact None].
+  refine (Some (existT _ (tProj p inst pars s (mkApps fn args)) _)).
+  pose proof (mkApps_decompose_app c) as shape. rewrite spine in shape. cbn in shape.
+  rewrite shape. exact (dn_cofix_proj Σ Γ p inst pars s mfix idx args narg fn unfolding).
+Defined.
+
+Definition recursive_computational_head_body Γ t
+    (later : forall u, size u < size t -> computational_head_step_result Γ u) :
+    computational_head_step_result Γ t.
+Proof.
+  destruct (shallow_head_step Γ t) as [[u step]|].
+  - exact (Some (existT _ u step.(shallow_derivation))).
+  - destruct (eliminator_head_step Γ t) as [[u step]|].
+    + exact (Some (existT _ u step)).
+    + destruct (fix_computational_step Γ t later) as [step|]; [exact (Some step)|].
+      destruct t.
+      all: tryif lazymatch goal with
+        | |- computational_head_step_result _ (tApp _ _ _ _ _ _ _) => idtac
+        | |- computational_head_step_result _ (tProj _ _ _ _ _) => idtac
+        | |- computational_head_step_result _ (tCase _ _ _ _) => idtac
+        | _ => fail end then idtac else exact None.
+      * destruct (later t3 ltac:(cbn; lia)) as [[u step]|]; [|exact None].
+        exact (Some (existT _ _ (dn_step_app Σ Γ na sA sB t1 t2 t3 u t4 step))).
+      * match goal with
+        | |- computational_head_step_result _ (tCase ?info ?pred ?scrutinee ?branches) =>
+            pose (frame := ShallowCase info pred branches)
+        end.
+        destruct (later t ltac:(cbn; lia)) as [[u step]|]; [|exact None].
+        exact (option_map (fun lifted => existT _ _ lifted)
+          (lift_eliminator_frame_step Γ frame step)).
+      * match goal with
+        | |- computational_head_step_result _ (tProj ?pr ?inst ?pars ?sort ?scrutinee) =>
+            pose (frame := ShallowProj pr inst pars sort);
+            pose (observed := cofix_projection_step Γ pr inst pars sort scrutinee)
+        end.
+        destruct observed as [step|]; [exact (Some step)|].
+        destruct (later t ltac:(cbn; lia)) as [[c' step]|]; [|exact None].
+        exact (option_map (fun lifted => existT _ _ lifted)
+          (lift_eliminator_frame_step Γ frame step)).
+Defined.
+
+Definition recursive_computational_head_step Γ : forall t, computational_head_step_result Γ t :=
+  @Fix term (ltof term size)
+    (Acc_intro_generator 1000 (well_founded_ltof term size))
+    (computational_head_step_result Γ) (recursive_computational_head_body Γ).
+
+(** The operational and typing certificates stay under squash, including
+    equality transports needed to align constructor families. *)
+Definition computational_head_certificate {Γ t u A}
+    (step : normal_derivation Σ (nj_step Γ t u))
+    (typed : ∥ typing Σ Γ t A ∥) :
+    ∥ C.whred1 Σ Γ t u ∥ *
+    ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+  split.
+  - sq. exact (ComputationalCertification.computational_derivation_certification wfΣ hInj step A typed).
+  - destruct wfΣ as [w], hInj as [inj], typed as [typed]. apply sq.
+    exact (ComputationalCertification.computation_step_sound w inj step typed).
+Defined.
+
+Definition view_head_step {Γ A} (t : term) (typed : ∥ typing Σ Γ t A ∥) :
+    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+      ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
+Proof.
+  destruct (recursive_computational_head_step Γ t) as [[u step]|]; [|exact None].
+  exact (Some (existT _ u (computational_head_certificate step typed))).
 Defined.
 
 Definition view_head_pair_rel Γ A (x y : term * term) : Prop :=
@@ -1685,7 +1844,13 @@ Definition projection_pair_right_step {Γ A} (t u : term)
 (** Both drivers reduce heads through this loop. The retained driver gives
     projection pairs priority on the right and keeps the left reduction trace
     for certificate descent. The structural fallback ignores that trace. *)
-Fixpoint compare_head_pair (right_first : bool) Γ source A s
+Definition typed_head_stepper := forall Γ t A, ∥ typing Σ Γ t A ∥ ->
+  option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+    ∥ typing Σ Γ u A * cumulSpec0 typing Σ Γ Conv t u A ∥ }).
+
+Definition ordinary_head_step : typed_head_stepper := fun Γ t A ht => @view_head_step Γ A t ht.
+
+Fixpoint compare_head_pair (head_step : typed_head_stepper) (right_first : bool) Γ source A s
     (compare : forall t u, ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u A ∥ ->
       ∥ C.whred Σ Γ source t ∥ ->
       conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥))
@@ -1704,7 +1869,7 @@ Proof.
       { right. split; [reflexivity|].
         split; [destruct step as [h]|destruct hu' as [h]];
           constructor; exact h. }
-      destruct (@compare_head_pair right_first Γ source A s compare t u' ht hu' hAs trace
+      destruct (@compare_head_pair head_step right_first Γ source A s compare t u' ht hu' hAs trace
         (later (t, u') lower)) as [yes|e no].
       * apply ConvSuccess. sq.
         eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
@@ -1713,7 +1878,7 @@ Proof.
         intro converted. apply no. sq.
         eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
           |exact converted|exact judgement.2].
-    + destruct (view_head_step t ht) as [[t' [step judgement]]|].
+    + destruct (head_step Γ t A ht) as [[t' [step judgement]]|].
       * pose (ht' := map_squash fst judgement).
         assert (lower : view_head_pair_rel Γ A (t', u) (t, u)).
         { left. split; [destruct step as [h]|destruct ht' as [h]];
@@ -1721,7 +1886,7 @@ Proof.
         assert (trace' : ∥ C.whred Σ Γ source t' ∥).
         { sq. exact (PCUICNormalComplete.whred_trans trace
             (C.dn_red_step Σ Γ t t' t' step (C.dn_red_refl Σ Γ t'))). }
-        destruct (@compare_head_pair right_first Γ source A s compare t' u ht' hu hAs trace'
+        destruct (@compare_head_pair head_step right_first Γ source A s compare t' u ht' hu hAs trace'
           (later (t', u) lower)) as [yes|e no].
         -- apply ConvSuccess. sq.
           eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
@@ -1730,13 +1895,13 @@ Proof.
           intro converted. apply no. sq.
           eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) judgement.1)
             | |exact converted]. now apply cumul_Sym.
-      * destruct (view_head_step u hu) as [[u' [step judgement]]|].
+      * destruct (head_step Γ u A hu) as [[u' [step judgement]]|].
         -- pose (hu' := map_squash fst judgement).
           assert (lower : view_head_pair_rel Γ A (t, u') (t, u)).
           { right. split; [reflexivity|].
             split; [destruct step as [h]|destruct hu' as [h]];
               constructor; exact h. }
-          destruct (@compare_head_pair right_first Γ source A s compare t u' ht hu' hAs trace
+          destruct (@compare_head_pair head_step right_first Γ source A s compare t u' ht hu' hAs trace
             (later (t, u') lower)) as [yes|e no].
           ++ apply ConvSuccess. sq.
              eapply cumul_Trans; [exact (typing_closed_context (wfΣ := wfΣ) ht)
@@ -1759,7 +1924,7 @@ Proof.
     + apply ConvSuccess. sq. apply cumul_PI; try assumption.
       exists s. split; [exact hAs|].
       destruct s; cbn in proof_sort |- *; try discriminate; reflexivity.
-    + exact (@compare_head_pair false Γ t A s
+    + exact (@compare_head_pair ordinary_head_step false Γ t A s
         (fun t' u' ht' hu' _ => compare Γ t' u' A s ht' hu' hAs)
         t u ht hu hAs (sq (C.dn_red_refl Σ Γ t))
         (Acc_intro_generator 1000
@@ -4232,28 +4397,71 @@ Proof.
   exact (finish_recursive_comparison ht hu answer).
 Defined.
 
-(** Follow visible product codomains before comparing a recursive spine.
-    The spine walk handles the expanded applications directly. Its component
-    callbacks still use the existing structural size checks. *)
-Fixpoint compare_structural_recursive_eta (compare : typed_view_comparator) (A : term)
-    Γ t u s (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥) {struct A} :
-    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
+Definition recursive_eta_problem_result (p : recursive_eta_type_problem Σ) : Type :=
+  forall t u, ∥ typing Σ p.(eta_context) t p.(eta_type) ∥ ->
+    ∥ typing Σ p.(eta_context) u p.(eta_type) ∥ ->
+    option (conversion_result (∥ cumulSpec0 typing Σ p.(eta_context) Conv t u p.(eta_type) ∥)).
+
+(** Expose one type step, carrying the same terms to its reduct. Accessibility
+    permits further reduction even when substitution increases the type size. *)
+Definition compare_recursive_eta_type_step (compare : typed_view_comparator)
+    (p : recursive_eta_type_problem Σ)
+    (later : forall q, recursive_eta_problem_step q p -> recursive_eta_problem_result q) :
+    recursive_eta_problem_result p.
 Proof.
+  destruct p as [Γ A s hAs]. intros t u ht hu. cbn in *.
+  destruct (view_head_step A hAs) as [[A' [step judgement]]|].
+  - pose (sorted := map_squash fst judgement).
+    pose (converted := map_squash snd judgement).
+    assert (ht' : ∥ typing Σ Γ t A' ∥).
+    { destruct ht as [typed], sorted as [sorted], converted as [converted].
+      apply sq. eapply type_Cumul; eassumption. }
+    assert (hu' : ∥ typing Σ Γ u A' ∥).
+    { destruct hu as [typed], sorted as [sorted], converted as [converted].
+      apply sq. eapply type_Cumul; eassumption. }
+    pose (q := {| eta_context := Γ; eta_type := A'; eta_sort := s; eta_sorted := sorted |}).
+    destruct (later q ltac:(unfold recursive_eta_problem_step; exact (eta_type_reduction _ _ _ step))
+      t u ht' hu') as [[yes|e no]|].
+    + refine (Some (ConvSuccess _)).
+      destruct wfΣ as [w], ht as [typed], yes as [yes].
+      exact (sq (conversion_retype w yes typed)).
+    + refine (Some (ConvError (original_error t u e) _)). intro conversion. apply no.
+      destruct wfΣ as [w], ht' as [typed], conversion as [conversion].
+      exact (sq (conversion_retype w conversion typed)).
+    + exact None.
+  - exact (compare_structural_recursive_spine compare ht hu hAs).
+Defined.
+
+Definition compare_structural_recursive_eta_body (compare : typed_view_comparator)
+    (p : recursive_eta_type_problem Σ)
+    (later : forall q, recursive_eta_problem_step q p -> recursive_eta_problem_result q) :
+    recursive_eta_problem_result p.
+Proof.
+  destruct p as [Γ A s hAs]. intros t u ht hu. cbn in *.
   destruct A.
   all: tryif lazymatch type of hAs with
     | ∥ typing _ _ (tProd _ _ _ _ _) _ ∥ => idtac
-    | _ => fail end then idtac else exact (compare_structural_recursive_spine compare ht hu hAs).
-  destruct (compare_structural_recursive_eta compare A2 (Γ ,, vass na sA A1)
+    | _ => fail end then idtac else exact (compare_recursive_eta_type_step compare _ later t u ht hu).
+  pose (q := {| eta_context := Γ ,, vass na sA A1; eta_type := A2; eta_sort := sB;
+    eta_sorted := eta_codomain wfΣ hAs |}).
+  destruct (later q ltac:(unfold recursive_eta_problem_step; apply eta_type_codomain)
     (tApp na sA sB (lift0 1 A1) (lift 1 1 A2) (lift0 1 t) (tRel 0))
-    (tApp na sA sB (lift0 1 A1) (lift 1 1 A2) (lift0 1 u) (tRel 0)) sB
-    (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)
-    (eta_codomain wfΣ hAs)) as [[bodies|e no]|].
+    (tApp na sA sB (lift0 1 A1) (lift 1 1 A2) (lift0 1 u) (tRel 0))
+    (eta_expansion_typing wfΣ hAs ht) (eta_expansion_typing wfΣ hAs hu)) as [[bodies|e no]|].
   - exact (Some (ConvSuccess (eta_fun_conversion wfΣ hAs ht hu bodies))).
   - refine (Some (ConvError (original_error t u e) _)). intro converted.
     exact (no (eta_fun_conversion_inverse wfΣ hAs ht hu converted)).
   - exact None.
 Defined.
+
+Definition compare_structural_recursive_eta (compare : typed_view_comparator) (A : term)
+    Γ t u s (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)) :=
+  @Fix (recursive_eta_type_problem Σ) recursive_eta_problem_step
+    (Acc_intro_generator 1000 (recursive_eta_problem_well_founded wfΣ hNorm hInj))
+    recursive_eta_problem_result (compare_structural_recursive_eta_body compare)
+    {| eta_context := Γ; eta_type := A; eta_sort := s; eta_sorted := hAs |} t u ht hu.
 
 Definition isconv_structural_recursive_step (compare : typed_view_comparator)
     {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
@@ -4748,6 +4956,252 @@ Definition isconv_view_well_founded (normalize : normalization_function (Σ := �
           {| problem_context := Γ'; problem_left := t'; problem_right := u';
             problem_type := A'; problem_kind := CompareValue; problem_sort := s'; problem_left_typed := ht';
             problem_right_typed := hu'; problem_type_sorted := hAs' |}) ht hu hAs.
+
+(** A singleton's executable view keeps declaration data separate from typing.
+    Input typing supplies the remaining case constraints under squash. *)
+Record singleton_case_view (ci : case_info) (p : predicate term) (brs : list (branch term)) := {
+  sc_mdecl : mutual_inductive_body;
+  sc_idecl : one_inductive_body;
+  sc_cdecl : constructor_body;
+  sc_branch : branch term;
+  sc_declared : declared_inductive Σ ci.(ci_ind) sc_mdecl sc_idecl;
+  sc_relevance : sc_idecl.(ind_relevance) = Irrelevant;
+  sc_elimination : forall s, is_allowed_ind_elimination sc_idecl.(ind_kelim) s;
+  sc_one_constructor : sc_idecl.(ind_ctors) = [sc_cdecl];
+  sc_one_branch : brs = [sc_branch]
+}.
+Arguments sc_mdecl {ci p brs} _.
+Arguments sc_idecl {ci p brs} _.
+Arguments sc_cdecl {ci p brs} _.
+Arguments sc_branch {ci p brs} _.
+Arguments sc_declared {ci p brs} _.
+Arguments sc_relevance {ci p brs} _.
+Arguments sc_elimination {ci p brs} _.
+Arguments sc_one_constructor {ci p brs} _.
+Arguments sc_one_branch {ci p brs} _.
+
+Definition singleton_case_dec ci p brs : option (singleton_case_view ci p brs).
+Proof.
+  destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+  destruct id.(ind_relevance) eqn:relevance; [exact None|].
+  destruct id.(ind_ctors) as [|cd cds] eqn:constructors; [exact None|].
+  destruct cds; [|exact None].
+  destruct brs as [|br brs]; [exact None|]. destruct brs; [|exact None].
+  destruct id.(ind_kelim) as [[| |]|] eqn:elimination;
+    [exact None|exact None| |exact None].
+  refine (Some {| sc_mdecl := md; sc_idecl := id; sc_cdecl := cd; sc_branch := br;
+    sc_declared := _; sc_relevance := relevance; sc_elimination := _;
+    sc_one_constructor := constructors; sc_one_branch := eq_refl |}).
+  - apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+  - intro s. rewrite elimination. reflexivity.
+Defined.
+
+Definition singleton_guard_context Γ {ci p brs} (d : singleton_case_view ci p brs) :=
+  Γ ,,, (case_branch_result ci d.(sc_mdecl) d.(sc_idecl) p d.(sc_branch) d.(sc_cdecl)).1.
+Definition singleton_guard_left {ci p brs} (d : singleton_case_view ci p brs) c :=
+  case_comparison_left ci d.(sc_mdecl) d.(sc_idecl) p d.(sc_branch) d.(sc_cdecl) p.(pindices) c.
+Definition singleton_guard_right {ci p brs} (d : singleton_case_view ci p brs) :=
+  (case_branch_result ci d.(sc_mdecl) d.(sc_idecl) p d.(sc_branch) d.(sc_cdecl)).2.
+Definition singleton_reduct {ci p brs} (d : singleton_case_view ci p brs) c :=
+  let cbty := case_branch_result ci d.(sc_mdecl) d.(sc_idecl) p d.(sc_branch) d.(sc_cdecl) in
+  let ci_br := mk_case_info ci.(ci_ind) ci.(ci_npar) Irrelevant in
+  let args := List.rev (make_projections ci_br c p.(pparams) p.(pindices) p.(puinst) p.(pcontext)
+    (cstr_branch_context ci.(ci_ind) d.(sc_mdecl) d.(sc_cdecl)) cbty.1 cbty.1) in
+  iota_red 0 p args d.(sc_branch).
+
+Lemma singleton_source_constraints (w : wf Σ) {Γ ci p c brs T} (d : singleton_case_view ci p brs)
+    (typed : typing Σ Γ (tCase ci p c brs) T) :
+    normal_case_constraints Σ ci p p.(psort) d.(sc_mdecl) d.(sc_idecl) *
+    eq_context_upto_names d.(sc_branch).(bcontext)
+      (cstr_branch_context ci.(ci_ind) d.(sc_mdecl) d.(sc_cdecl)).
+Proof.
+  destruct (ComputationalSoundness.annotated_case_parts typed) as [ps [md [id [declared [hp [hc [side branches]]]]]]].
+  assert (md = d.(sc_mdecl) /\ id = d.(sc_idecl)) as [-> ->].
+  { pose proof declared as hg. pose proof d.(sc_declared) as hg'.
+    unshelve eapply declared_inductive_to_gen in hg; tea.
+    unshelve eapply declared_inductive_to_gen in hg'; tea.
+    pose proof (declared_inductive_inj hg hg'). intuition congruence. }
+  split.
+  - destruct side. subst ps. constructor; assumption || reflexivity.
+  - destruct branches as [_ hall].
+    assert (ctor : nth_error d.(sc_idecl).(ind_ctors) 0 = Some d.(sc_cdecl)).
+    { rewrite d.(sc_one_constructor). reflexivity. }
+    assert (branch : nth_error brs 0 = Some d.(sc_branch)).
+    { exact (f_equal (fun bs => nth_error bs 0) d.(sc_one_branch)). }
+    exact (All2i_nth_error hall ctor branch).1.
+Qed.
+
+Definition singleton_computational_data (w : wf Σ) {Γ ci p c brs T} (d : singleton_case_view ci p brs)
+    (typed : typing Σ Γ (tCase ci p c brs) T) : irrelevant_case_data Σ Γ ci p c brs :=
+  {| ic_mdecl := d.(sc_mdecl); ic_idecl := d.(sc_idecl); ic_cdecl := d.(sc_cdecl);
+     ic_branch := d.(sc_branch); ic_declared := d.(sc_declared); ic_relevance := d.(sc_relevance);
+     ic_elimination := d.(sc_elimination); ic_one_constructor := d.(sc_one_constructor);
+     ic_one_branch := d.(sc_one_branch); ic_constraints := (singleton_source_constraints w d typed).1;
+     ic_branch_context := (singleton_source_constraints w d typed).2 |}.
+
+Lemma singleton_guard_typing {Γ ci p c brs T} (d : singleton_case_view ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥) :
+    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) ∥ *
+    ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_right d) (tSort p.(psort)) ∥ *
+    ∥ typing Σ (singleton_guard_context Γ d) (tSort p.(psort)) (tSort (Sort.super p.(psort))) ∥.
+Proof.
+  assert (parts : ∥ typing Σ (singleton_guard_context Γ d) (singleton_guard_left d c) (tSort p.(psort)) *
+    typing Σ (singleton_guard_context Γ d) (singleton_guard_right d) (tSort p.(psort)) ∥).
+  { destruct wfΣ as [w], typed as [typed]. apply sq.
+    pose proof (ComputationalCertification.certification_case_data_typing_from_source w
+      (singleton_computational_data w d typed) typed) as data.
+    exact data.2.2.2.2. }
+  split; [split|].
+  - exact (map_squash fst parts).
+  - exact (map_squash snd parts).
+  - destruct wfΣ as [w], parts as [[left right]]. apply sq.
+    exact (type_Sort Σ _ _ (typing_wf_local left) (typing_wf_sort w left)).
+Defined.
+
+Lemma singleton_contraction_certificate {Γ ci p c brs T} (d : singleton_case_view ci p brs)
+    (typed : ∥ typing Σ Γ (tCase ci p c brs) T ∥)
+    (guard : ∥ cumulSpec0 typing Σ (singleton_guard_context Γ d) Conv
+      (singleton_guard_left d c) (singleton_guard_right d) (tSort p.(psort)) ∥) :
+    ∥ C.whred1 Σ Γ (tCase ci p c brs) (singleton_reduct d c) ∥ *
+    ∥ typing Σ Γ (singleton_reduct d c) T *
+      cumulSpec0 typing Σ Γ Conv (tCase ci p c brs) (singleton_reduct d c) T ∥.
+Proof.
+  split.
+  - destruct wfΣ as [w], hInj as [inj], hNorm as [normalizes], hComparison as [comparison], typed as [typed], guard as [guard].
+    apply sq.
+    pose (raw := singleton_computational_data w d typed).
+    pose (parts := ComputationalCertification.certification_case_data_typing_from_source w raw typed).
+    pose (certified := ComputationalCertification.certified_case_data raw parts).
+    pose (left := C.ic_left_typing certified). pose (right := C.ic_right_typing certified).
+    pose (sorted := type_Sort Σ _ _ (typing_wf_local left) (typing_wf_sort w left)).
+    destruct (@C.deep_type_normalization_in cf Σ normalizes _ _ _ _ left sorted) as [nS [nl normal_left]].
+    destruct (@C.deep_type_normalization_in cf Σ normalizes _ _ _ _ right sorted) as [mS [nr normal_right]].
+    pose (hl := PCUICNormalComplete.deep_normal_sort_type w normal_left).
+    pose (hr := PCUICNormalComplete.deep_normal_sort_type w normal_right).
+    exact (C.dn_iota_irrel Σ Γ ci p c brs certified nl nr hl hr
+      (PCUICNormalComplete.type_comparison_complete_of_conversion w normalizes inj
+        (joint_steps_certified_neutral_app w normalizes inj comparison) guard _ _ _ _ hl hr)).
+  - destruct wfΣ as [w], typed as [typed], guard as [guard]. apply sq.
+    pose (raw := singleton_computational_data w d typed).
+    pose proof (ComputationalSoundness.irrelevant_iota_step_comparison_sound w raw guard typed) as converted.
+    exact ((cumul_typing w _ _ _ _ _ converted).2, converted).
+Defined.
+
+(** The guard uses the structural driver, whose head steps do not invoke this
+    function. Thus guarded reduction introduces no recursive checker cycle. *)
+Definition guarded_case_head_step (normalize : normalization_function (Σ := Σ)) : typed_head_stepper.
+Proof.
+  intros Γ t T typed.
+  refine (match t as t0 return ∥ typing Σ Γ t0 T ∥ ->
+      option ({ u : term & ∥ C.whred1 Σ Γ t0 u ∥ *
+        ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t0 u T ∥ }) with
+    | tCase ci p c brs => fun typed => _
+    | _ => fun _ => None
+    end typed).
+  destruct (singleton_case_dec ci p brs) as [data|]; [|exact None].
+  destruct (singleton_guard_typing data typed) as [[left right] sorted].
+  destruct (isconv_view_well_founded normalize _ _ _ _ _ left right sorted) as [guard|e no];
+    [|exact None].
+  exact (Some (existT _ (singleton_reduct data c)
+    (singleton_contraction_certificate data typed guard))).
+Defined.
+
+Definition head_frame_type (frame : shallow_frame) : term :=
+  match frame with
+  | ShallowApp na sa sb A B _ => tProd na sa sb A B
+  | ShallowProj pr inst pars _ => tInd pr.(proj_ind) inst pars
+  | ShallowCase ci p _ => tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices))
+  end.
+
+Lemma head_frame_focus_typing {Γ frame c T}
+    (typed : ∥ typing Σ Γ (plug_frame frame c) T ∥) :
+    ∥ typing Σ Γ c (head_frame_type frame) ∥.
+Proof.
+  destruct frame; cbn in *.
+  - exact (app_head wfΣ typed).
+  - destruct wfΣ as [w], typed as [typed]. apply sq.
+    destruct (PCUICAnnotatedProjection.annotated_projection_inversion typed)
+      as [md [id [cd [pd [hd [cu [hc rest]]]]]]]. exact hc.
+  - destruct typed as [typed]. apply sq.
+    destruct (ComputationalSoundness.annotated_case_parts typed)
+      as [ps [md [id [hd [hp [hc rest]]]]]]. exact hc.
+Qed.
+
+Lemma head_frame_judgement {Γ frame c c' T}
+    (typed : ∥ typing Σ Γ (plug_frame frame c) T ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type frame) ∥) :
+    ∥ typing Σ Γ (plug_frame frame c') T *
+      cumulSpec0 typing Σ Γ Conv (plug_frame frame c) (plug_frame frame c') T ∥.
+Proof.
+  destruct wfΣ as [w], typed as [typed], converted as [converted]. apply sq.
+  assert (conv : cumulSpec0 typing Σ Γ Conv (plug_frame frame c) (plug_frame frame c') T).
+  { destruct frame; cbn in *.
+    - exact (ComputationalSoundness.app_head_comparison_sound w typed converted).
+    - apply (ComputationalSoundness.projection_scrutinee_comparison_sound w typed).
+      intros A hc. exact (conversion_retype w converted hc).
+    - apply (ComputationalSoundness.case_scrutinee_comparison_sound w typed).
+      intros A hc. exact (conversion_retype w converted hc). }
+  exact ((cumul_typing w _ _ _ _ _ conv).2, conv).
+Qed.
+
+Definition lift_guarded_head_step {Γ frame c c' T}
+    (typed : ∥ typing Σ Γ (plug_frame frame c) T ∥)
+    (step : ∥ C.whred1 Σ Γ c c' ∥)
+    (converted : ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type frame) ∥) :
+    option (∥ C.whred1 Σ Γ (plug_frame frame c) (plug_frame frame c') ∥ *
+      ∥ typing Σ Γ (plug_frame frame c') T *
+        cumulSpec0 typing Σ Γ Conv (plug_frame frame c) (plug_frame frame c') T ∥).
+Proof.
+  refine (match frame as f return ∥ typing Σ Γ (plug_frame f c) T ∥ ->
+      ∥ cumulSpec0 typing Σ Γ Conv c c' (head_frame_type f) ∥ ->
+      option (∥ C.whred1 Σ Γ (plug_frame f c) (plug_frame f c') ∥ *
+        ∥ typing Σ Γ (plug_frame f c') T *
+          cumulSpec0 typing Σ Γ Conv (plug_frame f c) (plug_frame f c') T ∥) with
+    | ShallowApp na sa sb A B a => fun typed converted => Some (_, head_frame_judgement typed converted)
+    | ShallowProj pr inst pars s => fun typed converted => Some (_, head_frame_judgement typed converted)
+    | ShallowCase ci p brs => fun typed converted => _
+    end typed converted).
+  - destruct step as [step]. exact (sq (C.dn_step_app Σ Γ na sa sb A B c c' a step)).
+  - destruct step as [step]. exact (sq (C.dn_step_proj Σ Γ pr inst pars s c c' step)).
+  - destruct (lookup_inductive Σ ci.(ci_ind)) as [[md id]|] eqn:lookup; [|exact None].
+    destruct id.(ind_relevance) eqn:relevance; [|exact None].
+    refine (Some (_, head_frame_judgement typed converted)).
+    pose proof (head_frame_focus_typing (frame := ShallowCase ci p brs) typed) as focus.
+    destruct focus as [focus], step as [step]. apply sq.
+    refine (C.dn_step_case Σ Γ ci p c c' brs _ md id _ relevance focus step).
+    apply declared_inductive_from_gen. now apply lookup_inductive_declared_gen.
+Defined.
+
+Fixpoint guarded_head_search (normalize : normalization_function (Σ := Σ)) Γ (t : term)
+    {struct t} : forall T, ∥ typing Σ Γ t T ∥ ->
+    option ({ u : term & ∥ C.whred1 Σ Γ t u ∥ *
+      ∥ typing Σ Γ u T * cumulSpec0 typing Σ Γ Conv t u T ∥ }).
+Proof.
+  intros T typed.
+  destruct (view_head_step t typed) as [step|]; [exact (Some step)|].
+  destruct (guarded_case_head_step normalize Γ t T typed) as [step|]; [exact (Some step)|].
+  destruct t.
+  all: tryif lazymatch type of typed with
+    | ∥ typing _ _ (tApp _ _ _ _ _ _ _) _ ∥ => idtac
+    | ∥ typing _ _ (tProj _ _ _ _ _) _ ∥ => idtac
+    | ∥ typing _ _ (tCase _ _ _ _) _ ∥ => idtac
+    | _ => fail end then idtac else exact None.
+  all: match type of typed with
+    | ∥ typing _ _ (tApp ?na ?sa ?sb ?A ?B ?f ?a) _ ∥ =>
+        pose (frame := ShallowApp na sa sb A B a); pose (focus := f)
+    | ∥ typing _ _ (tProj ?pr ?inst ?pars ?s ?c) _ ∥ =>
+        pose (frame := ShallowProj pr inst pars s); pose (focus := c)
+    | ∥ typing _ _ (tCase ?ci ?p ?c ?brs) _ ∥ =>
+        pose (frame := ShallowCase ci p brs); pose (focus := c)
+    end.
+  all: destruct (guarded_head_search normalize Γ focus (head_frame_type frame)
+    (head_frame_focus_typing (frame := frame) typed)) as [[u [step judgement]]|]; [|exact None].
+  all: exact (option_map (fun lifted => existT _ (plug_frame frame u) lifted)
+    (lift_guarded_head_step (frame := frame) (c := focus) typed step (map_squash snd judgement))).
+Defined.
+
+Definition guarded_head_step (normalize : normalization_function (Σ := Σ)) : typed_head_stepper :=
+  guarded_head_search normalize.
 
 Definition retained_mfix_covered parent Γ Ξ ds : Prop :=
   forall certificate, view_problem_represents parent certificate ->
@@ -5431,17 +5885,6 @@ Proof.
       v_family v_index v_declared nonrecord nonproof hl hr hAs converted).
 Defined.
 
-(** Motive applications expose beta and zeta redexes in the assigned type.
-    Detect them from syntax without unfolding a neutral type head. *)
-Fixpoint visible_type_redex (A : term) : bool :=
-  match A with
-  | tLetIn _ _ _ _ _ _ => true
-  | tApp _ _ _ _ _ (tLambda _ _ _ _ _ _) _ => true
-  | tApp _ _ _ _ _ f _ => visible_type_redex f
-  | tProj _ _ _ _ c => visible_type_redex c
-  | _ => false
-  end.
-
 Lemma retained_normal_endpoint Γ t t' A ns n nA
     (normal : C.deep_normal Σ Γ t n A nA ns)
     (nonproof : Sort.is_sprop ns = false)
@@ -5512,7 +5955,7 @@ Proof.
 Qed.
 
 Definition expose_retained_problem_type
-    (p : view_problem)
+    (normalize : normalization_function (Σ := Σ)) (p : view_problem)
     (later : forall q, view_problem_retained_lt q p -> view_problem_result q)
     (supported : view_problem_supported p)
     (nonproof : Sort.is_sprop p.(problem_sort) = false)
@@ -5526,8 +5969,7 @@ Proof.
   destruct p as [Γ t u A s kind ht hu hAs]. cbn in *.
   destruct kind; [|exact None].
   destruct (retained_whnf_head Γ left hl) as [head|]; [|exact None].
-  destruct (visible_type_redex A); [|exact None].
-  destruct (view_head_step A hAs) as [[A1 [step judgement]]|]; [|exact None].
+  destruct (guarded_head_step normalize Γ A (tSort s) hAs) as [[A1 [step judgement]]|]; [|exact None].
   pose (sorted := map_squash fst judgement).
   pose (converted := map_squash snd judgement).
   assert (ht1 : ∥ typing Σ Γ left A1 ∥).
@@ -5583,7 +6025,7 @@ Defined.
     normalization premises, even when substitution grows the exposed child. *)
 (** The type heads the retained driver dispatches on: eta needs a product and
     record eta needs an inductive, and a sort is where two types meet. Every
-    other head is either a visible type redex, which the exposure above steps,
+    other head is either a type redex, which the exposure above steps,
     or stuck. *)
 Definition dispatched_type_head (A : term) : bool :=
   match A with
@@ -5649,11 +6091,11 @@ Proof.
     [exact (ConvSuccess (reflexivity_conversion ht same))|].
   destruct (Sort.is_sprop s) eqn:nonproof.
   - exact (isconv_view_well_founded normalize Γ t u A s ht hu hAs).
-  - refine (@compare_head_pair true Γ t A s _ t u ht hu hAs
+  - refine (@compare_head_pair (guarded_head_step normalize) true Γ t A s _ t u ht hu hAs
       (sq (C.dn_red_refl Σ Γ t))
       (Acc_intro_generator 1000 (view_head_pair_well_founded Γ A s hAs nonproof) (t, u))).
     intros t' u' ht' hu' trace.
-    destruct (expose_retained_problem_type
+    destruct (expose_retained_problem_type normalize
       {| problem_context := Γ; problem_left := t; problem_right := u;
         problem_type := A; problem_sort := s; problem_kind := kind;
         problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}
