@@ -61,9 +61,19 @@ whose binder relevance or stored sorts disagree.
 `try_isconv_term_view_congruence` adds the structural driver's descent in
 attempt shape: `try_view_problem_body` is the size-ordered body of the total
 structural driver with every completion call replaced by `None`, and
-`try_view_step` decides the families carried over so far. The product
-congruence is the first; every other view is still undecided there. Its tests
-sit in a section with no normalization function in scope.
+`try_view_step` decides the families carried over so far: products, and
+applications. Every other view is still undecided there. The tests sit in a
+section with no normalization function in scope.
+
+Applications are compared in neutral mode along the spine by
+`try_neutral_spine`, the attempt-shaped counterpart of the total driver's
+retained head mismatch. The agreement of two neutral applications contains
+their domain, codomain and argument conversions and the heads' agreement, so
+a refutation of any of them refutes the agreement at any depth of the spine,
+including through a partially applied head whose type is a product. Only at
+the outer positive type does `try_finish_neutral_comparison_using` turn it
+into a refuted conversion. At a type that is not positive the attempt has no
+eta to fall back on, so such a refutation leaves the pair undecided.
 
 The total `isconv_term_view` interface still supplies a deep comparison
 fallback. Its implementation, `isconv_term_view_using`, takes a certified

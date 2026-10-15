@@ -6120,144 +6120,6 @@ Theorem try_isconv_term_view_correct {Γ t u A s}
   (conversion_answer result = true <~> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
 Proof. intro computed. apply conversion_result_iff. Qed.
 
-(** ** Congruence in attempt shape
-
-    The structural driver's descent with no completion to fall back on. A
-    component is compared through guarded head reduction and then by this same
-    attempt while the problem shrinks; whatever is not decided here stays
-    [None]. The product congruence is the first family carried over, with the
-    refutation the total driver already uses. A codomain request is typed
-    through the domain conversion, so it is only issued once the domains are
-    known to agree. *)
-
-Definition try_compare_product_components
-    {Γ na sa sb dom cod na' sa' sb' dom' cod' T}
-    (hl : ∥ typing Σ Γ (tProd na sa sb dom cod) T ∥)
-    (hr : ∥ typing Σ Γ (tProd na' sa' sb' dom' cod') T ∥)
-    (annots : eq_binder_annot na na')
-    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
-    (sortsB : compare_sort Σ Conv sb sb') (wsB : wf_sort Σ sb) (wsB' : wf_sort Σ sb')
-    (compare : forall q, product_request_component Γ na sa sb dom cod q ->
-      option (view_problem_result q)) :
-    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv
-      (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') T ∥)).
-Proof.
-  pose (qD := {| problem_context := Γ; problem_left := dom; problem_right := dom';
-    problem_type := tSort sa; problem_sort := Sort.super sa; problem_kind := CompareValue;
-    problem_left_typed := prod_domain wfΣ hl;
-    problem_right_typed := prod_right_domain wfΣ hr sortsA wsA;
-    problem_type_sorted := sort_of_sort_typing (typing_context hl) wsA |}).
-  destruct (compare qD ltac:(left; reflexivity)) as [[domains|e no]|].
-  2: { exact (Some (ConvError
-         (original_error (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') e)
-         (fun converted => no (fst (prod_components_conversion_inverse wfΣ hInj hl hr converted))))). }
-  2: { exact None. }
-  pose (qC := {| problem_context := Γ ,, vass na sa dom;
-    problem_left := cod; problem_right := cod';
-    problem_type := tSort sb; problem_sort := Sort.super sb; problem_kind := CompareValue;
-    problem_left_typed := prod_codomain wfΣ hl;
-    problem_right_typed := prod_right_codomain wfΣ hr (prod_binder wfΣ hl)
-      annots sortsA sortsB wsB domains;
-    problem_type_sorted := sort_of_sort_typing (typing_context (prod_codomain wfΣ hl)) wsB |}).
-  destruct (compare qC ltac:(right; reflexivity)) as [[codomains|e no]|].
-  2: { exact (Some (ConvError
-         (original_error (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') e)
-         (fun converted => no (snd (prod_components_conversion_inverse wfΣ hInj hl hr converted))))). }
-  2: { exact None. }
-  exact (Some (ConvSuccess (prod_conversion wfΣ hl annots sortsA wsA' sortsB wsB' domains codomains))).
-Defined.
-
-(** One step of the attempt: the head shapes first, then the families carried
-    over so far. Every other view is undecided. *)
-Definition try_view_step (compare : typed_view_attempt)
-    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
-    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
-Proof.
-  destruct (try_head_shapes Γ t u A s ht hu hAs) as [answer|]; [exact (Some answer)|].
-  destruct (conversion_viewc hAs t u) as
-    [| | | | | | |na sA sB dom cod na' sA' sB' dom' cod'
-       left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
-     | | | | | | | | | | | |].
-  8: { subst t u.
-       exact (try_compare_product_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
-         (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
-           q.(problem_right_typed) q.(problem_type_sorted))). }
-  all: exact None.
-Defined.
-
-Definition try_view_problem_body (p : view_problem)
-    (later : forall q, view_problem_lt q p -> option (view_problem_result q)) :
-    option (view_problem_result p).
-Proof.
-  pose (compare := (fun Γ t u A s ht hu hAs =>
-      try_isconv_with_heads (guarded_head_step_using try_isconv_head)
-        (fun Γ' t' u' A' s' ht' hu' hAs' =>
-          let q := {| problem_context := Γ'; problem_left := t'; problem_right := u';
-            problem_type := A'; problem_kind := CompareValue; problem_sort := s';
-            problem_left_typed := ht'; problem_right_typed := hu'; problem_type_sorted := hAs' |} in
-          match lt_dec (view_problem_size q) (view_problem_size p) with
-          | left lower => later q lower
-          | right _ => try_head_shapes Γ' t' u' A' s' ht' hu' hAs'
-          end) Γ t u A s ht hu hAs) : typed_view_attempt).
-  exact (try_view_step compare
-    p.(problem_left_typed) p.(problem_right_typed) p.(problem_type_sorted)).
-Defined.
-
-Definition try_solve_view_problem : forall p, option (view_problem_result p) :=
-  @Fix _ view_problem_lt (Acc_intro_generator 1000 view_problem_well_founded)
-    (fun p => option (view_problem_result p)) try_view_problem_body.
-
-(** A normalizer-free attempt that also descends through the congruences above. *)
-Definition try_isconv_term_view_congruence : typed_view_attempt :=
-  try_isconv_with_heads (guarded_head_step_using try_isconv_head)
-    (fun Γ t u A s ht hu hAs =>
-      try_solve_view_problem
-        {| problem_context := Γ; problem_left := t; problem_right := u;
-           problem_type := A; problem_kind := CompareValue; problem_sort := s;
-           problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
-
-Theorem try_isconv_term_view_congruence_correct {Γ t u A s}
-    (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥) result :
-  try_isconv_term_view_congruence Γ t u A s ht hu hAs = Some result ->
-  (conversion_answer result = true <~> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
-Proof. intro computed. apply conversion_result_iff. Qed.
-
-(** ** What removing the normalizer amounts to
-
-    An attempt that decides every typed comparison is a complete comparator,
-    and the totality proof is only consulted in the branch it rules out. So
-    the obligation behind [deep_comparison] is exactly [attempt_total] for a
-    normalizer-free attempt: once proved, [total_comparator_of_attempt] replaces
-    [deep_comparison normalize] wherever the drivers take a completion. The
-    statement is not proved for any attempt yet; it is stated so that the
-    remaining work is one theorem rather than a description. *)
-Definition attempt_total (attempt : typed_view_attempt) : Prop :=
-  forall Γ t u A s (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥), attempt Γ t u A s ht hu hAs <> None.
-
-Definition total_comparator_of_attempt (attempt : typed_view_attempt)
-    (total : attempt_total attempt) : typed_view_comparator :=
-  fun Γ t u A s ht hu hAs =>
-    match attempt Γ t u A s ht hu hAs as o
-      return (o <> None -> conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥))
-    with
-    | Some result => fun _ => result
-    | None => fun undecided => False_rect _ (undecided eq_refl)
-    end (total Γ t u A s ht hu hAs).
-
-(** Where the attempt answers, the comparator built from it gives that answer,
-    whatever the totality proof is. *)
-Lemma total_comparator_of_attempt_answers attempt total {Γ t u A s}
-    (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
-    (hAs : ∥ typing Σ Γ A (tSort s) ∥) result :
-  attempt Γ t u A s ht hu hAs = Some result ->
-  total_comparator_of_attempt attempt total Γ t u A s ht hu hAs = result.
-Proof.
-  intro computed. unfold total_comparator_of_attempt.
-  generalize (total Γ t u A s ht hu hAs). rewrite computed. reflexivity.
-Qed.
 
 Definition guarded_opaque_head_using (compare_guard : typed_view_attempt)
     {Γ A} t (typed : ∥ typing Σ Γ t A ∥) : option (∥ declarative_opaque_head Σ Γ t ∥) :=
@@ -6617,6 +6479,242 @@ Proof.
   exact (Some (ConvError (original_error t u error)
     (opaque_agreement_refuted positive head head' no))).
 Defined.
+
+(** ** Congruence in attempt shape
+
+    The structural driver's descent with no completion to fall back on. A
+    component is compared through guarded head reduction and then by this same
+    attempt while the problem shrinks; whatever is not decided here stays
+    [None]. The product congruence is the first family carried over, with the
+    refutation the total driver already uses. A codomain request is typed
+    through the domain conversion, so it is only issued once the domains are
+    known to agree. *)
+
+Definition try_compare_product_components
+    {Γ na sa sb dom cod na' sa' sb' dom' cod' T}
+    (hl : ∥ typing Σ Γ (tProd na sa sb dom cod) T ∥)
+    (hr : ∥ typing Σ Γ (tProd na' sa' sb' dom' cod') T ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
+    (sortsB : compare_sort Σ Conv sb sb') (wsB : wf_sort Σ sb) (wsB' : wf_sort Σ sb')
+    (compare : forall q, product_request_component Γ na sa sb dom cod q ->
+      option (view_problem_result q)) :
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv
+      (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') T ∥)).
+Proof.
+  pose (qD := {| problem_context := Γ; problem_left := dom; problem_right := dom';
+    problem_type := tSort sa; problem_sort := Sort.super sa; problem_kind := CompareValue;
+    problem_left_typed := prod_domain wfΣ hl;
+    problem_right_typed := prod_right_domain wfΣ hr sortsA wsA;
+    problem_type_sorted := sort_of_sort_typing (typing_context hl) wsA |}).
+  destruct (compare qD ltac:(left; reflexivity)) as [[domains|e no]|].
+  2: { exact (Some (ConvError
+         (original_error (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') e)
+         (fun converted => no (fst (prod_components_conversion_inverse wfΣ hInj hl hr converted))))). }
+  2: { exact None. }
+  pose (qC := {| problem_context := Γ ,, vass na sa dom;
+    problem_left := cod; problem_right := cod';
+    problem_type := tSort sb; problem_sort := Sort.super sb; problem_kind := CompareValue;
+    problem_left_typed := prod_codomain wfΣ hl;
+    problem_right_typed := prod_right_codomain wfΣ hr (prod_binder wfΣ hl)
+      annots sortsA sortsB wsB domains;
+    problem_type_sorted := sort_of_sort_typing (typing_context (prod_codomain wfΣ hl)) wsB |}).
+  destruct (compare qC ltac:(right; reflexivity)) as [[codomains|e no]|].
+  2: { exact (Some (ConvError
+         (original_error (tProd na sa sb dom cod) (tProd na' sa' sb' dom' cod') e)
+         (fun converted => no (snd (prod_components_conversion_inverse wfΣ hInj hl hr converted))))). }
+  2: { exact None. }
+  exact (Some (ConvSuccess (prod_conversion wfΣ hl annots sortsA wsA' sortsB wsB' domains codomains))).
+Defined.
+
+(** Applications are compared in NEUTRAL mode along their spine. The
+    agreement two neutral applications have at a positive type contains the
+    domain, codomain and argument conversions and the heads' own agreement, so
+    any of those refuted refutes the agreement, at any depth of the spine and
+    whatever the type of an intermediate head. Only at the outer positive type
+    is a refuted agreement turned into a refuted conversion. *)
+Lemma app_agreement_components {Γ na sa sb A B f a na' sa' sb' A' B' g b}
+    (agreement : ∥ declarative_neutral_agree Σ Γ
+      (tApp na sa sb A B f a) (tApp na' sa' sb' A' B' g b) ∥) :
+  (∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ∥
+   × ∥ cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ∥)
+  × (∥ declarative_neutral_agree Σ Γ f g ∥ × ∥ cumulSpec0 typing Σ Γ Conv a b A ∥).
+Proof.
+  destruct agreement as [agreement].
+  destruct (declarative_neutral_app_left agreement)
+    as [na2 [sa2 [sb2 [A2 [B2 [g2 [b2
+      [same [annots [sortsA [sortsB [domains [codomains [heads [arguments sub]]]]]]]]]]]]]]].
+  noconf same.
+  exact ((sq domains, sq codomains), (sq sub, sq arguments)).
+Qed.
+
+Definition try_neutral_app_step (compare : typed_view_attempt)
+    {Γ na sa sb D B f a na' sa' sb' D' B' g b A}
+    (ht : ∥ typing Σ Γ (tApp na sa sb D B f a) A ∥)
+    (hu : ∥ typing Σ Γ (tApp na' sa' sb' D' B' g b) A ∥)
+    (heads : forall s, ∥ typing Σ Γ f (tProd na sa sb D B) ∥ ->
+      ∥ typing Σ Γ g (tProd na sa sb D B) ∥ ->
+      ∥ typing Σ Γ (tProd na sa sb D B) (tSort s) ∥ ->
+      option (neutral_comparison_result Γ f g (tProd na sa sb D B))) :
+    option (neutral_comparison_result Γ
+      (tApp na sa sb D B f a) (tApp na' sa' sb' D' B' g b) A).
+Proof.
+  pose (source := tApp na sa sb D B f a). pose (target := tApp na' sa' sb' D' B' g b).
+  destruct (binder_sorts_agree na sa sb na' sa' sb')
+    as [[annots [sortsA [wsA [wsA' [sortsB [wsB wsB']]]]]]|] eqn:checked.
+  2: { exact (Some (inr (shape_rejection_error source target,
+         application_annotations_refuted ht hu checked))). }
+  destruct (compare Γ D D' (tSort sa) (Sort.super sa) (app_domain wfΣ ht)
+    (app_right_domain wfΣ hu sortsA wsA) (sort_of_sort_typing (typing_context ht) wsA))
+    as [[domains|e no]|]; [| |exact None].
+  2: { exact (Some (inr (original_error source target e,
+         fun agreement => no (fst (fst (app_agreement_components agreement)))))). }
+  destruct (compare (Γ ,, vass na sa D) B B' (tSort sb) (Sort.super sb) (app_codomain wfΣ ht)
+    (app_right_codomain wfΣ hu (app_binder wfΣ ht) annots sortsA sortsB wsB domains)
+    (sort_of_sort_typing (typing_context (app_codomain wfΣ ht)) wsB))
+    as [[codomains|e no]|]; [| |exact None].
+  2: { exact (Some (inr (original_error source target e,
+         fun agreement => no (snd (fst (app_agreement_components agreement)))))). }
+  destruct (heads (Sort.sort_of_product sa sb) (app_head wfΣ ht)
+    (app_right_head wfΣ hu (app_binder wfΣ ht) (app_codomain wfΣ ht)
+      annots sortsA wsA' sortsB wsB' domains codomains)
+    (app_product_sorting wfΣ ht)) as [[functions|[e no]]|]; [| |exact None].
+  2: { exact (Some (inr (original_error source target e,
+         fun agreement => no (fst (snd (app_agreement_components agreement)))))). }
+  destruct (compare Γ a b D sa (app_argument wfΣ ht)
+    (app_right_argument wfΣ hu (app_domain wfΣ ht) domains) (app_domain wfΣ ht))
+    as [[arguments|e no]|]; [| |exact None].
+  2: { exact (Some (inr (original_error source target e,
+         fun agreement => no (snd (snd (app_agreement_components agreement)))))). }
+  exact (Some (inl (app_conversion wfΣ ht annots sortsA wsA' sortsB wsB'
+    domains codomains functions arguments))).
+Defined.
+
+(** Elsewhere in a spine only success is used; a head whose classes differ
+    refutes the agreement outright. *)
+Fixpoint try_neutral_spine (compare : typed_view_attempt) Γ (t : term) {struct t} :
+    forall u A s, ∥ typing Σ Γ t A ∥ -> ∥ typing Σ Γ u A ∥ ->
+      ∥ typing Σ Γ A (tSort s) ∥ -> option (neutral_comparison_result Γ t u A) :=
+  fun u A s ht hu hAs =>
+  match neutral_heads_eqb t u as same return neutral_heads_eqb t u = same ->
+    option (neutral_comparison_result Γ t u A) with
+  | false => fun classes => Some (inr (shape_rejection_error t u,
+      fun agreement => match agreement with sq agreement =>
+        diff_false_true (eq_trans (eq_sym classes) (declarative_neutral_heads_agree agreement))
+      end))
+  | true => fun _ =>
+    match t as t0, u as u0 return ∥ typing Σ Γ t0 A ∥ -> ∥ typing Σ Γ u0 A ∥ ->
+      option (neutral_comparison_result Γ t0 u0 A) with
+    | tApp na sa sb D B f a, tApp na' sa' sb' D' B' g b => fun ht hu =>
+        try_neutral_app_step compare ht hu
+          (fun s' hf hg hP => try_neutral_spine compare Γ f g _ s' hf hg hP)
+    | t0, u0 => fun ht hu =>
+        match compare Γ t0 u0 A s ht hu hAs with
+        | Some (ConvSuccess converted) => Some (inl converted)
+        | _ => None
+        end
+    end ht hu
+  end eq_refl.
+
+(** One step of the attempt: the head shapes first, then the families carried
+    over so far. Every other view is undecided. *)
+Definition try_view_step (compare : typed_view_attempt)
+    {Γ t u A s} (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+    option (conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥)).
+Proof.
+  destruct (try_head_shapes Γ t u A s ht hu hAs) as [answer|]; [exact (Some answer)|].
+  destruct (conversion_viewc hAs t u) as
+    [| | | | | |na sA sB dom cod f a na' sA' sB' dom' cod' f' a'
+       left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
+     |na sA sB dom cod na' sA' sB' dom' cod'
+       left_eq right_eq annots sortsA wsA wsA' sortsB wsB wsB'
+     | | | | | | | | | | | |].
+  8: { subst t u.
+       exact (try_compare_product_components ht hu annots sortsA wsA wsA' sortsB wsB wsB'
+         (fun q _ => compare _ _ _ _ _ q.(problem_left_typed)
+           q.(problem_right_typed) q.(problem_type_sorted))). }
+  7: { subst t u.
+       destruct (try_neutral_spine compare Γ (tApp na sA sB dom cod f a)
+         (tApp na' sA' sB' dom' cod' f' a') A s ht hu hAs) as [[converted|[e no]]|].
+       - exact (Some (ConvSuccess converted)).
+       - exact (try_finish_neutral_comparison_using try_isconv_head ht hu hAs (inr (e, no))).
+       - exact None. }
+  all: exact None.
+Defined.
+
+Definition try_view_problem_body (p : view_problem)
+    (later : forall q, view_problem_lt q p -> option (view_problem_result q)) :
+    option (view_problem_result p).
+Proof.
+  pose (compare := (fun Γ t u A s ht hu hAs =>
+      try_isconv_with_heads (guarded_head_step_using try_isconv_head)
+        (fun Γ' t' u' A' s' ht' hu' hAs' =>
+          let q := {| problem_context := Γ'; problem_left := t'; problem_right := u';
+            problem_type := A'; problem_kind := CompareValue; problem_sort := s';
+            problem_left_typed := ht'; problem_right_typed := hu'; problem_type_sorted := hAs' |} in
+          match lt_dec (view_problem_size q) (view_problem_size p) with
+          | left lower => later q lower
+          | right _ => try_head_shapes Γ' t' u' A' s' ht' hu' hAs'
+          end) Γ t u A s ht hu hAs) : typed_view_attempt).
+  exact (try_view_step compare
+    p.(problem_left_typed) p.(problem_right_typed) p.(problem_type_sorted)).
+Defined.
+
+Definition try_solve_view_problem : forall p, option (view_problem_result p) :=
+  @Fix _ view_problem_lt (Acc_intro_generator 1000 view_problem_well_founded)
+    (fun p => option (view_problem_result p)) try_view_problem_body.
+
+(** A normalizer-free attempt that also descends through the congruences above. *)
+Definition try_isconv_term_view_congruence : typed_view_attempt :=
+  try_isconv_with_heads (guarded_head_step_using try_isconv_head)
+    (fun Γ t u A s ht hu hAs =>
+      try_solve_view_problem
+        {| problem_context := Γ; problem_left := t; problem_right := u;
+           problem_type := A; problem_kind := CompareValue; problem_sort := s;
+           problem_left_typed := ht; problem_right_typed := hu; problem_type_sorted := hAs |}).
+
+Theorem try_isconv_term_view_congruence_correct {Γ t u A s}
+    (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) result :
+  try_isconv_term_view_congruence Γ t u A s ht hu hAs = Some result ->
+  (conversion_answer result = true <~> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
+Proof. intro computed. apply conversion_result_iff. Qed.
+
+(** ** What removing the normalizer amounts to
+
+    An attempt that decides every typed comparison is a complete comparator,
+    and the totality proof is only consulted in the branch it rules out. So
+    the obligation behind [deep_comparison] is exactly [attempt_total] for a
+    normalizer-free attempt: once proved, [total_comparator_of_attempt] replaces
+    [deep_comparison normalize] wherever the drivers take a completion. The
+    statement is not proved for any attempt yet; it is stated so that the
+    remaining work is one theorem rather than a description. *)
+Definition attempt_total (attempt : typed_view_attempt) : Prop :=
+  forall Γ t u A s (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥), attempt Γ t u A s ht hu hAs <> None.
+
+Definition total_comparator_of_attempt (attempt : typed_view_attempt)
+    (total : attempt_total attempt) : typed_view_comparator :=
+  fun Γ t u A s ht hu hAs =>
+    match attempt Γ t u A s ht hu hAs as o
+      return (o <> None -> conversion_result (∥ cumulSpec0 typing Σ Γ Conv t u A ∥))
+    with
+    | Some result => fun _ => result
+    | None => fun undecided => False_rect _ (undecided eq_refl)
+    end (total Γ t u A s ht hu hAs).
+
+(** Where the attempt answers, the comparator built from it gives that answer,
+    whatever the totality proof is. *)
+Lemma total_comparator_of_attempt_answers attempt total {Γ t u A s}
+    (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+    (hAs : ∥ typing Σ Γ A (tSort s) ∥) result :
+  attempt Γ t u A s ht hu hAs = Some result ->
+  total_comparator_of_attempt attempt total Γ t u A s ht hu hAs = result.
+Proof.
+  intro computed. unfold total_comparator_of_attempt.
+  generalize (total Γ t u A s ht hu hAs). rewrite computed. reflexivity.
+Qed.
 
 Definition try_finish_retained_view_result_using (compare_guard : typed_view_attempt) p
     (result : retained_view_result p) : option (view_problem_result p) :=
