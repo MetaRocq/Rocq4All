@@ -1223,6 +1223,48 @@ Example singleton_assigned_type_exposes_eta
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
 Proof. reflexivity. Qed.
 
+Example guarded_fix_recursive_argument
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_fix_apply (component_fix_block component_false)
+        (component_singleton_case component_B component_true)) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_false component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
+Proof. reflexivity. Qed.
+
+Example guarded_fix_later_recursive_argument
+    (ht : ∥ typing component_singleton_env
+      [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B]
+      (component_fix_binary_apply component_fix_later_block (tRel 1)
+        (component_singleton_case component_B component_true)) component_B ∥)
+    (hu : ∥ typing component_singleton_env
+      [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B]
+      component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env
+      [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_B]
+      component_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Example guarded_fix_recursive_argument_preserves_suffix
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_fix_binary_apply (component_fix_two_block component_false)
+        (component_singleton_case component_B component_true) component_true) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_false component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
+Proof. reflexivity. Qed.
+
+Example nested_guarded_fix_recursive_argument
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (component_fix_apply (component_fix_block component_true)
+        (component_fix_apply (component_fix_block component_false)
+          (component_singleton_case component_B component_true))) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
+Proof. reflexivity. Qed.
+
 End SingletonGuardComparison.
 
 Definition component_eqfalse : inductive :=
@@ -1253,6 +1295,21 @@ Definition component_failed_guard_case :=
        preturn := component_I (tRel 1) |}
     (tRel 0) [component_branch (tRel 1)].
 
+Definition component_stuck_case body :=
+  tCase {| ci_ind := component_eqfalse; ci_npar := 0; ci_relevance := Relevant |}
+    {| pparams := []; pindices := [component_true]; puinst := []; psort := Sort.type0;
+       pcontext := [vass component_irrelevant_name sSProp (component_EqFalse (tRel 0));
+                    vass component_name Sort.type0 component_B];
+       preturn := component_I (tRel 1) |}
+    (tRel 0) [component_branch body].
+Definition component_stuck_case_zeta :=
+  component_stuck_case (tLetIn component_name Sort.type0 (tRel 1) (component_I component_false)
+    (tRel 0) (component_I component_false)).
+Definition component_failed_guard_two_values :=
+  [vass component_irrelevant_name sSProp (component_EqFalse component_true);
+   vass component_name Sort.type0 (component_I component_false);
+   vass component_name Sort.type0 (component_I component_false)].
+
 Section SingletonGuardEdges.
 #[local] Existing Instance sprop_checker_flags.
 Context (wfΣ : ∥ wf component_singleton_extra_env ∥) (hInj : ∥ Property1 component_singleton_extra_env ∥)
@@ -1275,4 +1332,31 @@ Example singleton_guard_in_projection_scrutinee
     (hs : ∥ typing component_singleton_extra_env component_singleton_context component_B (tSort Sort.type0) ∥) :
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
 Proof. reflexivity. Qed.
+Example failed_guard_has_certified_neutral_head
+    (ht : ∥ typing component_singleton_extra_env component_failed_guard_context
+      component_failed_guard_case (component_I component_true) ∥) :
+  option_map (fun _ => true) (guarded_neutral_head_typed wfΣ hInj hNorm hComparison normalize
+    component_failed_guard_case ht) = Some true.
+Proof. reflexivity. Qed.
+
+Example stuck_singleton_branch_congruence
+    (ht : ∥ typing component_singleton_extra_env component_failed_guard_context
+      component_failed_guard_case (component_I component_true) ∥)
+    (hu : ∥ typing component_singleton_extra_env component_failed_guard_context
+      component_stuck_case_zeta (component_I component_true) ∥)
+    (hs : ∥ typing component_singleton_extra_env component_failed_guard_context
+      (component_I component_true) (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = true.
+Proof. reflexivity. Qed.
+
+Example stuck_singleton_branch_refutation
+    (ht : ∥ typing component_singleton_extra_env component_failed_guard_two_values
+      (component_stuck_case (tRel 1)) (component_I component_true) ∥)
+    (hu : ∥ typing component_singleton_extra_env component_failed_guard_two_values
+      (component_stuck_case (tRel 2)) (component_I component_true) ∥)
+    (hs : ∥ typing component_singleton_extra_env component_failed_guard_two_values
+      (component_I component_true) (tSort Sort.type0) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = false.
+Proof. vm_compute. reflexivity. Qed.
+
 End SingletonGuardEdges.
