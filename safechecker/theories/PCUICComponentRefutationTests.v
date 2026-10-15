@@ -2401,3 +2401,84 @@ Example origin_right_guard_under_converted_binder
  conversion_answer (compare_origin_guard_test ht hu hs) = true.
 Proof. reflexivity. Qed.
 End OriginGuardTests.
+
+(** The attempt-shaped congruence. No normalization function is in scope in
+    this section, so every verdict below is reached without one; [None] would
+    mean undecided, never a guess. *)
+Section AttemptCongruence.
+#[local] Existing Instance sprop_checker_flags.
+Context (wfΣ : ∥ wf component_env ∥) (hInj : ∥ Property1 component_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity component_env ∥).
+
+Definition attempt_I := tInd component_indexed [] [component_true].
+Definition attempt_arrow (A B : term) :=
+  tProd component_name Sort.type0 Sort.type0 A B.
+Definition attempt_zeta (b : term) :=
+  tLetIn component_name Sort.type1 b (tSort Sort.type0) (tRel 0) (tSort Sort.type0).
+
+Definition attempt_answer {Γ t u} (ht : ∥ typing component_env Γ t (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env Γ u (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env Γ (tSort Sort.type0) (tSort Sort.type1) ∥) :=
+  option_map conversion_answer
+    (try_isconv_term_view_congruence wfΣ hInj hNorm hComparison Γ t u
+      (tSort Sort.type0) Sort.type1 ht hu hs).
+
+Definition attempt_answer_without_congruence {Γ t u}
+    (ht : ∥ typing component_env Γ t (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env Γ u (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env Γ (tSort Sort.type0) (tSort Sort.type1) ∥) :=
+  option_map conversion_answer
+    (try_isconv_term_view wfΣ hInj hNorm hComparison Γ t u
+      (tSort Sort.type0) Sort.type1 ht hu hs).
+
+(** Before: the head-shape attempt leaves two products undecided. *)
+Example attempt_without_congruence_leaves_products_undecided
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] (attempt_arrow component_B attempt_I) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer_without_congruence ht hu hs = None.
+Proof. reflexivity. Qed.
+
+Example attempt_product_codomain_refutation
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] (attempt_arrow component_B attempt_I) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+Example attempt_product_domain_refutation
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] (attempt_arrow attempt_I component_B) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+(** The codomain needs a zeta step, which the component's own head reduction
+    takes; this is the over-rejection guard for the family. *)
+Example attempt_product_accepts_after_zeta
+    (ht : ∥ typing component_env [] (attempt_arrow component_B component_B) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] (attempt_arrow component_B (attempt_zeta component_B)) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some true.
+Proof. reflexivity. Qed.
+
+Example attempt_nested_product_refutation
+    (ht : ∥ typing component_env []
+      (attempt_arrow component_B (attempt_arrow component_B component_B)) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env []
+      (attempt_arrow component_B (attempt_arrow component_B attempt_I)) (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some false.
+Proof. reflexivity. Qed.
+
+Example attempt_nested_product_accepts
+    (ht : ∥ typing component_env []
+      (attempt_arrow component_B (attempt_arrow component_B component_B)) (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env []
+      (attempt_arrow (attempt_zeta component_B) (attempt_arrow component_B (attempt_zeta component_B)))
+      (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+  attempt_answer ht hu hs = Some true.
+Proof. reflexivity. Qed.
+End AttemptCongruence.
