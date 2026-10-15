@@ -65,24 +65,66 @@ checker's dependency on that adapter.
 `PCUICCertifiedComparisonOrder.v` also provides a well-founded order on lists
 of retained certificates. Both successful and failed singleton guards split
 one case certificate into two strictly smaller type certificates in this
-order. The retained driver now compares a singleton guard at the left source
-through its recursive callback. If the guard succeeds, it contracts the source
-and recursively compares the smaller residual. Both calls are justified from
-every certificate representing the parent request. Transporting guard
-certificates to the runtime predicate sort preserves their size. Direct ordinary
-left-hand contractions use the same residual path, so singleton guards exposed
-by beta or zeta reduction re-enter this recursive checker. Pairs of constructor
-projections retain the paired head loop's right-first priority.
+order. The retained driver compares guards along the left term's eliminator
+spine: function heads, projection scrutinees, relevant-case scrutinees, and
+selected relevant fixpoint arguments.
+Successful guards lift a contraction through that spine and recursively compare
+the smaller residual. Rejected guard verdicts are cached for subsequent head
+tests and neutral comparison. Transporting guard certificates to the runtime
+predicate sort preserves their size.
 
-This path uses the original left-certificate order. Right-hand guards, guards
-inside an eliminator or recursive argument, and reuse of rejected guard
-decisions still need integration. These and the remaining comparison
-fallbacks must be closed before the total interface can dispense with
-computational deep normalization. The singleton-source regression tests supply
-only the ordinary-head attempt as the recursive comparator, leaving all other
-requests abstract; they cover both an immediate residual and one needing zeta
-reduction. Further tests use the partial guarded-head attempt to check beta and
-zeta source steps exposing a singleton guard, without a complete backend.
+Direct ordinary left-hand contractions use the same residual path, so guards
+exposed by beta or zeta reduction re-enter the recursive checker. Projection
+pairs keep the paired head loop's right-first priority. Guards in the assigned
+type also recurse through its retained type normalization, once both subject
+heads are stable; this preserves reflexivity before inspecting an abstract
+assigned type.
+
+The fixpoint argument bound follows the certified reduction: a reducible
+function prefix already contains its selected argument, constructor arguments
+have no guard position, and typing uniqueness excludes an irrelevant selected
+argument. The finder follows these positions, including nonzero argument
+indices, additional arguments and nested fixpoints. A structural check skips
+the measured search when the head spine contains neither a case nor a fixpoint.
+
+The public head driver now retains a pair of certificates, one for each
+source. A head contraction decreases the corresponding member. A guard on
+either side replaces that member with the two strictly smaller guard type
+certificates. Its recursive comparison therefore uses the paired order;
+SProp irrelevance, reflexivity and sort comparison return directly. Function
+eta also uses the paired order: both body certificates are selected under the
+same binder and codomain, so guards inside either function body recurse through
+the paired driver. Guard verdicts are cached
+and passed to the structural continuation, including failures that certify
+a stuck singleton case. Guards in the common assigned type use the same paired
+order; reducing that type gives smaller certificates for both subjects before
+comparison resumes at the exposed type.
+
+The paired driver also handles applications whose binder and type annotations
+agree syntactically. It compares function heads as neutral requests and arguments
+as value requests; both select smaller certificates on their respective sides.
+A neutral head mismatch is retained through the application spine, even when
+an intermediate function head has a product type. At positive result types,
+head or argument disagreement refutes the enclosing application. Product
+comparison uses paired recursion when either the domain or codomain is shared.
+Annotation equalities are consumed inside proof fields so they do not block
+computation of verdicts.
+
+The remaining structural paths use the original left-certificate order and
+retain the complete fallback. Migrating comparisons with different annotation
+types or binder contexts requires retaining the right source's original typing
+certificate: transporting it to the left annotations can enlarge the
+normalization certificate. Telescopes, case and recursive-block components,
+record eta, and products whose domain and codomain both differ still need this
+migration before the total interface can dispense with computational deep
+normalization.
+
+Regression tests leave alternative handlers abstract when checking guard reuse,
+source-spine descent and selected fixpoint arguments. Paired-driver regressions
+leave the entire structural continuation abstract while checking guards on both
+sides, fixpoint arguments, function bodies, assigned types, product domains and
+codomains, and nested application heads and arguments. They check both
+acceptance and refutation, including propagation of a function-head mismatch.
 
 Neutral requests now return `retained_view_result`, which can retain a
 refutation of declarative head agreement separately from a source conversion
