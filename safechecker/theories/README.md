@@ -44,6 +44,82 @@ The dependent `conversion_view` selects:
 4. Sort comparison under the universe constraints, at the canonical right type.
 5. Certified deep comparison as fallback.
 
+### Comparison without a normalization backend
+
+`try_isconv_head` iterates ordinary head reduction; `try_isconv_term_view`
+adds singleton guard reduction, including inside fixpoint recursive arguments.
+Neither takes a computational normalizer. Their result is an optional
+certified verdict: `Some (ConvSuccess ...)` accepts, `Some (ConvError ...)`
+rejects, and `None` leaves the comparison undecided. In particular, an
+undecided singleton guard neither contracts the match nor certifies neutrality.
+These attempts currently cover head reduction, reflexivity, SProp irrelevance,
+sort comparison and established head no-confusion. They do not yet provide
+complete congruence and eta comparison.
+
+The total `isconv_term_view` interface still supplies a deep comparison
+fallback. Its implementation, `isconv_term_view_using`, now takes a certified
+conversion callback, and the computational normalizer is confined to the
+`deep_comparison` adapter. This separation does **not** remove the total
+checker's dependency on that adapter.
+
+`PCUICCertifiedComparisonOrder.v` also provides a well-founded order on lists
+of retained certificates. Both successful and failed singleton guards split
+one case certificate into two strictly smaller type certificates in this
+order. The retained driver now compares a singleton guard at the left source
+through its recursive callback. If the guard succeeds, it contracts the source
+and recursively compares the smaller residual. Both calls are justified from
+every certificate representing the parent request. Transporting guard
+certificates to the runtime predicate sort preserves their size.
+
+This path uses the original left-certificate order. Right-hand guards, guards
+found below a changed head, and reuse of rejected guard decisions still need
+integration with the two-sided order. These and the remaining comparison
+fallbacks must be closed before the total interface can dispense with
+computational deep normalization. The singleton-source regression tests supply
+only the ordinary-head attempt as the recursive comparator, leaving all other
+requests abstract; they cover both an immediate residual and one needing zeta
+reduction.
+
+Neutral requests now return `retained_view_result`, which can retain a
+refutation of declarative head agreement separately from a source conversion
+decision. Application, case and projection parents consume that refutation directly,
+including when their inner head has a function or record type. Recursive-block
+comparison also exposes its head-agreement refutation before converting it
+into a source verdict. Value requests
+use it to refute conversion only after checking positivity and opaque heads
+on both sides; function and record eta keep their existing comparison path.
+Legacy comparison paths still adapt this richer result through the supplied
+complete comparator when they cannot use head agreement directly.
+
+Head no-confusion and component refutation also recognize neutral assigned
+types, using their known relevant sort. This propagates failures through
+applications, cases, projections and recursive heads at polymorphic result
+types without normalizing those types. Case branch and telescope walks are
+total on their typed inputs;
+mismatched list shapes and missing assumption arguments are excluded by their
+certificates. The two recursive block passes are total under their frame
+agreement premise, which rules out mismatched block lengths. Telescope fields
+and recursive block components request value comparisons explicitly, so they
+extract a conversion decision directly from the retained recursive result. They do not adapt neutral head mismatches
+through the complete comparator. Case parameters, predicate returns and branch
+bodies also refute head agreement directly, using projections of the
+declarative case relation. Case scrutinees use a partial positive-type
+adapter; it returns undecided rather than calling a complete comparator when
+it cannot justify converting head disagreement into nonconversion. Original
+terms and reduced heads share the same retained neutral comparison walk.
+
+Sort heads have a total comparator that reads only the universe constraints.
+Its verdict is transported to the supplied common type, including type
+aliases; it does not normalize that type. The public entry point decides
+sort heads before inspecting the assigned type, and a generic computation
+theorem checks that its answer is exactly the universe decision while the
+normalization backend remains abstract. Application annotation disagreement
+also refutes declarative head agreement directly. This includes blocked
+fixpoint spines with incompatible binder or stored-sort annotations, which no
+longer leave those disagreements to the complete comparator.
+
+### Head reduction and recursive comparison
+
 The implemented head steps are beta, zeta, local-definition unfolding,
 transparent-constant unfolding, relevant case iota and projection iota.
 Steps lift through application heads, projection scrutinees and relevant
@@ -101,10 +177,12 @@ neutral certificate and avoid restarting eta at the head's type.
 
 Certificates and decrease proofs stay in proof arguments: the evaluator does
 not normalize either side to obtain its recursion measure or inspect the
-assumed normalization witness. Case branch positions retain the constructor
-index and the left predicate, including when the right parameters move the
-branch context. Motive beta and zeta reductions expose assigned types through
-a decreasing residual certificate. A certificate may record a different
+assumed normalization witness. Case branch walks pass their current constructor
+index, left predicate and retained support directly to the comparison callback,
+including when the right
+parameters move the branch context. They do not search for branch positions or
+invoke a deep fallback to recover that support. Motive beta and zeta reductions
+expose assigned types through a decreasing residual certificate. A certificate may record a different
 universe sort from the requested one; typing uniqueness proves that their
 relevance agrees. Assigned type exposure tries every available certified head
 step, including local-definition and transparent-constant unfolding and
