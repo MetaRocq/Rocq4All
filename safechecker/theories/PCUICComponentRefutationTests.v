@@ -2223,3 +2223,181 @@ Example blocked_fix_annotation_mismatch_skips_normalizer
   conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) = false.
 Proof. reflexivity. Qed.
 End ApplicationAnnotationRefutation.
+
+(** Product requests retain distinct binder contexts and annotation types.
+    The continuation is abstract in these tests. *)
+Definition origin_other_name : aname := {| binder_name := nNamed "right"; binder_relevance := Relevant |}.
+Definition origin_product_left := tProd component_name Sort.type0 Sort.type0 component_B component_B.
+Definition origin_product_right := tProd origin_other_name Sort.type0 Sort.type0 component_zeta_B component_zeta_B.
+Definition origin_product_bad := tProd origin_other_name Sort.type0 Sort.type0 component_zeta_B component_function_type.
+Definition origin_product_dependent_left := tProd component_name Sort.type0 Sort.type0 component_B (component_I (tRel 0)).
+Definition origin_product_dependent_right := tProd origin_other_name Sort.type0 Sort.type0 component_zeta_B
+  (tLetIn component_name Sort.type0 (tRel 0) component_B (component_I (tRel 0)) (tSort Sort.type0)).
+Definition origin_product_nested_left := tProd component_name Sort.type0 Sort.type0 component_B origin_product_left.
+Definition origin_product_nested_right := tProd origin_other_name Sort.type0 Sort.type0 component_zeta_B origin_product_right.
+Section OriginsTests.
+#[local] Existing Instance sprop_checker_flags.
+Context (wfΣ : ∥ wf component_env ∥) (hInj : ∥ Property1 component_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity component_env ∥)
+  (finish : typed_view_attempt (Σ := component_env) -> typed_view_comparator (Σ := component_env)).
+Definition compare_origin_test {t u}
+    (ht : ∥ typing component_env [] t (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] u (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :=
+ let p := {| problem_context := []; problem_left := t; problem_right := u; problem_type := tSort Sort.type0;
+   problem_sort := Sort.type1; problem_kind := CompareValue; problem_left_typed := ht;
+   problem_right_typed := hu; problem_type_sorted := hs |} in
+ let request := {| origin_request := p; request_origin := view_problem_own_origin p |} in
+ retained_value_decision p eq_refl (solve_origin_problems_using wfΣ hInj hNorm hComparison finish
+   request (origin_forest_supported_value wfΣ hInj hNorm hComparison request eq_refl)
+   (fun _ _ _ _ _ _ _ _ => None)).
+Example origin_products_both_components_change
+    (ht : ∥ typing component_env [] origin_product_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] origin_product_right (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ conversion_answer (compare_origin_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_products_dependent_binder
+    (ht : ∥ typing component_env [] origin_product_dependent_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] origin_product_dependent_right (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ conversion_answer (compare_origin_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_products_nested_binders
+    (ht : ∥ typing component_env [] origin_product_nested_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] origin_product_nested_right (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ conversion_answer (compare_origin_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_products_refutation
+    (ht : ∥ typing component_env [] origin_product_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] origin_product_bad (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ conversion_answer (compare_origin_test ht hu hs) = false.
+Proof. reflexivity. Qed.
+Context (origin_backend : typed_view_comparator (Σ := component_env)).
+Example origin_products_public_entry_skips_backend
+    (ht : ∥ typing component_env [] origin_product_dependent_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] origin_product_dependent_right (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ conversion_answer (isconv_term_view_using wfΣ hInj hNorm hComparison origin_backend ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_products_refutation_keeps_inputs
+    (ht : ∥ typing component_env [] origin_product_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_env [] origin_product_bad (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_env [] (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ (match compare_origin_test ht hu hs with
+  | ConvSuccess _ => None
+  | ConvError e _ => Some (e.(error_left), e.(error_right)) end) =
+ Some (PCUICToTemplate.trans origin_product_left, PCUICToTemplate.trans origin_product_bad).
+Proof. reflexivity. Qed.
+End OriginsTests.
+
+Definition origin_application_context := [vass component_name Sort.type0 component_function_type].
+Definition origin_application_left := tApp component_name Sort.type0 Sort.type0 component_B component_B (tRel 0) component_false.
+Definition origin_application_right := tApp origin_other_name Sort.type0 Sort.type0 component_zeta_B component_zeta_B (tRel 0) component_zeta_false.
+Definition origin_poly_left := tApp component_name Sort.type0 Sort.type0 component_B component_B (component_domain_head component_B) component_false.
+Definition origin_poly_right := tApp origin_other_name Sort.type0 Sort.type0 component_zeta_B component_zeta_B (component_domain_head component_zeta_B) component_zeta_false.
+Definition origin_poly_bad := tApp origin_other_name Sort.type0 Sort.type0 component_zeta_B component_zeta_B (component_domain_head component_zeta_B) component_true.
+Definition origin_dependent_context := [vass component_name Sort.type0 component_dependent_function].
+Definition origin_dependent_left := tApp component_name Sort.type0 Sort.type0 component_B (component_I (tRel 0)) (tRel 0) component_false.
+Definition origin_dependent_right := tApp origin_other_name Sort.type0 Sort.type0 component_zeta_B
+  (tLetIn component_name Sort.type0 (tRel 0) component_B (component_I (tRel 0)) (tSort Sort.type0))
+  (tRel 0) component_zeta_false.
+Section OriginApplicationTests.
+#[local] Existing Instance sprop_checker_flags.
+Context (wfΣ : ∥ wf component_env ∥) (hInj : ∥ Property1 component_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity component_env ∥)
+  (finish : typed_view_attempt (Σ := component_env) -> typed_view_comparator (Σ := component_env)).
+Definition compare_origin_application_test {Γ t u A s}
+    (ht : ∥ typing component_env Γ t A ∥) (hu : ∥ typing component_env Γ u A ∥)
+    (hs : ∥ typing component_env Γ A (tSort s) ∥) :=
+ let p := {| problem_context := Γ; problem_left := t; problem_right := u; problem_type := A;
+   problem_sort := s; problem_kind := CompareValue; problem_left_typed := ht;
+   problem_right_typed := hu; problem_type_sorted := hs |} in
+ let request := {| origin_request := p; request_origin := view_problem_own_origin p |} in
+ retained_value_decision p eq_refl (solve_origin_problems_using wfΣ hInj hNorm hComparison finish
+   request (origin_forest_supported_value wfΣ hInj hNorm hComparison request eq_refl)
+   (fun _ _ _ _ _ _ _ _ => None)).
+Example origin_application_changed_annotations
+    (ht : ∥ typing component_env origin_application_context origin_application_left (component_B) ∥)
+    (hu : ∥ typing component_env origin_application_context origin_application_right (component_B) ∥)
+    (hs : ∥ typing component_env origin_application_context (component_B) (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_application_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_application_neutral_head_changed_annotations
+    (ht : ∥ typing component_env component_domain_context origin_poly_left (component_B) ∥)
+    (hu : ∥ typing component_env component_domain_context origin_poly_right (component_B) ∥)
+    (hs : ∥ typing component_env component_domain_context (component_B) (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_application_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_application_argument_refutation
+    (ht : ∥ typing component_env component_domain_context origin_poly_left (component_B) ∥)
+    (hu : ∥ typing component_env component_domain_context origin_poly_bad (component_B) ∥)
+    (hs : ∥ typing component_env component_domain_context (component_B) (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_application_test ht hu hs) = false.
+Proof. reflexivity. Qed.
+Example origin_application_domain_refutation
+    (ht : ∥ typing component_env component_domain_context component_domain_left (component_B) ∥)
+    (hu : ∥ typing component_env component_domain_context component_domain_right (component_B) ∥)
+    (hs : ∥ typing component_env component_domain_context (component_B) (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_application_test ht hu hs) = false.
+Proof. reflexivity. Qed.
+Example origin_application_dependent_codomain
+    (ht : ∥ typing component_env origin_dependent_context origin_dependent_left (component_I component_false) ∥)
+    (hu : ∥ typing component_env origin_dependent_context origin_dependent_right (component_I component_false) ∥)
+    (hs : ∥ typing component_env origin_dependent_context (component_I component_false) (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_application_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+End OriginApplicationTests.
+
+Definition origin_guard_context :=
+  [vass component_irrelevant_name sSProp component_U; vass component_name Sort.type0 component_function_type].
+Definition origin_guard_application_left arg :=
+  tApp component_name Sort.type0 Sort.type0 component_B component_B (tRel 1) arg.
+Definition origin_guard_application_right arg :=
+  tApp origin_other_name Sort.type0 Sort.type0 component_zeta_B component_zeta_B (tRel 1) arg.
+Definition origin_guard_product_left :=
+  tProd component_name Sort.type0 Sort.type0 component_B component_function_type.
+Definition origin_guard_product_right :=
+  tProd origin_other_name Sort.type0 Sort.type0 component_zeta_B (lift0 1 component_singleton_type_case).
+Section OriginGuardTests.
+#[local] Existing Instance sprop_checker_flags.
+Context (wfΣ : ∥ wf component_singleton_env ∥) (hInj : ∥ Property1 component_singleton_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_env ∥)
+  (finish : typed_view_attempt (Σ := component_singleton_env) -> typed_view_comparator (Σ := component_singleton_env)).
+Definition compare_origin_guard_test {Γ t u A s}
+    (ht : ∥ typing component_singleton_env Γ t A ∥) (hu : ∥ typing component_singleton_env Γ u A ∥)
+    (hs : ∥ typing component_singleton_env Γ A (tSort s) ∥) :=
+ let p := {| problem_context := Γ; problem_left := t; problem_right := u; problem_type := A;
+   problem_sort := s; problem_kind := CompareValue; problem_left_typed := ht;
+   problem_right_typed := hu; problem_type_sorted := hs |} in
+ let request := {| origin_request := p; request_origin := view_problem_own_origin p |} in
+ retained_value_decision p eq_refl (solve_origin_problems_using wfΣ hInj hNorm hComparison finish
+   request (origin_forest_supported_value wfΣ hInj hNorm hComparison request eq_refl)
+   (fun _ _ _ _ _ _ _ _ => None)).
+Example origin_right_guard_at_original_argument_type
+    (ht : ∥ typing component_singleton_env origin_guard_context (origin_guard_application_left component_false) component_B ∥)
+    (hu : ∥ typing component_singleton_env origin_guard_context
+      (origin_guard_application_right (component_singleton_case component_B component_false)) component_B ∥)
+    (hs : ∥ typing component_singleton_env origin_guard_context component_B (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_guard_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_both_guards_at_distinct_argument_types
+    (ht : ∥ typing component_singleton_env origin_guard_context
+      (origin_guard_application_left (component_singleton_case component_B component_false)) component_B ∥)
+    (hu : ∥ typing component_singleton_env origin_guard_context
+      (origin_guard_application_right (component_singleton_case component_B component_zeta_false)) component_B ∥)
+    (hs : ∥ typing component_singleton_env origin_guard_context component_B (tSort Sort.type0) ∥) :
+ conversion_answer (compare_origin_guard_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+Example origin_right_guard_under_converted_binder
+    (ht : ∥ typing component_singleton_env component_singleton_context origin_guard_product_left (tSort Sort.type0) ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context origin_guard_product_right (tSort Sort.type0) ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context (tSort Sort.type0) (tSort Sort.type1) ∥) :
+ conversion_answer (compare_origin_guard_test ht hu hs) = true.
+Proof. reflexivity. Qed.
+End OriginGuardTests.
