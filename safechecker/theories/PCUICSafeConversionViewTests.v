@@ -162,20 +162,48 @@ End FastBranches.
 Section SortComparison.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
   (hInj : ∥ Property1 Σ ∥).
-Example sort_comparison_uses_universe_constraints {Γ sl sr}
-    (ht : ∥ typing Σ Γ (tSort sl) (tSort (Sort.super sr)) ∥)
-    (hu : ∥ typing Σ Γ (tSort sr) (tSort (Sort.super sr)) ∥)
+Example sort_comparison_uses_universe_constraints {Γ sl sr A}
+    (ht : ∥ typing Σ Γ (tSort sl) A ∥)
+    (hu : ∥ typing Σ Γ (tSort sr) A ∥)
     (equal : normal_sort_eqb Σ sl sr = true) :
   option_map (fun _ => true) (check_sort_conversion wfΣ hInj ht hu) = Some true.
 Proof.
   revert equal. unfold check_sort_conversion.
-  destruct (eq_dec (tSort (Sort.super sr)) (tSort (Sort.super sr))) as [same|different].
-  - generalize (sort_conversion wfΣ hInj ht hu same).
-    generalize (normal_sort_eqb Σ sl sr).
-    intros b certify equal. destruct b; [reflexivity|discriminate].
-  - intro equal. exfalso. apply different. reflexivity.
+  generalize (sort_conversion wfΣ hInj ht hu).
+  generalize (normal_sort_eqb Σ sl sr).
+  intros b certify equal. destruct b; [reflexivity|discriminate].
+Qed.
+Example sort_comparison_returns_the_universe_decision {Γ sl sr A}
+    (ht : ∥ typing Σ Γ (tSort sl) A ∥) (hu : ∥ typing Σ Γ (tSort sr) A ∥) :
+  conversion_answer (compare_sort_conversion wfΣ hInj ht hu) = normal_sort_eqb Σ sl sr.
+Proof.
+  unfold compare_sort_conversion.
+  generalize (sort_conversion wfΣ hInj ht hu).
+  generalize (sort_conversion_universe_agreement wfΣ hInj ht hu).
+  generalize (normal_sort_eqb Σ sl sr).
+  intros b certify_no certify_yes. destruct b; reflexivity.
 Qed.
 End SortComparison.
+
+Section SortComparisonWithoutFallback.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
+  (hInj : ∥ Property1 Σ ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥)
+  (normalize : normalization_function (Σ := Σ)).
+
+Example sort_heads_ignore_assigned_type_and_normalizer {Γ sl sr A s}
+    (ht : ∥ typing Σ Γ (tSort sl) A ∥) (hu : ∥ typing Σ Γ (tSort sr) A ∥)
+    (hs : ∥ typing Σ Γ A (tSort s) ∥) :
+  conversion_answer (isconv_term_view wfΣ hInj hNorm hComparison normalize ht hu hs) =
+  normal_sort_eqb Σ sl sr.
+Proof.
+  unfold isconv_term_view, isconv_term_view_using.
+  destruct (eq_dec (tSort sl) (tSort sr)) as [same|different].
+  - injection same as ->. cbn [conversion_answer]. symmetry. apply normal_sort_eqb_refl.
+  - apply sort_comparison_returns_the_universe_decision.
+Qed.
+End SortComparisonWithoutFallback.
 
 (** An environment whose only content is its universes. Two views read the
     environment: the congruence decides whether two equal sorts are equal
