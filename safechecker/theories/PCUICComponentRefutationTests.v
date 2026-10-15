@@ -1215,6 +1215,56 @@ Example singleton_source_residual_reduces_without_normalization
   end = true.
 Proof. reflexivity. Qed.
 
+(** Ordinary source steps expose the singleton before requesting its guard.
+    Only the partial guarded-head attempt is available to the recursive call. *)
+Let guarded_head_request (q : view_problem (Σ := component_singleton_env)) : retained_view_result q :=
+  match try_isconv_term_view wfΣ hInj hNorm hComparison
+      q.(problem_context) q.(problem_left) q.(problem_right) q.(problem_type) q.(problem_sort)
+      q.(problem_left_typed) q.(problem_right_typed) q.(problem_type_sorted) with
+  | Some answer => RetainedDecision q answer
+  | None => unhandled q
+  end.
+
+Example beta_source_exposes_singleton_without_normalization
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tApp component_name Sort.type0 Sort.type0 component_B component_B
+        component_identity (component_singleton_case component_B component_false)) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_false component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (tApp component_name Sort.type0 Sort.type0 component_B component_B
+        component_identity (component_singleton_case component_B component_false));
+    problem_right := component_false; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_ordinary_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => guarded_head_request q)
+      (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
+Example zeta_source_exposes_singleton_without_normalization
+    (ht : ∥ typing component_singleton_env component_singleton_context
+      (tLetIn component_name Sort.type0 component_true component_B
+        (lift0 1 (component_singleton_case component_B component_false)) component_B) component_B ∥)
+    (hu : ∥ typing component_singleton_env component_singleton_context component_false component_B ∥)
+    (hs : ∥ typing component_singleton_env component_singleton_context component_B (tSort Sort.type0) ∥) :
+  let parent := {| problem_context := component_singleton_context;
+    problem_left := (tLetIn component_name Sort.type0 component_true component_B
+        (lift0 1 (component_singleton_case component_B component_false)) component_B);
+    problem_right := component_false; problem_type := component_B; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |} in
+  match compare_retained_ordinary_source wfΣ hInj hNorm hComparison parent
+      (fun q _ => guarded_head_request q)
+      (view_problem_value_supported wfΣ hInj hNorm hComparison parent eq_refl) eq_refl with
+  | Some answer => conversion_answer answer
+  | None => false
+  end = true.
+Proof. reflexivity. Qed.
+
 Example singleton_right_guard_skips_normalization
     (ht : ∥ typing component_singleton_env component_singleton_context component_true component_B ∥)
     (hu : ∥ typing component_singleton_env component_singleton_context

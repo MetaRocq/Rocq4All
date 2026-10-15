@@ -69,16 +69,20 @@ order. The retained driver now compares a singleton guard at the left source
 through its recursive callback. If the guard succeeds, it contracts the source
 and recursively compares the smaller residual. Both calls are justified from
 every certificate representing the parent request. Transporting guard
-certificates to the runtime predicate sort preserves their size.
+certificates to the runtime predicate sort preserves their size. Direct ordinary
+left-hand contractions use the same residual path, so singleton guards exposed
+by beta or zeta reduction re-enter this recursive checker. Pairs of constructor
+projections retain the paired head loop's right-first priority.
 
 This path uses the original left-certificate order. Right-hand guards, guards
-found below a changed head, and reuse of rejected guard decisions still need
-integration with the two-sided order. These and the remaining comparison
+inside an eliminator or recursive argument, and reuse of rejected guard
+decisions still need integration. These and the remaining comparison
 fallbacks must be closed before the total interface can dispense with
 computational deep normalization. The singleton-source regression tests supply
 only the ordinary-head attempt as the recursive comparator, leaving all other
 requests abstract; they cover both an immediate residual and one needing zeta
-reduction.
+reduction. Further tests use the partial guarded-head attempt to check beta and
+zeta source steps exposing a singleton guard, without a complete backend.
 
 Neutral requests now return `retained_view_result`, which can retain a
 refutation of declarative head agreement separately from a source conversion
