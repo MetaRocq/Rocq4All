@@ -100,31 +100,32 @@ a stuck singleton case. Guards in the common assigned type use the same paired
 order; reducing that type gives smaller certificates for both subjects before
 comparison resumes at the exposed type.
 
-The paired driver also handles applications whose binder and type annotations
-agree syntactically. It compares function heads as neutral requests and arguments
-as value requests; both select smaller certificates on their respective sides.
-A neutral head mismatch is retained through the application spine, even when
-an intermediate function head has a product type. At positive result types,
-head or argument disagreement refutes the enclosing application. Product
-comparison uses paired recursion when either the domain or codomain is shared.
-Annotation equalities are consumed inside proof fields so they do not block
-computation of verdicts.
+Product and application requests retain the right source's own type, sort and
+context, together with a proof converting that context to the common one.
+Their paired order selects each child's original certificate; it does not
+normalize transported typings to obtain a new measure. Domains, dependent
+codomains, neutral heads and arguments may have different annotations on the
+two sides. Right-hand head steps run in the original context, and their
+conversion certificates transport the verdict to the common context.
 
-The remaining structural paths use the original left-certificate order and
-retain the complete fallback. Migrating comparisons with different annotation
-types or binder contexts requires retaining the right source's original typing
-certificate: transporting it to the left annotations can enlarge the
-normalization certificate. Telescopes, case and recursive-block components,
-record eta, and products whose domain and codomain both differ still need this
-migration before the total interface can dispense with computational deep
-normalization.
+Singleton guards on either side recurse through this order, including guards
+inside arguments with different assigned types and beneath converted binders.
+Each guard selects its two type certificates from the originating side.
+Guard caches are preserved when comparison delegates to the existing head
+and structural drivers. Annotation equalities and context-conversion evidence
+remain inside proof fields and do not block computation of verdicts.
 
-Regression tests leave alternative handlers abstract when checking guard reuse,
-source-spine descent and selected fixpoint arguments. Paired-driver regressions
-leave the entire structural continuation abstract while checking guards on both
-sides, fixpoint arguments, function bodies, assigned types, product domains and
-codomains, and nested application heads and arguments. They check both
-acceptance and refutation, including propagation of a function-head mismatch.
+The remaining structural paths retain the complete fallback. Telescope walks,
+case and recursive-block components, and record eta still need to preserve
+right-hand provenance through their recursive callbacks. Function eta in the
+new origin-based driver also delegates to the existing head driver. The total
+interface therefore still requires the computational deep-comparison backend.
+
+Regression tests leave the entire continuation abstract when checking product
+components under distinct dependent binders, differing application annotations
+and neutral heads, acceptance and refutation, and guards at original assigned
+types and converted contexts. The public-entry regression also leaves its
+complete conversion callback abstract.
 
 Neutral requests now return `retained_view_result`, which can retain a
 refutation of declarative head agreement separately from a source conversion
