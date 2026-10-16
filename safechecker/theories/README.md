@@ -143,15 +143,23 @@ The remaining obligation is a universal proof that the executable attempt
 never returns `None` on well-typed inputs (`attempt_total`).
 `PCUICSafeConversionAttemptProperties.v` proves progress for recursive block
 types and bodies, application spines, retained argument lookup, paired telescope
-walks, and inductive/constructor argument comparison. Component lemmas assume
-progress of smaller requests. The fix/cofix driver lemmas also expose their
+walks, dependent case branches, products, projections, function and record eta,
+and inductive/constructor argument comparison. Component lemmas assume progress
+of smaller requests. The fix/cofix driver lemmas also expose their
 head-recognition obligations. Neutral, weak-head, opaque-head and positivity
 readers now have progress proofs from their certified head evidence. These
 proofs need verdicts only for singleton guard queries reachable along the
 current head-search spine; they require no total guard comparator. The global
-certificate induction must discharge those local guard premises and assemble
-component progress. Caching a guard preserves existing local progress, and
+certificate induction must establish smaller-request progress and assemble
+the component lemmas. Caching a guard preserves existing local progress, and
 both source guard inspections progress when their smaller comparison does.
+Guard discovery is complete for the retained head-search positions. A spine
+has at most one singleton query, so its cached verdict covers every guard
+needed by the neutral reader. Source inspections and assigned-type caches
+provide this coverage from smaller comparisons and preserve earlier coverage.
+The right neutral head is transported from its original context into the
+common context by a proof; recognizing it again would require a different
+context key in the executable guard cache.
 Recursive reader calls recognize empty irrelevant cases,
 unsaturated fixpoints and fixpoints blocked by irrelevant arguments.
 Incompatible recursive metadata is rejected before walking a

@@ -12786,6 +12786,44 @@ Definition try_origin_type_steps (guards : typed_view_attempt) parent
    try_origin_type_steps_cached guards parent value nonproof supported later
  end.
 
+Lemma positive_neutral_context_conversion {Γ Δ t A s}
+ (typed : ∥ typing Σ Γ t A ∥) (sorted : ∥ typing Σ Γ A (tSort s) ∥)
+ (neutral : ∥ TypingCertificates.whne Σ Γ t ∥)
+ (positive : ∥ declarative_positive_type Σ Γ A ∥)
+ (nonproof : Sort.is_sprop s = false)
+ (contexts : ∥ conv_ctx Σ Γ Δ ∥) (target_wf : ∥ wf_local Σ Δ ∥) :
+ ∥ TypingCertificates.whne Σ Δ t ∥.
+Proof.
+ pose proof (positive_type_head positive) as [type_value [nonfunction nonrecord]].
+ pose proof hNorm as [normalizes]. pose proof typed as [source]. pose proof sorted as [source_type].
+ destruct (@TypingCertificates.deep_type_normalization_in cf Σ normalizes Γ t A s source source_type)
+   as [nA [n normal]].
+ destruct (retained_value_neutral_head Γ t t A s n nA normal nonproof
+   type_value (sq (TypingCertificates.dn_red_refl Σ Γ t)) neutral nonfunction nonrecord)
+   as [T [S [head smaller]]].
+ destruct wfΣ as [w], hInj as [inj], hComparison as [comparison], contexts as [contexts], target_wf as [target_wf].
+ pose proof (joint_comparison_induction w normalizes inj comparison (PCUICNormalRenaming.nf_size n)).1 as types.
+ assert (bridge : normal_ctx_bridge Σ Γ Δ).
+ { exists Δ. exact ((contexts, typing_wf_local source), (normal_ctx_data_eq_refl, target_wf)). }
+ apply sq. exact (certified_neutral_whne_bridge w normalizes inj head (PCUICNormalRenaming.nf_size n) types Δ bridge target_wf (Nat.le_refl _)).
+Qed.
+
+Lemma origin_neutral_common parent
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (positive : ∥ declarative_positive_type Σ parent.(request_origin).(origin_context) parent.(request_origin).(origin_type) ∥)
+    (neutral : ∥ C.whne Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥) :
+    ∥ C.whne Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_right) ∥.
+Proof.
+ eapply positive_neutral_context_conversion;
+   [exact parent.(request_origin).(origin_right_typed)|exact parent.(request_origin).(origin_type_sorted)
+   |exact neutral|exact positive| | |exact (typing_context parent.(origin_request).(problem_right_typed))].
+ - rewrite origin_relevance. exact nonproof.
+ - pose proof parent.(request_origin).(origin_contexts) as [contexts].
+   pose proof (typing_context parent.(origin_request).(problem_right_typed)) as [common].
+   pose proof (typing_context parent.(request_origin).(origin_right_typed)) as [own].
+   destruct wfΣ as [w]. exact (sq (conv_ctx_sym (wfΣ := w) common own contexts)).
+Qed.
+
 (** The neutral congruence families share positivity and head evidence.
     Neutral mode retains disagreement even at an eta type; value mode turns
     it into a refutation only after establishing positivity. *)
@@ -12816,7 +12854,7 @@ Proof.
    destruct (decide_positive_type_typed_using guards parent.(request_origin).(origin_type_sorted)) as [own_positive|]; [|exact None].
    destruct (guarded_neutral_head_typed_using guards _ parent.(origin_request).(problem_left_typed)) as [left|]; [|exact None].
    destruct (guarded_neutral_head_typed_using guards _ parent.(request_origin).(origin_right_typed)) as [own_right|]; [|exact None].
-   destruct (guarded_neutral_head_typed_using guards _ parent.(origin_request).(problem_right_typed)) as [common_right|]; [|exact None].
+   pose (common_right := origin_neutral_common parent nonproof own_positive own_right).
    exact (Some {| origin_frame_nonproof := nonproof; origin_frame_positive := fun _ => positive;
      origin_frame_own_positive := fun _ => own_positive; origin_frame_left := left;
      origin_frame_own_right := own_right; origin_frame_common_right := fun _ => common_right |}).

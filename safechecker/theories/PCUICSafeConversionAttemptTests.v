@@ -2,7 +2,8 @@
 (** Normalizer-free comparisons, including recursive blocks and dependent walks. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes UnivConstraintType uGraph.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICReflect.
+From MetaRocq.PCUIC.Typing Require Import PCUICContextConversionTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity PCUICNormalComparisonInduction.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionView PCUICComponentRefutationTests PCUICSafeConversionViewTests.
 Set Default Goal Selector "!".
@@ -1640,3 +1641,47 @@ Example attempt_recursive_reader_recognizes_empty_irrelevant_case
   | Some _ => true | None => false end = true.
 Proof. reflexivity. Qed.
 End RecursiveEmptyCaseHeadRecognition.
+
+(** A right guard is cached in its original context. Transporting its neutral
+    evidence must not run that guard again in the common context. *)
+Local Open Scope string_scope.
+Definition attempt_common_guard_context := component_failed_guard_context ++
+  [vass component_name Sort.type0 (component_I component_true)].
+Definition attempt_own_guard_context := component_failed_guard_context ++
+  [vass {| binder_name := nNamed "own"; binder_relevance := Relevant |}
+    Sort.type0 (component_I component_true)].
+Section NeutralHeadContextTransport.
+Context (wfΣ : ∥ wf component_singleton_extra_env ∥) (hInj : ∥ Property1 component_singleton_extra_env ∥)
+  (hNorm : ∥ TypingCertificates.DeepNormalizationIn component_singleton_extra_env ∥)
+  (hComparison : ∥ DeclarativeComparisonInjectivity component_singleton_extra_env ∥).
+Local Definition own_context_guards : typed_view_attempt (Σ := component_singleton_extra_env) :=
+  fun Γ t u A s ht hu hs =>
+    if eqb Γ attempt_own_guard_context then
+      try_isconv_term_view_congruence wfΣ hInj hNorm hComparison Γ t u A s ht hu hs
+    else None.
+Context
+ (ht : ∥ typing component_singleton_extra_env attempt_common_guard_context (tRel 2) (component_I component_true) ∥)
+ (hu : ∥ typing component_singleton_extra_env attempt_common_guard_context component_failed_guard_case (component_I component_true) ∥)
+ (hs : ∥ typing component_singleton_extra_env attempt_common_guard_context (component_I component_true) (tSort Sort.type0) ∥)
+ (own : ∥ typing component_singleton_extra_env attempt_own_guard_context component_failed_guard_case (component_I component_true) ∥)
+ (ownSort : ∥ typing component_singleton_extra_env attempt_own_guard_context (component_I component_true) (tSort Sort.type0) ∥)
+ (contexts : ∥ conv_ctx component_singleton_extra_env attempt_common_guard_context attempt_own_guard_context ∥).
+Local Definition guarded_common_request : view_problem (Σ := component_singleton_extra_env) :=
+ {| problem_context := attempt_common_guard_context;
+    problem_left := tRel 2; problem_right := component_failed_guard_case;
+    problem_type := component_I component_true; problem_sort := Sort.type0;
+    problem_kind := CompareValue; problem_left_typed := ht; problem_right_typed := hu;
+    problem_type_sorted := hs |}.
+Local Definition guarded_origin_request : origin_view_problem (Σ := component_singleton_extra_env) :=
+ {| origin_request := guarded_common_request;
+    request_origin := @Build_view_problem_origin _ component_singleton_extra_env guarded_common_request
+      attempt_own_guard_context (component_I component_true) Sort.type0 own ownSort contexts |}.
+Example attempt_common_context_has_no_cached_guard :
+ guarded_neutral_head_typed_using wfΣ hInj hNorm hComparison own_context_guards _ hu = None.
+Proof. reflexivity. Qed.
+Example attempt_transports_original_right_neutral_head
+ (supported : origin_forest_supported guarded_origin_request) :
+ match try_origin_neutral_frame wfΣ hInj hNorm hComparison own_context_guards guarded_origin_request supported with
+ | Some _ => true | None => false end = true.
+Proof. reflexivity. Qed.
+End NeutralHeadContextTransport.
