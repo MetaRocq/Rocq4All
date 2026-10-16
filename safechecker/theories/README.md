@@ -7,7 +7,7 @@ as the public views. Its proof-producing success/error interface follows
 
 ## Entry points
 
-The normalizer-free entry point is `isconv_term_view_complete` from
+The entry point is `isconv_term_view` from
 [`PCUICSafeConversionComplete.v`](PCUICSafeConversionComplete.v). It uses iterated
 weak-head reduction and congruence, with termination proved from logical deep
 normalization. The following interfaces also support explicit computational
@@ -37,7 +37,7 @@ specification.
 
 [`PCUICSafeConversionView.v`](PCUICSafeConversionView.v) defines the reduction
 and congruence drivers. [`PCUICSafeConversionComplete.v`](PCUICSafeConversionComplete.v)
-provides `isconv_term_view_complete ht hu hAs`, used by annotation checking,
+provides `isconv_term_view ht hu hAs`, used by annotation checking,
 and compatibility entry points for typed translations. These take the
 known sort of the common type from the caller's certificate. Recursive
 comparison and head reduction have no numeric limit; `head_fuel` bounds only
@@ -177,14 +177,15 @@ refutations, guarded reduction, function eta and record eta.
 `PCUICSafeConversionComplete.v` exports the complete interface.
 `certified_view_comparison` applies `total_comparator_of_attempt` to the proved
 total attempt. It computes from the attempt's answer; its proof is consulted
-only in the impossible `None` branch. `isconv_term_view_complete` exposes the
-view driver with this comparator and takes no normalization function.
-The existing `isconv_term_view` and `deep_comparison` signatures remain available
-for compatibility, but their normalization arguments are ignored. They have no
-deep-normalization fallback. Clients of these entry points should import
-`PCUICSafeConversionComplete`.
+only in the impossible `None` branch. `isconv_term_view` and
+`isconv_template_view` run the view driver with this comparator; none of the
+entry points takes a normalization function, and there is no
+deep-normalization fallback. Clients should import
+`PCUICSafeConversionComplete`. The deep comparator `isconv_term` remains as a
+reference implementation, and `isconv_term_view_agrees` states that the two
+give the same verdict.
 
-`isconv_term_view_complete_iff` states equivalence with declarative conversion.
+`isconv_term_view_iff` states equivalence with declarative conversion.
 As with the other result-type corollaries, this equivalence follows from the
 certified success/error interface. The separate attempt totality theorem proves
 that the executable algorithm always reaches such an answer.
@@ -573,8 +574,7 @@ constraints.
 
 [`PCUICPartialNormalizationTests.v`](PCUICPartialNormalizationTests.v) tests
 partial fixed points and the concrete normalization interface with opaque proof
-arguments. Conversion tests also exercise compatibility entry points, whose
-normalization arguments are now ignored. Rejection tests cover constructors,
+arguments, and the deep comparator directly. Rejection tests cover constructors,
 function bodies, neutral application arguments and product domains.
 
 ## Requirements and scope
@@ -699,7 +699,7 @@ checking. Saturated heads can be recovered directly.
 PCUIC term in a well-formed annotated context. The recovered term's typing is a
 conclusion, not an input certificate. Relevance is checked against the recovered
 sort. The checking rule takes sorting certificates for the inferred and expected
-types and uses the complete conversion checker, `isconv_term_view_complete`.
+types and uses the complete conversion checker, `isconv_term_view`.
 Sort and head exposure use reduction certificates whose typing preservation is
 proved under `wf Σ` and `Property1 Σ`.
 

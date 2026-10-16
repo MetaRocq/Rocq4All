@@ -80,7 +80,7 @@ Proof.
     destruct (when_verified_result _ _ _ success) as [equal found].
     destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [hs|invalid];
       [|discriminate found].
-    destruct (isconv_term_view_complete (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (align_type_sort (sq wfΣ) hI hs equal) sorted
+    destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison) (align_type_sort (sq wfΣ) hI hs equal) sorted
       (sort_of_sort (sq wfΣ) sorted)); [|discriminate found].
     injection found as same. subst checked. reflexivity.
 Qed.
@@ -794,7 +794,7 @@ Proof.
     pose proof (rec := annotation_recovery wfΣ hInj hNorm hComparison
       derivation hw).
     destruct rec as [rec0].
-    pose proof (conv := (isconv_term_view_complete_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    pose proof (conv := (isconv_term_view_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
       (sq hinferred) (sq hexpected)
       (TemplateBidirectional.sort_sorting wfΣ hinferred)).1 e).
     destruct conv as [conv0]. apply sq.

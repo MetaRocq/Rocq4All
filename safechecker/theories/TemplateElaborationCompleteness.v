@@ -1234,7 +1234,7 @@ Proof.
   - intros fragment hw. eapply reconstruction_retype; [now apply IHderivation|].
     pose proof (rec := annotation_recovery wfΣ hInj hNorm hComparison derivation hw).
     destruct rec as [rec0].
-    pose proof (conv := (isconv_term_view_complete_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    pose proof (conv := (isconv_term_view_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
       (sq hinferred) (sq hexpected)
       (TemplateBidirectional.sort_sorting wfΣ hinferred)).1 e).
     destruct conv as [conv0]. apply sq.
@@ -1319,7 +1319,7 @@ Proof.
     pose proof (rec := annotation_recovery wfΣ hInj hNorm hComparison
       derivation hw).
     destruct rec as [rec0].
-    pose proof (conv := (isconv_term_view_complete_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    pose proof (conv := (isconv_term_view_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
       (sq hinferred) (sq hexpected)
       (TemplateBidirectional.sort_sorting wfΣ hinferred)).1 e).
     destruct conv as [conv0]. apply sq.
