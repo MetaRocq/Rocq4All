@@ -313,7 +313,7 @@ Proof.
     apply when_verified_prop; [exact equal|]. intro sorts.
     destruct (decide_reflected (wf_sort_reflect Σ (s := s))) as [hs|invalid];
       [|exfalso; exact (invalid (typing_wf_sort wfΣ expected))].
-    destruct (isconv_term_view_complete (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    destruct (isconv_term_view (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
       (align_type_sort (sq wfΣ) hI' hs sorts)
       hA (sort_of_sort (sq wfΣ) hA)) as [conv|error no].
     + eexists. split; reflexivity.
