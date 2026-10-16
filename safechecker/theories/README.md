@@ -699,9 +699,9 @@ checking. Saturated heads can be recovered directly.
 PCUIC term in a well-formed annotated context. The recovered term's typing is a
 conclusion, not an input certificate. Relevance is checked against the recovered
 sort. The checking rule takes sorting certificates for the inferred and expected
-types and uses the existing safe conversion checker. Sort and head exposure use
-computational reduction certificates whose typing preservation is proved under
-`wf Σ` and `Property1 Σ`.
+types and uses the complete conversion checker, `isconv_term_view_complete`.
+Sort and head exposure use reduction certificates whose typing preservation is
+proved under `wf Σ` and `Property1 Σ`.
 
 `annotation_readback` records the input changes in `template_adaptation`: erasing
 the recovered term preserves the input syntax up to recursively checked cast
@@ -720,8 +720,16 @@ are read from the inferred type's annotations; typing-boundary proofs justify
 these readings without supplying the computed fields. `validate_annotations`
 checks cached metadata, contexts, branches, fixpoints and cofixpoints.
 
-Inference exposes visible type heads before reducing and uses the certified
-normalizer for other heads. Checking tests syntactic equality before conversion.
+Inference exposes visible type heads before reducing, and otherwise exposes a
+type's weak-head form through the `annotated_head_exposure` parameter. Its
+instance, `principal_head_exposure`, runs the certified head reduction of the
+conversion checker typed at the principal type, with singleton guards decided
+by the complete comparison (`PCUICCertifiedHeadExposure.v`). It terminates by
+accessibility from `DeepNormalizationIn` and stops only at a weak-head normal
+form, because the guarded step makes progress on every term with a step. No
+normalization function is involved: neither recovery nor environment checking
+depends on the normalizer modules. Checking tests syntactic equality before
+conversion.
 Arguments are checked along dependent telescopes, substituting both arguments
 and let-bound declarations. Saturated inductive and constructor applications
 are recovered directly. Casts are checked and removed, and bare global heads
@@ -735,8 +743,7 @@ The checker uses this fork's rules: the checker flag selects Prop or SProp,
 relevance follows the selected sort, and type changes use conversion. Primitive
 values have no active PCUIC typing rules and cannot be recovered. Global
 environments and local contexts must already be annotated and well formed.
-The normalization and comparison dependencies remain explicit parameters. The
-kernel guard predicate is abstract, so checking recursive definitions also
+The head exposure is an explicit parameter. The kernel guard predicate is abstract, so checking recursive definitions also
 requires a decision procedure for that predicate. Search fuel bounds recursive
 inference and metadata validation. An unsuccessful search is not a proof of
 untypability; increasing the fuel can change its outcome.
