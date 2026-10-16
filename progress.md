@@ -23,32 +23,23 @@ forms is `normal_form_eqb`.
 - **Soundness** (`deep_normal_comparison_sound`): if the deep normal forms of
   `t` and `u` are equal, then `t` and `u` are convertible. It assumes only
   `wf Σ`.
-- **Completeness** (`certified_normal_comparison_iff`): the converse, under
-  three assumptions:
+- **Completeness** (`certified_normal_comparison_iff_from_injectivity`): the
+  converse, under three assumptions:
   - `DeepNormalizationIn`: every well-typed term and type has a deep normal
     form;
   - `Property1`, i.e. `DeepTypeCtorInjStatement`: convertible weak-head normal
     types have agreeing type constructors;
-  - `CertifiedNeutralAppComparisonStatement`.
-
-The third assumption deserves a caveat: given the other two, it is
-*equivalent* to completeness itself
-(`certified_application_contract_iff_completeness`). It has therefore been
-replaced by a declarative statement that does not mention normal forms:
-`certified_normal_comparison_iff_from_injectivity` derives it from
-`DeclarativeComparisonInjectivity`, which says two things:
-
-- convertible neutrals at a positive type agree structurally
-  (`DeclarativeNeutralInjectivity`);
-- constructors of nonrecord coinductive families are injective
-  (`CoinductiveConstructorInjectivity`).
+  - `DeclarativeComparisonInjectivity`, which says two things:
+    - convertible neutrals at a positive type agree structurally
+      (`DeclarativeNeutralInjectivity`);
+    - constructors of nonrecord coinductive families are injective
+      (`CoinductiveConstructorInjectivity`).
 
 For finite inductive families, constructor injectivity is *proved*, through
 the families' case eliminators. Coinductive families have no eliminator to
-observe a constructor, so for them it remains assumed.
+observe a constructor, so for them it is part of the assumption.
 
-So the checker takes exactly three assumptions: `DeepNormalizationIn`,
-`Property1` and `DeclarativeComparisonInjectivity`, all under squash (`∥ _ ∥`).
+The checker takes exactly these three assumptions, all under squash (`∥ _ ∥`).
 
 ## 3. A self-contained normal form
 
