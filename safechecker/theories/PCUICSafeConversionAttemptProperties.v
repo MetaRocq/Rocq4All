@@ -1069,7 +1069,6 @@ Lemma try_origin_neutral_frame_total (guards : typed_view_attempt (Σ := Σ))
  (parent : origin_view_problem (Σ := Σ)) (supported : origin_forest_supported parent)
  (evidence : origin_neutral_frame parent)
  (left_guards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left))
- (right_guards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_right))
  (own_guards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right))
  (type_guards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_type))
  (own_type_guards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(request_origin).(origin_type)) :
@@ -1087,8 +1086,6 @@ Proof.
    2: { exfalso. pose proof (origin_frame_left parent evidence) as [known]. exact (guarded_neutral_head_total guards left_guards _ known left). }
    destruct (guarded_neutral_head_typed_using wfΣ hInj hNorm hComparison guards _ parent.(request_origin).(origin_right_typed)) eqn:ownRight.
    2: { exfalso. pose proof (origin_frame_own_right parent evidence) as [known]. exact (guarded_neutral_head_total guards own_guards _ known ownRight). }
-   destruct (guarded_neutral_head_typed_using wfΣ hInj hNorm hComparison guards _ parent.(origin_request).(problem_right_typed)) eqn:right.
-   2: { exfalso. pose proof ((origin_frame_common_right parent evidence) value) as [known]. exact (guarded_neutral_head_total guards right_guards _ known right). }
    discriminate.
  - intro neutral. discriminate.
 Qed.
@@ -1169,3 +1166,635 @@ Proof.
  ]); discriminate.
 Qed.
 End Heads.
+
+Section GuardDiscovery.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
+ (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+Lemma guard_position_app Γ na sa sb A B f a q
+ (nonfix : TypingCertificates.isFixApp f = false)
+ (position : retained_guard_position (Σ := Σ) Γ (tApp na sa sb A B f a) q) :
+ retained_guard_position (Σ := Σ) Γ f q.
+Proof.
+ depelim position.
+ - assumption.
+ - exfalso. unfold TypingCertificates.isFixApp in nonfix.
+   pose proof (head_tapp (mk_app_annot na sa sb A B a) f) as heads.
+   change (head (tApp na sa sb A B f a) = head f) in heads.
+   unfold head at 1 in heads. rewrite H in heads. cbn in heads.
+   rewrite <- heads in nonfix. discriminate.
+Qed.
+Lemma guard_position_proj Γ pr inst pars s c q
+ (position : retained_guard_position (Σ := Σ) Γ (tProj pr inst pars s c) q) :
+ retained_guard_position (Σ := Σ) Γ c q.
+Proof. depelim position; [assumption|discriminate H]. Qed.
+Lemma guard_position_case Γ ci p c brs q
+ (position : retained_guard_position (Σ := Σ) Γ (tCase ci p c brs) q) :
+ q = tCase ci p c brs \/ exists md id, declared_inductive Σ ci.(ci_ind) md id /\
+ id.(ind_relevance) = Relevant /\ retained_guard_position (Σ := Σ) Γ c q.
+Proof. depelim position; [now left|right; eauto 8|discriminate H]. Qed.
+Definition singleton_guard_term (q : term) : Prop :=
+ exists ci p c brs, q = tCase ci p c brs /\ inhabited (singleton_case_view (Σ := Σ) ci p brs).
+Lemma singleton_guard_position_unique Γ t q1
+ (position1 : retained_guard_position (Σ := Σ) Γ t q1) :
+ forall q2, retained_guard_position (Σ := Σ) Γ t q2 ->
+ singleton_guard_term q1 -> singleton_guard_term q2 -> q1 = q2.
+Proof.
+ induction position1; intros q2 position2 view1 view2.
+ - destruct (guard_position_case _ _ _ _ _ _ position2) as [same|[md [id [declared [relevant inner]]]]]; [symmetry; exact same|].
+   destruct view1 as [ci' [p' [c' [brs' [same [d]]]]]]. injection same as -> -> -> ->.
+   pose proof (singleton_case_declared_irrelevant wfΣ d declared). congruence.
+ - apply IHposition1; [eapply guard_position_app; eassumption|exact view1|exact view2].
+ - apply IHposition1; [eapply guard_position_proj; eassumption|exact view1|exact view2].
+ - destruct (guard_position_case _ _ _ _ _ _ position2) as [same|[md' [id' [declared [relevant inner]]]]].
+   + subst q2. destruct view2 as [ci' [p' [c' [brs' [same [d]]]]]]. injection same as -> -> -> ->.
+     pose proof (singleton_case_declared_irrelevant wfΣ d H). congruence.
+   + apply IHposition1; assumption.
+ - destruct (retained_guard_position_fix (Σ := Σ) Γ t q2 position2 ds idx args H)
+     as [narg' [fn' [a' [Targ' [unfolded [selected [typed inner]]]]]]].
+   assert (same : Some (narg',fn') = Some (narg,fn)) by congruence. injection same as -> ->.
+   assert (a' = a) as -> by congruence.
+   apply IHposition1; assumption.
+Qed.
+Definition has_singleton_guard Γ t : Prop :=
+ exists q, retained_guard_position (Σ := Σ) Γ t q /\ singleton_guard_term q.
+Lemma annotated_relevant_argument {Γ t ds idx args narg a T Targ}
+ (shape : t = mkApps (tFix ds idx) args) (typed : typing Σ Γ t T)
+ (selected : nth_error args narg = Some a)
+ (argument : typing Σ Γ a.(aa_arg) Targ)
+ (relevant : is_relevant typing Σ Γ Targ) : isSortRel a.(aa_sdom) Relevant.
+Proof.
+ rewrite shape in typed.
+ destruct (ComputationalSoundness.annotated_mkApps_argument typed selected) as [annotated sorted].
+ destruct relevant as [s [sortedT relevance]].
+ destruct wfΣ as [w], hNorm as [norm], hInj as [inj].
+ pose proof (PCUICNormalComplete.chain_sort_indices w norm inj
+   (typing_unique w Γ _ _ _ argument annotated) sortedT sorted) as sorts.
+ pose proof (PCUICNormalComplete.compare_sort_relevance _ _ _ sorts) as same.
+ rewrite <- same. exact relevance.
+Qed.
+Lemma find_fix_argument_query_total Γ t ds idx args
+ (spine : decompose_app t = (tFix ds idx,args))
+ (later : forall u, size u < size t -> forall T, ∥ typing Σ Γ u T ∥ -> option (retained_guard_query (Σ := Σ) Γ u))
+ (later_total : forall u lower T typed, has_singleton_guard Γ u -> later u lower T typed <> None)
+ T (typed : ∥ typing Σ Γ t T ∥) (guard : has_singleton_guard Γ t) :
+ find_fix_argument_query Γ t later T typed <> None.
+Proof.
+ destruct guard as [q [position singleton]].
+ destruct (retained_guard_position_fix Γ t q position ds idx args spine)
+   as [narg [fn [a [Targ [unfolded [selected [argument inner]]]]]]].
+ assert (relevant : isSortRel a.(aa_sdom) Relevant).
+ { destruct typed as [typed], argument as [[argument relevant]].
+   eapply annotated_relevant_argument; [exact (decompose_app_inv spine)|eassumption|eassumption|eassumption|eassumption]. }
+ unfold find_fix_argument_query.
+ eapply (pair_check_progress _ _ (tFix ds idx) args); [exact spine|intro sameSpine].
+ eapply option_pair_check_progress; [exact unfolded|intro unfolding].
+ eapply option_check_progress; [exact selected|intro selection].
+ destruct (Classes.eq_dec (relevance_of_sort a.(aa_sdom)) Relevant) as [rel|no]; [|contradiction].
+ destruct (later a.(aa_arg) _ _ _) eqn:computed; [discriminate|].
+ exfalso. eapply later_total; [exists q; now split|exact computed].
+Qed.
+Lemma singleton_case_view_dec_total {ci p brs} (d : singleton_case_view (Σ := Σ) ci p brs) :
+ singleton_case_dec (Σ := Σ) ci p brs <> None.
+Proof.
+ unfold singleton_case_dec.
+ eapply option_pair_check_progress; [eapply (head_declared_inductive_lookup wfΣ); exact (sc_declared ci p brs d)|intro found].
+ destruct d as [md id cd br declared relevance elimination ctors branches]. cbn in *. subst brs.
+ destruct id as [name indices sort ty typeSort kelim ctors0 projs rel]. cbn in *. subst rel ctors0.
+ destruct kelim as [[| |]|]; cbn in *; try discriminate.
+ - specialize (elimination Sort.sProp). discriminate.
+ - specialize (elimination Sort.type0). discriminate.
+ - specialize (elimination Sort.sSProp). discriminate.
+Qed.
+Lemma boolean_cases_progress {X : Type} (test : bool)
+ (yes : test = true -> option X) (no : test = false -> option X)
+ (yes_total : forall e, yes e <> None) (no_total : forall e, no e <> None) :
+ (if test as result return test = result -> option X then yes else no) eq_refl <> None.
+Proof. destruct test; [apply yes_total|apply no_total]. Qed.
+Lemma find_retained_guard_query_body_total Γ t
+ (later : forall u, size u < size t -> forall T, ∥ typing Σ Γ u T ∥ -> option (retained_guard_query (Σ := Σ) Γ u))
+ (later_total : forall u lower T typed, has_singleton_guard Γ u -> later u lower T typed <> None)
+ T (typed : ∥ typing Σ Γ t T ∥) (guard : has_singleton_guard Γ t) :
+ find_retained_guard_query_body wfΣ Γ t later T typed <> None.
+Proof.
+ destruct guard as [q [position singleton]].
+ pose proof (retained_guard_position_candidate _ _ _ position) as candidate.
+ destruct t; cbn [retained_guard_candidate] in candidate; try discriminate.
+ - cbn [find_retained_guard_query_body].
+   apply boolean_cases_progress.
+   + intro fixHead. assert (spine : exists ds idx args, decompose_app (tApp na sA sB t1 t2 t3 t4) = (tFix ds idx,args)).
+     { unfold TypingCertificates.isFixApp, head in fixHead.
+       destruct (decompose_app t3) as [h args] eqn:prefix. destruct h; try discriminate.
+       exists mfix, idx, (args ++ [mk_app_annot na sA sB t1 t2 t4]).
+       change (decompose_app (mkApp (mk_app_annot na sA sB t1 t2 t4) t3) = (tFix mfix idx, args ++ [mk_app_annot na sA sB t1 t2 t4])).
+       rewrite decompose_app_mkApp. unfold head, arguments. now rewrite prefix. }
+     destruct spine as [ds [idx [args spine]]]. eapply find_fix_argument_query_total; [exact spine|exact later_total|exists q; now split].
+   + intro fixHead. destruct (later t3 _ _ _) eqn:result; [discriminate|].
+     exfalso. eapply later_total; [exists q; split; [eapply guard_position_app; eassumption|exact singleton]|exact result].
+ - cbn [find_retained_guard_query_body].
+   destruct (singleton_case_dec indn p brs) eqn:atHead; [discriminate|].
+   destruct (guard_position_case _ _ _ _ _ _ position) as [same|[md [id [declared [relevant inner]]]]].
+   + subst q. destruct singleton as [indn' [p' [c' [brs' [same [d]]]]]]. injection same as -> -> -> ->.
+     exfalso. exact (singleton_case_view_dec_total d atHead).
+   + eapply option_pair_check_progress; [eapply (head_declared_inductive_lookup wfΣ); exact declared|intro found].
+     destruct id as [name indices sort ty typeSort kelim ctors projs rel]. cbn in *. subst rel.
+     destruct (later t _ _ _) eqn:result; [discriminate|].
+     exfalso. eapply later_total; [exists q; now split|exact result].
+ - cbn [find_retained_guard_query_body].
+   destruct (later t _ _ _) eqn:result; [discriminate|].
+   exfalso. eapply later_total; [exists q; split; [eapply guard_position_proj; eassumption|exact singleton]|exact result].
+ - exfalso.
+   destruct (retained_guard_position_fix Γ (tFix mfix idx) q position mfix idx [] ltac:(reflexivity))
+     as [narg [fn [a [Targ [unfolded [selected rest]]]]]].
+   destruct narg; discriminate selected.
+Qed.
+Lemma find_retained_guard_query_fix_total Γ t (accessible : Acc (ltof term size) t) :
+ forall T (typed : ∥ typing Σ Γ t T ∥), has_singleton_guard Γ t ->
+ @Fix_F term (ltof term size)
+   (fun source => forall U, ∥ typing Σ Γ source U ∥ -> option (retained_guard_query (Σ := Σ) Γ source))
+   (find_retained_guard_query_body wfΣ Γ) t accessible T typed <> None.
+Proof.
+ revert t accessible. fix IH 2. intros t [accessible] T typed guard.
+ cbn [Fix_F]. eapply find_retained_guard_query_body_total; [|exact guard].
+ intros u lower U typedU guardU. exact (IH u (accessible u lower) U typedU guardU).
+Qed.
+Theorem find_retained_guard_query_total Γ t T (typed : ∥ typing Σ Γ t T ∥)
+ (guard : has_singleton_guard Γ t) : find_retained_guard_query wfΣ Γ t T typed <> None.
+Proof.
+ pose proof guard as [q [position singleton]].
+ pose proof (retained_guard_position_candidate _ _ _ position) as candidate.
+ unfold find_retained_guard_query. rewrite candidate.
+ eapply find_retained_guard_query_fix_total; exact guard.
+Qed.
+Lemma singleton_guard_keys_unique Γ ci p c brs
+ (d e : singleton_case_view (Σ := Σ) ci p brs) :
+ (singleton_guard_context Γ d, singleton_guard_left d c, singleton_guard_right d) =
+ (singleton_guard_context Γ e, singleton_guard_left e c, singleton_guard_right e).
+Proof.
+ destruct d as [md id cd br declared relevance elimination ctors branches].
+ destruct e as [md' id' cd' br' declared' relevance' elimination' ctors' branches'].
+ assert (same : md = md' /\ id = id').
+ { destruct wfΣ as [w].
+   unshelve eapply declared_inductive_to_gen in declared; tea.
+   unshelve eapply declared_inductive_to_gen in declared'; tea.
+   exact (declared_inductive_inj declared' declared). }
+ destruct same as [-> ->].
+ assert (cd = cd') as -> by congruence. assert (br = br') as -> by congruence.
+ reflexivity.
+Qed.
+Lemma cached_guard_attempt_matches (query : view_problem (Σ := Σ)) answer otherwise Γ t u A s ht hu hs
+ (context_matches : query.(problem_context) = Γ)
+ (left_matches : query.(problem_left) = t) (right_matches : query.(problem_right) = u)
+ (type_matches : query.(problem_type) = A) :
+ cached_guard_attempt query answer otherwise Γ t u A s ht hu hs <> None.
+Proof.
+ subst Γ t u A. apply cached_guard_attempt_at_query.
+Qed.
+Theorem cached_discovered_guard_complete Γ t (found : retained_guard_query (Σ := Σ) Γ t)
+ answer otherwise :
+ neutral_guard_queries_total (cached_guard_attempt
+   (singleton_guard_problem wfΣ found.(rq_view) found.(rq_typed)) answer otherwise) Γ t.
+Proof.
+ intros ci p c brs position d left right sorted.
+ assert (same : tCase ci p c brs = tCase found.(rq_ci) found.(rq_predicate) found.(rq_scrutinee) found.(rq_branches)).
+ { eapply singleton_guard_position_unique; [exact position|exact found.(rq_position)| |].
+   - exists ci,p,c,brs. split; [reflexivity|constructor; exact d].
+   - exists found.(rq_ci), found.(rq_predicate), found.(rq_scrutinee), found.(rq_branches).
+     split; [reflexivity|constructor; exact found.(rq_view)]. }
+ destruct found as [ci' p' c' brs' e T typed located]. cbn in same. injection same as -> -> -> ->.
+ pose proof (singleton_guard_keys_unique Γ ci' p' c' brs' e d) as keys.
+ injection keys as contexts terms results.
+ eapply cached_guard_attempt_matches; cbn [singleton_guard_problem]; eassumption || reflexivity.
+Qed.
+Lemma neutral_guard_queries_absent (guards : typed_view_attempt (Σ := Σ)) Γ t (absent : ~ has_singleton_guard Γ t) :
+ neutral_guard_queries_total guards Γ t.
+Proof.
+ intros ci p c brs position d left right sorted. exfalso. apply absent.
+ exists (tCase ci p c brs). split; [exact position|].
+ exists ci,p,c,brs. split; [reflexivity|constructor; exact d].
+Qed.
+Theorem inspect_origin_left_guard_coverage (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (supported : origin_forest_supported parent)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (later_total : forall child lower, later child lower <> None) :
+ match try_inspect_origin_left_guard wfΣ hInj hNorm hComparison otherwise parent later supported nonproof with
+ | Some (inl _) => True
+ | Some (inr guards) => neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left)
+ | None => neutral_guard_queries_total otherwise parent.(origin_request).(problem_context) parent.(origin_request).(problem_left)
+ end.
+Proof.
+ unfold try_inspect_origin_left_guard.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|] eqn:located.
+ 2: { apply neutral_guard_queries_absent. intro guard. eapply find_retained_guard_query_total; eassumption. }
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in let computed := fresh "computed" in
+     destruct (later child lower) as [result|] eqn:computed;
+     [|exfalso; exact (later_total child lower computed)] end
+ | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?norm ?comp ?guards ?g ?t ?a ?typed] =>
+     let step := fresh "step" in
+     destruct (guarded_head_search_using w inj norm comp guards g t a typed) as [step|] end
+ | progress cbn [option_map]
+ ]); try exact I; apply cached_discovered_guard_complete.
+Qed.
+Theorem inspect_origin_right_guard_coverage (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (supported : origin_forest_supported parent)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (later_total : forall child lower, later child lower <> None) :
+ match try_inspect_origin_right_guard wfΣ hInj hNorm hComparison otherwise parent later supported nonproof with
+ | Some (inl _) => True
+ | Some (inr guards) => neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)
+ | None => neutral_guard_queries_total otherwise parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)
+ end.
+Proof.
+ unfold try_inspect_origin_right_guard.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|] eqn:located.
+ 2: { apply neutral_guard_queries_absent. intro guard. eapply find_retained_guard_query_total; eassumption. }
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in let computed := fresh "computed" in
+     destruct (later child lower) as [result|] eqn:computed;
+     [|exfalso; exact (later_total child lower computed)] end
+ | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?norm ?comp ?guards ?g ?t ?a ?typed] =>
+     let step := fresh "step" in
+     destruct (guarded_head_search_using w inj norm comp guards g t a typed) as [step|] end
+ | progress cbn [option_map]
+ ]); try exact I; apply cached_discovered_guard_complete.
+Qed.
+Theorem origin_type_guards_coverage (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (value : parent.(origin_request).(problem_kind) = CompareValue)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None) :
+ neutral_guard_queries_total
+   (try_origin_type_guards wfΣ hInj hNorm otherwise parent value nonproof supported later)
+   parent.(origin_request).(problem_context) parent.(origin_request).(problem_type).
+Proof.
+ unfold try_origin_type_guards.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|] eqn:located.
+ 2: { apply neutral_guard_queries_absent. intro guard. eapply find_retained_guard_query_total; eassumption. }
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in let computed := fresh "computed" in
+     destruct (later child lower) as [result|] eqn:computed;
+     [|exfalso; exact (later_total child lower computed)] end
+ | progress cbn [option_map]
+ ]); apply cached_discovered_guard_complete.
+Qed.
+Theorem origin_own_type_guards_coverage (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (value : parent.(origin_request).(problem_kind) = CompareValue)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None) :
+ neutral_guard_queries_total
+   (try_origin_own_type_guards wfΣ hInj hNorm otherwise parent value nonproof supported later)
+   parent.(request_origin).(origin_context) parent.(request_origin).(origin_type).
+Proof.
+ unfold try_origin_own_type_guards.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|] eqn:located.
+ 2: { apply neutral_guard_queries_absent. intro guard. eapply find_retained_guard_query_total; eassumption. }
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in let computed := fresh "computed" in
+     destruct (later child lower) as [result|] eqn:computed;
+     [|exfalso; exact (later_total child lower computed)] end
+ | progress cbn [option_map]
+ ]); apply cached_discovered_guard_complete.
+Qed.
+Lemma origin_type_guards_preserve (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (value : parent.(origin_request).(problem_kind) = CompareValue)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ Γ t (complete : neutral_guard_queries_total otherwise Γ t) :
+ neutral_guard_queries_total
+   (try_origin_type_guards wfΣ hInj hNorm otherwise parent value nonproof supported later) Γ t.
+Proof.
+ unfold try_origin_type_guards.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|]; [|exact complete].
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in destruct (later child lower) as [result|] end
+ | progress cbn [option_map]
+ ]); try exact complete; apply cached_guard_queries_preserved; exact complete.
+Qed.
+Lemma origin_own_type_guards_preserve (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (value : parent.(origin_request).(problem_kind) = CompareValue)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ (supported : origin_forest_supported parent)
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ Γ t (complete : neutral_guard_queries_total otherwise Γ t) :
+ neutral_guard_queries_total
+   (try_origin_own_type_guards wfΣ hInj hNorm otherwise parent value nonproof supported later) Γ t.
+Proof.
+ unfold try_origin_own_type_guards.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|]; [|exact complete].
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in destruct (later child lower) as [result|] end
+ | progress cbn [option_map]
+ ]); try exact complete; apply cached_guard_queries_preserved; exact complete.
+Qed.
+Lemma inspect_origin_left_guard_preserves (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (supported : origin_forest_supported parent)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ Γ t (complete : neutral_guard_queries_total otherwise Γ t) :
+ match try_inspect_origin_left_guard wfΣ hInj hNorm hComparison otherwise parent later supported nonproof with
+ | Some (inr guards) => neutral_guard_queries_total guards Γ t
+ | _ => True
+ end.
+Proof.
+ unfold try_inspect_origin_left_guard.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|]; [|exact I].
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in destruct (later child lower) as [result|] end
+ | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?norm ?comp ?guards ?g ?t ?a ?typed] =>
+     let step := fresh "step" in
+     destruct (guarded_head_search_using w inj norm comp guards g t a typed) as [step|] end
+ | progress cbn [option_map]
+ ]); try exact I; apply cached_guard_queries_preserved; exact complete.
+Qed.
+Lemma inspect_origin_right_guard_preserves (otherwise : typed_view_attempt (Σ := Σ))
+ (parent : origin_view_problem (Σ := Σ))
+ (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (supported : origin_forest_supported parent)
+ (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+ Γ t (complete : neutral_guard_queries_total otherwise Γ t) :
+ match try_inspect_origin_right_guard wfΣ hInj hNorm hComparison otherwise parent later supported nonproof with
+ | Some (inr guards) => neutral_guard_queries_total guards Γ t
+ | _ => True
+ end.
+Proof.
+ unfold try_inspect_origin_right_guard.
+ destruct (find_retained_guard_query wfΣ _ _ _ _) as [found|]; [|exact I].
+ cbv beta iota zeta.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [otherwise ?g ?l ?r ?a ?s ?hl ?hr ?ha] =>
+     let result := fresh "result" in destruct (otherwise g l r a s hl hr ha) as [result|] end
+ | lazymatch goal with |- context [later ?child ?lower] =>
+     let result := fresh "result" in destruct (later child lower) as [result|] end
+ | lazymatch goal with |- context [guarded_head_search_using ?w ?inj ?norm ?comp ?guards ?g ?t ?a ?typed] =>
+     let step := fresh "step" in
+     destruct (guarded_head_search_using w inj norm comp guards g t a typed) as [step|] end
+ | progress cbn [option_map]
+ ]); try exact I; apply cached_guard_queries_preserved; exact complete.
+Qed.
+End GuardDiscovery.
+
+Section MoreComponents.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
+ (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥)
+ (hComparison : ∥ DeclarativeComparisonInjectivity Σ ∥).
+Lemma try_product_components_with_origins_total
+    {Γ na sa sb dom cod na' sa' sb' dom' cod' T}
+    (hl : ∥ typing Σ Γ (tProd na sa sb dom cod) T ∥)
+    (hr : ∥ typing Σ Γ (tProd na' sa' sb' dom' cod') T ∥)
+    {Δ R} (own : ∥ typing Σ Δ (tProd na' sa' sb' dom' cod') R ∥)
+    (contexts : ∥ conv_ctx Σ Γ Δ ∥)
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
+    (sortsB : compare_sort Σ Conv sb sb') (wsB : wf_sort Σ sb) (wsB' : wf_sort Σ sb')
+    (compare : forall q (origin : view_problem_origin q),
+      product_request_component Γ na sa sb dom cod q ->
+      product_origin_component Δ na' sa' sb' dom' cod' q origin -> option (view_problem_result q))
+ (compare_total : forall q o left right, compare q o left right <> None) :
+ try_product_components_with_origins wfΣ hInj hl hr own contexts annots sortsA wsA wsA' sortsB wsB wsB' compare <> None.
+Proof.
+ unfold try_product_components_with_origins.
+ repeat (cbv beta iota zeta; first
+ [ lazymatch goal with |- context [compare ?q ?o ?l ?r] =>
+     let result := fresh "result" in let computed := fresh "computed" in
+     destruct (compare q o l r) as [result|] eqn:computed;
+     [|exfalso; exact (compare_total q o l r computed)] end
+ | lazymatch goal with |- context [match ?result with _ => _ end] => destruct result end
+ ]); discriminate.
+Qed.
+Lemma try_compare_origin_products_total (parent : origin_view_problem)
+    na sa sb dom cod na' sa' sb' dom' cod' S S'
+    (type_shape : parent.(origin_request).(problem_type) = tSort S)
+    (own_shape : parent.(request_origin).(origin_type) = tSort S')
+    (left_shape : parent.(origin_request).(problem_left) = tProd na sa sb dom cod)
+    (right_shape : parent.(origin_request).(problem_right) = tProd na' sa' sb' dom' cod')
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
+    (sortsB : compare_sort Σ Conv sb sb') (wsB : wf_sort Σ sb) (wsB' : wf_sort Σ sb')
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None) :
+ try_compare_origin_products wfΣ hInj hNorm hComparison parent na sa sb dom cod na' sa' sb' dom' cod' S S'
+ type_shape own_shape left_shape right_shape annots sortsA wsA wsA' sortsB wsB wsB' value nonproof supported later <> None.
+Proof.
+ unfold try_compare_origin_products. cbv beta iota zeta.
+ lazymatch goal with |- context [try_product_components_with_origins ?w ?inj ?hl ?hr ?own ?ctx ?annot ?sa ?wa ?wa' ?sb ?wb ?wb' ?compare] =>
+   let result := fresh "result" in let computed := fresh "computed" in
+   destruct (try_product_components_with_origins w inj hl hr own ctx annot sa wa wa' sb wb wb' compare)
+     as [result|] eqn:computed;
+   [destruct result; discriminate|exfalso; eapply try_product_components_with_origins_total; [|exact computed]]
+ end.
+ intros q o left right. cbv beta.
+ lazymatch goal with |- context [later ?child ?lower] =>
+   let result := fresh "result" in let computed := fresh "computed" in
+   destruct (later child lower) as [result|] eqn:computed;
+   [discriminate|exfalso; exact (later_total child lower computed)]
+ end.
+Qed.
+Lemma try_compare_origin_projection_total (parent : origin_view_problem (Σ := Σ)) p inst pars ps c inst' pars' ps' c' md id cd pd
+    (shape : parent.(origin_request).(problem_left) = tProj p inst pars ps c)
+    (right_shape : parent.(origin_request).(problem_right) = tProj p inst' pars' ps' c')
+    (declared : declared_projection Σ p md id cd pd)
+    (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst')
+    (sorts : compare_sort Σ Conv ps ps') (ws' : wf_sort Σ ps')
+    (frame : origin_neutral_frame parent)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None) :
+ try_compare_origin_projection wfΣ hInj hNorm hComparison parent p inst pars ps c inst' pars' ps' c' md id cd pd
+   shape right_shape declared instances sorts ws' frame supported later <> None.
+Proof.
+ unfold try_compare_origin_projection. cbv beta iota zeta.
+ lazymatch goal with
+ | |- context [try_supported_telescope_result ?w ?g ?support
+     (try_origin_prefix_comparator ?w0 ?p ?ownTel ?ownArgs ?ownWf ?ownTyped ?ownCover ?sup ?next)
+     ?tel ?leftArgs ?rightArgs ?local ?hl ?hr ?cover] =>
+   let answer := fresh "answer" in let computed := fresh "computed" in
+   destruct (try_supported_telescope_result w g support
+     (try_origin_prefix_comparator w0 p ownTel ownArgs ownWf ownTyped ownCover sup next)
+     tel leftArgs rightArgs local hl hr cover) as [answer|] eqn:computed;
+   [destruct answer as [walk|error no]; [|discriminate]|exfalso;
+    exact (try_origin_telescope_total w0 p ownTel ownArgs ownWf ownTyped ownCover sup next later_total
+      tel leftArgs rightArgs local hl hr cover (fun _ member => member) computed)]
+ end.
+ cbv beta iota zeta.
+ lazymatch goal with |- context [later ?child ?lower] =>
+   let answer := fresh "answer" in let computed := fresh "computed" in
+   destruct (later child lower) as [answer|] eqn:computed;
+   [destruct answer as [[yes|error no]|kind error no]; discriminate|exfalso; exact (later_total child lower computed)]
+ end.
+Qed.
+Lemma try_compare_origin_function_total (guards : typed_view_attempt) (parent : origin_view_problem (Σ := Σ)) na sa sb dom cod na' sa' sb' dom' cod'
+    (shape : parent.(origin_request).(problem_type) = tProd na sa sb dom cod)
+    (own_shape : parent.(request_origin).(origin_type) = tProd na' sa' sb' dom' cod')
+    (annots : eq_binder_annot na na')
+    (sortsA : compare_sort Σ Conv sa sa') (wsA : wf_sort Σ sa) (wsA' : wf_sort Σ sa')
+    (sortsB : compare_sort Σ Conv sb sb') (wsB' : wf_sort Σ sb')
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None)
+ (left_head : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥)
+ (right_head : ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥)
+ (left_guards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left))
+ (right_guards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)) :
+ try_compare_origin_function wfΣ hInj hNorm hComparison guards parent na sa sb dom cod na' sa' sb' dom' cod' shape own_shape annots sortsA wsA wsA' sortsB wsB' value nonproof supported later <> None.
+Proof.
+ unfold try_compare_origin_function.
+ destruct (guarded_whnf_head_using wfΣ hInj hNorm hComparison guards _ _ parent.(origin_request).(problem_left_typed)) eqn:left.
+ 2: { exfalso. destruct left_head as [head]. exact (guarded_whnf_head_total wfΣ hInj hNorm hComparison guards left_guards _ head left). }
+ destruct (guarded_whnf_head_using wfΣ hInj hNorm hComparison guards _ _ parent.(request_origin).(origin_right_typed)) eqn:right.
+ 2: { exfalso. destruct right_head as [head]. exact (guarded_whnf_head_total wfΣ hInj hNorm hComparison guards right_guards _ head right). }
+ cbv beta iota zeta.
+ lazymatch goal with |- context [later ?child ?lower] =>
+   let answer := fresh "answer" in let computed := fresh "computed" in
+   destruct (later child lower) as [answer|] eqn:computed;
+   [|exfalso; exact (later_total child lower computed)]
+ end.
+ lazymatch goal with |- context [retained_value_decision ?q ?value ?answer] =>
+   destruct (retained_value_decision q value answer); discriminate
+ end.
+Qed.
+Lemma try_compare_origin_record_total (guards : typed_view_attempt) (parent : origin_view_problem (Σ := Σ)) ind inst args inst' args' md id cd
+    (shape : parent.(origin_request).(problem_type) = tInd ind inst args)
+    (own_shape : parent.(request_origin).(origin_type) = tInd ind inst' args')
+    (instances : cmp_universe_instance (compare_universe Σ Conv) inst inst')
+    (declared : declared_constructor Σ (ind,0) md id cd)
+    (record : eta_record id = true)
+    (value : parent.(origin_request).(problem_kind) = CompareValue)
+    (nonproof : Sort.is_sprop parent.(origin_request).(problem_sort) = false)
+    (supported : origin_forest_supported parent)
+    (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request)))
+ (later_total : forall child lower, later child lower <> None)
+ (left_head : ∥ TypingCertificates.whnf Σ parent.(origin_request).(problem_context) parent.(origin_request).(problem_left) ∥)
+ (right_head : ∥ TypingCertificates.whnf Σ parent.(request_origin).(origin_context) parent.(origin_request).(problem_right) ∥)
+ (left_guards : neutral_guard_queries_total guards parent.(origin_request).(problem_context) parent.(origin_request).(problem_left))
+ (right_guards : neutral_guard_queries_total guards parent.(request_origin).(origin_context) parent.(origin_request).(problem_right)) :
+ try_compare_origin_record wfΣ hInj hNorm hComparison guards parent ind inst args inst' args' md id cd shape own_shape instances declared record value nonproof supported later <> None.
+Proof.
+ unfold try_compare_origin_record.
+ destruct (guarded_whnf_head_using wfΣ hInj hNorm hComparison guards _ _ parent.(origin_request).(problem_left_typed)) eqn:left.
+ 2: { exfalso. destruct left_head as [head]. exact (guarded_whnf_head_total wfΣ hInj hNorm hComparison guards left_guards _ head left). }
+ destruct (guarded_whnf_head_using wfΣ hInj hNorm hComparison guards _ _ parent.(request_origin).(origin_right_typed)) eqn:right.
+ 2: { exfalso. destruct right_head as [head]. exact (guarded_whnf_head_total wfΣ hInj hNorm hComparison guards right_guards _ head right). }
+ cbv beta iota zeta.
+ lazymatch goal with
+ | |- context [try_supported_telescope_result ?w ?g ?support
+     (try_origin_prefix_comparator ?w0 ?p ?ownTel ?ownArgs ?ownWf ?ownTyped ?ownCover ?sup ?next)
+     ?tel ?leftArgs ?rightArgs ?local ?hl ?hr ?cover] =>
+   let answer := fresh "answer" in let computed := fresh "computed" in
+   destruct (try_supported_telescope_result w g support
+     (try_origin_prefix_comparator w0 p ownTel ownArgs ownWf ownTyped ownCover sup next)
+     tel leftArgs rightArgs local hl hr cover) as [answer|] eqn:computed;
+   [destruct answer; discriminate|exfalso;
+    exact (try_origin_telescope_total w0 p ownTel ownArgs ownWf ownTyped ownCover sup next later_total
+      tel leftArgs rightArgs local hl hr cover (fun _ member => member) computed)]
+ end.
+Qed.
+End MoreComponents.
+
+Section CaseBranchProgress.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : ∥ wf Σ ∥)
+ (hInj : ∥ Property1 Σ ∥) (hNorm : ∥ TypingCertificates.DeepNormalizationIn Σ ∥).
+Context (parent : origin_view_problem (Σ := Σ)) (ci : case_info) (md : mutual_inductive_body)
+  (id : one_inductive_body) (p p' : predicate term) (c c' : term)
+  (sourceBranches sourceBranches' : list (branch term)).
+Let Γ := parent.(origin_request).(problem_context).
+Let Δ := parent.(request_origin).(origin_context).
+Context
+  (instances : cmp_universe_instance (compare_universe Σ Conv) p.(puinst) p'.(puinst))
+  (sorts : compare_sort Σ Conv p.(psort) p'.(psort))
+  (ht : ∥ typing Σ Γ (tCase ci p c sourceBranches) parent.(origin_request).(problem_type) ∥)
+  (hu : ∥ typing Σ Γ (tCase ci p' c' sourceBranches') parent.(origin_request).(problem_type) ∥)
+  (indices : ∥ cumul_ctx_inst (typed_cumul (Σ := Σ)) Γ
+      (p.(pparams) ++ p.(pindices)) (p'.(pparams) ++ p'.(pindices))
+      (List.rev (ind_telescope md id p.(puinst))) ∥)
+  (returns : ∥ cumulSpec0 typing Σ (Γ ,,, case_predicate_context ci.(ci_ind) md id p)
+      Conv p.(preturn) p'.(preturn) (tSort p.(psort)) ∥)
+  (supported : origin_forest_supported parent)
+  (later : forall child, origin_forest_lt child parent -> option (retained_view_result child.(origin_request))).
+
+Context (later_total : forall child lower, later child lower <> None).
+Lemma try_origin_case_branches_total n ctors brs brs'
+    (lengths : #|brs'| = #|brs|)
+    (hleft : ∥ All2i (branch_declared (Σ := Σ) Γ ci md id p p.(psort)
+      (C.case_predicate_term ci md id p)) n ctors brs ∥)
+    (hright : ∥ All2i (branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort)
+      (C.case_predicate_term ci md id p')) n ctors brs' ∥)
+    (hown : ∥ All2i (branch_judgement (Σ := Σ) Δ ci md id p' p'.(psort)
+      (C.case_predicate_term ci md id p')) n ctors brs' ∥)
+    (covered : retained_branches_covered parent.(origin_request) Γ ci md id p n ctors brs)
+    (ownCovered : retained_branches_covered (origin_problem parent.(request_origin)) Δ ci md id p' n ctors brs')
+ :
+ try_origin_case_branches wfΣ hInj hNorm parent ci md id p p' c c' sourceBranches sourceBranches'
+   instances sorts ht hu indices returns supported later n ctors brs brs' lengths hleft hright hown covered ownCovered <> None.
+Proof.
+ revert n ctors brs' lengths hleft hright hown covered ownCovered.
+ induction brs as [|br brs IH]; intros n ctors brs' lengths hleft hright hown covered ownCovered;
+   destruct brs' as [|br' brs']; try discriminate lengths.
+ - cbn [try_origin_case_branches]. discriminate.
+ - destruct ctors as [|cd ctors].
+   { exfalso. destruct hleft as [impossible]. depelim impossible. }
+   cbn [try_origin_case_branches].
+   repeat (cbv beta iota zeta; first
+   [ lazymatch goal with |- context [later ?child ?lower] =>
+       let answer := fresh "answer" in let computed := fresh "computed" in
+       destruct (later child lower) as [answer|] eqn:computed;
+       [|exfalso; exact (later_total child lower computed)] end
+   | lazymatch goal with
+     | |- context [try_origin_case_branches ?w ?inj ?norm ?parent ?info ?md ?id ?p ?p' ?c ?c' ?src ?src' ?inst ?sorts ?ht ?hu ?indices ?returns ?support ?next ?n ?ctors ?xs ?ys ?len ?hl ?hr ?ho ?cl ?cr] =>
+       let answer := fresh "answer" in let computed := fresh "computed" in
+       destruct (try_origin_case_branches w inj norm parent info md id p p' c c' src src' inst sorts ht hu indices returns support next n ctors xs ys len hl hr ho cl cr)
+         as [answer|] eqn:computed;
+       [|exfalso; exact (IH n ctors ys len hl hr ho cl cr computed)] end
+   | lazymatch goal with |- context [retained_value_decision ?q ?value ?answer] =>
+       destruct (retained_value_decision q value answer) end
+   | progress cbn [option_map]
+   | lazymatch goal with |- context [match ?answer with _ => _ end] => destruct answer end
+   ]); discriminate.
+Qed.
+End CaseBranchProgress.
