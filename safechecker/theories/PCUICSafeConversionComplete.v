@@ -29,6 +29,15 @@ Theorem isconv_term_view_complete_iff {Γ t u A s}
  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Proof. apply conversion_result_iff. Qed.
 
+(** Reflexive inputs conclude before reduction. *)
+Theorem isconv_term_view_complete_reflexive {Γ t A s}
+    (ht hu : ∥ typing Σ Γ t A ∥) (hAs : ∥ typing Σ Γ A (tSort s) ∥) :
+  conversion_answer (isconv_term_view_complete ht hu hAs) = true.
+Proof.
+  unfold isconv_term_view_complete, isconv_term_view_using.
+  destruct (Classes.eq_dec t t) as [same|different]; [reflexivity|congruence].
+Qed.
+
 (** Compatibility entry point: the normalization argument is retained for
     existing clients and is not evaluated. New clients can use
     [certified_view_comparison] directly. *)
