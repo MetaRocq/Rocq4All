@@ -176,6 +176,14 @@ results are proved without admitting a general simulation theorem:
   agreement, including rejection, for local assumptions compared at a
   universe. It also proves the direct reader's variable lookup and the head
   evaluator's treatment of local assumptions commute with erasure.
+- [`TemplateConversionComparison.v`](TemplateConversionComparison.v) proves
+  acceptance and rejection rules for the worker's function-eta and product
+  branches. Product domains may initially inhabit different universe sorts;
+  a codomain comparison is justified after domain acceptance. The rules
+  transfer verdicts across assigned types and connect them to the certified
+  checker's answer. Recursive callback specifications are induction premises;
+  the general mutual simulation must still establish them. Eta fuel bounds
+  compose from the bounds of its recursive calls.
 - [`TemplateConversionTypedTests.v`](TemplateConversionTypedTests.v) constructs
   source typing derivations for a beta-redex and distinct type variables,
   then instantiates the agreement theorems. Their input typings are derived,
@@ -189,12 +197,16 @@ results are proved without admitting a general simulation theorem:
   A constructed source with two successive beta contractions exercises the
   general surface-trace preservation theorem. A variable whose inferred
   type is a let-expression exercises sort-reader completeness using an actual
-  source contraction trace.
+  source contraction trace. Constructed product and function inputs exercise
+  the recursive evaluator's rejection branches and instantiate the proved
+  comparison steps, including agreement with the certified checker.
 - [`TemplateConversionCoherence.v`](TemplateConversionCoherence.v) proves that
   well-typed sources with the same erasure are convertible at their common
   type, and that replacing either source by another well-typed annotation of
   the same raw term preserves the certified verdict. Its common-reconstruction
-  theorem also permits different assigned types. Surface-joinable inputs
+  theorem also permits different assigned types; equal erasure gives
+  conversion at the left source's type even before retyping the right source.
+  Surface-joinable inputs
   agree with the certified checker at every sufficiently large budget.
   Retyping transfers an
   assigned type from either source to the other. The proof uses existing
@@ -207,7 +219,9 @@ results are proved without admitting a general simulation theorem:
 
 A general theorem relating **every** direct verdict to `cumulSpec0` is not yet
 proved. It needs simulation of the bare type reader, head reduction (including
-singleton guards), eta and component comparison. Eventual completeness must
+singleton guards) and the remaining comparison families. The eta and product
+step rules are proved, but their recursive hypotheses are not yet established
+for the whole algorithm. Eventual completeness must
 also give a sufficient budget from logical normalization. None of those open
 obligations is assumed as a new axiom or advertised as a proved contract.
 

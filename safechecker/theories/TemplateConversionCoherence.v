@@ -11,7 +11,7 @@ From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICAnnotatedCumulTyping PCUICAnnotatedTypingUnique PCUICConversionChain.
 From MetaRocq.PCUIC.Typing Require Import PCUICClosedTyp.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
-  PCUICNormalInjectivity PCUICNormalComparisonInduction.
+  PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICNormalSound.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateAnnotationRecovery
   TemplateFixpointCompleteness TemplateMetadataCompleteness
@@ -59,29 +59,37 @@ Proof.
   apply sq. exists left.π1. exact (conv_left, conv_right).
 Qed.
 
+(** Exact erasure also gives conversion when the sources initially have
+    different assigned types. The common reconstruction can be retyped at
+    the left source's type before joining the two conversions. *)
+Theorem typed_erasure_heterogeneous_conversion {Γ t u A B}
+  (ht : typing Σ Γ t A) (hu : typing Σ Γ u B) (erased : trans t = trans u) :
+  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+  destruct (typed_erasure_common_reconstruction ht hu erased) as [[v [left right]]].
+  pose proof (at_A := (cumul_typing wfΣ _ Conv _ _ _ left).2).
+  pose proof (back := conversion_retype wfΣ (cumul_Sym typing Σ Γ Conv u v B right) at_A).
+  apply sq. eapply cumul_Trans.
+  - exact (typing_closed_context (wfΣ := wfΣ) ht).
+  - exact left.
+  - exact back.
+Qed.
+
 (** Any type assigned to one well-typed annotation of a raw term can be
     assigned to every other well-typed annotation of that same raw term. *)
 Theorem typed_erasure_retyping {Γ t u A B}
   (ht : typing Σ Γ t A) (hu : typing Σ Γ u B) (erased : trans t = trans u) :
   ∥ typing Σ Γ t B ∥.
 Proof.
-  destruct (typed_erasure_common_reconstruction ht hu erased) as [[v [left right]]].
-  pose proof (at_A := (cumul_typing wfΣ _ Conv _ _ _ left).2).
-  pose proof (at_B := (cumul_typing wfΣ _ Conv _ _ _ right).2).
-  apply sq. eapply typing_along_cumul_path; [|exact ht].
-  exact (typing_unique_path wfΣ Γ v A B at_A at_B).
+  destruct (typed_erasure_heterogeneous_conversion hu ht (eq_sym erased)) as [converted].
+  exact (sq (cumul_typing wfΣ _ Conv _ _ _ converted).2).
 Qed.
 
 Theorem typed_erasure_conversion {Γ t u A s}
   (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
   (hAs : typing Σ Γ A (tSort s)) (erased : trans t = trans u) :
   ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
-Proof.
-  destruct (typed_erasure_common_reconstruction ht hu erased) as [[v [left right]]].
-  apply sq. eapply cumul_Trans.
-  - exact (typing_closed_context (wfΣ := wfΣ) ht).
-  - exact left.
-  - now apply cumul_Sym.
+Proof. exact (typed_erasure_heterogeneous_conversion ht hu erased).
 Qed.
 
 (** The certified checker must accept equal erasures when the source typing

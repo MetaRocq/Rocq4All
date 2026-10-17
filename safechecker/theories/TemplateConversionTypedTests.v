@@ -6,11 +6,11 @@ From MetaRocq.Common Require Import config BasicAst Universes.
 From MetaRocq.PCUIC Require Import PCUICAst PCUICTyping PCUICCumulativitySpec
   PCUICWfUniverses PCUICAnnotatedCumulTyping PCUICAnnotatedSpine.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
-  PCUICNormalInjectivity PCUICNormalComparisonInduction.
+  PCUICNormalInjectivity PCUICNormalComparisonInduction PCUICComputationalNormalComparison.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionComplete
   TemplateConversion TemplateConversionCorrectness TemplateConversionVariables
-  TemplateConversionInference TemplateConversionInferenceSoundness TemplateConversionReduction TemplateConversionHeadReduction TemplateMetadataCompleteness.
+  TemplateConversionInference TemplateConversionInferenceSoundness TemplateConversionReduction TemplateConversionHeadReduction TemplateConversionComparison TemplateMetadataCompleteness.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -301,6 +301,175 @@ Example established_two_beta_head_steps_preserve_type :
 Proof.
   exact (template_head_contractions_sound wfΣ hInj typed_test_two_beta_head_steps
     _ typed_test_two_beta_typed).
+Qed.
+
+Definition typed_test_product_domain (index : nat) :=
+  vass typed_test_name Sort.type0 (tRel index).
+Definition typed_test_product (index : nat) :=
+  tProd typed_test_name Sort.type0 (Sort.super Sort.type0) (tRel index) (tSort Sort.type0).
+Definition typed_test_product_sort := Sort.sort_of_product Sort.type0 (Sort.super Sort.type0).
+
+Lemma typed_test_product_typed index (domain : typing Σ typed_test_context (tRel index) (tSort Sort.type0)) :
+  typing Σ typed_test_context (typed_test_product index) (tSort typed_test_product_sort).
+Proof.
+  assert (declaration : lift_typing typing Σ typed_test_context
+    (j_vass_s typed_test_name (tRel index) Sort.type0)).
+  { split; [exact tt|]. exists Sort.type0. exact (domain, conj eq_refl eq_refl). }
+  exact (type_Prod Σ typed_test_context typed_test_name (tRel index) (tSort Sort.type0)
+    Sort.type0 (Sort.super Sort.type0) declaration
+    (type_Sort Σ _ Sort.type0 (localenv_cons_abs typed_test_context_wf declaration) (wf_sort_type0 Σ))).
+Qed.
+
+Lemma established_variables_not_convertible :
+  ∥ cumulSpec0 typing Σ typed_test_context Conv (tRel 0) (tRel 1) (tSort Sort.type0) ∥ -> False.
+Proof.
+  intro converted.
+  pose proof ((isconv_term_view_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    (sq typed_test_left) (sq typed_test_right) (sq typed_test_sorted)).2 converted) as accepted.
+  change (false = true) in accepted. discriminate.
+Qed.
+
+(** This uses the actual recursive evaluator and the proved product step.
+    The domain rejection makes codomain typing transport unnecessary. *)
+Example established_product_step_rejects_distinct_domains :
+  template_verdict Σ typed_test_context (tSort typed_test_product_sort)
+    (typed_test_product 0) (typed_test_product 1) false.
+Proof.
+  pose proof (left := typed_test_product_typed 0 typed_test_left).
+  pose proof (right := typed_test_product_typed 1 typed_test_right).
+  refine (template_compare_step_products_correct wfΣ hInj hNorm []
+    (template_constraint_universes Σ)
+    (template_whnf [] (template_constraint_universes Σ) 2)
+    (template_sort [] (template_constraint_universes Σ) 2)
+    (template_infer [] (template_constraint_universes Σ) 2)
+    (template_compare_with 2 (template_compare_worker [] (template_constraint_universes Σ) 2))
+    (template_compare_neutral [] (template_constraint_universes Σ) 2)
+    (assigned := typed_test_product_sort) left right _ _ _ _ _
+    (Sort.super typed_test_product_sort) _).
+  - reflexivity.
+  - reflexivity.
+  - reflexivity.
+  - intros read_sa read answer computed.
+    change (Some Sort.type0 = Some read_sa) in read. injection read as <-.
+    change (Some false = Some answer) in computed.
+    injection computed as <-. split; [discriminate|].
+    intro converted. exfalso. exact (established_variables_not_convertible converted).
+  - intros annots impossible. exact (False_rect _ (established_variables_not_convertible impossible)).
+  - reflexivity.
+Qed.
+
+Example established_product_worker_rejects_distinct_domains :
+  template_compare_worker [] (template_constraint_universes Σ) 3 (trans_local typed_test_context)
+    (trans (tSort typed_test_product_sort)) (Sort.super typed_test_product_sort)
+    (trans (typed_test_product 0)) (trans (typed_test_product 1)) = Some false.
+Proof. reflexivity. Qed.
+
+Definition typed_test_arrow :=
+  tProd typed_test_name (Sort.super Sort.type0) (Sort.super Sort.type0)
+    (tSort Sort.type0) (tSort Sort.type0).
+Definition typed_test_arrow_sort := Sort.sort_of_product (Sort.super Sort.type0) (Sort.super Sort.type0).
+Definition typed_test_function_decl := vass typed_test_name typed_test_arrow_sort typed_test_arrow.
+Definition typed_test_function_context := [typed_test_function_decl; typed_test_function_decl].
+
+Lemma typed_test_arrow_sorted Γ (wfΓ : wf_local Σ Γ) :
+  typing Σ Γ typed_test_arrow (tSort typed_test_arrow_sort).
+Proof.
+  exact (type_Prod Σ Γ typed_test_name (tSort Sort.type0) (tSort Sort.type0)
+    (Sort.super Sort.type0) (Sort.super Sort.type0) (typed_test_domain Γ wfΓ)
+    (type_Sort Σ _ Sort.type0 (typed_test_extend Γ wfΓ) (wf_sort_type0 Σ))).
+Qed.
+
+Lemma typed_test_function_extend Γ : wf_local Σ Γ -> wf_local Σ (typed_test_function_decl :: Γ).
+Proof.
+  intro wfΓ. constructor; [exact wfΓ|].
+  split; [exact tt|]. exists typed_test_arrow_sort.
+  split; [exact (typed_test_arrow_sorted Γ wfΓ)|]. now split.
+Qed.
+
+Lemma typed_test_function_context_wf : wf_local Σ typed_test_function_context.
+Proof. apply typed_test_function_extend. apply typed_test_function_extend. constructor. Qed.
+
+Definition typed_test_function_left : typing Σ typed_test_function_context (tRel 0) typed_test_arrow :=
+  type_Rel Σ _ 0 typed_test_function_decl typed_test_function_context_wf eq_refl.
+Definition typed_test_function_right : typing Σ typed_test_function_context (tRel 1) typed_test_arrow :=
+  type_Rel Σ _ 1 typed_test_function_decl typed_test_function_context_wf eq_refl.
+Definition typed_test_function_sorted := typed_test_arrow_sorted _ typed_test_function_context_wf.
+Definition typed_test_eta_body index :=
+  tApp typed_test_name (Sort.super Sort.type0) (Sort.super Sort.type0)
+    (tSort Sort.type0) (tSort Sort.type0) (tRel (S index)) (tRel 0).
+
+Definition typed_test_eta_body_left :
+  typing Σ (typed_test_decl :: typed_test_function_context) (typed_test_eta_body 0) (tSort Sort.type0) :=
+  ComputationalComparison.comp_eta_expansion_typing wfΣ typed_test_function_sorted typed_test_function_left.
+Definition typed_test_eta_body_right :
+  typing Σ (typed_test_decl :: typed_test_function_context) (typed_test_eta_body 1) (tSort Sort.type0) :=
+  ComputationalComparison.comp_eta_expansion_typing wfΣ typed_test_function_sorted typed_test_function_right.
+Definition typed_test_eta_codomain :
+  typing Σ (typed_test_decl :: typed_test_function_context) (tSort Sort.type0) (tSort (Sort.super Sort.type0)) :=
+  type_Sort Σ _ Sort.type0 (typed_test_extend _ typed_test_function_context_wf) (wf_sort_type0 Σ).
+
+Lemma established_eta_bodies_not_convertible :
+  ∥ cumulSpec0 typing Σ (typed_test_decl :: typed_test_function_context) Conv
+      (typed_test_eta_body 0) (typed_test_eta_body 1) (tSort Sort.type0) ∥ -> False.
+Proof.
+  intro converted.
+  pose proof ((isconv_term_view_iff (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    (sq typed_test_eta_body_left) (sq typed_test_eta_body_right) (sq typed_test_eta_codomain)).2 converted) as accepted.
+  change (false = true) in accepted. discriminate.
+Qed.
+
+Example established_eta_step_rejects_distinct_functions :
+  template_verdict Σ typed_test_function_context typed_test_arrow (tRel 0) (tRel 1) false.
+Proof.
+  refine (template_compare_step_eta_correct wfΣ [] (template_constraint_universes Σ)
+    (template_whnf [] (template_constraint_universes Σ) 3)
+    (template_sort [] (template_constraint_universes Σ) 3)
+    (template_infer [] (template_constraint_universes Σ) 3)
+    (template_compare_with 3 (template_compare_worker [] (template_constraint_universes Σ) 3))
+    (template_compare_neutral [] (template_constraint_universes Σ) 3)
+    typed_test_function_left (sq typed_test_function_sorted)
+    (sq typed_test_function_left) (sq typed_test_function_right) _ _ typed_test_arrow_sort _).
+  - reflexivity.
+  - intros read_sb read answer computed.
+    change (Some (Sort.super Sort.type0) = Some read_sb) in read. injection read as <-.
+    change (Some false = Some answer) in computed.
+    injection computed as <-. split; [discriminate|].
+    intro converted. exfalso. exact (established_eta_bodies_not_convertible converted).
+  - reflexivity.
+Qed.
+
+Example established_eta_checker_rejects_distinct_functions :
+  isconv_template_direct [] (template_constraint_universes Σ) 4 (trans_local typed_test_function_context)
+    (trans typed_test_arrow) typed_test_arrow_sort (trans (tRel 0)) (trans (tRel 1)) = Some false.
+Proof. reflexivity. Qed.
+
+Example established_eta_checker_agrees_with_certified :
+  isconv_template_direct [] (template_constraint_universes Σ) 4 (trans_local typed_test_function_context)
+    (trans typed_test_arrow) typed_test_arrow_sort (trans (tRel 0)) (trans (tRel 1)) =
+  Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    (sq typed_test_function_left) (sq typed_test_function_right) (sq typed_test_function_sorted))).
+Proof.
+  pose proof ((proj1 (template_verdict_certified (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    (sq typed_test_function_left) (sq typed_test_function_right) (sq typed_test_function_sorted)))
+    established_eta_step_rejects_distinct_functions) as correct.
+  rw -correct. reflexivity.
+Qed.
+
+Example established_product_checker_agrees_with_certified :
+  let left := typed_test_product_typed 0 typed_test_left in
+  let right := typed_test_product_typed 1 typed_test_right in
+  let sorted := type_Sort Σ typed_test_context typed_test_product_sort typed_test_context_wf
+    (typing_wf_sort wfΣ left) in
+  isconv_template_direct [] (template_constraint_universes Σ) 3 (trans_local typed_test_context)
+    (trans (tSort typed_test_product_sort)) (Sort.super typed_test_product_sort)
+    (trans (typed_test_product 0)) (trans (typed_test_product 1)) =
+  Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    (sq left) (sq right) (sq sorted))).
+Proof.
+  intros left right sorted.
+  pose proof ((proj1 (template_verdict_certified (sq wfΣ) (sq hInj) (sq hNorm) (sq hComparison)
+    (sq left) (sq right) (sq sorted))) established_product_step_rejects_distinct_domains) as correct.
+  rw -correct. reflexivity.
 Qed.
 
 End Typings.
