@@ -179,3 +179,40 @@ Proof.
   - exists (S bound). intros [|fuel] enough; [lia|].
     eapply template_syntax_equal_step_left; [exact step|]. apply ih. lia.
 Qed.
+
+Lemma template_syntax_equal_step_right fuel t u u' :
+  template_surface_step t = None -> template_surface_step u = Some u' ->
+  TemplateSyntacticComparison.template_syntax_equal fuel t u' = true ->
+  TemplateSyntacticComparison.template_syntax_equal (S fuel) t u = true.
+Proof.
+  intros stopped stepped agrees.
+  cbn [TemplateSyntacticComparison.template_syntax_equal].
+  destruct (eqb_template_term t u); [reflexivity|]. now rw stopped stepped.
+Qed.
+
+Lemma template_surface_steps_accepted_right raw result
+  (steps : template_surface_steps raw result) (stopped : template_surface_step result = None) :
+  {bound : nat & forall fuel, bound <= fuel ->
+    TemplateSyntacticComparison.template_syntax_equal fuel result raw = true}.
+Proof.
+  induction steps as [raw|raw middle result step steps ih].
+  - exists 0. intros fuel enough. apply template_syntax_equal_refl.
+  - destruct (ih stopped) as [bound complete].
+    exists (S bound). intros [|fuel] enough; [lia|].
+    eapply template_syntax_equal_step_right; [exact stopped|exact step|]. apply complete; lia.
+Qed.
+
+(** Left-prioritized reduction needs a common endpoint with no further
+    surface step. No symmetry or monotonicity of the evaluator is assumed. *)
+Theorem template_surface_join_accepted raw other result
+  (left : template_surface_steps raw result) (right : template_surface_steps other result)
+  (stopped : template_surface_step result = None) :
+  {bound : nat & forall fuel, bound <= fuel ->
+    TemplateSyntacticComparison.template_syntax_equal fuel raw other = true}.
+Proof.
+  induction left as [raw|raw middle result step steps ih].
+  - exact (template_surface_steps_accepted_right _ _ right stopped).
+  - destruct (ih right stopped) as [bound complete].
+    exists (S bound). intros [|fuel] enough; [lia|].
+    eapply template_syntax_equal_step_left; [exact step|]. apply complete; lia.
+Qed.

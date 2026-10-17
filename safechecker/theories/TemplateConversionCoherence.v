@@ -16,7 +16,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateAnnotationRecovery
   TemplateFixpointCompleteness TemplateMetadataCompleteness
   PCUICSafeConversionComplete TemplateConversion TemplateSyntaxEquality
-  TemplateConversionCorrectness.
+  TemplateConversionCorrectness TemplateConversionReduction.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -154,6 +154,51 @@ Theorem template_equal_erasure_agrees declarations universes fuel {Γ t u A s}
 Proof.
   rw (certified_view_equal_erasure ht hu hAs erased).
   rw -erased. apply template_compare_reflexive.
+Qed.
+
+(** Both sources may take different numbers of contractions and reach
+    different annotations of the same raw endpoint. *)
+Theorem template_surface_join_conversion {Γ t u A s raw}
+  (ht : typing Σ Γ t A) (hu : typing Σ Γ u A)
+  (hAs : typing Σ Γ A (tSort s))
+  (left : template_surface_steps (trans t) raw)
+  (right : template_surface_steps (trans u) raw) :
+  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Proof.
+  destruct (template_surface_steps_sound wfΣ hInj _ _ left _ _ _ ht eq_refl)
+    as [t' [erased_t converted_t]].
+  destruct (template_surface_steps_sound wfΣ hInj _ _ right _ _ _ hu eq_refl)
+    as [u' [erased_u converted_u]].
+  destruct (typed_erasure_conversion
+    (cumul_typing wfΣ _ Conv _ _ _ converted_t).2
+    (cumul_typing wfΣ _ Conv _ _ _ converted_u).2 hAs
+    (eq_trans erased_t (eq_sym erased_u))) as [middle].
+  pose proof (closed := typing_closed_context (wfΣ := wfΣ) ht).
+  apply sq. eapply cumul_Trans; [exact closed|exact converted_t|].
+  eapply cumul_Trans; [exact closed|exact middle|now apply cumul_Sym].
+Qed.
+
+Theorem template_surface_join_agrees declarations universes {Γ t u A s raw}
+  (ht : ∥ typing Σ Γ t A ∥) (hu : ∥ typing Σ Γ u A ∥)
+  (hAs : ∥ typing Σ Γ A (tSort s) ∥)
+  (left : template_surface_steps (trans t) raw)
+  (right : template_surface_steps (trans u) raw)
+  (stopped : template_surface_step raw = None) :
+  eventually (fun fuel =>
+    isconv_template_direct declarations universes fuel (trans_local Γ)
+      (trans A) s (trans t) (trans u) =
+    Some (conversion_answer (isconv_term_view (sq wfΣ) (sq hInj) (sq hNorm)
+      (sq hComparison) ht hu hAs))).
+Proof.
+  assert (certified : conversion_answer (isconv_term_view (sq wfΣ) (sq hInj)
+      (sq hNorm) (sq hComparison) ht hu hAs) = true).
+  { apply isconv_term_view_iff.
+    destruct ht as [ht], hu as [hu], hAs as [hAs].
+    exact (template_surface_join_conversion ht hu hAs left right). }
+  destruct (template_surface_join_accepted _ _ _ left right stopped) as [bound complete].
+  exists bound. intros fuel enough. rw certified.
+  unfold isconv_template_direct, template_compare, template_compare_with.
+  now rw (complete fuel enough).
 Qed.
 
 End Coherence.

@@ -10,8 +10,8 @@ From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import PCUICSafeConversionComplete
   TemplateConversion TemplateConversionCorrectness TemplateConversionVariables
-  TemplateConversionInference TemplateConversionInferenceSoundness TemplateConversionReduction TemplateMetadataCompleteness.
-From Stdlib Require Import ssreflect ssrbool.
+  TemplateConversionInference TemplateConversionInferenceSoundness TemplateConversionReduction TemplateConversionHeadReduction TemplateMetadataCompleteness.
+From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
 
@@ -254,5 +254,53 @@ Example established_two_beta_steps_are_accepted :
     (trans_local typed_test_context) (trans (tSort Sort.type0)) (Sort.super Sort.type0)
     (trans typed_test_two_beta) (trans (tRel 0)) = Some true.
 Proof. reflexivity. Qed.
+
+Definition typed_test_alias_decl :=
+  vass typed_test_name (Sort.super Sort.type0) typed_test_cached_codomain.
+Definition typed_test_alias_context := typed_test_alias_decl :: typed_test_context.
+
+Lemma typed_test_alias_context_wf : wf_local Σ typed_test_alias_context.
+Proof.
+  constructor; [exact typed_test_context_wf|].
+  split; [exact tt|]. exists (Sort.super Sort.type0). split.
+  - exact (cumul_typing wfΣ _ Conv _ _ _
+      (typed_test_cached_codomain_conversion _ typed_test_context_wf)).1.
+  - now split.
+Qed.
+
+Definition typed_test_alias_variable :
+  typing Σ typed_test_alias_context (tRel 0) typed_test_cached_codomain :=
+  type_Rel Σ typed_test_alias_context 0 typed_test_alias_decl typed_test_alias_context_wf eq_refl.
+
+Definition typed_test_alias_head_steps :
+  template_head_contractions Σ typed_test_alias_context typed_test_cached_codomain (tSort Sort.type0).
+Proof. econstructor; [apply template_head_zeta|constructor]. Defined.
+
+(** The reader actually returns a let-expression as the variable's type.
+    Its sort is obtained by reducing that type, with a bound for every
+    larger budget and no assumed sort-reader completeness. *)
+Example established_alias_sort_reader_complete declarations
+  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations) :
+  template_sort_complete Σ declarations (template_constraint_universes Σ)
+    typed_test_alias_context (tRel 0).
+Proof.
+  apply (template_sort_reader_from_head_contractions wfΣ hInj translated
+    (template_constraint_universes Σ) typed_test_alias_variable typed_test_alias_head_steps).
+  exists 1. intros [|fuel] enough; [lia|]. reflexivity.
+Qed.
+
+Definition typed_test_two_beta_head_steps :
+  template_head_contractions Σ typed_test_context typed_test_two_beta (tRel 0).
+Proof.
+  econstructor; [apply template_head_beta|].
+  econstructor; [apply template_head_beta|constructor].
+Defined.
+
+Example established_two_beta_head_steps_preserve_type :
+  cumulSpec0 typing Σ typed_test_context Conv typed_test_two_beta (tRel 0) (tSort Sort.type0).
+Proof.
+  exact (template_head_contractions_sound wfΣ hInj typed_test_two_beta_head_steps
+    _ typed_test_two_beta_typed).
+Qed.
 
 End Typings.

@@ -152,7 +152,20 @@ results are proved without admitting a general simulation theorem:
   trace from an erased well-typed source has a typed source witness
   declaratively convertible to the input. The syntactic shortcut accepts
   each such forward trace at a sufficient budget. This does not assert
-  soundness of every successful structural syntactic comparison.
+  soundness of every successful structural syntactic comparison. Two
+  surface traces reaching a common endpoint with no further surface step
+  are accepted at every sufficiently large budget.
+- [`TemplateConversionHeadReduction.v`](TemplateConversionHeadReduction.v)
+  proves preservation of typing and conversion for chains of local-definition,
+  constant, zeta and beta head contractions. A finite chain gives a uniform
+  budget for the direct head evaluator. Sort and application reading use both
+  parts of this result to discharge their exposure premises.
+- [`TemplateConversionCase.v`](TemplateConversionCase.v) proves that the
+  direct index context and motive substitution agree with PCUIC, including
+  parameter and index lets. The computed motive is convertible to the
+  kernel's annotated case result. Case reader completeness is established
+  when the inferred scrutinee type exposes the expected instance and indices;
+  transporting from convertible exposed indices remains to be proved.
 - [`TemplateConversionCorrectness.v`](TemplateConversionCorrectness.v) proves
   agreement with the certified checker for reflexivity, SProp irrelevance,
   single beta/zeta contractions and sort comparisons. Beta permits differing
@@ -174,12 +187,16 @@ results are proved without admitting a general simulation theorem:
   simulation is instantiated on that input with a computed product witness.
   The cached lambda also satisfies the fixed-type completeness invariant.
   A constructed source with two successive beta contractions exercises the
-  general surface-trace preservation theorem.
+  general surface-trace preservation theorem. A variable whose inferred
+  type is a let-expression exercises sort-reader completeness using an actual
+  source contraction trace.
 - [`TemplateConversionCoherence.v`](TemplateConversionCoherence.v) proves that
   well-typed sources with the same erasure are convertible at their common
   type, and that replacing either source by another well-typed annotation of
   the same raw term preserves the certified verdict. Its common-reconstruction
-  theorem also permits different assigned types, and retyping transfers an
+  theorem also permits different assigned types. Surface-joinable inputs
+  agree with the certified checker at every sufficiently large budget.
+  Retyping transfers an
   assigned type from either source to the other. The proof uses existing
   annotation-recovery completeness, so it inherits that theorem's guard
   decision and recursive-check compatibility hypotheses. Recovery runs only

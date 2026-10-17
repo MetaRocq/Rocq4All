@@ -153,3 +153,6 @@ theories/TemplateConversionTelescope.v
 theories/TemplateConversionBlock.v
 theories/TemplateConversionReduction.v
 theories/TemplateConversionGlobalSoundness.v
+
+theories/TemplateConversionHeadReduction.v
+theories/TemplateConversionCase.v
