@@ -168,11 +168,13 @@ kernel reduction stops. Extracted code is unaffected.
 ## 7. What next
 
 - **Performance.**
-  - Re-run `safechecker/benchmarks` against the current `isconv_term_view`: the
-    recorded timings predate the totality proof, and an undecided pair can
-    now cost up to three traversals (one-sided, swapped, paired).
-  - Application-spine congruence scaled badly in those timings (0.036, 0.431
-    and 6.931 seconds at 8, 16 and 32 arguments; 64 exceeded 20 seconds).
+  - Application-spine congruence is still the steepest curve in
+    `safechecker/benchmarks` (re-run on 2026-10-17): 0.119, 1.02 and 6.34
+    seconds at 32, 64 and 128 arguments, and over 20 seconds at 256. That is
+    much better than the 6.931 seconds at 32 measured before the totality
+    proof, but it still grows about sixfold per doubling.
+  - No benchmark yet exercises an undecided pair, which can cost up to three
+    traversals (one-sided, swapped, paired).
   - Each contraction rebuilds the whole term for its certificate.
   - Application annotations could be derived from telescopes instead of being
     rebuilt.
