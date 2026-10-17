@@ -181,9 +181,17 @@ results are proved without admitting a general simulation theorem:
   branches. Product domains may initially inhabit different universe sorts;
   a codomain comparison is justified after domain acceptance. The rules
   transfer verdicts across assigned types and connect them to the certified
-  checker's answer. Recursive callback specifications are induction premises;
-  the general mutual simulation must still establish them. Eta fuel bounds
-  compose from the bounds of its recursive calls.
+  checker's answer. Inferred-type comparisons establish agreement of both
+  types before comparing their inhabitants, including proofs in SProp.
+  Recursive blocks compare all declaration types before their bodies. The
+  block proof transports right-hand bodies into the left recursive context
+  and derives agreement of erased sort annotations. The fix/cofix head rules
+  obtain block typings from the input typings and cover the syntactic shortcut
+  as well as the recursive worker. Recursive callback specifications are
+  induction premises; the general mutual simulation must still establish them.
+  Fuel bounds compose for eta, lists and recursive blocks. Rejected prefixes
+  need no bounds for skipped comparisons, and the recursive-head shortcut
+  preserves the eventual block verdict.
 - [`TemplateConversionTypedTests.v`](TemplateConversionTypedTests.v) constructs
   source typing derivations for a beta-redex and distinct type variables,
   then instantiates the agreement theorems. Their input typings are derived,
@@ -200,6 +208,11 @@ results are proved without admitting a general simulation theorem:
   source contraction trace. Constructed product and function inputs exercise
   the recursive evaluator's rejection branches and instantiate the proved
   comparison steps, including agreement with the certified checker.
+- [`TemplateConversionIndexedProofTests.v`](TemplateConversionIndexedProofTests.v)
+  checks a quoted environment and constructs typing certificates for indexed
+  SProp transports. Both checkers reject transports with different proof types
+  and accept distinct proofs of the same type. Comparing just the inhabitants
+  using the left proof type would incorrectly accept the different-index pair.
 - [`TemplateConversionCoherence.v`](TemplateConversionCoherence.v) proves that
   well-typed sources with the same erasure are convertible at their common
   type, and that replacing either source by another well-typed annotation of
@@ -219,8 +232,8 @@ results are proved without admitting a general simulation theorem:
 
 A general theorem relating **every** direct verdict to `cumulSpec0` is not yet
 proved. It needs simulation of the bare type reader, head reduction (including
-singleton guards) and the remaining comparison families. The eta and product
-step rules are proved, but their recursive hypotheses are not yet established
+singleton guards) and the remaining comparison families. The eta, product and
+fix/cofix step rules are proved, but their recursive hypotheses are not yet established
 for the whole algorithm. Eventual completeness must
 also give a sufficient budget from logical normalization. None of those open
 obligations is assumed as a new axiom or advertised as a proved contract.
