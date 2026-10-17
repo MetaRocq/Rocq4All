@@ -168,11 +168,13 @@ kernel reduction stops. Extracted code is unaffected.
 ## 7. What next
 
 - **Performance.**
-  - Application-spine congruence is still the steepest curve in
-    `safechecker/benchmarks` (re-run on 2026-10-17): 0.119, 1.02 and 6.34
-    seconds at 32, 64 and 128 arguments, and over 20 seconds at 256. That is
-    much better than the 6.931 seconds at 32 measured before the totality
-    proof, but it still grows about sixfold per doubling.
+  - Application-spine congruence used to be the steepest curve in
+    `safechecker/benchmarks`. The cause was `eqb_term` joining its field
+    comparisons with `andb`, which `vm_compute` evaluates strictly, so every
+    equality test at every level walked the whole term. With each conjunction
+    written as an `if`, 128 arguments take 0.091 seconds instead of 6.34, and
+    512 take 1.28. Other boolean equalities written with `andb` may have the
+    same cost under `vm_compute`; they have not been checked.
   - No benchmark yet exercises an undecided pair, which can cost up to three
     traversals (one-sided, swapped, paired).
   - Each contraction rebuilds the whole term for its certificate.
