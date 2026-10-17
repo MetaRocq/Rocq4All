@@ -70,11 +70,22 @@ Definition template_constructor_type ind inst md cd :=
 Definition template_fix_context (ds : B.mfixpoint T.term) : E.context :=
  List.rev (mapi (fun k d => E.vass d.(B.dname) (T.lift k 0 d.(B.dtype))) ds).
 
-Fixpoint template_compare_list (compare : T.term -> T.term -> option bool) xs ys :=
+Fixpoint template_compare_list {X : Type} (compare : X -> X -> option bool) (xs ys : list X) :=
  match xs,ys with
  | [],[] => Some true
  | x::xs,y::ys => compare x y &&? template_compare_list compare xs ys
  | _,_ => Some false end.
+
+(** The entire type pass precedes the body pass. Its acceptance justifies
+    transporting the right bodies into the left recursive context. *)
+Definition template_compare_block
+ (compare_type compare_body : T.term -> T.term -> option bool)
+ (ds es : B.mfixpoint T.term) : option bool :=
+ template_compare_list (fun d e =>
+   if Nat.eqb d.(B.rarg) e.(B.rarg) &&
+       eqb d.(B.dname).(binder_relevance) e.(B.dname).(binder_relevance) then
+     compare_type d.(B.dtype) e.(B.dtype) else Some false) ds es &&?
+ template_compare_list (fun d e => compare_body d.(B.dbody) e.(B.dbody)) ds es.
 
 (** Declaration contexts keep let-bindings. Substitutions materialize them
     from the preceding arguments, so neither iota nor predicate application
@@ -268,6 +279,18 @@ Definition template_compare_with fuel
  Γ A s t u : option bool :=
  if template_syntax_equal fuel t u then Some true else
  if Sort.is_sprop s then Some true else later Γ A s t u.
+
+(** Inferring the left type alone does not justify proof irrelevance for
+    the right input: indexed scrutinees may inhabit different propositions.
+    Type agreement is checked before comparing their inhabitants. *)
+Definition template_compare_typed fuel
+ (infer : E.context -> T.term -> option T.term)
+ (sort_of : E.context -> T.term -> option sort)
+ (compare : E.context -> T.term -> sort -> T.term -> T.term -> option bool)
+ Γ t u : option bool :=
+ if template_syntax_equal fuel t u then Some true else
+ let* A := infer Γ t in let* s := sort_of Γ A in let* B := infer Γ u in
+ compare Γ (T.tSort s) (Sort.super s) A B &&? compare Γ A s t u.
 
 Section Algorithm.
 Context (Σ : E.global_declarations) (universes : template_universe_comparison).
@@ -526,10 +549,7 @@ with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {stru
  | 0 => None
  | S n =>
    let compare := template_compare_with n (template_compare_worker n) in
-   let compare_typed := fun Γ x y =>
-     if template_syntax_equal n x y then Some true else
-     let* A := template_infer n Γ x in let* s := template_sort n Γ A in
-     compare Γ A s x y in
+   let compare_typed := template_compare_typed n (template_infer n) (template_sort n) compare in
    match t,u with
    | T.tRel k,T.tRel l => Some (Nat.eqb k l)
    | T.tConst c inst,T.tConst c' inst' =>
@@ -573,14 +593,7 @@ with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {stru
    | T.tFix ds k,T.tFix es l | T.tCoFix ds k,T.tCoFix es l =>
      if Nat.eqb k l then
        let bodyΓ := template_fix_context ds ++ Γ in
-       let fix definitions xs ys := match xs,ys with
-        | [],[] => Some true
-        | d::xs,e::ys =>
-          if Nat.eqb d.(B.rarg) e.(B.rarg) && eqb d.(B.dname).(binder_relevance) e.(B.dname).(binder_relevance) then
-            compare_typed Γ d.(B.dtype) e.(B.dtype) &&?
-            compare_typed bodyΓ d.(B.dbody) e.(B.dbody) &&? definitions xs ys
-          else Some false
-        | _,_ => Some false end in definitions ds es
+       template_compare_block (compare_typed Γ) (compare_typed bodyΓ) ds es
      else Some false
    | T.tLambda _ _ _,_ | _,T.tLambda _ _ _
    | T.tCast _ _ _,_ | _,T.tCast _ _ _
