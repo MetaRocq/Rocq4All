@@ -35,16 +35,16 @@ these examples do not measure every checker path or total build time.
 
 ## Local results
 
-Two runs on 2026-10-17 in `rocq-dev`, at commit `c4406a49`, in VM evaluation
-seconds. The runs agreed to within 0.01 seconds; the table shows the first.
+One run on 2026-10-17 in `rocq-dev`, after `eqb_term` was made to stop at
+the first differing field (see below), in VM evaluation seconds:
 
 | Workload | Sizes | Seconds |
 | --- | --- | --- |
-| Application congruence | 8 / 16 / 32 arguments | 0.030 / 0.019 / 0.119 |
+| Application congruence | 8 / 16 / 32 arguments | 0.027 / 0.003 / 0.009 |
 | Product refutation | 16 / 32 / 64 products | 0.005 / 0.012 / 0.034 |
-| Guarded fixpoint arguments | 8 / 16 / 32 applications | 0.018 / 0.113 / 0.724 |
-| Cofixpoint observations | 8 / 16 / 32 tails | 0.001 / 0.008 / 0.031 |
-| Deep comparator, concrete backend | 8 / 16 / 32 beta steps | 0.102 / 0.178 / 2.323 |
+| Guarded fixpoint arguments | 8 / 16 / 32 applications | 0.166 / 0.100 / 0.748 |
+| Cofixpoint observations | 8 / 16 / 32 tails | 0.001 / 0.006 / 0.034 |
+| Deep comparator, concrete backend | 8 / 16 / 32 beta steps | 0.103 / 0.349 / 2.321 |
 | View checker | 8 / 16 / 32 beta steps | rounded to zero at the displayed precision |
 
 All 18 cases returned the expected verdict. Separate probes, outside the
@@ -52,19 +52,38 @@ default suite, with the same 20-second limit:
 
 | Workload | Sizes | Seconds |
 | --- | --- | --- |
-| Application congruence | 64 / 128 / 256 arguments | 1.02 / 6.34 / over 20 |
+| Application congruence | 64 / 128 / 256 / 512 arguments | 0.053 / 0.091 / 0.326 / 1.28 |
 | Deep comparator, concrete backend | 64 beta steps | over 20 |
 | View checker | 64 / 128 / 256 beta steps | 0.027 / 0.003 / 0.013 |
 
-Compared with the run of 2026-10-15, before the totality proof and the
-attempt-based drivers, application congruence at 32 arguments went from
-6.931 to 0.119 seconds, and 64 arguments now finish in about a second
-instead of exceeding the limit. It still grows roughly sixfold per doubling
-from 32 arguments on, so the spine remains the steepest curve in the suite.
-Product refutation, guarded fixpoints and cofixpoint observations are within
-a few milliseconds of the earlier run. The deep comparator is 0.102 / 0.178 /
-2.323 seconds against 0.113 / 0.246 / 1.612 then; it is no longer what the
-checker runs, and the difference at 32 steps was not investigated. None of
-these workloads targets the worst case of up to three traversals
-(one-sided, swapped, paired) for a pair the first pass leaves undecided.
-These examples do not establish an asymptotic bound.
+### Application spines and `eqb_term`
+
+Earlier the same day, before the change, application congruence took
+0.119 / 1.02 / 6.34 seconds at 32 / 64 / 128 arguments and exceeded the
+limit at 256. (On 2026-10-15, before the totality proof and the
+attempt-based drivers, it was 6.931 seconds at 32.)
+
+The cost came from term equality, not from the comparison itself. The
+checker tests the two sides with `eq_dec` at each level of the spine, and
+`eqb_term` joined its field comparisons with `andb`. `vm_compute` evaluates
+both arguments of `andb` before the call, so each test walked the whole
+remaining term even when the first field, here the stored binder name,
+already differed. That made the descent quadratic in the size of the term.
+`eqb_term` in `pcuic/theories/Syntax/PCUICReflect.v` now writes each
+conjunction as `if a then b else false`, which is definitionally the same
+function but stops at the first difference. A standalone probe shows the
+effect: comparing two full binary trees of depth 22 that differ only at the
+root takes 0.488 seconds with `andb` and 0 seconds with `if`.
+
+Application congruence now grows about fourfold per doubling of the number
+of arguments. That matches the input: each application node of this
+workload stores the remaining function type, so the term itself grows
+quadratically with the number of arguments.
+
+The other groups are unchanged at their largest sizes. Two small cases were
+slower in this single run (guarded fixpoints at 8, 0.018 to 0.166 seconds;
+deep comparator at 16 steps, 0.178 to 0.349 seconds); nothing on their paths
+changed, and they were not re-run. None of these workloads targets the worst
+case of up to three traversals (one-sided, swapped, paired) for a pair the
+first pass leaves undecided. These examples do not establish an asymptotic
+bound.
