@@ -2,14 +2,18 @@
 (** Forward weak-head evaluation with bounds on the actual recursive calls. *)
 From MetaRocq.Utils Require Import utils.
 From MetaRocq.Common Require Import config BasicAst Universes.
-From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases.
+From MetaRocq.PCUIC Require Import PCUICAst PCUICAstUtils PCUICTyping PCUICCases
+ PCUICAnnotatedTypingBoundary PCUICLiftSubst PCUICAlphaAdmissible
+ PCUICAnnotatedCumulTyping PCUICSubstitution.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalCertificate PCUICNormalInjectivity.
 From MetaRocq.Template Require Ast AstUtils.
 From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
  TemplateConversionContexts TemplateConversionVariables TemplateConversionEnvironment
  TemplateConversionCase TemplateConversionSpine TemplateConversionHeadReduction
- TemplateConversionTypeHeadShape TemplateMetadataCompleteness TemplateConversionApplication.
+ TemplateConversionTypeHeadShape TemplateMetadataCompleteness TemplateConversionApplication
+ TemplateConversionGlobalSoundness TemplateConversionInferenceSoundness
+ TemplateConversionInference TemplateConversionTelescope.
 From Stdlib Require Import ssreflect ssrbool Lia.
 Set Default Goal Selector "!".
 Local Open Scope type_scope.
@@ -373,3 +377,194 @@ Proof.
    unfolded selected neutral read sort_read exposed).
 Qed.
 End TypedRecursiveHeads.
+
+(** These blocked fixpoints need no global type-head progress premise. *)
+Section InductiveRecursiveArgument.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+ {declarations : Ast.Env.global_declarations}
+ (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+ (universes : template_universe_comparison).
+
+Lemma template_stuck_fix_inductive_progress Γ ds idx args narg body a ind u params
+ (unfolded : unfold_fix ds idx = Some (narg, body))
+ (selected : nth_error args narg = Some a)
+ (argument : typing Σ Γ a.(aa_arg) (tInd ind u params))
+ (neutral : C.whne Σ Γ a.(aa_arg))
+ (read : eventually (fun fuel => template_infer declarations universes fuel (trans_local Γ)
+   (trans a.(aa_arg)) = Some (trans (tInd ind u params))))
+ (exposed : eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
+   (trans a.(aa_arg)) = Some (trans a.(aa_arg)))) :
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
+   (trans (mkApps (tFix ds idx) args)) = Some (trans (mkApps (tFix ds idx) args))).
+Proof.
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) argument) as [s sorted].
+ destruct (template_inductive_sort_complete wfΣ translated universes sorted)
+   as [r [sortedR sort_read]].
+ exact (template_stuck_fix_eventually universes Γ ds idx args narg body a
+   (tInd ind u params) r unfolded selected neutral read sort_read exposed).
+Qed.
+
+Lemma template_variable_fix_progress Γ ds idx args narg body a i d ind u params
+ (unfolded : unfold_fix ds idx = Some (narg, body))
+ (selected : nth_error args narg = Some a) (source : a.(aa_arg) = tRel i)
+ (context : nth_error Γ i = Some d) (assumption : d.(decl_body) = None)
+ (domain : d.(decl_type) = tInd ind u params) (wfΓ : wf_local Σ Γ) :
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
+   (trans (mkApps (tFix ds idx) args)) = Some (trans (mkApps (tFix ds idx) args))).
+Proof.
+ pose proof (typed := type_Rel Σ Γ i d wfΓ context).
+ rw domain in typed. cbn [lift] in typed.
+ assert (argument : typing Σ Γ a.(aa_arg) (tInd ind u (map (lift (S i) 0) params))).
+ { now rw source. }
+ assert (neutral : C.whne Σ Γ a.(aa_arg)).
+ { rw source. apply C.dn_whne_rel. now rw context /= assumption. }
+ apply (template_stuck_fix_inductive_progress Γ ds idx args narg body a ind u
+   (map (lift (S i) 0) params) unfolded selected argument neutral).
+ - exists 1. intros [|fuel] enough; [lia|]. rw source.
+   pose proof (computed := template_infer_trans_rel declarations universes fuel Γ i d context).
+   now rw domain in computed.
+ - exists 1. intros [|fuel] enough; [lia|]. rw source.
+   exact (template_whnf_trans_assumption declarations universes fuel Γ i d context assumption).
+Qed.
+End InductiveRecursiveArgument.
+
+(** Constructor dispatch computes its relevance from the declaration. *)
+Section SortLetHeads.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Lemma template_sort_let_contractions t : template_type_head_shape false t = true ->
+ forall σ Γ, {r : sort & template_head_contractions Σ Γ (subst0 σ t) (tSort r)}.
+Proof.
+ induction t; intro shape; cbn [template_type_head_shape] in shape; try discriminate shape;
+   intros σ Γ.
+ - eexists. apply template_head_done.
+ - destruct (IHt3 shape (subst0 σ t1 :: σ) Γ) as [r steps].
+   exists r. cbn [subst0 subst].
+   eapply template_head_next; [apply template_head_zeta|].
+   change (template_head_contractions Σ Γ ((subst σ 1 t3){0 := subst0 σ t1}) (tSort r)).
+   rw /subst1 -(subst_app_simpl [subst0 σ t1] σ 0). exact steps.
+Qed.
+End SortLetHeads.
+
+Section InductiveLetReaders.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+ (hInj : Property1 Σ) (hNorm : TypingCertificates.DeepNormalizationIn Σ)
+ {declarations : Ast.Env.global_declarations}
+ (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+ (universes : template_universe_comparison).
+
+Lemma template_inductive_let_reader t : forall Γ T, typing Σ Γ t T ->
+ template_type_head_shape true t = true ->
+ {C : term & typing Σ Γ t C * ((template_type_head_shape false C = true) *
+   eventually (fun fuel => template_infer declarations universes fuel (trans_local Γ)
+     (trans t) = Some (trans C)))}.
+Proof.
+ induction t; intros Γ T typed shape; cbn [template_type_head_shape] in shape; try discriminate shape.
+ - destruct (inversion_tLetIn typed) as [sortB [judge [cached body]]].
+   destruct judge as [value [sx [domain [same relevance]]]]. cbn in same. subst sx.
+   destruct (IHt3 _ _ body shape) as [C [inferred [shapeC complete]]].
+   destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sC sortedC].
+   exists (subst0 [t1] C). split.
+   + exact (template_let_retyping wfΣ hInj hNorm domain relevance value cached body sortedC inferred).
+   + split; [now apply template_type_head_shape_subst|].
+     now apply template_infer_let_eventually.
+ - exact (template_inductive_reader_shaped wfΣ translated universes typed).
+Qed.
+
+Lemma template_inductive_let_sort_complete {Γ t T} (typed : typing Σ Γ t T)
+ (shape : template_type_head_shape true t = true) :
+ template_sort_complete Σ declarations universes Γ t.
+Proof.
+ destruct (template_inductive_let_reader t Γ T typed shape) as [C [inferred [shapeC read]]].
+ destruct (template_sort_let_contractions (Σ := Σ) C shapeC [] Γ) as [r steps].
+ rw subst_empty in steps.
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sC sortedC].
+ exact (template_sort_complete_from_reader wfΣ declarations universes Γ t C r sC inferred
+   (template_head_contractions_sound wfΣ hInj steps _ sortedC)
+   read (template_head_contractions_sort wfΣ translated universes steps)).
+Qed.
+
+Lemma template_constructor_reader_with_sort_progress {Γ ind k inst args T}
+ (typed : typing Σ Γ (tConstruct ind k inst args) T) :
+ {C : term & {r : sort & (typing Σ Γ (tConstruct ind k inst args) C * typing Σ Γ C (tSort r)) *
+   (eventually (fun fuel => template_infer declarations universes fuel (trans_local Γ)
+      (trans (tConstruct ind k inst args)) = Some (trans C)) *
+    eventually (fun fuel => template_sort declarations universes fuel (trans_local Γ)
+      (trans C) = Some r))}}.
+Proof.
+ destruct (template_constructor_reader_shaped wfΣ translated universes typed)
+   as [C [inferred [shapeC read]]].
+ destruct (annotated_typing_boundary (wfΣ := wfΣ) inferred) as [sC sortedC].
+ destruct (template_inductive_let_sort_complete sortedC shapeC) as [r [sortedR sort_read]].
+ exists C, r. exact ((inferred, sortedR), (read, sort_read)).
+Qed.
+Lemma template_constructor_argument_reader_with_sort {Γ t T}
+ (constructor : isConstruct_app t = true) (typed : typing Σ Γ t T) :
+ {C : term & {r : sort & (typing Σ Γ t C * typing Σ Γ C (tSort r)) *
+   (eventually (fun fuel => template_infer declarations universes fuel (trans_local Γ)
+      (trans t) = Some (trans C)) *
+    eventually (fun fuel => template_sort declarations universes fuel (trans_local Γ)
+      (trans C) = Some r))}}.
+Proof.
+ destruct t; try discriminate constructor.
+ exact (template_constructor_reader_with_sort_progress typed).
+Qed.
+
+Lemma template_constructor_fix_progress Γ ds idx args narg body a Targ raw
+ (unfolded : unfold_fix ds idx = Some (narg, body))
+ (selected : nth_error args narg = Some a)
+ (constructor : isConstruct_app a.(aa_arg) = true)
+ (argument : typing Σ Γ a.(aa_arg) Targ) (relevant : is_relevant typing Σ Γ Targ) :
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
+   (trans (mkApps body args)) = Some raw) ->
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
+   (trans (mkApps (tFix ds idx) args)) = Some raw).
+Proof.
+ intro continued.
+ destruct (template_constructor_argument_reader_with_sort constructor argument)
+   as [X [s [[inferred sortedX] [read sort_read]]]].
+ destruct relevant as [old_sort [sorted_old relevant]].
+ assert (nonproof : Sort.is_sprop s = false).
+ { rw -(template_assigned_sort_relevance wfΣ hInj hNorm argument inferred sorted_old sortedX).
+   destruct old_sort; try reflexivity. discriminate relevant. }
+ exact (template_constructor_fix_eventually universes Γ ds idx args narg body a X s raw
+   unfolded selected constructor nonproof read sort_read continued).
+Qed.
+
+Lemma template_constructor_irrelevant_fix_progress Γ ds idx args narg body a Targ
+ (unfolded : unfold_fix ds idx = Some (narg, body))
+ (selected : nth_error args narg = Some a)
+ (constructor : isConstruct_app a.(aa_arg) = true)
+ (argument : typing Σ Γ a.(aa_arg) Targ) (irrelevant : is_irrelevant typing Σ Γ Targ) :
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
+   (trans (mkApps (tFix ds idx) args)) = Some (trans (mkApps (tFix ds idx) args))).
+Proof.
+ destruct (template_constructor_argument_reader_with_sort constructor argument)
+   as [X [s [[inferred sortedX] [read sort_read]]]].
+ destruct irrelevant as [old_sort [sorted_old irrelevant]].
+ assert (proof_sort : Sort.is_sprop s = true).
+ { rw -(template_assigned_sort_relevance wfΣ hInj hNorm argument inferred sorted_old sortedX).
+   destruct old_sort; try reflexivity; discriminate irrelevant. }
+ exact (template_irrelevant_fix_eventually universes Γ ds idx args narg body a X s
+   unfolded selected proof_sort read sort_read).
+Qed.
+End InductiveLetReaders.
+
+Section SpineContractions.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+ (hInj : Property1 Σ) (hNorm : C.DeepNormalizationIn Σ)
+ {declarations : Ast.Env.global_declarations}
+ (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
+ (universes : template_universe_comparison).
+
+Lemma template_spine_contraction_eventually {Γ t u}
+ (step : template_spine_contraction (Σ := Σ) Γ t u) raw :
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ) (trans u) = Some raw) ->
+ eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ) (trans t) = Some raw).
+Proof.
+ destruct step.
+ - exact (template_beta_spine_eventually (declarations := declarations)
+     universes Γ na sa sb A B body a args raw).
+ - exact (template_constructor_fix_progress wfΣ hInj hNorm translated universes Γ ds idx args narg body a Targ raw
+     e e0 e1 t i).
+Qed.
+End SpineContractions.
