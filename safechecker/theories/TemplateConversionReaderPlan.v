@@ -31,13 +31,11 @@ Module C := TypingCertificates.
 From MetaRocq.SafeChecker Require Import PCUICNormalizationCompleteness.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalStructuralComplete.
 
-(** A blocked variable argument reads its relevance from its declared
-    inductive type. The context-validity proof is used only in the bound. *)
+(** A fixpoint blocked on a local assumption is a head normal form whatever
+    the declared relevance of its recursive binder. *)
 Section VariableFixEndpoints.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
- {declarations : Ast.Env.global_declarations}
- (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
- (universes : template_universe_comparison).
+Context {cf : checker_flags} {Σ : global_env_ext}
+ {declarations : Ast.Env.global_declarations} (universes : template_universe_comparison).
 Definition template_variable_fix_endpoint Γ ds idx args :
  option (C.whne Σ Γ (mkApps (tFix ds idx) args) *
    (wf_local Σ Γ -> eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
@@ -54,20 +52,15 @@ Proof.
  end).
  destruct (nth_error Γ i) as [d|] eqn:context; [|exact None].
  destruct d.(decl_body) eqn:assumption; [exact None|].
- destruct d.(decl_type) as [j|ident|j es|r|na sa sb dom cod|na sa sb dom cod b|
-   na sa value dom b cod|na sa sb dom cod f value|kn inst|ind inst params|
-   ind k inst params|ci p c brs|p inst pars r c|defs j|defs j|prim] eqn:domain.
- all: try (lazymatch type of domain with
- | _ = tInd _ _ _ => fail
- | _ => exact None
- end).
+ destruct (template_fix_relevance (map template_erased_definition ds) idx) as [r|] eqn:relevance;
+   [|exact None].
  refine (Some (_, _)).
  - eapply C.dn_whne_fix_stuck with (a := tRel i).
    + exact unfolded.
    + rw nth_error_map selected. change (Some a.(aa_arg) = Some (tRel i)). now rw source.
    + apply C.dn_whne_rel. now rw context /= assumption.
- - exact (template_variable_fix_progress wfΣ translated universes Γ ds idx args narg body a i d ind inst params
-     unfolded selected source context assumption domain).
+ - intros _. exact (template_variable_fix_progress (Σ := Σ) universes Γ ds idx args narg body a i d r
+     unfolded selected source context assumption relevance).
 Defined.
 End VariableFixEndpoints.
 
@@ -75,7 +68,6 @@ End VariableFixEndpoints.
     short recursive spines underneath projections and relevant cases. *)
 Section CertifiedNeutralEndpoints.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
- (hInj : Property1 Σ) (hNorm : C.DeepNormalizationIn Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
  (universes : template_universe_comparison).
@@ -157,18 +149,14 @@ Proof.
    1: destruct IHcert as [prior|].
    1: { refine (Some _). intro wfΓ. apply template_fix_endpoint_spine.
         rw trans_mkApps. exact (run (prior wfΓ).1). }
-   all: destruct (template_variable_fix_endpoint wfΣ translated universes Γ mfix idx args)
+   all: destruct (template_variable_fix_endpoint (Σ := Σ) (declarations := declarations) universes Γ mfix idx args)
      as [[neutral complete]|]; [|exact None].
    all: refine (Some _); intro wfΓ; apply template_fix_endpoint_spine; exact (complete wfΓ).
  - destruct (template_literal_irrelevant_fix_progress declarations universes (trans_local Γ)
      (map template_erased_definition mfix) idx (map (fun a => trans a.(aa_arg)) args))
-     as [complete|].
-   + refine (Some _). intro wfΓ. apply template_fix_endpoint_spine.
-     now rw trans_mkApps.
-   + destruct (isConstruct_app a.(aa_arg)) eqn:constructor; [|exact None].
-     refine (Some _). intro wfΓ. apply template_fix_endpoint_spine.
-     exact (template_constructor_irrelevant_fix_progress wfΣ hInj hNorm translated universes Γ mfix idx args narg fn a Targ
-       e e0 constructor t i).
+     as [complete|]; [|exact None].
+   refine (Some _). intro wfΓ. apply template_fix_endpoint_spine.
+   now rw trans_mkApps.
 Defined.
 Definition template_certified_type_endpoint {Γ A n s}
  (wfΓ : wf_local Σ Γ) (normal : C.deep_type_whnf Σ Γ A n s) :
@@ -290,8 +278,8 @@ Proof.
    exists 2. intros [|[|fuel]] enough; try lia. apply template_whnf_inductive.
 Defined.
 
-(** Read the relevance of a blocked variable argument from the declared
-    inductive arity. The classifier inspects syntax and metadata only. *)
+(** A fixpoint blocked on a local assumption needs no query. The classifier
+    inspects syntax and metadata only. *)
 Definition template_query_variable_fix_immediate {Γ A s} (query : template_type_query Γ A s) :
  option (template_query_complete declarations universes (template_pack_query query)).
 Proof.
@@ -303,7 +291,7 @@ Proof.
  | _ = (tFix _ _, _) => fail
  | _ => exact None
  end).
- destruct (template_variable_fix_endpoint wfΣ translated universes Γ ds idx args)
+ destruct (template_variable_fix_endpoint (Σ := Σ) (declarations := declarations) universes Γ ds idx args)
    as [[neutral complete]|]; [|exact None].
  refine (Some _). revert query. rw (decompose_app_inv spine). intro query.
  apply (template_query_stopped_complete query (C.dn_whnf_ne Σ Γ _ neutral)).
@@ -330,16 +318,16 @@ Proof.
 Defined.
 
 (** Every successful result is a bound on an actual evaluator call.
-    Constructor relevance is read from its declared telescope; no global
-    type-head progress premise is used by these reduction cases. *)
+    Fixpoint unfolding reads the declared relevance of the recursive binder;
+    no global type-head progress premise is used by these reduction cases. *)
 Definition template_certified_step_progress {Γ t u} (step : C.whred1 Σ Γ t u) :
  option (forall raw,
    eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ) (trans u) = Some raw) ->
    eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ) (trans t) = Some raw)).
 Proof.
- destruct (template_spine_contraction_certificate _ step) as [spine|].
+ destruct (template_spine_contraction_certificate wfΣ hInj _ step) as [spine|].
  { refine (Some _). intro raw.
-   exact (template_spine_contraction_eventually wfΣ hInj hNorm translated universes spine raw). }
+   exact (template_spine_contraction_eventually (declarations := declarations) universes spine raw). }
  destruct (template_primitive_step step) as [primitive_step|] eqn:primitive.
  - refine (Some _). intros raw continued.
    refine (template_head_contractions_eventually wfΣ translated universes _ raw continued).
@@ -382,7 +370,7 @@ Definition template_query_normal_head_complete {Γ A s} (query : template_type_q
  option (eventually (fun fuel => template_whnf declarations universes fuel (trans_local Γ)
    (trans query.(query_head)) = Some (trans query.(query_head)))).
 Proof.
- destruct (template_certified_type_endpoint wfΣ hInj hNorm translated universes
+ destruct (template_certified_type_endpoint wfΣ translated universes
    (typing_wf_local (template_query_source_typing query)) query.(query_normal))
    as [complete|].
  - exact (Some complete).

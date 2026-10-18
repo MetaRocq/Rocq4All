@@ -51,7 +51,7 @@ Inductive template_head_contractions {cf : checker_flags} (Σ : global_env_ext) 
     Reductions needing argument inspection, congruence or singleton guards
     are left for their corresponding progress proofs. *)
 Section ExtractTrace.
-Context {cf : checker_flags} {Σ : global_env_ext}.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
 Definition template_primitive_step {Γ t u} (step : TypingCertificates.whred1 Σ Γ t u) :
  option (template_head_contraction Σ Γ t u).
 Proof.
@@ -86,6 +86,7 @@ Inductive template_spine_contraction (Γ : context) : term -> term -> Type :=
     isConstruct_app a.(aa_arg) = true ->
     typing Σ Γ a.(aa_arg) Targ ->
     is_relevant typing Σ Γ Targ ->
+    template_fix_relevance (map template_erased_definition ds) idx = Some Relevant ->
     template_spine_contraction Γ
       (mkApps (tFix ds idx) args) (mkApps body args).
 
@@ -107,11 +108,13 @@ Proof.
  - exact None.
  - exact None.
  - exact None.
- - refine (Some (template_spine_contraction_fix Γ mfix idx args narg fn a Targ e e1 _ t0 i)).
-   unfold is_constructor in e0. now rw nth_error_map e1 in e0.
+ - refine (Some (template_spine_contraction_fix Γ mfix idx args narg fn a Targ e e1 _ t0 i _)).
+   + unfold is_constructor in e0. now rw nth_error_map e1 in e0.
+   + destruct i as [s [sorted relevant]].
+     rw (template_fix_relevance_typed wfΣ hInj t e e1 t0 sorted). now rw relevant.
  - exact None.
  - destruct IHcert as [spine|]; [|exact None].
-   destruct spine as [lna lsa lsb LA LB body first args|ds idx args narg body selected Targ unfolded found constructor typed relevant].
+   destruct spine as [lna lsa lsb LA LB body first args|ds idx args narg body selected Targ unfolded found constructor typed relevant fixrel].
    + refine (Some _).
      change (template_spine_contraction Γ
        (mkApps (mkApps (tLambda lna lsa lsb LA LB body) (first :: args))

@@ -207,49 +207,43 @@ Proof.
  exact (Some (A; s; (read, sorted))).
 Defined.
 
-Lemma template_raw_irrelevant_fix_eventually Γ ds idx args narg body arg P s
+(** The evaluator reads the recursive argument's relevance from the
+    fixpoint's declared type, so neither of these endpoints reads a type. *)
+Lemma template_raw_irrelevant_fix_eventually Γ ds idx args narg body arg
  (unfolded : template_unfold false ds idx = Some (narg, body))
- (selected : nth_error args narg = Some arg) (irrelevant : Sort.is_sprop s = true) :
- eventually (fun fuel => template_infer declarations universes fuel Γ arg = Some P) ->
- eventually (fun fuel => template_sort declarations universes fuel Γ P = Some s) ->
+ (selected : nth_error args narg = Some arg)
+ (relevance : template_fix_relevance ds idx = Some Irrelevant) :
  eventually (fun fuel => template_whnf declarations universes fuel Γ
    (Ast.mkApps (Ast.tFix ds idx) args) = Some (Ast.mkApps (Ast.tFix ds idx) args)).
 Proof.
- intros read sorted. destruct (eventually_pair _ _ read sorted) as [bound done].
- exists (S (S bound)). intros [|[|fuel]] enough; try lia.
- destruct (done (S fuel) ltac:(lia)) as [read_arg read_sort].
+ exists 2. intros [|[|fuel]] enough; try lia.
  destruct args as [|first args]; [destruct narg; discriminate selected|].
  rw template_whnf_application_next.
  change (template_application_step (template_whnf declarations universes (S fuel))
-   (template_infer declarations universes (S fuel)) (template_sort declarations universes (S fuel))
    Γ (Ast.tFix ds idx) (first :: args) = Some (Ast.mkApps (Ast.tFix ds idx) (first :: args))).
- unfold template_application_step. now rw unfolded selected read_arg read_sort irrelevant.
+ unfold template_application_step. now rw unfolded selected relevance.
 Qed.
 
 Definition template_nonconstructor_head (t : Ast.term) : bool :=
  match (AstUtils.decompose_app t).1 with Ast.tConstruct _ _ _ => false | _ => true end.
 
-Lemma template_raw_stuck_fix_eventually Γ ds idx args narg body arg P s
+Lemma template_raw_stuck_fix_eventually Γ ds idx args narg body arg
  (unfolded : template_unfold false ds idx = Some (narg, body))
- (selected : nth_error args narg = Some arg) (blocked : template_nonconstructor_head arg = true) :
- eventually (fun fuel => template_infer declarations universes fuel Γ arg = Some P) ->
- eventually (fun fuel => template_sort declarations universes fuel Γ P = Some s) ->
+ (selected : nth_error args narg = Some arg) (blocked : template_nonconstructor_head arg = true)
+ (relevance : template_fix_relevance ds idx = Some Relevant) :
  eventually (fun fuel => template_whnf declarations universes fuel Γ arg = Some arg) ->
  eventually (fun fuel => template_whnf declarations universes fuel Γ
    (Ast.mkApps (Ast.tFix ds idx) args) = Some (Ast.mkApps (Ast.tFix ds idx) args)).
 Proof.
- intros read sorted exposed.
- destruct (eventually_pair _ _ read (eventually_pair _ _ sorted exposed)) as [bound done].
+ intros [bound exposed].
  exists (S (S bound)). intros [|[|fuel]] enough; try lia.
- destruct (done (S fuel) ltac:(lia)) as [read_arg [read_sort head_arg]].
+ pose proof (head_arg := exposed (S fuel) ltac:(lia)).
  pose proof (split_args := template_spine_selected_split _ _ _ selected).
  destruct args as [|first args]; [destruct narg; discriminate selected|].
  rw template_whnf_application_next.
  change (template_application_step (template_whnf declarations universes (S fuel))
-   (template_infer declarations universes (S fuel)) (template_sort declarations universes (S fuel))
    Γ (Ast.tFix ds idx) (first :: args) = Some (Ast.mkApps (Ast.tFix ds idx) (first :: args))).
- unfold template_application_step. rw unfolded selected read_arg read_sort.
- destruct (Sort.is_sprop s); [reflexivity|]. rw head_arg.
+ unfold template_application_step. rw unfolded selected relevance head_arg.
  unfold template_nonconstructor_head in blocked.
  destruct (AstUtils.decompose_app arg) as [h values].
  destruct h; try discriminate blocked; now rw -split_args.
@@ -262,22 +256,23 @@ Definition template_literal_stuck_fix_progress Γ ds idx args narg body arg
    eventually (fun fuel => template_whnf declarations universes fuel Γ
      (Ast.mkApps (Ast.tFix ds idx) args) = Some (Ast.mkApps (Ast.tFix ds idx) args))).
 Proof.
- destruct (template_literal_argument_progress Γ arg) as [[P [s [read sorted]]]|]; [|exact None].
- exact (Some (template_raw_stuck_fix_eventually Γ ds idx args narg body arg P s
-   unfolded selected blocked read sorted)).
+ destruct (template_fix_relevance ds idx) as [[]|] eqn:relevance; [| |exact None].
+ - exact (Some (template_raw_stuck_fix_eventually Γ ds idx args narg body arg
+     unfolded selected blocked relevance)).
+ - exact (Some (fun _ => template_raw_irrelevant_fix_eventually Γ ds idx args narg body arg
+     unfolded selected relevance)).
 Defined.
 
-(** This optional endpoint proof recognizes source-structural readers even
-    when the recursive argument's normalization erases all its syntax. *)
+(** A fixpoint whose recursive argument is declared irrelevant is a head
+    normal form as soon as the argument is present. *)
 Definition template_literal_irrelevant_fix_progress Γ ds idx args :
  option (eventually (fun fuel => template_whnf declarations universes fuel Γ
    (Ast.mkApps (Ast.tFix ds idx) args) = Some (Ast.mkApps (Ast.tFix ds idx) args))).
 Proof.
  destruct (template_unfold false ds idx) as [[narg body]|] eqn:unfolded; [|exact None].
  destruct (nth_error args narg) as [arg|] eqn:selected; [|exact None].
- destruct (template_literal_argument_progress Γ arg) as [[P [s [read sorted]]]|]; [|exact None].
- destruct (Sort.is_sprop s) eqn:irrelevant; [|exact None].
- exact (Some (template_raw_irrelevant_fix_eventually Γ ds idx args narg body arg P s
-   unfolded selected irrelevant read sorted)).
+ destruct (template_fix_relevance ds idx) as [[]|] eqn:relevance; [exact None| |exact None].
+ exact (Some (template_raw_irrelevant_fix_eventually Γ ds idx args narg body arg
+   unfolded selected relevance)).
 Defined.
 End LiteralSimulation.
