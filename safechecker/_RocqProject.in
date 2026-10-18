@@ -139,6 +139,7 @@ theories/TemplateUnboundedCheckerTests.v
 theories/PCUICSafeConversionAttemptTests.v
 theories/TemplateConversionParityTests.v
 
+theories/PCUICFixArgumentRelevance.v
 theories/TemplateConversionTranslation.v
 theories/TemplateConversionContexts.v
 theories/TemplateConversionInference.v

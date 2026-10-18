@@ -185,26 +185,3 @@ Proof.
    Γ index name selected (Nat.le_refl _)).
 Qed.
 End IgnoredArguments.
-
-Section IrrelevantFixpoints.
-Context (declarations : Ast.Env.global_declarations) (universes : template_universe_comparison).
-
-(** The argument can contain arbitrarily many proof redexes. Its inference
-    bound comes from source syntax, and its head is never evaluated. *)
-Theorem template_ignored_proof_fix_eventually Γ ds idx narg body args na A value P depth index name
- (unfolded : template_unfold false ds idx = Some (narg, body))
- (selected : nth_error args narg = Some (template_ignored_reader_source na A value depth index))
- (context : nth_error Γ index = Some (Ast.Env.vass name P))
- (lift_type : forall n, Ast.lift n 0 P = P)
- (substitute_type : Ast.subst0 [value] P = P) :
- eventually (fun fuel => template_sort declarations universes fuel Γ P = Some sSProp) ->
- eventually (fun fuel => template_whnf declarations universes fuel Γ
-   (Ast.mkApps (Ast.tFix ds idx) args) = Some (Ast.mkApps (Ast.tFix ds idx) args)).
-Proof.
- intro sorted. eapply template_raw_irrelevant_fix_eventually with (s := sSProp) (P := P);
-   [exact unfolded|exact selected|reflexivity| |exact sorted].
- exists ((2 * depth + 1)%nat). intros fuel enough.
- exact (template_ignored_reader_source_bound declarations universes na A value P lift_type substitute_type
-   depth fuel Γ index name context enough).
-Qed.
-End IrrelevantFixpoints.

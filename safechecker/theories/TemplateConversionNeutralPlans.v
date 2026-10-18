@@ -96,14 +96,14 @@ Proof.
    rw nth_error_map selected in e0. injection e0 as <-.
    destruct (annotated_mkApps_argument typed selected) as [argument sorted].
    destruct (IHcert _ argument) as [[queriesA runA]|]; [|exact None].
-   destruct (template_fix_stuck_finite_plan wfΣ hInj hNorm translated universes Γ mfix idx args narg fn
-     annot _ e selected argument cert) as [queriesR runR].
+   destruct (template_fix_stuck_finite_plan wfΣ hInj (declarations := declarations) universes Γ mfix idx args T narg fn
+     annot _ typed e selected argument cert) as [queriesR runR].
    refine (Some (queriesA ++ queriesR; _)). intro ready. apply template_fix_endpoint_spine.
    apply (runR (template_queries_right _ _ _ _ ready)).
    exact (runA (template_queries_left _ _ _ _ ready)).1.
  - intros T typed.
-   destruct (template_fix_irrelevant_finite_plan wfΣ hInj hNorm translated universes Γ mfix idx args narg fn
-     a Targ e e0 t i) as [queries run].
+   destruct (template_fix_irrelevant_finite_plan wfΣ hInj (declarations := declarations) universes Γ mfix idx args T narg fn
+     a Targ typed e e0 t i) as [queries run].
    refine (Some (queries; _)). intro ready. apply template_fix_endpoint_spine. exact (run ready).
 Defined.
 
@@ -135,7 +135,7 @@ Definition template_query_neutral_frontier {Γ A s}
 Proof.
  destruct source as [H n reduction normal].
  unfold C.deep_red_type in reduction. depelim reduction.
- destruct (template_certified_red_progress wfΣ hInj hNorm declarations universes translated _ reduction1)
+ destruct (template_certified_red_progress wfΣ hInj declarations universes translated _ reduction1)
    as [prefix|]; [|exact None].
  destruct (template_type_endpoint_finite_plan normal) as [[queries run]|]; [|exact None].
  refine (Some (queries; _)). intro ready. exact (prefix _ (run ready)).
@@ -168,8 +168,8 @@ Lemma template_neutral_irrelevant_fix_plan_available Γ ds idx args narg body a 
 Proof.
  cbv beta iota zeta delta [template_certified_neutral_finite_plan C.certified_derivation_rect
    C.certified_derivation_rec].
- destruct (template_fix_irrelevant_finite_plan wfΣ hInj hNorm translated universes Γ ds idx args
-   narg body a Targ unfolded selected argument irrelevant).
+ destruct (template_fix_irrelevant_finite_plan wfΣ hInj (declarations := declarations) universes Γ ds idx args T
+   narg body a Targ typed unfolded selected argument irrelevant).
  eexists. reflexivity.
 Qed.
 

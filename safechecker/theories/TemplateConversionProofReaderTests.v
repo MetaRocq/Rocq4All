@@ -44,21 +44,24 @@ Definition direct_proof_argument_fix : TemplateBasicAst.mfixpoint Ast.term :=
 Definition direct_fix_erased_reader depth :=
  Ast.mkApps (Ast.tFix direct_proof_argument_fix 0) [direct_erased_reader depth].
 
+(** The evaluator reads the recursive binder's relevance from the declared
+    type, so the proof argument is never inspected, whatever its depth. *)
 Theorem direct_fix_erased_reader_converges depth :
  eventually (fun fuel => direct_head fuel direct_erased_reader_context
    (direct_fix_erased_reader depth) = Some (direct_fix_erased_reader depth)).
 Proof.
- eapply (template_ignored_proof_fix_eventually direct_env template_exact_universes
-   direct_erased_reader_context direct_proof_argument_fix 0 0
-   (Ast.tLambda direct_irrelevant_name direct_P direct_true) [direct_erased_reader depth]
-   direct_name direct_B direct_false direct_P depth 0 direct_irrelevant_name).
- - reflexivity.
- - reflexivity.
- - reflexivity.
- - intro n. reflexivity.
- - reflexivity.
- - exists 5. intros [|[|[|[|[|fuel]]]]] enough; try lia. reflexivity.
+ exact (template_raw_irrelevant_fix_eventually direct_env template_exact_universes
+   direct_erased_reader_context direct_proof_argument_fix 0 [direct_erased_reader depth] 0
+   (Ast.tLambda direct_irrelevant_name direct_P direct_true) (direct_erased_reader depth)
+   eq_refl eq_refl eq_refl).
 Qed.
+
+(** The argument is not read at all: even an evar, which has no inferred
+    type, leaves the fixpoint stuck at the smallest budget. *)
+Example direct_irrelevant_fix_ignores_argument :
+ direct_head 2 [] (Ast.mkApps (Ast.tFix direct_proof_argument_fix 0) [Ast.tEvar 0 []]) =
+ Some (Ast.mkApps (Ast.tFix direct_proof_argument_fix 0) [Ast.tEvar 0 []]).
+Proof. vm_compute. reflexivity. Qed.
 
 Example direct_fix_erased_reader_executes :
  direct_head 32 direct_erased_reader_context (direct_fix_erased_reader 12) =
@@ -74,7 +77,7 @@ Example direct_fix_erased_reader_is_recognized :
 Proof. vm_compute. reflexivity. Qed.
 
 (** A relevant recursive argument can be a blocked application rather than
-    a variable. Its type reader follows the function's literal product. *)
+    a variable. Only its head is exposed; its type is never read. *)
 Definition direct_blocked_argument := Ast.mkApps (Ast.tRel 0) [direct_true].
 Definition direct_fix_blocked_application :=
  Ast.mkApps (Ast.tFix (direct_fix direct_true) 0) [direct_blocked_argument].
@@ -103,14 +106,8 @@ Theorem direct_fix_blocked_application_converges :
 Proof.
  eapply (template_raw_stuck_fix_eventually direct_env template_exact_universes
    direct_function_context (direct_fix direct_true) 0 [direct_blocked_argument] 0
-   (Ast.tLambda direct_name direct_B direct_true) direct_blocked_argument direct_B
-   (subst_instance_sort [] Sort.type0)).
- - reflexivity.
- - reflexivity.
- - reflexivity.
- - exists 6. intros [|[|[|[|[|[|fuel]]]]]] enough; try lia. reflexivity.
- - exists 5. intros [|[|[|[|[|fuel]]]]] enough; try lia. reflexivity.
- - exists 3. intros [|[|[|fuel]]] enough; try lia. reflexivity.
+   (Ast.tLambda direct_name direct_B direct_true) direct_blocked_argument); try reflexivity.
+ exists 3. intros [|[|[|fuel]]] enough; try lia. reflexivity.
 Qed.
 
 Example direct_fix_blocked_application_executes :
