@@ -342,16 +342,16 @@ The partial graph proofs now include:
   exposing the recursively inferred head type. This construction uses the
   existing normalization, injectivity and annotation-recovery hypotheses.
 - `TemplateConversionPrincipalEta.v` proves preservation of principal-reader
-  evidence under renaming and lifting, and through function eta for nonfix
-  heads. Eta may use a product that differs syntactically from the inferred
-  one. The nonfix application clause follows the inferred product retained
-  by the existing neutral certificate; its execution trace is selected from
-  the eta-body certificate. Projections follow the scrutinee's exposed
-  inductive in the same way, since `dn_neutral_proj` now concludes at the
-  projection type read off the scrutinee's own type (proved in
-  `pcuic/theories/Conversion/PCUICProjectionRetyping.v`), so a projection's
-  stored instance and parameters need not agree with it. Fixpoint spines
-  still require agreement with their cached products.
+  evidence under renaming and lifting, and through function eta. Eta may use
+  a product that differs syntactically from the inferred one. Application
+  clauses, including recursive spines, follow the inferred product: a spine
+  step continues at the codomain of the product its incoming type reduces
+  to, as `dn_spine_cons` now does; the execution trace is selected from the
+  eta-body certificate. Projections follow the scrutinee's exposed inductive
+  in the same way, since `dn_neutral_proj` now concludes at the projection
+  type read off the scrutinee's own type (proved in
+  `pcuic/theories/Conversion/PCUICProjectionRetyping.v`). No principal
+  source requires a cached annotation to agree with the inferred type.
 - `TemplateConversionPrincipalOrder.v` extends the shared obligations with
   inference and spine-consumption requests. Its order is well-founded, embeds
   every existing comparison and singleton-guard edge, and selects an
