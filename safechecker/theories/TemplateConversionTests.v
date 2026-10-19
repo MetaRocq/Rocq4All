@@ -184,9 +184,12 @@ Proof. vm_compute. reflexivity. Qed.
 Example direct_constructor_type_reader : direct_type 32 [] (direct_box direct_true) = Some direct_R.
 Proof. vm_compute. reflexivity. Qed.
 
+(** The argument's relevance is read from the binder of the function's type,
+    which typing makes irrelevant for a proof. *)
 Example direct_proof_arguments_are_irrelevant :
  let Γ := [RE.vass direct_name direct_P; RE.vass direct_name direct_P;
-           RE.vass direct_name (direct_arrow direct_P direct_B)] in
+           RE.vass direct_name (R.tProd {| binder_name := nAnon; binder_relevance := Irrelevant |}
+             direct_P direct_B)] in
  direct_compare 64 Γ direct_B Sort.type0
    (R.mkApps (R.tRel 2) [R.tRel 0]) (R.mkApps (R.tRel 2) [R.tRel 1]) = Some true.
 Proof. vm_compute. reflexivity. Qed.

@@ -316,6 +316,11 @@ Definition template_compare_with fuel
  if template_syntax_equal fuel t u then Some true else
  if Sort.is_sprop s then Some true else later Γ A s t u.
 
+(** A comparison reads its sort only to decide proof irrelevance, so a
+    binder's relevance determines a sort to compare at. *)
+Definition template_relevance_sort (r : relevance) : sort :=
+ match r with Relevant => Sort.type0 | Irrelevant => sSProp end.
+
 (** Comparing types uses the sort view. Its universe is never inspected by
     the worker, so a fixed representative avoids inferring either type's sort. *)
 Definition template_compare_types
@@ -351,9 +356,10 @@ Definition template_compare_step
    let* A' := head Γ A in
    match A' with
    | T.tProd na dom cod =>
+     (* The applications inhabit the codomain, which is a proof exactly when
+        the product is, so they are compared at the product's own sort. *)
      let Γ' := E.vass na dom :: Γ in
-     let* sb := sort_of Γ' cod in
-     compare Γ' cod sb
+     compare Γ' cod s
        (T.mkApps (T.lift 1 0 t) [T.tRel 0]) (T.mkApps (T.lift 1 0 u) [T.tRel 0])
    | _ =>
      let* t' := head Γ t in let* u' := head Γ u in
@@ -363,10 +369,8 @@ Definition template_compare_step
        | T.tSort x,T.tSort y => universes.(template_sort_compare) x y
        | T.tProd na dom cod,T.tProd na' dom' cod' =>
          if eqb na.(binder_relevance) na'.(binder_relevance) then
-           let* sa := sort_of Γ dom in
-           compare Γ (T.tSort sa) (Sort.super sa) dom dom' &&?
-           (let* sb := sort_of (E.vass na dom :: Γ) cod in
-            compare (E.vass na dom :: Γ) (T.tSort sb) (Sort.super sb) cod cod')
+           template_compare_types compare Γ dom dom' &&?
+           template_compare_types compare (E.vass na dom :: Γ) cod cod'
          else Some false
        | _,_ => neutral Γ t' u'
        end in
@@ -644,9 +648,9 @@ with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {stru
        | [],[] => Some true
        | x::xs,y::ys =>
          let* ty := template_whnf n Γ ftype in
-         match ty with T.tProd _ dom cod =>
-           let* sa := template_sort n Γ dom in
-           compare Γ dom sa x y &&? arguments (T.subst0 [x] cod) xs ys
+         match ty with T.tProd na dom cod =>
+           compare Γ dom (template_relevance_sort na.(binder_relevance)) x y &&?
+           arguments (T.subst0 [x] cod) xs ys
          | _ => None end
        | _,_ => Some false end in arguments ftype xs ys)
    | T.tProj pr c,T.tProj pr' c' =>
@@ -718,6 +722,23 @@ Proof.
  assert (super_relevant : forall u, Sort.is_sprop (Sort.super u) = false) by (intros []; reflexivity).
  rw !super_relevant. destruct fuel as [|[|fuel]]; [reflexivity|reflexivity|].
  rw !template_compare_worker_step. reflexivity.
+Qed.
+
+(** The comparison reads its sort only to decide proof irrelevance, and
+    passes it to the comparison of an eta expansion. Two sorts that agree on
+    that decision give the same comparison. *)
+Lemma template_compare_relevance_only fuel Γ A s r t u :
+ Sort.is_sprop s = Sort.is_sprop r ->
+ template_compare_with fuel (template_compare_worker fuel) Γ A s t u =
+ template_compare_with fuel (template_compare_worker fuel) Γ A r t u.
+Proof.
+ induction fuel as [|n ih] in Γ, A, s, r, t, u |- *; intro same; unfold template_compare_with; rw same.
+ all: destruct (template_syntax_equal _ t u); [reflexivity|].
+ all: destruct (Sort.is_sprop r) eqn:relevance; [reflexivity|].
+ - reflexivity.
+ - rw !template_compare_worker_step. unfold template_compare_step.
+   destruct (template_whnf n Γ A) as [A'|]; [|reflexivity].
+   destruct A'; try reflexivity. apply ih; congruence.
 Qed.
 
 Lemma template_compare_types_at_sort fuel Γ s A B :

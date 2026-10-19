@@ -220,30 +220,28 @@ Theorem template_compare_step_eta_correct declarations universes head sort_of in
   (left : ∥ typing Σ Γ t (tProd na sa sb A B) ∥)
   (right : ∥ typing Σ Γ u (tProd na sa sb A B) ∥)
   (exposed : head (trans_local Γ) (trans T) = Some (trans (tProd na sa sb A B)))
-  (recursive : forall read_sb, sort_of (trans_local (Γ ,, vass na sa A)) (trans B) = Some read_sb -> forall b,
-    compare (trans_local (Γ ,, vass na sa A)) (trans B) read_sb
+  parent_sort
+  (recursive : forall b,
+    compare (trans_local (Γ ,, vass na sa A)) (trans B) parent_sort
       (trans (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0)))
       (trans (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0))) = Some b ->
     template_verdict Σ (Γ ,, vass na sa A) B
       (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
-      (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) b)
-  parent_sort :
+      (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) b) :
   template_compare_step declarations universes head sort_of infer compare neutral
     (trans_local Γ) (trans T) parent_sort (trans t) (trans u) = Some answer ->
   template_verdict Σ Γ T t u answer.
 Proof.
   unfold template_compare_step. rw exposed.
-  change (match sort_of (trans_local (Γ ,, vass na sa A)) (trans B) with
-    | Some rs => compare (trans_local (Γ ,, vass na sa A)) (trans B) rs
-        (Ast.mkApps (Ast.lift 1 0 (trans t)) [Ast.tRel 0])
-        (Ast.mkApps (Ast.lift 1 0 (trans u)) [Ast.tRel 0])
-    | None => None end = Some answer -> template_verdict Σ Γ T t u answer).
-  destruct (sort_of (trans_local (Γ ,, vass na sa A)) (trans B)) as [read_sb|] eqn:read;
-    [|discriminate]. intro computed.
+  change (compare (trans_local (Γ ,, vass na sa A)) (trans B) parent_sort
+    (Ast.mkApps (Ast.lift 1 0 (trans t)) [Ast.tRel 0])
+    (Ast.mkApps (Ast.lift 1 0 (trans u)) [Ast.tRel 0]) = Some answer ->
+    template_verdict Σ Γ T t u answer).
+  intro computed.
   assert (body : template_verdict Σ (Γ ,, vass na sa A) B
     (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
     (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) answer).
-  { apply (recursive read_sb eq_refl). now rw !template_trans_eta. }
+  { apply recursive. now rw !template_trans_eta. }
   pose proof (parent := (proj1 (template_verdict_eta sorted left right)) body).
   destruct left as [left].
   exact ((proj2 (template_verdict_retype atT left)) parent).
@@ -341,14 +339,12 @@ Theorem template_compare_step_products_correct declarations universes head sort_
   (exposed_type : head (trans_local Γ) (trans T) = Some (Ast.tSort assigned))
   (exposed_left : head (trans_local Γ) (trans (tProd na sa sb A B)) = Some (trans (tProd na sa sb A B)))
   (exposed_right : head (trans_local Γ) (trans (tProd na' sa' sb' A' B')) = Some (trans (tProd na' sa' sb' A' B')))
-  (domains : forall read_sa, sort_of (trans_local Γ) (trans A) = Some read_sa -> forall b,
-    compare (trans_local Γ) (Ast.tSort read_sa) (Sort.super read_sa) (trans A) (trans A') = Some b ->
+  (domains : forall b,
+    template_compare_types compare (trans_local Γ) (trans A) (trans A') = Some b ->
     template_verdict Σ Γ (tSort sa) A A' b)
   (codomains : eq_binder_annot na na' ->
-    ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ∥ ->
-    forall read_sb, sort_of (trans_local (Γ ,, vass na sa A)) (trans B) = Some read_sb -> forall b,
-    compare (trans_local (Γ ,, vass na sa A)) (Ast.tSort read_sb) (Sort.super read_sb)
-      (trans B) (trans B') = Some b ->
+    ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ∥ -> forall b,
+    template_compare_types compare (trans_local (Γ ,, vass na sa A)) (trans B) (trans B') = Some b ->
     template_verdict Σ (Γ ,, vass na sa A) (tSort sb) B B' b)
   parent_sort :
   template_compare_step declarations universes head sort_of infer compare neutral
@@ -358,34 +354,21 @@ Theorem template_compare_step_products_correct declarations universes head sort_
 Proof.
   unfold template_compare_step. rw exposed_type exposed_left exposed_right.
   change ((if eqb na.(binder_relevance) na'.(binder_relevance) then
-    match sort_of (trans_local Γ) (trans A) with
-    | Some rs => template_and
-        (compare (trans_local Γ) (Ast.tSort rs) (Sort.super rs) (trans A) (trans A'))
-        (fun _ => match sort_of (trans_local (Γ ,, vass na sa A)) (trans B) with
-          | Some cs => compare (trans_local (Γ ,, vass na sa A))
-              (Ast.tSort cs) (Sort.super cs) (trans B) (trans B')
-          | None => None end)
-    | None => None end
+    template_and (template_compare_types compare (trans_local Γ) (trans A) (trans A'))
+      (fun _ => template_compare_types compare (trans_local (Γ ,, vass na sa A)) (trans B) (trans B'))
     else Some false) = Some answer ->
     template_verdict Σ Γ T (tProd na sa sb A B) (tProd na' sa' sb' A' B') answer).
   destruct (eqb na.(binder_relevance) na'.(binder_relevance)) eqn:annotations.
   - apply ReflectEq.eqb_eq in annotations.
-    destruct (sort_of (trans_local Γ) (trans A)) as [read_sa|] eqn:read_domain; [|discriminate].
     intro computed.
     assert (next_correct : ∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ∥ -> forall b,
-      (match sort_of (trans_local (Γ ,, vass na sa A)) (trans B) with
-       | Some cs => compare (trans_local (Γ ,, vass na sa A))
-           (Ast.tSort cs) (Sort.super cs) (trans B) (trans B')
-       | None => None end) = Some b ->
+      template_compare_types compare (trans_local (Γ ,, vass na sa A)) (trans B) (trans B') = Some b ->
       (b = true <-> ∥ cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ∥)).
-    { intros converted b accepted.
-      destruct (sort_of (trans_local (Γ ,, vass na sa A)) (trans B)) as [read_sb|] eqn:read_codom;
-        [|discriminate accepted].
-      exact (codomains annotations converted read_sb eq_refl b accepted). }
+    { intros converted b accepted. exact (codomains annotations converted b accepted). }
     pose proof (components := template_and_spec
       (∥ cumulSpec0 typing Σ Γ Conv A A' (tSort sa) ∥)
       (∥ cumulSpec0 typing Σ (Γ ,, vass na sa A) Conv B B' (tSort sb) ∥)
-      _ _ (domains read_sa eq_refl) next_correct answer computed).
+      _ _ domains next_correct answer computed).
     unfold template_verdict. split.
     + intro accepted. apply (proj2 (template_products_conversion_iff left right)).
       exact (conj annotations ((proj1 components) accepted)).
@@ -664,20 +647,19 @@ End Certified.
 
 (** Fuel bounds for eta compose independently of the semantic argument. *)
 Lemma template_compare_step_eta_eventually declarations universes head sort_of infer compare neutral
-  Γ T parent_sort t u na A B read_sb answer :
+  Γ T parent_sort t u na A B answer :
   eventually (fun fuel => head fuel Γ T = Some (Ast.tProd na A B)) ->
-  eventually (fun fuel => sort_of fuel (Ast.Env.vass na A :: Γ) B = Some read_sb) ->
-  eventually (fun fuel => compare fuel (Ast.Env.vass na A :: Γ) B read_sb
+  eventually (fun fuel => compare fuel (Ast.Env.vass na A :: Γ) B parent_sort
     (Ast.mkApps (Ast.lift 1 0 t) [Ast.tRel 0])
     (Ast.mkApps (Ast.lift 1 0 u) [Ast.tRel 0]) = Some answer) ->
   eventually (fun fuel => template_compare_step declarations universes (head fuel) (sort_of fuel)
     (infer fuel) (compare fuel) (neutral fuel) Γ T parent_sort t u = Some answer).
 Proof.
-  intros exposed read compared.
-  destruct (eventually_pair _ _ exposed (eventually_pair _ _ read compared)) as [bound complete].
+  intros exposed compared.
+  destruct (eventually_pair _ _ exposed compared) as [bound complete].
   exists bound. intros fuel enough.
-  destruct (complete fuel enough) as [exposed' [read' compared']].
-  unfold template_compare_step. now rw exposed' read'.
+  destruct (complete fuel enough) as [exposed' compared'].
+  unfold template_compare_step. now rw exposed'.
 Qed.
 
 (** A rejecting prefix needs no bound for the comparisons it skips. *)

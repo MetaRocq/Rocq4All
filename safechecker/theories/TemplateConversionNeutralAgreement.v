@@ -98,7 +98,7 @@ Proof.
  - rw template_compare_neutral_rels Nat.eqb_refl in computed. now injection computed.
  - eapply template_neutral_constants_agree; eassumption.
  - exact (template_neutral_source_applications_agree wfΣ hInj declarations universes n
-     heads readers sorts complete neutral_sound neutral_complete left right eq_refl eq_refl
+     heads readers complete neutral_sound neutral_complete left right eq_refl eq_refl
      left_ready right_ready original computed).
  - exact (template_neutral_cases_agree wfΣ translated n typed_complete left right original computed).
  - exact (template_neutral_projections_agree wfΣ declarations universes n neutral_complete

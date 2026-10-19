@@ -76,7 +76,7 @@ Proof.
    destruct (isApp t) eqn:left_app.
    + assert (right_app : isApp u = true) by congruence.
      exact (template_neutral_source_applications_accepts wfΣ hInj declarations universes n
-       heads readers sorts terms neutrals shortcuts left right left_app right_app left_ready right_ready computed).
+       heads readers terms neutrals shortcuts left right left_app right_app left_ready right_ready computed).
    + assert (right_app : isApp u = false) by congruence.
      pose proof (supported_left := template_source_supported left).
      pose proof (supported_right := template_source_supported right).
