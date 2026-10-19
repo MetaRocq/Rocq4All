@@ -574,18 +574,18 @@ Proof.
   - exact neutral.
 Qed.
 
-Theorem template_ranked_rel_application_types Γ A B s
+Theorem template_ranked_atomic_application_types Γ A B s
   (parent : template_type_task (Σ := Σ) Γ A B s) index
-  (left_index : template_rel_application_index parent.(type_task_left_form) = Some index)
-  (right_index : template_rel_application_index parent.(type_task_right_form) = Some index)
+  (left_index : template_declared_application_head parent.(type_task_left_form) = Some index)
+  (right_index : template_declared_application_head parent.(type_task_right_form) = Some index)
   (earlier : forall child, template_task_lt child (task_types Γ A B s parent) -> progress child) :
   progress (task_types Γ A B s parent).
 Proof.
   eapply template_ranked_neutral_type_comparison.
-  - exact (template_rel_application_neutral _ _ left_index).
-  - exact (template_rel_application_neutral _ _ right_index).
+  - exact (template_declared_application_neutral _ _ left_index).
+  - exact (template_declared_application_neutral _ _ right_index).
   - intros t u T U st su left right smaller.
-    exact (template_ranked_rel_application wfΣ hInj hNorm translated (task_types Γ A B s parent)
+    exact (template_ranked_atomic_application wfΣ hInj hNorm translated (task_types Γ A B s parent)
       Γ t u _ _ T U st su left right index left_index right_index (Nat.lt_le_incl _ _ smaller) earlier).
   - exact earlier.
 Qed.
@@ -646,18 +646,18 @@ Proof.
   - exact neutral.
 Qed.
 
-Theorem template_ranked_rel_application_values Γ t u A s
+Theorem template_ranked_atomic_application_values Γ t u A s
   (parent : template_value_task (Σ := Σ) Γ t u A s) (nonproof : Sort.is_sprop s = false) index
-  (left_index : template_rel_application_index (value_task_left_form Γ t u A s parent) = Some index)
-  (right_index : template_rel_application_index (value_task_right_form Γ t u A s parent) = Some index)
+  (left_index : template_declared_application_head (value_task_left_form Γ t u A s parent) = Some index)
+  (right_index : template_declared_application_head (value_task_right_form Γ t u A s parent) = Some index)
   (earlier : forall child, template_task_lt child (task_values Γ t u A s parent) -> progress child) :
   progress (task_values Γ t u A s parent).
 Proof.
   eapply template_ranked_neutral_value_comparison; [exact nonproof| | | |exact earlier].
-  - exact (template_rel_application_neutral _ _ left_index).
-  - exact (template_rel_application_neutral _ _ right_index).
+  - exact (template_declared_application_neutral _ _ left_index).
+  - exact (template_declared_application_neutral _ _ right_index).
   - intros ht hu T U st su left right smaller.
-    exact (template_ranked_rel_application wfΣ hInj hNorm translated (task_values Γ t u A s parent)
+    exact (template_ranked_atomic_application wfΣ hInj hNorm translated (task_values Γ t u A s parent)
       Γ ht hu _ _ T U st su left right index left_index right_index (Nat.lt_le_incl _ _ smaller) earlier).
 Qed.
 
@@ -932,9 +932,9 @@ Proof.
       rw identical. apply template_compare_reflexive. }
     destruct (template_projection_form_dec parent.(type_task_left_form)) as [chain|other].
     { exact (template_ranked_projection_form_comparison Γ A B s parent chain earlier). }
-    destruct (template_rel_application_pair parent.(type_task_left_form) parent.(type_task_right_form))
+    destruct (template_declared_application_pair parent.(type_task_left_form) parent.(type_task_right_form))
       as [[index [left_index right_index]]|].
-    { exact (template_ranked_rel_application_types Γ A B s parent index left_index right_index earlier). }
+    { exact (template_ranked_atomic_application_types Γ A B s parent index left_index right_index earlier). }
     pose proof (left := C.deep_type_has_type Σ _ _ _ _ parent.(type_task_left)).
     pose proof (right := C.deep_type_has_type Σ _ _ _ _ parent.(type_task_right)).
     apply comparisons; [|exact left|exact right].
@@ -948,9 +948,9 @@ Proof.
       rw identical. apply template_compare_reflexive. }
     destruct (template_projection_form_dec (value_task_left_form Γ t u A s parent)) as [chain|other].
     { exact (template_ranked_projection_value_comparison Γ t u A s parent irrelevant chain earlier). }
-    destruct (template_rel_application_pair (value_task_left_form Γ t u A s parent)
+    destruct (template_declared_application_pair (value_task_left_form Γ t u A s parent)
       (value_task_right_form Γ t u A s parent)) as [[index [left_index right_index]]|].
-    { exact (template_ranked_rel_application_values Γ t u A s parent irrelevant index left_index right_index earlier). }
+    { exact (template_ranked_atomic_application_values Γ t u A s parent irrelevant index left_index right_index earlier). }
     apply comparisons.
     + exact (C.deep_type_has_type Σ _ _ _ _
         (C.deep_normal_boundary Σ _ _ _ _ _ _ parent.(value_task_left))).
