@@ -25,7 +25,7 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison TemplateConversionCorrectness TemplateElaborationCompleteness.
 
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateConversionBinders
- TemplateConversionReadiness TemplateConversionPositive TemplateConversionRecord.
+ TemplateConversionReadiness TemplateConversionPositive.
 
 Definition template_compare_ready_heads (universes : template_universe_comparison)
  (compare : Ast.Env.context -> Ast.term -> sort -> Ast.term -> Ast.term -> option bool)
@@ -119,11 +119,11 @@ Proof.
 Qed.
 End CompareReadyHeads.
 
-Lemma template_compare_step_sorted_heads declarations universes head sort_of infer compare neutral
+Lemma template_compare_step_sorted_heads declarations universes head compare neutral
  Γ assigned parent_sort t u t' u'
  (assigned_head : head Γ (Ast.tSort assigned) = Some (Ast.tSort assigned))
  (left_head : head Γ t = Some t') (right_head : head Γ u = Some u') :
- template_compare_step declarations universes head sort_of infer compare neutral Γ
+ template_compare_step declarations universes head compare neutral Γ
    (Ast.tSort assigned) parent_sort t u =
  template_compare_ready_heads universes compare neutral Γ t' u'.
 Proof.
@@ -166,7 +166,7 @@ Proof.
  2:{ unfold template_compare_step in computed. rw sort_head readt in computed. discriminate. }
  destruct (template_whnf declarations universes (S m) (trans_local Γ) (trans u)) as [rawu|] eqn:readu.
  2:{ unfold template_compare_step in computed. rw sort_head readt readu in computed. discriminate. }
- rw (template_compare_step_sorted_heads _ _ _ _ _ _ _ _ _ _ _ _ _ _ sort_head readt readu) in computed.
+ rw (template_compare_step_sorted_heads _ _ _ _ _ _ _ _ _ _ _ _ sort_head readt readu) in computed.
  destruct (heads _ _ _ _ left readt) as [[t' [erasedt convertedt]]].
  destruct (heads _ _ _ _ right readu) as [[u' [erasedu convertedu]]].
  pose proof (typedt := (cumul_typing wfΣ _ Conv _ _ _ convertedt).2).
@@ -207,7 +207,7 @@ Theorem template_compare_step_eta_accepts {Γ T t u na sa sb A B s parent_sort}
  (right : typing Σ Γ u (tProd na sa sb A B))
  (exposed : head (trans_local Γ) (trans T) = Some (trans (tProd na sa sb A B)))
  (relevance : Sort.is_sprop parent_sort = Sort.is_sprop s)
- (computed : template_compare_step declarations universes head sort_of infer compare neutral
+ (computed : template_compare_step declarations universes head compare neutral
    (trans_local Γ) (trans T) parent_sort (trans t) (trans u) = Some true) :
  ∥ cumulSpec0 typing Σ Γ Conv t u T ∥.
 Proof.

@@ -103,13 +103,6 @@ Definition template_compare_block
      compare_type d.(B.dtype) e.(B.dtype) else Some false) ds es &&?
  template_compare_list (fun d e => compare_body d d.(B.dbody) e.(B.dbody)) ds es.
 
-Fixpoint template_compare_fields {X : Type} (compare : nat -> option bool)
-  index (fields : list X) : option bool :=
- match fields with
- | [] => Some true
- | _ :: fields => compare index &&? template_compare_fields compare (S index) fields
- end.
-
 (** Declaration contexts keep let-bindings. Substitutions materialize them
     from the preceding arguments, so neither iota nor predicate application
     assumes that a telescope contains only products. *)
@@ -366,6 +359,15 @@ Fixpoint template_compare_telescope
    end
  end.
 
+(** A record's constructor takes the record's parameters, then its
+    fields, whose types are open over the block's inductives. *)
+Definition template_constructor_telescope ind inst md cd : E.context :=
+ List.rev (template_subst_context (template_inductive_subst ind inst md)
+     (List.length md.(E.ind_params)) (B.map_context (subst_instance inst) cd.(E.cstr_args))
+   ++ B.map_context (subst_instance inst) md.(E.ind_params)).
+Definition template_record_projections ind npars (projs : list E.projection_body) x : list T.term :=
+ mapi (fun k _ => T.tProj (mkProjection ind npars k) x) projs.
+
 (** Inferring the left type alone does not justify proof irrelevance for
     the right input: indexed scrutinees may inhabit different propositions.
     Type agreement is checked before comparing their inhabitants. *)
@@ -386,8 +388,6 @@ Context (Σ : E.global_declarations) (universes : template_universe_comparison).
     without unfolding the entire mutual evaluator in the correctness proof. *)
 Definition template_compare_step
  (head : E.context -> T.term -> option T.term)
- (sort_of : E.context -> T.term -> option sort)
- (infer : E.context -> T.term -> option T.term)
  (compare : E.context -> T.term -> sort -> T.term -> T.term -> option bool)
  (neutral : E.context -> T.term -> T.term -> option bool)
  (Γ : E.context) (A : T.term) (s : sort) (t u : T.term) : option bool :=
@@ -416,12 +416,13 @@ Definition template_compare_step
      | T.tInd ind inst =>
        let* (md,id) := template_inductive Σ ind in
        if template_eta_record id then
-         template_compare_fields (fun k =>
-             let pr := mkProjection ind md.(E.ind_npars) k in
-             let left := T.tProj pr t' in let right := T.tProj pr u' in
-             let* fieldType := infer Γ left in
-             let* fieldSort := sort_of Γ fieldType in
-             compare Γ fieldType fieldSort left right) 0 id.(E.ind_projs)
+         (* Eta expands both sides into the record's constructor, whose
+            arguments walk its declared telescope: the parameters of the
+            record type, then the projections of each side. *)
+         let* cd := nth_error id.(E.ind_ctors) 0 in
+         let projections := template_record_projections ind md.(E.ind_npars) id.(E.ind_projs) in
+         template_compare_telescope (compare Γ) [] (template_constructor_telescope ind inst md cd)
+           (args ++ projections t') (args ++ projections u')
        else compare_heads tt
      | T.tSort _ => compare_heads tt
      | T.tRel _ | T.tConst _ _ | T.tApp _ _ | T.tCase _ _ _ _ | T.tProj _ _
@@ -661,7 +662,7 @@ with template_compare_worker (fuel : nat) (Γ : E.context) (A : T.term) (s : sor
  (t u : T.term) {struct fuel} : option bool :=
  match fuel with
  | 0 => None
- | S n => template_compare_step (template_whnf n) (template_sort n) (template_infer n)
+ | S n => template_compare_step (template_whnf n)
      (template_compare_with n (template_compare_worker n)) (template_compare_neutral n) Γ A s t u
  end
 with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {struct fuel} : option bool :=
@@ -772,7 +773,7 @@ Proof. reflexivity. Qed.
 
 Lemma template_compare_worker_step n Γ A s t u :
  template_compare_worker (S n) Γ A s t u =
- template_compare_step (template_whnf n) (template_sort n) (template_infer n)
+ template_compare_step (template_whnf n)
    (template_compare_with n (template_compare_worker n)) (template_compare_neutral n) Γ A s t u.
 Proof. reflexivity. Qed.
 

@@ -40,37 +40,6 @@ Proof.
   - intros answer impossible. discriminate.
 Qed.
 
-(** Later field comparisons become valid after the preceding fields have
-    been accepted, as required by dependency between record fields. *)
-Lemma template_compare_fields_spec {X} (R : nat -> Prop) compare first (fields : list X)
-  (prefix : forall k, k < first -> R k)
-  (correct : forall k, first <= k < first + #|fields| ->
-    (forall j, j < k -> R j) ->
-    forall answer, compare k = Some answer -> (answer = true <-> R k)) :
-  forall answer, template_compare_fields compare first fields = Some answer ->
-    (answer = true <-> forall k, first <= k < first + #|fields| -> R k).
-Proof.
-  induction fields as [|field fields ih] in first, prefix, correct |- *.
-  - cbn [template_compare_fields]. intros answer computed. injection computed as <-.
-    split; [intros _ k bounds; cbn in bounds; lia|intros; reflexivity].
-  - cbn [template_compare_fields]. intros answer computed.
-    assert (tail_correct : R first -> forall b,
-      template_compare_fields compare (S first) fields = Some b ->
-      (b = true <-> forall k, S first <= k < S first + #|fields| -> R k)).
-    { intro accepted. apply ih.
-      - intros j smaller. destruct (Nat.eq_dec j first) as [->|other]; [exact accepted|apply prefix; lia].
-      - intros k bounds previous b found. apply (correct k); [cbn; lia|exact previous|exact found]. }
-    pose proof (components := template_and_spec (R first)
-      (forall k, S first <= k < S first + #|fields| -> R k)
-      _ _ (correct first ltac:(cbn; lia) prefix) tail_correct answer computed).
-    split.
-    + intro accepted. destruct ((proj1 components) accepted) as [head tail].
-      intros k bounds. destruct (Nat.eq_dec k first) as [->|other]; [exact head|apply tail; cbn in *; lia].
-    + intro all_fields. apply (proj2 components). split.
-      * apply all_fields. cbn. lia.
-      * intros k bounds. apply all_fields. cbn in *. lia.
-Qed.
-
 Lemma template_compare_list_map {X Y} (erase : X -> Y) compare xs ys :
   template_compare_list compare (map erase xs) (map erase ys) =
   template_compare_list (fun x y => compare (erase x) (erase y)) xs ys.
@@ -212,7 +181,7 @@ Qed.
 (** The parent may be compared at a type different from the exposed product.
     Typing of the left term at both types suffices for retargeting; no equality
     of its original annotation caches is required. *)
-Theorem template_compare_step_eta_correct declarations universes head sort_of infer compare neutral
+Theorem template_compare_step_eta_correct declarations universes head compare neutral
   {Γ T t u na sa sb A B s answer}
   (atT : typing Σ Γ t T)
   (sorted : ∥ typing Σ Γ (tProd na sa sb A B) (tSort s) ∥)
@@ -227,7 +196,7 @@ Theorem template_compare_step_eta_correct declarations universes head sort_of in
     template_verdict Σ (Γ ,, vass na sa A) B
       (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 t) (tRel 0))
       (tApp na sa sb (lift0 1 A) (lift 1 1 B) (lift0 1 u) (tRel 0)) b) :
-  template_compare_step declarations universes head sort_of infer compare neutral
+  template_compare_step declarations universes head compare neutral
     (trans_local Γ) (trans T) parent_sort (trans t) (trans u) = Some answer ->
   template_verdict Σ Γ T t u answer.
 Proof.
@@ -331,7 +300,7 @@ Proof.
       (typing_wf_sort wfΣ domain_right) sortsB (typing_wf_sort wfΣ inv_right.2)
       (sq domains) (sq codomains)).
 Qed.
-Theorem template_compare_step_products_correct declarations universes head sort_of infer compare neutral
+Theorem template_compare_step_products_correct declarations universes head compare neutral
   {Γ na na' sa sa' sb sb' A A' B B' T U assigned answer}
   (left : typing Σ Γ (tProd na sa sb A B) T)
   (right : typing Σ Γ (tProd na' sa' sb' A' B') U)
@@ -346,7 +315,7 @@ Theorem template_compare_step_products_correct declarations universes head sort_
     template_compare_types compare (trans_local (Γ ,, vass na sa A)) (trans B) (trans B') = Some b ->
     template_verdict Σ (Γ ,, vass na sa A) (tSort sb) B B' b)
   parent_sort :
-  template_compare_step declarations universes head sort_of infer compare neutral
+  template_compare_step declarations universes head compare neutral
     (trans_local Γ) (trans T) parent_sort
     (trans (tProd na sa sb A B)) (trans (tProd na' sa' sb' A' B')) = Some answer ->
   template_verdict Σ Γ T (tProd na sa sb A B) (tProd na' sa' sb' A' B') answer.
@@ -634,14 +603,14 @@ Qed.
 End Certified.
 
 (** Fuel bounds for eta compose independently of the semantic argument. *)
-Lemma template_compare_step_eta_eventually declarations universes head sort_of infer compare neutral
+Lemma template_compare_step_eta_eventually declarations universes head compare neutral
   Γ T parent_sort t u na A B answer :
   eventually (fun fuel => head fuel Γ T = Some (Ast.tProd na A B)) ->
   eventually (fun fuel => compare fuel (Ast.Env.vass na A :: Γ) B parent_sort
     (Ast.mkApps (Ast.lift 1 0 t) [Ast.tRel 0])
     (Ast.mkApps (Ast.lift 1 0 u) [Ast.tRel 0]) = Some answer) ->
-  eventually (fun fuel => template_compare_step declarations universes (head fuel) (sort_of fuel)
-    (infer fuel) (compare fuel) (neutral fuel) Γ T parent_sort t u = Some answer).
+  eventually (fun fuel => template_compare_step declarations universes (head fuel)
+    (compare fuel) (neutral fuel) Γ T parent_sort t u = Some answer).
 Proof.
   intros exposed compared.
   destruct (eventually_pair _ _ exposed compared) as [bound complete].

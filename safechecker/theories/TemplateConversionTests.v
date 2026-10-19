@@ -167,6 +167,14 @@ Definition direct_beta_alias :=
 Example direct_neutral_case_at_declared_types : direct_compare 64 direct_value_context direct_B Sort.type0
  (direct_indexed_case (R.tRel 0) direct_beta_alias) (direct_indexed_case (R.tRel 0) direct_true) = Some true.
 Proof. vm_compute. reflexivity. Qed.
+(** Record eta walks the constructor's telescope: the fields are compared
+    at their declared types, read off the constructor, not inferred. *)
+Example direct_record_fields_at_declared_types : direct_compare 64 [RE.vass direct_name direct_R] direct_R Sort.type0
+ (R.tRel 0) (direct_box (R.tProj direct_projection (R.tRel 0))) = Some true.
+Proof. vm_compute. reflexivity. Qed.
+Example direct_record_field_beta : direct_compare 64 [] direct_R Sort.type0
+ (direct_box direct_beta_alias) (direct_box direct_true) = Some true.
+Proof. vm_compute. reflexivity. Qed.
 Example direct_fix_iota : direct_compare 64 [] direct_B Sort.type0
  (R.mkApps (R.tFix (direct_fix (R.tRel 0)) 0) [direct_true]) direct_true = Some true.
 Proof. vm_compute. reflexivity. Qed.

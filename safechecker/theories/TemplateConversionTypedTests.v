@@ -341,8 +341,6 @@ Proof.
   refine (template_compare_step_products_correct wfΣ hInj hNorm []
     (template_constraint_universes Σ)
     (template_whnf [] (template_constraint_universes Σ) 2)
-    (template_sort [] (template_constraint_universes Σ) 2)
-    (template_infer [] (template_constraint_universes Σ) 2)
     (template_compare_with 2 (template_compare_worker [] (template_constraint_universes Σ) 2))
     (template_compare_neutral [] (template_constraint_universes Σ) 2)
     (assigned := typed_test_product_sort) left right _ _ _ _ _
@@ -423,8 +421,6 @@ Example established_eta_step_rejects_distinct_functions :
 Proof.
   refine (template_compare_step_eta_correct wfΣ [] (template_constraint_universes Σ)
     (template_whnf [] (template_constraint_universes Σ) 3)
-    (template_sort [] (template_constraint_universes Σ) 3)
-    (template_infer [] (template_constraint_universes Σ) 3)
     (template_compare_with 3 (template_compare_worker [] (template_constraint_universes Σ) 3))
     (template_compare_neutral [] (template_constraint_universes Σ) 3)
     typed_test_function_left (sq typed_test_function_sorted)

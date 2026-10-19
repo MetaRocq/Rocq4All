@@ -134,7 +134,8 @@ Proof.
    rw (template_inductive_telescope_trans _ _ _ _ _ _ block body) -!map_app in computed.
    destruct (template_compare_telescope _ _ _ _ _) as [walked|] eqn:walk_test; [|discriminate].
    pose proof (yes := template_compare_telescope_complete wfΣ compare
-     (template_compare_relevance_only declarations universes n) complete Γ _ _ _ _
+     (fun Γ A s r t u b sorted same l r' cv c => complete Γ A s t u b sorted l r' cv
+       (eq_trans (template_compare_relevance_only declarations universes n _ _ _ _ _ _ (eq_sym same)) c)) Γ _ _ _ _
      (sq telescope_wf) arguments walk_test). subst walked.
    assert (node_left : typing Σ Γ (tInd ci.(ci_ind) p.(puinst) (p.(pparams) ++ p.(pindices)))
      (tSort (subst_instance p.(puinst) id.(ind_sort)))) by (eapply type_Ind; eassumption).

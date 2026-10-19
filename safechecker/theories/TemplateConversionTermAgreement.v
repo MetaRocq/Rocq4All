@@ -25,13 +25,13 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison TemplateConversionCorrectness TemplateElaborationCompleteness.
 
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateConversionBinders
- TemplateConversionReadiness TemplateConversionPositive TemplateConversionRecord.
+ TemplateConversionReadiness TemplateConversionPositive.
 
-From MetaRocq.SafeChecker Require Import TemplateConversionWorkerPositive TemplateConversionRecordPositive.
+From MetaRocq.SafeChecker Require Import TemplateConversionWorkerPositive TemplateConversionRecordTelescope.
 
 
 From MetaRocq.SafeChecker Require Import TemplateConversionTermPositive TemplateConversionHeadAgreement
- TemplateConversionPositiveAgreement TemplateConversionPositiveHeadAgreement TemplateConversionRecordAgreement
+ TemplateConversionPositiveAgreement TemplateConversionPositiveHeadAgreement
  TemplateConversionWhnfSimulation PCUICCertifiedNormalComputation PCUICSafeConversionView.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICComputationalNormalCertification.
 Module C := TypingCertificates.
@@ -40,14 +40,8 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
  (hInj : Property1 Σ) (hNorm : C.DeepNormalizationIn Σ) (hComparison : DeclarativeComparisonInjectivity Σ)
  {declarations : Ast.Env.global_declarations}
  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
-Variables (infer : Ast.Env.context -> Ast.term -> option Ast.term)
- (sort_of : Ast.Env.context -> Ast.term -> option sort)
- (compare : Ast.Env.context -> Ast.term -> sort -> Ast.term -> Ast.term -> option bool)
+Variables (compare : Ast.Env.context -> Ast.term -> sort -> Ast.term -> Ast.term -> option bool)
  (neutral : Ast.Env.context -> Ast.term -> Ast.term -> option bool).
-Hypothesis readers : forall Γ t A raw, typing Σ Γ t A ->
- infer (trans_local Γ) (trans t) = Some raw -> ∥ template_reader_origin Σ Γ t raw ∥.
-Hypothesis sorts : forall Γ t A s, typing Σ Γ t A ->
- sort_of (trans_local Γ) (trans t) = Some s -> ∥ typing Σ Γ t (tSort s) ∥.
 Hypothesis complete : forall Γ A s r t u answer,
  typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s -> typing Σ Γ t A -> typing Σ Γ u A ->
  cumulSpec0 typing Σ Γ Conv t u A ->
@@ -70,7 +64,7 @@ Theorem template_compare_observations_agree {Γ A s t u answer}
  (ready_left : template_head_ready (trans t)) (ready_right : template_head_ready (trans u))
  (converted : cumulSpec0 typing Σ Γ Conv t u A)
  (computed : template_compare_observations declarations (template_constraint_universes Σ)
-   infer sort_of compare neutral (trans_local Γ) (trans A) (trans t) (trans u) = Some answer) : answer = true.
+   compare neutral (trans_local Γ) (trans A) (trans t) (trans u) = Some answer) : answer = true.
 Proof.
  destruct (template_nonproduct_type_shape wfΣ hInj hNorm hComparison sorted nonproof normalA not_product)
    as [[positive]|[[ind [inst [params [md [id [cd [shape [declared record]]]]]]]]]].
@@ -95,11 +89,9 @@ Proof.
    change (trans (tInd ind inst params)) with (Ast.mkApps (Ast.tInd ind inst) (map trans params)) in computed.
    rw (AstUtils.decompose_app_mkApps (Ast.tInd ind inst) _ eq_refl) lookup
      (template_translated_eta_record _ _ _ _ _ _ body) record
-     (template_translated_projections _ _ _ _ _ _ body) template_compare_fields_map
-     (template_translated_npars _ _ _ block) in computed.
-   exact (template_record_loop_agrees wfΣ declared record left right infer sort_of compare
-     readers sorts (fun Δ X sx x y b sorted l r cv c => complete Δ X sx sx x y b sorted eq_refl l r cv c)
-     answer converted computed).
+     (template_translated_inductive_constructors _ _ _ _ _ _ body) nth_error_map (proj2 declared) in computed.
+   exact (template_record_walk_complete wfΣ compare declared record left right block body answer
+     complete converted computed).
 Qed.
 
 Variable head : Ast.Env.context -> Ast.term -> option Ast.term.
@@ -116,7 +108,7 @@ Theorem template_compare_step_nonproduct_agrees {Γ A H s t u answer}
  (not_product : match trans H with Ast.tProd _ _ _ => False | _ => True end)
  (type_head : head (trans_local Γ) (trans A) = Some (trans H))
  (converted : cumulSpec0 typing Σ Γ Conv t u A)
- (computed : template_compare_step declarations (template_constraint_universes Σ) head sort_of infer compare neutral
+ (computed : template_compare_step declarations (template_constraint_universes Σ) head compare neutral
    (trans_local Γ) (trans A) s (trans t) (trans u) = Some answer) : answer = true.
 Proof.
  destruct (head (trans_local Γ) (trans t)) as [rawt|] eqn:readt.
@@ -125,7 +117,7 @@ Proof.
  destruct (head (trans_local Γ) (trans u)) as [rawu|] eqn:readu.
  2:{ unfold template_compare_step in computed. rw type_head in computed.
      destruct (trans H); try contradiction; rw readt readu in computed; discriminate. }
- rw (template_compare_step_observations _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+ rw (template_compare_step_observations _ _ _ _ _ _ _ _ _ _ _ _ _
    not_product type_head readt readu) in computed.
  destruct (strong_heads _ _ _ _ _ left sortedA nonproof readt) as [[t' [erasedt [convertedt normalt]]]].
  destruct (strong_heads _ _ _ _ _ right sortedA nonproof readu) as [[u' [erasedu [convertedu normalu]]]].
@@ -151,7 +143,7 @@ Theorem template_compare_step_eta_agrees {Γ A t u na sa sb D E sp parent_sort a
  (type_head : head (trans_local Γ) (trans A) = Some (trans (tProd na sa sb D E)))
  (relevance : Sort.is_sprop parent_sort = Sort.is_sprop sp)
  (converted : cumulSpec0 typing Σ Γ Conv t u A)
- (computed : template_compare_step declarations (template_constraint_universes Σ) head sort_of infer compare neutral
+ (computed : template_compare_step declarations (template_constraint_universes Σ) head compare neutral
    (trans_local Γ) (trans A) parent_sort (trans t) (trans u) = Some answer) : answer = true.
 Proof.
  unfold template_compare_step in computed. rw type_head in computed.
@@ -171,7 +163,7 @@ Theorem template_compare_step_terms_agree {Γ A s t u answer}
  (sorted : typing Σ Γ A (tSort s)) (nonproof : Sort.is_sprop s = false)
  (left : typing Σ Γ t A) (right : typing Σ Γ u A)
  (converted : cumulSpec0 typing Σ Γ Conv t u A)
- (computed : template_compare_step declarations (template_constraint_universes Σ) head sort_of infer compare neutral
+ (computed : template_compare_step declarations (template_constraint_universes Σ) head compare neutral
    (trans_local Γ) (trans A) s (trans t) (trans u) = Some answer) : answer = true.
 Proof.
  destruct (head (trans_local Γ) (trans A)) as [rawH|] eqn:readA.

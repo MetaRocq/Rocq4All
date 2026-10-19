@@ -32,8 +32,6 @@ Qed.
 Section TelescopeWalk.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ).
 Variable compare : Ast.Env.context -> Ast.term -> sort -> Ast.term -> Ast.term -> option bool.
-Hypothesis relevance_only : forall Γ A s r t u, Sort.is_sprop s = Sort.is_sprop r ->
-  compare Γ A s t u = compare Γ A r t u.
 
 Local Abbreviation walk Γ s tel args args' :=
   (template_compare_telescope (compare (trans_local Γ)) (map trans s) (trans_local tel)
@@ -60,9 +58,9 @@ Lemma template_compare_telescope_let Γ s na sd body T tel xs ys :
 Proof. cbn. now rw trans_subst. Qed.
 
 Section Sound.
-Hypothesis terms : forall Γ A s t u,
-  typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
-  compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some true ->
+Hypothesis terms : forall Γ A s r t u,
+  typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s -> typing Σ Γ t A -> typing Σ Γ u A ->
+  compare (trans_local Γ) (trans A) r (trans t) (trans u) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 
 Lemma template_compare_prefix_sound Γ tel : forall Δ s s' args args',
@@ -93,13 +91,12 @@ Proof.
       rw template_compare_telescope_step in computed.
       destruct (compare _ _ _ _ _) as [[]|] eqn:head_test; try discriminate computed.
       destruct hwf as [hw].
-      rw (relevance_only _ _ _ _ _ _ (prefix_head_relevance hw)) in head_test.
       pose proof (hT := prefix_head_sorted (sq hw)).
       pose proof (ha := ctx_inst_ass_head hleftc).
       pose proof (ha' := prefix_right_head (sq wfΣ) hsub hT (ctx_inst_ass_head hrightc)).
       destruct (prefix_left_sorting (sq wfΣ) hsub hT) as [sorted].
       destruct ha as [ha0], ha' as [ha'0].
-      destruct (terms _ _ _ _ _ sorted ha0 ha'0 head_test) as [conv].
+      destruct (terms _ _ _ _ _ _ sorted (prefix_head_relevance hw) ha0 ha'0 head_test) as [conv].
       pose proof (rest := ih (Δ ,, vass na sd T) (a :: s) (a' :: s') args args'
         (prefix_extend hsub (sq ha0) (ctx_inst_ass_head hrightc) (sq conv)) (prefix_tail_wf (sq hw))
         (ctx_inst_prefix_move (ctx_inst_ass_tail hleftc))
@@ -124,10 +121,10 @@ Qed.
 End Sound.
 
 Section Complete.
-Hypothesis complete : forall Γ A s t u answer,
-  typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
+Hypothesis complete : forall Γ A s r t u answer,
+  typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s -> typing Σ Γ t A -> typing Σ Γ u A ->
   cumulSpec0 typing Σ Γ Conv t u A ->
-  compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some answer -> answer = true.
+  compare (trans_local Γ) (trans A) r (trans t) (trans u) = Some answer -> answer = true.
 
 Lemma template_compare_prefix_complete Γ tel : forall Δ s args args' answer,
   ∥ conv_subslet2 (Σ := Σ) Γ s s Δ Δ ∥ ->
@@ -156,8 +153,8 @@ Proof.
       destruct (prefix_left_sorting (sq wfΣ) hsub hT) as [sorted].
       pose proof (typed := cumul_typing wfΣ _ Conv _ _ _ c).
       destruct (compare _ _ _ _ _) as [same|] eqn:head_test; [|discriminate computed].
-      rw (relevance_only _ _ _ _ _ _ (prefix_head_relevance hw)) in head_test.
-      pose proof (yes := complete _ _ _ _ _ _ sorted typed.1 typed.2 c head_test). subst same.
+      pose proof (yes := complete _ _ _ _ _ _ _ sorted (prefix_head_relevance hw) typed.1 typed.2 c head_test).
+      subst same.
       exact (ih (Δ ,, vass na sd T) (i :: s) inst inst' answer
         (prefix_extend hsub (sq typed.1) (sq typed.1) (sq (cumul_Refl typing Σ Γ Conv _ _ typed.1)))
         (prefix_tail_wf (sq hw)) related computed).
