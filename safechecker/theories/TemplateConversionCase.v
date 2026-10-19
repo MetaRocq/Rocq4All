@@ -542,6 +542,40 @@ Proof.
   - unfold inst_case_context. now rw subst_instance_expand_lets_ctx.
 Qed.
 
+Lemma trans_it_mkLambda_or_LetIn l T s t :
+  trans (it_mkLambda_or_LetIn l T s t) = template_abstract (trans_local l) (trans t).
+Proof.
+  unfold it_mkLambda_or_LetIn. generalize (T, s) as Ts.
+  induction l as [|d l ih] in t |- *; intro Ts; [reflexivity|].
+  cbn [List.fold_left]. rw ih. unfold trans_local. cbn [map template_abstract].
+  f_equal. unfold mkLambda_or_LetIn, trans_decl. cbn.
+  destruct (decl_body d); reflexivity.
+Qed.
+
+Lemma map_app_spine_tel_args tel s T σ args :
+  #|args| = context_assumptions tel ->
+  map aa_arg (app_spine_tel tel s T σ args) = args.
+Proof.
+  induction tel as [|[na [b|] A sd] tel ih] in σ, args |- *; intro hlen.
+  - destruct args; [reflexivity|discriminate hlen].
+  - cbn in hlen |- *. now apply ih.
+  - destruct args as [|a args]; [discriminate hlen|].
+    cbn in hlen |- *. f_equal. apply ih. lia.
+Qed.
+
+(** An annotated spine that takes all its arguments erases to the plain
+    application of the head to them. *)
+Lemma trans_mkApps_app_spine f Δ s T args :
+  #|args| = context_assumptions Δ ->
+  trans (mkApps f (app_spine Δ s T args)) = Ast.mkApps (trans f) (map trans args).
+Proof.
+  intro hlen. rw trans_mkApps.
+  replace (map (fun a => trans a.(aa_arg)) (app_spine Δ s T args))
+    with (map trans (map aa_arg (app_spine Δ s T args))) by now rw map_map.
+  unfold app_spine. rw map_app_spine_tel_args; [|reflexivity].
+  now rw context_assumptions_rev.
+Qed.
+
 Section BranchTypeTrans.
 Context {cf : checker_flags} {Σ : global_env_ext} {Γ : context}.
 
@@ -603,6 +637,58 @@ Proof.
   cbn. f_equal. f_equal.
   rw trans_subst trans_lift length_map. unfold capp. cbn [map trans].
   now rw map_app.
+Qed.
+
+(** The same branch type, kept as the source rule states it: the motive [ptm]
+    applied to the constructor's indices and to the constructor. *)
+Theorem template_branch_application_trans ci md cd rawmd rawid p br k ptm
+  (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
+  (consistent : consistent_instance_ext Σ md.(ind_universes) p.(puinst))
+  (parameters : ctx_inst (typing Σ) Γ p.(pparams) (List.rev (subst_instance p.(puinst) md.(ind_params))))
+  (shape : eq_context_upto_names br.(bcontext) (cstr_branch_context ci.(ci_ind) md cd))
+  (motive : template_motive ci rawmd rawid (template_erased_predicate p) = Some (trans ptm)) :
+  let n := #|cd.(cstr_args)| in
+  let capp := tConstruct ci.(ci_ind) k p.(puinst)
+    (map (lift0 n) p.(pparams) ++ to_extended_list cd.(cstr_args)) in
+  let indices := map (subst (List.rev p.(pparams)) n)
+    (map (expand_lets_k (subst_instance p.(puinst) md.(ind_params)) n)
+      (map (subst_instance p.(puinst)) cd.(cstr_indices))) in
+  template_branch_application ci rawmd rawid (template_erased_predicate p)
+    (trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
+      (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd)
+    k (map decl_name br.(bcontext)) =
+  Some (trans_local (inst_case_branch_context p br),
+    Ast.mkApps (Ast.lift n 0 (trans ptm)) (map trans (indices ++ [capp]))).
+Proof.
+  intros n capp indices.
+  unfold template_branch_application.
+  rw (template_fields_context_branch _ _ _ _ _ _ block consistent parameters shape).
+  assert (count : #|trans_local (inst_case_branch_context p br)| = n).
+  { rw trans_local_length inst_case_branch_context_length (All2_length shape) cstr_branch_context_length.
+    reflexivity. }
+  cbn zeta. rw count.
+  assert (values : template_parameter_values rawmd p.(puinst) (map trans p.(pparams)) =
+    Some (map trans (ctx_inst_sub parameters))).
+  { unfold template_parameter_values.
+    rw (template_translated_parameters _ _ _ block) -trans_local_subst_instance.
+    exact (template_context_values_typed parameters). }
+  rw values. cbn.
+  pose proof (restored := template_constructor_indices_trans (Σ := Σ) ci.(ci_ind) p.(puinst) md rawmd cd
+    p.(pparams) block consistent parameters).
+  cbn zeta in restored. rw restored.
+  assert (arguments : template_context_arguments (trans_local (inst_case_branch_context p br)) 0 =
+    map trans (to_extended_list cd.(cstr_args))).
+  { rw template_context_arguments_trans. f_equal.
+    unfold inst_case_branch_context, inst_case_context.
+    rw to_extended_list_k_subst map_subst_instance_to_extended_list_k.
+    rw (eq_context_upto_names_to_extended_list_k 0 shape).
+    exact (observer_expand_lets_context_variables _ _). }
+  rw arguments motive /=.
+  assert (params_lifted : map (Ast.lift n 0) (map trans p.(pparams)) = map trans (map (lift0 n) p.(pparams))).
+  { rw !map_map. apply map_ext. intro t. now rw trans_lift. }
+  cbn [template_erased_predicate Ast.pparams].
+  rw params_lifted. do 3 f_equal.
+  rw map_app. f_equal. unfold capp. cbn [map trans]. now rw map_app.
 Qed.
 End BranchTypeTrans.
 
