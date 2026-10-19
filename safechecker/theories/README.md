@@ -492,16 +492,19 @@ results are proved without admitting a general simulation theorem:
   still need to be connected to the joint termination argument.
 - [`TemplateConversionRank.v`](TemplateConversionRank.v) ranks calls by
   the normalization certificates they follow, so that head evaluation and the
-  comparisons it makes share one well-founded order. A head task is a
-  certified reduction with a certified weak-head normal form, a type task the
-  two deep certificates of the compared types, and the rank is their size,
+  comparisons it makes share one well-founded order. A head task retains a
+  certified reduction with a certified weak-head normal form; type and value
+  tasks retain both operands' deep certificates. The rank is their size,
   then the size of the syntax. The file proves the decreases of every call
   head evaluation makes: the reduct, the singleton guard both when it steps
   and when it is stuck (the certificates carry the two compared types), and
   the forced subterms (the scrutinee of a relevant match, of a projection,
   the head of a spine, and a relevant recursive argument of a fixpoint),
-  whose reductions are extracted from the caller's. The comparison side is
-  not yet ranked. It reads no sort, and infers a type only for the head of a
+  whose reductions are extracted from the caller's. The type and relevant
+  value comparisons' head queries also decrease: they reuse the type and
+  subject traces retained in the deep certificates. The other comparison
+  calls still need a joint descent proof. Comparison reads no sort, and
+  infers a type only for the head of a
   neutral application, whose product it walks, and for a match that stores no
   indices. Record fields walk the constructor's telescope (see
   [`TemplateConversionRecordTelescope.v`](TemplateConversionRecordTelescope.v)),
@@ -521,6 +524,15 @@ results are proved without admitting a general simulation theorem:
   (`template_compare_relevance_only`), so eta keeps the task's sort,
   product components are compared as types, and an argument is compared at
   the sort of its binder's relevance (`template_relevance_sort`).
+- [`TemplateConversionRankProgress.v`](TemplateConversionRankProgress.v)
+  connects the shared order to the actual evaluator. Singleton reduction and
+  every certified weak-head endpoint, including nested rejected singleton
+  guards and blocked recursive arguments, obtain their bounds from strictly
+  smaller guard tasks. The canonical singleton plan uses exactly the guard
+  operands retained by its certificate, rather than existential convertible
+  replacements. `TemplateConversionEndpointProgress.v` derives its existing
+  component theorem from this local bound. The new rules take the smaller-task
+  induction hypothesis explicitly; they do not establish global termination.
 - [`TemplateConversionFixProgress.v`](TemplateConversionFixProgress.v)
   gives blocked fixpoints and irrelevant recursive arguments plans with no
   reader queries, since the evaluator reads the recursive binder's declared

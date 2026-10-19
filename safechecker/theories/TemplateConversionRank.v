@@ -101,20 +101,39 @@ Arguments type_task_right {Γ A B s} _.
 Definition template_type_task_size {Γ A B s} (h : template_type_task Γ A B s) : nat :=
   csize h.(type_task_left) + csize h.(type_task_right).
 
+(** Value comparison retains the normalizations of both subjects. Their
+    type forms need not be syntactically the same: the comparison rules
+    transport typing after accepting the preceding dependent components. *)
+Record template_value_task Γ t u A s : Type := {
+  value_task_left_form : normal_form;
+  value_task_right_form : normal_form;
+  value_task_left_type_form : normal_form;
+  value_task_right_type_form : normal_form;
+  value_task_left : C.deep_normal Σ Γ t value_task_left_form A value_task_left_type_form s;
+  value_task_right : C.deep_normal Σ Γ u value_task_right_form A value_task_right_type_form s }.
+Arguments value_task_left {Γ t u A s} _.
+Arguments value_task_right {Γ t u A s} _.
+
+Definition template_value_task_size {Γ t u A s} (h : template_value_task Γ t u A s) : nat :=
+  csize h.(value_task_left) + csize h.(value_task_right).
+
 Inductive template_task : Type :=
 | task_head Γ t (h : template_head_task Γ t)
-| task_types Γ A B s (h : template_type_task Γ A B s).
+| task_types Γ A B s (h : template_type_task Γ A B s)
+| task_values Γ t u A s (h : template_value_task Γ t u A s).
 
 Definition template_task_certificate (x : template_task) : nat :=
   match x with
   | task_head _ _ h => template_head_task_size h
   | task_types _ _ _ _ h => template_type_task_size h
+  | task_values _ _ _ _ _ h => template_value_task_size h
   end.
 
 Definition template_task_syntax (x : template_task) : nat :=
   match x with
   | task_head _ t _ => size t
   | task_types _ A B _ _ => size A + size B
+  | task_values _ t u A _ _ => size A + size t + size u
   end.
 
 Definition template_task_lt (child parent : template_task) : Prop :=
@@ -187,6 +206,112 @@ Lemma template_stuck_guard_smaller Γ ci p c brs (d : C.irrelevant_case_data Σ 
 Proof.
   left. unfold template_task_certificate, template_task_syntax, template_head_task_size, template_type_task_size; cbn [head_task_red head_task_stop head_task_end type_task_left type_task_right]. rw size_whnf_ne size_whne_case_irrel.
   apply guard_at_stop. apply certified_derivation_size_positive.
+Qed.
+
+(** ** Head queries made by type comparison
+
+    Type comparison first exposes its operands. Keep the head trace already
+    stored by [dn_type_red]; asking normalization for a new trace would lose
+    the size bound needed by the joint induction. *)
+Definition template_retained_type_head_statement j (cert : C.certified_derivation Σ j) : Type :=
+  match j as j0 return C.certified_derivation Σ j0 -> Type with
+  | C.nj_red_type Γ A _ _ => fun cert =>
+      ∑ head : template_head_task Γ A, template_head_task_size head < csize cert
+  | C.nj_type Γ A _ _ => fun cert =>
+      ∑ head : template_head_task Γ A, template_head_task_size head < csize cert
+  | _ => fun _ => unit
+  end cert.
+
+Lemma template_retained_type_head j (cert : C.certified_derivation Σ j) :
+  template_retained_type_head_statement j cert.
+Proof.
+  induction cert; cbn [template_retained_type_head_statement] in *; try exact tt.
+  - exists {| head_task_end := A'; head_task_red := cert1; head_task_stop := cert2 |}.
+    unfold template_head_task_size. cbn [head_task_red head_task_stop].
+    change (csize cert1 + csize cert2 < S (csize cert1 + csize cert2)). lia.
+  - destruct IHcert1 as [head smaller]. exists head.
+    change (template_head_task_size head < S (csize cert1 + csize cert2)). lia.
+Qed.
+
+Corollary template_type_left_head_smaller Γ A B s (parent : template_type_task Γ A B s) :
+  ∑ head : template_head_task Γ A,
+    template_task_lt (task_head Γ A head) (task_types Γ A B s parent).
+Proof.
+  destruct (template_retained_type_head _ parent.(type_task_left)) as [head smaller].
+  exists head. left. change (template_head_task_size head < template_type_task_size parent).
+  unfold template_type_task_size. lia.
+Qed.
+
+Corollary template_type_right_head_smaller Γ A B s (parent : template_type_task Γ A B s) :
+  ∑ head : template_head_task Γ B,
+    template_task_lt (task_head Γ B head) (task_types Γ A B s parent).
+Proof.
+  destruct (template_retained_type_head _ parent.(type_task_right)) as [head smaller].
+  exists head. left. change (template_head_task_size head < template_type_task_size parent).
+  unfold template_type_task_size. lia.
+Qed.
+
+(** A relevant value normalization stores two head traces: one for its
+    type, one for its subject. Both are retained, so neither call needs a
+    fresh normalization witness. Proof values are accepted before head
+    evaluation and do not require either trace. *)
+Definition template_retained_value_heads_statement j (cert : C.certified_derivation Σ j) : Type :=
+  match j as j0 return C.certified_derivation Σ j0 -> Type with
+  | C.nj_red_term Γ t _ _ _ => fun cert =>
+      ∑ head : template_head_task Γ t, template_head_task_size head < csize cert
+  | C.nj_normal Γ t _ A _ s => fun cert => Sort.is_sprop s = false ->
+      (∑ head : template_head_task Γ A, template_head_task_size head < csize cert) *
+      (∑ head : template_head_task Γ t, template_head_task_size head < csize cert)
+  | _ => fun _ => unit
+  end cert.
+
+Lemma template_retained_value_heads j (cert : C.certified_derivation Σ j) :
+  template_retained_value_heads_statement j cert.
+Proof.
+  induction cert; cbn [template_retained_value_heads_statement] in *; try exact tt.
+  - exists {| head_task_end := t'; head_task_red := cert1; head_task_stop := cert2 |}.
+    unfold template_head_task_size. cbn [head_task_red head_task_stop].
+    change (csize cert1 + csize cert2 < S (csize cert1 + csize cert2)). lia.
+  - intros nonproof.
+    destruct (template_retained_type_head _ cert1) as [type_head type_smaller].
+    destruct IHcert2 as [term_head term_smaller].
+    split; [exists type_head|exists term_head].
+    + change (template_head_task_size type_head < S (csize cert1 + csize cert2 + csize cert3)). lia.
+    + change (template_head_task_size term_head < S (csize cert1 + csize cert2 + csize cert3)). lia.
+  - intros nonproof. discriminate nonproof.
+Qed.
+
+Corollary template_value_type_head_smaller Γ t u A s (parent : template_value_task Γ t u A s)
+  (nonproof : Sort.is_sprop s = false) :
+  ∑ head : template_head_task Γ A,
+    template_task_lt (task_head Γ A head) (task_values Γ t u A s parent).
+Proof.
+  destruct (template_retained_value_heads _ parent.(value_task_left) nonproof)
+    as [[head smaller] _].
+  exists head. left. change (template_head_task_size head < template_value_task_size parent).
+  unfold template_value_task_size. lia.
+Qed.
+
+Corollary template_value_left_head_smaller Γ t u A s (parent : template_value_task Γ t u A s)
+  (nonproof : Sort.is_sprop s = false) :
+  ∑ head : template_head_task Γ t,
+    template_task_lt (task_head Γ t head) (task_values Γ t u A s parent).
+Proof.
+  destruct (template_retained_value_heads _ parent.(value_task_left) nonproof)
+    as [_ [head smaller]].
+  exists head. left. change (template_head_task_size head < template_value_task_size parent).
+  unfold template_value_task_size. lia.
+Qed.
+
+Corollary template_value_right_head_smaller Γ t u A s (parent : template_value_task Γ t u A s)
+  (nonproof : Sort.is_sprop s = false) :
+  ∑ head : template_head_task Γ u,
+    template_task_lt (task_head Γ u head) (task_values Γ t u A s parent).
+Proof.
+  destruct (template_retained_value_heads _ parent.(value_task_right) nonproof)
+    as [_ [head smaller]].
+  exists head. left. change (template_head_task_size head < template_value_task_size parent).
+  unfold template_value_task_size. lia.
 Qed.
 
 (** ** Forced subterms
@@ -715,3 +840,13 @@ Proof.
     cbn [template_task_syntax]. rw size_mkApps list_size_app. cbn.
     destruct b; unfold annot_size; cbn. lia.
 Qed.
+
+Arguments head_task_end {cf Σ Γ t} _.
+Arguments head_task_red {cf Σ Γ t} _.
+Arguments head_task_stop {cf Σ Γ t} _.
+Arguments type_task_left_form {cf Σ Γ A B s} _.
+Arguments type_task_right_form {cf Σ Γ A B s} _.
+Arguments type_task_left {cf Σ Γ A B s} _.
+Arguments type_task_right {cf Σ Γ A B s} _.
+Arguments value_task_left {cf Σ Γ t u A s} _.
+Arguments value_task_right {cf Σ Γ t u A s} _.
