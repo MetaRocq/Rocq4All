@@ -434,16 +434,16 @@ Definition template_case_step
      match id.(E.ind_ctors),brs,id.(E.ind_kelim) with
      | [cd],[br],IntoAny =>
        (* Singleton elimination may ignore the scrutinee only when the
-          instantiated motive agrees with the branch's result type. The
-          comparison below is the dependent guard, not a constructor test. *)
+          instantiated motive agrees with the branch's declared type, the
+          motive at the constructor's own indices. The comparison below is
+          the dependent guard, not a constructor test. *)
        let* C := infer Γ c in let* C' := reduce Γ C in
        let '(head,args) := AstUtils.decompose_app C' in
        match head with T.tInd ind _ =>
          if eqb ind ci.(ci_ind) then
          let* result := template_motive_apply md id p (skipn ci.(ci_npar) args) c in
-         let* fields := template_fields_context ci.(ci_ind) p.(T.puinst) md cd p.(T.pparams) br.(T.bcontext) in
+         let* (fields,branchType) := template_branch_type ci md id p cd 0 br.(T.bcontext) in
          let branchΓ := fields ++ Γ in
-         let* branchType := infer branchΓ br.(T.bbody) in
          let result := T.lift (List.length fields) 0 result in
          let* resultSort := sort_of branchΓ result in
          let* guard := compare branchΓ (T.tSort resultSort) (Sort.super resultSort) result branchType in
