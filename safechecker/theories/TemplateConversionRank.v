@@ -3,9 +3,9 @@
 
     A call is ranked by the normalization certificates it follows: a head
     evaluation by a certified reduction of its term and a certificate of the
-    weak-head normal form it reaches, a comparison of two types by their two
-    deep certificates. Every call the evaluator makes is then ranked by a
-    piece of its caller's certificates. A reduct keeps the rest of the
+    weak-head normal form it reaches, and type and value comparisons by
+    their operands' deep certificates. Every call head evaluation makes is
+    then ranked by a piece of its caller's certificates. A reduct keeps the rest of the
     reduction, a guard keeps the two type certificates its step or its stuck
     form carries, and a forced subterm keeps the steps its frame lifts.
 
@@ -850,3 +850,103 @@ Arguments type_task_left {cf Σ Γ A B s} _.
 Arguments type_task_right {cf Σ Γ A B s} _.
 Arguments value_task_left {cf Σ Γ t u A s} _.
 Arguments value_task_right {cf Σ Γ t u A s} _.
+
+(** Removing a forced reduction prefix retains the caller's actual tail.
+    In particular it does not select a fresh normalization certificate for
+    the partially evaluated application or fixpoint spine. *)
+Section Prefixes.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Local Abbreviation csize c := (certified_derivation_size _ c).
+
+Definition template_head_prefix_statement j (prefix : C.certified_derivation Σ j) : Type :=
+  match j as j0 return C.certified_derivation Σ j0 -> Type with
+  | C.nj_red Γ t u => fun prefix => forall parent : template_head_task (Σ := Σ) Γ t,
+      ∑ residual : template_head_task (Σ := Σ) Γ u,
+        (residual.(head_task_end) = parent.(head_task_end)) *
+        (template_head_task_size residual <= template_head_task_size parent) *
+        (0 < template_red_length prefix ->
+          template_head_task_size residual < template_head_task_size parent)
+  | _ => fun _ => unit
+  end prefix.
+
+Lemma template_head_after_prefix j (prefix : C.certified_derivation Σ j) :
+  template_head_prefix_statement j prefix.
+Proof.
+  induction prefix; cbn [template_head_prefix_statement] in *; try exact tt.
+  - intro parent. exists parent. split; [split; [reflexivity|lia]|].
+    intro positive. change (0 < 0) in positive. lia.
+  - intros [w red stopped]. unfold C.whred in red. depelim red.
+    + exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stopped prefix1).
+    + pose proof (same := PCUICNormalComplete.weak_head_step_unique wfΣ _ _ _ _ prefix1 red1).
+      subst u0.
+      destruct (IHprefix2 {| head_task_end := w; head_task_red := red2;
+        head_task_stop := stopped |}) as [residual [[endpoint bounded] strict]].
+      assert (smaller : template_head_task_size residual <
+        template_head_task_size {| head_task_end := w;
+          head_task_red := C.dn_red_step Σ Γ t u w red1 red2; head_task_stop := stopped |}).
+      { change (template_head_task_size residual <= csize red2 + csize stopped) in bounded.
+        change (template_head_task_size residual < S (csize red1 + csize red2) + csize stopped).
+        lia. }
+      exists residual. split; [split; [exact endpoint|lia]|]. intros positive. exact smaller.
+Qed.
+
+Corollary template_head_after_nonempty_prefix Γ t u (prefix : C.whred Σ Γ t u)
+  (nonempty : 0 < template_red_length prefix) (parent : template_head_task (Σ := Σ) Γ t) :
+  ∑ residual : template_head_task (Σ := Σ) Γ u,
+    (residual.(head_task_end) = parent.(head_task_end)) *
+    template_task_lt (task_head Γ u residual) (task_head Γ t parent).
+Proof.
+  destruct (template_head_after_prefix _ prefix parent) as [residual [[endpoint bounded] smaller]].
+  exists residual. split; [exact endpoint|]. left. exact (smaller nonempty).
+Qed.
+End Prefixes.
+
+Section EndpointOrder.
+Context {cf : checker_flags} {Σ : global_env_ext}.
+Local Abbreviation csize c := (certified_derivation_size _ c).
+
+Lemma template_task_lt_trans (child middle parent : template_task (Σ := Σ)) :
+  template_task_lt child middle -> template_task_lt middle parent -> template_task_lt child parent.
+Proof.
+  unfold template_task_lt. intros [first|[first syntax1]] [second|[second syntax2]].
+  all: first [left; lia|right; split; lia].
+Qed.
+
+(** Rechecking the endpoint of a smaller head task is smaller too. A
+    nonempty reduction strictly decreases the certificate component; a
+    reflexive reduction leaves the original task unchanged. *)
+Lemma template_head_endpoint_smaller Γ t (inner : template_head_task (Σ := Σ) Γ t)
+  (parent : template_task (Σ := Σ))
+  (smaller : template_task_lt (task_head Γ t inner) parent) :
+  template_task_lt
+    (task_head Γ inner.(head_task_end)
+      {| head_task_end := inner.(head_task_end);
+         head_task_red := C.dn_red_refl Σ Γ inner.(head_task_end);
+         head_task_stop := inner.(head_task_stop) |}) parent.
+Proof.
+  destruct inner as [w red stop]. unfold C.whred in red. depelim red; [exact smaller|].
+  destruct smaller as [less|[same syntax]]; left.
+  - change (1 + csize stop < template_task_certificate parent).
+    change (S (csize red1 + csize red2) + csize stop < template_task_certificate parent) in less.
+    pose proof (certified_derivation_size_positive _ red1).
+    pose proof (certified_derivation_size_positive _ red2). lia.
+  - change (1 + csize stop < template_task_certificate parent).
+    change ((S (csize red1 + csize red2) + csize stop)%nat = template_task_certificate parent) in same.
+    pose proof (certified_derivation_size_positive _ red1).
+    pose proof (certified_derivation_size_positive _ red2). lia.
+Qed.
+End EndpointOrder.
+
+Section NonemptyHeads.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
+  (hNorm : C.DeepNormalizationIn Σ) (hInj : Property1 Σ).
+Lemma template_head_task_reduces Γ t u (step : C.whred1 Σ Γ t u)
+  (task : template_head_task (Σ := Σ) Γ t) :
+  0 < template_red_length task.(head_task_red).
+Proof.
+  destruct task as [w red stop]. unfold C.whred in red. depelim red.
+  - exfalso. exact (PCUICNormalComplete.deep_whnf_nostep wfΣ hNorm hInj stop step).
+  - change (0 < S (template_red_length red2)). lia.
+Qed.
+End NonemptyHeads.

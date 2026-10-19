@@ -488,8 +488,8 @@ results are proved without admitting a general simulation theorem:
   evaluation context. The file proves decreases for application heads,
   projections, relevant cases and relevant fixpoint arguments, and constructs
   ranked tasks from the existing type queries. Logical deep normalization
-  supplies the initial height. Guard comparisons and inferred-type queries
-  still need to be connected to the joint termination argument.
+  supplies the initial height. The shared guard and certificate induction is
+  proved in `TemplateConversionRank.v` and `TemplateConversionRankProgress.v`.
 - [`TemplateConversionRank.v`](TemplateConversionRank.v) ranks calls by
   the normalization certificates they follow, so that head evaluation and the
   comparisons it makes share one well-founded order. A head task retains a
@@ -502,8 +502,10 @@ results are proved without admitting a general simulation theorem:
   the head of a spine, and a relevant recursive argument of a fixpoint),
   whose reductions are extracted from the caller's. The type and relevant
   value comparisons' head queries also decrease: they reuse the type and
-  subject traces retained in the deep certificates. The other comparison
-  calls still need a joint descent proof. Comparison reads no sort, and
+  subject traces retained in the deep certificates. Removing a forced
+  reduction prefix retains the original caller's tail; rechecking a smaller
+  task's endpoint is smaller too. The other comparison calls still need a
+  joint descent proof. Comparison reads no sort, and
   infers a type only for the head of a
   neutral application, whose product it walks, and for a match that stores no
   indices. Record fields walk the constructor's telescope (see
@@ -525,14 +527,18 @@ results are proved without admitting a general simulation theorem:
   product components are compared as types, and an argument is compared at
   the sort of its binder's relevance (`template_relevance_sort`).
 - [`TemplateConversionRankProgress.v`](TemplateConversionRankProgress.v)
-  connects the shared order to the actual evaluator. Singleton reduction and
-  every certified weak-head endpoint, including nested rejected singleton
-  guards and blocked recursive arguments, obtain their bounds from strictly
-  smaller guard tasks. The canonical singleton plan uses exactly the guard
-  operands retained by its certificate, rather than existential convertible
-  replacements. `TemplateConversionEndpointProgress.v` derives its existing
-  component theorem from this local bound. The new rules take the smaller-task
-  induction hypothesis explicitly; they do not establish global termination.
+  proves the complete head-evaluation step of the shared induction
+  (`template_ranked_head_body`). It covers every certified step and endpoint:
+  singleton guards, iota, fixpoint unfolding and argument reduction,
+  applications, projections and relevant matches. Flattened application
+  spines retain their outer arguments when a function head reduces to a
+  spine of its own. The proof keeps the caller's reduction tail and the
+  forced child's certified endpoint, without choosing fresh normalization
+  witnesses for residual calls. The canonical singleton plan uses exactly
+  the guard operands retained by its certificate.
+  `template_type_head_progress_from_comparisons` derives type-head progress
+  from general comparison progress and logical deep normalization. General
+  comparison progress itself remains open; these are component theorems.
 - [`TemplateConversionFixProgress.v`](TemplateConversionFixProgress.v)
   gives blocked fixpoints and irrelevant recursive arguments plans with no
   reader queries, since the evaluator reads the recursive binder's declared
@@ -569,9 +575,10 @@ results are proved without admitting a general simulation theorem:
 - [`TemplateConversionEntryProgress.v`](TemplateConversionEntryProgress.v)
   combines these reader bounds with direct-comparison progress to obtain
   sufficient fuel for both inferred-type wrappers. The eventual answer is
-  exactly the certified checker's answer. These are component theorems:
-  general type-head progress and recursive comparison progress still need
-  to be proved together from normalization. They are not unconditional
+  exactly the certified checker's answer. The independent `type_heads`
+  premise has been removed: the shared head induction derives it from the
+  remaining `comparisons` premise and logical deep normalization. General
+  comparison progress is still required, so these are not unconditional
   termination theorems.
 - [`TemplateConversionAgreement.v`](TemplateConversionAgreement.v),
   [`TemplateConversionCaseAgreement.v`](TemplateConversionCaseAgreement.v),

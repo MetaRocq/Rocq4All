@@ -159,12 +159,15 @@ annotation recovery before comparing.
   `isconv_term_view`). The typed and inferred entry points have the same
   theorems, and answers do not depend on the fuel at which they are obtained
   (`template_direct_fuel_consistent`).
-- **Termination is open.** That enough fuel always gives an answer is proved
-  only from two hypotheses in `TemplateConversionEntryProgress.v`: every typed
-  type eventually reaches its weak-head form (`type_heads`), and every
-  comparison of typed terms eventually answers (`comparisons`). Type inference
-  itself is proved to terminate from `type_heads`, through finite plans of
-  type-head queries ordered by the size of their normal forms.
+- **Termination is open.** The remaining hypothesis in
+  `TemplateConversionEntryProgress.v` is that every comparison of typed terms
+  eventually answers (`comparisons`). There is no separate `type_heads`
+  hypothesis: `template_ranked_head_body` covers all certified head reductions,
+  including singleton guards, fixpoint arguments and flattened application
+  congruence. The shared well-founded order derives head progress from
+  comparison progress and logical deep normalization; type inference then
+  obtains its type-head bounds from that theorem. General comparison progress
+  still needs to be proved.
 - **Reduction never infers a type.** Two places used to call type
   inference inside head reduction, which no normalization certificate bounds:
   - Fixpoint unfolding needs the relevance of the recursive argument. It now
