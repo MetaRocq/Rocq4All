@@ -25,7 +25,7 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison TemplateConversionCorrectness TemplateElaborationCompleteness.
 
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateConversionBinders
- TemplateConversionReadiness TemplateConversionPositive TemplateConversionRecord.
+ TemplateConversionReadiness TemplateConversionPositive.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 From MetaRocq.SafeChecker Require Import TemplateConversionTermPositive TemplateConversionWorkerPositive
@@ -131,7 +131,7 @@ Proof.
      template_compare_worker declarations universes (S n)
        (trans_local Γ) (trans A) s (trans t) (trans u) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
    { intros Γ A s t u sorted left right computed. rw template_compare_worker_step in computed.
-     exact (template_compare_step_terms_accepts wfΣ hInj hNorm translated _ _ _ _ readers sorts
+     exact (template_compare_step_terms_accepts wfΣ hInj hNorm translated _ _
        (fun Δ X Y sx sy l r c => types Δ X Y sx sy l r
          (eq_trans (eq_sym (template_compare_types_at_sort declarations universes n _ sx _ _)) c))
        (fun Δ X sx rx x y sorted same l r c => terms Δ X sx x y sorted l r

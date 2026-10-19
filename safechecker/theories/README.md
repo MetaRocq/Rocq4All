@@ -214,15 +214,13 @@ results are proved without admitting a general simulation theorem:
   congruence types the original source at the computed result. The reader
   instantiates the erased projection type already present in its declaration,
   including the substitutions for dependent fields and parameter lets.
-- [`TemplateConversionRecord.v`](TemplateConversionRecord.v) proves that an
-  accepted prefix of dependent record fields types the next right-hand field
-  at the left field's inferred type. This uses only earlier observations,
-  avoiding a circular assumption that the records are already convertible.
-  Record eta relates conversion to comparison of all fields. The actual
-  worker's record branch preserves both acceptance and rejection when the
-  recursive field comparisons satisfy their specifications after the earlier
-  fields accepted. The global soundness and returned-verdict completeness
-  inductions discharge these recursive specifications.
+- [`TemplateConversionRecordTelescope.v`](TemplateConversionRecordTelescope.v)
+  proves record eta's comparison. Two values of a record type are compared as
+  the constructor nodes eta relates them to: the parameters followed by the
+  projections of each side walk the constructor's telescope, so every field
+  is compared at its declared type under the left values before it. No field
+  type or sort is inferred. The walk is sound and complete for `cumulSpec0`
+  through the record eta lemmas of `PCUICConversionCongruence.v`.
 - [`TemplateConversionSingleton.v`](TemplateConversionSingleton.v) proves exact
   erasure of synthesized proof projections and the singleton reduct. The
   guard compares two motive applications left unreduced, as the source rule
@@ -503,8 +501,11 @@ results are proved without admitting a general simulation theorem:
   the forced subterms (the scrutinee of a relevant match, of a projection,
   the head of a spine, and a relevant recursive argument of a fixpoint),
   whose reductions are extracted from the caller's. The comparison side is
-  not yet ranked: comparing record fields reads their sorts, and no caller
-  certificate bounds that evaluation. Two neutral matches that store their
+  not yet ranked. It reads no sort, and infers a type only for the head of a
+  neutral application, whose product it walks, and for a match that stores no
+  indices. Record fields walk the constructor's telescope (see
+  [`TemplateConversionRecordTelescope.v`](TemplateConversionRecordTelescope.v)),
+  and the other components are compared at declared types. Two neutral matches that store their
   indices are compared at declared types: the parameters and indices walk
   the inductive's telescope (`template_compare_telescope`, proved against
   `cumul_ctx_inst` in both directions in
@@ -570,8 +571,7 @@ results are proved without admitting a general simulation theorem:
   clauses. `TemplateConversionWorkerAgreement.v`,
   `TemplateConversionPositiveHeadAgreement.v`,
   `TemplateConversionPositiveAgreement.v`,
-  `TemplateConversionRecordAgreement.v` and
-  `TemplateConversionTermAgreement.v` handle type formers, constructor and
+  and `TemplateConversionTermAgreement.v` handle type formers, constructor and
   opaque-head agreement, record observations and function eta. Their
   predecessor-fuel premises are discharged by the global induction.
 - [`TemplateConversionOpaqueHeads.v`](TemplateConversionOpaqueHeads.v) proves

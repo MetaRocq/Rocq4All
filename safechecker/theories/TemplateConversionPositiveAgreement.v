@@ -25,7 +25,7 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison TemplateConversionCorrectness TemplateElaborationCompleteness.
 
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateConversionBinders
- TemplateConversionReadiness TemplateConversionPositive TemplateConversionRecord.
+ TemplateConversionReadiness TemplateConversionPositive.
 
 
 From MetaRocq.SafeChecker Require Import TemplateConversionWorkerPositive TemplateConversionGlobalAgreement.

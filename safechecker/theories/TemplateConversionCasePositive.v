@@ -325,8 +325,9 @@ Proof.
    { rw List.rev_involutive. exact (conv_boundary_ind_telescope (wfΣ := wfΣ) wfΓ declared cu).1. }
    pose proof (right_arguments := ind_right_arguments (sq wfΣ) eq_refl declared same_instances
      (sq node_left) (sq node_right)).
-   destruct (template_compare_telescope_sound wfΣ compare (template_compare_relevance_only declarations universes n)
-     terms Γ _ _ _ (sq telescope_wf) (sq ind_inst) right_arguments walk_test) as [typed_arguments].
+   destruct (template_compare_telescope_sound wfΣ compare
+     (fun Γ A s r t u sorted same l r' c => terms Γ A s t u sorted l r'
+       (eq_trans (template_compare_relevance_only declarations universes n _ _ _ _ _ _ (eq_sym same)) c)) Γ _ _ _ (sq telescope_wf) (sq ind_inst) right_arguments walk_test) as [typed_arguments].
    destruct (compare _ _ _ (trans c) (trans c')) as [scrutinee|] eqn:scrutinees; [|discriminate].
    destruct scrutinee; [|discriminate].
    rw (template_translated_sort _ _ _ _ _ _ body) in scrutinees.

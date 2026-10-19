@@ -25,7 +25,7 @@ Local Open Scope type_scope.
 From MetaRocq.SafeChecker Require Import TemplateConversionSimulation TemplateConversionComparison TemplateConversionCorrectness TemplateElaborationCompleteness.
 
 From MetaRocq.SafeChecker Require Import PCUICConversionCongruence TemplateConversionBinders
- TemplateConversionReadiness TemplateConversionPositive TemplateConversionRecord.
+ TemplateConversionReadiness TemplateConversionPositive.
 
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction.
 From MetaRocq.SafeChecker Require Import TemplateConversionTermPositive TemplateConversionWorkerPositive
@@ -114,7 +114,7 @@ Proof.
      destruct (TemplateSyntacticComparison.template_syntax_equal (S n) (trans t) (trans u)); [now injection computed|].
      destruct (Sort.is_sprop s) eqn:nonproof; [now injection computed|].
      rw template_compare_worker_step in computed.
-     exact (template_compare_step_terms_agree wfΣ hInj hNorm hComparison translated _ _ _ _ readers sorts
+     exact (template_compare_step_terms_agree wfΣ hInj hNorm hComparison translated _ _
        (fun Δ X sx rx x y b sorted same l r cv c => complete Δ X sx x y b sorted l r cv
          (eq_trans (template_compare_relevance_only declarations universes n _ _ _ _ _ _ (eq_sym same)) c))
        (fun Δ X Y sx b l r cv c => complete Δ (tSort sx) (Sort.super sx) X Y b
