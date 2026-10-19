@@ -168,29 +168,11 @@ Definition template_predicate_context ci md id (p : T.predicate T.term) :=
      (List.map (T.lift count 0) p.(T.pparams) ++ template_context_arguments indices 0) in
    Some (E.vass selfName selfType :: indices)
  end.
-Definition template_motive_apply md id (p : T.predicate T.term) indices c :=
- let* ctx := template_indices_context p.(T.puinst) md id p.(T.pparams) in
- let* values := template_context_values ctx indices in
- Some (T.subst0 (c :: values) p.(T.preturn)).
-Definition template_lift_predicate n (p : T.predicate T.term) : T.predicate T.term :=
- {| T.puinst := p.(T.puinst); T.pparams := List.map (T.lift n 0) p.(T.pparams);
-    T.pcontext := p.(T.pcontext); T.preturn := T.lift n (List.length p.(T.pcontext)) p.(T.preturn);
-    T.pinvert := option_map (List.map (T.lift n 0)) p.(T.pinvert) |}.
-Definition template_branch_type ci md id (p : T.predicate T.term) cd k names :=
- let* fields := template_fields_context ci.(ci_ind) p.(T.puinst) md cd p.(T.pparams) names in
- let count := List.length fields in
- let* params := template_parameter_values md p.(T.puinst) p.(T.pparams) in
- let indices := List.map (fun t => T.subst params count
-   (T.subst (template_inductive_subst ci.(ci_ind) p.(T.puinst) md)
-     (List.length md.(E.ind_params) + count) (subst_instance p.(T.puinst) t))) cd.(E.cstr_indices) in
- let constructor := T.mkApps (T.tConstruct ci.(ci_ind) k p.(T.puinst))
-   (List.map (T.lift count 0) p.(T.pparams) ++ template_context_arguments fields 0) in
- let* result := template_motive_apply md id (template_lift_predicate count p) indices constructor in
- Some (fields,result).
 (** The motive as a function: the return type abstracted over the predicate
     context. The source rules apply it to its arguments without reducing the
-    application, and so does the singleton guard, so the two types it
-    compares are the ones the certificates of its premises describe. *)
+    application, and so does every use here: a match's type, a branch's type
+    and the two sides of the singleton guard are the terms the typing rules
+    and the certificates describe. *)
 Fixpoint template_abstract (ctx : E.context) (t : T.term) : T.term :=
  match ctx with
  | [] => t
@@ -682,7 +664,7 @@ with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {stru
          | [],[] => Some true
          | x::xs,y::ys =>
            let* cd := nth_error id.(E.ind_ctors) k in
-           let* (fields,_) := template_branch_type ci md id p cd k x.(T.bcontext) in
+           let* (fields,_) := template_branch_application ci md id p cd k x.(T.bcontext) in
            let* _ := template_context_names y.(T.bcontext) fields in
            compare_typed (fields ++ Γ) x.(T.bbody) y.(T.bbody) &&? branches (S k) xs ys
          | _,_ => Some false end in branches 0 brs brs'))
