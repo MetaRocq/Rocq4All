@@ -23,7 +23,8 @@ Local Open Scope type_scope.
 
 Definition template_erased_predicate (p : predicate term) : Ast.predicate Ast.term :=
   {| Ast.puinst := p.(puinst); Ast.pparams := map trans p.(pparams);
-     Ast.pcontext := map decl_name p.(pcontext); Ast.preturn := trans p.(preturn) |}.
+     Ast.pcontext := map decl_name p.(pcontext); Ast.preturn := trans p.(preturn);
+     Ast.pinvert := Some (map trans p.(pindices)) |}.
 
 Definition template_erased_branch (br : branch term) : Ast.branch Ast.term :=
   {| Ast.bcontext := map decl_name br.(bcontext); Ast.bbody := trans br.(bbody) |}.
@@ -361,7 +362,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ)
   (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations)
   (universes : template_universe_comparison).
 
-Theorem template_case_step_iota reduce sort_of infer compare
+Theorem template_case_step_iota reduce sort_of compare
   {Γ ci p c brs md id cd br k inst args}
   (declared : declared_inductive Σ ci.(ci_ind) md id)
   (relevant : id.(ind_relevance) = Relevant)
@@ -373,7 +374,7 @@ Theorem template_case_step_iota reduce sort_of infer compare
   (arity : #|args| = (ci.(ci_npar) + context_assumptions br.(bcontext))%nat)
   (instances : universes.(template_instance_compare) inst p.(puinst) = Some true)
   (exposed : reduce (trans_local Γ) (trans c) = Some (trans (tConstruct ci.(ci_ind) k inst args))) :
-  template_case_step declarations universes reduce sort_of infer compare (trans_local Γ)
+  template_case_step declarations universes reduce sort_of compare (trans_local Γ)
     ci (template_erased_predicate p) (trans c) (map template_erased_branch brs) =
   reduce (trans_local Γ) (trans (iota_red ci.(ci_npar) p args br)).
 Proof.
@@ -421,7 +422,7 @@ Proof.
   change (template_whnf declarations universes (S fuel) (trans_local Γ)
     (Ast.tCase ci (template_erased_predicate p) (trans c) (map template_erased_branch brs)) = Some result).
   rw template_whnf_case_next.
-  rw (template_case_step_iota _ _ _ _ declared relevant constructor branch shape consistent parameters arity instances head).
+  rw (template_case_step_iota _ _ _ declared relevant constructor branch shape consistent parameters arity instances head).
   exact continuation.
 Qed.
 End IotaSimulation.
