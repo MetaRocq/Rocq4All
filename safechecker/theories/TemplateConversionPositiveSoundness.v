@@ -131,8 +131,12 @@ Proof.
      template_compare_worker declarations universes (S n)
        (trans_local Γ) (trans A) s (trans t) (trans u) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).
    { intros Γ A s t u sorted left right computed. rw template_compare_worker_step in computed.
-     exact (template_compare_step_terms_accepts wfΣ hInj hNorm translated _ _ _ _ readers sorts types terms neutrals
-       _ heads (template_whnf_head_ready declarations universes n) sorted left right computed). }
+     exact (template_compare_step_terms_accepts wfΣ hInj hNorm translated _ _ _ _ readers sorts
+       (fun Δ X Y sx sy l r c => types Δ X Y sx sy l r
+         (eq_trans (eq_sym (template_compare_types_at_sort declarations universes n _ sx _ _)) c))
+       (fun Δ X sx rx x y sorted same l r c => terms Δ X sx x y sorted l r
+         (eq_trans (template_compare_relevance_only declarations universes n _ _ _ _ _ _ (eq_sym same)) c))
+       neutrals _ heads (template_whnf_head_ready declarations universes n) sorted left right computed). }
    assert (new_terms : forall Γ A s t u, typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
      template_compare_with (S n) (template_compare_worker declarations universes (S n))
        (trans_local Γ) (trans A) s (trans t) (trans u) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥).

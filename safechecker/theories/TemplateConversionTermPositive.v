@@ -44,11 +44,11 @@ Definition template_compare_observations declarations universes infer sort_of co
    | Some (md,id) => if template_eta_record id then
        template_compare_fields
          (template_record_field_operation infer sort_of compare Γ ind md.(Ast.Env.ind_npars) t u) 0 id.(Ast.Env.ind_projs)
-     else template_compare_ready_heads universes sort_of compare neutral Γ t u
+     else template_compare_ready_heads universes compare neutral Γ t u
    | None => None end
  | Ast.tSort _ | Ast.tRel _ | Ast.tConst _ _ | Ast.tApp _ _ | Ast.tCase _ _ _ _ | Ast.tProj _ _
  | Ast.tFix _ _ =>
-   template_compare_ready_heads universes sort_of compare neutral Γ t u
+   template_compare_ready_heads universes compare neutral Γ t u
  | _ => None
  end.
 
@@ -78,11 +78,11 @@ Hypothesis sorts : forall Γ t A s, typing Σ Γ t A ->
  sort_of (trans_local Γ) (trans t) = Some s -> ∥ typing Σ Γ t (tSort s) ∥.
 Hypothesis types : forall Γ A B sa sb,
  typing Σ Γ A (tSort sa) -> typing Σ Γ B (tSort sb) ->
- compare (trans_local Γ) (Ast.tSort sa) (Sort.super sa) (trans A) (trans B) = Some true ->
+ template_compare_types compare (trans_local Γ) (trans A) (trans B) = Some true ->
  ∥ cumulSpec0 typing Σ Γ Conv A B (tSort sa) ∥.
-Hypothesis terms : forall Γ A s t u,
- typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
- compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some true ->
+Hypothesis terms : forall Γ A s r t u,
+ typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s -> typing Σ Γ t A -> typing Σ Γ u A ->
+ compare (trans_local Γ) (trans A) r (trans t) (trans u) = Some true ->
  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Hypothesis neutrals : forall Γ t u A B,
  typing Σ Γ t A -> typing Σ Γ u B ->
@@ -100,7 +100,7 @@ Proof.
  unfold template_compare_observations in computed.
  destruct (AstUtils.decompose_app (trans C)) as [h args] eqn:decomposed.
  destruct h; try discriminate computed;
-   try solve [exact (template_compare_ready_heads_accepts wfΣ hInj hNorm _ _ _ sorts types neutrals
+   try solve [exact (template_compare_ready_heads_accepts wfΣ hInj hNorm _ _ types neutrals
      left right left_ready right_ready computed)].
  destruct (template_trans_inductive_inv wfΣ hInj sorted decomposed) as [source_args [shape erased]].
  subst C.
@@ -115,8 +115,9 @@ Proof.
    rw (template_translated_projections _ _ _ _ _ _ body) template_compare_fields_map
      (template_translated_npars _ _ _ block) in computed.
    exact (template_record_loop_typed_accepts wfΣ constructor record left right
-     infer sort_of compare readers sorts terms computed).
- - exact (template_compare_ready_heads_accepts wfΣ hInj hNorm _ _ _ sorts types neutrals
+     infer sort_of compare readers sorts
+     (fun Γ A s t u sorted l r c => terms Γ A s s t u sorted eq_refl l r c) computed).
+ - exact (template_compare_ready_heads_accepts wfΣ hInj hNorm _ _ types neutrals
      left right left_ready right_ready computed).
 Qed.
 
@@ -180,8 +181,8 @@ Proof.
  assert (left_at_product : typing Σ Γ t (tProd na sa sb D E)) by (eapply type_Cumul; eassumption).
  assert (right_at_product : typing Σ Γ u (tProd na sa sb D E)) by (eapply type_Cumul; eassumption).
  eapply (template_compare_step_eta_accepts wfΣ declarations (template_constraint_universes Σ)
-   head sort_of infer compare neutral sorts terms left typedC left_at_product right_at_product);
-   [|exact computed].
+   head sort_of infer compare neutral hInj terms left typedC left_at_product right_at_product);
+   [|reflexivity|exact computed].
  rw shape. exact readA.
 Qed.
 End ObservationsAcceptance.

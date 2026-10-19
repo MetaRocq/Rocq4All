@@ -48,10 +48,13 @@ Hypothesis readers : forall Γ t A raw, typing Σ Γ t A ->
  infer (trans_local Γ) (trans t) = Some raw -> ∥ template_reader_origin Σ Γ t raw ∥.
 Hypothesis sorts : forall Γ t A s, typing Σ Γ t A ->
  sort_of (trans_local Γ) (trans t) = Some s -> ∥ typing Σ Γ t (tSort s) ∥.
-Hypothesis complete : forall Γ A s t u answer,
- typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
+Hypothesis complete : forall Γ A s r t u answer,
+ typing Σ Γ A (tSort s) -> Sort.is_sprop r = Sort.is_sprop s -> typing Σ Γ t A -> typing Σ Γ u A ->
  cumulSpec0 typing Σ Γ Conv t u A ->
- compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some answer -> answer = true.
+ compare (trans_local Γ) (trans A) r (trans t) (trans u) = Some answer -> answer = true.
+Hypothesis complete_types : forall Γ A B s answer,
+ typing Σ Γ A (tSort s) -> typing Σ Γ B (tSort s) -> cumulSpec0 typing Σ Γ Conv A B (tSort s) ->
+ template_compare_types compare (trans_local Γ) (trans A) (trans B) = Some answer -> answer = true.
 Hypothesis neutral_complete : forall Γ t u A B answer,
  typing Σ Γ t A -> typing Σ Γ u B ->
  template_head_ready (trans t) -> template_head_ready (trans u) ->
@@ -74,8 +77,8 @@ Proof.
  - unfold template_compare_observations in computed.
    destruct (AstUtils.decompose_app (trans A)) as [h args] eqn:decomposed.
    destruct h; try discriminate computed;
-     try solve [exact (template_compare_ready_positive_agrees wfΣ hInj hNorm hComparison _ _ _
-       sorts complete neutral_complete left right sorted nonproof positive normal_left normal_right
+     try solve [exact (template_compare_ready_positive_agrees wfΣ hInj hNorm hComparison _ _
+       complete_types neutral_complete left right sorted nonproof positive normal_left normal_right
        ready_left ready_right converted computed)].
    destruct (template_trans_inductive_inv wfΣ hInj sorted decomposed) as [source_args [shape erased]]. subst A.
    destruct (inversion_tInd sorted) as [md [id [context [declared rest]]]] .
@@ -83,7 +86,7 @@ Proof.
    pose proof (positive_head := positive_type_head (sq wfΣ) (sq positive)).
    pose proof (nonrecord := (proj2 (proj2 positive_head)) _ _ _ _ _ eq_refl declared).
    rw lookup (template_translated_eta_record _ _ _ _ _ _ body) nonrecord in computed.
-   exact (template_compare_ready_positive_agrees wfΣ hInj hNorm hComparison _ _ _ sorts complete neutral_complete
+   exact (template_compare_ready_positive_agrees wfΣ hInj hNorm hComparison _ _ complete_types neutral_complete
      left right sorted nonproof positive normal_left normal_right ready_left ready_right converted computed).
  - subst A.
    destruct (template_declared_inductive wfΣ translated (proj1 declared))
@@ -95,7 +98,8 @@ Proof.
      (template_translated_projections _ _ _ _ _ _ body) template_compare_fields_map
      (template_translated_npars _ _ _ block) in computed.
    exact (template_record_loop_agrees wfΣ declared record left right infer sort_of compare
-     readers sorts complete answer converted computed).
+     readers sorts (fun Δ X sx x y b sorted l r cv c => complete Δ X sx sx x y b sorted eq_refl l r cv c)
+     answer converted computed).
 Qed.
 
 Variable head : Ast.Env.context -> Ast.term -> option Ast.term.
@@ -145,23 +149,21 @@ Theorem template_compare_step_eta_agrees {Γ A t u na sa sb D E sp parent_sort a
  (left_at_product : typing Σ Γ t (tProd na sa sb D E))
  (right_at_product : typing Σ Γ u (tProd na sa sb D E))
  (type_head : head (trans_local Γ) (trans A) = Some (trans (tProd na sa sb D E)))
+ (relevance : Sort.is_sprop parent_sort = Sort.is_sprop sp)
  (converted : cumulSpec0 typing Σ Γ Conv t u A)
  (computed : template_compare_step declarations (template_constraint_universes Σ) head sort_of infer compare neutral
    (trans_local Γ) (trans A) parent_sort (trans t) (trans u) = Some answer) : answer = true.
 Proof.
  unfold template_compare_step in computed. rw type_head in computed.
- change (match sort_of (trans_local (Γ ,, vass na sa D)) (trans E) with
-   | Some rs => compare (trans_local (Γ ,, vass na sa D)) (trans E) rs
-       (Ast.mkApps (Ast.lift 1 0 (trans t)) [Ast.tRel 0])
-       (Ast.mkApps (Ast.lift 1 0 (trans u)) [Ast.tRel 0])
-   | None => None end = Some answer) in computed.
- destruct (sort_of (trans_local (Γ ,, vass na sa D)) (trans E)) as [read_sb|] eqn:read; [|discriminate].
+ change (compare (trans_local (Γ ,, vass na sa D)) (trans E) parent_sort
+     (Ast.mkApps (Ast.lift 1 0 (trans t)) [Ast.tRel 0])
+     (Ast.mkApps (Ast.lift 1 0 (trans u)) [Ast.tRel 0]) = Some answer) in computed.
  pose proof (codomain := inversion_Prod_codom product).
- destruct (sorts _ _ _ _ codomain read) as [read_E].
  destruct (eta_fun_conversion_inverse (sq wfΣ) (sq product) (sq left_at_product) (sq right_at_product)
    (sq (conv_retarget (wfΣ := wfΣ) converted left_at_product))) as [body_conversion].
  rw -(template_trans_eta na sa sb D E t) -(template_trans_eta na sa sb D E u) in computed.
- exact (complete _ _ _ _ _ _ read_E (cumul_typing wfΣ _ Conv _ _ _ body_conversion).1
+ exact (complete _ _ _ _ _ _ _ codomain (eq_trans relevance (template_product_relevance wfΣ hInj product))
+   (cumul_typing wfΣ _ Conv _ _ _ body_conversion).1
    (cumul_typing wfΣ _ Conv _ _ _ body_conversion).2 body_conversion computed).
 Qed.
 
@@ -189,6 +191,6 @@ Proof.
  assert (left_at_product : typing Σ Γ t (tProd na sa sb D E)) by (eapply type_Cumul; eassumption).
  assert (right_at_product : typing Σ Γ u (tProd na sa sb D E)) by (eapply type_Cumul; eassumption).
  eapply (template_compare_step_eta_agrees left typedH left_at_product right_at_product);
-   [now rw shape|exact converted|exact computed].
+   [now rw shape|reflexivity|exact converted|exact computed].
 Qed.
 End TermAgreement.

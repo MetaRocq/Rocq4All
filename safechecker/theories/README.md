@@ -504,7 +504,13 @@ results are proved without admitting a general simulation theorem:
   the head of a spine, and a relevant recursive argument of a fixpoint),
   whose reductions are extracted from the caller's. The comparison side is
   not yet ranked: comparing neutral matches and fixpoints infers principal
-  types, whose evaluation no caller certificate bounds.
+  types, and comparing record fields reads their sorts, and no caller
+  certificate bounds those evaluations. Eta, products and neutral
+  application arguments no longer read a sort: a comparison depends on its
+  sort only through whether it is `SProp`
+  (`template_compare_relevance_only`), so eta keeps the task's sort,
+  product components are compared as types, and an argument is compared at
+  the sort of its binder's relevance (`template_relevance_sort`).
 - [`TemplateConversionFixProgress.v`](TemplateConversionFixProgress.v)
   gives blocked fixpoints and irrelevant recursive arguments plans with no
   reader queries, since the evaluator reads the recursive binder's declared

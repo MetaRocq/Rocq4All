@@ -114,7 +114,13 @@ Proof.
      destruct (TemplateSyntacticComparison.template_syntax_equal (S n) (trans t) (trans u)); [now injection computed|].
      destruct (Sort.is_sprop s) eqn:nonproof; [now injection computed|].
      rw template_compare_worker_step in computed.
-     exact (template_compare_step_terms_agree wfΣ hInj hNorm hComparison translated _ _ _ _ readers sorts complete head_complete
+     exact (template_compare_step_terms_agree wfΣ hInj hNorm hComparison translated _ _ _ _ readers sorts
+       (fun Δ X sx rx x y b sorted same l r cv c => complete Δ X sx x y b sorted l r cv
+         (eq_trans (template_compare_relevance_only declarations universes n _ _ _ _ _ _ (eq_sym same)) c))
+       (fun Δ X Y sx b l r cv c => complete Δ (tSort sx) (Sort.super sx) X Y b
+         (type_Sort Σ Δ sx (typing_wf_local l) (typing_wf_sort wfΣ l)) l r cv
+         (eq_trans (eq_sym (template_compare_types_at_sort declarations universes n _ sx _ _)) c))
+       head_complete
        _ strong_heads (template_whnf_head_ready declarations universes n) sorted nonproof left right converted computed). }
    destruct (template_conversion_positive_sound wfΣ hInj hNorm hComparison guards compatible translated (S n))
      as [p_heads new_readers new_sorts p_terms p_types p_neutrals p_typed].

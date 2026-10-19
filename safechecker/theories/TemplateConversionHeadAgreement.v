@@ -97,7 +97,7 @@ Proof.
  { intros Γ' t' u' A' B' b typed_t typed_u ready_t ready_u related read.
    exact (head_complete _ _ _ _ _ _ typed_t typed_u ready_t ready_u (tdha_neutral Σ Γ' t' u' related) read). }
  depelim agreement.
- - exact (template_neutral_agreement_step wfΣ hInj hNorm translated n heads readers sorts complete
+ - exact (template_neutral_agreement_step wfΣ hInj hNorm translated n heads readers complete
      neutral_sound neutral_complete typed_sound typed_complete left right left_ready right_ready d computed).
  - destruct (inversion_tInd left) as [md [id [context [declared rest]]]].
    exact (template_neutral_inductives_agree wfΣ hInj translated n heads sorts complete
