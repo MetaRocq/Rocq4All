@@ -503,9 +503,15 @@ results are proved without admitting a general simulation theorem:
   the forced subterms (the scrutinee of a relevant match, of a projection,
   the head of a spine, and a relevant recursive argument of a fixpoint),
   whose reductions are extracted from the caller's. The comparison side is
-  not yet ranked: comparing neutral matches infers principal types, and
-  comparing record fields reads their sorts, and no caller certificate
-  bounds those evaluations. Two recursive blocks are compared at what they
+  not yet ranked: comparing record fields reads their sorts, and no caller
+  certificate bounds that evaluation. Two neutral matches that store their
+  indices are compared at declared types: the parameters and indices walk
+  the inductive's telescope (`template_compare_telescope`, proved against
+  `cumul_ctx_inst` in both directions in
+  [`TemplateConversionCaseTelescope.v`](TemplateConversionCaseTelescope.v)),
+  the scrutinees at the left node, the return types as types and each branch
+  body at its branch's motive application. A match without stored indices,
+  which only quoting produces, keeps the inferring comparison. Two recursive blocks are compared at what they
   declare (`template_compare_recursive_block`): the types as types, and each
   body at its definition's type lifted over the block, at the sort of its
   binder's relevance. Eta, products and neutral

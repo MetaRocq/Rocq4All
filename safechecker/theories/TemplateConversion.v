@@ -340,6 +340,32 @@ Definition template_compare_recursive_block
    (fun d => compare bodyΓ (T.lift (List.length ds) 0 d.(B.dtype))
      (template_relevance_sort d.(B.dname).(binder_relevance))) ds es.
 
+(** The arguments of an inductive node, parameters then indices, walk the
+    declared telescope. Each argument is compared at its declaration's type
+    under the left values before it, at the sort its binder's relevance
+    determines; a let consumes no argument and contributes its body. *)
+Definition template_inductive_telescope inst md id : E.context :=
+ List.rev (B.map_context (subst_instance inst) (id.(E.ind_indices) ++ md.(E.ind_params))).
+
+Fixpoint template_compare_telescope
+ (compare : T.term -> sort -> T.term -> T.term -> option bool)
+ (values : list T.term) (tel : E.context) (xs ys : list T.term) : option bool :=
+ match tel with
+ | [] => match xs,ys with [],[] => Some true | _,_ => Some false end
+ | d :: tel =>
+   match d.(B.decl_body) with
+   | Some body => template_compare_telescope compare (T.subst0 values body :: values) tel xs ys
+   | None =>
+     match xs,ys with
+     | x :: xs,y :: ys =>
+       compare (T.subst values 0 d.(B.decl_type))
+         (template_relevance_sort d.(B.decl_name).(binder_relevance)) x y &&?
+       template_compare_telescope compare (x :: values) tel xs ys
+     | _,_ => Some false
+     end
+   end
+ end.
+
 (** Inferring the left type alone does not justify proof irrelevance for
     the right input: indexed scrutinees may inhabit different propositions.
     Type agreement is checked before comparing their inhabitants. *)
@@ -669,21 +695,48 @@ with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {stru
      if eqb pr pr' then template_compare_neutral n Γ c c' else Some false
    | T.tCase ci p c brs,T.tCase ci' p' c' brs' =>
      if eqb ci ci' then
-       let* (_,id) := template_inductive Σ ci.(ci_ind) in
-       universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst) &&?
-       template_compare_list (compare_typed Γ) p.(T.pparams) p'.(T.pparams) &&?
-       compare_typed Γ c c' &&?
-       (let* (md,_) := template_inductive Σ ci.(ci_ind) in
-        let* predctx := template_predicate_context ci md id p in
-        compare_typed (predctx ++ Γ) p.(T.preturn) p'.(T.preturn) &&?
-        (let fix branches k xs ys := match xs,ys with
-         | [],[] => Some true
-         | x::xs,y::ys =>
-           let* cd := nth_error id.(E.ind_ctors) k in
-           let* (fields,_) := template_branch_application ci md id p cd k x.(T.bcontext) in
-           let* _ := template_context_names y.(T.bcontext) fields in
-           compare_typed (fields ++ Γ) x.(T.bbody) y.(T.bbody) &&? branches (S k) xs ys
-         | _,_ => Some false end in branches 0 brs brs'))
+       let* (md,id) := template_inductive Σ ci.(ci_ind) in
+       match p.(T.pinvert),p'.(T.pinvert) with
+       | Some indices,Some indices' =>
+         (* Stored indices give every component its declared type: the
+            arguments walk the inductive's telescope, the scrutinees inhabit
+            the left node, the return types are types and each branch body
+            inhabits its branch's motive application. Nothing is inferred. *)
+         universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst) &&?
+         template_compare_telescope (compare Γ) []
+           (template_inductive_telescope p.(T.puinst) md id)
+           (p.(T.pparams) ++ indices) (p'.(T.pparams) ++ indices') &&?
+         compare Γ (T.mkApps (T.tInd ci.(ci_ind) p.(T.puinst)) (p.(T.pparams) ++ indices))
+           (subst_instance p.(T.puinst) id.(E.ind_sort)) c c' &&?
+         (let* predctx := template_predicate_context ci md id p in
+          template_compare_types compare (predctx ++ Γ) p.(T.preturn) p'.(T.preturn) &&?
+          (let fix branches k xs ys := match xs,ys with
+           | [],[] => Some true
+           | x::xs,y::ys =>
+             let* cd := nth_error id.(E.ind_ctors) k in
+             let* (fields,result) := template_branch_application ci md id p cd k x.(T.bcontext) in
+             let* _ := template_context_names y.(T.bcontext) fields in
+             compare (fields ++ Γ) result (template_relevance_sort ci.(ci_relevance))
+               x.(T.bbody) y.(T.bbody) &&? branches (S k) xs ys
+           | _,_ => Some false end in branches 0 brs brs'))
+       | _,_ =>
+       (* Rocq stores the indices only for an inverted match, so a quoted
+          ordinary match has none; its components are compared at inferred
+          types. A translated match always stores them. *)
+         universes.(template_instance_compare) p.(T.puinst) p'.(T.puinst) &&?
+         template_compare_list (compare_typed Γ) p.(T.pparams) p'.(T.pparams) &&?
+         compare_typed Γ c c' &&?
+         (let* predctx := template_predicate_context ci md id p in
+          compare_typed (predctx ++ Γ) p.(T.preturn) p'.(T.preturn) &&?
+          (let fix branches k xs ys := match xs,ys with
+           | [],[] => Some true
+           | x::xs,y::ys =>
+             let* cd := nth_error id.(E.ind_ctors) k in
+             let* (fields,_) := template_branch_application ci md id p cd k x.(T.bcontext) in
+             let* _ := template_context_names y.(T.bcontext) fields in
+             compare_typed (fields ++ Γ) x.(T.bbody) y.(T.bbody) &&? branches (S k) xs ys
+           | _,_ => Some false end in branches 0 brs brs'))
+       end
      else Some false
    | T.tFix ds k,T.tFix es l | T.tCoFix ds k,T.tCoFix es l =>
      if Nat.eqb k l then template_compare_recursive_block compare Γ ds es

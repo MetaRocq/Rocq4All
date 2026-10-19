@@ -189,6 +189,7 @@ theories/TemplateConversionNeutralReaderOrder.v
 theories/TemplateConversionStructuralReaderOrder.v
 theories/TemplateConversionProofReaderTests.v
 theories/TemplateConversionPositive.v
+theories/TemplateConversionCaseTelescope.v
 theories/TemplateConversionArgumentTypes.v
 theories/TemplateConversionGlobalPositive.v
 theories/TemplateConversionRecursivePositive.v

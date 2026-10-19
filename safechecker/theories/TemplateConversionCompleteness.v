@@ -103,7 +103,7 @@ Proof.
      template_compare_neutral declarations universes (S n) (trans_local Γ) (trans t) (trans u) = Some answer -> answer = true).
    { intros Γ t u A B answer left right ready_t ready_u agreement read.
      exact (template_head_agreement_step wfΣ hInj hNorm translated n heads readers sorts complete terms types neutrals
-       head_complete typed_complete left right ready_t ready_u agreement read). }
+       head_complete left right ready_t ready_u agreement read). }
    assert (new_terms : forall Γ A s t u answer,
      typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
      cumulSpec0 typing Σ Γ Conv t u A ->
