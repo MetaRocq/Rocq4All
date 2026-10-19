@@ -156,6 +156,17 @@ Proof. vm_compute. reflexivity. Qed.
 Example direct_neutral_case_congruence : direct_compare 64 direct_value_context direct_B Sort.type0
  (direct_case (R.tRel 0) (R.mkApps direct_id [direct_true])) (direct_case (R.tRel 0) direct_true) = Some true.
 Proof. vm_compute. reflexivity. Qed.
+(** A match that stores its indices is compared at declared types: each
+    branch body at its branch's motive application, read off the
+    declaration rather than inferred from the body. *)
+Definition direct_indexed_case c last := R.tCase direct_case_info
+ {| R.puinst := []; R.pparams := []; R.pcontext := [direct_name]; R.preturn := direct_B; R.pinvert := Some [] |}
+ c [direct_branch direct_false; direct_branch last].
+Definition direct_beta_alias :=
+ R.mkApps (R.tLambda direct_name (R.tVar "unknown") (R.tConst direct_alias_kn [])) [direct_true].
+Example direct_neutral_case_at_declared_types : direct_compare 64 direct_value_context direct_B Sort.type0
+ (direct_indexed_case (R.tRel 0) direct_beta_alias) (direct_indexed_case (R.tRel 0) direct_true) = Some true.
+Proof. vm_compute. reflexivity. Qed.
 Example direct_fix_iota : direct_compare 64 [] direct_B Sort.type0
  (R.mkApps (R.tFix (direct_fix (R.tRel 0)) 0) [direct_true]) direct_true = Some true.
 Proof. vm_compute. reflexivity. Qed.

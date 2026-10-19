@@ -54,7 +54,6 @@ Local Abbreviation head := (template_whnf declarations universes n).
 Local Abbreviation infer := (template_infer declarations universes n).
 Local Abbreviation sort_of := (template_sort declarations universes n).
 Local Abbreviation compare := (template_compare_with n (template_compare_worker declarations universes n)).
-Let compare_at := template_compare_typed n infer sort_of compare.
 Hypothesis heads : forall Γ t A raw, typing Σ Γ t A ->
  head (trans_local Γ) (trans t) = Some raw -> ∥ template_head_origin Σ Γ t A raw ∥.
 Hypothesis readers : forall Γ t A raw, typing Σ Γ t A ->
@@ -82,9 +81,6 @@ Hypothesis head_complete : forall Γ t u A B answer,
  template_head_ready (trans t) -> template_head_ready (trans u) ->
  template_declarative_head_agree Σ Γ t u ->
  template_compare_neutral declarations universes n (trans_local Γ) (trans t) (trans u) = Some answer -> answer = true.
-Hypothesis typed_complete : forall Γ t u A B answer,
- typing Σ Γ t A -> typing Σ Γ u B -> cumulSpec0 typing Σ Γ Conv t u A ->
- compare_at (trans_local Γ) (trans t) (trans u) = Some answer -> answer = true.
 
 
 Theorem template_head_agreement_step {Γ t u A B answer}
@@ -102,7 +98,7 @@ Proof.
    exact (head_complete _ _ _ _ _ _ typed_t typed_u ready_t ready_u (tdha_neutral Σ Γ' t' u' related) read). }
  depelim agreement.
  - exact (template_neutral_agreement_step wfΣ hInj hNorm translated n heads readers complete
-     terms_sound types_sound neutral_sound neutral_complete typed_complete left right left_ready right_ready d computed).
+     terms_sound types_sound neutral_sound neutral_complete left right left_ready right_ready d computed).
  - destruct (inversion_tInd left) as [md [id [context [declared rest]]]].
    exact (template_neutral_inductives_agree wfΣ hInj translated n heads sorts complete
      left right declared c a computed).
