@@ -336,11 +336,12 @@ The partial graph proofs now include:
   constructors and aligned recursive spines, including cofixpoint spines.
   The traces used for execution are selected from the parent certificate;
   the separate exposure witnesses only identify their endpoints.
-- `TemplateConversionPrincipalSources.v` constructs an aligned reannotation
-  for every certified neutral. It preserves exact Template erasure and the
-  original assigned type. Its application and projection caches come from
-  exposing the recursively inferred head type. This construction uses the
-  existing normalization, injectivity and annotation-recovery hypotheses.
+- `TemplateConversionPrincipalSources.v` proves that every certified neutral
+  is its own principal source (`template_principal_source_exists`): the
+  sources follow inferred types, so no cache is rewritten. The application
+  and projection types come from exposing the recursively inferred head
+  type. This uses only the existing normalization and injectivity
+  hypotheses.
 - `TemplateConversionPrincipalEta.v` proves preservation of principal-reader
   evidence under renaming and lifting, and through function eta. Eta may use
   a product that differs syntactically from the inferred one. Application
@@ -367,15 +368,14 @@ and general declarative agreement for the new implementation.
 
 For the general reader, conversion of an inferred type to an assigned type
 only identifies their normal forms; it does not bound a freshly chosen
-normalization certificate by the retained parent certificate. In particular,
-projection reading can instantiate a field at inferred parameters that differ
-from its caches. Aligned reannotations now provide the needed principal
-traces, but choosing a fresh reannotation does not prove that its certificate
-is smaller than an existing parent's evidence. The remaining integration
-must retain aligned evidence through recursive comparisons and generated eta
-components. The reannotation theorem alone does not establish that closure.
-A reduction from an arbitrary inferred type to its original cached type
-cannot be assumed.
+normalization certificate by the retained parent certificate. The neutral
+application, spine and projection rules of both normalization relations now
+read their types off the inferred ones (projection reading instantiates a
+field at the scrutinee's own parameters), so a term's own certificate
+already follows the reader and no fresh reannotation is chosen. The
+remaining integration must retain that evidence through recursive
+comparisons and generated eta components. A reduction from an arbitrary
+inferred type to its original cached type cannot be assumed.
 
 There is also a runtime context mismatch: origin certificates retain the right
 operand's context, but `p_compare_step` evaluates both operands in the left
