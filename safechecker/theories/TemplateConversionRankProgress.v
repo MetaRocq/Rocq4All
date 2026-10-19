@@ -682,46 +682,4 @@ Proof.
     change (csize red1 < S (csize red1 + csize red2) + csize stop). lia.
 Qed.
 
-(** Head evaluation needs only comparison progress: normalization provides
-    its initial certificate, and the shared order discharges every recursive
-    head call and every guard nested in that certificate. *)
-Theorem template_ranked_progress_from_comparisons
-  (comparisons : forall Γ A s t u, typing Σ Γ A (tSort s) ->
-    typing Σ Γ t A -> typing Σ Γ u A ->
-    eventually (fun fuel => ∑ answer,
-      isconv_template_direct declarations universes fuel (trans_local Γ)
-        (trans A) s (trans t) (trans u) = Some answer)) :
-  forall task, template_task_progress task.
-Proof.
-  intro task. induction (template_task_lt_well_founded task) as [task predecessors earlier].
-  destruct task as [Γ t parent|Γ A B s parent|Γ t u A s parent].
-  - exact (template_ranked_head_body Γ t parent earlier).
-  - pose proof (left := C.deep_type_has_type Σ _ _ _ _ parent.(type_task_left)).
-    pose proof (right := C.deep_type_has_type Σ _ _ _ _ parent.(type_task_right)).
-    apply comparisons; [|exact left|exact right].
-    exact (type_Sort Σ Γ s (typing_wf_local left) (typing_wf_sort wfΣ left)).
-  - apply comparisons.
-    + exact (C.deep_type_has_type Σ _ _ _ _
-        (C.deep_normal_boundary Σ _ _ _ _ _ _ parent.(value_task_left))).
-    + exact (C.normal_derivation_typing Σ _ parent.(value_task_left)).
-    + exact (C.normal_derivation_typing Σ _ parent.(value_task_right)).
-Qed.
-
-Theorem template_type_head_progress_from_comparisons
-  (comparisons : forall Γ A s t u, typing Σ Γ A (tSort s) ->
-    typing Σ Γ t A -> typing Σ Γ u A ->
-    eventually (fun fuel => ∑ answer,
-      isconv_template_direct declarations universes fuel (trans_local Γ)
-        (trans A) s (trans t) (trans u) = Some answer)) Γ A s
-  (sorted : typing Σ Γ A (tSort s)) :
-  template_type_head_complete Σ declarations universes Γ A s.
-Proof.
-  pose (query := template_query_of_typing wfΣ hNorm Γ A s sorted).
-  pose (task := ({| head_task_end := query_head query;
-    head_task_red := template_query_steps query;
-    head_task_stop := template_query_head_normal query |} : template_head_task (Σ := Σ) Γ A)).
-  exists (query_head query). split.
-  - exact (template_query_conversion query, template_query_head_normal query).
-  - exact (template_ranked_progress_from_comparisons comparisons (task_head Γ A task) (tSort s) sorted).
-Qed.
 End Progress.
