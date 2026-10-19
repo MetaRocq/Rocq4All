@@ -199,10 +199,15 @@ annotation recovery before comparing.
   identifies both products, so the type query and the argument comparison
   are strictly smaller tasks. There is no type-reader progress premise.
   The joint induction uses this result for type and value comparisons whose
-  two normalized forms are single-argument applications of the same variable;
-  the arguments and the input reduction prefixes may differ. General spines,
-  heads with different but convertible inferred types, and inferred types of
-  projection heads still need their progress proofs.
+  two normalized forms are single-argument applications of the same variable
+  or constant (with the same universe instance); the arguments and the input
+  reduction prefixes may differ. `template_declared_spine_reader` also proves
+  reader progress for arbitrary-length variable- and constant-headed spines:
+  every product-exposure query is strictly smaller than the caller, and a
+  retained trace connects the exact inferred type to the assigned type.
+  Comparing general dependent spines, heads with different but convertible
+  inferred types, and inferred types of projection heads still need their
+  progress proofs.
 - **Reduction never infers a type.** Two places used to call type
   inference inside head reduction, which no normalization certificate bounds:
   - Fixpoint unfolding needs the relevance of the recursive argument. It now

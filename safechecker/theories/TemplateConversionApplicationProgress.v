@@ -13,7 +13,7 @@ From MetaRocq.TemplatePCUIC Require Import PCUICToTemplate.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionTranslation
   TemplateConversionContexts TemplateConversionCorrectness TemplateConversionVariables
   TemplateConversionEnvironment TemplateConversionPositive TemplateConversionRank
-  TemplateConversionRankProgress
+  TemplateConversionRankProgress TemplateConversionInference
   PCUICCertifiedComparisonOrder TemplateMetadataCompleteness TemplateFixpointCompleteness.
 From Stdlib Require Import ssreflect ssrbool Lia.
 From Equations Require Import Equations.
@@ -24,33 +24,58 @@ Module C := TypingCertificates.
 Definition template_declared_head (t : term) : Prop :=
   match t with tRel _ | tConst _ _ => True | _ => False end.
 
-Definition template_rel_application_index (n : normal_form) : option nat :=
-  match n with nfApp _ _ _ (nfRel i) _ _ _ => Some i | _ => None end.
+(** These are precisely the neutral spines whose reader starts at a local
+    variable or a declared constant and only exposes product types. *)
+Fixpoint template_declared_spine (t : term) : Prop :=
+  match t with
+  | tRel _ | tConst _ _ => True
+  | tApp _ _ _ _ _ f _ => template_declared_spine f
+  | _ => False
+  end.
 
-Lemma template_rel_application_neutral n i :
-  template_rel_application_index n = Some i -> neutral_nf n = true.
-Proof. destruct n; cbn [template_rel_application_index neutral_nf]; intro found; try discriminate; reflexivity. Qed.
-
-Definition template_rel_application_pair n m :
-  option (sigT (fun index : nat => (template_rel_application_index n = Some index) *
-    (template_rel_application_index m = Some index))).
+Lemma template_declared_spine_head t :
+  template_declared_spine t -> template_declared_head (head t).
 Proof.
-  destruct (template_rel_application_index n) as [i|] eqn:left; [|exact None].
-  destruct (template_rel_application_index m) as [j|] eqn:right; [|exact None].
-  destruct (Nat.eq_dec i j) as [same|different]; [subst j|exact None].
+  induction t; cbn [template_declared_spine head template_declared_head];
+    intro spine; try contradiction; try exact I.
+  change (template_declared_head (head (mkApp (mk_app_annot na sA sB t1 t2 t4) t3))).
+  rw head_tapp. exact (IHt3 spine).
+Qed.
+
+Definition template_declared_application_head (n : normal_form) : option term :=
+  match n with
+  | nfApp _ _ _ (nfRel i) _ _ _ => Some (tRel i)
+  | nfApp _ _ _ (nfConst kn inst) _ _ _ => option_map (tConst kn) (read_normal_instance inst)
+  | _ => None
+  end.
+
+Lemma template_declared_application_neutral n i :
+  template_declared_application_head n = Some i -> neutral_nf n = true.
+Proof.
+  destruct n; cbn [template_declared_application_head neutral_nf]; intro found; try discriminate.
+  destruct n1; try discriminate found; reflexivity.
+Qed.
+
+Definition template_declared_application_pair n m :
+  option (sigT (fun index : term => (template_declared_application_head n = Some index) *
+    (template_declared_application_head m = Some index))).
+Proof.
+  destruct (template_declared_application_head n) as [i|] eqn:left; [|exact None].
+  destruct (template_declared_application_head m) as [j|] eqn:right; [|exact None].
+  destruct (eq_dec i j) as [same|different]; [subst j|exact None].
   exact (Some (existT _ i (eq_refl, eq_refl))).
 Defined.
 
-Record template_rel_application (index : nat) (t : term) : Type := {
-  rel_application_name : aname;
-  rel_application_domain_sort : sort;
-  rel_application_codomain_sort : sort;
-  rel_application_domain : term;
-  rel_application_codomain : term;
-  rel_application_argument : term;
-  rel_application_equation : t = tApp rel_application_name rel_application_domain_sort
-    rel_application_codomain_sort rel_application_domain rel_application_codomain
-    (tRel index) rel_application_argument
+Record template_declared_application (index : term) (t : term) : Type := {
+  application_name : aname;
+  application_domain_sort : sort;
+  application_codomain_sort : sort;
+  application_domain : term;
+  application_codomain : term;
+  application_argument : term;
+  application_equation : t = tApp application_name application_domain_sort
+    application_codomain_sort application_domain application_codomain
+    index application_argument
 }.
 
 Lemma template_compare_neutral_reflexive declarations universes fuel Γ t :
@@ -196,21 +221,46 @@ Proof.
   - exact (IHcert1 index shape).
 Qed.
 
-Definition template_neutral_rel_application_statement (j : C.normalization_judgment) : Type :=
+Definition template_neutral_declared_source_statement (j : C.normalization_judgment) : Type :=
   match j with
-  | C.nj_neutral _ t n _ _ => forall i,
-      template_rel_application_index n = Some i -> template_rel_application i t
+  | C.nj_neutral _ t n _ _ => forall f, normal_atom n = Some f ->
+      template_declared_head f -> t = f
   | _ => unit
   end.
 
-Lemma template_neutral_rel_application j (cert : C.certified_derivation Σ j) :
-  template_neutral_rel_application_statement j.
+Lemma template_neutral_declared_source j (cert : C.certified_derivation Σ j) :
+  template_neutral_declared_source_statement j.
 Proof.
-  induction cert; cbn [template_neutral_rel_application_statement] in *; try exact tt.
+  induction cert; cbn [template_neutral_declared_source_statement] in *; try exact tt.
+  all: intros atom_head found atomic; cbn [normal_atom] in found; try discriminate found.
+  - injection found as <-. reflexivity.
+  - rw read_normal_instance_encode in found. injection found as <-. reflexivity.
+  - exact (IHcert1 atom_head found atomic).
+Qed.
+
+Definition template_neutral_declared_application_statement (j : C.normalization_judgment) : Type :=
+  match j with
+  | C.nj_neutral _ t n _ _ => forall f,
+      template_declared_application_head n = Some f ->
+      (template_declared_head f * template_declared_application f t)
+  | _ => unit
+  end.
+
+Lemma template_neutral_declared_application j (cert : C.certified_derivation Σ j) :
+  template_neutral_declared_application_statement j.
+Proof.
+  induction cert; cbn [template_neutral_declared_application_statement] in *; try exact tt.
   all: intros index shape; try discriminate shape.
-  - destruct nf; cbn [template_rel_application_index] in shape; try discriminate shape.
-    injection shape as <-. pose proof (source := template_neutral_rel_source _ cert2 _ eq_refl).
-    subst f. exact {| rel_application_equation := eq_refl |}.
+  - destruct nf; cbn [template_declared_application_head] in shape; try discriminate shape.
+    + injection shape as <-.
+      pose proof (source := template_neutral_rel_source _ cert2 _ eq_refl).
+      subst f. exact (I, {| application_equation := eq_refl |}).
+    + destruct (read_normal_instance nf) as [inst|] eqn:decoded; try discriminate shape.
+      injection shape as <-.
+      assert (source : f = tConst name inst).
+      { eapply (template_neutral_declared_source _ cert2); [|exact I].
+        cbn [normal_atom]. now rw decoded. }
+      subst f. exact (I, {| application_equation := eq_refl |}).
   - exact (IHcert1 index shape).
 Qed.
 
@@ -309,6 +359,68 @@ Local Abbreviation universes := (template_constraint_universes Σ).
 Local Abbreviation csize c := (certified_derivation_size _ c).
 Local Abbreviation progress := (template_task_progress (cf := cf) (Σ := Σ) (declarations := declarations)).
 
+Definition template_declared_spine_reader_statement j (cert : C.certified_derivation Σ j) : Type :=
+  match j as j0 return C.certified_derivation Σ j0 -> Type with
+  | C.nj_neutral Γ f _ A s => fun cert => forall parent : template_task (Σ := Σ),
+      csize cert <= template_task_certificate parent ->
+      (forall child, template_task_lt child parent -> progress child) ->
+      template_declared_spine f ->
+      ∑ T, ∑ red : C.whred Σ Γ T A,
+        (typing Σ Γ T (tSort s) * (csize red < csize cert)) *
+        eventually (fun fuel => template_infer declarations universes fuel
+          (trans_local Γ) (trans f) = Some (trans T))
+  | _ => fun _ => unit
+  end cert.
+
+(** Every product query made while reading a declaration-headed spine is
+    bounded by an existing head certificate. The reader's result may differ
+    from the assigned type; the retained trace records that difference. *)
+Theorem template_declared_spine_reader j (cert : C.certified_derivation Σ j) :
+  template_declared_spine_reader_statement j cert.
+Proof.
+  induction cert; cbn [template_declared_spine_reader_statement] in *; try exact tt.
+  all: intros parent bounded earlier spine; cbn [template_declared_spine] in spine; try contradiction.
+  - exists (lift0 (S i) decl.(decl_type)), (C.dn_red_refl Σ Γ _).
+    split; [split; [exact t|]|].
+    + change (1 < S (csize cert)). pose proof (certified_derivation_size_positive _ cert). lia.
+    + exact (template_declared_head_reader wfΣ translated universes Γ _ _ (declared_head_rel Γ i decl e)).
+  - exists decl.(cst_type)@[u], (C.dn_red_refl Σ Γ _).
+    split; [split; [exact t0|]|].
+    + change (1 < S (csize cert)). pose proof (certified_derivation_size_positive _ cert). lia.
+    + exact (template_declared_head_reader wfΣ translated universes Γ _ _ (declared_head_const Γ _ u decl d)).
+  - assert (smaller : csize cert2 < template_task_certificate parent).
+    { eapply Nat.lt_le_trans; [|exact bounded].
+      change (csize cert2 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+        csize cert4 + csize cert5 + csize cert6 + csize cert7)). lia. }
+    destruct (IHcert2 parent (Nat.lt_le_incl _ _ smaller) earlier spine)
+      as [T [trace [[sorted trace_smaller] read]]].
+    pose (query := ({| head_task_end := tProd na' sA' sB' A' B'; head_task_red := trace;
+      head_task_stop := C.dn_whnf_prod Σ Γ na' sA' sB' A' B' |} : template_head_task (Σ := Σ) Γ T)).
+    assert (query_smaller : template_task_lt (task_head Γ T query) parent).
+    { left. change (csize trace + 1 < template_task_certificate parent). lia. }
+    pose proof (exposed := earlier _ query_smaller _ sorted).
+    exists (subst0 [a] B'), (C.dn_red_refl Σ Γ _). split; [split; [exact t0|]|].
+    + change (1 < Datatypes.S (csize cert1 + csize cert2 + csize cert3 +
+        csize cert4 + csize cert5 + csize cert6 + csize cert7)).
+      pose proof (certified_derivation_size_positive _ cert1). lia.
+    + destruct (eventually_pair _ _ read exposed) as [bound complete].
+      exists (Datatypes.S bound). intros [|fuel] enough; [lia|].
+      apply (@template_infer_trans_application declarations universes fuel Γ na sA sB A B f a T na' sA' sB' A' B').
+      * destruct (Ast.isApp (trans f)).
+        -- exact (complete (Datatypes.S fuel) ltac:(lia)).1.
+        -- exact (complete fuel ltac:(lia)).1.
+      * exact (complete fuel ltac:(lia)).2.
+  - exfalso. pose proof (atomic := template_declared_spine_head _ spine).
+    rw head_mkApps in atomic. exact atomic.
+  - assert (smaller : csize cert1 <= template_task_certificate parent).
+    { eapply Nat.le_trans; [|exact bounded]. change (csize cert1 <= S (csize cert1 + csize cert2)). lia. }
+    destruct (IHcert1 parent smaller earlier spine) as [T [prefix [[sorted lower] read]]].
+    unfold C.deep_red_type in cert2. depelim cert2.
+    destruct (template_compose_red_size _ prefix _ cert2_1) as [combined combined_size].
+    exists T, combined. split; [split; [exact sorted|]|exact read].
+    change (csize combined < S (csize cert1 + S (csize cert2_1 + csize cert2_2))). lia.
+Qed.
+
 (** The comparison's type query and argument query both lie below its
     caller. Product agreement follows from the two retained traces of the
     same declaration type, rather than choosing a fresh normalization. *)
@@ -375,20 +487,20 @@ Proof.
     exact computed.
 Qed.
 
-Theorem template_ranked_rel_application (parent : template_task (Σ := Σ)) Γ t u n m T U s r
+Theorem template_ranked_atomic_application (parent : template_task (Σ := Σ)) Γ t u n m T U s r
   (left : C.deep_neutral Σ Γ t n T s) (right : C.deep_neutral Σ Γ u m U r) index
-  (left_index : template_rel_application_index n = Some index)
-  (right_index : template_rel_application_index m = Some index)
+  (left_index : template_declared_application_head n = Some index)
+  (right_index : template_declared_application_head m = Some index)
   (bounded : csize left + csize right <= template_task_certificate parent)
   (earlier : forall child, template_task_lt child parent -> progress child) :
   eventually (fun fuel => ∑ answer,
     template_compare_neutral declarations universes fuel (trans_local Γ) (trans t) (trans u) = Some answer).
 Proof.
-  destruct (template_neutral_rel_application _ left index left_index)
-    as [na sa sb A B a same_left].
-  destruct (template_neutral_rel_application _ right index right_index)
-    as [nb sc sd D E b same_right]. subst t u.
+  destruct (template_neutral_declared_application _ left index left_index)
+    as [atomic [na sa sb A B a same_left]].
+  destruct (template_neutral_declared_application _ right index right_index)
+    as [_ [nb sc sd D E b same_right]]. subst t u.
   exact (template_ranked_declared_application parent Γ na sa sb A B nb sc sd D E
-    (tRel index) a b n m T U s r left right I bounded earlier).
+    index a b n m T U s r left right atomic bounded earlier).
 Qed.
 End RankedApplication.
