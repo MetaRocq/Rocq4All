@@ -94,13 +94,14 @@ Fixpoint template_compare_list {X : Type} (compare : X -> X -> option bool) (xs 
 (** The entire type pass precedes the body pass. Its acceptance justifies
     transporting the right bodies into the left recursive context. *)
 Definition template_compare_block
- (compare_type compare_body : T.term -> T.term -> option bool)
+ (compare_type : T.term -> T.term -> option bool)
+ (compare_body : B.def T.term -> T.term -> T.term -> option bool)
  (ds es : B.mfixpoint T.term) : option bool :=
  template_compare_list (fun d e =>
    if Nat.eqb d.(B.rarg) e.(B.rarg) &&
        eqb d.(B.dname).(binder_relevance) e.(B.dname).(binder_relevance) then
      compare_type d.(B.dtype) e.(B.dtype) else Some false) ds es &&?
- template_compare_list (fun d e => compare_body d.(B.dbody) e.(B.dbody)) ds es.
+ template_compare_list (fun d e => compare_body d d.(B.dbody) e.(B.dbody)) ds es.
 
 Fixpoint template_compare_fields {X : Type} (compare : nat -> option bool)
   index (fields : list X) : option bool :=
@@ -327,6 +328,17 @@ Definition template_compare_types
  (compare : E.context -> T.term -> sort -> T.term -> T.term -> option bool)
  Γ A B : option bool :=
  compare Γ (T.tSort Sort.type0) (Sort.super Sort.type0) A B.
+
+(** Two recursive blocks are compared at what they declare: the types as
+    types, and each body at its definition's type lifted over the block, at
+    the sort its binder's relevance determines. No type is inferred. *)
+Definition template_compare_recursive_block
+ (compare : E.context -> T.term -> sort -> T.term -> T.term -> option bool)
+ Γ (ds es : B.mfixpoint T.term) : option bool :=
+ let bodyΓ := template_fix_context ds ++ Γ in
+ template_compare_block (template_compare_types compare Γ)
+   (fun d => compare bodyΓ (T.lift (List.length ds) 0 d.(B.dtype))
+     (template_relevance_sort d.(B.dname).(binder_relevance))) ds es.
 
 (** Inferring the left type alone does not justify proof irrelevance for
     the right input: indexed scrutinees may inhabit different propositions.
@@ -674,9 +686,7 @@ with template_compare_neutral (fuel : nat) (Γ : E.context) (t u : T.term) {stru
          | _,_ => Some false end in branches 0 brs brs'))
      else Some false
    | T.tFix ds k,T.tFix es l | T.tCoFix ds k,T.tCoFix es l =>
-     if Nat.eqb k l then
-       let bodyΓ := template_fix_context ds ++ Γ in
-       template_compare_block (compare_typed Γ) (compare_typed bodyΓ) ds es
+     if Nat.eqb k l then template_compare_recursive_block compare Γ ds es
      else Some false
    | T.tLambda _ _ _,_ | _,T.tLambda _ _ _
    | T.tCast _ _ _,_ | _,T.tCast _ _ _

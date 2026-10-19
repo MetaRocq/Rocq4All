@@ -166,6 +166,15 @@ Proof. vm_compute. reflexivity. Qed.
 Example direct_cofix_body_refutation : direct_compare 64 [] direct_C Sort.type0
  (R.tCoFix (direct_cofix direct_true) 0) (R.tCoFix (direct_cofix direct_false) 0) = Some false.
 Proof. vm_compute. reflexivity. Qed.
+(** Recursive bodies are compared at their declared type, so a body whose
+    type cannot be inferred is still compared by reduction. *)
+Definition direct_uninferable_cofix : RB.mfixpoint R.term :=
+ [{| RB.dname := direct_name; RB.dtype := direct_C;
+     RB.dbody := R.mkApps (R.tLambda direct_name (R.tVar "unknown")
+       (R.mkApps (R.tConstruct direct_coind 0 []) [direct_true])) [direct_true]; RB.rarg := 0 |}].
+Example direct_cofix_body_at_declared_type : direct_compare 64 [] direct_C Sort.type0
+ (R.tCoFix direct_uninferable_cofix 0) (R.tCoFix (direct_cofix direct_true) 0) = Some true.
+Proof. vm_compute. reflexivity. Qed.
 Example direct_cofix_projection : direct_compare 64 [] direct_B Sort.type0
  (R.tProj (mkProjection direct_stream 0 0) (R.tCoFix (direct_stream_block direct_true) 0)) direct_true = Some true.
 Proof. vm_compute. reflexivity. Qed.

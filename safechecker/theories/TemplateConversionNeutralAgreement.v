@@ -70,6 +70,13 @@ Hypothesis complete : forall Γ A s t u answer,
  typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
  cumulSpec0 typing Σ Γ Conv t u A ->
  compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some answer -> answer = true.
+Hypothesis terms_sound : forall Γ A s t u,
+ typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
+ compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Hypothesis types_sound : forall Γ A B sa sb,
+ typing Σ Γ A (tSort sa) -> typing Σ Γ B (tSort sb) ->
+ compare (trans_local Γ) (Ast.tSort sa) (Sort.super sa) (trans A) (trans B) = Some true ->
+ ∥ cumulSpec0 typing Σ Γ Conv A B (tSort sa) ∥.
 Hypothesis neutral_sound : forall Γ t u A B,
  typing Σ Γ t A -> typing Σ Γ u B ->
  template_head_ready (trans t) -> template_head_ready (trans u) ->
@@ -80,9 +87,6 @@ Hypothesis neutral_complete : forall Γ t u A B answer,
  template_head_ready (trans t) -> template_head_ready (trans u) ->
  declarative_neutral_agree Σ Γ t u ->
  template_compare_neutral declarations universes n (trans_local Γ) (trans t) (trans u) = Some answer -> answer = true.
-Hypothesis typed_sound : forall Γ t u A B,
- typing Σ Γ t A -> typing Σ Γ u B ->
- compare_at (trans_local Γ) (trans t) (trans u) = Some true -> ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
 Hypothesis typed_complete : forall Γ t u A B answer,
  typing Σ Γ t A -> typing Σ Γ u B -> cumulSpec0 typing Σ Γ Conv t u A ->
  compare_at (trans_local Γ) (trans t) (trans u) = Some answer -> answer = true.
@@ -103,9 +107,9 @@ Proof.
  - exact (template_neutral_cases_agree wfΣ translated n typed_complete left right original computed).
  - exact (template_neutral_projections_agree wfΣ declarations universes n neutral_complete
      left right left_ready right_ready original computed).
- - exact (template_neutral_recursive_agree wfΣ hInj hNorm declarations universes n typed_sound typed_complete
+ - exact (template_neutral_recursive_agree wfΣ hInj hNorm declarations universes n terms_sound types_sound complete
      false left right original computed).
- - exact (template_neutral_recursive_agree wfΣ hInj hNorm declarations universes n typed_sound typed_complete
+ - exact (template_neutral_recursive_agree wfΣ hInj hNorm declarations universes n terms_sound types_sound complete
      true left right original computed).
 Qed.
 End NeutralAgreement.

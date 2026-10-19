@@ -167,7 +167,7 @@ Proof.
      exact (template_sort_origin_step wfΣ universes n heads readers left computed). }
    constructor; try assumption.
    + intros Γ t u A B left right ready_t ready_u computed.
-     exact (template_neutral_accepts_step wfΣ hInj hNorm translated n heads readers sorts terms neutrals typed
+     exact (template_neutral_accepts_step wfΣ hInj hNorm translated n heads readers sorts terms types neutrals typed
        (shortcuts (S n)) left right ready_t ready_u computed).
    + intros Γ t u A B left right computed.
      exact (template_compare_typed_accepts wfΣ (S n) _ _ _ (shortcuts (S n)) new_readers new_sorts new_types new_terms left right computed).
