@@ -168,6 +168,41 @@ annotation recovery before comparing.
   comparison progress and logical deep normalization; type inference then
   obtains its type-head bounds from that theorem. General comparison progress
   still needs to be proved.
+- **Comparison induction cases.** `TemplateConversionComparisonProgress.v`
+  proves the proof-irrelevance and reflexivity branches, atomic type heads,
+  product comparisons with a common domain, and rejection after a domain or
+  binder-relevance mismatch. An atomic left normal form (sort, variable or
+  constant) supplies its own head trace from its certificate. Function eta
+  comparison is proved when both subjects are already weak-head normal:
+  its two body certificates form a strictly smaller value task, and the
+  product's sort has the codomain's relevance.
+- **Neutral projections.** `TemplateConversionNeutralProgress.v` proves
+  structural progress for projection chains. The general projection step
+  retains strictly smaller scrutinee certificates, with their own inferred
+  types and sorts. A neutral induction handles variables, constants,
+  projections and changes of inferred type; its remaining premise concerns
+  only applications, matches and fixpoint heads. The type- and value-comparison
+  projection branches use the original subjects' head traces, including
+  nonempty reduction prefixes. A projection-form certificate supplies the
+  exposed type's metadata and rules out both function and record eta.
+  `template_ranked_progress_from_comparisons`, now in
+  `TemplateConversionComparisonProgress.v`, uses these branches, reflexivity
+  and proof irrelevance before the remaining `comparisons` premise. The entry
+  points use this integrated joint induction. Remaining cases include eta
+  from subjects with reduction prefixes, dependent comparisons across
+  differing contexts, and neutral applications' inferred type queries.
+- **Application type queries.** `TemplateConversionApplicationProgress.v`
+  retains the exact type read from a variable or constant declaration,
+  together with a certified reduction to the application's actual inferred
+  product. Composing type-reduction wrappers preserves a strict certificate
+  bound. For `f a` versus `f b` with the same declaration head, determinism
+  identifies both products, so the type query and the argument comparison
+  are strictly smaller tasks. There is no type-reader progress premise.
+  The joint induction uses this result for type and value comparisons whose
+  two normalized forms are single-argument applications of the same variable;
+  the arguments and the input reduction prefixes may differ. General spines,
+  heads with different but convertible inferred types, and inferred types of
+  projection heads still need their progress proofs.
 - **Reduction never infers a type.** Two places used to call type
   inference inside head reduction, which no normalization certificate bounds:
   - Fixpoint unfolding needs the relevance of the recursive argument. It now
@@ -224,7 +259,8 @@ kernel reduction stops. Extracted code is unaffected.
   - Application annotations could be derived from telescopes instead of being
     rebuilt.
 - **Termination of the direct Template checker** (section 6): discharge
-  `type_heads` and `comparisons`. Comparison termination needs at least an
+  `comparisons`. The type-head bounds already follow from it. Comparison
+  termination needs at least an
   argument against eta regress like the one for `isconv_term_view`
   (`PCUICRecursiveEtaOrder.v`). Once proved, the fuel can be hidden behind
   `FuelSearch.v`, as for the PCUIC side.
