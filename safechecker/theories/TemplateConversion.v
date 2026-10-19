@@ -458,7 +458,7 @@ Definition template_infer_step
    match p.(T.pinvert) with
    | Some indices =>
      let* (md,id) := template_inductive Σ ci.(ci_ind) in
-     template_motive_apply md id p indices c
+     template_motive_application ci md id p indices c
    | None =>
      let shown :=
        let* c' := head Γ c in
@@ -474,14 +474,14 @@ Definition template_infer_step
      match shown with
      | Some indices =>
        let* (md,id) := template_inductive Σ ci.(ci_ind) in
-       template_motive_apply md id p indices c
+       template_motive_application ci md id p indices c
      | None =>
        let* C := infer Γ c in let* C' := head Γ C in
        let '(head,args) := AstUtils.decompose_app C' in
        match head with T.tInd ind _ =>
          if eqb ind ci.(ci_ind) then
            let* (md,id) := template_inductive Σ ind in
-           template_motive_apply md id p (skipn ci.(ci_npar) args) c
+           template_motive_application ci md id p (skipn ci.(ci_npar) args) c
          else None
        | _ => None end
      end

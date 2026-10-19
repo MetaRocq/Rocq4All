@@ -202,8 +202,10 @@ results are proved without admitting a general simulation theorem:
   instantiated branch context, and materializing field lets computes exactly
   the erasure of `iota_red`. Iota computation and fuel bounds are proved;
   typing supplies the universe-instance test with the constraint-aware oracle.
-  The computed motive is convertible to the kernel's annotated case result.
-  `template_case_reader_complete` reads every typed match in one step: the
+  A match's type is the motive applied to its indices and scrutinee,
+  unreduced, as the typing rule states it, and
+  `template_case_motive_application` proves it is exactly the erasure of the
+  kernel's annotated case result. `template_case_reader_complete` reads every typed match in one step: the
   motive is instantiated at the stored indices, so no recursive reader or
   head exposure is involved.
 - [`TemplateConversionProjection.v`](TemplateConversionProjection.v) proves
