@@ -37,7 +37,7 @@ Definition template_compare_case_branches
  | x::xs,y::ys =>
    match nth_error id.(Ast.Env.ind_ctors) k with
    | None => None
-   | Some cd => match template_branch_type ci md id p cd k x.(Ast.bcontext) with
+   | Some cd => match template_branch_application ci md id p cd k x.(Ast.bcontext) with
      | None => None
      | Some (fields,_) => match template_context_names y.(Ast.bcontext) fields with
        | None => None
@@ -49,14 +49,14 @@ Definition template_compare_case_branches
  | _,_ => Some false
  end.
 
-Lemma template_branch_type_fields ci md id p cd k names fields result
- (computed : template_branch_type ci md id p cd k names = Some (fields,result)) :
+Lemma template_branch_application_fields ci md id p cd k names fields result
+ (computed : template_branch_application ci md id p cd k names = Some (fields,result)) :
  template_fields_context ci.(ci_ind) p.(Ast.puinst) md cd p.(Ast.pparams) names = Some fields.
 Proof.
- unfold template_branch_type in computed.
+ unfold template_branch_application in computed.
  destruct (template_fields_context _ _ _ _ _ _) as [actual|] eqn:read; [|discriminate].
  destruct (template_parameter_values _ _ _) as [values|]; [|discriminate].
- destruct (template_motive_apply _ _ _ _ _) as [ty|]; [|discriminate].
+ destruct (template_motive _ _ _ _) as [ty|]; [|discriminate].
  injection computed as <- <-. reflexivity.
 Qed.
 
@@ -82,7 +82,7 @@ Lemma template_case_branch_accepts {Γ ci md id p p' c c' brs brs' T U k cd br b
  (judge_right : branch_judgement (Σ := Σ) Γ ci md id p' p'.(psort)
    (case_motive (case_predicate_context ci.(ci_ind) md id p') p') k cd br')
  (block : trans_minductive_body ci.(ci_ind).(inductive_mind) md = Some rawmd)
- (raw_fields : template_branch_type ci rawmd rawid (template_erased_predicate p)
+ (raw_fields : template_branch_application ci rawmd rawid (template_erased_predicate p)
    (trans_constructor_body ci.(ci_ind).(inductive_mind) #|md.(ind_bodies)| #|md.(ind_params)|
      (Instance.of_level_instance (abstract_instance md.(ind_universes))) cd)
    k (map decl_name br.(bcontext)) = Some (fields,result))
@@ -95,7 +95,7 @@ Proof.
  destruct (case_node_data (sq wfΣ) ind_declared (sq left)) as [[hret [hc [side branches]]]].
  pose proof (parameters := template_case_parameters wfΣ ind_declared side).
  assert (consistent : consistent_instance_ext Σ md.(ind_universes) p.(puinst)) by (destruct side; assumption).
- pose proof (fields_read := template_branch_type_fields _ _ _ _ _ _ _ _ _ raw_fields).
+ pose proof (fields_read := template_branch_application_fields _ _ _ _ _ _ _ _ _ raw_fields).
  rw (template_fields_context_branch _ _ _ _ _ _ block consistent parameters judge_left.1) in fields_read.
  injection fields_read as <-.
  destruct (case_branch_ctx_conv (sq wfΣ) instances declared
@@ -152,7 +152,7 @@ Proof.
      cbn [map template_compare_case_branches] in checked.
      rw (template_translated_inductive_constructors _ _ _ _ _ _ body) nth_error_map (proj2 hd) in checked.
      cbn in checked.
-     destruct (template_branch_type _ _ _ _ _ _ _) as [[fields result]|] eqn:raw_fields; [|discriminate].
+     destruct (template_branch_application _ _ _ _ _ _ _) as [[fields result]|] eqn:raw_fields; [|discriminate].
      destruct (template_context_names _ _) as [names|]; [|discriminate].
      change (Ast.bbody (template_erased_branch br)) with (trans br.(bbody)) in checked.
      change (Ast.bbody (template_erased_branch y)) with (trans y.(bbody)) in checked.
