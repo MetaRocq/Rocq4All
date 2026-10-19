@@ -48,6 +48,10 @@ Hypothesis terms : forall Γ A s t u,
  typing Σ Γ A (tSort s) -> typing Σ Γ t A -> typing Σ Γ u A ->
  compare (trans_local Γ) (trans A) s (trans t) (trans u) = Some true ->
  ∥ cumulSpec0 typing Σ Γ Conv t u A ∥.
+Hypothesis types : forall Γ A B sa sb,
+ typing Σ Γ A (tSort sa) -> typing Σ Γ B (tSort sb) ->
+ compare (trans_local Γ) (Ast.tSort sa) (Sort.super sa) (trans A) (trans B) = Some true ->
+ ∥ cumulSpec0 typing Σ Γ Conv A B (tSort sa) ∥.
 Hypothesis neutrals : forall Γ t u A B,
  typing Σ Γ t A -> typing Σ Γ u B ->
  template_head_ready (trans t) -> template_head_ready (trans u) ->
@@ -87,8 +91,8 @@ Proof.
      all: try solve [eapply (template_neutral_inductives_accepts wfΣ hInj translated n heads sorts terms shortcuts); eassumption].
      all: try solve [eapply (template_neutral_constructors_accepts wfΣ hInj translated n heads sorts terms shortcuts); eassumption].
      all: try solve [eapply (template_neutral_constants_accepts wfΣ declarations n shortcuts); eassumption].
-     all: try solve [eapply (template_neutral_recursive_accepts wfΣ hInj hNorm declarations universes n typed_accepts shortcuts false); eassumption].
-     all: try solve [eapply (template_neutral_recursive_accepts wfΣ hInj hNorm declarations universes n typed_accepts shortcuts true); eassumption].
+     all: try solve [eapply (template_neutral_recursive_accepts wfΣ hInj hNorm declarations universes n terms types shortcuts false); eassumption].
+     all: try solve [eapply (template_neutral_recursive_accepts wfΣ hInj hNorm declarations universes n terms types shortcuts true); eassumption].
      all: try solve [eapply (template_neutral_cases_accepts wfΣ hInj hNorm translated n typed_accepts shortcuts); eassumption].
      all: try discriminate left_ready; try discriminate right_ready.
      all: cbn [trans template_syntactic_tag Ast.mkApps] in tags; try discriminate tags.
