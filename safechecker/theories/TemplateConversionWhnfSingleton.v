@@ -125,19 +125,12 @@ Proof.
  destruct (template_singleton_motive_from_exposed_head wfΣ d hInj hNorm typed inferred block body)
    as [R [motive left]].
  rw skipn_map motive in read, prepared.
- pose proof (parameters := template_case_parameters wfΣ d.(D.ic_declared) side).
- pose proof (consistent := D.ncc_instance _ _ _ _ _ _ d.(D.ic_constraints)).
- rw (template_fields_context_branch _ _ _ _ _ _ block consistent parameters d.(D.ic_branch_context))
-   -(template_singleton_branch_context d) in read, prepared.
+ destruct (template_singleton_branch_type wfΣ d typed block body) as [B [branch right]].
  cbn [template_erased_branch] in read, prepared.
- rw -(template_singleton_context_trans d) trans_local_length -trans_lift in read, prepared.
+ rw branch in read. rw branch in prepared.
+ rw -(template_singleton_context_trans d) trans_local_length -trans_lift in read.
+ rw -(template_singleton_context_trans d) trans_local_length -trans_lift in prepared.
  fold trans in read, prepared.
- change (Ast.bbody (template_erased_branch d.(D.ic_branch))) with (trans d.(D.ic_branch).(bbody)) in read, prepared.
- destruct (infer (trans_local (D.ic_context d)) (trans d.(D.ic_branch).(bbody)))
-   as [rawB|] eqn:read_body; [|discriminate].
- pose proof (old_body := template_singleton_body_typing wfΣ d typed).
- destruct (readers _ _ _ _ old_body read_body) as [[B [erasedB inferredB]]].
- rw -erasedB in read, prepared.
  set (Δ := (D.case_branch_result ci d.(D.ic_mdecl) d.(D.ic_idecl) p d.(D.ic_branch) d.(D.ic_cdecl)).1) in *.
  destruct (sort_of (trans_local (D.ic_context d)) (trans (lift0 #|Δ| R)))
    as [read_sort|] eqn:read_sorting; [|discriminate].
@@ -152,7 +145,7 @@ Proof.
      pose proof (Ltyped := (cumul_typing wfΣ _ Conv _ _ _ left).2).
      destruct (sorts _ _ _ _ Ltyped read_sorting) as [Lread].
      destruct (template_singleton_runtime_rejection_whnf wfΣ hNorm hInj hComparison compare complete
-       d typed left inferredB Lread compared) as [normal].
+       d typed left right Lread compared) as [normal].
      exact (template_whnf_origin_self typed normal eq_refl).
 Qed.
 

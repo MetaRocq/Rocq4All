@@ -216,10 +216,12 @@ results are proved without admitting a general simulation theorem:
   fields accepted. The global soundness and returned-verdict completeness
   inductions discharge these recursive specifications.
 - [`TemplateConversionSingleton.v`](TemplateConversionSingleton.v) proves exact
-  erasure of synthesized proof projections and the singleton reduct. Typing
-  uniqueness relates the inferred branch-body type to the declared branch
-  type, so recursive comparison of the computed guard agrees with the kernel's
-  guard in both directions. Acceptance gives source conversion to the reduct.
+  erasure of synthesized proof projections and the singleton reduct. The
+  guard's right side is the branch's declared type, computed from the
+  declarations (`template_branch_type`) rather than inferred from the branch
+  body; `template_singleton_branch_type` shows it is the source rule's right
+  side up to the motive's beta steps, so recursive comparison of the computed
+  guard agrees with the kernel's guard in both directions. Acceptance gives source conversion to the reduct.
   The case-step equation and fuel bound include rejection and the syntactic
   fixed point; neither needs a bound for reducing the reduct. These are local
   simulation rules with recursive reader, exposure and comparison premises.
@@ -443,7 +445,8 @@ results are proved without admitting a general simulation theorem:
   dependencies and one guard comparison. Its inputs and sort are fixed before
   those computations are assumed to terminate. Any returned guard answer
   equals the boolean obtained from the retained normalization certificates,
-  including when inference changes the branch type or its sort. Local progress
+  including when the computed branch type or the read sort differs
+  syntactically from the source's. Local progress
   rules cover both certified singleton iota and rejected guards. Syntax
   shortcuts discharge the guard comparison directly. The actual guard type
   queries preserve the retained normal forms and decrease the reader order
