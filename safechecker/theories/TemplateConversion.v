@@ -187,6 +187,38 @@ Definition template_branch_type ci md id (p : T.predicate T.term) cd k names :=
    (List.map (T.lift count 0) p.(T.pparams) ++ template_context_arguments fields 0) in
  let* result := template_motive_apply md id (template_lift_predicate count p) indices constructor in
  Some (fields,result).
+(** The motive as a function: the return type abstracted over the predicate
+    context. The source rules apply it to its arguments without reducing the
+    application, and so does the singleton guard, so the two types it
+    compares are the ones the certificates of its premises describe. *)
+Fixpoint template_abstract (ctx : E.context) (t : T.term) : T.term :=
+ match ctx with
+ | [] => t
+ | d::ctx => template_abstract ctx
+   match d.(B.decl_body) with
+   | None => T.tLambda d.(B.decl_name) d.(B.decl_type) t
+   | Some b => T.tLetIn d.(B.decl_name) b d.(B.decl_type) t
+   end
+ end.
+Definition template_motive ci md id (p : T.predicate T.term) :=
+ let* ctx := template_predicate_context ci md id p in
+ Some (template_abstract ctx p.(T.preturn)).
+Definition template_motive_application ci md id p indices c :=
+ let* motive := template_motive ci md id p in
+ Some (T.mkApps motive (indices ++ [c])).
+(** A branch's declared type, as the source rule states it: the motive applied
+    to the constructor's indices and to the constructor. *)
+Definition template_branch_application ci md id (p : T.predicate T.term) cd k names :=
+ let* fields := template_fields_context ci.(ci_ind) p.(T.puinst) md cd p.(T.pparams) names in
+ let count := List.length fields in
+ let* params := template_parameter_values md p.(T.puinst) p.(T.pparams) in
+ let indices := List.map (fun t => T.subst params count
+   (T.subst (template_inductive_subst ci.(ci_ind) p.(T.puinst) md)
+     (List.length md.(E.ind_params) + count) (subst_instance p.(T.puinst) t))) cd.(E.cstr_indices) in
+ let constructor := T.mkApps (T.tConstruct ci.(ci_ind) k p.(T.puinst))
+   (List.map (T.lift count 0) p.(T.pparams) ++ template_context_arguments fields 0) in
+ let* motive := template_motive ci md id p in
+ Some (fields, T.mkApps (T.lift count 0 motive) (indices ++ [constructor])).
 (** The indices of a constructor application: its declared indices at the
     given parameters and fields. *)
 Definition template_constructor_indices ind inst md cd params args :=
@@ -486,10 +518,12 @@ Definition template_case_step
           motive at the constructor's own indices. The comparison below is
           the dependent guard, not a constructor test. The motive is
           instantiated at the indices the match stores, as Rocq's
-          [CaseInvert] does, so nothing is inferred about the scrutinee. *)
+          [CaseInvert] does, so nothing is inferred about the scrutinee.
+          Neither side is beta-reduced: they are the two types the source
+          rule compares. *)
        let* indices := p.(T.pinvert) in
-       let* result := template_motive_apply md id p indices c in
-       let* (fields,branchType) := template_branch_type ci md id p cd 0 br.(T.bcontext) in
+       let* result := template_motive_application ci md id p indices c in
+       let* (fields,branchType) := template_branch_application ci md id p cd 0 br.(T.bcontext) in
        let branchΓ := fields ++ Γ in
        let result := T.lift (List.length fields) 0 result in
        let* guard := template_compare_types compare branchΓ result branchType in

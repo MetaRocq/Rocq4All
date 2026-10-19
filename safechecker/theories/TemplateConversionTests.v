@@ -222,8 +222,10 @@ Example direct_singleton_guard_ignores_scrutinee :
      [direct_branch direct_true]) direct_true = Some true.
 Proof. vm_compute. reflexivity. Qed.
 
+(** The guard compares the motive applications unreduced, as the source
+    rule states them, so its comparison takes the beta steps itself. *)
 Example direct_singleton_guard_needs_no_sort_read :
- direct_head 2 []
+ direct_head 5 []
    (R.tCase direct_proof_case_info direct_proof_predicate (R.tVar "unbound")
      [direct_branch direct_true]) = Some direct_true.
 Proof. vm_compute. reflexivity. Qed.
