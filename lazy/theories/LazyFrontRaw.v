@@ -280,3 +280,248 @@ Proof.
     (below_node_subst Σ m)).
   rewrite forallb_forall in *. intros x Hx. rewrite <- below_htest. apply Hs, Hx.
 Qed.
+
+(** ** 3. The raw conditions and [env_front] *)
+
+Record env_raw (Σ : E.global_declarations) : Prop := {
+  er_const : forall c cb b, lz_lookup Σ c = Some (E.ConstantDecl cb) -> cb.(E.cst_body) = Some b ->
+    pfrag Σ b = true /\ T.closedn 0 b = true /\ below Σ (ilev Σ c) b = true;
+  er_params : forall ind md id, tred_inductive Σ ind = Some (md, id) ->
+    forall pre d post b, md.(E.ind_params) = pre ++ d :: post -> d.(B.decl_body) = Some b ->
+    pfrag Σ b = true /\ T.closedn #|post| b = true /\ below Σ (ilev Σ (inductive_mind ind)) b = true;
+  er_args : forall ind md id cd, tred_inductive Σ ind = Some (md, id) -> In cd id.(E.ind_ctors) ->
+    forall pre d post b, cd.(E.cstr_args) = pre ++ d :: post -> d.(B.decl_body) = Some b ->
+    pfrag Σ b = true /\ T.closedn (#|post| + #|md.(E.ind_params)| + #|md.(E.ind_bodies)|) b = true /\
+    below Σ (ilev Σ (inductive_mind ind)) b = true
+}.
+
+Definition ctx_raw (Σ : E.global_declarations) (Γ : E.context) : Prop :=
+  forall j d b, nth_error Γ j = Some d -> d.(B.decl_body) = Some b -> pfrag Σ b = true.
+
+Lemma tsc_pos s k : forall (ctx : E.context) pre' d' post', tred_subst_context s k ctx = pre' ++ d' :: post' ->
+  exists pre d post, ctx = pre ++ d :: post /\ #|post| = #|post'| /\
+    d'.(B.decl_body) = option_map (subst s (#|post| + k)) d.(B.decl_body).
+Proof.
+  induction ctx as [|d0 ctx IH]; intros pre' d' post' E; cbn in E; [destruct pre'; discriminate|].
+  destruct pre' as [|x pre']; cbn in E; injection E as E1 E2.
+  - subst d' post'. exists [], d0, ctx. rewrite length_tred_subst_context. auto.
+  - destruct (IH _ _ _ E2) as (pre & d & post & -> & Hl & Hb). exists (d0 :: pre), d, post. auto.
+Qed.
+
+Lemma map_context_pos (f : T.term -> T.term) : forall (ctx : E.context) pre' d' post', B.map_context f ctx = pre' ++ d' :: post' ->
+  exists pre d post, ctx = pre ++ d :: post /\ #|post| = #|post'| /\ d'.(B.decl_body) = option_map f d.(B.decl_body).
+Proof.
+  induction ctx as [|d0 ctx IH]; intros pre' d' post' E; cbn in E; [destruct pre'; discriminate|].
+  destruct pre' as [|x pre']; cbn in E; injection E as E1 E2.
+  - subst d' post'. exists [], d0, ctx. unfold B.map_context in *. rewrite length_map. destruct d0; auto.
+  - destruct (IH _ _ _ E2) as (pre & d & post & -> & Hl & Hb). exists (d0 :: pre), d, post. auto.
+Qed.
+
+Lemma names_pos : forall names (ctx Δ : E.context) pre' d' post', tred_context_names names ctx = Some Δ -> Δ = pre' ++ d' :: post' ->
+  exists pre d post, ctx = pre ++ d :: post /\ #|post| = #|post'| /\ d'.(B.decl_body) = d.(B.decl_body).
+Proof.
+  induction names as [|na names IH]; intros [|d0 ctx] Δ pre' d' post' H E; cbn in H; try discriminate.
+  - injection H as <-. destruct pre'; discriminate.
+  - destruct (tred_context_names names ctx) as [Δ'|] eqn:En; cbn in H; [|discriminate]. injection H as <-.
+    destruct pre' as [|x pre']; cbn in E; injection E as E1 E2.
+    + subst d' post'. exists [], d0, ctx. pose proof (tred_context_names_some names ctx) as Hs. rewrite En in Hs.
+      cbn in Hs. symmetry in Hs. apply Nat.eqb_eq in Hs. split; [reflexivity|].
+      split; [|reflexivity]. revert Hs En. clear. revert ctx Δ'. induction names as [|n names IH]; intros [|d ctx] Δ' Hs En; cbn in *;
+        try discriminate; [injection En as <-; reflexivity|].
+      destruct (tred_context_names names ctx) as [Δ''|] eqn:E'; cbn in En; [|discriminate]. injection En as <-. cbn. f_equal. eauto.
+    + destruct (IH _ _ _ _ _ En E2) as (pre & d & post & -> & Hl & Hb). exists (d0 :: pre), d, post. auto.
+Qed.
+
+Lemma rev_pos {X} (l : list X) i x : nth_error (List.rev l) i = Some x -> exists pre post, l = pre ++ x :: post /\ #|post| = i.
+Proof.
+  intros H. apply nth_error_split in H as (l1 & l2 & E & Hl). exists (List.rev l2), (List.rev l1).
+  rewrite <- (rev_involutive l), E, rev_app_distr. cbn. rewrite <- app_assoc. split; [reflexivity|]. rewrite List.length_rev. exact Hl.
+Qed.
+
+Lemma tcvo_inv (Q : T.term -> Prop) : forall (L : E.context) (vals0 args vals rest : list T.term),
+  (forall v, In v vals0 -> Q v) -> (forall a, In a args -> Q a) ->
+  (forall i (d : E.context_decl) b vs, nth_error L i = Some d -> d.(B.decl_body) = Some b -> #|vs| = #|vals0| + i -> (forall v, In v vs -> Q v) -> Q (subst0 vs b)) ->
+  tred_context_values_outer L vals0 args = Some (vals, rest) -> (forall v, In v vals -> Q v) /\ #|vals| = #|vals0| + #|L|.
+Proof.
+  induction L as [|d L IH]; intros vals0 args vals rest H0 Ha HL E; cbn in E.
+  - injection E as <- <-. split; [exact H0|cbn; lia].
+  - destruct (B.decl_body d) as [b|] eqn:Eb.
+    + destruct (IH (subst0 vals0 b :: vals0) args vals rest) as [A B]; auto.
+      * intros v [<-|Hv]; [apply (HL 0 d b vals0 eq_refl Eb ltac:(lia) H0)|auto].
+      * intros i d' b' vs Hi Hb' Hl Hv. apply (HL (S i) d' b' vs Hi Hb'); [cbn in Hl; lia|exact Hv].
+      * split; [exact A|cbn in B |- *; lia].
+    + destruct args as [|a args]; [discriminate|].
+      destruct (IH (a :: vals0) args vals rest) as [A B]; auto.
+      * intros v [<-|Hv]; [apply Ha; left; reflexivity|auto].
+      * intros v Hv. apply Ha. right. exact Hv.
+      * intros i d' b' vs Hi Hb' Hl Hv. apply (HL (S i) d' b' vs Hi Hb'); [cbn in Hl; lia|exact Hv].
+      * split; [exact A|cbn in B |- *; lia].
+Qed.
+
+Lemma tcv_inv (Q : T.term -> Prop) (ctx : E.context) (args vals : list T.term) : tred_context_values ctx args = Some vals ->
+  (forall a, In a args -> Q a) ->
+  (forall pre (d : E.context_decl) post b vs, ctx = pre ++ d :: post -> d.(B.decl_body) = Some b -> #|vs| = #|post| -> (forall v, In v vs -> Q v) ->
+     Q (subst0 vs b)) ->
+  (forall v, In v vals -> Q v) /\ #|vals| = #|ctx|.
+Proof.
+  unfold tred_context_values. destruct (tred_context_values_outer (List.rev ctx) [] args) as [[v r]|] eqn:E; [|discriminate].
+  destruct r; [|discriminate]. intros [= <-] Ha HC.
+  destruct (tcvo_inv Q (List.rev ctx) [] args v [] ltac:(intros ? []) Ha) as [A B]; [|exact E|].
+  - intros i d b vs Hi Hb Hl Hv. destruct (rev_pos ctx i d Hi) as (pre & post & Ec & Hp).
+    apply (HC pre d post b vs Ec Hb ltac:(cbn in Hl; lia) Hv).
+  - split; [exact A|rewrite B, List.length_rev; reflexivity].
+Qed.
+
+Lemma view_go_in ind u md id pars : forall brs k ctxs ctx, view_go ind u md id pars k brs = Some ctxs -> In ctx ctxs ->
+  exists k' cd br fields, nth_error id.(E.ind_ctors) k' = Some cd /\ In br brs /\
+    lz_fields_context ind u md cd pars br.(T.bcontext) = Some fields /\
+    ctx = map (fun d => (d.(B.decl_name), d.(B.decl_body))) fields.
+Proof.
+  induction brs as [|br brs IH]; intros k ctxs ctx H Hin; cbn in H.
+  - injection H as <-. destruct Hin.
+  - destruct (nth_error (E.ind_ctors id) k) as [cd|] eqn:Ec; [|discriminate].
+    destruct (lz_fields_context ind u md cd pars (T.bcontext br)) as [fields|] eqn:Ef; [|discriminate].
+    destruct (view_go ind u md id pars (S k) brs) as [rest|] eqn:Er; [|discriminate]. injection H as <-.
+    destruct Hin as [<-|Hin].
+    + exists k, cd, br, fields. split; [exact Ec|split; [left; reflexivity|split; [exact Ef|reflexivity]]].
+    + destruct (IH _ _ _ Er Hin) as (k' & cd' & br' & f' & A & B & C & D). exists k', cd', br', f'. split; [exact A|split; [right; exact B|split; [exact C|exact D]]].
+Qed.
+
+Lemma pair_pos (fields : E.context) pre na b post :
+  map (fun d => (d.(B.decl_name), d.(B.decl_body))) fields = pre ++ (na, Some b) :: post ->
+  exists pre' d post', fields = pre' ++ d :: post' /\ #|post'| = #|post| /\ d.(B.decl_body) = Some b.
+Proof.
+  revert pre. induction fields as [|d0 fields IH]; intros pre E; cbn in E; [destruct pre; discriminate|].
+  destruct pre as [|x pre]; cbn in E.
+  - injection E as _ Eb E2. exists [], d0, fields. rewrite <- E2, length_map. auto.
+  - injection E as _ E2. destruct (IH _ E2) as (pre' & d & post' & -> & Hl & Hb). exists (d0 :: pre'), d, post'. auto.
+Qed.
+
+Lemma lz_param_rels_ok Σ nI n m : forall v, In v (lz_param_rels n m) ->
+  pfrag Σ v = true /\ T.closedn (n + m) v = true /\ below Σ nI v = true.
+Proof.
+  intros v Hv. unfold lz_param_rels in Hv. apply in_rev in Hv. apply in_map_iff in Hv as (k & <- & Hk). apply in_seq in Hk.
+  split; [reflexivity|split; [cbn; apply Nat.ltb_lt; lia|reflexivity]].
+Qed.
+
+Lemma block_values_ok Σ nI kn u bodies : forall v, In v (tred_block_values kn u bodies) ->
+  pfrag Σ v = true /\ T.closedn 0 v = true /\ below Σ nI v = true.
+Proof.
+  intros v Hv. unfold tred_block_values in Hv. apply in_rev in Hv. unfold mapi in Hv.
+  assert (H : forall (l : list E.one_inductive_body) k, In v (mapi_rec (fun i _ => T.tInd (mkInd kn i) u) l k) ->
+    exists i, v = T.tInd (mkInd kn i) u).
+  { induction l as [|x l IH]; intros k H; cbn in H; [destruct H|]. destruct H as [<-|H]; eauto. }
+  destruct (H _ _ Hv) as [i ->]. repeat split.
+Qed.
+
+Lemma length_block_values kn u bodies : #|tred_block_values kn u bodies| = #|bodies|.
+Proof. unfold tred_block_values. rewrite List.length_rev, mapi_length. reflexivity. Qed.
+
+Lemma closedn_fields_body (values blk : list T.term) inst b6 np nparams nbodies a6 a4 c :
+  forallb (T.closedn np) values = true -> forallb (T.closedn 0) blk = true ->
+  #|values| = nparams -> #|blk| = nbodies -> a6 = a4 -> a4 = c ->
+  T.closedn (a6 + nparams + nbodies) b6 = true ->
+  T.closedn (c + np) (subst values (a4 + 0) (subst_instance inst (subst blk (a6 + nparams) b6))) = true.
+Proof.
+  intros Hv Hb Lv Lb E1 E2 Hc. subst a6 a4. rewrite Nat.add_0_r.
+  apply (closedn_subst_gen _ _ c np); [exact Hv|]. rewrite closedn_subst_instance, Lv.
+  pose proof (closedn_subst_gen b6 blk (c + nparams) 0 Hb) as X. rewrite Nat.add_0_r, Lb in X. apply X, Hc.
+Qed.
+
+Section Raw.
+Variable Σ : E.global_declarations.
+Hypothesis HR : env_raw Σ.
+
+Theorem raw_view : forall ci p brs ctxs, case_view Σ ci p brs = Some ctxs -> forall ctx, In ctx ctxs ->
+  forall pre na b post, ctx = pre ++ (na, Some b) :: post ->
+  tsyn b = true /\ T.closedn (#|post| + (#|p.(T.pparams)| + #|case_indices p|)) b = true /\
+  below Σ (ilev Σ (inductive_mind ci.(ci_ind))) b = true.
+Proof.
+  intros ci p brs ctxs Hcv ctx Hctx pre na b post Ectx.
+  rewrite case_view_go in Hcv. destruct (tred_inductive Σ (ci_ind ci)) as [[md id]|] eqn:Ei; [|discriminate].
+  destruct (E.ind_relevance id); [|discriminate].
+  destruct (view_go_in _ _ _ _ _ _ _ _ _ Hcv Hctx) as (k & cd & br & fields & Ecd & _ & Ef & ->).
+  apply pair_pos in Ectx as (pre1 & d1 & post1 & Efl & Hl1 & Hb1).
+  set (np := #|T.pparams p| + #|case_indices p|). set (nI := ilev Σ (inductive_mind (ci_ind ci))).
+  set (Q := fun v => pfrag Σ v = true /\ T.closedn np v = true /\ below Σ nI v = true).
+  rewrite lz_fields_context_eq in Ef. unfold tred_branch_context, tred_parameter_values in Ef.
+  destruct (tred_context_values (B.map_context (subst_instance (T.puinst p)) (E.ind_params md))
+              (lz_param_rels #|T.pparams p| #|case_indices p|)) as [values|] eqn:Ev; [|discriminate].
+  destruct (tcv_inv Q _ _ _ Ev) as [HV LV].
+  { intros a Ha. destruct (lz_param_rels_ok Σ nI _ _ a Ha) as (A & B & C). split; [exact A|split; [|exact C]].
+    unfold np. exact B. }
+  { intros pre0 d0 post0 b0 vs E0 Hb0 Lvs Hvs. apply map_context_pos in E0 as (pre2 & d2 & post2 & E2 & L2 & B2).
+    rewrite Hb0 in B2. destruct (B.decl_body d2) as [b2|] eqn:Eb2; cbn in B2; [|discriminate]. injection B2 as B2. subst b0.
+    destruct (er_params _ HR _ _ _ Ei pre2 d2 post2 b2 E2 Eb2) as (P1 & P2 & P3).
+    split; [|split].
+    - apply pfrag_subst; [apply forallb_forall; intros v Hv; apply Hvs, Hv|rewrite pfrag_si; exact P1].
+    - apply (closedn_subst_gen _ _ 0 np); [apply forallb_forall; intros v Hv; apply Hvs, Hv|].
+      cbn. rewrite closedn_subst_instance. rewrite (eq_trans L2 (eq_sym Lvs)) in P2. exact P2.
+    - apply below_subst; [apply forallb_forall; intros v Hv; apply Hvs, Hv|rewrite below_si; exact P3]. }
+  unfold B.map_context in LV. rewrite length_map in LV.
+  apply (names_pos _ _ _ _ _ _ Ef Efl) in Ectx || idtac.
+  destruct (names_pos _ _ _ pre1 d1 post1 Ef Efl) as (pre3 & d3 & post3 & E3 & L3 & B3).
+  destruct (tsc_pos _ _ _ _ _ _ E3) as (pre4 & d4 & post4 & E4 & L4 & B4).
+  destruct (map_context_pos _ _ _ _ _ E4) as (pre5 & d5 & post5 & E5 & L5 & B5).
+  destruct (tsc_pos _ _ _ _ _ _ E5) as (pre6 & d6 & post6 & E6 & L6 & B6).
+  rewrite <- B3, Hb1 in B4. rewrite B5, B6 in B4.
+  destruct (B.decl_body d6) as [b6|] eqn:Eb6; cbn in B4; [|discriminate]. injection B4 as ->.
+  destruct (er_args _ HR _ _ _ cd Ei (nth_error_In _ _ Ecd) pre6 d6 post6 b6 E6 Eb6) as (A1 & A2 & A3).
+  pose proof (eq_trans L4 (eq_trans L3 Hl1)) as H4.
+  pose proof (eq_trans L6 L5) as H64.
+  assert (HB : forall v, In v (tred_block_values (inductive_mind (ci_ind ci)) (tred_abstract_instance md) (E.ind_bodies md)) ->
+    pfrag Σ v = true /\ T.closedn 0 v = true /\ below Σ nI v = true) by apply block_values_ok.
+  split; [|split].
+  - apply (pfrag_tsyn Σ). apply pfrag_subst; [apply forallb_forall; intros v Hv; apply HV, Hv|].
+    rewrite pfrag_si. apply pfrag_subst; [apply forallb_forall; intros v Hv; apply HB, Hv|exact A1].
+  - eapply closedn_fields_body; [| |exact LV|exact (length_block_values _ _ _)|exact H64|exact H4|exact A2].
+    + apply forallb_forall. intros v Hv. apply HV, Hv.
+    + apply forallb_forall. intros v Hv. apply HB, Hv.
+  - apply below_subst; [apply forallb_forall; intros v Hv; apply HV, Hv|].
+    rewrite below_si. apply below_subst; [apply forallb_forall; intros v Hv; apply HB, Hv|exact A3].
+Qed.
+
+End Raw.
+
+Lemma bodies_pos (ctx : E.context) (P : T.term -> Prop) :
+  (forall pre d post b, ctx = pre ++ d :: post -> d.(B.decl_body) = Some b -> P b) ->
+  forall b, In (Some b) (bodies ctx) -> P b.
+Proof.
+  intros H b Hb. unfold bodies in Hb. apply in_map_iff in Hb as (d & Eb & Hd). apply in_split in Hd as (pre & post & E).
+  exact (H pre d post b E Eb).
+Qed.
+
+Lemma bclosed_pos k (ctx : E.context) :
+  (forall pre d post b, ctx = pre ++ d :: post -> d.(B.decl_body) = Some b -> T.closedn (#|post| + k) b = true) ->
+  bclosed k (bodies ctx) = true.
+Proof.
+  induction ctx as [|d ctx IH]; intros H; [reflexivity|]. change (bodies (d :: ctx)) with (B.decl_body d :: bodies ctx).
+  cbn [bclosed]. rewrite IH.
+  - cbn [andb]. destruct (B.decl_body d) as [b|] eqn:Eb; [|reflexivity]. unfold bodies. rewrite length_map. apply (H [] d ctx b eq_refl Eb).
+  - intros pre d' post b E Eb. apply (H (d :: pre) d' post b); [rewrite E; reflexivity|exact Eb].
+Qed.
+
+Lemma brfrag_pos Σ (ctx : E.context) :
+  (forall pre d post b, ctx = pre ++ d :: post -> d.(B.decl_body) = Some b -> pfrag Σ b = true) ->
+  brfrag Σ (bodies ctx) = true.
+Proof.
+  intros H. unfold brfrag. apply forallb_forall. intros [b|] Hb; [|reflexivity].
+  apply pfrag_rfrag. apply (bodies_pos ctx (fun b => pfrag Σ b = true) H b Hb).
+Qed.
+
+(** The raw conditions give [env_front]. *)
+Theorem env_raw_front Σ Γ : env_raw Σ -> ctx_raw Σ Γ -> env_front Σ Γ.
+Proof.
+  intros HR HG. split.
+  - intros c cb b u Hc Hb. destruct (er_const _ HR c cb b Hc Hb) as (A & B & C).
+    rewrite pfrag_si, closedn_subst_instance, below_si. auto.
+  - intros j d b Ej Eb. rewrite pfrag_lift. apply (HG j d b Ej Eb).
+  - apply raw_view, HR.
+  - intros ind md id Hi. split; [|split].
+    + apply bclosed_pos. intros pre d post b E Eb. rewrite Nat.add_0_r. apply (er_params _ HR ind md id Hi pre d post b E Eb).
+    + apply brfrag_pos. intros pre d post b E Eb. apply (er_params _ HR ind md id Hi pre d post b E Eb).
+    + intros cd Hcd. split.
+      * apply bclosed_pos. intros pre d post b E Eb. rewrite Nat.add_assoc.
+        apply (er_args _ HR ind md id cd Hi Hcd pre d post b E Eb).
+      * apply brfrag_pos. intros pre d post b E Eb. apply (er_args _ HR ind md id cd Hi Hcd pre d post b E Eb).
+Qed.
