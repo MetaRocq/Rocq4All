@@ -1447,3 +1447,6 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
    `cofix_not_inductive`.
 6. **Kernel pitfall:** never case on `reduce_front n` inside a hypothesis
    (stack overflow at `Qed`); use `reduce_inv`/`reduce_intro`.
+## EngineSpec fix (found by WP-D4 run 1)
+
+The `LAZY_ENGINE`/`VM_ENGINE` clauses lived in a Section whose `Context` held `wfΣ`, `hInj` and `translated`. An `Axiom` in a Section is generalized only over the section variables its statement mentions, so these premises silently disappeared (`Print` showed `reduce_origin`/`reduce_total` without them, and with `declarations` unrelated to `Σ`): the spec was unsatisfiable as stated. Fix: `Definition spec_env : Type := wf Σ × Property1 Σ × (trans_global_decls … = Some declarations)`, with `spec_env ->` written into `reduce_origin`, `reduce_total`, `decide_sound`, `decide_complete` and `decide_total`. The mono clauses hold unconditionally and are unchanged. Checked with `About` on a module of that type. This is a review-surface change: the D4 reviewer re-checks it.

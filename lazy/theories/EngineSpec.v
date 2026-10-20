@@ -321,9 +321,15 @@ Module Type LAZY_ENGINE.
 Parameter reduce : nat -> Ast.Env.global_declarations -> Ast.Env.context -> Ast.term -> option Ast.term.
 
 Section Spec.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
-  {declarations : Ast.Env.global_declarations}
-  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {cf : checker_flags} {Σ : global_env_ext}
+  {declarations : Ast.Env.global_declarations}.
+
+(** The premises are written into each clause (an [Axiom] in a Section is
+    generalized only over the section variables its statement mentions, so
+    unused [Context] hypotheses would silently disappear). *)
+Definition spec_env : Type :=
+  wf Σ × Property1 Σ ×
+  (trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 
 (** L1.  Origin and head exposure: every answer on the erasure of a typed
     term is the erasure of a convertible annotated term in [whnf_s].  This
@@ -337,7 +343,7 @@ Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Proper
     (Rocq4All side; head cases exist, [template_head_contraction_sound],
     [TemplateConversionHeadReduction.v:167-182], and argument/scrutinee
     congruences, [PCUICComputationalNormalSound.v:271-365]). *)
-Axiom reduce_origin : forall n Γ t A raw',
+Axiom reduce_origin : spec_env -> forall n Γ t A raw',
   typing Σ Γ t A ->
   reduce n declarations (trans_local Γ) (trans t) = Some raw' ->
   ∥ ∑ u, (trans u = raw') × cumulSpec0 typing Σ Γ Conv t u A × whnf_s Σ Γ u ∥.
@@ -356,7 +362,7 @@ Axiom reduce_mono : forall n n' Γ raw raw',
     same, with [SN Σ] transported through the origin lemma (every erased
     step is a [red1a] step of an annotated origin, typing preserved by
     [cumul_typing]). *)
-Axiom reduce_total : SN Σ -> forall Γ t A,
+Axiom reduce_total : spec_env -> SN Σ -> forall Γ t A,
   typing Σ Γ t A ->
   exists n raw', reduce n declarations (trans_local Γ) (trans t) = Some raw'.
 
@@ -427,12 +433,18 @@ Axiom vm_fragment_core : forall Σ Γ t,
   vm_core_env Σ = true -> vm_core_term t = true -> vm_fragment Σ Γ t = true.
 
 Section Spec.
-Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
-  {declarations : Ast.Env.global_declarations}
-  (translated : trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
+Context {cf : checker_flags} {Σ : global_env_ext}
+  {declarations : Ast.Env.global_declarations}.
+
+(** The premises are written into each clause (an [Axiom] in a Section is
+    generalized only over the section variables its statement mentions, so
+    unused [Context] hypotheses would silently disappear). *)
+Definition spec_env : Type :=
+  wf Σ × Property1 Σ ×
+  (trans_global_decls Σ.1.(PCUICEnvironment.declarations) = Some declarations).
 
 (** V1.  Soundness of acceptance.  il2: [vm_cast_sound]. *)
-Axiom decide_sound : forall n Γ A t1 t2,
+Axiom decide_sound : spec_env -> forall n Γ A t1 t2,
   typing Σ Γ t1 A -> typing Σ Γ t2 A ->
   decide n declarations (trans_local Γ) (trans A) (trans t1) (trans t2) = Some true ->
   ∥ cumulSpec0 typing Σ Γ Conv t1 t2 A ∥.
@@ -440,14 +452,14 @@ Axiom decide_sound : forall n Γ A t1 t2,
 (** V4.  Completeness of every returned answer: convertible inputs are never
     rejected.  With V0 this makes a rejection final.  New for the port
     (il2 has no VM completeness; see the header). *)
-Axiom decide_complete : forall n Γ A t1 t2 b,
+Axiom decide_complete : spec_env -> forall n Γ A t1 t2 b,
   typing Σ Γ t1 A -> typing Σ Γ t2 A ->
   cumulSpec0 typing Σ Γ Conv t1 t2 A ->
   decide n declarations (trans_local Γ) (trans A) (trans t1) (trans t2) = Some b -> b = true.
 
 (** V2.  Totality inside the fragment under [SN]: the VM path never hangs.
     il2: [vm_complete_s], [vm_readback_total_s]. *)
-Axiom decide_total : SN Σ -> forall Γ A t1 t2,
+Axiom decide_total : spec_env -> SN Σ -> forall Γ A t1 t2,
   typing Σ Γ t1 A -> typing Σ Γ t2 A ->
   vm_fragment declarations (trans_local Γ) (trans t1) = true ->
   vm_fragment declarations (trans_local Γ) (trans t2) = true ->
