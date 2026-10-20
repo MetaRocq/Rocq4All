@@ -45,3 +45,13 @@ theories/Normalization.v
 theories/LazyReadbackFacts.v
 theories/LazyReadbackTrans.v
 theories/LazyReadbackWhnf.v
+theories/LazyFrontFacts.v
+theories/LazyFrontTotal.v
+theories/LazyFrontEnv.v
+theories/LazyFrontOk.v
+theories/LazyFrontRaw.v
+theories/LazyFrontWf.v
+theories/LazyEngineProofs.v
+theories/LazyEngineFrag.v
+theories/LazyEngineTyped.v
+theories/LazyEngineImpl.v

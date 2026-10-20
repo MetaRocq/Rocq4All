@@ -1,0 +1,811 @@
+(* Distributed under the terms of the MIT license. *)
+(** * LazyFrontFacts.v — the front end's facts (WP-D2)
+
+    il2's [TransFront.front_ok] (C44 F1, [TransFront.v:24-52]) for the
+    restated front end [LazyFront.lazy_front], here [front_facts]: the
+    facts about a program [P] the front end built that follow from the
+    builder alone, proved once ([lazy_front_facts]).  The interface the
+    engine's proofs consume ([front_ok], the WP-D1 review's packaging) is
+    [LazyFrontOk.v], built from these fields.
+
+    The leaves the tables cover are the MEMBERS of the table lists
+    ([tbl_mem (lp_lists P)]: an atom of [l_atoms], a constructor of
+    [l_ctors], ...; never [Lbad]).  The front end makes every leaf of the
+    goal a member, and every leaf of the δ body of a member atom
+    ([fo_mem_goal], [fo_mem_body]); on members the tables invert
+    ([fo_inv], D3's [leaf_inv]) and the readings are the declared ones
+    ([fo_ctor], [fo_proj]).  This is the predicate [L] of D1's
+    [front_hyps] and the [LIs] of D3's [il_to_tterm_trans].
+
+    Then: [LazyFrontTotal.v] (the front end answers on good input),
+    [LazyFrontEnv.v] (good input from syntactic conditions on the goal and
+    the environment), [LazyFrontOk.v] (the packaged interface). *)
+
+From Stdlib Require Import List Arith Lia PArith Bool.
+From MetaRocq.Utils Require Import utils.
+From MetaRocq.Common Require Import BasicAst Universes Kernames EnvMap.
+From MetaRocq.Template Require Import Ast TemplateBasicAst.
+From IL2 Require Import IL ILRed ILMachine.
+From MetaRocq.Lazy Require Import LazyIndex LazyFront LazyReadbackTrans.
+Import ListNotations.
+
+Module T := Ast.
+Module E := Ast.Env.
+Module B := TemplateBasicAst.
+
+Set Default Goal Selector "!".
+Open Scope bool_scope.
+
+(** ** 1. The equality tests reflect equality *)
+
+Lemma eqb_iff {A} {R : ReflectEq A} (x y : A) : eqb x y = true <-> x = y.
+Proof. destruct (eqb_spec x y) as [e|ne]; split; intro h; first [reflexivity|assumption|discriminate|contradiction]. Qed.
+
+Lemma eqb_relevance_iff r r' : eqb_relevance r r' = true <-> r = r'.
+Proof. destruct r, r'; cbn; split; intro; congruence. Qed.
+
+Lemma eqb_name_iff n n' : eqb_name n n' = true <-> n = n'.
+Proof.
+  destruct n as [|i], n' as [|i']; cbn; try (split; intro; congruence).
+  rewrite eqb_iff. split; congruence.
+Qed.
+
+Lemma eqb_aname_iff a a' : eqb_aname a a' = true <-> a = a'.
+Proof.
+  destruct a as [n r], a' as [n' r']. unfold eqb_aname; cbn.
+  rewrite andb_true_iff, eqb_name_iff, eqb_relevance_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eqb_meta_iff m m' : eqb_meta m m' = true <-> m = m'.
+Proof.
+  induction m as [|[na r] m IH] in m' |- *; destruct m' as [|[na' r'] m']; cbn; try (split; intro; congruence).
+  rewrite !andb_true_iff, eqb_aname_iff, Nat.eqb_eq, IH. split; [intros [[-> ->] ->]; reflexivity|].
+  intro e; injection e; auto.
+Qed.
+
+Lemma eqb_latom_iff a b : eqb_latom a b = true <-> a = b.
+Proof.
+  destruct a, b; cbn; try (split; intro; congruence).
+  - rewrite Nat.eqb_eq. split; congruence.
+  - rewrite eqb_iff. split; congruence.
+  - rewrite andb_true_iff, !eqb_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+  - rewrite andb_true_iff, !eqb_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+  - rewrite andb_true_iff, Nat.eqb_eq, eqb_meta_iff. split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eq_ctor_iff x y : eq_ctor x y = true <-> x = y.
+Proof.
+  destruct x as [[i k] u], y as [[i' k'] u']. cbn. rewrite !andb_true_iff, !eqb_iff, Nat.eqb_eq.
+  split; [intros [[-> ->] ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eq_ind_iff x y : eq_ind x y = true <-> x = y.
+Proof.
+  destruct x as [i b], y as [i' b']. unfold eq_ind; cbn. rewrite andb_true_iff, eqb_iff, Bool.eqb_true_iff.
+  split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eq_onat_iff o o' : eq_onat o o' = true <-> o = o'.
+Proof. destruct o, o'; cbn; try (split; intro; congruence). rewrite Nat.eqb_eq. split; congruence. Qed.
+
+Lemma eq_inst_iff x y : eq_inst x y = true <-> x = y.
+Proof.
+  destruct x as [u o], y as [u' o']. unfold eq_inst; cbn. rewrite andb_true_iff, eqb_iff, eq_onat_iff.
+  split; [intros [-> ->]; reflexivity|intro e; injection e; auto].
+Qed.
+
+Lemma eq_proj_iff p q : eq_proj p q = true <-> p = q.
+Proof. apply eqb_iff. Qed.
+
+(** ** 2. Arrays and indices *)
+
+Lemma get_or_of {A} (l : list A) n d : get_or (arr_of l) n d = match nth_error l n with Some x => x | None => d end.
+Proof. unfold get_or. rewrite arr_get_of. reflexivity. Qed.
+
+Section IndexOf.
+Context {A : Type} (eqa : A -> A -> bool) (Heq : forall a b, eqa a b = true <-> a = b).
+
+Lemma existsb_eqa_In x l : existsb (eqa x) l = true <-> In x l.
+Proof.
+  rewrite existsb_exists. split.
+  - intros (y & Hy & E). apply Heq in E. subst. exact Hy.
+  - intros H. exists x. split; [exact H|]. apply Heq. reflexivity.
+Qed.
+
+Lemma index_of_nth x l : In x l -> nth_error l (index_of eqa x l) = Some x.
+Proof.
+  induction l as [|y l IH]; cbn; [intros []|]. intros H. destruct (eqa x y) eqn:E.
+  - apply Heq in E. subst. reflexivity.
+  - destruct H as [->|H]; [rewrite (proj2 (Heq x x) eq_refl) in E; discriminate|]. apply IH, H.
+Qed.
+
+Lemma index_of_lt x l : In x l -> index_of eqa x l < length l.
+Proof. intros H. apply nth_error_Some. rewrite index_of_nth by exact H. discriminate. Qed.
+
+Lemma index_of_ge x l : ~ In x l -> index_of eqa x l = length l.
+Proof.
+  induction l as [|y l IH]; cbn; [reflexivity|]. intros H. destruct (eqa x y) eqn:E.
+  - apply Heq in E. subst. exfalso. apply H. left. reflexivity.
+  - f_equal. apply IH. intros H'. apply H. right. exact H'.
+Qed.
+
+Lemma nth_index_of l g x : nth_error l g = Some x -> index_of eqa x l <= g.
+Proof.
+  induction l as [|y l IH] in g |- *; destruct g as [|g]; cbn; try discriminate.
+  - intros [= ->]. rewrite (proj2 (Heq x x) eq_refl). lia.
+  - intros E. destruct (eqa x y); [lia|]. specialize (IH _ E). lia.
+Qed.
+
+(** On a duplicate-free list the index is the position. *)
+Lemma index_of_nodup l g x : NoDup l -> nth_error l g = Some x -> index_of eqa x l = g.
+Proof.
+  induction l as [|y l IH] in g |- *; destruct g as [|g]; cbn; try discriminate.
+  - intros _ [= ->]. rewrite (proj2 (Heq x x) eq_refl). reflexivity.
+  - intros Hn E. inversion Hn as [|? ? Hy Hn']; subst. destruct (eqa x y) eqn:Ex.
+    + apply Heq in Ex. subst. exfalso. apply Hy. eapply nth_error_In. exact E.
+    + f_equal. apply IH; assumption.
+Qed.
+
+Context (key : A -> kername).
+
+Lemma find_or_in l x d : In x l -> find_or key eqa (idx_of key l) x d = index_of eqa x l.
+Proof.
+  intros H. unfold find_or. rewrite (idx_find_of key eqa Heq). rewrite (proj2 (existsb_eqa_In x l) H). reflexivity.
+Qed.
+
+Lemma find_or_nth l x d d' : In x l -> get_or (arr_of l) (find_or key eqa (idx_of key l) x d) d' = x.
+Proof. intros H. rewrite find_or_in, get_or_of, index_of_nth by exact H. reflexivity. Qed.
+
+Lemma find_or_notin l x d : ~ In x l -> find_or key eqa (idx_of key l) x d = d.
+Proof.
+  intros H. unfold find_or. rewrite (idx_find_of key eqa Heq).
+  destruct (existsb (eqa x) l) eqn:E; [apply existsb_eqa_In in E; contradiction|reflexivity].
+Qed.
+
+End IndexOf.
+
+(** ** 3. Table membership and the tables' inversion *)
+
+(** The leaves the tables were built for. *)
+Definition tbl_mem (Ls : lists) (l : leaf) : Prop :=
+  match l with
+  | Latom a => In a (l_atoms Ls)
+  | Lctor i k u => In (i, k, u) (l_ctors Ls)
+  | Lind i b => In (i, b) (l_inds Ls)
+  | Linst u o => In (u, o) (l_insts Ls)
+  | Lproj p => In p (l_projs Ls)
+  | Lbad => False
+  end.
+
+Section Tables.
+Variable Ls : lists.
+Local Abbreviation tb := (lazy_tables Ls).
+
+Lemma tb_atom_mem a : In a (l_atoms Ls) -> tb_atom tb a = index_of eqb_latom a (l_atoms Ls).
+Proof. intros H. cbn. apply (find_or_in eqb_latom eqb_latom_iff akey). exact H. Qed.
+
+Lemma tb_atom_lt a : In a (l_atoms Ls) -> tb_atom tb a < length (l_atoms Ls).
+Proof. intros H. rewrite tb_atom_mem by exact H. apply (index_of_lt _ eqb_latom_iff), H. Qed.
+
+Lemma tb_atom_notmem a : ~ In a (l_atoms Ls) -> tb_atom tb a = length (l_atoms Ls).
+Proof. intros H. cbn. apply (find_or_notin eqb_latom eqb_latom_iff akey). exact H. Qed.
+
+Lemma tb_atom_of_nth g : tb_atom_of tb g = match nth_error (l_atoms Ls) g with Some a => a | None => AHole end.
+Proof. cbn. apply get_or_of. Qed.
+
+Lemma tb_ctor_of_nth r : tb_ctor_of tb r = match nth_error (l_ctors Ls) r with Some x => x | None => (dummy_ind, 0, []) end.
+Proof. cbn. apply get_or_of. Qed.
+
+Lemma tb_ind_of_nth k : tb_ind_of tb k = match nth_error (l_inds Ls) k with Some x => x | None => (dummy_ind, false) end.
+Proof. cbn. apply get_or_of. Qed.
+
+Lemma tbl_mem_inv l : tbl_mem Ls l -> leaf_inv tb l.
+Proof.
+  destruct l; cbn [tbl_mem leaf_inv lazy_tables tb_atom tb_atom_of tb_ctor tb_ctor_of tb_ind tb_ind_of
+                     tb_inst tb_inst_of tb_proj tb_proj_of]; intros H.
+  - apply (find_or_nth eqb_latom eqb_latom_iff akey). exact H.
+  - apply (find_or_nth eq_ctor eq_ctor_iff ckey). exact H.
+  - apply (find_or_nth eq_ind eq_ind_iff ikey). exact H.
+  - apply (find_or_nth eq_inst eq_inst_iff ukey). exact H.
+  - apply (find_or_nth eq_proj eq_proj_iff pkey). exact H.
+  - exact H.
+Qed.
+
+End Tables.
+
+(** ** 4. The leaf state: what [st_leaf] accumulated *)
+
+(** [S] holds exactly the non-atom leaves satisfying [P], and its bad bit
+    says whether [Lbad] does. *)
+Record S_ok (S : lstate) (P : leaf -> Prop) : Prop := {
+  so_ctors_inv : linv ckey eq_ctor (st_ctors S);
+  so_inds_inv : linv ikey eq_ind (st_inds S);
+  so_insts_inv : linv ukey eq_inst (st_insts S);
+  so_projs_inv : linv pkey eq_proj (st_projs S);
+  so_ctors : forall i k u, In (i, k, u) (fst (st_ctors S)) <-> P (Lctor i k u);
+  so_inds : forall i b, In (i, b) (fst (st_inds S)) <-> P (Lind i b);
+  so_insts : forall u o, In (u, o) (fst (st_insts S)) <-> P (Linst u o);
+  so_projs : forall p, In p (fst (st_projs S)) <-> P (Lproj p);
+  so_bad : st_bad S = true <-> P Lbad
+}.
+
+Lemma S_ok_ext S P Q : (forall l, P l <-> Q l) -> S_ok S P -> S_ok S Q.
+Proof.
+  intros E [H1 H2 H3 H4 H5 H6 H7 H8 H9]. split; auto.
+  - intros. rewrite H5. apply E.
+  - intros. rewrite H6. apply E.
+  - intros. rewrite H7. apply E.
+  - intros. rewrite H8. apply E.
+  - rewrite H9. apply E.
+Qed.
+
+Lemma S_ok_empty : S_ok st_empty (fun _ => False).
+Proof.
+  split; try apply linv_empty; cbn; intros; split; intros H; first [discriminate | destruct H].
+Qed.
+
+Lemma ladd_fst_in {A} (key : A -> kername) eqa (Heq : forall a b, eqa a b = true <-> a = b) x y p :
+  linv key eqa p -> In y (fst (ladd key eqa x p)) <-> y = x \/ In y (fst p).
+Proof.
+  intros H. split.
+  - intros Hy. unfold ladd in Hy. destruct (aset_mem key eqa x (snd p)); [right; exact Hy|].
+    destruct Hy as [->|Hy]; [left; reflexivity|right; exact Hy].
+  - intros [->|Hy]; [apply (ladd_in key eqa), H|apply ladd_mono, Hy].
+Qed.
+
+Lemma S_ok_leaf S P l : S_ok S P -> S_ok (st_leaf S l) (fun x => P x \/ x = l).
+Proof.
+  intros [H1 H2 H3 H4 H5 H6 H7 H8 H9].
+  destruct l as [a|i k u|i b|u o|p|]; split; cbn [st_leaf st_ctors st_inds st_insts st_projs st_bad];
+    try solve [assumption | apply (ladd_inv _ _ eq_ctor_iff); assumption | apply (ladd_inv _ _ eq_ind_iff); assumption
+              | apply (ladd_inv _ _ eq_inst_iff); assumption | apply (ladd_inv _ _ eq_proj_iff); assumption].
+  all: intros; rewrite ?(ladd_fst_in _ _ eq_ctor_iff), ?(ladd_fst_in _ _ eq_ind_iff),
+    ?(ladd_fst_in _ _ eq_inst_iff), ?(ladd_fst_in _ _ eq_proj_iff) by assumption.
+  all: rewrite ?H5, ?H6, ?H7, ?H8, ?H9.
+  all: try (split; [intros [E|E]; [right; congruence|left; exact E]|intros [E|E]; [right; exact E|left; congruence]]).
+  all: try (split; [intros E; left; exact E|intros [E|E]; [exact E|discriminate]]).
+  all: try (split; [intros _; right; reflexivity|intros _; apply orb_true_r]).
+  all: split; [intros _; right; reflexivity|intros _; reflexivity].
+Qed.
+
+Lemma S_ok_fold ls : forall S P, S_ok S P -> S_ok (fold_left st_leaf ls S) (fun x => P x \/ In x ls).
+Proof.
+  induction ls as [|l ls IH]; intros S P H; cbn.
+  - eapply S_ok_ext; [|exact H]. intros x. cbn. tauto.
+  - eapply S_ok_ext; [|exact (IH _ _ (S_ok_leaf _ _ l H))]. intros x. cbn. split; intros H0; repeat destruct H0 as [H0|H0]; subst; auto.
+Qed.
+
+(** ** 5. The δ closure *)
+
+Lemma iter_until_iter {A} (done : A -> bool) (f : A -> A) p : forall s, exists n, iter_until done f p s = Nat.iter n f s.
+Proof.
+  induction p as [q IH|q IH|]; intros s; cbn.
+  - destruct (done (f s)); [exists 1; reflexivity|].
+    destruct (IH (f s)) as [n1 E1]. rewrite E1.
+    destruct (done (Nat.iter n1 f (f s))); [exists (n1 + 1); rewrite Nat.iter_add; reflexivity|].
+    destruct (IH (Nat.iter n1 f (f s))) as [n2 E2]. rewrite E2. exists (n2 + (n1 + 1)). rewrite !Nat.iter_add. reflexivity.
+  - destruct (IH s) as [n1 E1]. rewrite E1.
+    destruct (done (Nat.iter n1 f s)); [exists n1; reflexivity|].
+    destruct (IH (Nat.iter n1 f s)) as [n2 E2]. rewrite E2. exists (n2 + n1). rewrite Nat.iter_add. reflexivity.
+  - exists 1. reflexivity.
+Qed.
+
+Lemma NoDup_mid {A} (l1 l2 : list A) c : ~ In c (l1 ++ l2) -> NoDup (l1 ++ l2) -> NoDup (l1 ++ c :: l2).
+Proof.
+  intros H1 H2. apply (NoDup_Add (a := c) (l := l1 ++ l2)); [apply Add_app|]. split; assumption.
+Qed.
+
+Section Closure.
+Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term).
+
+Local Abbreviation lv := (leaves_at lvl Σ 0).
+
+Definition kids_of (b : option T.term) : list latom := match b with Some v => leaf_atoms (lv v) | None => [] end.
+Definition rootkids : list latom := leaf_atoms (lv t).
+Definition fkids (fr : option (latom * option T.term)) : list latom :=
+  match fr with None => rootkids | Some (_, b) => kids_of b end.
+
+Definition frame_pair (fr : option (latom * option T.term) * list latom) : list (latom * option T.term) :=
+  match fst fr with Some ab => [ab] | None => [] end.
+
+(** Every atom expanded so far, with its body: emitted or on the stack. *)
+Definition pushed (s : cstate) : list (latom * option T.term) := cs_out s ++ concat (map frame_pair (cs_stack s)).
+
+Definition seen (s : cstate) (a : latom) : Prop := aset_mem akey eqb_latom a (cs_seen s) = true.
+
+(** The leaves the state has accumulated: the goal's and the expanded bodies'. *)
+Definition Pall (ps : list (latom * option T.term)) (l : leaf) : Prop :=
+  In l (lv t) \/ exists a v, In (a, Some v) ps /\ In l (lv v).
+
+Record Inv (s : cstate) : Prop := {
+  iv_body : forall a b, In (a, b) (pushed s) -> b = atom_body Σ Γ a;
+  iv_seen : forall a, seen s a <-> In a (map fst (pushed s));
+  iv_nodup : NoDup (map fst (pushed s));
+  iv_frames : forall fr cs, In (fr, cs) (cs_stack s) -> exists pre, fkids fr = pre ++ cs /\ forall c, In c pre -> seen s c;
+  iv_out : forall a b, In (a, b) (cs_out s) -> forall c, In c (kids_of b) -> seen s c;
+  iv_root : (exists cs, In (None, cs) (cs_stack s)) \/ (forall c, In c rootkids -> seen s c);
+  iv_st : S_ok (cs_st s) (Pall (pushed s))
+}.
+
+Definition cs0 : cstate :=
+  let ls := lv t in mkcstate EnvMap.empty [] [(None, leaf_atoms ls)] (fold_left st_leaf ls st_empty).
+
+Lemma Inv_cs0 : Inv cs0.
+Proof.
+  split; cbn.
+  - intros a b [].
+  - intros a. unfold seen. cbn. split; [discriminate|intros []].
+  - constructor.
+  - intros fr cs [[= <- <-]|[]]. exists []. split; [reflexivity|intros c []].
+  - intros a b [].
+  - left. exists rootkids. left. reflexivity.
+  - eapply S_ok_ext; [|exact (S_ok_fold (lv t) _ _ S_ok_empty)]. intros l. unfold Pall. cbn.
+    split; [intros [[]|H]; left; exact H|intros [H|(a & v & [] & _)]; right; exact H].
+Qed.
+
+Lemma seen_add s c a : seen (mkcstate (aset_add akey c (cs_seen s)) (cs_out s) (cs_stack s) (cs_st s)) a <-> a = c \/ seen s a.
+Proof. unfold seen. cbn. rewrite (aset_mem_add akey eqb_latom eqb_latom_iff), orb_true_iff, eqb_latom_iff. reflexivity. Qed.
+
+Lemma Inv_step_pop s fr rest : Inv s -> cs_stack s = (fr, []) :: rest -> Inv (closure_step Σ Γ lvl s).
+Proof.
+  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. unfold closure_step. rewrite Estk.
+  assert (Hp : forall x, In x (pushed (mkcstate (cs_seen s) (match fr with Some ab => ab :: cs_out s | None => cs_out s end) rest (cs_st s)))
+                     <-> In x (pushed s)).
+  { intros x. unfold pushed. rewrite ?Estk. cbn. destruct fr as [ab|]; cbn; rewrite !in_app_iff; cbn; tauto. }
+  assert (Hpm : forall a, In a (map fst (pushed (mkcstate (cs_seen s) (match fr with Some ab => ab :: cs_out s | None => cs_out s end) rest (cs_st s))))
+                     <-> In a (map fst (pushed s))).
+  { intros a. rewrite !in_map_iff. split; intros (x & E & Hx); exists x; split; auto; apply Hp; auto. }
+  destruct (Hf fr [] ltac:(rewrite ?Estk; left; reflexivity)) as (pre & Epre & Hpre). rewrite app_nil_r in Epre.
+  assert (Hall : forall c, In c (fkids fr) -> seen s c) by (intros c Hc; apply Hpre; rewrite <- Epre; exact Hc).
+  clear Epre Hpre.
+  split.
+  + intros a b H. apply Hb, Hp, H.
+  + intros a. unfold seen in *. cbn. rewrite Hpm. apply Hs.
+  + unfold pushed in *. rewrite ?Estk in Hn. cbn [map concat frame_pair fst app] in Hn |- *. destruct fr as [ab|]; cbn [map concat frame_pair fst app] in Hn |- *; [|exact Hn].
+    rewrite map_app in Hn. cbn in Hn. apply NoDup_remove in Hn as [Hn1 Hn2].
+    cbn. rewrite map_app. constructor; [exact Hn2|exact Hn1].
+  + intros fr' cs' H. apply Hf. rewrite ?Estk. right. exact H.
+  + intros a b H. cbn in H. destruct fr as [[a0 b0]|]; [destruct H as [[= <- <-]|H]|]; try (apply (Ho a b H)).
+    intros c Hc. apply (Hall c Hc).
+  + destruct Hr as [(cs' & Hcs)|Hr]; [|right; exact Hr]. rewrite ?Estk in Hcs. destruct Hcs as [E|Hcs].
+    * injection E as E1 E2. subst fr. right. exact Hall.
+    * left. exists cs'. exact Hcs.
+  + eapply S_ok_ext; [|exact Hst]. intros l. unfold Pall. cbn [cs_st].
+    split; intros [H|(a & v & H1 & H2)]; auto; right; exists a, v; split; auto; apply Hp; auto.
+Qed.
+
+Lemma Inv_step_skip s fr c cs rest : Inv s -> cs_stack s = (fr, c :: cs) :: rest ->
+  aset_mem akey eqb_latom c (cs_seen s) = true -> Inv (closure_step Σ Γ lvl s).
+Proof.
+  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. unfold closure_step. rewrite Estk.
+  intros Ec. rewrite Ec.
+  assert (Hp : pushed (mkcstate (cs_seen s) (cs_out s) ((fr, cs) :: rest) (cs_st s)) = pushed s).
+  { unfold pushed. rewrite ?Estk. reflexivity. }
+  split; rewrite ?Hp; try assumption.
+  * intros fr' cs' [E|H]; [|apply Hf; rewrite ?Estk; right; exact H].
+    injection E as E1 E2; subst fr' cs'. destruct (Hf fr (c :: cs) ltac:(rewrite ?Estk; left; reflexivity)) as (pre & Epre & Hpre).
+    exists (pre ++ [c]). split; [rewrite <- app_assoc; exact Epre|].
+    intros c' Hc'. apply in_app_iff in Hc' as [Hc'|[<-|[]]]; [apply Hpre, Hc'|exact Ec].
+  * cbn. rewrite ?Estk in Hr. destruct Hr as [(cs' & [E|Hcs])|Hr]; [|left; exists cs'; right; exact Hcs|right; exact Hr].
+    injection E as E1 E2; subst fr. left. exists cs. left. reflexivity.
+Qed.
+
+Lemma Inv_step_push s fr c cs rest : Inv s -> cs_stack s = (fr, c :: cs) :: rest ->
+  aset_mem akey eqb_latom c (cs_seen s) = false -> Inv (closure_step Σ Γ lvl s).
+Proof.
+  intros [Hb Hs Hn Hf Ho Hr Hst] Estk. unfold closure_step. rewrite Estk.
+  intros Ec. rewrite Ec.
+  remember (atom_body Σ Γ c) as b eqn:Eb.
+  remember (match b with Some v => lv v | None => [] end) as ls eqn:Els.
+  set (s' := mkcstate (aset_add akey c (cs_seen s)) (cs_out s) ((Some (c, b), leaf_atoms ls) :: (fr, cs) :: rest)
+              (fold_left st_leaf ls (cs_st s))).
+  assert (Hp : forall x, In x (pushed s') <-> x = (c, b) \/ In x (pushed s)).
+  { intros x. unfold pushed, s'. rewrite ?Estk. cbn. rewrite !in_app_iff. cbn. unfold frame_pair. cbn [fst]. rewrite !in_app_iff.
+    split; intros H; destruct H as [H|[H|[H|H]]].
+    all: first [ right; left; exact H | left; symmetry; exact H | right; right; left; exact H
+               | right; right; right; exact H | right; left; symmetry; exact H | left; exact H ]. }
+  assert (Hpm : map fst (pushed s') = map fst (cs_out s) ++ c :: map fst (concat (map frame_pair ((fr, c :: cs) :: rest)))).
+  { unfold pushed, s'. cbn. rewrite map_app. reflexivity. }
+  assert (Hseen' : forall a, seen s' a <-> a = c \/ seen s a) by (intros a; apply (seen_add s c a)).
+  assert (Hnot : ~ In c (map fst (pushed s))) by (intros H; apply Hs in H; unfold seen in H; congruence).
+  assert (Hkids : leaf_atoms ls = kids_of b) by (subst ls; unfold kids_of; destruct b; reflexivity).
+  split.
+  * intros a b' H. apply Hp in H as [[= -> ->]|H]; [exact Eb|apply Hb, H].
+  * intros a. rewrite Hseen', Hs. rewrite !in_map_iff.
+    split; [intros [->|(x & E & Hx)]; [exists (c, b); split; [reflexivity|apply Hp; left; reflexivity]|exists x; split; [exact E|apply Hp; right; exact Hx]]|].
+    intros (x & E & Hx). apply Hp in Hx as [->|Hx]; [left; exact (eq_sym E)|right; exists x; auto].
+  * rewrite Hpm. apply NoDup_mid; [|unfold pushed in Hn; rewrite ?Estk, map_app in Hn; exact Hn].
+    intros H. apply Hnot. unfold pushed. rewrite ?Estk, map_app. exact H.
+  * intros fr' cs' [E|[E|H]].
+    -- injection E as E1 E2; subst fr' cs'. exists []. split; [cbn; symmetry; exact Hkids|intros ? []].
+    -- injection E as E1 E2; subst fr' cs'. destruct (Hf fr (c :: cs) ltac:(rewrite ?Estk; left; reflexivity)) as (pre & Epre & Hpre).
+       exists (pre ++ [c]). split; [rewrite <- app_assoc; exact Epre|].
+       intros c' Hc'. apply Hseen'. apply in_app_iff in Hc' as [Hc'|[<-|[]]]; [right; apply Hpre, Hc'|left; reflexivity].
+    -- destruct (Hf fr' cs' ltac:(rewrite ?Estk; right; exact H)) as (pre & Epre & Hpre). exists pre. split; [exact Epre|].
+       intros c' Hc'. apply Hseen'. right. apply Hpre, Hc'.
+  * intros a b' H c' Hc'. apply Hseen'. right. exact (Ho a b' H c' Hc').
+  * rewrite ?Estk in Hr. destruct Hr as [(cs' & [E|Hcs])|Hr].
+    -- injection E as E1 E2; subst fr. left. exists cs. right. left. reflexivity.
+    -- left. exists cs'. right. right. exact Hcs.
+    -- right. intros c' Hc'. apply Hseen'. right. apply Hr, Hc'.
+  * eapply S_ok_ext; [|exact (S_ok_fold ls _ _ Hst)]. intros l. unfold Pall.
+    split.
+    -- intros [[H|(a & v & H1 & H2)]|H]; [left; exact H|right; exists a, v; split; [apply Hp; right; exact H1|exact H2]|].
+       subst ls. destruct b as [v|]; [|destruct H].
+       right. exists c, v. split; [apply Hp; left; reflexivity|exact H].
+    -- intros [H|(a & v & H1 & H2)]; [left; left; exact H|]. apply Hp in H1 as [E|H1].
+       ++ injection E as -> Ev. right. subst ls. rewrite <- Ev. exact H2.
+       ++ left. right. exists a, v. auto.
+Qed.
+
+Lemma Inv_step s : Inv s -> Inv (closure_step Σ Γ lvl s).
+Proof.
+  intros H. destruct (cs_stack s) as [|[fr [|c cs]] rest] eqn:Estk.
+  - unfold closure_step. rewrite Estk. exact H.
+  - exact (Inv_step_pop s fr rest H Estk).
+  - destruct (aset_mem akey eqb_latom c (cs_seen s)) eqn:Ec; [exact (Inv_step_skip s fr c cs rest H Estk Ec)|exact (Inv_step_push s fr c cs rest H Estk Ec)].
+Qed.
+
+Lemma Inv_iter n : Inv (Nat.iter n (closure_step Σ Γ lvl) cs0).
+Proof. induction n as [|n IH]; [apply Inv_cs0|cbn; apply Inv_step, IH]. Qed.
+
+Lemma Inv_closure p : Inv (closure p Σ Γ lvl t).
+Proof.
+  unfold closure. fold cs0. destruct (cs_done cs0); [apply Inv_cs0|].
+  destruct (iter_until_iter cs_done (closure_step Σ Γ lvl) p cs0) as [n ->]. apply Inv_iter.
+Qed.
+
+(** *** The closure, when complete *)
+
+(** Stated for any complete state with the invariant (the kernel must not
+    see [closure] itself: it would run the search). *)
+Section Done.
+Variable C : cstate.
+Hypothesis HI : Inv C.
+Hypothesis Hdone : cs_done C = true.
+
+Definition clo_out : list (latom * option T.term) := List.rev (cs_out C).
+
+Lemma pushed_done : pushed C = cs_out C.
+Proof.
+  unfold pushed, cs_done in *. destruct (cs_stack C); [apply app_nil_r|discriminate].
+Qed.
+
+Lemma clo_seen a : seen C a <-> In a (map fst clo_out).
+Proof. rewrite (iv_seen _ HI), pushed_done. unfold clo_out. rewrite map_rev, <- in_rev. reflexivity. Qed.
+
+Lemma clo_body a b : In (a, b) clo_out -> b = atom_body Σ Γ a.
+Proof. intros H. apply (iv_body _ HI). rewrite pushed_done. apply in_rev, H. Qed.
+
+Lemma clo_nodup : NoDup (map fst clo_out).
+Proof.
+  pose proof (iv_nodup _ HI) as H. rewrite pushed_done in H. unfold clo_out. rewrite map_rev.
+  apply NoDup_rev, H.
+Qed.
+
+Lemma clo_root c : In c rootkids -> In c (map fst clo_out).
+Proof.
+  intros H. apply clo_seen. destruct (iv_root _ HI) as [(cs & Hcs)|Hr]; [|apply Hr, H].
+  unfold cs_done in Hdone. destruct (cs_stack C); [destruct Hcs|discriminate].
+Qed.
+
+Lemma clo_kids a b c : In (a, b) clo_out -> In c (kids_of b) -> In c (map fst clo_out).
+Proof. intros H Hc. apply clo_seen. apply (iv_out _ HI a b); [apply in_rev, H|exact Hc]. Qed.
+
+Lemma clo_st : S_ok (cs_st C) (Pall clo_out).
+Proof.
+  eapply S_ok_ext; [|exact (iv_st _ HI)]. intros l. rewrite pushed_done. unfold Pall, clo_out.
+  setoid_rewrite <- in_rev. reflexivity.
+Qed.
+
+End Done.
+End Closure.
+
+(** ** 6. The program *)
+
+(** [mk_lazy_prog] over an arbitrary closure state [C] (so that the
+    kernel never has to run the search). *)
+Definition prog_of (Σ : E.global_declarations) (Γ : E.context) (π : policy) (t : T.term) (C : cstate) : lazy_prog :=
+  let lvl := front_level Σ in
+  let ab := List.rev (cs_out C) in
+  let S := cs_st C in
+  let Ls := mklists (map fst ab) (fst (st_ctors S)) (fst (st_inds S)) (fst (st_insts S)) (fst (st_projs S)) in
+  let tb := lazy_tables Ls in
+  let rd := lazy_readings Ls tb in
+  let ng := length ab in
+  let bodies := arr_of (map snd ab) in
+  let body g := get_or bodies g None in
+  let gcl := map (fun x => option_map (trans_at Σ tb lvl π 0) (snd x)) ab in
+  let gcodes := arr_of (map (fun o => match o with Some c => c | None => Irel 0 end) gcl) in
+  let gcode g := get_or gcodes g (Irel 0) in
+  let code := trans_at Σ tb lvl π 0 t in
+  mklazyprog t Ls tb rd (lazy_mreadings Σ Ls rd) ng (lazy_flags body) body gcode
+    (fun g => strip (gcode g)) code
+    (lazy_checks (st_bad S) (cs_done C) ng code gcl).
+
+Lemma mk_lazy_prog_eq p Σ Γ π t : mk_lazy_prog p Σ Γ π t = prog_of Σ Γ π t (closure p Σ Γ (front_level Σ) t).
+Proof. reflexivity. Qed.
+
+Fixpoint checks_go (ng g : nat) (l : list (option il)) : bool :=
+  match l with
+  | [] => true
+  | None :: l' => checks_go ng (S g) l'
+  | Some c :: l' => iscoped ng 0 c && forallb (fun g' => Nat.ltb g' g) (atoms_of c) && checks_go ng (S g) l'
+  end.
+
+Lemma lazy_checks_eq bad done ng code gcodes :
+  lazy_checks bad done ng code gcodes = negb bad && done && iscoped ng 0 code && checks_go ng 0 gcodes.
+Proof.
+  unfold lazy_checks. f_equal. generalize 0 at 2 3. induction gcodes as [|[c|] l IH]; intros g; cbn; rewrite ?IH; reflexivity.
+Qed.
+
+Lemma checks_go_nth ng l : forall g0, checks_go ng g0 l = true -> forall g c, nth_error l g = Some (Some c) ->
+  iscoped ng 0 c = true /\ forall g', In g' (atoms_of c) -> g' < g0 + g.
+Proof.
+  induction l as [|[c0|] l IH]; intros g0 H g c E; cbn in H; [destruct g; discriminate|..].
+  - apply andb_true_iff in H as [[H1 H2]%andb_true_iff H3]. destruct g as [|g]; cbn in E.
+    + injection E as <-. split; [exact H1|]. intros g' Hg'. rewrite forallb_forall in H2.
+      specialize (H2 g' Hg'). apply Nat.ltb_lt in H2. lia.
+    + destruct (IH _ H3 g c E) as [A B]. split; [exact A|]. intros g' Hg'. specialize (B g' Hg'). lia.
+  - destruct g as [|g]; cbn in E; [discriminate|]. destruct (IH _ H g c E) as [A B]. split; [exact A|].
+    intros g' Hg'. specialize (B g' Hg'). lia.
+Qed.
+
+Definition is_somet {A} (o : option A) : bool := match o with Some _ => true | None => false end.
+
+(** The interface. *)
+Record front_facts (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (P : lazy_prog) : Prop := {
+  fo_goal : lp_goal P = t;
+  fo_tb : lp_tb P = lazy_tables (lp_lists P);
+  fo_ng : lp_ng P = length (l_atoms (lp_lists P));
+  fo_rd : lp_rd P = lazy_readings (lp_lists P) (lp_tb P);
+  fo_mr : mr_rd (lp_mr P) = lp_rd P;
+  fo_mr_shape : forall i k u, tbl_mem (lp_lists P) (Lctor i k u) ->
+    mr_npars (lp_mr P) (tb_ctor (lp_tb P) i k u) = fst (ctor_shape Σ (i, k, u)) /\
+    mr_arity (lp_mr P) (tb_ctor (lp_tb P) i k u) = snd (ctor_shape Σ (i, k, u));
+  fo_F : lp_F P = lazy_flags (lp_body P);
+  fo_code : lp_code P = trans_at Σ (lp_tb P) (front_level Σ) lazy_policy 0 t;
+  fo_body : forall g, lp_body P g = if Nat.ltb g (lp_ng P) then atom_body Σ Γ (tb_atom_of (lp_tb P) g) else None;
+  fo_gcode : forall g, lp_gcode P g =
+    match lp_body P g with Some v => trans_at Σ (lp_tb P) (front_level Σ) lazy_policy 0 v | None => Irel 0 end;
+  fo_glob : forall g, lp_glob P g =
+    match lp_body P g with Some v => trans_at Σ (lp_tb P) (front_level Σ) strict_policy 0 v | None => Irel 0 end;
+  fo_scoped : iscoped (lp_ng P) 0 (lp_code P) = true;
+  fo_gcode_ok : forall g, f_delta (lp_F P) g = true ->
+    strip (lp_gcode P g) = lp_glob P g /\ iscoped (lp_ng P) 0 (lp_gcode P g) = true;
+  fo_glob_below : glob_below (lp_F P) (lp_glob P);
+  fo_nodup : NoDup (l_atoms (lp_lists P));
+  (** membership: the goal's leaves and the δ bodies' leaves *)
+  fo_mem_goal : forall l, In l (leaves_at (front_level Σ) Σ 0 t) -> tbl_mem (lp_lists P) l;
+  fo_mem_body : forall a v l, tbl_mem (lp_lists P) (Latom a) -> atom_body Σ Γ a = Some v ->
+    In l (leaves_at (front_level Σ) Σ 0 v) -> tbl_mem (lp_lists P) l;
+  (** the tables on members *)
+  fo_inv : forall l, tbl_mem (lp_lists P) l -> leaf_inv (lp_tb P) l;
+  fo_atom_lt : forall a, tbl_mem (lp_lists P) (Latom a) -> tb_atom (lp_tb P) a < lp_ng P;
+  fo_atom_of : forall g, g < lp_ng P ->
+    tbl_mem (lp_lists P) (Latom (tb_atom_of (lp_tb P) g)) /\ tb_atom (lp_tb P) (tb_atom_of (lp_tb P) g) = g;
+  fo_delta : forall a, tbl_mem (lp_lists P) (Latom a) ->
+    f_delta (lp_F P) (tb_atom (lp_tb P) a) = is_somet (atom_body Σ Γ a);
+  fo_delta_out : forall g, lp_ng P <= g -> f_delta (lp_F P) g = false;
+  fo_glob_atom : forall a v, tbl_mem (lp_lists P) (Latom a) -> atom_body Σ Γ a = Some v ->
+    lp_glob P (tb_atom (lp_tb P) a) = trans_at Σ (lp_tb P) (front_level Σ) strict_policy 0 v;
+  fo_ind_inj : forall i b j c, tbl_mem (lp_lists P) (Lind i b) -> tbl_mem (lp_lists P) (Lind j c) ->
+    tb_ind (lp_tb P) i b = tb_ind (lp_tb P) j c -> i = j /\ b = c;
+  fo_ctor : forall i k u, tbl_mem (lp_lists P) (Lctor i k u) ->
+    cr_ind (lp_rd P) (tb_ctor (lp_tb P) i k u) = tb_ind (lp_tb P) i false /\ cr_c (lp_rd P) (tb_ctor (lp_tb P) i k u) = k;
+  fo_proj : forall p, tbl_mem (lp_lists P) (Lproj p) ->
+    pr_ind (lp_rd P) (tb_proj (lp_tb P) p) = tb_ind (lp_tb P) (proj_ind p) false /\
+    pr_npars (lp_rd P) (tb_proj (lp_tb P) p) = proj_npars p /\ pr_arg (lp_rd P) (tb_proj (lp_tb P) p) = proj_arg p
+}.
+
+Lemma leaf_atoms_in a ls : In (Latom a) ls -> In a (leaf_atoms ls).
+Proof. intros H. unfold leaf_atoms. apply in_flat_map. exists (Latom a). split; [exact H|left; reflexivity]. Qed.
+
+Lemma nth_error_map_some {A B} (f : A -> B) l n y : nth_error (map f l) n = Some y -> exists x, nth_error l n = Some x /\ y = f x.
+Proof. rewrite nth_error_map. destruct (nth_error l n); cbn; [intros [= <-]; eauto|discriminate]. Qed.
+
+Section ProgOk.
+Variables (Σ : E.global_declarations) (Γ : E.context) (t : T.term) (C : cstate).
+Local Abbreviation lvl := (front_level Σ).
+Hypothesis HI : Inv Σ Γ lvl t C.
+Local Abbreviation P := (prog_of Σ Γ lazy_policy t C).
+Hypothesis Hok : lp_ok P = true.
+
+Local Abbreviation ab := (clo_out C).
+Local Abbreviation Ls := (lp_lists P).
+Local Abbreviation tb := (lp_tb P).
+
+Lemma po_checks : st_bad (cs_st C) = false /\ cs_done C = true /\ iscoped (lp_ng P) 0 (lp_code P) = true /\
+  checks_go (lp_ng P) 0 (map (fun x => option_map (trans_at Σ tb lvl lazy_policy 0) (snd x)) ab) = true.
+Proof.
+  pose proof Hok as H. cbn [prog_of lp_ok] in H. rewrite lazy_checks_eq in H.
+  apply andb_true_iff in H as [[[H1 H2]%andb_true_iff H3]%andb_true_iff H4].
+  apply negb_true_iff in H1. auto.
+Qed.
+
+Lemma po_done : cs_done C = true. Proof. apply po_checks. Qed.
+
+Lemma po_atoms : l_atoms Ls = map fst ab. Proof. reflexivity. Qed.
+Lemma po_ng : lp_ng P = length ab. Proof. reflexivity. Qed.
+
+Lemma po_body g : lp_body P g = match nth_error ab g with Some x => snd x | None => None end.
+Proof. cbn [prog_of lp_body]. rewrite get_or_of, nth_error_map. unfold clo_out. destruct (nth_error _ g); reflexivity. Qed.
+
+Lemma po_atom_of g : tb_atom_of tb g = match nth_error ab g with Some x => fst x | None => AHole end.
+Proof. change tb with (lazy_tables Ls). rewrite tb_atom_of_nth, po_atoms, nth_error_map. destruct (nth_error ab g); reflexivity. Qed.
+
+Lemma po_gcode g : lp_gcode P g = match lp_body P g with Some v => trans_at Σ tb lvl lazy_policy 0 v | None => Irel 0 end.
+Proof.
+  rewrite po_body. cbn [prog_of lp_gcode]. rewrite get_or_of, !nth_error_map. unfold clo_out.
+  destruct (nth_error _ g) as [[a [v|]]|]; reflexivity.
+Qed.
+
+Lemma po_nth_body g a b : nth_error ab g = Some (a, b) -> b = atom_body Σ Γ a.
+Proof. intros E. apply (clo_body Σ Γ lvl t C HI po_done). eapply nth_error_In, E. Qed.
+
+Lemma po_mem_atom a : In a (map fst ab) -> tbl_mem Ls (Latom a).
+Proof. intros H. exact H. Qed.
+
+Lemma po_pall l : Pall Σ lvl t ab l -> l <> Lbad -> tbl_mem Ls l.
+Proof.
+  intros H Hb. pose proof (clo_st Σ Γ lvl t C HI po_done) as Hs.
+  destruct l as [a|i k u|i b|u o|p|]; cbn [tbl_mem lp_lists prog_of l_ctors l_inds l_insts l_projs].
+  - destruct H as [H|(a0 & v & H1 & H2)].
+    + apply (clo_root Σ Γ lvl t C HI po_done). apply leaf_atoms_in, H.
+    + apply (clo_kids Σ Γ lvl t C HI po_done a0 (Some v)); [exact H1|]. apply leaf_atoms_in, H2.
+  - apply (so_ctors _ _ Hs), H.
+  - apply (so_inds _ _ Hs), H.
+  - apply (so_insts _ _ Hs), H.
+  - apply (so_projs _ _ Hs), H.
+  - contradiction.
+Qed.
+
+Lemma po_nobad : ~ Pall Σ lvl t ab Lbad.
+Proof.
+  intros H. pose proof (clo_st Σ Γ lvl t C HI po_done) as Hs. apply (so_bad _ _ Hs) in H.
+  destruct po_checks as [Hb _]. congruence.
+Qed.
+
+Lemma po_mem_goal l : In l (leaves_at lvl Σ 0 t) -> tbl_mem Ls l.
+Proof.
+  intros H. apply po_pall; [left; exact H|]. intros ->. apply po_nobad. left. exact H.
+Qed.
+
+Lemma po_mem_out a : tbl_mem Ls (Latom a) -> exists b, In (a, b) ab.
+Proof. unfold tbl_mem. rewrite po_atoms. intros (x & E & Hx)%in_map_iff. destruct x as [a0 b]. cbn in E. subst. eauto. Qed.
+
+Lemma po_mem_body a v l : tbl_mem Ls (Latom a) -> atom_body Σ Γ a = Some v -> In l (leaves_at lvl Σ 0 v) -> tbl_mem Ls l.
+Proof.
+  intros Ha Hv Hl. destruct (po_mem_out a Ha) as (b & Hab).
+  pose proof (clo_body Σ Γ lvl t C HI po_done a b Hab) as Eb. rewrite Hv in Eb. subst b.
+  apply po_pall; [right; exists a, v; auto|]. intros ->. apply po_nobad. right. exists a, v. auto.
+Qed.
+
+Lemma po_nodup : NoDup (l_atoms Ls).
+Proof. rewrite po_atoms. apply (clo_nodup Σ Γ lvl t C HI po_done). Qed.
+
+Lemma po_atom_lt a : tbl_mem Ls (Latom a) -> tb_atom tb a < lp_ng P.
+Proof. intros H. change tb with (lazy_tables Ls). rewrite po_ng. rewrite <- (length_map fst ab). apply tb_atom_lt, H. Qed.
+
+Lemma po_atom_idx g a b : nth_error ab g = Some (a, b) -> tb_atom tb a = g.
+Proof.
+  intros E. change tb with (lazy_tables Ls). rewrite tb_atom_mem.
+  - rewrite po_atoms. apply (index_of_nodup _ eqb_latom_iff); [rewrite <- po_atoms; apply po_nodup|].
+    rewrite nth_error_map, E. reflexivity.
+  - rewrite po_atoms. apply in_map_iff. exists (a, b). split; [reflexivity|eapply nth_error_In, E].
+Qed.
+
+Lemma po_body_atom a : tbl_mem Ls (Latom a) -> lp_body P (tb_atom tb a) = atom_body Σ Γ a.
+Proof.
+  intros Ha. destruct (po_mem_out a Ha) as (b & Hab). apply In_nth_error in Hab as (g & Eg).
+  rewrite (po_atom_idx g a b Eg), po_body, Eg. apply (po_nth_body g a b Eg).
+Qed.
+
+Lemma po_body_eq g : lp_body P g = if Nat.ltb g (lp_ng P) then atom_body Σ Γ (tb_atom_of tb g) else None.
+Proof.
+  rewrite po_body, po_atom_of, po_ng. destruct (Nat.ltb_spec g (length ab)).
+  - destruct (nth_error ab g) as [[a b]|] eqn:E; [|apply nth_error_None in E; lia]. apply (po_nth_body g a b E).
+  - rewrite (proj2 (nth_error_None ab g)) by lia. reflexivity.
+Qed.
+
+Lemma po_glob g : lp_glob P g = match lp_body P g with Some v => trans_at Σ tb lvl strict_policy 0 v | None => Irel 0 end.
+Proof.
+  change (lp_glob P g) with (strip (lp_gcode P g)). rewrite po_gcode.
+  destruct (lp_body P g); [apply strip_trans|reflexivity].
+Qed.
+
+Lemma po_delta g : f_delta (lp_F P) g = is_somet (lp_body P g).
+Proof. reflexivity. Qed.
+
+Lemma po_gcode_ok g v : lp_body P g = Some v ->
+  iscoped (lp_ng P) 0 (lp_gcode P g) = true /\ forall g', In g' (atoms_of (lp_gcode P g)) -> g' < g.
+Proof.
+  intros Hv. rewrite po_gcode, Hv. pose proof Hv as Hv'. rewrite po_body in Hv'.
+  destruct (nth_error ab g) as [[a b]|] eqn:E; cbn in Hv'; [subst b|discriminate].
+  destruct po_checks as (_ & _ & _ & Hc).
+  apply (checks_go_nth _ _ 0 Hc g). rewrite nth_error_map, E. reflexivity.
+Qed.
+
+Lemma po_ctor i k u : tbl_mem Ls (Lctor i k u) ->
+  cr_ind (lp_rd P) (tb_ctor tb i k u) = tb_ind tb i false /\ cr_c (lp_rd P) (tb_ctor tb i k u) = k /\
+  mr_npars (lp_mr P) (tb_ctor tb i k u) = fst (ctor_shape Σ (i, k, u)) /\
+  mr_arity (lp_mr P) (tb_ctor tb i k u) = snd (ctor_shape Σ (i, k, u)).
+Proof.
+  intros H. cbn [tbl_mem] in H.
+  assert (E : nth_error (l_ctors Ls) (tb_ctor tb i k u) = Some (i, k, u)).
+  { change tb with (lazy_tables Ls). cbn [lazy_tables tb_ctor]. rewrite (find_or_in eq_ctor eq_ctor_iff ckey) by exact H.
+    apply (index_of_nth _ eq_ctor_iff), H. }
+  change (lp_rd P) with (lazy_readings Ls tb). change (lp_mr P) with (lazy_mreadings Σ Ls (lazy_readings Ls tb)).
+  cbn [lazy_readings lazy_mreadings cr_ind cr_c mr_npars mr_arity]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
+Qed.
+
+Lemma po_proj p : tbl_mem Ls (Lproj p) ->
+  pr_ind (lp_rd P) (tb_proj tb p) = tb_ind tb (proj_ind p) false /\
+  pr_npars (lp_rd P) (tb_proj tb p) = proj_npars p /\ pr_arg (lp_rd P) (tb_proj tb p) = proj_arg p.
+Proof.
+  intros H. cbn [tbl_mem] in H.
+  assert (E : nth_error (l_projs Ls) (tb_proj tb p) = Some p).
+  { change tb with (lazy_tables Ls). cbn [lazy_tables tb_proj]. rewrite (find_or_in eq_proj eq_proj_iff pkey) by exact H.
+    apply (index_of_nth _ eq_proj_iff), H. }
+  change (lp_rd P) with (lazy_readings Ls tb).
+  cbn [lazy_readings pr_ind pr_npars pr_arg]. rewrite !get_or_of, !nth_error_map, E. cbn. auto.
+Qed.
+
+Theorem prog_of_facts : front_facts Σ Γ t P.
+Proof.
+  split.
+  - reflexivity.
+  - reflexivity.
+  - rewrite po_ng, po_atoms, length_map. reflexivity.
+  - reflexivity.
+  - reflexivity.
+  - intros i k u H. destruct (po_ctor i k u H) as (_ & _ & A & B). auto.
+  - reflexivity.
+  - reflexivity.
+  - apply po_body_eq.
+  - apply po_gcode.
+  - apply po_glob.
+  - apply po_checks.
+  - intros g Hg. rewrite po_delta in Hg. destruct (lp_body P g) as [v|] eqn:Hv; [|discriminate].
+    split; [reflexivity|]. apply (po_gcode_ok g v Hv).
+  - intros g Hg. rewrite po_delta in Hg. destruct (lp_body P g) as [v|] eqn:Hv; [|discriminate].
+    apply Forall_forall. intros g' Hg'. change (lp_glob P g) with (strip (lp_gcode P g)) in Hg'.
+    rewrite atoms_of_strip in Hg'. apply (po_gcode_ok g v Hv), Hg'.
+  - apply po_nodup.
+  - apply po_mem_goal.
+  - apply po_mem_body.
+  - intros l H. change tb with (lazy_tables Ls). apply tbl_mem_inv, H.
+  - apply po_atom_lt.
+  - intros g Hg. rewrite po_atom_of. rewrite po_ng in Hg.
+    destruct (nth_error ab g) as [[a b]|] eqn:E; [|apply nth_error_None in E; lia]. cbn [fst].
+    split; [apply po_mem_atom, in_map_iff; exists (a, b); split; [reflexivity|eapply nth_error_In, E]|].
+    apply (po_atom_idx g a b E).
+  - intros a H. rewrite po_delta, po_body_atom by exact H. reflexivity.
+  - intros g Hg. rewrite po_delta, po_body_eq. destruct (Nat.ltb_spec g (lp_ng P)); [lia|reflexivity].
+  - intros a v Ha Hv. rewrite po_glob, po_body_atom, Hv by exact Ha. reflexivity.
+  - intros i b j c Hi Hj E. change tb with (lazy_tables Ls) in E.
+    pose proof (tbl_mem_inv Ls _ Hi) as Ii. pose proof (tbl_mem_inv Ls _ Hj) as Ij. cbn [leaf_inv] in Ii, Ij.
+    rewrite E in Ii. rewrite Ii in Ij. injection Ij. auto.
+  - intros i k u H. destruct (po_ctor i k u H) as (A & B & _). auto.
+  - apply po_proj.
+Qed.
+
+End ProgOk.
+
+Lemma prog_of_facts' Σ Γ t C P : Inv Σ Γ (front_level Σ) t C ->
+  (if lp_ok (prog_of Σ Γ lazy_policy t C) then Some (prog_of Σ Γ lazy_policy t C) else None) = Some P -> front_facts Σ Γ t P.
+Proof.
+  intros HI H. destruct (lp_ok (prog_of Σ Γ lazy_policy t C)) eqn:Hok; [|discriminate]. injection H as <-.
+  apply prog_of_facts; [exact HI|exact Hok].
+Qed.
+
+Lemma lazy_front_eq p Σ Γ t : lazy_front p Σ Γ t =
+  if lp_ok (prog_of Σ Γ lazy_policy t (closure p Σ Γ (front_level Σ) t))
+  then Some (prog_of Σ Γ lazy_policy t (closure p Σ Γ (front_level Σ) t)) else None.
+Proof. reflexivity. Qed.
+
+(** The front end satisfies its interface. *)
+Theorem lazy_front_facts : forall p Σ Γ t P, lazy_front p Σ Γ t = Some P -> front_facts Σ Γ t P.
+Proof.
+  intros p Σ Γ t P H. rewrite lazy_front_eq in H. exact (prog_of_facts' Σ Γ t _ P (Inv_closure Σ Γ (front_level Σ) t p) H).
+Qed.

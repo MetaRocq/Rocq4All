@@ -52,7 +52,7 @@
       on a well-founded environment a δ body mentions only smaller atoms
       ([tlink] builds slot [g] over the prefix [< g]); the order is
       CHECKED ([glob_below_b], il2's C35), not assumed.  The search runs
-      under a positive step bound ([closure_bound], halving recursion
+      under a positive step bound ([front_bound] of the fuel, halving recursion
       with an early exit); running out is declined, never a semantics.
     - **Tables, readings, flags** (il2's [lazy_tables], [lazy_readings],
       [lazy_mreadings]): β, ζ, ι, fix on; δ exactly on the atoms with a
@@ -555,13 +555,20 @@ Fixpoint iter_until {A} (done : A -> bool) (f : A -> A) (p : positive) (s : A) :
       let s' := iter_until done f q s0 in if done s' then s' else iter_until done f q s'
   end.
 
-(** A bound, never a semantics (2^30 steps): running out is declined. *)
+(** The step bound of the search: a bound, never a semantics (running
+    out is declined).  [reduce]'s fuel [n] gives [front_bound n] =
+    [2^30 * (n + 1)] steps (WP-D2 run 2): monotone and unbounded in the
+    fuel, so totality (L3, existential in the fuel) needs no size
+    premise, and fuel monotonicity (L2) holds since a finished search
+    gives the same state at every larger bound. *)
 Definition closure_bound : positive := 1073741824.
 
-Definition closure (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
+Definition front_bound (n : nat) : positive := Pos.mul closure_bound (Pos.of_succ_nat n).
+
+Definition closure (p : positive) (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (t : T.term) : cstate :=
   let ls := leaves_at lvl Σ 0 t in
   let s0 := mkcstate EnvMap.empty [] [(None, leaf_atoms ls)] (fold_left st_leaf ls st_empty) in
-  if cs_done s0 then s0 else iter_until cs_done (closure_step Σ Γ lvl) closure_bound s0.
+  if cs_done s0 then s0 else iter_until cs_done (closure_step Σ Γ lvl) p s0.
 
 (** ** 8. The program and the front end *)
 
@@ -600,9 +607,9 @@ Definition lazy_checks (bad done : bool) (ng : nat) (code : il) (gcodes : list (
 (** The level bound of the branch let-bodies' nesting ([leaves_at]). *)
 Definition front_level (Σ : E.global_declarations) : nat := S #|Σ|.
 
-Definition mk_lazy_prog (Σ : E.global_declarations) (Γ : E.context) (π : policy) (t : T.term) : lazy_prog :=
+Definition mk_lazy_prog (p : positive) (Σ : E.global_declarations) (Γ : E.context) (π : policy) (t : T.term) : lazy_prog :=
   let lvl := front_level Σ in
-  let C := closure Σ Γ lvl t in
+  let C := closure p Σ Γ lvl t in
   let ab := List.rev (cs_out C) in
   let S := cs_st C in
   let Ls := mklists (map fst ab) (fst (st_ctors S)) (fst (st_inds S)) (fst (st_insts S)) (fst (st_projs S)) in
@@ -621,6 +628,6 @@ Definition mk_lazy_prog (Σ : E.global_declarations) (Γ : E.context) (π : poli
 
 (** The front end: [None] means declined (an untyped shape, an
     ill-formed environment, or the closure bound). *)
-Definition lazy_front (Σ : E.global_declarations) (Γ : E.context) (t : T.term) : option lazy_prog :=
-  let P := mk_lazy_prog Σ Γ lazy_policy t in
+Definition lazy_front (p : positive) (Σ : E.global_declarations) (Γ : E.context) (t : T.term) : option lazy_prog :=
+  let P := mk_lazy_prog p Σ Γ lazy_policy t in
   if lp_ok P then Some P else None.

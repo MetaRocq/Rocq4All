@@ -177,3 +177,24 @@ Proof. vm_compute. reflexivity. Qed.
 Example rv_frozen_pinvert :
   red (proof_case (R.tConst axiom_kn [])) = Some (proof_case (R.tConst axiom_kn [])).
 Proof. vm_compute. reflexivity. Qed.
+
+(* 18. WP-D2 run 3: a let-bound FIELD whose body matches on the field's own
+   inductive with no branch (the shape [below]'s strict bound excludes;
+   untypable, since a constructor's fields are typed in [arities_env],
+   where the block has no eliminations).  The front end does not decline:
+   a match without branches has no branch contexts to nest into. *)
+Definition self_ind := mkInd (MPfile [], "RvSelf") 0.
+Definition self_case (scr : R.term) (brs : list (R.branch R.term)) :=
+  R.tCase {| ci_ind := self_ind; ci_npar := 0; ci_relevance := Relevant |}
+    {| R.puinst := []; R.pparams := []; R.pcontext := [na]; R.preturn := B; R.pinvert := None |} scr brs.
+Definition self_block : RE.mutual_inductive_body :=
+  {| RE.ind_finite := Finite; RE.ind_npars := 0; RE.ind_params := [];
+     RE.ind_bodies := [ind_body "Self" Sort.type0 Relevant
+       [{| RE.cstr_name := "self"; RE.cstr_args := [RE.vdef ny (self_case (R.tRel 0) []) B; RE.vass nx B];
+           RE.cstr_indices := []; RE.cstr_type := R.tProd nx B (R.tRel 1); RE.cstr_arity := 1 |}] []];
+     RE.ind_universes := Monomorphic_ctx; RE.ind_variance := None |}.
+Definition env_self : RE.global_declarations := (self_ind.(inductive_mind), RE.InductiveDecl self_block) :: env.
+Example rv_self_case_field :
+  reduce 100 env_self [] (self_case (R.mkApps (R.tConstruct self_ind 0 []) [tru]) [{| R.bcontext := [ny; nx]; R.bbody := R.tRel 1 |}])
+  = Some tru.
+Proof. vm_compute. reflexivity. Qed.
