@@ -26,8 +26,11 @@
     trees (no sharing), children before parents.
 
     [tVar], [tEvar] and the primitive literals [tInt], [tFloat],
-    [tString], [tArray] have no production ([exportable]); the printer
-    prints them as an unparsable [?] node.
+    [tString], [tArray] have no production ([exportable]).  They have no
+    node either: the total printer prints them as a line [t id ?], which
+    no production accepts, and [print_term_file_checked] refuses them.
+    Conversely, every parsed term is exportable
+    ([parse_term_file_exportable]).
 
     The line machinery ([run], [Runs], [prints]) is generic in the state
     of the line parser, so that [ExportEnv] can interleave term lines with
@@ -157,13 +160,12 @@ Inductive node (T : Type) : Type :=
 | nCase (ci : case_info) (p : predicate T) (c : T) (brs : list (branch T))
 | nProj (p : projection) (c : T)
 | nFix (mfix : mfixpoint T) (k : nat)
-| nCoFix (mfix : mfixpoint T) (k : nat)
-| nUnsupported.
+| nCoFix (mfix : mfixpoint T) (k : nat).
 
 Arguments nRel {T}. Arguments nSort {T}. Arguments nCast {T}. Arguments nProd {T}.
 Arguments nLambda {T}. Arguments nLetIn {T}. Arguments nApp {T}. Arguments nConst {T}.
 Arguments nInd {T}. Arguments nConstruct {T}. Arguments nCase {T}. Arguments nProj {T}.
-Arguments nFix {T}. Arguments nCoFix {T}. Arguments nUnsupported {T}.
+Arguments nFix {T}. Arguments nCoFix {T}.
 
 Definition term_of_node (nd : node term) : term :=
   match nd with
@@ -181,7 +183,6 @@ Definition term_of_node (nd : node term) : term :=
   | nProj p c => tProj p c
   | nFix mfix k => tFix mfix k
   | nCoFix mfix k => tCoFix mfix k
-  | nUnsupported => tRel 0 (* never parsed *)
   end.
 
 (** ** Codecs for nodes, parametric in the codec of children *)
@@ -278,7 +279,6 @@ Section NodeCodec.
     | nProj p c => TKw KtProj :: enc f_proj (p, c) rest
     | nFix mfix k => TKw KtFix :: enc f_fix (mfix, k) rest
     | nCoFix mfix k => TKw KtCoFix :: enc f_fix (mfix, k) rest
-    | nUnsupported => TKw KtUnsupported :: rest
     end.
 
   Definition dec_with {X Y} (d : list token -> option (X * list token)) (f : X -> Y)
@@ -328,6 +328,68 @@ Section NodeCodec.
 
   Definition c_node : codec node_rel := mk_codec enc_node dec_node enc_node_app enc_dec_node.
 End NodeCodec.
+
+(** ** Parsed nodes: their children satisfy every invariant of the child parser *)
+
+Section NodeInv.
+  Context {B A : Type} {R : B -> A -> Prop} (cT : codec R) (P : A -> Prop) (hT : dec_inv P (dec cT)).
+
+  Definition node_inv (nd : node A) : Prop :=
+    match nd with
+    | nRel _ | nSort _ | nConst _ _ | nInd _ _ | nConstruct _ _ _ => True
+    | nCast a _ b | nProd _ a b | nLambda _ a b => P a /\ P b
+    | nLetIn _ a b c => P a /\ P b /\ P c
+    | nApp f args => P f /\ Forall P args
+    | nCase _ p c brs =>
+      (Forall P (pparams p) /\ P (preturn p) /\ option_Forall P (pinvert p)) /\
+      P c /\ Forall (fun b => P (bbody b)) brs
+    | nProj _ c => P c
+    | nFix mfix _ | nCoFix mfix _ => Forall (fun d => P (dtype d) /\ P (dbody d)) mfix
+    end.
+
+  Lemma dec_inv_predicate :
+    dec_inv (fun p => Forall P (pparams p) /\ P (preturn p) /\ option_Forall P (pinvert p))
+      (dec (c_predicate cT)).
+  Proof.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros p hp. dec_inv_clean.
+    repeat split; assumption.
+  Qed.
+
+  Lemma dec_inv_branch : dec_inv (fun b => P (bbody b)) (dec (c_branch cT)).
+  Proof. eapply dec_inv_impl; [dec_inv_auto|]. intros b hb. dec_inv_clean. assumption. Qed.
+
+  Lemma dec_inv_def : dec_inv (fun d => P (dtype d) /\ P (dbody d)) (dec (c_def cT)).
+  Proof.
+    eapply dec_inv_impl; [dec_inv_auto|]. intros d hd. dec_inv_clean. split; assumption.
+  Qed.
+
+  Lemma dec_inv_node : dec_inv node_inv (dec (c_node cT)).
+  Proof.
+    pose proof dec_inv_predicate. pose proof dec_inv_branch. pose proof dec_inv_def.
+    intros toks nd toks' e. cbn [dec c_node dec_node] in e.
+    destruct toks as [|[| |k|] toks]; try discriminate. destruct k; try discriminate;
+      cbn [dec_node] in e; unfold dec_with in e;
+      lazymatch type of e with context [dec ?c toks] => destruct (dec c toks) as [[x t]|] eqn:ex end;
+      try discriminate;
+      injection e as <- <-; (refine (dec_inv_use _ _ _ _ _ _ _ ex _); [dec_inv_auto|]);
+      intros hx; dec_inv_clean; cbn [node_inv]; repeat split; assumption.
+  Qed.
+End NodeInv.
+
+Lemma forallb_Forall {X} (f : X -> bool) l : Forall (fun x => f x = true) l -> forallb f l = true.
+Proof. induction 1; cbn; [reflexivity|]. now apply andb_true_intro. Qed.
+
+Lemma node_inv_exportable nd :
+  node_inv (fun t => exportable t = true) nd -> exportable (term_of_node nd) = true.
+Proof.
+  destruct nd; cbn [node_inv term_of_node exportable]; intros h;
+    repeat match goal with h : _ /\ _ |- _ => destruct h end;
+    repeat (apply andb_true_intro; split);
+    try reflexivity; try assumption; try (now apply forallb_Forall);
+    try (lazymatch goal with |- context [pinvert ?p] =>
+           destruct (pinvert p); [now apply forallb_Forall|reflexivity] end);
+    apply forallb_Forall; eapply Forall_impl; try eassumption; intros d []; now apply andb_true_intro.
+Qed.
 
 Arguments pred_rel {B A} R b a.
 Arguments branch_rel {B A} R b a.
@@ -425,11 +487,23 @@ Record wstate := mk_wstate { w_next : N; w_out : list token }.
 
 Definition empty_wstate : wstate := mk_wstate 0 [].
 
-Definition node_line (id : N) (nd : node N) : list token :=
-  TKw KTerm :: TNum id :: enc (c_node (c_ref empty_table)) nd [TNl].
+(** The printer prints references as numbers, independently of any table. *)
+Definition enc_node_line (nd : node N) (rest : list token) : list token := enc (c_node c_num) nd rest.
 
-Definition emit (nd : node N) (ws : wstate) : wstate * N :=
-  (mk_wstate (N.succ (w_next ws)) (List.rev_append (node_line (w_next ws) nd) (w_out ws)), w_next ws).
+Lemma enc_node_line_ref tb nd rest : enc (c_node (c_ref tb)) nd rest = enc_node_line nd rest.
+Proof. reflexivity. Qed.
+
+Definition node_line (id : N) (nd : node N) : list token :=
+  TKw KTerm :: TNum id :: enc_node_line nd [TNl].
+
+Definition emit_tokens (L : list token) (ws : wstate) : wstate * N :=
+  (mk_wstate (N.succ (w_next ws)) (List.rev_append L (w_out ws)), w_next ws).
+
+Definition emit (nd : node N) (ws : wstate) : wstate * N := emit_tokens (node_line (w_next ws) nd) ws.
+
+(** The line of a term outside the format: no production accepts it. *)
+Definition emit_unsupported (ws : wstate) : wstate * N :=
+  emit_tokens [TKw KTerm; TNum (w_next ws); TKw KtUnsupported; TNl] ws.
 
 (** Writer combinators. *)
 Definition pairW {X Y} (f : wstate -> wstate * X) (g : wstate -> wstate * Y) (ws : wstate) :
@@ -490,31 +564,31 @@ Fixpoint print_term (t : term) (ws : wstate) {struct t} : wstate * N :=
   | tProj p c => emitW (mapW (nProj p) (print_term c)) ws
   | tFix mfix k => emitW (mapW (fun ds => nFix ds k) (listW (defW print_term) mfix)) ws
   | tCoFix mfix k => emitW (mapW (fun ds => nCoFix ds k) (listW (defW print_term) mfix)) ws
-  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => emitW (retW nUnsupported) ws
+  | tVar _ | tEvar _ _ | tInt _ | tFloat _ | tString _ | tArray _ _ _ _ => emit_unsupported ws
   end.
 
 Lemma emitW_next f ws : w_next (fst (emitW f ws)) = N.succ (snd (emitW f ws)).
 Proof. unfold emitW. destruct (f ws). reflexivity. Qed.
 
 Lemma print_term_next t ws : w_next (fst (print_term t ws)) = N.succ (snd (print_term t ws)).
-Proof. destruct t; cbn [print_term]; apply emitW_next. Qed.
+Proof. destruct t; cbn [print_term]; first [apply emitW_next|reflexivity]. Qed.
 
 (** ** Running line parsers *)
 
 Section Lines.
   Context {S : Type} (step : S -> list token -> option (S * list token)).
 
-  (** Every line consumes at least one token, so the number of tokens is
-      enough fuel. *)
-  Fixpoint run (fuel : nat) (st : S) (toks : list token) : option S :=
+  (** Every line consumes at least one token, so the input itself is
+      enough fuel: [run] peels one token of [ticks] per line. *)
+  Fixpoint run (ticks : list token) (st : S) (toks : list token) : option S :=
     match toks with
     | [] => Some st
     | _ :: _ =>
-      match fuel with
-      | 0 => None
-      | Datatypes.S fuel =>
+      match ticks with
+      | [] => None
+      | _ :: ticks =>
         match step st toks with
-        | Some (st, toks) => run fuel st toks
+        | Some (st, toks) => run ticks st toks
         | None => None
         end
       end
@@ -523,7 +597,8 @@ Section Lines.
   (** [Runs st L st']: the lines [L] take the parser from [st] to [st'],
       using at most [length L] steps. *)
   Definition Runs (st : S) (L : list token) (st' : S) : Prop :=
-    exists n, n <= length L /\ forall fuel rest, run (n + fuel) st (L ++ rest) = run fuel st' rest.
+    exists n, n <= length L /\
+      forall ticks rest, n <= length ticks -> run ticks st (L ++ rest) = run (skipn n ticks) st' rest.
 
   Lemma Runs_nil st : Runs st [] st.
   Proof. exists 0. split; [cbn; lia|]. reflexivity. Qed.
@@ -531,22 +606,34 @@ Section Lines.
   Lemma Runs_app st1 L1 st2 L2 st3 : Runs st1 L1 st2 -> Runs st2 L2 st3 -> Runs st1 (L1 ++ L2) st3.
   Proof.
     intros (n1 & hn1 & h1) (n2 & hn2 & h2). exists (n1 + n2). split; [rewrite length_app; lia|].
-    intros fuel rest. rewrite <- List.app_assoc, <- Nat.add_assoc, h1. apply h2.
+    intros ticks rest hn. rewrite <- List.app_assoc, h1 by lia.
+    rewrite h2 by (rewrite length_skipn; lia). now rewrite skipn_skipn, Nat.add_comm.
   Qed.
 
   Lemma Runs_step st L st' :
     L <> [] -> (forall rest, step st (L ++ rest) = Some (st', rest)) -> Runs st L st'.
   Proof.
     intros hL h. exists 1. split; [destruct L; [contradiction|cbn; lia]|].
-    intros fuel rest. specialize (h rest). destruct L as [|x L]; [contradiction|].
-    cbn [run Nat.add]. cbn [List.app] in h |- *. now rewrite h.
+    intros ticks rest hn. specialize (h rest). destruct L as [|x L]; [contradiction|].
+    destruct ticks as [|t ticks]; [cbn in hn; lia|].
+    cbn [run skipn]. cbn [List.app] in h |- *. now rewrite h.
   Qed.
 
-  Lemma Runs_run st L st' : Runs st L st' -> run (length L) st L = Some st'.
+  Lemma Runs_run st L st' : Runs st L st' -> run L st L = Some st'.
   Proof.
-    intros (n & hn & h). specialize (h (length L - n) []).
-    rewrite List.app_nil_r in h. replace (length L) with (n + (length L - n)) by lia.
-    rewrite h. destruct (length L - n); reflexivity.
+    intros (n & hn & h). specialize (h L [] hn).
+    rewrite List.app_nil_r in h. rewrite h. destruct (skipn n L); reflexivity.
+  Qed.
+
+  (** Invariants of the line parser are invariants of [run]. *)
+  Lemma run_inv (I : S -> Prop) :
+    (forall st toks st' toks', I st -> step st toks = Some (st', toks') -> I st') ->
+    forall ticks st toks st', I st -> run ticks st toks = Some st' -> I st'.
+  Proof.
+    intros hstep ticks. induction ticks as [|t ticks ih]; intros st toks st' hst e;
+      destruct toks as [|x toks]; cbn in e; try discriminate; try (now injection e as <-).
+    destruct (step st (x :: toks)) as [[st1 toks1]|] eqn:es; [|discriminate].
+    eapply ih; [|exact e]. eapply hstep; eassumption.
   Qed.
 End Lines.
 
@@ -668,9 +755,7 @@ Section Prints.
       rewrite <- (upd_upd st tb1 tb2). apply Runs_step; [discriminate|].
       intros rest. unfold node_line. cbn [List.app]. rewrite step_term, tbl_upd.
       cbn [parse_term_line]. rewrite <- n, N.eqb_refl.
-      change (enc (c_node (c_ref empty_table)) nb [TNl] ++ rest)
-        with (enc (c_node (c_ref tb1)) nb [TNl] ++ rest).
-      rewrite <- enc_app. cbn [List.app].
+      rewrite <- (enc_node_line_ref tb1), <- enc_app. cbn [List.app].
       rewrite (enc_dec (c_node (c_ref tb1)) nb nd (TNl :: rest)); [reflexivity|].
       apply hb, table_ext_refl.
     - cbn. now rewrite n.
@@ -814,7 +899,7 @@ Definition print_term_tokens (t : term) : list token :=
   List.rev' (w_out (fst (print_term t empty_wstate))).
 
 Definition parse_term_tokens (toks : list token) : option term :=
-  match run term_step (length toks) empty_table toks with
+  match run term_step toks empty_table toks with
   | Some tb =>
     match tb_next tb with
     | N0 => None
@@ -852,4 +937,60 @@ Theorem parse_print_term_file t :
 Proof.
   intros hex. unfold parse_term_file, print_term_file. rewrite lex_serialize.
   now apply parse_print_term_tokens.
+Qed.
+
+(** Printing refuses terms outside the format. *)
+Definition print_term_file_checked (t : term) : option string :=
+  if exportable t then Some (print_term_file t) else None.
+
+Theorem parse_print_term_file_checked t s :
+  print_term_file_checked t = Some s -> parse_term_file s = Some t.
+Proof.
+  unfold print_term_file_checked. destruct (exportable t) eqn:hex; [|discriminate].
+  intros [= <-]. now apply parse_print_term_file.
+Qed.
+
+(** ** The converse: every parsed term is exportable *)
+
+Definition table_exportable (tb : table) : Prop :=
+  forall n t, lookup tb n = Some t -> exportable t = true.
+
+Lemma empty_table_exportable : table_exportable empty_table.
+Proof. intros n t e. unfold lookup in e. now rewrite PositiveMap.gempty in e. Qed.
+
+Lemma insert_exportable tb t : table_exportable tb -> exportable t = true -> table_exportable (insert tb t).
+Proof.
+  intros htb ht n u e. rewrite lookup_insert in e.
+  destruct (N.eqb n (tb_next tb)); [now injection e as <-|now apply (htb n)].
+Qed.
+
+Lemma dec_inv_ref tb : table_exportable tb -> dec_inv (fun t => exportable t = true) (dec (c_ref tb)).
+Proof.
+  intros htb toks t toks' e. cbn [dec c_ref dec_ref] in e.
+  destruct toks as [|[n| | |] toks]; try discriminate. cbn [dec_ref] in e.
+  destruct (lookup tb n) eqn:hl; [|discriminate]. injection e as <- <-. now apply (htb n).
+Qed.
+
+Lemma parse_term_line_exportable tb toks tb' toks' :
+  table_exportable tb -> parse_term_line tb toks = Some (tb', toks') -> table_exportable tb'.
+Proof.
+  intros htb e. unfold parse_term_line in e.
+  destruct toks as [|[id| | |] toks]; try discriminate.
+  destruct (N.eqb id (tb_next tb)); [|discriminate].
+  destruct (dec (c_node (c_ref tb)) toks) as [[nd [|[] toks1]]|] eqn:ed; try discriminate.
+  injection e as <- <-. apply insert_exportable; [exact htb|].
+  apply node_inv_exportable. eapply (dec_inv_node (c_ref tb)); [|exact ed]. now apply dec_inv_ref.
+Qed.
+
+Theorem parse_term_file_exportable s t : parse_term_file s = Some t -> exportable t = true.
+Proof.
+  unfold parse_term_file, parse_term_tokens. destruct (lex s) as [toks|]; [|discriminate].
+  destruct (run term_step toks empty_table toks) as [tb|] eqn:er; [|discriminate].
+  assert (table_exportable tb) as htb.
+  { refine (run_inv term_step table_exportable _ _ _ _ _ empty_table_exportable er).
+    intros tb0 toks0 tb1 toks1 h e. unfold term_step in e.
+    destruct toks0 as [|[| |[]|] toks0]; try discriminate.
+    destruct (parse_term_line tb0 toks0) as [[tb2 toks2]|] eqn:el; [|discriminate].
+    injection e as <- <-. eapply parse_term_line_exportable; eassumption. }
+  destruct (tb_next tb); [discriminate|]. apply htb.
 Qed.

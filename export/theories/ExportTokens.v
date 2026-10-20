@@ -11,11 +11,16 @@
       neither spaces nor newlines;
     - [TNl]: a newline, which ends a record.
 
+    The lexer is more lenient than the printer: a newline or the end of
+    the input may replace the space after a number, netstring or keyword,
+    so hand-written files need no trailing spaces.
+
     [lex (serialize ts) = Some ts] for every list of tokens.
     Everything above this file parses token lists, not bytes.
 
     Both directions are tail recursive in the number of tokens, so that the
-    extracted code does not need a deep stack for large files. *)
+    extracted code does not need a deep stack for large files; the lexer
+    uses its input as fuel and never builds a unary [nat]. *)
 From Stdlib Require Import List NArith Decimal DecimalN DecimalPos Bool Lia.
 From MetaRocq.Utils Require Import bytestring ByteCompare.
 From MetaRocq.Export Require Export ExportKeywords.
@@ -100,7 +105,12 @@ Proof.
   rewrite <- List.fold_left_rev_right, List.rev_involutive. reflexivity.
 Qed.
 
-(** ** Lexing *)
+(** ** Lexing
+
+    A number, a netstring or a keyword ends at a space, which is consumed,
+    or at a newline or the end of the input, which are not: the printer
+    always emits the space, but hand-written files may omit it before a
+    newline. *)
 
 Fixpoint lex_uint (s : string) : uint * string :=
   match s with
@@ -112,15 +122,24 @@ Fixpoint lex_uint (s : string) : uint * string :=
   | String.EmptyString => (Nil, s)
   end.
 
-Fixpoint take (n : nat) (s : string) : option (string * string) :=
-  match n, s with
-  | 0, _ => Some (String.EmptyString, s)
-  | S n, String.String b s =>
-    match take n s with
-    | Some (pre, rest) => Some (String.String b pre, rest)
-    | None => None
+(** [rev_app acc s] is the bytes of [acc], reversed, in front of [s]. *)
+Fixpoint rev_app (acc : list Byte.byte) (s : string) : string :=
+  match acc with
+  | [] => s
+  | b :: acc => rev_app acc (String.String b s)
+  end.
+
+(** [take n s acc] splits off the first [n] bytes of [s].  The counter is
+    binary and the recursion is structural (and tail recursive) on [s], so
+    a bogus netstring length costs at most the bytes actually present. *)
+Fixpoint take (n : N) (s : string) (acc : list Byte.byte) : option (string * string) :=
+  match n with
+  | N0 => Some (rev_app acc String.EmptyString, s)
+  | Npos _ =>
+    match s with
+    | String.EmptyString => None
+    | String.String b s => take (N.pred n) s (b :: acc)
     end
-  | S _, String.EmptyString => None
   end.
 
 Definition expect_byte (b : Byte.byte) (s : string) : option string :=
@@ -129,18 +148,24 @@ Definition expect_byte (b : Byte.byte) (s : string) : option string :=
   | String.EmptyString => None
   end.
 
-(** A keyword extends to the next space; a newline or the end of the input
-    before that space is an error. *)
-Fixpoint lex_keyword (s : string) : option (string * string) :=
+(** The end of a number, netstring or keyword. *)
+Definition token_end (t : token) (s : string) : option (token * string) :=
   match s with
-  | String.EmptyString => None
+  | String.EmptyString => Some (t, s)
   | String.String b s' =>
-    if ByteCompare.eqb b byte_space then Some (String.EmptyString, s')
-    else if ByteCompare.eqb b byte_newline then None
-    else match lex_keyword s' with
-         | Some (k, rest) => Some (String.String b k, rest)
-         | None => None
-         end
+    if ByteCompare.eqb b byte_space then Some (t, s')
+    else if ByteCompare.eqb b byte_newline then Some (t, s)
+    else None
+  end.
+
+(** A keyword extends to the next space, newline or the end of the input. *)
+Fixpoint lex_keyword (s : string) (acc : list Byte.byte) : string * string :=
+  match s with
+  | String.EmptyString => (rev_app acc String.EmptyString, s)
+  | String.String b s' =>
+    if ByteCompare.eqb b byte_space then (rev_app acc String.EmptyString, s)
+    else if ByteCompare.eqb b byte_newline then (rev_app acc String.EmptyString, s)
+    else lex_keyword s' (b :: acc)
   end.
 
 Definition lex_token (s : string) : option (token * string) :=
@@ -151,56 +176,40 @@ Definition lex_token (s : string) : option (token * string) :=
     else if is_digit b then
       let '(u, rest) := lex_uint s in
       let n := N.of_uint u in
-      match rest with
-      | String.String c rest' =>
-        if ByteCompare.eqb c byte_space then Some (TNum n, rest')
-        else if ByteCompare.eqb c byte_colon then
-          match take (N.to_nat n) rest' with
-          | Some (str, rest'') =>
-            match expect_byte byte_space rest'' with
-            | Some rest''' => Some (TStr str, rest''')
-            | None => None
-            end
-          | None => None
-          end
-        else None
-      | String.EmptyString => None
+      match expect_byte byte_colon rest with
+      | Some rest =>
+        match take n rest [] with
+        | Some (str, rest) => token_end (TStr str) rest
+        | None => None
+        end
+      | None => token_end (TNum n) rest
       end
     else if ByteCompare.eqb b byte_space then None
-    else match lex_keyword s with
-         | Some (k, rest) =>
-           match keyword_of_string k with
-           | Some k => Some (TKw k, rest)
-           | None => None
-           end
-         | None => None
-         end
+    else
+      let '(k, rest) := lex_keyword s [] in
+      match keyword_of_string k with
+      | Some k => token_end (TKw k) rest
+      | None => None
+      end
   end.
 
-Fixpoint length_acc (s : string) (n : nat) : nat :=
-  match s with
-  | String.EmptyString => n
-  | String.String _ s => length_acc s (S n)
-  end.
-
-(** Every token consumes at least one byte, so the length of the input
-    bounds the number of tokens. *)
-Fixpoint lex_aux (fuel : nat) (s : string) (acc : list token) : option (list token) :=
+(** Every token consumes at least one byte, so the input itself is enough
+    fuel: [lex_aux] peels one byte of [ticks] per token. *)
+Fixpoint lex_aux (ticks : string) (s : string) (acc : list token) : option (list token) :=
   match s with
   | String.EmptyString => Some (List.rev' acc)
   | _ =>
-    match fuel with
-    | 0 => None
-    | S fuel =>
+    match ticks with
+    | String.EmptyString => None
+    | String.String _ ticks =>
       match lex_token s with
-      | Some (t, s') => lex_aux fuel s' (t :: acc)
+      | Some (t, s') => lex_aux ticks s' (t :: acc)
       | None => None
       end
     end
   end.
 
-Definition lex (s : string) : option (list token) :=
-  lex_aux (length_acc s 0) s [].
+Definition lex (s : string) : option (list token) := lex_aux s s [].
 
 Lemma is_digit_is_digit_byte b : is_digit b = is_digit_byte b.
 Proof. destruct b; reflexivity. Qed.
@@ -227,17 +236,25 @@ Proof.
   destruct (N.to_uint n); [contradiction|..]; cbn; eexists _, _; split; reflexivity.
 Qed.
 
-Lemma take_app s rest : take (String.length s) (s ++ rest) = Some (s, rest).
-Proof. induction s; cbn; [reflexivity|rewrite IHs; reflexivity]. Qed.
 
-Lemma lex_keyword_app k rest :
-  keyword_body_ok k = true ->
-  lex_keyword (k ++ String.String byte_space rest) = Some (k, rest).
+Lemma take_app s rest acc :
+  take (N.of_nat (String.length s)) (s ++ rest) acc = Some (rev_app acc s, rest).
 Proof.
-  induction k as [|b k ih]; cbn; unfold byte_space, byte_newline in *.
+  induction s as [|b s ih] in acc |- *; [now destruct rest|].
+  cbn [String.length String.append].
+  change (N.of_nat (S (String.length s))) with (Npos (Pos.of_succ_nat (String.length s))).
+  cbn [take]. change (Npos (Pos.of_succ_nat (String.length s))) with (N.of_nat (S (String.length s))).
+  rewrite Nat2N.inj_succ, N.pred_succ. apply ih.
+Qed.
+
+Lemma lex_keyword_app k rest acc :
+  keyword_body_ok k = true ->
+  lex_keyword (k ++ String.String byte_space rest) acc = (rev_app acc k, String.String byte_space rest).
+Proof.
+  induction k as [|b k ih] in acc |- *; cbn; unfold byte_space, byte_newline in *.
   - intros _. reflexivity.
   - intros h. apply andb_prop in h as [h hk]. apply andb_prop in h as [hs hn].
-    apply Bool.negb_true_iff in hs; apply Bool.negb_true_iff in hn. rewrite hs, hn, (ih hk). reflexivity.
+    apply Bool.negb_true_iff in hs; apply Bool.negb_true_iff in hn. rewrite hs, hn, (ih _ hk). reflexivity.
 Qed.
 
 Lemma lex_token_print_token t rest : lex_token (print_token t rest) = Some (t, rest).
@@ -259,7 +276,7 @@ Proof.
     rewrite hb, hd. unfold print_digits.
     rewrite lex_uint_print_uint; [|reflexivity].
     rewrite DecimalN.Unsigned.of_to. cbn - [take].
-    subst n. rewrite Nat2N.id, take_app. reflexivity.
+    subst n. rewrite take_app. reflexivity.
   - pose proof (keyword_string_ok k) as hok.
     pose proof (keyword_of_string_keyword_string k) as hks.
     destruct (keyword_string k) as [|b k'] eqn:ek; [discriminate|].
@@ -268,14 +285,11 @@ Proof.
     pose proof hbody as hbody'. cbn in hbody'.
     apply andb_prop in hbody' as [h _]. apply andb_prop in h as [hs hn].
     apply Bool.negb_true_iff in hd; apply Bool.negb_true_iff in hs; apply Bool.negb_true_iff in hn.
-    pose proof (lex_keyword_app (String.String b k') rest hbody) as hk.
+    pose proof (lex_keyword_app (String.String b k') rest [] hbody) as hk.
     cbn [String.append lex_token] in hk |- *. unfold byte_newline, byte_space.
-    rewrite hn, hd, hs. unfold byte_space in hk. rewrite hk, hks. reflexivity.
+    rewrite hn, hd, hs. unfold byte_space in hk. rewrite hk. cbn [rev_app]. rewrite hks. reflexivity.
   - reflexivity.
 Qed.
-
-Lemma length_acc_spec s n : length_acc s n = String.length s + n.
-Proof. revert n; induction s; cbn; intros n; [reflexivity|rewrite IHs; lia]. Qed.
 
 Lemma print_token_length t rest : String.length rest < String.length (print_token t rest).
 Proof.
@@ -299,27 +313,30 @@ Proof.
   pose proof (print_token_length t (fold_right print_token rest ts)). unfold serialize_spec in ih. lia.
 Qed.
 
-Lemma lex_aux_serialize ts rest fuel acc :
-  String.length (serialize_spec ts rest) <= fuel + String.length rest ->
-  lex_aux fuel (serialize_spec ts rest) acc = lex_aux (fuel - List.length ts) rest (List.rev ts ++ acc).
+
+Lemma lex_aux_serialize ts rest ticks acc :
+  String.length (serialize_spec ts rest) <= String.length ticks + String.length rest ->
+  exists ticks', lex_aux ticks (serialize_spec ts rest) acc = lex_aux ticks' rest (List.rev ts ++ acc).
 Proof.
-  induction ts as [|t ts ih] in fuel, acc |- *; cbn [serialize_spec fold_right].
-  - intros _. cbn. f_equal. lia.
+  induction ts as [|t ts ih] in ticks, acc |- *; cbn [serialize_spec fold_right].
+  - intros _. exists ticks. reflexivity.
   - intros hlen.
     set (rest' := fold_right print_token rest ts) in *.
     pose proof (print_token_length t rest') as hl.
     pose proof (serialize_spec_length ts rest) as hr. unfold serialize_spec in hr. fold rest' in hr.
-    destruct fuel as [|fuel]; [lia|].
+    destruct ticks as [|x ticks]; [cbn in hlen; lia|].
     destruct (print_token t rest') eqn:e.
     { cbn in hl. lia. }
     cbn [lex_aux]. rewrite <- e, lex_token_print_token.
-    rewrite ih by (unfold serialize_spec; fold rest'; lia).
-    cbn [List.length List.rev]. rewrite <- List.app_assoc. f_equal; try lia.
+    destruct (ih ticks (t :: acc)) as [ticks' h]; [unfold serialize_spec; fold rest'; cbn in hl, hlen; lia|].
+    exists ticks'. unfold serialize_spec in h. fold rest' in h. rewrite h. cbn [List.rev]. now rewrite <- List.app_assoc.
 Qed.
 
 Theorem lex_serialize ts : lex (serialize ts) = Some ts.
 Proof.
-  unfold lex. rewrite serialize_serialize_spec, length_acc_spec.
-  rewrite lex_aux_serialize by (cbn; lia).
-  rewrite List.app_nil_r. generalize (String.length (serialize_spec ts String.EmptyString) + 0 - List.length ts). intros [|f]; cbn; unfold List.rev'; rewrite <- List.rev_alt, List.rev_involutive; reflexivity.
+  unfold lex. rewrite serialize_serialize_spec.
+  destruct (lex_aux_serialize ts String.EmptyString (serialize_spec ts String.EmptyString) [])
+    as [ticks' ->]; [cbn; lia|].
+  rewrite List.app_nil_r. destruct ticks'; cbn; unfold List.rev';
+    rewrite <- List.rev_alt, List.rev_involutive; reflexivity.
 Qed.
