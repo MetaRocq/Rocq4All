@@ -101,7 +101,7 @@ End Origins.
 From Equations.Prop Require Import DepElim.
 From MetaRocq.PCUIC Require Import PCUICSubstCongr PCUICSubslet PCUICLiftSubst.
 From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICNormalSound.
-From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance.
+From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance TemplateConversion TemplateConversionEnvironment.
 
 Section Canonical.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
@@ -256,3 +256,114 @@ Proof.
 Qed.
 
 End Canonical.
+
+(** ** (5) The typing halves of [trbw_whnf_t]'s obligations *)
+
+Lemma tred_sort_inv {t s} : trans t = Ast.tSort s -> t = tSort s.
+Proof. intro e. tred_inv e. injection e as ->. reflexivity. Qed.
+
+Section TypedObl.
+Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ)
+  {decls : Ast.Env.global_declarations}
+  (translated : trans_global_decls Σ.1.(declarations) = Some decls).
+
+(** The origin of a non-neutral erased shape. *)
+Lemma origin_bad_shape {Γ w T k} : typing Σ Γ w T -> LazyEngineFrag.bad_shape k (trans w) ->
+  (exists s, w = tSort s) \/ (exists na sA sB A B, w = tProd na sA sB A B) \/
+  (exists na sA sB A B b, w = tLambda na sA sB A B b) \/ (exists i u l, w = tInd i u l) \/
+  (exists i n u l, w = tConstruct i n u l) \/
+  (k <> LazyReadbackWhnf.NKproj /\ exists mfix idx spine, w = mkApps (tCoFix mfix idx) spine).
+Proof.
+  intros h [H|[(i & u & args & E)|[(i & n & u & args & E)|(Hk & mfix & idx & args & E)]]].
+  - destruct (trans w) eqn:E; cbn in H; try contradiction.
+    + left. exists s. exact (tred_sort_inv E).
+    + right; left. destruct (tred_prod_inv E) as (sA & sB & A0 & B0 & -> & _). eauto 7.
+    + right; right; left. destruct (tred_lambda_inv E) as (sA & sB & A0 & B0 & b0 & -> & _). eauto 8.
+  - right; right; right; left.
+    destruct (trans_spine_view (eq_refl : Ast.isApp (Ast.tInd i u) = false) E)
+      as [hd [spine [-> [nh [[[eh _]|[i' [u' [l [-> _]]]]]|[i' [k' [u' [l [_ ef]]]]]]]]]]; try discriminate ef.
+    + rw (tred_ind_inv eh) in h |- *.
+      rw (saturated_spine wfΣ hInj h (inl (existT _ _ (existT _ _ (existT _ _ eq_refl))))). cbn. eauto.
+    + rw (saturated_spine wfΣ hInj h (inl (existT _ _ (existT _ _ (existT _ _ eq_refl))))). cbn. eauto.
+  - right; right; right; right; left.
+    destruct (trans_spine_view (eq_refl : Ast.isApp (Ast.tConstruct i n u) = false) E)
+      as [hd [spine [-> [nh [[[eh _]|[i' [u' [l [_ ef]]]]]|[i' [k' [u' [l [-> _]]]]]]]]]]; try discriminate ef.
+    + rw (tred_construct_inv eh) in h |- *.
+      rw (saturated_spine wfΣ hInj h (inr (existT _ _ (existT _ _ (existT _ _ (existT _ _ eq_refl)))))). cbn. eauto.
+    + rw (saturated_spine wfΣ hInj h (inr (existT _ _ (existT _ _ (existT _ _ (existT _ _ eq_refl)))))). cbn. eauto.
+  - right; right; right; right; right. split; [exact Hk|].
+    destruct (trans_spine_view (eq_refl : Ast.isApp (Ast.tCoFix mfix idx) = false) E)
+      as [hd [spine [-> [nh [[[eh _]|[i [u [l [_ ef]]]]]|[i [k' [u [l [_ ef]]]]]]]]]]; try discriminate ef.
+    destruct (tred_cofix_inv eh) as [mfix0 [-> _]]. eauto.
+Qed.
+
+(** The four shapes typed at no inductive. *)
+Lemma shape_not_ind {Γ w i u l} : typing Σ Γ w (tInd i u l) ->
+  (exists s, w = tSort s) \/ (exists na sA sB A B, w = tProd na sA sB A B) \/
+  (exists na sA sB A B b, w = tLambda na sA sB A B b) \/ (exists j v m, w = tInd j v m) -> False.
+Proof.
+  intros h [(s & ->)|[(na & sA & sB & A & B & ->)|[(na & sA & sB & A & B & b & ->)|(j & v & m & ->)]]].
+  - exact (sort_not_ind wfΣ hInj h).
+  - exact (prod_not_ind wfΣ hInj h).
+  - exact (lambda_not_ind wfΣ hInj h).
+  - exact (ind_not_ind wfΣ hInj h).
+Qed.
+
+Variables (Γ : context) (w : term) (B : term).
+Hypothesis hw : typing Σ Γ w B.
+
+Lemma tpos_spine_origin {s0 targs} : LazyEngineFrag.tpos (trans w) (Ast.mkApps s0 targs) ->
+  Ast.isApp s0 = false -> not_saturated s0 ->
+  exists h spine, trans h = s0 /\ map (fun a => trans a.(aa_arg)) spine = targs /\
+    ∥ (∑ U, typing Σ Γ (mkApps h spine) U) × (∑ U, typing Σ Γ h U) ∥.
+Proof.
+  intros hp na ns. destruct (tpos_origin wfΣ hw hp) as [[w1 [B1 [e1 h1]]]].
+  destruct (origin_spine h1 e1 na ns) as [h [spine [U [-> [eh [es hh]]]]]].
+  exists h, spine. split; [exact eh|]. split; [exact es|]. constructor. split; eexists; eassumption.
+Qed.
+
+(** An applied head typed at a product. *)
+Lemma applied_head {h spine U} : typing Σ Γ (mkApps h spine) U -> spine <> [] ->
+  ∑ na sA sB A0 B0, typing Σ Γ h (tProd na sA sB A0 B0).
+Proof.
+  intros ht hs. destruct spine as [|a spine]; [contradiction|]. cbn in ht.
+  destruct (annotated_mkApps_head ht) as [V hV]. eexists _, _, _, _, _. exact (annotated_app_head hV).
+Qed.
+
+Theorem typed_rel j targs : LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tRel j) targs) -> j < #|trans_local Γ|.
+Proof.
+  intros hp. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & _ & [[_ [U hU]]]).
+  rw (tred_rel_inv eh) in hU. unfold trans_local. rw length_map.
+  clear -hU. depind hU; [|eauto]. apply nth_error_Some_length in e. exact e.
+Qed.
+
+Theorem typed_sort s targs : LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tSort s) targs) -> targs = [].
+Proof.
+  intros hp. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & <- & [[[U hU] _]]).
+  rw (tred_sort_inv eh) in hU. destruct spine as [|a spine]; [reflexivity|exfalso].
+  destruct (applied_head hU ltac:(discriminate)) as (? & ? & ? & ? & ? & hp').
+  exact (sort_not_prod wfΣ hInj hp').
+Qed.
+
+Theorem typed_prod na A0 B0 targs : LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tProd na A0 B0) targs) -> targs = [].
+Proof.
+  intros hp. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & <- & [[[U hU] _]]).
+  destruct (tred_prod_inv eh) as (sA & sB & A1 & B1 & -> & _).
+  destruct spine as [|a spine]; [reflexivity|exfalso].
+  destruct (applied_head hU ltac:(discriminate)) as (? & ? & ? & ? & ? & hp').
+  exact (prod_not_prod wfΣ hInj hp').
+Qed.
+
+Lemma tred_lookup_template ds kn : tred_lookup ds kn = template_lookup ds kn.
+Proof. induction ds as [|[n d] ds IH]; cbn; [reflexivity|]. destruct (eqb n kn); [reflexivity|exact IH]. Qed.
+
+Theorem typed_const c u targs : LazyEngineFrag.tpos (trans w) (Ast.mkApps (Ast.tConst c u) targs) ->
+  exists cb, tred_constant decls c = Some cb.
+Proof.
+  intros hp. destruct (tpos_spine_origin hp eq_refl I) as (h & spine & eh & _ & [[_ [U hU]]]).
+  rw (tred_const_inv eh) in hU. destruct (inversion_tConst (wfΣ := wfΣ) hU) as [decl [_ [hd _]]].
+  pose proof (template_declared_constant wfΣ translated c decl hd) as E.
+  unfold tred_constant. rw tred_lookup_template E. eexists; reflexivity.
+Qed.
+
+End TypedObl.
