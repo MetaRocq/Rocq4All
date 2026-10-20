@@ -1413,3 +1413,9 @@ obligation for `structural_guard` on `consistency` (Fix/body case only).
 - **Kernel note**: lemmas about the closure are stated over an abstract state `C` and only
   instantiated with `closure …` through `generalize`; otherwise `Qed` overflows the kernel stack
   (it runs the 2^30-step search).
+- **Run 2 (planner: R3 = bound from the fuel)**: `closure`/`mk_lazy_prog`/`lazy_front` take the
+  bound; `reduce_front n := lazy_front (front_bound n)`, `front_bound n = 2^30 * (n+1)`;
+  `reduce_front_mono` (L2) and `reduce_front_total` (L3, no size premise). EngineSpec unchanged.
+  R2 partial: `env_raw_front` (Template side) and `ctx_raw_trans` (under R1); `env_raw` of a
+  translated wf environment remains, and `below` must admit a same-block case without branches in
+  constructor let-bodies (they are typed in `arities_env`). Details: packet, "Run 2".

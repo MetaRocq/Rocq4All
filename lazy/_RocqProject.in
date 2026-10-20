@@ -50,3 +50,4 @@ theories/LazyFrontTotal.v
 theories/LazyFrontEnv.v
 theories/LazyFrontOk.v
 theories/LazyFrontRaw.v
+theories/LazyFrontWf.v

@@ -211,3 +211,118 @@ These are the primitive types of `Ast.term`, a subset of the driver set. The
 - Name change: the builder-level record is `front_facts` / `lazy_front_facts`
   (it was called `front_ok` in drafts). `front_ok` / `lazy_front_ok` is now
   the packaged interface.
+
+---
+
+# Run 2 (planner decisions: R3 = bound from the fuel; R2; R1 goes to D4)
+
+## R3: the search bound comes from the fuel (EngineSpec unchanged)
+
+The B1 change is minimal. `LazyFront.closure`, `mk_lazy_prog` and `lazy_front`
+now take the step bound `p : positive` as their first argument. A new
+definition `front_bound n := Pos.mul closure_bound (Pos.of_succ_nat n)` gives
+`2^30 * (n+1)` steps, and `LazyEngine.reduce_front` now takes `n`:
+
+```coq
+Definition reduce_front (n : nat) Σ Γ raw : option lazy_prog := lazy_front (front_bound n) Σ Γ raw.
+(* reduce n Σ Γ raw := match reduce_front n Σ Γ raw with Some P => reduce_readback P (reduce_run n P) | None => None end *)
+```
+
+Since the bound is at least 2^30 for every `n`, B1's and the edge tests
+(fuel 100) are unchanged and green. Both functions are computable; no axiom is
+added. Extraction realises `Pos.mul` and `Pos.of_succ_nat` natively. The
+latter is linear in `n` once per call unless `nat` is extracted as `int`, in
+which case it is O(1) after realisation.
+
+Statements (LazyFrontOk.v §5):
+
+```coq
+Theorem closure_mono p p' Σ Γ lvl t : Pos.to_nat p <= Pos.to_nat p' ->
+  cs_done (closure p Σ Γ lvl t) = true -> closure p' Σ Γ lvl t = closure p Σ Γ lvl t.
+Theorem lazy_front_mono p p' Σ Γ t P : Pos.to_nat p <= Pos.to_nat p' ->
+  lazy_front p Σ Γ t = Some P -> lazy_front p' Σ Γ t = Some P.
+Theorem reduce_front_mono n n' Σ Γ raw P : n <= n' ->
+  reduce_front n Σ Γ raw = Some P -> reduce_front n' Σ Γ raw = Some P.          (* for L2 *)
+Theorem reduce_front_total Σ Γ t : env_front Σ Γ -> pfrag Σ t = true ->
+  exists n0 P, forall n, n0 <= n -> reduce_front n Σ Γ t = Some P /\ front_facts Σ Γ t P /\
+    front_ok Σ Γ (front_level Σ) (lp_tb P) (lp_rd P) (lp_glob P) (lp_F P) (lp_body P) (tbl_mem (lp_lists P)).  (* for L3 *)
+```
+
+`front_small` is now a lemma, not a hypothesis. Its `n0` is the search cost
+over the reachable atoms (`closure_cost … (front_reach Σ Γ t)`). The lower
+layers take the bound as a parameter: `lazy_front_facts p`, `lazy_front_some …
+p` (with `closure_cost … R <= Pos.to_nat p`), `lazy_front_total_syn p`,
+`lazy_front_ok bnd`, `lazy_front_total bnd`.
+
+## The `pfrag` statement D4 targets (R1, D4's)
+
+```coq
+Definition pnode Σ t := rnode Σ t && match t with
+  | T.tCoFix [] _ => false
+  | T.tFix mfix i => Nat.ltb i #|mfix| && forallb (fun d => is_some (tred_telescope_binder d.(B.rarg) d.(B.dtype))) mfix
+  | _ => true end.
+Definition pfrag Σ : T.term -> bool := htest (pnode Σ).
+(* D4: forall φ Γ t A, typing (Σ.1, φ) Γ t A -> pfrag decls (trans t) = true *)
+```
+
+`rnode` is D1's: no cast, `tVar`, `tEvar`, primitive or array; `mkApps`-normal
+`tApp`; every case `case_ready`.
+
+## R2: `env_front` from the declarations (partial)
+
+- `LazyFrontRaw.v`: a raw form of the condition, on the declarations as they
+  stand:
+
+  ```coq
+  Record env_raw Σ := {
+    er_const : lz_lookup Σ c = Some (ConstantDecl cb) -> cst_body cb = Some b ->
+      pfrag Σ b = true /\ closedn 0 b = true /\ below Σ (ilev Σ c) b = true;
+    er_params : tred_inductive Σ ind = Some (md, id) -> ind_params md = pre ++ d :: post -> decl_body d = Some b ->
+      pfrag Σ b = true /\ closedn #|post| b = true /\ below Σ (ilev Σ (inductive_mind ind)) b = true;
+    er_args : tred_inductive Σ ind = Some (md, id) -> In cd (ind_ctors id) -> cstr_args cd = pre ++ d :: post ->
+      decl_body d = Some b -> pfrag Σ b = true /\
+      closedn (#|post| + #|ind_params md| + #|ind_bodies md|) b = true /\ below Σ (ilev Σ (inductive_mind ind)) b = true }.
+  Definition ctx_raw Σ Γ := forall j d b, nth_error Γ j = Some d -> decl_body d = Some b -> pfrag Σ b = true.
+  Theorem env_raw_front Σ Γ : env_raw Σ -> ctx_raw Σ Γ -> env_front Σ Γ.
+  ```
+
+  These rest on stability lemmas: `pfrag` and `below` are stable under
+  lifting, substitution and instances (`pfrag_lift`, `pfrag_si`,
+  `pfrag_subst`, `below_lift`, `below_si`, `below_subst`, via the generic
+  `htest_lift`, `htest_subst_instance`, `htest_subst`). `raw_view` handles
+  the branch contexts that `tred_branch_context` builds.
+- `LazyFrontWf.v`: under R1 as the hypothesis `HR1`,
+
+  ```coq
+  Theorem ctx_raw_trans Γ : wf_local Σ Γ -> ctx_raw decls (trans_local Γ).
+  ```
+
+- **Remaining:** `env_raw decls` for `trans_global_decls Σ.1.(declarations) =
+  Some decls` and `wf Σ`. It needs:
+  1. A strengthening lemma: a term typed in a prefix environment mentions
+     only that prefix's constants and inductives. Neither half is in the
+     tree yet: the strengthening lemma itself, and the lemma that splits a
+     well-formed environment into prefix, declaration and suffix with fresh
+     names (`lookup_on_global_env` has the shape but not the freshness).
+  2. `closedn` through `trans`, and through `abstract_inductive_block` for
+     constructor arguments.
+  3. Typing of the parameter and field let bodies (`onParams`, `on_cargs`).
+
+  **One correction found on the way:** constructor arguments are typed in
+  `arities_env Σ kn mdecl`, so a field let-body may match on its OWN block's
+  inductive (with zero branches, since that environment has no
+  constructors). `er_args`'s `below Σ (ilev ind)` is then false. The bound
+  must allow a same-block case without branches (`ilev = n ∧ brs = []`), and
+  `syn_clean` must use that the context list of such a case is empty. This is
+  a small change to `below` and `syn_clean`.
+
+Print Assumptions: `env_raw_front` and `raw_view` give the three primitive
+types; `ctx_raw_trans` gives those plus `guard_checking` (PCUIC typing's
+guard, which is in the driver set).
+
+## Note for D4 (kernel)
+
+Never let the kernel see `closure p …` in a goal it must reduce. State lemmas
+over an abstract state (`generalize (closure p Σ Γ lvl t)`), as
+`lazy_front_mono` and `lazy_front_some` do. Otherwise `Qed` runs the search
+and overflows the stack.
