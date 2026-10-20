@@ -267,3 +267,11 @@ theories/TemplateConversionContextOrder.v
 theories/TemplateConversionContextualJoint.v
 theories/TemplateConversionContextTransportTests.v
 theories/TemplateConversionTwoContextsTests.v
+
+# The direct block on an external reduction engine (lazy-engine port, WP-E1):
+# the block's steps as functions, their level facts for arbitrary operations,
+# the engine-driven block (the engine is a Section variable) and its verdicts.
+theories/TemplateConversionLevel.v
+theories/TemplateConversionLevelSpec.v
+theories/TemplateConversionEngine.v
+theories/TemplateConversionEngineVerdict.v
