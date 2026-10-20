@@ -43,6 +43,7 @@ theories/Conversion/PCUICClosedConv.v
 theories/Typing/PCUICClosedTyp.v
 theories/Conversion/PCUICOnFreeVarsConv.v
 theories/Conversion/PCUICOnFreeVarsSpec.v
+theories/PCUICRed1Guard.v
 theories/PCUICGuardCondition.v
 theories/PCUICGlobalEnv.v
 theories/PCUICUnfinishedInductives.v

@@ -797,6 +797,119 @@ BB5, Equations' `gcd`), name it before B2.
    `common` (it did here once, 5 min); `safechecker` stays consistent
    because the rebuild is deterministic.
 
+---
+
+## WP-C2 notes
+
+Run 1 (branch `lp-C2`).  File `lazy/theories/OriginTyped.v` (in
+`lazy/_RocqProject.in`), builds with `opam exec --switch=plazy-dev -- make
+lazy`; no `Admitted`, no `admit`, no `Axiom`.
+
+**Proved.**  `red1a_rect_nested` (a recursor for `red1a` giving the
+induction hypothesis under every `OnOne2`), one lemma per rule (`*_sound`,
+motive `red1a_sound Γ t u := forall A, typing Σ Γ t A -> cumulSpec0 typing
+Σ Γ Conv t u A`), and
+
+```
+Theorem red1a_cumul_open (hguard : guard_red1a_stable) (hopen : red1a_open_cases) Γ t u A :
+  typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 typing Σ Γ Conv t u A.
+```
+in `Section OriginTyped` (`wfΣ : wf Σ`, `hInj : Property1 Σ`).  `Print
+Assumptions red1a_cumul_open`: the primitive-type axioms,
+`ProofIrrelevance.proof_irrelevance`, `guard_checking`,
+`guard_checking_correct` (= the driver set).
+
+**Rules covered: 26 of 29.**  Heads (8): `ra_beta`, `ra_zeta`, `ra_rel`,
+`ra_delta`, `ra_iota` (instance premise from `property1_ind_injective`,
+`iota_instance_agreement`), `ra_fix`, `ra_cofix_proj`, `ra_proj`
+(`projection_instance_agreement`, `projected_field_retyping`).
+Congruences (18): `ra_prod_l/r`, `ra_lam_l/r`, `ra_let_d/ty/b`,
+`ra_app_l/r`, `ra_ind_arg`, `ra_construct_arg`, `ra_case_ind`,
+`ra_case_ret`, `ra_case_scr`, `ra_case_br`, `ra_proj_c`, `ra_fix_body`,
+`ra_cofix_body`.  **Open (3): `ra_case_par`, `ra_fix_ty`, `ra_cofix_ty`**,
+the three components of `red1a_open_cases`, stated exactly as the
+recursor hands them over.
+
+**Deviation (unavoidable): the guard hypothesis.**  `cumul_Fix`/`cumul_CoFix`
+carry the RIGHT block's `fix_guard Σ Γ mfix'`.  The guard is an abstract
+predicate (`PCUICCumulativitySpec.GuardChecker`) and `GuardCheckerCorrect`
+(`pcuic/theories/PCUICGuardCondition.v:29-80`) has no reduction-stability
+field: `guard_red1` was dropped with the legacy `red1` (comment at `:24-27`).
+So no proof of the four (co)fixpoint congruences exists without a
+hypothesis; the theorem takes
+
+```
+Definition guard_red1a_stable : Prop := forall Γ mfix mfix' idx,
+  (red1a Σ Γ (tFix mfix idx) (tFix mfix' idx) -> fix_guard Σ Γ mfix -> fix_guard Σ Γ mfix') /\
+  (red1a Σ Γ (tCoFix mfix idx) (tCoFix mfix' idx) -> cofix_guard Σ Γ mfix -> cofix_guard Σ Γ mfix').
+```
+The final statement will therefore be `red1a_cumul : wf Σ -> Property1 Σ ->
+guard_red1a_stable Σ -> typing Σ Γ t A -> red1a Σ Γ t u -> cumulSpec0 …`.
+Decision for the user: keep it as a hypothesis (carried by C3/L3), or
+restore a `guard_red1`-style field in `GuardCheckerCorrect` (an axiom
+change in pcuic, stated with `cumulSpec0` or a pcuic-level one-step
+relation, since pcuic cannot mention `red1a`).
+
+**Other deviations.**  (i) `OriginTyped.v` copies 13 PCUIC-level definitions and lemmas
+verbatim from `safechecker/theories/PCUICConversionCongruence.v`
+(`it_mkLambda_or_LetIn_conv` … `case_branch_type_conv`, `all2i_declared`;
+section `CopiedFromConversionCongruence`), because `lazy/` is built before
+`safechecker/`.  A cleaner home for them is pcuic; moving them is outside
+this WP.  (ii) `EngineSpec` is `Require`d, not `Import`ed: its constructor
+`wf_sort` (of `whnf_s`) shadows `PCUICTyping.wf_sort`; the file uses
+`Abbreviation red1a := EngineSpec.red1a`.
+
+**Plan for run 2.**
+1. `ra_fix_ty`/`ra_cofix_ty` (one lemma for both blocks, like
+   `body_step_typing`): the reduced type is typed by `cumul_typing` of the
+   IH at `tSort dsort`; the contexts `Γ ,,, fix_context mfix` and
+   `Γ ,,, fix_context mfix'` are related by `recursive_contexts_conv_gen`
+   (`safechecker/theories/PCUICConversionCongruence.v:859`, copy it with
+   `def_body_moved`'s argument `:928-960`): each body is moved by
+   `context_cumulativity_typing` and retyped by `weakening_cumulSpec0_0` +
+   `type_Cumul`; `cumul_mfixpoint` compares the changed type by the IH and
+   every body by reflexivity in the left context.  New: `wf_fixpoint` and
+   `wf_cofixpoint` are stable under a `red1a` step of one `dtype`
+   (`check_one_fix` reads the `rarg`-th assumption of
+   `smash_context [] (decompose_prod_assum [] ty).1`, `check_one_cofix`
+   the conclusion; a step in the spine is a congruence, which keeps the
+   decomposition, or a ζ step at a spine let, which commutes with
+   `smash_context`; an assumption type that is a `tInd` node stays one).
+   This lemma is the bulk (upstream MetaRocq had it as
+   `wf_fixpoint_red1_type` in `PCUICSR`).
+2. `ra_case_par`: build the right node's data and conclude with
+   `case_comparison_step` (`pcuic/theories/PCUICAnnotatedBeta.v:440`) as
+   `case_ind_sound` does.  New pieces: the argument walk of the right
+   parameters by the `tInd` trick of `case_ind_sound`; `wf_predicate` (the
+   parameter list keeps its length); the predicate context
+   `case_predicate_context … p'` and `cumul_ctx` both ways between it and
+   the left one (the parameters are substituted into the declared
+   telescope: substitution congruence `typing_subst_congr_list2` /
+   `substitution_cumulSpec0`, as in `case_branch_type_params_conv`,
+   `PCUICConversionCongruence.v:1640`); the return retyped there by
+   `context_cumulativity_typing`; each branch retyped in its new branch
+   context (`case_branch_context` reads the parameters) at its new branch
+   type, i.e. subject reduction of `case_branch_typing` along a parameter
+   step — the hypotheses `ccb`/`ccp`/`hsub`/`hsortedR` of
+   `case_branch_type_params_conv` are exactly what has to be produced, and
+   `safechecker/theories/PCUICCaseParameters.v` has the parameter
+   substitution lemmas for branch contexts.  Largest of the three.
+3. `red1a_cumul` as `red1a_cumul_open hguard (hpar, hfixty, hcofixty)`;
+   packet `lazy/gates/WP-C2.md`.
+
+### WP-C2 run 2
+
+Proved additionally: `ra_fix_ty`, `ra_cofix_ty` (`type_step_typing`; the
+static checks `check_one_fix`/`check_one_cofix` are stable under a `red1a`
+step of a type: `check_one_fix_red1a`, `check_one_cofix_red1a`).  The guard
+hypothesis is gone: by the user's decision `GuardCheckerCorrect` gains the
+field `guard_red1` over the pcuic relation `red1_guard`
+(`pcuic/theories/PCUICGuardCondition.v`), into which `red1a` embeds
+(`red1a_red1_guard`, `guard_red1a_stable_holds`).  Theorem now:
+`red1a_cumul_but_case_par wfΣ hInj (hopen : red1a_open_cases)`, where
+`red1a_open_cases` is exactly the `ra_case_par` case.  Remaining: that one
+rule; plan in `lazy/gates/WP-C2.md` ("Why `ra_case_par` is still open").
+
 ## 10. User decisions (2026-10-20)
 
 - **Q1 FixRel: yes.** Rocq4All's SProp is modelled after Lean, not Rocq; not unfolding a fixpoint on an irrelevant recursive argument is intended. Add the relevance premise to the IL calculus and the tree evaluator (WP-A2a/A2b).
@@ -1102,3 +1215,20 @@ Run the lazy WPs up to and including E1. **PAUSE before E2 (extraction):** E2 wa
 - `EngineSpec.whne_s` gains `ws_proj_cofix` (the only spec change).
 - The reviewer's 23 edge cases are `lazy/theories/LazyEngineEdgeTests.v`;
   `rv_fix_const_type` pins pre-A2a behaviour, and A2a updates it.
+### WP-C2 run 3
+
+`ra_case_par` proved (`case_par_sound`), normalization-free;
+`red1a_cumul` stated as in WP-C2 and proved; `Print Assumptions` = the
+driver set.  After the merge of `lazy-port` (lazy after safechecker) the
+copied safechecker helpers are imported instead.  Packet:
+`lazy/gates/WP-C2.md`.
+
+## WP-C2 fix-up
+
+After review: `red1_guard` moved to its own file
+`pcuic/theories/PCUICRed1Guard.v` (registered in `pcuic/_RocqProject.in`);
+`PCUICGuardCondition.v` only imports it and adds the `guard_red1` field
+(+ `fix_guard_red1`/`cofix_guard_red1`), so the `consistency` branch can take
+the same one-field change (in `PCUICGuardCorrectSpec.v`).  Packet section
+"For the guard-condition agent" rewritten: the field is a new proof
+obligation for `structural_guard` on `consistency` (Fix/body case only).
