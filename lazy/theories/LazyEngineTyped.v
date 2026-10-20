@@ -99,6 +99,9 @@ End Origins.
 (** ** (4) Canonical forms *)
 
 From Equations.Prop Require Import DepElim.
+From MetaRocq.PCUIC Require Import PCUICSubstCongr PCUICSubslet PCUICLiftSubst.
+From MetaRocq.PCUIC.Conversion Require Import PCUICNormalComparisonInduction PCUICNormalSound.
+From MetaRocq.SafeChecker Require Import PCUICFixArgumentRelevance.
 
 Section Canonical.
 Context {cf : checker_flags} {Σ : global_env_ext} (wfΣ : wf Σ) (hInj : Property1 Σ).
@@ -200,6 +203,56 @@ Proof.
   unfold declared_minductive_gen in hmd.
   rw emind in hmd. rw elook in hmd. injection hmd as emd. subst mib.
   rw efin in enc. discriminate enc.
+Qed.
+
+(** The recursive argument of a typed fixpoint spine: typed at the
+    guard's Finite inductive (the declared telescope replayed along the
+    spine, as [comparison_spine_declared_argument] without normal forms). *)
+Lemma telescope_replay {Γ T args k a A} :
+  instantiated_telescope_argument T args k a A ->
+  forall h B, typing Σ Γ h T -> typing Σ Γ (mkApps h args) B -> typing Σ Γ a.(aa_arg) A.
+Proof.
+  induction 1 as [na sa sb X Y a args|na sa sb X Y a args k sel A path IH|na sd b X Y R args k sel A path IH];
+    intros h Bt hT hA.
+  - cbn in hA. destruct (annotated_mkApps_head hA) as [U hU]. destruct (inversion_App_parts hU) as [hj [hB [hf ha]]].
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) hf) as [r hr]. destruct (annotated_typing_boundary (wfΣ := wfΣ) hT) as [r' hr'].
+    pose proof (ComputationalSoundness.typing_types_comparison wfΣ hf hT hr) as c.
+    destruct (property1_product_injective hInj Γ _ _ _ _ _ _ _ _ _ _ r r' r hr hr' c) as [_ [_ [_ [_ [_ [cA _]]]]]].
+    exact (type_Cumul Σ Γ _ _ _ _ ha (cumul_typing wfΣ _ _ _ _ _ cA).2 cA).
+  - cbn in hA. destruct (annotated_mkApps_head hA) as [U hU]. destruct (inversion_App_parts hU) as [hj [hB [hf ha]]].
+    destruct (annotated_typing_boundary (wfΣ := wfΣ) hf) as [r hr]. destruct (annotated_typing_boundary (wfΣ := wfΣ) hT) as [r' hr'].
+    pose proof (ComputationalSoundness.typing_types_comparison wfΣ hf hT hr) as c.
+    destruct (property1_product_injective hInj Γ _ _ _ _ _ _ _ _ _ _ r r' r hr hr' c) as [_ [_ [_ [_ [_ [_ cB]]]]]].
+    assert (hsl : subslet Σ Γ [a.(aa_arg)] [vass a.(aa_name) a.(aa_sdom) a.(aa_dom)]).
+    { constructor; [constructor|]. rw subst_empty. exact ha. }
+    pose proof (conv_subslet_subst_conv (Ξ := [vass a.(aa_name) a.(aa_sdom) a.(aa_dom)])
+      (typing_wf_local hf) (typing_wf_local hB) hsl cB) as cBs.
+    cbn in cBs.
+    assert (hnew : typing Σ Γ (mkApp a h) (a.(aa_cod){0 := a.(aa_arg)})) by (eapply type_App; eassumption).
+    assert (hnew' : typing Σ Γ (mkApp a h) (Y{0 := a.(aa_arg)})).
+    { eapply type_Cumul; [exact hnew|exact (cumul_typing wfΣ _ _ _ _ _ cBs).2|exact cBs]. }
+    exact (IH (mkApp a h) Bt hnew' hA).
+  - destruct (annotated_typing_boundary (wfΣ := wfΣ) hT) as [r hr].
+    pose proof (ComputationalSoundness.let_step_comparison_sound wfΣ hr) as czeta.
+    assert (hT' : typing Σ Γ h (Y{0 := b})).
+    { eapply type_Cumul; [exact hT|exact (cumul_typing wfΣ _ _ _ _ _ czeta).2|exact czeta]. }
+    exact (IH h Bt hT' hA).
+Qed.
+
+Lemma fix_argument_inductive {Γ mfix idx args T d a} :
+  typing Σ Γ (mkApps (tFix mfix idx) args) T -> nth_error mfix idx = Some d -> nth_error args d.(rarg) = Some a ->
+  ∑ i u l md id, typing Σ Γ a.(aa_arg) (tInd i u l) × declared_inductive Σ i md id × isCoFinite md.(ind_finite) = false.
+Proof.
+  intros ht ed ea.
+  destruct (annotated_mkApps_head ht) as [U hU].
+  destruct (annotated_fix_inversion hU) as [d' [s [ed' [hd [_ hwf]]]]].
+  rw ed in ed'. injection ed' as <-.
+  destruct (comparison_wf_fixpoint_argument_path hwf ed ea) as [i [u [l [path [fin nproj]]]]].
+  pose proof (telescope_replay path _ _ hd ht) as harg.
+  destruct (annotated_typing_boundary (wfΣ := wfΣ) harg) as [r hr].
+  destruct (inversion_tInd (wfΣ := wfΣ) hr) as [md [id [_ [decl _]]]].
+  destruct (comparison_fixpoint_inductive_checks wfΣ decl fin nproj) as [efin _].
+  exists i, u, l, md, id. split; [exact harg|]. split; [exact decl|]. rw efin. reflexivity.
 Qed.
 
 End Canonical.
