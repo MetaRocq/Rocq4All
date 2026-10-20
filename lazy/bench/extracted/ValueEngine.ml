@@ -12,6 +12,7 @@ open ILRed
 open Kernames
 open LazyFront
 open LazyIndex
+open LazyReadback
 open List0
 open ListDef
 open MRList
@@ -385,6 +386,30 @@ let vinject p n env t0 =
              (Obj.magic t0))
            env)
   else None
+
+(** val level_value : vprog -> int -> tvalue **)
+
+let level_value p l =
+  if (fun (n : int) (m : int) -> n < m) l p.vp_nhyp
+  then let g =
+         p.vp_tb.tb_atom (AHyp (sub (sub p.vp_nhyp (Stdlib.Int.succ 0)) l))
+       in
+       if (fun (n : int) (m : int) -> n < m) g p.vp_ng
+       then (match gget p.vp_G g with
+             | Some v -> v
+             | None -> Tbot)
+       else Tbot
+  else Taccu ((TAid ((+) p.vp_ng (sub l p.vp_nhyp))), [])
+
+(** val vinject_at :
+    vprog -> int -> int -> tvalue list -> T.term -> tvalue option **)
+
+let vinject_at p n d env t0 =
+  vinject p n
+    (app env
+      (map (fun j -> level_value p (sub (sub d (Stdlib.Int.succ 0)) j))
+        (seq 0 d)))
+    t0
 
 (** val vinductive_subst :
     inductive -> Instance.t -> E.mutual_inductive_body -> T.term list **)
@@ -1138,34 +1163,52 @@ type prog = vprog
 
 type value = tvalue
 
-(** val load :
-    int -> E.global_declarations -> E.context -> T.term list -> (prog * value
-    list) option **)
+(** val il_levels :
+    int -> int -> int -> (int -> int option) -> int -> il -> il **)
 
-let load n _UU03a3_ _UU0393_ goals =
-  vload false n _UU03a3_ _UU0393_ goals
+let rec il_levels ng nhyp d hyp k t0 =
+  let lv = il_levels ng nhyp d hyp in
+  (match t0 with
+   | Iatom g ->
+     if (fun (n : int) (m : int) -> n <= m) ng g
+     then Irel (sub (sub ((+) k d) (Stdlib.Int.succ 0)) ((+) nhyp (sub g ng)))
+     else (match hyp g with
+           | Some j -> Irel ((+) ((+) k j) (sub d nhyp))
+           | None -> t0)
+   | Iprod (na, a, b) -> Iprod (na, (lv k a), (lv (Stdlib.Int.succ k) b))
+   | Ilam (na, a, b) -> Ilam (na, (lv k a), (lv (Stdlib.Int.succ k) b))
+   | Ilet (na, d0, a, b) ->
+     Ilet (na, (lv k d0), (lv k a), (lv (Stdlib.Int.succ k) b))
+   | Iapp (f, a) -> Iapp ((lv k f), (lv k a))
+   | Icase (ci, pars, pr, c, brs) ->
+     Icase (ci, (map (lv k) pars), (lv ((+) (length ci.ci_pnames) k) pr),
+       (lv k c),
+       (map (fun br -> ((fst br), (lv ((+) (length (fst br)) k) (snd br))))
+         brs))
+   | Iproj (p, c) -> Iproj (p, (lv k c))
+   | Ifix (mfix, i) ->
+     Ifix
+       ((map (fun d0 ->
+          let (y, b) = d0 in
+          let (y0, ra) = y in
+          let (na, ty) = y0 in
+          (((na, (lv k ty)), ra), (lv ((+) (length mfix) k) b))) mfix),
+       i)
+   | Ithunk p -> Ithunk (lv k p)
+   | Iforce p -> Iforce (lv k p)
+   | _ -> t0)
 
-(** val inject : prog -> int -> value list -> T.term -> value option **)
+(** val vdecode : prog -> int -> value -> T.term option **)
 
-let inject p _ env t0 =
-  vinject p view_depth env t0
-
-(** val fresh : prog -> int -> value **)
-
-let fresh =
-  vfresh
-
-(** val whnf : bool -> int -> prog -> value -> value option **)
-
-let whnf =
-  vwhnf
-
-(** val apply : int -> prog -> value -> value list -> value option **)
-
-let apply n p v args =
-  let w = vapply p n v args in if is_bot w then None else Some w
-
-(** val unfold1 : int -> prog -> value -> value option **)
-
-let unfold1 =
-  vunfold1
+let vdecode p d v =
+  if is_bot v
+  then None
+  else let hyp = fun g ->
+         match p.vp_tb.tb_atom_of g with
+         | AHyp j -> Some j
+         | _ -> None
+       in
+       option_map (fun u ->
+         Obj.magic il_to_tterm p.vp_tb 0
+           (il_levels p.vp_ng p.vp_nhyp d hyp 0 u))
+         (trbw v)

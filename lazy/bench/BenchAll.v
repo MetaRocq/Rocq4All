@@ -19,7 +19,7 @@ From MetaRocq.Common Require Import BasicAst Universes.
 From MetaRocq.Template Require Import Ast AstUtils TemplateBasicAst.
 From MetaRocq.SafeChecker Require Import TemplateConversion TemplateConversionEngine.
 From MetaRocq.Lazy Require Import LazyEngine ValueEngine ValueEngineView ValueDriver.
-From MetaRocq.LazyBench Require Import BenchProblems BenchFamilies BenchRows BenchV4Inst.
+From MetaRocq.LazyBench Require Import BenchProblems BenchFamilies BenchRows BenchV4Block.
 Import ListNotations.
 
 Definition universes := template_exact_universes.

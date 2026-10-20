@@ -12,13 +12,12 @@ type 'value vhead =
 | HConst of kername * Instance.t
 | HFix of (((aname * 'value) * int) * 'value) list * int
 | HCoFix of (((aname * 'value) * int) * 'value) list * int
-| HCase of case_info * Instance.t * 'value list * 'value list option * 
-   'value * 'value * (aname list * 'value) list
-| HProjCoFix of projection * 'value
+| HCase of case_info * Instance.t * 'value list * 'value list option
+   * aname list * 'value * 'value * (aname list * 'value) list
 
 type 'value vframe =
 | FApp of 'value list
-| FCase of case_info * Instance.t * 'value list * 'value list option * 
-   'value * (aname list * 'value) list
+| FCase of case_info * Instance.t * 'value list * 'value list option
+   * aname list * 'value * (aname list * 'value) list
 | FProj of projection
 | FFix of 'value

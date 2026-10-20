@@ -37,11 +37,11 @@ val run_engine :
 
 val run_value : bool -> problem -> int -> bool option
 
-val run_v4 : bool -> problem -> int -> bool option
+val run_v4 : int -> problem -> int -> bool option
 
-val v4_load_p : bool -> problem -> int -> (vprog * tvalue list) option
+val v4_load_p : int -> problem -> int -> (vprog * tvalue list) option
 
-val v4_run_p : problem -> int -> (vprog * tvalue list) -> bool option
+val v4_run_p : int -> problem -> int -> (vprog * tvalue list) -> bool option
 
 val value_pre : problem -> int -> bool option
 

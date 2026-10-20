@@ -12,6 +12,7 @@ open ILRed
 open Kernames
 open LazyFront
 open LazyIndex
+open LazyReadback
 open List0
 open ListDef
 open MRList
@@ -654,6 +655,10 @@ val leaf_in : vprog -> leaf -> bool
 
 val vinject : vprog -> int -> tvalue list -> T.term -> tvalue option
 
+val level_value : vprog -> int -> tvalue
+
+val vinject_at : vprog -> int -> int -> tvalue list -> T.term -> tvalue option
+
 val vinductive_subst :
   inductive -> Instance.t -> E.mutual_inductive_body -> T.term list
 
@@ -748,16 +753,6 @@ type prog = vprog
 
 type value = tvalue
 
-val load :
-  int -> E.global_declarations -> E.context -> T.term list -> (prog * value
-  list) option
+val il_levels : int -> int -> int -> (int -> int option) -> int -> il -> il
 
-val inject : prog -> int -> value list -> T.term -> value option
-
-val fresh : prog -> int -> value
-
-val whnf : bool -> int -> prog -> value -> value option
-
-val apply : int -> prog -> value -> value list -> value option
-
-val unfold1 : int -> prog -> value -> value option
+val vdecode : prog -> int -> value -> T.term option

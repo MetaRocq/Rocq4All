@@ -181,7 +181,7 @@ Definition prog := vprog.
 Definition value := tvalue.
 Definition load (n : nat) (Σ : E.global_declarations) (Γ : E.context) (goals : list T.term)
   : option (prog * list value) := vload false n Σ Γ goals.
-Definition inject (P : prog) (d : nat) (env : list value) (t : T.term) : option value := vinject P view_depth env t.
+Definition inject (P : prog) (d : nat) (env : list value) (t : T.term) : option value := vinject_at P view_depth d env t.
 Definition fresh : prog -> nat -> value := vfresh.
 Definition whnf (n : nat) (P : prog) (v : value) : option value := vwhnf false n P v.
 Definition apply (n : nat) (P : prog) (v : value) (args : list value) : option value :=

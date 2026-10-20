@@ -317,6 +317,20 @@ Definition vinject (P : vprog) (n : nat) (env : list tvalue) (t : T.term) : opti
     Some (mkthunk (vp_F P) (vp_mr P) n (vp_G P) (trans_at (vp_Σ P) (vp_tb P) (vp_lvl P) lazy_policy d t) env)
   else None.
 
+(** The value of level [l]: a hypothesis's atom (its global slot, as the
+    goals' code reads it) or a binder's fresh atom. *)
+Definition level_value (P : vprog) (l : nat) : tvalue :=
+  if Nat.ltb l (vp_nhyp P) then
+    let g := tb_atom (vp_tb P) (AHyp (vp_nhyp P - 1 - l)) in
+    if Nat.ltb g (vp_ng P) then match gget (vp_G P) g with Some v => v | None => Tbot end else Tbot
+  else Taccu (TAid (vp_ng P + (l - vp_nhyp P))) [].
+
+(** The spec's [inject P D env t] (v6): [t] at context depth [D], its
+    indices beyond [env] the levels [D - 1], [D - 2], …, [0] (the
+    environment extended by the context's levels, innermost first). *)
+Definition vinject_at (P : vprog) (n D : nat) (env : list tvalue) (t : T.term) : option tvalue :=
+  vinject P n (env ++ map (fun j => level_value P (D - 1 - j)) (seq 0 D)) t.
+
 (** The declared types, injected once per program (memoised): an
     atom's ([template_infer_step]'s [tConst]/[tInd]/[tSort] cases) and a
     constructor entry's ([template_constructor_type], copied). *)

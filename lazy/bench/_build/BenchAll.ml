@@ -61,29 +61,49 @@ let run_value eager p fuel =
     (Obj.magic p.pb_type) p.pb_sort (Obj.magic p.pb_left)
     (Obj.magic p.pb_right)
 
-(** val run_v4 : bool -> problem -> int -> bool option **)
+(** val run_v4 : int -> problem -> int -> bool option **)
 
-let run_v4 eager p fuel =
-  if eager
-  then Obj.magic BE.value_compare p.pb_env universes v4_kernel_oracle fuel
-         p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right
-  else Obj.magic BL.value_compare p.pb_env universes v4_kernel_oracle fuel
-         p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right
+let run_v4 mode p fuel =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ ->
+    Obj.magic VL.value_compare p.pb_env universes v4_kernel_oracle fuel
+      p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+    (fun n ->
+    (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+      (fun _ ->
+      Obj.magic VE.value_compare p.pb_env universes v4_kernel_oracle fuel
+        p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+      (fun _ ->
+      Obj.magic VO.value_compare p.pb_env universes v4_kernel_oracle fuel
+        p.pb_ctx p.pb_type p.pb_sort p.pb_left p.pb_right)
+      n)
+    mode
 
-(** val v4_load_p : bool -> problem -> int -> (vprog * tvalue list) option **)
+(** val v4_load_p : int -> problem -> int -> (vprog * tvalue list) option **)
 
-let v4_load_p eager p fuel =
-  if eager
-  then Obj.magic load_eager fuel p.pb_env p.pb_ctx
-         (BL.value_goals p.pb_ctx (Obj.magic p.pb_type) (Obj.magic p.pb_left)
-           (Obj.magic p.pb_right))
-  else Obj.magic load fuel p.pb_env p.pb_ctx
-         (BL.value_goals p.pb_ctx (Obj.magic p.pb_type) (Obj.magic p.pb_left)
-           (Obj.magic p.pb_right))
+let v4_load_p mode p fuel =
+  (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+    (fun _ ->
+    Obj.magic LazyValueOps.load fuel p.pb_env p.pb_ctx
+      (VL.value_goals p.pb_ctx (Obj.magic p.pb_type) (Obj.magic p.pb_left)
+        (Obj.magic p.pb_right)))
+    (fun n ->
+    (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+      (fun _ ->
+      Obj.magic EagerValueOps.load fuel p.pb_env p.pb_ctx
+        (VL.value_goals p.pb_ctx (Obj.magic p.pb_type) (Obj.magic p.pb_left)
+          (Obj.magic p.pb_right)))
+      (fun _ ->
+      Obj.magic LazyValueOps.load fuel p.pb_env p.pb_ctx
+        (VL.value_goals p.pb_ctx (Obj.magic p.pb_type) (Obj.magic p.pb_left)
+          (Obj.magic p.pb_right)))
+      n)
+    mode
 
-(** val v4_run_p : problem -> int -> (vprog * tvalue list) -> bool option **)
+(** val v4_run_p :
+    int -> problem -> int -> (vprog * tvalue list) -> bool option **)
 
-let v4_run_p p fuel = function
+let v4_run_p mode p fuel = function
 | (p0, l0) ->
   (match l0 with
    | [] -> None
@@ -94,8 +114,20 @@ let v4_run_p p fuel = function
         (match l2 with
          | [] -> None
          | vu :: hyps ->
-           BL.vcompare (Obj.magic p.pb_env) universes v4_kernel_oracle p0
-             fuel hyps vA p.pb_sort vt vu)))
+           ((fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+              (fun _ ->
+              Obj.magic VL.vcompare p.pb_env universes v4_kernel_oracle p0
+                fuel hyps vA p.pb_sort vt vu)
+              (fun n ->
+              (fun fO fS n -> if n=0 then (fO[@inlined]) () else (fS[@inlined]) (n-1))
+                (fun _ ->
+                Obj.magic VE.vcompare p.pb_env universes v4_kernel_oracle p0
+                  fuel hyps vA p.pb_sort vt vu)
+                (fun _ ->
+                Obj.magic VO.vcompare p.pb_env universes v4_kernel_oracle p0
+                  fuel hyps vA p.pb_sort vt vu)
+                n)
+              mode))))
 
 (** val value_pre : problem -> int -> bool option **)
 
