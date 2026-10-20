@@ -938,6 +938,8 @@ Ltac no_head H :=
   try (match type of E with _ = mkIApps (Ifix _ _) _ =>
          symmetry in E; apply mkIApps_nonapp_eq in E as [? _]; [contradiction|intros ? ? ?; discriminate] end).
 
+Ltac no_head' := match goal with H : ihead _ _ _ _ _ |- _ => no_head H end.
+
 Lemma cred_hole_lams rd glob F k na h B Y : f_delta F h = false ->
   cred rd glob F (hole_lams k na (Iatom h) B) Y -> exists B', cred rd glob F B B' /\ Y = hole_lams k na (Iatom h) B'.
 Proof.
@@ -948,3 +950,141 @@ Proof.
     + apply cred_atom in H4 as [H4 _]. congruence.
     + destruct (IHk _ Hh H4) as (B' & HB & ->). exists B'. auto.
 Qed.
+
+Lemma lv_mkApps lvl Σ d f args : leaves_at lvl Σ d (mkApps f args) = leaves_at lvl Σ d f ++ concat (map (leaves_at lvl Σ d) args).
+Proof.
+  destruct args as [|a args]; [cbn; now rewrite app_nil_r|]. destruct f; try (cbn [mkApps]; now rewrite lv_app).
+  cbn [mkApps]. rewrite !lv_app, map_app, concat_app, app_assoc. reflexivity.
+Qed.
+
+Ltac fsplitL := repeat match goal with
+  | H : Forall _ (_ ++ _) |- _ => apply Forall_app in H; destruct H
+  | H : Forall _ (_ :: _) |- _ => apply Forall_cons_iff in H; destruct H
+  | H : Forall _ (concat (map _ _)) |- _ => apply Forall_concat_map_inv in H
+  end.
+
+(** ** 10. The hypotheses on the front end (WP-D2 discharges them) *)
+
+Section Reflect.
+Variables (Σ : E.global_declarations) (Γ : E.context) (lvl : nat) (tb : tables) (rd : readings)
+  (glob : nat -> il) (F : flags) (L : leaf -> Prop).
+Local Abbreviation ts := (trans_at Σ tb lvl strict_policy).
+
+Record front_hyps : Prop := {
+  fh_nobad : ~ L Lbad;
+  fh_delta : forall a, L (Latom a) -> f_delta F (tb_atom tb a) = is_some (atom_body Σ Γ a);
+  fh_ind_inj : forall i b j c, L (Lind i b) -> L (Lind j c) -> tb_ind tb i b = tb_ind tb j c -> i = j /\ b = c;
+  fh_ctor : forall i k u, L (Lctor i k u) ->
+    cr_ind rd (tb_ctor tb i k u) = tb_ind tb i false /\ cr_c rd (tb_ctor tb i k u) = k;
+  fh_proj : forall p, L (Lproj p) ->
+    pr_ind rd (tb_proj tb p) = tb_ind tb (proj_ind p) false /\ pr_npars rd (tb_proj tb p) = proj_npars p /\
+    pr_arg rd (tb_proj tb p) = proj_arg p;
+  fh_glob : forall a v, L (Latom a) -> atom_body Σ Γ a = Some v -> glob (tb_atom tb a) = ts 0 v;
+  fh_const_closed : forall c u v, L (Latom (AConst c u)) -> atom_body Σ Γ (AConst c u) = Some v -> closedn 0 v = true
+}.
+
+Hypothesis FH : front_hyps.
+
+Definition reflects (t : T.term) : Prop :=
+  forall d Δ Y, #|Δ| = d -> rfrag Σ t = true -> Forall L (leaves_at lvl Σ d t) ->
+    cred rd glob F (ts d t) Y -> exists u, ∥ red1t Σ (Δ ++ Γ) t u ∥ /\ Y = ts d u.
+
+Ltac use_ih IH Δ' u :=
+  match type of IH with reflects ?x =>
+    match goal with Hc' : cred _ _ _ (trans_at _ _ _ _ _ x) _ |- _ =>
+      edestruct (IH _ Δ' _ eq_refl ltac:(eassumption) ltac:(eassumption) Hc') as (u & [?r] & ->)
+    end
+  end.
+
+Lemma nodelta_atom a : L (Latom a) -> atom_body Σ Γ a = None -> f_delta F (tb_atom tb a) = false.
+Proof. intros Ha Hb. rewrite (fh_delta FH a Ha), Hb. reflexivity. Qed.
+
+Lemma cred_noatom a Y : L (Latom a) -> atom_body Σ Γ a = None -> ~ cred rd glob F (Iatom (tb_atom tb a)) Y.
+Proof. intros Ha Hb Hc. apply cred_atom in Hc as [Hc _]. rewrite nodelta_atom in Hc by auto. discriminate. Qed.
+
+Lemma reflect_rel n : reflects (tRel n).
+Proof.
+  intros d Δ Y HΔ Hf HL Hc. rewrite tr_rel in Hc. rewrite lv_rel in HL. destruct (Nat.ltb_spec n d).
+  - inversion Hc; subst. no_head'.
+  - apply cred_atom in Hc as [Hd ->]. inversion HL as [|? ? Ha _]; subst.
+    rewrite (fh_delta FH _ Ha) in Hd. destruct (atom_body Σ Γ (AHyp (n - #|Δ|))) as [v|] eqn:Eb; [|discriminate].
+    rewrite (fh_glob FH _ _ Ha Eb). cbn in Eb.
+    destruct (nth_error Γ (n - #|Δ|)) as [decl|] eqn:En; [|discriminate].
+    destruct (B.decl_body decl) as [b|] eqn:Ed; cbn in Eb; [|discriminate]. injection Eb as <-.
+    exists (lift (S n) 0 b). split.
+    + constructor. apply (rt_rel Σ (Δ ++ Γ) n decl b); [|exact Ed]. rewrite nth_error_app2 by lia. exact En.
+    + replace (S n) with (#|Δ| + S (n - #|Δ|)) by lia. rewrite <- (simpl_lift b #|Δ| (S (n - #|Δ|)) 0 0) by lia.
+      rewrite <- (Nat.add_0_r #|Δ|) at 2. symmetry. apply tr_lift0. apply iclosed_tr.
+Qed.
+
+Lemma reflect_atom_nobody t a : ts 0 t = Iatom (tb_atom tb a) -> (forall d, ts d t = Iatom (tb_atom tb a)) ->
+  (forall d, leaves_at lvl Σ d t = [Latom a]) -> atom_body Σ Γ a = None -> reflects t.
+Proof.
+  intros _ Ht Hl Hb d Δ Y _ _ HL Hc. rewrite Ht in Hc. rewrite Hl in HL. inversion HL; subst.
+  exfalso. eapply cred_noatom; eauto.
+Qed.
+
+Lemma reflect_sort s : reflects (tSort s).
+Proof. eapply reflect_atom_nobody; intros; try apply tr_sort; try apply lv_sort; reflexivity. Qed.
+
+Lemma reflect_ind i u : reflects (tInd i u).
+Proof. eapply reflect_atom_nobody; intros; try apply tr_ind; try apply lv_ind; reflexivity. Qed.
+
+Lemma reflect_ctor i k u : reflects (tConstruct i k u).
+Proof. intros d Δ Y _ _ _ Hc. rewrite tr_ctor in Hc. inversion Hc; subst. no_head'. Qed.
+
+Lemma reflect_const c u : reflects (tConst c u).
+Proof.
+  intros d Δ Y HΔ _ HL Hc. rewrite tr_const in Hc. rewrite lv_const in HL. inversion HL as [|? ? Ha _]; subst.
+  apply cred_atom in Hc as [Hd ->]. rewrite (fh_delta FH _ Ha) in Hd.
+  destruct (atom_body Σ Γ (AConst c u)) as [v|] eqn:Eb; [|discriminate].
+  rewrite (fh_glob FH _ _ Ha Eb). pose proof (fh_const_closed FH _ _ _ Ha Eb) as Hcl.
+  cbn in Eb. unfold lz_lookup in Eb. destruct (tred_lookup Σ c) as [[cb|]|] eqn:El; try discriminate.
+  destruct (E.cst_body cb) as [bd|] eqn:Ebd; cbn in Eb; [|discriminate]. injection Eb as <-.
+  exists (subst_instance u bd). split.
+  - constructor. apply (rt_delta Σ (Δ ++ Γ) c u cb bd); [|exact Ebd]. unfold tred_constant. now rewrite El.
+  - pose proof (tr_lift0 Σ tb lvl #|Δ| 0 _ (iclosed_tr _ _ _ (subst_instance u bd) 0)) as E0.
+    rewrite Nat.add_0_r, (lift_closed _ _ _ Hcl) in E0. now symmetry.
+Qed.
+
+Lemma reflect_prod na A B : reflects A -> reflects B -> reflects (tProd na A B).
+Proof.
+  intros IHA IHB d Δ Y HΔ Hf HL Hc. rewrite tr_prod in Hc. rewrite lv_prod in HL. fsplitL. cbn in Hf. bsplit.
+  inversion Hc; subst; [no_head'| |].
+  - use_ih IHA (Δ) A_1. exists (tProd na A_1 B). split; [constructor; now constructor|].
+    now rewrite tr_prod.
+  - use_ih IHB (E.vass na A :: Δ) B_1. exists (tProd na A B_1).
+    split; [constructor; now constructor|]. now rewrite tr_prod.
+Qed.
+
+Lemma reflect_lam na A b : reflects A -> reflects b -> reflects (tLambda na A b).
+Proof.
+  intros IHA IHB d Δ Y HΔ Hf HL Hc. rewrite tr_lam in Hc. rewrite lv_lam in HL. fsplitL. cbn in Hf. bsplit.
+  inversion Hc; subst; [no_head'| |].
+  - use_ih IHA (Δ) A_1. exists (tLambda na A_1 b). split; [constructor; now constructor|].
+    now rewrite tr_lam.
+  - use_ih IHB (E.vass na A :: Δ) b_1. exists (tLambda na A b_1).
+    split; [constructor; now constructor|]. now rewrite tr_lam.
+Qed.
+
+Lemma reflect_let na b A t : reflects b -> reflects A -> reflects t -> reflects (tLetIn na b A t).
+Proof.
+  intros IHb IHA IHt d Δ Y HΔ Hf HL Hc. rewrite tr_let in Hc. cbn [delay strict_policy] in Hc.
+  rewrite lv_let in HL. fsplitL. cbn in Hf. bsplit.
+  inversion Hc; subst.
+  - match goal with H' : ihead _ _ _ _ _ |- _ => apply ihead_inv in H' as [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & E & ->)|[(? & ? & ? & ? & ? & ? & ? & E & ?)|
+      [(? & ? & ? & ? & E & ?)|[(? & ? & ? & ? & ? & E & ?Hne & ?)|(? & E & ?)]]]]] end; try discriminate E.
+    + injection E as <- <- <- <-. exists (subst0 [b] t). split; [constructor; constructor|].
+      match goal with Hcl : iclosed 0 (Ilet _ _ _ _) = true |- _ => cbn in Hcl; bsplit end.
+      pose proof (tr_subst Σ tb lvl t [b] 0 #|Δ|) as Es. cbn [Nat.add length map] in Es. rewrite Es; [reflexivity|].
+      cbn. rewrite andb_true_r. assumption.
+    + symmetry in E. apply mkIApps_nonapp_eq in E as [? _]; [contradiction|intros ? ? ?; discriminate].
+  - use_ih IHb (Δ) b_1. exists (tLetIn na b_1 A t). split; [constructor; now constructor|].
+    now rewrite tr_let.
+  - use_ih IHA (Δ) A_1. exists (tLetIn na b A_1 t). split; [constructor; now constructor|].
+    now rewrite tr_let.
+  - use_ih IHt (E.vdef na b A :: Δ) t_1. exists (tLetIn na b A t_1).
+    split; [constructor; now constructor|]. now rewrite tr_let.
+Qed.
+
+End Reflect.
